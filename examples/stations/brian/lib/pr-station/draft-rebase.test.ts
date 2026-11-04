@@ -80,10 +80,11 @@ test("a conflicting draft stacked on a parent that owes a fix waits for its pare
   expect(fixDecisionOf({ ...child, parent: subject({ number: 4150, author: ME, branch: "b/parent" }) })).toEqual({ kind: "start" })
 })
 
-test("a conflicting ADR draft's rebase is proposed for a person's Push, never pushed by the fixer", () => {
-  const adr = fixBrief(subject(draft({ hasConflicts: true, isAdr: true })), DEV)
-  expect(adr).toContain("a rebase-only pass on a draft")
-  expect(adr).toContain("do not push or undraft")
-  expect(adr).not.toContain("--force-with-lease")
-  expect(fixBrief(subject(draft({ hasConflicts: true })), DEV)).toContain("Push the rebased branch with `--force-with-lease`.")
+test("a conflicting draft's rebase is committed for the station to push, ADR or not, never pushed by the fixer", () => {
+  for (const isAdr of [true, false]) {
+    const brief = fixBrief(subject(draft({ hasConflicts: true, isAdr })), DEV)
+    expect(brief).toContain("a rebase-only pass on a draft")
+    expect(brief).toContain("Do not push: the station pushes after a second pass reads your work.")
+    expect(brief).not.toContain("--force-with-lease")
+  }
 })

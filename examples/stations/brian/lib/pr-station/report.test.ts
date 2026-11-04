@@ -56,11 +56,11 @@ describe("a worker's report", () => {
 
 	test("a refusal is written onto the PR's row before the worker hears it — the shape the review skill's older example files, `needsBrian` for `land`, reads as `needs \\`land\\`` — and a report that reads writes nothing", async () => {
 		const standing = standingOf();
-		const filed = reportOnto(standing, 3462, { kind: "reviewed", head: HEAD, verdict: "APPROVE", summary: "LGTM", findings: [], why: "two approvals already stand", ...({ needsBrian: false } as object) }, "review", { canGuide: false, askDrawn: () => Promise.resolve(true) });
+		const filed = reportOnto(standing, 3462, { kind: "reviewed", head: HEAD, verdict: "APPROVE", summary: "LGTM", findings: [], why: "two approvals already stand", ...({ needsBrian: false } as object) }, "review", { canGuide: false, askDrawn: () => Promise.resolve(true), isCommitsOnly: false });
 		await expect(filed).rejects.toBeInstanceOf(ReportRefused);
 		await expect(filed).rejects.toThrow("The report needs `land`.");
 		expect(standing.refused).toEqual([[3462, "needs `land`"]]);
-		await expect(reportOnto(standing, 3462, { kind: "reviewed", head: HEAD, verdict: "APPROVE", land: true, why: "two approvals already stand" }, "review", { canGuide: false, askDrawn: () => Promise.resolve(true) })).resolves.toMatchObject({ kind: "reviewed", land: true });
+		await expect(reportOnto(standing, 3462, { kind: "reviewed", head: HEAD, verdict: "APPROVE", land: true, why: "two approvals already stand" }, "review", { canGuide: false, askDrawn: () => Promise.resolve(true), isCommitsOnly: false })).resolves.toMatchObject({ kind: "reviewed", land: true });
 		expect(standing.refused).toHaveLength(1);
 	});
 
@@ -110,16 +110,16 @@ describe("a worker's report", () => {
 		expect(() => reportOf({ kind: "question", question: "Which column?", options: [{ label: "Keep ours", consequence: "", press: "say" as const, guidance: "do it" }] }, "fix")).toThrow("which is not a guided option");
 		expect(() => reportOf({ kind: "question", question: "Which column?", options: guided }, "review")).toThrow("only a fixer's question carries");
 		const standing = standingOf();
-		await expect(reportOnto(standing, 3462, { kind: "question", question: "Which column?", options: guided }, "fix", { canGuide: false, askDrawn: () => Promise.resolve(true) })).rejects.toThrow("no guided model is set");
-		await expect(reportOnto(standing, 3462, { kind: "question", question: "Which column?", options: guided }, "fix", { canGuide: true, askDrawn: () => Promise.resolve(true) })).resolves.toMatchObject({ kind: "question" });
+		await expect(reportOnto(standing, 3462, { kind: "question", question: "Which column?", options: guided }, "fix", { canGuide: false, askDrawn: () => Promise.resolve(true), isCommitsOnly: false })).rejects.toThrow("no guided model is set");
+		await expect(reportOnto(standing, 3462, { kind: "question", question: "Which column?", options: guided }, "fix", { canGuide: true, askDrawn: () => Promise.resolve(true), isCommitsOnly: false })).resolves.toMatchObject({ kind: "question" });
 	});
 
 	test("a self-review cannot settle without its simplification decision", async () => {
 		const standing = standingOf();
 		const review = { kind: "reviewed", head: HEAD, verdict: "APPROVE", land: true, why: "ready" } as const;
-		await expect(reportOnto(standing, 3462, review, "self-review", { canGuide: false, askDrawn: () => Promise.resolve(true) })).rejects.toThrow("needs `simplification`");
+		await expect(reportOnto(standing, 3462, review, "self-review", { canGuide: false, askDrawn: () => Promise.resolve(true), isCommitsOnly: false })).rejects.toThrow("needs `simplification`");
 		expect(standing.refused).toEqual([[3462, "needs `simplification`"]]);
-		await expect(reportOnto(standing, 3462, { ...review, simplification: "Kept the smaller parser; discarded the test churn." }, "self-review", { canGuide: false, askDrawn: () => Promise.resolve(true) })).resolves.toMatchObject({ simplification: "Kept the smaller parser; discarded the test churn." });
+		await expect(reportOnto(standing, 3462, { ...review, simplification: "Kept the smaller parser; discarded the test churn." }, "self-review", { canGuide: false, askDrawn: () => Promise.resolve(true), isCommitsOnly: false })).resolves.toMatchObject({ simplification: "Kept the smaller parser; discarded the test churn." });
 	});
 
 	test("a question longer than one line is refused with the shape it wants — the bound, and where the depth goes — and one at the bound reads", () => {
@@ -143,19 +143,19 @@ describe("a worker's report", () => {
 
 	test("a question the person answers in words is refused until its ask is drawn, and the refusal is what the row shows", async () => {
 		const standing = standingOf();
-		const undrawn = reportOnto(standing, 3462, { kind: "question", question: "Which column should the id keep?" }, "fix", { canGuide: true, askDrawn: () => Promise.resolve(false) });
+		const undrawn = reportOnto(standing, 3462, { kind: "question", question: "Which column should the id keep?" }, "fix", { canGuide: true, askDrawn: () => Promise.resolve(false), isCommitsOnly: false });
 		await expect(undrawn).rejects.toBeInstanceOf(ReportRefused);
 		await expect(undrawn).rejects.toThrow("The report asks in words without drawing the ask: draw the `held-ask` section on your board before you file, so a person decides beside it.");
 		expect(standing.refused).toEqual([[3462, "asks in words without drawing the ask: draw the `held-ask` section on your board before you file, so a person decides beside it"]]);
-		await expect(reportOnto(standing, 3462, { kind: "question", question: "Which column should the id keep?" }, "fix", { canGuide: true, askDrawn: () => Promise.resolve(true) })).resolves.toMatchObject({ kind: "question" });
+		await expect(reportOnto(standing, 3462, { kind: "question", question: "Which column should the id keep?" }, "fix", { canGuide: true, askDrawn: () => Promise.resolve(true), isCommitsOnly: false })).resolves.toMatchObject({ kind: "question" });
 		expect(standing.refused).toHaveLength(1);
 	});
 
 	test("a question with options stands without a board, and a report that asks nothing never reads one", async () => {
 		const options = [{ label: "Keep ours", consequence: "The id stays as it is.", press: "say" as const }];
-		await expect(reportOnto(standingOf(), 3462, { kind: "question", question: "Which id?", options }, "fix", { canGuide: true, askDrawn: () => Promise.resolve(false) })).resolves.toMatchObject({ kind: "question" });
-		await expect(reportOnto(standingOf(), 3462, { kind: "nothing", reason: "already green" }, "fix", { canGuide: true, askDrawn: () => { throw new Error("a report that asks nothing must not read the board"); } })).resolves.toMatchObject({ kind: "nothing" });
-		await expect(reportOnto(standingOf(), 3462, { kind: "ready", head: HEAD, summary: "rebased", why: "touches the deadline migration", heldFor: ["bigger-than-ask"] }, "fix", { canGuide: true, askDrawn: () => { throw new Error("a held report must not read the board"); } })).resolves.toMatchObject({ kind: "ready" });
+		await expect(reportOnto(standingOf(), 3462, { kind: "question", question: "Which id?", options }, "fix", { canGuide: true, askDrawn: () => Promise.resolve(false), isCommitsOnly: false })).resolves.toMatchObject({ kind: "question" });
+		await expect(reportOnto(standingOf(), 3462, { kind: "nothing", reason: "already green" }, "fix", { canGuide: true, askDrawn: () => { throw new Error("a report that asks nothing must not read the board"); }, isCommitsOnly: false })).resolves.toMatchObject({ kind: "nothing" });
+		await expect(reportOnto(standingOf(), 3462, { kind: "ready", head: HEAD, summary: "rebased", why: "touches the deadline migration", heldFor: ["bigger-than-ask"] }, "fix", { canGuide: true, askDrawn: () => { throw new Error("a held report must not read the board"); }, isCommitsOnly: false })).resolves.toMatchObject({ kind: "ready" });
 	});
 	});
 

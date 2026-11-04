@@ -970,7 +970,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
   const stationTend: ReportTend = { board: boards.board, draw: async (draw) => { painted.push(draw) } }
   const reportsAction = reportAction<ReportTend, ReportCalled>({ storeOf: async () => store, drawOf, file: async (session, settled) => { hold(session, settled) } })
 
-  const file = (session: string, report: ReportInput) => reportsAction.run(stationTend, report, { caller: agentCaller(session) })
+  const file = (session: string, report: ReportInput) => reportsAction.run(stationTend, report, { caller: agentCaller(session), sessions: [...worn].map(([id, refs]) => ({ id, refs })) })
   const currentHead = (number: number) => pull(number).head ?? headOf(number)
   const subjectOf = (session: string): number => {
     const subject = store.subjectOfSession(session)
@@ -1235,6 +1235,8 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
         if (verdict === "already-fixed") return await filed({ kind: "nothing", reason: report.summary ?? "nothing to do" })
         return await filed({ kind: "failed", reason: report.summary ?? verdict })
       },
+      committed: async (session: string, report: { pr: number; head?: string; summary?: string }) => { await file(session, { kind: "committed", head: report.head ?? PREPARED_HEAD, summary: report.summary ?? "fixed the failing check, tests green" }) },
+      escalate: async (session: string, report: { pr: number; tried: string; why: string }) => { await file(session, { kind: "escalate", tried: report.tried, why: report.why }) },
       blocked: async (session: string, report: { pr: number; reason: string; waitsOn: { kind: "pr-merged"; pr: number } | { kind: "lease-ready"; requestId: string } }) => { await file(session, { kind: "blocked", reason: report.reason, waitsOn: report.waitsOn }) },
       ejection: async (session: string, report: { pr: number; isFlaky: boolean; check: string; why: string }) => { await file(session, { kind: "ejection", isFlaky: report.isFlaky, check: report.check, why: report.why }) },
       followups: async (session: string, report: { pr: number; followups: Followup[] }) => { await file(session, { kind: "followups", followups: report.followups }) },
@@ -1257,6 +1259,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
       files.set(statePath, JSON.stringify(state));
     },
     store: () => store,
+    wear: (session: string, refs: readonly SessionRef[]) => { worn.set(session, refs) },
     leadMails: (): readonly { body: string; requestId: string }[] => [...leadMails],
     callerMails: (): readonly { sessionId: string; body: string; requestId: string }[] => [...callerMails],
     callerGone: (sessionId: string) => { goneCallers.add(sessionId) },

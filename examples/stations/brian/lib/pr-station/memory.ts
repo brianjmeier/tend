@@ -15,6 +15,8 @@ export { underMode } from "../lanes/lane"
 
 export type Verdict = "APPROVE" | "REQUEST_CHANGES"
 export type Review = { kind: "reviewed"; head: Head; summary: string; verdict: Verdict; findings: string[]; land: boolean; heldFor: HeldFor[]; why: string; simplification?: string; round?: number; workerReply?: { id: string; text: string }; checked?: Step[] }
+export type Committed = { kind: "committed"; head: Head; summary: string }
+export type Escalated = { kind: "escalate"; tried: string; why: string }
 export type Ready = { kind: "ready"; head: string; summary: string; heldFor: HeldFor[]; why: string }
 
 export const OPTION_PRESSES = ["push", "approve", "request-changes", "mark-ready", "convert-to-draft", "guided"] as const
@@ -33,6 +35,8 @@ export type Armed =
 
 export type Report = (
   | { kind: "pushed"; head: Head; summary: string; why: string }
+  | Committed
+  | Escalated
   | Ready
   | Review
   | { kind: "question"; question: string; options: QuestionOption[]; prepared: Armed }

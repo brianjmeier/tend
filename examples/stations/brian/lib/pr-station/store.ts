@@ -11,7 +11,7 @@ import { armChains, keepRules, markChain, mergeRuleActions, sessionNameOf, withW
 import { chainOf, ruleLinesOf, type Predecessor } from "../merge-rules"
 import { factsOf, IN_HOURS, LIST_QUERY, mergedFactsOf, NESTED_QUERY, NO_REVIEW_BOT_NUDGE, pullAlias, pullsQueryOf, reviewBotLoginOf, short, standaloneCommentsOf, type Who, type BackwardPage, type ForwardPage, type GitHubFacts, type Head, type ListedPull, type MergeMethod, type PullNode, type ReviewHours } from "./facts"
 import { createWorkingHours, type WorkingHours } from "../working-hours"
-import { escalationWords, guidedBrief, reviewForAuthor } from "./briefs"
+import { guidedBrief, reviewForAuthor } from "./briefs"
 import { AGENT, noteMarker, postOnce as postNoteOnce, retireUnlessGone, draftedReviewOutcomeOf, postReview, ejectionEventOfRun, fixLane, lanes, readied, flakeTicketOf, followupTicketsOf, heldComment, giveUpComment, postedReviewOutcomeOf, postingOf, reviewBodyOf, reviewEffectOf, routeOf, settle, stackOrder, startReviewer, startWorker, type HandedFindings, type HandoffSent, type Io, type LaneWorld } from "./lanes"
 import type { PrSide } from "./side"
 import { droppedPath, droppedText, readDropped, type DroppedAutoMerge, type DroppedBy } from "./auto-merge-drops"
@@ -123,6 +123,7 @@ const endingOf = (lane: RunLane, report: Report, settled: Outcome): Ending | nul
   switch (report.kind) {
     case "pushed": return { kind: "pushed", commit: report.head, line: report.summary }
     case "ready": return { kind: "prepared", line: report.summary }
+    case "committed": return { kind: "prepared", line: report.summary }
     case "nothing": return { kind: "stopped", why: report.reason }
     case "blocked": return { kind: "stopped", why: report.reason }
     default: return null
@@ -301,7 +302,7 @@ const readPreparedPushes = (text: string | null): Map<number, PreparedPush> => {
   return prepared
 }
 const preparedCommitOf = (report: Report): string | null => {
-  if (report.kind === "ready") return report.head
+  if (report.kind === "ready" || report.kind === "committed") return report.head
   return report.kind === "question" && report.prepared.kind === "commit" ? report.prepared.head : null
 }
 type GuidedRun = { fixer: Session; cheapId: string; label: string }
@@ -1188,19 +1189,10 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
     return { ...settled, flag }
   }
 
-  const ESCALATED_TRANSCRIPT_CHARS = 12_000
-  const escalate = async (pr: PullRequest, guiding: GuidedRun, report: Extract<Report, { kind: "question" | "failed" }>, cheap: Session): Promise<Outcome> => {
-    const transcript = await io.transcriptOf(cheap).catch((error: unknown) => `(Tend could not read it: ${error instanceof Error ? error.message : String(error)})`)
-    await io.workers.send(guiding.fixer, escalationWords(guiding.label, report, transcript.slice(-ESCALATED_TRANSCRIPT_CHARS)), ["brief"], `escalate-${guiding.fixer.id}-${guiding.fixer.startedAt}`)
-    const now = io.now()
-    return { kind: "started", session: { ...guiding.fixer, running: true, reported: false, startedAt: now, lastActiveAt: now }, stamp: pr.gh.head, relayed: null }
-  }
-
   const settleGuided = async (pr: PullRequest, report: Report, filed: Filed<LaneName> & { execution: Execution }, io: Io): Promise<Outcome> => {
     const guiding = guidedRuns.get(pr.gh.number)
     if (guiding === undefined || filed.lane !== "fix" || guiding.cheapId !== filed.session.id) return settleFiled(pr, report, filed, io)
     await changeGuided((runs) => { runs.delete(pr.gh.number) })
-    if (report.kind === "question" || report.kind === "failed") return escalate(pr, guiding, report, filed.session)
     return settleFiled(pr, report, { ...filed, session: { ...guiding.fixer, running: false } }, io)
   }
 

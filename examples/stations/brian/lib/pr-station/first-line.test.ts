@@ -1,0 +1,73 @@
+import { afterEach, describe, expect, test } from "bun:test";
+
+import { commitsOnlyRefOf } from "../commits-only";
+import { reportOf, reportOnto, reportRefusalOf, ReportRefused } from "./report";
+import { tendOf, PREPARED_HEAD, type Tend } from "./testing/tend";
+import { ME, type WorldPull } from "./testing/world";
+import { EMPTY_MEMORY, NO_BOT_ROUNDS, NO_CLIMB, type PullRequest } from "./memory";
+import { factsOf } from "./testing/board";
+
+const HEAD = "a".repeat(40);
+const stands: Tend[] = [];
+afterEach(() => { for (const tend of stands.splice(0)) tend.dispose(); });
+const standing = async (prs: WorldPull[]): Promise<Tend> => {
+	const tend = await tendOf({ switches: { fixing: "on" }, prs });
+	stands.push(tend);
+	return tend;
+};
+const red = (number: number): WorldPull => ({ number, author: ME, ci: "failing", failingChecks: ["unit"] });
+const pr = (number: number): PullRequest => ({ gh: factsOf({ number, author: ME }, { prs: [{ number, author: ME }] }), memory: EMPTY_MEMORY, parent: null, providerWallUntil: 0, filings: [], droppedAutoMerge: null, workflowScope: null, heldElsewhere: null, lease: null, gates: [], climb: NO_CLIMB, botRounds: NO_BOT_ROUNDS });
+const standingOf = () => ({ actions: { refuse: async () => {} } });
+const station = (isCommitsOnly: boolean) => ({ canGuide: true, askDrawn: () => Promise.resolve(true), isCommitsOnly });
+
+describe("a first-line fixer's two reports", () => {
+	test("committed names the full commit and what it did; escalate names what it tried and why it stopped", () => {
+		expect(reportOf({ kind: "committed", head: HEAD, summary: "guarded the empty split" }, "fix")).toEqual({ kind: "committed", head: HEAD, summary: "guarded the empty split" });
+		expect(reportOf({ kind: "escalate", tried: "rebased twice", why: "the migration order is a design call" }, "fix")).toEqual({ kind: "escalate", tried: "rebased twice", why: "the migration order is a design call" });
+		expect(() => reportOf({ kind: "committed", head: "abc1234", summary: "s" }, "fix")).toThrow("the full 40-character commit id");
+		expect(() => reportOf({ kind: "committed", head: HEAD }, "fix")).toThrow("needs `summary`");
+		expect(() => reportOf({ kind: "escalate", why: "w" }, "fix")).toThrow("needs `tried`");
+		expect(() => reportOf({ kind: "escalate", tried: "t" }, "fix")).toThrow("needs `why`");
+	});
+
+	test("only the fix lane files them", () => {
+		for (const report of [{ kind: "committed" as const, head: HEAD, summary: "s" }, { kind: "escalate" as const, tried: "t", why: "w" }]) {
+			expect(reportRefusalOf(pr(1), "fix", report)).toBeNull();
+			expect(reportRefusalOf(pr(1), "review", report)).toBe(`cannot file ${report.kind} from the review assignment`);
+		}
+	});
+});
+
+describe("a session wearing commits-only cannot push through its report", () => {
+	test("pushed, ready and a question offering push are refused from it; committed is not", async () => {
+		const refusedFrom = async (input: Parameters<typeof reportOnto>[2]) => reportOnto(standingOf(), 1, input, "fix", station(true));
+		await expect(refusedFrom({ kind: "pushed", head: HEAD, summary: "s", why: "w" })).rejects.toThrow("cannot file pushed: the station pushes this fix after a second pass");
+		await expect(refusedFrom({ kind: "ready", head: HEAD, summary: "s", why: "w", heldFor: ["first-time"] })).rejects.toBeInstanceOf(ReportRefused);
+		await expect(refusedFrom({ kind: "question", question: "Push?", head: HEAD, options: [{ label: "Push it", consequence: "pushes", press: "push" }] })).rejects.toThrow("offers `push`");
+		await expect(refusedFrom({ kind: "committed", head: HEAD, summary: "s" })).resolves.toMatchObject({ kind: "committed" });
+	});
+
+	test("a fixer started before this rule, wearing no ref, still files pushed and settles", async () => {
+		await expect(reportOnto(standingOf(), 1, { kind: "pushed", head: HEAD, summary: "s", why: "w" }, "fix", station(false))).resolves.toMatchObject({ kind: "pushed" });
+		const tend = await standing([red(1)]);
+		await tend.tick();
+		await tend.reports.fix("sess-1", { pr: 1, verdict: "fixed", pushed: "e".repeat(40) });
+		tend.github(1, { head: "e".repeat(40), ci: "green", failingChecks: [] });
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		expect(tend.seen().find((row) => row.number === 1)?.plate).toBe("landed");
+	});
+
+	test("through the report action, a fixer wearing the ref is refused pushed, and its committed stands at Fix ready", async () => {
+		const tend = await standing([red(1)]);
+		await tend.tick();
+		tend.wear("sess-1", [commitsOnlyRefOf(1)]);
+		await expect(tend.reports.fix("sess-1", { pr: 1, verdict: "fixed", pushed: "e".repeat(40) })).rejects.toThrow("the station pushes this fix after a second pass");
+		await tend.reports.committed("sess-1", { pr: 1 });
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		expect(tend.store().read().memories.get(1)?.landing).toMatchObject({ by: "fix", land: false });
+		await tend.press.push(1);
+		expect(tend.happened.filter((event) => event.kind === "gitPushed")).toEqual([expect.objectContaining({ local: PREPARED_HEAD })]);
+	});
+});

@@ -73,7 +73,7 @@ describe("everything the station writes on GitHub uses only the leaf set", () =>
       heldComment(review({ land: false }), "brian", "b".repeat(40)),
       heldReplyComment(HEAD, "brian"),
       OFF_HOURS_DISMISSAL("abc1234"),
-      ...repliesAs([{ threadId: "T", body: "a", outcome: "fixed", commit: HEAD }, { threadId: "T", body: "b", outcome: "no-change" }, { threadId: "T", body: "c", outcome: "asked" }], { isFixer: true, me: "brian" }).map((reply) => reply.body),
+      ...repliesAs([{ threadId: "T", body: "a", outcome: "fixed", commit: HEAD }, { threadId: "T", body: "b", outcome: "no-change" }, { threadId: "T", body: "c", outcome: "asked" }], { isFixer: true, isCommitsOnly: false, me: "brian" }).map((reply) => reply.body),
     ]
     for (const text of texts) isInVoice(text)
   })

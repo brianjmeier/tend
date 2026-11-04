@@ -846,15 +846,16 @@ describe("a pressed Fix", () => {
 		hearsAfterBrief(tend, "keep the migration in one commit");
 	});
 
-	test("the brief carries the landing judgment, switch on or pressed alike: the worker decides whether its fix lands or holds, never a setting", async () => {
+	test("the brief makes the fixer the first line, switch on or pressed alike: it commits, and landing is not its call", async () => {
 		const on = await standing({ switches: { fixing: "on" }, prs: [red(3260)] });
 		await on.tick();
-		expect(started(on)[0]!.goal).toContain(LANDING_JUDGMENT);
+		expect(started(on)[0]!.goal).toContain("You are the first line on this fix");
+		expect(started(on)[0]!.goal).not.toContain(LANDING_JUDGMENT);
 
 		const pressed = await standing({ prs: [red(3260)] });
 		await pressed.press.fix(3260);
 		await pressed.tick();
-		expect(started(pressed)[0]!.goal).toContain(LANDING_JUDGMENT);
+		expect(started(pressed)[0]!.goal).toContain("You are the first line on this fix");
 	});
 });
 
@@ -1295,7 +1296,7 @@ describe("Fixing on", () => {
 		const tend = await standing({ switches: { fixing: "on" }, prs: [red(1, { isAdr: true })] });
 		await tend.tick();
 		expect(started(tend)).toHaveLength(1);
-		expect(started(tend)[0]!.goal).toContain("This PR is labeled ADR. Propose the fix for a person's approval: commit locally, do not push or undraft");
+		expect(started(tend)[0]!.goal).toContain("Do not push: the station pushes after a second pass reads your work.");
 		await tend.reports.fix("sess-1", { pr: 1, verdict: "ready", why: "the migration changes storage" });
 		tend.worker("sess-1", "resting");
 		await tend.tick();
@@ -1378,7 +1379,7 @@ describe("Fixing on", () => {
 		await tend.press.fix(3, undefined, "agent");
 		await tend.tick();
 		expect(started(tend).map((event) => event.pr)).toEqual([3]);
-		expect(started(tend)[0]!.goal).toContain("do not push or undraft");
+		expect(started(tend)[0]!.goal).toContain("Do not push: the station pushes after a second pass reads your work.");
 	});
 
 	test("ordinary drafts stay out, but a direct stacked draft retargeted by GitHub after its main-based parent merged is rebased and undrafted after a push", async () => {
@@ -1428,7 +1429,7 @@ describe("Fixing on", () => {
 		tend.github(1, { isMerged: true });
 		tend.github(2, { base: "main" });
 		await tend.tick();
-		expect(started(tend)[0]!.goal).toContain("Finish this stack rebase");
+		expect(started(tend)[0]!.goal).toContain(`PR #1 merged and this draft now points to main.`);
 		expect(tend.happened.filter((event) => event.kind === "setDraft")).toEqual([]);
 		expect(JSON.parse(tend.stacksFile()!).watches["2"]).toMatchObject({ parent: 1, merged: true, parentHead: headOf(1), containsAt: headOf(2) });
 	});
@@ -4128,20 +4129,16 @@ describe("a fixer's guided option runs on a cheaper model, in the fixer's checko
 		expect(spoken(tend)).toEqual([]);
 	});
 
-	test("when it asks or fails, the fixer is woken at once with its words and its transcript", async () => {
+	test("when it asks, its question stands as the fixer's, and nothing is sent back to the fixer", async () => {
 		const tend = await asked();
 		await tend.press.choose(3260, 0);
 		tend.drawAsk("sess-2");
 		await tend.reports.question("sess-2", { pr: 3260, question: "`bun test db` fails on a test the guidance did not name; go on?", options: [] });
 		tend.worker("sess-2", "resting");
 		await tend.tick();
-		const [woken] = spoken(tend);
-		expect(woken).toMatchObject({ session: "sess-1" });
-		expect(woken!.words).toContain("“Keep main's column” stopped and needs you");
-		expect(woken!.words).toContain("It asks: `bun test db` fails on a test the guidance did not name; go on?");
-		expect(woken!.words).toContain("transcript of sess-2");
-		expect(tend.store().read().memories.get(3260)?.sessions.fix).toMatchObject({ id: "sess-1", running: true });
-		expect(row(tend, 3260).plate).toBe("working");
+		expect(spoken(tend)).toEqual([]);
+		expect(tend.store().read().memories.get(3260)?.question?.text).toBe("`bun test db` fails on a test the guidance did not name; go on?");
+		expect(tend.store().read().memories.get(3260)?.sessions.fix?.id).toBe("sess-1");
 	});
 
 	test("only a person sends a pick to the cheaper model", async () => {

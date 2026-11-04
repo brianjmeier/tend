@@ -13,3 +13,8 @@ One line each: where the plan was wrong or silent, what was chosen. Anything Bri
 - B3: each side owns its lead's skill (`side.lead.skill`); the Reviewers lead's skill lists only its own presses and reads PRs through `actions.fixers.*`. The shared watchPrs sentence is one function; only Fixers' adds the act examples (`resolveCodeRabbit`, `requestReview`).
 - B3: a station-trouble headline reads "telling the lead" on both pages, not "the Fixers lead": the row is on its own station's page, and the view has no side at hand.
 - B3: "a fixer's spawn names no seat" is structural: workers start through `workers.findOrCreate`, whose input has no seat; no test added for an argument that cannot be passed.
+- C1: `lib/commits-only.ts` lands in C1, not C3: C1's refusals need it. A report action has no refs on its caller, so the station reads them from `ctx.sessions` (the daemon's view of its own sessions).
+- C1: the first-line brief keeps `HELD_EXPLANATION`: a first-line fixer still asks questions, and a worded question is refused until its `held-ask` section is drawn. Holds are gone from it, so `heldFor` is not spelled there.
+- C1: a commits-only session's question offering `push` is refused with `pushed` and `ready`: Brian's Push on it would push with no second pass.
+- C1: until C2 lands, `committed` settles as a held fix at Fix ready (Brian's Push pushes it) and `escalate` as a question; a guided session's question or failure settles as the fixer's own instead of waking the fixer (escalationWords is gone).
+- C1: the `fixed`-reply refusal lives in `repliesAs` beside the other reply-outcome rules, with `isCommitsOnly` from `ctx.sessions`.

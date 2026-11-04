@@ -11,15 +11,16 @@ import { readWaitsOn, WAITS_ON_SHAPE, waitsOnInput, type WaitsOn, type WaitsOnIn
 import { Refusal } from "../refusal";
 
 export const reportInput = {
-	kind: { type: "string", enum: ["pushed", "ready", "reviewed", "question", "nothing", "failed", "blocked", "ejection", "followups"], description: `blocked (a fixer whose work waits on something outside its reach that the station can check — another pull request merging, or a database it asked for: reason, waitsOn), ejection (why the merge queue ejected the PR: isFlaky, check, why), followups (the work an approval asks for beyond the PR: followups), pushed (the fix is pushed; head, summary, why), ready (the fix is committed and held for a person's eyes, not pushed; summary, why, heldFor), reviewed (a verdict with findings; land says whether it is posted as filed or held as a draft, why says why, heldFor names what held it), question (only a person can decide; the line is one glance at the decision and the depth is the board's \`${HELD_SECTION.ask}\` section you drew; options offers up to 3 choices, each saying its words to you or running one of Tend's presses), nothing (nothing to do at this head), failed.` },
+	kind: { type: "string", enum: ["committed", "escalate", "pushed", "ready", "reviewed", "question", "nothing", "failed", "blocked", "ejection", "followups"], description: `blocked (a fixer whose work waits on something outside its reach that the station can check — another pull request merging, or a database it asked for: reason, waitsOn), ejection (why the merge queue ejected the PR: isFlaky, check, why), followups (the work an approval asks for beyond the PR: followups), committed (a first-line fix is committed on the branch, not pushed: head, summary), escalate (a first-line fix is past what a first line does: tried, why), pushed (the fix is pushed; head, summary, why), ready (the fix is committed and held for a person's eyes, not pushed; summary, why, heldFor), reviewed (a verdict with findings; land says whether it is posted as filed or held as a draft, why says why, heldFor names what held it), question (only a person can decide; the line is one glance at the decision and the depth is the board's \`${HELD_SECTION.ask}\` section you drew; options offers up to 3 choices, each saying its words to you or running one of Tend's presses), nothing (nothing to do at this head), failed.` },
 	pr: { type: "number", optional: true, description: "The pull request this session works on; a report naming another is refused." },
-	head: { type: "string", optional: true, description: "The full 40-hex SHA you pushed, prepared or reviewed. Required for pushed, ready (the local commit you prepared and did not push) and reviewed; on a question, the commit or review a `push`, `approve` or `request-changes` option acts on." },
+	head: { type: "string", optional: true, description: "The full 40-hex SHA you pushed, prepared or reviewed. Required for committed, pushed, ready (the local commit you prepared and did not push) and reviewed; on a question, the commit or review a `push`, `approve` or `request-changes` option acts on." },
 	summary: { type: "string", optional: true, description: "What you did, or the review body." },
 	verdict: { type: "string", enum: ["APPROVE", "REQUEST_CHANGES"], optional: true, description: "Required for reviewed, and for a question with an `approve` or `request-changes` option: the verdict you lean to." },
 	findings: { type: "array", items: "string", optional: true, description: "One line per finding; [] when none. Reviewed only." },
 	simplification: { type: "string", optional: true, description: "Required for a self-review: what the simplify sub-Worker changed, what the reviewer kept or discarded, the leanness candidates it took or left and why, or why the pass did not run. Delivered to the author." },
 	land: { type: "boolean", optional: true, description: "Reviewed only: true lands it — a review of someone else's PR is posted as filed; a self-review of a draft marks it ready and posts nothing. False holds it as a draft on the desk. Required for reviewed." },
-	why: { type: "string", optional: true, description: "One specific sentence on why the work landed or held — the fact, not the category. Required for pushed, ready and reviewed." },
+	why: { type: "string", optional: true, description: "One specific sentence on why the work landed or held — the fact, not the category. Required for pushed, ready and reviewed; on escalate, why you stopped." },
+	tried: { type: "string", optional: true, description: "Escalate only, required: what you tried, and what it left in the checkout." },
 	heldFor: { type: "array", items: { type: "string", enum: HELD_FOR_NAMES }, optional: true, description: "The landing criteria the hold is for, one or more. Required for ready, and for reviewed with land false." },
 	question: { type: "string", optional: true, description: `Required for question: the decision in one glance, at most ${QUESTION_CHARS} characters — what you want decided and why it matters. What the PR does, what is at stake and what each answer leads to belongs in the \`${HELD_SECTION.ask}\` section you drew on your board, not in the line; a question with no \`options\` is refused unless that section is already drawn.` },
 	options: {
@@ -149,6 +150,8 @@ export const reportOf = (input: InferActionInput<typeof reportInput>, lane: Lane
 	const isSelfReview = lane === "self-review";
 	switch (input.kind) {
 		case "pushed": return { kind: "pushed", head: fullHead(input.head), summary: input.summary ?? "", why: required(input.why, "why") };
+		case "committed": return { kind: "committed", head: fullHead(input.head), summary: required(input.summary, "summary") };
+		case "escalate": return { kind: "escalate", tried: required(input.tried, "tried"), why: required(input.why, "why") };
 		case "ready": return { kind: "ready", head: fullHead(input.head), summary: input.summary ?? "", why: required(input.why, "why"), heldFor: requiredHeldFor(input.heldFor) };
 		case "reviewed": {
 			const land = requiredFlag(input.land, "land");
@@ -169,7 +172,7 @@ export const reportOf = (input: InferActionInput<typeof reportInput>, lane: Lane
 	}
 };
 
-const ONLY_FROM: Readonly<Record<Report["kind"], LaneName | null>> = { pushed: "fix", ready: "fix", blocked: "fix", ejection: "verdict", followups: "followups", reviewed: null, question: null, nothing: null, failed: null };
+const ONLY_FROM: Readonly<Record<Report["kind"], LaneName | null>> = { committed: "fix", escalate: "fix", pushed: "fix", ready: "fix", blocked: "fix", ejection: "verdict", followups: "followups", reviewed: null, question: null, nothing: null, failed: null };
 
 export const reportRefusalOf = (pr: PullRequest, lane: LaneName, report: Report): string | null => {
 	const only = ONLY_FROM[report.kind];
@@ -182,6 +185,14 @@ export const reportRefusalOf = (pr: PullRequest, lane: LaneName, report: Report)
 		const heldAssignment = report.assignmentId !== undefined && (held?.assignmentId === report.assignmentId || (binding?.assignmentId === report.assignmentId && binding.phase === "drafted"));
 		if (pr.memory.draft.head === report.head || heldAssignment) return "cannot publish a held review; only the person's Post can publish it";
 	}
+	return null;
+};
+
+const PUSHES_ITSELF: readonly Report["kind"][] = ["pushed", "ready"];
+const offersPush = (report: Report): boolean => report.kind === "question" && report.options.some((option) => option.press === "push");
+export const commitsOnlyRefusalOf = (report: Report): string | null => {
+	if (PUSHES_ITSELF.includes(report.kind)) return `cannot file ${report.kind}: the station pushes this fix after a second pass, so file \`committed\``;
+	if (offersPush(report)) return "offers `push`, and the station pushes this fix after a second pass: offer `say` instead";
 	return null;
 };
 
@@ -199,9 +210,11 @@ export const reportIdentityOf = (report: Report): ReportIdentity => report.assig
 	? { kind: "missing" }
 	: { kind: "assigned", assignmentId: report.assignmentId, phase: report.phase ?? (report.kind === "pushed" ? "either" : "initial") };
 
-export const reportOnto = async (standing: { actions: Pick<Store["actions"], "refuse"> }, pr: number, input: InferActionInput<typeof reportInput>, lane: LaneName | null, station: { canGuide: boolean; askDrawn: () => Promise<boolean> }): Promise<Report> => {
+export const reportOnto = async (standing: { actions: Pick<Store["actions"], "refuse"> }, pr: number, input: InferActionInput<typeof reportInput>, lane: LaneName | null, station: { canGuide: boolean; askDrawn: () => Promise<boolean>; isCommitsOnly: boolean }): Promise<Report> => {
 	try {
 		const report = reportOf(input, lane);
+		const commitsOnly = station.isCommitsOnly ? commitsOnlyRefusalOf(report) : null;
+		if (commitsOnly !== null) throw new ReportRefused(commitsOnly);
 		if (!station.canGuide && report.kind === "question" && report.options.some((option) => option.press === "guided")) throw new ReportRefused("offers a guided option, but no guided model is set (`guidedModel` in the workflow settings); offer it as `say`");
 		if (lane === "self-review" && report.kind === "reviewed" && report.simplification === undefined) throw new ReportRefused("needs `simplification`");
 		if (report.kind === "question" && report.options.length === 0 && !(await station.askDrawn())) throw new ReportRefused(ASK_NOT_DRAWN);

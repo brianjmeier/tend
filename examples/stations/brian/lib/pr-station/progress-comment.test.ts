@@ -171,7 +171,7 @@ describe("a fix run on Brian's PR keeps one progress comment", () => {
 		const comment = commented(tend)[0]!;
 		expect(comment.body.split("\n")[0]).toBe(`<!-- tend:progress lane=fix head=${headOf(7)} -->`);
 		expect(goalOf(tend)).toContain("one step per plan item, plus one for the tests you ran");
-		expect(goalOf(tend)).toContain("`fixed` with the commit, `no-change` or `asked`");
+		expect(goalOf(tend)).toContain("outcome `no-change` or `asked`");
 		await tend.reports.progress("sess-1", { pr: 7, step: "Make unit green", detail: "the empty split returns no rows" });
 		await tend.tick();
 		expect(edited(tend).at(-1)!.body).toContain("\nMake unit green: the empty split returns no rows");

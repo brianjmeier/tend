@@ -1,7 +1,8 @@
-import type { ActionCaller, InferActionInput } from "tend";
+import type { ActionCaller, InferActionInput, SessionRef } from "tend";
 
 import { askIsDrawn, type BoardRead } from "./ask-board";
 import { callerOf } from "../caller";
+import { wearsCommitsOnly } from "../commits-only";
 import type { Report } from "./memory";
 import { short } from "./facts";
 import { admissionRefusal, reportInput, reportOnto, ReportRefused, type RefusedAdmission } from "./report";
@@ -14,7 +15,7 @@ const isLateAdmission = (admission: RefusedAdmission): boolean =>
 	admission.kind === "unknown" || (admission.kind === "stale" && (admission.staleness.why === "closed" || admission.staleness.why === "replaced"));
 
 export type ReportTend = { readonly board: { readonly read: BoardRead }; readonly draw: (draw: PrsDraw) => Promise<void> };
-export type ReportCalled = { readonly caller: ActionCaller };
+export type ReportCalled = { readonly caller: ActionCaller; readonly sessions: readonly { readonly id: string; readonly refs?: readonly SessionRef[] }[] };
 
 export type ReportActionDeps<T extends ReportTend, C extends ReportCalled> = {
 	readonly storeOf: (tend: T, ctx: C) => Promise<Store>;
@@ -23,7 +24,7 @@ export type ReportActionDeps<T extends ReportTend, C extends ReportCalled> = {
 };
 
 export const reportAction = <T extends ReportTend, C extends ReportCalled>({ storeOf, drawOf, file }: ReportActionDeps<T, C>) => ({
-	description: "File the outcome of your work on the pull request: pushed, ready, reviewed, question, nothing or failed. The station acts on it on its next tick.",
+	description: "File the outcome of your work on the pull request: committed, escalate, reviewed, question, nothing or failed. The station acts on it on its next tick.",
 	input: reportInput,
 	run: async (tend: T, input: InferActionInput<typeof reportInput>, ctx: C) => {
 		const caller = callerOf(ctx.caller);
@@ -33,7 +34,7 @@ export const reportAction = <T extends ReportTend, C extends ReportCalled>({ sto
 			const last = standing.lastAssignmentOf(caller.sessionId);
 			if (last === null || !LATE_LANES.includes(last.lane) || !LATE_KINDS.includes(input.kind)) throw refusal;
 			if (input.pr !== undefined && input.pr !== last.pr) throw new Error(`This session worked on #${last.pr}.`);
-			const report: Report = { ...(await reportOnto(standing, last.pr, input, last.lane, { canGuide: standing.canGuide, askDrawn: () => askIsDrawn(tend.board.read, caller.sessionId) })), assignmentId: last.assignmentId };
+			const report: Report = { ...(await reportOnto(standing, last.pr, input, last.lane, { canGuide: standing.canGuide, askDrawn: () => askIsDrawn(tend.board.read, caller.sessionId), isCommitsOnly: wearsCommitsOnly(ctx.sessions, caller.sessionId) })), assignmentId: last.assignmentId };
 			const round = standing.currentRoundFor(caller.sessionId, report);
 			if (round !== null) {
 				await file(round.session.id, { ...report, assignmentId: round.assignmentId });
@@ -52,7 +53,7 @@ export const reportAction = <T extends ReportTend, C extends ReportCalled>({ sto
 		const { pr, lane } = subject;
 		if (input.pr !== undefined && input.pr !== pr) throw new Error(`This session works on #${pr}.`);
 		const current = standing.assignmentOfSession(caller.sessionId);
-		const filed = await reportOnto(standing, pr, input, lane, { canGuide: standing.canGuide, askDrawn: () => askIsDrawn(tend.board.read, caller.sessionId) }).catch(async (error: unknown) => {
+		const filed = await reportOnto(standing, pr, input, lane, { canGuide: standing.canGuide, askDrawn: () => askIsDrawn(tend.board.read, caller.sessionId), isCommitsOnly: wearsCommitsOnly(ctx.sessions, caller.sessionId) }).catch(async (error: unknown) => {
 			await tend.draw(drawOf(standing));
 			throw error;
 		});

@@ -7,13 +7,14 @@ import { othersWords, type Said } from "../lanes/lane"
 import { NEVER_REQUEST_REVIEWERS } from "../reviewer-requests"
 import { clip } from "../text"
 import { earlierRoundWords, needsChangesLine, reviseOrAsk, type LoopNouns } from "../revision-loop"
-import { HELD_SECTION, PR_BOARD, type PullRequest, type QuestionOption, type Report, type Review } from "./memory"
+import { HELD_SECTION, PR_BOARD, type PullRequest, type QuestionOption, type Review } from "./memory"
 
 const SELF_REVIEW_NOUNS: LoopNouns = { subject: "PR", review: "self-review" }
 
 export const lines = (parts: Array<string | false | null>) => parts.filter((part): part is string => typeof part === "string").join("\n")
 
-const FIX_LANDING = "Landing here is pushing: push the branch and file `pushed`. Holding is committing without pushing: leave the commits on the branch, keep the checkout clean, do not push, and file `ready` with `head`, the full SHA of the local commit you prepared. A person reads it and presses Push: Tend pushes that exact commit from your checkout without waking you. If your checkout moves, Tend asks you instead with `Push it.`, and you then push and file `pushed`. If Push needs an answer or fails, file `question` or `failed`."
+const FIRST_LINE = "You are the first line on this fix: rebases, squashes, amends and small tests are yours. If it is not simple, file `escalate` saying what you tried and why you stopped."
+const FIX_COMMIT = "Commit your work on this PR's branch and keep the checkout clean. Do not push: the station pushes after a second pass reads your work. File `committed` with `head`, the full SHA of your last commit."
 const REVIEW_LANDING = "Landing here is the review being posted on GitHub as you filed it: file `reviewed` with `land: true`. Holding is filing `reviewed` with `land: false`: the review waits as a draft for a person to read and post, and a plain comment tells the author so with your `why` — write that sentence for the author to read."
 const SELF_REVIEW_LANDING = "A self-review is never held, and nothing is posted to GitHub. When the current head is ready, file `reviewed` with `verdict: APPROVE` and `land: true`: a draft is marked ready for review, unless it is stacked on another PR's branch, where it waits for its base; an already ready PR stays ready. Auto merge is the person's switch; never turn it on. An approval always lands, and a draft stays a draft only when it is stacked. When it must not go ready as it stands, file `reviewed` with `land: false`, `verdict: REQUEST_CHANGES` and the findings: your findings go back to the PR's author, and its answer marks the PR ready; no second self-review follows. Do not fix them yourself. Nothing waits for a person."
 
@@ -38,7 +39,7 @@ const HELD_FOR_LINE = `- \`heldFor\` names which reasons to hold apply, one or m
 const QUESTION_SHAPE = `- The \`question\` is the decision in one glance: what you want decided and why it matters, in at most ${QUESTION_CHARS} characters — the one line the person reads to decide whether to open your board. The depth is not the line's job: what the PR does, what is at stake and what each answer leads to is the \`${HELD_SECTION.ask}\` section you drew, and the ideas are the \`options\` — a \`question\` that spends its line on the background is refused, and so is one the person answers in words unless that section is already drawn: the wall belongs on the board.`
 const optionsLine = (presses: string) => `- A question whose answer is a pick also carries \`options\`: at most 3, each a \`label\` of at most ${LABEL_CHARS} characters, a \`consequence\` of at most ${CONSEQUENCE_CHARS} characters and its \`press\`; the person picks one with one click, or answers in words. Arm a press whenever the pick is a step Tend can take itself, so the click runs it and never has to wake you: ${presses} \`say\` sends the label to you as the answer and wakes you — keep it for a pick that needs your work.`
 const MARK_PRESSES = "`mark-ready` and `convert-to-draft` change the PR;"
-const FIX_OPTIONS = optionsLine(`\`push\` pushes the commit at \`head\` (commit the change before you ask and file its full SHA as \`head\`); ${MARK_PRESSES} \`guided\` hands a pick that needs work to a fresh session on a cheaper model in your checkout — write its \`guidance\` while you still hold the details: the exact steps, commands and files, what to check, and what to file, for a model that knows none of what you know;`)
+const FIX_OPTIONS = optionsLine(`${MARK_PRESSES} \`guided\` hands a pick that needs work to a fresh session on a cheaper model in your checkout — write its \`guidance\` while you still hold the details: the exact steps, commands and files, what to check, and what to file, for a model that knows none of what you know;`)
 const REVIEW_OPTIONS = optionsLine(`\`approve\` and \`request-changes\` post your review at \`head\` with that verdict, your \`summary\` and \`findings\` (write the review before you ask and file the \`verdict\` you lean to); ${MARK_PRESSES}`)
 const SELF_REVIEW_OPTIONS = optionsLine(MARK_PRESSES)
 
@@ -48,18 +49,17 @@ const fileTheReport = (station: string) => `Finish by filing \`actions.${station
 
 const FIX_REPORT = [
   fileTheReport("fixers"),
-  "- kind `pushed` with `head` (the full 40-hex SHA you pushed), `summary` and `why`;",
-  "- kind `ready` with `head`, `summary`, `why` and `heldFor` when you held the fix — committed, not pushed; if Push later fails safely, file `ready` again.",
-  "- kind `question` with `question` when only a person can decide — one concrete question; with a `push` option, `head` too;",
+  "- kind `committed` with `head` (the full 40-hex SHA of your last commit) and `summary` (what you changed and how you checked it) when the work is committed;",
+  "- kind `escalate` with `tried` (what you tried, and what it left in the checkout) and `why` (why you stopped) when the fix is past a first line;",
+  "- kind `question` with `question` when only a person can decide — one concrete question;",
   QUESTION_SHAPE,
   "- kind `nothing` with `reason` when there was nothing to do at this head;",
   "- kind `blocked` with `reason` and `waitsOn` when the work waits on something outside your reach the station can check — `{kind: \"pr-merged\", pr}` for another pull request, `{kind: \"lease-ready\", requestId}` for a database you asked Workers for; the station holds your assignment and briefs you again once it changes, so do not file `failed` for it;",
   "- kind `failed` with `reason` when you could not finish.",
-  HELD_FOR_LINE,
   FIX_OPTIONS,
 ] as const
 
-const TO_WORKERS = (pr: number) => `If the fix turns into work well past what this PR asks — a design call, a long rework — send yourself to Workers instead of filing a report: \`actions.fixers.to-workers\` with \`{pr: ${pr}, reason}\`, \`reason\` one or two specific sentences saying what needs further work. PRs posts the reason on the PR as "Moved to draft for further work: <reason>", so write it for the PR's reviewers. Re-dating a migration that clashes with the base, or regenerating its checksum, is fix work: do it here. The PR is converted to draft, and once you end your turn you move to Workers with this conversation, checkout and board. End your turn right after the call.`
+export const TO_WORKERS = (pr: number) => `If the fix turns into work well past what this PR asks — a design call, a long rework — send yourself to Workers instead of filing a report: \`actions.fixers.to-workers\` with \`{pr: ${pr}, reason}\`, \`reason\` one or two specific sentences saying what needs further work. PRs posts the reason on the PR as "Moved to draft for further work: <reason>", so write it for the PR's reviewers. Re-dating a migration that clashes with the base, or regenerating its checksum, is fix work: do it here. The PR is converted to draft, and once you end your turn you move to Workers with this conversation, checkout and board. End your turn right after the call.`
 
 const REVIEW_REPORT = [
   fileTheReport("reviewers"),
@@ -84,7 +84,7 @@ const SELF_REVIEW_REPORT = [
 const rebaseOnto = (pr: PullRequest) => `\`git fetch origin ${pr.gh.baseRef}\` and rebase onto FETCH_HEAD — this clone is --single-branch, so \`origin/${pr.gh.baseRef}\` is not a real ref here`
 
 const PROMOTED: Readonly<Record<string, { readonly what: string; readonly after: string }>> = {
-  true: { what: "draft", after: " After a pushed report, the PRs station marks this PR ready for review." },
+  true: { what: "draft", after: " Once the station pushes it, it marks this PR ready for review." },
   false: { what: "PR", after: "" },
 }
 
@@ -114,12 +114,9 @@ export const followupsBrief = (pr: PullRequest, approvals: readonly Approval[]) 
 ])
 
 const ejectedLine = (ejected: Dequeued) => `- The merge queue ejected this PR at ${ejected.at} (${ejected.reason}). The station asks a separate worker whether that failure is flaky, then files the flake or rebases on GitHub and puts the PR back in the queue itself: do not rebase it or put it back in the queue for it.`
-const rebaseRefusedLine = (pr: PullRequest) => `- The merge queue ejected this PR for a real failure and the station asked GitHub to rebase it onto ${pr.gh.baseRef}: GitHub could not, because it conflicts. ${rebaseOnto(pr)}, resolve the conflicts, and push with \`--force-with-lease\`.`
+const rebaseRefusedLine = (pr: PullRequest) => `- The merge queue ejected this PR for a real failure and the station asked GitHub to rebase it onto ${pr.gh.baseRef}: GitHub could not, because it conflicts. ${rebaseOnto(pr)}, resolve the conflicts, and commit.`
 
-const REBASE_RULE = "Rebase only for a conflict, a stack promotion or a refused rebase, or right before pushing a real fix this round already makes. Never rebase, squash, amend or force-push only because the branch is behind its base. With nothing to fix, file `nothing` and leave the head exactly as it is: no rebase, squash or push."
-
-const ADR_PROPOSAL = "This PR is labeled ADR. Propose the fix for a person's approval: commit locally, do not push or undraft, and file `ready` with a specific summary and reason. A person will inspect the diff and press Push if they approve."
-const ADR_PUSH = "Only after the person tells you `Push it.` may you push the held commit and file `pushed`."
+const REBASE_RULE = "Rebase only for a conflict, a stack promotion or a refused rebase, or alongside a real fix this round already makes. Never rebase, squash, amend or force-push only because the branch is behind its base. With nothing to fix, file `nothing` and leave the head exactly as it is: no rebase, squash or push."
 
 const draftRebaseBrief = (pr: PullRequest) => lines([
   `Fix PR #${pr.gh.number} (${pr.gh.headRef} → ${pr.gh.baseRef}) at head ${short(pr.gh.head)}: a rebase-only pass on a draft.`,
@@ -127,11 +124,10 @@ const draftRebaseBrief = (pr: PullRequest) => lines([
   pr.gh.hasConflicts
     ? `- GitHub reports CONFLICTING against ${pr.gh.baseRef} @ ${short(pr.gh.baseHead)}: ${rebaseOnto(pr)}, resolve the conflicts, and run the tests and typechecks the rebase touches.`
     : `- The branch is behind ${pr.gh.baseRef} @ ${short(pr.gh.baseHead)} and needs a rebase without conflicts: ${rebaseOnto(pr)}, and run the tests and typechecks the rebase touches.`,
-  !pr.gh.isAdr && "Push the rebased branch with `--force-with-lease`.",
   "Do not address review threads or CI, and do not mark it ready.",
   NEVER_REQUEST_REVIEWERS,
-  pr.gh.isAdr ? ADR_PROPOSAL : LANDING_JUDGMENT,
-  pr.gh.isAdr ? ADR_PUSH : FIX_LANDING,
+  FIRST_LINE,
+  FIX_COMMIT,
   HELD_EXPLANATION,
   ...FIX_REPORT,
   saidBy(pr.memory.instruction),
@@ -166,14 +162,13 @@ export const fixBrief = (pr: PullRequest, me: string) => {
       : `- @${comment.by} commented on the PR: ${comment.triage.why.replace(/[.\s]+$/, "")}. Address it.`),
     threadsOwed > 0 && `- ${threadsOwed} review threads await your reply.`,
     standalone.length > 0 && `- ${standalone.length} standalone PR comment since this head (by ${[...new Set(standalone.map((comment) => `@${comment.by}`))].join(", ")}): read it; if it asks for no change, reply if useful and file \`nothing\`, leaving the head untouched.`,
-    `- Reply in every review thread you address with actions.fixers.reply, giving each reply its outcome: \`fixed\` with the commit, \`no-change\` or \`asked\`. The station writes the opening ("Fixed in abc1234:", "No change:", "Asked @${me}:"), so your body says only what changed, why nothing did, or what you asked. Do not resolve human threads (resolve bot threads you fully addressed).`,
+    `- A review thread you answer without a change gets its reply now, with actions.fixers.reply and outcome \`no-change\` or \`asked\`; the station writes the opening ("No change:", "Asked @${me}:"), so your body says only why nothing changed, or what you asked. A thread your commit fixes gets no reply from you: its reply goes out after the push. Resolve no thread.`,
     `- Report your plan as you go with actions.fixers.progress({ pr: ${pr.gh.number}, step, detail }): one step per plan item, plus one for the tests you ran, each when it starts and again with done: true and its outcome when it ends. The station keeps one comment on the PR current with them.`,
     NEVER_REQUEST_REVIEWERS,
-    pr.gh.isAdr ? ADR_PROPOSAL : pr.gh.promoteFrom !== null ? "Finish this stack rebase by pushing the rebased branch and filing `pushed`; the station then marks a draft ready for review. Ask a concrete question or file `failed` if you cannot safely do that." : LANDING_JUDGMENT,
-    pr.gh.isAdr ? ADR_PUSH : pr.gh.promoteFrom !== null ? null : FIX_LANDING,
-    pr.gh.promoteFrom === null && HELD_EXPLANATION,
+    FIRST_LINE,
+    FIX_COMMIT,
+    HELD_EXPLANATION,
     ...FIX_REPORT,
-    pr.gh.isAdr ? null : TO_WORKERS(pr.gh.number),
     saidBy(pr.memory.instruction),
   ])
 }
@@ -184,19 +179,10 @@ export const guidedBrief = (pr: PullRequest, question: string, option: QuestionO
   `The person picked: ${option.label} — ${option.consequence}`,
   "The fixer wrote these steps for you. Follow them as written and do nothing they do not ask:",
   guidance,
-  "If a step does not work as written, or leaves a choice open, do not improvise: file `question` saying what stopped you, or `failed` with the reason. The fixer is woken at once with your words and your transcript.",
+  "If a step does not work as written, or leaves a choice open, do not improvise: file `escalate` with what you tried and why you stopped.",
   NEVER_REQUEST_REVIEWERS,
-  LANDING_JUDGMENT,
-  FIX_LANDING,
+  FIX_COMMIT,
   ...FIX_REPORT,
-])
-
-export const escalationWords = (label: string, report: Extract<Report, { kind: "question" | "failed" }>, transcript: string) => lines([
-  `The cheaper session that carried out Brian's pick “${label}” stopped and needs you.`,
-  report.kind === "question" ? `It asks: ${report.question}` : `It failed: ${report.reason}`,
-  "It worked in your checkout, so `git status` and `git log` show what it left. Its transcript:",
-  transcript,
-  "Take it from here and file your report as usual.",
 ])
 
 export const CLOSER_REVIEW = [

@@ -52,6 +52,7 @@ import { makeStore, settleTargetOf, type Sender, type Store } from "./store";
 import { knownOfPrWorker } from "./retirement";
 import type { PrsDraw } from "./view";
 import { prAgentsOf, type PrSide } from "./side";
+import { wearsCommitsOnly } from "../commits-only";
 import type { ActionEffect } from "tend";
 import * as tendSdk from "tend";
 import { actionFieldsOf, readsMarked, titled } from "../action-titles";
@@ -837,7 +838,8 @@ export const createPrsStation = (side: PrSide, profile: WorkflowProfile, setting
 				run: (tend: Tend<PrsDraw, WorkerCard>, input: InferActionInput<typeof writeActions.reply.input>, ctx: ActionProps) => within(activationOf(tend, ctx), async () => {
 					const caller = callerOf(ctx.caller);
 					const isFixer = caller.kind === "agent" && (input.repo ?? repository) === repository && (await storeOf()).subjectOfSession(caller.sessionId)?.lane === "fix";
-					return writes.reply({ ...input, replies: repliesAs(input.replies, { isFixer, me: settings.me }) });
+					const isCommitsOnly = caller.kind === "agent" && wearsCommitsOnly(ctx.sessions, caller.sessionId);
+					return writes.reply({ ...input, replies: repliesAs(input.replies, { isFixer, isCommitsOnly, me: settings.me }) });
 				}),
 			},
 			report: { ...reporting, run: (tend, input, ctx: ActionProps) => within(activationOf(tend, ctx), () => reporting.run(tend, input, ctx)) },

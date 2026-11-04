@@ -17,7 +17,7 @@ const pull = (given: Pull, instruction: string | null = null, speaker: Speaker =
 
 type Kind = Report["kind"];
 type Field = Exclude<keyof typeof reportInput, "kind" | "pr">;
-const FILLED: Record<Field, unknown> = { head: "a".repeat(40), summary: "s", verdict: "APPROVE", findings: [], simplification: "kept the parser", land: true, why: "w", heldFor: ["first-time"], question: "q", options: [], reason: "r", waitsOn: { kind: "pr-merged", pr: 1 }, isFlaky: true, check: "c", followups: [] };
+const FILLED: Record<Field, unknown> = { head: "a".repeat(40), summary: "s", verdict: "APPROVE", findings: [], simplification: "kept the parser", land: true, why: "w", heldFor: ["first-time"], question: "q", options: [], reason: "r", tried: "t", waitsOn: { kind: "pr-merged", pr: 1 }, isFlaky: true, check: "c", followups: [] };
 const FIELDS = Object.keys(FILLED) as Field[];
 const requiredOf = (kind: Kind): Field[] => FIELDS.filter((field) => {
 	try { reportOf({ kind, ...FILLED, [field]: undefined } as Parameters<typeof reportOf>[0], "review"); return false; }
@@ -26,27 +26,42 @@ const requiredOf = (kind: Kind): Field[] => FIELDS.filter((field) => {
 const lineFor = (brief: string, kind: Kind): string => brief.split("\n").find((line) => line.startsWith(`- kind \`${kind}\``)) ?? "";
 
 describe("the fix brief", () => {
-	test("names the PR and what is wrong with it, then the judgment, then what landing and holding is for a fix: push, or commit and file ready with the prepared commit until a person presses Push", () => {
+	test("names the PR and what is wrong with it, then makes the fixer the first line: commit, never push, and file committed or escalate", () => {
 		const brief = fixBrief(pull({ number: 3260, author: ME, ci: "failing", hasConflicts: true, baseHead: "a9177708e".padEnd(40, "0") }), DEV);
 		expect(brief).toContain("Fix PR #3260 (brian/the-3260 → main)");
 		expect(brief).toContain("GitHub reports CONFLICTING against main @ a917770: `git fetch origin main` and rebase onto FETCH_HEAD — this clone is --single-branch, so `origin/main` is not a real ref here; resolve conflicts.");
 		expect(fixBrief(pull({ number: 3260, author: ME }), DEV)).not.toContain("CONFLICTING");
 		expect(brief).toContain("CI is failing; make it green.");
-		expect(brief).toContain(LANDING_JUDGMENT);
-		expect(brief.indexOf("CI is failing")).toBeLessThan(brief.indexOf(LANDING_JUDGMENT));
-		expect(brief).toContain("Landing here is pushing: push the branch and file `pushed`.");
-		expect(brief).toContain("Holding is committing without pushing: leave the commits on the branch, keep the checkout clean, do not push, and file `ready` with `head`");
-		expect(brief).toContain("Tend pushes that exact commit from your checkout without waking you");
-		expect(brief).toContain("Tend asks you instead with `Push it.`");
-		expect(brief).toContain("- kind `pushed` with `head` (the full 40-hex SHA you pushed), `summary` and `why`;");
-		expect(brief).toContain("- kind `ready` with `head`, `summary`, `why` and `heldFor` when you held the fix — committed, not pushed;");
+		expect(brief).toContain("You are the first line on this fix: rebases, squashes, amends and small tests are yours. If it is not simple, file `escalate` saying what you tried and why you stopped.");
+		expect(brief).toContain("Do not push: the station pushes after a second pass reads your work.");
+		expect(brief).toContain("- kind `committed` with `head` (the full 40-hex SHA of your last commit) and `summary`");
+		expect(brief).toContain("- kind `escalate` with `tried`");
 		expect(brief).toContain("- kind `question` with `question` when only a person can decide");
+		expect(brief).not.toContain(LANDING_JUDGMENT);
+		expect(lineFor(brief, "pushed")).toBe("");
+		expect(lineFor(brief, "ready")).toBe("");
+	});
+
+	test("no first-line brief tells its fixer to push, offers a push, or names who receives its work", () => {
+		const head = "3260".padEnd(40, "0");
+		const briefs = [
+			fixBrief(pull({ number: 3260, author: ME, ci: "failing" }), DEV),
+			fixBrief(pull({ number: 3260, author: ME, isAdr: true, ci: "failing" }), DEV),
+			fixBrief(pull({ number: 3260, author: ME, isDraft: true, hasConflicts: true }), DEV),
+			fixBrief({ ...pull({ number: 3260, author: ME, head }), gh: { ...pull({ number: 3260, author: ME, head }).gh, promoteFrom: 3259 } }, DEV),
+			guidedBrief(pull({ number: 3260, author: ME }), "Which way?", { label: "Rename it", consequence: "renames the file", press: "guided", guidance: "git mv a b" }, "git mv a b"),
+		];
+		for (const brief of briefs) {
+			expect(brief).not.toMatch(/git push|`pushed`|\bPush it\b|--force-with-lease|`push` pushes/);
+			expect(brief).not.toMatch(/sess-|session id|if no /i);
+			expect(brief).not.toContain("to-workers");
+		}
 	});
 
 	test("states one rebase rule, then a line for each fix reason, the standalone comment included", () => {
 		const commentAt = Date.parse("2026-09-11T11:55:00Z");
 		const brief = fixBrief(pull({ number: 3260, author: ME, ci: "failing", changesRequestedBy: ["reviewer-alpha"], threads: [{ by: "reviewer-alpha" }], comments: [{ id: "c", at: commentAt, by: "coderabbitai", isBot: true, words: "I couldn't produce a complete response." }] }), DEV);
-		expect(brief).toContain("Rebase only for a conflict, a stack promotion or a refused rebase, or right before pushing a real fix this round already makes. Never rebase, squash, amend or force-push only because the branch is behind its base. With nothing to fix, file `nothing` and leave the head exactly as it is: no rebase, squash or push.");
+		expect(brief).toContain("Rebase only for a conflict, a stack promotion or a refused rebase, or alongside a real fix this round already makes. Never rebase, squash, amend or force-push only because the branch is behind its base. With nothing to fix, file `nothing` and leave the head exactly as it is: no rebase, squash or push.");
 		expect(brief).toContain("- CI is failing; make it green.");
 		expect(brief).toContain("- A reviewer requested changes; address them.");
 		expect(brief).toContain("- 1 review threads await your reply.");
@@ -75,14 +90,6 @@ describe("the fix brief", () => {
 		const brief = fixBrief(pull({ number: 3260, author: ME, head, recordedReviews: [{ id: "c1", head, by: "reviewer-alpha", state: "COMMENTED", body: "What about retries?" }] }), DEV);
 		expect(brief).toContain("- @reviewer-alpha reviewed without approving or requesting changes; treat their comments as requested changes and address them.");
 		expect(fixBrief(pull({ number: 3260, author: ME }), DEV)).not.toContain("without approving");
-	});
-	test("a migration clash is the fixer's own work, not a reason to go to Workers", () => {
-		expect(fixBrief(pull({ number: 3260, author: ME }), DEV)).toContain("Re-dating a migration that clashes with the base, or regenerating its checksum, is fix work: do it here.");
-	});
-	test("going to Workers, the fixer writes its reason for the PR's reviewers: PRs posts it on the PR", () => {
-		const brief = fixBrief(pull({ number: 3260, author: ME }), DEV);
-		expect(brief).toContain("`{pr: 3260, reason}`, `reason` one or two specific sentences saying what needs further work.");
-		expect(brief).toContain("PRs posts the reason on the PR as \"Moved to draft for further work: <reason>\", so write it for the PR's reviewers.");
 	});
 });
 
@@ -166,6 +173,8 @@ test("self-review commits its work, then a Pi sub-Worker on the PRs ladder simpl
   expect(notice).toContain("Simplification: Kept the smaller parser; discarded the test churn.");
 });
 
+const PRE_SECOND_PASS_KINDS: readonly Kind[] = ["pushed", "ready"];
+
 describe("the brief spells the report action's exact shape", () => {
 	const fix = fixBrief(pull({ number: 3260, author: ME }), DEV);
 	const review = reviewBrief(pull({ number: 7, requestedReviewers: [ME] }), DEV);
@@ -178,7 +187,7 @@ describe("the brief spells the report action's exact shape", () => {
 	});
 
 	test("every kind the action accepts is spelled by the fix, review, verdict or follow-ups brief, on a line naming every field the decoder refuses it without", () => {
-		const kinds = reportInput.kind.enum as readonly Kind[];
+		const kinds = (reportInput.kind.enum as readonly Kind[]).filter((kind) => !PRE_SECOND_PASS_KINDS.includes(kind));
 		for (const kind of kinds) {
 			const line = [fix, review, verdict, followups].map((brief) => lineFor(brief, kind)).find((found) => found.length > 0) ?? `kind \`${kind}\` is spelled by no brief`;
 			expect(line).toStartWith(`- kind \`${kind}\``);
@@ -191,8 +200,8 @@ describe("the brief spells the report action's exact shape", () => {
 
 	test("a held review's `heldFor` and a question's `options` are spelled where the kind is, with every criterion's name", () => {
 		expect(() => reportOf({ kind: "reviewed", ...FILLED, land: false, heldFor: undefined } as Parameters<typeof reportOf>[0], "review")).toThrow("needs `heldFor`");
+		expect(review).toContain("`heldFor` names which reasons to hold apply, one or more of: `reaches-someone`, `bigger-than-ask`, `disagree`, `evidence-thin`, `ci-pending`, `first-time`, `question-open`");
 		for (const brief of [fix, review]) {
-			expect(brief).toContain("`heldFor` names which reasons to hold apply, one or more of: `reaches-someone`, `bigger-than-ask`, `disagree`, `evidence-thin`, `ci-pending`, `first-time`, `question-open`");
 			expect(brief).toContain("at most 3, each a `label` of at most 40 characters, a `consequence` of at most 140 characters and its `press`");
 			expect(brief).toContain("- The `question` is the decision in one glance: what you want decided and why it matters, in at most 140 characters — the one line the person reads to decide whether to open your board. The depth is not the line's job: what the PR does, what is at stake and what each answer leads to is the `held-ask` section you drew, and the ideas are the `options` — a `question` that spends its line on the background is refused, and so is one the person answers in words unless that section is already drawn: the wall belongs on the board.");
 		}
@@ -213,7 +222,7 @@ describe("the brief spells the report action's exact shape", () => {
 	});
 
 	test("each worker is told which presses its options may arm, so a pick runs without waking it", () => {
-		expect(fix).toContain("`push` pushes the commit at `head`");
+		expect(fix).not.toContain("`push` pushes");
 		expect(fix).not.toContain("`approve` and `request-changes`");
 		expect(review).toContain("`approve` and `request-changes` post your review at `head`");
 		expect(review).not.toContain("`push` pushes");
@@ -233,7 +242,7 @@ describe("the brief spells the report action's exact shape", () => {
 describe("a hold or a question is drawn before it is filed", () => {
 	const draft: Review = { kind: "reviewed", head: "a".repeat(40), summary: "", verdict: "APPROVE", findings: [], land: false, heldFor: ["ci-pending"], why: "CI running" };
 
-	test("every lane that can hold tells its worker to draw why on its own conversation's board `pr` — and a self-review, which never holds, and a stack rebase, which only pushes, do not", () => {
+	test("every lane that can hold or ask tells its worker to draw why on its own conversation's board `pr` — and a self-review, which never holds, does not", () => {
 		const briefs = [
 			fixBrief(pull({ number: 3260, author: ME }), DEV),
 			fixBrief(pull({ number: 3260, author: ME, isAdr: true }), DEV),
@@ -243,7 +252,7 @@ describe("a hold or a question is drawn before it is filed", () => {
 		for (const brief of briefs) expect(brief).toContain(HELD_EXPLANATION);
 		expect(selfReviewBrief(pull({ number: 7, author: ME }), DEV, null)).not.toContain(HELD_EXPLANATION);
 		const stackRebase = { ...pull({ number: 3260, author: ME }), gh: { ...pull({ number: 3260, author: ME }).gh, promoteFrom: 3259 } };
-		expect(fixBrief(stackRebase, DEV)).not.toContain(HELD_EXPLANATION);
+		expect(fixBrief(stackRebase, DEV)).toContain(HELD_EXPLANATION);
 	});
 
 	test("the drawing is four sections, each one stored group under its named id with its caption, in native shapes, stamped with the head it explains, beside the live checks widget it leaves alone", () => {
