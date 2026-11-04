@@ -4,12 +4,14 @@ import { agentCaller } from "tend/testing";
 import { local, type ActionProps, type ConversationTranscriptRow, type GatedCall, type StationProps } from "tend";
 import { zellij } from "tend/terminals";
 
-import { LEAD_REF as PRS_LEAD_REF } from "../../lib/pr-station/lead-ref";
+import { FIXERS_LEAD } from "../../lib/pr-station/lease-targets";
 import { LEAD_REF as WORKERS_LEAD_REF } from "../workers/lead-ref";
 import { BRIAN_WORKING_HOURS } from "./lib/working-hours";
 import { LEAD_PROPOSES } from "./decisions";
 import { createSafetyStation, SAFETY_STATION } from "./station";
 import type { SafetyDraw } from "./view";
+
+const PRS_LEAD_REF = FIXERS_LEAD.ref;
 
 const HOME = "/Users/brian";
 const RULES = `${HOME}/.pi/agent/permissions.json`;

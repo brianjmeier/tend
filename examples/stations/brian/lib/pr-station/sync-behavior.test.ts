@@ -197,7 +197,7 @@ test("a prs.json an older Tend wrote, without a rules ledger, leaves the board u
   try {
     const environment = { XDG_STATE_HOME: scratch, PRS_REPOSITORY: "a/b" }
     const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io)
-    const settings = settingsOf(UNSPLIT.name, environment, profile.identity.login, profile.repositories.catalog, null)
+    const settings = { ...settingsOf(UNSPLIT.name, environment, profile.identity.login, profile.repositories.catalog, null), leadLadder: "workers" }
     await mkdir(dirname(settings.statePath), { recursive: true })
     await writeFile(settings.statePath, JSON.stringify({ version: 4, switches: { fixing: "on", reviewing: "on" }, memories: {} }))
     const station = createPrsStation(UNSPLIT, profile, settings, { now: () => 100, environment, sleep: async () => {}, random: () => 0, checkoutExists: async () => true })
@@ -307,7 +307,7 @@ test("the explain action takes only a PR and returns current work and opening mo
       if (argv[0] !== "gh" || argv[1] !== "api" || argv[2] !== "graphql") throw new Error("Only a GitHub read is available")
       return { exitCode: 0, stderr: "", stdout: graphqlStdoutOf(argv, [nodeOf(world.prs![0]!, world, now, now - 60_000)]) }
     } }) } }
-    const settings = settingsOf(UNSPLIT.name, environment, profile.identity.login, profile.repositories.catalog, null)
+    const settings = { ...settingsOf(UNSPLIT.name, environment, profile.identity.login, profile.repositories.catalog, null), leadLadder: "workers" }
     world.me = settings.me
     await mkdir(dirname(settings.statePath), { recursive: true, mode: 0o700 })
     await writeFile(settings.statePath, JSON.stringify({ version: 5, switches: { fixing: "off", reviewing: "off" }, memories: {}, engine: emptyLedger() }), { mode: 0o600 })
@@ -336,7 +336,7 @@ test("the station's report action refuses a person, and a worker no pull request
   try {
     const environment = { XDG_STATE_HOME: scratch, PRS_REPOSITORY: "a/b" }
     const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io)
-    const settings = settingsOf(UNSPLIT.name, environment, profile.identity.login, profile.repositories.catalog, null)
+    const settings = { ...settingsOf(UNSPLIT.name, environment, profile.identity.login, profile.repositories.catalog, null), leadLadder: "workers" }
     await mkdir(dirname(settings.statePath), { recursive: true, mode: 0o700 })
     await writeFile(settings.statePath, JSON.stringify({ version: 5, switches: { fixing: "off", reviewing: "off" }, memories: {}, engine: emptyLedger() }), { mode: 0o600 })
     const station = createPrsStation(UNSPLIT, profile, settings, { now: () => 100, environment, sleep: async () => {}, random: () => 0, checkoutExists: async () => true })
@@ -368,7 +368,7 @@ test("the station's report action files a worker's report naming its own PR, and
       if (argv[0] !== "gh" || argv[1] !== "api" || argv[2] !== "graphql") throw new Error("Only a GitHub read is available")
       return { exitCode: 0, stderr: "", stdout: graphqlStdoutOf(argv, [nodeOf(world.prs![0]!, world, now, now - 60_000)]) }
     } }) } }
-    const settings = settingsOf(UNSPLIT.name, environment, profile.identity.login, profile.repositories.catalog, null)
+    const settings = { ...settingsOf(UNSPLIT.name, environment, profile.identity.login, profile.repositories.catalog, null), leadLadder: "workers" }
     world.me = settings.me
     await mkdir(dirname(settings.statePath), { recursive: true, mode: 0o700 })
     await writeFile(settings.statePath, fixed.stateFile(), { mode: 0o600 })
@@ -401,7 +401,7 @@ test("a Worker's words on Fix ride the brief under the callsign the daemon stamp
       if (argv[0] !== "gh" || argv[1] !== "api" || argv[2] !== "graphql") throw new Error("Only a GitHub read is available")
       return { exitCode: 0, stderr: "", stdout: graphqlStdoutOf(argv, [nodeOf(world.prs![0]!, world, now, now - 60_000)]) }
     } }) } }
-    const settings = settingsOf(UNSPLIT.name, environment, profile.identity.login, profile.repositories.catalog, null)
+    const settings = { ...settingsOf(UNSPLIT.name, environment, profile.identity.login, profile.repositories.catalog, null), leadLadder: "workers" }
     world.me = settings.me
     await mkdir(dirname(settings.statePath), { recursive: true, mode: 0o700 })
     await writeFile(settings.statePath, JSON.stringify({ version: 5, switches: { fixing: "off", reviewing: "off" }, memories: {}, engine: emptyLedger() }), { mode: 0o600 })
@@ -431,7 +431,7 @@ test("each GitHub read publishes the open pull requests as drawn, each with its 
       if (argv[0] !== "gh" || argv[1] !== "api" || argv[2] !== "graphql") throw new Error("Only a GitHub read is available")
       return { exitCode: 0, stderr: "", stdout: graphqlStdoutOf(argv, [nodeOf(world.prs![0]!, world, now, now - 60_000)]) }
     } }) } }
-    const settings = settingsOf(UNSPLIT.name, environment, profile.identity.login, profile.repositories.catalog, null)
+    const settings = { ...settingsOf(UNSPLIT.name, environment, profile.identity.login, profile.repositories.catalog, null), leadLadder: "workers" }
     world.me = settings.me
     await mkdir(dirname(settings.statePath), { recursive: true, mode: 0o700 })
     await writeFile(settings.statePath, JSON.stringify({ version: 5, switches: { fixing: "off", reviewing: "off" }, memories: {}, engine: emptyLedger() }), { mode: 0o600 })
@@ -465,7 +465,7 @@ test("a session moved into PRs wearing a ticket of a project is stamped with it 
     const environment = { XDG_STATE_HOME: scratch, PRS_REPOSITORY: "a/b" }
     await publishItems(itemsPath(environment, "backlog"), { source: "Linear · THE", publishedAt: 0, items: [], index: { prefixes: ["THE"], projects: [{ id: "p-namer", name: "Namer" }], tickets: [{ key: "THE-1", project: "p-namer" }] } })
     const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io)
-    const station = createPrsStation(UNSPLIT, profile, settingsOf(UNSPLIT.name, environment, profile.identity.login, profile.repositories.catalog, null), { now: () => 100, environment, sleep: async () => {}, random: () => 0, checkoutExists: async () => true })
+    const station = createPrsStation(UNSPLIT, profile, { ...settingsOf(UNSPLIT.name, environment, profile.identity.login, profile.repositories.catalog, null), leadLadder: "workers" }, { now: () => 100, environment, sleep: async () => {}, random: () => 0, checkoutExists: async () => true })
     const kit = conversationTestKit()
     const tend = { sessions: kit.sessions } as unknown as Tend<PrsDraw, WorkerCard>
     const ctx = { id: "fixers", title: "Pull Requests", machine: "local", sessions: [], requests: [], asked: [], fallback: null, signal: new AbortController().signal } as unknown as StationProps

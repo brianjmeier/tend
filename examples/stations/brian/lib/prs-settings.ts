@@ -4,6 +4,8 @@ import { defaultRosterRoot } from "./worker-roster";
 import { join } from "node:path";
 import { BRIAN_WORKING_HOURS, type WorkingHoursConfig } from "./working-hours";
 
+export type PrStationChoices = { leadLadder: string };
+
 export type Settings = { me: string; reviewBot: string; owner: string; repo: string; workspaceRepo: ManagedRepository; capacity: number; statePath: string; fixersStatePath: string
 	selfReview?: { model?: string; thinkingLevel?: string }
 	flakyTickets: { team: string; project: string }
@@ -16,6 +18,8 @@ export type Settings = { me: string; reviewBot: string; owner: string; repo: str
 	reviewWindowHours: number
 	/** Bot-only fix rounds a PR may run in a row before its fixer waits for a person. */
 	botRoundLimit: number };
+
+export type PrStationSettings = Settings & PrStationChoices;
 
 const prsStatePath = (environment: Readonly<Record<string, string | undefined>>, station: string) => join(defaultRosterRoot(environment, station), "prs.json");
 

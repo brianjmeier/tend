@@ -5,6 +5,8 @@ import { EXAMPLE_WORKFLOW_SETTINGS } from "../../example-settings"
 import { settingsOf } from "../prs-settings"
 import { createWorkflowProfile } from "../workflow-profile"
 import { createPrsStation } from "./station"
+import { PR_FACTS, prsLead, reviewersLeadSkill } from "./lead"
+import { NO_MONITORS } from "../../testing/monitors"
 import { BOTH_SIDES_ACTIONS, FIXERS, FIXERS_ONLY_ACTIONS, REVIEWERS, REVIEWERS_ONLY_ACTIONS, type PrSide } from "./side"
 import { tendOf } from "./testing/tend"
 import { ME, type World } from "./testing/world"
@@ -77,7 +79,7 @@ test("each side's lanes", () => {
 const stationFor = (side: PrSide) => {
   const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io)
   const environment = { XDG_STATE_HOME: "/nowhere", PRS_REPOSITORY: "a/b" }
-  return createPrsStation(side, profile, settingsOf(side.name, environment, profile.identity.login, profile.repositories.catalog, null), { now: () => 0, environment, sleep: async () => {}, random: () => 0, checkoutExists: async () => true })
+  return createPrsStation(side, profile, { ...settingsOf(side.name, environment, profile.identity.login, profile.repositories.catalog, null), leadLadder: "workers" }, { now: () => 0, environment, sleep: async () => {}, random: () => 0, checkoutExists: async () => true })
 }
 
 test("a station serves its side's actions and leaves the other side's out", () => {
@@ -91,4 +93,29 @@ test("a station serves its side's actions and leaves the other side's out", () =
 
 test("a side naming an action the station has no code for refuses to build", () => {
   expect(() => stationFor({ ...REVIEWERS, actions: [...REVIEWERS.actions, "notAnAction"] })).toThrow("notAnAction")
+})
+
+test("both leads spawn into the lead seat, under the setup's ladder; a worker's spawn names none", () => {
+  for (const side of [FIXERS, REVIEWERS]) expect(side.lead.seat).toBe("lead")
+  const fence = stationFor(FIXERS).agents!
+  expect(fence.programs).toEqual(["pi"])
+  expect(fence.seats!.lead!.ladder).toBe("workers")
+  expect(fence.seats!.lead!.fence.programs).toContain("claude-code")
+  expect(REVIEWERS.lead.ref).not.toBe(FIXERS.lead.ref)
+})
+
+test("a lead's spawn carries the seat", async () => {
+  const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io)
+  const spawned: { conversation: { seat?: string } }[] = []
+  const lead = prsLead(REVIEWERS, "reviewers", { root: "/no-watches", facts: { subject: "pull request", facts: PR_FACTS, held: async (ids: readonly string[]) => ids, read: async () => new Map() }, now: () => "2026-11-03T00:00:00.000Z", newId: profile.execution.newId }, NO_MONITORS)
+  const tend = { sessions: { spawn: async (input: { conversation: { seat?: string } }) => { spawned.push(input); return { id: "sess-lead" } }, await: async () => ({ kind: "gone" }) }, grants: { mint: async () => {} } } as never
+  await lead.open(tend, [], async () => "/clone")
+  expect(spawned[0]!.conversation.seat).toBe("lead")
+})
+
+test("the Reviewers lead's skill sends it to no Fixers press", () => {
+  const skill = reviewersLeadSkill("reviewers")
+  const presses = skill.presses.join("\n")
+  expect(presses).toContain("actions.reviewers.post")
+  for (const absent of ["actions.reviewers.fix", "actions.reviewers.push", "reassignLease", "mergeRules"]) expect(presses).not.toContain(absent)
 })

@@ -41,4 +41,4 @@ export const ticketFactsOf = (row: { state: RowState }): TicketFacts => ({ state
 export const ticketSubject = (id: string): Subject => ({ label: id, names: [id, id.replace(/^[A-Z]+-/, "")], reserved: null })
 
 export const backlogLead = (station: string, watch: LeadWatchConfig, monitors: SessionMonitors) =>
-  createLead({ station, name: LEAD_NAME, ref: LEAD_REF, actions: LEAD_ACTIONS, extraActions: [], skill: leadSkill(station), watch, monitors })
+  createLead({ station, name: LEAD_NAME, ref: LEAD_REF, seat: null, actions: LEAD_ACTIONS, extraActions: [], skill: leadSkill(station), watch, monitors })

@@ -13,7 +13,7 @@ const said = (role: "user" | "agent", text: string) => ({ item: { role, parts: [
 const mail = (text: string) => said("user", `[tend mail]\nfrom station prs · message 3\n\n${text}`);
 
 const DESK_WATCH = { root: "/no-watches", facts: { subject: "card", facts: { side: { means: "which side is up", values: ["up", "down"] } }, held: async (ids: readonly string[]) => ids, read: async () => new Map() }, now: () => "2026-10-15T12:00:00.000Z", newId: () => "watch-1" };
-const DESK = { station: "desk", name: "Desk lead", ref: "desk-lead", actions: ["poke", "tidy"], extraActions: [], skill: { who: "his desk", reads: ["`actions.desk.look`"], presses: ["`actions.desk.poke`"], rules: [], monitors: [] }, watch: DESK_WATCH, monitors: NO_MONITORS };
+const DESK = { station: "desk", name: "Desk lead", ref: "desk-lead", seat: null, actions: ["poke", "tidy"], extraActions: [], skill: { who: "his desk", reads: ["`actions.desk.look`"], presses: ["`actions.desk.poke`"], rules: [], monitors: [] }, watch: DESK_WATCH, monitors: NO_MONITORS };
 const lead = createLead(DESK);
 const SKILL = lead.skill;
 

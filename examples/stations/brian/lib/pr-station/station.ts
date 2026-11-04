@@ -34,7 +34,7 @@ import { parseModelRoute } from "../model-route";
 import { VERDICTS } from "../pr-keeper";
 import { CHECKS_FIELDS, prMonitor, tickStation } from "./checks";
 import { headChecksOf } from "./head-checks";
-import type { Settings } from "./lanes";
+import type { PrStationSettings } from "../prs-settings";
 import { mailboxFiles, mailboxOf } from "../lanes/mailbox";
 import { reviewerPeoplePath } from "../lease-paths";
 import { readReviewerPeople, reviewerPeopleText } from "../reviewer-requests";
@@ -51,7 +51,7 @@ import { askerOfLead } from "./lead-asker";
 import { makeStore, settleTargetOf, type Sender, type Store } from "./store";
 import { knownOfPrWorker } from "./retirement";
 import type { PrsDraw } from "./view";
-import type { PrSide } from "./side";
+import { prAgentsOf, type PrSide } from "./side";
 import type { ActionEffect } from "tend";
 import * as tendSdk from "tend";
 import { actionFieldsOf, readsMarked, titled } from "../action-titles";
@@ -161,7 +161,6 @@ const pickActions = <Action,>(names: readonly string[], table: Readonly<Record<s
 	return Object.fromEntries(names.map((name) => [name, table[name]!]));
 };
 
-export const PRS_AGENTS: StationAgentsFence = { programs: ["pi"], credentials: { pi: ["home", "tag"] } };
 
 const callerActor = (ctx: ActionProps): Actor => (ctx.caller.kind === "agent" ? { kind: "session", id: ctx.caller.sessionId } : { kind: "brian" });
 const LOCK_KEEPER_REF = "prs-lock-keeper";
@@ -169,7 +168,7 @@ const LOCK_KEEPER_GRANTS = [{ operations: ["actions.fixers.decideLease"], resour
 const isLockKeeper = (session: { refs?: readonly { kind: string }[] }): boolean => session.refs?.some((ref) => ref.kind === LOCK_KEEPER_REF) ?? false;
 
 
-export const createPrsStation = (side: PrSide, profile: WorkflowProfile, settings: Settings, { now, environment, sleep, random, checkoutExists, actionFields, ...seams }: PrsSeams) => {
+export const createPrsStation = (side: PrSide, profile: WorkflowProfile, settings: PrStationSettings, { now, environment, sleep, random, checkoutExists, actionFields, ...seams }: PrsSeams) => {
 	const gate = createRateLimitGate({ now, random });
 	const githubRunnerOf = githubRunnersOf({ gate, now, sleep, warn: (line) => console.warn(line), runnerFor: profile.execution.commands });
 	const { delegation, roster, stateRoot, cloneNamespace, cloneFor, monitors: monitorStore } = createProfileWorkers(profile, { namespace: side.name, environment, now, idleClones: "reclaim", finishedPrs: "station", checksRestedWork: false, ...seams });
@@ -495,7 +494,7 @@ export const createPrsStation = (side: PrSide, profile: WorkflowProfile, setting
 		title: side.title,
 		icon: "git",
 		machine: profile.execution.machine(),
-		agents: PRS_AGENTS,
+		agents: prAgentsOf(settings.leadLadder),
 		loop: {
 			every: "30s",
 			run: (tend, ctx) => within(activationOf(tend, ctx), async () => {

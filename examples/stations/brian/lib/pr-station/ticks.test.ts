@@ -194,7 +194,7 @@ describe("a pressed Fix", () => {
 		await tend.tick();
 		await tend.tick();
 		expect(spoken(tend)).toHaveLength(1);
-		expect(row(tend, 3260)).toMatchObject({ plate: "needsYou", press: "Fix", headline: "station trouble · failed 2 times at this head · its turn ended with nothing changed · with the Fixers lead", tone: "bad" });
+		expect(row(tend, 3260)).toMatchObject({ plate: "needsYou", press: "Fix", headline: "station trouble · failed 2 times at this head · its turn ended with nothing changed · with the lead", tone: "bad" });
 		expect(started(tend)).toHaveLength(1);
 	});
 
@@ -256,7 +256,7 @@ describe("a pressed Fix", () => {
 		tend.worker("sess-1", "resting");
 		await tend.tick();
 		await tend.tick();
-		expect(row(tend, 3260)).toMatchObject({ plate: "needsYou", press: "Fix", headline: "station trouble · failed 2 times at this head · its turn ended with nothing changed · with the Fixers lead" });
+		expect(row(tend, 3260)).toMatchObject({ plate: "needsYou", press: "Fix", headline: "station trouble · failed 2 times at this head · its turn ended with nothing changed · with the lead" });
 	});
 
 	test.each<[string, Partial<WorldPull>]>([
@@ -380,7 +380,7 @@ describe("a pressed Fix", () => {
 		await tend.tick();
 		await tend.tick();
 		expect(spoken(tend)).toHaveLength(3);
-		expect(row(tend, 3260)).toMatchObject({ plate: "needsYou", press: "Fix", headline: "station trouble · failed 4 times at this head · the program exited · with the Fixers lead", tone: "bad" });
+		expect(row(tend, 3260)).toMatchObject({ plate: "needsYou", press: "Fix", headline: "station trouble · failed 4 times at this head · the program exited · with the lead", tone: "bad" });
 		expect(tend.leadMails()).toHaveLength(1);
 		tend.wait(1);
 		await tend.press.fix(3260);
@@ -391,7 +391,7 @@ describe("a pressed Fix", () => {
 		tend.worker("sess-1", "failed", { category: "crash", message: "the program exited", retryable: true });
 		await tend.tick();
 		expect(spoken(tend)).toHaveLength(4);
-		expect(row(tend, 3260)).toMatchObject({ plate: "needsYou", headline: "station trouble · failed 5 times at this head · the program exited · with the Fixers lead" });
+		expect(row(tend, 3260)).toMatchObject({ plate: "needsYou", headline: "station trouble · failed 5 times at this head · the program exited · with the lead" });
 		expect(tend.leadMails()).toHaveLength(2);
 	});
 
@@ -410,7 +410,7 @@ describe("a pressed Fix", () => {
 		await tend.tick();
 		await tend.tick();
 		expect(spoken(tend)).toHaveLength(3);
-		expect(row(tend, 3260)).toMatchObject({ plate: "needsYou", press: "Fix", headline: "station trouble · failed 4 times at this head · tests hang · with the Fixers lead" });
+		expect(row(tend, 3260)).toMatchObject({ plate: "needsYou", press: "Fix", headline: "station trouble · failed 4 times at this head · tests hang · with the lead" });
 	});
 
 	const parkedOnOutage = async (tend: Tend, pr: number) => {
@@ -491,7 +491,7 @@ describe("a pressed Fix", () => {
 		await tend.tick();
 		await tend.tick();
 		expect(spoken(tend)).toHaveLength(4);
-		expect(row(tend, 3260)).toMatchObject({ headline: "station trouble · failed 4 times at this head · tests hang · with the Fixers lead" });
+		expect(row(tend, 3260)).toMatchObject({ headline: "station trouble · failed 4 times at this head · tests hang · with the lead" });
 	});
 
 	test("a fixer blocked on its database parks: ticks at the same head send no brief until the request resolves, then one that opens with what changed", async () => {
@@ -545,7 +545,7 @@ describe("a pressed Fix", () => {
 		tend.worker("sess-1", "failed");
 		await tend.tick();
 		expect(spoken(tend)).toHaveLength(3);
-		expect(row(tend, 3260)).toMatchObject({ plate: "needsYou", press: "Fix", headline: "station trouble · failed 4 times at this head · its program exited with code 1 · with the Fixers lead" });
+		expect(row(tend, 3260)).toMatchObject({ plate: "needsYou", press: "Fix", headline: "station trouble · failed 4 times at this head · its program exited with code 1 · with the lead" });
 		tend.github(3260, { head: PUSHED });
 		await tend.press.fix(3260);
 		await tend.tick();
@@ -589,7 +589,7 @@ describe("a pressed Fix", () => {
 		await tend.tick();
 		await tend.tick();
 		expect(spoken(tend)).toHaveLength(3);
-		expect(row(tend, 3260)).toMatchObject({ plate: "needsYou", press: "Fix", headline: "station trouble · failed 4 times at this head · the program exited · with the Fixers lead" });
+		expect(row(tend, 3260)).toMatchObject({ plate: "needsYou", press: "Fix", headline: "station trouble · failed 4 times at this head · the program exited · with the lead" });
 	});
 
 	test("a fixer that crashed four times at a head the reviewer then approves leaves the fix loop: no wake, no failure on the row, Merge at the top", async () => {
@@ -603,7 +603,7 @@ describe("a pressed Fix", () => {
 		}
 		tend.worker("sess-1", "failed", { category: "crash", message: "the program exited", retryable: true });
 		await tend.tick();
-		expect(row(tend, 3938)).toMatchObject({ press: "Fix", headline: "station trouble · failed 4 times at this head · the program exited · with the Fixers lead" });
+		expect(row(tend, 3938)).toMatchObject({ press: "Fix", headline: "station trouble · failed 4 times at this head · the program exited · with the lead" });
 		tend.github(3938, { changesRequestedBy: [], isApproved: true, comments: [gateSummary, { id: "claim", at: afterHead, by: "alanpog", words: `<!-- prra:claim head=${headOf(3938)} -->` }] });
 		await tend.tick();
 		await tend.tick();
@@ -691,7 +691,7 @@ describe("a pressed Fix", () => {
 		expect(aborted(stalled)).toEqual(["sess-1", "sess-1", "sess-1", "sess-1"]);
 		expect(started(stalled)).toHaveLength(1);
 		expect((await stalled.remembered(3260)).session).toBe("sess-1");
-		expect(row(stalled, 3260)).toMatchObject({ plate: "needsYou", press: "Fix", headline: "station trouble · failed 4 times at this head · stalled without a word · with the Fixers lead" });
+		expect(row(stalled, 3260)).toMatchObject({ plate: "needsYou", press: "Fix", headline: "station trouble · failed 4 times at this head · stalled without a word · with the lead" });
 		stalled.worker("sess-1", "running");
 		stalled.wait(21);
 		await stalled.tick();
@@ -1080,7 +1080,7 @@ describe("a fix worker's report", () => {
 		const tend = await pushedWhileLedgerRefuses();
 		for (let pass = 1; pass <= 20; pass += 1) await tend.tick();
 		expect(tend.leadMails().map(({ body }) => body.split("\n")[0])).toEqual(["Station trouble on #3260 (PR 3260, fix lane): the station could not record what landed."]);
-		expect(row(tend, 3260)).toMatchObject({ plate: "stuck", headline: "station trouble · Could not write #3260's landing to the ledger: EACCES: permission denied. · with the Fixers lead" });
+		expect(row(tend, 3260)).toMatchObject({ plate: "stuck", headline: "station trouble · Could not write #3260's landing to the ledger: EACCES: permission denied. · with the lead" });
 		expect(tend.ledger).toEqual([]);
 	});
 
@@ -2132,7 +2132,7 @@ describe("Reviewing on", () => {
 			expect(closes()).toHaveLength(1);
 			expect(closes()[0]!.body).toContain("failed 4 times at this head");
 			expect(closes()[0]!.body).toContain("the claim is withdrawn");
-			expect(row(tend, 7)).toMatchObject({ plate: "needsYou", press: "Review", headline: "station trouble · failed 4 times at this head · the program exited · with the Fixers lead", tone: "bad" });
+			expect(row(tend, 7)).toMatchObject({ plate: "needsYou", press: "Review", headline: "station trouble · failed 4 times at this head · the program exited · with the lead", tone: "bad" });
 			expect(tend.leadMails().map(({ body }) => body.split("\n"))).toEqual([[
 				"Station trouble on #7 (PR 7, review lane): its worker gave up.",
 				"What failed: its worker failed 4 times: the program exited",
@@ -2210,7 +2210,7 @@ describe("Reviewing on", () => {
 			await tend.tick();
 			expect(started(tend)).toHaveLength(1);
 			expect(commented(tend).filter((event) => event.body.startsWith(`<!-- tend:close head=${headOf(7)} -->`))).toHaveLength(1);
-			expect(row(tend, 7)).toMatchObject({ plate: "needsYou", press: "Review", headline: "station trouble · failed 2 times at this head · quit without reporting · with the Fixers lead" });
+			expect(row(tend, 7)).toMatchObject({ plate: "needsYou", press: "Review", headline: "station trouble · failed 2 times at this head · quit without reporting · with the lead" });
 		});
 	});
 
@@ -4054,7 +4054,7 @@ describe("a PR of mine the merge queue ejected", () => {
 			tend.worker("sess-1", "failed", { category: "crash", message: "the program exited", retryable: true });
 			await tend.tick();
 		}
-		expect(row(tend, 3813)).toMatchObject({ plate: "needsYou", press: "Retry", headline: "station trouble · failed 4 times at this head · the program exited · with the Fixers lead", tone: "bad" });
+		expect(row(tend, 3813)).toMatchObject({ plate: "needsYou", press: "Retry", headline: "station trouble · failed 4 times at this head · the program exited · with the lead", tone: "bad" });
 		const asked = tend.happened.filter(isVerdictAsked).length;
 		await tend.press.verdict(3813);
 		await tend.tick();
@@ -4331,7 +4331,7 @@ describe("a PR of mine an outside reviewer approved", () => {
 
 	test("a follow-ups reader that gives up offers Retry for itself, and holds none of the PR's own work", async () => {
 		const tend = await gaveUpReading();
-		expect(row(tend, 3900)).toMatchObject({ plate: "needsYou", press: "Retry", headline: "station trouble · failed 4 times at this head · the program exited · with the Fixers lead" });
+		expect(row(tend, 3900)).toMatchObject({ plate: "needsYou", press: "Retry", headline: "station trouble · failed 4 times at this head · the program exited · with the lead" });
 		tend.github(3900, { ci: "failing", failingChecks: ["unit"] });
 		await tend.tick();
 		expect(started(tend).map((event) => event.session)).toEqual(["sess-1"]);
@@ -4349,7 +4349,7 @@ describe("a PR of mine an outside reviewer approved", () => {
 		}
 		await tend.tick();
 		expect(started(tend).filter((event) => event.goal.includes("was approved"))).toEqual([]);
-		expect(row(tend, 3900)).toMatchObject({ plate: "needsYou", press: "Fix", headline: "station trouble · failed 4 times at this head · the program exited · with the Fixers lead" });
+		expect(row(tend, 3900)).toMatchObject({ plate: "needsYou", press: "Fix", headline: "station trouble · failed 4 times at this head · the program exited · with the lead" });
 	});
 
 	test("Retry after the reader gave up reads the approvals again", async () => {
@@ -4435,7 +4435,7 @@ describe("station trouble the station recovers from or hands on", () => {
 		await tend.rebootRemembering(7, (memory) => ({ ...memory, failures: { review: { at: headOf(7), count: 4, why: "the program exited", retryable: true, by: "worker", limitsKnown: true } }, troubles: [] }));
 		await tend.tick();
 		expect(tend.leadMails().map(({ body }) => body.split("\n")[0])).toEqual(["Station trouble on #7 (PR 7, review lane): its worker gave up."]);
-		expect(row(tend, 7).headline).toBe("station trouble · failed 4 times at this head · the program exited · with the Fixers lead");
+		expect(row(tend, 7).headline).toBe("station trouble · failed 4 times at this head · the program exited · with the lead");
 	});
 
 	test("a report the station could not take, whose trouble was lost across a restart, is handed on again as the station's, not as a worker that gave up", async () => {

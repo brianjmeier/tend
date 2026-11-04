@@ -8,7 +8,8 @@ import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import type { ActionProps, StationProps, Tend } from "tend"
 import { EXAMPLE_WORKFLOW_SETTINGS } from "../../example-settings"
-import { LEAD_NAME, PR_FACTS, prFactsOf, prsLead, UNLISTED_PR } from "./lead"
+import { FIXERS_LEAD } from "./lease-targets"
+import { PR_FACTS, prFactsOf, prsLead, UNLISTED_PR } from "./lead"
 import { settingsOf } from "../prs-settings"
 import type { WorkerCard } from "../worker-delegation"
 import { createWorkerRoster, defaultRosterRoot } from "../worker-roster"
@@ -20,6 +21,8 @@ import { createPrsStation } from "./station"
 import { graphqlStdoutOf, nodeOf, tendOf } from "./testing/tend"
 import { ME, NOW, type World } from "./testing/world"
 import type { PrsDraw } from "./view"
+
+const LEAD_NAME = FIXERS_LEAD.name
 
 const scratches: string[] = []
 afterEach(async () => {
@@ -49,7 +52,7 @@ const standing = async () => {
     if (argv.some((arg) => arg.startsWith("query=query PrHeads"))) return { exitCode: 0, stderr: "", stdout: JSON.stringify({ data: { repository: Object.fromEntries(Object.entries(liveHeads).map(([pr, head]) => [`pr${pr}`, { headRefOid: head }])) } }) }
     return { exitCode: 0, stderr: "", stdout: graphqlStdoutOf(argv, world.prs!.map((pr) => nodeOf(pr, world, now, now - 60_000))) }
   } }) } }
-  const settings = settingsOf(UNSPLIT.name, environment, profile.identity.login, profile.repositories.catalog, null)
+  const settings = { ...settingsOf(UNSPLIT.name, environment, profile.identity.login, profile.repositories.catalog, null), leadLadder: "workers" }
   world.me = settings.me
   await mkdir(dirname(settings.statePath), { recursive: true, mode: 0o700 })
   await writeFile(settings.statePath, remembered.stateFile(), { mode: 0o600 })

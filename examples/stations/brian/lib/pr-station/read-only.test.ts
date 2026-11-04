@@ -11,7 +11,7 @@ const PRS_READS = ["inspect", "logs", "leases", "overview", "inspectPr", "find",
 const prsOn = (actionFields?: readonly string[]) => {
   const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io)
   const environment = { XDG_STATE_HOME: "/nowhere", PRS_REPOSITORY: "a/b" }
-  const settings = settingsOf(UNSPLIT.name, environment, profile.identity.login, profile.repositories.catalog, null)
+  const settings = { ...settingsOf(UNSPLIT.name, environment, profile.identity.login, profile.repositories.catalog, null), leadLadder: "workers" }
   return createPrsStation(UNSPLIT, profile, settings, { now: () => 0, environment, sleep: async () => {}, random: () => 0, checkoutExists: async () => true, ...(actionFields === undefined ? {} : { actionFields }) })
 }
 

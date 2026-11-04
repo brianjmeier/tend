@@ -8,7 +8,7 @@ import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import type { StationProps, Tend } from "tend"
 import { EXAMPLE_WORKFLOW_SETTINGS } from "../../example-settings"
-import { LEAD_NAME } from "./lead"
+import { FIXERS_LEAD } from "./lease-targets"
 import { settingsOf } from "../prs-settings"
 import type { WorkerCard } from "../worker-delegation"
 import { createWorkerRoster, defaultRosterRoot } from "../worker-roster"
@@ -17,6 +17,8 @@ import { createPrsStation } from "./station"
 import { graphqlStdoutOf, nodeOf, tendOf } from "./testing/tend"
 import { headOf, ME, NOW, type World } from "./testing/world"
 import type { PrsDraw } from "./view"
+
+const LEAD_NAME = FIXERS_LEAD.name
 
 const scratches: string[] = []
 afterEach(async () => {
@@ -46,7 +48,7 @@ const standing = async (open: { isOpen: boolean; isRemembered?: boolean; clone?:
     if (argv[0] !== "gh" || argv[1] !== "api" || argv[2] !== "graphql") throw new Error("Only a GitHub read is available")
     return { exitCode: 0, stderr: "", stdout: graphqlStdoutOf(argv, open.isOpen ? [nodeOf(world.prs![0]!, world, now, now - 60_000)] : []) }
   } }) } }
-  const settings = settingsOf(UNSPLIT.name, environment, profile.identity.login, profile.repositories.catalog, null)
+  const settings = { ...settingsOf(UNSPLIT.name, environment, profile.identity.login, profile.repositories.catalog, null), leadLadder: "workers" }
   world.me = settings.me
   await mkdir(dirname(settings.statePath), { recursive: true, mode: 0o700 })
   await writeFile(settings.statePath, remembered.stateFile(), { mode: 0o600 })

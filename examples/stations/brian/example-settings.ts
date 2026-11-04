@@ -1,8 +1,9 @@
 
 import { repositoriesOf, type ManagedRepositories } from "./lib/managed-repositories";
+import type { PrStationChoices } from "./lib/prs-settings";
 import type { WorkflowSettings } from "./lib/workflow-settings";
 
-export const EXAMPLE_WORKFLOW_SETTINGS: WorkflowSettings = {
+export const EXAMPLE_WORKFLOW_SETTINGS: WorkflowSettings & PrStationChoices = {
 	machine: "dev-example",
 	login: "brianjmeier",
 	repositories: [
@@ -13,6 +14,7 @@ export const EXAMPLE_WORKFLOW_SETTINGS: WorkflowSettings = {
 	],
 	namingModel: "litellm/openai/us/gpt-5.6-luna",
 	guidedModel: "litellm/fireworks/global/deepseek-v4-1-flash",
+	leadLadder: "workers",
 	agentShell: "nix develop --command",
 	gcloudAuth: true,
 	tunnels: true,

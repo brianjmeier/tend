@@ -33,6 +33,8 @@ export type LeadConfig = {
 	station: string;
 	name: string;
 	ref: string;
+	/** The seat its station spawns it into; null where the station's own fence serves. */
+	seat: string | null;
 	actions: readonly string[];
 	extraActions: readonly string[];
 	skill: LeadSkill;
@@ -140,7 +142,7 @@ export const createLead = (spec: LeadConfig) => {
 	};
 	const refs = () => [leadRefOf(spec.ref)];
 	const spawn = async (tend: LeadTend, cloneOf: () => Promise<string>): Promise<{ id: string }> =>
-		tend.sessions.spawn({ displayName: spec.name, refs: refs(), conversation: { keepAlive: false, cwd: await cloneOf(), skills: { ...spec.voice, [spec.ref]: skill } } });
+		tend.sessions.spawn({ displayName: spec.name, refs: refs(), conversation: { keepAlive: false, cwd: await cloneOf(), skills: { ...spec.voice, [spec.ref]: skill }, ...(spec.seat === null ? {} : { seat: spec.seat }) } });
 	const talkBack = createLeadTalkBack({ root: spec.watch.root, name: "lead-talk-back.json", upkeep: rosterUpkeepOf(() => Date.parse(spec.watch.now()), spec.station) });
 	const watches = createLeadWatches({ ...spec.watch, leadOf });
 	const monitors = leadMonitorActions(spec.monitors, leadOf);

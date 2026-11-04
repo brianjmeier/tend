@@ -1,4 +1,5 @@
 import { UNSPLIT } from "./testing/side"
+import { FIXERS, REVIEWERS } from "./side"
 import { afterEach, describe, expect, test } from "bun:test";
 
 import { handOn, speakable } from "../lead";
@@ -60,7 +61,7 @@ describe("the Fixers lead", () => {
 	});
 
 	test("its skill names every read and press", () => {
-		for (const action of UNSPLIT.lead.actions) expect(prsLead(UNSPLIT, "fixers", WATCH, NO_MONITORS).skill).toContain(`actions.fixers.${action}`);
+		for (const side of [FIXERS, REVIEWERS]) for (const action of side.lead.actions) expect(prsLead(side, side.name, WATCH, NO_MONITORS).skill).toContain(`actions.${side.name}.${action}`);
 		expect(prsLead(UNSPLIT, "fixers", WATCH, NO_MONITORS).skill).toContain("actions.backlog.collaborate");
 		expect(prsLead(UNSPLIT, "fixers", WATCH, NO_MONITORS).skill).toContain(STATION_LEAD_ON_PROJECTS);
 		expect(prsLead(UNSPLIT, "fixers", WATCH, NO_MONITORS).skill).not.toMatch(R16_DRIVES_WORK);

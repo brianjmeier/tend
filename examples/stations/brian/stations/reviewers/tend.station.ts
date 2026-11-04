@@ -10,7 +10,7 @@ const io = realStationIo(process.env);
 
 const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, io);
 
-export default createPrsStation(REVIEWERS, profile, settingsOf(REVIEWERS.name, process.env, profile.identity.login, profile.repositories.catalog, profile.models.guided), {
+export default createPrsStation(REVIEWERS, profile, { ...settingsOf(REVIEWERS.name, process.env, profile.identity.login, profile.repositories.catalog, profile.models.guided), leadLadder: EXAMPLE_WORKFLOW_SETTINGS.leadLadder }, {
 	now: io.clock.now,
 	environment: process.env,
 	sleep: io.wait,

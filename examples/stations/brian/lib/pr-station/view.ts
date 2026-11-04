@@ -22,7 +22,6 @@ import { pick, pickAll } from "../rules-engine/rules"
 import { isUnresolvedEffect, isWaitingForMemory, troubleOf, type Failure, type Trouble } from "../lanes/memory"
 import { stationTroubleHeadline, stationTroubleOf } from "../lanes/station-trouble"
 import { isParkedAt, waitingWordOf } from "../lanes/parking"
-import { LEAD_NAME } from "./lead-ref"
 import { engineFor, trace, type Table, type Branch, type Check, type Ledger, type ObligationEvaluation, type Rule, type Shown } from "../rules-engine"
 import { standingOf } from "./policy"
 import { isClimbable, isStallAskOpen, progressOf, stationWriteOf, type Progress } from "./progress"
@@ -231,7 +230,7 @@ const isMyDraft: Holds      = (pr, me) => isAuthor(pr, me) && pr.gh.isDraft
 const workerTroubleOf = (isReading: boolean) => (pr: PullRequest): Trouble<LaneName> | undefined => troubleOf(pr.memory, "worker", givenUpLaneOf(pr, isReading))
 const hasStationTrouble: Holds = (pr) => stationTroubleOf(pr.memory) !== undefined
 const stuckHeadline = (reason: (pr: PullRequest, me: string) => string, stuck: (pr: PullRequest) => Trouble<LaneName> | undefined) => (pr: PullRequest, me: string): string =>
-  stationTroubleHeadline(reason(pr, me), stuck(pr)?.routed === true, LEAD_NAME)
+  stationTroubleHeadline(reason(pr, me), stuck(pr)?.routed === true, "lead")
 const stationTroubleOn = (pr: PullRequest): Trouble<LaneName> | undefined => stationTroubleOf(pr.memory)
 const troubleHeadline = stuckHeadline((pr) => stationTroubleOn(pr)?.why ?? "", stationTroubleOn)
 const gaveUpOnMine: Holds   = (pr, me) => isAuthor(pr, me) && hasGivenUp(pr)

@@ -8,8 +8,13 @@ import { ALLOW_EVERYTHING } from "../../../apps/daemon/src/conversations/agent-f
 import { credentialKindOf, OWN_ACCOUNT, type CredentialAvailability } from "../../../packages/tend/src/program-accounts"
 import { BUDGET_WINDOW, REST_OF_STATIONS, namedStationsOf, type AgentChoice } from "tend"
 import { laddersEdited } from "../../../packages/protocol/src/agents-wire"
-import { PRS_AGENTS } from "./lib/pr-station/station"
+import { prAgentsOf } from "./lib/pr-station/side"
+import { createWorkflowProfile } from "./lib/workflow-profile"
+import { EXAMPLE_WORKFLOW_SETTINGS } from "./example-settings"
+import { stationIoFixture } from "./testing/station-io"
 import { UPKEEP_AGENTS } from "./stations/upkeep/station"
+
+const PRS_AGENTS = prAgentsOf("workers")
 
 const DEVBOX = "brian@dev-example"
 const MAC = "local"
@@ -161,4 +166,19 @@ test("a PRs conversation whose tend-prs key spends its budget holds until 00:00 
 
 test("every machine launches every program with Caras, one declaration per machine and none per program", () => {
   for (const machine of [MAC, DEVBOX]) expect(policyOf(machine).mcpServers).toEqual({ caras: { url: "https://mcp.caras.app/mcp" } })
+})
+
+test("on the devbox the leads' seat walks the Workers ladder within its fence, Fixers and Reviewers walk theirs within theirs, and neither reaches Claude Code unseated", () => {
+  const fence = prAgentsOf("workers")
+  const seat = fence.seats!.lead!
+  expect(ladderCrossing(seat.fence, ladderOf(DEVBOX, "workers"))).toBeUndefined()
+  expect(ladderCrossing(fence, ladderOf(DEVBOX, "prs"))).toBeUndefined()
+  expect(ladderCrossing(fence, ladderOf(DEVBOX, "workers"))).toBeDefined()
+  expect(ladderOf(DEVBOX, "workers").rungs.map((rung) => rung.program)[0]).toBe("claude-code")
+  for (const station of ["fixers", "reviewers"]) expect(stationLadderNamed(policyOf(DEVBOX), station, fence)?.name).toBe("prs")
+})
+
+test("the machine both PR stations declare offers Claude Code to their lead seat", () => {
+  const machine = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io).execution.machine()
+  expect([machine.agent, ...(machine.agents ?? [])].map((program) => program?.id)).toContain("claude-code")
 })
