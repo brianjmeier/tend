@@ -319,7 +319,11 @@ A page is an `html` shape. Tend draws it as tall as its content at the width it
 was given, so a page is planned by its width alone. The person's app stores the
 height it draws back as the page's `h` (a person-only `measure` with
 `part: "height"`), whenever it differs, so every placer reading the board sees
-the page as tall as it is drawn.
+the page as tall as it is drawn. When that stored height makes the page cover
+shapes it did not cover before, Tend mails the conversation holding the board
+once, naming the page, both heights and each covered shape; it moves nothing.
+`board.patch` answers `overlaps: [{id, covers: [{id, w, h}]}]` for the shapes
+it added or changed that cover others by their stored sizes.
 
 - One board holds one piece of work: an index page first, then one page per
   item.

@@ -36,7 +36,9 @@ import {
 } from "../../../../packages/boards/src/board-geometry"
 import { boardDrawing } from "../../../../packages/boards/src/board-comments"
 import { fitBoxToText } from "../../../../packages/boards/src/board-text"
-import type { MailCaller } from "./session-mail"
+import { withMailTo, type MailCaller } from "./session-mail"
+import { overlapsOf, type BoardCover, type BoardOverlap } from "../../../../packages/boards/src/board-overlaps"
+import { TEND_STATION_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 import type {
   StationRecord,
   ConversationRunRecord,
@@ -643,6 +645,29 @@ const withoutPlaceOn = (board: BoardRecord, reference: string): BoardRecord => (
   }),
 })
 
+export type PageGrowth = { page: string; from: number; to: number; covers: BoardCover[] }
+
+const pageHeight = (board: BoardRecord, id: string): number => {
+  const page = board.shapes.find(shape => shape.id === id)
+  return page?.kind === "html" ? page.h : 0
+}
+
+const pageGrowth = (before: BoardRecord, after: BoardRecord, id: string): PageGrowth[] => {
+  const covered = new Set(overlapsOf(before, [id]).flatMap(overlap => overlap.covers.map(cover => cover.id)))
+  const covers = overlapsOf(after, [id]).flatMap(overlap => overlap.covers.filter(cover => !covered.has(cover.id)))
+  return covers.length === 0 ? [] : [{ page: id, from: pageHeight(before, id), to: pageHeight(after, id), covers }]
+}
+
+const shownId = (id: string): string => /^[\w.:-]+$/.test(id)
+  ? id
+  : JSON.stringify(id).replace(/[^\x20-\x7e]/g, (character) => `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}`)
+
+const growthMessage = (boardId: string, growths: readonly PageGrowth[]): string =>
+  growths.map(growth => {
+    const covers = growth.covers.map(cover => `${shownId(cover.id)} (${Math.round(cover.w)}×${Math.round(cover.h)})`).join(", ")
+    return `On board ${shownId(boardId)}, \`${shownId(growth.page)}\` grew from ${Math.round(growth.from)} to ${Math.round(growth.to)} and now covers ${covers}; move what it covers or the page.`
+  }).join("\n")
+
 export const applyBoardPatch = (
   standing: BoardsRecord | undefined,
   boardId: string,
@@ -655,6 +680,8 @@ export const applyBoardPatch = (
     create?: boolean
     boardTarget?: BoardTargetCheck
     anchorReports?: BoardAnchorReport[]
+    growths?: PageGrowth[]
+    overlaps?: BoardOverlap[]
     artifacts: { at: string; mintId: () => string } | "agent"
   },
 ): BoardsRecord | undefined => {
@@ -721,6 +748,7 @@ export const applyBoardPatch = (
       case "measure": {
         if (selector !== "user") speakably("Only the person measures pages and their anchors.")
         const next = measureBoard(board, op)
+        if (next !== board && op.part === "height") options.growths?.push(...pageGrowth(board, next, op.id))
         if (next !== board && op.part !== "height" && op.gone) {
           options.anchorReports?.push({ id: op.id, element: op.anchor.element, gone: true })
           unmarked.add(op.id)
@@ -898,6 +926,7 @@ export const applyBoardPatch = (
   }
   if (moved) board = layoutAnchoredBoard(board)
   else board = routeAcrossAnchors(board)
+  options.overlaps?.push(...overlapsOf(board, touched))
   if (board === existing) return standing
   const next: BoardRecord = { ...board, revision: (existing?.revision ?? 0) + 1 }
   const bytes = bytesOf(next)
@@ -1026,6 +1055,7 @@ export const createSessionBoards = (options: {
     }
     const ops = decodeOps(decoded.ops as unknown[])
     const anchorReports: BoardAnchorReport[] = []
+    const overlaps: BoardOverlap[] = []
     const create = decoded.create === true
     const expectedRevision = decoded.expectedRevision as number | undefined
     if (
@@ -1048,6 +1078,7 @@ export const createSessionBoards = (options: {
     const paged: BoardPatchAnswer = pages === undefined ? {} : { pages }
 
     const revise = (document: StateDocument, restoring: BoardRecord | undefined): Revised => {
+      overlaps.length = 0
       const holder = resolveHolder(document, asked, caller, missing)
       if (holder.kind === "station") {
         const { station } = holder
@@ -1068,6 +1099,7 @@ export const createSessionBoards = (options: {
             create,
             boardTarget: boardTargetCheck(document, caller),
             anchorReports,
+            overlaps,
             artifacts,
           },
         )
@@ -1126,6 +1158,7 @@ export const createSessionBoards = (options: {
       }
       assertMayClose(ownBoard(run.boards, boardId), boardId, ops, caller, false)
       let closedBoard: BoardRecord | undefined
+      const growths: PageGrowth[] = []
       const boards = applyBoardPatch(
         run.boards,
         boardId,
@@ -1138,10 +1171,15 @@ export const createSessionBoards = (options: {
           },
           create,
           boardTarget: boardTargetCheck(document, caller),
-            anchorReports,
-            artifacts,
+          anchorReports,
+          growths,
+          overlaps,
+          artifacts,
         },
       )
+      const told = growths.length === 0
+        ? document
+        : withMailTo(document, sessionId, { id: mintId(), from: { kind: "station", stationId: TEND_STATION_ID }, body: growthMessage(boardId, growths), createdAt: closedAt, when: "now", meta: { delivery: "queue" } })
       const { boards: _old, archivedBoards: standingArchive, boardViewers, ...restRun } = run
       const viewers = { ...(boardViewers ?? {}) }
       if (closing) delete viewers[boardId]
@@ -1154,7 +1192,7 @@ export const createSessionBoards = (options: {
       return {
         answer,
         keeps: closedBoard === undefined ? [] : [keptBoard(sessionId, boardId, closedBoard)],
-        document: withSessionRun(document, sessionId, {
+        document: withSessionRun(told, sessionId, {
           ...restRun,
           ...(boards === undefined ? {} : { boards }),
           ...(archivedBoards === undefined ? {} : { archivedBoards }),
@@ -1176,8 +1214,11 @@ export const createSessionBoards = (options: {
       answer = revised.answer
       return { document: revised.document, keeps: revised.keeps }
     })
-    if (anchorReports.length > 0) return { ...answer, anchors: anchorReports }
-    return answer
+    return {
+      ...answer,
+      ...(anchorReports.length === 0 ? {} : { anchors: anchorReports }),
+      ...(overlaps.length === 0 ? {} : { overlaps }),
+    }
   }
 
   const read: SessionBoards["read"] = async (input, caller) => {

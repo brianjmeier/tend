@@ -1,4 +1,5 @@
 import type { BoardAnchorReport, BoardMeasure } from "../../boards/src/board-anchors"
+import type { BoardOverlap } from "../../boards/src/board-overlaps"
 
 import type { AskAnswerSource, AskCounts, SessionAsk } from "../../protocol/src/session-ask"
 import type { Skills } from "./skills"
@@ -1750,6 +1751,9 @@ export type BoardPatchAnswer = {
    *  images and the like, each named with what to do instead. Absent when
    *  every page is shown whole. */
   pages?: { id: string; removed: string[] }[]
+  /** Each shape this patch added or changed that covers other shapes by their
+   *  stored sizes, with each overlap's width and height. */
+  overlaps?: BoardOverlap[]
 }
 
 /** What a session is on: a subject it refs by kind and id — a chip beside
