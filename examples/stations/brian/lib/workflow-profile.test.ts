@@ -57,3 +57,10 @@ test("a guided model in the workflow settings reaches the profile, its effort wi
 	expect(createWorkflowProfile(settings, stationIoFixture().io).models.guided).toBeNull();
 	expect(createWorkflowProfile({ ...settings, guidedModel: " " }, stationIoFixture().io).models.guided).toBeNull();
 });
+
+test("every program a station launches carries the Caras export skill beside Tend's own", () => {
+	const machine = createWorkflowProfile(settings, stationIoFixture().io).execution.authoring.machine(true);
+	const programs = [machine.agent!, ...(machine.agents ?? [])];
+	expect(programs.map((program) => program.id).sort()).toEqual(["claude-code", "codex", "opencode", "pi"]);
+	for (const program of programs) expect(Object.keys(program.skills ?? {})).toEqual(expect.arrayContaining(["tend", "tend-pages", "caras-export"]));
+});

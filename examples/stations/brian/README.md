@@ -101,6 +101,26 @@ On the Mac, `default` serves the rest, leaving out PRs, whose fence refuses
 it, and `upkeep` serves Upkeep without LiteLLM, inside its fence; both keep
 Pi on the Mac's own ChatGPT plan as a rung.
 
+Each machine's policy also declares `mcpServers`: the MCP servers every
+program Tend launches there gets beside Tend's own, by name, a remote
+`{ "url" }` or a stdio `{ "command", "args" }`. Both machines declare Caras
+(`https://mcp.caras.app/mcp`), so it is declared here and not in Pi's
+`mcp.json` or Claude Code's settings. Each program signs in to a remote
+server with its own OAuth and keeps the token in its own home; Tend never
+holds it:
+
+- Claude Code: in a shell on the machine, `claude --mcp-config
+  '{"mcpServers":{"caras":{"type":"http","url":"https://mcp.caras.app/mcp"}}}'`,
+  then `/mcp`, *caras*, *Authenticate*. Do it once per account home Tend runs
+  Claude Code on (`CLAUDE_CONFIG_DIR` of `work` as well as the machine's own).
+- Codex: `codex -c 'mcp_servers.caras.url="https://mcp.caras.app/mcp"' mcp login caras`.
+- OpenCode: `OPENCODE_CONFIG_CONTENT='{"mcp":{"caras":{"type":"remote","url":"https://mcp.caras.app/mcp"}}}' opencode mcp auth caras`.
+- Pi: in a Tend conversation on Pi, send `/mcp login caras`; Tend's extension
+  registers the server, so `pi mcp login` in a shell does not know it. Pi
+  keeps the token by server name and URL, so a sign-in from any interactive
+  `pi` that names `caras` at that URL counts too, which is the way when the
+  sign-in needs its redirected URL pasted back.
+
 `agent-credentials.json` names, per machine, the credentials those ladders
 run on (Settings › Agents › Accounts): the Claude Code account home `work`,
 and the Pi key tags `tend-prs`, `tend-base` and `tend-backup`,

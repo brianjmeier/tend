@@ -93,6 +93,11 @@
       ],
       "warnAfter": 3,
       "stopAfter": 5
+    },
+    "mcpServers": {
+      "caras": {
+        "url": "https://mcp.caras.app/mcp"
+      }
     }
   },
   "brian@dev-example": {
@@ -330,6 +335,11 @@
       ],
       "warnAfter": 3,
       "stopAfter": 5
+    },
+    "mcpServers": {
+      "caras": {
+        "url": "https://mcp.caras.app/mcp"
+      }
     }
   }
 }

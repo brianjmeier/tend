@@ -158,3 +158,7 @@ test("a PRs conversation whose tend-prs key spends its budget holds until 00:00 
   expect(ladderCrossing(PRS_AGENTS, ladderOf(DEVBOX, "workers"))).toBe('its rung 1 crosses it: the agent "claude-code" is outside its fence')
   expect(decide({ standing, event: { kind: "wake" }, ladder, fence: PRS_AGENTS, ledger: { ...spent, at: RESET } })).toEqual({ kind: "stay" })
 })
+
+test("every machine launches every program with Caras, one declaration per machine and none per program", () => {
+  for (const machine of [MAC, DEVBOX]) expect(policyOf(machine).mcpServers).toEqual({ caras: { url: "https://mcp.caras.app/mcp" } })
+})

@@ -1,7 +1,8 @@
-import { type AgentProgram, type MachineDeclaration } from "tend";
+import { skillNameOf, type AgentProgram, type MachineDeclaration } from "tend";
 import { agentProgramsFor, pi, SHIPPED_AGENT_CATALOG, withSkills } from "tend/agents";
 
 import { cavemanOf, type Caveman } from "./caveman";
+import { carasExportSkill } from "./caras-skill";
 import { BATCH_DEFAULTS, type BatchSettings } from "./worker-batches";
 
 import { createCheapModel, type CheapJob, type CheapModel, type ModelPrices } from "./cheap-model";
@@ -86,6 +87,9 @@ const cheapModelsOf = (settings: WorkflowSettings): Partial<Record<CheapJob, str
 	commentTriage: configured(settings.commentTriageModel),
 });
 
+/** Skills every program on every station of this setup carries. */
+const SETUP_SKILLS = Object.freeze({ [skillNameOf(carasExportSkill)!]: carasExportSkill });
+
 const profileOf = (settings: WorkflowSettings, extensions: Readonly<Record<string, string>>, io: StationIo): WorkflowProfile => {
 	const catalog = repositoriesOf(settings.repositories);
 	const allowed = Object.freeze(Object.keys(catalog));
@@ -93,7 +97,7 @@ const profileOf = (settings: WorkflowSettings, extensions: Readonly<Record<strin
 		? undefined : settings.agentShell;
 	const caveman = cavemanOf(settings.caveman);
 	const programs = agentProgramsFor({ agent: configuredPi(shell, extensions) })
-		.map((program) => withSkills(program, caveman.program))
+		.map((program) => withSkills(program, { ...caveman.program, ...SETUP_SKILLS }))
 		.map((program) => shell === undefined ? program : inShell(program, shell));
 	const selected = settings.program === undefined || settings.program === "" ? "pi" : settings.program;
 	const agent = programs.find((program) => program.id === selected);
