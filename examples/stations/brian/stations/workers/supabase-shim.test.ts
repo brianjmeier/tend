@@ -25,6 +25,8 @@ const machine = async () => {
 	return { shim, real, run };
 };
 
+const REAL_PROCESSES_MS = 30_000;
+
 test("start, stop, status and db reset are refused with the one sentence, however they are spelled", async () => {
 	const { run } = await machine();
 	for (const command of ["supabase start", "supabase stop --no-backup", "supabase status -o json", "supabase db reset", "supabase --workdir /tmp/x start", "supabase --debug db reset --linked"]) {
@@ -45,7 +47,7 @@ test("everything else runs the real CLI with its arguments, and the shim is off 
 		expect(result.stdout).toContain(`PATH=${real}:/usr/bin:/bin`);
 		expect(result.stdout).not.toContain(shim);
 	}
-});
+}, REAL_PROCESSES_MS);
 
 test("installing again leaves the shim as written, executable", async () => {
 	const { shim } = await machine();

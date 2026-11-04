@@ -111,6 +111,7 @@ import { actionFieldsOf, readsMarked, titled } from "./lib/action-titles";
 import { PR_REF_KIND, ticketOfRefs, wornOnTicket, type ProjectIndex } from "./lib/projects";
 import { stampArrival, stampFailuresTraced, stampTickets } from "./lib/projects/stamp";
 import { renamedTo, renameSession, wearing } from "./lib/session-identity";
+import { retargetedFromPrs } from "./lib/pr-station/retiring";
 import { readProjectIndex } from "./lib/published-items";
 import { workersFiled, workerWornTicketOf } from "./worker-filing";
 import { OGIDOC_EFFECTS, OGIDOC_TITLES, ogidocActions } from "./ogidoc/actions";
@@ -817,6 +818,7 @@ export const createWorkersStation = (
 			every: `${MONITOR_EVERY_MS / 1_000}s`,
 			run: async (tend, ctx) => {
 				await quietly(recoverGitHubRequests(tend.requests, prsId));
+				for (const session of ctx.sessions) if (retargetedFromPrs(session.refs ?? []) !== null) await quietly(renameSession(tend.sessions, session.id, (identity) => ({ ...identity, refs: retargetedFromPrs(identity.refs) ?? identity.refs })));
 				const handoffs = await babysitting.advance({
 					pass: { tend, ctx },
 					sessions: ctx.sessions,
