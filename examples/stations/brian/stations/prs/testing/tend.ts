@@ -422,7 +422,6 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
       const remembered = candidate.remembered ?? {}
       const session = remembered.session
       const head = candidate.head ?? headOf(candidate.number)
-      const isMine = loginOf(candidate.author ?? "reviewer-alpha", dev) === dev
       const lane = remembered.landing?.by ?? (session?.role === "review" ? "review" : "fix")
       if (session !== undefined) {
         const live: Session = { id: session.id, running: session.state === "running", heldBy: null, checkout: checkoutOf(candidate.number, session), startedAt: nowMs, lastActiveAt: nowMs, ...(session.role === "hand" ? { adopted: true } : {}) }
@@ -446,7 +445,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
         instruction: remembered.instruction === undefined ? null : { text: remembered.instruction, by: "user" },
         ...(remembered.kept === undefined ? {} : { kept: { kind: "reviewed", head, summary: remembered.kept.summary, verdict: remembered.kept.event, findings: Array.from({ length: remembered.kept.findings ?? 0 }, (_, index) => `finding ${index + 1}`), land: true, why: remembered.kept.why } }),
         ...(remembered.actionError === undefined ? {} : { actionError: remembered.actionError }),
-        mutedAt: remembered.muted === undefined ? null : isMine ? "*" : remembered.muted === "atHead" ? head : OLDER_HEAD,
+        mutedAt: remembered.muted === undefined ? null : "*",
       }]
     })),
     engine,

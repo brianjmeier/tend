@@ -51,6 +51,8 @@ export type Lane<S, D, Io, W extends string = string, L extends string = string,
   readonly switch: W | null
   readonly needsWorker: boolean
   readonly rules: readonly Rule<S>[]
+  /** What a subject must pass before this lane's worker hears words that are not the person's own: an agent's, or the station's. */
+  readonly hears: readonly Rule<S>[]
   readonly work: (subject: S, io: Io, handoff: Handoff<S, L>, execution: Execution) => Promise<Outcome<D, L, C>>
   readonly ownsSessions?: boolean
   /** At most this many subjects start work in one tick, in `startOrder`. */

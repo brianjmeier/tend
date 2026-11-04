@@ -1714,7 +1714,7 @@ describe("Reviewing on", () => {
 		const tend = await standing({ switches: { reviewing: "on" }, prs: [
 			asked(1, { ci: "failing" }),
 			asked(2, { isDraft: true }),
-			asked(3, { remembered: { muted: "atHead" } }),
+			asked(3, { remembered: { muted: true } }),
 			short(4, { myReviewAt: "4deadbeef".padEnd(40, "0") }),
 			{ number: 5, ci: "green", isApproved: true },
 			asked(6),
@@ -2890,7 +2890,7 @@ describe("self review runs to completion on its own", () => {
 	});
 
 	test("a muted draft is left alone, however it was handed over", async () => {
-		const tend = await standing({ prs: [handedOver(9, { remembered: { muted: "atHead", session: { id: "author-9", state: "resting", role: "hand" } } })] });
+		const tend = await standing({ prs: [handedOver(9, { remembered: { muted: true, session: { id: "author-9", state: "resting", role: "hand" } } })] });
 		await tend.tick();
 		expect(started(tend)).toEqual([]);
 		expect(row(tend, 9)).toMatchObject({ plate: "muted" });
@@ -3359,7 +3359,7 @@ describe("the review bot is nudged after a push it has not looked at", () => {
 		["he already asked at this head", { hasNudgedThisHead: true }],
 		["the PR is not his", { author: "reviewer-alpha" }],
 		["the PR is a draft", { isDraft: true }],
-		["the PR is muted", { remembered: { muted: "atHead" } }],
+		["the PR is muted", { remembered: { muted: true } }],
 	])("no nudge when %s", async (_name, over) => {
 		const tend = await standing({ reviewBot: "coderabbitai", prs: [pushed(over)] });
 		await tend.tick();
@@ -3433,7 +3433,7 @@ describe("a reviewer whose change request a fix answered is asked to look again"
 		["the reviewer is already asked", { requestedReviewers: ["reviewer-alpha"] }],
 		["the change request is at this head", { changesRequestedAtOlderHeadBy: [], changesRequestedBy: ["reviewer-alpha"] }],
 		["the PR is not his", { author: "reviewer-gamma" }],
-		["the PR is muted", { remembered: { ...fixed, muted: "atHead" } }],
+		["the PR is muted", { remembered: { ...fixed, muted: true } }],
 	])("no request when %s", async (_name, over) => {
 		const tend = await standing({ reviewBot: "coderabbitai", prs: [answered(over)] });
 		await tend.tick();

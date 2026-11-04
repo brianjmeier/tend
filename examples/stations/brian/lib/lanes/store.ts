@@ -1349,6 +1349,10 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     requireRead()
     return onceMore(key, laneName, (gone) => pressOnce(key, laneName, said, how, gone))
   })
+  const refuseUnheard = (lane: Lane<S, D, Io, W, L, C>, key: K, subject: S, said: Said) => {
+    const reasons = said.by === "user" ? [] : stops(lane.hears, subject, io.settings.me)
+    if (reasons.length > 0) throw new Error(`${source.label(key)}'s ${lane.name} worker hears no words now: ${reasonsOf(reasons)}.`)
+  }
   const reached = (session: Session) => session.offBoard === true ? `brought back ${session.id}` : `relayed to ${session.id}`
   const pressOnce = async (key: K, laneName: L, said: Said | null, how: PressHow, gone: string | null): Promise<Pressed> => {
     const lane = laneNamed(laneName)
@@ -1375,6 +1379,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
         return { next, assignment: begun.assignment }
       }
       if (said !== null && toWake !== null) {
+        if (subject !== undefined) refuseUnheard(lane, key, subject, said)
         if (how.reopen !== undefined) {
           const memoryForRelay = { ...(undoes === null ? memory : presses.undo(memory, undoes)), refusal: null }
           const reopened = beginReopened(memoryForRelay, toWake)
@@ -1485,6 +1490,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
       const subject = subjectIn(current, key)
       if (subject === undefined) throw new Error(`${source.label(key)} is no longer on the board.`)
       const toWake = doesOwnSessions(lane) ? sessionToWake(subject, laneName, handoff).session : null
+      if (toWake !== null) refuseUnheard(lane, key, subject, said)
       if (toWake !== null) return { next: withSubjectMemory(current, key, touched({ ...memory, refusal: null }, toWake.id)), result: { kind: "relay" as const, session: toWake } }
       return { next: withSubjectMemory(current, key, { ...memory, instruction: said, refusal: null }), result: { kind: "held" as const } }
     })

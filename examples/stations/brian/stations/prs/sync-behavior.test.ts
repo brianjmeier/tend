@@ -43,7 +43,7 @@ test("a review the reviewer holds waits for Post, whatever the switch", async ()
 test("muting removes a stack member from active work; own drafts stay separate", () => {
   const prs: World = { prs: [
     { number: 1, author: ME, branch: "a", isDraft: true },
-    { number: 2, author: ME, base: "a", ci: "failing", remembered: { muted: "atHead" } },
+    { number: 2, author: ME, base: "a", ci: "failing", remembered: { muted: true } },
     { number: 3, isDraft: true },
   ] }
   expect(page(prs)).toMatchObject({ needs: [], running: [], idle: [1, 3, 2] })

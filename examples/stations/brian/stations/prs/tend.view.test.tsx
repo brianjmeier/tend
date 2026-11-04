@@ -605,7 +605,7 @@ describe("the Pull requests page", () => {
 
 	test("only a Needs-you row wears its press as primary: elsewhere the press is a quiet text button shown under the pointer or focus, its room kept, and the ⋯ offers it first", async () => {
 		const calls: Array<{ action: string; input: object }> = [];
-		const view = pageOf(drawOf({ now: NOW, prs: [mine(3080, { isApproved: true, waitingHours: 7 }), mine(4101, { remembered: { muted: "atHead" } })] }), async (action, input) => { calls.push({ action, input }); return {}; });
+		const view = pageOf(drawOf({ now: NOW, prs: [mine(3080, { isApproved: true, waitingHours: 7 }), mine(4101, { remembered: { muted: true } })] }), async (action, input) => { calls.push({ action, input }); return {}; });
 		const needs = within(tierOf(view, "needs").querySelector('[data-pr="3080"] [data-lead]') as HTMLElement).getByRole("button", { name: "Merge" });
 		expect(needs.className).toContain("bg-ink");
 		fireEvent.click(headerOf(view, "idle"));
@@ -645,7 +645,7 @@ describe("the Pull requests page", () => {
 
 	test("a muted PR leaves Needs you for folded Idle, last there, naming itself muted, where its press is Unmute; an unmuted row's hover press is Mute (PR-07)", async () => {
 		const calls: Array<{ action: string; input: object }> = [];
-		const muted = drawOf({ ...world, repository: "acme/muting", prs: world.prs.map((pull) => (pull.number === 3473 ? { ...pull, remembered: { muted: "atHead" } } : pull)) });
+		const muted = drawOf({ ...world, repository: "acme/muting", prs: world.prs.map((pull) => (pull.number === 3473 ? { ...pull, remembered: { muted: true } } : pull)) });
 		const view = pageOf(muted, async (action, input) => { calls.push({ action, input }); return {}; });
 		expect(headerOf(view, "needs").textContent).toBe("Needs you2");
 		expect(tierOf(view, "needs").querySelector('[data-pr="3473"]')).toBeNull();
@@ -661,7 +661,7 @@ describe("the Pull requests page", () => {
 		fireEvent.click(view.getByRole("menuitem", { name: "Mute" }));
 		expect(within(waiting).queryByRole("button", { name: "Open" })).toBeNull();
 		await waitFor(() => expect(calls).toEqual([{ action: "unmute", input: { pr: 3473 } }, { action: "mute", input: { pr: 3220 } }]));
-		const quiet = pageOf(drawOf({ now: NOW, prs: [{ number: 3473, requestedReviewers: [ME], remembered: { muted: "atHead" } }] }));
+		const quiet = pageOf(drawOf({ now: NOW, prs: [{ number: 3473, requestedReviewers: [ME], remembered: { muted: true } }] }));
 		expect([...quiet.container.querySelectorAll("[data-tier]")].map((tier) => tier.getAttribute("data-tier"))).toEqual(["idle"]);
 	});
 
@@ -708,7 +708,7 @@ describe("the Pull requests page", () => {
 		const calls: Array<{ action: string; input: object }> = [];
 		const drawn = drawOf({ now: NOW, prs: [
 			mine(4100, { isDraft: true }),
-			mine(4101, { remembered: { muted: "atHead" } }),
+			mine(4101, { remembered: { muted: true } }),
 			mine(4102, { isApproved: true }),
 		] });
 		const view = pageOf(drawn, async (action, input) => { calls.push({ action, input }); return {}; });

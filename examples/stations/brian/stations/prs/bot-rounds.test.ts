@@ -20,6 +20,10 @@ const standing = async (): Promise<Tend> => {
 }
 const isFixBrief = (event: Happened) => (event.kind === "started" && event.goal.includes(`Fix PR #${n}`)) || (event.kind === "spoken" && event.words.includes(`Fix PR #${n}`))
 const briefsOf = (tend: Tend) => tend.happened.filter(isFixBrief).length
+const lastBrief = (tend: Tend) => {
+  const brief = tend.happened.filter(isFixBrief).at(-1)
+  return brief?.kind === "started" ? brief.goal : brief?.kind === "spoken" ? brief.words : ""
+}
 const rowOf = (tend: Tend) => tend.store().rows().find((row) => row.number === n)!
 
 const finishRound = async (tend: Tend, round: number, threads: readonly Thread[]) => {
@@ -50,26 +54,40 @@ test("three bot-only rounds in a row, then a new Codex finding: no fix round sta
   expect(tend.happened.filter((event: Happened) => JSON.stringify(event).includes("Fixer paused"))).toEqual([])
 })
 
-test("the pause reaches the lead once for a head", async () => {
+test("the pause reaches the lead once for the latch, not once per head", async () => {
   const tend = await atTheLimit()
   await tend.tick()
-  expect(tend.leadMails().filter((mail) => mail.body.includes(PAUSED))).toHaveLength(1)
+  tend.github(n, { head: headAt(8), lastCommitBy: "someone-else", threads: [codex("f4"), codex("f6")] })
+  await tend.refresh()
+  await tend.tick()
+  expect(tend.leadMails().filter((mail) => mail.body.includes("Fixer paused after"))).toHaveLength(1)
 })
 
-test("a human comment at the limit starts a round and resets the count", async () => {
+test("at the limit a squash moves the head and a new Codex finding lands: still paused, no round", async () => {
+  const tend = await atTheLimit()
+  tend.github(n, { head: headAt(8), lastCommitBy: ME, threads: [codex("f4"), codex("f6")] })
+  await tend.refresh()
+  await tend.tick()
+  expect(briefsOf(tend)).toBe(3)
+  expect(rowOf(tend).botPause?.findings.map((finding) => finding.id)).toEqual(["thread:f4:f4-c", "thread:f6:f6-c"])
+})
+
+test("a human comment at the limit gets a round for it alone, and the next Codex-only finding still waits", async () => {
   const tend = await atTheLimit()
   tend.github(n, { threads: [codex("f4"), person("h1")] })
   await tend.tick()
   expect(briefsOf(tend)).toBe(4)
+  expect(lastBrief(tend)).toContain("Leave the review bots' findings")
   await tend.reports.fix("sess-1", { pr: n, verdict: "fixed", pushed: headAt(4), head: headAt(4) })
   tend.github(n, { head: headAt(4), lastCommitBy: ME, threads: [codex("f5")] })
   tend.worker("sess-1", "resting")
   await tend.refresh()
   await tend.tick()
-  expect(briefsOf(tend)).toBe(5)
+  expect(briefsOf(tend)).toBe(4)
+  expect(rowOf(tend).botPause?.findings.map((finding) => finding.id)).toEqual(["thread:f5:f5-c"])
 })
 
-test("a failing CI check at the limit starts a round and resets the count", async () => {
+test("failing CI at the limit gets a round, and the next Codex-only finding still waits", async () => {
   const tend = await atTheLimit()
   tend.github(n, { ci: "failing" })
   await tend.tick()
@@ -79,7 +97,15 @@ test("a failing CI check at the limit starts a round and resets the count", asyn
   tend.worker("sess-1", "resting")
   await tend.refresh()
   await tend.tick()
-  expect(briefsOf(tend)).toBe(5)
+  expect(briefsOf(tend)).toBe(4)
+})
+
+test("another agent's words do not lift the pause", async () => {
+  const tend = await atTheLimit()
+  await expect(tend.press.talk(n, "Answer Codex.", "agent")).rejects.toThrow("paused")
+  await tend.tick()
+  expect(briefsOf(tend)).toBe(3)
+  expect(tend.seen()[0]?.headline).toBe(PAUSED)
 })
 
 test("a round owed for both a human comment and a bot finding does not count as bot-only", async () => {
@@ -114,7 +140,7 @@ test("another agent's press at the limit is refused and starts nothing", async (
   expect(tend.seen()[0]?.headline).toBe(PAUSED)
 })
 
-test("Dismiss clears what waits at this head with no round, and a finding after it still waits", async () => {
+test("Dismiss clears what waits with no round, and a finding after it still waits", async () => {
   const tend = await atTheLimit()
   await tend.store().actions.dismissFindings(n)
   await tend.tick()
@@ -127,13 +153,28 @@ test("Dismiss clears what waits at this head with no round, and a finding after 
   expect(rowOf(tend).botPause?.findings.map((finding) => finding.id)).toEqual(["thread:f5:f5-c"])
 })
 
-test("Dismiss at a head does not reach findings waiting at the next head", async () => {
+test("a dismissal holds when the head moves, and a later bot finding waits while the pause holds", async () => {
   const tend = await atTheLimit()
   await tend.store().actions.dismissFindings(n)
-  tend.github(n, { head: headAt(5), lastCommitBy: "someone-else" })
+  tend.github(n, { head: headAt(5), lastCommitBy: "someone-else", threads: [codex("f4"), codex("f6")] })
+  await tend.refresh()
   await tend.tick()
-  expect(rowOf(tend).botPause?.findings.map((finding) => finding.id)).toEqual(["thread:f4:f4-c"])
+  expect(rowOf(tend).botPause?.findings.map((finding) => finding.id)).toEqual(["thread:f6:f6-c"])
   expect(briefsOf(tend)).toBe(3)
+})
+
+test("the pause survives a round for a person and a restart", async () => {
+  const tend = await atTheLimit()
+  tend.github(n, { threads: [codex("f4"), person("h1")] })
+  await tend.tick()
+  await tend.reports.fix("sess-1", { pr: n, verdict: "fixed", pushed: headAt(4), head: headAt(4) })
+  tend.github(n, { head: headAt(4), lastCommitBy: ME, threads: [codex("f5")] })
+  tend.worker("sess-1", "resting")
+  await tend.reboot()
+  await tend.tick()
+  expect(briefsOf(tend)).toBe(4)
+  expect(tend.seen()[0]).toMatchObject({ press: "Fix these" })
+  expect(tend.leadMails().filter((mail) => mail.body.includes("Fixer paused after"))).toHaveLength(1)
 })
 
 test("the count and a pause survive a restart", async () => {

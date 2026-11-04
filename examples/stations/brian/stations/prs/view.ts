@@ -49,7 +49,7 @@ export type Decision = { eyebrow: string; question: string; reasons: string[]; s
 
 export type BotPause = { rounds: number; findings: readonly BotFinding[] }
 export const botPauseWords = (pause: BotPause) => `Fixer paused after ${pause.rounds} bot-only rounds: ${pause.findings.length === 1 ? "1 bot finding waits" : `${pause.findings.length} bot findings wait`} for you`
-const botPauseOf = (pr: PullRequest, me: string): BotPause | null => (isAuthor(pr, me) && isFixerPaused(pr, me) ? { rounds: pr.botRounds.count, findings: botFindingsOf(pr, me) } : null)
+const botPauseOf = (pr: PullRequest, me: string): BotPause | null => (isAuthor(pr, me) && isFixerPaused(pr, me) ? { rounds: pr.botRounds.limit, findings: botFindingsOf(pr, me) } : null)
 
 export type WorkEvidence = { owed: string[]; inProgress: string[]; handled: string[]; suspended: string | null }
 const workOf = (evaluation: ObligationEvaluation): WorkEvidence => ({

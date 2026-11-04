@@ -618,18 +618,22 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
   }
   const startBotRoundsOver = (n: number): Promise<void> => {
     const pr = core.subjectOf(n)
-    if (pr === undefined || pr.botRounds.count === 0) return Promise.resolve()
-    return changeBotRounds(n, (kept) => ({ ...kept, resetFrom: fixRoundsOn(core.read().engine, policyRouteOf(n, "fix")) }))
+    if (pr === undefined || (pr.botRounds.count === 0 && !pr.botRounds.isPaused)) return Promise.resolve()
+    return changeBotRounds(n, (kept) => ({ ...kept, resetFrom: fixRoundsOn(core.read().engine, policyRouteOf(n, "fix")), paused: false, told: false }))
   }
   const refreshBotRounds = () => { for (const subject of core.read().subjects) core.amend(subject.gh.number, (pr) => ({ ...pr, botRounds: botRoundsOf(pr.gh) })) }
+  const latchBotRounds = async (): Promise<void> => {
+    for (const pr of openPrs()) if (pr.botRounds.isPaused && keptBotRounds.get(pr.gh.number)?.paused !== true) await changeBotRounds(pr.gh.number, (kept) => ({ ...kept, paused: true }))
+  }
   const tellLeadOfPausedFixers = async (): Promise<void> => {
     for (const pr of openPrs()) {
-      if (pr.gh.author !== io.settings.me || !isFixerPaused(pr, io.settings.me) || isBusy(pr.memory) || keptBotRounds.get(pr.gh.number)?.told === pr.gh.head) continue
+      const kept = keptBotRounds.get(pr.gh.number) ?? NO_KEPT_BOT_ROUNDS
+      if (pr.gh.author !== io.settings.me || !isFixerPaused(pr, io.settings.me) || isBusy(pr.memory) || kept.told) continue
       const n = pr.gh.number
-      const words = botPauseWords({ rounds: pr.botRounds.count, findings: botFindingsOf(pr, io.settings.me) })
+      const words = botPauseWords({ rounds: pr.botRounds.limit, findings: botFindingsOf(pr, io.settings.me) })
       try {
-        await io.lead.mail(`#${n}: ${words}. Its row lists them; Brian chooses Fix these or Dismiss.`, `${STATION_TROUBLE_TAG}-fixer-paused-${n}-${pr.gh.head}`)
-        await changeBotRounds(n, (kept) => ({ ...kept, told: pr.gh.head }))
+        await io.lead.mail(`#${n}: ${words}. Its row lists them; Brian chooses Fix these or Dismiss.`, `${STATION_TROUBLE_TAG}-fixer-paused-${n}-${kept.resetFrom}`)
+        await changeBotRounds(n, (standing) => ({ ...standing, told: true }))
       } catch (error) { io.warn(`could not tell the lead that #${n}'s fixer paused: ${messageOf(error)}`) }
     }
   }
@@ -1395,6 +1399,7 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
     await phase("readying answered PRs", readyAnswered)
     await phase("syncing filings", syncFilings)
     refreshBotRounds()
+    await phase("latching paused fixers", latchBotRounds)
     await phase("telling the lead of paused fixers", tellLeadOfPausedFixers)
     await phase("letting go of restored workers", letGoRestored)
     await phase("handing back settled work", handBackSettled)
@@ -1916,7 +1921,8 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
       if (authority === "user" && words === null && isAskingForFreshFixer(pr)) return overIfBrian.then(() => freshFixer(pr))
       const asks = authority === "user" && words !== null
       const said = saidOf(words, speaker)
-      if (pr !== undefined && !owesFixOnPress(pr, asks && said !== null ? presses.ask(pr.memory, "fix", said, null) : presses.press(pr.memory, "fix", said))) throw new Error(`Cannot fix #${n}: nothing owed.`)
+      const isOwed = (standing: PullRequest | undefined) => standing === undefined || owesFixOnPress(standing, asks && said !== null ? presses.ask(standing.memory, "fix", said, null) : presses.press(standing.memory, "fix", said))
+      if (!isOwed(pr === undefined || authority !== "user" ? pr : { ...pr, botRounds: { ...pr.botRounds, isPaused: false } })) throw new Error(`Cannot fix #${n}: nothing owed.`)
       return overIfBrian.then(() => pressAnswer(n, core.actions.press(n, "fix", said, { asks })))
     },
     verdict:   (n: number) => core.actions.press(n, "verdict"),
@@ -1931,22 +1937,21 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
       const pr = core.subjectOf(n)
       const said: Said = { ...speaker, text: words }
       try {
-        await startBotRoundsOver(n)
+        if (speaker.by === "user") await startBotRoundsOver(n)
         return await (pr !== undefined && owesFixOnPress(pr, presses.press(pr.memory, "fix", null)) ? core.actions.press(n, "fix", said) : core.actions.say(n, "fix", said))
       } catch (error) { throw new Error(`Words for #${n} did not reach its worker: ${messageOf(error)}`) }
     },
     answer:    (n: number, text: string, speaker: Speaker) => core.actions.answer(n, { ...speaker, text }),
-    mute:      (n: number) => {
-      const pr = core.subjectOf(n)
-      const mine = pr !== undefined && isAuthor(pr, io.settings.me)
-      return core.actions.mute(n, mine ? "*" : pr?.gh.head ?? "")
+    mute:      async (n: number) => {
+      await core.actions.mute(n, "*")
+      if (isBusy(core.memoryOf(n))) await core.actions.stop(n)
     },
     unmute:    core.actions.unmute,
     dismissFindings: async (n: number) => {
       const pr = ownOpen(n, "dismiss", "Only your pull requests' bot findings are dismissed here.")
       const findings = botFindingsOf(pr, io.settings.me)
-      if (findings.length === 0) throw new Error(`No bot findings wait on #${n} at this head.`)
-      await changeBotRounds(n, (kept) => ({ ...kept, dismissed: { head: pr.gh.head, ids: [...(kept.dismissed?.head === pr.gh.head ? kept.dismissed.ids : []), ...findings.map((finding) => finding.id)] } }))
+      if (findings.length === 0) throw new Error(`No bot findings wait on #${n}.`)
+      await changeBotRounds(n, (kept) => ({ ...kept, dismissed: [...kept.dismissed, ...findings.map((finding) => finding.id)] }))
       core.quicken()
       return { pr: n, dismissed: findings.length }
     },

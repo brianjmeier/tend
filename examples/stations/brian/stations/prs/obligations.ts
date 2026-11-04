@@ -103,10 +103,13 @@ const owedIdsOf = (pr: PullRequest, me: string) => FIX_ROWS.flatMap((row) => row
 /** All a fixer owes here is review bots' findings: no person, check, conflict or press asks for it. */
 export const owesOnlyBots = (pr: PullRequest, me: string) => {
   const owed = owedIdsOf(pr, me)
-  return owed.length > 0 && owed.length === botFindingsOf(pr, me).length
+  const found = new Set(botFindingsOf(pr, me).map((finding) => finding.id))
+  return owed.length > 0 && owed.every((id) => found.has(String(id)))
 }
-/** The fixer has run its limit of bot-only rounds in a row and only bots ask for another. */
-export const isFixerPaused = (pr: PullRequest, me: string) => pr.botRounds.count >= pr.botRounds.limit && !isRebaseOnlyDraft(pr) && owesOnlyBots(pr, me)
+/** The fixer paused at its limit of bot-only rounds, until Brian chooses, and only bots ask for another. */
+export const isFixerPaused = (pr: PullRequest, me: string) => pr.botRounds.isPaused && !isRebaseOnlyDraft(pr) && owesOnlyBots(pr, me)
+/** Bot findings that wait for Brian while a round runs for what people and checks ask. */
+export const waitingBotFindingsOf = (pr: PullRequest, me: string): readonly BotFinding[] => (pr.botRounds.isPaused ? botFindingsOf(pr, me) : [])
 export const reviseObligations = obligations(REVISE_ROWS, [], () => [])
 const REBASE_ONLY_ROWS = FIX_ROWS.filter((row) => row.name === "conflict")
 const allFixObligations = obligations(FIX_ROWS, [], () => [])

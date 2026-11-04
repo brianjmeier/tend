@@ -589,7 +589,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 				})(tend, input, ctx),
 			},
 			mute: {
-				description: "Mute this pull request: theirs until its head moves, mine until Unmute.",
+				description: "Mute this pull request until Unmute, at every head: no worker starts on it or hears an agent's or the station's words, and a running one is stopped.",
 				input: prInput, access: "user", delegable: true,
 				run: handed(asCalled, (standing, input: InferActionInput<typeof prInput>) => standing.actions.mute(input.pr)),
 			},

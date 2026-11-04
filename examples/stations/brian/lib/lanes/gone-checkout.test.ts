@@ -66,7 +66,7 @@ const fixture = (how: { isCheckoutThere: boolean; isSeenAtCheck?: boolean; relay
     warn: (line) => { warnings.push(line) },
   }
   const lane: Lane<Subject, null, LaneIo<Report>, "working", Name> = {
-    name: "fix", switch: "working", needsWorker: true, rebrief: null,
+    name: "fix", switch: "working", needsWorker: true, rebrief: null, hears: [],
     rules: [rule("allowed", "", (subject) => subject.memory.mode === "on" || subject.memory.pressed)],
     work: (subject, io) => startWorker(subject, "fix", io, { brief: `Fix #${subject.id} at ${subject.scope}, from the start.`, instruction: null, stamp: subject.scope, branch: "fix-101" }),
   }

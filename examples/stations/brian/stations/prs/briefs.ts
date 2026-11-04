@@ -1,7 +1,7 @@
 
 import { CONSEQUENCE_CHARS, LABEL_CHARS, QUESTION_CHARS } from "./ask-shape"
 import { commentedBy, isStacked, short, threadsAwaitingAuthor, type Approval, type Dequeued } from "./facts"
-import { hasOutsideApproval, isRebaseOnlyDraft, isRebaseRefused } from "./obligations"
+import { hasOutsideApproval, isRebaseOnlyDraft, isRebaseRefused, waitingBotFindingsOf, type BotFinding } from "./obligations"
 import { HELD_FOR_NAMES, LANDING_JUDGMENT } from "./lib/landing-judgment"
 import { othersWords, type Said } from "./lib/lanes/lane"
 import { NEVER_REQUEST_REVIEWERS } from "./lib/reviewer-requests"
@@ -137,10 +137,13 @@ const draftRebaseBrief = (pr: PullRequest) => lines([
 
 const rulingLines = (pr: PullRequest): string[] => (pr.botRounds.rulings.length === 0 ? [] : ["Standing rulings on this PR. A bot finding one of these covers gets a reply citing it, and no code.", ...pr.botRounds.rulings.map((ruling) => `- ${ruling}`)])
 
+const waitingLine = (waiting: readonly BotFinding[]) => waiting.length > 0 && `- Leave the review bots' findings for Brian: no reply and no code for ${waiting.map((finding) => (finding.where === null ? `@${finding.by}'s` : `@${finding.by} at ${finding.where}`)).join(", ")}. Answer only what people and checks ask.`
+
 export const fixBrief = (pr: PullRequest, me: string) => {
   if (isRebaseOnlyDraft(pr)) return draftRebaseBrief(pr)
   const isFeedbackFollowup = hasOutsideApproval(pr)
-  const threadsOwed = isFeedbackFollowup ? 0 : threadsAwaitingAuthor(pr.gh, me).length
+  const waiting = waitingBotFindingsOf(pr, me)
+  const threadsOwed = isFeedbackFollowup ? 0 : threadsAwaitingAuthor(pr.gh, me).length - waiting.filter((finding) => finding.id.startsWith("thread:")).length
   const standalone = isFeedbackFollowup ? [] : pr.gh.standaloneReviewCommentsAtHead
   const promoted = PROMOTED[String(pr.gh.isDraft)]
   return lines([
@@ -148,6 +151,7 @@ export const fixBrief = (pr: PullRequest, me: string) => {
     "Use the `pr-fix-agent` skill. Start with `git status`; treat every finding as a hypothesis; test and typecheck the touched scope; commit only this PR's branch.",
     REBASE_RULE,
     ...rulingLines(pr),
+    waitingLine(waiting),
     pr.gh.hasConflicts && `- GitHub reports CONFLICTING against ${pr.gh.baseRef} @ ${short(pr.gh.baseHead)}: ${rebaseOnto(pr)}; resolve conflicts.`,
     pr.gh.promoteFrom !== null && `- PR #${pr.gh.promoteFrom} merged and this ${promoted.what} now points to main. ${rebaseOnto(pr)}.${promoted.after}`,
     pr.gh.dequeued !== null && ejectedLine(pr.gh.dequeued),

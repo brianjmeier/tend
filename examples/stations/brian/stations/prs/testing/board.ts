@@ -158,8 +158,7 @@ export const memoryOf = (pull: WorldPull, world: World): Memory => {
   const remembered = pull.remembered ?? {}
   const draft = remembered.draft
   const head = pull.head ?? headOf(pull.number)
-  const isMine = loginOf(pull.author ?? "reviewer-alpha", world.me ?? DEV) === (world.me ?? DEV)
-  const mutedAt = remembered.muted === undefined ? null : isMine ? "*" : remembered.muted === "atHead" ? head : OLDER_HEAD
+  const mutedAt = remembered.muted === undefined ? null : "*"
   const now = Date.parse(world.now ?? NOW)
   const session = sessionOf(pull, now)
   return {

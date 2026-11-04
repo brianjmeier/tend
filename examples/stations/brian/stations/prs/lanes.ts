@@ -327,6 +327,7 @@ export const fixLane: Lane = {
   switch: "fixing",
   needsWorker: true,
   rebrief: rebriefOf,
+  hears: [isNotMuted, isBelowBotRoundLimit],
   rules: [isCaughtUp, isMine, isFixable, isLeasedHere, ...unclaimed, doesOweFix, isParentNotOwingFix, isNotParked("fix"), isNotGivenUp, isFixAllowed, isBelowBotRoundLimit],
   work: async (pr, io, handoff, execution) => {
     await quietly(io.progress.begin(pr.gh, "fix", io.progress.standing(pr.gh.number, "fix") === null ? "post" : "reuse"))
@@ -345,6 +346,7 @@ export const reviseLane: Lane = {
   switch: null,
   needsWorker: false,
   rebrief: null,
+  hears: [isNotMuted],
   rules: [isCaughtUp, isMine, isNotMerged, hasNoHeldFix, ...idle, doesOweRevision, isNotGivenUp],
   work: async (pr, io, _handoff, execution) => {
     await handFindingsBack(pr, io.handBack, execution.kind === "assignment" ? `revise-${execution.assignment.id}` : `revise-${pr.gh.head}`)
@@ -362,6 +364,7 @@ export const verdictLane: Lane = {
   switch: "fixing",
   needsWorker: true,
   rebrief: null,
+  hears: [isNotMuted],
   rules: [isCaughtUp, isMine, isNotMerged, ...unclaimed, isEjected, isNotGivenUp],
   work: (pr, io, handoff, execution) => startWorker(pr, "verdict", io, onProject(verdictBrief(pr, ejectedOf(pr)), pr, io), null, handoff, execution),
 }
@@ -387,6 +390,7 @@ export const followupsLane: Lane = {
   switch: "fixing",
   needsWorker: true,
   rebrief: null,
+  hears: [isNotMuted],
   rules: [isCaughtUp, isMine, isNotMerged, ...unclaimed, isApprovedByOthers, isNothingGivenUp],
   work: (pr, io, handoff, execution) => startWorker(pr, "followups", io, onProject(followupsBrief(pr, approvalsOf(pr, execution)), pr, io), null, handoff, execution),
 }
@@ -398,6 +402,7 @@ export const rebaseLane: Lane = {
   switch: null,
   needsWorker: false,
   rebrief: null,
+  hears: [isNotMuted],
   rules: [isCaughtUp, isMine, isNotMerged, isNotScopeBlocked, ...idle],
   work: async (pr, io) => {
     try {
@@ -415,6 +420,7 @@ export const requeueLane: Lane = {
   switch: null,
   needsWorker: false,
   rebrief: null,
+  hears: [isNotMuted],
   rules: [isCaughtUp, isMine, isNotMerged, isNotDraft, isUngated, isNotOnItsWay, isOnMain, isCiGreenToQueue, isNotScopeBlocked],
   work: async (pr, io) => {
     const dropped = pr.droppedAutoMerge
@@ -435,6 +441,7 @@ export const reviewLane: Lane = {
   switch: "reviewing",
   needsWorker: true,
   rebrief: null,
+  hears: [isNotMuted],
   rules: [...theirs, isProviderUp, ...idle, hasNoDraftAtHead, isNotAdr, isCiGreenToReview, isReviewWanted, isNotClaimedByAnother, isNotReviewedAtHead, isNotGivenUp, isAllowed],
   work: (pr, io, handoff, execution) => startReviewer(onGitHub, pr, io, onGitHub.brief(pr, io.settings), handoff, execution),
 }
@@ -444,6 +451,7 @@ export const selfReviewLane: Lane = {
   switch: "fixing",
   needsWorker: true,
   rebrief: null,
+  hears: [isNotMuted],
   startsPerTick: { count: 1, startOrder: (a, b) => b.gh.headAgeMs - a.gh.headAgeMs || a.gh.number - b.gh.number },
   rules: [isCaughtUp, isProviderUp, isMine, isNotMerged, hasNoHeldFix, hasNoFixInFlight, isNotPromoting, ...idle, hasNoDraftAtHead, isNotGivenUp, isNotHeldByRules],
   work: (pr, io, _handoff, execution) => selfReview(pr, io, execution),
@@ -454,6 +462,7 @@ export const cleanupLane: Lane = {
   switch: null,
   needsWorker: false,
   rebrief: null,
+  hears: [isNotMuted],
   rules: [isMerged, hasSession],
   work: async (pr, io) => {
     for (const session of Object.values(pr.memory.sessions)) await retireUnlessGone(io, session)
@@ -472,6 +481,7 @@ export const nudgeLane: Lane = {
   switch: null,
   needsWorker: false,
   rebrief: null,
+  hears: [isNotMuted],
   rules: [...mine, isNotMuted, isOurHead, isReviewBotBehind, hasHeadSettled, isCiDoneForReviewBot, hasNoConflictsForReviewBot, isReviewBotIdle, isNotNudgedThisHead],
   work: async (pr, io) => {
     if (isResolveDue(pr)) {
@@ -494,6 +504,7 @@ export const heldReplyLane: Lane = {
   switch: null,
   needsWorker: false,
   rebrief: null,
+  hears: [isNotMuted],
   rules: [...theirs, hasDraftAtHead, isRereviewAskedSinceHeld],
   work: async (pr, io) => {
     await io.github.comment(pr.gh.number, heldReplyComment(pr.gh.head, io.settings.me))
@@ -508,6 +519,7 @@ export const rerequestLane: Lane = {
   switch: null,
   needsWorker: false,
   rebrief: null,
+  hears: [isNotMuted],
   rules: [...mine, isNotMuted, isRereviewOwed],
   work: async (pr, io) => {
     if (pr.gh.rereviewOwedBy.length > 0) await io.github.requestReview(pr.gh.number, pr.gh.rereviewOwedBy)

@@ -88,7 +88,10 @@ rules-engine ← memory ← lane ← store        tree (imports nothing; safe in
   answers nothing yet — `isNotMuted`, `isNotStopping` (a wait: a turn told to
   end), `isNotBusy`, `hasNoDraft`,
   `isNotHandled(lane, {durable})`, `isNotGivenUp`, `isAllowed`); the source's
-  rules come first in every lane, the switch last.
+  rules come first in every lane, the switch last. A lane's `hears` rules
+  are what the subject must pass before its worker is handed words that are
+  not the person's own (an agent's, the station's); a press or say that
+  fails them is refused with their reasons.
 
   **The read lags Tend's own acts.** The loop ticks every 30 s; the source
   is read on the cadence. A tick between two reads decides on the read the

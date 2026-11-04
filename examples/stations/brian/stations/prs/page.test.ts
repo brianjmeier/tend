@@ -63,7 +63,7 @@ describe("the page files by attention: Needs you, Running, Idle", () => {
 
 	test("Idle holds the rest in the old plates' order: landed, yours waiting, his drafts, volunteers, Later, muted", () => {
 		const resting = world(
-			{ ...asked3473, remembered: { muted: "atHead" } },
+			{ ...asked3473, remembered: { muted: true } },
 			waiting3220,
 			volunteers3303,
 			mine(3090, { isDraft: true }),
@@ -355,7 +355,7 @@ describe("a report the station could not read", () => {
 		expect(refusedOn({ author: ME, remembered: { fix: { state: "running" } } })).toMatchObject({ plate: "stuck", headline: "report refused · needs `land` · asked again at its next wake" });
 		expect(refusedOn({ author: ME, remembered: { hasGivenUpAtHead: true } })).toMatchObject({ plate: "stuck", headline: "report refused · needs `land` · asked again at its next wake" });
 		expect(refusedOn({ requestedReviewers: [ME], remembered: { fix: { state: "question", question: "which policy?" } } })).toMatchObject({ headline: "report refused · needs `land` · asked again at its next wake" });
-		expect(refusedOn({ author: ME, remembered: { muted: "atHead" } })).toMatchObject({ plate: "muted", headline: "muted" });
+		expect(refusedOn({ author: ME, remembered: { muted: true } })).toMatchObject({ plate: "muted", headline: "muted" });
 	});
 
 	test("is not counted under Needs you: the station asks the worker again, and only the lead brings it to him", () => {
@@ -364,18 +364,18 @@ describe("a report the station could not read", () => {
 });
 
 describe("a muted PR", () => {
-	test("theirs, muted at its head: Later's muted fold, Unmute on the row; a moved head un-mutes it", () => {
-		const muted = seenPr(world({ ...asked3473, remembered: { muted: "atHead" } }), 3473);
+	test("theirs, muted: Later's muted fold at every head, Unmute on the row", () => {
+		const muted = seenPr(world({ ...asked3473, remembered: { muted: true } }), 3473);
 		expect(muted).toMatchObject({ plate: "muted", later: null, isMuted: true, headline: "muted", press: "Unmute" });
-		const moved = seenPr(world({ ...asked3473, remembered: { muted: "atOlderHead" } }), 3473);
-		expect(moved).toMatchObject({ plate: "needsYou", isMuted: false, headline: "asked you" });
+		const moved = seenPr(world({ ...asked3473, head: "4694c46f1a2b3c4d5e6f708192a3b4c5d6e7f809", remembered: { muted: true } }), 3473);
+		expect(moved).toMatchObject({ plate: "muted", isMuted: true, press: "Unmute" });
 		expect(seenPr(market, 3473).isMuted).toBe(false);
 	});
 
 	test("his own, muted: it stays his, at every head, with Unmute on the row — no worker touches it", () => {
-		const muted = seenPr(world(mine(3260, { ci: "failing", remembered: { muted: "atHead" } })), 3260);
+		const muted = seenPr(world(mine(3260, { ci: "failing", remembered: { muted: true } })), 3260);
 		expect(muted).toMatchObject({ plate: "muted", isMuted: true, headline: "muted", press: "Unmute" });
-		const pushed = seenPr(world(mine(3260, { ci: "failing", remembered: { muted: "atOlderHead" } })), 3260);
+		const pushed = seenPr(world(mine(3260, { ci: "failing", head: "4694c46f1a2b3c4d5e6f708192a3b4c5d6e7f809", remembered: { muted: true } })), 3260);
 		expect(pushed).toMatchObject({ plate: "muted", isMuted: true });
 	});
 });
@@ -533,8 +533,8 @@ describe("the headline's first fact wears its source's tone (R15)", () => {
 		expect(seenPr(world({ number: 3462, remembered: { draft: { event: "APPROVE", findings: 2 } } }), 3462).tone).toBe("warn");
 		expect(seenPr(world(mine(3075, { ci: "failing", remembered: { fix: { state: "running" } } })), 3075).tone).toBe("ok");
 		expect(seenPr(world({ number: 3462, remembered: { review: { sessionId: "sess-1" } } }), 3462).tone).toBe("ok");
-		expect(seenPr(world(mine(3260, { ci: "failing", remembered: { muted: "atHead" } })), 3260).tone).toBe("none");
-		expect(seenPr(world({ number: 3473, requestedReviewers: [ME], remembered: { muted: "atHead" } }), 3473).tone).toBe("none");
+		expect(seenPr(world(mine(3260, { ci: "failing", remembered: { muted: true } })), 3260).tone).toBe("none");
+		expect(seenPr(world({ number: 3473, requestedReviewers: [ME], remembered: { muted: true } }), 3473).tone).toBe("none");
 		expect(seenPr(world(mine(3600, { isDraft: true })), 3600).tone).toBe("none");
 	});
 });
@@ -677,13 +677,13 @@ describe("Brian's own PR files under Needs you when its Next is his press", () =
 	test("a muted PR under a live parent stands alone on Muted; under a muted parent it nests there", () => {
 		const underLive = world(
 			mine(3394, { branch: "brian/the-4932", base: "main", isApproved: true }),
-			mine(3402, { branch: "brian/the-4955", base: "brian/the-4932", remembered: { muted: "atHead" } }),
+			mine(3402, { branch: "brian/the-4955", base: "brian/the-4932", remembered: { muted: true } }),
 		);
 		expect(stacks(underLive).idle).toEqual([{ root: 3402, under: [] }]);
 		expect(seenPr(underLive, 3394).plate).not.toBe("muted");
 		const underMuted = world(
-			mine(3394, { branch: "brian/the-4932", base: "main", remembered: { muted: "atHead" } }),
-			mine(3402, { branch: "brian/the-4955", base: "brian/the-4932", remembered: { muted: "atHead" } }),
+			mine(3394, { branch: "brian/the-4932", base: "main", remembered: { muted: true } }),
+			mine(3402, { branch: "brian/the-4955", base: "brian/the-4932", remembered: { muted: true } }),
 		);
 		expect(stacks(underMuted).idle).toEqual([{ root: 3394, under: [3402] }]);
 		expect(page(underMuted).idle).toEqual([3394, 3402]);

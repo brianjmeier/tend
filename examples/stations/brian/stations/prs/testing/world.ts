@@ -98,7 +98,7 @@ export type WorkerState = "running" | "resting" | "failed" | "stopped" | "archiv
 export type Session = { id: string; checkout?: string; state: WorkerState; role?: "fix" | "review" | "hand" };
 
 export type Remembered = {
-	muted?: "atHead" | "atOlderHead";
+	muted?: true;
 	fix?: { state: FixState; reason?: string; question?: string; options?: QuestionOption[]; sessionId?: string; heldBy?: string };
 	review?: { sessionId?: string };
 	draft?: { event: "APPROVE" | "REQUEST_CHANGES"; findings?: number; head?: string; why?: string; heldFor?: HeldFor[] };

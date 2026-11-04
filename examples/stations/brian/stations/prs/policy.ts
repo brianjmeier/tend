@@ -3,7 +3,7 @@ import { doesPass } from "./lib/rules-engine/rules"
 import { asSeenBy } from "./lib/lanes/lane"
 import { presses } from "./lib/lanes/memory"
 import { BOT_ONLY_ROUND } from "./bot-rounds"
-import { approvalIdOf, EJECTION, MANUAL_FOLLOWUPS, SELF_REVIEW_ROUND_AT, ejectionEventOf, ejectionIdOf, fixObligations, FLAKY, manualReview, owesOnlyBots, REAL, reviewObligations, reviseObligations } from "./obligations"
+import { approvalIdOf, EJECTION, MANUAL_FOLLOWUPS, SELF_REVIEW_ROUND_AT, ejectionEventOf, ejectionIdOf, fixObligations, FLAKY, manualReview, owesOnlyBots, REAL, reviewObligations, reviseObligations, waitingBotFindingsOf } from "./obligations"
 import { isFixable, isFixSwitchedOn, reviewBotAskStampOf } from "./rules"
 import { flakeFilingOf } from "./filings"
 import { APPROVED, roundsIn } from "./lib/revision-loop"
@@ -140,7 +140,9 @@ export const standingOf = (pr: PullRequest, lane: LaneName, me: string, ledger: 
 export const assignmentOf = (pr: PullRequest, lane: LaneName, me: string, ledger: Ledger, checks: readonly Rule<PullRequest, string>[]) => {
   const evaluation = standingOf(pr, lane, me, ledger, checks)
   if (evaluation.outstanding.length === 0) return null
-  const ids = evaluation.outstanding.map((entry) => entry.id)
+  const waiting = new Set(lane === "fix" ? waitingBotFindingsOf(pr, me).map((finding) => finding.id) : [])
+  const ids = evaluation.outstanding.map((entry) => entry.id).filter((id) => !waiting.has(String(id)))
+  if (ids.length === 0) return null
   if (lane === "review" && !onRoute(ledger, evaluation.route).assignments.some((assignment) => assignment.scope === evaluation.scope))
     ids.push(`${EXTERNAL_CUTOFF}${pr.gh.myLastReviewSubmittedAt ?? "none"}`)
   if (lane === "fix" && !pr.memory.pressed && pr.memory.instruction === null && owesOnlyBots(pr, me)) ids.push(BOT_ONLY_ROUND)

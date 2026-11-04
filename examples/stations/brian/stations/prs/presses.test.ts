@@ -580,7 +580,7 @@ describe("a failed session on the PR is woken, never replaced", () => {
 });
 
 describe("the presses that touch no worker", () => {
-	test("Mute on theirs files the PR under Later's muted fold until its head moves; Unmute brings it back", async () => {
+	test("Mute on theirs files the PR under Later's muted fold at every head until Unmute", async () => {
 		const tend = await standing({ prs: [theirs({ requestedReviewers: [ME] })] });
 		await tend.tick();
 		await tend.press.mute(3462);
@@ -588,8 +588,8 @@ describe("the presses that touch no worker", () => {
 		expect((await tend.remembered(3462)).isMuted).toBe(true);
 		tend.github(3462, { head: REVIEWED_HEAD });
 		await tend.tick();
-		expect(row(tend, 3462)).toMatchObject({ plate: "needsYou", isMuted: false });
-		await tend.press.mute(3462);
+		expect(row(tend, 3462)).toMatchObject({ plate: "muted", isMuted: true, press: "Unmute" });
+		expect(started(tend)).toEqual([]);
 		await tend.press.unmute(3462);
 		expect(row(tend, 3462)).toMatchObject({ plate: "needsYou", isMuted: false });
 	});
@@ -605,6 +605,25 @@ describe("the presses that touch no worker", () => {
 		await tend.press.unmute(3462);
 		await tend.tick();
 		expect(started(tend)).toHaveLength(1);
+	});
+
+	test("#3733: the lead mutes his PR while its fixer runs: the fixer is told to stop, and a Codex finding after it gets no brief, no words and no start", async () => {
+		const codex = { id: "f1", lastId: "f1-c", by: "chatgpt-codex-connector", isBot: true, severity: "P2", path: "src/guard.ts", line: 12, words: "Guard f1" } as const;
+		const tend = await standing({ switches: { fixing: "on" }, prs: [mine({ ci: "failing" })] });
+		await tend.tick();
+		expect(started(tend)).toHaveLength(1);
+		await tend.press.mute(3462);
+		expect(tend.happened.filter((event) => event.kind === "aborted")).toEqual([{ kind: "aborted", session: "sess-1" }]);
+		tend.worker("sess-1", "resting");
+		tend.github(3462, { head: REVIEWED_HEAD, lastCommitBy: ME, ci: "green", threads: [codex] });
+		await tend.refresh();
+		await tend.tickSoon();
+		const before = tend.happened.length;
+		await expect(tend.press.talk(3462, "Answer Codex's finding.", "agent")).rejects.toThrow("muted");
+		await tend.tick();
+		await tend.tick();
+		expect(tend.happened.slice(before).filter((event) => event.kind === "started" || event.kind === "spoken")).toEqual([]);
+		expect(row(tend, 3462)).toMatchObject({ plate: "muted", isMuted: true, press: "Unmute" });
 	});
 
 	test("Auto merge arms GitHub's auto-merge on Brian's PR, and disarms it", async () => {

@@ -77,6 +77,7 @@ export const specLane: Lane = {
   switch: "speccing",
   needsWorker: true,
   rebrief: null,
+  hears: [],
   rules: [isCaughtUp, isListed, ...unclaimed, isNotParked("spec"), isNotGivenUp, isAllowedOrBuilding],
   work: (subject, io, handoff, execution) => startWorker(subject, "spec", io, { brief: specBrief(subject, io.settings), instruction: subject.memory.instruction, stamp: stampOf(subject), branch: branchOf(subject, io.settings), handoff, refs: refsOf(subject, io) }),
 }
@@ -95,6 +96,7 @@ export const specReviewLane: Lane = {
   switch: "speccing",
   needsWorker: true,
   rebrief: null,
+  hears: [],
   rules: [isCaughtUp, isListed, ...unclaimed, isNotGivenUp, isAllowedOrBuilding],
   work: async (subject, io, handoff, execution) => {
     const reviewer = await withNewReviewer(subject, io, execution)
@@ -107,6 +109,7 @@ export const startLane: Lane = {
   switch: "starting",
   needsWorker: false,
   rebrief: null,
+  hears: [],
   ownsSessions: false,
   rules: [isCaughtUp, ...startable, ...unclaimed, isNotParked("start"), isNotGivenUp, isAllowedOrBuilding],
   work: delegateBuilder,
@@ -117,6 +120,7 @@ const cleanupLane: Lane = {
   switch: null,
   needsWorker: false,
   rebrief: null,
+  hears: [],
   rules: [isGone, hasSession],
   work: async (subject, io) => {
     for (const session of [subject.memory.sessions.spec, subject.memory.sessions["spec-review"]]) {

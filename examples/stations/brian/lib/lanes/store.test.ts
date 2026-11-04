@@ -140,7 +140,7 @@ const fixture = (accounting: Accounting<Subject, null, Name, string, Report> = d
   }
   let rebrief: Lane<Subject, null, LaneIo<Report>, "working", Name>["rebrief"] = null
   const lane: Lane<Subject, null, LaneIo<Report>, "working", Name> = {
-    name: "fix", switch: "working", needsWorker: true, get rebrief() { return rebrief }, rules: [rule("allowed", "", (subject) => subject.memory.mode === "on" || subject.memory.pressed), rule("retry", "gave up", (subject) => !hasGivenUp(subject.memory, subject.scope))],
+    name: "fix", switch: "working", needsWorker: true, get rebrief() { return rebrief }, hears: [], rules: [rule("allowed", "", (subject) => subject.memory.mode === "on" || subject.memory.pressed), rule("retry", "gave up", (subject) => !hasGivenUp(subject.memory, subject.scope))],
     work: async (subject, io, _handoff, execution) => {
       if (startRefusal !== null) { refusedStarts += 1; throw new Error(startRefusal) }
       started += 1
@@ -151,7 +151,7 @@ const fixture = (accounting: Accounting<Subject, null, Name, string, Report> = d
     },
   }
   const identity: Lane<Subject, null, LaneIo<Report>, "working", Name> = {
-    name: "cleanup", switch: null, needsWorker: false, rebrief: null, rules: [rule("hasSession", "", (subject) => subject.memory.sessions.cleanup !== undefined)],
+    name: "cleanup", switch: null, needsWorker: false, rebrief: null, hears: [], rules: [rule("hasSession", "", (subject) => subject.memory.sessions.cleanup !== undefined)],
     work: async () => ({ kind: "retired", session: null }),
   }
   const create = () => makeLaneStore({

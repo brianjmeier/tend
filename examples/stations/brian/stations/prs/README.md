@@ -217,6 +217,17 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
     run what the rebase touches and push, leaving review threads, CI and draft
     state alone. Once it no longer conflicts it owes nothing. Other drafts stay
     outside Fixing.
+    A mute holds at every head until Unmute, whoever pressed it and whoever's
+    PR it is. Muting stops a running worker the way Stop does, and no lane's
+    worker hears words other than Brian's own while the PR stays muted (each
+    lane's `hears` rules).
+    After `botRoundLimit` bot-only rounds in a row the fixer pauses, and the
+    pause is kept in `<state>.bot-rounds.json`: a moved head or a round for a
+    person or a check does not lift it. Such a round leaves the bot findings
+    out of its assignment and its brief. Only Brian's Fix these (one round,
+    then the count starts over) or Dismiss (clears what waits; later bot
+    findings wait too) answers the waiting findings; another agent's press or
+    words are refused. The lead hears of a pause once.
     What a fix owes is named by GitHub's own identities (`change:<review>`,
     `comment-review:<review>`,
     `thread:<thread>:<last comment>`, `ci:<head>`, `conflict:<base head>`,
@@ -826,7 +837,7 @@ GitHub lacks, the PR's head included, stays, with one line on the PRs lead's
 | mine, its self-review landed at this head, not ready to land | Done for now | — | `Self-reviewed, waiting on review · Approved · clean and small` (until the head moves) |
 | mine, otherwise | Yours | — | the Next |
 | theirs, the reviewer posted at this head | Done for now | — | `Reviewed · Approved · one finding, already addressed` / `Reviewed · Changes requested · the migration drops a column` (a landing from before verdicts were kept says the reason alone) |
-| theirs, muted at this head | Muted (collapsed) | Unmute | `muted` |
+| theirs, muted | Muted (collapsed) | Unmute | `muted` |
 | theirs, asked me, CI green, Reviewing off (or an ADR for manual review) | Needs you | Review | `asked you` |
 | theirs, I reviewed an older head, it is short of an approval, and CI is green with Reviewing off (or it is an ADR) | Needs you | Review | `re-review due · you approved at abc1234 · head moved` / `you commented at abc1234` where that review was a comment |
 | theirs, I requested changes at an older head, the author pushed, and CI is green with Reviewing off (or it is an ADR) | Needs you | Review | `re-review due · you requested changes at abc1234 · head moved` |

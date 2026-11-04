@@ -60,7 +60,7 @@ test("a draft that does not conflict starts no fixer, whatever its review feedba
 test("a conflicting draft starts no fixer with Auto-fix off, or muted", async () => {
   for (const world of [
     { switches: { fixing: "off" as const }, prs: [draft({ hasConflicts: true })] },
-    { switches: { fixing: "on" as const }, prs: [draft({ hasConflicts: true, remembered: { muted: "atHead" } })] },
+    { switches: { fixing: "on" as const }, prs: [draft({ hasConflicts: true, remembered: { muted: true } })] },
   ]) {
     const tend = await standing(world)
     await tend.tick()
