@@ -94,6 +94,13 @@ pub struct LineConfig {
     pub deadlines: Deadlines,
 }
 
+impl LineConfig {
+    /// A line to the home behind `doors`, pinned to `fingerprint`, on the standard heartbeat and deadlines.
+    pub fn standard(doors: Vec<String>, fingerprint: String, dial: Arc<dyn Dial>) -> LineConfig {
+        LineConfig { doors, fingerprint, dial, heartbeat: Heartbeat::STANDARD, deadlines: Deadlines::STANDARD }
+    }
+}
+
 /// Close codes the home and relay end a line with. A close's code and words are the relay's to forge, so
 /// none signs the phone out and its words are never shown: only the home's sealed `{"t":"refused","reason":…}` does.
 pub const SEAL_BROKEN: u16 = 4400;

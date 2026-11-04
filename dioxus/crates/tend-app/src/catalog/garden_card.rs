@@ -104,6 +104,10 @@ pub fn Tile(slot: u8, #[props(default)] large: bool) -> Element {
     }
 }
 
+/// The design's QR and close icons, as a press draws them.
+pub const QR: &str = "M3 3h6v6H3zM15 3h6v6h-6zM3 15h6v6H3zM15 15h2v2h-2zM19 19h2v2h-2zM15 19h1M21 15v1";
+pub const CROSS: &str = "M6 6l12 12M18 6L6 18";
+
 /// A press's glyph, from the design's line icons.
 #[component]
 pub fn Glyph(d: &'static str) -> Element {

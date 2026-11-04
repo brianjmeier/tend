@@ -4,11 +4,9 @@
 use dioxus::prelude::*;
 use tend_view::{Dot, Pose, Resolved};
 
-use crate::catalog::garden_card::Glyph;
+use crate::catalog::garden_card::{CROSS, Glyph, QR};
 use crate::face::{Edition, Face};
 
-const QR: &str = "M3 3h6v6H3zM15 3h6v6h-6zM3 15h6v6H3zM15 15h2v2h-2zM19 19h2v2h-2zM15 19h1M21 15v1";
-const CROSS: &str = "M6 6l12 12M18 6L6 18";
 /// A door has no board around it, so it brings the press's and the face's rules itself.
 const SHEETS: [&str; 4] = [include_str!("../catalog/regions.css"), crate::face::SHEETS[0], crate::face::SHEETS[1], include_str!("door.css")];
 

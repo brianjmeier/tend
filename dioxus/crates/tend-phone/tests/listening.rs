@@ -5,7 +5,7 @@
 use std::sync::Arc;
 
 use serde_json::{Value, json};
-use tend_line::{Deadlines, Heartbeat, Line, LineConfig, LineFault, Request, WebSocketDial};
+use tend_line::{Line, LineConfig, LineFault, Request, WebSocketDial};
 use tend_phone::{Daemon, Gateway, Reach};
 use tend_wire::r#gen::types::{GatewayLine, GatewayLineKind};
 use tend_world::{Bytes, FakeWorld};
@@ -36,13 +36,7 @@ impl Home {
     }
 
     async fn dial(&self, door: String) -> Result<Line, LineFault> {
-        let cfg = LineConfig {
-            doors: vec![door],
-            fingerprint: self.gateway.status().fingerprint.unwrap(),
-            dial: Arc::new(WebSocketDial),
-            heartbeat: Heartbeat::STANDARD,
-            deadlines: Deadlines::STANDARD,
-        };
+        let cfg = LineConfig::standard(vec![door], self.gateway.status().fingerprint.unwrap(), Arc::new(WebSocketDial));
         Line::open(cfg, &self.world).await
     }
 }

@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use futures::future::BoxFuture;
 use serde::Deserialize;
-use tend_line::{Deadlines, Dial, Heartbeat, Line, LineConfig, LineFault, Request};
+use tend_line::{Dial, Line, LineConfig, LineFault, Request};
 use tend_world::{Bytes, World};
 
 use super::Invitation;
@@ -86,13 +86,7 @@ pub async fn pair(w: &World, dial: Arc<dyn Dial>, scan: Arc<dyn Scanner>, name: 
 /// What [`PairRefusal`] names.
 pub async fn pair_with(w: &World, dial: Arc<dyn Dial>, text: &str, name: &str) -> Result<Paired, PairRefusal> {
     let invitation = Invitation::read(text).ok_or(PairRefusal::NotAnInvitation)?;
-    let cfg = LineConfig {
-        doors: invitation.doors.clone(),
-        fingerprint: invitation.fingerprint.clone(),
-        dial,
-        heartbeat: Heartbeat::STANDARD,
-        deadlines: Deadlines::STANDARD,
-    };
+    let cfg = LineConfig::standard(invitation.doors.clone(), invitation.fingerprint.clone(), dial);
     let line = Line::open(cfg, w).await.map_err(PairRefusal::Unreachable)?;
     let offer = serde_json::json!({ "code": invitation.code, "name": name }).to_string();
     let request = Request {

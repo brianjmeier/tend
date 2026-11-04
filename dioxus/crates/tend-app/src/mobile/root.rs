@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use dioxus::prelude::*;
 use tend_client::Client;
-use tend_line::{Bridge, Deadlines, Heartbeat, Line, LineConfig, LineFault, WebSocketDial, bridge};
+use tend_line::{Bridge, Line, LineConfig, LineFault, WebSocketDial, bridge};
 use tend_view::{Data, Templates};
 use tend_wire::board::Snapshot;
 use tend_wire::next::LinkState;
@@ -212,13 +212,7 @@ impl From<LineFault> for Unreached {
 }
 
 async fn reach(kept: &Kept, world: &World, build: BuildId) -> Result<Reached, Unreached> {
-    let cfg = LineConfig {
-        doors: kept.doors.clone(),
-        fingerprint: kept.fingerprint.clone(),
-        dial: Arc::new(WebSocketDial),
-        heartbeat: Heartbeat::STANDARD,
-        deadlines: Deadlines::STANDARD,
-    };
+    let cfg = LineConfig::standard(kept.doors.clone(), kept.fingerprint.clone(), Arc::new(WebSocketDial));
     let config = mobile_launch(Line::open(cfg, world).await?, build);
     match config.check_version().await {
         Ok(()) => {}
@@ -257,7 +251,7 @@ fn Home(kept: Kept, phase: Signal<Phase>) -> Element {
                 " Reconnecting."
             }
         }
-        if !away() {
+        else {
             for why in problems() {
                 p { role: "alert", "data-problem": "", "{why}" }
             }
@@ -308,7 +302,7 @@ async fn hold_home(kept: Kept, world: World, phone: Phone, link: Link, mut away:
 /// Follows the board until its stream ends, and says why it did.
 async fn follow(reached: Reached, link: &Link, away: &mut Signal<bool>, board: &mut Signal<Option<Snapshot>>) -> Unreached {
     let Reached { config, client, _bridge } = reached;
-    let ended = async {
+    let ended: Result<std::convert::Infallible, String> = async {
         let mut stream = client.board().await.map_err(|error| error.to_string())?;
         stream.next().await.map_err(|error| error.to_string())?;
         away.set(false);
@@ -326,6 +320,6 @@ async fn follow(reached: Reached, link: &Link, away: &mut Signal<bool>, board: &
     // Nothing is read while the line is down, so the last garden stands as it was.
     board.set(None);
     link.hold(None);
-    let why: Result<(), String> = ended;
-    if *config.line.state().borrow() == LinkState::SignedOut { Unreached::SignedOut } else { Unreached::Away(why.err().unwrap_or_default()) }
+    let Err(why) = ended;
+    if *config.line.state().borrow() == LinkState::SignedOut { Unreached::SignedOut } else { Unreached::Away(why) }
 }

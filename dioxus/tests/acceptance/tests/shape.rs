@@ -41,7 +41,8 @@ fn every_scenario_has_a_test_that_waits_on_its_modules_and_none_is_ignored() {
     assert_eq!(waits_on(&[ModuleId("D5")], &[ModuleId("D5")]), []);
 }
 
-const REACHABLE: [&str; 6] = ["tend_client", "tend_link", "tend_programs", "tend_repo", "tend_wire", "tend_world"];
+// `tend_line` is the phone's wire, as `tend_client` is the Mac's.
+const REACHABLE: [&str; 7] = ["tend_client", "tend_line", "tend_link", "tend_programs", "tend_repo", "tend_wire", "tend_world"];
 
 fn crates_named(text: &str) -> Vec<String> {
     text.split(|c: char| !(c.is_alphanumeric() || c == '_' || c == '-'))

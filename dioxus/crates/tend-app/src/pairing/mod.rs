@@ -19,7 +19,7 @@ use tend_wire::r#gen::types::GatewayStatus;
 use tend_world::{Clock, Timers};
 
 use crate::catalog::conversation::composer::Call;
-use crate::catalog::garden_card::Glyph;
+use crate::catalog::garden_card::{CROSS, Glyph};
 
 #[cfg(not(target_arch = "wasm32"))]
 pub use camera::{CameraScanner, Viewfinder, read_frame, use_camera_scanner};
@@ -112,8 +112,8 @@ pub fn PairPhone(status: GatewayStatus, children: Element) -> Element {
 #[component]
 pub fn PairDialog(on_close: EventHandler<()>) -> Element {
     let door = use_context::<Rc<dyn PhoneDoor>>();
-    let clock = try_use_context::<Arc<dyn Clock>>();
-    let timers = try_use_context::<Arc<dyn Timers>>();
+    let clock = use_context::<Arc<dyn Clock>>();
+    let timers = use_context::<Arc<dyn Timers>>();
     let mut shown = use_signal(|| None::<GatewayStatus>);
     let mut refused = use_signal(|| None::<String>);
     let mut asking = use_signal(|| false);
@@ -136,11 +136,10 @@ pub fn PairDialog(on_close: EventHandler<()>) -> Element {
     use_future(move || {
         let (door, clock, timers) = (door.clone(), clock.clone(), timers.clone());
         async move {
-            let (Some(clock), Some(timers)) = (clock, timers) else { return };
             loop {
                 timers.sleep_until(clock.now() + PAIRED_YET_EVERY).await;
-                let before = shown.peek().as_ref().map(|status| status.devices.len());
-                if let (Some(before), Ok(now)) = (before, door.status().await)
+                let Some(before) = shown.peek().as_ref().map(|status| status.devices.len()) else { continue };
+                if let Ok(now) = door.status().await
                     && now.devices.len() > before
                 {
                     return on_close.call(());
@@ -155,7 +154,7 @@ pub fn PairDialog(on_close: EventHandler<()>) -> Element {
     };
     let close = rsx! {
         button { r#type: "button", "data-btn": "quiet", autofocus: true, onclick: move |_| on_close.call(()),
-            Glyph { d: "M6 6l12 12M18 6L6 18" }
+            Glyph { d: CROSS }
             "Close"
         }
     };

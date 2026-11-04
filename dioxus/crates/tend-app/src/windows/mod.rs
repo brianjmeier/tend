@@ -256,6 +256,11 @@ impl Layout {
         window.tabs.get(window.active)?.focused()
     }
 
+    /// How many boards below Home the focused path stands.
+    pub fn depth(&self, window: WindowId) -> usize {
+        self.focused(window).map_or(0, |path| path.subjects().len() - 1)
+    }
+
     /// Rises the focused path until it stands `depth` boards below Home, as the system's back does.
     pub fn rise_to(&mut self, window: WindowId, depth: usize) {
         if let Some(path) = self.focused_mut(window) {

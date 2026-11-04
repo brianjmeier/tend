@@ -230,7 +230,7 @@ async fn link_until(person: &Client, machine: &str, wanted: impl Fn(&tend_wire::
 pub fn phone_pairs_with_the_binary() {
     use serde_json::{Value, json};
     use std::sync::Arc;
-    use tend_line::{Deadlines, Heartbeat, Line, LineConfig, Request, WebSocketDial, bridge};
+    use tend_line::{Line, LineConfig, Request, WebSocketDial, bridge};
     use tend_wire::r#gen::types::{DevicesRevokeInput, GatewayConfigureInput, NoInput};
     use tend_wire::r#gen::{devices, gateway};
     use tend_wire::next::LinkState;
@@ -260,7 +260,7 @@ pub fn phone_pairs_with_the_binary() {
         let fingerprint = status.fingerprint.unwrap_or_else(|| panic!("no fingerprint"));
 
         let world = tend_world::World::real();
-        let cfg = LineConfig { doors: vec![door], fingerprint, dial: Arc::new(WebSocketDial), heartbeat: Heartbeat::STANDARD, deadlines: Deadlines::STANDARD };
+        let cfg = LineConfig::standard(vec![door], fingerprint, Arc::new(WebSocketDial));
         let line = Arc::new(Line::open(cfg, &world).await.unwrap_or_else(|error| panic!("the line: {error}")));
         let offer = Request {
             method: "POST".to_owned(),

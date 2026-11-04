@@ -1706,6 +1706,7 @@ pub struct Gateway; impl Gateway { pub async fn open(w: World, daemon: Daemon, p
 - Ports: `D/phone/phone-gateway.ts:71`, `sealed-door.ts`, `relay-link.ts` · rows port-pairing, fix-phone-line
 - Must keep: Access, the seal and the phones are kept across a restart and a handover, so neither signs a phone out; the document holds a hash of a phone's credential, never the credential.
 - Must keep: The in-flight cap counts the answers actually running, never request ids: a request reusing an id still in flight is refused, and a finished answer clears only its own flight, so a phone resending one id cannot run more than the cap at once.
+- Test: The `tend-daemon` binary under a folder opens its door only once phone access is on, on this computer: a phone dials it over a real WebSocket, pairs with the code shown, reads the home's board over the line on the credential minted, and is signed out when revoked (binaries pair a phone over the door).
 - Must not migrate: Whole-snapshot restarts
 
 #### D19 `admission` · core · M · wave 1

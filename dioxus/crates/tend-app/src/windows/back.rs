@@ -14,7 +14,7 @@ pub fn use_system_back(mut layout: Signal<Layout>, window: WindowId) {
     let history = use_hook(|| document::eval(HISTORY));
     let telling = history;
     use_effect(move || {
-        let depth = layout.read().focused(window).map_or(0, |path| path.subjects().len() - 1);
+        let depth = layout.read().depth(window);
         // A page gone has no history left to hold.
         let _ = telling.send(depth);
     });
@@ -22,7 +22,7 @@ pub fn use_system_back(mut layout: Signal<Layout>, window: WindowId) {
         let mut heard = history;
         async move {
             while let Ok(depth) = heard.recv::<usize>().await {
-                let now = layout.peek().focused(window).map_or(0, |path| path.subjects().len() - 1);
+                let now = layout.peek().depth(window);
                 if depth < now {
                     layout.write().rise_to(window, depth);
                 } else {

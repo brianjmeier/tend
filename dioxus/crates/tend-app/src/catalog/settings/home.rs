@@ -10,7 +10,7 @@ use tend_wire::next::SettingsSection as Section;
 
 use super::Read;
 use crate::catalog::code_tendy::stands;
-use crate::catalog::garden_card::Glyph;
+use crate::catalog::garden_card::{Glyph, QR};
 use crate::catalog::home_foot::FootReads;
 use crate::catalog::setting::{SettingView, SettingWrites, Writing, write};
 use crate::face::{Edition, Face};
@@ -72,12 +72,10 @@ pub fn Phone() -> Element {
     let reads = try_use_context::<Rc<dyn FootReads>>();
     let door = try_use_context::<Rc<dyn PhoneDoor>>();
     let mut pairing = use_signal(|| false);
-    let foot = use_resource(move || {
+    let mut foot = use_resource(move || {
         let reads = reads.clone();
-        // Read again each time the dialog closes, on a phone it may have paired.
-        let open = pairing();
         async move {
-            match reads.filter(|_| !open) {
+            match reads {
                 Some(reads) => reads.foot().await.ok(),
                 None => None,
             }
@@ -98,12 +96,17 @@ pub fn Phone() -> Element {
         if door.is_some() {
             div { "data-setrow-acts": "",
                 button { r#type: "button", "data-btn": "quiet", "data-pair-another": "", onclick: move |_| pairing.set(true),
-                    Glyph { d: "M3 3h6v6H3zM15 3h6v6h-6zM3 15h6v6H3zM15 15h2v2h-2zM19 19h2v2h-2zM15 19h1M21 15v1" }
+                    Glyph { d: QR }
                     "Pair another phone"
                 }
             }
             if pairing() {
-                PairDialog { on_close: move |()| pairing.set(false) }
+                PairDialog {
+                    on_close: move |()| {
+                        pairing.set(false);
+                        foot.restart();
+                    },
+                }
             }
         }
     }
