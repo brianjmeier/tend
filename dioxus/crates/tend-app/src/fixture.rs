@@ -11,6 +11,7 @@ use jiff::tz::TimeZone;
 use serde_json::Value;
 use tend_view::fixture::templates;
 use tend_view::{At, Data, SessionId, Templates};
+use tend_wire::r#gen::types::{GatewayLine, GatewayLineKind, GatewayStatus, GatewayStatusCode};
 use tend_wire::next::{
     ActionId, Chip, Control, Face, GardenId, GardenPlan, Grid, GridColumn, GridRow, HealthFoot, LinkState, MachineLink, NewGarden, Press, PressGlyph, Prose,
     RungUse, Setting, SettingId, Subject, View, WorkState,
@@ -21,7 +22,7 @@ use crate::catalog::conversation::composer::{Call, ComposerPorts, Turns, draft_s
 use crate::catalog::home_foot::FootReads;
 use crate::catalog::new_garden::{GardenVerb, GardenVerbs};
 use crate::catalog::press::Actions;
-use crate::windows::{Layout, Window, WindowId};
+use crate::windows::{Layout, Window, WindowId, use_system_back};
 
 /// 2026-01-05T09:00:00Z, twenty minutes into the fixture's tunnels outage, the wall time the
 /// fixture's own times are read against. The fixture's clock stands still there.
@@ -65,6 +66,34 @@ impl GardenVerbs for NoDaemon {
 impl Actions for NoDaemon {
     fn invoke<'a>(&'a self, _board: &'a Subject, _action: &'a ActionId, _input: &'a Value) -> Call<'a, ()> {
         refused()
+    }
+}
+
+impl crate::pairing::PhoneDoor for NoDaemon {
+    fn invite(&self) -> Call<'_, GatewayStatus> {
+        Box::pin(async { Ok(invitation()) })
+    }
+
+    fn status(&self) -> Call<'_, GatewayStatus> {
+        Box::pin(async { Ok(invitation()) })
+    }
+}
+
+/// A made-up invitation, so a browser draws the dialog as a home would fill it.
+fn invitation() -> GatewayStatus {
+    GatewayStatus {
+        enabled: true,
+        listening: true,
+        port: 7520.into(),
+        address: None,
+        addresses: Vec::new(),
+        away: None,
+        devices: Vec::new(),
+        grant_convergence: None,
+        code: Some(GatewayStatusCode { code: "RKTM-4PWX".to_owned(), expires_at: "2026-01-05T09:10:00Z".to_owned(), url: None }),
+        fingerprint: Some("fixture-seal".to_owned()),
+        lines: vec![GatewayLine { kind: GatewayLineKind::Lan, url: "ws://192.0.2.7:7520/".to_owned() }],
+        relay_url: None,
     }
 }
 
@@ -141,22 +170,10 @@ fn with_a_plan(mut data: Data) -> Data {
     data
 }
 
-/// Its own component so the sheet is read once, not on every render of the root.
-#[component]
-fn Sheet() -> Element {
-    rsx! {
-        document::Style { "{crate::sheet::SHEET}" }
-        crate::face::BundledAtlases {}
-    }
-}
-
-/// No setting behind the fixture: it wears whatever the system does.
-const FOLLOW_THE_SYSTEM: &str = "document.documentElement.dataset.appearance = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';";
-
 #[component]
 pub fn App() -> Element {
     let clock = use_hook(|| ManualClock::starting_at(NOW));
-    use_hook(|| document::eval(FOLLOW_THE_SYSTEM));
+    use_hook(|| document::eval(crate::sheet::FOLLOW_THE_SYSTEM));
     use_context_provider(|| Arc::new(clock.clone()) as Arc<dyn Clock>);
     use_context_provider(|| Arc::new(clock.clone()) as Arc<dyn Timers>);
     use_context_provider(|| TimeZone::UTC);
@@ -164,8 +181,10 @@ pub fn App() -> Element {
     use_context_provider(|| Rc::new(NoDaemon) as Rc<dyn GardenVerbs>);
     use_context_provider(|| Rc::new(NoDaemon) as Rc<dyn Actions>);
     use_context_provider(|| Rc::new(NoDaemon) as Rc<dyn FootReads>);
+    use_context_provider(|| Rc::new(NoDaemon) as Rc<dyn crate::pairing::PhoneDoor>);
     use_context_provider(|| Signal::new(with_a_plan(Data::fixture())));
-    use_context_provider(|| Signal::new(Layout::default()));
+    let layout = use_context_provider(|| Signal::new(Layout::default()));
+    use_system_back(layout, WindowId(0));
     let shipped = use_hook(|| Templates::new(templates()));
     let shipped = match shipped {
         Ok(shipped) => shipped,
@@ -173,7 +192,7 @@ pub fn App() -> Element {
     };
     use_context_provider(|| shipped);
     rsx! {
-        Sheet {}
+        crate::sheet::Sheet {}
         Window { id: WindowId(0) }
     }
 }

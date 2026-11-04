@@ -1,6 +1,12 @@
 //! A23 the phone runtime: what the phone app launches with (its sealed line to home and its own
 //! build), the same-version rule against the home it reaches, deep links that open a board path,
-//! and where a download is saved.
+//! and where a download is saved. `kept` holds the pairing across launches, `door` draws the screens
+//! before a board, and `root` is the phone's own root over them.
+
+pub mod door;
+pub mod kept;
+#[cfg(feature = "phone")]
+pub mod root;
 
 use std::cmp::Ordering;
 use std::fmt;
@@ -38,14 +44,11 @@ pub enum Outdated {
 impl fmt::Display for Outdated {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Skew { phone, home } => {
-                let remedy = match compare(phone.as_str(), home.as_str()) {
-                    Some(Ordering::Less) => "Update this app, then open it again.",
-                    Some(Ordering::Greater) => "Update Tend there, then open this app again.",
-                    _ => "Install the same Tend build on both, then open this app again.",
-                };
-                write!(f, "This app runs Tend {}; the Tend it reached runs {}. {remedy}", phone.as_str(), home.as_str())
-            }
+            Self::Skew { phone, home } => f.write_str(match compare(phone.as_str(), home.as_str()) {
+                Some(Ordering::Less) => "This phone's Tend is older than your Mac's. Update it, then open it again.",
+                Some(Ordering::Greater) => "Your Mac's Tend is older than this phone's. Update it, then open this app again.",
+                _ => "This phone's Tend and your Mac's are different builds. Install the same one on both, then open this app again.",
+            }),
             Self::Unread(why) => write!(f, "Tend at home did not say which build it runs: {why}"),
             Self::Line(fault) => write!(f, "{fault}"),
         }

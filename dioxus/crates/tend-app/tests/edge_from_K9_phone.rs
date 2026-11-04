@@ -343,8 +343,8 @@ async fn a_phone_the_home_signed_out_reads_its_sign_out_never_an_outdated_build(
 }
 
 #[test]
-fn the_skew_words_name_both_builds() {
+fn the_skew_words_say_what_to_do_about_the_two_builds() {
     let words = Outdated::Skew { phone: BuildId::from_static(OTHER), home: BuildId::from_static(BUILD) }.to_string();
 
-    assert!(words.contains(OTHER) && words.contains(BUILD), "{words}");
+    assert!(words.contains("Install the same one on both"), "{words}");
 }

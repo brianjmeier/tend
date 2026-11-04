@@ -10,9 +10,11 @@ use tend_wire::next::SettingsSection as Section;
 
 use super::Read;
 use crate::catalog::code_tendy::stands;
+use crate::catalog::garden_card::Glyph;
 use crate::catalog::home_foot::FootReads;
 use crate::catalog::setting::{SettingView, SettingWrites, Writing, write};
 use crate::face::{Edition, Face};
+use crate::pairing::{PairDialog, PhoneDoor};
 
 /// Each code Tendy standing in Home: what it is, how it stands, and the way to its board.
 #[component]
@@ -63,14 +65,19 @@ pub fn BaseScarves() -> Element {
     }
 }
 
-/// Each paired phone, as Home's foot reads them.
+/// Each paired phone, as Home's foot reads them, and the press that pairs another: where the home
+/// offers a door, the dialog over it.
 #[component]
 pub fn Phone() -> Element {
     let reads = try_use_context::<Rc<dyn FootReads>>();
+    let door = try_use_context::<Rc<dyn PhoneDoor>>();
+    let mut pairing = use_signal(|| false);
     let foot = use_resource(move || {
         let reads = reads.clone();
+        // Read again each time the dialog closes, on a phone it may have paired.
+        let open = pairing();
         async move {
-            match reads {
+            match reads.filter(|_| !open) {
                 Some(reads) => reads.foot().await.ok(),
                 None => None,
             }
@@ -82,9 +89,21 @@ pub fn Phone() -> Element {
             p { "data-none": "", "No phone paired." }
         }
         for phone in phones {
-            div { key: "{phone.name}", "data-setrow": "",
+            div { key: "{phone.id}", "data-setrow": "",
+                Glyph { d: "M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM12 18h.01" }
                 b { "data-grow": "", "{phone.name}" }
                 span { "data-st": "ok", "paired" }
+            }
+        }
+        if door.is_some() {
+            div { "data-setrow-acts": "",
+                button { r#type: "button", "data-btn": "quiet", "data-pair-another": "", onclick: move |_| pairing.set(true),
+                    Glyph { d: "M3 3h6v6H3zM15 3h6v6h-6zM3 15h6v6H3zM15 15h2v2h-2zM19 19h2v2h-2zM15 19h1M21 15v1" }
+                    "Pair another phone"
+                }
+            }
+            if pairing() {
+                PairDialog { on_close: move |()| pairing.set(false) }
             }
         }
     }

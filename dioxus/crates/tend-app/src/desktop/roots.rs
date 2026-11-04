@@ -1,0 +1,99 @@
+//! What every root that fills its boards over a [`Link`] shares, the Mac's and the phone's: the
+//! contexts the catalog's entries read, the boards' data, and the window once its templates are read.
+
+use std::path::PathBuf;
+use std::rc::Rc;
+
+use dioxus::prelude::*;
+use tend_view::{Data, Templates};
+use tend_wire::board::Snapshot;
+use tend_world::World;
+
+use super::live::{self, Desk, Link};
+use crate::catalog::ask::Answers;
+use crate::catalog::comments::outbox::Outbox;
+use crate::catalog::conversation::composer::{ComposerPorts, Starts, draft_store};
+use crate::catalog::conversation::{READ_EVERY, Transcripts};
+use crate::catalog::desk::DeskFiles;
+use crate::catalog::header::SessionVerbs;
+use crate::catalog::logs::Logs;
+use crate::catalog::refusals::Refusals;
+use crate::catalog::setting::SettingWrites;
+use crate::catalog::settings::SettingsReads;
+use crate::catalog::settings::accounts::AccountWrites;
+use crate::windows::Window;
+
+/// The window, once the templates its boards open on are read.
+#[component]
+pub fn Live(templates: Templates, id: crate::windows::WindowId) -> Element {
+    use_context_provider(|| templates);
+    rsx! { Window { id } }
+}
+
+/// Every port the catalog's entries read, each through `link`, with the world's clock and timers and
+/// drafts kept under `drafts`.
+pub fn provide(link: &Link, world: &World, drafts: PathBuf) {
+    let wall = world.clock.clone();
+    use_context_provider(move || wall);
+    let timers = world.timers.clone();
+    use_context_provider(move || timers);
+    use_context_provider(jiff::tz::TimeZone::system);
+    let ports = (world.clone(), link.clone(), drafts);
+    use_context_provider(move || ComposerPorts {
+        turns: Rc::new(ports.1.clone()),
+        drafts: draft_store(ports.0.files.clone(), ports.2.clone()),
+        clock: ports.0.clock.clone(),
+        timers: ports.0.timers.clone(),
+    });
+    let shared = Rc::new(link.clone());
+    use_context_provider(|| shared.clone() as Rc<dyn crate::catalog::conversation::attaching::Uploads>);
+    use_context_provider(|| shared.clone() as Rc<dyn Transcripts>);
+    use_context_provider(|| shared.clone() as Rc<dyn Answers>);
+    use_context_provider(|| shared.clone() as Rc<dyn SessionVerbs>);
+    use_context_provider(|| shared.clone() as Rc<dyn Starts>);
+    use_context_provider(|| shared.clone() as Rc<dyn crate::catalog::press::Actions>);
+    use_context_provider(|| shared.clone() as Rc<dyn crate::palette::TendyStarts>);
+    use_context_provider(|| shared.clone() as Rc<dyn crate::catalog::new_garden::GardenVerbs>);
+    use_context_provider(|| shared.clone() as Rc<dyn SettingsReads>);
+    use_context_provider(|| shared.clone() as Rc<dyn AccountWrites>);
+    use_context_provider(|| shared.clone() as Rc<dyn Outbox>);
+    use_context_provider(|| shared.clone() as Rc<dyn crate::catalog::health::HealthReads>);
+    use_context_provider(|| shared.clone() as Rc<dyn crate::catalog::home_foot::FootReads>);
+    use_context_provider(|| shared.clone() as Rc<dyn crate::catalog::code_tendy::TendyBoard>);
+    use_context_provider(|| shared.clone() as Rc<dyn Refusals>);
+    use_context_provider(|| shared.clone() as Rc<dyn Logs>);
+    use_context_provider(|| shared as Rc<dyn SettingWrites>);
+    let desk = Desk { link: link.clone(), clock: world.clock.clone(), timers: world.timers.clone() };
+    use_context_provider(|| Rc::new(desk) as Rc<dyn DeskFiles>);
+}
+
+/// Reads the templates once, then the boards' data every [`READ_EVERY`] while the board stream is
+/// followed.
+pub async fn read_data(
+    world: World,
+    link: Link,
+    board: Signal<Option<Snapshot>>,
+    mut templates: Signal<Option<Templates>>,
+    mut data: Signal<Data>,
+    mut problems: Signal<Vec<String>>,
+) {
+    loop {
+        let followed = board.peek().clone();
+        if let Some(followed) = followed {
+            if templates.peek().is_none() {
+                match live::templates(&link).await {
+                    Ok(read) => templates.set(Some(read)),
+                    Err(why) => problems.set(vec![why]),
+                }
+            }
+            let (read, said) = live::data(&link, &followed).await;
+            if *data.peek() != read {
+                data.set(read);
+            }
+            if *problems.peek() != said {
+                problems.set(said);
+            }
+        }
+        world.timers.sleep_until(world.clock.now() + READ_EVERY).await;
+    }
+}

@@ -17,6 +17,9 @@ impl BundleId {
 pub struct Ports {
     /// The phone gateway's port; 0 asks the system for a free one.
     pub gateway: u16,
+    /// Whether that port opens on the network, or only on this computer: an install run for a test
+    /// or beside another never faces the network, or asks the firewall.
+    pub on_network: bool,
 }
 
 /// The Rust app's own version line.
@@ -83,7 +86,7 @@ impl Install {
             socket: data_dir.join(SOCKET),
             data_dir,
             worktrees,
-            ports: Ports { gateway },
+            ports: Ports { gateway, on_network: true },
             launchd_label: format!("{bundle}.daemon"),
             bundle_id: BundleId(bundle),
             version: Version::FIRST,
@@ -98,7 +101,7 @@ impl Install {
             data_dir: dir.to_path_buf(),
             worktrees: dir.join("worktrees"),
             socket: dir.join(SOCKET),
-            ports: Ports { gateway: 0 },
+            ports: Ports { gateway: 0, on_network: false },
             launchd_label: format!("{BUNDLE}.test"),
             version: Version::FIRST,
         }

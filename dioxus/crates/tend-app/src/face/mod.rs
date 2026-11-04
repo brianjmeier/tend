@@ -83,11 +83,11 @@ pub fn atlas(path: &str) -> Option<&'static [u8]> {
     ATLASES.iter().find(|(served, _)| *served == path).map(|(_, bytes)| *bytes)
 }
 
-/// A build dx bundles has no sheet route: dx serves the atlases, and this points each edition at
-/// them over the sheet's rule. Any other build draws nothing here.
+/// A build dx bundles, the web's or the phone's, has no sheet route: dx serves the atlases, and this
+/// points each edition at them over the sheet's rule. Any other build draws nothing here.
 #[component]
 pub fn BundledAtlases() -> Element {
-    #[cfg(feature = "web")]
+    #[cfg(any(feature = "web", feature = "phone"))]
     {
         let served = [
             ("sage", asset!("/assets/tendy-sage.png")),
@@ -103,7 +103,7 @@ pub fn BundledAtlases() -> Element {
             served.iter().map(|(edition, atlas)| format!("[data-edition=\"{edition}\"] > [data-sprite] {{ background-image: url(\"{atlas}\"); }}\n")).collect();
         rsx! { style { {rules} } }
     }
-    #[cfg(not(feature = "web"))]
+    #[cfg(not(any(feature = "web", feature = "phone")))]
     {
         rsx! {}
     }

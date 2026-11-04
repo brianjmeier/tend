@@ -6,8 +6,10 @@
 //! a code shown lasts no longer than the daemon that shows it.
 
 mod door;
+mod listen;
 
 pub use door::{HANDSHAKE, IN_FLIGHT};
+pub use listen::{Listening, Reach};
 
 use std::collections::HashMap;
 use std::fmt::Write as _;
@@ -144,6 +146,8 @@ struct Inner {
     w: World,
     daemon: Daemon,
     port: u16,
+    /// The door while it listens.
+    door: Mutex<Option<listen::Open>>,
     gate: watch::Sender<Gate>,
     pairing: Mutex<Pairing>,
     connected: Mutex<HashMap<DeviceId, usize>>,
@@ -187,6 +191,7 @@ impl Gateway {
             w,
             daemon,
             port,
+            door: Mutex::default(),
             gate: watch::Sender::new(gate),
             pairing: Mutex::default(),
             connected: Mutex::default(),
@@ -336,10 +341,11 @@ impl Gateway {
             expires_at: live.expires_at.to_string(),
             url: None,
         });
+        let door = lock(&self.0.door).clone();
         GatewayStatus {
             enabled: gate.enabled,
-            listening: false,
-            port: self.0.port.into(),
+            listening: door.is_some(),
+            port: door.as_ref().map_or(self.0.port, |door| door.port).into(),
             address: None,
             addresses: Vec::new(),
             away: None,
@@ -358,7 +364,7 @@ impl Gateway {
             grant_convergence: None,
             code,
             fingerprint: Some(gate.seal.fingerprint()),
-            lines: Vec::new(),
+            lines: door.map_or_else(Vec::new, |door| door.lines),
             relay_url: None,
         }
     }

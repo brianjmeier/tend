@@ -67,3 +67,9 @@ Hand-offs across machines reach home's `Verb::HandOff` with the sender's scarf a
 
 ## Codex on `on-request` (2026-11-03)
 Brian chose `approval_policy="on-request"` because 0.162.1 refuses `untrusted` and Codex isn't a priority for now. So the model decides when to ask, and sandboxed commands run unjudged. Skipped until Codex matters: declining an ask that leaves the sandbox (its `reason` field reads like part of the command), keeping `TEND_SESSION_TOKEN` out of sandboxed commands through `shell_environment_policy`, and journaling what `item/started` reports. Untested against a real escalation, since tests use only the Claude subscription.
+
+## The phone door on the network has no cap on idle pipes (2026-11-03)
+`tend-phone/src/listen.rs` opens a port on the network while phone access is on. Each pipe must say hello within `HANDSHAKE`, every byte after that is sealed to the pinned fingerprint, and a code is one-use with five tries. But a sealed pipe with no session stays open, and nothing caps how many: TS closes one after 30 s and keeps 8 per route (`docs/mobile-connections.md`). Anyone on the network can hold sockets, and five wrong codes burn the one showing. Skipped: it costs memory and a re-press, not access; do it with the relay link, which needs the same count.
+
+## A paired phone's credential is a file, not in the Keychain (2026-11-03)
+`mobile/kept.rs` writes the device credential to `paired.json` in the app's own folder, owner-only. TS holds a non-extractable P-256 key, and D050's pairing signs with it, so a stolen credential there is worth nothing; here it is a bearer, and it rides the sealed line only. A backup that includes the app's documents carries it. Skipped: it needs a native seam to the Keychain and Keystore. Revoking the phone ends it, once Settings offers that.

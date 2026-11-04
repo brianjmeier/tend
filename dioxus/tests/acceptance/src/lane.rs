@@ -223,3 +223,72 @@ async fn link_until(person: &Client, machine: &str, wanted: impl Fn(&tend_wire::
     }
     panic!("Home's link to {machine} never became what the lane waits for: {last:?}");
 }
+
+/// A phone through the door a real daemon opens: Settings' two presses over the app's socket, a real
+/// WebSocket to the port the status names, the seal to the fingerprint it names, a pairing, then the
+/// home's own routes over the line on the credential minted; signed out, the line says so.
+pub fn phone_pairs_with_the_binary() {
+    use serde_json::{Value, json};
+    use std::sync::Arc;
+    use tend_line::{Deadlines, Heartbeat, Line, LineConfig, Request, WebSocketDial, bridge};
+    use tend_wire::r#gen::types::{DevicesRevokeInput, GatewayConfigureInput, NoInput};
+    use tend_wire::r#gen::{devices, gateway};
+    use tend_wire::next::LinkState;
+    use tend_world::Bytes;
+
+    let home = tempfile::Builder::new().prefix("tend-phone-").tempdir_in("/tmp").unwrap_or_else(|error| panic!("a folder: {error}"));
+    let mut daemon = Command::new(built("tend-daemon"));
+    daemon.arg("--under").arg(home.path());
+    let running = Running::spawn(daemon);
+    running.serving();
+    let install = Install::under(home.path());
+    let app = credential(&install).unwrap_or_else(|| panic!("Home wrote no app credential"));
+    let person = Client::for_app(install.socket.clone(), &app).unwrap_or_else(|error| panic!("the app's credential: {error}"));
+    let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap_or_else(|error| panic!("a runtime: {error}"));
+    runtime.block_on(async {
+        let off = person.call::<gateway::Status>(&NoInput {}).await.unwrap_or_else(|error| panic!("gateway.status: {error}"));
+        assert!(off.lines.is_empty() && !off.listening, "a fresh daemon faces nobody: {off:?}");
+        person.call::<gateway::Configure>(&GatewayConfigureInput { enabled: true }).await.unwrap_or_else(|error| panic!("gateway.configure: {error}"));
+        let mut status = person.call::<devices::Pair>(&NoInput {}).await.unwrap_or_else(|error| panic!("devices.pair: {error}"));
+        while !status.listening {
+            tokio::task::yield_now().await;
+            status = person.call::<gateway::Status>(&NoInput {}).await.unwrap_or_else(|error| panic!("gateway.status: {error}"));
+        }
+        let door = status.lines.first().map(|line| line.url.clone()).unwrap_or_else(|| panic!("a door listens, unlisted: {status:?}"));
+        assert!(door.starts_with("ws://127.0.0.1:"), "an install under a folder stays on this computer: {door}");
+        let code = status.code.map(|code| code.code).unwrap_or_else(|| panic!("no code showing"));
+        let fingerprint = status.fingerprint.unwrap_or_else(|| panic!("no fingerprint"));
+
+        let world = tend_world::World::real();
+        let cfg = LineConfig { doors: vec![door], fingerprint, dial: Arc::new(WebSocketDial), heartbeat: Heartbeat::STANDARD, deadlines: Deadlines::STANDARD };
+        let line = Arc::new(Line::open(cfg, &world).await.unwrap_or_else(|error| panic!("the line: {error}")));
+        let offer = Request {
+            method: "POST".to_owned(),
+            path: "/v1/pair".to_owned(),
+            headers: vec![("content-type".to_owned(), "application/json".to_owned())],
+            body: Some(Bytes::from(json!({ "code": code, "name": "Test phone" }).to_string())),
+        };
+        let mut answer = line.request(offer).await.unwrap_or_else(|error| panic!("the pairing: {error}"));
+        let mut body = Vec::new();
+        while let Some(chunk) = answer.body.next().await {
+            body.extend_from_slice(&chunk.unwrap_or_else(|error| panic!("the pairing's answer: {error}")));
+        }
+        assert_eq!(answer.status, 200, "{}", String::from_utf8_lossy(&body));
+        let minted: Value = serde_json::from_slice(&body).unwrap_or_else(|error| panic!("the pairing's answer: {error}"));
+        let (phone, minted_credential) =
+            (minted["deviceId"].as_str().unwrap_or_default().to_owned(), minted["credential"].as_str().unwrap_or_default().to_owned());
+
+        let at = home.path().join("line.sock");
+        let _bridged = bridge(line.clone(), &at).unwrap_or_else(|error| panic!("the bridge: {error}"));
+        let over_the_line = Client::for_app(at, &minted_credential).unwrap_or_else(|error| panic!("the credential: {error}"));
+        let mut board = over_the_line.board().await.unwrap_or_else(|error| panic!("the board over the line: {error}"));
+        board.next().await.unwrap_or_else(|error| panic!("the board over the line: {error}"));
+        assert!(board.build_id().is_some(), "the home's board names its build over the line");
+        let listed = person.call::<gateway::Status>(&NoInput {}).await.unwrap_or_else(|error| panic!("gateway.status: {error}"));
+        assert_eq!(listed.devices.iter().map(|device| device.name.as_str()).collect::<Vec<_>>(), ["Test phone"]);
+
+        person.call::<devices::Revoke>(&DevicesRevokeInput { id: phone }).await.unwrap_or_else(|error| panic!("devices.revoke: {error}"));
+        let mut state = line.state();
+        state.wait_for(|state| *state == LinkState::SignedOut).await.unwrap_or_else(|error| panic!("the line's state: {error}"));
+    });
+}

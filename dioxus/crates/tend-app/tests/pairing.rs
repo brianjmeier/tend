@@ -6,6 +6,7 @@
 mod common;
 mod home;
 
+use dioxus::prelude::VNode;
 use home::{DOOR, home};
 use serde_json::json;
 use tend_app::pairing::{Invitation, PairPhone, PairPhoneProps, PairRefusal, Paired};
@@ -126,7 +127,7 @@ fn a_home_with_access_off_no_code_or_no_door_offers_no_invitation() {
 }
 
 fn dialog(status: GatewayStatus) -> common::El {
-    common::render(PairPhone, PairPhoneProps { status }, BoardPath::home())
+    common::render(PairPhone, PairPhoneProps { status, children: VNode::empty() }, BoardPath::home())
 }
 
 #[test]

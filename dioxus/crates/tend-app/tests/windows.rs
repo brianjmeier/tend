@@ -597,3 +597,24 @@ fn only_a_pane_with_a_neighbour_offers_its_close() {
     assert!(closes.iter().all(|close| close.attr("aria-label") == Some("Close this pane")));
     assert_eq!(closes[0].attr("data-tip-keys"), Some("⌘W"));
 }
+
+#[test]
+fn the_systems_back_rises_the_focused_path_to_the_depth_it_reached() {
+    let id = WindowId(0);
+    let garden: tend_view::GardenId = "payments".parse().unwrap();
+    let agent: tend_view::SessionId = "s-bold-finch".parse().unwrap();
+    let mut layout = Layout::default();
+    let mut walked = BoardPath::home();
+    walked.open(Subject::Garden(garden.clone()));
+    walked.open(Subject::Agent(agent));
+    *layout.focused_mut(id).unwrap() = walked;
+
+    layout.rise_to(id, 1);
+    assert_eq!(layout.focused(id).unwrap().subjects(), [Subject::Home, Subject::Garden(garden)]);
+
+    layout.rise_to(id, 0);
+    assert_eq!(layout.focused(id).unwrap().subjects(), [Subject::Home]);
+
+    layout.rise_to(id, 0);
+    assert_eq!(layout.focused(id).unwrap().subjects(), [Subject::Home], "Home stays");
+}

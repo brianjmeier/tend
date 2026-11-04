@@ -438,6 +438,8 @@ struct Composed {
     /// The state document's one writer, for what R2 serves straight from it.
     state: Arc<Writer>,
     phones: Gateway,
+    /// The phones' door, open while Composed lives and phone access is on.
+    _phone_door: tend_phone::Listening,
     /// D23, which runs again once the sessions its monitors wake are back.
     monitors: Arc<Monitors>,
     sessions: Arc<Sessions>,
@@ -807,9 +809,9 @@ async fn composed(w: &World, install: &Install, prepared: Prepared, writer: Arc<
     let workflows = Arc::new(Workflows::new(isolate, writer.clone(), w.clone(), parts.build.to_string(), wear));
     let started = Arc::new(runs::Started::new(runtime.clone(), workflows.clone(), mail.clone(), automations.subscribe()));
     started_workflows.get_or_init(|| Arc::downgrade(&started));
-    // shortcut: no relay link or LAN door hands the gateway a phone's pipe yet (K9's open), so it
-    // pairs and lists phones but no phone reaches `door`.
+    // shortcut: the door opens on the port alone, until D17's relay link reaches a phone away from home.
     let phones = Gateway::open(w.clone(), tend_phone::Daemon { socket: install.socket.clone(), app }, install.ports.gateway, writer.clone()).await;
+    let phone_door = phones.listen(if install.ports.on_network { tend_phone::Reach::Network } else { tend_phone::Reach::ThisMachine });
     let code = Arc::new(Tendies::new(tend_tendies::Parts {
         world: w.clone(),
         writer: writer.clone(),
@@ -829,6 +831,7 @@ async fn composed(w: &World, install: &Install, prepared: Prepared, writer: Arc<
     let composed = Composed {
         state: writer,
         phones,
+        _phone_door: phone_door,
         monitors,
         sessions,
         records,

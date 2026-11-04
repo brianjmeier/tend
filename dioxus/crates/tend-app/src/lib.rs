@@ -5,7 +5,6 @@ pub mod fixture;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod mobile;
 pub mod options;
-#[cfg(not(target_arch = "wasm32"))]
 pub mod pairing;
 pub mod palette;
 pub mod sheet;

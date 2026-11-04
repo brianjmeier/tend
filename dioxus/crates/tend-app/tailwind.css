@@ -41,9 +41,16 @@
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
   }
+  /* A phone's page runs under its status bar and home indicator; anywhere else these are 0. */
   #main {
     display: flex;
     flex-direction: column;
+    box-sizing: border-box;
+    padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+  }
+  /* A phone away from its Mac says so over the last garden. */
+  [data-daemon-line][data-phone-away] {
+    order: -1;
   }
   /* The root's own lines. Its problems sit at the window's foot, under the boards; what shows while
      no tab strip is drawn keeps clear of the traffic lights. */

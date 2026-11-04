@@ -6,6 +6,7 @@ pub mod live;
 #[cfg(feature = "desktop")]
 mod open_windows;
 pub mod panics;
+pub mod roots;
 pub mod shell;
 pub mod standing;
 
@@ -44,24 +45,14 @@ mod root {
     use tend_world::{Install, World};
 
     use super::daemon::{DaemonLine, connect};
-    use super::live::{self, Desk, Link};
+    use super::live::Link;
     use super::open_windows::use_windows;
     use super::panics::Caught;
+    use super::roots::{Live, provide, read_data};
     use super::shell::{Arrivals, come_forward, use_lights};
     use super::{answered, overran};
-    use crate::catalog::ask::Answers;
-    use crate::catalog::comments::outbox::Outbox;
-    use crate::catalog::conversation::composer::{ComposerPorts, Starts, draft_store};
-    use crate::catalog::conversation::{READ_EVERY, Transcripts};
-    use crate::catalog::desk::DeskFiles;
-    use crate::catalog::header::SessionVerbs;
-    use crate::catalog::logs::Logs;
-    use crate::catalog::refusals::Refusals;
-    use crate::catalog::setting::SettingWrites;
-    use crate::catalog::settings::SettingsReads;
-    use crate::catalog::settings::accounts::AccountWrites;
     use crate::options::Options;
-    use crate::windows::{Layout, Opening, Window};
+    use crate::windows::{Layout, Opening};
 
     /// The daemon build this app ships: a daemon naming another is replaced, and a stream naming
     /// another is a skew. shortcut: spelled as R2 spells its own, from the crate version both roots
@@ -137,24 +128,12 @@ mod root {
         let board = use_signal(|| None::<Snapshot>);
         let templates = use_signal(|| None::<Templates>);
         let data = use_context_provider(|| Signal::new(Data::default()));
-        let wall = world.clock.clone();
-        use_context_provider(move || wall);
-        let timers = world.timers.clone();
-        use_context_provider(move || timers);
-        use_context_provider(jiff::tz::TimeZone::system);
-        let ports = (world.clone(), link.clone(), shell.install.data_dir.join("drafts"));
-        use_context_provider({
-            let link = link.clone();
-            move || Rc::new(link) as Rc<dyn crate::catalog::conversation::attaching::Uploads>
-        });
         use_context_provider(|| Rc::new(SystemNotes) as Rc<dyn crate::catalog::ask_notices::AskNotifier>);
-        use_context_provider(move || ComposerPorts {
-            turns: Rc::new(ports.1.clone()),
-            drafts: draft_store(ports.0.files.clone(), ports.2.clone()),
-            clock: ports.0.clock.clone(),
-            timers: ports.0.timers.clone(),
+        use_context_provider({
+            let door = link.clone();
+            move || Rc::new(door) as Rc<dyn crate::pairing::PhoneDoor>
         });
-        provide(&link, &world);
+        provide(&link, &world, shell.install.data_dir.join("drafts"));
         let drawn = use_windows(&world, &shell, &options);
         let drawn_id = drawn.id;
         let mut layout = use_context_provider(|| drawn.layout);
@@ -200,36 +179,6 @@ mod root {
         }
     }
 
-    /// The window, once the templates its boards open on are read.
-    #[component]
-    fn Live(templates: Templates, id: crate::windows::WindowId) -> Element {
-        use_context_provider(|| templates);
-        rsx! { Window { id } }
-    }
-
-    /// Every daemon port the catalog's entries read, each through `link`.
-    fn provide(link: &Link, world: &World) {
-        let shared = Rc::new(link.clone());
-        use_context_provider(|| shared.clone() as Rc<dyn Transcripts>);
-        use_context_provider(|| shared.clone() as Rc<dyn Answers>);
-        use_context_provider(|| shared.clone() as Rc<dyn SessionVerbs>);
-        use_context_provider(|| shared.clone() as Rc<dyn Starts>);
-        use_context_provider(|| shared.clone() as Rc<dyn crate::catalog::press::Actions>);
-        use_context_provider(|| shared.clone() as Rc<dyn crate::palette::TendyStarts>);
-        use_context_provider(|| shared.clone() as Rc<dyn crate::catalog::new_garden::GardenVerbs>);
-        use_context_provider(|| shared.clone() as Rc<dyn SettingsReads>);
-        use_context_provider(|| shared.clone() as Rc<dyn AccountWrites>);
-        use_context_provider(|| shared.clone() as Rc<dyn Outbox>);
-        use_context_provider(|| shared.clone() as Rc<dyn crate::catalog::health::HealthReads>);
-        use_context_provider(|| shared.clone() as Rc<dyn crate::catalog::home_foot::FootReads>);
-        use_context_provider(|| shared.clone() as Rc<dyn crate::catalog::code_tendy::TendyBoard>);
-        use_context_provider(|| shared.clone() as Rc<dyn Refusals>);
-        use_context_provider(|| shared.clone() as Rc<dyn Logs>);
-        use_context_provider(|| shared as Rc<dyn SettingWrites>);
-        let desk = Desk { link: link.clone(), clock: world.clock.clone(), timers: world.timers.clone() };
-        use_context_provider(|| Rc::new(desk) as Rc<dyn DeskFiles>);
-    }
-
     /// Holds the daemon for the app's life: N1 brings one of this build up and A6's `connect` checks
     /// its stream, which the board follows until it ends; then the root connects again, one connect
     /// at a time. While it has none, the shell says why.
@@ -253,37 +202,6 @@ mod root {
                 Err(why) => unreached.set(Some(why.to_string())),
             }
             world.timers.sleep_until(world.clock.now() + RECONNECT_AFTER).await;
-        }
-    }
-
-    /// Reads the templates once, then the boards' data every [`READ_EVERY`] while the board stream
-    /// is followed.
-    async fn read_data(
-        world: World,
-        link: Link,
-        board: Signal<Option<Snapshot>>,
-        mut templates: Signal<Option<Templates>>,
-        mut data: Signal<Data>,
-        mut problems: Signal<Vec<String>>,
-    ) {
-        loop {
-            let followed = board.peek().clone();
-            if let Some(followed) = followed {
-                if templates.peek().is_none() {
-                    match live::templates(&link).await {
-                        Ok(read) => templates.set(Some(read)),
-                        Err(why) => problems.set(vec![why]),
-                    }
-                }
-                let (read, said) = live::data(&link, &followed).await;
-                if *data.peek() != read {
-                    data.set(read);
-                }
-                if *problems.peek() != said {
-                    problems.set(said);
-                }
-            }
-            world.timers.sleep_until(world.clock.now() + READ_EVERY).await;
         }
     }
 

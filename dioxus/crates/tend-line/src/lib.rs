@@ -25,7 +25,7 @@ use tokio::sync::{Notify, mpsc, oneshot, watch};
 use tokio::task::JoinHandle;
 
 pub use bridge::{Bridge, bridge};
-pub use door::{Dial, FakeRelay, Frame, Socket, WebSocketDial};
+pub use door::{Dial, FakeRelay, Frame, Socket, WebSocketDial, over_websocket};
 use seal::{Opener, PhoneHello, Plain, SEAL_FRAME_BOUND, SealBroken, Sealer, decode_plain, encode_control};
 
 /// A ping every `every`; the line is dead once `misses` in a row go unanswered.

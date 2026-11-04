@@ -11,11 +11,13 @@ workspace = true
 default = []
 desktop = ["dioxus/desktop", "tend-world/real"]
 web = ["dioxus/web", "dioxus-primitives/web"]
+phone = ["dioxus/mobile", "tend-world/real"]
 
 [dependencies]
 base64.workspace = true
 comrak.workspace = true
 merman.workspace = true
+qrcode.workspace = true
 dioxus.workspace = true
 dioxus-primitives.workspace = true
 futures.workspace = true
@@ -29,7 +31,6 @@ tracing.workspace = true
 
 # The desktop shell and its hold on the daemon; the web build has neither.
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-qrcode.workspace = true
 quircs.workspace = true
 rustix.workspace = true
 semver.workspace = true

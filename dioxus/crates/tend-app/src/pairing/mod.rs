@@ -2,21 +2,32 @@
 //! scans it, opens N2's sealed line to the home it names and offers the code over that line
 //! (`POST /v1/pair`, D17), and keeps the device credential the home mints for every later request.
 
+#[cfg(not(target_arch = "wasm32"))]
 mod camera;
+#[cfg(not(target_arch = "wasm32"))]
+mod line;
 
-use std::fmt;
+use std::rc::Rc;
 use std::sync::Arc;
+use std::time::Duration;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use dioxus::prelude::*;
-use futures::future::BoxFuture;
 use serde::Deserialize;
-use tend_line::{Deadlines, Dial, Heartbeat, Line, LineConfig, LineFault, Request};
 use tend_wire::r#gen::types::GatewayStatus;
-use tend_world::{Bytes, World};
+use tend_world::{Clock, Timers};
 
+use crate::catalog::conversation::composer::Call;
+use crate::catalog::garden_card::Glyph;
+
+#[cfg(not(target_arch = "wasm32"))]
 pub use camera::{CameraScanner, Viewfinder, read_frame, use_camera_scanner};
+#[cfg(not(target_arch = "wasm32"))]
+pub use line::{FakeScanner, PairRefusal, Paired, Scanner, pair, pair_with};
+
+/// How often an open dialog asks whether a phone has paired.
+const PAIRED_YET_EVERY: Duration = Duration::from_secs(2);
 
 /// What the QR carries: the doors to the home, nearest first, the home's seal fingerprint, and the
 /// one-use code the home showed.
@@ -52,103 +63,6 @@ impl Invitation {
     }
 }
 
-/// The phone's camera reading one QR.
-pub trait Scanner: Send + Sync {
-    /// The text the camera read, or why it read none (closed, no camera permission), in words.
-    fn scan(&self) -> BoxFuture<'_, Result<String, String>>;
-}
-
-/// A scanner that reads what it was given.
-pub struct FakeScanner(pub Result<String, String>);
-
-impl Scanner for FakeScanner {
-    fn scan(&self) -> BoxFuture<'_, Result<String, String>> {
-        Box::pin(std::future::ready(self.0.clone()))
-    }
-}
-
-/// A phone paired with its home: the open line, where the home is, and the device the home minted.
-pub struct Paired {
-    pub line: Line,
-    pub doors: Vec<String>,
-    pub fingerprint: String,
-    pub device: String,
-    /// Sent as `authorization: Bearer <credential>` on every request after the pairing.
-    pub credential: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum PairRefusal {
-    /// The camera read nothing.
-    NotScanned(String),
-    /// The camera read something that is not a Tend invitation.
-    NotAnInvitation,
-    /// No door led to the home the invitation names.
-    Unreachable(LineFault),
-    /// The home refused the code, in its words.
-    Refused(String),
-    /// The home's answer could not be read.
-    Unreadable(String),
-}
-
-impl fmt::Display for PairRefusal {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::NotScanned(why) => write!(f, "No code was scanned: {why}"),
-            Self::NotAnInvitation => f.write_str("That code is not a Tend pairing code. Scan the code Tend shows under Pair another phone."),
-            Self::Unreachable(fault) => write!(f, "This phone could not reach Tend at home: {fault}"),
-            Self::Refused(why) => f.write_str(why),
-            Self::Unreadable(why) => write!(f, "Tend at home answered in a way this app cannot read: {why}"),
-        }
-    }
-}
-
-impl std::error::Error for PairRefusal {}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Minted {
-    device_id: String,
-    credential: String,
-}
-
-/// Scans an invitation, opens the line to the home it names and pairs this phone as `name`.
-///
-/// # Errors
-/// What [`PairRefusal`] names.
-pub async fn pair(w: &World, dial: Arc<dyn Dial>, scan: Arc<dyn Scanner>, name: &str) -> Result<Paired, PairRefusal> {
-    let text = scan.scan().await.map_err(PairRefusal::NotScanned)?;
-    let invitation = Invitation::read(&text).ok_or(PairRefusal::NotAnInvitation)?;
-    let cfg = LineConfig {
-        doors: invitation.doors.clone(),
-        fingerprint: invitation.fingerprint.clone(),
-        dial,
-        heartbeat: Heartbeat::STANDARD,
-        deadlines: Deadlines::STANDARD,
-    };
-    let line = Line::open(cfg, w).await.map_err(PairRefusal::Unreachable)?;
-    let offer = serde_json::json!({ "code": invitation.code, "name": name }).to_string();
-    let request = Request {
-        method: "POST".to_owned(),
-        path: "/v1/pair".to_owned(),
-        headers: vec![("content-type".to_owned(), "application/json".to_owned())],
-        body: Some(Bytes::from(offer)),
-    };
-    let mut answer = line.request(request).await.map_err(PairRefusal::Unreachable)?;
-    let mut body = Vec::new();
-    while let Some(chunk) = answer.body.next().await {
-        body.extend_from_slice(&chunk.map_err(PairRefusal::Unreachable)?);
-    }
-    if answer.status != 200 {
-        let words: Option<String> = serde_json::from_slice::<serde_json::Value>(&body)
-            .ok()
-            .and_then(|refused| refused.pointer("/error/message").and_then(serde_json::Value::as_str).map(str::to_owned));
-        return Err(words.map_or_else(|| PairRefusal::Unreadable(format!("status {} with no words", answer.status)), PairRefusal::Refused));
-    }
-    let minted: Minted = serde_json::from_slice(&body).map_err(|error| PairRefusal::Unreadable(error.to_string()))?;
-    Ok(Paired { line, doors: invitation.doors, fingerprint: invitation.fingerprint, device: minted.device_id, credential: minted.credential })
-}
-
 /// The invitation as a QR, an SVG image's `src`.
 fn qr_src(invitation: &Invitation) -> Option<String> {
     let code = qrcode::QrCode::new(invitation.text()).ok()?;
@@ -156,9 +70,17 @@ fn qr_src(invitation: &Invitation) -> Option<String> {
     Some(format!("data:image/svg+xml;base64,{}", STANDARD.encode(svg)))
 }
 
+/// The home's side of pairing, as the Mac's Settings presses it.
+pub trait PhoneDoor {
+    /// A fresh one-use code, with phone access turned on if it was off, and the gateway as it is then.
+    fn invite(&self) -> Call<'_, GatewayStatus>;
+    /// The gateway as it is now.
+    fn status(&self) -> Call<'_, GatewayStatus>;
+}
+
 /// The "Pair another phone" dialog: the home's invitation as a QR, or why there is none.
 #[component]
-pub fn PairPhone(status: GatewayStatus) -> Element {
+pub fn PairPhone(status: GatewayStatus, children: Element) -> Element {
     let invitation = Invitation::of(&status);
     let qr = invitation.as_ref().and_then(qr_src);
     let why = match (&invitation, &qr) {
@@ -169,14 +91,102 @@ pub fn PairPhone(status: GatewayStatus) -> Element {
         (None, _) => Some("Tend at home has no door a phone can reach yet."),
     };
     rsx! {
-        div { role: "dialog", "aria-labelledby": "pair-phone-title", "data-pair-phone": "",
-            h2 { id: "pair-phone-title", "Pair another phone" }
+        div { role: "dialog", aria_modal: "true", "aria-labelledby": "pair-phone-title", "data-dialog": "", "data-pair-phone": "",
+            h3 { id: "pair-phone-title", "Pair another phone" }
             if let (Some(invitation), Some(src)) = (&invitation, &qr) {
-                img { "data-pair-qr": "", src: "{src}", alt: "Pairing code {invitation.code}" }
-                p { "Scan this with Tend on your phone. The code is {invitation.code}; it works once." }
+                div { "data-pair-plate": "",
+                    img { "data-pair-qr": "", src: "{src}", alt: "Pairing code {invitation.code}" }
+                }
+                p { "Scan with the Tend app. It expires after one use." }
             }
             if let Some(why) = why {
                 p { role: "status", "{why}" }
+            }
+            {children}
+        }
+    }
+}
+
+/// Settings' dialog over the home: a code on opening and on New code, closing itself once the
+/// phone it invited has paired.
+#[component]
+pub fn PairDialog(on_close: EventHandler<()>) -> Element {
+    let door = use_context::<Rc<dyn PhoneDoor>>();
+    let clock = try_use_context::<Arc<dyn Clock>>();
+    let timers = try_use_context::<Arc<dyn Timers>>();
+    let mut shown = use_signal(|| None::<GatewayStatus>);
+    let mut refused = use_signal(|| None::<String>);
+    let mut asking = use_signal(|| false);
+    let inviting = door.clone();
+    let invite = use_callback(move |()| {
+        let door = inviting.clone();
+        asking.set(true);
+        spawn(async move {
+            match door.invite().await {
+                Ok(status) => {
+                    refused.set(None);
+                    shown.set(Some(status));
+                }
+                Err(why) => refused.set(Some(why)),
+            }
+            asking.set(false);
+        });
+    });
+    use_hook(|| invite.call(()));
+    use_future(move || {
+        let (door, clock, timers) = (door.clone(), clock.clone(), timers.clone());
+        async move {
+            let (Some(clock), Some(timers)) = (clock, timers) else { return };
+            loop {
+                timers.sleep_until(clock.now() + PAIRED_YET_EVERY).await;
+                let before = shown.peek().as_ref().map(|status| status.devices.len());
+                if let (Some(before), Ok(now)) = (before, door.status().await)
+                    && now.devices.len() > before
+                {
+                    return on_close.call(());
+                }
+            }
+        }
+    });
+    let refusal = rsx! {
+        if let Some(why) = refused() {
+            p { role: "alert", "data-refused": "", "{why}" }
+        }
+    };
+    let close = rsx! {
+        button { r#type: "button", "data-btn": "quiet", autofocus: true, onclick: move |_| on_close.call(()),
+            Glyph { d: "M6 6l12 12M18 6L6 18" }
+            "Close"
+        }
+    };
+    rsx! {
+        div { "data-scrim": "",
+            onkeydown: move |event| {
+                if event.key() == Key::Escape {
+                    event.stop_propagation();
+                    on_close.call(());
+                }
+            },
+            match shown() {
+                Some(status) => rsx! {
+                    PairPhone { status,
+                        {refusal}
+                        div { "data-dialog-acts": "",
+                            {close}
+                            button { r#type: "button", "data-btn": "", "data-new-code": "", disabled: asking(), onclick: move |_| invite.call(()),
+                                Glyph { d: "M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5" }
+                                "New code"
+                            }
+                        }
+                    }
+                },
+                None => rsx! {
+                    div { role: "dialog", aria_modal: "true", aria_label: "Pair another phone", "data-dialog": "",
+                        h3 { "Pair another phone" }
+                        {refusal}
+                        div { "data-dialog-acts": "", {close} }
+                    }
+                },
             }
         }
     }

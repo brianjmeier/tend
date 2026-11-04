@@ -2,11 +2,14 @@
 //! board path, and where a download is saved.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+mod common;
 mod home;
 
 use std::path::{Path, PathBuf};
 
 use home::home;
+use tend_app::mobile::door::{PairingDoor, PairingDoorProps, PhoneOutdated, PhoneOutdatedProps};
+use tend_app::mobile::kept::{self, Kept};
 use tend_app::mobile::{Outdated, mobile_launch, opened, same_version, save};
 use tend_line::LineFault;
 use tend_phone::{DeviceId, SIGNED_OUT};
@@ -21,15 +24,15 @@ fn build(text: &str) -> BuildId {
 
 #[test]
 fn a_phone_on_another_build_is_refused_with_the_same_version_line() {
-    for (phone, home, remedy) in [
-        ("0.3.0", "0.4.0", "Update this app, then open it again."),
-        ("0.4.0", "0.3.0", "Update Tend there, then open this app again."),
-        ("0.3.0", "build-7", "Install the same Tend build on both, then open this app again."),
+    for (phone, home, words) in [
+        ("0.3.0", "0.4.0", "This phone's Tend is older than your Mac's. Update it, then open it again."),
+        ("0.4.0", "0.3.0", "Your Mac's Tend is older than this phone's. Update it, then open this app again."),
+        ("0.3.0", "build-7", "This phone's Tend and your Mac's are different builds. Install the same one on both, then open this app again."),
     ] {
         let refused = same_version(&build(phone), &build(home)).unwrap_err();
 
         assert_eq!(refused, Outdated::Skew { phone: build(phone), home: build(home) });
-        assert_eq!(refused.to_string(), format!("This app runs Tend {phone}; the Tend it reached runs {home}. {remedy}"));
+        assert_eq!(refused.to_string(), words);
     }
 }
 
@@ -123,4 +126,96 @@ fn the_phone_builds_under_dev_tend_and_asks_for_the_camera_in_the_persons_words(
     assert_eq!(config["bundle"]["identifier"].as_str(), Some("dev.tend"));
     let asked = config["permissions"]["camera"]["description"].as_str().unwrap();
     assert!(asked.contains("pairing code"), "{asked}");
+}
+
+fn kept_pairing() -> Kept {
+    Kept { doors: vec!["ws://192.0.2.7:7520/".to_owned()], fingerprint: "seal".to_owned(), device: "d1".to_owned(), credential: "minted".to_owned() }
+}
+
+#[tokio::test]
+async fn a_pairing_is_kept_across_launches_until_the_home_signs_the_phone_out() {
+    let fake = FakeWorld::new();
+    let (files, folder) = (fake.world.files.clone(), Path::new("/app"));
+
+    assert_eq!(kept::read(files.as_ref(), folder).await, None, "a phone that never paired keeps nothing");
+
+    kept::keep(files.as_ref(), folder, &kept_pairing()).await.unwrap();
+    assert_eq!(kept::read(files.as_ref(), folder).await, Some(kept_pairing()));
+
+    kept::forget(files.as_ref(), folder).await.unwrap();
+    assert_eq!(kept::read(files.as_ref(), folder).await, None);
+}
+
+#[tokio::test]
+async fn a_kept_pairing_that_does_not_read_pairs_again() {
+    let fake = FakeWorld::new();
+    let (files, folder) = (fake.world.files.clone(), Path::new("/app"));
+
+    files.write_atomic(&folder.join("paired.json"), Bytes::from_static(b"{ not json")).await.unwrap();
+
+    assert_eq!(kept::read(files.as_ref(), folder).await, None);
+}
+
+fn door(refusal: Option<&str>, busy: Option<&str>, scanning: bool) -> common::El {
+    use dioxus::prelude::*;
+    let props = PairingDoorProps {
+        refusal: refusal.map(str::to_owned),
+        busy: busy.map(str::to_owned),
+        scanning,
+        on_scan: EventHandler::new(|()| {}),
+        on_cancel: EventHandler::new(|()| {}),
+        camera: rsx! { video { "data-scan": "" } },
+    };
+    common::render(PairingDoor, props, BoardPath::home())
+}
+
+#[test]
+fn a_phone_with_no_home_has_the_one_press_and_where_the_qr_is() {
+    let shown = door(None, None, false);
+
+    assert!(words(&shown).contains("Scan the QR Tend shows on your Mac."), "{}", words(&shown));
+    assert!(words(&shown).contains("Settings › Phone on your Mac"), "{}", words(&shown));
+    let press = shown.with("data-scan-press");
+    assert_eq!(press.len(), 1);
+    assert!(press[0].text.contains("Scan"), "{}", press[0].text);
+    assert_eq!(shown.with("data-face").len(), 1, "Tendy stands at the door");
+    assert!(shown.with("data-scan").is_empty(), "no camera until the press");
+}
+
+#[test]
+fn a_refused_scan_says_why_where_the_hint_stood() {
+    let shown = door(Some("The camera wouldn't open."), None, false);
+
+    assert_eq!(shown.with("data-refused")[0].text, "The camera wouldn't open.");
+    assert!(shown.with("data-hint").is_empty());
+}
+
+#[test]
+fn while_scanning_the_camera_shows_and_the_press_gives_way() {
+    let shown = door(None, None, true);
+
+    assert_eq!(shown.with("data-scan").len(), 1);
+    assert!(shown.with("data-scan-press").is_empty());
+    assert!(words(&shown).contains("Cancel"), "{}", words(&shown));
+}
+
+#[test]
+fn reaching_the_mac_holds_the_press_busy_in_words() {
+    let shown = door(None, Some("Reaching your Mac…"), false);
+
+    let press = &shown.with("data-scan-press")[0];
+    assert!(press.text.contains("Reaching your Mac…"), "{}", press.text);
+    assert_eq!(press.attr("disabled"), Some("true"));
+}
+
+#[test]
+fn a_phone_of_another_build_reads_one_line_and_nothing_to_press() {
+    let shown = common::render(PhoneOutdated, PhoneOutdatedProps { sentence: "This phone's Tend is older than your Mac's.".to_owned() }, BoardPath::home());
+
+    assert!(words(&shown).contains("This phone's Tend is older than your Mac's."), "{}", words(&shown));
+    assert!(shown.all().iter().all(|el| el.tag != "button"));
+}
+
+fn words(shown: &common::El) -> String {
+    shown.all().iter().map(|el| el.text.as_str()).collect::<Vec<_>>().join(" ")
 }

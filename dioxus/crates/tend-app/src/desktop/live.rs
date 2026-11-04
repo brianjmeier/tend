@@ -18,12 +18,12 @@ use tend_wire::r#gen::stations;
 use tend_wire::r#gen::types::LogsGroupsAnswer;
 use tend_wire::r#gen::types::{
     AccountRow, AccountsAddInput, AccountsRemoveInput, AccountsScheduleInput, AccountsSignInBeginInput, AccountsSignInCompleteInput, ConversationTranscriptRow,
-    NoInput, SessionFileReading, SessionFolderEntryKind, SessionFolderListing, SessionsAbortInput, SessionsFilesListInput, SessionsFilesReadInput,
-    SessionsMoveInput, SessionsPinInput, SessionsPromptInput, SessionsPromptInputDelivery, SessionsRenameInput, SessionsRestInput, SessionsReviveInput,
-    SessionsReviveInputThen, SessionsSpawnInput, SessionsSpawnInputConversation, SessionsTranscriptInput, SessionsTranscriptInputRead, SignInStarted,
-    SignInStatus, StationsConfigureInput,
+    GatewayConfigureInput, GatewayStatus, NoInput, SessionFileReading, SessionFolderEntryKind, SessionFolderListing, SessionsAbortInput,
+    SessionsFilesListInput, SessionsFilesReadInput, SessionsMoveInput, SessionsPinInput, SessionsPromptInput, SessionsPromptInputDelivery, SessionsRenameInput,
+    SessionsRestInput, SessionsReviveInput, SessionsReviveInputThen, SessionsSpawnInput, SessionsSpawnInputConversation, SessionsTranscriptInput,
+    SessionsTranscriptInputRead, SignInStarted, SignInStatus, StationsConfigureInput,
 };
-use tend_wire::r#gen::{accounts, logs, memory, sessions};
+use tend_wire::r#gen::{accounts, devices, gateway, logs, memory, sessions};
 use tend_wire::next::{self as next, ActionId, HomeTendyOf, TendiesDrawn, TendiesPress, TendiesStart, TendyPress, TendyStart, Wait};
 use tend_wire::next::{
     Answering, AskId, AsksAnswer, AsksList, AsksUndo, BoardOf, BoardsDrawn, BoardsPages, CodeHeld, CommentsReply, CommentsResolve, CommentsSend,
@@ -57,6 +57,7 @@ use crate::catalog::settings::accounts::AccountWrites;
 use crate::catalog::settings::machines::{self, MachineView};
 use crate::catalog::settings::storage::StorageView;
 use crate::catalog::settings::{SectionView, SettingsReads};
+use crate::pairing::PhoneDoor;
 use crate::palette::TendyStarts;
 
 /// The setting that holds when the person works.
@@ -66,6 +67,21 @@ const HOURS: &str = "hours.week";
 pub const REVEALS_EVERY: Duration = Duration::from_secs(1);
 
 const NO_DAEMON: &str = "Tend is not connected to its local service yet.";
+
+impl PhoneDoor for Link {
+    fn invite(&self) -> Call<'_, GatewayStatus> {
+        Box::pin(async move {
+            if !self.call::<gateway::Status>(&NoInput {}).await?.enabled {
+                self.call::<gateway::Configure>(&GatewayConfigureInput { enabled: true }).await?;
+            }
+            self.call::<devices::Pair>(&NoInput {}).await
+        })
+    }
+
+    fn status(&self) -> Call<'_, GatewayStatus> {
+        Box::pin(async move { self.call::<gateway::Status>(&NoInput {}).await })
+    }
+}
 
 /// The client the root holds now, shared by every adapter.
 #[derive(Clone, Default)]

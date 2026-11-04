@@ -55,12 +55,40 @@ fn desktop() -> Result<(), String> {
     Ok(())
 }
 
-#[cfg(all(feature = "web", not(feature = "desktop")))]
+/// R1 on the phone: stands in the app's own folder, whose path no Unix socket address holds in full.
+#[cfg(all(feature = "phone", not(feature = "desktop")))]
+fn main() -> std::process::ExitCode {
+    use tend_app::mobile::root::{App, Phone};
+    use tend_app::options::UNDER_ENV;
+    use tend_wire::stream::BuildId;
+    use tend_world::World;
+
+    let run = || -> Result<(), String> {
+        let folder = std::env::var_os(UNDER_ENV).map(std::path::PathBuf::from).map_or_else(tend_app::mobile::root::app_folder, Ok)?;
+        std::fs::create_dir_all(&folder).map_err(|error| format!("{}: {error}", folder.display()))?;
+        std::env::set_current_dir(&folder).map_err(|error| format!("{}: {error}", folder.display()))?;
+        let build = BuildId::parse(tend_app::mobile::root::BUILD).map_err(|error| error.to_string())?;
+        let phone = Phone { folder, build, name: tend_app::mobile::root::device_name(), scanned: std::env::var(tend_app::mobile::root::SCANNED_ENV).ok() };
+        let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().map_err(|error| error.to_string())?;
+        let _entered = runtime.enter();
+        dioxus::LaunchBuilder::mobile().with_cfg(tend_app::mobile::root::config()).with_context(World::real()).with_context(phone).launch(App);
+        Ok(())
+    };
+    match run() {
+        Ok(()) => std::process::ExitCode::SUCCESS,
+        Err(why) => {
+            eprintln!("tend-app: {why}");
+            std::process::ExitCode::from(2)
+        }
+    }
+}
+
+#[cfg(all(feature = "web", not(any(feature = "desktop", feature = "phone"))))]
 fn main() {
     dioxus::launch(tend_app::fixture::App);
 }
 
-#[cfg(not(any(feature = "desktop", feature = "web")))]
+#[cfg(not(any(feature = "desktop", feature = "web", feature = "phone")))]
 fn main() {
     eprintln!("tend-app: build with --features desktop (or web for component tests)");
     std::process::exit(2);

@@ -17,6 +17,7 @@ serde_json.workspace = true
 tempfile.workspace = true
 tend-client.workspace = true
 tend-daemon.workspace = true
+tend-line.workspace = true
 tend-link.workspace = true
 tend-programs.workspace = true
 tend-repo.workspace = true

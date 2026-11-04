@@ -122,55 +122,63 @@ impl Dial for FakeRelay {
     }
 }
 
-/// A real WebSocket (`ws://` or `wss://`), through tokio-tungstenite. Pongs to the far end's pings
-/// are the library's.
+/// A real WebSocket (`ws://` or `wss://`), through tokio-tungstenite.
 pub struct WebSocketDial;
 
 impl Dial for WebSocketDial {
     fn dial(&self, url: &str) -> BoxFuture<'_, Result<Socket, String>> {
-        use tokio_tungstenite::tungstenite::Message;
-        use tokio_tungstenite::tungstenite::protocol::CloseFrame;
         let url = url.to_owned();
         async move {
             let (socket, _) = tokio_tungstenite::connect_async(url.as_str()).await.map_err(|error| error.to_string())?;
-            let (mut sink, mut stream) = socket.split();
-            let ((send, mut outgoing), (mut heard, recv)) = (channel(), channel());
-            tokio::spawn(async move {
-                while let Some(frame) = outgoing.next().await {
-                    let message = match frame {
-                        Frame::Binary(bytes) => Message::Binary(bytes),
-                        Frame::Text(text) => Message::Text(text.into()),
-                        Frame::Ping => Message::Ping(Bytes::new()),
-                        Frame::Pong => Message::Pong(Bytes::new()),
-                        Frame::Close(code, reason) => Message::Close(Some(CloseFrame { code: code.into(), reason: reason.into() })),
-                    };
-                    if sink.send(message).await.is_err() {
-                        return;
-                    }
-                }
-                // The far end may already be gone; there is nobody left to tell.
-                let _ = sink.close().await;
-            });
-            tokio::spawn(async move {
-                while let Some(message) = stream.next().await {
-                    let frame = match message {
-                        Ok(Message::Binary(bytes)) => Frame::Binary(bytes),
-                        Ok(Message::Text(text)) => Frame::Text(text.as_str().to_owned()),
-                        Ok(Message::Pong(_)) => Frame::Pong,
-                        Ok(Message::Ping(_) | Message::Frame(_)) => continue,
-                        Ok(Message::Close(close)) => {
-                            close.map_or(Frame::Close(1005, String::new()), |close| Frame::Close(close.code.into(), close.reason.as_str().to_owned()))
-                        }
-                        Err(error) => Frame::Close(1006, error.to_string()),
-                    };
-                    let last = matches!(frame, Frame::Close(..));
-                    if heard.send(frame).await.is_err() || last {
-                        return;
-                    }
-                }
-            });
-            Ok(Socket { send, recv: recv.boxed() })
+            Ok(over_websocket(socket))
         }
         .boxed()
     }
+}
+
+/// An open WebSocket as a [`Socket`], whichever end dialed it. Pongs to the far end's pings are the
+/// library's.
+pub fn over_websocket<S>(socket: tokio_tungstenite::WebSocketStream<S>) -> Socket
+where
+    S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send + 'static,
+{
+    use tokio_tungstenite::tungstenite::Message;
+    use tokio_tungstenite::tungstenite::protocol::CloseFrame;
+    let (mut sink, mut stream) = socket.split();
+    let ((send, mut outgoing), (mut heard, recv)) = (channel(), channel());
+    tokio::spawn(async move {
+        while let Some(frame) = outgoing.next().await {
+            let message = match frame {
+                Frame::Binary(bytes) => Message::Binary(bytes),
+                Frame::Text(text) => Message::Text(text.into()),
+                Frame::Ping => Message::Ping(Bytes::new()),
+                Frame::Pong => Message::Pong(Bytes::new()),
+                Frame::Close(code, reason) => Message::Close(Some(CloseFrame { code: code.into(), reason: reason.into() })),
+            };
+            if sink.send(message).await.is_err() {
+                return;
+            }
+        }
+        // The far end may already be gone; there is nobody left to tell.
+        let _ = sink.close().await;
+    });
+    tokio::spawn(async move {
+        while let Some(message) = stream.next().await {
+            let frame = match message {
+                Ok(Message::Binary(bytes)) => Frame::Binary(bytes),
+                Ok(Message::Text(text)) => Frame::Text(text.as_str().to_owned()),
+                Ok(Message::Pong(_)) => Frame::Pong,
+                Ok(Message::Ping(_) | Message::Frame(_)) => continue,
+                Ok(Message::Close(close)) => {
+                    close.map_or(Frame::Close(1005, String::new()), |close| Frame::Close(close.code.into(), close.reason.as_str().to_owned()))
+                }
+                Err(error) => Frame::Close(1006, error.to_string()),
+            };
+            let last = matches!(frame, Frame::Close(..));
+            if heard.send(frame).await.is_err() || last {
+                return;
+            }
+        }
+    });
+    Socket { send, recv: recv.boxed() }
 }

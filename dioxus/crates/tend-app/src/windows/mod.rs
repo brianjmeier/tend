@@ -3,6 +3,7 @@
 //! new window; any tab, split or pane moves to another window, into a new one, or back. The layout
 //! is kept in the app's own data folder and comes back at launch.
 
+mod back;
 mod bar;
 mod view;
 
@@ -13,6 +14,7 @@ use serde::{Deserialize, Serialize};
 use tend_view::{BoardPath, Data, SessionId, Subject};
 use tend_world::{Files, Install};
 
+pub use self::back::use_system_back;
 pub use self::bar::{Facts, GATE, facts};
 pub use self::view::{Mark, Seen, Window, WindowProps, mark_of};
 
@@ -252,6 +254,15 @@ impl Layout {
     pub fn focused(&self, window: WindowId) -> Option<&BoardPath> {
         let window = self.window(window)?;
         window.tabs.get(window.active)?.focused()
+    }
+
+    /// Rises the focused path until it stands `depth` boards below Home, as the system's back does.
+    pub fn rise_to(&mut self, window: WindowId, depth: usize) {
+        if let Some(path) = self.focused_mut(window) {
+            while path.subjects().len() > depth + 1 {
+                path.rise();
+            }
+        }
     }
 
     pub fn focused_mut(&mut self, window: WindowId) -> Option<&mut BoardPath> {

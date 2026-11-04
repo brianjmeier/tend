@@ -11,3 +11,9 @@ fn handover_two_binaries() {
 fn link_two_binaries() {
     acceptance::check_lane("link_two_binaries", acceptance::scenarios::LINK_TWO_BINARIES, acceptance::lane::link_two_binaries);
 }
+
+// traces: D17 test "binaries pair a phone over the door"
+#[test]
+fn phone_pairs_with_the_binary() {
+    acceptance::check_lane("phone_pairs_with_the_binary", acceptance::scenarios::PHONE_PAIRS_WITH_THE_BINARY, acceptance::lane::phone_pairs_with_the_binary);
+}
