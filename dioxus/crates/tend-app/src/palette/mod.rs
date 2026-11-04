@@ -3,6 +3,7 @@
 //! result names, or runs the press as its button does. A filter (its words and the kinds it keeps) is saved per board by the daemon (D21), the one
 //! filter every board uses; no page keeps its own.
 
+use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use dioxus::prelude::*;
@@ -316,9 +317,28 @@ pub fn command_of(key: &str, shift: bool) -> Option<Command> {
     keymap().iter().find(|binding| binding.shift == shift && binding.key.eq_ignore_ascii_case(key)).map(|binding| binding.command)
 }
 
-/// The daemon's filter store (D21's `save_filter`), keyed by board.
+/// The daemon's filter store (D21's `save_filter` and `filter`), keyed by board.
 pub trait FilterStore {
     fn save<'a>(&'a self, board: &'a Subject, filter: &'a Filter) -> Call<'a, ()>;
+    /// The filter the daemon keeps for `board`, none until one is saved.
+    fn read<'a>(&'a self, board: &'a Subject) -> Call<'a, Option<Filter>>;
+}
+
+/// The wire's clause a filter's kinds are kept under.
+const KINDS: &str = "kind";
+
+impl Filter {
+    /// This filter as the daemon keeps it: its words, and its kinds under one clause.
+    pub fn to_wire(&self) -> tend_wire::next::Filter {
+        let kinds = self.kinds.iter().map(|kind| kind.word().to_owned()).collect();
+        tend_wire::next::Filter { text: self.words.clone(), clauses: [(KINDS.to_owned(), kinds)].into(), options: BTreeMap::new() }
+    }
+
+    /// A filter the daemon kept; a kind this app does not know is left out.
+    pub fn of_wire(kept: &tend_wire::next::Filter) -> Filter {
+        let named = kept.clauses.get(KINDS).into_iter().flatten();
+        Filter { words: kept.text.clone(), kinds: named.filter_map(|word| Kind::ALL.into_iter().find(|kind| kind.word() == word)).collect() }
+    }
 }
 
 /// Files a report in the person's words (`reports.file`).
@@ -363,6 +383,22 @@ pub fn Palette(index: PaletteIndex, on_close: EventHandler<()>, on_command: Even
     let tendy_starts = try_use_context::<Rc<dyn TendyStarts>>();
     let board = path.peek().open_board();
     let mut filter = use_signal(|| saved.map(|saved| saved.peek().of(&board)).unwrap_or_default());
+    use_future({
+        let (ports, board) = (ports.clone(), board.clone());
+        move || {
+            let (ports, board) = (ports.clone(), board.clone());
+            async move {
+                let (Some(ports), Some(mut saved)) = (ports, saved) else { return };
+                if let Ok(Some(kept)) = ports.filters.read(&board).await {
+                    let was = saved.peek().of(&board);
+                    saved.write().set(board, kept.clone());
+                    if *filter.peek() == was {
+                        filter.set(kept);
+                    }
+                }
+            }
+        }
+    });
     let mut highlighted = use_signal(|| 0_usize);
     let mut refused = use_signal(|| None::<String>);
 

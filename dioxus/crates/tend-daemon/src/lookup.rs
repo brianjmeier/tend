@@ -469,6 +469,7 @@ const READS: &[&str] = &[
     next::BoardsDrawn::NAME,
     next::TendiesList::NAME,
     next::SessionsStorage::NAME,
+    next::ReportsKept::NAME,
     logs::Groups::NAME,
 ];
 

@@ -127,6 +127,10 @@ impl FilterStore for Daemon {
     fn save<'a>(&'a self, _board: &'a Subject, _filter: &'a Filter) -> Call<'a, ()> {
         Box::pin(async { Ok(()) })
     }
+
+    fn read<'a>(&'a self, _board: &'a Subject) -> Call<'a, Option<Filter>> {
+        Box::pin(async { Ok(None) })
+    }
 }
 
 impl Reports for Daemon {
@@ -280,4 +284,15 @@ fn a_code_only_scarf_a_garden_picks_offers_its_start_until_its_tendy_runs_there(
 
     data.code_tendies.clear();
     assert_eq!(starts(&data), 1, "a code scarf with no Tendy here offers no start");
+}
+
+// traces: A19 keep "A filter is kept by the daemon"
+#[test]
+fn a_filter_is_kept_by_the_daemon_as_its_words_and_kinds_and_read_back_whole() {
+    let filter = Filter { kinds: vec![Kind::Agent, Kind::Ask], ..words("builder") };
+
+    let kept = filter.to_wire();
+
+    assert_eq!(kept.text, "builder");
+    assert_eq!(Filter::of_wire(&kept), filter);
 }

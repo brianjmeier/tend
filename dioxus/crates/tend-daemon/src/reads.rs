@@ -31,6 +31,10 @@ use tend_wire::next::{
 use tend_wire::next::{CodeTendy, HOME, ScarfId, ScarfWords, TendyLogKind, TendyLogLine};
 use tend_world::MachineId;
 
+use tend_diagnostics::{Filed, Report};
+use tend_wire::r#gen::types::ReportReceipt;
+use tend_wire::next::{KeptReport, MachineReports};
+
 use crate::disk::Disk;
 
 fn refusal(kind: RefusalKind, why: impl Into<String>) -> Refusal {
@@ -79,24 +83,74 @@ pub(crate) async fn own_storage(records: &tend_sessions::Sessions, disk: &Disk) 
 /// This machine's storage line, then each linked machine's under the name this machine calls it;
 /// one that does not answer is named with why.
 pub(crate) async fn storage(records: &tend_sessions::Sessions, disk: &Disk, links: &Links) -> Vec<StorageLine> {
+    per_machine::<next::SessionsStorage, _>(
+        own_storage(records, disk),
+        links,
+        |machine, line| match line {
+            Some(StorageLine::Read { live, archived, worktrees, sizes, .. }) => StorageLine::Read { machine, live, archived, worktrees, sizes },
+            Some(StorageLine::Unread { why, .. }) => StorageLine::Unread { machine, why },
+            None => StorageLine::Unread { machine, why: "it answered no storage line".to_owned() },
+        },
+        |machine, why| StorageLine::Unread { machine, why },
+    )
+    .await
+}
+
+/// `own`, then what each linked machine answered `P` of its own, under the name this machine calls
+/// it (`named`); one that does not answer is `unread` with why.
+async fn per_machine<P, T>(own: impl Future<Output = T>, links: &Links, named: impl Fn(String, Option<T>) -> T, unread: impl Fn(String, String) -> T) -> Vec<T>
+where
+    P: tend_wire::Procedure<Input = tend_wire::r#gen::types::NoInput, Output = Vec<T>>,
+{
     let links = links.borrow().clone();
     let far = links.iter().map(|(machine, link)| async move {
         let name = machine.to_string();
-        let read = crate::lookup::forward::<next::SessionsStorage>(link, &Hand::Person, &name, tend_wire::r#gen::types::NoInput {}).await;
-        named(name, read)
+        (crate::lookup::forward::<P>(link, &Hand::Person, &name, tend_wire::r#gen::types::NoInput {}).await, name)
     });
-    let (own, far) = futures::future::join(own_storage(records, disk), futures::future::join_all(far)).await;
+    let (own, far) = futures::future::join(own, futures::future::join_all(far)).await;
+    let far = far.into_iter().map(|(read, name)| match read {
+        Ok(answered) => named(name, answered.into_iter().next()),
+        Err(refusal) => unread(name, refusal.why),
+    });
     std::iter::once(own).chain(far).collect()
 }
 
-/// What a linked machine answered of its own storage, under `machine`, the name this one calls it.
-fn named(machine: String, read: Result<Vec<StorageLine>, Refusal>) -> StorageLine {
-    match read.map(|lines| lines.into_iter().next()) {
-        Ok(Some(StorageLine::Read { live, archived, worktrees, sizes, .. })) => StorageLine::Read { machine, live, archived, worktrees, sizes },
-        Ok(Some(StorageLine::Unread { why, .. })) => StorageLine::Unread { machine, why },
-        Ok(None) => StorageLine::Unread { machine, why: "it answered no storage line".to_owned() },
-        Err(refusal) => StorageLine::Unread { machine, why: refusal.why },
-    }
+/// Files `report` with D7 on `here`, answering its receipt: `joined` counts the earlier filings it
+/// joined.
+pub(crate) async fn filed(diagnostics: &tend_diagnostics::Diagnostics, here: &MachineId, report: Report) -> Result<ReportReceipt, Refusal> {
+    let title = report.title.clone();
+    let filed = diagnostics.file(report).await.map_err(|error| refusal(RefusalKind::Unreachable, format!("the report was not kept: {error}")))?;
+    let (number, joined) = match filed {
+        Filed::Opened { number } => (number, 0),
+        Filed::Joined { number, count } => (number, count.saturating_sub(1)),
+    };
+    Ok(ReportReceipt { machine: here.to_string(), number: number.into(), title, joined: joined.into() })
+}
+
+/// The reports D7 keeps here, under this machine's name.
+pub(crate) fn own_reports(diagnostics: &tend_diagnostics::Diagnostics, here: &MachineId) -> MachineReports {
+    let reports = diagnostics
+        .reports()
+        .into_iter()
+        .map(|kept| KeptReport { number: kept.number, title: kept.title, build: kept.build, fold: kept.fold, count: kept.count })
+        .collect();
+    MachineReports::Read { machine: here.to_string(), reports }
+}
+
+/// The reports this machine keeps, then each linked machine's under the name this machine calls
+/// it; one that does not answer is named with why.
+pub(crate) async fn reports(diagnostics: &tend_diagnostics::Diagnostics, here: &MachineId, links: &Links) -> Vec<MachineReports> {
+    per_machine::<next::ReportsKept, _>(
+        async { own_reports(diagnostics, here) },
+        links,
+        |machine, kept| match kept {
+            Some(MachineReports::Read { reports, .. }) => MachineReports::Read { machine, reports },
+            Some(MachineReports::Unread { why, .. }) => MachineReports::Unread { machine, why },
+            None => MachineReports::Unread { machine, why: "it answered no reports".to_owned() },
+        },
+        |machine, why| MachineReports::Unread { machine, why },
+    )
+    .await
 }
 
 /// The colour slot of each scarf in catalogue order: agent scarves take 1 to 6, cycling; Home and a

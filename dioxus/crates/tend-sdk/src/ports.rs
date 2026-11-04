@@ -405,6 +405,8 @@ pub enum SessionCall {
     Transcript { session: SessionRef, page: TranscriptPage },
     /// A session's board in words (D21).
     Board { session: SessionRef },
+    /// Files a report of a problem with Tend itself, which D7 folds into one naming the same failure.
+    Report { title: String, tried: String, happened: String, expected: String, evidence: Vec<String> },
 }
 
 /// Which page of a conversation: the newest, or the one on either side of a page's cursor.

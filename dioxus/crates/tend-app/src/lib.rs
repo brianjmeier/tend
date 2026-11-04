@@ -7,6 +7,7 @@ pub mod mobile;
 pub mod options;
 pub mod pairing;
 pub mod palette;
+pub mod presence;
 pub mod question;
 pub mod sheet;
 #[cfg(not(target_arch = "wasm32"))]

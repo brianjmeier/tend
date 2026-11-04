@@ -51,7 +51,8 @@ pub(crate) async fn kept_before_answering(store: &KeptStore) {
     }
 }
 
-fn who(hand: &Hand) -> &str {
+/// A hand as an agent reads it.
+pub fn who(hand: &Hand) -> &str {
     match hand {
         Hand::Person => "the person",
         Hand::Session(session) => session.as_str(),

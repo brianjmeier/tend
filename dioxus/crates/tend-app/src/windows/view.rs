@@ -319,6 +319,7 @@ fn Pane(window: WindowId, tab: usize, at: Vec<usize>, path: BoardPath, focused: 
     let mut palette = palette;
     let mut over = use_signal(|| false);
     let mut own = use_context_provider(|| Signal::new(path.clone()));
+    crate::presence::use_looking(own);
     use_effect(use_reactive!(|path| {
         if *own.peek() != path {
             own.set(path);

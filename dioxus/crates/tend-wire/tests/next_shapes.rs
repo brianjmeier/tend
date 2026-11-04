@@ -106,6 +106,8 @@ fn a_procedure_the_gardens_model_adds_refuses_a_field_it_does_not_name_and_share
     added.visit::<tend_wire::next::SessionsLanded>();
     added.visit::<tend_wire::next::BoardsDrawn>();
     added.visit::<tend_wire::next::BoardsPresence>();
+    added.visit::<tend_wire::next::BoardsLook>();
+    added.visit::<tend_wire::next::ReportsKept>();
     added.visit::<tend_wire::next::AsksList>();
     added.visit::<tend_wire::next::AsksAnswer>();
     added.visit::<tend_wire::next::RefusalsList>();
@@ -160,6 +162,8 @@ fn a_procedure_the_gardens_model_adds_refuses_a_field_it_does_not_name_and_share
             ("sessions.landed", true),
             ("boards.drawn", true),
             ("boards.presence", true),
+            ("boards.look", true),
+            ("reports.kept", true),
             ("asks.list", true),
             ("asks.answer", true),
             ("refusals.list", true),

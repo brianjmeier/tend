@@ -15,7 +15,7 @@ use tend_sessions::{Holding, Refused, SessionState, Sessions};
 use tend_state::{Change, Doc, Key};
 use tend_templates::Templates;
 use tend_view::{Drawn, DrawnPage, PageBody};
-use tend_wire::next::{Answer, Done, Hand, Page, Refusal, RefusalKind, RegionId, SessionId, Source, Subject, View};
+use tend_wire::next::{Answer, At, Done, Hand, Page, Refusal, RefusalKind, RegionId, SessionId, Source, Subject, View};
 pub use tend_wire::next::{Fill, Filter};
 
 /// Which board: the subject it is opened on.
@@ -89,6 +89,9 @@ pub trait Renderer: Send + Sync {
     fn render<'a>(&'a self, board: &'a BoardView) -> BoxFuture<'a, Result<Png, String>>;
 }
 
+/// How long a look lasts unless it is renewed: an app renews it while the board stays open.
+pub const LOOKING_FOR: std::time::Duration = std::time::Duration::from_secs(30);
+
 /// Someone looking at a board.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Viewer {
@@ -121,7 +124,7 @@ pub struct Boards {
     templates: Arc<Templates>,
     book: Arc<dyn ScarfBook>,
     renderer: Arc<dyn Renderer>,
-    looking: Mutex<Vec<(BoardRef, Viewer)>>,
+    looking: Mutex<Vec<(BoardRef, Viewer, At)>>,
 }
 
 impl Boards {
@@ -264,26 +267,30 @@ impl Boards {
         }
     }
 
-    fn looking(&self) -> std::sync::MutexGuard<'_, Vec<(BoardRef, Viewer)>> {
+    fn looking(&self) -> std::sync::MutexGuard<'_, Vec<(BoardRef, Viewer, At)>> {
         self.looking.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// `viewer` opened `b`.
-    pub fn look(&self, b: &BoardRef, viewer: Viewer) {
+    /// `viewer` has `b` open at `at`; a look not renewed within [`LOOKING_FOR`] has left.
+    pub fn look(&self, b: &BoardRef, viewer: Viewer, at: At) {
         let mut looking = self.looking();
-        if !looking.iter().any(|(board, v)| board == b && *v == viewer) {
-            looking.push((b.clone(), viewer));
+        looking.retain(|(_, _, seen)| seen.checked_add(LOOKING_FOR).is_ok_and(|until| until > at));
+        match looking.iter_mut().find(|(board, v, _)| board == b && *v == viewer) {
+            Some(seen) => seen.2 = seen.2.max(at),
+            None => looking.push((b.clone(), viewer, at)),
         }
     }
 
     /// `viewer` left `b`.
     pub fn leave(&self, b: &BoardRef, viewer: &Viewer) {
-        self.looking().retain(|(board, v)| !(board == b && v == viewer));
+        self.looking().retain(|(board, v, _)| !(board == b && v == viewer));
     }
 
-    /// Who is looking at `b`, in the order they opened it.
-    pub fn presence(&self, b: &BoardRef) -> Vec<Viewer> {
-        self.looking().iter().filter(|(board, _)| board == b).map(|(_, viewer)| viewer.clone()).collect()
+    /// Who is looking at `b` at `now`, in the order they opened it.
+    pub fn presence(&self, b: &BoardRef, now: At) -> Vec<Viewer> {
+        let mut looking = self.looking();
+        looking.retain(|(_, _, at)| at.checked_add(LOOKING_FOR).is_ok_and(|until| until > now));
+        looking.iter().filter(|(board, _, _)| board == b).map(|(_, viewer, _)| viewer.clone()).collect()
     }
 
     /// Keeps `f` as `b`'s one filter, in place of the one before.

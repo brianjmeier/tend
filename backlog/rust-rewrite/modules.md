@@ -940,6 +940,7 @@ pub struct Layout { pub windows: Vec<WindowLayout> }   pub struct WindowLayout {
 - Ports: `renderer/shell/PaneTree.tsx:224`, `kit/panes.tsx:14`, `renderer/app/DetachedBoardWindow.tsx:75` (rebuilt so every window is equal) · rows rebuild-windows
 - Manual lane checklist: Drag a tab to a second window and back; drag a split pane out into a new window; quit and relaunch with two windows, three tabs and a split, and every window, tab and split comes back where it was.
 - Must not migrate: A detached window that can hold only one tab; the tab strip snapping back to the active tab while scrolled (report 50)
+- Must keep: A pane showing a board looks at it (`boards.look`), renewed every 10 s while it shows it; a board it stops showing is let lapse, as another pane may still show it.
 - On screen (R1, `desktop/open_windows.rs`): every layout window is a dioxus window drawn by the same root with its own daemon hold, as each TS window ran its own client; the layout and the dragged piece are shared through a `watch` channel; a window opens 120 points beside its opener at 960×720 (`besideThisWindow`); its close button drops it from the layout, quitting drops nothing; the palette's "New window" opens one on Home. Left: a window's frame is not kept; the launched window hides (A6) rather than closes when the layout drops it.
 
 #### A8 `home-regions` · core · M · wave 2
@@ -1117,6 +1118,7 @@ Comments on page elements: pins, threads, resolve, drafts, the outbox, the Smart
 - Ports: `renderer/shell/palette-index.ts:122`, `questions-filter.ts:13`, `keys.ts:40`, `kit/filters.ts:35` · rows dec-palette, dec-questions, port-keys, fix-filters, fix-report-press
 - Must not migrate: KI-27: a filter per page; a daemon search feed
 - Must keep: A code-only scarf a garden picks offers its start until its Tendy runs there; the app's start and a press on a code Tendy's board reach `tendies.start` and `tendies.press`.
+- Must keep: A filter is kept by the daemon (`boards.saveFilter`) as its words and kinds, and read back (`boards.filter`) when ⌘K opens on that board.
 
 #### A20 `settings-agents` · core · M · wave 3
 
@@ -1582,6 +1584,7 @@ pub struct LinkCredential; impl LinkCredential { pub fn mint(w: &World) -> LinkC
 - Must keep: A lane the far end lets go of before it says anything is a dial that failed: the link is Down and redials on its schedule. The link pings as it dials, and is Connected once the far end first answers, so ssh reaching a machine whose daemon is not serving never looks reached.
 - Must keep: Slow, devbox busy and updating mean what TS meant: slow is a probe a heartbeat unanswered on a connection that spoke, and calls still go; devbox busy is a lane its daemon took and has said nothing on for a heartbeat, never down, so nobody starts the daemon again over it; updating lasts from the update's start, across the far daemon going, until its new daemon answers on a fresh connection or the update is called off, or the far daemon has been gone two minutes, when it reads down.
 - Must keep: The person's Reconnect dials at once, past the wait the redials have grown to, and probes a link that is up.
+- Must keep: The person files a report from ⌘K (`reports.file`) and reads the reports this machine and each linked machine keep (`reports.kept`); a machine that does not answer is named with why.
 - Test: A request timeout with the link answering leaves the machine connected, with no redial; an unanswered probe redials once; eight concurrent timeouts send one probe (UPK-227).
 - Must not migrate: KI-6: deadline-miss counters that retire the link; a forwarded call's link failure reaching the caller as its own daemon being down (d01c5d09a, UPK-222); a slow request marking the machine reconnecting (UPK-227)
 
@@ -1780,6 +1783,7 @@ pub struct Boards; impl Boards { pub fn fill(&self, s: &SessionId, region: &Regi
 - Ports: `C:853,918`, `D/boards/page-captures.ts`, `page-text.ts`, `page-source.ts`, `board-image.ts:14`, `D/sessions/board-presence.ts:166`, `session-boards.ts`, `D/state/page-filters.ts:56` · rows fix-board-tools, fix-pages, port-board-image, port-presence, fix-filters
 - Must not migrate: KI-25: a page that renders empty; shape ops and the arrow router; KI-27: a filter per page
 - Must keep: A code Tendy draws on its own board: its buttons and any region its template leaves to be drawn, each whole; it holds no record, so what it drew is kept in the state document until its garden ends it. It draws views, never a page.
+- Must keep: An agent reading a board hears who is looking at it: a look the app makes (`boards.look`) lasts 30 s unless it is renewed.
 
 #### D23 `monitors` · core · M · wave 3
 
@@ -2318,6 +2322,7 @@ pub fn toolset() -> Toolset;   // toolset session; tools monitors.add { when, wa
 - Must keep: `monitors.add` adds a monitor as the calling session; `wake` is `me` or a session's id or callsign.
 - Must keep: `peers.list` answers the caller and the live sessions in its garden; a garden stands in for TS's refs, which this version does not have.
 - Must keep: each read and each give goes through `Cx::session` as the calling session, so the daemon's owners decide it.
+- Must keep: A session files a report through `reports.file`, which the Builder, Reviewer, Scout and Home scarves pick.
 
 #### S2 `plan` · scarf · S · wave 2
 

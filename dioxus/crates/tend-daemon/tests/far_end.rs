@@ -13,15 +13,16 @@ use tend_daemon::{Daemon, compose, tracer};
 use tend_link::{FakePipe, Link, LinkCredential, Pipe, Request, Revision};
 use tend_programs::{Capabilities, FakeProgram};
 use tend_repo::FakeRepo;
+use tend_wire::r#gen::types::ReportsFileInput;
 use tend_wire::r#gen::types::{
     ConversationGlanceStatus, NoInput, SessionsAbortInput, SessionsFilesListInput, SessionsPromptInput as PromptInput,
     SessionsPromptInputDelivery as PromptDelivery, SessionsSpawnInput, SessionsSpawnInputConversation, SessionsTranscriptInput as TranscriptInput,
     StationsConfigureInput,
 };
-use tend_wire::r#gen::{sessions as wire, stations};
+use tend_wire::r#gen::{reports, sessions as wire, stations};
 use tend_wire::next::{
-    GardenId, GardensCreate, Hand, MachineFault, MachineReason, MachinesLinks, NewGarden, ScarfId, SessionId, SessionOf, SessionsSpawnOn, SessionsState,
-    SessionsStorage, SettingChoice, SettingId, SettingsWrite, SpawnOn, StorageLine, StorageSizes, TendiesStart, TendyStart,
+    GardenId, GardensCreate, Hand, MachineFault, MachineReason, MachineReports, MachinesLinks, NewGarden, ReportsKept, ScarfId, SessionId, SessionOf,
+    SessionsSpawnOn, SessionsState, SessionsStorage, SettingChoice, SettingId, SettingsWrite, SpawnOn, StorageLine, StorageSizes, TendiesStart, TendyStart,
 };
 use tend_world::{Bytes, Exit, FakeWorld, Install, MachineId, Output, Script, World};
 
@@ -624,6 +625,32 @@ async fn the_person_reads_each_machines_storage_with_its_sizes_through_home() {
     };
     let machines: Vec<Option<String>> = lines.iter().map(measured).collect();
     assert_eq!(machines, [Some("home".to_owned()), Some("devbox".to_owned())], "each machine's line, its sizes measured there: {lines:?}");
+}
+
+// traces: D10 keep "The person files a report from"
+#[tokio::test]
+async fn the_person_files_a_report_and_reads_every_machines_reports_through_home() {
+    let h = home().await;
+    let input = ReportsFileInput {
+        title: "The board went blank".to_owned(),
+        tried: "Opened Payments".to_owned(),
+        happened: "nothing drew".to_owned(),
+        expected: "the plan grid".to_owned(),
+        evidence: Vec::new(),
+    };
+
+    let receipt = h.person.call::<reports::File>(&input).await.unwrap();
+    let kept = h.person.call::<ReportsKept>(&NoInput {}).await.unwrap();
+
+    assert_eq!((receipt.machine.as_str(), receipt.number.as_u64()), ("home", Some(1)));
+    let titles: Vec<(String, Vec<String>)> = kept
+        .into_iter()
+        .map(|machine| match machine {
+            MachineReports::Read { machine, reports } => (machine, reports.into_iter().map(|report| report.title).collect()),
+            MachineReports::Unread { machine, why } => panic!("{machine} was not read: {why}"),
+        })
+        .collect();
+    assert_eq!(titles, [("home".to_owned(), vec!["The board went blank".to_owned()]), ("devbox".to_owned(), Vec::new())]);
 }
 
 #[tokio::test]

@@ -287,14 +287,29 @@ async fn presence_lists_who_has_a_board_open_until_they_leave() {
     let board = Subject::Agent(s.clone());
     let person = Viewer { hand: Hand::Person };
     let tendy = Viewer { hand: Hand::Session(s) };
+    let at = FakeWorld::START;
 
-    bench.boards.look(&board, person.clone());
-    bench.boards.look(&board, tendy.clone());
-    bench.boards.look(&board, person.clone());
-    bench.boards.look(&Subject::Home, person.clone());
-    assert_eq!(bench.boards.presence(&board), [person.clone(), tendy.clone()]);
+    bench.boards.look(&board, person.clone(), at);
+    bench.boards.look(&board, tendy.clone(), at);
+    bench.boards.look(&board, person.clone(), at);
+    bench.boards.look(&Subject::Home, person.clone(), at);
+    assert_eq!(bench.boards.presence(&board, at), [person.clone(), tendy.clone()]);
 
     bench.boards.leave(&board, &person);
-    assert_eq!(bench.boards.presence(&board), [tendy]);
-    assert_eq!(bench.boards.presence(&Subject::Home), [person]);
+    assert_eq!(bench.boards.presence(&board, at), [tendy]);
+    assert_eq!(bench.boards.presence(&Subject::Home, at), [person]);
+}
+
+#[tokio::test]
+async fn a_look_not_renewed_within_its_time_has_left_the_board() {
+    let bench = Bench::new().await;
+    let person = Viewer { hand: Hand::Person };
+    let at = FakeWorld::START;
+    let later = |secs: u64| at.checked_add(std::time::Duration::from_secs(secs)).unwrap();
+
+    bench.boards.look(&Subject::Home, person.clone(), at);
+    bench.boards.look(&Subject::Home, person.clone(), later(20));
+
+    assert_eq!(bench.boards.presence(&Subject::Home, later(49)), [person], "renewed at 20 s, it lasts to 50 s");
+    assert_eq!(bench.boards.presence(&Subject::Home, later(50)), [], "not renewed, it has left");
 }

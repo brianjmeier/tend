@@ -28,8 +28,8 @@ use tend_wire::r#gen::logs;
 use tend_wire::r#gen::sessions as wire;
 use tend_wire::next::{
     AsksAnswer, AsksUndo, BoardsDrawn, FilesWrite, GardensCreate, GardensEnd, GardensKeepOpen, GardensList, GardensSettings, Hand, Refusal, RefusalKind,
-    ScarfId, SessionsHoldings, SessionsLanded, SessionsRevealed, SessionsSpawnOn, SessionsState, SessionsStorage, SettingsWrite, TendiesList, TendiesStart,
-    UndoOf,
+    ReportsKept, ScarfId, SessionsHoldings, SessionsLanded, SessionsRevealed, SessionsSpawnOn, SessionsState, SessionsStorage, SettingsWrite, TendiesList,
+    TendiesStart, UndoOf,
 };
 use tokio::sync::watch;
 
@@ -89,6 +89,7 @@ impl Served for Forwarded {
                     let undo = serde_json::from_value::<UndoOf>(r.input).map_err(|error| format!("{} takes another input: {error}", AsksUndo::NAME))?;
                     serde_json::to_value(asks.undo(&undo.ask, &by).await).map_err(|error| format!("{} answered what it cannot write: {error}", AsksUndo::NAME))
                 }
+                ReportsKept::NAME => run::<ReportsKept, _>(r.input, |_| async move { Ok(vec![crate::reads::own_reports(&logs, &machine)]) }).await,
                 SessionsStorage::NAME => run::<SessionsStorage, _>(r.input, |_| async move { Ok(vec![crate::reads::own_storage(&here, &disk).await]) }).await,
                 TendiesList::NAME => {
                     serde_json::to_value(tendies.list()).map_err(|error| format!("{} answered what it cannot write: {error}", TendiesList::NAME))

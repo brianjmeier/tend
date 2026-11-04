@@ -63,6 +63,9 @@ pub fn provide(link: &Link, world: &World, drafts: PathBuf) {
     use_context_provider(|| shared.clone() as Rc<dyn Refusals>);
     use_context_provider(|| shared.clone() as Rc<dyn Logs>);
     use_context_provider(|| shared.clone() as Rc<dyn crate::catalog::settings::machines::MachinePresses>);
+    use_context_provider(|| shared.clone() as Rc<dyn crate::presence::Presence>);
+    use_context_provider(|| crate::palette::PalettePorts { filters: shared.clone(), reports: shared.clone() });
+    use_context_provider(|| Signal::new(crate::palette::SavedFilters::default()));
     use_context_provider(|| shared as Rc<dyn SettingWrites>);
     let desk = Desk { link: link.clone(), clock: world.clock.clone(), timers: world.timers.clone() };
     use_context_provider(|| Rc::new(desk) as Rc<dyn DeskFiles>);

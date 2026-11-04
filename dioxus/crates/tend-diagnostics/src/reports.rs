@@ -15,6 +15,7 @@ const FILINGS_KEPT: usize = 25;
 #[serde(rename_all = "camelCase")]
 pub enum Filer {
     Session(SessionId),
+    Person,
     Tend,
 }
 

@@ -189,6 +189,10 @@ impl FilterStore for Boards {
     fn save<'a>(&'a self, _board: &'a Subject, _filter: &'a Filter) -> Call<'a, ()> {
         Box::pin(async { Ok(()) })
     }
+
+    fn read<'a>(&'a self, _board: &'a Subject) -> Call<'a, Option<Filter>> {
+        Box::pin(async { Ok(None) })
+    }
 }
 
 impl Reports for Boards {

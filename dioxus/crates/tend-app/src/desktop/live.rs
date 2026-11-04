@@ -328,6 +328,41 @@ impl Actions for Link {
     }
 }
 
+impl crate::presence::Presence for Link {
+    fn look<'a>(&'a self, board: &'a Subject) -> Call<'a, ()> {
+        Box::pin(async move { self.call::<next::BoardsLook>(&BoardOf { board: board.clone() }).await.map(drop) })
+    }
+}
+
+impl crate::palette::FilterStore for Link {
+    fn save<'a>(&'a self, board: &'a Subject, filter: &'a crate::palette::Filter) -> Call<'a, ()> {
+        Box::pin(async move { self.call::<next::BoardsSaveFilter>(&next::BoardFilter { board: board.clone(), filter: filter.to_wire() }).await.map(drop) })
+    }
+
+    fn read<'a>(&'a self, board: &'a Subject) -> Call<'a, Option<crate::palette::Filter>> {
+        Box::pin(async move {
+            let kept = self.call::<next::BoardsFilter>(&next::FilterOf { board: board.clone() }).await?;
+            Ok(kept.as_ref().map(crate::palette::Filter::of_wire))
+        })
+    }
+}
+
+impl crate::palette::Reports for Link {
+    /// The person's words in the palette are the report's title and what happened; nothing else is asked.
+    fn file<'a>(&'a self, words: &'a str) -> Call<'a, ()> {
+        Box::pin(async move {
+            let input = tend_wire::r#gen::types::ReportsFileInput {
+                title: words.to_owned(),
+                tried: String::new(),
+                happened: words.to_owned(),
+                expected: String::new(),
+                evidence: Vec::new(),
+            };
+            self.call::<tend_wire::r#gen::reports::File>(&input).await.map(drop)
+        })
+    }
+}
+
 impl TendyStarts for Link {
     fn start_tendy<'a>(&'a self, scarf: &'a ScarfId, garden: &'a GardenId) -> Call<'a, ()> {
         Box::pin(async move {

@@ -50,6 +50,26 @@ impl StorageLine {
     }
 }
 
+/// The reports of a problem with Tend one machine keeps, or why it did not answer.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub enum MachineReports {
+    Read { machine: String, reports: Vec<KeptReport> },
+    Unread { machine: String, why: String },
+}
+
+/// One report as D7 keeps it: the build it was first filed on, the failure it folds on, and how
+/// many filings joined it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct KeptReport {
+    pub number: u32,
+    pub title: String,
+    pub build: String,
+    pub fold: Option<String>,
+    pub count: u32,
+}
+
 /// The bytes a machine's sessions and clones take, beside its disk's size; or why they were not
 /// measured.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -549,6 +569,14 @@ procedure!(
 procedure!(
     /// `boards.presence`: whose hands have a board open, in the order they opened it (D21).
     BoardsPresence, "boards.presence", BoardOf, Vec<Hand>
+);
+procedure!(
+    /// `boards.look`: the person has a board open, renewed while it stays open (D21).
+    BoardsLook, "boards.look", BoardOf, Done
+);
+procedure!(
+    /// `reports.kept`: the reports of a problem with Tend this machine and each it links to keep (D7).
+    ReportsKept, "reports.kept", NoInput, Vec<MachineReports>
 );
 procedure!(
     /// `asks.list`: the asks open on this machine whose askers are still here (D27).

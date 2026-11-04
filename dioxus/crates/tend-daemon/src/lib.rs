@@ -53,7 +53,7 @@ use futures::stream::BoxStream;
 use serde_json::Value;
 use tend_admission::Admission;
 use tend_asks::Asks;
-use tend_boards::{BoardView, Boards, Png, Renderer};
+use tend_boards::{BoardView, Boards, Png, Renderer, Viewer};
 use tend_boot::{BootFault, BootParts, Booted, Health, Phases, Revival, boot};
 use tend_comments::Comments;
 use tend_diagnostics::{BuildInfo, Diagnostics, LogEntry, LogKind, ProcessCpu};
@@ -1170,8 +1170,18 @@ fn server(app: &str, served: &Served) -> Server {
     served.handle::<next::TendiesStop, _, _>(&mut server, |c, input| async move { Ok(c.tendies.stop(&input.tendy).await) });
     served.handle_on_host::<next::BoardsDrawn, _, _>(&mut server, reads::agent_of, |c, input| async move { Ok(reads::drawn(&c.boards, &input.board)) });
     served.handle::<next::BoardsPresence, _, _>(&mut server, |c, input| async move {
-        Ok(c.boards.presence(&input.board).into_iter().map(|viewer| viewer.hand).collect())
+        Ok(c.boards.presence(&input.board, c.verbs.w.clock.wall()).into_iter().map(|viewer| viewer.hand).collect())
     });
+    served.handle::<next::BoardsLook, _, _>(&mut server, |c, input| async move {
+        c.boards.look(&input.board, Viewer { hand: Hand::Person }, c.verbs.w.clock.wall());
+        Ok(next::Done::new("looking", true))
+    });
+    served.handle::<tend_wire::r#gen::reports::File, _, _>(&mut server, |c, input| async move {
+        let tend_wire::r#gen::types::ReportsFileInput { title, tried, happened, expected, evidence } = input;
+        let report = tend_diagnostics::Report { by: tend_diagnostics::Filer::Person, title, tried, happened, expected, evidence, calls: Vec::new() };
+        reads::filed(&c.diagnostics, &c.here, report).await
+    });
+    served.handle::<next::ReportsKept, _, _>(&mut server, |c, _| async move { Ok(reads::reports(&c.diagnostics, &c.here, &c.links).await) });
     served.handle::<next::BoardsSaveFilter, _, _>(&mut server, |c, input| async move { reads::done(c.boards.save_filter(&input.board, input.filter).await) });
     served.handle::<next::BoardsFilter, _, _>(&mut server, |c, input| async move { Ok(c.boards.filter(&input.board)) });
     served.handle::<next::BoardsPages, _, _>(&mut server, |c, input| async move { Ok(reads::pages(&c.boards, &input.board)) });
@@ -3049,6 +3059,51 @@ mod tests {
         assert_eq!(refused_as(&other_board), Some(&RefusalKind::Denied), "another garden's board was read: {other_board:?}");
         assert_eq!(refused_as(&other_page), Some(&RefusalKind::Denied), "another garden's conversation was read: {other_page:?}");
         assert!(matches!(refused_as(&none), Some(RefusalKind::Unknown { .. })), "a session no one holds: {none:?}");
+    }
+
+    // traces: D21 keep "An agent reading a board hears who is looking at it"
+    #[tokio::test]
+    async fn an_agent_reading_a_board_hears_the_person_looking_until_the_look_lapses() {
+        let r2 = Composed::new().await;
+        let (mine, beside) = (r2.spawn("mine").await, r2.spawn("beside").await);
+        let me = r2.caller(Hand::Session(mine.clone()));
+        let looking = async || match r2.verbs.act(&me, board_of(&beside)).await {
+            Answer::Done(done) => done.fields()["looking"].clone(),
+            other => panic!("the board was not read: {other:?}"),
+        };
+
+        r2.verbs.boards.look(&tend_wire::next::Subject::Agent(beside.clone()), tend_boards::Viewer { hand: Hand::Person }, r2.fake.world.clock.wall());
+        let open = looking().await;
+        r2.fake.clock.advance(tend_boards::LOOKING_FOR);
+        let lapsed = looking().await;
+
+        assert_eq!(open, serde_json::json!(["the person"]));
+        assert_eq!(lapsed, serde_json::json!([]), "a look not renewed has left");
+    }
+
+    // traces: T17 keep "A session files a report through `reports.file`"
+    #[tokio::test]
+    async fn a_session_files_a_report_that_the_person_reads_with_this_machines_reports() {
+        let r2 = Composed::new().await;
+        let mine = r2.spawn("mine").await;
+        let me = r2.caller(Hand::Session(mine));
+        let report = || SessionCall::Report {
+            title: "Merge did nothing".to_owned(),
+            tried: "Merge on #12".to_owned(),
+            happened: "no answer".to_owned(),
+            expected: "a merge".to_owned(),
+            evidence: Vec::new(),
+        };
+
+        let first = r2.verbs.act(&me, Verb::Session(report())).await;
+        let again = r2.verbs.act(&me, Verb::Session(report())).await;
+        let kept = reads::own_reports(&r2.verbs.diagnostics, &r2.verbs.here);
+
+        let Answer::Done(first) = first else { panic!("the report was not filed: {first:?}") };
+        assert_eq!((first.fields()["filed"].as_u64(), first.fields()["joined"].as_u64()), (Some(1), Some(0)));
+        assert!(matches!(again, Answer::Done(_)), "{again:?}");
+        let tend_wire::next::MachineReports::Read { reports, .. } = kept else { panic!("this machine's reports were not read: {kept:?}") };
+        assert_eq!(reports.iter().map(|report| report.title.as_str()).collect::<Vec<_>>().first(), Some(&"Merge did nothing"));
     }
 
     #[tokio::test]

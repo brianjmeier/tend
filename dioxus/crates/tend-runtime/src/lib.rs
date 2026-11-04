@@ -27,7 +27,7 @@ use tokio::sync::watch;
 
 use crate::automations::{Again, Origin};
 
-pub use host::Chosen;
+pub use host::{Chosen, who};
 pub use runs::RunId;
 pub use tables::{RuleTable, ToolTable};
 

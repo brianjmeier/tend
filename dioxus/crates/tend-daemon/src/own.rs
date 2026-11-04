@@ -4,6 +4,7 @@
 
 use std::path::Path;
 
+use tend_diagnostics::{Filer, Report};
 use tend_files::RelPath;
 use tend_sdk::wire::closest;
 use tend_sdk::{Answer, Caller, Done, Hand, SessionCall, SessionId, SessionLookup, SessionRef, TranscriptPage};
@@ -29,10 +30,23 @@ impl ComposedVerbs {
             },
             SessionCall::RunWorkflow { source, args } => self.start_workflow(caller, session, WorkflowRun { source, args }).await,
             SessionCall::Transcript { session: of, page } => answered(self.page(caller, session, &of, page).await),
-            SessionCall::Board { session: of } => {
-                answered(self.beside(caller, session, &of).map(|of| Done::new("board", self.boards.read(&Subject::Agent(of)).text())))
+            SessionCall::Board { session: of } => answered(self.beside(caller, session, &of).map(|of| self.board_read(of))),
+            SessionCall::Report { title, tried, happened, expected, evidence } => {
+                let report = Report { by: Filer::Session(session.clone()), title, tried, happened, expected, evidence, calls: Vec::new() };
+                answered(
+                    crate::reads::filed(&self.diagnostics, &self.here, report)
+                        .await
+                        .map(|receipt| Done::new("filed", receipt.number).with("title", receipt.title).with("joined", receipt.joined)),
+                )
             }
         }
+    }
+
+    /// A board in words, and who is looking at it now.
+    fn board_read(&self, of: SessionId) -> Done {
+        let board = Subject::Agent(of);
+        let looking: Vec<String> = self.boards.presence(&board, self.w.clock.wall()).iter().map(|viewer| tend_runtime::who(&viewer.hand).to_owned()).collect();
+        Done::new("board", self.boards.read(&board).text()).with("looking", looking)
     }
 
     async fn given(&self, session: &SessionId, path: &Path) -> Result<Done, Refusal> {
