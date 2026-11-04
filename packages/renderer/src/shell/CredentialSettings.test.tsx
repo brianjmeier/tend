@@ -53,6 +53,9 @@ const agentsOf = (initial: AgentPolicyListing, calls: unknown[][], statuses: Age
       calls.push(["status", machine, key])
       return statuses.shift() ?? { state: "pending" }
     },
+    beginProxiedSignIn: async () => { throw new Error("no proxied sign-in here") },
+    completeProxiedSignIn: async () => { throw new Error("no proxied sign-in here") },
+    signOutProxied: async () => {},
   }
 }
 
@@ -211,6 +214,7 @@ const AGENT_HOST: AgentPolicyHost = {
     { program: "claude-code", name: "work", state: "signed-out", exhausted: { window: "five_hour", until: "2026-09-30T14:10:00.000Z" } },
     { program: "codex", name: "personal", state: "signed-in", exhausted: { window: "usage", until: null } },
   ],
+  proxied: [],
 }
 
 test("each machine's sign-in accounts stand under it beside its credentials, per program, with their state and limit", async () => {

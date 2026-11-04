@@ -18,6 +18,8 @@ import type {
   AgentStationRow,
 } from "../../../../packages/protocol/src/agents-wire"
 import { laddersEdited } from "../../../../packages/protocol/src/agents-wire"
+import { proxiedServersEdited } from "../../../../packages/protocol/src/proxied-servers"
+import type { ProxiedMcp } from "../proxied-mcp/proxied-mcp"
 import { bothServeTheRest } from "../../../../packages/protocol/src/decode"
 import { REST_OF_STATIONS, namedStationsOf } from "../../../../packages/tend/src/handoff"
 import type { AgentPolicyRecord, StationRecord, StateDocument } from "../state/state-document"
@@ -136,6 +138,11 @@ const changedPolicy = (current: AgentPolicyRecord, change: AgentPolicyEdit): Age
   if (change.release !== undefined && change.release !== null) next.release = change.release
   if (change.permissions === null) delete next.permissions
   if (change.permissions !== undefined && change.permissions !== null) next.permissions = change.permissions
+  if (change.proxied !== undefined) {
+    const proxied = proxiedServersEdited(current.proxied ?? {}, change.proxied)
+    if (Object.keys(proxied).length === 0) delete next.proxied
+    else next.proxied = proxied
+  }
   return next
 }
 
@@ -172,6 +179,7 @@ export const createAgentSettings = (options: {
   readonly stations: AgentStationsPort
   readonly accounts: AgentAccountsPort
   readonly probes: Pick<AgentProbes, "probeNow" | "nextTryOf">
+  readonly proxied: Pick<ProxiedMcp, "rows">
 }): AgentSettings => {
   const programRowOf = async (
     stationId: string,
@@ -252,6 +260,7 @@ export const createAgentSettings = (options: {
       ...(record.permissions === undefined ? {} : { permissions: record.permissions }),
       stations,
       accounts: await list(),
+      proxied: await options.proxied.rows(),
     }
   }
 

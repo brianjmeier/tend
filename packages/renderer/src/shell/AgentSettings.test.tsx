@@ -56,6 +56,7 @@ const HERE: AgentPolicyHost = {
     { program: "claude-code", name: "work", state: "signed-out", exhausted: { window: "five_hour", until: "2026-09-30T14:10:00.000Z" } },
     { program: "codex", name: "own", state: "own" },
   ],
+  proxied: [],
 }
 
 const daemon = (initial: AgentPolicyListing, options: { readonly statuses?: AgentSignInStatus[]; readonly refusal?: string } = {}) => {
@@ -105,6 +106,19 @@ const daemon = (initial: AgentPolicyListing, options: { readonly statuses?: Agen
     signInStatus: async (machine, key) => {
       calls.push(["status", machine, key])
       return statuses.shift() ?? { state: "pending" }
+    },
+    beginProxiedSignIn: async (machine, server) => {
+      calls.push(["proxied-begin", machine, server])
+      return { key: "k-proxied", url: `https://${server}.example.test/authorize` }
+    },
+    completeProxiedSignIn: async (machine, key, landing) => {
+      calls.push(["proxied-complete", machine, key, landing])
+      hostsWith((host) => ({ ...host, proxied: host.proxied.map((row) => ({ ...row, signedIn: true })) }))
+      return { ...listing.hosts[0]!.proxied[0]!, signedIn: true }
+    },
+    signOutProxied: async (machine, server) => {
+      calls.push(["proxied-sign-out", machine, server])
+      hostsWith((host) => ({ ...host, proxied: host.proxied.map((row) => ({ ...row, signedIn: false })) }))
     },
   }
   const configureStationDefaults = async (stationId: string, change: TendStationDefaultsChange) => {
@@ -735,4 +749,27 @@ test("a pi choice on the chatgpt subscription offers only its openai-codex model
   await waitFor(() => expect(configured(calls)).toEqual([
     { machine: "brian@dev-brian", default: { program: "pi", account: "chatgpt", model: { provider: "openai-codex", modelId: "gpt-6.1-sol" } } },
   ]))
+})
+
+test("a proxied MCP server says whether it is signed in, and its Sign in press takes the address the sign-in landed on", async () => {
+  const signedOut = { name: "honeycomb", url: "https://mcp.honeycomb.io/mcp", pinned: [], signedIn: false }
+  const { client, calls } = daemon({ hosts: [{ ...HERE, proxied: [signedOut] }], unreachable: [] })
+  const view = render(<AgentSettings client={client} />)
+  const host = await view.findByRole("region", { name: "brian@dev-brian" })
+  const row = await waitFor(() => host.querySelector('[data-proxied-server="honeycomb"]') as HTMLElement)
+  expect(row.dataset.proxiedSignedIn).toBe("no")
+  expect(within(row).getByText("signed out")).toBeDefined()
+
+  fireEvent.click(within(row).getByRole("button", { name: "Sign in" }))
+  const landing = (await within(row).findByLabelText("Address the sign-in page landed on")) as HTMLInputElement
+  expect(landing.type).toBe("password")
+  expect(within(row).getByRole("link", { name: /Open the sign-in page/ }).getAttribute("href")).toBe("https://honeycomb.example.test/authorize")
+  fireEvent.input(landing, { target: { value: "http://127.0.0.1:7253/tend/proxied-mcp/signed-in?code=c-1&state=s" } })
+  fireEvent.keyDown(landing, { key: "Enter" })
+  await waitFor(() => expect(calls).toContainEqual(["proxied-complete", "brian@dev-brian", "k-proxied", "http://127.0.0.1:7253/tend/proxied-mcp/signed-in?code=c-1&state=s"]))
+  await waitFor(() => expect((view.container.querySelector('[data-proxied-server="honeycomb"]') as HTMLElement).dataset.proxiedSignedIn).toBe("yes"))
+  expect(calls).toContainEqual(["proxied-begin", "brian@dev-brian", "honeycomb"])
+
+  fireEvent.click(within(view.container.querySelector('[data-proxied-server="honeycomb"]') as HTMLElement).getByRole("button", { name: "Sign out" }))
+  await waitFor(() => expect((view.container.querySelector('[data-proxied-server="honeycomb"]') as HTMLElement).dataset.proxiedSignedIn).toBe("no"))
 })

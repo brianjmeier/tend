@@ -2779,7 +2779,7 @@ describe("Settings › Agents procedures", () => {
     const procedures = buildProcedures({
       sessions: world.sessions,
       sessionFiles: createSessionFiles({ io: nodeSessionFilesIo, folderOf: launchedFolderOf(world.sessions, process.cwd()) }),
-      agents: createAgentSettings({ machine: "brian@dev-brian", writer: world.writer, stations: workerStations, accounts, probes: options.probes ?? NO_PROBES }),
+      agents: createAgentSettings({ machine: "brian@dev-brian", writer: world.writer, stations: workerStations, accounts, probes: options.probes ?? NO_PROBES, proxied: { rows: async () => [] } }),
       drawStation: async () => {},
       actionTools: () => [],
       agentToolInputs: world.sessions.toolSurfaceOf,
@@ -2866,6 +2866,7 @@ describe("Settings › Agents procedures", () => {
           { program: "claude-code", name: "own", state: "own", availability: [] },
           { program: "claude-code", name: "work", state: "signed-out", availability: [], exhausted: { window: "five_hour", until: "2026-09-30T14:10:00.000Z" } },
         ],
+        proxied: [],
       }],
       unreachable: [],
     })
@@ -2980,7 +2981,7 @@ describe("Settings › Agents procedures", () => {
 
   test("agents.configure refuses a change it cannot read", async () => {
     const { writer, procedures } = await openAgentsWorld()
-    await expect(procedures["agents.configure"]!({ machine: "brian@dev-brian" })).rejects.toThrow("agents.configure takes a default, ladders, a handoff, a release or permissions.")
+    await expect(procedures["agents.configure"]!({ machine: "brian@dev-brian" })).rejects.toThrow("agents.configure takes a default, ladders, a handoff, a release, permissions or proxied servers.")
     await expect(procedures["agents.configure"]!({ machine: "brian@dev-brian", release: { afterIdleMinutes: 0 } })).rejects.toThrow(/afterIdleMinutes must be a whole number of minutes from 1 to 1440/)
     await expect(procedures["agents.configure"]!({ machine: "brian@dev-brian", release: { afterIdleMinutes: 15, soon: true } })).rejects.toThrow(/takes only afterIdleMinutes/)
     await expect(procedures["agents.configure"]!({ machine: "brian@dev-brian", default: { effort: "high" } })).rejects.toThrow("default.program must be a non-empty string.")

@@ -112,6 +112,10 @@ import { openStateWriter, prepareStateDirectory } from "../state/state-writer"
 import { migratePreRenameLayout, stationsRootAfterRename } from "../state/station-layout-migration"
 import { relayUrlForStateDirectory, usableRelayOrigin } from "../phone/relay-url"
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
+import { pinnedToolsOf } from "../../../../packages/protocol/src/proxied-servers"
+import { createProxiedMcp, PROXIED_REDIRECT_URL } from "../proxied-mcp/proxied-mcp"
+import { createProxiedProcedures } from "../proxied-mcp/proxied-procedures"
+import { openMacKeychain, openSecretFiles, runSecurity } from "../proxied-mcp/secret-store"
 import { decodeReportListing } from "../../../../packages/protocol/src/reports-wire"
 import { openReports, reportSessionOf } from "../reports/reports"
 import { createLogGroups } from "../diagnostics/log-groups"
@@ -814,7 +818,22 @@ const boot = bootDaemonWithRollback({
     const pageFilters = await openPageFilters({ path: join(stateDirectory, "page-filters.json"), files: nodePageFiltersFiles, scope: runtime.scope("services") })
     runtime.own(() => pageFilters.close(), "services")
     const traces = createTraceCapture({ scope: runtime.scope("services") })
+    const proxiedMcp = createProxiedMcp({
+      machine: machineId,
+      servers: () => writer.current().agents?.proxied ?? {},
+      secrets: process.platform === "darwin" ? openMacKeychain(runSecurity) : openSecretFiles(join(stateDirectory, "proxied-mcp")),
+      fetch: (input, init) => fetch(input, init),
+      randomKey: () => crypto.randomUUID(),
+      redirectUrl: PROXIED_REDIRECT_URL,
+      clientVersion: TEND_BUILD_ID,
+    })
+    const proxied = createProxiedProcedures({
+      proxied: proxiedMcp,
+      sessions,
+      pinned: () => pinnedToolsOf(writer.current().agents?.proxied ?? {}),
+    })
     const agents = createAgentSettings({
+      proxied: proxiedMcp,
       machine: machineId,
       writer,
       stations: {
@@ -856,6 +875,7 @@ const boot = bootDaemonWithRollback({
       agentToolInputs,
       savedPrograms: { isolate, clock: realClock, report: daemonReport },
       agents,
+      proxied,
       diagnostics: { logPath: daemonLog.path, traces: () => traces.read() },
       loadStation: input => {
         if (!stationLoads) return Promise.reject(new Error("Remote station loading is not supported yet."))
@@ -1031,6 +1051,7 @@ const boot = bootDaemonWithRollback({
       resolveStartingAgent: (token) => sessions.resolveStartingAgent(token),
       resolveProcedure:
         routedProcedures?.resolveProcedure ?? localActionResolver,
+      proxiedProcedure: proxied.resolve,
     })
     await socketEndpoint.capture()
     stamp("server listening")

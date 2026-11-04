@@ -5,6 +5,7 @@ import { decodeAgentChoice as decodeAgentChoiceOf, decodeAgentOverride as decode
 import { CONVERSATION_PROGRAM_STATES, type ConversationProgramState } from "./wire-vocabulary"
 import type { AgentChoice, AgentLadder, AgentOverride, AgentPermissions, AgentRelease } from "../../tend/src/index"
 import type { CredentialAvailability } from "../../tend/src/program-accounts"
+import { decodeProxiedServerRow, type ProxiedServer, type ProxiedServerRow } from "./proxied-servers"
 
 export type AgentAccountState = "own" | "tag" | "signed-in" | "signed-out" | "unknown"
 
@@ -73,6 +74,7 @@ export type AgentPolicyHost = AgentHost & {
   readonly permissions?: AgentPermissions
   readonly stations: readonly AgentStationRow[]
   readonly accounts: readonly AgentAccountRow[]
+  readonly proxied: readonly ProxiedServerRow[]
 }
 
 export type MachineUnreachable = { readonly machineId: string; readonly detail: string }
@@ -95,6 +97,8 @@ export type AgentPolicyEdit = {
   readonly handoff?: string | null
   readonly release?: AgentRelease | null
   readonly permissions?: AgentPermissions | null
+  /** By server name: the proxied MCP server written whole, or null to remove it. */
+  readonly proxied?: Readonly<Record<string, ProxiedServer | null>>
 }
 
 /** The ladders after an edit: each one it names written whole, or removed. */
@@ -266,6 +270,7 @@ const policyHostOf = (value: unknown): AgentPolicyHost => {
     ...optional(host, "permissions", (value, where) => decodeAgentPermissions(value, where, refuse)),
     stations,
     accounts: listOf(host.accounts, accountOf),
+    proxied: host.proxied === undefined ? [] : listOf(host.proxied, (row) => decodeProxiedServerRow(row, "proxied", refuse)),
   }
 }
 

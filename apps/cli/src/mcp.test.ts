@@ -24,6 +24,10 @@ import { createUpdateLine } from "../../daemon/src/transport/update-status"
 import type { ActionTool } from "../../daemon/src/stations/station-hosting"
 import { NO_ATTACHMENTS, TEST_LAUNCH_ENVIRONMENT } from "../../daemon/src/test-support/launch-environment"
 import { hostedAgentToolInputs } from "../../daemon/src/sessions/agent-tool-inputs"
+import { createProxiedMcp } from "../../daemon/src/proxied-mcp/proxied-mcp"
+import { createProxiedProcedures } from "../../daemon/src/proxied-mcp/proxied-procedures"
+import { fakeOAuthMcpServer, memorySecrets } from "../../daemon/src/test-support/fake-oauth-mcp-server"
+import { PROXIED_TOOLS_GRANT } from "../../../packages/tend/src/proxied"
 
 const TOKEN = "0123456789abcdef0123456789abcdef"
 const ROTATED = "fedcba9876543210fedcba9876543210"
@@ -142,7 +146,7 @@ describe("tend mcp", () => {
   })
 
 
-  const daemon = async (options: { grants?: { resources: string[]; operations: string[] }[]; mainThread?: MainThreadWatch } = {}) => {
+  const daemon = async (options: { grants?: { resources: string[]; operations: string[] }[]; mainThread?: MainThreadWatch; proxiedRemote?: ReturnType<typeof fakeOAuthMcpServer> } = {}) => {
     const directory = await mkdtemp(join(tmpdir(), "tend-mcp-"))
     const socketPath = join(directory, "tend.sock")
     const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory, now: () => Date.now() })
@@ -176,6 +180,17 @@ describe("tend mcp", () => {
     let activations = 0
     const agentToolInputs = hostedAgentToolInputs(sessions.toolSurfaceOf, () => String(activations))
     const actionsOf = (stationId: string): ActionTool[] => offered[stationId]!.map((action) => actionOf(stationId, action))
+    const secrets = memorySecrets()
+    const proxiedMcp = options.proxiedRemote === undefined ? undefined : createProxiedMcp({
+      machine: "local",
+      servers: () => writer.current().agents?.proxied ?? {},
+      secrets: secrets.store,
+      fetch: options.proxiedRemote.fetch,
+      randomKey: () => crypto.randomUUID(),
+      redirectUrl: "http://127.0.0.1:7253/tend/proxied-mcp/signed-in",
+      clientVersion: "test",
+    })
+    const proxied = proxiedMcp === undefined ? undefined : createProxiedProcedures({ proxied: proxiedMcp, sessions, pinned: () => [] })
     const server = await startDaemonServer({ attachmentBackend: NO_ATTACHMENTS,
       clock: realClock, randomId: () => crypto.randomUUID(),
       scope: runtime.scope("services"),
@@ -185,7 +200,9 @@ describe("tend mcp", () => {
       subscribeRelists: sessions.subscribeRelists,
       agentToolInputs,
       ...(options.mainThread === undefined ? {} : { mainThread: options.mainThread }),
+      ...(proxied === undefined ? {} : { proxiedProcedure: proxied.resolve }),
       procedures: buildProcedures({
+        ...(proxied === undefined ? {} : { proxied }),
         sessions,
         sessionFiles: createSessionFiles({ io: nodeSessionFilesIo, folderOf: launchedFolderOf(sessions, process.cwd()) }),
         agentToolInputs,
@@ -229,7 +246,7 @@ describe("tend mcp", () => {
       activations += 1
       await reloadWorkers()
     }
-    return { socketPath, moveTo, rotate, reloadWorkersOffering, reloadWorkersInput, grantStore, writer, sessions }
+    return { socketPath, moveTo, rotate, reloadWorkersOffering, reloadWorkersInput, grantStore, writer, sessions, proxiedMcp, secrets }
   }
 
 
@@ -951,5 +968,44 @@ describe("tend mcp", () => {
     expect(served.stderr()).toContain("The Tend session credential is invalid.")
     const called = await client.request("tools/call", { name: "sessions.messages", arguments: {} })
     expect(called.result).toEqual({ content: [{ type: "text", text: "The Tend session credential is invalid." }], structuredContent: { refused: "The Tend session credential is invalid.", code: null }, isError: true })
+  })
+
+  test("a proxied tool is found by search and called end to end through the CLI's MCP server, and its token never crosses the wire", async () => {
+    const remote = fakeOAuthMcpServer({ origin: "https://honeycomb.test", tools: [{
+      name: "run_query",
+      description: "Run a Honeycomb query over a dataset.",
+      inputSchema: { type: "object", properties: { dataset: { type: "string" } }, required: ["dataset"] },
+      answer: (args) => ({ content: [{ type: "text", text: `rows of ${String(args.dataset)}` }] }),
+    }] })
+    const { socketPath, writer, proxiedMcp, secrets } = await daemon({ proxiedRemote: remote, grants: [{ ...PROXIED_TOOLS_GRANT, operations: [...PROXIED_TOOLS_GRANT.operations], resources: [...PROXIED_TOOLS_GRANT.resources] }] })
+    await writer.write((document) => ({ ...document, agents: { ...document.agents, proxied: { honeycomb: { url: remote.mcpUrl, pinned: [] } } } }))
+    const started = await proxiedMcp!.beginSignIn("honeycomb")
+    await proxiedMcp!.completeSignIn(started.key, remote.approve(started.url))
+
+    const wire: string[] = []
+    const { client } = serve(socketPath, { TEND_SOCKET: socketPath, TEND_SESSION_TOKEN: TOKEN }, async (input, init) => {
+      if (typeof init.body === "string") wire.push(init.body)
+      const response = await fetch(input, init)
+      if (new URL(String(input)).pathname.startsWith("/v1/rpc/")) wire.push(await response.clone().text())
+      return response
+    })
+    await client.request("initialize", { protocolVersion: LEGACY, capabilities: {}, clientInfo: { name: "probe", version: "1" } })
+    await client.notify("notifications/initialized", {})
+    const listed = await client.request("tools/list", {})
+    const names = (listed.result?.tools as { name: string }[]).map((tool) => tool.name)
+    expect(names).toContain("proxied.search")
+    expect(names).toContain("proxied.describe")
+    expect(names).not.toContain("honeycomb.run_query")
+
+    const found = await client.request("tools/call", { name: "proxied.search", arguments: { query: "query" } })
+    expect(found.result?.structuredContent).toEqual({ tools: [{ name: "honeycomb.run_query", description: "Run a Honeycomb query over a dataset." }], unavailable: [] })
+    const called = await client.request("tools/call", { name: "honeycomb.run_query", arguments: { dataset: "prod" } })
+    expect(called.result).toEqual({ content: [{ type: "text", text: "rows of prod" }] })
+
+    const kept = JSON.parse(secrets.kept.get("local/honeycomb")!) as { tokens: { access_token: string; refresh_token: string } }
+    const seen = JSON.stringify([wire, listed, found, called])
+    expect(wire.length).toBeGreaterThan(0)
+    expect(seen).not.toContain(kept.tokens.access_token)
+    expect(seen).not.toContain(kept.tokens.refresh_token)
   })
 })

@@ -1209,6 +1209,31 @@ operations. Agents use this MCP connection for Tend operations. The standalone
 shell interface remains a person and development tool (`docs/cli.md`); it is
 not installed as an agent tool surface.
 
+**Proxied MCP servers.** The daemon owns one MCP client,
+`apps/daemon/src/proxied-mcp/`, for the remote Streamable-HTTP servers the
+person chooses once per machine in the agent policy
+(`agents.configure { proxied: { <name>: { url, pinned? } } }`). It signs in
+to each with the MCP SDK's OAuth flow (discovery, dynamic client
+registration, PKCE, refresh) and keeps each server's tokens behind an
+injected secret store on that machine: the macOS Keychain, or 0600 files
+under the daemon's state directory elsewhere, keyed by machine and server.
+A token never reaches a session, a transcript, the policy read, a log or the
+wire. Settings › Agents shows each server signed in or out with a Sign in
+press: the browser opens the server's page, and the person pastes the
+address it landed on back into Settings, on the Mac or for a devbox alike
+(`proxied.signIn.begin` / `.complete`, routed by machine). Through the one
+Tend MCP server a session reaches proxied tools named `<server>.<tool>`; its
+tools/list carries only `proxied.search` and `proxied.describe` plus the
+tools the policy or its station pins, so a large catalogue never floods it.
+A station grants the capability as `proxied.call` (`PROXIED_TOOLS_GRANT`,
+on `@tool` for every proxied tool, or on one `<server>.<tool>` name, which
+pins it). A call passes the grant, the permission gate as a Tend call named
+`proxied.call` with the session and tool, and the grant journal, then goes
+out with the daemon's token; the server's result comes back unchanged. A
+signed-out or silent server answers a refusal naming the Settings press.
+The decision is
+[Tend holds proxied MCP tokens per machine](adr/2026-11-04-tend-holds-proxied-mcp-tokens-per-machine.md).
+
 ## 5. Terminal adapters on each hosting machine: private wrappers and cleanup
 
 When a launch carries environment values, both shipped adapters spawn through

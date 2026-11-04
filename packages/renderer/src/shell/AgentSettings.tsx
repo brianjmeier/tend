@@ -26,6 +26,7 @@ import { REFUSAL_RETURNS, REST_OF_STATIONS, WARNING_MOVES, namedStationsOf, refu
 import { ModelMenu } from "../sessions/model-menu"
 import { modelsFromInfo } from "../sessions/use-chat"
 import { accountWordsOf, FIRST_ACCOUNT_WORDS, shownAccountsOf } from "./AccountSettings"
+import { ProxiedServerSettings } from "./ProxiedServerSettings"
 import { isHomeProgram, subscriptionOf } from "../../../tend/src/program-accounts"
 
 const NOTHING_LISTED: AgentPolicyListing = { hosts: [], unreachable: [] }
@@ -594,6 +595,7 @@ export function AgentSettings({
             </span>
           </div>
           {policySection(host)}
+          <ProxiedServerSettings machine={host.machine} servers={host.proxied} agents={client.agents} {...(phone === undefined ? {} : { phone })} onChanged={() => void read()} />
           {host.stations.length === 0 ? <p className={note}>No station here runs an agent.</p> : null}
           {host.stations.map((station) => stationRow(host, station))}
         </section>

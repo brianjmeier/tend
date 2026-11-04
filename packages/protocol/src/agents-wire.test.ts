@@ -30,6 +30,7 @@ test("a policy listing keeps each host's policy, stations and accounts, and noth
         { program: "claude-code", name: "work", state: "signed-in", home: "/x", exhausted: { window: "five_hour", until: "2026-09-30T14:10:00.000Z" } },
         { program: "pi", name: "own", state: "own", exhausted: { window: "usage", until: null } },
       ],
+      proxied: [{ name: "honeycomb", url: "https://mcp.honeycomb.io/mcp", pinned: ["run_query"], signedIn: true, token: "leak" }],
     }],
     unreachable: [{ machineId: "brian@laptop", detail: "The machine \"brian@laptop\" is unreachable.", extra: 1 }],
   })
@@ -54,6 +55,7 @@ test("a policy listing keeps each host's policy, stations and accounts, and noth
         { program: "claude-code", name: "work", state: "signed-in", exhausted: { window: "five_hour", until: "2026-09-30T14:10:00.000Z" } },
         { program: "pi", name: "own", state: "own", exhausted: { window: "usage", until: null } },
       ],
+      proxied: [{ name: "honeycomb", url: "https://mcp.honeycomb.io/mcp", pinned: ["run_query"], signedIn: true }],
     }],
     unreachable: [{ machineId: "brian@laptop", detail: "The machine \"brian@laptop\" is unreachable." }],
   })

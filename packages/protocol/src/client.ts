@@ -1,4 +1,5 @@
 
+import type { ProxiedServerRow, ProxiedSignInStarted } from "./proxied-servers"
 import type { StoredFilter } from "./page-filters"
 import type { DownloadListing, DownloadRecord } from "./given-files"
 import type { OpenAsksListing } from "./open-asks-wire"
@@ -632,6 +633,9 @@ export interface TendAgentsPort {
   readonly beginSignIn: (machine: string, program: string, name: string) => Promise<AgentSignInStarted>
   readonly completeSignIn: (machine: string, key: string, code: string) => Promise<AgentSignInStatus>
   readonly signInStatus: (machine: string, key: string) => Promise<AgentSignInStatus>
+  readonly beginProxiedSignIn: (machine: string, server: string) => Promise<ProxiedSignInStarted>
+  readonly completeProxiedSignIn: (machine: string, key: string, landing: string) => Promise<ProxiedServerRow>
+  readonly signOutProxied: (machine: string, server: string) => Promise<void>
 }
 
 export interface TendStation {
@@ -895,6 +899,9 @@ const agentsUnavailable: TendAgentsPort = {
   beginSignIn: noDaemon,
   completeSignIn: noDaemon,
   signInStatus: noDaemon,
+  beginProxiedSignIn: noDaemon,
+  completeProxiedSignIn: noDaemon,
+  signOutProxied: noDaemon,
 }
 
 const gatewayUnavailable: TendGatewayPort = {

@@ -1087,7 +1087,7 @@ test("Settings › Agents renders the daemon's agent policy view and Credentials
       listCredentials: async () => ({ hosts: [{ machine: "local", local: true, credentials: [] }], unreachable: [] }),
       agents: {
         policy: async () => ({
-          hosts: [{ machine: "local", local: true, ladders: {}, handoff: "compact-on-target", accounts: [{ program: "pi", name: "own", state: "own" }], stations: [{
+          hosts: [{ machine: "local", local: true, ladders: {}, handoff: "compact-on-target", accounts: [{ program: "pi", name: "own", state: "own" }], proxied: [], stations: [{
             stationId: "workers", title: "Workers", declared: "pi", effective: { program: "pi" },
             programs: [{ id: "pi", label: "Pi", state: "installed", available: true, catalog: null }],
             pinnable: [],
@@ -1103,6 +1103,9 @@ test("Settings › Agents renders the daemon's agent policy view and Credentials
         beginSignIn: async () => ({ key: "k", url: "https://example.com" }),
         completeSignIn: async () => ({ state: "signed-in" }),
         signInStatus: async () => ({ state: "pending" }),
+        beginProxiedSignIn: async () => ({ key: "k", url: "https://example.com" }),
+        completeProxiedSignIn: async () => { throw new Error("no proxied sign-in here") },
+        signOutProxied: async () => {},
       },
     },
   )

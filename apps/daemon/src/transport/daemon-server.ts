@@ -273,6 +273,8 @@ export const startDaemonServer = async (options: {
   views?: ViewStore
   gatewayViews?: ViewStore
   resolveProcedure?: (name: string) => Procedure | undefined
+  /** A `<server>.<tool>` name reaching a proxied MCP server, for sessions and the person alike. */
+  proxiedProcedure?: (name: string) => Procedure | undefined
   conversations?: {
     subscribe(
       id: string,
@@ -441,6 +443,7 @@ export const startDaemonServer = async (options: {
     if (name === "tools" || name === "permissions.judge" || agentDirectProcedures.has(name)) {
       return true
     }
+    if (options.proxiedProcedure?.(name) !== undefined) return true
     const segments = name.split(".")
     return (
       segments.length === 3 &&
@@ -1031,7 +1034,7 @@ export const startDaemonServer = async (options: {
       trace?.stage("authorization", "ok", { caller: callerKind(caller) })
       const procedure = Object.hasOwn(procedures, name)
         ? procedures[name]
-        : options.resolveProcedure?.(name)
+        : options.proxiedProcedure?.(name) ?? options.resolveProcedure?.(name)
       if (procedure === undefined) {
         return errorResponse(`The procedure "${name}" does not exist.`)
       }
@@ -1123,7 +1126,7 @@ export const startDaemonServer = async (options: {
     trace?.stage("authorization", "ok", { caller: callerKind(caller) })
     const procedure = Object.hasOwn(procedures, name)
       ? procedures[name]
-      : options.resolveProcedure?.(name)
+      : options.proxiedProcedure?.(name) ?? options.resolveProcedure?.(name)
     if (procedure === undefined) {
       return errorResponse(`The procedure "${name}" does not exist.`)
     }

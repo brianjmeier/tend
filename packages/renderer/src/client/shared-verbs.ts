@@ -1,4 +1,6 @@
 
+import { decodeProxiedServerRow, decodeProxiedSignInStarted } from "../../../protocol/src/proxied-servers"
+
 import { decodeOpenAsksListing, OPEN_ASKS_PROCEDURE } from "../../../protocol/src/open-asks-wire"
 import { decodeDeleteArchivedReceipt } from "../../../protocol/src/archive-delete-wire"
 import { decodeAskOpened } from "../../../protocol/src/session-ask"
@@ -462,6 +464,10 @@ export interface ProcedurePorts {
   readonly agents: TendClientPort["agents"]
 }
 
+const refuseProxiedAnswer = (detail: string): never => {
+  throw new Error(`The proxied sign-in answer was refused: ${detail}.`)
+}
+
 export const wireVerbs = (call: ProcedureCall, rideOut: RideOut): ProcedurePorts => {
   const act = (name: string, body: object): Promise<unknown> =>
     rideOut((invocationId) => call(name, { ...body, invocationId }))
@@ -521,6 +527,13 @@ export const wireVerbs = (call: ProcedureCall, rideOut: RideOut): ProcedurePorts
         decodeAgentSignInStatus(await call("accounts.signIn.complete", { machine, key, code })),
       signInStatus: async (machine, key) =>
         decodeAgentSignInStatus(await call("accounts.signIn.status", { machine, key })),
+      beginProxiedSignIn: async (machine, server) =>
+        decodeProxiedSignInStarted(await call("proxied.signIn.begin", { machine, server }), refuseProxiedAnswer),
+      completeProxiedSignIn: async (machine, key, landing) =>
+        decodeProxiedServerRow(await call("proxied.signIn.complete", { machine, key, landing }), "server", refuseProxiedAnswer),
+      signOutProxied: async (machine, server) => {
+        await call("proxied.signOut", { machine, server })
+      },
     },
     patchBoard: async (input: BoardPatchInput) => {
       await call("board.patch", input)

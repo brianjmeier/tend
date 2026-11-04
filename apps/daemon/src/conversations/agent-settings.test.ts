@@ -25,6 +25,7 @@ const settingsOver = (start: StateDocument, options: { readonly probed?: Probed[
       probeNow: async (probe) => { options.probed?.push(probe); return "answered" },
       nextTryOf: () => options.nextTry,
     },
+    proxied: { rows: async () => [] },
     stations: {
       stationAgents: ({ stationId }) => stationAgentsOf(stationId, { id: "pi" }, [{ id: "pi" }], undefined, ALLOW_EVERYTHING),
       stationPrograms: unavailable,

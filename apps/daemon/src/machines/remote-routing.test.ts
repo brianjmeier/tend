@@ -81,6 +81,7 @@ const localPolicyHost = {
   handoff: "compact-on-target",
   stations: [],
   accounts: [{ program: "claude-code", name: "own", state: "own" }],
+  proxied: [],
 }
 
 const openAskSession = (id: string, displayName: string, question: string) => ({
@@ -3552,6 +3553,7 @@ test("agents.policy gathers every host's policy and names the machine it cannot 
           { stationId: "prs", title: "PRs", declared: "codex", programs: [], pinnable: ["night"] },
         ],
         accounts: [{ program: "codex", name: "work", state: "signed-in", exhausted: { window: "seven_day", until: "2026-10-01T00:00:00.000Z" } }],
+        proxied: [],
       },
     ],
     unreachable: [{ machineId: unreachableMachineId, detail: `The machine "${unreachableMachineId}" is unreachable.` }],

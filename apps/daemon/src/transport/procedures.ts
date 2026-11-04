@@ -86,6 +86,8 @@ import { decodePageName, decodeStoredFilter } from "../../../../packages/protoco
 import type { PageFilters } from "../state/page-filters"
 import { askAnswerSourceOf } from "../../../../packages/protocol/src/session-ask"
 import { CREDENTIAL_CANNOT_REACH } from "../../../../packages/protocol/src/station-refusals"
+import { decodeProxiedServersEdit } from "../../../../packages/protocol/src/proxied-servers"
+import type { ProxiedProcedures } from "../proxied-mcp/proxied-procedures"
 import { isRearmRequest, REARM_REQUESTS, type RearmRequest } from "../../../../packages/protocol/src/connection-state"
 import type { UpdateLine } from "./update-status"
 import type { Reports } from "../reports/reports"
@@ -402,6 +404,8 @@ const expectOnly = (
 
 const refuseProcedure = (detail: string): never => speakably(`${detail}.`)
 
+const ACTIONS_NAMESPACE = "actions"
+
 const captureHolderOf = (body: Record<string, unknown>, procedure: string): BoardHolder => {
   const holder = boardHolderIn({ session: body.session, station: body.station })
   if (holder === undefined) speakably(`${procedure} names the board's holder by exactly one of "session" or "station".`)
@@ -574,6 +578,7 @@ export const buildProcedures = (options: {
     enter(input: { readonly name: string; readonly value: unknown }): Promise<void>
   }
   agents?: AgentSettings
+  proxied?: ProxiedProcedures
   remoteHosting?: RemoteHostingController
   connections?: { rearm(reason: RearmRequest): void }
   updates?: { commit(lease: string): void }
@@ -1075,6 +1080,8 @@ export const buildProcedures = (options: {
   }
 
   const procedures = Object.create(null) as Record<string, Procedure>
+  const proceduresNamespaced = (name: string): boolean =>
+    [ACTIONS_NAMESPACE, ...Object.keys(procedures)].some((procedure) => procedure.split(".")[0]!.toLowerCase() === name.toLowerCase())
   for (const definition of TEND_TOOL_DEFINITIONS) {
     const implementation = calls[definition.name]
     procedures[definition.name] = async (input, execution) => {
@@ -1249,7 +1256,7 @@ export const buildProcedures = (options: {
     if (caller?.kind === "agent") {
       if ("forwarded" in caller) speakably(CREDENTIAL_CANNOT_REACH)
       const inputs = options.agentToolInputs(caller.sessionId)
-      const key = inputs === undefined ? undefined : `${caller.stationId}\n${inputs}`
+      const key = inputs === undefined ? undefined : `${caller.stationId}\n${inputs}\n${options.proxied?.listingKey() ?? ""}`
       const held = agentCatalogues.get(caller.sessionId)
       const catalogue = key !== undefined && held?.key === key ? held : await (async () => {
         countLoad("catalogue builds")
@@ -1383,11 +1390,12 @@ export const buildProcedures = (options: {
     })
     const declaredActions = options.actionTools({ kind: "agent", stationId: holder })
     const discoveredActions = projectAgentActionTools(declaredActions, grants)
+    const proxiedTools = await options.proxied?.catalogue(grants) ?? []
     return {
       holder,
       declared: declaredActions.map(({ name }) => name),
       discovered: discoveredActions.map(({ name }) => name),
-      answer: Object.freeze({ tools: Object.freeze([...discoveredAgentTools, ...discoveredActions]) }),
+      answer: Object.freeze({ tools: Object.freeze([...discoveredAgentTools, ...discoveredActions, ...proxiedTools]) }),
     }
   }
   Object.assign(procedures, {
@@ -1604,10 +1612,14 @@ export const buildProcedures = (options: {
     },
     "agents.configure": async (input, execution) => {
       requireUser(execution)
-      const body = expectOnly(input, "agents.configure", ["machine", "default", "ladders", "handoff", "release", "permissions"])
+      const body = expectOnly(input, "agents.configure", ["machine", "default", "ladders", "handoff", "release", "permissions", "proxied"])
       const machine = expectString(body.machine, "agents.configure machine")
       if (Object.keys(body).length === 1) {
-        speakably("agents.configure takes a default, ladders, a handoff, a release or permissions.")
+        speakably("agents.configure takes a default, ladders, a handoff, a release, permissions or proxied servers.")
+      }
+      const proxied = body.proxied === undefined ? undefined : decodeProxiedServersEdit(body.proxied, "proxied", refuseProcedure)
+      for (const name of Object.keys(proxied ?? {})) {
+        if (proceduresNamespaced(name)) speakably(`The proxied MCP server cannot be named "${name}": Tend's own tools use that name.`)
       }
       const agents = requireAgents()
       if (machine !== agents.machine) speakably(`This daemon keeps the agent policy of ${agents.machine}, not ${machine}.`)
@@ -1618,6 +1630,7 @@ export const buildProcedures = (options: {
         ...(body.handoff === undefined ? {} : { handoff: nullOr(body.handoff, (handoff) => expectString(handoff, "handoff")) }),
         ...(body.release === undefined ? {} : { release: nullOr(body.release, (release) => decodeAgentRelease(release, "release", refuseProcedure)) }),
         ...(body.permissions === undefined ? {} : { permissions: nullOr(body.permissions, (permissions) => decodeAgentPermissions(permissions, "permissions", refuseProcedure)) }),
+        ...(proxied === undefined ? {} : { proxied }),
       })
       return { hosts: [{ machine: agents.machine, local: true }], unreachable: [] }
     },
@@ -1779,5 +1792,6 @@ export const buildProcedures = (options: {
       return options.remoteHosting.activate(decoded)
     },
   } satisfies Record<string, Procedure>)
+  Object.assign(procedures, options.proxied?.procedures ?? {})
   return procedures
 }

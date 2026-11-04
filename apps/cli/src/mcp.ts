@@ -1,10 +1,11 @@
 
 
-import { McpServer, ProtocolError, ProtocolErrorCode, type Transport } from "@modelcontextprotocol/server"
+import { isCallToolResult, McpServer, ProtocolError, ProtocolErrorCode, type Transport } from "@modelcontextprotocol/server"
 import { serveStdio } from "@modelcontextprotocol/server/stdio"
 
 import { cappedExponentialDelay } from "../../../packages/protocol/src/backoff"
 import { isCredentialRefusal } from "../../../packages/protocol/src/station-refusals"
+import { PROXIED_RESULT } from "../../../packages/protocol/src/proxied-servers"
 import { TEND_BUILD_ID } from "../../../packages/protocol/src/wire-vocabulary"
 import { TEND_PRESENCE } from "../../../packages/tend/src/agent-guidance"
 
@@ -38,6 +39,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 
 const resultOf = (answer: unknown) => {
+  if (isRecord(answer) && isCallToolResult(answer[PROXIED_RESULT])) return answer[PROXIED_RESULT]
   if (isRecord(answer) && answer.mimeType === "image/png" && typeof answer.data === "string") {
     const { data, ...metadata } = answer
     return {

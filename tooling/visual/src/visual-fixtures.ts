@@ -2865,6 +2865,7 @@ const agentsClient: FakeTendClientOptions = (() => {
     handoff: "compact-on-target",
     stations: [{ stationId: "workers", title: "Workers", declared: "claude-code", effective: { program: "claude-code", model: { modelId: "claude-opus-5-5" }, effort: "high" }, programs, pinnable: [] }],
     accounts: [{ program: "claude-code", name: "own", state: "own" }, { program: "codex", name: "own", state: "own" }],
+    proxied: [],
   })
   let listing: AgentPolicyListing = {
     hosts: [host("brian@mac", true, [claude("ready"), codex("signed-out"), pi]), host("brian@dev-brian", false, [claude("ready"), codex("ready"), pi])],
@@ -2892,6 +2893,9 @@ const agentsClient: FakeTendClientOptions = (() => {
       beginSignIn: async () => ({ key: "fixture", url: "https://example.com/device" }),
       completeSignIn: async () => ({ state: "pending" }),
       signInStatus: async () => ({ state: "pending" }),
+      beginProxiedSignIn: async () => ({ key: "proxied-sign-in", url: "https://mcp.example.test/authorize" }),
+      completeProxiedSignIn: async (_machine: string, _key: string, _landing: string) => ({ name: "honeycomb", url: "https://mcp.honeycomb.io/mcp", pinned: [], signedIn: true }),
+      signOutProxied: async () => {},
     },
   }
 })()
