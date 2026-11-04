@@ -299,7 +299,7 @@ fn a_build_with_no_update_channel_says_so_and_offers_nothing() {
     assert!(page.tagged("button").is_empty());
 }
 #[test]
-fn storage_shows_its_line_and_edits_each_lifecycle_timing_as_a_setting() {
+fn storage_shows_each_machines_sizes_and_edits_each_lifecycle_timing_as_a_setting() {
     let rest =
         Setting { id: "sessions.rest-after".parse().unwrap(), path: Vec::new(), label: "Rest after idle".into(), value: json!("30m"), control: Control::Text };
     let lines: Vec<StorageLine> = serde_json::from_str(include_str!("../../tend-wire/fixtures/next/storage-line.json")).unwrap();
@@ -308,7 +308,21 @@ fn storage_shows_its_line_and_edits_each_lifecycle_timing_as_a_setting() {
     let page = render(Storage, StorageProps { s }, BoardPath::home());
 
     let lines: Vec<String> = page.with("data-storage-line").into_iter().map(El::words).collect();
-    assert_eq!(lines, ["mac: 3 live, 40 archived, 2 worktrees", "devbox: 0 live, 0 archived, 0 worktrees"]);
+    assert_eq!(
+        lines,
+        [
+            "mac · Sessions and clones: 41 GB of 512 GB · 3 live, 40 archived, 2 worktrees",
+            "devbox · Sizes not measured: du ended with exit code 1 · 0 live, 0 archived, 0 worktrees",
+            "gpu · Not read: gpu has been away since 09:12",
+        ]
+    );
     assert_eq!(page.with("data-setting")[0].attr("data-setting"), Some("sessions.rest-after"));
     assert!(page.words().contains("default"));
+}
+
+#[test]
+fn storage_sizes_read_as_the_design_writes_them() {
+    use tend_app::catalog::settings::storage::bytes_words;
+
+    assert_eq!([bytes_words(41_400_000_000), bytes_words(9_400_000_000), bytes_words(512_000_000)], ["41 GB", "9.4 GB", "512 MB"]);
 }

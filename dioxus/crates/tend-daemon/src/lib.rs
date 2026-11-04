@@ -27,6 +27,7 @@ mod accounts;
 mod asks;
 mod catalog;
 mod cuts;
+mod disk;
 mod far;
 mod linking;
 mod lookup;
@@ -410,6 +411,7 @@ pub async fn compose(w: World, install: Install, mut parts: Parts) -> Result<Dae
         logs: composed.diagnostics.clone(),
         machine: composed.here.clone(),
         runtime: composed.tools.runtime.clone(),
+        disk: composed.disk.clone(),
     };
     let far = tokio::spawn(tend_link::serve(ends, home, Arc::new(forwarded)));
     drop(composed);
@@ -484,6 +486,8 @@ struct Composed {
     linking: Linking,
     /// Home's automations switch as written, which the runtime and the monitors read.
     automations: watch::Sender<bool>,
+    /// What Tend's sessions and clones take of this machine's disk.
+    disk: Arc<disk::Disk>,
 }
 
 impl Composed {
@@ -747,6 +751,7 @@ async fn composed(w: &World, install: &Install, prepared: Prepared, writer: Arc<
     let accounts = Arc::new(SignIns::new(w.clone(), opened_models.clone(), install.data_dir.join("accounts"), homes));
     let (conversations, records) = records_on(w, install, opened, &parts, writer.clone(), &settings);
     let records = Arc::new(records);
+    let disk = Arc::new(disk::Disk::of(w.clone(), install));
     linking.machines.floor_from(&writer.watch().borrow());
     if let Err(refusal) = standing::reread(&opened_models, &settings, &parts.garden, &book) {
         tracing::warn!(why = refusal.why, "Home's fences or agents' ladder did not reach D6");
@@ -868,6 +873,7 @@ async fn composed(w: &World, install: &Install, prepared: Prepared, writer: Arc<
         saved,
         linking,
         automations,
+        disk,
     };
     (composed, revival, answered)
 }
@@ -1052,7 +1058,7 @@ fn server(app: &str, served: &Served) -> Server {
     served.handle::<next::SettingsList, _, _>(&mut server, |c, _| async move { Ok(reads::settings(&c.settings, &c.garden)) });
     served.handle::<next::MachinesLinks, _, _>(&mut server, |c, _| async move { Ok(reads::links(&c.links, &c.joined)) });
     served.handle::<next::MachinesPress, _, _>(&mut server, |c, input| async move { Ok(c.linking.press(input).await) });
-    served.handle::<next::SessionsStorage, _, _>(&mut server, |c, _| async move { Ok(reads::storage(&c.records)) });
+    served.handle::<next::SessionsStorage, _, _>(&mut server, |c, _| async move { Ok(reads::storage(&c.records, &c.disk, &c.links).await) });
     served.handle::<account_wire::List, _, _>(&mut server, |c, _| async move { accounts::list(&c.here, &c.accounts, &c.models).await });
     served.handle::<account_wire::Add, _, _>(&mut server, |c, input| async move {
         accounts::add(&c.accounts, &c.models, accounts::account(&c.here, &input.machine, &input.program, &input.name)?).await

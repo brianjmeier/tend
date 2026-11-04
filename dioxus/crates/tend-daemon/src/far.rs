@@ -28,7 +28,8 @@ use tend_wire::r#gen::logs;
 use tend_wire::r#gen::sessions as wire;
 use tend_wire::next::{
     AsksAnswer, AsksUndo, BoardsDrawn, FilesWrite, GardensCreate, GardensEnd, GardensKeepOpen, GardensList, GardensSettings, Hand, Refusal, RefusalKind,
-    ScarfId, SessionsHoldings, SessionsLanded, SessionsRevealed, SessionsSpawnOn, SessionsState, SettingsWrite, TendiesList, TendiesStart, UndoOf,
+    ScarfId, SessionsHoldings, SessionsLanded, SessionsRevealed, SessionsSpawnOn, SessionsState, SessionsStorage, SettingsWrite, TendiesList, TendiesStart,
+    UndoOf,
 };
 use tokio::sync::watch;
 
@@ -65,6 +66,8 @@ pub(crate) struct Forwarded {
     pub(crate) templates: Arc<tend_templates::Templates>,
     /// The runtime whose kept state a garden here shows, and forgets when it ends.
     pub(crate) runtime: tend_runtime::Runtime,
+    /// What Tend's sessions and clones take of this machine's disk, for its storage line.
+    pub(crate) disk: Arc<crate::disk::Disk>,
 }
 
 impl Served for Forwarded {
@@ -75,7 +78,7 @@ impl Served for Forwarded {
         let (logs, machine) = (self.logs.clone(), self.machine.clone());
         let (here, desk, models, boards) = (self.here.clone(), self.desk.clone(), self.models.clone(), self.boards.clone());
         let (gardens, settings, templates, verbs) = (self.gardens.clone(), self.settings.clone(), self.templates.clone(), self.verbs.clone());
-        let runtime = self.runtime.clone();
+        let (runtime, disk) = (self.runtime.clone(), self.disk.clone());
         async move {
             match r.procedure.as_str() {
                 DELIVER => serde_json::to_value(mail.deliver(by, r.input).await).map_err(|error| format!("{DELIVER} answered what it cannot write: {error}")),
@@ -86,6 +89,7 @@ impl Served for Forwarded {
                     let undo = serde_json::from_value::<UndoOf>(r.input).map_err(|error| format!("{} takes another input: {error}", AsksUndo::NAME))?;
                     serde_json::to_value(asks.undo(&undo.ask, &by).await).map_err(|error| format!("{} answered what it cannot write: {error}", AsksUndo::NAME))
                 }
+                SessionsStorage::NAME => run::<SessionsStorage, _>(r.input, |_| async move { Ok(vec![crate::reads::own_storage(&here, &disk).await]) }).await,
                 TendiesList::NAME => {
                     serde_json::to_value(tendies.list()).map_err(|error| format!("{} answered what it cannot write: {error}", TendiesList::NAME))
                 }

@@ -93,6 +93,7 @@ return none, and `tend-app/src/desktop/live.rs` never fills `home_tendy`. Keep t
 
 ### Smaller
 - [ ] Merged work ends at once, not at the 3-day sweep; storage line has sizes per machine.
+  Storage built: `sessions.storage` answers a line per machine, this one's and each linked machine's read over its link (`Unread` with why when it does not answer), each with what its sessions and clones take beside its disk's size (`du` and `df` through the world's processes); This Mac's Storage row says "Sessions and clones: 41 GB of 512 GB" per machine, as `05-forms-settings` draws it, with no Clean up press as the daemon serves none. Left: merged work ending at once waits on who may end a role holder (run sheet, For Brian).
 - [ ] Board images, who-is-looking, saved filters, report filing, reports reads.
 - [ ] Codex and OpenCode recordings; question and auth failure recorded per program.
 - [ ] Separate dev instances via `for_checkout`; `narrowed_to` used by adapters.

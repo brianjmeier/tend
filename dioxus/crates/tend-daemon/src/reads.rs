@@ -31,6 +31,8 @@ use tend_wire::next::{
 use tend_wire::next::{CodeTendy, HOME, ScarfId, ScarfWords, TendyLogKind, TendyLogLine};
 use tend_world::MachineId;
 
+use crate::disk::Disk;
+
 fn refusal(kind: RefusalKind, why: impl Into<String>) -> Refusal {
     Refusal { kind, why: why.into() }
 }
@@ -61,12 +63,40 @@ pub(crate) fn links(links: &Links, joined: &crate::lookup::Joined) -> Vec<Machin
     links.iter().map(|(machine, link)| MachineLink { machine: machine.to_string(), link: link.state().borrow().clone(), seen: joined.seen(machine) }).collect()
 }
 
-/// This machine's storage line.
-/// shortcut: only this machine's, until each linked machine's line is read over its link.
-pub(crate) fn storage(records: &tend_sessions::Sessions) -> Vec<StorageLine> {
+/// This machine's storage line, its sizes measured now.
+pub(crate) async fn own_storage(records: &tend_sessions::Sessions, disk: &Disk) -> StorageLine {
     let line = records.storage();
     let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
-    vec![StorageLine { machine: line.machine.to_string(), live: count(line.live), archived: count(line.archived), worktrees: count(line.worktrees) }]
+    StorageLine::Read {
+        machine: line.machine.to_string(),
+        live: count(line.live),
+        archived: count(line.archived),
+        worktrees: count(line.worktrees),
+        sizes: disk.sizes().await,
+    }
+}
+
+/// This machine's storage line, then each linked machine's under the name this machine calls it;
+/// one that does not answer is named with why.
+pub(crate) async fn storage(records: &tend_sessions::Sessions, disk: &Disk, links: &Links) -> Vec<StorageLine> {
+    let links = links.borrow().clone();
+    let far = links.iter().map(|(machine, link)| async move {
+        let name = machine.to_string();
+        let read = crate::lookup::forward::<next::SessionsStorage>(link, &Hand::Person, &name, tend_wire::r#gen::types::NoInput {}).await;
+        named(name, read)
+    });
+    let (own, far) = futures::future::join(own_storage(records, disk), futures::future::join_all(far)).await;
+    std::iter::once(own).chain(far).collect()
+}
+
+/// What a linked machine answered of its own storage, under `machine`, the name this one calls it.
+fn named(machine: String, read: Result<Vec<StorageLine>, Refusal>) -> StorageLine {
+    match read.map(|lines| lines.into_iter().next()) {
+        Ok(Some(StorageLine::Read { live, archived, worktrees, sizes, .. })) => StorageLine::Read { machine, live, archived, worktrees, sizes },
+        Ok(Some(StorageLine::Unread { why, .. })) => StorageLine::Unread { machine, why },
+        Ok(None) => StorageLine::Unread { machine, why: "it answered no storage line".to_owned() },
+        Err(refusal) => StorageLine::Unread { machine, why: refusal.why },
+    }
 }
 
 /// The colour slot of each scarf in catalogue order: agent scarves take 1 to 6, cycling; Home and a

@@ -21,9 +21,9 @@ use tend_wire::r#gen::types::{
 use tend_wire::r#gen::{sessions as wire, stations};
 use tend_wire::next::{
     GardenId, GardensCreate, Hand, MachineFault, MachineReason, MachinesLinks, NewGarden, ScarfId, SessionId, SessionOf, SessionsSpawnOn, SessionsState,
-    SettingChoice, SettingId, SettingsWrite, SpawnOn, TendiesStart, TendyStart,
+    SessionsStorage, SettingChoice, SettingId, SettingsWrite, SpawnOn, StorageLine, StorageSizes, TendiesStart, TendyStart,
 };
-use tend_world::{Bytes, Exit, FakeWorld, Install, MachineId, Output, World};
+use tend_world::{Bytes, Exit, FakeWorld, Install, MachineId, Output, Script, World};
 
 struct Reached {
     _dir: tempfile::TempDir,
@@ -606,6 +606,33 @@ async fn the_persons_show_move_await_holdings_landing_and_desk_write_on_a_devbox
     assert!(holdings.is_ok(), "Home did not read the devbox session's holdings: {holdings:?}");
     assert!(landed.is_ok(), "Home did not read the devbox session's landing: {landed:?}");
     assert!(format!("{written:?}").contains("works in no worktree"), "Home did not write on the devbox session's desk: {written:?}");
+}
+
+// traces: D11 keep "The storage line per machine"
+#[tokio::test]
+async fn the_person_reads_each_machines_storage_with_its_sizes_through_home() {
+    let h = home().await;
+    let printing = |text: &'static str| Script::Ends(Output { exit: Exit::Code(0), stdout: Bytes::from_static(text.as_bytes()), stderr: Bytes::new() });
+    h.reached.fake.processes.script("df", printing("Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/disk3s5 500000000 1 1 1% /\n"));
+    h.reached.fake.processes.script("du", printing("2000\t/w\n"));
+
+    let lines = h.person.call::<SessionsStorage>(&NoInput {}).await.unwrap();
+
+    let measured = |line: &StorageLine| match line {
+        StorageLine::Read { machine, sizes: StorageSizes::Measured { held_bytes: 0 | 2_048_000, disk_bytes: 512_000_000_000 }, .. } => Some(machine.clone()),
+        _ => None,
+    };
+    let machines: Vec<Option<String>> = lines.iter().map(measured).collect();
+    assert_eq!(machines, [Some("home".to_owned()), Some("devbox".to_owned())], "each machine's line, its sizes measured there: {lines:?}");
+}
+
+#[tokio::test]
+async fn a_linked_machine_that_does_not_answer_is_named_on_the_storage_line_with_why() {
+    let h = home_on(|parts, _| parts.machines = vec![(MachineId::parse("devbox").unwrap(), Arc::new(FakePipe::default()) as Arc<dyn Pipe>)]).await;
+
+    let lines = h.person.call::<SessionsStorage>(&NoInput {}).await.unwrap();
+
+    assert!(matches!(&lines[1], StorageLine::Unread { machine, .. } if machine == "devbox"), "{lines:?}");
 }
 
 #[tokio::test]

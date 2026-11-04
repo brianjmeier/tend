@@ -1618,6 +1618,7 @@ pub enum Spawned { Started(SessionId), Already(SessionId) }   // what a start un
 - Test: With 1,000 ended sessions each holding 10 KB of history, ending one more hands `Files::write_atomic` under 20 KB, counted by the fake (R-359).
 - Test: R2 runs the sweep at boot and every hour on the windows Home's `sweep.archive-days` and `sweep.idle-days` settings name (7 and 3 by default): a session resting past the idle window is ended by the next hour's sweep.
 - Must keep: Lifecycle is per garden: the sweep ends a resting session on its garden's idle window and removes an archive on its garden's archive window, each read as that garden reads settings, Home's where it chose none.
+- Must keep: The storage line per machine: each machine's live and archived sessions and worktrees, and the bytes its sessions and clones take beside its disk's size, measured on that machine and read over its link; a linked machine that does not answer is named with why.
 - Must not migrate: KI-8: "stopped by the daemon" reported as the agent's failure; KI-24: four reclamation paths and per-garden sweeps after the fact; CS-08 leaked processes; KI-6 (UPK-117): a session verb run on the wrong machine (`host_of` is the one answer R2's dispatch asks)
 
 #### D13 `settings` · core · M · wave 2

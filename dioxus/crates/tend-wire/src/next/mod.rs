@@ -34,9 +34,9 @@ pub use procedures::{
     Holdings, HoldingsOf, HomeTendyOf, ListedSetting, MachineLink, MachinePress, MachineVerb, MachinesLinks, MachinesPress, MemoryConfigure, MemoryFloor,
     RefusalsDismiss, RefusalsList, ReplyOn, RunLine, RunOf, RunsCancel, RunsList, ScarfOf, ScarfWords, ScarvesList, ScarvesWords, Sending, SessionHosting,
     SessionOf, SessionsHoldings, SessionsHosting, SessionsLanded, SessionsRevealed, SessionsSpawnOn, SessionsState, SessionsStorage, SettingChoice,
-    SettingsList, SettingsWrite, SpawnOn, StorageLine, TemplateWriting, TemplatesList, TemplatesWrite, TendiesDrawn, TendiesList, TendiesLog, TendiesPress,
-    TendiesStart, TendiesStop, TendyLogKind, TendyLogLine, TendyOf, TendyPress, TendyStart, ThreadOf, UndoOf, WorkflowNode, WorkflowNodeState, WorkflowPhase,
-    WorkflowRun, WorkflowShape, WorkflowsRun, WorkflowsView,
+    SettingsList, SettingsWrite, SpawnOn, StorageLine, StorageSizes, TemplateWriting, TemplatesList, TemplatesWrite, TendiesDrawn, TendiesList, TendiesLog,
+    TendiesPress, TendiesStart, TendiesStop, TendyLogKind, TendyLogLine, TendyOf, TendyPress, TendyStart, ThreadOf, UndoOf, WorkflowNode, WorkflowNodeState,
+    WorkflowPhase, WorkflowRun, WorkflowShape, WorkflowsRun, WorkflowsView,
 };
 pub use standing::{
     AutomationsHeld, FenceView, Health, HealthFoot, HealthFootShow, HealthGroup, HealthKind, HealthShow, LadderView, ModelsShow, ModelsView, RungUse,

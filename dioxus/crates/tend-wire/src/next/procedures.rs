@@ -33,14 +33,36 @@ pub struct MachineLink {
     pub seen: Option<super::At>,
 }
 
-/// What one machine's sessions take up: those live, those archived, and the worktrees they hold.
+/// What one machine holds for Tend: its sessions live and archived, the worktrees they hold, and
+/// what its sessions and clones take of its disk; or why the machine did not answer.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct StorageLine {
-    pub machine: String,
-    pub live: u32,
-    pub archived: u32,
-    pub worktrees: u32,
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub enum StorageLine {
+    Read { machine: String, live: u32, archived: u32, worktrees: u32, sizes: StorageSizes },
+    Unread { machine: String, why: String },
+}
+
+impl StorageLine {
+    pub fn machine(&self) -> &str {
+        match self {
+            StorageLine::Read { machine, .. } | StorageLine::Unread { machine, .. } => machine,
+        }
+    }
+}
+
+/// The bytes a machine's sessions and clones take, beside its disk's size; or why they were not
+/// measured.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub enum StorageSizes {
+    #[serde(rename_all = "camelCase")]
+    Measured {
+        held_bytes: u64,
+        disk_bytes: u64,
+    },
+    Unmeasured {
+        why: String,
+    },
 }
 
 /// A machine's memory floor: the bytes it keeps free before an agent or a database waits to start,
