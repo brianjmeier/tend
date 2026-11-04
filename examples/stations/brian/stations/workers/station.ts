@@ -114,12 +114,14 @@ import { stampArrival, stampFailuresTraced, stampTickets } from "./lib/projects/
 import { renamedTo, renameSession, wearing } from "./lib/session-identity";
 import { readProjectIndex } from "./lib/published-items";
 import { workersFiled, workerWornTicketOf } from "./worker-filing";
+import { OGIDOC_EFFECTS, OGIDOC_TITLES, ogidocActions } from "./ogidoc/actions";
 
 const WORKERS_EFFECTS: Readonly<Record<string, ActionEffect>> = {
 	archive: "deletes",
 	delete: "deletes",
 	endWorkflow: "deletes",
 	removeFolder: "deletes",
+	...OGIDOC_EFFECTS,
 };
 
 const WORKERS_READS = ["inspect", "logs", "models", "overview", "keptClones", "readWorkerTranscript", "readWorkerBoards", "listMonitors"];
@@ -163,6 +165,7 @@ const WORKERS_TITLES: Readonly<Record<string, string>> = {
 	replaceStation: "Stage a station change",
 	landReplacement: "Land a station change",
 	[COMPACT_ME]: "Compact your own conversation",
+	...OGIDOC_TITLES,
 };
 
 export type { WorkerRegion } from "./controller";
@@ -345,6 +348,7 @@ export const createWorkersStation = (
 	const workerOnPr = (sessions: readonly { id: string; refs?: readonly { kind: string; id: string }[] }[], workers: readonly WorkerSummary[], pr: number): string | null =>
 		workers.find((worker) => worker.sessionId !== null && !isGoneState(worker.state) && sessions.some((session) => session.id === worker.sessionId && !lead.isLead(session) && wearsPr(session, pr)))?.sessionId ?? null;
 	const selfCompactions = createSelfCompactions({ path: join(workersRoot, "self-compactions.json"), activation: profile.execution.newId(), now: stamp, report: (line) => console.error(`[${id}] ${line}`) });
+	const ogidoc = ogidocActions<WorkerRegion, WorkerCard>({ station: id, root: join(workersRoot, "ogidoc"), io, checkoutOf: async (sessionId) => (await holderOf(sessionId))?.cwd ?? null });
 	const reviseProgressPath = join(workersRoot, "revise-progress.json");
 	const revising = createRevising({
 		read: async () => {
@@ -829,6 +833,7 @@ export const createWorkersStation = (
 					configure: (sessionId) => tend.sessions.configure({ id: sessionId, setting: "compact", value: null }),
 					send: async (sessionId, body, requestId) => { await tend.sessions.send({ id: sessionId, body, delivery: "queue", when: "now", requestId }); },
 				}));
+				await quietly(ogidoc.tick(tend));
 				const carried = (await quietly(answerCarried({ tend, ctx }, legacyQueue(id, legacyRequestsRoot(environment)), [DELEGATE]))) ?? new Set<string>();
 				const uncarried = { ...ctx, requests: ctx.requests.filter((request) => !carried.has(request.id)) };
 				const unwanted = (await quietly(launchRequests(tend, uncarried))) ?? [];
@@ -922,6 +927,7 @@ export const createWorkersStation = (
 		},
 		actions: readsMarked(WORKERS_READS, seams.actionFields ?? actionFieldsOf(tendSdk), titled(WORKERS_TITLES, WORKERS_EFFECTS, lead.policed(leading({
 			...boardActions,
+			...ogidoc.actions,
 			done: reconciling({
 				description:
 					"Say that your work is done — pushed, merged, or nowhere it needs to be — in one sentence, naming your PR when there is one (opened as a draft; PRs marks it ready once its self-review approves, never you). Then end your turn and wait: the person decides whether this session babysits the PR, carries on, or is archived. Never archive yourself; never call this before the work is really on GitHub.",

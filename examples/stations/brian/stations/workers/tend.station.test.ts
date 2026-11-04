@@ -1326,6 +1326,12 @@ test("a Worker moved off its home account is compacted where it stands and told 
   expect(carryOn(f, id).map((mail) => mail.body)).toEqual(["Tend compacted your conversation. Carry on from your note: the note"])
 })
 
+test("Ogidoc is a Worker's own: a session that is no Worker is refused ogidocStart, and a Worker with no Ogidoc session is refused ogidocReply", async () => {
+  const f = await fixture()
+  await expect(f.invoke("ogidocStart", {}, agentCaller(f.unrostered.id))).rejects.toThrow("Only a Worker of this station with a checkout starts Ogidoc on its board.")
+  await expect(f.invoke("ogidocReply", { reply: "Done." }, agentCaller(f.isolated.id))).rejects.toThrow("No Ogidoc session runs for this Worker. Call ogidocStart first.")
+})
+
 test("a second ask before the first runs replaces the note, and one compaction runs", async () => {
   const f = await fixture()
   const id = f.isolated.id

@@ -153,3 +153,7 @@ test("Workers' own Workers may ask Workers to compact their conversation; a PRs 
 	expect(actionsOf("workers")).toContain("actions.workers.compactMe");
 	expect(actionsOf("prs")).not.toContain("actions.workers.compactMe");
 });
+
+test("a Worker may start Ogidoc on its own board and reply to the turns Workers hands it", () => {
+	for (const action of ["ogidocStart", "ogidocStop", "ogidocReply", "ogidocHand", "ogidocUndo", "ogidocFinish", "ogidocChoose", "ogidocSettle"]) expect(actionsOf("workers")).toContain(`actions.workers.${action}`);
+});

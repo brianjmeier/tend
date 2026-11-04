@@ -56,14 +56,14 @@ export const boxLineId = (box: number, index: number): string => `box-${box}-${i
 const whoseTurn = (snapshot: OgidocSnapshot, standing: Standing): string => {
 	if (standing.kind === "stopped") return "Ogidoc stopped";
 	if (snapshot.finished) return "The plan is built and removed";
-	if (snapshot.working) return `The agent is taking turn ${snapshot.turn}`;
+	if (snapshot.working) return `The Worker is taking turn ${snapshot.turn}`;
 	if (snapshot.done) return `The plan is built · turn ${snapshot.turn}`;
 	return `Your turn · turn ${snapshot.turn}`;
 };
 
 const turnPage = (snapshot: OgidocSnapshot, standing: Standing, notes: readonly string[]): string => {
-	const rows = [`<div class="who">${escape(whoseTurn(snapshot, standing))}</div>`, `<div class="dim">${escape(snapshot.name)} · ${escape(snapshot.planPath)} · agent ${escape(snapshot.agent)}</div>`];
-	if (standing.kind === "stopped") rows.push(`<div class="err">${escape(standing.reason)} Press Start again on the Ogidoc station to bring it back.</div>`);
+	const rows = [`<div class="who">${escape(whoseTurn(snapshot, standing))}</div>`, `<div class="dim">${escape(snapshot.name)} · ${escape(snapshot.planPath)}</div>`];
+	if (standing.kind === "stopped") rows.push(`<div class="err">${escape(standing.reason)} The Worker calls ogidocStart to bring it back.</div>`);
 	if (snapshot.last !== null) {
 		const commit = snapshot.last.commit === null ? "no commit" : `commit ${snapshot.last.commit.slice(0, 7)}`;
 		rows.push(`<div>Last turn: ${escape(commit)}${snapshot.last.summary === "" ? "" : ` · ${escape(snapshot.last.summary)}`}</div>`);
@@ -94,7 +94,7 @@ const boxHtml = (snapshot: OgidocSnapshot, index: number): string => {
 const threadsPage = (snapshot: OgidocSnapshot): string => {
 	const rows = ["<h2>Comments</h2>"];
 	for (const thread of snapshot.threads) {
-		const said = thread.messages.map((message) => `<div><b>${message.by === "a" ? "Agent" : "You"}:</b> ${escape(message.text)}</div>`).join("");
+		const said = thread.messages.map((message) => `<div><b>${message.by === "a" ? "Worker" : "You"}:</b> ${escape(message.text)}</div>`).join("");
 		rows.push(`<div class="th"><div class="dim">Line ${thread.line + 1}${thread.resolved ? " · resolved" : ""}</div>${said}</div>`);
 	}
 	return page(rows.join(""));

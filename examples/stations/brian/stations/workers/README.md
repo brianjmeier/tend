@@ -441,6 +441,15 @@ commit, every other Worker at a natural break. A tend whose sessions cannot be
 configured gets neither line. Workers no longer points anyone at
 `sessions_compact`, whose turn-end request the daemon may leave unrun.
 
+## Ogidoc on the Worker's board: `ogidocStart`
+
+A Worker runs an [Ogidoc](ogidoc/README.md) session in its checkout with
+`ogidocStart({ name?, plan? })`. Workers draws the plan on the Worker's own board
+(`drawnBy: "ogidoc"`) and carries the person's edits and comments to Ogidoc.
+When the person hands over, the Worker takes the turn itself: Workers sends it
+Ogidoc's prompt, and it answers with `ogidocReply({ reply })`. Ogidoc commits each
+turn. `ogidocStop` stops the session and withdraws a waiting turn.
+
 ## The desk
 
 Since DK-05 the row has **one destination in three placements**: pressing it

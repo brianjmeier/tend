@@ -1,6 +1,6 @@
 import type { BoardComment, BoardOp, BoardPatchInput, BoardReadInput, ManagedWork } from "tend";
 
-import type { OgidocDraw, OgidocHost } from "./controller";
+import type { OgidocHost } from "./controller";
 import { unescapeText } from "./pages";
 
 type Shape = { id: string; kind: string; x?: number; w?: number; html?: string; drawnBy?: string; [field: string]: unknown };
@@ -11,7 +11,7 @@ const escapeText = (text: string): string => text.replace(/&/g, "&amp;").replace
 /** Conversation boards as the daemon keeps them, and the person's hand on them: label edits, comments, replies, resolves and deletes. */
 export const testHost = () => {
 	const boards = new Map<string, Board>();
-	const draws: OgidocDraw[] = [];
+	const sent: { session: string; body: string; requestId: string }[] = [];
 	const keyOf = (session: string, board: string): string => `${session}/${board}`;
 	const boardOf = (session: string, board: string): Board => {
 		const found = boards.get(keyOf(session, board));
@@ -53,17 +53,17 @@ export const testHost = () => {
 				},
 				reply: async ({ session, board, comment, body }) => {
 					const found = boardOf(session, board).comments.find((candidate) => candidate.id === comment)!;
-					found.replies = [...(found.replies ?? []), { author: { station: "ogidoc" }, body, at }];
+					found.replies = [...(found.replies ?? []), { author: { station: "workers" }, body, at }];
 				},
 				resolve: async ({ session, board, comment }) => {
 					const found = boardOf(session, board).comments.find((candidate) => candidate.id === comment)!;
-					Object.assign(found, { state: "resolved", resolvedAt: at, resolvedBy: { station: "ogidoc" } });
+					Object.assign(found, { state: "resolved", resolvedAt: at, resolvedBy: { station: "workers" } });
 				},
 			},
 		},
 		manage: <T>(start: () => ManagedWork<T>): Promise<T> => start().result,
-		draw: async (view: OgidocDraw) => {
-			draws.push(view);
+		send: async (session: string, body: string, requestId: string) => {
+			sent.push({ session, body, requestId });
 		},
 	};
 	const page = (session: string, board: string, id: string): Shape | undefined => boards.get(keyOf(session, board))?.shapes.find((shape) => shape.id === id);
@@ -74,7 +74,7 @@ export const testHost = () => {
 	};
 	return {
 		host,
-		draws,
+		sent,
 		board: (session: string, board: string): Board | undefined => boards.get(keyOf(session, board)),
 		page,
 		leaf: (session: string, board: string, id: string, leaf: string): string | undefined => {

@@ -26,7 +26,7 @@ const pinOf = (comment: BoardComment, snapshot: OgidocSnapshot): { line: number;
 
 const fromPerson = (comment: BoardComment): boolean => comment.author === "user";
 
-/** What the person said on the board that Ogidoc has not heard yet, and what Ogidoc's agent said back that the board does not show. */
+/** What the person said on the board that Ogidoc has not heard yet, and what the Worker said back in Ogidoc that the board does not show. */
 export const commentStepsOf = (comments: readonly BoardComment[], snapshot: OgidocSnapshot, ledger: CommentLedger): readonly CommentStep[] => {
 	const bound = new Map(ledger.threads.map((binding) => [binding.comment, binding]));
 	const answered = new Set(ledger.answered);
@@ -47,7 +47,7 @@ export const commentStepsOf = (comments: readonly BoardComment[], snapshot: Ogid
 		const personReplies = (comment.replies ?? []).filter((reply) => reply.author === "user");
 		for (const reply of personReplies.slice(binding.replies)) steps.push({ kind: "post", comment: comment.id, path: "/api/reply", body: { thread: thread.id, text: reply.body } });
 		const agentSaid = thread.messages.filter((message) => message.by === "a");
-		for (const message of agentSaid.slice(binding.agentSaid)) steps.push({ kind: "answer", comment: comment.id, body: `Agent: ${message.text}`, resolve: false });
+		for (const message of agentSaid.slice(binding.agentSaid)) steps.push({ kind: "answer", comment: comment.id, body: `Worker: ${message.text}`, resolve: false });
 		if (comment.state === "resolved" && !binding.resolved && !thread.resolved) steps.push({ kind: "post", comment: comment.id, path: "/api/resolve", body: { thread: thread.id } });
 		if (thread.resolved && comment.state !== "resolved") steps.push({ kind: "answer", comment: comment.id, body: "Resolved in Ogidoc.", resolve: true });
 	}
