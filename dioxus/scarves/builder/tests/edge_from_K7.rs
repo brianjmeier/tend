@@ -45,7 +45,7 @@ fn facts(draft: bool, labels: &[&str]) -> PrFacts {
 }
 
 fn owes(ids: &[&str]) -> Owed {
-    Owed { fix: ids.iter().map(|id| Obligation { id: (*id).to_owned(), reason: format!("{id} is open") }).collect(), followups: Vec::new() }
+    Owed { fix: ids.iter().map(|id| Obligation { id: (*id).to_owned(), reason: format!("{id} is open"), bot: false }).collect(), followups: Vec::new() }
 }
 
 /// Every brief T3 renders for the Builder role: a fix with CI and a thread owed, a draft's

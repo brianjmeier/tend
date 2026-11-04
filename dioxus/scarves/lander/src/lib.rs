@@ -7,25 +7,44 @@
 //! bottom-up, once per head the PR below moves to. A Builder that stalls on a fix climbs the
 //! unblock ladder: a retry hands the fix again, a give-back lets the next tick hand it afresh. A
 //! tick that could not read a repository with PRs placed here fails, naming each.
+//!
+//! A PR whose fixes only answered review bots for `lander.bot_rounds` rounds in a row is paused for
+//! bot findings (R-458): its next bot finding waits, under a Fix these press on the Lander's board,
+//! until the person presses it. The pause holds across head moves and rounds owed to people, CI or a
+//! conflict, which are still handed (R-473).
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use github::{Item, PrFacts, PullsQuery};
 use pr::brief::{self, BUILDER, REVIEWER, Round};
-use pr::{MergeHow, PrRef, Rulings, Standing};
+use pr::{MergeHow, Owed, PrRef, Rulings, Standing};
 use serde::{Deserialize, Serialize};
-use serde_json::json;
-use tend_sdk::wire::{TemplateId, WorkState};
+use serde_json::{Value, json};
+use tend_sdk::wire::{ActionId, Control, Press, PressGlyph, RegionId, Stack, TemplateId, View, WorkState};
 use tend_sdk::world::CommitId;
 use tend_sdk::{
-    Answer, BoxFuture, Brief, Cx, Event, EventKind, Outcome, Refusal, RefusalKind, RoleName, Rule, RuleId, Scarf, ScarfId, SessionId, ToolId, Work,
+    Answer, BoxFuture, Brief, Cx, Event, EventKind, Hand, Outcome, Refusal, RefusalKind, RoleName, Rule, RuleId, Scarf, ScarfId, SessionId, SettingDecl,
+    SettingId, ToolId, Work,
 };
 use unblock::{Cleared, Holder, ItemId, Rung, StuckReason, WorkRef};
 
 const REVIEWED: &str = "reviewed:";
 const FIXING: &str = "fixing:";
 const RESTACKED: &str = "restacked:";
+const BOT_ROUNDS: &str = "bot-rounds:";
+const BOT_ROUND_LIMIT: SettingId = SettingId::from_static("lander.bot_rounds");
+const FIX_THESE: ActionId = ActionId::from_static("fix-these");
+const BUTTONS: RegionId = RegionId::from_static("buttons");
+
+/// A PR's fix rounds in a row that only answered review bots, and whether they reached the limit:
+/// a pause no head move or other round lifts, only the person's Fix these press.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct BotRounds {
+    rounds: u32,
+    paused: bool,
+}
 
 /// The fix handed to a Builder: what it owed, who it reached, at which head, with which brief.
 #[derive(Serialize, Deserialize)]
@@ -75,6 +94,54 @@ async fn unmet_rules(cx: &Cx, at: &PrRef, pr: &PrFacts, open: &[u64]) -> Vec<Str
     }
 }
 
+fn bot_rounds(cx: &Cx, at: &PrRef) -> BotRounds {
+    cx.store().get(&key(BOT_ROUNDS, at)).and_then(|kept| serde_json::from_value(kept).ok()).unwrap_or_default()
+}
+
+/// What of `owed` goes to the Builder this round, and the bot rounds it leaves: everything while
+/// the PR is not paused, counting a round that only answers bots, and at `limit` such rounds the
+/// pause, which keeps bot findings back until the person's press; while paused, what people, CI or a
+/// conflict owe still goes, and counts nothing.
+fn this_round(owed: Owed, before: BotRounds, limit: u32) -> (Owed, BotRounds) {
+    let bot_only = !owed.fix.is_empty() && owed.fix.iter().all(|owes| owes.bot);
+    let paused = before.paused || (bot_only && before.rounds >= limit);
+    if paused {
+        let fix = owed.fix.into_iter().filter(|owes| !owes.bot).collect();
+        return (Owed { fix, ..owed }, BotRounds { paused, ..before });
+    }
+    let rounds = if bot_only { before.rounds + 1 } else { 0 };
+    (owed, BotRounds { rounds, paused })
+}
+
+/// Draws a Fix these press for each PR whose bot findings wait for the person.
+async fn draw_paused(cx: &Cx) {
+    let presses = cx.store().keys().into_iter().filter_map(|kept| {
+        let at = kept.strip_prefix(BOT_ROUNDS)?;
+        let rounds: BotRounds = serde_json::from_value(cx.store().get(&kept)?).ok()?;
+        let (repo, number) = at.rsplit_once('#')?;
+        let input = json!({ "repo": repo, "number": number.parse::<u64>().ok()? });
+        rounds.paused.then(|| View::Press(Press { label: format!("Fix these on {at}"), action: FIX_THESE, input, glyph: Some(PressGlyph::Play) }))
+    });
+    if let Answer::Refused(refused) = cx.draw(BUTTONS, View::Stack(Stack { items: presses.collect() })).await {
+        tracing::warn!("lander: the Fix these presses were not drawn: {}", refused.why);
+    }
+}
+
+/// The person's Fix these press: the PR's waiting bot findings go to the Builder on the next tick,
+/// and its bot rounds count from none again.
+async fn fix_these(cx: &Cx, input: &Value, by: &Hand) -> Outcome {
+    if *by != Hand::Person {
+        return Outcome::Failed(Refusal { kind: RefusalKind::Denied, why: "Fix these is the person's press".to_owned() });
+    }
+    let Ok(at) = serde_json::from_value::<PrRef>(input.clone()) else {
+        return Outcome::Failed(Refusal { kind: RefusalKind::Invalid, why: format!("Fix these names a PR as its repo and number, not {input}") });
+    };
+    let _ = cx.store().remove(&key(BOT_ROUNDS, &at));
+    let _ = cx.store().remove(&key(FIXING, &at));
+    draw_paused(cx).await;
+    Outcome::Settled
+}
+
 /// What one PR's tick does; an error troubles this PR alone.
 async fn tend_one(cx: &Cx, rulings: &Rulings, working: bool, at: PrRef, pr: &PrFacts, open: &[u64]) -> Result<(), String> {
     let held = unmet_rules(cx, &at, pr, open).await;
@@ -89,11 +156,17 @@ async fn tend_one(cx: &Cx, rulings: &Rulings, working: bool, at: PrRef, pr: &PrF
         hand(cx, REVIEWER, &at, brief::review(&at, pr, &Round::Open)).await?;
         let _ = cx.store().put(&key(REVIEWED, &at), json!(&pr.head));
     }
-    let owed = pr::owes(pr, &Standing::default(), rulings);
+    let limit = cx.setting::<u32>(&BOT_ROUND_LIMIT).map_err(|refusal| refusal.why)?;
+    let before = bot_rounds(cx, &at);
+    let (owed, after) = this_round(pr::owes(pr, &Standing::default(), rulings), before, limit);
     let owes: Vec<String> = owed.fix.iter().map(|owes| owes.id.clone()).collect();
     let handed: Option<Fixing> = cx.store().get(&key(FIXING, &at)).and_then(|kept| serde_json::from_value(kept).ok());
     if let Some(fixing) = handed.as_ref().filter(|fixing| fixing.head != pr.head) {
         unstuck(cx, &at, &fixing.head, &pr.head).await;
+    }
+    if after.paused && !before.paused {
+        let _ = cx.store().put(&key(BOT_ROUNDS, &at), json!(after));
+        draw_paused(cx).await;
     }
     if owes.is_empty() || handed.is_some_and(|handed| handed.owes == owes) {
         return Ok(());
@@ -101,6 +174,7 @@ async fn tend_one(cx: &Cx, rulings: &Rulings, working: bool, at: PrRef, pr: &PrF
     let fix = brief::fix(&at, pr, &owed);
     let session = hand(cx, BUILDER, &at, fix.clone()).await?;
     let _ = cx.store().put(&key(FIXING, &at), json!(Fixing { at: at.clone(), owes, session, head: pr.head.clone(), brief: fix.text }));
+    let _ = cx.store().put(&key(BOT_ROUNDS, &at), json!(after));
     Ok(())
 }
 
@@ -236,6 +310,7 @@ async fn progress(cx: &Cx, session: SessionId, state: WorkState) -> Outcome {
 enum Which {
     Land,
     Progress,
+    FixThese,
 }
 
 struct LanderRule(Which);
@@ -245,6 +320,7 @@ impl Rule for LanderRule {
         RuleId::from_static(match self.0 {
             Which::Land => "lander.land",
             Which::Progress => "lander.progress",
+            Which::FixThese => "lander.fix-these",
         })
     }
 
@@ -252,6 +328,7 @@ impl Rule for LanderRule {
         match self.0 {
             Which::Land => &[EventKind::Tick],
             Which::Progress => &[EventKind::SessionChanged],
+            Which::FixThese => &[EventKind::Pressed],
         }
     }
 
@@ -260,6 +337,11 @@ impl Rule for LanderRule {
             match (self.0, event) {
                 (Which::Land, Event::Tick { .. }) => land(cx).await,
                 (Which::Progress, Event::SessionChanged { session, state }) => progress(cx, session, state).await,
+                (Which::FixThese, Event::Pressed { action, input, by }) if action == FIX_THESE => fix_these(cx, &input, &by).await,
+                (Which::FixThese, Event::Pressed { action, .. }) => Outcome::Failed(Refusal {
+                    kind: RefusalKind::Unknown { closest: vec![FIX_THESE.to_string()] },
+                    why: format!("the Lander has no press {action}"),
+                }),
                 _ => Outcome::Settled,
             }
         })
@@ -283,9 +365,14 @@ pub fn scarf() -> Scarf {
         id: ScarfId::from_static("lander"),
         code_only: true,
         tools: TOOLS.to_vec(),
-        rules: vec![Arc::new(LanderRule(Which::Land)), Arc::new(LanderRule(Which::Progress))],
+        rules: vec![Arc::new(LanderRule(Which::Land)), Arc::new(LanderRule(Which::Progress)), Arc::new(LanderRule(Which::FixThese))],
         skills: Vec::new(),
-        settings: Vec::new(),
+        settings: vec![SettingDecl {
+            id: BOT_ROUND_LIMIT,
+            label: "Fix rounds in a row that only answer review bots before the fixer waits for your Fix these".to_owned(),
+            default: json!(3),
+            control: Control::Json,
+        }],
         secrets: Vec::new(),
         template: TemplateId::from_static("code-tendy"),
     }

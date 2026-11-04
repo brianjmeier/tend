@@ -41,20 +41,47 @@ struct Pr {
     /// How GitHub ties the author to the repository.
     association: &'static str,
     draft: bool,
+    /// Its open review threads, by id, each opened by the review bot (`true`) or a person.
+    threads: Vec<(&'static str, bool)>,
 }
 
 fn red(n: u64) -> Pr {
-    Pr { n, approved: false, ci: "FAILURE", mergeable: "MERGEABLE", base: None, version: 1, fork: false, association: "MEMBER", draft: false }
+    Pr {
+        n,
+        approved: false,
+        ci: "FAILURE",
+        mergeable: "MERGEABLE",
+        base: None,
+        version: 1,
+        fork: false,
+        association: "MEMBER",
+        draft: false,
+        threads: Vec::new(),
+    }
 }
 
 fn landable(n: u64) -> Pr {
-    Pr { n, approved: true, ci: "SUCCESS", mergeable: "MERGEABLE", base: None, version: 1, fork: false, association: "MEMBER", draft: false }
+    Pr {
+        n,
+        approved: true,
+        ci: "SUCCESS",
+        mergeable: "MERGEABLE",
+        base: None,
+        version: 1,
+        fork: false,
+        association: "MEMBER",
+        draft: false,
+        threads: Vec::new(),
+    }
 }
 
 fn detail(pr: &Pr) -> HttpResponse {
     let page = json!({ "hasPreviousPage": false, "startCursor": null });
     let approval = json!({ "id": format!("R{}", pr.n), "author": { "__typename": "User", "login": "ana" }, "state": "APPROVED", "body": "", "commit": { "oid": head(pr.n, pr.version) } });
     let reviews: Vec<Value> = pr.approved.then_some(approval).into_iter().collect();
+    let opener = |bot: bool| if bot { json!({ "__typename": "Bot", "login": "coderabbitai" }) } else { json!({ "__typename": "User", "login": "ana" }) };
+    let threads: Vec<Value> =
+        pr.threads.iter().map(|(id, bot)| json!({ "id": id, "isResolved": false, "comments": { "nodes": [{ "author": opener(*bot) }] } })).collect();
     let pull = json!({
         "id": format!("PR_{}", pr.n), "number": pr.n, "title": format!("PR {}", pr.n), "url": format!("https://github.com/o/r/pull/{}", pr.n),
         "author": { "__typename": "User", "login": "brian" }, "authorAssociation": pr.association, "isCrossRepository": pr.fork, "labels": { "nodes": [] },
@@ -62,7 +89,7 @@ fn detail(pr: &Pr) -> HttpResponse {
         "isDraft": pr.draft, "mergeable": pr.mergeable, "mergeQueueEntry": null, "autoMergeRequest": null,
         "commits": { "nodes": [{ "commit": { "statusCheckRollup": { "state": pr.ci } } }] },
         "reviewRequests": { "nodes": [] }, "reviews": { "pageInfo": page, "nodes": reviews }, "timelineItems": { "pageInfo": page, "nodes": [] },
-        "comments": { "nodes": [] }, "reviewThreads": { "nodes": [] },
+        "comments": { "nodes": [] }, "reviewThreads": { "nodes": threads },
     });
     ok(
         200,
@@ -243,7 +270,7 @@ fn a_revise_asked_by_mail_or_press_moves_nothing() {
     let pressed = Event::Pressed { action: ActionId::from_static("revise"), input: json!({ "pr": 7 }), by: Hand::Person };
 
     assert_eq!(emit(&garden, Event::Mail { from: Hand::Person, body: "revise o/r#7".to_owned() }), Vec::<Outcome>::new());
-    assert_eq!(emit(&garden, pressed), Vec::<Outcome>::new());
+    assert!(matches!(emit(&garden, pressed)[..], [Outcome::Failed(_)]));
     assert!(handed(&garden).is_empty());
     assert!(scarf_lander::scarf().tools.iter().all(|tool| !tool.as_str().contains("revise")));
 }
@@ -263,13 +290,13 @@ fn work_goes_to_the_builder_and_reviewer_roles_never_to_a_lead() {
 
 // traces: S6 not "KI-3 empty presses"
 #[test]
-fn the_lander_offers_no_press_so_none_answers_an_empty_success() {
+fn a_press_the_lander_never_drew_is_refused_never_an_empty_success() {
     let (garden, _) = garden();
     let pressed = Event::Pressed { action: ActionId::from_static("land"), input: json!({}), by: Hand::Person };
 
-    assert_eq!(emit(&garden, pressed), Vec::<Outcome>::new(), "no rule of the Lander wakes on a press");
-    let wakes: Vec<_> = scarf_lander::scarf().rules.iter().flat_map(|rule| rule.wakes_on().to_vec()).collect();
-    assert!(!wakes.contains(&tend_sdk::EventKind::Pressed), "{wakes:?}");
+    let outcomes = emit(&garden, pressed);
+
+    assert!(matches!(&outcomes[..], [Outcome::Failed(refusal)] if refusal.why == "the Lander has no press land"), "{outcomes:?}");
 }
 
 #[test]
@@ -463,4 +490,86 @@ fn a_gated_landable_pr_goes_back_to_draft_and_is_not_landed() {
     assert_eq!(merges(&garden), 0, "the gate holds it");
     let drafted = sent(&garden, Method::Post, GRAPHQL).iter().filter(|sent| sent["query"].as_str().unwrap().contains("convertPullRequestToDraft")).count();
     assert_eq!(drafted, 1);
+}
+
+/// A PR that owes only review threads: green, mergeable, not approved, with `threads` open.
+fn threaded(version: u32, threads: &[(&'static str, bool)]) -> Pr {
+    Pr { ci: "SUCCESS", version, threads: threads.to_vec(), ..red(7) }
+}
+
+fn fixes(garden: &Garden) -> Vec<String> {
+    garden.record().hand_offs.iter().filter(|handed| handed.to == BUILDER).map(|handed| handed.work.brief.text.clone()).collect()
+}
+
+fn owes_kept(garden: &Garden) -> Value {
+    lander(garden).store().get("fixing:o/r#7").unwrap()["owes"].clone()
+}
+
+fn fix_these_presses(garden: &Garden) -> Vec<Value> {
+    let drawn = garden.record().draws.into_iter().rev().find(|drawn| drawn.region.as_str() == "buttons");
+    let Some(tend_sdk::wire::View::Stack(stack)) = drawn.map(|drawn| drawn.view) else { return Vec::new() };
+    stack.items.into_iter().map(|item| serde_json::to_value(item).unwrap()).collect()
+}
+
+const BOTS: [(&str, bool); 5] = [("B1", true), ("B2", true), ("B3", true), ("B4", true), ("B5", true)];
+
+// traces: S6 keep "A fixer pauses after"
+// traces: S6 test "Three fix rounds in a row that only answer review bots, then a fourth bot finding hands nothing"
+#[test]
+fn three_bot_only_rounds_then_a_fourth_bot_finding_hands_nothing_and_waits_on_a_fix_these_press() {
+    let (garden, _) = garden();
+    for n in 1..=4 {
+        github_shows(&garden, &[Some(threaded(1, &BOTS[..n]))]);
+        tick(&garden);
+    }
+
+    assert_eq!(fixes(&garden).len(), 3, "the fourth bot-only round waits");
+    let presses = fix_these_presses(&garden);
+    assert_eq!(presses.len(), 1, "{presses:?}");
+    assert!(presses[0].to_string().contains("Fix these on o/r#7"), "{presses:?}");
+}
+
+// traces: S6 test "The bot pause holds across a head move and a round owed to a person, which is still handed"
+#[test]
+fn a_paused_pr_stays_paused_across_a_head_move_and_still_hands_what_a_person_owes_it() {
+    let (garden, _) = garden();
+    for n in 1..=4 {
+        github_shows(&garden, &[Some(threaded(1, &BOTS[..n]))]);
+        tick(&garden);
+    }
+
+    github_shows(&garden, &[Some(threaded(2, &BOTS))]);
+    tick(&garden);
+    assert_eq!(fixes(&garden).len(), 3, "a squash moved the head; the pause holds");
+
+    let mut mixed = BOTS.to_vec();
+    mixed.push(("H1", false));
+    github_shows(&garden, &[Some(threaded(2, &mixed))]);
+    tick(&garden);
+
+    assert_eq!(fixes(&garden).len(), 4, "the person's thread is handed");
+    assert_eq!(owes_kept(&garden), json!(["thread:H1"]), "and only it: the bots' findings still wait");
+    github_shows(&garden, &[Some(threaded(3, &BOTS))]);
+    tick(&garden);
+    assert_eq!(fixes(&garden).len(), 4, "the round for a person lifted nothing");
+}
+
+// traces: S6 test "Only the person's Fix these press lifts the bot pause"
+#[test]
+fn only_the_persons_fix_these_press_lifts_the_pause_and_hands_the_waiting_bot_findings() {
+    let (garden, _) = garden();
+    for n in 1..=4 {
+        github_shows(&garden, &[Some(threaded(1, &BOTS[..n]))]);
+        tick(&garden);
+    }
+    let press = |by: Hand| Event::Pressed { action: ActionId::from_static("fix-these"), input: json!({ "repo": "o/r", "number": 7 }), by };
+
+    assert!(matches!(emit(&garden, press(Hand::Tend))[..], [Outcome::Failed(_)]), "another hand's press is refused");
+    assert_eq!(emit(&garden, press(Hand::Person)), vec![Outcome::Settled]);
+    assert!(fix_these_presses(&garden).is_empty(), "the press leaves the board");
+    github_shows(&garden, &[Some(threaded(1, &BOTS[..4]))]);
+    tick(&garden);
+
+    assert_eq!(fixes(&garden).len(), 4, "the waiting bot findings are handed");
+    assert_eq!(owes_kept(&garden), json!(["thread:B1", "thread:B2", "thread:B3", "thread:B4"]));
 }

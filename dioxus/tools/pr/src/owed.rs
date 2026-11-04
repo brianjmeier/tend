@@ -27,6 +27,8 @@ pub struct Standing {
 pub struct Obligation {
     pub id: String,
     pub reason: String,
+    /// It is a review bot's finding, so a fixer that only answers bots can be held (R-458).
+    pub bot: bool,
 }
 
 /// What a PR owes a fixer, and the feedback an outside approval sends to follow-ups instead.
@@ -127,7 +129,11 @@ fn change_requests<'a>(pr: &'a PrFacts, rulings: &Rulings) -> Vec<&'a Review> {
 }
 
 fn obligation(id: String, reason: impl Into<String>) -> Obligation {
-    Obligation { id, reason: reason.into() }
+    Obligation { id, reason: reason.into(), bot: false }
+}
+
+fn bots(owed: Obligation, bot: bool) -> Obligation {
+    Obligation { bot, ..owed }
 }
 
 /// What `pr` owes. While someone other than its author approves it, its commented reviews,
@@ -144,7 +150,7 @@ pub fn owes(pr: &PrFacts, standing: &Standing, rulings: &Rulings) -> Owed {
     if pr.ci == Some(Ci::Red) {
         fix.push(obligation(format!("ci:{}", pr.head), "failing CI"));
     }
-    fix.extend(change_requests(pr, rulings).into_iter().map(|review| obligation(format!("change:{}", review.id), "changes requested")));
+    fix.extend(change_requests(pr, rulings).into_iter().map(|review| bots(obligation(format!("change:{}", review.id), "changes requested"), review.by.bot)));
     if standing.rebase_refused {
         fix.push(obligation(format!("rebase-refused:{}", pr.head), "GitHub could not rebase it"));
     }
@@ -158,11 +164,11 @@ pub fn owes(pr: &PrFacts, standing: &Standing, rulings: &Rulings) -> Owed {
         review.state == ReviewState::Commented && at_head(pr, review) && counts(pr, rulings, &review.by) && !verdict_after(*index, review)
     });
     let mut feedback: Vec<Obligation> =
-        commented.map(|(_, review)| obligation(format!("comment-review:{}", review.id), "review comments to address")).collect();
+        commented.map(|(_, review)| bots(obligation(format!("comment-review:{}", review.id), "review comments to address"), review.by.bot)).collect();
     let standalone = pr.comments.iter().filter(|comment| !comment.by.bot && comment.by.login != pr.author.login);
     feedback.extend(standalone.map(|comment| obligation(format!("comment:{}", comment.id), format!("a comment from @{} may be a review", comment.by.login))));
     let threads = pr.threads.iter().filter(|thread| !thread.resolved && counts(pr, rulings, &thread.opened_by));
-    feedback.extend(threads.map(|thread| obligation(format!("thread:{}", thread.id), "thread awaits author")));
+    feedback.extend(threads.map(|thread| bots(obligation(format!("thread:{}", thread.id), "thread awaits author"), thread.opened_by.bot)));
     match approved(pr, rulings) {
         true => Owed { fix, followups: feedback },
         false => {
