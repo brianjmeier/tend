@@ -5,7 +5,7 @@ import type { WorkingHoursConfig } from "../../working-hours";
 import type { HeldFor } from "../../landing-judgment";
 import type { FileAndSpec, Items } from "../../item-shapes";
 import type { SessionPeerRef } from "tend";
-import type { QuestionOption } from "../memory";
+import type { BotRounds, QuestionOption } from "../memory";
 
 import type { Plate } from "../view-presentation";
 export type { Plate };
@@ -209,3 +209,5 @@ export type Memory = {
 	landing: { land: boolean; why: string; verdict: string | null } | null;
 	failedAt: string | null;
 };
+
+export const NO_BOT_ROUNDS: BotRounds = { count: 0, limit: 3, isPaused: false, credited: [], dismissed: [], rulings: [] };

@@ -1,6 +1,6 @@
 import { NOT_ASKED } from "./head-checks"
 import { NO_CLIMB } from "./memory"
-import { NO_BOT_ROUNDS } from "./testing/side"
+import { NO_BOT_ROUNDS } from "./testing/world"
 import { expect, test } from "bun:test";
 
 import { factsOf, IN_HOURS, pullsQueryOf, replyOf } from "./facts";

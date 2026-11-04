@@ -1,7 +1,7 @@
 
 import { githubNameOf, managedRepositoryOf, type ManagedRepositories, type ManagedRepository } from "./managed-workspaces";
 import { defaultRosterRoot } from "./worker-roster";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { BRIAN_WORKING_HOURS, type WorkingHoursConfig } from "./working-hours";
 
 /** A first-line fixer's model and effort; null runs new fixers on the station's ladder. */
@@ -27,8 +27,6 @@ export type Settings = { me: string; reviewBot: string; owner: string; repo: str
 export type PrStationSettings = Settings & Pick<PrStationChoices, "leadLadder">;
 
 export const prsStatePath = (environment: Readonly<Record<string, string | undefined>>, station: string) => join(defaultRosterRoot(environment, station), "prs.json");
-
-export const siblingStatePath = (statePath: string, station: string) => join(dirname(dirname(statePath)), station, "prs.json");
 
 export const settingsOf = (station: string, environment: Readonly<Record<string, string | undefined>>, login: string | undefined, catalog: ManagedRepositories, guided: Settings["guided"], firstLine: FirstLine): Settings => {
 	const configured = environment.PRS_WORKSPACE_REPO ?? Object.keys(catalog)[0];

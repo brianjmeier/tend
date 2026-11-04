@@ -1,5 +1,5 @@
 import { NO_CLIMB } from "./memory"
-import { NO_BOT_ROUNDS } from "./testing/side"
+import { NO_BOT_ROUNDS } from "./testing/world"
 import { expect, test } from "bun:test"
 
 import { complete, doesPass, emptyLedger, traceRule } from "../rules-engine"

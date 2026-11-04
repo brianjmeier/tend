@@ -1,5 +1,5 @@
 import { NO_CLIMB } from "./memory"
-import { NO_BOT_ROUNDS } from "./testing/side"
+import { NO_BOT_ROUNDS } from "./testing/world"
 
 import { describe, expect, test } from "bun:test";
 

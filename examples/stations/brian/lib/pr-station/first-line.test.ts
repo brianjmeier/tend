@@ -5,7 +5,7 @@ import { reportOf, reportOnto, reportRefusalOf, ReportRefused } from "./report";
 import { tendOf, type Tend } from "./testing/tend";
 import { ME, type WorldPull } from "./testing/world";
 import { EMPTY_MEMORY, NO_CLIMB, type PullRequest } from "./memory"
-import { NO_BOT_ROUNDS } from "./testing/side";
+import { NO_BOT_ROUNDS } from "./testing/world";
 import { factsOf } from "./testing/board";
 
 const HEAD = "a".repeat(40);

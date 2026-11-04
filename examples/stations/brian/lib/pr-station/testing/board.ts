@@ -1,5 +1,5 @@
 import { NO_CLIMB } from "../memory"
-import { NO_BOT_ROUNDS } from "./side"
+import { NO_BOT_ROUNDS } from "./world"
 import { UNTRIAGED } from "../comment-triage"
 
 import { isReviewFeedbackComment, NO_REVIEW_BOT_NUDGE, owesCommentedReview, rereviewOwedByOf, type GitHubFacts, type Queue, type Thread as Fact } from "../facts"

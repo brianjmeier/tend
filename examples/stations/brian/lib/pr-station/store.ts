@@ -17,8 +17,8 @@ import { createWorkingHours, type WorkingHours } from "../working-hours"
 import { guidedBrief, reviewForAuthor } from "./briefs"
 import { ALL_LANES, readSecondPasses, SECOND_PASS_WHY, secondPassPath, secondPassText } from "./second-pass"
 import { AGENT, noteMarker, postOnce as postNoteOnce, retireUnlessGone, draftedReviewOutcomeOf, postReview, ejectionEventOfRun, fixLane, readied, flakeTicketOf, followupTicketsOf, heldComment, giveUpComment, postedReviewOutcomeOf, postingOf, reviewBodyOf, reviewEffectOf, routeOf, settle, stackOrder, type LaneReport, startReviewer, startWorker, type HandedFindings, type HandoffSent, type Io, type LaneWorld } from "./lanes"
-import { FIXERS, type PrSide } from "./side"
-import { siblingStatePath } from "../prs-settings"
+import type { PrSide, SideName } from "./side"
+import { siblingStatePath } from "../prs-state-path"
 import { droppedPath, droppedText, readDropped, type DroppedAutoMerge, type DroppedBy } from "./auto-merge-drops"
 import { dayOf, isMissingWorkflowScope, NO_SCOPE_BLOCKS, readScope, scopeNotice, scopePath, scopeText, todaysBlocks, type ScopeBlock, type ScopeVerb, type WorkflowScope } from "./workflow-scope"
 import { STATION_TROUBLE_TAG } from "../lead-ref"
@@ -257,6 +257,7 @@ const reviewHoursOf = (hours: WorkingHours, now: number): ReviewHours => {
   if (hours.isWorking(now)) return IN_HOURS
   return { working: false, dismisses: (review) => !hours.allowedOffHours(review) && review.submittedAt !== null && !hours.isWorking(review.submittedAt) }
 }
+const PUBLISHER: SideName = "fixers"
 type PrReader = { read: () => Promise<GitHubFacts[]>; source: Pick<Source<GitHubFacts, PullRequest, Review, LaneName, number, HeldFor>, "readAt">; pace: Partial<Pace>; quicken: () => void; onTick: () => Promise<void>; seed: () => Promise<GitHubFacts[]>; readAt: () => number }
 type PublishedRead = { readonly readAt: number; readonly budget: Budget | null; readonly restingUntil: number | null; readonly facts: GitHubFacts[] }
 const NOTHING_READ: PublishedRead = { readAt: 0, budget: null, restingUntil: null, facts: [] }
@@ -268,13 +269,13 @@ const readLastRead = (text: string | null, warn: (line: string) => void): Publis
     const value = JSON.parse(text) as { version?: unknown; facts?: unknown; readAt?: unknown; budget?: unknown; restingUntil?: unknown }
     if ((value.version !== 1 && value.version !== 2) || !Array.isArray(value.facts)) throw new Error("it is not the current shape")
     const kept = value.facts.filter(isFact)
-    if (kept.length !== value.facts.length) warn(`[prs] dropped ${value.facts.length - kept.length} unreadable PRs from the last-read file.`)
+    if (kept.length !== value.facts.length) warn(`dropped ${value.facts.length - kept.length} unreadable PRs from the last-read file.`)
     const facts = kept.map((fact) => withTriage({ ...fact, autoMergeMethod: fact.autoMergeMethod ?? null, reviewBotNudge: fact.reviewBotNudge ?? NO_REVIEW_BOT_NUDGE, isReviewBotRunning: fact.isReviewBotRunning ?? false, isCiDoneAndGreen: fact.isCiDoneAndGreen ?? false, ciGap: fact.ciGap ?? "none", offHoursDismissals: fact.offHoursDismissals ?? [] }, (comment) => comment.triage))
     return value.version === 1
       ? { ...NOTHING_READ, facts }
       : { readAt: value.readAt as number, budget: value.budget as Budget | null, restingUntil: value.restingUntil as number | null, facts }
   } catch (error) {
-    warn(`[prs] ignored the last-read file: ${messageOf(error)}`)
+    warn(`ignored the last-read file: ${messageOf(error)}`)
     return NOTHING_READ
   }
 }
@@ -1114,14 +1115,14 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
       if (wanted > core.read().factsReadAt) core.quicken()
     },
     seed: async () => {
-      lastPublished = readLastRead(await io.file.read(lastReadPath(io.settings.statePath)), (line) => console.warn(line))
+      lastPublished = readLastRead(await io.file.read(lastReadPath(io.settings.statePath)), (line) => io.warn(line))
       written = lastPublished
       return lastPublished.facts
     },
     readAt: () => core.read().refreshedAt,
   })
   const readsPublished = (): PrReader => {
-    const fixersPath = siblingStatePath(given.settings.statePath, FIXERS.name)
+    const fixersPath = siblingStatePath(given.settings.statePath, PUBLISHER)
     let published: PublishedRead = NOTHING_READ
     let stamp: string | null = null
     let wantedAt: number | null = null
