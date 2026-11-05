@@ -175,8 +175,22 @@ export const declaredMcpServersOf = (environment: Readonly<Record<string, string
   const raw = environment.TEND_MCP_SERVERS
   if (raw === undefined || raw === "") return {}
   const parsed: unknown = JSON.parse(raw)
-  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) throw new Error("TEND_MCP_SERVERS must be a JSON object of MCP servers by name.")
-  return parsed as Record<string, PiDeclaredMcpServer>
+  if (!isPlainObject(parsed)) throw new Error("TEND_MCP_SERVERS must be a JSON object of MCP servers by name.")
+  return Object.fromEntries(Object.entries(parsed).map(([name, server]) => [name, declaredServerOf(name, server)]))
+}
+
+const isPlainObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value)
+
+/** This file ships alone into pi, so it reads the shape here instead of
+ *  importing the daemon's decoder. */
+const declaredServerOf = (name: string, server: unknown): PiDeclaredMcpServer => {
+  if (isPlainObject(server) && typeof server.url === "string" && Object.keys(server).length === 1) return { url: server.url }
+  if (isPlainObject(server) && typeof server.command === "string" && Object.keys(server).every(key => key === "command" || key === "args")) {
+    if (server.args === undefined) return { command: server.command }
+    if (Array.isArray(server.args) && server.args.every(arg => typeof arg === "string")) return { command: server.command, args: server.args }
+  }
+  throw new Error(`TEND_MCP_SERVERS names "${name}" with neither a { url } nor a { command, args? } server.`)
 }
 
 const defaultTendExecutable = (): string => fileURLToPath(new URL("./bin/tend", import.meta.url))

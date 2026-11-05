@@ -133,6 +133,13 @@ describe("Pi Tend adapter", () => {
     ])
   })
 
+  test("refuses a declared server it cannot register instead of handing pi a bad shape", async () => {
+    for (const declared of [{ caras: { url: 1 } }, { caras: {} }, { local: { command: "x", args: "--stdio" } }, { caras: { url: "https://x.example", token: "t" } }]) {
+      const state = setup({ executable: "/bin/tend", declared: JSON.stringify(declared) })
+      await expect(Promise.resolve().then(() => state.handlers.session_start?.())).rejects.toThrow(/neither a \{ url \} nor a \{ command, args\? \} server/)
+    }
+  })
+
   test("requires Tend's injected session credential", async () => {
     const state = setup()
     const badApi: PiExtensionApi = {
