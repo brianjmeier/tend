@@ -161,15 +161,19 @@ impl Tool for ResolveTool {
     }
 }
 
-/// A source a saving agent's own garden shows: one of its own reads, or what a code Tendy standing
-/// in the garden draws in a region of its board. What the agent drew is no source.
+/// A source a saving agent's own garden shows: one of its own reads, what its own board shows (Home's
+/// Tendy's is Home's garden), or what a code Tendy standing in the garden draws in a region of its
+/// board. What the agent drew is no source.
 fn source(description: &str) -> Value {
     json!({
         "oneOf": [
-            { "enum": ["goal", "planGrid", "roster", "notes", "chat", "header", "desk", "state", "log", "buttons", "scarf"] },
+            {
+                "enum": ["goal", "planGrid", "roster", "notes", "chat", "header", "desk", "state", "log", "buttons", "scarf", "gardens", "codeTendies"],
+                "description": "gardens and codeTendies only from a board that shows them, such as Home's.",
+            },
             {
                 "type": "object",
-                "properties": { "asks": { "type": "string", "enum": ["thisAgent"] } },
+                "properties": { "asks": { "type": "string", "enum": ["thisAgent", "everyone"], "description": "everyone only from a board that shows every ask, such as Home's." } },
                 "required": ["asks"],
                 "additionalProperties": false,
             },
@@ -179,8 +183,8 @@ fn source(description: &str) -> Value {
                     "tendy": {
                         "type": "object",
                         "properties": {
-                            "tendy": { "type": "string", "description": "The id of a code Tendy standing in your garden." },
-                            "region": { "type": "string", "description": "One of the regions it draws." },
+                            "tendy": { "type": "string", "description": "The id of a code Tendy standing in your garden, as board.library lists it." },
+                            "region": { "type": "string", "description": "One of the regions board.library lists it drawing." },
                         },
                         "required": ["tendy", "region"],
                         "additionalProperties": false,
@@ -222,7 +226,7 @@ impl Tool for SaveTemplateTool {
             },
             "required": ["name"],
             "additionalProperties": false,
-            "description": "Saves your whole board into the person's library as a template every garden's picker lists. Each region keeps a live source, never what you drew, so the board stays up to date with no one rewriting it.",
+            "description": "Saves your whole board into the person's library as a template every garden's picker lists. Each region keeps a live source, never what you drew, so the board stays up to date with no one rewriting it. A region that would show nothing on a garden's board, such as your chat or desk, is left out, and the answer lists it under left.",
         }))
     }
 
@@ -292,7 +296,7 @@ impl Tool for LibraryTool {
             "type": "object",
             "properties": {},
             "additionalProperties": false,
-            "description": "What the person's library holds: the templates and components gardens' Tendies saved, each with the garden it came from.",
+            "description": "What the person's library holds: the templates and components gardens' Tendies saved, each with the garden it came from. Also the code Tendies standing in your garden (tendies), each with the regions of its own board it draws, which a region you save may show.",
         }))
     }
 
