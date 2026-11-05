@@ -364,14 +364,22 @@ describe("a session wearing commits-only commits, and the station pushes for it"
 		expect(await judge(callOf({ sessionId: "fixer-1", caller: firstLine, cwd: CHECKOUT, subject: 'git commit -m "fix"' }))).toEqual({ allow: true, reason: "Matched git *" });
 	});
 
-	test("a sub-Worker of a commits-only session cannot push; a sub-Worker of a Worker can", async () => {
-		const { judge, station, tend, ctx } = world({ [RULES]: ALLOWING });
-		expect(await judge(callOf({ sessionId: "fixer-1", caller: firstLine, subject: "git status" }))).toMatchObject({ allow: true });
-		expect(await judge(callOf({ sessionId: "worker-1", caller: worker, subject: "git status" }))).toMatchObject({ allow: true });
-		await station.checker!.gated!(tend, [{ sessionId: "sub-1", callsign: "teal-heron", station: "workers", parentId: "fixer-1" }, { sessionId: "sub-2", callsign: "gray-wren", station: "workers", parentId: "worker-1" }], ctx);
-		const sub = { stationId: "workers", displayName: "sub-worker", refs: [] };
+	const onBoard = (id: string, caller: GatedCall["caller"], parentId?: string): StationProps["sessions"][number] =>
+		({ id, callsign: id, machine: "local", displayName: caller.displayName, refs: [...(caller.refs ?? [])], alive: true, asks: [], ...(parentId === undefined ? {} : { parentId }) });
+	const sub = { stationId: "workers", displayName: "sub-worker", refs: [] };
+
+	test("a sub-Worker of a commits-only session cannot push, nor can its own child; a sub-Worker of a Worker can", async () => {
+		const { judge, ctx } = world({ [RULES]: ALLOWING });
+		ctx.sessions.push(onBoard("fixer-1", firstLine), onBoard("worker-1", worker), onBoard("sub-1", sub, "fixer-1"), onBoard("sub-1a", sub, "sub-1"), onBoard("sub-2", sub, "worker-1"));
 		expect(await judge(callOf({ sessionId: "sub-1", caller: sub, subject: "git push origin b" }))).toEqual({ allow: false, reason: COMMITS_ONLY_REFUSAL });
+		expect(await judge(callOf({ sessionId: "sub-1a", caller: sub, subject: "git push origin b" }))).toEqual({ allow: false, reason: COMMITS_ONLY_REFUSAL });
 		expect(await judge(callOf({ sessionId: "sub-2", caller: sub, subject: "git push origin b" }))).toMatchObject({ allow: true });
+	});
+
+	test("after a restart, a sub-Worker's push is refused when its parent wears commits-only and has made no call", async () => {
+		const { judge, ctx } = world({ [RULES]: ALLOWING });
+		ctx.sessions.push(onBoard("fixer-1", firstLine), onBoard("sub-1", sub, "fixer-1"));
+		expect(await judge(callOf({ sessionId: "sub-1", caller: sub, subject: "git push origin b" }))).toEqual({ allow: false, reason: COMMITS_ONLY_REFUSAL });
 	});
 
 	test("once the station takes the ref off, the session pushes again", async () => {
