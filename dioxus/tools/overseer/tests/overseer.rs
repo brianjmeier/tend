@@ -16,8 +16,16 @@ where
     text.parse().unwrap_or_else(|error| panic!("{error:?}"))
 }
 
-const OVERSEER: [&str; 7] =
-    ["overseer.stalls", "overseer.press", "overseer.cross_garden", "overseer.note", "overseer.raise_expired", "overseer.suggest_garden", "overseer.end_met"];
+const OVERSEER: [&str; 8] = [
+    "overseer.stalls",
+    "overseer.press",
+    "overseer.cross_garden",
+    "overseer.note",
+    "overseer.raise_expired",
+    "overseer.suggest_garden",
+    "overseer.end_met",
+    "overseer.garden",
+];
 
 fn garden() -> (Garden, Cx) {
     let pressed = fixture::toolset(vec![
@@ -170,6 +178,19 @@ fn an_ask_past_its_answer_by_time_is_raised_once_and_not_before() {
     let View::Note(raised) = &draws[0].view else { panic!("{:?}", draws[0].view) };
     assert!(raised.text.starts_with("session-9's ask is past its answer-by time") && raised.text.ends_with("Which base for the stack?"), "{}", raised.text);
     assert!(garden.record().asks.is_empty(), "the expired ask was asked again");
+}
+
+// traces: T14 keep "reads any garden"
+#[test]
+fn reading_a_garden_asks_the_daemon_for_it_in_the_overseers_hand_and_a_bad_name_is_refused() {
+    let (garden, cx) = garden();
+
+    done(call(&cx, "overseer.garden", json!({ "garden": "billing" })));
+    let bad = call(&cx, "overseer.garden", json!({ "garden": "Not A Garden!" }));
+
+    let said = garden.record().gardens;
+    assert!(matches!(said.as_slice(), [(by, GardensCall::Read { garden })] if *by == cx.caller().who && garden.as_str() == "billing"), "{said:?}");
+    assert!(matches!(bad, Answer::Refused(Refusal { kind: RefusalKind::Invalid, .. })), "{bad:?}");
 }
 
 // traces: T14 keep "only says of a garden"

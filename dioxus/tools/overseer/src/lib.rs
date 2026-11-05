@@ -254,6 +254,18 @@ async fn machines(cx: &Cx, input: Value) -> Result<Answer, Refusal> {
     Ok(cx.machines().await)
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct GardenInput {
+    garden: GardenId,
+}
+
+/// Reads a garden as its board shows it: what it is for, its plan, its notes and who works in it.
+async fn garden(cx: &Cx, input: Value) -> Result<Answer, Refusal> {
+    let GardenInput { garden } = decode(input)?;
+    Ok(cx.gardens(GardensCall::Read { garden }).await)
+}
+
 #[derive(Clone, Copy)]
 enum Which {
     Stalls,
@@ -264,13 +276,14 @@ enum Which {
     SuggestGarden,
     EndMet,
     Machines,
+    Garden,
 }
 
 struct OverseerTool(Which);
 
 impl Tool for OverseerTool {
     fn only_reads(&self) -> bool {
-        matches!(self.0, Which::Machines)
+        matches!(self.0, Which::Machines | Which::Garden)
     }
 
     fn id(&self) -> ToolId {
@@ -283,6 +296,7 @@ impl Tool for OverseerTool {
             Which::SuggestGarden => "overseer.suggest_garden",
             Which::EndMet => "overseer.end_met",
             Which::Machines => "overseer.machines",
+            Which::Garden => "overseer.garden",
         })
     }
 
@@ -337,6 +351,11 @@ impl Tool for OverseerTool {
                 json!(["garden", "why"]),
             ),
             Which::Machines => ("Reads every machine's code Tendies and log groups; a machine that does not answer is named with why.", json!({}), json!([])),
+            Which::Garden => (
+                "Reads a garden as its board shows it: what it is for, when it ends, its plan, its notes and the sessions working in it. Read a session's board and conversation with board.read and peers.transcript.",
+                json!({ "garden": text }),
+                json!(["garden"]),
+            ),
         };
         Schema(json!({ "type": "object", "description": description, "properties": properties, "required": required, "additionalProperties": false }))
     }
@@ -352,6 +371,7 @@ impl Tool for OverseerTool {
                 Which::SuggestGarden => suggest_garden(cx, input).await,
                 Which::EndMet => end_met(cx, input).await,
                 Which::Machines => machines(cx, input).await,
+                Which::Garden => garden(cx, input).await,
             };
             answered.unwrap_or_else(Answer::Refused)
         })
@@ -359,7 +379,17 @@ impl Tool for OverseerTool {
 }
 
 pub fn toolset() -> Toolset {
-    let tools = [Which::Stalls, Which::Press, Which::CrossGarden, Which::Note, Which::RaiseExpired, Which::SuggestGarden, Which::EndMet, Which::Machines];
+    let tools = [
+        Which::Stalls,
+        Which::Press,
+        Which::CrossGarden,
+        Which::Note,
+        Which::RaiseExpired,
+        Which::SuggestGarden,
+        Which::EndMet,
+        Which::Machines,
+        Which::Garden,
+    ];
     Toolset {
         id: ToolsetId::from_static("overseer"),
         tools: tools.into_iter().map(|which| Arc::new(OverseerTool(which)) as Arc<dyn Tool>).collect(),
@@ -372,7 +402,7 @@ pub fn toolset() -> Toolset {
 mod tests {
     use tend_sdk::testing::{input, input_mismatches};
 
-    use super::{CrossInput, EndMetInput, ExpiredInput, MachinesInput, NoteInput, PressInput, StallsInput, SuggestInput, toolset};
+    use super::{CrossInput, EndMetInput, ExpiredInput, GardenInput, MachinesInput, NoteInput, PressInput, StallsInput, SuggestInput, toolset};
 
     #[test]
     fn every_overseer_tool_declares_the_input_it_decodes() {
@@ -385,6 +415,7 @@ mod tests {
             ("overseer.suggest_garden", input::<SuggestInput>()),
             ("overseer.end_met", input::<EndMetInput>()),
             ("overseer.machines", input::<MachinesInput>()),
+            ("overseer.garden", input::<GardenInput>()),
         ];
         assert_eq!(input_mismatches(&toolset(), &inputs), Vec::<String>::new());
     }

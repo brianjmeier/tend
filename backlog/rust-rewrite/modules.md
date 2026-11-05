@@ -2311,6 +2311,7 @@ pub fn toolset() -> Toolset;   // toolset overseer; tools overseer.stalls overse
 - Adapters and fakes: Fake garden over many gardens.
 - Ports: `prs/lead.ts:18-85`, `B/lib/lead.ts:30`, `B/lib/lead-watch.ts:108` · rows dec-leads, dec-answer-by
 - Must keep: A cited quote counts only from the check's own calling session or one of its roster ancestors: the verdict tool reads the check's caller from the gate and refuses a citation from any other session.
+- Must keep: The overseer reads any garden: `overseer.garden` asks the daemon for a garden as its board shows it, which only Home's hand or the garden's own may read, so Home's Tendy reads every plan (`03` "Home's Tendy can read the plan and boards").
 - Must keep: The overseer only says of a garden: `overseer.suggest_garden` and `overseer.end_met` leave the making and the closing to the person.
 - Must not migrate: Leads per station
 

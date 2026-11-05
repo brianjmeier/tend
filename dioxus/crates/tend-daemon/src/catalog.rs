@@ -264,6 +264,7 @@ mod tests {
             "overseer.raise_expired",
             "overseer.suggest_garden",
             "overseer.end_met",
+            "overseer.garden",
             "safety.classify",
             "tunnel",
             "closeTunnel",

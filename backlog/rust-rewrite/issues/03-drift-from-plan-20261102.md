@@ -109,7 +109,7 @@ return none, and `tend-app/src/desktop/live.rs` never fills `home_tendy`. Keep t
 - [ ] Code gardens: each garden's rules in one code scarf; empty rules for a garden with none. `plan` and `lander` combine.
 - [ ] Gardens may show their gardens, by template; roster and shown gardens become one source.
 - [ ] `goal` optional on `Garden` (`tend-wire/src/next/garden.rs:14`).
-- [ ] Home's Tendy can read the plan and boards; its notes reach a garden (`overseer.note` writes only the caller's own).
+- [x] Home's Tendy can read the plan and boards; its notes reach a garden (`overseer.note` writes only the caller's own). Landed: `overseer.garden` (Home's scarf) reads any garden as its board shows it, plan, notes and sessions (`GardensCall::Read`, Home or the garden itself); from Home `peers.list`, `board.read` and `peers.transcript` reach every garden's sessions (`Roster::reads`); notes reach a garden as the line below says.
 - [x] Home has a colour no scarf or garden gets.
 - [ ] A lower garden can only add rules: a garden's rules cover everything below it (ruled below).
 - [ ] A worker's garden ends with the worker, and its helpers' gardens with it (ruled below).
@@ -128,7 +128,7 @@ Ruled by Brian 2026-11-02:
 Open, from the second debate:
 - [ ] Was D5 meant literally? The model now answers it (a garden's rules are one code scarf; the view survives from state), unless Brian remembers a stricter ruling.
 - [x] Home's notes can't reach a garden: a note only writes to the caller's own board and a code Tendy's draw is refused. Notes become state. `overseer.note` with a `garden` keeps it on that garden (`GardensCall::Note`). The wider read below stays open.
-- [ ] Home can't read the plan: its scarf has no plan or board read tool.
+- [x] Home can't read the plan: its scarf has no plan or board read tool. Answered by `overseer.garden` and Home's wider reads, above.
 - [ ] Spend at Home: trouble reaches Home as mail, the pattern behind 76% of spend, and one conversation over many gardens may bottleneck. Measure it in Rust.
 - [x] One garden, one machine (ruled below). Port from TS: rows and the last snapshot surviving a restart; away marks with last seen on rows; refusing ambiguous ids (`find` takes the local match, then the first far one); answering a far ask; hand-offs across machines (`Garden` needs its machine); separate rules for updating, signed out and away. Hold mail to an away Mac durably, unlike TS.
   Slices (run sheet step 6; each lands alone, gates green; fake-world tests, two local daemons where a real far end is needed):
