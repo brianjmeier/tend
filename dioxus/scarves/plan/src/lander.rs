@@ -104,20 +104,20 @@ async fn hand(cx: &Cx, role: RoleName, at: &PrRef, brief: Brief) -> Result<Optio
 /// working is left to finish.
 async fn merged(cx: &Cx, at: &PrRef) {
     let pr = named(at);
-    for key in cx.store().keys().into_iter().filter(|key| key.starts_with(HANDED)) {
-        let Ok(session) = SessionId::parse(key.trim_start_matches(HANDED)) else { continue };
-        let mut holds = handed_to(cx, &session);
-        if !holds.contains(&pr) {
-            continue;
-        }
-        holds.retain(|held| *held != pr);
-        if !holds.is_empty() {
-            let _ = cx.store().put(&key, json!(holds));
-            continue;
-        }
-        let _ = cx.store().remove(&key);
-        if let Answer::Refused(refused) = cx.end(&session, format!("{pr} merged, and it holds no other PR")).await {
-            tracing::info!("lander: {pr}: {session} stays: {}", refused.why);
+    let holding = cx.store().keys().into_iter().filter_map(|key| {
+        let session = SessionId::parse(key.strip_prefix(HANDED)?).ok()?;
+        let holds = handed_to(cx, &session);
+        holds.contains(&pr).then(|| (key, session, holds.into_iter().filter(|held| *held != pr).collect::<Vec<_>>()))
+    });
+    for (key, session, rest) in holding.collect::<Vec<_>>() {
+        match rest.is_empty() {
+            false => drop(cx.store().put(&key, json!(rest))),
+            true => {
+                let _ = cx.store().remove(&key);
+                if let Answer::Refused(refused) = cx.end(&session, format!("{pr} merged, and it holds no other PR")).await {
+                    tracing::info!("lander: {pr}: {session} stays: {}", refused.why);
+                }
+            }
         }
     }
 }
@@ -316,7 +316,7 @@ async fn restack(cx: &Cx, repo: &str, prs: &[PrFacts], placed: &[u64]) {
 /// The fix of `at` moved past the head it was handed at, so its stall climb ends and the ladder
 /// withdraws its ask, if it raised one, naming the move (UPK-194).
 async fn unstuck(cx: &Cx, at: &PrRef, from: &str, to: &str) {
-    let (Ok(item), Ok(head)) = (ItemId::parse(&format!("{}#{}", at.repo, at.number)), CommitId::parse(to)) else { return };
+    let (Ok(item), Ok(head)) = (ItemId::parse(&named(at)), CommitId::parse(to)) else { return };
     if let Err(answer) = unblock::clear(cx, &WorkRef { item, head, holder: None }, StuckReason::Stalled, Cleared::Unstuck).await {
         tracing::warn!("lander: {}#{}: the stall from {from} was not cleared: {}", at.repo, at.number, why(&answer));
     }
@@ -411,11 +411,7 @@ const TOOLS: [ToolId; 9] = [
 /// What landing adds to the garden's rules: its tools, its rules and its one setting.
 pub(crate) fn parts() -> (Vec<ToolId>, Vec<Arc<dyn Rule>>, SettingDecl) {
     let rules: Vec<Arc<dyn Rule>> = vec![Arc::new(LanderRule(Which::Land)), Arc::new(LanderRule(Which::Progress)), Arc::new(LanderRule(Which::FixThese))];
-    let bot_rounds = SettingDecl {
-        id: BOT_ROUND_LIMIT,
-        label: "Fix rounds in a row that only answer review bots before the fixer waits for your Fix these".to_owned(),
-        default: json!(3),
-        control: Control::Json,
-    };
+    let bot_rounds =
+        super::setting(BOT_ROUND_LIMIT, "Fix rounds in a row that only answer review bots before the fixer waits for your Fix these", json!(3), Control::Json);
     (TOOLS.to_vec(), rules, bot_rounds)
 }

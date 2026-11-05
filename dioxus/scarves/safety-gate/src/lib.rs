@@ -610,15 +610,7 @@ pub fn scarf() -> Scarf {
     Scarf {
         id: GATE,
         code_only: true,
-        tools: vec![
-            ToolId::from_static("safety.classify"),
-            ToolId::from_static("safety.verdict"),
-            ToolId::from_static("safety.askBrianSaid"),
-            ToolId::from_static("safety.brianSaid"),
-            ToolId::from_static("safety.decisions"),
-            ToolId::from_static("safety.decide"),
-            ToolId::from_static("hours.now"),
-        ],
+        tools: ["safety.classify", "hours.now"].into_iter().chain(VERDICT_TOOLS).chain(DECISION_TOOLS).map(ToolId::from_static).collect(),
         rules: vec![Arc::new(GateRule(Which::Check)), Arc::new(GateRule(Which::Reviewers)), Arc::new(GateRule(Which::Decisions))],
         skills: Vec::new(),
         settings: Vec::new(),

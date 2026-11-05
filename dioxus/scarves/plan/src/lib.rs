@@ -308,7 +308,7 @@ impl Rule for PlanRule {
     }
 }
 
-fn setting(id: SettingId, label: &str, default: Value, control: Control) -> SettingDecl {
+pub(crate) fn setting(id: SettingId, label: &str, default: Value, control: Control) -> SettingDecl {
     SettingDecl { id, label: label.to_owned(), default, control }
 }
 

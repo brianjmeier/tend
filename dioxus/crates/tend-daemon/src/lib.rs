@@ -348,8 +348,8 @@ pub async fn compose(w: World, install: Install, mut parts: Parts) -> Result<Dae
     parts.toolsets.push(saved_code::toolset(code.clone()));
     for scarf in parts.scarves.iter_mut().filter(|scarf| !scarf.code_only) {
         scarf.tools.extend(saved_code::TOOLS);
-        let every_agent = MONITORS.iter().chain([&PROPOSE]).map(|tool| ToolId::from_static(tool)).filter(|tool| !scarf.tools.contains(tool));
-        let every_agent: Vec<ToolId> = every_agent.collect();
+        let every_agent: Vec<ToolId> =
+            MONITORS.iter().chain([&PROPOSE]).map(|tool| ToolId::from_static(tool)).filter(|tool| !scarf.tools.contains(tool)).collect();
         scarf.tools.extend(every_agent);
     }
     let book = Arc::new(Registry::new(parts.toolsets.clone(), parts.scarves.clone())?);

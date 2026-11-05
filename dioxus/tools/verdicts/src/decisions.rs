@@ -8,6 +8,8 @@ use serde_json::{Value, json};
 use tend_sdk::wire::Done;
 use tend_sdk::{Answer, At, Cx, Hand, Refusal, RefusalKind, SessionId};
 
+use super::{decode, refusal};
+
 const KEY: &str = "decision:";
 /// The longest text a decision holds.
 pub const MAX_TEXT: usize = 2_000;
@@ -50,10 +52,6 @@ pub enum Act {
     Revoke,
 }
 
-fn refusal(kind: RefusalKind, why: impl Into<String>) -> Refusal {
-    Refusal { kind, why: why.into() }
-}
-
 /// Every decision kept but one whose text is not plain: kept before the check, it is neither drawn
 /// for the person nor listed for a reviewer.
 fn all(cx: &Cx) -> Vec<Decision> {
@@ -82,8 +80,8 @@ pub fn read(cx: &Cx) -> Decisions {
 /// The decision `id` while it is in force.
 #[must_use]
 pub fn in_force(cx: &Cx, id: &str) -> Option<Decision> {
-    let now = cx.world().clock.wall();
-    all(cx).into_iter().find(|decision| decision.id == id && decision.in_force(now))
+    let decision: Decision = serde_json::from_value(cx.store().get(&format!("{KEY}{id}"))?).ok()?;
+    (plain(&decision.text) && decision.in_force(cx.world().clock.wall())).then_some(decision)
 }
 
 #[derive(Deserialize)]
@@ -151,7 +149,7 @@ pub(crate) fn decide(cx: &Cx, input: Value) -> Result<Answer, Refusal> {
     if !matches!(cx.caller().who, Hand::Tendy(_) | Hand::Tend) {
         return Err(refusal(RefusalKind::Denied, "only the person's press on the Safety gate's board saves, discards or revokes a decision"));
     }
-    let asked: DecideInput = serde_json::from_value(input).map_err(|error| refusal(RefusalKind::Invalid, error.to_string()))?;
+    let asked: DecideInput = decode(input)?;
     let now = cx.world().clock.wall();
     let found = all(cx).into_iter().find(|decision| match asked.act {
         Act::Save | Act::Discard => decision.id == asked.decision && decision.saved_at.is_none(),

@@ -470,12 +470,9 @@ impl Tool for VerdictTool {
     }
 }
 
-fn only_plain(decisions: Vec<Decision>) -> Vec<Decision> {
-    decisions.into_iter().filter(|decision| decisions::plain(&decision.text)).collect()
-}
-
 /// What is proposed and in force, read through `safety.decisions` by a scarf that picks it: only
-/// decisions whose text is plain, so the gate draws and the reviewer reads nothing hidden.
+/// decisions whose text is plain (`decisions::all`), so the gate draws and the reviewer reads
+/// nothing hidden.
 ///
 /// # Errors
 /// The read's refusal, or `Invalid` for an answer that does not read as decisions.
@@ -487,7 +484,7 @@ pub async fn decisions(cx: &Cx) -> Result<Decisions, Refusal> {
     };
     let read = |field: &str| serde_json::from_value(done.fields().get(field).cloned().unwrap_or(Value::Null));
     match (read("proposed"), read("inForce")) {
-        (Ok(proposed), Ok(in_force)) => Ok(Decisions { proposed: only_plain(proposed), in_force: only_plain(in_force) }),
+        (Ok(proposed), Ok(in_force)) => Ok(Decisions { proposed, in_force }),
         (Err(error), _) | (_, Err(error)) => Err(refusal(RefusalKind::Invalid, format!("the decisions did not read: {error}"))),
     }
 }
