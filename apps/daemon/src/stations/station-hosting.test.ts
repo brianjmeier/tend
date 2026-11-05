@@ -644,7 +644,7 @@ test("the sync carries the owner's reading of a publishable tree and none for a 
 
 test("each hosting pass runs under its name on the main-thread watch, with the remote sync inside it", async () => {
   const named: string[] = []
-  const mainThread: MainThreadWatch = { during: (operation, work) => { named.push(operation); return work() }, stop: () => {} }
+  const mainThread: MainThreadWatch = { during: (operation, work) => { named.push(operation); return work() }, overBudget: () => new Map(), stop: () => {} }
   const syncedWithin: string[][] = []
   const world = await openGatedWorld({
     ready: async () => {}, ownershipForSource: () => undefined, machineForStation: () => undefined, ownershipClaims: () => [],

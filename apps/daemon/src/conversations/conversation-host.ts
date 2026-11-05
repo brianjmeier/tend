@@ -70,7 +70,7 @@ import type { MachineFileStore } from "../machines/machine-files"
 import { createProgramAdapterPathPolicy } from "../agents/source"
 import { launchFileManifest, launchFilePaths, prepareLaunchFiles, prepareReviveFiles, sourceEntriesOf, writeSources, verifyLaunchFiles, removeLaunchFiles, reconcileLaunchFiles } from "./launch-files"
 import { processGroupLedger, reapProcessGroups } from "./process-groups"
-import { conversationSkillsOf, launchSkillsOf, prepareReviveSkills, readPinnedSkills, writeSkills } from "./conversation-skills"
+import { conversationSkillsOf, launchSkillsOf, openConversationSkills } from "./conversation-skills"
 import {
   CONVERSATION_RESUME_MAX_BYTES,
   isConfiguredAgentLaunch,
@@ -2433,6 +2433,11 @@ export const createConversationHost = (options: {
     }
   }
 
+  const skillFiles = openConversationSkills()
+  const recheckSkillFolders = (recorded: string | undefined, id: string): void => {
+    if (recorded !== undefined) skillFiles.launching(recorded)
+    skillFiles.launching(stateDirOf(id))
+  }
   const stateDirOf = (id: string): string => join(conversationsDirectory, id)
   const skillStateDir = (path: string): string => {
     if (carriesLexicalDotSegment(path) || !isDirectlyInside(path, conversationsDirectory)) {
@@ -2496,8 +2501,8 @@ export const createConversationHost = (options: {
         ? undefined
         : { lifecycle: "pending", from: input.handoff.from, nonce: handoffNonce(randomId()), prefix: await writeHandoffFiles(stateDir, carried.rows, carried.whole) }
       const ownSources = conversationSkillsOf(input.skills ?? {}, input.program.skills)
-      const programSkills = await writeSkills(stateDir, input.program.skills)
-      const ownSkills = await writeSkills(stateDir, ownSources)
+      const programSkills = await skillFiles.writeSkills(stateDir, input.program.skills)
+      const ownSkills = await skillFiles.writeSkills(stateDir, ownSources)
       const skills = launchSkillsOf(stateDir, programSkills, ownSkills)
       const base = await accountBaseOf(inherited, input.program.id, configured)
       const environment = authoredOver(base, authoredEnv)
@@ -2811,7 +2816,7 @@ export const createConversationHost = (options: {
         speakably(`The conversation "${id}" has no state directory to resume.`)
       }
       const base = await accountBaseOf(inherited, program.id, run.configured)
-      const pinned = await prepareReviveSkills(skillStateDir(stateDir), run.skills, launch.skills, program.skills)
+      const pinned = await skillFiles.prepareReviveSkills(skillStateDir(stateDir), run.skills, launch.skills, program.skills)
       const manifest = await prepareReviveFiles(conversationsDirectory, id, run.files, program.files, syncOwnerDirectory)
       const skills = launchSkillsOf(stateDir, pinned.program, pinned.conversation)
       const derived = launchOf(program, { newId: randomId,
@@ -2880,7 +2885,7 @@ export const createConversationHost = (options: {
       const { sessionFile: _file, resume: _stale, ...rest } = run
       migrated = { ...rest, stateDir }
     }
-    const pinned = await prepareReviveSkills(skillStateDir(stateDir), migrated.skills, undefined, program.skills)
+    const pinned = await skillFiles.prepareReviveSkills(skillStateDir(stateDir), migrated.skills, undefined, program.skills)
     const manifest = await prepareReviveFiles(conversationsDirectory, id, run.files, program.files, syncOwnerDirectory)
     migrated = { ...migrated, skills: pinned.program, ...(manifest === undefined ? {} : { files: manifest }) }
     const skills = launchSkillsOf(stateDir, pinned.program, pinned.conversation)
@@ -4261,9 +4266,10 @@ export const createConversationHost = (options: {
       if (program === undefined) {
         speakably(`The program "${run.program}" for "${id}" is not at hand; load its station/adapter to fork.`)
       }
-      if (run.stateDir !== undefined) await readPinnedSkills(skillStateDir(run.stateDir), run.skills)
+      recheckSkillFolders(run.stateDir, id)
+      if (run.stateDir !== undefined) await skillFiles.readPinnedSkills(skillStateDir(run.stateDir), run.skills)
       const ownSkills = isConfiguredAgentLaunch(found.session.launch)
-        ? await readPinnedSkills(skillStateDir(run.stateDir ?? stateDirOf(id)), found.session.launch.skills)
+        ? await skillFiles.readPinnedSkills(skillStateDir(run.stateDir ?? stateDirOf(id)), found.session.launch.skills)
         : undefined
       const entry = running.get(id)
       if (entry !== undefined && (entry.state.status === "running" || entry.state.busy !== null || entry.state.pendingRequests.length > 0)) {
@@ -4417,9 +4423,10 @@ export const createConversationHost = (options: {
       if (ambientCwd.kind === "unavailable") throw ambientCwd.failure
       const actualCwd = await canonicalLaunchCwd(ambientCwd.cwd, found.session.launch.cwd)
       await verifyLaunchFiles(conversationsDirectory, id, found.session.run.files)
-      if (found.session.run.stateDir !== undefined) await readPinnedSkills(skillStateDir(found.session.run.stateDir), found.session.run.skills)
+      recheckSkillFolders(found.session.run.stateDir, id)
+      if (found.session.run.stateDir !== undefined) await skillFiles.readPinnedSkills(skillStateDir(found.session.run.stateDir), found.session.run.skills)
       const carriedSkills = isConfiguredAgentLaunch(found.session.launch)
-        ? await readPinnedSkills(skillStateDir(found.session.run.stateDir ?? stateDirOf(id)), found.session.launch.skills)
+        ? await skillFiles.readPinnedSkills(skillStateDir(found.session.run.stateDir ?? stateDirOf(id)), found.session.launch.skills)
         : undefined
       conversationSkillsOf(carriedSkills?.sources ?? {}, program.skills)
       const targetLaunch = (() => {
@@ -4503,8 +4510,9 @@ export const createConversationHost = (options: {
       const judgedAlive = judged.session.alive
       const standing = entry
       const { launch: previousLaunch, kept } = configuredLaunchOf(id, judged.session, run, source, inherited)
-      if (run.stateDir !== undefined) await readPinnedSkills(skillStateDir(run.stateDir), run.skills)
-      const pinnedConversation = await readPinnedSkills(skillStateDir(run.stateDir ?? stateDirOf(id)), previousLaunch.skills)
+      recheckSkillFolders(run.stateDir, id)
+      if (run.stateDir !== undefined) await skillFiles.readPinnedSkills(skillStateDir(run.stateDir), run.skills)
+      const pinnedConversation = await skillFiles.readPinnedSkills(skillStateDir(run.stateDir ?? stateDirOf(id)), previousLaunch.skills)
       const carriedSources = conversationSkillsOf(pinnedConversation.sources, program.skills)
       const configuredLaunch: ConfiguredAgentLaunchRecord = { ...previousLaunch, skills: pinnedConversation.manifest }
       const epoch = run.summary.epoch + 1
@@ -4555,8 +4563,8 @@ export const createConversationHost = (options: {
         await mkdir(targetDir, { mode: 0o700 })
         let prefixFile = await writeHandoffFiles(targetDir, carried.rows, carried.whole)
         const authored = configuredLaunch.env
-        const targetSkills = await writeSkills(targetDir, program.skills)
-        const ownSkills = await writeSkills(targetDir, carriedSources)
+        const targetSkills = await skillFiles.writeSkills(targetDir, program.skills)
+        const ownSkills = await skillFiles.writeSkills(targetDir, carriedSources)
         const skills = launchSkillsOf(targetDir, targetSkills, ownSkills)
         const environment = authoredOver(base, authored)
         const launch = launchOf(program, { newId: randomId, stateDir: targetDir, files: prepared.files, environment, wear, ...(skills === undefined ? {} : { skills }) })

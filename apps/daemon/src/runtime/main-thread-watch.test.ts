@@ -125,4 +125,33 @@ describe("the main-thread watch", () => {
     expect(warnings).toEqual(["[tend] the main thread was busy 100% of the last 60 s. Most called: boards.present ×1."])
     watch.stop()
   })
+
+  test("a hold over the 50 ms budget is tallied by its operation's name and time; a 20 ms hold is not, and the 1 s warning still fires", async () => {
+    const { clock, beatAfter, hold } = fakeClock()
+    const warnings: string[] = []
+    const watch = watchMainThread({ clock, warn: (line) => warnings.push(line), hottestFrame: () => null, cpuMs: () => 0 })
+    await watch.during("boards.present", async () => { hold(80) })
+    await watch.during("sessions.archived", async () => { hold(20) })
+    await watch.during("the backlog loop pass", async () => { hold(1_200) })
+    await watch.during("boards.present", async () => { hold(60) })
+    expect([...watch.overBudget()]).toEqual([["boards.present", [80, 60]], ["the backlog loop pass", [1_200]]])
+    beatAfter(250)
+    expect(warnings).toEqual(["[tend] the main thread was blocked for 1360 ms while the backlog loop pass (1200 ms), boards.present (140 ms), sessions.archived (20 ms) ran."])
+    watch.stop()
+  })
+
+  test("each minute with a hold over budget logs one line naming the operations and their longest holds, even when the thread was not busy, and starts a fresh tally", async () => {
+    const { clock, beatAfter, hold } = fakeClock()
+    const warnings: string[] = []
+    const watch = watchMainThread({ clock, warn: (line) => warnings.push(line), hottestFrame: () => null, cpuMs: () => 0 })
+    await watch.during("boards.present", async () => { hold(80) })
+    await watch.during("boards.present", async () => { hold(120) })
+    await watch.during("requests.list", async () => { hold(51) })
+    for (let beat = 0; beat < 240; beat++) beatAfter(250)
+    expect(warnings).toEqual(["[tend] holds over the 50 ms budget in the last 60 s: boards.present ×2 (longest 120 ms), requests.list ×1 (longest 51 ms)."])
+    expect(watch.overBudget().size).toBe(0)
+    for (let beat = 0; beat < 240; beat++) beatAfter(250)
+    expect(warnings).toHaveLength(1)
+    watch.stop()
+  })
 })

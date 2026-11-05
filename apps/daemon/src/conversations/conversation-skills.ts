@@ -31,37 +31,6 @@ const privateDirectory = async (path: string, create: boolean): Promise<void> =>
   } finally { await handle.close() }
 }
 
-const skillDirectories = async (stateDir: string, name: string, create: boolean): Promise<void> => {
-  await privateDirectory(dirname(stateDir), false)
-  await privateDirectory(stateDir, false)
-  await privateDirectory(join(stateDir, SKILLS_FOLDER), create)
-  await privateDirectory(join(stateDir, SKILLS_FOLDER, "skills"), create)
-  await privateDirectory(join(stateDir, SKILLS_FOLDER, "skills", name), create)
-}
-
-const readSkill = async (stateDir: string, name: string, expected?: string): Promise<string> => {
-  await skillDirectories(stateDir, name, false)
-  const file = await open(skillFileOf(stateDir, name), constants.O_RDONLY | constants.O_NOFOLLOW)
-    .catch(() => { throw unsafe(name) })
-  try {
-    const before = await file.stat()
-    if (!before.isFile() || before.nlink !== 1 || before.uid !== process.getuid?.() ||
-      (before.mode & 0o077) !== 0 || before.size > MAX_SOURCE_BYTES) throw unsafe(name)
-    const bytes = await file.readFile()
-    const after = await file.stat()
-    const named = await lstat(skillFileOf(stateDir, name)).catch(() => { throw unsafe(name) })
-    if (before.dev !== after.dev || before.ino !== after.ino || before.size !== after.size || bytes.length !== before.size ||
-      !named.isFile() || named.dev !== before.dev || named.ino !== before.ino ||
-      after.nlink !== 1 || after.uid !== process.getuid?.() || (after.mode & 0o077) !== 0 ||
-      (expected !== undefined && digestOf(bytes) !== expected)) throw unsafe(name)
-    const source = bytes.toString("utf8")
-    if (!Buffer.from(source).equals(bytes)) throw unsafe(name)
-    try { validSkill(name, source) } catch { throw unsafe(name) }
-    await skillDirectories(stateDir, name, false)
-    return source
-  } finally { await file.close() }
-}
-
 export const conversationSkillsOf = (skills: Skills, program: Skills | undefined): Skills => {
   const valid = validSkills(skills)
   const own = validSkills(program ?? {})
@@ -71,60 +40,122 @@ export const conversationSkillsOf = (skills: Skills, program: Skills | undefined
   return valid
 }
 
-const writePreparedSkills = async (stateDir: string, skills: Skills | undefined, unpinned: boolean): Promise<SkillManifest> => {
-  const entries = Object.entries(validSkills(skills ?? {}))
-  const manifest: Record<string, string> = {}
-  for (const [name, source] of entries) {
-    await skillDirectories(stateDir, name, true)
-    const hash = digestOf(source)
-    const file = skillFileOf(stateDir, name)
-    const standing = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW).catch((error: NodeJS.ErrnoException) => {
-      if (error.code === "ENOENT") return undefined
-      throw unsafe(name)
-    })
-    if (standing !== undefined) {
-      await standing.close()
-      const prior = await readSkill(stateDir, name, unpinned ? undefined : hash)
-      if (unpinned && prior !== source) await writeOwnerFile(file, source, 0o600)
-    } else {
-      await writeOwnerFile(file, source, 0o600)
+export type ConversationSkills = {
+  launching(stateDir: string): void
+  writeSkills(stateDir: string, skills: Skills | undefined): Promise<SkillManifest>
+  readPinnedSkills(stateDir: string, stored: StoredSkills | undefined): Promise<{ sources: Skills; manifest: SkillManifest }>
+  prepareReviveSkills(
+    stateDir: string,
+    programPin: StoredSkills | undefined,
+    conversationPin: StoredSkills | undefined,
+    declared: Skills | undefined,
+  ): Promise<{ program: SkillManifest; conversation: SkillManifest }>
+}
+
+export const openConversationSkills = (): ConversationSkills => {
+  const checked = new Map<string, Set<string>>()
+
+  const skillDirectories = async (stateDir: string, name: string, create: boolean): Promise<void> => {
+    const standing = checked.get(stateDir) ?? new Set<string>()
+    const directories: ReadonlyArray<readonly [string, boolean]> = [
+      [dirname(stateDir), false],
+      [stateDir, false],
+      [join(stateDir, SKILLS_FOLDER), create],
+      [join(stateDir, SKILLS_FOLDER, "skills"), create],
+      [join(stateDir, SKILLS_FOLDER, "skills", name), create],
+    ]
+    for (const [path, creating] of directories) {
+      if (!create && standing.has(path)) continue
+      await privateDirectory(path, creating)
+      standing.add(path)
     }
-    await readSkill(stateDir, name, hash)
-    manifest[name] = hash
+    checked.set(stateDir, standing)
   }
-  return Object.freeze(manifest)
-}
 
-export const writeSkills = (stateDir: string, skills: Skills | undefined): Promise<SkillManifest> =>
-  writePreparedSkills(stateDir, skills, false)
-
-export const readPinnedSkills = async (stateDir: string, stored: StoredSkills | undefined): Promise<{ sources: Skills; manifest: SkillManifest }> => {
-  const valid = validStoredSkills(stored ?? {})
-  const entries = Array.isArray(valid) ? valid.map(name => [name, undefined] as const) : Object.entries(valid)
-  const sources: Record<string, string> = {}
-  const manifest: Record<string, string> = {}
-  for (const [name, expected] of entries) {
-    const source = await readSkill(stateDir, name, expected)
-    sources[name] = source
-    manifest[name] = expected ?? digestOf(source)
+  const readSkill = async (stateDir: string, name: string, expected?: string): Promise<string> => {
+    try {
+      return await readCheckedSkill(stateDir, name, expected)
+    } catch (error) {
+      checked.delete(stateDir)
+      throw error
+    }
   }
-  return { sources: Object.freeze(sources), manifest: Object.freeze(manifest) }
-}
 
-export const prepareReviveSkills = async (
-  stateDir: string,
-  programPin: StoredSkills | undefined,
-  conversationPin: StoredSkills | undefined,
-  declared: Skills | undefined,
-): Promise<{ program: SkillManifest; conversation: SkillManifest }> => {
-  const conversation = await readPinnedSkills(stateDir, conversationPin)
-  const program = programPin === undefined
-    ? { sources: validSkills(declared ?? {}), manifest: undefined }
-    : await readPinnedSkills(stateDir, programPin)
-  conversationSkillsOf(conversation.sources, program.sources)
+  const readCheckedSkill = async (stateDir: string, name: string, expected?: string): Promise<string> => {
+    await skillDirectories(stateDir, name, false)
+    const file = await open(skillFileOf(stateDir, name), constants.O_RDONLY | constants.O_NOFOLLOW)
+      .catch(() => { throw unsafe(name) })
+    try {
+      const before = await file.stat()
+      if (!before.isFile() || before.nlink !== 1 || before.uid !== process.getuid?.() ||
+        (before.mode & 0o077) !== 0 || before.size > MAX_SOURCE_BYTES) throw unsafe(name)
+      const bytes = await file.readFile()
+      const after = await file.stat()
+      const named = await lstat(skillFileOf(stateDir, name)).catch(() => { throw unsafe(name) })
+      if (before.dev !== after.dev || before.ino !== after.ino || before.size !== after.size || bytes.length !== before.size ||
+        !named.isFile() || named.dev !== before.dev || named.ino !== before.ino ||
+        after.nlink !== 1 || after.uid !== process.getuid?.() || (after.mode & 0o077) !== 0 ||
+        (expected !== undefined && digestOf(bytes) !== expected)) throw unsafe(name)
+      const source = bytes.toString("utf8")
+      if (!Buffer.from(source).equals(bytes)) throw unsafe(name)
+      try { validSkill(name, source) } catch { throw unsafe(name) }
+      return source
+    } finally { await file.close() }
+  }
+
+  const writePreparedSkills = async (stateDir: string, skills: Skills | undefined, unpinned: boolean): Promise<SkillManifest> => {
+    const entries = Object.entries(validSkills(skills ?? {}))
+    const manifest: Record<string, string> = {}
+    for (const [name, source] of entries) {
+      await skillDirectories(stateDir, name, true)
+      const hash = digestOf(source)
+      const file = skillFileOf(stateDir, name)
+      const standing = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW).catch((error: NodeJS.ErrnoException) => {
+        if (error.code === "ENOENT") return undefined
+        throw unsafe(name)
+      })
+      if (standing !== undefined) {
+        await standing.close()
+        const prior = await readSkill(stateDir, name, unpinned ? undefined : hash)
+        if (unpinned && prior !== source) await writeOwnerFile(file, source, 0o600)
+      } else {
+        await writeOwnerFile(file, source, 0o600)
+      }
+      await readSkill(stateDir, name, hash)
+      manifest[name] = hash
+    }
+    return Object.freeze(manifest)
+  }
+
+  const readPinnedSkills = async (stateDir: string, stored: StoredSkills | undefined): Promise<{ sources: Skills; manifest: SkillManifest }> => {
+    const valid = validStoredSkills(stored ?? {})
+    const entries = Array.isArray(valid) ? valid.map(name => [name, undefined] as const) : Object.entries(valid)
+    const sources: Record<string, string> = {}
+    const manifest: Record<string, string> = {}
+    for (const [name, expected] of entries) {
+      const source = await readSkill(stateDir, name, expected)
+      sources[name] = source
+      manifest[name] = expected ?? digestOf(source)
+    }
+    return { sources: Object.freeze(sources), manifest: Object.freeze(manifest) }
+  }
+
   return {
-    program: program.manifest ?? await writePreparedSkills(stateDir, program.sources, true),
-    conversation: conversation.manifest,
+    launching: (stateDir) => { checked.delete(stateDir) },
+    writeSkills: (stateDir, skills) => writePreparedSkills(stateDir, skills, false),
+    readPinnedSkills,
+    prepareReviveSkills: async (stateDir, programPin, conversationPin, declared) => {
+      checked.delete(stateDir)
+      const conversation = await readPinnedSkills(stateDir, conversationPin)
+      const program = programPin === undefined
+        ? { sources: validSkills(declared ?? {}), manifest: undefined }
+        : await readPinnedSkills(stateDir, programPin)
+      conversationSkillsOf(conversation.sources, program.sources)
+      return {
+        program: program.manifest ?? await writePreparedSkills(stateDir, program.sources, true),
+        conversation: conversation.manifest,
+      }
+    },
   }
 }
 

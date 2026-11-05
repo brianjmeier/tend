@@ -4,6 +4,7 @@ import type { Clock } from "./timers"
 
 const BEAT_MS = 250
 const BLOCKED_MS = 1_000
+export const HOLD_BUDGET_MS = 50
 const NAMED_HOLDERS = 5
 const TALLY_WINDOW_MS = 60_000
 const BUSY_SHARE = 0.5
@@ -40,10 +41,17 @@ const tallyLine = (busy: number, tallies: ReadonlyMap<string, Tally>, outside: L
 
 export type MainThreadWatch = {
   during<T>(operation: string, work: () => Promise<T>): Promise<T>
+  overBudget(): ReadonlyMap<string, readonly number[]>
   stop(): void
 }
 
-export const UNWATCHED: MainThreadWatch = { during: (_operation, work) => work(), stop: () => {} }
+export const UNWATCHED: MainThreadWatch = { during: (_operation, work) => work(), overBudget: () => new Map(), stop: () => {} }
+
+const overBudgetLine = (overBudget: ReadonlyMap<string, readonly number[]>): string => {
+  const named = [...overBudget]
+    .map(([operation, holds]) => `${operation} ×${String(holds.length)} (longest ${String(Math.round(Math.max(...holds)))} ms)`)
+  return `[tend] holds over the ${String(HOLD_BUDGET_MS)} ms budget in the last ${String(TALLY_WINDOW_MS / 1_000)} s: ${named.join(", ")}.`
+}
 
 const holdersLine = (held: ReadonlyMap<string, number>): string => {
   const named = [...held]
@@ -65,6 +73,7 @@ export const watchMainThread = (options: {
   let held = new Map<string, number>()
   let tallies = new Map<string, Tally>()
   let outside: Loads = new Map()
+  let overBudget = new Map<string, number[]>()
   outsideSinks.push(outside)
   let windowAt = clock.now()
   let windowCpu = cpuMs()
@@ -72,6 +81,8 @@ export const watchMainThread = (options: {
     const cpu = cpuMs()
     const busy = (cpu - windowCpu) / (now - windowAt)
     if (busy > BUSY_SHARE) warn(tallyLine(busy, tallies, outside))
+    if (overBudget.size > 0) warn(overBudgetLine(overBudget))
+    overBudget = new Map()
     outsideSinks.splice(outsideSinks.indexOf(outside), 1)
     tallies = new Map()
     outside = new Map()
@@ -105,9 +116,14 @@ export const watchMainThread = (options: {
       tally.calls += 1
       let pending: ReturnType<typeof work>
       try { pending = operating.run(tally.loads, work) }
-      finally { held.set(operation, (held.get(operation) ?? 0) + clock.now() - started) }
+      finally {
+        const heldMs = clock.now() - started
+        held.set(operation, (held.get(operation) ?? 0) + heldMs)
+        if (heldMs > HOLD_BUDGET_MS) overBudget.set(operation, [...overBudget.get(operation) ?? [], heldMs])
+      }
       return pending
     },
+    overBudget: () => overBudget,
     stop: () => {
       stopped = true
       outsideSinks.splice(outsideSinks.indexOf(outside), 1)

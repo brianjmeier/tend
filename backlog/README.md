@@ -505,6 +505,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-350 — A leftover self-compactions.json no longer blocks every Worker's compactMe](upkeep/issues/350-a-leftover-self-compactions-file-no-longer-blocks-compactme.md) | bug | done |
 | [UPK-351 — When tickets a Worker is building are squashed into another, Backlog tells the Worker and moves its work to the new ticket](upkeep/issues/351-squashed-tickets-carry-their-builder-to-the-new-ticket.md) | bug | done |
 | [UPK-352 — A Worker runs Ogidoc on its own board and takes the agent's turns itself; the separate Ogidoc station goes](upkeep/issues/352-ogidoc-runs-on-the-workers-board-and-the-worker-takes-its-turns.md) | bug | done |
+| [UPK-353 — The daemon names every main-thread hold over 50 ms and a test fails when a request family goes over; skill folders are checked once per launch](upkeep/issues/353-main-thread-holds-over-50ms-are-named-and-gated.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 
