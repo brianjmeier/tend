@@ -7,7 +7,7 @@ import { basename, join, posix } from "node:path"
 import type { StationConfig } from "../../../../packages/tend/src/index"
 import { MAXIMUM_STATION_VIEW_BYTES } from "../../../../packages/protocol/src/station-view-surface"
 import type { DaemonRuntime } from "../runtime/daemon-runtime"
-import { buildStationSourceInProcess, evaluateStationSource, settingsModuleSource } from "./station-build"
+import { buildStationSourceWithInputs, evaluateStationSource, settingsModuleSource } from "./station-build"
 import { stationSettingsFilename } from "./station-settings"
 import { buildStationViewModule } from "./station-view"
 import type { StyleCandidateFile } from "./station-view-styles"
@@ -99,8 +99,8 @@ const compileCaptured = async (source: CapturedStationSource, virtualRoot: strin
   if (entryName === undefined) throw new Error("The captured source holds no station entry.")
   const controller = capturedResolver(source, entryName, "bun", virtualRoot)
   const settingsSource = settingsModuleSource(settingsTextOf(source), basename(virtualRoot))
-  let controllerBytes: Uint8Array
-  try { controllerBytes = await buildStationSourceInProcess(virtualRoot + entryName, { plugin: controller.plugin, tsconfig, settingsSource }) }
+  let controllerBuild: { readonly source: Uint8Array; readonly inputs: readonly string[] }
+  try { controllerBuild = await buildStationSourceWithInputs(virtualRoot + entryName, { plugin: controller.plugin, tsconfig, settingsSource }) }
   finally { controller.assertComplete() }
   let view: CapturedBuildResult["view"] = { status: "absent" }
   if (source.files.some(file => file.path === "tend.view.tsx")) {
@@ -109,12 +109,12 @@ const compileCaptured = async (source: CapturedStationSource, virtualRoot: strin
       .filter(file => /\.(ts|tsx|js|jsx)$/.test(file.path))
       .map(file => ({ path: virtualRoot + file.path, relativePath: file.path, extension: posix.extname(file.path).slice(1), content: Buffer.from(file.contents, "base64").toString("utf8") }))
     try {
-      view = { status: "built", source: await buildStationViewModule(virtualRoot + "tend.view.tsx", { plugin: resolver.plugin, tsconfig, styleCandidates }) }
+      view = { status: "built", source: await buildStationViewModule(virtualRoot + "tend.view.tsx", { plugin: resolver.plugin, tsconfig, styleCandidates, namespace, stationInputs: controllerBuild.inputs }) }
     } catch (error) {
       view = { status: "failed", detail: (error instanceof Error ? error.message : String(error)).slice(0, 4096) }
     } finally { resolver.assertComplete() }
   }
-  return { sourceDigest: source.sourceDigest, controllerSource: Buffer.from(controllerBytes).toString("base64"), view }
+  return { sourceDigest: source.sourceDigest, controllerSource: Buffer.from(controllerBuild.source).toString("base64"), view }
 }
 
 export const buildCapturedStationSource = async (options: { readonly runtime: DaemonRuntime; readonly source: CapturedStationSource; readonly worker?: StationDiscoveryWorker }): Promise<CapturedBuildResult> => {

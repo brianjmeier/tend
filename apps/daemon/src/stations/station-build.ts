@@ -230,19 +230,27 @@ export const loadStationBundle = async (options: {
   }
 }
 
+type CapturedStationBuild = {
+  readonly plugin: Bun.BunPlugin
+  readonly tsconfig: string
+  readonly settingsSource?: string
+}
+
 export const buildStationSourceInProcess = async (
   entryPath: string,
-  captured?: {
-    readonly plugin: Bun.BunPlugin
-    readonly tsconfig: string
-    readonly settingsSource?: string
-  },
-): Promise<Uint8Array> => {
+  captured?: CapturedStationBuild,
+): Promise<Uint8Array> => (await buildStationSourceWithInputs(entryPath, captured)).source
+
+export const buildStationSourceWithInputs = async (
+  entryPath: string,
+  captured?: CapturedStationBuild,
+): Promise<{ readonly source: Uint8Array; readonly inputs: readonly string[] }> => {
   const settingsSource =
     captured?.settingsSource ?? (await settingsModuleSourceFor(entryPath))
-  let build: Bun.BuildOutput
+  let build: Bun.BuildOutput & { readonly metafile: { readonly inputs: Readonly<Record<string, unknown>> } }
   try {
-    build = await Bun.build({
+    const config: Bun.BuildConfig & { readonly metafile: true } = {
+      metafile: true,
       entrypoints: [entryPath],
       format: "esm",
       packages: "bundle",
@@ -255,7 +263,8 @@ export const buildStationSourceInProcess = async (
       sourcemap: "external",
       target: "bun",
       throw: false,
-    })
+    }
+    build = (await Bun.build(config)) as typeof build
   } catch (error) {
     throw new Error(describeFailure("The station could not be built", error))
   }
@@ -267,7 +276,8 @@ export const buildStationSourceInProcess = async (
   }
   const map = build.outputs.find((candidate) => candidate.kind === "sourcemap")
   const code = await output.text()
-  return new TextEncoder().encode(map === undefined ? code : withStationSourceMap(code, await map.text(), await realpath(dirname(entryPath))))
+  const source = new TextEncoder().encode(map === undefined ? code : withStationSourceMap(code, await map.text(), await realpath(dirname(entryPath))))
+  return { source, inputs: Object.keys(build.metafile.inputs) }
 }
 
 export const evaluateStationSource = async (options: {

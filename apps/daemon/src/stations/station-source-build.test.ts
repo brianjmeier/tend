@@ -225,3 +225,18 @@ test("root disposal cleans compiler scratch after the worker has created it", as
     else process.env.TMPDIR = previous
   }
 }, 20_000)
+
+test("a captured view's sheet holds the classes of the lib modules its station's code reaches, and none of an unreached one", async () => {
+  const source = valid({
+    "tend.station.ts": controller.replace('import { title } from "./lib"', 'import { title } from "./lib"\nimport { engineClass } from "./lib/engine"\nexport const engine = engineClass'),
+    "tend.view.tsx": `import { viewClass } from "./lib/x"; export default function View() { return <div className={viewClass} /> }`,
+    "lib/x.ts": `export const viewClass = "p-[41px]"`,
+    "lib/engine.ts": `export const engineClass = "p-[42px]"`,
+    "lib/other.ts": `export const otherClass = "p-[43px]"`,
+  })
+  const result = await build(source)
+  if (result.view.status !== "built") throw new Error("view did not build")
+  expect(result.view.source).toContain(String.raw`.p-\\[41px\\]`)
+  expect(result.view.source).toContain(String.raw`.p-\\[42px\\]`)
+  expect(result.view.source).not.toContain(String.raw`.p-\\[43px\\]`)
+}, 20_000)

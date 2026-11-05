@@ -1,6 +1,6 @@
 
 import { builtinModules } from "node:module"
-import { basename, dirname, relative, resolve, sep } from "node:path"
+import { basename, dirname, join, relative, resolve, sep } from "node:path"
 
 import {
   STATION_VIEW_MODULES,
@@ -9,6 +9,8 @@ import {
   SHARED_UI_ALIAS,
 } from "../../../../packages/protocol/src/station-view-surface"
 import { MAXIMUM_DETAIL_LENGTH } from "./condition-narration"
+import { buildStationSourceWithInputs } from "./station-build"
+import { STATION_ENTRY_FILENAMES } from "./station-discovery"
 import { resolveSharedUiModule, sharedUiProbeRootsFor } from "./station-view-resolution"
 import {
   buildStationViewStyles,
@@ -192,9 +194,30 @@ export const sharedUiResolvePlugin = (
 
 type ReachedMetafile = { readonly metafile: { readonly inputs: Readonly<Record<string, unknown>> } }
 
+type CapturedView = {
+  readonly plugin: Bun.BunPlugin
+  readonly tsconfig: string
+  readonly styleCandidates: readonly StyleCandidateFile[]
+  readonly namespace: string
+  readonly stationInputs: readonly string[]
+}
+
+const stationInputsOf = async (stationDirectory: string): Promise<readonly string[]> => {
+  for (const name of STATION_ENTRY_FILENAMES) {
+    const entryPath = join(stationDirectory, name)
+    if (await Bun.file(entryPath).exists()) return (await buildStationSourceWithInputs(entryPath)).inputs
+  }
+  return []
+}
+
+const reachedPathsOf = (inputs: readonly string[], stationDirectory: string, namespace: string | undefined): ReadonlySet<string> => {
+  const prefix = namespace === undefined ? undefined : `${namespace}:`
+  return new Set(inputs.map((input) => prefix !== undefined && input.startsWith(prefix) ? join(stationDirectory, input.slice(prefix.length)) : resolve(input)))
+}
+
 export const buildStationViewModule = async (
   viewPath: string,
-  captured?: { readonly plugin: Bun.BunPlugin; readonly tsconfig: string; readonly styleCandidates: readonly StyleCandidateFile[] },
+  captured?: CapturedView,
 ): Promise<string> => {
   let build: Bun.BuildOutput & ReachedMetafile
   try {
@@ -223,12 +246,14 @@ export const buildStationViewModule = async (
     throw new Error(describeViewBuildFailure(build.logs))
   }
   const bundledSource = await output.text()
-  const reached = new Set(Object.keys(build.metafile.inputs).map((input) => resolve(input)))
+  const stationDirectory = dirname(viewPath)
   let source: string
   try {
+    const stationInputs = captured?.stationInputs ?? await stationInputsOf(stationDirectory)
+    const reached = reachedPathsOf([...Object.keys(build.metafile.inputs), ...stationInputs], stationDirectory, captured?.namespace)
     const { css, hash } = await (captured === undefined
-      ? buildStationViewStyles(dirname(viewPath), reached)
-      : buildStationViewStylesFromCandidates(await withReachedLibrary(captured.styleCandidates, dirname(viewPath), reached)))
+      ? buildStationViewStyles(stationDirectory, reached)
+      : buildStationViewStylesFromCandidates(await withReachedLibrary(captured.styleCandidates, stationDirectory, reached)))
     source = `${stationViewStylesSnippet(css, hash)}\n${bundledSource}`
   } catch (error) {
     throw new Error(describeViewBuildFailure(error))

@@ -157,7 +157,7 @@ describe("station view world fence", () => {
   })
 })
 
-describe("a station's sheet reads only the lib modules its view reaches", () => {
+describe("a station's sheet reads only the lib modules its own code reaches", () => {
   const libraryFixture = () => {
     const { directory, viewPath } = viewFixture()
     const lib = join(directory, "..", "..", "lib")
@@ -179,6 +179,15 @@ describe("a station's sheet reads only the lib modules its view reaches", () => 
     expect(source).toContain(".mt-30")
     expect(source).toContain(".mt-31")
     expect(source).toContain(".mt-32")
+  })
+
+  test("keeps a class from a lib module only the station's own code imports, since it can travel in the draw", async () => {
+    const { lib, viewPath } = libraryFixture()
+    writeFileSync(join(lib, "engine.ts"), `export const engineClass = "mt-36"`)
+    writeFileSync(join(viewPath, "..", "tend.station.ts"), `import { engineClass } from "./lib/engine"\nexport default { engineClass }`)
+    const source = await buildStationViewModule(viewPath)
+    expect(source).toContain(".mt-36")
+    expect(source).not.toContain(".mt-33")
   })
 
   test("drops a class that only a lib module the view does not import uses", async () => {
