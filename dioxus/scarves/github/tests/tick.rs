@@ -1,6 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use std::sync::{Arc, Mutex};
+use std::cell::RefCell;
+use std::sync::{Arc, Mutex, Once};
 use std::time::Duration;
 
 use futures::executor::block_on;
@@ -129,15 +130,37 @@ impl std::io::Write for Lines {
     }
 }
 
-/// Runs `test` keeping every log line it writes.
+thread_local! {
+    /// Where this thread's log lines go while `logged` keeps them.
+    static KEPT: RefCell<Option<Lines>> = const { RefCell::new(None) };
+}
+
+/// Writes each line to the thread's `KEPT`, and drops it when nothing keeps lines there.
+struct ToKept;
+
+impl std::io::Write for ToKept {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        KEPT.with(|kept| kept.borrow_mut().as_mut().map(|lines| std::io::Write::write(lines, bytes)).unwrap_or(Ok(bytes.len())))
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// Runs `test` keeping every log line it writes. One subscriber serves the whole binary, so every
+/// log site is always of interest: a test that logs with no subscriber of its own can never have
+/// a site cached as uninteresting while another test keeps its lines.
 fn logged<T>(test: impl FnOnce() -> T) -> (T, String) {
-    let lines = Lines::default();
-    let writer = lines.clone();
-    let subscriber = tracing_subscriber::fmt().with_writer(move || writer.clone()).with_ansi(false).without_time().with_target(false).finish();
-    let value = tracing::subscriber::with_default(subscriber, || {
-        tracing::callsite::rebuild_interest_cache();
-        test()
+    static SUBSCRIBED: Once = Once::new();
+    SUBSCRIBED.call_once(|| {
+        let subscriber = tracing_subscriber::fmt().with_writer(|| ToKept).with_ansi(false).without_time().with_target(false).finish();
+        tracing::subscriber::set_global_default(subscriber).unwrap();
     });
+    let lines = Lines::default();
+    KEPT.with(|kept| *kept.borrow_mut() = Some(lines.clone()));
+    let value = test();
+    KEPT.with(|kept| *kept.borrow_mut() = None);
     let text = String::from_utf8(lines.0.lock().unwrap().clone()).unwrap();
     (value, text)
 }
