@@ -160,28 +160,36 @@ fn in_scope(source: &Source, here: &[TendyId]) -> bool {
 /// drew nothing on it. A drawing is no source, and what the caller drew with no source named is
 /// refused: a saved part never keeps values a model must keep rewriting.
 fn kept_source(region: &Region, held: bool, named: Option<Source>, here: &[TendyId]) -> Result<Source, Refusal> {
-    match named {
-        Some(Source::Drawn | Source::Standup) => Err(Refusal {
-            kind: RefusalKind::Invalid,
-            why: format!("a drawing is no source: name what {} shows, such as the plan, the notes or a code Tendy's region", region.id),
-        }),
-        Some(source) if !in_scope(&source, here) => Err(Refusal {
+    let source = match named {
+        Some(Source::Drawn | Source::Standup) => {
+            return Err(Refusal {
+                kind: RefusalKind::Invalid,
+                why: format!("a drawing is no source: name what {} shows, such as the plan, the notes or a code Tendy's region", region.id),
+            });
+        }
+        Some(source) => source,
+        None if held => {
+            return Err(Refusal {
+                kind: RefusalKind::Invalid,
+                why: format!(
+                    "{} shows what you drew, which no source keeps up: name its source, such as the plan, the notes, the scarves or a region a code Tendy draws",
+                    region.id
+                ),
+            });
+        }
+        None => region.source.clone(),
+    };
+    let left_to_draw = matches!(source, Source::Drawn | Source::Standup);
+    if !left_to_draw && !in_scope(&source, here) {
+        return Err(Refusal {
             kind: RefusalKind::Denied,
             why: format!(
                 "{} may only show what your own garden shows (its goal, plan, notes, scarves or your asks) or a region a code Tendy standing in it draws",
                 region.id
             ),
-        }),
-        Some(source) => Ok(source),
-        None if held => Err(Refusal {
-            kind: RefusalKind::Invalid,
-            why: format!(
-                "{} shows what you drew, which no source keeps up: name its source, such as the plan, the notes, the scarves or a region a code Tendy draws",
-                region.id
-            ),
-        }),
-        None => Ok(region.source.clone()),
+        });
     }
+    Ok(source)
 }
 
 fn left_to_template(who: &str, region: &RegionId, free: &[RegionId]) -> Answer {

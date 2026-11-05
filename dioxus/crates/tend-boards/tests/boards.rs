@@ -405,3 +405,18 @@ async fn a_save_names_only_what_the_agents_own_garden_shows_or_a_code_tendy_stan
     assert!(matches!(larder, Answer::Done(_)), "a code Tendy standing in the garden is in its scope: {larder:?}");
     assert_eq!(bench.templates.components().len(), 2);
 }
+
+// traces: D21 keep "whether named or kept from the board's own template"
+#[tokio::test]
+async fn a_region_kept_from_the_boards_own_template_is_held_to_the_same_scope_as_a_named_one() {
+    let bench = Bench::new().await;
+    let s = bench.wearing(ScarfId::from_static("home")).await;
+
+    let gardens = bench.boards.save_component(&s, &billing(), &region("gardens"), "Every garden", None, &here()).await;
+    let home = bench.boards.save_template(&s, &billing(), "Home again", BTreeMap::new(), &here()).await;
+
+    assert_eq!(kind(&gardens), RefusalKind::Denied, "{gardens:?}");
+    assert_eq!(kind(&home), RefusalKind::Denied, "{home:?}");
+    assert!(bench.templates.components().is_empty());
+    assert!(!bench.templates.list().iter().any(|template| template.id.as_str() == "home-again"));
+}
