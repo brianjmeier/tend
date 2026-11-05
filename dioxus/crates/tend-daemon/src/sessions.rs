@@ -32,6 +32,7 @@ use tend_wire::next::{Done, GardenId, Hand, IdError, Refusal, RefusalKind, Scarf
 use tend_world::{At, Install, MachineId, World};
 use tokio::sync::{oneshot, watch};
 
+use crate::scopes::{Scopes, Share, watch_shares};
 use crate::{HomeTendy, Parts, unwired};
 
 /// Where the helper reads the session it speaks for.
@@ -110,6 +111,8 @@ pub(crate) struct Sessions {
     launching: tokio::sync::Mutex<()>,
     /// This machine's memory line, which every launch waits in.
     machines: Arc<Machines>,
+    /// The memory share each session's program runs in, where this machine gives one.
+    shares: Option<Arc<Scopes>>,
     /// The sessions whose launch waits for memory, since when.
     waiting: Mutex<BTreeMap<SessionId, At>>,
     /// The rows each linked machine draws for its own sessions, shown beside the ones here.
@@ -147,11 +150,15 @@ impl Sessions {
             cut_off: Mutex::default(),
             launching: tokio::sync::Mutex::default(),
             machines,
+            shares: parts.memory_shares.clone(),
             waiting: Mutex::default(),
             far: Mutex::default(),
             board,
         });
         tokio::spawn(follow(Arc::downgrade(&sessions), events));
+        if let Some(shares) = &sessions.shares {
+            tokio::spawn(watch_shares(Arc::downgrade(shares), sessions.conversations.clone(), sessions.world.clone()));
+        }
         tokio::spawn(clear_work(Arc::downgrade(&sessions), sessions.records.watch()));
         sessions
     }
@@ -604,13 +611,22 @@ impl Sessions {
         let brief = self.home_tendy.as_ref().filter(|_| self.tends_home(&view)).map(|home| home.brief.text.clone());
         let mut plan = LaunchPlan { resume, ..self.plan(&credential, program.as_ref(), cwd.clone(), view.skills, view.route, view.launch) };
         plan.guidance.items.extend(brief);
+        if let Some(shares) = &self.shares
+            && let Some(share) = self.machines.memory().await.and_then(|facts| Some(Share::of(facts.total_bytes.as_u64()?, facts.floor_bytes.as_u64()?)))
+        {
+            shares.expect(&view.id, &cwd, share).await;
+        }
         let gave_up = self.world.clock.now() + LAUNCH_LIMIT;
-        let running = tokio::select! {
-            running = program.launch(plan) => running?,
+        let launched = tokio::select! {
+            running = program.launch(plan) => running,
             () = self.world.timers.sleep_until(gave_up) => {
-                return Err(LaunchRefusal::Missing(format!("{} did not start within {} seconds", program.name(), LAUNCH_LIMIT.as_secs())));
+                Err(LaunchRefusal::Missing(format!("{} did not start within {} seconds", program.name(), LAUNCH_LIMIT.as_secs())))
             }
         };
+        if let Some(shares) = &self.shares {
+            shares.running(&view.id, launched.as_ref().ok().and_then(|running| running.pid())).await;
+        }
+        let running = launched?;
         admitted.running(running.pid());
         let turns = self.conversations.start(view.id.clone(), running).await;
         lock(&self.rested).remove(&view.id);
@@ -634,6 +650,9 @@ impl Sessions {
 
     /// Lets an ended session's conversation and credential go.
     fn close(&self, id: &SessionId) {
+        if let Some(shares) = &self.shares {
+            shares.ended(id);
+        }
         lock(&self.live).remove(id);
         lock(&self.rested).remove(id);
         lock(&self.cut_off).remove(id);

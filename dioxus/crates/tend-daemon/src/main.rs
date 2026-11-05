@@ -6,6 +6,7 @@ use std::process::ExitCode;
 use std::sync::Arc;
 
 use clap::{Parser, Subcommand, ValueEnum};
+use tend_daemon::scopes::{ScopedProcesses, Scopes};
 use tend_daemon::{Parts, Reach, TakeLanes, compose, link_socket, tracer};
 use tend_git::Git;
 use tend_link::{FarEnds, Lane, LinkCredential, Pipe};
@@ -193,17 +194,20 @@ fn on_path(world: &World, name: &str) -> Option<PathBuf> {
 fn parts(world: &World, install: &Install, far: TakeLanes) -> Result<Parts, String> {
     let helper = std::env::current_exe().map_err(|error| error.to_string())?.with_file_name("tend-helper");
     let homes = |program: &str| install.data_dir.join("accounts").join(program);
+    let shares = Arc::new(Scopes::new(world.clone(), cfg!(target_os = "linux")));
+    let scoped = World { processes: Arc::new(ScopedProcesses { inner: world.processes.clone(), scopes: shares.clone() }), ..world.clone() };
     let programs: Vec<Arc<dyn Program>> = vec![
-        Arc::new(tend_claude_code::program(world.clone(), homes("claude-code"))),
-        Arc::new(tend_codex::program(world.clone(), homes("codex"))),
-        Arc::new(tend_opencode::program(world.clone())),
-        Arc::new(tend_pi::program(world.clone(), homes("pi"))),
+        Arc::new(tend_claude_code::program(scoped.clone(), homes("claude-code"))),
+        Arc::new(tend_codex::program(scoped.clone(), homes("codex"))),
+        Arc::new(tend_opencode::program(scoped.clone())),
+        Arc::new(tend_pi::program(scoped, homes("pi"))),
     ];
     let machine = MachineId::parse("local").map_err(|error| error.to_string())?;
     let build = concat!("tend-daemon-", env!("CARGO_PKG_VERSION"));
     let repo = tend_git::repo(world.clone(), git(world, install)?);
     let parts = tracer::parts(build, machine, programs, helper, Arc::new(repo), far).map(tracer::safety).map(tracer::home_tendies);
-    parts.map(|parts| tracer::proxied_secrets(parts, proxied_secrets(install))).map_err(|error| error.to_string())
+    let parts = parts.map(|parts| tracer::proxied_secrets(parts, proxied_secrets(install)));
+    parts.map(|parts| tracer::memory_shares(parts, shares)).map_err(|error| error.to_string())
 }
 
 /// Where this machine keeps proxied MCP sign-ins: the login keychain on a Mac, else owner-only

@@ -114,8 +114,14 @@ pub fn parts(build: &str, machine: MachineId, programs: Vec<Arc<dyn Program>>, h
         machines: Vec::new(),
         // shortcut: a machine the person links is out of reach, until the binary hands P7's pipe.
         reach: Arc::new(|_: &MachineId, _: &str, _: &LinkCredential| Arc::new(FakePipe::default()) as Arc<dyn Pipe>),
+        memory_shares: None,
         far,
     })
+}
+
+/// `parts` running each session's program in a memory share of its own, through `shares`.
+pub fn memory_shares(parts: Parts, shares: Arc<crate::scopes::Scopes>) -> Parts {
+    Parts { memory_shares: Some(shares), ..parts }
 }
 
 /// `parts` keeping proxied sign-ins in `secrets`, the machine's own store, in place of memory.

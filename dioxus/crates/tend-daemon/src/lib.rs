@@ -35,6 +35,7 @@ mod own;
 mod person;
 mod reads;
 mod runs;
+pub mod scopes;
 mod sessions;
 mod standing;
 pub use linking::LINKED;
@@ -141,6 +142,9 @@ pub struct Parts {
     pub machines: Vec<(MachineId, Arc<dyn Pipe>)>,
     /// The pipe to each machine the person links in Home's `machines.linked`.
     pub reach: Reach,
+    /// The memory shares this machine's sessions run in (R-448), whose `ScopedProcesses` the
+    /// programs spawn through; none where sessions run without one, as in C9's harness.
+    pub memory_shares: Option<Arc<scopes::Scopes>>,
     /// Takes every lane another machine's link opens to this one (P7's `ends`, or C7's
     /// `FakePipe::serve`). Run once the daemon holds the install and serves, so a daemon refused
     /// the install never takes the running one's lanes.

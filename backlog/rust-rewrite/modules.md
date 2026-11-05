@@ -1718,6 +1718,9 @@ pub async fn read_memory(w: &World) -> Result<MemoryReading, String>;   // this 
 - Must keep: Home's board shows each linked machine's sessions as that machine draws them, each naming its machine, never a session it shows for a machine it links to in turn.
 - Must keep: The person's floor is kept across a restart and a handover; the floor taken away stays away.
 - Must keep: Only an agent start waits for memory (R2's launch): it asks what its program was seen to hold (the 90th percentile, at least 256 MiB, 1 GiB before it was measured), a start Tend's judgment waits on goes ahead of every other, and its reservation ends once its program runs (2fd791825, 1b7f5e2a8).
+- Must keep: A Linux launch with systemd --user runs the program in a transient scope sized from the floor (462beb6772): `MemoryMax` is half of what the floor leaves, `MemoryHigh` three quarters of that. The daemon's `ScopedProcesses` places only the program the launch starts in the session's folder, so every port spawns as it does.
+- Must keep: Without systemd a launch is unchanged and one line says so (462beb6772); a machine that is not Linux never asks.
+- Must keep: A kill in a session's scope tells that session, and a slowdown tells it once (462beb6772), from its `memory.events` read every 10 s; an ended session's scope is watched no more.
 - Test: A spawn short of memory answers at once, its session reads waits for memory on the board, and it launches once memory frees.
 - Test: A machine the person adds in Home's `machines.linked` is linked at once and its daemon started with the link's credential on its input.
 - Test: The person's spawn naming a linked machine starts there (`sessions.spawnOn`), one naming this machine starts here, and one naming a machine this one does not link to is refused naming it.
