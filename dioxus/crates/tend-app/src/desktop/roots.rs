@@ -23,10 +23,15 @@ use crate::catalog::settings::SettingsReads;
 use crate::catalog::settings::accounts::AccountWrites;
 use crate::windows::Window;
 
-/// The window, once the templates its boards open on are read.
+/// The window, once the templates its boards open on are read, kept current as they are read again.
 #[component]
 pub fn Live(templates: Templates, id: crate::windows::WindowId) -> Element {
-    use_context_provider(|| templates);
+    let mut current = use_context_provider(|| Signal::new(templates.clone()));
+    use_effect(use_reactive!(|templates| {
+        if *current.peek() != templates {
+            current.set(templates);
+        }
+    }));
     rsx! { Window { id } }
 }
 
@@ -71,8 +76,8 @@ pub fn provide(link: &Link, world: &World, drafts: PathBuf) {
     use_context_provider(|| Rc::new(desk) as Rc<dyn DeskFiles>);
 }
 
-/// Reads the templates once, then the boards' data every [`READ_EVERY`] while the board stream is
-/// followed.
+/// Reads the templates and the boards' data every [`READ_EVERY`] while the board stream is followed,
+/// so a template a Tendy saves reaches the pickers without a restart.
 pub async fn read_data(
     world: World,
     link: Link,
@@ -84,13 +89,12 @@ pub async fn read_data(
     loop {
         let followed = board.peek().clone();
         if let Some(followed) = followed {
-            if templates.peek().is_none() {
-                match live::templates(&link).await {
-                    Ok(read) => templates.set(Some(read)),
-                    Err(why) => problems.set(vec![why]),
-                }
+            let (served, (read, mut said)) = futures::future::join(live::templates(&link), live::data(&link, &followed)).await;
+            match served {
+                Ok(served) if templates.peek().as_ref() != Some(&served) => templates.set(Some(served)),
+                Ok(_) => {}
+                Err(why) => said.push(why),
             }
-            let (read, said) = live::data(&link, &followed).await;
             if *data.peek() != read {
                 data.set(read);
             }

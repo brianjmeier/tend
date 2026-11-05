@@ -14,6 +14,15 @@ use crate::catalog::comments::Commenting;
 use crate::catalog::garden_card::{Glyph, Tile};
 use crate::catalog::{Show, ShowOwn};
 
+/// The templates boards open on: the live set a window keeps current as the daemon serves it, else
+/// the fixed set the fixture or a test provides.
+pub fn use_templates() -> tend_view::Templates {
+    match try_consume_context::<Signal<tend_view::Templates>>() {
+        Some(live) => live.read().clone(),
+        None => consume_context::<tend_view::Templates>(),
+    }
+}
+
 /// The board's layout, the catalog's entries and the face, each reading the kit's tokens, and last
 /// what a phone changes of them.
 const SHEETS: [&str; 6] = [

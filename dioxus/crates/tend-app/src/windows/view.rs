@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 
 use dioxus::prelude::*;
-use tend_view::{Agent, BoardPath, Data, Dot, Pose, SessionId, Subject, Templates, fill, resolve};
+use tend_view::{Agent, BoardPath, Data, Dot, Pose, SessionId, Subject, fill, resolve};
 
 use super::bar::BarFacts;
 use super::{Edge, Layout, Opening, Piece, Split, Tab, Target, WindowId};
@@ -314,7 +314,7 @@ fn SplitView(window: WindowId, tab: usize, at: Vec<usize>, split: Split, focus: 
 fn Pane(window: WindowId, tab: usize, at: Vec<usize>, path: BoardPath, focused: bool, palette: Signal<bool>) -> Element {
     let mut layout = use_context::<Signal<Layout>>();
     let data = use_context::<Signal<Data>>();
-    let templates = use_context::<Templates>();
+    let templates = crate::board::use_templates();
     let mut dragging = use_context::<Signal<Option<Piece>>>();
     let mut palette = palette;
     let mut over = use_signal(|| false);

@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use dioxus::prelude::*;
 use serde_json::{Value, json};
-use tend_view::{Data, ScarfId, Templates};
+use tend_view::{Data, ScarfId};
 use tend_wire::next::{NEW_SAFETY, NEW_SCARVES, NEW_TEMPLATE, SafetySetting, SettingId, TemplateId};
 
 use crate::catalog::safety::SafetyBar;
@@ -38,7 +38,7 @@ impl Starts {
 #[component]
 pub fn TemplateRow(chosen: Option<TemplateId>, off: bool, on_pick: EventHandler<TemplateId>) -> Element {
     let data = use_context::<Signal<Data>>();
-    let templates = use_context::<Templates>();
+    let templates = crate::board::use_templates();
     let mut options = templates.for_gardens();
     let Some(shipped) = options.next().map(|template| template.id.clone()) else { return rsx! {} };
     let library: Vec<(TemplateId, String)> = options.map(|template| (template.id.clone(), library_words(template, &data.read()))).collect();
