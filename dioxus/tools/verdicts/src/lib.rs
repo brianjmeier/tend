@@ -62,8 +62,8 @@ fn spaced(text: &str) -> String {
 }
 
 /// Whether the person typed `quote` in `session`, within one line or, for a quote of
-/// [`MIN_SPANNING_WORDS`] or more, running on through the lines after it; why not, when not, naming
-/// the lines a quote skipped.
+/// [`MIN_SPANNING_WORDS`] or more, as whole lines one after another, from the start of the first to
+/// the end of the last; why not, when not, naming the lines a quote skipped.
 async fn typed(cx: &Cx, session: &SessionId, quote: &str) -> Result<(), String> {
     let told = cx.told(session).await.map_err(|refused| format!("could not read what the person typed there: {}", refused.why))?;
     let lines: Vec<String> = told.said.iter().map(|said| spaced(&said.line)).collect();
@@ -87,25 +87,24 @@ async fn typed(cx: &Cx, session: &SessionId, quote: &str) -> Result<(), String> 
     }
 }
 
-/// Whether `quote` starts at the end of line `start` and runs on through later lines, each whole
-/// until the last, which it may stop inside: the lines it passed over, when it does.
+/// Whether `quote` is line `start` whole, then later lines each whole, ending where one ends, so no
+/// piece cut from the edge of a line ever stands in for words he did not say: the lines it passed
+/// over, when it is.
 fn across(lines: &[String], start: usize, quote: &[&str]) -> Option<Vec<usize>> {
-    let first: Vec<&str> = lines[start].split(' ').collect();
-    (1..quote.len().min(first.len() + 1)).filter(|took| first.ends_with(&quote[..*took])).find_map(|took| {
-        let mut rest = &quote[took..];
-        let mut skipped = Vec::new();
-        for (at, line) in lines.iter().enumerate().skip(start + 1) {
-            let line: Vec<&str> = line.split(' ').collect();
-            if rest.len() <= line.len() && line.starts_with(rest) {
-                return Some(skipped);
-            }
-            match rest.starts_with(&line) {
-                true => rest = &rest[line.len()..],
-                false => skipped.push(at),
-            }
+    let mut rest = quote;
+    let mut skipped = Vec::new();
+    for (at, line) in lines.iter().enumerate().skip(start) {
+        let line: Vec<&str> = line.split(' ').collect();
+        match rest.starts_with(&line) {
+            true => rest = &rest[line.len()..],
+            false if at == start => return None,
+            false => skipped.push(at),
         }
-        None
-    })
+        if rest.is_empty() {
+            return Some(skipped);
+        }
+    }
+    None
 }
 
 /// A reviewer's verdict on one check, with what it heard of Brian's word: asked of another

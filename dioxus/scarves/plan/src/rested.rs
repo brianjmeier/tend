@@ -1,13 +1,13 @@
 //! A holder resting with work outside a PR: files no commit holds, commits on no remote, or a pushed
 //! branch ahead of its base with no open PR. The first rest with it wakes the holder once to open
 //! the PR or say why not; resting again with it asks the person once, and the ask is withdrawn once
-//! the checkout reads clean (R-450). Its checkout is read with git, once per rest and on each tick
-//! while the person is asked.
+//! the checkout reads clean (R-450). Its checkout is read through the repository port
+//! (`Cx::checkout`), never by running git in it, once per rest and on each tick while the person is
+//! asked.
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tend_sdk::wire::{AskOption, Question, Wait};
-use tend_sdk::world::Command;
 use tend_sdk::{Answer, Ask, AskId, Asker, At, Cx, Refusal, RefusalKind, SessionId, WorkState};
 
 const KEY: &str = "rested:";
@@ -27,17 +27,6 @@ fn unreachable(why: String) -> Refusal {
     Refusal { kind: RefusalKind::Unreachable, why }
 }
 
-/// What git prints for `args` in `at`, trimmed; why not when it fails.
-async fn git(cx: &Cx, at: &std::path::Path, args: &[&str]) -> Result<String, Refusal> {
-    let mut command = Command::new("git", at);
-    command.args = args.iter().map(|arg| (*arg).to_owned()).collect();
-    let ran = cx.world().processes.run(command).await;
-    match ran.succeeded() {
-        true => Ok(String::from_utf8_lossy(&ran.stdout).trim().to_owned()),
-        false => Err(unreachable(format!("git {} in {} failed: {}", args.join(" "), at.display(), String::from_utf8_lossy(&ran.stderr).trim()))),
-    }
-}
-
 /// `owner/name` of a GitHub remote's address.
 fn repository(remote: &str) -> Option<String> {
     let path = remote.strip_prefix("git@github.com:").or_else(|| remote.split_once("github.com/").map(|(_, path)| path))?;
@@ -49,31 +38,27 @@ fn counted(n: usize, one: &str, many: &str) -> String {
     format!("{n} {}", if n == 1 { one } else { many })
 }
 
-/// The work in `at` no PR holds, in words; none when there is none.
-async fn outside(cx: &Cx, at: &std::path::Path) -> Result<Option<String>, Refusal> {
-    let files = git(cx, at, &["status", "--porcelain"]).await?.lines().count();
-    let unpushed: usize = git(cx, at, &["rev-list", "--count", "HEAD", "--not", "--remotes"]).await?.parse().unwrap_or_default();
+/// The work in `session`'s checkout no PR holds, in words; none when there is none.
+async fn outside(cx: &Cx, session: &SessionId) -> Result<Option<String>, Refusal> {
+    let checkout = cx.checkout(session).await?;
     let mut what = Vec::new();
-    if files > 0 {
-        what.push(format!("{} no commit holds", counted(files, "file", "files")));
+    if checkout.changed {
+        what.push("changes no commit holds".to_owned());
     }
-    if unpushed > 0 {
-        what.push(format!("{} on no remote", counted(unpushed, "commit", "commits")));
+    if checkout.unpushed > 0 {
+        what.push(format!("{} on no remote", counted(checkout.unpushed, "commit", "commits")));
     }
-    if what.is_empty() {
-        let branch = git(cx, at, &["rev-parse", "--abbrev-ref", "HEAD"]).await?;
-        let ahead: usize = git(cx, at, &["rev-list", "--count", "origin/HEAD..HEAD"]).await?.parse().unwrap_or_default();
-        let repo = repository(&git(cx, at, &["remote", "get-url", "origin"]).await?);
-        if let Some(repo) = repo.filter(|_| ahead > 0) {
-            let found = cx.call(&tend_sdk::ToolId::from_static("pr.find"), json!({ "repo": repo, "state": "open", "head": branch })).await;
-            let prs = match found {
-                Answer::Done(done) => done.fields().get("prs").and_then(Value::as_array).map_or(0, Vec::len),
-                Answer::Refused(refused) => return Err(refused),
-                Answer::Queued(_) => return Ok(None),
-            };
-            if prs == 0 {
-                what.push(format!("{branch} pushed {} ahead of its base with no open PR", counted(ahead, "commit", "commits")));
-            }
+    let repo = repository(&checkout.remote).filter(|_| what.is_empty() && checkout.ahead > 0);
+    if let Some(repo) = repo {
+        let branch = checkout.branch.as_str();
+        let found = cx.call(&tend_sdk::ToolId::from_static("pr.find"), json!({ "repo": repo, "state": "open", "head": branch })).await;
+        let prs = match found {
+            Answer::Done(done) => done.fields().get("prs").and_then(Value::as_array).map_or(0, Vec::len),
+            Answer::Refused(refused) => return Err(refused),
+            Answer::Queued(_) => return Ok(None),
+        };
+        if prs == 0 {
+            what.push(format!("{branch} pushed {} ahead of its base with no open PR", counted(checkout.ahead, "commit", "commits")));
         }
     }
     Ok((!what.is_empty()).then(|| what.join(", ")))
@@ -123,8 +108,10 @@ pub(crate) async fn changed(cx: &Cx, session: &SessionId, state: &WorkState) -> 
             _ => Ok(()),
         };
     };
-    let Some(worktree) = entry.worktree.clone() else { return Ok(()) };
-    let Some(what) = outside(cx, &worktree).await? else {
+    if entry.worktree.is_none() {
+        return Ok(());
+    }
+    let Some(what) = outside(cx, session).await? else {
         return clear(cx, session, "its checkout holds no work outside a PR now").await;
     };
     match kept(cx, session) {
@@ -154,9 +141,9 @@ pub(crate) async fn reread(cx: &Cx) -> Result<(), Refusal> {
     let kept_for = cx.store().keys().into_iter().filter_map(|key| key.strip_prefix(KEY)?.parse::<SessionId>().ok());
     let asked: Vec<SessionId> = kept_for.filter(|session| kept(cx, session).is_some_and(|rested| rested.ask.is_some())).collect();
     for session in asked {
-        match roster.get(&session).and_then(|entry| entry.worktree.clone()) {
+        match roster.get(&session).and_then(|entry| entry.worktree.as_ref()) {
             None => clear(cx, &session, "its holder has gone").await?,
-            Some(worktree) if outside(cx, &worktree).await?.is_none() => clear(cx, &session, "its checkout holds no work outside a PR now").await?,
+            Some(_) if outside(cx, &session).await?.is_none() => clear(cx, &session, "its checkout holds no work outside a PR now").await?,
             Some(_) => {}
         }
     }

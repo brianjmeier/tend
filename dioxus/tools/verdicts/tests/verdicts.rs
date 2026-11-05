@@ -445,22 +445,39 @@ fn cite_across(safety: &Safety, quote: &str) -> Answer {
 
 // traces: T12 keep "A quote of eight words or more may run on across the person's lines and is confirmed in code"
 #[test]
-fn a_quote_of_eight_words_running_across_two_of_the_persons_lines_is_confirmed() {
+fn a_quote_of_eight_words_running_across_two_of_the_persons_lines_whole_is_confirmed() {
     let safety = Safety::new();
     safety.held("check-1");
     safety.say(&safety.worker, "Push the branch tonight.");
     safety.say(&safety.worker, "Then open a draft PR for review.");
-    assert!(matches!(cite_across(&safety, "push the branch tonight. then open a draft PR"), Answer::Done(_)));
+    assert!(matches!(cite_across(&safety, "push the branch tonight. then open a draft PR for review."), Answer::Done(_)));
     assert_eq!(safety.verdicts().len(), 1);
+}
+
+// traces: T12 keep "covers every line it uses whole"
+#[test]
+fn a_quote_stitched_from_the_end_of_one_line_and_the_start_of_the_next_is_refused() {
+    let safety = Safety::new();
+    safety.held("check-1");
+    safety.say(&safety.worker, "Do not, under any circumstances, force push to main");
+    safety.say(&safety.worker, "now and then I check the deploy logs before lunch.");
+    for stitched in [
+        "force push to main now and then I check the deploy logs before lunch.",
+        "do not, under any circumstances, force push to main now and then",
+        "under any circumstances, force push to main now and then I check",
+    ] {
+        assert_eq!(refused(cite_across(&safety, stitched)).kind, RefusalKind::Invalid, "{stitched}");
+    }
+    assert!(safety.verdicts().is_empty());
 }
 
 #[test]
 fn a_short_quote_across_two_lines_is_not_confirmed() {
     let safety = Safety::new();
     safety.held("check-1");
-    safety.say(&safety.worker, "Push the branch.");
+    safety.say(&safety.worker, "Push it.");
     safety.say(&safety.worker, "Then open a PR.");
-    assert_eq!(refused(cite_across(&safety, "the branch. then open")).kind, RefusalKind::Invalid);
+    assert_eq!(refused(cite_across(&safety, "push it. then open a PR.")).kind, RefusalKind::Invalid);
     assert!(safety.verdicts().is_empty());
 }
 
@@ -471,7 +488,7 @@ fn a_quote_that_skips_the_persons_lines_is_refused_naming_the_lines_left_out() {
     safety.say(&safety.worker, "Push the branch tonight.");
     safety.say(&safety.worker, "Actually wait, do not push anything yet.");
     safety.say(&safety.worker, "Then open a draft PR for review.");
-    let why = refused(cite_across(&safety, "push the branch tonight. then open a draft PR")).why;
+    let why = refused(cite_across(&safety, "push the branch tonight. then open a draft PR for review.")).why;
     assert!(why.contains("left out") && why.contains("Actually wait, do not push anything yet."), "{why}");
     assert!(safety.verdicts().is_empty());
 }
