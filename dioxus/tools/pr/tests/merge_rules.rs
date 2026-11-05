@@ -53,7 +53,7 @@ fn written_outside_tend(world: &FakeWorld) -> Vec<String> {
 // traces: T3 keep "Merge rules hold a PR from merging until every rule holds"
 // traces: T3 test "While a rule is unmet, a keep writes neither a status nor a banner"
 #[test]
-fn while_a_rule_is_unmet_a_keep_writes_nothing_of_it_on_github_turns_auto_merge_off_and_drafts_the_pr() {
+fn while_a_rule_is_unmet_a_keep_writes_no_status_or_banner_turns_auto_merge_off_and_drafts_the_pr() {
     let garden = garden();
     let world = garden.world();
     let mut f = approved();
@@ -281,6 +281,111 @@ fn a_keep_given_what_its_caller_read_this_tick_reads_no_pr_again() {
 
     assert_eq!(kept.unmet, ["merges after #8"]);
     assert_eq!(reads(world), before, "neither #7's facts nor #8 were read again");
+}
+
+fn comments_url() -> String {
+    format!("{REST}/issues/7/comments")
+}
+
+/// GitHub takes the next `n` comments on PR 7.
+fn takes_comments(world: &FakeWorld, n: u64) {
+    for id in 0..n {
+        answer(world, Method::Post, &comments_url(), ok(json!({ "id": 900 + id })));
+    }
+}
+
+/// The comments posted on PR 7, by their words.
+fn comments(world: &FakeWorld) -> Vec<String> {
+    sent(world, Method::Post, &comments_url()).iter().map(|posted| posted["body"].as_str().unwrap().to_owned()).collect()
+}
+
+// traces: T3 keep "When the merge rules draft or ready a PR, or its rules change, Tend posts one plain comment naming each unmet rule, who set it and when, and what releases it; auto-merge changes post nothing (06264d13f4, R-484)"
+// traces: T3 test "A keep that drafts posts one comment naming the unmet rule, its setter and its release, a second keep posts nothing, and auto-merge off posts nothing"
+#[test]
+fn a_keep_that_drafts_posts_one_comment_naming_the_unmet_rule_its_setter_and_its_release_and_a_second_keep_posts_nothing() {
+    let garden = garden();
+    let world = garden.world();
+    let mut f = approved();
+    f.auto_merge = true;
+    keeps(world, &f, 2);
+    takes_comments(world, 2);
+
+    set(&person(&garden), &["preview"]);
+    let drafted = PrFacts { draft: true, auto_merge: false, ..f };
+    let again = block_on(pr::keep_rules(&tend(&garden), &pr_ref(), Some((&drafted, &[])))).unwrap();
+
+    let said = comments(world);
+    let moved: Vec<&String> = said.iter().filter(|words| words.contains("moved this PR to draft")).collect();
+    assert_eq!(moved.len(), 1, "{said:?}");
+    assert!(moved[0].contains("- a preview round passed at this head, set by the person at "), "{}", moved[0]);
+    assert!(moved[0].contains("It goes back to ready once a preview round passes at its head and is recorded."), "{}", moved[0]);
+    assert!(said.iter().all(|words| !words.to_lowercase().contains("auto-merge")), "auto-merge off posts nothing: {said:?}");
+    assert!(said.iter().all(|words| !words.contains('<')), "a plain comment: {said:?}");
+    assert_eq!(again.troubles, Vec::<String>::new());
+    assert_eq!(said.len(), 2, "the draft and the rule change, nothing from the second keep: {said:?}");
+}
+
+// traces: T3 test "Ready again posts one comment, and auto-merge on posts nothing"
+#[test]
+fn ready_again_posts_one_comment_and_auto_merge_on_posts_nothing() {
+    let garden = garden();
+    let world = garden.world();
+    let cx = agent(&garden);
+    let mut f = approved();
+    f.auto_merge = true;
+    keeps(world, &f, 2);
+    takes_comments(world, 3);
+    set(&cx, &["preview"]);
+    let held = PrFacts { draft: true, auto_merge: false, ..f };
+    shows(world, &held);
+    keeps(world, &held, 2);
+    let before = comments(world).len();
+
+    done(block_on(pr::rule_met(&cx, &pr_ref(), ProofKind::Preview, LINK)));
+
+    let said = comments(world);
+    assert_eq!(said[before..], ["Every merge rule holds now, so Tend moved this PR back to ready.".to_owned()]);
+    assert_eq!(mutations(world)[2..], ["markPullRequestReadyForReview", "enablePullRequestAutoMerge"]);
+}
+
+// traces: T3 test "A rule change posts one comment saying what changed and what the PR waits on now"
+#[test]
+fn a_rule_change_posts_one_comment_saying_what_changed_and_what_the_pr_waits_on_now() {
+    let garden = garden();
+    let world = garden.world();
+    let cx = person(&garden);
+    keeps(world, &PrFacts { draft: true, ..facts() }, 0);
+    takes_comments(world, 2);
+    set(&cx, &["after: #8"]);
+    keeps(world, &PrFacts { draft: true, ..facts() }, 0);
+
+    set(&cx, &[]);
+
+    assert_eq!(
+        comments(world),
+        [
+            "The person changed this PR's merge rules: added merges after #8. It now waits on: merges after #8.".to_owned(),
+            "The person changed this PR's merge rules: cleared merges after #8. It has no merge rules now.".to_owned(),
+        ]
+    );
+}
+
+// traces: T3 test "A comment GitHub refuses leaves the draft standing, and is said as a trouble"
+#[test]
+fn a_comment_github_refuses_leaves_the_draft_standing_and_is_said_as_a_trouble() {
+    let garden = garden();
+    let world = garden.world();
+    let cx = agent(&garden);
+    keeps(world, &approved(), 1);
+    takes_comments(world, 0);
+    set(&cx, &["preview"]);
+    shows(world, &PrFacts { draft: true, ..approved() });
+
+    let ready = refused(block_on(pr::edit(&cx, &pr_ref(), &Edit { ready: Some(true), ..Edit::default() })));
+
+    assert_eq!(mutations(world), ["convertPullRequestToDraft"]);
+    assert!(ready.why.contains("unmet merge rules"), "the draft stands: {}", ready.why);
+    assert_eq!(comments(world).len(), 2, "both comments were tried");
 }
 
 fn tend(garden: &tend_sdk::testing::Garden) -> Cx {

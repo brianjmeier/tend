@@ -2148,6 +2148,11 @@ Merge rules (`tools/pr/src/rules.rs`), kept per PR in the toolset's store, never
 - Test: A rule met is recorded only with a link into that PR, and only for a rule the PR has (eeb329f39).
 - Test: An after rule holds once the PR it names merged, and approvals count only at the head, never Tend's own (eeb329f39).
 - Test: A PR without rules keeps nothing: no read, no write.
+- Must keep: When the merge rules draft or ready a PR, or its rules change, Tend posts one plain comment naming each unmet rule, who set it and when, and what releases it; auto-merge changes post nothing (06264d13f4, R-484).
+- Test: A keep that drafts posts one comment naming the unmet rule, its setter and its release, a second keep posts nothing, and auto-merge off posts nothing.
+- Test: Ready again posts one comment, and auto-merge on posts nothing.
+- Test: A rule change posts one comment saying what changed and what the PR waits on now.
+- Test: A comment GitHub refuses leaves the draft standing, and is said as a trouble.
 - Must keep: The person's Draft press holds the PR until their own Merge press: no keep readies it or turns auto-merge on again, and no other hand's merge or ready press passes; T3 has no auto-merge verb, so Draft is the press that holds (aa5d442f5). Only rules the person sets reach other PRs: an `after:` rule holds the PR carrying it and no other, so no agent's rule lands or arms the PR it names (aa5d442f5's chain half; the Lander lands each placed PR on its own gates and rules).
 - Must keep: pr.keep_rules judges from the facts and open PRs its caller read that tick, reading neither again: a PR's facts, and an `after:` rule naming a PR among the open ones counts open without a read (GraphQL budget).
 - Test: After the person's Draft press no other hand merges or readies the PR and no keep readies it or turns auto-merge on, until the person's Merge press (aa5d442f5).

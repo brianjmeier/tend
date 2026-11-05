@@ -1,7 +1,9 @@
 //! Merge rules: what must hold before a PR merges, beyond its gates (ported from
 //! `examples/stations/brian/lib/merge-rules.ts` and `stations/prs/merge-rules.ts`, eeb329f39,
 //! 53bec6d78). The rules live in the toolset's store per PR and stay inside Tend: nothing about
-//! them is written on GitHub but the draft and auto-merge (581a0e2bda, R-464). Each keep judges
+//! them is written on GitHub but the draft, auto-merge (581a0e2bda, R-464) and one plain comment
+//! when they draft or ready the PR or its rules change, saying why and what releases it, never a
+//! status or anything CI reads (06264d13f4, R-484). Each keep judges
 //! them at the PR's head: while a rule is unmet, auto-merge off and the PR a draft, approved or
 //! not; once every rule holds, ready and auto-merge again. `pr.merge` and `pr.edit`'s ready refuse
 //! while a rule is unmet at the head read from GitHub at the press, the person's press included.
@@ -48,6 +50,9 @@ pub enum ProofKind {
 struct Set {
     rule: Rule,
     by: Hand,
+    /// When it was set; a rule kept before R-484 has none.
+    #[serde(default)]
+    at: Option<At>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -143,7 +148,7 @@ fn parse(text: &str, by: &Hand) -> Result<Set, String> {
         }
         _ => return Err(format!("{text:?} is not a merge rule: write one of {RULE_KINDS}")),
     };
-    Ok(Set { rule, by: by.clone() })
+    Ok(Set { rule, by: by.clone(), at: None })
 }
 
 fn what(rule: &Rule) -> String {
@@ -162,6 +167,80 @@ fn unmet_words(rule: &Rule) -> String {
         Rule::Note { .. } => what,
         _ => what.chars().next().map(|first| first.to_lowercase().chain(what.chars().skip(1)).collect()).unwrap_or_default(),
     }
+}
+
+/// What puts the PR back to ready for `rule`.
+fn release(rule: &Rule) -> String {
+    match rule {
+        Rule::After { pr } => format!("#{pr} merges"),
+        Rule::Preview => "a preview round passes at its head and is recorded".to_owned(),
+        Rule::TestRecord => "a test record is posted at its head and recorded".to_owned(),
+        Rule::Approvals { count } => format!("it has {count} approvals at its head"),
+        Rule::Note { .. } => "the person clears the note".to_owned(),
+    }
+}
+
+fn listed(words: &[String]) -> String {
+    match words {
+        [rest @ .., last] if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
+        _ => words.concat(),
+    }
+}
+
+fn capitalized(words: &str) -> String {
+    let mut chars = words.chars();
+    chars.next().map(|first| first.to_uppercase().chain(chars).collect()).unwrap_or_default()
+}
+
+/// The comment a draft or ready write leaves on the PR, with the id that posts it once.
+fn moved_note(book: &Book, judged: &[Judged], write: Write, head: &str) -> Option<(String, String)> {
+    let unmet: Vec<&Set> = book.rules.iter().zip(judged).filter(|(_, each)| !each.met).map(|(set, _)| set).collect();
+    let words: Vec<String> = unmet.iter().map(|set| unmet_words(&set.rule)).collect();
+    match write {
+        Write::Draft => {
+            let mut lines = vec!["Tend moved this PR to draft: its merge rules are not all met, and a draft is what keeps GitHub from merging it.".to_owned()];
+            for (set, words) in unmet.iter().zip(&words) {
+                let at = set.at.map(|at| format!(" at {at}")).unwrap_or_default();
+                lines.push(format!("- {words}, set by {}{at}", hand_words(&set.by)));
+            }
+            let releases: Vec<String> = unmet.iter().map(|set| release(&set.rule)).collect();
+            lines.push(format!("It goes back to ready once {}.", listed(&releases)));
+            Some((format!("{head}:draft:{}", words.join(";")), lines.join("\n")))
+        }
+        Write::Ready => Some((format!("{head}:ready"), "Every merge rule holds now, so Tend moved this PR back to ready.".to_owned())),
+        Write::AutoMergeOff | Write::AutoMergeOn => None,
+    }
+}
+
+/// The comment a rule change by `by` leaves, from the rules before and the book after, with the id
+/// that posts it once; none when no rule changed.
+fn changed_note(by: &Hand, at: At, before: &[String], now: &Book) -> Option<(String, String)> {
+    let after: Vec<String> = now.rules.iter().map(|set| unmet_words(&set.rule)).collect();
+    let added: Vec<String> = after.iter().filter(|words| !before.contains(words)).cloned().collect();
+    let removed: Vec<String> = before.iter().filter(|words| !after.contains(words)).cloned().collect();
+    let change = match (added.is_empty(), removed.is_empty()) {
+        (true, true) => return None,
+        (false, true) => format!("added {}", listed(&added)),
+        (true, false) => format!("cleared {}", listed(&removed)),
+        (false, false) => format!("replaced {} with {}", listed(&removed), listed(&added)),
+    };
+    let waits = match (now.rules.is_empty(), now.unmet.is_empty()) {
+        (true, _) => "It has no merge rules now.".to_owned(),
+        (false, true) => "Every merge rule holds now.".to_owned(),
+        (false, false) => format!("It now waits on: {}.", now.unmet.join("; ")),
+    };
+    let words = format!("{} changed this PR's merge rules: {change}. {waits}", capitalized(&hand_words(by)));
+    Some((format!("set:{at}:{}>{}", before.join(";"), after.join(";")), words))
+}
+
+/// Posts `words` on the PR once under `id`; why GitHub did not take it.
+async fn noted(cx: &Cx, client: &Client, pr: &Scoped, (id, words): (String, String)) -> Result<(), String> {
+    let key = pr.key("rulesNoted");
+    if cx.store().get(&key).as_ref().and_then(Value::as_str) == Some(id.as_str()) {
+        return Ok(());
+    }
+    rest(client, Method::Post, &pr.issue("/comments"), Some(json!({ "body": words }))).await.map_err(|answer| format!("note: {answer:?}"))?;
+    cx.store().put(&key, json!(id)).map_err(|_| "note: posted, but not remembered: the call ended".to_owned())
 }
 
 fn union(mut kept: Vec<String>, more: impl IntoIterator<Item = String>) -> Vec<String> {
@@ -353,9 +432,21 @@ fn view(pr: &Scoped, book: &Book) -> Done {
 /// `pr.merge_rules`: replaces the PR's rules, then keeps them at once.
 pub(crate) async fn set(cx: &Cx, rulings: &Rulings, client: &Client, pr: &Scoped, texts: &[String]) -> Result<Done, Answer> {
     let by = cx.caller().who.clone();
-    let next = texts.iter().map(|text| parse(text.trim(), &by)).collect::<Result<Vec<Set>, String>>().map_err(|why| refused(RefusalKind::Invalid, why))?;
-    updated(cx, pr, |book| with_rules(&book.unwrap_or_default(), next, &by).map(Some).map_err(|why| refused(RefusalKind::Denied, why)))?;
-    kept_now(cx, rulings, client, pr).await
+    let at = cx.world().clock.wall();
+    let parsed = texts.iter().map(|text| parse(text.trim(), &by)).collect::<Result<Vec<Set>, String>>().map_err(|why| refused(RefusalKind::Invalid, why))?;
+    let next = parsed.into_iter().map(|set| Set { at: Some(at), ..set }).collect();
+    let mut before = Vec::new();
+    updated(cx, pr, |book| {
+        let book = book.unwrap_or_default();
+        before = book.rules.iter().map(|set| unmet_words(&set.rule)).collect();
+        with_rules(&book, next, &by).map(Some).map_err(|why| refused(RefusalKind::Denied, why))
+    })?;
+    let done = kept_now(cx, rulings, client, pr).await?;
+    let Some(note) = changed_note(&by, at, &before, &load(cx, pr).unwrap_or_default()) else { return Ok(done) };
+    Ok(match noted(cx, client, pr, note).await {
+        Ok(()) => done,
+        Err(why) => done.with("troubles", json!([why])),
+    })
 }
 
 /// `pr.rule_met`: records a preview round or test record at the PR's head as GitHub shows it now.
@@ -482,7 +573,14 @@ pub(crate) async fn keep(cx: &Cx, rulings: &Rulings, client: &Client, pr: &Scope
             false => written(client, &facts.id, write).await.map_err(|answer| format!("{answer:?}")),
         };
         match outcome {
-            Ok(()) => wrote.push(write.words()),
+            Ok(()) => {
+                wrote.push(write.words());
+                if let Some(note) = moved_note(&book, &judged, write, &facts.head)
+                    && let Err(why) = noted(cx, client, pr, note).await
+                {
+                    troubles.push(why);
+                }
+            }
             Err(why) => {
                 troubles.push(format!("{}: {why}", write.words()));
                 kept = undone(kept, &book, write);

@@ -56,7 +56,7 @@ impl Scoped {
         self.path(&format!("/pulls/{}{rest}", self.number))
     }
 
-    fn issue(&self, rest: &str) -> String {
+    pub(crate) fn issue(&self, rest: &str) -> String {
         self.path(&format!("/issues/{}{rest}", self.number))
     }
 
