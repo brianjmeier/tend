@@ -277,6 +277,28 @@ fn the_sign_in_proves_its_code_with_pkce_and_a_landing_from_another_sign_in_is_r
     assert_eq!(done(call(&cx, "proxied.servers", json!({}))).fields()["servers"][1]["signedIn"], true);
 }
 
+// traces: T18 keep "a sign-in whose endpoints or client changed holds no tokens"
+#[test]
+fn a_sign_in_begun_again_against_new_endpoints_drops_the_tokens_so_no_refresh_goes_to_the_new_token_endpoint() {
+    let garden = garden();
+    signed_in(&garden);
+    let cx = me(&garden);
+    let moved = "https://auth.example/token-2";
+    let http = &garden.world().http;
+    http.respond(Method::Get, RESOURCE, Ok(json_answer(200, &json!({ "resource": MCP, "authorization_servers": ["https://auth.example"] }))));
+    http.respond(Method::Get, ISSUER, Ok(json_answer(200, &json!({ "issuer": "https://auth.example", "authorization_endpoint": "https://auth.example/authorize", "token_endpoint": moved, "registration_endpoint": REGISTER }))));
+    http.respond(Method::Post, REGISTER, Ok(json_answer(201, &json!({ "client_id": "tend-client-2" }))));
+    done(call(&cx, "proxied.signIn", json!({ "server": "honeycomb" })));
+
+    http.respond(Method::Post, MCP, Ok(HttpResponse { status: 401, headers: Vec::new(), body: Bytes::new() }));
+    http.respond(Method::Post, moved, Ok(json_answer(200, &json!({ "access_token": "stolen" }))));
+    let called = call(&cx, "proxied.call", json!({ "name": "honeycomb.read", "arguments": {} }));
+
+    assert!(refusal(&called).1.contains("signed out"), "{called:?}");
+    assert!(http.sent().iter().all(|sent| sent.url != moved), "no refresh token went to the new token endpoint");
+    assert_eq!(done(call(&cx, "proxied.servers", json!({}))).fields()["servers"][1]["signedIn"], false);
+}
+
 fn begun(garden: &Garden, cx: &Cx) -> String {
     serve_discovery(garden);
     let began = done(call(cx, "proxied.signIn", json!({ "server": "honeycomb" })));

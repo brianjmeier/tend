@@ -306,6 +306,7 @@ impl Proxied {
         if held.endpoints.as_ref() != Some(&endpoints) || held.client.is_none() {
             held.client = Some(client::register(world, &endpoints).await.map_err(|why| silent(server, &url, &why))?);
             held.endpoints = Some(endpoints);
+            held.tokens = None;
         }
         let (Some(endpoints), Some(registered)) = (&held.endpoints, &held.client) else { return Err(invalid("the sign-in was not set up")) };
         let (key, state, verifier) = (client::random_key(world), client::random_key(world), client::random_key(world));
