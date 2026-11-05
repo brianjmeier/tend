@@ -162,7 +162,7 @@ fn title(source: &Source) -> Option<&'static str> {
         Source::Logs => Some("Log groups"),
         Source::Safety => Some("Gardens"),
         Source::Section(section) => Some(section_title(*section)),
-        Source::Drawn | Source::Scarf => None,
+        Source::Drawn | Source::Scarf | Source::Tendy(_) => None,
     }
 }
 

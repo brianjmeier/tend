@@ -20,8 +20,9 @@ use super::contract::Bench;
 use super::{FakeRoster, FakeWords, id, lock};
 use crate::tool::refused;
 use crate::{
-    Allowed, BoxFuture, Brief, Caller, Cx, Event, GardensCall, Host, MemoryCall, MonitorId, MonitorSpec, Outcome, Quoted, Roster, RosterEntry, RuleId, Scarf,
-    ScarfBook, Schema, SessionCall, SettingValue, Settle, Store, StoreFault, Told, Tool, ToolId, Toolset, VERDICT_TOOL, Verdict, Words, Work, run_tool,
+    Allowed, BoxFuture, Brief, Caller, Cx, Event, GardensCall, Host, LibraryCall, MemoryCall, MonitorId, MonitorSpec, Outcome, Quoted, Roster, RosterEntry,
+    RuleId, Scarf, ScarfBook, Schema, SessionCall, SettingValue, Settle, Store, StoreFault, Told, Tool, ToolId, Toolset, VERDICT_TOOL, Verdict, Words, Work,
+    run_tool,
 };
 
 /// The machine the sessions a garden starts run on.
@@ -103,6 +104,8 @@ pub struct Record {
     pub memory: Vec<(Hand, MemoryCall)>,
     /// What each hand said of gardens, in order.
     pub gardens: Vec<(Hand, GardensCall)>,
+    /// What each hand saved to or read of the person's library, in order.
+    pub library: Vec<(Hand, LibraryCall)>,
     /// What each hand asked for itself, in order.
     pub sessions: Vec<(Hand, SessionCall)>,
 }
@@ -557,6 +560,11 @@ impl Host for Grounds {
     fn gardens<'a>(&'a self, cx: &'a Cx, call: GardensCall) -> BoxFuture<'a, Answer> {
         lock(&self.state).record.gardens.push((cx.caller().who.clone(), call));
         ready(Answer::Done(Done::new("said", Value::Null))).boxed()
+    }
+
+    fn library<'a>(&'a self, cx: &'a Cx, call: LibraryCall) -> BoxFuture<'a, Answer> {
+        lock(&self.state).record.library.push((cx.caller().who.clone(), call));
+        ready(Answer::Done(Done::new("library", Value::Null))).boxed()
     }
 
     fn memory<'a>(&'a self, cx: &'a Cx, call: MemoryCall) -> BoxFuture<'a, Answer> {

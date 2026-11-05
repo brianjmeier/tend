@@ -13,7 +13,7 @@ use tend_wire::next::{
 use tend_world::{Branch, Push, World};
 
 use crate::tool::refused;
-use crate::{Allowed, BoxFuture, Brief, GardensCall, MemoryCall, MonitorId, MonitorSpec, Roster, SessionCall, Settle, Told, ToolId, Work};
+use crate::{Allowed, BoxFuture, Brief, GardensCall, LibraryCall, MemoryCall, MonitorId, MonitorSpec, Roster, SessionCall, Settle, Told, ToolId, Work};
 
 /// Who a call or a run is for: whose hand, wearing which scarf, in which garden.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -91,6 +91,12 @@ pub trait Host: Send + Sync {
     fn comment<'a>(&'a self, cx: &'a Cx, thread: ThreadId, reply: Option<String>) -> BoxFuture<'a, Answer> {
         let _ = (cx, reply);
         futures::future::ready(refused(RefusalKind::Unreachable, format!("this host keeps no comment thread {thread}"))).boxed()
+    }
+    /// Saves to or reads the person's library from the caller's own board; a host that keeps no
+    /// library refuses it.
+    fn library<'a>(&'a self, cx: &'a Cx, call: LibraryCall) -> BoxFuture<'a, Answer> {
+        let _ = (cx, call);
+        futures::future::ready(refused(RefusalKind::Unreachable, "this host keeps no library".to_owned())).boxed()
     }
     /// Asks the machine's memory floor about a start the caller keys (D16); a host that keeps no
     /// memory line refuses it.
@@ -245,6 +251,11 @@ impl Cx {
     /// Says something of gardens for the person to act on; only the person makes or closes one.
     pub async fn gardens(&self, call: GardensCall) -> Answer {
         self.act(|host| host.gardens(self, call)).await
+    }
+
+    /// Saves part or all of the caller's own board to the person's library, or reads what it holds.
+    pub async fn library(&self, call: LibraryCall) -> Answer {
+        self.act(|host| host.library(self, call)).await
     }
 
     /// Reads every machine's code Tendies and log groups: `Done` with `machines`, a list of

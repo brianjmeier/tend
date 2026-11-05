@@ -1,13 +1,14 @@
 //! Templates as daemon data: the five shipped ones (C8's), the ones Brian or an agent wrote through
 //! the one write procedure, Home's locked against every write, and the template each garden names.
-//! Written templates and each garden's choice live in the state document (D1).
+//! The person's library is the templates and components a garden's Tendy saved from its own board.
+//! Written templates, components and each garden's choice live in the state document (D1).
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 use tend_state::{Change, Doc, Key, Writer};
-use tend_wire::next::{Answer, Done, GARDEN_TEMPLATE, GardenId, Hand, Refusal, RefusalKind, Template, TemplateId, closest};
+use tend_wire::next::{Answer, Component, ComponentId, Done, GARDEN_TEMPLATE, GardenId, Hand, Refusal, RefusalKind, Template, TemplateId, closest};
 
 /// A written template and whose hand wrote it.
 #[derive(Serialize, Deserialize)]
@@ -27,6 +28,10 @@ fn refused(kind: RefusalKind, why: String) -> Answer {
 
 fn kept_key(id: &TemplateId) -> Option<Key> {
     Key::parse(&format!("templates/{id}")).ok()
+}
+
+fn component_key(id: &ComponentId) -> Option<Key> {
+    Key::parse(&format!("components/{id}")).ok()
 }
 
 fn named_key(garden: &GardenId) -> Option<Key> {
@@ -114,6 +119,51 @@ impl Templates {
             Ok(_) => answer,
             Err(fault) => refused(RefusalKind::Unreachable, fault.to_string()),
         }
+    }
+
+    /// Keeps `t`, which a garden's Tendy saved from its own board, in the person's library. An id any
+    /// template has, shipped or written, is refused `Invalid`, so a save never replaces one; then as
+    /// `write`.
+    pub async fn save(&self, t: Template, by: Hand) -> Answer {
+        if self.list().iter().any(|known| known.id == t.id) {
+            return refused(RefusalKind::Invalid, format!("a template is already called {}: save it under another name", t.id));
+        }
+        self.write(t, by).await
+    }
+
+    /// Keeps `c` in the person's library; an id a component has is refused `Invalid`.
+    pub async fn save_component(&self, c: Component) -> Answer {
+        let Some(key) = component_key(&c.id) else {
+            return refused(RefusalKind::Invalid, format!("{} cannot be kept under that id", c.id));
+        };
+        let id = c.id.clone();
+        let mut answer = Answer::Done(Done::new("component", id.as_str()));
+        let committed = self
+            .writer
+            .commit(|doc| {
+                if matches!(doc.get::<Component>(&key), Ok(Some(_))) {
+                    answer = refused(RefusalKind::Invalid, format!("a component is already called {id}: save it under another name"));
+                    return Change::Discard;
+                }
+                match doc.put(key, c) {
+                    Ok(()) => Change::Write,
+                    Err(error) => {
+                        answer = refused(RefusalKind::Invalid, format!("{id} could not be kept: {error}"));
+                        Change::Discard
+                    }
+                }
+            })
+            .await;
+        match committed {
+            Ok(_) => answer,
+            Err(fault) => refused(RefusalKind::Unreachable, fault.to_string()),
+        }
+    }
+
+    /// The components in the person's library, by id; one that cannot be read is dropped.
+    pub fn components(&self) -> Vec<Component> {
+        let doc = self.writer.watch().borrow().clone();
+        doc.keys("components").filter_map(|key| Some((*doc.get::<Component>(key).ok()??).clone())).collect()
     }
 
     /// Opens `garden` on `template` from now on. A template nobody has is refused `Unknown`, with the

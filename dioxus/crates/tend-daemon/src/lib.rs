@@ -1842,6 +1842,38 @@ impl ComposedVerbs {
         }
     }
 
+    /// The person's library, from the caller's own board: only a session saves, and only from its
+    /// own board, into the garden it stands in's name. Every caller reads what it holds.
+    async fn library(&self, caller: &Caller, call: tend_sdk::LibraryCall) -> Answer {
+        use tend_sdk::LibraryCall;
+        let saving = |what: &str| {
+            Answer::Refused(Refusal {
+                kind: RefusalKind::Denied,
+                why: format!("only an agent saves {what} from its own board: a code Tendy's board is its rules'"),
+            })
+        };
+        let here: Vec<tend_sdk::TendyId> = self
+            .tendies()
+            .map(|tendies| tendies.list().into_iter().filter(|tendy| tendy.garden == caller.garden).map(|tendy| tendy.id).collect())
+            .unwrap_or_default();
+        match (call, &caller.who) {
+            (LibraryCall::SaveTemplate { name, sources }, Hand::Session(s)) => self.boards.save_template(s, &caller.garden, &name, sources, &here).await,
+            (LibraryCall::SaveComponent { region, name, source }, Hand::Session(s)) => {
+                self.boards.save_component(s, &caller.garden, &region, &name, source, &here).await
+            }
+            (LibraryCall::SaveTemplate { .. }, _) => saving("a template"),
+            (LibraryCall::SaveComponent { .. }, _) => saving("a component"),
+            (LibraryCall::List, _) => {
+                let saved: Vec<next::Template> = self.templates.list().into_iter().filter(|template| template.from.is_some()).collect();
+                let listed = serde_json::to_value(&saved).and_then(|saved| Ok((saved, serde_json::to_value(self.templates.components())?)));
+                match listed {
+                    Ok((templates, components)) => Answer::Done(Done::new("templates", templates).with("components", components)),
+                    Err(error) => Answer::Refused(Refusal { kind: RefusalKind::Invalid, why: error.to_string() }),
+                }
+            }
+        }
+    }
+
     /// What the caller says of gardens, kept for the person: nothing is made or closed here.
     async fn gardens_call(&self, caller: &Caller, call: tend_sdk::GardensCall) -> Answer {
         let gardens = match &self.gardens {
@@ -1930,6 +1962,7 @@ impl Verbs for ComposedVerbs {
             Verb::Resolve { thread } => async move { self.comments.resolve(caller.who.clone(), &thread).await }.boxed(),
             Verb::HandOff { garden, to, work } => self.hand_off(caller, garden, to, work).boxed(),
             Verb::Gardens(call) => self.gardens_call(caller, call).boxed(),
+            Verb::Library(call) => self.library(caller, call).boxed(),
             Verb::Machines => self.machines_read(caller).boxed(),
             Verb::Memory(call) => self.memory(caller, call).boxed(),
             Verb::Session(call) => self.session_call(caller, call).boxed(),
@@ -2681,6 +2714,29 @@ mod tests {
         assert_eq!(how, "started", "{first:?}");
         assert!(r2.sessions.caller(&holder).is_some(), "the holder D20 started was not launched");
         assert_eq!(handed(&second), (holder.to_string(), "reached".to_owned()), "the second hand-off did not reach the holder");
+    }
+
+    // traces: D21 keep "the library lists what was saved, from which garden"
+    #[tokio::test]
+    async fn an_agent_saves_from_its_own_board_into_the_library_every_caller_reads_and_a_code_tendy_saves_nothing() {
+        let r2 = Composed::new().await;
+        let saver = r2.spawn("saver").await;
+        let agent = r2.caller(Hand::Session(saver));
+        let tendy = Caller { who: Hand::Tendy(tend_sdk::TendyId::parse("t-pantry").unwrap()), ..agent.clone() };
+        let save = |name: &str| tend_sdk::LibraryCall::SaveComponent { region: RegionId::parse("chat").unwrap(), name: name.to_owned(), source: None };
+
+        let saved = r2.verbs.act(&agent, Verb::Library(save("Talk"))).await;
+        let code = r2.verbs.act(&tendy, Verb::Library(save("Rules"))).await;
+        let listed = r2.verbs.act(&tendy, Verb::Library(tend_sdk::LibraryCall::List)).await;
+
+        assert!(matches!(saved, Answer::Done(_)), "{saved:?}");
+        assert_eq!(refused_as(&code), Some(&RefusalKind::Denied), "{code:?}");
+        let Answer::Done(listed) = listed else { panic!("{listed:?}") };
+        let components = &listed.fields()["components"];
+        assert_eq!(components.as_array().map(Vec::len), Some(1), "{components}");
+        assert_eq!(components[0]["id"], "talk");
+        assert_eq!(components[0]["from"], r2.parts.garden.as_str());
+        assert_eq!(listed.fields()["templates"], serde_json::json!([]), "nothing Tend ships is in the library");
     }
 
     // traces: D21 keep "A code Tendy draws on its own board"

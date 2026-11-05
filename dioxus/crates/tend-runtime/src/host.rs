@@ -12,8 +12,8 @@ use tend_repo::RepoFault;
 use tend_sdk::world::{Branch, Push, World};
 use tend_sdk::{
     Allowed, Answer, Ask, AskId, BoxFuture, Brief, Call, Caller, CheckId, Condition, Cx, Done, Event, GardenId, GardensCall, Gated, GatedCall, Hand, Host,
-    Judgment, MemoryCall, MonitorId, MonitorSpec, Outcome, PageBody, PageId, Refusal, RefusalKind, RegionId, RoleName, Roster, RuleId, ScarfId, SessionCall,
-    SessionId, SettingId, SettingValue, Settle, ThreadId, Told, ToolId, VERDICT_TOOL, Verb, Verdict, View, Waits, Work, run_tool,
+    Judgment, LibraryCall, MemoryCall, MonitorId, MonitorSpec, Outcome, PageBody, PageId, Refusal, RefusalKind, RegionId, RoleName, Roster, RuleId, ScarfId,
+    SessionCall, SessionId, SettingId, SettingValue, Settle, ThreadId, Told, ToolId, VERDICT_TOOL, Verb, Verdict, View, Waits, Work, run_tool,
 };
 
 use crate::automations::{Again, HeldWrites, Origin, Switch};
@@ -364,6 +364,10 @@ impl Host for RunHost {
 
     fn gardens<'a>(&'a self, cx: &'a Cx, call: GardensCall) -> BoxFuture<'a, Answer> {
         self.hand_on(cx, "saying something of a garden".to_owned(), Verb::Gardens(call))
+    }
+
+    fn library<'a>(&'a self, cx: &'a Cx, call: LibraryCall) -> BoxFuture<'a, Answer> {
+        self.hand_on(cx, "using the person's library".to_owned(), Verb::Library(call))
     }
 
     fn memory<'a>(&'a self, cx: &'a Cx, call: MemoryCall) -> BoxFuture<'a, Answer> {

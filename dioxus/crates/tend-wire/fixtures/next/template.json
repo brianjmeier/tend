@@ -16,5 +16,13 @@
     "regions": [
       { "id": "models", "source": { "section": "models" }, "area": { "columns": [1, 13], "rows": [1, 2] }, "stacked": 0 }
     ]
+  },
+  {
+    "id": "billing-board",
+    "locked": false,
+    "regions": [
+      { "id": "pulls", "source": { "tendy": { "tendy": "github", "region": "pulls" } }, "area": { "columns": [1, 13], "rows": [1, 2] }, "stacked": 0 }
+    ],
+    "from": "billing"
   }
 ]

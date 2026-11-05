@@ -33,14 +33,19 @@ impl Starts {
     }
 }
 
-/// The template select, listing only templates that exist, and only once there are two.
+/// The template select, listing only templates that exist, and only once there are two: the one
+/// Tend ships, then the person's library, each a garden's Tendy saved naming that garden.
 #[component]
 pub fn TemplateRow(chosen: Option<TemplateId>, off: bool, on_pick: EventHandler<TemplateId>) -> Element {
-    let options: Vec<TemplateId> = use_context::<Templates>().for_gardens().cloned().collect();
-    if options.len() < 2 {
+    let data = use_context::<Signal<Data>>();
+    let templates = use_context::<Templates>();
+    let mut options = templates.for_gardens();
+    let Some(shipped) = options.next().map(|template| template.id.clone()) else { return rsx! {} };
+    let library: Vec<(TemplateId, String)> = options.map(|template| (template.id.clone(), library_words(template, &data.read()))).collect();
+    if library.is_empty() {
         return rsx! {};
     }
-    let shown = chosen.filter(|chosen| options.contains(chosen)).unwrap_or_else(|| options[0].clone());
+    let shown = chosen.filter(|chosen| *chosen == shipped || library.iter().any(|(id, _)| id == chosen)).unwrap_or_else(|| shipped.clone());
     rsx! {
         div { "data-setrow": "",
             span { "data-grow": "", "Template" }
@@ -50,8 +55,13 @@ pub fn TemplateRow(chosen: Option<TemplateId>, off: bool, on_pick: EventHandler<
                         on_pick.call(template);
                     }
                 },
-                for option in options {
-                    option { key: "{option}", value: "{option}", selected: option == shown, "{title(&option)}" }
+                optgroup { label: "Ships with Tend",
+                    option { value: "{shipped}", selected: shipped == shown, "{title(&shipped)}" }
+                }
+                optgroup { label: "Your library",
+                    for (id, words) in library {
+                        option { key: "{id}", value: "{id}", selected: id == shown, "{words}" }
+                    }
                 }
             }
         }
@@ -61,6 +71,13 @@ pub fn TemplateRow(chosen: Option<TemplateId>, off: bool, on_pick: EventHandler<
 /// A template's id as words.
 fn title(id: &TemplateId) -> String {
     capitalized(&id.as_str().replace('-', " "))
+}
+
+/// A template in the person's library as words: its name, and the garden whose Tendy saved it.
+fn library_words(template: &tend_view::Template, data: &Data) -> String {
+    let Some(from) = &template.from else { return title(&template.id) };
+    let garden = data.garden(from).map_or_else(|| from.to_string(), |garden| garden.name.clone());
+    format!("{} · from {garden}", title(&template.id))
 }
 
 /// The scarves New garden lists, each checked when `picks` holds it.

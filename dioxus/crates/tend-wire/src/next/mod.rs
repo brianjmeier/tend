@@ -22,8 +22,8 @@ pub use garden::{
     NEW_SCARVES, NEW_TEMPLATE, NewGarden, NewGardenOn, NoteKind, SAFETY, SafetySetting, ScarfInfo, Skill, TendyState,
 };
 pub use ids::{
-    ActionId, AskId, BoardId, CheckId, GardenId, IdError, ModelId, PageId, ProgramName, RegionId, RoleName, ScarfId, SessionId, SettingId, SkillName,
-    TemplateId, TendyId, ThreadId,
+    ActionId, AskId, BoardId, CheckId, ComponentId, GardenId, IdError, ModelId, PageId, ProgramName, RegionId, RoleName, ScarfId, SessionId, SettingId,
+    SkillName, TemplateId, TendyId, ThreadId,
 };
 pub use jiff::tz::TimeZone;
 pub use landing::{Landing, LandingReason, ModelChoice, Until};
@@ -43,7 +43,7 @@ pub use standing::{
     WorkingDay,
 };
 pub use state::{HoldLine, LinkState, WorkState};
-pub use template::{Area, AskScope, Region, SettingsSection, Source, Template};
+pub use template::{Area, AskScope, Component, Region, SettingsSection, Source, Template, TendyRegion};
 pub use view::{
     AskEntry, Board, Card, Chip, Control, Conversation, Desk, Face, Fill, Grid, GridColumn, GridRow, Heading, List, Note, Opens, Page, PageBody, Press,
     PressGlyph, Progress, Prose, Row, Setting, Stack, Subject, TimeLeft, Tone, View, Word,

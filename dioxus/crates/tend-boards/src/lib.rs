@@ -15,7 +15,10 @@ use tend_sessions::{Holding, Refused, SessionState, Sessions};
 use tend_state::{Change, Doc, Key};
 use tend_templates::Templates;
 use tend_view::{Drawn, DrawnPage, PageBody};
-use tend_wire::next::{Answer, At, Done, Hand, Page, Refusal, RefusalKind, RegionId, SessionId, Source, Subject, View};
+use tend_wire::next::{
+    Answer, AskScope, At, Component, ComponentId, Done, GardenId, Hand, Page, Refusal, RefusalKind, Region, RegionId, SessionId, Source, Subject, Template,
+    TemplateId, View, closest,
+};
 pub use tend_wire::next::{Fill, Filter};
 
 /// Which board: the subject it is opened on.
@@ -113,6 +116,74 @@ fn filter_key(b: &BoardRef) -> Option<Key> {
     Key::parse(&format!("{FILTERS}/{board}")).ok()
 }
 
+/// The id a saved part called `name` takes: its letters and digits in lowercase, each run of
+/// anything else one `-`.
+fn slug(name: &str) -> String {
+    let lowered = name.to_ascii_lowercase();
+    let words: Vec<&str> = lowered.split(|c: char| !c.is_ascii_alphanumeric()).filter(|word| !word.is_empty()).collect();
+    words.join("-").chars().take(64).collect::<String>().trim_end_matches('-').to_owned()
+}
+
+/// Whether a saving agent's own garden may name `source`: what that garden or the agent's own board
+/// shows, or a region a code Tendy standing in it (`here`) draws. What Home, Settings and the Safety
+/// gate show of every garden stays theirs.
+fn in_scope(source: &Source, here: &[TendyId]) -> bool {
+    match source {
+        Source::Goal
+        | Source::PlanGrid
+        | Source::Roster
+        | Source::Notes
+        | Source::Asks(AskScope::ThisAgent)
+        | Source::Chat
+        | Source::Header
+        | Source::Desk
+        | Source::State
+        | Source::Log
+        | Source::Buttons
+        | Source::Scarf => true,
+        Source::Tendy(at) => here.contains(&at.tendy),
+        Source::Drawn
+        | Source::Standup
+        | Source::Gardens
+        | Source::CodeTendies
+        | Source::Asks(AskScope::Everyone)
+        | Source::SettingsBand
+        | Source::Health
+        | Source::Section(_)
+        | Source::Refusals
+        | Source::Logs
+        | Source::Safety => false,
+    }
+}
+
+/// The live source `region` keeps once saved: the one `named` for it, or its own when the caller
+/// drew nothing on it. A drawing is no source, and what the caller drew with no source named is
+/// refused: a saved part never keeps values a model must keep rewriting.
+fn kept_source(region: &Region, held: bool, named: Option<Source>, here: &[TendyId]) -> Result<Source, Refusal> {
+    match named {
+        Some(Source::Drawn | Source::Standup) => Err(Refusal {
+            kind: RefusalKind::Invalid,
+            why: format!("a drawing is no source: name what {} shows, such as the plan, the notes or a code Tendy's region", region.id),
+        }),
+        Some(source) if !in_scope(&source, here) => Err(Refusal {
+            kind: RefusalKind::Denied,
+            why: format!(
+                "{} may only show what your own garden shows (its goal, plan, notes, scarves or your asks) or a region a code Tendy standing in it draws",
+                region.id
+            ),
+        }),
+        Some(source) => Ok(source),
+        None if held => Err(Refusal {
+            kind: RefusalKind::Invalid,
+            why: format!(
+                "{} shows what you drew, which no source keeps up: name its source, such as the plan, the notes, the scarves or a region a code Tendy draws",
+                region.id
+            ),
+        }),
+        None => Ok(region.source.clone()),
+    }
+}
+
 fn left_to_template(who: &str, region: &RegionId, free: &[RegionId]) -> Answer {
     let names: Vec<&str> = free.iter().map(RegionId::as_str).collect();
     refused(RefusalKind::Invalid, format!("{who}'s board leaves {region} to its template; it may fill {}", names.join(", ")))
@@ -169,6 +240,67 @@ impl Boards {
         let template = self.book.scarf(scarf)?.template.clone();
         let template = self.templates.list().into_iter().find(|t| t.id == template)?;
         Some(template.regions.into_iter().filter(|region| sources.contains(&region.source)).map(|region| region.id).collect())
+    }
+
+    /// `s`'s board as its template lays it out, and the regions it fills now.
+    fn board_of(&self, s: &SessionId) -> Result<(Template, Vec<RegionId>), Refusal> {
+        let gone = || Refusal { kind: RefusalKind::Gone, why: format!("{s} is not live, so it has no board to save") };
+        let view = self.sessions.get(&SessionRef::from(s)).filter(|view| view.state != SessionState::Archived).ok_or_else(gone)?;
+        let id = self.book.scarf(&view.scarf).map(|scarf| scarf.template.clone()).ok_or_else(gone)?;
+        let template = self.templates.list().into_iter().find(|t| t.id == id).ok_or_else(gone)?;
+        let held = view.holdings.into_iter().filter_map(|holding| if let Holding::Fill(region, _) = holding { Some(region) } else { None }).collect();
+        Ok((template, held))
+    }
+
+    /// Saves `s`'s whole board into the person's library as a template called `name`, from the
+    /// garden `from`: each region keeps its live source, the one `sources` names for it, and a region
+    /// `s` drew on with none named is refused, as is a source named for a region the board lacks.
+    pub async fn save_template(&self, s: &SessionId, from: &GardenId, name: &str, mut sources: BTreeMap<RegionId, Source>, here: &[TendyId]) -> Answer {
+        let (board, held) = match self.board_of(s) {
+            Ok(board) => board,
+            Err(refusal) => return Answer::Refused(refusal),
+        };
+        if let Some(unknown) = sources.keys().find(|named| !board.regions.iter().any(|region| region.id == **named)) {
+            let closest = closest(unknown.as_str(), board.regions.iter().map(|region| region.id.as_str()));
+            return refused(RefusalKind::Unknown { closest }, format!("your board has no region {unknown}"));
+        }
+        let Ok(id) = TemplateId::parse(slug(name)) else {
+            return refused(RefusalKind::Invalid, format!("{name:?} makes no template id: name it with a letter or digit"));
+        };
+        let mut regions = Vec::with_capacity(board.regions.len());
+        for region in board.regions {
+            match kept_source(&region, held.contains(&region.id), sources.remove(&region.id), here) {
+                Ok(source) => regions.push(Region { source, ..region }),
+                Err(refusal) => return Answer::Refused(refusal),
+            }
+        }
+        self.templates.save(Template { id, locked: false, regions, from: Some(from.clone()) }, Hand::Session(s.clone())).await
+    }
+
+    /// Saves one region of `s`'s board into the person's library as a component called `name`, from
+    /// the garden `from`, keeping the live source `source` names, or its own when `s` drew nothing
+    /// on it. A region left to be drawn and not drawn on holds nothing to save.
+    pub async fn save_component(&self, s: &SessionId, from: &GardenId, region: &RegionId, name: &str, source: Option<Source>, here: &[TendyId]) -> Answer {
+        let (board, held) = match self.board_of(s) {
+            Ok(board) => board,
+            Err(refusal) => return Answer::Refused(refusal),
+        };
+        let Some(shown) = board.regions.iter().find(|shown| shown.id == *region) else {
+            let closest = closest(region.as_str(), board.regions.iter().map(|shown| shown.id.as_str()));
+            return refused(RefusalKind::Unknown { closest }, format!("your board has no region {region}"));
+        };
+        let source = match kept_source(shown, held.contains(region), source, here) {
+            Ok(Source::Drawn | Source::Standup) => {
+                return refused(RefusalKind::Invalid, format!("{region} is left to be drawn and shows nothing yet, so there is nothing to save"));
+            }
+            Ok(source) => source,
+            Err(refusal) => return Answer::Refused(refusal),
+        };
+        let Ok(id) = ComponentId::parse(slug(name)) else {
+            return refused(RefusalKind::Invalid, format!("{name:?} makes no component id: name it with a letter or digit"));
+        };
+        let (columns, rows) = (shown.area.columns.1.saturating_sub(shown.area.columns.0), shown.area.rows.1.saturating_sub(shown.area.rows.0));
+        self.templates.save_component(Component { id, source, columns, rows, from: from.clone() }).await
     }
 
     /// Fills `region` of `s`'s own board with `f`, in place of what filled it. A region its

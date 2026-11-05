@@ -3,7 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{RegionId, TemplateId};
+use super::{ComponentId, GardenId, RegionId, TemplateId, TendyId};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -11,6 +11,30 @@ pub struct Template {
     pub id: TemplateId,
     pub locked: bool,
     pub regions: Vec<Region>,
+    /// The garden whose Tendy saved it from its own board into the person's library; none for one
+    /// Tend ships or the person wrote.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<GardenId>,
+}
+
+/// One region a garden's Tendy saved from its own board into the person's library: the live source
+/// it shows and how many grid lines it spans.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Component {
+    pub id: ComponentId,
+    pub source: Source,
+    pub columns: u8,
+    pub rows: u8,
+    pub from: GardenId,
+}
+
+/// One region of a code Tendy's own board.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TendyRegion {
+    pub tendy: TendyId,
+    pub region: RegionId,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -64,6 +88,9 @@ pub enum Source {
     Logs,
     /// Every garden's Safety setting, which the person sets (D28).
     Safety,
+    /// What a code Tendy draws in one region of its own board by its rules: a read of the outside
+    /// world or a status, live, with no model in it.
+    Tendy(TendyRegion),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

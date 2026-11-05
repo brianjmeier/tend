@@ -31,7 +31,7 @@ fn region(name: &str, columns: (u8, u8), stacked: u8) -> Region {
 
 /// A board with a plan on the left and notes on the right.
 fn billing() -> Template {
-    Template { id: id("billing"), locked: false, regions: vec![region("plan", (1, 7), 0), region("notes", (7, 13), 1)] }
+    Template { id: id("billing"), locked: false, regions: vec![region("plan", (1, 7), 0), region("notes", (7, 13), 1)], from: None }
 }
 
 fn ids(templates: &[Template]) -> Vec<&str> {

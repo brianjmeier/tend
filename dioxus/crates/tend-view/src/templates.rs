@@ -3,8 +3,6 @@
 
 use std::fmt;
 
-use tend_wire::next::TemplateId;
-
 use crate::{Data, Subject, Template};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -50,9 +48,10 @@ impl Templates {
         self.written.iter().find(|written| Some(&written.id) == named).unwrap_or(&self.garden)
     }
 
-    /// The templates a garden can open on, the shipped Garden template first.
-    pub fn for_gardens(&self) -> impl Iterator<Item = &TemplateId> {
-        std::iter::once(&self.garden.id).chain(self.written.iter().map(|written| &written.id))
+    /// The templates a garden can open on, the shipped Garden template first, then the person's
+    /// library: what they wrote and what a garden's Tendy saved.
+    pub fn for_gardens(&self) -> impl Iterator<Item = &Template> {
+        std::iter::once(&self.garden).chain(self.written.iter())
     }
 
     pub fn for_subject(&self, subject: &Subject) -> &Template {

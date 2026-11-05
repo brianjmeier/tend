@@ -235,6 +235,27 @@ fn a_code_tendys_board_is_its_state_its_buttons_its_log_and_its_scarf() {
     assert_eq!(own(&filled, "scarf"), Some(Own::Scarf(tendy.id)));
 }
 
+// traces: D14 keep "A region may show what a code Tendy draws in one of its regions"
+#[test]
+fn a_saved_region_shows_what_a_code_tendy_draws_there_live_and_nothing_while_it_draws_nothing() {
+    let mut data = Data::fixture();
+    let larder = data.code_tendies[0].id.clone();
+    let mut saved = templates().into_iter().find(|template| template.id.as_str() == "garden").unwrap();
+    saved.id = "billing-board".parse().unwrap();
+    let pulls = tend_wire::next::TendyRegion { tendy: larder.clone(), region: "pulls".parse().unwrap() };
+    saved.regions[0].source = tend_wire::next::Source::Tendy(pulls);
+    let at = saved.regions[0].id.to_string();
+    let subject = Subject::Garden(data.gardens[0].id.clone());
+
+    let before = fill(&subject, &saved, &data);
+    let rows = View::Word(Word { words: "3 open".to_owned(), tone: Tone::Calm });
+    data.tendy_drawn.push(tend_view::TendyDrawn { tendy: larder, region: "pulls".parse().unwrap(), view: rows.clone() });
+    let after = fill(&subject, &saved, &data);
+
+    assert_eq!(region(&before, &at), None);
+    assert_eq!(region(&after, &at), Some(rows));
+}
+
 #[test]
 fn a_code_tendys_word_is_the_first_it_drew_of_how_it_stands_and_only_its_own() {
     let mut data = Data::fixture();
@@ -275,7 +296,7 @@ fn a_garden_opens_on_the_template_it_names_when_that_exists_and_new_garden_offer
     let mut all = templates();
     all.push(written);
     let shipped = Templates::new(all).unwrap();
-    assert_eq!(shipped.for_gardens().map(|id| id.as_str()).collect::<Vec<_>>(), ["garden", "mine"]);
+    assert_eq!(shipped.for_gardens().map(|template| template.id.as_str()).collect::<Vec<_>>(), ["garden", "mine"]);
     assert_eq!(Templates::new(templates()).unwrap().for_gardens().count(), 1, "one template is nothing to pick");
 
     let mut data = Data::fixture();

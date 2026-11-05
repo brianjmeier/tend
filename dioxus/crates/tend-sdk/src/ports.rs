@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use serde_json::Value;
 use tend_wire::next::{
-    Answer, Ask, AskId, At, CallKind, CheckId, GardenId, Hand, NewGarden, NoteKind, PageBody, PageId, Refusal, RegionId, RoleName, ScarfId, SessionId,
+    Answer, Ask, AskId, At, CallKind, CheckId, GardenId, Hand, NewGarden, NoteKind, PageBody, PageId, Refusal, RegionId, RoleName, ScarfId, SessionId, Source,
     TemplateId, ThreadId, View, WorkState,
 };
 use tend_world::MachineId;
@@ -387,6 +387,8 @@ pub enum Verb {
     },
     /// What a Tendy says of gardens, for the person to act on (D20).
     Gardens(GardensCall),
+    /// Saves to or reads the person's library (D14).
+    Library(LibraryCall),
     /// A read of every machine's code Tendies and log groups.
     Machines,
     Monitor(MonitorSpec),
@@ -435,6 +437,18 @@ pub enum GardensCall {
     EndMet { garden: GardenId, why: String },
     /// Keeps a note on a garden's board.
     Note { garden: GardenId, kind: NoteKind, text: String },
+}
+
+/// What a garden's Tendy saves from its own board into the person's library, or reads of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LibraryCall {
+    /// The whole board as a template called `name`: each region keeps its live source, and
+    /// `sources` names the one each region the caller drew on shows.
+    SaveTemplate { name: String, sources: BTreeMap<RegionId, Source> },
+    /// One region as a component called `name`; `source` names what it shows when the caller drew on it.
+    SaveComponent { region: RegionId, name: String, source: Option<Source> },
+    /// What the library holds.
+    List,
 }
 
 /// What a scarf asks of the machine's memory floor (D16) for one start it keys: TS's

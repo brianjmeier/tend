@@ -140,6 +140,8 @@ macro_rules! ids {
 crate::ids! {
     /// A board template.
     TemplateId,
+    /// A region a garden's Tendy saved into the person's library.
+    ComponentId,
     /// A region of a template; an agent fills a drawn region by this id.
     RegionId,
     /// A session: a Tendy wearing a scarf, on one machine.

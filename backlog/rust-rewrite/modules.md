@@ -1661,6 +1661,7 @@ pub struct Templates; impl Templates { pub fn list(&self) -> Vec<Template>; pub 
 - Ports: (new; gardens-build-plan "Data the daemon lacks") · rows dec-views
 - Must keep: A setting id names its owner: a toolset or scarf declaring an id outside its own namespace (a `fence.` id above all) is refused and named at load, and two declarations of one id are refused, never settled by whichever loaded first, so no declaration takes over a fence or another owner's setting.
 - Must keep: A secret is read only through `secret()` by the toolset that declared it: `value` and every other read refuse a setting whose control is `Secret`, so no other path hands its text out.
+- Must keep: A region may show what a code Tendy draws in one of its regions (`Source::Tendy`), live by that Tendy's rules, on any board.
 - Must keep: A garden opens on the template the person's `gardens.start` names, and one that does not exist makes no garden; `templates.write` keeps the person's own, and the two reach no session or Tendy. A deleted garden's choice goes with it.
 
 #### D15 `worktrees` · core · M · wave 1
@@ -1792,6 +1793,9 @@ pub struct Boards; impl Boards { pub fn fill(&self, s: &SessionId, region: &Regi
 - Must not migrate: KI-25: a page that renders empty; shape ops and the arrow router; KI-27: a filter per page
 - Must keep: A code Tendy draws on its own board: its buttons and any region its template leaves to be drawn, each whole; it holds no record, so what it drew is kept in the state document until its garden ends it. It draws views, never a page.
 - Must keep: An agent reading a board hears who is looking at it: a look the app makes (`boards.look`) lasts 30 s unless it is renewed.
+- Must keep: A garden's Tendy saves its own board into the person's library: `board.saveTemplate` keeps the whole board as a template and `board.saveComponent` one region as a component. Each region keeps a live source, what the daemon knows or what a code Tendy draws by its rules, never what an agent drew: a region it drew on with no source named is refused naming it, and a drawing is no source (Brian, 2026-11-04: "There will never be a screen."; run sheet 9g (c)).
+- Must keep: A saved part names only a source the saving agent's own garden shows: its goal, plan, notes, scarves, the agent's own asks and board, or a region a code Tendy standing in that garden draws; what Home, Settings and the Safety gate show of every garden (gardens, every ask, health, settings, refused calls, log groups, Safety) is refused `Denied`.
+- Must keep: A save takes an id no template or component has, so it never replaces one; only a session saves, from its own board, in the name of the garden it stands in; the library lists what was saved, from which garden, to every garden's picker (`templates.list`) and to every Tendy (`board.library`).
 
 #### D23 `monitors` · core · M · wave 3
 
