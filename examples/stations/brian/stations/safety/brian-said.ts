@@ -216,7 +216,7 @@ export const createBrianSaid = (options: BrianSaidOptions) => {
 			const whys: string[] = [];
 			let unreadable = false;
 			for (const about of [caller, ...await originsOf(caller, words)]) {
-				const confirmed = await confirmOn(tend, onBoard, about, claimOf, words);
+				const confirmed = await confirmOn(tend, onBoard, about, claimOf, "");
 				if (confirmed.said) return confirmed;
 				unreadable ||= confirmed.unreadable;
 				whys.push(confirmed.why);

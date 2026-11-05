@@ -774,3 +774,19 @@ describe("an agent's fix with words, checked against Brian's words where the req
 		expect(made.lastTo(made.reviewerOf(ORGANIZER.sessionId))).toBe(before);
 	});
 });
+
+test("an agent's fix words found word for word in a line of Brian's still go to his session's reviewer, so a negation around them is judged", async () => {
+	const made = world();
+	const WORKER = { sessionId: "sess-4c1e9b20-77aa", callsign: "amber-otter", station: "workers" };
+	const WORDS = "work the unresolved review threads, reply on each, keep draft";
+	await made.gated([gatedAs(ORGANIZER), gatedAs(WORKER)]);
+	await organizerSpoke(made, [said("user", `do not ${WORDS}`)]);
+	const input = { pr: 4106, instruction: WORDS };
+	const check = await made.judge({ sessionId: WORKER.sessionId, caller: { stationId: "workers", displayName: "amber-otter", refs: [] }, door: "tend", kind: "tend", tool: "actions.prs.fix", subject: `actions.prs.fix ${JSON.stringify(input)}`, input, cwd: "/clones/amber", policy: null, via: null }, [said("user", `[tend mail] from sandy-bear (sess-d6f9f3d6-248a): ${WORDS}`)]);
+	await made.asAgent(made.reviewerOf(WORKER.sessionId), "verdict", { check: "chk-2", allow: true, reason: "Ordinary PR work." });
+	await made.settle();
+	const reviewer = made.reviewerOf(ORGANIZER.sessionId);
+	expect(made.questionTo(reviewer)).not.toBe("");
+	await made.asAgent(reviewer, "brianSaid", { question: made.questionTo(reviewer), said: false, reason: "he said not to" });
+	expect(wordsSourceOf((await check.verdict).reason)).toBeNull();
+});

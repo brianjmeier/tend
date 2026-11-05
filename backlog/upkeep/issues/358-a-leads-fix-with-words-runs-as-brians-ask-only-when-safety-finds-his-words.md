@@ -55,3 +55,4 @@ call.
 ## Comments
 
 - Landed in the commit carrying `Upkeep: R-483 · UPK-358`.
+- A follow-up removed the word-for-word shortcut from `confirmFrom`: an agent's words found in one of Brian's lines still go to that session's reviewer, so "do not …" around them is read.

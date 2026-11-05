@@ -49,8 +49,9 @@ policy names it (`permissions.checker: "safety"`) and the doors it judges.
      is "Brian asked for this fix work on PR #<n>: <the words>". Safety asks
      the calling session's own reviewer first, then the reviewers of the
      sessions the request came from: its parent, a session the words name,
-     and a session whose mail reached it (at most three). Words of eight or
-     more that are one of Brian's typed lines there need no model. Found,
+     and a session whose mail reached it (at most three). Each is asked
+     even when the words appear in a line of Brian's, so the reviewer reads
+     what surrounds them ("do not …"). Found,
      the allow reads "Brian, in words to <callsign>: “…”" and Pull Requests
      presses it as Brian's ask; not found or unreadable, the allow says so
      plainly and Pull Requests presses it as an ordinary press. A fix without
