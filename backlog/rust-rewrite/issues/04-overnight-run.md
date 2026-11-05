@@ -63,6 +63,19 @@ by step and don't deviate". Decisions: `README.md` (The story, Gardens all the w
       (d) The person's own press skips the Safety reviewer ("yes"): the `(Tier::Check, _) if call.caller.who == Hand::Person => Allow` arm in `scarves/safety-gate/src/lib.rs` stays, and its card says why.
 - [x] 9h. What 9g left so saving a template works in practice, after the daemon is free: a Tendy can read which code Tendies stand in its garden and which regions they draw, so it can bind a region to one; Home's Tendy can save Home's own regions; a template saved from an agent's board does not carry agent regions that render empty on a garden board; `templates.write` drops a written "came from" field (02). Components get a place in a picker only if the design says so.
       Landed: `board.library` lists the code Tendies standing in the caller's garden with the regions each draws, and a binding to any other is refused; a saved part may name what the agent's own board shows, so Home's Tendy saves Home's regions and nothing Home does not; a saved template leaves out the agent's chat, header, desk and own asks (`left`); `templates.write` keeps only a save's "came from"; the app reads templates on every pass, so a save reaches New garden without a restart. The design says the picker lists templates only (`design/system/05`), so components get none. Proved with a real Haiku Builder in the driven window: it saved its board, New garden listed it, and a garden opened on it with no empty region.
+- [ ] 9i. Brian's answers of 2026-11-05, design first:
+      (a) Code gardens: option (a), one compiled code scarf that holds `plan` and `lander` together, plus an empty one, started and ended with the garden; the code Tendy stands in the garden it tends ("1a").
+      (b) A Builder's workflow steps may wear every scarf the garden provides, not only its helper scarves ("no, all the scarves the garden provides").
+      (c) A session's Safety reviewer is its helper (agreed).
+      (d) A saved component fills a region and joins templates ("that and templates").
+      (e) Only Home's Tendy reads every garden, not every session in Home ("only home's tendy").
+      (f) Ogidoc: a monitor's repeat check is decided in code, the rules' deny standing; an SDK hook stops a tool's server when its session ends ("yes to both"). Then the Builder picks the Ogidoc tools and skill.
+      (g) Ending on merge: the Lander ends the resting sessions it handed a merged PR to, when they hold no other PR ("ok"); the end permission widens to that.
+      (h) No declared abilities: "There are no abilities, just a general program interface and adapters." Drop `narrowed_to` and the declaration idea from the plan.
+      (i) Any agent may propose a saved Safety decision ("any agent").
+      (j) A release opened from anywhere runs on the configured repo, folder and machine, as TS does ("it does not matter where it runs from"); no `--under` needed.
+      (k) Board and composer side by side, resizable: "Can you see that garden ... and the composer at the same time resizeble? That is a pretty common usecase flow I don't want to loose." Splits keep shares but nothing drags them, and an agent's chat region is fixed by its template. Give every split and the board/chat seam a drag handle that keeps its share.
+      Later: phone targets and signing keys ("12 later"). Asked back: Sync's options, what the Lander is.
 - [ ] 10. `03` section 4 (agent tools, daily habits), then 5 (devices and releases), then Smaller, then
       "After the screen round: the model", which now holds the build items from `07`'s rulings check: colours, monitors, rules only added below, a worker's garden ending, the Fixer and Workers scarves, the `Board` rename.
 - [ ] 11. Finish line: every TS fix on main since the audit is on this version; QA with computer use;
