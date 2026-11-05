@@ -192,7 +192,7 @@ fn a_tendys_rule_calls_a_tool_as_the_tendy_start_named_wearing_its_scarf_in_home
         let bed = bed(vec![tool], vec![code_scarf("watcher", &["probe.who"], vec![calls_probe()])], FakeJudge::answering(allow())).await;
         let t = bed.start("watcher").await;
 
-        let pressed = bed.tendies.press(&t, &button("look")).await;
+        let pressed = bed.tendies.press(&t, &button("look"), serde_json::Value::Null).await;
 
         assert_eq!(reached.load(Ordering::SeqCst), 1);
         assert_eq!(refusal(&pressed).why, format!("{:?} wearing watcher in home", Hand::Tendy(t)));
@@ -207,7 +207,7 @@ fn a_tendys_tool_call_the_gate_refuses_never_reaches_its_tool() {
         let bed = bed(vec![tool], vec![code_scarf("watcher", &["probe.who"], vec![calls_probe()])], FakeJudge::answering(refuse)).await;
         let t = bed.start("watcher").await;
 
-        let pressed = bed.tendies.press(&t, &button("look")).await;
+        let pressed = bed.tendies.press(&t, &button("look"), serde_json::Value::Null).await;
 
         assert_eq!(refusal(&pressed).kind, RefusalKind::Denied);
         assert!(refusal(&pressed).why.contains("not from a Tendy"), "{pressed:?}");
@@ -223,7 +223,7 @@ fn a_tendys_tool_call_admission_refuses_never_reaches_its_tool() {
         bed.admit.refuse("probe.who".parse().unwrap(), Refusal { kind: RefusalKind::Denied, why: "the scarf does not pick it".to_owned() });
         let t = bed.start("watcher").await;
 
-        let pressed = bed.tendies.press(&t, &button("look")).await;
+        let pressed = bed.tendies.press(&t, &button("look"), serde_json::Value::Null).await;
 
         assert_eq!(refusal(&pressed), &Refusal { kind: RefusalKind::Denied, why: "the scarf does not pick it".to_owned() });
         assert_eq!(reached.load(Ordering::SeqCst), 0);
@@ -249,7 +249,7 @@ fn a_rule_that_panics_restarts_its_tendy_once_as_the_same_hand_over_the_same_sto
         let bed = bed(Vec::new(), vec![code_scarf("holder", &[], vec![counts_starts(), crashes])], FakeJudge::answering(allow())).await;
         let t = bed.start("holder").await;
 
-        let first = bed.tendies.press(&t, &button("go")).await;
+        let first = bed.tendies.press(&t, &button("go"), serde_json::Value::Null).await;
 
         assert_eq!(refusal(&first).kind, RefusalKind::Unreachable);
         assert!(refusal(&first).why.contains("the wheel came off"), "{first:?}");
@@ -259,13 +259,13 @@ fn a_rule_that_panics_restarts_its_tendy_once_as_the_same_hand_over_the_same_sto
         assert!(!matches!(bed.tendies.state(&t), Some(TendyState::Stopped { .. })), "{:?}", bed.tendies.state(&t));
         assert_eq!(bed.faults(&t), 1);
 
-        let second = bed.tendies.press(&t, &button("go")).await;
+        let second = bed.tendies.press(&t, &button("go"), serde_json::Value::Null).await;
 
         assert_eq!(refusal(&second).kind, RefusalKind::Unreachable);
         assert!(matches!(bed.tendies.state(&t), Some(TendyState::Stopped { .. })), "{:?}", bed.tendies.state(&t));
         assert_eq!(bed.kept("holder", "starts"), Some(json!(2)));
         assert_eq!(bed.faults(&t), 2);
-        assert_eq!(refusal(&bed.tendies.press(&t, &button("go")).await).kind, RefusalKind::Gone);
+        assert_eq!(refusal(&bed.tendies.press(&t, &button("go"), serde_json::Value::Null).await).kind, RefusalKind::Gone);
     });
 }
 
@@ -278,7 +278,7 @@ fn a_rule_that_hands_on_a_real_tools_panic_fails_and_never_restarts_its_tendy() 
         let t = bed.start("holder").await;
 
         for _ in 0..3 {
-            let pressed = bed.tendies.press(&t, &button("go")).await;
+            let pressed = bed.tendies.press(&t, &button("go"), serde_json::Value::Null).await;
             assert_eq!(refusal(&pressed).kind, RefusalKind::Unreachable);
             assert!(refusal(&pressed).why.contains("the tool's wheel came off"), "{pressed:?}");
         }
@@ -298,7 +298,7 @@ fn a_run_d3_cancels_at_its_deadline_is_a_failure_never_a_restart() {
 
         for _ in 0..2 {
             let go = button("go");
-            let (pressed, ()) = futures::join!(bed.tendies.press(&t, &go), async {
+            let (pressed, ()) = futures::join!(bed.tendies.press(&t, &go, serde_json::Value::Null), async {
                 yield_now().await;
                 bed.fake.clock.advance(RUN_DEADLINE);
             });
@@ -320,7 +320,7 @@ fn a_shutdown_that_lets_go_of_a_tendys_run_neither_restarts_nor_faults_it() {
         let t = bed.start("holder").await;
 
         let go = button("go");
-        let (pressed, ()) = futures::join!(bed.tendies.press(&t, &go), async {
+        let (pressed, ()) = futures::join!(bed.tendies.press(&t, &go, serde_json::Value::Null), async {
             yield_now().await;
             bed.runtime.shut_down();
         });
@@ -340,11 +340,11 @@ fn a_tendy_stopped_by_its_crashes_leaves_another_tendys_rules_running() {
         let bed = bed(Vec::new(), vec![code_scarf("holder", &[], vec![crashes]), code_scarf("other", &[], vec![settles])], FakeJudge::answering(allow())).await;
         let (holder, other) = (bed.start("holder").await, bed.start("other").await);
 
-        bed.tendies.press(&holder, &button("go")).await;
-        bed.tendies.press(&holder, &button("go")).await;
+        bed.tendies.press(&holder, &button("go"), serde_json::Value::Null).await;
+        bed.tendies.press(&holder, &button("go"), serde_json::Value::Null).await;
 
         assert!(matches!(bed.tendies.state(&holder), Some(TendyState::Stopped { .. })), "{:?}", bed.tendies.state(&holder));
-        assert!(matches!(bed.tendies.press(&other, &button("go")).await, Answer::Done(_)));
+        assert!(matches!(bed.tendies.press(&other, &button("go"), serde_json::Value::Null).await, Answer::Done(_)));
         assert!(matches!(bed.tendies.state(&other), Some(TendyState::Working { .. })), "{:?}", bed.tendies.state(&other));
     });
 }
@@ -362,8 +362,8 @@ fn a_press_answers_as_d3_ended_its_run_queued_on_a_park_and_done_on_a_settle() {
         let bed = bed(Vec::new(), vec![code_scarf("waiter", &[], vec![parks]), code_scarf("doer", &[], vec![settles])], FakeJudge::answering(allow())).await;
         let (waiter, doer) = (bed.start("waiter").await, bed.start("doer").await);
 
-        assert_eq!(bed.tendies.press(&waiter, &button("go")).await, Answer::Queued(condition));
-        assert!(matches!(bed.tendies.press(&doer, &button("go")).await, Answer::Done(_)));
+        assert_eq!(bed.tendies.press(&waiter, &button("go"), serde_json::Value::Null).await, Answer::Queued(condition));
+        assert!(matches!(bed.tendies.press(&doer, &button("go"), serde_json::Value::Null).await, Answer::Done(_)));
     });
 }
 

@@ -370,7 +370,7 @@ async fn a_crash_gets_one_restart_keeping_its_id_and_store_and_a_second_stops_it
     let faults: Vec<&str> = rows.iter().filter(|row| row.kind == LogKind::Fault).map(|row| row.words.as_str()).collect();
     assert_eq!(faults.len(), 2, "{rows:?}");
     assert!(faults.iter().all(|words| words.contains("the ledger is gone")), "{faults:?}");
-    let pressed = bench.tendies.press(&t, &ActionId::parse("reclaim").unwrap()).await;
+    let pressed = bench.tendies.press(&t, &ActionId::parse("reclaim").unwrap(), serde_json::Value::Null).await;
     assert!(matches!(&pressed, Answer::Refused(refusal) if refusal.kind == RefusalKind::Gone), "{pressed:?}");
 }
 
@@ -396,7 +396,7 @@ async fn a_press_whose_rule_crashes_is_refused_naming_the_crash_and_spends_the_o
     let bench = Bench::new(vec![code("larder", vec![crashes, heard.rule("count", &[EventKind::Started], settles)])]).await;
     let t = bench.start("larder").await;
 
-    let pressed = bench.tendies.press(&t, &ActionId::parse("release-all").unwrap()).await;
+    let pressed = bench.tendies.press(&t, &ActionId::parse("release-all").unwrap(), serde_json::Value::Null).await;
 
     assert!(matches!(&pressed, Answer::Refused(refusal) if refusal.why.contains("the pool is gone")), "{pressed:?}");
     assert_eq!(heard.kinds(), vec![EventKind::Started, EventKind::Started], "the crash did not restart the Tendy");
@@ -492,10 +492,10 @@ async fn a_press_wakes_the_tendys_rules_as_the_persons_and_answers_how_they_ende
     let (larder, tunnels, quiet) = (bench.start("larder").await, bench.start("tunnels").await, bench.start("quiet").await);
     let release = ActionId::parse("release-all").unwrap();
 
-    let pressed = bench.tendies.press(&larder, &release).await;
-    let parked = bench.tendies.press(&tunnels, &release).await;
-    let unanswered = bench.tendies.press(&quiet, &release).await;
-    let unknown = bench.tendies.press(&TendyId::parse(format!("{larder}x")).unwrap(), &release).await;
+    let pressed = bench.tendies.press(&larder, &release, serde_json::Value::Null).await;
+    let parked = bench.tendies.press(&tunnels, &release, serde_json::Value::Null).await;
+    let unanswered = bench.tendies.press(&quiet, &release, serde_json::Value::Null).await;
+    let unknown = bench.tendies.press(&TendyId::parse(format!("{larder}x")).unwrap(), &release, serde_json::Value::Null).await;
 
     assert!(matches!(pressed, Answer::Done(_)), "{pressed:?}");
     assert_eq!(heard.all(), vec![(Hand::Tendy(larder.clone()), Event::Pressed { action: release, input: serde_json::Value::Null, by: Hand::Person })]);

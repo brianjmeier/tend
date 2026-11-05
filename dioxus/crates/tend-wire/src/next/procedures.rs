@@ -256,12 +256,14 @@ pub struct MachinePress {
     pub verb: MachineVerb,
 }
 
-/// A press on a code Tendy's board: the Tendy and the action its rules drew.
+/// A press on a code Tendy's board: the Tendy, and the action its rules drew with the input drawn
+/// for it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TendyPress {
     pub tendy: TendyId,
     pub action: ActionId,
+    pub input: serde_json::Value,
 }
 
 /// A press the person makes on a garden's board: the tool its action names, with what was drawn

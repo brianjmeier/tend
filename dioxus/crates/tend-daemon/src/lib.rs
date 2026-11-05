@@ -1212,7 +1212,7 @@ fn server(app: &str, served: &Served) -> Server {
             Ok(runs::run_workflow(&c.tools.runtime, &c.workflows, &caller, c.sessions.caller(&caller), input).await)
         }
     });
-    served.handle::<next::TendiesPress, _, _>(&mut server, |c, input| async move { Ok(c.tendies.press(&input.tendy, &input.action).await) });
+    served.handle::<next::TendiesPress, _, _>(&mut server, |c, input| async move { Ok(reads::tendy_press(&c.boards, &c.tendies, input).await) });
     served.handle::<next::TendiesStop, _, _>(&mut server, |c, input| async move { Ok(c.tendies.stop(&input.tendy).await) });
     served.handle_on_host::<next::BoardsDrawn, _, _>(&mut server, reads::agent_of, |c, input| async move { Ok(reads::drawn(&c.boards, &input.board)) });
     served.handle::<next::BoardsPresence, _, _>(&mut server, |c, input| async move {

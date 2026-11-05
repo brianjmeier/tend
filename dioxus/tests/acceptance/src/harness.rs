@@ -15,6 +15,7 @@ use tend_sdk::testing::fixture;
 use tend_sdk::{
     Answer, Brief, Cx, Done, Event, EventKind, Gated, Hand, MonitorSpec, Outcome, Refusal, RefusalKind, Scarf, ScarfId, Settle, Then, ToolId, When,
 };
+use tend_wire::next::{ActionId, Press, RegionId, TemplateId, View};
 use tend_world::{Bytes, Install, World};
 
 use crate::steps::{HOLD, HOLDER, REVIEW, REVIEWED, REVIEWS};
@@ -155,13 +156,23 @@ fn monitor(cx: &Cx, _: Value) -> BoxFuture<'_, Answer> {
     .boxed()
 }
 
-/// The cancel table's scarves, which also answer every judge event. `hold` (code-only) holds a
-/// rule pass on `Started`, a health run on `Tick`, an action on `Pressed` and the judging of a
+/// Draws the `hold` press on the cancel table's Tendy's board, so the person's press of it runs.
+fn buttons<'a>(cx: &'a Cx, _: Event) -> BoxFuture<'a, Outcome> {
+    async move {
+        let press = View::Press(Press { label: "Hold".to_owned(), action: ActionId::from_static("hold"), input: Value::Null, glyph: None });
+        cx.draw(RegionId::from_static("buttons"), press).await.into()
+    }
+    .boxed()
+}
+
+/// The cancel table's scarves, which also answer every judge event. `hold` (code-only) draws its
+/// press and holds a rule pass on `Started`, a health run on `Tick`, an action on `Pressed` and the judging of a
 /// call of `hold.judged`. `holder` (an agent's) picks the tools: `hold.call`, `hold.isolate` and
 /// `hold.check` hold, `hold.judged` answers at once, and `hold.monitor` adds a monitor on
 /// `hold.check`.
 fn hold_in(mut parts: tend_daemon::Parts) -> tend_daemon::Parts {
     let rules = vec![
+        fixture::rule("buttons", &[EventKind::Started], buttons),
         fixture::rule("pass", &[EventKind::Started], holds("pass")),
         fixture::rule("health", &[EventKind::Tick], holds("health")),
         fixture::rule("action", &[EventKind::Pressed], holds("action")),
@@ -177,7 +188,8 @@ fn hold_in(mut parts: tend_daemon::Parts) -> tend_daemon::Parts {
     let picks = ["hold.call", "hold.judged", "hold.isolate", "hold.check", "hold.monitor"];
     parts.toolsets.push(fixture::toolset(tools));
     parts.scarves.retain(|scarf| scarf.id.as_str() != tracer::GATE);
-    parts.scarves.push(Scarf { code_only: true, ..fixture::scarf(HOLD, &[tend_sdk::VERDICT_TOOL.as_str()], rules) });
+    let template = TemplateId::from_static("code-tendy");
+    parts.scarves.push(Scarf { code_only: true, template, ..fixture::scarf(HOLD, &[tend_sdk::VERDICT_TOOL.as_str()], rules) });
     parts.scarves.push(fixture::scarf(HOLDER, &picks, Vec::new()));
     parts.judging = Some(ScarfId::from_static(HOLD));
     let review = fixture::rule("review", &[EventKind::Tick], |cx, _| {

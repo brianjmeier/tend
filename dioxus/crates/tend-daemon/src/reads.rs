@@ -432,8 +432,23 @@ fn presses_in(view: &View) -> Vec<&Press> {
 /// The press that may run on a garden showing `shown`: one it drew, that action with that input.
 /// Anything else is refused.
 fn bound(shown: Option<&View>, press: &next::GardenPress) -> Result<Press, Refusal> {
-    let drawn = shown.map(presses_in).unwrap_or_default().into_iter().find(|drawn| drawn.action == press.action && drawn.input == press.input);
+    let drawn = drawn_press(shown, &press.action, &press.input);
     drawn.cloned().ok_or_else(|| refusal(RefusalKind::Denied, format!("{}'s board draws no such {} press", press.garden, press.action)))
+}
+
+/// The press `shown` drew as `action` with `input`, if it drew one.
+fn drawn_press<'a>(shown: impl IntoIterator<Item = &'a View>, action: &next::ActionId, input: &serde_json::Value) -> Option<&'a Press> {
+    shown.into_iter().flat_map(presses_in).find(|drawn| drawn.action == *action && drawn.input == *input)
+}
+
+/// The person's press on a code Tendy's board, as its rules drew it on `boards`: its rules hear the
+/// action with the input drawn for it. A press its board does not draw is refused.
+pub(crate) async fn tendy_press(boards: &tend_boards::Boards, tendies: &tend_tendies::Tendies, press: next::TendyPress) -> Answer {
+    let shown = boards.tendy_fills(&press.tendy);
+    if drawn_press(shown.values(), &press.action, &press.input).is_none() {
+        return Answer::Refused(refusal(RefusalKind::Denied, format!("{}'s board draws no such {} press", press.tendy, press.action)));
+    }
+    tendies.press(&press.tendy, &press.action, press.input).await
 }
 
 /// The person's press on a garden's board, as `shown` drew it: the tool it names with the input it

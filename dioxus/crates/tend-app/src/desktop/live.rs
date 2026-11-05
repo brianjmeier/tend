@@ -320,8 +320,10 @@ impl Actions for Link {
     fn invoke<'a>(&'a self, board: &'a Subject, action: &'a ActionId, input: &'a Value) -> Call<'a, ()> {
         Box::pin(async move {
             match board {
-                // shortcut: a Tendy's rule hears a press with no input, as `tendies.press` carries none; carry it once a rule draws a press that has one.
-                Subject::CodeTendy(tendy) => answered(self.call::<TendiesPress>(&TendyPress { tendy: tendy.clone(), action: action.clone() }).await?),
+                Subject::CodeTendy(tendy) => {
+                    let press = TendyPress { tendy: tendy.clone(), action: action.clone(), input: input.clone() };
+                    answered(self.call::<TendiesPress>(&press).await?)
+                }
                 Subject::Garden(garden) => {
                     let press = next::GardenPress { garden: garden.clone(), action: action.clone(), input: input.clone() };
                     answered(self.call::<next::GardensPress>(&press).await?)

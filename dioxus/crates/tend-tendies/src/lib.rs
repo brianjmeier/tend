@@ -348,9 +348,9 @@ impl Tendies {
         self.lock().get(t).and_then(|tendy| tendy.log.get(from.0..)).map(<[LogRow]>::to_vec).unwrap_or_default()
     }
 
-    /// The person presses `b` on the Tendy's board: its rules hear it as the person's, and the
-    /// answer says how they ended (a failure first, then a park).
-    pub async fn press(&self, t: &TendyId, b: &ActionId) -> Answer {
+    /// The person presses `b` on the Tendy's board with the `input` drawn for it: its rules hear it
+    /// as the person's, and the answer says how they ended (a failure first, then a park).
+    pub async fn press(&self, t: &TendyId, b: &ActionId, input: Value) -> Answer {
         let known = {
             let tendies = self.lock();
             match tendies.get(t) {
@@ -366,7 +366,7 @@ impl Tendies {
             return Answer::Refused(refusal);
         }
         self.note(t, LogKind::Did, format!("you pressed {b}"));
-        let outcomes = self.deliver(t, Event::Pressed { action: b.clone(), input: Value::Null, by: Hand::Person }).await;
+        let outcomes = self.deliver(t, Event::Pressed { action: b.clone(), input, by: Hand::Person }).await;
         if outcomes.is_empty() {
             return Answer::Refused(Refusal { kind: RefusalKind::Invalid, why: format!("no rule of {t} answers {b}") });
         }

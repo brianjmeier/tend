@@ -416,7 +416,7 @@ pub async fn hold(d: &Daemons<'_>, kind: &str) -> Hook {
         "action" => {
             let tendies = d.client(0).call::<TendiesList>(&types::NoInput {}).await.unwrap_or_else(|error| refused("tendies.list", error));
             let tendy = tendies.into_iter().find(|tendy| tendy.scarf.as_str() == HOLD).unwrap_or_else(|| panic!("no {HOLD} Tendy runs"));
-            meanwhile::<TendiesPress>(d.client(0), TendyPress { tendy: tendy.id, action: ActionId::from_static("hold") });
+            meanwhile::<TendiesPress>(d.client(0), TendyPress { tendy: tendy.id, action: ActionId::from_static("hold"), input: serde_json::Value::Null });
             hook(vec![(0, run_of(d, 0, "rule action of hold", NOW).await)], "action")
         }
         "judge" => {
