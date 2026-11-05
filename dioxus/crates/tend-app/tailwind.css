@@ -138,6 +138,9 @@
 [data-edition="grey"] [data-sprite] {
   background-image: url("tend-sheet://atlas/tendy-indigo.png");
 }
+[data-edition="berry"] [data-sprite] {
+  background-image: url("tend-sheet://atlas/tendy-berry.png");
+}
 [data-edition="blue"] [data-sprite] {
   background-image: url("tend-sheet://atlas/tendy-blue.png");
 }
@@ -221,6 +224,9 @@ html:root[data-appearance="dark"] {
   --color-station-6-wash: #edeaff;
   --color-station-6-text: #4c50a8;
   --color-station-6-scarf: #655bda;
+  --color-station-7-mark: #a65f93;
+  --color-station-7-wash: #f6ebf3;
+  --color-station-7-text: #7d5872;
   --color-home-mark: #4280b2;
   --color-home-wash: #e8f1fb;
   --color-home-text: #3b5e81;
@@ -456,6 +462,9 @@ html:root[data-appearance="dark"] {
   --color-station-6-wash: #242847;
   --color-station-6-text: #c3c8ff;
   --color-station-6-scarf: #655bda;
+  --color-station-7-mark: #e69ed2;
+  --color-station-7-wash: #332730;
+  --color-station-7-text: #dab7cf;
   --color-home-mark: #7fbef3;
   --color-home-wash: #212e3b;
   --color-home-text: #b2d0ef;

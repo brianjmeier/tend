@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parent
 REPO = ROOT.parents[2]
 PUBLIC = REPO / "backlog/tendy-companion/animation-sprites/bundle"
 POSES = ("quiet", "attentive", "working", "presenting")
-VARIANTS = ("canonical", "sage", "lavender", "ochre", "rose", "teal", "blue")
+VARIANTS = ("canonical", "sage", "lavender", "ochre", "rose", "teal", "berry", "blue")
 SCARF_TOLERANCE = 1.0
 SCARF_REACH = 6
 REFRESH_MS = 1000 / 60
@@ -51,7 +51,7 @@ def validate_manifest(manifest, expected_frames=None):
     require(grid.get("columns") == 8 and isinstance(grid.get("rows"), int) and grid["rows"] > 0, "eight columns and positive row count required")
     require(grid.get("frameWidth") == 240 and grid.get("frameHeight") == 256, "logical viewport must be 240×256")
     require(tuple(manifest["poses"]) == POSES, "expected four named poses")
-    require(set(manifest["variants"]) == set(VARIANTS), "expected seven scarf colours")
+    require(set(manifest["variants"]) == set(VARIANTS), "expected eight scarf colours")
     occupied = set()
     for name, pose in manifest["poses"].items():
         count = pose["frames"]
@@ -168,7 +168,7 @@ def main():
     result = verify(args.expected_frames)
     if args.output:
         args.output.write_text(json.dumps(result, indent=2) + "\n")
-    print(f'PASS: seven RGBA atlases from one base, {result["logicalFrames"]} bounded logical frames, colours on their tokens, motion within budget.')
+    print(f'PASS: eight RGBA atlases from one base, {result["logicalFrames"]} bounded logical frames, colours on their tokens, motion within budget.')
 
 
 if __name__ == "__main__":

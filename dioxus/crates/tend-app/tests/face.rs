@@ -15,7 +15,7 @@ use tend_wire::next::ScarfInfo;
 
 const MANIFEST: &str = include_str!("../../../../backlog/tendy-companion/animation-sprites/bundle/manifest.json");
 const CANONICAL: &[u8] = include_bytes!("../../../../backlog/tendy-companion/animation-sprites/bundle/tendy-canonical.png");
-const EDITIONS: [&str; 7] = ["sage", "lavender", "ochre", "rose", "teal", "indigo", "blue"];
+const EDITIONS: [&str; 8] = ["sage", "lavender", "ochre", "rose", "teal", "indigo", "berry", "blue"];
 const SPRITE_SHEET: &str = include_str!("../src/face/sprite.css");
 const FACE_SHEET: &str = include_str!("../src/face/face.css");
 const TOKENS: &str = include_str!("../tailwind.css");
@@ -154,8 +154,9 @@ fn a_face_wears_its_slots_edition_and_a_scarf_with_no_slot_is_grey() {
     assert_eq!(wears(1), "sage");
     assert_eq!(wears(3), "ochre");
     assert_eq!(wears(6), "indigo");
+    assert_eq!(wears(7), "berry");
     assert_eq!(wears(0), "grey");
-    assert_eq!(wears(7), "grey");
+    assert_eq!(wears(8), "grey");
 }
 
 #[test]
@@ -226,6 +227,21 @@ fn contrast(a: (u8, u8, u8), b: (u8, u8, u8)) -> f64 {
     let luminance = |(r, g, b): (u8, u8, u8)| 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
     let (x, y) = (luminance(a), luminance(b));
     (x.max(y) + 0.05) / (x.min(y) + 0.05)
+}
+
+/// Each palette colour, as a scarf or a garden's tile, stands out from the card at 3:1 in both
+/// appearances, and its text reads on its wash at 4.5:1.
+#[test]
+fn every_palette_colour_stands_out_from_the_card_and_its_text_reads_on_its_wash() {
+    for dark in [false, true] {
+        let card = token(dark, "--color-card");
+        for slot in 1..=7 {
+            let mark = format!("--color-station-{slot}-mark");
+            assert!(contrast(token(dark, &mark), card) >= 3.0, "{mark} on the card, dark {dark}");
+            let (text, wash) = (format!("--color-station-{slot}-text"), format!("--color-station-{slot}-wash"));
+            assert!(contrast(token(dark, &text), token(dark, &wash)) >= 4.5, "{text} on its wash, dark {dark}");
+        }
+    }
 }
 
 /// The amber dot sits on the ochre scarf (slot 3) and the red dot on the rose scarf (slot 4).

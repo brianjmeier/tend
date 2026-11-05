@@ -11,7 +11,7 @@ Scope: artwork, manifest, lossless animation proofs and the actual HTTP preview.
 No installed Tend app, native host, live daemon, conversation, workflow or
 notification was exercised. The host OS motion preference was not changed.
 
-All four poses hold 29 to 39 frames in each of seven scarf colours: 994 logical
+All four poses hold 29 to 39 frames in each of eight scarf colours: 1136 logical
 frames per context, 480 total. All five RGBA atlases are 1920×3072 with density
 1, eight columns and twelve rows. Poses start at rows 0/3/6/9; the logical
 viewport remains 240×256. All four poses have newly authored intermediate

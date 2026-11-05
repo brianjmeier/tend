@@ -14,7 +14,7 @@ use tend_wire::next::ScarfInfo;
 /// The face's layout and dot, then the generated pose keyframes.
 pub(crate) const SHEETS: [&str; 2] = [include_str!("face.css"), include_str!("sprite.css")];
 
-/// Which atlas a face wears. Slots 1 to 6 are the kit's, Blue is Home's alone, and Grey is a scarf
+/// Which atlas a face wears. Slots 1 to 7 are the palette's, Blue is Home's alone, and Grey is a scarf
 /// with no edition.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Edition {
@@ -24,6 +24,7 @@ pub enum Edition {
     Rose,
     Teal,
     Indigo,
+    Berry,
     Blue,
     Grey,
 }
@@ -39,6 +40,7 @@ impl Edition {
             4 => Edition::Rose,
             5 => Edition::Teal,
             6 => Edition::Indigo,
+            7 => Edition::Berry,
             _ => Edition::Grey,
         }
     }
@@ -61,19 +63,21 @@ impl Edition {
             Edition::Rose => "rose",
             Edition::Teal => "teal",
             Edition::Indigo => "indigo",
+            Edition::Berry => "berry",
             Edition::Blue => "blue",
             Edition::Grey => "grey",
         }
     }
 }
 
-const ATLASES: [(&str, &[u8]); 7] = [
+const ATLASES: [(&str, &[u8]); 8] = [
     ("/tendy-sage.png", include_bytes!("../../assets/tendy-sage.png")),
     ("/tendy-lavender.png", include_bytes!("../../assets/tendy-lavender.png")),
     ("/tendy-ochre.png", include_bytes!("../../assets/tendy-ochre.png")),
     ("/tendy-rose.png", include_bytes!("../../assets/tendy-rose.png")),
     ("/tendy-teal.png", include_bytes!("../../assets/tendy-teal.png")),
     ("/tendy-indigo.png", include_bytes!("../../assets/tendy-indigo.png")),
+    ("/tendy-berry.png", include_bytes!("../../assets/tendy-berry.png")),
     ("/tendy-blue.png", include_bytes!("../../assets/tendy-blue.png")),
 ];
 
@@ -96,6 +100,7 @@ pub fn BundledAtlases() -> Element {
             ("rose", asset!("/assets/tendy-rose.png")),
             ("teal", asset!("/assets/tendy-teal.png")),
             ("indigo", asset!("/assets/tendy-indigo.png")),
+            ("berry", asset!("/assets/tendy-berry.png")),
             ("blue", asset!("/assets/tendy-blue.png")),
             ("grey", asset!("/assets/tendy-indigo.png")),
         ];

@@ -1,8 +1,8 @@
 # Tendy animation sprite set · 30 frames a second
 
 The sprite bundle is in `bundle/`, kept out of the app until Tendy ships: one base recoloured
-into seven scarves, each with Quiet, Attentive, Working and Presenting. Each has
-29 to 39 timed frames, for 994 logical frames across seven colours. These are artwork and portable presentation metadata; application
+into eight scarves, each with Quiet, Attentive, Working and Presenting. Each has
+29 to 39 timed frames, for 1136 logical frames across eight colours. These are artwork and portable presentation metadata; application
 integration remains part of [TD-PRESENCE](../projects/companion-presence/spec.md).
 
 Quiet uses the original compact idle and blink. The additional seated foot

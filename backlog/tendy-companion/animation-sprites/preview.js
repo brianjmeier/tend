@@ -8,7 +8,7 @@
   const inspection = document.getElementById("inspection");
   const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
   const poseNames = ["quiet", "attentive", "working", "presenting"];
-  const variantNames = ["canonical", "sage", "lavender", "ochre", "rose", "teal", "blue"];
+  const variantNames = ["canonical", "sage", "lavender", "ochre", "rose", "teal", "berry", "blue"];
   const sizes = [16, 24, 32, 96];
   const cards = [];
   const assetRoot = new URL("../../../backlog/tendy-companion/animation-sprites/bundle/", document.baseURI);
@@ -338,7 +338,7 @@
     inspection.append(element("h2", "", "Inspectability"), list);
     controls.hidden = contract.hidden = inspection.hidden = false;
     status.textContent = state.pending.length ? "Generation in progress. Available atlases are provisional inspection material. Missing: " + state.pending.join(", ") + "." :
-      "All seven production atlases loaded. Twenty-eight pose/context specimens and all declared timed contact frames are available; final art validation is a separate packaging gate.";
+      "All eight production atlases loaded. Thirty-two pose/context specimens and all declared timed contact frames are available; final art validation is a separate packaging gate.";
     state.ready = state.pending.length === 0; document.body.dataset.status = state.ready ? "ready" : "generating";
     document.body.dataset.loadedVariants = String(loaded.size);
     applyControls(); animationFrame = requestAnimationFrame(tick);

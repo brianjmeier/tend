@@ -9,7 +9,7 @@ from PIL import Image
 
 HERE = Path(__file__).resolve().parent
 BUNDLE = HERE.parents[4] / "tendy-companion/animation-sprites/bundle"
-SCARVES = {"sage": "sage", "lavender": "lavender", "ochre": "ochre", "rose": "rose", "teal": "teal", "indigo": "canonical", "blue": "blue"}
+SCARVES = {"sage": "sage", "lavender": "lavender", "ochre": "ochre", "rose": "rose", "teal": "teal", "indigo": "canonical", "berry": "berry", "blue": "blue"}
 FRAME = (240, 256)
 STILLS = ((0, 0), (0, 9), (0, 4), (2, 18))  # (column, row) of quiet, working, attentive, presenting
 OUT = (120, 128)

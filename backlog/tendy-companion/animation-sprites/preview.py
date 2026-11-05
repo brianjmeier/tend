@@ -42,7 +42,7 @@ def build():
     <button id="replay-all" type="button">Replay all</button>
     <label>Motion<select id="motion"><option value="system">System preference</option><option value="static">Static frames</option><option value="animate">Animate preview</option></select></label>
     <label>Surface<select id="surface"><option value="checker">Transparency checker</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
-    <label>Context<select id="context"><option value="all">All seven</option></select></label>
+    <label>Context<select id="context"><option value="all">All eight</option></select></label>
     <label>Pose<select id="pose"><option value="all">All four</option></select></label>
     <span id="motion-status" class="muted"></span>
   </section>

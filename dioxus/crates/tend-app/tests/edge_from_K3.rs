@@ -130,7 +130,7 @@ fn an_opens_entry_is_a_button_named_by_its_label() {
 #[test]
 fn the_tokens_carry_every_station_slot_colour_the_regions_style_on() {
     let sheet = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/tailwind.css")).unwrap();
-    for slot in 1..=6 {
+    for slot in 1..=7 {
         assert!(sheet.contains(&format!("--color-station-{slot}-mark")), "slot {slot}");
     }
     for token in ["--color-ink", "--color-line-strong", "--color-card"] {

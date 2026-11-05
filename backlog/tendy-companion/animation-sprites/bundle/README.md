@@ -5,8 +5,9 @@ Attentive, Working and Presenting. Each pose has 29 to 39 timed logical frames: 
 The manifest owns source rectangles, timing, static frames and playback mode.
 
 Every atlas is the base with its scarf recoloured, so only the scarf differs.
-Six wear the app's `--color-station-1-mark` to `-6-mark` tokens: sage, lavender,
-ochre, rose, teal and blue. `tendy-canonical.png` wears indigo, #655bda, which
+Seven wear the app's tokens: sage, lavender, ochre, rose and teal wear
+`--color-station-1-mark` to `-5-mark`, berry `--color-station-7-mark`, and blue
+`--color-home-mark`. `tendy-canonical.png` wears indigo, #655bda, which
 has no token. Color is an association, not a role, owner, grant, status or
 coverage indicator.
 

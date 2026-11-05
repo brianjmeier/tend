@@ -30,6 +30,7 @@ EDITIONS = (
     {"key": "ochre", "file": "tendy-ochre.png", "scarf": "ochre", "token": "--color-station-3-mark"},
     {"key": "rose", "file": "tendy-rose.png", "scarf": "rose", "token": "--color-station-4-mark"},
     {"key": "teal", "file": "tendy-teal.png", "scarf": "teal", "token": "--color-station-5-mark"},
+    {"key": "berry", "file": "tendy-berry.png", "scarf": "berry", "token": "--color-station-7-mark"},
     {"key": "blue", "file": "tendy-blue.png", "scarf": "blue", "token": "--color-home-mark"},
 )
 _RGB_TO_XYZ = np.array([[0.4124564, 0.3575761, 0.1804375], [0.2126729, 0.7151522, 0.0721750], [0.0193339, 0.1191920, 0.9503041]])

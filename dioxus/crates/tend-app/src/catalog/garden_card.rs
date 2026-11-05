@@ -100,9 +100,10 @@ pub fn attention_words(attention: &Attention) -> String {
 const HOME_HUE: f64 = 245.0;
 const CLEAR_OF_HOME: f64 = 25.0;
 /// The palette's own colours; a garden past them takes a hue of its own.
-const PALETTE: u16 = 6;
+const PALETTE: u16 = 7;
 
-/// Where the first garden past the palette starts: magenta, the widest gap the palette leaves.
+/// Where the walk of hues past the palette starts: magenta, the widest gap the first six left, where
+/// the palette's seventh, berry, now stands. The walk's first step is the eighth garden's.
 const FIRST_HUE: f64 = 325.0;
 
 /// The hue of a garden's tile past the palette: each a golden-angle turn on from the one before, so
@@ -111,7 +112,7 @@ fn hue(slot: u16) -> f64 {
     let span = 360.0 - 2.0 * CLEAR_OF_HOME;
     let clear = HOME_HUE + CLEAR_OF_HOME;
     let start = (FIRST_HUE - clear).rem_euclid(360.0) / span;
-    let turn = (f64::from(slot.saturating_sub(PALETTE + 1)) * 0.618_033_988_749_895 + start).fract();
+    let turn = (f64::from(slot.saturating_sub(PALETTE)) * 0.618_033_988_749_895 + start).fract();
     (clear + turn * span) % 360.0
 }
 
@@ -404,14 +405,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_first_six_gardens_wear_the_palette_and_every_later_one_a_hue_of_its_own_clear_of_homes_blue() {
+    fn the_first_seven_gardens_wear_the_palette_and_every_later_one_a_hue_of_its_own_clear_of_homes_blue() {
         assert_eq!(tile_colour(3), "var(--color-station-3-mark)");
+        assert_eq!(tile_colour(7), "var(--color-station-7-mark)");
         let tiles: Vec<String> = (1..=200).map(tile_colour).collect();
         let mut distinct = tiles.clone();
         distinct.sort();
         distinct.dedup();
         assert_eq!(distinct.len(), tiles.len(), "two live gardens shared a colour");
-        for slot in 7..=200 {
+        for slot in 8..=200 {
             let off_home = (hue(slot) - HOME_HUE).abs();
             assert!(off_home.min(360.0 - off_home) >= CLEAR_OF_HOME, "slot {slot} lands on Home's blue at {}", hue(slot));
         }

@@ -52,7 +52,7 @@ fn every_custom_property_the_components_read_is_set_by_the_sheet_or_by_a_compone
 fn the_sheet_carries_light_and_dark_ink_and_both_fonts_as_data() {
     assert!(SHEET.contains("--color-ink:#292430"), "light ink");
     assert!(SHEET.contains("--color-ink:#f0ebf2"), "dark ink");
-    for slot in 1..=6 {
+    for slot in 1..=7 {
         assert_eq!(SHEET.matches(&format!("--color-station-{slot}-mark:")).count(), 2, "a face's scarf slot {slot}, light and dark");
     }
     assert!(SHEET.contains("font-family:Geist"), "Geist's face");
@@ -63,10 +63,10 @@ fn the_sheet_carries_light_and_dark_ink_and_both_fonts_as_data() {
 
 #[test]
 fn the_sheet_points_each_edition_at_the_route_the_atlases_are_served_from() {
-    for edition in ["sage", "lavender", "ochre", "rose", "teal", "indigo", "blue"] {
+    for edition in ["sage", "lavender", "ochre", "rose", "teal", "indigo", "berry", "blue"] {
         let url = format!("tend-sheet://atlas/tendy-{edition}.png");
         assert!(SHEET.contains(&url), "{url}");
         assert!(tend_app::face::atlas(&format!("/tendy-{edition}.png")).is_some(), "{edition}");
     }
-    assert!(!SHEET.contains("url(data:image/png"), "seven atlases would grow the sheet by megabytes");
+    assert!(!SHEET.contains("url(data:image/png"), "eight atlases would grow the sheet by megabytes");
 }
