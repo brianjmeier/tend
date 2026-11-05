@@ -60,7 +60,7 @@ fn after(at: At, by: Duration) -> At {
 }
 
 fn spent(resets: Option<At>) -> ModelRefusal {
-    ModelRefusal::Spent { window: WindowName::parse("five_hour").unwrap(), resets }
+    ModelRefusal::Spent { window: WindowName::parse("five_hour").unwrap(), resets, reason: None }
 }
 
 fn ladder(name: &str, rungs: Vec<Route>, serves: &[&str]) -> Ladder {

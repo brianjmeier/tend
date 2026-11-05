@@ -42,16 +42,17 @@ fn plan() -> LaunchPlan {
     }
 }
 
-fn spent() -> ModelRefusal {
-    ModelRefusal::Spent { window: WindowName::parse("budget").unwrap(), resets: None }
+fn spent(reason: &str) -> ModelRefusal {
+    ModelRefusal::Spent { window: WindowName::parse("budget").unwrap(), resets: None, reason: Some(reason.to_owned()) }
 }
 
+// traces: P1 keep "A usage limit carries the provider's own first clause as its reason (eebe895740)"
 // traces: P1 keep "LiteLLM's budget 429 decodes as a spent window, any other 429 as rate_limited, a 401 or an expired key as signed_out (d711ea5a8, UPK-202)"
 #[test]
 fn litellms_budget_429_is_a_spent_window_any_other_429_a_rate_limit_and_a_401_or_an_expired_key_a_sign_out() {
     let budget = r#"429 {"error":{"message":"ExceededBudget: User=brian over budget","type":"budget_exceeded"}}"#;
-    assert_eq!(refusal_of(budget), Some(spent()));
-    assert_eq!(refusal_of("429 Budget has been exceeded! Current cost: 51.2, Max budget: 50.0"), Some(spent()));
+    assert_eq!(refusal_of(budget), Some(spent("ExceededBudget: User=brian over budget")));
+    assert_eq!(refusal_of("429 Budget has been exceeded! Current cost: 51.2, Max budget: 50.0"), Some(spent("Budget has been exceeded")));
     assert_eq!(refusal_of("429 Too many requests, slow down"), Some(ModelRefusal::RateLimited { resets: None }));
     assert_eq!(refusal_of("401 Invalid proxy server token passed"), Some(ModelRefusal::SignedOut));
     assert_eq!(refusal_of("Your authentication token has expired. Please sign in again."), Some(ModelRefusal::SignedOut));

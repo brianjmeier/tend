@@ -309,6 +309,16 @@ impl Conversation {
                     self.keep().await;
                     let _ = answer.send(delivered);
                 }
+                Next::Command(Some(Command::Note(text, detail, answer))) => {
+                    let n = {
+                        let mut transcript = lock(&self.transcript);
+                        let n = assembler::note(&mut transcript.rows, ConversationPartNoteNote::System, &text, self.hub.world.clock.wall());
+                        transcript.rows[n].item.detail = Some(detail);
+                        n
+                    };
+                    self.write(vec![n]).await;
+                    let _ = answer.send(());
+                }
                 Next::Command(Some(Command::Notice(words, answer))) => {
                     self.notice = Some(words);
                     self.keep().await;

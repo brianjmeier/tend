@@ -26,7 +26,7 @@ pub use ids::{
     SkillName, TemplateId, TendyId, ThreadId,
 };
 pub use jiff::tz::TimeZone;
-pub use landing::{Landing, LandingReason, ModelChoice, Until};
+pub use landing::{Landing, LandingReason, LimitThen, ModelChoice, Until, UsageLimitNote};
 pub use procedures::{
     AsksAnswer, AsksList, AsksUndo, BoardFilter, BoardOf, BoardsDrawn, BoardsFilter, BoardsLook, BoardsPages, BoardsPresence, BoardsSaveFilter, CheckOf,
     CodeHeld, CommentsReply, CommentsResolve, CommentsSend, CommentsThreads, FileWrite, FilesWrite, Filter, FilterOf, GardenPress, GardenSafety, GardenStart,

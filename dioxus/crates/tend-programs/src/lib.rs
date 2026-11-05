@@ -348,6 +348,9 @@ pub enum ModelRefusal {
     Spent {
         window: WindowName,
         resets: Option<At>,
+        /// The provider's own first clause, when it said one (`provider_reason`).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reason: Option<String>,
     },
     /// A credit or spend limit, which no reset frees.
     SpendLimit,
@@ -434,6 +437,26 @@ pub trait TurnEvents: Send + Sync {
     /// Tells the session's program what changed about it: no turn starts and nothing steers it; the
     /// words go first in the next turn something else starts, and a later notice replaces them.
     fn notify(&self, s: &SessionId, words: String) -> BoxFuture<'_, Result<(), Refusal>>;
+    /// Puts a note in the session's conversation for the person, with `detail` for the app to read.
+    fn note(&self, s: &SessionId, text: String, detail: serde_json::Value) -> BoxFuture<'_, Result<(), Refusal>>;
+}
+
+/// The most characters of a provider's reason a refusal keeps.
+const REASON_AT_MOST: usize = 120;
+
+/// A provider's own first clause of `text`, bounded: what it says a limit is. `None` when the text
+/// does not open with words.
+pub fn provider_reason(text: &str) -> Option<String> {
+    let trimmed = text.trim();
+    let cut = [" · ", ". ", "! ", "? ", "\n", "; "].iter().filter_map(|stop| trimmed.find(stop)).min().unwrap_or(trimmed.len());
+    let clause = trimmed[..cut].trim_end_matches(['.', '!', '?', ':', ',']).trim();
+    if !clause.chars().next().is_some_and(char::is_alphabetic) {
+        return None;
+    }
+    match clause.char_indices().nth(REASON_AT_MOST) {
+        None => Some(clause.to_owned()),
+        Some((at, _)) => Some(format!("{}…", clause[..at].rsplit_once(' ').map_or(&clause[..at], |(kept, _)| kept))),
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -32,6 +32,10 @@ impl TurnEvents for CutsCode {
         self.turns.notify(s, words)
     }
 
+    fn note(&self, s: &SessionId, text: String, detail: serde_json::Value) -> BoxFuture<'_, Result<(), Refusal>> {
+        self.turns.note(s, text, detail)
+    }
+
     fn stop(&self, s: &SessionId, by: Hand) -> BoxFuture<'_, Result<(), Refusal>> {
         if let (Hand::Tend, Some(saved)) = (&by, self.saved.get().and_then(Weak::upgrade)) {
             saved.turn_stopped(s);

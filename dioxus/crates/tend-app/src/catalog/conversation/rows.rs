@@ -9,7 +9,7 @@ use tend_wire::r#gen::types::{
     ConversationItemRole, ConversationPart, ConversationPartNoteNote, ConversationPartToolState, ConversationTranscriptRow, Letter, LetterContent,
     LetterSender, MailStamp, Presser,
 };
-use tend_wire::next::Prose;
+use tend_wire::next::{Prose, UsageLimitNote};
 
 use super::composer::CLIP;
 use crate::catalog::Show;
@@ -88,6 +88,11 @@ pub enum RowView {
     Note {
         text: String,
     },
+    /// A usage limit that stopped a turn, worded on the person's clock as of when it was noted.
+    Limit {
+        note: UsageLimitNote,
+        at: At,
+    },
 }
 
 /// The rows one transcript row shows, in order: what was said into it (`said`), else its parts.
@@ -97,11 +102,21 @@ pub fn rows_of(row: &ConversationTranscriptRow) -> Vec<RowView> {
     let by_person = *role == ConversationItemRole::User;
     let carried = |part: &&ConversationPart| by_person && file_name(part).is_some();
     let names: Vec<String> = row.item.parts.iter().filter(carried).filter_map(file_name).collect();
+    if let Some(limit) = limit_of(row, at) {
+        return vec![limit];
+    }
     let spoken: Vec<RowView> = match &row.said {
         Some(said) => said.letters.iter().map(|said| letter(said, at)).collect(),
         None => row.item.parts.iter().filter(|part| !carried(part)).filter_map(|part| part_row(role, at, part)).collect(),
     };
     spoken.into_iter().chain((!names.is_empty()).then_some(RowView::Files { names })).collect()
+}
+
+/// The usage limit a note row's detail carries, when it carries one and says when it was noted.
+fn limit_of(row: &ConversationTranscriptRow, at: Option<At>) -> Option<RowView> {
+    let note = row.item.detail.as_ref()?.get(UsageLimitNote::DETAIL)?;
+    let note = serde_json::from_value(note.clone()).ok()?;
+    Some(RowView::Limit { note, at: at? })
 }
 
 /// A file its words carried: D5 keeps each name as a note on the person's row.
@@ -228,7 +243,10 @@ pub fn Rows(session: SessionId, rows: Vec<RowView>) -> Element {
     let data = data.read();
     let zone = use_context::<TimeZone>();
     let signed = speaker(&session, &data);
-    let clock = move |at: At| at.to_zoned(zone.clone()).strftime("%H:%M").to_string();
+    let clock = {
+        let zone = zone.clone();
+        move |at: At| at.to_zoned(zone.clone()).strftime("%H:%M").to_string()
+    };
     rsx! {
         ol { "data-rows": "{session}",
             for (at, row) in rows.into_iter().enumerate() {
@@ -301,6 +319,7 @@ pub fn Rows(session: SessionId, rows: Vec<RowView>) -> Element {
                             }
                         },
                         RowView::Note { text } => rsx! { p { "data-note": "system", "{text}" } },
+                        RowView::Limit { note, at: noted } => rsx! { p { "data-note": "limit", "{note.words(noted, &zone)}" } },
                     }
                 }
             }

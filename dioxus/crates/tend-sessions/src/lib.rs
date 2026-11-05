@@ -997,11 +997,17 @@ impl Sessions {
                 return self.route(&record, route, RoutingEvent::Idle).await;
             }
             TurnEvent::ModelRefused(refusal) => {
-                self.refused_turns().insert(id.clone());
+                let first = self.refused_turns().insert(id.clone());
                 if let Err(error) = self.models.mark(&Account::of(&route), &refusal, self.w.clock.wall()).await {
                     tracing::warn!(session = id.as_str(), %error, "a refusal was not marked");
                 }
-                let moved = self.route(&record, route, RoutingEvent::Refused(refusal.clone())).await;
+                let decision = self.models.decide(&record.id, &record.scarf, &Standing { route: route.clone() }, &RoutingEvent::Refused(refusal.clone()));
+                if let Some((text, detail)) = handoff::limit_note(&route, &refusal, &decision, self.w.clock.wall()).filter(|_| first)
+                    && let Err(why) = self.turns.note(id, text, detail).await
+                {
+                    tracing::warn!(session = id.as_str(), why = why.why, "a usage limit's note was not written");
+                }
+                let moved = self.act(&record, route, decision).await;
                 if moved.is_none() {
                     let retried = self.models.last_retry(id).map_or(0, |last| last.retried + 1);
                     if let Err(error) = self.models.retry(id, &refusal, retried).await {
@@ -1047,7 +1053,13 @@ impl Sessions {
     /// is asked now and answers once it lands. Once it lands the program there is told why it holds
     /// the conversation, and one a refusal moved it to carries the cut-off turn on at once.
     async fn route(&self, record: &Record, route: Route, event: RoutingEvent) -> Option<BoxFuture<'_, ()>> {
-        let Decision::Move { to, why } = self.models.decide(&record.id, &record.scarf, &Standing { route: route.clone() }, &event) else { return None };
+        let decision = self.models.decide(&record.id, &record.scarf, &Standing { route: route.clone() }, &event);
+        self.act(record, route, decision).await
+    }
+
+    /// Hands a move D6 decided back to its conversation, as `route` does.
+    async fn act(&self, record: &Record, route: Route, decision: Decision) -> Option<BoxFuture<'_, ()>> {
+        let Decision::Move { to, why } = decision else { return None };
         if let Err(error) = self.models.moved(&record.id, &route, &to, &why).await {
             tracing::warn!(session = record.id.as_str(), %error, "a move was not kept");
         }

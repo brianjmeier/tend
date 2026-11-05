@@ -82,6 +82,10 @@ impl TurnEvents for StopRefused {
         ready(Ok(())).boxed()
     }
 
+    fn note(&self, _: &SessionId, _: String, _: serde_json::Value) -> BoxFuture<'_, Result<(), Refusal>> {
+        ready(Ok(())).boxed()
+    }
+
     fn stop(&self, s: &SessionId, _: Hand) -> BoxFuture<'_, Result<(), Refusal>> {
         ready(Err(Refusal { kind: RefusalKind::Gone, why: format!("{s} has no conversation here") })).boxed()
     }

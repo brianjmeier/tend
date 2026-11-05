@@ -9,7 +9,7 @@ use futures::FutureExt;
 use futures::future::BoxFuture;
 use serde_json::json;
 use tend_programs::record::Traffic;
-use tend_programs::{Delivery, LaunchPlan, Mode, Program, ProgramEvent, Resume, Step};
+use tend_programs::{Delivery, LaunchPlan, Mode, ModelRefusal, Program, ProgramEvent, Resume, Step, WindowName};
 use tend_repo::{Remote, Repo};
 use tend_wire::Procedure;
 use tend_wire::r#gen::sessions;
@@ -195,10 +195,11 @@ pub const C2_ROUND_TRIP: Scenario = Scenario {
 };
 
 /// What the round trip's calls read about: the session it spawned, which asked the person once,
-/// and the machine its daemon runs on.
+/// the machine its daemon runs on, and a session whose model hit a usage limit.
 pub struct Round {
     pub session: SessionId,
     pub machine: String,
+    pub limited: SessionId,
 }
 
 /// What the daemon serves of a C2 fixture's shape: the fixture's file name and a call that decodes
@@ -229,6 +230,7 @@ pub const SERVED: &[Served] = &[
     ("answered.json", |person, _| answered(person)),
     ("refusal-record.json", |person, _| decodes::<next::RefusalsList>(person, NoInput {})),
     ("hold-line.json", |person, _| held(person)),
+    ("usage-limit-note.json", |person, round| usage_limit_note(person, &round.limited)),
 ];
 
 /// Calls `P` with `input`; the client hands back its answer decoded as `P`'s C2 shape, or why not.
@@ -246,6 +248,20 @@ fn filter(person: &tend_client::Client) -> BoxFuture<'_, Result<(), String>> {
         decodes::<next::BoardsSaveFilter>(person, next::BoardFilter { board: next::Subject::Home, filter: filter.clone() }).await?;
         let read = person.call::<next::BoardsFilter>(&next::FilterOf { board: next::Subject::Home }).await.map_err(|error| error.to_string())?;
         (read == Some(filter)).then_some(()).ok_or_else(|| format!("Home's filter read back as {read:?}"))
+    }
+    .boxed()
+}
+
+/// The note `limited`'s transcript carries for its usage limit, read as C2's shape.
+fn usage_limit_note<'a>(person: &'a tend_client::Client, limited: &'a SessionId) -> BoxFuture<'a, Result<(), String>> {
+    async move {
+        let note = |transcript: &SessionsTranscriptAnswer| {
+            let rows = transcript.items.iter().flatten();
+            rows.filter_map(|row| row.item.detail.as_ref()?.get(next::UsageLimitNote::DETAIL).cloned()).next()
+        };
+        let transcript = transcript_once(person, limited, |transcript| note(transcript).is_some()).await;
+        let note = note(&transcript).ok_or("no usage-limit note was written")?;
+        serde_json::from_value::<next::UsageLimitNote>(note).map(drop).map_err(|error| error.to_string())
     }
     .boxed()
 }
@@ -282,7 +298,12 @@ fn c2_round_trip<'d>(d: &'d mut Daemons<'_>) -> BoxFuture<'d, ()> {
         let session = steps::spawn(&person, "asker").await;
         steps::until(&person, &session, Until::Alive).await;
         steps::raise_ask(d, &session, "Which source wins?").await;
-        let round = Round { session, machine: d.machine(0).to_string() };
+        let limited = steps::spawn(&person, "limited").await;
+        steps::until(&person, &limited, Until::Alive).await;
+        let window = WindowName::parse("five_hour").unwrap_or_else(|error| panic!("{error}"));
+        d.program(0).play(vec![Step::Refused(ModelRefusal::Spent { window, resets: None, reason: Some("Usage limit reached".to_owned()) })]);
+        steps::prompt(&person, &limited, "keep going").await;
+        let round = Round { session, machine: d.machine(0).to_string(), limited };
         for (fixture, decodes) in SERVED {
             assert_eq!(decodes(&person, &round).await, Ok(()), "what the daemon serves as {fixture} decodes as C2's shape");
         }

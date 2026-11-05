@@ -113,7 +113,7 @@ async fn a_signed_out_or_spent_added_account_falls_to_the_next_rung() {
     sign_ins(&fake.world, &models).add(claude(), work()).await;
     let session = tend_programs::SessionId::parse("s-a").unwrap();
     let standing = Standing { route: on(Credential::Home(work())) };
-    for refusal in [ModelRefusal::SignedOut, ModelRefusal::Spent { window: WindowName::parse("five_hour").unwrap(), resets: None }] {
+    for refusal in [ModelRefusal::SignedOut, ModelRefusal::Spent { window: WindowName::parse("five_hour").unwrap(), resets: None, reason: None }] {
         models.mark(&work_account(), &refusal, fake.clock.wall()).await.unwrap();
         let decision = models.decide(&session, &scarf(), &standing, &RoutingEvent::Refused(refusal));
         assert!(matches!(&decision, Decision::Move { to, .. } if *to == on(Credential::Own)), "{decision:?}");
@@ -134,7 +134,7 @@ async fn a_spent_account_is_tried_at_its_reset_or_every_fifteen_minutes_and_sett
     sign_ins(&fake.world, &models).add(claude(), work()).await;
     let now = fake.clock.wall();
     let window = WindowName::parse("weekly").unwrap();
-    models.mark(&work_account(), &ModelRefusal::Spent { window: window.clone(), resets: None }, now).await.unwrap();
+    models.mark(&work_account(), &ModelRefusal::Spent { window: window.clone(), resets: None, reason: None }, now).await.unwrap();
     let row = models.added().pop().unwrap();
     assert_eq!((row.next_try, row.spent.map(|mark| mark.window)), (Some(after(now, TRY_EVERY)), Some(window.clone())));
     assert_eq!(models.next_wake(), Some(after(now, TRY_EVERY)));
@@ -142,7 +142,7 @@ async fn a_spent_account_is_tried_at_its_reset_or_every_fifteen_minutes_and_sett
     assert_eq!(models.try_spent().await.unwrap(), vec![work_account()], "the try is due");
     assert!(models.added().pop().unwrap().spent.is_none(), "the ladder walks it again");
     let tried = fake.clock.wall();
-    models.mark(&work_account(), &ModelRefusal::Spent { window: window.clone(), resets: None }, tried).await.unwrap();
+    models.mark(&work_account(), &ModelRefusal::Spent { window: window.clone(), resets: None, reason: None }, tried).await.unwrap();
     assert_eq!(models.added().pop().unwrap().next_try, Some(after(tried, TRY_EVERY)), "still spent, it is tried a cadence on");
     models.mark(&work_account(), &ModelRefusal::SignedOut, tried).await.unwrap();
     assert_eq!(models.added().pop().unwrap().next_try, None, "a signed-out account waits for its sign-in");
@@ -153,7 +153,10 @@ async fn a_spent_account_is_tried_at_its_reset_or_every_fifteen_minutes_and_sett
     let models = models_on(&fake.world).await;
     sign_ins(&fake.world, &models).add(claude(), work()).await;
     let reset = after(fake.clock.wall(), Duration::from_hours(30));
-    models.mark(&work_account(), &ModelRefusal::Spent { window: WindowName::parse("weekly").unwrap(), resets: Some(reset) }, fake.clock.wall()).await.unwrap();
+    models
+        .mark(&work_account(), &ModelRefusal::Spent { window: WindowName::parse("weekly").unwrap(), resets: Some(reset), reason: None }, fake.clock.wall())
+        .await
+        .unwrap();
     assert_eq!((models.added().pop().unwrap().next_try, models.next_wake()), (Some(reset), Some(reset)), "a reported reset is the try");
 }
 
@@ -243,7 +246,7 @@ async fn an_added_account_declares_its_daily_resets_and_keeps_them() {
     assert!(matches!(models.schedule(&work_account(), vec![reset.clone()]).await.unwrap(), Answer::Done(_)));
     let own = Account::of(&on(Credential::Own));
     assert!(matches!(models.schedule(&own, vec![reset.clone()]).await.unwrap(), Answer::Refused(_)), "only an added account declares resets");
-    models.mark(&work_account(), &ModelRefusal::Spent { window: reset.window.clone(), resets: None }, fake.clock.wall()).await.unwrap();
+    models.mark(&work_account(), &ModelRefusal::Spent { window: reset.window.clone(), resets: None, reason: None }, fake.clock.wall()).await.unwrap();
     assert!(models.free_at(&work_account()).is_some(), "the declared reset frees it");
     assert_eq!(models_on(&fake.world).await.added().pop().unwrap().resets, vec![reset]);
 }

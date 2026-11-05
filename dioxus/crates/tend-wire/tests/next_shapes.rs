@@ -15,7 +15,7 @@ use tend_wire::next::{
     Filter, Garden, Hand, HoldLine, Landing, LandingReason, Letter, LinkState, ListedSetting, MachineFault, MachineLink, MachineReason, MachinesLinks, Mark,
     MemoryConfigure, MemoryFloor, ModelChoice, ModelId, NewComment, PageBody, PageId, Point, ProgramName, Prose, Rect, Refusal, RefusalKind, RefusalRecord,
     Reply, ScarfId, ScarfInfo, SessionId, SessionsHoldings, SessionsStorage, Setting, SettingId, SettingsList, SkillName, StorageLine, Subject, Template,
-    TendyId, Thread, ThreadId, Until, View, Waits, WorkState, closest,
+    TendyId, Thread, ThreadId, Until, UsageLimitNote, View, Waits, WorkState, closest,
 };
 
 fn at(text: &str) -> At {
@@ -58,6 +58,7 @@ fn every_fixture_decodes_into_its_shape_and_encodes_back_unchanged() {
         round_trips::<MachineLink>("machine-link.json"),
         round_trips::<StorageLine>("storage-line.json"),
         round_trips::<Filter>("filter.json"),
+        round_trips::<UsageLimitNote>("usage-limit-note.json"),
     ];
     assert!(counts.iter().all(|count| *count > 0));
 }
@@ -362,6 +363,25 @@ fn a_landing_carries_no_wording_of_its_own_and_renders_one_sentence() {
     assert_eq!(
         spent.words(at("2026-10-28T09:00:00Z"), &TimeZone::UTC),
         "on pi deepseek because claude-code opus has spent its usage limit, free again at 14:10"
+    );
+}
+
+// traces: C2 keep "A usage limit's note names the account, the provider's reason and what Tend did, on the person's clock (eebe895740)"
+#[test]
+fn a_usage_limit_note_names_the_account_the_reason_and_what_tend_did_on_the_persons_clock() {
+    let Value::Array(notes) = fixture("usage-limit-note.json") else { panic!("a list") };
+    let notes: Vec<UsageLimitNote> = notes.into_iter().map(|note| serde_json::from_value(note).unwrap()).collect();
+    let now = at("2026-10-28T12:00:00Z");
+
+    let words: Vec<String> = notes.iter().map(|note| note.words(now, &TimeZone::fixed(tz::offset(-3)))).collect();
+
+    assert_eq!(
+        words,
+        [
+            "work hit its five-hour usage limit (You've hit your limit); held, free again at 11:10.",
+            "work hit its spend limit; moved to pi · deepseek/flash on second.",
+            "claude-code's own sign-in hit its usage limit; held, checking until it answers.",
+        ]
     );
 }
 

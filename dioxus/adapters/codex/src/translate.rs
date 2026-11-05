@@ -2,7 +2,7 @@
 //! on its own: an item is named by the `id` its line carries, never by what came before.
 
 use serde_json::{Map, Value};
-use tend_programs::{At, ItemKind, ItemOutcome, ItemRef, ModelRefusal, ProgramEvent, ResumeToken, WindowName};
+use tend_programs::{At, ItemKind, ItemOutcome, ItemRef, ModelRefusal, ProgramEvent, ResumeToken, WindowName, provider_reason};
 
 /// The name Tend's MCP server has in Codex's config.
 pub(crate) const SERVER: &str = "tend";
@@ -48,10 +48,11 @@ fn resumable(thread: &Value) -> Option<ProgramEvent> {
 
 /// A turn that ended on Codex's usage limit spends it; every turn ends.
 fn turn_completed(params: &Map<String, Value>) -> Vec<ProgramEvent> {
-    let info = params.get("turn").and_then(|turn| turn.get("error")).and_then(|error| error.get("codexErrorInfo"));
-    let limited = info.and_then(Value::as_str) == Some("usageLimitExceeded");
+    let error = params.get("turn").and_then(|turn| turn.get("error"));
+    let limited = error.and_then(|error| error.get("codexErrorInfo")).and_then(Value::as_str) == Some("usageLimitExceeded");
+    let reason = error.and_then(|error| error.get("message")).and_then(Value::as_str).and_then(provider_reason);
     let window = WindowName::parse(UNNAMED).unwrap_or_else(|_| unreachable!("a literal that passes the id grammar"));
-    let refused = limited.then_some(ProgramEvent::ModelRefused(ModelRefusal::Spent { window, resets: None }));
+    let refused = limited.then_some(ProgramEvent::ModelRefused(ModelRefusal::Spent { window, resets: None, reason }));
     refused.into_iter().chain([ProgramEvent::TurnEnded]).collect()
 }
 
@@ -122,7 +123,7 @@ fn spent(params: &Map<String, Value>) -> Vec<ProgramEvent> {
             (window.get("usedPercent")?.as_f64()? >= 100.0).then_some(())?;
             let name = WindowName::parse(window_name(window.get("windowDurationMins").and_then(Value::as_u64), slot)).ok()?;
             let resets = window.get("resetsAt").and_then(Value::as_i64).and_then(|seconds| At::from_second(seconds).ok());
-            Some(ProgramEvent::ModelRefused(ModelRefusal::Spent { window: name, resets }))
+            Some(ProgramEvent::ModelRefused(ModelRefusal::Spent { window: name, resets, reason: None }))
         })
         .collect()
 }

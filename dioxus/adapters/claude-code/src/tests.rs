@@ -394,3 +394,16 @@ async fn a_compaction_is_claude_codes_own_compact_command_keeping_the_note_and_r
     assert_eq!(line(&mut p).await["message"]["content"][0]["text"], "/compact the branch\nand what comes next");
     assert_eq!(p.running.deliver(Delivery::prompt("go")).await, Err(DeliveryFault::Busy), "the compaction is a turn of its own");
 }
+
+// traces: P2 keep "A usage limit carries the provider's own first clause as its reason (eebe895740)"
+#[test]
+fn a_rate_limit_error_spends_the_usage_window_with_the_providers_first_clause_as_its_reason() {
+    let frame =
+        r#"{"type":"assistant","error":"rate_limit","message":{"content":[{"type":"text","text":"You've hit your limit · resets 3pm (America/Sao_Paulo)"}]}}"#;
+
+    let events = crate::translate::translate(frame);
+
+    let usage = tend_programs::WindowName::parse("usage").unwrap();
+    let spent = tend_programs::ModelRefusal::Spent { window: usage, resets: None, reason: Some("You've hit your limit".to_owned()) };
+    assert_eq!(events, vec![ProgramEvent::ModelRefused(spent)]);
+}

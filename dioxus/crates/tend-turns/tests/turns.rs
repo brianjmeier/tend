@@ -1400,6 +1400,24 @@ async fn a_session_that_compacts_itself_mid_turn_compacts_once_the_turn_ends_and
     assert_eq!(program.taken()[3], (Mode::Prompt, "mail for you".to_owned()));
 }
 
+// traces: D5 keep "A note for the person goes in as a system row at once, carrying its detail for the app"
+#[tokio::test]
+async fn a_note_goes_in_at_once_as_a_system_row_carrying_its_detail_and_reaches_no_program() {
+    let b = bench();
+    let (turns, program) = b.started(Interrupt::Accepted).await;
+    turns.deliver(person("go")).await;
+    program.send([ProgramEvent::TurnStarted]).await;
+    let detail = serde_json::json!({ "usageLimit": { "account": "work" } });
+
+    tend_programs::TurnEvents::note(&b.conversations, &session(), "work hit its usage limit.".to_owned(), detail.clone()).await.unwrap();
+
+    let rows = turns.page(Cursor::Recent).rows;
+    let last = rows.last().unwrap();
+    assert_eq!(last.item.detail, Some(detail));
+    assert!(matches!(&last.item.parts[0], ConversationPart::Note { text, .. } if text == "work hit its usage limit."), "{last:?}");
+    assert_eq!(program.taken(), [(Mode::Prompt, "go".to_owned())], "the program hears nothing of it");
+}
+
 #[tokio::test]
 async fn a_compaction_its_program_fails_says_so_and_carries_on_from_the_note() {
     let b = bench();

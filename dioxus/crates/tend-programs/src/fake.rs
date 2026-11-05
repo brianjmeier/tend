@@ -390,6 +390,7 @@ pub struct FakeTurnEvents {
     switches: Mutex<Vec<(SessionId, Route)>>,
     asked_again: Mutex<Vec<SessionId>>,
     notices: Mutex<Vec<(SessionId, String)>>,
+    notes: Mutex<Vec<(SessionId, String, serde_json::Value)>>,
     /// Each session whose turn has started and not ended, with the switches asked meanwhile.
     turns: Mutex<BTreeMap<SessionId, Vec<Held>>>,
 }
@@ -427,6 +428,11 @@ impl FakeTurnEvents {
     pub fn notices(&self) -> Vec<(SessionId, String)> {
         lock(&self.notices).clone()
     }
+
+    /// Every note put in a conversation, in order.
+    pub fn notes(&self) -> Vec<(SessionId, String, serde_json::Value)> {
+        lock(&self.notes).clone()
+    }
 }
 
 impl TurnEvents for FakeTurnEvents {
@@ -458,6 +464,11 @@ impl TurnEvents for FakeTurnEvents {
 
     fn notify(&self, s: &SessionId, words: String) -> BoxFuture<'_, Result<(), Refusal>> {
         lock(&self.notices).push((s.clone(), words));
+        ready(Ok(())).boxed()
+    }
+
+    fn note(&self, s: &SessionId, text: String, detail: serde_json::Value) -> BoxFuture<'_, Result<(), Refusal>> {
+        lock(&self.notes).push((s.clone(), text, detail));
         ready(Ok(())).boxed()
     }
 

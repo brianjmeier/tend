@@ -86,6 +86,47 @@ impl Landing {
     }
 }
 
+/// A usage limit that stopped a conversation's turn and what Tend did next, as the conversation's
+/// note carries it in its `detail` under `UsageLimitNote::DETAIL`, for every surface to word on
+/// the person's clock.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct UsageLimitNote {
+    /// The account the limit counts against, by its name on this machine.
+    pub account: String,
+    /// The limit, in words: "five-hour usage limit".
+    pub limit: String,
+    /// The provider's own first clause, when it said one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    pub then: LimitThen,
+}
+
+/// What Tend did about a usage limit.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub enum LimitThen {
+    /// The conversation moved to the route named so.
+    Moved { to: String },
+    /// The conversation waits until a rung frees.
+    Held { until: Until },
+}
+
+impl UsageLimitNote {
+    /// The key of a note's `detail` that carries one.
+    pub const DETAIL: &str = "usageLimit";
+
+    /// The one sentence every surface shows for this limit, with an at-time on the person's clock.
+    pub fn words(&self, now: At, zone: &TimeZone) -> String {
+        let reason = self.reason.as_ref().map(|reason| format!(" ({reason})")).unwrap_or_default();
+        let then = match &self.then {
+            LimitThen::Moved { to } => format!("moved to {to}"),
+            LimitThen::Held { until } => format!("held, {}", until.words(now, zone)),
+        };
+        format!("{} hit its {}{reason}; {then}.", self.account, self.limit)
+    }
+}
+
 impl fmt::Display for ModelChoice {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{} {}", self.program, self.model)

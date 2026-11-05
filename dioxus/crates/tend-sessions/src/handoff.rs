@@ -1,8 +1,9 @@
 //! What the program a move lands on is told: a limit's move hands it the work to own, and a move
 //! back up hands it the conversation to carry on.
 
-use tend_models::Why;
+use tend_models::{Decision, Why};
 use tend_programs::{Credential, ModelRefusal, Route};
+use tend_wire::next::{At, LimitThen, TimeZone, Until, UsageLimitNote};
 
 /// The words the program on `to` is told once the conversation moved there from `from`.
 pub(crate) fn told(from: &Route, to: &Route, why: &Why) -> String {
@@ -27,6 +28,38 @@ pub(crate) fn told(from: &Route, to: &Route, why: &Why) -> String {
     }
 }
 
+/// The note a usage limit leaves in the conversation once D6 decided: the account, the limit, the
+/// provider's reason and where the conversation moved or until when it holds; the note's text
+/// words its time in UTC, and its detail carries the note for every surface to word on the
+/// person's clock. None for a refusal that is no limit, and for a decision to stay.
+pub(crate) fn limit_note(route: &Route, refusal: &ModelRefusal, decision: &Decision, now: At) -> Option<(String, serde_json::Value)> {
+    let (limit, reason) = match refusal {
+        ModelRefusal::Spent { window, reason, .. } => (window_words(window.as_str()), reason.clone()),
+        ModelRefusal::SpendLimit => ("spend limit".to_owned(), None),
+        ModelRefusal::RateLimited { .. } => ("rate limit".to_owned(), None),
+        _ => return None,
+    };
+    let then = match decision {
+        Decision::Move { to, .. } => LimitThen::Moved { to: label(to) },
+        Decision::Hold { until } => LimitThen::Held { until: until.map_or(Until::Checking, Until::At) },
+        Decision::Stay => return None,
+    };
+    let account = match &route.credential {
+        Credential::Home(name) | Credential::Tag(name) => name.to_string(),
+        Credential::Own => format!("{}'s own sign-in", route.program),
+    };
+    let note = UsageLimitNote { account, limit, reason, then };
+    let text = note.words(now, &TimeZone::UTC);
+    Some((text, serde_json::json!({ UsageLimitNote::DETAIL: note })))
+}
+
+fn window_words(window: &str) -> String {
+    match window {
+        "usage" => "usage limit".to_owned(),
+        window => format!("{} usage limit", window.replace('_', "-")),
+    }
+}
+
 /// A route as its program, model and credential name it.
 fn label(route: &Route) -> String {
     let model = route.model.as_ref().map(|model| format!(" · {model}")).unwrap_or_default();
@@ -40,8 +73,7 @@ fn label(route: &Route) -> String {
 /// What the route a refusal left came to.
 fn reached(refusal: &ModelRefusal) -> String {
     match refusal {
-        ModelRefusal::Spent { window, .. } if window.as_str() == "usage" => "hit its usage limit".to_owned(),
-        ModelRefusal::Spent { window, .. } => format!("hit its {} usage limit", window.as_str().replace('_', "-")),
+        ModelRefusal::Spent { window, .. } => format!("hit its {}", window_words(window.as_str())),
         ModelRefusal::SpendLimit => "hit its spend limit".to_owned(),
         ModelRefusal::RateLimited { .. } => "hit its rate limit".to_owned(),
         ModelRefusal::Overloaded => "was overloaded".to_owned(),

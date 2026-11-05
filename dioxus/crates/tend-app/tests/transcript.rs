@@ -162,6 +162,32 @@ fn restarts_stops_switches_and_refusals_each_read_as_their_own_row() {
     assert!(refusal.tagged("h4")[0].words().starts_with("Refused"));
 }
 
+// traces: A10 keep "A usage limit's note names the account, the provider's reason and what Tend did, its time on the person's clock (eebe895740)"
+#[test]
+fn a_usage_limit_note_names_the_account_the_reason_and_what_tend_did_its_time_on_the_persons_clock() {
+    let limit = |then: Value, reason: Option<&str>| {
+        let mut note = json!({ "account": "work", "limit": "five-hour usage limit", "then": then });
+        if let Some(reason) = reason {
+            note["reason"] = json!(reason);
+        }
+        let part = json!({ "kind": "note", "text": "in UTC, for surfaces that cannot read the note", "note": "system" });
+        wire(json!({ "item": { "role": "note", "at": "2026-01-05T10:41:00Z", "parts": [part], "detail": { "usageLimit": note } } }))
+    };
+    let held = limit(json!({ "held": { "until": { "at": "2026-01-05T14:10:00Z" } } }), Some("You've hit your limit"));
+    let moved = limit(json!({ "moved": { "to": "pi · deepseek/flash on second" } }), None);
+
+    let page = shown([rows_of(&held), rows_of(&moved)].concat());
+
+    let limits: Vec<_> = page.with("data-note").iter().map(|el| el.words()).collect();
+    assert_eq!(
+        limits,
+        [
+            "work hit its five-hour usage limit (You've hit your limit); held, free again at 14:10.",
+            "work hit its five-hour usage limit; moved to pi · deepseek/flash on second."
+        ]
+    );
+}
+
 #[test]
 fn empty_text_parts_draw_no_row() {
     assert!(rows_of(&item("agent", json!([{ "kind": "text", "text": "  " }]))).is_empty());

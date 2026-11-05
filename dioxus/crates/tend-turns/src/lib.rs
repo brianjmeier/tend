@@ -175,6 +175,7 @@ enum Command {
     Resume(oneshot::Sender<()>),
     Switch(Route, oneshot::Sender<Result<(), Refusal>>),
     Compact(String, oneshot::Sender<Result<(), Refusal>>),
+    Note(String, serde_json::Value, oneshot::Sender<()>),
 }
 
 /// Every conversation this daemon runs, and the turn events of all of them.
@@ -298,6 +299,11 @@ impl TurnEvents for Conversations {
     fn notify(&self, s: &SessionId, words: String) -> BoxFuture<'_, Result<(), Refusal>> {
         let s = s.clone();
         async move { Conversations::notify(self, &s, words).await }.boxed()
+    }
+
+    /// A system note row carrying `detail`, written at once whatever the turn is doing.
+    fn note(&self, s: &SessionId, text: String, detail: serde_json::Value) -> BoxFuture<'_, Result<(), Refusal>> {
+        self.ask(s, |answer| Command::Note(text, detail, answer)).boxed()
     }
 
     /// A stop by `by`, as `Turns::stop` makes it; answers once the interrupt is sent.

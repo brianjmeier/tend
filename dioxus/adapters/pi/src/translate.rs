@@ -3,7 +3,7 @@
 //! tool execution's `toolCallId`), never by what came before.
 
 use serde_json::{Map, Value};
-use tend_programs::{ItemKind, ItemOutcome, ItemRef, ModelRefusal, ProgramEvent, WindowName};
+use tend_programs::{ItemKind, ItemOutcome, ItemRef, ModelRefusal, ProgramEvent, WindowName, provider_reason};
 
 /// The name Tend's MCP server has in Pi, so its tools are `mcp__tend__<tool>`.
 pub(crate) const SERVER: &str = "tend";
@@ -84,7 +84,10 @@ pub(crate) fn refusal_of(error: &str) -> Option<ModelRefusal> {
     if starts_with_status(error, "429") {
         let spent = error.contains("ExceededBudget") || error.contains("Budget has been exceeded");
         let window = WindowName::parse(BUDGET).unwrap_or_else(|_| unreachable!("a literal that passes the id grammar"));
-        return Some(if spent { ModelRefusal::Spent { window, resets: None } } else { ModelRefusal::RateLimited { resets: None } });
+        let said = error.trim_start_matches("429").trim_start();
+        let message = serde_json::from_str::<Value>(said).ok().and_then(|body| body.pointer("/error/message").and_then(Value::as_str).map(str::to_owned));
+        let reason = provider_reason(message.as_deref().unwrap_or(said));
+        return Some(if spent { ModelRefusal::Spent { window, resets: None, reason } } else { ModelRefusal::RateLimited { resets: None } });
     }
     error.ends_with("finish_reason: content_filter").then_some(ModelRefusal::ContentRefused)
 }

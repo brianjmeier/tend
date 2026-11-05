@@ -107,8 +107,8 @@ fn window(name: &str) -> WindowName {
 /// (overload, a server error, a refused request).
 pub fn mark_of(account: &Account, refusal: &ModelRefusal, now: At, resets: &[Reset]) -> Option<Mark> {
     let (window, reported) = match refusal {
-        ModelRefusal::Spent { window, resets: Some(at) } => (window.clone(), Some(*at)),
-        ModelRefusal::Spent { window, resets: None } => (window.clone(), declared_end(window, now, resets)),
+        ModelRefusal::Spent { window, resets: Some(at), .. } => (window.clone(), Some(*at)),
+        ModelRefusal::Spent { window, resets: None, .. } => (window.clone(), declared_end(window, now, resets)),
         ModelRefusal::RateLimited { resets } => (self::window("rate_limited"), Some(resets.unwrap_or(plus(now, SHORT_HOLD)))),
         ModelRefusal::SignedOut => (self::window("signed_out"), None),
         ModelRefusal::SpendLimit => (self::window("spend_limit"), None),

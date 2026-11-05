@@ -60,7 +60,7 @@ fn after(at: At, by: Duration) -> At {
 }
 
 fn spent(resets: Option<At>) -> ModelRefusal {
-    ModelRefusal::Spent { window: window("five_hour"), resets }
+    ModelRefusal::Spent { window: window("five_hour"), resets, reason: None }
 }
 
 fn ladder(name: &str, rungs: Vec<Route>, serves: &[&str]) -> Ladder {
@@ -222,7 +222,7 @@ fn a_mark_ends_at_the_reported_reset_else_the_declared_daily_reset_else_a_probe(
     let daily = [Reset { window: window("daily"), at: time(8, 55, 0, 0), zone: TimeZone::UTC }];
     let reported = after(now, 90 * MINUTE);
     assert_eq!(mark_of(&account, &spent(Some(reported)), now, &daily).unwrap().until, Some(reported));
-    let day = ModelRefusal::Spent { window: window("daily"), resets: None };
+    let day = ModelRefusal::Spent { window: window("daily"), resets: None, reason: None };
     assert_eq!(mark_of(&account, &day, now, &daily).unwrap().until, Some(after(now, 5 * MINUTE)), "5 min after the 08:55 reset it may not be in effect yet");
     let later = after(now, HOUR);
     assert_eq!(mark_of(&account, &day, later, &daily).unwrap().until, Some(after(now, 24 * HOUR - 5 * MINUTE)), "tomorrow's 08:55");
@@ -248,7 +248,7 @@ async fn a_weekly_mark_survives_a_later_five_hour_mark_on_the_same_credential() 
     let now = fake.clock.wall();
     let account = Account::of(&claude());
     let weekly = after(now, 100 * HOUR);
-    models.mark(&account, &ModelRefusal::Spent { window: window("seven_day"), resets: Some(weekly) }, now).await.unwrap();
+    models.mark(&account, &ModelRefusal::Spent { window: window("seven_day"), resets: Some(weekly), reason: None }, now).await.unwrap();
     models.mark(&account, &spent(Some(after(now, 2 * HOUR))), now).await.unwrap();
     assert_eq!(models.free_at(&account), Some(weekly));
 }

@@ -3,7 +3,7 @@
 //! `id`), never by what came before.
 
 use serde_json::{Map, Value};
-use tend_programs::{At, ItemKind, ItemOutcome, ItemRef, ModelRefusal, ProgramEvent, ResumeToken, WindowName};
+use tend_programs::{At, ItemKind, ItemOutcome, ItemRef, ModelRefusal, ProgramEvent, ResumeToken, WindowName, provider_reason};
 
 /// Tend's MCP server is named `tend_` and a token of this many bytes in hex, drawn per launch, so
 /// its tools are `mcp__tend_<token>__<tool>`.
@@ -19,6 +19,8 @@ fn is_tends(tool: &str) -> bool {
 
 /// Claude Code's own tools that run one of its agents.
 const AGENT_TOOLS: [&str; 2] = ["Task", "Agent"];
+/// The window an account's usage limit counts over when Claude Code names none.
+const UNNAMED_WINDOW: &str = "usage";
 
 pub(crate) fn translate(line: &str) -> Vec<ProgramEvent> {
     let Ok(Value::Object(frame)) = serde_json::from_str::<Value>(line) else {
@@ -90,7 +92,8 @@ fn words(content: Option<&Value>) -> String {
 
 fn assistant(frame: &Map<String, Value>) -> Vec<ProgramEvent> {
     if let Some(error) = text(frame, "error") {
-        return refusal_of_error(error).map(ProgramEvent::ModelRefused).into_iter().collect();
+        let said = words(frame.get("message").and_then(|message| message.get("content")));
+        return refusal_of_error(error, &said).map(ProgramEvent::ModelRefused).into_iter().collect();
     }
     let blocks = frame.get("message").and_then(|message| message.get("content")).and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
     let said: Vec<&str> =
@@ -125,12 +128,16 @@ fn tool_use(block: &Value) -> Option<ProgramEvent> {
     Some(ProgramEvent::ItemOpened { item, kind })
 }
 
-/// The error an assistant event names when the model did not answer.
-fn refusal_of_error(error: &str) -> Option<ModelRefusal> {
+/// The error an assistant event names when the model did not answer, with what it `said`: a
+/// `rate_limit` is the account's usage spent, its first clause the provider's reason.
+fn refusal_of_error(error: &str, said: &str) -> Option<ModelRefusal> {
     match error {
         "authentication_failed" => Some(ModelRefusal::SignedOut),
         "billing_error" => Some(ModelRefusal::SpendLimit),
-        "rate_limit" => Some(ModelRefusal::RateLimited { resets: None }),
+        "rate_limit" => {
+            let window = WindowName::parse(UNNAMED_WINDOW).unwrap_or_else(|_| unreachable!("a literal that passes the id grammar"));
+            Some(ModelRefusal::Spent { window, resets: None, reason: provider_reason(said) })
+        }
         "server_error" => Some(ModelRefusal::ServerError),
         "overloaded" => Some(ModelRefusal::Overloaded),
         _ => None,
@@ -160,5 +167,5 @@ fn rate_limit(frame: &Map<String, Value>) -> Option<ProgramEvent> {
     }
     let window = WindowName::parse(info.get("rateLimitType").and_then(Value::as_str).unwrap_or("unnamed")).ok()?;
     let resets = info.get("resetsAt").and_then(Value::as_i64).and_then(|seconds| At::from_second(seconds).ok());
-    Some(ProgramEvent::ModelRefused(ModelRefusal::Spent { window, resets }))
+    Some(ProgramEvent::ModelRefused(ModelRefusal::Spent { window, resets, reason: None }))
 }

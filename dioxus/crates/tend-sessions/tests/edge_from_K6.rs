@@ -118,6 +118,9 @@ impl TurnEvents for UnsettledSwitch {
     fn notify(&self, s: &SessionId, words: String) -> BoxFuture<'_, Result<(), Refusal>> {
         self.events.notify(s, words)
     }
+    fn note(&self, s: &SessionId, text: String, detail: serde_json::Value) -> BoxFuture<'_, Result<(), Refusal>> {
+        self.events.note(s, text, detail)
+    }
 }
 
 struct Bench {
@@ -336,7 +339,7 @@ async fn a_switch_d5_has_not_settled_yet_holds_back_no_other_sessions_turns() {
     let (moving, other) = (bench.spawn(coder("build it")).await, bench.spawn(coder("and this")).await);
 
     bench.said(&moving, TurnEvent::Started).await;
-    bench.said(&moving, TurnEvent::ModelRefused(ModelRefusal::Spent { window: WindowName::parse("five_hour").unwrap(), resets: None })).await;
+    bench.said(&moving, TurnEvent::ModelRefused(ModelRefusal::Spent { window: WindowName::parse("five_hour").unwrap(), resets: None, reason: None })).await;
     bench.said(&moving, TurnEvent::Ended).await;
     assert_eq!(*d5.asked.lock().unwrap(), vec![(moving.clone(), second())], "D6 moved it, so D11 asked D5 to switch");
 

@@ -569,3 +569,15 @@ async fn a_codex_whose_output_ends_has_exited_and_takes_nothing_more() {
     assert_eq!(p.running.deliver(Delivery::prompt("hello?")).await, Err(DeliveryFault::Gone));
     assert_eq!(p.running.stop().await, Interrupt::NothingRunning);
 }
+
+// traces: P3 keep "A usage limit carries the provider's own first clause as its reason (eebe895740)"
+#[test]
+fn a_turn_that_ends_on_the_usage_limit_carries_codexs_message_as_its_reason() {
+    let frame = json!({ "method": "turn/completed", "params": { "turn": { "error": { "codexErrorInfo": "usageLimitExceeded", "message": "You've hit your usage limit. Upgrade to Pro or try again at 3:05 PM." } } } });
+
+    let events = crate::translate::translate(&frame.to_string());
+
+    let window = tend_programs::WindowName::parse("usage").unwrap();
+    let spent = tend_programs::ModelRefusal::Spent { window, resets: None, reason: Some("You've hit your usage limit".to_owned()) };
+    assert_eq!(events, vec![ProgramEvent::ModelRefused(spent), ProgramEvent::TurnEnded]);
+}

@@ -399,7 +399,7 @@ async fn every_launch_the_program_took_is_kept_and_a_refused_one_is_not() {
 async fn a_refusing_model_is_reported_with_the_window_it_spent_and_when_that_resets() {
     let w = FakeWorld::new();
     let program = gated(&w);
-    let spent = ModelRefusal::Spent { window: "five-hour".parse().unwrap(), resets: Some(FakeWorld::START) };
+    let spent = ModelRefusal::Spent { window: "five-hour".parse().unwrap(), resets: Some(FakeWorld::START), reason: None };
     program.play(vec![Step::Refused(spent.clone())]);
     let mut running = program.launch(plan(Some(hook()))).await.unwrap();
 
@@ -509,7 +509,7 @@ async fn a_subscriber_hears_each_model_refusal_a_turn_meets_with_what_its_provid
     let sent = [
         TurnEvent::Started,
         TurnEvent::ModelRefused(ModelRefusal::RateLimited { resets: Some(FakeWorld::START) }),
-        TurnEvent::ModelRefused(ModelRefusal::Spent { window: "five-hour".parse().unwrap(), resets: Some(FakeWorld::START) }),
+        TurnEvent::ModelRefused(ModelRefusal::Spent { window: "five-hour".parse().unwrap(), resets: Some(FakeWorld::START), reason: None }),
         TurnEvent::Ended,
     ];
 

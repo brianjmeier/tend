@@ -551,6 +551,7 @@ tend_wire::ids! { ToolId }   // every id, SessionId to ToolId: built by `parse`,
 - Must keep: A prose entry carries markdown, never HTML: only the app renders it (A3), so no draw, an agent's included, puts its own markup on a board; a prose drawn with its own `html` is the "can't show this" box.
 - Must keep: Mail names only a session: there is no address type. A role is reached through `hand_off` and the person through `ask`, so a station or a person's name can never be looked up as a session.
 - Must keep: A machine fault's words name that machine and the procedure, never the caller's own daemon (d01c5d09a, UPK-222).
+- Must keep: A usage limit's note names the account, the provider's reason and what Tend did, on the person's clock (eebe895740): `UsageLimitNote` rides a conversation note's `detail` under `usageLimit`, and its one sentence comes from `words(now, zone)`.
 - Must not migrate: KI-3 (no unit-like success), KI-A (mail names only a session: a role is a hand-off, the person an ask), KI-12 (no per-surface wording)
 
 #### C3 `world` · core · M · wave 0a
@@ -987,6 +988,7 @@ Chat rows: tool output, thinking, compaction, subagent cards, said markers, mail
 - Owner: K3 · reviewed by K2, K6
 - Adapters and fakes: Transcript fixtures from C1.
 - Ports: `renderer/sessions/Transcript.tsx:282-474`, `kit/chat.tsx:125`, `kit/conversation.tsx` · rows fix-chat (rows), port-said
+- Must keep: A usage limit's note names the account, the provider's reason and what Tend did, its time on the person's clock (eebe895740), worded as of when it was noted.
 
 #### A11 `composer` · core · M · wave 2
 
@@ -1256,6 +1258,7 @@ pub fn program(w: World, homes: PathBuf) -> impl Program;   // passes tend_progr
 - Test: Pi's "already processing" refusal decodes as `Busy`, and the prompt is sent again once the turn ends (b0b5a77ab, UPK-198; optional).
 - Test: This port replays every recorded C6 scenario for its program and emits the scenario's expected semantic events, except for the differences listed for this program.
 - Must keep: A credential that names an account home runs Pi in that home (`PI_CODING_AGENT_DIR` = `<homes>/<name>`, `homes` given at the composition root): the person's `~/.pi/agent` is linked in but for the account's own `auth.json` and `sessions`; an entry the home already holds stays its own (46bf7fb12).
+- Must keep: A usage limit carries the provider's own first clause as its reason (eebe895740): LiteLLM's budget 429 keeps its error's message.
 - Must not migrate: KI-F: guidance only in MCP instructions; any write into the program's own setup (`scripts/link-carried-setup.sh`); tools carried through a Pi extension (`D/agents/pi-extension.ts`) or any transport but stdio MCP; a command that runs when a blocking hook gets no answer; a hand-written event fixture
 
 #### P2 `claude-code` · core · M · wave 1
@@ -1279,6 +1282,7 @@ pub fn program(w: World, homes: PathBuf) -> impl Program;   // passes tend_progr
 - Test: This port replays every recorded C6 scenario for its program and emits the scenario's expected semantic events, except for the differences listed for this program.
 - Must keep: A credential that names an account home runs Claude Code in that home (`CLAUDE_CONFIG_DIR` = `<homes>/<name>`, `homes` given at the composition root): the person's `~/.claude` is linked in but for the account's own sign-in, usage and per-account state, so its conversations (`projects`, `session-env`) resume on any account, and the person's user MCP servers are merged into the account's `.claude.json` over its own; an entry the home already holds stays its own, and a key tag is refused (8c5a27bde, 26d7e1816).
 - Must keep: Tend's server is named with `alwaysLoad`, so its tools sit in the prompt and never behind Claude Code's tool search: a session, the Safety reviewer above all (which S17 lets run nothing but its verdict tools), reaches them without `ToolSearch`.
+- Must keep: A usage limit carries the provider's own first clause as its reason (eebe895740): an assistant `rate_limit` error spends the `usage` window with its text's first clause.
 - Must not migrate: KI-F: guidance only in MCP instructions; any write into the program's own setup (`scripts/link-carried-setup.sh`); tools carried through a Pi extension (`D/agents/pi-extension.ts`) or any transport but stdio MCP; a command that runs when a blocking hook gets no answer; a hand-written event fixture; a hook wired as `tend hook claude-code || exit 2` with a `timeout`, which lets the command run when Claude Code kills the hook (spike 7)
 
 #### P3 `codex` · core · M · wave 1
@@ -1301,6 +1305,7 @@ pub fn program(w: World, homes: PathBuf) -> impl Program;   // passes tend_progr
 - Must keep: A file-change ask is judged on the changes the ask itself carries when Codex sends them; otherwise on the item's changes as last reported, and an item updated after it was judged, or whose id comes twice, is declined.
 - Test: This port replays every recorded C6 scenario for its program and emits the scenario's expected semantic events, except for the differences listed for this program.
 - Must keep: A credential that names an account home runs Codex in that home (`CODEX_HOME` = `<homes>/<name>`, `homes` given at the composition root): the person's `config.toml`, `skills` and threads (`sessions`, `archived_sessions`) are linked in from `~/.codex`, and the account's sign-in stays its own; a key tag is refused (26d7e1816).
+- Must keep: A usage limit carries the provider's own first clause as its reason (eebe895740): a turn that ends on `usageLimitExceeded` keeps its error's message.
 - Must not migrate: KI-F: guidance only in MCP instructions; any write into the program's own setup (`scripts/link-carried-setup.sh`); tools carried through a Pi extension (`D/agents/pi-extension.ts`) or any transport but stdio MCP; a command that runs when a blocking hook gets no answer; a hand-written event fixture
 
 #### P4 `opencode` · core · M · wave 1
@@ -1487,6 +1492,7 @@ pub enum Delivered { Started, Queued, Steered, Held(Wait), Refused(Refusal) }
 - Must keep: A notice never starts a turn and never steers, whatever the conversation is doing: it goes first in the one prompt that next starts a turn for a real reason (the person's words, mail, a wake), as its own row from Tend, a later notice replaces it, and it is kept in the folder with the held words, with or without a conversation running. It is not queued words: a conversation holding only a notice reads idle and nothing waits on it (`Conversations::notify`).
 - Must keep: Putting a conversation to rest hands back every word it still held, the person's, a station's and mail alike, oldest first, for the conversation that wakes it; words sent after it are refused, never dropped (c3d832889, UPK-184).
 - Must keep: What a conversation holds, and whether the person's Stop still holds it, is kept in its own folder before a delivery answers, so a rest, a restart and a handover lose none of it: the next conversation takes it on, and its words go first, once something wakes it.
+- Must keep: A note for the person goes in as a system row at once, carrying its detail for the app, and no program hears it.
 - Test: A program switch that does not settle within its deadline returns the session to its prior program, or to stalled with the reason; mail held for the switch then follows that state and is never retried against the switch (report 150).
 - Test: A Claude Code turn with a background agent running stays open, and a message sent meanwhile is delivered as a steer, not queued behind the turn.
 - Test: The assembler turns each recorded C6 scenario's semantic events into the scenario's expected transcript, for every program.
@@ -1632,6 +1638,7 @@ pub enum Spawned { Started(SessionId), Already(SessionId) }   // what a start un
 - Test: R2 runs the sweep at boot and every hour on the windows Home's `sweep.archive-days` and `sweep.idle-days` settings name (7 and 3 by default): a session resting past the idle window is ended by the next hour's sweep.
 - Must keep: Lifecycle is per garden: the sweep ends a resting session on its garden's idle window and removes an archive on its garden's archive window, each read as that garden reads settings, Home's where it chose none.
 - Must keep: The storage line per machine: each machine's live and archived sessions and worktrees, and the bytes its sessions and clones take beside its disk's size, measured on that machine and read over its link; a linked machine that does not answer is named with why.
+- Must keep: a usage limit notes in the conversation the account, the provider's reason and where it moved or until when it holds (eebe895740), once a refused turn; a refusal that is no limit, or a decision to stay, notes nothing.
 - Must not migrate: KI-8: "stopped by the daemon" reported as the agent's failure; KI-24: four reclamation paths and per-garden sweeps after the fact; CS-08 leaked processes; KI-6 (UPK-117): a session verb run on the wrong machine (`host_of` is the one answer R2's dispatch asks)
 
 #### D13 `settings` · core · M · wave 2

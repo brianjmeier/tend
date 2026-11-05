@@ -20,7 +20,7 @@ use tend_sessions::{
     lifecycle,
 };
 use tend_state::{Change, Doc, Key, Writer};
-use tend_wire::next::{Fill, GardenId, Hand, Prose, RefusalKind, RegionId, RoleName, ScarfId, SessionId, View, WorkState};
+use tend_wire::next::{Fill, GardenId, Hand, LimitThen, Prose, RefusalKind, RegionId, RoleName, ScarfId, SessionId, Until, UsageLimitNote, View, WorkState};
 use tend_worktrees::{CheckoutSpec, Root, Worktrees};
 use tend_world::{At, BoxFuture, Bytes, Clock, Command, FakeWorld, FileKind, Files, Lock, LockFault, MachineId, MemFiles, Script, World};
 
@@ -298,7 +298,7 @@ async fn the_run_records_its_home_the_route_it_left_and_the_pin_d6_keeps() {
     bench.models.pin(&id, &scarf("coder"), &LadderName::parse("main").unwrap(), Hand::Person).await.unwrap();
 
     bench.turns.send(id.clone(), TurnEvent::Started);
-    bench.turns.send(id.clone(), TurnEvent::ModelRefused(ModelRefusal::Spent { window: WindowName::parse("five_hour").unwrap(), resets: None }));
+    bench.turns.send(id.clone(), TurnEvent::ModelRefused(ModelRefusal::Spent { window: WindowName::parse("five_hour").unwrap(), resets: None, reason: None }));
     settle().await;
     bench.turns.send(id.clone(), TurnEvent::Ended);
     settle().await;
@@ -632,7 +632,9 @@ async fn a_turn_end_moves_a_session_back_home_once_its_rung_frees() {
     let id = bench.spawn(coder("work")).await;
     let resets = after(bench.now(), Duration::from_hours(1));
     bench.turns.send(id.clone(), TurnEvent::Started);
-    bench.turns.send(id.clone(), TurnEvent::ModelRefused(ModelRefusal::Spent { window: WindowName::parse("five_hour").unwrap(), resets: Some(resets) }));
+    bench
+        .turns
+        .send(id.clone(), TurnEvent::ModelRefused(ModelRefusal::Spent { window: WindowName::parse("five_hour").unwrap(), resets: Some(resets), reason: None }));
     settle().await;
     bench.turns.send(id.clone(), TurnEvent::Ended);
     settle().await;
@@ -659,6 +661,7 @@ async fn the_program_a_limit_moves_the_conversation_to_is_told_it_owns_the_work_
         TurnEvent::ModelRefused(ModelRefusal::Spent {
             window: WindowName::parse("five_hour").unwrap(),
             resets: Some(after(bench.now(), Duration::from_hours(1))),
+            reason: None,
         }),
     );
     settle().await;
@@ -693,13 +696,61 @@ async fn the_program_a_limit_moves_the_conversation_to_is_told_it_owns_the_work_
     assert_eq!(bench.turns.asked_again().len(), 1, "a move back between turns starts none");
 }
 
+fn limit_note(detail: &serde_json::Value) -> UsageLimitNote {
+    serde_json::from_value(detail[UsageLimitNote::DETAIL].clone()).unwrap()
+}
+
+// traces: D11 keep "a usage limit notes in the conversation the account, the provider's reason and where it moved or until when it holds (eebe895740)"
+#[tokio::test]
+async fn a_usage_limit_notes_the_account_the_reason_and_where_it_moved_or_until_when_it_holds_once_a_turn() {
+    let bench = Bench::new().await;
+    let id = bench.spawn(coder("work")).await;
+    let first_frees = after(bench.now(), Duration::from_hours(1));
+    let five_hour = WindowName::parse("five_hour").unwrap();
+    let spent = ModelRefusal::Spent { window: five_hour.clone(), resets: Some(first_frees), reason: Some("You've hit your limit".to_owned()) };
+    bench.turns.send(id.clone(), TurnEvent::Started);
+    bench.turns.send(id.clone(), TurnEvent::ModelRefused(spent.clone()));
+    bench.turns.send(id.clone(), TurnEvent::ModelRefused(spent));
+    settle().await;
+
+    let notes = bench.turns.notes();
+    assert_eq!(notes.len(), 1, "the same turn's second report of its limit notes nothing more");
+    let (to, text, detail) = &notes[0];
+    assert_eq!(to, &id);
+    let moved = UsageLimitNote {
+        account: "first".to_owned(),
+        limit: "five-hour usage limit".to_owned(),
+        reason: Some("You've hit your limit".to_owned()),
+        then: LimitThen::Moved { to: "pi · deepseek/flash on second".to_owned() },
+    };
+    assert_eq!(limit_note(detail), moved);
+    assert_eq!(text, "first hit its five-hour usage limit (You've hit your limit); moved to pi · deepseek/flash on second.");
+
+    bench.turns.send(id.clone(), TurnEvent::Ended);
+    settle().await;
+    bench.turns.send(id.clone(), TurnEvent::Started);
+    let second_spent = ModelRefusal::Spent { window: five_hour, resets: Some(after(bench.now(), Duration::from_hours(2))), reason: None };
+    bench.turns.send(id.clone(), TurnEvent::ModelRefused(second_spent));
+    settle().await;
+
+    let notes = bench.turns.notes();
+    assert_eq!(notes.len(), 2);
+    let held = UsageLimitNote {
+        account: "second".to_owned(),
+        limit: "five-hour usage limit".to_owned(),
+        reason: None,
+        then: LimitThen::Held { until: Until::At(first_frees) },
+    };
+    assert_eq!(limit_note(&notes[1].2), held, "it holds until the first rung frees");
+}
+
 // traces: D11 keep "D6's one timer wakes every live session: a spent account due a try is tried, and a session off its best rung moves back up without waiting for a turn (8775a4dc3)"
 #[tokio::test]
 async fn d6s_timer_tries_a_spent_rung_and_moves_a_session_back_up_without_a_turn() {
     let bench = Bench::new().await;
     let id = bench.spawn(coder("work")).await;
     bench.turns.send(id.clone(), TurnEvent::Started);
-    bench.turns.send(id.clone(), TurnEvent::ModelRefused(ModelRefusal::Spent { window: WindowName::parse("five_hour").unwrap(), resets: None }));
+    bench.turns.send(id.clone(), TurnEvent::ModelRefused(ModelRefusal::Spent { window: WindowName::parse("five_hour").unwrap(), resets: None, reason: None }));
     settle().await;
     bench.turns.send(id.clone(), TurnEvent::Ended);
     settle().await;
@@ -1226,7 +1277,7 @@ async fn a_refusal_that_moves_the_session_is_not_also_asked_again_and_one_never_
     let bench = Bench::new().await;
     let id = bench.spawn(coder("work")).await;
     bench.turns.send(id.clone(), TurnEvent::Started);
-    bench.turns.send(id.clone(), TurnEvent::ModelRefused(ModelRefusal::Spent { window: WindowName::parse("five_hour").unwrap(), resets: None }));
+    bench.turns.send(id.clone(), TurnEvent::ModelRefused(ModelRefusal::Spent { window: WindowName::parse("five_hour").unwrap(), resets: None, reason: None }));
     settle().await;
     bench.fake.clock.advance(Duration::from_hours(1));
     settle().await;

@@ -773,7 +773,7 @@ fn every_semantic_event_reads_back_from_the_fake_programs_traffic() {
         ProgramEvent::SessionReset,
         ProgramEvent::Compacting,
         ProgramEvent::CompactionFailed,
-        ProgramEvent::ModelRefused(ModelRefusal::Spent { window: "weekly".parse().unwrap(), resets: Some(FakeWorld::START) }),
+        ProgramEvent::ModelRefused(ModelRefusal::Spent { window: "weekly".parse().unwrap(), resets: Some(FakeWorld::START), reason: None }),
         ProgramEvent::ModelRefused(ModelRefusal::Overloaded),
         ProgramEvent::TurnEnded,
         ProgramEvent::ItemClosed { item: item("agent-1"), outcome: ItemOutcome::Done },
