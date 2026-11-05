@@ -78,15 +78,15 @@ async fn stalls(cx: &Cx, input: Value) -> Result<Answer, Refusal> {
     let now = cx.world().clock.wall();
     let answer_by: At = now.checked_add(ANSWER_WITHIN).map_err(|error| refusal(RefusalKind::Invalid, error.to_string()))?;
     let ask_id: AskId = format!("ask-{}", cx.world().ids.mint()).parse().map_err(|error: IdError| refusal(RefusalKind::Invalid, error.to_string()))?;
-    let ask = Ask {
-        id: ask_id.clone(),
-        from: Asker::Session(session.clone()),
-        context: format!("{} stalled: {reason}\n{}", fresh.len(), lines.join("\n")),
-        questions: vec![question],
-        wait: Wait::Blocks,
-        raised_at: now,
+    let ask = Ask::choice(
+        ask_id.clone(),
+        Asker::Session(session.clone()),
+        format!("{} stalled: {reason}\n{}", fresh.len(), lines.join("\n")),
+        vec![question],
+        Wait::Blocks,
+        now,
         answer_by,
-    };
+    );
     if let Answer::Refused(refused) = cx.ask(ask).await {
         return Err(refused);
     }

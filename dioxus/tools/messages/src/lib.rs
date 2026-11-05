@@ -83,7 +83,7 @@ fn ask_of(cx: &Cx, input: Value) -> Result<Ask, Refusal> {
     let id: AskId = format!("ask-{}", cx.world().ids.mint()).parse().map_err(|error| invalid(format!("{error:?}")))?;
     let now = cx.world().clock.wall();
     let answer_by = now.checked_add(ANSWER_WITHIN).map_err(|error| invalid(error.to_string()))?;
-    Ok(Ask { id, from, context, questions, wait, raised_at: now, answer_by })
+    Ok(Ask::choice(id, from, context, questions, wait, now, answer_by))
 }
 
 /// One question of an ask as its schema declares it: at most one option leans.

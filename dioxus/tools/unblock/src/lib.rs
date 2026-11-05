@@ -425,15 +425,15 @@ async fn ask(cx: &Cx, item: &WorkRef, why: &StuckReason, now: At, id: AskId) -> 
     let Some(from) = Asker::of(&cx.caller().who) else {
         return Err(Refusal { kind: RefusalKind::Denied, why: "only a session or a code Tendy climbs the ladder to an ask".to_owned() });
     };
-    let ask = Ask {
+    let ask = Ask::choice(
         id,
         from,
-        context: context(item, why),
-        questions: vec![Question { question: format!("What should happen to {}?", item.item), options: Vec::new() }],
-        wait: Wait::Blocks,
-        raised_at: now,
-        answer_by: now.checked_add(ANSWER_WITHIN).unwrap_or(now),
-    };
+        context(item, why),
+        vec![Question { question: format!("What should happen to {}?", item.item), options: Vec::new() }],
+        Wait::Blocks,
+        now,
+        now.checked_add(ANSWER_WITHIN).unwrap_or(now),
+    );
     match cx.ask(ask).await {
         Answer::Refused(refusal) => Err(refusal),
         Answer::Done(_) | Answer::Queued(_) => Ok(()),

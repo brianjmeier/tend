@@ -589,15 +589,15 @@ async fn ask_on_turn(cx: &Cx, session: &SessionId, held: &Binding, snapshot: &Sn
                 lean: true,
                 whole: None,
             };
-            let ask = Ask {
-                id: id.clone(),
-                from: Asker::Session(session.clone()),
-                context: format!("Turn {} on {}. Comment on the plan's lines first; your comments go into the turn.", snapshot.turn, snapshot.name),
-                questions: vec![Question { question: format!("Hand the turn to {callsign}?"), options: vec![option] }],
-                wait: Wait::Blocks,
-                raised_at: now,
+            let ask = Ask::choice(
+                id.clone(),
+                Asker::Session(session.clone()),
+                format!("Turn {} on {}. Comment on the plan's lines first; your comments go into the turn.", snapshot.turn, snapshot.name),
+                vec![Question { question: format!("Hand the turn to {callsign}?"), options: vec![option] }],
+                Wait::Blocks,
+                now,
                 answer_by,
-            };
+            );
             if let Answer::Refused(refused) = cx.ask(ask).await {
                 return Err(refused);
             }

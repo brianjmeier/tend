@@ -110,11 +110,11 @@ fn due_ask(risk: &AtRisk, from: Asker, id: AskId, at: At) -> Ask {
     let name = &risk.project.name;
     let listed: Vec<String> = risk.open.iter().take(10).map(|row| format!("{} {}", row.identifier, row.title)).collect();
     let option = |label: &str, consequence: String| AskOption { label: label.to_owned(), consequence, lean: false, whole: None };
-    Ask {
+    Ask::choice(
         id,
         from,
-        context: format!("{name} is due {} with {} open tickets. Open: {}.", risk.due, risk.open.len(), listed.join("; ")),
-        questions: vec![Question {
+        format!("{name} is due {} with {} open tickets. Open: {}.", risk.due, risk.open.len(), listed.join("; ")),
+        vec![Question {
             question: format!("{name} will not make {} at this pace. How should it be reprioritized or simplified?", risk.due),
             options: vec![
                 option("Cut scope", format!("Keep only the tickets that fit before {} and move the rest out of {name}.", risk.due)),
@@ -122,10 +122,10 @@ fn due_ask(risk: &AtRisk, from: Asker, id: AskId, at: At) -> Ask {
                 option("Prioritize it", format!("Put {name}'s open tickets ahead of other work until {}.", risk.due)),
             ],
         }],
-        wait: Wait::Assumption(format!("Work on {name} goes on as planned until you answer.")),
-        raised_at: at,
-        answer_by: at.checked_add(jiff::SignedDuration::from_hours(24)).unwrap_or(at),
-    }
+        Wait::Assumption(format!("Work on {name} goes on as planned until you answer.")),
+        at,
+        at.checked_add(jiff::SignedDuration::from_hours(24)).unwrap_or(at),
+    )
 }
 
 /// One ask per led project and due date at risk; an ask whose project fits again, or that the

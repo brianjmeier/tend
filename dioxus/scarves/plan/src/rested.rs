@@ -66,21 +66,21 @@ async fn outside(cx: &Cx, session: &SessionId) -> Result<Option<String>, Refusal
 
 fn ask_of(session: &SessionId, callsign: &str, what: &str, from: Asker, id: AskId, at: At) -> Ask {
     let option = |label: &str, consequence: &str| AskOption { label: label.to_owned(), consequence: consequence.to_owned(), lean: false, whole: None };
-    Ask {
+    Ask::choice(
         id,
         from,
-        context: format!("{callsign} ({session}) rested twice with {what}. It was asked once to open the PR or say why not."),
-        questions: vec![Question {
+        format!("{callsign} ({session}) rested twice with {what}. It was asked once to open the PR or say why not."),
+        vec![Question {
             question: format!("{callsign} rested with work outside a PR: {what}. What happens to it?"),
             options: vec![
                 option("Open it", "Look at its checkout and tell it what to do with the work."),
                 option("Leave it", "The work stays where it is; this question goes until it changes."),
             ],
         }],
-        wait: Wait::Assumption("The work stays where it is until you answer.".to_owned()),
-        raised_at: at,
-        answer_by: at.checked_add(jiff::SignedDuration::from_hours(24)).unwrap_or(at),
-    }
+        Wait::Assumption("The work stays where it is until you answer.".to_owned()),
+        at,
+        at.checked_add(jiff::SignedDuration::from_hours(24)).unwrap_or(at),
+    )
 }
 
 fn kept(cx: &Cx, session: &SessionId) -> Option<Rested> {
