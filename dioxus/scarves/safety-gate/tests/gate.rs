@@ -14,8 +14,8 @@ use tend_sdk::testing::{Garden, fixture};
 use tend_sdk::wire::Control;
 use tend_sdk::world::Bytes;
 use tend_sdk::{
-    Answer, Brief, CallKind, Caller, CheckId, Cx, Event, Gated, GatedCall, Hand, MachineId, Outcome, RosterEntry, Said, ScarfId, SessionId, SettingDecl,
-    ToolId, Verdict, WorkState,
+    Answer, Brief, CallKind, Caller, CheckId, Cx, Event, Gated, GatedCall, Hand, MachineId, MadeBy, Outcome, RosterEntry, Said, ScarfId, SessionId,
+    SettingDecl, ToolId, Verdict, WorkState,
 };
 
 fn id<T: std::str::FromStr>(text: &str) -> T
@@ -275,6 +275,29 @@ fn a_call_left_to_judgment_is_mailed_to_the_sessions_reviewer_and_the_rule_retur
     assert_eq!(gate.garden.world().clock.sleeping(), 0, "nothing waits inside the rule");
     let mail = gate.check_mail(&agent, &check);
     assert!(mail.contains("make deploy feature") && mail.contains(&format!("Session: {agent}")) && mail.contains("`safety.verdict`"), "{mail}");
+}
+
+// traces: S17 keep "A monitor's repeat check the shared rules leave to judgment is allowed in code"
+#[test]
+fn a_monitors_repeat_check_left_to_judgment_is_allowed_in_code_and_one_the_rules_deny_stays_refused() {
+    let gate = Gate::new();
+    let agent = gate.session("worker", None);
+    let (reviewers, mails) = (gate.reviewers(), gate.garden.record().mails.len());
+    let caller = Caller { who: Hand::Session(agent.clone()), scarf: id("worker"), garden: id("garden") };
+    let repeat = |check: &str, line: &str| {
+        let gated = Gated::Command { line: line.to_owned(), cwd: PathBuf::from("/work") };
+        let call =
+            GatedCall { made_by: MadeBy::Monitor(id("monitor-1")), ..GatedCall::by_caller(id(check), caller.clone(), gated, gate.tendy.world().clock.wall()) };
+        gate.emit(Event::Judge(call))
+    };
+
+    assert_eq!(repeat("check-90", "make deploy feature"), Outcome::Settled);
+    assert_eq!(repeat("check-91", "rm -rf /work"), Outcome::Settled);
+
+    assert!(matches!(gate.settled(&id("check-90")), Some(Verdict::Allow { by: Hand::Tend, words: None, .. })), "{:?}", gate.settled(&id("check-90")));
+    assert!(matches!(gate.settled(&id("check-91")), Some(Verdict::Refuse { .. })), "{:?}", gate.settled(&id("check-91")));
+    assert_eq!(gate.reviewers(), reviewers, "a monitor's repeat check started a reviewer");
+    assert_eq!(gate.garden.record().mails.len(), mails, "a monitor's repeat check was mailed to a reviewer");
 }
 
 #[test]

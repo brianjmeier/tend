@@ -326,6 +326,42 @@ fn stopping_withdraws_the_waiting_prompt_stops_the_server_and_a_late_reply_is_re
     assert!(b.file("turn-1.reply").is_none());
 }
 
+// traces: T19 keep "When the Builder's session leaves the roster, Tend stops its server"
+#[test]
+fn a_builder_that_leaves_the_roster_has_its_server_stopped_its_prompt_withdrawn_and_its_binding_forgotten() {
+    let b = bench();
+    b.started();
+    b.prompts(1, "Take turn 1.");
+    let stopped = Output { exit: Exit::Code(0), stdout: Bytes::new(), stderr: Bytes::new() };
+    b.garden.world().processes.script_args("ogidoc", ["stop"], Script::Ends(stopped));
+
+    block_on(b.garden.leave(&b.session));
+
+    let ran = b.garden.world().processes.ran();
+    let stops: Vec<_> = ran.iter().filter(|command| command.args.first().map(String::as_str) == Some("stop")).collect();
+    assert_eq!(stops.len(), 1, "{ran:?}");
+    assert_eq!(stops[0].args, vec!["stop".to_owned(), "greet".to_owned()]);
+    assert_eq!(b.file("turn-1.withdrawn").as_deref(), Some(""));
+    let other = b.garden.wear_as(&"builder".parse().unwrap(), Hand::Session(b.session.clone())).unwrap();
+    let again = other.call(&"ogidoc.sync".parse().unwrap(), json!({})).now_or_never().unwrap();
+    assert_eq!(done_text(&again)["standing"], json!("none"), "the session's binding was kept: {again:?}");
+}
+
+// traces: T19 keep "When the Builder's session leaves the roster, Tend stops its server"
+#[test]
+fn a_builder_that_leaves_with_its_server_already_stopped_runs_nothing() {
+    let b = bench();
+    b.started();
+    let stopped = Output { exit: Exit::Code(0), stdout: Bytes::new(), stderr: Bytes::new() };
+    b.garden.world().processes.script_args("ogidoc", ["stop"], Script::Ends(stopped));
+    assert!(matches!(b.call("ogidoc.stop", json!({})), Answer::Done(_)));
+    let before = b.garden.world().processes.ran().len();
+
+    block_on(b.garden.leave(&b.session));
+
+    assert_eq!(b.garden.world().processes.ran().len(), before, "a stopped server was stopped again");
+}
+
 #[test]
 fn a_server_that_stops_answering_reads_stopped_after_a_few_checks_and_the_page_says_so() {
     let b = bench();

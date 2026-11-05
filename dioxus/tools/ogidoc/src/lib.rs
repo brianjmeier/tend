@@ -248,6 +248,33 @@ impl Tool for OgidocTool {
             ran.map_or_else(Answer::Refused, Answer::Done)
         })
     }
+
+    fn ended<'a>(&'a self, cx: &'a Cx, session: &'a SessionId) -> BoxFuture<'a, ()> {
+        Box::pin(async move {
+            if matches!(self.0, Which::Stop) {
+                let_go(cx, session).await;
+            }
+        })
+    }
+}
+
+/// Once the session has left the roster: stops a server still running, withdraws a prompt left
+/// waiting and forgets what was kept for the session. Its ask and its monitor ended with it.
+async fn let_go(cx: &Cx, session: &SessionId) {
+    let Some(held) = binding::load(cx.store(), session) else { return };
+    if held.standing == Standing::Running {
+        let ran = cx.world().processes.run(ogidoc(cx, session, &held.checkout, vec!["stop".to_owned(), held.name.clone()])).await;
+        if !ran.succeeded() {
+            tracing::warn!(session = %session, plan = %held.name, "Ogidoc did not stop the server of a session that ended");
+        }
+    }
+    let turns = Turns::in_home(cx.world().files.as_ref(), &home_of(cx, session));
+    if let Ok(Some(turn)) = turns.latest().await
+        && turn.waits()
+    {
+        let _ = turns.withdraw(&turn.key).await;
+    }
+    let _ = binding::forget(cx.store(), session);
 }
 
 /// The session calling, which acts on its own Ogidoc session only.

@@ -59,7 +59,25 @@ fn the_builder_picks_databases_and_tunnels_whatever_any_setting_says_and_declare
         assert!(picked.contains(&tool), "{tool}");
     }
     assert!(!scarf.code_only);
-    assert!(scarf.skills.is_empty(), "the fixing skill is the Fixer's");
+    let skills: Vec<&str> = scarf.skills.iter().map(|skill| skill.name.as_str()).collect();
+    assert_eq!(skills, ["ogidoc"], "the fixing skill is the Fixer's");
+}
+
+// traces: S8 keep "The Builder picks every Ogidoc tool and the `ogidoc` skill"
+#[test]
+fn the_builder_picks_every_ogidoc_tool_and_its_skill_names_only_tools_it_picks() {
+    let scarf = scarf_builder::scarf();
+    let ogidoc: Vec<_> = tool_ogidoc::toolset().tools.iter().map(|tool| tool.id()).collect();
+
+    assert_eq!(ogidoc.len(), 10);
+    assert!(ogidoc.iter().all(|tool| scarf.tools.contains(tool)), "{ogidoc:?}");
+    let skill = scarf.skills.iter().find(|skill| skill.name.as_str() == "ogidoc").expect("the ogidoc skill");
+    assert!(skill.body.starts_with("---\nname: ogidoc\ndescription: "), "{}", skill.body);
+    for tool in &ogidoc {
+        assert!(skill.body.contains(&format!("`{tool}`")), "the skill never names {tool}");
+    }
+    let named = skill.body.split('`').skip(1).step_by(2).filter(|word| word.starts_with("ogidoc."));
+    assert!(named.into_iter().all(|word| ogidoc.iter().any(|tool| tool.as_str() == word)));
 }
 
 // traces: S8 not "revise requests"

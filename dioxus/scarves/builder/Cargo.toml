@@ -17,3 +17,4 @@ pr.workspace = true
 push.workspace = true
 tool-databases.workspace = true
 tool-tunnels.workspace = true
+tool-ogidoc.workspace = true

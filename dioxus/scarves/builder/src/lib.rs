@@ -2,12 +2,12 @@
 //! self-review findings, which the Reviewer hands it by role (T3's `pr::brief::findings`). What a PR
 //! owes after that (review findings, red CI, a conflict) is the Fixer's, which the Lander hands it.
 
-use tend_sdk::wire::TemplateId;
+use tend_sdk::wire::{Skill, SkillName, TemplateId};
 use tend_sdk::{Control, Scarf, ScarfId, SettingDecl, SettingId, ToolId, Value};
 
 /// TS's PR workers' own writes (`stations/prs/writes.ts:13` edit, attach; `lib/merge-rules.ts`
 /// rules and their proofs; `squash`) are the Builder's here; the Reviewer and Scout write none.
-const TOOLS: [ToolId; 45] = [
+const TOOLS: [ToolId; 55] = [
     ToolId::from_static("plan.rows"),
     ToolId::from_static("pr.view"),
     ToolId::from_static("pr.diff"),
@@ -53,7 +53,50 @@ const TOOLS: [ToolId; 45] = [
     ToolId::from_static("proxied.search"),
     ToolId::from_static("proxied.describe"),
     ToolId::from_static("proxied.call"),
+    ToolId::from_static("ogidoc.start"),
+    ToolId::from_static("ogidoc.stop"),
+    ToolId::from_static("ogidoc.sync"),
+    ToolId::from_static("ogidoc.reply"),
+    ToolId::from_static("ogidoc.hand"),
+    ToolId::from_static("ogidoc.undo"),
+    ToolId::from_static("ogidoc.finish"),
+    ToolId::from_static("ogidoc.choose"),
+    ToolId::from_static("ogidoc.settle"),
+    ToolId::from_static("ogidoc.comment"),
 ];
+
+/// How a Builder runs Ogidoc on its own board, from T19's tools.
+const OGIDOC: &str = "---
+name: ogidoc
+description: Run Ogidoc on your own board: the person and you take turns on one pseudocode plan, drawn as a page on your card region. Use when the person asks to plan something in Ogidoc, or to start, stop or check an Ogidoc session.
+---
+
+Ogidoc keeps a plan, `<name>.plan`, in your checkout, and the person and you take turns on it. Its
+page is drawn on your board's card region for you; you never draw it yourself.
+
+Start: `ogidoc.start` runs Ogidoc in your checkout. Give `name` for a new plan (or leave it out to
+open the plan that is there, else your checkout's folder name) and `plan` for a first plan in
+Ogidoc's pseudocode. A second start while one runs is refused; a start on a stopped session starts
+the same plan again. A follower keeps your page, your ask and your comment threads up to date: you
+never call `ogidoc.sync` yourself.
+
+Your turn: when the person hands Ogidoc a turn, its prompt comes to you as one message. Take the
+turn yourself in your checkout, then answer once with `ogidoc.reply`; Ogidoc checks it, commits the
+turn and redraws your page. One reply per prompt: end your turn after it.
+
+The person's turn: while it is theirs, one ask stands on your board; their answer to it hands the
+turn to you. When they say so in words instead, call `ogidoc.hand`.
+
+Their other moves, only when they ask: `ogidoc.undo` reverts the last turn; `ogidoc.choose` shows
+another option of a choice (counting from 1) and `ogidoc.settle` keeps the one shown;
+`ogidoc.finish` removes a built plan in one commit, its code staying; `ogidoc.comment` brings a
+comment they left on your page into Ogidoc, by the thread and element its message names, and
+Ogidoc's answers come back on their thread.
+
+Stop: `ogidoc.stop` stops the session and withdraws a prompt waiting on you; the plan, its commits
+and the page stay. If the server stops by itself you are woken once, and `ogidoc.start` brings it
+back. When your session ends, Tend stops its server.
+";
 
 pub fn scarf() -> Scarf {
     Scarf {
@@ -61,7 +104,7 @@ pub fn scarf() -> Scarf {
         code_only: false,
         tools: TOOLS.to_vec(),
         rules: Vec::new(),
-        skills: Vec::new(),
+        skills: vec![Skill { name: SkillName::from_static("ogidoc"), body: OGIDOC.to_owned() }],
         settings: vec![SettingDecl {
             id: SettingId::from_static("builder.repository"),
             label: "The repository each Builder works in, in a worktree of its own".to_owned(),

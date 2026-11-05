@@ -61,6 +61,14 @@ pub fn put(store: &dyn Store, session: &SessionId, binding: &Binding) -> Result<
     store.put(&key(session), value).map_err(closed)
 }
 
+/// Forgets what was kept for the session.
+///
+/// # Errors
+/// When the store no longer takes writes.
+pub fn forget(store: &dyn Store, session: &SessionId) -> Result<(), Refusal> {
+    store.remove(&key(session)).map_err(closed)
+}
+
 /// Changes the session's binding as it stands now, with no other write between, and answers what
 /// `f` answered; none when the session holds no binding.
 ///

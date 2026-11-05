@@ -10,8 +10,8 @@ use tool_verdicts::{Decision, Decisions};
 
 const REGION: RegionId = RegionId::from_static("decisions");
 const DECIDE: ToolId = ToolId::from_static("safety.decide");
-/// Each press names its act and its decision in its action, as a code Tendy's press carries no
-/// input of its own: `save.dec-…`, `discard.dec-…`, `revoke.dec-…`.
+/// Each press names its act and its decision in its action: `save.dec-…`, `discard.dec-…`,
+/// `revoke.dec-…`.
 const ACTS: [&str; 3] = ["save", "discard", "revoke"];
 
 /// The act and the decision a press of `action` asks for, if it is one of this region's.

@@ -43,6 +43,7 @@ const OUTAGE: &str = "outage";
 const NO_REVIEWER: &str = "Tell the person: in Settings, make `models.agents` name a program this machine has and is signed in to.";
 const CODE_TENDY: &str = "A code Tendy is Tend running its rules: the shared rules do not deny this call, and no model is asked.";
 const PERSON: &str = "The person pressed this themselves.";
+const MONITOR: &str = "A monitor is repeating a check the gate judged when it was added: the shared rules do not deny this call, and no model is asked.";
 /// Programs that run text they are handed, so the line that names them is not read plainly.
 const RUNS_TEXT: [&str; 14] = ["eval", "exec", "source", ".", "bash", "sh", "zsh", "dash", "ksh", "fish", "env", "command", "xargs", "sudo"];
 /// Programs that run the words after them: their bare flags, flags that take a value, and the
@@ -339,6 +340,7 @@ async fn judged(cx: &Cx, call: &GatedCall) -> Result<Judged, Refusal> {
         _ if line == Line::Unread => Judged::Review { claim: Some(Claim::Unread) },
         (Tier::Allow, _) => Judged::Settle(Settle::Allow { reason: classified.reason, words: None }),
         (Tier::Check, _) if matches!(call.caller.who, tend_sdk::Hand::Tendy(_)) => Judged::Settle(Settle::Allow { reason: CODE_TENDY.to_owned(), words: None }),
+        (Tier::Check, _) if matches!(call.made_by, tend_sdk::MadeBy::Monitor(_)) => Judged::Settle(Settle::Allow { reason: MONITOR.to_owned(), words: None }),
         (Tier::Check, _) if call.caller.who == tend_sdk::Hand::Person => Judged::Settle(Settle::Allow { reason: PERSON.to_owned(), words: None }),
         (Tier::Check, _) => Judged::Review { claim: None },
     })

@@ -2448,7 +2448,7 @@ pub fn toolset() -> Toolset;   // toolset ogidoc; tools ogidoc.start { name?, pl
 
 - `tools/ogidoc` · depends on C5
 - Owner: K12 · reviewed by K10
-- Used by: S8 `builder`, once R2's catalog lists the toolset (a scarf picking a tool no toolset has stops the registry)
+- Used by: S8 `builder`, which picks all ten tools and the `ogidoc` skill
 - Adapters and fakes: `tend_sdk::testing::Garden` over a fake Ogidoc server (`FakeHttp`), the `ogidoc` command in `FakeProcesses` and the bridge's turn files in `MemFiles`; the bridge script itself under a real `sh`.
 - Ports: `examples/stations/brian/stations/workers/ogidoc/` (b03e2bd795, c632b7dd12; R-469's station before it, e74ed3aaa0)
 - Must keep: `ogidoc.start` runs `ogidoc --detach --port 0 --agent-cmd <bridge>` in the caller's own checkout and draws the plan on the caller's own board, as the caller; a second start while one runs is refused, and a new plan never overwrites one in the checkout.
@@ -2456,6 +2456,7 @@ pub fn toolset() -> Toolset;   // toolset ogidoc; tools ogidoc.start { name?, pl
 - Test: A waiting prompt reaches the Builder once, as one message; its reply goes to the bridge once and a second reply is refused.
 - Must keep: The person's turn holds one ask, withdrawn once the Builder's turn starts; answering it is how the person hands the turn over.
 - Must keep: Stopping withdraws a waiting prompt and stops the server; a late reply is refused `Gone`.
+- Must keep: When the Builder's session leaves the roster, Tend stops its server (`Tool::ended`, run once by D3): a server still running is stopped, a prompt left waiting is withdrawn and what the toolset kept for the session is forgotten; a server already stopped runs nothing.
 - Must keep: Only a session calls the Ogidoc tools, and only for its own Ogidoc session.
 - Must keep: Every word Ogidoc gives is escaped on the page.
 - Must not migrate: Ogidoc's event stream (`World::http` answers whole bodies and a tool holds nothing between calls, so each check reads `/api/state`); the person's in-place edits of a page (pages are scriptless; the person comments instead); presses on an agent's board, which no daemon verb runs yet
@@ -2528,7 +2529,7 @@ pub fn scarf() -> Scarf;   // code-only; picks hours, github, pr (verbs, owes, g
 The Builder agent scarf (Workers ported): writing the change and its PR, and acting on its self-review findings, the ADR push held for the person. What a PR owes after that is the Fixer's (S21).
 
 ```rust
-pub fn scarf() -> Scarf;   // agent scarf; picks pr, database, releaseDatabase, tunnels, push, messages; declares `builder.repository` (text, unset), the repository each Builder's worktree checks out
+pub fn scarf() -> Scarf;   // agent scarf; picks pr, database, releaseDatabase, tunnels, push, messages, ogidoc; the skill `ogidoc`; declares `builder.repository` (text, unset), the repository each Builder's worktree checks out
 ```
 
 - `scarves/builder` · depends on C5, T3, T8, T10, T13, T15
@@ -2537,6 +2538,7 @@ pub fn scarf() -> Scarf;   // agent scarf; picks pr, database, releaseDatabase, 
 - Ports: `stations/workers/station.ts:829` · rows dec-workers, fix-errands
 - Must keep: Self-review findings come to the Builder: the Reviewer's held findings reach the Builder role, an ADR push held for the person's `Push it.`
 - Must keep: The PR workers' own writes in TS (`prs/writes.ts:13` edit and attach, `lib/merge-rules.ts` rules and their proofs, `squash`) are the Builder's picks: `pr.edit`, `pr.attach`, `pr.merge_rules`, `pr.rule_met`, `squash`; an `after:` rule it sets holds only its own PR (aa5d442f5).
+- Must keep: The Builder picks every Ogidoc tool and the `ogidoc` skill, which names each of them and no tool the Builder does not pick (T19; the skill is written from T19's tools, since TS kept none for the Rust station).
 - Must not migrate: Workers' `pantry`/`tunnels` switches; revise requests
 
 #### S21 `fixer` · scarf · S · wave 3
@@ -2650,6 +2652,7 @@ pub fn scarf() -> Scarf;   // code-only; picks safety-rules, verdicts, hours; ru
 - Must keep: What the reviewer reads keeps the call apart from what each session was told: the call's line or input sits in a fenced block no header line can appear inside, and an allow that rests on a person's or an ancestor's word must cite it, checked by code against the conversation, never a plain allow.
 - Must keep: Off working hours a Slack send, or a schedule whose `post_at` falls off hours, is refused naming the `slack_schedule_message` and `post_at` that are allowed; a schedule with no `post_at` is refused; Brian's override in the session's own typed words, found and cited by its reviewer, lets it through (50a040594).
 - Must keep: During an outage each session refused hears it once, and each hears once when a reviewer starts again, with the outage's window (0361502bb).
+- Must keep: A monitor's repeat check the shared rules leave to judgment is allowed in code (`MadeBy::Monitor`): the gate judged that check as its author's when the monitor was added, so a repeat starts no reviewer and asks no model; the rules' deny stands, and off-hours still holds what it holds (Brian, 2026-11-05: "yes to both").
 - Must keep: A code Tendy's call the shared rules leave to judgment is allowed in code: it passes admission and the gate as every call does, the rules' deny stands, no reviewer starts and no model is asked, since a code Tendy is Tend running its rules and never calls a model (README). It requests no reviewers, as only Brian's words in a session name them. A call in any other hand with no session has no reviewer and fails closed.
 - Must keep: The person's own press skips the reviewer (Brian, 2026-11-04: "yes"; run sheet 9g (d)): a call the rules leave to judgment whose hand is `Hand::Person` is allowed in code, the rules' deny still refusing it, because the reviewer exists to judge an agent's call against the person's words, and a press is the person's words; it is also only an action and input the board drew (`gardens.press`, served to the person's app credential alone), and Safety never asks the person. Agents, Tend and every other hand still go to the reviewer or fail closed (`edge_from_K10`).
 - Must keep: Safety never asks the person. A call is settled by the rules or by the reviewer agent, and the agent moves on (Brian, 2026-10-31: "2 no, we never ask me, that's the setup. So I can never be a blocker. Fixed rules or the agent always decide and the agents moves on just like Safety works no on the TS version. But I agree that git config should be a deny that does not go through the agent.").
