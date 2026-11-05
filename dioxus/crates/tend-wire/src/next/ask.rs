@@ -17,6 +17,13 @@ pub struct Ask {
     pub answer_by: At,
 }
 
+impl Ask {
+    /// An ask the person answers by picking among its questions' options.
+    pub fn choice(id: AskId, from: Asker, context: String, questions: Vec<Question>, wait: Wait, raised_at: At, answer_by: At) -> Ask {
+        Ask { id, from, context, questions, wait, raised_at, answer_by }
+    }
+}
+
 /// Who asks: an agent's session or a code Tendy. Its ask is its own: it shows on its board and in
 /// Home's asks, and the answer comes back to it. The person, Tend and another machine ask nothing.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
