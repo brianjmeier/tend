@@ -794,6 +794,7 @@ async fn composed(w: &World, install: &Install, prepared: Prepared, writer: Arc<
     let monitors = Arc::new(Monitors::new(records.clone(), tools.clone(), mail.clone(), writer.clone(), automations.subscribe(), w.clone()));
     let code_tendies = Arc::new(OnceLock::new());
     let started_workflows = Arc::new(OnceLock::new());
+    let served_by = Arc::new(OnceLock::new());
     let verbs = Arc::new(ComposedVerbs {
         judging: parts.judging.clone(),
         joined: joined.clone(),
@@ -812,6 +813,7 @@ async fn composed(w: &World, install: &Install, prepared: Prepared, writer: Arc<
         links: links.clone(),
         desk: desk.clone(),
         workflows: started_workflows.clone(),
+        runtime: served_by.clone(),
         w: w.clone(),
     });
     let as_port: Arc<dyn tend_sdk::Verbs> = verbs.clone();
@@ -819,6 +821,7 @@ async fn composed(w: &World, install: &Install, prepared: Prepared, writer: Arc<
     let ports =
         Ports { admit: Arc::new(admit), judge: gate.clone(), sessions: records.clone(), repo: parts.repo, verbs: verbs.clone(), words: sessions.clone() };
     let runtime = Runtime::new(w.clone(), ToolTable::new(parts.toolsets), rules, ports, writer.clone());
+    served_by.get_or_init(|| runtime.downgrade());
     let asked = runtime.checker();
     checker.0.get_or_init(|| Arc::downgrade(&asked));
     let chosen = settings.clone();
@@ -1701,6 +1704,9 @@ struct ComposedVerbs {
     /// D33's runs a session starts with a tool, set once they are composed over the runtime these
     /// verbs serve, and held weakly as `tendies` is.
     workflows: Arc<OnceLock<Weak<runs::Started>>>,
+    /// The runtime these verbs serve, set once it is composed and held weakly as `tendies` is: what
+    /// a garden's plan shows is read through it.
+    runtime: Arc<OnceLock<tend_runtime::WeakRuntime>>,
     w: World,
 }
 
@@ -1906,6 +1912,33 @@ impl ComposedVerbs {
             }
             tend_sdk::GardensCall::EndMet { garden, why } => gardens.met(&garden, why, caller, at).await,
             tend_sdk::GardensCall::Note { garden, kind, text } => gardens.note(&garden, kind, text, caller, at).await,
+            tend_sdk::GardensCall::Read { garden } => self.garden_read(gardens, caller, &garden),
+        }
+    }
+
+    /// `g` as its board shows it, with the plan it keeps and every session working in it, for a hand
+    /// that may read it (`Roster::reads`): Home's reads every garden, any other only its own.
+    fn garden_read(&self, gardens: &Gardens, caller: &Caller, g: &GardenId) -> Answer {
+        if !Roster::reads(&caller.garden, g) {
+            let why = format!("{} reads only its own garden; {g} is Home's to read", caller.garden);
+            return Answer::Refused(Refusal { kind: RefusalKind::Denied, why });
+        }
+        let all = gardens.list();
+        let Some(garden) = all.iter().find(|garden| garden.id == *g).cloned() else {
+            let closest = next::closest(g.as_str(), all.iter().map(|garden| garden.id.as_str()));
+            return Answer::Refused(Refusal { kind: RefusalKind::Unknown { closest }, why: format!("no garden is called {g}") });
+        };
+        let plan = self.runtime.get().and_then(tend_runtime::WeakRuntime::upgrade).and_then(|runtime| catalog::plan_of(&runtime, g, &garden.scarves));
+        let roster = self.joined.local();
+        let sessions: Vec<Value> = roster
+            .entries
+            .iter()
+            .filter(|entry| entry.garden == *g)
+            .map(|entry| serde_json::json!({ "id": entry.id, "callsign": entry.callsign, "scarf": entry.scarf, "state": entry.state }))
+            .collect();
+        match serde_json::to_value(next::Garden { plan, ..garden }) {
+            Ok(garden) => Answer::Done(Done::new("garden", garden).with("sessions", sessions)),
+            Err(error) => Answer::Refused(Refusal { kind: RefusalKind::Invalid, why: error.to_string() }),
         }
     }
 
@@ -2480,6 +2513,7 @@ mod tests {
                 links: watch::channel(BTreeMap::new()).1,
                 desk: desk.clone(),
                 workflows: Arc::new(OnceLock::new()),
+                runtime: Arc::new(OnceLock::new()),
                 w,
             };
             Composed { _dir: dir, fake, parts, state, records, sessions, settings, desk, verbs }
@@ -3129,13 +3163,18 @@ mod tests {
         Verb::Session(SessionCall::Transcript { session: session.into(), page: TranscriptPage::Recent })
     }
 
+    /// A session spawned in `garden`.
+    async fn spawn_in(r2: &Composed, garden: &str, name: &str) -> SessionId {
+        SessionId::parse(r2.sessions.spawn_in(GardenId::parse(garden).unwrap(), r2.input(name)).await.unwrap().id).unwrap()
+    }
+
     // traces: C5 keep "`Cx::session` is a session's alone"
     #[tokio::test]
     async fn a_session_reads_the_boards_and_conversations_of_those_in_its_garden_and_no_one_elses() {
         let r2 = Composed::new().await;
-        let (mine, beside) = (r2.spawn("mine").await, r2.spawn("beside").await);
-        let far = SessionId::parse(r2.sessions.spawn_in(GardenId::from_static("billing"), r2.input("far")).await.unwrap().id).unwrap();
-        let me = r2.caller(Hand::Session(mine.clone()));
+        let (mine, beside) = (spawn_in(&r2, "billing", "mine").await, spawn_in(&r2, "billing", "beside").await);
+        let far = r2.spawn("far").await;
+        let me = Caller { garden: GardenId::from_static("billing"), ..r2.caller(Hand::Session(mine.clone())) };
 
         let board = r2.verbs.act(&me, board_of(&beside)).await;
         let page = r2.verbs.act(&me, page_of(&beside)).await;
@@ -3150,6 +3189,55 @@ mod tests {
         assert_eq!(refused_as(&other_board), Some(&RefusalKind::Denied), "another garden's board was read: {other_board:?}");
         assert_eq!(refused_as(&other_page), Some(&RefusalKind::Denied), "another garden's conversation was read: {other_page:?}");
         assert!(matches!(refused_as(&none), Some(RefusalKind::Unknown { .. })), "a session no one holds: {none:?}");
+    }
+
+    // traces: T17 keep "Home's Tendy reads the work of every garden"
+    #[tokio::test]
+    async fn homes_tendy_reads_the_boards_and_conversations_of_every_garden_and_lists_them_as_its_peers() {
+        let r2 = Composed::new().await;
+        let home = r2.spawn("home").await;
+        let far = spawn_in(&r2, "billing", "far").await;
+        let me = r2.caller(Hand::Session(home.clone()));
+
+        let board = r2.verbs.act(&me, board_of(&far)).await;
+        let page = r2.verbs.act(&me, page_of(&far)).await;
+        let roster = r2.verbs.joined.local();
+
+        assert!(matches!(&board, Answer::Done(done) if done.fields().contains_key("board")), "another garden's board was not read: {board:?}");
+        assert!(matches!(&page, Answer::Done(done) if done.fields()["page"].get("items").is_some()), "{page:?}");
+        assert_eq!(roster.peers(&home).iter().map(|peer| &peer.id).collect::<Vec<_>>(), [&far], "Home's peers are every garden's sessions");
+        assert!(roster.peers(&far).is_empty(), "a session in billing has no peer in Home");
+    }
+
+    // traces: D20 keep "Home's Tendy reads any garden as its board shows it"
+    #[tokio::test]
+    async fn homes_tendy_reads_a_garden_with_its_plan_notes_and_sessions_and_a_garden_reads_only_itself() {
+        let r2 = Composed::new().await;
+        let gardens = r2.verbs.gardens.as_ref().unwrap();
+        let new = tend_gardens::NewGarden {
+            name: "Billing".to_owned(),
+            goal: "Invoices go out".to_owned(),
+            end_condition: None,
+            scarves: vec![ScarfId::from_static("builder")],
+            roles: BTreeMap::new(),
+        };
+        assert!(matches!(gardens.create(new).await, Answer::Done(_)));
+        let worker = spawn_in(&r2, "billing", "worker").await;
+        let home = r2.caller(Hand::Session(r2.spawn("home").await));
+        let inside = Caller { garden: GardenId::from_static("billing"), ..r2.caller(Hand::Session(worker.clone())) };
+        let read = |garden: &str| Verb::Gardens(tend_sdk::GardensCall::Read { garden: GardenId::parse(garden).unwrap() });
+
+        let from_home = r2.verbs.act(&home, read("billing")).await;
+        let own = r2.verbs.act(&inside, read("billing")).await;
+        let above = r2.verbs.act(&inside, read("errands")).await;
+        let none = r2.verbs.act(&home, read("billng")).await;
+
+        let Answer::Done(done) = from_home else { panic!("Home could not read billing: {from_home:?}") };
+        assert_eq!(done.fields()["garden"]["goal"], json!("Invoices go out"));
+        assert_eq!(done.fields()["sessions"][0]["id"], json!(worker));
+        assert!(matches!(own, Answer::Done(_)), "a garden reads itself: {own:?}");
+        assert_eq!(refused_as(&above), Some(&RefusalKind::Denied), "{above:?}");
+        assert!(matches!(refused_as(&none), Some(RefusalKind::Unknown { closest }) if closest.contains(&"billing".to_owned())), "{none:?}");
     }
 
     // traces: D21 keep "An agent reading a board hears who is looking at it"

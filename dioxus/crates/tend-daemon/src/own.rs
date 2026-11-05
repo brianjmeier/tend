@@ -7,7 +7,7 @@ use std::path::Path;
 use tend_diagnostics::{Filer, Report};
 use tend_files::RelPath;
 use tend_sdk::wire::closest;
-use tend_sdk::{Answer, Caller, Done, Hand, SessionCall, SessionId, SessionLookup, SessionRef, TranscriptPage};
+use tend_sdk::{Answer, Caller, Done, Hand, Roster, SessionCall, SessionId, SessionLookup, SessionRef, TranscriptPage};
 use tend_wire::r#gen::types::{SessionsTranscriptInput, SessionsTranscriptInputRead};
 use tend_wire::next::{Refusal, RefusalKind, Subject, WorkflowRun};
 
@@ -82,12 +82,13 @@ impl ComposedVerbs {
         Ok(Done::new("page", page))
     }
 
-    /// The session `r` names, when `session`'s garden holds it: itself or one `Roster::peers` lists.
+    /// The session `r` names, when the caller may read it (`Roster::reads`): itself or one
+    /// `Roster::peers` lists.
     fn beside(&self, caller: &Caller, session: &SessionId, r: &SessionRef) -> Result<SessionId, Refusal> {
         let Some(entry) = self.joined.find(r) else {
             return Err(self.no_peer(session, r));
         };
-        match entry.garden == caller.garden {
+        match Roster::reads(&caller.garden, &entry.garden) {
             true => Ok(entry.id),
             false => Err(Refusal {
                 kind: RefusalKind::Denied,

@@ -182,6 +182,11 @@ impl Joined {
         }
     }
 
+    /// The sessions this machine hosts now.
+    pub(crate) fn local(&self) -> Arc<Roster> {
+        self.here.watch().borrow().clone()
+    }
+
     /// Every garden that lives on a linked machine, each naming it.
     pub(crate) fn far_gardens(&self) -> Vec<Garden> {
         let held = lock(&self.gardens);

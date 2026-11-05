@@ -55,7 +55,27 @@ pub struct Runtime {
     inner: Arc<host::Inner>,
 }
 
+/// A runtime held without keeping it alive, for an owner the runtime itself holds.
+#[derive(Clone)]
+pub struct WeakRuntime {
+    inner: std::sync::Weak<host::Inner>,
+}
+
+impl WeakRuntime {
+    /// The runtime, while it runs.
+    #[must_use]
+    pub fn upgrade(&self) -> Option<Runtime> {
+        self.inner.upgrade().map(|inner| Runtime { inner })
+    }
+}
+
 impl Runtime {
+    /// This runtime, held weakly.
+    #[must_use]
+    pub fn downgrade(&self) -> WeakRuntime {
+        WeakRuntime { inner: Arc::downgrade(&self.inner) }
+    }
+
     /// `writer` keeps every toolset's and scarf's store.
     pub fn new(w: World, tools: ToolTable, rules: RuleTable, ports: Ports, writer: Arc<tend_state::Writer>) -> Runtime {
         Runtime { inner: Arc::new(host::Inner::new(w, tools, rules, ports, writer)) }

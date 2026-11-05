@@ -68,10 +68,17 @@ impl Roster {
         ids.into_iter().filter_map(|id| self.get(id)).collect()
     }
 
-    /// The sessions beside `of`, itself left out: those in its garden, whose work it may read.
+    /// The sessions beside `of`, itself left out: those whose work it may read (`reads`).
     pub fn peers(&self, of: &SessionId) -> Vec<&RosterEntry> {
         let Some(own) = self.get(of) else { return Vec::new() };
-        self.entries.iter().filter(|entry| entry.id != *of && entry.garden == own.garden).collect()
+        self.entries.iter().filter(|entry| entry.id != *of && Roster::reads(&own.garden, &entry.garden)).collect()
+    }
+
+    /// Whether a hand standing in `reader` may read the work done in `garden`: its own garden's, or
+    /// every garden's from Home, which oversees them all.
+    #[must_use]
+    pub fn reads(reader: &GardenId, garden: &GardenId) -> bool {
+        reader == garden || *reader == crate::wire::HOME
     }
 
     /// Every session below `root`: its children, theirs, and so on, each once, even where a bad row
@@ -481,6 +488,8 @@ pub enum GardensCall {
     EndMet { garden: GardenId, why: String },
     /// Keeps a note on a garden's board.
     Note { garden: GardenId, kind: NoteKind, text: String },
+    /// Reads a garden as its board shows it: what it is for, its plan, its notes and who works in it.
+    Read { garden: GardenId },
 }
 
 /// What a garden's Tendy saves from its own board into the person's library, or reads of it.

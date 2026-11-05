@@ -1797,6 +1797,7 @@ pub struct Gardens; impl Gardens { pub fn create(&self, g: NewGarden) -> Answer;
 - Must keep: Switching a garden's Safety setting carries every garden made inside it, at any depth, on its machine: the person is shown each first, `gardens.safety` refuses a list that is not the daemon's own and changes nothing then, and `settings.write` switches one garden alone, refusing a switch that would carry any.
 - Must keep: A garden takes the next free colour and keeps it, stored on its record: no two live gardens share one, an ended garden frees its own, and Home has none; past the palette's six a tile takes a hue of its own (Brian, 2026-11-02: "As long as colors are a way to identify gardens and scarfs this is fine.").
 - Must keep: Each agent scarf keeps a colour of its own, kept in the state document, so a scarf compiled in later takes a free one and moves no other; Home's and a code-only scarf take none, and no agent scarf ships without a sprite edition for its colour.
+- Must keep: Home's Tendy reads any garden as its board shows it (`GardensCall::Read`): its goal, end, notes, the plan it keeps and the sessions working in it; a hand in another garden reads only its own, refused `Denied`.
 - Must not migrate: Hand-off routing kept in an agent's brief or memory; a standing refusal repeated on every press when a hand-off's holder is gone (64ba05134, UPK-229)
 
 #### D21 `boards` · core · M · wave 3
@@ -2367,6 +2368,7 @@ pub fn toolset() -> Toolset;   // toolset session; tools monitors.add { when, wa
 - Must keep: Every agent Tendy holds the monitors, whatever its scarf picks, as the daemon adds them to each agent scarf (Brian, 2026-10-28: "I agree that monitors and clones, should be there."); a code Tendy owns none (D24). Beyond them the Scout only reads its peers, and the Spec writer and the Safety reviewer pick none of these, as their cards keep them narrow.
 - Must keep: `monitors.add` adds a monitor as the calling session; `wake` is `me` or a session's id or callsign.
 - Must keep: `peers.list` answers the caller and the live sessions in its garden; a garden stands in for TS's refs, which this version does not have.
+- Must keep: Home's Tendy reads the work of every garden: from Home, `peers.list` lists every live session and `board.read` and `peers.transcript` read any of them, while a session in any other garden reads only its own garden's (run sheet "Peers"; `03` "Home's Tendy can read the plan and boards").
 - Must keep: each read and each give goes through `Cx::session` as the calling session, so the daemon's owners decide it.
 - Must keep: A session files a report through `reports.file`, which the Builder, Reviewer, Scout and Home scarves pick.
 - Must keep: `session.compact { keep }` asks D5 to compact the calling session once its turn ends; an empty note or one past 4096 characters is refused and asks nothing. The Builder picks it (TS's Workers `compactMe`, R-467).
