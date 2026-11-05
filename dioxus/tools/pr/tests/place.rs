@@ -53,6 +53,15 @@ fn moving_a_repository_to_another_garden_places_each_of_its_prs_there_anew() {
     assert_eq!(block_on(pr::place(&cx, "o/r", &HERE, &[1, 2], &[])), Ok(vec![1, 2]));
 }
 
+#[test]
+fn a_helper_reads_the_prs_placed_in_the_garden_above_its_planters_own() {
+    let garden = garden();
+    block_on(pr::place(&agent(&garden), "o/r", &HERE, &[1], &[])).unwrap();
+    let helper = garden.wear_helper(&"builder".parse().unwrap(), &"s-planter".parse().unwrap()).unwrap();
+
+    assert_eq!(block_on(pr::placed(&helper, "o/r")), Ok(vec![1]));
+}
+
 // traces: T3 not "KI-5 (UPK-64): a verb that forgot scoping"
 #[test]
 fn placing_or_reading_the_placements_of_a_repository_tend_does_not_manage_is_denied() {

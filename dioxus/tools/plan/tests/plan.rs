@@ -180,6 +180,21 @@ fn a_tendy_starts_work_only_in_a_column_on_auto() {
     assert!(garden.record().starts.is_empty());
 }
 
+// traces: T6 keep "A helper works the plan of the garden above it, and a step stands in the plan's garden"
+#[test]
+fn a_helper_works_the_plan_of_the_garden_above_and_the_step_it_starts_stands_there() {
+    let garden = garden();
+    let planter = "s-planter".parse().unwrap();
+    let helper = garden.wear_helper(&scarf("lander"), &planter).unwrap();
+
+    let step = started(&block_on(start(&helper, &cell("THE-1", "build"), &scarf("builder"), &Brief::new("Build THE-1."))));
+
+    let held = block_on(board(&wear(&garden, "plan"), "garden/plan")).unwrap().held;
+    assert_eq!(held.iter().map(|held| held.holder.clone()).collect::<Vec<_>>(), [Hand::Session(step.parse().unwrap())], "the garden's plan holds it");
+    let entry = garden.roster().roster().get(&step.parse().unwrap()).cloned().unwrap();
+    assert_eq!(entry.garden.as_str(), "garden", "the step stands in the plan's garden, not the helper's planter's");
+}
+
 #[test]
 fn the_grid_shows_each_holder_and_how_each_cell_settled() {
     let garden = garden();

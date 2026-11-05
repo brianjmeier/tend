@@ -637,11 +637,13 @@ fn place(cx: &Cx, rulings: &Rulings, input: Value) -> Result<Done, Answer> {
     Ok(Done::new("placed", json!(new)))
 }
 
-/// The PRs of a repository placed in the caller's garden.
+/// The PRs of a repository placed in the garden the caller works in, so a helper reads its
+/// planter's garden's.
 fn placed(cx: &Cx, rulings: &Rulings, input: Value) -> Result<Done, Answer> {
     let PlacedIn { repo } = parse("pr.placed", input)?;
     repository(rulings, &repo)?;
-    let prs = placement(cx, &repo).filter(|kept| kept.garden == cx.caller().garden).map(|kept| kept.prs).unwrap_or_default();
+    let worked = cx.garden_worked();
+    let prs = placement(cx, &repo).filter(|kept| kept.garden == worked).map(|kept| kept.prs).unwrap_or_default();
     Ok(Done::new("placed", json!(prs)))
 }
 

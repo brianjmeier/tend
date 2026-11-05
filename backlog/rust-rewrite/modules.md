@@ -2180,6 +2180,7 @@ pub async fn claim(cx: &Cx, cell: &CellRef) -> Result<Held, Answer>;   pub async
 - Must keep: Settled assignments and receipts are indexed by route once per revision; a board read touches only its own route (b92424153, UPK-212).
 - Must keep: A start records its holder in the same step as the spawn, even when the pass is cancelled after the spawn; recording the same holder twice is a no-op; a live session already named for the cell is adopted, never a second one started (UPK-179).
 - Must keep: Only a cell's holder, the person or Tend settles it; another session's `plan.settle` is refused `Denied` with who holds the cell.
+- Must keep: A helper works the plan of the garden above it, and a step stands in the plan's garden: the plan a caller works is the garden it works in (`Cx::garden_worked`), climbing past sessions' own gardens alone and never to Home from elsewhere, with its settings read through that same garden, and a step's holder starts there through `Cx::start_in`, whoever presses Start.
 - Must keep: Each column names the scarf its work starts in (the setting, beside its Auto switch); an agent's `plan.start` on an Auto column starts that scarf and no other, and only the person picks a different one.
 - Test: A hand-off whose holder is gone starts a new holder or revives an archived one, never a standing refusal (64ba05134).
 - Must not migrate: KI-15: parks counted as give-ups; `isBusy`/`isNotClaimedByAnother` for our own agents; a spawn whose holder record a cancelled pass never wrote (UPK-179)

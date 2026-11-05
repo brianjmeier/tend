@@ -8,7 +8,9 @@ use pr::PrRef;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tend_sdk::wire::NoteKind;
-use tend_sdk::{Answer, At, BoxFuture, Brief, Condition, Cx, Done, GardensCall, Hand, Refusal, RefusalKind, ScarfId, Schema, SessionId, Tool, ToolId, Waits};
+use tend_sdk::{
+    Answer, At, BoxFuture, Brief, Condition, Cx, Done, GardenId, GardensCall, Hand, Refusal, RefusalKind, ScarfId, Schema, SessionId, Tool, ToolId, Waits,
+};
 
 use crate::{CellRef, Column, Held, Settle, columns_id, route_id, steps_id};
 
@@ -151,9 +153,17 @@ fn refused(kind: RefusalKind, why: String) -> Answer {
     Answer::Refused(Refusal { kind, why })
 }
 
+/// The garden whose plan the caller works: the one it works in, so a helper standing in its
+/// planter's own garden works its planter's garden's plan, and no caller another garden's. Its
+/// settings come from the same garden: a session's own garden keeps none, so a helper's reads
+/// climb past it to this one first.
+fn garden(cx: &Cx) -> GardenId {
+    cx.garden_worked()
+}
+
 /// A route is its garden's: gardens that leave the route's setting alone keep apart boards.
 fn key(cx: &Cx, route: &str) -> String {
-    format!("route:{}/{route}", cx.caller().garden)
+    format!("route:{}/{route}", garden(cx))
 }
 
 pub(crate) fn read(cx: &Cx, route: &str) -> Board {
@@ -359,7 +369,7 @@ async fn noted(cx: &Cx, answer: Answer) -> Answer {
     if let Answer::Refused(Refusal { kind: RefusalKind::Denied, why }) = &answer
         && matches!(cx.caller().who, Hand::Session(_) | Hand::Tendy(_))
     {
-        let call = GardensCall::Note { garden: cx.caller().garden.clone(), kind: NoteKind::RefusedBy("the plan".to_owned()), text: why.clone() };
+        let call = GardensCall::Note { garden: garden(cx), kind: NoteKind::RefusedBy("the plan".to_owned()), text: why.clone() };
         let _ = cx.gardens(call).await;
     }
     answer
@@ -377,7 +387,7 @@ async fn draft(cx: &Cx) -> Result<Answer, Answer> {
     };
     let route: String = cx.setting(&route_id()).map_err(Answer::Refused)?;
     let brief = Brief::new(format!("Draft the tickets for this garden's plan, then add each with plan.rows on the route {route}."));
-    Ok(cx.start(&column.scarf, brief).await)
+    Ok(cx.start_in(garden(cx), &column.scarf, brief).await)
 }
 
 /// The column as the person set it, if they did.
@@ -553,7 +563,7 @@ async fn start(cx: &Cx, cell: &CellRef, scarf: &ScarfId, brief: Brief) -> Result
         )),
         false => brief,
     };
-    let answer = cx.start(scarf, brief).await;
+    let answer = cx.start_in(garden(cx), scarf, brief).await;
     let session = answer.clone().into_done().ok().and_then(|done| done.fields().get("started")?.as_str()?.parse::<SessionId>().ok());
     change(cx, &cell.route, |board| {
         if let Some(found) = board.position(&cell.ticket, &cell.step).filter(|&found| board.held[found].starting) {
