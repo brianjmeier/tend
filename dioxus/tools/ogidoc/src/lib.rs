@@ -26,7 +26,7 @@ use tend_sdk::{
     ThreadId, Tool, ToolId, Toolset, ToolsetId, When,
 };
 
-pub use turns::{BRIDGE, FOLDER};
+pub use turns::BRIDGE;
 
 use crate::binding::{Binding, Link};
 use crate::page::Standing;
@@ -389,11 +389,10 @@ async fn start(cx: &Cx, session: &SessionId, input: StartInput) -> Result<Done, 
         let text = if plan.ends_with('\n') { plan.clone() } else { format!("{plan}\n") };
         files.write_atomic(&path, text.into_bytes().into()).await.map_err(|error| io_refusal(&format!("{name}.plan could not be written"), &error))?;
     }
-    let bridge = Turns::in_checkout(files, &checkout).bridge_command().await.map_err(|error| io_refusal("The bridge could not be written", &error))?;
+    let bridge = Turns::in_home(files, &home_of(cx, session)).bridge_command().await.map_err(|error| io_refusal("Ogidoc's home could not be made", &error))?;
     let mut args: Vec<String> = asked.into_iter().collect();
     args.extend(["--detach", "--port", "0", "--agent-cmd"].map(str::to_owned));
     args.push(bridge);
-    files.create_dir_all(&home_of(cx, session)).await.map_err(|error| io_refusal("Ogidoc's home could not be made", &error))?;
     let ran = cx.world().processes.run(ogidoc(cx, session, &checkout, args)).await;
     let said = format!("{}{}", String::from_utf8_lossy(&ran.stdout), String::from_utf8_lossy(&ran.stderr));
     if let Exit::NotStarted(why) = &ran.exit {
@@ -444,7 +443,7 @@ async fn follow(cx: &Cx, session: &SessionId) -> Result<Option<String>, Refusal>
 
 async fn stop(cx: &Cx, session: &SessionId) -> Result<Done, Refusal> {
     let held = held(cx, session)?;
-    let turns = Turns::in_checkout(cx.world().files.as_ref(), &held.checkout);
+    let turns = Turns::in_home(cx.world().files.as_ref(), &home_of(cx, session));
     let waiting = turns.latest().await.map_err(|error| io_refusal("The turns could not be read", &error))?.filter(Turn::waits);
     if let Some(turn) = &waiting {
         turns.withdraw(&turn.key).await.map_err(|error| io_refusal("The waiting prompt could not be withdrawn", &error))?;
@@ -620,8 +619,8 @@ fn handover(turn: &Turn, name: &str) -> String {
 }
 
 /// The newest prompt that waits and was never handed over, marked handed: at most one caller takes it.
-async fn take_prompt(cx: &Cx, session: &SessionId, held: &Binding) -> Result<Option<Turn>, Refusal> {
-    let turns = Turns::in_checkout(cx.world().files.as_ref(), &held.checkout);
+async fn take_prompt(cx: &Cx, session: &SessionId) -> Result<Option<Turn>, Refusal> {
+    let turns = Turns::in_home(cx.world().files.as_ref(), &home_of(cx, session));
     let Some(turn) = turns.latest().await.map_err(|error| io_refusal("The turns could not be read", &error))?.filter(Turn::waits) else { return Ok(None) };
     let key = turn.key.clone();
     let taken = binding::change(cx.store(), session, |binding| match binding.handed.as_deref() == Some(key.as_str()) {
@@ -636,7 +635,7 @@ async fn take_prompt(cx: &Cx, session: &SessionId, held: &Binding) -> Result<Opt
 
 /// Mails the Builder a prompt that waits for it, once.
 async fn hand_over(cx: &Cx, session: &SessionId, held: &Binding) -> Result<(), Refusal> {
-    let Some(turn) = take_prompt(cx, session, held).await? else { return Ok(()) };
+    let Some(turn) = take_prompt(cx, session).await? else { return Ok(()) };
     match cx.mail(session.clone(), handover(&turn, &held.name)).await {
         Answer::Refused(refused) => {
             let _ = binding::change(cx.store(), session, |binding| binding.handed = None);
@@ -651,7 +650,7 @@ async fn reply(cx: &Cx, session: &SessionId, words: &str) -> Result<Done, Refusa
     if words.trim().is_empty() {
         return Err(refusal(RefusalKind::Invalid, "Give the reply Ogidoc's prompt asks for; it cannot be empty."));
     }
-    let turns = Turns::in_checkout(cx.world().files.as_ref(), &held.checkout);
+    let turns = Turns::in_home(cx.world().files.as_ref(), &home_of(cx, session));
     let turn = turns
         .latest()
         .await
@@ -696,7 +695,7 @@ async fn hand(cx: &Cx, session: &SessionId) -> Result<Done, Refusal> {
     let world = cx.world();
     let until = world.clock.now() + HAND_WAIT;
     loop {
-        if let Some(turn) = take_prompt(cx, session, &held).await? {
+        if let Some(turn) = take_prompt(cx, session).await? {
             return Ok(Done::new("prompt", handover(&turn, &held.name)).with("turn", turn.number));
         }
         if world.clock.now() >= until {

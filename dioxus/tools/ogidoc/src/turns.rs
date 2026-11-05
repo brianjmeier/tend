@@ -1,8 +1,10 @@
 //! Ogidoc's `--agent-cmd` bridge and its turn files. Ogidoc runs the bridge once for each prompt,
 //! with the prompt on its standard input; the bridge writes it to `turn-N.prompt` and waits for
 //! `turn-N.reply`, which it prints as the agent's reply, or for `turn-N.withdrawn`,
-//! when it exits 1. It touches only files, in a folder of the Builder's checkout that git ignores, and is never a
-//! file itself: its words go in the command, so nothing the Builder writes changes what Ogidoc runs.
+//! when it exits 1. It runs as the daemon, so its turns live in the session's own Ogidoc home, never
+//! in the Builder's checkout, and the Builder answers only through `ogidoc.reply`. It writes no file
+//! by a name already taken and reads no reply that is a link. It is never a file itself: its words
+//! go in the command, so nothing the Builder writes changes what Ogidoc runs.
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -11,23 +13,26 @@ use tend_sdk::world::{Bytes, FileKind, Files};
 
 /// The bridge Ogidoc runs for each prompt, with the turns folder as its one argument.
 pub const BRIDGE: &str = r#"#!/bin/sh
+set -C
+umask 077
 dir="$1"
 ogidoc=$PPID
 mkdir -p "$dir" || exit 1
 n=$(( $(ls "$dir" | grep -c '\.prompt$') + 1 ))
 turn="$dir/turn-$n"
-cat > "$turn.prompt.part" && mv "$turn.prompt.part" "$turn.prompt" || exit 1
-trap 'touch "$turn.withdrawn"; exit 1' TERM INT HUP
+if [ -e "$turn.prompt" ] || [ -L "$turn.prompt" ]; then exit 1; fi
+part=$(mktemp "$dir/.turn-$n.XXXXXX") || exit 1
+cat >> "$part" && mv "$part" "$turn.prompt" || exit 1
+withdraw() { [ -L "$turn.withdrawn" ] || : >> "$turn.withdrawn"; exit 1; }
+trap withdraw TERM INT HUP
 while :; do
-  if [ -f "$turn.withdrawn" ]; then exit 1; fi
+  if [ -e "$turn.withdrawn" ] || [ -L "$turn.withdrawn" ]; then exit 1; fi
+  if [ -L "$turn.reply" ]; then exit 1; fi
   if [ -f "$turn.reply" ]; then cat "$turn.reply"; exit 0; fi
-  if ! kill -0 "$ogidoc" 2>/dev/null; then touch "$turn.withdrawn"; exit 1; fi
+  if ! kill -0 "$ogidoc" 2>/dev/null; then withdraw; fi
   sleep 0.2
 done
 "#;
-
-/// The folder in the checkout the turns live in.
-pub const FOLDER: &str = ".tend-ogidoc";
 
 /// One prompt Ogidoc gave the bridge: `turn-N`, its words, and whether it was answered or withdrawn.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -60,19 +65,20 @@ fn number_of(path: &Path) -> Option<u32> {
 }
 
 impl<'a> Turns<'a> {
-    pub fn in_checkout(files: &'a dyn Files, checkout: &Path) -> Turns<'a> {
-        Turns { files, folder: checkout.join(FOLDER) }
+    /// The turns of the Ogidoc that runs under `home`, the session's own.
+    pub fn in_home(files: &'a dyn Files, home: &Path) -> Turns<'a> {
+        Turns { files, folder: home.to_path_buf() }
     }
 
     fn turns(&self) -> PathBuf {
         self.folder.join("turns")
     }
 
-    /// Refuses a folder or turns folder that is a link, which could lead into another checkout's turns.
+    /// Refuses a home or turns folder that is a link, which could lead into another session's turns.
     async fn confined(&self) -> io::Result<()> {
         for path in [self.folder.clone(), self.turns()] {
             if let FileKind::Symlink { .. } | FileKind::File | FileKind::Other = self.files.kind(&path).await? {
-                return Err(io::Error::new(io::ErrorKind::PermissionDenied, format!("{} is a link or a file, not a folder of this checkout", path.display())));
+                return Err(io::Error::new(io::ErrorKind::PermissionDenied, format!("{} is a link or a file, not this session's own folder", path.display())));
             }
         }
         Ok(())
@@ -85,7 +91,6 @@ impl<'a> Turns<'a> {
     pub async fn bridge_command(&self) -> io::Result<String> {
         self.confined().await?;
         self.files.create_dir_all(&self.turns()).await?;
-        self.files.write_atomic(&self.folder.join(".gitignore"), Bytes::from_static(b"*\n")).await?;
         Ok(format!("sh -c {} ogidoc-bridge {}", quoted(BRIDGE), quoted(&self.turns().display().to_string())))
     }
 

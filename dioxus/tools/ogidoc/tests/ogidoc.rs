@@ -28,6 +28,8 @@ const TOOLS: [&str; 10] = [
 ];
 const PORT: u16 = 4811;
 const CHECKOUT: &str = "/work/greet";
+/// The session's own Ogidoc home, with no `TMPDIR` in the bench's environment.
+const HOME: &str = "/tmp/tend-ogidoc/s-quiet";
 
 struct Bench {
     garden: Garden,
@@ -114,7 +116,7 @@ impl Bench {
     }
 
     fn turns(&self) -> PathBuf {
-        Path::new(CHECKOUT).join(tool_ogidoc::FOLDER).join("turns")
+        PathBuf::from(HOME).join("turns")
     }
 
     /// The bridge's part: Ogidoc ran it with `prompt` on its input.
@@ -168,12 +170,13 @@ fn start_runs_ogidoc_in_the_checkout_with_the_bridge_and_draws_the_plan_on_the_b
     assert_eq!(ran.len(), 1, "{ran:?}");
     assert_eq!((ran[0].program.as_path(), ran[0].cwd.as_path()), (Path::new("ogidoc"), Path::new(CHECKOUT)));
     let script = format!("'{}'", tool_ogidoc::BRIDGE.replace('\'', r"'\''"));
-    let bridge = format!("sh -c {script} ogidoc-bridge '{CHECKOUT}/.tend-ogidoc/turns'");
+    let bridge = format!("sh -c {script} ogidoc-bridge '{HOME}/turns'");
     assert_eq!(ran[0].args, ["--detach", "--port", "0", "--agent-cmd", bridge.as_str()]);
     assert!(ran[0].env.contains(&("PATH".to_owned(), "/usr/local/bin:/usr/bin:/bin".to_owned())), "{:?}", ran[0].env);
     assert!(!ran[0].env.iter().any(|(key, value)| key.contains("API_KEY") || value.contains("sk-secret")), "no key reaches Ogidoc: {:?}", ran[0].env);
     assert_eq!(b.file("../bridge.sh"), None, "the bridge is never a file the Builder could rewrite");
-    assert_eq!(b.file("../.gitignore").as_deref(), Some("*\n"), "git never commits the turns");
+    let in_checkout = block_on(b.garden.world().files.list(Path::new(CHECKOUT))).unwrap_or_default();
+    assert!(in_checkout.iter().all(|path| !path.to_string_lossy().contains("tend-ogidoc")), "the turns live outside the Builder's checkout: {in_checkout:?}");
     let page = b.last_page();
     assert!(page.contains("Your turn · turn 1"), "{page}");
     assert!(page.contains(r#"id="line-1">greet in the visitor's &lt;language&gt;</span>"#), "{page}");
@@ -477,8 +480,9 @@ fn ogidoc_runs_git_with_no_hook_global_config_or_home_of_the_daemons() {
 #[test]
 fn a_turns_folder_that_is_a_link_is_refused_so_no_session_reaches_anothers_turns() {
     let b = bench();
-    block_on(b.garden.world().files.create_dir_all(Path::new("/work/other/.tend-ogidoc/turns"))).unwrap();
-    b.garden.world().files.symlink(Path::new("/work/other/.tend-ogidoc"), Path::new(CHECKOUT).join(".tend-ogidoc")).unwrap();
+    block_on(b.garden.world().files.create_dir_all(Path::new("/tmp/tend-ogidoc/s-other/turns"))).unwrap();
+    block_on(b.garden.world().files.create_dir_all(Path::new(HOME))).unwrap();
+    b.garden.world().files.symlink(Path::new("/tmp/tend-ogidoc/s-other/turns"), Path::new(HOME).join("turns")).unwrap();
     b.opens();
 
     let answer = b.call("ogidoc.start", json!({}));
