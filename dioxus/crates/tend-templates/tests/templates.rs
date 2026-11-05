@@ -72,6 +72,24 @@ async fn a_written_template_is_listed_after_the_shipped_ones_and_survives_a_rest
     assert_eq!(listed[5], billing());
 }
 
+// traces: D14 keep "`templates.write` never says which garden a template came from"
+#[tokio::test]
+async fn a_write_drops_the_garden_it_says_a_template_came_from_and_keeps_the_one_a_save_gave_it() {
+    let fake = FakeWorld::new();
+    let templates = open(&fake.world).await;
+    let claimed = || Some(id("elsewhere"));
+    let saved = Template { id: id("saved"), from: Some(id("billing")), ..billing() };
+
+    let written = templates.write(Template { from: claimed(), ..billing() }, Hand::Person).await;
+    let kept = templates.save(saved.clone(), Hand::Session(id("s-mira"))).await;
+    let rewritten = templates.write(Template { from: claimed(), ..saved }, Hand::Person).await;
+
+    assert!([&written, &kept, &rewritten].iter().all(|answer| matches!(answer, Answer::Done(_))), "{written:?} {kept:?} {rewritten:?}");
+    let from = |name: &str| templates.list().into_iter().find(|template| template.id.as_str() == name).unwrap().from;
+    assert_eq!(from("billing"), None, "a write never says where a template came from");
+    assert_eq!(from("saved"), Some(id("billing")), "a write keeps the garden a Tendy's save gave it");
+}
+
 #[tokio::test]
 async fn an_agent_edits_a_shipped_template_in_its_place_through_the_same_write() {
     let fake = FakeWorld::new();

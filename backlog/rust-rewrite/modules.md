@@ -1677,6 +1677,7 @@ pub struct Templates; impl Templates { pub fn list(&self) -> Vec<Template>; pub 
 - Must keep: A setting id names its owner: a toolset or scarf declaring an id outside its own namespace (a `fence.` id above all) is refused and named at load, and two declarations of one id are refused, never settled by whichever loaded first, so no declaration takes over a fence or another owner's setting.
 - Must keep: A secret is read only through `secret()` by the toolset that declared it: `value` and every other read refuse a setting whose control is `Secret`, so no other path hands its text out.
 - Must keep: A region may show what a code Tendy draws in one of its regions (`Source::Tendy`), live by that Tendy's rules, on any board.
+- Must keep: `templates.write` never says which garden a template came from: the garden a write names is dropped and the one a Tendy's save gave the template stays, so only a save puts a template in the library's name of a garden (run sheet 9h; was `02`).
 - Must keep: A garden opens on the template the person's `gardens.start` names, and one that does not exist makes no garden; `templates.write` keeps the person's own, and the two reach no session or Tendy. A deleted garden's choice goes with it.
 
 #### D15 `worktrees` · core · M · wave 1

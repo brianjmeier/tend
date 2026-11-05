@@ -90,10 +90,16 @@ impl Templates {
         listed(&self.shipped, &doc)
     }
 
-    /// Keeps `t` as written by `by`, in place of the template with its id. A locked template refuses
-    /// every hand `Denied`; a template that locks itself, names one region twice or places one on no
-    /// grid cell is refused `Invalid`.
+    /// Keeps `t` as written by `by`, in place of the template with its id. The garden it came from is
+    /// never written: only a Tendy's save says it, and a write keeps what the template held. A locked
+    /// template refuses every hand `Denied`; a template that locks itself, names one region twice or
+    /// places one on no grid cell is refused `Invalid`.
     pub async fn write(&self, t: Template, by: Hand) -> Answer {
+        self.keep(Template { from: None, ..t }, by).await
+    }
+
+    /// Keeps `t` as `write` says; one that names no garden it came from keeps the one its id held.
+    async fn keep(&self, mut t: Template, by: Hand) -> Answer {
         let Some(key) = kept_key(&t.id) else {
             return refused(RefusalKind::Invalid, format!("{} cannot be kept under that id", t.id));
         };
@@ -107,11 +113,18 @@ impl Templates {
         let mut answer = Answer::Done(Done::new("template", id.as_str()));
         let committed = self
             .writer
-            .commit(|doc| match doc.put(key, Kept { template: t, by }) {
-                Ok(()) => Change::Write,
-                Err(error) => {
-                    answer = refused(RefusalKind::Invalid, format!("{id} could not be kept: {error}"));
-                    Change::Discard
+            .commit(|doc| {
+                if t.from.is_none()
+                    && let Ok(Some(held)) = doc.get::<Kept>(&key)
+                {
+                    t.from.clone_from(&held.template.from);
+                }
+                match doc.put(key, Kept { template: t, by }) {
+                    Ok(()) => Change::Write,
+                    Err(error) => {
+                        answer = refused(RefusalKind::Invalid, format!("{id} could not be kept: {error}"));
+                        Change::Discard
+                    }
                 }
             })
             .await;
@@ -123,12 +136,12 @@ impl Templates {
 
     /// Keeps `t`, which a garden's Tendy saved from its own board, in the person's library. An id any
     /// template has, shipped or written, is refused `Invalid`, so a save never replaces one; then as
-    /// `write`.
+    /// `write`, keeping the garden `t` says it came from.
     pub async fn save(&self, t: Template, by: Hand) -> Answer {
         if self.list().iter().any(|known| known.id == t.id) {
             return refused(RefusalKind::Invalid, format!("a template is already called {}: save it under another name", t.id));
         }
-        self.write(t, by).await
+        self.keep(t, by).await
     }
 
     /// Keeps `c` in the person's library; an id a component has is refused `Invalid`.
