@@ -197,6 +197,20 @@ fn a_code_tendy_row_opens_its_board_by_its_name() {
     assert!(page.tagged("button")[0].attr("onclick").is_some());
 }
 
+// traces: A8 keep "A garden's own code Tendy goes by the garden it tends on Home's Code Tendies, its rules beside it"
+#[test]
+fn a_gardens_own_code_tendy_goes_by_the_garden_it_tends_with_its_rules_beside_it() {
+    let mut data = Data::fixture();
+    let payments = data.gardens.iter().find(|garden| garden.name == "Payments").unwrap().id.clone();
+    data.code_tendies[0].garden = payments;
+
+    let page = common::render_with(code_tendies, (), data, BoardPath::home());
+
+    let rows: Vec<_> = page.with("data-tendy-row").iter().map(|row| row.tagged("button")[0].words()).collect();
+    assert_eq!(rows.last().map(String::as_str), Some("Payments Larder · 3 databases"), "Home's own Tendies come first: {rows:?}");
+    assert_eq!(rows[0], "Tunnels · devbox unreachable", "a Tendy standing in Home keeps its own name: {rows:?}");
+}
+
 fn standup(_: ()) -> Element {
     rsx! { ShowStandup {} }
 }

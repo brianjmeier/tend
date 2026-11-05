@@ -87,7 +87,7 @@ by step and don't deviate". Decisions: `README.md` (The story, Gardens all the w
       - [x] (1) The Lander's Fix these lost its typed input in the real daemon: `tendies.press` carries the input drawn for it (`TendyPress.input`), and the daemon runs only a press the Tendy's board drew, that action with that input (`reads::tendy_press`).
       - [x] (2) A garden whose rules change keeps its old code Tendy: as the daemon comes up, a code Tendy wearing rules its garden no longer runs ends for good (`Tendies::end`, its drawing forgotten) and the Tendy of its rules now starts (`catalog::tend_every`). No verb changes a garden's picks today, so a change reaches the daemon only through the state document, and it is read at boot.
       - [x] (3) The Upkeep garden carried a `no-rules` Tendy beside Upkeep's: a garden's rules are the code scarf it picks (`Gardens::rules`), so Upkeep's garden starts Upkeep's Tendy as it is made, and at boot any other code Tendy standing in a garden ends.
-      - [ ] (4) Home's Code Tendies list names the garden each tends.
+      - [x] (4) Home's Code Tendies list said "No rules" twice with no garden: a garden's own code Tendy goes by the garden it tends, its rules beside it ("Docs No rules · working"), after Home's own Tendies (drawn first in `design/system/14-code-tendy#code-row`; real window `/tmp/claude-step9j/shot-4-home-code-tendies.png`).
       - [ ] (5) A merge by another hand ends the resting sessions the Lander handed that PR to.
       - [ ] (6) A lower garden can only add rules (`03`).
       - [ ] (7) Gardens may show their gardens, by template; one source with the roster (`03`).

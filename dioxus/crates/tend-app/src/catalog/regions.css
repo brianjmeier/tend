@@ -877,6 +877,7 @@ button[data-scarf-name]:hover { text-decoration: underline; }
   cursor: pointer;
 }
 
+[data-rules],
 [data-state-line] { color: var(--color-muted); }
 [data-state-line][data-tone="you"] { color: var(--color-amber); }
 [data-state-line][data-tone="stall"] { color: var(--color-red); }

@@ -205,6 +205,10 @@
     flex: none;
   }
 
+  [data-tendy-row] > button > [data-rules] {
+    margin-right: auto;
+  }
+
   [data-state-line] {
     min-width: 0;
     color: var(--color-green);

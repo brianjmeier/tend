@@ -961,6 +961,7 @@ Home's garden cards, the code Tendies card, the stand-up, "N working", the healt
 - Adapters and fakes: Fixture data from C8.
 - Ports: `renderer/shell/new-station-request.ts:59` (replaced), `apps/cli/src/cli.ts` (`diagnose`) · rows drop-new-station, dec-spend (no cost shown)
 - Must keep: A Tendy whose program has no blocking hook shows "runs ungated" on its roster row (ruling A, F8).
+- Must keep: A garden's own code Tendy goes by the garden it tends on Home's Code Tendies, its rules beside it (`design/system/14-code-tendy#code-row`).
 - Must not migrate: A diagnose command
 
 #### A9 `asks` · core · L · wave 2
