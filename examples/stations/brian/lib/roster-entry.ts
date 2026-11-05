@@ -1,3 +1,4 @@
+import type { ProviderRetry } from "./provider-retry";
 import type { AgentLaunchPreview } from "tend";
 import type { ManagedRepository } from "./managed-workspaces";
 import type { WorkerResult } from "./worker-diagnostics";
@@ -127,6 +128,8 @@ export type RosterEntry = {
 	/** When the Worker's lane last came to rest, and its last words then; gone while it works. */
 	rested?: { at: string; said: string | null };
 	restedWork?: RestedWork;
+	/** The run of temporary provider failures Workers is retrying, kept across reloads. */
+	providerRetry?: ProviderRetry;
 	provisional?: boolean;
 	/** The tickets this Worker works, by id. */
 	tickets?: string[];

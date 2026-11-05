@@ -506,6 +506,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-351 — When tickets a Worker is building are squashed into another, Backlog tells the Worker and moves its work to the new ticket](upkeep/issues/351-squashed-tickets-carry-their-builder-to-the-new-ticket.md) | bug | done |
 | [UPK-352 — A Worker runs Ogidoc on its own board and takes the agent's turns itself; the separate Ogidoc station goes](upkeep/issues/352-ogidoc-runs-on-the-workers-board-and-the-worker-takes-its-turns.md) | bug | done |
 | [UPK-353 — The daemon names every main-thread hold over 50 ms and a test fails when a request family goes over; skill folders are checked once per launch](upkeep/issues/353-main-thread-holds-over-50ms-are-named-and-gated.md) | bug | done |
+| [UPK-354 — A Worker retries a temporary provider error for 10 minutes, then moves to another route for the same model, and every failure reaches its supervisor](upkeep/issues/354-a-worker-retries-a-temporary-provider-error-then-switches-route.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

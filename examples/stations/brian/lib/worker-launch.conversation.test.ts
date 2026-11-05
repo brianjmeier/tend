@@ -1,3 +1,4 @@
+import { NO_FALLBACKS } from "./provider-retry"
 import { memoryPendingPrograms } from "./pending-programs";
 import { stationIoFixture } from "../testing/station-io";
 import { expect, test } from "bun:test";
@@ -43,7 +44,7 @@ const fixture = (repositories: string[]) => {
 		spawn: async (input: unknown) => { spawned.push(input); return { id: `sess-${spawned.length}` }; },
 		draw: async () => undefined,
 	} } as unknown as WorkerTend;
-	const controller = () => createWorkerDelegation({ finishedPrs: "archive", checksRestedWork: false, releaseLeases: async () => {}, runnerFor: () => ({ run: async () => ({ exitCode: 1, stdout: "", stderr: "" }) }), pending: memoryPendingPrograms(), peerRosters: async () => [], monitors: async () => [], warn: () => {}, idleClones: "leave", peerEntries: async () => [],
+	const controller = () => createWorkerDelegation({ fallbacks: NO_FALLBACKS, finishedPrs: "archive", checksRestedWork: false, releaseLeases: async () => {}, runnerFor: () => ({ run: async () => ({ exitCode: 1, stdout: "", stderr: "" }) }), pending: memoryPendingPrograms(), peerRosters: async () => [], monitors: async () => [], warn: () => {}, idleClones: "leave", peerEntries: async () => [],
 		roster: roster as never,
 		cleanup: { intents: async () => [], mutate: async () => undefined } as never,
 		workspacesFor: workspacesFor as never,

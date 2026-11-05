@@ -80,10 +80,23 @@ const httpStatusIn = (message: string): number | undefined => {
 	const status = message.match(/\b([45]\d{2})\b/);
 	return status ? Number(status[1]) : undefined;
 };
+type FailureFacts = { httpStatus: number | undefined; message: string };
+const isServerStatus = (status: number | undefined): boolean => status !== undefined && status >= 500 && status <= 599;
+const TEMPORARY_FAILURES: readonly ((failure: FailureFacts) => boolean)[] = [
+	({ httpStatus }) => httpStatus === 429,
+	({ httpStatus }) => isServerStatus(httpStatus),
+	({ message }) => /ECONNRESET|ETIMEDOUT|fetch failed|socket hang up|overloaded/i.test(message),
+	({ message }) => /NotFoundError/.test(message) && /No fallback model group/i.test(message),
+	({ httpStatus, message }) => httpStatus === 404 && /model group/i.test(message),
+];
+const NEVER_TEMPORARY_STATUS: ReadonlySet<number> = new Set([400, 401, 403]);
+const isTemporary = (failure: FailureFacts): boolean =>
+	!BUDGET_EXHAUSTED.test(failure.message) &&
+	!(failure.httpStatus !== undefined && NEVER_TEMPORARY_STATUS.has(failure.httpStatus)) &&
+	TEMPORARY_FAILURES.some((matches) => matches(failure));
 const failedResult = (base: WorkerResult, message: string): WorkerResult => {
 	const httpStatus = httpStatusIn(message);
 	const budget = BUDGET_EXHAUSTED.test(message);
-	const retryable = !budget && (httpStatus === 429 || (httpStatus !== undefined && httpStatus >= 500));
 	return {
 		...base,
 		status: "failed",
@@ -91,7 +104,7 @@ const failedResult = (base: WorkerResult, message: string): WorkerResult => {
 		error: {
 			category: budget ? "budget" : categoryOfStatus(httpStatus),
 			message,
-			retryable,
+			retryable: isTemporary({ httpStatus, message }),
 			...(httpStatus === undefined ? {} : { httpStatus }),
 		},
 	};

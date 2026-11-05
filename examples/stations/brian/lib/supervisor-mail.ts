@@ -6,6 +6,7 @@ import { messageOf } from "./errors";
 import { goalTitle } from "./text";
 import { diagnosticText, finalMessageOf, interruptedByRestart, resultFromTranscript, type WorkerResult } from "./worker-diagnostics";
 import { isRetired } from "./worker-lifecycle";
+import { providerStepOf, RETRY_NOTE, RETRY_WINDOW_MS, switchedRouteLine, type Fallbacks, type ProviderRetry, type ProviderStep, type RetriesSpent } from "./provider-retry";
 import { flaggedOf, isWokenAt } from "./rested-work";
 import type { CheckMonitor, PrMonitor, TimerMonitor } from "./worker-monitors";
 import type { RosterEntry, WorkerRoster } from "./worker-roster";
@@ -22,7 +23,7 @@ type Stop = "rested" | "interrupted" | "archived" | "left" | "never-started";
 
 export const NEVER_STARTED_GRACE_MS = 5 * 60_000;
 
-type RestScan = {
+export type RestScan = {
 	stop: Stop;
 	slot: string;
 	sessionId: string;
@@ -35,6 +36,8 @@ type RestScan = {
 	finalMessage: string | null;
 	restedWith: string | null;
 	result?: WorkerResult;
+	retry?: ProviderRetry;
+	spent?: RetriesSpent;
 };
 type TranscriptRest = { result: WorkerResult; finalMessage: string | null; interrupted: boolean };
 type CompletionMail = RestScan & {
@@ -131,8 +134,11 @@ const isTheClaim = (entry: RosterEntry, claim: CompletionMail): boolean =>
 const isSuccessEnvelope = (claim: CompletionMail): boolean =>
 	claim.reported && claim.restedWith === null && claim.result?.status !== "failed" && claim.result?.status !== "cancelled";
 
-const restMessageOf = (claim: Pick<RestScan, "stop" | "finalMessage" | "restedWith">): string =>
-	createHash("sha256").update(JSON.stringify(claim.restedWith === null ? [claim.stop, claim.finalMessage] : [claim.stop, claim.finalMessage, claim.restedWith])).digest("hex").slice(0, 16);
+const failureOf = (claim: Pick<RestScan, "result" | "revision">): readonly unknown[] =>
+	hasFailed(claim.result) ? [claim.result.status, claim.result.summary, claim.revision] : [];
+
+const restMessageOf = (claim: Pick<RestScan, "stop" | "finalMessage" | "restedWith" | "result" | "revision">): string =>
+	createHash("sha256").update(JSON.stringify([claim.stop, claim.finalMessage, ...(claim.restedWith === null ? [] : [claim.restedWith]), ...failureOf(claim)])).digest("hex").slice(0, 16);
 
 const howItStopped = (stop: Stop, result: WorkerResult | undefined): string => {
 	if (stop === "interrupted") return "was interrupted by a daemon restart and has not resumed; send it mail to continue it";
@@ -147,6 +153,27 @@ const howItStopped = (stop: Stop, result: WorkerResult | undefined): string => {
 const hasFailed = (result: WorkerResult | undefined): result is WorkerResult =>
 	result?.status === "failed" || result?.status === "cancelled";
 
+const RETRY_MINUTES = RETRY_WINDOW_MS / 60_000;
+const RECOVERY_OF_FAILURE: Readonly<Record<string, string>> = {
+	"rate_limit:true": "The provider kept rate-limiting, not refusing the request. Wait, then mail the Worker to carry on, or move it to another model.",
+	"provider:true": "The provider kept failing, not the request. Mail the Worker to carry on once the provider answers again, or move it to another model.",
+	"authentication:false": "The provider refused the credentials. Fix the account or key before retrying; retrying as it is fails the same way.",
+	"invalid_request:false": "The provider refused the request as invalid. Correct the configuration before retrying.",
+	"budget:false": "The account's budget is spent. Raise the budget or move the Worker to another model before retrying.",
+	"provider:false": "The provider refused the request. Inspect the result and actions.workers.logs before retrying.",
+};
+const UNCLASSIFIED_RECOVERY = "Inspect the result and actions.workers.logs before retrying.";
+
+const retriedLine = (spent: RetriesSpent): string => {
+	const tried = `Tend retried for ${RETRY_MINUTES} minutes on each of ${spent.routes.join(", ")}.`;
+	return spent.hasFallbacks ? tried : `${tried} That model has no fallbacks in Workers settings (fallbacks).`;
+};
+
+const recoveryOf = (result: WorkerResult, spent: RetriesSpent | undefined): string => {
+	const recovery = RECOVERY_OF_FAILURE[`${result.error?.category ?? ""}:${String(result.error?.retryable ?? false)}`] ?? UNCLASSIFIED_RECOVERY;
+	return spent === undefined ? recovery : `${retriedLine(spent)} ${recovery}`;
+};
+
 const completionMailBody = (claim: CompletionMail): string => {
 	const body = stopMailBody(claim);
 	return claim.restedWith === null ? body : `Worker lane "${claim.title}" rested with ${claim.restedWith}.\n\n${body}`;
@@ -160,7 +187,7 @@ const stopMailBody = (claim: CompletionMail): string => {
 	}
 	const sentence = `${lane} ${howItStopped(claim.stop, claim.result)}. Completion claim ${claim.restNotifiedAt}.`;
 	if (!hasFailed(claim.result)) return sentence;
-	return `${sentence}\n\n${JSON.stringify({ workerId: claim.slot, sessionId: claim.sessionId, result: claim.result, diagnostics: "actions.workers.logs", recovery: "Inspect the result before retrying; invalid requests require a corrected configuration." })}`;
+	return `${sentence}\n\n${JSON.stringify({ workerId: claim.slot, sessionId: claim.sessionId, result: claim.result, ...(claim.spent === undefined ? {} : { routesTried: claim.spent.routes }), diagnostics: "actions.workers.logs", recovery: recoveryOf(claim.result, claim.spent) })}`;
 };
 
 const withoutRestCycle = (entry: RosterEntry): RosterEntry => {
@@ -168,14 +195,19 @@ const withoutRestCycle = (entry: RosterEntry): RosterEntry => {
 	return entry.result?.status === "cancelled" ? omit(remaining, "cancelRequestedAt") : remaining;
 };
 
+const isTemporaryFailure = (scan: RestScan): boolean =>
+	scan.stop === "rested" && scan.result?.status === "failed" && scan.result.error?.retryable === true;
+
 export const createSupervisorMail = ({
 	roster,
 	now,
 	monitors,
+	fallbacks,
 }: {
 	roster: WorkerRoster;
 	now: () => string;
 	monitors: () => Promise<readonly WaitingMonitor[]>;
+	fallbacks: Fallbacks;
 }) => {
 	const unstartedSince = new Map<string, number>();
 	let gone: ReadonlySet<string> = new Set();
@@ -318,6 +350,7 @@ export const createSupervisorMail = ({
 				previousRevision,
 				revision: mailbox.revision,
 				reported,
+				...(entry.providerRetry === undefined ? {} : { retry: entry.providerRetry }),
 			});
 		}
 		return scans;
@@ -516,6 +549,70 @@ export const createSupervisorMail = ({
 		}
 	};
 
+	const keepRetry = (scan: RestScan, retry: ProviderRetry | undefined): Promise<void> =>
+		roster.patch(scan.slot, (entry) => {
+			if (entry.sessionId !== scan.sessionId) return entry;
+			return retry === undefined ? omit(entry, "providerRetry") : { ...entry, providerRetry: retry };
+		});
 
-	return { mailLaunchFailures, mailLeavingFailures, scanRests, claimRests, mailCompletions };
+	const resume = (tend: WorkerTend, scan: RestScan, revision: number): Promise<unknown> =>
+		tend.sessions.send({ id: scan.sessionId, body: RETRY_NOTE, delivery: "steer", when: "now", tags: ["provider-retry"], requestId: `provider-retry-${scan.slot}-${revision}` });
+
+	const STEP_TAKEN: { [K in ProviderStep["kind"]]: (tend: WorkerTend, scan: RestScan, step: Extract<ProviderStep, { kind: K }>, revision: number) => Promise<RestScan | null> } = {
+		wait: async (_tend, scan, step) => {
+			await keepRetry(scan, step.retry);
+			return null;
+		},
+		resume: async (tend, scan, step, revision) => {
+			await resume(tend, scan, revision);
+			await keepRetry(scan, step.retry);
+			return null;
+		},
+		switch: async (tend, scan, step, revision) => {
+			await tend.sessions.configure({ id: scan.sessionId, setting: "model", value: step.to });
+			await tend.sessions.send({ id: scan.supervisor, body: switchedRouteLine(scan.title, step.from, step.to), delivery: "steer", when: "now", tags: ["route-switch"], requestId: `route-switch-${scan.slot}-${revision}` });
+			await resume(tend, scan, revision);
+			await keepRetry(scan, step.retry);
+			return null;
+		},
+		"give-up": async (_tend, scan, step) => {
+			await keepRetry(scan, undefined);
+			return { ...omit(scan, "retry"), spent: step.spent };
+		},
+	};
+
+	const takeStep = <K extends ProviderStep["kind"]>(tend: WorkerTend, scan: RestScan, step: Extract<ProviderStep, { kind: K }>, revision: number): Promise<RestScan | null> =>
+		(STEP_TAKEN[step.kind] as (tend: WorkerTend, scan: RestScan, step: Extract<ProviderStep, { kind: K }>, revision: number) => Promise<RestScan | null>)(tend, scan, step, revision);
+
+	/** Holds back a rest that ended on a temporary provider failure: the
+	 *  station retries the same session, then switches it to its next
+	 *  fallback route, and only once both are spent lets the rest through to
+	 *  its supervisor. Any other rest clears the run of failures. */
+	const retryProviderFailures = async (
+		tend: WorkerTend,
+		sessions: Seen,
+		scans: readonly RestScan[],
+	): Promise<{ scans: RestScan[]; failures: MailFailure[] }> => {
+		const released: RestScan[] = [];
+		const failures: MailFailure[] = [];
+		for (const scan of scans) {
+			const standing = scan.retry;
+			try {
+				if (!isTemporaryFailure(scan)) {
+					if (standing !== undefined) await keepRetry(scan, undefined);
+					released.push(omit(scan, "retry"));
+					continue;
+				}
+				const revision = sessions.get(scan.sessionId)?.conversation?.revision ?? 0;
+				const step = providerStepOf(standing, { at: Date.parse(now()), revision, route: scan.result?.model }, fallbacks);
+				const through = await takeStep(tend, scan, step, revision);
+				if (through !== null) released.push(through);
+			} catch (error) {
+				failures.push({ slot: scan.slot, message: `provider retry failed: ${messageOf(error)}` });
+			}
+		}
+		return { scans: released, failures };
+	};
+
+	return { mailLaunchFailures, mailLeavingFailures, scanRests, retryProviderFailures, claimRests, mailCompletions };
 };

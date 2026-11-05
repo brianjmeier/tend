@@ -60,6 +60,7 @@ export interface WorkerTend extends ManagedCommandHost {
 		identity: Renaming["identity"];
 		rename: Renaming["rename"];
 		transcript(input: { id: string }): Promise<WorkerTranscript>;
+		configure(input: { id: string; setting: string; value: string | null }): Promise<unknown>;
 		abort?(id: string): Promise<void>;
 		agentInfo?(input: { id: string; program?: string }): Promise<{
 			models: unknown; thinkingLevels: unknown;

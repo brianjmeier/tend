@@ -158,3 +158,23 @@ describe("a worker whose calls the Safety checker could not judge", () => {
 		expect(hasMetCheckerOutage(projected([asked("fix it"), said("PERMISSION_CHECKER_UNAVAILABLE, the checker is down")]))).toBe(false);
 	});
 });
+
+describe("a temporary provider failure", () => {
+	const errorOf = (message: string) => resultFromTranscript(projected([error(message)]), "2026-11-05T04:52:52Z", false).error;
+
+	test("a gateway's missing model-group route is temporary, though it reads as a 404", () => {
+		expect(errorOf("litellm.NotFoundError: NotFoundError: Fireworks_aiException - No fallback model group found for lookup_groups=fireworks/global/deepseek-v4-1-flash. Fallbacks=[]. Received Model Group=fireworks/global/deepseek-v4-1-flash")).toMatchObject({ category: "provider", retryable: true });
+		expect(errorOf("404: Received Model Group=fireworks/global/deepseek-v4-1-flash")).toMatchObject({ retryable: true, httpStatus: 404 });
+	});
+
+	test("network drops and an overloaded provider are temporary", () => {
+		for (const message of ["fetch failed", "read ECONNRESET", "connect ETIMEDOUT 10.0.0.1:443", "socket hang up", "The model is overloaded"]) expect(errorOf(message)).toMatchObject({ retryable: true });
+	});
+
+	test("a plain missing model, bad credentials and a spent budget are not", () => {
+		expect(errorOf("404: model not found")).toMatchObject({ retryable: false, httpStatus: 404 });
+		expect(errorOf("401: invalid api key, fetch failed")).toMatchObject({ category: "authentication", retryable: false });
+		expect(errorOf("400: bad request")).toMatchObject({ category: "invalid_request", retryable: false });
+		expect(errorOf('{"type":"budget_exceeded","message":"Budget has been exceeded"} overloaded')).toMatchObject({ category: "budget", retryable: false });
+	});
+});

@@ -217,7 +217,7 @@ Workers' skills, so a Worker switched from its Provider menu keeps them. The rep
 
 ## Settings
 
-Workers reads eight settings from `workers/settings.json` — a JSON object,
+Workers reads these settings from `workers/settings.json` — a JSON object,
 edited as well in **Settings › Stations**:
 
 - `machine` — `local`, or the host Workers run on. `local` means this machine
@@ -250,6 +250,13 @@ edited as well in **Settings › Stations**:
 - `tunnels` — whether Workers registers `requestTunnel` and `releaseTunnel`,
   the verbs a Worker uses to ask this Mac's Tunnels station to forward a
   devbox port. A switch, off by default; off means no such verb stands.
+- `fallbacks` — the routes a Worker moves to when its model's route keeps
+  failing with a temporary provider error, one line per route:
+  `litellm/fireworks/global/deepseek-v4-1-flash -> litellm/venice/us/deepseek-v4-1-flash`,
+  more routes after the arrow in order, separated by commas. A route reached by
+  fallback follows its own line, skipping routes already tried. Optional; a
+  model with no line has no fallback, and a line of any other shape refuses the
+  settings, naming this key.
 
 The shipped Workers carries `{"machine": "local", "repositories": []}` with
 both providers off: it runs on this machine as soon as the app opens. Add your
@@ -372,6 +379,24 @@ its sub-Worker `delegation`. Its own mail is tagged too — `rest-notice` and
 from the asks, `brief`, `handoff` and `left` from the workflows — and the
 recipient reads the tags on the header Tend writes, never in the body.
 
+A sub-Worker whose turn ends on a temporary provider error (`lib/provider-retry.ts`)
+is not mailed up at once. Workers resumes the same session, the same clone and
+edits, with a note that it is a retry, after 30 s, then 1, 2 and 4 minutes, then
+every 4 minutes. Ten minutes after the first failure in a row it moves the
+session to the next route for its model in the `fallbacks` setting (through
+`sessions.configure`), mails the supervisor one `route-switch` line naming the
+old and new route, resumes it and starts ten fresh minutes. A turn that ends
+any other way ends the run. Once no untried route is left the supervisor gets
+the failure mail naming every route tried; a model with no `fallbacks` line
+says so. The run (first failure, retries sent, routes tried) is kept in the
+roster entry's `providerRetry`, so a reload keeps it.
+
+Each failure mail carries `recovery` text for its kind of failure: a rate limit
+or a provider that kept failing says the request was fine and the station
+already retried, a refused credential says to fix the account, an invalid
+request says to correct the configuration, and a spent budget says to raise it
+or change model.
+
 A background Worker never stops unheard. Its supervisor, while on the
 board, gets a `rest-notice` when the Worker rests without reporting, fails,
 is interrupted by a daemon restart and has not resumed, is archived or
@@ -382,7 +407,10 @@ never "finished", which only a report earns. A Worker missing from Workers'
 own session list has left only when it is archived or Tend answers that its
 session is not found; otherwise it may be running elsewhere and nothing is
 sent. The stop and last message of each mailed rest are kept as a hash: a
-later rest that says the same thing is stamped without mailing again. A Worker resting while it waits is parked and sends nothing: on
+later rest that says the same thing is stamped without mailing again. A failed
+or cancelled rest adds its status, its summary and the supervisor's mailbox
+revision to that hash, so a new failure after the Worker was resumed is always
+mailed, while a rescan of the same rest never repeats. A Worker resting while it waits is parked and sends nothing: on
 a sub-Worker of its own not yet accounted for, or on a monitor that is
 enabled, unpaused and notifies. When the wait ends the Worker either wakes
 to its child's mail or its rest goes up as usual — a monitor that pauses
@@ -681,7 +709,10 @@ answer includes `workerId` (the durable slot); `inspect`, `logs`, `wait`,
 Lifecycle and outcome are separate. A background worker can be `returned`
 with `result.status: failed`. Terminal provider errors from the public
 conversation transcript are persisted with their message, category, HTTP
-status, retryability, model and thinking setting when available. They appear
+status, retryability, model and thinking setting when available. Retryable
+comes from one table in `worker-diagnostics.ts`: 429, 5xx, network drops and a
+gateway's missing model-group route are temporary; 400, 401, 403, a spent budget
+and any other 404 are not. They appear
 in supervisor mail and `inspect.lastError`. Old errors from earlier
 turns and failed tool calls do not mark a later successful turn failed.
 Unreported rests and unavailable diagnostics remain `unknown`.
@@ -716,7 +747,8 @@ Unreported rests and unavailable diagnostics remain `unknown`.
 
 Recovery controls are restricted to the user or the worker's direct supervisor.
 A supervisor cannot abort or retry another supervisor's child. These tools do
-not change provider routes or silently select fallback models.
+not change provider routes; only the station's own retry moves a Worker to a
+route named in `fallbacks`.
 
 Validation:
 

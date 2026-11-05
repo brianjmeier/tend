@@ -1,3 +1,4 @@
+import type { ProviderRetry } from "./provider-retry";
 import { decodeLaunchPreview } from "tend";
 import { exactKeys, isRecord, opt, renamedKey } from "./decode";
 import type { ManagedRepositories } from "./managed-workspaces";
@@ -285,6 +286,17 @@ const exactDone = (value: unknown): NonNullable<RosterEntry["done"]> => {
 	return { at: text(done.at), summary: text(done.summary), pr, inputRevision: inputRevision as number | null };
 };
 
+const exactProviderRetry = (value: unknown): ProviderRetry => {
+	const retry = exactly(value, ["since", "attempts", "routes", "retryAt", "revision"]);
+	return {
+		since: text(retry.since),
+		attempts: count(retry.attempts),
+		routes: Array.isArray(retry.routes) ? retry.routes.map(text) : shape(),
+		retryAt: retry.retryAt === null ? null : text(retry.retryAt),
+		revision: count(retry.revision),
+	};
+};
+
 const exactNamed = (value: unknown): NonNullable<RosterEntry["named"]> => {
 	const named = exactly(value, ["revision", "items", "at"], ["title", "policy", "ticket", "settled"]);
 	return {
@@ -341,6 +353,7 @@ const NESTED_FIELDS = [
 	"done",
 	"rested",
 	"restedWork",
+	"providerRetry",
 	"leaving",
 	"owed",
 	"answering",
@@ -392,6 +405,7 @@ export const exactEntry = (value: unknown, catalog: ManagedRepositories): Roster
 		...optional(record, "done", exactDone),
 		...optional(record, "rested", exactRested),
 		...optional(record, "restedWork", exactRestedWork),
+		...optional(record, "providerRetry", exactProviderRetry),
 		...optional(record, "leaving", exactLeaving),
 		...optional(record, "owed", (value) => (Array.isArray(value) ? value.map(exactOwed) : shape())),
 		...optional(record, "answering", (value) => (Array.isArray(value) ? value.map(exactAnswering) : shape())),

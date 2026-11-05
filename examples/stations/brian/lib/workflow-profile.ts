@@ -10,6 +10,7 @@ import { createExcerptNamer, createPiNamer, ticketFinder, type ConversationNamer
 import type { ManagedCommandRunner } from "./managed-command";
 import { repositoriesOf, type ManagedRepositories, type ManagedRepository } from "./managed-repositories";
 import { validModelRoute } from "./model-route";
+import { NO_FALLBACKS, type Fallbacks } from "./provider-retry";
 import { validNamespace } from "./private-state";
 import { GCLOUD_AUTH_EXTENSION_SOURCE } from "./gcloud-auth";
 import { inShell } from "./shell-agent";
@@ -38,6 +39,7 @@ export type WorkflowProfile = Readonly<{
 		cheap(runner: ManagedCommandRunner, prices: ModelPrices): CheapModel;
 		naming(cheap?: CheapModel): ConversationNamer;
 		guided: { model: string; thinkingLevel: string | null } | null;
+		fallbacks: Fallbacks;
 	};
 	repositories: {
 		default?: ManagedRepository;
@@ -117,6 +119,7 @@ const profileOf = (settings: WorkflowSettings, extensions: Readonly<Record<strin
 		models: {
 			resolve: (requested) => (requested === undefined ? undefined : validModelRoute(requested)),
 			guided: settings.guidedModel === undefined || settings.guidedModel.trim() === "" ? null : { model: settings.guidedModel, thinkingLevel: settings.guidedThinkingLevel ?? null },
+			fallbacks: settings.fallbacks ?? NO_FALLBACKS,
 			cheap: (runner, prices) => createCheapModel({ runner, prices, models: cheapModelsOf(settings) }),
 			naming: (cheap) => {
 				const tickets = ticketFinder(settings.ticketTeams ?? []);

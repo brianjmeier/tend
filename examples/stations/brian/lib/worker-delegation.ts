@@ -10,6 +10,7 @@ import { createLaneNaming } from "./lane-naming";
 import type { ManagedRepository, ManagedWorkspaces } from "./managed-workspaces";
 import { createModelCatalog } from "./model-catalog";
 import { createTalkBack } from "./talk-back";
+import type { Fallbacks } from "./provider-retry";
 import { createSupervisorMail, supervisorsAway, type MailFailure, type WaitingMonitor } from "./supervisor-mail";
 import type { Caveman } from "./caveman";
 import { createWorkerLaunches, ISOLATED_NAMESPACE, SHARED_NAMESPACE } from "./worker-launch";
@@ -74,6 +75,7 @@ export const createWorkerDelegation = ({
 	workersStationId = "workers",
 	actionStationIds,
 	releaseLeases,
+	fallbacks,
 }: {
 	pending: PendingPrograms;
 	peerRosters(): Promise<readonly RosterPeer[]>;
@@ -101,6 +103,8 @@ export const createWorkerDelegation = ({
 	monitors: () => Promise<readonly WaitingMonitor[]>;
 	warn: (line: string) => void;
 	releaseLeases(tend: WorkerTend, sessionId: string): Promise<void>;
+	/** The routes a Worker moves to, in order, when its model's route keeps failing. */
+	fallbacks: Fallbacks;
 }) => {
 	const admission = admissionOf(policy);
 	const lifecycle = createWorkerLifecycle<WorkerTend>({
@@ -113,7 +117,7 @@ export const createWorkerDelegation = ({
 		peerEntries,
 		idleClones,
 	});
-	const { mailLaunchFailures, mailLeavingFailures, scanRests, claimRests, mailCompletions } = createSupervisorMail({ roster, now, monitors });
+	const { mailLaunchFailures, mailLeavingFailures, scanRests, retryProviderFailures, claimRests, mailCompletions } = createSupervisorMail({ roster, now, monitors, fallbacks });
 	const restedWork = createRestedWork({ roster, catalog: policy.catalog, now });
 	const talkBack = createTalkBack({ roster, noun: "Worker" });
 	const { nameOneLane } = createLaneNaming({ roster, now, namerFor });
@@ -195,7 +199,8 @@ export const createWorkerDelegation = ({
 		const leavingFailures = await mailLeavingFailures(tend, sessions, repairedAtStart);
 		const restedWorkFailures = checksRestedWork ? await restedWork.pass(tend, runnerFor(tend), sessions, repairedAtStart) : [];
 		const scans = await scanRests(tend, sessions, checksRestedWork ? await roster.entries() : repairedAtStart, away);
-		const claimed = await claimRests(ctx, sessions, scans, away);
+		const retried = await retryProviderFailures(tend, sessions, scans);
+		const claimed = await claimRests(ctx, sessions, retried.scans, away);
 		const notificationFailures = await mailCompletions(tend, sessions, claimed, away);
 		const talkBackFailures = await talkBack.pass(tend, sessions, repairedAtStart, sessions);
 		const entries = await roster.entries();
@@ -205,6 +210,7 @@ export const createWorkerDelegation = ({
 			...report("Worker launch failure notifications failed", launchFailures),
 			...report("Worker leaving failure notifications failed", leavingFailures),
 			...report("Worker completion notifications failed", notificationFailures),
+			...report("Worker provider retries failed", retried.failures),
 			...report("Worker talk-back failed", talkBackFailures),
 			...(restedWorkFailures.length === 0 ? [] : [`Worker rested-work wake failed: ${restedWorkFailures.join("; ")}`]),
 		];

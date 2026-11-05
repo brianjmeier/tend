@@ -190,6 +190,7 @@ export const createProfileWorkers = (
 			namerFor: (tend) => profile.models.naming(profile.models.cheap(runnerFor(tend), stationPrices(tend, profile.state.stationId(namespace)))),
 			policy: admissionPolicyOf(profile, options.machine),
 			voice: profile.caveman,
+			fallbacks: profile.models.fallbacks,
 		}),
 	};
 };

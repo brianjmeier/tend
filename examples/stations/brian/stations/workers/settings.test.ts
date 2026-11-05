@@ -72,3 +72,13 @@ test("on a Tend that does not hear readOnly, Workers sets no readOnly at all", (
   const profile = createWorkersProfile(workersSettingsOf({ repositories: ["me/app"] }), stationIoFixture().io)
   expect(readsOf(createWorkersStation(profile, stationIoFixture().io, () => false, { actionFields: [] }).actions ?? {})).toEqual([])
 })
+
+test("fallback routes decode one line per route, a missing value means none, and a bad line refuses the settings naming the key", () => {
+  const settings = workersSettingsOf({ fallbacks: ["litellm/fireworks/global/deepseek-v4-1-flash -> litellm/venice/us/deepseek-v4-1-flash, litellm/modal/us/deepseek-v4-1-flash"] })
+  expect([...settings.fallbacks]).toEqual([["litellm/fireworks/global/deepseek-v4-1-flash", ["litellm/venice/us/deepseek-v4-1-flash", "litellm/modal/us/deepseek-v4-1-flash"]]])
+  expect(createWorkersProfile(settings, stationIoFixture().io).models.fallbacks.get("litellm/fireworks/global/deepseek-v4-1-flash")).toEqual(["litellm/venice/us/deepseek-v4-1-flash", "litellm/modal/us/deepseek-v4-1-flash"])
+  expect(workersSettingsOf({}).fallbacks.size).toBe(0)
+  expect(() => workersSettingsOf({ fallbacks: ["litellm/fireworks/global/deepseek-v4-1-flash"] })).toThrow('The setting "fallbacks" of "workers" has "litellm/fireworks/global/deepseek-v4-1-flash"')
+  expect(() => workersSettingsOf({ fallbacks: ["a/b -> c/d", "a/b -> e/f"] })).toThrow('The setting "fallbacks" of "workers"')
+  expect(() => workersSettingsOf({ fallbacks: ["a/b -> not a route"] })).toThrow('The setting "fallbacks" of "workers"')
+})

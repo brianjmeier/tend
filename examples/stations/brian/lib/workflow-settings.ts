@@ -1,3 +1,4 @@
+import type { Fallbacks } from "./provider-retry";
 import type { CavemanSettings } from "./caveman";
 import type { BatchSettings } from "./worker-batches";
 
@@ -21,6 +22,8 @@ export type WorkflowSettings = {
 	caveman?: CavemanSettings;
 	/** How many small tickets queue to one batch Worker, and how many batches one machine runs; unset, 5 and 2. */
 	batches?: BatchSettings;
+	/** The routes to move a Worker to, in order, when its model's route keeps failing; unset, none. */
+	fallbacks?: Fallbacks;
 };
 
 export const REPOSITORY_NOT_CONFIGURED =

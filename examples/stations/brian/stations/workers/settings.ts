@@ -1,6 +1,8 @@
 import { setting, settingsOf, SettingsRefusal, type SettingsOf } from "tend";
 
 import { BATCH_DEFAULTS, type BatchSettings } from "./lib/worker-batches";
+import { parseModelRoute } from "./lib/model-route";
+import type { Fallbacks } from "./lib/provider-retry";
 import { CAVEMAN_LEVELS, cavemanLevelOf, type CavemanLevel, type CavemanSettings } from "./lib/caveman";
 
 export const WORKERS_SETTINGS = {
@@ -19,9 +21,10 @@ export const WORKERS_SETTINGS = {
 	cavemanSubWorker: setting.text({ title: "Caveman voice of a sub-Worker: off, caveman or ultra", optional: true }),
 	batchSize: setting.text({ title: "Small tickets queued to one batch Worker (default 5)", optional: true }),
 	batchesPerMachine: setting.text({ title: "Batch Workers open at once on this machine (default 2)", optional: true }),
+	fallbacks: setting.list({ title: "Fallback routes, each: route -> route, route", default: [] }),
 };
 
-export type WorkersSettings = SettingsOf<typeof WORKERS_SETTINGS> & { caveman: CavemanSettings; batches: BatchSettings };
+export type WorkersSettings = Omit<SettingsOf<typeof WORKERS_SETTINGS>, "fallbacks"> & { caveman: CavemanSettings; batches: BatchSettings; fallbacks: Fallbacks };
 
 /** A count setting's number; a word that is no whole number above zero refuses the settings. */
 const countSettingOf = (key: keyof typeof WORKERS_SETTINGS, value: string | undefined, fallback: number): number => {
@@ -39,6 +42,22 @@ const cavemanSettingOf = (key: keyof typeof WORKERS_SETTINGS, value: string | un
 	throw new SettingsRefusal(`The setting "${key}" of "workers" is "${value}"; use one of ${CAVEMAN_LEVELS.join(", ")}.`, WORKERS_SETTINGS);
 };
 
+const FALLBACK_LINE = /^\s*(\S+)\s*->\s*(\S.*?)\s*$/;
+
+/** The fallback routes, one line per route: `route -> route, route`. A line of any other shape, or a route named twice, refuses the settings. */
+const fallbacksOf = (lines: readonly string[]): Fallbacks => {
+	const fallbacks = new Map<string, readonly string[]>();
+	for (const line of lines) {
+		const match = FALLBACK_LINE.exec(line);
+		const routes = match?.[2]?.split(",").map((route) => route.trim()) ?? [];
+		const from = match?.[1];
+		if (from === undefined || routes.some((route) => parseModelRoute(route) === undefined) || parseModelRoute(from) === undefined || fallbacks.has(from))
+			throw new SettingsRefusal(`The setting "fallbacks" of "workers" has "${line}"; write each line as one model route, ->, then the routes to try after it in order, separated by commas, each route once, e.g. litellm/fireworks/global/deepseek-v4-1-flash -> litellm/venice/us/deepseek-v4-1-flash.`, WORKERS_SETTINGS);
+		fallbacks.set(from, routes);
+	}
+	return fallbacks;
+};
+
 export const workersSettingsOf = (values: unknown): WorkersSettings => {
 	const settings = settingsOf(WORKERS_SETTINGS, values, "workers");
 	const caveman = {
@@ -50,5 +69,5 @@ export const workersSettingsOf = (values: unknown): WorkersSettings => {
 		size: countSettingOf("batchSize", settings.batchSize, BATCH_DEFAULTS.size),
 		perMachine: countSettingOf("batchesPerMachine", settings.batchesPerMachine, BATCH_DEFAULTS.perMachine),
 	};
-	return { ...settings, caveman, batches };
+	return { ...settings, caveman, batches, fallbacks: fallbacksOf(settings.fallbacks) };
 };
