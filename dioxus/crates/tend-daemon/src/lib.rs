@@ -666,7 +666,7 @@ impl Phases for Booting {
                 lock(&self.tasks).push(tokio::spawn(composed.diagnostics.clone().watch()));
                 let monitors = composed.monitors.revive().await;
                 if let Ok(gardens) = &composed.gardens {
-                    catalog::tend_every(&composed.tendies, gardens, &composed.here).await;
+                    catalog::tend_every(&composed.tendies, &composed.boards, gardens, &composed.here).await;
                 }
                 tracing::info!(monitors, "released");
                 for ask in composed.asks.here() {

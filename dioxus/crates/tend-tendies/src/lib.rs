@@ -235,6 +235,16 @@ impl Tendies {
         Answer::Done(Done::new("stopped", t.as_str()))
     }
 
+    /// Ends Tendy `t` for good, as a garden's end ends its Tendies: its rules hear nothing more, and
+    /// no later daemon brings it back. Answers whether it was here.
+    pub async fn end(&self, t: &TendyId) -> bool {
+        let ended = self.lock().remove(t).is_some();
+        if ended {
+            self.keep(t, |record| drop(record.remove(t))).await;
+        }
+        ended
+    }
+
     /// Ends every Tendy in `garden` for good: its rules hear nothing more, and no later daemon or
     /// garden of that name brings it back. Answers which ended.
     pub async fn end_garden(&self, garden: &GardenId) -> Vec<TendyId> {

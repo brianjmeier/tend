@@ -2,6 +2,7 @@
 //! the registry, the tool table and the rule table from. A new tool or scarf is listed here.
 
 use serde_json::json;
+use tend_boards::Boards;
 use tend_gardens::Gardens;
 use tend_runtime::Runtime;
 use tend_sdk::wire::{
@@ -73,6 +74,9 @@ pub(crate) fn pickable(scarf: &ScarfId) -> bool {
     ["builder", "fixer", "plan", "reviewer", "scout", "spec-writer"].contains(&scarf.as_str())
 }
 
+/// The code scarves a garden runs as its rules.
+const RULES: [&str; 2] = ["plan", "no-rules"];
+
 /// A garden's one code scarf: its rules (`plan`, which plans and lands) when it picks them, else the
 /// empty one (Brian, 2026-11-05: "1a").
 fn rules_of(picks: &[ScarfId]) -> ScarfId {
@@ -92,11 +96,30 @@ pub(crate) async fn tend(tendies: &Tendies, gardens: &Gardens, garden: &GardenId
     tendies.start(&rules_of(&gardens.picks(garden)?), garden, here).await.map(drop)
 }
 
-/// Starts the code Tendy of every garden here that has none yet, as the daemon comes up.
-pub(crate) async fn tend_every(tendies: &Tendies, gardens: &Gardens, here: &MachineId) {
+/// Ends for good each code Tendy in `garden` that wears rules the garden no longer runs.
+async fn retire(tendies: &Tendies, boards: &Boards, gardens: &Gardens, garden: &GardenId) -> Result<(), Refusal> {
+    if *garden == tend_gardens::HOME {
+        return Ok(());
+    }
+    let rules = rules_of(&gardens.picks(garden)?);
+    let stale = tendies.list().into_iter().filter(|tendy| tendy.garden == *garden && tendy.scarf != rules && RULES.contains(&tendy.scarf.as_str()));
+    for tendy in stale.collect::<Vec<_>>() {
+        tendies.end(&tendy.id).await;
+        boards.forget_tendy(&tendy.id).await;
+    }
+    Ok(())
+}
+
+/// Brings every garden here to one code Tendy of its rules now, as the daemon comes up: one that
+/// wears rules its garden no longer runs ends, and a garden with none starts its own.
+pub(crate) async fn tend_every(tendies: &Tendies, boards: &Boards, gardens: &Gardens, here: &MachineId) {
     for garden in gardens.list() {
-        if let Err(refusal) = tend(tendies, gardens, &garden.id, here).await {
-            tracing::warn!(garden = garden.id.as_str(), why = refusal.why, "a garden's code Tendy did not start");
+        let tended = match retire(tendies, boards, gardens, &garden.id).await {
+            Ok(()) => tend(tendies, gardens, &garden.id, here).await,
+            Err(refusal) => Err(refusal),
+        };
+        if let Err(refusal) = tended {
+            tracing::warn!(garden = garden.id.as_str(), why = refusal.why, "a garden's code Tendy does not wear its rules");
         }
     }
 }

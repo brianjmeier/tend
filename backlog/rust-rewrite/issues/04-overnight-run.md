@@ -85,7 +85,7 @@ by step and don't deviate". Decisions: `README.md` (The story, Gardens all the w
       Later: phone targets and signing keys ("12 later"). Asked back: Sync's options, what the Lander is.
 - [ ] 9j. What 9i left, in order, each its own push, then `03`'s two code-garden items:
       - [x] (1) The Lander's Fix these lost its typed input in the real daemon: `tendies.press` carries the input drawn for it (`TendyPress.input`), and the daemon runs only a press the Tendy's board drew, that action with that input (`reads::tendy_press`).
-      - [ ] (2) A garden whose rules change keeps its old code Tendy: swap it so it always wears the garden's current rules.
+      - [x] (2) A garden whose rules change keeps its old code Tendy: as the daemon comes up, a code Tendy wearing rules its garden no longer runs ends for good (`Tendies::end`, its drawing forgotten) and the Tendy of its rules now starts (`catalog::tend_every`). No verb changes a garden's picks today, so a change reaches the daemon only through the state document, and it is read at boot.
       - [ ] (3) The Upkeep garden carries a `no-rules` Tendy beside Upkeep's: one Tendy, of its own rules.
       - [ ] (4) Home's Code Tendies list names the garden each tends.
       - [ ] (5) A merge by another hand ends the resting sessions the Lander handed that PR to.

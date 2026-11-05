@@ -22,8 +22,8 @@ use tend_wire::r#gen::types::{
 };
 use tend_wire::r#gen::{gateway, memory, sessions};
 use tend_wire::next::{
-    Ask, AskId, AskOption, Asker, AsksList, CodeTendy, GardenId, Hand, MemoryConfigure, MemoryFloor, Question, ScarfId, SessionId, TendiesList, TendiesStart,
-    TendyStart, TendyState, Wait,
+    Ask, AskId, AskOption, Asker, AsksList, CodeTendy, GardenId, GardensCreate, Hand, MemoryConfigure, MemoryFloor, NewGarden, Question, ScarfId, SessionId,
+    TendiesList, TendiesStart, TendyStart, TendyState, Wait,
 };
 use tend_world::{Bytes, FakeWorld, Install, MachineId, World};
 
@@ -517,4 +517,60 @@ async fn a_resting_agents_new_scarf_reaches_it_once_with_what_wakes_it_after_a_h
     the_person_says_carry_on(&bed, id).await;
 
     said_first(&bed, "you wear the scout scarf now");
+}
+
+/// Which code Tendy stands in each garden but Home, by the scarf it wears.
+async fn tending(bed: &Bed) -> Vec<(String, String)> {
+    let listed = bed.person().await.call::<TendiesList>(&NoInput {}).await.unwrap();
+    let mut tending: Vec<(String, String)> =
+        listed.into_iter().filter(|tendy| tendy.garden.as_str() != "home").map(|tendy| (tendy.garden.to_string(), tendy.scarf.to_string())).collect();
+    tending.sort();
+    tending
+}
+
+/// `garden`'s picks rewritten on the state document while no daemon runs, as a later change of
+/// its rules leaves them.
+async fn repicked(bed: &Bed, garden: &str, picks: &[&str]) {
+    let (writer, _) = Writer::open(&bed.install.state_dir(), &bed.fake.world).await.unwrap();
+    let key = Key::parse(&format!("gardens/{garden}")).unwrap();
+    writer
+        .commit(|doc| {
+            let mut kept = (*doc.get::<Value>(&key).unwrap().unwrap()).clone();
+            kept["garden"]["scarves"] = json!(picks);
+            doc.put(key.clone(), kept).unwrap();
+            Change::Write
+        })
+        .await
+        .unwrap();
+}
+
+/// The code Tendies standing in `garden`, by the scarf each wears.
+async fn tending_in(bed: &Bed, garden: &str) -> Vec<String> {
+    tending(bed).await.into_iter().filter(|(stands, _)| stands == garden).map(|(_, scarf)| scarf).collect()
+}
+
+// traces: D20 keep "A garden whose rules change runs a code Tendy of its rules now, and the one of its old rules ends for good"
+#[tokio::test]
+async fn a_garden_whose_rules_changed_runs_a_code_tendy_of_its_new_rules_and_its_old_one_ends() {
+    let bed = Bed::new().await;
+    let first = bed.daemon().await;
+    let docs = NewGarden {
+        name: "Docs".to_owned(),
+        goal: String::new(),
+        end_condition: None,
+        scarves: vec![ScarfId::from_static("builder")],
+        roles: Default::default(),
+    };
+    bed.person().await.call::<GardensCreate>(&docs).await.unwrap();
+    assert_eq!(tending_in(&bed, "docs").await, ["no-rules"]);
+    first.run(futures::future::ready(())).await.unwrap();
+
+    repicked(&bed, "docs", &["builder", "plan"]).await;
+    let second = bed.daemon().await;
+    settle().await;
+    assert_eq!(tending_in(&bed, "docs").await, ["plan"], "the garden kept the Tendy of its old rules");
+
+    let _third = bed.restart(second).await;
+    settle().await;
+    assert_eq!(tending_in(&bed, "docs").await, ["plan"], "the Tendy of its old rules came back after a restart");
 }
