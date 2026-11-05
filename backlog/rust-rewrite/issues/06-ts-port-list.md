@@ -66,7 +66,7 @@ The commit list walks every commit and filters by committer date. A plain `git l
 | TS sha / case | What it fixes | Where it belongs in Rust | Test it needs |
 |---|---|---|---|
 | 3b0b8fe67b (R-450) | A Worker resting with work outside a PR (uncommitted files, unpushed commits, a branch with no PR) is woken once, then flagged. | scarves/builder: The Builder scarf's rule on a rest event: read its worktree once per rest, wake once, then ask the person | A Builder resting with an unpushed commit is woken once; resting again with it raises one ask; clearing the work withdraws it |
-| b03e2bd795,c632b7dd12 (R-480) | A Worker runs Ogidoc on its own board and takes the agent's turns itself; Finish takes that Worker. | scarves/builder (+ tools/board): No Ogidoc in Rust; the Builder scarf would start ogidoc with --agent-cmd and draw its plan on the agent's own board through tools/board | A Builder's ogidoc start draws the plan on its own board; a waiting turn reaches the Builder as one message and its reply commits the turn; a second reply is refused |
+| b03e2bd795,c632b7dd12 (R-480) · **open: not built in this run, as it is the biggest row (an HTTP and event-stream client for the ogidoc server, the file-only `--agent-cmd` bridge, pages drawn on the Builder's own garden board with edits read back, comment-to-thread links, and eight presses). The Builder wears no rules, so a code Tendy (the Lander or the plan) would run it, and its pages need a design board first** | A Worker runs Ogidoc on its own board and takes the agent's turns itself; Finish takes that Worker. | scarves/builder (+ tools/board): No Ogidoc in Rust; the Builder scarf would start ogidoc with --agent-cmd and draw its plan on the agent's own board through tools/board | A Builder's ogidoc start draws the plan on its own board; a waiting turn reaches the Builder as one message and its reply commits the turn; a second reply is refused |
 
 ### scarves/plan (2). Touches crates/tend-daemon: no
 
@@ -86,37 +86,37 @@ The commit list walks every commit and filters by committer date. A plain `git l
 
 | TS sha / case | What it fixes | Where it belongs in Rust | Test it needs |
 |---|---|---|---|
-| f146f7ca76 (R-340) | Pi's presence tells the agent that Tend's tools sit behind the codemode tool, not tool_code. | adapters/pi: adapters/pi launch presence (dioxus/adapters/pi/src/launch.rs) | A Pi launch test asserting the presence text names `codemode` and `describeNamespace("tend")` |
+| f146f7ca76 (R-340) · **moot: Rust registers Tend's MCP server with `exposure: "direct"` (dioxus/adapters/pi/src/launch.rs:118), so Tend's tools reach the model as `mcp__tend__*` tools, as its guidance says (launch.rs:71); nothing sits behind codemode, and naming codemode would send the agent the wrong way** | Pi's presence tells the agent that Tend's tools sit behind the codemode tool, not tool_code. | adapters/pi: adapters/pi launch presence (dioxus/adapters/pi/src/launch.rs) | A Pi launch test asserting the presence text names `codemode` and `describeNamespace("tend")` |
 
 ### crates/tend-asks (1). Touches crates/tend-daemon: no
 
 | TS sha / case | What it fixes | Where it belongs in Rust | Test it needs |
 |---|---|---|---|
-| 3ca18c1928 (R-431) | When the person's words reach a session holding open asks it raised, Tend names each ask so the asker can close it, and the overview shows each asker's state. | crates/tend-asks (+ crates/tend-turns for the line): tend-asks: on a PersonSaid turn event for an asker with open asks, add one line naming each ask id and how to withdraw it | A person's message to a session with an open ask delivers one Tend line naming that ask's id; a session with none gets no line |
+| 3ca18c1928 (R-431) · **present, which this list missed: 6d2e37037e (2026-11-02) names the asker's open asks in Tend's words after the person's (dioxus/crates/tend-daemon/src/asks.rs:112, `Asks::open_asks_line`, test `the_persons_words_to_a_session_name_each_open_ask_it_raised_so_it_can_withdraw_one_they_answer`). Open: the overview half, each asker's state on Home's asks, belongs to the app's asks region and its design board** | When the person's words reach a session holding open asks it raised, Tend names each ask so the asker can close it, and the overview shows each asker's state. | crates/tend-asks (+ crates/tend-turns for the line): tend-asks: on a PersonSaid turn event for an asker with open asks, add one line naming each ask id and how to withdraw it | A person's message to a session with an open ask delivers one Tend line naming that ask's id; a session with none gets no line |
 
 ### crates/tend-gate (1). Touches crates/tend-daemon: no
 
 | TS sha / case | What it fixes | Where it belongs in Rust | Test it needs |
 |---|---|---|---|
-| 62ff6ecc98 (R-452) | A read-only call the checker allows late runs and mails its answer, and late outcomes for one session collapse into one mail. | crates/tend-gate (+ crates/tend-runtime): tend-gate only grants a 3-minute late pass for a re-call (dioxus/crates/tend-gate/src/lib.rs:34); add the run-and-mail for reads and the one-minute collapse window | A late allow of a read runs it once and mails the answer; two late outcomes within the window reach the agent as one mail; a write still gets the re-call pass |
+| 62ff6ecc98 (R-452) · **ported 715f14b63c: reads are Tend tools whose `only_reads` is true; a program's own command keeps the re-call. Late writes are mailed nothing in Rust, so only late reads collapse** | A read-only call the checker allows late runs and mails its answer, and late outcomes for one session collapse into one mail. | crates/tend-gate (+ crates/tend-runtime): tend-gate only grants a 3-minute late pass for a re-call (dioxus/crates/tend-gate/src/lib.rs:34); add the run-and-mail for reads and the one-minute collapse window | A late allow of a read runs it once and mails the answer; two late outcomes within the window reach the agent as one mail; a write still gets the re-call pass |
 
 ### crates/tend-machines (1). Touches crates/tend-daemon: no
 
 | TS sha / case | What it fixes | Where it belongs in Rust | Test it needs |
 |---|---|---|---|
-| 462beb6772 (R-448) | On Linux each session's program runs in its own systemd memory scope, and heavy commands wait for memory. | crates/tend-machines (+ crates/tend-programs launch, crates/tend-gate for the heavy-command wait): Rust has a start-time memory floor (dioxus/crates/tend-machines/src/lib.rs:2) but no per-session MemoryHigh/MemoryMax scope and no memory line for heavy gated commands | A Linux launch with systemd --user wraps the program in a transient scope sized from the floor; an OOM in the scope tells that session once; without systemd the launch is unchanged |
+| 462beb6772 (R-448) · **open: the program launch lives in crates/tend-sessions and the composition (the daemon's own MemoryMin, the 10 s memory.events watch, the hook path where heavy commands would wait) in crates/tend-daemon, both outside this run; tend-machines alone would be an unwired scope builder** | On Linux each session's program runs in its own systemd memory scope, and heavy commands wait for memory. | crates/tend-machines (+ crates/tend-programs launch, crates/tend-gate for the heavy-command wait): Rust has a start-time memory floor (dioxus/crates/tend-machines/src/lib.rs:2) but no per-session MemoryHigh/MemoryMax scope and no memory line for heavy gated commands | A Linux launch with systemd --user wraps the program in a transient scope sized from the floor; an OOM in the scope tells that session once; without systemd the launch is unchanged |
 
 ### crates/tend-models (1). Touches crates/tend-daemon: no
 
 | TS sha / case | What it fixes | Where it belongs in Rust | Test it needs |
 |---|---|---|---|
-| e8f58e74f7 (R-352) | A ladder can serve every scarf no other ladder names, so new scarves keep a fallback. | crates/tend-models: crates/tend-models routing.rs Ladder.serves and models.rs:177,199 (today a scarf no ladder names must name its program) | A tend-models test: a ladder marked as the fallback serves a scarf no other ladder names, and a named ladder still wins |
+| e8f58e74f7 (R-352) · **ported 715f14b63c: a ladder serving `rest` is the fallback; Settings has no toggle for it yet, the person writes `rest` in its serves** | A ladder can serve every scarf no other ladder names, so new scarves keep a fallback. | crates/tend-models: crates/tend-models routing.rs Ladder.serves and models.rs:177,199 (today a scarf no ladder names must name its program) | A tend-models test: a ladder marked as the fallback serves a scarf no other ladder names, and a named ladder still wins |
 
 ### crates/tend-monitors (1). Touches crates/tend-daemon: no
 
 | TS sha / case | What it fixes | Where it belongs in Rust | Test it needs |
 |---|---|---|---|
-| ebe332a8fc (R-262) | A session's active monitors show on its board, and a firing reaches it as one quiet line. | crates/tend-monitors (+ crates/tend-app agent board): dioxus/crates/tend-monitors/src/lib.rs:362 (a wake is plain mail of the author's body; nothing draws the monitors) | a session with two monitors shows both on its board; a firing's mail opens with one line naming the monitor |
+| ebe332a8fc (R-262) · **mail line ported 715f14b63c. Open: monitors on the board need the daemon to serve a session's monitors to the app (no wire read carries them) and a monitors region on the agent's garden template, drawn on the design board first; crates/tend-daemon is outside this run** | A session's active monitors show on its board, and a firing reaches it as one quiet line. | crates/tend-monitors (+ crates/tend-app agent board): dioxus/crates/tend-monitors/src/lib.rs:362 (a wake is plain mail of the author's body; nothing draws the monitors) | a session with two monitors shows both on its board; a firing's mail opens with one line naming the monitor |
 
 ### crates/tend-serve (1). Touches crates/tend-daemon: yes
 
@@ -128,7 +128,7 @@ The commit list walks every commit and filters by committer date. A plain `git l
 
 | TS sha / case | What it fixes | Where it belongs in Rust | Test it needs |
 |---|---|---|---|
-| c90dc5f9a7 (R-460) | Brian saves a dated decision once; reviewers list the decisions in force and an allow citing any other is refused. | scarves/safety-gate (+ tools/verdicts, app Safety page): Rust's word of Brian is only quotes from his typed lines (dioxus/tools/verdicts/src/lib.rs:62); add saved decisions with expiry and revoke | A saved decision lets a reviewer allow citing it until expiry; after revoke or expiry the same allow is refused |
+| c90dc5f9a7 (R-460) · **open, for Brian: in TS only the Workers and PRs leads proposed a decision, and there are no leads, so who may propose one is his ruling; Save, Discard and Revoke would be presses on the Safety gate's own garden, which needs a design board first, and the reviewer (tools/verdicts) cannot read the gate's store, so the decisions need one owner both read** | Brian saves a dated decision once; reviewers list the decisions in force and an allow citing any other is refused. | scarves/safety-gate (+ tools/verdicts, app Safety page): Rust's word of Brian is only quotes from his typed lines (dioxus/tools/verdicts/src/lib.rs:62); add saved decisions with expiry and revoke | A saved decision lets a reviewer allow citing it until expiry; after revoke or expiry the same allow is refused |
 
 ### tools/databases (1). Touches crates/tend-daemon: no
 
