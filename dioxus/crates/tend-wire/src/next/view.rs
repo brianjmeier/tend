@@ -304,6 +304,19 @@ pub enum Subject {
     Settings,
 }
 
+impl Subject {
+    /// The board `garden` opens on: Home's, an agent's when it is that agent's own garden, else the
+    /// garden's own.
+    #[must_use]
+    pub fn of_garden(garden: &super::GardenId) -> Subject {
+        match garden.session() {
+            Some(session) => Subject::Agent(session),
+            None if *garden == super::HOME => Subject::Home,
+            None => Subject::Garden(garden.clone()),
+        }
+    }
+}
+
 macro_rules! kinds {
     ($($variant:ident => $kind:literal),* $(,)?) => {
         impl View {

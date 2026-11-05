@@ -24,6 +24,7 @@ fn shown(subject: &Subject, region: &Region, data: &Data) -> Option<Shown> {
         (Source::Goal, _) => Some(Shown::Own(Own::Goal(garden(subject, data)?.id.clone()))),
         (Source::Section(section), _) => Some(Shown::Own(Own::Section(*section))),
         (Source::Roster, _) => Some(Shown::Own(Own::Roster(garden(subject, data)?.id.clone()))),
+        (Source::Helpers, Subject::Agent(session)) => data.helpers_of(session).next().map(|_| Shown::Own(Own::Helpers(session.clone()))),
         (Source::PlanGrid, _) => {
             let garden = garden(subject, data)?;
             garden.plan.is_some().then(|| Shown::Own(Own::Plan(garden.id.clone())))
@@ -78,6 +79,7 @@ pub fn shows_on_a_garden(source: &Source) -> bool {
         | Source::Section(_)
         | Source::Tendy(_) => true,
         Source::Asks(AskScope::ThisAgent)
+        | Source::Helpers
         | Source::Chat
         | Source::Header
         | Source::Drawn
@@ -114,6 +116,7 @@ fn view(subject: &Subject, region: &Region, data: &Data) -> Option<View> {
         | Source::PlanGrid
         | Source::Notes
         | Source::Roster
+        | Source::Helpers
         | Source::Log
         | Source::Buttons
         | Source::State

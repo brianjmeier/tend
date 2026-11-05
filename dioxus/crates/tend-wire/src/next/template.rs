@@ -69,6 +69,8 @@ pub enum Source {
     SettingsBand,
     PlanGrid,
     Roster,
+    /// The helpers an agent started, which stand in its own garden.
+    Helpers,
     Notes,
     Header,
     /// The agent fills it by the region's id.

@@ -192,6 +192,31 @@ fn the_tree_below_a_session_holds_its_children_and_theirs() {
     assert_eq!(below, ["child", "grandchild"]);
 }
 
+// traces: T17 keep "and its helpers at any depth"
+#[test]
+fn a_sessions_peers_are_those_in_its_garden_and_its_helpers_below_it_but_not_its_planter() {
+    let in_own = |id: &str, callsign: &str, planter: &str| RosterEntry {
+        garden: tend_sdk::GardenId::of_session(&session(planter)),
+        ..entry(id, callsign, Some(planter))
+    };
+    let roster = FakeRoster::new(vec![
+        RosterEntry { garden: "billing".parse().unwrap(), ..entry("s-planter", "a", None) },
+        RosterEntry { garden: "billing".parse().unwrap(), ..entry("s-beside", "b", None) },
+        in_own("s-helper", "c", "s-planter"),
+        in_own("s-deeper", "d", "s-helper"),
+        RosterEntry { garden: "payroll".parse().unwrap(), ..entry("s-far", "e", None) },
+    ]);
+    let snapshot = roster.roster();
+    let peers = |of: &str| {
+        let mut ids: Vec<&str> = snapshot.peers(&session(of)).iter().map(|entry| entry.id.as_str()).collect();
+        ids.sort_unstable();
+        ids
+    };
+
+    assert_eq!(peers("s-planter"), ["s-beside", "s-deeper", "s-helper"]);
+    assert_eq!(peers("s-helper"), ["s-deeper"], "a helper reads below it, not its planter's garden");
+}
+
 #[test]
 fn a_parent_loop_lists_each_session_below_once_and_never_the_root() {
     let roster = FakeRoster::new(vec![entry("one", "a", Some("two")), entry("two", "b", Some("one")), entry("itself", "c", Some("itself"))]);

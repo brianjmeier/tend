@@ -88,11 +88,12 @@ impl ComposedVerbs {
         let Some(entry) = self.joined.find(r) else {
             return Err(self.no_peer(session, r));
         };
-        match Roster::reads(&caller.garden, &entry.garden) {
+        let helps = self.joined.watch().borrow().tree(session).iter().any(|below| below.id == entry.id);
+        match helps || Roster::reads(&caller.garden, &entry.garden) {
             true => Ok(entry.id),
             false => Err(Refusal {
                 kind: RefusalKind::Denied,
-                why: format!("{} works in {}: a session reads only those in its own garden, {}", entry.callsign, entry.garden, caller.garden),
+                why: format!("{} works in {}: a session reads only those in its own garden, {}, and its helpers", entry.callsign, entry.garden, caller.garden),
             }),
         }
     }

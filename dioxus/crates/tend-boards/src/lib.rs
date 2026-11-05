@@ -147,6 +147,7 @@ fn in_scope(source: &Source, here: &[Standing], board: &Template) -> bool {
         Source::Goal
         | Source::PlanGrid
         | Source::Roster
+        | Source::Helpers
         | Source::Notes
         | Source::Asks(AskScope::ThisAgent)
         | Source::Chat

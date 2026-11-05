@@ -46,6 +46,8 @@ pub enum Own {
     Asks(Option<Asker>),
     /// The scarves a garden picks and who wears them.
     Roster(GardenId),
+    /// The helpers an agent started, standing in its own garden.
+    Helpers(SessionId),
     /// What a garden's plan shows, its settings written to that garden.
     Plan(GardenId),
     /// A garden's notes.
@@ -170,6 +172,12 @@ impl Data {
             }
         }
         scarves
+    }
+
+    /// The helpers `session` started: the agents standing in its own garden.
+    pub fn helpers_of(&self, session: &SessionId) -> impl Iterator<Item = &Agent> {
+        let own = GardenId::of_session(session);
+        self.agents.iter().filter(move |agent| agent.garden.as_ref() == Some(&own))
     }
 
     /// The code Tendies that stand in Home.

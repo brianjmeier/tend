@@ -311,6 +311,34 @@ pub fn ShowRoster(garden: GardenId) -> Element {
     }
 }
 
+/// The helpers an agent started, which stand in its own garden: each a row of its face, callsign
+/// and word, opening its board one step down the path.
+#[component]
+pub fn ShowHelpers(session: SessionId) -> Element {
+    let data = use_context::<Signal<Data>>();
+    let mut path = use_context::<Signal<BoardPath>>();
+    let rows: Vec<(SessionId, String, String)> =
+        data.read().helpers_of(&session).map(|agent| (agent.session.clone(), agent.callsign.clone(), tend_view::resolve(&agent.state).word)).collect();
+    rsx! {
+        div { "data-own": "helpers",
+            for (helper, callsign, word) in rows {
+                button {
+                    key: "{helper}",
+                    r#type: "button",
+                    "data-helper": "{helper}",
+                    onclick: {
+                        let helper = helper.clone();
+                        move |_| path.write().open(Subject::Agent(helper.clone()))
+                    },
+                    Show { view: View::Face(Face { session: helper.clone() }) }
+                    span { "data-helper-name": "", "{callsign}" }
+                    span { "data-helper-word": "", "{word}" }
+                }
+            }
+        }
+    }
+}
+
 /// One scarf on a garden's Scarves region.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct ScarfRow {

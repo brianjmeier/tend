@@ -868,6 +868,7 @@ pub struct BoardPath { .. } impl BoardPath { pub fn open(&mut self, s: Subject);
 - Owner: K2 · reviewed by K3
 - Adapters and fakes: Fixture templates and `Data` from C8; manual clock from C3.
 - Ports: `kit/` state words, `renderer/shell/` navigation · rows dec-camera (breadcrumb, no zoom), dec-views
+- Must keep: An agent's board shows its helpers, the agents standing in its own garden, once it has one, and a row opens that helper's board one step down the path; the board an agent's own garden opens on is that agent's (`Subject::of_garden`; README "Every view is a garden": "An agent's view is its own garden").
 
 #### A3 `catalog` · core · M · wave 1
 
@@ -2371,7 +2372,7 @@ pub fn toolset() -> Toolset;   // toolset session; tools monitors.add { when, wa
 - Ports: `C:1069-1149`, `C:453`, `C:1507`, `C:918`, `lib/worker-monitors.ts` · rows fix-monitors, port-peers, port-downloads, port-desk, fix-board-tools
 - Must keep: Every agent Tendy holds the monitors, whatever its scarf picks, as the daemon adds them to each agent scarf (Brian, 2026-10-28: "I agree that monitors and clones, should be there."); a code Tendy owns none (D24). Beyond them the Scout only reads its peers, and the Spec writer and the Safety reviewer pick none of these, as their cards keep them narrow.
 - Must keep: `monitors.add` adds a monitor as the calling session; `wake` is `me` or a session's id or callsign.
-- Must keep: `peers.list` answers the caller and the live sessions in its garden; a garden stands in for TS's refs, which this version does not have.
+- Must keep: `peers.list` answers the caller and the live sessions in its garden, and its helpers at any depth, whose work it reads as a planter (D11's supervisor's tree); a garden stands in for TS's refs, which this version does not have.
 - Must keep: Home's Tendy reads the work of every garden: from Home, `peers.list` lists every live session and `board.read` and `peers.transcript` read any of them, while a session in any other garden reads only its own garden's (run sheet "Peers"; `03` "Home's Tendy can read the plan and boards").
 - Must keep: each read and each give goes through `Cx::session` as the calling session, so the daemon's owners decide it.
 - Must keep: A session files a report through `reports.file`, which the Builder, Reviewer, Scout and Home scarves pick.

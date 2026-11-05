@@ -68,10 +68,12 @@ impl Roster {
         ids.into_iter().filter_map(|id| self.get(id)).collect()
     }
 
-    /// The sessions beside `of`, itself left out: those whose work it may read (`reads`).
+    /// The sessions beside `of`, itself left out: those whose work it may read (`reads`), and its
+    /// helpers at any depth, which stand in its own garden and those below it.
     pub fn peers(&self, of: &SessionId) -> Vec<&RosterEntry> {
         let Some(own) = self.get(of) else { return Vec::new() };
-        self.entries.iter().filter(|entry| entry.id != *of && Roster::reads(&own.garden, &entry.garden)).collect()
+        let below: BTreeSet<&SessionId> = self.tree(of).into_iter().map(|entry| &entry.id).collect();
+        self.entries.iter().filter(|entry| entry.id != *of && (Roster::reads(&own.garden, &entry.garden) || below.contains(&entry.id))).collect()
     }
 
     /// Whether a hand standing in `reader` may read the work done in `garden`: its own garden's, or

@@ -104,7 +104,7 @@ impl HeaderView {
             session: session.clone(),
             callsign: agent.map_or_else(|| session.to_string(), |agent| agent.callsign.clone()),
             scarf,
-            garden: agent.and_then(|agent| agent.garden.clone()).filter(|garden| *garden != HOME).map_or(Subject::Home, Subject::Garden),
+            garden: agent.and_then(|agent| agent.garden.as_ref()).map_or(Subject::Home, Subject::of_garden),
             state,
             word,
             facts: agent.map_or_else(Vec::new, |agent| agent.facts.clone()),

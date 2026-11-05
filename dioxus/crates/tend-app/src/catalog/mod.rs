@@ -96,6 +96,7 @@ pub fn ShowOwn(own: Own) -> Element {
         Own::CodeTendies => rsx! { code_tendies::ShowCodeTendies {} },
         Own::Asks(asker) => rsx! { asks_region::ShowAsks { asker } },
         Own::Roster(garden) => rsx! { garden_card::ShowRoster { garden } },
+        Own::Helpers(session) => rsx! { garden_card::ShowHelpers { session } },
         Own::Plan(garden) => rsx! { plan::ShowPlan { garden } },
         Own::Notes(garden) => rsx! { plan::ShowNotes { garden } },
         Own::Header(session) => rsx! { header::ShowHeader { session } },

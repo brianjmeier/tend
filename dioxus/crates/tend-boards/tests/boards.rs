@@ -369,7 +369,7 @@ async fn saving_a_board_keeps_each_regions_live_source_and_refuses_a_drawing_no_
 
 // traces: D21 keep "A template saved from an agent's board leaves out each region that would fill nothing on a garden's"
 #[tokio::test]
-async fn a_template_saved_from_an_agents_board_leaves_out_its_chat_header_desk_and_asks_and_one_left_with_nothing_is_refused() {
+async fn a_template_saved_from_an_agents_board_leaves_out_its_chat_header_desk_asks_and_helpers_and_one_left_with_nothing_is_refused() {
     let bench = Bench::new().await;
     let s = bench.agent().await;
 
@@ -379,7 +379,7 @@ async fn a_template_saved_from_an_agents_board_leaves_out_its_chat_header_desk_a
 
     assert!(matches!(&bare, Answer::Refused(r) if r.kind == RefusalKind::Invalid && r.why.contains("chat")), "{bare:?}");
     let Answer::Done(saved) = saved else { panic!("{saved:?}") };
-    assert_eq!(saved.fields()["left"], tend_sdk::Value::from(vec!["header", "asks", "chat"]));
+    assert_eq!(saved.fields()["left"], tend_sdk::Value::from(vec!["header", "asks", "chat", "helpers"]));
     let kept = bench.templates.list().into_iter().find(|template| template.id.as_str() == "billing-board").unwrap();
     let shown: Vec<(&str, &Source)> = kept.regions.iter().map(|shown| (shown.id.as_str(), &shown.source)).collect();
     assert_eq!(shown, [("card", &pulls()), ("desk", &Source::PlanGrid)], "a region named a source a garden shows stays where it sat");

@@ -691,6 +691,11 @@ button[data-scarf-name]:hover { text-decoration: underline; }
 [data-scarf-wearers] { flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: 2px; padding-left: 36px; }
 [data-scarf-wearers] button { padding: 0; background: none; border: 0; cursor: pointer; }
 [data-scarf-count] { color: var(--color-muted); font: 12px var(--font-mono); }
+[data-own="helpers"] { display: grid; gap: 4px; }
+[data-helper] { display: flex; align-items: center; gap: 8px; min-height: 29px; padding: 0; font: inherit; font-size: 13px; color: inherit; text-align: left; background: none; border: 0; border-radius: 8px; cursor: pointer; }
+[data-helper]:hover [data-helper-name] { text-decoration: underline; }
+[data-helper-name] { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+[data-helper-word] { color: var(--color-muted); font-size: 12px; }
 [data-goal-stands] { display: grid; gap: 4px; justify-items: end; }
 [data-goal-count] { color: var(--color-muted); font: 12px var(--font-mono); }
 [data-btn="danger"] { color: var(--color-red); background: var(--color-card); border-color: var(--color-red); }

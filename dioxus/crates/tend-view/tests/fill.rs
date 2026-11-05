@@ -141,6 +141,24 @@ fn an_agents_board_holds_its_face_its_chat_its_desk_and_what_it_drew() {
     assert_eq!(own(&finch, "card"), Some(Own::Drawn(session(), Box::new(Data::fixture().drawn[0].view.clone()))));
 }
 
+// traces: A2 keep "An agent's board shows its helpers"
+#[test]
+fn an_agents_helpers_show_on_its_board_once_it_has_one_and_on_no_other() {
+    let finch: tend_wire::next::SessionId = "s-bold-finch".parse().unwrap();
+    let mut data = Data::fixture();
+    let mut helper = data.agents[0].clone();
+    (helper.session, helper.callsign, helper.garden) =
+        ("s-calm-heron".parse().unwrap(), "calm-heron".to_owned(), Some(tend_wire::next::GardenId::of_session(&finch)));
+    let shipped = Templates::new(templates()).unwrap();
+    let on = |data: &Data, subject: Subject| fill(&subject, shipped.for_subject(&subject), data);
+
+    assert_eq!(own(&on(&data, agent("bold-finch")), "helpers"), None, "no helpers, no region");
+    data.agents.push(helper);
+
+    assert_eq!(own(&on(&data, agent("bold-finch")), "helpers"), Some(Own::Helpers(finch)));
+    assert_eq!(own(&on(&data, agent("quiet-heron")), "helpers"), None);
+}
+
 #[test]
 fn what_one_agent_drew_never_shows_on_another_agents_board() {
     let otter = board(agent("calm-otter"));
