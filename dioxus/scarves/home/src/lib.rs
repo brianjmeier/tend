@@ -51,6 +51,13 @@ pub fn scarf() -> Scarf {
         "board.read",
         "files.give",
         "reports.file",
+        "proxied.search",
+        "proxied.describe",
+        "proxied.call",
+        "proxied.servers",
+        "proxied.signIn",
+        "proxied.signedIn",
+        "proxied.signOut",
     ];
     Scarf {
         id: ScarfId::from_static("home"),

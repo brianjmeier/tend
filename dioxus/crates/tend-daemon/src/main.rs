@@ -202,7 +202,17 @@ fn parts(world: &World, install: &Install, far: TakeLanes) -> Result<Parts, Stri
     let machine = MachineId::parse("local").map_err(|error| error.to_string())?;
     let build = concat!("tend-daemon-", env!("CARGO_PKG_VERSION"));
     let repo = tend_git::repo(world.clone(), git(world, install)?);
-    tracer::parts(build, machine, programs, helper, Arc::new(repo), far).map(tracer::safety).map(tracer::home_tendies).map_err(|error| error.to_string())
+    let parts = tracer::parts(build, machine, programs, helper, Arc::new(repo), far).map(tracer::safety).map(tracer::home_tendies);
+    parts.map(|parts| tracer::proxied_secrets(parts, proxied_secrets(install))).map_err(|error| error.to_string())
+}
+
+/// Where this machine keeps proxied MCP sign-ins: the login keychain on a Mac, else owner-only
+/// files in the install's state folder.
+fn proxied_secrets(install: &Install) -> Arc<dyn tool_proxied::SecretStore> {
+    match cfg!(target_os = "macos") {
+        true => Arc::new(tool_proxied::Keychain { security: PathBuf::from("/usr/bin/security") }),
+        false => Arc::new(tool_proxied::SecretFiles { folder: install.state_dir().join("proxied") }),
+    }
 }
 
 /// How this machine runs git: the `git` first on the daemon's `PATH`, the clones in the install's

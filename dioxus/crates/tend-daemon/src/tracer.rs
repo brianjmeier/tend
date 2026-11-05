@@ -118,6 +118,13 @@ pub fn parts(build: &str, machine: MachineId, programs: Vec<Arc<dyn Program>>, h
     })
 }
 
+/// `parts` keeping proxied sign-ins in `secrets`, the machine's own store, in place of memory.
+pub fn proxied_secrets(parts: Parts, secrets: Arc<dyn tool_proxied::SecretStore>) -> Parts {
+    let mut toolsets: Vec<Toolset> = parts.toolsets.into_iter().filter(|toolset| toolset.id.as_str() != "proxied").collect();
+    toolsets.push(catalog::proxied(&toolsets, secrets));
+    Parts { toolsets, ..parts }
+}
+
 /// `parts` with the Safety gate (S17) answering judge events in place of the tracer's allow-all.
 pub fn safety(parts: Parts) -> Parts {
     let mut scarves: Vec<Scarf> = parts.scarves.into_iter().filter(|scarf| scarf.id.as_str() != GATE).collect();

@@ -72,6 +72,7 @@ thiserror.workspace = true
 tickets.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "signal", "io-std"] }
 tool-board.workspace = true
+tool-proxied.workspace = true
 tool-session.workspace = true
 tool-databases.workspace = true
 tool-hours.workspace = true

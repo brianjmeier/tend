@@ -6798,6 +6798,7 @@ dependencies = [
  "tool-hours",
  "tool-messages",
  "tool-overseer",
+ "tool-proxied",
  "tool-safety-rules",
  "tool-session",
  "tool-tunnels",
@@ -7704,6 +7705,19 @@ dependencies = [
  "futures",
  "serde",
  "serde_json",
+ "tend-sdk",
+]
+
+[[package]]
+name = "tool-proxied"
+version = "0.0.0"
+dependencies = [
+ "base64 0.22.1",
+ "futures",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sha2",
  "tend-sdk",
 ]
 

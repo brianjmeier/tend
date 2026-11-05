@@ -2349,6 +2349,30 @@ pub fn toolset() -> Toolset;   // toolset session; tools monitors.add { when, wa
 - Must keep: A session files a report through `reports.file`, which the Builder, Reviewer, Scout and Home scarves pick.
 - Must keep: `session.compact { keep }` asks D5 to compact the calling session once its turn ends; an empty note or one past 4096 characters is refused and asks nothing. The Builder picks it (TS's Workers `compactMe`, R-467).
 
+#### T18 `proxied` · tool · M · port round 2026-11-04
+
+The MCP servers a machine proxies (R-470, TS's `apps/daemon/src/proxied-mcp/`): the person lists them in the `proxied.servers` setting, the daemon signs in to each with OAuth (discovery, registration, PKCE) and holds the sign-in in the machine's secret store, and a session finds, reads and calls their tools through Tend's tools. No token reaches a session, a transcript, the state document or the wire.
+
+```rust
+pub fn toolset(secrets: Arc<dyn SecretStore>, namespaces: impl IntoIterator<Item = String>) -> Toolset;   // toolset proxied; tools proxied.search { query }, proxied.describe { name }, proxied.call { name, arguments }, proxied.servers {}, proxied.signIn { server }, proxied.signedIn { key, landing }, proxied.signOut { server }; setting proxied.servers
+pub trait SecretStore { fn read; fn write; fn remove }   // Keychain (macOS, `security`), SecretFiles (owner-only files), MemorySecrets
+```
+
+- `tools/proxied` · depends on C5
+- Owner: integrator · reviewed by K7, K10
+- Used by: S20 `home` (all), S8 `builder` (`proxied.search`, `proxied.describe`, `proxied.call`). `tend-daemon`'s composition root hands the machine's store: the login keychain on a Mac, owner-only files in the install's state folder elsewhere.
+- Adapters and fakes: `tend_sdk::testing::Garden` over the fake world's scripted HTTP, standing in for an OAuth MCP server; scripted `security`.
+- Ports: `apps/daemon/src/proxied-mcp/{proxied-mcp,proxied-procedures,secret-store}.ts` (4de236e864, 8e7aea0c40)
+- Must keep: A proxied server's tool lists and calls through Tend's MCP: `proxied.search` finds `<server>.<tool>` names, `proxied.describe` reads one, and `proxied.call` sends it with the daemon's token and answers the server's result unchanged.
+- Must keep: a proxied name equal to a Tend procedure is not listed: a server named as a namespace of Tend's own tools (or `tend`, `proxied`) is never asked and is listed unavailable, and a proxied tool is only ever called through `proxied.call`, so it never stands for one of Tend's.
+- Must keep: sign-out survives a late refresh: a sign-out moves the server's generation, so a refresh or sign-in still in flight keeps nothing; a refused token is refreshed once, and a refused refresh leaves the server signed out.
+- Must keep: Discovery takes an authorization server only over https, and only when its metadata's `issuer` is the one it was fetched for; an endpoint it names on a private or link-local address is refused, as is plain http, a user name or a backslash in the url (hosts are read by `reqwest::Url`, the real client's parser). It allows a loopback issuer only for a server on loopback, and a loopback endpoint only for a loopback issuer. Nothing registers with a server that failed discovery.
+- Must keep: a server off loopback is reached only over https: one configured over plain http is listed unavailable and is never sent a token.
+- Must keep: a landing proves it is this sign-in's: an address must carry the state the sign-in began with, and only the person may paste a bare code, never an agent.
+- Must keep: `proxied.call` is never a read: under the starter rules it is a check the session's reviewer hears before it runs (S17).
+- Must keep: The keychain store passes a key and a value only as hex on one line of `security -i`'s input, never as an argument, so a key that contains a newline cannot write a second command.
+- Must not migrate: per-session grants (`proxied.call` on `@tool` or one tool) and pinned tools in tools/list: a scarf's picks decide who reaches the proxied tools, and every call goes through admission and the Safety gate.
+
 #### S2 `plan` · scarf · S · wave 2
 
 The plan rules a garden picks: hand-off starts the next step when the column's Auto is on; due-date asks only on projects the user leads. Its rules act on Tend's own: while Home's automations are off, D3 holds what they would start, hand off, mail or write out.

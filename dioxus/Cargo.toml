@@ -137,6 +137,7 @@ unblock = { path = "tools/unblock" }
 # crate's tests on the adapter of a port it uses do.
 tend-world = { path = "crates/tend-world", default-features = false }
 tool-board = { path = "tools/board" }
+tool-proxied = { path = "tools/proxied" }
 tool-session = { path = "tools/session" }
 tool-databases = { path = "tools/databases" }
 tool-hours = { path = "tools/hours" }

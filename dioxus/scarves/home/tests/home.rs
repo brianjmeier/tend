@@ -123,7 +123,14 @@ fn one_home_tendy_oversees_every_garden_and_its_brief_names_no_lead_per_station(
                 "peers.transcript",
                 "board.read",
                 "files.give",
-                "reports.file"
+                "reports.file",
+                "proxied.search",
+                "proxied.describe",
+                "proxied.call",
+                "proxied.servers",
+                "proxied.signIn",
+                "proxied.signedIn",
+                "proxied.signOut"
             ],
             &scarf_home::PR_PRESSES[..]
         ]

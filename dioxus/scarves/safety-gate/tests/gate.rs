@@ -751,3 +751,17 @@ fn a_session_in_a_garden_on_yolo_keeps_no_reviewer_and_gets_one_when_its_garden_
     gate.emit(Event::SessionChanged { session: agent, state: working() });
     assert_eq!(gate.reviewers().len(), 2, "reviewing again, a reviewer stands again");
 }
+
+// traces: T18 keep "`proxied.call` is never a read"
+#[test]
+fn a_proxied_call_under_the_starter_rules_is_a_check_the_reviewer_hears_never_a_read_allowed_at_once() {
+    let gate = Gate::new();
+    gate.rules(tool_safety_rules::STARTER);
+    let agent = gate.session("worker", None);
+
+    let (called, outcome) = gate.tool(&agent, "proxied.call", json!({ "name": "honeycomb.create_board", "arguments": { "name": "q4" } }));
+
+    assert_eq!(outcome, Outcome::Settled);
+    assert_eq!(gate.settled(&called), None, "nothing allows it before the reviewer answers");
+    assert!(gate.check_mail(&agent, &called).contains("proxied.call"));
+}

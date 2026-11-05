@@ -12,8 +12,10 @@ use tend_sdk::{Caller, Done, Hand, Refusal, RefusalKind, Scarf, ScarfId, Setting
 use tend_settings::{Scope, Settings};
 use tend_templates::Templates;
 
+/// Every compiled toolset; proxied sign-ins are held in memory until the composition root hands
+/// the machine's store (`tracer::proxied_secrets`).
 pub fn toolsets() -> Vec<Toolset> {
-    vec![
+    let mut toolsets = vec![
         plan::toolset(),
         pr::toolset(),
         push::toolset(),
@@ -28,7 +30,15 @@ pub fn toolsets() -> Vec<Toolset> {
         tool_tunnels::toolset(),
         tool_verdicts::toolset(),
         unblock::toolset(),
-    ]
+    ];
+    toolsets.push(proxied(&toolsets, std::sync::Arc::new(tool_proxied::MemorySecrets::default())));
+    toolsets
+}
+
+/// The proxied MCP servers' toolset over `secrets`, refusing a server named as any of `toolsets`'
+/// own tools are.
+pub(crate) fn proxied(toolsets: &[Toolset], secrets: std::sync::Arc<dyn tool_proxied::SecretStore>) -> Toolset {
+    tool_proxied::toolset(secrets, tool_proxied::namespaces(toolsets.iter().filter(|toolset| toolset.id.as_str() != "proxied")))
 }
 
 /// The Safety gate (S17) is not listed: one scarf answers judge events, so `tracer::safety` puts it
@@ -229,6 +239,13 @@ mod tests {
             "board.read",
             "reports.file",
             "session.compact",
+            "proxied.search",
+            "proxied.describe",
+            "proxied.call",
+            "proxied.servers",
+            "proxied.signIn",
+            "proxied.signedIn",
+            "proxied.signOut",
             "monitors.add",
             "monitors.list",
             "monitors.remove",
