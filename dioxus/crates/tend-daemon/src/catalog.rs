@@ -228,6 +228,7 @@ mod tests {
             "board.resolve",
             "board.read",
             "reports.file",
+            "session.compact",
             "monitors.add",
             "monitors.list",
             "monitors.remove",

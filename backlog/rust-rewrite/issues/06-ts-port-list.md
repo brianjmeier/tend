@@ -140,7 +140,7 @@ The commit list walks every commit and filters by committer date. A plain `git l
 
 | TS sha / case | What it fixes | Where it belongs in Rust | Test it needs |
 |---|---|---|---|
-| 5a38cb6144,1639827c7f (R-467) | An agent compacts itself with a note to keep, run once its turn ends, then told to carry on. | tools/session (+ crates/tend-turns): No compact verb in Rust tools (only the wire type SessionsCompactInput); add session.compact to tools/session, run by tend-turns at turn end, served in crates/tend-daemon/src/sessions.rs | An agent's compact call inside a turn compacts after the turn ends and delivers the carry-on note; a failed compaction says why |
+| 5a38cb6144,1639827c7f (R-467) · **ported 87bc64a25b (D5, the daemon) and the next commit (`session.compact` in tools/session, picked by the Builder); only Claude Code compacts so far: Pi, Codex and OpenCode are refused "cannot compact"** | An agent compacts itself with a note to keep, run once its turn ends, then told to carry on. | tools/session (+ crates/tend-turns): No compact verb in Rust tools (only the wire type SessionsCompactInput); add session.compact to tools/session, run by tend-turns at turn end, served in crates/tend-daemon/src/sessions.rs | An agent's compact call inside a turn compacts after the turn ends and delivers the carry-on note; a failed compaction says why |
 
 ### tools/verdicts (1). Touches crates/tend-daemon: no
 

@@ -8,7 +8,7 @@ use tend_sdk::{
     When, WorkState,
 };
 
-const ALL: [&str; 10] = [
+const ALL: [&str; 11] = [
     "monitors.add",
     "monitors.list",
     "monitors.remove",
@@ -19,6 +19,7 @@ const ALL: [&str; 10] = [
     "peers.transcript",
     "board.read",
     "reports.file",
+    "session.compact",
 ];
 
 fn entry(id: &'static str, callsign: &str, garden: &'static str) -> RosterEntry {
@@ -119,6 +120,7 @@ fn each_call_goes_through_the_host_as_the_calling_session_and_me_names_it() {
     call(&cx, "board.read", json!({ "session": "s-beside" }));
     let report = json!({ "title": "Merge did nothing", "tried": "Merge on #12", "happened": "no answer", "expected": "a merge", "evidence": [] });
     call(&cx, "reports.file", report);
+    call(&cx, "session.compact", json!({ "keep": "ticket one committed on brian/the-1; next the docs" }));
 
     let by = Hand::Session(SessionId::from_static("s-me"));
     let asked: Vec<SessionCall> = garden
@@ -146,8 +148,24 @@ fn each_call_goes_through_the_host_as_the_calling_session_and_me_names_it() {
                 expected: "a merge".to_owned(),
                 evidence: Vec::new(),
             },
+            SessionCall::Compact { keep: "ticket one committed on brian/the-1; next the docs".to_owned() },
         ]
     );
+}
+
+// traces: T17 keep "an empty note or one past 4096 characters is refused and asks nothing"
+#[test]
+fn a_compaction_note_that_is_empty_or_past_its_length_is_refused_and_asks_nothing() {
+    let garden = garden();
+    let cx = me(&garden);
+
+    for keep in [String::new(), "   ".to_owned(), "x".repeat(4097)] {
+        let answer = call(&cx, "session.compact", json!({ "keep": keep }));
+        assert!(matches!(&answer, Answer::Refused(refusal) if refusal.kind == RefusalKind::Invalid), "{answer:?}");
+    }
+    call(&cx, "session.compact", json!({ "keep": "é".repeat(4096) }));
+
+    assert_eq!(garden.record().sessions.len(), 1, "only the note within its length is asked");
 }
 
 #[test]
@@ -160,6 +178,7 @@ fn only_a_session_calls_them() {
         ("monitors.add", json!({ "when": { "every": 1000 }, "wake": "me", "body": "x" })),
         ("board.read", json!({ "session": "me" })),
         ("reports.file", json!({ "title": "t", "tried": "t", "happened": "h", "expected": "e", "evidence": [] })),
+        ("session.compact", json!({ "keep": "the note" })),
     ] {
         let answer = call(&tendy, tool, input);
         assert!(matches!(&answer, Answer::Refused(refusal) if refusal.kind == RefusalKind::Denied), "{tool}: {answer:?}");

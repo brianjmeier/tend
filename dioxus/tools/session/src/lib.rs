@@ -30,6 +30,7 @@ pub fn toolset() -> Toolset {
         Arc::new(PeersTranscript),
         Arc::new(BoardRead),
         Arc::new(ReportsFile),
+        Arc::new(SessionCompact),
     ];
     Toolset { id: ToolsetId::from_static("session"), tools, settings: Vec::new(), secrets: Vec::new() }
 }
@@ -373,6 +374,44 @@ tool!(
     }
 );
 
+/// The most a compaction's note holds, in characters.
+const KEEP_MOST: usize = 4096;
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CompactInput {
+    keep: String,
+}
+
+/// The note as a compaction keeps it: some words, and no more than `KEEP_MOST` characters.
+fn note(keep: String) -> Result<String, Refusal> {
+    match keep.trim().is_empty() {
+        true => Err(refused(RefusalKind::Invalid, "keep says what the compacted conversation must hold; it is empty")),
+        false if keep.chars().count() > KEEP_MOST => Err(refused(RefusalKind::Invalid, format!("keep holds at most {KEEP_MOST} characters"))),
+        false => Ok(keep),
+    }
+}
+
+tool!(
+    SessionCompact,
+    "session.compact",
+    false,
+    json!({
+        "type": "object",
+        "properties": {
+            "keep": { "type": "string", "description": "What the compacted conversation must hold: what you have done and its commits, the branch, and what comes next. At most 4096 characters." },
+        },
+        "required": ["keep"],
+        "additionalProperties": false,
+        "description": "Compacts your own conversation at a natural break, such as after a commit. It runs once this turn ends; Tend then tells you to carry on from your note. End your turn after calling it. A second call before it runs replaces the note.",
+    }),
+    CompactInput,
+    |cx, input| match own(cx).and_then(|_| note(input.keep)) {
+        Ok(keep) => cx.session(SessionCall::Compact { keep }).await,
+        Err(refusal) => Answer::Refused(refusal),
+    }
+);
+
 #[cfg(test)]
 mod tests {
     use tend_sdk::testing::{input, input_mismatches};
@@ -392,6 +431,7 @@ mod tests {
             ("peers.transcript", input::<TranscriptInput>()),
             ("board.read", input::<BoardInput>()),
             ("reports.file", input::<ReportInput>()),
+            ("session.compact", input::<CompactInput>()),
         ];
         assert_eq!(input_mismatches(&toolset(), &inputs), Vec::<String>::new());
     }
