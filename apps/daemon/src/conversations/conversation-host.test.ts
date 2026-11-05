@@ -1929,12 +1929,65 @@ describe("an agent compacting itself", () => {
     expect(compactionNotes(host, id)).toEqual([])
   })
 
-  test("a second compaction in the same turn is refused", async () => {
+  test("a second compaction asked before it runs replaces the note, and only the second keep reaches the carry-on", async () => {
     const { host, id, release } = await lingering()
     await host.compactAtTurnEnd(id, "first")
-    await expect(host.compactAtTurnEnd(id, "second")).rejects.toThrow(/already set for the end of this turn/)
+    await host.compactAtTurnEnd(id, "second")
     writeFileSync(release, "go")
-    await until(() => compactionNotes(host, id).some(text => text.includes("Kept as asked: first")) ? true : undefined, "the first note kept")
+    await until(() => userTexts(host, id).some(text => text.includes("Tend compacted your conversation as you asked.")) ? true : undefined, "the carry-on turn")
+    expect(compactionNotes(host, id).filter(text => text.includes("Kept as asked"))).toHaveLength(1)
+    expect(compactionNotes(host, id).some(text => text.includes("Kept as asked: second"))).toBe(true)
+    const carried = userTexts(host, id).filter(text => text.includes("Tend compacted your conversation as you asked."))
+    expect(carried).toHaveLength(1)
+    expect(carried[0]).toContain("second")
+    expect(carried[0]).not.toContain("first")
+  })
+
+  test("a compaction asked while the one it asked for runs is refused", async () => {
+    const compacting = join(fixtureDirectory("tend-self-compaction-"), "compacted")
+    const { host, id, release } = await lingering("--compact-release", compacting)
+    await host.compactAtTurnEnd(id, "first")
+    writeFileSync(release, "go")
+    await until(() => host.transcript(id)?.busy === "compacting" ? true : undefined, "the compaction running")
+    await expect(host.compactAtTurnEnd(id, "second")).rejects.toThrow(/compacting now/)
+    writeFileSync(compacting, "go")
+    await until(() => userTexts(host, id).some(text => text.includes("Tend compacted your conversation as you asked.") && text.includes("first")) ? true : undefined, "the carry-on turn")
+  })
+
+  test("mail queued before the turn ends waits for the compaction: it compacts once, the carry-on comes first, and the mail after it", async () => {
+    const { host, id, release } = await lingering()
+    await host.compactAtTurnEnd(id, "THE-1 is committed")
+    const handed = await host.deliverMail(id, "from session called-lead: QUEUED-AT-TURN-END", "queue", "now")
+    writeFileSync(release, "go")
+    await handed.spoken
+    await until(() => userTexts(host, id).some(text => text.includes("Tend compacted your conversation as you asked.")) && userTexts(host, id).some(text => text.includes("QUEUED-AT-TURN-END")) ? true : undefined, "the carry-on and the mail")
+    await until(() => host.transcript(id)?.status === "idle" && host.transcript(id)?.queue.length === 0 ? true : undefined, "the conversation rests")
+    expect(compactionNotes(host, id).filter(text => text.includes("Kept as asked: THE-1 is committed"))).toHaveLength(1)
+    const spoken = userTexts(host, id).join("\n")
+    expect(spoken.indexOf("Tend compacted your conversation as you asked.")).toBeLessThan(spoken.indexOf("QUEUED-AT-TURN-END"))
+    await host.compactAtTurnEnd(id, "again")
+    await until(() => compactionNotes(host, id).some(text => text.includes("Kept as asked: again")) ? true : undefined, "a later compaction runs")
+  })
+
+  test("a compaction asked before a daemon restart runs at the conversation's next rest after it is adopted again", async () => {
+    const { host, writer, directory } = await world()
+    const release = join(fixtureDirectory("tend-self-compaction-"), "release")
+    const program = piProgram("fake-pi-linger", "--turn-release", release)
+    const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Self compaction", program, prompt: { message: "prior context", voice: PERSON } })
+    await until(() => host.transcript(id)?.status === "idle" ? true : undefined, "initial settle")
+    await host.prompt(id, { delivery: "queue", recall: null, message: "linger" }, PERSON)
+    await until(() => runOf(writer, id).summary.status === "running" ? true : undefined, "the lingering turn")
+    await host.compactAtTurnEnd(id, "kept across the restart")
+    for (const entry of worlds.splice(0)) {
+      await entry.host.stop()
+      await entry.writer.close()
+      await entry.runtime.dispose()
+    }
+    const rebooted = await rebootedWorld(directory)
+    await rebooted.host.bootReconcile()
+    await rebooted.host.revive(id, { by: "automatic", then: "continue", program })
+    await until(() => compactionNotes(rebooted.host, id).some(text => text.includes("Kept as asked: kept across the restart")) ? true : undefined, "the compaction after the restart")
+    await until(() => userTexts(rebooted.host, id).some(text => text.includes("Tend compacted your conversation as you asked.") && text.includes("kept across the restart")) ? true : undefined, "the carry-on turn")
   })
 })
 

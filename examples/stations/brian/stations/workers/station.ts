@@ -34,8 +34,7 @@ import { createWorkCarrier } from "./lib/carry-work";
 import type { ManagedCommandRunner } from "./lib/managed-command";
 import { DELEGATE, launchRequested, refsAsked, type Delegation, type Launched } from "./lib/delegate-requests";
 import type { Held } from "./lib/request-pass";
-import { ASKED, batchCompactLine, COMPACT_ME, compactLine, createSelfCompactions, KEEP_MAX, programCompacts } from "./lib/self-compaction";
-import { batchGoal, CONVERSATION_ONLY, placementOf, queuedAt, queuedWords, ticketsOfRefs, toldOf, untoldOf } from "./lib/worker-batches";
+import { BATCH_COMPACT_LINE, batchGoal, COMPACT_LINE, CONVERSATION_ONLY, placementOf, queuedAt, queuedWords, ticketsOfRefs, toldOf, untoldOf } from "./lib/worker-batches";
 import type { BatchTicket, WorkerBatch } from "./lib/roster-entry";
 import { answerCarried, legacyQueue, legacyRequestsRoot } from "./lib/legacy-requests";
 import { isStillPending, refuseUnread, settleOnce } from "./lib/request-pass";
@@ -164,7 +163,6 @@ const WORKERS_TITLES: Readonly<Record<string, string>> = {
 	stationSource: "Copy a station's source",
 	replaceStation: "Stage a station change",
 	landReplacement: "Land a station change",
-	[COMPACT_ME]: "Compact your own conversation",
 	...OGIDOC_TITLES,
 };
 
@@ -336,10 +334,10 @@ export const createWorkersStation = (
 			parentOf: (session) => known.get(session.id)?.supervisor ?? null,
 		}));
 	};
-	const compactsItself = (tend: Tend<WorkerRegion, WorkerCard>): boolean => typeof (tend.sessions as { configure?: unknown }).configure === "function";
-	const batchCompact = (tend: Tend<WorkerRegion, WorkerCard>): string | null => (compactsItself(tend) ? batchCompactLine(id) : null);
+	const compacts = (tend: Tend<WorkerRegion, WorkerCard>): boolean => typeof (tend.sessions as { configure?: unknown }).configure === "function";
+	const batchCompact = (tend: Tend<WorkerRegion, WorkerCard>): string | null => (compacts(tend) ? BATCH_COMPACT_LINE : null);
 	const briefed = (tend: Tend<WorkerRegion, WorkerCard>, input: DelegateWorkerInput): DelegateWorkerInput =>
-		input.batch === undefined && compactsItself(tend) ? { ...input, goal: `${input.goal}\n\n${compactLine(id)}` } : input;
+		input.batch === undefined && compacts(tend) ? { ...input, goal: `${input.goal}\n\n${COMPACT_LINE}` } : input;
 	const enqueue = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: StationProps, input: DelegateWorkerInput, selected?: Parameters<typeof workerController.enqueue>[3]) =>
 		workerController.enqueue(tend, ctx, await withTicketProject(briefed(tend, input)), selected);
 	const launchWorker = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: StationProps, input: DelegateWorkerInput) =>
@@ -347,7 +345,6 @@ export const createWorkersStation = (
 	const wearsPr = (session: { refs?: readonly { kind: string; id: string }[] }, pr: number) => (session.refs ?? []).some((ref) => ref.kind === PR_REF_KIND && ref.id === `#${pr}`);
 	const workerOnPr = (sessions: readonly { id: string; refs?: readonly { kind: string; id: string }[] }[], workers: readonly WorkerSummary[], pr: number): string | null =>
 		workers.find((worker) => worker.sessionId !== null && !isGoneState(worker.state) && sessions.some((session) => session.id === worker.sessionId && !lead.isLead(session) && wearsPr(session, pr)))?.sessionId ?? null;
-	const selfCompactions = createSelfCompactions({ path: join(workersRoot, "self-compactions.json"), activation: profile.execution.newId(), now: stamp, report: (line) => console.error(`[${id}] ${line}`) });
 	const ogidoc = ogidocActions<WorkerRegion, WorkerCard>({ station: id, root: join(workersRoot, "ogidoc"), io, checkoutOf: async (sessionId) => (await holderOf(sessionId))?.cwd ?? null });
 	const reviseProgressPath = join(workersRoot, "revise-progress.json");
 	const revising = createRevising({
@@ -828,11 +825,6 @@ export const createWorkersStation = (
 					legacy: legacyQueue(profile.state.stationId("prs"), legacyRequestsRoot(environment)),
 				});
 				standingHandoffs = Object.fromEntries(handoffs);
-				await quietly(selfCompactions.pass({
-					sessions: ctx.sessions,
-					configure: (sessionId) => tend.sessions.configure({ id: sessionId, setting: "compact", value: null }),
-					send: async (sessionId, body, requestId) => { await tend.sessions.send({ id: sessionId, body, delivery: "queue", when: "now", requestId }); },
-				}));
 				await quietly(ogidoc.tick(tend));
 				const carried = (await quietly(answerCarried({ tend, ctx }, legacyQueue(id, legacyRequestsRoot(environment)), [DELEGATE]))) ?? new Set<string>();
 				const uncarried = { ...ctx, requests: ctx.requests.filter((request) => !carried.has(request.id)) };
@@ -940,18 +932,6 @@ export const createWorkersStation = (
 					return said;
 				},
 			}),
-			[COMPACT_ME]: {
-				description: "Compact your own conversation at a natural break, such as after a commit. keep is what the compacted conversation must hold: the work done and its commits, the branch, what comes next. Workers compacts it once you rest, then tells you to carry on from that note, so end your turn after calling it. Calling again before it runs replaces the note.",
-				access: "all",
-				input: { keep: { type: "string" as const, description: "What the compacted conversation must keep, 1 to 4096 characters, in plain words: \"THE-6683 is committed; next is THE-6690, then open the PR\"." } },
-				run: async (tend: Tend<WorkerRegion, WorkerCard>, input: { keep: string }, ctx: ActionProps) => {
-					const sessionId = agentSessionOf(ctx.caller, "A Worker asks for its own compaction: call this from the Worker whose conversation it is.");
-					if (!(await roster.entries()).some((entry) => entry.sessionId === sessionId && entry.archived !== true)) throw new Error("Only a Worker of this station asks Workers to compact its conversation.");
-					if (!programCompacts((await tend.sessions.transcript({ id: sessionId })).program)) throw new Error("Your program cannot compact its conversation, so Workers cannot compact it. Carry on without compacting.");
-					await selfCompactions.ask(sessionId, boundedProse(input.keep, "keep note", KEEP_MAX));
-					return { message: ASKED };
-				},
-			},
 			closeDone: reconciling({
 				description: "Close a Worker's done banner: its done word is forgotten, so the Worker stops waiting on the person's call.",
 				delegable: true,

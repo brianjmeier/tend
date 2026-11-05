@@ -593,6 +593,15 @@ describe("a usage limit", () => {
       await host.rest(id, "person")
     }, 20_000)
 
+    test.each(["moved", "stayed"] as const)("a compaction asked while the move is under way runs where the conversation stands once it rests (%s)", async (outcome) => {
+      const { host, writer, id, release } = await underWay(outcome)
+      await host.compactAtTurnEnd(id, "kept through the move")
+      release()
+      await until(() => userTexts(host, id).some(text => text.includes("Tend compacted your conversation as you asked.") && text.includes("kept through the move")) ? true : undefined, "the carry-on after the compaction")
+      expect(runOf(writer, id).program).toBe(outcome === "moved" ? "fake-b" : "fake-a")
+      await host.rest(id, "person")
+    }, 20_000)
+
     test("a move that fails delivers what was held to the agent the conversation stays on", async () => {
       const { host, writer, id, release } = await underWay("failed")
       expect(await host.prompt(id, { delivery: "queue", recall: null, message: "held through a failed move" }, PERSON)).toEqual({ turn: "held" })

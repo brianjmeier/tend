@@ -82,7 +82,7 @@ impl Procedure for Await {
     type Output = types::SessionAwaitAnswer;
 }
 
-/// Compact your own conversation at a natural break, such as after a ticket's commit. It runs when this turn ends, with keep as what the summary must hold; Tend then tells you to carry on with that note. End your turn after calling it. Refused when your program cannot compact or a compaction is already set.
+/// Compact your own conversation at a natural break, such as after a ticket's commit. It runs once your turn ends and the conversation rests, even if mail is waiting, with keep as what the summary must hold; Tend then tells you to carry on with that note, before any waiting mail. End your turn after calling it. A second call before it runs replaces the note. Refused when your program cannot compact or a compaction is running.
 pub struct Compact;
 
 impl crate::sealed::Sealed for Compact {}

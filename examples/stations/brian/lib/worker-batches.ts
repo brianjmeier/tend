@@ -55,6 +55,12 @@ export const placementOf = (entries: readonly RosterEntry[], sessions: readonly 
 		settings,
 	});
 
+const THEN_REST = "then end your turn: Tend compacts your conversation once you rest and tells you to carry on from that note.";
+
+export const COMPACT_LINE = `At a natural break, such as after a commit, call \`sessions.compact\` with \`keep\` (what you have done and its commits, the branch, and what comes next), ${THEN_REST}`;
+
+export const BATCH_COMPACT_LINE = `After each ticket's commit, call \`sessions.compact\` with \`keep\` (the tickets done and their commits, the branch, and what the next ticket needs), ${THEN_REST}`;
+
 export const batchGoal = (queue: readonly BatchTicket[], compact: string | null): string => [
 	`Work a batch of small tickets, one at a time in the order queued: ${queue.map((queued) => queued.ticket).join(", ")}.`,
 	"Every ticket goes on this one branch as its own commit, its ticket id in the commit's subject. When the last queued ticket is committed, open one pull request naming every ticket.",

@@ -149,8 +149,8 @@ test("every Worker holds the read of the decisions in force, and never the propo
 	expect(operations).not.toContain("actions.safety.proposeDecision");
 });
 
-test("Workers' own Workers may ask Workers to compact their conversation; a PRs Worker may not", () => {
-	expect(actionsOf("workers")).toContain("actions.workers.compactMe");
+test("no Worker is offered Workers' own compaction: it compacts itself with Tend's sessions.compact", () => {
+	expect(actionsOf("workers")).not.toContain("actions.workers.compactMe");
 	expect(actionsOf("prs")).not.toContain("actions.workers.compactMe");
 });
 

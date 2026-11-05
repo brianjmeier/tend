@@ -85,6 +85,7 @@ import {
   type ConversationPinnedBy,
   type ConversationHandoffRecord,
   type ConversationHeld,
+  type ConversationCompactionAsk,
   type ConversationPrefixRow,
   type ConversationRunRecord,
   programFaceOf,
@@ -2042,7 +2043,6 @@ export const createConversationHost = (options: {
   ): Promise<void> => {
     if (running.get(entry.sessionId) !== entry) return
     running.delete(entry.sessionId)
-    compactionsAsked.delete(entry.sessionId)
     const dropped = takeHeld(entry.sessionId)
     const endsTurn = entry.state.status === "running"
     entry.state = withExit(entry.state, exit)
@@ -3425,7 +3425,6 @@ export const createConversationHost = (options: {
   type HeldPrompt = { readonly from: Voice; readonly message: string; readonly recall: string | null; readonly attachments?: readonly UploadedFile[]; readonly doesCarry: boolean; readonly told: Told }
   const held = new Map<string, readonly HeldPrompt[]>()
   const draining = new Set<string>()
-  const compactionsAsked = new Map<string, string>()
   const compactingAsked = new Set<string>()
   const acting = new Map<string, number>()
 
@@ -3553,31 +3552,60 @@ export const createConversationHost = (options: {
 
   const resumeHeld = (id: string): void => {
     const entry = running.get(id)
-    if (entry === undefined || (held.get(id)?.length ?? 0) === 0) return
+    if (entry === undefined) return
+    compactIfAsked(entry)
+    if ((held.get(id)?.length ?? 0) === 0) return
     showHeld(entry)
     drainHeld(entry)
   }
 
+  const writeCompactionAsk = async (id: string, ask: ConversationCompactionAsk | undefined): Promise<void> => {
+    await writer.write((document) =>
+      mapRecord(document, id, (session) => mapConversationRun(session, ({ compaction: _earlier, ...run }) => ask === undefined ? run : { ...run, compaction: ask })).document)
+  }
+
   const canCompactAsked = (entry: Running): boolean => {
     const id = entry.sessionId
-    return running.get(id) === entry && compactionsAsked.has(id) && !compactingAsked.has(id) && entry.scope.accepting &&
+    return running.get(id) === entry && !compactingAsked.has(id) && entry.scope.accepting &&
       entry.isTurnOver && !turnRuns(entry) && entry.state.busy === null && entry.state.pendingRequests.length === 0 &&
-      !entry.isStopLatched && !switching.has(id) && !governing.has(id) && !acting.has(id) && !draining.has(id)
+      !entry.isStopLatched && !switching.has(id) && !governing.has(id) && !acting.has(id) && !draining.has(id) &&
+      conversationRunOf(id)?.compaction !== undefined
   }
 
   const compactIfAsked = (entry: Running): void => {
     const id = entry.sessionId
     if (!canCompactAsked(entry)) return
-    const keep = compactionsAsked.get(id)!
-    compactionsAsked.delete(id)
+    const { keep } = conversationRunOf(id)!.compaction!
     compactingAsked.add(id)
     report(entry.scope, async () => {
-      const told = await configure(id, { setting: RESERVED_SETTINGS.compact, value: keep }).then(
-        () => carryOnAfterCompaction(keep),
-        (error: unknown) => compactionFailed(keep, messageOf(error)),
-      ).finally(() => { compactingAsked.delete(id) })
-      await speakInto(id, told, "queue", "now", BY_TEND)
+      let told: string
+      try {
+        await writeCompactionAsk(id, undefined)
+        told = await configure(id, { setting: RESERVED_SETTINGS.compact, value: keep }).then(
+          () => carryOnAfterCompaction(keep),
+          (error: unknown) => compactionFailed(keep, messageOf(error)),
+        )
+      } finally {
+        compactingAsked.delete(id)
+      }
+      await carryOn(id, told)
     }, `[tend] the compaction "${id}" asked for could not run:`)
+  }
+
+  // Order at a rest with an asked compaction: drainHeld calls compactIfAsked
+  // first, which marks the conversation compacting and so keeps canDrain shut;
+  // once it ends, carryOn puts the note ahead of the held mail and drains, so
+  // the turn it starts hears the note before the mail that waited behind it.
+  const carryOn = async (id: string, told: string): Promise<void> => {
+    const entry = running.get(id)
+    const waiting = held.get(id) ?? []
+    if (entry === undefined || waiting.length === 0) {
+      await speakInto(id, told, "queue", "now", BY_TEND)
+      return
+    }
+    held.set(id, [{ from: BY_TEND, message: told, recall: null, doesCarry: true, told: UNTOLD }, ...waiting])
+    showHeld(entry)
+    drainHeld(entry)
   }
 
   const compactAtTurnEnd = async (id: string, keep: string): Promise<void> => {
@@ -3585,14 +3613,15 @@ export const createConversationHost = (options: {
     if (settingOf(entry.state.program, RESERVED_SETTINGS.compact)?.kind !== "action") {
       speakably("This conversation's program cannot compact it.")
     }
-    if (compactionsAsked.has(id) || compactingAsked.has(id)) speakably("A compaction is already set for the end of this turn.")
-    if (entry.state.busy !== null) speakably("The conversation is compacting now; ask again once it has finished.")
-    compactionsAsked.set(id, keep)
-    compactIfAsked(entry)
+    if (compactingAsked.has(id) || entry.state.busy !== null) speakably("The conversation is compacting now; ask again once it has finished.")
+    await writeCompactionAsk(id, { keep })
+    const live = running.get(id)
+    if (live !== undefined) compactIfAsked(live)
   }
 
   const drainHeld = (entry: Running): void => {
     const id = entry.sessionId
+    compactIfAsked(entry)
     if (draining.has(id) || !entry.scope.accepting || !canDrain(entry)) return
     draining.add(id)
     report(entry.scope, async () => {
@@ -4719,9 +4748,9 @@ export const createConversationHost = (options: {
               speakably(`The session "${id}" changed mid-switch.`)
             }
             const revived = judgedAlive ? {} : { inputRevision: advancedInputRevisionOf(session) }
-            const { savedCode: _plannedCode, ...plannedRun } = plan.nextRun
-            const savedCode = session.run.savedCode
-            return { ...session, ...revived, alive: true, token, launch: configuredLaunch, run: { ...plannedRun, ...(savedCode === undefined ? {} : { savedCode }), stateDir: targetDir } }
+            const { savedCode: _plannedCode, compaction: _plannedAsk, ...plannedRun } = plan.nextRun
+            const { savedCode, compaction } = session.run
+            return { ...session, ...revived, alive: true, token, launch: configuredLaunch, run: { ...plannedRun, ...(savedCode === undefined ? {} : { savedCode }), ...(compaction === undefined ? {} : { compaction }), stateDir: targetDir } }
           })
           if (!changed) speakably(`The session "${id}" left the board mid-switch.`)
           return next

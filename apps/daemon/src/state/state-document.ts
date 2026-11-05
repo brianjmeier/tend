@@ -187,6 +187,10 @@ export type ConversationHeld = {
   readonly failedPrompt: HandoffPrompt | null
 }
 
+/** A compaction the conversation's agent asked for, with the note it keeps;
+ *  it runs once the conversation rests, wherever it stands then. */
+export type ConversationCompactionAsk = { readonly keep: string }
+
 export type ConversationRest =
   | { readonly kind: "none" }
   | { readonly kind: "released" }
@@ -213,6 +217,7 @@ export type ConversationRunRecord = {
   pinned?: ConversationPin
   leftFrom?: ConversationLeftFrom
   held?: ConversationHeld
+  compaction?: ConversationCompactionAsk
   retired?: readonly string[]
   handoff?: ConversationHandoffRecord
   transcriptAccess?: TranscriptAccessRecord
@@ -1108,6 +1113,12 @@ const decodePin = (value: unknown, where: string): ConversationPin => {
   return { ladder, by: decodePinnedBy(value.by, `${where}.by`), at }
 }
 
+const decodeCompactionAsk = (value: unknown, where: string): ConversationCompactionAsk => {
+  if (!isRecord(value)) refuse(`${where} must be an object`)
+  expectExactKeys(value, ["keep"], where)
+  return { keep: expectString(value.keep, `${where}.keep`) }
+}
+
 const decodeLeftFrom = (value: unknown, where: string): ConversationLeftFrom => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
   expectKeys(value, ["choice", "window", "resetsAt"], ["refusal"], where)
@@ -1186,6 +1197,7 @@ const decodeRun = (value: unknown, where: string): RunRecord => {
         "pinned",
         "leftFrom",
         "held",
+        "compaction",
       ],
       where,
     )
@@ -1279,6 +1291,9 @@ const decodeRun = (value: unknown, where: string): RunRecord => {
         : {}),
       ...(Object.hasOwn(record, "held")
         ? { held: decodeHeld(record.held, `${where}.held`) }
+        : {}),
+      ...(Object.hasOwn(record, "compaction")
+        ? { compaction: decodeCompactionAsk(record.compaction, `${where}.compaction`) }
         : {}),
       ...(record.configured === undefined
         ? {}

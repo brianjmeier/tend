@@ -7,7 +7,7 @@ const BOARD_TOOLS = ["board.patch", "board.read", "board.comments.list", "board.
 export const MONITOR_ACTIONS = ["addMonitor", "wakeAt", "watchSlack", "listMonitors", "setMonitor", "removeMonitor"] as const;
 
 const WORKERS_ACTIONS = [
-	"done", "closeDone", "compactMe", "message", "to-prs", "delegate", "models",
+	"done", "closeDone", "message", "to-prs", "delegate", "models",
 	"inspect", "logs", "wait", "cancel", "retry", "archive", "clearSettled", "ask",
 	"stationSource", "replaceStation", "landReplacement", "defineWorkflow", "enter",
 	"planTasks", "startTask", "cancelTask",
