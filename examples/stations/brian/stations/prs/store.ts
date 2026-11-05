@@ -7,12 +7,12 @@ import { EMPTY_BOOK, heldElsewhereOf, leaseOf, leaseStatesOf, type Actor, type G
 import { asksOn, EMPTY_KEEPERS, type KeeperBook } from "./lib/pr-keeper"
 import type { LeaseCandidate } from "./lease-targets"
 import { leaseActions, leaseGuarded, reconcileOn, type LeaseSessions } from "./leases"
-import { armChains, keepRules, markChain, mergeRuleActions, withWrote } from "./merge-rules"
+import { armChains, keepRules, markChain, mergeRuleActions, sessionNameOf, withWrote } from "./merge-rules"
 import { chainOf, ruleLinesOf, type Predecessor } from "./lib/merge-rules"
 import { factsOf, IN_HOURS, LIST_QUERY, mergedFactsOf, NESTED_QUERY, NO_REVIEW_BOT_NUDGE, pullAlias, pullsQueryOf, reviewBotLoginOf, short, standaloneCommentsOf, type Who, type BackwardPage, type ForwardPage, type GitHubFacts, type Head, type ListedPull, type MergeMethod, type PullNode, type ReviewHours } from "./facts"
 import { createWorkingHours, type WorkingHours } from "./lib/working-hours"
 import { escalationWords, guidedBrief, reviewForAuthor } from "./briefs"
-import { AGENT, retireUnlessGone, draftedReviewOutcomeOf, postReview, ejectionEventOfRun, fixLane, readied, flakeTicketOf, followupTicketsOf, heldComment, lanes, giveUpComment, postedReviewOutcomeOf, postingOf, reviewBodyOf, reviewEffectOf, routeOf, settle, stackOrder, startReviewer, startWorker, type HandedFindings, type HandoffSent, type Io, type LaneWorld } from "./lanes"
+import { AGENT, noteMarker, postOnce as postNoteOnce, retireUnlessGone, draftedReviewOutcomeOf, postReview, ejectionEventOfRun, fixLane, readied, flakeTicketOf, followupTicketsOf, heldComment, lanes, giveUpComment, postedReviewOutcomeOf, postingOf, reviewBodyOf, reviewEffectOf, routeOf, settle, stackOrder, startReviewer, startWorker, type HandedFindings, type HandoffSent, type Io, type LaneWorld } from "./lanes"
 import { droppedPath, droppedText, readDropped, type DroppedAutoMerge, type DroppedBy } from "./auto-merge-drops"
 import { dayOf, isMissingWorkflowScope, NO_SCOPE_BLOCKS, readScope, scopeNotice, scopePath, scopeText, todaysBlocks, type ScopeBlock, type ScopeVerb, type WorkflowScope } from "./workflow-scope"
 import { STATION_TROUBLE_TAG } from "./lib/lead-ref"
@@ -336,7 +336,6 @@ const readHandbacks = (text: string | null): Map<string, OwedHandback> => {
 const MOVED = "Moved to draft for further work"
 const FINDINGS_SHOWN = 8
 const FINDING_CHARS = 300
-const noteMarker = (kind: "to-workers" | "revision" | "handback", id: string) => `<!-- ${AGENT}:${kind} id=${id} -->`
 const movedComment = (id: string, reason: string | null) => [noteMarker("to-workers", id), reason === null ? `${MOVED}.` : `${MOVED}: ${reason}`].join("\n")
 const clipped = (finding: string) => {
   const chars = [...finding]
@@ -756,9 +755,7 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
     if (after.summary === null && after.body === null) next.delete(id)
     else next.set(id, after)
   })
-  const postOnce = async (n: number, marker: string, body: string) => {
-    if (!(await io.github.hasComment(n, marker))) await io.github.comment(n, body)
-  }
+  const postOnce = (n: number, marker: string, body: string) => postNoteOnce(io.github, n, marker, body)
   const setBody = async (n: number, body: string) => {
     const edit = io.github.body
     if (edit === undefined) throw new Error("Setting a PR's description is unavailable in this station's GitHub connection.")
@@ -1062,7 +1059,7 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
     const facts = await readAllPages()
     const mine = facts.filter((gh) => !gh.isMerged && gh.author === io.settings.me)
     const reconciled = await watch.step("the lease reconcile", () => reconcileOn(io, unguarded.github, mine.map((gh) => ({ number: gh.number, branch: gh.headRef, base: gh.baseRef, head: gh.head, isDraft: gh.isDraft, isAutoMergeOn: gh.isAutoMergeOn, passedChecks: gh.passedChecks, project: projectOfPr(gh), handedTo: handedTo(gh.number), settled: settledOf(gh.number) }))))
-    const ruled = await watch.step("the merge rules", () => keepRules(io, unguarded.github, facts.filter((gh) => !gh.isMerged), predecessorOf, null))
+    const ruled = await watch.step("the merge rules", () => keepRules(io, unguarded.github, facts.filter((gh) => !gh.isMerged), predecessorOf, null, sessionNameOf(reconciled.lives)))
     const wrote = facts.map((gh) => withWrote(gh, ruled.wrote))
     const chained = await watch.step("the merge-rule chains", () => armChains(io, wrote, isLandedAtHead, (n) => autoMergeWrite(n, true)))
     leaseBook = chained.book
@@ -2138,11 +2135,11 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
     await core.seed(readLastRead(lastReadText === "" ? null : lastReadText, (line) => console.warn(line)))
   }
   const mergeRules = mergeRuleActions(io, `${io.settings.owner}/${io.settings.repo}`, async (pr) => {
-    const ruled = await keepRules(io, unguarded.github, openPrs().map((each) => each.gh), predecessorOf, pr)
+    const ruled = await keepRules(io, unguarded.github, openPrs().map((each) => each.gh), predecessorOf, pr, sessionNameOf(leaseLives))
     leaseBook = ruled.book
     for (const n of ruled.wrote.keys()) core.amend(n, (item) => ({ ...item, gh: withWrote(item.gh, ruled.wrote) }))
     core.quicken()
-  })
+  }, (sessionId) => sessionNameOf(leaseLives)(sessionId))
   const leaseActed = leaseActions(io, (n) => core.subjectOf(n)?.gh.isDraft ?? true)
   const leases = { ...leaseActed, decide: async (...args: Parameters<typeof leaseActed.decide>) => {
     const decided = await leaseActed.decide(...args)

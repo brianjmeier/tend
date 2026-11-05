@@ -1088,7 +1088,14 @@ station. `lib/pr-leases.ts` holds the tables, `leases.ts` the actions, and
   head, so a new head unmeets them; `ruleMet` records a preview or test
   record with its comment link) and `note: <text>`, which only Brian clears.
   Rules are Tend's own: every pass judges them and shows them on the PR's desk
-  and row, and it writes no status, banner or comment on GitHub. It turns
+  and row, and it writes no status or banner on GitHub. Each draft or ready
+  it writes for the rules leaves one plain note on the PR (`tend:merge-rules`
+  marker, so a repeated pass posts it once): the unmet rules with what each
+  waits on, who set them and when, and what releases it; or that every rule
+  holds and the PR is back to ready. Setting rules leaves one note too: what
+  was added, cleared or replaced, by whom, and what the PR now waits on.
+  Auto-merge on and off post nothing, and a note that fails to post is logged
+  and leaves the write standing. No CI job or merge gate reads them. It turns
   auto-merge off and keeps the PR a draft while any rule is unmet, approved or
   not, because a draft is what stops GitHub's own merge button. It marks the
   PR ready and queues it again once every rule holds, unless Brian's Draft or

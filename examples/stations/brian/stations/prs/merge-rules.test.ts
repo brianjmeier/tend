@@ -359,3 +359,111 @@ describe("a chain of after: rules runs itself", () => {
 		expect(row(tend, 4101)).toMatchObject({ headline: "ready — turn auto merge on", press: "Merge" });
 	});
 });
+
+describe("each merge-rule move leaves a note on the PR", () => {
+	const YAK = { kind: "session", id: "sess-yak" } as const;
+	const OTHER = { kind: "session", id: "sess-gone" } as const;
+	const standingWithYak = async (world: World): Promise<Tend> => {
+		const tend = await tendOf(world, { workers: [{ sessionId: "sess-yak", slot: "sage-yak", branch: "brian/elsewhere" }] });
+		stands.push(tend);
+		tend.writeBody(4101, BODY);
+		await tend.tick();
+		return tend;
+	};
+	const notes = (tend: Tend) => tend.happened.flatMap((event) => (event.kind === "commented" && event.pr === 4101 ? [event.body] : []));
+	const moves = (tend: Tend) => notes(tend).filter((body) => body.includes("moved this PR") || body.includes("back to ready"));
+
+	test("drafting for an unmet after: rule posts one note naming the rule, the PR it waits on, who set it and what releases it", async () => {
+		const tend = await standingWithYak({ prs: [pr4101(), pr4107] });
+		await tend.press.mergeRules(4101, ["after: #4107"], YAK);
+
+		expect(writes(tend)).toEqual([{ kind: "setDraft", pr: 4101, draft: true }]);
+		expect(moves(tend)).toHaveLength(1);
+		const [note] = moves(tend);
+		expect(note).toStartWith("<!-- tend:merge-rules id=");
+		expect(note).toContain("Tend's PRs station moved this PR to draft");
+		expect(note).toContain("merges after #4107 (#4107 is open)");
+		expect(note).toMatch(/, set by sage-yak at 2026-09-11T\d\d:\d\d:\d\d\.\d{3}Z\n/);
+		expect(note).toContain("It goes back to ready once #4107 merges.");
+	});
+
+	test("a setter Tend no longer knows is named as a Tend session", async () => {
+		const tend = await standingWithYak({ prs: [pr4101(), pr4107] });
+		await tend.press.mergeRules(4101, ["after: #4107"], OTHER);
+		expect(moves(tend)[0]).toMatch(/, set by a Tend session at 2026-09-11T\d\d:\d\d:\d\d\.\d{3}Z\n/);
+	});
+
+	test("later passes with the same unmet rules post nothing more, and once #4107 merges one back-to-ready note follows", async () => {
+		const tend = await standingWithYak({ prs: [pr4101(), pr4107] });
+		await tend.press.mergeRules(4101, ["after: #4107"], YAK);
+		const before = notes(tend).length;
+		await tend.tick();
+		await tend.tick();
+		expect(notes(tend)).toHaveLength(before);
+
+		tend.github(4107, { isMerged: true });
+		await tend.tick();
+		await tend.tick();
+		expect(writes(tend).at(-1)).toEqual({ kind: "setDraft", pr: 4101, draft: false });
+		expect(moves(tend)).toHaveLength(2);
+		expect(moves(tend)[1]).toContain("Every merge rule holds now, so Tend's PRs station moved this PR back to ready.");
+	});
+
+	test("auto-merge off and on post no note of their own: only the draft and the ready do", async () => {
+		const tend = await standing({ prs: [pr4101({ isApproved: true, isAutoMergeOn: true, recordedReviews: approvedAt(headOf(4101)) })] });
+		await tend.press.mergeRules(4101, ["preview"]);
+		await tend.press.ruleMet(4101, "preview", LINK);
+		expect(writes(tend).map((write) => write.kind)).toEqual(["autoMerge", "setDraft", "setDraft", "autoMerge"]);
+		expect(moves(tend)).toHaveLength(2);
+		expect(moves(tend)[0]).toContain("a preview round passed at this head (none at");
+		expect(moves(tend)[0]).toContain("set by Brian at");
+		expect(moves(tend)[0]).toContain("It goes back to ready once a preview round passes at its head and is recorded.");
+		expect(notes(tend).filter((body) => body.toLowerCase().includes("auto-merge"))).toEqual([]);
+	});
+
+	test("adding, replacing and clearing rules each post one note saying what changed, who changed it and what the PR now waits on", async () => {
+		const tend = await standingWithYak({ prs: [pr4101(), pr4107] });
+		await tend.press.mergeRules(4101, ["after: #4107"], YAK);
+		await tend.press.mergeRules(4101, ["preview"], YAK);
+		await tend.press.mergeRules(4101, [], YAK);
+		await tend.press.mergeRules(4101, [], YAK);
+
+		const changed = notes(tend).filter((body) => body.includes("changed this PR's merge rules"));
+		expect(changed).toHaveLength(3);
+		expect(changed[0]).toContain("sage-yak changed this PR's merge rules: added merges after #4107.");
+		expect(changed[0]).toContain("It now waits on: merges after #4107.");
+		expect(changed[1]).toContain("sage-yak changed this PR's merge rules: replaced merges after #4107 with a preview round passed at this head.");
+		expect(changed[1]).toContain("It now waits on: a preview round passed at this head.");
+		expect(changed[2]).toContain("sage-yak changed this PR's merge rules: cleared a preview round passed at this head.");
+		expect(changed[2]).toContain("It has no merge rules now.");
+		for (const body of changed) expect(body).toStartWith("<!-- tend:merge-rules id=");
+	});
+
+	test("when the note cannot be posted the draft still stands and the failure is logged", async () => {
+		const tend = await standingWithYak({ prs: [pr4101(), pr4107] });
+		tend.githubRefusesCommentsOn(4101, "GitHub is unavailable");
+		await tend.press.mergeRules(4101, ["after: #4107"], YAK);
+
+		expect(writes(tend)).toEqual([{ kind: "setDraft", pr: 4101, draft: true }]);
+		expect((await tend.leases.book()).leases.find((lease) => lease.pr === 4101)!.rules.drafted).toBe(true);
+		expect(tend.warnings().filter((line) => line.startsWith("#4101's merge-rules note could not be posted"))).toHaveLength(2);
+		await tend.tick();
+		expect(writes(tend)).toEqual([{ kind: "setDraft", pr: 4101, draft: true }]);
+	});
+
+	test("the notes are plain comments: no status, no description banner", async () => {
+		const tend = await standingWithYak({ prs: [pr4101(), pr4107] });
+		await tend.press.mergeRules(4101, ["after: #4107"], YAK);
+		tend.github(4107, { isMerged: true });
+		await tend.tick();
+		await tend.tick();
+		expect(tend.happened.filter((event) => event.kind === "bodySet")).toEqual([]);
+		expect(tend.body(4101)).toBe(BODY);
+		const ruleNotes = notes(tend).filter((body) => body.startsWith("<!-- tend:merge-rules "));
+		expect(ruleNotes).toHaveLength(3);
+		for (const body of ruleNotes) {
+			expect(body).not.toMatch(/tend\/merge-rules|status check|banner/i);
+			expect(body.match(/<!--[^]*?-->/g)).toHaveLength(1);
+		}
+	});
+});

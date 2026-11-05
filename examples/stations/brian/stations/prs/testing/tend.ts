@@ -395,7 +395,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     if (/\p{Cs}/u.test(body)) throw new Error("gh exited with status 1. invalid UTF-8 string")
     const id = ++commentSequence
     happened.push({ kind: "commented", pr: number, body, id })
-    if (/^<!--\s*[a-z0-9_-]+:(claim|close|held|progress|findings-left|to-workers|revision|handback)\s/m.test(body)) said.set(number, [...(said.get(number) ?? []), { id: `said-${id}`, body, at: iso(nowMs) }])
+    if (/^<!--\s*[a-z0-9_-]+:(claim|close|held|progress|findings-left|to-workers|revision|handback|merge-rules)\s/m.test(body)) said.set(number, [...(said.get(number) ?? []), { id: `said-${id}`, body, at: iso(nowMs) }])
     return id
   }
   const githubQueries: { query: string; variables: Record<string, unknown> }[] = []

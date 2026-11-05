@@ -1,8 +1,8 @@
 import { isReadyToLand, type GitHubFacts } from "./facts";
-import type { Io } from "./lanes";
+import { noteMarker, postOnce, type Io } from "./lanes";
 import { messageOf } from "./lib/errors";
-import { CHAIN_ARMED, chainOf, hasRules, isChainArmable, isPlainLine, judgedOf, lifecycleOf, NO_RULES, parseRule, readRules, unmetOf, withProof, withRules, type Judged, type ChainMark, type Predecessor, type ProofKind, type RuleBook, type RuleWrite } from "./lib/merge-rules";
-import { leaseOf, type Actor, type FeedEntry, type Lease, type LeaseBook } from "./lib/pr-leases";
+import { CHAIN_ARMED, chainOf, hasRules, isChainArmable, isPlainLine, judgedOf, lifecycleOf, NO_RULES, parseRule, readRules, unmetOf, withProof, withRules, type Judged, type ChainMark, type MergeRule, type Predecessor, type ProofKind, type RuleBook, type RuleWrite } from "./lib/merge-rules";
+import { leaseOf, type Actor, type FeedEntry, type HolderLives, type Lease, type LeaseBook } from "./lib/pr-leases";
 
 type Unguarded = Pick<Io["github"], "setDraft" | "autoMerge">;
 export type PredecessorOf = (pr: number) => Promise<Predecessor>;
@@ -28,7 +28,55 @@ const judgedAt = async (lease: Lease, gh: GitHubFacts, open: readonly GitHubFact
 	return judgedOf(lease.rules, { head: gh.head, approvedBy, isApproved: gh.isApproved, predecessorOf: (pr) => before.get(pr) ?? { state: "unknown" } });
 };
 
-const keptOne = async (io: Io, unguarded: Unguarded, lease: Lease, gh: GitHubFacts, open: readonly GitHubFacts[], predecessorOf: PredecessorOf): Promise<{ kept: RuleBook; wrote: Wrote }> => {
+export type NameOf = (sessionId: string) => string | null;
+export const sessionNameOf = (lives: HolderLives): NameOf => {
+	const names = new Map([...lives.alive, ...[...lives.exited, ...lives.idle, ...lives.archived, ...lives.onBranches].map((each) => each.session)].map((session) => [session.id, session.name]));
+	return (sessionId) => names.get(sessionId) ?? null;
+};
+
+const STATION = "Tend's PRs station";
+const RULES_SET = "merge rules set";
+const SETTERS: Readonly<Record<string, string>> = { brian: "Brian", prs: STATION };
+const setterOf = (by: string, nameOf: NameOf): string => SETTERS[by] ?? nameOf(by) ?? "a Tend session";
+const listed = (words: readonly string[]): string => (words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`);
+
+type Release<K extends MergeRule["kind"]> = (rule: Extract<MergeRule, { kind: K }>) => string;
+const RELEASES: { readonly [K in MergeRule["kind"]]: Release<K> } = {
+	after: (rule) => `#${rule.pr} merges`,
+	preview: () => "a preview round passes at its head and is recorded",
+	testRecord: () => "a test record is posted at its head and recorded",
+	approvals: (rule) => `it has ${rule.count} approvals at its head`,
+	note: () => "Brian clears the note",
+};
+const releaseOf = (rule: MergeRule): string => (RELEASES[rule.kind] as (rule: MergeRule) => string)(rule);
+
+type Unmet = { judged: Judged; words: string; setter: string; setAt: string | null };
+type Move = "draft" | "ready";
+const MOVES: Readonly<Record<Move, (unmet: readonly Unmet[]) => string[]>> = {
+	draft: (unmet) => [
+		`${STATION} moved this PR to draft: its merge rules are not all met, and a draft is what keeps GitHub from merging it.`,
+		...unmet.map((each) => `- ${each.words} (${each.judged.by}), set by ${each.setter}${each.setAt === null ? "" : ` at ${each.setAt}`}`),
+		`It goes back to ready once ${listed(unmet.map((each) => releaseOf(each.judged.rule)))}.`,
+	],
+	ready: () => [`Every merge rule holds now, so ${STATION} moved this PR back to ready.`],
+};
+const isMove = (write: RuleWrite): write is Move => write in MOVES;
+
+const noted = async (io: Io, pr: number, id: string, lines: readonly string[]): Promise<void> => {
+	const marker = noteMarker("merge-rules", encodeURIComponent(id));
+	try { await postOnce(io.github, pr, marker, [marker, ...lines].join("\n")); }
+	catch (error) { io.warn(`#${pr}'s merge-rules note could not be posted: ${messageOf(error)}`); }
+};
+const setAtOf = (fed: readonly FeedEntry[], pr: number, by: string): string | null =>
+	fed.filter((entry) => entry.pr === pr && entry.by === by && entry.what.startsWith(RULES_SET)).at(-1)?.at ?? null;
+const movedNote = async (io: Io, lease: Lease, gh: GitHubFacts, write: Move, judged: readonly Judged[], nameOf: NameOf): Promise<void> => {
+	const words = unmetOf(judged);
+	const fed = write === "draft" ? await io.leases.feedOf(lease.project) : [];
+	const unmet = judged.filter((each) => !each.met).map((each, index): Unmet => ({ judged: each, words: words[index]!, setter: setterOf(each.rule.setBy, nameOf), setAt: setAtOf(fed, gh.number, each.rule.setBy) }));
+	await noted(io, gh.number, `${gh.number}@${gh.head}:${write}:${words.join(";")}`, MOVES[write](unmet));
+};
+
+const keptOne = async (io: Io, unguarded: Unguarded, lease: Lease, gh: GitHubFacts, open: readonly GitHubFacts[], predecessorOf: PredecessorOf, nameOf: NameOf): Promise<{ kept: RuleBook; wrote: Wrote }> => {
 	const { leases } = io;
 	const now = iso(io.now());
 	const judged = await judgedAt(lease, gh, open, predecessorOf);
@@ -50,6 +98,7 @@ const keptOne = async (io: Io, unguarded: Unguarded, lease: Lease, gh: GitHubFac
 		}
 		wrote = write === "draft" || write === "ready" ? { isDraft: write === "draft", isAutoMergeOn: write === "draft" ? false : wrote.isAutoMergeOn } : { ...wrote, isAutoMergeOn: write === "auto-merge on" };
 		fed.push({ pr: gh.number, at: now, by: leases.station, what: unmet.length === 0 ? `${write} (merge rules hold)` : `${write} (merge rules unmet: ${unmet.join("; ")})`, fromHead: gh.head, toHead: gh.head, newWork: false });
+		if (isMove(write)) await movedNote(io, lease, gh, write, judged, nameOf);
 	}
 	await leases.feed(lease.project, fed);
 	return { kept: judged.length === 0 && !kept.drafted && !kept.requeue ? { ...NO_RULES, chain: kept.chain } : kept, wrote };
@@ -65,7 +114,7 @@ export const withKept = (book: LeaseBook, pr: number, judged: RuleBook, kept: Ru
 	}),
 });
 
-export const keepRules = async (io: Io, unguarded: Unguarded, open: readonly GitHubFacts[], predecessorOf: PredecessorOf, only: number | null): Promise<{ book: LeaseBook; wrote: Map<number, Wrote> }> => {
+export const keepRules = async (io: Io, unguarded: Unguarded, open: readonly GitHubFacts[], predecessorOf: PredecessorOf, only: number | null, nameOf: NameOf): Promise<{ book: LeaseBook; wrote: Map<number, Wrote> }> => {
 	const { leases } = io;
 	const book = await leases.book();
 	const wrote = new Map<number, Wrote>();
@@ -74,7 +123,7 @@ export const keepRules = async (io: Io, unguarded: Unguarded, open: readonly Git
 		const gh = open.find((pr) => pr.number === lease.pr);
 		if (gh === undefined) continue;
 		let judged: Awaited<ReturnType<typeof keptOne>>;
-		try { judged = await keptOne(io, unguarded, lease, gh, open, predecessorOf); }
+		try { judged = await keptOne(io, unguarded, lease, gh, open, predecessorOf, nameOf); }
 		catch (error) {
 			console.warn(`[prs] could not judge #${lease.pr}'s merge rules: ${messageOf(error)}`);
 			continue;
@@ -123,7 +172,21 @@ const ownLease = (book: LeaseBook, pr: number): Lease => {
 	return lease;
 };
 
-export const mergeRuleActions = (io: Io, repository: string, keep: (pr: number) => Promise<void>) => {
+type Changed = (added: readonly string[], removed: readonly string[]) => string;
+const CHANGES: Readonly<Record<`${boolean}:${boolean}`, Changed | null>> = {
+	"true:false": (added) => `added ${listed(added)}`,
+	"false:true": (_, removed) => `cleared ${listed(removed)}`,
+	"true:true": (added, removed) => `replaced ${listed(removed)} with ${listed(added)}`,
+	"false:false": null,
+};
+const WAITS: readonly { holds: (rules: ReturnType<typeof readRules>) => boolean; words: (rules: ReturnType<typeof readRules>) => string }[] = [
+	{ holds: (rules) => rules.rules.length === 0, words: () => "It has no merge rules now." },
+	{ holds: (rules) => rules.unmet.length === 0, words: () => "Every merge rule holds now." },
+	{ holds: () => true, words: (rules) => `It now waits on: ${rules.unmet.join("; ")}.` },
+];
+const wordsOf = (book: RuleBook): string[] => readRules(book).rules.map((each) => each.rule);
+
+export const mergeRuleActions = (io: Io, repository: string, keep: (pr: number) => Promise<void>, nameOf: NameOf) => {
 	const { leases } = io;
 	const replaced = (book: LeaseBook, pr: number, rules: RuleBook): LeaseBook => ({ version: 1, leases: book.leases.map((lease) => (lease.pr === pr ? { ...lease, rules } : lease)) });
 	const read = async (pr: number) => ({ pr, ...readRules(ownLease(await leases.book(), pr).rules) });
@@ -132,14 +195,21 @@ export const mergeRuleActions = (io: Io, repository: string, keep: (pr: number) 
 			const by = byOf(actor);
 			const rules = texts.map((text) => parseRule(text.trim(), by));
 			const lease = ownLease(await leases.book(), pr);
-			const changed = await leases.mutate((book) => {
-				const { book: rulesBook, removed } = withRules(ownLease(book, pr).rules, rules, by);
-				return { book: replaced(book, pr, rulesBook), result: removed };
+			const { removed: changed, before, after } = await leases.mutate((book) => {
+				const held = ownLease(book, pr).rules;
+				const { book: rulesBook, removed } = withRules(held, rules, by);
+				return { book: replaced(book, pr, rulesBook), result: { removed, before: wordsOf(held), after: wordsOf(rulesBook) } };
 			});
-			const what = changed.length === 0 ? `merge rules set: ${texts.join("; ") || "none"}` : `merge rules set: ${texts.join("; ") || "none"} (removed ${changed.length})`;
-			await leases.feed(lease.project, [{ pr, at: iso(io.now()), by, what, fromHead: lease.head, toHead: lease.head, newWork: false }]);
+			const at = iso(io.now());
+			const what = changed.length === 0 ? `${RULES_SET}: ${texts.join("; ") || "none"}` : `${RULES_SET}: ${texts.join("; ") || "none"} (removed ${changed.length})`;
+			await leases.feed(lease.project, [{ pr, at, by, what, fromHead: lease.head, toHead: lease.head, newWork: false }]);
 			await keep(pr);
-			return read(pr);
+			const added = after.filter((words) => !before.includes(words));
+			const removed = before.filter((words) => !after.includes(words));
+			const change = CHANGES[`${added.length > 0}:${removed.length > 0}`];
+			const now = await read(pr);
+			if (change !== null) await noted(io, pr, `${pr}:set:${at}:${before.join(";")}>${after.join(";")}`, [`${setterOf(by, nameOf)} changed this PR's merge rules: ${change(added, removed)}.`, WAITS.find((wait) => wait.holds(now))!.words(now)]);
+			return now;
 		},
 		met: async (pr: number, actor: Actor, kind: ProofKind, link: string) => {
 			const prefix = `https://github.com/${repository}/pull/${pr}`;

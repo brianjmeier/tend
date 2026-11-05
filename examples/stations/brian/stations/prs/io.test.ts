@@ -172,7 +172,7 @@ test("a pass keeping merge rules through the real GitHub connection posts no sta
 		const io = tendIoOf(settings, {} as WorkerDelegation, {} as Mailbox<Report>, current, { headChecks: async () => ({ kind: "not-asked" as const }), now: () => 0, pause: async () => {}, githubLine: () => null, environment: {}, databaseWrites: createDatabaseWrites({ root: dir }), gate: createRateLimitGate({ now: () => 0, random: () => 0 }), githubRunnerOf, stationId: "prs", workersStationId: "workers", backlogStationId: "backlog", newId: () => "mail-1", squashCheckout: async () => { throw new Error("no clone here"); }, localRunnerOf: () => { throw new Error("no git here"); }, cheapOf: () => { throw new Error("no cheap model here"); }, leadMail: async () => { throw new Error("no lead here"); }, leases, checkoutExists: async () => true });
 		const activation: Activation = { tend: {} as PrsTend, ctx: { signal: new AbortController().signal } as StationProps };
 		const facts = { number: 7, head: HEAD, isDraft: false, isAutoMergeOn: false, isApproved: false, approvals: [] } as unknown as GitHubFacts;
-		await within(activation, async () => { await keepRules(io, io.github, [facts], async () => ({ state: "unknown" }), null); });
+		await within(activation, async () => { await keepRules(io, io.github, [facts], async () => ({ state: "unknown" }), null, () => null); });
 		const sent = heard.map((argv) => argv.join(" "));
 		expect(sent.length).toBeGreaterThan(0);
 		expect(sent.filter((call) => call.includes("/statuses/") || call.includes("tend/merge-rules") || call.includes("body:"))).toEqual([]);

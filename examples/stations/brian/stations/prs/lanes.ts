@@ -159,6 +159,11 @@ export const startWorker = async (pr: PullRequest, lane: LaneName, io: LaneWorld
 }
 
 export const AGENT = "tend"
+export type NoteKind = "to-workers" | "revision" | "handback" | "merge-rules"
+export const noteMarker = (kind: NoteKind, id: string) => `<!-- ${AGENT}:${kind} id=${id} -->`
+export const postOnce = async (github: Pick<Io["github"], "hasComment" | "comment">, n: number, marker: string, body: string) => {
+  if (!(await github.hasComment(n, marker))) await github.comment(n, body)
+}
 const NAME = "Tend"
 export const closeComment = (head: Head, why: string) => lines([closeMarker(AGENT, head), `${LEAVES.stopped} ${NAME}'s review of head ${short(head)} ${why}.`])
 const commentBestEffort = async (pr: PullRequest, io: Io, body: string) => {

@@ -509,6 +509,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-354 — A Worker retries a temporary provider error for 10 minutes, then moves to another route for the same model, and every failure reaches its supervisor](upkeep/issues/354-a-worker-retries-a-temporary-provider-error-then-switches-route.md) | bug | done |
 | [UPK-355 — One self-compaction tool: sessions.compact runs once the session rests, and Workers drops compactMe](upkeep/issues/355-sessions-compact-runs-once-the-session-rests.md) | bug | done |
 | [UPK-356 — actions.workers.logs shows each tool call's input and output, the mail a Worker got, and only what is new since the last beat](upkeep/issues/356-workers-logs-show-tool-calls-mail-and-what-is-new.md) | bug | done |
+| [UPK-357 — When merge rules draft a PR or mark it ready, the PR gets a comment saying why and what releases it](upkeep/issues/357-merge-rule-moves-leave-a-note-on-the-pr.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 
