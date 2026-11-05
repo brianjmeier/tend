@@ -70,6 +70,7 @@ test("queued work remains Pending until launch and failed launch restores its pr
     backlogStation: "backlog",
     isLeaseReady: async () => false, isCheckerAnswering: async () => false, leases: memoryLeases(),
     lead: { mail: async () => {} },
+      callers: { mail: async () => {} },
     sessions: { list: async () => [], stamp: async () => {} },
       git: { pushPrepared: async () => { throw new Error("no push here") }, squash: async () => { throw new Error("no squash here") } }, reviewer: { restart: async () => {}, resetTo: async () => {} }, fileReport: async () => {}, transcriptOf: async () => "", metCheckerOutage: async () => false,
     now: () => 100,
@@ -111,6 +112,7 @@ test("words a PR's worker could not be brought back for tell the sender the PR, 
     backlogStation: "backlog",
     isLeaseReady: async () => false, isCheckerAnswering: async () => false, leases: memoryLeases(),
     lead: { mail: async () => {} },
+      callers: { mail: async () => {} },
     sessions: { list: async () => [], stamp: async () => {} },
     git: { pushPrepared: unused, squash: unused }, reviewer: { restart: async () => {}, resetTo: async () => {} }, fileReport: async () => {}, transcriptOf: async () => "", metCheckerOutage: async () => false,
     now: () => 100,
@@ -142,6 +144,7 @@ test("one PR's refusal is written on its row; the lane goes on to the others and
     backlogStation: "backlog",
     isLeaseReady: async () => false, isCheckerAnswering: async () => false, leases: memoryLeases(),
     lead: { mail: async () => {} },
+      callers: { mail: async () => {} },
     sessions: { list: async () => [], stamp: async () => {} },
       git: { pushPrepared: async () => { throw new Error("no push here") }, squash: async () => { throw new Error("no squash here") } }, reviewer: { restart: async () => {}, resetTo: async () => {} }, fileReport: async () => {}, transcriptOf: async () => "", metCheckerOutage: async () => false,
     now: () => 100,
@@ -174,6 +177,7 @@ test("a prs.json an older Tend wrote without a rules ledger is refused with the 
     backlogStation: "backlog",
     isLeaseReady: async () => false, isCheckerAnswering: async () => false, leases: memoryLeases(),
     lead: { mail: async () => {} },
+      callers: { mail: async () => {} },
     sessions: { list: async () => [], stamp: async () => {} },
       git: { pushPrepared: async () => { throw new Error("no push here") }, squash: async () => { throw new Error("no squash here") } }, reviewer: { restart: async () => {}, resetTo: async () => {} }, fileReport: async () => {}, transcriptOf: async () => "", metCheckerOutage: async () => false,
     now: () => 100,
@@ -406,7 +410,7 @@ test("a Worker's words on Fix ride the brief under the callsign the daemon stamp
     await station.loop!.run(tend, ctx)
     await station.actions!.fix!.run(tend, { pr: 1, instruction: "look at the flake" } as never, { ...ctx, caller: { kind: "agent", sessionId: "sess-worker", callsign: "swift-heron" } })
     const instruction = JSON.parse(await readFile(settings.statePath, "utf8")).memories["1"].instruction
-    expect(instruction).toEqual({ by: "agent", callsign: "swift-heron", text: "look at the flake" })
+    expect(instruction).toEqual({ by: "agent", callsign: "swift-heron", sessionId: "sess-worker", brian: null, text: "look at the flake" })
     const brief = fixBrief({ gh: factsOf(world.prs![0]!, world), memory: { ...EMPTY_MEMORY, instruction }, parent: null, providerWallUntil: 0, filings: [], droppedAutoMerge: null, workflowScope: null, heldElsewhere: null, lease: null, gates: [], climb: NO_CLIMB, botRounds: NO_BOT_ROUNDS }, settings.me)
     expect(brief.endsWith("\nswift-heron says: look at the flake")).toBe(true)
   } finally {

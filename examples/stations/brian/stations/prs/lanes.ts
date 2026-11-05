@@ -53,6 +53,8 @@ export type Io = LaneIo<Report> & {
   /** Whether the Safety checker's newest own answer judged a call, rather than saying it could not. */
   isCheckerAnswering: () => Promise<boolean>
   lead: { mail: (body: string, requestId: string) => Promise<void> }
+  /** Mails, queued, the agent session that pressed a PR; sends nothing once that session is gone. */
+  callers: { mail: (sessionId: string, body: string, requestId: string) => Promise<void> }
   /** This station's sessions as the daemon has them, and their stamping
    *  with the refs of the ticket each is on (`lib/projects/stamp`). */
   sessions: {

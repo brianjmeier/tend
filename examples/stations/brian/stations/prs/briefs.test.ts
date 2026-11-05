@@ -62,7 +62,7 @@ describe("the fix brief", () => {
 	});
 
 	test("words an agent left ride at the end under the agent's callsign, never under his login", () => {
-		const agent: Speaker = { by: "agent", callsign: "amber-otter" };
+		const agent: Speaker = { by: "agent", callsign: "amber-otter", sessionId: "sess-amber", brian: null };
 		const fix = fixBrief(pull({ number: 3260, author: ME }, "look at the flake", agent), DEV);
 		expect(fix.endsWith("\namber-otter says: look at the flake")).toBe(true);
 		expect(fix).not.toContain("@brian says");

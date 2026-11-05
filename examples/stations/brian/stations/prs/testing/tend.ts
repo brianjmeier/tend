@@ -52,10 +52,12 @@ const MINUTE_MS = 60_000
 export const FLAKY_TICKETS = { team: "THE", project: "Flaky tests" }
 export const AN_AGENT = "amber-otter"
 export const THE_LEAD = "steady-lead"
+export const AGENT_SESSION = "sess-amber-otter"
+export const LEAD_SESSION = "sess-steady-lead"
 /** Who presses: the person, another agent, or the PRs lead with Brian's hand
  *  speaking in its own voice. */
 type Presser = "user" | "agent" | "lead"
-const SPEAKERS: Readonly<Record<Presser, Speaker>> = { user: { by: "user" }, agent: { by: "agent", callsign: AN_AGENT }, lead: { by: "agent", callsign: THE_LEAD } }
+const SPEAKERS: Readonly<Record<Presser, Speaker>> = { user: { by: "user" }, agent: { by: "agent", callsign: AN_AGENT, sessionId: AGENT_SESSION, brian: null }, lead: { by: "agent", callsign: THE_LEAD, sessionId: LEAD_SESSION, brian: null } }
 const AUTHORITY: Readonly<Record<Presser, "user" | "agent">> = { user: "user", agent: "agent", lead: "user" }
 const speakerOf = (caller: Presser): Speaker => SPEAKERS[caller]
 const HOUR_MS = 60 * MINUTE_MS
@@ -307,6 +309,8 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
   const roster = new Map<string, Session>()
   const happened: Happened[] = []
   const leadMails: { body: string; requestId: string }[] = []
+  const callerMails: { sessionId: string; body: string; requestId: string }[] = []
+  const goneCallers = new Set<string>()
   const checkerOutages = new Set<string>()
   let isCheckerAnswering = true
   const mailbox = new Map<string, { id: string; report: Report }[]>()
@@ -571,6 +575,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     isLeaseReady: async (requestId) => readyLeases.has(requestId),
     isCheckerAnswering: async () => isCheckerAnswering,
     lead: { mail: async (body, requestId) => { if (!leadMails.some((mail) => mail.requestId === requestId)) leadMails.push({ body, requestId }) } },
+    callers: { mail: async (sessionId, body, requestId) => { if (!goneCallers.has(sessionId) && !callerMails.some((mail) => mail.requestId === requestId)) callerMails.push({ sessionId, body, requestId }) } },
     sessions: {
       list: async () => [...worn].map(([id, refs]) => ({ id, displayName: id, refs })),
       stamp: async (onBoard, index, ticketOf) => { await stampTickets(renaming, onBoard, index, "backlog", { ticketOf, parentOf: BY_TICKET_REF.parentOf }) },
@@ -1174,7 +1179,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     },
     press: {
       review: (pr: number, words?: string, caller: Presser = "user") => store.actions.review(pr, words ?? null, speakerOf(caller)),
-      fix: (pr: number, words?: string, caller: Presser = "user") => store.actions.fix(pr, words ?? null, speakerOf(caller), AUTHORITY[caller]),
+      fix: (pr: number, words?: string, caller: Presser = "user", checked: string | null = null) => store.actions.fix(pr, words ?? null, speakerOf(caller), AUTHORITY[caller], checked),
       verdict: (pr: number) => store.actions.verdict(pr),
       followups: (pr: number) => store.actions.followups(pr),
       refile: (pr: number) => store.actions.refile(pr),
@@ -1243,6 +1248,8 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     },
     store: () => store,
     leadMails: (): readonly { body: string; requestId: string }[] => [...leadMails],
+    callerMails: (): readonly { sessionId: string; body: string; requestId: string }[] => [...callerMails],
+    callerGone: (sessionId: string) => { goneCallers.add(sessionId) },
     troubles: (): string => [...store.read().memories].flatMap(([pr, memory]) => memory.troubles.map((trouble) => `#${pr} ${trouble.kind}: ${trouble.why}`)).join("\n"),
     warnings: () => warnings,
     logged: () => logged,

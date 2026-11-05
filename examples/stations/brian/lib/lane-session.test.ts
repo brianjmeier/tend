@@ -59,7 +59,7 @@ describe("relaySaid", () => {
 
   test("an agent's words are mail signed as that agent, never a prompt in the person's voice", async () => {
     const alive = recording()
-    await relaySaid(alive.sessions, { id: "s-1", isAlive: true }, { text: "keep both", by: "agent", callsign: "amber-otter" }, "key-4")
+    await relaySaid(alive.sessions, { id: "s-1", isAlive: true }, { text: "keep both", by: "agent", callsign: "amber-otter", sessionId: "sess-amber", brian: null }, "key-4")
     expect(alive.calls).toEqual([["relay", { id: "s-1", body: "keep both", delivery: "steer", when: "now", requestId: "key-4", said: { kind: "agent", session: "amber-otter" } }]])
   })
 

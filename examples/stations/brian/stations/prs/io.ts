@@ -24,7 +24,7 @@ import { isRecord } from "./lib/decode";
 import { causeOf } from "./lib/text";
 import { pullAlias } from "./facts";
 import type { HeadChecks } from "./head-checks";
-import { drawUnlessGone } from "./lib/session-gone";
+import { answeredGone, drawUnlessGone } from "./lib/session-gone";
 import type { CheapModel } from "./lib/cheap-model";
 import { pushPrepared } from "./push";
 import { squashBranch } from "./squash";
@@ -303,6 +303,13 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 		isLeaseReady: (requestId) => isLeaseAnswered(current().tend.requests, requestId),
 		isCheckerAnswering: () => isCheckerAnswered(current().tend.permissions),
 		lead: { mail: (body, requestId) => world.leadMail(current(), body, requestId) },
+		callers: {
+			mail: async (id, body, requestId) => {
+				const { tend } = current();
+				if (await answeredGone(tend.sessions.await, id)) return;
+				await tend.sessions.send({ id, body, delivery: "queue", when: "now", requestId });
+			},
+		},
 		leases: world.leases,
 		sessions: {
 			list: async () => current().ctx.sessions,

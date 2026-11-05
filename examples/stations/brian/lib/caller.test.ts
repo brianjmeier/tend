@@ -12,6 +12,6 @@ test("an agent that is none of the station's own sessions reached a delegable ac
 })
 
 test("an agent speaks under the callsign the daemon stamped on its call, held here or not; the person speaks as the person", () => {
-  expect(speakerOf({ kind: "agent", sessionId: "sess-elsewhere", callsign: "amber-otter" })).toEqual({ by: "agent", callsign: "amber-otter" })
+  expect(speakerOf({ kind: "agent", sessionId: "sess-elsewhere", callsign: "amber-otter" })).toEqual({ by: "agent", callsign: "amber-otter", sessionId: "sess-elsewhere", brian: null })
   expect(speakerOf({ kind: "user" })).toEqual({ by: "user" })
 })

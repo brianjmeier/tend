@@ -3,10 +3,11 @@ import { join } from "node:path";
 import { defineStation, type ActionProps, type CallVerdict, type CheckRequest, type GatedCall, type InferActionInput, type MachineDeclaration, type PermissionCheck, type StationProps, type StationRequest, type Tend } from "tend";
 import type { KitTimers } from "tend/kit";
 
-import { createBrianSaid, type GatedSession, type Transcripts } from "./brian-said";
+import { createBrianSaid, type ClaimOf, type GatedSession, type Transcripts } from "./brian-said";
 import { createDecisions, isDecisionLead, LEAD_PROPOSES, ONLY_BRIAN, ONLY_LEADS, STORE_IS_SAFETYS } from "./decisions";
 import { deltaOf, lastQuestionOf, prNamed, reviewerPreamble } from "./brief";
 import { agentSessionOf } from "./lib/caller";
+import { CONVERSATION_MOVED } from "./lib/fresh-read";
 import { wordsOf } from "./lib/lead";
 import { BRIAN_CHOOSES_REVIEWERS, readReviewerPeople, requestsReviewerByShell, requestsReviewerByTool, reviewerClaim, WORDS_UNREADABLE, wordsVerdict, type Person } from "./lib/reviewer-requests";
 import { decodeLeaseBook, decodePushLog, leasePushRefusal, unreadablePushRefusal, withPush } from "./lib/pr-leases";
@@ -149,6 +150,22 @@ const reviewerAskOf = (call: GatedCall): ReviewerAsk | null => {
 	if (typeof pr !== "number" || !Array.isArray(reviewers) || !reviewers.every((reviewer) => typeof reviewer === "string")) return null;
 	return { pr, reviewers: reviewers as string[] };
 };
+
+const FIX = `actions.${PRS_STATION}.fix`;
+const FIX_RUNS_AS_PRESS = "Pull Requests runs it as an ordinary press: on a draft, only a rebase.";
+const FIX_WORDS_UNREADABLE = `${CONVERSATION_MOVED}. ${FIX_RUNS_AS_PRESS}`;
+type FixAsk = { pr: number; words: string };
+const fixAskOf = (call: GatedCall): FixAsk | null => {
+	if (call.door !== "tend" || call.tool !== FIX || call.policy !== null || typeof call.input !== "object" || call.input === null) return null;
+	const { pr, instruction } = call.input as { pr?: unknown; instruction?: unknown };
+	if (typeof pr !== "number" || typeof instruction !== "string" || instruction.trim() === "") return null;
+	return { pr, words: instruction.trim() };
+};
+const fixClaim = (ask: FixAsk, caller: string): string =>
+	`Brian asked for this fix work on PR #${String(ask.pr)}: ${JSON.stringify(ask.words)}. The words reached ${caller}, from this session or by a request that left it. Say said: true only when his own words ask for this work on this PR.`;
+
+/** A call that runs as Brian's choice only when his words say it. `decides` checks run in place of the review; the others only decorate an allow, so they never let through what the rules or the reviewer refused. Words reach past the caller to the sessions it names or that delegated it. */
+type BrianSaidCheck = { decides: boolean; claimOf: ClaimOf; words: string | null; unreadable: string; notSaid: (why: string) => string };
 
 const githubRefWrite = (call: GatedCall): boolean => {
 	if (call.kind !== "mcp") return false;
@@ -313,7 +330,7 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 		if (call.kind === "other" && Object.hasOwn(NATIVE_ASKS, call.tool)) return { allow: false, reason: NATIVE_ASKS[call.tool]! };
 		const offHours = await offHoursSlack(tend, call, ctx);
 		if ("refused" in offHours) return offHours.refused;
-		const verdict = await ruled(tend, request, ctx);
+		const verdict = await withBrianSaid(tend, call, await ruled(tend, request, ctx), ctx);
 		return offHours.overridden !== null && "allow" in verdict && verdict.allow ? { allow: true, reason: `${verdict.reason} ${offHours.overridden}` } : verdict;
 	};
 
@@ -323,8 +340,8 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 		const pushRefused = call.kind !== "shell" || project.pushAllowBranches === null ? null : pushRefusal(project.pushAllowBranches, call.subject);
 		if (pushRefused !== null) return { allow: false, reason: pushRefused };
 		const verdict = classify(decodeRules(project.file), project.project, call, settings.home);
-		const reviewerAsk = reviewerAskOf(call);
-		if (reviewerAsk !== null && verdict.tier !== "deny") return brianNamedReviewers(tend, call, reviewerAsk, ctx);
+		const said = await brianSaidCheckOf(call);
+		if (said?.decides === true && verdict.tier !== "deny") return brianSaidVerdict(tend, call, said, ctx);
 		if (verdict.tier === "allow" && !carriesPolicy(call)) return { allow: true, reason: verdict.reason };
 		if (verdict.tier === "deny") return { allow: false, reason: verdict.reason };
 		const page = await request.transcript({});
@@ -340,12 +357,34 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 		return answer;
 	};
 
-	const brianNamedReviewers = async (tend: SafetyTend, call: GatedCall, ask: ReviewerAsk, ctx: StationProps): Promise<CallVerdict> => {
-		const people = await reviewerPeople();
-		const confirmed = await brianSaid.confirm(tend, ctx.sessions, call.sessionId, (rows) => reviewerClaim(ask.reviewers, ask.pr, people, lastQuestionOf(rows)));
+	const brianSaidChecks: Readonly<Record<string, (call: GatedCall) => Promise<BrianSaidCheck | null>>> = {
+		[REQUEST_REVIEW]: async (call) => {
+			const ask = reviewerAskOf(call);
+			if (ask === null) return null;
+			const people = await reviewerPeople();
+			return { decides: true, claimOf: (rows) => reviewerClaim(ask.reviewers, ask.pr, people, lastQuestionOf(rows)), words: null, unreadable: WORDS_UNREADABLE, notSaid: (why) => `${why} ${NOT_NAMED_HERE}` };
+		},
+		[FIX]: async (call) => {
+			const ask = fixAskOf(call);
+			return ask === null ? null : { decides: false, claimOf: () => fixClaim(ask, call.caller.displayName), words: ask.words, unreadable: FIX_WORDS_UNREADABLE, notSaid: (why) => `${why} ${FIX_RUNS_AS_PRESS}` };
+		},
+	};
+	const brianSaidCheckOf = (call: GatedCall): Promise<BrianSaidCheck | null> =>
+		call.door === "tend" && Object.hasOwn(brianSaidChecks, call.tool) ? brianSaidChecks[call.tool]!(call) : Promise.resolve(null);
+
+	const brianSaidVerdict = async (tend: SafetyTend, call: GatedCall, check: BrianSaidCheck, ctx: StationProps): Promise<CallVerdict> => {
+		const confirmed = check.words === null
+			? await brianSaid.confirm(tend, ctx.sessions, call.sessionId, check.claimOf)
+			: await brianSaid.confirmFrom(tend, ctx.sessions, call.sessionId, check.words, check.claimOf);
 		if (confirmed.said) return { allow: true, reason: wordsVerdict(confirmed.callsign, confirmed.quote) };
-		if (confirmed.unreadable) return { allow: true, reason: WORDS_UNREADABLE };
-		return { allow: true, reason: `${confirmed.why} ${NOT_NAMED_HERE}` };
+		if (confirmed.unreadable) return { allow: true, reason: check.unreadable };
+		return { allow: true, reason: check.notSaid(confirmed.why) };
+	};
+
+	const withBrianSaid = async (tend: SafetyTend, call: GatedCall, verdict: CallVerdict, ctx: StationProps): Promise<CallVerdict> => {
+		if (!("allow" in verdict) || !verdict.allow) return verdict;
+		const check = await brianSaidCheckOf(call);
+		return check === null || check.decides ? verdict : brianSaidVerdict(tend, call, check, ctx);
 	};
 
 	const reviewerPeople = async (): Promise<readonly Person[]> => {

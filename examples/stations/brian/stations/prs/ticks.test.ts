@@ -4512,7 +4512,7 @@ describe("a fixer that went to Workers", () => {
 
 	test("an agent's Fix on the conflicting draft its fixer left, with only a stopped self-review held, starts a rebase-only pass, never Pushing", async () => {
 		const tend = await withStoppedSelfReview();
-		expect(await tend.press.fix(9, "rebase onto main", "agent")).toEqual({ pr: 9, status: "pending", says: "the fix lane starts on its next pass" });
+		expect(await tend.press.fix(9, "rebase onto main", "agent")).toMatchObject({ pr: 9, status: "pending", says: "the fix lane starts on its next pass", rebaseOnly: expect.stringContaining("Only a rebase runs on #9") });
 		await tend.tick();
 		const fixes = started(tend).filter((event) => event.goal.includes("Fix PR #9"));
 		expect(fixes).toHaveLength(2);

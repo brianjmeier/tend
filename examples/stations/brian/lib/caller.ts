@@ -9,7 +9,7 @@ export const callerOf = (caller: ActionCaller): Caller =>
 	caller.kind === "agent" ? { kind: "agent", sessionId: caller.sessionId } : { kind: "user" };
 
 export const speakerOf = (caller: ActionCaller): Speaker =>
-	caller.kind === "agent" ? { by: "agent", callsign: caller.callsign } : { by: "user" };
+	caller.kind === "agent" ? { by: "agent", callsign: caller.callsign, sessionId: caller.sessionId, brian: null } : { by: "user" };
 
 export const agentSessionOf =(caller: ActionCaller, refusal: string): string => {
 	if (caller.kind !== "agent") throw new Error(refusal);

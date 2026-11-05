@@ -31,11 +31,12 @@ import { repeatsHeld, reportIdentityOf, reportRefusalOf } from "./report"
 import { admitReport, bindExecution, type Execution } from "./lib/lanes/bridge"
 import { generationOf } from "./lib/rules-engine"
 import { isAuthor, isBusy, isClaimedByUs } from "./rules"
-import { botFindingsOf, isFixerPaused, openSelfReviewOf } from "./obligations"
+import { fixRoundMail, fixRoundOf, type FixRound } from "./fix-talk-back"
+import { botFindingsOf, isFixerPaused, isRebaseOnlyDraft, openSelfReviewOf } from "./obligations"
 import { botRoundsFrom, botRoundsPath, botRoundsText, fixRoundsOn, NO_KEPT_BOT_ROUNDS, readBotRounds, type KeptBotRounds } from "./bot-rounds"
 import { triageComment, UNTRIAGED, type CommentTriage } from "./comment-triage"
 import { climb, readAnswer, type LadderIo } from "./ladder"
-import { sourceWords, withoutReviewerAsk, type ReviewerSource } from "./lib/reviewer-requests"
+import { sourceWords, withoutReviewerAsk, wordsSourceOf, type ReviewerSource } from "./lib/reviewer-requests"
 import { readReviewerAsks, reviewerAsks, reviewerAsksPath, reviewerAsksText, type ReviewerAsk } from "./reviewer-asks"
 import { readReviewerRule, reviewerRulePath, reviewerRuleText, reviewersByRuleOf, ruleOf, type ReviewerRule } from "./reviewer-rule"
 import { reviewWaitedHoursOf } from "./progress"
@@ -480,6 +481,14 @@ const quietQuestionOf = (worker: string, n: number, head: Head): string =>
   `${worker} went quiet without reporting on #${n} at ${short(head)}: start a fresh fixer (press Fix), mark nothing owed (answer here), or park it.`
 const FRESH_FIXER_OPTION: QuestionOption = { label: "Start a fresh fixer", consequence: "This fixer is archived and a new one starts on this head.", press: FRESH_FIXER, guidance: null }
 const isAskingForFreshFixer = (pr: PullRequest | undefined): pr is PullRequest => pr?.memory.question?.options.some((option) => option.press === FRESH_FIXER) === true
+/** An agent's words count as Brian's ask only when Safety found his own words for them: its allow reason names them. */
+const brianVoiced = (speaker: Speaker, authority: CallerKind, words: string | null, checked: string | null): Speaker => {
+  const found = speaker.by === "agent" && authority === "agent" && words !== null ? wordsSourceOf(checked) : null
+  return found === null || speaker.by !== "agent" ? speaker : { ...speaker, brian: { quote: found.quote, to: found.callsign } }
+}
+const rebaseOnlyWords = (n: number): string =>
+  `Only a rebase runs on #${n}: it is a draft, and Safety found no words of Brian's asking for this fix, so your words ride along but the fixer is told to leave review threads and CI alone. To have them done, ask Brian in your conversation, then call fix again.`
+
 const asksBrian = (session: Session, text: string): Outcome => ({ kind: "question", session: { ...session, running: false }, question: { text, options: [] }, draft: null })
 export const PRS_SETTLE: SettleTarget = { station: "prs", keyField: "pr" }
 const STATION: StationOfTrouble = { name: "PRs", verb: "posted", place: "GitHub" }
@@ -517,6 +526,15 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
   let filing: PrFiling = NO_FILING
   let stackWatches = new Map<number, StackWatch>()
   const rebasedOff = new Map<number, Head>()
+  const fixRounds = new Map<number, FixRound>()
+  const tellFixCaller = async (n: number, outcome: Outcome): Promise<void> => {
+    const round = fixRounds.get(n)
+    fixRounds.delete(n)
+    const mail = round === undefined ? null : fixRoundMail(round, outcome)
+    if (round === undefined || mail === null) return
+    try { await outer.callers.mail(round.sessionId, mail.body, mail.requestId) }
+    catch (error) { outer.warn(`could not tell ${round.sessionId} how #${n}'s fix round ended: ${messageOf(error)}`) }
+  }
   let lastReadText = ""
   const details = new Map<number, Detail>()
   let verdicts = new Map<string, CommentTriage>()
@@ -1192,7 +1210,13 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
         return { kind: "retain", phase: "running" }
       },
     },
-    settle: (pr, report, filed, io) => settleChecked(pr, report, filed, io),
+    settle: async (pr, report, filed, io) => {
+      const round = filed.lane === "fix" ? fixRoundOf(pr, report, filed.session.id) : null
+      const settled = await settleChecked(pr, report, filed, io)
+      if (round === null) fixRounds.delete(pr.gh.number)
+      else fixRounds.set(pr.gh.number, round)
+      return settled
+    },
     verify: (pr, uncertain, _io, neverRan) => verifyUncertain(pr, uncertain, neverRan),
     settleCall: PRS_SETTLE,
     onStuck: stuckToLead(STATION, stuckPr),
@@ -1217,6 +1241,7 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
     keepsConversations: true,
     watch,
     afterSettle: async (n, lane, outcome) => {
+      if (lane === "fix") await tellFixCaller(n, outcome)
       if (lane === "fix" && outcome.kind === "handled" && outcome.acted === true && outcome.session !== null) await finishedFixer(n, outcome.session)
       const pushWord = pushWordOf(outcome)
       if (lane === "fix" && pushWord !== null) {
@@ -1906,7 +1931,7 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
 
   const actions = {
     choose,
-    fix:       (n: number, asked: string | null, speaker: Speaker, authority: CallerKind) => {
+    fix:       (n: number, asked: string | null, speaker: Speaker, authority: CallerKind, checked: string | null) => {
       const words = withoutReviewerAsk(asked)
       const pr = core.subjectOf(n)
       if (authority === "agent" && pr?.gh.isAdr) {
@@ -1916,11 +1941,14 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
       }
       const overIfBrian = authority === "user" ? startBotRoundsOver(n) : Promise.resolve()
       if (authority === "user" && words === null && isAskingForFreshFixer(pr)) return overIfBrian.then(() => freshFixer(pr))
-      const asks = authority === "user" && words !== null
-      const said = saidOf(words, speaker)
-      const isOwed = (standing: PullRequest | undefined) => standing === undefined || owesFixOnPress(standing, asks && said !== null ? presses.ask(standing.memory, "fix", said, null) : presses.press(standing.memory, "fix", said))
+      const voiced = brianVoiced(speaker, authority, words, checked)
+      const asks = words !== null && (authority === "user" || voiced !== speaker)
+      const said = saidOf(words, voiced)
+      const pressedOn = (standing: PullRequest) => ({ ...standing, memory: asks && said !== null ? presses.ask(standing.memory, "fix", said, null) : presses.press(standing.memory, "fix", said) })
+      const isOwed = (standing: PullRequest | undefined) => standing === undefined || owesFixOnPress(standing, pressedOn(standing).memory)
       if (!isOwed(pr === undefined || authority !== "user" ? pr : { ...pr, botRounds: { ...pr.botRounds, isPaused: false } })) throw new Error(`Cannot fix #${n}: nothing owed.`)
-      return overIfBrian.then(() => pressAnswer(n, core.actions.press(n, "fix", said, { asks })))
+      const rebaseOnly = speaker.by === "agent" && said !== null && pr !== undefined && isRebaseOnlyDraft(pressedOn(pr)) ? { rebaseOnly: rebaseOnlyWords(n) } : {}
+      return overIfBrian.then(async () => ({ ...(await pressAnswer(n, core.actions.press(n, "fix", said, { asks }))), ...rebaseOnly }))
     },
     verdict:   (n: number) => core.actions.press(n, "verdict"),
     followups: (n: number) => core.actions.press(n, "followups"),
@@ -2047,7 +2075,7 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
       return asker.raised().filter((id) => !reviewerAsks.has(id))
     },
     answered: {
-      fixer: (n, words) => actions.fix(n, words, BRIAN, "user"),
+      fixer: (n, words) => actions.fix(n, words, BRIAN, "user", null),
       ready: (n) => setDraft(n, false),
       close: actions.close,
       mute: actions.mute,

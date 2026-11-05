@@ -41,6 +41,7 @@ describe("a store reading a budgeted GitHub", () => {
       backlogStation: "backlog",
       isLeaseReady: async () => false, isCheckerAnswering: async () => false, leases: memoryLeases(),
       lead: { mail: async () => {} },
+      callers: { mail: async () => {} },
       sessions: { list: async () => [], stamp: async () => {} },
       git: { pushPrepared: async () => { throw new Error("no push here") }, squash: async () => { throw new Error("no squash here") } }, reviewer: { restart: async () => {}, resetTo: async () => {} }, fileReport: async () => {}, transcriptOf: async () => "", metCheckerOutage: async () => false,
       now: () => nowMs,

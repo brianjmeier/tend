@@ -42,6 +42,20 @@ policy names it (`permissions.checker: "safety"`) and the doors it judges.
      Pull Requests takes it as his choice; not found, the call goes on and
      Pull Requests takes it only on his ladder answer or reviewer rule. A
      deny rule still refuses it.
+   - **A fix with words** — an agent's `actions.prs.fix` that carries an
+     `instruction` and no lead policy is checked the same way, from the same
+     table of Brian-said checks, but only after the rules or the reviewer
+     allowed it, so the check never lets through what they refused. The claim
+     is "Brian asked for this fix work on PR #<n>: <the words>". Safety asks
+     the calling session's own reviewer first, then the reviewers of the
+     sessions the request came from: its parent, a session the words name,
+     and a session whose mail reached it (at most three). Words of eight or
+     more that are one of Brian's typed lines there need no model. Found,
+     the allow reads "Brian, in words to <callsign>: “…”" and Pull Requests
+     presses it as Brian's ask; not found or unreadable, the allow says so
+     plainly and Pull Requests presses it as an ordinary press. A fix without
+     words, a lead's fix (its policy rules) and a person's press are not
+     checked.
    A `tend` key that
    Pi ignores holds the other kinds: `edit`, `read`, `mcp`, `tend`, `web` and
    `other`, each with `allow`, `deny`, `check` and `denyAbsolute`.

@@ -3,7 +3,7 @@ import type { TurnEnd } from "tend"
 
 import { decodeLedger, type Ledger } from "../rules-engine"
 import { parseJsonFile } from "../json-file"
-import type { Said } from "./lane"
+import type { BrianWords, Said } from "./lane"
 import { githubOutageOf, isGithubOutage } from "../errors"
 import { isSameRef } from "../same-ref"
 import { CARD_REFUSAL_PREFIX } from "../session-gone"
@@ -408,6 +408,9 @@ const standingActionError = <D, L extends string, C extends string>(memory: Memo
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value)
 
+const brianWordsIn = (value: unknown): BrianWords | null =>
+  isRecord(value) && typeof value.quote === "string" && typeof value.to === "string" ? { quote: value.quote, to: value.to } : null
+
 /** An instruction written before it named who said it is plain words, and an
  *  agent's written before it carried a callsign names nobody: both ride the
  *  brief as the station's. */
@@ -416,7 +419,7 @@ const instructionIn = (value: unknown): Said | null => {
   if (typeof value === "string") return { text: value, by: "station" }
   if (!isRecord(value) || typeof value.text !== "string") throw new Error("Invalid lane instruction")
   if (value.by === "user" || value.by === "station") return { text: value.text, by: value.by }
-  if (value.by === "agent" && typeof value.callsign === "string") return { text: value.text, by: "agent", callsign: value.callsign }
+  if (value.by === "agent" && typeof value.callsign === "string") return { text: value.text, by: "agent", callsign: value.callsign, sessionId: typeof value.sessionId === "string" ? value.sessionId : null, brian: brianWordsIn(value.brian) }
   if (value.by === "agent") return { text: value.text, by: "station" }
   throw new Error("Invalid lane instruction")
 }

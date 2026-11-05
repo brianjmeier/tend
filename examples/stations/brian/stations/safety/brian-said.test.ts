@@ -713,3 +713,64 @@ describe("the exact words a claim quotes", () => {
 		expect(await asked).toMatchObject({ said: false });
 	});
 });
+
+describe("an agent's fix with words, checked against Brian's words where the request came from", () => {
+	const WORKER = { sessionId: "sess-4c1e9b20-77aa", callsign: "amber-otter", station: "workers" };
+	const WORDS = "work the unresolved review threads, reply on each, keep draft";
+	const ASKED = "have the PRs lead work Alan's threads on 4106 and keep it draft";
+	const FROM_ORGANIZER = `[tend mail] from sandy-bear (sess-d6f9f3d6-248a): ${WORDS}`;
+	const fixOf = (sessionId: string, input: object): GatedCall => ({
+		sessionId,
+		caller: { stationId: "workers", displayName: "amber-otter", refs: [] },
+		door: "tend",
+		kind: "tend",
+		tool: "actions.prs.fix",
+		subject: `actions.prs.fix ${JSON.stringify(input)}`,
+		input,
+		cwd: "/clones/amber",
+		policy: null,
+		via: null,
+	});
+	const allowsCheck = async (made: ReturnType<typeof world>, check: string) => {
+		await made.asAgent(made.reviewerOf(WORKER.sessionId), "verdict", { check, allow: true, reason: "Ordinary PR work." });
+		await made.settle();
+	};
+
+	test("the session the mail came from is asked, and its reviewer's yes carries Brian's quote and where he said it", async () => {
+		const made = world();
+		await made.gated([gatedAs(ORGANIZER), gatedAs(WORKER)]);
+		await organizerSpoke(made, [said("user", ASKED)]);
+		const check = await made.judge(fixOf(WORKER.sessionId, { pr: 4106, instruction: WORDS }), [said("user", FROM_ORGANIZER)]);
+		await allowsCheck(made, "chk-2");
+		const reviewer = made.reviewerOf(ORGANIZER.sessionId);
+		expect(made.lastTo(reviewer)).toContain(`Brian asked for this fix work on PR #4106: ${JSON.stringify(WORDS)}`);
+		await made.asAgent(reviewer, "brianSaid", { question: made.questionTo(reviewer), said: true, quote: ASKED });
+		const verdict = await check.verdict;
+		expect(verdict).toEqual({ allow: true, reason: wordsVerdict("sandy-bear", ASKED) });
+	});
+
+	test("when that reviewer says no, the fix is still allowed, with a plain reason that names no words of Brian's", async () => {
+		const made = world();
+		await made.gated([gatedAs(ORGANIZER), gatedAs(WORKER)]);
+		await organizerSpoke(made, [said("user", "look at the queue later")]);
+		const check = await made.judge(fixOf(WORKER.sessionId, { pr: 4106, instruction: WORDS }), [said("user", FROM_ORGANIZER)]);
+		await allowsCheck(made, "chk-2");
+		const reviewer = made.reviewerOf(ORGANIZER.sessionId);
+		await made.asAgent(reviewer, "brianSaid", { question: made.questionTo(reviewer), said: false, reason: "not asked" });
+		const verdict = await check.verdict;
+		expect("allow" in verdict && verdict.allow).toBe(true);
+		expect(wordsSourceOf(verdict.reason)).toBeNull();
+		expect(verdict.reason).toContain("ordinary press");
+	});
+
+	test("a fix without words asks no session whether Brian said it", async () => {
+		const made = world();
+		await made.gated([gatedAs(ORGANIZER), gatedAs(WORKER)]);
+		await organizerSpoke(made, [said("user", ASKED)]);
+		const before = made.lastTo(made.reviewerOf(ORGANIZER.sessionId));
+		const check = await made.judge(fixOf(WORKER.sessionId, { pr: 4106 }), [said("user", FROM_ORGANIZER)]);
+		await allowsCheck(made, "chk-2");
+		expect(await check.verdict).toEqual({ allow: true, reason: "Ordinary PR work." });
+		expect(made.lastTo(made.reviewerOf(ORGANIZER.sessionId))).toBe(before);
+	});
+});

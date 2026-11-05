@@ -6,13 +6,17 @@ import type { Assignment } from "../rules-engine"
 import { isParkedAt, withChangeOpening } from "./parking"
 
 export type CallerKind = "user" | "agent"
-export type Speaker = { by: "user" } | { by: "agent"; callsign: string } | { by: "station" }
+/** Brian's own words Safety found for an agent's press, and the session he said them to. */
+export type BrianWords = { quote: string; to: string }
+/** An agent speaks from its session, which hears how its press ended; `brian` holds his words when Safety found them, so the press counts as his ask. */
+export type Speaker = { by: "user" } | { by: "agent"; callsign: string; sessionId: string | null; brian: BrianWords | null } | { by: "station" }
 export type Said = Speaker & { text: string }
 export const saidOf = (text: string | null, speaker: Speaker): Said | null => (text === null ? null : { ...speaker, text })
 export const personsWords = (said: Said | null): Said | null => (said !== null && said.by === "user" ? said : null)
 export const othersWords = (said: Said | null): string | null => {
   if (said === null || said.by === "user") return null
-  return said.by === "agent" ? `${said.callsign} says: ${said.text}` : said.text
+  if (said.by === "station") return said.text
+  return said.brian === null ? `${said.callsign} says: ${said.text}` : `Brian, in words to ${said.brian.to}: “${said.brian.quote}”\n${said.callsign} says, for him: ${said.text}`
 }
 
 export type Workers = {

@@ -56,7 +56,7 @@ describe("today's file", () => {
     expect(decodeState(said, SPEC).memories.get(7)?.instruction).toEqual({ text: "rebase first", by: "user" })
     const older = JSON.parse(said) as { memories: Record<string, Record<string, unknown>> }
     older.memories["7"]!.instruction = { text: "rebase first", by: "agent", callsign: "amber-otter" }
-    expect(decodeState(JSON.stringify(older), SPEC).memories.get(7)?.instruction).toEqual({ text: "rebase first", by: "agent", callsign: "amber-otter" })
+    expect(decodeState(JSON.stringify(older), SPEC).memories.get(7)?.instruction).toEqual({ text: "rebase first", by: "agent", callsign: "amber-otter", sessionId: null, brian: null })
     older.memories["7"]!.instruction = "rebase first"
     expect(decodeState(JSON.stringify(older), SPEC).memories.get(7)?.instruction).toEqual({ text: "rebase first", by: "station" })
     older.memories["7"]!.instruction = { text: "rebase first", by: "agent" }

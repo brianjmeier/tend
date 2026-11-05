@@ -216,7 +216,20 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
     `conflict:<base head>`, and `fixBrief` tells the worker to rebase, resolve,
     run what the rebase touches and push, leaving review threads, CI and draft
     state alone. Once it no longer conflicts it owes nothing. Other drafts stay
-    outside Fixing.
+    outside Fixing. The rebase-only brief names CONFLICTING only when GitHub
+    reports it; a draft that is merely behind is told to rebase without
+    conflicts.
+    `actions.prs.fix` with words from an agent counts as Brian's ask only when
+    Safety found his own words for it: its allow reason reads "Brian, in
+    words to <callsign>: “…”" (Safety's Brian-said check). Then the press is
+    asked, its instruction keeps his quote and where he said it, and a draft
+    gets the full fix brief and stays a draft. Otherwise it is an ordinary
+    press: on a draft only a rebase runs, and the action's answer carries
+    `rebaseOnly` saying so and telling the caller to ask Brian in its own
+    conversation. When the round the agent pressed settles, its session gets
+    one queued mail: the PR, how the round ended, the fixer's summary, and
+    whether it was a full round or a rebase-only one that left its words
+    undone. Nothing is sent once that session is gone.
     A mute holds at every head until Unmute, whoever pressed it and whoever's
     PR it is. Muting stops a running worker the way Stop does, and no lane's
     worker hears words other than Brian's own while the PR stays muted (each
