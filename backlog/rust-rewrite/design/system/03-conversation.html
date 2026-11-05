@@ -53,7 +53,7 @@
   <div class="statebar show" role="group" aria-label="Show appearance"><button type="button" data-show-set="both" aria-pressed="true"><svg class="i" aria-hidden="true"><use href="#i-both"/></svg>Both</button><button type="button" data-show-set="light" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#i-sun"/></svg>Light</button><button type="button" data-show-set="dark" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#i-moon"/></svg>Dark</button></div>
 </div>
 <main class="sys">
-<div class="head"><h1>Conversation</h1><p>Turns, composer, tools, diffs, secret input, read-only ends.</p></div>
+<div class="head"><h1>Conversation</h1><p>Turns, board beside chat, composer, tools, diffs, secret input, read-only ends.</p></div>
 <section class="fam" id="turns"><header><h2>Turns</h2><code>catalog Conversation</code><p>Chat is a region on an agent's board, and opens over any other board from its floating Tendy. An agent's words sit flat on the card with a small name and time. Yours sit in a turn-coloured bubble to the right. No left-border accents.</p></header>
 <div class="sheet "><div class="sheet-in">
 <div class="sp"><span class="sp-l">Agent and you</span>
@@ -79,6 +79,20 @@
 </div>
 <div class="sp"><span class="sp-l">Handed on: the end of a chat</span>
 <div class="inline-note done" style="margin:0"><span class="st done">Handed to review</span><p class="muted">The plan started a reviewer, quiet-heron. This chat is now read-only.</p></div>
+
+</div>
+</div></div>
+</section>
+<section class="fam" id="board-beside-chat"><header><h2>Board beside chat</h2><code>Board, the chat's stack</code><p>On an agent's board the drawn part and the chat, composer included, sit side by side, so you read what it drew while you answer it. The <a href="02-navigation-rows.html#seam">seam</a> in the gap between them makes either one wide. Each board keeps its own; a double-click goes back to the template's split. On the phone they stack, the chat under what is drawn, and there is no seam.</p></header>
+<div class="sheet wide"><div class="sheet-in">
+<div class="sp full"><span class="sp-l">The drawn part wide, to read it while you comment</span>
+<div class="beside"><div class="side" style="--share:2"><div class="reg"><header><h3>Review findings</h3><span class="n">2</span></header><div class="rb"><b>Retry cap is per client, not per endpoint</b><span class="muted">callback.ts · line 41</span><div class="skel m"></div><div class="skel"></div></div></div><div class="reg"><header><h3>Helpers</h3><span class="n">1</span></header><div class="rb"><span class="muted">quiet-heron · reviewing</span></div></div></div><div class="board-seam drag" role="separator" aria-orientation="vertical" aria-label="Resize the chat" aria-valuenow="67" tabindex="0"><i></i></div><div class="reg" style="--share:1"><header><h3>Chat</h3></header><div class="rb"><div class="turn"><small>tidal-wren · 10:24</small>Two findings. The first one matters.</div><div class="turn user">The cap should follow the endpoint.</div></div><div class="composer"><div class="text">Message tidal-wren</div><div class="foot"><button type="button" class="icon-press" aria-label="Attach a file"><svg class="i" aria-hidden="true"><use href="#i-paperclip"/></svg></button><span class="grow"></span><button type="button" class="press sm"><svg class="i" aria-hidden="true"><use href="#i-send"/></svg>Send</button></div></div></div></div>
+</div>
+<div class="sp full"><span class="sp-l">The chat wide</span>
+<div class="beside"><div class="side" style="--share:1"><div class="reg"><header><h3>Review findings</h3><span class="n">2</span></header><div class="rb"><div class="skel m"></div><div class="skel"></div></div></div></div><div class="board-seam hover" role="separator" aria-orientation="vertical" aria-label="Resize the chat" aria-valuenow="33" tabindex="0"><i></i></div><div class="reg" style="--share:2"><header><h3>Chat</h3></header><div class="rb"><div class="turn"><small>tidal-wren · 10:24</small>Two findings. The first one matters: the retry cap is kept per client, so one noisy endpoint spends the others' attempts.</div><div class="turn user">The cap should follow the endpoint.</div></div><div class="composer"><div class="text">Message tidal-wren</div><div class="foot"><button type="button" class="icon-press" aria-label="Attach a file"><svg class="i" aria-hidden="true"><use href="#i-paperclip"/></svg></button><span class="grow"></span><button type="button" class="press sm"><svg class="i" aria-hidden="true"><use href="#i-send"/></svg>Send</button></div></div></div></div>
+</div>
+<div class="sp"><span class="sp-l">Phone: stacked, no seam</span>
+<div class="w390"><div class="reg"><header><h3>Review findings</h3><span class="n">2</span></header><div class="rb"><div class="skel m"></div><div class="skel"></div></div></div><div class="reg"><header><h3>Chat</h3></header><div class="rb"><div class="turn"><small>tidal-wren · 10:24</small>Two findings. The first one matters.</div></div><div class="composer"><div class="text">Message tidal-wren</div><div class="foot"><span class="grow"></span><button type="button" class="press "><svg class="i" aria-hidden="true"><use href="#i-send"/></svg>Send</button></div></div></div></div>
 
 </div>
 </div></div>

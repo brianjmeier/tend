@@ -763,6 +763,23 @@ div.code{font:12px/1.6 var(--font-mono);background:var(--color-turn);color:var(-
 .drop-window{padding:8px;border:1px dashed var(--color-line-strong);border-radius:var(--radius-card);background:var(--color-card);color:var(--color-muted);text-align:center}
 .tab-ghost{box-shadow:var(--shadow-pop);background:var(--color-card);border:1px solid var(--color-line-strong);transform:rotate(-1.5deg);color:var(--color-ink)}
 .crumbs b,.crumbs a{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* seam: the one way to resize two parts; a hairline between panes, the gap between a board's drawn part and its chat */
+.seamed{display:flex;min-height:200px;background:var(--color-line)}
+.seamed.col{flex-direction:column}
+.seamed>.pane{flex:var(--share) 1 0}
+.seam{position:relative;z-index:2;flex:none;width:1px;background:var(--color-line);cursor:col-resize;touch-action:none}
+.seamed.col>.seam{width:auto;height:1px;cursor:row-resize}
+.seam::after{content:"";position:absolute;inset:0 -5px}
+.seamed.col>.seam::after{inset:-5px 0}
+.seam>i,.board-seam>i{position:absolute;top:50%;left:50%;width:4px;height:28px;border-radius:2px;background:var(--color-line-strong);transform:translate(-50%,-50%)}
+.seamed.col>.seam>i{width:28px;height:4px}
+.seam.hover>i,.board-seam.hover>i{background:var(--color-muted)}
+.seam.focus,.seam.drag{background:var(--color-focus)}
+.seam.focus>i,.seam.drag>i,.board-seam.focus>i,.board-seam.drag>i{background:var(--color-focus)}
+.board-seam{position:relative;flex:none;width:12px;cursor:col-resize;touch-action:none}
+.beside{display:flex;align-items:stretch;padding:14px;background-color:var(--color-paper);background-image:radial-gradient(var(--color-dot) 1px,transparent 1.3px);background-size:20px 20px;min-width:0}
+.beside>.side,.beside>.reg{flex:var(--share) 1 0;min-width:0}
+.beside>.side{display:grid;gap:12px;align-content:start}
 
 /* touch: the 390 px rhythm */
 .w390{width:390px;max-width:100%;min-width:0;container-type:inline-size;background:var(--color-paper);border:1px solid var(--color-line-strong);border-radius:16px;padding:12px;display:grid;gap:10px;align-content:start}

@@ -53,7 +53,7 @@
   <div class="statebar show" role="group" aria-label="Show appearance"><button type="button" data-show-set="both" aria-pressed="true"><svg class="i" aria-hidden="true"><use href="#i-both"/></svg>Both</button><button type="button" data-show-set="light" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#i-sun"/></svg>Light</button><button type="button" data-show-set="dark" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#i-moon"/></svg>Dark</button></div>
 </div>
 <main class="sys">
-<div class="head"><h1>Navigation and rows</h1><p>Path, rows, code rows, empty states, region rows.</p></div>
+<div class="head"><h1>Navigation and rows</h1><p>Path, region, seam, rows, code rows, empty states, region rows.</p></div>
 <section class="fam" id="path"><header><h2>Path</h2><code>own markup over BoardPath</code><p>The breadcrumb is the path of gardens, and the only way up. No sidebar. A garden's tile sits beside its name.</p></header>
 <div class="sheet "><div class="sheet-in">
 <div class="sp"><span class="sp-l">Home</span>
@@ -92,6 +92,26 @@
 </div>
 <div class="sp"><span class="sp-l">Long head clips</span>
 <div class="reg" style="max-width:220px"><header><h3>Findings from review round two of three</h3><span class="n">3</span></header><div class="rb"><span class="muted">Contents</span></div></div>
+
+</div>
+</div></div>
+</section>
+<section class="fam" id="seam"><header><h2>Seam</h2><code>separator between two parts</code><p>The one way to resize: between two <a href="10-shell.html#splits-and-panes">panes</a>, and between an agent's drawn board and <a href="03-conversation.html#board-beside-chat">its chat</a>. Its grip says it moves. Drag it; or focus it and press the arrows, Shift for a bigger step; Home, or a double-click, evens the parts. Neither part goes under 240 px. Where it ends is kept: a pane's in the window's layout, a board's for that board, past a restart. Under 640 px nothing sits side by side, so there is no seam.</p></header>
+<div class="sheet "><div class="sheet-in">
+<div class="sp"><span class="sp-l">Between panes, at rest</span>
+<div class="seamed" style="min-height:90px;--share:1"><div class="pane" style="--share:1"><div class="pb2"><div class="skel m"></div></div></div><div class="seam" role="separator" aria-orientation="vertical" aria-label="Resize panes" aria-valuenow="50" tabindex="0"><i></i></div><div class="pane" style="--share:1"><div class="pb2"><div class="skel m"></div></div></div></div>
+</div>
+<div class="sp"><span class="sp-l">Under the pointer</span>
+<div class="seamed" style="min-height:90px"><div class="pane" style="--share:1"><div class="pb2"><div class="skel m"></div></div></div><div class="seam hover" role="separator" aria-orientation="vertical" aria-label="Resize panes" aria-valuenow="50" tabindex="0"><i></i></div><div class="pane" style="--share:1"><div class="pb2"><div class="skel m"></div></div></div></div>
+</div>
+<div class="sp"><span class="sp-l">Focused, or dragged: the focus colour</span>
+<div class="seamed" style="min-height:90px"><div class="pane" style="--share:2"><div class="pb2"><div class="skel m"></div></div></div><div class="seam focus" role="separator" aria-orientation="vertical" aria-label="Resize panes" aria-valuenow="67" tabindex="0"><i></i></div><div class="pane" style="--share:1"><div class="pb2"><div class="skel m"></div></div></div></div>
+</div>
+<div class="sp"><span class="sp-l">One over another</span>
+<div class="seamed col" style="min-height:120px"><div class="pane" style="--share:1"><div class="pb2"><div class="skel m"></div></div></div><div class="seam" role="separator" aria-orientation="horizontal" aria-label="Resize panes" aria-valuenow="50" tabindex="0"><i></i></div><div class="pane" style="--share:1"><div class="pb2"><div class="skel m"></div></div></div></div>
+</div>
+<div class="sp"><span class="sp-l">In a board's gap, beside the chat</span>
+<div class="beside" style="padding:8px"><div class="reg" style="--share:2"><header><h3>Review</h3></header><div class="rb"><div class="skel m"></div></div></div><div class="board-seam" role="separator" aria-orientation="vertical" aria-label="Resize the chat" aria-valuenow="67" tabindex="0"><i></i></div><div class="reg" style="--share:1"><header><h3>Chat</h3></header><div class="rb"><div class="skel s"></div></div></div></div>
 
 </div>
 </div></div>
