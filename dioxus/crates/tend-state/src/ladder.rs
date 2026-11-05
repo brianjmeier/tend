@@ -102,6 +102,26 @@ pub(crate) fn sessions_hold_no_pane(doc: &mut Doc) {
     }
 }
 
+/// Schema 6: a garden keeps a colour, where it used to take one from its id, so two could share
+/// it. Each but Home, which has no tile, takes the lowest no other holds, in id order.
+pub(crate) fn gardens_keep_a_colour(doc: &mut Doc) {
+    let kept: Vec<Key> = doc.keys("gardens").cloned().collect();
+    let slot_of = |doc: &Doc, key: &Key| doc.get::<Value>(key).ok().flatten().and_then(|held| held.get("garden")?.get("slot")?.as_u64());
+    let mut taken: BTreeSet<u64> = kept.iter().filter_map(|key| slot_of(doc, key)).collect();
+    let bare: Vec<&Key> = kept.iter().filter(|key| key.as_str() != "gardens/home" && slot_of(doc, key).is_none()).collect();
+    for key in bare {
+        let Ok(Some(held)) = doc.get::<Value>(key) else { continue };
+        let mut value = (*held).clone();
+        let Some(garden) = value.get_mut("garden").and_then(Value::as_object_mut) else { continue };
+        let free = (1..).find(|slot| !taken.contains(slot)).unwrap_or(u64::MAX);
+        taken.insert(free);
+        garden.insert("slot".to_owned(), json!(free));
+        if let Err(error) = doc.put(key.clone(), value) {
+            tracing::warn!(%key, %error, "a rung could not write a part back");
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
@@ -141,7 +161,7 @@ mod tests {
     #[tokio::test]
     async fn a_garden_saved_with_a_flag_for_end_met_and_words_for_no_end_climbs_to_todays_shape() {
         let said = json!({ "why": "it shipped", "by": "person", "at": "2026-11-02T10:00:00Z" });
-        let today = json!({ "garden": { "id": "live", "name": "Live", "goal": "g", "endCondition": "it ships", "endMet": said, "scarves": [] }, "roles": {} });
+        let today = json!({ "garden": { "id": "live", "name": "Live", "goal": "g", "endCondition": "it ships", "endMet": said, "scarves": [], "slot": 7 }, "roles": {} });
 
         let (doc, read_schema, _temp) = climbed(&[
             ("gardens/home", saved("It never ends", false)),
@@ -212,6 +232,26 @@ mod tests {
         assert_eq!(read(&doc, "sessions/live/s-1")["holdings"], json!([{ "group": "4242@1793044763" }]));
         assert_eq!(read(&doc, "sessions/archive/s-2")["holdings"], json!([{ "group": "4242@1793044763" }]));
         assert_eq!(read(&doc, "sessions/live/broken"), json!("not a record"), "a part that is no record is its owner's to refuse");
+    }
+
+    #[tokio::test]
+    async fn gardens_kept_when_their_colour_came_from_their_id_climb_to_keep_distinct_ones_and_home_keeps_none() {
+        let garden =
+            |id: &str| json!({ "garden": { "id": id, "name": id, "goal": "works", "endCondition": null, "endMet": null, "scarves": [] }, "roles": {} });
+        let mut docs = garden("docs");
+        docs["garden"]["slot"] = json!(1);
+        let (doc, _, _temp) = climbed(&[
+            ("gardens/home", garden("home")),
+            ("gardens/billing", garden("billing")),
+            ("gardens/docs", docs),
+            ("gardens/errands", garden("errands")),
+        ])
+        .await;
+
+        let slot = |id: &str| read(&doc, &format!("gardens/{id}"))["garden"].get("slot").cloned();
+        assert_eq!(slot("home"), None, "Home has no tile");
+        assert_eq!(slot("docs"), Some(json!(1)), "a colour already kept stays");
+        assert_eq!((slot("billing"), slot("errands")), (Some(json!(2)), Some(json!(3))));
     }
 
     #[tokio::test]

@@ -70,7 +70,7 @@ pub struct Entry {
     /// The keys that do the same, for a verb that has them.
     pub keys: Option<&'static str>,
     /// A garden's colour slot, for the tile beside its name.
-    pub tile: Option<u8>,
+    pub tile: Option<u16>,
 }
 
 /// Every result ⌘K can find, in the order the data holds them.
@@ -95,7 +95,7 @@ pub fn index(data: &Data) -> PaletteIndex {
         |session: &SessionId| data.agents.iter().find(|agent| agent.session == *session).map_or_else(|| session.to_string(), |agent| agent.callsign.clone());
     let gardens = data
         .listed_gardens()
-        .map(|garden| Entry { tile: Some(garden.slot()), ..open(Kind::Garden, &garden.name, garden.goal.clone(), Subject::Garden(garden.id.clone())) });
+        .map(|garden| Entry { tile: Some(garden.slot), ..open(Kind::Garden, &garden.name, garden.goal.clone(), Subject::Garden(garden.id.clone())) });
     let agents = data.agents.iter().map(|agent| {
         let scarf = data.scarves.iter().find(|scarf| scarf.id == agent.scarf).map_or_else(|| agent.scarf.to_string(), |scarf| scarf.name.clone());
         open(Kind::Agent, &agent.callsign, format!("{scarf} · {}", resolve(&agent.state).word), Subject::Agent(agent.session.clone()))

@@ -127,7 +127,8 @@ fn NewGardenDialog(starts: Starts, on_close: EventHandler<()>) -> Element {
     let mut safety = use_signal(|| starts.safety);
     let mut template = use_signal(|| starts.template.clone());
     let mut pressing = use_signal(Pressing::default);
-    let slot = name.read().trim().parse::<GardenId>().ok().map(|id| Garden::slot_of(&id));
+    let next = Garden::next_slot(&use_context::<Signal<Data>>().read().gardens);
+    let slot = name.read().trim().parse::<GardenId>().ok().map(|_| next);
     let busy = *pressing.read() == Pressing::Busy;
     let empty = name.read().trim().is_empty() || goal.read().trim().is_empty();
     let can_create = verbs.is_some();

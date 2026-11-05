@@ -141,9 +141,9 @@ fn count(source: &Source, shown: &Shown, data: &Data) -> Option<usize> {
 }
 
 /// The tile beside `subject`'s name: a garden's alone.
-pub(crate) fn garden_slot(subject: &Subject) -> Option<u8> {
+pub(crate) fn garden_slot(subject: &Subject, data: &Data) -> Option<u16> {
     match subject {
-        Subject::Garden(id) => Some(tend_wire::next::Garden::slot_of(id)),
+        Subject::Garden(id) => data.gardens.iter().find(|garden| garden.id == *id).map(|garden| garden.slot),
         Subject::Home | Subject::Settings | Subject::Agent(_) | Subject::CodeTendy(_) => None,
     }
 }
@@ -211,9 +211,10 @@ fn Region(id: RegionId, shown: Shown) -> Element {
 pub fn PaneHead(path: BoardPath) -> Element {
     let data = use_context::<Signal<Data>>();
     let mut open = use_context::<Signal<BoardPath>>();
-    let crumbs: Vec<(Subject, String)> = path.subjects().iter().map(|subject| (subject.clone(), name(subject, &data.read()))).collect();
+    let crumbs: Vec<(Subject, String, Option<u16>)> =
+        path.subjects().iter().map(|subject| (subject.clone(), name(subject, &data.read()), garden_slot(subject, &data.read()))).collect();
     let current = crumbs.len().saturating_sub(1);
-    let above = current.checked_sub(1).and_then(|at| crumbs.get(at)).map(|(_, name)| name.clone());
+    let above = current.checked_sub(1).and_then(|at| crumbs.get(at)).map(|(_, name, _)| name.clone());
     rsx! {
         style { {PANE_HEAD} }
         header { "data-pane-head": "",
@@ -223,17 +224,17 @@ pub fn PaneHead(path: BoardPath) -> Element {
                 }
             }
             nav { aria_label: "Board path",
-                for (depth, (subject, name)) in crumbs.into_iter().enumerate() {
+                for (depth, (subject, name, tile)) in crumbs.into_iter().enumerate() {
                     if depth == current {
                         span { "data-crumb": "", aria_current: "page", "data-tip": "{name}",
-                            if let Some(slot) = garden_slot(&subject) {
+                            if let Some(slot) = tile {
                                 Tile { slot }
                             }
                             "{name}"
                         }
                     } else {
                         button { "data-crumb": "", r#type: "button", "data-tip": "{name}", onclick: move |_| open.write().open(subject.clone()),
-                            if let Some(slot) = garden_slot(&subject) {
+                            if let Some(slot) = tile {
                                 Tile { slot }
                             }
                             "{name}"

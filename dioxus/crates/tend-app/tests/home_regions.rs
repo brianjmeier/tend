@@ -33,7 +33,7 @@ fn a_garden_card_wears_its_tile_its_name_opens_it_and_one_word_says_what_most_ne
 
     assert_eq!(page.tagged("button")[0].words(), "Payments");
     assert!(page.tagged("button")[0].attr("onclick").is_some());
-    let tile = format!("--gc: var(--color-station-{}-mark)", data.gardens[0].slot());
+    let tile = format!("--gc: var(--color-station-{}-mark)", data.gardens[0].slot);
     assert_eq!(page.with("data-tile")[0].attr("style"), Some(tile.as_str()));
     assert_eq!(page.with("data-st")[0].attr("data-st"), Some("stall"));
     assert_eq!(page.with("data-st")[0].words(), "1 stalled");

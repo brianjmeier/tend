@@ -84,7 +84,7 @@ pub fn Window(id: WindowId) -> Element {
     });
     let Some(window) = layout.read().window(id).cloned() else { return rsx! {} };
     let active = window.active;
-    let tabs: Vec<(String, Option<u8>, Mark, bool)> = window
+    let tabs: Vec<(String, Option<u16>, Mark, bool)> = window
         .tabs
         .iter()
         .enumerate()
@@ -92,7 +92,7 @@ pub fn Window(id: WindowId) -> Element {
             let data = data.read();
             let boards = tab.open_boards();
             let label = boards.iter().map(|subject| name(subject, &data)).collect::<Vec<_>>().join(" + ");
-            let tile = boards.iter().copied().find_map(garden_slot);
+            let tile = boards.iter().find_map(|subject| garden_slot(subject, &data));
             let mark = match mark_of(&agents_of(tab, &data), &seen.read()) {
                 Mark::Unread if at == active => Mark::Quiet,
                 mark => mark,

@@ -20,6 +20,8 @@ pub use tend_wire::next::{ERRANDS, HOME, NewGarden};
 
 const FOLDER: &str = "gardens";
 const SUGGESTED: &str = "garden-suggestions";
+/// The colour each agent scarf took, kept so a scarf compiled in later never moves another's.
+const SCARF_SLOTS: &str = "scarf-colours";
 const NOTES_KEPT: usize = 20;
 
 /// Who a hand-off to a role reached, and how.
@@ -146,7 +148,13 @@ fn put(doc: &mut Doc, kept: &Kept) -> Result<(), Refusal> {
     doc.put(key(&kept.garden.id)?, kept).map_err(|error| refused(RefusalKind::Invalid, error.to_string()))
 }
 
-fn made(id: GardenId, g: NewGarden, within: GardenId) -> Kept {
+/// The colour a garden made now takes: the lowest no garden `doc` keeps holds.
+fn next_slot(doc: &Doc) -> u16 {
+    let all: Vec<Garden> = every(doc).map(|(_, kept)| kept.garden).collect();
+    Garden::next_slot(&all)
+}
+
+fn made(id: GardenId, g: NewGarden, within: GardenId, slot: u16) -> Kept {
     Kept {
         garden: Garden {
             id,
@@ -155,6 +163,7 @@ fn made(id: GardenId, g: NewGarden, within: GardenId) -> Kept {
             end_condition: g.end_condition,
             end_met: None,
             scarves: g.scarves,
+            slot,
             machine: String::new(),
             notes: Vec::new(),
             plan: None,
@@ -166,7 +175,7 @@ fn made(id: GardenId, g: NewGarden, within: GardenId) -> Kept {
     }
 }
 
-fn standing(id: GardenId, name: &str, goal: &str, scarves: Vec<ScarfId>) -> Kept {
+fn standing(id: GardenId, name: &str, goal: &str, scarves: Vec<ScarfId>, slot: u16) -> Kept {
     Kept {
         garden: Garden {
             id,
@@ -175,6 +184,7 @@ fn standing(id: GardenId, name: &str, goal: &str, scarves: Vec<ScarfId>) -> Kept
             end_condition: None,
             end_met: None,
             scarves,
+            slot,
             machine: String::new(),
             notes: Vec::new(),
             plan: None,
@@ -209,7 +219,7 @@ impl Gardens {
         let gardens = Gardens { writer, sessions, book };
         gardens
             .write(|doc| {
-                let mut top = found(doc, &HOME)?.unwrap_or_else(|| standing(HOME, "Home", "Everything Tend tends", Vec::new()));
+                let mut top = found(doc, &HOME)?.unwrap_or_else(|| standing(HOME, "Home", "Everything Tend tends", Vec::new(), 0));
                 top.garden.scarves = home;
                 let held = std::mem::take(&mut top.roles);
                 top.roles = roles
@@ -220,10 +230,13 @@ impl Gardens {
                     })
                     .collect();
                 put(doc, &top)?;
-                let mut one_offs =
-                    found(doc, &ERRANDS)?.unwrap_or_else(|| standing(ERRANDS, "Errands", "One-off work that needs no garden of its own", Vec::new()));
+                let mut one_offs = match found(doc, &ERRANDS)? {
+                    Some(kept) => kept,
+                    None => standing(ERRANDS, "Errands", "One-off work that needs no garden of its own", Vec::new(), next_slot(doc)),
+                };
                 one_offs.garden.scarves = errands;
-                put(doc, &one_offs)
+                put(doc, &one_offs)?;
+                gardens.colour_scarves(doc)
             })
             .await?;
         Ok(gardens)
@@ -246,6 +259,37 @@ impl Gardens {
 
     fn doc(&self) -> Arc<Doc> {
         self.writer.watch().borrow().clone()
+    }
+
+    /// Gives each agent scarf the book holds that has no colour yet the lowest free one, in id
+    /// order; a scarf no longer compiled in lets its colour go. Home's scarf and a code-only one take
+    /// none. A scarf past the palette takes a slot no edition draws: the catalogue's test keeps that
+    /// from shipping.
+    fn colour_scarves(&self, doc: &mut Doc) -> Result<(), Refusal> {
+        let agents: Vec<ScarfId> = self
+            .book
+            .scarves()
+            .into_iter()
+            .filter(|id| id.as_str() != HOME.as_str() && self.book.scarf(id).is_some_and(|worn| !worn.code_only))
+            .cloned()
+            .collect();
+        let key = Key::parse(SCARF_SLOTS).map_err(|error| refused(RefusalKind::Invalid, error.to_string()))?;
+        let kept: BTreeMap<ScarfId, u8> = doc.get::<BTreeMap<ScarfId, u8>>(&key).ok().flatten().map(|kept| (*kept).clone()).unwrap_or_default();
+        let mut slots: BTreeMap<ScarfId, u8> = kept.into_iter().filter(|(id, _)| agents.contains(id)).collect();
+        for scarf in agents {
+            if !slots.contains_key(&scarf) {
+                let free = (1..=u8::MAX).find(|slot| !slots.values().any(|taken| taken == slot)).unwrap_or(u8::MAX);
+                slots.insert(scarf, free);
+            }
+        }
+        doc.put(key, slots).map_err(|error| refused(RefusalKind::Invalid, error.to_string()))
+    }
+
+    /// The colour each agent scarf keeps; Home's and a code-only scarf have none.
+    pub fn scarf_slots(&self) -> BTreeMap<ScarfId, u8> {
+        let doc = self.doc();
+        let kept = Key::parse(SCARF_SLOTS).ok().and_then(|key| doc.get::<BTreeMap<ScarfId, u8>>(&key).ok().flatten());
+        kept.map(|kept| (*kept).clone()).unwrap_or_default()
     }
 
     /// Every garden, Home first.
@@ -306,7 +350,7 @@ impl Gardens {
     pub async fn create(&self, g: NewGarden) -> Answer {
         let written = self.write(|doc| {
             let id = self.checked(doc, &g)?;
-            put(doc, &made(id.clone(), g, HOME))?;
+            put(doc, &made(id.clone(), g, HOME, next_slot(doc)))?;
             Ok(id)
         });
         answered("garden", written.await)
@@ -385,7 +429,7 @@ impl Gardens {
         self.write(|doc| {
             let suggested = suggestion(doc, g)?;
             let id = self.checked(doc, &suggested.new)?;
-            put(doc, &made(id, suggested.new.clone(), suggested.within.clone()))?;
+            put(doc, &made(id, suggested.new.clone(), suggested.within.clone(), next_slot(doc)))?;
             doc.remove(&suggestion_key(g)?);
             Ok(suggested)
         })

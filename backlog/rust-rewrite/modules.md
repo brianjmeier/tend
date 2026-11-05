@@ -1795,6 +1795,8 @@ pub struct Gardens; impl Gardens { pub fn create(&self, g: NewGarden) -> Answer;
 - Must keep: A garden made from a suggestion opens on the template the suggestion names, which every suggestion carries, and one whose template has gone makes no garden; its Safety setting comes from the person's new-garden defaults unless it is made inside a Yolo garden (run sheet 9g (b); the defaults half is a lean, not Brian's words).
 - Must keep: A garden made inside a Yolo garden starts on Yolo, and any garden can go Yolo alone under a reviewing one: Yolo is each garden's own setting, and only the person's credential sets it (Brian, 2026-11-04; run sheet 9g (a)).
 - Must keep: Switching a garden's Safety setting carries every garden made inside it, at any depth, on its machine: the person is shown each first, `gardens.safety` refuses a list that is not the daemon's own and changes nothing then, and `settings.write` switches one garden alone, refusing a switch that would carry any.
+- Must keep: A garden takes the next free colour and keeps it, stored on its record: no two live gardens share one, an ended garden frees its own, and Home has none; past the palette's six a tile takes a hue of its own (Brian, 2026-11-02: "As long as colors are a way to identify gardens and scarfs this is fine.").
+- Must keep: Each agent scarf keeps a colour of its own, kept in the state document, so a scarf compiled in later takes a free one and moves no other; Home's and a code-only scarf take none, and no agent scarf ships without a sprite edition for its colour.
 - Must not migrate: Hand-off routing kept in an agent's brief or memory; a standing refusal repeated on every press when a hand-off's holder is gone (64ba05134, UPK-229)
 
 #### D21 `boards` · core · M · wave 3

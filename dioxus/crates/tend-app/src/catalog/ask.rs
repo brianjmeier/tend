@@ -34,7 +34,7 @@ pub struct AskView {
     /// The name of the scarf an agent asks in.
     pub scarf: Option<String>,
     /// The garden it asks from, with its colour; none at Home, which has no tile.
-    pub garden: Option<(String, u8)>,
+    pub garden: Option<(String, u16)>,
     /// The asker is gone, so nobody hears an answer.
     pub gone: bool,
     pub context: String,
@@ -67,7 +67,7 @@ impl AskView {
         let garden = garden
             .filter(|garden| *garden != HOME)
             .and_then(|id| data.gardens.iter().find(|garden| garden.id == id))
-            .map(|garden| (garden.name.clone(), garden.slot()));
+            .map(|garden| (garden.name.clone(), garden.slot));
         AskView {
             ask: ask.id.clone(),
             from: ask.from.clone(),

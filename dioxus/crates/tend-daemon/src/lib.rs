@@ -1151,7 +1151,9 @@ fn server(app: &str, served: &Served) -> Server {
         catalog::switch_safety(gardens_of(&c)?, &c.settings, input).await
     });
     served.handle::<next::GardensDismiss, _, _>(&mut server, |c, input| async move { reads::done(gardens_of(&c)?.dismiss(&input.garden).await) });
-    served.handle::<next::ScarvesList, _, _>(&mut server, |c, _| async move { Ok(reads::scarves(&c.book)) });
+    served.handle::<next::ScarvesList, _, _>(&mut server, |c, _| async move {
+        Ok(reads::scarves(&c.book, &gardens_of(&c).map(|gardens| gardens.scarf_slots()).unwrap_or_default()))
+    });
     served.handle::<next::TendiesList, _, _>(&mut server, |c, _| async move { Ok(reads::named_tendies(c.tendies.list())) });
     served.handle::<next::TendiesLog, _, _>(&mut server, |c, input| async move { Ok(reads::tendy_log(c.tendies.log(&input.tendy, tend_tendies::Cursor(0)))) });
     served.handle::<next::ScarvesWords, _, _>(&mut server, |c, input| async move { reads::scarf_words(&c.book, &input.scarf) });

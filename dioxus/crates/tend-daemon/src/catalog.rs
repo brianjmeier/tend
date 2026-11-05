@@ -307,6 +307,15 @@ mod tests {
         }
     }
 
+    // traces: D20 keep "Each agent scarf keeps a colour of its own"
+    #[test]
+    fn every_agent_scarf_compiled_in_gets_a_colour_the_sprite_has_an_edition_of() {
+        const EDITIONS: usize = 6;
+        let agents: Vec<ScarfId> = scarves().into_iter().filter(|scarf| !scarf.code_only && scarf.id.as_str() != "home").map(|scarf| scarf.id).collect();
+
+        assert!(agents.len() <= EDITIONS, "{agents:?}: draw another edition of the Tendy sprite before a scarf past the sixth ships, or it wears grey");
+    }
+
     #[test]
     fn new_garden_lists_only_scarves_compiled_in_and_a_fresh_install_starts_from_those_it_lists() {
         let compiled: Vec<ScarfId> = scarves().into_iter().map(|scarf| scarf.id).collect();

@@ -60,6 +60,10 @@
 
 [data-tile="large"] { width: 14px; height: 14px; border-radius: 4px; }
 
+/* Past the palette a garden's tile takes a hue of its own at this lightness and chroma. */
+:root { --color-garden-tile: 0.55 0.09; }
+:root[data-appearance="dark"] { --color-garden-tile: 0.76 0.1; }
+
 [data-track] { position: relative; display: flex; gap: 2px; }
 [data-track] > i { flex: 1; height: 4px; background: var(--color-line); border-radius: 2px; }
 [data-track] > i[data-step="shipped"] { background: var(--color-green); }

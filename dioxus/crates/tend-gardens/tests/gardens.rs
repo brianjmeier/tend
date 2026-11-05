@@ -725,3 +725,57 @@ async fn a_suggested_garden_is_made_inside_its_tendys_garden_and_inside_lists_ev
     assert!(bench.gardens.inside(&garden("other")).is_empty());
     assert_eq!(bench.gardens.inside(&HOME).len(), 4, "billing, other, tax and rounding: {:?}", bench.gardens.inside(&HOME));
 }
+
+fn slot_of(bench: &Bench, g: &GardenId) -> u16 {
+    shown(bench, g).slot
+}
+
+// traces: D20 keep "A garden takes the next free colour and keeps it"
+#[tokio::test]
+async fn a_new_garden_takes_the_next_free_colour_and_keeps_it_and_an_ended_garden_frees_its_own() {
+    let bench = Bench::new().await;
+    let billing = bench.billing().await;
+    let made = bench.gardens.create(new_garden("ops", Vec::new(), BTreeMap::new())).await;
+    assert!(matches!(made, Answer::Done(_)), "{made:?}");
+
+    assert_eq!([slot_of(&bench, &HOME), slot_of(&bench, &ERRANDS), slot_of(&bench, &billing), slot_of(&bench, &garden("ops"))], [0, 1, 2, 3]);
+    let ended = bench.gardens.end(&billing, EndReason::Cancelled { by: Hand::Person, why: "done".to_owned() }).await;
+    assert!(matches!(ended, Answer::Done(_)), "{ended:?}");
+    let made = bench.gardens.create(new_garden("docs", Vec::new(), BTreeMap::new())).await;
+    assert!(matches!(made, Answer::Done(_)), "{made:?}");
+    let reopened = bench.reopened().await;
+
+    let slots: BTreeMap<String, u16> = reopened.list().into_iter().map(|g| (g.id.to_string(), g.slot)).collect();
+    assert_eq!(slots, BTreeMap::from([("docs".to_owned(), 2), ("errands".to_owned(), 1), ("home".to_owned(), 0), ("ops".to_owned(), 3)]));
+}
+
+#[tokio::test]
+async fn more_live_gardens_than_the_palette_holds_still_never_share_a_colour() {
+    let bench = Bench::new().await;
+    for at in 0..9 {
+        let made = bench.gardens.create(new_garden(&format!("g{at}"), Vec::new(), BTreeMap::new())).await;
+        assert!(matches!(made, Answer::Done(_)), "{made:?}");
+    }
+
+    let mut slots: Vec<u16> = bench.gardens.list().into_iter().filter(|g| g.id != HOME).map(|g| g.slot).collect();
+    slots.sort_unstable();
+    assert_eq!(slots, (1..=10).collect::<Vec<u16>>());
+}
+
+// traces: D20 keep "Each agent scarf keeps a colour of its own"
+#[tokio::test]
+async fn each_agent_scarf_keeps_a_colour_of_its_own_and_one_compiled_in_later_takes_a_free_one_without_moving_the_rest() {
+    let bench = Bench::new().await;
+    let first = bench.gardens.scarf_slots();
+    let later: Vec<Scarf> = ["aardvark"].map(worn).into_iter().chain(SCARVES.map(worn)).chain([Scarf { code_only: true, ..worn(CODE_ONLY) }]).collect();
+    let book = Arc::new(Registry::new(Vec::new(), later).unwrap());
+    let reopened =
+        Gardens::open(bench.writer.clone(), bench.sessions.clone(), book, vec![scarf("steward")], vec![scarf("workers")], BTreeMap::new()).await.unwrap();
+
+    let expected: BTreeMap<ScarfId, u8> =
+        [("coder", 1), ("mender", 2), ("reviewers", 3), ("steward", 4), ("workers", 5)].map(|(id, slot)| (scarf(id), slot)).into();
+    assert_eq!(first, expected, "home and a code-only scarf take none");
+    let mut grown = expected;
+    grown.insert(scarf("aardvark"), 6);
+    assert_eq!(reopened.scarf_slots(), grown);
+}

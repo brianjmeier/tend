@@ -28,7 +28,7 @@ use tend_wire::next::{
     Answered, Answering, Control, FileWrite, GardenId, Landing, ListedSetting, MachineLink, RefusalKind, RefusalRecord, RefusedKind, ScarfInfo, StorageLine,
     TendyStart, WorkState,
 };
-use tend_wire::next::{CodeTendy, HOME, ScarfId, ScarfWords, TendyLogKind, TendyLogLine};
+use tend_wire::next::{CodeTendy, ScarfId, ScarfWords, TendyLogKind, TendyLogLine};
 use tend_world::MachineId;
 
 use tend_diagnostics::{Filed, Report};
@@ -153,19 +153,6 @@ pub(crate) async fn reports(diagnostics: &tend_diagnostics::Diagnostics, here: &
     .await
 }
 
-/// The colour slot of each scarf in catalogue order: agent scarves take 1 to 6, cycling; Home and a
-/// code-only scarf take none, 0.
-fn slots<'a>(scarves: impl Iterator<Item = (&'a str, bool)>) -> impl Iterator<Item = u8> {
-    let mut last = 0;
-    scarves.map(move |(id, code_only)| {
-        if code_only || id == HOME.as_str() {
-            return 0;
-        }
-        last = last % 6 + 1;
-        last
-    })
-}
-
 pub(crate) fn scarf_name(scarf: &ScarfId) -> String {
     // shortcut: read off the id, as no scarf declares a display name; take the scarf's own once C5's `Scarf` carries one.
     match scarf.as_str() {
@@ -207,16 +194,16 @@ pub(crate) fn scarf_words(book: &Registry, scarf: &ScarfId) -> Result<ScarfWords
     Ok(ScarfWords { tools: worn.tools.iter().map(tool).collect(), rules: worn.rules.iter().map(|rule| rule.says()).collect() })
 }
 
-/// Every scarf compiled in, each in its colour slot.
+/// Every scarf compiled in, each in the colour `slots` keeps for it; one with none, Home's or a
+/// code-only scarf, takes 0.
 /// shortcut: a scarf is named by its id and every one is a base scarf, until C5's `Scarf` carries
 /// a display name and the person adds scarves of their own.
-pub(crate) fn scarves(book: &Registry) -> Vec<ScarfInfo> {
+pub(crate) fn scarves(book: &Registry, slots: &BTreeMap<ScarfId, u8>) -> Vec<ScarfInfo> {
     let compiled: Vec<_> = book.scarves().into_iter().filter_map(|id| book.scarf(id)).collect();
-    let slots = slots(compiled.iter().map(|scarf| (scarf.id.as_str(), scarf.code_only)));
-    let info = compiled.iter().zip(slots).map(|(scarf, slot)| ScarfInfo {
+    let info = compiled.iter().map(|scarf| ScarfInfo {
         id: scarf.id.clone(),
         name: scarf_name(&scarf.id),
-        slot,
+        slot: slots.get(&scarf.id).copied().unwrap_or(0),
         code_only: scarf.code_only,
         base: true,
         pickable: crate::catalog::pickable(&scarf.id),
@@ -507,15 +494,5 @@ mod tests {
             assert!(bound(Some(&shown), &pressed("pr.auto_merge", json!({ "pr": 2, "on": true }))).is_err(), "another row's input");
             assert!(bound(None, &pressed("plan.start", json!({ "cell": "a" }))).is_err());
         }
-    }
-    use super::*;
-
-    #[test]
-    fn agent_scarves_cycle_through_the_six_slots_while_home_and_code_only_scarves_take_none() {
-        let book = [("builder", false), ("home", false), ("pantry", true), ("a", false), ("b", false), ("c", false), ("d", false), ("e", false), ("f", false)];
-
-        let slots: Vec<u8> = slots(book.into_iter()).collect();
-
-        assert_eq!(slots, [1, 0, 0, 2, 3, 4, 5, 6, 1]);
     }
 }

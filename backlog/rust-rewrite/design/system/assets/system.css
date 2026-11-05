@@ -70,6 +70,7 @@
   --color-home-mark: #4280b2;
   --color-home-wash: #e8f1fb;
   --color-home-text: #3b5e81;
+  --color-garden-tile: 0.55 0.09;
   --color-board-ink: var(--color-ink);
   --color-board-accent: #7a5c92;
   --color-board-accent-wash: rgb(122 92 146 / 9%);
@@ -184,6 +185,7 @@
   --color-home-mark: #7fbef3;
   --color-home-wash: #212e3b;
   --color-home-text: #b2d0ef;
+  --color-garden-tile: 0.76 0.1;
   --color-board-accent: #c6a9de;
   --color-board-accent-wash: rgb(198 169 222 / 14%);
   --color-board-brick: #eaa9a5;
@@ -773,6 +775,8 @@ div.code{font:12px/1.6 var(--font-mono);background:var(--color-turn);color:var(-
 .gt{display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--gc,var(--color-line-strong));flex:none}
 .gt.lg{width:14px;height:14px;border-radius:4px}
 .g1{--gc:var(--color-station-1-mark)}.g2{--gc:var(--color-station-2-mark)}.g3{--gc:var(--color-station-3-mark)}.g4{--gc:var(--color-station-4-mark)}.g5{--gc:var(--color-station-5-mark)}.g6{--gc:var(--color-station-6-mark)}
+/* past the six, a garden's tile takes a hue of its own (--gh) at the palette's lightness, never Home's blue */
+.gx{--gc:oklch(var(--color-garden-tile) var(--gh))}
 .gname{display:inline-flex;align-items:center;gap:6px;min-width:0}
 .tendy-16{width:16px;height:21px;flex:none}
 .toastlane{display:flex;justify-content:flex-end;padding:8px 12px 0;min-height:0}

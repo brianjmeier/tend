@@ -56,7 +56,7 @@ pub fn ShowGoal(garden: GardenId) -> Element {
         div { "data-own": "goal",
             div {
                 h2 {
-                    Tile { slot: shown.slot(), large: true }
+                    Tile { slot: shown.slot, large: true }
                     "{shown.name}"
                 }
                 p { {purpose(shown)} }

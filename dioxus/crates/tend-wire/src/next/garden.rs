@@ -23,6 +23,11 @@ pub struct Garden {
     /// Said to be done and waiting for the person: "Confirm and close" or "Keep it open".
     pub end_met: Option<EndMet>,
     pub scarves: Vec<ScarfId>,
+    /// Its colour, taken when it was made and kept: the next free when it was made, so no two live
+    /// gardens share one. 1 to 6 are the palette's; past them a tile takes a hue of its own. Home's
+    /// is 0, as Home has no tile.
+    #[serde(default)]
+    pub slot: u16,
     /// The machine it lives on, chosen when it is made and never moved. Not kept in its record: Home
     /// says so when it lists it.
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -88,12 +93,10 @@ pub struct GardenPlan {
 }
 
 impl Garden {
-    /// The palette slot, 1 to 6, of the garden called `id`. It comes from the id alone, so a garden
-    /// keeps its colour for life on every machine and nothing is stored or handed out.
+    /// The colour a garden made now takes: the lowest no garden of `gardens` holds.
     #[must_use]
-    pub fn slot_of(id: &GardenId) -> u8 {
-        let hash = id.as_str().bytes().fold(0x811c_9dc5_u32, |hash, byte| (hash ^ u32::from(byte)).wrapping_mul(0x0100_0193));
-        u8::try_from(hash % 6).unwrap_or(0) + 1
+    pub fn next_slot(gardens: &[Garden]) -> u16 {
+        (1..).find(|slot| !gardens.iter().any(|garden| garden.slot == *slot)).unwrap_or(u16::MAX)
     }
 
     /// Every one of `gardens` made inside `g`, at any depth, nearest first.
@@ -112,12 +115,6 @@ impl Garden {
             next += 1;
         }
         found
-    }
-
-    /// This garden's palette slot, 1 to 6.
-    #[must_use]
-    pub fn slot(&self) -> u8 {
-        Garden::slot_of(&self.id)
     }
 }
 

@@ -76,13 +76,12 @@ fn home_gardens_region_is_the_apps_own_and_lists_every_garden_but_home() {
 }
 
 #[test]
-fn a_garden_keeps_one_colour_of_the_six_for_life() {
-    for id in ["payments", "onboarding", "errands", "a-very-long-garden-name-indeed"] {
-        let id = id.parse().unwrap();
-        let slot = tend_wire::next::Garden::slot_of(&id);
-        assert!((1..=6).contains(&slot));
-        assert_eq!(slot, tend_wire::next::Garden::slot_of(&id));
-    }
+fn a_new_garden_takes_the_lowest_colour_no_listed_garden_holds() {
+    let mut gardens = Data::fixture().gardens;
+    assert_eq!(gardens.iter().map(|garden| garden.slot).collect::<Vec<_>>(), [1, 2, 3]);
+    assert_eq!(tend_wire::next::Garden::next_slot(&gardens), 4);
+    gardens.remove(1);
+    assert_eq!(tend_wire::next::Garden::next_slot(&gardens), 2, "an ended garden's colour is free again");
 }
 
 #[test]
