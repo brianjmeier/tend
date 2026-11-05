@@ -208,6 +208,14 @@ impl Garden {
         Ok(Cx::new(self.grounds.clone(), caller, grounds.fake.world.clone(), grounds.store(&scarf_scope(scarf))))
     }
 
+    /// The `Cx` of a new session wearing `scarf` standing in `planter`'s own garden, as its helper:
+    /// that garden sits in this one, so what the helper keeps is found here.
+    pub fn wear_helper(&self, scarf: &ScarfId, planter: &SessionId) -> Result<Cx, Refusal> {
+        let cx = self.wear(scarf)?;
+        let caller = Caller { garden: GardenId::of_session(planter), ..cx.caller().clone() };
+        Ok(Cx::new(self.grounds.clone(), caller, self.grounds.fake.world.clone(), self.grounds.store(&scarf_scope(scarf))))
+    }
+
     /// Runs every rule of the wearer's scarf that wakes on `event` side by side, each in its own
     /// run, as D3 does, and answers how each ended, in the order the scarf declares its rules. The
     /// last declared starts first, so a rule counting on another's work from the same event sees
@@ -399,7 +407,7 @@ impl Grounds {
 
     /// Starts `scarf` on `brief`, in one hold of the garden's state, so a start made again under a
     /// key its starter started a session under finds that session, answers it and starts none.
-    fn start_now(&self, cx: &Cx, scarf: &ScarfId, brief: Brief, once: Option<&str>) -> Answer {
+    fn start_now(&self, cx: &Cx, garden: GardenId, scarf: &ScarfId, brief: Brief, once: Option<&str>) -> Answer {
         let by = &cx.caller().who;
         let mut state = lock(&self.state);
         if let Some(why) = &state.starts_refused {
@@ -432,7 +440,7 @@ impl Grounds {
             id: session.clone(),
             callsign: format!("{session}-callsign"),
             scarf: scarf.clone(),
-            garden: cx.caller().starts_in(),
+            garden,
             host: MachineId::parse(HOST).unwrap_or_else(|error| panic!("{error}")),
             worktree: None,
             state: WorkState::Idle,
@@ -475,7 +483,11 @@ impl Host for Grounds {
     }
 
     fn start<'a>(&'a self, cx: &'a Cx, scarf: &'a ScarfId, brief: Brief, once: Option<&'a str>) -> BoxFuture<'a, Answer> {
-        ready(self.start_now(cx, scarf, brief, once)).boxed()
+        ready(self.start_now(cx, cx.caller().starts_in(), scarf, brief, once)).boxed()
+    }
+
+    fn start_in<'a>(&'a self, cx: &'a Cx, garden: GardenId, scarf: &'a ScarfId, brief: Brief) -> BoxFuture<'a, Answer> {
+        ready(self.start_now(cx, garden, scarf, brief, None)).boxed()
     }
 
     /// Ends a session the caller started, which the roster then lists no more.
@@ -667,6 +679,14 @@ impl Host for Grounds {
         let state = lock(&self.state);
         let chosen = state.chosen_in.get(&(garden.clone(), id.clone())).or_else(|| state.chosen.get(id)).cloned();
         Some(SettingValue { chosen, default: default.clone() })
+    }
+
+    /// A session's own garden sits in this one, so its helpers work here.
+    fn worked_in(&self, garden: &GardenId) -> GardenId {
+        match garden.session() {
+            Some(_) => self.id.clone(),
+            None => garden.clone(),
+        }
     }
 
     fn code_only(&self, scarf: &ScarfId) -> bool {

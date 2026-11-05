@@ -83,6 +83,14 @@ pub trait Host: Send + Sync {
     }
     /// Starts `scarf` on `brief`, under the caller's key `once` when given (`Cx::start_once`).
     fn start<'a>(&'a self, cx: &'a Cx, scarf: &'a ScarfId, brief: Brief, once: Option<&'a str>) -> BoxFuture<'a, Answer>;
+    /// Starts `scarf` on `brief` standing in `garden` (`Cx::start_in`); a host that keeps no
+    /// gardens starts only where the caller's own starts stand.
+    fn start_in<'a>(&'a self, cx: &'a Cx, garden: GardenId, scarf: &'a ScarfId, brief: Brief) -> BoxFuture<'a, Answer> {
+        match garden == cx.caller().starts_in() {
+            true => self.start(cx, scarf, brief, None),
+            false => futures::future::ready(refused(RefusalKind::Unreachable, format!("this host starts nothing in {garden}"))).boxed(),
+        }
+    }
     fn end<'a>(&'a self, cx: &'a Cx, session: &'a SessionId, why: String) -> BoxFuture<'a, Answer>;
     fn ask<'a>(&'a self, cx: &'a Cx, ask: Ask) -> BoxFuture<'a, Answer>;
     fn withdraw<'a>(&'a self, cx: &'a Cx, ask: &'a AskId, why: String) -> BoxFuture<'a, Answer>;
@@ -137,6 +145,11 @@ pub trait Host: Send + Sync {
     /// The setting as `garden` sees it; `None` when nothing declares it, as for a host that keeps no gardens.
     fn setting_in(&self, _garden: &GardenId, _id: &SettingId) -> Option<SettingValue> {
         None
+    }
+    /// The garden a hand standing in `garden` works in: `garden` itself, or past each session's own
+    /// garden the one that session stands in; `garden` itself, for a host that keeps no sessions.
+    fn worked_in(&self, garden: &GardenId) -> GardenId {
+        garden.clone()
     }
     /// Whether `scarf` runs with no model, so no agent can wear it; never, for a host that holds no scarves.
     fn code_only(&self, _scarf: &ScarfId) -> bool {
@@ -287,6 +300,14 @@ impl Cx {
         self.act(|host| host.start(self, scarf, brief, None)).await
     }
 
+    /// Starts `scarf` on `brief` standing in `garden`, the caller's or one above it, as that garden's
+    /// own work rather than the caller's helper: what a plan's step starts stands in the plan's
+    /// garden, whoever presses it. Refused `Denied` for a garden off the caller's way up, and as
+    /// `start` is for a scarf `garden` does not pick.
+    pub async fn start_in(&self, garden: GardenId, scarf: &ScarfId, brief: Brief) -> Answer {
+        self.act(|host| host.start_in(self, garden, scarf, brief)).await
+    }
+
     /// `start`, once under this caller's `key`: made again under a key this caller started a
     /// session under, it answers that session, live or ended, and starts none, so a caller that may
     /// have started already (a run resumed after its daemon died) starts again under the same key
@@ -408,6 +429,13 @@ impl Cx {
             return Err(Refusal { kind: RefusalKind::Unknown { closest: Vec::new() }, why: format!("nothing declares the setting {id}") });
         };
         decoded(id, value)
+    }
+
+    /// The garden this caller works in: the one it stands in, or for a helper, standing in its
+    /// planter's own garden, the garden its planter works in, climbing past sessions' own gardens
+    /// alone. Never one above a kept garden, so never Home for a hand standing elsewhere.
+    pub fn garden_worked(&self) -> GardenId {
+        self.host.worked_in(&self.caller.garden)
     }
 
     /// Whether `scarf` runs with no model, so a press that starts an agent in it could never run.

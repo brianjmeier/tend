@@ -269,15 +269,15 @@ impl Sessions {
         self.in_line(rest).await.map(|()| answer)
     }
 
-    /// C5's `Verb::Start`: a session of `scarf` in the caller's garden, started by the caller's
+    /// C5's `Verb::Start`: a session of `scarf` standing in `garden`, started by the caller's
     /// hand, whose first words are `brief`; under the caller's key `once`, a start made again answers
     /// the session the key started and launches nothing.
-    pub(crate) async fn start(&self, caller: &Caller, scarf: ScarfId, brief: Brief, once: Option<String>) -> Answer {
+    pub(crate) async fn start(&self, caller: &Caller, garden: GardenId, scarf: ScarfId, brief: Brief, once: Option<String>) -> Answer {
         let words = brief.text.clone();
         let started = async {
             let spec = SpawnSpec {
                 scarf: self.scarf(scarf.as_str())?,
-                garden: caller.starts_in(),
+                garden,
                 by: caller.who.clone(),
                 program: None,
                 credential: None,
@@ -1423,8 +1423,8 @@ mod tests {
         let parent = spawned(&sessions, on("builder", None)).await;
         let caller = Caller { who: Hand::Session(parent), ..person() };
 
-        let code_only = sessions.start(&caller, ScarfId::from_static(tracer::GATE), Brief::new("Judge."), None).await;
-        let nowhere = sessions.start(&caller, ScarfId::from_static("nowhere"), Brief::new("Wander."), None).await;
+        let code_only = sessions.start(&caller, caller.starts_in(), ScarfId::from_static(tracer::GATE), Brief::new("Judge."), None).await;
+        let nowhere = sessions.start(&caller, caller.starts_in(), ScarfId::from_static("nowhere"), Brief::new("Wander."), None).await;
 
         for started in [&code_only, &nowhere] {
             assert!(matches!(started, Answer::Refused(Refusal { kind: RefusalKind::Invalid, .. })), "{started:?}");
@@ -1438,7 +1438,7 @@ mod tests {
         let (sessions, _program) = spawning().await;
         let planter = spawned(&sessions, on("builder", None)).await;
         let caller = Caller { who: Hand::Session(planter.clone()), ..person() };
-        let Answer::Done(done) = sessions.start(&caller, ScarfId::from_static("tracer"), Brief::new("Help."), None).await else {
+        let Answer::Done(done) = sessions.start(&caller, caller.starts_in(), ScarfId::from_static("tracer"), Brief::new("Help."), None).await else {
             panic!("the helper did not start")
         };
         let helper = SessionId::parse(done.fields().get("started").and_then(Value::as_str).unwrap()).unwrap();
@@ -1462,7 +1462,7 @@ mod tests {
         let parent = spawned(&sessions, on("builder", None)).await;
         let caller = Caller { who: Hand::Session(parent.clone()), ..person() };
 
-        let started = sessions.start(&caller, ScarfId::from_static("tracer"), Brief::new("Read the notes."), None).await;
+        let started = sessions.start(&caller, caller.starts_in(), ScarfId::from_static("tracer"), Brief::new("Read the notes."), None).await;
 
         let Answer::Done(done) = started else { panic!("the start was refused: {started:?}") };
         let child = SessionId::parse(done.fields().get("started").and_then(Value::as_str).unwrap()).unwrap();
@@ -1477,7 +1477,7 @@ mod tests {
         let (sessions, program) = spawning().await;
         let parent = spawned(&sessions, on("builder", None)).await;
         let caller = Caller { who: Hand::Session(parent), ..person() };
-        let start = || sessions.start(&caller, ScarfId::from_static("tracer"), Brief::new("Read the notes."), Some("notes".to_owned()));
+        let start = || sessions.start(&caller, caller.starts_in(), ScarfId::from_static("tracer"), Brief::new("Read the notes."), Some("notes".to_owned()));
 
         let (first, again) = (start().await, start().await);
 

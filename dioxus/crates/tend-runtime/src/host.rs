@@ -1,6 +1,7 @@
 //! The real `Cx`'s host: the one call path, rule runs, stores and settings, and the verbs owned
 //! elsewhere, each handed to its port as a step of the run that awaits it.
 
+use std::collections::BTreeSet;
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -13,7 +14,7 @@ use tend_sdk::world::{Branch, Checkout, Push, World};
 use tend_sdk::{
     Allowed, Answer, Ask, AskId, BoxFuture, Brief, Call, Caller, CheckId, Condition, Cx, Done, Event, GardenId, GardensCall, Gated, GatedCall, Hand, Host,
     Judgment, LibraryCall, MemoryCall, MonitorId, MonitorSpec, Outcome, PageBody, PageId, Refusal, RefusalKind, RegionId, RoleName, Roster, RuleId, ScarfId,
-    SessionCall, SessionId, SettingId, SettingValue, Settle, ThreadId, Told, ToolId, VERDICT_TOOL, Verb, Verdict, View, Waits, Work, run_tool,
+    SessionCall, SessionId, SessionRef, SettingId, SettingValue, Settle, ThreadId, Told, ToolId, VERDICT_TOOL, Verb, Verdict, View, Waits, Work, run_tool,
 };
 
 use crate::automations::{Again, HeldWrites, Origin, Switch};
@@ -250,6 +251,15 @@ impl RunHost {
         self.stepped(name, self.inner.ports.verbs.act(cx.caller(), verb))
     }
 
+    /// Starts `scarf` standing in `garden`; a brief naming tools `scarf` does not pick is refused here.
+    fn start_standing<'a>(&'a self, cx: &'a Cx, garden: GardenId, scarf: &'a ScarfId, brief: Brief, once: Option<&'a str>) -> BoxFuture<'a, Answer> {
+        let foreign = self.inner.foreign_tools(scarf, &brief);
+        if !foreign.is_empty() {
+            return ready(refused(RefusalKind::Invalid, format!("the brief names {}, which {scarf} does not pick", foreign.join(", ")))).boxed();
+        }
+        self.hand_on(cx, format!("starting {scarf}"), Verb::Start { garden, scarf: scarf.clone(), brief, once: once.map(str::to_owned) })
+    }
+
     /// The worktree of the session `cx` acts as, as the roster has it under that session's id.
     fn worktree(&self, cx: &Cx) -> Result<PathBuf, Answer> {
         let Hand::Session(session) = &cx.caller().who else {
@@ -329,11 +339,11 @@ impl Host for RunHost {
     }
 
     fn start<'a>(&'a self, cx: &'a Cx, scarf: &'a ScarfId, brief: Brief, once: Option<&'a str>) -> BoxFuture<'a, Answer> {
-        let foreign = self.inner.foreign_tools(scarf, &brief);
-        if !foreign.is_empty() {
-            return ready(refused(RefusalKind::Invalid, format!("the brief names {}, which {scarf} does not pick", foreign.join(", ")))).boxed();
-        }
-        self.hand_on(cx, format!("starting {scarf}"), Verb::Start { scarf: scarf.clone(), brief, once: once.map(str::to_owned) })
+        self.start_standing(cx, cx.caller().starts_in(), scarf, brief, once)
+    }
+
+    fn start_in<'a>(&'a self, cx: &'a Cx, garden: GardenId, scarf: &'a ScarfId, brief: Brief) -> BoxFuture<'a, Answer> {
+        self.start_standing(cx, garden, scarf, brief, None)
     }
 
     fn end<'a>(&'a self, cx: &'a Cx, session: &'a SessionId, why: String) -> BoxFuture<'a, Answer> {
@@ -429,6 +439,19 @@ impl Host for RunHost {
 
     fn setting_in(&self, garden: &GardenId, id: &SettingId) -> Option<SettingValue> {
         self.inner.setting(garden, id)
+    }
+
+    fn worked_in(&self, garden: &GardenId) -> GardenId {
+        let mut at = garden.clone();
+        let mut climbed = BTreeSet::new();
+        while let Some(session) = at.session() {
+            let Some(entry) = self.inner.ports.sessions.find(&SessionRef::from(&session)) else { break };
+            if !climbed.insert(session) {
+                break;
+            }
+            at = entry.garden;
+        }
+        at
     }
 
     fn code_only(&self, scarf: &ScarfId) -> bool {

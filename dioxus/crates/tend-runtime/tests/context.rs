@@ -120,3 +120,20 @@ fn a_tool_reads_what_another_session_was_told_as_the_words_port_has_it() {
 
     assert_eq!(answer, done("lines", json!(["Merge it once CI is green."])));
 }
+
+// traces: D3 keep "A tool finds the garden its caller works in"
+#[test]
+fn a_tool_finds_the_garden_its_caller_works_in_climbing_only_past_sessions_own_gardens() {
+    let worked = fixture::tool("worked", |cx, _| ready(done("garden", json!(cx.garden_worked()))).boxed());
+    let bed = bed(vec![worked], vec![scarf("worker", &["worked"], vec![])], FakeJudge::answering(allow()));
+    bed.roster.put(session_of("billing", "s-1"));
+    bed.roster.put(session_of("s-1", "s-2"));
+    bed.roster.put(session_of("s-2", "s-3"));
+    let standing = |session: &str, garden: &str| tend_sdk::Caller { garden: id(garden), ..caller(session, "worker") };
+
+    let helper = run(bed.runtime.call(standing("s-3", "s-2"), &id("worked"), json!({})));
+    let worker = run(bed.runtime.call(standing("s-4", "errands"), &id("worked"), json!({})));
+
+    assert_eq!(helper, done("garden", json!("billing")), "a helper's helper works its planter's garden");
+    assert_eq!(worker, done("garden", json!("errands")), "a worker works its own garden, whatever it picks, never Home's");
+}
