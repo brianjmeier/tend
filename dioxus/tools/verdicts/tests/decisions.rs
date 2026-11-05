@@ -173,15 +173,28 @@ fn a_proposal_says_what_it_grants_and_ends_in_the_future() {
     assert!(matches!(past, Answer::Refused(refusal) if refusal.kind == RefusalKind::Invalid), "{session} proposed one that has ended");
 }
 
-// traces: T12 keep "a proposal holds no control or invisible character"
+// traces: T12 keep "a proposal holds only plain text"
 #[test]
-fn a_proposal_with_a_control_or_invisible_character_is_refused_and_one_line_break_is_kept() {
+fn a_proposal_holding_any_character_but_plain_text_is_refused_and_letters_punctuation_and_line_breaks_are_kept() {
     let bed = Bed::new();
-    for hidden in ["Deploys\u{200B} are fine", "Deploys are fine\u{0007}", "Deploys \u{202E}enif era", "Deploys\u{2060} ok", "\u{FEFF}Deploys ok", "a\u{00AD}b"]
-    {
+    let hiding = [
+        "Deploys\u{200B} are fine",
+        "Deploys are fine\u{0007}",
+        "Deploys \u{202E}enif era",
+        "Deploys\u{2060} ok",
+        "\u{FEFF}Deploys ok",
+        "a\u{00AD}b",
+        "Deploys ok\u{E0041}\u{E0042}\u{E007F}",
+        "Deploys ok\u{FE0F}",
+        "Deploys\u{3164}ok",
+        "Deploys\tok",
+    ];
+    for hidden in hiding {
         assert!(matches!(bed.propose(hidden, 7), Answer::Refused(refusal) if refusal.kind == RefusalKind::Invalid), "{hidden:?} was kept");
     }
-    assert!(matches!(bed.propose("Deploys to staging are fine.\nOnly staging.", 7), Answer::Done(_)));
+    let plain = "Deploys to staging are fine — “only” staging, café… · 3 days.\nNothing else.";
+    assert!(matches!(bed.propose(plain, 7), Answer::Done(_)));
+    assert_eq!(bed.listed()["proposed"][0]["text"], plain);
 }
 
 /// Reading the decisions changes nothing, so the gate reads them while automations are off; every

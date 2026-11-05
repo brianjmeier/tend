@@ -54,9 +54,12 @@ fn refusal(kind: RefusalKind, why: impl Into<String>) -> Refusal {
     Refusal { kind, why: why.into() }
 }
 
+/// Every decision kept but one whose text is not plain: kept before the check, it is neither drawn
+/// for the person nor listed for a reviewer.
 fn all(cx: &Cx) -> Vec<Decision> {
     let keys = cx.store().keys().into_iter().filter(|key| key.starts_with(KEY));
-    keys.filter_map(|key| serde_json::from_value(cx.store().get(&key)?).ok()).collect()
+    let kept = keys.filter_map(|key| serde_json::from_value::<Decision>(cx.store().get(&key)?).ok());
+    kept.filter(|decision| plain(&decision.text)).collect()
 }
 
 fn keep(cx: &Cx, decision: &Decision) -> Result<(), Refusal> {
@@ -97,14 +100,22 @@ pub(crate) struct DecideInput {
     act: Act,
 }
 
-/// An agent's proposal: grants nothing until the person saves it.
-/// A character the person would not see as written: a control character but the line break, or
-/// one that is invisible or turns the text around (zero-width, joiners, bidi marks, soft hyphen).
-fn hides(c: char) -> bool {
-    (c.is_control() && c != '\n')
-        || matches!(c, '\u{00AD}' | '\u{061C}' | '\u{180E}' | '\u{200B}'..='\u{200F}' | '\u{2028}'..='\u{202E}' | '\u{2060}'..='\u{206F}' | '\u{FEFF}' | '\u{FFF9}'..='\u{FFFB}')
+/// Typographic punctuation a decision may hold beside letters, digits, ASCII and spaces.
+const PUNCTUATION: &str = "\u{2013}\u{2014}\u{2018}\u{2019}\u{201C}\u{201D}\u{2026}\u{00B7}\u{2022}";
+
+/// The Hangul fillers, which Unicode counts as letters though nothing shows.
+const FILLERS: [char; 4] = ['\u{115F}', '\u{1160}', '\u{3164}', '\u{FFA0}'];
+
+/// Whether the person reads every character of `text` as it is: letters and digits of any script
+/// but the fillers, ASCII's printable characters, spaces, line breaks and common punctuation,
+/// nothing else. So no control, invisible, tag, variation or bidi character hides in a decision.
+#[must_use]
+pub fn plain(text: &str) -> bool {
+    let shown = |c: char| (c.is_alphanumeric() && !FILLERS.contains(&c)) || c.is_ascii_graphic() || c == ' ' || c == '\n' || PUNCTUATION.contains(c);
+    text.chars().all(shown)
 }
 
+/// An agent's proposal: grants nothing until the person saves it.
 pub(crate) fn propose(cx: &Cx, input: Value) -> Result<Answer, Refusal> {
     let Hand::Session(by) = &cx.caller().who else {
         return Err(refusal(RefusalKind::Denied, "an agent proposes a decision; the person saves it on the Safety gate's board"));
@@ -115,11 +126,8 @@ pub(crate) fn propose(cx: &Cx, input: Value) -> Result<Answer, Refusal> {
     if text.is_empty() || text.chars().count() > MAX_TEXT {
         return Err(refusal(RefusalKind::Invalid, format!("a decision says what it grants in 1 to {MAX_TEXT} characters")));
     }
-    if let Some(hidden) = text.chars().find(|c| hides(*c)) {
-        return Err(refusal(
-            RefusalKind::Invalid,
-            format!("a decision is plain text the person reads whole: U+{:04X} is a control or invisible character", u32::from(hidden)),
-        ));
+    if !plain(&text) {
+        return Err(refusal(RefusalKind::Invalid, "a decision is plain text the person reads whole: letters, digits, punctuation, spaces and line breaks"));
     }
     let now = cx.world().clock.wall();
     if asked.until <= now {
