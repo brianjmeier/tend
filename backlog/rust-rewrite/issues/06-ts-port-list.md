@@ -65,7 +65,7 @@ The commit list walks every commit and filters by committer date. A plain `git l
 
 | TS sha / case | What it fixes | Where it belongs in Rust | Test it needs |
 |---|---|---|---|
-| 3b0b8fe67b (R-450) | A Worker resting with work outside a PR (uncommitted files, unpushed commits, a branch with no PR) is woken once, then flagged. | scarves/builder: The Builder scarf's rule on a rest event: read its worktree once per rest, wake once, then ask the person | A Builder resting with an unpushed commit is woken once; resting again with it raises one ask; clearing the work withdraws it |
+| 3b0b8fe67b (R-450) · **ported 624c60a1dd in scarves/plan, not scarves/builder: the Builder is an agent scarf and only a code Tendy runs rules, so the plan, which starts it, reads its rest; the flag is an ask to the person, as there are no leads. Open: a Builder the Lander starts for a fix round is not read (scarves/lander was outside this run)** | A Worker resting with work outside a PR (uncommitted files, unpushed commits, a branch with no PR) is woken once, then flagged. | scarves/builder: The Builder scarf's rule on a rest event: read its worktree once per rest, wake once, then ask the person | A Builder resting with an unpushed commit is woken once; resting again with it raises one ask; clearing the work withdraws it |
 | b03e2bd795,c632b7dd12 (R-480) · **open: not built in this run, as it is the biggest row (an HTTP and event-stream client for the ogidoc server, the file-only `--agent-cmd` bridge, pages drawn on the Builder's own garden board with edits read back, comment-to-thread links, and eight presses). The Builder wears no rules, so a code Tendy (the Lander or the plan) would run it, and its pages need a design board first** | A Worker runs Ogidoc on its own board and takes the agent's turns itself; Finish takes that Worker. | scarves/builder (+ tools/board): No Ogidoc in Rust; the Builder scarf would start ogidoc with --agent-cmd and draw its plan on the agent's own board through tools/board | A Builder's ogidoc start draws the plan on its own board; a waiting turn reaches the Builder as one message and its reply commits the turn; a second reply is refused |
 
 ### scarves/plan (2). Touches crates/tend-daemon: no
@@ -134,7 +134,7 @@ The commit list walks every commit and filters by committer date. A plain `git l
 
 | TS sha / case | What it fixes | Where it belongs in Rust | Test it needs |
 |---|---|---|---|
-| 09d0a08715  | A waiting lease's note names three holders and counts the rest | tools/databases: dioxus/tools/databases/src/lib.rs:376 joins every running holder into waits_for | Nine running leases: the note names three and "and 6 more" |
+| 09d0a08715  · **ported 500d631ee3** | A waiting lease's note names three holders and counts the rest | tools/databases: dioxus/tools/databases/src/lib.rs:376 joins every running holder into waits_for | Nine running leases: the note names three and "and 6 more" |
 
 ### tools/session (1). Touches crates/tend-daemon: yes
 
@@ -146,7 +146,7 @@ The commit list walks every commit and filters by committer date. A plain `git l
 
 | TS sha / case | What it fixes | Where it belongs in Rust | Test it needs |
 |---|---|---|---|
-| 706cbbd0ff (R-461) | A quote of Brian's words that spans lines or pages is confirmed in code, and a false says which lines were left out. | tools/verdicts: typed() matches within one line only (dioxus/tools/verdicts/src/lib.rs:62-69) | A quote of 8+ words spanning two of Brian's lines is confirmed; one with lines skipped answers false naming them |
+| 706cbbd0ff (R-461) · **ported 500d631ee3: a quote of eight words or more may start inside one of his lines and run on through the next whole ones; the asking-again-with-older-lines half is moot, as `told` reads every line with no pages** | A quote of Brian's words that spans lines or pages is confirmed in code, and a false says which lines were left out. | tools/verdicts: typed() matches within one line only (dioxus/tools/verdicts/src/lib.rs:62-69) | A quote of 8+ words spanning two of Brian's lines is confirmed; one with lines skipped answers false naming them |
 
 ## Station-only (1 rows)
 
