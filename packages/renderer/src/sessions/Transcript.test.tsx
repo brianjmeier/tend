@@ -186,6 +186,26 @@ describe("addresses in a person's own words", () => {
   })
 })
 
+test("a sent block's chip opens as a plain chip, without the browser's button chrome", () => {
+  const view = render(
+    <Entry
+      entry={{
+        kind: "user",
+        key: "u2",
+        text: "who do I give the lease to?",
+        imageCount: 0,
+        turn: { words: "who do I give the lease to?", blocks: [{ name: "selection", text: "one\ntwo\n" }], board: null, files: [] },
+        local: false,
+        entryId: null,
+      }}
+    />,
+  )
+  const chip = view.getByRole("button", { name: /selection · 2 lines/ })
+  expect(chip.className.split(" ")).toEqual(expect.arrayContaining(["border-0", "bg-transparent", "p-0"]))
+  fireEvent.click(chip)
+  expect(chip.getAttribute("aria-expanded")).toBe("true")
+})
+
 test("generic tools keep literal names and arguments without Pi conventions", () => {
   const view = render(<Entry entry={{ kind: "assistant", key: "a", textParts: [], thinkingParts: [], tools: [{ toolCallId: "t", toolName: "thread_read", args: { path: "/skills/search/SKILL.md", count: 3 }, partial: null, resultText: "result", details: null, isError: false, done: false, omitted: null, content: null }], aborted: false, errorMessage: null }} />)
   expect(view.getByText("thread_read")).toBeDefined()

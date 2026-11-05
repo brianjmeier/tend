@@ -380,7 +380,7 @@ function UserWords({ turn, imageCount }: { readonly turn: SentTurn; readonly ima
               key={`${index}-${block.name}`}
               type="button"
               aria-expanded={opened === index}
-              className={cx("cursor-pointer rounded-chip", FOCUS_RING)}
+              className={cx("cursor-pointer rounded-chip border-0 bg-transparent p-0", FOCUS_RING)}
               onClick={() => setOpened((held) => (held === index ? null : index))}
             >
               <Chip className="gap-1">

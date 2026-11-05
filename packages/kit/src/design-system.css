@@ -426,6 +426,9 @@
   }
   button {
     @apply touch-manipulation;
+    border-width: 0;
+    background-color: transparent;
+    padding: 0;
   }
   button:focus-visible,
   input:focus-visible,

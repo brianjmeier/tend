@@ -79,6 +79,14 @@ describe("the one stylesheet (slice 6 ratchet)", () => {
     expect(stylesheet).not.toContain("!important")
   })
 
+  test("the base layer takes the browser's button chrome off every button, so a button looks only as its classes say", () => {
+    expect(rulesOf(stylesheet).some((rule) => rule.layer === "base" && rule.selector === "button")).toBe(true)
+    const declarations = [...stylesheet.matchAll(/(?:^|[},;\s])button\s*\{([^}]*)\}/g)].map((match) => match[1]).join(";")
+    expect(declarations).toMatch(/border-width:\s*0/)
+    expect(declarations).toMatch(/background-color:\s*transparent/)
+    expect(declarations).toMatch(/padding:\s*0/)
+  })
+
   test("the width variants and the dark variant weigh (0,3,0) through :is(), never :where() (ledger 241)", () => {
     const variants = stylesheet.match(/^@custom-variant .*$/gm) ?? []
     expect(variants).toHaveLength(4)
