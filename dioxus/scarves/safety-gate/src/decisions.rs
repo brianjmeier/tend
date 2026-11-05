@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use tend_sdk::wire::{ActionId, Heading, Press, PressGlyph, Prose, RegionId, Row, Stack, TimeLeft, View};
+use tend_sdk::wire::{ActionId, Heading, Note, Press, PressGlyph, Prose, RegionId, Row, Stack, TimeLeft, View};
 use tend_sdk::{Answer, Cx, Hand, Outcome, Refusal, RefusalKind, ToolId};
 use tool_verdicts::{Decision, Decisions};
 
@@ -40,23 +40,30 @@ fn span(from: tend_sdk::At, to: tend_sdk::At) -> Duration {
     Duration::try_from(to.duration_since(from)).unwrap_or_default()
 }
 
+/// Who proposed `decision` and its text as they wrote it, plain: the text is never read as
+/// markdown, so it cannot hide words or pass for the line above it.
+fn said(roster: &tend_sdk::Roster, head: String, decision: &Decision) -> Vec<View> {
+    let by = roster.get(&decision.proposed_by).map_or_else(|| decision.proposed_by.to_string(), |entry| entry.callsign.clone());
+    vec![View::Heading(Heading { text: head, level: 4 }), View::Note(Note { by, at: decision.proposed_at, text: decision.text.clone() })]
+}
+
 /// The region as the person reads it.
 pub(crate) fn drawn(cx: &Cx, decisions: &Decisions) -> View {
     let now = cx.world().clock.wall();
     let roster = cx.roster();
     let mut items = vec![View::Heading(Heading { text: "Decisions".to_owned(), level: 3 })];
     for decision in &decisions.proposed {
-        let by = roster.get(&decision.proposed_by).map_or_else(|| decision.proposed_by.to_string(), |entry| entry.callsign.clone());
-        let head = format!("**{by}** proposes · for {}\n\n{}", words_for(span(decision.proposed_at, decision.until)), decision.text);
+        let told = View::Stack(Stack { items: said(&roster, format!("Proposed · for {}", words_for(span(decision.proposed_at, decision.until))), decision) });
         let presses = [press("Save", "save", decision, PressGlyph::On), press("Discard", "discard", decision, PressGlyph::Trash)];
-        items.push(View::Row(Row { items: std::iter::once(View::Prose(Prose { markdown: head })).chain(presses.into_iter().flatten()).collect() }));
+        items.push(View::Row(Row { items: std::iter::once(told).chain(presses.into_iter().flatten()).collect() }));
     }
     for decision in &decisions.in_force {
         let saved = decision.saved_at.unwrap_or(decision.proposed_at);
-        let head = format!("**Saved** · {} left\n\n{}", words_for(span(now, decision.until)), decision.text);
-        let bar = View::TimeLeft(TimeLeft { started_at: saved, ms: u64::try_from(span(saved, decision.until).as_millis()).unwrap_or(u64::MAX) });
-        let told = View::Stack(Stack { items: vec![View::Prose(Prose { markdown: head }), bar] });
-        items.push(View::Row(Row { items: std::iter::once(told).chain(press("Revoke", "revoke", decision, PressGlyph::Off)).collect() }));
+        let mut told = said(&roster, format!("Saved · {} left", words_for(span(now, decision.until))), decision);
+        told.push(View::TimeLeft(TimeLeft { started_at: saved, ms: u64::try_from(span(saved, decision.until).as_millis()).unwrap_or(u64::MAX) }));
+        items.push(View::Row(Row {
+            items: std::iter::once(View::Stack(Stack { items: told })).chain(press("Revoke", "revoke", decision, PressGlyph::Off)).collect(),
+        }));
     }
     if decisions.proposed.is_empty() && decisions.in_force.is_empty() {
         items.push(View::Prose(Prose { markdown: "Nothing proposed or saved.".to_owned() }));

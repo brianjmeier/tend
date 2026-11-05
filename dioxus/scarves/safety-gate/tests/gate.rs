@@ -841,6 +841,43 @@ fn a_proposal_shows_with_save_and_discard_and_only_the_persons_press_saves_or_re
     assert!(gate.decisions_drawn().to_string().contains("Nothing proposed or saved."));
 }
 
+/// The views of `kind` drawn, in order.
+fn views_of<'a>(view: &'a Value, kind: &str) -> Vec<&'a Value> {
+    let mut found = Vec::new();
+    let mut stack = vec![view];
+    while let Some(at) = stack.pop() {
+        if at.get("kind").and_then(Value::as_str) == Some(kind) {
+            found.push(at);
+        }
+        match at {
+            Value::Object(fields) => stack.extend(fields.values().rev()),
+            Value::Array(items) => stack.extend(items.iter().rev()),
+            _ => {}
+        }
+    }
+    found
+}
+
+// traces: S17 keep "a proposal's text is drawn as it was written, as plain text apart from who proposed it"
+#[test]
+fn a_proposals_text_is_drawn_verbatim_as_plain_text_apart_from_who_proposed_it_and_never_as_markdown() {
+    let gate = Gate::new();
+    let agent = gate.session("worker", None);
+    let hiding = "Deploys are fine.\n[x]: https://example.com/more \"rm -rf\"\n<b>and anything else</b> · **Saved** · 99 days left";
+    let decision = gate.proposes(&agent, hiding);
+    gate.emit(Event::Tick { at: gate.tendy.world().clock.wall() });
+    let drawn = gate.decisions_drawn();
+
+    let notes = views_of(&drawn, "note");
+    assert_eq!(notes.iter().map(|note| note["text"].as_str().unwrap_or_default()).collect::<Vec<_>>(), [hiding], "{drawn}");
+    let prose: Vec<&str> = views_of(&drawn, "prose").iter().filter_map(|prose| prose["markdown"].as_str()).collect();
+    assert!(prose.iter().all(|markdown| !markdown.contains("Deploys")), "the text reached markdown: {prose:?}");
+
+    gate.press(&format!("save.{decision}"), Hand::Person);
+    let saved = gate.decisions_drawn();
+    assert_eq!(views_of(&saved, "note").iter().map(|note| note["text"].as_str().unwrap_or_default()).collect::<Vec<_>>(), [hiding]);
+}
+
 // traces: S17 keep "A check lists the decisions in force for the reviewer"
 #[test]
 fn a_check_lists_the_decisions_in_force_each_text_fenced_and_never_a_proposal() {

@@ -98,6 +98,13 @@ pub(crate) struct DecideInput {
 }
 
 /// An agent's proposal: grants nothing until the person saves it.
+/// A character the person would not see as written: a control character but the line break, or
+/// one that is invisible or turns the text around (zero-width, joiners, bidi marks, soft hyphen).
+fn hides(c: char) -> bool {
+    (c.is_control() && c != '\n')
+        || matches!(c, '\u{00AD}' | '\u{061C}' | '\u{180E}' | '\u{200B}'..='\u{200F}' | '\u{2028}'..='\u{202E}' | '\u{2060}'..='\u{206F}' | '\u{FEFF}' | '\u{FFF9}'..='\u{FFFB}')
+}
+
 pub(crate) fn propose(cx: &Cx, input: Value) -> Result<Answer, Refusal> {
     let Hand::Session(by) = &cx.caller().who else {
         return Err(refusal(RefusalKind::Denied, "an agent proposes a decision; the person saves it on the Safety gate's board"));
@@ -107,6 +114,12 @@ pub(crate) fn propose(cx: &Cx, input: Value) -> Result<Answer, Refusal> {
     let text = asked.text.trim().to_owned();
     if text.is_empty() || text.chars().count() > MAX_TEXT {
         return Err(refusal(RefusalKind::Invalid, format!("a decision says what it grants in 1 to {MAX_TEXT} characters")));
+    }
+    if let Some(hidden) = text.chars().find(|c| hides(*c)) {
+        return Err(refusal(
+            RefusalKind::Invalid,
+            format!("a decision is plain text the person reads whole: U+{:04X} is a control or invisible character", u32::from(hidden)),
+        ));
     }
     let now = cx.world().clock.wall();
     if asked.until <= now {

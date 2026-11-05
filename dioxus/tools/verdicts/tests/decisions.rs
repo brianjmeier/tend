@@ -173,6 +173,17 @@ fn a_proposal_says_what_it_grants_and_ends_in_the_future() {
     assert!(matches!(past, Answer::Refused(refusal) if refusal.kind == RefusalKind::Invalid), "{session} proposed one that has ended");
 }
 
+// traces: T12 keep "a proposal holds no control or invisible character"
+#[test]
+fn a_proposal_with_a_control_or_invisible_character_is_refused_and_one_line_break_is_kept() {
+    let bed = Bed::new();
+    for hidden in ["Deploys\u{200B} are fine", "Deploys are fine\u{0007}", "Deploys \u{202E}enif era", "Deploys\u{2060} ok", "\u{FEFF}Deploys ok", "a\u{00AD}b"]
+    {
+        assert!(matches!(bed.propose(hidden, 7), Answer::Refused(refusal) if refusal.kind == RefusalKind::Invalid), "{hidden:?} was kept");
+    }
+    assert!(matches!(bed.propose("Deploys to staging are fine.\nOnly staging.", 7), Answer::Done(_)));
+}
+
 /// Reading the decisions changes nothing, so the gate reads them while automations are off; every
 /// other decision tool waits for them.
 #[test]
