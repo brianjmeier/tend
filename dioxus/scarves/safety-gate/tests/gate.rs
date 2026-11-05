@@ -247,6 +247,22 @@ fn a_call_the_rules_deny_is_refused_at_once_and_no_reviewer_hears_it() {
     assert!(gate.mails_to(&gate.reviewer_of(&agent)).is_empty());
 }
 
+// traces: S17 keep "Safety never asks the person. A call is settled by the rules or by the reviewer agent"
+#[test]
+fn every_call_is_settled_by_the_rules_or_the_reviewer_and_safety_never_raises_an_ask() {
+    for gate in [Gate::new(), Gate::with(false)] {
+        let (agent, _) = gate.session_told("worker", None);
+        for line in ["ls -la", "rm -rf /work", "make deploy feature", "git config user.email me@example.com"] {
+            gate.command(&agent, line);
+        }
+        gate.tool(&agent, "AskUserQuestion", json!({ "question": "Ship it?" }));
+        gate.tool(&agent, "pr.view", json!({ "pr": 42 }));
+        let record = gate.garden.record();
+        assert!(record.asks.is_empty(), "Safety raised an ask: {:?}", record.asks);
+        assert!(record.mails.iter().all(|mail| gate.garden.roster().roster().get(&mail.to).is_some()), "Safety mailed only sessions: {:?}", record.mails);
+    }
+}
+
 // traces: S17 not "the 30-minute wait"
 #[test]
 fn a_call_left_to_judgment_is_mailed_to_the_sessions_reviewer_and_the_rule_returns_without_waiting() {
