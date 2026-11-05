@@ -12,12 +12,15 @@ use super::garden_card::{Glyph, Tile, attention_words};
 use super::new_garden::{GardenVerb, GardenVerbs};
 use super::press::{Pressing, TRASH, run};
 
-/// What the garden is for and when it ends, as one line.
+/// What the garden is for, when it has a goal, and when it ends, as one line.
 pub fn purpose(garden: &Garden) -> String {
-    let goal = garden.goal.trim_end_matches('.');
-    match &garden.end_condition {
-        Some(end) => format!("{goal}. Ends when {end}."),
-        None => format!("{goal}. Ongoing, no end set."),
+    let ends = match &garden.end_condition {
+        Some(end) => format!("Ends when {end}."),
+        None => "Ongoing, no end set.".to_owned(),
+    };
+    match &garden.goal {
+        Some(goal) => format!("{}. {ends}", goal.trim_end_matches('.')),
+        None => ends,
     }
 }
 

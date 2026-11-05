@@ -17,7 +17,9 @@ pub const ERRANDS: GardenId = GardenId::from_static("errands");
 pub struct Garden {
     pub id: GardenId,
     pub name: String,
-    pub goal: String,
+    /// What it is for, which a template may show; none for a garden made without one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub goal: Option<String>,
     /// When it is done; none for a garden that runs on.
     pub end_condition: Option<String>,
     /// Said to be done and waiting for the person: "Confirm and close" or "Keep it open".
@@ -177,7 +179,8 @@ pub struct GardenOf {
 }
 
 /// A garden the person makes: what it is called and for, when it is done, the scarves it picks
-/// beside Home's, and the scarf each of its roles is held in. Its id comes from its name.
+/// beside Home's, and the scarf each of its roles is held in. Its id comes from its name; a blank
+/// goal makes a garden with none.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct NewGarden {

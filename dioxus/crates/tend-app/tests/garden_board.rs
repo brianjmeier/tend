@@ -87,6 +87,17 @@ fn goal_offers_delete_outside_errands_and_counts_the_plan() {
 }
 
 #[test]
+fn a_garden_made_without_a_goal_says_only_when_it_ends() {
+    let mut data = Data::fixture();
+    let at = data.gardens.iter().position(|garden| garden.id == payments()).unwrap();
+    data.gardens[at].goal = None;
+
+    let page = render_with(ShowGoal, ShowGoalProps { garden: payments() }, data, BoardPath::home());
+
+    assert!(page.tagged("p").iter().any(|line| line.words() == "Ends when Every refund step ships."));
+}
+
+#[test]
 fn a_cell_says_what_is_on_it_in_the_boards_words() {
     let data = Data::fixture();
     let waiting = data.agents.iter().find(|agent| agent.callsign == "calm-otter").unwrap().session.clone();

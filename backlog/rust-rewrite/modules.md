@@ -1798,6 +1798,7 @@ pub struct Gardens; impl Gardens { pub fn create(&self, g: NewGarden) -> Answer;
 - Must keep: A garden takes the next free colour and keeps it, stored on its record: no two live gardens share one, an ended garden frees its own, and Home has none; past the palette's six a tile takes a hue of its own (Brian, 2026-11-02: "As long as colors are a way to identify gardens and scarfs this is fine.").
 - Must keep: Each agent scarf keeps a colour of its own, kept in the state document, so a scarf compiled in later takes a free one and moves no other; Home's and a code-only scarf take none, and no agent scarf ships without a sprite edition for its colour.
 - Must keep: Home's Tendy reads any garden as its board shows it (`GardensCall::Read`): its goal, end, notes, the plan it keeps and the sessions working in it; a hand in another garden reads only its own, refused `Denied`.
+- Must keep: A garden need not have a goal: a blank one makes a garden with none, which its template simply does not show (README "Gardens all the way down": "A goal is something a template may show, not something a garden must have.").
 - Must not migrate: Hand-off routing kept in an agent's brief or memory; a standing refusal repeated on every press when a hand-off's holder is gone (64ba05134, UPK-229)
 
 #### D21 `boards` · core · M · wave 3

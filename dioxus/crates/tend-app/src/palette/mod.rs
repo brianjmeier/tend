@@ -93,9 +93,10 @@ pub fn index(data: &Data) -> PaletteIndex {
     let open = |kind, label: &str, detail: String, subject| Entry { kind, label: label.to_owned(), detail, does: Does::Open(subject), keys: None, tile: None };
     let callsign =
         |session: &SessionId| data.agents.iter().find(|agent| agent.session == *session).map_or_else(|| session.to_string(), |agent| agent.callsign.clone());
-    let gardens = data
-        .listed_gardens()
-        .map(|garden| Entry { tile: Some(garden.slot), ..open(Kind::Garden, &garden.name, garden.goal.clone(), Subject::Garden(garden.id.clone())) });
+    let gardens = data.listed_gardens().map(|garden| Entry {
+        tile: Some(garden.slot),
+        ..open(Kind::Garden, &garden.name, garden.goal.clone().unwrap_or_default(), Subject::Garden(garden.id.clone()))
+    });
     let agents = data.agents.iter().map(|agent| {
         let scarf = data.scarves.iter().find(|scarf| scarf.id == agent.scarf).map_or_else(|| agent.scarf.to_string(), |scarf| scarf.name.clone());
         open(Kind::Agent, &agent.callsign, format!("{scarf} · {}", resolve(&agent.state).word), Subject::Agent(agent.session.clone()))

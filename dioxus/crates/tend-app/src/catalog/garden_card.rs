@@ -20,7 +20,7 @@ pub struct GardenCardView {
     pub garden: GardenId,
     pub slot: u16,
     pub name: String,
-    pub goal: String,
+    pub goal: Option<String>,
     pub end_condition: Option<String>,
     /// Who says its end condition holds, and why. A garden with no end condition never has one.
     pub end_met: Option<(String, String)>,
@@ -221,7 +221,9 @@ pub fn GardenCard(card: GardenCardView) -> Element {
                 p { "data-garden-meta": "", {plan_count(&track, end_condition.is_some())} }
                 Track { steps: track }
             } else {
-                p { "data-garden-line": "", "{goal}" }
+                if let Some(goal) = goal {
+                    p { "data-garden-line": "", "{goal}" }
+                }
                 p { "data-garden-meta": "",
                     match end_condition {
                         Some(end) => rsx! { "Ends when {end}" },

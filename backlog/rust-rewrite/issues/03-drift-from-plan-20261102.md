@@ -108,7 +108,7 @@ return none, and `tend-app/src/desktop/live.rs` never fills `home_tendy`. Keep t
 - [ ] Looking upwards: hand-offs, settings and scarf stores find the garden above (`caller().garden` sites).
 - [ ] Code gardens: each garden's rules in one code scarf; empty rules for a garden with none. `plan` and `lander` combine.
 - [ ] Gardens may show their gardens, by template; roster and shown gardens become one source.
-- [ ] `goal` optional on `Garden` (`tend-wire/src/next/garden.rs:14`).
+- [x] `goal` optional on `Garden` (`tend-wire/src/next/garden.rs:14`). Landed: `Garden.goal` is an `Option`; a blank goal in New garden or a suggestion makes a garden with none, whose Goal region and card say only when it ends.
 - [x] Home's Tendy can read the plan and boards; its notes reach a garden (`overseer.note` writes only the caller's own). Landed: `overseer.garden` (Home's scarf) reads any garden as its board shows it, plan, notes and sessions (`GardensCall::Read`, Home or the garden itself); from Home `peers.list`, `board.read` and `peers.transcript` reach every garden's sessions (`Roster::reads`); notes reach a garden as the line below says.
 - [x] Home has a colour no scarf or garden gets.
 - [ ] A lower garden can only add rules: a garden's rules cover everything below it (ruled below).

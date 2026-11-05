@@ -130,7 +130,7 @@ fn NewGardenDialog(starts: Starts, on_close: EventHandler<()>) -> Element {
     let next = Garden::next_slot(&use_context::<Signal<Data>>().read().gardens);
     let slot = name.read().trim().parse::<GardenId>().ok().map(|_| next);
     let busy = *pressing.read() == Pressing::Busy;
-    let empty = name.read().trim().is_empty() || goal.read().trim().is_empty();
+    let empty = name.read().trim().is_empty();
     let can_create = verbs.is_some();
     let on_create = move |event: FormEvent| {
         event.prevent_default();
@@ -167,7 +167,7 @@ fn NewGardenDialog(starts: Starts, on_close: EventHandler<()>) -> Element {
                 }
                 label { "data-field": "",
                     "Goal"
-                    input { "data-input": "", value: "{goal}", oninput: move |event| goal.set(event.value()) }
+                    input { "data-input": "", placeholder: "Leave empty if it needs none", value: "{goal}", oninput: move |event| goal.set(event.value()) }
                 }
                 label { "data-field": "",
                     "Ends when"

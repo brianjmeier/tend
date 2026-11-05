@@ -438,8 +438,9 @@ async fn a_garden_is_refused_when_its_id_is_taken_its_scarf_unknown_or_a_role_is
     assert!(!bench.gardens.list().iter().any(|g| g.id == garden("ops")));
 }
 
+// traces: D20 keep "A garden need not have a goal"
 #[tokio::test]
-async fn a_new_gardens_id_comes_from_its_name_and_a_name_or_goal_that_says_nothing_makes_none() {
+async fn a_new_gardens_id_comes_from_its_name_a_name_that_says_nothing_makes_none_and_a_blank_goal_makes_one_with_none() {
     let bench = Bench::new().await;
     let named = |name: &str, goal: &str| NewGarden {
         name: name.to_owned(),
@@ -457,9 +458,12 @@ async fn a_new_gardens_id_comes_from_its_name_and_a_name_or_goal_that_says_nothi
     assert_eq!(field(&made, "garden"), "docs-search-v2");
     let made = bench.gardens.list().into_iter().find(|g| g.id == garden("docs-search-v2")).unwrap();
     assert_eq!(made.name, "Docs search: v2!", "the person's name stays as they wrote it");
-    for refused in [again, blank, no_goal] {
+    for refused in [again, blank] {
         assert!(matches!(&refused, Answer::Refused(r) if r.kind == RefusalKind::Invalid), "{refused:?}");
     }
+    assert_eq!(field(&no_goal, "garden"), "billing");
+    assert_eq!(shown(&bench, &garden("billing")).goal, None, "a garden made without a goal has none");
+    assert_eq!(made.goal.as_deref(), Some("people find things"));
 }
 
 fn at(text: &str) -> tend_wire::next::At {
@@ -620,7 +624,7 @@ async fn a_second_suggestion_under_a_waiting_id_leaves_the_one_the_person_read()
 
     assert!(matches!(&second, Answer::Refused(r) if r.kind == RefusalKind::Invalid), "{second:?}");
     assert!(made.is_ok(), "{made:?}");
-    assert_eq!(shown(&bench, &garden("docs")).goal, "what the person read");
+    assert_eq!(shown(&bench, &garden("docs")).goal.as_deref(), Some("what the person read"));
     assert!(bench.gardens.suggestions().is_empty());
 }
 

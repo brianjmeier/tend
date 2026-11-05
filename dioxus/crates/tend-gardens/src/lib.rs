@@ -159,7 +159,7 @@ fn made(id: GardenId, g: NewGarden, within: GardenId, slot: u16) -> Kept {
         garden: Garden {
             id,
             name: g.name,
-            goal: g.goal,
+            goal: Some(g.goal.trim().to_owned()).filter(|goal| !goal.is_empty()),
             end_condition: g.end_condition,
             end_met: None,
             scarves: g.scarves,
@@ -180,7 +180,7 @@ fn standing(id: GardenId, name: &str, goal: &str, scarves: Vec<ScarfId>, slot: u
         garden: Garden {
             id,
             name: name.to_owned(),
-            goal: goal.to_owned(),
+            goal: Some(goal.to_owned()),
             end_condition: None,
             end_met: None,
             scarves,
@@ -322,14 +322,11 @@ impl Gardens {
         Err(refused(RefusalKind::Invalid, format!("{g} does not pick {scarf}; it picks {picked}")))
     }
 
-    /// The id `g` would take, once its name, goal, scarves and roles make a garden: a name another
-    /// garden's id takes or that gives no id, or a blank goal, is refused `Invalid`, a scarf the
+    /// The id `g` would take, once its name, scarves and roles make a garden: a name another
+    /// garden's id takes or that gives no id is refused `Invalid`, a scarf the
     /// registry does not hold `Unknown`, and a role held in a scarf the garden does not pick `Invalid`.
     fn checked(&self, doc: &Doc, g: &NewGarden) -> Result<GardenId, Refusal> {
         let id = id_of(&g.name)?;
-        if g.goal.trim().is_empty() {
-            return Err(refused(RefusalKind::Invalid, format!("say what {} is for: a garden has a goal", g.name.trim())));
-        }
         if let Some(unknown) = g.scarves.iter().find(|scarf| self.book.scarf(scarf).is_none()) {
             return Err(refused(RefusalKind::Unknown { closest: Vec::new() }, format!("no scarf is called {unknown}")));
         }

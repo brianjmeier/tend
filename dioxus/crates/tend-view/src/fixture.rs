@@ -81,7 +81,7 @@ impl Data {
                 Garden {
                     id: parsed("payments"),
                     name: "Payments".to_owned(),
-                    goal: "Refunds go out the day they are asked for".to_owned(),
+                    goal: Some("Refunds go out the day they are asked for".to_owned()),
                     end_condition: Some("Every refund step ships".to_owned()),
                     end_met: None,
                     scarves: vec![parsed("spec-writer"), parsed("builder"), parsed("checker")],
@@ -96,7 +96,7 @@ impl Data {
                 Garden {
                     id: parsed("onboarding"),
                     name: "Onboarding".to_owned(),
-                    goal: "A new teammate is set up in an hour".to_owned(),
+                    goal: Some("A new teammate is set up in an hour".to_owned()),
                     end_condition: Some("The setup guide is done".to_owned()),
                     end_met: Some(tend_wire::next::EndMet {
                         why: "The setup guide shipped".to_owned(),
@@ -115,7 +115,7 @@ impl Data {
                 Garden {
                     id: tend_wire::next::ERRANDS,
                     name: "Errands".to_owned(),
-                    goal: "One-off work that needs no garden of its own".to_owned(),
+                    goal: Some("One-off work that needs no garden of its own".to_owned()),
                     end_condition: None,
                     end_met: None,
                     scarves: vec![parsed("builder")],
