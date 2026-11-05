@@ -307,3 +307,64 @@ fn a_garden_opens_on_the_template_it_names_when_that_exists_and_new_garden_offer
     data.gardens[1].template = Some("gone".parse().unwrap());
     assert_eq!(shipped.opening(&subject, &data).id.as_str(), "garden", "one that no longer exists opens on the shipped one");
 }
+
+// traces: D21 keep "A template saved from an agent's board leaves out each region that would fill nothing on a garden's"
+#[test]
+fn a_garden_board_fills_every_source_said_to_show_on_a_garden_and_none_other() {
+    use tend_wire::next::{AskScope, Source, TendyRegion};
+    let mut data = Data::fixture();
+    data.gardens[0].plan = Some(tend_wire::next::GardenPlan {
+        corner: String::new(),
+        view: View::Grid(tend_wire::next::Grid { columns: Vec::new(), rows: Vec::new() }),
+        finished: Vec::new(),
+    });
+    data.gardens[0].notes.push(tend_wire::next::GardenNote {
+        kind: tend_wire::next::NoteKind::SteppedIn,
+        at: "2026-01-05T08:10:00Z".parse().unwrap(),
+        text: "Merged it".to_owned(),
+    });
+    let tendy = data.code_tendies[0].id.clone();
+    data.tendy_drawn.push(tend_view::TendyDrawn {
+        tendy: tendy.clone(),
+        region: "pulls".parse().unwrap(),
+        view: View::Word(Word { words: "3 open".to_owned(), tone: Tone::Calm }),
+    });
+    let sources = [
+        Source::Goal,
+        Source::Standup,
+        Source::Gardens,
+        Source::CodeTendies,
+        Source::Asks(AskScope::Everyone),
+        Source::Asks(AskScope::ThisAgent),
+        Source::Chat,
+        Source::SettingsBand,
+        Source::PlanGrid,
+        Source::Roster,
+        Source::Notes,
+        Source::Header,
+        Source::Drawn,
+        Source::Desk,
+        Source::State,
+        Source::Log,
+        Source::Buttons,
+        Source::Scarf,
+        Source::Health,
+        Source::Section(tend_view::SettingsSection::Models),
+        Source::Refusals,
+        Source::Logs,
+        Source::Safety,
+        Source::Tendy(TendyRegion { tendy, region: "pulls".parse().unwrap() }),
+    ];
+    let regions: Vec<serde_json::Value> = sources
+        .iter()
+        .enumerate()
+        .map(|(n, source)| serde_json::json!({ "id": format!("r{n}"), "source": source, "area": { "columns": [1, 2], "rows": [1, 2] }, "stacked": n }))
+        .collect();
+    let template: Template = serde_json::from_value(serde_json::json!({ "id": "every-source", "locked": false, "regions": regions })).unwrap();
+
+    let filled = fill(&Subject::Garden(data.gardens[0].id.clone()), &template, &data);
+
+    let shown: Vec<String> = filled.views.iter().map(|(region, _)| region.to_string()).collect();
+    let said: Vec<String> = sources.iter().enumerate().filter(|(_, source)| tend_view::shows_on_a_garden(source)).map(|(n, _)| format!("r{n}")).collect();
+    assert_eq!(shown, said);
+}

@@ -61,6 +61,37 @@ fn shown(subject: &Subject, region: &Region, data: &Data) -> Option<Shown> {
     }
 }
 
+/// Whether a region showing `source` can fill on a garden's board: what an agent's or a code
+/// Tendy's own board reads from its subject never does there.
+pub fn shows_on_a_garden(source: &Source) -> bool {
+    match source {
+        Source::Goal
+        | Source::Standup
+        | Source::Gardens
+        | Source::CodeTendies
+        | Source::Asks(AskScope::Everyone)
+        | Source::SettingsBand
+        | Source::PlanGrid
+        | Source::Roster
+        | Source::Notes
+        | Source::Health
+        | Source::Section(_)
+        | Source::Tendy(_) => true,
+        Source::Asks(AskScope::ThisAgent)
+        | Source::Chat
+        | Source::Header
+        | Source::Drawn
+        | Source::Desk
+        | Source::State
+        | Source::Log
+        | Source::Buttons
+        | Source::Scarf
+        | Source::Refusals
+        | Source::Logs
+        | Source::Safety => false,
+    }
+}
+
 fn view(subject: &Subject, region: &Region, data: &Data) -> Option<View> {
     let agent = match subject {
         Subject::Agent(session) => Some(session),

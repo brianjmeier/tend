@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use futures::FutureExt;
 use futures::future::BoxFuture;
-use tend_boards::{BoardView, Boards, Fill, Filter, Png, Renderer, Viewer};
+use tend_boards::{BoardView, Boards, Fill, Filter, Png, Renderer, Standing, Viewer};
 use tend_models::{Account, Catalog, Catalogs, CredentialSetup, Ladder, LadderName, LadderRules, Models, Setup};
 use tend_programs::{Credential, CredentialName, FakeTurnEvents, ModelId, ProgramName, Route};
 use tend_registry::Registry;
@@ -125,16 +125,17 @@ impl Bench {
     }
 
     async fn wearing(&self, scarf: ScarfId) -> SessionId {
-        let spec = SpawnSpec {
-            scarf,
-            garden: GardenId::parse("billing").unwrap(),
-            by: Hand::Tend,
-            program: None,
-            credential: None,
-            model: None,
-            brief: Some(Brief::new("draw")),
-            skills: Vec::new(),
-        };
+        self.wearing_in(scarf, billing()).await
+    }
+
+    /// Home's Tendy, in Home.
+    async fn at_home(&self) -> SessionId {
+        self.wearing_in(ScarfId::from_static("home"), tend_wire::next::HOME).await
+    }
+
+    async fn wearing_in(&self, scarf: ScarfId, garden: GardenId) -> SessionId {
+        let spec =
+            SpawnSpec { scarf, garden, by: Hand::Tend, program: None, credential: None, model: None, brief: Some(Brief::new("draw")), skills: Vec::new() };
         self.sessions.spawn(spec).await.unwrap()
     }
 }
@@ -315,13 +316,26 @@ async fn a_look_not_renewed_within_its_time_has_left_the_board() {
     assert_eq!(bench.boards.presence(&Subject::Home, later(50)), [], "not renewed, it has left");
 }
 
+/// What the larder draws of how it stands.
 fn pulls() -> Source {
-    Source::Tendy(TendyRegion { tendy: tend_sdk::TendyId::from_static("t-larder"), region: region("pulls") })
+    Source::Tendy(TendyRegion { tendy: tend_sdk::TendyId::from_static("t-larder"), region: region("state") })
 }
 
-/// The code Tendies standing in the saving agent's garden.
-fn here() -> [tend_sdk::TendyId; 1] {
-    [tend_sdk::TendyId::from_static("t-larder")]
+fn larder() -> tend_wire::next::CodeTendy {
+    tend_wire::next::CodeTendy {
+        id: tend_sdk::TendyId::from_static("t-larder"),
+        name: "Larder".to_owned(),
+        scarf: ScarfId::from_static("larder"),
+        garden: billing(),
+        state: tend_wire::next::TendyState::Working { word: "3 leases".to_owned() },
+    }
+}
+
+impl Bench {
+    /// The code Tendies standing in the saving agent's garden: the larder.
+    fn here(&self) -> Vec<Standing> {
+        self.boards.standing([larder()])
+    }
 }
 
 fn billing() -> GardenId {
@@ -335,11 +349,11 @@ async fn saving_a_board_keeps_each_regions_live_source_and_refuses_a_drawing_no_
     let s = bench.agent().await;
     bench.boards.fill(&s, &region("card"), note("12 open items")).await;
 
-    let unbound = bench.boards.save_template(&s, &billing(), "Billing board", BTreeMap::new(), &here()).await;
-    let drawing = bench.boards.save_template(&s, &billing(), "Billing board", BTreeMap::from([(region("card"), Source::Drawn)]), &here()).await;
-    let nowhere = bench.boards.save_template(&s, &billing(), "Billing board", BTreeMap::from([(region("cards"), pulls())]), &here()).await;
-    let saved = bench.boards.save_template(&s, &billing(), "Billing board", BTreeMap::from([(region("card"), pulls())]), &here()).await;
-    let again = bench.boards.save_template(&s, &billing(), "billing BOARD", BTreeMap::from([(region("card"), pulls())]), &here()).await;
+    let unbound = bench.boards.save_template(&s, &billing(), "Billing board", BTreeMap::new(), &bench.here()).await;
+    let drawing = bench.boards.save_template(&s, &billing(), "Billing board", BTreeMap::from([(region("card"), Source::Drawn)]), &bench.here()).await;
+    let nowhere = bench.boards.save_template(&s, &billing(), "Billing board", BTreeMap::from([(region("cards"), pulls())]), &bench.here()).await;
+    let saved = bench.boards.save_template(&s, &billing(), "Billing board", BTreeMap::from([(region("card"), pulls())]), &bench.here()).await;
+    let again = bench.boards.save_template(&s, &billing(), "billing BOARD", BTreeMap::from([(region("card"), pulls())]), &bench.here()).await;
 
     assert!(matches!(&unbound, Answer::Refused(r) if r.kind == RefusalKind::Invalid && r.why.contains("card")), "{unbound:?}");
     assert_eq!(kind(&drawing), RefusalKind::Invalid, "a drawing is no source");
@@ -347,13 +361,27 @@ async fn saving_a_board_keeps_each_regions_live_source_and_refuses_a_drawing_no_
     assert!(matches!(saved, Answer::Done(_)), "{saved:?}");
     assert_eq!(kind(&again), RefusalKind::Invalid, "a save never replaces what the library holds");
     let kept = bench.templates.list().into_iter().find(|template| template.id.as_str() == "billing-board").unwrap();
-    let agent = bench.templates.list().into_iter().find(|template| template.id.as_str() == "agent").unwrap();
     assert_eq!(kept.from, Some(billing()));
     assert!(!kept.locked);
     assert_eq!(kept.regions.iter().find(|shown| shown.id == region("card")).unwrap().source, pulls());
-    for (saved, shipped) in kept.regions.iter().zip(&agent.regions).filter(|(saved, _)| saved.id != region("card")) {
-        assert_eq!(saved, shipped, "a region it did not draw on keeps its own source");
-    }
+}
+
+// traces: D21 keep "A template saved from an agent's board leaves out each region that would fill nothing on a garden's"
+#[tokio::test]
+async fn a_template_saved_from_an_agents_board_leaves_out_its_chat_header_desk_and_asks_and_one_left_with_nothing_is_refused() {
+    let bench = Bench::new().await;
+    let s = bench.agent().await;
+
+    let bare = bench.boards.save_template(&s, &billing(), "Bare", BTreeMap::new(), &bench.here()).await;
+    let named = BTreeMap::from([(region("card"), pulls()), (region("desk"), Source::PlanGrid)]);
+    let saved = bench.boards.save_template(&s, &billing(), "Billing board", named, &bench.here()).await;
+
+    assert!(matches!(&bare, Answer::Refused(r) if r.kind == RefusalKind::Invalid && r.why.contains("chat")), "{bare:?}");
+    let Answer::Done(saved) = saved else { panic!("{saved:?}") };
+    assert_eq!(saved.fields()["left"], tend_sdk::Value::from(vec!["header", "asks", "chat"]));
+    let kept = bench.templates.list().into_iter().find(|template| template.id.as_str() == "billing-board").unwrap();
+    let shown: Vec<(&str, &Source)> = kept.regions.iter().map(|shown| (shown.id.as_str(), &shown.source)).collect();
+    assert_eq!(shown, [("card", &pulls()), ("desk", &Source::PlanGrid)], "a region named a source a garden shows stays where it sat");
 }
 
 // traces: D21 keep "and `board.saveComponent` one region as a component"
@@ -362,12 +390,12 @@ async fn saving_a_region_keeps_its_live_source_and_size_and_an_undrawn_region_le
     let bench = Bench::new().await;
     let s = bench.agent().await;
 
-    let empty = bench.boards.save_component(&s, &billing(), &region("card"), "Open items", None, &here()).await;
-    let chat = bench.boards.save_component(&s, &billing(), &region("chat"), "Talk", None, &here()).await;
+    let empty = bench.boards.save_component(&s, &billing(), &region("card"), "Open items", None, &bench.here()).await;
+    let chat = bench.boards.save_component(&s, &billing(), &region("chat"), "Talk", None, &bench.here()).await;
     bench.boards.fill(&s, &region("card"), note("12 open items")).await;
-    let unbound = bench.boards.save_component(&s, &billing(), &region("card"), "Open items", None, &here()).await;
-    let saved = bench.boards.save_component(&s, &billing(), &region("card"), "Open items", Some(pulls()), &here()).await;
-    let again = bench.boards.save_component(&s, &billing(), &region("card"), "Open items", Some(pulls()), &here()).await;
+    let unbound = bench.boards.save_component(&s, &billing(), &region("card"), "Open items", None, &bench.here()).await;
+    let saved = bench.boards.save_component(&s, &billing(), &region("card"), "Open items", Some(pulls()), &bench.here()).await;
+    let again = bench.boards.save_component(&s, &billing(), &region("card"), "Open items", Some(pulls()), &bench.here()).await;
 
     assert_eq!(kind(&empty), RefusalKind::Invalid, "{empty:?}");
     assert!(matches!(chat, Answer::Done(_)), "a region with a live source of its own saves as it is: {chat:?}");
@@ -387,18 +415,20 @@ async fn a_save_names_only_what_the_agents_own_garden_shows_or_a_code_tendy_stan
     let bench = Bench::new().await;
     let s = bench.agent().await;
     bench.boards.fill(&s, &region("card"), note("12 open items")).await;
-    let here = [tend_sdk::TendyId::from_static("t-larder")];
-    let elsewhere = Source::Tendy(TendyRegion { tendy: tend_sdk::TendyId::from_static("t-other"), region: region("pulls") });
+    let here = bench.here();
+    let elsewhere = Source::Tendy(TendyRegion { tendy: tend_sdk::TendyId::from_static("t-other"), region: region("state") });
+    let undrawn = Source::Tendy(TendyRegion { tendy: tend_sdk::TendyId::from_static("t-larder"), region: region("scarf") });
     let save = async |name: &str, source: Source| bench.boards.save_component(&s, &billing(), &region("card"), name, Some(source), &here).await;
 
     let safety = save("Safety", Source::Safety).await;
     let everyone = save("Every ask", Source::Asks(tend_wire::next::AskScope::Everyone)).await;
     let other = save("Other", elsewhere.clone()).await;
+    let unknown = save("Unknown", undrawn).await;
     let whole = bench.boards.save_template(&s, &billing(), "Whole", BTreeMap::from([(region("card"), Source::Health)]), &here).await;
     let plan = save("Plan", Source::PlanGrid).await;
     let larder = save("Larder", pulls()).await;
 
-    for refused in [&safety, &everyone, &other, &whole] {
+    for refused in [&safety, &everyone, &other, &unknown, &whole] {
         assert_eq!(kind(refused), RefusalKind::Denied, "{refused:?}");
     }
     assert!(matches!(plan, Answer::Done(_)), "{plan:?}");
@@ -406,17 +436,44 @@ async fn a_save_names_only_what_the_agents_own_garden_shows_or_a_code_tendy_stan
     assert_eq!(bench.templates.components().len(), 2);
 }
 
-// traces: D21 keep "whether named or kept from the board's own template"
+// traces: D21 keep "or what the agent's own board shows"
 #[tokio::test]
-async fn a_region_kept_from_the_boards_own_template_is_held_to_the_same_scope_as_a_named_one() {
+async fn homes_tendy_saves_homes_own_regions_and_nothing_its_board_does_not_show() {
     let bench = Bench::new().await;
-    let s = bench.wearing(ScarfId::from_static("home")).await;
+    let s = bench.at_home().await;
+    bench.boards.fill(&s, &region("standup"), note("Two landed.")).await;
+    let home = tend_wire::next::HOME;
 
-    let gardens = bench.boards.save_component(&s, &billing(), &region("gardens"), "Every garden", None, &here()).await;
-    let home = bench.boards.save_template(&s, &billing(), "Home again", BTreeMap::new(), &here()).await;
+    let gardens = bench.boards.save_component(&s, &home, &region("gardens"), "Every garden", None, &[]).await;
+    let health = bench.boards.save_component(&s, &home, &region("standup"), "Health", Some(Source::Health), &[]).await;
+    let whole = bench
+        .boards
+        .save_template(&s, &home, "Home again", BTreeMap::from([(region("standup"), Source::Asks(tend_wire::next::AskScope::Everyone))]), &[])
+        .await;
 
-    assert_eq!(kind(&gardens), RefusalKind::Denied, "{gardens:?}");
-    assert_eq!(kind(&home), RefusalKind::Denied, "{home:?}");
-    assert!(bench.templates.components().is_empty());
-    assert!(!bench.templates.list().iter().any(|template| template.id.as_str() == "home-again"));
+    assert!(matches!(gardens, Answer::Done(_)), "{gardens:?}");
+    assert_eq!(kind(&health), RefusalKind::Denied, "Home's garden shows no health: {health:?}");
+    assert!(matches!(whole, Answer::Done(_)), "{whole:?}");
+    let kept = bench.templates.list().into_iter().find(|template| template.id.as_str() == "home-again").unwrap();
+    let shipped = bench.templates.list().into_iter().find(|template| template.id.as_str() == "home").unwrap();
+    assert_eq!(
+        kept.regions.iter().map(|shown| shown.id.as_str()).collect::<Vec<_>>(),
+        shipped.regions.iter().map(|shown| shown.id.as_str()).collect::<Vec<_>>()
+    );
+    assert!(!kept.locked, "a copy of Home's template is the person's to change");
+    assert_eq!(kept.from, Some(home));
+}
+
+// traces: D21 keep "A Tendy reads which code Tendies stand in its garden"
+#[tokio::test]
+async fn a_code_tendy_standing_in_the_garden_draws_what_its_template_leaves_it_and_a_region_bound_to_it_saves() {
+    let bench = Bench::new().await;
+    let s = bench.agent().await;
+    bench.boards.fill(&s, &region("card"), note("3 leases")).await;
+
+    let standing = bench.here();
+    let saved = bench.boards.save_component(&s, &billing(), &region("card"), "Leases", Some(pulls()), &standing).await;
+
+    assert_eq!(standing, [Standing { tendy: larder().id, name: "Larder".to_owned(), regions: vec![region("state"), region("buttons")] }]);
+    assert!(matches!(saved, Answer::Done(_)), "{saved:?}");
 }

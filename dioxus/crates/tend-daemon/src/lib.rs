@@ -1847,7 +1847,8 @@ impl ComposedVerbs {
     }
 
     /// The person's library, from the caller's own board: only a session saves, and only from its
-    /// own board, into the garden it stands in's name. Every caller reads what it holds.
+    /// own board, into the garden it stands in's name. Every caller reads what it holds, and the code
+    /// Tendies standing in its garden with the regions each draws, which a saved region may show.
     async fn library(&self, caller: &Caller, call: tend_sdk::LibraryCall) -> Answer {
         use tend_sdk::LibraryCall;
         let saving = |what: &str| {
@@ -1856,10 +1857,8 @@ impl ComposedVerbs {
                 why: format!("only an agent saves {what} from its own board: a code Tendy's board is its rules'"),
             })
         };
-        let here: Vec<tend_sdk::TendyId> = self
-            .tendies()
-            .map(|tendies| tendies.list().into_iter().filter(|tendy| tendy.garden == caller.garden).map(|tendy| tendy.id).collect())
-            .unwrap_or_default();
+        let standing = self.tendies().map(|tendies| tendies.list()).unwrap_or_default();
+        let here = self.boards.standing(standing.into_iter().filter(|tendy| tendy.garden == caller.garden));
         match (call, &caller.who) {
             (LibraryCall::SaveTemplate { name, sources }, Hand::Session(s)) => self.boards.save_template(s, &caller.garden, &name, sources, &here).await,
             (LibraryCall::SaveComponent { region, name, source }, Hand::Session(s)) => {
@@ -1869,9 +1868,12 @@ impl ComposedVerbs {
             (LibraryCall::SaveComponent { .. }, _) => saving("a component"),
             (LibraryCall::List, _) => {
                 let saved: Vec<next::Template> = self.templates.list().into_iter().filter(|template| template.from.is_some()).collect();
-                let listed = serde_json::to_value(&saved).and_then(|saved| Ok((saved, serde_json::to_value(self.templates.components())?)));
+                let listed = serde_json::to_value(&saved)
+                    .and_then(|saved| Ok((saved, serde_json::to_value(self.templates.components())?, serde_json::to_value(&here)?)));
                 match listed {
-                    Ok((templates, components)) => Answer::Done(Done::new("templates", templates).with("components", components)),
+                    Ok((templates, components, tendies)) => {
+                        Answer::Done(Done::new("templates", templates).with("components", components).with("tendies", tendies))
+                    }
                     Err(error) => Answer::Refused(Refusal { kind: RefusalKind::Invalid, why: error.to_string() }),
                 }
             }
@@ -2742,6 +2744,7 @@ mod tests {
         assert_eq!(components[0]["id"], "talk");
         assert_eq!(components[0]["from"], r2.parts.garden.as_str());
         assert_eq!(listed.fields()["templates"], serde_json::json!([]), "nothing Tend ships is in the library");
+        assert_eq!(listed.fields()["tendies"], serde_json::json!([]), "no code Tendy stands in this garden");
     }
 
     // traces: D21 keep "A code Tendy draws on its own board"

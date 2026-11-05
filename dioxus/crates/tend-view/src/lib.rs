@@ -8,7 +8,7 @@ mod path;
 mod state;
 mod templates;
 
-pub use fill::{GATE, fill};
+pub use fill::{GATE, fill, shows_on_a_garden};
 pub use path::BoardPath;
 pub use state::{Attention, resolve, roll_up};
 pub use templates::{MissingTemplate, Templates};
