@@ -15,9 +15,9 @@ use tend_programs::{
 };
 use tend_sdk::testing::{FakeLookup, FakeMcpTools, FakeRoster};
 use tend_sdk::world::{Clock, FakeWorld};
-use tend_sdk::{MonitorSpec, RosterEntry, SessionLookup, Then, ToolId, ToolListing, When};
+use tend_sdk::{CallHash, MonitorSpec, Repeat, RosterEntry, SessionLookup, Then, ToolId, ToolListing, When};
 use tend_turns::{Conversations, Launcher, Turns};
-use tend_wire::next::{Answer, Done, GardenId, Hand, Refusal, RefusalKind, ScarfId, WorkState};
+use tend_wire::next::{Answer, Condition, Done, GardenId, Hand, Refusal, RefusalKind, ScarfId, Waits, WorkState};
 use tokio::sync::watch;
 
 /// A state writer of its own for each daemon that shares this world and keeps nothing across one.
@@ -295,7 +295,32 @@ async fn a_checks_repeats_are_made_as_the_monitors_and_its_first_as_its_authors(
     d.pass(EVERY).await;
 
     assert_eq!(d.tools.called().len(), 3);
-    assert_eq!(d.tools.repeated(), vec![monitor.clone(), monitor], "the two repeats, not the first check, were the monitor's");
+    let allowed = CallHash::of(&tool("tracker.head"), &json!({ "item": 7 }));
+    let repeat = Repeat { monitor, allowed };
+    assert_eq!(
+        d.tools.repeated(),
+        vec![repeat.clone(), repeat],
+        "the two repeats, not the first check, were the monitor's, each naming the call its first check passed"
+    );
+}
+
+// traces: D23 keep "a monitor whose first check the gate has not allowed is never added"
+#[tokio::test]
+async fn a_check_the_gate_is_still_deciding_when_it_is_added_refuses_the_monitor_and_it_never_runs() {
+    let d = Daemon::new().await;
+    let owner = d.session("s-owner", "builder", "home").await;
+    let deciding = Condition { waits_for: "the checker has not answered yet".to_owned(), on: Waits::Gate };
+    d.tools.answer(tool("tracker.head"), Answer::Queued(deciding));
+
+    let added = d.monitors.add(&owner, check("tracker.head", &owner, "it moved")).await;
+    d.pass(EVERY).await;
+    d.pass(EVERY).await;
+
+    let refusal = added.unwrap_err();
+    assert!(refusal.why.contains("the checker has not answered yet"), "{refusal:?}");
+    assert_eq!(d.monitors.list(&owner), Vec::new());
+    assert_eq!(d.tools.called().len(), 1, "a monitor the gate never allowed ran its check again");
+    assert!(d.tools.repeated().is_empty());
 }
 
 #[tokio::test]

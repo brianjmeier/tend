@@ -12,10 +12,10 @@ use serde_json::Value;
 use tend_repo::RepoFault;
 use tend_sdk::world::{Branch, Checkout, Push, World};
 use tend_sdk::{
-    Allowed, Answer, Ask, AskId, BoxFuture, Brief, Call, Caller, CheckId, Condition, Cx, Done, Event, GardenId, GardensCall, Gated, GatedCall, Hand, Host,
-    Judgment, LibraryCall, MadeBy, MemoryCall, MonitorId, MonitorSpec, Outcome, PageBody, PageId, Refusal, RefusalKind, RegionId, RoleName, Roster,
-    RosterEntry, RuleId, ScarfId, SessionCall, SessionId, SessionRef, SettingId, SettingValue, Settle, ThreadId, Told, ToolId, VERDICT_TOOL, Verb, Verdict,
-    View, Waits, Work, run_tool,
+    Allowed, Answer, Ask, AskId, BoxFuture, Brief, Call, CallHash, Caller, CheckId, Condition, Cx, Done, Event, GardenId, GardensCall, Gated, GatedCall, Hand,
+    Host, Judgment, LibraryCall, MadeBy, MemoryCall, MonitorId, MonitorSpec, Outcome, PageBody, PageId, Refusal, RefusalKind, RegionId, Repeat, RoleName,
+    Roster, RosterEntry, RuleId, ScarfId, SessionCall, SessionId, SessionRef, SettingId, SettingValue, Settle, ThreadId, Told, ToolId, VERDICT_TOOL, Verb,
+    Verdict, View, Waits, Work, run_tool,
 };
 
 use crate::automations::{Again, HeldWrites, Origin, Switch};
@@ -139,6 +139,15 @@ impl Inner {
         let ran =
             self.runs.scoped(&self.world, what, None, panicked, |live| self.call_in(live, Call { caller, tool: tool.clone(), input }, origin, made_by)).await;
         ran.unwrap_or_else(Answer::Refused)
+    }
+
+    /// Who the gate hears a monitor's repeat as: the monitor, for the read its first check passed,
+    /// else the caller.
+    pub(crate) fn made_by(&self, repeat: &Repeat, tool: &ToolId, input: &Value) -> MadeBy {
+        match self.tools.get(tool) {
+            Some((_, found)) if found.only_reads() && CallHash::of(tool, input) == repeat.allowed => MadeBy::Monitor(repeat.monitor.clone()),
+            _ => MadeBy::Caller,
+        }
     }
 
     async fn call_in(self: &Arc<Self>, live: Arc<Live>, call: Call, origin: Origin, made_by: MadeBy) -> Answer {

@@ -7,7 +7,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 use tend_wire::next::{
     Answer, Ask, AskId, At, CallKind, CheckId, ComponentId, GardenId, Hand, NewGarden, NoteKind, PageBody, PageId, Refusal, RegionId, RoleName, ScarfId,
     SessionId, Source, TemplateId, ThreadId, View, WorkState,
@@ -255,9 +257,10 @@ pub struct GatedCall {
     pub made_by: MadeBy,
 }
 
-/// Who made a gated call. A monitor's repeat check is code running a check its caller set, which
-/// the gate judged once when the monitor was added (D23), so the gate decides it in code, the
-/// rules' deny standing (Brian, 2026-11-05: "yes to both").
+/// Who made a gated call. A monitor's exact repeat of a read is code running a check the gate
+/// allowed as its caller's when the monitor was added (D23), so the gate decides it in code, the
+/// rules' deny standing (Brian, 2026-11-05: "yes to both"); `McpTools::check` says which repeats
+/// are.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MadeBy {
     Caller,
@@ -402,8 +405,42 @@ pub struct ToolListing {
 pub trait McpTools: Send + Sync {
     fn list(&self, caller: &SessionId) -> ToolListing;
     fn call(&self, caller: &SessionId, tool: &ToolId, input: Value) -> BoxFuture<'_, Answer>;
-    /// `call`, made by `monitor` repeating the check its caller set (D23), so the gated call says so.
-    fn check(&self, caller: &SessionId, monitor: &MonitorId, tool: &ToolId, input: Value) -> BoxFuture<'_, Answer>;
+    /// `call`, made by a monitor repeating the check its caller set (D23). The gated call is the
+    /// monitor's only when it is the call the first check passed and its tool only reads; any
+    /// other is the caller's, judged as every call is.
+    fn check(&self, caller: &SessionId, repeat: &Repeat, tool: &ToolId, input: Value) -> BoxFuture<'_, Answer>;
+}
+
+/// A monitor's repeat of its check, with the call its first check passed through the gate.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Repeat {
+    pub monitor: MonitorId,
+    pub allowed: CallHash,
+}
+
+/// A tool call as the gate saw it, its tool and its input, whatever order the input's fields came in.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CallHash(String);
+
+impl CallHash {
+    pub fn of(tool: &ToolId, input: &Value) -> CallHash {
+        let mut hash = Sha256::new();
+        hash.update(tool.as_str().as_bytes());
+        hash.update([0]);
+        hash.update(canonical(input).to_string().as_bytes());
+        CallHash(hash.finalize().iter().map(|byte| format!("{byte:02x}")).collect())
+    }
+}
+
+fn canonical(value: &Value) -> Value {
+    match value {
+        Value::Object(fields) => {
+            let sorted: BTreeMap<&String, Value> = fields.iter().map(|(name, field)| (name, canonical(field))).collect();
+            Value::Object(sorted.into_iter().map(|(name, field)| (name.clone(), field)).collect())
+        }
+        Value::Array(items) => Value::Array(items.iter().map(canonical).collect()),
+        other => other.clone(),
+    }
 }
 
 /// A verb the runtime hands on to the module that owns it. A start's `garden` is where it stands:

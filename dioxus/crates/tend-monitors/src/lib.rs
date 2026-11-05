@@ -17,7 +17,9 @@ use serde::{Deserialize, Serialize};
 use tend_mail::{Mail, Message};
 use tend_sdk::wire::closest;
 use tend_sdk::world::{At, Instant};
-use tend_sdk::{Answer, Hand, McpTools, MonitorId, MonitorSpec, Refusal, RefusalKind, SessionId, SessionLookup, SessionRef, Then, When, World};
+use tend_sdk::{
+    Answer, CallHash, Hand, McpTools, MonitorId, MonitorSpec, Refusal, RefusalKind, Repeat, SessionId, SessionLookup, SessionRef, Then, ToolId, When, World,
+};
 use tend_state::{Change, Key, Writer};
 use tokio::sync::watch;
 use tokio::task::AbortHandle;
@@ -39,6 +41,10 @@ struct Kept {
     added: At,
     /// The check's last answer, which the next check is compared with.
     previous: Option<Answer>,
+    /// The call a check monitor's first check passed through the gate, which each repeat names. A
+    /// monitor kept before it was named has every repeat judged as its owner's.
+    #[serde(default)]
+    allowed: Option<CallHash>,
 }
 
 fn key_of(id: &MonitorId) -> Result<Key, Refusal> {
@@ -104,6 +110,14 @@ fn caught_up(mut next: Instant, every: Duration, now: Instant) -> Instant {
 }
 
 /// Whether a check's answer is news: with no answer before it, the first is none.
+/// A monitor whose first check the gate has not allowed yet, which is not added.
+fn not_allowed_yet(tool: &ToolId, waits_for: &str) -> Refusal {
+    Refusal {
+        kind: RefusalKind::Unreachable,
+        why: format!("its first check {tool} has not been allowed yet ({waits_for}), so the monitor was not added; add it again once it is"),
+    }
+}
+
 fn changed(previous: Option<&Answer>, now: &Answer) -> bool {
     previous.is_some_and(|previous| previous != now)
 }
@@ -153,7 +167,7 @@ impl Monitors {
         let clocks = (self.parts.w.clock.now(), self.parts.w.clock.wall());
         let mut ended = Vec::new();
         let mut running = 0;
-        for (id, Kept { owner, spec, added, previous }) in kept {
+        for (id, Kept { owner, spec, added, previous, allowed }) in kept {
             if self.parts.sessions.get(&owner).is_none() {
                 ended.push(id);
                 continue;
@@ -166,7 +180,7 @@ impl Monitors {
                 When::At(at) => moment(*at, clocks),
                 When::Every(every) | When::Check { every, .. } => on_schedule(added, *every, clocks),
             };
-            let run = self.parts.clone().run(id.clone(), owner.clone(), spec.clone(), previous, Arc::downgrade(&self.live), first);
+            let run = self.parts.clone().run(id.clone(), owner.clone(), spec.clone(), (previous, allowed), Arc::downgrade(&self.live), first);
             live.insert(id, Live { owner, spec, task: tokio::spawn(run).abort_handle() });
             running += 1;
         }
@@ -188,17 +202,18 @@ impl Monitors {
         if parts.sessions.find(&SessionRef::from(to)).is_none() {
             return Err(parts.missing(to));
         }
-        let previous = match &m.when {
+        let (previous, allowed) = match &m.when {
             When::Every(every) | When::Check { every, .. } if every.is_zero() => return Err(invalid("a monitor's period must be longer than no time")),
             When::Check { tool, input, .. } => match parts.tools.call(owner, tool, input.clone()).await {
                 Answer::Refused(refusal) => return Err(refusal),
-                answer => Some(answer),
+                Answer::Queued(waits) => return Err(not_allowed_yet(tool, &waits.waits_for)),
+                answer => (Some(answer), Some(CallHash::of(tool, input))),
             },
-            When::At(_) | When::Every(_) => None,
+            When::At(_) | When::Every(_) => (None, None),
         };
         let id = MonitorId::parse(format!("monitor-{}", parts.w.ids.mint())).map_err(|error| invalid(format!("no monitor id could be minted: {error}")))?;
         let (now, wall) = (parts.w.clock.now(), parts.w.clock.wall());
-        let kept = Kept { owner: owner.clone(), spec: m.clone(), added: wall, previous: previous.clone() };
+        let kept = Kept { owner: owner.clone(), spec: m.clone(), added: wall, previous: previous.clone(), allowed: allowed.clone() };
         keep(&parts.writer, &id, &kept).await?;
         let first = match &m.when {
             When::At(at) => moment(*at, (now, wall)),
@@ -207,7 +222,7 @@ impl Monitors {
         {
             let mut live = lock(&self.live);
             if parts.sessions.get(owner).is_some() {
-                let run = parts.clone().run(id.clone(), owner.clone(), m.clone(), previous, Arc::downgrade(&self.live), first);
+                let run = parts.clone().run(id.clone(), owner.clone(), m.clone(), (previous, allowed), Arc::downgrade(&self.live), first);
                 live.insert(id.clone(), Live { owner: owner.clone(), spec: m, task: tokio::spawn(run).abort_handle() });
                 return Ok(id);
             }
@@ -297,7 +312,17 @@ impl Parts {
     }
 
     /// Runs the monitor from `first`, the moment it next fires, until it ends.
-    async fn run(self: Arc<Parts>, id: MonitorId, owner: SessionId, spec: MonitorSpec, mut previous: Option<Answer>, table: Weak<Table>, first: Instant) {
+    async fn run(
+        self: Arc<Parts>,
+        id: MonitorId,
+        owner: SessionId,
+        spec: MonitorSpec,
+        last: (Option<Answer>, Option<CallHash>),
+        table: Weak<Table>,
+        first: Instant,
+    ) {
+        let (mut previous, allowed) = last;
+        let repeat = allowed.map(|allowed| Repeat { monitor: id.clone(), allowed });
         let MonitorSpec { when, then: Then::Wake { to, body } } = spec;
         let timers = &self.w.timers;
         let mut next = first;
@@ -317,7 +342,11 @@ impl Parts {
                 let mut told = false;
                 loop {
                     timers.sleep_until(next).await;
-                    match self.tools.check(&owner, &id, &tool, input.clone()).await {
+                    let answer = match &repeat {
+                        Some(repeat) => self.tools.check(&owner, repeat, &tool, input.clone()).await,
+                        None => self.tools.call(&owner, &tool, input.clone()).await,
+                    };
+                    match answer {
                         Answer::Refused(refusal) if !told => {
                             told = true;
                             self.tell(&owner, &format!("Monitor {id}'s check {tool} was refused: {}.", refusal.why)).await;

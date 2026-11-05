@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use tend_client::Client;
 use tend_helper::{HOOK_PATIENCE, Hooked, Job, TELL_EVERY, hook, mcp};
 use tend_sdk::testing::FakeMcpTools;
-use tend_sdk::{Listed, McpTools, MonitorId, Schema, ToolId, ToolListing};
+use tend_sdk::{Listed, McpTools, Repeat, Schema, ToolId, ToolListing};
 use tend_serve::{BuildId, Server, Snapshot, Speakers};
 use tend_wire::r#gen::permissions;
 use tend_wire::r#gen::types::{PermissionsJudgeInput, ProgramJudgment, ProgramJudgmentVerdict};
@@ -71,7 +71,7 @@ impl McpTools for Changing {
         Box::pin(async move { tools.call(&caller, &tool, input).await })
     }
 
-    fn check(&self, caller: &SessionId, _monitor: &MonitorId, tool: &ToolId, input: Value) -> BoxFuture<'_, Answer> {
+    fn check(&self, caller: &SessionId, _repeat: &Repeat, tool: &ToolId, input: Value) -> BoxFuture<'_, Answer> {
         self.call(caller, tool, input)
     }
 }
@@ -348,7 +348,7 @@ impl McpTools for Five {
         Box::pin(async move { Answer::Refused(refused) })
     }
 
-    fn check(&self, caller: &SessionId, _monitor: &MonitorId, tool: &ToolId, input: Value) -> BoxFuture<'_, Answer> {
+    fn check(&self, caller: &SessionId, _repeat: &Repeat, tool: &ToolId, input: Value) -> BoxFuture<'_, Answer> {
         self.call(caller, tool, input)
     }
 }

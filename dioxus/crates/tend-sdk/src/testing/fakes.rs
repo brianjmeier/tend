@@ -13,7 +13,7 @@ use tokio::sync::watch;
 
 use super::lock;
 use crate::{
-    Admit, Admitted, BoxFuture, Brief, Call, Caller, Checker, GatedCall, Judge, Judgment, McpTools, MonitorId, MonitorSpec, Roster, RosterEntry, Said,
+    Admit, Admitted, BoxFuture, Brief, Call, Caller, Checker, GatedCall, Judge, Judgment, McpTools, MonitorId, MonitorSpec, Repeat, Roster, RosterEntry, Said,
     SessionLookup, SessionRef, Told, ToolId, ToolListing, Verb, Verbs, Verdict, Words,
 };
 
@@ -314,7 +314,7 @@ pub struct FakeMcpTools {
     answers: Mutex<BTreeMap<ToolId, Answer>>,
     listed: Mutex<Vec<SessionId>>,
     called: Mutex<Vec<McpCall>>,
-    repeated: Mutex<Vec<MonitorId>>,
+    repeated: Mutex<Vec<Repeat>>,
 }
 
 impl FakeMcpTools {
@@ -322,8 +322,8 @@ impl FakeMcpTools {
         FakeMcpTools { tools, answers: Mutex::default(), listed: Mutex::default(), called: Mutex::default(), repeated: Mutex::default() }
     }
 
-    /// The monitor behind each call that was a monitor repeating its check, in order.
-    pub fn repeated(&self) -> Vec<MonitorId> {
+    /// Each call that was a monitor repeating its check, in order.
+    pub fn repeated(&self) -> Vec<Repeat> {
         lock(&self.repeated).clone()
     }
 
@@ -361,8 +361,8 @@ impl McpTools for FakeMcpTools {
         ready(answer).boxed()
     }
 
-    fn check(&self, caller: &SessionId, monitor: &MonitorId, tool: &ToolId, input: Value) -> BoxFuture<'_, Answer> {
-        lock(&self.repeated).push(monitor.clone());
+    fn check(&self, caller: &SessionId, repeat: &Repeat, tool: &ToolId, input: Value) -> BoxFuture<'_, Answer> {
+        lock(&self.repeated).push(repeat.clone());
         self.call(caller, tool, input)
     }
 }

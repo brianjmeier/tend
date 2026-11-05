@@ -24,7 +24,7 @@ use serde_json::Value;
 use tend_repo::Repo;
 use tend_sdk::world::World;
 use tend_sdk::{
-    Admit, Answer, Caller, Checker, Cx, Event, Judge, MadeBy, MonitorId, Outcome, Refusal, RefusalKind, RuleId, ScarfId, SessionLookup, ToolId, Verbs, Words,
+    Admit, Answer, Caller, Checker, Cx, Event, Judge, MadeBy, Outcome, Refusal, RefusalKind, Repeat, RuleId, ScarfId, SessionLookup, ToolId, Verbs, Words,
 };
 use tokio::sync::watch;
 
@@ -91,11 +91,13 @@ impl Runtime {
         self.inner.call(caller, tool, input, origin, MadeBy::Caller).await
     }
 
-    /// `call`, made by `monitor` repeating its check for `caller`, so the gate knows a monitor
-    /// made it.
-    pub async fn check(&self, caller: Caller, monitor: &MonitorId, tool: &ToolId, input: Value) -> Answer {
+    /// `call`, made by a monitor repeating its check for `caller`. The gate hears it as the
+    /// monitor's only when it is the call the first check passed and its tool only reads; any other
+    /// is judged as `caller`'s.
+    pub async fn check(&self, caller: Caller, repeat: &Repeat, tool: &ToolId, input: Value) -> Answer {
         let origin = Origin::of(&caller.who);
-        self.inner.call(caller, tool, input, origin, MadeBy::Monitor(monitor.clone())).await
+        let made_by = self.inner.made_by(repeat, tool, &input);
+        self.inner.call(caller, tool, input, origin, made_by).await
     }
 
     /// Has every tool let go of each session that leaves the roster from now on (`Tool::ended`),

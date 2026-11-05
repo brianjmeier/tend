@@ -76,8 +76,8 @@ use tend_registry::{Clash, Registry};
 use tend_repo::{Remote, Repo};
 use tend_runtime::{Ports, RuleTable, Runtime, ToolTable};
 use tend_sdk::{
-    Answer, Caller, Checker, Done, GatedCall, Hand, Judgment, McpTools, MonitorId, MonitorSpec, RegionId, Roster, Scarf, SessionId, SessionLookup, SessionRef,
-    SettingId, ToolId, ToolListing, Toolset, Verb, Verbs, Verdict,
+    Answer, Caller, Checker, Done, GatedCall, Hand, Judgment, McpTools, MonitorId, MonitorSpec, RegionId, Repeat, Roster, Scarf, SessionId, SessionLookup,
+    SessionRef, SettingId, ToolId, ToolListing, Toolset, Verb, Verbs, Verdict,
 };
 use tend_serve::{BuildId, ServeFault, Server, Snapshot, Speakers, UpdateHolds};
 use tend_sessions::Holding;
@@ -997,11 +997,11 @@ impl McpTools for Served {
         .boxed()
     }
 
-    fn check(&self, caller: &SessionId, monitor: &MonitorId, tool: &ToolId, input: Value) -> BoxFuture<'_, Answer> {
-        let (caller, monitor, tool, served) = (caller.clone(), monitor.clone(), tool.clone(), self.clone());
+    fn check(&self, caller: &SessionId, repeat: &Repeat, tool: &ToolId, input: Value) -> BoxFuture<'_, Answer> {
+        let (caller, repeat, tool, served) = (caller.clone(), repeat.clone(), tool.clone(), self.clone());
         async move {
             match served.ready().await {
-                Ok(composed) => composed.tools.check(&caller, &monitor, &tool, input).await,
+                Ok(composed) => composed.tools.check(&caller, &repeat, &tool, input).await,
                 Err(refusal) => Answer::Refused(refusal),
             }
         }
@@ -1675,11 +1675,11 @@ impl McpTools for LateTools {
         }
     }
 
-    fn check(&self, caller: &SessionId, monitor: &MonitorId, tool: &ToolId, input: Value) -> BoxFuture<'_, Answer> {
+    fn check(&self, caller: &SessionId, repeat: &Repeat, tool: &ToolId, input: Value) -> BoxFuture<'_, Answer> {
         match self.0.get().and_then(Weak::upgrade) {
             Some(tools) => {
-                let (caller, monitor, tool) = (caller.clone(), monitor.clone(), tool.clone());
-                async move { tools.check(&caller, &monitor, &tool, input).await }.boxed()
+                let (caller, repeat, tool) = (caller.clone(), repeat.clone(), tool.clone());
+                async move { tools.check(&caller, &repeat, &tool, input).await }.boxed()
             }
             None => futures::future::ready(Answer::Refused(Refusal { kind: RefusalKind::Unreachable, why: "the daemon's tools are not serving".to_owned() }))
                 .boxed(),
@@ -1716,12 +1716,12 @@ impl McpTools for SessionTools {
         .boxed()
     }
 
-    fn check(&self, caller: &SessionId, monitor: &MonitorId, tool: &ToolId, input: Value) -> BoxFuture<'_, Answer> {
+    fn check(&self, caller: &SessionId, repeat: &Repeat, tool: &ToolId, input: Value) -> BoxFuture<'_, Answer> {
         let caller: Option<Caller> = self.sessions.caller(caller);
-        let (monitor, tool) = (monitor.clone(), tool.clone());
+        let (repeat, tool) = (repeat.clone(), tool.clone());
         async move {
             match caller {
-                Some(caller) => self.runtime.check(caller, &monitor, &tool, input).await,
+                Some(caller) => self.runtime.check(caller, &repeat, &tool, input).await,
                 None => Answer::Refused(Refusal { kind: RefusalKind::Gone, why: "no session here speaks for that credential".to_owned() }),
             }
         }
