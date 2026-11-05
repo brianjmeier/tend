@@ -431,6 +431,9 @@ pub trait TurnEvents: Send + Sync {
     fn stop(&self, s: &SessionId, by: Hand) -> BoxFuture<'_, Result<(), Refusal>>;
     /// Tells the session to carry on with a turn its model refused, once it rests.
     fn ask_again(&self, s: &SessionId) -> BoxFuture<'_, Result<(), Refusal>>;
+    /// Tells the session's program what changed about it: no turn starts and nothing steers it; the
+    /// words go first in the next turn something else starts, and a later notice replaces them.
+    fn notify(&self, s: &SessionId, words: String) -> BoxFuture<'_, Result<(), Refusal>>;
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

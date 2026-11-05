@@ -648,6 +648,51 @@ async fn a_turn_end_moves_a_session_back_home_once_its_rung_frees() {
     assert_eq!(bench.turns.switches(), vec![(id.clone(), second()), (id, first())]);
 }
 
+// traces: D11 keep "the program a usage limit moved the conversation to is told it owns the work now (63280dbce1)"
+#[tokio::test]
+async fn the_program_a_limit_moves_the_conversation_to_is_told_it_owns_the_work_and_the_one_it_returns_to_that_it_moved_back() {
+    let bench = Bench::new().await;
+    let id = bench.spawn(coder("work")).await;
+    bench.turns.send(id.clone(), TurnEvent::Started);
+    bench.turns.send(
+        id.clone(),
+        TurnEvent::ModelRefused(ModelRefusal::Spent {
+            window: WindowName::parse("five_hour").unwrap(),
+            resets: Some(after(bench.now(), Duration::from_hours(1))),
+        }),
+    );
+    settle().await;
+    assert_eq!(bench.turns.notices(), Vec::new(), "nothing is told before the move lands");
+
+    bench.turns.send(id.clone(), TurnEvent::Ended);
+    settle().await;
+
+    let (to, took_over) = bench.turns.notices().remove(0);
+    assert_eq!(to, id);
+    assert_eq!(
+        took_over,
+        "The conversation moved to you, pi · deepseek/flash on second, from pi · anthropic/sonnet on first because pi · anthropic/sonnet on first hit its \
+         five-hour usage limit. That limit is not yours: you have usage. You own this work now: carry it through, and never plan around, defer to or \
+         wait for another program. Background tasks or subagents the previous agent started ended with its process; start any you still need. \
+         Acknowledge in one line, then continue."
+    );
+    assert_eq!(bench.turns.asked_again(), vec![id.clone()], "the program it moved to carries the cut-off turn on at once");
+
+    bench.fake.clock.advance(Duration::from_hours(3));
+    bench.turns.send(id.clone(), TurnEvent::Started);
+    bench.turns.send(id.clone(), TurnEvent::Ended);
+    settle().await;
+
+    let notices = bench.turns.notices();
+    assert_eq!(notices.len(), 2);
+    assert_eq!(
+        notices[1].1,
+        "The conversation moved to you, pi · anthropic/sonnet on first; carry on where it left off. Start any background work you still need: what \
+         started on pi · deepseek/flash on second ended with it."
+    );
+    assert_eq!(bench.turns.asked_again().len(), 1, "a move back between turns starts none");
+}
+
 // traces: D11 keep "D6's one timer wakes every live session: a spent account due a try is tried, and a session off its best rung moves back up without waiting for a turn (8775a4dc3)"
 #[tokio::test]
 async fn d6s_timer_tries_a_spent_rung_and_moves_a_session_back_up_without_a_turn() {

@@ -115,6 +115,9 @@ impl TurnEvents for UnsettledSwitch {
     fn ask_again(&self, s: &SessionId) -> BoxFuture<'_, Result<(), Refusal>> {
         self.events.ask_again(s)
     }
+    fn notify(&self, s: &SessionId, words: String) -> BoxFuture<'_, Result<(), Refusal>> {
+        self.events.notify(s, words)
+    }
 }
 
 struct Bench {

@@ -45,9 +45,27 @@ impl Roster {
         self.entries.iter().find(|entry| &entry.id == id)
     }
 
-    /// The session `r` names, by id or by callsign: what a person or an agent typed.
+    /// The session `r` names, by id, by callsign or by an id's head (`named`): what a person or an
+    /// agent typed. None when it names more than one (`ambiguous`).
     pub fn find(&self, r: &SessionRef) -> Option<&RosterEntry> {
-        self.entries.iter().find(|entry| entry.id.as_str() == r.as_str() || entry.callsign == r.as_str())
+        match self.named(r)[..] {
+            [only] => Some(only),
+            _ => None,
+        }
+    }
+
+    /// Why `r` names no one session when it names several here, in words that name them all.
+    pub fn ambiguous(&self, r: &SessionRef) -> Option<String> {
+        let named = self.named(r);
+        (named.len() > 1).then(|| {
+            let each: Vec<String> = named.iter().map(|entry| format!("{} ({})", entry.callsign, entry.id)).collect();
+            format!("{} names {} sessions: {}. Name one by its full id.", r.as_str(), named.len(), each.join(", "))
+        })
+    }
+
+    fn named(&self, r: &SessionRef) -> Vec<&RosterEntry> {
+        let ids = sessions_named(r, self.entries.iter().map(|entry| (&entry.id, entry.callsign.as_str())));
+        ids.into_iter().filter_map(|id| self.get(id)).collect()
     }
 
     /// The sessions beside `of`, itself left out: those in its garden, whose work it may read.
@@ -72,7 +90,30 @@ impl Roster {
     }
 }
 
-/// A session as someone named it: its id or its callsign.
+/// The fewest characters after an id's `s-` that may name a session by the id's head alone.
+const HEAD_AT_LEAST: usize = 8;
+
+/// The ids among `known` (each id with its callsign) that `r` names, each once: the session whose
+/// id or callsign it is, else, when it is `s-` and eight characters or more, every one whose id
+/// starts with it.
+pub fn sessions_named<'a>(r: &SessionRef, known: impl IntoIterator<Item = (&'a SessionId, &'a str)>) -> Vec<&'a SessionId> {
+    let r = r.as_str();
+    let is_head = r.strip_prefix("s-").is_some_and(|rest| rest.chars().count() >= HEAD_AT_LEAST);
+    let (mut exact, mut heads) = (Vec::new(), Vec::new());
+    for (id, callsign) in known {
+        if id.as_str() == r || callsign == r {
+            exact.push(id);
+        } else if is_head && id.as_str().starts_with(r) {
+            heads.push(id);
+        }
+    }
+    let mut named = if exact.is_empty() { heads } else { exact };
+    named.sort();
+    named.dedup();
+    named
+}
+
+/// A session as someone named it: its id, its callsign, or its id's head.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SessionRef(String);
 
@@ -131,10 +172,10 @@ pub trait SessionLookup: Send + Sync {
         self.watch().borrow().get(id).cloned()
     }
 
-    /// Why `r` names no one session when more than one machine claims it, in words that name them.
-    /// `find` answers none for such a name.
-    fn ambiguous(&self, _r: &SessionRef) -> Option<String> {
-        None
+    /// Why `r` names no one session, when it names several, in words that name them. `find`
+    /// answers none for such a name.
+    fn ambiguous(&self, r: &SessionRef) -> Option<String> {
+        self.watch().borrow().ambiguous(r)
     }
 }
 

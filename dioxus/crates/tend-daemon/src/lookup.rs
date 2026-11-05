@@ -409,10 +409,11 @@ impl SessionLookup for Joined {
 
     fn ambiguous(&self, r: &SessionRef) -> Option<String> {
         let claimants = self.claimants(r);
-        (claimants.len() > 1).then(|| {
+        if claimants.len() > 1 {
             let machines = claimants.iter().map(MachineId::as_str).collect::<Vec<_>>().join(" and ");
-            format!("{} names a session on each of {machines}: say which by its id", r.as_str())
-        })
+            return Some(format!("{} names a session on each of {machines}: say which by its id", r.as_str()));
+        }
+        self.here.ambiguous(r).or_else(|| lock(&self.far).values().find_map(|roster| roster.ambiguous(r)))
     }
 
     fn watch(&self) -> watch::Receiver<Arc<Roster>> {

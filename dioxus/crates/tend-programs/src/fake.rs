@@ -389,6 +389,7 @@ pub struct FakeTurnEvents {
     listeners: Mutex<Vec<mpsc::UnboundedSender<(SessionId, TurnEvent)>>>,
     switches: Mutex<Vec<(SessionId, Route)>>,
     asked_again: Mutex<Vec<SessionId>>,
+    notices: Mutex<Vec<(SessionId, String)>>,
     /// Each session whose turn has started and not ended, with the switches asked meanwhile.
     turns: Mutex<BTreeMap<SessionId, Vec<Held>>>,
 }
@@ -421,6 +422,11 @@ impl FakeTurnEvents {
     pub fn switches(&self) -> Vec<(SessionId, Route)> {
         lock(&self.switches).clone()
     }
+
+    /// Every notice told, in order.
+    pub fn notices(&self) -> Vec<(SessionId, String)> {
+        lock(&self.notices).clone()
+    }
 }
 
 impl TurnEvents for FakeTurnEvents {
@@ -447,6 +453,11 @@ impl TurnEvents for FakeTurnEvents {
 
     fn ask_again(&self, s: &SessionId) -> BoxFuture<'_, Result<(), Refusal>> {
         lock(&self.asked_again).push(s.clone());
+        ready(Ok(())).boxed()
+    }
+
+    fn notify(&self, s: &SessionId, words: String) -> BoxFuture<'_, Result<(), Refusal>> {
+        lock(&self.notices).push((s.clone(), words));
         ready(Ok(())).boxed()
     }
 

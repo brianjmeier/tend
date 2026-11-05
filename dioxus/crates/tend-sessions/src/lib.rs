@@ -7,6 +7,7 @@
 //! C6's `TurnEvents`, and routes through D6's `Models`.
 
 mod callsign;
+mod handoff;
 mod kept;
 mod table;
 
@@ -18,10 +19,10 @@ use std::time::Duration;
 use futures::StreamExt;
 use futures::future::BoxFuture;
 use futures::stream::FuturesUnordered;
-use tend_models::{Account, Decision, Models, Pinned, RoutingEvent, Standing};
+use tend_models::{Account, Decision, Models, Pinned, RoutingEvent, Standing, Why};
 use tend_programs::{Credential, ModelId, ProgramName, ResumeToken, Route, Skill, TurnEvent, TurnEvents};
 use tend_repo::{Branch, Remote};
-use tend_sdk::{Brief, Held, OwnerState, Roster, RosterEntry, SessionLookup, SessionRef};
+use tend_sdk::{Brief, Held, OwnerState, Roster, RosterEntry, SessionLookup, SessionRef, sessions_named};
 use tend_state::{CommitFault, Doc, Key, KeyError, Writer};
 use tend_wire::next::{GardenId, Hand, Refusal, RefusalKind, RoleName, ScarfId, SessionId, WorkState, closest};
 use tend_worktrees::{CheckoutRefusal, CheckoutSpec, Released, Worktree, Worktrees};
@@ -393,14 +394,22 @@ impl Sessions {
         live.chain(all::<Row>(doc, kept::ENDED).into_iter().map(|row| row.callsign.clone())).collect()
     }
 
-    /// The id `r` names: a session's own id, else the live or ended session it is the callsign of.
+    /// The id `r` names: a session's own id, else the live or ended session it is the callsign of,
+    /// else the one live or ended session whose id starts with it (`sessions_named`).
     fn resolve(doc: &Doc, r: &SessionRef) -> Option<SessionId> {
         let known = |id: &SessionId| matches!(kept::live(id).map(|key| doc.get::<Record>(&key)), Ok(Ok(Some(_)))) || has_ended(doc, id);
         let by_id = SessionId::parse(r.as_str()).ok().filter(known);
-        by_id.or_else(|| {
-            let live = all::<Record>(doc, kept::LIVE).into_iter().find(|record| record.callsign == r.as_str()).map(|record| record.id.clone());
-            live.or_else(|| all::<Row>(doc, kept::ENDED).into_iter().find(|row| row.callsign == r.as_str()).map(|row| row.id.clone()))
-        })
+        let (live, ended) = (all::<Record>(doc, kept::LIVE), all::<Row>(doc, kept::ENDED));
+        by_id
+            .or_else(|| live.iter().find(|record| record.callsign == r.as_str()).map(|record| record.id.clone()))
+            .or_else(|| ended.iter().find(|row| row.callsign == r.as_str()).map(|row| row.id.clone()))
+            .or_else(|| {
+                let every = live.iter().map(|record| (&record.id, record.callsign.as_str())).chain(ended.iter().map(|row| (&row.id, row.callsign.as_str())));
+                match sessions_named(r, every)[..] {
+                    [only] => Some(only.clone()),
+                    _ => None,
+                }
+            })
     }
 
     /// Starts a session on the route D6 resolves for it, in its parent's tree from the moment this
@@ -1035,16 +1044,27 @@ impl Sessions {
     }
 
     /// Asks D6 where the session runs next, and hands a move back to its conversation: the switch
-    /// is asked now and answers once it lands.
+    /// is asked now and answers once it lands. Once it lands the program there is told why it holds
+    /// the conversation, and one a refusal moved it to carries the cut-off turn on at once.
     async fn route(&self, record: &Record, route: Route, event: RoutingEvent) -> Option<BoxFuture<'_, ()>> {
         let Decision::Move { to, why } = self.models.decide(&record.id, &record.scarf, &Standing { route: route.clone() }, &event) else { return None };
         if let Err(error) = self.models.moved(&record.id, &route, &to, &why).await {
             tracing::warn!(session = record.id.as_str(), %error, "a move was not kept");
         }
+        let told = handoff::told(&route, &to, &why);
         let (id, switch) = (record.id.clone(), self.turns.switch(&record.id, to));
         Some(Box::pin(async move {
             if let Err(refusal) = switch.await {
                 tracing::warn!(session = id.as_str(), why = refusal.why, "a move was refused");
+                return;
+            }
+            if let Err(refusal) = self.turns.notify(&id, told).await {
+                tracing::warn!(session = id.as_str(), why = refusal.why, "the program a move landed on was not told why");
+            }
+            if let Why::Left(_) = why
+                && let Err(refusal) = self.turns.ask_again(&id).await
+            {
+                tracing::warn!(session = id.as_str(), why = refusal.why, "the program a refusal moved to was not asked to carry on");
             }
         }))
     }

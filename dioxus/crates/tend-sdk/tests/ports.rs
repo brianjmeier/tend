@@ -111,6 +111,25 @@ async fn what_an_ended_session_was_told_is_gone_and_a_session_never_listed_is_un
     assert_eq!(kind(words.told(&session("s-11")).await), Some(RefusalKind::Unknown { closest: vec!["s-1".to_owned()] }));
 }
 
+// traces: C5 keep "an id's head of `s-` and eight characters names the one session it starts (f31be4518d)"
+#[test]
+fn an_id_prefix_finds_the_one_session_it_starts_and_one_two_share_is_refused_naming_both() {
+    let (heron, crow, wren) = ("s-0a1b2c3d-1111", "s-0a1b2c3d-2222", "s-9f8e7d6c-3333");
+    let lookup = FakeLookup::new(FakeRoster::new(vec![entry(heron, "quiet-heron", None), entry(crow, "loud-crow", None), entry(wren, "small-wren", None)]));
+
+    assert_eq!(lookup.find(&SessionRef::new("s-9f8e7d6c")).map(|found| found.callsign), Some("small-wren".to_owned()));
+    assert_eq!(lookup.find(&SessionRef::new("s-0a1b2c3d-1")).map(|found| found.callsign), Some("quiet-heron".to_owned()));
+    assert_eq!(lookup.find(&SessionRef::new("s-9f8e7d6")), None, "seven characters after the head are too few to name one");
+    assert_eq!(lookup.ambiguous(&SessionRef::new("s-9f8e7d6c")), None);
+
+    let shared = SessionRef::new("s-0a1b2c3d");
+    assert_eq!(lookup.find(&shared), None);
+    assert_eq!(
+        lookup.ambiguous(&shared).as_deref(),
+        Some("s-0a1b2c3d names 2 sessions: quiet-heron (s-0a1b2c3d-1111), loud-crow (s-0a1b2c3d-2222). Name one by its full id.")
+    );
+}
+
 // traces: C5 keep "matches ids only"
 #[test]
 fn a_session_is_got_by_its_id_alone_never_by_a_callsign_that_reads_like_it() {

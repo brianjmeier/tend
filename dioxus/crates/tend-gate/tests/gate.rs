@@ -78,6 +78,10 @@ impl TurnEvents for StopRefused {
         ready(Ok(())).boxed()
     }
 
+    fn notify(&self, _: &SessionId, _: String) -> BoxFuture<'_, Result<(), Refusal>> {
+        ready(Ok(())).boxed()
+    }
+
     fn stop(&self, s: &SessionId, _: Hand) -> BoxFuture<'_, Result<(), Refusal>> {
         ready(Err(Refusal { kind: RefusalKind::Gone, why: format!("{s} has no conversation here") })).boxed()
     }

@@ -295,6 +295,11 @@ impl TurnEvents for Conversations {
             .boxed()
     }
 
+    fn notify(&self, s: &SessionId, words: String) -> BoxFuture<'_, Result<(), Refusal>> {
+        let s = s.clone();
+        async move { Conversations::notify(self, &s, words).await }.boxed()
+    }
+
     /// A stop by `by`, as `Turns::stop` makes it; answers once the interrupt is sent.
     fn stop(&self, s: &SessionId, by: Hand) -> BoxFuture<'_, Result<(), Refusal>> {
         self.ask(s, |answer| Command::Stop(by, answer)).map(|stopped| stopped.map(drop)).boxed()
