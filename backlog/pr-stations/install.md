@@ -129,16 +129,17 @@ station's own sessions or you may call says so, with its new name.
 
 ## Rollback
 
-To go back to the old build:
+The retiring station is gone, so a rollback goes to the build from before
+the split (before PR #552), not to the retiring build.
 
-1. Install the old daemon and the old ai-sharing tree (`contexts/prs` as
-   it was).
+1. Install that daemon and the ai-sharing tree from before the split
+   (`contexts/prs` as it was then).
 2. Leave `~/.local/state/tend/prs` as it is. The new stations never wrote
    there, so it is the old station's state as it stood at the split. The
    only addition is the reports the retiring station queued in
-   `prs/prs.reports.json` since. The old station would file those again,
-   even ones Fixers or Reviewers already filed. Before you start the old
-   build, remove from that file every id listed in
+   `prs/prs.reports.json` while it ran. The old station would file those
+   again, even ones Fixers or Reviewers already filed. Before you start the
+   old build, remove from that file every id listed in
    `fixers/split-folded-reports.json` and `reviewers/split-folded-reports.json`.
 3. Restore `leases/book.json` and `leases/keepers.json` from the backup,
    so the holds name `prs` again and the archived keepers are listed.
@@ -147,17 +148,28 @@ To go back to the old build:
 4. Move `~/.local/state/tend/fixers` and `~/.local/state/tend/reviewers`
    aside (do not delete them). Then put `people.json` back in a new
    `reviewers/`: it predates the split.
+5. Sessions now stand in Fixers and Reviewers, which the old build does
+   not have. Move each one you still need to Pull Requests by hand, and
+   archive the Fixers and Reviewers leads.
 
 To go forward again after a rollback, leave `fixers/` and `reviewers/`
 moved aside, so each station copies the old state as it stands then.
 Fixers takes the `prs` name off the lease book on every boot, so holds
-the old build took while it ran become Fixers' too.
+the old build took while it ran become Fixers' too. With no retiring
+station, nothing moves the old station's sessions: move each to Fixers
+or Reviewers by hand once both run.
 
 ## When to delete the old station
 
-- Delete `stations/prs/` (and `contexts/prs`) once the retiring tab has
-  been empty through a full working day. That means no session is left
-  and nothing new has been queued in `prs/prs.reports.json`.
+- `stations/prs/` was removed on 2026-11-05 at Brian's word, the same day
+  as the split, instead of after a full working day. On the devbox no
+  session stood in it and Fixers or Reviewers had filed every report it
+  queued; ai-sharing had already dropped `contexts/prs`, and every skill
+  calls `actions.fixers.*` or `actions.reviewers.*`. Old `actions.prs.*`
+  verbs are no longer forwarded.
+- The split migration stays: on a machine that has not split yet, each new
+  station still copies its part of `prs/` on first load, and still files
+  any report left in `prs/prs.reports.json` once.
 - Delete the old state dir only after one more install. Restore your
   backup somewhere you can read it first, so nothing in Fixers or
   Reviewers still needs a field from it. Each station's marker records

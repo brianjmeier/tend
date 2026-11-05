@@ -18,7 +18,7 @@ type Configured = { station: string; lead: Lead; subject: Subject; word: string 
 
 const CONFIGURED: readonly Configured[] = [
   { station: "Workers", lead: workersLead("workers", watchOf("Worker", WORKER_FACTS), NO_MONITORS), subject: workerSubject({ sessionId: "sess-worker", slot: "iso", callsign: "amber-otter" }), word: "archive @amber-otter" },
-  { station: "Pull Requests", lead: prsLead(UNSPLIT, "fixers", watchOf("pull request", PR_FACTS), NO_MONITORS), subject: prSubject({ number: 412, isAdr: false, callsigns: [] }), word: "push 412" },
+  { station: "Fixers", lead: prsLead(UNSPLIT, "fixers", watchOf("pull request", PR_FACTS), NO_MONITORS), subject: prSubject({ number: 412, isAdr: false, callsigns: [] }), word: "push 412" },
   { station: "Backlog", lead: backlogLead("backlog", watchOf("ticket", TICKET_FACTS), NO_MONITORS), subject: ticketSubject("THE-412"), word: "look at THE-412" },
 ]
 
@@ -26,7 +26,7 @@ const said = (text: string) => ({ item: { role: "user" as const, parts: [{ kind:
 
 test("the Lead Worker and the PRs lead read and propose decisions, and their skill says never to widen one; the Backlog lead does neither", () => {
   const holds = (lead: Lead, action: string) => lead.grants("sess-lead")[0]!.operations.includes(action)
-  expect(CONFIGURED.map(({ station, lead }) => [station, holds(lead, READ_DECISIONS_ACTION), holds(lead, PROPOSE_DECISION_ACTION), lead.skill.includes(DECISIONS_LINE)])).toEqual([["Workers", true, true, true], ["Pull Requests", true, true, true], ["Backlog", false, false, false]])
+  expect(CONFIGURED.map(({ station, lead }) => [station, holds(lead, READ_DECISIONS_ACTION), holds(lead, PROPOSE_DECISION_ACTION), lead.skill.includes(DECISIONS_LINE)])).toEqual([["Workers", true, true, true], ["Fixers", true, true, true], ["Backlog", false, false, false]])
 })
 
 for (const configured of CONFIGURED) describe(`the ${configured.station} lead is the Lead module, configured`, () => {

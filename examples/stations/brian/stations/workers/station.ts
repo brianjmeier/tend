@@ -112,7 +112,7 @@ import { PR_REF_KIND, ticketOfRefs, wornOnTicket, type ProjectIndex } from "./li
 import { stampArrival, stampFailuresTraced, stampTickets } from "./lib/projects/stamp";
 import { wearing } from "./lib/same-ref";
 import { renamedTo, renameSession } from "./lib/session-identity";
-import { retargetedFromPrs } from "./lib/pr-station/retiring";
+import { retargetedFromPrs } from "./lib/pr-station/split-migration";
 import { readProjectIndex } from "./lib/published-items";
 import { workersFiled, workerWornTicketOf } from "./worker-filing";
 import { OGIDOC_EFFECTS, OGIDOC_TITLES, ogidocActions } from "./ogidoc/actions";

@@ -1102,9 +1102,9 @@ station. `lib/pr-leases.ts` holds the tables, `leases.ts` the actions, and
 - **Reading and reassigning.** `leases` lists every lease with its holder's
   state (running, resting, returned, archived, stopped, the station, or free)
   and since when it has been idle. `reassignLease { pr, to }` gives a lease to
-  a session standing now, or to the station with `to: "prs"`; it is Brian's
+  a session standing now, or to the station with `to: "fixers"`; it is Brian's
   press (the desk's "Give lease to…"), which the Fixers lead makes on his word.
-  The old holder and the new one hear it. A reassign to `prs` marks the lease
+  The old holder and the new one hear it. A reassign to `fixers` marks the lease
   `hold: { by: "brian", at }`: while it stands, no pass grants it to an asker;
   `askLease` records the ask, answers that it waits for the lead or Brian, and
   the lead hears each new ask once. The lead's `releaseLease` or

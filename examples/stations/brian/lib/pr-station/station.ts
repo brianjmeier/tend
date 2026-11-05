@@ -168,7 +168,7 @@ const pickActions = <Action,>(names: readonly string[], table: Readonly<Record<s
 const callerActor = (ctx: ActionProps): Actor => (ctx.caller.kind === "agent" ? { kind: "session", id: ctx.caller.sessionId } : { kind: "brian" });
 export const LOCK_KEEPER_REF = "prs-lock-keeper";
 const LOCK_KEEPER_GRANTS = [{ operations: ["actions.fixers.decideLease"], resources: ["@action"] }];
-export const isLockKeeper = (session: { refs?: readonly { kind: string }[] }): boolean => session.refs?.some((ref) => ref.kind === LOCK_KEEPER_REF) ?? false;
+const isLockKeeper = (session: { refs?: readonly { kind: string }[] }): boolean => session.refs?.some((ref) => ref.kind === LOCK_KEEPER_REF) ?? false;
 
 
 export const createPrsStation = (side: PrSide, profile: WorkflowProfile, settings: PrStationSettings, { now, environment, sleep, random, checkoutExists, actionFields, ...seams }: PrsSeams) => {
@@ -324,7 +324,7 @@ export const createPrsStation = (side: PrSide, profile: WorkflowProfile, setting
 		outcome: { type: "string", enum: [...SETTLE_OUTCOMES], description: "never-ran: it did not happen, so the lane may start again. ran: it happened, so Tend accepts it and does not run it again." },
 		reason: { type: "string", description: "Why you know, in a sentence kept with the settlement." },
 	} as const;
-	const reassignLeaseInput = { ...prInput, to: { type: "string", description: "The session id to give the lease to, or prs for Fixers." } } as const;
+	const reassignLeaseInput = { ...prInput, to: { type: "string", description: `The session id to give the lease to, or ${stationId} for Fixers.` } } as const;
 	const leasesInput = { pr: { type: "number", optional: true, description: "One pull request; leave out for all of them." } } as const;
 	const closeInput = { ...prInput, confirmed: { type: "boolean", optional: true, description: "True once the person said to close it: the page asks before it closes, so an agent's call says the same." } } as const;
 	const inspectInput = {
@@ -722,7 +722,7 @@ export const createPrsStation = (side: PrSide, profile: WorkflowProfile, setting
 				run: (tend, input: InferActionInput<typeof liftGateInput>, ctx: ActionProps) => within(activationOf(tend, ctx), async () => (await storeOf()).leases.liftGate(input.pr, input.name)),
 			},
 			reassignLease: {
-				description: "Give a pull request's lease to a session standing now, or to Fixers with to: \"prs\". Brian's press; a lead makes it only on his word. The old holder and the new one hear it.",
+				description: `Give a pull request's lease to a session standing now, or to Fixers with to: "${stationId}". Brian's press; a lead makes it only on his word. The old holder and the new one hear it.`,
 				input: reassignLeaseInput, access: "user", delegable: true,
 				run: (tend, input: InferActionInput<typeof reassignLeaseInput>, ctx: ActionProps) =>
 					handed<InferActionInput<typeof reassignLeaseInput>>(asHand, (standing, pressed, hand) => standing.leases.reassign(pressed.pr, actorOf(ctx.caller, hand), pressed.to))(tend, input, ctx),

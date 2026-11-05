@@ -1,5 +1,7 @@
 import { dirname, join } from "node:path"
 
+import type { SessionRef } from "tend"
+
 import type { LaneName } from "./memory"
 import { sideOfLane, type SideName } from "./side"
 
@@ -84,6 +86,13 @@ export const placementRuleOf = (stateText: string | null, lastReadText: string |
     sessionSide: (sessionId: string): SplitSide => sessionOf(sessionId)?.side ?? "fixers",
     reportSide: (entry: Filed): SplitSide => sessionOf(entry.session)?.side ?? (entry.report?.kind === "reviewed" ? "reviewers" : "fixers"),
   }
+}
+
+const OLD_STATION = "prs"
+/** A session's refs with every desk of the old station pointed at Fixers, which holds Brian's PRs; null when none points there. */
+export const retargetedFromPrs = (refs: readonly SessionRef[]): SessionRef[] | null => {
+  if (!refs.some((ref) => ref.target?.station === OLD_STATION)) return null
+  return refs.map((ref) => (ref.target?.station === OLD_STATION ? { ...ref, target: { ...ref.target, station: "fixers" } } : ref))
 }
 
 /** The old lead's session, as its talk-back roster last saw it; null when it never stood. */
@@ -244,7 +253,7 @@ const targetsOf = async (side: SplitSide, files: SplitFiles, paths: SplitPaths):
 export const splitLine = (side: SplitSide, outcome: SplitOutcome): string =>
   outcome.kind === "already" ? `${side} split from prs already; wrote nothing.` : `${side} split from prs: wrote ${outcome.files.length === 0 ? "nothing to copy" : outcome.files.join(", ")}.`
 
-/** Each pass: the reports the retiring station queued in its own mailbox, filed into this side's mailbox once each.
+/** Each pass: the reports the retired station queued in its own mailbox before it was removed, filed into this side's mailbox once each.
  *  The old mailbox is only read; which entries this side took is its own ledger. Answers how many it filed. */
 export const foldRetiredReports = async (side: SplitSide, files: SplitFiles, paths: SplitPaths, file: (session: string, report: unknown) => Promise<void>): Promise<number> => {
   const from = dirname(paths.from)

@@ -47,7 +47,7 @@ shows the goal alone; the slot stays as `data-worker-slot`).
 **D2 — the namer lives in `lib/conversation-naming.ts` and is generic.**
 It takes items and a goal, returns a title; nothing in it knows about Workers.
 Delegation takes it as an optional `namerFor(tend)` seam — absent, lanes keep
-their spawn-time names (every test world, and `prs` review lanes, which are
+their spawn-time names (every test world, and Reviewers' review lanes, which are
 already named after their PR). Other lanes adopt it by passing the seam.
 
 **D3 — Luna through litellm, one-shot pi, no session.** The devbox pi has no
@@ -81,7 +81,7 @@ knows — `Retrospective · <the window's last day>` — with no model call.
 
 ## Open for Brian
 
-- Should `prs` review lanes and `toolwrights` adopt the namer too? (D2 makes
+- Should Reviewers' review lanes and `toolwrights` adopt the namer too? (D2 makes
   it one line each.) Not done: their names already carry the PR / the bench.
 - The luna route is hard-wired for the devbox delegation. If a local-machine
   delegation ever wants naming, it needs the local route (`openai/gpt-5.6-luna`

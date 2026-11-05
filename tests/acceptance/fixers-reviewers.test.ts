@@ -2,9 +2,8 @@ import { afterEach, expect, test } from "bun:test"
 import { mkdir, mkdtemp, rm } from "node:fs/promises"
 import { join } from "node:path"
 
-import { placementsOf } from "../../examples/stations/brian/lib/pr-station/retiring"
 import { FIXERS, REVIEWERS } from "../../examples/stations/brian/lib/pr-station/side"
-import { splitFromPrs, type SplitSide } from "../../examples/stations/brian/lib/pr-station/split-migration"
+import { placementRuleOf, splitFromPrs, type SplitSide } from "../../examples/stations/brian/lib/pr-station/split-migration"
 import { PREPARED_HEAD, tendOf, type Tend } from "../../examples/stations/brian/lib/pr-station/testing/tend"
 import { DEV, ME, type World } from "../../examples/stations/brian/lib/pr-station/testing/world"
 import { COMMITS_ONLY_REF } from "../../examples/stations/brian/lib/commits-only"
@@ -43,14 +42,14 @@ const split = async (root: Map<string, string>, side: SplitSide) => await splitF
 
 const startsOf = (tend: Tend) => tend.happened.flatMap((event) => (event.kind === "started" ? [{ pr: event.pr, session: event.session, goal: event.goal.split(" (")[0] }] : []))
 
-test("the three real station entries load side by side: Fixers and Reviewers each seat a lead, and the retiring prs station answers every old verb", async () => {
+test("the two real station entries load side by side: Fixers and Reviewers each seat a lead", async () => {
   await mkdir(cache, { recursive: true })
   const root = await mkdtemp(join(cache, "entries-"))
   roots.push(root)
   const program = `import { buildStationSourceInProcess, loadStationBundle } from ${JSON.stringify(join(repo, "apps/daemon/src/stations/station-build.ts"))};
 import { realTimers } from ${JSON.stringify(join(repo, "packages/protocol/src/timers.ts"))};
 import { writeFile } from "node:fs/promises";
-for (const name of ["fixers", "reviewers", "prs"]) {
+for (const name of ["fixers", "reviewers"]) {
   const path = ${JSON.stringify(root)} + "/" + name + ".mjs";
   await writeFile(path, await buildStationSourceInProcess(${JSON.stringify(join(repo, "examples/stations/brian/stations"))} + "/" + name + "/tend.station.ts"));
   const config = await loadStationBundle({ bundlePath: path, timers: realTimers });
@@ -65,18 +64,16 @@ for (const name of ["fixers", "reviewers", "prs"]) {
   expect(loaded.map(({ id, title, seats }) => ({ id, title, seats }))).toEqual([
     { id: "fixers", title: "Fixers", seats: ["lead"] },
     { id: "reviewers", title: "Reviewers", seats: ["lead"] },
-    { id: "prs", title: "Pull Requests (retiring)", seats: [] },
   ])
   expect(loaded[0]!.actions).toContain("push")
   expect(loaded[1]!.actions).not.toContain("push")
-  expect(loaded[2]!.actions).toEqual(expect.arrayContaining(["report", "progress", "push", "mergeRules", "post"]))
-  expect(new Set(loaded[2]!.actions)).toEqual(new Set([...loaded[0]!.actions, ...loaded[1]!.actions]))
 }, 120_000)
 
 test("an old Pull Requests state dir splits on boot: each page lists its own PR, the moved sessions keep their lanes, and nothing starts twice", async () => {
   const root = await oldStateRoot()
   const oldState = root.get("/state/prs/prs.json")!
-  expect([placementsOf(oldState)("sess-1"), placementsOf(oldState)("sess-2")]).toEqual([{ side: "fixers", pr: MINE, lane: "fix" }, { side: "reviewers", pr: THEIRS, lane: "review" }])
+  const placement = placementRuleOf(oldState, null, "")
+  expect([placement.sessionOf("sess-1"), placement.sessionOf("sess-2")]).toEqual([{ side: "fixers", pr: MINE, lane: "fix" }, { side: "reviewers", pr: THEIRS, lane: "review" }])
   await split(root, "fixers")
   await split(root, "reviewers")
   const fixers = await tendOf({ switches: SWITCHED_ON, prs: [{ ...OLD_PRS[0]!, remembered: { session: { id: "sess-1", state: "running", role: "fix" } } }, OLD_PRS[1]!] }, { side: FIXERS, filesFrom: root })

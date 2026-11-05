@@ -152,7 +152,7 @@ test("every Worker holds the read of the decisions in force, and never the propo
 
 test("no Worker is offered Workers' own compaction: it compacts itself with Tend's sessions.compact", () => {
 	expect(actionsOf("workers")).not.toContain("actions.workers.compactMe");
-	expect(actionsOf("prs")).not.toContain("actions.workers.compactMe");
+	expect(actionsOf("fixers")).not.toContain("actions.workers.compactMe");
 });
 
 test("a Worker may start Ogidoc on its own board and reply to the turns Workers hands it", () => {

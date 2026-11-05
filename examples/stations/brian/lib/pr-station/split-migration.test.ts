@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 
 import { decodeState } from "../lanes/memory"
 import { STATE } from "./memory"
-import { foldRetiredReports, LEAD_HANDOVER, leaseBookHandedToFixers, monitorsRebound, partitionPrs, REVIEWERS_ASSIGNMENT_OFFSET, SPLIT_MARKER, splitFromPrs, SplitConflict, splitLine, takeOverRetiredLead, withSetterRebound, type SplitFiles } from "./split-migration"
+import { foldRetiredReports, LEAD_HANDOVER, leaseBookHandedToFixers, monitorsRebound, partitionPrs, retargetedFromPrs, REVIEWERS_ASSIGNMENT_OFFSET, SPLIT_MARKER, splitFromPrs, SplitConflict, splitLine, takeOverRetiredLead, withSetterRebound, type SplitFiles } from "./split-migration"
 import { tendOf, type Tend } from "./testing/tend"
 import { DEV, ME } from "./testing/world"
 
@@ -228,7 +228,7 @@ describe("the old roster's live entries move to the side each session lands on",
   })
 })
 
-describe("reports the retiring station queues reach the side that holds their session, once", () => {
+describe("reports the retired station queued reach the side that holds their session, once", () => {
   const queued = (entries: unknown[]) => JSON.stringify(entries)
   test("each side files its own sessions' reports; an unknown session's reviewed report is Reviewers', any other Fixers'; a second pass files nothing; the old mailbox is never written", async () => {
     const disk = leadState()
@@ -292,4 +292,11 @@ test("everything about one PR goes to its owner's side, so a memory never names 
 test("a PR no memory or last read names goes by the lanes its routes ran: a review lane's to Reviewers", () => {
   const state = JSON.stringify({ version: 1, switches: {}, memories: {}, engine: { version: 1, nextAssignment: 3, assignments: [{ id: "1", route: "pr:8:review" }, { id: "2", route: "pr:8:cleanup" }], receipts: [], generations: {} } })
   expect(JSON.parse(partitionPrs("reviewers", { "prs.json": state }, DEV)["prs.json"]!).engine.assignments.map((each: { id: string }) => each.id)).toEqual(["1", "2"])
+})
+
+test("a Worker's ref to a desk of the old station points at Fixers; other refs, and refs already moved, are left alone", () => {
+  const pr = { kind: "pr", id: "#3", target: { station: "prs", desk: "3" } }
+  const ticket = { kind: "ticket", id: "THE-1", target: { station: "backlog", desk: "THE-1" } }
+  expect(retargetedFromPrs([pr, ticket])).toEqual([{ ...pr, target: { station: "fixers", desk: "3" } }, ticket])
+  expect(retargetedFromPrs([ticket, { ...pr, target: { station: "fixers", desk: "3" } }])).toBeNull()
 })
