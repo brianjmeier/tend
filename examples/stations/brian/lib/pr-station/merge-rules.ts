@@ -1,6 +1,7 @@
 import { isReadyToLand, type GitHubFacts } from "./facts";
 import { noteMarker, postOnce, type Io } from "./lanes";
 import { messageOf } from "../errors";
+import { engineFor } from "../rules-engine";
 import { CHAIN_ARMED, chainOf, hasRules, isChainArmable, isPlainLine, judgedOf, lifecycleOf, NO_RULES, parseRule, readRules, unmetOf, withProof, withRules, type Judged, type ChainMark, type MergeRule, type Predecessor, type ProofKind, type RuleBook, type RuleWrite } from "../merge-rules";
 import { leaseOf, type Actor, type FeedEntry, type HolderLives, type Lease, type LeaseBook } from "../pr-leases";
 
@@ -165,7 +166,7 @@ export const armChains = async (io: Io, open: readonly GitHubFacts[], isLanded: 
 	return { book: await leases.book(), armed };
 };
 
-const byOf = (actor: Actor): string => (actor.kind === "session" ? actor.id : actor.kind === "brian" ? "brian" : "fixers");
+const byOf = (actor: Actor, station: string): string => (actor.kind === "session" ? actor.id : actor.kind === "brian" ? "brian" : station);
 const ownLease = (book: LeaseBook, pr: number): Lease => {
 	const lease = leaseOf(book, pr);
 	if (lease === null) throw new Error(`#${pr} has no lease: Pull Requests keeps merge rules only on your open pull requests.`);
@@ -179,20 +180,20 @@ const CHANGES: Readonly<Record<`${boolean}:${boolean}`, Changed | null>> = {
 	"true:true": (added, removed) => `replaced ${listed(removed)} with ${listed(added)}`,
 	"false:false": null,
 };
-const waitsWords = (rules: ReturnType<typeof readRules>): string => {
-	if (rules.rules.length === 0) return "It has no merge rules now.";
-	if (rules.unmet.length === 0) return "Every merge rule holds now.";
-	return `It now waits on: ${rules.unmet.join("; ")}.`;
-};
+const waits = engineFor<ReturnType<typeof readRules>>();
+const WAITS = waits.table([
+	waits.branch("No rules", [waits.check("hasNoRules", "it has rules", (rules) => rules.rules.length === 0)], () => "It has no merge rules now."),
+	waits.branch("Every rule holds", [waits.check("isAllMet", "a rule is unmet", (rules) => rules.unmet.length === 0)], () => "Every merge rule holds now."),
+], waits.otherwise("Waits", (rules) => `It now waits on: ${rules.unmet.join("; ")}.`));
 const wordsOf = (book: RuleBook): string[] => readRules(book).rules.map((each) => each.rule);
 
-export const mergeRuleActions = (io: Io, repository: string, keep: (pr: number) => Promise<void>, nameOf: NameOf) => {
+export const mergeRuleActions = (io: Io, repository: string, station: string, keep: (pr: number) => Promise<void>, nameOf: NameOf) => {
 	const { leases } = io;
 	const replaced = (book: LeaseBook, pr: number, rules: RuleBook): LeaseBook => ({ version: 1, leases: book.leases.map((lease) => (lease.pr === pr ? { ...lease, rules } : lease)) });
 	const read = async (pr: number) => ({ pr, ...readRules(ownLease(await leases.book(), pr).rules) });
 	return {
 		set: async (pr: number, actor: Actor, texts: readonly string[]) => {
-			const by = byOf(actor);
+			const by = byOf(actor, station);
 			const rules = texts.map((text) => parseRule(text.trim(), by));
 			const lease = ownLease(await leases.book(), pr);
 			const { removed: changed, before, after } = await leases.mutate((book) => {
@@ -208,14 +209,14 @@ export const mergeRuleActions = (io: Io, repository: string, keep: (pr: number) 
 			const removed = before.filter((words) => !after.includes(words));
 			const change = CHANGES[`${added.length > 0}:${removed.length > 0}`];
 			const now = await read(pr);
-			if (change !== null) await noted(io, pr, `${pr}:set:${at}:${before.join(";")}>${after.join(";")}`, [`${setterOf(by, nameOf)} changed this PR's merge rules: ${change(added, removed)}.`, waitsWords(now)]);
+			if (change !== null) await noted(io, pr, `${pr}:set:${at}:${before.join(";")}>${after.join(";")}`, [`${setterOf(by, nameOf)} changed this PR's merge rules: ${change(added, removed)}.`, waits.show(WAITS, now).value]);
 			return now;
 		},
 		met: async (pr: number, actor: Actor, kind: ProofKind, link: string) => {
 			const prefix = `https://github.com/${repository}/pull/${pr}`;
 			if (!link.startsWith(prefix) || !isPlainLine(link) || /[\s()]/.test(link)) throw new Error(`The link must point into #${pr}, like ${prefix}#issuecomment-123: the comment that records the ${kind === "preview" ? "preview round" : "test record"}.`);
 			const lease = ownLease(await leases.book(), pr);
-			const by = byOf(actor);
+			const by = byOf(actor, station);
 			await leases.mutate((book) => ({ book: replaced(book, pr, withProof(ownLease(book, pr).rules, { kind, head: lease.head, link, by, at: iso(io.now()) })), result: undefined }));
 			await leases.feed(lease.project, [{ pr, at: iso(io.now()), by, what: `merge rule ${kind} met at ${lease.head.slice(0, 7)}: ${link}`, fromHead: lease.head, toHead: lease.head, newWork: false }]);
 			await keep(pr);

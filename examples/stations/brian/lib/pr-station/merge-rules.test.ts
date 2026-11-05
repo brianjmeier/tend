@@ -7,6 +7,7 @@ import { NO_RULES, parseRule, withRules } from "../merge-rules";
 import { withKept } from "./merge-rules";
 import type { LeaseBook } from "../pr-leases";
 import { tendOf, type Tend } from "./testing/tend";
+import { UNSPLIT } from "./testing/side";
 import { headOf, ME, type World, type WorldPull } from "./testing/world";
 
 const NEW_HEAD = "c".repeat(40);
@@ -466,4 +467,12 @@ describe("each merge-rule move leaves a note on the PR", () => {
 			expect(body.match(/<!--[^]*?-->/g)).toHaveLength(1);
 		}
 	});
+});
+
+test("a rule the station sets is set by the side that runs it", async () => {
+	const tend = await tendOf({ prs: [pr4101()] }, { side: { ...UNSPLIT, name: "reviewers" } });
+	stands.push(tend);
+	await tend.tick();
+	await tend.press.mergeRules(4101, ["preview"], { kind: "station" });
+	expect((await tend.store().mergeRules.read(4101)).rules).toEqual([{ rule: "a preview round passed at this head", setBy: "reviewers" }]);
 });

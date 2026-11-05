@@ -2311,7 +2311,7 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
     await core.load()
     await core.seed(await reader.seed())
   }
-  const mergeRules = mergeRuleActions(io, `${io.settings.owner}/${io.settings.repo}`, async (pr) => {
+  const mergeRules = mergeRuleActions(io, `${io.settings.owner}/${io.settings.repo}`, side.name, async (pr) => {
     const ruled = await keepRules(io, unguarded.github, openPrs().map((each) => each.gh), predecessorOf, pr, sessionNameOf(leaseLives))
     leaseBook = ruled.book
     for (const n of ruled.wrote.keys()) core.amend(n, (item) => ({ ...item, gh: withWrote(item.gh, ruled.wrote) }))
