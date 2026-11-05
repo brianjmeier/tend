@@ -84,6 +84,7 @@ struct Bench {
 
 const SCARVES: [&str; 6] = ["coder", "mender", "steward", "reviewers", "home", "workers"];
 const CODE_ONLY: &str = "counter";
+const OTHER_CODE: &str = "tally";
 
 impl Bench {
     async fn new() -> Bench {
@@ -113,7 +114,7 @@ impl Bench {
             never_idle: Default::default(),
             repositories: std::sync::Arc::new(|_: &tend_wire::next::ScarfId, _: &tend_wire::next::GardenId| Ok(None)),
         }));
-        let scarves = SCARVES.map(worn).into_iter().chain([Scarf { code_only: true, ..worn(CODE_ONLY) }]).collect();
+        let scarves = SCARVES.map(worn).into_iter().chain([CODE_ONLY, OTHER_CODE].map(|code| Scarf { code_only: true, ..worn(code) })).collect();
         let book = Arc::new(Registry::new(Vec::new(), scarves).unwrap());
         let gardens =
             Gardens::open(writer.clone(), sessions.clone(), book.clone(), vec![scarf("steward")], vec![scarf("workers")], BTreeMap::new()).await.unwrap();
@@ -868,4 +869,23 @@ async fn a_name_that_makes_a_sessions_garden_id_makes_no_garden() {
     let Answer::Refused(refusal) = refused else { panic!("{refused:?}") };
     assert_eq!(refusal.kind, RefusalKind::Invalid);
     assert!(refusal.why.contains("s-ledger"), "{}", refusal.why);
+}
+
+// traces: D20 keep "A lower garden can only add rules"
+#[tokio::test]
+async fn a_garden_inside_one_with_rules_runs_those_rules_too_and_no_garden_picks_two_code_scarves() {
+    let bench = Bench::new().await;
+    bench.gardens.create(new_garden("billing", vec![scarf("coder"), scarf(CODE_ONLY)], BTreeMap::new())).await;
+    let by = suggester(Hand::Session(SessionId::parse("s-tendy").unwrap()), garden("billing"));
+    bench.gardens.suggest(new_garden("tax", vec![scarf("mender")], BTreeMap::new()), shipped(), "why".to_owned(), &by, at("2026-11-02T06:10:00Z")).await;
+    bench.gardens.accept(&garden("tax")).await.unwrap();
+
+    let two = bench.gardens.create(new_garden("ops", vec![scarf(CODE_ONLY), scarf(OTHER_CODE)], BTreeMap::new())).await;
+
+    assert_eq!(bench.gardens.picks(&garden("tax")).unwrap(), [scarf("mender"), scarf(CODE_ONLY)]);
+    assert_eq!(bench.gardens.rules(&garden("tax")).unwrap(), Some(scarf(CODE_ONLY)));
+    assert_eq!(shown(&bench, &garden("tax")).scarves, [scarf("mender"), scarf(CODE_ONLY)]);
+    assert_eq!(bench.gardens.stores_in(&garden("tax"), &scarf(CODE_ONLY)), garden("tax"), "tax runs billing's rules on its own store");
+    assert!(matches!(&two, Answer::Refused(r) if r.kind == RefusalKind::Invalid), "{two:?}");
+    assert!(!bench.gardens.list().iter().any(|g| g.id == garden("ops")));
 }

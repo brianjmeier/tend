@@ -1,5 +1,6 @@
 //! Gardens: each one's goal, end condition, the scarves it picks and the roles its hand-offs reach.
-//! A garden inherits no scarf: outside Home, a Tendy wears only what its garden picks itself. Home and the Errands garden always stand; ending any
+//! A garden inherits no agent scarf: outside Home, a Tendy wears only what its garden picks itself,
+//! while the rules of the gardens above it cover it too. Home and the Errands garden always stand; ending any
 //! other garden ends every session in it. A hand-off to a role reaches the session the garden binds
 //! to it: a holder the daemon stopped is revived, and one that is gone is dropped from every binding
 //! naming it and a new holder starts under the role. Bindings live in the state document (D1),
@@ -298,20 +299,43 @@ impl Gardens {
 
     /// Every garden, Home first.
     pub fn list(&self) -> Vec<Garden> {
-        let mut all: Vec<Garden> = every(&self.doc()).map(|(_, kept)| kept.garden).collect();
+        let doc = self.doc();
+        let mut all: Vec<Garden> = every(&doc).map(|(_, kept)| Garden { scarves: self.with_rules_above(&doc, &kept.garden), ..kept.garden }).collect();
         all.sort_by_key(|garden| garden.id != HOME);
         all
     }
 
-    /// The scarves `g` picks itself: no garden inherits another's.
+    /// The scarves `g` picks itself, then the code scarves of the gardens above it: no garden
+    /// inherits another's agent scarves, but its rules cover it.
     ///
     /// # Errors
     /// `Unknown` when no garden is called `g`.
     pub fn picks(&self, g: &GardenId) -> Result<Vec<ScarfId>, Refusal> {
         match g.session() {
             Some(session) => self.helpers_of(&session),
-            None => Ok(kept(&self.doc(), g)?.garden.scarves),
+            None => {
+                let doc = self.doc();
+                Ok(self.with_rules_above(&doc, &kept(&doc, g)?.garden))
+            }
         }
+    }
+
+    fn code_only(&self, scarf: &ScarfId) -> bool {
+        self.book.scarf(scarf).is_some_and(|worn| worn.code_only)
+    }
+
+    /// What `garden` picks, with the code scarves the gardens above it pick, Home's left out: a
+    /// garden's rules cover everything below it, so a lower garden can only add rules (Brian,
+    /// 2026-11-02).
+    fn with_rules_above(&self, doc: &Doc, garden: &Garden) -> Vec<ScarfId> {
+        let mut picks = garden.scarves.clone();
+        let above = self.kept_path(&garden.id).into_iter().skip(1).filter(|up| *up != HOME).filter_map(|up| found(doc, &up).ok().flatten());
+        for scarf in above.flat_map(|kept| kept.garden.scarves).filter(|scarf| self.code_only(scarf)) {
+            if !picks.contains(&scarf) {
+                picks.push(scarf);
+            }
+        }
+        picks
     }
 
     /// The code scarf that runs `g`'s rules: the one code-only scarf it picks, if it picks one.
@@ -319,7 +343,7 @@ impl Gardens {
     /// # Errors
     /// What `picks` refuses.
     pub fn rules(&self, g: &GardenId) -> Result<Option<ScarfId>, Refusal> {
-        Ok(self.picks(g)?.into_iter().find(|scarf| self.book.scarf(scarf).is_some_and(|worn| worn.code_only)))
+        Ok(self.picks(g)?.into_iter().find(|scarf| self.code_only(scarf)))
     }
 
     /// What a session's own garden picks: the scarves its scarf lets its helpers wear. Its garden
@@ -353,7 +377,8 @@ impl Gardens {
 
     /// The id `g` would take, once its name, scarves and roles make a garden: a name another
     /// garden's id takes or that gives no id is refused `Invalid`, a scarf the
-    /// registry does not hold `Unknown`, and a role held in a scarf the garden does not pick `Invalid`.
+    /// registry does not hold `Unknown`, and a role held in a scarf the garden does not pick `Invalid`, as
+    /// is a second code scarf: a garden runs one code scarf of rules.
     fn checked(&self, doc: &Doc, g: &NewGarden) -> Result<GardenId, Refusal> {
         let id = id_of(&g.name)?;
         if let Some(unknown) = g.scarves.iter().find(|scarf| self.book.scarf(scarf).is_none()) {
@@ -367,6 +392,9 @@ impl Gardens {
         }
         if found(doc, &id)?.is_some() {
             return Err(refused(RefusalKind::Invalid, format!("a garden is already called {id}")));
+        }
+        if let [first, second, ..] = g.scarves.iter().filter(|scarf| self.code_only(scarf)).collect::<Vec<_>>().as_slice() {
+            return Err(refused(RefusalKind::Invalid, format!("{id} cannot pick both {first} and {second}: a garden runs one code scarf of rules")));
         }
         Ok(id)
     }
@@ -423,7 +451,7 @@ impl Gardens {
     pub async fn suggest(&self, new: NewGarden, template: TemplateId, why: String, by: &Caller, at: At) -> Answer {
         let kept = self.write(|doc| {
             let garden = self.checked(doc, &new)?;
-            if let Some(code) = new.scarves.iter().find(|scarf| self.book.scarf(scarf).is_some_and(|worn| worn.code_only)) {
+            if let Some(code) = new.scarves.iter().find(|scarf| self.code_only(scarf)) {
                 return Err(refused(RefusalKind::Denied, format!("a suggested garden cannot pick {code}: it is code-only, so only the person picks it")));
             }
             if waiting(doc, &garden)?.is_some() {
@@ -497,8 +525,7 @@ impl Gardens {
     /// The garden whose store `scarf` keeps for a Tendy standing in `g`: the nearest kept garden at
     /// or above `g` that picks it, else Home, which holds every scarf.
     pub fn stores_in(&self, g: &GardenId, scarf: &ScarfId) -> GardenId {
-        let doc = self.doc();
-        let picks = |garden: &GardenId| found(&doc, garden).ok().flatten().is_some_and(|kept| kept.garden.scarves.contains(scarf));
+        let picks = |garden: &GardenId| self.picks(garden).is_ok_and(|picks| picks.contains(scarf));
         self.kept_path(g).into_iter().find(|garden| *garden != HOME && picks(garden)).unwrap_or(HOME)
     }
 
