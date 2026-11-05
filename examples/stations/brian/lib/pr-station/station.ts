@@ -1,4 +1,5 @@
 
+import { mkdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
 import { type ActionProps, type InferActionInput, type StationAgentsFence, type Tend } from "tend";
@@ -37,7 +38,7 @@ import { headChecksOf } from "./head-checks";
 import { prsStatePath, type PrStationSettings } from "../prs-settings";
 import { mailboxFiles, mailboxOf } from "../lanes/mailbox";
 import { leaseBookPath, reviewerPeoplePath } from "../lease-paths";
-import { splitFromPrs } from "./split-migration";
+import { foldRetiredReports, monitorsRebound, splitFromPrs, splitLine, takeOverRetiredLead, withSetterRebound, type SplitFiles } from "./split-migration";
 import { readReviewerPeople, reviewerPeopleText } from "../reviewer-requests";
 import { currentSession, type Mode, type Report } from "./memory";
 import { answeredGone, answeredResting, runningOrUnread } from "../session-gone";
@@ -219,13 +220,15 @@ export const createPrsStation = (side: PrSide, profile: WorkflowProfile, setting
 		warn: (line) => console.warn(`[${side.name}] ${line}`),
 	});
 
+	const splitFiles: SplitFiles = { read: mailboxFiles.read, write: async (path, text) => { await mkdir(dirname(path), { recursive: true, mode: 0o700 }); await writePrsFile(path, text); } };
+	const splitPaths = { from: prsStatePath(environment, "prs"), to: settings.statePath, leaseBook: leaseBookPath(environment), me: settings.me };
 	let store: Store | null = null;
 	let loaded = false;
 	const standingOf = async (): Promise<{ kind: "readable"; store: Store } | { kind: "unreadable"; why: string }> => {
 		store ??= makeStore(tendIoOf(settings, delegation, mailbox, current, { station: side.name, headChecks, now, pause: sleep, githubLine: profile.execution.githubLine, environment, gate, githubRunnerOf, databaseWrites, stationId, workersStationId: profile.state.stationId("workers"), backlogStationId, squashCheckout: () => stationClone(current().tend, "squash"), localRunnerOf: profile.execution.commands, cheapOf: (tend) => profile.models.cheap(profile.execution.commands(tend), stationPrices(tend, stationId)), newId: profile.execution.newId, leadMail, leases, checkoutExists, reply: async (pr, replies) => { await writes.reply({ pr, replies }) } }), side);
 		if (!loaded) {
 			try {
-				await splitFromPrs(side.name, { read: mailboxFiles.read, write: writePrsFile }, { from: prsStatePath(environment, "prs"), to: settings.statePath, leaseBook: leaseBookPath(environment), me: settings.me });
+				console.warn(`[${side.name}] ${splitLine(side.name, await splitFromPrs(side.name, splitFiles, splitPaths))}`);
 				await store.load();
 			}
 			catch (error) { return { kind: "unreadable", why: messageOf(error) }; }
@@ -441,6 +444,14 @@ export const createPrsStation = (side: PrSide, profile: WorkflowProfile, setting
 		await lead.mailTrouble(tend, ctx.sessions, leadClone(tend), body, requestId);
 	};
 
+	/** The old lead's monitors, watches and rules, carried by the split: this station's lead owns them, opened if none stands. */
+	const takeOverFromRetiredLead = (tend: PrsTend, sessions: Activation["ctx"]["sessions"]) => takeOverRetiredLead({
+		files: splitFiles,
+		dir: stateRoot,
+		lead: async () => sessions.find(lead.isLead)?.id ?? (await lead.open(tend, sessions, leadClone(tend))).sessionId,
+		rebindMonitors: (from, to) => monitorStore.mutate((records) => ({ records: monitorsRebound(records, from, to), result: undefined })),
+		rebindSetters: side.name === "fixers" ? (from, to) => leases.mutate((book) => ({ book: withSetterRebound(book, from, to), result: undefined })) : null,
+	});
 	const retirement = createSessionRetirement<PrsTend>({ station: stationId, now, warn: (line) => console.warn(`[${side.name}] ${line}`), roster, commandsOf: (tend) => profile.execution.commands(tend), isLead: (session) => lead.isLead(session) });
 	const ranBy = (standing: Store, sessionId: string) => {
 		const owner = standing.subjectOfSession(sessionId);
@@ -509,6 +520,7 @@ export const createPrsStation = (side: PrSide, profile: WorkflowProfile, setting
 				const opened = await step("opening the store", standingOf());
 				if (opened.kind === "unreadable") return tend.draw(unreadableDraw(opened.why));
 				const standing = opened.store;
+				await step("taking reports queued before the split", foldRetiredReports(side.name, splitFiles, splitPaths, (session, report) => mailbox.file(session, report as Report)).catch((error: unknown) => console.warn(`[${side.name}] reports queued before the split wait: ${messageOf(error)}`)));
 				answerAsTheyArrive(activationOf(tend, ctx));
 				await step("answering GitHub requests", githubAnswerer.answer(tend.requests, githubRunnerOf({ tend: tend as PrsTend, ctx })));
 				await step("advancing babysitting", babysitting.advance({
@@ -527,8 +539,15 @@ export const createPrsStation = (side: PrSide, profile: WorkflowProfile, setting
 				for (const item of babysitting.standing({ tend, ctx }, ctx.sessions)) await step("registering babysitters", quietly(registerBabysitter(roster, item, stationId)));
 				await step("refusing unread requests", quietly(refuseUnread({ tend, ctx }, [...BABYSIT_KINDS, GITHUB_REQUEST], "Pull Requests")));
 				await step("the lead's tick", quietly(lead.tick(tend, ctx.sessions)));
-				await step("the lead's watches", quietly(lead.passWatches(tend, ctx.sessions)));
-				await step("the lead's monitors", quietly(lead.passMonitors(tend, ctx.sessions, standing.listed().map((pr) => pr.gh))));
+				const tookOver = await step("taking over the retired lead's monitors", takeOverFromRetiredLead(tend as PrsTend, ctx.sessions).then((to) => ({ to }), (error: unknown) => {
+					console.warn(`[${side.name}] the retired lead's monitors are not taken over yet, so its watches and monitors wait: ${messageOf(error)}`);
+					return null;
+				}));
+				if (tookOver !== null) {
+					const holders = tookOver.to === null || ctx.sessions.some((session) => session.id === tookOver.to) ? ctx.sessions : [...ctx.sessions, { id: tookOver.to }];
+					await step("the lead's watches", quietly(lead.passWatches(tend, holders)));
+					await step("the lead's monitors", quietly(lead.passMonitors(tend, holders, standing.listed().map((pr) => pr.gh))));
+				}
 				await step("the lead's talk-back", quietly(lead.passTalkBack(tend, ctx.sessions)));
 				await step("the unblock ladder", quietly(standing.climb(askerOf(tend, ctx.sessions))));
 				await step("Brian's reviewer answers", quietly(standing.reviewers.asked().take(askerOf(tend, ctx.sessions), async (to, body, requestId) => { await tend.sessions.send({ id: to, body, delivery: "queue", when: "now", requestId }); }, peopleOf)));
