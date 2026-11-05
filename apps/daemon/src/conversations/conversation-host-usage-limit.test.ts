@@ -1731,6 +1731,20 @@ describe("a usage limit", () => {
       await host.rest(spawned.id, "person")
     }, 20_000)
 
+    test("a landing preview of a seated spawn walks the seat's ladder, not the station's", async () => {
+      const source = plainAgent("fake-a")
+      const { policy, marks } = policyOf([source, plainAgent("fake-b"), plainAgent("fake-c")])
+      marks.push({ program: "fake-a", account: "own", window: "seven_day", until: RESETS })
+      const seated: ConversationPolicy = { ...policy, seatLadderOf: (_stationId, seat) => (seat === "lead" ? "attended" : null) }
+      const { host, writer } = await world({ policy: seated, ...turnedBy(manualTimers({ startsAt: 0, settle: () => {} }), RESET_AT - HOUR) })
+      await writer.write(document => ({ ...document, agents: { ladders: {
+        automated: { stations: ["workers"], rungs: [{ program: "fake-a" }, { program: "fake-b" }], rules: STAYING },
+        attended: { stations: [], rungs: [{ program: "fake-a" }, { program: "fake-c" }], rules: STAYING },
+      } as never } }))
+      expect(host.landing("workers", { program: source })).toMatchObject({ program: "fake-b" })
+      expect(host.landing("workers", { program: source }, "lead")).toMatchObject({ program: "fake-c" })
+    })
+
     test("answers where a spawn would land without starting anything", async () => {
       const { host, writer, source } = await spentWorld(manualTimers({ startsAt: 0, settle: () => {} }))
       expect(host.landing("workers", { program: source })).toEqual({ program: "fake-a" })

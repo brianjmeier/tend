@@ -529,7 +529,7 @@ export type ConversationCustody = {
       keepAlive: boolean
     },
   ): Promise<SpawnAnswer>
-  landing(stationId: string, choice: { program: AgentProgram; model?: AgentModel; thinkingLevel?: string; account?: string }): SessionLanding
+  landing(stationId: string, choice: { program: AgentProgram; model?: AgentModel; thinkingLevel?: string; account?: string }, seat?: string): SessionLanding
   spawnRestingInto(stationId: string, input: RestingConversationSpawnInput): Promise<{ id: string }>
   revive(id: string, options: ProgramAtHand & SessionReviveOptions & { by: StartedBy }): Promise<void>
   rest(id: string, by: TurnStopper): Promise<void>
@@ -2013,6 +2013,13 @@ export const createSessionHost = (options: {
       hostingPort?.seatLadderOf?.(input.stationId, input.seat) ?? null,
     )
 
+  const admittedSeatOf = (stationId: string, seat: string | undefined, byStation: boolean): string | null => {
+    if (seat === undefined) return null
+    if (!byStation) speakably("Only a station's own code spawns a session into a seat.")
+    declaredSeatOf(Object.fromEntries((hostingPort?.seatsOf?.(stationId) ?? []).map((each) => [each.name, each])), stationId, seat)
+    return seat
+  }
+
   const replacedLaunchesReported = new Set<string>()
   const stationChoiceOf = (stationId: string, explicit: AgentOverride, seat: string | null): AgentChoice => {
     const launch = resolveStationLaunch(writer.current(), stationAgents({ stationId, seat }), explicit) ?? speakably(noAgentProgram(stationId))
@@ -2698,7 +2705,8 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     const stationId = input.stationId
     if (withinStationId !== undefined && withinStationId !== stationId) speakably("A station reads only its own station's landing.")
     if (!writer.current().stations.some(station => station.id === stationId)) speakably(`The station "${stationId}" is not on the board.`)
-    const choice = stationChoiceOf(stationId, { program: input.program, model: input.model, effort: input.thinkingLevel, account: input.account }, null)
+    const seat = admittedSeatOf(stationId, input.seat, withinStationId !== undefined)
+    const choice = stationChoiceOf(stationId, { program: input.program, model: input.model, effort: input.thinkingLevel, account: input.account }, seat)
     const program = offeredPrograms(stationId).find((candidate) => candidate.id === choice.program)
     if (program === undefined) speakably(`The station does not offer a program "${input.program}".`)
     return conversationsOr().landing(stationId, {
@@ -2706,7 +2714,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       ...(choice.model === undefined ? {} : { model: choice.model }),
       ...(choice.effort === undefined ? {} : { thinkingLevel: choice.effort }),
       ...(choice.account === undefined ? {} : { account: choice.account }),
-    })
+    }, seat ?? undefined)
   }
 
   const stationModels = async (
@@ -3036,16 +3044,14 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       }
     }
     if (input.kind === "conversation") {
-      const seat = input.conversation.seat
-      if (seat !== undefined && voice.kind === "person") speakably("Only a station's own code spawns a session into a seat.")
-      if (seat !== undefined) declaredSeatOf(Object.fromEntries((hostingPort?.seatsOf?.(stationId) ?? []).map((each) => [each.name, each])), stationId, seat)
+      const seat = admittedSeatOf(stationId, input.conversation.seat, voice.kind !== "person")
       const offered = offeredPrograms(stationId)
       const choice = stationChoiceOf(stationId, {
         program: input.conversation.program,
         model: input.conversation.model,
         effort: input.conversation.thinkingLevel,
         account: input.conversation.account,
-      }, input.conversation.seat ?? null)
+      }, seat)
       const program = offered.find((candidate) => candidate.id === choice.program)
       if (program === undefined) speakably(noAgentProgram(stationId))
       const owner =

@@ -395,7 +395,7 @@ export type AgentChoice = {
 export type SpawnFallbackFrom = { program: string; window: string; resetsAt: string }
 
 /** Where a conversation spawned with this choice would start. */
-export type SessionLandingInput = { stationId: string; program: string; model?: AgentModel; thinkingLevel?: string; account?: string }
+export type SessionLandingInput = { stationId: string; program: string; model?: AgentModel; thinkingLevel?: string; account?: string; seat?: string }
 
 export type SessionLanding = { program: string; model?: AgentModel; thinkingLevel?: string; fallbackFrom?: SpawnFallbackFrom }
 

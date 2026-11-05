@@ -9373,8 +9373,9 @@ export default defineStation({
   })
 })
 
-test("a seat the station cannot resolve behaves as a seatless session of that station, while a spawn into an undeclared seat is still refused", async () => {
-  const { stationsRoot, host, sessions } = await openWorld()
+test("a seat the station cannot resolve behaves as a seatless session of that station, while a spawn into an undeclared seat is still refused and a landing preview carries its seat", async () => {
+  const { stationsRoot, host, sessions, writer } = await openWorld()
+  await writer.write((document) => ({ ...document, agents: { ladders: { attended: { stations: [], rungs: [{ program: "pi" }], rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [] } } } } }))
   const crew = (body: string) => `
 import { defineStation, local, type Terminal } from "tend"
 import { pi } from "tend/agents"
@@ -9388,18 +9389,25 @@ export default defineStation({
   agents: { programs: ["pi", "codex"], seats: { lead: { fence: { programs: ["pi"] }, ladder: "attended" } } },
   actions: {
     captain: { description: "Seat a captain", input: {}, run: (tend) => tend.sessions.spawn({ displayName: "Captain", conversation: { keepAlive: false, seat: "captain" } }) },
+    preview: { description: "Preview a lead", input: {}, run: (tend) => tend.sessions.landing({ stationId: "crew", program: "pi", seat: "lead" }) },
   },
 })
 `
   await writeStationDirectory(stationsRoot, "crew", crew(""))
   await host.tick()
-  sessions.wireConversations({ spawnInto: async () => ({ id: "conv-1" }) } as never)
+  const landings: unknown[] = []
+  sessions.wireConversations({
+    spawnInto: async () => ({ id: "conv-1" }),
+    landing: (_stationId: string, choice: { program: { id: string } }, seat?: string) => { landings.push({ program: choice.program.id, seat }); return { program: choice.program.id } },
+  } as never)
 
   expect(host.fenceOf("crew", "lead")).toEqual({ programs: ["pi"] })
   expect(host.seatLadderOf("crew", "lead")).toBe("attended")
   expect(host.fenceOf("crew", "captain")).toMatchObject({ programs: ["pi", "codex"] })
   expect(host.seatLadderOf("crew", "captain")).toBeNull()
   await expect(host.invokeAction("crew", "captain", {})).rejects.toThrow(/declares no seat "captain"/)
+  expect(await host.invokeAction("crew", "preview", {})).toEqual({ program: "pi" })
+  expect(landings).toEqual([{ program: "pi", seat: "lead" }])
 
   await writeStationDirectory(stationsRoot, "broken", crew(`throw new Error("broken failed to load")`).replace('id: "crew"', 'id: "broken"'))
   await host.tick()

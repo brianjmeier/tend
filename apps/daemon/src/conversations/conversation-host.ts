@@ -1090,7 +1090,7 @@ export type ConversationHost = {
     stationId: string,
     input: ConversationSpawnInput,
   ): Promise<SpawnAnswer>
-  landing(stationId: string, choice: Pick<ConversationSpawnInput, "program" | "model" | "thinkingLevel" | "account">): SessionLanding
+  landing(stationId: string, choice: Pick<ConversationSpawnInput, "program" | "model" | "thinkingLevel" | "account">, seat?: string): SessionLanding
   spawnRestingInto(
     stationId: string,
     input: RestingConversationSpawnInput,
@@ -5272,8 +5272,8 @@ export const createConversationHost = (options: {
   const fallbackAnswerOf = (from: ConversationLeftFrom): SpawnFallbackFrom =>
     ({ program: from.choice.program, window: from.window, resetsAt: from.resetsAt })
 
-  const landing = (stationId: string, choice: LandingChoice): SessionLanding => {
-    const landed = choiceLandingOf(stationId, choice, undefined)
+  const landing = (stationId: string, choice: LandingChoice, seat?: string): SessionLanding => {
+    const landed = choiceLandingOf(stationId, choice, seat)
     const left = landed.routed?.leftFrom
     return {
       program: landed.choice.program.id,
