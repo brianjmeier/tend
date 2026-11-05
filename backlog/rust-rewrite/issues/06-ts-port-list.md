@@ -1,5 +1,110 @@
 # TS port list since 2026-10-27
 
+## 2026-11-05 · TS changes since a9ef165992
+
+Every TS change on origin/main after the last list (a9ef165992, 2026-11-04), checked against the Rust tree under `dioxus/` at origin/main ffb21a7786 (2026-11-05). Sources: the 64 non-release commits outside `dioxus/`, `backlog/` and `design/`, listed with `git log a9ef165992..origin/main` so no out-of-order date drops one, and the 12 Upkeep cases opened or landed since (R-471, R-472, R-481 to R-490). Each was judged from its diff and the Rust code. Related commits share one row. Three more rows come from the wire drift: `wire_gen` fails with "src/gen drifted from the TS wire in {"board.rs", "types.rs"}".
+
+| Status | Rows | Commits |
+|---|---|---|
+| missing | 9 | 15 |
+| present | 9 | 16 |
+| moot | 13 | 33 |
+| station-only | 1 | 0 |
+| total | 32 | 64 |
+
+The three wire rows reuse shas counted in other rows (be2084a9d9, 6de32eede0) or in the 2026-11-04 list (f9c91669d6, 860caacd5c), so they add rows but no commits. R-489 has no row: the keeper dismissed it as working as designed.
+
+**Daemon:** three missing rows touch `crates/tend-daemon`: the wire regeneration (`seat: None` at four call sites and three daemon tests), declared MCP servers (`sessions.rs` `plan()`), and the commits-only first line if it is its own scarf (every scarf is listed in `crates/tend-daemon/src/catalog.rs`). Run them one after another. The wire regeneration goes first, since the Rust build breaks once `seat` is in the gen.
+
+**Corrections to the 2026-11-04 list:**
+- The Lander moved into `dioxus/scarves/plan/src/lander.rs` (a4440b29bf); rows below that cite `scarves/lander/src/lib.rs` point at a deleted file.
+- R-467's row says compaction runs at turn end. Rust runs it once the session rests (`crates/tend-turns/src/conversation.rs:730-748`), which is what TS's f1bbe45e13 changed to.
+- Upkeep records R-481 as landed in f093c51983. That commit is a one-line caveman skill edit carrying the same trailer; R-481's change is de8cf9418f.
+
+### Missing, grouped by Rust owner
+
+#### crates/tend-wire (3). Touches crates/tend-daemon: yes
+
+One regeneration (`bun write-gen.ts src/gen` in `dioxus/crates/tend-wire`) covers all three. Only `seat` breaks the build: after regenerating, `cargo check --workspace --all-targets` fails with `error[E0063]: missing field 'seat' in initializer of 'SessionsSpawnInputConversation'` at 9 sites. The other additions compile unchanged, as nothing in Rust builds those structs by literal.
+
+| TS sha / case | What it fixes | Where it belongs in Rust | Test it needs |
+|---|---|---|---|
+| be2084a9d9 (wire: `seat`) | The spawn wire gains an optional `seat` on `SessionsSpawnInputConversation` and `SessionsSpawnInputResting`. | Regenerate, then name `seat: None` at crates/tend-daemon/src/lib.rs:2268, :2353, :2633, crates/tend-daemon/src/sessions.rs:1147, crates/tend-daemon/tests/survives.rs:163, accounts.rs:67, far_end.rs:59, crates/tend-app/src/desktop/live.rs:281 and tests/acceptance/src/steps.rs:110. Seats are moot as behaviour (row below), so the daemon's spawn refuses a named seat in words instead of dropping it. | `wire_gen` passes; a `sessions.spawn` naming a seat is refused, saying a scarf's fence and ladder come from Home's ladders |
+| 6de32eede0 (wire: `mcpServers`) | `agents.configure`'s input and the `AgentPolicyHost` answer gain `mcpServers` (`McpServerInput`, `McpServer`). | Regenerate only. The Rust daemon serves no `agents.configure`; the behaviour is the declared-servers row below | `wire_gen` passes |
+| f9c91669d6 (R-476), 860caacd5c (R-474) (wire: `place`, `overlaps`) | Board shapes gain `place` (`BoardPlace`: below or right, with a gap) and a patch's answer gains `overlaps` (`BoardOverlap`, `BoardCover`). | Regenerate only. Both behaviours are moot in the 2026-11-04 list (rebuild-boards: a fitted grid, no shapes) | `wire_gen` passes |
+
+#### crates/tend-settings + crates/tend-programs + adapters (1). Touches crates/tend-daemon: yes
+
+| TS sha / case | What it fixes | Where it belongs in Rust | Test it needs |
+|---|---|---|---|
+| 6de32eede0, b4a4aa5986 (R-471, R-472 open: Upkeep's review of PR #551) | A machine declares extra MCP servers once (a remote `{url}` or a stdio `{command, args}`), and every program launches with them beside Tend's own. The name `tend`, or a name also listed as proxied, is refused. | A `mcp.servers` setting beside `proxied.servers` (dioxus/tools/proxied/src/lib.rs:30) with the one-name-not-both check; a declared-servers field on `LaunchPlan` (dioxus/crates/tend-programs/src/lib.rs:91) filled by the daemon's `plan()` (dioxus/crates/tend-daemon/src/sessions.rs:644-654); each adapter renders it (claude-code `--mcp-config`, adapters/claude-code/src/launch.rs:80; codex `-c mcp_servers.*`, adapters/codex/src/launch.rs:69; opencode, adapters/opencode/src/launch.rs:124; pi, adapters/pi/src/launch.rs:118). Today only Claude Code gets the person's own user servers (adapters/claude-code/src/lib.rs:56-75). The ADR `docs/adr/2026-11-04-tend-holds-proxied-mcp-tokens-per-machine.md:51` keeps this apart from proxying | A declared remote and a declared stdio server reach every adapter's launch beside `tend`; writing a server named `tend`, or one already in `proxied.servers` (either order), is refused naming it |
+
+#### scarves/fixer (+ tools/pr, scarves/safety-gate) (1). Touches crates/tend-daemon: yes if the first line is its own scarf, no if it is a mode of the Fixer
+
+| TS sha / case | What it fixes | Where it belongs in Rust | Test it needs |
+|---|---|---|---|
+| 1fd7184038, 6d1695a3d2, 82e3f69697, fb70e35cb3, 810fa101fc · **open, for Brian: never ruled for Rust; the Fixer pushes itself today, and the Reviewer's self-review may already cover what the ADR wanted** | A cheap first-line fixer may only commit and file `committed` or `escalate`. Safety refuses every push and GitHub write from it and from the sessions it starts: `git push`, a script that pushes, `gh api` writes, GraphQL mutations, `gh pr merge`, `update-branch`. | scarves/fixer: the Fixer picks `push` and `pr.reply` (dioxus/scarves/fixer/src/lib.rs:16,21), and `pr.report_fix` takes only pushed, ready, blocked, question, nothing and failed (dioxus/tools/pr/src/report.rs:60). Needs a first-line Fixer without push, replies or GitHub writes, two report outcomes, and a gate rule refusing shell pushes and `gh` writes from it and its helpers. Today a plain shell `git push` goes to the reviewer; the starter rules refuse only force pushes | A first-line Fixer cannot call `push`; its shell `git push`, a `python3 -c` push and `gh api -X POST` are refused, and so are its helper's; filing `committed` is taken and `pushed` refused |
+
+#### scarves/plan (2). Touches crates/tend-daemon: no
+
+| TS sha / case | What it fixes | Where it belongs in Rust | Test it needs |
+|---|---|---|---|
+| 82fd456a6a, 4fd57eabee, b4a8020467 · **open with the row above** | A fresh second pass reads the first line's commit in the same clone and takes over if it is not good. The station pushes exactly the filed commit, leased to the head the first line worked on, and posts the second pass's thread replies only once that push lands. The round's words reach the second pass; a second pass that files nothing resets the clone. | scarves/plan (Lander, + tools/pr): the Lander hands each owed set once to the Fixer (dioxus/scarves/plan/src/lander.rs:240), which pushes and replies itself (dioxus/tools/pr/src/brief.rs:50-53). Needs a second-pass hand-off on `committed`, a push the Lander makes through `Cx::push` with a lease, and replies kept until that push answers | `committed` hands the second pass once; its filing makes the Lander push that commit with a lease; replies post only after the push answers, and none when it is refused or the PR is held |
+| 9d3d6f97f9, 17abae6e1d (R-488) · **open: may the trigger start work while the column's Auto is off? In TS Brian ruled "start without asking"** | Follow-ups gather on one ticket the plan holds, which builds once 10 are queued or after 24 hours with none added, never more than 30; a follow-up no longer starts on its own. 17abae6e1d only moves the queued check into the store. | scarves/plan (+ tools/plan): Rust batches small tickets per project only by joining a holder already running (dioxus/tools/plan/src/ledger.rs:126-135,517-561; `BATCH` 5 at dioxus/tools/plan/src/lib.rs:58). Nothing starts a batch by size or quiet time | Nine queued follow-ups of one project start nothing and a tenth starts one batch holder; three start one after 24 hours with none added; a batch never passes the cap |
+
+#### tools/pr (1). Touches crates/tend-daemon: no
+
+| TS sha / case | What it fixes | Where it belongs in Rust | Test it needs |
+|---|---|---|---|
+| 06264d13f4, ae953e4e96 (R-484) | When merge rules draft or ready a PR, or its rules change, Tend posts one plain PR comment naming each unmet rule, what it waits on, who set it and when, and what releases it. No status or banner; auto-merge changes post nothing. | tools/pr: `rules::lifecycle` writes only draft, ready and auto-merge (dioxus/tools/pr/src/rules.rs:242-266), and its header says nothing about rules reaches GitHub but those (rules.rs:3-4, from R-464), which changes too. Post once with the marker `pr.progress` uses | A keep that drafts posts one comment naming the unmet rule, its setter and its release, and a second keep posts nothing; ready again posts one; auto-merge on or off posts nothing; a failed post leaves the draft |
+
+#### adapters/pi + crates/tend-sessions (1). Touches crates/tend-daemon: no
+
+| TS sha / case | What it fixes | Where it belongs in Rust | Test it needs |
+|---|---|---|---|
+| de8cf9418f (R-481) | A temporary provider error (a gateway's "No fallback model group" 404, a network drop, 429, 5xx) is retried, then moved to a fallback route, and every failure reaches the supervisor, a second one after a resume included. | Retry and move exist (crates/tend-models/src/retry.rs:31-46; routing.rs:228-232). Two gaps: Pi's `refusal_of` reads only 401, 429 and the content filter (dioxus/adapters/pi/src/translate.rs:80-93), so 5xx, drops and the gateway 404 are never retried; and nothing tells a planter its helper failed, though tend-sessions keeps `parent` (crates/tend-sessions/src/lib.rs:467). TS's `fallbacks` setting is personal config; ladder rungs do that job | A Pi "503 …", a dropped connection and "404 No fallback model group" each read as a server error and are asked again; a helper whose retries run out leaves its planter one notice naming the failure, and a second failure after a resume leaves another |
+
+### Station-only (1 row)
+
+| TS sha / case | What it does | Station |
+|---|---|---|
+| R-490 (open, no commit) | stack-babysit still imports the old PRs station from `contexts/prs`, which the split removed. | ai-sharing `contexts/stack-babysit` (TS only) |
+
+### Moot (13 rows)
+
+| TS sha / case | What it does | Ruling or design that removed it |
+|---|---|---|
+| 656b2e51a0 | Deletes the outdated PR Babysitters and PR Reviewers example stations. | drop-templates (port-rebuild.md); ports/prs.md decision 10 |
+| 45c7c211ee | Each side spawns its own lead into a lead seat on the setup's lead ladder. | dec-leads (port-rebuild.md "Already decided") |
+| fb40ef458f | Each station page shows its own switch and lead; the reviewer rule stays on Fixers. | dec-views, dec-leads, dec-rail (the rail is a setting per column) |
+| e85938d4a0, 7477ae2376, 35ef50dc81, 6cfaedbb3c, cfcf982715, aefdd8c295 | The old `prs` state is copied into Fixers and Reviewers once; the retiring station hands its sessions on, archives the old lead and forwards the old verbs. | Rust has no prs station or TS station state (dec-prs; rebuild-core, port-rebuild.md §4; F5 "Start fresh") |
+| 00e3642152, ca8ee25e6c, 1739fdf2a1 | The PR view's import graph stays free of `tend` values and node builtins. | dec-views: no authored React station views in Rust |
+| 14a6abb822, 797efccd5e, 3a5f7c3861 | TS station code and tests fit the split after a rebase (`actions.fixers.fix`, talk-back, merge-rule note wording). | Renames of TS station actions; the Rust split is scarves (issues/03:118, a Fixer scarf the Lander hands owed sets to). The notes themselves are R-484 above |
+| 7a0f523072, c85e50216c, 27f661fc2e, 8dc8bf539d (R-483) | A lead's fix with words counts as Brian's ask only when Safety finds his words, keeps his quote into the second pass, and the caller hears how the round ended. | dec-leads. In Rust Fix these is the person's press only (dioxus/scarves/plan/src/lander.rs:193-196); agents message the Fixer plainly (ports/prs.md decision 7). The rebase-only brief runs only when a conflict is owed (dioxus/tools/pr/src/brief.rs:39-43,62) |
+| 75a4fc3263 | The renderer's test frames never load a real localhost page. | TS test infra; Rust tests run on injected worlds (modules.md "Integrated and fast tests") |
+| be2084a9d9, 5ee0d2a1ca, 9cb32fb745, 4e394a47b2, e39090fee3, 71f817204b, 1803f77660 | A station may declare seats, each with its own fence and ladder; only a station's own spawn names one, and an unresolvable seat falls back to the station's. | rebuild-core (port-rebuild.md §4: ladders in Home settings, each naming the scarves it serves). A Rust scarf is already its own kind with its own fence and ladder (dioxus/crates/tend-models/src/models.rs:26,161). 03:149 parks seats until a garden needs one. The wire field is the wire row above |
+| 52c0ef8504, d34a8a8d3d, 80953196ce | A station view's sheet scans only the lib modules its view reaches, in captured builds too. | dec-views (D19): the app draws catalog regions from its one compiled sheet (dioxus/crates/tend-app/tailwind.css) |
+| ebead82601 (R-360) | Every Bun main-thread hold over 50 ms is named and request families wait on it; skill folders are checked once per launch. | No single main thread in the tokio daemon (as R-312, R-329); Rust writes a launch's skills once from the plan and never reads them back (dioxus/adapters/claude-code/src/lib.rs:49) |
+| f093c51983 | Brian's caveman skill names `rolling-slices`. | Personal setup config (no personal config in core) |
+| 6e7d547349 | Declares the Caras MCP server in Brian's agent-policy.json and adds a caras-export board skill. | Personal setup config (no personal config in core); R-489 dismissed the "Caras missing" report the same way |
+
+### Present (9 rows)
+
+| TS sha / case | What it does | Rust evidence |
+|---|---|---|
+| d64e3d4404, e576099d35, a756f0341e, 9c4e87b1b1, 5f9c7fa93f, 4e5baef8b6, 3d99b2f1f9 | One PR engine split into a Fixers side (Brian's PRs) and a Reviewers side (everyone else's), each with its own lanes and actions; the ADR, glossary and docs describe it. | dioxus/scarves/fixer/src/lib.rs:1-4 and dioxus/scarves/reviewer/src/lib.rs:1-3, handed to separate roles (dioxus/tools/pr/src/brief.rs:11-16; dioxus/scarves/plan/src/lander.rs:221,240). 5f9c7fa93f's lease wording is moot (drop-leases) |
+| b9630f07f0 | One GitHub read serves both sides. | One GitHub code Tendy in Home reads and places PRs (dioxus/scarves/github/src/lib.rs:1-6) on one shared budget and cache (dioxus/tools/github/src/lib.rs:1-3) |
+| 74332e605e, 8422acc2b4 | A new first-line fixer launches on the setup's model and effort and a woken one keeps its own; a review's model is asked per PR. | Setup picks the ladder serving each scarf, a rung carries model and effort (dioxus/crates/tend-models/src/routing.rs:22-31; models.rs:485), and a pin keeps a session on its ladder (models.rs:434). No side ever chose per PR |
+| 8c10c28eeb | The station's push runs no hook, fsmonitor, ssh command or push URL from the agent's clone, and refuses a commit off the head. | The one push path pins hooks, fsmonitor, ssh command, signing and credential helper (dioxus/adapters/git/src/lib.rs:89-112), pushes to the remote Tend recorded (:547-551), and only fast-forwards without a lease (dioxus/tools/push/src/lib.rs:22-24) |
+| 2db621ed61 | Bare buttons start with no browser chrome. | dioxus/crates/tend-app/tailwind.css:4 imports the whole of Tailwind, whose preflight resets buttons |
+| 94ab872d8d | A seventh scarf colour, berry. | The commit edits Rust too: dioxus/crates/tend-app/src/face/mod.rs:27,43,66,80 (`Edition::Berry`) |
+| f1bbe45e13 (R-482) | `sessions.compact` is kept across a move, switch or restart and runs once the session rests; its note goes before held mail and a second ask replaces it; Workers drops compactMe. | dioxus/crates/tend-turns/src/conversation.rs:143 (`Kept.compact`), :730-748 (runs only when nothing runs, switches or compacts), :752-766 (note first, replaced on a second ask) |
+| 097749d820 (R-487) | Ogidoc board pages take their colours from the theme. | dioxus/tools/ogidoc/src/page.rs:17-19 (light and dark tokens); the page frame sets `color-scheme: light dark` (dioxus/crates/tend-app/src/catalog/page.rs:24-26) |
+| 12fa91e458 (R-485, R-486) | A supervisor's read of a Worker shows each tool call's input and output, the mail it got, and only what is new. | `peers.transcript` with an older/newer cursor (dioxus/tools/session/src/lib.rs:327-343); tool parts carry input and output (dioxus/crates/tend-wire/src/transcript.rs:30-47); mail rows name their sender (dioxus/crates/tend-turns/src/conversation.rs:838-886); a planter reads its helpers (dioxus/crates/tend-daemon/src/own.rs:87-99) |
+
+## 2026-11-04 · TS changes since 2026-10-27
+
+
 Every TS change on origin/main since the rewrite began, checked against the Rust/Dioxus tree under `dioxus/` at origin/main fb2c504072 (2026-11-04). Sources: 291 items, made of the non-release commits outside `dioxus/`, `backlog/` and `design/` (53 `chore(release)` bumps skipped) plus 9 landed Upkeep cases queued since 2026-10-27 whose commit is dated just before it; 218 landed Upkeep cases are merged into their commits (case id beside the sha). Each was judged from its diff and the Rust code, not its subject. Related commits share one row.
 
 The commit list walks every commit and filters by committer date. A plain `git log --since` stops at the first older commit, because the dates on main are not in order, and it misses 28 commits from 2026-10-27.
@@ -14,9 +119,9 @@ The commit list walks every commit and filters by committer date. A plain `git l
 
 **Daemon:** only 2 missing rows touch `crates/tend-daemon`: self-compaction (R-467, under tools/session) and the MCP server proxy (R-470, under crates/tend-serve). Only one agent at a time may edit the daemon, so run these two one after the other. Every other group can run in parallel.
 
-## Missing, grouped by Rust owner
+### Missing, grouped by Rust owner
 
-### tools/pr (7). Touches crates/tend-daemon: no
+#### tools/pr (7). Touches crates/tend-daemon: no
 
 | TS sha / case | What it fixes | Where it belongs in Rust | Test it needs |
 |---|---|---|---|
@@ -28,7 +133,7 @@ The commit list walks every commit and filters by committer date. A plain `git l
 | 581a0e2bda (R-464) · **ported 92715f5a2f** | Merge rules stay inside Tend: no tend/merge-rules status or body banner on GitHub, and an unmet rule holds the PR on draft. | tools/pr: dioxus/tools/pr/src/rules.rs:1-9 still writes the banner and the commit status; remove both and keep draft as the hold | Keeping an unmet rule writes no status and no banner and leaves the PR draft; once met the PR is marked ready |
 | db162147c4 (R-473) · **bot-pause latch ported df0da96645; the mute is moot: Rust has no mute (neither port-rebuild.md nor ports/prs.md carries one, and the lead who set it is gone)** | A mute and the bot-round pause hold across head moves until Brian lifts them. | tools/pr (+ scarves/lander): No mute in Rust; tools/pr locks are gates per check or file (dioxus/tools/pr/src/locks.rs:1); add a person's mute kept per PR, not per head | A muted PR hands nothing after a new head; Unmute lifts it; only Fix these clears the bot pause |
 
-### scarves/lander (5). Touches crates/tend-daemon: no
+#### scarves/lander (5). Touches crates/tend-daemon: no
 
 | TS sha / case | What it fixes | Where it belongs in Rust | Test it needs |
 |---|---|---|---|
@@ -38,7 +143,7 @@ The commit list walks every commit and filters by committer date. A plain `git l
 | 0712637ce8 (R-449) · **present: a garden binds one holder per role (tend-gardens `Resolved::Reached` mails the live holder), so every round on a PR reaches the same session and a new one starts only when it is gone. Ending them at merge waits on "Merged work ending at once" in 04; the Fixer scarf (03) changes which role takes fixes** | A PR keeps one author Worker and one reviewer across rounds instead of a new session each round. | scarves/lander: The Lander hands every round to the Builder and Reviewer roles afresh (dioxus/scarves/lander/src/lib.rs:90-103); later rounds should go to the session it stored for the PR | A second fix round on the same PR reaches the session that took the first; a second review round reaches the same reviewer |
 | 468bf97f7d (R-458) · **ported df0da96645** | A fixer stops after 3 rounds in a row that only answer review bots, until the person presses Fix these. | scarves/lander (+ tools/pr owed): Lander hands every owed set to the Builder (dioxus/scarves/lander/src/lib.rs:98); count bot-only rounds in its store and hold at the limit | Three bot-only rounds then a fourth bot finding hands nothing; a person's comment, failing CI or a conflict still hands the fix |
 
-### crates/tend-app (3). Touches crates/tend-daemon: no
+#### crates/tend-app (3). Touches crates/tend-daemon: no
 
 | TS sha / case | What it fixes | Where it belongs in Rust | Test it needs |
 |---|---|---|---|
@@ -46,7 +151,7 @@ The commit list walks every commit and filters by committer date. A plain `git l
 | 650eae4b66 (R-250) · **crates/tend-app part ported 5c566db2ff; wire half ported 023a2ae651: `Ask.field` (`Choice`, `Secret { signIn }`, `SignIn { url }`) reaches the app's fields; a page that is not an absolute https address is refused at raise and draws no link; a secret answer is held in memory only until it is sent, redacted in the state document and in what is answered back. Open: a secret sent to a session asker still travels as words in its conversation (logged in 02)** | A secret ask that names a sign-in page shows an "Open sign-in page" link next to its field, and a failed auto-open is not final. | crates/tend-app (+ crates/tend-wire if the ask lacks a url beside a secret): dioxus/crates/tend-app/src/catalog/ask.rs:26 (`Field` is Secret or SignIn, never both) | a secret ask carrying a sign-in url renders both the secret field and the link |
 | eebe895740 (R-405) · **ported 31159a87c9: the claude, codex and pi adapters carry the provider's first clause on `Spent`; tend-sessions writes one System note per refused turn after it decides (`moved to <route>` or `held, free again at <time>`), its `usageLimit` detail a C2 shape (`UsageLimitNote`) the app draws on the person's clock** | A usage limit names the account, the provider's reason and what Tend did next ("held until 11:20" / "moved to …") in the conversation | crates/tend-app: dioxus/crates/tend-app conversation header + crates/tend-turns switch note (today only Settings › Accounts shows "frees at", catalog/settings/accounts.rs:66) | A spent turn that moves shows the account, the provider's first clause and "moved to <route>"; one that holds shows "held until <time>" |
 
-### tools/tickets (3). Touches crates/tend-daemon: no
+#### tools/tickets (3). Touches crates/tend-daemon: no
 
 | TS sha / case | What it fixes | Where it belongs in Rust | Test it needs |
 |---|---|---|---|
@@ -54,107 +159,107 @@ The commit list walks every commit and filters by committer date. A plain `git l
 | 70bcda6089 (R-408) · **ported 89f7ccf1f6; the quick-win half is moot: Rust has no quick-win skip of Spec, every ticket enters at its first step. Open: the generation comes from the filer's follows (02)** | A follow-up of a follow-up waits for the person's spec; only first-generation quick wins build at once | tools/tickets: tools/tickets filing carries filedAs (PR + generation) and scarves/plan routes generation ≥2 to the Spec column | A follow-up filed from a PR whose ticket was itself a follow-up lands unbuilt in Spec with the row saying why; a first-generation quick win starts a build |
 | 49bca7bdfe (R-479) · **ported 89f7ccf1f6** | A squashed (Duplicate) ticket's builder carries its work to the ticket it went into. | tools/tickets (+ scarves/plan): tools/tickets reads no duplicate relation (dioxus/tools/tickets/src/linear.rs); the plan scarf should move the holder to the target ticket | A ticket marked duplicate of another moves its running holder to the target, mails it once, and a report naming either lands on the target |
 
-### crates/tend-sessions (2). Touches crates/tend-daemon: no
+#### crates/tend-sessions (2). Touches crates/tend-daemon: no
 
 | TS sha / case | What it fixes | Where it belongs in Rust | Test it needs |
 |---|---|---|---|
 | 63280dbce1 (R-224) · **ported 9fe799c6bf: a limit's move notifies the program it lands on that it owns the work and asks it to carry the cut-off turn on; a move back up notifies it plainly and starts no turn. Rust has no warning before a limit, so it always says "hit", never "nearly reached"** | The program a usage limit moved the conversation to is told it owns the work now, and the program it returns to is told plainly that the conversation moved back. | crates/tend-sessions + crates/tend-turns: Rust has the ladder walk (crates/tend-models/src/routing.rs:215) and the landing record (crates/tend-wire/src/next/landing.rs) but no notice to the new program on a route change; add one through the conversation notice (crates/tend-turns/src/conversation.rs:676) when the route moves | a route switch for Spent leaves a notice on the new program's next turn saying it owns the work and the limit is not its own; the move back says the conversation moved to it |
 | f31be4518d · **ported 9fe799c6bf: `s-` and eight characters or more, in `Roster::find`/`ambiguous` and tend-sessions' resolve over live and ended sessions. A miss already names the closest ids by shared head (`closest`, three at most), so that half needed nothing** | A session id prefix (sess- + 8 hex) reaches its session, two matches are refused naming both, and a miss names the closest sessions | crates/tend-sessions: dioxus/crates/tend-sessions/src/lib.rs:397 resolves only an exact id or callsign | A unique 8-hex prefix resolves; a shared one refuses naming both; an unknown id names the ids sharing its longest prefix |
 
-### scarves/builder (2). Touches crates/tend-daemon: no
+#### scarves/builder (2). Touches crates/tend-daemon: no
 
 | TS sha / case | What it fixes | Where it belongs in Rust | Test it needs |
 |---|---|---|---|
 | 3b0b8fe67b (R-450) · **ported 624c60a1dd in scarves/plan, not scarves/builder: the Builder is an agent scarf and only a code Tendy runs rules, so the plan, which starts it, reads its rest; the flag is an ask to the person, as there are no leads. Its checkout is read through the repository port (`Cx::checkout`, P6's runner), never plain git in the worktree. Open: a Builder the Lander starts for a fix round is not read (scarves/lander was outside this run)** | A Worker resting with work outside a PR (uncommitted files, unpushed commits, a branch with no PR) is woken once, then flagged. | scarves/builder: The Builder scarf's rule on a rest event: read its worktree once per rest, wake once, then ask the person | A Builder resting with an unpushed commit is woken once; resting again with it raises one ask; clearing the work withdraws it |
 | b03e2bd795,c632b7dd12 (R-480) · **tool and design ported (T19 `tools/ogidoc`, `design/system/16-ogidoc.html`); the Builder's picks wait on the daemon listing `tool_ogidoc::toolset()` in `crates/tend-daemon/src/catalog.rs`. The Builder's own monitor follows the server by polling `/api/state` (no event stream through `World::http`); the person's turn is an ask, the other moves are said to the Builder (no press verb on an agent's board yet); in-place page edits are not read back (pages are scriptless)** | A Worker runs Ogidoc on its own board and takes the agent's turns itself; Finish takes that Worker. | scarves/builder (+ tools/board): No Ogidoc in Rust; the Builder scarf would start ogidoc with --agent-cmd and draw its plan on the agent's own board through tools/board | A Builder's ogidoc start draws the plan on its own board; a waiting turn reaches the Builder as one message and its reply commits the turn; a second reply is refused |
 
-### scarves/plan (2). Touches crates/tend-daemon: no
+#### scarves/plan (2). Touches crates/tend-daemon: no
 
 | TS sha / case | What it fixes | Where it belongs in Rust | Test it needs |
 |---|---|---|---|
 | 5321c149d7 · **Open: needs Brian's ruling on who may end a session. Cx::end is the starter's alone (For Brian, 'Merged work ending at once'), so the plan's code Tendy cannot end a spec-writer the person started; a closed ticket's holder is now told once to stop (R-479)** | A spec conversation whose ticket is specced, done or gone leaves the board (filing opens no session: present, tools/tickets files only) | scarves/plan: scarves/plan rule ending the spec-writer session (ties to 03 "Merged work ends at once", Cx::end only for the starter) | A spec-writer session resting while its ticket reads specced/done/missing ends on the next tick; one mid-turn is left |
 | 1639827c7f (R-453) · **ported 89f7ccf1f6; batched by project, one PR per batch. Open: who may join a batch (02)** | Small tickets queue to one batch Worker and one PR, one commit per ticket. | scarves/plan (+ tools/tickets): The plan scarf starts one holder per ticket (dioxus/scarves/plan/src/lib.rs); add a batch queue per project and repository | Three small tickets on one repository reach one builder and one PR naming all three; a batch with an open PR takes no more |
 
-### tools/github (2). Touches crates/tend-daemon: no
+#### tools/github (2). Touches crates/tend-daemon: no
 
 | TS sha / case | What it fixes | Where it belongs in Rust | Test it needs |
 |---|---|---|---|
 | 543e3ecdff (R-354) · **tools/github part ported 2fa46d798c (Client::rest_write and graphql_write, Again::Safe or Again::Unless); reads were already one light list plus a detail read on change. Open: tools/pr adopts it for the draft/ready and auto-merge writes in rules::written and verbs.rs, and for comments, reviews and replies with a landed check** | GitHub writes that time out are retried when safe or checked before being sent again, and reads are batched. | tools/github, tools/pr: tools/github client.rs (Fault::Timeout at :42 has no retry) and tools/pr verbs.rs | A tools/pr test with a fake GitHub that times out a comment post that landed: the verb checks and does not post twice; an idempotent write is retried |
 | 3a59ec46ae (R-466) · **ported 2fa46d798c, 231aa01af5** | Hand-dispatched CI on stacked PRs counts, since GitHub's rollup leaves workflow_dispatch runs out. | tools/github: facts read only statusCheckRollup (dioxus/tools/github/src/facts.rs:32); add REST check-runs for a non-main base, latest per name | A stacked PR whose dispatched required-ci failed reads failing though the rollup says passing |
 
-### adapters/pi (1). Touches crates/tend-daemon: no
+#### adapters/pi (1). Touches crates/tend-daemon: no
 
 | TS sha / case | What it fixes | Where it belongs in Rust | Test it needs |
 |---|---|---|---|
 | f146f7ca76 (R-340) · **moot: Rust registers Tend's MCP server with `exposure: "direct"` (dioxus/adapters/pi/src/launch.rs:118), so Tend's tools reach the model as `mcp__tend__*` tools, as its guidance says (launch.rs:71); nothing sits behind codemode, and naming codemode would send the agent the wrong way** | Pi's presence tells the agent that Tend's tools sit behind the codemode tool, not tool_code. | adapters/pi: adapters/pi launch presence (dioxus/adapters/pi/src/launch.rs) | A Pi launch test asserting the presence text names `codemode` and `describeNamespace("tend")` |
 
-### crates/tend-asks (1). Touches crates/tend-daemon: no
+#### crates/tend-asks (1). Touches crates/tend-daemon: no
 
 | TS sha / case | What it fixes | Where it belongs in Rust | Test it needs |
 |---|---|---|---|
 | 3ca18c1928 (R-431) · **present, which this list missed: 6d2e37037e (2026-11-02) names the asker's open asks in Tend's words after the person's (dioxus/crates/tend-daemon/src/asks.rs:112, `Asks::open_asks_line`, test `the_persons_words_to_a_session_name_each_open_ask_it_raised_so_it_can_withdraw_one_they_answer`). Open: the overview half, each asker's state on Home's asks, belongs to the app's asks region and its design board** | When the person's words reach a session holding open asks it raised, Tend names each ask so the asker can close it, and the overview shows each asker's state. | crates/tend-asks (+ crates/tend-turns for the line): tend-asks: on a PersonSaid turn event for an asker with open asks, add one line naming each ask id and how to withdraw it | A person's message to a session with an open ask delivers one Tend line naming that ask's id; a session with none gets no line |
 
-### crates/tend-gate (1). Touches crates/tend-daemon: no
+#### crates/tend-gate (1). Touches crates/tend-daemon: no
 
 | TS sha / case | What it fixes | Where it belongs in Rust | Test it needs |
 |---|---|---|---|
 | 62ff6ecc98 (R-452) · **ported 715f14b63c: reads are Tend tools whose `only_reads` is true; a program's own command keeps the re-call. Late writes are mailed nothing in Rust, so only late reads collapse** | A read-only call the checker allows late runs and mails its answer, and late outcomes for one session collapse into one mail. | crates/tend-gate (+ crates/tend-runtime): tend-gate only grants a 3-minute late pass for a re-call (dioxus/crates/tend-gate/src/lib.rs:34); add the run-and-mail for reads and the one-minute collapse window | A late allow of a read runs it once and mails the answer; two late outcomes within the window reach the agent as one mail; a write still gets the re-call pass |
 
-### crates/tend-machines (1). Touches crates/tend-daemon: no
+#### crates/tend-machines (1). Touches crates/tend-daemon: no
 
 | TS sha / case | What it fixes | Where it belongs in Rust | Test it needs |
 |---|---|---|---|
 | 462beb6772 (R-448) · **ported 93d7986317: with systemd --user a launch's program runs in a transient scope (MemoryMax half of what the floor leaves, MemoryHigh three quarters of that), placed by the daemon's `ScopedProcesses`; `memory.events` read every 10 s tells a kill each time and a slowdown once; without systemd one line says so. Open: the daemon's own MemoryMin reserve, the memory line heavy gated commands wait in, and the 90%-used top-process log** | On Linux each session's program runs in its own systemd memory scope, and heavy commands wait for memory. | crates/tend-machines (+ crates/tend-programs launch, crates/tend-gate for the heavy-command wait): Rust has a start-time memory floor (dioxus/crates/tend-machines/src/lib.rs:2) but no per-session MemoryHigh/MemoryMax scope and no memory line for heavy gated commands | A Linux launch with systemd --user wraps the program in a transient scope sized from the floor; an OOM in the scope tells that session once; without systemd the launch is unchanged |
 
-### crates/tend-models (1). Touches crates/tend-daemon: no
+#### crates/tend-models (1). Touches crates/tend-daemon: no
 
 | TS sha / case | What it fixes | Where it belongs in Rust | Test it needs |
 |---|---|---|---|
 | e8f58e74f7 (R-352) · **ported 715f14b63c: a ladder serving `rest` is the fallback; Settings has no toggle for it yet, the person writes `rest` in its serves** | A ladder can serve every scarf no other ladder names, so new scarves keep a fallback. | crates/tend-models: crates/tend-models routing.rs Ladder.serves and models.rs:177,199 (today a scarf no ladder names must name its program) | A tend-models test: a ladder marked as the fallback serves a scarf no other ladder names, and a named ladder still wins |
 
-### crates/tend-monitors (1). Touches crates/tend-daemon: no
+#### crates/tend-monitors (1). Touches crates/tend-daemon: no
 
 | TS sha / case | What it fixes | Where it belongs in Rust | Test it needs |
 |---|---|---|---|
 | ebe332a8fc (R-262) · **mail line ported 715f14b63c. Open: monitors on the board need the daemon to serve a session's monitors to the app (no wire read carries them) and a monitors region on the agent's garden template, drawn on the design board first; crates/tend-daemon is outside this run** | A session's active monitors show on its board, and a firing reaches it as one quiet line. | crates/tend-monitors (+ crates/tend-app agent board): dioxus/crates/tend-monitors/src/lib.rs:362 (a wake is plain mail of the author's body; nothing draws the monitors) | a session with two monitors shows both on its board; a firing's mail opens with one line naming the monitor |
 
-### crates/tend-serve (1). Touches crates/tend-daemon: yes
+#### crates/tend-serve (1). Touches crates/tend-daemon: yes
 
 | TS sha / case | What it fixes | Where it belongs in Rust | Test it needs |
 |---|---|---|---|
 | 4de236e864,8e7aea0c40 (R-470) · **ported 5a0b7a9b8f (follow-up fix 25d36803cb) in tools/proxied (T18), with the keychain fix: key and value travel only as hex on one `security -i` line, tested with a key holding a newline. Proxied tools are reached through `proxied.search`, `proxied.describe` and `proxied.call`, which Home and the Builder pick; sign-in is `proxied.signIn` and `proxied.signedIn`, which Home picks. Moot: per-session grants and pinned tools in tools/list (no grants in Rust: scarf picks decide, every call goes through admission and the Safety gate). Open: a Settings › Agents row with a Sign in press needs a design board; until then the person signs in through Home's Tendy** | The Tend MCP proxies MCP servers a machine chooses, with the daemon holding their sign-in, and proxied names never shadow Tend's. | crates/tend-serve (MCP endpoint, D2) + crates/tend-settings: Only wire types exist (dioxus/crates/tend-wire/src/gen/types.rs:280); needs an OAuth client in the daemon, keychain tokens, and proxied tools listed through the helper | A proxied server's tool lists and calls through Tend's MCP; a proxied name equal to a Tend procedure is not listed; sign-out survives a late refresh. Security: the TS proxy (`apps/daemon/src/proxied-mcp/secret-store.ts`) interpolates the key into a `security -i` script line (`-a ${key}`), so a key with a newline or space can inject commands; the Rust port must hex-encode the account name or pass arguments without an interactive script, and test with a key that contains a newline |
 
-### scarves/safety-gate (1). Touches crates/tend-daemon: no
+#### scarves/safety-gate (1). Touches crates/tend-daemon: no
 
 | TS sha / case | What it fixes | Where it belongs in Rust | Test it needs |
 |---|---|---|---|
 | c90dc5f9a7 (R-460) · **ported, 9i (i): any agent proposes (Brian, 2026-11-05: "any agent"); Save, Discard and Revoke are presses on the Safety gate's board (`design/system/14-code-tendy#decisions`); the decisions are the verdicts toolset's store, which the gate's tools and the reviewer's both read. Not carried: a decision's scope by station (there are none), and the person editing the text as they save it** | Brian saves a dated decision once; reviewers list the decisions in force and an allow citing any other is refused. | scarves/safety-gate (+ tools/verdicts, app Safety page): Rust's word of Brian is only quotes from his typed lines (dioxus/tools/verdicts/src/lib.rs:62); add saved decisions with expiry and revoke | A saved decision lets a reviewer allow citing it until expiry; after revoke or expiry the same allow is refused |
 
-### tools/databases (1). Touches crates/tend-daemon: no
+#### tools/databases (1). Touches crates/tend-daemon: no
 
 | TS sha / case | What it fixes | Where it belongs in Rust | Test it needs |
 |---|---|---|---|
 | 09d0a08715  · **ported 500d631ee3** | A waiting lease's note names three holders and counts the rest | tools/databases: dioxus/tools/databases/src/lib.rs:376 joins every running holder into waits_for | Nine running leases: the note names three and "and 6 more" |
 
-### tools/session (1). Touches crates/tend-daemon: yes
+#### tools/session (1). Touches crates/tend-daemon: yes
 
 | TS sha / case | What it fixes | Where it belongs in Rust | Test it needs |
 |---|---|---|---|
 | 5a38cb6144,1639827c7f (R-467) · **ported 87bc64a25b (D5, the daemon) and the next commit (`session.compact` in tools/session, picked by the Builder); only Claude Code compacts so far: Pi, Codex and OpenCode are refused "cannot compact"** | An agent compacts itself with a note to keep, run once its turn ends, then told to carry on. | tools/session (+ crates/tend-turns): No compact verb in Rust tools (only the wire type SessionsCompactInput); add session.compact to tools/session, run by tend-turns at turn end, served in crates/tend-daemon/src/sessions.rs | An agent's compact call inside a turn compacts after the turn ends and delivers the carry-on note; a failed compaction says why |
 
-### tools/verdicts (1). Touches crates/tend-daemon: no
+#### tools/verdicts (1). Touches crates/tend-daemon: no
 
 | TS sha / case | What it fixes | Where it belongs in Rust | Test it needs |
 |---|---|---|---|
 | 706cbbd0ff (R-461) · **ported 500d631ee3: a quote of eight words or more may run across his lines only as whole lines, from the start of the first to the end of the last, so no piece cut from a line's edge forges consent; the asking-again-with-older-lines half is moot, as `told` reads every line with no pages** | A quote of Brian's words that spans lines or pages is confirmed in code, and a false says which lines were left out. | tools/verdicts: typed() matches within one line only (dioxus/tools/verdicts/src/lib.rs:62-69) | A quote of 8+ words spanning two of Brian's lines is confirmed; one with lines skipped answers false naming them |
 
-## Station-only (1 rows)
+### Station-only (1 rows)
 
 | TS sha / case | What it does | Station |
 |---|---|---|
 | e74ed3aaa0,a855f71fae (R-469) | Ogidoc runs on a Tend board, driven over its own server's API. | examples/stations/brian/stations/ogidoc (since replaced by b03e2bd795) |
 
-## Moot (89 rows)
+### Moot (89 rows)
 
 | TS sha / case | What it does | Ruling or design that removed it |
 |---|---|---|
@@ -248,7 +353,7 @@ The commit list walks every commit and filters by committer date. A plain `git l
 | 860caacd5c (R-474) | A page that grows over other shapes tells the conversation holding its board. | rebuild-boards: regions cannot overlap in the fitted grid |
 | c0ad73a381 (R-478) | A leftover self-compactions.json no longer blocks every Worker's compactMe. | TS station state file; Rust keeps state in one document (crates/tend-state) |
 
-## Present (129 rows)
+### Present (129 rows)
 
 | TS sha / case | What it does | Rust evidence |
 |---|---|---|
