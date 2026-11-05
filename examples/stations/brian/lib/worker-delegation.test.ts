@@ -1587,3 +1587,122 @@ test("a Worker its supervisor archives with reach tree lets go of its PR leases 
 	await delegation.drainLeaving(tend, ctx);
 	expect(happened).toEqual(["release sess-helper", "archive sess-helper", "release sess-builder", "archive sess-builder"]);
 })
+
+const toolTreeOf = (items: unknown[], epoch = { current: 1 }) => {
+  const { delegation } = recoveryWith([
+    worker("a", "sess-a"),
+    worker("b", "sess-b", { role: "background", supervisor: "sess-a", root: "a" }),
+  ], async () => [])
+  const ctx = { sessions: [glance("sess-a")] } as never
+  const tend = { sessions: { transcript: async () => ({ items: [...items], status: "running", revision: items.length, epoch: epoch.current }) } } as unknown as WorkerTend
+  const read = (input: { cursor?: string; limit?: number; full?: boolean }, sessionId = "sess-a") =>
+    delegation.logs(tend, ctx, { workerId: "b", ...input }, { kind: "session", sessionId })
+  return { read }
+}
+
+const toolItem = (part: Record<string, unknown>) => ({ item: { role: "tool", parts: [{ kind: "tool", callId: "c", state: "done", ...part }] } })
+
+test("a supervisor reads its child's tool calls with their input and output, not just their names", async () => {
+  const { read } = toolTreeOf([
+    toolItem({ name: "bash", input: { command: "git status" }, output: "On branch x\nnothing to commit" }),
+    toolItem({ name: "codemode", input: { code: "return await tools.Read({ file_path: 'a.ts' })" }, output: "export {}" }),
+  ])
+  const answer = await read({})
+  if (answer.status !== "ok") throw new Error(`expected an ok log, got ${answer.status}`)
+  expect(answer.items.map((item) => item.tools)).toEqual([
+    [{ tool: "bash", input: "git status", output: "On branch x\nnothing to commit", error: false }],
+    [{ tool: "codemode", input: "return await tools.Read({ file_path: 'a.ts' })", output: "export {}", error: false }],
+  ])
+})
+
+test("a long tool output keeps its head and tail around a cut marker, and full returns it whole", async () => {
+  const output = `HEAD${"m".repeat(20_000 - 8)}TAIL`
+  const { read } = toolTreeOf([toolItem({ name: "bash", input: { command: "cat big.log" }, output })])
+  const clipped = await read({})
+  if (clipped.status !== "ok") throw new Error(`expected an ok log, got ${clipped.status}`)
+  const shown = clipped.items[0]!.tools[0]!.output!
+  expect(shown.startsWith("HEAD")).toBe(true)
+  expect(shown.endsWith("TAIL")).toBe(true)
+  expect(shown).toContain("… 16000 characters cut …")
+  const whole = await read({ full: true })
+  if (whole.status !== "ok") throw new Error(`expected an ok log, got ${whole.status}`)
+  expect(whole.items[0]!.tools[0]!.output).toBe(output)
+})
+
+test("a failed tool call carries the error flag, and a secret in its output is redacted", async () => {
+  const { read } = toolTreeOf([toolItem({ name: "bash", state: "failed", input: { command: "deploy" }, output: "authorization=Bearer sk-live-secret\nexit 1" })])
+  const answer = await read({})
+  if (answer.status !== "ok") throw new Error(`expected an ok log, got ${answer.status}`)
+  const [call] = answer.items[0]!.tools
+  expect(call).toMatchObject({ tool: "bash", input: "deploy", error: true })
+  expect(call!.output).not.toContain("sk-live-secret")
+  expect(call!.output).toContain("[redacted]")
+})
+
+test("tool logs page by cursor and limit as before, and a session outside the tree is still refused", async () => {
+  const { read } = toolTreeOf(Array.from({ length: 5 }, (_, n) => toolItem({ name: "bash", input: { command: `echo ${n}` }, output: String(n) })))
+  const newest = await read({ limit: 2 })
+  if (newest.status !== "ok") throw new Error(`expected an ok log, got ${newest.status}`)
+  expect(newest.items.map((item) => item.index)).toEqual([3, 4])
+  const older = await read({ limit: 2, cursor: newest.previousCursor!, full: true })
+  if (older.status !== "ok") throw new Error(`expected an ok log, got ${older.status}`)
+  expect(older.items.map((item) => item.tools[0]!.input)).toEqual(["echo 1", "echo 2"])
+  await expect(read({}, "sess-z")).rejects.toThrow("not in your tree")
+})
+
+test("every item carries its timestamp when the transcript has one", async () => {
+  const { read } = toolTreeOf([
+    { item: { role: "user", at: "2026-11-05T13:50:00.000Z", parts: [{ kind: "text", text: "go" }] } },
+    { item: { role: "agent", parts: [{ kind: "text", text: "on it" }] } },
+  ])
+  const answer = await read({})
+  if (answer.status !== "ok") throw new Error(`expected an ok log, got ${answer.status}`)
+  expect(answer.items.map((item) => item.at)).toEqual(["2026-11-05T13:50:00.000Z", null])
+})
+
+test("mail the Worker received shows who sent it and its text, and a station notice stays as it was", async () => {
+  const mail = "[tend mail] Coordination messages delivered to this session — not ordinary human chat in this conversation.\n\nfrom session steady-whale · message 1\nRebase on main first.\n\nfrom station prs · message 2\nCI is green."
+  const { read } = toolTreeOf([
+    { item: { role: "user", parts: [{ kind: "text", text: mail }] } },
+    { item: { role: "note", parts: [{ kind: "note", text: "Compacted the conversation.", note: "compaction" }] } },
+  ])
+  const answer = await read({})
+  if (answer.status !== "ok") throw new Error(`expected an ok log, got ${answer.status}`)
+  expect(answer.items[0]!.mail).toEqual([
+    { from: "session steady-whale", text: "Rebase on main first." },
+    { from: "station prs", text: "CI is green." },
+  ])
+  expect(answer.items[0]!.text).toBe("[mail from session steady-whale] [mail from station prs]")
+  expect(answer.items[1]).toMatchObject({ text: "Compacted the conversation.", mail: [], tools: [] })
+})
+
+test("a cursor taken at the end reads nothing until the Worker adds items, then exactly those; a new epoch expires it", async () => {
+  const items: unknown[] = [toolItem({ name: "bash", input: { command: "echo 0" }, output: "0" })]
+  const epoch = { current: 1 }
+  const { read } = toolTreeOf(items, epoch)
+  const first = await read({})
+  if (first.status !== "ok") throw new Error(`expected an ok log, got ${first.status}`)
+  expect(first.nextCursor).not.toBeNull()
+  const quiet = await read({ cursor: first.nextCursor! })
+  if (quiet.status !== "ok") throw new Error(`expected an ok log, got ${quiet.status}`)
+  expect(quiet.items).toEqual([])
+  expect(quiet.nextCursor).toBe(first.nextCursor)
+  items.push(toolItem({ name: "bash", input: { command: "echo 1" }, output: "1" }), toolItem({ name: "bash", input: { command: "echo 2" }, output: "2" }))
+  const fresh = await read({ cursor: first.nextCursor! })
+  if (fresh.status !== "ok") throw new Error(`expected an ok log, got ${fresh.status}`)
+  expect(fresh.items.map((item) => item.tools[0]!.input)).toEqual(["echo 1", "echo 2"])
+  epoch.current = 2
+  expect(await read({ cursor: fresh.nextCursor! })).toMatchObject({ status: "cursor_expired" })
+})
+
+test("a cursor whose earlier items were rewritten underneath answers cursor_expired", async () => {
+  const items: unknown[] = [
+    { item: { role: "user", at: "2026-11-05T13:50:00.000Z", parts: [{ kind: "text", text: "go" }] } },
+    { item: { role: "agent", at: "2026-11-05T13:50:05.000Z", parts: [{ kind: "text", text: "on it" }] } },
+  ]
+  const { read } = toolTreeOf(items)
+  const first = await read({})
+  if (first.status !== "ok") throw new Error(`expected an ok log, got ${first.status}`)
+  items.splice(0, 2, { item: { role: "note", at: "2026-11-05T13:51:00.000Z", parts: [{ kind: "note", text: "Compacted.", note: "compaction" }] } }, { item: { role: "agent", at: "2026-11-05T13:51:01.000Z", parts: [{ kind: "text", text: "resumed" }] } })
+  expect(await read({ cursor: first.nextCursor! })).toMatchObject({ status: "cursor_expired", message: "Transcript changed; read again without a cursor." })
+})

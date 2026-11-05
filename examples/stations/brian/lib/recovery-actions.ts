@@ -38,11 +38,12 @@ export const recoveryActions = <Region, Card extends WorkerCard>(workerControlle
 		title: "Read a Worker's log",
 		access: "all",
 		description:
-			"Read bounded transcript excerpts and the latest terminal error of a Worker below you — your child, or one of its own, archived ones included — without filesystem access. Defaults to the last 20 items; use previousCursor for older pages. A changed transcript expires cursors.",
+			"Read the transcript of a Worker below you — your child, or one of its own, archived ones included — and its latest terminal error, without filesystem access. Each item carries its index, role, timestamp (at, null when the transcript has none) and text; `tools` lists every tool call in it with the tool's name, its input (a bash command, a codemode program, otherwise its arguments as JSON), its output, and whether it errored; `mail` lists the mail it received, each with its sender and text. Inputs, outputs and mail are cut to 4,000 characters each, keeping the head and the tail; pass full: true to get them whole for that page. Defaults to the last 20 items (limit at most 50); use previousCursor for older pages. nextCursor is always set: pass the last nextCursor on your next beat to read only what is new, and an empty items list means nothing is. A transcript changed underneath, by a restart or a rewrite, answers cursor_expired: read again without a cursor.",
 		input: {
 			...workerIdInput,
 			cursor: { type: "string", optional: true },
 			limit: { type: "number", optional: true },
+			full: { type: "boolean", optional: true },
 		},
 		run: (tend, input, ctx) => workerController.logs(tend, ctx, input, originOf(ctx.caller)),
 	},

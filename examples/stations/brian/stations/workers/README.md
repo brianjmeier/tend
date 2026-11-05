@@ -714,9 +714,15 @@ Unreported rests and unavailable diagnostics remain `unknown`.
   per-model provider compatibility guarantee. Provider-specific compatibility
   remains owned by the Pi provider's configuration.
 - `logs` defaults to the latest 20 transcript items, with a maximum of 50 and
-  bounded text per item. `previousCursor` reads older pages; `nextCursor` reads
-  forward. A changed epoch/revision expires cursors. It reads the public
-  transcript API, omits thinking content and redacts common credential forms.
+  bounded text per item. Each item carries its timestamp, its tool calls
+  (`tools`: name, input, output, and whether it errored) and the mail it
+  received (`mail`: sender and text); inputs, outputs and mail are cut to
+  4,000 characters each, head and tail kept, unless `full: true` asks for them
+  whole. `previousCursor` reads older pages; `nextCursor` is always set, so a
+  supervisor's beat passes the last one to read only what is new (`items: []`
+  when nothing is). A new epoch, or items rewritten before the cursor, expires
+  it. It reads the public transcript API, omits thinking content and redacts
+  common credential forms.
 - `wait` returns a fresh result after a bounded wait (default 30 seconds, maximum
   60 seconds). Runtime failures return typed `unavailable` or `unsupported`
   responses with recovery guidance rather than asking the agent to retry blindly.

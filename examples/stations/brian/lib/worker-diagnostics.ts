@@ -18,14 +18,14 @@ export type WorkerTranscript = {
 };
 export const recordOf = (v: unknown): Record<string, unknown> =>
 	typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
-export const diagnosticText = (s: string): string =>
+export const redactedText = (s: string): string =>
 	s
 		.replace(/(Bearer\s+)[^\s"']+/gi, "$1[redacted]")
 		.replace(
 			/(["']?(?:api[_-]?key|authorization|access_token|secret)["']?\s*[=:]\s*)(?:"[^"]*"|'[^']*'|[^\s,;]+)/gi,
 			"$1[redacted]",
-		)
-		.slice(0, 2000);
+		);
+export const diagnosticText = (s: string): string => redactedText(s).slice(0, 2000);
 export const modelName = (value: unknown): string | undefined => {
 	if (typeof value === "string") return value;
 	const m = recordOf(value);

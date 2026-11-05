@@ -1,8 +1,9 @@
-import { partsTextOf } from "./conversation-naming";
+import { createHash } from "node:crypto";
 import { titleFromDisplayName } from "./display-name";
 import { messageOf } from "./errors";
 import { diagnosticText, itemOf, resultFromTranscript, type WorkerResult, type WorkerTranscript } from "./worker-diagnostics";
 import { supervisesThrough } from "./worker-ancestry";
+import { logLineOf } from "./worker-log-lines";
 import { isRetired } from "./worker-lifecycle";
 import type { RosterEntry, WorkerOrigin, WorkerRoster } from "./worker-roster";
 import { answeredGone } from "./session-gone";
@@ -21,31 +22,31 @@ export type WaitTiming = {
 
 const WAIT_AGAIN_MS = 1_000;
 
-type LogWindow = { version: string; limit: number; start: number; end: number };
+type LogWindow = { limit: number; start: number; end: number; cursorAt: (index: number) => string };
+
+const anchorOf = (snapshot: WorkerTranscript, index: number): string => {
+	if (index === 0) return "start";
+	const item = itemOf(snapshot.items[index - 1]);
+	return createHash("sha1").update(JSON.stringify([item.role, item.at ?? null])).digest("hex").slice(0, 12);
+};
 
 const logWindowOf = (
 	snapshot: WorkerTranscript,
 	input: { cursor?: string; limit?: number },
 ): LogWindow | undefined => {
-	const version = `${snapshot.epoch ?? 0}:${snapshot.revision ?? 0}`;
+	const epoch = String(snapshot.epoch ?? 0);
+	const cursorAt = (index: number): string => `${epoch}:${String(index)}:${anchorOf(snapshot, index)}`;
 	const limit = input.limit ?? 20;
 	if (!Number.isSafeInteger(limit) || limit < 1 || limit > 50)
 		throw new Error("Log limit must be between 1 and 50.");
 	const newest = Math.max(0, snapshot.items.length - limit);
-	if (!input.cursor) return { version, limit, start: newest, end: Math.min(newest + limit, snapshot.items.length) };
-	const match = /^(\d+):(\d+):(\d+)$/.exec(input.cursor);
-	if (!match || `${match[1]}:${match[2]}` !== version) return undefined;
-	const start = Number(match[3]);
-	if (!Number.isSafeInteger(start) || start > snapshot.items.length) throw new Error("Invalid log cursor.");
-	return { version, limit, start, end: Math.min(start + limit, snapshot.items.length) };
-};
-
-const logLineOf = (row: unknown): { role: unknown; text: string } => {
-	const item = itemOf(row);
-	return {
-		role: item.role,
-		text: diagnosticText(partsTextOf(item.parts, true) || "[non-text event]"),
-	};
+	if (!input.cursor) return { limit, start: newest, end: Math.min(newest + limit, snapshot.items.length), cursorAt };
+	const match = /^(\d+):(\d+):(\w+)$/.exec(input.cursor);
+	if (!match || match[1] !== epoch) return undefined;
+	const start = Number(match[2]);
+	if (!Number.isSafeInteger(start)) throw new Error("Invalid log cursor.");
+	if (start > snapshot.items.length || anchorOf(snapshot, start) !== match[3]) return undefined;
+	return { limit, start, end: Math.min(start + limit, snapshot.items.length), cursorAt };
 };
 
 export type RosterBriefLine = {
@@ -245,7 +246,7 @@ export const createWorkerRecovery = ({
 	const logsOf = async (
 		tend: WorkerTend,
 		entry: RosterEntry,
-		input: { workerId: string; cursor?: string; limit?: number },
+		input: { workerId: string; cursor?: string; limit?: number; full?: boolean },
 	) => {
 		if (!entry.sessionId)
 			return {
@@ -263,7 +264,7 @@ export const createWorkerRecovery = ({
 					workerId: entry.slot,
 					message: "Transcript changed; read again without a cursor.",
 				};
-			const { version, limit, start, end } = window;
+			const { limit, start, end, cursorAt } = window;
 			return {
 				status: "ok" as const,
 				workerId: entry.slot,
@@ -271,9 +272,9 @@ export const createWorkerRecovery = ({
 				...(hasSettled(snapshot)
 					? { result: resultFromTranscript(snapshot, now(), entry.completionReported) }
 					: {}),
-				items: snapshot.items.slice(start, end).map((item, offset) => ({ index: start + offset, ...logLineOf(item) })),
-				previousCursor: start > 0 ? `${version}:${Math.max(0, start - limit)}` : null,
-				nextCursor: end < snapshot.items.length ? `${version}:${end}` : null,
+				items: snapshot.items.slice(start, end).map((item, offset) => ({ index: start + offset, ...logLineOf(item, input.full === true) })),
+				previousCursor: start > 0 ? cursorAt(Math.max(0, start - limit)) : null,
+				nextCursor: cursorAt(end),
 			};
 		} catch (error) {
 			return {
@@ -289,7 +290,7 @@ export const createWorkerRecovery = ({
 	const logs = async (
 		tend: WorkerTend,
 		_ctx: WorkerStation,
-		input: { workerId: string; cursor?: string; limit?: number },
+		input: { workerId: string; cursor?: string; limit?: number; full?: boolean },
 		caller: Reader,
 	): ReturnType<typeof logsOf> => {
 		const { entry, standsIn } = await readableWorker(input.workerId, caller);
