@@ -381,7 +381,7 @@ describe("each merge-rule move leaves a note on the PR", () => {
 		expect(moves(tend)).toHaveLength(1);
 		const [note] = moves(tend);
 		expect(note).toStartWith("<!-- tend:merge-rules id=");
-		expect(note).toContain("Tend's PRs station moved this PR to draft");
+		expect(note).toContain("Tend's Fixers station moved this PR to draft");
 		expect(note).toContain("merges after #4107 (#4107 is open)");
 		expect(note).toMatch(/, set by sage-yak at 2026-09-11T\d\d:\d\d:\d\d\.\d{3}Z\n/);
 		expect(note).toContain("It goes back to ready once #4107 merges.");
@@ -406,7 +406,7 @@ describe("each merge-rule move leaves a note on the PR", () => {
 		await tend.tick();
 		expect(writes(tend).at(-1)).toEqual({ kind: "setDraft", pr: 4101, draft: false });
 		expect(moves(tend)).toHaveLength(2);
-		expect(moves(tend)[1]).toContain("Every merge rule holds now, so Tend's PRs station moved this PR back to ready.");
+		expect(moves(tend)[1]).toContain("Every merge rule holds now, so Tend's Fixers station moved this PR back to ready.");
 	});
 
 	test("auto-merge off and on post no note of their own: only the draft and the ready do", async () => {

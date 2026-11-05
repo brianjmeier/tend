@@ -50,7 +50,7 @@ policy names it (`permissions.checker: "safety"`) and the doors it judges.
      Pull Requests takes it as his choice; not found, the call goes on and
      Pull Requests takes it only on his ladder answer or reviewer rule. A
      deny rule still refuses it.
-   - **A fix with words** — an agent's `actions.prs.fix` that carries an
+   - **A fix with words** — an agent's `actions.fixers.fix` that carries an
      `instruction` and no lead policy is checked the same way, from the same
      table of Brian-said checks, but only after the rules or the reviewer
      allowed it, so the check never lets through what they refused. The claim

@@ -9,12 +9,15 @@ const SUMMARY_CHARS = 600
 const summaryOf = (report: Report): string => {
   switch (report.kind) {
     case "pushed":
+    case "committed":
+    case "second-pass":
     case "ready":
     case "reviewed": return report.summary
     case "question": return report.question
     case "nothing":
     case "failed":
     case "blocked": return report.reason
+    case "escalate":
     case "ejection": return report.why
     case "followups": return `${String(report.followups.length)} follow-ups`
   }
@@ -32,11 +35,11 @@ const ENDED: Readonly<Record<Outcome["kind"], string | null>> = {
 }
 
 /** The one mail that tells the pressing session how its fix round ended, or null when the round has not ended. */
-export const fixRoundMail = (round: FixRound, outcome: Outcome): { body: string; requestId: string } | null => {
+export const fixRoundMail = (round: FixRound, outcome: Outcome, station: string): { body: string; requestId: string } | null => {
   const ended = ENDED[outcome.kind]
   if (ended === null) return null
   const how = round.rebaseOnly
-    ? "It was a rebase-only pass on a draft, so your words were not done: Safety found no words of Brian's asking for them. To have them done, ask Brian for them with mcp__tend__sessions_ask, then call actions.prs.fix again."
+    ? `It was a rebase-only pass on a draft, so your words were not done: Safety found no words of Brian's asking for them. To have them done, ask Brian for them with mcp__tend__sessions_ask, then call actions.${station}.fix again.`
     : "It was a full fix round with your words."
   return {
     body: `#${String(round.pr)}: the fix round you pressed ended — ${ended}. The fixer reported: ${round.summary}\n${how}`,

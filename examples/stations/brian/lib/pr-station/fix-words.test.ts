@@ -2,10 +2,10 @@ import { afterEach, expect, test } from "bun:test"
 
 import { wordsVerdict } from "../reviewer-requests"
 import { fixBrief } from "./briefs"
-import { EMPTY_MEMORY, NO_BOT_ROUNDS, NO_CLIMB, type PullRequest } from "./memory"
+import { EMPTY_MEMORY, NO_CLIMB, type PullRequest } from "./memory"
 import { factsOf } from "./testing/board"
 import { AGENT_SESSION, AN_AGENT, tendOf, type Tend } from "./testing/tend"
-import { ME, type WorldPull } from "./testing/world"
+import { ME, NO_BOT_ROUNDS, type WorldPull } from "./testing/world"
 
 const n = 4106
 const WORDS = "work the unresolved review threads, reply on each, keep draft"
@@ -23,7 +23,7 @@ const standing = async (pull: WorldPull = draft()) => {
 }
 const goals = (tend: Tend) => tend.happened.flatMap((event) => (event.kind === "started" && event.goal.startsWith("Fix PR") ? [event.goal] : []))
 const fixerOf = (tend: Tend) => tend.happened.flatMap((event) => (event.kind === "started" && event.goal.startsWith("Fix PR") ? [event.session] : []))[0]!
-const subject = (pull: WorldPull): PullRequest => ({ gh: factsOf(pull, { prs: [pull] }), memory: EMPTY_MEMORY, parent: null, providerWallUntil: 0, filings: [], droppedAutoMerge: null, workflowScope: null, heldElsewhere: null, lease: null, gates: [], climb: NO_CLIMB, botRounds: NO_BOT_ROUNDS })
+const subject = (pull: WorldPull): PullRequest => ({ gh: factsOf(pull, { prs: [pull] }), memory: EMPTY_MEMORY, parent: null, providerWallUntil: 0, secondPass: null, filings: [], droppedAutoMerge: null, workflowScope: null, heldElsewhere: null, lease: null, gates: [], climb: NO_CLIMB, botRounds: NO_BOT_ROUNDS })
 
 test("an agent's fix with words on a draft runs the full fix brief when Safety found Brian's words, and keeps his quote and where he said it", async () => {
   const tend = await standing()

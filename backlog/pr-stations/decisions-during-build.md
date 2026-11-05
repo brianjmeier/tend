@@ -66,3 +66,15 @@ Rebase onto main (2026-11-04, 156 commits; the three cherry-picks of main's fixe
 - Rebase, lane-to-side map commit: `tellLeadOfPausedFixers` keeps the branch's `paused` filter but reads main's `told` flag (told once per pause, not once per head) and main's `kept.resetFrom` mail tag.
 - Rebase, after the last pick: the branch's `second-pass` lane takes main's required `Lane.hears` as `[isNotMuted]`, so a muted PR's second pass hears no agent or station words, like every other lane but `fix` (which also checks the bot-round limit).
 - Rebase, after the last pick: main's new tests got the split's seams: `proxied-procedures.test.ts` passes `seatsOf` and `seatLadder`, and io.test's merge-rules write test passes `station`, `firstLine`, `reply` and the `fixers` holder and station id.
+
+Rebase 2026-11-05 (onto main, 89 commits):
+
+- Move commit: every file main changed or added under `stations/prs/` (including the new `fix-talk-back.ts` and `fix-words.test.ts`) was taken as main's content at `lib/pr-station/` with the move's import rewrite; the rewrite script reproduces the original move byte for byte, and `git diff` against main shows only import lines.
+- PrSide, Reviewers-reads-Fixers, lane-to-side and view-graph commits: `store.ts` keeps main's `noteMarker`/`postOnce` from `lanes`, `fix-talk-back` and `isRebaseOnlyDraft` beside the branch's side, second-pass and reader imports; main's `fixRounds`/`tellFixCaller` stay, the old `lastReadText` goes with the branch's reader adapters; the merge-rules keep callback calls the branch's `quickened()` and passes main's session namer.
+- Two-stations commit: every `createWorkerDelegation` test call carries both main's `fallbacks: NO_FALLBACKS` (sub-Worker provider retry) and the branch's `actionStationIds`.
+- Seats commit: `agent-settings.ts` keeps main's MCP-server/proxied name clash check and passes the branch's `seatsOf` to `withLadderCrossings`; `agent-policy.test.ts` keeps main's Caras test beside the branch's lead-seat tests.
+- First-line commit: the rebase-only draft brief keeps main's CONFLICTING-versus-behind wording, and drops main's "Push the rebased branch" line, since a first-line fixer commits and the station pushes.
+- Commits-only commit: Safety imports both main's `CONVERSATION_MOVED` and the branch's `commits-only`; test Io fixtures carry main's `callers` and the branch's `sessions.rename`.
+- After the last pick: Safety's Brian-said fix check reads `actions.fixers.fix` and says "Fixers runs it as an ordinary press"; the talk-back mail names `actions.<side>.fix` from the side; `summaryOf` covers the split's `committed`, `escalate` and `second-pass` reports.
+- After the last pick: the merge-rules notes say "Tend's Fixers station", and a rule set by `fixers` or by the retired `prs` station (rules persisted before the split keep `setBy: "prs"`) both read as that station.
+- After the last pick: main's merge-rules `WAITS` table (`.holds(` in station code) became a plain `waitsWords` function, since `lib/pr-station` is checked as station code and `check-station-rules` refuses a `.holds(` outside the rules engine; the words are unchanged.

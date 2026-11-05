@@ -246,7 +246,7 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
     outside Fixing. The rebase-only brief names CONFLICTING only when GitHub
     reports it; a draft that is merely behind is told to rebase without
     conflicts.
-    `actions.prs.fix` with words from an agent counts as Brian's ask only when
+    `actions.fixers.fix` with words from an agent counts as Brian's ask only when
     Safety found his own words for it: its allow reason reads "Brian, in
     words to <callsign>: “…”" (Safety's Brian-said check). Then the press is
     asked, its instruction keeps his quote and where he said it, and a draft

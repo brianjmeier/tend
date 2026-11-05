@@ -153,8 +153,8 @@ const reviewerAskOf = (call: GatedCall): ReviewerAsk | null => {
 	return { pr, reviewers: reviewers as string[] };
 };
 
-const FIX = `actions.${PRS_STATION}.fix`;
-const FIX_RUNS_AS_PRESS = "Pull Requests runs it as an ordinary press: on a draft, only a rebase.";
+const FIX = `actions.${FIXERS.name}.fix`;
+const FIX_RUNS_AS_PRESS = "Fixers runs it as an ordinary press: on a draft, only a rebase.";
 const FIX_WORDS_UNREADABLE = `${CONVERSATION_MOVED}. ${FIX_RUNS_AS_PRESS}`;
 type FixAsk = { pr: number; words: string };
 const fixAskOf = (call: GatedCall): FixAsk | null => {

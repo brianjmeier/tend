@@ -556,7 +556,7 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
   const tellFixCaller = async (n: number, outcome: Outcome): Promise<void> => {
     const round = fixRounds.get(n)
     fixRounds.delete(n)
-    const mail = round === undefined ? null : fixRoundMail(round, outcome)
+    const mail = round === undefined ? null : fixRoundMail(round, outcome, side.name)
     if (round === undefined || mail === null) return
     try { await outer.callers.mail(round.sessionId, mail.body, mail.requestId) }
     catch (error) { outer.warn(`could not tell ${round.sessionId} how #${n}'s fix round ended: ${messageOf(error)}`) }

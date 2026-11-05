@@ -34,9 +34,9 @@ export const sessionNameOf = (lives: HolderLives): NameOf => {
 	return (sessionId) => names.get(sessionId) ?? null;
 };
 
-const STATION = "Tend's PRs station";
+const STATION = "Tend's Fixers station";
 const RULES_SET = "merge rules set";
-const SETTERS: Readonly<Record<string, string>> = { brian: "Brian", prs: STATION };
+const SETTERS: Readonly<Record<string, string>> = { brian: "Brian", fixers: STATION, prs: STATION };
 const setterOf = (by: string, nameOf: NameOf): string => SETTERS[by] ?? nameOf(by) ?? "a Tend session";
 const listed = (words: readonly string[]): string => (words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`);
 
@@ -179,11 +179,11 @@ const CHANGES: Readonly<Record<`${boolean}:${boolean}`, Changed | null>> = {
 	"true:true": (added, removed) => `replaced ${listed(removed)} with ${listed(added)}`,
 	"false:false": null,
 };
-const WAITS: readonly { holds: (rules: ReturnType<typeof readRules>) => boolean; words: (rules: ReturnType<typeof readRules>) => string }[] = [
-	{ holds: (rules) => rules.rules.length === 0, words: () => "It has no merge rules now." },
-	{ holds: (rules) => rules.unmet.length === 0, words: () => "Every merge rule holds now." },
-	{ holds: () => true, words: (rules) => `It now waits on: ${rules.unmet.join("; ")}.` },
-];
+const waitsWords = (rules: ReturnType<typeof readRules>): string => {
+	if (rules.rules.length === 0) return "It has no merge rules now.";
+	if (rules.unmet.length === 0) return "Every merge rule holds now.";
+	return `It now waits on: ${rules.unmet.join("; ")}.`;
+};
 const wordsOf = (book: RuleBook): string[] => readRules(book).rules.map((each) => each.rule);
 
 export const mergeRuleActions = (io: Io, repository: string, keep: (pr: number) => Promise<void>, nameOf: NameOf) => {
@@ -208,7 +208,7 @@ export const mergeRuleActions = (io: Io, repository: string, keep: (pr: number) 
 			const removed = before.filter((words) => !after.includes(words));
 			const change = CHANGES[`${added.length > 0}:${removed.length > 0}`];
 			const now = await read(pr);
-			if (change !== null) await noted(io, pr, `${pr}:set:${at}:${before.join(";")}>${after.join(";")}`, [`${setterOf(by, nameOf)} changed this PR's merge rules: ${change(added, removed)}.`, WAITS.find((wait) => wait.holds(now))!.words(now)]);
+			if (change !== null) await noted(io, pr, `${pr}:set:${at}:${before.join(";")}>${after.join(";")}`, [`${setterOf(by, nameOf)} changed this PR's merge rules: ${change(added, removed)}.`, waitsWords(now)]);
 			return now;
 		},
 		met: async (pr: number, actor: Actor, kind: ProofKind, link: string) => {
