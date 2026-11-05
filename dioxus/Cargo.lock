@@ -7699,6 +7699,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "tool-ogidoc"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tend-sdk",
+]
+
+[[package]]
 name = "tool-overseer"
 version = "0.0.0"
 dependencies = [

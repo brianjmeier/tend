@@ -142,6 +142,7 @@ tool-session = { path = "tools/session" }
 tool-databases = { path = "tools/databases" }
 tool-hours = { path = "tools/hours" }
 tool-messages = { path = "tools/messages" }
+tool-ogidoc = { path = "tools/ogidoc" }
 tool-overseer = { path = "tools/overseer" }
 tool-safety-rules = { path = "tools/safety-rules" }
 tool-tunnels = { path = "tools/tunnels" }

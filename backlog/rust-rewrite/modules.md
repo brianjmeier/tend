@@ -2373,6 +2373,28 @@ pub trait SecretStore { fn read; fn write; fn remove }   // Keychain (macOS, `se
 - Must keep: The keychain store passes a key and a value only as hex on one line of `security -i`'s input, never as an argument, so a key that contains a newline cannot write a second command.
 - Must not migrate: per-session grants (`proxied.call` on `@tool` or one tool) and pinned tools in tools/list: a scarf's picks decide who reaches the proxied tools, and every call goes through admission and the Safety gate.
 
+#### T19 `ogidoc` · tool · M · wave 4
+
+Ogidoc on a Builder's own board (R-480; TS b03e2bd795, c632b7dd12): Ogidoc's server runs in the Builder's checkout with this toolset's file-only bridge as its `--agent-cmd`, its plan is a page on the Builder's card region drawn for it, and the Builder takes Ogidoc's turns itself. Code takes every move but the turn: a monitor the start sets checks `ogidoc.sync`, which follows the server, redraws the page, keeps one ask open on the person's turn, puts the Builder's Ogidoc answers on the person's comment threads, and hands the Builder each prompt once. Its look is `design/system/16-ogidoc.html`.
+
+```rust
+pub fn toolset() -> Toolset;   // toolset ogidoc; tools ogidoc.start { name?, plan? }, ogidoc.stop {}, ogidoc.sync {}, ogidoc.reply { reply }, ogidoc.hand {}, ogidoc.undo {}, ogidoc.finish {}, ogidoc.choose { choice, option }, ogidoc.settle { choice }, ogidoc.comment { thread, element, body }
+```
+
+- `tools/ogidoc` · depends on C5
+- Owner: K12 · reviewed by K10
+- Used by: S8 `builder`, once R2's catalog lists the toolset (a scarf picking a tool no toolset has stops the registry)
+- Adapters and fakes: `tend_sdk::testing::Garden` over a fake Ogidoc server (`FakeHttp`), the `ogidoc` command in `FakeProcesses` and the bridge's turn files in `MemFiles`; the bridge script itself under a real `sh`.
+- Ports: `examples/stations/brian/stations/workers/ogidoc/` (b03e2bd795, c632b7dd12; R-469's station before it, e74ed3aaa0)
+- Must keep: `ogidoc.start` runs `ogidoc --detach --port 0 --agent-cmd <bridge>` in the caller's own checkout and draws the plan on the caller's own board, as the caller; a second start while one runs is refused, and a new plan never overwrites one in the checkout.
+- Must keep: The bridge touches only files, in the checkout's `.tend-ogidoc/` folder, which ignores itself in git and is never a link; the bridge itself is no file but words in the command, and Ogidoc gets only the plain variables of the daemon's environment, no key or token.
+- Test: A waiting prompt reaches the Builder once, as one message; its reply goes to the bridge once and a second reply is refused.
+- Must keep: The person's turn holds one ask, withdrawn once the Builder's turn starts; answering it is how the person hands the turn over.
+- Must keep: Stopping withdraws a waiting prompt and stops the server; a late reply is refused `Gone`.
+- Must keep: Only a session calls the Ogidoc tools, and only for its own Ogidoc session.
+- Must keep: Every word Ogidoc gives is escaped on the page.
+- Must not migrate: Ogidoc's event stream (`World::http` answers whole bodies and a tool holds nothing between calls, so each check reads `/api/state`); the person's in-place edits of a page (pages are scriptless; the person comments instead); presses on an agent's board, which no daemon verb runs yet
+
 #### S2 `plan` · scarf · S · wave 2
 
 The plan rules a garden picks: hand-off starts the next step when the column's Auto is on; due-date asks only on projects the user leads. Its rules act on Tend's own: while Home's automations are off, D3 holds what they would start, hand off, mail or write out.
