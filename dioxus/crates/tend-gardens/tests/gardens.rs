@@ -822,6 +822,42 @@ async fn a_helpers_hand_off_and_stores_are_found_in_the_garden_above_its_planter
     assert!(matches!(unbound.kind, RefusalKind::Unknown { .. }) && unbound.why.contains("billing has no role nobody"), "{unbound:?}");
 }
 
+/// A helper `planter` starts, standing in its own garden.
+async fn helper_of(bench: &Bench, planter: &SessionId) -> SessionId {
+    let spec = tend_sessions::SpawnSpec {
+        scarf: scarf("coder"),
+        garden: GardenId::of_session(planter),
+        by: Hand::Session(planter.clone()),
+        program: None,
+        credential: None,
+        model: None,
+        brief: Some(work("help")),
+        skills: Vec::new(),
+    };
+    bench.sessions.spawn(spec).await.unwrap()
+}
+
+// traces: D20 keep "A worker's garden ends with the worker, and its helpers' gardens with it"
+#[tokio::test]
+async fn a_workers_helpers_and_theirs_end_with_it_and_a_closed_garden_ends_them_all() {
+    let bench = Bench::new().await;
+    let billing = bench.billing().await;
+    let start = || async { SessionId::parse(field(&bench.gardens.start(&billing, &scarf("coder"), work("code"), Hand::Person).await, "started")).unwrap() };
+    let (worker, other) = (start().await, start().await);
+    let helper = helper_of(&bench, &worker).await;
+    let deeper = helper_of(&bench, &helper).await;
+    let theirs = helper_of(&bench, &other).await;
+
+    bench.sessions.end(&worker, EndReason::Reported("done".to_owned())).await;
+
+    for ended in [&worker, &helper, &deeper] {
+        assert_eq!(bench.state(ended), Some(SessionState::Archived), "{ended} outlived its planter");
+    }
+    assert_ne!(bench.state(&theirs), Some(SessionState::Archived), "another worker's helper stays");
+    assert!(matches!(bench.gardens.end(&billing, EndReason::Cancelled { by: Hand::Person, why: "shipped".to_owned() }).await, Answer::Done(_)));
+    assert_eq!(bench.state(&theirs), Some(SessionState::Archived), "closing a garden ends its workers' helpers too");
+}
+
 // traces: D20 keep "no garden made from a name takes a session's id"
 #[tokio::test]
 async fn a_name_that_makes_a_sessions_garden_id_makes_no_garden() {

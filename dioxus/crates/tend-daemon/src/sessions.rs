@@ -866,7 +866,8 @@ async fn follow(sessions: Weak<Sessions>, mut events: futures::stream::BoxStream
 
 /// Removes each folder of its own a session worked in once D11's roster no longer holds it: at the
 /// start every folder no live session holds, the sessions that ended while the daemon was down,
-/// then the folder of each session that leaves the roster.
+/// then the folder of each session that leaves the roster, once its conversation here is closed: a
+/// session ended with its planter or its garden stops its program too.
 async fn clear_work(sessions: Weak<Sessions>, mut roster: watch::Receiver<Arc<tend_sdk::Roster>>) {
     let mut before = roster.borrow_and_update().clone();
     let mut gone = match sessions.upgrade() {
@@ -887,7 +888,11 @@ async fn clear_work(sessions: Weak<Sessions>, mut roster: watch::Receiver<Arc<te
             return;
         }
         let now = roster.borrow_and_update().clone();
-        gone = before.entries.iter().filter(|entry| now.get(&entry.id).is_none()).map(|entry| work.join(entry.id.as_str())).collect();
+        let ended: Vec<&SessionId> = before.entries.iter().map(|entry| &entry.id).filter(|id| now.get(id).is_none()).collect();
+        if let Some(held) = sessions.upgrade() {
+            ended.iter().filter(|id| held.alive(id)).for_each(|id| held.close(id));
+        }
+        gone = ended.into_iter().map(|id| work.join(id.as_str())).collect();
         before = now;
     }
 }
@@ -1425,6 +1430,30 @@ mod tests {
             assert!(matches!(started, Answer::Refused(Refusal { kind: RefusalKind::Invalid, .. })), "{started:?}");
         }
         assert_eq!(program.launches().len(), 1, "a refused start launched its program");
+    }
+
+    // traces: D20 keep "A worker's garden ends with the worker, and its helpers' gardens with it"
+    #[tokio::test]
+    async fn a_helper_ended_with_its_planter_stops_its_program_here_too() {
+        let (sessions, _program) = spawning().await;
+        let planter = spawned(&sessions, on("builder", None)).await;
+        let caller = Caller { who: Hand::Session(planter.clone()), ..person() };
+        let Answer::Done(done) = sessions.start(&caller, ScarfId::from_static("tracer"), Brief::new("Help."), None).await else {
+            panic!("the helper did not start")
+        };
+        let helper = SessionId::parse(done.fields().get("started").and_then(Value::as_str).unwrap()).unwrap();
+        assert!(sessions.alive(&helper), "the helper's program never ran here");
+
+        assert!(matches!(sessions.end(&person(), &planter, "done".to_owned()).await, Answer::Done(_)));
+        for _ in 0..50 {
+            if !sessions.alive(&helper) {
+                break;
+            }
+            tokio::task::yield_now().await;
+        }
+
+        assert!(sessions.records.ended(&SessionRef::from(&helper)), "the helper outlived its planter");
+        assert!(!sessions.alive(&helper), "an ended helper's program still runs here");
     }
 
     #[tokio::test]

@@ -784,6 +784,18 @@ impl Sessions {
         Ok(text.map(|text| Brief::new((*text).clone())))
     }
 
+    /// Ends every session standing in `planter`'s own garden, which ends with it, and so theirs.
+    async fn end_its_garden(&self, planter: &SessionId) {
+        let own = GardenId::of_session(planter);
+        let helpers: Vec<SessionId> = self.watch().borrow().entries.iter().filter(|entry| entry.garden == own).map(|entry| entry.id.clone()).collect();
+        for helper in helpers {
+            let why = EndReason::Cancelled { by: Hand::Tend, why: format!("{planter} ended, and its garden with it") };
+            if let Ended::Unwritten(why) = Box::pin(self.end(&helper, why)).await {
+                tracing::warn!(session = helper.as_str(), why, "a helper stayed live after its planter ended");
+            }
+        }
+    }
+
     /// Ends a live session in one pass: frees all it holds, has D6 forget it, and archives it at
     /// once, writing only its own parts. What could not be freed stays held for the next sweep.
     pub async fn end(&self, id: &SessionId, why: EndReason) -> Ended {
@@ -820,6 +832,7 @@ impl Sessions {
             .await;
         match archived {
             Ok(()) => {
+                self.end_its_garden(id).await;
                 Ended::Archived { kept: stayed.into_iter().filter_map(|(held, why)| Some(Kept { holding: Holding::try_from(&held).ok()?, why })).collect() }
             }
             Err(Refused::Unwritten(why)) => Ended::Unwritten(why),
