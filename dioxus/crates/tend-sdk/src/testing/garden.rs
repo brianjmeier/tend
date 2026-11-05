@@ -155,6 +155,8 @@ struct State {
     memory_full: bool,
     /// What each session's worktree holds, once the test says.
     checkouts: BTreeMap<SessionId, Checkout>,
+    /// Each code Tendy that handed a session work in the garden it stands in, as D11 keeps it.
+    handed: Vec<(Hand, SessionId)>,
     record: Record,
 }
 
@@ -401,6 +403,9 @@ impl Grounds {
             return Answer::Refused(refusal);
         }
         let done = Done::new("handedTo", to.as_str()).with("reached", reached.as_str());
+        if matches!(cx.caller().who, Hand::Tendy(_)) && garden == cx.caller().garden {
+            state.handed.push((cx.caller().who.clone(), reached));
+        }
         state.record.hand_offs.push(HandedOff { by: cx.caller().who.clone(), garden, to, work });
         Answer::Done(done)
     }
@@ -490,12 +495,16 @@ impl Host for Grounds {
         ready(self.start_now(cx, garden, scarf, brief, None)).boxed()
     }
 
-    /// Ends a session the caller started, which the roster then lists no more.
+    /// Ends a session the caller started, or one resting that a code Tendy caller handed work in its
+    /// own garden, as D11 does; the roster then lists it no more.
     fn end<'a>(&'a self, cx: &'a Cx, session: &'a SessionId, why: String) -> BoxFuture<'a, Answer> {
         let mut state = lock(&self.state);
-        let started = state.record.starts.iter().any(|start| &start.session == session && start.by == cx.caller().who);
+        let who = &cx.caller().who;
+        let resting = self.roster.roster().get(session).is_some_and(|entry| entry.state == WorkState::Idle);
+        let handed = resting && state.handed.contains(&(who.clone(), session.clone()));
+        let started = handed || state.record.starts.iter().any(|start| &start.session == session && start.by == *who);
         let answer = match (started, self.roster.roster().get(session).is_some()) {
-            (false, _) => refused(RefusalKind::Denied, format!("{session} is its starter's to end")),
+            (false, _) => refused(RefusalKind::Denied, format!("{session} is its starter's to end, or a code Tendy's that handed it work while it rests")),
             (true, false) => refused(RefusalKind::Gone, format!("{session} has ended already")),
             (true, true) => {
                 self.roster.remove(session);

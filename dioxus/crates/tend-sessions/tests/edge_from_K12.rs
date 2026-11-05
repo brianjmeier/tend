@@ -13,7 +13,7 @@ use tend_models::{Catalog, Catalogs, Models, Setup};
 use tend_programs::{Credential, FakeTurnEvents, ProgramName};
 use tend_repo::{Branch, FakeRepo, Remote};
 use tend_sdk::{Brief, SessionLookup, SessionRef};
-use tend_sessions::{EndReason, Ended, Holding, Parts, Sessions, SpawnSpec};
+use tend_sessions::{EndReason, Ended, Event, Holding, Parts, Sessions, SpawnSpec};
 use tend_state::Writer;
 use tend_wire::next::{GardenId, Hand, RefusalKind, ScarfId, SessionId, TendyId};
 use tend_worktrees::{CheckoutSpec, Root, Worktrees};
@@ -174,6 +174,27 @@ async fn a_reviewer_a_code_tendy_started_has_no_parent_and_that_tendy_retires_it
     assert_eq!(bench.sessions.cancel(&elsewhere, &reviewer, "no".into()).await.unwrap_err().kind, RefusalKind::Denied);
     assert!(bench.sessions.cancel(&reviewers, &reviewer, "its builder ended".into()).await.is_ok());
     assert!(bench.sessions.ended(&SessionRef::from(&reviewer)));
+}
+
+// traces: D11 keep "A code Tendy ends a resting session it handed work to in its own garden"
+#[tokio::test]
+async fn a_code_tendy_ends_a_resting_session_it_handed_work_to_and_the_record_keeps_both_hands() {
+    let bench = Bench::new().await;
+    let (lander, other) = (Hand::Tendy(TendyId::parse("lander").unwrap()), Hand::Tendy(TendyId::parse("larder").unwrap()));
+    let mender = bench.spawn(wearing("mender", Hand::Tend, Some("Mend #42."))).await;
+    bench.sessions.handed(&mender, &lander).await.unwrap();
+
+    let view = || bench.sessions.get(&SessionRef::from(&mender)).unwrap();
+    bench.sessions.apply(&mender, view().version, Event::TurnStarted).await.unwrap();
+    assert_eq!(bench.sessions.cancel(&lander, &mender, "merged".into()).await.unwrap_err().kind, RefusalKind::Denied, "a working session is not ended");
+    bench.sessions.apply(&mender, view().version, Event::TurnEnded).await.unwrap();
+    assert_eq!(bench.sessions.cancel(&other, &mender, "merged".into()).await.unwrap_err().kind, RefusalKind::Denied, "it handed nothing");
+
+    let bench = bench.restart().await;
+    assert!(matches!(bench.sessions.cancel(&lander, &mender, "#42 merged".into()).await.unwrap(), Ended::Archived { .. }));
+    let view = bench.sessions.get(&SessionRef::from(&mender)).unwrap();
+    assert_eq!((view.by, view.handed_by), (Hand::Tend, vec![lander.clone()]), "the record keeps who started it and who handed it work");
+    assert_eq!(view.ending, Some(EndReason::Cancelled { by: lander, why: "#42 merged".into() }));
 }
 
 // D11's Test: a delegated child is in its supervisor's tree from the moment the delegate answers,

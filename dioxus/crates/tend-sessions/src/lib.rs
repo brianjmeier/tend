@@ -96,6 +96,10 @@ pub struct SessionView {
     pub garden: GardenId,
     pub host: MachineId,
     pub parent: Option<SessionId>,
+    /// The hand that started it.
+    pub by: Hand,
+    /// The code Tendies that handed it work in their own garden: each may end it while it rests.
+    pub handed_by: Vec<Hand>,
     pub state: SessionState,
     /// The state the daemon stopped it from, while it is stopped by the daemon: the one its revive
     /// returns it to.
@@ -505,6 +509,7 @@ impl Sessions {
                 skills: s.skills,
                 display_name: None,
                 identity_revision: 0,
+                handed_by: Vec::new(),
             };
             doc.put(kept::live(&id)?, record)?;
             Ok(Spawned::Started(id.clone()))
@@ -524,6 +529,8 @@ impl Sessions {
             garden: record.garden.clone(),
             host: self.machine.clone(),
             parent: record.parent.clone(),
+            by: record.by.clone(),
+            handed_by: record.handed_by.clone(),
             state: record.state,
             stopped_from: record.stopped_from,
             version: record.version,
@@ -759,13 +766,34 @@ impl Sessions {
         Refusal { kind: RefusalKind::Unknown { closest }, why: format!("no session {id} is live") }
     }
 
-    /// Ends the live session `id` for the hand that started it, the one hand that may (C5's
-    /// `Verb::End`); any other hand is refused `Denied`.
+    /// Records that code Tendy `by` handed the live session `id` work in the garden they both stand
+    /// in, so `by` may end it while it rests; a hand already kept is kept once.
+    pub async fn handed(&self, id: &SessionId, by: &Hand) -> Result<(), Refused> {
+        self.write(|doc| {
+            let Some(mut record) = live(doc, id)? else {
+                return Err(if has_ended(doc, id) { Refused::Ended(id.clone()) } else { Refused::NoSession(SessionRef::from(id)) });
+            };
+            if !record.handed_by.contains(by) {
+                record.handed_by.push(by.clone());
+                doc.put(kept::live(id)?, record)?;
+            }
+            Ok(())
+        })
+        .await
+    }
+
+    /// Ends the live session `id` for the hand that started it, or for a code Tendy that handed it
+    /// work while it rests (C5's `Verb::End`); any other hand is refused `Denied`. Its ending keeps
+    /// the hand that ended it beside the one that started it.
     pub async fn cancel(&self, by: &Hand, id: &SessionId, why: String) -> Result<Ended, Refusal> {
         let doc = self.doc();
         let record = read::<Record>(&doc, kept::live(id), id, "record")?.ok_or_else(|| Self::not_live(&doc, id))?;
-        if record.by != *by {
-            return Err(Refusal { kind: RefusalKind::Denied, why: format!("only the hand that started {id} may end it") });
+        let handed = matches!(by, Hand::Tendy(_)) && record.handed_by.contains(by) && record.state == SessionState::Resting;
+        if record.by != *by && !handed {
+            return Err(Refusal {
+                kind: RefusalKind::Denied,
+                why: format!("only the hand that started {id}, or a code Tendy that handed it work while it rests, may end it"),
+            });
         }
         match self.end(id, EndReason::Cancelled { by: by.clone(), why }).await {
             Ended::NotLive => Err(Self::not_live(&self.doc(), id)),

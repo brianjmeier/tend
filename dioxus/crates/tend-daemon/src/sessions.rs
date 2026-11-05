@@ -361,8 +361,14 @@ impl Sessions {
         lock(&self.waiting).contains_key(s)
     }
 
-    /// C5's `Verb::End`: D11 ends `session` for the hand that started it, and its conversation and
-    /// credential go with it.
+    /// D11 keeps that code Tendy `by` handed `holder` work in the garden both stand in, so `by` may
+    /// end it while it rests.
+    pub(crate) async fn handed(&self, holder: &SessionId, by: &Hand) -> Result<(), Refusal> {
+        self.records.handed(holder, by).await.map_err(Refusal::from)
+    }
+
+    /// C5's `Verb::End`: D11 ends `session` for the hand that started it, or for a code Tendy that
+    /// handed it work while it rests, and its conversation and credential go with it.
     pub(crate) async fn end(&self, caller: &Caller, session: &SessionId, why: String) -> Answer {
         let ended = self.records.cancel(&caller.who, session, why).await;
         self.closed(session, ended)

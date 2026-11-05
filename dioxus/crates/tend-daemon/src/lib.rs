@@ -1835,14 +1835,18 @@ impl ComposedVerbs {
         };
         let holder = resolved.holder().clone();
         let taken = match &resolved {
-            Resolved::Reached(_) => match self.mail(caller, holder, work.brief.text).await {
+            Resolved::Reached(_) => match self.mail(caller, holder.clone(), work.brief.text).await {
                 Answer::Refused(refusal) => Err(refusal),
                 Answer::Done(_) | Answer::Queued(_) => Ok(()),
             },
             Resolved::Revived(_) => self.sessions.take_up(&holder, &work.brief, &caller.who, true).await,
             Resolved::Started(_) | Resolved::Replaced { .. } => self.sessions.take_up(&holder, &work.brief, &caller.who, false).await,
         };
-        taken.map_or_else(Answer::Refused, |()| resolved.answer(&to))
+        let kept = match (&caller.who, taken) {
+            (Hand::Tendy(_), Ok(())) if garden == caller.garden => self.sessions.handed(&holder, &caller.who).await,
+            (_, taken) => taken,
+        };
+        kept.map_or_else(Answer::Refused, |()| resolved.answer(&to))
     }
 
     /// This machine's code Tendies and log groups, then each linked machine's; one that does not
@@ -2993,6 +2997,44 @@ mod tests {
         assert_eq!(how, "started", "{first:?}");
         assert!(r2.sessions.caller(&holder).is_some(), "the holder D20 started was not launched");
         assert_eq!(handed(&second), (holder.to_string(), "reached".to_owned()), "the second hand-off did not reach the holder");
+    }
+
+    // traces: D11 keep "A code Tendy ends a resting session it handed work to in its own garden"
+    #[tokio::test]
+    async fn a_code_tendy_ends_the_resting_holder_it_handed_work_to_in_its_own_garden_and_no_other_hand_may() {
+        let r2 = Composed::new().await;
+        let (garden, role, builder) = (GardenId::parse("refunds").unwrap(), tend_sdk::RoleName::parse("mender").unwrap(), ScarfId::from_static("builder"));
+        let new = tend_gardens::NewGarden {
+            name: "Refunds".to_owned(),
+            goal: "refunds go out".to_owned(),
+            end_condition: None,
+            scarves: vec![builder.clone()],
+            roles: [(role.clone(), builder)].into(),
+        };
+        assert!(matches!(r2.verbs.gardens.as_ref().unwrap().create(new).await, Answer::Done(_)));
+        let tendy = |id: &str, garden: &GardenId| Caller {
+            who: Hand::Tendy(tend_sdk::TendyId::parse(id).unwrap()),
+            scarf: ScarfId::from_static("lander"),
+            garden: garden.clone(),
+        };
+        let (lander, from_home, pantry) = (tendy("t-lander", &garden), tendy("t-home", &tend_sdk::wire::HOME), tendy("t-pantry", &garden));
+        let work = tend_sdk::Work { title: "o/r#7".to_owned(), brief: tend_sdk::Brief::new("mend o/r#7"), report: None };
+
+        let (holder, _) = handed(&r2.verbs.act(&lander, Verb::HandOff { garden: garden.clone(), to: role.clone(), work: work.clone() }).await);
+        assert!(matches!(r2.verbs.act(&from_home, Verb::HandOff { garden, to: role, work }).await, Answer::Done(_)));
+        let holder = SessionId::parse(holder).unwrap();
+        settled().await;
+        assert_eq!(r2.records.get(&SessionRef::from(&holder)).unwrap().state, tend_sessions::SessionState::Resting);
+
+        let end = || Verb::End { session: holder.clone(), why: "o/r#7 merged".to_owned() };
+        for refused in [&pantry, &from_home] {
+            assert_eq!(refused_as(&r2.verbs.act(refused, end()).await), Some(&RefusalKind::Denied), "{:?} handed it nothing in its own garden", refused.who);
+        }
+        assert!(matches!(r2.verbs.act(&lander, end()).await, Answer::Done(_)));
+        assert_eq!(
+            r2.records.get(&SessionRef::from(&holder)).unwrap().ending,
+            Some(tend_sessions::EndReason::Cancelled { by: lander.who, why: "o/r#7 merged".to_owned() })
+        );
     }
 
     // traces: D21 keep "the library lists what was saved, from which garden"

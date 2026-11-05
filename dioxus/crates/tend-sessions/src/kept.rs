@@ -82,6 +82,10 @@ pub(crate) struct Record {
     /// Moves on with every rename that lands, so a rename from a stale read is refused.
     #[serde(default)]
     pub(crate) identity_revision: u64,
+    /// The code Tendies that handed it work in the garden they stand in, each of which may end it
+    /// while it rests, once the work it handed is done.
+    #[serde(default)]
+    pub(crate) handed_by: Vec<Hand>,
 }
 
 /// An ended session as the live document keeps it.
