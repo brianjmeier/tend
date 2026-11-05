@@ -23,7 +23,9 @@ use std::time::Duration;
 use serde_json::Value;
 use tend_repo::Repo;
 use tend_sdk::world::World;
-use tend_sdk::{Admit, Answer, Caller, Checker, Cx, Event, Judge, Outcome, Refusal, RefusalKind, RuleId, ScarfId, SessionLookup, ToolId, Verbs, Words};
+use tend_sdk::{
+    Admit, Answer, Caller, Checker, Cx, Event, Judge, MadeBy, MonitorId, Outcome, Refusal, RefusalKind, RuleId, ScarfId, SessionLookup, ToolId, Verbs, Words,
+};
 use tokio::sync::watch;
 
 use crate::automations::{Again, Origin};
@@ -86,7 +88,27 @@ impl Runtime {
     /// own, everyone else's for the person.
     pub async fn call(&self, caller: Caller, tool: &ToolId, input: Value) -> Answer {
         let origin = Origin::of(&caller.who);
-        self.inner.call(caller, tool, input, origin).await
+        self.inner.call(caller, tool, input, origin, MadeBy::Caller).await
+    }
+
+    /// `call`, made by `monitor` repeating its check for `caller`, so the gate knows a monitor
+    /// made it.
+    pub async fn check(&self, caller: Caller, monitor: &MonitorId, tool: &ToolId, input: Value) -> Answer {
+        let origin = Origin::of(&caller.who);
+        self.inner.call(caller, tool, input, origin, MadeBy::Monitor(monitor.clone())).await
+    }
+
+    /// Has every tool let go of each session that leaves the roster from now on (`Tool::ended`),
+    /// once each. It ends only with the roster.
+    pub async fn follow_endings(&self) {
+        let mut roster = self.inner.ports.sessions.watch();
+        let mut held = roster.borrow_and_update().clone();
+        while roster.changed().await.is_ok() {
+            let now = roster.borrow_and_update().clone();
+            let left: Vec<_> = held.entries.iter().filter(|entry| now.get(&entry.id).is_none()).cloned().collect();
+            held = now;
+            futures::future::join_all(left.iter().map(|entry| self.inner.ended(entry))).await;
+        }
     }
 
     /// Runs every rule of `to`'s scarf that wakes on `e`, side by side, and answers how each ended.

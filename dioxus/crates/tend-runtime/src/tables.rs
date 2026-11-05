@@ -35,6 +35,11 @@ impl ToolTable {
         self.tools.keys()
     }
 
+    /// Every tool, with its toolset.
+    pub(crate) fn all(&self) -> impl Iterator<Item = &(ToolsetId, Arc<dyn Tool>)> {
+        self.tools.values()
+    }
+
     /// The tool `id` names, with its toolset.
     pub(crate) fn get(&self, id: &ToolId) -> Option<&(ToolsetId, Arc<dyn Tool>)> {
         self.tools.get(id)

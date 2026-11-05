@@ -38,12 +38,12 @@ fn entry(name: &str) -> RosterEntry {
 }
 
 fn call(session: &str, check: &str, line: &str) -> GatedCall {
-    GatedCall {
-        check: id(check),
-        caller: Caller { who: Hand::Session(id(session)), scarf: id("builder"), garden: id("g1") },
-        gated: Gated::Command { line: line.to_owned(), cwd: format!("/work/{session}").into() },
-        at: FakeWorld::START,
-    }
+    GatedCall::by_caller(
+        id(check),
+        Caller { who: Hand::Session(id(session)), scarf: id("builder"), garden: id("g1") },
+        Gated::Command { line: line.to_owned(), cwd: format!("/work/{session}").into() },
+        FakeWorld::START,
+    )
 }
 
 fn refuse(reason: &str) -> Verdict {

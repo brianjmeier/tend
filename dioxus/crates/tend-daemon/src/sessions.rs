@@ -236,7 +236,7 @@ impl Sessions {
         let gated = gated_in(read, tool, input, cwd, launched);
         let caller = self.caller(id).ok_or_else(|| gone(id))?;
         let check = CheckId::parse(self.world.ids.mint().as_str()).map_err(|error| invalid(error.to_string()))?;
-        Ok(GatedCall { check, caller, gated, at: self.world.clock.wall() })
+        Ok(GatedCall::by_caller(check, caller, gated, self.world.clock.wall()))
     }
 
     /// The scarf a station names, when an agent can wear it.

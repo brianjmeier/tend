@@ -18,7 +18,7 @@ use tend_programs::{
 };
 use tend_sdk::testing::{FakeLookup, FakeMcpTools, FakeRoster};
 use tend_sdk::world::{FakeWorld, MachineId};
-use tend_sdk::{McpTools, MonitorSpec, RosterEntry, SessionLookup, Then, ToolId, ToolListing, When};
+use tend_sdk::{McpTools, MonitorId, MonitorSpec, RosterEntry, SessionLookup, Then, ToolId, ToolListing, When};
 use tend_turns::{Conversations, Launcher, Turns};
 use tend_wire::next::{Answer, Done, GardenId, Refusal, RefusalKind, ScarfId, WorkState};
 use tokio::sync::watch;
@@ -104,6 +104,10 @@ impl McpTools for EndsTheCallerMidCheck {
             Answer::Done(Done::new("head", json!({ "sha": "abc" })))
         }
         .boxed()
+    }
+
+    fn check(&self, caller: &SessionId, _monitor: &MonitorId, tool: &ToolId, input: Value) -> BoxFuture<'_, Answer> {
+        self.call(caller, tool, input)
     }
 }
 

@@ -14,7 +14,7 @@ use hyper_util::rt::TokioIo;
 use serde_json::{Value, json};
 use tend_client::{Client, ClientError};
 use tend_sdk::testing::FakeMcpTools;
-use tend_sdk::{Listed, McpTools, Schema, ToolId, ToolListing};
+use tend_sdk::{Listed, McpTools, MonitorId, Schema, ToolId, ToolListing};
 use tend_serve::{BuildId, Collection, Listings, PAGE, Server, Snapshot, Speakers, UpdateHolds};
 use tend_wire::r#gen::types::{Empty, HostReleaseInput, PermissionsJudgeInput, ProgramJudgment, ProgramJudgmentVerdict};
 use tend_wire::r#gen::{host, permissions};
@@ -108,6 +108,10 @@ impl McpTools for Changing {
         let tools = self.now();
         let (caller, tool) = (caller.clone(), tool.clone());
         Box::pin(async move { tools.call(&caller, &tool, input).await })
+    }
+
+    fn check(&self, caller: &SessionId, _monitor: &MonitorId, tool: &ToolId, input: Value) -> BoxFuture<'_, Answer> {
+        self.call(caller, tool, input)
     }
 }
 

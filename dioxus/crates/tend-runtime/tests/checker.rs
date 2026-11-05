@@ -15,12 +15,12 @@ use tend_sdk::testing::{FakeJudge, fixture};
 use tend_sdk::{Answer, At, CheckId, Event, EventKind, Gated, GatedCall, Hand, Outcome, Refusal, RefusalKind, Rule, Settle, VERDICT_TOOL, Verdict};
 
 fn gated(check: &str) -> GatedCall {
-    GatedCall {
-        check: id(check),
-        caller: caller("s-1", "worker"),
-        gated: Gated::Command { line: "rm -rf build".to_owned(), cwd: "/work".into() },
-        at: At::constant(1_767_603_600, 0),
-    }
+    GatedCall::by_caller(
+        id(check),
+        caller("s-1", "worker"),
+        Gated::Command { line: "rm -rf build".to_owned(), cwd: "/work".into() },
+        At::constant(1_767_603_600, 0),
+    )
 }
 
 fn reads() -> Settle {

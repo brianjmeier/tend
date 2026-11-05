@@ -317,7 +317,7 @@ impl Parts {
                 let mut told = false;
                 loop {
                     timers.sleep_until(next).await;
-                    match self.tools.call(&owner, &tool, input.clone()).await {
+                    match self.tools.check(&owner, &id, &tool, input.clone()).await {
                         Answer::Refused(refusal) if !told => {
                             told = true;
                             self.tell(&owner, &format!("Monitor {id}'s check {tool} was refused: {}.", refusal.why)).await;

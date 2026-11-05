@@ -101,7 +101,7 @@ impl Bed {
     fn call(&self, session: &str, line: &str) -> GatedCall {
         let check = id(&format!("check-{}", self.minted.fetch_add(1, Ordering::Relaxed) + 1));
         let caller = Caller { who: Hand::Session(id(session)), scarf: id("worker"), garden: id("billing") };
-        GatedCall { check, caller, gated: Gated::Command { line: line.to_owned(), cwd: PathBuf::from("/work") }, at: FakeWorld::START }
+        GatedCall::by_caller(check, caller, Gated::Command { line: line.to_owned(), cwd: PathBuf::from("/work") }, FakeWorld::START)
     }
 
     /// The verdict on `call`, from a checker that answers at once.
@@ -210,11 +210,13 @@ fn a_stop_that_is_refused_tells_the_agent_to_stop_its_turn_itself() {
     let roster = FakeRoster::new(vec![entry("s-1")]);
     let gate = Gate::new(Arc::new(FakeChecker::answering(refuse("no"))), reviewing(), roster.watch(), Arc::new(StopRefused), fake.world.clone());
     let caller = Caller { who: Hand::Session(id("s-1")), scarf: id("worker"), garden: id("billing") };
-    let call = |n: usize| GatedCall {
-        check: id(&format!("check-{n}")),
-        caller: caller.clone(),
-        gated: Gated::Command { line: format!("cmd {n}"), cwd: PathBuf::from("/work") },
-        at: FakeWorld::START,
+    let call = |n: usize| {
+        GatedCall::by_caller(
+            id(&format!("check-{n}")),
+            caller.clone(),
+            Gated::Command { line: format!("cmd {n}"), cwd: PathBuf::from("/work") },
+            FakeWorld::START,
+        )
     };
 
     let last = (0..STOP_AFTER).map(|n| block_on(gate.judge(call(n)))).last().unwrap();
@@ -678,11 +680,13 @@ fn a_garden_on_yolo_asks_no_checker_and_journals_what_ran_while_another_garden_i
     let roster = FakeRoster::new(vec![entry("s-1")]);
     let safety: SafetyOf = Arc::new(|garden| if garden.as_str() == "free" { SafetySetting::Yolo } else { SafetySetting::Reviewing });
     let gate = Gate::new(checker.clone(), safety, roster.watch(), Arc::new(FakeTurnEvents::default()), fake.world.clone());
-    let call = |garden: &str, check: &'static str| GatedCall {
-        check: CheckId::from_static(check),
-        caller: Caller { who: Hand::Session("s-1".parse().unwrap()), scarf: "builder".parse().unwrap(), garden: garden.parse().unwrap() },
-        gated: Gated::Command { line: "rm -r /tmp/x".to_owned(), cwd: "/work".into() },
-        at: fake.world.clock.wall(),
+    let call = |garden: &str, check: &'static str| {
+        GatedCall::by_caller(
+            CheckId::from_static(check),
+            Caller { who: Hand::Session("s-1".parse().unwrap()), scarf: "builder".parse().unwrap(), garden: garden.parse().unwrap() },
+            Gated::Command { line: "rm -r /tmp/x".to_owned(), cwd: "/work".into() },
+            fake.world.clock.wall(),
+        )
     };
 
     let free = block_on(gate.judge(call("free", "c-1")));

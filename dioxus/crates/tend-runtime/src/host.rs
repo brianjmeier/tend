@@ -13,8 +13,9 @@ use tend_repo::RepoFault;
 use tend_sdk::world::{Branch, Checkout, Push, World};
 use tend_sdk::{
     Allowed, Answer, Ask, AskId, BoxFuture, Brief, Call, Caller, CheckId, Condition, Cx, Done, Event, GardenId, GardensCall, Gated, GatedCall, Hand, Host,
-    Judgment, LibraryCall, MemoryCall, MonitorId, MonitorSpec, Outcome, PageBody, PageId, Refusal, RefusalKind, RegionId, RoleName, Roster, RuleId, ScarfId,
-    SessionCall, SessionId, SessionRef, SettingId, SettingValue, Settle, ThreadId, Told, ToolId, VERDICT_TOOL, Verb, Verdict, View, Waits, Work, run_tool,
+    Judgment, LibraryCall, MadeBy, MemoryCall, MonitorId, MonitorSpec, Outcome, PageBody, PageId, Refusal, RefusalKind, RegionId, RoleName, Roster,
+    RosterEntry, RuleId, ScarfId, SessionCall, SessionId, SessionRef, SettingId, SettingValue, Settle, ThreadId, Told, ToolId, VERDICT_TOOL, Verb, Verdict,
+    View, Waits, Work, run_tool,
 };
 
 use crate::automations::{Again, HeldWrites, Origin, Switch};
@@ -132,14 +133,15 @@ impl Inner {
         Cx::new(Arc::new(RunHost { inner: self.clone(), run, origin }), caller, world, store)
     }
 
-    pub(crate) async fn call(self: &Arc<Self>, caller: Caller, tool: &ToolId, input: Value, origin: Origin) -> Answer {
+    pub(crate) async fn call(self: &Arc<Self>, caller: Caller, tool: &ToolId, input: Value, origin: Origin, made_by: MadeBy) -> Answer {
         let what = format!("call of {tool} by {}", who(&caller.who));
         let panicked = |why| refused(RefusalKind::Unreachable, why);
-        let ran = self.runs.scoped(&self.world, what, None, panicked, |live| self.call_in(live, Call { caller, tool: tool.clone(), input }, origin)).await;
+        let ran =
+            self.runs.scoped(&self.world, what, None, panicked, |live| self.call_in(live, Call { caller, tool: tool.clone(), input }, origin, made_by)).await;
         ran.unwrap_or_else(Answer::Refused)
     }
 
-    async fn call_in(self: &Arc<Self>, live: Arc<Live>, call: Call, origin: Origin) -> Answer {
+    async fn call_in(self: &Arc<Self>, live: Arc<Live>, call: Call, origin: Origin, made_by: MadeBy) -> Answer {
         let admitted = match self.ports.admit.admit(&call) {
             Ok(admitted) => admitted,
             Err(refusal) => return Answer::Refused(refusal),
@@ -156,6 +158,7 @@ impl Inner {
             caller: admitted.caller.clone(),
             gated: Gated::Tool { tool: call.tool.clone(), input: call.input.clone() },
             at: self.world.clock.wall(),
+            made_by,
         };
         let allowed = match self.ports.judge.judge(gated).await {
             Judgment::Verdict(Verdict::Allow { reason, by, words }) => Allowed { reason, by, words },
@@ -183,6 +186,27 @@ impl Inner {
         let answer = run_tool(tool.as_ref(), &cx, call.input).await;
         kept_before_answering(&store).await;
         answer
+    }
+
+    /// Has every tool let go of `left`, which has left the roster, in Tend's hand where it stood.
+    pub(crate) async fn ended(self: &Arc<Self>, left: &RosterEntry) {
+        let tend = Caller { who: Hand::Tend, scarf: left.scarf.clone(), garden: left.garden.clone() };
+        join_all(self.tools.all().map(|(set, tool)| {
+            let what = format!("{} letting go of {}", tool.id(), left.id);
+            let (store, tend) = (self.stores.of_toolset(set), tend.clone());
+            self.runs.scoped(
+                &self.world,
+                what,
+                Some(RUN_DEADLINE),
+                |_| (),
+                move |live| async move {
+                    let cx = self.cx(tend, Some(live), store.clone(), Origin::Own(None));
+                    tool.ended(&cx, &left.id).await;
+                    kept_before_answering(&store).await;
+                },
+            )
+        }))
+        .await;
     }
 
     pub(crate) async fn emit(self: &Arc<Self>, to: &Caller, e: Event) -> Vec<(RuleId, Outcome)> {
@@ -331,7 +355,7 @@ fn refusal_by_repo(fault: RepoFault) -> Refusal {
 
 impl Host for RunHost {
     fn call<'a>(&'a self, cx: &'a Cx, tool: &'a ToolId, input: Value) -> BoxFuture<'a, Answer> {
-        self.stepped(format!("calling {tool}"), self.inner.call(cx.caller().clone(), tool, input, self.origin.clone()))
+        self.stepped(format!("calling {tool}"), self.inner.call(cx.caller().clone(), tool, input, self.origin.clone(), MadeBy::Caller))
     }
 
     fn hand_off<'a>(&'a self, cx: &'a Cx, garden: GardenId, to: RoleName, work: Work) -> BoxFuture<'a, Answer> {

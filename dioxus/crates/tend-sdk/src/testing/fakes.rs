@@ -314,11 +314,17 @@ pub struct FakeMcpTools {
     answers: Mutex<BTreeMap<ToolId, Answer>>,
     listed: Mutex<Vec<SessionId>>,
     called: Mutex<Vec<McpCall>>,
+    repeated: Mutex<Vec<MonitorId>>,
 }
 
 impl FakeMcpTools {
     pub fn new(tools: ToolListing) -> FakeMcpTools {
-        FakeMcpTools { tools, answers: Mutex::default(), listed: Mutex::default(), called: Mutex::default() }
+        FakeMcpTools { tools, answers: Mutex::default(), listed: Mutex::default(), called: Mutex::default(), repeated: Mutex::default() }
+    }
+
+    /// The monitor behind each call that was a monitor repeating its check, in order.
+    pub fn repeated(&self) -> Vec<MonitorId> {
+        lock(&self.repeated).clone()
     }
 
     /// Every later call to `tool` answers `answer`.
@@ -353,6 +359,11 @@ impl McpTools for FakeMcpTools {
             }
         };
         ready(answer).boxed()
+    }
+
+    fn check(&self, caller: &SessionId, monitor: &MonitorId, tool: &ToolId, input: Value) -> BoxFuture<'_, Answer> {
+        lock(&self.repeated).push(monitor.clone());
+        self.call(caller, tool, input)
     }
 }
 

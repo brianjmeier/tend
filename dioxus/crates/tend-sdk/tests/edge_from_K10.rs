@@ -311,12 +311,12 @@ fn entry(id: &str, scarf: &str) -> RosterEntry {
 }
 
 fn gated_call() -> GatedCall {
-    GatedCall {
-        check: CheckId::parse("check-1").unwrap(),
-        caller: Caller { who: Hand::Session(SessionId::parse("session-1").unwrap()), scarf: scarf_id("sender"), garden: GardenId::parse("garden").unwrap() },
-        gated: Gated::Tool { tool: tool_id("counter"), input: json!({}) },
-        at: tend_sdk::world::FakeWorld::START,
-    }
+    GatedCall::by_caller(
+        CheckId::parse("check-1").unwrap(),
+        Caller { who: Hand::Session(SessionId::parse("session-1").unwrap()), scarf: scarf_id("sender"), garden: GardenId::parse("garden").unwrap() },
+        Gated::Tool { tool: tool_id("counter"), input: json!({}) },
+        tend_sdk::world::FakeWorld::START,
+    )
 }
 
 // The gate waits on the checker; a checker that never answers is how its 45 s wait and fail

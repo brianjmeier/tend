@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use futures::future::{self, Either};
 use serde_json::Value;
-use tend_wire::next::{Answer, Control, Refusal, RefusalKind, SettingId};
+use tend_wire::next::{Answer, Control, Refusal, RefusalKind, SessionId, SettingId};
 
 use crate::{BoxFuture, Cx, ToolId, ToolsetId};
 
@@ -41,6 +41,13 @@ pub trait Tool: Send + Sync {
     /// are off. Every other tool is held for that while.
     fn only_reads(&self) -> bool {
         false
+    }
+    /// What the tool lets go of once `session` has left the roster, ended or archived: a server it
+    /// started for the session, say. The runtime runs it once per session that leaves, in Tend's
+    /// hand standing where the session stood, over the toolset's store; most tools hold nothing.
+    fn ended<'a>(&'a self, cx: &'a Cx, session: &'a SessionId) -> BoxFuture<'a, ()> {
+        let _ = (cx, session);
+        Box::pin(future::ready(()))
     }
 }
 

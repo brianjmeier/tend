@@ -641,6 +641,8 @@ impl Phases for Booting {
             tasks.push(tokio::spawn(async move { mail.courier().await }));
             tasks.push(tokio::spawn(answers_to(composed.tendies.clone(), answered)));
             tasks.push(tokio::spawn(async move { tendies.run().await }));
+            let runtime = composed.tools.runtime.clone();
+            tasks.push(tokio::spawn(async move { runtime.follow_endings().await }));
             drop(tasks);
             *lock(&self.composing) = Some(Arc::new(composed));
             revival
@@ -989,6 +991,17 @@ impl McpTools for Served {
         async move {
             match served.ready().await {
                 Ok(composed) => composed.tools.call(&caller, &tool, input).await,
+                Err(refusal) => Answer::Refused(refusal),
+            }
+        }
+        .boxed()
+    }
+
+    fn check(&self, caller: &SessionId, monitor: &MonitorId, tool: &ToolId, input: Value) -> BoxFuture<'_, Answer> {
+        let (caller, monitor, tool, served) = (caller.clone(), monitor.clone(), tool.clone(), self.clone());
+        async move {
+            match served.ready().await {
+                Ok(composed) => composed.tools.check(&caller, &monitor, &tool, input).await,
                 Err(refusal) => Answer::Refused(refusal),
             }
         }
@@ -1661,6 +1674,17 @@ impl McpTools for LateTools {
                 .boxed(),
         }
     }
+
+    fn check(&self, caller: &SessionId, monitor: &MonitorId, tool: &ToolId, input: Value) -> BoxFuture<'_, Answer> {
+        match self.0.get().and_then(Weak::upgrade) {
+            Some(tools) => {
+                let (caller, monitor, tool) = (caller.clone(), monitor.clone(), tool.clone());
+                async move { tools.check(&caller, &monitor, &tool, input).await }.boxed()
+            }
+            None => futures::future::ready(Answer::Refused(Refusal { kind: RefusalKind::Unreachable, why: "the daemon's tools are not serving".to_owned() }))
+                .boxed(),
+        }
+    }
 }
 
 /// The MCP endpoint's tools: D19 lists what the calling session's scarf picks now, and each call
@@ -1686,6 +1710,18 @@ impl McpTools for SessionTools {
         async move {
             match caller {
                 Some(caller) => self.runtime.call(caller, &tool, input).await,
+                None => Answer::Refused(Refusal { kind: RefusalKind::Gone, why: "no session here speaks for that credential".to_owned() }),
+            }
+        }
+        .boxed()
+    }
+
+    fn check(&self, caller: &SessionId, monitor: &MonitorId, tool: &ToolId, input: Value) -> BoxFuture<'_, Answer> {
+        let caller: Option<Caller> = self.sessions.caller(caller);
+        let (monitor, tool) = (monitor.clone(), tool.clone());
+        async move {
+            match caller {
+                Some(caller) => self.runtime.check(caller, &monitor, &tool, input).await,
                 None => Answer::Refused(Refusal { kind: RefusalKind::Gone, why: "no session here speaks for that credential".to_owned() }),
             }
         }

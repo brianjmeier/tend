@@ -250,12 +250,24 @@ pub struct GatedCall {
     pub caller: Caller,
     pub gated: Gated,
     pub at: At,
+    /// Who made the call: its caller, or a monitor its caller set, repeating its check. Only the
+    /// runtime sets it, never a call's own input.
+    pub made_by: MadeBy,
+}
+
+/// Who made a gated call. A monitor's repeat check is code running a check its caller set, which
+/// the gate judged once when the monitor was added (D23), so the gate decides it in code, the
+/// rules' deny standing (Brian, 2026-11-05: "yes to both").
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MadeBy {
+    Caller,
+    Monitor(MonitorId),
 }
 
 impl GatedCall {
     /// A call its caller made, as a tool or a test builds one to classify or judge.
     pub fn by_caller(check: CheckId, caller: Caller, gated: Gated, at: At) -> GatedCall {
-        GatedCall { check, caller, gated, at }
+        GatedCall { check, caller, gated, at, made_by: MadeBy::Caller }
     }
 }
 
@@ -390,6 +402,8 @@ pub struct ToolListing {
 pub trait McpTools: Send + Sync {
     fn list(&self, caller: &SessionId) -> ToolListing;
     fn call(&self, caller: &SessionId, tool: &ToolId, input: Value) -> BoxFuture<'_, Answer>;
+    /// `call`, made by `monitor` repeating the check its caller set (D23), so the gated call says so.
+    fn check(&self, caller: &SessionId, monitor: &MonitorId, tool: &ToolId, input: Value) -> BoxFuture<'_, Answer>;
 }
 
 /// A verb the runtime hands on to the module that owns it. A start's `garden` is where it stands:

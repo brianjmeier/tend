@@ -283,6 +283,21 @@ async fn checks_run_as_their_owner() {
     assert!(called.iter().all(|call| call.caller == owner && call.tool == tool("tracker.head") && call.input == json!({ "item": 7 })), "{called:?}");
 }
 
+// traces: D23 keep "only a repeat check is made as the monitor's; the first is its author's call"
+#[tokio::test]
+async fn a_checks_repeats_are_made_as_the_monitors_and_its_first_as_its_authors() {
+    let d = Daemon::new().await;
+    let owner = d.session("s-owner", "builder", "home").await;
+    d.reads("tracker.head", json!("abc"));
+
+    let monitor = d.monitors.add(&owner, check("tracker.head", &owner, "it moved")).await.unwrap();
+    d.pass(EVERY).await;
+    d.pass(EVERY).await;
+
+    assert_eq!(d.tools.called().len(), 3);
+    assert_eq!(d.tools.repeated(), vec![monitor.clone(), monitor], "the two repeats, not the first check, were the monitor's");
+}
+
 #[tokio::test]
 async fn a_check_refused_later_tells_its_owner_once_until_it_answers_again() {
     let d = Daemon::new().await;

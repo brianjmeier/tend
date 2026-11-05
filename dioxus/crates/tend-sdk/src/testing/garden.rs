@@ -194,6 +194,20 @@ impl Garden {
         &self.grounds.words
     }
 
+    /// Takes `session` off the roster, as D11 ends or archives it, and has every tool let go of it
+    /// (`Tool::ended`) in Tend's hand where it stood, over its toolset's store, as D3 does.
+    pub async fn leave(&self, session: &SessionId) {
+        let grounds = &self.grounds;
+        let Some(left) = grounds.roster.roster().get(session).cloned() else { return };
+        grounds.roster.remove(session);
+        let tend = Caller { who: Hand::Tend, scarf: left.scarf, garden: left.garden };
+        let ending = grounds.tools.values().map(|(set, tool)| {
+            let cx = Cx::new(grounds.clone(), tend.clone(), grounds.fake.world.clone(), grounds.store(&format!("toolset:{set}")));
+            async move { tool.ended(&cx, session).await }
+        });
+        join_all(ending).await;
+    }
+
     /// A new session wearing `scarf`, and the `Cx` it acts in.
     pub fn wear(&self, scarf: &ScarfId) -> Result<Cx, Refusal> {
         self.wear_as(scarf, Hand::Session(self.grounds.mint("session")))

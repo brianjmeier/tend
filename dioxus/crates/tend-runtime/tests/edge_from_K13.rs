@@ -342,12 +342,12 @@ fn a_tools_mail_goes_on_with_the_caller_admission_found_and_answers_as_the_mail_
 }
 
 fn gated(check: &str) -> GatedCall {
-    GatedCall {
-        check: id(check),
-        caller: session("s1", "builder", "g1"),
-        gated: Gated::Command { line: "git reset --hard".to_owned(), cwd: "/work/s1".into() },
-        at: FakeWorld::START,
-    }
+    GatedCall::by_caller(
+        id(check),
+        session("s1", "builder", "g1"),
+        Gated::Command { line: "git reset --hard".to_owned(), cwd: "/work/s1".into() },
+        FakeWorld::START,
+    )
 }
 
 type Heard = Arc<Mutex<Vec<GatedCall>>>;

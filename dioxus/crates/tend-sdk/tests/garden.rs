@@ -637,7 +637,7 @@ fn judged() -> (Garden, Cx, Cx, GatedCall) {
     let garden = Garden::new(Vec::new(), vec![fixture::scarf("gate", &[], Vec::new()), fixture::scarf("reviewer", &["safety.verdict"], Vec::new())]);
     let (gate, reviewer) = (garden.wear(&scarf("gate")).unwrap(), garden.wear(&scarf("reviewer")).unwrap());
     let command = Gated::Command { line: "make deploy".to_owned(), cwd: PathBuf::from("/work") };
-    let call = GatedCall { check: "check-1".parse().unwrap(), caller: reviewer.caller().clone(), gated: command, at: garden.world().clock.wall() };
+    let call = GatedCall::by_caller("check-1".parse().unwrap(), reviewer.caller().clone(), command, garden.world().clock.wall());
     (garden, gate, reviewer, call)
 }
 
@@ -889,4 +889,42 @@ async fn a_rule_counting_on_what_another_rule_does_on_the_same_event_sees_none_o
 
     assert!(matches!(first.as_slice(), [(_, Outcome::Settled), (_, Outcome::Failed(_))]), "the reader saw what the writer did on the same event: {first:?}");
     assert!(next.iter().all(|(_, outcome)| *outcome == Outcome::Settled), "the reader missed what the writer did on the event before: {next:?}");
+}
+
+/// A tool that keeps, in its toolset's store, the session it let go of and the hand it did it in.
+struct LetsGo;
+
+impl Tool for LetsGo {
+    fn id(&self) -> ToolId {
+        "lets.go".parse().unwrap()
+    }
+
+    fn input(&self) -> tend_sdk::Schema {
+        tend_sdk::Schema(json!({ "type": "object" }))
+    }
+
+    fn call<'a>(&'a self, cx: &'a Cx, _: Value) -> BoxFuture<'a, Answer> {
+        Box::pin(async move { Answer::Done(Done::new("went", cx.store().get("went").unwrap_or(Value::Null))) })
+    }
+
+    fn ended<'a>(&'a self, cx: &'a Cx, session: &'a tend_sdk::SessionId) -> BoxFuture<'a, ()> {
+        let went = json!({ "session": session.as_str(), "tend": cx.caller().who == Hand::Tend, "garden": cx.caller().garden.as_str() });
+        Box::pin(async move { cx.store().put("went", went).unwrap() })
+    }
+}
+
+// traces: C5 keep "`Garden::leave` takes a session off the roster and runs every tool's `ended`"
+#[tokio::test]
+async fn a_session_that_leaves_the_garden_has_every_tool_let_go_of_it_in_tends_hand_over_the_toolsets_store() {
+    let garden = Garden::new(vec![fixture::toolset(vec![Arc::new(LetsGo)])], vec![fixture::scarf("builder", &["lets.go"], Vec::new())]);
+    let builder = garden.wear(&scarf("builder")).unwrap();
+    let leaving = session_of(builder.caller().garden.clone(), "s-leaving");
+    garden.roster().put(leaving.clone());
+
+    garden.leave(&leaving.id).await;
+
+    assert!(garden.roster().roster().get(&leaving.id).is_none());
+    let went = builder.call(&"lets.go".parse().unwrap(), json!({})).await;
+    let garden_id = builder.caller().garden.as_str().to_owned();
+    assert_eq!(went, Answer::Done(Done::new("went", json!({ "session": "s-leaving", "tend": true, "garden": garden_id }))));
 }
