@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use futures::FutureExt;
 use futures::future::ready;
 
-use crate::{BoxFuture, Branch, CommitId, Push, RefName, Remote, Repo, RepoDir, RepoFault};
+use crate::{BoxFuture, Branch, Checkout, CommitId, Push, RefName, Remote, Repo, RepoDir, RepoFault};
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
@@ -129,6 +129,20 @@ impl Repos {
         self.ensure(&remote)?;
         let held: BTreeSet<CommitId> = self.clones.get(&dir).into_iter().flat_map(|local| local.fetched.values()).flat_map(|tip| self.line(tip)).collect();
         Ok(self.line(&tip).into_iter().take_while(|commit| !held.contains(commit)).collect())
+    }
+
+    fn checkout(&self, at: &Path) -> Result<Checkout, RepoFault> {
+        let (dir, branch, tip) = self.head(at)?;
+        let local = self.clones.get(&dir).ok_or_else(|| RepoFault::Missing(dir.clone()))?;
+        let lacking = |held: BTreeSet<CommitId>| self.line(&tip).into_iter().take_while(|commit| !held.contains(commit)).count();
+        let main = local.fetched.get(&default_branch()).map(|tip| self.line(tip)).unwrap_or_default();
+        Ok(Checkout {
+            remote: local.remote.as_str().to_owned(),
+            branch,
+            changed: self.worktrees.get(at).is_some_and(|tree| tree.dirty),
+            unpushed: lacking(local.fetched.values().flat_map(|tip| self.line(tip)).collect()),
+            ahead: lacking(main.into_iter().collect()),
+        })
     }
 
     fn push(&mut self, at: &Path, p: &Push) -> Result<(), RepoFault> {
@@ -256,6 +270,10 @@ impl Repo for FakeRepo {
 
     fn unpushed(&self, at: &Path) -> BoxFuture<'_, Result<Vec<CommitId>, RepoFault>> {
         ready(lock(&self.repos).unpushed(at)).boxed()
+    }
+
+    fn checkout(&self, at: &Path) -> BoxFuture<'_, Result<Checkout, RepoFault>> {
+        ready(lock(&self.repos).checkout(at)).boxed()
     }
 
     fn push(&self, at: &Path, p: &Push) -> BoxFuture<'_, Result<(), RepoFault>> {

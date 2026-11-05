@@ -27,5 +27,5 @@ pub use tend_wire::next::{
     RoleName, ScarfId, SessionId, SettingId, Skill, SkillName, TemplateId, TendyId, ThreadId, View, Waits, WorkState,
 };
 pub use tend_world as world;
-pub use tend_world::{MachineId, Push, World};
+pub use tend_world::{Checkout, MachineId, Push, World};
 pub use tool::{Schema, SecretDecl, SettingDecl, TOOL_DEADLINE, Tool, Toolset, run_tool};

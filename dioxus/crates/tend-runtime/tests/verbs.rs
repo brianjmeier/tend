@@ -11,7 +11,7 @@ use std::time::Duration;
 use common::*;
 use futures::FutureExt;
 use serde_json::json;
-use tend_repo::{Branch, RefName, Remote, Repo};
+use tend_repo::{Branch, Checkout, RefName, Remote, Repo};
 use tend_sdk::testing::{FakeJudge, fixture};
 use tend_sdk::wire::{Heading, Wait};
 use tend_sdk::world::Push;
@@ -160,6 +160,24 @@ fn a_squash_rewrites_the_squashers_own_worktree_as_one_commit_and_answers_it() {
     let one = run(bed.repo.unpushed(&PathBuf::from("/work/s-1"))).unwrap();
     assert_eq!(one.len(), 1, "the worktree's branch is not one commit: {one:?}");
     assert_eq!(answer, done("squashed", json!(one[0].as_str())));
+}
+
+// traces: D3 keep "A checkout is read only through the repository port"
+#[test]
+fn a_checkout_is_read_through_the_repository_port_for_the_session_the_roster_names() {
+    let bed = bed(vec![], vec![scarf("worker", &[], vec![])], FakeJudge::answering(allow()));
+    let (remote, _) = served(&bed);
+    bed.repo.touch(&PathBuf::from("/work/s-1")).unwrap();
+    bed.roster.put(worker(Some("/work/s-1")));
+    bed.roster.put(RosterEntry { id: id("s-2"), callsign: "brave-otter".to_owned(), ..worker(None) });
+    let tend = bed.runtime.cx(Caller { who: Hand::Tend, ..caller("s-9", "worker") });
+
+    let read = run(tend.checkout(&id("s-1"))).unwrap();
+    let none = run(tend.checkout(&id("s-2"))).unwrap_err();
+
+    let feature = Branch::parse("feature").unwrap();
+    assert_eq!(read, Checkout { remote: remote.as_str().to_owned(), branch: feature, changed: true, unpushed: 1, ahead: 1 });
+    assert_eq!(none.kind, RefusalKind::Invalid, "{none:?}");
 }
 
 #[test]

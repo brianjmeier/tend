@@ -8,7 +8,7 @@ mod fake;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-pub use tend_world::{BoxFuture, Branch, CommitId, NameError, Push, RefName, World};
+pub use tend_world::{BoxFuture, Branch, Checkout, CommitId, NameError, Push, RefName, World};
 
 pub use fake::FakeRepo;
 
@@ -28,6 +28,10 @@ pub trait Repo: Send + Sync {
     /// The worktree's commits that no ref of the remote holds, newest first, read after a fetch: a
     /// remote it cannot reach is `Unreachable`, never answered from the refs fetched before.
     fn unpushed(&self, at: &Path) -> BoxFuture<'_, Result<Vec<CommitId>, RepoFault>>;
+    /// What the worktree at `at` holds outside its remote, read from what the clone last fetched
+    /// and never reaching the remote, so a remote cut off still answers; nothing the worktree's own
+    /// config names runs.
+    fn checkout(&self, at: &Path) -> BoxFuture<'_, Result<Checkout, RepoFault>>;
     /// Sends the worktree's head to the remote's `p.to`: a fast-forward, or under a lease whatever the
     /// ref held, while it still holds the lease. A ref that already holds the head is done, lease or
     /// none, so a push repeated once it landed answers as it did.

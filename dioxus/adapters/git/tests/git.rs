@@ -340,6 +340,33 @@ async fn no_hook_the_clone_holds_runs_when_tend_uses_the_worktree() {
     assert!(!bench.tripped("hook"), "a hook ran");
 }
 
+// traces: P6 keep "turns off hooks, fsmonitor, signing and the pager on the command line"
+// traces: P6 keep "so nothing written to a clone's config stops a push or reaches git"
+#[tokio::test]
+async fn a_checkout_read_runs_nothing_the_worktrees_own_config_names_and_reads_its_own_index() {
+    let bench = GitBench::new().await;
+    let repo = bench.adapter();
+    let (_, at) = bench.worktree(&repo, "feature", "s-1").await;
+    std::fs::write(at.join("kept.md"), "committed\n").unwrap();
+    bench.commit(&at).await;
+    std::fs::write(at.join(".gitattributes"), "* filter=trip diff=trip\n").unwrap();
+    bench.commit(&at).await;
+    let trip = bench.tripwire("configured").display().to_string();
+    let named = [("core.fsmonitor", trip.clone()), ("diff.external", trip.clone()), ("diff.trip.textconv", trip.clone()), ("filter.trip.clean", trip)];
+    for (key, value) in named {
+        bench.git(&at, &["config", key, &value]).await;
+    }
+
+    let committed = repo.checkout(&at).await.unwrap();
+    std::fs::write(at.join("kept.md"), "changed\n").unwrap();
+    let edited = repo.checkout(&at).await.unwrap();
+
+    assert!(!bench.tripped("configured"), "a program the worktree's config names ran");
+    assert_eq!((committed.changed, committed.unpushed, committed.ahead), (false, 2, 2), "{committed:?}");
+    assert_eq!(committed.branch, Branch::parse("feature").unwrap());
+    assert!(edited.changed, "an edit to a committed file does not read changed");
+}
+
 // traces: P6 keep "ignores the system and global config"
 #[tokio::test]
 async fn a_new_file_the_persons_global_excludes_would_hide_keeps_its_worktree_dirty() {

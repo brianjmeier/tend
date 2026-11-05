@@ -10,7 +10,7 @@ use tend_wire::next::{
     Answer, Ask, AskId, Asker, CheckId, GardenId, Hand, PageBody, PageId, Refusal, RefusalKind, RegionId, RoleName, ScarfId, SessionId, SettingId, ThreadId,
     View,
 };
-use tend_world::{Branch, Push, World};
+use tend_world::{Branch, Checkout, Push, World};
 
 use crate::tool::refused;
 use crate::{Allowed, BoxFuture, Brief, GardensCall, LibraryCall, MemoryCall, MonitorId, MonitorSpec, Roster, SessionCall, Settle, Told, ToolId, Work};
@@ -133,6 +133,12 @@ pub trait Host: Send + Sync {
     fn roster(&self) -> Arc<Roster>;
     /// What `session` was told, as the daemon's `Words` port has it.
     fn told<'a>(&'a self, session: &'a SessionId) -> BoxFuture<'a, Result<Told, Refusal>>;
+    /// What `session`'s worktree holds outside its remote, read through the repository port; a host
+    /// that keeps no worktrees refuses it.
+    fn checkout<'a>(&'a self, session: &'a SessionId) -> BoxFuture<'a, Result<Checkout, Refusal>> {
+        let why = format!("this host keeps no worktree of {session}");
+        futures::future::ready(Err(Refusal { kind: RefusalKind::Unreachable, why })).boxed()
+    }
 }
 
 /// The context a tool or rule runs in. It has no cancellation signal to opt into: a cancelled run
@@ -436,6 +442,19 @@ impl Cx {
     /// `Gone` for a session that has ended, `Unknown`, naming the closest, for one no session holds.
     pub async fn told(&self, session: &SessionId) -> Result<Told, Refusal> {
         self.host.told(session).await
+    }
+
+    /// What `session`'s worktree holds outside its remote: changes no commit holds, commits on no
+    /// remote, commits its remote's default branch lacks, its branch and its remote. Read through
+    /// the repository port from what the clone last fetched, so nothing the worktree's own config
+    /// names runs and the remote is never reached; the only way a tool or rule reads a checkout.
+    ///
+    /// # Errors
+    ///
+    /// `Invalid` for a session that holds no worktree, `Gone` for one whose worktree is gone, and
+    /// what the repository refused.
+    pub async fn checkout(&self, session: &SessionId) -> Result<Checkout, Refusal> {
+        self.host.checkout(session).await
     }
 
     /// Pushes the caller's worktree through the repository port: the only way a tool pushes. `p.to`

@@ -1,6 +1,7 @@
-//! The names more than one port shares: a machine, a branch, a full ref, a commit, and a push. The
-//! SDK's `Cx::push` and the repository port both take a `Push`, and the roster and the machine link
-//! both name a `MachineId`, so they live here, where both sides already depend.
+//! The names more than one port shares: a machine, a branch, a full ref, a commit, a push and a
+//! checkout. The SDK's `Cx::push` and the repository port both take a `Push`, both answer a
+//! `Checkout`, and the roster and the machine link both name a `MachineId`, so they live here,
+//! where both sides already depend.
 
 use std::fmt;
 
@@ -94,4 +95,19 @@ impl Branch {
 pub struct Push {
     pub to: RefName,
     pub lease: Option<CommitId>,
+}
+
+/// What a worktree holds outside its remote, read from what its clone last fetched, never reaching
+/// the remote.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Checkout {
+    /// The remote's address, as the clone records it.
+    pub remote: String,
+    pub branch: Branch,
+    /// Whether it holds changes no commit holds, new files included.
+    pub changed: bool,
+    /// How many of its commits no ref of the remote held.
+    pub unpushed: usize,
+    /// How many of its commits the remote's default branch lacked.
+    pub ahead: usize,
 }

@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use futures::FutureExt;
 use futures::future::ready;
 use tend_repo::contract::{self, Bench};
-use tend_repo::{BoxFuture, Branch, CommitId, FakeRepo, Push, RefName, Remote, Repo, RepoDir, RepoFault};
+use tend_repo::{BoxFuture, Branch, Checkout, CommitId, FakeRepo, Push, RefName, Remote, Repo, RepoDir, RepoFault};
 use tend_world::FakeWorld;
 
 fn remote() -> Remote {
@@ -86,6 +86,8 @@ enum Bend {
     ListsClonesOnline,
     /// Answers nothing unpushed when it cannot fetch.
     AnswersUnpushedUnfetched,
+    /// Fetches before it reads a checkout.
+    ReadsCheckoutsOnline,
     /// Commits what a worktree holds so that its removal goes through.
     ForcesRemovals,
     /// Names the worktree that holds a branch by its canonical path, as git prints `/private/var`
@@ -168,6 +170,17 @@ impl Repo for Bent {
         .boxed()
     }
 
+    fn checkout(&self, at: &Path) -> BoxFuture<'_, Result<Checkout, RepoFault>> {
+        let at = at.to_path_buf();
+        async move {
+            if self.bend == Bend::ReadsCheckoutsOnline {
+                self.bench.repo.ensure(&self.bench.remote).await?;
+            }
+            self.bench.repo.checkout(&at).await
+        }
+        .boxed()
+    }
+
     fn push(&self, at: &Path, p: &Push) -> BoxFuture<'_, Result<(), RepoFault>> {
         let held = self.bench.repo.tip(&self.bench.remote, &p.to);
         if self.bend == Bend::RefusesARepeatedLease && p.lease.is_some() && held != p.lease {
@@ -228,6 +241,11 @@ async fn the_contract_fails_a_repo_that_needs_the_remote_to_list_its_clones() {
 #[tokio::test]
 async fn the_contract_fails_a_repo_that_answers_unpushed_without_reaching_the_remote() {
     assert!(broken_by(Bend::AnswersUnpushedUnfetched).await.contains("unpushed did not answer Unreachable with the remote cut off"));
+}
+
+#[tokio::test]
+async fn the_contract_fails_a_repo_that_reaches_the_remote_to_read_a_checkout() {
+    assert!(broken_by(Bend::ReadsCheckoutsOnline).await.contains("a checkout read reached the remote that was cut off"));
 }
 
 #[tokio::test]

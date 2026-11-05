@@ -9,7 +9,7 @@ use futures::FutureExt;
 use futures::future::{join_all, ready};
 use serde_json::Value;
 use tend_repo::RepoFault;
-use tend_sdk::world::{Branch, Push, World};
+use tend_sdk::world::{Branch, Checkout, Push, World};
 use tend_sdk::{
     Allowed, Answer, Ask, AskId, BoxFuture, Brief, Call, Caller, CheckId, Condition, Cx, Done, Event, GardenId, GardensCall, Gated, GatedCall, Hand, Host,
     Judgment, LibraryCall, MemoryCall, MonitorId, MonitorSpec, Outcome, PageBody, PageId, Refusal, RefusalKind, RegionId, RoleName, Roster, RuleId, ScarfId,
@@ -295,6 +295,10 @@ impl RunHost {
 }
 
 fn refused_by_repo(fault: RepoFault) -> Answer {
+    Answer::Refused(refusal_by_repo(fault))
+}
+
+fn refusal_by_repo(fault: RepoFault) -> Refusal {
     let (kind, why) = match fault {
         RepoFault::Unreachable(why) => (RefusalKind::Unreachable, why),
         RepoFault::Missing(at) => (RefusalKind::Gone, format!("no worktree at {}", at.display())),
@@ -303,7 +307,7 @@ fn refused_by_repo(fault: RepoFault) -> Answer {
         RepoFault::Dirty(at) => (RefusalKind::Invalid, format!("{} has changes no commit holds", at.display())),
         RepoFault::Refused(why) => (RefusalKind::Denied, why),
     };
-    refused(kind, why)
+    Refusal { kind, why }
 }
 
 impl Host for RunHost {
@@ -428,5 +432,14 @@ impl Host for RunHost {
 
     fn told<'a>(&'a self, session: &'a SessionId) -> BoxFuture<'a, Result<Told, Refusal>> {
         self.stepped(format!("reading what {session} was told"), self.inner.ports.words.told(session))
+    }
+
+    fn checkout<'a>(&'a self, session: &'a SessionId) -> BoxFuture<'a, Result<Checkout, Refusal>> {
+        let read = async move {
+            let worktree = self.inner.ports.sessions.get(session).and_then(|entry| entry.worktree);
+            let worktree = worktree.ok_or_else(|| Refusal { kind: RefusalKind::Invalid, why: format!("{session} holds no worktree") })?;
+            self.inner.ports.repo.checkout(&worktree).await.map_err(refusal_by_repo)
+        };
+        self.stepped(format!("reading {session}'s checkout"), read)
     }
 }

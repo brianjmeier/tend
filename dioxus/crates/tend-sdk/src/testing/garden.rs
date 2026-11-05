@@ -14,7 +14,7 @@ use tend_wire::next::{
     Answer, Ask, AskId, CheckId, Condition, Control, Done, GardenId, Hand, IdError, PageBody, PageId, Refusal, RefusalKind, RegionId, RoleName, ScarfId,
     SessionId, Setting, SettingId, ThreadId, View, Waits, WorkState, closest,
 };
-use tend_world::{Branch, FakeWorld, MachineId, Push};
+use tend_world::{Branch, Checkout, FakeWorld, MachineId, Push};
 
 use super::contract::Bench;
 use super::{FakeRoster, FakeWords, id, lock};
@@ -153,6 +153,8 @@ struct State {
     starts_refused: Option<String>,
     /// Every memory ask waits, as on a machine with no memory to spare, while the test says so.
     memory_full: bool,
+    /// What each session's worktree holds, once the test says.
+    checkouts: BTreeMap<SessionId, Checkout>,
     record: Record,
 }
 
@@ -288,6 +290,12 @@ impl Garden {
     /// otherwise each is admitted.
     pub fn memory_full(&self, full: bool) {
         lock(&self.grounds.state).memory_full = full;
+    }
+
+    /// What `session`'s worktree holds from now on, as the repository port reads it, until called
+    /// again; a session given none holds no worktree.
+    pub fn checkout(&self, session: &SessionId, checkout: Checkout) {
+        lock(&self.grounds.state).checkouts.insert(session.clone(), checkout);
     }
 
     /// The person writes `value` with a field a Tendy drew (`View::Setting`), as Home's settings
@@ -671,6 +679,11 @@ impl Host for Grounds {
 
     fn told<'a>(&'a self, session: &'a SessionId) -> BoxFuture<'a, Result<Told, Refusal>> {
         self.words.told(session)
+    }
+
+    fn checkout<'a>(&'a self, session: &'a SessionId) -> BoxFuture<'a, Result<Checkout, Refusal>> {
+        let read = lock(&self.state).checkouts.get(session).cloned();
+        ready(read.ok_or_else(|| Refusal { kind: RefusalKind::Invalid, why: format!("{session} holds no worktree") })).boxed()
     }
 }
 

@@ -26,7 +26,7 @@ pub use fake::{FakeEnv, FakeHttp, FakeProcesses, FakeWorld, ManualClock, MemFile
 pub use futures::future::BoxFuture;
 pub use futures::io::{AsyncRead, AsyncWrite};
 pub use install::{Build, BundleId, Install, Placement, Ports, Version};
-pub use names::{Branch, CommitId, MachineId, NameError, Push, RefName};
+pub use names::{Branch, Checkout, CommitId, MachineId, NameError, Push, RefName};
 
 /// A wall-clock moment, the same type the wire carries.
 pub type At = jiff::Timestamp;

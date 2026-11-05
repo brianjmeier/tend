@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use futures::future::{Either, select};
 
-use crate::{BoxFuture, Branch, CommitId, Push, RefName, Remote, Repo, RepoFault, World};
+use crate::{BoxFuture, Branch, Checkout, CommitId, Push, RefName, Remote, Repo, RepoFault, World};
 
 /// How long the suite waits for any one call before it fails the adapter.
 pub const WAIT: Duration = Duration::from_secs(120);
@@ -49,7 +49,8 @@ fn name<T, E: std::fmt::Display>(parsed: Result<T, E>) -> T {
 /// to `unpushed` and to a push, clone or no clone, until it mends; a branch in one worktree at a
 /// time, refused naming that worktree as it was added; a worktree of a branch the remote has starts
 /// at the remote's tip; a worktree's new commits unpushed until a ref holds them, archive refs
-/// included; a push sent only as a fast-forward or under a lease that still holds, and done again
+/// included; a checkout read counting those commits, unpushed and ahead of `main`, and new files no
+/// commit holds, answered from the last fetch while the remote is cut off; a push sent only as a fast-forward or under a lease that still holds, and done again
 /// once the ref holds what it sends, lease or none; a worktree with uncommitted changes kept; a
 /// removed worktree gone, with its branch kept; a squash one commit on where the branch left
 /// `main`, never on `main` as it is now, leaving uncommitted changes as they were, and refused,
@@ -69,6 +70,9 @@ pub async fn repo(r: &dyn Repo, bench: &dyn Bench, w: &World) {
     assert_eq!(twice, Err(RepoFault::Taken { branch: work.clone(), at: at.clone() }), "a held branch was not refused naming where it is held");
     let fresh = done("unpushed", within(w, "unpushed", r.unpushed(&at)).await);
     assert!(fresh.is_empty(), "a fresh worktree has commits to send: {fresh:?}");
+    let read = |at: &Path| within(w, "checkout", r.checkout(at));
+    let clean = Checkout { remote: remote.as_str().to_owned(), branch: work.clone(), changed: false, unpushed: 0, ahead: 0 };
+    assert_eq!(done("checkout", read(&at).await), clean, "a fresh worktree does not read clean");
 
     let theirs = name(Branch::parse("tend-contract-theirs"));
     bench.advance(&theirs).await;
@@ -84,8 +88,12 @@ pub async fn repo(r: &dyn Repo, bench: &dyn Bench, w: &World) {
     let second = bench.commit(&at).await;
     let unpushed = done("unpushed", within(w, "unpushed", r.unpushed(&at)).await);
     assert_eq!(unpushed, vec![second, first], "the worktree's new commits, newest first, are not what is unpushed");
+    let committed = Checkout { unpushed: 2, ahead: 2, ..clean.clone() };
+    assert_eq!(done("checkout", read(&at).await), committed, "a checkout does not count two new commits as unpushed and ahead of main");
     let archive = Push { to: name(RefName::parse("refs/tend/archive/tend-contract")), lease: None };
     bench.cut();
+    let offline = within(w, "checkout", r.checkout(&at)).await;
+    assert_eq!(offline, Ok(committed), "a checkout read reached the remote that was cut off");
     let cut_off = within(w, "ensure", r.ensure(&remote)).await;
     assert!(matches!(cut_off, Err(RepoFault::Unreachable(_))), "an ensure of a remote that was cut off did not answer Unreachable: {cut_off:?}");
     let clones = done("clones", within(w, "clones", r.clones()).await);
@@ -99,6 +107,8 @@ pub async fn repo(r: &dyn Repo, bench: &dyn Bench, w: &World) {
     done("a push to an archive ref", within(w, "push", r.push(&at, &archive)).await);
     let archived = done("unpushed", within(w, "unpushed", r.unpushed(&at)).await);
     assert!(archived.is_empty(), "commits an archive ref holds still read as unpushed: {archived:?}");
+    let sent = Checkout { ahead: 2, ..clean.clone() };
+    assert_eq!(done("checkout", read(&at).await), sent, "commits an archive ref holds are not read as sent but still ahead of main");
 
     let left = bench.advance(&work).await;
     let moved = bench.advance(&work).await;
@@ -114,6 +124,7 @@ pub async fn repo(r: &dyn Repo, bench: &dyn Bench, w: &World) {
     done("a fast-forward push", within(w, "push", r.push(&at, &Push { to: ours, lease: None })).await);
 
     bench.touch(&at);
+    assert!(done("checkout", read(&at).await).changed, "a worktree with a new file no commit holds does not read changed");
     let dirty = within(w, "remove_worktree", r.remove_worktree(&at)).await;
     assert_eq!(dirty, Err(RepoFault::Dirty(at.clone())), "a worktree with uncommitted changes was not refused Dirty");
     let still = done("worktrees", within(w, "worktrees", r.worktrees(&dir)).await);

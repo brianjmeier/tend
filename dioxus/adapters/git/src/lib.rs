@@ -20,7 +20,7 @@ use futures::FutureExt;
 use futures::lock::Mutex;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use tend_repo::{BoxFuture, Branch, CommitId, Push, Remote, Repo, RepoDir, RepoFault};
+use tend_repo::{BoxFuture, Branch, Checkout, CommitId, Push, Remote, Repo, RepoDir, RepoFault};
 use tend_world::{Bytes, Command, Exit, FileKind, World};
 
 /// How this machine runs git: the program, the folder the clones live in, Tend's own folder for
@@ -519,6 +519,30 @@ impl GitRepo {
         listed.lines().map(|line| CommitId::parse(line).map_err(refused)).collect()
     }
 
+    /// Read through the one runner with the worktree's own index, from the refs the clone last
+    /// fetched: no fetch, and no driver, filter or monitor the worktree's config names.
+    async fn checkout(&self, at: &Path) -> Result<Checkout, RepoFault> {
+        let (clone, origin, held) = self.find(at).await?;
+        let head = self.head(&clone, &held).await?;
+        let (wt, index) = (At::Worktree(&clone, &held), arg(&held.gitdir.join("index")));
+        let index = [("GIT_INDEX_FILE", index.as_str())];
+        let edited = self.run_with(wt, &index, &["diff", "--name-only", "--no-ext-diff", "--no-textconv", &head, "--"]).await?;
+        let added = self.run_with(wt, &index, &["ls-files", "--others", "--exclude-standard"]).await?;
+        for ran in [&edited, &added] {
+            if !ran.ok {
+                return Err(RepoFault::Refused(ran.stderr.clone()));
+            }
+        }
+        let count = |listed: String| listed.parse::<usize>().map_err(refused);
+        let unpushed = count(self.done(At::Borrowing(&clone), &["rev-list", "--count", &head, "--not", "--remotes=origin", "--remotes=origin-tend"]).await?)?;
+        let ahead = match self.resolve(At::Remote(&clone), "refs/remotes/origin/HEAD").await? {
+            Some(base) => count(self.done(At::Borrowing(&clone), &["rev-list", "--count", &head, "--not", &base]).await?)?,
+            None => 0,
+        };
+        let branch = Branch::parse(&held.branch).map_err(refused)?;
+        Ok(Checkout { remote: origin, branch, changed: !edited.stdout.is_empty() || !added.stdout.is_empty(), unpushed, ahead })
+    }
+
     async fn push(&self, at: &Path, p: &Push) -> Result<(), RepoFault> {
         let (clone, origin, held) = self.find(at).await?;
         let head = self.head(&clone, &held).await?;
@@ -602,6 +626,11 @@ impl Repo for GitRepo {
     fn unpushed(&self, at: &Path) -> BoxFuture<'_, Result<Vec<CommitId>, RepoFault>> {
         let at = at.to_path_buf();
         async move { self.unpushed(&at).await }.boxed()
+    }
+
+    fn checkout(&self, at: &Path) -> BoxFuture<'_, Result<Checkout, RepoFault>> {
+        let at = at.to_path_buf();
+        async move { self.checkout(&at).await }.boxed()
     }
 
     fn push(&self, at: &Path, p: &Push) -> BoxFuture<'_, Result<(), RepoFault>> {
