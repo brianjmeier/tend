@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ogidoc · Tend Gardens design system</title>
+<link rel="stylesheet" href="assets/system.css"></head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-board" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
+  <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><rect width="14" height="20" x="5" y="2" rx="2"/><path d="M12 18h.01"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"/><path d="m21.854 2.147-10.94 10.939"/></symbol>
+  <symbol id="i-open" viewBox="0 0 24 24"><path d="M7 7h10v10"/><path d="M7 17 17 7"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></symbol>
+  <symbol id="i-inbox" viewBox="0 0 24 24"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><rect x="14" y="4" width="4" height="16" rx="1"/><rect x="6" y="4" width="4" height="16" rx="1"/></symbol>
+  <symbol id="i-restart" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></symbol>
+  <symbol id="i-qr" viewBox="0 0 24 24"><rect width="5" height="5" x="3" y="3" rx="1"/><rect width="5" height="5" x="16" y="3" rx="1"/><rect width="5" height="5" x="3" y="16" rx="1"/><path d="M21 16h-3a2 2 0 0 0-2 2v3"/><path d="M21 21v.01"/><path d="M12 7v3a2 2 0 0 1-2 2H7"/><path d="M3 12h.01"/><path d="M12 3h.01"/><path d="M12 16v.01"/><path d="M16 12h1"/><path d="M21 12v.01"/><path d="M12 21v-1"/></symbol>
+
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z"/><path d="M14 2v5h6"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2z"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
+  <symbol id="i-warn" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
+  <symbol id="i-comment" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></symbol>
+  <symbol id="i-pen" viewBox="0 0 24 24"><path d="M21.17 6.81a1 1 0 0 0-3.99-3.99L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z"/></symbol>
+  <symbol id="i-split" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M12 3v18"/></symbol>
+  <symbol id="i-window" viewBox="0 0 24 24"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="M2 9h20"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9"/></symbol>
+  <symbol id="i-both" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></symbol>
+  <symbol id="i-paperclip" viewBox="0 0 24 24"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><rect width="14" height="14" x="5" y="5" rx="2"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M6 3v18l15-9z"/></symbol>
+  <symbol id="i-branch" viewBox="0 0 24 24"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M6 21V9a9 9 0 0 0 9 9"/></symbol>
+  <symbol id="i-leaf" viewBox="0 0 24 24"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10"/><path d="M2 21c0-3 1.85-5.36 5.08-6"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7"/><circle cx="12" cy="12" r="3"/></symbol>
+</svg>
+<div class="sys-top">
+  <a class="brand" href="index.html"><img src="assets/tendy/tendy-hero.png" alt="" width="22" height="29"><span class="wordmark">Tend</span></a>
+  <nav class="boards-nav" aria-label="Sheets"><a href="index.html">Overview</a><a href="00-foundations.html">Foundations</a><a href="01-controls.html">Controls</a><a href="02-navigation-rows.html">Navigation and rows</a><a href="03-conversation.html">Conversation</a><a href="04-menus-feedback.html">Menus and feedback</a><a href="05-forms-settings.html">Forms and settings</a><a href="06-programs-files.html">Programs and files</a><a href="07-layout-time.html">Layout and time</a><a href="08-tendy.html">Tendy</a><a href="09-states-density.html">States and density</a><a href="10-shell.html">Shell</a><a href="11-platform.html">Platform</a><a href="12-asks.html">Asks</a><a href="13-gardens.html">Gardens</a><a href="14-code-tendy.html">Code Tendy</a><a href="15-pages-comments.html">Pages and comments</a><a href="16-ogidoc.html" aria-current="page">Ogidoc</a></nav>
+  <div class="statebar show" role="group" aria-label="Show appearance"><button type="button" data-show-set="both" aria-pressed="true"><svg class="i" aria-hidden="true"><use href="#i-both"/></svg>Both</button><button type="button" data-show-set="light" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#i-sun"/></svg>Light</button><button type="button" data-show-set="dark" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#i-moon"/></svg>Dark</button></div>
+</div>
+<main class="sys">
+<style>
+/* The Ogidoc page: what the ogidoc tools draw in the Builder's card region. The app's page carries the same rules. */
+.og{display:grid;gap:12px;font-size:13.5px;line-height:1.5;color:var(--color-ink)}
+.og .bar{display:grid;gap:2px;padding:10px 12px;border-radius:8px;background:var(--color-turn)}
+.og .bar.you{background:var(--color-amber-wash)} .og .bar.stopped{background:var(--color-red-wash)}
+.og .who{font-size:15px;font-weight:600}
+.og .bar.you .who{color:var(--color-amber)} .og .bar.work .who{color:var(--color-green)} .og .bar.stopped .who{color:var(--color-red)}
+.og .sub,.og .by,.og .act{color:var(--color-muted);font-size:12px}
+.og .err{color:var(--color-red)} .og .note{color:var(--color-amber)}
+.og h4{font-size:14px;font-weight:600;margin:0}
+.og h4 span{font-weight:500;color:var(--color-muted);font-size:12px;margin-left:6px}
+.og section{display:grid;gap:2px}
+.og .l{display:grid;grid-template-columns:5.5em minmax(0,1fr);gap:8px;font:12.5px/1.6 var(--font-mono)}
+.og .k{color:var(--color-muted);font-size:11px} .og .k.built{color:var(--color-green)} .og .k.stale{color:var(--color-amber)} .og .k.prop{color:var(--color-accent-text)}
+.og .t{white-space:pre-wrap;min-width:0} .og .t.prop{font-style:italic;color:var(--color-accent-text)}
+.og .c{margin-left:6.2em;font-size:12px;color:var(--color-muted)} .og .c b{color:var(--color-ink);font-weight:600}
+.og .th{border-top:1px solid var(--color-line);padding-top:6px;display:grid;gap:2px}
+</style>
+<div class="head"><h1>Ogidoc</h1><p>Ogidoc on a Builder's own board: the plan you and the Builder take turns on, drawn for it, with your turn's one press in its asks.</p></div>
+
+<section class="fam" id="board"><header><h2>The Builder's board, Ogidoc open</h2><code>ogidoc.start · card region · thisAgent asks</code><p>The Builder starts Ogidoc in its checkout. Its plan fills the board's card region as a page drawn for the Builder, and stays the Builder's. On your turn the Builder asks you once: your answer hands the turn over. You comment on the plan's lines as on any page.</p></header>
+<div class="sheet "><div class="sheet-in">
+<div class="sp full"><span class="sp-l">Your turn</span>
+<div class="regions" style="grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);grid-template-areas:'left chat';border:1px solid var(--color-line-strong);border-radius:10px">
+<div class="col" style="grid-area:left">
+<div class="reg ask-reg"><header><h3>Asks you</h3></header><div class="rb">
+<div class="waitline"><span class="st you"></span>It waits for your turn.</div>
+<p class="ctx" style="font-size:13.5px">Turn 3 on greet. Comment on the plan's lines first; your comments go into the turn.</p>
+<div class="qtitle">Hand the turn to quiet-heron?</div>
+<div role="radiogroup" aria-label="Your turn" style="display:grid;gap:6px">
+<button class="opt" role="radio" aria-checked="false"><span class="radio"></span><span><span class="t"><span class="l">A</span>Hand it over<span class="chip accent">lean</span></span><span class="b">quiet-heron takes turn 3 in its checkout, and Ogidoc commits it.</span></span></button>
+</div>
+<div class="own"><div class="textarea">Or answer in your own words…</div><div class="row"><span class="grow"></span><span class="press"><svg class="i" aria-hidden="true"><use href="#i-send"/></svg>Send answer</span></div></div>
+</div></div>
+<div class="reg"><header><h3>Ogidoc · greet</h3><span class="grow"></span><button type="button" class="icon-press" aria-label="Add a comment"><svg class="i" aria-hidden="true"><use href="#i-comment"/></svg></button></header><div class="rb"><div class="by-drawn">drawn by Ogidoc for quiet-heron · 10:24</div>
+<div class="pagef"><div class="og">
+<div class="bar you"><span class="who">Your turn · turn 3</span><span class="sub">greet · greet.plan</span></div>
+<div>Last turn: commit 1a2b3c4 · Added the greeting route and its test</div>
+<section><h4>greet.plan</h4>
+<div class="l"><span class="k built">built</span><span class="t anch">serve GET /hello on the app's router</span></div>
+<div class="l"><span class="k built">built</span><span class="t anch">answer "hello, &lt;name&gt;" when a name is given</span></div>
+<div class="l"><span class="k stale">to build</span><span class="t anch is-on">greet in the visitor's language</span></div>
+<div class="c">Choice c1: <b>▸ from Accept-Language</b> · from a ?lang= query</div>
+<div class="l"><span class="k prop">proposed</span><span class="t prop anch">log every greeting with its language</span></div>
+<button class="pin" style="top:158px;right:10px" aria-label="Comment 1">1</button>
+</section>
+<section><h4>languages <span>to build</span></h4>
+<div class="l"><span class="k stale">to build</span><span class="t">en, es and pt, English when none match</span></div>
+</section>
+<section><h4>Comments</h4>
+<div class="th"><span class="by">Line 3</span><div><b>You:</b> Keep English as the fallback.</div><div><b>quiet-heron:</b> Yes: English when no language matches.</div></div>
+</section>
+</div></div></div></div>
+</div>
+<div class="reg" style="grid-area:chat"><header><h3>Chat</h3></header><div class="rb" style="gap:12px">
+<div class="turn"><small>quiet-heron · 10:20</small>Ogidoc runs greet in my checkout; its plan is on my board.</div>
+<div class="tool"><span class="ok">✓</span>ogidoc.start · greet on port 4747</div>
+<div class="turn"><small>quiet-heron · 10:24</small>Turn 2 is committed. Your turn.</div>
+<div class="composer" style="margin:0"><div class="text">Message quiet-heron</div><div class="foot"><span class="chip">frontier model</span><span class="grow"></span><span class="press sm"><svg class="i" aria-hidden="true"><use href="#i-send"/></svg>Send</span></div></div>
+</div></div>
+</div>
+</div>
+</div></div>
+</section>
+
+<section class="fam" id="page"><header><h2>The Ogidoc page</h2><code>ogidoc.sync</code><p>One page, redrawn only when Ogidoc's state changes. Its bar says whose turn it is; the plan's lines carry their marks; a choice shows the option the plan holds now. Each line is an element you can comment on.</p></header>
+<div class="sheet "><div class="sheet-in">
+<div class="sp"><span class="sp-l">The Builder takes the turn</span>
+<div class="pagef"><div class="og">
+<div class="bar work"><span class="who">quiet-heron is taking turn 3</span><span class="sub">greet · greet.plan</span></div>
+<div class="act">reading src/routes/hello.ts</div><div class="act">editing src/routes/hello.ts</div><div class="act">running bun test hello</div>
+</div></div>
+</div>
+<div class="sp"><span class="sp-l">The last turn failed</span>
+<div class="pagef"><div class="og">
+<div class="bar you"><span class="who">Your turn · turn 4</span><span class="sub">greet · greet.plan</span></div>
+<div>Last turn: no commit</div>
+<div class="err">The last turn failed: the reply named no plan line.</div>
+</div></div>
+</div>
+<div class="sp"><span class="sp-l">Built</span>
+<div class="pagef"><div class="og">
+<div class="bar"><span class="who">The plan is built · turn 6</span><span class="sub">greet · greet.plan</span></div>
+<div>Last turn: commit 9f8e7d6 · Logged each greeting</div>
+</div></div>
+</div>
+<div class="sp"><span class="sp-l">Finished</span>
+<div class="pagef"><div class="og">
+<div class="bar"><span class="who">The plan is built and removed</span><span class="sub">greet · greet.plan</span></div>
+</div></div>
+</div>
+<div class="sp"><span class="sp-l">Stopped</span>
+<div class="pagef"><div class="og">
+<div class="bar stopped"><span class="who">Ogidoc stopped</span><span class="sub">greet · greet.plan</span></div>
+<div class="err">Its server stopped answering. Ask quiet-heron to start it again.</div>
+</div></div>
+</div>
+<div class="sp"><span class="sp-l">Phone: the same page in one column</span>
+<div class="w390"><div class="pagef"><div class="og">
+<div class="bar you"><span class="who">Your turn · turn 3</span><span class="sub">greet · greet.plan</span></div>
+<section><h4>greet.plan</h4>
+<div class="l"><span class="k built">built</span><span class="t">serve GET /hello</span></div>
+<div class="l"><span class="k stale">to build</span><span class="t">greet in the visitor's language</span></div>
+</section>
+</div></div></div>
+</div>
+</div></div>
+</section>
+
+<section class="fam" id="presses"><header><h2>Presses</h2><code>ogidoc.hand · undo · finish · choose · settle · stop · comment · reply</code><p>Your turn ends with the one press in the Builder's asks. The rest you say to the Builder, which calls its Ogidoc tool; each call shows in its chat like any other.</p></header>
+<div class="sheet "><div class="sheet-in">
+<div class="sp"><span class="sp-l">Hand it over: the ask on your turn</span>
+<div class="reg ask-reg"><div class="rb">
+<div class="qtitle">Hand the turn to quiet-heron?</div>
+<button class="opt" role="radio" aria-checked="false"><span class="radio"></span><span><span class="t"><span class="l">A</span>Hand it over<span class="chip accent">lean</span></span></span></button>
+</div></div>
+</div>
+<div class="sp"><span class="sp-l">Said: undo the last turn</span>
+<div style="display:grid;gap:8px"><div class="turn user">Undo that turn.</div><div class="tool"><span class="ok">✓</span>ogidoc.undo · undid turn 3 on greet</div></div>
+</div>
+<div class="sp"><span class="sp-l">Said: another option, then keep it</span>
+<div style="display:grid;gap:8px"><div class="turn user">Show the ?lang= option, then keep it.</div><div class="tool"><span class="ok">✓</span>ogidoc.choose · c1 shows option 2</div><div class="tool"><span class="ok">✓</span>ogidoc.settle · kept option 2 of c1</div></div>
+</div>
+<div class="sp"><span class="sp-l">Said: finish a built plan</span>
+<div style="display:grid;gap:8px"><div class="turn user">Finish it.</div><div class="tool"><span class="ok">✓</span>ogidoc.finish · removed greet's built plan</div></div>
+</div>
+<div class="sp"><span class="sp-l">Refused in words</span>
+<div style="display:grid;gap:8px"><div class="tool"><span class="err">✕</span>ogidoc.finish · Ogidoc refused: line 3 is not built yet</div></div>
+</div>
+<div class="sp"><span class="sp-l">Your comments go into Ogidoc</span>
+<div style="display:grid;gap:8px"><div class="tool"><span class="ok">✓</span>ogidoc.comment · comment 1 opens Ogidoc's thread on line 3</div><div class="thread"><div class="c"><small>You · 10:30</small>Keep English as the fallback.</div><div class="c"><small>quiet-heron · 10:41</small>Yes: English when no language matches.</div></div></div>
+</div>
+</div></div>
+</section>
+
+<section class="fam" id="notes"><header><h2>How it moves</h2></header>
+<div class="sheet "><div class="sheet-in">
+<div class="sp"><span class="sp-l">Code takes the turn's moves</span><p class="muted">Tend runs Ogidoc's server, follows it, redraws the page, raises and withdraws the ask, and hands the Builder Ogidoc's prompt once, as one message. The Builder writes only its turn, with <code>ogidoc.reply</code>; a second reply to one prompt is refused.</p></div>
+<div class="sp"><span class="sp-l">The board stays the Builder's</span><p class="muted">The page is drawn for the Builder, on its own board. The Builder's answers to your comments come back on your threads; a thread Ogidoc resolves resolves here.</p></div>
+<div class="sp"><span class="sp-l">Stopping</span><p class="muted">Stop withdraws a turn waiting on the Builder and stops the server. The plan, its commits and the page stay; starting again picks up the same page.</p></div>
+</div></div>
+</section>
+<div class="foot-nav"><a class="press quiet" href="15-pages-comments.html"><svg class="i" aria-hidden="true"><use href="#i-left"/></svg>Pages and comments</a><a class="press quiet" href="index.html">Overview<svg class="i" aria-hidden="true"><use href="#i-right"/></svg></a></div>
+</main>
+<script src="assets/system.js"></script>
+</body></html>
