@@ -5,7 +5,10 @@
 //! The rows it tells the plan mark a follow-up of a follow-up as one only the person starts
 //! (R-408), and a small ticket with the batch it may join (R-453). A held ticket that closes is
 //! carried to the ticket it was squashed into, its holder mailed once; one closed some other way
-//! tells its holder once to stop (R-479).
+//! tells its holder once to stop (R-479). A holder resting with work outside a PR is woken once,
+//! then the person is asked (R-450, `rested`).
+
+mod rested;
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -229,6 +232,29 @@ async fn carry_closed(cx: &Cx) -> Result<(), Refusal> {
     Ok(())
 }
 
+/// A holder of cells that rested is read for work outside a PR; one done lets go of what was kept.
+async fn rested_work(cx: &Cx, session: &SessionId, state: &WorkState) -> Outcome {
+    let ran = match state {
+        WorkState::Idle => {
+            let route: String = match cx.setting(&plan::route_id()) {
+                Ok(route) => route,
+                Err(refusal) => return Outcome::Failed(refusal),
+            };
+            let board = match plan::board(cx, &route).await {
+                Ok(board) => board,
+                Err(answer) => return Outcome::from(answer),
+            };
+            match held_by(&board, &Hand::Session(session.clone())).is_empty() {
+                true => Ok(()),
+                false => rested::changed(cx, session, state).await,
+            }
+        }
+        WorkState::Done { .. } => rested::changed(cx, session, state).await,
+        _ => Ok(()),
+    };
+    ran.map_or_else(Outcome::Failed, |()| Outcome::Settled)
+}
+
 fn refused(answer: Answer) -> Refusal {
     match answer {
         Answer::Refused(refusal) => refusal,
@@ -241,6 +267,7 @@ enum Which {
     Advance,
     DueDates,
     CarryClosed,
+    Rested,
 }
 
 struct PlanRule(Which);
@@ -251,6 +278,7 @@ impl Rule for PlanRule {
             Which::Advance => "plan.advance-on-hand-off",
             Which::DueDates => "plan.due-date-ask",
             Which::CarryClosed => "plan.carry-closed",
+            Which::Rested => "plan.rested-work",
         })
     }
 
@@ -258,6 +286,7 @@ impl Rule for PlanRule {
         match self.0 {
             Which::Advance => &[EventKind::SessionChanged],
             Which::DueDates | Which::CarryClosed => &[EventKind::Tick],
+            Which::Rested => &[EventKind::SessionChanged, EventKind::Tick],
         }
     }
 
@@ -267,6 +296,8 @@ impl Rule for PlanRule {
                 (Which::Advance, Event::SessionChanged { session, state: WorkState::Done { .. } }) => advance(cx, Hand::Session(session)).await,
                 (Which::DueDates, Event::Tick { at }) => due_dates(cx, at).await.map_or_else(Outcome::Failed, |()| Outcome::Settled),
                 (Which::CarryClosed, Event::Tick { .. }) => carry_closed(cx).await.map_or_else(Outcome::Failed, |()| Outcome::Settled),
+                (Which::Rested, Event::SessionChanged { session, state }) => rested_work(cx, &session, &state).await,
+                (Which::Rested, Event::Tick { .. }) => rested::reread(cx).await.map_or_else(Outcome::Failed, |()| Outcome::Settled),
                 _ => Outcome::Settled,
             }
         })
@@ -278,13 +309,29 @@ fn setting(id: SettingId, label: &str, default: Value, control: Control) -> Sett
 }
 
 pub fn scarf() -> Scarf {
-    let tools =
-        ["plan.start", "plan.rail", "plan.claim", "plan.settle", "plan.board", "plan.rows", "plan.carry", "tickets.rows", "tickets.led", "tickets.closed"];
+    let tools = [
+        "plan.start",
+        "plan.rail",
+        "plan.claim",
+        "plan.settle",
+        "plan.board",
+        "plan.rows",
+        "plan.carry",
+        "tickets.rows",
+        "tickets.led",
+        "tickets.closed",
+        "pr.find",
+    ];
     Scarf {
         id: ScarfId::from_static("plan"),
         code_only: true,
         tools: tools.into_iter().map(|tool| ToolId::parse(tool).unwrap_or_else(|error| unreachable!("{error}"))).collect(),
-        rules: vec![Arc::new(PlanRule(Which::Advance)), Arc::new(PlanRule(Which::DueDates)), Arc::new(PlanRule(Which::CarryClosed))],
+        rules: vec![
+            Arc::new(PlanRule(Which::Advance)),
+            Arc::new(PlanRule(Which::DueDates)),
+            Arc::new(PlanRule(Which::CarryClosed)),
+            Arc::new(PlanRule(Which::Rested)),
+        ],
         skills: Vec::new(),
         settings: vec![setting(TEAM, "The ticket team whose open tickets count toward due dates", json!(""), Control::Text)],
         secrets: Vec::new(),

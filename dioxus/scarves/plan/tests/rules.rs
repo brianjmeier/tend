@@ -53,7 +53,7 @@ fn a_done_holders_next_step_starts_in_its_columns_scarf_when_that_column_is_on_a
     let garden = garden(true);
     let (session, tend) = held(&garden, "spec");
 
-    assert_eq!(outcomes(&garden, &tend, done(session)), vec![Outcome::Settled]);
+    assert_eq!(outcomes(&garden, &tend, done(session)), vec![Outcome::Settled, Outcome::Settled]);
 
     let starts = garden.record().starts;
     assert_eq!(starts.len(), 1);
@@ -69,7 +69,7 @@ fn a_done_holders_next_step_waits_for_the_person_when_its_column_is_off_and_coun
     let garden = garden(false);
     let (session, tend) = held(&garden, "spec");
 
-    assert_eq!(outcomes(&garden, &tend, done(session)), vec![Outcome::Settled]);
+    assert_eq!(outcomes(&garden, &tend, done(session)), vec![Outcome::Settled, Outcome::Settled]);
 
     assert!(garden.record().starts.is_empty());
     let board = block_on(plan::board(&tend, "plan")).unwrap();
@@ -93,7 +93,7 @@ fn a_done_session_that_holds_no_cell_changes_nothing() {
     let garden = garden(true);
     let (_, tend) = held(&garden, "spec");
 
-    assert_eq!(outcomes(&garden, &tend, done("session-99".parse().unwrap())), vec![Outcome::Settled]);
+    assert_eq!(outcomes(&garden, &tend, done("session-99".parse().unwrap())), vec![Outcome::Settled, Outcome::Settled]);
 
     assert!(garden.record().starts.is_empty());
 }
@@ -143,7 +143,7 @@ fn a_led_project_whose_open_tickets_will_not_fit_before_its_date_is_asked_about_
     for _ in 0..2 {
         led(&garden, &due);
         rows(&garden, 5, 0);
-        assert_eq!(tick(&garden, &cx), vec![Outcome::Settled, Outcome::Settled], "the due-date and carry-closed rules both settle");
+        assert_eq!(tick(&garden, &cx), vec![Outcome::Settled; 3], "the due-date, carry-closed and rested-work rules each settle");
     }
 
     let asks = garden.record().asks;

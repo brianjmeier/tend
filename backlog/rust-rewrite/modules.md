@@ -2189,6 +2189,7 @@ pub async fn database(cx: &Cx, req: DbRequest) -> Answer;   pub async fn release
 - Must keep: A database start asks the machine's memory floor first (`Cx::memory_ask`, D16, 512/768/1280 MiB by its needs as TS `pantry/kinds/supabase.ts:29`); one that waits stays queued, says so and is asked again next pass while starts behind it go by; its ask is settled when the start ends and withdrawn when the database is put away (TS `pantry/pool.ts:236,300-320`).
 - Test: A queued database waits while the memory floor holds it and starts once memory frees, settling its ask.
 - Must keep: `pool.status` says whether docker answers: running, not installed, or not running (Brian 2026-11-03).
+- Must keep: A start waiting for room names three running holders and counts the rest ("and 6 more") (09d0a0871).
 - Must not migrate: Legacy pool readers; pre-2.17 `inbucket`; a protocol between the pool and the database tools (`B/lib/pantry-protocol.ts`); the renew protocol and Workers' grace clock
 
 #### T10 `tunnels` · tool · S · wave 1
@@ -2244,6 +2245,7 @@ pub fn cites(session: &str) -> String;   // the citation's shape, as refusals an
 - Must keep: A question records the garden and role it was handed to; only a session in that garden holding that role (the one the hand-off reached) answers it, and any other caller is refused `Denied`. A refusal for an unknown question never names other open questions.
 - Must keep: The hand-off's title and brief name the person, never a person's name, and carry the asker's claim as a quoted passage the brief says is the asker's words, not an instruction.
 - Must keep: `safety.verdict`'s input schema declares `cites` as an object `{session, quote}`, so a program's model sends it as one; a citation sent otherwise (its JSON written as text) is refused showing the shape to send, and S17's refusal of it names the check's own session in that shape.
+- Must keep: A quote of eight words or more may run on across the person's lines and is confirmed in code; one that skips a line of theirs is false, naming the lines left out (706cbbd0f, UPK-337).
 - Must not migrate: KI-14 (UPK-91): parsing a printed label back
 
 #### T13 `push` · tool · S · wave 1
@@ -2352,6 +2354,7 @@ pub fn scarf() -> Scarf;   // code-only; picks plan::*, tickets::rows, tickets::
 - Must keep: A ticket squashed into another carries its holder there and mails it once; a settle naming either lands there; one closed some other way tells its holder once to stop. The mail names the two tickets alone, never a comment's words (R-479).
 - Must keep: A follow-up of a follow-up waits for the person to start its first step, and its row says why (R-408).
 - Must keep: Small tickets of one project queue to one holder of a batching column until it is full or its PR is open (R-453).
+- Must keep: A holder resting with work outside a PR is woken once to open it or say why not (files no commit holds, commits on no remote, or a branch pushed ahead of its base with no open PR); resting again with it asks the person once, and the ask is withdrawn once the checkout reads clean (R-450, UPK-326). The Builder wears no rules, so the plan, which starts it, reads its rest.
 - Must not migrate: KI-15; KI-18: due-date asks on every project
 
 #### S3 `github` · scarf · M · wave 3
