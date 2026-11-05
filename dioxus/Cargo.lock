@@ -6797,6 +6797,7 @@ dependencies = [
  "tool-databases",
  "tool-hours",
  "tool-messages",
+ "tool-ogidoc",
  "tool-overseer",
  "tool-proxied",
  "tool-safety-rules",
