@@ -43,7 +43,7 @@ const split = async (root: Map<string, string>, side: SplitSide) => await splitF
 
 const startsOf = (tend: Tend) => tend.happened.flatMap((event) => (event.kind === "started" ? [{ pr: event.pr, session: event.session, goal: event.goal.split(" (")[0] }] : []))
 
-test("the three real station entries load side by side: Fixers and Reviewers each seat a lead, and the retiring prs station answers only report and progress", async () => {
+test("the three real station entries load side by side: Fixers and Reviewers each seat a lead, and the retiring prs station answers every old verb", async () => {
   await mkdir(cache, { recursive: true })
   const root = await mkdtemp(join(cache, "entries-"))
   roots.push(root)
@@ -69,7 +69,8 @@ for (const name of ["fixers", "reviewers", "prs"]) {
   ])
   expect(loaded[0]!.actions).toContain("push")
   expect(loaded[1]!.actions).not.toContain("push")
-  expect(loaded[2]!.actions).toEqual(["report", "progress"])
+  expect(loaded[2]!.actions).toEqual(expect.arrayContaining(["report", "progress", "push", "mergeRules", "post"]))
+  expect(new Set(loaded[2]!.actions)).toEqual(new Set([...loaded[0]!.actions, ...loaded[1]!.actions]))
 }, 120_000)
 
 test("an old Pull Requests state dir splits on boot: each page lists its own PR, the moved sessions keep their lanes, and nothing starts twice", async () => {
