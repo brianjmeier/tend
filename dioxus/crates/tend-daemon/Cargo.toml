@@ -15,6 +15,7 @@ plan.workspace = true
 pr.workspace = true
 push.workspace = true
 scarf-builder.workspace = true
+scarf-fixer.workspace = true
 scarf-github.workspace = true
 scarf-home.workspace = true
 scarf-lander.workspace = true

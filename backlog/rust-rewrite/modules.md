@@ -35,7 +35,7 @@ This file owns the rewrite's build order and parallelism. It splits the plan ([g
 | K9 | Link, serve and helper | D2, D8, D10, D16, D17 | high | K2 App shell and board, K3 App regions, K4 Native crates, phone and ssh, K5 Programs and models, K6 Conversations, K8 State, boot and handover, K10 Runtime, admission and gate |
 | K10 | Runtime, admission and gate | D3, D4, D19, D28 | high | K6 Conversations, K7 Sessions and worktrees, K9 Link, serve and helper, K11 Gardens, boards and workflows, K12 PR work, K13 Pantry, Tunnels, Safety, Upkeep and Home |
 | K11 | Gardens, boards and workflows | D13, D14, D20, D21, D30, D31, D33 | high | K2 App shell and board, K3 App regions, K6 Conversations, K7 Sessions and worktrees, K8 State, boot and handover, K10 Runtime, admission and gate, K12 PR work, K13 Pantry, Tunnels, Safety, Upkeep and Home |
-| K12 | PR work | T2, T3, T5, T6, T7, T13, S2, S3, S6, S8, S9, S10, S11 | mid | K3 App regions, K7 Sessions and worktrees, K10 Runtime, admission and gate, K11 Gardens, boards and workflows, K13 Pantry, Tunnels, Safety, Upkeep and Home |
+| K12 | PR work | T2, T3, T5, T6, T7, T13, S2, S3, S6, S8, S9, S10, S11, S21 | mid | K3 App regions, K7 Sessions and worktrees, K10 Runtime, admission and gate, K11 Gardens, boards and workflows, K13 Pantry, Tunnels, Safety, Upkeep and Home |
 | K13 | Pantry, Tunnels, Safety, Upkeep and Home | T1, T8, T10, T11, T12, T14, S13, S15, S17, S18, S19, S20 | high | K7 Sessions and worktrees, K10 Runtime, admission and gate, K11 Gardens, boards and workflows, K12 PR work |
 | – | Integrator | R1, R2; runs C9 | high | Brian |
 
@@ -79,7 +79,7 @@ The workflow (`.claude/workflows/rust-build.js`) runs one step at a time and rea
 | 3 | K6 | D23, D27 |  | K7 (2), K3 (1) |
 | 3 | K7 | D24, D29 | yes | K3 (2), K10 (2) |
 | 3 | K11 | D20, D21, D33 |  | K2 (2), K7 (2) |
-| 3 | K12 | S3, S6, S8, S9, S10 |  | K7 (5), K13 (3) |
+| 3 | K12 | S3, S6, S8, S9, S10, S21 |  | K7 (5), K13 (3) |
 | 4 | K8 | D32 | yes | K6 (2), K7 (2) |
 | 4 | K11 | D31 |  | K6 (2), K2 (1) |
 
@@ -457,6 +457,7 @@ flowchart LR
 | S3 | `github` | Scarf | M | 3 | C5, T2, T3 |
 | S6 | `lander` | Scarf | M | 3 | C5, T1, T2, T3, T5, T6 |
 | S8 | `builder` | Scarf | S | 3 | C5, T3, T8, T10, T13, T15 |
+| S21 | `fixer` | Scarf | S | 3 | C5, T3, T8, T10, T13, T15 |
 | S9 | `reviewer` | Scarf | S | 3 | C5, T3 |
 | S10 | `scout` | Scarf | S | 3 | C5, T3, T7 |
 | S11 | `spec-writer` | Scarf | S | 2 | C5, T7 |
@@ -2485,8 +2486,9 @@ pub fn scarf() -> Scarf;   // code-only; picks hours, github, pr (verbs, owes, g
 - Must keep: The Lander keeps each placed PR's merge rules every tick through T3's `pr.keep_rules` and never merges a PR whose rules are unmet or could not be kept (eeb329f39).
 - Test: A PR meeting every gate with a merge rule unmet stays unmerged and drafted, with nothing of the rule on GitHub; once the person clears the rule, Tend readies its draft and it lands (eeb329f39, 581a0e2bda).
 - Test: A PR the person drafted stays unmerged once it is ready and green again, until their own Merge press (aa5d442f5).
-- Test: A stalled Builder's climb ends once its PR's head moves, so a later stall starts at the first rung again (T5's `unblock.clear`, UPK-194).
+- Test: A stalled Fixer's climb ends once its PR's head moves, so a later stall starts at the first rung again (T5's `unblock.clear`, UPK-194).
 - Test: A landable PR with a named gate open is put back to draft and not landed (39699bf6d).
+- Must keep: What a PR owes goes to its garden's Fixer: review findings, red CI and conflicts are handed to the Fixer role, never the Builder, whose self-review findings come from the Reviewer (`ports/prs.md` decision 7; Brian, 2026-11-03). Every round on a PR reaches the role's one holder, so a PR keeps one fixer and one reviewer across rounds (R-449).
 - Must keep: A fixer pauses after `lander.bot_rounds` (3) fix rounds in a row that only answer review bots: the next bot finding waits under a Fix these press on the Lander's board, and the pause holds across head moves and rounds owed to people, CI or a conflict, which are still handed without the bots' findings, until the person presses Fix these (R-458, R-473).
 - Test: Three fix rounds in a row that only answer review bots, then a fourth bot finding hands nothing and draws a Fix these press (R-458).
 - Test: The bot pause holds across a head move and a round owed to a person, which is still handed without the bots' findings (R-473).
@@ -2495,22 +2497,38 @@ pub fn scarf() -> Scarf;   // code-only; picks hours, github, pr (verbs, owes, g
 
 #### S8 `builder` · scarf · S · wave 3
 
-The Builder agent scarf (Workers ported): its brief, the fixing skill, revise, the ADR fix held for Push.
+The Builder agent scarf (Workers ported): writing the change and its PR, and acting on its self-review findings, the ADR push held for the person. What a PR owes after that is the Fixer's (S21).
 
 ```rust
-pub fn scarf() -> Scarf;   // agent scarf; skills: fixing; picks pr, database, releaseDatabase, tunnels, push, messages; declares `builder.repository` (text, unset), the repository each Builder's worktree checks out
+pub fn scarf() -> Scarf;   // agent scarf; picks pr, database, releaseDatabase, tunnels, push, messages; declares `builder.repository` (text, unset), the repository each Builder's worktree checks out
 ```
 
 - `scarves/builder` · depends on C5, T3, T8, T10, T13, T15
 - Owner: K12 · reviewed by K7, K13
+- Adapters and fakes: Behavioural asserts on briefs rendered by `tend_sdk::testing` (the held findings reach the Builder role); fake garden running the real tools.
+- Ports: `stations/workers/station.ts:829` · rows dec-workers, fix-errands
+- Must keep: Self-review findings come to the Builder: the Reviewer's held findings reach the Builder role, an ADR push held for the person's `Push it.`
+- Must keep: The PR workers' own writes in TS (`prs/writes.ts:13` edit and attach, `lib/merge-rules.ts` rules and their proofs, `squash`) are the Builder's picks: `pr.edit`, `pr.attach`, `pr.merge_rules`, `pr.rule_met`, `squash`; an `after:` rule it sets holds only its own PR (aa5d442f5).
+- Must not migrate: Workers' `pantry`/`tunnels` switches; revise requests
+
+#### S21 `fixer` · scarf · S · wave 3
+
+The Fixer agent scarf: every fix a PR owes (review findings, red CI, conflicts, a refused rebase), handed to it by its garden's Lander, one owed set at a time; the fixing skill, the rebase-only pass, the ADR fix held for Push. The PR's Builder keeps its own work and its self-review findings (`ports/prs.md` decision 7; Brian, 2026-11-03: "On things like PR Reviews there will a scarf for fixers, one for reviewers.").
+
+```rust
+pub fn scarf() -> Scarf;   // agent scarf; skills: fixing; picks pr (reads, reply, progress, report_fix, edit, attach), squash, push, database, releaseDatabase, tunnels, messages; declares `fixer.repository` (text, unset), the repository each Fixer's worktree checks out; helpers: fixer
+```
+
+- `scarves/fixer` · depends on C5, T3, T8, T10, T13, T15
+- Owner: K12 · reviewed by K7, K13
 - Adapters and fakes: Behavioural asserts on briefs rendered by `tend_sdk::testing` (the fixing brief on an approved PR carries no thread lines; a conflicting draft gets the rebase-only brief); fake garden running the real tools.
-- Ports: `stations/workers/station.ts:829`, `prs/briefs.ts:121` (`fixBrief`) · rows dec-workers, fix-pr-fix (fixing skill), fix-errands
+- Ports: `prs/briefs.ts:121` (`fixBrief`), `stations/prs/writes.ts:13` (edit, attach) · rows fix-pr-fix (fixing skill)
 - Must keep: The fixing brief on an approved PR carries no comment or thread lines (adce76ccc, UPK-214).
 - Must keep: Rebase-only brief for a conflicting draft: rebase, resolve, run what the rebase touched, push; no review or CI fixes; it stays a draft (d83e05c85, UPK-204).
 - Must keep: A fix round rebases or force-pushes only for a conflict, a stack promotion or a refused rebase; a fix with nothing to change leaves the head alone (report 44).
 - Test: Every push on an ADR PR is held for Push, including a rebase-only pass (cfd70bb04).
-- Must keep: The PR workers' own writes in TS (`prs/writes.ts:13` edit and attach, `lib/merge-rules.ts` rules and their proofs, `squash`) are the Builder's picks: `pr.edit`, `pr.attach`, `pr.merge_rules`, `pr.rule_met`, `squash`; an `after:` rule it sets holds only its own PR (aa5d442f5).
-- Must not migrate: Workers' `pantry`/`tunnels` switches; revise requests
+- Must keep: The Fixer picks what a fix round calls: the PR's reads, replies, progress and fix report, `pr.edit`, `pr.attach`, `squash` and `push`, and the databases and tunnels a test run needs; the author's merge rules and gates, the plan's rows and workflows stay the Builder's, and the merge the Lander's.
+- Must not migrate: revise requests
 
 #### S9 `reviewer` · scarf · S · wave 3
 

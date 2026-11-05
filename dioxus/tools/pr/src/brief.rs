@@ -8,8 +8,10 @@ use tend_sdk::{Brief, RoleName};
 
 use crate::{ADR_LABEL, Owed, PrRef};
 
-/// The role a fix goes to: the Builder on the PR's row.
+/// The role a PR's author works in: the Builder on the PR's row, which takes its self-review findings.
 pub const BUILDER: RoleName = RoleName::from_static("builder");
+/// The role what a PR owes goes to (review findings, red CI, a conflict): the garden's Fixer.
+pub const FIXER: RoleName = RoleName::from_static("fixer");
 /// The role a review goes to.
 pub const REVIEWER: RoleName = RoleName::from_static("reviewer");
 /// The role a read-only judgment goes to.
@@ -32,7 +34,7 @@ fn lines(lines: impl IntoIterator<Item = String>) -> Brief {
     Brief::new(lines.into_iter().collect::<Vec<_>>().join("\n"))
 }
 
-/// What a PR owes, as a Builder fixes it. On an approved PR `owes` keeps comments and threads in
+/// What a PR owes, as a Fixer fixes it. On an approved PR `owes` keeps comments and threads in
 /// follow-ups, so no line names them. A draft that owes only its conflict gets a rebase-only pass.
 pub fn fix(at: &PrRef, pr: &PrFacts, owed: &Owed) -> Brief {
     let only_conflict = !owed.fix.is_empty() && owed.fix.iter().all(|owes| owes.id.starts_with("conflict:"));

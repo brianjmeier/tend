@@ -2,11 +2,12 @@
 //! every managed repository with PRs placed in its own garden (T3's `pr.placed`), one item at a
 //! time, and acts on those placed PRs alone, and only on a trusted one (`pr::trusted`): keeps its
 //! merge rules (T3's `pr.keep_rules`) and lands one that meets every gate and rule, in the person's
-//! working hours; asks the Reviewer for its self-review once, as it opens; hands what it owes to
-//! the Builder, once per set of obligations; and tells the Builder fixing a stacked PR to restack,
-//! bottom-up, once per head the PR below moves to. A Builder that stalls on a fix climbs the
-//! unblock ladder: a retry hands the fix again, a give-back lets the next tick hand it afresh. A
-//! tick that could not read a repository with PRs placed here fails, naming each.
+//! working hours; asks the Reviewer for its self-review once, as it opens; hands what it owes
+//! (review findings, red CI, a conflict) to the garden's Fixer, once per set of obligations, while
+//! self-review findings go from the Reviewer to the PR's Builder; and tells the Fixer fixing a
+//! stacked PR to restack, bottom-up, once per head the PR below moves to. A Fixer that stalls on a
+//! fix climbs the unblock ladder: a retry hands the fix again, a give-back lets the next tick hand
+//! it afresh. A tick that could not read a repository with PRs placed here fails, naming each.
 //!
 //! A PR whose fixes only answered review bots for `lander.bot_rounds` rounds in a row is paused for
 //! bot findings (R-458): its next bot finding waits, under a Fix these press on the Lander's board,
@@ -17,7 +18,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use github::{Item, PrFacts, PullsQuery};
-use pr::brief::{self, BUILDER, REVIEWER, Round};
+use pr::brief::{self, FIXER, REVIEWER, Round};
 use pr::{MergeHow, Owed, PrRef, Rulings, Standing};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -46,7 +47,7 @@ struct BotRounds {
     paused: bool,
 }
 
-/// The fix handed to a Builder: what it owed, who it reached, at which head, with which brief.
+/// The fix handed to a Fixer: what it owed, who it reached, at which head, with which brief.
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Fixing {
@@ -98,7 +99,7 @@ fn bot_rounds(cx: &Cx, at: &PrRef) -> BotRounds {
     cx.store().get(&key(BOT_ROUNDS, at)).and_then(|kept| serde_json::from_value(kept).ok()).unwrap_or_default()
 }
 
-/// What of `owed` goes to the Builder this round, and the bot rounds it leaves: everything while
+/// What of `owed` goes to the Fixer this round, and the bot rounds it leaves: everything while
 /// the PR is not paused, counting a round that only answers bots, and at `limit` such rounds the
 /// pause, which keeps bot findings back until the person's press; while paused, what people, CI or a
 /// conflict owe still goes, and counts nothing.
@@ -127,7 +128,7 @@ async fn draw_paused(cx: &Cx) {
     }
 }
 
-/// The person's Fix these press: the PR's waiting bot findings go to the Builder on the next tick,
+/// The person's Fix these press: the PR's waiting bot findings go to the Fixer on the next tick,
 /// and its bot rounds count from none again.
 async fn fix_these(cx: &Cx, input: &Value, by: &Hand) -> Outcome {
     if *by != Hand::Person {
@@ -172,7 +173,7 @@ async fn tend_one(cx: &Cx, rulings: &Rulings, working: bool, at: PrRef, pr: &PrF
         return Ok(());
     }
     let fix = brief::fix(&at, pr, &owed);
-    let session = hand(cx, BUILDER, &at, fix.clone()).await?;
+    let session = hand(cx, FIXER, &at, fix.clone()).await?;
     let _ = cx.store().put(&key(FIXING, &at), json!(Fixing { at: at.clone(), owes, session, head: pr.head.clone(), brief: fix.text }));
     let _ = cx.store().put(&key(BOT_ROUNDS, &at), json!(after));
     Ok(())
@@ -232,8 +233,8 @@ fn depth(pr: &PrFacts, below: &BTreeMap<&str, &PrFacts>) -> usize {
     depth
 }
 
-/// Tells the Builder fixing each placed stacked PR when the PR below it moved, lowest first, once
-/// per head, among trusted PRs only, so a fork's branch name never joins a stack. A Builder that is
+/// Tells the Fixer fixing each placed stacked PR when the PR below it moved, lowest first, once
+/// per head, among trusted PRs only, so a fork's branch name never joins a stack. A Fixer that is
 /// gone drops its fix, so the next tick hands it afresh; the rest of the pass goes on.
 async fn restack(cx: &Cx, repo: &str, prs: &[PrFacts], placed: &[u64]) {
     let trusted: Vec<&PrFacts> = prs.iter().filter(|pr| pr::trusted(pr)).collect();
@@ -274,7 +275,7 @@ async fn unstuck(cx: &Cx, at: &PrRef, from: &str, to: &str) {
     }
 }
 
-/// A Builder working a fix stalled: one rung of the unblock ladder. A Builder the daemon stopped
+/// A Fixer working a fix stalled: one rung of the unblock ladder. A Fixer the daemon stopped
 /// waits for its revive and climbs nothing (KI-8).
 async fn progress(cx: &Cx, session: SessionId, state: WorkState) -> Outcome {
     let WorkState::Stalled { silent_for } = state else { return Outcome::Settled };
@@ -292,7 +293,7 @@ async fn progress(cx: &Cx, session: SessionId, state: WorkState) -> Outcome {
         Err(answer) => return answer.into(),
     };
     match rung {
-        Rung::Retry { .. } => match hand(cx, BUILDER, &fixing.at, Brief::new(fixing.brief.clone())).await {
+        Rung::Retry { .. } => match hand(cx, FIXER, &fixing.at, Brief::new(fixing.brief.clone())).await {
             Ok(session) => {
                 let _ = cx.store().put(&kept, json!(Fixing { session, ..fixing }));
             }

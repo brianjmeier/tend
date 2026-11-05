@@ -5710,6 +5710,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "scarf-fixer"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "github",
+ "pr",
+ "push",
+ "tend-sdk",
+ "tool-databases",
+ "tool-tunnels",
+]
+
+[[package]]
 name = "scarf-github"
 version = "0.0.0"
 dependencies = [
@@ -6735,6 +6748,7 @@ dependencies = [
  "pr",
  "push",
  "scarf-builder",
+ "scarf-fixer",
  "scarf-github",
  "scarf-home",
  "scarf-lander",

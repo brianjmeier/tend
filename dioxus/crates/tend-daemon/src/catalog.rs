@@ -47,6 +47,7 @@ pub(crate) fn proxied(toolsets: &[Toolset], secrets: std::sync::Arc<dyn tool_pro
 pub fn scarves() -> Vec<Scarf> {
     vec![
         scarf_builder::scarf(),
+        scarf_fixer::scarf(),
         scarf_github::scarf(),
         scarf_home::scarf(),
         scarf_lander::scarf(),
@@ -67,7 +68,7 @@ pub fn scarves() -> Vec<Scarf> {
 /// standing code Tendies', Upkeep's and the Safety reviewer's, which the gate starts by itself in any
 /// garden, are no garden's to pick.
 pub(crate) fn pickable(scarf: &ScarfId) -> bool {
-    ["builder", "lander", "plan", "reviewer", "scout", "spec-writer"].contains(&scarf.as_str())
+    ["builder", "fixer", "lander", "plan", "reviewer", "scout", "spec-writer"].contains(&scarf.as_str())
 }
 
 /// A setting that picks reviewing or Yolo.
@@ -303,7 +304,9 @@ mod tests {
         {
             assert!(registry.input(&ToolId::parse(tool).unwrap()).is_some(), "{tool} is not in the registry");
         }
-        for scarf in ["builder", "github", "home", "lander", "pantry", "plan", "reviewer", "safety-reviewer", "scout", "spec-writer", "tunnels", "upkeep"] {
+        for scarf in
+            ["builder", "fixer", "github", "home", "lander", "pantry", "plan", "reviewer", "safety-reviewer", "scout", "spec-writer", "tunnels", "upkeep"]
+        {
             assert!(ScarfBook::scarf(&registry, &ScarfId::parse(scarf).unwrap()).is_some(), "the {scarf} scarf is not in the registry");
         }
     }
@@ -311,16 +314,16 @@ mod tests {
     // traces: D20 keep "Each agent scarf keeps a colour of its own"
     #[test]
     fn every_agent_scarf_compiled_in_gets_a_colour_the_sprite_has_an_edition_of() {
-        const EDITIONS: usize = 6;
+        const EDITIONS: usize = 7;
         let agents: Vec<ScarfId> = scarves().into_iter().filter(|scarf| !scarf.code_only && scarf.id.as_str() != "home").map(|scarf| scarf.id).collect();
 
-        assert!(agents.len() <= EDITIONS, "{agents:?}: draw another edition of the Tendy sprite before a scarf past the sixth ships, or it wears grey");
+        assert!(agents.len() <= EDITIONS, "{agents:?}: draw another edition of the Tendy sprite before a scarf past the seventh ships, or it wears grey");
     }
 
     #[test]
     fn new_garden_lists_only_scarves_compiled_in_and_a_fresh_install_starts_from_those_it_lists() {
         let compiled: Vec<ScarfId> = scarves().into_iter().map(|scarf| scarf.id).collect();
-        for pick in ["builder", "lander", "plan", "reviewer", "scout", "spec-writer"].map(ScarfId::from_static) {
+        for pick in ["builder", "fixer", "lander", "plan", "reviewer", "scout", "spec-writer"].map(ScarfId::from_static) {
             assert!(pickable(&pick) && compiled.contains(&pick), "{pick}");
         }
         for never in ["home", "safety-reviewer", "safety-gate", "tracer", "pantry"].map(ScarfId::from_static) {

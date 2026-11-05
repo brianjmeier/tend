@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use futures::executor::block_on;
-use pr::brief::{BUILDER, REVIEWER};
+use pr::brief::{BUILDER, FIXER, REVIEWER};
 use serde_json::{Value, json};
 use tend_sdk::testing::{Garden, fixture};
 use tend_sdk::wire::{ActionId, WorkState};
@@ -134,19 +134,21 @@ fn place(garden: &Garden, to: GardenId, prs: &[u64]) {
     block_on(pr::place(&home, "o/r", &to, prs, &[])).unwrap();
 }
 
-/// A garden with the Lander, `o/r` managed with PRs 7 and 8 placed in it, and a Builder and a
-/// Reviewer holding their roles.
+/// A garden with the Lander, `o/r` managed with PRs 7 and 8 placed in it, and a Builder, a Fixer
+/// and a Reviewer holding their roles; answers the Fixer.
 fn garden() -> (Garden, SessionId) {
-    let builder = fixture::scarf("builder", &["pr.view", "pr.logs", "pr.reply", "pr.progress", "pr.report_fix", "push"], Vec::new());
+    let fixing = ["pr.view", "pr.logs", "pr.reply", "pr.progress", "pr.report_fix", "push"];
+    let (builder, fixer) = (fixture::scarf("builder", &fixing, Vec::new()), fixture::scarf("fixer", &fixing, Vec::new()));
     let reviewer = fixture::scarf("reviewer", &["pr.view", "pr.diff", "pr.logs", "pr.owes", "pr.gates", "pr.report_review"], Vec::new());
     let toolsets = vec![pr::toolset(), push::toolset(), tool_hours::toolset(), unblock::toolset()];
     let garden = Garden::new(
         toolsets,
-        vec![scarf_lander::scarf(), builder, reviewer, fixture::scarf("home", &["pr.place", "pr.merge_rules", "pr.edit", "pr.set_gate"], Vec::new())],
+        vec![scarf_lander::scarf(), builder, fixer, reviewer, fixture::scarf("home", &["pr.place", "pr.merge_rules", "pr.edit", "pr.set_gate"], Vec::new())],
     );
     garden.choose(SettingId::from_static("github.token"), json!("t0ken"));
     garden.choose(SettingId::from_static("github.repositories"), json!(["o/r"]));
-    let fixer = garden.bind(HERE, BUILDER, ScarfId::from_static("builder"));
+    garden.bind(HERE, BUILDER, ScarfId::from_static("builder"));
+    let fixer = garden.bind(HERE, FIXER, ScarfId::from_static("fixer"));
     garden.bind(HERE, REVIEWER, ScarfId::from_static("reviewer"));
     place(&garden, HERE, &[7, 8]);
     (garden, fixer)
@@ -189,20 +191,38 @@ fn a_pr_meeting_every_gate_lands_in_working_hours_and_waits_outside_them() {
 }
 
 #[test]
-fn a_pr_owing_a_fix_goes_to_the_builder_once_per_set_of_obligations_after_its_one_self_review() {
+fn a_pr_owing_a_fix_goes_to_the_fixer_once_per_set_of_obligations_after_its_one_self_review() {
     let (garden, _) = garden();
     github_shows(&garden, &[Some(red(7))]);
     tick(&garden);
     github_shows(&garden, &[Some(red(7))]);
     tick(&garden);
-    assert_eq!(handed(&garden), vec![(REVIEWER, "o/r#7".to_owned()), (BUILDER, "o/r#7".to_owned())]);
+    assert_eq!(handed(&garden), vec![(REVIEWER, "o/r#7".to_owned()), (FIXER, "o/r#7".to_owned())]);
     assert!(garden.record().hand_offs[1].work.brief.text.contains("It owes: failing CI"));
 
     github_shows(&garden, &[Some(Pr { mergeable: "CONFLICTING", ..red(7) })]);
     tick(&garden);
 
     assert_eq!(handed(&garden).len(), 3, "the conflict is new to it, the self-review is not: {:?}", handed(&garden));
-    assert_eq!(handed(&garden)[2].0, BUILDER);
+    assert_eq!(handed(&garden)[2].0, FIXER);
+}
+
+// traces: S6 keep "What a PR owes goes to its garden's Fixer"
+#[test]
+fn review_findings_red_ci_and_a_conflict_go_to_the_fixer_and_never_to_the_builder() {
+    let (garden, _) = garden();
+    let owing = [Pr { ci: "SUCCESS", threads: vec![("T1", false)], ..red(7) }, red(7), Pr { ci: "SUCCESS", mergeable: "CONFLICTING", ..red(7) }];
+    for pr in owing {
+        github_shows(&garden, &[Some(pr)]);
+        tick(&garden);
+    }
+
+    let fixes: Vec<(RoleName, String)> =
+        garden.record().hand_offs.into_iter().filter(|handed| handed.to != REVIEWER).map(|handed| (handed.to, handed.work.brief.text)).collect();
+    assert_eq!(fixes.iter().map(|(role, _)| role.clone()).collect::<Vec<_>>(), [FIXER, FIXER, FIXER], "{fixes:?}");
+    for (owed, (_, brief)) in ["thread awaits author", "failing CI", "conflict with base"].into_iter().zip(&fixes) {
+        assert!(brief.contains(owed), "{owed}: {brief}");
+    }
 }
 
 #[test]
@@ -212,11 +232,11 @@ fn one_pr_that_cannot_be_read_troubles_no_other() {
 
     assert_eq!(tick(&garden), vec![Outcome::Settled]);
 
-    assert_eq!(handed(&garden), vec![(REVIEWER, "o/r#7".to_owned()), (BUILDER, "o/r#7".to_owned())]);
+    assert_eq!(handed(&garden), vec![(REVIEWER, "o/r#7".to_owned()), (FIXER, "o/r#7".to_owned())]);
 }
 
 #[test]
-fn a_stalled_builder_is_aborted_then_its_fix_is_handed_again() {
+fn a_stalled_fixer_is_aborted_then_its_fix_is_handed_again() {
     let (garden, fixer) = garden();
     github_shows(&garden, &[Some(red(7))]);
     tick(&garden);
@@ -229,10 +249,10 @@ fn a_stalled_builder_is_aborted_then_its_fix_is_handed_again() {
 
     let hand_offs = garden.record().hand_offs;
     assert_eq!(hand_offs.len(), 3, "the retry hands the fix again, a daemon stop climbs nothing: {hand_offs:?}");
-    assert_eq!((&hand_offs[2].to, &hand_offs[2].work.brief), (&BUILDER, &hand_offs[1].work.brief));
+    assert_eq!((&hand_offs[2].to, &hand_offs[2].work.brief), (&FIXER, &hand_offs[1].work.brief));
 }
 
-// traces: S6 test "A stalled Builder's climb ends once its PR's head moves, so a later stall starts at the first rung again"
+// traces: S6 test "A stalled Fixer's climb ends once its PR's head moves, so a later stall starts at the first rung again"
 #[test]
 fn a_stall_climb_ends_once_the_fix_pushes_a_new_head() {
     let (garden, fixer) = garden();
@@ -277,7 +297,7 @@ fn a_revise_asked_by_mail_or_press_moves_nothing() {
 
 // traces: S6 not "the lead"
 #[test]
-fn work_goes_to_the_builder_and_reviewer_roles_never_to_a_lead() {
+fn work_goes_to_the_fixer_and_reviewer_roles_never_to_a_lead() {
     let (garden, _) = garden();
     github_shows(&garden, &[Some(red(7)), Some(red(8))]);
 
@@ -285,7 +305,7 @@ fn work_goes_to_the_builder_and_reviewer_roles_never_to_a_lead() {
 
     let roles: Vec<RoleName> = handed(&garden).into_iter().map(|(role, _)| role).collect();
     assert_eq!(roles.len(), 4);
-    assert!(roles.iter().all(|role| *role == BUILDER || *role == REVIEWER), "{roles:?}");
+    assert!(roles.iter().all(|role| *role == FIXER || *role == REVIEWER), "{roles:?}");
 }
 
 // traces: S6 not "KI-3 empty presses"
@@ -320,14 +340,14 @@ fn stack(version: u32) -> [Option<Pr>; 3] {
     [Some(Pr { version, ..red(1) }), Some(Pr { base: Some(1), version, ..red(2) }), Some(Pr { base: Some(2), ..red(3) })]
 }
 
-/// The garden of `garden()` with the stack placed and its Builder on the roster.
+/// The garden of `garden()` with the stack placed and its Fixer on the roster.
 fn stacked() -> (Garden, SessionId) {
     let (garden, fixer) = garden();
     place(&garden, HERE, &[1, 2, 3]);
     garden.roster().put(RosterEntry {
         id: fixer.clone(),
         callsign: "fixer-callsign".to_owned(),
-        scarf: ScarfId::from_static("builder"),
+        scarf: ScarfId::from_static("fixer"),
         garden: HERE,
         host: MachineId::parse("mac").unwrap(),
         worktree: None::<PathBuf>,
@@ -338,7 +358,7 @@ fn stacked() -> (Garden, SessionId) {
 }
 
 #[test]
-fn the_builder_fixing_a_stacked_pr_is_told_to_restack_bottom_up_once_per_head_the_pr_below_moves_to() {
+fn the_fixer_fixing_a_stacked_pr_is_told_to_restack_bottom_up_once_per_head_the_pr_below_moves_to() {
     let (garden, fixer) = stacked();
     let [a, b, c] = stack(1);
     github_shows(&garden, &[c, b, a]);
@@ -361,7 +381,7 @@ fn the_builder_fixing_a_stacked_pr_is_told_to_restack_bottom_up_once_per_head_th
 
 // traces: S3 test "A tick whose state names a session that is gone gets Gone for that item, drops the reference and finishes the pass (report 145)"
 #[test]
-fn a_restack_for_a_builder_that_is_gone_drops_its_fix_and_the_pass_goes_on() {
+fn a_restack_for_a_fixer_that_is_gone_drops_its_fix_and_the_pass_goes_on() {
     let (garden, fixer) = stacked();
     let [a, b, c] = stack(1);
     github_shows(&garden, &[c, b, a]);
@@ -389,16 +409,12 @@ fn a_placed_pr_from_a_fork_or_by_a_contributor_reaches_no_agent_and_never_lands(
 
     assert_eq!(tick(&garden), vec![Outcome::Settled]);
 
-    assert_eq!(
-        handed(&garden),
-        vec![(REVIEWER, "o/r#9".to_owned()), (BUILDER, "o/r#9".to_owned())],
-        "only the member's PR reaches the Reviewer and the Builder"
-    );
+    assert_eq!(handed(&garden), vec![(REVIEWER, "o/r#9".to_owned()), (FIXER, "o/r#9".to_owned())], "only the member's PR reaches the Reviewer and the Builder");
     assert_eq!(merges(&garden), 0, "a fork's PR is never landed by the Lander");
 }
 
 #[test]
-fn a_forks_branch_never_joins_a_stack_so_no_builder_is_told_to_restack_onto_it() {
+fn a_forks_branch_never_joins_a_stack_so_no_fixer_is_told_to_restack_onto_it() {
     let (garden, _) = stacked();
     let forked = |version| {
         let [a, b, c] = stack(version);
@@ -498,7 +514,7 @@ fn threaded(version: u32, threads: &[(&'static str, bool)]) -> Pr {
 }
 
 fn fixes(garden: &Garden) -> Vec<String> {
-    garden.record().hand_offs.iter().filter(|handed| handed.to == BUILDER).map(|handed| handed.work.brief.text.clone()).collect()
+    garden.record().hand_offs.iter().filter(|handed| handed.to == FIXER).map(|handed| handed.work.brief.text.clone()).collect()
 }
 
 fn owes_kept(garden: &Garden) -> Value {

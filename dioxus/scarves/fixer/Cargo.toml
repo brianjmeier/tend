@@ -1,0 +1,19 @@
+[package]
+name = "scarf-fixer"
+version = "0.0.0"
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+tend-sdk.workspace = true
+
+[dev-dependencies]
+futures.workspace = true
+github.workspace = true
+pr.workspace = true
+push.workspace = true
+tool-databases.workspace = true
+tool-tunnels.workspace = true

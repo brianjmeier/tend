@@ -75,6 +75,7 @@ plan = { path = "tools/plan" }
 pr = { path = "tools/pr" }
 push = { path = "tools/push" }
 scarf-builder = { path = "scarves/builder" }
+scarf-fixer = { path = "scarves/fixer" }
 scarf-github = { path = "scarves/github" }
 scarf-home = { path = "scarves/home" }
 scarf-lander = { path = "scarves/lander" }

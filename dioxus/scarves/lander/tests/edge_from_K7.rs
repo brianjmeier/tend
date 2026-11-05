@@ -69,7 +69,7 @@ fn placed_here(garden: &Garden) {
 fn garden() -> Garden {
     let toolsets = vec![pr::toolset(), tool_hours::toolset(), unblock::toolset()];
     let picks: Vec<&str> = pr::VERBS.into_iter().chain(["push"]).collect();
-    let receivers = ["reviewer", "builder"].map(|role| fixture::scarf(role, &picks, Vec::new()));
+    let receivers = ["reviewer", "fixer"].map(|role| fixture::scarf(role, &picks, Vec::new()));
     Garden::new(toolsets, [vec![scarf_lander::scarf()], receivers.to_vec()].concat())
 }
 
@@ -139,7 +139,7 @@ fn edge_lander_hands_a_prs_self_review_once_by_its_own_hand_across_d24s_restart(
     garden.choose(setting("github.token"), json!("t0ken"));
     garden.choose(setting("github.repositories"), json!(["o/r"]));
     placed_here(&garden);
-    for role in ["reviewer", "builder"] {
+    for role in ["reviewer", "fixer"] {
         garden.bind(GardenId::from_static("garden"), RoleName::from_static(role), ScarfId::from_static(role));
     }
     github_lists_an_unreviewed_pr(&garden);
@@ -247,10 +247,10 @@ fn crashed(outcomes: &[(RuleId, Outcome)]) -> Vec<String> {
     outcomes.iter().filter(|(_, outcome)| matches!(outcome, Outcome::Crashed(_))).map(|(rule, outcome)| format!("{rule}: {outcome:?}")).collect()
 }
 
-/// The garden's Reviewer and Builder roles, each held by a live session D11 lists on the roster;
-/// answers the Builder's.
+/// The garden's Reviewer and Fixer roles, each held by a live session D11 lists on the roster;
+/// answers the Fixer's.
 fn hold_the_roles(garden: &Garden) -> SessionId {
-    let sessions = ["reviewer", "builder"].map(|role| {
+    let sessions = ["reviewer", "fixer"].map(|role| {
         let session = garden.bind(GardenId::from_static("garden"), RoleName::from_static(role), ScarfId::from_static(role));
         garden.roster().put(RosterEntry {
             id: session.clone(),
@@ -264,8 +264,8 @@ fn hold_the_roles(garden: &Garden) -> SessionId {
         });
         session
     });
-    let [_, builder] = sessions;
-    builder
+    let [_, fixer] = sessions;
+    fixer
 }
 
 #[test]
@@ -323,7 +323,7 @@ fn edge_lander_mails_the_session_fixing_a_stacked_pr_once_per_moved_head_and_han
     garden.choose(setting("github.token"), json!("t0ken"));
     garden.choose(setting("github.repositories"), json!(["o/r"]));
     place(&garden, "garden", &[1, 2]);
-    let builder = hold_the_roles(&garden);
+    let fixer = hold_the_roles(&garden);
     let lander = tendy(&garden);
     let stack = |lower: &str| [Open::trusted(1, lower.to_owned(), "main", true), Open::trusted(2, head(2), "brian/pr-1", false)];
     let moves = [("a".repeat(40), "00"), ("b".repeat(40), "01"), ("b".repeat(40), "02"), ("c".repeat(40), "03"), ("c".repeat(40), "04")];
@@ -338,13 +338,13 @@ fn edge_lander_mails_the_session_fixing_a_stacked_pr_once_per_moved_head_and_han
     tick_at(&still.0, still.1);
     let told: Vec<SessionId> = garden.record().mails.into_iter().map(|mail| mail.to).collect();
 
-    garden.roster().remove(&builder);
+    garden.roster().remove(&fixer);
     for (lower, hour) in &moves[3..] {
         tick_at(lower, hour);
     }
 
     assert_eq!(crashed(&outcomes), Vec::<String>::new(), "a restack mail D26 refuses Gone is that PR's trouble, never a crash D24 counts");
-    assert_eq!(told, vec![builder.clone()], "the session fixing PR 2 hears once that PR 1 moved, and the first head seen is no move");
-    let fixes = garden.record().hand_offs.into_iter().filter(|handed| handed.to == pr::brief::BUILDER).count();
-    assert_eq!(fixes, 2, "a fix whose session is gone is dropped, and the Builder role is handed it afresh");
+    assert_eq!(told, vec![fixer.clone()], "the session fixing PR 2 hears once that PR 1 moved, and the first head seen is no move");
+    let fixes = garden.record().hand_offs.into_iter().filter(|handed| handed.to == pr::brief::FIXER).count();
+    assert_eq!(fixes, 2, "a fix whose session is gone is dropped, and the Fixer role is handed it afresh");
 }

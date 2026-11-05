@@ -6,59 +6,18 @@
 //! holder unchanged.
 
 use futures::executor::block_on;
-use github::{Author, Ci, Mergeable, PrFacts};
-use pr::{Obligation, Owed, PrRef};
+use pr::PrRef;
 use tend_sdk::testing::{Garden, fixture};
 use tend_sdk::{Answer, Brief, GardenId, Hand, ScarfId, TendyId, ToolId, Work};
 
 const BUILDER: ScarfId = ScarfId::from_static("builder");
 const LANDER: ScarfId = ScarfId::from_static("lander");
 
-fn facts(draft: bool, labels: &[&str]) -> PrFacts {
-    PrFacts {
-        id: "PR_7".to_owned(),
-        number: 7,
-        title: "Seven".to_owned(),
-        url: "https://github.com/o/r/pull/7".to_owned(),
-        author: Author { login: "brian".to_owned(), bot: false },
-        association: github::Association::Member,
-        fork: false,
-        labels: labels.iter().map(|label| (*label).to_owned()).collect(),
-        head: "head0000000000000000000000000000000000007".to_owned(),
-        head_ref: "brian/seven".to_owned(),
-        base_ref: "main".to_owned(),
-        base_head: "base0000000000000000000000000000000000001".to_owned(),
-        draft,
-        mergeable: if draft { Mergeable::Conflicting } else { Mergeable::Mergeable },
-        queue_position: None,
-        auto_merge: false,
-        ci: Some(Ci::Red),
-        passed_checks: Vec::new(),
-        requested_reviewers: Vec::new(),
-        reviews: Vec::new(),
-        dismissals: Vec::new(),
-        tend: Some("tend-agent".to_owned()),
-        whole: true,
-        comments: Vec::new(),
-        threads: Vec::new(),
-    }
-}
-
-fn owes(ids: &[&str]) -> Owed {
-    Owed { fix: ids.iter().map(|id| Obligation { id: (*id).to_owned(), reason: format!("{id} is open"), bot: false }).collect(), followups: Vec::new() }
-}
-
-/// Every brief T3 renders for the Builder role: a fix with CI and a thread owed, a draft's
-/// rebase-only pass, the same two on an adr-labelled PR, and a Reviewer's held findings.
+/// Every brief T3 renders for the Builder role: a Reviewer's held findings. What a PR owes goes to
+/// the Fixer role.
 fn builder_briefs() -> Vec<(&'static str, Brief)> {
     let at = PrRef { repo: "o/r".to_owned(), number: 7 };
-    vec![
-        ("fix", pr::brief::fix(&at, &facts(false, &[]), &owes(&["ci:build", "thread:T1"]))),
-        ("rebase-only", pr::brief::fix(&at, &facts(true, &[]), &owes(&["conflict:main"]))),
-        ("adr fix", pr::brief::fix(&at, &facts(false, &[pr::ADR_LABEL]), &owes(&["ci:build", "conflict:main"]))),
-        ("adr rebase-only", pr::brief::fix(&at, &facts(true, &[pr::ADR_LABEL]), &owes(&["conflict:main"]))),
-        ("findings", pr::brief::findings(&at)),
-    ]
+    vec![("findings", pr::brief::findings(&at))]
 }
 
 /// The toolsets of a garden that runs PR work: every tool it could offer the Builder.
@@ -83,7 +42,6 @@ fn edge_builder_skills_d11_writes_into_the_conversation_carry_a_body_naming_only
     let scarf = scarf_builder::scarf();
     let unpicked: Vec<ToolId> = every_tool().into_iter().filter(|tool| !scarf.tools.contains(tool)).collect();
 
-    assert!(!scarf.skills.is_empty(), "the card names the fixing skill");
     for skill in &scarf.skills {
         assert!(!skill.body.trim().is_empty(), "D11 writes {} into the conversation's folder; a skill with no body gives the agent nothing", skill.name);
         let body = Brief::new(skill.body.clone());
@@ -124,19 +82,4 @@ fn edge_builder_a_brief_naming_a_tool_the_builder_does_not_pick_never_reaches_d1
 
     assert!(matches!(answer, Answer::Refused(_)), "the Builder never merges; the Lander does: {answer:?}");
     assert!(garden.record().hand_offs.is_empty(), "a refused hand-off spawns nothing D11 would record");
-}
-
-/// Contract pin: the words an agent reads are the contract, and no test runs the agent. The Lander
-/// mails the session fixing a stacked PR "rebase … onto it" when the PR below moves; D11 runs that
-/// session with the fixing skill and the fix brief. Each of those lists when a rebase is allowed,
-/// so each must count that restack among them, or the Builder holds a rule refusing the mail.
-#[test]
-fn edge_builder_the_rebase_rules_d11_hands_the_builder_allow_the_restack_the_lander_mails_it() {
-    let scarf = scarf_builder::scarf();
-    let skills = scarf.skills.iter().map(|skill| (skill.name.to_string(), skill.body.clone()));
-    let briefs = builder_briefs().into_iter().filter(|(shape, _)| *shape != "findings").map(|(shape, brief)| (shape.to_owned(), brief.text));
-
-    let silent: Vec<String> = skills.chain(briefs).filter(|(_, text)| !text.to_lowercase().contains("restack")).map(|(name, _)| name).collect();
-
-    assert_eq!(silent, Vec::<String>::new(), "these forbid a rebase while the branch is only behind its base, and never allow the Lander's restack");
 }

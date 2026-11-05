@@ -1,8 +1,8 @@
-//! The Builder: an agent that fixes what a PR owes in its own worktree and files where the fix
-//! stands. Its fixing skill says how a fix round goes whoever sends the work; the work's own brief
-//! is its sender's (T3's `pr::brief::fix`, which the Lander sends).
+//! The Builder: an agent that writes a change in its own worktree, opens its PR and acts on its
+//! self-review findings, which the Reviewer hands it by role (T3's `pr::brief::findings`). What a PR
+//! owes after that (review findings, red CI, a conflict) is the Fixer's, which the Lander hands it.
 
-use tend_sdk::wire::{Skill, SkillName, TemplateId};
+use tend_sdk::wire::TemplateId;
 use tend_sdk::{Control, Scarf, ScarfId, SettingDecl, SettingId, ToolId, Value};
 
 /// TS's PR workers' own writes (`stations/prs/writes.ts:13` edit, attach; `lib/merge-rules.ts`
@@ -53,25 +53,13 @@ const TOOLS: [ToolId; 43] = [
     ToolId::from_static("proxied.call"),
 ];
 
-const FIXING: &str = "---
-name: fixing
-description: How a fix round on a PR goes.
----
-Start with `git status`. Treat every finding as a hypothesis: check it against the code before you change anything, then test and typecheck the scope you touched.
-
-Rebase or force-push only for a conflict, a stack promotion, a restack the Lander mails you or a rebase GitHub refused, never because the branch is behind its base. A round with nothing to change files `nothing` and leaves the head exactly as it is.
-
-On a PR with the adr label, every push waits for the person, a rebase-only pass included: commit locally, file `ready`, and push only after they say `Push it.`
-
-A conflicting draft that owes only its conflict gets a rebase-only pass: rebase, resolve, run what the rebase touched, push. It stays a draft, and its review threads and CI wait.";
-
 pub fn scarf() -> Scarf {
     Scarf {
         id: ScarfId::from_static("builder"),
         code_only: false,
         tools: TOOLS.to_vec(),
         rules: Vec::new(),
-        skills: vec![Skill { name: SkillName::from_static("fixing"), body: FIXING.to_owned() }],
+        skills: Vec::new(),
         settings: vec![SettingDecl {
             id: SettingId::from_static("builder.repository"),
             label: "The repository each Builder works in, in a worktree of its own".to_owned(),
