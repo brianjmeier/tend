@@ -208,6 +208,7 @@ fn ask(cx: &Cx) -> Ask {
         wait: Wait::Blocks,
         raised_at: now,
         answer_by: now,
+        field: Default::default(),
     }
 }
 

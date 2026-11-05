@@ -184,6 +184,7 @@ impl Data {
                     wait: Wait::Blocks,
                     raised_at: at("2026-01-05T08:02:00Z"),
                     answer_by: at("2026-01-05T12:00:00Z"),
+                    field: Default::default(),
                 },
                 Ask {
                     id: parsed("ask-8"),
@@ -205,6 +206,7 @@ impl Data {
                     wait: Wait::Assumption("Whole refunds only for now".to_owned()),
                     raised_at: at("2026-01-05T08:20:00Z"),
                     answer_by: at("2026-01-05T17:00:00Z"),
+                    field: Default::default(),
                 },
                 Ask {
                     id: parsed("ask-9"),
@@ -217,6 +219,7 @@ impl Data {
                     wait: Wait::Blocks,
                     raised_at: at("2026-01-05T08:30:00Z"),
                     answer_by: at("2026-01-05T18:00:00Z"),
+                    field: Default::default(),
                 },
             ],
             drawn: vec![

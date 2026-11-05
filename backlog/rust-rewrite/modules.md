@@ -974,6 +974,8 @@ Home's garden cards, the code Tendies card, the stand-up, "N working", the healt
 - Ports: `renderer/shell/QuestionsPage.tsx:218`, `renderer/shell/AskNotices.tsx:28`, `kit/secret-field.tsx:44`, `apps/desktop/src/adapters/ask-notifier.ts:5` · rows dec-asks, port-answer, port-askopen, port-secret, fix-open-asks, fix-withdraw-ask, fix-ask-notices, dec-answer-by, dec-undo, dec-gate-asks
 - Must keep: An answer goes in one press, on a board as on the Questions page, never drafted for a board's Send with its comments (277a7f43a, UPK-291); sign-in and secret answers send at once and are never written down (85ffed537, UPK-217).
 - Must keep: A secret ask that names its sign-in page shows the field and a link to the page beside it, with the page's host, pressed again if it did not open (R-250).
+- Must keep: A secret or sign-in ask from the wire answers in its own field (650eae4b66): the card's field is the ask's `AskField`, never re-derived.
+- Must keep: A sign-in page opens only as an absolute https address (`sign_in_host`, read by the `url` parser, which also gives the host it shows); any other draws no link.
 - Must not migrate: KI-26 (UPK-132): swapping the surface to `failed` on a read error; KI-20 per-surface notices
 
 #### A10 `transcript` · core · M · wave 2
@@ -1888,6 +1890,9 @@ pub struct Asks; impl Asks { pub async fn raise(&self, by: &Hand, a: Ask) -> Res
 - Must keep: only the hand that answered takes its answer back: an answer keeps the hand that gave it, and `undo` refuses any other hand `Denied`, here or forwarded from another machine.
 - Must keep: An ask's asker is the caller, never what the ask says: `raise` takes the caller's hand and sets the asker from it, and the daemon mints the ask's id, so no session raises a question in another's name or takes over an id already held.
 - Must keep: Every ask is a part of the state document, changed before anything answers, so a restart or a handover keeps it open or settled as it was; an answer inside its Undo can still be taken back, and goes once when the Undo is over (R2's release calls `resume`, once the sessions are back).
+- Must keep: A secret ask keeps its sign-in page, so the person's field shows the link beside it (650eae4b66); an ask that names no field is a choice.
+- Must keep: A sign-in page an ask names is an absolute https address with no user in it; any other ask is refused `Invalid` as raised.
+- Must keep: A secret's answer is never kept: it waits in memory until it goes to its asker, and the state document and the answer said back carry a placeholder. A session asker still hears it through its conversation, so it lands in that transcript (logged in 02).
 - Test: An ask whose option label and consequence run past their caps is raised, shows clipped text, and keeps the full text (reports 100, 101).
 - Must not migrate: KI-26: a press that silently does nothing when the asker is gone; asks left open after the condition that raised them cleared (UPK-194)
 

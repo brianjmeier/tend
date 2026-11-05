@@ -2519,6 +2519,7 @@ mod tests {
                 wait: tend_sdk::wire::Wait::Blocks,
                 raised_at: now,
                 answer_by: now.checked_add(std::time::Duration::from_secs(3600)).unwrap(),
+                field: Default::default(),
             }
         }
     }

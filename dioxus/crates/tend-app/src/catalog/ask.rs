@@ -12,7 +12,7 @@ use std::time::Duration;
 use dioxus::prelude::*;
 use jiff::tz::TimeZone;
 use tend_view::{Ask, Asker, At, BoardPath, Data, Subject, View};
-use tend_wire::next::{AskEntry, AskId, Face, GardenId, HOME, Question, TimeLeft, Wait};
+use tend_wire::next::{AskEntry, AskId, Face, GardenId, HOME, Question, TimeLeft, Wait, sign_in_host};
 use tend_world::Clock;
 
 use super::Show;
@@ -21,20 +21,8 @@ use super::conversation::composer::Call;
 use super::garden_card::{Glyph, Tile};
 use super::time_left::ShowTimeLeft;
 
-/// How the person answers an ask: picking options, typing a secret (with the page that gives it,
-/// when the ask names one), or following a sign-in link.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Field {
-    Choice,
-    Secret { sign_in: Option<String> },
-    SignIn { url: String },
-}
-
-/// The host a sign-in page lives on, as its link's subtitle names it.
-fn host_of(url: &str) -> &str {
-    let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
-    rest.split(['/', '?', '#']).next().unwrap_or(rest)
-}
+/// How the person answers an ask: the wire's own, as the ask carries it.
+pub use tend_wire::next::AskField as Field;
 
 /// An ask as its card shows it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -58,7 +46,7 @@ pub struct AskView {
 }
 
 impl AskView {
-    /// The view of `ask`, its asker found in `data`. The wire's asks are all choices today.
+    /// The view of `ask`, its asker found in `data`.
     pub fn of(ask: &Ask, data: &Data) -> AskView {
         let name = match &ask.from {
             Asker::Session(session) => data.agents.iter().find(|agent| agent.session == *session).map(|agent| agent.callsign.clone()),
@@ -90,7 +78,7 @@ impl AskView {
             context: ask.context.clone(),
             questions: ask.questions.clone(),
             wait: ask.wait.clone(),
-            field: Field::Choice,
+            field: ask.field.clone(),
             raised_at: ask.raised_at,
             answer_by: ask.answer_by,
         }
@@ -417,19 +405,23 @@ pub fn AskCard(ask: AskView, shape: Shape, on_answer: EventHandler<Answer>) -> E
                 Field::Secret { sign_in } => rsx! {
                     input { "data-input": "", r#type: "password", aria_label: "Secret", autocomplete: "off", disabled: gone, oninput: move |event| secret.set(event.value()) }
                     button { r#type: "button", "data-send": "", "data-btn": "", disabled: gone, onclick: move |_| send(vec![secret.peek().clone()]), "Send now" }
-                    if let Some(url) = sign_in {
+                    if let Some((url, host)) = sign_in.as_ref().and_then(|url| Some((url.clone(), sign_in_host(url)?))) {
                         div { "data-secret-page": "",
                             a { href: "{url}", target: "_blank", rel: "noreferrer", "data-sign-in": "",
                                 Glyph { d: super::ask_notices::OPEN }
                                 "Open sign-in page"
                             }
-                            small { "{host_of(url)} · press it again if it did not open" }
+                            small { "{host} · press it again if it did not open" }
                         }
                     }
                 },
                 Field::SignIn { url } => rsx! {
-                    a { href: "{url}", target: "_blank", rel: "noreferrer", "data-sign-in": "", "Sign in" }
-                    p { "If it did not open, press Sign in again." }
+                    if sign_in_host(url).is_some() {
+                        a { href: "{url}", target: "_blank", rel: "noreferrer", "data-sign-in": "", "Sign in" }
+                        p { "If it did not open, press Sign in again." }
+                    } else {
+                        p { "This sign-in page is not an https address, so it does not open from here." }
+                    }
                 },
             }
             if !clipped.is_empty() {

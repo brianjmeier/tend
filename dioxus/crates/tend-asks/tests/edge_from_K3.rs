@@ -124,6 +124,7 @@ impl Home {
             wait: Wait::Blocks,
             raised_at: now,
             answer_by: now.checked_add(Duration::from_secs(3600)).unwrap(),
+            field: Default::default(),
         }
     }
 

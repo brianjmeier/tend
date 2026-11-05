@@ -17,6 +17,7 @@ fn asked(id: &str, session: &str, wait: Wait) -> Ask {
         wait,
         raised_at: "2026-11-03T10:31:00Z".parse().unwrap(),
         answer_by: "2026-11-03T23:00:00Z".parse().unwrap(),
+        field: Default::default(),
     }
 }
 

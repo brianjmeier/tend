@@ -11,14 +11,15 @@
 //! others' asks. Every ask is a part of the state document, its one copy, changed before anything
 //! answers: a restart or a handover keeps it, and `resume` sends what was waiting out its Undo.
 
-use std::sync::Arc;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use futures::future::join_all;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tend_link::{Links, Request};
-use tend_sdk::wire::{AnsweredBy, AskOption, MachineFault, MachineReason, Wait, Whole, closest};
+use tend_sdk::wire::{AnsweredBy, AskOption, MachineFault, MachineReason, Wait, Whole, closest, sign_in_host};
 use tend_sdk::world::{Instant, MachineId};
 use tend_sdk::{Answer, Answered, Ask, AskId, Asker, Done, Hand, Refusal, RefusalKind, SessionId, SessionLookup, TendyId, World};
 use tend_state::{Change, Doc, Key, Writer};
@@ -40,6 +41,11 @@ pub const CONSEQUENCE_CAP: usize = 240;
 
 /// Where the state document keeps the asks, one part each.
 const FOLDER: &str = "asks";
+
+/// What is kept and said back in place of each value a secret ask is answered with.
+const SECRET_SHOWN: &str = "(a secret, kept nowhere)";
+/// What a secret ask's asker hears when the daemon holding the answer restarted before it went.
+const SECRET_LOST: &str = "(a secret, lost when Tend restarted before it went: ask again)";
 
 /// How long a settled ask stays once a daemon starts, to say what became of it.
 // shortcut: a settled ask stays until a daemon starts this long after it was raised; drop it with its asker once D11's end tells D27.
@@ -90,6 +96,8 @@ struct Kept {
 }
 
 struct Inner {
+    /// Each secret ask's answer, by its round, until it goes to its asker: never written down.
+    secrets: Mutex<HashMap<AskId, (u64, Vec<String>)>>,
     sessions: Arc<dyn SessionLookup>,
     conversations: Conversations,
     links: Links,
@@ -164,7 +172,7 @@ impl Asks {
         writer: Arc<Writer>,
         w: World,
     ) -> Asks {
-        Asks { inner: Arc::new(Inner { sessions, conversations, links, tendies, writer, w }) }
+        Asks { inner: Arc::new(Inner { secrets: Mutex::default(), sessions, conversations, links, tendies, writer, w }) }
     }
 
     fn doc(&self) -> Arc<Doc> {
@@ -213,6 +221,9 @@ impl Asks {
     pub async fn raise(&self, by: &Hand, mut a: Ask) -> Result<AskId, Refusal> {
         let denied = |why: String| Refusal { kind: RefusalKind::Denied, why };
         a.from = Asker::of(by).ok_or_else(|| denied("only a session or a code Tendy asks the person".to_owned()))?;
+        if let Some(page) = a.field.page().filter(|page| sign_in_host(page).is_none()) {
+            return Err(refused(RefusalKind::Invalid, format!("a sign-in page must be an absolute https address with no user in it, not {page}")));
+        }
         let id = a.id.clone();
         self.inner
             .change(|doc| {
@@ -235,15 +246,21 @@ impl Asks {
                 let answered = inner.stamped(id, &kept, a.values, &by, UNDO)?;
                 kept.round += 1;
                 let round = kept.round;
-                kept.state = State::Answered { answered: answered.clone(), by: by.clone(), sent: false };
+                let secret = kept.ask.field.is_secret();
+                let shown =
+                    if secret { Answered { values: vec![SECRET_SHOWN.to_owned(); answered.values.len()], ..answered.clone() } } else { answered.clone() };
+                kept.state = State::Answered { answered: shown.clone(), by: by.clone(), sent: false };
                 put(doc, &kept)?;
-                Ok((answered, round))
+                Ok((answered, shown, round, secret))
             })
             .await;
-        let (answered, round) = match given {
+        let (given, answered, round, secret) = match given {
             Ok(given) => given,
             Err(refusal) => return Answer::Refused(refusal),
         };
+        if secret {
+            inner.secrets().insert(id.clone(), (round, given.values));
+        }
         tokio::spawn(inner.clone().send(id.clone(), round, by, inner.w.clock.now() + UNDO));
         Answer::Done(Done::new("answered", serde_json::to_value(&answered).unwrap_or(Value::Null)))
     }
@@ -327,6 +344,7 @@ impl Asks {
                     }
                     State::Answered { answered, sent: false, .. } if now < answered.undo_until => {
                         kept.state = State::Open;
+                        self.inner.secrets().remove(id);
                         put(doc, &kept)
                     }
                     State::Answered { .. } => Err(refused(RefusalKind::Gone, format!("the answer to {id} has gone to its asker; it stands"))),
@@ -449,9 +467,19 @@ impl Inner {
                 Ok(Some(sent))
             })
             .await;
-        let Ok(Some(sent)) = sent else { return };
-        let to = sent.0.from.clone();
-        self.hand(&to, &[sent], &by).await;
+        let Ok(Some((ask, mut answered))) = sent else { return };
+        if ask.field.is_secret() {
+            answered.values = match self.secrets().remove(&id) {
+                Some((kept, values)) if kept == round => values,
+                _ => vec![SECRET_LOST.to_owned(); answered.values.len()],
+            };
+        }
+        let to = ask.from.clone();
+        self.hand(&to, &[(ask, answered)], &by).await;
+    }
+
+    fn secrets(&self) -> MutexGuard<'_, HashMap<AskId, (u64, Vec<String>)>> {
+        self.secrets.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Hands `to` its answers: a code Tendy's rules each one, a session all of them as one message.

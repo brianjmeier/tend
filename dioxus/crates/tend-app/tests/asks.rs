@@ -244,6 +244,37 @@ fn a_secret_ask_carrying_its_sign_in_page_renders_both_the_field_and_the_link() 
     assert!(page.words().contains("accounts.example.com · press it again if it did not open"), "{}", page.words());
 }
 
+// traces: A9 keep "A secret or sign-in ask from the wire answers in its own field (650eae4b66)"
+#[test]
+fn a_secret_or_sign_in_ask_from_the_wire_answers_in_its_own_field() {
+    let mut data = Data::fixture();
+    let page = "https://accounts.example.com/o/oauth2/auth?client=cli".to_owned();
+    data.asks[0].field = tend_wire::next::AskField::Secret { sign_in: Some(page.clone()) };
+    data.asks[1].field = tend_wire::next::AskField::SignIn { url: "https://login.example.com/device".to_owned() };
+
+    let (secret, sign_in) = (AskView::of(&data.asks[0], &data), AskView::of(&data.asks[1], &data));
+
+    assert_eq!(secret.field, Field::Secret { sign_in: Some(page.clone()) });
+    assert_eq!(sign_in.field, Field::SignIn { url: "https://login.example.com/device".to_owned() });
+    assert_eq!(shown(secret).with("data-sign-in")[0].attr("href"), Some(page.as_str()));
+}
+
+// traces: A9 keep "A sign-in page opens only as an absolute https address"
+#[test]
+fn a_sign_in_page_that_is_not_an_absolute_https_address_draws_no_link() {
+    let mut secret = view(0);
+    secret.field = Field::Secret { sign_in: Some("javascript:alert(document.cookie)".to_owned()) };
+    let mut sign_in = view(1);
+    sign_in.field = Field::SignIn { url: "http://accounts.example.com/device".to_owned() };
+
+    let (secret, sign_in) = (shown(secret), shown(sign_in));
+
+    assert!(secret.with("data-sign-in").is_empty(), "no link to a javascript: page");
+    assert_eq!(secret.tagged("input")[0].attr("type"), Some("password"), "the secret field stays");
+    assert!(sign_in.with("data-sign-in").is_empty(), "no link to a plain http page");
+    assert!(sign_in.words().contains("not an https address"), "{}", sign_in.words());
+}
+
 #[test]
 fn an_answer_leaves_the_region_at_once_and_stays_gone_once_the_daemon_takes_it() {
     let mut region = Region::new();

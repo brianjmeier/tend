@@ -321,6 +321,7 @@ async fn kept_ask(bed: &Bed, from: Asker) {
         wait: Wait::Blocks,
         raised_at,
         answer_by: raised_at,
+        field: Default::default(),
     };
     let kept = json!({ "ask": ask, "state": "open", "round": 0 });
     writer

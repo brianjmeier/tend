@@ -115,3 +115,7 @@ With no Settings › Agents row yet, the person signs in to a proxied MCP server
 
 ## A turn file is checked, then read, as two steps (R-480, 2026-11-04)
 `tools/ogidoc/src/turns.rs` `latest` asks `files.kind` that `turn-N.prompt` is a plain file, then reads it by path. The Builder can write the turns folder, so it could swap the file for a link between the two, and the read would follow it into any file the daemon can read; its words then reach the Builder as a prompt. Skipped: the window is small, and the Builder gains only what it could read through its own tools. Sturdy fix: a `read_nofollow` on `Files` that opens once with `O_NOFOLLOW` and fstats the descriptor to check that it is a regular file before reading.
+
+
+## A secret ask's answer reaches an asking session through its transcript (R-250, 2026-11-05)
+D27 now keeps no value of a secret ask (`AskField::Secret`, judged from the ask itself, not from a flag the answerer sends): the state document and the answer said back carry `(a secret, kept nowhere)`, and the value waits in memory until Undo is over, tested by reading every file under the state folder. But a session asker hears an answer as words delivered into its conversation, so the secret lands in that session's transcript rows on disk and in its program's context. A code Tendy asker gets it in memory only. No Rust tool raises a secret ask yet, so nothing reaches a transcript today. Sturdy fix: a secret ask's answer goes only to the asker's code (the tool call waiting on it), never as words into a conversation.

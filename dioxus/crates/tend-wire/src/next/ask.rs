@@ -15,13 +15,59 @@ pub struct Ask {
     pub wait: Wait,
     pub raised_at: At,
     pub answer_by: At,
+    /// How the person answers it; an ask that names none is a choice.
+    #[serde(default, skip_serializing_if = "AskField::is_choice")]
+    pub field: AskField,
 }
 
 impl Ask {
     /// An ask the person answers by picking among its questions' options.
     pub fn choice(id: AskId, from: Asker, context: String, questions: Vec<Question>, wait: Wait, raised_at: At, answer_by: At) -> Ask {
-        Ask { id, from, context, questions, wait, raised_at, answer_by }
+        Ask { id, from, context, questions, wait, raised_at, answer_by, field: AskField::Choice }
     }
+}
+
+/// How the person answers an ask: picking options, typing a secret (beside the page that gives it,
+/// when the asker names one), or signing in on a page.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub enum AskField {
+    #[default]
+    Choice,
+    Secret {
+        #[serde(default, rename = "signIn", skip_serializing_if = "Option::is_none")]
+        sign_in: Option<String>,
+    },
+    SignIn {
+        url: String,
+    },
+}
+
+impl AskField {
+    pub fn is_choice(&self) -> bool {
+        *self == AskField::Choice
+    }
+
+    /// The sign-in page it names, if any, as the asker wrote it.
+    pub fn page(&self) -> Option<&str> {
+        match self {
+            AskField::Choice | AskField::Secret { sign_in: None } => None,
+            AskField::Secret { sign_in: Some(url) } | AskField::SignIn { url } => Some(url),
+        }
+    }
+
+    /// Whether the person answers it with a secret, which is never kept or said back.
+    pub fn is_secret(&self) -> bool {
+        matches!(self, AskField::Secret { .. })
+    }
+}
+
+/// The host of a sign-in page that may be opened: an absolute https address with no user in it,
+/// read by a real URL parser. None for any other, a `javascript:` one among them.
+pub fn sign_in_host(url: &str) -> Option<String> {
+    let parsed = url::Url::parse(url).ok()?;
+    let plain = parsed.scheme() == "https" && parsed.username().is_empty() && parsed.password().is_none();
+    plain.then(|| parsed.host_str().map(str::to_owned)).flatten()
 }
 
 /// Who asks: an agent's session or a code Tendy. Its ask is its own: it shows on its board and in

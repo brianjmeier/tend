@@ -15,7 +15,7 @@ pub mod template;
 pub mod view;
 
 pub use answer::{Answer, Condition, Done, Hand, MachineFault, MachineReason, Refusal, RefusalKind, RefusalRecord, RefusedKind, Waits, closest};
-pub use ask::{Answered, AnsweredBy, Ask, AskOption, Asker, Question, Wait, Whole};
+pub use ask::{Answered, AnsweredBy, Ask, AskField, AskOption, Asker, Question, Wait, Whole, sign_in_host};
 pub use comment::{Answering, Letter, Mark, NewComment, Point, Rect, Reply, Thread};
 pub use garden::{
     CodeTendy, ERRANDS, EndMet, GARDEN_TEMPLATE, Garden, GardenEnding, GardenNote, GardenOf, GardenPlan, GardenSuggestion, HOME, MachineRead, NEW_SAFETY,

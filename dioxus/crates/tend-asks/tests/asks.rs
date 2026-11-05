@@ -3,6 +3,7 @@
 //! asks across machines over `FakePipe` links, on a manual clock.
 
 use std::collections::BTreeMap;
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -15,12 +16,12 @@ use tend_programs::{
     BoxFuture, Capabilities, Credential, FakeProgram, Guidance, LaunchPlan, LaunchRefusal, McpServer, Program, ProgramName, Route, Running, SessionId,
 };
 use tend_sdk::testing::{FakeLookup, FakeRoster};
-use tend_sdk::world::{Clock, FakeWorld, MachineId};
+use tend_sdk::world::{Clock, FakeWorld, Files, MachineId};
 use tend_sdk::{RosterEntry, SessionLookup};
 use tend_turns::{Conversations, Cursor, Launcher, Turns};
 use tend_wire::next::{
-    Answer, Answered, AnsweredBy, Ask, AskId, AskOption, Asker, GardenId, Hand, MachineReason, Question, Refusal, RefusalKind, ScarfId, TendyId, Wait,
-    WorkState,
+    Answer, Answered, AnsweredBy, Ask, AskField, AskId, AskOption, Asker, GardenId, Hand, MachineReason, Question, Refusal, RefusalKind, ScarfId, TendyId,
+    Wait, WorkState,
 };
 use tokio::sync::{mpsc, watch};
 
@@ -155,6 +156,7 @@ impl Daemon {
             wait: Wait::Blocks,
             raised_at: now,
             answer_by: now.checked_add(Duration::from_secs(3600)).unwrap(),
+            field: Default::default(),
         }
     }
 
@@ -585,6 +587,72 @@ async fn an_ask_is_its_callers_whatever_it_names_and_an_id_already_held_is_never
     assert!(matches!(by_person, Err(Refusal { kind: RefusalKind::Denied, .. })), "{by_person:?}");
     let open = d.asks.here();
     assert_eq!(open.iter().map(|ask| (ask.id.clone(), ask.from.clone())).collect::<Vec<_>>(), vec![(ask_id("ask-1"), Asker::Session(asker))]);
+}
+
+// traces: D27 keep "A secret ask keeps its sign-in page, so the person's field shows the link beside it (650eae4b66)"
+#[tokio::test]
+async fn a_secret_ask_keeps_the_sign_in_page_it_names_where_the_person_reads_it() {
+    let d = Daemon::new("home").await;
+    let asker = d.session("s-asker").await;
+    let page = AskField::Secret { sign_in: Some("https://accounts.example.com/o/oauth2/auth?client=cli".to_owned()) };
+    let secret = Ask { field: page.clone(), ..d.ask("ask-1", Asker::Session(asker.clone())) };
+
+    d.asks.raise(&Hand::Session(asker), secret).await.unwrap();
+
+    assert_eq!(d.asks.here().iter().map(|ask| ask.field.clone()).collect::<Vec<_>>(), vec![page]);
+}
+
+// traces: D27 keep "A sign-in page an ask names is an absolute https address"
+#[tokio::test]
+async fn an_ask_naming_a_sign_in_page_that_is_not_an_absolute_https_address_is_refused() {
+    let d = Daemon::new("home").await;
+    let asker = d.session("s-asker").await;
+    let fields = [
+        AskField::Secret { sign_in: Some("javascript:alert(document.cookie)".to_owned()) },
+        AskField::Secret { sign_in: Some("http://accounts.example.com/device".to_owned()) },
+        AskField::SignIn { url: "/device".to_owned() },
+        AskField::SignIn { url: "https://someone@accounts.example.com/device".to_owned() },
+    ];
+
+    for (n, field) in fields.into_iter().enumerate() {
+        let ask = Ask { field: field.clone(), ..d.ask(&format!("ask-{n}"), Asker::Session(asker.clone())) };
+        let raised = d.asks.raise(&Hand::Session(asker.clone()), ask).await;
+        assert!(matches!(&raised, Err(Refusal { kind: RefusalKind::Invalid, .. })), "{field:?}: {raised:?}");
+    }
+    assert!(d.asks.here().is_empty());
+}
+
+/// Every file under `dir`, read whole.
+fn every_file<'a>(files: &'a dyn Files, dir: &'a Path) -> futures::future::BoxFuture<'a, Vec<String>> {
+    Box::pin(async move {
+        let mut read = Vec::new();
+        for path in files.list(dir).await.unwrap_or_default() {
+            match files.read(&path).await {
+                Ok(bytes) => read.push(String::from_utf8_lossy(&bytes).into_owned()),
+                Err(_) => read.extend(every_file(files, &path).await),
+            }
+        }
+        read
+    })
+}
+
+// traces: D27 keep "A secret's answer is never kept: it waits in memory until it goes to its asker"
+#[tokio::test]
+async fn a_secret_answer_is_never_written_or_answered_back_and_reaches_only_its_asker() {
+    let d = Daemon::new("home").await;
+    let asker = d.session("s-asker").await;
+    let secret = Ask { field: AskField::Secret { sign_in: None }, ..d.ask("ask-1", Asker::Session(asker.clone())) };
+    d.asks.raise(&Hand::Session(asker), secret).await.unwrap();
+
+    let answer = d.answer("ask-1", "hunter2-value", Hand::Person).await;
+    d.pass(UNDO + Duration::from_secs(1)).await;
+
+    assert!(matches!(answer, Answer::Done(_)), "{answer:?}");
+    assert!(!format!("{answer:?}").contains("hunter2-value"), "the answer says back no secret: {answer:?}");
+    assert_eq!(d.handed("hunter2-value"), 1, "its asker hears it once");
+    let kept = every_file(d.fake.world.files.as_ref(), Path::new("/state")).await;
+    assert!(!kept.is_empty(), "the state document was written");
+    assert!(kept.iter().all(|file| !file.contains("hunter2-value")), "no file keeps the secret");
 }
 
 /// The far daemon as R2 serves it: `asks.open` reads its own asks.
