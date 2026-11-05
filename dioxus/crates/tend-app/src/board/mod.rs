@@ -5,6 +5,9 @@
 //! A pane's head over it holds the path. The app's `Signal<Data>` and `Signal<BoardPath>` are root
 //! context: the breadcrumb names boards from the one and rises through the other.
 
+use std::rc::Rc;
+
+use dioxus::html::input_data::MouseButton;
 use dioxus::prelude::*;
 use dioxus_primitives::toast::ToastProvider;
 use tend_view::{BoardPath, Data, Filled, Own, RegionId, Shown, Subject};
@@ -13,6 +16,8 @@ use tend_wire::next::{AskScope, Region as TemplateRegion, SettingsSection, Sourc
 use crate::catalog::comments::Commenting;
 use crate::catalog::garden_card::{Glyph, Tile};
 use crate::catalog::{Show, ShowOwn};
+use crate::windows::Layout;
+use crate::windows::seam::{Drag, Nudge, along, least_of, length_of, moved, nudge_of};
 
 /// The templates boards open on: the live set a window keeps current as the daemon serves it, else
 /// the fixed set the fixture or a test provides.
@@ -88,15 +93,37 @@ pub fn Board(board: Filled) -> Element {
     let columns = board.template.regions.iter().fold(1, |columns, region| columns.max(region.area.columns.1.saturating_sub(1)));
     let (foot, regions): (Vec<_>, Vec<_>) = regions.into_iter().partition(|(region, _)| region.source == Source::SettingsBand);
     let drawn = stacks(regions, columns);
+    let layout = try_use_context::<Signal<Layout>>();
+    let subject = try_use_context::<Signal<BoardPath>>().map(|path| path.read().open_board());
+    let seam = layout.zip(subject).and_then(|(layout, subject)| chat_seam(&drawn, columns).map(|line| (layout, subject, line)));
+    let mut mounted = use_signal(|| None::<Rc<MountedData>>);
+    let mut drag = use_signal(|| None::<Drag>);
+    let held = seam.as_ref().map(|(layout, subject, line)| {
+        let before = f32::from(line.at - 1);
+        (layout.read().board_share(subject).unwrap_or(before / f32::from(columns)), before)
+    });
+    let track = held.map_or_else(String::new, |(share, before)| {
+        let after = f32::from(columns) - before;
+        format!("--board-track: repeat({before}, minmax(0, {}fr)) repeat({after}, minmax(0, {}fr))", share / before, (1.0 - share) / after)
+    });
+    let ending = seam.clone();
     rsx! {
         div { "data-board": "{board.template.id}", style: "--board-columns: {columns}",
             style { {SHEETS.concat()} }
-            div { "data-grid": "",
+            div {
+                "data-grid": "",
+                style: "{track}",
+                onmounted: move |event| mounted.set(Some(event.data())),
                 for stack in drawn {
                     div {
                         key: "{stack.band}-{stack.span.0}",
                         "data-stack": "",
                         style: "--columns: {stack.span.0} / {stack.span.1}; --rows: {stack.band}",
+                        if let (Some((layout, subject, line)), Some((share, _))) = (seam.clone(), held)
+                            && line.stack == (stack.band, stack.span.0)
+                        {
+                            BoardSeam { layout, subject, edge: line.edge, share, mounted, drag }
+                        }
                         for (region, shown) in stack.regions {
                             div {
                                 key: "{region.id}",
@@ -116,11 +143,115 @@ pub fn Board(board: Filled) -> Element {
                     }
                 }
             }
+            if let (Some((mut layout, subject, _)), Some(held)) = (ending, drag()) {
+                div {
+                    "data-seam-drag": "row",
+                    onpointermove: move |event| {
+                        if event.held_buttons().is_empty() {
+                            drag.set(None);
+                            return;
+                        }
+                        let by = (along(event.client_coordinates(), true) - held.from) / held.size.max(1.0);
+                        layout.write().set_board_share(subject.clone(), moved(held.pair, by, least_of(held.size)).0);
+                    },
+                    onpointerup: move |_| drag.set(None),
+                    onpointerleave: move |_| drag.set(None),
+                    onpointercancel: move |_| drag.set(None),
+                }
+            }
             for (region, shown) in foot {
                 div { key: "{region.id}", "data-region": "{region.id}", "data-foot": "",
                     Region { id: region.id.clone(), shown }
                 }
             }
+        }
+    }
+}
+
+/// Which side of the chat's stack its seam stands on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Edge {
+    /// Its leading edge: the drawn part stands before the chat.
+    Before,
+    /// Its trailing edge: the chat stands before the drawn part.
+    After,
+}
+
+/// The seam between a board's chat and the drawn part beside it: the chat's stack, by band and first
+/// column, the column line the seam stands on and the chat's edge there.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Seam {
+    stack: (usize, u8),
+    at: u8,
+    edge: Edge,
+}
+
+/// Where the chat meets the stacks beside it in its band; none when the chat fills its band or the
+/// board holds no chat.
+fn chat_seam(stacks: &[Stack], columns: u8) -> Option<Seam> {
+    let chat = stacks.iter().find(|stack| stack.regions.iter().any(|(region, _)| region.source == Source::Chat))?;
+    let stack = (chat.band, chat.span.0);
+    match chat.span {
+        (start, _) if start > 1 => Some(Seam { stack, at: start, edge: Edge::Before }),
+        (_, end) if end <= columns => Some(Seam { stack, at: end, edge: Edge::After }),
+        _ => None,
+    }
+}
+
+/// The handle on the chat's edge: it drags, its arrows nudge it, and Home or a double-click puts
+/// the board back on its template's split. `share` is what stands before it.
+#[component]
+fn BoardSeam(
+    layout: Signal<Layout>,
+    subject: Subject,
+    edge: Edge,
+    share: f32,
+    mounted: Signal<Option<Rc<MountedData>>>,
+    drag: Signal<Option<Drag>>,
+) -> Element {
+    let (mut layout, mut drag) = (layout, drag);
+    let (keying, evening) = (subject.clone(), subject.clone());
+    let side = match edge {
+        Edge::Before => "before",
+        Edge::After => "after",
+    };
+    rsx! {
+        div {
+            role: "separator",
+            "data-board-seam": side,
+            "data-dragging": drag().is_some(),
+            aria_orientation: "vertical",
+            aria_label: "Resize the chat",
+            aria_valuemin: "0",
+            aria_valuemax: "100",
+            aria_valuenow: "{(share * 100.0).round()}",
+            tabindex: "0",
+            onpointerdown: move |event| {
+                if event.trigger_button() == Some(MouseButton::Primary) {
+                    event.prevent_default();
+                    let from = along(event.client_coordinates(), true);
+                    spawn(async move {
+                        let size = length_of(mounted(), true).await;
+                        drag.set(Some(Drag { seam: 0, from, pair: (share, 1.0 - share), size }));
+                    });
+                }
+            },
+            onkeydown: move |event| {
+                let Some(nudge) = nudge_of(&event.key(), event.modifiers().shift(), true) else { return };
+                event.prevent_default();
+                match nudge {
+                    Nudge::Even => layout.write().even_board(&keying),
+                    Nudge::By(by) => {
+                        let keying = keying.clone();
+                        spawn(async move {
+                            let size = length_of(mounted(), true).await;
+                            layout.write().set_board_share(keying, moved((share, 1.0 - share), by, least_of(size)).0);
+                        });
+                    }
+                }
+            },
+            ondoubleclick: move |_| layout.write().even_board(&evening),
+            i {}
         }
     }
 }

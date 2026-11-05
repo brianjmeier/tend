@@ -588,8 +588,10 @@ mod windows {
 
     #[test]
     fn the_tab_strip_is_the_phones_switcher_naming_each_tab_by_its_board() {
-        let layout =
-            Layout { windows: vec![WindowLayout { id: WindowId(7), tabs: vec![Tab::of(path(&[garden("payments")])), Tab::of(BoardPath::home())], active: 1 }] };
+        let layout = Layout {
+            windows: vec![WindowLayout { id: WindowId(7), tabs: vec![Tab::of(path(&[garden("payments")])), Tab::of(BoardPath::home())], active: 1 }],
+            ..Layout::default()
+        };
         let page = draw(layout, BoardPath::home());
         let tabs: Vec<&El> = page.all().into_iter().filter(|el| el.attr("role") == Some("tab")).collect();
         assert_eq!(tabs.len(), 2);
@@ -602,7 +604,7 @@ mod windows {
     #[test]
     fn under_640_px_a_split_shows_only_its_focused_pane() {
         let split = Split::Row(vec![(Split::Pane(BoardPath::home()), 0.5), (Split::Pane(path(&[garden("payments")])), 0.5)]);
-        let layout = Layout { windows: vec![WindowLayout { id: WindowId(1), tabs: vec![Tab { split, focus: vec![1] }], active: 0 }] };
+        let layout = Layout { windows: vec![WindowLayout { id: WindowId(1), tabs: vec![Tab { split, focus: vec![1] }], active: 0 }], ..Layout::default() };
         let page = draw(layout, BoardPath::home());
         assert_eq!(page.with("data-pane").len(), 2, "both panes are in the DOM; the width decides what shows");
         assert_eq!(open_crumb(focused_pane(&page)), "Payments");
@@ -698,7 +700,10 @@ mod windows {
     }
 
     fn two_tabs() -> Layout {
-        Layout { windows: vec![WindowLayout { id: WindowId(0), tabs: vec![Tab::of(BoardPath::home()), Tab::of(path(&[garden("payments")]))], active: 0 }] }
+        Layout {
+            windows: vec![WindowLayout { id: WindowId(0), tabs: vec![Tab::of(BoardPath::home()), Tab::of(path(&[garden("payments")]))], active: 0 }],
+            ..Layout::default()
+        }
     }
 
     #[test]

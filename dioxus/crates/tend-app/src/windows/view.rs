@@ -2,11 +2,13 @@
 //! the one route on that pane's own board path. Every window is drawn the same way.
 
 use std::collections::HashMap;
+use std::rc::Rc;
 
 use dioxus::prelude::*;
 use tend_view::{Agent, BoardPath, Data, Dot, Pose, SessionId, Subject, fill, resolve};
 
 use super::bar::BarFacts;
+use super::seam::{Drag, Nudge, along, least_of, length_of, moved, nudge_of};
 use super::{Edge, Layout, Opening, Piece, Split, Tab, Target, WindowId};
 use crate::board::{Route, garden_slot, name};
 use crate::catalog::conversation::composer::CROSS;
@@ -287,23 +289,116 @@ fn run(mut layout: Signal<Layout>, data: Signal<Data>, id: WindowId, mut palette
 
 #[component]
 fn SplitView(window: WindowId, tab: usize, at: Vec<usize>, split: Split, focus: Vec<usize>, palette: Signal<bool>) -> Element {
-    let (parts, direction) = match split {
+    let mut layout = use_context::<Signal<Layout>>();
+    let mut mounted = use_signal(|| None::<Rc<MountedData>>);
+    let mut drag = use_signal(|| None::<Drag>);
+    let (parts, across) = match split {
         Split::Pane(path) => {
             let focused = at == focus;
             return rsx! {
                 Pane { key: "{at:?}", window, tab, at, path, focused, palette }
             };
         }
-        Split::Row(parts) => (parts, "row"),
-        Split::Column(parts) => (parts, "column"),
+        Split::Row(parts) => (parts, true),
+        Split::Column(parts) => (parts, false),
     };
+    let (direction, orientation) = if across { ("row", "vertical") } else { ("column", "horizontal") };
+    let total: f32 = parts.iter().map(|(_, share)| share).sum();
+    let stands: Vec<f32> = parts.iter().scan(0.0, |before, (_, share)| Some(std::mem::replace(before, *before + share) / total.max(f32::EPSILON))).collect();
+    let moving = at.clone();
     rsx! {
-        div { "data-split": direction,
-            for (n, (part, share)) in parts.into_iter().enumerate() {
-                div { key: "{n}", style: "flex: {share} 1 0",
+        div {
+            "data-split": direction,
+            onmounted: move |event| mounted.set(Some(event.data())),
+            for (n, ((part, share), stand)) in parts.into_iter().zip(stands).enumerate() {
+                div { key: "{n}", "data-part": "", style: "flex: {share} 1 0",
+                    if let Some(seam) = n.checked_sub(1) {
+                        PaneSeam { window, tab, at: at.clone(), seam, across, orientation, stand, mounted, drag }
+                    }
                     SplitView { window, tab, at: [at.clone(), vec![n]].concat(), split: part, focus: focus.clone(), palette }
                 }
             }
+            if drag().is_some() {
+                div {
+                    "data-seam-drag": direction,
+                    onpointermove: move |event| {
+                        let Some(held) = drag() else { return };
+                        if event.held_buttons().is_empty() {
+                            drag.set(None);
+                            return;
+                        }
+                        let by = (along(event.client_coordinates(), across) - held.from) / held.size.max(1.0);
+                        layout.write().set_seam(window, tab, &moving, held.seam, moved(held.pair, by, least_of(held.size)));
+                    },
+                    onpointerup: move |_| drag.set(None),
+                    onpointerleave: move |_| drag.set(None),
+                    onpointercancel: move |_| drag.set(None),
+                }
+            }
+        }
+    }
+}
+
+/// The seam before part `seam + 1` of the split at `at`: it drags, its arrows nudge it, and Home or
+/// a double-click evens the split.
+#[component]
+fn PaneSeam(
+    window: WindowId,
+    tab: usize,
+    at: Vec<usize>,
+    seam: usize,
+    across: bool,
+    orientation: &'static str,
+    stand: f32,
+    mounted: Signal<Option<Rc<MountedData>>>,
+    drag: Signal<Option<Drag>>,
+) -> Element {
+    let mut layout = use_context::<Signal<Layout>>();
+    let mut drag = drag;
+    let (pressing, keying, evening) = (at.clone(), at.clone(), at.clone());
+    rsx! {
+        div {
+            role: "separator",
+            "data-seam": "",
+            "data-dragging": drag().is_some_and(|held| held.seam == seam),
+            aria_orientation: orientation,
+            aria_label: "Resize panes",
+            aria_valuemin: "0",
+            aria_valuemax: "100",
+            aria_valuenow: "{(stand * 100.0).round()}",
+            tabindex: "0",
+            onpointerdown: move |event| {
+                if event.trigger_button() != Some(dioxus::html::input_data::MouseButton::Primary) {
+                    return;
+                }
+                event.prevent_default();
+                let (from, pressing) = (along(event.client_coordinates(), across), pressing.clone());
+                spawn(async move {
+                    let size = length_of(mounted(), across).await;
+                    if let Some(pair) = layout.peek().seam(window, tab, &pressing, seam) {
+                        drag.set(Some(Drag { seam, from, pair, size }));
+                    }
+                });
+            },
+            onkeydown: move |event| {
+                let Some(nudge) = nudge_of(&event.key(), event.modifiers().shift(), across) else { return };
+                event.prevent_default();
+                match nudge {
+                    Nudge::Even => layout.write().even(window, tab, &keying),
+                    Nudge::By(by) => {
+                        let keying = keying.clone();
+                        spawn(async move {
+                            let size = length_of(mounted(), across).await;
+                            let pair = layout.peek().seam(window, tab, &keying, seam);
+                            if let Some(pair) = pair {
+                                layout.write().set_seam(window, tab, &keying, seam, moved(pair, by, least_of(size)));
+                            }
+                        });
+                    }
+                }
+            },
+            ondoubleclick: move |_| layout.write().even(window, tab, &evening),
+            i {}
         }
     }
 }

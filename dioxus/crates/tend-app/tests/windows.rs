@@ -401,7 +401,7 @@ fn the_tab_strip_never_scrolls_itself_to_the_active_tab() {
 
 #[test]
 fn a_window_the_layout_no_longer_holds_draws_nothing() {
-    let layout = Layout { windows: vec![WindowLayout { id: WindowId(7), tabs: vec![Tab::of(BoardPath::home())], active: 0 }] };
+    let layout = Layout { windows: vec![WindowLayout { id: WindowId(7), tabs: vec![Tab::of(BoardPath::home())], active: 0 }], ..Layout::default() };
 
     assert!(drawn(layout).with("data-window").is_empty());
 }

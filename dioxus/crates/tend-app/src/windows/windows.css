@@ -259,10 +259,87 @@
   flex-direction: column;
 }
 
-[data-split] > div {
+[data-split] > [data-part] {
+  position: relative;
   display: flex;
   min-width: 0;
   min-height: 0;
+}
+
+/* A seam, as 02-navigation-rows draws it: over the hairline before its part, a grip in its middle. */
+[data-seam] {
+  position: absolute;
+  inset: 0 auto 0 -5px;
+  z-index: 3;
+  width: 9px;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+[data-split="column"] > [data-part] > [data-seam] {
+  inset: -5px 0 auto;
+  width: auto;
+  height: 9px;
+  cursor: row-resize;
+}
+
+[data-seam]::before,
+[data-seam] > i {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  content: "";
+  transform: translate(-50%, -50%);
+}
+
+[data-seam]::before {
+  width: 1px;
+  height: 100%;
+}
+
+[data-split="column"] > [data-part] > [data-seam]::before {
+  width: 100%;
+  height: 1px;
+}
+
+[data-seam] > i {
+  width: 4px;
+  height: 28px;
+  background: var(--color-line-strong);
+  border-radius: 2px;
+}
+
+[data-split="column"] > [data-part] > [data-seam] > i {
+  width: 28px;
+  height: 4px;
+}
+
+[data-seam]:hover > i {
+  background: var(--color-muted);
+}
+
+[data-seam]:focus {
+  outline: none;
+}
+
+[data-seam]:focus-visible::before,
+[data-seam][data-dragging="true"]::before,
+[data-seam]:focus-visible > i,
+[data-seam][data-dragging="true"] > i {
+  background: var(--color-focus);
+}
+
+/* Over every pane while a seam drags, so what the pointer crosses takes none of it. */
+[data-seam-drag] {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-dialog);
+  cursor: col-resize;
+  touch-action: none;
+}
+
+[data-seam-drag="column"] {
+  cursor: row-resize;
 }
 
 [data-pane] {
@@ -344,7 +421,11 @@
     display: block;
   }
 
-  [data-split] > div:not(:has([data-focused="true"])) {
+  [data-split] > [data-part]:not(:has([data-focused="true"])) {
+    display: none;
+  }
+
+  [data-seam] {
     display: none;
   }
 }

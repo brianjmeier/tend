@@ -5,6 +5,7 @@
 
 mod back;
 mod bar;
+pub mod seam;
 mod view;
 
 use std::io;
@@ -25,7 +26,14 @@ pub struct WindowId(pub u32);
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Layout {
     pub windows: Vec<WindowLayout>,
+    /// Where each board's seam between its drawn part and its chat was left, as the share before it;
+    /// a board not here stands on its template's own split.
+    #[serde(default)]
+    pub boards: Vec<(Subject, f32)>,
 }
+
+/// How many boards' seams the layout keeps, the latest moved last.
+const KEPT_BOARDS: usize = 64;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct WindowLayout {
@@ -206,7 +214,7 @@ impl Tab {
 impl Default for Layout {
     /// One window, one tab, Home.
     fn default() -> Layout {
-        Layout { windows: vec![WindowLayout { id: WindowId(0), tabs: vec![Tab::of(BoardPath::home())], active: 0 }] }
+        Layout { windows: vec![WindowLayout { id: WindowId(0), tabs: vec![Tab::of(BoardPath::home())], active: 0 }], boards: Vec::new() }
     }
 }
 
@@ -366,6 +374,56 @@ impl Layout {
         self.tidy();
     }
 
+    /// The shares of the parts either side of seam `seam` (after part `seam`) of the split at `at`.
+    pub fn seam(&self, window: WindowId, tab: usize, at: &[usize], seam: usize) -> Option<(f32, f32)> {
+        match self.window(window)?.tabs.get(tab)?.split.at(at)? {
+            Split::Row(parts) | Split::Column(parts) => Some((parts.get(seam)?.1, parts.get(seam + 1)?.1)),
+            Split::Pane(_) => None,
+        }
+    }
+
+    /// Gives the parts either side of that seam these shares; the other parts keep theirs.
+    pub fn set_seam(&mut self, window: WindowId, tab: usize, at: &[usize], seam: usize, (before, after): (f32, f32)) {
+        if let Some(Split::Row(parts) | Split::Column(parts)) = self.split_mut(window, tab, at)
+            && seam + 1 < parts.len()
+        {
+            parts[seam].1 = before;
+            parts[seam + 1].1 = after;
+        }
+    }
+
+    /// Gives every part of the split at `at` the same share.
+    pub fn even(&mut self, window: WindowId, tab: usize, at: &[usize]) {
+        if let Some(Split::Row(parts) | Split::Column(parts)) = self.split_mut(window, tab, at) {
+            #[expect(clippy::cast_precision_loss, reason = "a split holds a handful of parts")]
+            let share = 1.0 / parts.len() as f32;
+            for part in parts.iter_mut() {
+                part.1 = share;
+            }
+        }
+    }
+
+    fn split_mut(&mut self, window: WindowId, tab: usize, at: &[usize]) -> Option<&mut Split> {
+        self.window_mut(window)?.tabs.get_mut(tab)?.split.at_mut(at)
+    }
+
+    /// The share before the seam between `board`'s drawn part and its chat, where it was left.
+    pub fn board_share(&self, board: &Subject) -> Option<f32> {
+        self.boards.iter().find(|(kept, _)| kept == board).map(|(_, share)| *share)
+    }
+
+    pub fn set_board_share(&mut self, board: Subject, share: f32) {
+        self.even_board(&board);
+        self.boards.push((board, share));
+        let over = self.boards.len().saturating_sub(KEPT_BOARDS);
+        self.boards.drain(..over);
+    }
+
+    /// Puts `board`'s seam back on its template's own split.
+    pub fn even_board(&mut self, board: &Subject) {
+        self.boards.retain(|(kept, _)| kept != board);
+    }
+
     /// Moves `what` to `to`. A piece dropped into itself, or naming nothing, stays where it was.
     pub fn move_to(&mut self, what: Piece, to: Target) {
         let before = self.clone();
@@ -441,7 +499,7 @@ impl Layout {
         }
         self.windows.retain(|window| !window.tabs.is_empty());
         if self.windows.is_empty() {
-            *self = Layout::default();
+            self.windows = Layout::default().windows;
         }
     }
 }

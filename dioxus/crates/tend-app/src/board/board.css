@@ -10,7 +10,7 @@
 [data-board] > [data-grid] {
   display: grid;
   flex: 1 0 auto;
-  grid-template-columns: repeat(var(--board-columns), minmax(0, 1fr));
+  grid-template-columns: var(--board-track, repeat(var(--board-columns), minmax(0, 1fr)));
   align-content: start;
   align-items: start;
   column-gap: 12px;
@@ -20,9 +20,51 @@
 }
 
 [data-stack] {
+  position: relative;
   grid-column: var(--columns);
   grid-row: var(--rows);
   min-width: 0;
+}
+
+/* The seam on the chat's edge, as 03-conversation draws it: the board's column gap, a grip in its middle. */
+[data-board-seam] {
+  position: absolute;
+  top: 0;
+  bottom: 12px;
+  left: -12px;
+  z-index: 1;
+  width: 12px;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+[data-board-seam="after"] {
+  right: -12px;
+  left: auto;
+}
+
+[data-board-seam] > i {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 4px;
+  height: 28px;
+  background: var(--color-line-strong);
+  border-radius: 2px;
+  transform: translate(-50%, -50%);
+}
+
+[data-board-seam]:hover > i {
+  background: var(--color-muted);
+}
+
+[data-board-seam]:focus {
+  outline: none;
+}
+
+[data-board-seam]:focus-visible > i,
+[data-board-seam][data-dragging="true"] > i {
+  background: var(--color-focus);
 }
 
 [data-region] {
@@ -48,6 +90,10 @@
 
   [data-region] {
     order: var(--stacked);
+  }
+
+  [data-board-seam] {
+    display: none;
   }
 }
 

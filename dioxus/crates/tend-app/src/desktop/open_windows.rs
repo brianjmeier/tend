@@ -125,16 +125,18 @@ fn beside_this_window() -> WindowBuilder {
 }
 
 /// A signal of this window that follows `shared`: what another window sends lands here, and what
-/// this window writes is sent to the others.
+/// this window writes is sent to the others. Its own sends coming back are not taken again, so writes
+/// faster than the channel (a seam's drag) never land an older one over a newer.
 fn use_shared<T: Clone + PartialEq + 'static>(shared: &Rc<watch::Sender<T>>) -> Signal<T> {
     let mut held = use_signal(|| shared.borrow().clone());
-    let following = shared.clone();
+    let sent = use_hook(|| Rc::new(RefCell::new(None::<T>)));
+    let (following, echo) = (shared.clone(), sent.clone());
     use_future(move || {
-        let mut seen = following.subscribe();
+        let (mut seen, echo) = (following.subscribe(), echo.clone());
         async move {
             while seen.changed().await.is_ok() {
                 let now = seen.borrow_and_update().clone();
-                if *held.peek() != now {
+                if echo.borrow().as_ref() != Some(&now) && *held.peek() != now {
                     held.set(now);
                 }
             }
@@ -146,7 +148,8 @@ fn use_shared<T: Clone + PartialEq + 'static>(shared: &Rc<watch::Sender<T>>) -> 
         sending.send_if_modified(|was| {
             let changed = *was != now;
             if changed {
-                *was = now;
+                *was = now.clone();
+                *sent.borrow_mut() = Some(now);
             }
             changed
         });
