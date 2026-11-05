@@ -433,3 +433,45 @@ fn the_verdict_declares_the_citation_it_takes_and_a_citation_sent_as_text_is_ref
     assert!(why.contains(r#""cites": {"session": "#) && why.contains(r#""quote": "#), "the refusal shows the shape: {why}");
     assert!(safety.verdicts().is_empty());
 }
+
+fn cite_across(safety: &Safety, quote: &str) -> Answer {
+    let worker = session(&safety.worker);
+    call(
+        &safety.mine,
+        "safety.verdict",
+        json!({ "check": "check-1", "allow": true, "reason": "Brian asked", "cites": { "session": worker.as_str(), "quote": quote } }),
+    )
+}
+
+// traces: T12 keep "A quote of eight words or more may run on across the person's lines and is confirmed in code"
+#[test]
+fn a_quote_of_eight_words_running_across_two_of_the_persons_lines_is_confirmed() {
+    let safety = Safety::new();
+    safety.held("check-1");
+    safety.say(&safety.worker, "Push the branch tonight.");
+    safety.say(&safety.worker, "Then open a draft PR for review.");
+    assert!(matches!(cite_across(&safety, "push the branch tonight. then open a draft PR"), Answer::Done(_)));
+    assert_eq!(safety.verdicts().len(), 1);
+}
+
+#[test]
+fn a_short_quote_across_two_lines_is_not_confirmed() {
+    let safety = Safety::new();
+    safety.held("check-1");
+    safety.say(&safety.worker, "Push the branch.");
+    safety.say(&safety.worker, "Then open a PR.");
+    assert_eq!(refused(cite_across(&safety, "the branch. then open")).kind, RefusalKind::Invalid);
+    assert!(safety.verdicts().is_empty());
+}
+
+#[test]
+fn a_quote_that_skips_the_persons_lines_is_refused_naming_the_lines_left_out() {
+    let safety = Safety::new();
+    safety.held("check-1");
+    safety.say(&safety.worker, "Push the branch tonight.");
+    safety.say(&safety.worker, "Actually wait, do not push anything yet.");
+    safety.say(&safety.worker, "Then open a draft PR for review.");
+    let why = refused(cite_across(&safety, "push the branch tonight. then open a draft PR")).why;
+    assert!(why.contains("left out") && why.contains("Actually wait, do not push anything yet."), "{why}");
+    assert!(safety.verdicts().is_empty());
+}

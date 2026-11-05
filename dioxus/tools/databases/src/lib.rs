@@ -324,6 +324,9 @@ async fn give_back_now(cx: &Cx, s: &StackId) -> Result<Done, Refusal> {
     Ok(Done::new("putAway", db))
 }
 
+/// A waiting note names this many running holders, then counts the rest.
+const HOLDERS_NAMED: usize = 3;
+
 fn ordinal(n: usize) -> String {
     let suffix = match (n % 10, n % 100) {
         (1, 11) | (2, 12) | (3, 13) => "th",
@@ -373,7 +376,10 @@ async fn database_now(cx: &Cx, req: DbRequest) -> Result<Answer, Refusal> {
             on: Waits::Authored,
         }),
         StackState::InLine { place, running } => {
-            let holders: Vec<String> = running.iter().map(|h| format!("{} since {})", named(&roster, &h.holder), h.since)).collect();
+            let mut holders: Vec<String> = running.iter().take(HOLDERS_NAMED).map(|h| format!("{} since {})", named(&roster, &h.holder), h.since)).collect();
+            if running.len() > HOLDERS_NAMED {
+                holders.push(format!("and {} more", running.len() - HOLDERS_NAMED));
+            }
             Answer::Queued(Condition {
                 waits_for: format!("another database to stop, {} in line under lease {}; running for {}", ordinal(place), stack.lease.0, holders.join(", ")),
                 on: Waits::Authored,

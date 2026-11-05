@@ -1074,3 +1074,19 @@ fn a_record_that_cannot_be_read_is_refused_naming_it() {
     assert_eq!(refusal.kind, RefusalKind::Unreachable);
     assert!(refusal.why.starts_with("Pantry cannot read its record /pool/pool.json"), "{}", refusal.why);
 }
+
+// traces: T8 keep "A start waiting for room names three running holders and counts the rest"
+#[test]
+fn a_waiting_note_names_three_running_holders_and_counts_the_rest() {
+    let p = Pantry::new();
+    p.garden.choose(id("databases.maxRunning"), json!(9));
+    let holders: Vec<Worker> = (0..9).map(|n| p.worker(&format!("holder{n}"))).collect();
+    for holder in &holders {
+        ask(holder, json!({ "needs": "db", "fresh": true }));
+        p.pass(&holder.cx);
+    }
+    let late = p.worker("late");
+    let line = waits_for(ask(&late, json!({ "needs": "db", "fresh": true })));
+    assert!(line.ends_with(", and 6 more"), "{line}");
+    assert_eq!(line.matches("(session ").count(), 3, "{line}");
+}

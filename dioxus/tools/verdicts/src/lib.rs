@@ -17,6 +17,8 @@ use tend_sdk::{
 const REVIEWERS: RoleName = RoleName::from_static("safety-reviewer");
 const ASK_BRIAN: &str = "Ask Brian in this session.";
 const MIN_QUOTE_WORDS: usize = 2;
+/// A quote this long may run across the person's lines.
+const MIN_SPANNING_WORDS: usize = 8;
 /// A verdict's citation of the person's words in `session`, in the shape `safety.verdict` takes: an
 /// object, never its JSON written as text.
 pub fn cites(session: &str) -> String {
@@ -59,14 +61,51 @@ fn spaced(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// Whether the person typed `quote` in `session`, within one line; why not, when not.
+/// Whether the person typed `quote` in `session`, within one line or, for a quote of
+/// [`MIN_SPANNING_WORDS`] or more, running on through the lines after it; why not, when not, naming
+/// the lines a quote skipped.
 async fn typed(cx: &Cx, session: &SessionId, quote: &str) -> Result<(), String> {
     let told = cx.told(session).await.map_err(|refused| format!("could not read what the person typed there: {}", refused.why))?;
+    let lines: Vec<String> = told.said.iter().map(|said| spaced(&said.line)).collect();
     let quote = spaced(quote).to_lowercase();
-    match told.said.iter().any(|said| spaced(&said.line).to_lowercase().contains(&quote)) {
-        true => Ok(()),
-        false => Err("quoted words that are not the person's own words there".to_owned()),
+    if lines.iter().any(|line| line.to_lowercase().contains(&quote)) {
+        return Ok(());
     }
+    let words: Vec<&str> = quote.split(' ').collect();
+    let lowered: Vec<String> = lines.iter().map(|line| line.to_lowercase()).collect();
+    let skipped = match words.len() >= MIN_SPANNING_WORDS {
+        true => (0..lowered.len()).find_map(|start| across(&lowered, start, &words)),
+        false => None,
+    };
+    match skipped {
+        Some(skipped) if skipped.is_empty() => Ok(()),
+        Some(skipped) => Err(format!(
+            "quoted words that run across the person's lines but left out {}",
+            skipped.iter().map(|at| format!("\"{}\"", lines[*at])).collect::<Vec<_>>().join(", ")
+        )),
+        None => Err("quoted words that are not the person's own words there".to_owned()),
+    }
+}
+
+/// Whether `quote` starts at the end of line `start` and runs on through later lines, each whole
+/// until the last, which it may stop inside: the lines it passed over, when it does.
+fn across(lines: &[String], start: usize, quote: &[&str]) -> Option<Vec<usize>> {
+    let first: Vec<&str> = lines[start].split(' ').collect();
+    (1..quote.len().min(first.len() + 1)).filter(|took| first.ends_with(&quote[..*took])).find_map(|took| {
+        let mut rest = &quote[took..];
+        let mut skipped = Vec::new();
+        for (at, line) in lines.iter().enumerate().skip(start + 1) {
+            let line: Vec<&str> = line.split(' ').collect();
+            if rest.len() <= line.len() && line.starts_with(rest) {
+                return Some(skipped);
+            }
+            match rest.starts_with(&line) {
+                true => rest = &rest[line.len()..],
+                false => skipped.push(at),
+            }
+        }
+        None
+    })
 }
 
 /// A reviewer's verdict on one check, with what it heard of Brian's word: asked of another
