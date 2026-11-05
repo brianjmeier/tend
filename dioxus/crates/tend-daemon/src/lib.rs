@@ -1985,7 +1985,9 @@ impl ComposedVerbs {
 
     /// `Verb::Start`, of a scarf `garden` picks, standing where the caller's own starts stand or in
     /// the garden it works in, which is Home only for a caller standing in Home. The checker always
-    /// stands, so what the gate's own rules start needs no pick.
+    /// stands, so what the gate's own rules start needs no pick. A workflow's step (a start under a
+    /// run's key) stands as its runner's helper yet may wear any scarf the garden the runner stands
+    /// in picks, not only those its scarf lists for helpers (Brian, 2026-11-05).
     async fn start(&self, caller: &Caller, garden: GardenId, scarf: ScarfId, brief: tend_sdk::Brief, once: Option<String>) -> Answer {
         let worked = self.gardens.as_ref().ok().and_then(|gardens| gardens.kept_path(&caller.garden).into_iter().next());
         let in_home_from_outside = garden == tend_gardens::HOME && caller.garden != tend_gardens::HOME;
@@ -2000,7 +2002,11 @@ impl ComposedVerbs {
             Ok(gardens) => gardens,
             Err(refusal) => return Answer::Refused(refusal.clone()),
         };
-        match gardens.holds(&garden, &scarf) {
+        let wears_from = match (&once, garden == caller.starts_in()) {
+            (Some(_), true) => &caller.garden,
+            _ => &garden,
+        };
+        match gardens.holds(wears_from, &scarf) {
             Ok(()) => self.sessions.start(caller, garden, scarf, brief, once).await,
             Err(refusal) => Answer::Refused(refusal),
         }
@@ -2671,6 +2677,39 @@ mod tests {
         let entry = roster.get(&helper).unwrap();
         assert_eq!(entry.garden, GardenId::of_session(&builder), "the helper stands in its planter's own garden");
         assert_eq!(entry.parent.as_ref(), Some(&builder));
+    }
+
+    // traces: D20 keep "A workflow's step may wear any scarf the garden its runner stands in provides"
+    #[tokio::test]
+    async fn a_workflows_step_wears_any_scarf_its_runners_garden_picks_and_stands_as_the_runners_helper() {
+        let r2 = Composed::new().await;
+        let new = tend_gardens::NewGarden {
+            name: "Billing".to_owned(),
+            goal: String::new(),
+            end_condition: None,
+            scarves: vec![ScarfId::from_static("builder"), ScarfId::from_static("reviewer")],
+            roles: BTreeMap::new(),
+        };
+        assert!(matches!(r2.verbs.gardens.as_ref().unwrap().create(new).await, Answer::Done(_)));
+        let runner = spawn_in(&r2, "billing", "runner").await;
+        let caller = Caller { garden: GardenId::from_static("billing"), ..r2.caller(Hand::Session(runner.clone())) };
+        let step = |scarf: &'static str, key: &str| Verb::Start {
+            garden: GardenId::of_session(&runner),
+            scarf: ScarfId::from_static(scarf),
+            brief: tend_sdk::Brief::new("read it"),
+            once: Some(format!("run-1/{key}")),
+        };
+
+        let read = r2.verbs.act(&caller, step("reviewer", "read")).await;
+        let scouted = r2.verbs.act(&caller, step("scout", "scout")).await;
+
+        let Answer::Done(done) = &read else { panic!("a step wears what billing picks: {read:?}") };
+        let helper = SessionId::parse(done.fields()["started"].as_str().unwrap()).unwrap();
+        let roster = r2.records.watch().borrow().clone();
+        let entry = roster.get(&helper).unwrap();
+        assert_eq!((&entry.garden, entry.parent.as_ref()), (&GardenId::of_session(&runner), Some(&runner)), "the step is the runner's helper");
+        let Answer::Refused(refusal) = scouted else { panic!("a step wears only what billing picks: {scouted:?}") };
+        assert!(refusal.why.contains("billing does not pick scout"), "{}", refusal.why);
     }
 
     // traces: D20 keep "A garden's own work stands in that garden, whoever starts it"
