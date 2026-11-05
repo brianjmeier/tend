@@ -58,9 +58,15 @@ struct Declared {
     toolset: Option<ToolsetId>,
 }
 
+/// A garden and those above it, nearest first: the way a garden's reads look upward.
+pub type Upward = Arc<dyn Fn(&GardenId) -> Vec<GardenId> + Send + Sync>;
+
 pub struct Settings {
     writer: Arc<Writer>,
     declared: BTreeMap<SettingId, Declared>,
+    /// How a garden finds the gardens above it, once the gardens are open; until then each reads
+    /// its own choice and Home's.
+    upward: std::sync::OnceLock<Upward>,
 }
 
 fn refused(kind: RefusalKind, why: String) -> Answer {
@@ -85,14 +91,22 @@ fn given(doc: &Doc, id: &SettingId) -> Option<Secret> {
     chosen(doc, &Scope::Home, id)?.as_str().map(|text| Secret(text.to_owned()))
 }
 
-/// The choice `at` sees: its own, else Home's. A garden holds no choice of its own of a setting
-/// chosen in Home alone.
-fn seen(doc: &Doc, at: &Scope, id: &SettingId, declared: &Declared) -> Option<Value> {
-    match at {
-        Scope::Home => chosen(doc, at, id),
-        Scope::Garden(garden) if *garden == HOME => chosen(doc, &Scope::Home, id),
-        Scope::Garden(_) if declared.reach == Reach::GardenAlone => chosen(doc, at, id),
-        Scope::Garden(_) => (declared.reach != Reach::HomeOnly).then(|| chosen(doc, at, id)).flatten().or_else(|| chosen(doc, &Scope::Home, id)),
+/// The choice a garden sees, given `path`, that garden and those above it, nearest first: the
+/// nearest choice along it, else Home's. A garden alone sees only its own, and a setting chosen in
+/// Home alone only Home's. A path starting at Home is Home's; an empty one, a garden whose way up
+/// is unknown, reads a setting chosen alone as its default, never Home's.
+fn seen(doc: &Doc, path: &[GardenId], id: &SettingId, declared: &Declared) -> Option<Value> {
+    let home = || chosen(doc, &Scope::Home, id);
+    let own = |garden: &GardenId| chosen(doc, &Scope::Garden(garden.clone()), id);
+    let mut below_home = path.iter().take_while(|garden| **garden != HOME);
+    match declared.reach {
+        Reach::HomeOnly => home(),
+        Reach::GardenAlone => match path.first() {
+            Some(garden) if *garden == HOME => home(),
+            Some(garden) => own(garden),
+            None => None,
+        },
+        Reach::Inherited => below_home.find_map(own).or_else(home),
     }
 }
 
@@ -208,7 +222,7 @@ impl Settings {
         for (key, error) in doc.keys("settings").filter_map(|key| doc.get::<Value>(key).err().map(|error| (key, error))) {
             tracing::warn!(key = key.as_str(), %error, "a kept choice could not be read; it is dropped");
         }
-        Settings { writer, declared: declared.0 }
+        Settings { writer, declared: declared.0, upward: std::sync::OnceLock::new() }
     }
 
     /// The setting that holds `scarf`'s fence: the programs it may run, the credential kinds allowed
@@ -218,16 +232,32 @@ impl Settings {
         SettingId::parse(format!("fence.{scarf}")).ok()
     }
 
-    /// The setting as `garden` sees it: its own choice, else Home's, beside the declared default.
-    /// `None` when nothing declares it, or when it is a secret: a secret is handed out only through
-    /// [`Settings::secret`], never through this read.
+    /// From now on a garden reads its settings along `upward`: its own choice, else the nearest
+    /// garden's above it, else Home's. Set once, when the gardens open.
+    pub fn look_upward(&self, upward: Upward) {
+        let _ = self.upward.set(upward);
+    }
+
+    /// The gardens `at` reads along, nearest first: Home alone for Home, none for a garden whose way
+    /// up is unknown.
+    fn path(&self, at: &Scope) -> Vec<GardenId> {
+        match (at, self.upward.get()) {
+            (Scope::Home, _) => vec![HOME],
+            (Scope::Garden(garden), Some(upward)) => upward(garden),
+            (Scope::Garden(garden), None) => vec![garden.clone()],
+        }
+    }
+
+    /// The setting as `garden` sees it: its own choice, else the nearest above it, else Home's,
+    /// beside the declared default. `None` when nothing declares it, or when it is a secret: a secret
+    /// is handed out only through [`Settings::secret`], never through this read.
     pub fn value(&self, garden: &GardenId, id: &SettingId) -> Option<SettingValue> {
         let declared = self.declared.get(id)?;
         if declared.control == Control::Secret {
             return None;
         }
         let doc = self.writer.watch().borrow().clone();
-        Some(SettingValue { chosen: seen(&doc, &Scope::Garden(garden.clone()), id, declared), default: declared.default.clone() })
+        Some(SettingValue { chosen: seen(&doc, &self.path(&Scope::Garden(garden.clone())), id, declared), default: declared.default.clone() })
     }
 
     /// Every declared setting, secret and fence as `at` sees it: the choice made there, else the one
@@ -235,9 +265,10 @@ impl Settings {
     /// `signins_needed`.
     pub fn list(&self, at: &Scope) -> Vec<Setting> {
         let doc = self.writer.watch().borrow().clone();
+        let path = self.path(at);
         let value = |id, declared: &Declared| match declared.control {
             Control::Secret => Value::Null,
-            _ => seen(&doc, at, id, declared).unwrap_or_else(|| declared.default.clone()),
+            _ => seen(&doc, &path, id, declared).unwrap_or_else(|| declared.default.clone()),
         };
         self.declared
             .iter()
@@ -310,6 +341,7 @@ impl Settings {
         let Some(at_key) = key(&at, id) else {
             return refused(RefusalKind::Invalid, format!("{id} cannot be kept under that garden"));
         };
+        let up = self.path(&at);
         let mut answer = Answer::Done(Done::new("written", id.as_str()));
         let committed = self
             .writer
@@ -319,7 +351,7 @@ impl Settings {
                     answer = Answer::Done(Done::new("cleared", id.as_str()));
                     return Change::Write;
                 }
-                let now = seen(doc, &at, id, declared).unwrap_or_else(|| declared.default.clone());
+                let now = seen(doc, &up, id, declared).unwrap_or_else(|| declared.default.clone());
                 let Some(whole) = Setting::write(now, path, v) else {
                     answer = refused(RefusalKind::Invalid, format!("{id} holds no place at {}", path.join(".")));
                     return Change::Discard;

@@ -454,6 +454,46 @@ impl Gardens {
         .await
     }
 
+    /// The garden `g` sits inside: a session's own garden sits in the one the session stands in,
+    /// another garden in the one it was made inside, else Home; Home sits in none, nor does a
+    /// garden this machine does not know.
+    pub fn above(&self, g: &GardenId) -> Option<GardenId> {
+        if *g == HOME {
+            return None;
+        }
+        match g.session() {
+            Some(session) => self.sessions.get(&SessionRef::from(&session)).map(|view| view.garden),
+            None => found(&self.doc(), g).ok().flatten().map(|kept| kept.garden.within.unwrap_or(HOME)),
+        }
+    }
+
+    /// `g` and every garden above it, nearest first and Home last when the way reaches it; each
+    /// once, even where a bad record makes them loop.
+    pub fn path(&self, g: &GardenId) -> Vec<GardenId> {
+        let mut path = vec![g.clone()];
+        while let Some(up) = path.last().and_then(|at| self.above(at)) {
+            if path.contains(&up) {
+                break;
+            }
+            path.push(up);
+        }
+        path
+    }
+
+    /// `path` without the sessions' own gardens, which keep no settings and no stores: where `g`
+    /// reads its settings, nearest first.
+    pub fn kept_path(&self, g: &GardenId) -> Vec<GardenId> {
+        self.path(g).into_iter().filter(|garden| garden.session().is_none()).collect()
+    }
+
+    /// The garden whose store `scarf` keeps for a Tendy standing in `g`: the nearest kept garden at
+    /// or above `g` that picks it, else Home, which holds every scarf.
+    pub fn stores_in(&self, g: &GardenId, scarf: &ScarfId) -> GardenId {
+        let doc = self.doc();
+        let picks = |garden: &GardenId| found(&doc, garden).ok().flatten().is_some_and(|kept| kept.garden.scarves.contains(scarf));
+        self.kept_path(g).into_iter().find(|garden| *garden != HOME && picks(garden)).unwrap_or(HOME)
+    }
+
     /// Every garden made inside `g`, at any depth, nearest first.
     pub fn inside(&self, g: &GardenId) -> Vec<GardenId> {
         let all: Vec<Garden> = every(&self.doc()).map(|(_, kept)| kept.garden).collect();
@@ -564,7 +604,15 @@ impl Gardens {
     /// # Errors
     /// `Unknown` for a garden or role nobody has; a start D11 refuses, in its words.
     pub async fn resolve(&self, g: &GardenId, role: &RoleName, brief: &Brief) -> Result<Resolved<SessionId>, Refusal> {
-        let garden = kept(&self.doc(), g)?;
+        let doc = self.doc();
+        let up = self.kept_path(g);
+        let binding = up.iter().find_map(|at| found(&doc, at).ok().flatten().filter(|garden| garden.roles.contains_key(role)));
+        let garden = match (binding, up.first()) {
+            (Some(garden), _) => garden,
+            (None, Some(nearest)) => return Err(kept(&doc, nearest).map_or_else(|refused| refused, |garden| no_role(&garden, role))),
+            (None, None) => return Err(none_in(&doc, FOLDER, g, format!("no garden is called {g}"))),
+        };
+        let g = &garden.garden.id;
         let bound = garden.roles.get(role).ok_or_else(|| no_role(&garden, role))?;
         let gone = match &bound.holder {
             None => None,

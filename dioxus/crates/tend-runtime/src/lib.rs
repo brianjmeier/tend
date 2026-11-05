@@ -28,7 +28,7 @@ use tokio::sync::watch;
 
 use crate::automations::{Again, Origin};
 
-pub use host::{Chosen, who};
+pub use host::{Chosen, StoresIn, who};
 pub use runs::RunId;
 pub use tables::{RuleTable, ToolTable};
 
@@ -162,6 +162,12 @@ impl Runtime {
     /// each reads its declared default. Handed over once: a second hand-over is ignored.
     pub fn read_settings(&self, chosen: Chosen) {
         let _ = self.inner.chosen.set(chosen);
+    }
+
+    /// Finds each scarf's store through `stores_in` from now on, looking in its Tendy's garden and
+    /// upwards; before it, each garden keeps its own. Handed over once: a second is ignored.
+    pub fn keep_stores(&self, stores_in: StoresIn) {
+        let _ = self.inner.stores_in.set(stores_in);
     }
 
     /// Whether Tend may act on its own from now on, as R2 resolves Home's `automations.run`;

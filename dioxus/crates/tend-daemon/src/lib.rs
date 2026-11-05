@@ -544,6 +544,15 @@ async fn write_automations_down(settings: &Settings, garden: &GardenId) {
 /// Names `path` as Home's `id` once `made` has put it there, when the person has chosen none. Once
 /// chosen this never runs again; clearing the choice comes back to it. A path not made leaves `id`
 /// unset, and `unset` says what that means.
+/// Each garden reads its settings looking upward from now on: its own, then the gardens above it,
+/// a session's own garden reading as the one the session stands in.
+fn look_upward(settings: &Settings, gardens: &Result<Arc<Gardens>, Refusal>) {
+    if let Ok(gardens) = gardens {
+        let gardens = gardens.clone();
+        settings.look_upward(Arc::new(move |garden: &GardenId| gardens.kept_path(garden)));
+    }
+}
+
 async fn name_unless_chosen(settings: &Settings, garden: &GardenId, id: SettingId, path: &Path, made: impl Future<Output = std::io::Result<()>>, unset: &str) {
     if settings.value(garden, &id).is_none_or(|value| value.chosen.is_some()) {
         return;
@@ -777,6 +786,7 @@ async fn composed(w: &World, install: &Install, prepared: Prepared, writer: Arc<
     // shortcut: Home picks every compiled scarf, until the person picks Home's scarves.
     let home = parts.scarves.iter().map(|scarf| scarf.id.clone()).collect();
     let gardens = Gardens::open(writer.clone(), records.clone(), book.clone(), home, catalog::errands(), parts.roles.clone()).await.map(Arc::new);
+    look_upward(&settings, &gardens);
     let desk = Arc::new(Desk::new(records.clone(), w.clone(), install.data_dir.join("given")));
     let roster = records.watch();
     let checker = Arc::new(RuntimeChecker::default());
@@ -826,6 +836,10 @@ async fn composed(w: &World, install: &Install, prepared: Prepared, writer: Arc<
     checker.0.get_or_init(|| Arc::downgrade(&asked));
     let chosen = settings.clone();
     runtime.read_settings(Arc::new(move |garden: &GardenId, id: &SettingId| chosen.value(garden, id)));
+    if let Ok(gardens) = &gardens {
+        let gardens = gardens.clone();
+        runtime.keep_stores(Arc::new(move |garden: &GardenId, scarf: &ScarfId| gardens.stores_in(garden, scarf)));
+    }
     runtime.automate(automations.subscribe());
     let isolate = Arc::new(Isolate::new(w.clone(), records.clone()));
     let saved = Arc::new(Saved::new(isolate.clone(), writer.clone()));
@@ -2494,6 +2508,7 @@ mod tests {
             let desk = Arc::new(Desk::new(records.clone(), w.clone(), install.data_dir.join("given")));
             let home = parts.scarves.iter().map(|scarf| scarf.id.clone()).collect();
             let gardens = Gardens::open(state.clone(), records.clone(), book.clone(), home, catalog::errands(), parts.roles.clone()).await.map(Arc::new);
+            look_upward(&settings, &gardens);
             let comments = Arc::new(Comments::new(state.clone(), boards.clone(), mail.clone(), w.ids.clone()));
             let verbs = ComposedVerbs {
                 judging: None,
@@ -3210,6 +3225,35 @@ mod tests {
         assert_eq!(refused_as(&other_board), Some(&RefusalKind::Denied), "another garden's board was read: {other_board:?}");
         assert_eq!(refused_as(&other_page), Some(&RefusalKind::Denied), "another garden's conversation was read: {other_page:?}");
         assert!(matches!(refused_as(&none), Some(RefusalKind::Unknown { .. })), "a session no one holds: {none:?}");
+    }
+
+    // traces: D13 keep "a session's own garden reads as the garden the session stands in"
+    #[tokio::test]
+    async fn a_helper_reads_its_planters_garden_settings_yolo_included_and_its_planter_reads_its_work() {
+        let r2 = Composed::new().await;
+        let new = tend_gardens::NewGarden {
+            name: "Billing".to_owned(),
+            goal: String::new(),
+            end_condition: None,
+            scarves: vec![ScarfId::from_static("builder")],
+            roles: BTreeMap::new(),
+        };
+        assert!(matches!(r2.verbs.gardens.as_ref().unwrap().create(new).await, Answer::Done(_)));
+        let billing = GardenId::from_static("billing");
+        let yolo = serde_json::json!(next::SafetySetting::Yolo);
+        r2.settings.write(Scope::Garden(billing.clone()), &next::SAFETY, &[], yolo).await.into_done().unwrap();
+        let planter = spawn_in(&r2, "billing", "planter").await;
+        let me = Caller { garden: billing.clone(), ..r2.caller(Hand::Session(planter.clone())) };
+        let start = Verb::Start { scarf: ScarfId::from_static("builder"), brief: tend_sdk::Brief::new("read it"), once: None };
+
+        let started = r2.verbs.act(&me, start).await;
+
+        let Answer::Done(done) = &started else { panic!("{started:?}") };
+        let helper = SessionId::parse(done.fields()["started"].as_str().unwrap()).unwrap();
+        let own = GardenId::of_session(&planter);
+        assert_eq!(catalog::safety_of(&r2.settings, &own), next::SafetySetting::Yolo, "Yolo flows down to the planter's own garden");
+        let read = r2.verbs.act(&me, page_of(&helper)).await;
+        assert!(matches!(read, Answer::Done(_)), "the planter reads its helper's work: {read:?}");
     }
 
     // traces: T17 keep "Home's Tendy reads the work of every garden"

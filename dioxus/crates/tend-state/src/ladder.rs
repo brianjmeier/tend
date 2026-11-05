@@ -122,6 +122,21 @@ pub(crate) fn gardens_keep_a_colour(doc: &mut Doc) {
     }
 }
 
+/// Schema 7: what a scarf keeps is found by looking in its garden and upwards, so the judging
+/// scarf, which no garden picks, keeps Home's store, where it used to keep one of its own.
+pub(crate) fn the_judging_store_is_homes(doc: &mut Doc) {
+    let kept: Vec<Key> = doc.keys("stores/judging").cloned().collect();
+    for key in kept {
+        let Some(rest) = key.as_str().strip_prefix("stores/judging/") else { continue };
+        let Ok(Some(held)) = doc.get::<Value>(&key) else { continue };
+        let moved = Key::parse(&format!("stores/scarf/home/{rest}")).map_err(|error| error.to_string());
+        match moved.and_then(|to| doc.put(to, (*held).clone()).map_err(|error| error.to_string())) {
+            Ok(()) => doc.remove(&key),
+            Err(error) => tracing::warn!(%key, %error, "a rung could not move a part"),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
@@ -252,6 +267,19 @@ mod tests {
         assert_eq!(slot("home"), None, "Home has no tile");
         assert_eq!(slot("docs"), Some(json!(1)), "a colour already kept stays");
         assert_eq!((slot("billing"), slot("errands")), (Some(json!(2)), Some(json!(3))));
+    }
+
+    #[tokio::test]
+    async fn the_judging_scarfs_store_climbs_to_be_homes_and_other_stores_stay() {
+        let (doc, _, _temp) = climbed(&[
+            ("stores/judging/safety-gate/a1", json!({ "key": "reviewer:s-1", "value": "s-2" })),
+            ("stores/scarf/billing/builder/b2", json!({ "key": "k", "value": 1 })),
+        ])
+        .await;
+
+        assert_eq!(read(&doc, "stores/scarf/home/safety-gate/a1")["value"], json!("s-2"));
+        assert_eq!(doc.keys("stores/judging").count(), 0);
+        assert_eq!(read(&doc, "stores/scarf/billing/builder/b2")["value"], json!(1));
     }
 
     #[tokio::test]

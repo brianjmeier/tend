@@ -96,6 +96,53 @@ async fn a_garden_reads_its_own_choice_then_homes_then_the_declared_default() {
     assert_eq!(settings.value(&id("billing"), &zone).unwrap().default, json!("UTC"));
 }
 
+// traces: D13 keep "A garden reads its settings looking upward"
+#[tokio::test]
+async fn a_garden_reads_the_nearest_choice_above_it_and_one_it_chooses_alone_only_where_its_garden_chose() {
+    let fake = FakeWorld::new();
+    let (writer, _doc) = Writer::open(Path::new(DIR), &fake.world).await.unwrap();
+    let (toolsets, scarves) = declared();
+    let squash: SettingId = id("lander.squash");
+    let declared = Declarations::of(&toolsets, &scarves).unwrap().garden_alone(std::slice::from_ref(&squash));
+    let settings = Settings::on(Arc::new(writer), declared);
+    settings.look_upward(Arc::new(|garden: &tend_sdk::GardenId| match garden.as_str() {
+        "s-coder" | "billing" => vec![id("billing"), id("home")],
+        "refunds" => vec![id("refunds"), id("billing"), id("home")],
+        _ => vec![garden.clone(), id("home")],
+    }));
+    let zone: SettingId = id("hours.zone");
+    done(settings.write(home(), &zone, &[], json!("Europe/Zurich")).await);
+    done(settings.write(garden("billing"), &zone, &[], json!("America/New_York")).await);
+    done(settings.write(garden("billing"), &squash, &[], json!(false)).await);
+
+    assert_eq!(settings.read::<String>(&id("refunds"), &zone), Ok("America/New_York".to_owned()), "billing is nearer than Home");
+    assert_eq!(settings.read::<String>(&id("s-coder"), &zone), Ok("America/New_York".to_owned()), "an agent's garden reads its planter's");
+    assert_eq!(settings.read::<String>(&id("payroll"), &zone), Ok("Europe/Zurich".to_owned()));
+    assert_eq!(settings.read::<bool>(&id("s-coder"), &squash), Ok(false), "an agent's garden chooses nothing alone, so it reads its planter's");
+    assert_eq!(settings.read::<bool>(&id("refunds"), &squash), Ok(true), "a garden alone never reads the one above");
+}
+
+// traces: D13 keep "A garden reads its settings looking upward"
+#[tokio::test]
+async fn a_garden_whose_way_up_is_unknown_reads_a_setting_chosen_alone_as_its_default_never_homes() {
+    let fake = FakeWorld::new();
+    let (writer, _doc) = Writer::open(Path::new(DIR), &fake.world).await.unwrap();
+    let (toolsets, scarves) = declared();
+    let squash: SettingId = id("lander.squash");
+    let declared = Declarations::of(&toolsets, &scarves).unwrap().garden_alone(std::slice::from_ref(&squash));
+    let settings = Settings::on(Arc::new(writer), declared);
+    settings.look_upward(Arc::new(|garden: &tend_sdk::GardenId| match garden.as_str() {
+        "s-gone" => Vec::new(),
+        _ => vec![garden.clone(), id("home")],
+    }));
+    done(settings.write(home(), &squash, &[], json!(false)).await);
+
+    assert_eq!(settings.read::<bool>(&id("s-gone"), &squash), Ok(true), "an unknown session's garden reads the default, not Home's choice");
+    assert_eq!(settings.read::<bool>(&id("home"), &squash), Ok(false), "Home reads its own choice");
+    let listed = settings.list(&home()).into_iter().find(|setting| setting.id == squash).unwrap();
+    assert_eq!(listed.value, json!(false), "Home's list shows its own choice");
+}
+
 #[tokio::test]
 async fn null_on_the_whole_setting_clears_the_choice_so_the_one_below_shows_again() {
     let fake = FakeWorld::new();

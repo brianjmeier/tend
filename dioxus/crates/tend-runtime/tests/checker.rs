@@ -66,6 +66,10 @@ fn a_table_whose_judge_rules_are_not_exactly_the_named_scarfs_is_refused_when_bu
 #[test]
 fn the_judging_scarf_keeps_one_store_in_every_garden_and_another_scarf_one_per_garden() {
     let runtime = checker_over(vec![judges(reads())]);
+    runtime.keep_stores(Arc::new(|garden: &tend_sdk::GardenId, scarf: &tend_sdk::ScarfId| match scarf.as_str() {
+        "worker" => garden.clone(),
+        _ => id("home"),
+    }));
     let in_garden = |scarf: &str, garden: &str| runtime.cx(tend_sdk::Caller { who: Hand::Tend, scarf: id(scarf), garden: id(garden) });
 
     in_garden("gateholder", "home").store().put("reviewer:s-1", serde_json::json!("s-2")).unwrap();
@@ -73,6 +77,11 @@ fn the_judging_scarf_keeps_one_store_in_every_garden_and_another_scarf_one_per_g
 
     assert_eq!(in_garden("gateholder", "errands").store().get("reviewer:s-1"), Some(serde_json::json!("s-2")));
     assert_eq!(in_garden("worker", "errands").store().get("mine"), None);
+    assert_eq!(
+        in_garden("worker", "errands").garden_keeping(&id("gateholder")),
+        tend_sdk::GardenId::from_static("home"),
+        "a tool finds the garden a scarf keeps its work in the same way"
+    );
 }
 
 // traces: D3 keep "The scarf that answers judge events is named by R2"

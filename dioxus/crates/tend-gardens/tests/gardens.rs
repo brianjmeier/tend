@@ -802,6 +802,26 @@ async fn a_sessions_own_garden_picks_what_its_scarf_lets_helpers_wear_and_ends_w
     assert_eq!(bench.gardens.picks(&own).unwrap_err().kind, RefusalKind::Gone);
 }
 
+// traces: D20 keep "A Tendy finds hand-offs, settings and what its scarf keeps by looking in its garden and upwards"
+#[tokio::test]
+async fn a_helpers_hand_off_and_stores_are_found_in_the_garden_above_its_planters() {
+    let bench = Bench::new().await;
+    let billing = bench.billing().await;
+    let coder = SessionId::parse(field(&bench.gardens.start(&billing, &scarf("coder"), work("code"), Hand::Person).await, "started")).unwrap();
+    let own = GardenId::of_session(&coder);
+
+    assert_eq!(bench.gardens.path(&own), vec![own.clone(), billing.clone(), HOME]);
+    assert_eq!(bench.gardens.kept_path(&own), vec![billing.clone(), HOME]);
+    assert_eq!(bench.gardens.stores_in(&own, &scarf("coder")), billing, "billing picks the coder, so its store is billing's");
+    assert_eq!(bench.gardens.stores_in(&own, &scarf("steward")), HOME, "nothing below Home picks the steward");
+
+    let resolved = bench.gardens.resolve(&own, &role("mender"), &work("mend the total")).await.unwrap();
+    let mender = bench.sessions.get(&SessionRef::from(resolved.holder())).unwrap();
+    assert_eq!(mender.garden, billing, "the role billing binds is reached from inside the coder's own garden");
+    let unbound = bench.gardens.resolve(&own, &role("nobody"), &work("anyone?")).await.unwrap_err();
+    assert!(matches!(unbound.kind, RefusalKind::Unknown { .. }) && unbound.why.contains("billing has no role nobody"), "{unbound:?}");
+}
+
 // traces: D20 keep "no garden made from a name takes a session's id"
 #[tokio::test]
 async fn a_name_that_makes_a_sessions_garden_id_makes_no_garden() {

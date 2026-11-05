@@ -36,6 +36,7 @@ const LADDER: &[Rung] = &[
     ladder::gardens_pick_their_own,
     ladder::sessions_hold_no_pane,
     ladder::gardens_keep_a_colour,
+    ladder::the_judging_store_is_homes,
 ];
 
 /// The schema this build writes.

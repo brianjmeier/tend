@@ -32,6 +32,8 @@ pub(crate) struct Inner {
     stores: Stores,
     /// The person's settings as a garden sees them, once the daemon hands them over.
     pub(crate) chosen: OnceLock<Chosen>,
+    /// Where each scarf keeps its store, once the daemon hands the gardens over.
+    pub(crate) stores_in: OnceLock<StoresIn>,
     /// Whether Tend may act on its own, and the work it held while it may not.
     pub(crate) automations: Arc<Switch>,
     /// Late reads' outcomes waiting to be mailed.
@@ -40,6 +42,9 @@ pub(crate) struct Inner {
 
 /// The person's settings (D13), as `garden` sees setting `id`.
 pub type Chosen = Arc<dyn Fn(&GardenId, &SettingId) -> Option<SettingValue> + Send + Sync>;
+
+/// The garden whose store a scarf keeps for a Tendy standing in a garden (D20's `stores_in`).
+pub type StoresIn = Arc<dyn Fn(&GardenId, &ScarfId) -> GardenId + Send + Sync>;
 
 fn refused(kind: RefusalKind, why: String) -> Answer {
     Answer::Refused(Refusal { kind, why })
@@ -75,6 +80,7 @@ impl Inner {
             runs: Runs::default(),
             checks: Mutex::default(),
             chosen: OnceLock::new(),
+            stores_in: OnceLock::new(),
             automations: Arc::default(),
             late: crate::late::Batches::default(),
         }
@@ -97,14 +103,17 @@ impl Inner {
         ran.await.unwrap_or_else(Answer::Refused)
     }
 
-    /// A scarf's store in a garden. The judging scarf has one, wherever a call it judges comes from
-    /// and wherever its Tendy stands: its reviewers are the gate's, not a garden's.
-    // shortcut: one branch on the judging scarf; it goes once what a scarf keeps is found by looking in its garden and upwards (README).
+    /// What `scarf` keeps for a Tendy standing in `garden`, found by looking in that garden and
+    /// upwards (`StoresIn`): the nearest garden that picks it, else Home's. So the judging scarf,
+    /// which no garden picks, keeps one store wherever a call it judges comes from. Before the
+    /// gardens are handed over, each garden keeps its own.
     pub(crate) fn scarf_store(&self, garden: &GardenId, scarf: &ScarfId) -> Arc<KeptStore> {
-        match self.rules.judging() == Some(scarf) {
-            true => self.stores.of_judging(scarf),
-            false => self.stores.of_scarf(garden, scarf),
-        }
+        self.stores.of_scarf(&self.stores_in(garden, scarf), scarf)
+    }
+
+    /// The garden whose store `scarf` keeps for a Tendy standing in `garden`.
+    pub(crate) fn stores_in(&self, garden: &GardenId, scarf: &ScarfId) -> GardenId {
+        self.stores_in.get().map_or_else(|| garden.clone(), |found| found(garden, scarf))
     }
 
     pub(crate) fn toolset_store(&self, toolset: &tend_sdk::ToolsetId) -> Arc<KeptStore> {
@@ -420,6 +429,10 @@ impl Host for RunHost {
 
     fn setting_in(&self, garden: &GardenId, id: &SettingId) -> Option<SettingValue> {
         self.inner.setting(garden, id)
+    }
+
+    fn stores_in(&self, garden: &GardenId, scarf: &ScarfId) -> GardenId {
+        self.inner.stores_in(garden, scarf)
     }
 
     fn code_only(&self, scarf: &ScarfId) -> bool {
