@@ -78,6 +78,14 @@ fn named(at: &PrRef) -> String {
     format!("{}#{}", at.repo, at.number)
 }
 
+/// Each session this Lander handed a PR, with the store key that keeps what it holds.
+fn handed_sessions(cx: &Cx) -> impl Iterator<Item = (String, SessionId)> {
+    cx.store().keys().into_iter().filter_map(|key| {
+        let session = SessionId::parse(key.strip_prefix(HANDED)?).ok()?;
+        Some((key, session))
+    })
+}
+
 fn handed_to(cx: &Cx, session: &SessionId) -> Vec<String> {
     cx.store().get(&format!("{HANDED}{session}")).and_then(|kept| serde_json::from_value(kept).ok()).unwrap_or_default()
 }
@@ -112,8 +120,7 @@ enum Left {
 /// end it); one still working is left to finish. One `Closed` unmerged ends no one.
 async fn left(cx: &Cx, at: &PrRef, how: Left) {
     let pr = named(at);
-    let holding = cx.store().keys().into_iter().filter_map(|key| {
-        let session = SessionId::parse(key.strip_prefix(HANDED)?).ok()?;
+    let holding = handed_sessions(cx).filter_map(|(key, session)| {
         let holds = handed_to(cx, &session);
         holds.contains(&pr).then(|| (key, session, holds.into_iter().filter(|held| *held != pr).collect::<Vec<_>>()))
     });
@@ -297,9 +304,8 @@ async fn tend_placed(cx: &Cx, rulings: &Rulings, working: bool, repo: &str, (own
 /// The PRs of `repo` this Lander handed a session that are not among `open`, by number.
 fn handed_gone(cx: &Cx, repo: &str, open: &[u64]) -> BTreeSet<u64> {
     let prefix = format!("{repo}#");
-    let sessions = cx.store().keys().into_iter().filter_map(|key| SessionId::parse(key.strip_prefix(HANDED)?).ok());
-    sessions
-        .flat_map(|session| handed_to(cx, &session))
+    handed_sessions(cx)
+        .flat_map(|(_, session)| handed_to(cx, &session))
         .filter_map(|pr| pr.strip_prefix(&prefix)?.parse::<u64>().ok())
         .filter(|number| !open.contains(number))
         .collect()
