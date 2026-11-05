@@ -2309,10 +2309,10 @@ pub fn toolset() -> Toolset;   // toolset messages; tools messages.mail { to, bo
 
 #### T16 `board` · tool · S · wave 4
 
-An agent's own board, which every agent scarf but the spec writer picks: `board.page` fills a region of its board with a page it wrote (HTML or markdown), which the person comments on by its elements, and `board.reply` and `board.resolve` answer those comments on their threads, by the thread ids the comments' message names. Each goes through `Cx` as the calling session, so D21 fills the page and D31 keeps the thread, as they decide any tool's call.
+An agent's own board, which every agent scarf but the spec writer picks: `board.page` fills a region of its board with a page it wrote (HTML or markdown), which the person comments on by its elements, and `board.reply` and `board.resolve` answer those comments on their threads, by the thread ids the comments' message names. `board.saveTemplate` and `board.saveComponent` save the agent's whole board, or one region of it, into the person's library (every agent scarf that picks `board` but the read-only Scout) with a live source for every region, and `board.library` reads what the library holds. Each goes through `Cx` as the calling session, so D21 fills the page and D31 keeps the thread, as they decide any tool's call.
 
 ```rust
-pub fn toolset() -> Toolset;   // toolset board; tools board.page { region, page, html? | markdown? }, board.reply { thread, body }, board.resolve { thread }
+pub fn toolset() -> Toolset;   // toolset board; tools board.page { region, page, html? | markdown? }, board.reply { thread, body }, board.resolve { thread }, board.saveTemplate { name, sources? }, board.saveComponent { region, name, source? }, board.library {}
 ```
 
 - `tools/board` · depends on C5
@@ -2322,6 +2322,7 @@ pub fn toolset() -> Toolset;   // toolset board; tools board.page { region, page
 - Ports: `board.patch` (pages only) and `board.comments.reply`/`.resolve` (`D/sessions/board-comments.ts`): the TS agent's own board tools
 - Must keep: A page, a reply and a resolve go through `Cx::page`, `Cx::reply` and `Cx::resolve` as the calling session
 - Must keep: A page is written as html or as markdown, exactly one
+- Must keep: A save and a read of the library go through `Cx::library` as the calling session, so D21 decides what it keeps
 - Must not migrate: Shape ops (`board.patch`'s shapes, arrows and links): a board region holds a page or a catalog view, whole
 ### Scarves
 

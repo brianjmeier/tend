@@ -1,22 +1,36 @@
 //! An agent's own board: `board.page` fills a region of it with a page the agent wrote, which the
 //! person comments on by its elements, and `board.reply` and `board.resolve` answer those comments
-//! on their threads. Each goes through `Cx` as the calling session, so D21 and D31 decide it.
+//! on their threads. `board.saveTemplate` and `board.saveComponent` save the board, or one region of
+//! it, into the person's library with a live source for every region, and `board.library` reads what
+//! the library holds. Each goes through `Cx` as the calling session, so D21 and D31 decide it.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
-use tend_sdk::{Answer, BoxFuture, Cx, PageBody, PageId, Refusal, RefusalKind, RegionId, Schema, ThreadId, Tool, ToolId, Toolset, ToolsetId};
+use tend_sdk::wire::Source;
+use tend_sdk::{Answer, BoxFuture, Cx, LibraryCall, PageBody, PageId, Refusal, RefusalKind, RegionId, Schema, ThreadId, Tool, ToolId, Toolset, ToolsetId};
 
 const PAGE: ToolId = ToolId::from_static("board.page");
 const REPLY: ToolId = ToolId::from_static("board.reply");
 const RESOLVE: ToolId = ToolId::from_static("board.resolve");
+const SAVE_TEMPLATE: ToolId = ToolId::from_static("board.saveTemplate");
+const SAVE_COMPONENT: ToolId = ToolId::from_static("board.saveComponent");
+const LIBRARY: ToolId = ToolId::from_static("board.library");
 
 pub fn toolset() -> Toolset {
     Toolset {
         id: ToolsetId::from_static("board"),
-        tools: vec![Arc::new(PageTool), Arc::new(ReplyTool), Arc::new(ResolveTool)],
+        tools: vec![
+            Arc::new(PageTool),
+            Arc::new(ReplyTool),
+            Arc::new(ResolveTool),
+            Arc::new(SaveTemplateTool),
+            Arc::new(SaveComponentTool),
+            Arc::new(LibraryTool),
+        ],
         settings: Vec::new(),
         secrets: Vec::new(),
     }
@@ -147,15 +161,167 @@ impl Tool for ResolveTool {
     }
 }
 
+/// A source a saving agent's own garden shows: one of its own reads, or what a code Tendy standing
+/// in the garden draws in a region of its board. What the agent drew is no source.
+fn source(description: &str) -> Value {
+    json!({
+        "oneOf": [
+            { "enum": ["goal", "planGrid", "roster", "notes", "chat", "header", "desk", "state", "log", "buttons", "scarf"] },
+            {
+                "type": "object",
+                "properties": { "asks": { "type": "string", "enum": ["thisAgent"] } },
+                "required": ["asks"],
+                "additionalProperties": false,
+            },
+            {
+                "type": "object",
+                "properties": {
+                    "tendy": {
+                        "type": "object",
+                        "properties": {
+                            "tendy": { "type": "string", "description": "The id of a code Tendy standing in your garden." },
+                            "region": { "type": "string", "description": "One of the regions it draws." },
+                        },
+                        "required": ["tendy", "region"],
+                        "additionalProperties": false,
+                    },
+                },
+                "required": ["tendy"],
+                "additionalProperties": false,
+            },
+        ],
+        "description": description,
+    })
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SaveTemplateInput {
+    name: String,
+    #[serde(default)]
+    sources: BTreeMap<RegionId, Source>,
+}
+
+struct SaveTemplateTool;
+
+impl Tool for SaveTemplateTool {
+    fn id(&self) -> ToolId {
+        SAVE_TEMPLATE
+    }
+
+    fn input(&self) -> Schema {
+        Schema(json!({
+            "type": "object",
+            "properties": {
+                "name": { "type": "string", "description": "What it is called in the person's library; its id comes from it." },
+                "sources": {
+                    "type": "object",
+                    "additionalProperties": source("The live source a region shows."),
+                    "description": "For each region you drew on, the live source it shows, by the region's id. A region you drew on with none is refused.",
+                },
+            },
+            "required": ["name"],
+            "additionalProperties": false,
+            "description": "Saves your whole board into the person's library as a template every garden's picker lists. Each region keeps a live source, never what you drew, so the board stays up to date with no one rewriting it.",
+        }))
+    }
+
+    fn call<'a>(&'a self, cx: &'a Cx, input: Value) -> BoxFuture<'a, Answer> {
+        Box::pin(async move {
+            match decode::<SaveTemplateInput>(input) {
+                Ok(SaveTemplateInput { name, sources }) => cx.library(LibraryCall::SaveTemplate { name, sources }).await,
+                Err(refusal) => Answer::Refused(refusal),
+            }
+        })
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SaveComponentInput {
+    region: RegionId,
+    name: String,
+    #[serde(default)]
+    source: Option<Source>,
+}
+
+struct SaveComponentTool;
+
+impl Tool for SaveComponentTool {
+    fn id(&self) -> ToolId {
+        SAVE_COMPONENT
+    }
+
+    fn input(&self) -> Schema {
+        Schema(json!({
+            "type": "object",
+            "properties": {
+                "region": { "type": "string", "description": "The region of your board to save." },
+                "name": { "type": "string", "description": "What it is called in the person's library; its id comes from it." },
+                "source": source("The live source the region shows. Needed when you drew on the region."),
+            },
+            "required": ["region", "name"],
+            "additionalProperties": false,
+            "description": "Saves one region of your board into the person's library as a component, keeping a live source, never what you drew.",
+        }))
+    }
+
+    fn call<'a>(&'a self, cx: &'a Cx, input: Value) -> BoxFuture<'a, Answer> {
+        Box::pin(async move {
+            match decode::<SaveComponentInput>(input) {
+                Ok(SaveComponentInput { region, name, source }) => cx.library(LibraryCall::SaveComponent { region, name, source }).await,
+                Err(refusal) => Answer::Refused(refusal),
+            }
+        })
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LibraryInput {}
+
+struct LibraryTool;
+
+impl Tool for LibraryTool {
+    fn id(&self) -> ToolId {
+        LIBRARY
+    }
+
+    fn input(&self) -> Schema {
+        Schema(json!({
+            "type": "object",
+            "properties": {},
+            "additionalProperties": false,
+            "description": "What the person's library holds: the templates and components gardens' Tendies saved, each with the garden it came from.",
+        }))
+    }
+
+    fn call<'a>(&'a self, cx: &'a Cx, input: Value) -> BoxFuture<'a, Answer> {
+        Box::pin(async move {
+            match decode::<LibraryInput>(input) {
+                Ok(LibraryInput {}) => cx.library(LibraryCall::List).await,
+                Err(refusal) => Answer::Refused(refusal),
+            }
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use tend_sdk::testing::{input, input_mismatches};
 
-    use super::{PageInput, ReplyInput, ResolveInput, toolset};
+    use super::{LibraryInput, PageInput, ReplyInput, ResolveInput, SaveComponentInput, SaveTemplateInput, toolset};
 
     #[test]
     fn every_board_tool_declares_the_input_it_decodes() {
-        let inputs = [("board.page", input::<PageInput>()), ("board.reply", input::<ReplyInput>()), ("board.resolve", input::<ResolveInput>())];
+        let inputs = [
+            ("board.page", input::<PageInput>()),
+            ("board.reply", input::<ReplyInput>()),
+            ("board.resolve", input::<ResolveInput>()),
+            ("board.saveTemplate", input::<SaveTemplateInput>()),
+            ("board.saveComponent", input::<SaveComponentInput>()),
+            ("board.library", input::<LibraryInput>()),
+        ];
         assert_eq!(input_mismatches(&toolset(), &inputs), Vec::<String>::new());
     }
 }

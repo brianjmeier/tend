@@ -2,11 +2,21 @@
 
 use futures::executor::block_on;
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
 use tend_sdk::testing::{Garden, fixture};
-use tend_sdk::{Answer, Cx, Hand, PageBody, PageId, RefusalKind, RegionId, ScarfId, SessionId, ThreadId, ToolId};
+
+use tend_sdk::wire::Source;
+use tend_sdk::{Answer, Cx, Hand, LibraryCall, PageBody, PageId, RefusalKind, RegionId, ScarfId, SessionId, ThreadId, ToolId};
 
 fn garden() -> Garden {
-    Garden::new(vec![tool_board::toolset()], vec![fixture::scarf("builder", &["board.page", "board.reply", "board.resolve"], Vec::new())])
+    Garden::new(
+        vec![tool_board::toolset()],
+        vec![fixture::scarf(
+            "builder",
+            &["board.page", "board.reply", "board.resolve", "board.saveTemplate", "board.saveComponent", "board.library"],
+            Vec::new(),
+        )],
+    )
 }
 
 fn agent(garden: &Garden) -> Cx {
@@ -72,4 +82,43 @@ fn a_page_written_as_both_or_neither_is_refused_and_draws_nothing() {
     assert_eq!(refused_as(&both), Some(&RefusalKind::Invalid));
     assert_eq!(refused_as(&neither), Some(&RefusalKind::Invalid));
     assert!(garden.record().pages.is_empty());
+}
+
+// traces: T16 keep "A save and a read of the library go through `Cx::library` as the calling session"
+#[test]
+fn a_save_and_a_read_of_the_library_go_through_cx_as_the_calling_session() {
+    let garden = garden();
+    let cx = agent(&garden);
+
+    let template = call(&cx, "board.saveTemplate", json!({ "name": "Billing board", "sources": { "card": "notes" } }));
+    let component = call(&cx, "board.saveComponent", json!({ "region": "card", "name": "Our notes", "source": "notes" }));
+    let read = call(&cx, "board.library", json!({}));
+
+    assert!(matches!(template, Answer::Done(_)), "{template:?}");
+    assert!(matches!(component, Answer::Done(_)), "{component:?}");
+    assert!(matches!(read, Answer::Done(_)), "{read:?}");
+    let by = Hand::Session(SessionId::from_static("s-pager"));
+    let card = RegionId::parse("card").unwrap();
+    assert_eq!(
+        garden.record().library,
+        [
+            (by.clone(), LibraryCall::SaveTemplate { name: "Billing board".to_owned(), sources: BTreeMap::from([(card.clone(), Source::Notes)]) }),
+            (by.clone(), LibraryCall::SaveComponent { region: card, name: "Our notes".to_owned(), source: Some(Source::Notes) }),
+            (by, LibraryCall::List),
+        ]
+    );
+}
+
+// traces: T16 keep "A save and a read of the library go through `Cx::library` as the calling session"
+#[test]
+fn a_save_naming_no_region_or_an_unknown_field_is_refused_and_saves_nothing() {
+    let garden = garden();
+    let cx = agent(&garden);
+
+    let nameless = call(&cx, "board.saveComponent", json!({ "name": "Our notes" }));
+    let stray = call(&cx, "board.saveTemplate", json!({ "name": "Billing board", "html": "<p>a</p>" }));
+
+    assert_eq!(refused_as(&nameless), Some(&RefusalKind::Invalid));
+    assert_eq!(refused_as(&stray), Some(&RefusalKind::Invalid));
+    assert!(garden.record().library.is_empty());
 }
