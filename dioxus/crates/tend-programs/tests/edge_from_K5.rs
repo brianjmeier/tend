@@ -246,15 +246,6 @@ async fn an_adapter_that_forks_without_advertising_fork_fails_the_contract() {
 }
 
 #[test]
-fn what_an_adapter_reports_only_narrows_what_its_program_declares() {
-    assert_eq!(EVERYTHING.narrowed_to(Capabilities::default()), Capabilities::default());
-    assert_eq!(Capabilities::default().narrowed_to(EVERYTHING), Capabilities::default());
-    let declared = Capabilities { steer: true, fork: true, ..Capabilities::default() };
-    let implemented = Capabilities { steer: true, queue: true, ..Capabilities::default() };
-    assert_eq!(implemented.narrowed_to(declared), Capabilities { steer: true, ..Capabilities::default() });
-}
-
-#[test]
 fn tend_guidance_names_where_the_tools_are_and_the_files_give_trigger() {
     let tools_at = "the tools under `mcp__tend__`, as ~/.claude.json lists them";
     let rendered = Guidance::tend().render(tools_at);

@@ -567,18 +567,6 @@ async fn the_contract_fails_an_adapter_that_runs_a_command_its_hook_could_not_an
     assert!(broken_by(&bent, &w.world).await.contains("ran though the hook could not reach the gate"));
 }
 
-// traces: C6 keep "can only narrow what the program declares"
-#[test]
-fn a_port_reports_only_what_both_its_code_and_its_program_declare() {
-    let implemented = Capabilities { steer: true, fork: true, blocking_hook: true, ..Capabilities::default() };
-    let declared = Capabilities { steer: true, queue: true, blocking_hook: true, ..Capabilities::default() };
-
-    let reported = implemented.narrowed_to(declared);
-
-    assert_eq!(reported, Capabilities { steer: true, blocking_hook: true, ..Capabilities::default() });
-    assert_eq!(declared.narrowed_to(implemented), reported);
-}
-
 // traces: C6 keep "are reported by the code that implements them"
 #[tokio::test]
 async fn the_contract_fails_an_adapter_that_advertises_a_mode_its_code_refuses() {

@@ -43,7 +43,7 @@ tend_wire::ids! {
 
 pub trait Program: Send + Sync {
     fn name(&self) -> ProgramName;
-    /// What the port's own code implements, narrowed to what this install of the program declares.
+    /// What the port's own code implements: its answer to the one program interface.
     fn can(&self) -> Capabilities;
     fn launch(&self, plan: LaunchPlan) -> BoxFuture<'_, Result<Box<dyn Running>, LaunchRefusal>>;
     /// What one message of the program's traffic says, as semantic events: the same whatever came
@@ -78,19 +78,6 @@ pub struct Capabilities {
 }
 
 impl Capabilities {
-    /// What both can do: a port's own code, narrowed to what its program `declared`, never more.
-    pub fn narrowed_to(self, declared: Capabilities) -> Capabilities {
-        Capabilities {
-            steer: self.steer && declared.steer,
-            queue: self.queue && declared.queue,
-            follow_up: self.follow_up && declared.follow_up,
-            own_approval_asks: self.own_approval_asks && declared.own_approval_asks,
-            blocking_hook: self.blocking_hook && declared.blocking_hook,
-            tools_list_changed: self.tools_list_changed && declared.tools_list_changed,
-            fork: self.fork && declared.fork,
-        }
-    }
-
     /// It has a way to the gate for its own commands, a blocking hook or its own asks, so its launch
     /// carries the hook. Only a blocking hook takes every command there.
     pub fn gated(self) -> bool {
