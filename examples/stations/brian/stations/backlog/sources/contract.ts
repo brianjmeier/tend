@@ -44,9 +44,9 @@ export type TicketStanding = "open" | "closed"
 /** A date a project's open work is due by: the project's target date with all its open tickets, or a ticket's due date with the open tickets due by then. */
 export type DueDate = { project: { id: string; name: string; lead: string | null }; due: string; open: readonly { id: string; title: string }[] }
 
-export type Patch = Partial<{ status: Status; priority: Priority; assignee: string | null; parent: string | null; title: string; body: string; project: string | null; cycle: number | null; estimate: number }>
+export type Patch = Partial<{ status: Status; priority: Priority; assignee: string | null; parent: string | null; title: string; body: string; project: string | null; cycle: number | null; estimate: number; duplicate: string }>
 
-export type Draft = { title: string; body: string; parent?: string; priority?: Priority; relatedTo?: string }
+export type Draft = { title: string; body: string; parent?: string; priority?: Priority; relatedTo?: string; labels?: readonly string[] }
 
 export type AssigneeChoice = "me" | "anyone" | "unassigned" | { id: string }
 export type CycleChoice = "current" | "next" | "previous" | "any" | { number: number }

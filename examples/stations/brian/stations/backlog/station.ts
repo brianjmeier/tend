@@ -60,6 +60,9 @@ import { feedPath, leaseBookPath } from "./lib/lease-paths"
 import { isLivePeer, leadLivesFile, leadsHeld, PROJECT_LEAD_ACTION, projectLeadAsked, projectLeadGrants, projectLeadSpawn, tendLeads, type LeadLife, type LeadSeen } from "./project-lead"
 import { createStatusPages, projectStatusOf, statusPageOf, type StatusQuestion } from "./project-status"
 import { linearSource } from "./sources/linear"
+import { buildShapeOf } from "./batching"
+import { candidateOf, decodeQueue, EMPTY_QUEUE, FOLLOW_UPS_FILE, followUpQueueOf, skippedOf, type Skipped } from "./follow-up-queue"
+import { loadDurableFileSync, saveDurableFile } from "./lib/durable-file"
 import { backfillFollowups, backfillWorldOf } from "./backfill-followups"
 import { BACKLOG_SETTLE, FILED_AFTER_GIVE_UP, makeStore, type Store } from "./store"
 import { noteHearingsFile } from "./note-hearings"
@@ -218,6 +221,39 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     if (standing.kind === "unreadable") throw new Error(standing.why)
     return store
   }
+  const followUpsFile = join(dirname(settings.statePath), FOLLOW_UPS_FILE)
+  const followUpsRead = loadDurableFileSync(followUpsFile, { decode: decodeQueue, missing: () => EMPTY_QUEUE })
+  const followUps = followUpsRead.ok ? followUpQueueOf(followUpsRead.value, {
+    create: async (draft) => {
+      const id = await store.io.tickets.create(draft)
+      store.quicken()
+      return id
+    },
+    update: (id, patch) => store.io.tickets.update(id, patch),
+    comment: (id, text) => store.io.tickets.comment(id, text),
+    read: (id) => store.io.tickets.read(id),
+    currentCycle: async () => (facets ?? (await store.io.tickets.facets())).cycles.find((cycle) => cycle.isCurrent)?.number ?? null,
+    start: async (id) => {
+      if (store.subjectOf(id) === undefined) await store.refresh()
+      await store.actions.start(id)
+    },
+    save: (state) => saveDurableFile(followUpsFile, state),
+    now,
+  }, settings.followUpQueue) : null
+  const collectFollowUps = async (standing: Store) => {
+    if (followUps === null) {
+      if (!followUpsRead.ok) logLine(`the follow-up queue did not read, so no follow-up is collected until ${followUpsFile} reads: ${followUpsRead.error}`)
+      return
+    }
+    try { await followUps.pass(standing.listed().filter((subject) => buildShapeOf(subject.ticket).value === "collect").map(candidateOf)) }
+    catch (error) { logLine(`the follow-up queue stopped this pass: ${messageOf(error)}`) }
+  }
+  const skippedLines = (lines: readonly string[]): Skipped[] => lines.map((line) => {
+    const skipped = skippedOf(line)
+    if (skipped === null) throw new Error(`Each \`skipped\` line names the follow-up and why, as "THE-7122: why"; "${line}" does not.`)
+    return skipped
+  })
+
   const unreadableDraw = (why: string): BacklogDraw => ({ rows: [], projects: [], switches: { speccing: "off", starting: "off" }, sources: [], filter: { current: [] }, readAge: null, unreadable: why })
   const worldOf = (standing: Store): verbs.World => ({ store: standing, io: standing.io })
 
@@ -525,7 +561,8 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     if (asked.placement.kind === "project" && asked.placement.team.toUpperCase() !== settings.team.toUpperCase()) return { refusal: `Backlog files in ${settings.team}, not ${asked.placement.team}.` }
     const filing = await fileFor(standing, asked.title, repository, asked.relatedTo ?? null)
     if (asked.filedAs !== undefined) await standing.io.filedAs.keep(filing.item.id, asked.filedAs)
-    const owing: Owing = { ticket: { id: filing.item.id, title: filing.item.title }, flow: asked.flow.kind, repository, notes: asked.notes ?? "", project: asked.placement.kind === "project" ? asked.placement.project : null }
+    const flow = buildShapeOf({ title: asked.title, labels: [], estimate: null }).value === "collect" ? "file" : asked.flow.kind
+    const owing: Owing = { ticket: { id: filing.item.id, title: filing.item.title }, flow, repository, notes: asked.notes ?? "", project: asked.placement.kind === "project" ? asked.placement.project : null }
     await standing.io.owedSpecs.owe(owing)
     return { result: { ...filing, spec: await specOwed(standing, owing) } }
   }
@@ -584,7 +621,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
   const wearTicket = async (tend: BacklogTend, sessionId: string, ticket: ConversationTicket) =>
     quietly(renameSession(tend.sessions, sessionId, wearingTicket(ticket, conversationRefs(ticket, stationId, String(now())))))
 
-  const drawOf = (standing: Store): BacklogDraw => backlogDrawOf(standing, { filters, refsOf: builders.refsOf, facets, asks: openAsksOf(asks), leads: heldLeads, now })
+  const drawOf = (standing: Store): BacklogDraw => backlogDrawOf(standing, { filters, refsOf: builders.refsOf, facets, asks: openAsksOf(asks), leads: heldLeads, followUps: followUps?.draw() ?? null, now })
 
   const askVerbs = askActions<BacklogDraw, WorkerCard>({
     record: asks,
@@ -660,6 +697,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
             await waits("speccing owed specs", () => specOwedSpecs(standing))
             await waits("archiving finished sessions", () => retireSessions(standing, tend as BacklogTend, ctx))
             await writes("ticking the store", () => standing.tick())
+            await writes("collecting follow-ups", () => collectFollowUps(standing))
             await writes("pruning intents", () => standing.pruneIntents())
             const index = await writes("publishing", () => publish(standing, ctx))
             await waits("stamping tickets", () => quietly(stampTickets(tend.sessions, ctx.sessions, index, stationId, BY_TICKET_REF).then(traceStamps)))
@@ -901,10 +939,12 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
           if (caller.kind !== "agent") throw new Error("Only a worker files a report.")
           const standing = await storeOf()
           const filed = reportOf(input)
+          const skipped = skippedLines(input.skipped ?? [])
           const reporting = standing.reportingSession(builders.reportingAs(caller.sessionId, input.ticket === undefined ? [] : standing.reportTicketsOf(input.ticket)))
           if (await standing.keepLateReport(reporting, filed)) return { accepted: false, kept: `Backlog had already given up on this ticket, so your report waits on its page for Brian, ${FILED_AFTER_GIVE_UP}. End your turn.` }
           const report = standing.validateReport(reporting, filed)
           await reports.file(reporting, report)
+          if (followUps !== null && input.ticket !== undefined && followUps.isBatch(input.ticket) && (skipped.length > 0 || (input.left ?? []).length > 0)) await followUps.noteOutcome(input.ticket, skipped, input.left ?? [])
           const carried = standing.carriedInto(reporting)
           if (carried === null || input.ticket === undefined || input.ticket.toUpperCase() === carried.into) return { accepted: true }
           return { accepted: true, on: carried.into, why: `${input.ticket.toUpperCase()} was squashed into ${carried.into}, so Backlog took this as your report on ${carried.into}.` }

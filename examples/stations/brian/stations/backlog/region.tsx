@@ -34,7 +34,7 @@ import { ProjectCellRows } from "./lib/projects/group";
 import { ProjectDesk } from "./project-desk";
 import { ColumnHeaders, Line, PhoneLine, type Keys } from "./line";
 import { countOf, flatten, nodesOf, pageOf } from "./page";
-import { listedWordOf, MODES, projectOfFilterKey, projectWord, RAIL, readAgeWord, STATUS_OF_PLATE, ticketName, type BacklogDrawLike, type DrawnRow } from "./presentation";
+import { followUpQueueWords, listedWordOf, MODES, projectOfFilterKey, projectWord, RAIL, readAgeWord, STATUS_OF_PLATE, ticketName, type BacklogDrawLike, type DrawnRow } from "./presentation";
 import { PLATE_LABEL, PLATES } from "./view-presentation";
 import { bandOfDrop, stepOf, type Banded } from "./priority";
 import { intentOf, writesOfDrop } from "./sorting";
@@ -76,6 +76,13 @@ function NewTicket({ controls, hands }: { readonly controls: Controls; readonly 
 		</span>
 	);
 }
+
+const FollowUpQueueLine = ({ words }: { words: { collecting: string; days: string } }) => (
+	<div data-follow-up-queue="" className="flex flex-col gap-[2px] px-[18px] pt-2 text-note text-muted phone:px-4">
+		<span>{words.collecting}</span>
+		<span className="font-mono text-fact text-faint">{words.days}</span>
+	</div>
+);
 
 const readStandingOf = (ms: number | null): string => (ms === null ? "not read yet" : `read ${readAgeWord(ms)}`);
 
@@ -262,6 +269,7 @@ function BacklogPage({ draw, sessions, dispatch, stage, filtering }: BacklogProp
 					}}
 				>
 					<LeadSlot dispatch={dispatch} stage={stage} sessions={sessions} refKind={LEAD_REF} label={LEAD_NAME} />
+					{draw?.followUps === undefined ? null : <FollowUpQueueLine words={followUpQueueWords(draw.followUps)} />}
 					{refresh.failure === undefined ? null : (
 						<Banner tone="lost" onRetry={() => controls.run("refresh", "refresh", {})}>
 							{refresh.failure}

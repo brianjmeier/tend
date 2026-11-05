@@ -1,5 +1,6 @@
 
 import type { ContextMenuAction, StationPresenter, StationSearchRow, StationSearchSection, StationSearchVerb, IconName } from "tend/kit"
+import type { QueueDraw } from "./follow-up-queue"
 
 import { clockOf, DAYS_FROM_HOURS } from "./lib/text"
 import type { Mode, SwitchName, WornRef } from "./memory"
@@ -42,6 +43,23 @@ export type BacklogDrawLike = {
   readonly restingUntil?: number | null
   readonly leads?: Readonly<Record<string, string>>
   readonly unreadable: string | null
+  readonly followUps?: QueueDraw
+}
+
+const hoursWord = (ms: number): string => {
+  const hours = Math.floor(ms / 3_600_000)
+  return hours < 1 ? "under an hour" : `${hours}h`
+}
+
+/** The follow-up queue in words: the collecting ticket, then what was collected each day. */
+export const followUpQueueWords = (queue: QueueDraw): { collecting: string; days: string } => {
+  const { collecting } = queue
+  const building = queue.started === 0 ? "" : ` · ${queue.started} building`
+  const head = collecting === null
+    ? `Follow-ups: none collecting${building}`
+    : `Follow-ups: ${collecting.title} (${collecting.id}) holds ${collecting.count}, starts at ${Math.min(collecting.startAt, collecting.cap)} or after a quiet day · open ${hoursWord(collecting.openForMs)}, last added ${hoursWord(collecting.quietForMs)} ago${building}`
+  const days = queue.days.map((day) => `${day.day.slice(5)} ${day.collected}`).join(" · ")
+  return { collecting: head, days: queue.days.length === 0 ? "None collected yet" : `Collected per day: ${days} · ${queue.fromBatch} from batch reviews` }
 }
 
 const isRow = (value: unknown): value is DrawnRow => typeof value === "object" && value !== null && typeof (value as Row).id === "string" && typeof (value as Row).plate === "string"

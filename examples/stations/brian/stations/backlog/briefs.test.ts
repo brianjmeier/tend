@@ -1,5 +1,6 @@
 
 import { describe, expect, test } from "bun:test"
+import { FOLLOW_UP_QUEUE } from "./follow-up-queue"
 import { DUE_DATES } from "./due-dates"
 
 import { requestTestKit } from "tend/testing"
@@ -13,7 +14,7 @@ import type { Said } from "./lib/lanes/lane"
 import type { Settings } from "./settings"
 import type { Ticket } from "./sources/contract"
 
-const SETTINGS: Settings = { me: "me", capacity: 5, statePath: "backlog.json", branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product", dueDates: DUE_DATES }
+const SETTINGS: Settings = { me: "me", capacity: 5, statePath: "backlog.json", branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product", dueDates: DUE_DATES, followUpQueue: FOLLOW_UP_QUEUE }
 
 const ticket = (given: Partial<Ticket> & { id: string }): Ticket => ({
   title: `Ticket ${given.id}`, body: "", text: "", url: null, project: null, parent: null, priority: "none", status: "inProgress", state: "In Progress", cycle: null, estimate: null, labels: [], blockedBy: [], sortOrder: 0, assignee: "me", updatedAt: "2026-09-15T09:00:00Z", isGone: false, duplicateOf: null,
@@ -74,7 +75,7 @@ describe("the spec brief", () => {
   })
 
   test("the person's own words are not the station's brief; words somebody else left (the builder's questions) ride at its end; the channel is spelled with one hash however it was set", () => {
-    const brief = specBrief(subject({ id: "THE-1" }, "on", { text: "Prefer the existing queue.", by: "user" }), { ...SETTINGS, productChannel: "#product-eng", dueDates: DUE_DATES })
+    const brief = specBrief(subject({ id: "THE-1" }, "on", { text: "Prefer the existing queue.", by: "user" }), { ...SETTINGS, productChannel: "#product-eng", dueDates: DUE_DATES, followUpQueue: FOLLOW_UP_QUEUE })
     expect(brief).not.toContain("Prefer the existing queue.")
     expect(brief).toContain("#product-eng")
     expect(brief).not.toContain("##product-eng")

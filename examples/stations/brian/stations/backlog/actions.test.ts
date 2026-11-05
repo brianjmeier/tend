@@ -1,5 +1,6 @@
 
 import { describe, expect, test } from "bun:test"
+import { FOLLOW_UP_QUEUE } from "./follow-up-queue"
 import { DUE_DATES } from "./due-dates"
 
 import { comment, create, read, search, split, update, type Caller } from "./actions"
@@ -43,7 +44,7 @@ const standing = async (tickets: Given[], switches: Partial<Record<SwitchName, M
   let sessions = 0
   let file: string | null = null
   const io: StationIo = {
-    settings: { me: ME, capacity: 10, statePath: "backlog.json", branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product", dueDates: DUE_DATES },
+    settings: { me: ME, capacity: 10, statePath: "backlog.json", branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product", dueDates: DUE_DATES, followUpQueue: FOLLOW_UP_QUEUE },
     station: "backlog",
     now: () => now,
     file: { read: async () => file, write: async (_path, text) => { file = text }, exists: async () => true },

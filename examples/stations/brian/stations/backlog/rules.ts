@@ -5,6 +5,8 @@ import { hasCaughtUp, memoryRules, skipOnPress } from "./lib/lanes/lane"
 import { hasGivenUp as hasGivenUpAt, isMutedAt, isRunning } from "./lib/lanes/memory"
 import { rule as laneRule, type Holds as LaneHolds, type Rule as LaneRule } from "./lib/rules-engine/rules"
 import type { Facts, LaneName, Memory, Stamp, Subject } from "./memory"
+import { buildShapeOf } from "./batching"
+import { candidateOf, isCollectable } from "./follow-up-queue"
 import type { Status, Ticket, TicketComment } from "./sources/contract"
 
 export type Holds = LaneHolds<Subject>
@@ -85,6 +87,11 @@ const NOW: readonly Status[] = ["inProgress", "inReview"]
 export const isNow = (status: Status) => NOW.includes(status)
 
 export const { isCaughtUp, isNotMuted, isNotStopping, isNotBusy, hasSession, hasNoOpenQuestion, hasNoDraft, isNotGivenUp, isNotParked, isAllowed } = memoryRules<Subject, LaneName>(stampOf)
+/** A collecting ticket's description is its plan, and a follow-up the queue will collect is built there: neither is specced unless pressed. */
+export const isNotQueued = skipOnPress(rule("isNotQueued", "the follow-up queue builds it", (s) => {
+  const route = buildShapeOf(s.ticket).value
+  return route !== "queue" && !(route === "collect" && isCollectable(candidateOf(s)))
+}))
 export const isAllowedOrBuilding = skipOnPress(rule("isAllowed", "switch off", (s) => s.memory.mode !== "off" || s.buildsOnceSpecced === true))
 
 export const isListed     = rule("isListed",     "gone from the source", (s) => !s.ticket.isGone)

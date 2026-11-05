@@ -7,6 +7,7 @@ import type { WornRef } from "./memory"
 import { projectFiled, projectIndexOfTickets, projectsNamed } from "./lib/projects"
 import type { BacklogDrawLike, DrawnRow } from "./presentation"
 import type { Facets } from "./sources/contract"
+import type { QueueDraw } from "./follow-up-queue"
 import type { Store } from "./store"
 import type { Row } from "./view"
 
@@ -23,6 +24,7 @@ export type DrawWorld = {
   facets: Facets | null
   asks: readonly Ask[]
   leads: ReadonlyMap<string, string>
+  followUps: QueueDraw | null
   now: () => number
 }
 
@@ -52,5 +54,6 @@ export const backlogDrawOf = (standing: Store, world: DrawWorld): BacklogDrawLik
     restingUntil: standing.restingUntil(),
     leads: Object.fromEntries(world.leads),
     unreadable: null,
+    ...(world.followUps === null ? {} : { followUps: world.followUps }),
   }
 }

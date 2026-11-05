@@ -8,6 +8,7 @@ import { earlierRoundWords, needsChangesLine, reviseOrAsk } from "./lib/revision
 import { reviewOf, SPEC_REVIEW_NOUNS } from "./loop"
 import type { Subject } from "./memory"
 import type { Settings } from "./settings"
+import { collectedIdsOf } from "./follow-up-queue"
 
 export const lines = (parts: Array<string | false | null>) => parts.filter((part): part is string => typeof part === "string").join("\n")
 
@@ -143,16 +144,30 @@ export const specReviewBrief = (subject: Subject): string => {
 export const branchOf = (subject: Subject, settings: Settings) => `${settings.branch}/${subject.ticket.id.toLowerCase()}`
 
 /** How a builder holds its ticket: on its own branch and PR, or as one commit in a batch Worker's shared branch and PR. */
-export type BuildShape = "own" | "batch"
+export type BuildShape = "own" | "batch" | "queue"
+
+export const QUEUE_LINES_AT_MOST = 1200
 
 const workLine = (subject: Subject, settings: Settings): Record<BuildShape, string> => ({
   own: `Work on branch \`${branchOf(subject, settings)}\` from the default branch; commit only this ticket's change; test and typecheck the scope you touched. Start with \`git status\`.`,
   batch: `This ticket is one of a batch: give its change its own commit on the batch's branch, ${subject.ticket.id} in the commit's subject; test and typecheck the scope you touched. Start with \`git status\`.`,
+  queue: lines([
+    `This ticket collects follow-ups; build them on the batch's branch, one commit per follow-up, its ticket in the commit's subject, in this order: ${collectedIdsOf(subject.ticket.body).join(", ")}. Test and typecheck the scope each touched. Start with \`git status\`.`,
+    `- Stop adding commits once the branch changes about ${QUEUE_LINES_AT_MOST.toLocaleString("en-US")} lines; leave the rest for the next collecting ticket.`,
+    "- Skip a follow-up that turns out to need a product decision, with a note on it.",
+  ]),
 })
+
+const planLine: Record<BuildShape, string> = {
+  own: "The plan is the ticket's last spec comment: read it with `actions.backlog.read` before anything else.",
+  batch: "The plan is the ticket's last spec comment: read it with `actions.backlog.read` before anything else.",
+  queue: "The plan is the ticket's description: each follow-up with its ask and when it is done. Read the ticket with `actions.backlog.read` before anything else.",
+}
 
 const landingLine = (subject: Subject): Record<BuildShape, string> => ({
   own: BUILD_LANDING,
   batch: `The batch opens one pull request for every ticket in it, as a draft (\`gh pr create --draft\`), naming each ticket; PRs takes it from there and marks it ready, never you. Every report on this ticket names it: \`ticket: "${subject.ticket.id}"\`.`,
+  queue: `The batch opens one pull request for every ticket in it, as a draft (\`gh pr create --draft\`), naming each follow-up; PRs takes it from there and marks it ready, never you. Every report on this ticket names it: \`ticket: "${subject.ticket.id}"\`.`,
 })
 
 const LANDED_LINES: Record<BuildShape, readonly string[]> = {
@@ -164,12 +179,16 @@ const LANDED_LINES: Record<BuildShape, readonly string[]> = {
     "- kind `done` with `summary`, `pr` and `why` once the batch's pull request is open;",
     "- kind `ready` with `summary`, `branch` and `why` when the batch is held — the branch pushed, the pull request not opened;",
   ],
+  queue: [
+    "- kind `done` with `summary`, `pr` and `why` once the batch's pull request is open, and with `skipped` (one `\"THE-1: why it needs a decision\"` each) and `left` (the follow-ups you did not reach): when the pull request merges, Backlog marks the rest Done, reopens each skipped one for Brian, and collects each left one into the next collecting ticket;",
+    "- kind `ready` with `summary`, `branch` and `why` when the batch is held — the branch pushed, the pull request not opened;",
+  ],
 }
 
 const buildBriefOf = (subject: Subject, settings: Settings, body: string, instruction: string | null, shape: BuildShape) => lines([
   `Build ticket ${subject.ticket.id}: ${subject.ticket.title}.`,
   body.length > 0 && `\n${body}\n`,
-  "The plan is the ticket's last spec comment: read it with `actions.backlog.read` before anything else. When the scope is not pinned, file `actions.backlog.report` with kind `unclear` and concrete `questions` — the ticket goes back to Spec with them — and end your turn; do not guess. For a small thing, ask instead:",
+  `${planLine[shape]} When the scope is not pinned, file \`actions.backlog.report\` with kind \`unclear\` and concrete \`questions\` — the ticket goes back to Spec with them — and end your turn; do not guess. For a small thing, ask instead:`,
   `- \`sessions_ask\` when only a person can decide, or \`actions.backlog.ask\` with \`${aboutOf(subject)}\` and \`to: {kind: "ticket", id: "${subject.ticket.id}"}\` for the reporter; end your turn and the answer reaches you as mail.`,
   workLine(subject, settings)[shape],
   LANDING_JUDGMENT,

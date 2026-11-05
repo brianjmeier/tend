@@ -62,7 +62,38 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   rather than forgetting uncertain effects.
 - **settings.ts** — `BACKLOG_*` with defaults: `me`, capacity, the state
   path (`backlog/backlog.json`), the builders' branch prefix and repository,
-  the team, `BACKLOG_PRODUCT_CHANNEL`.
+  the team, `BACKLOG_PRODUCT_CHANNEL`, and `followUpQueue` (below).
+- **follow-up-queue.ts** — follow-ups collect on one ticket and build
+  together. Backlog keeps exactly one open collecting ticket, "Follow-ups
+  batch <n>", Brian's, labelled `follow-up-batch`, in
+  `backlog.follow-up-queue.json` beside `backlog.json` (it survives a reload).
+  The first one opens when the first follow-up arrives.
+  - Collect: each pass, every listed follow-up (`[Follow-up from` title or
+    `follow-up` label; `batching.ts` routes it `collect`) that is opened and
+    not started, has no proposal waiting and holds no "Decisions for Brian"
+    is appended to the collecting ticket's description (its id, title, ask
+    and Done when) and closed as its Duplicate with a comment naming it.
+    Keyed by ticket id, so collecting it again does nothing. A pass collects
+    at most `cap`, so the first passes fold the open backlog a ticket's worth
+    at a time, oldest ticket number first. A follow-up
+    filed through file-and-spec to build is filed instead, and collected.
+  - Triggers (`followUpQueue`; `BACKLOG_FOLLOW_UPS_START_AT`, default 10;
+    `BACKLOG_FOLLOW_UPS_QUIET_HOURS`, default 24; `BACKLOG_FOLLOW_UPS_CAP`,
+    default 30): the ticket starts once it holds `startAt`, or holds any and
+    none was added for `quietHours`. It never holds more than `cap`; when it
+    is full the next follow-up opens the next collecting ticket.
+  - Start: the ticket joins the current cycle and is started like a press
+    of Start, without asking: `batching.ts` gives a collecting ticket the
+    `queue` shape, the batch path (one Worker, one PR), briefed with one
+    commit per follow-up, to stop near 1,200 changed lines, and to skip a
+    follow-up that needs a product decision. Its `done` report names
+    `skipped` ("THE-1: why") and `left`.
+  - Done: once the collecting ticket is Done, its follow-ups are marked
+    Done, but a skipped one reopens with a "Decisions for Brian" comment and
+    stays its own ticket, and a left one reopens and joins the next
+    collecting ticket.
+  - The page shows the collecting ticket, its count and age, the follow-ups
+    collected per day and how many came from a batch's own review.
 - **briefs.ts** — what a spec worker and a builder are told (on a ticket of a
   project, `projectPeerGuidance` from `lib/projects` too: its peers, how to
   tell one, a ticket note, the R16 fence): the verbs by

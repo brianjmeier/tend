@@ -7,12 +7,12 @@ import { quietly } from "./lib/errors"
 import type { SessionAsks } from "./asks"
 import type { Ask } from "./lib/asks"
 import { branchOf, buildBrief, specBrief, specReviewBrief } from "./briefs"
-import { batchOf, buildShapeOf } from "./batching"
+import { batchOf, buildShapeOf, shapeOf } from "./batching"
 import { closingOf, type Closing } from "./closing"
 import { reportRefusalOf } from "./report"
 import { decisionOf, isRevisionDue, isSimpleTicket, nextRoundOf, reviewOf } from "./loop"
 import { proposalOf, type Kept, type LaneName, type Outcome, type Proposal, type Report, type Session, type Spec, type SpecReview, type Subject, type SwitchName, type WornRef } from "./memory"
-import { hasNoBuilder, hasNoDraft, hasNoOpenQuestion, hasSession, isAllowedOrBuilding, isCaughtUp, isGone, isInNow, isListed, isMine, isNotBusy, isNotGivenUp, isNotParked, isNotStopping, isNotMuted, isUnblocked, specCommentOf, stampOf, stampWithComment } from "./rules"
+import { isNotQueued, hasNoBuilder, hasNoDraft, hasNoOpenQuestion, hasSession, isAllowedOrBuilding, isCaughtUp, isGone, isInNow, isListed, isMine, isNotBusy, isNotGivenUp, isNotParked, isNotStopping, isNotMuted, isUnblocked, specCommentOf, stampOf, stampWithComment } from "./rules"
 import type { Settings } from "./settings"
 import type { Filter, TicketSource } from "./sources/contract"
 import type { Stacks } from "./stacks"
@@ -71,7 +71,7 @@ const assignmentIdOf = (execution: Execution): string => {
 
 const delegateBuilder: Lane["work"] = async (subject, io, _handoff, execution) => {
   const assignmentId = assignmentIdOf(execution)
-  const shape = buildShapeOf(subject.ticket).value
+  const shape = shapeOf(buildShapeOf(subject.ticket).value)
   const { goal, instruction } = buildBrief(subject, io.settings, shape)
   const opened = withChangeOpening(goal, subject.memory.parked?.lane === "start" ? subject.memory.parked : null, stampOf(subject))
   const session = await io.builders.delegate({ ticket: subject.ticket.id, goal: opened, instruction, refs: refsOf(subject, io), assignmentId, batch: batchOf(subject.ticket, shape) })
@@ -88,7 +88,7 @@ export const specLane: Lane = {
   needsWorker: true,
   rebrief: null,
   hears: [],
-  rules: [isCaughtUp, isListed, ...unclaimed, isNotParked("spec"), isNotGivenUp, isAllowedOrBuilding],
+  rules: [isCaughtUp, isListed, ...unclaimed, isNotParked("spec"), isNotGivenUp, isAllowedOrBuilding, isNotQueued],
   work: (subject, io, handoff, execution) => startWorker(subject, "spec", io, { brief: specBrief(subject, io.settings), instruction: subject.memory.instruction, stamp: stampOf(subject), branch: branchOf(subject, io.settings), handoff, refs: refsOf(subject, io) }),
 }
 

@@ -442,6 +442,28 @@ describe("what a write costs and carries", () => {
     expect(world.logged).toEqual([])
   })
 
+  test("a new ticket with labels carries the team's label ids, a label Linear lacks created once", async () => {
+    const world = linear({
+      BacklogLabels: (variables) => ({ data: { issueLabels: { nodes: JSON.stringify(variables).includes("follow-up-batch") ? [] : [{ id: "label-known" }] } } }),
+      BacklogLabel: () => ({ data: { issueLabelCreate: { success: true, issueLabel: { id: "label-new" } } } }),
+    })
+    await world.source.create({ title: "Follow-ups batch 1", body: "", labels: ["follow-up-batch", "Known"] })
+    expect(world.last("BacklogCreate")).toMatchObject({ input: { labelIds: ["label-new", "label-known"] } })
+    await world.source.create({ title: "Follow-ups batch 2", body: "", labels: ["follow-up-batch"] })
+    expect(world.calls.filter((call) => call.op === "BacklogLabel")).toHaveLength(1)
+  })
+
+  test("closing a ticket as a duplicate relates it as Linear's duplicate and moves it to the team's Duplicate state", async () => {
+    const world = linear()
+    await world.source.list(DEFAULT_FILTER)
+    const before = world.calls.length
+    await world.source.update("THE-1", { duplicate: "THE-2" })
+    expect(world.calls.slice(before).map((call) => call.op)).toEqual(["BacklogRelate", "BacklogUpdate"])
+    expect(world.last("BacklogRelate")).toEqual({ input: { issueId: "issue-1", relatedIssueId: "issue-2", type: "duplicate" } })
+    const duplicateState = (team as unknown as { data: { team: { states: { nodes: { id: string; type: string }[] } } } }).data.team.states.nodes.find((state) => state.type === "duplicate")!.id
+    expect(world.last("BacklogUpdate")).toEqual({ id: "issue-1", input: { stateId: duplicateState } })
+  })
+
   test("a relation Linear refuses leaves the new ticket standing and says so on the station's error line", async () => {
     const world = linear({ BacklogRelate: () => ({ errors: [{ message: "relation not allowed" }] }) })
     await world.source.list(DEFAULT_FILTER)

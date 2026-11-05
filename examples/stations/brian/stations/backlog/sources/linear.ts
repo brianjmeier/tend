@@ -96,6 +96,14 @@ export const RELATE_MUTATION = `mutation BacklogRelate($input: IssueRelationCrea
   issueRelationCreate(input: $input) { success }
 }`
 
+export const LABELS_QUERY = `query BacklogLabels($filter: IssueLabelFilter!) {
+  issueLabels(filter: $filter, first: 1) { nodes { id } }
+}`
+
+export const LABEL_MUTATION = `mutation BacklogLabel($input: IssueLabelCreateInput!) {
+  issueLabelCreate(input: $input) { success issueLabel { id } }
+}`
+
 export const FOLLOWUP_ASK = "and asked for this beyond the PR:"
 
 export const FOLLOWUPS_QUERY = `query BacklogFollowups($filter: IssueFilter!, $after: String) {
@@ -417,6 +425,7 @@ const refusalOf = (errors: unknown[]): Error =>
   errors.length > 0 && errors.every(isNotFound) ? new TicketNotFound(`Linear refused: ${messageOf(errors)}`) : new Error(`Linear refused: ${messageOf(errors)}`)
 
 const RELATED = "related"
+const DUPLICATE = "duplicate"
 
 const relatedOf = (node: Node): string[] => [
   ...nodesOf(node.relations).flatMap((relation) => (isRecord(relation) && relation.type === RELATED && isRecord(relation.relatedIssue) && typeof relation.relatedIssue.identifier === "string" ? [relation.relatedIssue.identifier] : [])),
@@ -551,8 +560,24 @@ export const linearSource = ({ runner, team, now, log }: LinearOptions): LinearS
 
   const assigneeIdOf = (assignee: string | null | undefined, viewer: string): string | null | undefined => (assignee === "me" ? viewer : assignee)
 
+  const labelIds = new Map<string, string>()
+  const labelIdOf = async (name: string, teamId: string): Promise<string> => {
+    const known = labelIds.get(name.toLowerCase())
+    if (known !== undefined) return known
+    const found = nodesOf((await api(LABELS_QUERY, { filter: { name: { eqIgnoreCase: name }, or: [{ team: { id: { eq: teamId } } }, { team: { null: true } }] } })).issueLabels)[0]
+    const id = isRecord(found) && boundedLine(found.id, 64) ? found.id : await createdLabel(name, teamId)
+    labelIds.set(name.toLowerCase(), id)
+    return id
+  }
+  const createdLabel = async (name: string, teamId: string): Promise<string> => {
+    const data = await api(LABEL_MUTATION, { input: { name, teamId } })
+    const created = isRecord(data.issueLabelCreate) && data.issueLabelCreate.success === true && isRecord(data.issueLabelCreate.issueLabel) ? data.issueLabelCreate.issueLabel : invalid()
+    return boundedLine(created.id, 64) ? created.id : invalid()
+  }
+
   const create = async (draft: Draft): Promise<string> => {
     const { id: teamId, viewer } = await teamFacts()
+    const labels = draft.labels ?? []
     const input = {
       teamId,
       title: draft.title,
@@ -560,6 +585,7 @@ export const linearSource = ({ runner, team, now, log }: LinearOptions): LinearS
       assigneeId: viewer,
       ...opt("parentId", await parentIdOf(draft.parent)),
       ...opt("priority", draft.priority === undefined ? undefined : numberOfPriority(draft.priority)),
+      ...(labels.length === 0 ? {} : { labelIds: await Promise.all(labels.map((label) => labelIdOf(label, teamId))) }),
     }
     const data = await api(CREATE_MUTATION, { input })
     const issue = isRecord(data.issueCreate) && isRecord(data.issueCreate.issue) ? data.issueCreate.issue : invalid()
@@ -572,10 +598,11 @@ export const linearSource = ({ runner, team, now, log }: LinearOptions): LinearS
     return issue.identifier
   }
 
-  const relate = async (id: string, related: string): Promise<void> => {
-    const data = await api(RELATE_MUTATION, { input: { issueId: await uuidOf(id), relatedIssueId: await uuidOf(related), type: RELATED } })
+  const relateAs = async (type: string, id: string, related: string): Promise<void> => {
+    const data = await api(RELATE_MUTATION, { input: { issueId: await uuidOf(id), relatedIssueId: await uuidOf(related), type } })
     if (!isRecord(data.issueRelationCreate) || data.issueRelationCreate.success !== true) return invalid()
   }
+  const relate = (id: string, related: string): Promise<void> => relateAs(RELATED, id, related)
 
   const followupFilings = async (): Promise<FollowupFiling[]> => {
     const found: FollowupFiling[] = []
@@ -616,8 +643,17 @@ export const linearSource = ({ runner, team, now, log }: LinearOptions): LinearS
     }
   }
 
-  const update = async (id: string, patch: Patch): Promise<void> => {
-    const input = await inputOf(patch)
+  const duplicateStateOf = async (): Promise<TeamState> => {
+    const { states } = await teamFacts()
+    const found = states.find((state) => state.type === DUPLICATE) ?? states.find((state) => state.name.toLowerCase() === DUPLICATE)
+    if (found === undefined) throw new Error(`${team} has no Duplicate state to close a ticket as a duplicate in.`)
+    return found
+  }
+
+  const update = async (id: string, given: Patch): Promise<void> => {
+    const { duplicate, ...patch } = given
+    if (duplicate !== undefined) await relateAs(DUPLICATE, id, duplicate)
+    const input = { ...(await inputOf(patch)), ...(duplicate === undefined ? {} : { stateId: (await duplicateStateOf()).id }) }
     const data = await api(UPDATE_MUTATION, { id: await uuidOf(id), input })
     if (!isRecord(data.issueUpdate) || data.issueUpdate.success !== true) return invalid()
   }

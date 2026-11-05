@@ -44,6 +44,6 @@ describe("a worker's report", () => {
 
   test("the schema the tool is served names the eight kinds and every field a kind needs", () => {
     expect([...reportInput.kind.enum]).toEqual(["spec", "done", "ready", "nothing", "failed", "blocked", "unclear", "reviewed"])
-    expect(Object.keys(reportInput)).toEqual(["kind", "body", "land", "why", "summary", "pr", "branch", "reason", "waitsOn", "questions", "verdict", "findings", "ticket"])
+    expect(Object.keys(reportInput)).toEqual(["kind", "body", "land", "why", "summary", "pr", "branch", "reason", "waitsOn", "questions", "verdict", "findings", "ticket", "skipped", "left"])
   })
 })

@@ -28,6 +28,8 @@ export const reportInput = {
   verdict: { type: "string", optional: true, description: "reviewed: approved when a builder could start from the spec as it stands, changes when it needs work." },
   findings: { type: "array", items: "string", optional: true, description: "reviewed: what a builder would find unclear, wrong or missing, one each; at least one with changes." },
   ticket: { type: "string", optional: true, description: "The ticket this report is on, when you work a batch of tickets: THE-4335." },
+  skipped: { type: "array", items: "string", optional: true, description: "done on a collecting ticket: each follow-up you skipped because it needs a product decision, as \"THE-7122: why\"." },
+  left: { type: "array", items: "string", optional: true, description: "done on a collecting ticket: the follow-ups you did not reach, for the next collecting ticket." },
 } as const
 
 export type ReportInput = {
@@ -44,6 +46,8 @@ export type ReportInput = {
   verdict?: string
   findings?: string[]
   ticket?: string
+  skipped?: string[]
+  left?: string[]
 }
 
 const required = (value: string | undefined, field: string): string => {

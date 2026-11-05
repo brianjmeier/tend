@@ -1,5 +1,6 @@
 
 import { describe, expect, test } from "bun:test"
+import { FOLLOW_UP_QUEUE } from "./follow-up-queue"
 import { DUE_DATES } from "./due-dates"
 
 import { read } from "./actions"
@@ -19,6 +20,7 @@ import { buildsOf } from "./builds"
 import { owedSpecsOf } from "./owed-specs"
 import { filedAsTicketsOf } from "./filed-as"
 import { hoverVerbsOf } from "./verbs"
+import { descriptionOf, FOLLOW_UP_BATCH_LABEL } from "./follow-up-queue"
 
 const PROJECTS = [{ id: "p-notifications", name: "Notifications" }]
 
@@ -82,7 +84,7 @@ const standing = async (tickets: (Given & { hoursAgo?: number })[], switches: Pa
   const merged = new Set<number>()
   const workerOfHandle = new Map<string, string>()
   const io: StationIo = {
-    settings: { me: ME, capacity: 10, statePath: "backlog.json", branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product", dueDates: DUE_DATES },
+    settings: { me: ME, capacity: 10, statePath: "backlog.json", branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product", dueDates: DUE_DATES, followUpQueue: FOLLOW_UP_QUEUE },
     station: "backlog",
     now: () => now,
     file: { read: async () => file, write: async (_path, text) => { file = text }, exists: async () => true },
@@ -352,7 +354,7 @@ describe("what a row says", () => {
     expect(tend.row("THE-1").ageHours).toBeCloseTo(30, 1)
   })
 
-  test("a small ticket — a follow-up, or estimated 1 or not at all — asks Workers to queue it to a batch on its project, briefed as one commit of the batch; a larger ticket still gets its own builder", async () => {
+  test("a small ticket — estimated 1 or not at all — asks Workers to queue it to a batch on its project, briefed as one commit of the batch; a follow-up started by hand and a larger ticket get their own builder", async () => {
     const askFor = async (given: Given) => {
       const tend = await standing([{ ...given, status: "inProgress" }], { starting: "on" })
       await specced(tend, given.id)
@@ -364,9 +366,24 @@ describe("what a row says", () => {
     const one = await askFor({ id: "THE-3", estimate: 1 })
     const larger = await askFor({ id: "THE-4", estimate: 2 })
     const labelled = await askFor({ id: "THE-5", estimate: 2, labels: ["Follow-up"] })
-    expect([followUp, unestimated, one, larger, labelled].map((ask) => ask.batch)).toEqual([{ project: "no project" }, { project: "no project" }, { project: "no project" }, null, { project: "no project" }])
-    expect(followUp.goal).toContain('Every report on this ticket names it: `ticket: "THE-1"`')
+    expect([followUp, unestimated, one, larger, labelled].map((ask) => ask.batch)).toEqual([null, { project: "no project" }, { project: "no project" }, null, null])
+    expect(unestimated.goal).toContain('Every report on this ticket names it: `ticket: "THE-2"`')
     expect(larger.goal).toContain("brian/the-4")
+  })
+
+  test("a collecting ticket started by the queue, unspecced and in Backlog, goes to a batch Worker briefed with one commit per follow-up in its description", async () => {
+    const body = descriptionOf([
+      { id: "THE-101", title: "[Follow-up from THE-1] Trim", ask: "Trim it.", doneWhen: "It is trimmed.", at: NOW, fromBatch: false },
+      { id: "THE-102", title: "[Follow-up from THE-1] Rename", ask: "Rename it.", doneWhen: null, at: NOW, fromBatch: false },
+    ])
+    const tend = await standing([{ id: "THE-9001", title: "Follow-ups batch 1", body, labels: [FOLLOW_UP_BATCH_LABEL], estimate: null }])
+    await tend.store.actions.start("THE-9001")
+    await tend.tick()
+    const ask = delegated(tend)[0]!
+    expect(ask.batch).toEqual({ project: "no project" })
+    expect(ask.goal).toContain("one commit per follow-up, its ticket in the commit's subject, in this order: THE-101, THE-102")
+    expect(ask.goal).toContain("about 1,200 lines")
+    expect(ask.goal).toContain("Skip a follow-up that turns out to need a product decision")
   })
 
   test("a ticket whose builder landed its build reads Built with the pull request and the builder's reason, In review or not, while the ticket stands as it was; changed, an In review ticket reads In review, the builder still on the crew", async () => {
