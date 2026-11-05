@@ -99,7 +99,7 @@ export type Io = LaneIo<Report> & {
   }
   /** Pushes the commit a held fix prepared, from the fixer's own clone. */
   git: {
-    pushPrepared: (prepared: Prepared) => Promise<void>
+    pushPrepared: (prepared: Omit<Prepared, "remote">) => Promise<void>
     /** Squashes the PR's own commits to one carrying its title and body, rebases that onto its base in the station's own clone and force-pushes it. */
     squash: (number: number, target: Omit<SquashTarget, "body">) => Promise<Squashed>
   }

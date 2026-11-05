@@ -172,7 +172,7 @@ export type Happened =
 	| { kind: "started"; pr: number; session: string; checkout: string; goal: string; model?: string; thinkingLevel?: string }
 	| { kind: "replied"; pr: number; replies: ReplyItem[] }
 	| { kind: "cloned"; pr: number }
-	| { kind: "gitPushed"; checkout: string; local: string; branch: string; remoteHead: string }
+	| { kind: "gitPushed"; checkout: string; local: string; branch: string; remoteHead: string; rebases: boolean }
 	| { kind: "spoken"; session: string; words: string; from: "station" | "user" | "agent" }
 	| { kind: "woken"; session: string }
 	| { kind: "restored"; session: string }

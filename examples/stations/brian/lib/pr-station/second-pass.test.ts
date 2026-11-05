@@ -53,7 +53,7 @@ describe("the first line commits; a fresh second pass reads it in the same clone
 		await tend.reports.secondPass("sess-2", { pr: 1, head: PREPARED_HEAD, land: true });
 		tend.worker("sess-2", "resting");
 		await tend.tick();
-		expect(pushed(tend)).toEqual([expect.objectContaining({ local: PREPARED_HEAD, remoteHead: headOf(1) })]);
+		expect(pushed(tend)).toEqual([expect.objectContaining({ local: PREPARED_HEAD, remoteHead: headOf(1), rebases: false })]);
 		tend.github(1, { ci: "running", failingChecks: [] });
 		await tend.tick();
 		await tend.tick();

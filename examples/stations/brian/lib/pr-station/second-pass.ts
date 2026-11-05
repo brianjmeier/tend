@@ -45,7 +45,7 @@ const handoffWords = (handoff: SecondPassHandoff): string => handoff.kind === "c
   ? `The first line committed ${short(handoff.head)}: ${handoff.summary}`
   : lines([`The first line stopped before it was done. What it tried: ${handoff.tried}`, `Why it stopped: ${handoff.why}`])
 
-const isRebaseRound = (pr: PullRequest) => isRebaseOnlyDraft(pr) || pr.gh.promoteFrom !== null
+export const isRebaseRound = (pr: PullRequest) => isRebaseOnlyDraft(pr) || pr.gh.promoteFrom !== null
 
 const SECOND_PASS_LANDING = "Landing here is the station pushing the commit you file: file `second-pass` with `land: true`. Holding is filing it with `land: false` and `heldFor`: the commit waits for a person to read it and press Push, and the station pushes it then. Do not push yourself in either case."
 

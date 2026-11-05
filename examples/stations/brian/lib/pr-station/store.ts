@@ -15,7 +15,7 @@ import { chainOf, ruleLinesOf, type Predecessor } from "../merge-rules"
 import { COMMIT_SHA, factsOf, IN_HOURS, LIST_QUERY, mergedFactsOf, NESTED_QUERY, NO_REVIEW_BOT_NUDGE, pullAlias, pullsQueryOf, reviewBotLoginOf, short, standaloneCommentsOf, type Who, type BackwardPage, type ForwardPage, type GitHubFacts, type Head, type ListedPull, type MergeMethod, type PullNode, type ReviewHours } from "./facts"
 import { createWorkingHours, type WorkingHours } from "../working-hours"
 import { guidedBrief, reviewForAuthor } from "./briefs"
-import { ALL_LANES, readSecondPasses, SECOND_PASS_WHY, secondPassPath, secondPassText } from "./second-pass"
+import { ALL_LANES, isRebaseRound, readSecondPasses, SECOND_PASS_WHY, secondPassPath, secondPassText } from "./second-pass"
 import { AGENT, noteMarker, postOnce as postNoteOnce, retireUnlessGone, draftedReviewOutcomeOf, postReview, ejectionEventOfRun, fixLane, readied, flakeTicketOf, followupTicketsOf, heldComment, giveUpComment, postedReviewOutcomeOf, postingOf, reviewBodyOf, reviewEffectOf, routeOf, settle, stackOrder, type LaneReport, startReviewer, startWorker, type HandedFindings, type HandoffSent, type Io, type LaneWorld } from "./lanes"
 import type { PrSide, SideName } from "./side"
 import { siblingStatePath } from "../prs-state-path"
@@ -1647,7 +1647,7 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
     const session = pr.memory.sessions.fix
     if (prepared === undefined || session === undefined || prepared.sessionId !== session.id || prepared.held !== pr.gh.head) return NOTHING_PREPARED
     try {
-      await io.git.pushPrepared({ checkout: session.checkout, local: prepared.local, branch: pr.gh.headRef, remoteHead: pr.gh.head })
+      await io.git.pushPrepared({ checkout: session.checkout, local: prepared.local, branch: pr.gh.headRef, remoteHead: pr.gh.head, rebases: isRebaseRound(pr) })
     } catch (error) {
       return messageOf(error)
     }

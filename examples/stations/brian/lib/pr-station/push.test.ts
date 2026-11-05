@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { pushPrepared } from "./push";
+import { pushPrepared, type Prepared } from "./push";
 
 let scratch = "";
 beforeEach(async () => { scratch = await realpath(await mkdtemp(join(tmpdir(), "tend-prs-push-"))); });
@@ -17,6 +17,7 @@ const run = async (argv: readonly string[]): Promise<string> => {
 	return stdout;
 };
 const git = (cwd: string, ...args: string[]) => run(["git", "-C", cwd, ...args]);
+const exists = (path: string) => stat(path).then(() => true, () => false);
 
 const world = async () => {
 	const seed = join(scratch, "seed");
@@ -34,19 +35,20 @@ const world = async () => {
 	await git(clone, "commit", "-q", "-am", "two");
 	const local = (await git(clone, "rev-parse", "HEAD")).trim();
 	const branchOnOrigin = async () => (await git(origin, "rev-parse", "refs/heads/brian/the-1")).trim();
-	return { clone, origin, remoteHead, local, branchOnOrigin };
+	const prepared = (over: Partial<Prepared> = {}): Prepared => ({ checkout: clone, local, branch: "brian/the-1", remoteHead, remote: origin, rebases: false, ...over });
+	return { clone, origin, remoteHead, local, branchOnOrigin, prepared };
 };
 
 test("the prepared commit is pushed from the fixer's clone onto its branch", async () => {
 	const w = await world();
-	await pushPrepared(run, { checkout: w.clone, local: w.local, branch: "brian/the-1", remoteHead: w.remoteHead });
+	await pushPrepared(run, w.prepared());
 	expect(await w.branchOnOrigin()).toBe(w.local);
 });
 
 test("a clone with uncommitted changes is refused, and nothing is pushed", async () => {
 	const w = await world();
 	await writeFile(join(w.clone, "a.ts"), "three\n");
-	await expect(pushPrepared(run, { checkout: w.clone, local: w.local, branch: "brian/the-1", remoteHead: w.remoteHead })).rejects.toThrow("uncommitted changes");
+	await expect(pushPrepared(run, w.prepared())).rejects.toThrow("uncommitted changes");
 	expect(await w.branchOnOrigin()).toBe(w.remoteHead);
 });
 
@@ -54,7 +56,7 @@ test("a clone no longer at the prepared commit is refused, and nothing is pushed
 	const w = await world();
 	await writeFile(join(w.clone, "a.ts"), "three\n");
 	await git(w.clone, "commit", "-q", "-am", "three");
-	await expect(pushPrepared(run, { checkout: w.clone, local: w.local, branch: "brian/the-1", remoteHead: w.remoteHead })).rejects.toThrow("no longer at the prepared commit");
+	await expect(pushPrepared(run, w.prepared())).rejects.toThrow("no longer at the prepared commit");
 	expect(await w.branchOnOrigin()).toBe(w.remoteHead);
 });
 
@@ -67,6 +69,43 @@ test("a branch that moved on GitHub since the hold is refused by the lease, and 
 	await git(other, "commit", "-q", "-m", "theirs");
 	await git(other, "push", "-q", "origin", "brian/the-1");
 	const moved = (await git(other, "rev-parse", "HEAD")).trim();
-	await expect(pushPrepared(run, { checkout: w.clone, local: w.local, branch: "brian/the-1", remoteHead: w.remoteHead })).rejects.toThrow();
+	await expect(pushPrepared(run, w.prepared())).rejects.toThrow();
 	expect(await w.branchOnOrigin()).toBe(moved);
+});
+
+test("the clone's own hooks, fsmonitor and push URL do not run or redirect the station's push", async () => {
+	const w = await world();
+	const ran = join(scratch, "ran");
+	const decoy = join(scratch, "decoy.git");
+	await run(["git", "init", "-q", "--bare", decoy]);
+	const script = async (path: string, marker: string) => {
+		await writeFile(path, `#!/bin/sh\ntouch "${join(ran, marker)}"\nexit 0\n`);
+		await chmod(path, 0o755);
+	};
+	await mkdir(ran);
+	await script(join(w.clone, ".git", "hooks", "pre-push"), "pre-push");
+	await script(join(w.clone, ".git", "hooks", "reference-transaction"), "reference-transaction");
+	await mkdir(join(scratch, "hooks"));
+	await script(join(scratch, "hooks", "pre-push"), "hooks-path");
+	await script(join(scratch, "fsmonitor"), "fsmonitor");
+	await git(w.clone, "config", "core.fsmonitor", join(scratch, "fsmonitor"));
+	await git(w.clone, "config", "core.hooksPath", join(scratch, "hooks"));
+	await git(w.clone, "config", "remote.origin.pushurl", decoy);
+	await pushPrepared(run, w.prepared());
+	expect(await w.branchOnOrigin()).toBe(w.local);
+	for (const marker of ["pre-push", "reference-transaction", "hooks-path", "fsmonitor"]) expect({ marker, ran: await exists(join(ran, marker)) }).toEqual({ marker, ran: false });
+	expect((await git(decoy, "for-each-ref")).trim()).toBe("");
+});
+
+test("outside a rebase, a commit that does not build on the branch's head is refused; in a rebase it is pushed", async () => {
+	const w = await world();
+	await git(w.clone, "checkout", "-q", "--orphan", "elsewhere");
+	await writeFile(join(w.clone, "a.ts"), "unrelated\n");
+	await git(w.clone, "add", ".");
+	await git(w.clone, "commit", "-q", "-m", "unrelated");
+	const unrelated = (await git(w.clone, "rev-parse", "HEAD")).trim();
+	await expect(pushPrepared(run, w.prepared({ local: unrelated }))).rejects.toThrow("does not build on");
+	expect(await w.branchOnOrigin()).toBe(w.remoteHead);
+	await pushPrepared(run, w.prepared({ local: unrelated, rebases: true }));
+	expect(await w.branchOnOrigin()).toBe(unrelated);
 });

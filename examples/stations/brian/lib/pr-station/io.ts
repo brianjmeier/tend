@@ -418,7 +418,7 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 			requestReview: async (number, reviewers) => { await gh(current(), ["api", "-X", "POST", `repos/${repository}/pulls/${number}/requested_reviewers`, ...reviewers.flatMap((reviewer) => (reviewer.includes("/") ? ["-f", `team_reviewers[]=${reviewer.split("/")[1]}`] : ["-f", `reviewers[]=${reviewer}`]))]); },
 		},
 		git: {
-			pushPrepared: (prepared) => pushPrepared((argv) => runChecked(world.githubRunnerOf(current()), [...argv], { source: "prs.push" }), prepared),
+			pushPrepared: (prepared) => pushPrepared((argv) => runChecked(world.githubRunnerOf(current()), [...argv], { source: "prs.push" }), { ...prepared, remote: `https://github.com/${repository}.git` }),
 			squash: (number, target) => {
 				const options = { source: "prs.squash", timeoutMs: SQUASH_TIMEOUT_MS, signal: current().ctx.signal };
 				const runs = {
