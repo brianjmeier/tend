@@ -81,6 +81,7 @@ pub fn Show(view: View) -> Element {
         View::Opens(entry) => rsx! { opens::ShowOpens { entry } },
         View::Page(entry) => rsx! { page::ShowPage { entry } },
         View::Word(entry) => rsx! { code_tendy::ShowWord { entry } },
+        View::Placed(_) => rsx! { div { "data-view": "placed", hidden: true } },
         View::Unknown(value) => rsx! { unknown::ShowUnknown { value } },
     }
 }

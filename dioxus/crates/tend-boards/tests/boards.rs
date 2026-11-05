@@ -478,3 +478,117 @@ async fn a_code_tendy_standing_in_the_garden_draws_what_its_template_leaves_it_a
     assert_eq!(standing, [Standing { tendy: larder().id, name: "Larder".to_owned(), regions: vec![region("state"), region("buttons"), region("decisions")] }]);
     assert!(matches!(saved, Answer::Done(_)), "{saved:?}");
 }
+
+fn component(name: &str) -> tend_wire::next::ComponentId {
+    tend_wire::next::ComponentId::parse(name).unwrap()
+}
+
+impl Bench {
+    /// Saves `source` as the component `name` from a fresh agent's card.
+    async fn saved_component(&self, name: &str, source: Source, here: &[Standing]) {
+        let s = self.agent().await;
+        self.boards.fill(&s, &region("card"), note("drawn")).await;
+        let saved = self.boards.save_component(&s, &billing(), &region("card"), name, Some(source), here).await;
+        assert!(matches!(saved, Answer::Done(_)), "{saved:?}");
+    }
+}
+
+// traces: D21 keep "A Tendy places a saved component on a region of its own board"
+#[tokio::test]
+async fn a_component_placed_on_an_agents_board_keeps_its_live_source_and_only_one_its_garden_and_board_may_show() {
+    let bench = Bench::new().await;
+    bench.saved_component("Leases", pulls(), &bench.here()).await;
+    bench.saved_component("Plan rows", Source::PlanGrid, &bench.here()).await;
+    let s = bench.agent().await;
+    let place = async |at: &str, name: &str, here: &[Standing]| bench.boards.place(&s, &region(at), &component(name), here).await;
+
+    let placed = place("card", "leases", &bench.here()).await;
+    let unknown = place("card", "lease", &bench.here()).await;
+    let chat = place("chat", "leases", &bench.here()).await;
+    let plan = place("card", "plan-rows", &bench.here()).await;
+    let elsewhere = place("card", "leases", &[]).await;
+    let drawn =
+        bench.boards.fill(&s, &region("card"), Fill::View(View::Placed(tend_wire::next::Placed { component: component("x"), source: Source::Safety }))).await;
+
+    assert!(matches!(placed, Answer::Done(_)), "{placed:?}");
+    assert!(matches!(kind(&unknown), RefusalKind::Unknown { closest } if closest.first().map(String::as_str) == Some("leases")), "{unknown:?}");
+    assert_eq!(kind(&chat), RefusalKind::Invalid, "the chat is the template's: {chat:?}");
+    assert_eq!(kind(&plan), RefusalKind::Invalid, "a garden's plan shows nothing on an agent's board: {plan:?}");
+    assert_eq!(kind(&elsewhere), RefusalKind::Denied, "a code Tendy not standing in the garden is out of scope: {elsewhere:?}");
+    assert_eq!(kind(&drawn), RefusalKind::Invalid, "only place puts a component on a board: {drawn:?}");
+    let board = bench.boards.read(&Subject::Agent(s.clone()));
+    let shown: Vec<_> = board.drawn.iter().map(|drawn| (drawn.region.as_str(), drawn.view.clone())).collect();
+    assert_eq!(shown, [("card", View::Placed(tend_wire::next::Placed { component: component("leases"), source: pulls() }))]);
+}
+
+// traces: D21 keep "A Tendy places a saved component on a region of its own board"
+#[tokio::test]
+async fn homes_tendy_places_a_code_tendys_region_on_its_standup_and_nothing_only_an_agents_board_shows() {
+    let bench = Bench::new().await;
+    let s = bench.at_home().await;
+    let home = tend_wire::next::HOME;
+    let stock = Source::Tendy(TendyRegion { tendy: tend_sdk::TendyId::from_static("t-larder"), region: region("state") });
+    let here = bench.boards.standing([tend_wire::next::CodeTendy { garden: home.clone(), ..larder() }]);
+    let saved = bench.boards.save_component(&s, &home, &region("standup"), "Larder", Some(stock.clone()), &here).await;
+    let mine = bench.boards.save_component(&s, &home, &region("standup"), "Mine", Some(Source::Asks(tend_wire::next::AskScope::ThisAgent)), &here).await;
+    assert!(matches!(saved, Answer::Done(_)) && matches!(mine, Answer::Done(_)), "{saved:?} {mine:?}");
+
+    let placed = bench.boards.place(&s, &region("standup"), &component("larder"), &here).await;
+    let own = bench.boards.place(&s, &region("standup"), &component("mine"), &here).await;
+
+    assert!(matches!(placed, Answer::Done(_)), "{placed:?}");
+    assert_eq!(kind(&own), RefusalKind::Invalid, "Home's board is a garden's, which shows no agent's own asks: {own:?}");
+    let drawn = bench.boards.read(&Subject::Agent(s));
+    assert_eq!(drawn.drawn[0].view, View::Placed(tend_wire::next::Placed { component: component("larder"), source: stock }));
+}
+
+// traces: D21 keep "A template saved from a board keeps each placed component's source and names the component"
+#[tokio::test]
+async fn a_board_saved_with_a_placed_component_keeps_its_source_and_lists_the_component_it_uses() {
+    let bench = Bench::new().await;
+    bench.saved_component("Leases", pulls(), &bench.here()).await;
+    let s = bench.agent().await;
+    bench.boards.place(&s, &region("card"), &component("leases"), &bench.here()).await;
+
+    let saved = bench.boards.save_template(&s, &billing(), "Leases board", BTreeMap::new(), &bench.here()).await;
+
+    assert!(matches!(saved, Answer::Done(_)), "{saved:?}");
+    let kept = bench.templates.list().into_iter().find(|template| template.id.as_str() == "leases-board").unwrap();
+    let card = kept.regions.iter().find(|shown| shown.id == region("card")).unwrap();
+    assert_eq!((&card.source, &card.component), (&pulls(), &Some(component("leases"))));
+    assert_eq!(kept.uses().collect::<Vec<_>>(), [&component("leases")]);
+}
+
+// traces: D21 keep "A component joins a template saved from the caller's garden"
+#[tokio::test]
+async fn a_component_joins_a_template_saved_from_the_callers_garden_under_its_last_row_and_no_other() {
+    let bench = Bench::new().await;
+    bench.saved_component("Leases", pulls(), &bench.here()).await;
+    let s = bench.agent().await;
+    bench.boards.fill(&s, &region("card"), note("drawn")).await;
+    let named = BTreeMap::from([(region("card"), Source::PlanGrid)]);
+    bench.boards.save_template(&s, &billing(), "Billing board", named.clone(), &bench.here()).await;
+    bench.boards.save_template(&s, &GardenId::parse("other").unwrap(), "Other board", named, &bench.here()).await;
+    let template = |id: &str| tend_wire::next::TemplateId::parse(id).unwrap();
+    let join = async |name: &str, to: &str| bench.boards.join(&s, &billing(), &component(name), &template(to), &bench.here()).await;
+
+    let joined = join("leases", "billing-board").await;
+    let again = join("leases", "billing-board").await;
+    let shipped = join("leases", "garden").await;
+    let other = join("leases", "other-board").await;
+    let unknown = join("leases", "billing-bord").await;
+
+    assert!(matches!(joined, Answer::Done(_)), "{joined:?}");
+    assert_eq!(kind(&again), RefusalKind::Invalid, "{again:?}");
+    assert_eq!(kind(&shipped), RefusalKind::Denied, "Tend's own templates never change this way: {shipped:?}");
+    assert_eq!(kind(&other), RefusalKind::Denied, "{other:?}");
+    assert!(matches!(kind(&unknown), RefusalKind::Unknown { .. }), "{unknown:?}");
+    let kept = bench.templates.list().into_iter().find(|template| template.id.as_str() == "billing-board").unwrap();
+    let bottom = kept.regions.iter().filter(|shown| shown.id != region("leases")).map(|shown| shown.area.rows.1).max().unwrap();
+    let wide = kept.regions.iter().map(|shown| shown.area.columns.1).max().unwrap();
+    let leases = kept.regions.iter().find(|shown| shown.id == region("leases")).unwrap();
+    assert_eq!((&leases.source, &leases.component), (&pulls(), &Some(component("leases"))));
+    assert_eq!((leases.area.rows.0, leases.area.columns), (bottom, (1, wide)), "{leases:?}");
+    assert_eq!(kept.uses().collect::<Vec<_>>(), [&component("leases")]);
+    assert_eq!(kept.from, Some(billing()));
+}

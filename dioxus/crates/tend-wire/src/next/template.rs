@@ -45,6 +45,17 @@ pub struct Region {
     pub area: Area,
     /// The region's place when the board stacks into one column.
     pub stacked: u8,
+    /// The component in the person's library this region was placed from, which its source is
+    /// that component's: how a template lists the components it uses.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub component: Option<ComponentId>,
+}
+
+impl Template {
+    /// The components this template's regions were placed from, in region order.
+    pub fn uses(&self) -> impl Iterator<Item = &ComponentId> {
+        self.regions.iter().filter_map(|region| region.component.as_ref())
+    }
 }
 
 /// Grid lines a region spans on desktop, start inclusive, end exclusive.

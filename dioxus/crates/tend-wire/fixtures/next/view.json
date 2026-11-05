@@ -254,6 +254,11 @@
     "page": "report"
   },
   {
+    "kind": "placed",
+    "component": "lease-count",
+    "source": { "tendy": { "tendy": "t-larder", "region": "state" } }
+  },
+  {
     "kind": "sparkline",
     "points": [
       1,

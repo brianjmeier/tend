@@ -1905,11 +1905,22 @@ impl ComposedVerbs {
             (LibraryCall::SaveComponent { region, name, source }, Hand::Session(s)) => {
                 self.boards.save_component(s, &caller.garden, &region, &name, source, &here).await
             }
+            (LibraryCall::Place { region, component }, Hand::Session(s)) => self.boards.place(s, &region, &component, &here).await,
+            (LibraryCall::Join { component, template }, Hand::Session(s)) => self.boards.join(s, &caller.garden, &component, &template, &here).await,
             (LibraryCall::SaveTemplate { .. }, _) => saving("a template"),
             (LibraryCall::SaveComponent { .. }, _) => saving("a component"),
+            (LibraryCall::Place { .. }, _) => saving("a placed component"),
+            (LibraryCall::Join { .. }, _) => saving("a template's component"),
             (LibraryCall::List, _) => {
-                let saved: Vec<next::Template> = self.templates.list().into_iter().filter(|template| template.from.is_some()).collect();
-                let listed = serde_json::to_value(&saved)
+                let saved = self.templates.list().into_iter().filter(|template| template.from.is_some()).map(|template| {
+                    let uses: Vec<String> = template.uses().map(ToString::to_string).collect();
+                    serde_json::to_value(&template).map(|mut shown| {
+                        shown["uses"] = serde_json::Value::from(uses);
+                        shown
+                    })
+                });
+                let listed = saved
+                    .collect::<Result<Vec<_>, _>>()
                     .and_then(|saved| Ok((saved, serde_json::to_value(self.templates.components())?, serde_json::to_value(&here)?)));
                 match listed {
                     Ok((templates, components, tendies)) => {
@@ -3063,6 +3074,34 @@ mod tests {
         assert_eq!(components[0]["from"], r2.parts.garden.as_str());
         assert_eq!(listed.fields()["templates"], serde_json::json!([]), "nothing Tend ships is in the library");
         assert_eq!(listed.fields()["tendies"], serde_json::json!([]), "no code Tendy stands in this garden");
+    }
+
+    // traces: D21 keep "A Tendy places a saved component on a region of its own board"
+    #[tokio::test]
+    async fn an_agent_places_a_saved_component_on_its_own_board_and_a_code_tendy_places_nothing() {
+        let r2 = Composed::new().await;
+        let saver = r2.spawn("saver").await;
+        let agent = r2.caller(Hand::Session(saver.clone()));
+        let tendy = Caller { who: Hand::Tendy(tend_sdk::TendyId::parse("t-pantry").unwrap()), ..agent.clone() };
+        let saving = tend_sdk::LibraryCall::SaveComponent { region: RegionId::parse("helpers").unwrap(), name: "Helpers".to_owned(), source: None };
+        assert!(matches!(r2.verbs.act(&agent, Verb::Library(saving)).await, Answer::Done(_)));
+        let place = || {
+            Verb::Library(tend_sdk::LibraryCall::Place {
+                region: RegionId::parse("card").unwrap(),
+                component: tend_sdk::ComponentId::parse("helpers").unwrap(),
+            })
+        };
+
+        let code = r2.verbs.act(&tendy, place()).await;
+        let placed = r2.verbs.act(&agent, place()).await;
+
+        assert_eq!(refused_as(&code), Some(&RefusalKind::Denied), "{code:?}");
+        assert!(matches!(placed, Answer::Done(_)), "{placed:?}");
+        let drawn = reads::drawn(&r2.verbs.boards, &next::Subject::Agent(saver));
+        assert!(
+            matches!(drawn.get(&RegionId::parse("card").unwrap()), Some(next::View::Placed(placed)) if placed.source == next::Source::Helpers),
+            "{drawn:?}"
+        );
     }
 
     // traces: D21 keep "A code Tendy draws on its own board"

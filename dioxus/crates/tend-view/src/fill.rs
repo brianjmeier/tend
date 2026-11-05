@@ -33,7 +33,13 @@ fn shown(subject: &Subject, region: &Region, data: &Data) -> Option<Shown> {
             let garden = garden(subject, data)?;
             (!garden.notes.is_empty()).then(|| Shown::Own(Own::Notes(garden.id.clone())))
         }
-        (Source::Standup, _) => Some(Shown::Own(Own::Standup)),
+        (Source::Standup, _) => match data.standup() {
+            Some(View::Placed(placed)) if shows_on_a_garden(&placed.source) && placed.source != Source::Standup => {
+                shown(subject, &Region { source: placed.source.clone(), ..region.clone() }, data)
+            }
+            Some(View::Placed(_)) => None,
+            _ => Some(Shown::Own(Own::Standup)),
+        },
         (Source::Gardens, Subject::Home) => Some(Shown::Own(Own::Gardens(HOME))),
         (Source::Gardens, _) => Some(Shown::Own(Own::Gardens(garden(subject, data)?.id.clone()))),
         (Source::Asks(AskScope::Everyone), _) => Some(Shown::Own(Own::Asks(None))),
@@ -53,7 +59,11 @@ fn shown(subject: &Subject, region: &Region, data: &Data) -> Option<Shown> {
         (Source::Scarf, Subject::CodeTendy(_)) => Some(Shown::Own(Own::Scarf(tendy(subject, data)?.id.clone()))),
         (Source::Drawn, Subject::Agent(session)) => {
             let drawn = data.drawn.iter().find(|drawn| drawn.session == *session && drawn.region == region.id)?;
-            Some(Shown::Own(Own::Drawn(session.clone(), Box::new(drawn.view.clone()))))
+            match &drawn.view {
+                View::Placed(placed) if shows_on_an_agent(&placed.source) => shown(subject, &Region { source: placed.source.clone(), ..region.clone() }, data),
+                View::Placed(_) => None,
+                view => Some(Shown::Own(Own::Drawn(session.clone(), Box::new(view.clone())))),
+            }
         }
         (Source::Tendy(at), _) => data.drawn_by_tendy(&at.tendy, at.region.as_str()).cloned().map(Shown::View),
         (Source::Desk, Subject::Agent(session)) => {
@@ -85,6 +95,36 @@ pub fn shows_on_a_garden(source: &Source) -> bool {
         | Source::Header
         | Source::Drawn
         | Source::Desk
+        | Source::State
+        | Source::Log
+        | Source::Buttons
+        | Source::Scarf
+        | Source::Refusals
+        | Source::Logs
+        | Source::Safety => false,
+    }
+}
+
+/// Whether a component of `source` placed on an agent's own board fills there: a code Tendy's
+/// region, the agent's own asks, its helpers or its desk. What a garden's board reads of its garden,
+/// and what a code Tendy's board reads of itself, fills nothing on an agent's.
+pub fn shows_on_an_agent(source: &Source) -> bool {
+    match source {
+        Source::Tendy(_) | Source::Asks(AskScope::ThisAgent) | Source::Helpers | Source::Desk => true,
+        Source::Goal
+        | Source::Standup
+        | Source::Gardens
+        | Source::CodeTendies
+        | Source::Asks(AskScope::Everyone)
+        | Source::SettingsBand
+        | Source::PlanGrid
+        | Source::Roster
+        | Source::Notes
+        | Source::Health
+        | Source::Section(_)
+        | Source::Chat
+        | Source::Header
+        | Source::Drawn
         | Source::State
         | Source::Log
         | Source::Buttons

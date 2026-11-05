@@ -14,10 +14,10 @@ use tend_sdk::{ScarfBook, ScarfId, SessionRef, TendyId};
 use tend_sessions::{Holding, Refused, SessionState, Sessions};
 use tend_state::{Change, Doc, Key};
 use tend_templates::Templates;
-use tend_view::{Drawn, DrawnPage, PageBody, shows_on_a_garden};
+use tend_view::{Drawn, DrawnPage, PageBody, shows_on_a_garden, shows_on_an_agent};
 use tend_wire::next::{
-    Answer, AskScope, At, CodeTendy, Component, ComponentId, Done, GardenId, Hand, Page, Refusal, RefusalKind, Region, RegionId, SessionId, Source, Subject,
-    Template, TemplateId, View, closest,
+    Answer, Area, AskScope, At, CodeTendy, Component, ComponentId, Done, GardenId, Hand, Page, Placed, Refusal, RefusalKind, Region, RegionId, SessionId,
+    Source, Subject, Template, TemplateId, View, closest,
 };
 pub use tend_wire::next::{Fill, Filter};
 
@@ -208,6 +208,13 @@ fn kept_source(region: &Region, held: bool, named: Option<Source>, here: &[Stand
     Ok(source)
 }
 
+/// What a session holds on its board: the regions it drew on, and those it placed a component on.
+#[derive(Default)]
+struct Held {
+    drawn: Vec<RegionId>,
+    placed: BTreeMap<RegionId, Placed>,
+}
+
 fn left_to_template(who: &str, region: &RegionId, free: &[RegionId]) -> Answer {
     let names: Vec<&str> = free.iter().map(RegionId::as_str).collect();
     refused(RefusalKind::Invalid, format!("{who}'s board leaves {region} to its template; it may fill {}", names.join(", ")))
@@ -266,14 +273,118 @@ impl Boards {
         Some(template.regions.into_iter().filter(|region| sources.contains(&region.source)).map(|region| region.id).collect())
     }
 
-    /// `s`'s board as its template lays it out, and the regions it fills now.
-    fn board_of(&self, s: &SessionId) -> Result<(Template, Vec<RegionId>), Refusal> {
-        let gone = || Refusal { kind: RefusalKind::Gone, why: format!("{s} is not live, so it has no board to save") };
+    /// `s`'s board as its template lays it out, and what it fills now: each region it drew on, and
+    /// each it placed a component on, with that component.
+    fn board_of(&self, s: &SessionId) -> Result<(Template, Held), Refusal> {
+        let gone = || Refusal { kind: RefusalKind::Gone, why: format!("{s} is not live, so it has no board") };
         let view = self.sessions.get(&SessionRef::from(s)).filter(|view| view.state != SessionState::Archived).ok_or_else(gone)?;
         let id = self.book.scarf(&view.scarf).map(|scarf| scarf.template.clone()).ok_or_else(gone)?;
         let template = self.templates.list().into_iter().find(|t| t.id == id).ok_or_else(gone)?;
-        let held = view.holdings.into_iter().filter_map(|holding| if let Holding::Fill(region, _) = holding { Some(region) } else { None }).collect();
+        let mut held = Held::default();
+        for holding in view.holdings {
+            match holding {
+                Holding::Fill(region, Fill::View(View::Placed(placed))) => drop(held.placed.insert(region, placed)),
+                Holding::Fill(region, _) => held.drawn.push(region),
+                _ => {}
+            }
+        }
         Ok((template, held))
+    }
+
+    /// The component `id` in the person's library, or its refusal naming the closest.
+    fn component(&self, id: &ComponentId) -> Result<Component, Refusal> {
+        let components = self.templates.components();
+        match components.iter().find(|component| component.id == *id) {
+            Some(component) => Ok(component.clone()),
+            None => {
+                let closest = closest(id.as_str(), components.iter().map(|component| component.id.as_str()));
+                Err(Refusal { kind: RefusalKind::Unknown { closest }, why: format!("your library has no component {id}") })
+            }
+        }
+    }
+
+    /// `s`'s board and the component `id`, once `id`'s source is one `s`'s garden shows (`here`):
+    /// any other is refused `Denied`.
+    fn in_reach(&self, s: &SessionId, id: &ComponentId, here: &[Standing]) -> Result<(Template, Component), Refusal> {
+        let (board, _) = self.board_of(s)?;
+        let component = self.component(id)?;
+        if !in_scope(&component.source, here, &board) {
+            return Err(Refusal {
+                kind: RefusalKind::Denied,
+                why: format!("{id} shows what your garden does not: use one of its own sources or a region a code Tendy standing in it draws"),
+            });
+        }
+        Ok((board, component))
+    }
+
+    /// Places the component `id` from the person's library on `region` of `s`'s own board, a region
+    /// its template leaves to it: the region shows the component's live source, never a drawing. A
+    /// source outside `s`'s garden's scope (`here`) is refused `Denied`, one the board cannot show
+    /// `Invalid`: an agent's own board shows what an agent's does, and a stand-up (Home's Tendy's
+    /// board is Home's garden) what a garden's does.
+    pub async fn place(&self, s: &SessionId, region: &RegionId, id: &ComponentId, here: &[Standing]) -> Answer {
+        let Some(free) = self.free(s) else {
+            return refused(RefusalKind::Gone, format!("{s} is not live, so it has no board"));
+        };
+        if !free.contains(region) {
+            return left_to_template(s.as_str(), region, &free);
+        }
+        let (board, component) = match self.in_reach(s, id, here) {
+            Ok(found) => found,
+            Err(refusal) => return Answer::Refused(refusal),
+        };
+        let on_a_garden = board.regions.iter().any(|shown| shown.id == *region && shown.source == Source::Standup);
+        let shows =
+            if on_a_garden { shows_on_a_garden(&component.source) && component.source != Source::Standup } else { shows_on_an_agent(&component.source) };
+        if !shows {
+            return refused(
+                RefusalKind::Invalid,
+                format!(
+                    "{id} shows what this board does not: place a component of a code Tendy's region, your asks or your helpers, or have it join your garden's template"
+                ),
+            );
+        }
+        let placed = Placed { component: id.clone(), source: component.source };
+        if let Err(why) = self.sessions.hold(s, Holding::Fill(region.clone(), Fill::View(View::Placed(placed)))).await {
+            let kind = if matches!(why, Refused::Ended(_)) { RefusalKind::Gone } else { RefusalKind::Unreachable };
+            return refused(kind, format!("{s} could not hold {region}: {why:?}"));
+        }
+        Answer::Done(Done::new("placed", region.as_str()).with("component", id.as_str()).with("board", s.as_str()))
+    }
+
+    /// Adds the component `id` to `template`, one saved from the garden `from` that `s` stands in,
+    /// as one more region under its last row, as wide as it: the region shows the component's live
+    /// source and names the component. Tend's own templates and another garden's are refused
+    /// `Denied`; a source no garden's board shows, and one the template already uses, `Invalid`.
+    pub async fn join(&self, s: &SessionId, from: &GardenId, id: &ComponentId, template: &TemplateId, here: &[Standing]) -> Answer {
+        let all = self.templates.list();
+        let Some(mut joined) = all.iter().find(|known| known.id == *template).cloned() else {
+            let closest = closest(template.as_str(), all.iter().filter(|known| known.from.is_some()).map(|known| known.id.as_str()));
+            return refused(RefusalKind::Unknown { closest }, format!("your library has no template {template}"));
+        };
+        if joined.from.as_ref() != Some(from) {
+            return refused(RefusalKind::Denied, format!("{template} was not saved from your garden: a component joins only a template its Tendies saved"));
+        }
+        let (_, component) = match self.in_reach(s, id, here) {
+            Ok(found) => found,
+            Err(refusal) => return Answer::Refused(refusal),
+        };
+        if !shows_on_a_garden(&component.source) {
+            return refused(RefusalKind::Invalid, format!("{id} shows what only an agent's own board shows, so it would show nothing on a garden's"));
+        }
+        let Ok(at) = RegionId::parse(id.as_str()) else { return refused(RefusalKind::Invalid, format!("{id} names no region")) };
+        if joined.regions.iter().any(|region| region.id == at || region.component.as_ref() == Some(id)) {
+            return refused(RefusalKind::Invalid, format!("{template} already has {id}"));
+        }
+        let bottom = joined.regions.iter().map(|region| region.area.rows.1).max().unwrap_or(1);
+        let wide = joined.regions.iter().map(|region| region.area.columns.1).max().unwrap_or(2);
+        let stacked = joined.regions.iter().map(|region| region.stacked).max().map_or(0, |last| last.saturating_add(1));
+        let area = Area { columns: (1, wide), rows: (bottom, bottom.saturating_add(component.rows.max(1))) };
+        joined.regions.push(Region { id: at, source: component.source, area, stacked, component: Some(id.clone()) });
+        match self.templates.update(joined, Hand::Session(s.clone())).await {
+            Answer::Done(done) => Answer::Done(done.with("joined", id.as_str())),
+            other => other,
+        }
     }
 
     /// Saves `s`'s whole board into the person's library as a template called `name`, from the
@@ -282,7 +393,7 @@ impl Boards {
     /// region whose source fills nothing on a garden's board (the agent's chat, header or desk) is
     /// left out, and the answer names it under `left`; a board with nothing left is refused.
     pub async fn save_template(&self, s: &SessionId, from: &GardenId, name: &str, mut sources: BTreeMap<RegionId, Source>, here: &[Standing]) -> Answer {
-        let (board, held) = match self.board_of(s) {
+        let (board, mut held) = match self.board_of(s) {
             Ok(board) => board,
             Err(refusal) => return Answer::Refused(refusal),
         };
@@ -295,8 +406,11 @@ impl Boards {
         };
         let (mut regions, mut left) = (Vec::with_capacity(board.regions.len()), Vec::new());
         for region in &board.regions {
-            match kept_source(region, held.contains(&region.id), sources.remove(&region.id), here, &board) {
-                Ok(source) if shows_on_a_garden(&source) => regions.push(Region { source, ..region.clone() }),
+            let (placed, named) = (held.placed.remove(&region.id), sources.remove(&region.id));
+            let component = placed.as_ref().filter(|placed| named.as_ref().is_none_or(|named| *named == placed.source)).map(|placed| placed.component.clone());
+            let named = named.or_else(|| placed.map(|placed| placed.source));
+            match kept_source(region, held.drawn.contains(&region.id), named, here, &board) {
+                Ok(source) if shows_on_a_garden(&source) => regions.push(Region { source, component, ..region.clone() }),
                 Ok(_) => left.push(region.id.as_str()),
                 Err(refusal) => return Answer::Refused(refusal),
             }
@@ -328,7 +442,8 @@ impl Boards {
             let closest = closest(region.as_str(), board.regions.iter().map(|shown| shown.id.as_str()));
             return refused(RefusalKind::Unknown { closest }, format!("your board has no region {region}"));
         };
-        let source = match kept_source(shown, held.contains(region), source, here, &board) {
+        let source = source.or_else(|| held.placed.get(region).map(|placed| placed.source.clone()));
+        let source = match kept_source(shown, held.drawn.contains(region), source, here, &board) {
             Ok(Source::Drawn | Source::Standup) => {
                 return refused(RefusalKind::Invalid, format!("{region} is left to be drawn and shows nothing yet, so there is nothing to save"));
             }
@@ -355,6 +470,7 @@ impl Boards {
         }
         match &f {
             Fill::View(View::Page(_)) => return refused(RefusalKind::Invalid, "a page is filled with its body, never as a view naming it"),
+            Fill::View(View::Placed(_)) => return refused(RefusalKind::Invalid, "a component is placed with board.place, never drawn"),
             Fill::Page { body, .. } if is_blank(body) => return refused(RefusalKind::Invalid, "the page has nothing in it, so it would render empty"),
             _ => {}
         }
@@ -372,8 +488,8 @@ impl Boards {
         if !free.contains(region) {
             return left_to_template(t.as_str(), region, &free);
         }
-        if matches!(view, View::Page(_)) {
-            return refused(RefusalKind::Invalid, "a page is filled with its body, never as a view naming it");
+        if matches!(view, View::Page(_) | View::Placed(_)) {
+            return refused(RefusalKind::Invalid, "a code Tendy draws views, never a page or a placed component");
         }
         let Some(key) = tendy_key(t) else { return refused(RefusalKind::Invalid, format!("{t} names no place to keep what it draws")) };
         let mut fills = self.tendy_fills(t);

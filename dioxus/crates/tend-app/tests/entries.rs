@@ -211,11 +211,12 @@ fn arm(view: &View) -> &'static str {
         View::TimeLeft(_) => "timeLeft",
         View::Opens(_) => "opens",
         View::Page(_) => "page",
+        View::Placed(_) => "placed",
         View::Unknown(_) => "unknown",
     }
 }
 
-const ARMS: [&str; 22] = [
+const ARMS: [&str; 23] = [
     "word",
     "stack",
     "row",
@@ -237,6 +238,7 @@ const ARMS: [&str; 22] = [
     "timeLeft",
     "opens",
     "page",
+    "placed",
     "unknown",
 ];
 

@@ -45,7 +45,7 @@ pub use standing::{
 pub use state::{HoldLine, LinkState, WorkState};
 pub use template::{Area, AskScope, Component, Region, SettingsSection, Source, Template, TendyRegion};
 pub use view::{
-    AskEntry, Board, Card, Chip, Control, Conversation, Desk, Face, Fill, Grid, GridColumn, GridRow, Heading, List, Note, Opens, Page, PageBody, Press,
+    AskEntry, Board, Card, Chip, Control, Conversation, Desk, Face, Fill, Grid, GridColumn, GridRow, Heading, List, Note, Opens, Page, PageBody, Placed, Press,
     PressGlyph, Progress, Prose, Row, Setting, Stack, Subject, TimeLeft, Tone, View, Word,
 };
 

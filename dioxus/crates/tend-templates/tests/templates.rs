@@ -26,7 +26,7 @@ async fn open(world: &World) -> Templates {
 }
 
 fn region(name: &str, columns: (u8, u8), stacked: u8) -> Region {
-    Region { id: id(name), source: Source::Drawn, area: Area { columns, rows: (1, 2) }, stacked }
+    Region { id: id(name), source: Source::Drawn, area: Area { columns, rows: (1, 2) }, stacked, component: None }
 }
 
 /// A board with a plan on the left and notes on the right.

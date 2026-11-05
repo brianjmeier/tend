@@ -410,3 +410,48 @@ fn a_gardens_region_shows_the_gardens_made_just_inside_its_garden_and_homes_show
     assert_eq!(ids("tax"), ["rounding"]);
     assert_eq!(ids("home"), ["payments", "onboarding", "errands"]);
 }
+
+// traces: D14 keep "A component placed on an agent's own board shows its live source there"
+#[test]
+fn a_component_placed_on_an_agents_board_shows_its_code_tendys_region_live_and_a_source_the_board_cannot_show_fills_nothing() {
+    let mut data = Data::fixture();
+    let larder = data.code_tendies[0].id.clone();
+    let pulls = tend_wire::next::Source::Tendy(tend_wire::next::TendyRegion { tendy: larder.clone(), region: "pulls".parse().unwrap() });
+    let placed = |source| View::Placed(tend_wire::next::Placed { component: "lease-count".parse().unwrap(), source });
+    data.drawn[0].view = placed(pulls);
+    let subject = Subject::Agent(data.drawn[0].session.clone());
+
+    let before = board_with(&subject, &data);
+    let rows = View::Word(Word { words: "3 open".to_owned(), tone: Tone::Calm });
+    data.tendy_drawn.push(tend_view::TendyDrawn { tendy: larder.clone(), region: "pulls".parse().unwrap(), view: rows.clone() });
+    let after = board_with(&subject, &data);
+    let moved = View::Word(Word { words: "1 open".to_owned(), tone: Tone::Calm });
+    data.tendy_drawn.last_mut().unwrap().view = moved.clone();
+    let later = board_with(&subject, &data);
+    data.drawn[0].view = placed(tend_wire::next::Source::PlanGrid);
+    let plan = board_with(&subject, &data);
+
+    assert_eq!(region(&before, "card"), None, "nothing shows while the code Tendy draws nothing");
+    assert_eq!(region(&after, "card"), Some(rows));
+    assert_eq!(region(&later, "card"), Some(moved), "the region follows the code Tendy's drawing, with no agent rewriting it");
+    assert!(!filled_regions(&plan).contains(&"card"), "a garden's plan fills nothing on an agent's board");
+}
+
+// traces: D14 keep "A component placed on an agent's own board shows its live source there"
+#[test]
+fn a_component_homes_tendy_placed_on_its_standup_shows_a_code_tendys_region_on_home() {
+    let mut data = Data::fixture();
+    let larder = data.code_tendies[0].id.clone();
+    let state = tend_wire::next::Source::Tendy(tend_wire::next::TendyRegion { tendy: larder.clone(), region: "state".parse().unwrap() });
+    let standup = data.drawn.iter_mut().find(|drawn| drawn.region.as_str() == "standup").unwrap();
+    standup.view = View::Placed(tend_wire::next::Placed { component: "larder".parse().unwrap(), source: state });
+    let word = View::Word(Word { words: "0 running, 0 leased".to_owned(), tone: Tone::Calm });
+    data.tendy_drawn.push(tend_view::TendyDrawn { tendy: larder, region: "state".parse().unwrap(), view: word.clone() });
+
+    assert_eq!(region(&board_with(&Subject::Home, &data), "standup"), Some(word));
+}
+
+fn board_with(subject: &Subject, data: &Data) -> Filled {
+    let shipped = Templates::new(templates()).unwrap();
+    fill(subject, shipped.for_subject(subject), data)
+}

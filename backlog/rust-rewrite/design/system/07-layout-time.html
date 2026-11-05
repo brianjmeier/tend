@@ -99,6 +99,15 @@
 <div class="sp"><span class="sp-l">Saving a region whose drawing has no source</span>
 <div class="notfit"><b style="color:var(--color-red)">Refused: "prs" shows what you drew, which no source keeps up</b><span class="muted">Name its source: the plan, the notes, the scarves, or a code Tendy's region such as GitHub's pulls. Or clear it, and the next garden's Tendy draws its own.</span></div>
 </div>
+<div class="sp" id="component-placed"><span class="sp-l">A saved component placed on an agent's own board (<code>board.place</code>): a region its template leaves to it shows the component's live source, here what GitHub draws by its rules. Nothing an agent wrote is kept, so no one rewrites it. A component placed again elsewhere reads the same source. Only sources the board can show are placed: on an agent's, a code Tendy's region standing in its garden, its own asks, its helpers; on Home's stand-up, what a garden's board shows, such as Pantry's state</span>
+<div class="wfr" style="grid-template-columns:1.1fr 1fr;grid-template-areas:'s s' 'k c' 'd c'"><i style="grid-area:s">State</i><i style="grid-area:k">Ask</i><i style="grid-area:d">PR checks · from your library, drawn by GitHub</i><i style="grid-area:c">Chat</i></div>
+</div>
+<div class="sp" id="template-components"><span class="sp-l">A template lists the components it uses: each region placed from one names it (<code>component</code>), and <code>board.library</code> lists them under each template's <code>uses</code>. <code>board.joinTemplate</code> adds a component to a template saved from the caller's garden, as one more region under its last row, as wide as the template. Tend's own templates never change this way</span>
+<div class="wfr" style="grid-template-columns:2fr 1fr;grid-template-areas:'a a' 'p r' 'n r' 'c c'"><i style="grid-area:a">Goal · the garden's goal</i><i style="grid-area:p">Plan · the plan's rows</i><i style="grid-area:r">Scarves</i><i style="grid-area:n">Notes · the garden's notes</i><i style="grid-area:c">PR checks · uses the component "pr-checks"</i></div>
+</div>
+<div class="sp"><span class="sp-l">Placing a component whose source the board cannot show</span>
+<div class="notfit"><b style="color:var(--color-red)">Refused: "billing-plan" shows a garden's plan, which an agent's board does not show</b><span class="muted">Place a component of a code Tendy's region, your asks or your helpers, or have it join your garden's template.</span></div>
+</div>
 <div class="sp"><span class="sp-l">A fill with no room</span>
 <div class="notfit"><b style="color:var(--color-red)">Refused: no free region called "timeline"</b><span class="muted">This template has: retry-ladder, findings.</span></div>
 

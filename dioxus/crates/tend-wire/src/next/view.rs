@@ -32,6 +32,7 @@ pub enum View {
     Opens(Opens),
     Page(Page),
     Word(Word),
+    Placed(Placed),
     Unknown(Value),
 }
 
@@ -267,6 +268,16 @@ pub struct Opens {
     pub subject: Subject,
 }
 
+/// A component from the person's library placed on an agent's own board: the region shows the
+/// component's live source, never a value an agent keeps rewriting. Only the daemon's `place` makes
+/// one; a view an agent draws that holds one is refused.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Placed {
+    pub component: super::ComponentId,
+    pub source: super::Source,
+}
+
 /// A page a session drew, shown sandboxed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -357,7 +368,7 @@ kinds! {
     Stack => "stack", Row => "row", Card => "card", Heading => "heading", Prose => "prose", List => "list", Chip => "chip",
     Face => "face", Grid => "grid", Ask => "ask", Note => "note", Progress => "progress", Board => "board",
     Conversation => "conversation", Desk => "desk", Setting => "setting", Press => "press",
-    TimeLeft => "timeLeft", Opens => "opens", Page => "page", Word => "word",
+    TimeLeft => "timeLeft", Opens => "opens", Page => "page", Word => "word", Placed => "placed",
 }
 
 fn tagged(entry: &impl Serialize, kind: &str) -> Result<Value, serde_json::Error> {

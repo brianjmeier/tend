@@ -197,6 +197,7 @@ fn presses(view: &View, found: &mut Vec<Press>) {
         | View::Opens(_)
         | View::Page(_)
         | View::Word(_)
+        | View::Placed(_)
         | View::Unknown(_) => {}
     }
 }

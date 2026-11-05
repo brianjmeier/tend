@@ -144,6 +144,15 @@ impl Templates {
         self.keep(t, by).await
     }
 
+    /// Keeps `t` in place of the template of its id that a garden's Tendy saved, keeping the garden
+    /// it came from. A template no save made, one Tend ships among them, is refused `Denied`.
+    pub async fn update(&self, t: Template, by: Hand) -> Answer {
+        if !self.list().iter().any(|known| known.id == t.id && known.from.is_some()) {
+            return refused(RefusalKind::Denied, format!("{} is not in the person's library", t.id));
+        }
+        self.keep(t, by).await
+    }
+
     /// Keeps `c` in the person's library; an id a component has is refused `Invalid`.
     pub async fn save_component(&self, c: Component) -> Answer {
         let Some(key) = component_key(&c.id) else {

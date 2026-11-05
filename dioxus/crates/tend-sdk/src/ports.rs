@@ -9,8 +9,8 @@ use std::sync::Arc;
 
 use serde_json::Value;
 use tend_wire::next::{
-    Answer, Ask, AskId, At, CallKind, CheckId, GardenId, Hand, NewGarden, NoteKind, PageBody, PageId, Refusal, RegionId, RoleName, ScarfId, SessionId, Source,
-    TemplateId, ThreadId, View, WorkState,
+    Answer, Ask, AskId, At, CallKind, CheckId, ComponentId, GardenId, Hand, NewGarden, NoteKind, PageBody, PageId, Refusal, RegionId, RoleName, ScarfId,
+    SessionId, Source, TemplateId, ThreadId, View, WorkState,
 };
 use tend_world::MachineId;
 use tokio::sync::watch;
@@ -506,6 +506,10 @@ pub enum LibraryCall {
     SaveTemplate { name: String, sources: BTreeMap<RegionId, Source> },
     /// One region as a component called `name`; `source` names what it shows when the caller drew on it.
     SaveComponent { region: RegionId, name: String, source: Option<Source> },
+    /// Places the component `component` on `region` of the caller's own board, showing its live source.
+    Place { region: RegionId, component: ComponentId },
+    /// Adds the component `component` to `template`, one saved from the caller's garden.
+    Join { component: ComponentId, template: TemplateId },
     /// What the library holds.
     List,
 }
