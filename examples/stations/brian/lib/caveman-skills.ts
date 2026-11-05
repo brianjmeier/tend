@@ -442,7 +442,7 @@ Exercise path. Run focused proof. Stop when acceptance passes. Report only mater
 
 ## On this setup
 
-When it conflicts with Brian's "Simplicity first" rule, Brian's "Simplicity first" rule wins; this skill adds only what that one leaves open. The same holds for \`build-in-slices\` and \`ponytail\` when they run. Never cut tests or validation to stay lean.
+When it conflicts with Brian's "Simplicity first" rule, Brian's "Simplicity first" rule wins; this skill adds only what that one leaves open. The same holds for \`rolling-slices\` and \`ponytail\` when they run. Never cut tests or validation to stay lean.
 `;
 
 export const surgicalPatchSkill = `---
