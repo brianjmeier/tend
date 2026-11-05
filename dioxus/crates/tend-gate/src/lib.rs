@@ -317,6 +317,40 @@ impl Gate {
         }
     }
 
+    /// The checker's verdict on `check`, once it comes, for a call that stopped waiting on it and
+    /// that its caller runs itself then (a read): journalled as any late verdict, a refusal counted
+    /// toward its stretch, and an allow leaving no pass behind. `None` when no check by that id is
+    /// still being decided.
+    pub async fn late(&self, check: &CheckId) -> Option<Verdict> {
+        let (session, gated, pending) = {
+            let state = lock(&self.state);
+            state.sessions.iter().find_map(|(session, held)| {
+                let d = held.deciding.iter().find(|d| &d.call.check == check)?;
+                Some((session.clone(), d.call.gated.clone(), d.verdict.clone()))
+            })?
+        };
+        let verdict = pending.await;
+        let deciding = lock(&self.state).take_deciding(&session, check, false);
+        self.sweep();
+        self.roster.borrow().find(&SessionRef::from(&session))?;
+        let now = self.w.clock.now();
+        let mut state = lock(&self.state);
+        match (deciding, &verdict) {
+            (Some(d), Verdict::Allow { .. }) => {
+                let stretch = state.sessions.get(&session).map(|held| held.stretch);
+                state.record(&d.call, verdict.clone(), Decided::Checker);
+                (stretch == Some(d.stretch)).then_some(verdict)
+            }
+            (Some(d), _) => Some(state.settle(&d.call, verdict, d.stretch)),
+            (None, Verdict::Allow { .. }) => {
+                let held = state.sessions.entry(session).or_default();
+                let pass = held.passes.iter().position(|pass| pass.gated == gated && pass.until.is_some_and(|until| now < until));
+                pass.map(|at| held.passes.remove(at)).map(|_| verdict)
+            }
+            (None, _) => Some(verdict),
+        }
+    }
+
     /// Lets the refused call `check` run once more, exactly as it was made, and clears it from its
     /// session's refusals. Only the person allows a call once.
     pub fn allow_once(&self, check: &CheckId, by: Hand) -> Answer {
@@ -405,5 +439,9 @@ impl Gate {
 impl Judge for Gate {
     fn judge(&self, call: GatedCall) -> BoxFuture<'_, Judgment> {
         Gate::judge(self, call).boxed()
+    }
+
+    fn late<'a>(&'a self, check: &'a CheckId) -> BoxFuture<'a, Option<Verdict>> {
+        Gate::late(self, check).boxed()
     }
 }

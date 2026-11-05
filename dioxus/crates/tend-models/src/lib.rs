@@ -15,6 +15,6 @@ pub use ledger::{Account, Ledger, Mark, RESET_GRACE, Reset, SHORT_HOLD, mark_of}
 pub use models::{AddedAccount, Catalog, Catalogs, CredentialSetup, Crossing, Models, Pinned, Setup, TRY_EVERY};
 pub use retry::{JITTER, RETRIES_PER_TURN, Retry, RetryRecord, retry_of};
 pub use routing::{
-    AT_ONCE, Decision, Fence, Kind, Ladder, LadderName, LadderRules, OnRefusal, Releases, RoutingEvent, Standing, Walk, Why, decide, provider_of,
+    AT_ONCE, Decision, Fence, Kind, Ladder, LadderName, LadderRules, OnRefusal, REST, Releases, RoutingEvent, Standing, Walk, Why, decide, provider_of,
 };
 pub use tend_programs::{Credential, Route};

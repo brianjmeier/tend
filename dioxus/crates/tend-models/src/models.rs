@@ -15,7 +15,7 @@ use tend_world::{BoxFuture, Bytes};
 
 use crate::ledger::{Account, Ledger, Mark, Reset, mark_of};
 use crate::retry::{JITTER, Retry, RetryRecord, retry_of};
-use crate::routing::{Decision, Fence, Kind, Ladder, LadderName, RoutingEvent, Standing, Walk, Why, decide};
+use crate::routing::{Decision, Fence, Kind, Ladder, LadderName, REST, RoutingEvent, Standing, Walk, Why, decide};
 
 /// Home's routing settings as this machine holds them. Core ships none of their values.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -156,6 +156,16 @@ impl Models {
         Ledger { at: self.world.clock.wall(), marks: self.state().ledger.clone() }
     }
 
+    /// The ladder serving `scarf`: the one naming it, else the one serving [`REST`] when the
+    /// scarf's fence lets it.
+    fn serving<'a>(setup: &'a Setup, scarf: &ScarfId) -> Option<&'a Ladder> {
+        let named = setup.ladders.iter().find(|ladder| ladder.serves.contains(scarf));
+        named.or_else(|| {
+            let fence = setup.fences.get(scarf).cloned().unwrap_or_default();
+            setup.ladders.iter().find(|ladder| ladder.serves.contains(&REST) && ladder.crossing(&fence).is_none())
+        })
+    }
+
     fn walk(setup: &Setup, ladder: &Ladder, scarf: &ScarfId) -> Walk {
         let fence = setup.fences.get(scarf).cloned().unwrap_or_default();
         Walk::new(ladder, &fence, |account| setup.credentials.iter().any(|known| &known.account == account))
@@ -174,7 +184,7 @@ impl Models {
         model: Option<ModelId>,
     ) -> Result<Route, Refusal> {
         let mut state = self.state();
-        let ladder = state.setup.ladders.iter().find(|ladder| ladder.serves.contains(scarf)).cloned();
+        let ladder = Self::serving(&state.setup, scarf).cloned();
         let ladder = ladder.as_ref();
         let walk = ladder.map(|ladder| Self::walk(&state.setup, ladder, scarf));
         let rungs = walk.map(|walk| walk.rungs).unwrap_or_default();
@@ -367,7 +377,10 @@ impl Models {
         let ledger = self.ledger();
         let state = self.state();
         let pinned = state.pins.get(session).map(|pin| pin.ladder.clone());
-        let ladder = state.setup.ladders.iter().find(|ladder| pinned.as_ref().map_or(ladder.serves.contains(scarf), |name| &ladder.name == name));
+        let ladder = match &pinned {
+            Some(name) => state.setup.ladders.iter().find(|ladder| &ladder.name == name),
+            None => Self::serving(&state.setup, scarf),
+        };
         let walk = ladder.map_or(Walk { rungs: Vec::new(), return_on_reset: false, on_refusal: None, fence: Fence::default() }, |ladder| {
             Self::walk(&state.setup, ladder, scarf)
         });

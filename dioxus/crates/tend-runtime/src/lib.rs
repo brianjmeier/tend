@@ -11,6 +11,7 @@
 pub mod automations;
 mod checker;
 mod host;
+mod late;
 mod runs;
 mod stores;
 mod tables;

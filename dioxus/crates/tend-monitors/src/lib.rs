@@ -252,6 +252,11 @@ fn unkept(fault: tend_state::CommitFault) -> Refusal {
     Refusal { kind: RefusalKind::Unreachable, why: format!("this monitor could not be kept: {fault}") }
 }
 
+/// A firing's mail: one line naming the monitor and why it fired, above the author's words.
+fn fired(id: &MonitorId, why: &str, body: &str) -> String {
+    format!("Monitor {id} fired: {why}.\n\n{body}")
+}
+
 /// Writes `kept` down for the next daemon.
 async fn keep(writer: &Writer, id: &MonitorId, kept: &Kept) -> Result<(), Refusal> {
     let key = key_of(id)?;
@@ -299,11 +304,11 @@ impl Parts {
         match when {
             When::At(_) => {
                 timers.sleep_until(next).await;
-                self.wake(&id, &owner, &to, &body).await;
+                self.wake(&id, &owner, &to, &fired(&id, "its moment came", &body)).await;
             }
             When::Every(every) => loop {
                 timers.sleep_until(next).await;
-                if !self.wake(&id, &owner, &to, &body).await {
+                if !self.wake(&id, &owner, &to, &fired(&id, "its time came round", &body)).await {
                     break;
                 }
                 next = caught_up(next, every, self.w.clock.now()) + every;
@@ -322,7 +327,7 @@ impl Parts {
                         answer => {
                             told = false;
                             let news = changed(previous.as_ref(), &answer);
-                            if news && !self.wake(&id, &owner, &to, &body).await {
+                            if news && !self.wake(&id, &owner, &to, &fired(&id, &format!("the answer of {tool} changed"), &body)).await {
                                 break;
                             }
                             next = caught_up(next, every, self.w.clock.now()) + every;

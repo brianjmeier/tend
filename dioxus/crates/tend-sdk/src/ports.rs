@@ -302,6 +302,14 @@ impl From<Verdict> for Judgment {
 
 pub trait Judge: Send + Sync {
     fn judge(&self, call: GatedCall) -> BoxFuture<'_, Judgment>;
+
+    /// The verdict on `check`, a call that stopped waiting while it was still being decided, once
+    /// the checker gives it, for a caller that runs the call itself then: it leaves no pass behind.
+    /// `None` when nothing still decides that check.
+    fn late<'a>(&'a self, check: &'a CheckId) -> BoxFuture<'a, Option<Verdict>> {
+        let _ = check;
+        Box::pin(async { None })
+    }
 }
 
 /// Asks the scarf whose rule answers the judge event.

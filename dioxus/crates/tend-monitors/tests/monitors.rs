@@ -207,6 +207,23 @@ async fn a_check_monitor_wakes_another_tendy_through_mail_when_its_answer_change
     assert_eq!(d.handed("the item moved; read it over"), 2, "each change wakes it again");
 }
 
+// traces: D23 keep "A firing's mail opens with one line naming the monitor and why it fired"
+#[tokio::test]
+async fn a_firings_mail_opens_with_one_line_naming_the_monitor_and_why_it_fired() {
+    let d = Daemon::new().await;
+    let owner = d.session("s-owner", "builder", "home").await;
+    d.reads("tracker.head", json!("abc"));
+    let checked = d.monitors.add(&owner, check("tracker.head", &owner, "read it over")).await.unwrap();
+    d.reads("tracker.head", json!("def"));
+    d.pass(EVERY).await;
+    assert_eq!(d.handed(&format!("Monitor {checked} fired: the answer of tracker.head changed.\n\nread it over")), 1);
+
+    let at = d.fake.clock.wall().checked_add(Duration::from_secs(60)).unwrap();
+    let timed = d.monitors.add(&owner, MonitorSpec { when: When::At(at), then: wake(&owner, "the minute is up") }).await.unwrap();
+    d.pass(Duration::from_secs(60)).await;
+    assert_eq!(d.handed(&format!("Monitor {timed} fired: its moment came.\n\nthe minute is up")), 1);
+}
+
 // traces: D23 keep "`to` is checked at add against whom the owner may mail"
 #[tokio::test]
 async fn a_wake_for_a_session_the_owner_cannot_mail_is_refused_when_the_monitor_is_added() {

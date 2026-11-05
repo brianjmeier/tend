@@ -15,8 +15,12 @@ tend_wire::ids! {
     LadderName,
 }
 
+/// In a ladder's `serves`, every scarf no other ladder names whose fence the ladder does not cross:
+/// the fallback that keeps a new scarf on a ladder.
+pub const REST: ScarfId = ScarfId::from_static("rest");
+
 /// The ordered routes a conversation walks, the rules that walk them, where a refused request
-/// goes, and the scarves it serves (each scarf by one ladder at most).
+/// goes, and the scarves it serves (each scarf by one ladder at most, [`REST`] by one at most).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Ladder {
     pub name: LadderName,

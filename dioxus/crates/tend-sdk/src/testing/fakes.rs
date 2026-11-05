@@ -216,21 +216,27 @@ impl<T: Clone + From<Verdict> + Send + 'static> Verdicts<T> {
 /// The gate as the runtime sees it.
 pub struct FakeJudge {
     verdicts: Verdicts<Judgment>,
+    late: Option<Verdict>,
 }
 
 impl FakeJudge {
     pub fn answering(judgment: impl Into<Judgment>) -> FakeJudge {
-        FakeJudge { verdicts: Verdicts::new(Answers::Every(judgment.into())) }
+        FakeJudge { verdicts: Verdicts::new(Answers::Every(judgment.into())), late: None }
     }
 
     /// A gate that never answers, for the deadline its caller keeps.
     pub fn silent() -> FakeJudge {
-        FakeJudge { verdicts: Verdicts::new(Answers::Never) }
+        FakeJudge { verdicts: Verdicts::new(Answers::Never), late: None }
     }
 
     /// A gate whose every call waits until the test answers its check.
     pub fn held() -> FakeJudge {
-        FakeJudge { verdicts: Verdicts::new(Answers::Held(Mutex::default())) }
+        FakeJudge { verdicts: Verdicts::new(Answers::Held(Mutex::default())), late: None }
+    }
+
+    /// This gate, whose checker gives `verdict` late on every check it was asked.
+    pub fn late(self, verdict: Verdict) -> FakeJudge {
+        FakeJudge { late: Some(verdict), ..self }
     }
 
     /// Answers the held call on `check`, and says whether one still waited on it: a call dropped
@@ -247,6 +253,11 @@ impl FakeJudge {
 impl Judge for FakeJudge {
     fn judge(&self, call: GatedCall) -> BoxFuture<'_, Judgment> {
         self.verdicts.answer(call)
+    }
+
+    fn late<'a>(&'a self, check: &'a CheckId) -> BoxFuture<'a, Option<Verdict>> {
+        let asked = self.verdicts.asked().iter().any(|call| &call.check == check);
+        ready(self.late.clone().filter(|_| asked)).boxed()
     }
 }
 

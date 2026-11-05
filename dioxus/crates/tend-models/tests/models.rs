@@ -457,6 +457,30 @@ async fn serving_a_scarf_from_a_ladder_takes_it_off_the_default_and_again_change
     );
 }
 
+// traces: D6 keep "A ladder serving `rest` serves every scarf no other ladder names whose fence it does not cross; a ladder naming the scarf still wins"
+#[tokio::test]
+async fn a_ladder_serving_the_rest_serves_every_scarf_no_other_ladder_names_inside_its_fence() {
+    let fake = World::fake();
+    let rest = ladder("default", vec![claude(), pi_base()], &[REST.as_str()]);
+    let main = ladder("main", vec![pi_backup()], &["builder"]);
+    let mut home = setup(vec![rest, main]);
+    home.fences.insert(scarf("fenced"), Fence { programs: Some(vec![program("pi")]), ..Fence::default() });
+    let models = models_on(&fake.world, home).await;
+    assert_eq!(models.resolve_spawn(&scarf("builder"), None, None, None).unwrap(), pi_backup(), "a named ladder still wins");
+    assert_eq!(models.resolve_spawn(&scarf("new-scarf"), None, None, None).unwrap(), claude(), "a scarf no ladder names keeps a fallback");
+    assert_eq!(
+        models.resolve_spawn(&scarf("fenced"), None, None, None).map_err(|refusal| refusal.kind),
+        Err(RefusalKind::Invalid),
+        "the rest ladder serves no scarf whose fence it crosses"
+    );
+    assert_eq!(
+        models.decide(&session("s-1"), &scarf("new-scarf"), &standing(pi_base()), &RoutingEvent::Idle),
+        Decision::Move { to: claude(), why: Why::Freed },
+        "a conversation of a scarf the rest ladder serves walks its rungs"
+    );
+    assert!(models.crossings().is_empty(), "the rest ladder crosses no fence it does not serve");
+}
+
 // traces: D6 not "Brian's credentials, tags and reset times in core: they are his setup (46b45d128, UPK-221)"
 #[tokio::test]
 async fn core_ships_no_credentials_ladders_or_fences() {

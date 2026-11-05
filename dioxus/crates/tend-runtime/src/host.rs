@@ -34,6 +34,8 @@ pub(crate) struct Inner {
     pub(crate) chosen: OnceLock<Chosen>,
     /// Whether Tend may act on its own, and the work it held while it may not.
     pub(crate) automations: Arc<Switch>,
+    /// Late reads' outcomes waiting to be mailed.
+    pub(crate) late: crate::late::Batches,
 }
 
 /// The person's settings (D13), as `garden` sees setting `id`.
@@ -74,7 +76,25 @@ impl Inner {
             checks: Mutex::default(),
             chosen: OnceLock::new(),
             automations: Arc::default(),
+            late: crate::late::Batches::default(),
         }
+    }
+
+    /// Runs `call`, which the checker allowed after it stopped waiting, as its caller, once.
+    pub(crate) async fn run_allowed(self: &Arc<Self>, caller: Caller, call: Call, allowed: Allowed, origin: Origin) -> Answer {
+        let Some((set, tool)) = self.tools.get(&call.tool).cloned() else {
+            return refused(RefusalKind::Unknown { closest: self.tools.closest(call.tool.as_str()) }, format!("no tool is called {}", call.tool));
+        };
+        let what = format!("late call of {} by {}", call.tool, who(&caller.who));
+        let panicked = |why| refused(RefusalKind::Unreachable, why);
+        let ran = self.runs.scoped(&self.world, what, None, panicked, |live| async move {
+            let store = self.stores.of_toolset(&set);
+            let (cx, _open) = self.cx(caller, Some(live), store.clone(), origin).for_call(store.clone(), allowed);
+            let answer = run_tool(tool.as_ref(), &cx, call.input).await;
+            kept_before_answering(&store).await;
+            answer
+        });
+        ran.await.unwrap_or_else(Answer::Refused)
     }
 
     /// A scarf's store in a garden. The judging scarf has one, wherever a call it judges comes from
@@ -122,7 +142,7 @@ impl Inner {
             Err(error) => return refused(RefusalKind::Invalid, error.to_string()),
         };
         let gated = GatedCall {
-            check,
+            check: check.clone(),
             caller: admitted.caller.clone(),
             gated: Gated::Tool { tool: call.tool.clone(), input: call.input.clone() },
             at: self.world.clock.wall(),
@@ -131,7 +151,16 @@ impl Inner {
             Judgment::Verdict(Verdict::Allow { reason, by, words }) => Allowed { reason, by, words },
             Judgment::Verdict(Verdict::Refuse { reason, .. }) => return refused(RefusalKind::Denied, reason),
             Judgment::Verdict(Verdict::Unavailable { why }) => return refused(RefusalKind::Unreachable, why),
-            Judgment::Pending { why } => return Answer::Queued(Condition { waits_for: why, on: Waits::Gate }),
+            Judgment::Pending { why } => {
+                let waits_for = match (&admitted.caller.who, tool.only_reads()) {
+                    (Hand::Session(session), true) => {
+                        crate::late::run_when_allowed(self.clone(), session.clone(), check, admitted.caller.clone(), call, origin);
+                        crate::late::WAITS_BY_MAIL.to_owned()
+                    }
+                    _ => why,
+                };
+                return Answer::Queued(Condition { waits_for, on: Waits::Gate });
+            }
         };
         if !tool.only_reads() {
             let what = || format!("{}: calling {}", who(&admitted.caller.who), call.tool);

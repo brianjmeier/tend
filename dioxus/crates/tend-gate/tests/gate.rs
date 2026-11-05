@@ -686,3 +686,50 @@ fn a_garden_on_yolo_asks_no_checker_and_journals_what_ran_while_another_garden_i
     assert!(matches!(kept, Judgment::Verdict(Verdict::Refuse { .. })), "{kept:?}");
     assert_eq!(checker.asked().len(), 1);
 }
+
+// traces: D28 keep "A late verdict a read's caller waits for reaches it: an allow leaves no pass behind"
+#[test]
+fn a_late_verdict_reaches_the_caller_that_runs_the_call_itself_and_its_allow_leaves_no_pass() {
+    let bed = bed(FakeChecker::held());
+    let check = waited_out(&bed, "s-1", "git log");
+    let mut late = Box::pin(bed.gate.late(&check));
+    assert!(late.as_mut().now_or_never().is_none(), "it waits for the checker");
+
+    bed.checker.answer(&check, allow());
+    assert_eq!(late.as_mut().now_or_never(), Some(Some(allow())));
+    assert_eq!(bed.last().decided, Decided::Checker, "the late allow is journalled");
+    let mut again = Box::pin(bed.gate.judge(bed.call("s-1", "git log")));
+    assert!(again.as_mut().now_or_never().is_none(), "no pass was left behind: the same call is asked again");
+    assert!(block_on(bed.gate.late(&id("check-404"))).is_none(), "nothing decides a check nobody made");
+}
+
+#[test]
+fn a_late_allow_for_a_session_that_left_the_roster_runs_nothing() {
+    let bed = bed(FakeChecker::held());
+    let check = waited_out(&bed, "s-1", "git log");
+    let mut late = Box::pin(bed.gate.late(&check));
+    bed.roster.remove(&id("s-1"));
+    bed.checker.answer(&check, allow());
+    assert_eq!(late.as_mut().now_or_never(), Some(None));
+}
+
+#[test]
+fn a_late_allow_whose_pass_lapsed_before_its_caller_heard_it_runs_nothing() {
+    let bed = bed(FakeChecker::held());
+    let check = waited_out(&bed, "s-1", "git log");
+    let mut late = Box::pin(bed.gate.late(&check));
+    bed.checker.answer(&check, allow());
+    bed.gate.journal();
+    bed.fake.clock.advance(LATE_PASS);
+    assert_eq!(late.as_mut().now_or_never(), Some(None));
+}
+
+#[test]
+fn a_late_refusal_to_a_caller_that_runs_the_call_itself_counts() {
+    let bed = bed(FakeChecker::held());
+    let check = waited_out(&bed, "s-1", "git log");
+    let mut late = Box::pin(bed.gate.late(&check));
+    bed.checker.answer(&check, refuse("not yours to read"));
+    let Some(Some(verdict)) = late.as_mut().now_or_never() else { panic!("the refusal did not reach the caller") };
+    assert!(reason(&verdict).contains("refusal 1 since the person last spoke"), "{verdict:?}");
+}
