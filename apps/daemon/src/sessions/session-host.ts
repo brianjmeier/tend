@@ -12,7 +12,7 @@ import { archivedEntryOf, archiveIndexOf, type ArchiveIndexEntry } from "../stat
 import { PROMPT_REQUESTS_KEPT, SESSION_DESK_MAX_BYTES, cloneRefs, everySession, holdingStationOf, isConfiguredAgentLaunch, movedAway, programLabelOf } from "../state/state-document"
 import type { ConversationPinnedBy, ConversationRunRecord, PromptRequestRecord, StationRecord } from "../state/state-document"
 import { decodeAgentModel, decodeAgentOverride } from "../../../../packages/protocol/src/decode"
-import { NO_AGENT_OVERRIDE, offeredProgramsOf, resolveStationLaunch, stationAgentsOf, type StationAgents } from "../conversations/agent-policy"
+import { declaredSeatOf, NO_AGENT_OVERRIDE, offeredProgramsOf, resolveStationLaunch, stationAgentsOf, type StationAgents } from "../conversations/agent-policy"
 import { ALLOW_EVERYTHING, allowed, type Fence } from "../conversations/agent-fence"
 import { choiceRefusal, markRefusedModels, switchModelWithin, type StationModelGate } from "../conversations/model-limits"
 import { hasExactKeys, isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
@@ -485,6 +485,7 @@ export type HostingPort = {
   modelGate?(stationId: string): StationModelGate | undefined
   fenceOf?(stationId: string, seat: string | null): Fence
   seatLadderOf?(stationId: string, seat: string | null): string | null
+  seatsOf?(stationId: string): readonly { readonly name: string }[]
   resolvesAs?(stationId: string): string
   catalogGeneration?(stationId: string): object | undefined
   catalogReadScope?(stationId: string, generation: object): DaemonScope | undefined
@@ -3035,6 +3036,8 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       }
     }
     if (input.kind === "conversation") {
+      const seat = input.conversation.seat
+      if (seat !== undefined) declaredSeatOf(Object.fromEntries((hostingPort?.seatsOf?.(stationId) ?? []).map((each) => [each.name, each])), stationId, seat)
       const offered = offeredPrograms(stationId)
       const choice = stationChoiceOf(stationId, {
         program: input.conversation.program,

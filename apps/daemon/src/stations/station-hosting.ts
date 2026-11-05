@@ -92,7 +92,7 @@ import {
 } from "../runtime/product-copy"
 import { toJsonPaint, type MutationLease, type SessionVerbs, type SessionStart } from "../sessions/tend-handle"
 import { withLadderCrossings, type SeatFence } from "../conversations/ladder-crossings"
-import { declaredSeatOf, NO_AGENT_OVERRIDE, pendingLaunchScope, resolveLaunchPreview, resolveStationChoice, stationAgentsOf, stationLadderOf } from "../conversations/agent-policy"
+import { NO_AGENT_OVERRIDE, pendingLaunchScope, resolveLaunchPreview, resolveStationChoice, stationAgentsOf, stationLadderOf } from "../conversations/agent-policy"
 import { ALLOW_EVERYTHING, type Fence } from "../conversations/agent-fence"
 import {
   cloneRefs,
@@ -1068,9 +1068,12 @@ export const startStationHosting = (options: {
     return config === undefined ? undefined : modelGateOf(config)
   }
 
-  const seatOf = (stationId: string, seat: string) => declaredSeatOf(runsOn(stationId)?.config.agents?.seats, stationId, seat)
-  const fenceOf = (stationId: string, seat: string | null): Fence => seat === null ? runsOn(stationId)?.config.agents ?? ALLOW_EVERYTHING : seatOf(stationId, seat).fence
-  const seatLadderOf = (stationId: string, seat: string | null): string | null => seat === null ? null : seatOf(stationId, seat).ladder
+  const seatOf = (stationId: string, seat: string | null) => {
+    const seats = runsOn(stationId)?.config.agents?.seats
+    return seat !== null && seats !== undefined && Object.hasOwn(seats, seat) ? seats[seat] : undefined
+  }
+  const fenceOf = (stationId: string, seat: string | null): Fence => seatOf(stationId, seat)?.fence ?? runsOn(stationId)?.config.agents ?? ALLOW_EVERYTHING
+  const seatLadderOf = (stationId: string, seat: string | null): string | null => seatOf(stationId, seat)?.ladder ?? null
   const seatsOf = (stationId: string): readonly SeatFence[] => Object.entries(runsOn(stationId)?.config.agents?.seats ?? {}).map(([name, seat]) => ({ name, fence: seat.fence, ladder: seat.ladder }))
 
   const agentFieldsOf = (stationId: string, spawning: StationConfig<unknown, unknown> | undefined, document: StateDocument): Pick<StationRecord, "agent" | "agentLabel" | "agentIcon" | "launchPreview"> => {

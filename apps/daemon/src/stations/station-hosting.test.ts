@@ -9372,3 +9372,38 @@ export default defineStation({
     expect(world.host.containFailure(new Error("A daemon defect."))).toBe(false)
   })
 })
+
+test("a seat the station cannot resolve behaves as a seatless session of that station, while a spawn into an undeclared seat is still refused", async () => {
+  const { stationsRoot, host, sessions } = await openWorld()
+  const crew = (body: string) => `
+import { defineStation, local, type Terminal } from "tend"
+import { pi } from "tend/agents"
+const terminal: Terminal = {
+  id: "fake", spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }), alive: async () => true,
+  kill: async () => {}, attach: () => ({ argv: ["fake"] }),
+}
+${body}
+export default defineStation({
+  id: "crew", title: "Crew", machine: local({ terminal, agent: pi() }),
+  agents: { programs: ["pi", "codex"], seats: { lead: { fence: { programs: ["pi"] }, ladder: "attended" } } },
+  actions: {
+    captain: { description: "Seat a captain", input: {}, run: (tend) => tend.sessions.spawn({ displayName: "Captain", conversation: { keepAlive: false, seat: "captain" } }) },
+  },
+})
+`
+  await writeStationDirectory(stationsRoot, "crew", crew(""))
+  await host.tick()
+  sessions.wireConversations({ spawnInto: async () => ({ id: "conv-1" }) } as never)
+
+  expect(host.fenceOf("crew", "lead")).toEqual({ programs: ["pi"] })
+  expect(host.seatLadderOf("crew", "lead")).toBe("attended")
+  expect(host.fenceOf("crew", "captain")).toMatchObject({ programs: ["pi", "codex"] })
+  expect(host.seatLadderOf("crew", "captain")).toBeNull()
+  await expect(host.invokeAction("crew", "captain", {})).rejects.toThrow(/declares no seat "captain"/)
+
+  await writeStationDirectory(stationsRoot, "broken", crew(`throw new Error("broken failed to load")`).replace('id: "crew"', 'id: "broken"'))
+  await host.tick()
+  expect(host.fenceOf("broken", "lead")).toEqual({})
+  expect(host.seatLadderOf("broken", "lead")).toBeNull()
+  expect(host.fenceOf("absent", "lead")).toEqual({})
+})

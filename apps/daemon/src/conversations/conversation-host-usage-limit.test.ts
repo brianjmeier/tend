@@ -206,6 +206,22 @@ describe("a usage limit", () => {
       await host.rest(id, "person")
     }, 20_000)
 
+    test("a seated lead whose station cannot resolve its seat walks the station's ladder like a seatless session, and still revives", async () => {
+      const source = limitedAgent("fake-a", SPENT)
+      const target = plainAgent("fake-b")
+      const { policy } = policyOf([source, target])
+      const { host, writer } = await world({ policy, ...turnedBy(manualTimers({ startsAt: 0, settle: () => {} }), STARTED) })
+      await laddered(writer)
+      const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "Lead", program: source, seat: "lead" }, "first attempt")
+      await host.prompt(id, { delivery: "queue", recall: null, message: CUE }, PERSON)
+      await sessionLinesOf(writer, id, "fake-b", 1)
+      expect(runOf(writer, id)).toMatchObject({ program: "fake-b", seat: "lead" })
+      await host.rest(id, "person")
+      await host.revive(id, { by: "person", then: "continue", program: target })
+      expect(runOf(writer, id)).toMatchObject({ program: "fake-b", seat: "lead" })
+      await host.rest(id, "person")
+    }, 20_000)
+
     test("a seatless session in the same station never lands on a rung past its own fence, even with the first rung spent", async () => {
       const source = limitedAgent("fake-a", SPENT)
       const target = plainAgent("fake-b")
