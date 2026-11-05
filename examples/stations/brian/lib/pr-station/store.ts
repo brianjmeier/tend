@@ -2072,7 +2072,7 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
           throw new Error("The ADR fix is held for a person; only the person's Push can release it.")
         if (words !== null) throw new Error("Only a person may instruct an ADR fixer; an agent may request a proposal without words.")
       }
-      if (pr !== undefined && isSecondPassOwed(pr)) return pressSecondPass(pr, saidOf(words, speaker))
+      if (pr !== undefined && isSecondPassOwed(pr)) return pressSecondPass(pr, saidOf(words, brianVoiced(speaker, authority, words, checked)))
       const overIfBrian = authority === "user" ? startBotRoundsOver(n) : Promise.resolve()
       if (authority === "user" && words === null && isAskingForFreshFixer(pr)) return overIfBrian.then(() => freshFixer(pr))
       const voiced = brianVoiced(speaker, authority, words, checked)

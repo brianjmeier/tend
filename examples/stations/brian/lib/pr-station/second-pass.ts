@@ -2,7 +2,7 @@ import { obligations, type Owed } from "../rules-engine"
 import { LANDING_JUDGMENT } from "../landing-judgment"
 import { quietly } from "../errors"
 import { NEVER_REQUEST_REVIEWERS } from "../reviewer-requests"
-import { fresh } from "../lanes/lane"
+import { fresh, othersWords } from "../lanes/lane"
 import { HELD_EXPLANATION, lines, SECOND_PASS_REPORT } from "./briefs"
 import { COMMIT_SHA, short } from "./facts"
 import { lanes, startWorker, type Lane } from "./lanes"
@@ -52,6 +52,7 @@ const SECOND_PASS_LANDING = "Landing here is the station pushing the commit you 
 export const secondPassBrief = (pr: PullRequest, handoff: SecondPassHandoff) => lines([
   `Second pass on PR #${pr.gh.number} (${pr.gh.headRef} → ${pr.gh.baseRef}) at head ${short(pr.gh.head)}.`,
   handoffWords(handoff),
+  othersWords(pr.memory.instruction),
   "You are the second pass. Read what is in this checkout against what the PR owes. If it is good, file it. If not, fix it yourself here, commit, then file it. Nobody else will touch this.",
   "Start with `git status` and `git log`. Use the `pr-fix-agent` skill for what the PR owes; test and typecheck what you keep or change.",
   isRebaseRound(pr) && `This round is a rebase: read it with \`git range-diff ${short(pr.gh.head)}...HEAD\`, and file.`,

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import { COMMITS_ONLY_REF } from "../commits-only";
+import { wordsVerdict } from "../reviewer-requests";
 import { secondPassBrief } from "./second-pass";
 import { tendOf, PREPARED_HEAD, type Tend } from "./testing/tend";
 import { headOf, ME, type Happened, type WorldPull } from "./testing/world";
@@ -194,6 +195,33 @@ describe("the first line commits; a fresh second pass reads it in the same clone
 		await tend.tick();
 		expect(started(tend).map((event) => event.goal.includes("You are the second pass."))).toEqual([false, true, true]);
 		expect(spokenTo(tend, "sess-1")).toHaveLength(firstLineBriefs);
+	});
+
+	test("an agent's Fix with Brian's words on a PR owing a second pass keeps his quote, and the new second pass hears the words", async () => {
+		const tend = await committedThenPassed();
+		for (let attempt = 1; attempt <= 4; attempt += 1) {
+			tend.worker("sess-2", "failed", { category: "crash", message: "the program exited", retryable: true });
+			await tend.tick();
+		}
+		await tend.tick();
+		tend.wait(1);
+		const WORDS = "keep the guard, only fix the failing unit test";
+		const QUOTE = "fix the unit test on 1 but keep the guard";
+		await tend.press.fix(1, WORDS, "agent", wordsVerdict("sandy-bear", QUOTE));
+		await tend.tick();
+		expect(tend.store().read().memories.get(1)!.instruction).toMatchObject({ by: "agent", brian: { quote: QUOTE, to: "sandy-bear" }, text: WORDS });
+		const all = started(tend);
+		const latest = all[all.length - 1]!;
+		expect(latest.goal).toContain("You are the second pass.");
+		expect(spokenTo(tend, latest.session).map((event) => event.words)).toContain(WORDS);
+	});
+
+	test("a second pass started from memory shows the words pressed with Fix, with Brian's quote", () => {
+		const pull = { number: 1, author: ME };
+		const instruction = { by: "agent" as const, callsign: "amber-otter", sessionId: "sess-a", brian: { quote: "keep the guard", to: "sandy-bear" }, text: "only fix the unit test" };
+		const brief = secondPassBrief({ gh: factsOf(pull, { prs: [pull] }), memory: { ...EMPTY_MEMORY, instruction }, secondPass: null, parent: null, providerWallUntil: 0, filings: [], droppedAutoMerge: null, workflowScope: null, heldElsewhere: null, lease: null, gates: [], climb: NO_CLIMB, botRounds: NO_BOT_ROUNDS }, { kind: "committed", head: "a".repeat(40), summary: "s" });
+		expect(brief).toContain("Brian, in words to sandy-bear: “keep the guard”");
+		expect(brief).toContain("amber-otter says, for him: only fix the unit test");
 	});
 
 	test("no second-pass brief carries a session id, a lane name or a fallback", () => {
