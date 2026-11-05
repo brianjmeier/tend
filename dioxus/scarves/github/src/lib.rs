@@ -112,5 +112,6 @@ pub fn scarf() -> Scarf {
         }],
         secrets: Vec::new(),
         template: TemplateId::from_static("code-tendy"),
+        helpers: Vec::new(),
     }
 }

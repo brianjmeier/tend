@@ -277,7 +277,7 @@ impl Sessions {
         let started = async {
             let spec = SpawnSpec {
                 scarf: self.scarf(scarf.as_str())?,
-                garden: caller.garden.clone(),
+                garden: caller.starts_in(),
                 by: caller.who.clone(),
                 program: None,
                 credential: None,

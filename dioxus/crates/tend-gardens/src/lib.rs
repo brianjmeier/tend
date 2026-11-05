@@ -101,8 +101,12 @@ fn id_of(name: &str) -> Result<GardenId, Refusal> {
     let lowered = name.to_ascii_lowercase();
     let words = lowered.split(|c: char| !c.is_ascii_alphanumeric()).filter(|word| !word.is_empty());
     let slug: String = words.collect::<Vec<_>>().join("-").chars().take(64).collect();
-    GardenId::parse(slug.trim_end_matches('-'))
-        .map_err(|_| refused(RefusalKind::Invalid, format!("{name:?} makes no garden id: name it with a letter or digit")))
+    let id = GardenId::parse(slug.trim_end_matches('-'))
+        .map_err(|_| refused(RefusalKind::Invalid, format!("{name:?} makes no garden id: name it with a letter or digit")))?;
+    match id.session() {
+        Some(_) => Err(refused(RefusalKind::Invalid, format!("{name:?} makes the id {id}, which a session's own garden takes: name it otherwise"))),
+        None => Ok(id),
+    }
 }
 
 fn every(doc: &Doc) -> impl Iterator<Item = (Key, Kept)> + '_ {
@@ -304,7 +308,20 @@ impl Gardens {
     /// # Errors
     /// `Unknown` when no garden is called `g`.
     pub fn picks(&self, g: &GardenId) -> Result<Vec<ScarfId>, Refusal> {
-        Ok(kept(&self.doc(), g)?.garden.scarves)
+        match g.session() {
+            Some(session) => self.helpers_of(&session),
+            None => Ok(kept(&self.doc(), g)?.garden.scarves),
+        }
+    }
+
+    /// What a session's own garden picks: the scarves its scarf lets its helpers wear. Its garden
+    /// ends with it, so one that has ended picks nothing (`Gone`), and one nobody has is `Unknown`.
+    fn helpers_of(&self, session: &SessionId) -> Result<Vec<ScarfId>, Refusal> {
+        match self.sessions.get(&SessionRef::from(session)) {
+            Some(view) if view.state != SessionState::Archived => Ok(self.book.scarf(&view.scarf).map(|worn| worn.helpers.clone()).unwrap_or_default()),
+            Some(_) => Err(refused(RefusalKind::Gone, format!("{session} has ended, and its garden with it"))),
+            None => Err(refused(RefusalKind::Unknown { closest: Vec::new() }, format!("no session {session} tends a garden here"))),
+        }
     }
 
     /// Whether `scarf` may be worn in `g`: Home holds every scarf; another garden those it picks.
@@ -319,7 +336,11 @@ impl Gardens {
         }
         let names: Vec<&str> = picks.iter().map(ScarfId::as_str).collect();
         let picked = if names.is_empty() { "nothing".to_owned() } else { names.join(", ") };
-        Err(refused(RefusalKind::Invalid, format!("{g} does not pick {scarf}; it picks {picked}")))
+        let why = match g.session() {
+            Some(session) => format!("{session}'s helpers may not wear {scarf}; its scarf lets them wear {picked}"),
+            None => format!("{g} does not pick {scarf}; it picks {picked}"),
+        };
+        Err(refused(RefusalKind::Invalid, why))
     }
 
     /// The id `g` would take, once its name, scarves and roles make a garden: a name another

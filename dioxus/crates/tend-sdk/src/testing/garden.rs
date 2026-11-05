@@ -432,7 +432,7 @@ impl Grounds {
             id: session.clone(),
             callsign: format!("{session}-callsign"),
             scarf: scarf.clone(),
-            garden: cx.caller().garden.clone(),
+            garden: cx.caller().starts_in(),
             host: MachineId::parse(HOST).unwrap_or_else(|error| panic!("{error}")),
             worktree: None,
             state: WorkState::Idle,

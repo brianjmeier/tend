@@ -7,7 +7,7 @@ use tend_sdk::{Control, Scarf, ScarfId, SettingDecl, SettingId, ToolId, Value};
 
 /// TS's PR workers' own writes (`stations/prs/writes.ts:13` edit, attach; `lib/merge-rules.ts`
 /// rules and their proofs; `squash`) are the Builder's here; the Reviewer and Scout write none.
-const TOOLS: [ToolId; 42] = [
+const TOOLS: [ToolId; 43] = [
     ToolId::from_static("plan.rows"),
     ToolId::from_static("pr.view"),
     ToolId::from_static("pr.diff"),
@@ -40,6 +40,7 @@ const TOOLS: [ToolId; 42] = [
     ToolId::from_static("monitors.list"),
     ToolId::from_static("monitors.remove"),
     ToolId::from_static("peers.list"),
+    ToolId::from_static("helpers.start"),
     ToolId::from_static("peers.transcript"),
     ToolId::from_static("board.read"),
     ToolId::from_static("files.give"),
@@ -79,5 +80,6 @@ pub fn scarf() -> Scarf {
         }],
         secrets: Vec::new(),
         template: TemplateId::from_static("agent"),
+        helpers: vec![ScarfId::from_static("builder")],
     }
 }

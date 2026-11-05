@@ -103,7 +103,7 @@ return none, and `tend-app/src/desktop/live.rs` never fills `home_tendy`. Keep t
 - [x] The app's own `document::eval(...).join()` calls (`desktop.rs`, `standing.rs`, others) can lose their answer: Dioxus drops its hold on the channel before sending, and a GC in between returns `EvalError::Finished`. Seen 6 in 100 runs in the gate; the test harness `unseen::ask` keeps the channel alive, the app does not yet.
 
 ### After the screen round: the model (README "Gardens all the way down")
-- [ ] Agents can start helpers: a tool a scarf can pick; the helper's garden sits inside the caller's. Each scarf lists the scarves its helpers may wear, often just itself.
+- [x] Agents can start helpers: a tool a scarf can pick; the helper's garden sits inside the caller's. Each scarf lists the scarves its helpers may wear, often just itself. Landed: `Scarf.helpers` lists them (Builder, Reviewer, Scout and Spec writer list themselves; Home and the code-only scarves none); the tool `helpers.start`, which the Builder, Reviewer and Scout pick, starts one through `Cx::start`, and a session's start stands in its own garden (`Caller::starts_in`, `GardenId::of_session`), which picks only what its scarf lists. A garden's name can no longer make an `s-` id. Left: a code Tendy's starts stand where it does, as before; nothing caps how deep helpers go.
 - [ ] A Tendy's garden: every session tends one; the session tree and garden tree become one.
 - [ ] Looking upwards: hand-offs, settings and scarf stores find the garden above (`caller().garden` sites).
 - [ ] Code gardens: each garden's rules in one code scarf; empty rules for a garden with none. `plan` and `lander` combine.

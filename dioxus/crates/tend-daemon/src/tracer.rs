@@ -71,7 +71,17 @@ impl Rule for AllowAll {
 }
 
 fn scarf(id: ScarfId, code_only: bool, tools: Vec<ToolId>, rules: Vec<Arc<dyn Rule>>) -> Result<Scarf, IdError> {
-    Ok(Scarf { id, code_only, tools, rules, skills: Vec::new(), settings: Vec::new(), secrets: Vec::new(), template: TemplateId::parse("agent")? })
+    Ok(Scarf {
+        id,
+        code_only,
+        tools,
+        rules,
+        skills: Vec::new(),
+        settings: Vec::new(),
+        secrets: Vec::new(),
+        helpers: Vec::new(),
+        template: TemplateId::parse("agent")?,
+    })
 }
 
 /// A daemon of `build` on `machine`, whose sessions run `programs` with `helper` as their MCP server

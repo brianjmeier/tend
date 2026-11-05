@@ -69,6 +69,7 @@ pub fn scarf() -> Scarf {
         settings: Vec::new(),
         secrets: Vec::new(),
         template: TemplateId::from_static("home"),
+        helpers: Vec::new(),
     }
 }
 

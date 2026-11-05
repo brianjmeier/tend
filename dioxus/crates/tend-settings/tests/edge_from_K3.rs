@@ -61,6 +61,7 @@ fn scarf() -> Scarf {
         settings: vec![],
         secrets: vec![],
         template: TemplateId::from_static("garden"),
+        helpers: Vec::new(),
     }
 }
 

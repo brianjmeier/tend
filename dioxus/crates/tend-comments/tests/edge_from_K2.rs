@@ -144,6 +144,7 @@ impl App {
             settings: Vec::new(),
             secrets: Vec::new(),
             template: TemplateId::from_static("agent"),
+            helpers: Vec::new(),
         };
         let book = Arc::new(Registry::new(Vec::new(), vec![scarf]).unwrap());
         let templates = Arc::new(Templates::new(writer.clone()));

@@ -25,6 +25,9 @@ pub struct Scarf {
     pub settings: Vec<SettingDecl>,
     pub secrets: Vec<SecretDecl>,
     pub template: TemplateId,
+    /// The scarves the helpers its wearer starts may wear, often just itself: what the wearer's own
+    /// garden picks, where its helpers stand. Empty when its wearer starts none.
+    pub helpers: Vec<ScarfId>,
 }
 
 pub trait Rule: Send + Sync {

@@ -38,6 +38,7 @@ fn worn(name: &str) -> Scarf {
         settings: Vec::new(),
         secrets: Vec::new(),
         template: TemplateId::from_static("agent"),
+        helpers: Vec::new(),
     }
 }
 

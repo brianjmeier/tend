@@ -110,6 +110,7 @@ impl Bench {
             settings: Vec::new(),
             secrets: Vec::new(),
             template: TemplateId::from_static("agent"),
+            helpers: Vec::new(),
         };
         let larder = Scarf { id: ScarfId::from_static("larder"), code_only: true, template: TemplateId::from_static("code-tendy"), ..scarf.clone() };
         let home = Scarf { id: ScarfId::from_static("home"), template: TemplateId::from_static("home"), ..scarf.clone() };

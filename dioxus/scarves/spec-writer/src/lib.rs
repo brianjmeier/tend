@@ -23,5 +23,6 @@ pub fn scarf() -> Scarf {
         settings: Vec::new(),
         secrets: Vec::new(),
         template: TemplateId::from_static("agent"),
+        helpers: vec![ScarfId::from_static("spec-writer")],
     }
 }

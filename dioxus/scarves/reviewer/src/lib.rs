@@ -5,7 +5,7 @@
 use tend_sdk::wire::TemplateId;
 use tend_sdk::{Scarf, ScarfId, ToolId};
 
-const TOOLS: [ToolId; 24] = [
+const TOOLS: [ToolId; 25] = [
     ToolId::from_static("pr.view"),
     ToolId::from_static("pr.diff"),
     ToolId::from_static("pr.logs"),
@@ -25,6 +25,7 @@ const TOOLS: [ToolId; 24] = [
     ToolId::from_static("monitors.list"),
     ToolId::from_static("monitors.remove"),
     ToolId::from_static("peers.list"),
+    ToolId::from_static("helpers.start"),
     ToolId::from_static("peers.transcript"),
     ToolId::from_static("board.read"),
     ToolId::from_static("files.give"),
@@ -42,5 +43,6 @@ pub fn scarf() -> Scarf {
         settings: Vec::new(),
         secrets: Vec::new(),
         template: TemplateId::from_static("agent"),
+        helpers: vec![ScarfId::from_static("reviewer")],
     }
 }

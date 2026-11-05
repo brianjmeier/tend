@@ -336,5 +336,6 @@ pub fn scarf() -> Scarf {
         settings: vec![setting(TEAM, "The ticket team whose open tickets count toward due dates", json!(""), Control::Text)],
         secrets: Vec::new(),
         template: TemplateId::from_static("code-tendy"),
+        helpers: Vec::new(),
     }
 }

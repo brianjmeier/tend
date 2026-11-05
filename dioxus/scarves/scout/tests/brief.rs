@@ -79,7 +79,7 @@ fn a_judgment_brief_naming_a_write_is_refused_before_the_scout_starts() {
 }
 
 #[test]
-fn the_scout_picks_read_verbs_its_judgment_report_tickets_file_an_agents_messages_and_board_and_reads_of_its_peers_alone() {
+fn the_scout_picks_read_verbs_its_judgment_report_tickets_file_an_agents_messages_and_board_and_reads_of_its_peers_and_starts_helpers_alone() {
     let picked: Vec<String> = scarf_scout::scarf().tools.iter().map(ToString::to_string).collect();
 
     assert_eq!(
@@ -100,6 +100,7 @@ fn the_scout_picks_read_verbs_its_judgment_report_tickets_file_an_agents_message
             "board.reply",
             "board.resolve",
             "peers.list",
+            "helpers.start",
             "peers.transcript",
             "board.read",
             "reports.file"

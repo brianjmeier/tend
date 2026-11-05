@@ -9,8 +9,8 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use tend_sdk::{
-    Answer, BoxFuture, Cx, Done, Hand, MonitorId, MonitorSpec, Refusal, RefusalKind, RosterEntry, Schema, SessionCall, SessionId, SessionRef, Then, Tool,
-    ToolId, Toolset, ToolsetId, TranscriptPage, When,
+    Answer, BoxFuture, Brief, Cx, Done, Hand, MonitorId, MonitorSpec, Refusal, RefusalKind, RosterEntry, ScarfId, Schema, SessionCall, SessionId, SessionRef,
+    Then, Tool, ToolId, Toolset, ToolsetId, TranscriptPage, When,
 };
 
 /// What a session names itself by where a tool takes a session.
@@ -26,6 +26,7 @@ pub fn toolset() -> Toolset {
         Arc::new(FilesGive),
         Arc::new(FilesReveal),
         Arc::new(WorkflowsRun),
+        Arc::new(HelpersStart),
         Arc::new(PeersList),
         Arc::new(PeersTranscript),
         Arc::new(BoardRead),
@@ -260,6 +261,31 @@ tool!(
     |cx, input| cx.session(SessionCall::RunWorkflow { source: input.source, args: input.args }).await
 );
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct HelperInput {
+    scarf: ScarfId,
+    brief: String,
+}
+
+tool!(
+    HelpersStart,
+    "helpers.start",
+    false,
+    json!({
+        "type": "object",
+        "properties": {
+            "scarf": { "type": "string", "description": "One of the scarves your scarf lets your helpers wear; a refusal names them." },
+            "brief": { "type": "string", "description": "The helper's first words: the work, whole, as it will read it." },
+        },
+        "required": ["scarf", "brief"],
+        "additionalProperties": false,
+        "description": "Starts a helper: a Tendy of your own, standing in your garden, which answers to you and ends when you end. Answers its session; read its work with peers.transcript and board.read.",
+    }),
+    HelperInput,
+    |cx, input| cx.start(&input.scarf, Brief::new(input.brief)).await
+);
+
 fn line_of(entry: &RosterEntry) -> Value {
     json!({ "id": entry.id, "callsign": entry.callsign, "scarf": entry.scarf, "state": entry.state })
 }
@@ -427,6 +453,7 @@ mod tests {
             ("files.give", input::<GiveInput>()),
             ("files.reveal", input::<RevealInput>()),
             ("workflows.run", input::<WorkflowInput>()),
+            ("helpers.start", input::<HelperInput>()),
             ("peers.list", input::<NoInput>()),
             ("peers.transcript", input::<TranscriptInput>()),
             ("board.read", input::<BoardInput>()),

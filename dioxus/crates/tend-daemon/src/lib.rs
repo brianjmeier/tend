@@ -1975,7 +1975,7 @@ impl ComposedVerbs {
         if self.judging.as_ref() == Some(&caller.scarf) {
             return self.sessions.start(caller, scarf, brief, once).await;
         }
-        match self.gardens.as_ref().map_err(Clone::clone).and_then(|gardens| gardens.holds(&caller.garden, &scarf)) {
+        match self.gardens.as_ref().map_err(Clone::clone).and_then(|gardens| gardens.holds(&caller.starts_in(), &scarf)) {
             Ok(()) => self.sessions.start(caller, scarf, brief, once).await,
             Err(refusal) => Answer::Refused(refusal),
         }
@@ -2598,7 +2598,7 @@ mod tests {
             roles: BTreeMap::new(),
         };
         assert!(matches!(r2.verbs.gardens.as_ref().unwrap().create(new).await, Answer::Done(_)));
-        let at_home = r2.caller(Hand::Session(r2.spawn("sender").await));
+        let at_home = r2.caller(Hand::Tendy(tend_sdk::TendyId::parse("t-plan").unwrap()));
         let in_reviewers = Caller { garden: reviewers, ..at_home.clone() };
         let start = |scarf: &'static str| Verb::Start { scarf: ScarfId::from_static(scarf), brief: tend_sdk::Brief::new("read it"), once: None };
 
@@ -2609,6 +2609,27 @@ mod tests {
         }
         assert!(matches!(r2.verbs.act(&in_reviewers, start("reviewer")).await, Answer::Done(_)));
         assert!(matches!(r2.verbs.act(&at_home, start("builder")).await, Answer::Done(_)));
+    }
+
+    // traces: D20 keep "A session starts a helper only in a scarf its own scarf lists"
+    #[tokio::test]
+    async fn a_session_starts_a_helper_in_its_own_garden_and_only_in_a_scarf_its_scarf_lists() {
+        let r2 = Composed::new().await;
+        let builder = r2.spawn("builder").await;
+        let caller = r2.caller(Hand::Session(builder.clone()));
+        let start = |scarf: &'static str| Verb::Start { scarf: ScarfId::from_static(scarf), brief: tend_sdk::Brief::new("read it"), once: None };
+
+        let refused = r2.verbs.act(&caller, start("reviewer")).await;
+        let Answer::Refused(refusal) = refused else { panic!("{refused:?}") };
+        assert!(refusal.why.contains("helpers may not wear reviewer"), "{}", refusal.why);
+
+        let started = r2.verbs.act(&caller, start("builder")).await;
+        let Answer::Done(done) = &started else { panic!("{started:?}") };
+        let helper = SessionId::parse(done.fields()["started"].as_str().unwrap()).unwrap();
+        let roster = r2.records.watch().borrow().clone();
+        let entry = roster.get(&helper).unwrap();
+        assert_eq!(entry.garden, GardenId::of_session(&builder), "the helper stands in its planter's own garden");
+        assert_eq!(entry.parent.as_ref(), Some(&builder));
     }
 
     /// A far end whose board moves once, listing sessions called `names`, after `failing` reads refused.

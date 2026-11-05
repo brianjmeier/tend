@@ -239,6 +239,7 @@ pub fn keeper() -> Scarf {
         settings: Vec::new(),
         secrets: Vec::new(),
         template: TemplateId::from_static("agent"),
+        helpers: Vec::new(),
     }
 }
 
@@ -262,5 +263,6 @@ pub fn scarf() -> Scarf {
         }],
         secrets: Vec::new(),
         template: TemplateId::from_static("code-tendy"),
+        helpers: Vec::new(),
     }
 }

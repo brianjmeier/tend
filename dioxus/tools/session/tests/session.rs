@@ -8,13 +8,14 @@ use tend_sdk::{
     When, WorkState,
 };
 
-const ALL: [&str; 11] = [
+const ALL: [&str; 12] = [
     "monitors.add",
     "monitors.list",
     "monitors.remove",
     "files.give",
     "files.reveal",
     "workflows.run",
+    "helpers.start",
     "peers.list",
     "peers.transcript",
     "board.read",
@@ -76,6 +77,22 @@ fn an_agent_adds_lists_and_removes_its_monitors_and_me_wakes_itself() {
     assert_eq!(listed.fields()["monitors"][0]["monitor"].as_str(), Some(monitor.as_str()));
     assert!(matches!(removed, Answer::Done(_)), "{removed:?}");
     assert_eq!(after.fields()["monitors"], json!([]));
+}
+
+// traces: T17 keep "`helpers.start { scarf, brief }` starts a helper as the calling session"
+#[test]
+fn a_helper_starts_as_the_calling_session_and_stands_in_its_own_garden() {
+    let garden = garden();
+
+    let started = done(call(&me(&garden), "helpers.start", json!({ "scarf": "builder", "brief": "Read the refund webhook." })));
+
+    let helper = SessionId::parse(started.fields()["started"].as_str().unwrap()).unwrap();
+    let start = &garden.record().starts[0];
+    assert_eq!((&start.by, start.brief.text.as_str()), (&Hand::Session(SessionId::from_static("s-me")), "Read the refund webhook."));
+    let roster = garden.roster().roster();
+    let entry = roster.get(&helper).unwrap();
+    assert_eq!(entry.garden, GardenId::of_session(&SessionId::from_static("s-me")));
+    assert_eq!(entry.parent, Some(SessionId::from_static("s-me")));
 }
 
 #[test]

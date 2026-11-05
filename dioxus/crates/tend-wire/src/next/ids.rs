@@ -189,3 +189,21 @@ crate::ids! {
     /// own folder.
     SkillName,
 }
+
+/// What starts a session's id, and so the id of the garden it tends; no garden made from a name
+/// takes it.
+pub const SESSION_HEAD: &str = "s-";
+
+impl GardenId {
+    /// The garden `session` tends, named by its id: its helpers stand there.
+    #[must_use]
+    pub fn of_session(session: &SessionId) -> GardenId {
+        GardenId(session.0.clone())
+    }
+
+    /// The session whose own garden this is; none for a garden made from a name.
+    #[must_use]
+    pub fn session(&self) -> Option<SessionId> {
+        self.0.starts_with(SESSION_HEAD).then(|| SessionId(self.0.clone()))
+    }
+}

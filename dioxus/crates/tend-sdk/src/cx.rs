@@ -23,6 +23,19 @@ pub struct Caller {
     pub garden: GardenId,
 }
 
+impl Caller {
+    /// The garden what this caller starts stands in: a session's own, where its helpers stand, so
+    /// the sessions it starts make one tree with the gardens they stand in; any other hand's starts
+    /// stand where it does.
+    #[must_use]
+    pub fn starts_in(&self) -> GardenId {
+        match &self.who {
+            Hand::Session(session) => GardenId::of_session(session),
+            Hand::Person | Hand::Tendy(_) | Hand::Tend | Hand::Machine(_) => self.garden.clone(),
+        }
+    }
+}
+
 /// Why a store refused a write.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum StoreFault {

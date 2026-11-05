@@ -75,6 +75,7 @@ fn scarf(id: &str, tools: &[&str], rules: Vec<Arc<dyn Rule>>) -> Scarf {
         settings: vec![],
         secrets: vec![],
         template: TemplateId::parse("plain").unwrap(),
+        helpers: Vec::new(),
     }
 }
 

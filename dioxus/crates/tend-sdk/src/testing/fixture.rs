@@ -91,5 +91,6 @@ pub fn scarf(scarf: &str, tools: &[&str], rules: Vec<Arc<dyn Rule>>) -> Scarf {
         settings: Vec::new(),
         secrets: Vec::new(),
         template: id("agent"),
+        helpers: Vec::new(),
     }
 }

@@ -97,6 +97,7 @@ impl Bench {
             settings: Vec::new(),
             secrets: Vec::new(),
             template: TemplateId::from_static("agent"),
+            helpers: Vec::new(),
         };
         let garden = Garden::new(vec![saved::toolset(late.clone()), echo], vec![scarf]);
         garden.roster().put(RosterEntry {

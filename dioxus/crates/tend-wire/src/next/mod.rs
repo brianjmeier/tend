@@ -22,8 +22,8 @@ pub use garden::{
     NEW_SCARVES, NEW_TEMPLATE, NewGarden, NewGardenOn, NoteKind, SAFETY, SafetySetting, ScarfInfo, Skill, TendyState,
 };
 pub use ids::{
-    ActionId, AskId, BoardId, CheckId, ComponentId, GardenId, IdError, ModelId, PageId, ProgramName, RegionId, RoleName, ScarfId, SessionId, SettingId,
-    SkillName, TemplateId, TendyId, ThreadId,
+    ActionId, AskId, BoardId, CheckId, ComponentId, GardenId, IdError, ModelId, PageId, ProgramName, RegionId, RoleName, SESSION_HEAD, ScarfId, SessionId,
+    SettingId, SkillName, TemplateId, TendyId, ThreadId,
 };
 pub use jiff::tz::TimeZone;
 pub use landing::{Landing, LandingReason, LimitThen, ModelChoice, Until, UsageLimitNote};

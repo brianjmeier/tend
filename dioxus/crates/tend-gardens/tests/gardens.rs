@@ -53,6 +53,7 @@ fn worn(name: &str) -> Scarf {
         settings: Vec::new(),
         secrets: Vec::new(),
         template: TemplateId::from_static("agent"),
+        helpers: if name == "coder" { vec![scarf("coder")] } else { Vec::new() },
     }
 }
 
@@ -782,4 +783,33 @@ async fn each_agent_scarf_keeps_a_colour_of_its_own_and_one_compiled_in_later_ta
     let mut grown = expected;
     grown.insert(scarf("aardvark"), 6);
     assert_eq!(reopened.scarf_slots(), grown);
+}
+
+// traces: D20 keep "Every session tends a garden of its own, named by its id"
+#[tokio::test]
+async fn a_sessions_own_garden_picks_what_its_scarf_lets_helpers_wear_and_ends_with_it() {
+    let bench = Bench::new().await;
+    let billing = bench.billing().await;
+    let coder = SessionId::parse(field(&bench.gardens.start(&billing, &scarf("coder"), work("code"), Hand::Person).await, "started")).unwrap();
+    let own = GardenId::of_session(&coder);
+
+    assert_eq!(bench.gardens.picks(&own).unwrap(), vec![scarf("coder")]);
+    let refused = bench.gardens.holds(&own, &scarf("mender")).unwrap_err();
+    assert_eq!(refused.kind, RefusalKind::Invalid);
+    assert!(refused.why.contains("helpers may not wear mender") && refused.why.contains("coder"), "{}", refused.why);
+
+    bench.sessions.end(&coder, EndReason::Reported("done".to_owned())).await;
+    assert_eq!(bench.gardens.picks(&own).unwrap_err().kind, RefusalKind::Gone);
+}
+
+// traces: D20 keep "no garden made from a name takes a session's id"
+#[tokio::test]
+async fn a_name_that_makes_a_sessions_garden_id_makes_no_garden() {
+    let bench = Bench::new().await;
+
+    let refused = bench.gardens.create(new_garden("S Ledger", Vec::new(), BTreeMap::new())).await;
+
+    let Answer::Refused(refusal) = refused else { panic!("{refused:?}") };
+    assert_eq!(refusal.kind, RefusalKind::Invalid);
+    assert!(refusal.why.contains("s-ledger"), "{}", refusal.why);
 }

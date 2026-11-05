@@ -623,7 +623,7 @@ Everything a tool or a scarf can see: tools, rules, events, the context a rule o
 
 ```rust
 pub struct Toolset { pub id: ToolsetId, pub tools: Vec<Arc<dyn Tool>>, pub settings: Vec<SettingDecl>, pub secrets: Vec<SecretDecl> }   // every tools/* crate exports `pub fn toolset() -> Toolset`; `id` is its own name, no other toolset's, and its settings and secrets are declared under it (the id, or the id, a dot and the rest), as a scarf's are under the scarf's id (D14)
-pub struct Scarf { pub id: ScarfId, pub code_only: bool, pub tools: Vec<ToolId>, pub rules: Vec<Arc<dyn Rule>>, pub skills: Vec<Skill>, pub settings: Vec<SettingDecl>, pub secrets: Vec<SecretDecl>, pub template: TemplateId }   // every scarves/* crate exports `pub fn scarf() -> Scarf`; no ladder: Home's ladders name the scarves they serve (D6); no brief: what its wearer needs for any work, whoever sends it, is in its skills, each with its body (C2's `Skill`), which every launch, a revive's among them, writes into the conversation's own folder (D11), where a brief is a first prompt compaction may summarise
+pub struct Scarf { pub id: ScarfId, pub code_only: bool, pub tools: Vec<ToolId>, pub rules: Vec<Arc<dyn Rule>>, pub skills: Vec<Skill>, pub settings: Vec<SettingDecl>, pub secrets: Vec<SecretDecl>, pub template: TemplateId, pub helpers: Vec<ScarfId> }   // `helpers`: the scarves the helpers its wearer starts may wear, often just itself, which its wearer's own garden picks; every scarves/* crate exports `pub fn scarf() -> Scarf`; no ladder: Home's ladders name the scarves they serve (D6); no brief: what its wearer needs for any work, whoever sends it, is in its skills, each with its body (C2's `Skill`), which every launch, a revive's among them, writes into the conversation's own folder (D11), where a brief is a first prompt compaction may summarise
 pub trait Tool: Send + Sync { fn id(&self) -> ToolId; fn input(&self) -> Schema; fn call<'a>(&'a self, cx: &'a Cx, input: Value) -> BoxFuture<'a, Answer>; }
 pub trait Rule: Send + Sync { fn id(&self) -> RuleId; fn wakes_on(&self) -> &[EventKind]; fn run<'a>(&'a self, cx: &'a Cx, event: Event) -> BoxFuture<'a, Outcome>; }   // every rule that wakes on one event runs side by side with the scarf's others, each in its own run (D3 and `Garden` alike): none waits for another or can count on another's work from that event, so work that must go in order is one rule's `Cx::step`s
 pub enum Outcome { Settled, Parked(Condition), Failed(Refusal), Crashed(String) }   impl From<Answer> for Outcome   // Done settles, Queued parks on its condition, Refused fails (KI-15); a run whose own code panicked crashes, with the words D3 logged, never one that hands a refusal on, so D24's one restart counts crashes alone
@@ -1799,6 +1799,8 @@ pub struct Gardens; impl Gardens { pub fn create(&self, g: NewGarden) -> Answer;
 - Must keep: Each agent scarf keeps a colour of its own, kept in the state document, so a scarf compiled in later takes a free one and moves no other; Home's and a code-only scarf take none, and no agent scarf ships without a sprite edition for its colour.
 - Must keep: Home's Tendy reads any garden as its board shows it (`GardensCall::Read`): its goal, end, notes, the plan it keeps and the sessions working in it; a hand in another garden reads only its own, refused `Denied`.
 - Must keep: A garden need not have a goal: a blank one makes a garden with none, which its template simply does not show (README "Gardens all the way down": "A goal is something a template may show, not something a garden must have.").
+- Must keep: Every session tends a garden of its own, named by its id: it sits inside the garden the session stands in, picks the scarves the session's scarf lets its helpers wear (`Scarf.helpers`), and ends with the session; no garden made from a name takes a session's id (README "Gardens all the way down"; Brian, 2026-11-04: "every worker has a tendy and a garden recursively").
+- Must keep: A session starts a helper only in a scarf its own scarf lists, and the helper stands in the session's own garden with the session as its parent, so the session tree and the garden tree are one (`Caller::starts_in`; Brian, 2026-11-02: "The planter's scarf lists what its helpers may wear, often just itself.").
 - Must not migrate: Hand-off routing kept in an agent's brief or memory; a standing refusal repeated on every press when a hand-off's holder is gone (64ba05134, UPK-229)
 
 #### D21 `boards` · core · M · wave 3
@@ -2359,7 +2361,7 @@ A scarf is a pick of tools plus its rules. It depends on `tend-sdk` and any tool
 A session's own reach, which the agent scarves pick: monitors that wake it, a file given to the person or shown on its desk, a workflow it starts, and reads of the sessions beside it, whom its garden decides.
 
 ```rust
-pub fn toolset() -> Toolset;   // toolset session; tools monitors.add { when, wake, body }, monitors.list {}, monitors.remove { monitor }, files.give { path }, files.reveal { file }, workflows.run { source, args }, peers.list {}, peers.transcript { session, page }, board.read { session }, session.compact { keep }
+pub fn toolset() -> Toolset;   // toolset session; tools monitors.add { when, wake, body }, monitors.list {}, monitors.remove { monitor }, files.give { path }, files.reveal { file }, workflows.run { source, args }, helpers.start { scarf, brief }, peers.list {}, peers.transcript { session, page }, board.read { session }, session.compact { keep }
 ```
 
 - `tools/session` · depends on C5
@@ -2373,6 +2375,7 @@ pub fn toolset() -> Toolset;   // toolset session; tools monitors.add { when, wa
 - Must keep: Home's Tendy reads the work of every garden: from Home, `peers.list` lists every live session and `board.read` and `peers.transcript` read any of them, while a session in any other garden reads only its own garden's (run sheet "Peers"; `03` "Home's Tendy can read the plan and boards").
 - Must keep: each read and each give goes through `Cx::session` as the calling session, so the daemon's owners decide it.
 - Must keep: A session files a report through `reports.file`, which the Builder, Reviewer, Scout and Home scarves pick.
+- Must keep: `helpers.start { scarf, brief }` starts a helper as the calling session, through `Cx::start`: it stands in the caller's own garden and wears only a scarf the caller's scarf lists (D20). The Builder, Reviewer and Scout pick it, each listing itself (Brian, 2026-11-02: "Should agents be able to start helpers at all? -> Yes.").
 - Must keep: `session.compact { keep }` asks D5 to compact the calling session once its turn ends; an empty note or one past 4096 characters is refused and asks nothing. The Builder picks it (TS's Workers `compactMe`, R-467).
 
 #### T18 `proxied` · tool · M · port round 2026-11-04
