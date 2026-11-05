@@ -313,15 +313,41 @@ fn opened(said: &str) -> Option<(String, u16)> {
 
 /// What Ogidoc's server, its git commits and the bridge need of the daemon's environment, and
 /// nothing else: no key or token reaches what Ogidoc runs.
-const PLAIN_ENV: [&str; 8] = ["PATH", "HOME", "USER", "LOGNAME", "SHELL", "TMPDIR", "LANG", "LC_ALL"];
+const PLAIN_ENV: [&str; 7] = ["PATH", "USER", "LOGNAME", "SHELL", "TMPDIR", "LANG", "LC_ALL"];
 
-/// The `ogidoc` command in `checkout`.
-fn ogidoc(cx: &Cx, checkout: &std::path::Path, args: Vec<String>) -> Command {
+/// The git Ogidoc commits each turn with reads no system or global config, runs no hook or
+/// fsmonitor of the checkout's and signs nothing; its commits carry Ogidoc's own name.
+const GIT_ENV: [(&str, &str); 14] = [
+    ("GIT_CONFIG_NOSYSTEM", "1"),
+    ("GIT_CONFIG_GLOBAL", "/dev/null"),
+    ("GIT_CONFIG_COUNT", "5"),
+    ("GIT_CONFIG_KEY_0", "core.hooksPath"),
+    ("GIT_CONFIG_VALUE_0", "/dev/null"),
+    ("GIT_CONFIG_KEY_1", "core.fsmonitor"),
+    ("GIT_CONFIG_VALUE_1", "false"),
+    ("GIT_CONFIG_KEY_2", "commit.gpgSign"),
+    ("GIT_CONFIG_VALUE_2", "false"),
+    ("GIT_CONFIG_KEY_3", "user.name"),
+    ("GIT_CONFIG_VALUE_3", "Ogidoc"),
+    ("GIT_CONFIG_KEY_4", "user.email"),
+    ("GIT_CONFIG_VALUE_4", "ogidoc@tend.invalid"),
+    ("GIT_TERMINAL_PROMPT", "0"),
+];
+
+/// The home Ogidoc runs under for `session`: empty of the daemon's own config, and the same one
+/// for every call, since Ogidoc keeps its sessions' registry there.
+fn home_of(cx: &Cx, session: &SessionId) -> std::path::PathBuf {
+    let tmp = cx.world().env.var("TMPDIR").filter(|tmp| !tmp.is_empty()).unwrap_or_else(|| "/tmp".to_owned());
+    std::path::Path::new(&tmp).join("tend-ogidoc").join(session.as_str())
+}
+
+/// The `ogidoc` command in `checkout`, for `session`.
+fn ogidoc(cx: &Cx, session: &SessionId, checkout: &std::path::Path, args: Vec<String>) -> Command {
     let env = &cx.world().env;
-    PLAIN_ENV
-        .iter()
-        .filter_map(|key| env.var(key).map(|value| (*key, value)))
-        .fold(Command::new("ogidoc", checkout).args(args), |command, (key, value)| command.env(key, value))
+    let home = home_of(cx, session).display().to_string();
+    let plain = PLAIN_ENV.iter().filter_map(|key| env.var(key).map(|value| (*key, value)));
+    let command = plain.fold(Command::new("ogidoc", checkout).args(args), |command, (key, value)| command.env(key, value));
+    GIT_ENV.iter().fold(command.env("HOME", home), |command, (key, value)| command.env(*key, *value))
 }
 
 fn last_lines(said: &str) -> String {
@@ -367,7 +393,8 @@ async fn start(cx: &Cx, session: &SessionId, input: StartInput) -> Result<Done, 
     let mut args: Vec<String> = asked.into_iter().collect();
     args.extend(["--detach", "--port", "0", "--agent-cmd"].map(str::to_owned));
     args.push(bridge);
-    let ran = cx.world().processes.run(ogidoc(cx, &checkout, args)).await;
+    files.create_dir_all(&home_of(cx, session)).await.map_err(|error| io_refusal("Ogidoc's home could not be made", &error))?;
+    let ran = cx.world().processes.run(ogidoc(cx, session, &checkout, args)).await;
     let said = format!("{}{}", String::from_utf8_lossy(&ran.stdout), String::from_utf8_lossy(&ran.stderr));
     if let Exit::NotStarted(why) = &ran.exit {
         return Err(refusal(RefusalKind::Unreachable, format!("The ogidoc command did not run ({why}). Install it on this machine: npm install -g ogidoc")));
@@ -423,7 +450,7 @@ async fn stop(cx: &Cx, session: &SessionId) -> Result<Done, Refusal> {
         turns.withdraw(&turn.key).await.map_err(|error| io_refusal("The waiting prompt could not be withdrawn", &error))?;
     }
     if held.standing == Standing::Running {
-        let ran = cx.world().processes.run(ogidoc(cx, &held.checkout, vec!["stop".to_owned(), held.name.clone()])).await;
+        let ran = cx.world().processes.run(ogidoc(cx, session, &held.checkout, vec!["stop".to_owned(), held.name.clone()])).await;
         if !ran.succeeded() {
             let said = format!("{}{}", String::from_utf8_lossy(&ran.stdout), String::from_utf8_lossy(&ran.stderr));
             return Err(refusal(RefusalKind::Unreachable, format!("Ogidoc did not stop {}: {}", held.name, last_lines(&said))));

@@ -170,7 +170,8 @@ fn start_runs_ogidoc_in_the_checkout_with_the_bridge_and_draws_the_plan_on_the_b
     let script = format!("'{}'", tool_ogidoc::BRIDGE.replace('\'', r"'\''"));
     let bridge = format!("sh -c {script} ogidoc-bridge '{CHECKOUT}/.tend-ogidoc/turns'");
     assert_eq!(ran[0].args, ["--detach", "--port", "0", "--agent-cmd", bridge.as_str()]);
-    assert_eq!(ran[0].env, [("PATH".to_owned(), "/usr/local/bin:/usr/bin:/bin".to_owned())], "only the plain variables reach Ogidoc");
+    assert!(ran[0].env.contains(&("PATH".to_owned(), "/usr/local/bin:/usr/bin:/bin".to_owned())), "{:?}", ran[0].env);
+    assert!(!ran[0].env.iter().any(|(key, value)| key.contains("API_KEY") || value.contains("sk-secret")), "no key reaches Ogidoc: {:?}", ran[0].env);
     assert_eq!(b.file("../bridge.sh"), None, "the bridge is never a file the Builder could rewrite");
     assert_eq!(b.file("../.gitignore").as_deref(), Some("*\n"), "git never commits the turns");
     let page = b.last_page();
@@ -431,6 +432,46 @@ fn a_name_that_is_not_a_plain_name_is_refused_before_anything_is_written_or_run(
 
     assert!(b.garden.world().processes.ran().is_empty());
     assert!(block_on(b.garden.world().files.read(Path::new("/work/escape.plan"))).is_err());
+}
+
+// traces: T18 keep "a prompt is read only when it is a plain file in the turns folder"
+#[test]
+fn a_prompt_that_is_a_link_is_never_read_or_handed_over() {
+    let b = bench();
+    b.started();
+    block_on(b.garden.world().files.write_atomic(Path::new("/secret/key"), Bytes::from_static(b"sk-secret"))).unwrap();
+    b.garden.world().files.symlink(Path::new("/secret/key"), b.turns().join("turn-1.prompt")).unwrap();
+
+    b.serves(1, &state(1, true));
+    let synced = b.call("ogidoc.sync", json!({}));
+    let replied = b.call("ogidoc.reply", json!({ "reply": "x" }));
+
+    assert!(matches!(synced, Answer::Refused(_)), "{synced:?}");
+    assert!(matches!(replied, Answer::Refused(_)), "{replied:?}");
+    assert!(!b.mails().iter().any(|mail| mail.contains("sk-secret")), "{:?}", b.mails());
+}
+
+// traces: T18 keep "Its git reads no system or global config, runs no hook, fsmonitor or signing"
+#[test]
+fn ogidoc_runs_git_with_no_hook_global_config_or_home_of_the_daemons() {
+    let b = bench();
+    b.started();
+    let env = b.garden.world().processes.ran()[0].env.clone();
+    let repo = tempfile::tempdir().unwrap();
+    let git = |args: &[&str]| std::process::Command::new("git").args(args).current_dir(repo.path()).env_clear().envs(env.iter().cloned()).output().unwrap();
+    assert!(git(&["init", "-q"]).status.success());
+    let hook = repo.path().join(".git/hooks/pre-commit");
+    std::fs::write(&hook, format!("#!/bin/sh\ntouch '{}'\n", repo.path().join("ran").display())).unwrap();
+    assert!(std::process::Command::new("chmod").arg("+x").arg(&hook).status().unwrap().success());
+    std::fs::write(repo.path().join(".git/config"), "[core]\n\thooksPath = .git/hooks\n").unwrap();
+
+    let committed = git(&["commit", "-q", "--allow-empty", "-m", "turn 1"]);
+
+    assert!(committed.status.success(), "{}", String::from_utf8_lossy(&committed.stderr));
+    assert!(!repo.path().join("ran").exists(), "the checkout's hook ran");
+    let home = env.iter().find(|(key, _)| key == "HOME").map(|(_, home)| home.clone()).unwrap();
+    assert!(home.contains("tend-ogidoc") && home.contains("s-quiet"), "{home}");
+    assert!(env.contains(&("GIT_CONFIG_GLOBAL".to_owned(), "/dev/null".to_owned())), "{env:?}");
 }
 
 #[test]

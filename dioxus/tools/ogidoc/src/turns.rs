@@ -102,7 +102,11 @@ impl<'a> Turns<'a> {
         };
         let Some(number) = listed.iter().filter_map(|path| number_of(path)).max() else { return Ok(None) };
         let key = format!("turn-{number}");
-        let prompt = self.files.read(&self.turns().join(format!("{key}.prompt"))).await?;
+        let path = self.turns().join(format!("{key}.prompt"));
+        if self.files.kind(&path).await? != FileKind::File {
+            return Err(io::Error::new(io::ErrorKind::PermissionDenied, format!("{} is not a plain file the bridge wrote", path.display())));
+        }
+        let prompt = self.files.read(&path).await?;
         let has = |ending: &str| listed.iter().any(|path| path.file_name().and_then(|name| name.to_str()) == Some(&format!("{key}.{ending}")));
         let (replied, withdrawn) = (has("reply"), has("withdrawn"));
         Ok(Some(Turn { key, number, prompt: String::from_utf8_lossy(&prompt).into_owned(), replied, withdrawn }))
