@@ -487,7 +487,7 @@ const brianVoiced = (speaker: Speaker, authority: CallerKind, words: string | nu
   return found === null || speaker.by !== "agent" ? speaker : { ...speaker, brian: { quote: found.quote, to: found.callsign } }
 }
 const rebaseOnlyWords = (n: number): string =>
-  `Only a rebase runs on #${n}: it is a draft, and Safety found no words of Brian's asking for this fix, so your words ride along but the fixer is told to leave review threads and CI alone. To have them done, ask Brian in your conversation, then call fix again.`
+  `Only a rebase runs on #${n}: it is a draft, and Safety found no words of Brian's asking for this fix, so your words ride along but the fixer is told to leave review threads and CI alone. To have them done, ask Brian for them with mcp__tend__sessions_ask, then call fix again.`
 
 const asksBrian = (session: Session, text: string): Outcome => ({ kind: "question", session: { ...session, running: false }, question: { text, options: [] }, draft: null })
 export const PRS_SETTLE: SettleTarget = { station: "prs", keyField: "pr" }

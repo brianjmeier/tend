@@ -225,8 +225,8 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
     asked, its instruction keeps his quote and where he said it, and a draft
     gets the full fix brief and stays a draft. Otherwise it is an ordinary
     press: on a draft only a rebase runs, and the action's answer carries
-    `rebaseOnly` saying so and telling the caller to ask Brian in its own
-    conversation. When the round the agent pressed settles, its session gets
+    `rebaseOnly` saying so and telling the caller to ask Brian for them with
+    `sessions_ask`. When the round the agent pressed settles, its session gets
     one queued mail: the PR, how the round ended, the fixer's summary, and
     whether it was a full round or a rebase-only one that left its words
     undone. Nothing is sent once that session is gone.

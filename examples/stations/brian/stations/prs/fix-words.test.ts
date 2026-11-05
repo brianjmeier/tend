@@ -45,7 +45,7 @@ test("without Brian's words found, an agent's fix with words on a draft runs onl
   expect(tend.store().read().memories.get(n)!.asked).toBe(false)
   const rebaseOnly = "rebaseOnly" in answer ? answer.rebaseOnly : ""
   expect(rebaseOnly).toContain("Safety found no words of Brian's asking for this")
-  expect(rebaseOnly).toContain("ask Brian in your conversation")
+  expect(rebaseOnly).toContain("ask Brian for them with mcp__tend__sessions_ask")
   await tend.tick()
   const [goal] = goals(tend)
   expect(goal).toContain("rebase-only pass on a draft")

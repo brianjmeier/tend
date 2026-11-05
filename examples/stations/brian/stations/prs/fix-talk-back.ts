@@ -36,7 +36,7 @@ export const fixRoundMail = (round: FixRound, outcome: Outcome): { body: string;
   const ended = ENDED[outcome.kind]
   if (ended === null) return null
   const how = round.rebaseOnly
-    ? "It was a rebase-only pass on a draft, so your words were not done: Safety found no words of Brian's asking for them. To have them done, ask Brian in your conversation, then call actions.prs.fix again."
+    ? "It was a rebase-only pass on a draft, so your words were not done: Safety found no words of Brian's asking for them. To have them done, ask Brian for them with mcp__tend__sessions_ask, then call actions.prs.fix again."
     : "It was a full fix round with your words."
   return {
     body: `#${String(round.pr)}: the fix round you pressed ended — ${ended}. The fixer reported: ${round.summary}\n${how}`,

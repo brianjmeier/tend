@@ -38,7 +38,7 @@ call.
   the press is `presses.ask`, and its `Said` keeps `brian: { quote, to }` and
   the caller's `sessionId`. A draft then gets the full fix brief. Otherwise it
   is a plain press, and a rebase-only draft's answer carries `rebaseOnly`,
-  telling the lead to ask Brian in its conversation.
+  telling the lead to ask Brian for them with `sessions_ask`.
 - `draftRebaseBrief` prints CONFLICTING only when `gh.hasConflicts`.
   Otherwise it says the branch is behind and needs a rebase without
   conflicts.
