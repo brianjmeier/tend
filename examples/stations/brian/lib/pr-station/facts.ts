@@ -111,7 +111,7 @@ export const myLastReviewOf = (gh: GitHubFacts): MyReview | null => {
   return gh.myLastVerdict
 }
 
-const PULL_FIELDS = `
+export const PULL_FIELDS = `
   id number title url createdAt author { login } headRefOid headRefName baseRefName baseRefOid baseRef { target { oid } } isDraft isCrossRepository mergeable reviewDecision
   autoMergeRequest { enabledAt mergeMethod }
   mergeQueueEntry { position }
