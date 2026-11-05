@@ -7,7 +7,7 @@ import { messageOf } from "./lib/errors";
 import { PR_SIDES } from "./lib/pr-station/side";
 
 export const LEAD_PROPOSES = "A lead proposes a decision; it grants nothing until Brian saves it.";
-export const ONLY_LEADS = "Only a Lead Worker or the PRs lead proposes a decision: ask yours to, or ask Brian.";
+export const ONLY_LEADS = "Only a Lead Worker or the Fixers or Reviewers lead proposes a decision: ask yours to, or ask Brian.";
 export const STORE_IS_SAFETYS = "The decisions store is Safety's own: read it with actions.safety.decisions, and Brian changes it on the Safety page.";
 export const ONLY_BRIAN = "Only Brian's own press on the Safety page saves, discards or revokes a decision.";
 const LEAD_REF_OF_STATION: Readonly<Record<string, string>> = { workers: "workers-lead", ...Object.fromEntries(PR_SIDES.map((side) => [side.name, side.lead.ref])) };

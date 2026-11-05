@@ -51,7 +51,7 @@ export const githubCalls = ({ runner, repository, managed, source, kind }: { run
 			const until = /until ([^.]+)\./.exec(said)?.[1];
 			return new Refused(`GitHub's rate limit is spent, so ${about} was not ${done}. ${until === undefined ? "Retry in a few minutes." : `Retry after ${until}.`}`);
 		}
-		if (SIGNED_OUT.test(said)) return new Refused(`gh is not signed in on the machine the PRs station runs on, so ${about} was not ${done}. Ask the person to run \`gh auth login\` there, then retry.`);
+		if (SIGNED_OUT.test(said)) return new Refused(`gh is not signed in on the machine Fixers and Reviewers run on, so ${about} was not ${done}. Ask the person to run \`gh auth login\` there, then retry.`);
 		if (NO_REPOSITORY.test(said)) return new Refused(`GitHub has no repository by that name, so ${about} was not ${done}. ${managedLine}`);
 		if (NO_PR.test(said) || NOT_FOUND.test(said)) return new Refused(`GitHub found no ${about}. Check the pull request number; actions.fixers.find lists the pull requests there. ${managedLine}`);
 		if (TRANSIENT.test(said)) {
@@ -59,7 +59,7 @@ export const githubCalls = ({ runner, repository, managed, source, kind }: { run
 				? `GitHub did not answer for ${about}, even after the station tried again. It is safe to retry this read.`
 				: `GitHub did not answer for ${about}, so the station cannot tell whether it changed. Read it with actions.fixers.view to see whether it changed, and call again only if it did not.`);
 		}
-		if (SPAWN.test(said)) return new Refused(`gh could not start on the machine the PRs station runs on, so ${about} was not ${done}. Check that gh is installed there; then it is safe to retry.`);
+		if (SPAWN.test(said)) return new Refused(`gh could not start on the machine Fixers and Reviewers run on, so ${about} was not ${done}. Check that gh is installed there; then it is safe to retry.`);
 		return new Refused(kind === "read"
 			? `GitHub refused to read ${about}: ${firstLine(said)} Check the inputs; it is safe to retry.`
 			: `GitHub refused to change ${about}: ${firstLine(said)} Fix what GitHub named in the inputs, then call again.`);

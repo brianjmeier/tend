@@ -1,7 +1,7 @@
 import type { CiGap } from "./github";
 import type { MonitorPrs, MonitorRecord, PrMonitor, PrRequirement, TimerMonitor } from "./worker-monitors";
 
-/** A pull request as the PRs station last read it: its head and what holds there. */
+/** A pull request as Fixers last read it: its head and what holds there. */
 export type PrHead = { number: number; head: string; isCiGreen: boolean; ciGap: CiGap; reviewBotVerdictAtHead: string | null };
 
 export type FiredTimer = { record: TimerMonitor; body: string; next: TimerMonitor | null };

@@ -9,11 +9,11 @@ import { stateRoot } from "./private-state";
 import type { TicketKey } from "./projects";
 import { clip, oneLine } from "./text";
 
-/** One open pull request as the PRs station last drew it: its ticket by
+/** One open pull request as Fixers last drew it: its ticket by
  *  branch, title or builder, the project its row files under, and its
  *  row's state dot and word. */
 export type PublishedPr = { number: number; title: string; url: string; ticket: TicketKey | null; project: string | null; state: LifeState; word: string };
-/** The PRs station's open pull requests as of its GitHub read at `readAt`. */
+/** Fixers' open pull requests as of its GitHub read at `readAt`. */
 export type PublishedPrs = { station: string; readAt: string; prs: PublishedPr[] };
 export type PrsRead = { kind: "published"; published: PublishedPrs } | { kind: "unpublished" };
 

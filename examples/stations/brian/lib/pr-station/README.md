@@ -1,4 +1,4 @@
-# Pull Requests
+# Fixers and Reviewers
 
 One store over one GitHub query. GitHub is the memory: what a PR needs is
 read off its facts every tick, never off a ledger of what Tend did. Tend
@@ -8,11 +8,11 @@ and the worker's own word on whether its work landed or held, and why.
 
 ## What it runs on
 
-PRs is fenced to Pi on a key tag (`agents: { programs: ["pi"], credentials:
+Fixers and Reviewers are fenced to Pi on a key tag (`agents: { programs: ["pi"], credentials:
 { pi: ["tag"] } }`): its automation never runs on Claude Code, whatever the
 agent policy says. On the devbox the `prs` ladder serves it with one rung,
 Pi on the `tend-prs` LiteLLM key. When that key spends its budget (a 429
-`budget_exceeded`), a PRs conversation holds, keeping its prompt, until the
+`budget_exceeded`), a Fixers or Reviewers conversation holds, keeping its prompt, until the
 budget resets at 00:00 UTC, then runs again on `tend-prs`: no other rung is
 inside its fence.
 
@@ -132,7 +132,7 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   turn: Brian's own words follow it as his own turn, relayed with their recall,
   once to each session: a fixer or reviewer re-briefed on the same session
   in the round does not hear them again, and a new session does. Words an
-  agent left — the PRs lead's among them — ride at the brief's end under its callsign (`<callsign> says:`,
+  agent left — the Fixers or Reviewers lead's among them — ride at the brief's end under its callsign (`<callsign> says:`,
   its session id when the station does not hold it); words the station
   phrased (a conflicting Rebase or Squash) ride there as they are. A hold also names
   `heldFor` — which of the judgment's seven reasons it is for, by the names in
@@ -169,7 +169,7 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   since moved from — a force-push — is neither posted nor held there: it is
   kept as the draft and its reviewer reviews again at the new head, with no
   word to the lead; a post GitHub refuses (a 4xx) settles once as a failure
-  retrying cannot fix, one station-trouble mail to the PRs lead naming the
+  retrying cannot fix, one station-trouble mail to the Reviewers lead naming the
   PR and GitHub's words); a draft of mine hears it inside Tend
   alone (`inTend` — no claim or review posted: a `land` marks a draft ready
   at the head GitHub shows and stays on the desk as `kept` to read — a
@@ -367,16 +367,16 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
     findings reopens nothing). A push, a fix or a rebase owes none (an
     APPROVE verdict lands whatever `land` says, and a draft stays a draft
     only when stacked). Findings of a round (`kept`, land false) are
-    owed by the **revise** lane, which hands them to Workers: if PRs holds
+    owed by the **revise** lane, which hands them to Workers: if Fixers holds
     the PR's author-side session it is told the findings and moves to
-    Workers (the `to-workers` departure, by `station`); otherwise PRs opens a
+    Workers (the `to-workers` departure, by `station`); otherwise Fixers opens a
     `revise` request (`lib/revise-requests.ts`) and Workers resolves who
     works it — the Worker wearing the PR's ref, else the Lead Worker, which
     binds a Worker by starting it with the PR ref. The Worker's answer —
     pushed or not — settles the round: the draft is marked ready at the head
     GitHub shows, tried again on every tick until it is (the row says why
     meanwhile), and no second round follows. Findings Workers could not take
-    are handed to them again on the PR's ladder and reach the PRs lead when it
+    are handed to them again on the PR's ladder and reach the Fixers lead when it
     runs out. The fixer never sees self-review findings.
     Review runs another past a give-up · not given up
     → no claim — the self-review itself stays inside Tend even when the
@@ -607,7 +607,7 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   (`actions.fixers.releaseLease({ pr })`) — never the lead or Brian; the named
   rungs for a freed checkout (R-236) and a done stack rebase (R-231) pass
   over, since the station now settles those itself each tick; then, for a
-  reason that may ask, a question on the PRs lead's board (waits false), once
+  reason that may ask, a question on the Fixers lead's board (waits false), once
   per head. A reason that may not ask, past every rung, reads "nothing left
   to try". The PRs that reach it in one pass are asked about together, one
   question per reason listing each (number, title, link); a reason with more
@@ -649,7 +649,7 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   each tick the store reads Backlog's published index (`items.json`), the
   row's ticket is the first key among the index's prefixes in its branch,
   then its title, then the listed ticket whose builder Backlog says opened
-  the PR in PRs' workspace repository (a ticket item's `prs`); a project ref
+  the PR in Fixers' workspace repository (a ticket item's `prs`); a project ref
   one of its sessions wears wins over the ticket's (`lib/projects`), and the
   draw carries the projects its rows name. Each
   GitHub read publishes the open rows it draws to `prs.rows.json` beside its
@@ -715,7 +715,7 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   at once. Self-review findings Workers refuse are `station` trouble on the
   revise lane: the hand-off is made again on the ladder, and Workers' answer
   clears it. A PR whose trouble is stuck (a worker that gave up, a step
-  retrying cannot fix, a ladder run out) is mailed once to the PRs lead
+  retrying cannot fix, a ladder run out) is mailed once to the Fixers or Reviewers lead
   (`onStuck`, tagged `station-trouble`, opening the lead if none stands). The
   mail names the PR, its lane, what failed, and the `inspectPr` call that
   reads its transcript. A hung pass is mailed the same way without a PR. Its
@@ -736,10 +736,10 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   so the row says `report refused · needs \`land\` · asked again at its next wake` under
   Working: the worker's next move (it writes its word in chat and quits; the
   quit is woken once, and that brief asks for the report again) must not
-  hide the cause, and a worker that keeps failing reaches the PRs lead as
+  hide the cause, and a worker that keeps failing reaches the Fixers or Reviewers lead as
   station trouble. A refusal the station meets while settling is the
   station's own failure, never a question: it settles as a failure retrying
-  cannot fix and goes to the PRs lead, never under Needs you. An ADR push
+  cannot fix and goes to the Fixers or Reviewers lead, never under Needs you. An ADR push
   made without Brian's Push, or one the station cannot match against GitHub,
   is Brian's to judge: it is a question under
   Needs you, and the lead is not mailed. A `ready`, or a `reviewed` with
@@ -793,7 +793,7 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   wearing the `pr` ref every worker gets at spawn (the PR is then adopted
   under the fix lane); any other is refused with the reason, never silently
   taken. A worker's own helpers — the security checker a review starts —
-  are background sub-Workers in PRs' roster under it (`lib/sub-worker-actions`:
+  are background sub-Workers in Fixers' or Reviewers' roster under it (`lib/sub-worker-actions`:
   `delegate`, `wait`, `inspect`, `logs`, `cancel`, `retry`, `clearSettled`),
   never peers on the Workers page; they file no PR report.
 
@@ -846,9 +846,9 @@ posts by itself, the landing rules are unchanged.
 Each pass archives the PR workers whose program stopped and that wait on no answer, once
 their PR merged or closed, once the lane they ran (review, simplify, fix,
 self-review) landed and the PR's head moved past where they ran, once their
-start was refused, or once they have not moved for three days. The PRs lead
+start was refused, or once they have not moved for three days. The Fixers and Reviewers leads
 and the lock keepers never leave this way. A worker whose clone holds work
-GitHub lacks, the PR's head included, stays, with one line on the PRs lead's
+GitHub lacks, the PR's head included, stays, with one line on the Fixers or Reviewers lead's
 **Unsaved work** board until it is pushed (glossary: **Session retirement**).
 
 ## What a row means
@@ -865,8 +865,8 @@ GitHub lacks, the PR's head included, stays, with one line on the PRs lead's
 | mine, ready to land while a worker reads its approvals | Ready to land | Auto merge | what landing waits on, as for any PR ready to land |
 | the fixer held its commit | Needs you | Push | `Fix ready · held: touches the deadline migration` |
 | the reviewer held its review | Needs you | Post | `Review ready · Approved · held: first time reviewing this author` / `Review ready · Changes requested · held: it blocks a reviewer` |
-| the worker failed repeatedly at this head | Working | Fix / Review, or Retry when it was the merge-queue verdict worker or the follow-ups worker (it asks again) | `station trouble · failed 4 times at this head · the program exited · with the PRs lead` |
-| a station step on it is stuck: retrying cannot fix it, or its tries ran out | Working | — | `station trouble · Could not write #3260's landing to the ledger: … · with the PRs lead` |
+| the worker failed repeatedly at this head | Working | Fix / Review, or Retry when it was the merge-queue verdict worker or the follow-ups worker (it asks again) | `station trouble · failed 4 times at this head · the program exited · with the Fixers lead` |
+| a station step on it is stuck: retrying cannot fix it, or its tries ran out | Working | — | `station trouble · Could not write #3260's landing to the ledger: … · with the Fixers lead` |
 | mine, muted | Muted (collapsed) | Unmute | `muted · yours to finish` |
 | mine, a draft | Your drafts | Ready for review | `draft` |
 | mine, owes a fix, nobody on it | Needs you | Fix | the Next |
@@ -969,7 +969,7 @@ would give a PR or a session a second claim. The daemon mints every id, so
 no sender can take a PR's key first. A session that leaves for good before it
 is watched lets go of its PR: its lifecycle owner's remove hook withdraws
 the handoff — a `babysit-withdrawn` word from the source, or a refusal here —
-and a PRs-born session no longer on this board is refused on the next tick).
+and a Fixers-born session no longer on this board is refused on the next tick).
 The tick refuses any request of a kind it does not read.
 
 ## Reading pull requests from any session
@@ -980,7 +980,7 @@ session (`access: "all"`), so an agent reads a pull request through
 go through the station's own GitHub runner: the rate-limit budget, the retry
 of timeouts and 5xx answers, and the one-at-a-time command service. None needs
 a checkout or a working directory: `repo` is an optional `owner/name` among the
-repositories the station manages, and defaults to the PRs repository.
+repositories the station manages, and defaults to Fixers' repository.
 
 - `find` answers one row per pull request: number, title, state (`MERGED` is
   never shown as `CLOSED`), draft, base, head, head SHA, `ci` from the head
@@ -1040,7 +1040,7 @@ Every write goes through Safety as the caller's own tool call.
   finds his own words in that session's conversation naming them for the PR
   or a set that clearly holds it ("all packs are to be reviewed by tarun").
   A mail, another agent's paraphrase or a guess does not count. Otherwise it
-  is refused, and Pull Requests asks Brian itself on its lead's board:
+  is refused, and Fixers asks Brian itself on its lead's board:
   "Request review from X on #N?" with Yes and No, once per PR and set of
   logins (a repeat joins the open question). A session's refusals for the
   same logins within ten minutes share one question, re-asked to name every
@@ -1103,14 +1103,14 @@ station. `lib/pr-leases.ts` holds the tables, `leases.ts` the actions, and
   state (running, resting, returned, archived, stopped, the station, or free)
   and since when it has been idle. `reassignLease { pr, to }` gives a lease to
   a session standing now, or to the station with `to: "prs"`; it is Brian's
-  press (the desk's "Give lease to…"), which the PRs lead makes on his word.
+  press (the desk's "Give lease to…"), which the Fixers lead makes on his word.
   The old holder and the new one hear it. A reassign to `prs` marks the lease
   `hold: { by: "brian", at }`: while it stands, no pass grants it to an asker;
   `askLease` records the ask, answers that it waits for the lead or Brian, and
   the lead hears each new ask once. The lead's `releaseLease` or
   `delegateLease`, or Brian's next reassign, ends the hold, and the oldest
   asker gets it. A lease that reaches the station any other way carries no
-  hold. `leases` shows it as `held: "held for Pull Requests by Brian since
+  hold. `leases` shows it as `held: "held for the fixers station by Brian since
   HH:MM"`.
 - **Station writes.** Rebase, squash, draft, ready and auto-merge go through
   `leaseGuarded`. On a lease another holds, the station mails the holder

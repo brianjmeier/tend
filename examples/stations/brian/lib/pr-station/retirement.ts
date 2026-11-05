@@ -4,10 +4,10 @@ import type { LaneName, PullRequest } from "./memory"
 
 type Ran = { readonly pr: number; readonly lane: LaneName; readonly head: string }
 
-/** What GitHub last said of a PR the PRs list may no longer hold: merged or closed, and its last head. */
+/** What GitHub last said of a PR the Fixers or Reviewers list may no longer hold: merged or closed, and its last head. */
 type Finished = { readonly isFinished: boolean; readonly heads: readonly string[] }
 
-/** What PRs knows of one of its Workers: settled once its PR merged or
+/** What Fixers or Reviewers knows of one of its Workers: settled once its PR merged or
  *  closed, or once the lane it ran landed and the PR's head moved past the
  *  head it ran at; GitHub holds the PR's head for its clone. */
 export const knownOfPrWorker = (prs: readonly PullRequest[], ran: Ran | null, entry: RosterEntry, finished: Finished): Known => {

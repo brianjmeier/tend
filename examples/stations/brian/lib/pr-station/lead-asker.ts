@@ -7,7 +7,7 @@ export type BoardAsks = { readonly id: string; readonly refs?: readonly { kind: 
 
 type Withdraw = (id: string, input: { ask: string; why: string }) => Promise<void>
 
-/** The ladder asks from the PRs lead's board, reads Brian's answer there, tells whether a question still stands open on any board, lists the open questions this station raised there, and withdraws its own question once it is not needed: on a Tend without the verb, the question stays open. */
+/** The ladder asks from the Fixers lead's board, reads Brian's answer there, tells whether a question still stands open on any board, lists the open questions this station raised there, and withdraws its own question once it is not needed: on a Tend without the verb, the question stays open. */
 export const askerOfLead = (isLead: (session: BoardAsks) => boolean, stationId: string) => (tend: Pick<Tend, "sessions">, sessions: readonly BoardAsks[]): Asker => {
   const verb: unknown = (tend.sessions as { withdrawAsk?: unknown }).withdrawAsk
   const withdrawAsk = typeof verb === "function" ? (verb as Withdraw).bind(tend.sessions) : null

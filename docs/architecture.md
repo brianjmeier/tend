@@ -635,7 +635,7 @@ at its next step and never writes facts older than the ones the newer pass read.
 The first let-go of a hang goes to the station's `onStuck` as `pass` trouble, and
 nothing more is sent until a pass finishes. Which step a pass hung on is
 the station's to say: an authored loop can race its awaits against the signal
-so the pass ends with an error naming the step (the PRs station's
+so the pass ends with an error naming the step (the Fixers and Reviewers stations'
 `lib/pass-step.ts`).
 
 `apps/daemon/src/sessions/tend-handle.ts` implements the handle per activation. `toJsonPaint`

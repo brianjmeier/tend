@@ -15,7 +15,7 @@ read-only. Remove a monitor when the wait is over.
 
 Run each command as argv, with no shell: \`sh -c\` is refused. Pass
 \`api.run\` a \`timeoutMs\` well under the monitor's own timeout. GitHub reads
-go through Pull Requests, which answers only these, for the repositories it
+go through Fixers, which answers only these, for the repositories it
 keeps; \`<repo>\` is \`owner/name\`, and a read without \`-R\` reads its own:
 
 ${GITHUB_READS.map((read) => `- \`${read}\``).join("\n")}

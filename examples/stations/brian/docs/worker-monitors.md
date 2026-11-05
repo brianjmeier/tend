@@ -183,18 +183,18 @@ owner holds at most five monitors of any kind.
   is then gone, a repeating one is next due on its own beat, once however
   many beats were missed (lib/monitor-kinds.ts `dueTimers`).
 - `"pr"` — `pr: { prs: number[] | "open", require, firedHeads }` and `then`.
-  The PRs lead arms it with `watchPrs`. Each PRs pass evaluates it against
+  The Fixers or Reviewers lead arms it with `watchPrs`. Each Fixers or Reviewers pass evaluates it against
   the pull requests as the station last read them (`ci-green-at-head`: the
   head's rollup is SUCCESS; `bot-approved-at-head`: the review bot's latest
   review is APPROVED on the head, `reviewBotVerdictAtHead` in
   lib/pr-station/facts.ts) and mails once a pass listing every PR newly met at
   its current head; `"open"` takes PRs opened after it was armed.
 
-The shared pass (lib/session-monitors.ts) runs in the Workers, Pull Requests
+The shared pass (lib/session-monitors.ts) runs in the Workers, Fixers, Reviewers
 and Backlog loops, so the granularity is the 30-second station loop; the mail
 revives a resting owner. Each lead holds `wakeAt`, `listMonitors` and
 `removeMonitor` on its own station (lib/lead-monitors.ts); the Lead Worker
-also holds `addMonitor`, and the PRs lead `watchPrs`.
+also holds `addMonitor`, and the Fixers and Reviewers leads `watchPrs`.
 
 ## Mail
 

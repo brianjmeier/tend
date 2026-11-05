@@ -15,7 +15,7 @@ const isKeeper = (value: unknown): value is Keeper => isRecord(value) && isWord(
 export const decodeKeeperBook = (text: string | null): KeeperBook => {
 	if (text === null) return EMPTY_KEEPERS;
 	const parsed = JSON.parse(text) as unknown;
-	if (!isRecord(parsed) || parsed.version !== 1 || !Array.isArray(parsed.keepers) || !parsed.keepers.every(isKeeper) || !Array.isArray(parsed.asks) || !parsed.asks.every(isAsk)) throw new Error("The lock keepers' book is malformed; move it aside and Pull Requests starts a fresh one.");
+	if (!isRecord(parsed) || parsed.version !== 1 || !Array.isArray(parsed.keepers) || !parsed.keepers.every(isKeeper) || !Array.isArray(parsed.asks) || !parsed.asks.every(isAsk)) throw new Error("The lock keepers' book is malformed; move it aside and Fixers starts a fresh one.");
 	return { version: 1, keepers: parsed.keepers, asks: parsed.asks };
 };
 export const keeperBookText = (book: KeeperBook): string => `${JSON.stringify(book, null, 2)}\n`;
@@ -29,7 +29,7 @@ export type AskAnswer = { kind: "refused"; why: string } | { kind: "granted" } |
 type AskFacts = { lease: Lease | null; asks: readonly LeaseAsk[]; asker: SessionHolder };
 type AskRow = { name: string; holds: (f: AskFacts) => boolean; answer: (f: AskFacts) => AskAnswer };
 const ASK_ROWS: readonly AskRow[] = [
-	{ name: "not leased", holds: (f) => f.lease === null, answer: () => ({ kind: "refused", why: "Pull Requests leases only your open pull requests." }) },
+	{ name: "not leased", holds: (f) => f.lease === null, answer: () => ({ kind: "refused", why: "Fixers leases only your open pull requests." }) },
 	{ name: "unheld", holds: (f) => f.lease!.holder === null, answer: () => ({ kind: "granted" }) },
 	{ name: "the asker's own", holds: (f) => f.lease!.holder!.kind === "session" && f.lease!.holder!.id === f.asker.id, answer: () => ({ kind: "yours" }) },
 	{ name: "held for its station by Brian", holds: (f) => isHeldForStation(f.lease), answer: (f) => ({ kind: "held", holder: f.lease!.holder!, isNew: !f.asks.some((ask) => ask.by.id === f.asker.id) }) },

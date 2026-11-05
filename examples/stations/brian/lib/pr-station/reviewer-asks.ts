@@ -4,7 +4,7 @@ import { askBrianForReviewers, brianChoseReviewers, brianDeclinedReviewers, cann
 import { readReviewerAnswer, type Person } from "./reviewer-answers";
 
 export type { Person } from "./reviewer-answers";
-/** The session whose reviewer request Pull Requests put to Brian. */
+/** The session whose reviewer request Fixers put to Brian. */
 export type Requester = { sessionId: string; callsign: string };
 /** One question to Brian for one set of reviewers on one or more PRs, the sessions that asked for it, his answer once he gave it, and the logins it chose. */
 export type ReviewerAsk = { repo: string; prs: readonly number[]; logins: readonly string[]; ask: string; raisedAt: number; requesters: readonly Requester[]; answer: string | null; chosen: readonly string[] | null; chosenPrs: readonly number[] | null; told: boolean };
@@ -60,8 +60,8 @@ const requestOf = (repo: string, prs: readonly number[], logins: readonly string
 		questions: [{
 			question: reviewerQuestion(logins, prs),
 			options: [
-				{ label: "Yes", consequence: `Pull Requests tells ${who}, and its request for ${logins.join(", ")} on ${on} goes through.` },
-				{ label: "No", consequence: `Pull Requests tells ${who} not to request them. Answer in your own words to name other reviewers.` },
+				{ label: "Yes", consequence: `Fixers tells ${who}, and its request for ${logins.join(", ")} on ${on} goes through.` },
+				{ label: "No", consequence: `Fixers tells ${who} not to request them. Answer in your own words to name other reviewers.` },
 			],
 		}],
 		waits: false,
@@ -69,7 +69,7 @@ const requestOf = (repo: string, prs: readonly number[], logins: readonly string
 	};
 };
 
-/** Pull Requests' questions to Brian for agents' reviewer requests: one per session and set of logins within ten minutes, covering every PR it asked for, read back as his "answer" source for each, and told to each session that asked. */
+/** Fixers' questions to Brian for agents' reviewer requests: one per session and set of logins within ten minutes, covering every PR it asked for, read back as his "answer" source for each, and told to each session that asked. */
 export const reviewerAsks = (saved: readonly ReviewerAsk[], save: (asks: readonly ReviewerAsk[]) => Promise<void>, warn: (line: string) => void, now: () => number) => {
 	let asks = saved;
 	const store = async (next: readonly ReviewerAsk[]) => {

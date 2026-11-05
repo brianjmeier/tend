@@ -201,7 +201,7 @@ export const leaseIoOf = (seams: {
 		try {
 			return decode(text);
 		} catch (error) {
-			if (error instanceof SyntaxError) throw new Error(`${file} is not JSON (${error.message}); move it aside and Pull Requests starts a fresh one.`);
+			if (error instanceof SyntaxError) throw new Error(`${file} is not JSON (${error.message}); move it aside and Fixers starts a fresh one.`);
 			throw error;
 		}
 	};

@@ -3,7 +3,7 @@
 A rule is a plain pure TypeScript function with a name and a reason for a
 failed check. Its predicate is one expression over its subject and the caller's
 input. `rule` refuses work; `wait` holds work while a condition can clear.
-In PRs the subject is `PullRequest` and the input is the reader's login:
+In Fixers and Reviewers the subject is `PullRequest` and the input is the reader's login:
 
 ```ts
 import { rule, wait } from "./lib/rules-engine"
@@ -24,14 +24,14 @@ The engine only knows a skip predicate and its reason. Keep a press inside a
 predicate when it is part of the meaning, as in a request for another review
 or a handover without an existing worker.
 
-Facts come onto the subject through injected IO. PRs' store supplies
+Facts come onto the subject through injected IO. The Fixers and Reviewers store supplies
 `providerWallUntil`; the lane runtime supplies `readAt`. For ledger facts,
 pass the evaluation into obligations: Backlog's `START_OWED` receives the spec
 evaluation and suspends on `specNotOwed` while spec is outstanding or assigned,
-unless Start was pressed. Supply the assignment IDs it waits on, as PRs'
+unless Start was pressed. Supply the assignment IDs it waits on, as Fixers'
 self-review suspension does.
 
-Obligation rows define events, identities and reasons for owed work. PRs'
+Obligation rows define events, identities and reasons for owed work. Fixers'
 `FIX_ROWS` selects conflicts, failing CI, change requests, awaiting threads,
 dequeue events and promotions, then converts each event into an obligation.
 `owesFix` and the parent wait ask whether a row has events without constructing
@@ -89,11 +89,11 @@ outside the engine or misplaced plate/press presentation. Add rows/checks.
 Keep plate decisions in `view.ts`, registries in `view-presentation.ts`, and
 consume their values in `.tsx`.
 
-PRs' `explain` takes `{ pr }` and shows traced lane checks, owed/assigned/satisfied
+Fixers' and Reviewers' `explain` takes `{ pr }` and shows traced lane checks, owed/assigned/satisfied
 work, receipts, and matched/passed-over row evidence. Reads describe the actual
 lane subject or row facts, including any adapter roots. `wouldOpen` searches
 state-changing move sequences up to the required depth, including moves that
 only enable a later move and lanes held solely by nothing owed. It skips
 unchanged states and sequences covered by an opening already found. It never
-prunes by read relevance. PRs supplies depth 2 for switch changes and presses;
+prunes by read relevance. Fixers and Reviewers supply depth 2 for switch changes and presses;
 the result lists opening moves and the checks and obligations they change.

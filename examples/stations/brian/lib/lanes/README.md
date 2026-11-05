@@ -233,7 +233,7 @@ rules-engine ← memory ← lane ← store        tree (imports nothing; safe in
   `unknown`: the store never guesses that a write reached its source.
   `neverRan()` answers true when no session on the roster carries the
   claim's report or assignment and the subject's stamp is still the
-  assignment's: a hook calls it only for claims that start a worker (PRs:
+  assignment's: a hook calls it only for claims that start a worker (Fixers and Reviewers:
   worker reports, never a GitHub post or a handoff to Workers, whose sessions
   leave the roster). A claim Tend cannot settle is settled by hand:
   `settleEffect(key, lane, {outcome: never-ran · ran, by, reason})` retracts
@@ -262,7 +262,7 @@ rules-engine ← memory ← lane ← store        tree (imports nothing; safe in
   nests only on its parent's plate).
 - **mailbox.ts** — `mailboxOf<R>(path)`: the reports workers filed, each
   carrying a stable id beside its session and report. Backlog takes one at a
-  time; PRs peeks and acknowledges self-reviews only after settlement, so a
+  time; Fixers peeks and acknowledges self-reviews only after settlement, so a
   failed GitHub head check leaves its report to retry. Public reviews still
   take once: a posted review must not be posted twice after a crash. Filing,
   taking and acknowledging serialize
@@ -337,5 +337,5 @@ other.
 The facts and how to read them (`facts.ts`, `PULLS_QUERY`, the Linear
 adapter), the rules over those facts, the briefs, the situation table and the
 page, and any press only its subject has — `post`, `setDraft`, `autoMerge`,
-`update`. The PRs' stack tree is its `order` over `tree.ts`; its GitHub
+`update`. The Fixers and Reviewers stack tree is its `order` over `tree.ts`; its GitHub
 budget is its `Pace`.

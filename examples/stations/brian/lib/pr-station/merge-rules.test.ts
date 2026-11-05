@@ -38,7 +38,7 @@ describe("after: #4107 holds #4101 until #4107 merges", () => {
 		const tend = await standing({ prs: [pr4101(), pr4107] });
 		await tend.press.mergeRules(4101, ["after: #4107"], { kind: "session", id: "sess-yak" });
 
-		expect(await mergeHold(tend)).toBe("#4101 has unmet merge rules, so it does not merge and auto-merge stays off: merges after #4107. The Pull Requests page lists them; Pull Requests marks it ready once every rule holds.");
+		expect(await mergeHold(tend)).toBe("#4101 has unmet merge rules, so it does not merge and auto-merge stays off: merges after #4107. The Fixers page lists them; Fixers marks it ready once every rule holds.");
 		await expect(tend.press.autoMerge(4101, true, { kind: "session", id: "sess-yak" })).rejects.toThrow("merges after #4107");
 		await tend.tick();
 		expect(pageRow(tend).mergeRules).toEqual([{ words: "Merges after #4107", met: false }]);

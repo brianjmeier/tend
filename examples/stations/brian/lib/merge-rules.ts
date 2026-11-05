@@ -137,7 +137,7 @@ const unmetAt = (book: RuleBook, head: string): string[] => {
 export const rulesRefusalOf = (pr: number, book: RuleBook, head: string): string | null => {
 	const unmet = unmetAt(book, head);
 	if (unmet.length === 0) return null;
-	return `#${pr} has unmet merge rules, so it does not merge and auto-merge stays off: ${unmet.join("; ")}. The Pull Requests page lists them; Pull Requests marks it ready once every rule holds.`;
+	return `#${pr} has unmet merge rules, so it does not merge and auto-merge stays off: ${unmet.join("; ")}. The Fixers page lists them; Fixers marks it ready once every rule holds.`;
 };
 export type RuleLine = { words: string; met: boolean };
 export const ruleLinesOf = (book: RuleBook, head: string): RuleLine[] => {

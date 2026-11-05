@@ -153,7 +153,7 @@ describe("a Worker hands its session to PRs", () => {
 		const w = world();
 		await w.ask("workers", 42, "s-fix");
 		const asks = w.kit.props("workers").asked;
-		expect(reasonsBySession([{ pr: 42, error: "its turn has not ended" }, { pr: 99, error: "nothing holds this" }], asks)).toEqual(new Map([["s-fix", "waiting for Pull Requests: its turn has not ended"]]));
+		expect(reasonsBySession([{ pr: 42, error: "its turn has not ended" }, { pr: 99, error: "nothing holds this" }], asks)).toEqual(new Map([["s-fix", "waiting for Fixers: its turn has not ended"]]));
 	});
 
 	test("a watch that fails is reported and tried again next tick; the request stays pending until it binds", async () => {
@@ -335,7 +335,7 @@ describe("a Worker hands its session to PRs", () => {
 		expect(w.watched).toEqual([]);
 		expect(w.kit.props("elsewhere").asked.map((request) => [request.kind, request.outcome])).toEqual([
 			["babysit", { state: "refused", refusal: "A babysit handoff is opened by the station its session leaves (fixers), not by its sender.", at: expect.any(String), by: { kind: "station", stationId: "fixers" } }],
-			["babysitting", { state: "refused", refusal: "A babysitting watch is opened by Pull Requests itself.", at: expect.any(String), by: { kind: "station", stationId: "fixers" } }],
+			["babysitting", { state: "refused", refusal: "A babysitting watch is opened by Fixers itself.", at: expect.any(String), by: { kind: "station", stationId: "fixers" } }],
 			["babysit-withdrawn", { state: "settled", result: { withdrawn: false }, at: expect.any(String), by: { kind: "station", stationId: "fixers" } }],
 		]);
 		expect(w.kit.standing.find((request) => request.from.kind === "user")?.outcome).toMatchObject({ state: "refused", refusal: "A babysit handoff is opened by the station its session leaves (workers), not by its sender." });
@@ -352,8 +352,8 @@ describe("a Worker hands its session to PRs", () => {
 		await w.prsTick([idle("s-fix")]);
 		expect(w.watched.map((item) => item.pr)).toEqual([9]);
 		expect(w.kit.props("elsewhere").asked.map((request) => [request.id, request.outcome.state, request.outcome.state === "refused" ? request.outcome.refusal : null])).toEqual([
-			["babysit-9", "refused", "Pull Requests cannot read this babysit request."],
-			["babysitting-9", "refused", "Pull Requests cannot read this babysitting request."],
+			["babysit-9", "refused", "Fixers cannot read this babysit request."],
+			["babysitting-9", "refused", "Fixers cannot read this babysitting request."],
 		]);
 		await w.workersTick([]);
 		expect(w.standing().filter((row) => row[1] === 9)).toEqual([["babysitting", 9, "pending"]]);

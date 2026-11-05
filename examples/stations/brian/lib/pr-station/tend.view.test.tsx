@@ -1748,12 +1748,12 @@ describe("the desk sends the fixer to Workers, and holds the PR's own presses", 
 		const calls: Array<{ action: string; input: object }> = [];
 		const view = deskWith(leasedAs({ holder: station, asks: [asking], idleSince: null }), async (action, input) => { calls.push({ action, input }); return {}; });
 		fireEvent.click(view.getByRole("button", { name: "Grant to plucky-vole" }));
-		await waitFor(() => expect(calls.filter((call) => call.action === "decideLease")).toEqual([{ action: "decideLease", input: { pr: 3260, verdict: "grant", to: "plucky-vole", reason: "Brian granted it from the PRs page." } }]));
+		await waitFor(() => expect(calls.filter((call) => call.action === "decideLease")).toEqual([{ action: "decideLease", input: { pr: 3260, verdict: "grant", to: "plucky-vole", reason: "Brian granted it from the Fixers page." } }]));
 		cleanup();
 		calls.length = 0;
 		const denying = deskWith(leasedAs({ holder: station, asks: [asking], idleSince: null }), async (action, input) => { calls.push({ action, input }); return {}; });
 		fireEvent.click(denying.getByRole("button", { name: "Deny" }));
-		await waitFor(() => expect(calls.filter((call) => call.action === "decideLease")).toEqual([{ action: "decideLease", input: { pr: 3260, verdict: "deny", to: "plucky-vole", reason: "Brian denied it from the PRs page." } }]));
+		await waitFor(() => expect(calls.filter((call) => call.action === "decideLease")).toEqual([{ action: "decideLease", input: { pr: 3260, verdict: "deny", to: "plucky-vole", reason: "Brian denied it from the Fixers page." } }]));
 	});
 
 	test("its ⋯ rebases and squashes the PR", async () => {

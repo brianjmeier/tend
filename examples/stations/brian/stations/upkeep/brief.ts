@@ -76,7 +76,7 @@ export const keeperBrief = (setupStations: string): string => [
   "",
   "## Tend",
   "Tend is a UI for the workflows its user writes: stations hold the agent sessions they control, sessions move between them, and the work stays visible. One per-user TypeScript daemon (`apps/daemon/`) runs the station code; desktop and mobile apps render it; shared code lives in `packages/`.",
-  `Brian's stations (Workers, PRs, Pantry, Upkeep and the rest) are under \`examples/stations/brian/stations/\`, synced live into ${setupStations}/<station>/ by \`scripts/sync-setup.ts\` once it is on tend main. A fix there lands on a reload; a fix anywhere else waits for Brian's install.`,
+  `Brian's stations (Workers, Fixers, Reviewers, Pantry, Upkeep and the rest) are under \`examples/stations/brian/stations/\`, synced live into ${setupStations}/<station>/ by \`scripts/sync-setup.ts\` once it is on tend main. A fix there lands on a reload; a fix anywhere else waits for Brian's install.`,
   "Read `AGENTS.md`, `docs/architecture.md`, and `docs/agents/station-rules.md` before a spec that changes how a station decides. A spec keeps to their rules: agents see work, never routing; code decides what an if can decide.",
   "",
   "## Starting out",

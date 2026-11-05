@@ -118,11 +118,11 @@ test("every offered program learns, once, that Tend moves it on a usage limit an
 test("every offered program learns that an open PR belongs to PRs: hand it over or say done, never watch, restack, undraft or plan its merges", () => {
   for (const program of agentProgramsFor(machineOn())) {
     const guidance = program.skills?.["worker-pull-requests"] ?? ""
-    expect(guidance).toContain("the PRs station owns it")
+    expect(guidance).toContain("then on Fixers owns it")
     expect(guidance).toContain("watch CI, sleep and check again")
     expect(guidance).toContain("rebase, restack or retarget")
     expect(guidance).toContain("mark a PR ready, convert it to a draft, or merge it")
-    expect(guidance).toContain("PRs takes the PR from there")
+    expect(guidance).toContain("Fixers takes the PR from there")
     expect(guidance).toContain("It does not say what will happen next")
   }
 })

@@ -12,7 +12,7 @@ export type LeaseVerb = (typeof LEASE_VERBS)[number];
 const isLeaseVerb = (verb: string): verb is LeaseVerb => LEASE_VERBS.some((known) => known === verb);
 export const leaseVerbsOf = (verbs: readonly string[]): LeaseVerb[] => {
 	const unknown = verbs.filter((verb) => !isLeaseVerb(verb));
-	if (unknown.length > 0) throw new Error(`${unknown.join(", ")} is not a write Pull Requests makes; choose from ${LEASE_VERBS.join(", ")}.`);
+	if (unknown.length > 0) throw new Error(`${unknown.join(", ")} is not a write Fixers makes; choose from ${LEASE_VERBS.join(", ")}.`);
 	return verbs.filter(isLeaseVerb);
 };
 export type GateUntil = { kind: "file"; pattern: string } | { kind: "check"; name: string };
@@ -57,7 +57,7 @@ const isLease = (value: unknown): value is StoredLease =>
 export const decodeLeaseBook = (text: string | null): LeaseBook => {
 	if (text === null) return EMPTY_BOOK;
 	const parsed = JSON.parse(text) as unknown;
-	if (!isRecord(parsed) || parsed.version !== 1 || !Array.isArray(parsed.leases) || !parsed.leases.every(isLease)) throw new Error("The PR lease book is malformed; move it aside and Pull Requests starts a fresh one.");
+	if (!isRecord(parsed) || parsed.version !== 1 || !Array.isArray(parsed.leases) || !parsed.leases.every(isLease)) throw new Error("The PR lease book is malformed; move it aside and Fixers starts a fresh one.");
 	return { version: 1, leases: parsed.leases.map((lease: StoredLease) => ({ ...lease, rules: lease.rules === undefined ? NO_RULES : ruleBookOf(lease.rules), released: lease.released ?? [], woke: lease.woke ?? null, kept: lease.kept ?? null, hold: lease.hold ?? null })) };
 };
 export const leaseBookText = (book: LeaseBook): string => `${JSON.stringify(book, null, 2)}\n`;
@@ -110,7 +110,7 @@ type HolderFacts = { pr: LeasePr; lease: Lease | null; station: StationHolder; h
 type HolderRow = { name: string; holds: (f: HolderFacts) => boolean; holder: (f: HolderFacts) => Holder | null };
 const UNPUSHED_ROW: HolderRow = { name: "holds unpushed work", holds: (f) => f.ahead > 0, holder: (f) => f.lease!.holder };
 const HOLDER_ROWS: readonly HolderRow[] = [
-	{ name: "held for PRs by Brian", holds: (f) => isHeldForStation(f.lease), holder: (f) => f.lease!.holder },
+	{ name: "held for Fixers by Brian", holds: (f) => isHeldForStation(f.lease), holder: (f) => f.lease!.holder },
 	{ name: "handed to PRs", holds: (f) => f.handedHolder, holder: (f) => f.station },
 	{ name: "its own lane settled", holds: (f) => f.settledHolder, holder: (f) => f.station },
 	{ name: "back in Workers", holds: (f) => f.lease?.holder?.kind === "station" && f.pr.isDraft && f.worker !== null, holder: (f) => f.worker },

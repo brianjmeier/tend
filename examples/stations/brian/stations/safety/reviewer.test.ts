@@ -1076,7 +1076,7 @@ describe("a model provider that refuses the reviewers' key", () => {
 	const BUDGET = piBudgetRefusal.transcript[0]!.item.parts[0]!.text;
 	const NAMED = "Safety is unavailable: the model provider answered 429 (budget exceeded) for key brian-prs-automation-key.";
 	const C = "worker-c";
-	const BACK = "Model key brian-prs-automation-key answers again (down 00:00Z–00:00Z, 0 min). Safety is reviewing again; PRs reviewers and fixers are resuming.";
+	const BACK = "Model key brian-prs-automation-key answers again (down 00:00Z–00:00Z, 0 min). Safety is reviewing again; Fixers and Reviewers are resuming.";
 	const capturedFailure = (text: string) => piBudgetRefusal.transcript.map((row, at) => at === 0 ? { item: { ...row.item, parts: [{ ...row.item.parts[0]!, text }] } } : row);
 
 	const refusing = () => {
@@ -1165,7 +1165,7 @@ describe("a model provider that refuses the reviewers' key", () => {
 		await made.reviewer.flushOutage(made.tend);
 		const alert = made.reviewer.alert();
 		expect(made.mailed).toEqual([A, B, C].map((id) => ({ id, to: "user", body: alert! })));
-		expect(alert).toBe("Safety, the namer and PRs comment triage are blocked: the model provider answered 429 (budget exceeded) for key brian-prs-automation-key. Raise or reset the budget.");
+		expect(alert).toBe("Safety, the namer and Fixers' comment triage are blocked: the model provider answered 429 (budget exceeded) for key brian-prs-automation-key. Raise or reset the budget.");
 		expect(made.filed).toEqual([]);
 	});
 
@@ -1221,7 +1221,7 @@ describe("a model provider that refuses the reviewers' key", () => {
 		made.answer("reviewer-2", "chk-2");
 		await probe;
 		await made.reviewer.flushOutage(made.tend);
-		const back = "Model key brian-prs-automation-key answers again (down 00:00Z–00:30Z, 30 min). Safety is reviewing again; PRs reviewers and fixers are resuming.";
+		const back = "Model key brian-prs-automation-key answers again (down 00:00Z–00:30Z, 30 min). Safety is reviewing again; Fixers and Reviewers are resuming.";
 		expect(made.mailed.map((mail) => [mail.id, mail.body])).toEqual([[A, back], [B, back], [C, back]]);
 		const next = made.review(C);
 		await settle();

@@ -15,7 +15,7 @@ import { createForeignRoster, createWorkerRoster, defaultRosterRoot, type Roster
 import type { Settings } from "./prs-settings";
 
 export type Babysitter = { sessionId: string; slot: string; checkout: string; clones: HandedClone[] };
-/** What a Worker handing its PR back says: PRs posts `summary` and sets the PR's description to `body` when it adopts the session. */
+/** What a Worker handing its PR back says: Fixers posts `summary` and sets the PR's description to `body` when it adopts the session. */
 export type HandbackWords = { summary: string | null; body: string | null };
 export const NO_HANDBACK: HandbackWords = { summary: null, body: null };
 export type Handoff = Babysitter & HandbackWords & { pr: number; source: string };
@@ -176,11 +176,11 @@ export const createPrBabysitting = (to: string) => {
 		}
 		for (const request of waiting.filter((candidate) => (candidate.kind === BABYSIT || candidate.kind === BABYSITTING) && !refused.has(candidate.id))) {
 			const [decoded] = handoffsOf([request]);
-			if (decoded === undefined) await refuse(request, `Pull Requests cannot read this ${request.kind} request.`, 0);
+			if (decoded === undefined) await refuse(request, `Fixers cannot read this ${request.kind} request.`, 0);
 			else if (!vouched(decoded, to)) {
 				await refuse(request, request.kind === BABYSIT
 					? `A babysit handoff is opened by the station its session leaves (${decoded.input.source}), not by its sender.`
-					: "A babysitting watch is opened by Pull Requests itself.", decoded.input.pr);
+					: "A babysitting watch is opened by Fixers itself.", decoded.input.pr);
 			}
 		}
 		for (const { request, refusal } of losing) {
@@ -287,7 +287,7 @@ const babysitterOf = async (tend: ManagedCommandHost, sessionId: string, headRef
 export const reasonsBySession = (reported: readonly { pr: number; error: string }[], requests: readonly StationRequest[]): Map<string, string> =>
 	new Map(reported.flatMap(({ pr, error }) => {
 		const sessionId = handoffsOf(requests).find((request) => request.input.pr === pr)?.input.sessionId;
-		return sessionId === undefined ? [] : [[sessionId, `waiting for Pull Requests: ${error}`] as const];
+		return sessionId === undefined ? [] : [[sessionId, `waiting for Fixers: ${error}`] as const];
 	}));
 
 const loginOf = (account: unknown): string | null => (isRecord(account) && typeof account.login === "string" ? account.login.toLowerCase() : null);

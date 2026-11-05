@@ -86,7 +86,7 @@ describe("the draft lifecycle", () => {
 describe("the refusal and the page's lines", () => {
 	test("the refusal names the unmet rules, and a head the rules were not judged at counts its at-head rules unmet", () => {
 		const book = { ...ruled(["after: #4107", "preview"]), unmet: ["merges after #4107"], judgedAt: HEAD };
-		expect(rulesRefusalOf(4101, book, HEAD)).toBe("#4101 has unmet merge rules, so it does not merge and auto-merge stays off: merges after #4107. The Pull Requests page lists them; Pull Requests marks it ready once every rule holds.");
+		expect(rulesRefusalOf(4101, book, HEAD)).toBe("#4101 has unmet merge rules, so it does not merge and auto-merge stays off: merges after #4107. The Fixers page lists them; Fixers marks it ready once every rule holds.");
 		expect(rulesRefusalOf(4101, { ...book, unmet: [] }, HEAD)).toBeNull();
 		expect(rulesRefusalOf(4101, { ...book, unmet: [] }, OLD)).toContain("a preview round passed at this head");
 		expect(rulesRefusalOf(4101, NO_RULES, HEAD)).toBeNull();

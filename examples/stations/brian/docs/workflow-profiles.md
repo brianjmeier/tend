@@ -1,6 +1,6 @@
 # Work workflow dependencies
 
-Workers, Pull Requests, and Shells consume one immutable Work dependency
+Workers, Fixers, Reviewers, and Shells consume one immutable Work dependency
 bundle from `lib/workflow-profile.ts`. It owns the devbox machine, model route
 validation, managed repository catalog, station IDs, and state namespaces.
 

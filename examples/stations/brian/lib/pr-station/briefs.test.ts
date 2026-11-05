@@ -99,7 +99,7 @@ describe("the review brief", () => {
 	test("names the PR, the skill, then the judgment, then what landing and holding is for a review: posted as filed, or a draft for a person to post", () => {
 		const brief = reviewBrief(pull({ number: 7, requestedReviewers: [ME] }), DEV);
 		expect(brief).toContain("Review PR #7 (reviewer-alpha/the-7 → main)");
-		expect(brief).toContain("Do not post to GitHub yourself; the PRs station posts.");
+		expect(brief).toContain("Do not post to GitHub yourself; Reviewers posts.");
 		expect(brief).toContain(LANDING_JUDGMENT);
 		expect(brief).toContain("Landing here is the review being posted on GitHub as you filed it: file `reviewed` with `land: true`.");
 		expect(brief).toContain("Holding is filing `reviewed` with `land: false`: the review waits as a draft for a person to read and post, and a plain comment tells the author so with your `why` — write that sentence for the author to read.");

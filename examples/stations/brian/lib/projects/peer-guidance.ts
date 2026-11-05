@@ -8,7 +8,7 @@ import { projectOfSession } from "./index";
 export const projectPeerGuidance = (backlog: string): string => [
 	"## Your project's other sessions",
 	"",
-	"Your `project` ref names your project. Other sessions work its other tickets on Backlog, Workers and Pull Requests; the project lead is one of them.",
+	"Your `project` ref names your project. Other sessions work its other tickets on Backlog, Workers, Fixers and Reviewers; the project lead is one of them.",
 	"",
 	"- Find them: `sessions.peers` with `{ref: {kind: \"project\", id: \"<your project ref's id>\"}}`. Read what one did with `sessions.transcript`.",
 	"- Tell one what changes its ticket, by its callsign: `sessions.send` with `{id: \"brave-heron\", body, delivery: \"steer\", when: \"now\"}`. Send `delivery: \"queue\"` only when your words cannot change its work in flight.",

@@ -613,7 +613,7 @@ export const ejectionEventOfRun = (filed: FiledRun): string => {
 export const flakeTicketOf = (pr: PullRequest, report: Ejection, settings: Settings): FileAndSpec => ({
   title: `Flaky: ${report.check}`,
   notes: lines([
-    `The merge queue ejected ${pr.gh.url} at head ${short(pr.gh.head)} on \`${report.check}\`, and the PRs station's verdict is that it is flaky: ${report.why}`,
+    `The merge queue ejected ${pr.gh.url} at head ${short(pr.gh.head)} on \`${report.check}\`, and Fixers' verdict is that it is flaky: ${report.why}`,
     "Make the test, or the infrastructure under it, reliable. The PR goes back in the merge queue once this ticket is filed, without waiting for its fix.",
   ]),
   repository: settings.workspaceRepo,

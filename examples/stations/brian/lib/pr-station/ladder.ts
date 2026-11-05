@@ -74,24 +74,24 @@ export type Asking = { pr: PullRequest; since: number }
 
 const listedLine = ({ pr, since }: Asking, describe: (at: number) => string): string => {
   const tried = triedAtHead(pr).map((entry) => TRIED_WORDS[entry.rung]).filter((words) => words !== TRIED_WORDS.ask)
-  return `- #${pr.gh.number} “${pr.gh.title}” (${pr.gh.url}) at ${short(pr.gh.head)}, stalled since ${describe(since)}${tried.length === 0 ? "" : `; Pull Requests already ${tried.join(", ")}`}`
+  return `- #${pr.gh.number} “${pr.gh.title}” (${pr.gh.url}) at ${short(pr.gh.head)}, stalled since ${describe(since)}${tried.length === 0 ? "" : `; Fixers already ${tried.join(", ")}`}`
 }
 
 /** One question for every PR stalled for the same reason: the PR's own options apply to each listed PR, or to the ones the answer names. */
 export const askOf = (listed: readonly Asking[], reason: string, describe: (at: number) => string): SessionAskRequest => {
   const numbers = listed.map(({ pr }) => `#${pr.gh.number}`)
   const them = numbers.length === 1 ? numbers.join("") : "each listed PR"
-  const ready = listed.some(({ pr }) => pr.gh.isDraft) ? [{ label: ANSWERS.ready, consequence: `Pull Requests marks ${numbers.length === 1 ? them : "each listed draft"} ready for review.` }] : []
+  const ready = listed.some(({ pr }) => pr.gh.isDraft) ? [{ label: ANSWERS.ready, consequence: `Fixers marks ${numbers.length === 1 ? them : "each listed draft"} ready for review.` }] : []
   const naming = numbers.length === 1 ? "" : ` Name PRs (${numbers.slice(0, 2).join(", ")}) to act on those alone; otherwise it is all of them.`
   return {
     context: [`${numbers.length === 1 ? "This PR is" : `These ${numbers.length} PRs are`} stalled: ${reason}. Nothing the station can do by itself moves ${numbers.length === 1 ? "it" : "them"}.`, ...listed.map((each) => listedLine(each, describe))].join("\n"),
     questions: [{
-      question: `${numbers.length === 1 ? `${them} is` : `${numbers.join(", ")} are`} stalled: ${reason}. What should Pull Requests do?${naming}`,
+      question: `${numbers.length === 1 ? `${them} is` : `${numbers.join(", ")} are`} stalled: ${reason}. What should Fixers do?${naming}`,
       options: [
         { label: ANSWERS.fixer, consequence: `A fixer starts on ${them}. Answer in your own words instead to give it an instruction.` },
         ...ready,
-        { label: ANSWERS.reviewers, consequence: `Answer “Request review from alice, bob” with GitHub logins: Pull Requests asks them to review ${them}.` },
-        { label: ANSWERS.close, consequence: `Pull Requests closes ${them} on GitHub.` },
+        { label: ANSWERS.reviewers, consequence: `Answer “Request review from alice, bob” with GitHub logins: Fixers asks them to review ${them}.` },
+        { label: ANSWERS.close, consequence: `Fixers closes ${them} on GitHub.` },
         { label: ANSWERS.mute, consequence: `${them} is muted: no worker starts on it until you unmute it.` },
         { label: ANSWERS.park, consequence: `${them} rests until the next working day, then the station looks at it again.` },
       ],
@@ -235,7 +235,7 @@ const clearedWhy = (each: Passed): string | null => {
   if (asked === null || asked.answer !== null) return null
   if (asked.head !== each.pr.gh.head) return `#${each.pr.gh.number}'s head moved to ${short(each.pr.gh.head)}`
   if (each.unasked.kind !== "stalled") return `#${each.pr.gh.number} is no longer stalled: ${each.unasked.reason}`
-  if (!each.unasked.asks) return `#${each.pr.gh.number} is stalled on what Pull Requests handles itself: ${each.unasked.reason}`
+  if (!each.unasked.asks) return `#${each.pr.gh.number} is stalled on what Fixers handles itself: ${each.unasked.reason}`
   return each.unasked.reason === asked.why ? null : `#${each.pr.gh.number} is stalled for another reason: ${each.unasked.reason}`
 }
 

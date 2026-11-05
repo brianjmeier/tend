@@ -17,15 +17,15 @@ export const prsWords = (prs: PrsAsked): string => {
 	const named = (typeof prs === "number" ? [prs] : prs).map((pr) => `#${String(pr)}`);
 	return named.length === 1 ? named[0]! : `${named.slice(0, -1).join(", ")} and ${named.at(-1)!}`;
 };
-/** The one wording of the question Pull Requests puts to Brian for an agent's reviewer request. */
+/** The one wording of the question Fixers puts to Brian for an agent's reviewer request. */
 export const reviewerQuestion = (reviewers: readonly string[], prs: PrsAsked): string => `Request review from ${reviewers.join(", ")} on ${prsWords(prs)}?`;
 export const askBrianForReviewers = (reviewers: readonly string[], prs: PrsAsked): string =>
-	`Brian chooses reviewers, and his words in your conversation don't name ${reviewers.join(", ")}. Pull Requests asked him: "${reviewerQuestion(reviewers, prs)}". Only his answer there or his own words typed in your conversation count; his answer to a question you asked him yourself does not. You'll get a message when he answers; then call requestReview again.`;
+	`Brian chooses reviewers, and his words in your conversation don't name ${reviewers.join(", ")}. Fixers asked him: "${reviewerQuestion(reviewers, prs)}". Only his answer there or his own words typed in your conversation count; his answer to a question you asked him yourself does not. You'll get a message when he answers; then call requestReview again.`;
 export const brianChoseReviewers = (reviewers: readonly string[], prs: PrsAsked): string => `Brian said yes to ${reviewers.join(", ")} on ${prsWords(prs)}: call actions.fixers.requestReview again.`;
 export const brianDeclinedReviewers = (reviewers: readonly string[], prs: PrsAsked, answer: string): string =>
 	`Brian answered “${answer}” to "${reviewerQuestion(reviewers, prs)}": do not request them.`;
 export const cannotAskForReviewers = (why: string): string =>
-	`Brian chooses reviewers, and Pull Requests could not ask him: ${why}. Ask him in your own conversation, then call requestReview again, and your Safety reviewer reads his words.`;
+	`Brian chooses reviewers, and Fixers could not ask him: ${why}. Ask him in your own conversation, then call requestReview again, and your Safety reviewer reads his words.`;
 export const NO_ONE_TO_ASK_FOR_REVIEWERS = cannotAskForReviewers("it has no lead session to ask him through yet");
 
 const personWords = (login: string, people: readonly Person[]): string => {
@@ -40,14 +40,14 @@ export const reviewerClaim = (reviewers: readonly string[], pr: number, people: 
 	"Say said: true only when his words name, or unambiguously refer to, every one of these logins; a goal a review would serve is not enough.",
 ].join(" ");
 
-/** Safety's allow when it could not read the calling session's conversation: Pull Requests refuses with it, never as if Brian had said nothing. */
+/** Safety's allow when it could not read the calling session's conversation: Fixers refuses with it, never as if Brian had said nothing. */
 export const WORDS_UNREADABLE = `${CONVERSATION_MOVED}; call requestReview again.`;
 
 const PEOPLE_VERSION = 1;
 const isPerson = (value: unknown): value is Person =>
 	typeof value === "object" && value !== null && "login" in value && typeof value.login === "string" && "name" in value && (value.name === null || typeof value.name === "string");
 
-/** The people Pull Requests last read from GitHub for reviewer requests, kept for Safety's reviewer claim. */
+/** The people Fixers last read from GitHub for reviewer requests, kept for Safety's reviewer claim. */
 export const readReviewerPeople = (text: string | null): readonly Person[] => {
 	if (text === null) return [];
 	const value: unknown = JSON.parse(text);
@@ -61,7 +61,7 @@ export const reviewerPeopleText = (kept: readonly Person[], read: readonly Perso
 
 const WORDS_VERDICT = /^Brian, in words to (\S+): “([\s\S]*)”$/;
 
-/** Safety's allow when Brian's own words in the calling session name the reviewers; the PRs station reads it back as his choice. */
+/** Safety's allow when Brian's own words in the calling session name the reviewers; Fixers reads it back as his choice. */
 export const wordsVerdict = (callsign: string, quote: string): string => sourceWords({ kind: "words", callsign, quote });
 
 export const wordsSourceOf = (checked: string | null): Extract<ReviewerSource, { kind: "words" }> | null => {

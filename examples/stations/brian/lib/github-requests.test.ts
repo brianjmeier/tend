@@ -184,7 +184,7 @@ describe("Workers' GitHub request to PRs", () => {
 
 	test("PRs refuses token access, writes, flag injection and foreign repositories", async () => {
 		const kit = requestTestKit({ stations: ["workers", "fixers"] });
-		await expect(routedGitHubRunner(kit.handle("workers"), "fixers", { run: async () => { throw new Error("local gh ran"); } }, requestIo()).run(["gh", "pr", "comment", "42"])).rejects.toThrow("PRs reads only these GitHub commands: gh pr list");
+		await expect(routedGitHubRunner(kit.handle("workers"), "fixers", { run: async () => { throw new Error("local gh ran"); } }, requestIo()).run(["gh", "pr", "comment", "42"])).rejects.toThrow("Fixers reads only these GitHub commands: gh pr list");
 		expect(kit.standing).toEqual([]);
 		const forbidden = [
 			["gh", "auth", "token"],
@@ -210,7 +210,7 @@ describe("Workers' GitHub request to PRs", () => {
 		let executions = 0;
 		await answerGitHubRequests(kit.handle("fixers"), kit.props("fixers").requests, { run: async () => { executions++; throw new Error("executed"); } }, policy);
 		expect(executions).toBe(0);
-		expect(kit.standing.map((request) => request.outcome)).toMatchObject(forbidden.map(() => ({ state: "refused", refusal: expect.stringContaining("PRs reads only these GitHub commands: gh pr list") })));
+		expect(kit.standing.map((request) => request.outcome)).toMatchObject(forbidden.map(() => ({ state: "refused", refusal: expect.stringContaining("Fixers reads only these GitHub commands: gh pr list") })));
 	});
 
 	test("PRs answers the reads monitors run: pr list, view and checks with or without -R, and gh api GET, for the profile's repositories", async () => {
@@ -239,7 +239,7 @@ describe("Workers' GitHub request to PRs", () => {
 		const kit = requestTestKit({ stations: ["workers", "fixers"] });
 		const runner = routedGitHubRunner(kit.handle("workers"), "fixers", { run: async () => { throw new Error("local gh ran"); } }, requestIo());
 		for (const argv of [["gh", "pr", "merge", "42"], ["gh", "api", "-X", "POST", "repos/brian/tend/issues/42/comments", "-f", "body=x"]]) {
-			await expect(runner.run(argv)).rejects.toThrow(`PRs reads only these GitHub commands: ${GITHUB_READS.join("; ")}`);
+			await expect(runner.run(argv)).rejects.toThrow(`Fixers reads only these GitHub commands: ${GITHUB_READS.join("; ")}`);
 		}
 		expect(kit.standing).toEqual([]);
 	});

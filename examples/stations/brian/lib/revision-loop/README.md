@@ -7,6 +7,6 @@ keeps its own landing, routing and briefs.
 
 - **rounds.ts** - `roundsIn` counts a round per assignment credited; `MAX_ROUNDS` is three.
 - **stage.ts** - `stageOf` is one rules-engine table: asking, reviewing, out-of-rounds, revising, approved, waiting. First match wins.
-- **words.ts** - the headline for each stage over `{subject, review}` nouns, and the brief text both stations say the same way: `earlierRoundWords`, `needsChangesLine`, `reviseOrAsk`. PRs strings are pinned by its tests.
+- **words.ts** - the headline for each stage over `{subject, review}` nouns, and the brief text both stations say the same way: `earlierRoundWords`, `needsChangesLine`, `reviseOrAsk`. Fixers' strings are pinned by its tests.
 
 A new loop gives `LoopNouns`, the facts `stageOf` reads, and its own landing.

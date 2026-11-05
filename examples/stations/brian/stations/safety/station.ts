@@ -144,7 +144,7 @@ const prsReviewerRequest = (call: GatedCall): boolean =>
 	PR_STATIONS.includes(call.caller.stationId) && ((call.kind === "shell" && requestsReviewerByShell(call.subject)) || (call.kind === "mcp" && requestsReviewerByTool(call.tool, call.input)));
 
 const REQUEST_REVIEW = "actions.fixers.requestReview";
-const NOT_NAMED_HERE = "Pull Requests takes it only on Brian's ladder answer or his reviewer rule.";
+const NOT_NAMED_HERE = "Fixers takes it only on Brian's ladder answer or his reviewer rule.";
 type ReviewerAsk = { pr: number; reviewers: string[] };
 const reviewerAskOf = (call: GatedCall): ReviewerAsk | null => {
 	if (call.door !== "tend" || call.tool !== REQUEST_REVIEW || typeof call.input !== "object" || call.input === null) return null;
@@ -551,7 +551,7 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 			},
 			proposeDecision: {
 				title: "Propose a decision",
-				description: "Restate a decision Brian told you to make, with its expiry and scope, for him to read and save on the Safety page. It grants nothing until he presses Save. Only a Lead Worker or the PRs lead proposes.",
+				description: "Restate a decision Brian told you to make, with its expiry and scope, for him to read and save on the Safety page. It grants nothing until he presses Save. Only a Lead Worker or the Fixers or Reviewers lead proposes.",
 				input: proposeInput,
 				access: "all",
 				run: async (tend, input: InferActionInput<typeof proposeInput>, ctx: ActionProps) => {

@@ -50,7 +50,7 @@ export const readReviewerAnswer = (answer: string, asked: readonly string[], prs
 		const bare = word.replace(/^@/, "");
 		if (named.length === 1) said(named[0]!, before);
 		else if (named.length > 1) unclear.push(`Brian said '${bare}': ${orList(named)}?`);
-		else if (isNameLike(word, before)) unclear.push(`Brian said '${bare}': no reviewer Pull Requests knows by that name.`);
+		else if (isNameLike(word, before)) unclear.push(`Brian said '${bare}': no reviewer Fixers knows by that name.`);
 	}
 	const has = (list: readonly string[], login: string) => list.some((each) => keyOf(each) === keyOf(login));
 	const affirmed = asked.filter((login) => has(positive, login));

@@ -4457,7 +4457,7 @@ describe("station trouble the station recovers from or hands on", () => {
 		tend.wait(11);
 		await tend.tick();
 		expect(started(tend)).toMatchObject([{ pr: 7 }]);
-		expect(tend.leadMails().map(({ body }) => body.split("\n")[0])).toEqual(["Station trouble on the PRs station: a pass of the station hung."]);
+		expect(tend.leadMails().map(({ body }) => body.split("\n")[0])).toEqual(["Station trouble on the Fixers station: a pass of the station hung."]);
 	});
 
 	test("a reviewer whose report the station cannot take gives up as station trouble: no public withdrawal, the Fixers lead hears of it", async () => {

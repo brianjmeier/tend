@@ -30,7 +30,7 @@ import { fresh, saidOf, type CallerKind, type Handoff, type Said, type Speaker }
 import { CannotRetry, makeLaneStore, settleWordsOf, type SettleTarget, NotOwed, Resting, seededRefusal, type Acting, type Settling, type Effect, type Filed, type Pace, type Pressed, type Source, type StoreState as LaneStoreState, type Uncertain, type Verified } from "../lanes/store"
 import { mergeWatch, waitingWordOf, type WaitsOn } from "../lanes/parking"
 import { isUnresolvedEffect, without, manualEffectId, manualEffectKey, NO_URL, troubleOf, type EffectIntent, type Ref } from "../lanes/memory"
-import { stationFailed, stuckToLead, wallToLead, type StationOfTrouble, type StuckSubject } from "../lanes/station-trouble"
+import { stationFailed, stuckToLead, wallToLead, type StuckSubject } from "../lanes/station-trouble"
 import { currentSession, EMPTY_MEMORY, FRESH_FIXER, SIDE_OF_LANE, isOptionPress, isReleasedAt, presses, remember, STATE, SWITCHES, type HeldFor, type LaneName, type Memory, type Outcome, type PullRequest, type PrLease, type Report, type Review, type Session, type Departure, type SecondPass, type SecondPassFiled, type Committed, type Escalated, type BotRounds, type Ladder, type HolderAsk, type SwitchName, NO_LADDER, type Climb, underMode, type OptionPress, type QuestionOption, type Verdict } from "./memory"
 import { assignmentOf, explainPr, routeOf as policyRouteOf, SELF_REVIEW_APPROVED, standingOf, wasDraftWhenAssigned } from "./policy"
 import { repeatsHeld, reportIdentityOf, reportRefusalOf } from "./report"
@@ -52,7 +52,7 @@ import { botPauseWords, explainRow, NO_FILING, prWornTicketOf, rowOf, type PrFil
 const PROVIDER_WALL_MS = 60 * 60_000
 const DAY_MS = 24 * 60 * 60_000
 
-/** Who the ladder asks: the board's PRs lead, the answers on its board, and the open questions this station raised there. */
+/** Who the ladder asks: the board's Fixers lead, the answers on its board, and the open questions this station raised there. */
 export type Asker = { ask: LadderIo["ask"]; answerOf: LadderIo["answerOf"]; isOpen: LadderIo["isOpen"]; withdraw: LadderIo["withdraw"]; raised: () => readonly string[] }
 const CHECKER_WALL_MS = 60 * 60_000
 
@@ -337,7 +337,7 @@ const readGuided = (text: string | null): Map<number, GuidedRun> => {
   return runs
 }
 export type Sender = { kind: "person"; reason: string | null } | { kind: "fixer"; sessionId: string; reason: string }
-/** What a Worker handing its PR back said: posted and set on the PR when PRs adopts it. */
+/** What a Worker handing its PR back said: posted and set on the PR when Fixers adopts it. */
 export type Handback = { id: string; summary: string | null; body: string | null }
 type Owing = { text: string; failures: number }
 type OwedHandback = { pr: number; sessionId: string; summary: Owing | null; body: Owing | null }
@@ -517,7 +517,6 @@ const rebaseOnlyWords = (n: number): string =>
 
 const asksBrian = (session: Session, text: string): Outcome => ({ kind: "question", session: { ...session, running: false }, question: { text, options: [] }, draft: null })
 export const settleTargetOf = (station: string): SettleTarget => ({ station, keyField: "pr" })
-const STATION: StationOfTrouble = { name: "PRs", verb: "posted", place: "GitHub" }
 
 const stuckPr = (pr: PullRequest): StuckSubject => ({
   key: String(pr.gh.number), whole: "pr", label: `#${pr.gh.number}`, title: pr.gh.title,
@@ -803,7 +802,7 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
         const failures = owing.failures + 1
         if (failures < WRITE_TRIES) { await owe(id, write, { ...owing, failures }); continue }
         const { what, next } = HANDBACK_WORDS[write]
-        const words = `Pull Requests could not ${what} on #${owed.pr}: ${messageOf(error)}.`
+        const words = `${side.title} could not ${what} on #${owed.pr}: ${messageOf(error)}.`
         await core.write(owed.pr, { ...core.memoryOf(owed.pr), actionError: words })
         const fixer = core.memoryOf(owed.pr).sessions.fix
         if (fixer?.id === owed.sessionId) await quietly(io.workers.send(fixer, `${words} ${next(owed.pr)}`, ["brief"], `handback-${id}-${write}`))
@@ -1340,7 +1339,7 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
     },
     verify: (pr, uncertain, _io, neverRan) => verifyUncertain(pr, uncertain, neverRan),
     settleCall: settleTargetOf(side.name),
-    onStuck: stuckToLead(STATION, stuckPr),
+    onStuck: stuckToLead({ name: side.title, verb: "posted", place: "GitHub" }, stuckPr),
     onGiveUp: async (pr, lane, outcome, io) => {
       const category = outcome.kind === "failed" ? outcome.error?.category : undefined
       if (category === "budget" || category === "authentication") {
@@ -2130,7 +2129,7 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
     push:      async (n: number, caller: "user" | "agent") => {
       if (caller !== "user") throw new Error("Only a person can approve pushing a held fix.")
       const pr = core.subjectOf(n)
-      if (pr === undefined) throw new Error(`Pull Requests does not read PR #${n}, so it has no fix to push.`)
+      if (pr === undefined) throw new Error(`Fixers does not read PR #${n}, so it has no fix to push.`)
       const refusal = pushRefusalOf(pr)
       if (refusal !== null) throw new Error(refusal)
       await leases.handBack(n, settledOf(n))

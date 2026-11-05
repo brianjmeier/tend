@@ -17,7 +17,7 @@ policy names it (`permissions.checker: "safety"`) and the doors it judges.
    shared verdict, its `pushAllowBranches` keeps only the shared file's
    branches it also names (or stands alone when the shared file names none),
    and its `allow` and `mode: "replace"` are ignored.
-   - **PR leases** — Pull Requests keeps one holder per open PR in
+   - **PR leases** — Fixers keeps one holder per open PR in
      `~/.local/state/tend/leases/book.json` (`lib/pr-leases.ts`). Safety
      refuses any other session's push to a leased PR's branch, naming the
      holder and `actions.fixers.askLease`. While anyone else holds a lease, a
@@ -27,7 +27,7 @@ policy names it (`permissions.checker: "safety"`) and the doors it judges.
      refspec, `git -c alias.*`, a git subcommand that is not built in, one
      that may run a push (`submodule foreach git push`, `send-pack`), or git
      started through another command such as `env git push`. Safety logs
-     every push it allows to `leases/pushes.json`, so Pull Requests can say
+     every push it allows to `leases/pushes.json`, so Fixers can say
      who moved a branch.
    - **Commits only** — a session wearing the `commits-only` ref
      (`lib/commits-only.ts`: a Fixers first-line fixer, its second pass, or a
@@ -37,7 +37,7 @@ policy names it (`permissions.checker: "safety"`) and the doors it judges.
      session it delegated, down the chain. The station pushes for it.
      `shortcut: the sessions seen wearing the ref are kept in memory, so after a daemon restart a sub-Worker's push passes until its parent next makes a gated call; persist them if that ever matters.`
      `shortcut: a push Safety cannot see as one — a \`gh api\` write to a git ref, or a script in the checkout that pushes — goes to the rules and reviewer like any other call; refuse those for commits-only sessions, or take write credentials from them, once one is seen.`
-   - **Reviewers** — Brian chooses reviewers. A Pull Requests session's
+   - **Reviewers** — Brian chooses reviewers. A Fixers or Reviewers session's
      reviewer request by hand is refused before the rules, in his words:
      `gh pr edit|create --add-reviewer/--reviewer/-r`, a `gh api` POST to
      `requested_reviewers` or a `requestReviews` mutation, and a GitHub tool
@@ -47,8 +47,8 @@ policy names it (`permissions.checker: "safety"`) and the doors it judges.
      whether Brian named those reviewers for that PR or a set holding it in
      that session's conversation, and checks the quote is his own words
      there. Found, the allow reads "Brian, in words to <callsign>: “…”" and
-     Pull Requests takes it as his choice; not found, the call goes on and
-     Pull Requests takes it only on his ladder answer or reviewer rule. A
+     Fixers takes it as his choice; not found, the call goes on and
+     Fixers takes it only on his ladder answer or reviewer rule. A
      deny rule still refuses it.
    - **A fix with words** — an agent's `actions.fixers.fix` that carries an
      `instruction` and no lead policy is checked the same way, from the same
@@ -60,9 +60,9 @@ policy names it (`permissions.checker: "safety"`) and the doors it judges.
      and a session whose mail reached it (at most three). Each is asked
      even when the words appear in a line of Brian's, so the reviewer reads
      what surrounds them ("do not …"). Found,
-     the allow reads "Brian, in words to <callsign>: “…”" and Pull Requests
+     the allow reads "Brian, in words to <callsign>: “…”" and Fixers
      presses it as Brian's ask; not found or unreadable, the allow says so
-     plainly and Pull Requests presses it as an ordinary press. A fix without
+     plainly and Fixers presses it as an ordinary press. A fix without
      words, a lead's fix (its policy rules) and a person's press are not
      checked.
    A `tend` key that
@@ -188,7 +188,7 @@ A decision is something Brian decided once, for any Worker to read and for
 Safety to check against until it expires, so a lead does not relay his words
 Worker by Worker. Safety owns it; Tend core has no such concept.
 
-1. A Lead Worker or the PRs lead restates it with `actions.safety.proposeDecision`
+1. A Lead Worker or the Fixers or Reviewers lead restates it with `actions.safety.proposeDecision`
    (`{ text, expiresAt, scope }`; scope is station ids, everyone when left out).
    Safety's gate refuses any other session, and the action refuses a call the
    gate did not admit as a lead's. A proposal grants nothing: it waits on the

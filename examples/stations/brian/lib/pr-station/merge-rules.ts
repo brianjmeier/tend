@@ -169,7 +169,7 @@ export const armChains = async (io: Io, open: readonly GitHubFacts[], isLanded: 
 const byOf = (actor: Actor, station: string): string => (actor.kind === "session" ? actor.id : actor.kind === "brian" ? "brian" : station);
 const ownLease = (book: LeaseBook, pr: number): Lease => {
 	const lease = leaseOf(book, pr);
-	if (lease === null) throw new Error(`#${pr} has no lease: Pull Requests keeps merge rules only on your open pull requests.`);
+	if (lease === null) throw new Error(`#${pr} has no lease: Fixers keeps merge rules only on your open pull requests.`);
 	return lease;
 };
 

@@ -180,10 +180,10 @@ still different questions asked at different moments.
   Worker's board question; the person answers on the board. A station asks the
   person for itself the same way (a replacement's confirm), and gates on that
   question's answer. The board records who raised each question
-  (`raisedBy: { kind: "station", stationId }`); PRs reads that to find its own
+  (`raisedBy: { kind: "station", stationId }`); Fixers reads that to find its own
   open questions on its lead's board and withdraws, each pass, every one no
   PR's ladder stands on.
-- **Stalled** (PRs, `progress.ts`) — an open PR of Brian's nothing moves and
+- **Stalled** (Fixers, `progress.ts`) — an open PR of Brian's nothing moves and
   nothing it waits on explains. Each stall reason says whether it may ask
   Brian (`asks` on `STALL_REASONS`): gave up, station trouble, a refused report,
   a press that never started, the review bot down, a review past its window,
@@ -198,13 +198,13 @@ still different questions asked at different moments.
   slot; the asking station finds the session through Workers' roster and never
   speaks to, stops or reaps it.
 - **Handoff** (`lib/babysit.ts`) — the `babysit` request: a Worker that
-  opened a PR asks PRs to watch it from the same session and checkout (the
-  Workers action is `to-prs`; PRs' inverse is `to-workers`). The
-  source station compacts and moves the session; only PRs binds the watch and
-  settles the request, and the watch (`babysitting`, PRs to itself) then
-  stands as the PR's reservation until the session leaves PRs' board. The
+  opened a PR asks Fixers to watch it from the same session and checkout (the
+  Workers action is `to-prs`; Fixers' inverse is `to-workers`). The
+  source station compacts and moves the session; only Fixers binds the watch and
+  settles the request, and the watch (`babysitting`, Fixers to itself) then
+  stands as the PR's reservation until the session leaves Fixers' board. The
   sender is the daemon's stamp, never the input; a session archived, killed or
-  deleted before PRs took it withdraws its handoff (`babysit-withdrawn`).
+  deleted before Fixers took it withdraws its handoff (`babysit-withdrawn`).
 - **Owed spec** (`stations/backlog/owed-specs.ts`) — the spec Backlog owes
   a ticket it filed for a `file-and-spec` request: in the `file` flow the
   ticket's project and notes (no session opens; its spec waits for Brian's
@@ -224,7 +224,7 @@ still different questions asked at different moments.
   done or gone. Archiving closes its open questions. It works read-only in
   the shared checkout, so it has no clone to hold unsaved work.
 - **Session retirement** (`lib/session-retirement.ts`) — the one rule by
-  which Backlog, Pull Requests and Workers archive their own dead sessions,
+  which Backlog, Fixers, Reviewers and Workers archive their own dead sessions,
   each tick. A lead (`isLeadSession` in `lib/lead-ref.ts`: a station lead's
   `{id: "lead"}` ref, a project lead, or one among the leads) never goes, nor
   does a session waiting on an answer (a pending request or an open ask). A
@@ -235,7 +235,7 @@ still different questions asked at different moments.
   has not moved for three days (`RETIREMENT_IDLE_MS`, from `lastActiveAt`,
   else `createdAt`). Settled is the station's word: Backlog's spec
   conversation once its ticket is specced, done or gone, and its builders'
-  PR merged or closed; Pull Requests' worker once its PR merged or closed,
+  PR merged or closed; a Fixers or Reviewers worker once its PR merged or closed,
   or once the lane it ran landed and the PR's head moved past where it ran; a
   Worker once its PR merged or closed or its clone was reclaimed. "Merged or
   closed" is the last GitHub lookup since the session rested, so a reopened
@@ -306,7 +306,7 @@ still different questions asked at different moments.
   grant a station mints with `grants.mint` under its own epoch, which stays
   until revoked and leaves a revoked-epoch tombstone behind.
 - **Lead** — the one agent conversation a station stands to see all of it and
-  press on Brian's word (the Lead Worker, the PRs lead). One module
+  press on Brian's word (the Lead Worker, the Fixers lead, the Reviewers lead). One module
   (`lib/lead.ts`) configured per station (name, ref, actions, skill,
   subjects); never station-specific code. Its presses are fenced to what
   Brian named and act with his hand; its mail is just mail, as any agent's.

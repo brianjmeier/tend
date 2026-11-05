@@ -92,12 +92,12 @@ On the devbox:
 Each Pi rung names a LiteLLM key tag. When a key spends its budget (a 429
 `budget_exceeded`), the conversation moves to the next free rung, so a spent
 `tend-base` falls back to `tend-backup`, and moves back up once the budget
-resets at 00:00 UTC; PRs, with one rung, holds until then. Each ladder also
+resets at 00:00 UTC; Fixers and Reviewers, with one rung, hold until then. Each ladder also
 probes every key it walks (`workers` and `us-only` probe `tend-base` and
 `tend-backup`, `prs` probes `tend-prs`) with Opus, effort off, every 10
 minutes, so a key whose budget is back returns before 00:00 UTC.
 
-On the Mac, `default` serves the rest, leaving out PRs, whose fence refuses
+On the Mac, `default` serves the rest, leaving out Fixers and Reviewers, whose fence refuses
 it, and `upkeep` serves Upkeep without LiteLLM, inside its fence; both keep
 Pi on the Mac's own ChatGPT plan as a rung.
 

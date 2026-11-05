@@ -6,7 +6,7 @@ import { BOTH_SIDES_ACTIONS, FIXERS_LEAD_ACTIONS, FIXERS_ONLY_ACTIONS, REVIEWERS
 
 export const UNSPLIT: PrSide = {
   name: "fixers",
-  title: "Pull Requests",
+  title: "Fixers",
   owns: () => true,
   lanes: ALL_LANES,
   switchName: "fixing",

@@ -22,7 +22,7 @@ const methodOf = (argv: readonly string[]) => (argv.includes("-X") ? argv[argv.i
 const AGENT = { kind: "agent", sessionId: "s-tawny", callsign: "tawny-stork" } as const;
 const USER = { kind: "user" } as const;
 
-/** Brian's side of reviewer questions: what Pull Requests asked him and withdrew, his answers, the people it knows, and what each session was told. */
+/** Brian's side of reviewer questions: what Fixers asked him and withdrew, his answers, the people it knows, and what each session was told. */
 const askedWorld = (people: readonly Person[] = []) => {
 	const raised: { id: string; question: string; context: string; options: string[] }[] = [];
 	const withdrawn: string[] = [];

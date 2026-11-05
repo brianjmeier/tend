@@ -490,7 +490,7 @@ describe("topRowsOf", () => {
 	test("a Worker whose handoff to Pull Requests is waiting carries the reason as its chip", () => {
 		const sessions = [session("handing")];
 		const workers = [worker("w-handing", "handing")];
-		const waiting = { "handing": "waiting for Pull Requests: its turn has not ended" };
+		const waiting = { "handing": "waiting for Fixers: its turn has not ended" };
 		const rows = topRowsOf(screenOf(workers, sessions), workers, sessions, NO_CODE, NOW, "brian", [], {}, waiting);
 		expect(rows[0]!.chips.at(-1)).toEqual({ text: waiting.handing, title: waiting.handing });
 		const none = topRowsOf(screenOf(workers, sessions), workers, sessions, NO_CODE, NOW, "brian");

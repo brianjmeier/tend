@@ -88,7 +88,7 @@ const world = (files: Record<string, string> = {}) => {
 };
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
-const REASON_ONLY_LEADS = /Only a Lead Worker or the PRs lead/;
+const REASON_ONLY_LEADS = /Only a Lead Worker or the Fixers or Reviewers lead/;
 
 describe("who may propose a decision", () => {
 	test("the gate lets the Lead Worker and the PRs lead through, and refuses every other session", async () => {

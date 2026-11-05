@@ -25,12 +25,12 @@ const ALERT_AT_FAILED = 2;
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 const remedyOf = (refusal: ProviderRefusal): string => (refusal.status === 429 ? "Raise or reset the budget." : "Fix or replace the key.");
-const alertOf = (refusal: ProviderRefusal): string => `Safety, the namer and PRs comment triage are blocked: ${refusal.line}. ${remedyOf(refusal)}`;
+const alertOf = (refusal: ProviderRefusal): string => `Safety, the namer and Fixers' comment triage are blocked: ${refusal.line}. ${remedyOf(refusal)}`;
 const clockOf = (at: number): string => `${new Date(at).toISOString().slice(11, 16)}Z`;
 const backOf = (down: Down, at: number): string => {
 	const who = down.refusal.key === null ? "The model provider" : `Model key ${down.refusal.key}`;
 	const minutes = String(Math.round((at - down.since) / MINUTE_MS));
-	return `${who} answers again (down ${clockOf(down.since)}–${clockOf(at)}, ${minutes} min). Safety is reviewing again; PRs reviewers and fixers are resuming.`;
+	return `${who} answers again (down ${clockOf(down.since)}–${clockOf(at)}, ${minutes} min). Safety is reviewing again; Fixers and Reviewers are resuming.`;
 };
 
 export const createOutage = (options: OutageOptions) => {

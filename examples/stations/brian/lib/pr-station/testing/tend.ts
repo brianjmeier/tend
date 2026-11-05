@@ -58,7 +58,7 @@ export const AN_AGENT = "amber-otter"
 export const THE_LEAD = "steady-lead"
 export const AGENT_SESSION = "sess-amber-otter"
 export const LEAD_SESSION = "sess-steady-lead"
-/** Who presses: the person, another agent, or the PRs lead with Brian's hand
+/** Who presses: the person, another agent, or the Fixers or Reviewers lead with Brian's hand
  *  speaking in its own voice. */
 type Presser = "user" | "agent" | "lead"
 const SPEAKERS: Readonly<Record<Presser, Speaker>> = { user: { by: "user" }, agent: { by: "agent", callsign: AN_AGENT, sessionId: AGENT_SESSION, brian: null }, lead: { by: "agent", callsign: THE_LEAD, sessionId: LEAD_SESSION, brian: null } }

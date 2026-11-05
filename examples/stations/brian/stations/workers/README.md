@@ -159,10 +159,10 @@ kept clones.
 provisioned (`isolated`) or one it took over (`inherited`, naming the managed
 namespace and slot the clone lives under). A handover moves ownership through
 `lib/clone-transfer.ts`; nothing shares a clone. When a Worker hands its
-session to PRs (`to-prs`), the handoff carries its clone: PRs' record takes it
-over, the session's lifecycle owner moves to PRs with the session, and the
+session to Fixers (`to-prs`), the handoff carries its clone: Fixers' record takes it
+over, the session's lifecycle owner moves to Fixers with the session, and the
 Worker leaves this roster — dropped, not archived. Archive, delete and restore
-of that session then run PRs' hooks, which dispose of the clone where it
+of that session then run Fixers' hooks, which dispose of the clone where it
 lives, its services with it.
 
 What a Worker started in its clone ends with it. Before either verb's
@@ -432,19 +432,19 @@ next so the agent ends its turn and waits.
 The page files a done Worker under Needs you with the word `done · PR #42 ·
 your call`. Done is not the end: pushed or merged, the person may still follow up
 in the same session, so nothing is offered to end it — Archive stays where it
-always is. With a PR, `done` hands this very session to the PRs station
+always is. With a PR, `done` hands this very session to Fixers
 itself — the open PR on the Worker's checkout branch decides, not anything the
 agent says — compacted, moved, watching the PR from the same checkout, through
 the `babysit` handoff; a failed hand-off is logged and `done` still succeeds.
 `to-prs` stays as the person's and the Lead's press for the same hand-off.
 The PR a Worker opens is a **draft**, and it hands it over
 as one (WC-05, `backlog/workers-collaboration/issues/05-self-review-before-undraft.md`):
-PRs' self-review lane reviews it and flips it ready; the Worker never runs
+Fixers' self-review lane reviews it and flips it ready; the Worker never runs
 `gh pr ready` or marks its own PR ready. The `done` description
 and the Backlog's build brief all say so. Once the request is accepted the session wears the PR as
-a ref (`#42`, its GitHub page, PRs' desk) beside whatever it already wore —
+a ref (`#42`, its GitHub page, Fixers' desk) beside whatever it already wore —
 set here, through this station's own handle, never by the agent. For a fresh session on the PR there is no second press:
-archive here, press Fix on the PR in Pull Requests, and the PRs station
+archive here, press Fix on the PR in Fixers, and Fixers
 delegates one.
 
 ## Compacting itself
@@ -675,13 +675,13 @@ never reclaimed or restored), and the record joins on the session id rather
 than the `worker:<slot>` name. Arrival is idempotent; a session the roster
 already knows is left alone.
 
-A session that arrives from Pull Requests — a fixer sent here by its
+A session that arrives from Fixers — a fixer sent here by its
 `to-workers` action, or one dragged across — keeps the checkout it worked in:
-PRs' record of it is reborn here as a frontline record under the same slot
+Fixers' record of it is reborn here as a frontline record under the same slot
 (`lib/clone-transfer.ts` `registerArrival`, built by the `frontlineIn` the
 babysit handover uses too); the reconcile that follows takes its clone over
-and PRs drops its own record, as the babysit handover does the other way. Such a session is told once, queued (`arrival-guidance.ts`),
-that it is a Worker now: Pull Requests no longer briefs it or reads its
+and Fixers drops its own record, as the babysit handover does the other way. Such a session is told once, queued (`arrival-guidance.ts`),
+that it is a Worker now: Fixers no longer briefs it or reads its
 reports, `done` says when the work is on GitHub and hands the PR back;
 it says where the work stands and waits for the person.
 

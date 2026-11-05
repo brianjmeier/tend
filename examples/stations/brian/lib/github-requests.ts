@@ -23,7 +23,7 @@ export const GITHUB_READS: readonly string[] = [
 ];
 
 export const githubReadsRefusal = (repositories: readonly string[] | null): string =>
-	`PRs reads only these GitHub commands: ${GITHUB_READS.join("; ")}${repositories === null ? "." : `, where <repo> is ${repositories.join(" or ")}.`}`;
+	`Fixers reads only these GitHub commands: ${GITHUB_READS.join("; ")}${repositories === null ? "." : `, where <repo> is ${repositories.join(" or ")}.`}`;
 
 type IsRepository = (repository: string) => boolean;
 type FlagRule = (value: string) => boolean;
@@ -157,11 +157,11 @@ export const routedGitHubRunner = (
 				if (outcome?.state === "settled") {
 					const result = resultOf(outcome.result);
 					await requests.forget({ id });
-					if (result === null) throw new Error("PRs returned an invalid GitHub command result.");
+					if (result === null) throw new Error("Fixers returned an invalid GitHub command result.");
 					return result;
 				}
-				if (visible.length === 0) throw new Error("The GitHub request disappeared before PRs answered it.");
-				if (io.now() >= deadline) throw new Error(`GitHub request ${id} is still pending after ${waitMs} ms; PRs may still answer it.`);
+				if (visible.length === 0) throw new Error("The GitHub request disappeared before Fixers answered it.");
+				if (io.now() >= deadline) throw new Error(`GitHub request ${id} is still pending after ${waitMs} ms; Fixers may still answer it.`);
 				await io.wait(Math.min(POLL_MS, deadline - io.now()));
 			}
 		} finally {
@@ -179,7 +179,7 @@ export const answerGitHubRequests = async (
 	for (const request of pending) {
 		if (request.kind !== GITHUB_REQUEST) continue;
 		if (request.from.kind !== "station" || request.from.stationId !== policy.workers) {
-			await settleOnce(requests, request.id, { refusal: "Only the Workers station may ask PRs to read GitHub." });
+			await settleOnce(requests, request.id, { refusal: "Only the Workers station may ask Fixers to read GitHub." });
 			continue;
 		}
 		const command = commandOf(request.input, policy);

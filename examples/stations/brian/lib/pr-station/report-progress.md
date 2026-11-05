@@ -1,6 +1,6 @@
 ## Report progress
 
-While you work, tell the PRs station what you are doing; it keeps one comment on the pull request up to date for the author and everyone watching. Call `actions.reviewers.progress` when each step starts and again when it ends, in this order:
+While you work, tell Reviewers what you are doing; it keeps one comment on the pull request up to date for the author and everyone watching. Call `actions.reviewers.progress` when each step starts and again when it ends, in this order:
 
 1. Understand the change
 2. Exercise the changed behavior

@@ -113,13 +113,13 @@ const PRS_TITLES: Readonly<Record<string, string>> = {
 	leases: "Read who holds each pull request",
 	askLease: "Ask for a pull request's lease",
 	releaseLease: "Let go of a pull request's lease",
-	delegateLease: "Let Pull Requests write on your pull request",
+	delegateLease: "Let Fixers write on your pull request",
 	setGate: "Hold a pull request as a draft until something is done",
 	liftGate: "Lift a gate on a pull request",
 	mergeRules: "Set what must hold before a pull request merges",
 	ruleMet: "Record that a merge rule is met at this head",
 	decideLease: "Decide who holds a contested pull request lease",
-	reassignLease: "Give a pull request's lease to a session or to Pull Requests",
+	reassignLease: "Give a pull request's lease to a session or to Fixers",
 	settleEffect: "Settle a write Tend lost track of",
 	fixing: "Set the Fixing switch",
 	reviewing: "Set the Reviewing switch",
@@ -313,7 +313,7 @@ export const createPrsStation = (side: PrSide, profile: WorkflowProfile, setting
 		reason: { type: "string", description: "Why, in a sentence everyone involved reads." },
 	} as const;
 	const rulingsInput = { ...prInput, rulings: { type: "array", items: "string", description: "The whole list of rulings, each one short sentence." } } as const;
-	const delegateLeaseInput = { ...prInput, verbs: { type: "array", items: "string", description: `Which writes Pull Requests may make on your PR without asking: any of ${LEASE_VERBS.join(", ")}. An empty list takes them all back.` } } as const;
+	const delegateLeaseInput = { ...prInput, verbs: { type: "array", items: "string", description: `Which writes Fixers may make on your PR without asking: any of ${LEASE_VERBS.join(", ")}. An empty list takes them all back.` } } as const;
 	const reviewerRuleInput = {
 		logins: { type: "array", items: "string", description: "The GitHub logins to request as reviewers, such as [\"tarun\"]." },
 		project: { type: "string", optional: true, description: "A Linear project id from Backlog's index: only PRs filed under it. Leave out for all your PRs." },
@@ -324,7 +324,7 @@ export const createPrsStation = (side: PrSide, profile: WorkflowProfile, setting
 		outcome: { type: "string", enum: [...SETTLE_OUTCOMES], description: "never-ran: it did not happen, so the lane may start again. ran: it happened, so Tend accepts it and does not run it again." },
 		reason: { type: "string", description: "Why you know, in a sentence kept with the settlement." },
 	} as const;
-	const reassignLeaseInput = { ...prInput, to: { type: "string", description: "The session id to give the lease to, or prs for Pull Requests." } } as const;
+	const reassignLeaseInput = { ...prInput, to: { type: "string", description: "The session id to give the lease to, or prs for Fixers." } } as const;
 	const leasesInput = { pr: { type: "number", optional: true, description: "One pull request; leave out for all of them." } } as const;
 	const closeInput = { ...prInput, confirmed: { type: "boolean", optional: true, description: "True once the person said to close it: the page asks before it closes, so an agent's call says the same." } } as const;
 	const inspectInput = {
@@ -436,7 +436,7 @@ export const createPrsStation = (side: PrSide, profile: WorkflowProfile, setting
 	const askerOf = askerOfLead(lead.isLead, stationId);
 	const leadRepository = settings.workspaceRepo === "" ? profile.repositories.default : settings.workspaceRepo;
 	const stationClone = async (tend: PrsTend, use: "lead" | "squash") => {
-		if (leadRepository === undefined) throw new Error(`The PRs ${use} has no repository to clone: set the PRs workspace repository.`);
+		if (leadRepository === undefined) throw new Error(`The ${side.title} ${use} has no repository to clone: set the ${side.title} workspace repository.`);
 		return cloneFor(tend, deterministicSlot(`${stationId}:${use}`), leadRepository);
 	};
 	const leadClone = (tend: PrsTend) => () => stationClone(tend, "lead");
@@ -537,7 +537,7 @@ export const createPrsStation = (side: PrSide, profile: WorkflowProfile, setting
 					legacy: legacyQueue(stationId, legacyRequestsRoot(environment)),
 				}));
 				for (const item of babysitting.standing({ tend, ctx }, ctx.sessions)) await step("registering babysitters", quietly(registerBabysitter(roster, item, stationId)));
-				await step("refusing unread requests", quietly(refuseUnread({ tend, ctx }, [...BABYSIT_KINDS, GITHUB_REQUEST], "Pull Requests")));
+				await step("refusing unread requests", quietly(refuseUnread({ tend, ctx }, [...BABYSIT_KINDS, GITHUB_REQUEST], side.title)));
 				await step("the lead's tick", quietly(lead.tick(tend, ctx.sessions)));
 				const tookOver = await step("taking over the retired lead's monitors", takeOverFromRetiredLead(tend as PrsTend, ctx.sessions).then((to) => ({ to }), (error: unknown) => {
 					console.warn(`[${side.name}] the retired lead's monitors are not taken over yet, so its watches and monitors wait: ${messageOf(error)}`);
@@ -615,7 +615,7 @@ export const createPrsStation = (side: PrSide, profile: WorkflowProfile, setting
 				run: handed(asCalled, (standing, input: InferActionInput<typeof prInput>) => standing.actions.stop(input.pr)),
 			},
 			"to-workers": {
-				description: "Send this pull request's fixer to Workers: the same conversation, its checkout and its boards move there, and it finishes the work there as a frontline Worker. The PR is converted to draft so Pull Requests starts no other fixer on it; once the work is done the Worker files done and Workers hands the PR back, unless a question only the person can answer blocks it, and the self-review that follows marks it ready. PRs posts on the PR \"Moved to draft for further work: <reason>\", or \"Moved to draft for further work.\" when a person gives no reason. A fixer may send itself, with `reason` (required): it moves once its turn ends, so end the turn after this call. A person's press stops a fixer mid-turn and moves it once it rests.",
+				description: "Send this pull request's fixer to Workers: the same conversation, its checkout and its boards move there, and it finishes the work there as a frontline Worker. The PR is converted to draft so Fixers starts no other fixer on it; once the work is done the Worker files done and Workers hands the PR back, unless a question only the person can answer blocks it, and the self-review that follows marks it ready. Fixers posts on the PR \"Moved to draft for further work: <reason>\", or \"Moved to draft for further work.\" when a person gives no reason. A fixer may send itself, with `reason` (required): it moves once its turn ends, so end the turn after this call. A person's press stops a fixer mid-turn and moves it once it rests.",
 				input: toWorkersInput, access: "all",
 				run: (tend, input: InferActionInput<typeof toWorkersInput>, ctx: ActionProps) => handed(asCalled, (standing, pressed: InferActionInput<typeof toWorkersInput>, hand) => {
 					const caller = callerOf(ctx.caller);
@@ -674,7 +674,7 @@ export const createPrsStation = (side: PrSide, profile: WorkflowProfile, setting
 				run: handed(asCalled, (standing, input: InferActionInput<typeof prInput>) => standing.actions.discard(input.pr)),
 			},
 			leases: {
-				description: "Read who holds each of your pull requests' leases (only the holder pushes to, rebases or merges a PR), the holder's state (running, resting, returned, archived, stopped, the station, or free: the next writer takes it) and since when it has been idle, the writes Pull Requests let through for it, its open gates, and the recent writes to it: each with who made it (a session, prs, or unattributed for a push no one in Tend recorded) and whether it is new work (a rebase or other station write is not).",
+				description: "Read who holds each of your pull requests' leases (only the holder pushes to, rebases or merges a PR), the holder's state (running, resting, returned, archived, stopped, the station, or free: the next writer takes it) and since when it has been idle, the writes Fixers let through for it, its open gates, and the recent writes to it: each with who made it (a session, prs, or unattributed for a push no one in Tend recorded) and whether it is new work (a rebase or other station write is not).",
 				input: leasesInput, access: "all",
 				run: reading(async (input: InferActionInput<typeof leasesInput>) => (await storeOf()).leases.read(input.pr ?? null)),
 			},
@@ -687,19 +687,19 @@ export const createPrsStation = (side: PrSide, profile: WorkflowProfile, setting
 				}),
 			},
 			releaseLease: {
-				description: "Let go of a pull request's lease you hold, or one a stopped or resting Worker you supervise holds, once you are done with it. The PRs lead also lets go of one Brian gave to Pull Requests, handing it to the oldest session asking.",
+				description: "Let go of a pull request's lease you hold, or one a stopped or resting Worker you supervise holds, once you are done with it. The Fixers lead also lets go of one Brian gave to Fixers, handing it to the oldest session asking.",
 				input: prInput, access: "all",
 				run: (tend, input: InferActionInput<typeof prInput>, ctx: ActionProps) => within(activationOf(tend, ctx), async () => (await storeOf()).leases.release(input.pr, agentSessionOf(ctx.caller, "Only the session holding a lease lets it go."), lead.leadOf(ctx.caller, ctx.sessions) !== null)),
 			},
 			delegateLease: {
-				description: "Let Pull Requests make some writes on a pull request whose lease you hold, without asking you first; it tells you after each one.",
+				description: "Let Fixers make some writes on a pull request whose lease you hold, without asking you first; it tells you after each one.",
 				input: delegateLeaseInput, access: "all",
 				run: (tend, input: InferActionInput<typeof delegateLeaseInput>, ctx: ActionProps) => within(activationOf(tend, ctx), async () => {
 					return (await storeOf()).leases.delegate(input.pr, agentSessionOf(ctx.caller, "Only the session holding a lease delegates its writes."), leaseVerbsOf(input.verbs), lead.leadOf(ctx.caller, ctx.sessions) !== null);
 				}),
 			},
 			setGate: {
-				description: "Gate a pull request: until a file is filed or a check passes, Pull Requests keeps it a draft with auto-merge off, refuses to merge it or switch auto-merge on, and puts both back if anyone changes them. The lease holder or Brian sets it; it lifts itself when its condition is met.",
+				description: "Gate a pull request: until a file is filed or a check passes, Fixers keeps it a draft with auto-merge off, refuses to merge it or switch auto-merge on, and puts both back if anyone changes them. The lease holder or Brian sets it; it lifts itself when its condition is met.",
 				input: setGateInput, access: "all",
 				run: (tend, input: InferActionInput<typeof setGateInput>, ctx: ActionProps) => within(activationOf(tend, ctx), async () => {
 					const actor: Actor = ctx.caller.kind === "agent" ? { kind: "session", id: ctx.caller.sessionId } : { kind: "brian" };
@@ -707,7 +707,7 @@ export const createPrsStation = (side: PrSide, profile: WorkflowProfile, setting
 				}),
 			},
 			mergeRules: {
-				description: "Set what must hold before a pull request of mine merges, beyond approvals and checks: merge order, a preview round or test record at the current head, approvals at the current head, or a note only Brian clears. Pull Requests lists each rule as met or unmet on its page, never on GitHub, refuses to merge it or switch auto-merge on while a rule is unmet, keeps it a draft while a rule is unmet, approved or not, and marks it ready and queues it again once every rule holds. Only Brian or whoever set a rule removes it; only Brian clears a note.",
+				description: "Set what must hold before a pull request of mine merges, beyond approvals and checks: merge order, a preview round or test record at the current head, approvals at the current head, or a note only Brian clears. Fixers lists each rule as met or unmet on its page, never on GitHub, refuses to merge it or switch auto-merge on while a rule is unmet, keeps it a draft while a rule is unmet, approved or not, and marks it ready and queues it again once every rule holds. Only Brian or whoever set a rule removes it; only Brian clears a note.",
 				input: mergeRulesInput, access: "all",
 				run: (tend, input: InferActionInput<typeof mergeRulesInput>, ctx: ActionProps) => within(activationOf(tend, ctx), async () => (await storeOf()).mergeRules.set(input.pr, callerActor(ctx), input.rules)),
 			},
@@ -722,7 +722,7 @@ export const createPrsStation = (side: PrSide, profile: WorkflowProfile, setting
 				run: (tend, input: InferActionInput<typeof liftGateInput>, ctx: ActionProps) => within(activationOf(tend, ctx), async () => (await storeOf()).leases.liftGate(input.pr, input.name)),
 			},
 			reassignLease: {
-				description: "Give a pull request's lease to a session standing now, or to Pull Requests with to: \"prs\". Brian's press; a lead makes it only on his word. The old holder and the new one hear it.",
+				description: "Give a pull request's lease to a session standing now, or to Fixers with to: \"prs\". Brian's press; a lead makes it only on his word. The old holder and the new one hear it.",
 				input: reassignLeaseInput, access: "user", delegable: true,
 				run: (tend, input: InferActionInput<typeof reassignLeaseInput>, ctx: ActionProps) =>
 					handed<InferActionInput<typeof reassignLeaseInput>>(asHand, (standing, pressed, hand) => standing.leases.reassign(pressed.pr, actorOf(ctx.caller, hand), pressed.to))(tend, input, ctx),
@@ -780,7 +780,7 @@ export const createPrsStation = (side: PrSide, profile: WorkflowProfile, setting
 				run: pressing((standing, input: InferActionInput<typeof modeInput>) => standing.actions.setSwitch("reviewing", input.mode as Mode)),
 			},
 			setReviewerRule: {
-				description: "Set your reviewer rule: on every pass, each ready, green PR of yours with no approval and no reviewer asked gets these logins requested (never its own author), optionally only PRs filed under one project. It stands, shown on the PRs page, until you clear it or set another, and applies at once to PRs already ready and green.",
+				description: "Set your reviewer rule: on every pass, each ready, green PR of yours with no approval and no reviewer asked gets these logins requested (never its own author), optionally only PRs filed under one project. It stands, shown on the Fixers page, until you clear it or set another, and applies at once to PRs already ready and green.",
 				input: reviewerRuleInput, title: "Set reviewer rule", access: "user", delegable: true,
 				run: (tend, input: InferActionInput<typeof reviewerRuleInput>, ctx: ActionProps) => pressing(async (standing) => {
 					const rule = await standing.reviewers.set({ logins: input.logins, project: input.project ?? null }, ctx.caller.kind === "agent" ? ctx.caller.callsign : "brian");
@@ -828,7 +828,7 @@ export const createPrsStation = (side: PrSide, profile: WorkflowProfile, setting
 				run: (tend, input: InferActionInput<typeof inspectInput>, ctx: ActionProps) => within(activationOf(tend, ctx), async () => {
 					const standing = await storeOf();
 					const pr = overviewOn(standing, standing.rows().filter((row) => row.number === input.pr))[0];
-					if (pr === undefined) throw new Error(`#${input.pr} is not on the Pull Requests page.`);
+					if (pr === undefined) throw new Error(`#${input.pr} is not on the ${side.title} page.`);
 					const memory = standing.read().memories.get(input.pr);
 					const worker = input.lane === undefined
 						? (memory === undefined ? null : currentSession(memory)?.id ?? null)
@@ -869,7 +869,7 @@ export const createPrsStation = (side: PrSide, profile: WorkflowProfile, setting
 			},
 			report: { ...reporting, run: (tend, input, ctx: ActionProps) => within(activationOf(tend, ctx), () => reporting.run(tend, input, ctx)) },
 			progress: {
-				description: `Tell the PRs station where your review or fix stands; it keeps one comment on the pull request up to date for everyone watching, edited at most every 30 seconds. Call it when each step starts and when it ends: step names it (a review's steps, in order: ${REVIEW_STEPS.join(" · ")}; name a new one to add your own, placed after the step in after), detail is your own plain line on what you are checking, done: true with outcome ends it. For an experiment or check, add experiment { kind, line, symbol, counts }: your own label and sentence on what you tried and what happened. Findings, their count and the verdict stay in your report until the review is posted; a call marked finding: true is refused. Only the worker holding the PR's review or fix may call it; a self-review keeps no progress comment. Example: actions.fixers.progress({ pr: 123, step: "Security boundaries", detail: "can another workspace read pdf_chunks through RLS?" }).`,
+				description: `Tell ${side.title} where your review or fix stands; it keeps one comment on the pull request up to date for everyone watching, edited at most every 30 seconds. Call it when each step starts and when it ends: step names it (a review's steps, in order: ${REVIEW_STEPS.join(" · ")}; name a new one to add your own, placed after the step in after), detail is your own plain line on what you are checking, done: true with outcome ends it. For an experiment or check, add experiment { kind, line, symbol, counts }: your own label and sentence on what you tried and what happened. Findings, their count and the verdict stay in your report until the review is posted; a call marked finding: true is refused. Only the worker holding the PR's review or fix may call it; a self-review keeps no progress comment. Example: actions.fixers.progress({ pr: 123, step: "Security boundaries", detail: "can another workspace read pdf_chunks through RLS?" }).`,
 				input: progressInput,
 				run: (tend: Tend<PrsDraw, WorkerCard>, input: InferActionInput<typeof progressInput>, ctx: ActionProps) => within(activationOf(tend, ctx), async () => {
 					const caller = callerOf(ctx.caller);

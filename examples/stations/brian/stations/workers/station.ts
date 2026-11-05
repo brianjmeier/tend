@@ -135,7 +135,7 @@ const WORKERS_TITLES: Readonly<Record<string, string>> = {
 	readWorkerBoards: "Read a Worker's boards",
 	rename: "Rename a Worker",
 	switchProgram: "Move Workers to another program",
-	"to-prs": "Send the Worker to Pull Requests",
+	"to-prs": "Send the Worker to Fixers",
 	resolveRevision: "Give a PR's revision to its Worker",
 	closeDone: "Close a Worker's done banner",
 	dismissRestedWork: "Keep a Worker's work outside a PR",
@@ -289,7 +289,7 @@ export const createWorkersStation = (
 		});
 		if (pr === null) return;
 		await handToPrs(tend, ctx, sessionId, pr, NO_HANDBACK).catch((error) => {
-			console.error(`[${id}] could not hand #${pr} to PRs: ${messageOf(error)}`);
+			console.error(`[${id}] could not hand #${pr} to Fixers: ${messageOf(error)}`);
 		});
 	};
 	const folders = createFolderStore({ namespace: profile.state.namespace("workers"), environment });
@@ -826,7 +826,7 @@ export const createWorkersStation = (
 					compact: (id) => tend.sessions.configure({ id, setting: "compact", value: null }),
 					move: (id) => tend.sessions.move(id, profile.state.stationId("fixers")),
 					revive: (id) => tend.sessions.revive(id, { then: "continue" }),
-					watch: async () => { throw new Error("Only PRs can bind the watch."); },
+					watch: async () => { throw new Error("Only Fixers can bind the watch."); },
 					legacy: legacyQueue(profile.state.stationId("fixers"), legacyRequestsRoot(environment)),
 				});
 				standingHandoffs = Object.fromEntries(handoffs);
@@ -927,7 +927,7 @@ export const createWorkersStation = (
 			...ogidoc.actions,
 			done: reconciling({
 				description:
-					"Say that your work is done — pushed, merged, or nowhere it needs to be — in one sentence, naming your PR when there is one (opened as a draft; PRs marks it ready once its self-review approves, never you). Then end your turn and wait: the person decides whether this session babysits the PR, carries on, or is archived. Never archive yourself; never call this before the work is really on GitHub.",
+					"Say that your work is done — pushed, merged, or nowhere it needs to be — in one sentence, naming your PR when there is one (opened as a draft; Fixers marks it ready once its self-review approves, never you). Then end your turn and wait: the person decides whether this session babysits the PR, carries on, or is archived. Never archive yourself; never call this before the work is really on GitHub.",
 				input: doneInput,
 				run: async (tend, input: InferActionInput<typeof doneInput>, ctx) => {
 					if (profile.providers.pantry && ctx.caller.kind === "agent") await refuseDatabaseDrift(profile.execution.commands(tend), await holderOf(ctx.caller.sessionId), DATABASE_ADAPTERS);
@@ -966,13 +966,13 @@ export const createWorkersStation = (
 				},
 			},
 			"to-prs": {
-				description: "Send this Worker and its PR to Pull Requests. An agent gives `summary` and `body`; a person may leave them out. PRs posts `summary` on the PR and sets its description to `body` when it takes the PR.",
+				description: "Send this Worker and its PR to Fixers. An agent gives `summary` and `body`; a person may leave them out. Fixers posts `summary` on the PR and sets its description to `body` when it takes the PR.",
 				delegable: true,
 				input: {
 					pr: { type: "number" as const, description: "Your authored PR number." },
 					sessionId: { type: "string" as const, optional: true, description: "For the user: the Worker session to hand over. An agent hands over only itself." },
-					summary: { type: "string" as const, optional: true, description: "What changed since the PR went to Workers, in a few sentences for its reviewers. PRs posts it on the PR as \"Back for review: <summary>\". Required for an agent." },
-					body: { type: "string" as const, optional: true, description: "The full updated PR description, checked against the final diff. PRs sets the PR's description to it. Required for an agent." },
+					summary: { type: "string" as const, optional: true, description: "What changed since the PR went to Workers, in a few sentences for its reviewers. Fixers posts it on the PR as \"Back for review: <summary>\". Required for an agent." },
+					body: { type: "string" as const, optional: true, description: "The full updated PR description, checked against the final diff. Fixers sets the PR's description to it. Required for an agent." },
 				},
 				run: async (tend: Tend<WorkerRegion, WorkerCard>, input: { pr: number; sessionId?: string; summary?: string; body?: string }, ctx: ActionProps) => {
 					if (login === undefined) throw new Error(LOGIN_NOT_CONFIGURED);
@@ -983,7 +983,7 @@ export const createWorkersStation = (
 				},
 			},
 			resolveRevision: {
-				description: "Resolve a Pull Requests revision request that waits on you: give its requestId and the sessionId of the Worker that already works the PR, or leave sessionId out to start a Worker for it. Workers sends that Worker the findings and records which PR it works.",
+				description: "Resolve a Fixers revision request that waits on you: give its requestId and the sessionId of the Worker that already works the PR, or leave sessionId out to start a Worker for it. Workers sends that Worker the findings and records which PR it works.",
 				access: "all",
 				input: { requestId: { type: "string" as const, description: "The request the mail names." }, sessionId: { type: "string" as const, optional: true, description: "The Worker that works the PR; leave out to start one." } },
 				run: async (tend: Tend<WorkerRegion, WorkerCard>, input: { requestId: string; sessionId?: string }, ctx: ActionProps) => {

@@ -66,7 +66,7 @@ export const decodeProgresses = (raw: unknown): Progresses => {
 };
 
 const leadBriefOf = (station: string, requestId: string, revision: Revision): string => [
-	`Pull Requests needs a Worker for PR #${revision.pr} (${revision.branch}): its self-review asked for changes, and no Worker on this page works that PR.`,
+	`Fixers needs a Worker for PR #${revision.pr} (${revision.branch}): its self-review asked for changes, and no Worker on this page works that PR.`,
 	`Resolve request ${requestId} with \`actions.${station}.resolveRevision\`: give \`requestId\` and, when a Worker already works this PR or its ticket, that Worker's \`sessionId\`; leave \`sessionId\` out to start one. Workers sends it the findings itself. Then end your turn.`,
 	"The findings:",
 	revision.brief,

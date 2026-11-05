@@ -408,8 +408,8 @@ describe("optimistic PR work", () => {
 test("a row whose last fix write was cut off offers both Settle presses, carrying the person's reason", () => {
 	const settles = hoverVerbsOf(row({ number: 3902, settleLanes: ["fix"] })).filter((verb) => verb.action === "settleEffect")
 	expect(settles.map((verb) => [verb.label, verb.input])).toEqual([
-		["Settle fix: it never ran", { pr: 3902, lane: "fix", outcome: "never-ran", reason: "Brian settled it from the PRs page." }],
-		["Settle fix: it ran", { pr: 3902, lane: "fix", outcome: "ran", reason: "Brian settled it from the PRs page." }],
+		["Settle fix: it never ran", { pr: 3902, lane: "fix", outcome: "never-ran", reason: "Brian settled it from the Fixers or Reviewers page." }],
+		["Settle fix: it ran", { pr: 3902, lane: "fix", outcome: "ran", reason: "Brian settled it from the Fixers or Reviewers page." }],
 	])
 	expect(hoverVerbsOf(row({ number: 3902 })).some((verb) => verb.action === "settleEffect")).toBe(false)
 })
