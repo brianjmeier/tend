@@ -285,6 +285,7 @@ describe("the hosted action procedure namespace", () => {
 test("a seat is named only by a station's own code: the person's and an agent's spawn are refused", async () => {
   const { procedures } = await openWorld()
   await expect(procedures["sessions.spawn"]!({ stationId: "workers", displayName: "Lead", conversation: { keepAlive: false, seat: "lead" } })).rejects.toThrow("Only a station's own code")
+  await expect(procedures["sessions.spawn"]!({ stationId: "workers", displayName: "Lead", resting: { keepAlive: false, seat: "lead" } })).rejects.toThrow("Only a station's own code")
 })
 
 describe("the user's session procedures", () => {

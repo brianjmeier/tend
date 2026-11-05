@@ -3037,6 +3037,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     }
     if (input.kind === "conversation") {
       const seat = input.conversation.seat
+      if (seat !== undefined && voice.kind === "person") speakably("Only a station's own code spawns a session into a seat.")
       if (seat !== undefined) declaredSeatOf(Object.fromEntries((hostingPort?.seatsOf?.(stationId) ?? []).map((each) => [each.name, each])), stationId, seat)
       const offered = offeredPrograms(stationId)
       const choice = stationChoiceOf(stationId, {
