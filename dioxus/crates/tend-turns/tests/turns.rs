@@ -149,6 +149,15 @@ impl Running for Driven {
         self.stops.fetch_add(1, Ordering::SeqCst);
         ready(self.interrupt.clone()).boxed()
     }
+
+    fn compacts(&self) -> bool {
+        true
+    }
+
+    fn compact(&mut self, keep: String) -> BoxFuture<'_, Result<(), DeliveryFault>> {
+        self.taken.lock().unwrap().push(tend_programs::Delivery::prompt(format!("/compact {keep}")));
+        ready(Ok(())).boxed()
+    }
 }
 
 fn item(name: &str) -> ItemRef {
@@ -1360,6 +1369,90 @@ async fn a_failed_compaction_lets_held_words_go() {
     program.send([ProgramEvent::CompactionFailed]).await;
 
     assert_eq!(program.taken(), [(Mode::Prompt, "mail for you".to_owned())]);
+}
+
+async fn compacting_after(turns: &Turns, b: &Bench, keep: &str) -> Result<(), tend_programs::Refusal> {
+    turns.deliver(person("go")).await;
+    b.conversations.compact(&session(), keep.to_owned()).await
+}
+
+// traces: D5 keep "A session compacts itself once its running turn rests, with a note of what to keep"
+#[tokio::test]
+async fn a_session_that_compacts_itself_mid_turn_compacts_once_the_turn_ends_and_carries_on_from_its_note() {
+    let b = bench();
+    let (turns, program) = b.started(Interrupt::Accepted).await;
+    assert_eq!(compacting_after(&turns, &b, "first note").await, Ok(()));
+    program.send([ProgramEvent::TurnStarted]).await;
+    assert_eq!(b.conversations.compact(&session(), "the branch and what comes next".to_owned()).await, Ok(()), "a later ask replaces the note");
+    assert_eq!(program.taken(), [(Mode::Prompt, "go".to_owned())], "nothing compacts while the turn runs");
+
+    program.send([ProgramEvent::TurnEnded]).await;
+    assert_eq!(program.taken().last().unwrap(), &(Mode::Prompt, "/compact the branch and what comes next".to_owned()));
+    let asked_again = b.conversations.compact(&session(), "again".to_owned()).await.unwrap_err();
+    assert_eq!(asked_again.kind, RefusalKind::Invalid, "{asked_again:?}");
+    assert_eq!(turns.deliver(said("mail for you", mail_from(), When::Queue)).await, Delivered::Queued);
+
+    program.send([ProgramEvent::TurnStarted, ProgramEvent::Compacting, ProgramEvent::SessionReset, ProgramEvent::TurnStarted, ProgramEvent::TurnEnded]).await;
+    let carry_on = "Tend compacted your conversation. Carry on from your note: the branch and what comes next";
+    assert_eq!(program.taken().len(), 3, "{:?}", program.taken());
+    assert_eq!(program.taken()[2], (Mode::Prompt, carry_on.to_owned()), "the carry-on goes before what waited");
+    program.send([ProgramEvent::TurnStarted, ProgramEvent::TurnEnded]).await;
+    assert_eq!(program.taken()[3], (Mode::Prompt, "mail for you".to_owned()));
+}
+
+#[tokio::test]
+async fn a_compaction_its_program_fails_says_so_and_carries_on_from_the_note() {
+    let b = bench();
+    let (turns, program) = b.started(Interrupt::Accepted).await;
+    program.send([ProgramEvent::TurnStarted]).await;
+    compacting_after(&turns, &b, "the first change is committed").await.unwrap();
+
+    program.send([ProgramEvent::TurnEnded, ProgramEvent::TurnStarted, ProgramEvent::Compacting, ProgramEvent::CompactionFailed, ProgramEvent::TurnEnded]).await;
+
+    let told = "Tend could not compact: its program's compaction failed. Carry on from your note: the first change is committed";
+    assert_eq!(program.taken().last().unwrap(), &(Mode::Prompt, told.to_owned()));
+}
+
+#[tokio::test]
+async fn a_compaction_whose_turn_ends_without_a_word_of_it_says_so() {
+    let b = bench();
+    let (turns, program) = b.started(Interrupt::Accepted).await;
+    compacting_after(&turns, &b, "the note").await.unwrap();
+
+    program.send([ProgramEvent::TurnStarted, ProgramEvent::TurnEnded, ProgramEvent::TurnStarted, ProgramEvent::TurnEnded]).await;
+
+    let told = "Tend could not compact: its program ended the compaction without saying it was done. Carry on from your note: the note";
+    assert_eq!(program.taken().last().unwrap(), &(Mode::Prompt, told.to_owned()));
+}
+
+#[tokio::test]
+async fn a_session_whose_program_cannot_compact_is_told_so_when_it_asks() {
+    let b = bench();
+    let program = b.program(Capabilities::default());
+    let _turns = b.start(program.launch(plan()).await.unwrap()).await;
+
+    let refused = b.conversations.compact(&session(), "the note".to_owned()).await.unwrap_err();
+
+    assert_eq!((refused.kind, refused.why.as_str()), (RefusalKind::Invalid, "This conversation's program cannot compact it."));
+}
+
+#[tokio::test]
+async fn a_compaction_asked_for_survives_a_rest_and_runs_in_the_next_conversation() {
+    let b = bench();
+    let program = b.program(Capabilities::default()).compacting();
+    program.play(vec![Step::Say("working".to_owned())]);
+    let turns = b.start(program.launch(plan()).await.unwrap()).await;
+    turns.deliver(person("go")).await;
+    b.conversations.compact(&session(), "keep this".to_owned()).await.unwrap();
+    turns.rest(Hand::Tend).await;
+    settle().await;
+
+    let turns = b.start(program.launch(plan()).await.unwrap()).await;
+    turns.deliver(person("back")).await;
+    settle().await;
+
+    let said: Vec<String> = told(&program).into_iter().map(|(_, text)| text).collect();
+    assert_eq!(said, ["go", "/compact keep this", "Tend compacted your conversation. Carry on from your note: keep this", "back"]);
 }
 
 #[tokio::test]

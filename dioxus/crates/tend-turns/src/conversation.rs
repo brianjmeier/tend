@@ -89,6 +89,10 @@ pub(crate) struct Conversation {
     stalled: bool,
     /// The program is compacting its context, until it starts over (KI-2).
     compacting: bool,
+    /// What the session asked to keep when it compacts itself, once its turn rests.
+    compact: Option<String>,
+    /// The note of the compaction the session asked for that runs now, for the words that follow it.
+    compacting_for: Option<String>,
     switch: Option<Switch>,
     gone: bool,
 }
@@ -134,6 +138,19 @@ struct Kept {
     /// The words a stop gave back, still in the composer.
     #[serde(default)]
     draft: Option<String>,
+    /// What the session asked to keep, for a compaction that has not run yet.
+    #[serde(default)]
+    compact: Option<String>,
+}
+
+/// What a session that compacted itself hears next.
+fn carry_on(keep: &str) -> String {
+    format!("Tend compacted your conversation. Carry on from your note: {keep}")
+}
+
+/// What a session whose own compaction did not run hears next.
+fn could_not(why: &str, keep: &str) -> String {
+    format!("Tend could not compact: {why}. Carry on from your note: {keep}")
 }
 
 /// `words` as the notice of the session whose folder is `folder`, while no conversation runs for it.
@@ -178,6 +195,16 @@ pub(crate) async fn read_rows(id: &SessionId, folder: &Path, hub: &Conversations
 
 fn gone() -> Refusal {
     Refusal { kind: RefusalKind::Gone, why: "the conversation's program has ended".to_owned() }
+}
+
+/// Why a program did not take what it was sent, in words.
+fn fault_words(fault: &DeliveryFault) -> String {
+    match fault {
+        DeliveryFault::Busy => "its program was still busy".to_owned(),
+        DeliveryFault::Unsupported(mode) => format!("its program takes no {mode:?}"),
+        DeliveryFault::Refused(why) => why.clone(),
+        DeliveryFault::Gone => "its program has ended".to_owned(),
+    }
 }
 
 fn refused(fault: DeliveryFault) -> Delivered {
@@ -249,6 +276,8 @@ impl Conversation {
             queue: kept.words.iter().cloned().collect(),
             woken_by_next: !kept.words.is_empty(),
             notice: kept.notice.clone(),
+            compact: kept.compact.clone(),
+            compacting_for: None,
             kept,
             grace: None,
             heard,
@@ -311,6 +340,12 @@ impl Conversation {
                     let _ = answer.send(());
                 }
                 Next::Command(Some(Command::Switch(to, answer))) => self.ask_switch(to, answer),
+                Next::Command(Some(Command::Compact(keep, answer))) => {
+                    let asked = self.ask_compact(keep);
+                    self.keep().await;
+                    let _ = answer.send(asked);
+                    self.dispatch().await;
+                }
                 Next::Landed(landed) => self.landed(landed).await,
                 Next::Grace => {
                     let _ = self.running.stop().now_or_never();
@@ -347,7 +382,7 @@ impl Conversation {
                 self.queue.push_back(d);
                 Delivered::Held(Wait::Stopped)
             }
-            (Turn::Idle, _) if self.woken_by_next => {
+            (Turn::Idle, _) if self.woken_by_next || self.compact.is_some() => {
                 self.woken_by_next = false;
                 self.queue.push_back(d);
                 self.dispatch().await;
@@ -486,7 +521,18 @@ impl Conversation {
                 self.compacting = true;
                 self.hub.send(&self.id, TurnEvent::Compacting);
             }
-            ProgramEvent::SessionReset | ProgramEvent::CompactionFailed => self.compacting = false,
+            ProgramEvent::SessionReset => {
+                self.compacting = false;
+                if let Some(keep) = self.compacting_for.take() {
+                    self.tell(carry_on(&keep));
+                }
+            }
+            ProgramEvent::CompactionFailed => {
+                self.compacting = false;
+                if let Some(keep) = self.compacting_for.take() {
+                    self.tell(could_not("its program's compaction failed", &keep));
+                }
+            }
             ProgramEvent::Resumable(token) => self.hub.send(&self.id, TurnEvent::Resumable(token.clone())),
             ProgramEvent::ModelRefused(refusal) => self.hub.send(&self.id, TurnEvent::ModelRefused(refusal.clone())),
             _ => {}
@@ -559,6 +605,9 @@ impl Conversation {
     /// Puts the running turn to rest, whether it ended or its stop's grace ran out, then sends what waits.
     async fn rest(&mut self) {
         self.put_to_rest().await;
+        if let Some(keep) = self.compacting_for.take() {
+            self.tell(could_not("its program ended the compaction without saying it was done", &keep));
+        }
         self.begin_switch();
         self.dispatch().await;
     }
@@ -642,11 +691,17 @@ impl Conversation {
     /// tried again on the next change, and the words stay held here meanwhile.
     async fn keep(&mut self) {
         let draft = lock(&self.transcript).draft.clone();
-        if self.stopped == self.kept.stopped && self.notice == self.kept.notice && draft == self.kept.draft && self.queue.iter().eq(self.kept.words.iter()) {
+        if self.stopped == self.kept.stopped
+            && self.notice == self.kept.notice
+            && draft == self.kept.draft
+            && self.compact == self.kept.compact
+            && self.queue.iter().eq(self.kept.words.iter())
+        {
             return;
         }
         let Some(folder) = &self.folder else { return };
-        let kept = Kept { stopped: self.stopped, words: self.queue.iter().cloned().collect(), notice: self.notice.clone(), draft };
+        let kept =
+            Kept { stopped: self.stopped, words: self.queue.iter().cloned().collect(), notice: self.notice.clone(), draft, compact: self.compact.clone() };
         let path = folder.join(HELD);
         let files = &self.hub.world.files;
         let written = match kept == Kept::default() {
@@ -666,9 +721,39 @@ impl Conversation {
         if self.stopped || self.gone || self.compacting || self.switch.is_some() || matches!(self.turn, Turn::Running(_)) {
             return;
         }
+        if let Some(keep) = self.compact.take() {
+            match self.running.compact(keep.clone()).await {
+                Ok(()) => {
+                    self.compacting_for = Some(keep);
+                    self.turn = Turn::Running(Live { stops: self.stops, started: false, output: false, aborted: false, unanswered: None });
+                    self.hub.send(&self.id, TurnEvent::Started);
+                    self.listen();
+                    return;
+                }
+                Err(fault) => self.tell(could_not(&fault_words(&fault), &keep)),
+            }
+        }
         if let Some(next) = self.queue.pop_front() {
             self.prompt(next).await;
         }
+    }
+
+    /// Words from Tend that go before everything waiting.
+    fn tell(&mut self, words: String) {
+        self.queue.push_front(Delivery { words, from: Hand::Tend, when: When::Queue, files: Vec::new() });
+    }
+
+    /// The session asks to compact itself once its turn rests; a later ask replaces the note.
+    fn ask_compact(&mut self, keep: String) -> Result<(), Refusal> {
+        let refused = |why: &str| Err(Refusal { kind: RefusalKind::Invalid, why: why.to_owned() });
+        if !self.running.compacts() {
+            return refused("This conversation's program cannot compact it.");
+        }
+        if self.compacting || self.compacting_for.is_some() {
+            return refused("Tend is compacting this conversation now; ask again once it tells you to carry on.");
+        }
+        self.compact = Some(keep);
+        Ok(())
     }
 
     /// The words that start a turn as the program hears them: what changed first, once they reach it.

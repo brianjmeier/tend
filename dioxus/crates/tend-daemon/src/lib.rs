@@ -2020,7 +2020,7 @@ mod tests {
     use super::*;
 
     fn parts(w: &World, far: TakeLanes) -> Parts {
-        let program = Arc::new(FakeProgram::new("claude-code".parse().unwrap(), Capabilities::default(), w.clone()));
+        let program = Arc::new(FakeProgram::new("claude-code".parse().unwrap(), Capabilities::default(), w.clone()).compacting());
         let repo = Arc::new(FakeRepo::default());
         tracer::parts("test", MachineId::parse("mac").unwrap(), vec![program], PathBuf::from("/helper"), repo, far).unwrap()
     }
@@ -3179,6 +3179,29 @@ mod tests {
         assert!(matches!(again, Answer::Done(_)), "{again:?}");
         let tend_wire::next::MachineReports::Read { reports, .. } = kept else { panic!("this machine's reports were not read: {kept:?}") };
         assert_eq!(reports.iter().map(|report| report.title.as_str()).collect::<Vec<_>>().first(), Some(&"Merge did nothing"));
+    }
+
+    // traces: D5 keep "A session compacts itself once its running turn rests, with a note of what to keep"
+    #[tokio::test]
+    async fn a_session_that_compacts_itself_is_compacted_and_told_to_carry_on_from_its_note() {
+        let r2 = Composed::new().await;
+        let mine = r2.spawn("mine").await;
+        let me = r2.caller(Hand::Session(mine.clone()));
+
+        let asked = r2.verbs.act(&me, Verb::Session(SessionCall::Compact { keep: "the branch and what comes next".to_owned() })).await;
+        tokio::task::yield_now().await;
+        let page = r2.verbs.act(&me, Verb::Session(SessionCall::Transcript { session: (&mine).into(), page: TranscriptPage::Recent })).await;
+        let tendy = r2
+            .verbs
+            .act(&r2.caller(Hand::Tendy(tend_sdk::TendyId::parse("upkeep").unwrap())), Verb::Session(SessionCall::Compact { keep: "x".to_owned() }))
+            .await;
+
+        assert!(matches!(asked, Answer::Done(_)), "{asked:?}");
+        let Answer::Done(page) = page else { panic!("its page was not read: {page:?}") };
+        let rows = page.fields()["page"].to_string();
+        assert!(rows.contains("The conversation's context started over."), "{rows}");
+        assert!(rows.contains("Tend compacted your conversation. Carry on from your note: the branch and what comes next"), "{rows}");
+        assert_eq!(refused_as(&tendy), Some(&RefusalKind::Denied), "{tendy:?}");
     }
 
     #[tokio::test]

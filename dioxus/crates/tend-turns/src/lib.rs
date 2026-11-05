@@ -174,6 +174,7 @@ enum Command {
     LetGo(oneshot::Sender<bool>),
     Resume(oneshot::Sender<()>),
     Switch(Route, oneshot::Sender<Result<(), Refusal>>),
+    Compact(String, oneshot::Sender<Result<(), Refusal>>),
 }
 
 /// Every conversation this daemon runs, and the turn events of all of them.
@@ -238,6 +239,17 @@ impl Conversations {
             Ok(()) => Ok(()),
             Err(error) => Err(Refusal { kind: RefusalKind::Unreachable, why: format!("{s}'s folder did not keep what changed: {error}") }),
         }
+    }
+
+    /// The session compacts itself once its running turn rests, keeping `keep`, and is then told to
+    /// carry on from that note, or why it could not compact. A later ask before it runs replaces
+    /// the note.
+    ///
+    /// # Errors
+    /// `Gone` with no conversation here; `Invalid` when its program cannot compact or a compaction it
+    /// asked for runs now.
+    pub fn compact(&self, s: &SessionId, keep: String) -> impl Future<Output = Result<(), Refusal>> + Send + 'static {
+        self.ask(s, |answer| Command::Compact(keep, answer)).map(Result::flatten)
     }
 
     /// Where a switch finds the session's task; tasks whose conversations ended are forgotten.

@@ -53,6 +53,7 @@ pub struct FakeProgram {
     traffic: Arc<Mutex<Vec<Traffic>>>,
     /// Where each launch hears its agents report.
     reports: Mutex<Vec<mpsc::UnboundedSender<String>>>,
+    compacts: bool,
 }
 
 impl FakeProgram {
@@ -76,7 +77,16 @@ impl FakeProgram {
             deliveries: Arc::default(),
             traffic: Arc::default(),
             reports: Mutex::default(),
+            compacts: false,
         }
+    }
+
+    /// Its launches compact when asked: a turn of its own that reports `Compacting`, then
+    /// `SessionReset`, and delivers `/compact <keep>`.
+    #[must_use]
+    pub fn compacting(mut self) -> FakeProgram {
+        self.compacts = true;
+        self
     }
 
     /// The next prompt plays `turn`; a prompt with no turn left plays an empty one.
@@ -146,6 +156,7 @@ impl FakeProgram {
             reports: heard,
             busy: false,
             ended: false,
+            compacts: self.compacts,
         }))
     }
 }
@@ -200,6 +211,7 @@ struct FakeRunning {
     reports: mpsc::UnboundedReceiver<String>,
     busy: bool,
     ended: bool,
+    compacts: bool,
 }
 
 impl FakeRunning {
@@ -229,6 +241,25 @@ impl FakeRunning {
         if prompt {
             self.play();
         }
+        Ok(())
+    }
+
+    fn compaction(&mut self, keep: String) -> Result<(), DeliveryFault> {
+        if !self.compacts {
+            return Err(DeliveryFault::Refused("this program does not compact its context".to_owned()));
+        }
+        if self.ended {
+            return Err(DeliveryFault::Gone);
+        }
+        if self.busy {
+            return Err(DeliveryFault::Busy);
+        }
+        let d = Delivery::prompt(format!("/compact {keep}"));
+        lock(&self.traffic).push(Traffic::Sent(message(&d)));
+        lock(&self.deliveries).push(d);
+        let events = [ProgramEvent::TurnStarted, ProgramEvent::Compacting, ProgramEvent::SessionReset, ProgramEvent::TurnEnded];
+        self.pending.extend(events.map(Pending::Event));
+        self.busy = true;
         Ok(())
     }
 
@@ -317,6 +348,14 @@ impl FakeRunning {
 impl Running for FakeRunning {
     fn deliver(&mut self, d: Delivery) -> BoxFuture<'_, Result<(), DeliveryFault>> {
         ready(self.take(d)).boxed()
+    }
+
+    fn compacts(&self) -> bool {
+        self.compacts
+    }
+
+    fn compact(&mut self, keep: String) -> BoxFuture<'_, Result<(), DeliveryFault>> {
+        ready(self.compaction(keep)).boxed()
     }
 
     fn events(&mut self) -> BoxStream<'_, ProgramEvent> {

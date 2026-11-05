@@ -206,6 +206,18 @@ pub trait Running: Send {
     fn pid(&self) -> Option<u32> {
         None
     }
+
+    /// It compacts its context when asked between turns, keeping what a note names.
+    fn compacts(&self) -> bool {
+        false
+    }
+
+    /// Compacts the context between turns, with `keep` as what the summary must hold. It runs as a
+    /// turn that ends with `TurnEnded`, reporting `Compacting` and then `SessionReset`, or
+    /// `CompactionFailed`. Resolves as `deliver` does; only asked of a program that `compacts`.
+    fn compact(&mut self, _keep: String) -> BoxFuture<'_, Result<(), DeliveryFault>> {
+        Box::pin(std::future::ready(Err(DeliveryFault::Refused("this program does not compact its context".to_owned()))))
+    }
 }
 
 /// What a stop did.

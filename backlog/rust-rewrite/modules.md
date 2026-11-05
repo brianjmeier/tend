@@ -1479,6 +1479,7 @@ pub enum Delivered { Started, Queued, Steered, Held(Wait), Refused(Refusal) }
 - Must keep: One assembler turns every program's semantic events into the transcript: it mints ids, owns turn and item lifecycle, orders and dedupes. Program ports never do.
 - Must keep: A turn whose program still runs background agents stays open; messages that arrive meanwhile go in as steers instead of waiting for the turn to end.
 - Must keep: Whoever's words reach a stalled turn go into it, the person's, mail and hand-offs alike, since it may never end to take what waits behind it, and words already waiting go in first when it stalls. A turn being stopped or compacting holds them as ever, and a program that takes no steer (OpenCode) gets them as its next turn.
+- Must keep: A session compacts itself once its running turn rests, with a note of what to keep (`Conversations::compact`, R-467): a later ask before it runs replaces the note, the ask survives a rest, and it runs before anything waiting. Its program's own compaction runs as a turn; the next turn is Tend's "Tend compacted your conversation. Carry on from your note: …", or "Tend could not compact: <why>. Carry on from your note: …" when the program refused, failed, or ended the turn without a word of it. A program that cannot compact is refused at the ask, and so is an ask while its compaction runs.
 - Test: Paging a large resting transcript decodes each row once (4616b2c12).
 - Test: A conversation's pages still read once its task has ended, as a rested session's do.
 - Must keep: Letting a resting conversation go keeps its Stop, its words and its notice; one running a turn stays (`Turns::let_go`, a program's relaunch that must not cut anything off).
@@ -2333,7 +2334,7 @@ A scarf is a pick of tools plus its rules. It depends on `tend-sdk` and any tool
 A session's own reach, which the agent scarves pick: monitors that wake it, a file given to the person or shown on its desk, a workflow it starts, and reads of the sessions beside it, whom its garden decides.
 
 ```rust
-pub fn toolset() -> Toolset;   // toolset session; tools monitors.add { when, wake, body }, monitors.list {}, monitors.remove { monitor }, files.give { path }, files.reveal { file }, workflows.run { source, args }, peers.list {}, peers.transcript { session, page }, board.read { session }
+pub fn toolset() -> Toolset;   // toolset session; tools monitors.add { when, wake, body }, monitors.list {}, monitors.remove { monitor }, files.give { path }, files.reveal { file }, workflows.run { source, args }, peers.list {}, peers.transcript { session, page }, board.read { session }, session.compact { keep }
 ```
 
 - `tools/session` · depends on C5
@@ -2346,6 +2347,7 @@ pub fn toolset() -> Toolset;   // toolset session; tools monitors.add { when, wa
 - Must keep: `peers.list` answers the caller and the live sessions in its garden; a garden stands in for TS's refs, which this version does not have.
 - Must keep: each read and each give goes through `Cx::session` as the calling session, so the daemon's owners decide it.
 - Must keep: A session files a report through `reports.file`, which the Builder, Reviewer, Scout and Home scarves pick.
+- Must keep: `session.compact { keep }` asks D5 to compact the calling session once its turn ends; an empty note or one past 4096 characters is refused and asks nothing. The Builder picks it (TS's Workers `compactMe`, R-467).
 
 #### S2 `plan` · scarf · S · wave 2
 

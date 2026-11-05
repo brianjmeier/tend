@@ -195,6 +195,11 @@ impl Sessions {
         }
     }
 
+    /// The session compacts itself once its running turn rests, as D5 runs it.
+    pub(crate) async fn compact(&self, session: &SessionId, keep: String) -> Result<(), Refusal> {
+        self.conversations.compact(session, keep).await
+    }
+
     /// Every conversation's turn events, as D5 tells them.
     pub(crate) fn turn_events(&self) -> Arc<dyn TurnEvents> {
         Arc::new(self.conversations.clone())

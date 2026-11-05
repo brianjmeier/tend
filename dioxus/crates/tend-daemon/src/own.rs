@@ -31,6 +31,13 @@ impl ComposedVerbs {
             SessionCall::RunWorkflow { source, args } => self.start_workflow(caller, session, WorkflowRun { source, args }).await,
             SessionCall::Transcript { session: of, page } => answered(self.page(caller, session, &of, page).await),
             SessionCall::Board { session: of } => answered(self.beside(caller, session, &of).map(|of| self.board_read(of))),
+            SessionCall::Compact { keep } => match self.sessions.compact(session, keep).await {
+                Ok(()) => Answer::Done(
+                    Done::new("compacts", "once you rest")
+                        .with("next", "End your turn now: Tend compacts your conversation, then tells you to carry on from your note."),
+                ),
+                Err(refused) => Answer::Refused(refused),
+            },
             SessionCall::Report { title, tried, happened, expected, evidence } => {
                 let report = Report { by: Filer::Session(session.clone()), title, tried, happened, expected, evidence, calls: Vec::new() };
                 answered(

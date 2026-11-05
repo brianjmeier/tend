@@ -383,3 +383,14 @@ async fn an_image_goes_as_a_block_beside_the_words() {
         serde_json::json!({ "type": "image", "source": { "type": "base64", "media_type": "image/png", "data": "AQID" } })
     );
 }
+
+#[tokio::test]
+async fn a_compaction_is_claude_codes_own_compact_command_keeping_the_note_and_runs_as_a_turn() {
+    let mut p = played(plan()).await;
+    assert!(p.running.compacts());
+
+    p.running.compact("the branch\nand what comes next".to_owned()).await.unwrap();
+
+    assert_eq!(line(&mut p).await["message"]["content"][0]["text"], "/compact the branch\nand what comes next");
+    assert_eq!(p.running.deliver(Delivery::prompt("go")).await, Err(DeliveryFault::Busy), "the compaction is a turn of its own");
+}

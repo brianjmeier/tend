@@ -128,6 +128,15 @@ impl Running for Live {
         (&mut self.events).boxed()
     }
 
+    fn compacts(&self) -> bool {
+        true
+    }
+
+    /// Claude Code's own `/compact`, with the note as what it keeps: a turn of its own.
+    fn compact(&mut self, keep: String) -> BoxFuture<'_, Result<(), DeliveryFault>> {
+        self.deliver(Delivery::prompt(format!("/compact {keep}")))
+    }
+
     fn stop(&mut self) -> BoxFuture<'_, Interrupt> {
         async move {
             if !self.turn.load(Ordering::SeqCst) {

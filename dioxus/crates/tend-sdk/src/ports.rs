@@ -417,6 +417,9 @@ pub enum SessionCall {
     Board { session: SessionRef },
     /// Files a report of a problem with Tend itself, which D7 folds into one naming the same failure.
     Report { title: String, tried: String, happened: String, expected: String, evidence: Vec<String> },
+    /// Compacts its own conversation once its running turn rests, keeping `keep`, then carries on
+    /// from that note (D5).
+    Compact { keep: String },
 }
 
 /// Which page of a conversation: the newest, or the one on either side of a page's cursor.
