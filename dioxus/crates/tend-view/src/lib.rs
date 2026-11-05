@@ -240,8 +240,7 @@ impl Data {
     /// The gardens `garden`'s Gardens region shows: those made just inside it, and on Home's the
     /// Errands garden too, which sits inside none.
     pub fn gardens_in<'a>(&'a self, garden: &'a GardenId) -> impl Iterator<Item = &'a Garden> {
-        let inside = move |shown: &Garden| shown.within.as_ref().map_or(*garden == HOME, |within| within == garden);
-        self.listed_gardens().filter(move |shown| inside(shown))
+        self.listed_gardens().filter(move |shown| shown.within.as_ref().map_or(*garden == HOME, |within| within == garden))
     }
 
     /// What code Tendy `tendy` drew in `region` of its own board.

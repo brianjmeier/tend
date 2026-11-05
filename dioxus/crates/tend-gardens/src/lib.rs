@@ -393,7 +393,8 @@ impl Gardens {
         if found(doc, &id)?.is_some() {
             return Err(refused(RefusalKind::Invalid, format!("a garden is already called {id}")));
         }
-        if let [first, second, ..] = g.scarves.iter().filter(|scarf| self.code_only(scarf)).collect::<Vec<_>>().as_slice() {
+        let mut code = g.scarves.iter().filter(|scarf| self.code_only(scarf));
+        if let (Some(first), Some(second)) = (code.next(), code.next()) {
             return Err(refused(RefusalKind::Invalid, format!("{id} cannot pick both {first} and {second}: a garden runs one code scarf of rules")));
         }
         Ok(id)
@@ -525,8 +526,12 @@ impl Gardens {
     /// The garden whose store `scarf` keeps for a Tendy standing in `g`: the nearest kept garden at
     /// or above `g` that picks it, else Home, which holds every scarf.
     pub fn stores_in(&self, g: &GardenId, scarf: &ScarfId) -> GardenId {
-        let picks = |garden: &GardenId| self.picks(garden).is_ok_and(|picks| picks.contains(scarf));
-        self.kept_path(g).into_iter().find(|garden| *garden != HOME && picks(garden)).unwrap_or(HOME)
+        let doc = self.doc();
+        let path: Vec<GardenId> = self.kept_path(g).into_iter().filter(|garden| *garden != HOME).collect();
+        let own = |garden: &&GardenId| found(&doc, garden).ok().flatten().is_some_and(|kept| kept.garden.scarves.contains(scarf));
+        let picker = path.iter().find(own);
+        let covered = picker.filter(|_| self.code_only(scarf)).and(path.first());
+        covered.or(picker).cloned().unwrap_or(HOME)
     }
 
     /// Every garden made inside `g`, at any depth, nearest first.

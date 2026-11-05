@@ -90,14 +90,11 @@ pub(crate) async fn tend(tendies: &Tendies, gardens: &Gardens, garden: &GardenId
     tendies.start(&rules_of(gardens, garden)?, garden, here).await.map(drop)
 }
 
-/// Ends for good each code Tendy in `garden` but the one of its rules: a garden runs one.
+/// Ends for good each code Tendy in `garden`, a garden but Home, but the one of its rules: a garden
+/// runs one.
 async fn retire(tendies: &Tendies, boards: &Boards, gardens: &Gardens, garden: &GardenId) -> Result<(), Refusal> {
-    if *garden == tend_gardens::HOME {
-        return Ok(());
-    }
     let rules = rules_of(gardens, garden)?;
-    let stale = tendies.list().into_iter().filter(|tendy| tendy.garden == *garden && tendy.scarf != rules);
-    for tendy in stale.collect::<Vec<_>>() {
+    for tendy in tendies.list().into_iter().filter(|tendy| tendy.garden == *garden && tendy.scarf != rules) {
         tendies.end(&tendy.id).await;
         boards.forget_tendy(&tendy.id).await;
     }
@@ -107,12 +104,12 @@ async fn retire(tendies: &Tendies, boards: &Boards, gardens: &Gardens, garden: &
 /// Brings every garden here to one code Tendy of its rules now, as the daemon comes up: one that
 /// wears rules its garden no longer runs ends, and a garden with none starts its own.
 pub(crate) async fn tend_every(tendies: &Tendies, boards: &Boards, gardens: &Gardens, here: &MachineId) {
-    for garden in gardens.list() {
-        let tended = match retire(tendies, boards, gardens, &garden.id).await {
-            Ok(()) => tend(tendies, gardens, &garden.id, here).await,
-            Err(refusal) => Err(refusal),
+    for garden in gardens.list().into_iter().filter(|garden| garden.id != tend_gardens::HOME) {
+        let tended = async {
+            retire(tendies, boards, gardens, &garden.id).await?;
+            tend(tendies, gardens, &garden.id, here).await
         };
-        if let Err(refusal) = tended {
+        if let Err(refusal) = tended.await {
             tracing::warn!(garden = garden.id.as_str(), why = refusal.why, "a garden's code Tendy does not wear its rules");
         }
     }
