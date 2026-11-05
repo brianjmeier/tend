@@ -365,7 +365,7 @@ describe("a session wearing commits-only commits, and the station pushes for it"
 	});
 
 	const onBoard = (id: string, caller: GatedCall["caller"], parentId?: string): StationProps["sessions"][number] =>
-		({ id, callsign: id, machine: "local", displayName: caller.displayName, refs: [...(caller.refs ?? [])], alive: true, asks: [], ...(parentId === undefined ? {} : { parentId }) });
+		({ id, callsign: id, identityRevision: 0, machine: "local", displayName: caller.displayName, refs: [...(caller.refs ?? [])], alive: true, asks: [], ...(parentId === undefined ? {} : { parentId }) });
 	const sub = { stationId: "workers", displayName: "sub-worker", refs: [] };
 
 	test("a sub-Worker of a commits-only session cannot push, nor can its own child; a sub-Worker of a Worker can", async () => {
