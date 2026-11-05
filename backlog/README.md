@@ -511,6 +511,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-356 — actions.workers.logs shows each tool call's input and output, the mail a Worker got, and only what is new since the last beat](upkeep/issues/356-workers-logs-show-tool-calls-mail-and-what-is-new.md) | bug | done |
 | [UPK-357 — When merge rules draft a PR or mark it ready, the PR gets a comment saying why and what releases it](upkeep/issues/357-merge-rule-moves-leave-a-note-on-the-pr.md) | bug | done |
 | [UPK-358 — A lead's fix with words on a draft runs as Brian's ask only when Safety finds his words, and the lead hears how the round ended](upkeep/issues/358-a-leads-fix-with-words-runs-as-brians-ask-only-when-safety-finds-his-words.md) | bug | done |
+| [UPK-359 — Ogidoc board pages follow the light or dark theme instead of hardcoding light-theme colours](upkeep/issues/359-ogidoc-pages-follow-the-theme.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

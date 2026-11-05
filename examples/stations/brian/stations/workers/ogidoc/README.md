@@ -52,7 +52,9 @@ stays the Worker's, as
 [the ADR](../../../../../../docs/adr/2026-10-15-a-tool-draws-for-its-agent.md)
 says. Workers reads edits back before every redraw. When Ogidoc refuses an edit,
 Workers draws the line back and says why on the turn page. A page deleted by
-hand that Ogidoc still holds is drawn back with a note.
+hand that Ogidoc still holds is drawn back with a note. Pages colour their text only with
+Tend's page theme variables (`var(--tend-muted)`, `var(--tend-red)` and the
+like), never fixed colours, so they read in light and dark alike.
 
 ## Stopping and reloads
 

@@ -23,19 +23,19 @@ export const unescapeText = (text: string): string =>
 	});
 
 const STYLE = `<style>
-body{margin:0;font:13px/1.5 ui-sans-serif,system-ui,sans-serif;color:#1f2328}
+body{margin:0;font:13px/1.5 ui-sans-serif,system-ui,sans-serif}
 .p{padding:14px 16px}
 h2{font-size:14px;margin:0 0 8px}
 .l{display:flex;gap:8px;font:12.5px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace}
-.m{width:4.5em;flex:none;color:#6e7781;font-size:11px}
+.m{width:4.5em;flex:none;color:var(--tend-muted);font-size:11px}
 .t{white-space:pre-wrap;flex:1;min-height:1.6em}
-.prop{font-style:italic;color:#8250df}
-.c{margin:2px 0 6px 5.2em;font-size:12px;color:#6e7781}
+.prop{font-style:italic;color:var(--tend-accent)}
+.c{margin:2px 0 6px 5.2em;font-size:12px;color:var(--tend-muted)}
 .who{font-size:15px;font-weight:600}
-.dim{color:#6e7781}
-.note{margin-top:6px;color:#9a6700}
-.err{margin-top:6px;color:#cf222e}
-.th{border-top:1px solid #d0d7de;padding:6px 0}
+.dim{color:var(--tend-muted)}
+.note{margin-top:6px;color:var(--tend-warning-text)}
+.err{margin-top:6px;color:var(--tend-red)}
+.th{border-top:1px solid var(--tend-line);padding:6px 0}
 </style>`;
 
 const page = (body: string): string => `${STYLE}<div class="p">${body}</div>`;

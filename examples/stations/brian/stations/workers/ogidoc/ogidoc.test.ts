@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import type { BoardPatchInput } from "tend";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -102,6 +103,12 @@ const fakeOgidoc = (lines: readonly string[]) => {
 		stop: () => server.stop(true),
 	};
 };
+
+const LEGACY_STYLE = `<style>
+body{margin:0;font:13px/1.5 ui-sans-serif,system-ui,sans-serif;color:#1f2328}
+.m{width:4.5em;flex:none;color:#6e7781;font-size:11px}
+.prop{font-style:italic;color:#8250df}
+</style>`;
 
 const WORKER = "worker-1";
 const BOARD = "ogidoc-greet";
@@ -239,6 +246,31 @@ describe("an Ogidoc session on a Worker's own board", () => {
 		expect(board.sent).toHaveLength(1);
 		await again.reply(WORKER, "Done after the reload.");
 		await until(() => server.commits.length === 1, "Ogidoc's commit");
+	});
+
+	test("a plan page drawn with the old light-theme colours is redrawn once in the theme's colours after a reload, and the next sync draws nothing", async () => {
+		const { board, io, start, ogidoc } = await setUp();
+		await start();
+		ogidoc.release();
+		const themed = board.page(WORKER, BOARD, PLAN_PAGE)!.html!;
+		expect(themed).not.toContain("#1f2328");
+		const legacy = themed.replace(/<style>[\s\S]*?<\/style>/, LEGACY_STYLE);
+		board.page(WORKER, BOARD, PLAN_PAGE)!.html = legacy;
+		const [binding] = await io.store.load();
+		await io.store.save([{ ...binding!, drawn: { ...binding!.drawn, [PLAN_PAGE]: legacy } }]);
+		const patches: BoardPatchInput[] = [];
+		const patch = board.host.board.patch;
+		board.host.board.patch = (input) => {
+			patches.push(input);
+			return patch(input);
+		};
+		const reloaded = createOgidoc(io);
+		cleanups.push(() => reloaded.release());
+		await reloaded.tick(board.host);
+		await until(() => board.page(WORKER, BOARD, PLAN_PAGE)!.html === themed, "the themed plan page");
+		expect(patches.map((input) => input.ops)).toEqual([[{ op: "set", id: PLAN_PAGE, fields: { html: themed, drawnBy: "ogidoc" } }]]);
+		await reloaded.tick(board.host);
+		expect(patches).toHaveLength(1);
 	});
 
 	test("a line the person edits on the Worker's board reaches Ogidoc's /api/edit, and the board shows Ogidoc's plan after", async () => {
