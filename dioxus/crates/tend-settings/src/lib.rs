@@ -98,7 +98,6 @@ fn given(doc: &Doc, id: &SettingId) -> Option<Secret> {
 fn seen(doc: &Doc, path: &[GardenId], id: &SettingId, declared: &Declared) -> Option<Value> {
     let home = || chosen(doc, &Scope::Home, id);
     let own = |garden: &GardenId| chosen(doc, &Scope::Garden(garden.clone()), id);
-    let mut below_home = path.iter().take_while(|garden| **garden != HOME);
     match declared.reach {
         Reach::HomeOnly => home(),
         Reach::GardenAlone => match path.first() {
@@ -106,7 +105,7 @@ fn seen(doc: &Doc, path: &[GardenId], id: &SettingId, declared: &Declared) -> Op
             Some(garden) => own(garden),
             None => None,
         },
-        Reach::Inherited => below_home.find_map(own).or_else(home),
+        Reach::Inherited => path.iter().take_while(|garden| **garden != HOME).find_map(own).or_else(home),
     }
 }
 

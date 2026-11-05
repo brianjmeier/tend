@@ -192,7 +192,7 @@ crate::ids! {
 
 /// What starts a session's id, and so the id of the garden it tends; no garden made from a name
 /// takes it.
-pub const SESSION_HEAD: &str = "s-";
+const SESSION_HEAD: &str = "s-";
 
 impl GardenId {
     /// The garden `session` tends, named by its id: its helpers stand there.

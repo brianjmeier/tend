@@ -138,11 +138,6 @@ pub trait Host: Send + Sync {
     fn setting_in(&self, _garden: &GardenId, _id: &SettingId) -> Option<SettingValue> {
         None
     }
-    /// The garden whose store `scarf` keeps for a Tendy standing in `garden`, found by looking there
-    /// and upwards; `garden` itself, for a host that keeps no gardens.
-    fn stores_in(&self, garden: &GardenId, _scarf: &ScarfId) -> GardenId {
-        garden.clone()
-    }
     /// Whether `scarf` runs with no model, so no agent can wear it; never, for a host that holds no scarves.
     fn code_only(&self, _scarf: &ScarfId) -> bool {
         false
@@ -413,13 +408,6 @@ impl Cx {
             return Err(Refusal { kind: RefusalKind::Unknown { closest: Vec::new() }, why: format!("nothing declares the setting {id}") });
         };
         decoded(id, value)
-    }
-
-    /// The garden whose work `scarf` keeps for this caller: the nearest at or above the one it
-    /// stands in that picks `scarf`, else Home. A helper in an agent's own garden so finds its
-    /// planter's garden's plan, as a Tendy standing there would.
-    pub fn garden_keeping(&self, scarf: &ScarfId) -> GardenId {
-        self.host.stores_in(&self.caller.garden, scarf)
     }
 
     /// Whether `scarf` runs with no model, so a press that starts an agent in it could never run.

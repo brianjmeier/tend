@@ -187,12 +187,12 @@ impl Inner {
     pub(crate) async fn emit(self: &Arc<Self>, to: &Caller, e: Event) -> Vec<(RuleId, Outcome)> {
         let rules = self.rules.waking(&to.scarf, e.kind());
         let origin = Origin::of_run(to, &e);
+        let store = self.scarf_store(&to.garden, &to.scarf);
         join_all(rules.into_iter().map(|rule| {
             let what = format!("rule {} of {} on {:?}", rule.id(), to.scarf, e.kind());
-            let (e, id, origin) = (e.clone(), rule.id(), origin.clone());
+            let (e, id, origin, store) = (e.clone(), rule.id(), origin.clone(), store.clone());
             async move {
                 let ran = self.runs.scoped(&self.world, what, Some(RUN_DEADLINE), Outcome::Crashed, |live| async move {
-                    let store = self.scarf_store(&to.garden, &to.scarf);
                     let (cx, _open) = self.cx(to.clone(), Some(live), store.clone(), origin).for_run(store.clone());
                     let outcome = rule.run(&cx, e).await;
                     kept_before_answering(&store).await;
@@ -429,10 +429,6 @@ impl Host for RunHost {
 
     fn setting_in(&self, garden: &GardenId, id: &SettingId) -> Option<SettingValue> {
         self.inner.setting(garden, id)
-    }
-
-    fn stores_in(&self, garden: &GardenId, scarf: &ScarfId) -> GardenId {
-        self.inner.stores_in(garden, scarf)
     }
 
     fn code_only(&self, scarf: &ScarfId) -> bool {

@@ -88,8 +88,8 @@ impl ComposedVerbs {
         let Some(entry) = self.joined.find(r) else {
             return Err(self.no_peer(session, r));
         };
-        let helps = self.joined.local().tree(session).iter().any(|below| below.id == entry.id);
-        match helps || Roster::reads(&caller.garden, &entry.garden) {
+        let helps = || self.joined.local().tree(session).iter().any(|below| below.id == entry.id);
+        match Roster::reads(&caller.garden, &entry.garden) || helps() {
             true => Ok(entry.id),
             false => Err(Refusal {
                 kind: RefusalKind::Denied,

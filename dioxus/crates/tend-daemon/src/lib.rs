@@ -541,9 +541,6 @@ async fn write_automations_down(settings: &Settings, garden: &GardenId) {
     }
 }
 
-/// Names `path` as Home's `id` once `made` has put it there, when the person has chosen none. Once
-/// chosen this never runs again; clearing the choice comes back to it. A path not made leaves `id`
-/// unset, and `unset` says what that means.
 /// Each garden reads its settings looking upward from now on: its own, then the gardens above it,
 /// a session's own garden reading as the one the session stands in.
 fn look_upward(settings: &Settings, gardens: &Result<Arc<Gardens>, Refusal>) {
@@ -553,6 +550,9 @@ fn look_upward(settings: &Settings, gardens: &Result<Arc<Gardens>, Refusal>) {
     }
 }
 
+/// Names `path` as Home's `id` once `made` has put it there, when the person has chosen none. Once
+/// chosen this never runs again; clearing the choice comes back to it. A path not made leaves `id`
+/// unset, and `unset` says what that means.
 async fn name_unless_chosen(settings: &Settings, garden: &GardenId, id: SettingId, path: &Path, made: impl Future<Output = std::io::Result<()>>, unset: &str) {
     if settings.value(garden, &id).is_none_or(|value| value.chosen.is_some()) {
         return;

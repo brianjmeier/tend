@@ -457,7 +457,7 @@ impl Gardens {
     /// The garden `g` sits inside: a session's own garden sits in the one the session stands in,
     /// another garden in the one it was made inside, else Home; Home sits in none, nor does a
     /// garden this machine does not know.
-    pub fn above(&self, g: &GardenId) -> Option<GardenId> {
+    fn above(&self, g: &GardenId) -> Option<GardenId> {
         if *g == HOME {
             return None;
         }
@@ -606,14 +606,20 @@ impl Gardens {
     pub async fn resolve(&self, g: &GardenId, role: &RoleName, brief: &Brief) -> Result<Resolved<SessionId>, Refusal> {
         let doc = self.doc();
         let up = self.kept_path(g);
-        let binding = up.iter().find_map(|at| found(&doc, at).ok().flatten().filter(|garden| garden.roles.contains_key(role)));
-        let garden = match (binding, up.first()) {
-            (Some(garden), _) => garden,
-            (None, Some(nearest)) => return Err(kept(&doc, nearest).map_or_else(|refused| refused, |garden| no_role(&garden, role))),
-            (None, None) => return Err(none_in(&doc, FOLDER, g, format!("no garden is called {g}"))),
+        let binding = up.iter().find_map(|at| {
+            let garden = found(&doc, at).ok().flatten()?;
+            let bound = garden.roles.get(role)?.clone();
+            Some((garden, bound))
+        });
+        let Some((garden, bound)) = binding else {
+            return Err(match up.first().map(|nearest| kept(&doc, nearest)) {
+                Some(Ok(nearest)) => no_role(&nearest, role),
+                Some(Err(refused)) => refused,
+                None => none_in(&doc, FOLDER, g, format!("no garden is called {g}")),
+            });
         };
         let g = &garden.garden.id;
-        let bound = garden.roles.get(role).ok_or_else(|| no_role(&garden, role))?;
+        let bound = &bound;
         let gone = match &bound.holder {
             None => None,
             Some(holder) => match self.sessions.get(&SessionRef::from(holder)) {
