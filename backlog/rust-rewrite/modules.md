@@ -1788,7 +1788,7 @@ pub struct Gardens; impl Gardens { pub fn create(&self, g: NewGarden) -> Answer;
 - Owner: K11 · reviewed by K7, K10, K12, K13
 - Adapters and fakes: Fixture gardens.
 - Ports: `lib/delegate-requests.ts:10`, `stations/workers/station.ts:829` (one-off Workers) · rows fix-errands, drop-new-station, dec-handoff, drop-requests-panel
-- Must keep: Each garden but Home runs one code Tendy of its rules, standing in the garden it tends: `plan` when the garden picks it, which plans and lands, else the empty `no-rules` (Brian, 2026-11-05: "1a"). R2 starts it as the garden is made, by any path, and at boot for a garden where no code Tendy stands; it ends with the garden, and one the person stopped stays stopped. The Lander is no pick of its own.
+- Must keep: Each garden but Home runs one code Tendy of its rules, standing in the garden it tends and alone there: the code scarf the garden picks (`plan`, which plans and lands, or Upkeep's), else the empty `no-rules` (Brian, 2026-11-05: "1a"). R2 starts it as the garden is made, by any path, and at boot for a garden where no code Tendy stands; it ends with the garden, and one the person stopped stays stopped. The Lander is no pick of its own.
 - Must keep: A garden whose rules change runs a code Tendy of its rules now, and the one of its old rules ends for good: R2 brings each garden to its rules as the daemon comes up.
 - Must keep: A note stays on its garden's board, from a hand in it or in Home alone, and the same words only move its time.
 - Must keep: A start from a new-agent draft is finished once its first message is delivered; the answer carries the session whose board opens (bac3089d0, UPK-216).

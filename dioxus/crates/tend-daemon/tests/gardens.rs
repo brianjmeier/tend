@@ -205,6 +205,19 @@ async fn each_garden_starts_with_one_code_tendy_of_its_rules_standing_in_it_and_
     assert_eq!(tending(&bed.person).await, started[1..]);
 }
 
+// traces: D20 keep "Each garden but Home runs one code Tendy of its rules, standing in the garden it tends"
+#[tokio::test]
+async fn a_garden_picking_a_code_scarf_runs_that_scarf_as_its_one_code_tendy_and_nothing_beside_it() {
+    let bed = bed().await;
+    let upkeep = NewGarden { name: "Upkeep".to_owned(), scarves: vec![ScarfId::from_static("upkeep")], ..billing() };
+    bed.person.call::<GardensCreate>(&upkeep).await.unwrap();
+    let start = TendyStart { scarf: ScarfId::from_static("upkeep"), garden: GardenId::from_static("upkeep"), machine: "home".to_owned() };
+    bed.person.call::<TendiesStart>(&start).await.unwrap();
+
+    let upkeeps: Vec<_> = tending(&bed.person).await.into_iter().filter(|(garden, _)| garden == "upkeep").collect();
+    assert_eq!(upkeeps, [("upkeep".to_owned(), "upkeep".to_owned())], "Upkeep's garden carries a Tendy beside the one of its rules");
+}
+
 fn refused_naming<T: std::fmt::Debug>(answer: Result<T, ClientError>, picks: &str) {
     let Err(ClientError::Refused { message, .. }) = &answer else { panic!("{answer:?}") };
     assert!(message.ends_with(&format!("it picks {picks}")), "{message}");

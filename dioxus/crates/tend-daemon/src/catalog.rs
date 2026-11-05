@@ -74,35 +74,29 @@ pub(crate) fn pickable(scarf: &ScarfId) -> bool {
     ["builder", "fixer", "plan", "reviewer", "scout", "spec-writer"].contains(&scarf.as_str())
 }
 
-/// The code scarves a garden runs as its rules.
-const RULES: [&str; 2] = ["plan", "no-rules"];
-
-/// A garden's one code scarf: its rules (`plan`, which plans and lands) when it picks them, else the
-/// empty one (Brian, 2026-11-05: "1a").
-fn rules_of(picks: &[ScarfId]) -> ScarfId {
-    match picks.iter().any(|scarf| scarf.as_str() == "plan") {
-        true => ScarfId::from_static("plan"),
-        false => ScarfId::from_static("no-rules"),
-    }
+/// A garden's one code scarf: the code scarf it picks for its rules (`plan`, which plans and lands,
+/// or Upkeep's), else the empty one (Brian, 2026-11-05: "1a").
+fn rules_of(gardens: &Gardens, garden: &GardenId) -> Result<ScarfId, Refusal> {
+    Ok(gardens.rules(garden)?.unwrap_or(ScarfId::from_static("no-rules")))
 }
 
 /// Starts `garden`'s code Tendy of its rules, standing in the garden it tends, when no code Tendy
-/// stands there yet: Home's and Upkeep's are their own, and one the person stopped stays stopped.
+/// stands there yet: Home's are its standing Tendies, and one the person stopped stays stopped.
 /// The garden's end ends it (`end_garden`).
 pub(crate) async fn tend(tendies: &Tendies, gardens: &Gardens, garden: &GardenId, here: &MachineId) -> Result<(), Refusal> {
     if *garden == tend_gardens::HOME || tendies.list().iter().any(|tendy| tendy.garden == *garden) {
         return Ok(());
     }
-    tendies.start(&rules_of(&gardens.picks(garden)?), garden, here).await.map(drop)
+    tendies.start(&rules_of(gardens, garden)?, garden, here).await.map(drop)
 }
 
-/// Ends for good each code Tendy in `garden` that wears rules the garden no longer runs.
+/// Ends for good each code Tendy in `garden` but the one of its rules: a garden runs one.
 async fn retire(tendies: &Tendies, boards: &Boards, gardens: &Gardens, garden: &GardenId) -> Result<(), Refusal> {
     if *garden == tend_gardens::HOME {
         return Ok(());
     }
-    let rules = rules_of(&gardens.picks(garden)?);
-    let stale = tendies.list().into_iter().filter(|tendy| tendy.garden == *garden && tendy.scarf != rules && RULES.contains(&tendy.scarf.as_str()));
+    let rules = rules_of(gardens, garden)?;
+    let stale = tendies.list().into_iter().filter(|tendy| tendy.garden == *garden && tendy.scarf != rules);
     for tendy in stale.collect::<Vec<_>>() {
         tendies.end(&tendy.id).await;
         boards.forget_tendy(&tendy.id).await;

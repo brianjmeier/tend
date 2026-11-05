@@ -314,6 +314,14 @@ impl Gardens {
         }
     }
 
+    /// The code scarf that runs `g`'s rules: the one code-only scarf it picks, if it picks one.
+    ///
+    /// # Errors
+    /// What `picks` refuses.
+    pub fn rules(&self, g: &GardenId) -> Result<Option<ScarfId>, Refusal> {
+        Ok(self.picks(g)?.into_iter().find(|scarf| self.book.scarf(scarf).is_some_and(|worn| worn.code_only)))
+    }
+
     /// What a session's own garden picks: the scarves its scarf lets its helpers wear. Its garden
     /// ends with it, so one that has ended picks nothing (`Gone`), and one nobody has is `Unknown`.
     fn helpers_of(&self, session: &SessionId) -> Result<Vec<ScarfId>, Refusal> {
