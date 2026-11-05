@@ -365,6 +365,19 @@ rules' probes watches holds that account until the probe's tiny turn is
 answered. A conversation no rung can take waits, its glance saying
 `waitingForAgent`, and the first agent in ladder order to come back takes it
 with the prompt the limit refused.
+A station may declare seats, `agents: { seats: { lead: { fence, ladder } } }`:
+a named place for some of its sessions with its own fence and the ladder it
+walks by name, beside the station's fence and the ladder that serves the
+station. Only the station's own code puts a session into a seat
+(`sessions.spawn` with `conversation.seat` or `resting.seat`); a person's
+spawn naming one is refused, and so is a seat the station does not declare.
+The seat is recorded on the conversation's run, so its usage-limit moves,
+pins, revives, forks and the station's `sessions.landing` preview (given the
+same `seat`) all walk the seat's ladder within the seat's fence.
+`station-hosting.ts` resolves a seat from the running station; while the
+station is loading or failed, or once it no longer declares that seat, the
+session runs as a seatless session of that station rather than failing, and a
+move to another station drops the seat.
 A station may declare a model price ceiling, `models: { maxInputPerMillion,
 defaults }`, in USD per 1M input tokens (the catalog's `cost.input` unit).
 `conversations/model-limits.ts` owns the rule: a model above the ceiling, or
