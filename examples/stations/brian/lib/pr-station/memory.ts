@@ -7,6 +7,7 @@ import type { ScopeBlock } from "./workflow-scope"
 import type { Filing } from "./filings"
 import type { HeldFor } from "../landing-judgment"
 import type { WaitsOn } from "../lanes/parking"
+import type { Said } from "../lanes/lane"
 import { emptyMemory, type Memory as LaneMemory, type Outcome as LaneOutcome, type QuestionOption, type Switches as LaneSwitches } from "../lanes/memory"
 
 export type { Landed, Mode, Question, QuestionOption, Session } from "../lanes/memory"
@@ -65,7 +66,8 @@ export const reviewOnDeskOf = (memory: Memory): Review | null => memory.draft ??
 
 /** A fixer sent to Workers: it leaves once it rests, and the PR keeps who sent it and why. `left` marks the move that landed, so the PR says where its Worker is. */
 export type SecondPassHandoff = Committed | Escalated
-export type SecondPass = { assignmentId: string; head: Head; handoff: SecondPassHandoff; at: number }
+/** `said` is the words the fix round was pressed with, which the second pass finishes. */
+export type SecondPass = { assignmentId: string; head: Head; handoff: SecondPassHandoff; at: number; said: Said | null }
 
 export type Departure = { sessionId: string; by: "person" | "fixer" | "station"; reason: string | null; left?: boolean }
 

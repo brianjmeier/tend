@@ -182,7 +182,7 @@ describe("the brief spells the report action's exact shape", () => {
 	const review = reviewBrief(pull({ number: 7, requestedReviewers: [ME] }), DEV);
 	const verdict = verdictBrief(pull({ number: 3813, author: ME }), { id: "drop-1", reason: "failed_checks", at: "2026-09-11T11:00:00Z" });
 	const followups = followupsBrief(pull({ number: 3814, author: ME }), [{ id: "PRR_1", by: "reviewer-alpha", body: "LGTM", head: null }]);
-	const secondPass = secondPassBrief(pull({ number: 3260, author: ME }), { kind: "committed", head: "a".repeat(40), summary: "guarded the empty split" });
+	const secondPass = secondPassBrief(pull({ number: 3260, author: ME }), { handoff: { kind: "committed", head: "a".repeat(40), summary: "guarded the empty split" }, said: null });
 
 	test("the follow-ups worker reads the approvals through the PRs station, not raw gh", () => {
 		expect(followups).toContain('`actions.fixers.view({ pr: 3814, include: ["reviews", "threads"] })`');

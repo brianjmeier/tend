@@ -9,7 +9,7 @@ import { lanes, startWorker, type Lane } from "./lanes"
 import type { PullRequest, SecondPass, SecondPassHandoff } from "./memory"
 import { receiptsOn, type OwedFacts } from "./routes"
 import { isRebaseOnlyDraft } from "./obligations"
-import { hasNoOpenQuestion, hasSecondPassOwed, isCaughtUp, isMine, isNotGivenUp, isNotMerged, isNotMuted, isNotStopping, isProviderUp, isSecondPassOwed } from "./rules"
+import { hasNoOpenQuestion, hasSecondPassOwed, isCaughtUp, isFirstLineDone, isLeasedHere, isMine, isNotGivenUp, isNotMerged, isNotMuted, isNotStopping, isParentNotOwingFix, isProviderUp, isSecondPassOwed } from "./rules"
 
 export const SECOND_PASS = "second-pass:"
 export const SECOND_PASS_WHY = "a second pass reads it"
@@ -22,6 +22,7 @@ const isHandoff = (value: unknown): value is SecondPassHandoff => {
   if (handoff.kind === "committed") return typeof handoff.head === "string" && COMMIT_SHA.test(handoff.head) && typeof handoff.summary === "string"
   return handoff.kind === "escalate" && typeof handoff.tried === "string" && typeof handoff.why === "string"
 }
+const isSaid = (value: unknown): boolean => value === undefined || value === null || (typeof value === "object" && typeof (value as { text?: unknown }).text === "string" && typeof (value as { by?: unknown }).by === "string")
 export const readSecondPasses = (text: string | null): Map<number, SecondPass> => {
   if (text === null) return new Map()
   const value = JSON.parse(text) as { version?: number; passes?: Record<string, SecondPass> }
@@ -29,8 +30,8 @@ export const readSecondPasses = (text: string | null): Map<number, SecondPass> =
   const passes = new Map<number, SecondPass>()
   for (const [key, pass] of Object.entries(value.passes)) {
     const pr = Number(key)
-    if (!Number.isSafeInteger(pr) || pr <= 0 || typeof pass?.assignmentId !== "string" || pass.assignmentId === "" || typeof pass.head !== "string" || !COMMIT_SHA.test(pass.head) || !Number.isFinite(pass.at) || !isHandoff(pass.handoff)) throw new Error("Invalid PR second pass file.")
-    passes.set(pr, pass)
+    if (!Number.isSafeInteger(pr) || pr <= 0 || typeof pass?.assignmentId !== "string" || pass.assignmentId === "" || typeof pass.head !== "string" || !COMMIT_SHA.test(pass.head) || !Number.isFinite(pass.at) || !isHandoff(pass.handoff) || !isSaid(pass.said)) throw new Error("Invalid PR second pass file.")
+    passes.set(pr, { ...pass, said: pass.said ?? null })
   }
   return passes
 }
@@ -49,10 +50,10 @@ export const isRebaseRound = (pr: PullRequest) => isRebaseOnlyDraft(pr) || pr.gh
 
 const SECOND_PASS_LANDING = "Landing here is the station pushing the commit you file: file `second-pass` with `land: true`. Holding is filing it with `land: false` and `heldFor`: the commit waits for a person to read it and press Push, and the station pushes it then. Do not push yourself in either case."
 
-export const secondPassBrief = (pr: PullRequest, handoff: SecondPassHandoff) => lines([
+export const secondPassBrief = (pr: PullRequest, pass: Pick<SecondPass, "handoff" | "said">) => lines([
   `Second pass on PR #${pr.gh.number} (${pr.gh.headRef} → ${pr.gh.baseRef}) at head ${short(pr.gh.head)}.`,
-  handoffWords(handoff),
-  othersWords(pr.memory.instruction),
+  handoffWords(pass.handoff),
+  othersWords(pass.said),
   "You are the second pass. Read what is in this checkout against what the PR owes. If it is good, file it. If not, fix it yourself here, commit, then file it. Nobody else will touch this.",
   "Start with `git status` and `git log`. Use the `pr-fix-agent` skill for what the PR owes; test and typecheck what you keep or change.",
   isRebaseRound(pr) && `This round is a rebase: read it with \`git range-diff ${short(pr.gh.head)}...HEAD\`, and file.`,
@@ -78,7 +79,7 @@ export const secondPassLane: Lane = {
   needsWorker: true,
   rebrief: null,
   hears: [isNotMuted],
-  rules: [isCaughtUp, isMine, isNotMerged, isNotMuted, isNotStopping, hasNoOpenQuestion, hasSecondPassOwed, isNotGivenUp, isProviderUp],
+  rules: [isCaughtUp, isMine, isNotMerged, isLeasedHere, isNotMuted, isNotStopping, hasNoOpenQuestion, hasSecondPassOwed, isFirstLineDone, isParentNotOwingFix, isNotGivenUp, isProviderUp],
   work: async (pr, io, _handoff, execution) => {
     const pass = pr.secondPass
     const fixer = pr.memory.sessions.fix
@@ -86,7 +87,7 @@ export const secondPassLane: Lane = {
     const subject = withoutStaleSession(pr, pass)
     const stale = pr.memory.sessions["second-pass"]
     if (subject !== pr && stale !== undefined) await quietly(io.workers.retire(stale))
-    return startWorker(subject, "second-pass", io, secondPassBrief(pr, pass.handoff), null, fresh(), execution, { checkout: fixer.checkout })
+    return startWorker(subject, "second-pass", io, secondPassBrief(pr, pass), pass.said, fresh(), execution, { checkout: fixer.checkout })
   },
 }
 

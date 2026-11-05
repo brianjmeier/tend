@@ -36,8 +36,8 @@ import { assignmentOf, explainPr, routeOf as policyRouteOf, SELF_REVIEW_APPROVED
 import { repeatsHeld, reportIdentityOf, reportRefusalOf } from "./report"
 import { admitReport, bindExecution, type Execution } from "../lanes/bridge"
 import { generationOf } from "../rules-engine"
-import { isAuthor, isBusy, isClaimedByUs, isSecondPassOwed } from "./rules"
-import { fixRoundMail, fixRoundOf, type FixRound } from "./fix-talk-back"
+import { isAuthor, isBusy, isClaimedByUs, isLeasedHere, isSecondPassOwed } from "./rules"
+import { fixRoundAt, fixRoundMail, type FixRound } from "./fix-talk-back"
 import { botFindingsOf, isFixerPaused, isRebaseOnlyDraft, openSelfReviewOf } from "./obligations"
 import { botRoundsFrom, botRoundsPath, botRoundsText, fixRoundsOn, isSameBotRounds, NO_KEPT_BOT_ROUNDS, readBotRounds, type KeptBotRounds } from "./bot-rounds"
 import { triageComment, UNTRIAGED, type CommentTriage } from "./comment-triage"
@@ -555,9 +555,9 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
   const fixRounds = new Map<number, FixRound>()
   const tellFixCaller = async (n: number, outcome: Outcome): Promise<void> => {
     const round = fixRounds.get(n)
-    fixRounds.delete(n)
     const mail = round === undefined ? null : fixRoundMail(round, outcome, side.name)
     if (round === undefined || mail === null) return
+    fixRounds.delete(n)
     try { await outer.callers.mail(round.sessionId, mail.body, mail.requestId) }
     catch (error) { outer.warn(`could not tell ${round.sessionId} how #${n}'s fix round ended: ${messageOf(error)}`) }
   }
@@ -1227,10 +1227,11 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
     const n = pr.gh.number
     if (report.kind === "committed") await changePrepared((prepared) => { prepared.set(n, { held: pr.gh.head, local: report.head, sessionId: filed.session.id, replies: NO_REPLIES }) })
     else if (preparedPushes.has(n)) await changePrepared((prepared) => { prepared.delete(n) })
-    await changeSecondPasses(n, { assignmentId: filed.execution.assignment.id, head: pr.gh.head, handoff: report, at: io.now() })
+    await changeSecondPasses(n, { assignmentId: filed.execution.assignment.id, head: pr.gh.head, handoff: report, at: io.now(), said: pr.memory.instruction })
     return { kind: "handled", session, stamp: pr.gh.head, by: "fix", sourceVersion: pr.gh.baseHead, landing: { land: false, why: SECOND_PASS_WHY, heldFor: [] }, keepDraft: pr.memory.draft !== null }
   }
 
+  const hasHeadMoved = (n: number, from: Head): Promise<boolean> => io.github.head(n).then((current) => current.head !== from, () => false)
   const staleWords = (pr: PullRequest, why: string) => `The station could not push what you filed: ${why}. Put your work on the current head ${short(pr.gh.head)}, commit, keep the checkout clean, and file \`second-pass\` again.`
   const settleSecondPass = async (pr: PullRequest, report: Report, filed: Filed<LaneName> & { execution: Execution }, io: Io): Promise<Outcome> => {
     const n = pr.gh.number
@@ -1241,6 +1242,8 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
     if (report.kind !== "second-pass" && report.kind !== "nothing") return settle(pr, report as LaneReport, filed, io)
     if (pass === undefined || fixer === undefined || held === undefined || held.assignmentId !== pass.assignmentId) return stationFailed(session, pr.gh.head, "The second pass filed for a fix the station no longer holds.")
     if (report.kind === "nothing") {
+      try { await io.reviewer.resetTo(fixer.checkout, pr.gh.headRef, pr.gh.head) }
+      catch (error) { return { kind: "failed", session, stamp: pr.gh.head, why: `The station could not put the clone back at ${short(pr.gh.head)} after the second pass filed nothing: ${messageOf(error)}` } }
       if (preparedPushes.has(n)) await changePrepared((prepared) => { prepared.delete(n) })
       await changeSecondPasses(n, null)
       await io.fileReport(fixer, { kind: "nothing", reason: report.reason, assignmentId: held.assignmentId, phase: "continuation" })
@@ -1248,13 +1251,15 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
     }
     const replies = repliesAs(report.replies.map((reply) => ({ ...reply, commit: report.head })), { isFixer: true, isCommitsOnly: false, me: io.settings.me })
     await changePrepared((prepared) => { prepared.set(n, { held: pass.head, local: report.head, sessionId: fixer.id, replies }) })
-    if (!report.land || pr.gh.isAdr) {
-      await io.fileReport(fixer, { kind: "ready", head: report.head, summary: report.summary, why: report.why, heldFor: report.heldFor, assignmentId: held.assignmentId, phase: "continuation" })
+    const leaseHold = pr.heldElsewhere === null ? null : `the station did not push it: ${isLeasedHere.says!(pr)}`
+    if (!report.land || pr.gh.isAdr || leaseHold !== null) {
+      await io.fileReport(fixer, { kind: "ready", head: report.head, summary: report.summary, why: leaseHold ?? report.why, heldFor: report.heldFor, assignmentId: held.assignmentId, phase: "continuation" })
       await changeSecondPasses(n, null)
       return { kind: "handled", session, stamp: pr.gh.head, by: "second-pass" }
     }
     const refused = await pushedFromClone(pr, held.assignmentId, report.why, report.summary)
     if (refused === null) return { kind: "handled", session, stamp: pr.gh.head, by: "second-pass" }
+    if (refused !== NOTHING_PREPARED && !(await hasHeadMoved(n, pr.gh.head))) return { kind: "failed", session, stamp: pr.gh.head, why: `The station could not push the second pass's commit: ${refused}` }
     await changeSecondPasses(n, { ...pass, head: pr.gh.head })
     await quietly(io.workers.send(filed.session, staleWords(pr, refused), ["brief"], `second-pass-stale-${filed.session.id}-${pr.gh.head}`))
     const now = io.now()
@@ -1327,7 +1332,7 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
       },
     },
     settle: async (pr, report, filed, io) => {
-      const round = filed.lane === "fix" ? fixRoundOf(pr, report, filed.session.id) : null
+      const round = fixRoundAt(fixRounds.get(pr.gh.number), pr, report, filed.lane, filed.execution.kind === "assignment" ? filed.execution.assignment.id : `${filed.session.id}-${filed.session.startedAt}`)
       const settled = await settleChecked(pr, report, filed, io)
       if (round === null) fixRounds.delete(pr.gh.number)
       else fixRounds.set(pr.gh.number, round)
@@ -1357,7 +1362,7 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
     keepsConversations: true,
     watch,
     afterSettle: async (n, lane, outcome) => {
-      if (lane === "fix") await tellFixCaller(n, outcome)
+      if (lane === "fix" || lane === "second-pass") await tellFixCaller(n, outcome)
       if (lane === "fix" && outcome.kind === "handled" && outcome.acted === true && outcome.session !== null) await finishedFixer(n, outcome.session)
       const pushWord = pushWordOf(outcome)
       if (lane === "fix" && pushWord !== null) {
@@ -1628,7 +1633,7 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
   const tellAuthorOfApproval = async (n: number): Promise<void> => {
     const pr = core.subjectOf(n)
     const memory = core.memoryOf(n)
-    if (pr === undefined || memory.kept === null) return
+    if (pr === undefined || memory.kept === null || isSecondPassOwed(pr)) return
     await sendsTo(memory.sessions.fix, reviewForAuthor(pr, memory.kept))
   }
 
@@ -1771,7 +1776,7 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
 
   const pressSecondPass = async (pr: PullRequest, said: ReturnType<typeof saidOf>) => {
     const pass = pr.secondPass
-    if (pass !== null) await changeSecondPasses(pr.gh.number, { ...pass, at: io.now() })
+    if (pass !== null) await changeSecondPasses(pr.gh.number, { ...pass, at: io.now(), said: said ?? pass.said })
     return pressAnswer(pr.gh.number, core.actions.press(pr.gh.number, "second-pass", said))
   }
   const answered = (n: number) => core.write(n, { ...core.memoryOf(n), question: null })

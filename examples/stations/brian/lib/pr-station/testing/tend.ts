@@ -30,6 +30,7 @@ import { BY_TICKET_REF, stampTickets } from "../../projects/stamp"
 import { renameSession, type Renaming } from "../../session-identity"
 import { COMMITS_ONLY_REF, isCommitsOnly } from "../../commits-only"
 import { memoryBoard } from "./memory-board"
+import { botRoundsPath, botRoundsText, type KeptBotRounds } from "../bot-rounds"
 import type { TicketRequestOutcome } from "../filings"
 import type { RevisionRequest } from "../../revise-requests"
 import { prMonitor, tickStation } from "../checks"
@@ -1066,6 +1067,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     stacksFile: () => files.get(`${statePath}.stacks.json`),
     setStacksFile: (text: string) => { files.set(`${statePath}.stacks.json`, text) },
     writeLadder: (ladders: Record<number, unknown>) => { files.set(`${statePath}.ladder.json`, JSON.stringify({ version: 1, ladders })) },
+    writeBotRounds: (prs: Record<number, KeptBotRounds>) => { files.set(botRoundsPath(statePath), botRoundsText(new Map(Object.entries(prs).map(([pr, kept]) => [Number(pr), kept])))) },
     lastReadFile: () => files.get(`${statePath}.last-read.json`) ?? null,
     writeLastRead: (text: string) => { files.set(`${statePath}.last-read.json`, text) },
     tick: async () => {

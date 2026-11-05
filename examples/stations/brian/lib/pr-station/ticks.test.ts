@@ -807,7 +807,7 @@ describe("a pressed Fix", () => {
 		tend.worker("sess-1", "resting");
 		await tend.tick();
 		await tend.tick();
-		const heard = spoken(tend).filter((event) => event.from === "user").map((event) => event.words);
+		const heard = spoken(tend).filter((event) => event.from === "user" && event.session === "sess-1").map((event) => event.words);
 		expect(spoken(tend).filter((event) => event.from === "station")).toHaveLength(2);
 		expect(heard).toEqual(["keep the migration in one commit", "now squash to one commit"]);
 	});
@@ -1185,7 +1185,7 @@ describe("a fix worker's report", () => {
 		expect(row(tend, 3260)).toMatchObject({ plate: "needsYou", press: "Push" });
 		await tend.tick();
 		await tend.press.push(3260);
-		expect(tend.happened.filter((event) => event.kind === "gitPushed")).toEqual([{ kind: "gitPushed", checkout: "/clones/brian/the-3260", local: PREPARED, branch: "brian/the-3260", remoteHead: headOf(3260) }]);
+		expect(tend.happened.filter((event) => event.kind === "gitPushed")).toEqual([{ kind: "gitPushed", checkout: "/clones/brian/the-3260", local: PREPARED, branch: "brian/the-3260", remoteHead: headOf(3260), rebases: false }]);
 		expect(spoken(tend)).toEqual([]);
 		tend.github(3260, { head: PREPARED, lastCommitBy: ME, ci: "running" });
 		await tend.tick();
@@ -3700,7 +3700,7 @@ describe("a question's option armed with a press runs in the station when picked
 		const tend = await questioned(red(3260), { fixing: "on" }, fixQuestion);
 		expect(row(tend, 3260)).toMatchObject({ plate: "needsYou", press: "Answer" });
 		await tend.press.choose(3260, 0);
-		expect(tend.happened.filter((event) => event.kind === "gitPushed")).toEqual([{ kind: "gitPushed", checkout: "/clones/brian/the-3260", local: PREPARED, branch: "brian/the-3260", remoteHead: headOf(3260) }]);
+		expect(tend.happened.filter((event) => event.kind === "gitPushed")).toEqual([{ kind: "gitPushed", checkout: "/clones/brian/the-3260", local: PREPARED, branch: "brian/the-3260", remoteHead: headOf(3260), rebases: false }]);
 		expect(spoken(tend)).toEqual([]);
 		expect(tend.store().read().memories.get(3260)?.question).toBeNull();
 		tend.github(3260, { head: PREPARED, lastCommitBy: ME, ci: "running" });

@@ -2,7 +2,7 @@
 import { CLAIM_TTL_MS, isStacked } from "./facts"
 import { hasOutsideApproval, isAskedToFix, isDraftConflicting, isFixerPaused, isRebaseRefused, owesFix, owesRevision } from "./obligations"
 import { memoryRules, skipOnPress } from "../lanes/lane"
-import { givenUpAt, hasGivenUp as hasGivenUpAt, isMutedAt, type Failure } from "../lanes/memory"
+import { givenUpAt, hasGivenUp as hasGivenUpAt, isMutedAt, isRunning, type Failure, type Session } from "../lanes/memory"
 import { rule as laneRule, wait as laneWait, type Holds as LaneHolds, type Rule as LaneRule } from "../rules-engine/rules"
 import type { LaneName, PullRequest } from "./memory"
 import { holderName } from "../pr-leases"
@@ -78,6 +78,9 @@ export const isNotDraft          = rule("isNotDraft",          "a draft",       
 export const isNotMerged         = rule("isNotMerged",         "merged",                (pr) => !pr.gh.isMerged)
 export const isSecondPassOwed = (pr: PullRequest): boolean => pr.secondPass !== null && pr.memory.heldBindings.fix?.assignmentId === pr.secondPass.assignmentId
 export const hasSecondPassOwed = rule("hasSecondPassOwed", "no second pass owed", isSecondPassOwed)
+/** The roster saw the first line's turn end, or saw it leave: its report alone does not stop its session. */
+const hasTurnEnded = (session: Session | undefined): boolean => session === undefined || (!isRunning(session) && (session.turnEnd !== undefined || session.offBoard === true))
+export const isFirstLineDone      = wait("isFirstLineDone",      "the first line is still finishing its turn", (pr) => hasTurnEnded(pr.memory.sessions.fix))
 export const hasNoHeldFix         = wait("hasNoHeldFix",         "fix waits for Push",     (pr) => !(pr.memory.landing?.by === "fix" && pr.memory.landing.land === false && pr.memory.landing.stamp === pr.gh.head))
 export const hasNoFixInFlight    = wait("hasNoFixInFlight",    "a fix is on it",         (pr) => pr.memory.bindings.fix?.phase !== "running")
 export const isNotPromoting      = rule("isNotPromoting",      "finishing its stack rebase", (pr) => pr.gh.promoteFrom === null)

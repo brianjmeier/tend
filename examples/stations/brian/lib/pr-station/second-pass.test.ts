@@ -8,6 +8,7 @@ import { headOf, ME, type Happened, type WorldPull } from "./testing/world";
 import { factsOf } from "./testing/board";
 import { EMPTY_MEMORY, NO_CLIMB } from "./memory"
 import { NO_BOT_ROUNDS } from "./testing/world";
+import { NO_KEPT_BOT_ROUNDS } from "./bot-rounds";
 
 const TAKEN_OVER = "c".repeat(40);
 const stands: Tend[] = [];
@@ -216,17 +217,17 @@ describe("the first line commits; a fresh second pass reads it in the same clone
 		expect(spokenTo(tend, latest.session).map((event) => event.words)).toContain(WORDS);
 	});
 
-	test("a second pass started from memory shows the words pressed with Fix, with Brian's quote", () => {
+	test("a second pass shows the words its round was pressed with, with Brian's quote", () => {
 		const pull = { number: 1, author: ME };
 		const instruction = { by: "agent" as const, callsign: "amber-otter", sessionId: "sess-a", brian: { quote: "keep the guard", to: "sandy-bear" }, text: "only fix the unit test" };
-		const brief = secondPassBrief({ gh: factsOf(pull, { prs: [pull] }), memory: { ...EMPTY_MEMORY, instruction }, secondPass: null, parent: null, providerWallUntil: 0, filings: [], droppedAutoMerge: null, workflowScope: null, heldElsewhere: null, lease: null, gates: [], climb: NO_CLIMB, botRounds: NO_BOT_ROUNDS }, { kind: "committed", head: "a".repeat(40), summary: "s" });
+		const brief = secondPassBrief({ gh: factsOf(pull, { prs: [pull] }), memory: EMPTY_MEMORY, secondPass: null, parent: null, providerWallUntil: 0, filings: [], droppedAutoMerge: null, workflowScope: null, heldElsewhere: null, lease: null, gates: [], climb: NO_CLIMB, botRounds: NO_BOT_ROUNDS }, { handoff: { kind: "committed", head: "a".repeat(40), summary: "s" }, said: instruction });
 		expect(brief).toContain("Brian, in words to sandy-bear: “keep the guard”");
 		expect(brief).toContain("amber-otter says, for him: only fix the unit test");
 	});
 
 	test("no second-pass brief carries a session id, a lane name or a fallback", () => {
 		const pull = { number: 1, author: ME };
-		const brief = secondPassBrief({ gh: factsOf(pull, { prs: [pull] }), memory: EMPTY_MEMORY, secondPass: null, parent: null, providerWallUntil: 0, filings: [], droppedAutoMerge: null, workflowScope: null, heldElsewhere: null, lease: null, gates: [], climb: NO_CLIMB, botRounds: NO_BOT_ROUNDS }, { kind: "committed", head: "a".repeat(40), summary: "s" });
+		const brief = secondPassBrief({ gh: factsOf(pull, { prs: [pull] }), memory: EMPTY_MEMORY, secondPass: null, parent: null, providerWallUntil: 0, filings: [], droppedAutoMerge: null, workflowScope: null, heldElsewhere: null, lease: null, gates: [], climb: NO_CLIMB, botRounds: NO_BOT_ROUNDS }, { handoff: { kind: "committed", head: "a".repeat(40), summary: "s" }, said: null });
 		expect(brief).not.toMatch(/sess-|second-pass lane|\bif no\b|fallback/i);
 		expect(brief).not.toMatch(/git push\b/);
 	});
@@ -309,5 +310,195 @@ describe("the second pass's thread replies wait for the push", () => {
 		expect(replied(tend)[0]).toMatchObject({ pr: 1, replies: [{ threadId: "PRRT_bot" }, { threadId: "PRRT_alice" }] });
 		await tend.tick();
 		expect(replied(tend)).toHaveLength(1);
+	});
+});
+
+describe("the second pass carries the round it finishes", () => {
+	const WORDS = "keep the guard, only fix the failing unit test";
+	const QUOTE = "fix the unit test on 1 but keep the guard";
+	const secondOf = (tend: Tend) => started(tend).find((event) => event.goal.startsWith("Second pass on PR"));
+	const commitWith = async (tend: Tend) => {
+		await tend.tick();
+		await tend.reports.committed("sess-1", { pr: 1 });
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		await tend.tick();
+	};
+
+	test("an agent's words pressed with Fix reach the second pass's brief, with Brian's quote", async () => {
+		const tend = await standing([red(1)]);
+		await tend.press.fix(1, WORDS, "agent", wordsVerdict("sandy-bear", QUOTE));
+		await commitWith(tend);
+		expect(secondOf(tend)?.goal).toContain(`Brian, in words to sandy-bear: “${QUOTE}”`);
+		expect(secondOf(tend)?.goal).toContain(`says, for him: ${WORDS}`);
+	});
+
+	test("a person's words pressed with Fix are said to the second pass", async () => {
+		const tend = await standing([red(1)]);
+		await tend.press.fix(1, WORDS, "user");
+		await commitWith(tend);
+		expect(spokenTo(tend, secondOf(tend)!.session).map((event) => event.words)).toContain(WORDS);
+	});
+
+	test("the second pass waits until the first line's turn has ended in the clone they share", async () => {
+		const tend = await standing([red(1)]);
+		await tend.tick();
+		await tend.reports.committed("sess-1", { pr: 1 });
+		await tend.tick();
+		await tend.tick();
+		expect(started(tend)).toHaveLength(1);
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		expect(started(tend)).toHaveLength(2);
+	});
+
+	test("while the second pass is owed, a new failing check wakes no first-line round", async () => {
+		const tend = await committedThenPassed();
+		const before = spokenTo(tend, "sess-1").length;
+		tend.github(1, { failingChecks: ["unit", "e2e"] });
+		await tend.tick();
+		await tend.tick();
+		expect(spokenTo(tend, "sess-1")).toHaveLength(before);
+		expect(started(tend)).toHaveLength(2);
+	});
+
+	test("a second pass waits while the PR's lease is with another session, and the station does not push past it", async () => {
+		const tend = await tendOf({ switches: { fixing: "on" }, prs: [red(1, { branch: "brian/the-1" })] });
+		stands.push(tend);
+		await tend.tick();
+		await tend.reports.committed("sess-1", { pr: 1 });
+		tend.worker("sess-1", "resting");
+		tend.leases.worker("sess-puffin", "windy-puffin", "brian/the-1");
+		await tend.press.reassignLease(1, "sess-puffin");
+		await tend.tick();
+		await tend.tick();
+		expect(started(tend)).toHaveLength(1);
+	});
+
+	test("a lease taken while the second pass reads holds its commit for Push instead of pushing it", async () => {
+		const tend = await tendOf({ switches: { fixing: "on" }, prs: [red(1, { branch: "brian/the-1" })] });
+		stands.push(tend);
+		await tend.tick();
+		await tend.reports.committed("sess-1", { pr: 1 });
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		await tend.tick();
+		const pass = started(tend).at(-1)!;
+		tend.leases.worker("sess-puffin", "windy-puffin", "brian/the-1");
+		await tend.press.reassignLease(1, "sess-puffin");
+		await tend.reports.secondPass(pass.session, { pr: 1, head: PREPARED_HEAD, land: true });
+		tend.worker(pass.session, "resting");
+		await tend.tick();
+		await tend.tick();
+		expect(pushed(tend)).toEqual([]);
+		expect(row(tend, 1)).toMatchObject({ press: "Push" });
+	});
+
+	test("a push git refuses while GitHub still shows the prepared head fails the second pass, and it is not told the head moved", async () => {
+		const tend = await committedThenPassed();
+		tend.gitRefusesPushOnce("the remote end hung up");
+		await tend.reports.secondPass("sess-2", { pr: 1, head: PREPARED_HEAD, land: true });
+		tend.worker("sess-2", "resting");
+		await tend.tick();
+		await tend.tick();
+		expect(pushed(tend)).toEqual([]);
+		expect(spokenTo(tend, "sess-2").filter((event) => event.words.includes("could not push what you filed"))).toEqual([]);
+		expect(tend.store().read().memories.get(1)?.failures["second-pass"]).toMatchObject({ why: expect.stringContaining("the remote end hung up") });
+	});
+
+	test("a second pass that files nothing puts the clone back at the branch's head, so no later round builds on the rejected commit", async () => {
+		const tend = await committedThenPassed();
+		const [first] = started(tend);
+		await tend.reports.filed("sess-2", { kind: "nothing", reason: "the first line's guard was wrong and nothing else is owed" });
+		tend.worker("sess-2", "resting");
+		await tend.tick();
+		expect(tend.happened).toContainEqual({ kind: "folderReset", checkout: first!.checkout, branch: expect.any(String), head: headOf(1) });
+		expect(pushed(tend)).toEqual([]);
+	});
+
+	test("an agent's Fix round mails it once, when the second pass pushes, with the second pass's summary", async () => {
+		const tend = await standing([red(1)]);
+		await tend.press.fix(1, WORDS, "agent", wordsVerdict("sandy-bear", QUOTE));
+		await commitWith(tend);
+		expect(tend.callerMails()).toEqual([]);
+		await tend.reports.secondPass("sess-2", { pr: 1, head: PREPARED_HEAD, land: true, summary: "kept the guard; fixed the unit test" });
+		tend.worker("sess-2", "resting");
+		await tend.tick();
+		await tend.tick();
+		expect(pushed(tend)).toHaveLength(1);
+		const mails = tend.callerMails();
+		expect(mails).toHaveLength(1);
+		expect(mails[0]!.body).toContain("kept the guard; fixed the unit test");
+	});
+
+	test("an agent's Fix round mails it when the second pass asks a question", async () => {
+		const tend = await standing([red(1)]);
+		await tend.press.fix(1, WORDS, "agent", wordsVerdict("sandy-bear", QUOTE));
+		await commitWith(tend);
+		tend.drawAsk("sess-2");
+		await tend.reports.question("sess-2", { pr: 1, question: "the guard and the test disagree; which wins?" });
+		tend.worker("sess-2", "resting");
+		await tend.tick();
+		const mails = tend.callerMails();
+		expect(mails).toHaveLength(1);
+		expect(mails[0]!.body).toContain("asks a question");
+		expect(mails[0]!.body).toContain("which wins?");
+	});
+
+	test("two Fix rounds from the same caller on the same fixer each get their mail", async () => {
+		const tend = await standing([red(1)]);
+		await tend.press.fix(1, WORDS, "agent", wordsVerdict("sandy-bear", QUOTE));
+		await tend.tick();
+		await tend.reports.fix("sess-1", { pr: 1, verdict: "fixed", head: PREPARED_HEAD, summary: "round one" });
+		tend.github(1, { head: PREPARED_HEAD, ci: "green", failingChecks: [] });
+		await tend.tick();
+		await tend.tick();
+		await tend.press.fix(1, "and tidy the guard", "agent", wordsVerdict("sandy-bear", QUOTE));
+		await tend.tick();
+		await tend.reports.fix("sess-1", { pr: 1, verdict: "fixed", head: TAKEN_OVER, summary: "round two" });
+		await tend.tick();
+		await tend.tick();
+		expect(tend.callerMails().map((mail) => mail.body)).toEqual([expect.stringContaining("round one"), expect.stringContaining("round two")]);
+	});
+
+	test("an agent's Fix on a PR already owing a second pass hears back how it ended", async () => {
+		const tend = await committedThenPassed();
+		for (let attempt = 1; attempt <= 4; attempt += 1) {
+			tend.worker("sess-2", "failed", { category: "crash", message: "the program exited", retryable: true });
+			await tend.tick();
+		}
+		await tend.tick();
+		tend.wait(1);
+		await tend.press.fix(1, WORDS, "agent", wordsVerdict("sandy-bear", QUOTE));
+		await tend.tick();
+		const latest = started(tend).at(-1)!;
+		await tend.reports.secondPass(latest.session, { pr: 1, head: PREPARED_HEAD, land: true, summary: "pushed after the retry" });
+		tend.worker(latest.session, "resting");
+		await tend.tick();
+		await tend.tick();
+		expect(tend.callerMails().map((mail) => mail.body)).toEqual([expect.stringContaining("pushed after the retry")]);
+	});
+
+	test("a bot-round pause does not hold an owed second pass: it still pushes, and no new first-line round starts", async () => {
+		const codex = (id: string) => ({ id, lastId: `${id}-c`, by: "chatgpt-codex-connector", isBot: true, severity: "P2" as const, path: "src/guard.ts", line: 12, words: `Guard ${id}` });
+		const tend = await standing([{ number: 1, author: ME, ci: "green", reviewBot: "reviewedHead", threads: [codex("f1")] }]);
+		await tend.tick();
+		await tend.reports.committed("sess-1", { pr: 1 });
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		await tend.tick();
+		tend.writeBotRounds({ 1: { ...NO_KEPT_BOT_ROUNDS, paused: true } });
+		await tend.reboot();
+		expect(tend.store().read().subjects.find((pr) => pr.gh.number === 1)?.botRounds.isPaused).toBe(true);
+		await tend.reports.secondPass("sess-2", { pr: 1, head: PREPARED_HEAD, land: true });
+		tend.worker("sess-2", "resting");
+		await tend.tick();
+		expect(pushed(tend)).toHaveLength(1);
+		const firstLine = spokenTo(tend, "sess-1").length;
+		tend.github(1, { head: PREPARED_HEAD, threads: [codex("f2")] });
+		await tend.tick();
+		await tend.tick();
+		expect(spokenTo(tend, "sess-1")).toHaveLength(firstLine);
+		expect(started(tend)).toHaveLength(2);
 	});
 });
