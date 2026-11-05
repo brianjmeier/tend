@@ -27,7 +27,7 @@ fn setting(id: &str) -> SettingId {
 fn garden(batch: usize) -> Garden {
     let filer = fixture::scarf("filer", &["tickets.file"], Vec::new());
     let garden = Garden::new(
-        vec![plan::toolset(), tickets::toolset()],
+        vec![plan::toolset(), tickets::toolset(), pr::toolset(), tool_hours::toolset(), unblock::toolset()],
         vec![scarf_plan::scarf(), fixture::scarf("builder", &["plan.claim", "plan.settle"], Vec::new()), filer],
     );
     garden.choose(setting("linear.token"), json!("lin_key"));
@@ -49,7 +49,11 @@ fn cell(ticket: &str, step: &str) -> CellRef {
 }
 
 fn tick(garden: &Garden, cx: &Cx) -> Vec<Outcome> {
-    block_on(garden.emit(cx, Event::Tick { at: tend_sdk::world::Clock::wall(&garden.world().clock) })).into_iter().map(|(_, outcome)| outcome).collect()
+    block_on(garden.emit(cx, Event::Tick { at: tend_sdk::world::Clock::wall(&garden.world().clock) }))
+        .into_iter()
+        .filter(|(rule, _)| rule.as_str().starts_with("plan."))
+        .map(|(_, outcome)| outcome)
+        .collect()
 }
 
 /// A builder session on the roster, so mail reaches it.

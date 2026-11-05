@@ -5747,22 +5747,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "scarf-lander"
-version = "0.0.0"
-dependencies = [
- "futures",
- "github",
- "pr",
- "push",
- "serde",
- "serde_json",
- "tend-sdk",
- "tool-hours",
- "tracing",
- "unblock",
-]
-
-[[package]]
 name = "scarf-pantry"
 version = "0.0.0"
 dependencies = [
@@ -5778,12 +5762,18 @@ name = "scarf-plan"
 version = "0.0.0"
 dependencies = [
  "futures",
+ "github",
  "jiff",
  "plan",
+ "pr",
+ "push",
  "serde",
  "serde_json",
  "tend-sdk",
  "tickets",
+ "tool-hours",
+ "tracing",
+ "unblock",
 ]
 
 [[package]]
@@ -6751,7 +6741,6 @@ dependencies = [
  "scarf-fixer",
  "scarf-github",
  "scarf-home",
- "scarf-lander",
  "scarf-pantry",
  "scarf-plan",
  "scarf-reviewer",

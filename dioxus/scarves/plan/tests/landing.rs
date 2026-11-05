@@ -140,10 +140,10 @@ fn garden() -> (Garden, SessionId) {
     let fixing = ["pr.view", "pr.logs", "pr.reply", "pr.progress", "pr.report_fix", "push"];
     let (builder, fixer) = (fixture::scarf("builder", &fixing, Vec::new()), fixture::scarf("fixer", &fixing, Vec::new()));
     let reviewer = fixture::scarf("reviewer", &["pr.view", "pr.diff", "pr.logs", "pr.owes", "pr.gates", "pr.report_review"], Vec::new());
-    let toolsets = vec![pr::toolset(), push::toolset(), tool_hours::toolset(), unblock::toolset()];
+    let toolsets = vec![pr::toolset(), push::toolset(), tool_hours::toolset(), unblock::toolset(), plan::toolset(), tickets::toolset()];
     let garden = Garden::new(
         toolsets,
-        vec![scarf_lander::scarf(), builder, fixer, reviewer, fixture::scarf("home", &["pr.place", "pr.merge_rules", "pr.edit", "pr.set_gate"], Vec::new())],
+        vec![scarf_plan::scarf(), builder, fixer, reviewer, fixture::scarf("home", &["pr.place", "pr.merge_rules", "pr.edit", "pr.set_gate"], Vec::new())],
     );
     garden.choose(SettingId::from_static("github.token"), json!("t0ken"));
     garden.choose(SettingId::from_static("github.repositories"), json!(["o/r"]));
@@ -155,11 +155,11 @@ fn garden() -> (Garden, SessionId) {
 }
 
 fn lander(garden: &Garden) -> Cx {
-    garden.wear_as(&ScarfId::from_static("lander"), Hand::Tend).unwrap()
+    garden.wear_as(&ScarfId::from_static("plan"), Hand::Tend).unwrap()
 }
 
 fn emit(garden: &Garden, event: Event) -> Vec<Outcome> {
-    block_on(garden.emit(&lander(garden), event)).into_iter().map(|(_, outcome)| outcome).collect()
+    block_on(garden.emit(&lander(garden), event)).into_iter().filter(|(rule, _)| rule.as_str().starts_with("lander.")).map(|(_, outcome)| outcome).collect()
 }
 
 fn tick(garden: &Garden) -> Vec<Outcome> {
@@ -279,7 +279,7 @@ fn the_lander_takes_no_lease_on_a_pr_it_hands_on() {
     let cx = lander(&garden);
     let kept = cx.store().keys();
     assert!(kept.iter().all(|key| !key.contains("lease") && !key.contains("lock")), "{kept:?}");
-    let scarf = scarf_lander::scarf();
+    let scarf = scarf_plan::scarf();
     assert!(scarf.tools.iter().all(|tool| tool.as_str() != "pr.claim"));
 }
 
@@ -292,7 +292,7 @@ fn a_revise_asked_by_mail_or_press_moves_nothing() {
     assert_eq!(emit(&garden, Event::Mail { from: Hand::Person, body: "revise o/r#7".to_owned() }), Vec::<Outcome>::new());
     assert!(matches!(emit(&garden, pressed)[..], [Outcome::Failed(_)]));
     assert!(handed(&garden).is_empty());
-    assert!(scarf_lander::scarf().tools.iter().all(|tool| !tool.as_str().contains("revise")));
+    assert!(scarf_plan::scarf().tools.iter().all(|tool| !tool.as_str().contains("revise")));
 }
 
 // traces: S6 not "the lead"
@@ -611,7 +611,7 @@ fn once_its_pr_merges_the_lander_ends_the_resting_holders_it_handed_it_to_that_h
     let reviewer = garden.bind(HERE, REVIEWER, ScarfId::from_static("reviewer"));
     rostered(&garden, &fixer, "fixer", WorkState::Idle);
     rostered(&garden, &reviewer, "reviewer", WorkState::Working { verb: "reading".to_owned() });
-    let lander = garden.wear_as(&ScarfId::from_static("lander"), Hand::Tendy(tend_sdk::TendyId::parse("t-lander").unwrap())).unwrap();
+    let lander = garden.wear_as(&ScarfId::from_static("plan"), Hand::Tendy(tend_sdk::TendyId::parse("t-lander").unwrap())).unwrap();
     let tick = |prs: &[Option<Pr>]| {
         github_shows(&garden, prs);
         let at = garden.world().clock.wall();

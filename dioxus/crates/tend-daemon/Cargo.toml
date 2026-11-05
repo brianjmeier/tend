@@ -18,7 +18,6 @@ scarf-builder.workspace = true
 scarf-fixer.workspace = true
 scarf-github.workspace = true
 scarf-home.workspace = true
-scarf-lander.workspace = true
 scarf-pantry.workspace = true
 scarf-plan.workspace = true
 scarf-reviewer.workspace = true

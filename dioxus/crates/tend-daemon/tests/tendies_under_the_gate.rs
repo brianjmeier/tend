@@ -91,8 +91,10 @@ impl Bed {
         }
     }
 
+    /// The code Tendies the test started, beside each garden's own of its rules.
     async fn tendies(&self) -> Vec<CodeTendy> {
-        self.person.call::<TendiesList>(&NoInput {}).await.unwrap()
+        let listed = self.person.call::<TendiesList>(&NoInput {}).await.unwrap();
+        listed.into_iter().filter(|tendy| tendy.scarf.as_str() != "no-rules").collect()
     }
 }
 

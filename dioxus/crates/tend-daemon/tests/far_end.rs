@@ -432,7 +432,8 @@ async fn home_refuses_a_start_on_the_devbox_in_a_garden_it_does_not_hold_before_
 
     assert!(spawned.is_err_and(|error| error.to_string().contains("nowhere")), "the spawn went on past Home");
     assert!(started.is_err_and(|error| error.to_string().contains("nowhere")), "the Tendy's start went on past Home");
-    assert_eq!(there, json!([]), "the devbox started a Tendy in a garden Home holds no record of");
+    let in_nowhere: Vec<&serde_json::Value> = there.as_array().into_iter().flatten().filter(|tendy| tendy["garden"] == "nowhere").collect();
+    assert!(in_nowhere.is_empty(), "the devbox started a Tendy in a garden Home holds no record of: {there}");
 }
 
 // traces: D16 test "other session verbs on a linked machine's session run on that machine"

@@ -20,7 +20,10 @@ fn setting(id: &str) -> SettingId {
 /// A garden wearing the plan scarf, with a builder scarf, the steps spec then build, and the build
 /// column on Auto when `auto`.
 fn garden(auto: bool) -> Garden {
-    let garden = Garden::new(vec![plan::toolset(), tickets::toolset()], vec![scarf_plan::scarf(), fixture::scarf("builder", &[], Vec::new())]);
+    let garden = Garden::new(
+        vec![plan::toolset(), tickets::toolset(), pr::toolset(), tool_hours::toolset(), unblock::toolset()],
+        vec![scarf_plan::scarf(), fixture::scarf("builder", &[], Vec::new())],
+    );
     garden.choose(setting("linear.token"), json!("lin_key"));
     garden.choose(setting("plan.team"), json!("THE"));
     garden.choose(setting("plan.steps"), json!(["spec", "build", "review"]));
@@ -45,7 +48,7 @@ fn done(session: SessionId) -> Event {
 }
 
 fn outcomes(garden: &Garden, cx: &Cx, event: Event) -> Vec<Outcome> {
-    block_on(garden.emit(cx, event)).into_iter().map(|(_, outcome)| outcome).collect()
+    block_on(garden.emit(cx, event)).into_iter().filter(|(rule, _)| rule.as_str().starts_with("plan.")).map(|(_, outcome)| outcome).collect()
 }
 
 #[test]

@@ -122,7 +122,13 @@ impl Served for Forwarded {
                 GardensList::NAME => {
                     run::<GardensList, _>(r.input, |_| async move { Ok(crate::catalog::listed(&runtime, &settings, &templates, gardens?.list())) }).await
                 }
-                GardensCreate::NAME => run::<GardensCreate, _>(r.input, |new| async move { crate::reads::done(gardens?.create(new).await) }).await,
+                GardensCreate::NAME => {
+                    run::<GardensCreate, _>(
+                        r.input,
+                        |new| async move { crate::catalog::create(&*gardens?, &tendies, &machine, new).await.map(|(done, _)| done) },
+                    )
+                    .await
+                }
                 GardensKeepOpen::NAME => run::<GardensKeepOpen, _>(r.input, |of| async move { crate::reads::done(gardens?.keep_open(&of.garden).await) }).await,
                 GardensEnd::NAME => {
                     run::<GardensEnd, _>(r.input, |ending| async move {

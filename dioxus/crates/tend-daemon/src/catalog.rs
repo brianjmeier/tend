@@ -11,6 +11,8 @@ use tend_sdk::wire::{
 use tend_sdk::{Caller, Done, Hand, Refusal, RefusalKind, Scarf, ScarfId, SettingDecl, SettingId, Toolset, ToolsetId};
 use tend_settings::{Scope, Settings};
 use tend_templates::Templates;
+use tend_tendies::Tendies;
+use tend_world::MachineId;
 
 /// Every compiled toolset; proxied sign-ins are held in memory until the composition root hands
 /// the machine's store (`tracer::proxied_secrets`).
@@ -50,7 +52,7 @@ pub fn scarves() -> Vec<Scarf> {
         scarf_fixer::scarf(),
         scarf_github::scarf(),
         scarf_home::scarf(),
-        scarf_lander::scarf(),
+        scarf_plan::no_rules(),
         scarf_pantry::scarf(),
         scarf_plan::scarf(),
         scarf_reviewer::scarf(),
@@ -68,7 +70,47 @@ pub fn scarves() -> Vec<Scarf> {
 /// standing code Tendies', Upkeep's and the Safety reviewer's, which the gate starts by itself in any
 /// garden, are no garden's to pick.
 pub(crate) fn pickable(scarf: &ScarfId) -> bool {
-    ["builder", "fixer", "lander", "plan", "reviewer", "scout", "spec-writer"].contains(&scarf.as_str())
+    ["builder", "fixer", "plan", "reviewer", "scout", "spec-writer"].contains(&scarf.as_str())
+}
+
+/// A garden's one code scarf: its rules (`plan`, which plans and lands) when it picks them, else the
+/// empty one (Brian, 2026-11-05: "1a").
+fn rules_of(picks: &[ScarfId]) -> ScarfId {
+    match picks.iter().any(|scarf| scarf.as_str() == "plan") {
+        true => ScarfId::from_static("plan"),
+        false => ScarfId::from_static("no-rules"),
+    }
+}
+
+/// Starts `garden`'s code Tendy of its rules, standing in the garden it tends, when no code Tendy
+/// stands there yet: Home's and Upkeep's are their own, and one the person stopped stays stopped.
+/// The garden's end ends it (`end_garden`).
+pub(crate) async fn tend(tendies: &Tendies, gardens: &Gardens, garden: &GardenId, here: &MachineId) -> Result<(), Refusal> {
+    if *garden == tend_gardens::HOME || tendies.list().iter().any(|tendy| tendy.garden == *garden) {
+        return Ok(());
+    }
+    tendies.start(&rules_of(&gardens.picks(garden)?), garden, here).await.map(drop)
+}
+
+/// Starts the code Tendy of every garden here that has none yet, as the daemon comes up.
+pub(crate) async fn tend_every(tendies: &Tendies, gardens: &Gardens, here: &MachineId) {
+    for garden in gardens.list() {
+        if let Err(refusal) = tend(tendies, gardens, &garden.id, here).await {
+            tracing::warn!(garden = garden.id.as_str(), why = refusal.why, "a garden's code Tendy did not start");
+        }
+    }
+}
+
+/// Makes `new` and starts its code Tendy; answers what the making answered, and the garden made.
+pub(crate) async fn create(gardens: &Gardens, tendies: &Tendies, here: &MachineId, new: tend_gardens::NewGarden) -> Result<(Done, GardenId), Refusal> {
+    let done = crate::reads::done(gardens.create(new).await)?;
+    let garden: GardenId = done
+        .fields()
+        .get("garden")
+        .and_then(|id| id.as_str()?.parse().ok())
+        .ok_or_else(|| Refusal { kind: RefusalKind::Unreachable, why: "the garden was made under no id".to_owned() })?;
+    tend(tendies, gardens, &garden, here).await?;
+    Ok((done, garden))
 }
 
 /// A setting that picks reviewing or Yolo.
@@ -91,17 +133,19 @@ pub(crate) fn new_garden_settings() -> Toolset {
 
 /// The person's New garden: a template that does not exist makes no garden; then the garden, and
 /// what they chose for it. Reviewing until the setting lands, so a write that fails leaves it judged.
-pub(crate) async fn start_garden(gardens: &Gardens, settings: &Settings, templates: &Templates, input: GardenStart) -> Result<Done, Refusal> {
+pub(crate) async fn start_garden(
+    gardens: &Gardens,
+    tendies: &Tendies,
+    here: &MachineId,
+    settings: &Settings,
+    templates: &Templates,
+    input: GardenStart,
+) -> Result<Done, Refusal> {
     let GardenStart { new, safety, template } = input;
     if !templates.list().iter().any(|known| known.id == template) {
         return Err(Refusal { kind: RefusalKind::Unknown { closest: Vec::new() }, why: format!("no template is called {template}") });
     }
-    let done = crate::reads::done(gardens.create(new).await)?;
-    let garden: GardenId = done
-        .fields()
-        .get("garden")
-        .and_then(|id| id.as_str()?.parse().ok())
-        .ok_or_else(|| Refusal { kind: RefusalKind::Unreachable, why: "the garden was made under no id".to_owned() })?;
+    let (done, garden) = create(gardens, tendies, here, new).await?;
     if !safety.is_reviewing() {
         crate::reads::done(settings.write(Scope::Garden(garden.clone()), &SAFETY, &[], json!(safety)).await)?;
     }
@@ -112,7 +156,14 @@ pub(crate) async fn start_garden(gardens: &Gardens, settings: &Settings, templat
 /// The person's "Create it": a suggestion whose template has gone makes no garden; then the garden,
 /// on the suggestion's own template and its own scarves, Yolo when the garden it was made inside is,
 /// else as the person's new-garden defaults say. Reviewing until the setting lands.
-pub(crate) async fn accept_suggestion(gardens: &Gardens, settings: &Settings, templates: &Templates, garden: &GardenId) -> Result<Done, Refusal> {
+pub(crate) async fn accept_suggestion(
+    gardens: &Gardens,
+    tendies: &Tendies,
+    here: &MachineId,
+    settings: &Settings,
+    templates: &Templates,
+    garden: &GardenId,
+) -> Result<Done, Refusal> {
     let named = gardens.suggestions().into_iter().find(|waiting| waiting.garden == *garden).map(|waiting| waiting.template);
     if let Some(template) = named.filter(|template| !templates.list().iter().any(|known| known.id == *template)) {
         return Err(Refusal { kind: RefusalKind::Unknown { closest: Vec::new() }, why: format!("{garden} would open on {template}, which is gone") });
@@ -126,6 +177,7 @@ pub(crate) async fn accept_suggestion(gardens: &Gardens, settings: &Settings, te
         crate::reads::done(settings.write(Scope::Garden(made.clone()), &SAFETY, &[], json!(safety)).await)?;
     }
     crate::reads::done(templates.name(&made, &template).await)?;
+    tend(tendies, gardens, &made, here).await?;
     Ok(Done::new("garden", made.as_str()))
 }
 
@@ -305,7 +357,7 @@ mod tests {
             assert!(registry.input(&ToolId::parse(tool).unwrap()).is_some(), "{tool} is not in the registry");
         }
         for scarf in
-            ["builder", "fixer", "github", "home", "lander", "pantry", "plan", "reviewer", "safety-reviewer", "scout", "spec-writer", "tunnels", "upkeep"]
+            ["builder", "fixer", "github", "home", "no-rules", "pantry", "plan", "reviewer", "safety-reviewer", "scout", "spec-writer", "tunnels", "upkeep"]
         {
             assert!(ScarfBook::scarf(&registry, &ScarfId::parse(scarf).unwrap()).is_some(), "the {scarf} scarf is not in the registry");
         }
@@ -323,10 +375,10 @@ mod tests {
     #[test]
     fn new_garden_lists_only_scarves_compiled_in_and_a_fresh_install_starts_from_those_it_lists() {
         let compiled: Vec<ScarfId> = scarves().into_iter().map(|scarf| scarf.id).collect();
-        for pick in ["builder", "fixer", "lander", "plan", "reviewer", "scout", "spec-writer"].map(ScarfId::from_static) {
+        for pick in ["builder", "fixer", "plan", "reviewer", "scout", "spec-writer"].map(ScarfId::from_static) {
             assert!(pickable(&pick) && compiled.contains(&pick), "{pick}");
         }
-        for never in ["home", "safety-reviewer", "safety-gate", "tracer", "pantry"].map(ScarfId::from_static) {
+        for never in ["home", "safety-reviewer", "safety-gate", "tracer", "pantry", "no-rules"].map(ScarfId::from_static) {
             assert!(!pickable(&never), "{never} is no garden's to pick");
         }
         assert!(errands().iter().all(pickable), "a fresh install's defaults are all listed");

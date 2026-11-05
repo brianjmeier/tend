@@ -665,6 +665,9 @@ impl Phases for Booting {
             if let Some(composed) = composed {
                 lock(&self.tasks).push(tokio::spawn(composed.diagnostics.clone().watch()));
                 let monitors = composed.monitors.revive().await;
+                if let Ok(gardens) = &composed.gardens {
+                    catalog::tend_every(&composed.tendies, gardens, &composed.here).await;
+                }
                 tracing::info!(monitors, "released");
                 for ask in composed.asks.here() {
                     if let tend_sdk::Asker::Tendy(tendy) = &ask.from {
@@ -1127,10 +1130,9 @@ fn server(app: &str, served: &Served) -> Server {
     );
     served.handle::<next::TemplatesList, _, _>(&mut server, |c, _| async move { Ok(c.templates.list()) });
     served.handle::<next::TemplatesWrite, _, _>(&mut server, |c, input| async move { reads::done(c.templates.write(input.template, Hand::Person).await) });
-    served.handle::<next::GardensStart, _, _>(
-        &mut server,
-        |c, input| async move { catalog::start_garden(gardens_of(&c)?, &c.settings, &c.templates, input).await },
-    );
+    served.handle::<next::GardensStart, _, _>(&mut server, |c, input| async move {
+        catalog::start_garden(gardens_of(&c)?, &c.tendies, &c.here, &c.settings, &c.templates, input).await
+    });
     served.handle::<next::GardensList, _, _>(&mut server, |c, _| async move {
         let here = catalog::listed(&c.tools.runtime, &c.settings, &c.templates, gardens_of(&c)?.list());
         let here = here.into_iter().map(|garden| next::Garden { machine: c.here.to_string(), ..garden });
@@ -1139,7 +1141,7 @@ fn server(app: &str, served: &Served) -> Server {
     });
     served.handle::<next::GardensCreateOn, _, _>(&mut server, |c, input| async move {
         if input.machine == c.here.as_str() {
-            return reads::done(gardens_of(&c)?.create(input.new).await);
+            return catalog::create(gardens_of(&c)?, &c.tendies, &c.here, input.new).await.map(|(done, _)| done);
         }
         let link = MachineId::parse(&input.machine).ok().and_then(|machine| c.links.borrow().get(&machine).cloned().map(|link| (machine, link)));
         let Some((machine, link)) = link else {
@@ -1149,7 +1151,9 @@ fn server(app: &str, served: &Served) -> Server {
         c.joined.read_gardens(&machine, &link).await;
         Ok(made)
     });
-    served.handle::<next::GardensCreate, _, _>(&mut server, |c, input| async move { reads::done(gardens_of(&c)?.create(input).await) });
+    served.handle::<next::GardensCreate, _, _>(&mut server, |c, input| async move {
+        catalog::create(gardens_of(&c)?, &c.tendies, &c.here, input).await.map(|(done, _)| done)
+    });
     served.handle::<next::GardensEnd, _, _>(&mut server, |c, input| async move {
         if let Some((machine, link)) = far_garden(&c, &input.garden)? {
             let ended = lookup::forward::<next::GardensEnd>(&link, &Hand::Person, machine.as_str(), input).await?;
@@ -1168,7 +1172,7 @@ fn server(app: &str, served: &Served) -> Server {
     });
     served.handle::<next::GardensSuggestions, _, _>(&mut server, |c, _| async move { Ok(gardens_of(&c)?.suggestions()) });
     served.handle::<next::GardensAccept, _, _>(&mut server, |c, input| async move {
-        catalog::accept_suggestion(gardens_of(&c)?, &c.settings, &c.templates, &input.garden).await
+        catalog::accept_suggestion(gardens_of(&c)?, &c.tendies, &c.here, &c.settings, &c.templates, &input.garden).await
     });
     served.handle::<next::GardensSafety, _, _>(&mut server, |c, input| async move {
         if let Some((machine, link)) = far_garden(&c, &input.garden)? {
@@ -3317,7 +3321,8 @@ mod tests {
         assert_eq!(refused_as(&elsewhere), Some(&RefusalKind::Unreachable), "a Tendy started on a machine this one does not link to: {elsewhere:?}");
         assert_eq!(refused_as(&worn), Some(&RefusalKind::Invalid), "a scarf agents wear started as a code Tendy: {worn:?}");
         assert!(matches!(stopped, Answer::Done(_)), "{stopped:?}");
-        assert!(matches!(listed.as_slice(), [one] if one.id == tendy && matches!(one.state, next::TendyState::Stopped { .. })), "{listed:?}");
+        let in_home: Vec<&next::CodeTendy> = listed.iter().filter(|listed| listed.garden == tend_gardens::HOME).collect();
+        assert!(matches!(in_home.as_slice(), [one] if one.id == tendy && matches!(one.state, next::TendyState::Stopped { .. })), "{listed:?}");
         drop(daemon);
     }
 

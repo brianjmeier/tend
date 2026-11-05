@@ -13,7 +13,7 @@ use tend_sdk::testing::{Garden, fixture};
 use tend_sdk::world::{Bytes, Clock, HttpResponse, Method};
 use tend_sdk::{Cx, Event, EventKind, GardenId, Hand, MachineId, Outcome, RoleName, RosterEntry, RuleId, ScarfId, SessionId, SettingId, TendyId, WorkState};
 
-const LANDER: ScarfId = ScarfId::from_static("lander");
+const LANDER: ScarfId = ScarfId::from_static("plan");
 const GRAPHQL: &str = "https://api.github.com/graphql";
 
 fn setting(name: &str) -> SettingId {
@@ -67,10 +67,10 @@ fn placed_here(garden: &Garden) {
 }
 
 fn garden() -> Garden {
-    let toolsets = vec![pr::toolset(), tool_hours::toolset(), unblock::toolset()];
+    let toolsets = vec![pr::toolset(), tool_hours::toolset(), unblock::toolset(), plan::toolset(), tickets::toolset()];
     let picks: Vec<&str> = pr::VERBS.into_iter().chain(["push"]).collect();
     let receivers = ["reviewer", "fixer"].map(|role| fixture::scarf(role, &picks, Vec::new()));
-    Garden::new(toolsets, [vec![scarf_lander::scarf()], receivers.to_vec()].concat())
+    Garden::new(toolsets, [vec![scarf_plan::scarf()], receivers.to_vec()].concat())
 }
 
 /// The Lander as D24 runs it, as Tendy `lander`.
@@ -80,7 +80,7 @@ fn tendy(garden: &Garden) -> Cx {
 
 fn tick(garden: &Garden, cx: &Cx) -> Vec<(RuleId, Outcome)> {
     let at = garden.world().clock.wall();
-    block_on(garden.emit(cx, Event::Tick { at }))
+    block_on(garden.emit(cx, Event::Tick { at })).into_iter().filter(|(rule, _)| rule.as_str().starts_with("lander.")).collect()
 }
 
 fn unsettled(outcomes: &[(RuleId, Outcome)]) -> Vec<String> {
@@ -89,7 +89,7 @@ fn unsettled(outcomes: &[(RuleId, Outcome)]) -> Vec<String> {
 
 #[test]
 fn edge_lander_is_a_code_tendy_scarf_d24_ticks_and_hands_session_changes() {
-    let scarf = scarf_lander::scarf();
+    let scarf = scarf_plan::scarf();
 
     assert_eq!(scarf.id, LANDER);
     assert!(scarf.code_only, "D24 runs the Lander's rules; D11 never launches a program for it");
@@ -126,7 +126,11 @@ fn edge_lander_a_change_of_a_session_the_lander_gave_nothing_settles_whatever_it
 
     let outcomes: Vec<(RuleId, Outcome)> = states
         .into_iter()
-        .flat_map(|state| block_on(garden.emit(&lander, Event::SessionChanged { session: SessionId::from_static("s-other"), state })))
+        .flat_map(|state| {
+            block_on(garden.emit(&lander, Event::SessionChanged { session: SessionId::from_static("s-other"), state }))
+                .into_iter()
+                .filter(|(rule, _)| rule.as_str().starts_with("lander."))
+        })
         .collect();
 
     assert_eq!(unsettled(&outcomes), Vec::<String>::new(), "D24 hands the Lander every change on the roster; one it holds nothing for is not a failure");
@@ -146,7 +150,8 @@ fn edge_lander_hands_a_prs_self_review_once_by_its_own_hand_across_d24s_restart(
 
     let first = tick(&garden, &tendy(&garden));
     let restarted = tendy(&garden);
-    let on_start = block_on(garden.emit(&restarted, Event::Started));
+    let on_start: Vec<(RuleId, Outcome)> =
+        block_on(garden.emit(&restarted, Event::Started)).into_iter().filter(|(rule, _)| rule.as_str().starts_with("lander.")).collect();
     github_lists_an_unreviewed_pr(&garden);
     let second = tick(&garden, &restarted);
 
@@ -161,8 +166,8 @@ fn edge_lander_hands_a_prs_self_review_once_by_its_own_hand_across_d24s_restart(
 fn edge_lander_a_self_review_its_receiver_refused_is_handed_again_on_d24s_next_tick() {
     let picks: Vec<&str> = pr::VERBS.into_iter().chain(["push"]).collect();
     let garden = Garden::new(
-        vec![pr::toolset(), tool_hours::toolset(), unblock::toolset()],
-        vec![scarf_lander::scarf(), fixture::scarf("reviewer", &picks, Vec::new()), fixture::scarf("reads-nothing", &[], Vec::new())],
+        vec![pr::toolset(), tool_hours::toolset(), unblock::toolset(), plan::toolset(), tickets::toolset()],
+        vec![scarf_plan::scarf(), fixture::scarf("reviewer", &picks, Vec::new()), fixture::scarf("reads-nothing", &[], Vec::new())],
     );
     garden.choose(setting("github.token"), json!("t0ken"));
     garden.choose(setting("github.repositories"), json!(["o/r"]));

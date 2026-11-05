@@ -70,7 +70,8 @@ fn github_shows_a_ready_pr(world: &FakeWorld) {
 
 fn garden() -> Garden {
     let home = fixture::scarf("home", &["pr.place"], Vec::new());
-    let garden = Garden::new(vec![tool_hours::toolset(), pr::toolset(), unblock::toolset()], vec![scarf_lander::scarf(), home]);
+    let garden =
+        Garden::new(vec![tool_hours::toolset(), pr::toolset(), unblock::toolset(), plan::toolset(), tickets::toolset()], vec![scarf_plan::scarf(), home]);
     garden.choose(SettingId::from_static("github.token"), json!("t0ken"));
     garden.choose(SettingId::from_static("github.repositories"), json!(["o/r"]));
     let home = garden.wear(&ScarfId::from_static("home")).unwrap_or_else(|refusal| panic!("{refusal:?}"));
@@ -79,12 +80,12 @@ fn garden() -> Garden {
 }
 
 fn lander(garden: &Garden) -> Cx {
-    garden.wear(&scarf_lander::scarf().id).unwrap_or_else(|refusal| panic!("{refusal:?}"))
+    garden.wear(&scarf_plan::scarf().id).unwrap_or_else(|refusal| panic!("{refusal:?}"))
 }
 
 fn tick(garden: &Garden, cx: &Cx) -> Vec<Outcome> {
     let at: At = garden.world().clock.wall();
-    block_on(garden.emit(cx, Event::Tick { at })).into_iter().map(|(_, outcome)| outcome).collect()
+    block_on(garden.emit(cx, Event::Tick { at })).into_iter().filter(|(rule, _)| rule.as_str().starts_with("lander.")).map(|(_, outcome)| outcome).collect()
 }
 
 fn merges(world: &FakeWorld) -> usize {
@@ -97,7 +98,7 @@ fn honolulu_weekdays_nine_to_six(garden: &Garden) {
 
 #[test]
 fn the_lander_picks_hours_now() {
-    assert!(scarf_lander::scarf().tools.contains(&ToolId::from_static("hours.now")));
+    assert!(scarf_plan::scarf().tools.contains(&ToolId::from_static("hours.now")));
 }
 
 #[test]

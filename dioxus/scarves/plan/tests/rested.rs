@@ -24,7 +24,7 @@ fn garden(open: usize) -> Garden {
         async move { Answer::Done(Done::new("prs", json!(prs))) }.boxed()
     });
     let garden = Garden::new(
-        vec![plan::toolset(), tickets::toolset(), fixture::toolset(vec![find])],
+        vec![plan::toolset(), tickets::toolset(), pr::toolset(), tool_hours::toolset(), unblock::toolset(), fixture::toolset(vec![find])],
         vec![scarf_plan::scarf(), fixture::scarf("builder", &[], Vec::new())],
     );
     garden.choose(SettingId::parse("plan.steps").unwrap(), json!(["spec", "build"]));

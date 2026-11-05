@@ -10,7 +10,7 @@
 //! it afresh. A tick that could not read a repository with PRs placed here fails, naming each. Once
 //! a PR it lands merges, it ends each resting session it handed that PR to that holds no other.
 //!
-//! A PR whose fixes only answered review bots for `lander.bot_rounds` rounds in a row is paused for
+//! A PR whose fixes only answered review bots for `plan.bot_rounds` rounds in a row is paused for
 //! bot findings (R-458): its next bot finding waits, under a Fix these press on the Lander's board,
 //! until the person presses it. The pause holds across head moves and rounds owed to people, CI or a
 //! conflict, which are still handed (R-473).
@@ -23,11 +23,11 @@ use pr::brief::{self, FIXER, REVIEWER, Round};
 use pr::{MergeHow, Owed, PrRef, Rulings, Standing};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use tend_sdk::wire::{ActionId, Control, Press, PressGlyph, RegionId, Stack, TemplateId, View, WorkState};
+use tend_sdk::wire::{ActionId, Control, Press, PressGlyph, RegionId, Stack, View, WorkState};
 use tend_sdk::world::CommitId;
 use tend_sdk::{
-    Answer, BoxFuture, Brief, Cx, Event, EventKind, Hand, Outcome, Refusal, RefusalKind, RoleName, Rule, RuleId, Scarf, ScarfId, SessionId, SettingDecl,
-    SettingId, ToolId, Work,
+    Answer, BoxFuture, Brief, Cx, Event, EventKind, Hand, Outcome, Refusal, RefusalKind, RoleName, Rule, RuleId, SessionId, SettingDecl, SettingId, ToolId,
+    Work,
 };
 use unblock::{Cleared, Holder, ItemId, Rung, StuckReason, WorkRef};
 
@@ -37,7 +37,7 @@ const RESTACKED: &str = "restacked:";
 const BOT_ROUNDS: &str = "bot-rounds:";
 /// The PRs each session was handed by this Lander, by session: `handed:<session>`.
 const HANDED: &str = "handed:";
-const BOT_ROUND_LIMIT: SettingId = SettingId::from_static("lander.bot_rounds");
+const BOT_ROUND_LIMIT: SettingId = SettingId::from_static("plan.bot_rounds");
 const FIX_THESE: ActionId = ActionId::from_static("fix-these");
 const BUTTONS: RegionId = RegionId::from_static("buttons");
 
@@ -408,21 +408,14 @@ const TOOLS: [ToolId; 9] = [
     ToolId::from_static("unblock.clear"),
 ];
 
-pub fn scarf() -> Scarf {
-    Scarf {
-        id: ScarfId::from_static("lander"),
-        code_only: true,
-        tools: TOOLS.to_vec(),
-        rules: vec![Arc::new(LanderRule(Which::Land)), Arc::new(LanderRule(Which::Progress)), Arc::new(LanderRule(Which::FixThese))],
-        skills: Vec::new(),
-        settings: vec![SettingDecl {
-            id: BOT_ROUND_LIMIT,
-            label: "Fix rounds in a row that only answer review bots before the fixer waits for your Fix these".to_owned(),
-            default: json!(3),
-            control: Control::Json,
-        }],
-        secrets: Vec::new(),
-        template: TemplateId::from_static("code-tendy"),
-        helpers: Vec::new(),
-    }
+/// What landing adds to the garden's rules: its tools, its rules and its one setting.
+pub(crate) fn parts() -> (Vec<ToolId>, Vec<Arc<dyn Rule>>, SettingDecl) {
+    let rules: Vec<Arc<dyn Rule>> = vec![Arc::new(LanderRule(Which::Land)), Arc::new(LanderRule(Which::Progress)), Arc::new(LanderRule(Which::FixThese))];
+    let bot_rounds = SettingDecl {
+        id: BOT_ROUND_LIMIT,
+        label: "Fix rounds in a row that only answer review bots before the fixer waits for your Fix these".to_owned(),
+        default: json!(3),
+        control: Control::Json,
+    };
+    (TOOLS.to_vec(), rules, bot_rounds)
 }

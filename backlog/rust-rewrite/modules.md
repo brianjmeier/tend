@@ -730,7 +730,7 @@ pub mod record { pub struct Recorder; /* keep(Traffic::Sent | Traffic::Received)
 - Must keep: Every adapter's launch carries Tend's guidance where its model reads it (Pi through an appended system prompt file); `files.give` names its trigger: whenever you would point the person at a path on your machine, give the file instead (UPK-195).
 - Must keep: Recorded scenarios per program, shared by every program port: approval allow and deny, compaction, fork, resume, steer, stop mid-turn, subagent, question, auth failure, a tool list that changes mid-conversation. Each scenario keeps both directions of the program's traffic as recorded lanes; an accepted difference between programs is listed with its reason, and the recorder redacts on re-record.
 - Must keep: A port only translates its program's traffic into semantic events (turn opened, item opened and closed, text delta, usage, session reset); it never mints ids, orders, dedupes or tracks turn and item lifecycle. D5's one assembler does that for every program.
-- Must keep: Capabilities (fork, steer mode, who enforces approvals, a blocking hook) are reported by the code that implements them, the adapter's answer to the one program interface; no program declares abilities for a port to narrow to (Brian, 2026-11-05: "There are no abilities, just a general program interface and adapters."). Nothing sends a program a request its port did not advertise.
+- Must keep: Capabilities (fork, steer mode, who enforces approvals, a blocking hook) are reported by the code that implements them, the adapter's answer to the one program interface; no program declares abilities for a port to narrow to (Brian, 2026-11-05: "There are no abilities, just a general program interface and adapters."), and nothing sends a program a request its port did not advertise.
 - Must keep: The contract runs on the two routes its caller names, in a folder it makes through the world and removes after, so P1-P4 run it unchanged against a real install; it makes up no model, credential or folder.
 - Must keep: A launch and a switch carry the whole route (program, credential by name, model, effort), so a move that keeps the model on another credential is a switch (UPK-201, UPK-221).
 - Must keep: A model refusal says what its provider reported: a spent window by name with its reset, a spend limit, a rate limit with its reset, an overload, a server error, a signed-out credential or refused content; D6 marks and retries from it (UPK-202).
@@ -1454,7 +1454,6 @@ pub struct Runtime; impl Runtime { pub fn new(w: World, tools: ToolTable, rules:
 - Must keep: No call path skips the gate: every gated call goes admit, then gate, then tool, and the one exception is a setting the gate itself reads. A garden the person put on Yolo is answered by the gate at once, nothing judged and the rules' deny not applied (Brian, 2026-11-03: "yolo is yolo"); no call reaches a tool any other way, and no agent or tool can choose it.
 - Must keep: A read the checker allows after its call stopped waiting runs once and its answer is mailed, in Tend's voice, to the session that made it; its pending answer says so, so it is not made again. Late outcomes of one session wait for its other late reads, at most a minute, and go as one mail; a write keeps the gate's re-call (62ff6ecc9, UPK-330).
 - Must keep (main thread): Trusted station work (rule runs, loop passes, action closures) and heavy read producers run off the request thread and publish versioned snapshots; the request thread answers `boards.present`, `sessions.archived`, the tools listing, `requests.list` and transcript reads from those snapshots and never waits on a pass. Any request-thread hold over 50 ms is tallied by operation name and time in the daemon's diagnostics (R-360).
-- Test: The 50 ms budget gate carries over: each known request family and one rule pass on a fixture station, driven against a state of realistic size, holds the request thread at most 50 ms (median of a few runs, measured by the daemon's own hold accounting), and a fixture that adds a deliberate 100 ms hold fails, naming its family (R-360).
 - Test: The cancel table includes a call forwarded from another machine: the cancel crosses the link and the remote call's scope ends within the grace, as a local call's does (reports 182, 183).
 - Test: `automations_off_start_nothing` (C9; D3, D13, D24, R2): with Home's switch written down as off, a code Tendy whose tick would start a review starts nothing; written on, the held review starts once.
 - Must not migrate: KI-7 and KI-D: opt-in cancellation; KI-11: calls past the tool timeout; KI-3: empty success; a call path that skips admission or the gate; work a shutdown or blue-green handover cuts off logged as an error; each let-go is one warning that log groups never group or file (c1e708ec3, UPK-215)
@@ -1789,6 +1788,7 @@ pub struct Gardens; impl Gardens { pub fn create(&self, g: NewGarden) -> Answer;
 - Owner: K11 · reviewed by K7, K10, K12, K13
 - Adapters and fakes: Fixture gardens.
 - Ports: `lib/delegate-requests.ts:10`, `stations/workers/station.ts:829` (one-off Workers) · rows fix-errands, drop-new-station, dec-handoff, drop-requests-panel
+- Must keep: Each garden but Home runs one code Tendy of its rules, standing in the garden it tends: `plan` when the garden picks it, which plans and lands, else the empty `no-rules` (Brian, 2026-11-05: "1a"). R2 starts it as the garden is made, by any path, and at boot for a garden where no code Tendy stands; it ends with the garden, and one the person stopped stays stopped. The Lander is no pick of its own.
 - Must keep: A note stays on its garden's board, from a hand in it or in Home alone, and the same words only move its time.
 - Must keep: A start from a new-agent draft is finished once its first message is delivered; the answer carries the session whose board opens (bac3089d0, UPK-216).
 - Test: A hand-off whose resolved holder is gone (not archived) drops that holder from every binding naming it and resolves again, starting a new holder under the same role; an archived holder is revived; the answer says which (64ba05134).
@@ -2443,7 +2443,7 @@ pub fn toolset() -> Toolset;   // toolset ogidoc; tools ogidoc.start { name?, pl
 
 #### S2 `plan` · scarf · S · wave 2
 
-The plan rules a garden picks: hand-off starts the next step when the column's Auto is on; due-date asks only on projects the user leads. Its rules act on Tend's own: while Home's automations are off, D3 holds what they would start, hand off, mail or write out.
+The plan rules a garden picks: hand-off starts the next step when the column's Auto is on; due-date asks only on projects the user leads. It is the garden's one code scarf of rules, so it also carries S6's landing (`scarves/plan/src/lander.rs`), and `no_rules` is the empty one for a garden that picks no rules (Brian, 2026-11-05: "1a"). Its rules act on Tend's own: while Home's automations are off, D3 holds what they would start, hand off, mail or write out.
 
 ```rust
 pub fn scarf() -> Scarf;   // code-only; picks plan::*, tickets::rows, tickets::led, tickets::closed; rules: advance-on-hand-off, due-date-ask, carry-closed
@@ -2478,13 +2478,13 @@ pub fn scarf() -> Scarf;   // code-only; picks github::pulls, pr::claim, pr::pro
 
 #### S6 `lander` · scarf · M · wave 3
 
-The Lander, the code Tendy that wears a garden's PR rules: promotion, rebase, requeue, restoring dropped auto merge, the bot nudge, re-requests, review by rule, the review window, held approvals, and progress through the unblock ladder. Its rules act on Tend's own: while Home's automations are off, D3 holds what they would start, hand off, mail or write out.
+The Lander, the landing half of S2's one code scarf of a garden's rules since 9i (a) (`scarves/plan/src/lander.rs`, its rules `lander.*` and its setting `plan.bot_rounds`): promotion, rebase, requeue, restoring dropped auto merge, the bot nudge, re-requests, review by rule, the review window, held approvals, and progress through the unblock ladder. Its rules act on Tend's own: while Home's automations are off, D3 holds what they would start, hand off, mail or write out.
 
 ```rust
 pub fn scarf() -> Scarf;   // code-only; picks hours, github, pr (verbs, owes, gates), unblock, plan; rules: land, progress
 ```
 
-- `scarves/lander` · depends on C5, T1, T2, T3, T5, T6
+- `scarves/plan` (`lander`) · depends on C5, T1, T2, T3, T5, T6
 - Owner: K12 · reviewed by K7, K13
 - Adapters and fakes: Fake garden running the real tools over recorded GitHub fixtures; the rulings tested as a set.
 - Ports: `prs/lanes.ts`, `prs/rules.ts`, `prs/reviewer-rule.ts:29` · rows fix-pr-review (settings), dec-prs (Lander)
@@ -2496,7 +2496,7 @@ pub fn scarf() -> Scarf;   // code-only; picks hours, github, pr (verbs, owes, g
 - Test: A landable PR with a named gate open is put back to draft and not landed (39699bf6d).
 - Must keep: What a PR owes goes to its garden's Fixer: review findings, red CI and conflicts are handed to the Fixer role, never the Builder, whose self-review findings come from the Reviewer (`ports/prs.md` decision 7; Brian, 2026-11-03). Every round on a PR reaches the role's one holder, so a PR keeps one fixer and one reviewer across rounds (R-449).
 - Must keep: Once a PR it landed merges, the Lander ends the resting sessions it handed that PR to, when they hold no other PR it handed them (Brian, 2026-11-05: "ok"); one still working is left to finish, and a merge by any other hand ends nothing.
-- Must keep: A fixer pauses after `lander.bot_rounds` (3) fix rounds in a row that only answer review bots: the next bot finding waits under a Fix these press on the Lander's board, and the pause holds across head moves and rounds owed to people, CI or a conflict, which are still handed without the bots' findings, until the person presses Fix these (R-458, R-473).
+- Must keep: A fixer pauses after `plan.bot_rounds` (3) fix rounds in a row that only answer review bots: the next bot finding waits under a Fix these press on the Lander's board, and the pause holds across head moves and rounds owed to people, CI or a conflict, which are still handed without the bots' findings, until the person presses Fix these (R-458, R-473).
 - Test: Three fix rounds in a row that only answer review bots, then a fourth bot finding hands nothing and draws a Fix these press (R-458).
 - Test: The bot pause holds across a head move and a round owed to a person, which is still handed without the bots' findings (R-473).
 - Test: Only the person's Fix these press lifts the bot pause, and the waiting bot findings are handed on the next tick (R-458).

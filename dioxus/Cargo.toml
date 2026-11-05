@@ -78,7 +78,6 @@ scarf-builder = { path = "scarves/builder" }
 scarf-fixer = { path = "scarves/fixer" }
 scarf-github = { path = "scarves/github" }
 scarf-home = { path = "scarves/home" }
-scarf-lander = { path = "scarves/lander" }
 scarf-pantry = { path = "scarves/pantry" }
 scarf-plan = { path = "scarves/plan" }
 scarf-reviewer = { path = "scarves/reviewer" }

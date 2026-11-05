@@ -7,7 +7,11 @@
 //! carried to the ticket it was squashed into, its holder mailed once; one closed some other way
 //! tells its holder once to stop (R-479). A holder resting with work outside a PR is woken once,
 //! then the person is asked (R-450, `rested`).
+//!
+//! It is the garden's one code scarf of rules, so it also lands the garden's PRs (`lander`); a
+//! garden that picks no rules runs `no_rules`, the empty one (Brian, 2026-11-05: "1a").
 
+mod lander;
 mod rested;
 
 use std::collections::BTreeMap;
@@ -308,7 +312,25 @@ fn setting(id: SettingId, label: &str, default: Value, control: Control) -> Sett
     SettingDecl { id, label: label.to_owned(), default, control }
 }
 
+/// The scarf of a garden that picks no rules: a code Tendy that keeps the garden's board and does
+/// nothing on its own.
+pub fn no_rules() -> Scarf {
+    Scarf {
+        id: ScarfId::from_static("no-rules"),
+        code_only: true,
+        tools: Vec::new(),
+        rules: Vec::new(),
+        skills: Vec::new(),
+        settings: Vec::new(),
+        secrets: Vec::new(),
+        template: TemplateId::from_static("code-tendy"),
+        helpers: Vec::new(),
+    }
+}
+
+/// The garden's rules: its plan, and landing its PRs.
 pub fn scarf() -> Scarf {
+    let (landing, landing_rules, bot_rounds) = lander::parts();
     let tools = [
         "plan.start",
         "plan.rail",
@@ -325,15 +347,18 @@ pub fn scarf() -> Scarf {
     Scarf {
         id: ScarfId::from_static("plan"),
         code_only: true,
-        tools: tools.into_iter().map(|tool| ToolId::parse(tool).unwrap_or_else(|error| unreachable!("{error}"))).collect(),
-        rules: vec![
-            Arc::new(PlanRule(Which::Advance)),
+        tools: tools.into_iter().map(|tool| ToolId::parse(tool).unwrap_or_else(|error| unreachable!("{error}"))).chain(landing).collect(),
+        rules: [
+            Arc::new(PlanRule(Which::Advance)) as Arc<dyn Rule>,
             Arc::new(PlanRule(Which::DueDates)),
             Arc::new(PlanRule(Which::CarryClosed)),
             Arc::new(PlanRule(Which::Rested)),
-        ],
+        ]
+        .into_iter()
+        .chain(landing_rules)
+        .collect(),
         skills: Vec::new(),
-        settings: vec![setting(TEAM, "The ticket team whose open tickets count toward due dates", json!(""), Control::Text)],
+        settings: vec![setting(TEAM, "The ticket team whose open tickets count toward due dates", json!(""), Control::Text), bot_rounds],
         secrets: Vec::new(),
         template: TemplateId::from_static("code-tendy"),
         helpers: Vec::new(),

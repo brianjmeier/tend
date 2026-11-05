@@ -167,14 +167,42 @@ async fn sessions_and_code_tendies_start_in_the_garden_named_and_go_when_it_ends
     let start = TendyStart { scarf: ScarfId::from_static("pantry"), garden: garden.clone(), machine: "home".to_owned() };
     bed.person.call::<TendiesStart>(&start).await.unwrap();
     let nowhere = bed.person.call::<SessionsSpawnOn>(&spawn_in(&GardenId::parse("nobody").unwrap(), "builder")).await;
-    let listed = bed.person.call::<TendiesList>(&NoInput {}).await.unwrap();
-    assert_eq!(listed.iter().map(|tendy| &tendy.garden).collect::<Vec<_>>(), [&garden]);
+    let pantries = |listed: Vec<tend_wire::next::CodeTendy>| {
+        listed.into_iter().filter(|tendy| tendy.scarf.as_str() == "pantry").map(|tendy| tendy.garden).collect::<Vec<_>>()
+    };
+    assert_eq!(pantries(bed.person.call::<TendiesList>(&NoInput {}).await.unwrap()), std::slice::from_ref(&garden));
     assert!(matches!(nowhere, Err(ClientError::Refused { .. })), "{nowhere:?}");
 
-    let ended = bed.person.call::<GardensEnd>(&GardenEnding { garden, why: "done".to_owned() }).await.unwrap();
+    let ended = bed.person.call::<GardensEnd>(&GardenEnding { garden: garden.clone(), why: "done".to_owned() }).await.unwrap();
 
     assert_eq!(ended.fields()["sessions"], serde_json::json!([session.id]));
-    assert!(bed.person.call::<TendiesList>(&NoInput {}).await.unwrap().is_empty());
+    assert!(bed.person.call::<TendiesList>(&NoInput {}).await.unwrap().iter().all(|tendy| tendy.garden != garden));
+}
+
+/// Which code Tendy stands in each garden but Home, by the scarf it wears.
+async fn tending(person: &Client) -> Vec<(String, String)> {
+    let listed = person.call::<TendiesList>(&NoInput {}).await.unwrap();
+    let mut tending: Vec<(String, String)> =
+        listed.into_iter().filter(|tendy| tendy.garden.as_str() != "home").map(|tendy| (tendy.garden.to_string(), tendy.scarf.to_string())).collect();
+    tending.sort();
+    tending
+}
+
+// traces: D20 keep "Each garden but Home runs one code Tendy of its rules, standing in the garden it tends"
+#[tokio::test]
+async fn each_garden_starts_with_one_code_tendy_of_its_rules_standing_in_it_and_it_ends_with_the_garden() {
+    let bed = bed().await;
+    assert_eq!(tending(&bed.person).await, [("errands".to_owned(), "no-rules".to_owned())], "the Errands garden picks no rules");
+
+    let ruled = NewGarden { scarves: vec![ScarfId::from_static("builder"), ScarfId::from_static("plan")], ..billing() };
+    bed.person.call::<GardensCreate>(&ruled).await.unwrap();
+    bed.person.call::<GardensCreate>(&NewGarden { name: "Docs".to_owned(), ..billing() }).await.unwrap();
+
+    let started = [("billing-rewrite", "plan"), ("docs", "no-rules"), ("errands", "no-rules")].map(|(garden, scarf)| (garden.to_owned(), scarf.to_owned()));
+    assert_eq!(tending(&bed.person).await, started);
+
+    bed.person.call::<GardensEnd>(&GardenEnding { garden: GardenId::parse("billing-rewrite").unwrap(), why: "done".to_owned() }).await.unwrap();
+    assert_eq!(tending(&bed.person).await, started[1..]);
 }
 
 fn refused_naming<T: std::fmt::Debug>(answer: Result<T, ClientError>, picks: &str) {
