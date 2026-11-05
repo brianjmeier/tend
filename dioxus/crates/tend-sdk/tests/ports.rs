@@ -35,7 +35,7 @@ fn caller(id: &str) -> Caller {
 
 fn gated(check: &str) -> GatedCall {
     let command = Gated::Command { line: "ls".to_owned(), cwd: PathBuf::from("/work") };
-    GatedCall { check: check.parse().unwrap(), caller: caller("s-1"), gated: command, at: FakeWorld::START }
+    GatedCall::by_caller(check.parse().unwrap(), caller("s-1"), command, FakeWorld::START)
 }
 
 #[test]

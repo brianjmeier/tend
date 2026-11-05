@@ -252,6 +252,13 @@ pub struct GatedCall {
     pub at: At,
 }
 
+impl GatedCall {
+    /// A call its caller made, as a tool or a test builds one to classify or judge.
+    pub fn by_caller(check: CheckId, caller: Caller, gated: Gated, at: At) -> GatedCall {
+        GatedCall { check, caller, gated, at }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum Gated {
     Command {
