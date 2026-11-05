@@ -1,3 +1,5 @@
+> 2026-11-05: mobile is out of this plan. Brian: "we will come back to mobile later, after we have dropped the TSversion". Skip every phone, relay, iOS and Android step below; they return after TS is retired.
+
 # 10 · Moving to the Rust app, then retiring TS
 
 Status: ready-for-human (several steps wait on Brian; see "Needs Brian")
