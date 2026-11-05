@@ -1984,9 +1984,15 @@ impl ComposedVerbs {
     }
 
     /// `Verb::Start`, of a scarf `garden` picks, standing where the caller's own starts stand or in
-    /// a garden on the caller's way up. The checker always stands, so what the gate's own rules
-    /// start needs no pick.
+    /// the garden it works in, which is Home only for a caller standing in Home. The checker always
+    /// stands, so what the gate's own rules start needs no pick.
     async fn start(&self, caller: &Caller, garden: GardenId, scarf: ScarfId, brief: tend_sdk::Brief, once: Option<String>) -> Answer {
+        let worked = self.gardens.as_ref().ok().and_then(|gardens| gardens.kept_path(&caller.garden).into_iter().next());
+        let in_home_from_outside = garden == tend_gardens::HOME && caller.garden != tend_gardens::HOME;
+        if garden != caller.starts_in() && (Some(&garden) != worked.as_ref() || in_home_from_outside) {
+            let why = format!("{} starts nothing in {garden}: only in its own garden or the garden it works in", tend_runtime::who(&caller.who));
+            return Answer::Refused(Refusal { kind: RefusalKind::Denied, why });
+        }
         if self.judging.as_ref() == Some(&caller.scarf) {
             return self.sessions.start(caller, garden, scarf, brief, once).await;
         }
@@ -1994,10 +2000,6 @@ impl ComposedVerbs {
             Ok(gardens) => gardens,
             Err(refusal) => return Answer::Refused(refusal.clone()),
         };
-        if garden != caller.starts_in() && !gardens.path(&caller.garden).contains(&garden) {
-            let why = format!("{} starts nothing in {garden}: only in its own garden or one on its way up", tend_runtime::who(&caller.who));
-            return Answer::Refused(Refusal { kind: RefusalKind::Denied, why });
-        }
         match gardens.holds(&garden, &scarf) {
             Ok(()) => self.sessions.start(caller, garden, scarf, brief, once).await,
             Err(refusal) => Answer::Refused(refusal),
@@ -2690,6 +2692,76 @@ mod tests {
         let elsewhere = r2.verbs.act(&caller, start(GardenId::from_static("billing"))).await;
         let Answer::Refused(refusal) = elsewhere else { panic!("{elsewhere:?}") };
         assert_eq!(refusal.kind, RefusalKind::Denied, "{}", refusal.why);
+    }
+
+    // traces: D20 keep "A garden's own work stands in that garden, whoever starts it"
+    #[tokio::test]
+    async fn a_helper_starts_nothing_in_home_but_its_planters_garden_and_its_own() {
+        let r2 = Composed::new().await;
+        let new = tend_gardens::NewGarden {
+            name: "Billing".to_owned(),
+            goal: String::new(),
+            end_condition: None,
+            scarves: vec![ScarfId::from_static("builder")],
+            roles: BTreeMap::new(),
+        };
+        assert!(matches!(r2.verbs.gardens.as_ref().unwrap().create(new).await, Answer::Done(_)));
+        let billing = GardenId::from_static("billing");
+        let at_home = r2.spawn("at-home").await;
+        let in_billing = SessionId::parse(r2.sessions.spawn_in(billing.clone(), r2.input("in-billing")).await.unwrap().id).unwrap();
+        let start = |garden: GardenId| Verb::Start { garden, scarf: ScarfId::from_static("builder"), brief: tend_sdk::Brief::new("read it"), once: None };
+        let mut helpers = Vec::new();
+        for (planter, stands) in [(&at_home, tend_sdk::wire::HOME), (&in_billing, billing.clone())] {
+            let planting = Caller { who: Hand::Session(planter.clone()), scarf: ScarfId::from_static("builder"), garden: stands };
+            let started = r2.verbs.act(&planting, start(GardenId::of_session(planter))).await;
+            let Answer::Done(done) = &started else { panic!("{started:?}") };
+            let helper = SessionId::parse(done.fields()["started"].as_str().unwrap()).unwrap();
+            helpers.push(Caller { who: Hand::Session(helper), scarf: ScarfId::from_static("builder"), garden: GardenId::of_session(planter) });
+        }
+
+        for helper in &helpers {
+            let refused = r2.verbs.act(helper, start(tend_sdk::wire::HOME)).await;
+            let Answer::Refused(refusal) = refused else { panic!("{:?}: {refused:?}", helper.who) };
+            assert_eq!(refusal.kind, RefusalKind::Denied, "{:?} reached Home's every scarf: {}", helper.who, refusal.why);
+        }
+        let worked = r2.verbs.act(&helpers[1], start(billing.clone())).await;
+        assert!(matches!(worked, Answer::Done(_)), "a helper starts the garden's work in the garden its planter works in: {worked:?}");
+    }
+
+    // traces: D20 keep "A garden's own work stands in that garden, whoever starts it"
+    #[tokio::test]
+    async fn a_gardens_plan_starts_its_steps_in_its_own_garden_and_never_in_home() {
+        let r2 = Composed::new().await;
+        let new = tend_gardens::NewGarden {
+            name: "Billing".to_owned(),
+            goal: String::new(),
+            end_condition: None,
+            scarves: vec![ScarfId::from_static("builder"), ScarfId::from_static("plan")],
+            roles: BTreeMap::new(),
+        };
+        assert!(matches!(r2.verbs.gardens.as_ref().unwrap().create(new).await, Answer::Done(_)));
+        let billing = GardenId::from_static("billing");
+        let plan = Caller { who: Hand::Tendy(tend_sdk::TendyId::parse("t-plan").unwrap()), scarf: ScarfId::from_static("plan"), garden: billing.clone() };
+        let start = |garden: GardenId| Verb::Start { garden, scarf: ScarfId::from_static("builder"), brief: tend_sdk::Brief::new("build it"), once: None };
+
+        let step = r2.verbs.act(&plan, start(billing.clone())).await;
+        assert!(matches!(step, Answer::Done(_)), "{step:?}");
+        let refused = r2.verbs.act(&plan, start(tend_sdk::wire::HOME)).await;
+        assert!(matches!(&refused, Answer::Refused(refusal) if refusal.kind == RefusalKind::Denied), "{refused:?}");
+    }
+
+    #[tokio::test]
+    async fn the_judging_scarf_starts_its_reviewer_only_where_the_judged_calls_own_starts_stand() {
+        let mut r2 = Composed::new().await;
+        r2.verbs.judging = Some(ScarfId::from_static("builder"));
+        let planter = r2.spawn("judged").await;
+        let gate = Caller { who: Hand::Tend, scarf: ScarfId::from_static("builder"), garden: GardenId::of_session(&planter) };
+        let start = |garden: GardenId| Verb::Start { garden, scarf: ScarfId::from_static("builder"), brief: tend_sdk::Brief::new("judge it"), once: None };
+
+        let refused = r2.verbs.act(&gate, start(tend_sdk::wire::HOME)).await;
+        assert!(matches!(&refused, Answer::Refused(refusal) if refusal.kind == RefusalKind::Denied), "{refused:?}");
+        let reviewer = r2.verbs.act(&gate, start(gate.starts_in())).await;
+        assert!(matches!(reviewer, Answer::Done(_)), "{reviewer:?}");
     }
 
     /// A far end whose board moves once, listing sessions called `names`, after `failing` reads refused.

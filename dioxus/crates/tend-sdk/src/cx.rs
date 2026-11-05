@@ -300,10 +300,11 @@ impl Cx {
         self.act(|host| host.start(self, scarf, brief, None)).await
     }
 
-    /// Starts `scarf` on `brief` standing in `garden`, the caller's or one above it, as that garden's
-    /// own work rather than the caller's helper: what a plan's step starts stands in the plan's
-    /// garden, whoever presses it. Refused `Denied` for a garden off the caller's way up, and as
-    /// `start` is for a scarf `garden` does not pick.
+    /// Starts `scarf` on `brief` standing in `garden`, the one the caller works in
+    /// (`garden_worked`), as that garden's own work rather than the caller's helper: what a plan's
+    /// step starts stands in the plan's garden, whoever presses it. Refused `Denied` for any other
+    /// garden, and for Home unless the caller stands in Home, and as `start` is for a scarf `garden`
+    /// does not pick.
     pub async fn start_in(&self, garden: GardenId, scarf: &ScarfId, brief: Brief) -> Answer {
         self.act(|host| host.start_in(self, garden, scarf, brief)).await
     }
