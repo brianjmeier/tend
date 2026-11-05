@@ -16,7 +16,7 @@ fn bridge(folder: &Path, prompt: &str) -> Output {
     child.wait_with_output().unwrap()
 }
 
-// traces: T18 keep "The bridge touches only files"
+// traces: T19 keep "The bridge touches only files"
 #[test]
 fn each_prompt_gets_the_next_turn_file_and_the_reply_is_printed_whole() {
     let folder = tempfile::tempdir().unwrap();

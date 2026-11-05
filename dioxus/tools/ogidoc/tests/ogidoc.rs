@@ -156,8 +156,8 @@ fn done_text(answer: &Answer) -> Value {
     }
 }
 
-// traces: T18 keep "draws the plan on the caller's own board, as the caller"
-// traces: T18 keep "Every word Ogidoc gives is escaped on the page"
+// traces: T19 keep "draws the plan on the caller's own board, as the caller"
+// traces: T19 keep "Every word Ogidoc gives is escaped on the page"
 #[test]
 fn start_runs_ogidoc_in_the_checkout_with_the_bridge_and_draws_the_plan_on_the_builders_own_board() {
     let b = bench();
@@ -185,7 +185,7 @@ fn start_runs_ogidoc_in_the_checkout_with_the_bridge_and_draws_the_plan_on_the_b
     assert!(matches!(&monitors[..], [(_, spec)] if matches!(&spec.when, When::Check { tool, .. } if tool.as_str() == "ogidoc.sync")), "{monitors:?}");
 }
 
-// traces: T18 keep "a new plan never overwrites one in the checkout"
+// traces: T19 keep "a new plan never overwrites one in the checkout"
 #[test]
 fn a_new_plan_is_written_into_the_checkout_and_never_over_one_already_there() {
     let b = bench();
@@ -203,7 +203,7 @@ fn a_new_plan_is_written_into_the_checkout_and_never_over_one_already_there() {
     assert!(refused(&over).1.contains("already in your checkout"), "{over:?}");
 }
 
-// traces: T18 keep "The person's turn holds one ask, withdrawn once the Builder's turn starts"
+// traces: T19 keep "The person's turn holds one ask, withdrawn once the Builder's turn starts"
 #[test]
 fn the_persons_turn_holds_one_ask_and_the_builders_turn_none() {
     let b = bench();
@@ -225,7 +225,7 @@ fn the_persons_turn_holds_one_ask_and_the_builders_turn_none() {
     assert!(b.last_page().contains("quiet-heron is taking turn 1"));
 }
 
-// traces: T18 test "A waiting prompt reaches the Builder once, as one message"
+// traces: T19 test "A waiting prompt reaches the Builder once, as one message"
 #[test]
 fn a_waiting_prompt_reaches_the_builder_once_as_one_message() {
     let b = bench();
@@ -276,7 +276,7 @@ fn handing_over_while_the_builders_turn_runs_is_refused_in_words() {
     assert!(refused(&answer).1.contains("already runs"), "{answer:?}");
 }
 
-// traces: T18 test "its reply goes to the bridge once and a second reply is refused"
+// traces: T19 test "its reply goes to the bridge once and a second reply is refused"
 #[test]
 fn the_reply_goes_to_the_bridge_once_and_a_second_is_refused() {
     let b = bench();
@@ -302,7 +302,7 @@ fn an_empty_reply_or_one_with_no_prompt_waiting_is_refused() {
     assert!(refused(&b.call("ogidoc.reply", json!({ "reply": "  " }))).1.contains("cannot be empty"));
 }
 
-// traces: T18 keep "Stopping withdraws a waiting prompt and stops the server"
+// traces: T19 keep "Stopping withdraws a waiting prompt and stops the server"
 #[test]
 fn stopping_withdraws_the_waiting_prompt_stops_the_server_and_a_late_reply_is_refused() {
     let b = bench();
@@ -408,7 +408,7 @@ fn the_persons_other_moves_post_what_ogidoc_takes_and_its_refusals_come_back_in_
     assert_eq!(refused(&b.call("ogidoc.choose", json!({ "choice": "c1", "option": 0 }))).0, RefusalKind::Invalid);
 }
 
-// traces: T18 keep "Only a session calls the Ogidoc tools, and only for its own Ogidoc session"
+// traces: T19 keep "Only a session calls the Ogidoc tools, and only for its own Ogidoc session"
 #[test]
 fn only_a_session_calls_ogidoc_for_itself() {
     let b = bench();
@@ -434,7 +434,7 @@ fn a_name_that_is_not_a_plain_name_is_refused_before_anything_is_written_or_run(
     assert!(block_on(b.garden.world().files.read(Path::new("/work/escape.plan"))).is_err());
 }
 
-// traces: T18 keep "a prompt is read only when it is a plain file in the turns folder"
+// traces: T19 keep "a prompt is read only when it is a plain file in the turns folder"
 #[test]
 fn a_prompt_that_is_a_link_is_never_read_or_handed_over() {
     let b = bench();
@@ -451,7 +451,7 @@ fn a_prompt_that_is_a_link_is_never_read_or_handed_over() {
     assert!(!b.mails().iter().any(|mail| mail.contains("sk-secret")), "{:?}", b.mails());
 }
 
-// traces: T18 keep "Its git reads no system or global config, runs no hook, fsmonitor or signing"
+// traces: T19 keep "Its git reads no system or global config, runs no hook, fsmonitor or signing"
 #[test]
 fn ogidoc_runs_git_with_no_hook_global_config_or_home_of_the_daemons() {
     let b = bench();
@@ -506,7 +506,7 @@ fn a_server_answering_for_another_session_is_never_followed_or_moved() {
     assert!(!b.garden.world().http.sent().iter().any(|request| request.url.ends_with("/api/undo")));
 }
 
-// traces: T18 keep "a second start while one runs is refused"
+// traces: T19 keep "a second start while one runs is refused"
 #[test]
 fn a_second_start_while_one_runs_is_refused_and_a_checkout_less_session_starts_none() {
     let b = bench();
