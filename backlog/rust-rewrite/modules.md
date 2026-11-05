@@ -1264,6 +1264,7 @@ pub fn program(w: World, homes: PathBuf) -> impl Program;   // passes tend_progr
 - Adapters and fakes: Contract suite from C6 against a real install in a manual lane; event fixtures in the fast lane replay what C6's `Recorder` wrote in that lane, and the hand-back names the recording run.
 - Ports: `packages/tend/src/programs/pi.ts` · rows port-skills, fix-mcp, fix-carried, dec-gate-asks, port-models (launch)
 - Must keep: LiteLLM's budget 429 decodes as a spent window, any other 429 as `rate_limited`, a 401 or an expired key as `signed_out` (d711ea5a8, UPK-202).
+- Must keep: A provider's 5xx, a dropped connection and a gateway's missing model-group 404 decode as `server_error`, so D6 asks the turn again (de8cf9418f, R-481).
 - Must keep: Pi's commands are held by a small Pi extension the launch loads by absolute path: on every `tool_call` it runs the helper's `hook` job and throws on a refusal, on any failure and on its own timer, since Pi waits on a handler without one. The extension carries no tools (spike 7).
 - Must keep: The program's hook skips calls to Tend's own MCP tools (its matcher or add-on names them), since D3 already admits and judges those; nothing is judged twice (spike 7).
 - Must keep: A skill's name is a `SkillName` (one lowercase path segment, never `..` or absolute), so a launch writes each skill only inside its own folder.
@@ -1656,6 +1657,7 @@ pub enum Spawned { Started(SessionId), Already(SessionId) }   // what a start un
 - Must keep: Lifecycle is per garden: the sweep ends a resting session on its garden's idle window and removes an archive on its garden's archive window, each read as that garden reads settings, Home's where it chose none.
 - Must keep: The storage line per machine: each machine's live and archived sessions and worktrees, and the bytes its sessions and clones take beside its disk's size, measured on that machine and read over its link; a linked machine that does not answer is named with why.
 - Must keep: a usage limit notes in the conversation the account, the provider's reason and where it moved or until when it holds (eebe895740), once a refused turn; a refusal that is no limit, or a decision to stay, notes nothing.
+- Must keep: A helper whose refused turn Tend will not ask again leaves its planter one notice naming the helper and the failure, each refused turn its own, a second after a resume included (de8cf9418f, R-481).
 - Must not migrate: KI-8: "stopped by the daemon" reported as the agent's failure; KI-24: four reclamation paths and per-garden sweeps after the fact; CS-08 leaked processes; KI-6 (UPK-117): a session verb run on the wrong machine (`host_of` is the one answer R2's dispatch asks)
 
 #### D13 `settings` · core · M · wave 2

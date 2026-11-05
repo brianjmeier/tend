@@ -3,7 +3,7 @@
 
 use tend_models::{Decision, Why};
 use tend_programs::{Credential, ModelRefusal, Route};
-use tend_wire::next::{At, LimitThen, TimeZone, Until, UsageLimitNote};
+use tend_wire::next::{At, LimitThen, SessionId, TimeZone, Until, UsageLimitNote};
 
 /// The words the program on `to` is told once the conversation moved there from `from`.
 pub(crate) fn told(from: &Route, to: &Route, why: &Why) -> String {
@@ -68,6 +68,15 @@ fn label(route: &Route) -> String {
         Credential::Own => String::new(),
     };
     format!("{}{model}{on}", route.program)
+}
+
+/// What a planter is told once Tend will not ask its helper's refused turn again.
+pub(crate) fn helper_failed(callsign: &str, helper: &SessionId, refusal: &ModelRefusal, why: &str) -> String {
+    format!(
+        "Your helper {callsign} ({helper}) stopped: its model {}, and Tend will not ask it again because {why}. Read its work with \
+         peers.transcript, then carry on, start another helper or end it.",
+        reached(refusal)
+    )
 }
 
 /// What the route a refusal left came to.

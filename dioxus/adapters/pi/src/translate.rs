@@ -74,9 +74,20 @@ fn starts_with_status(error: &str, code: &str) -> bool {
     error.strip_prefix(code).is_some_and(|rest| !rest.starts_with(|c: char| c.is_alphanumeric() || c == '_'))
 }
 
+/// The status the error starts with, as a word of its own.
+fn status_of(error: &str) -> Option<u16> {
+    let digits = error.get(..3).filter(|digits| digits.bytes().all(|b| b.is_ascii_digit()))?;
+    starts_with_status(error, digits).then(|| digits.parse().ok()).flatten()
+}
+
+/// What a dropped connection reads as in Pi's error, from Node's fetch.
+const DROPPED: [&str; 4] = ["econnreset", "etimedout", "fetch failed", "socket hang up"];
+
 /// Why the model would not answer, by the error Pi's provider gave (d711ea5a8, UPK-202): a 401 or
 /// an expired key is a sign-out; LiteLLM's budget 429 spends the budget window and any other 429 is
-/// a rate limit; a content filter refuses the request. Anything else is no refusal Tend acts on.
+/// a rate limit; a 5xx, a dropped connection and a gateway's missing model-group 404 are server
+/// errors, asked again (R-481); a content filter refuses the request. Anything else is no refusal
+/// Tend acts on.
 pub(crate) fn refusal_of(error: &str) -> Option<ModelRefusal> {
     if starts_with_status(error, "401") || error.to_lowercase().starts_with("your authentication token has expired") {
         return Some(ModelRefusal::SignedOut);
@@ -88,6 +99,13 @@ pub(crate) fn refusal_of(error: &str) -> Option<ModelRefusal> {
         let message = serde_json::from_str::<Value>(said).ok().and_then(|body| body.pointer("/error/message").and_then(Value::as_str).map(str::to_owned));
         let reason = provider_reason(message.as_deref().unwrap_or(said));
         return Some(if spent { ModelRefusal::Spent { window, resets: None, reason } } else { ModelRefusal::RateLimited { resets: None } });
+    }
+    let status = status_of(error);
+    let lower = error.to_lowercase();
+    let model_group = lower.contains("no fallback model group") || (status == Some(404) && lower.contains("model group"));
+    let dropped = status.is_none() && DROPPED.iter().any(|said| lower.contains(said));
+    if status.is_some_and(|status| (500..600).contains(&status)) || model_group || dropped {
+        return Some(ModelRefusal::ServerError);
     }
     error.ends_with("finish_reason: content_filter").then_some(ModelRefusal::ContentRefused)
 }

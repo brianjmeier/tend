@@ -58,7 +58,33 @@ fn litellms_budget_429_is_a_spent_window_any_other_429_a_rate_limit_and_a_401_or
     assert_eq!(refusal_of("Your authentication token has expired. Please sign in again."), Some(ModelRefusal::SignedOut));
     assert_eq!(refusal_of("upstream said: finish_reason: content_filter"), Some(ModelRefusal::ContentRefused));
     assert_eq!(refusal_of("4290 is not a status"), None);
-    assert_eq!(refusal_of("500 Internal server error mentioning 429"), None);
+}
+
+// traces: P1 keep "A provider's 5xx, a dropped connection and a gateway's missing model-group 404 decode as `server_error`, so D6 asks the turn again (de8cf9418f, R-481)"
+#[test]
+fn a_5xx_a_dropped_connection_and_a_gateways_missing_model_group_are_server_errors_asked_again() {
+    let model_group = "litellm.NotFoundError: NotFoundError: Fireworks_aiException - No fallback model group found for lookup_groups=fireworks/global/deepseek-v4-1-flash. Fallbacks=[]. Received Model Group=fireworks/global/deepseek-v4-1-flash";
+    for error in [
+        "503 Service Unavailable",
+        "500 Internal server error mentioning 429",
+        "fetch failed",
+        "read ECONNRESET",
+        "connect ETIMEDOUT 10.0.0.1:443",
+        "socket hang up",
+        model_group,
+        "404: Received Model Group=fireworks/global/deepseek-v4-1-flash",
+    ] {
+        assert_eq!(refusal_of(error), Some(ModelRefusal::ServerError), "{error}");
+    }
+}
+
+#[test]
+fn a_plain_missing_model_a_bad_request_and_bad_credentials_are_not_asked_again() {
+    assert_eq!(refusal_of("404: model not found"), None);
+    assert_eq!(refusal_of("400: bad request"), None);
+    assert_eq!(refusal_of("403 forbidden, fetch failed"), None);
+    assert_eq!(refusal_of("401: invalid api key, fetch failed"), Some(ModelRefusal::SignedOut));
+    assert_eq!(refusal_of("5000 is not a status"), None);
 }
 
 /// Tend's add-on written for `hook`, loaded the way Pi loads it with one tool call sent through

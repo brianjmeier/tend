@@ -19,8 +19,8 @@ use std::time::Duration;
 use futures::StreamExt;
 use futures::future::BoxFuture;
 use futures::stream::FuturesUnordered;
-use tend_models::{Account, Decision, Models, Pinned, RoutingEvent, Standing, Why};
-use tend_programs::{Credential, ModelId, ProgramName, ResumeToken, Route, Skill, TurnEvent, TurnEvents};
+use tend_models::{Account, Decision, Models, Pinned, Retry, RoutingEvent, Standing, Why};
+use tend_programs::{Credential, ModelId, ModelRefusal, ProgramName, ResumeToken, Route, Skill, TurnEvent, TurnEvents};
 use tend_repo::{Branch, Remote};
 use tend_sdk::{Brief, Held, OwnerState, Roster, RosterEntry, SessionLookup, SessionRef, sessions_named};
 use tend_state::{CommitFault, Doc, Key, KeyError, Writer};
@@ -977,6 +977,16 @@ impl Sessions {
         self.refused_turns.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// A helper's refused turn Tend will not ask again reaches its planter, each such turn once.
+    // shortcut: a notice waits for the planter's next turn and a later one replaces it; waking the
+    // planter needs a C6 `TurnEvents` delivery that the daemon's `CutsCode` forwards (06, R-481).
+    async fn tell_planter(&self, helper: &Record, refusal: &ModelRefusal, why: &str) {
+        let Some(planter) = &helper.parent else { return };
+        if let Err(refusal) = self.turns.notify(planter, handoff::helper_failed(&helper.callsign, &helper.id, refusal, why)).await {
+            tracing::warn!(session = planter.as_str(), why = refusal.why, "a planter was not told its helper failed");
+        }
+    }
+
     async fn retry_over(&self, id: &SessionId) {
         if let Err(error) = self.models.retry_over(id).await {
             tracing::warn!(session = id.as_str(), %error, "a retry's end was not kept");
@@ -1051,8 +1061,10 @@ impl Sessions {
                 let moved = self.act(&record, route, decision).await;
                 if moved.is_none() {
                     let retried = self.models.last_retry(id).map_or(0, |last| last.retried + 1);
-                    if let Err(error) = self.models.retry(id, &refusal, retried).await {
-                        tracing::warn!(session = id.as_str(), %error, "a retry was not kept");
+                    match self.models.retry(id, &refusal, retried).await {
+                        Ok(Retry::Never(why)) => self.tell_planter(&record, &refusal, &why).await,
+                        Ok(Retry::At(_)) => {}
+                        Err(error) => tracing::warn!(session = id.as_str(), %error, "a retry was not kept"),
                     }
                 }
                 return moved;

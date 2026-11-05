@@ -1284,3 +1284,48 @@ async fn a_refusal_that_moves_the_session_is_not_also_asked_again_and_one_never_
 
     assert!(bench.turns.asked_again().is_empty());
 }
+
+/// A helper of `planter`'s, wearing what the one-rung ladder serves.
+fn helper_of(planter: &SessionId) -> SpawnSpec {
+    SpawnSpec { by: Hand::Session(planter.clone()), ..coder("help") }
+}
+
+// traces: D11 keep "A helper whose refused turn Tend will not ask again leaves its planter one notice naming the helper and the failure, each refused turn its own, a second after a resume included (de8cf9418f, R-481)"
+#[tokio::test]
+async fn a_helper_whose_retries_run_out_tells_its_planter_once_and_a_second_failure_after_a_resume_tells_it_again() {
+    let bench = Bench::new().await;
+    let planter = alone(&bench).await;
+    let helper = bench.spawn(helper_of(&planter)).await;
+    let told = || bench.turns.notices().into_iter().filter(|(to, _)| to == &planter).map(|(_, words)| words).collect::<Vec<_>>();
+    bench.turns.send(helper.clone(), TurnEvent::Started);
+    for wait in [60, 120, 240, 480] {
+        bench.turns.send(helper.clone(), TurnEvent::ModelRefused(ModelRefusal::ServerError));
+        settle().await;
+        assert!(told().is_empty(), "a refusal still asked again tells the planter nothing");
+        bench.fake.clock.advance(Duration::from_secs(wait));
+        settle().await;
+    }
+    bench.turns.send(helper.clone(), TurnEvent::ModelRefused(ModelRefusal::ServerError));
+    settle().await;
+    let first = told();
+    assert_eq!(first.len(), 1, "{first:?}");
+    let callsign = bench.view(&helper).callsign;
+    assert!(first[0].contains(&callsign) && first[0].contains("server error"), "{}", first[0]);
+
+    bench.turns.send(helper.clone(), TurnEvent::Ended);
+    bench.turns.send(helper.clone(), TurnEvent::Started);
+    bench.turns.send(helper.clone(), TurnEvent::ModelRefused(ModelRefusal::ServerError));
+    settle().await;
+    assert_eq!(told().len(), 2, "the failure after a resume reaches the planter too");
+    assert!(bench.turns.notices().iter().all(|(to, _)| to == &planter), "the helper itself is told nothing: {:?}", bench.turns.notices());
+}
+
+#[tokio::test]
+async fn a_session_with_no_planter_tells_no_one_when_its_retries_run_out() {
+    let bench = Bench::new().await;
+    let id = alone(&bench).await;
+    bench.turns.send(id.clone(), TurnEvent::Started);
+    bench.turns.send(id.clone(), TurnEvent::ModelRefused(ModelRefusal::SignedOut));
+    settle().await;
+    assert_eq!(bench.turns.notices(), vec![]);
+}
