@@ -630,3 +630,40 @@ fn once_its_pr_merges_the_lander_ends_the_resting_holders_it_handed_it_to_that_h
     assert!(ended()[0].1.contains("o/r#8 merged"), "{:?}", ended());
     assert!(garden.roster().roster().get(&reviewer).is_some());
 }
+
+/// GitHub answers the Lander's read of `o/r`'s merged PRs.
+fn github_merged(garden: &Garden, merged: &[u64]) {
+    let nodes: Vec<Value> = merged
+        .iter()
+        .map(|n| json!({ "number": n, "title": format!("PR {n}"), "url": format!("https://github.com/o/r/pull/{n}"), "state": "MERGED", "isDraft": false, "headRefName": branch(*n), "baseRefName": "main", "headRefOid": head(*n, 1) }))
+        .collect();
+    garden.world().http.respond(Method::Post, GRAPHQL, Ok(ok(200, json!({ "data": { "repository": { "pullRequests": { "nodes": nodes } } } }))));
+}
+
+// traces: S6 keep "Once a PR it handed someone merges, by its own merge or another hand's, the Lander ends the resting sessions it handed that PR to"
+#[test]
+fn a_pr_merged_by_another_hand_ends_its_resting_holders_and_one_closed_unmerged_ends_no_one() {
+    let (garden, fixer) = garden();
+    let reviewer = garden.bind(HERE, REVIEWER, ScarfId::from_static("reviewer"));
+    rostered(&garden, &fixer, "fixer", WorkState::Idle);
+    rostered(&garden, &reviewer, "reviewer", WorkState::Working { verb: "reading".to_owned() });
+    let lander = garden.wear_as(&ScarfId::from_static("plan"), Hand::Tendy(tend_sdk::TendyId::parse("t-lander").unwrap())).unwrap();
+    let tick = |prs: &[Option<Pr>], merged: Option<&[u64]>| {
+        github_lists(&garden, prs);
+        if let Some(merged) = merged {
+            github_merged(&garden, merged);
+        }
+        let at = garden.world().clock.wall();
+        block_on(garden.emit(&lander, Event::Tick { at }))
+    };
+    let ended = || garden.record().ends;
+
+    tick(&[Some(red(7)), Some(red(8))], None);
+    tick(&[Some(red(8))], Some(&[]));
+    assert!(ended().is_empty(), "o/r#7 closed unmerged, and both still hold o/r#8: {:?}", ended());
+
+    tick(&[], Some(&[8, 5]));
+    assert_eq!(ended().iter().map(|(session, _)| session.clone()).collect::<Vec<_>>(), [fixer], "the resting Fixer ends, the working Reviewer keeps working");
+    assert!(ended()[0].1.contains("o/r#8 merged"), "{:?}", ended());
+    assert_eq!(merges(&garden), 0, "the Lander merged nothing of its own");
+}

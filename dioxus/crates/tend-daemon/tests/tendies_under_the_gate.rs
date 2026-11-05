@@ -162,3 +162,24 @@ async fn the_safety_gates_tendy_stays_well_while_automations_hold_the_reviewer_i
     let tendies = bed.tendies().await;
     assert!(matches!(tendies.as_slice(), [one] if matches!(one.state, TendyState::Working { .. })), "a held reviewer put the gate in outage: {tendies:?}");
 }
+
+// traces: S2 keep "While automations are off, the plan's rules wait on what they would write, and its Tendy stays well"
+#[tokio::test]
+async fn a_plan_garden_stays_well_tick_after_tick_while_automations_hold_what_its_rules_write() {
+    let bed = bed().await;
+    bed.rules(&[]).await;
+    let new = NewGarden {
+        name: "Billing".to_owned(),
+        goal: String::new(),
+        end_condition: None,
+        scarves: vec![ScarfId::from_static("builder"), ScarfId::from_static("plan")],
+        roles: BTreeMap::new(),
+    };
+    bed.person.call::<GardensCreate>(&new).await.unwrap();
+
+    bed.ticks().await;
+
+    let listed = bed.person.call::<TendiesList>(&NoInput {}).await.unwrap();
+    let plan: Vec<_> = listed.iter().filter(|tendy| tendy.scarf.as_str() == "plan").collect();
+    assert!(matches!(plan.as_slice(), [one] if matches!(one.state, TendyState::Working { .. })), "the plan's Tendy did not stay well: {plan:?}");
+}

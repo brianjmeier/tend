@@ -8,19 +8,20 @@
 //! stacked PR to restack, bottom-up, once per head the PR below moves to. A Fixer that stalls on a
 //! fix climbs the unblock ladder: a retry hands the fix again, a give-back lets the next tick hand
 //! it afresh. A tick that could not read a repository with PRs placed here fails, naming each. Once
-//! a PR it lands merges, it ends each resting session it handed that PR to that holds no other.
+//! a PR it handed someone merges, by its own merge or any other hand's, it ends each resting session
+//! it handed that PR to that holds no other; one closed unmerged is let go, ending no one.
 //!
 //! A PR whose fixes only answered review bots for `plan.bot_rounds` rounds in a row is paused for
 //! bot findings (R-458): its next bot finding waits, under a Fix these press on the Lander's board,
 //! until the person presses it. The pause holds across head moves and rounds owed to people, CI or a
 //! conflict, which are still handed (R-473).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use github::{Item, PrFacts, PullsQuery};
 use pr::brief::{self, FIXER, REVIEWER, Round};
-use pr::{MergeHow, Owed, PrRef, Rulings, Standing};
+use pr::{FindQuery, MergeHow, Owed, PrRef, PrState, Rulings, Standing};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tend_sdk::wire::{ActionId, Control, Press, PressGlyph, RegionId, Stack, View, WorkState};
@@ -99,10 +100,17 @@ async fn hand(cx: &Cx, role: RoleName, at: &PrRef, brief: Brief) -> Result<Optio
     Ok(reached)
 }
 
-/// `at` merged: each session this Lander handed it to holds it no more, and one that holds no other
-/// PR is ended while it rests (D11 lets the code Tendy that handed it work end it); one still
-/// working is left to finish.
-async fn merged(cx: &Cx, at: &PrRef) {
+/// How a PR this Lander handed someone left the open PRs.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Left {
+    Merged,
+    Closed,
+}
+
+/// `at` left the open PRs: each session this Lander handed it to holds it no more. Once it `Merged`,
+/// one that holds no other PR is ended while it rests (D11 lets the code Tendy that handed it work
+/// end it); one still working is left to finish. One `Closed` unmerged ends no one.
+async fn left(cx: &Cx, at: &PrRef, how: Left) {
     let pr = named(at);
     let holding = cx.store().keys().into_iter().filter_map(|key| {
         let session = SessionId::parse(key.strip_prefix(HANDED)?).ok()?;
@@ -114,7 +122,9 @@ async fn merged(cx: &Cx, at: &PrRef) {
             false => drop(cx.store().put(&key, json!(rest))),
             true => {
                 let _ = cx.store().remove(&key);
-                if let Answer::Refused(refused) = cx.end(&session, format!("{pr} merged, and it holds no other PR")).await {
+                if how == Left::Merged
+                    && let Answer::Refused(refused) = cx.end(&session, format!("{pr} merged, and it holds no other PR")).await
+                {
                     tracing::info!("lander: {pr}: {session} stays: {}", refused.why);
                 }
             }
@@ -193,7 +203,7 @@ async fn tend_one(cx: &Cx, rulings: &Rulings, working: bool, at: PrRef, pr: &PrF
         return match (working, held.is_empty()) {
             (true, true) => {
                 pr::merge(cx, &at, MergeHow::Squash).await.into_done().map_err(|answer| format!("it did not land: {}", why(&answer)))?;
-                merged(cx, &at).await;
+                left(cx, &at, Left::Merged).await;
                 Ok(())
             }
             (_, false) => Err(format!("its merge rules hold it: {}", held.join("; "))),
@@ -245,17 +255,32 @@ async fn land(cx: &Cx) -> Outcome {
 }
 
 /// Tends the PRs of `repo` placed in the Lander's garden; one PR's trouble is logged and the rest
-/// go on. A repository whose placements or PRs could not be read answers why.
+/// go on. Then each PR it handed someone that is no longer open is let go, as it merged or closed. A
+/// repository whose placements or PRs could not be read answers why.
 async fn land_repo(cx: &Cx, rulings: &Rulings, working: bool, repo: &str) -> Result<(), String> {
     let placed = pr::placed(cx, repo).await.map_err(|answer| format!("{repo}'s placements were not read: {}", why(&answer)))?;
-    let Some((owner, name)) = repo.split_once('/').filter(|_| !placed.is_empty()) else { return Ok(()) };
+    let open = match repo.split_once('/').filter(|_| !placed.is_empty()) {
+        Some((owner, name)) => tend_placed(cx, rulings, working, repo, (owner, name), &placed).await?,
+        None => Vec::new(),
+    };
+    let_go(cx, repo, &open).await;
+    Ok(())
+}
+
+/// Tends the open PRs of `repo` placed in the Lander's garden, answering every PR open now, read or
+/// not.
+async fn tend_placed(cx: &Cx, rulings: &Rulings, working: bool, repo: &str, (owner, name): (&str, &str), placed: &[u64]) -> Result<Vec<u64>, String> {
     let query = PullsQuery { owner: owner.to_owned(), repo: name.to_owned() };
     let items = github::pulls(cx, query).await.map_err(|answer| format!("{repo} was not read: {}", why(&answer)))?;
     let mut read = Vec::new();
+    let mut unread = Vec::new();
     for item in items {
         match item {
             Item::Read { facts, .. } => read.push(facts),
-            Item::Failed { number, fault } => tracing::warn!("lander: {repo}#{number} was skipped this tick: {fault}"),
+            Item::Failed { number, fault } => {
+                tracing::warn!("lander: {repo}#{number} was skipped this tick: {fault}");
+                unread.push(number);
+            }
         }
     }
     let open: Vec<u64> = read.iter().map(|pr| pr.number).collect();
@@ -265,8 +290,42 @@ async fn land_repo(cx: &Cx, rulings: &Rulings, working: bool, repo: &str) -> Res
             tracing::warn!("lander: {repo}#{}: {trouble}", pr.number);
         }
     }
-    restack(cx, repo, &read, &placed).await;
-    Ok(())
+    restack(cx, repo, &read, placed).await;
+    Ok(open.into_iter().chain(unread).collect())
+}
+
+/// The PRs of `repo` this Lander handed a session that are not among `open`, by number.
+fn handed_gone(cx: &Cx, repo: &str, open: &[u64]) -> BTreeSet<u64> {
+    let prefix = format!("{repo}#");
+    let sessions = cx.store().keys().into_iter().filter_map(|key| SessionId::parse(key.strip_prefix(HANDED)?).ok());
+    sessions
+        .flat_map(|session| handed_to(cx, &session))
+        .filter_map(|pr| pr.strip_prefix(&prefix)?.parse::<u64>().ok())
+        .filter(|number| !open.contains(number))
+        .collect()
+}
+
+/// Lets go of each PR of `repo` this Lander handed someone that is no longer open: a merge by any
+/// hand, the person's press or GitHub's queue as much as its own, ends its resting holders as its
+/// own merge does, and a PR closed unmerged ends no one. A read of the merged PRs that fails lets
+/// go of nothing until the next tick.
+async fn let_go(cx: &Cx, repo: &str, open: &[u64]) {
+    let gone = handed_gone(cx, repo, open);
+    if gone.is_empty() {
+        return;
+    }
+    let query = FindQuery { repo: repo.to_owned(), state: PrState::Merged, head: None, base: None };
+    let merged: Vec<u64> = match pr::find(cx, &query).await.into_done() {
+        Ok(done) => done.fields().get("prs").and_then(Value::as_array).into_iter().flatten().filter_map(|pr| pr["number"].as_u64()).collect(),
+        Err(answer) => {
+            tracing::warn!("lander: {repo}'s merged PRs were not read: {}", why(&answer));
+            return;
+        }
+    };
+    for number in gone {
+        let how = if merged.contains(&number) { Left::Merged } else { Left::Closed };
+        left(cx, &PrRef { repo: repo.to_owned(), number }, how).await;
+    }
 }
 
 /// How many PRs `pr` is stacked on, counting down to one on no open PR's branch.
@@ -396,9 +455,10 @@ impl Rule for LanderRule {
     }
 }
 
-const TOOLS: [ToolId; 9] = [
+const TOOLS: [ToolId; 10] = [
     ToolId::from_static("hours.now"),
     ToolId::from_static("github.pulls"),
+    ToolId::from_static("pr.find"),
     ToolId::from_static("pr.placed"),
     ToolId::from_static("pr.merge"),
     ToolId::from_static("pr.gates"),

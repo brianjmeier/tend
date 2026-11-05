@@ -2460,6 +2460,7 @@ pub fn scarf() -> Scarf;   // code-only; picks plan::*, tickets::rows, tickets::
 - Must keep: A follow-up of a follow-up waits for the person to start its first step, and its row says why (R-408).
 - Must keep: Small tickets of one project queue to one holder of a batching column until it is full or its PR is open (R-453).
 - Must keep: A holder resting with work outside a PR is woken once to open it or say why not (files no commit holds, commits on no remote, or a branch pushed ahead of its base with no open PR); resting again with it asks the person once, and the ask is withdrawn once the checkout reads clean (R-450, UPK-326). The Builder wears no rules, so the plan, which starts it, reads its rest.
+- Must keep: While automations are off, the plan's rules wait on what they would write, and its Tendy stays well: a call held for automations parks the rule run, never fails it.
 - Must not migrate: KI-15; KI-18: due-date asks on every project
 
 #### S3 `github` · scarf · M · wave 3
@@ -2498,7 +2499,8 @@ pub fn scarf() -> Scarf;   // code-only; picks hours, github, pr (verbs, owes, g
 - Test: A stalled Fixer's climb ends once its PR's head moves, so a later stall starts at the first rung again (T5's `unblock.clear`, UPK-194).
 - Test: A landable PR with a named gate open is put back to draft and not landed (39699bf6d).
 - Must keep: What a PR owes goes to its garden's Fixer: review findings, red CI and conflicts are handed to the Fixer role, never the Builder, whose self-review findings come from the Reviewer (`ports/prs.md` decision 7; Brian, 2026-11-03). Every round on a PR reaches the role's one holder, so a PR keeps one fixer and one reviewer across rounds (R-449).
-- Must keep: Once a PR it landed merges, the Lander ends the resting sessions it handed that PR to, when they hold no other PR it handed them (Brian, 2026-11-05: "ok"); one still working is left to finish, and a merge by any other hand ends nothing.
+- Must keep: Once a PR it landed merges, the Lander ends the resting sessions it handed that PR to, when they hold no other PR it handed them (Brian, 2026-11-05: "ok"); one still working is left to finish.
+- Must keep: Once a PR it handed someone merges, by its own merge or another hand's, the Lander ends the resting sessions it handed that PR to under the same rule: a PR it handed that a tick no longer finds open is read among the repository's merged PRs (`pr.find`), and one closed unmerged is let go, ending no one.
 - Must keep: A fixer pauses after `plan.bot_rounds` (3) fix rounds in a row that only answer review bots: the next bot finding waits under a Fix these press on the Lander's board, and the pause holds across head moves and rounds owed to people, CI or a conflict, which are still handed without the bots' findings, until the person presses Fix these (R-458, R-473).
 - Test: Three fix rounds in a row that only answer review bots, then a fourth bot finding hands nothing and draws a Fix these press (R-458).
 - Test: The bot pause holds across a head move and a round owed to a person, which is still handed without the bots' findings (R-473).

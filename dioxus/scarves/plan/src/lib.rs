@@ -134,16 +134,17 @@ fn due_ask(risk: &AtRisk, from: Asker, id: AskId, at: At) -> Ask {
 
 /// One ask per led project and due date at risk; an ask whose project fits again, or that the
 /// person no longer leads, is withdrawn.
-async fn due_dates(cx: &Cx, at: At) -> Result<(), Refusal> {
+async fn due_dates(cx: &Cx, at: At) -> Result<(), Outcome> {
     let Some(from) = Asker::of(&cx.caller().who) else {
-        return Err(Refusal { kind: RefusalKind::Denied, why: "only a session or a code Tendy raises the due-date asks".to_owned() });
+        return Err(Outcome::Failed(Refusal { kind: RefusalKind::Denied, why: "only a session or a code Tendy raises the due-date asks".to_owned() }));
     };
-    let team: String = cx.setting(&TEAM)?;
-    let projects = tickets::led(cx).await.map_err(refused)?;
-    let rows = tickets::rows(cx, RowsQuery { team }).await.map_err(refused)?;
-    plan::told(cx, &cx.setting::<String>(&plan::route_id())?, rows.iter().map(row_of).collect()).await.map_err(refused)?;
+    let team: String = cx.setting(&TEAM).map_err(Outcome::Failed)?;
+    let projects = tickets::led(cx).await.map_err(Outcome::from)?;
+    let rows = tickets::rows(cx, RowsQuery { team }).await.map_err(Outcome::from)?;
+    let route: String = cx.setting(&plan::route_id()).map_err(Outcome::Failed)?;
+    plan::told(cx, &route, rows.iter().map(row_of).collect()).await.map_err(Outcome::from)?;
     let today = at.to_zoned(jiff::tz::TimeZone::UTC).date();
-    let risks = at_risk(projects, &rows, today)?;
+    let risks = at_risk(projects, &rows, today).map_err(Outcome::Failed)?;
     let wanted: Vec<String> = risks.iter().map(|risk| asked_key(&risk.project.id, risk.due)).collect();
     for key in cx.store().keys().into_iter().filter(|key| key.starts_with(ASKED) && !wanted.contains(key)) {
         if let Some(asked) = cx.store().get(&key).and_then(|kept| serde_json::from_value::<Asked>(kept).ok()) {
@@ -155,9 +156,9 @@ async fn due_dates(cx: &Cx, at: At) -> Result<(), Refusal> {
         if cx.store().get(&key).is_some() {
             continue;
         }
-        let id = AskId::parse(format!("ask:{}", cx.world().ids.mint())).map_err(|error| invalid(error.to_string()))?;
+        let id = AskId::parse(format!("ask:{}", cx.world().ids.mint())).map_err(|error| Outcome::Failed(invalid(error.to_string())))?;
         if let Answer::Refused(refusal) = cx.ask(due_ask(risk, from.clone(), id.clone(), at)).await {
-            return Err(refusal);
+            return Err(Outcome::Failed(refusal));
         }
         let _ = cx.store().put(&key, json!(Asked { ask: id }));
     }
@@ -199,9 +200,9 @@ fn told(ticket: &str, session: &SessionId) -> String {
 /// Each held ticket that closed: a duplicate's holders are carried to the ticket it went into, any
 /// other's are told to stop, and each session hears of a ticket once, in words naming tickets
 /// alone, never what a comment said. A ticket whose every holder was told is not read again.
-async fn carry_closed(cx: &Cx) -> Result<(), Refusal> {
-    let route: String = cx.setting(&plan::route_id())?;
-    let board = plan::board(cx, &route).await.map_err(refused)?;
+async fn carry_closed(cx: &Cx) -> Result<(), Outcome> {
+    let route: String = cx.setting(&plan::route_id()).map_err(Outcome::Failed)?;
+    let board = plan::board(cx, &route).await.map_err(Outcome::from)?;
     let untold_by = |session: &SessionId, ticket: &str| cx.store().get(&told(ticket, session)).is_none();
     let mut untold: BTreeMap<String, Vec<SessionId>> = BTreeMap::new();
     for held in board.held.iter().filter(|held| !held.starting) {
@@ -212,11 +213,11 @@ async fn carry_closed(cx: &Cx) -> Result<(), Refusal> {
     if untold.is_empty() {
         return Ok(());
     }
-    for closed in tickets::closed(cx, untold.keys().cloned().collect()).await.map_err(refused)? {
+    for closed in tickets::closed(cx, untold.keys().cloned().collect()).await.map_err(Outcome::from)? {
         let ticket = &closed.ticket;
         let (body, sessions) = match &closed.closing {
             Closing::Duplicate { of } => {
-                let moved = plan::carry(cx, &route, ticket, of).await.map_err(refused)?;
+                let moved = plan::carry(cx, &route, ticket, of).await.map_err(Outcome::from)?;
                 let body = format!(
                     "{ticket} was squashed into {of}. Keep your branch and PR and carry on there: your work on {ticket} now counts on {of}, and a settle naming either lands on {of}."
                 );
@@ -259,11 +260,10 @@ async fn rested_work(cx: &Cx, session: &SessionId, state: &WorkState) -> Outcome
     ran.map_or_else(Outcome::Failed, |()| Outcome::Settled)
 }
 
-fn refused(answer: Answer) -> Refusal {
-    match answer {
-        Answer::Refused(refusal) => refusal,
-        other => Refusal { kind: RefusalKind::Unreachable, why: format!("the ticket source did not answer yet: {other:?}") },
-    }
+/// How a rule that ran to its end or stopped at `ran` settles: a call that waits (a write held while
+/// automations are off) parks it, one refused fails it.
+fn settled(ran: Result<(), Outcome>) -> Outcome {
+    ran.err().unwrap_or(Outcome::Settled)
 }
 
 #[derive(Clone, Copy)]
@@ -298,8 +298,8 @@ impl Rule for PlanRule {
         Box::pin(async move {
             match (self.0, event) {
                 (Which::Advance, Event::SessionChanged { session, state: WorkState::Done { .. } }) => advance(cx, Hand::Session(session)).await,
-                (Which::DueDates, Event::Tick { at }) => due_dates(cx, at).await.map_or_else(Outcome::Failed, |()| Outcome::Settled),
-                (Which::CarryClosed, Event::Tick { .. }) => carry_closed(cx).await.map_or_else(Outcome::Failed, |()| Outcome::Settled),
+                (Which::DueDates, Event::Tick { at }) => settled(due_dates(cx, at).await),
+                (Which::CarryClosed, Event::Tick { .. }) => settled(carry_closed(cx).await),
                 (Which::Rested, Event::SessionChanged { session, state }) => rested_work(cx, &session, &state).await,
                 (Which::Rested, Event::Tick { .. }) => rested::reread(cx).await.map_or_else(Outcome::Failed, |()| Outcome::Settled),
                 _ => Outcome::Settled,
