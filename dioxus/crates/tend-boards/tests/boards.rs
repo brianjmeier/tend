@@ -475,6 +475,6 @@ async fn a_code_tendy_standing_in_the_garden_draws_what_its_template_leaves_it_a
     let standing = bench.here();
     let saved = bench.boards.save_component(&s, &billing(), &region("card"), "Leases", Some(pulls()), &standing).await;
 
-    assert_eq!(standing, [Standing { tendy: larder().id, name: "Larder".to_owned(), regions: vec![region("state"), region("buttons")] }]);
+    assert_eq!(standing, [Standing { tendy: larder().id, name: "Larder".to_owned(), regions: vec![region("state"), region("buttons"), region("decisions")] }]);
     assert!(matches!(saved, Answer::Done(_)), "{saved:?}");
 }
