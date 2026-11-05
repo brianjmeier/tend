@@ -102,17 +102,18 @@ fn done(answer: &Value) -> &Value {
     &answer["done"]
 }
 
-/// What each agent scarf lists of a session's own tools.
+/// What each agent scarf lists of a session's own tools: the monitors whatever it picks, then what it picks.
 fn picks(scarf: &str) -> Vec<&'static str> {
+    const MONITORS: [&str; 3] = ["monitors_add", "monitors_list", "monitors_remove"];
     const READS: [&str; 3] = ["peers_list", "peers_transcript", "board_read"];
-    const WATCHES: [&str; 4] = ["monitors_add", "monitors_list", "monitors_remove", "files_give"];
-    match scarf {
-        "builder" => [&READS[..], &WATCHES[..], &["files_reveal", "workflows_run"]].concat(),
-        "reviewer" => [&READS[..], &WATCHES[..], &["files_reveal"]].concat(),
-        "home" => [&READS[..], &WATCHES[..]].concat(),
-        "scout" => READS.to_vec(),
-        _ => Vec::new(),
-    }
+    let picked: &[&str] = match scarf {
+        "builder" => &["peers_list", "peers_transcript", "board_read", "files_give", "files_reveal", "workflows_run"],
+        "reviewer" => &["peers_list", "peers_transcript", "board_read", "files_give", "files_reveal"],
+        "home" => &["peers_list", "peers_transcript", "board_read", "files_give"],
+        "scout" => &READS,
+        _ => &[],
+    };
+    [&MONITORS[..], picked].concat()
 }
 
 /// What the notice said was so of a scarf is what its helper now lists, and a tool it left no longer answers.
@@ -120,6 +121,7 @@ fn picks(scarf: &str) -> Vec<&'static str> {
 async fn the_notice_of_a_new_scarf_names_the_tools_it_lists_and_a_tool_of_the_old_one_is_refused() {
     let bed = bed().await;
     let (id, agent) = bed.agent("builder", "worker").await;
+    bed.fake.world.files.write_atomic(Path::new("/made/sheet.csv"), "a,b".to_owned().into()).await.unwrap();
     let change = SessionsMoveInput { id: id.clone(), station_id: "scout".to_owned() };
     bed.person.call::<sessions::Move>(&change).await.unwrap();
     settle().await;
@@ -132,13 +134,18 @@ async fn the_notice_of_a_new_scarf_names_the_tools_it_lists_and_a_tool_of_the_ol
     assert!(!listed.is_empty());
     let named = said.split("Tend answers these tools for it: ").nth(1).and_then(|rest| rest.split(". ").next()).unwrap_or_default();
     assert_eq!(named.split(", ").collect::<Vec<_>>(), listed, "{said}");
-    let left = mcp(&agent, &json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": { "name": "monitors_list", "arguments": {} } })).await;
+    let left = mcp(
+        &agent,
+        &json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": { "name": "files_give", "arguments": { "path": "/made/sheet.csv" } } }),
+    )
+    .await;
     assert_eq!(left["result"]["isError"], true, "a tool the old scarf picked still answers: {left}");
 }
 
-// traces: T17 keep "The Scout only reads its peers, and the Spec writer and the Safety reviewer pick none of these"
+// traces: T17 keep "Every agent Tendy holds the monitors, whatever its scarf picks"
+// traces: T17 keep "the Scout only reads its peers, and the Spec writer and the Safety reviewer pick none of these"
 #[tokio::test]
-async fn each_agent_scarf_lists_only_what_it_picks_of_a_sessions_own_tools() {
+async fn every_agent_scarf_lists_the_monitors_and_otherwise_only_what_it_picks_of_a_sessions_own_tools() {
     let bed = bed().await;
     let own = ["monitors_", "peers_", "board_read", "files_", "workflows_"];
     for scarf in ["builder", "reviewer", "scout", "home", "spec-writer", "safety-reviewer"] {

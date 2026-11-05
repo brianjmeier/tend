@@ -2361,10 +2361,10 @@ pub fn toolset() -> Toolset;   // toolset session; tools monitors.add { when, wa
 
 - `tools/session` · depends on C5
 - Owner: integrator (overnight step 10) · reviewed by K6, K7
-- Used by: S8 `builder` (all), S9 `reviewer` (all but `workflows.run`), S20 `home` (also without `files.reveal`: it holds no desk), S10 `scout` (`peers.*` and `board.read`)
+- Used by: every agent scarf (the monitors, which the daemon adds); S8 `builder` (all), S9 `reviewer` (all but `workflows.run`), S20 `home` (also without `files.reveal`: it holds no desk), S10 `scout` (`peers.*` and `board.read`)
 - Adapters and fakes: `tend_sdk::testing::Garden`; `tend-daemon/tests/agent_tools.rs` over MCP on the real composition.
 - Ports: `C:1069-1149`, `C:453`, `C:1507`, `C:918`, `lib/worker-monitors.ts` · rows fix-monitors, port-peers, port-downloads, port-desk, fix-board-tools
-- Must keep: The Scout only reads its peers, and the Spec writer and the Safety reviewer pick none of these, as their cards keep them narrow.
+- Must keep: Every agent Tendy holds the monitors, whatever its scarf picks, as the daemon adds them to each agent scarf (Brian, 2026-10-28: "I agree that monitors and clones, should be there."); a code Tendy owns none (D24). Beyond them the Scout only reads its peers, and the Spec writer and the Safety reviewer pick none of these, as their cards keep them narrow.
 - Must keep: `monitors.add` adds a monitor as the calling session; `wake` is `me` or a session's id or callsign.
 - Must keep: `peers.list` answers the caller and the live sessions in its garden; a garden stands in for TS's refs, which this version does not have.
 - Must keep: each read and each give goes through `Cx::session` as the calling session, so the daemon's owners decide it.

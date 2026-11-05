@@ -328,6 +328,10 @@ impl Serving {
     }
 }
 
+/// The monitors every agent Tendy holds, whatever its scarf picks (Brian, 2026-10-28: "I agree that
+/// monitors and clones, should be there."). A code Tendy owns none.
+const MONITORS: [&str; 3] = ["monitors.add", "monitors.list", "monitors.remove"];
+
 /// Composes a daemon on `w` and `install` and starts serving on the install's socket: taking over
 /// from the daemon that runs there (D34), else through D32's boot; it answers once every session is
 /// back.
@@ -340,6 +344,8 @@ pub async fn compose(w: World, install: Install, mut parts: Parts) -> Result<Dae
     parts.toolsets.push(saved_code::toolset(code.clone()));
     for scarf in parts.scarves.iter_mut().filter(|scarf| !scarf.code_only) {
         scarf.tools.extend(saved_code::TOOLS);
+        let monitors: Vec<ToolId> = MONITORS.iter().map(|tool| ToolId::from_static(tool)).filter(|tool| !scarf.tools.contains(tool)).collect();
+        scarf.tools.extend(monitors);
     }
     let book = Arc::new(Registry::new(parts.toolsets.clone(), parts.scarves.clone())?);
     let rules = RuleTable::new(parts.scarves.clone(), parts.judging.clone()).map_err(ComposeFault::Rules)?;
