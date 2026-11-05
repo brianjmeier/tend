@@ -18,12 +18,7 @@ where
 }
 
 fn call(gated: Gated) -> GatedCall {
-    GatedCall {
-        check: id("check-1"),
-        caller: Caller { who: Hand::Session(id("session-1")), scarf: id("builder"), garden: id("garden") },
-        gated,
-        at: FakeWorld::START,
-    }
+    GatedCall::by_caller(id("check-1"), Caller { who: Hand::Session(id("session-1")), scarf: id("builder"), garden: id("garden") }, gated, FakeWorld::START)
 }
 
 fn rules() -> Rules {

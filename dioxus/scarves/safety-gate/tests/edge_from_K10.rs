@@ -65,7 +65,7 @@ fn judge(garden: &Garden) -> Cx {
 
 fn gated(check: &str, who: Hand, scarf: &str, gated: Gated) -> GatedCall {
     let caller = Caller { who, scarf: parse(scarf), garden: parse("garden") };
-    GatedCall { check: parse(check), caller, gated, at: At::constant(1_767_603_600, 0) }
+    GatedCall::by_caller(parse(check), caller, gated, At::constant(1_767_603_600, 0))
 }
 
 fn command(check: &str, line: &str) -> GatedCall {

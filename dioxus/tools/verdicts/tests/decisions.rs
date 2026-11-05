@@ -80,12 +80,12 @@ impl Bed {
     }
 
     fn held(&self, check: &str) {
-        let call = GatedCall {
-            check: id(check),
-            caller: self.agent.caller().clone(),
-            gated: Gated::Command { line: "make deploy staging".to_owned(), cwd: PathBuf::from("/work") },
-            at: FakeWorld::START,
-        };
+        let call = GatedCall::by_caller(
+            id(check),
+            self.agent.caller().clone(),
+            Gated::Command { line: "make deploy staging".to_owned(), cwd: PathBuf::from("/work") },
+            FakeWorld::START,
+        );
         block_on(self.garden.emit(&self.reviewer, Event::Judge(call)));
     }
 

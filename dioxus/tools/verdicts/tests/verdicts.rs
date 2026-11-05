@@ -65,12 +65,12 @@ impl Safety {
 
     /// A call of the worker's that the gate holds for a verdict.
     fn held(&self, check: &str) {
-        let call = GatedCall {
-            check: id(check),
-            caller: self.worker.caller().clone(),
-            gated: Gated::Command { line: "gh pr merge 42".to_owned(), cwd: PathBuf::from("/work/tend") },
-            at: FakeWorld::START,
-        };
+        let call = GatedCall::by_caller(
+            id(check),
+            self.worker.caller().clone(),
+            Gated::Command { line: "gh pr merge 42".to_owned(), cwd: PathBuf::from("/work/tend") },
+            FakeWorld::START,
+        );
         block_on(self.garden.emit(&self.mine, Event::Judge(call)));
     }
 

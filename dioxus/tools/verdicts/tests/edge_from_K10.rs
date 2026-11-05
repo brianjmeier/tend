@@ -47,12 +47,8 @@ fn waiting() -> (Garden, Cx, CheckId) {
     let cx = garden.wear_as(&parse("safety-reviewer"), Hand::Session(parse("reviewer-1"))).unwrap();
     let check: CheckId = parse("check-1");
     let caller = Caller { who: Hand::Session(parse("session-b")), scarf: parse("builder"), garden: parse("garden") };
-    let call = GatedCall {
-        check: check.clone(),
-        caller,
-        gated: Gated::Command { line: "git reset".to_owned(), cwd: "/work/b".into() },
-        at: At::constant(1_767_603_600, 0),
-    };
+    let call =
+        GatedCall::by_caller(check.clone(), caller, Gated::Command { line: "git reset".to_owned(), cwd: "/work/b".into() }, At::constant(1_767_603_600, 0));
     block_on(garden.emit(&cx, Event::Judge(call)));
     (garden, cx, check)
 }

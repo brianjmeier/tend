@@ -36,7 +36,7 @@ fn narrowing(file: &Value) -> Rules {
 
 fn gated(gated: Gated) -> GatedCall {
     let caller = Caller { who: Hand::Session(id("session-1")), scarf: id("builder"), garden: id("garden") };
-    GatedCall { check: id("check-1"), caller, gated, at: FakeWorld::START }
+    GatedCall::by_caller(id("check-1"), caller, gated, FakeWorld::START)
 }
 
 fn shell(line: &str) -> GatedCall {

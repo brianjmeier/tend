@@ -26,7 +26,7 @@ where
 /// wall time.
 fn minted(gated: Gated) -> GatedCall {
     let caller = Caller { who: Hand::Session(parse("session-1")), scarf: parse("builder"), garden: parse("garden") };
-    GatedCall { check: parse("check-1"), caller, gated, at: At::constant(1_767_603_600, 0) }
+    GatedCall::by_caller(parse("check-1"), caller, gated, At::constant(1_767_603_600, 0))
 }
 
 const HOME: &str = "/home/k10";

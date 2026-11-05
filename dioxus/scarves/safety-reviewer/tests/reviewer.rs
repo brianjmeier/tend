@@ -74,12 +74,7 @@ fn the_reviewer_settles_a_check_through_safety_verdict_with_its_own_hand() {
     let garden = garden();
     let reviewer = reviewer(&garden);
     let caller = tend_sdk::Caller { who: Hand::Tend, scarf: id("starter"), garden: id("garden") };
-    let call = GatedCall {
-        check: id("check-1"),
-        caller,
-        gated: Gated::Command { line: "make deploy".to_owned(), cwd: "/".into() },
-        at: reviewer.world().clock.wall(),
-    };
+    let call = GatedCall::by_caller(id("check-1"), caller, Gated::Command { line: "make deploy".to_owned(), cwd: "/".into() }, reviewer.world().clock.wall());
     block_on(garden.emit(&reviewer, Event::Judge(call)));
     let answer = block_on(reviewer.call(&id("safety.verdict"), json!({ "check": "check-1", "allow": false, "reason": "Brian did not ask for this push." })));
     assert!(matches!(answer, Answer::Done(_)), "{answer:?}");
@@ -103,12 +98,7 @@ fn a_session_named_by_its_printed_label_is_refused_naming_its_id_and_nothing_is_
     put(&garden, &about, "sandy-bear");
     let reviewer = reviewer(&garden);
     let caller = tend_sdk::Caller { who: Hand::Tend, scarf: id("starter"), garden: id("garden") };
-    let call = GatedCall {
-        check: id("check-2"),
-        caller,
-        gated: Gated::Command { line: "make deploy".to_owned(), cwd: "/".into() },
-        at: reviewer.world().clock.wall(),
-    };
+    let call = GatedCall::by_caller(id("check-2"), caller, Gated::Command { line: "make deploy".to_owned(), cwd: "/".into() }, reviewer.world().clock.wall());
     block_on(garden.emit(&reviewer, Event::Judge(call)));
     let ask =
         |session: &str| block_on(reviewer.call(&id("safety.askBrianSaid"), json!({ "check": "check-2", "session": session, "claim": "Brian asked for it" })));

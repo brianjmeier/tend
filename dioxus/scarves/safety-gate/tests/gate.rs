@@ -134,7 +134,7 @@ impl Gate {
         self.checks.set(self.checks.get() + 1);
         let check: CheckId = id(&format!("check-{}", self.checks.get()));
         let caller = Caller { who: Hand::Session(session.clone()), scarf: id(scarf), garden: id("garden") };
-        let outcome = self.emit(Event::Judge(GatedCall { check: check.clone(), caller, gated, at: self.tendy.world().clock.wall() }));
+        let outcome = self.emit(Event::Judge(GatedCall::by_caller(check.clone(), caller, gated, self.tendy.world().clock.wall())));
         (check, outcome)
     }
 
@@ -906,7 +906,7 @@ fn a_proposal_is_allowed_at_once_and_the_gates_own_reads_of_the_decisions_never_
         let check: CheckId = id(&format!("own-{}", tool.replace('.', "-")));
         let caller = Caller { who: Hand::Tend, scarf: id("safety-gate"), garden: id("garden") };
         let at = gate.tendy.world().clock.wall();
-        gate.emit(Event::Judge(GatedCall { check: check.clone(), caller, gated: Gated::Tool { tool: id(tool), input: json!({}) }, at }));
+        gate.emit(Event::Judge(GatedCall::by_caller(check.clone(), caller, Gated::Tool { tool: id(tool), input: json!({}) }, at)));
         gate.settled(&check)
     };
     for tool in ["safety.decisions", "safety.decide"] {

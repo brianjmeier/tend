@@ -325,7 +325,7 @@ impl Tool for ClassifyTool {
                 },
                 Err(error) => return refused(error.to_string()),
             };
-            let call = GatedCall { check: CheckId::from_static("classify"), caller: cx.caller().clone(), gated, at: cx.world().clock.wall() };
+            let call = GatedCall::by_caller(CheckId::from_static("classify"), cx.caller().clone(), gated, cx.world().clock.wall());
             match classify_call(cx, &call).await {
                 Ok(c) => Answer::Done(Done::new("tier", format!("{:?}", c.tier).to_lowercase()).with("reason", c.reason)),
                 Err(refusal) => Answer::Refused(refusal),
