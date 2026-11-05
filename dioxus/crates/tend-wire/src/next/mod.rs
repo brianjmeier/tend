@@ -18,8 +18,8 @@ pub use answer::{Answer, Condition, Done, Hand, MachineFault, MachineReason, Ref
 pub use ask::{Answered, AnsweredBy, Ask, AskField, AskOption, Asker, Question, Wait, Whole, sign_in_host};
 pub use comment::{Answering, Letter, Mark, NewComment, Point, Rect, Reply, Thread};
 pub use garden::{
-    CodeTendy, ERRANDS, EndMet, GARDEN_TEMPLATE, Garden, GardenEnding, GardenNote, GardenOf, GardenPlan, GardenSuggestion, HOME, MachineRead, NEW_SAFETY,
-    NEW_SCARVES, NEW_TEMPLATE, NewGarden, NewGardenOn, NoteKind, SAFETY, SafetySetting, ScarfInfo, Skill, TendyState,
+    CodeTendy, ERRANDS, EndMet, GARDEN_TEMPLATE, Garden, GardenEnding, GardenNote, GardenOf, GardenPlan, GardenSuggestion, HOME, HOME_SCARF, MachineRead,
+    NEW_SAFETY, NEW_SCARVES, NEW_TEMPLATE, NewGarden, NewGardenOn, NoteKind, SAFETY, SafetySetting, ScarfInfo, Skill, TendyState,
 };
 pub use ids::{
     ActionId, AskId, BoardId, CheckId, ComponentId, GardenId, IdError, ModelId, PageId, ProgramName, RegionId, RoleName, ScarfId, SessionId, SettingId,

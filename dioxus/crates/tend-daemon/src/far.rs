@@ -27,9 +27,9 @@ use tend_wire::Procedure;
 use tend_wire::r#gen::logs;
 use tend_wire::r#gen::sessions as wire;
 use tend_wire::next::{
-    AsksAnswer, AsksUndo, BoardsDrawn, FilesWrite, GardensCreate, GardensEnd, GardensKeepOpen, GardensList, GardensSafety, GardensSettings, Hand, Refusal,
-    RefusalKind, ReportsKept, ScarfId, SessionsHoldings, SessionsLanded, SessionsRevealed, SessionsSpawnOn, SessionsState, SessionsStorage, SettingsWrite,
-    TendiesList, TendiesStart, UndoOf,
+    AsksAnswer, AsksUndo, BoardsDrawn, FilesWrite, GardensCreate, GardensEnd, GardensKeepOpen, GardensList, GardensSafety, GardensSettings, HOME_SCARF, Hand,
+    Refusal, RefusalKind, ReportsKept, ScarfId, SessionsHoldings, SessionsLanded, SessionsRevealed, SessionsSpawnOn, SessionsState, SessionsStorage,
+    SettingsWrite, TendiesList, TendiesStart, UndoOf,
 };
 use tokio::sync::watch;
 
@@ -114,7 +114,7 @@ impl Served for Forwarded {
                 HAND_OFF => {
                     let HandedOff { garden, to, title, brief } =
                         serde_json::from_value(r.input).map_err(|error| format!("{HAND_OFF} takes another input: {error}"))?;
-                    let caller = Caller { who: by, scarf: ScarfId::from_static("home"), garden: garden.clone() };
+                    let caller = Caller { who: by, scarf: HOME_SCARF, garden: garden.clone() };
                     let work = Work { title, brief: Brief::new(brief), report: None };
                     serde_json::to_value(verbs.act(&caller, Verb::HandOff { garden, to, work }).await)
                         .map_err(|error| format!("{HAND_OFF} answered what it cannot write: {error}"))

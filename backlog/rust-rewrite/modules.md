@@ -2324,7 +2324,7 @@ pub fn toolset() -> Toolset;   // toolset overseer; tools overseer.stalls overse
 - Adapters and fakes: Fake garden over many gardens.
 - Ports: `prs/lead.ts:18-85`, `B/lib/lead.ts:30`, `B/lib/lead-watch.ts:108` · rows dec-leads, dec-answer-by
 - Must keep: A cited quote counts only from the check's own calling session or one of its roster ancestors: the verdict tool reads the check's caller from the gate and refuses a citation from any other session.
-- Must keep: The overseer reads any garden: `overseer.garden` asks the daemon for a garden as its board shows it, which only Home's hand or the garden's own may read, so Home's Tendy reads every plan (`03` "Home's Tendy can read the plan and boards").
+- Must keep: The overseer reads any garden: `overseer.garden` asks the daemon for a garden as its board shows it, which only Home's Tendy or the garden's own may read, so Home's Tendy reads every plan (`03` "Home's Tendy can read the plan and boards").
 - Must keep: The overseer only says of a garden: `overseer.suggest_garden` and `overseer.end_met` leave the making and the closing to the person.
 - Must not migrate: Leads per station
 
@@ -2382,7 +2382,7 @@ pub fn toolset() -> Toolset;   // toolset session; tools monitors.add { when, wa
 - Must keep: Every agent Tendy holds the monitors, whatever its scarf picks, as the daemon adds them to each agent scarf (Brian, 2026-10-28: "I agree that monitors and clones, should be there."); a code Tendy owns none (D24). Beyond them the Scout only reads its peers, and the Spec writer and the Safety reviewer pick none of these, as their cards keep them narrow.
 - Must keep: `monitors.add` adds a monitor as the calling session; `wake` is `me` or a session's id or callsign.
 - Must keep: `peers.list` answers the caller and the live sessions in its garden, and its helpers at any depth, whose work it reads as a planter (D11's supervisor's tree); a garden stands in for TS's refs, which this version does not have.
-- Must keep: Home's Tendy reads the work of every garden: from Home, `peers.list` lists every live session and `board.read` and `peers.transcript` read any of them, while a session in any other garden reads only its own garden's (run sheet "Peers"; `03` "Home's Tendy can read the plan and boards").
+- Must keep: Home's Tendy reads the work of every garden: the session wearing the `home` scarf in Home lists every live session with `peers.list` and reads any of them with `board.read` and `peers.transcript`, while any other session, one standing in Home included, reads only its own garden's (Brian, 2026-11-05: "only home's tendy") (run sheet "Peers"; `03` "Home's Tendy can read the plan and boards").
 - Must keep: each read and each give goes through `Cx::session` as the calling session, so the daemon's owners decide it.
 - Must keep: A session files a report through `reports.file`, which the Builder, Reviewer, Scout and Home scarves pick.
 - Must keep: `helpers.start { scarf, brief }` starts a helper as the calling session, through `Cx::start`: it stands in the caller's own garden and wears only a scarf the caller's scarf lists (D20). The Builder, Reviewer and Scout pick it, each listing itself (Brian, 2026-11-02: "Should agents be able to start helpers at all? -> Yes.").

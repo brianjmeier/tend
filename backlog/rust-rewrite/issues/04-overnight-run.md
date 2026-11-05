@@ -69,6 +69,7 @@ by step and don't deviate". Decisions: `README.md` (The story, Gardens all the w
       (c) A session's Safety reviewer is its helper (agreed).
       (d) A saved component fills a region and joins templates ("that and templates").
       (e) Only Home's Tendy reads every garden, not every session in Home ("only home's tendy").
+          Done (e): `Roster::reads` takes the reader's scarf: a session reads every garden only when it wears `home` (`HOME_SCARF`) and stands in Home; a Builder standing in Home reads Home's work and its own helpers', and is refused another garden's board, transcript and `overseer.garden` read.
       (f) Ogidoc: a monitor's repeat check is decided in code, the rules' deny standing; an SDK hook stops a tool's server when its session ends ("yes to both"). Then the Builder picks the Ogidoc tools and skill.
       (g) Ending on merge: the Lander ends the resting sessions it handed a merged PR to, when they hold no other PR ("ok"); the end permission widens to that.
       (h) No declared abilities: "There are no abilities, just a general program interface and adapters." Drop `narrowed_to` and the declaration idea from the plan.

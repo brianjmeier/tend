@@ -73,14 +73,15 @@ impl Roster {
     pub fn peers(&self, of: &SessionId) -> Vec<&RosterEntry> {
         let Some(own) = self.get(of) else { return Vec::new() };
         let below: BTreeSet<&SessionId> = self.tree(of).into_iter().map(|entry| &entry.id).collect();
-        self.entries.iter().filter(|entry| entry.id != *of && (Roster::reads(&own.garden, &entry.garden) || below.contains(&entry.id))).collect()
+        self.entries.iter().filter(|entry| entry.id != *of && (Roster::reads(&own.scarf, &own.garden, &entry.garden) || below.contains(&entry.id))).collect()
     }
 
-    /// Whether a hand standing in `reader` may read the work done in `garden`: its own garden's, or
-    /// every garden's from Home, which oversees them all.
+    /// Whether a hand wearing `scarf` and standing in `stands` may read the work done in `garden`:
+    /// its own garden's, or every garden's for Home's Tendy alone, which oversees them all. Any other
+    /// session standing in Home reads only Home's.
     #[must_use]
-    pub fn reads(reader: &GardenId, garden: &GardenId) -> bool {
-        reader == garden || *reader == crate::wire::HOME
+    pub fn reads(scarf: &ScarfId, stands: &GardenId, garden: &GardenId) -> bool {
+        stands == garden || (*stands == crate::wire::HOME && *scarf == crate::wire::HOME_SCARF)
     }
 
     /// Every session below `root`: its children, theirs, and so on, each once, even where a bad row

@@ -9,6 +9,9 @@ use super::{AskId, At, GardenId, Hand, RoleName, ScarfId, SettingId, SkillName, 
 /// The top garden: it holds every scarf the person may start there, and no other garden shares them.
 pub const HOME: GardenId = GardenId::from_static("home");
 
+/// The scarf Home's Tendy wears, which no other garden picks: the one hand that reads every garden.
+pub const HOME_SCARF: ScarfId = ScarfId::from_static("home");
+
 /// The standing garden one-off work starts in; it has no end.
 pub const ERRANDS: GardenId = GardenId::from_static("errands");
 

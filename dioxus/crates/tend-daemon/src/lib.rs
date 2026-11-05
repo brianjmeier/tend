@@ -1931,9 +1931,9 @@ impl ComposedVerbs {
     }
 
     /// `g` as its board shows it, with the plan it keeps and every session working in it, for a hand
-    /// that may read it (`Roster::reads`): Home's reads every garden, any other only its own.
+    /// that may read it (`Roster::reads`): Home's Tendy reads every garden, any other hand only its own.
     fn garden_read(&self, gardens: &Gardens, caller: &Caller, g: &GardenId) -> Answer {
-        if !Roster::reads(&caller.garden, g) {
+        if !Roster::reads(&caller.scarf, &caller.garden, g) {
             let why = format!("{} reads only its own garden; {g} is Home's to read", caller.garden);
             return Answer::Refused(Refusal { kind: RefusalKind::Denied, why });
         }
@@ -2551,6 +2551,11 @@ mod tests {
 
         async fn spawn(&self, name: &str) -> SessionId {
             SessionId::parse(self.sessions.spawn(self.input(name)).await.unwrap().id).unwrap()
+        }
+
+        async fn spawn_wearing(&self, name: &str, scarf: ScarfId) -> SessionId {
+            let input = tend_wire::r#gen::types::SessionsSpawnInput { station_id: scarf.to_string(), ..self.input(name) };
+            SessionId::parse(self.sessions.spawn(input).await.unwrap().id).unwrap()
         }
 
         fn input(&self, name: &str) -> tend_wire::r#gen::types::SessionsSpawnInput {
@@ -3378,9 +3383,9 @@ mod tests {
     #[tokio::test]
     async fn homes_tendy_reads_the_boards_and_conversations_of_every_garden_and_lists_them_as_its_peers() {
         let r2 = Composed::new().await;
-        let home = r2.spawn("home").await;
+        let home = r2.spawn_wearing("home", next::HOME_SCARF).await;
         let far = spawn_in(&r2, "billing", "far").await;
-        let me = r2.caller(Hand::Session(home.clone()));
+        let me = Caller { scarf: next::HOME_SCARF, ..r2.caller(Hand::Session(home.clone())) };
 
         let board = r2.verbs.act(&me, board_of(&far)).await;
         let page = r2.verbs.act(&me, page_of(&far)).await;
@@ -3390,6 +3395,29 @@ mod tests {
         assert!(matches!(&page, Answer::Done(done) if done.fields()["page"].get("items").is_some()), "{page:?}");
         assert_eq!(roster.peers(&home).iter().map(|peer| &peer.id).collect::<Vec<_>>(), [&far], "Home's peers are every garden's sessions");
         assert!(roster.peers(&far).is_empty(), "a session in billing has no peer in Home");
+    }
+
+    // traces: T17 keep "Home's Tendy reads the work of every garden"
+    #[tokio::test]
+    async fn a_builder_standing_in_home_reads_only_homes_work_not_every_gardens() {
+        let r2 = Composed::new().await;
+        let builder = r2.spawn("builder").await;
+        let beside = r2.spawn("beside").await;
+        let far = spawn_in(&r2, "billing", "far").await;
+        let me = r2.caller(Hand::Session(builder.clone()));
+        let gardens_read = Verb::Gardens(tend_sdk::GardensCall::Read { garden: GardenId::from_static("billing") });
+
+        let board = r2.verbs.act(&me, board_of(&far)).await;
+        let page = r2.verbs.act(&me, page_of(&far)).await;
+        let garden = r2.verbs.act(&me, gardens_read).await;
+        let home = r2.verbs.act(&me, board_of(&beside)).await;
+
+        assert_eq!(refused_as(&board), Some(&RefusalKind::Denied), "{board:?}");
+        assert_eq!(refused_as(&page), Some(&RefusalKind::Denied), "{page:?}");
+        assert_eq!(refused_as(&garden), Some(&RefusalKind::Denied), "{garden:?}");
+        assert!(matches!(home, Answer::Done(_)), "a session in Home reads Home's own work: {home:?}");
+        let roster = r2.verbs.joined.local();
+        assert_eq!(roster.peers(&builder).iter().map(|peer| &peer.id).collect::<Vec<_>>(), [&beside], "its peers are Home's alone");
     }
 
     // traces: D20 keep "Home's Tendy reads any garden as its board shows it"
@@ -3406,7 +3434,7 @@ mod tests {
         };
         assert!(matches!(gardens.create(new).await, Answer::Done(_)));
         let worker = spawn_in(&r2, "billing", "worker").await;
-        let home = r2.caller(Hand::Session(r2.spawn("home").await));
+        let home = Caller { scarf: next::HOME_SCARF, ..r2.caller(Hand::Session(r2.spawn_wearing("home", next::HOME_SCARF).await)) };
         let inside = Caller { garden: GardenId::from_static("billing"), ..r2.caller(Hand::Session(worker.clone())) };
         let read = |garden: &str| Verb::Gardens(tend_sdk::GardensCall::Read { garden: GardenId::parse(garden).unwrap() });
 
