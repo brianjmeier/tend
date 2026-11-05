@@ -1989,6 +1989,11 @@ impl ComposedVerbs {
     /// run's key) stands as its runner's helper yet may wear any scarf the garden the runner stands
     /// in picks, not only those its scarf lists for helpers (Brian, 2026-11-05).
     async fn start(&self, caller: &Caller, garden: GardenId, scarf: ScarfId, brief: tend_sdk::Brief, once: Option<String>) -> Answer {
+        if scarf == next::HOME_SCARF && !matches!(caller.who, Hand::Person | Hand::Tend) {
+            let why =
+                format!("{} starts no session wearing {scarf}: Home's scarf reads every garden, so only the person starts one", tend_runtime::who(&caller.who));
+            return Answer::Refused(Refusal { kind: RefusalKind::Denied, why });
+        }
         let worked = self.gardens.as_ref().ok().and_then(|gardens| gardens.kept_path(&caller.garden).into_iter().next());
         let in_home_from_outside = garden == tend_gardens::HOME && caller.garden != tend_gardens::HOME;
         if garden != caller.starts_in() && (Some(&garden) != worked.as_ref() || in_home_from_outside) {
@@ -2644,7 +2649,7 @@ mod tests {
             once: None,
         };
 
-        for scarf in ["home", "builder"] {
+        for scarf in ["scout", "builder"] {
             let refused = r2.verbs.act(&in_reviewers, start(&in_reviewers, scarf)).await;
             let Answer::Refused(refusal) = refused else { panic!("{refused:?}") };
             assert!(refusal.why.ends_with("it picks reviewer"), "{}", refusal.why);
@@ -2677,6 +2682,29 @@ mod tests {
         let entry = roster.get(&helper).unwrap();
         assert_eq!(entry.garden, GardenId::of_session(&builder), "the helper stands in its planter's own garden");
         assert_eq!(entry.parent.as_ref(), Some(&builder));
+    }
+
+    // traces: T17 keep "Home's Tendy reads the work of every garden"
+    #[tokio::test]
+    async fn no_agent_or_code_tendy_starts_a_session_wearing_homes_scarf_and_the_person_may() {
+        let r2 = Composed::new().await;
+        let builder = r2.spawn("builder").await;
+        let start = |caller: &Caller, once: Option<String>| Verb::Start {
+            garden: caller.starts_in(),
+            scarf: next::HOME_SCARF,
+            brief: tend_sdk::Brief::new("read every garden"),
+            once,
+        };
+        let agent = r2.caller(Hand::Session(builder));
+        let tendy = r2.caller(Hand::Tendy(tend_sdk::TendyId::parse("t-plan").unwrap()));
+        let person = r2.caller(Hand::Person);
+
+        for (caller, once) in [(&agent, None), (&agent, Some("run-1/home".to_owned())), (&tendy, None)] {
+            let refused = r2.verbs.act(caller, start(caller, once)).await;
+            assert_eq!(refused_as(&refused), Some(&RefusalKind::Denied), "{refused:?}");
+        }
+        let started = r2.verbs.act(&person, start(&person, None)).await;
+        assert!(matches!(started, Answer::Done(_)), "the person may start a second Home Tendy: {started:?}");
     }
 
     // traces: D20 keep "A workflow's step may wear any scarf the garden its runner stands in provides"
