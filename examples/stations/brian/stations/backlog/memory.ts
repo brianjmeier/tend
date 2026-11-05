@@ -44,7 +44,7 @@ export const EMPTY_MEMORY: Memory = emptyMemory()
 export type AskedQuestion = { readonly text: string; readonly options: readonly { readonly label: string; readonly consequence: string }[] }
 export type Asked = { readonly session: string; readonly questions: readonly AskedQuestion[] }
 
-export type Subject = { ticket: Ticket; memory: Memory; conversation?: string; asked?: Asked; stacked?: readonly Stacked[]; unarchived?: string; buildsOnceSpecced?: true; specStalled?: string; filedAs?: FiledAs }
+export type Subject = { ticket: Ticket; memory: Memory; conversation?: string; asked?: Asked; stacked?: readonly Stacked[]; unarchived?: string; buildsOnceSpecced?: true; specStalled?: string; filedAs?: FiledAs; queued?: true }
 export type Facts = Subject & { isSpecced: boolean }
 
 export type SwitchName = "speccing" | "starting"

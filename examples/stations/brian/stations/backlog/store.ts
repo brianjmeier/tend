@@ -20,6 +20,8 @@ import type { StackInput, Stacked } from "./stacks"
 import type { Builds, BuildSetter } from "./builds"
 import type { OwedSpecs } from "./owed-specs"
 import type { FiledAsTickets } from "./filed-as"
+import { buildShapeOf } from "./batching"
+import { candidateOf, isCollectable } from "./follow-up-queue"
 import { asStarted, drawnRowOf, type DeskFacts, type Row } from "./view"
 
 export const BACKLOG_SETTLE: SettleTarget = { station: "backlog", keyField: "id" }
@@ -57,6 +59,13 @@ const withFiledAs = (filed: FiledAsTickets) => (subject: Subject): Subject => {
   const { filedAs: _, ...rest } = subject
   const filedAs = filed.of(subject.ticket.id)
   return filedAs === null ? rest : { ...rest, filedAs }
+}
+
+/** Whether the follow-up queue builds this ticket (a collecting ticket, or a follow-up it will collect), decided once here so the spec lane's rule reads a plain fact. */
+const withQueued = (subject: Subject): Subject => {
+  const { queued: _, ...rest } = subject
+  const route = buildShapeOf(subject.ticket).value
+  return route === "queue" || (route === "collect" && isCollectable(candidateOf(rest))) ? { ...rest, queued: true } : rest
 }
 
 export const LANE_DRAFT = "draft"
@@ -203,7 +212,7 @@ export const makeStore = (outer: StationIo) => {
       const outside = await Promise.all(heldOutside(tickets).map(readOutside))
       return [...tickets, ...outside.flat()]
     },
-    build: (tickets, memories) => withOwedSpecs(withBuilds(withStacks(withConversations(withAsks(withMemories(tickets, memories), io.sessionAsks()), io.conversations()), io.stacks.all()), io.builds), io.owedSpecs).map(withFiledAs(io.filedAs)),
+    build: (tickets, memories) => withOwedSpecs(withBuilds(withStacks(withConversations(withAsks(withMemories(tickets, memories), io.sessionAsks()), io.conversations()), io.stacks.all()), io.builds), io.owedSpecs).map(withFiledAs(io.filedAs)).map(withQueued),
     keyOf: (s) => s.ticket.id,
     stampOf,
     ghost: (id, before, memory) => ({ ticket: goneTicket(id, before?.ticket), memory }),
