@@ -138,7 +138,32 @@ fn a_tendy_whose_program_has_no_blocking_hook_shows_runs_ungated_on_its_roster_r
 }
 
 fn gardens(_: ()) -> Element {
-    rsx! { ShowGardens {} }
+    rsx! { ShowGardens { garden: tend_wire::next::HOME } }
+}
+
+fn inside_payments(_: ()) -> Element {
+    rsx! { ShowGardens { garden: "payments".parse().unwrap() } }
+}
+
+// traces: A8 keep "A garden's Gardens region shows a card per garden made just inside it, its faces the agents its Scarves region names"
+#[test]
+fn a_gardens_own_gardens_region_shows_the_gardens_inside_it_faces_from_its_roster_and_no_new_garden() {
+    let mut data = Data::fixture();
+    let tax: tend_view::GardenId = "tax".parse().unwrap();
+    data.gardens.push(tend_view::Garden { id: tax.clone(), name: "Tax".to_owned(), within: Some("payments".parse().unwrap()), ..data.gardens[1].clone() });
+    let standing = data.agents.iter().position(|agent| agent.garden.as_ref() == Some(&"onboarding".parse().unwrap())).unwrap();
+    data.agents[standing].garden = Some(tax.clone());
+    let roster: Vec<_> = data.agents_in(&tax).map(|agent| agent.session.to_string()).collect();
+
+    let page = common::render_with(inside_payments, (), data.clone(), BoardPath::home());
+    let home = common::render_with(gardens, (), data, BoardPath::home());
+
+    let cards: Vec<_> = page.with("data-garden-card").iter().map(|card| card.attr("data-garden-card").unwrap()).collect();
+    assert_eq!(cards, ["tax"]);
+    assert_eq!(page.with("data-view").iter().filter(|view| view.attr("data-view") == Some("face")).count(), roster.len());
+    assert_eq!(roster.len(), 1);
+    assert!(page.tagged("button").iter().all(|button| button.words() != "New garden"), "New garden sits only on Home");
+    assert!(home.with("data-garden-card").iter().all(|card| card.attr("data-garden-card") != Some("tax")), "Home shows only what sits just inside it");
 }
 
 #[test]

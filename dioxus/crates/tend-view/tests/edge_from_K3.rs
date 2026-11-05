@@ -65,14 +65,14 @@ fn a_filled_board_only_names_regions_its_template_has_and_each_once() {
 #[test]
 fn home_gardens_region_is_the_apps_own_and_lists_every_garden_but_home() {
     let filled = board(Subject::Home);
-    assert!(filled.views.iter().any(|(id, shown)| id.as_str() == "gardens" && *shown == Shown::Own(Own::Gardens)));
+    assert!(filled.views.iter().any(|(id, shown)| id.as_str() == "gardens" && *shown == Shown::Own(Own::Gardens(tend_wire::next::HOME))));
 
     let mut data = Data::fixture();
     let listed = data.gardens.len();
     let mut home = data.gardens[0].clone();
     home.id = tend_wire::next::HOME;
     data.gardens.push(home);
-    assert_eq!(data.listed_gardens().count(), listed);
+    assert_eq!(data.gardens_in(&tend_wire::next::HOME).count(), listed);
 }
 
 #[test]

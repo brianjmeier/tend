@@ -962,6 +962,7 @@ Home's garden cards, the code Tendies card, the stand-up, "N working", the healt
 - Ports: `renderer/shell/new-station-request.ts:59` (replaced), `apps/cli/src/cli.ts` (`diagnose`) · rows drop-new-station, dec-spend (no cost shown)
 - Must keep: A Tendy whose program has no blocking hook shows "runs ungated" on its roster row (ruling A, F8).
 - Must keep: A garden's own code Tendy goes by the garden it tends on Home's Code Tendies, its rules beside it (`design/system/14-code-tendy#code-row`).
+- Must keep: A garden's Gardens region shows a card per garden made just inside it, its faces the agents its Scarves region names (`Data::agents_in`, one source for both), and New garden only on Home's, where the person makes one (`design/system/13-gardens#gardens-inside`).
 - Must not migrate: A diagnose command
 
 #### A9 `asks` · core · L · wave 2
@@ -1684,6 +1685,7 @@ pub struct Templates; impl Templates { pub fn list(&self) -> Vec<Template>; pub 
 - Must keep: A setting id names its owner: a toolset or scarf declaring an id outside its own namespace (a `fence.` id above all) is refused and named at load, and two declarations of one id are refused, never settled by whichever loaded first, so no declaration takes over a fence or another owner's setting.
 - Must keep: A secret is read only through `secret()` by the toolset that declared it: `value` and every other read refuse a setting whose control is `Secret`, so no other path hands its text out.
 - Must keep: A region may show what a code Tendy draws in one of its regions (`Source::Tendy`), live by that Tendy's rules, on any board.
+- Must keep: A garden shows the gardens made just inside it where its template has a Gardens region (`Source::Gardens`, `Own::Gardens(garden)`, `Data::gardens_in`): Home's shows those made inside Home and the Errands garden, and the count in its head is the cards it shows.
 - Must keep: `templates.write` never says which garden a template came from: the garden a write names is dropped and the one a Tendy's save gave the template stays, so only a save puts a template in the library's name of a garden (run sheet 9h; was `02`).
 - Must keep: A garden opens on the template the person's `gardens.start` names, and one that does not exist makes no garden; `templates.write` keeps the person's own, and the two reach no session or Tendy. A deleted garden's choice goes with it.
 

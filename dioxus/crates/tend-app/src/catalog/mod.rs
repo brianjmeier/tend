@@ -92,7 +92,7 @@ pub fn ShowOwn(own: Own) -> Element {
     match own {
         Own::Goal(garden) => rsx! { goal::ShowGoal { garden } },
         Own::Standup => rsx! { standup::ShowStandup {} },
-        Own::Gardens => rsx! { garden_card::ShowGardens {} },
+        Own::Gardens(garden) => rsx! { garden_card::ShowGardens { garden } },
         Own::CodeTendies => rsx! { code_tendies::ShowCodeTendies {} },
         Own::Asks(asker) => rsx! { asks_region::ShowAsks { asker } },
         Own::Roster(garden) => rsx! { garden_card::ShowRoster { garden } },

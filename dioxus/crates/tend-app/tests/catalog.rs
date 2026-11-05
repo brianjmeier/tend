@@ -189,7 +189,7 @@ fn own_mark(own: &Own) -> &'static str {
     match own {
         Own::Goal(_) => "goal",
         Own::Standup => "standup",
-        Own::Gardens => "gardens",
+        Own::Gardens(_) => "gardens",
         Own::CodeTendies => "codeTendies",
         Own::Asks(_) => "asks",
         Own::Roster(_) => "roster",
@@ -220,7 +220,7 @@ fn own_regions() -> Vec<Own> {
         Own::TendyButtons(data.code_tendies[0].id.clone()),
         Own::Scarf(data.code_tendies[0].id.clone()),
         Own::Standup,
-        Own::Gardens,
+        Own::Gardens(tend_wire::next::HOME),
         Own::CodeTendies,
         Own::Asks(None),
         Own::Asks(Some(data.asks[0].from.clone())),

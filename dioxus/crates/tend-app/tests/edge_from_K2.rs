@@ -80,7 +80,7 @@ fn the_board_draws_each_own_region_in_the_region_fill_gave_it() {
         views: vec![
             ("standup".parse().unwrap(), Shown::Own(Own::Standup)),
             ("asks".parse().unwrap(), Shown::Own(Own::Asks(None))),
-            ("gardens".parse().unwrap(), Shown::Own(Own::Gardens)),
+            ("gardens".parse().unwrap(), Shown::Own(Own::Gardens(tend_wire::next::HOME))),
             ("code-tendies".parse().unwrap(), Shown::Own(Own::CodeTendies)),
         ],
     };
@@ -105,7 +105,7 @@ fn the_board_ships_the_regions_sheet_with_its_own() {
 fn garden_cards_group_their_faces_in_the_gardens_scarf_order_each_face_worded_by_resolve() {
     let data = Data::fixture();
 
-    let page = own(Own::Gardens);
+    let page = own(Own::Gardens(tend_wire::next::HOME));
 
     let expected: Vec<String> = ["s-calm-otter", "s-bold-finch", "s-quiet-heron", "s-swift-wren", "s-still-moth", "s-brave-lark"]
         .iter()
@@ -116,7 +116,7 @@ fn garden_cards_group_their_faces_in_the_gardens_scarf_order_each_face_worded_by
 
 #[test]
 fn a_garden_card_says_what_most_needs_you_and_opens_its_garden_by_name() {
-    let page = own(Own::Gardens);
+    let page = own(Own::Gardens(tend_wire::next::HOME));
 
     let words: Vec<String> = page.with("data-st").iter().map(|st| st.words()).collect();
     assert_eq!(words, ["1 stalled", "end met"], "Payments' stalled agent outranks its wait; Errands is quiet");

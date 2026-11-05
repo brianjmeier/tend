@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use dioxus::prelude::*;
 use tend_view::{Attention, BoardPath, Data, Dot, Garden, GardenId, Pose, Resolved, ScarfId, SessionId, Step, Subject, TendyId, View, roll_up};
-use tend_wire::next::{Face, Hand, WorkState};
+use tend_wire::next::{Face, HOME, Hand, WorkState};
 
 use super::Show;
 use super::goal::plan_count;
@@ -33,7 +33,7 @@ pub struct GardenCardView {
 
 impl GardenCardView {
     pub fn of(garden: &Garden, data: &Data) -> GardenCardView {
-        let mut agents: Vec<_> = data.agents.iter().filter(|agent| agent.garden.as_ref() == Some(&garden.id)).collect();
+        let mut agents: Vec<_> = data.agents_in(&garden.id).collect();
         agents.sort_by_key(|agent| garden.scarves.iter().position(|scarf| *scarf == agent.scarf).unwrap_or(usize::MAX));
         let states: Vec<_> = agents.iter().map(|agent| agent.state.clone()).collect();
         GardenCardView {
@@ -236,18 +236,21 @@ pub fn GardenCard(card: GardenCardView) -> Element {
     }
 }
 
-/// Home's gardens region: a card per garden, Home not among them, then New garden.
+/// A garden's Gardens region: a card per garden made just inside it, then, on Home alone, where
+/// the person makes one, New garden.
 #[component]
-pub fn ShowGardens() -> Element {
+pub fn ShowGardens(garden: GardenId) -> Element {
     let data = use_context::<Signal<Data>>();
     let data = data.read();
-    let cards: Vec<_> = data.listed_gardens().map(|garden| GardenCardView::of(garden, &data)).collect();
+    let cards: Vec<_> = data.gardens_in(&garden).map(|inside| GardenCardView::of(inside, &data)).collect();
     rsx! {
         div { "data-own": "gardens",
             for card in cards {
                 GardenCard { key: "{card.garden}", card }
             }
-            NewGardenCard {}
+            if garden == HOME {
+                NewGardenCard {}
+            }
         }
     }
 }

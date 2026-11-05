@@ -40,7 +40,8 @@ pub enum Own {
     /// A garden's Goal region.
     Goal(GardenId),
     Standup,
-    Gardens,
+    /// The gardens made just inside one garden, Home's for Home's board.
+    Gardens(GardenId),
     CodeTendies,
     /// The asks of one asker, or of every asker when none is named (Home's).
     Asks(Option<Asker>),
@@ -161,9 +162,15 @@ impl Data {
         }
     }
 
+    /// The agents standing in `garden`: the faces its card shows and the wearers its Scarves
+    /// region names.
+    pub fn agents_in<'a>(&'a self, garden: &'a GardenId) -> impl Iterator<Item = &'a Agent> {
+        self.agents.iter().filter(move |agent| agent.garden.as_ref() == Some(garden))
+    }
+
     /// The scarves on `garden`'s Scarves region: those it picks, then any a Tendy in it wears.
     pub fn roster_of(&self, garden: &Garden) -> Vec<ScarfId> {
-        let worn = self.agents.iter().filter(|agent| agent.garden.as_ref() == Some(&garden.id)).map(|agent| &agent.scarf);
+        let worn = self.agents_in(&garden.id).map(|agent| &agent.scarf);
         let coded = self.code_tendies.iter().filter(|tendy| tendy.garden == garden.id).map(|tendy| &tendy.scarf);
         let mut scarves = garden.scarves.clone();
         for scarf in worn.chain(coded) {
@@ -225,9 +232,16 @@ impl Data {
         tendy.filter(|_| !matches!(subject, Subject::Agent(_)))
     }
 
-    /// The gardens Home's Gardens region lists: every one but Home itself.
+    /// Every garden but Home itself, which the palette opens.
     pub fn listed_gardens(&self) -> impl Iterator<Item = &Garden> {
         self.gardens.iter().filter(|garden| garden.id != HOME)
+    }
+
+    /// The gardens `garden`'s Gardens region shows: those made just inside it, and on Home's the
+    /// Errands garden too, which sits inside none.
+    pub fn gardens_in<'a>(&'a self, garden: &'a GardenId) -> impl Iterator<Item = &'a Garden> {
+        let inside = move |shown: &Garden| shown.within.as_ref().map_or(*garden == HOME, |within| within == garden);
+        self.listed_gardens().filter(move |shown| inside(shown))
     }
 
     /// What code Tendy `tendy` drew in `region` of its own board.

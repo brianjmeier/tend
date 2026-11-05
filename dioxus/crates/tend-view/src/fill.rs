@@ -1,7 +1,7 @@
 //! `fill`: the one place that knows what each region's source reads. A source the daemon serves no
 //! data for yet, or one the board's subject has none of, leaves its region empty.
 
-use tend_wire::next::{AskScope, Asker, Conversation, Desk, Region, Source};
+use tend_wire::next::{AskScope, Asker, Conversation, Desk, HOME, Region, Source};
 
 use crate::{CodeTendy, Data, Filled, Garden, Own, Shown, Subject, Template, View};
 
@@ -34,7 +34,8 @@ fn shown(subject: &Subject, region: &Region, data: &Data) -> Option<Shown> {
             (!garden.notes.is_empty()).then(|| Shown::Own(Own::Notes(garden.id.clone())))
         }
         (Source::Standup, _) => Some(Shown::Own(Own::Standup)),
-        (Source::Gardens, _) => Some(Shown::Own(Own::Gardens)),
+        (Source::Gardens, Subject::Home) => Some(Shown::Own(Own::Gardens(HOME))),
+        (Source::Gardens, _) => Some(Shown::Own(Own::Gardens(garden(subject, data)?.id.clone()))),
         (Source::Asks(AskScope::Everyone), _) => Some(Shown::Own(Own::Asks(None))),
         (Source::Asks(AskScope::ThisAgent), Subject::Agent(session)) => {
             let asker = Asker::Session(session.clone());

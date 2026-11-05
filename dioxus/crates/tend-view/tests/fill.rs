@@ -113,7 +113,7 @@ fn homes_gardens_region_is_the_apps_own() {
     let filled = board(Subject::Home);
 
     let shown = filled.views.iter().find(|(id, _)| id.as_str() == "gardens").map(|(_, shown)| shown);
-    assert_eq!(shown, Some(&Shown::Own(Own::Gardens)));
+    assert_eq!(shown, Some(&Shown::Own(Own::Gardens(tend_wire::next::HOME))));
 }
 
 #[test]
@@ -385,4 +385,28 @@ fn a_garden_board_fills_every_source_said_to_show_on_a_garden_and_none_other() {
     let shown: Vec<String> = filled.views.iter().map(|(region, _)| region.to_string()).collect();
     let said: Vec<String> = sources.iter().enumerate().filter(|(_, source)| tend_view::shows_on_a_garden(source)).map(|(n, _)| format!("r{n}")).collect();
     assert_eq!(shown, said);
+}
+
+// traces: D14 keep "A garden shows the gardens made just inside it where its template has a Gardens region"
+#[test]
+fn a_gardens_region_shows_the_gardens_made_just_inside_its_garden_and_homes_shows_errands_too() {
+    let mut data = Data::fixture();
+    let payments = data.gardens[0].id.clone();
+    let inside =
+        |id: &str, within: &tend_view::GardenId| tend_view::Garden { id: id.parse().unwrap(), within: Some(within.clone()), ..data.gardens[1].clone() };
+    let tax = inside("tax", &payments);
+    let rounding = inside("rounding", &tax.id);
+    data.gardens.extend([tax, rounding]);
+    let mut saved = templates().into_iter().find(|template| template.id.as_str() == "garden").unwrap();
+    saved.id = "payments-board".parse().unwrap();
+    saved.regions[0].source = tend_wire::next::Source::Gardens;
+    let at = saved.regions[0].id.to_string();
+
+    let shown = fill(&Subject::Garden(payments.clone()), &saved, &data);
+    let ids = |g: &str| data.gardens_in(&g.parse().unwrap()).map(|garden| garden.id.to_string()).collect::<Vec<_>>();
+
+    assert_eq!(own(&shown, &at), Some(Own::Gardens(payments)));
+    assert_eq!(ids("payments"), ["tax"]);
+    assert_eq!(ids("tax"), ["rounding"]);
+    assert_eq!(ids("home"), ["payments", "onboarding", "errands"]);
 }

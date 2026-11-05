@@ -263,7 +263,7 @@ fn count(source: &Source, shown: &Shown, data: &Data) -> Option<usize> {
         (Source::Notes, Shown::Own(Own::Notes(id))) => data.garden(id).map(|garden| garden.notes.len()),
         (Source::Roster, Shown::Own(Own::Roster(id))) => data.garden(id).map(|garden| data.roster_of(garden).len()),
         (Source::Helpers, Shown::Own(Own::Helpers(session))) => Some(data.helpers_of(session).count()),
-        (Source::Gardens, _) => Some(data.listed_gardens().count()),
+        (Source::Gardens, Shown::Own(Own::Gardens(id))) => Some(data.gardens_in(id).count()),
         (Source::Safety, _) => Some(data.gardens.len()),
         (Source::Asks(AskScope::Everyone), _) => Some(data.asks.len()),
         (Source::Section(SettingsSection::HomeScarves), _) => Some(data.home_code_tendies().count()),
