@@ -782,7 +782,7 @@ test("an agent's fix words found word for word in a line of Brian's still go to 
 	await made.gated([gatedAs(ORGANIZER), gatedAs(WORKER)]);
 	await organizerSpoke(made, [said("user", `do not ${WORDS}`)]);
 	const input = { pr: 4106, instruction: WORDS };
-	const check = await made.judge({ sessionId: WORKER.sessionId, caller: { stationId: "workers", displayName: "amber-otter", refs: [] }, door: "tend", kind: "tend", tool: "actions.prs.fix", subject: `actions.prs.fix ${JSON.stringify(input)}`, input, cwd: "/clones/amber", policy: null, via: null }, [said("user", `[tend mail] from sandy-bear (sess-d6f9f3d6-248a): ${WORDS}`)]);
+	const check = await made.judge({ sessionId: WORKER.sessionId, caller: { stationId: "workers", displayName: "amber-otter", refs: [] }, door: "tend", kind: "tend", tool: "actions.fixers.fix", subject: `actions.fixers.fix ${JSON.stringify(input)}`, input, cwd: "/clones/amber", policy: null, via: null }, [said("user", `[tend mail] from sandy-bear (sess-d6f9f3d6-248a): ${WORDS}`)]);
 	await made.asAgent(made.reviewerOf(WORKER.sessionId), "verdict", { check: "chk-2", allow: true, reason: "Ordinary PR work." });
 	await made.settle();
 	const reviewer = made.reviewerOf(ORGANIZER.sessionId);
