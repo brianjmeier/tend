@@ -2214,6 +2214,7 @@ pub async fn claim(cx: &Cx, cell: &CellRef) -> Result<Held, Answer>;   pub async
 - Must keep: A helper works the plan of the garden above it, and a step stands in the plan's garden: the plan a caller works is the garden it works in (`Cx::garden_worked`), climbing past sessions' own gardens alone and never to Home from elsewhere, with its settings read through that same garden, and a step's holder starts there through `Cx::start_in`, whoever presses Start.
 - Must keep: Each column names the scarf its work starts in (the setting, beside its Auto switch); an agent's `plan.start` on an Auto column starts that scarf and no other, and only the person picks a different one.
 - Test: A hand-off whose holder is gone starts a new holder or revives an archived one, never a standing refusal (64ba05134).
+- Must keep: plan.batch starts one holder in a column's scarf for several tickets at once, Auto or not, and only the plan's own rules, the person or Tend start one (R-488).
 - Must not migrate: KI-15: parks counted as give-ups; `isBusy`/`isNotClaimedByAnother` for our own agents; a spawn whose holder record a cancelled pass never wrote (UPK-179)
 
 #### T7 `tickets` · tool · M · wave 1
@@ -2485,6 +2486,7 @@ pub fn scarf() -> Scarf;   // code-only; picks plan::*, tickets::rows, tickets::
 - Must keep: A ticket squashed into another carries its holder there and mails it once; a settle naming either lands there; one closed some other way tells its holder once to stop. The mail names the two tickets alone, never a comment's words (R-479).
 - Must keep: A follow-up of a follow-up waits for the person to start its first step, and its row says why (R-408).
 - Must keep: Small tickets of one project queue to one holder of a batching column until it is full or its PR is open (R-453).
+- Must keep: Follow-ups gather instead of starting on their own: a project's unstarted follow-ups build as one batch once ten wait or none was added for 24 hours, never more than thirty at once, in the first column that takes batches, Auto or not (9d3d6f97f9, R-488).
 - Must keep: A holder resting with work outside a PR is woken once to open it or say why not (files no commit holds, commits on no remote, or a branch pushed ahead of its base with no open PR); resting again with it asks the person once, and the ask is withdrawn once the checkout reads clean (R-450, UPK-326). The Builder wears no rules, so the plan, which starts it, reads its rest.
 - Must keep: While automations are off, the plan's rules wait on what they would write, and its Tendy stays well: a call held for automations parks the rule run, never fails it.
 - Must not migrate: KI-15; KI-18: due-date asks on every project

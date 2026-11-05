@@ -11,7 +11,7 @@ use tend_sdk::wire::{Chip, Face, Grid, Prose, Setting};
 use tend_sdk::{Answer, Brief, Control, Cx, Hand, RefusalKind, ScarfId, View, WorkState};
 use tickets::TicketRow;
 
-const PICKS: [&str; 7] = ["plan.start", "plan.rail", "plan.claim", "plan.settle", "plan.board", "plan.carry", "plan.rows"];
+const PICKS: [&str; 8] = ["plan.start", "plan.rail", "plan.claim", "plan.settle", "plan.board", "plan.carry", "plan.rows", "plan.batch"];
 
 fn scarf(id: &str) -> ScarfId {
     id.parse().unwrap()
@@ -401,4 +401,47 @@ fn a_first_step_only_the_person_starts_is_read_on_the_plans_own_route_and_an_unk
         .collect();
     assert_eq!(whys, ["THE-1 is a follow-up of a follow-up: only the person starts its build", "THE-2 is not on the plan: only the person starts its build"]);
     assert!(garden.record().starts.is_empty());
+}
+
+fn tickets(names: &[&str]) -> Vec<String> {
+    names.iter().map(|name| (*name).to_owned()).collect()
+}
+
+// traces: T6 keep "plan.batch starts one holder in a column's scarf for several tickets at once, Auto or not, and only the plan's own rules, the person or Tend start one (R-488)"
+#[test]
+fn the_plans_own_code_tendy_starts_one_holder_for_a_batch_in_a_column_off_auto() {
+    let garden = garden();
+    let planner = garden.wear_as(&scarf("plan"), Hand::Tendy(tend_sdk::TendyId::parse("plan").unwrap())).unwrap();
+
+    let answer = block_on(plan::batch(&planner, "garden/plan", "review", &tickets(&["THE-1", "THE-2", "THE-3"]), &Brief::new("Build these together.")));
+
+    let session = started(&answer);
+    let record = garden.record();
+    assert_eq!(record.starts.len(), 1, "one holder for the batch");
+    assert_eq!(record.starts[0].scarf, scarf("builder"), "the review column's scarf, though it is off Auto");
+    let held = block_on(board(&planner, "garden/plan")).unwrap().held;
+    assert_eq!(
+        held.iter().map(|each| (each.ticket.as_str(), each.step.as_str())).collect::<Vec<_>>(),
+        [("THE-1", "review"), ("THE-2", "review"), ("THE-3", "review")]
+    );
+    assert!(held.iter().all(|each| each.holder == Hand::Session(session.parse().unwrap()) && !each.starting));
+}
+
+#[test]
+fn only_the_plans_rules_the_person_or_tend_start_a_batch_and_a_held_ticket_starts_none() {
+    let garden = garden();
+    let lander = garden.wear_as(&scarf("lander"), Hand::Tendy(tend_sdk::TendyId::parse("lander").unwrap())).unwrap();
+    let batch = |cx: &Cx, names: &[&str]| block_on(plan::batch(cx, "garden/plan", "build", &tickets(names), &Brief::new("Build these.")));
+
+    let refused = [wear(&garden, "plan"), lander].map(|cx| batch(&cx, &["THE-1", "THE-2"]));
+    let person = garden.wear_as(&scarf("plan"), Hand::Person).unwrap();
+    block_on(claim(&person, &cell("THE-2", "build"))).unwrap();
+    let held = batch(&person, &["THE-1", "THE-2"]);
+
+    for answer in refused {
+        assert!(matches!(&answer, Answer::Refused(refusal) if refusal.kind == RefusalKind::Denied), "{answer:?}");
+    }
+    assert!(matches!(&held, Answer::Refused(refusal) if refusal.kind == RefusalKind::Invalid && refusal.why.contains("THE-2")), "{held:?}");
+    assert!(garden.record().starts.is_empty());
+    assert_eq!(block_on(board(&person, "garden/plan")).unwrap().held.len(), 1, "only the person's own claim");
 }

@@ -103,10 +103,11 @@ pub fn toolset() -> Toolset {
         SettingDecl { id: steps_id(), label: "The plan's steps, in order".to_owned(), default: json!(STEPS.map(|(step, _)| step)), control: Control::Json },
         SettingDecl { id: route_id(), label: "The plan board this garden's rules work".to_owned(), default: json!("plan"), control: Control::Text },
     ];
-    let tools: Vec<Arc<dyn Tool>> = ["plan.start", "plan.rail", "plan.claim", "plan.settle", "plan.board", "plan.rows", "plan.draft", "plan.carry"]
-        .into_iter()
-        .map(|name| Arc::new(ledger::Plan(id(name))) as Arc<dyn Tool>)
-        .collect();
+    let tools: Vec<Arc<dyn Tool>> =
+        ["plan.start", "plan.rail", "plan.claim", "plan.settle", "plan.board", "plan.rows", "plan.draft", "plan.carry", "plan.batch"]
+            .into_iter()
+            .map(|name| Arc::new(ledger::Plan(id(name))) as Arc<dyn Tool>)
+            .collect();
     Toolset { id: ToolsetId::from_static("plan"), tools, settings, secrets: Vec::new() }
 }
 
@@ -126,6 +127,13 @@ pub async fn settle(cx: &Cx, cell: &CellRef, s: Settle) -> Answer {
 /// starts any scarf anywhere; anyone else only in a column on Auto, and only the scarf it names.
 pub async fn start(cx: &Cx, cell: &CellRef, scarf: &ScarfId, brief: &Brief) -> Answer {
     cx.call(&id("plan.start"), json!({ "cell": cell, "scarf": scarf, "brief": brief.text })).await
+}
+
+/// Starts one holder at `step` for every ticket in `tickets`, in the scarf that column names, Auto
+/// or not. Only the plan's own rules, the person or Tend start a batch; one naming a ticket already
+/// held at `step` starts nothing.
+pub async fn batch(cx: &Cx, route: &str, step: &str, tickets: &[String], brief: &Brief) -> Answer {
+    cx.call(&id("plan.batch"), json!({ "route": route, "step": step, "tickets": tickets, "brief": brief.text })).await
 }
 
 /// Whether `column` is on Auto.

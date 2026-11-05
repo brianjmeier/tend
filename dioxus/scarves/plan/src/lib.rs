@@ -6,11 +6,13 @@
 //! (R-408), and a small ticket with the batch it may join (R-453). A held ticket that closes is
 //! carried to the ticket it was squashed into, its holder mailed once; one closed some other way
 //! tells its holder once to stop (R-479). A holder resting with work outside a PR is woken once,
-//! then the person is asked (R-450, `rested`).
+//! then the person is asked (R-450, `rested`). Follow-ups no longer start one by one: they gather
+//! per project and build as one batch (R-488, `follow_ups`).
 //!
 //! It is the garden's one code scarf of rules, so it also lands the garden's PRs (`lander`); a
 //! garden that picks no rules runs `no_rules`, the empty one (Brian, 2026-11-05: "1a").
 
+mod follow_ups;
 mod lander;
 mod rested;
 
@@ -133,7 +135,7 @@ fn due_ask(risk: &AtRisk, from: Asker, id: AskId, at: At) -> Ask {
 }
 
 /// One ask per led project and due date at risk; an ask whose project fits again, or that the
-/// person no longer leads, is withdrawn.
+/// person no longer leads, is withdrawn. The same read of the open tickets gathers follow-ups.
 async fn due_dates(cx: &Cx, at: At) -> Result<(), Outcome> {
     let Some(from) = Asker::of(&cx.caller().who) else {
         return Err(Outcome::Failed(Refusal { kind: RefusalKind::Denied, why: "only a session or a code Tendy raises the due-date asks".to_owned() }));
@@ -162,7 +164,7 @@ async fn due_dates(cx: &Cx, at: At) -> Result<(), Outcome> {
         }
         let _ = cx.store().put(&key, json!(Asked { ask: id }));
     }
-    Ok(())
+    follow_ups::gather(cx, &rows, at).await
 }
 
 /// What the plan is told of an open ticket.
@@ -339,6 +341,7 @@ pub fn scarf() -> Scarf {
         "plan.board",
         "plan.rows",
         "plan.carry",
+        "plan.batch",
         "tickets.rows",
         "tickets.led",
         "tickets.closed",

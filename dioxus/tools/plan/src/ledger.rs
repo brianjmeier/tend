@@ -227,6 +227,16 @@ enum Op {
     Rows(RowsIn),
     Draft(DraftIn),
     Carry(CarryIn),
+    Batch(BatchIn),
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct BatchIn {
+    route: String,
+    step: String,
+    tickets: Vec<String>,
+    brief: String,
 }
 
 #[derive(Deserialize)]
@@ -308,6 +318,10 @@ impl Tool for Plan {
                 "Carry a closed ticket's holders to the ticket it went into; a settle naming either lands there.",
                 json!({ "route": text(), "from": text(), "to": text() }),
             ),
+            "plan.batch" => (
+                "Start one holder for several tickets at a step, in that column's scarf; only the plan's rules, the person or Tend start one.",
+                json!({ "route": text(), "step": text(), "tickets": { "type": "array", "items": text() }, "brief": text() }),
+            ),
             _ => ("Who holds what on a plan board, and how its cells settled.", json!({ "route": text() })),
         };
         let required: Vec<&String> = properties.as_object().map(|each| each.keys().collect()).unwrap_or_default();
@@ -340,6 +354,10 @@ impl Tool for Plan {
                     Err(refused(RefusalKind::Invalid, "a carry takes two tickets of letters, digits and -._".to_owned()))
                 }
                 Op::Carry(CarryIn { route, from, to }) => carry(cx, &route, &from, &to),
+                Op::Batch(BatchIn { tickets, .. }) if tickets.is_empty() || !tickets.iter().all(|ticket| is_ticket(ticket)) => {
+                    Err(refused(RefusalKind::Invalid, "a batch takes one or more tickets of letters, digits and -._".to_owned()))
+                }
+                Op::Batch(BatchIn { route, step, tickets, brief }) => batch(cx, &route, &step, &tickets, Brief::new(brief)).await,
             };
             let answer = answer.unwrap_or_else(|refusal| refusal);
             noted(cx, answer).await
@@ -438,12 +456,17 @@ fn settle(cx: &Cx, cell: &CellRef, settle: Settle) -> Result<Answer, Answer> {
     Ok(Answer::Done(Done::new("settled", name(&settled))))
 }
 
+/// Whether the caller is the plan's own rules, the person or Tend.
+fn plans_rules_or_above(cx: &Cx) -> bool {
+    let plans_own = matches!(cx.caller().who, Hand::Tendy(_)) && cx.caller().scarf.as_str() == PLAN_SCARF;
+    matches!(cx.caller().who, Hand::Person | Hand::Tend) || plans_own
+}
+
 /// Carries every holder of `from` to `to`, where `to`'s cell at that step is free, and records the
 /// carry so a settle naming `from` lands on `to`. Only code, the person or Tend carries; answers the
 /// sessions carried and those whose cell on `to` was held already.
 fn carry(cx: &Cx, route: &str, from: &str, to: &str) -> Result<Answer, Answer> {
-    let plans_own = matches!(cx.caller().who, Hand::Tendy(_)) && cx.caller().scarf.as_str() == PLAN_SCARF;
-    if !(matches!(cx.caller().who, Hand::Person | Hand::Tend) || plans_own) {
+    if !plans_rules_or_above(cx) {
         return Err(refused(RefusalKind::Denied, "only the plan's rules, the person or Tend carry a ticket's work".to_owned()));
     }
     let (carried, kept) = change(cx, route, |board| {
@@ -583,11 +606,54 @@ async fn start(cx: &Cx, cell: &CellRef, scarf: &ScarfId, brief: Brief) -> Result
     }
 }
 
+/// Holds every ticket's cell at `step` as starting in the update that found them all free, starts
+/// one holder in the column's scarf, and puts that session on each, as `start` does for one; a
+/// start that did not spawn frees them again.
+async fn batch(cx: &Cx, route: &str, step: &str, tickets: &[String], brief: Brief) -> Result<Answer, Answer> {
+    if !plans_rules_or_above(cx) {
+        return Err(refused(RefusalKind::Denied, "only the plan's rules, the person or Tend start a batch".to_owned()));
+    }
+    let Some(column) = column_of(cx, step)? else {
+        return Err(refused(RefusalKind::Invalid, format!("the {step} column names no scarf to start")));
+    };
+    let who = cx.caller().who.clone();
+    let now = cx.world().clock.wall();
+    let ours = |held: &Holding| held.step == step && held.starting && held.holder == who && tickets.contains(&held.ticket);
+    change(cx, route, |board| {
+        let taken: Vec<&str> = tickets.iter().filter(|ticket| board.holding(ticket, step).is_some()).map(String::as_str).collect();
+        if !taken.is_empty() {
+            return Err(refused(RefusalKind::Invalid, format!("{} held at {step} already, so the batch starts nothing", taken.join(", "))));
+        }
+        for ticket in tickets {
+            board.held.push(Holding { ticket: ticket.clone(), step: step.to_owned(), holder: who.clone(), since: now, starting: true });
+        }
+        Ok(())
+    })?;
+    let answer = cx.start_in(garden(cx), &column.scarf, brief).await;
+    let session = answer.clone().into_done().ok().and_then(|done| done.fields().get("started")?.as_str()?.parse::<SessionId>().ok());
+    change(cx, route, |board| {
+        match &session {
+            Some(session) => {
+                let since = cx.world().clock.wall();
+                for held in board.held.iter_mut().filter(|held| ours(held)) {
+                    *held = Holding { holder: Hand::Session(session.clone()), since, starting: false, ..held.clone() };
+                }
+            }
+            None => board.held.retain(|held| !ours(held)),
+        }
+        Ok(())
+    })?;
+    match (&answer, session) {
+        (Answer::Done(_), None) => Err(refused(RefusalKind::Invalid, "the start answered no session".to_owned())),
+        _ => Ok(answer),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use tend_sdk::testing::{input, input_mismatches};
 
-    use super::{BoardIn, CarryIn, ClaimIn, DraftIn, RailIn, RowsIn, SettleIn, StartIn};
+    use super::{BatchIn, BoardIn, CarryIn, ClaimIn, DraftIn, RailIn, RowsIn, SettleIn, StartIn};
     use crate::toolset;
 
     #[test]
@@ -601,6 +667,7 @@ mod tests {
             ("plan.rows", input::<RowsIn>()),
             ("plan.draft", input::<DraftIn>()),
             ("plan.carry", input::<CarryIn>()),
+            ("plan.batch", input::<BatchIn>()),
         ];
         assert_eq!(input_mismatches(&toolset(), &inputs), Vec::<String>::new());
     }
