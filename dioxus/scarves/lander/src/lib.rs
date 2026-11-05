@@ -7,7 +7,8 @@
 //! self-review findings go from the Reviewer to the PR's Builder; and tells the Fixer fixing a
 //! stacked PR to restack, bottom-up, once per head the PR below moves to. A Fixer that stalls on a
 //! fix climbs the unblock ladder: a retry hands the fix again, a give-back lets the next tick hand
-//! it afresh. A tick that could not read a repository with PRs placed here fails, naming each.
+//! it afresh. A tick that could not read a repository with PRs placed here fails, naming each. Once
+//! a PR it lands merges, it ends each resting session it handed that PR to that holds no other.
 //!
 //! A PR whose fixes only answered review bots for `lander.bot_rounds` rounds in a row is paused for
 //! bot findings (R-458): its next bot finding waits, under a Fix these press on the Lander's board,
@@ -34,6 +35,8 @@ const REVIEWED: &str = "reviewed:";
 const FIXING: &str = "fixing:";
 const RESTACKED: &str = "restacked:";
 const BOT_ROUNDS: &str = "bot-rounds:";
+/// The PRs each session was handed by this Lander, by session: `handed:<session>`.
+const HANDED: &str = "handed:";
 const BOT_ROUND_LIMIT: SettingId = SettingId::from_static("lander.bot_rounds");
 const FIX_THESE: ActionId = ActionId::from_static("fix-these");
 const BUTTONS: RegionId = RegionId::from_static("buttons");
@@ -70,12 +73,52 @@ fn why(answer: &Answer) -> String {
     }
 }
 
-/// Hands work on `at` to `role` in the Lander's own garden, answering the session it reached.
+fn named(at: &PrRef) -> String {
+    format!("{}#{}", at.repo, at.number)
+}
+
+fn handed_to(cx: &Cx, session: &SessionId) -> Vec<String> {
+    cx.store().get(&format!("{HANDED}{session}")).and_then(|kept| serde_json::from_value(kept).ok()).unwrap_or_default()
+}
+
+/// Hands work on `at` to `role` in the Lander's own garden, answering the session it reached, which
+/// is kept as holding `at` until it merges.
 async fn hand(cx: &Cx, role: RoleName, at: &PrRef, brief: Brief) -> Result<Option<SessionId>, String> {
-    let work = Work { title: format!("{}#{}", at.repo, at.number), brief, report: None };
-    match cx.hand_off(cx.caller().garden.clone(), role.clone(), work).await {
-        Answer::Done(done) => Ok(done.fields().get("reached").and_then(|reached| SessionId::parse(reached.as_str()?).ok())),
-        other => Err(format!("{role} was not handed it: {}", why(&other))),
+    let work = Work { title: named(at), brief, report: None };
+    let reached = match cx.hand_off(cx.caller().garden.clone(), role.clone(), work).await {
+        Answer::Done(done) => done.fields().get("reached").and_then(|reached| SessionId::parse(reached.as_str()?).ok()),
+        other => return Err(format!("{role} was not handed it: {}", why(&other))),
+    };
+    if let Some(session) = &reached {
+        let mut holds = handed_to(cx, session);
+        if !holds.contains(&named(at)) {
+            holds.push(named(at));
+            let _ = cx.store().put(&format!("{HANDED}{session}"), json!(holds));
+        }
+    }
+    Ok(reached)
+}
+
+/// `at` merged: each session this Lander handed it to holds it no more, and one that holds no other
+/// PR is ended while it rests (D11 lets the code Tendy that handed it work end it); one still
+/// working is left to finish.
+async fn merged(cx: &Cx, at: &PrRef) {
+    let pr = named(at);
+    for key in cx.store().keys().into_iter().filter(|key| key.starts_with(HANDED)) {
+        let Ok(session) = SessionId::parse(key.trim_start_matches(HANDED)) else { continue };
+        let mut holds = handed_to(cx, &session);
+        if !holds.contains(&pr) {
+            continue;
+        }
+        holds.retain(|held| *held != pr);
+        if !holds.is_empty() {
+            let _ = cx.store().put(&key, json!(holds));
+            continue;
+        }
+        let _ = cx.store().remove(&key);
+        if let Answer::Refused(refused) = cx.end(&session, format!("{pr} merged, and it holds no other PR")).await {
+            tracing::info!("lander: {pr}: {session} stays: {}", refused.why);
+        }
     }
 }
 
@@ -148,7 +191,11 @@ async fn tend_one(cx: &Cx, rulings: &Rulings, working: bool, at: PrRef, pr: &PrF
     let held = unmet_rules(cx, &at, pr, open).await;
     if pr::gates(pr, rulings).land.is_empty() {
         return match (working, held.is_empty()) {
-            (true, true) => pr::merge(cx, &at, MergeHow::Squash).await.into_done().map(drop).map_err(|answer| format!("it did not land: {}", why(&answer))),
+            (true, true) => {
+                pr::merge(cx, &at, MergeHow::Squash).await.into_done().map_err(|answer| format!("it did not land: {}", why(&answer)))?;
+                merged(cx, &at).await;
+                Ok(())
+            }
             (_, false) => Err(format!("its merge rules hold it: {}", held.join("; "))),
             (false, true) => Ok(()),
         };

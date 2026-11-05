@@ -589,3 +589,44 @@ fn only_the_persons_fix_these_press_lifts_the_pause_and_hands_the_waiting_bot_fi
     assert_eq!(fixes(&garden).len(), 4, "the waiting bot findings are handed");
     assert_eq!(owes_kept(&garden), json!(["thread:B1", "thread:B2", "thread:B3", "thread:B4"]));
 }
+
+/// `session` on the roster wearing `scarf` in the Lander's garden, in `state`.
+fn rostered(garden: &Garden, session: &SessionId, scarf: &'static str, state: WorkState) {
+    garden.roster().put(RosterEntry {
+        id: session.clone(),
+        callsign: format!("{scarf}-callsign"),
+        scarf: ScarfId::from_static(scarf),
+        garden: HERE,
+        host: MachineId::parse("mac").unwrap(),
+        worktree: None::<PathBuf>,
+        state,
+        parent: None,
+    });
+}
+
+// traces: S6 keep "Once a PR it landed merges, the Lander ends the resting sessions it handed that PR to"
+#[test]
+fn once_its_pr_merges_the_lander_ends_the_resting_holders_it_handed_it_to_that_hold_no_other_pr() {
+    let (garden, fixer) = garden();
+    let reviewer = garden.bind(HERE, REVIEWER, ScarfId::from_static("reviewer"));
+    rostered(&garden, &fixer, "fixer", WorkState::Idle);
+    rostered(&garden, &reviewer, "reviewer", WorkState::Working { verb: "reading".to_owned() });
+    let lander = garden.wear_as(&ScarfId::from_static("lander"), Hand::Tendy(tend_sdk::TendyId::parse("t-lander").unwrap())).unwrap();
+    let tick = |prs: &[Option<Pr>]| {
+        github_shows(&garden, prs);
+        let at = garden.world().clock.wall();
+        block_on(garden.emit(&lander, Event::Tick { at }))
+    };
+    let ended = || garden.record().ends;
+
+    tick(&[Some(red(7)), Some(red(8))]);
+    tick(&[Some(landable(7)), Some(red(8))]);
+    assert_eq!(merges(&garden), 1);
+    assert!(ended().is_empty(), "both still hold o/r#8: {:?}", ended());
+
+    tick(&[Some(landable(8))]);
+    assert_eq!(merges(&garden), 2);
+    assert_eq!(ended().iter().map(|(session, _)| session.clone()).collect::<Vec<_>>(), [fixer], "the resting Fixer ends, the working Reviewer keeps working");
+    assert!(ended()[0].1.contains("o/r#8 merged"), "{:?}", ended());
+    assert!(garden.roster().roster().get(&reviewer).is_some());
+}
