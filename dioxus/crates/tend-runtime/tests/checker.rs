@@ -90,6 +90,23 @@ fn the_scarf_r2_names_answers_the_check_by_its_rules_hand() {
     assert_eq!(verdict, Verdict::Refuse { reason: "it deletes the build".to_owned(), by: Hand::Tend });
 }
 
+// traces: D3 keep "A session's check is judged standing in that session's own garden"
+#[test]
+fn a_sessions_check_is_judged_standing_in_its_own_garden_so_what_the_judge_starts_is_that_sessions() {
+    let where_judged = fixture::rule("where", &[EventKind::Judge], |cx, event| {
+        async move {
+            let Event::Judge(call) = event else { return Outcome::Settled };
+            cx.verdict(&call.check, Settle::Allow { reason: cx.caller().garden.to_string(), words: None }).await.into()
+        }
+        .boxed()
+    });
+    let runtime = checker_over(vec![where_judged]);
+
+    let verdict = run(runtime.checker().check(gated("check-1")));
+
+    assert_eq!(verdict, Verdict::Allow { reason: "s-1".to_owned(), by: Hand::Tend, words: None });
+}
+
 // traces: D3 keep "is the settling caller's hand, never a value the verdict carries"
 #[test]
 fn a_check_waits_for_a_verdict_given_after_its_rule_has_ended_and_takes_the_reviewers_hand_and_its_reason() {

@@ -48,7 +48,7 @@ impl Inner {
         let (tell, mut told) = oneshot::channel();
         lock(&self.checks).waiting.insert(call.check.clone(), tell);
         let _waiting = Waiting { inner: self, check: call.check.clone() };
-        let judge = Caller { who: Hand::Tend, scarf: judging.clone(), garden: call.caller.garden.clone() };
+        let judge = Caller { who: Hand::Tend, scarf: judging.clone(), garden: call.caller.starts_in() };
         let ran = self.emit(&judge, Event::Judge(call)).await;
         let failed = ran.into_iter().find_map(|(rule, outcome)| match outcome {
             Outcome::Failed(Refusal { why, .. }) | Outcome::Crashed(why) => Some(format!("{rule} could not judge: {why}")),
