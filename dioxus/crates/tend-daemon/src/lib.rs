@@ -332,6 +332,10 @@ impl Serving {
 /// monitors and clones, should be there."). A code Tendy owns none.
 const MONITORS: [&str; 3] = ["monitors.add", "monitors.list", "monitors.remove"];
 
+/// Any agent may propose a saved Safety decision, which only the person's press saves (Brian,
+/// 2026-11-05: "any agent"; R-460).
+const PROPOSE: &str = "safety.propose";
+
 /// Composes a daemon on `w` and `install` and starts serving on the install's socket: taking over
 /// from the daemon that runs there (D34), else through D32's boot; it answers once every session is
 /// back.
@@ -344,8 +348,9 @@ pub async fn compose(w: World, install: Install, mut parts: Parts) -> Result<Dae
     parts.toolsets.push(saved_code::toolset(code.clone()));
     for scarf in parts.scarves.iter_mut().filter(|scarf| !scarf.code_only) {
         scarf.tools.extend(saved_code::TOOLS);
-        let monitors: Vec<ToolId> = MONITORS.iter().map(|tool| ToolId::from_static(tool)).filter(|tool| !scarf.tools.contains(tool)).collect();
-        scarf.tools.extend(monitors);
+        let every_agent = MONITORS.iter().chain([&PROPOSE]).map(|tool| ToolId::from_static(tool)).filter(|tool| !scarf.tools.contains(tool));
+        let every_agent: Vec<ToolId> = every_agent.collect();
+        scarf.tools.extend(every_agent);
     }
     let book = Arc::new(Registry::new(parts.toolsets.clone(), parts.scarves.clone())?);
     let rules = RuleTable::new(parts.scarves.clone(), parts.judging.clone()).map_err(ComposeFault::Rules)?;

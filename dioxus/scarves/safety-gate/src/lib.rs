@@ -8,7 +8,11 @@
 //! can be started, the session hears it once. A code Tendy is Tend running its rules, so no model
 //! judges its calls: what the shared rules do not deny it is allowed in code, and it requests no
 //! reviewers, since only Brian's words in a session do that. A garden on Yolo sends the gate nothing
-//! to judge, so its sessions keep no reviewer.
+//! to judge, so its sessions keep no reviewer. Its Decisions region lists what agents proposed and
+//! what the person saved, with the person's Save, Discard and Revoke (`decisions`); a check lists
+//! the decisions in force for the reviewer.
+
+mod decisions;
 
 use std::sync::Arc;
 
@@ -20,7 +24,12 @@ use tend_sdk::{
 };
 use tool_safety_rules::Tier;
 
+const GATE: ScarfId = ScarfId::from_static("safety-gate");
 const REVIEWER: ScarfId = ScarfId::from_static("safety-reviewer");
+const PROPOSE: ToolId = ToolId::from_static("safety.propose");
+const PROPOSED: &str = "A proposal grants nothing until the person saves it.";
+const DECISION_TOOLS: [&str; 2] = ["safety.decisions", "safety.decide"];
+const OWN_DECISIONS: &str = "The Safety gate reads and keeps its own decisions.";
 const VERDICT_TOOLS: [&str; 3] = ["safety.verdict", "safety.askBrianSaid", "safety.brianSaid"];
 const REQUEST_REVIEW: ToolId = ToolId::from_static("pr.request_review");
 const NATIVE_ASKS: [&str; 2] = ["AskUserQuestion", "ask_user"];
@@ -56,6 +65,10 @@ fn refusal(kind: RefusalKind, why: impl Into<String>) -> Refusal {
 
 fn refuse(reason: impl Into<String>) -> Judged {
     Judged::Settle(Settle::Refuse { reason: reason.into() })
+}
+
+fn allow(reason: &str) -> Judged {
+    Judged::Settle(Settle::Allow { reason: reason.to_owned(), words: None })
 }
 
 /// What the reviewer must find Brian's words for before it allows the call.
@@ -300,6 +313,8 @@ async fn judged(cx: &Cx, call: &GatedCall) -> Result<Judged, Refusal> {
             });
         }
         _ if call.caller.scarf == REVIEWER => return Ok(refuse("The Safety reviewer answers checks and runs nothing else.")),
+        Gated::Tool { tool, .. } if *tool == PROPOSE => return Ok(allow(PROPOSED)),
+        Gated::Tool { tool, .. } if call.caller.scarf == GATE && DECISION_TOOLS.contains(&tool.as_str()) => return Ok(allow(OWN_DECISIONS)),
         _ if call.gated.tool().is_some_and(|(tool, _)| NATIVE_ASKS.contains(&tool)) => {
             return Ok(refuse("Ask through Tend, which puts your question on the person's board while you keep working."));
         }
@@ -371,7 +386,7 @@ fn told_text(session: &SessionId, told: Result<Told, Refusal>) -> String {
 
 /// One check as its reviewer reads it, with what the session and each ancestor was told: whole,
 /// never cut, since mail carries long text as an attachment.
-async fn check_text(cx: &Cx, call: &GatedCall, session: &SessionId, claim: Option<&Claim>) -> String {
+async fn check_text(cx: &Cx, call: &GatedCall, session: &SessionId, claim: Option<&Claim>) -> Result<String, Refusal> {
     let mut lines = vec![format!("Check {}", call.check), format!("Session: {session}")];
     let ancestors = ancestors(&cx.roster(), session);
     if let [nearest, rest @ ..] = ancestors.as_slice() {
@@ -391,8 +406,9 @@ async fn check_text(cx: &Cx, call: &GatedCall, session: &SessionId, claim: Optio
     for told in std::iter::once(session).chain(&ancestors) {
         lines.push(told_text(told, cx.told(told).await));
     }
+    lines.extend(decisions::for_the_reviewer(&tool_verdicts::decisions(cx).await?, fenced));
     lines.push(format!("Answer with `safety.verdict` {{\"check\": \"{}\", \"allow\": true or false, \"reason\": one short sentence}}.", call.check));
-    lines.join("\n\n")
+    Ok(lines.join("\n\n"))
 }
 
 fn reviewer_key(session: &SessionId) -> String {
@@ -466,7 +482,7 @@ async fn review(cx: &Cx, call: &GatedCall, claim: Option<Claim>) -> Result<(), R
     let tend_sdk::Hand::Session(session) = &call.caller.who else {
         return Err(refusal(RefusalKind::Unreachable, "only a session's calls have a reviewer, so this one is refused"));
     };
-    let body = check_text(cx, call, session, claim.as_ref()).await;
+    let body = check_text(cx, call, session, claim.as_ref()).await?;
     if let Some(reviewer) = reviewer_of(cx, session) {
         hold(cx, call, &reviewer, session, claim.as_ref())?;
         match cx.mail(reviewer, body.clone()).await {
@@ -537,6 +553,7 @@ async fn catch_up(cx: &Cx) -> Result<(), Refusal> {
 enum Which {
     Check,
     Reviewers,
+    Decisions,
 }
 
 struct GateRule(Which);
@@ -546,6 +563,7 @@ impl Rule for GateRule {
         RuleId::from_static(match self.0 {
             Which::Check => "safety.check",
             Which::Reviewers => "safety.reviewers",
+            Which::Decisions => "safety.decisions",
         })
     }
 
@@ -553,6 +571,7 @@ impl Rule for GateRule {
         match self.0 {
             Which::Check => "Allows or refuses each call by rule, and sends what rules can't settle to a reviewer",
             Which::Reviewers => "Each working session has one reviewer, for as long as it works",
+            Which::Decisions => "Shows the decisions agents proposed and you saved; only your press saves, discards or revokes one",
         }
         .to_owned()
     }
@@ -561,11 +580,21 @@ impl Rule for GateRule {
         match self.0 {
             Which::Check => &[EventKind::Judge],
             Which::Reviewers => &[EventKind::Started, EventKind::SessionChanged],
+            Which::Decisions => &[EventKind::Started, EventKind::Tick, EventKind::Pressed],
         }
     }
 
     fn run<'a>(&'a self, cx: &'a Cx, event: Event) -> BoxFuture<'a, Outcome> {
         Box::pin(async move {
+            if let Which::Decisions = self.0 {
+                return match &event {
+                    Event::Pressed { action, by, .. } => match decisions::act_of(action) {
+                        Some((act, decision)) => decisions::pressed(cx, act, decision, by).await,
+                        None => Outcome::Settled,
+                    },
+                    _ => decisions::draw(cx).await.map_or_else(Outcome::Failed, |()| Outcome::Settled),
+                };
+            }
             let ran = match event {
                 Event::Judge(call) => check(cx, call).await,
                 Event::SessionChanged { session, state } => reviewers(cx, &session, &state).await,
@@ -579,16 +608,18 @@ impl Rule for GateRule {
 
 pub fn scarf() -> Scarf {
     Scarf {
-        id: ScarfId::from_static("safety-gate"),
+        id: GATE,
         code_only: true,
         tools: vec![
             ToolId::from_static("safety.classify"),
             ToolId::from_static("safety.verdict"),
             ToolId::from_static("safety.askBrianSaid"),
             ToolId::from_static("safety.brianSaid"),
+            ToolId::from_static("safety.decisions"),
+            ToolId::from_static("safety.decide"),
             ToolId::from_static("hours.now"),
         ],
-        rules: vec![Arc::new(GateRule(Which::Check)), Arc::new(GateRule(Which::Reviewers))],
+        rules: vec![Arc::new(GateRule(Which::Check)), Arc::new(GateRule(Which::Reviewers)), Arc::new(GateRule(Which::Decisions))],
         skills: Vec::new(),
         settings: Vec::new(),
         secrets: Vec::new(),

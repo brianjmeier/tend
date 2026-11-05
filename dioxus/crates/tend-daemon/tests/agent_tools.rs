@@ -102,9 +102,10 @@ fn done(answer: &Value) -> &Value {
     &answer["done"]
 }
 
-/// What each agent scarf lists of a session's own tools: the monitors whatever it picks, then what it picks.
+/// What each agent scarf lists of a session's own tools: the monitors and the proposal whatever it
+/// picks, then what it picks.
 fn picks(scarf: &str) -> Vec<&'static str> {
-    const MONITORS: [&str; 3] = ["monitors_add", "monitors_list", "monitors_remove"];
+    const MONITORS: [&str; 4] = ["monitors_add", "monitors_list", "monitors_remove", "safety_propose"];
     const READS: [&str; 3] = ["peers_list", "peers_transcript", "board_read"];
     let picked: &[&str] = match scarf {
         "builder" => &["peers_list", "peers_transcript", "board_read", "files_give", "files_reveal", "workflows_run"],
@@ -144,10 +145,11 @@ async fn the_notice_of_a_new_scarf_names_the_tools_it_lists_and_a_tool_of_the_ol
 
 // traces: T17 keep "Every agent Tendy holds the monitors, whatever its scarf picks"
 // traces: T17 keep "the Scout only reads its peers, and the Spec writer and the Safety reviewer pick none of these"
+// traces: T12 keep "Any agent proposes a saved decision"
 #[tokio::test]
 async fn every_agent_scarf_lists_the_monitors_and_otherwise_only_what_it_picks_of_a_sessions_own_tools() {
     let bed = bed().await;
-    let own = ["monitors_", "peers_", "board_read", "files_", "workflows_"];
+    let own = ["monitors_", "peers_", "board_read", "files_", "workflows_", "safety_propose"];
     for scarf in ["builder", "reviewer", "scout", "home", "spec-writer", "safety-reviewer"] {
         let (_, agent) = bed.agent(scarf, scarf).await;
         let mut listed: Vec<String> = listed(&agent).await.into_iter().filter(|tool| own.iter().any(|name| tool.starts_with(name))).collect();
