@@ -44,6 +44,8 @@ pub fn scarf() -> Scarf {
         "board.saveTemplate",
         "board.saveComponent",
         "board.library",
+        "board.place",
+        "board.joinTemplate",
         "monitors.add",
         "monitors.list",
         "monitors.remove",

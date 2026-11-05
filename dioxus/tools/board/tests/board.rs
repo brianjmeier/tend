@@ -13,7 +13,7 @@ fn garden() -> Garden {
         vec![tool_board::toolset()],
         vec![fixture::scarf(
             "builder",
-            &["board.page", "board.reply", "board.resolve", "board.saveTemplate", "board.saveComponent", "board.library"],
+            &["board.page", "board.reply", "board.resolve", "board.saveTemplate", "board.saveComponent", "board.library", "board.place", "board.joinTemplate"],
             Vec::new(),
         )],
     )
@@ -105,6 +105,30 @@ fn a_save_and_a_read_of_the_library_go_through_cx_as_the_calling_session() {
             (by.clone(), LibraryCall::SaveTemplate { name: "Billing board".to_owned(), sources: BTreeMap::from([(card.clone(), Source::Notes)]) }),
             (by.clone(), LibraryCall::SaveComponent { region: card, name: "Our notes".to_owned(), source: Some(Source::Notes) }),
             (by, LibraryCall::List),
+        ]
+    );
+}
+
+// traces: T16 keep "A placing and a joining go through `Cx::library` as the calling session"
+#[test]
+fn placing_a_component_and_joining_one_to_a_template_go_through_cx_as_the_calling_session() {
+    let garden = garden();
+    let cx = agent(&garden);
+
+    let placed = call(&cx, "board.place", json!({ "region": "card", "component": "pr-checks" }));
+    let joined = call(&cx, "board.joinTemplate", json!({ "component": "pr-checks", "template": "billing-board" }));
+    let drawn = call(&cx, "board.place", json!({ "region": "card", "component": "pr-checks", "source": "notes" }));
+
+    assert!(matches!(placed, Answer::Done(_)), "{placed:?}");
+    assert!(matches!(joined, Answer::Done(_)), "{joined:?}");
+    assert_eq!(refused_as(&drawn), Some(&RefusalKind::Invalid), "a placing names no source: the component's is kept");
+    let by = Hand::Session(SessionId::from_static("s-pager"));
+    let component = tend_sdk::ComponentId::parse("pr-checks").unwrap();
+    assert_eq!(
+        garden.record().library,
+        [
+            (by.clone(), LibraryCall::Place { region: RegionId::parse("card").unwrap(), component: component.clone() }),
+            (by, LibraryCall::Join { component, template: tend_sdk::TemplateId::parse("billing-board").unwrap() }),
         ]
     );
 }

@@ -11,7 +11,10 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use tend_sdk::wire::Source;
-use tend_sdk::{Answer, BoxFuture, Cx, LibraryCall, PageBody, PageId, Refusal, RefusalKind, RegionId, Schema, ThreadId, Tool, ToolId, Toolset, ToolsetId};
+use tend_sdk::{
+    Answer, BoxFuture, ComponentId, Cx, LibraryCall, PageBody, PageId, Refusal, RefusalKind, RegionId, Schema, TemplateId, ThreadId, Tool, ToolId, Toolset,
+    ToolsetId,
+};
 
 const PAGE: ToolId = ToolId::from_static("board.page");
 const REPLY: ToolId = ToolId::from_static("board.reply");
@@ -19,6 +22,8 @@ const RESOLVE: ToolId = ToolId::from_static("board.resolve");
 const SAVE_TEMPLATE: ToolId = ToolId::from_static("board.saveTemplate");
 const SAVE_COMPONENT: ToolId = ToolId::from_static("board.saveComponent");
 const LIBRARY: ToolId = ToolId::from_static("board.library");
+const PLACE: ToolId = ToolId::from_static("board.place");
+const JOIN: ToolId = ToolId::from_static("board.joinTemplate");
 
 pub fn toolset() -> Toolset {
     Toolset {
@@ -30,6 +35,8 @@ pub fn toolset() -> Toolset {
             Arc::new(SaveTemplateTool),
             Arc::new(SaveComponentTool),
             Arc::new(LibraryTool),
+            Arc::new(PlaceTool),
+            Arc::new(JoinTool),
         ],
         settings: Vec::new(),
         secrets: Vec::new(),
@@ -282,6 +289,80 @@ impl Tool for SaveComponentTool {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct PlaceInput {
+    region: RegionId,
+    component: ComponentId,
+}
+
+struct PlaceTool;
+
+impl Tool for PlaceTool {
+    fn id(&self) -> ToolId {
+        PLACE
+    }
+
+    fn input(&self) -> Schema {
+        Schema(json!({
+            "type": "object",
+            "properties": {
+                "region": { "type": "string", "description": "The region of your board it fills, one its template leaves to you." },
+                "component": { "type": "string", "description": "The component's id, as board.library lists it." },
+            },
+            "required": ["region", "component"],
+            "additionalProperties": false,
+            "description": "Places a component from the person's library on a region of your board. The region shows the component's live source, such as what a code Tendy standing in your garden draws, your asks or your helpers, and keeps up by itself: you draw nothing there.",
+        }))
+    }
+
+    fn call<'a>(&'a self, cx: &'a Cx, input: Value) -> BoxFuture<'a, Answer> {
+        Box::pin(async move {
+            match decode::<PlaceInput>(input) {
+                Ok(PlaceInput { region, component }) => cx.library(LibraryCall::Place { region, component }).await,
+                Err(refusal) => Answer::Refused(refusal),
+            }
+        })
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct JoinInput {
+    component: ComponentId,
+    template: TemplateId,
+}
+
+struct JoinTool;
+
+impl Tool for JoinTool {
+    fn id(&self) -> ToolId {
+        JOIN
+    }
+
+    fn input(&self) -> Schema {
+        Schema(json!({
+            "type": "object",
+            "properties": {
+                "component": { "type": "string", "description": "The component's id, as board.library lists it." },
+                "template": { "type": "string", "description": "A template saved from your garden, as board.library lists it." },
+            },
+            "required": ["component", "template"],
+            "additionalProperties": false,
+            "description": "Adds a component from the person's library to a template saved from your garden, as one more region under its last row, as wide as the template, showing the component's live source. Every garden opening on that template shows it. board.library lists each template's components under uses.",
+        }))
+    }
+
+    fn call<'a>(&'a self, cx: &'a Cx, input: Value) -> BoxFuture<'a, Answer> {
+        Box::pin(async move {
+            match decode::<JoinInput>(input) {
+                Ok(JoinInput { component, template }) => cx.library(LibraryCall::Join { component, template }).await,
+                Err(refusal) => Answer::Refused(refusal),
+            }
+        })
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct LibraryInput {}
 
 struct LibraryTool;
@@ -314,7 +395,7 @@ impl Tool for LibraryTool {
 mod tests {
     use tend_sdk::testing::{input, input_mismatches};
 
-    use super::{LibraryInput, PageInput, ReplyInput, ResolveInput, SaveComponentInput, SaveTemplateInput, toolset};
+    use super::{JoinInput, LibraryInput, PageInput, PlaceInput, ReplyInput, ResolveInput, SaveComponentInput, SaveTemplateInput, toolset};
 
     #[test]
     fn every_board_tool_declares_the_input_it_decodes() {
@@ -325,6 +406,8 @@ mod tests {
             ("board.saveTemplate", input::<SaveTemplateInput>()),
             ("board.saveComponent", input::<SaveComponentInput>()),
             ("board.library", input::<LibraryInput>()),
+            ("board.place", input::<PlaceInput>()),
+            ("board.joinTemplate", input::<JoinInput>()),
         ];
         assert_eq!(input_mismatches(&toolset(), &inputs), Vec::<String>::new());
     }

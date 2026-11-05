@@ -2377,6 +2377,7 @@ pub fn toolset() -> Toolset;   // toolset board; tools board.page { region, page
 - Must keep: A page, a reply and a resolve go through `Cx::page`, `Cx::reply` and `Cx::resolve` as the calling session
 - Must keep: A page is written as html or as markdown, exactly one
 - Must keep: A save and a read of the library go through `Cx::library` as the calling session, so D21 decides what it keeps
+- Must keep: A placing and a joining go through `Cx::library` as the calling session, naming a component and never a source: the component's own is kept
 - Must not migrate: Shape ops (`board.patch`'s shapes, arrows and links): a board region holds a page or a catalog view, whole
 ### Scarves
 

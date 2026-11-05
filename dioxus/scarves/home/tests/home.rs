@@ -124,6 +124,8 @@ fn one_home_tendy_oversees_every_garden_and_its_brief_names_no_lead_per_station(
                 "board.saveTemplate",
                 "board.saveComponent",
                 "board.library",
+                "board.place",
+                "board.joinTemplate",
                 "monitors.add",
                 "monitors.list",
                 "monitors.remove",
