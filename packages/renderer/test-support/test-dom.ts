@@ -5,6 +5,10 @@ const testWindow =
   (Reflect.get(globalThis, "window") as unknown as Window | undefined) ??
   new Window({ url: "http://localhost" })
 
+// A frame never loads a real page: a test fires its load itself, and whatever
+// this machine serves on localhost (an app on port 80) must not answer it.
+testWindow.happyDOM.settings.disableIframePageLoading = true
+
 class TestCSSStyleSheet {
   replaceSync(_css: string) {}
 }
