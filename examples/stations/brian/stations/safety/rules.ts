@@ -428,3 +428,53 @@ export const pushTargetsOf = (subject: string): readonly string[] | UnreadablePu
 	}
 	return targets;
 };
+
+const GH_VALUED: ReadonlySet<string> = new Set(["-X", "--method", "-f", "--raw-field", "-F", "--field", "-H", "--header", "--input", "-q", "--jq", "-t", "--template", "-p", "--preview", "--hostname", "-R", "--repo", "--cache", "-b", "--branch", "-s", "--source"]);
+const GH_FIELDS: readonly string[] = ["-f", "--raw-field", "-F", "--field", "--input"];
+const GH_WRITES: readonly (readonly [string, string])[] = [["pr", "merge"], ["pr", "update-branch"], ["repo", "sync"]];
+const SCRIPTED_GIT = /(?:^|[^\w.-])git(?:[^\w-]|$)/;
+const textOf = (word: string): string => {
+	const plain = plainOf(word);
+	return isUnreadable(plain) ? word : plain;
+};
+type GhCall = { positional: readonly string[]; method: string | null; hasFields: boolean };
+const ghCallOf = (segment: string): GhCall | null => {
+	const words = wordsOf(segment);
+	const command = commandAt(words);
+	if (command === null || !/(?:^|\/)gh$/.test(words[command.at] ?? "")) return null;
+	const positional: string[] = [];
+	let method: string | null = null;
+	let hasFields = false;
+	for (let at = command.at + 1; at < words.length; at += 1) {
+		const word = textOf(words[at]!);
+		if (!word.startsWith("-")) {
+			positional.push(word);
+			continue;
+		}
+		const isLong = word.startsWith("--");
+		const flag = isLong ? word.split("=")[0]! : word.slice(0, 2);
+		const inline = isLong ? (word.includes("=") ? word.slice(word.indexOf("=") + 1) : null) : word.length > 2 ? word.slice(2) : null;
+		const value = inline ?? (GH_VALUED.has(flag) ? textOf(words[at + 1] ?? "") : null);
+		if (inline === null && GH_VALUED.has(flag)) at += 1;
+		if ((flag === "-X" || flag === "--method") && value !== null) method = value.toUpperCase();
+		if (GH_FIELDS.includes(flag)) hasFields = true;
+	}
+	return { positional, method, hasFields };
+};
+const isGhWrite = (segment: string, gh: GhCall): boolean => {
+	const [sub, verb] = gh.positional;
+	if (GH_WRITES.some(([group, action]) => group === sub && action === verb)) return true;
+	if (sub !== "api") return false;
+	if (verb === "graphql") return /\bmutation\b/i.test(segment);
+	return (gh.method ?? (gh.hasFields ? "POST" : "GET")) !== "GET";
+};
+
+/** The part of a shell command that writes to GitHub around `git push`, or that a script may push with, or null when it does neither. */
+export const githubWriteOf = (subject: string): string | null => {
+	for (const segment of segmentsOf(subject)) {
+		const gh = ghCallOf(segment);
+		if (gh !== null && isGhWrite(segment, gh)) return segment;
+		if (gh === null && gitCallOf(segment) === null && SCRIPTED_GIT.test(segment) && PUSH_WORD.test(segment)) return segment;
+	}
+	return null;
+};

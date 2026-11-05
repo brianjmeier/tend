@@ -382,6 +382,36 @@ describe("a session wearing commits-only commits, and the station pushes for it"
 		expect(await judge(callOf({ sessionId: "sub-1", caller: sub, subject: "git push origin b" }))).toEqual({ allow: false, reason: COMMITS_ONLY_REFUSAL });
 	});
 
+	test("it cannot write to GitHub around git push: no gh api write, merge, branch update or repo sync, and no script that pushes", async () => {
+		const { judge } = world({ [RULES]: JSON.stringify({ bash: { allow: ["git *", "gh *", "python3 *", "node *"] } }) });
+		const refused = [
+			"gh api -X POST repos/acme/repo/git/refs -f ref=refs/heads/b -f sha=abc",
+			"gh api --method PATCH repos/acme/repo/git/refs/heads/b -f sha=abc",
+			"gh api --method=PUT repos/acme/repo/pulls/1/merge",
+			"gh api -XDELETE repos/acme/repo/git/refs/heads/b",
+			"gh api repos/acme/repo/git/refs -f ref=refs/heads/b -f sha=abc",
+			"gh api repos/acme/repo/git/refs -F sha=abc",
+			"gh api repos/acme/repo/merges --input body.json",
+			"gh api graphql -f query='mutation { mergePullRequest(input: {pullRequestId: \"x\"}) { clientMutationId } }'",
+			"gh pr merge 4058 --squash",
+			"gh pr update-branch 4058 --rebase",
+			"gh repo sync acme/repo --branch b",
+			`python3 -c 'import subprocess; subprocess.run(["git","push","origin","b"])'`,
+			`node -e 'require("child_process").execSync("git push origin b")'`,
+		];
+		for (const subject of refused) expect({ subject, verdict: await judge(callOf({ sessionId: "fixer-1", caller: firstLine, cwd: CHECKOUT, subject })) }).toEqual({ subject, verdict: { allow: false, reason: COMMITS_ONLY_REFUSAL } });
+		const reads = [
+			"gh pr view 4058 --json headRefOid",
+			"gh api repos/acme/repo/pulls/4058/comments",
+			"gh api -X GET repos/acme/repo/pulls/4058/comments -f per_page=100",
+			"gh api graphql -f query='query { viewer { login } }'",
+			"gh pr checks 4058",
+			'git commit -m "push the guard down"',
+		];
+		for (const subject of reads) expect({ subject, verdict: await judge(callOf({ sessionId: "fixer-1", caller: firstLine, cwd: CHECKOUT, subject })) }).toMatchObject({ subject, verdict: { allow: true } });
+		for (const subject of refused.slice(0, 3)) expect(await judge(callOf({ sessionId: "worker-1", caller: worker, cwd: CHECKOUT, subject }))).toMatchObject({ allow: true });
+	});
+
 	test("once the station takes the ref off, the session pushes again", async () => {
 		const { judge } = world({ [RULES]: ALLOWING });
 		expect(await judge(callOf({ sessionId: "fixer-1", caller: firstLine, subject: "git push origin b" }))).toEqual({ allow: false, reason: COMMITS_ONLY_REFUSAL });

@@ -15,7 +15,7 @@ import { decodeLeaseBook, decodePushLog, leasePushRefusal, unreadablePushRefusal
 import { FIXERS, PR_SIDES } from "./lib/pr-station/side";
 import { PassStopped, passSteps } from "./lib/pass-step";
 import { createReviewer, REVIEWER_REF, stoppedVerdict, type HeldChecks } from "./reviewer";
-import { classify, decodeRules, NO_TIERS, pushRefusal, pushTargetsOf, TIERS, type UnreadablePush, withoutRule, withProject, withRule, type ProjectRules, type RulesFile, type TierName } from "./rules";
+import { classify, decodeRules, githubWriteOf, NO_TIERS, pushRefusal, pushTargetsOf, TIERS, type UnreadablePush, withoutRule, withProject, withRule, type ProjectRules, type RulesFile, type TierName } from "./rules";
 import { drawOf, type SafetyDraw } from "./view";
 import { createWorkingHours, type WorkingHoursConfig } from "./lib/working-hours";
 
@@ -321,7 +321,8 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 		if (call.door === "tend" && call.tool === PROPOSE) return isDecisionLead(call.caller) ? { allow: true, reason: LEAD_PROPOSES } : { allow: false, reason: ONLY_LEADS };
 		if (call.door === "tend" && call.tool === READ_DECISIONS) return { allow: true, reason: READS_DECISIONS };
 		const pushes = pushTargets(call);
-		if ((pushes.targets.length > 0 || pushes.unreadable !== null) && isCallerCommitsOnly(call, ctx)) return { allow: false, reason: COMMITS_ONLY_REFUSAL };
+		const writesGitHub = pushes.targets.length > 0 || pushes.unreadable !== null || (call.kind === "shell" && githubWriteOf(call.subject) !== null);
+		if (writesGitHub && isCallerCommitsOnly(call, ctx)) return { allow: false, reason: COMMITS_ONLY_REFUSAL };
 		const leaseRefused = await leaseRefusalOf(call, pushes);
 		if (leaseRefused !== null) return { allow: false, reason: leaseRefused };
 		const verdict = await judged(tend, request, ctx);
