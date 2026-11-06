@@ -490,6 +490,25 @@ fn carry(cx: &Cx, route: &str, from: &str, to: &str) -> Result<Answer, Answer> {
     Ok(Answer::Done(Done::new("carried", json!(carried)).with("kept", json!(kept))))
 }
 
+/// Refuses `ticket` at the plan's first step when it is not on the plan, or is one only the person
+/// starts there.
+fn first_step(cx: &Cx, ticket: &str, step: &str) -> Result<(), Answer> {
+    let first: Option<String> = cx.setting::<Vec<String>>(&steps_id()).map_err(Answer::Refused)?.into_iter().next();
+    if first.as_deref() != Some(step) {
+        return Ok(());
+    }
+    let plans: String = cx.setting(&route_id()).map_err(Answer::Refused)?;
+    let board = read(cx, &plans);
+    let what = match board.row(ticket) {
+        None => Some("not on the plan"),
+        Some(row) => row.person_only.as_deref(),
+    };
+    match what {
+        Some(what) => Err(refused(RefusalKind::Denied, format!("{ticket} is {what}: only the person starts its {step}"))),
+        None => Ok(()),
+    }
+}
+
 /// Whether the caller may start `scarf` in `cell`'s column: the person any scarf anywhere, anyone
 /// else only the scarf an Auto column names, and never the first step of a row only the person
 /// starts.
@@ -497,18 +516,7 @@ fn may_start(cx: &Cx, cell: &CellRef, scarf: &ScarfId) -> Result<(), Answer> {
     if cx.caller().who == Hand::Person {
         return Ok(());
     }
-    let first: Option<String> = cx.setting::<Vec<String>>(&steps_id()).map_err(Answer::Refused)?.into_iter().next();
-    if first.as_deref() == Some(cell.step.as_str()) {
-        let plans: String = cx.setting(&route_id()).map_err(Answer::Refused)?;
-        let board = read(cx, &plans);
-        let what = match board.row(&cell.ticket) {
-            None => Some("not on the plan"),
-            Some(row) => row.person_only.as_deref(),
-        };
-        if let Some(what) = what {
-            return Err(refused(RefusalKind::Denied, format!("{} is {what}: only the person starts its {}", cell.ticket, cell.step)));
-        }
-    }
+    first_step(cx, &cell.ticket, &cell.step)?;
     match column_of(cx, &cell.step)? {
         Some(set) if set.auto && &set.scarf == scarf => Ok(()),
         Some(set) if set.auto => {
@@ -613,9 +621,25 @@ async fn batch(cx: &Cx, route: &str, step: &str, tickets: &[String], brief: Brie
     if !plans_rules_or_above(cx) {
         return Err(refused(RefusalKind::Denied, "only the plan's rules, the person or Tend start a batch".to_owned()));
     }
+    let steps: Vec<String> = cx.setting(&steps_id()).map_err(Answer::Refused)?;
+    if !steps.iter().any(|each| each == step) {
+        return Err(refused(RefusalKind::Invalid, format!("the plan has no {step} step: it runs {}", steps.join(", "))));
+    }
     let Some(column) = column_of(cx, step)? else {
         return Err(refused(RefusalKind::Invalid, format!("the {step} column names no scarf to start")));
     };
+    let most = column.batch.max(1);
+    if tickets.len() > most {
+        return Err(refused(
+            RefusalKind::Invalid,
+            format!("the {step} column takes at most {most} tickets to one holder, and the batch names {}", tickets.len()),
+        ));
+    }
+    if cx.caller().who != Hand::Person {
+        for ticket in tickets {
+            first_step(cx, ticket, step)?;
+        }
+    }
     let who = cx.caller().who.clone();
     let now = cx.world().clock.wall();
     let ours = |held: &Holding| held.step == step && held.starting && held.holder == who && tickets.contains(&held.ticket);

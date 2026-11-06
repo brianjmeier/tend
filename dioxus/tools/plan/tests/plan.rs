@@ -403,6 +403,17 @@ fn a_first_step_only_the_person_starts_is_read_on_the_plans_own_route_and_an_unk
     assert!(garden.record().starts.is_empty());
 }
 
+/// The test garden with the steps build then review, each column taking batches of up to five.
+fn batching() -> Garden {
+    let garden = garden();
+    garden.choose(plan::steps_id(), json!(["build", "review"]));
+    garden.choose(
+        plan::columns_id(),
+        json!({ "build": { "auto": true, "scarf": "builder", "batch": 5 }, "review": { "auto": false, "scarf": "builder", "batch": 5 } }),
+    );
+    garden
+}
+
 fn tickets(names: &[&str]) -> Vec<String> {
     names.iter().map(|name| (*name).to_owned()).collect()
 }
@@ -410,7 +421,7 @@ fn tickets(names: &[&str]) -> Vec<String> {
 // traces: T6 keep "plan.batch starts one holder in a column's scarf for several tickets at once, Auto or not, and only the plan's own rules, the person or Tend start one (R-488)"
 #[test]
 fn the_plans_own_code_tendy_starts_one_holder_for_a_batch_in_a_column_off_auto() {
-    let garden = garden();
+    let garden = batching();
     let planner = garden.wear_as(&scarf("plan"), Hand::Tendy(tend_sdk::TendyId::parse("plan").unwrap())).unwrap();
 
     let answer = block_on(plan::batch(&planner, "garden/plan", "review", &tickets(&["THE-1", "THE-2", "THE-3"]), &Brief::new("Build these together.")));
@@ -429,7 +440,7 @@ fn the_plans_own_code_tendy_starts_one_holder_for_a_batch_in_a_column_off_auto()
 
 #[test]
 fn only_the_plans_rules_the_person_or_tend_start_a_batch_and_a_held_ticket_starts_none() {
-    let garden = garden();
+    let garden = batching();
     let lander = garden.wear_as(&scarf("lander"), Hand::Tendy(tend_sdk::TendyId::parse("lander").unwrap())).unwrap();
     let batch = |cx: &Cx, names: &[&str]| block_on(plan::batch(cx, "garden/plan", "build", &tickets(names), &Brief::new("Build these.")));
 
@@ -444,4 +455,35 @@ fn only_the_plans_rules_the_person_or_tend_start_a_batch_and_a_held_ticket_start
     assert!(matches!(&held, Answer::Refused(refusal) if refusal.kind == RefusalKind::Invalid && refusal.why.contains("THE-2")), "{held:?}");
     assert!(garden.record().starts.is_empty());
     assert_eq!(block_on(board(&person, "garden/plan")).unwrap().held.len(), 1, "only the person's own claim");
+}
+
+// traces: T6 keep "plan.batch checks each ticket as plan.start does for a first step, refuses a step the plan does not name and never holds more than its column's batch"
+#[test]
+fn a_batch_is_refused_a_first_step_ticket_off_the_plan_or_the_persons_an_unknown_step_and_more_than_its_columns_batch() {
+    let garden = batching();
+    let tend = garden.wear_as(&scarf("plan"), Hand::Tend).unwrap();
+    let rows = [("THE-1", None), ("THE-2", Some("a follow-up of a follow-up".to_owned()))].map(|(ticket, person_only)| plan::Row {
+        ticket: ticket.to_owned(),
+        person_only,
+        ..plan::Row::default()
+    });
+    block_on(plan::told(&tend, "plan", rows.to_vec())).unwrap();
+    let planner = garden.wear_as(&scarf("plan"), Hand::Tendy(tend_sdk::TendyId::parse("plan").unwrap())).unwrap();
+    let batch = |step: &str, names: &[&str]| block_on(plan::batch(&planner, "garden/plan", step, &tickets(names), &Brief::new("Build these.")));
+    let why = |answer: Answer, kind: RefusalKind| match answer {
+        Answer::Refused(refusal) if refusal.kind == kind => refusal.why,
+        other => panic!("{other:?}"),
+    };
+
+    let persons = why(batch("build", &["THE-1", "THE-2"]), RefusalKind::Denied);
+    let off_plan = why(batch("build", &["THE-1", "THE-3"]), RefusalKind::Denied);
+    let unknown = why(batch("deploy", &["THE-1"]), RefusalKind::Invalid);
+    let long = why(batch("review", &["THE-1", "THE-2", "THE-3", "THE-4", "THE-5", "THE-6"]), RefusalKind::Invalid);
+
+    assert_eq!(persons, "THE-2 is a follow-up of a follow-up: only the person starts its build");
+    assert_eq!(off_plan, "THE-3 is not on the plan: only the person starts its build");
+    assert!(unknown.contains("deploy"), "{unknown}");
+    assert!(long.contains('5') && long.contains('6'), "{long}");
+    assert!(garden.record().starts.is_empty());
+    assert!(block_on(board(&planner, "garden/plan")).unwrap().held.is_empty());
 }

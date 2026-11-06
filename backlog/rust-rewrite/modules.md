@@ -2153,6 +2153,7 @@ Merge rules (`tools/pr/src/rules.rs`), kept per PR in the toolset's store, never
 - Test: Ready again posts one comment, and auto-merge on posts nothing.
 - Test: A rule change posts one comment saying what changed and what the PR waits on now.
 - Test: A comment GitHub refuses leaves the draft standing, and is said as a trouble.
+- Test: A comment never carries a note's words, a mention or a link a caller supplied.
 - Must keep: The person's Draft press holds the PR until their own Merge press: no keep readies it or turns auto-merge on again, and no other hand's merge or ready press passes; T3 has no auto-merge verb, so Draft is the press that holds (aa5d442f5). Only rules the person sets reach other PRs: an `after:` rule holds the PR carrying it and no other, so no agent's rule lands or arms the PR it names (aa5d442f5's chain half; the Lander lands each placed PR on its own gates and rules).
 - Must keep: pr.keep_rules judges from the facts and open PRs its caller read that tick, reading neither again: a PR's facts, and an `after:` rule naming a PR among the open ones counts open without a read (GraphQL budget).
 - Test: After the person's Draft press no other hand merges or readies the PR and no keep readies it or turns auto-merge on, until the person's Merge press (aa5d442f5).
@@ -2215,6 +2216,7 @@ pub async fn claim(cx: &Cx, cell: &CellRef) -> Result<Held, Answer>;   pub async
 - Must keep: Each column names the scarf its work starts in (the setting, beside its Auto switch); an agent's `plan.start` on an Auto column starts that scarf and no other, and only the person picks a different one.
 - Test: A hand-off whose holder is gone starts a new holder or revives an archived one, never a standing refusal (64ba05134).
 - Must keep: plan.batch starts one holder in a column's scarf for several tickets at once, Auto or not, and only the plan's own rules, the person or Tend start one (R-488).
+- Must keep: plan.batch checks each ticket as plan.start does for a first step, refuses a step the plan does not name and never holds more than its column's batch.
 - Must not migrate: KI-15: parks counted as give-ups; `isBusy`/`isNotClaimedByAnother` for our own agents; a spawn whose holder record a cancelled pass never wrote (UPK-179)
 
 #### T7 `tickets` · tool · M · wave 1

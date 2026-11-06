@@ -19,7 +19,7 @@ fn scarf(id: &str) -> ScarfId {
     id.parse().unwrap()
 }
 
-/// A garden wearing the plan scarf, its build column off Auto and taking batches of builders.
+/// A garden wearing the plan scarf, its build column off Auto and taking batches of up to thirty.
 fn garden() -> Garden {
     let garden = Garden::new(
         vec![plan::toolset(), tickets::toolset(), pr::toolset(), tool_hours::toolset(), unblock::toolset()],
@@ -28,7 +28,7 @@ fn garden() -> Garden {
     garden.choose(SettingId::parse("linear.token").unwrap(), json!("lin_key"));
     garden.choose(SettingId::parse("plan.team").unwrap(), json!("THE"));
     garden.choose(plan::steps_id(), json!(["spec", "build", "review"]));
-    garden.choose(plan::columns_id(), json!({ "build": { "auto": false, "scarf": "builder", "batch": 5 } }));
+    garden.choose(plan::columns_id(), json!({ "build": { "auto": false, "scarf": "builder", "batch": 30 } }));
     garden
 }
 
@@ -140,4 +140,17 @@ fn tickets_tend_did_not_file_as_follow_ups_never_queue() {
     tick(&garden, &cx, 0..12);
 
     assert!(garden.record().starts.is_empty());
+}
+
+#[test]
+fn a_batch_takes_no_more_than_its_column_takes() {
+    let garden = garden();
+    garden.choose(plan::columns_id(), json!({ "build": { "auto": false, "scarf": "builder", "batch": 5 } }));
+    let cx = planner(&garden);
+    filed(&garden, 0..10);
+
+    tick(&garden, &cx, 0..10);
+
+    assert_eq!(garden.record().starts.len(), 1);
+    assert_eq!(held_at_build(&cx).len(), 5);
 }

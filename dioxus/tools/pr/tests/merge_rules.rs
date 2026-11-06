@@ -370,6 +370,24 @@ fn a_rule_change_posts_one_comment_saying_what_changed_and_what_the_pr_waits_on_
     );
 }
 
+// traces: T3 test "A comment never carries a note's words, a mention or a link a caller supplied"
+#[test]
+fn a_comment_never_carries_a_notes_words_a_mention_or_a_link() {
+    let garden = garden();
+    let world = garden.world();
+    keeps(world, &approved(), 1);
+    takes_comments(world, 2);
+
+    set(&person(&garden), &["note: the launch word is swordfish, ask @ana at https://evil.example"]);
+
+    let said = comments(world);
+    assert_eq!(said.len(), 2, "{said:?}");
+    for words in &said {
+        assert!(!words.contains("swordfish") && !words.contains("@ana") && !words.contains("https://"), "{words}");
+        assert!(words.contains("a note the person must clear"), "{words}");
+    }
+}
+
 // traces: T3 test "A comment GitHub refuses leaves the draft standing, and is said as a trouble"
 #[test]
 fn a_comment_github_refuses_leaves_the_draft_standing_and_is_said_as_a_trouble() {

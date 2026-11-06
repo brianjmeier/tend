@@ -1,6 +1,6 @@
 //! Follow-ups gather instead of starting on their own (R-488): each unstarted follow-up of a
 //! project waits in one queue, which builds as one batch once `START_AT` wait or none was added for
-//! `QUIET`, never more than `CAP` at once. The batch starts in the first column that takes batches,
+//! `QUIET`, never more than `CAP` at once nor more than its column takes. The batch starts in the first column that takes batches,
 //! Auto or not; while automations are off its start is held like any write.
 
 use std::collections::BTreeMap;
@@ -35,12 +35,15 @@ fn keep(cx: &Cx, queue: &[Queued]) -> Result<(), Outcome> {
 }
 
 /// The open follow-ups no step started yet join the queue; one started or closed leaves it. Each
-/// project whose queue is due starts one batch of at most `CAP`.
+/// project whose queue is due starts one batch of at most `CAP`, nor more than its column takes.
 pub(crate) async fn gather(cx: &Cx, rows: &[TicketRow], at: At) -> Result<(), Outcome> {
     let route: String = cx.setting(&plan::route_id()).map_err(Outcome::Failed)?;
     let steps: Vec<String> = cx.setting(&plan::steps_id()).map_err(Outcome::Failed)?;
     let columns: BTreeMap<String, Column> = cx.setting(&plan::columns_id()).map_err(Outcome::Failed)?;
-    let Some(step) = steps.into_iter().find(|step| columns.get(step).is_some_and(|column| column.batch > 1 && !cx.is_code_only(&column.scarf))) else {
+    let Some((step, most)) = steps.into_iter().find_map(|step| {
+        let column = columns.get(&step).filter(|column| column.batch > 1 && !cx.is_code_only(&column.scarf))?;
+        Some((step, column.batch.min(CAP)))
+    }) else {
         return Ok(());
     };
     let board = plan::board(cx, &route).await.map_err(Outcome::from)?;
@@ -62,7 +65,7 @@ pub(crate) async fn gather(cx: &Cx, rows: &[TicketRow], at: At) -> Result<(), Ou
         if waiting.len() < START_AT && !quiet {
             continue;
         }
-        let tickets: Vec<String> = waiting.into_iter().take(CAP).map(|queued| queued.ticket).collect();
+        let tickets: Vec<String> = waiting.into_iter().take(most).map(|queued| queued.ticket).collect();
         let of = if project.is_empty() { String::new() } else { format!(" of {project}") };
         let brief = Brief::new(format!(
             "Build the follow-ups{of} as one batch: {}. Read each ticket, make one commit per follow-up, and open one PR naming them all.",

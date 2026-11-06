@@ -199,9 +199,9 @@ fn moved_note(book: &Book, judged: &[Judged], write: Write, head: &str) -> Optio
     match write {
         Write::Draft => {
             let mut lines = vec!["Tend moved this PR to draft: its merge rules are not all met, and a draft is what keeps GitHub from merging it.".to_owned()];
-            for (set, words) in unmet.iter().zip(&words) {
+            for set in &unmet {
                 let at = set.at.map(|at| format!(" at {at}")).unwrap_or_default();
-                lines.push(format!("- {words}, set by {}{at}", hand_words(&set.by)));
+                lines.push(format!("- {}, set by {}{at}", public_words(&set.rule), inert(&hand_words(&set.by))));
             }
             let releases: Vec<String> = unmet.iter().map(|set| release(&set.rule)).collect();
             lines.push(format!("It goes back to ready once {}.", listed(&releases)));
@@ -214,23 +214,38 @@ fn moved_note(book: &Book, judged: &[Judged], write: Write, head: &str) -> Optio
 
 /// The comment a rule change by `by` leaves, from the rules before and the book after, with the id
 /// that posts it once; none when no rule changed.
-fn changed_note(by: &Hand, at: At, before: &[String], now: &Book) -> Option<(String, String)> {
-    let after: Vec<String> = now.rules.iter().map(|set| unmet_words(&set.rule)).collect();
-    let added: Vec<String> = after.iter().filter(|words| !before.contains(words)).cloned().collect();
-    let removed: Vec<String> = before.iter().filter(|words| !after.contains(words)).cloned().collect();
+fn changed_note(by: &Hand, at: At, before: &[Rule], now: &Book) -> Option<(String, String)> {
+    let after: Vec<Rule> = now.rules.iter().map(|set| set.rule.clone()).collect();
+    let added: Vec<String> = after.iter().filter(|rule| !before.contains(rule)).map(public_words).collect();
+    let removed: Vec<String> = before.iter().filter(|rule| !after.contains(rule)).map(public_words).collect();
     let change = match (added.is_empty(), removed.is_empty()) {
         (true, true) => return None,
         (false, true) => format!("added {}", listed(&added)),
         (true, false) => format!("cleared {}", listed(&removed)),
         (false, false) => format!("replaced {} with {}", listed(&removed), listed(&added)),
     };
-    let waits = match (now.rules.is_empty(), now.unmet.is_empty()) {
+    let unmet: Vec<String> = after.iter().filter(|rule| now.unmet.contains(&unmet_words(rule))).map(public_words).collect();
+    let waits = match (now.rules.is_empty(), unmet.is_empty()) {
         (true, _) => "It has no merge rules now.".to_owned(),
         (false, true) => "Every merge rule holds now.".to_owned(),
-        (false, false) => format!("It now waits on: {}.", now.unmet.join("; ")),
+        (false, false) => format!("It now waits on: {}.", unmet.join("; ")),
     };
-    let words = format!("{} changed this PR's merge rules: {change}. {waits}", capitalized(&hand_words(by)));
-    Some((format!("set:{at}:{}>{}", before.join(";"), after.join(";")), words))
+    let words = format!("{} changed this PR's merge rules: {change}. {waits}", capitalized(&inert(&hand_words(by))));
+    let ids = |rules: &[Rule]| rules.iter().map(unmet_words).collect::<Vec<_>>().join(";");
+    Some((format!("set:{at}:{}>{}", ids(before), ids(&after)), words))
+}
+
+/// How a comment names `rule`: a note's words stay inside Tend.
+fn public_words(rule: &Rule) -> String {
+    match rule {
+        Rule::Note { .. } => "a note the person must clear".to_owned(),
+        rule => unmet_words(rule),
+    }
+}
+
+/// `text` with no mention or link GitHub would act on.
+fn inert(text: &str) -> String {
+    text.replace('@', "@\u{200b}").replace("://", ":\u{200b}//")
 }
 
 /// Posts `words` on the PR once under `id`; why GitHub did not take it.
@@ -438,7 +453,7 @@ pub(crate) async fn set(cx: &Cx, rulings: &Rulings, client: &Client, pr: &Scoped
     let mut before = Vec::new();
     updated(cx, pr, |book| {
         let book = book.unwrap_or_default();
-        before = book.rules.iter().map(|set| unmet_words(&set.rule)).collect();
+        before = book.rules.iter().map(|set| set.rule.clone()).collect();
         with_rules(&book, next, &by).map(Some).map_err(|why| refused(RefusalKind::Denied, why))
     })?;
     let done = kept_now(cx, rulings, client, pr).await?;
