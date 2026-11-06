@@ -224,6 +224,11 @@ const heldAskWords = (lease: Lease, asker: SessionHolder, why: string, station: 
 const wantedWords = (pr: number, station: string) =>
 	`The ${station} station needs #${pr} to move it on, and you hold its lease. When will you release it? Once you are done with #${pr}, let it go with actions.${station}.releaseLease({ pr: ${pr} }).`;
 const handedOffWords = (pr: number, next: Holder, station: string) => `You no longer hold #${pr}'s lease: you handed #${pr} to the ${station} station, and ${holderName(next)} holds it now. Do not push to its branch; ask for it again with actions.${station}.askLease({ pr: ${pr}, why }) if you must.`;
+const holderWords = (holder: Holder | null) => (holder === null ? "no one" : holderName(holder));
+const releaseRefusalOf = (pr: number, holder: Holder | null, supervisor: SessionHolder | null) =>
+	supervisor === null
+		? `Only #${pr}'s lease holder ${holderWords(holder)}, the Worker supervising it once it stops or rests, or Brian with reassignLease releases it.`
+		: `Only #${pr}'s lease holder ${holderWords(holder)}, its supervisor ${supervisor.name}, or Brian with reassignLease releases it.`;
 const isHeldBy = (holder: Holder | null, sessionId: string) => holder?.kind === "session" && holder.id === sessionId;
 
 export type GateInput = { name: string; file?: string; check?: string };
@@ -239,10 +244,10 @@ const untilOf = (input: GateInput): GateUntil => {
 export const leaseActions = (io: Io, isDraftOf: (pr: number) => boolean) => {
 	const { leases } = io;
 	const at = () => iso(io.now());
-	const holderOnly = (book: LeaseBook, pr: number, sessionId: string) => {
+	const holderOnly = (book: LeaseBook, pr: number, sessionId: string, refusal: () => string = () => `Only #${pr}'s lease holder does this, and that is ${holderWords(leaseOf(book, pr)!.holder)}.`) => {
 		const lease = leaseOf(book, pr);
 		if (lease === null) throw new Error(`#${pr} has no lease: the ${leases.station} station leases only your open pull requests.`);
-		if (!isHeldBy(lease.holder, sessionId)) throw new Error(`Only #${pr}'s lease holder does this, and that is ${lease.holder === null ? "no one" : holderName(lease.holder)}.`);
+		if (!isHeldBy(lease.holder, sessionId)) throw new Error(refusal());
 		return lease;
 	};
 	const station: Holder = { kind: "station", id: leases.station };
@@ -279,10 +284,16 @@ export const leaseActions = (io: Io, isDraftOf: (pr: number) => boolean) => {
 		}),
 		release: async (pr: number, sessionId: string, asLead: boolean) => {
 			const lives = await leases.sessions();
-			const supervising = (holder: Holder | null) => [...lives.exited, ...lives.idle].find((each) => isHeldBy(holder, each.session.id) && each.supervisor?.id === sessionId)?.supervisor ?? null;
+			const supervisorOf = (holder: Holder | null) => [...lives.exited, ...lives.idle, ...lives.archived].find((each) => isHeldBy(holder, each.session.id))?.supervisor ?? null;
+			const supervising = (holder: Holder | null) => {
+				const supervisor = supervisorOf(holder);
+				return supervisor?.id === sessionId ? supervisor : null;
+			};
 			const released = await passedOn(pr, (book) => {
-				if (asLead && isHeldForStation(leaseOf(book, pr))) return true;
-				if (supervising(leaseOf(book, pr)?.holder ?? null) === null) holderOnly(book, pr, sessionId);
+				const lease = leaseOf(book, pr);
+				if (asLead && isHeldForStation(lease)) return true;
+				if (supervising(lease?.holder ?? null) !== null) return true;
+				holderOnly(book, pr, sessionId, () => releaseRefusalOf(pr, lease!.holder, supervisorOf(lease!.holder)));
 				return true;
 			}, isDraftOf(pr) ? null : station, sessionId);
 			const lease = released.lease!;

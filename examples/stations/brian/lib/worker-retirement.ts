@@ -53,12 +53,14 @@ export const createWorkerRetirement = ({
 	roster,
 	now,
 	end,
+	releaseLeases,
 	projectionFor,
 	recovery: { controllableWorker },
 }: {
 	roster: WorkerRoster;
 	now: () => string;
 	end(tend: WorkerTend, child: Descendant, how: DescendantEnd): Promise<void>;
+	releaseLeases(tend: WorkerTend, sessionId: string): Promise<void>;
 	projectionFor(tend: WorkerTend, ctx: WorkerStation, standing: WorkersProjection | undefined): Promise<WorkersProjection>;
 	recovery: Pick<WorkerRecovery, "controllableWorker">;
 }) => {
@@ -241,6 +243,7 @@ export const createWorkerRetirement = ({
 			}
 		}
 		const marked = [...accepted.values()];
+		for (const worker of marked) if (worker.sessionId !== null) await releaseLeases(tend, worker.sessionId);
 		await leave(tend, ctx, new Map(marked.map((worker) => [worker.slot, { reach: worker.reach, end: "archive", by: requestedBy }])));
 		const alreadyArchived = [...already.values()];
 		const isAllArchived = alreadyArchived.length > 0 && marked.length === 0 && refused.length === 0 && skipped.length === 0;

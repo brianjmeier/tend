@@ -518,6 +518,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-363 — Fixers pushes a commit rebased onto the base's head, and sends a refused second pass back to its fixer](upkeep/issues/363-fixers-pushes-a-first-pass-rebase-and-tells-the-fixer-what-it-refuses.md) | bug | done |
 | [UPK-364 — A fallback names every rung it skipped and why, not only that the first account is spent](upkeep/issues/364-fallback-names-every-skipped-rung.md) | bug | done |
 | [UPK-365 — A station can declare which removed stations it succeeds, and restore their archived sessions](upkeep/issues/365-successors-restore-archived-sessions-of-removed-stations.md) | bug | done |
+| [UPK-366 — A supervisor releases the lease its archived Worker holds, and archiving a Worker frees its leases before it answers](upkeep/issues/366-supervisor-releases-an-archived-workers-lease.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

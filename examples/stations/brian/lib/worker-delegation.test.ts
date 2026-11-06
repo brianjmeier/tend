@@ -1,5 +1,8 @@
 import { NO_FALLBACKS } from "./provider-retry"
 import { memoryPendingPrograms } from "./pending-programs";
+import { releaseLeasesOf } from "./lease-release";
+import { NO_RULES } from "./merge-rules";
+import type { Holder, LeaseBook } from "./pr-leases";
 import { stationIoFixture } from "../testing/station-io";
 import { expect, test } from "bun:test"
 
@@ -348,11 +351,11 @@ const worker = (slot: string, sessionId: string, over: Record<string, unknown> =
 	slot, sessionId, role: "frontline", origin: { kind: "user" }, supervisor: null, root: slot, goal: `Do ${slot}`, workspace: isolated(slot), ...over,
 })
 
-const standing = (entries: any[], archived: any[] = []) => {
+const standing = (entries: any[], archived: any[] = [], releaseLeases: (tend: WorkerTend, sessionId: string) => Promise<void> = async () => {}) => {
 	const fixture = stationIoFixture();
 	const { roster, read } = rosterOf(entries, archived)
 	const clones = clonesOf(entries.map((entry) => entry.slot))
-	const delegation = createWorkerDelegation({ actionStationIds: SAME_NAMED_STATIONS, fallbacks: NO_FALLBACKS, finishedPrs: "archive", checksRestedWork: false, releaseLeases: async () => {}, runnerFor: () => ({ run: async () => ({ exitCode: 1, stdout: "", stderr: "" }) }), pending: memoryPendingPrograms(), peerRosters: async () => [], monitors: async () => [], warn: () => {}, createSlot: fixture.io.newId,
+	const delegation = createWorkerDelegation({ actionStationIds: SAME_NAMED_STATIONS, fallbacks: NO_FALLBACKS, finishedPrs: "archive", checksRestedWork: false, releaseLeases, runnerFor: () => ({ run: async () => ({ exitCode: 1, stdout: "", stderr: "" }) }), pending: memoryPendingPrograms(), peerRosters: async () => [], monitors: async () => [], warn: () => {}, createSlot: fixture.io.newId,
 		roster: roster as never,
 		cleanup: cleanupOf() as never,
 		workspacesFor: () => clones.workspaces as never,
@@ -390,6 +393,23 @@ test("archiving a Worker takes its background subworker along through the lifecy
 	expect(after.filter((entry) => entry.archived === true).map((entry) => entry.slot).sort()).toEqual(["a", "b"])
 	expect(after.filter((entry) => entry.archived === true).every((entry) => entry.cloneRetention?.fragment === "changed or untracked files")).toBe(true)
 	expect(after.find((entry) => entry.slot === "c").archived).toBeUndefined()
+})
+
+const ASKER: Holder = { kind: "session", id: "sess-asker", name: "asker" }
+test("archiving a Worker by its Worker id frees the lease its session holds before the archive answers, and the session asking holds it", async () => {
+	let book: LeaseBook = { version: 1, leases: [{ pr: 4337, branch: "brian/b", project: "packs", holder: { kind: "session", id: "sess-b", name: "b" }, since: "2026-11-05T00:00:00.000Z", head: "b".repeat(40), headAt: "2026-11-05T00:00:00.000Z", delegated: [], gates: [], rules: NO_RULES, pending: null, released: [], woke: null, kept: null, hold: null }] }
+	const released = releaseLeasesOf({
+		book: async () => book,
+		release: async (as, pr) => { book = { ...book, leases: book.leases.map((lease) => lease.pr === pr && lease.holder?.id === as ? { ...lease, holder: ASKER } : lease) } },
+		warn: () => {},
+	})
+	const { delegation, tend, ctx } = standing([
+		worker("a", "sess-a"),
+		worker("b", "sess-b", { role: "background", supervisor: "sess-a", root: "a" }),
+	], [], async (_tend, sessionId) => released(sessionId))
+	const answer = await delegation.archiveMany(tend, ctx, { workers: [{ by: "workerId", id: "b", reach: "worker", skipRunning: false }] }, { kind: "user" })
+	expect(answer.accepted.map((entry) => entry.sessionId)).toEqual(["sess-b"])
+	expect(book.leases[0]!.holder).toEqual(ASKER)
 })
 
 const KEPT_BECAUSE = "Local commits or stashes are not covered by the recorded origin refs."
@@ -1607,7 +1627,7 @@ test("a Worker its supervisor archives with reach tree lets go of its PR leases 
 	const answer = await delegation.archiveMany(tend, ctx, { workers: [{ by: "sessionId", id: "sess-builder", reach: "tree", skipRunning: false }] }, { kind: "session", sessionId: "sess-egret" });
 	expect(answer.refused).toEqual([]);
 	await delegation.drainLeaving(tend, ctx);
-	expect(happened).toEqual(["release sess-helper", "archive sess-helper", "release sess-builder", "archive sess-builder"]);
+	expect(happened).toEqual(["release sess-builder", "release sess-helper", "release sess-helper", "archive sess-helper", "release sess-builder", "archive sess-builder"]);
 })
 
 const toolTreeOf = (items: unknown[], epoch = { current: 1 }) => {

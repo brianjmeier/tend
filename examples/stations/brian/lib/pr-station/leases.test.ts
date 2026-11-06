@@ -317,6 +317,26 @@ describe("moving a lease", () => {
 			}
 		});
 
+		test("the supervisor of an archived holder releases its lease before the next pass, to the oldest asker, and the feed names both", async () => {
+			const tend = await waiting();
+			tend.leases.supervisedBy(PUFFIN, LEAD);
+			await tend.press.askLease(4058, MINK, "I answer a review thread on #4058.");
+			tend.wait(1);
+			await tend.press.askLease(4058, OTTER, "I restack onto #4058.");
+			tend.leases.archive(PUFFIN);
+			expect(await tend.press.releaseLease(4058, LEAD)).toEqual({ pr: 4058, holder: "quiet-mink" });
+			expect(await holder(tend)).toEqual(MINK_HOLDER);
+			expect(await tend.leases.feed()).toContainEqual(expect.objectContaining({ pr: 4058, by: LEAD, what: expect.stringMatching(/^released by steady-lead for windy-puffin at \d\d:\d\d$/) }));
+		});
+
+		test("a session that neither holds an archived holder's lease nor supervises it is refused, told who may release it", async () => {
+			const tend = await waiting();
+			tend.leases.supervisedBy(PUFFIN, LEAD);
+			tend.leases.archive(PUFFIN);
+			await expect(tend.press.releaseLease(4058, OTTER)).rejects.toThrow("Only #4058's lease holder windy-puffin, its supervisor steady-lead, or Brian with reassignLease releases it.");
+			expect(await holder(tend)).toEqual({ kind: "session", id: PUFFIN, name: "windy-puffin" });
+		});
+
 		test("with no one asking, a resting supervised holder out of draft frees the lease to the station, not its supervisor", async () => {
 			const tend = await waiting({ isDraft: false });
 			tend.leases.supervisedBy(PUFFIN, LEAD, "frontline");
@@ -738,7 +758,7 @@ describe("a stopped Worker with unpushed work on its branch", () => {
 
 	test("another session may not let it go for the Worker", async () => {
 		const tend = await stopped(3, false);
-		await expect(tend.press.releaseLease(4058, LEAD)).rejects.toThrow("Only #4058's lease holder does this");
+		await expect(tend.press.releaseLease(4058, LEAD)).rejects.toThrow("Only #4058's lease holder windy-puffin, the Worker supervising it once it stops or rests, or Brian with reassignLease releases it.");
 	});
 });
 
