@@ -308,6 +308,19 @@ a.askmini{color:inherit;text-decoration:none}
 .answered .tl>i{position:absolute;inset:0 auto 0 0;background:var(--accent)}
 
 /* settings */
+.setpages{display:grid;grid-template-columns:180px minmax(0,1fr);gap:16px;padding:14px 16px;align-items:start}
+.setnav{display:grid;gap:2px;position:sticky;top:0}
+.setnav button{all:unset;cursor:pointer;padding:5px 10px;border-radius:6px;color:var(--muted);font-size:13px}
+.setnav button[aria-current=page]{background:var(--selected,var(--turn));color:var(--ink)}
+.setpage{display:grid;gap:12px;max-width:760px}
+.settbl{overflow-x:auto}
+.settbl table{border-collapse:collapse;width:100%;font-size:12.5px}
+.settbl th{font-weight:500;color:var(--muted);text-align:left;padding:4px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+.settbl td{padding:5px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+.settbl td:first-child{display:flex;align-items:center;gap:6px;white-space:nowrap}
+.settbl tr:last-child td{border-bottom:0}
+.crossing{color:var(--red);font-size:12.5px}
+@media (max-width:640px){.setpages{grid-template-columns:1fr}.setnav{display:flex;overflow-x:auto}}
 .setrow{display:flex;align-items:center;gap:10px;min-height:32px;padding-block:2px;border-top:1px solid var(--line)}
 .setrow:first-of-type{border-top:0}
 .setrow .lab{flex:1;min-width:0;display:grid}
@@ -928,7 +941,7 @@ a.askmini{color:inherit;text-decoration:none}
 
 <!-- ============ SETTINGS ============ -->
 <section class="screen-sec" id="settings">
-  <header><span class="eyebrow">Template 5</span><h2>Settings</h2><p>Opened from Home's foot. Each section is a region.</p></header>
+  <header><span class="eyebrow">Template 5</span><h2>Settings</h2><p>Opened from Home's foot. A list of sections on the left and one page per section; each page is regions of settings rows and tables.</p></header>
   <div class="scroller">
     <div class="win">
       <div class="bar">
@@ -939,92 +952,56 @@ a.askmini{color:inherit;text-decoration:none}
         <div class="facts"><a class="st you" href="#home-asks">3 asks</a><span class="st ok work">14 working</span><span class="clock">Tue 10:42</span></div>
       </div>
       <div class="pane-head"><nav class="crumbs" aria-label="Path"><a href="#home">Home</a><span class="sep">›</span><b>Settings</b></nav></div>
-      <div class="regions" style="grid-template-columns:repeat(2,minmax(0,1fr))">
-        <div class="reg">
-          <header><h3>Agent programs</h3></header>
-          <div class="rb">
-            <div style="display:grid;gap:5px"><div class="between"><span><b>Main</b> · subscription</span><span class="mono muted">71% of window</span></div><div class="prog"><i style="width:71%"></i></div><span class="muted" style="font-size:12px">Resets at 14:00.</span></div>
-            <div class="setrow"><div class="lab"><span><b>Fallback</b> · API gateway</span><small>Takes over at 95% and switches back at reset. 31% of last month's sessions ran here.</small></div><span class="switch on" role="switch" aria-checked="true" aria-label="Fallback"></span></div>
-          </div>
-        </div>
-        <div class="reg">
-          <header><h3>Models</h3></header>
-          <div class="rb">
-            <div class="setrow"><span class="lab">Builder</span><span class="select">Frontier A<svg class="i"><use href="#i-right"/></svg></span></div>
-            <div class="setrow"><span class="lab">Reviewer</span><span class="select">Frontier B<svg class="i"><use href="#i-right"/></svg></span></div>
-            <div class="setrow"><span class="lab">Scout</span><span class="select">Cheap 1, then Cheap 2<svg class="i"><use href="#i-right"/></svg></span></div>
-            <div class="setrow"><span class="lab">Tendy</span><span class="select">Frontier A<svg class="i"><use href="#i-right"/></svg></span></div>
-          </div>
-        </div>
-        <div class="reg">
-          <header><h3>Home's scarves</h3><span class="n">5</span></header>
-          <div class="rb">
-            <div class="setrow"><div class="lab"><b>Pantry</b><small>Devbox leases and clones</small></div><span class="chip code">code</span><span class="st you">disk 94%</span></div>
-            <div class="setrow"><div class="lab"><b>Tunnels</b><small>This Mac to the cloud devbox · 2 reconnects today</small></div><span class="chip code">code</span><span class="st ok">connected</span></div>
-            <div class="setrow"><div class="lab"><b>GitHub</b><small>PRs, CI and review state</small></div><span class="chip code">code</span><span class="st ok">in sync</span></div>
-            <div class="setrow"><div class="lab"><b>Safety gate</b><small>Allows or refuses each command by rule</small></div><span class="chip code">code</span><span class="st ok">on</span></div>
-            <div class="setrow"><div class="lab"><b>Safety reviewer</b><small>Judges what the gate's rules can't settle</small></div><span class="chip">agent</span><span class="st ok">on</span></div>
-          </div>
-        </div>
-        <div class="col">
+      <div class="setpages">
+        <nav class="setnav" aria-label="Settings sections">
+          <button type="button">General</button>
+          <button type="button">This Mac</button>
+          <button type="button" aria-current="page">Models</button>
+          <button type="button">Scarves</button>
+          <button type="button">Safety</button>
+          <button type="button">Pantry</button>
+          <button type="button">Updates</button>
+        </nav>
+        <div class="setpage">
           <div class="reg">
-            <header><h3>Phone</h3></header>
+            <header><h3>Agent programs</h3></header>
             <div class="rb">
-              <div class="setrow"><span style="color:var(--muted)"><svg class="i" style="width:18px;height:18px"><use href="#i-phone"/></svg></span><div class="lab"><b>Brian's iPhone</b><small>Through the relay · same version as this Mac · seen 3m ago</small></div><span class="st ok">paired</span></div>
-              <div class="row"><span class="press quiet"><svg class="i"><use href="#i-qr"/></svg>Pair another phone</span></div>
+              <div style="display:grid;gap:5px"><div class="between"><span><b>Main</b> · subscription</span><span class="mono muted">71% of window</span></div><div class="prog"><i style="width:71%"></i></div><span class="muted" style="font-size:12px">Resets at 14:00.</span></div>
+              <div class="setrow"><div class="lab"><span><b>Fallback</b> · API gateway</span><small>Takes over at 95% and switches back at reset.</small></div><span class="switch on" role="switch" aria-checked="true" aria-label="Fallback"></span></div>
             </div>
           </div>
           <div class="reg">
-            <header><h3>Integrations</h3></header>
+            <header><h3>Ladders</h3></header>
             <div class="rb">
-              <div class="setrow"><span class="lab">Issue tracker</span><span class="st ok">connected</span></div>
-              <div class="setrow"><span class="lab">Code host, CI, review bot</span><span class="st ok">connected</span></div>
-              <div class="setrow"><span class="lab">Team chat</span><span class="st ok">connected</span></div>
-              <div class="setrow"><div class="lab"><span>Cloud previews</span><small>Sign-in expires in 2 days.</small></div><span class="press sm"><svg class="i"><use href="#i-restart"/></svg>Sign in again</span></div>
+              <div class="setrow"><div class="lab"><b>agents</b><small>claude-code · own sign-in, then pi · openai/gpt-5.5</small></div><span class="muted">Builder, Reviewer, Scout, Spec writer</span></div>
             </div>
           </div>
-        </div>
-        <div class="reg">
-          <header><h3>Your hours</h3></header>
-          <div class="rb">
-            <div class="setrow"><span class="lab">Weekdays</span><span class="select" style="min-width:130px">08:30 – 19:00<svg class="i"><use href="#i-right"/></svg></span></div>
-            <div class="setrow"><span class="lab">Weekends</span><span class="select" style="min-width:130px">Away<svg class="i"><use href="#i-right"/></svg></span></div>
-          </div>
-        </div>
-        <div class="reg">
-          <header><h3>New gardens</h3></header>
-          <div class="rb">
-            <div class="setrow"><span class="lab">Scarves</span><span class="muted">Builder, Reviewer, Scout, Spec writer</span></div>
-            <div class="setrow"><span class="lab">Safety</span><div class="statebar" role="group" aria-label="Safety"><button type="button" aria-pressed="true">Reviewing</button><button type="button" aria-pressed="false">Yolo</button></div></div>
-          </div>
-        </div>
-        <div class="reg">
-          <header><h3>This Mac</h3></header>
-          <div class="rb">
-            <div class="setrow"><span class="lab">Appearance</span><div class="statebar" role="group" aria-label="Appearance"><button type="button" aria-pressed="false">Light</button><button type="button" aria-pressed="false">Dark</button><button type="button" aria-pressed="true">System</button></div></div>
-            <div class="setrow"><div class="lab"><span>Updates</span><small>1.4.2 is ready. You're on 1.4.1.</small></div><span class="press sm">Install and restart</span></div>
-            <div class="setrow"><div class="lab"><span>Storage</span><small>Mac: 12 live, 40 archived, 6 worktrees</small></div></div>
-          </div>
-        </div>
-        <div class="reg">
-          <header><h3>Machines</h3></header>
-          <div class="rb">
-            <div class="setrow"><div class="lab"><b>This Mac</b><small>Keeps 8 GB free, a quarter of its memory</small></div><span class="st ok">connected</span></div>
-            <div class="setrow"><div class="lab"><b>Devbox</b><small>dev-1 · 2 starts wait for memory</small></div><span class="st ok">connected</span></div>
-            <details class="fold"><summary>Link another machine</summary></details>
-          </div>
-        </div>
-        <div class="reg" style="grid-column:1/-1">
-          <header><h3>Base scarves</h3><span class="n">4</span></header>
-          <div class="rb">
-            <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px">
-              <div class="card" style="padding:10px;display:grid;gap:4px;justify-items:start"><span class="face lg r4"></span><b>Spec writer</b><span class="muted" style="font-size:12px">Hands to review</span></div>
-              <div class="card" style="padding:10px;display:grid;gap:4px;justify-items:start"><span class="face lg r3"></span><b>Reviewer</b><span class="muted" style="font-size:12px">Hands findings to the Builder</span></div>
-              <div class="card" style="padding:10px;display:grid;gap:4px;justify-items:start"><span class="face lg r2"></span><b>Builder</b><span class="muted" style="font-size:12px">Hands to review</span></div>
-              <div class="card" style="padding:10px;display:grid;gap:4px;justify-items:start"><span class="face lg r1"></span><b>Scout</b><span class="muted" style="font-size:12px">Hands to the asker</span></div>
+          <div class="reg">
+            <header><h3>What each scarf may run on</h3></header>
+            <div class="rb">
+              <div class="settbl"><table>
+                <thead><tr><th>Scarf</th><th>claude-code</th><th>codex</th><th>pi</th></tr></thead>
+                <tbody>
+                  <tr><td><span class="face r2"></span>Builder</td><td><span class="select">Any sign-in<svg class="i"><use href="#i-right"/></svg></span></td><td><span class="select">Any sign-in<svg class="i"><use href="#i-right"/></svg></span></td><td><span class="select">Any sign-in<svg class="i"><use href="#i-right"/></svg></span></td></tr>
+                  <tr><td><span class="face r3"></span>Reviewer</td><td><span class="select">Own sign-in<svg class="i"><use href="#i-right"/></svg></span></td><td><span class="select">Not allowed<svg class="i"><use href="#i-right"/></svg></span></td><td><span class="select">Any sign-in<svg class="i"><use href="#i-right"/></svg></span></td></tr>
+                  <tr><td><span class="face r1"></span>Scout</td><td><span class="select">Any sign-in<svg class="i"><use href="#i-right"/></svg></span></td><td><span class="select">Any sign-in<svg class="i"><use href="#i-right"/></svg></span></td><td><span class="select">Key tags<svg class="i"><use href="#i-right"/></svg></span></td></tr>
+                </tbody>
+              </table></div>
+              <p class="crossing">The ladder agents crosses the fence of the scarf Reviewer: rung 2 (pi): the provider openai is outside its fence. Take the scarf off the ladder or change the rung.</p>
             </div>
-            <div class="setrow" style="border-top:1px solid var(--line);padding-top:8px"><span class="face r6 dash"></span><div class="lab"><b>Migration checker</b><small>From Billing rewrite. Suggested by a reviewer: 9 jobs, 0 refused. Changes from Reviewer: adds a rollback check.</small></div><span class="press sm"><svg class="i"><use href="#i-check"/></svg>Make it a base scarf</span><span class="press sm quiet"><svg class="i"><use href="#i-x"/></svg>Keep it in Billing</span></div>
-            <details class="fold"><summary>Each scarf's own settings</summary></details>
+          </div>
+          <div class="reg">
+            <header><h3>Models on offer</h3><span class="n">84</span></header>
+            <div class="rb">
+              <div class="settbl"><table>
+                <thead><tr><th>Model</th><th>Program</th><th>Builder</th><th>Reviewer</th><th>Scout</th></tr></thead>
+                <tbody>
+                  <tr><td class="mono">anthropic/claude-sonnet-5</td><td>pi</td><td><span class="switch xs on" role="switch" aria-checked="true" aria-label="Builder may reach anthropic"></span></td><td><span class="switch xs on" role="switch" aria-checked="true" aria-label="Reviewer may reach anthropic"></span></td><td><span class="switch xs on" role="switch" aria-checked="true" aria-label="Scout may reach anthropic"></span></td></tr>
+                  <tr><td class="mono">openai/gpt-5.5</td><td>pi</td><td><span class="switch xs on" role="switch" aria-checked="true" aria-label="Builder may reach openai"></span></td><td><span class="switch xs" role="switch" aria-checked="false" aria-label="Reviewer may reach openai"></span></td><td><span class="switch xs on" role="switch" aria-checked="true" aria-label="Scout may reach openai"></span></td></tr>
+                  <tr><td class="mono">openai/gpt-6-sol</td><td>pi</td><td><span class="switch xs on" role="switch" aria-checked="true" aria-label="Builder may reach openai"></span></td><td><span class="switch xs" role="switch" aria-checked="false" aria-label="Reviewer may reach openai"></span></td><td><span class="switch xs on" role="switch" aria-checked="true" aria-label="Scout may reach openai"></span></td></tr>
+                </tbody>
+              </table></div>
+            </div>
           </div>
         </div>
       </div>
@@ -1065,8 +1042,9 @@ a.askmini{color:inherit;text-decoration:none}
       <button type="button" class="float-tendy" aria-label="Tendy"><span class="face lg home attentive" role="img" aria-label="Tendy"></span></button></div>
     </div>
     <div class="notes">
-      <div class="note-d"><h4>Settings is a board</h4><p>Its template is your config, like every template but Home's. It opens from the foot of Home. Each section is a region of settings rows, like any other region.</p></div>
-      <div class="note-d"><h4>What Settings no longer holds</h4><p>Refused calls are on the Safety gate's board and log groups on Upkeep's. This Mac holds appearance, updates and storage. Machines holds each link and its memory floor.</p></div>
+      <div class="note-d"><h4>Settings is a board of pages</h4><p>Its template is your config, like every template but Home's. It opens from the foot of Home. The sections on the left are General, This Mac, Models, Scarves, Safety, Pantry and Updates; each region of the template sits on one page.</p></div>
+      <div class="note-d"><h4>Tables, not free text</h4><p>A scarf's fence is one row per scarf with a select per program, and the models on offer one row per model with a switch per scarf for its provider. Each scarf's own settings are one row per scarf on the Scarves page. A field is typed only where no list of choices exists.</p></div>
+      <div class="note-d"><h4>What Settings no longer holds</h4><p>Refused calls are on the Safety gate's board and log groups on Upkeep's. General holds your hours, appearance, the phone and integrations. This Mac holds where this install lives (its checkout, data folder and worktrees), each machine link and its memory floor, storage and health. Pantry holds the databases' settings, Safety the rules file and the gate's own.</p></div>
       <div class="note-d"><h4>Settings belong to no garden</h4><p>Agent programs, models, Home's scarves, the phone, integrations, your hours and base scarves are shared by every garden.</p></div>
       <div class="note-d"><h4>New gardens are yours</h4><p>The scarves, Safety and template each new garden starts from. New garden opens on them, and any can change there. A garden a Tendy suggests opens on the template it names, with the scarves it names, and starts on your Safety default, or on Yolo inside a Yolo garden.</p></div>
       <div class="note-d"><h4>Safety always stands</h4><p>No garden picks the checker, so none loses it. Each garden is Reviewing or Yolo, set on the Safety gate's board. Under Yolo nothing is judged, and the rules' deny doesn't apply. The gate's row says so where it says how it stands. A garden made inside a Yolo garden starts on Yolo, and switching a garden asks first, naming each garden inside it that follows.</p></div>
