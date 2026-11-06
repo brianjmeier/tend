@@ -464,6 +464,17 @@ When the person hands over, the Worker takes the turn itself: Workers sends it
 Ogidoc's prompt, and it answers with `ogidocReply({ reply })`. Ogidoc commits each
 turn. `ogidocStop` stops the session and withdraws a waiting turn.
 
+## Ogimap on the Worker's board: `ogimapStart`
+
+[Ogimap](ogimap/README.md) is the same idea for a codebase that already exists. A
+Worker scopes a task in its own conversation (it reads, and asks only what the code
+can't tell it), then calls `ogimapStart({ title, prompt, brief })`. Workers starts
+Ogimap in the Worker's checkout and hands the Worker each Ogimap turn: draw the part
+of the flow map the task touches with the plan on it, then build what the person
+settles on the map. The Worker answers each with `ogimapReply({ reply })`. The board
+mirrors the map (`drawnBy: "ogimap"`), and the person edits it in Ogimap's editor.
+`ogimapStop` stops it.
+
 ## The desk
 
 Since DK-05 the row has **one destination in three placements**: pressing it

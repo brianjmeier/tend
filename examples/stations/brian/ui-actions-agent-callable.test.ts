@@ -199,6 +199,7 @@ const LEADS = {
 		replyToWorker: "Brian's own reply to a Worker; the Lead mails a Worker with sessions.send instead",
 		next: "a workflow node's own step", leave: "a workflow node's own step",
 		...Object.fromEntries(["ogidocStart", "ogidocStop", "ogidocReply", "ogidocHand", "ogidocUndo", "ogidocFinish", "ogidocChoose", "ogidocSettle"].map((name) => [name, "a Worker's own Ogidoc session, on its own board"])),
+		...Object.fromEntries(["ogimapStart", "ogimapReply", "ogimapStop"].map((name) => [name, "a Worker's own Ogimap task, on its own board"])),
 	} as Reasons },
 } as const
 
