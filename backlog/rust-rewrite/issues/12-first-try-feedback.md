@@ -1,0 +1,51 @@
+# Brian's first try of the Rust app (2026-11-05)
+
+Brian ran the Rust app from `~/tend-rust` and listed what was wrong. Each row gives what he saw, what we found, and the fix. "Lean" marks a call I made that he has not ruled on.
+
+## A. Window and shell (app only)
+
+1. **Full screen.** The tab bar keeps the gap for the traffic lights, which are hidden in full screen. Drop the gap in full screen.
+2. **Top bar.** Dragging the top bar should move the window, and a double-click should zoom it (the macOS title-bar setting). The buttons and tabs inside it stay clickable.
+3. **Tabs.** Dragging a tab out of the window opens it in a new window. Remove the "Drop here for a new window" strip. When there is only one tab, it cannot be dragged.
+4. **Esc and clicking outside** close every modal, popover and the ⌘K menu.
+
+## B. Home
+
+5. **Tendy chat list.** The bulleted options in the Home Tendy chat render badly: the list is indented and loosely spaced. Fix the markdown list style for every chat, not just this one.
+6. **Tendy chat size.** The Home Tendy chat can be resized; the size is kept per window.
+7. **Home's Tendy is bigger.** The corner Tendy is a larger figure.
+
+## C. Garden
+
+8. **Agents under scarves.** The bare Tendy icons under a scarf mean "an agent wearing this scarf", but nothing says so. Lean: each agent is a row under its scarf with its name, its state, and its last line, and the row opens it. Follow `design/gardens.html`.
+9. **No "New agent" popover.** "New agent" opens the composer straight away, as a draft in the garden. The scarf and the model are picked on the composer, like the TS new-agent drafts.
+
+## D. Agent view
+
+10. **Same as TS.** Stay close to the TS agent view:
+    - The chat is the main thing on the page, and the composer stays at the bottom.
+    - The STATE card goes. Name, scarf and state fold into one header line.
+11. **Garden beside the chat.** The agent's garden (its board) shows next to the chat, in a split Brian can resize, so he and the agent can both draw on it. This is the flow he asked to keep.
+12. **The `pi` chip opens the file picker.** The program chip sits inside the attach button's click area. Separate them; a press on the chip opens the program and model picker.
+13. **"Refused: the switch to claude-code did not settle."** The daemon's switch launcher is still the `NoSwitch` stub (`crates/tend-daemon/src/sessions.rs`, "waits on D11"). Two fixes:
+    - Wire the real launcher from D11's launch inputs.
+    - Find out why this session asked to switch at all. Brian only typed "Hi".
+
+## E. Settings (app, with small daemon reads)
+
+14. **Structure.** Settings has no structure. Port the TS layout: a section list on the left and one page per section (General, This Mac, Models, Scarves, Safety, Pantry, Updates).
+15. **"Models on offer and each scarf's fence"** and **"each scarf's own settings"** are unusable. Each becomes a plain table:
+    - one row per model, or one row per scarf;
+    - the choices are toggles or selects;
+    - no free text where a list can be offered.
+
+## F. Daemon
+
+16. **Pantry says Docker is not installed. It is,** at `~/.kiri/bin/docker`, which is on Brian's login-shell PATH. The daemon only had the PATH it was started with. Fix: at boot, the daemon reads the login shell's PATH once, as the TS daemon does, and every tool lookup uses it.
+
+## Order
+
+- **A–E** are app work. Two agents, one after another, or one each once slots free up:
+  - shell, Home and agent view (1–7 and 10–12);
+  - garden and Settings (8, 9, 14 and 15).
+- **13 and 16** wait for the daemon slot, after step-9k.
