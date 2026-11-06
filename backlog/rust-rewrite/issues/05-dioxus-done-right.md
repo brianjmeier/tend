@@ -44,10 +44,23 @@ reviews every slice against them.
 ## What to do, in order
 
 ### 0. Baseline: where the UI bugs come from
-- [ ] Sort every `fix(app|windows|board|palette)` commit touching `dioxus/crates/tend-app`
+- [x] Sort every `fix(app|windows|board|palette)` commit touching `dioxus/crates/tend-app`
       since 2026-10-20 by cause: hand-rolled widget, eval/JS, state/context, styling or
       stacking, Dioxus itself (with the issue link), or other. Write the table here.
       This is the number slice 5 is measured against.
+
+  Baseline, 2026-11-05: 18 `fix(app|windows|board|palette)` commits touching `tend-app` since 2026-10-20. Each cause was judged from the commit's subject and its files; the diffs were not read line by line.
+
+  | Cause | Count | Commits |
+  |---|---|---|
+  | Hand-rolled widget | 1 | 432021748d (grid's own arrow-key focus) |
+  | eval / JS | 2 | 123564226d (page asks), 38b08b16f0 (`keys.js`, keys with no focus) |
+  | State / context | 3 | 67eddbaecc (templates not reaching pickers), 465470549c (K3 review), eee209634f (entry mounts the composer) |
+  | Styling or stacking | 4 | 6ee6725463, d75866caac, c8642a2401 (face over foot), 8e0a6e8d89 |
+  | Dioxus itself | 0 | – |
+  | Other: logic, data, build, test gate | 8 | 42845c81e0, 2b8043c74a, be2aae82d2, 41e018e33e, 96d2c48379, cba96b7835, a14166a3fc, 14b4a7dcc6 |
+
+  10 of the 18 come from the four causes this issue removes. None comes from Dioxus itself. This sample has few overlay bugs, because most overlays had not been touched yet. Brian's first-try list (`12-first-try-feedback.md`: Esc, click-outside, the picker under `pi`) adds more of the same kind.
 
 ### 1. The test lane and the fast loop
 - [ ] WebKit lane in `dioxus/crates/tend-app/e2e/`: `dx bundle --web --release --features web`
