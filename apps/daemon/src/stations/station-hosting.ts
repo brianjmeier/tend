@@ -583,6 +583,7 @@ export type StationHost = {
   seatLadderOf(stationId: string, seat: string | null): string | null
   seatsOf(stationId: string): readonly SeatFence[]
   resolvesAs(stationId: string): string
+  succeedsOf(stationId: string): readonly string[]
   handoffStrategies(): readonly HandoffStrategy[]
   catalogGeneration(stationId: string): object | undefined
   catalogReadScope(stationId: string, generation: object): DaemonScope | undefined
@@ -1171,6 +1172,11 @@ export const startStationHosting = (options: {
 
   const resolvesAs = (stationId: string): string =>
     activationOf(stationId)?.ownerStationId ?? stationId
+
+  const succeedsOf = (stationId: string): readonly string[] => {
+    const activation = activationOf(stationId)
+    return activation === undefined || activation.ownerSessionId !== undefined ? [] : activation.config.succeeds ?? []
+  }
 
   const handoffStrategies = (): readonly HandoffStrategy[] =>
     [...directories.values()].flatMap((state) => {
@@ -4507,6 +4513,7 @@ export const startStationHosting = (options: {
     actionTools,
     actionToolsRevision,
     declaredFacts,
+    succeedsOf,
     publicationGeneration: stationId => {
       for (const state of hostedStates()) {
         const active = state.activation

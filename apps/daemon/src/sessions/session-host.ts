@@ -487,6 +487,7 @@ export type HostingPort = {
   seatLadderOf?(stationId: string, seat: string | null): string | null
   seatsOf?(stationId: string): readonly { readonly name: string }[]
   resolvesAs?(stationId: string): string
+  succeedsOf?(stationId: string): readonly string[]
   catalogGeneration?(stationId: string): object | undefined
   catalogReadScope?(stationId: string, generation: object): DaemonScope | undefined
   runArrival(
@@ -3642,31 +3643,63 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     }
   }
 
+  const restoringStationOf = (
+    document: StateDocument,
+    id: string,
+    ownerStationId: string,
+    withinStationId: string | undefined,
+  ): string => {
+    if (withinStationId === undefined || ownerStationId === withinStationId || governsThroughOwner(document, ownerStationId, withinStationId)) {
+      return ownerStationId
+    }
+    if (document.stations.some((station) => station.id === ownerStationId)) {
+      return speakably(`The session "${id}" belongs to "${ownerStationId}" — a station restores only its own sessions.`)
+    }
+    if (hostingPort?.succeedsOf?.(withinStationId).includes(ownerStationId) === true) return withinStationId
+    return speakably(`The session "${id}" belongs to "${ownerStationId}", a station that is gone; only a station that declares it succeeds "${ownerStationId}" restores it.`)
+  }
+
+  const inheritedBy = (session: SessionRecord, fromStationId: string, toStationId: string): SessionRecord => {
+    if (fromStationId === toStationId) return session
+    const { lifecycleOwner, ...unseated } = withoutSeat(withoutParent(session))
+    const kept = lifecycleOwner === undefined || lifecycleOwner.stationId === fromStationId ? unseated : { ...unseated, lifecycleOwner }
+    const owned = hostingPort?.declaresSessionLifecycle(toStationId) === true ? { ...kept, lifecycleOwner: { stationId: toStationId } } : kept
+    return { ...movedAway(owned, fromStationId, toStationId), card: { ...session.card, station: null } }
+  }
+
+  const requireSuccessorHome = (id: string, session: SessionRecord, fromStationId: string, toStationId: string): void => {
+    if (fromStationId === toStationId) return
+    const facts = hostingPort?.declaredFacts(toStationId)
+    if (facts === undefined) speakably(`The station "${toStationId}" is not running.`)
+    requireLikeHomes(id, session, toStationId, facts)
+  }
+
   const restoreSession = async (
     id: string,
     withinStationId?: string,
     lease?: MutationLease,
-  ) => {
+  ): Promise<void> => {
     refuseHeldForRemoval(id, "it can be restored")
     const entry = archivedEntryOf(writer.current(), id)
     if (entry === undefined) {
       speakably(`The session "${id}" is not in the archive.`)
     }
     const expected = incarnationOf(entry.session)
-    requireOwnership(
-      id,
-      entry.stationId,
-      withinStationId,
-      "a station restores only its own sessions",
-    )
-    const lifecycleOwner = lifecycleOwnerOf(entry.stationId, entry.session)
+    const destination = restoringStationOf(writer.current(), id, entry.stationId, withinStationId)
+    requireSuccessorHome(id, entry.session, entry.stationId, destination)
+    const arriving = inheritedBy(entry.session, entry.stationId, destination)
+    const lifecycleOwner = lifecycleOwnerOf(destination, arriving)
     if (lifecycleOwner !== undefined) refuseNestedDispatch(id, lifecycleOwner)
     const releaseHold =
       lifecycleOwner === undefined ? () => {} : holdForRestore(id)
     try {
       if (lifecycleOwner !== undefined) {
-        requireRestorableBoard(writer.current(), id, entry.stationId)
-        await dispatchRestoreHook(id, lifecycleOwner, entry.session)
+        requireRestorableBoard(writer.current(), id, destination)
+        await dispatchRestoreHook(id, lifecycleOwner, arriving)
+      }
+      const grantStore = options.grantStore
+      if (destination !== entry.stationId && grantStore !== undefined) {
+        await withGrantTransition(id, () => grantStore.revokeSession({ issuer: entry.stationId, sessionId: id }))
       }
       await writer.write((document: StateDocument) => {
         lease?.assertLive()
@@ -3678,24 +3711,16 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
         if (!isIncarnation(committed.session, expected)) {
           speakably(`The session "${id}" is not in the archive.`)
         }
-        requireOwnership(
-          id,
-          committed.stationId,
-          withinStationId,
-          "a station restores only its own sessions",
-        )
-        requireRestorableBoard(document, id, committed.stationId)
+        const landing = restoringStationOf(document, id, committed.stationId, withinStationId)
+        if (landing !== destination) speakably(`The session "${id}" changed owners mid-restore; restore it again.`)
+        requireRestorableBoard(document, id, landing)
+        requireSuccessorHome(id, committed.session, committed.stationId, landing)
+        const restored = { ...inheritedBy(committed.session, committed.stationId, landing), alive: false }
         return {
           ...document,
           stations: document.stations.map((candidate) =>
-            candidate.id === committed.stationId
-              ? {
-                  ...candidate,
-                  sessions: [
-                    ...candidate.sessions,
-                    { ...committed.session, alive: false },
-                  ],
-                }
+            candidate.id === landing
+              ? { ...candidate, sessions: [...candidate.sessions, restored] }
               : candidate,
           ),
           archived: document.archived.filter(

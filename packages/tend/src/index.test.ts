@@ -4,6 +4,7 @@ import {
   CALL_VERDICT_SHAPES,
   CHECKER_HOOKS,
   STATION_AGENTS_KEYS,
+  STATION_FIELDS,
   STATION_MODELS_KEYS,
   defineStation,
   decodeTendToolInput,
@@ -1276,6 +1277,16 @@ describe("the definition's icon and titled actions (ledger 177)", () => {
     expect(() => defineStation({ ...minimalConfig(), actions: { fix }, offers: { stationFailure: "mend" } })).toThrow(refusal)
     expect(() => defineStation({ ...minimalConfig(), actions: { fix: { ...fix, access: "all" } }, offers: { stationFailure: "fix" } })).toThrow(refusal)
     expect(() => defineStation({ ...minimalConfig(), actions: { fix }, offers: { stationFailure: "fix", also: "x" } } as never)).toThrow(/offers/)
+  })
+
+  test("a station may name the removed stations it succeeds, each by a well-formed station id", () => {
+    expect(STATION_FIELDS).toContain("succeeds")
+    expect(defineStation({ ...minimalConfig(), succeeds: ["prs", "old_one"] }).succeeds).toEqual(["prs", "old_one"])
+    const refusal = /succeeds must list station ids/
+    expect(() => defineStation({ ...minimalConfig(), succeeds: "prs" } as never)).toThrow(refusal)
+    expect(() => defineStation({ ...minimalConfig(), succeeds: ["has space"] })).toThrow(refusal)
+    expect(() => defineStation({ ...minimalConfig(), succeeds: [7] } as never)).toThrow(refusal)
+    expect(() => defineStation({ ...minimalConfig(), id: "fixers", succeeds: ["fixers"] })).toThrow(/does not succeed itself/)
   })
 
   test("a station may fence the programs, credentials and providers its agents run on", () => {

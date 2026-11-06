@@ -23,6 +23,10 @@ export type StationConfig<Region = unknown, Card = unknown> = {
   /** Where it runs, written whole: `local({ terminal })` or
    *  `ssh({ host, terminal })` — Tend never picks a machine for you. */
   machine: MachineDeclaration
+  /** Ids of stations this one takes over once they are gone: it may restore
+   *  their archived sessions into itself. A station still on the board keeps
+   *  its own sessions. Absent = it succeeds none. */
+  succeeds?: readonly string[]
   /** The owner's trees this station's machine receives: `from` a directory
    *  holding a `.tend-carry` manifest, absolute or relative to the stations
    *  root; `slot` the name it lands under in Tend's state on the machine;
@@ -125,7 +129,7 @@ export type StationModels = {
 /** USD per 1M input and output tokens. */
 export type ModelPrice = { readonly input: number; readonly output: number }
 
-export { ACTION_FIELDS, STATION_AGENTS_KEYS, STATION_MODELS_KEYS } from "./station-admission"
+export { ACTION_FIELDS, STATION_FIELDS, STATION_AGENTS_KEYS, STATION_MODELS_KEYS } from "./station-admission"
 
 export type StationOffers = { readonly stationFailure: string }
 

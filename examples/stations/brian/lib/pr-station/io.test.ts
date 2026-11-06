@@ -394,6 +394,15 @@ test("a restore the hook fails once is tried again once, and the words go throug
 	expect(heard).toEqual(["restore sess-w", "restore sess-w", "send sess-w: Rebase onto main"]);
 });
 
+test("a restore refused because the worker belongs to a station that is gone shows the refusal as is, without a retry promise", async () => {
+	const gone = `The session "sess-w" belongs to "prs", a station that is gone; only a station that declares it succeeds "prs" restores it.`;
+	const { io, heard } = restoringIo(async () => { throw new Error(gone); }, () => undefined);
+	const sent = io.workers.send(archivedWorker, "Rebase onto main", ["brief"], "r1");
+	await expect(sent).rejects.toThrow(`Could not bring back the worker sess-w: ${gone}`);
+	await expect(io.workers.send(archivedWorker, "Rebase onto main", ["brief"], "r2")).rejects.not.toThrow(/retry/);
+	expect(heard).toEqual(["restore sess-w", "restore sess-w"]);
+});
+
 test("a restore the hook fails twice tells the sender plainly, naming the worker, that it is safe to retry", async () => {
 	const { io, heard } = restoringIo(async () => { throw new Error(HOOK_TIMEOUT); }, () => undefined);
 	const sent = io.workers.send(archivedWorker, "Rebase onto main", ["brief"], "r1");

@@ -8130,7 +8130,7 @@ export default defineStation({
     return { ...world, session, activate, release, stationOf, records, declaredMachines: () => declaredMachines }
   }
 
-  test("an owned tree runs its owner's machine and programs, not its own declaration", async () => {
+  test("an owned tree runs its owner's machine and programs, not its own declaration, and succeeds no removed station", async () => {
     const world = await openOwnerWorld()
     await writeStationDirectory(world.stationsRoot, "teacher", `
 import { defineStation, local, type Terminal } from "tend"
@@ -8139,6 +8139,7 @@ ${fakeTerminalSource}
 export default defineStation({
   id: "teacher",
   title: "Teacher",
+  succeeds: ["gone"],
   machine: local({ terminal, agent: { ...pi(), id: "taught", label: "Taught" } }),
   actions: {
     activate: {
@@ -8164,7 +8165,7 @@ const terminal: Terminal = {
   kill: async () => {},
   attach: () => ({ argv: ["fake"] }),
 }
-export default defineStation({ id: ${JSON.stringify(id)}, title: "Taught node", machine: local({ terminal }) })
+export default defineStation({ id: ${JSON.stringify(id)}, title: "Taught node", succeeds: ["gone"], machine: local({ terminal }) })
 `)
       return directory
     }
@@ -8179,6 +8180,8 @@ export default defineStation({ id: ${JSON.stringify(id)}, title: "Taught node", 
     expect(world.host.agentPrograms("wf-taught").map(program => program.id)).toContain("taught")
     expect(world.host.resolvesAs("wf-taught")).toBe("teacher")
     expect(world.host.resolvesAs("teacher")).toBe("teacher")
+    expect(world.host.succeedsOf("teacher")).toEqual(["gone"])
+    expect(world.host.succeedsOf("wf-taught")).toEqual([])
   })
 
   test("a session-owned station cannot ask the Tend app to install or switch an update", async () => {

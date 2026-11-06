@@ -21,6 +21,18 @@ explains how the daemon hosts it.
 
 An action that refuses bad input throws `Refusal` (or a subclass of it): the caller hears its message unchanged, and the daemon logs `answered`, not an error the log watcher files. Station code that also reaches a browser bundle, or must load on an older Tend, declares its own `class Refusal extends Error { override readonly name = "Refusal" }`: the daemon reads the name too.
 
+## Succeeding a removed station
+
+`succeeds: ["old-id"]` names stations this one takes over once they are gone.
+A session archived under a station that is no longer on the board can be
+restored by any station that declares it succeeds that id; the session lands
+in the restoring station, records where it came from in `movedFrom`, and the
+old station's grants on it are revoked. While the old station is still on the
+board, its sessions stay its own. Several stations may succeed one id: each
+station's own code decides which of them restores a given session. Station
+code that must load on an older Tend feature-detects the field with
+`STATION_FIELDS`.
+
 ## A station's model price ceiling
 
 `models: { maxInputPerMillion, defaults }` caps what a station's sessions may

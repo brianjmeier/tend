@@ -38,7 +38,9 @@ had read.
 - **Migration from station code.** Each station copies its part of the old
   `prs` state once on first load (a marker; a differing target refuses).
   A retiring `prs` station moves resting sessions to their side and is
-  deleted by hand once empty.
+  deleted by hand once empty. Sessions archived under `prs` stay in the
+  archive under its id; both sides declare `succeeds: ["prs"]`, so either
+  may restore one into itself once `prs` is gone.
 
 ## Consequences
 

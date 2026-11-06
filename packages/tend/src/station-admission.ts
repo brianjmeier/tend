@@ -44,6 +44,7 @@ const CONFIG_KEYS = Object.keys({
   title: true,
   icon: true,
   machine: true,
+  succeeds: true,
   carries: true,
   settings: true,
   machineOf: true,
@@ -63,6 +64,9 @@ const CONFIG_KEYS = Object.keys({
   models: true,
   agents: true,
 } satisfies Record<keyof StationConfig, true>)
+/** The fields `defineStation` admits on this Tend: a station reads it to
+ *  know whether a field it would declare is heard. */
+export const STATION_FIELDS: readonly string[] = CONFIG_KEYS
 const LOOP_KEYS = Object.keys({ every: true, run: true } satisfies Record<keyof LoopSection<unknown, unknown>, true>)
 /** The fields an action section may set on this Tend: a station reads it to
  *  know whether a field it would set is heard. */
@@ -102,6 +106,13 @@ const ACTION_ACCESSES = Object.keys({
 } satisfies Record<ActionAccess, true>)
 
 const CARRY_KEYS = Object.keys({ from: true, slot: true, requestsTo: true } satisfies Record<keyof CarriedTreeDeclaration, true>)
+
+const expectSucceeds = (succeeds: unknown, id: string): void => {
+  if (!Array.isArray(succeeds) || !succeeds.every((name) => typeof name === "string" && wellFormedName.test(name))) {
+    speakably("succeeds must list station ids: letters, digits, hyphens or underscores.")
+  }
+  if (succeeds.includes(id)) speakably(`The station "${id}" does not succeed itself; name the removed stations it takes over.`)
+}
 
 export const LOCAL_CARRIES_REFUSAL = "carries needs an ssh machine: a local station already runs beside the trees it would carry."
 
@@ -367,6 +378,7 @@ export const admitStation = (config: unknown): void => {
   if (!isMachineDeclaration(config.machine)) {
     speakably("machine must be written explicitly: local({...}) or ssh({...}).")
   }
+  if (config.succeeds !== undefined) expectSucceeds(config.succeeds, config.id)
   if (config.carries !== undefined) expectCarries(config.carries, config.machine)
   if (config.settings !== undefined && !isSettingsSchema(config.settings)) {
     speakably("settings must be a record of setting.text/list/machine/switch declarations.")

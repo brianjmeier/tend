@@ -260,9 +260,13 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 	let squashing: Promise<unknown> = Promise.resolve();
 	const sentAway = new Set<string>();
 	const traceStamps = stampFailuresTraced((line) => console.error(`[${world.station}] ${line}`));
+	const isRefusedOwnership = (error: unknown): boolean => messageOf(error).includes(" belongs to \"");
 	const restoreForWork = async (tend: PrsTend, id: string): Promise<"restored" | "gone"> => {
 		try { await tend.sessions.restore(id); return "restored"; }
-		catch (first) { if (isNotArchived(first)) return "gone"; }
+		catch (first) {
+			if (isNotArchived(first)) return "gone";
+			if (isRefusedOwnership(first)) throw new Error(`Could not bring back the worker ${id}: ${messageOf(first)}`);
+		}
 		try { await tend.sessions.restore(id); return "restored"; }
 		catch (second) { throw new Error(`Could not bring back the worker ${id}, twice: ${messageOf(second).replace(/\.$/, "")}. It stays in the archive; it is safe to retry.`); }
 	};

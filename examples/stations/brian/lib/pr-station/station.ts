@@ -156,6 +156,8 @@ export type PrsSeams = Pick<ProfileWorkersOptions, "workspacesFor"> & {
 	readonly checkoutExists: (path: string) => Promise<boolean>;
 	/** The action fields this Tend hears; the running Tend's by default. */
 	readonly actionFields?: readonly string[];
+	/** The removed stations this side takes over; none by default. */
+	readonly succeeds?: readonly string[];
 };
 
 const pickActions = <Action,>(names: readonly string[], table: Readonly<Record<string, Action>>): Record<string, Action> => {
@@ -171,7 +173,7 @@ const LOCK_KEEPER_GRANTS = [{ operations: ["actions.fixers.decideLease"], resour
 const isLockKeeper = (session: { refs?: readonly { kind: string }[] }): boolean => session.refs?.some((ref) => ref.kind === LOCK_KEEPER_REF) ?? false;
 
 
-export const createPrsStation = (side: PrSide, profile: WorkflowProfile, settings: PrStationSettings, { now, environment, sleep, random, checkoutExists, actionFields, ...seams }: PrsSeams) => {
+export const createPrsStation = (side: PrSide, profile: WorkflowProfile, settings: PrStationSettings, { now, environment, sleep, random, checkoutExists, actionFields, succeeds, ...seams }: PrsSeams) => {
 	const gate = createRateLimitGate({ now, random });
 	const githubRunnerOf = githubRunnersOf({ gate, now, sleep, warn: (line) => console.warn(line), runnerFor: profile.execution.commands });
 	const { delegation, roster, stateRoot, cloneNamespace, cloneFor, monitors: monitorStore } = createProfileWorkers(profile, { namespace: side.name, environment, now, idleClones: "reclaim", finishedPrs: "station", checksRestedWork: false, ...seams });
@@ -511,6 +513,7 @@ export const createPrsStation = (side: PrSide, profile: WorkflowProfile, setting
 		},
 		title: side.title,
 		icon: "git",
+		...(succeeds === undefined ? {} : { succeeds }),
 		machine: profile.execution.machine(),
 		agents: prAgentsOf(settings.leadLadder),
 		loop: {

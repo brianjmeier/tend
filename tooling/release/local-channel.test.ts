@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test"
+import { afterEach, describe, expect, test } from "bun:test"
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -856,14 +856,17 @@ test("a rebase conflict aborts, leaves local main exactly as it was, and names t
   expect(await git(race.local, ["rev-parse", "--abbrev-ref", "HEAD"], race.at)).toBe("main")
 })
 
-test("no push ever forces and nothing resets, whatever origin/main does", async () => {
-  const commands: string[] = []
-  for (const lands of [[{ "README.md": "R-1\n" }], [1, 2, 3, 4, 5].map(n => ({ "README.md": `R-${n}\n` })), [pins("0.0.1-alpha.192", "pubkey")]]) {
+describe("no push ever forces and nothing resets, whatever origin/main does", () => {
+  test.each([
+    ["origin/main moves once", () => [{ "README.md": "R-1\n" }]],
+    ["origin/main moves on every attempt", () => [1, 2, 3, 4, 5].map(n => ({ "README.md": `R-${n}\n` }))],
+    ["origin/main changes the pins", () => [pins("0.0.1-alpha.192", "pubkey")]],
+  ])("%s", async (_name, lands) => {
     const race = await releaseRace()
-    race.landsBeforePush.push(...lands)
+    race.landsBeforePush.push(...lands())
     await pushMain(race.host).catch(() => undefined)
-    commands.push(...race.captures.map(command => command.join(" ")))
-  }
-  expect(commands.filter(line => line.startsWith("git push"))).not.toHaveLength(0)
-  expect(commands.filter(line => /--force|\s-f\b|\s\+|reset/.test(line))).toEqual([])
+    const commands = race.captures.map(command => command.join(" "))
+    expect(commands.filter(line => line.startsWith("git push"))).not.toHaveLength(0)
+    expect(commands.filter(line => /--force|\s-f\b|\s\+|reset/.test(line))).toEqual([])
+  })
 })

@@ -3110,6 +3110,101 @@ describe("archive, restore, rename — amendment 01", () => {
     await runtime.dispose(); await writer.close()
   })
 
+  const archivedUnderRemovedStation = async (succeeds: Readonly<Record<string, readonly string[]>>, removeOwner = true) => {
+    const world = await openWorld({ grants: true })
+    world.host.wireHosting(hostingPort({
+      declaredFacts: () => ({ machine: "local", terminal: "fake" }),
+      succeedsOf: (stationId) => succeeds[stationId] ?? [],
+    }))
+    const { id } = await world.host.verbsFor("workers").spawn({ displayName: "Orphan", launch: { executable: "sh" } })
+    await world.host.verbsFor("workers").mintGrant!({ sessionId: id, for: "user", resources: ["recipient"], operations: ["sessions.send"], epoch: "old" })
+    await world.host.verbsFor("workers").archive(id)
+    if (removeOwner) {
+      await world.writer.write((document) => ({
+        ...document,
+        stations: document.stations.filter((station) => station.id !== "workers"),
+      }))
+    }
+    return { ...world, id }
+  }
+
+  test("a station that succeeds a removed station restores its archived session into itself", async () => {
+    const { writer, host, grantStore, id } = await archivedUnderRemovedStation({ planner: ["workers"] })
+    await host.verbsFor("planner").restore(id)
+    expect(writer.current().archived).toEqual([])
+    const [session] = sessionsOf(writer, "planner")
+    expect(session.id).toBe(id)
+    expect(session.alive).toBe(false)
+    expect(session.movedFrom).toEqual(["workers"])
+    expect((await grantStore!.list()).filter((grant) => grant.state === "active")).toEqual([])
+    await runtime.dispose(); await writer.close()
+  })
+
+  test("a successor that keeps session lifecycles prepares the restore and owns the lifecycle the gone station held", async () => {
+    const { writer, host } = await openWorld()
+    const running = (stationId: string) => writer.current().stations.some((station) => station.id === stationId)
+    const restoredBy: string[] = []
+    host.wireHosting(hostingPort({
+      declaredFacts: (stationId) => running(stationId) ? { machine: "local", terminal: "fake" } : undefined,
+      declaresSessionLifecycle: running,
+      runSessionRestore: async (stationId) => { restoredBy.push(stationId) },
+      succeedsOf: (stationId) => stationId === "planner" ? ["workers"] : [],
+    }))
+    const { id } = await host.verbsFor("workers").spawn({ displayName: "Owned", launch: { executable: "sh" } })
+    await host.verbsFor("workers").archive(id)
+    await writer.write((document) => ({ ...document, stations: document.stations.filter((station) => station.id !== "workers") }))
+    await host.verbsFor("planner").restore(id)
+    expect(restoredBy).toEqual(["planner"])
+    expect(sessionsOf(writer, "planner")[0].lifecycleOwner).toEqual({ stationId: "planner" })
+    await runtime.dispose(); await writer.close()
+  })
+
+  test("a successor restores only a session that could run where it runs, as a move would", async () => {
+    const { writer, host } = await openWorld()
+    host.wireHosting(hostingPort({
+      declaredFacts: (stationId) => stationId === "planner" ? { machine: "local", terminal: "elsewhere" } : { machine: "local", terminal: "fake" },
+      succeedsOf: (stationId) => stationId === "planner" ? ["workers"] : [],
+    }))
+    const { id } = await host.verbsFor("workers").spawn({ displayName: "Homed", launch: { executable: "sh" } })
+    await host.verbsFor("workers").archive(id)
+    await writer.write((document) => ({ ...document, stations: document.stations.filter((station) => station.id !== "workers") }))
+    await expect(host.verbsFor("planner").restore(id)).rejects.toThrow(/same machine and terminal/)
+    expect(writer.current().archived.map((entry) => entry.session.id)).toEqual([id])
+    await runtime.dispose(); await writer.close()
+  })
+
+  test("two successors of one removed station can each restore its sessions", async () => {
+    const { writer, host, id } = await archivedUnderRemovedStation({ planner: ["workers"], reviewers: ["workers"] })
+    await writer.write((document) => ({ ...document, stations: [...document.stations, bareStation("reviewers")] }))
+    const second = await host.verbsFor("planner").spawn({ displayName: "Second", launch: { executable: "sh" } })
+    await writer.write((document) => ({
+      ...document,
+      stations: document.stations.map((station) => station.id === "planner" ? { ...station, sessions: station.sessions.filter((session) => session.id !== second.id) } : station),
+      archived: [...document.archived, { stationId: "workers", session: { ...sessionsOf(writer, "planner").find((session) => session.id === second.id)!, alive: false } }],
+    }))
+    await host.verbsFor("planner").restore(id)
+    await host.verbsFor("reviewers").restore(second.id)
+    expect(sessionsOf(writer, "planner").map((session) => session.id)).toEqual([id])
+    expect(sessionsOf(writer, "reviewers").map((session) => session.id)).toEqual([second.id])
+    await runtime.dispose(); await writer.close()
+  })
+
+  test("a station that does not succeed the removed owner is refused, plainly and without a retry promise", async () => {
+    const { writer, host, id } = await archivedUnderRemovedStation({})
+    const refusal = host.verbsFor("planner").restore(id)
+    await expect(refusal).rejects.toThrow(`The session "${id}" belongs to "workers", a station that is gone; only a station that declares it succeeds "workers" restores it.`)
+    await expect(host.verbsFor("planner").restore(id)).rejects.not.toThrow(/retry/)
+    expect(writer.current().archived.map((entry) => entry.session.id)).toEqual([id])
+    await runtime.dispose(); await writer.close()
+  })
+
+  test("while the predecessor still stands, its successor does not restore its sessions", async () => {
+    const { writer, host, id } = await archivedUnderRemovedStation({ planner: ["workers"] }, false)
+    await expect(host.verbsFor("planner").restore(id)).rejects.toThrow(`belongs to "workers" — a station restores only its own sessions`)
+    expect(sessionsOf(writer, "planner")).toEqual([])
+    await runtime.dispose(); await writer.close()
+  })
+
   test("rename validates like spawn and respects the walls", async () => {
     const { writer, host } = await openWorld()
     const { id } = await host.verbsFor("workers").spawn({
