@@ -1207,6 +1207,22 @@ describe("a fix worker's report", () => {
 		expect(spoken(tend)).toEqual([]);
 	});
 
+	test("a fix held: when git push itself fails on Push, the station keeps the prepared commit, tells no fixer, and pushes it itself on a later tick", async () => {
+		const tend = await reported({ pr: 3260, verdict: "ready", why: "touches the deadline migration" });
+		tend.gitPushFailsOnce("git push failed: fatal: could not read Username for 'https://github.com'");
+		await tend.press.push(3260);
+		expect(tend.happened.filter((event) => event.kind === "gitPushed")).toEqual([]);
+		expect(spoken(tend)).toEqual([]);
+		const failed = tend.store().read().memories.get(3260)!;
+		expect(failed.troubles).toContainEqual(expect.objectContaining({ kind: "station", lane: "fix", why: expect.stringContaining("fatal: could not read Username") }));
+		expect(failed.failures.fix).toBeUndefined();
+		await tend.tick();
+		await tend.tick();
+		expect(tend.happened.filter((event) => event.kind === "gitPushed")).toEqual([expect.objectContaining({ local: PREPARED })]);
+		expect(spoken(tend)).toEqual([]);
+		expect(tend.store().read().memories.get(3260)!.troubles.filter((trouble) => trouble.kind === "station")).toEqual([]);
+	});
+
 	const fromBeforeTheSplit = async (tend: Tend) => {
 		tend.wear("sess-1", (tend.wornRefs("sess-1") ?? []).filter((ref) => ref.kind !== COMMITS_ONLY_REF));
 		await tend.tick();

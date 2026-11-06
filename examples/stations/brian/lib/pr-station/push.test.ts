@@ -3,7 +3,7 @@ import { chmod, mkdir, mkdtemp, realpath, rm, stat, writeFile } from "node:fs/pr
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { pushPrepared, type Prepared } from "./push";
+import { PushFailed, PushRefused, pushPrepared, type Prepared } from "./push";
 
 let scratch = "";
 beforeEach(async () => { scratch = await realpath(await mkdtemp(join(tmpdir(), "tend-prs-push-"))); });
@@ -108,4 +108,24 @@ test("outside a rebase, a commit that does not build on the branch's head is ref
 	expect(await w.branchOnOrigin()).toBe(w.remoteHead);
 	await pushPrepared(run, w.prepared({ local: unrelated, rebases: true }));
 	expect(await w.branchOnOrigin()).toBe(unrelated);
+});
+
+test("a git push that exits 128 fails as the station's push, carrying git's fatal line", async () => {
+	const w = await world();
+	const noCredentials = (argv: readonly string[]) => argv.includes("push")
+		? Promise.reject(new Error("env exited with status 128. /nix/store/abc-gh/bin/.gh-wrapped: not found\nfatal: could not read Username for 'https://github.com': No such device or address"))
+		: run(argv);
+	const failure = await pushPrepared(noCredentials, w.prepared()).catch((error: unknown) => error);
+	expect(failure).toBeInstanceOf(PushFailed);
+	expect((failure as Error).message).toContain("fatal: could not read Username for 'https://github.com'");
+	expect((failure as Error).message).not.toContain("/nix/store");
+	expect(await w.branchOnOrigin()).toBe(w.remoteHead);
+});
+
+test("a refusal before the push is the fixer's, not a failed push", async () => {
+	const w = await world();
+	await writeFile(join(w.clone, "a.ts"), "three\n");
+	const failure = await pushPrepared(run, w.prepared()).catch((error: unknown) => error);
+	expect(failure).toBeInstanceOf(PushRefused);
+	expect(failure).not.toBeInstanceOf(PushFailed);
 });

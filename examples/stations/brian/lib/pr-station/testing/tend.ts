@@ -13,6 +13,7 @@ import type { GateInput } from "../leases"
 import type { RosterEntry } from "../../roster-entry"
 import { pullAlias, type HistoryReview, type PullNode } from "../facts"
 import type { Io } from "../lanes"
+import { PushFailed, PushRefused } from "../push"
 import { currentSession, EMPTY_MEMORY, HELD_SECTION, PR_BOARD, type Memory as StoredMemory, type Report, type Session, type Followup } from "../memory"
 import { reportInput, type OptionInput } from "../report"
 import { reportAction, type ReportCalled, type ReportTend } from "../report-action"
@@ -370,6 +371,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
   let ledgerRefusal: string | null = null
   const readyLeases = new Set<string>()
   let gitPushRefusal: string | null = null
+  let gitPushFailure: string | null = null
   let fileReportRefusal: string | null = null
   let acknowledgeRefusal: string | null = null
   const acknowledgedReports: string[] = []
@@ -897,7 +899,12 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
         if (gitPushRefusal !== null) {
           const reason = gitPushRefusal
           gitPushRefusal = null
-          throw new Error(reason)
+          throw new PushRefused(reason)
+        }
+        if (gitPushFailure !== null) {
+          const reason = gitPushFailure
+          gitPushFailure = null
+          throw new PushFailed(reason)
         }
         happened.push({ kind: "gitPushed", ...prepared })
         for (const number of pulls.keys()) if ((pull(number).branch ?? `${loginOf(pull(number).author ?? "reviewer-alpha", dev)}/the-${number}`) === prepared.branch) pulls.set(number, { ...pull(number), head: prepared.local })
@@ -1158,6 +1165,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     checkerUnavailableFor: (session: string) => { checkerOutages.add(session); isCheckerAnswering = false },
     checkerBack: () => { checkerOutages.clear(); isCheckerAnswering = true },
     gitRefusesPushOnce: (reason: string) => { gitPushRefusal = reason },
+    gitPushFailsOnce: (reason: string) => { gitPushFailure = reason },
     fileReportFailsOnce: (reason: string) => { fileReportRefusal = reason },
     fileRefusesIn: (writesBefore: number, reason: string) => { fileRefusal = { writesBefore, reason } },
     fileRefusesOnceAt: (suffix: string, reason: string) => { fileRefusalAt = { suffix, reason } },

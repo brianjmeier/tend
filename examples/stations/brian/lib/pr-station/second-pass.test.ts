@@ -406,6 +406,44 @@ describe("the second pass carries the round it finishes", () => {
 		expect(tend.store().read().memories.get(1)?.failures["second-pass"]).toMatchObject({ why: expect.stringContaining("the remote end hung up") });
 	});
 
+	test("a git push that fails is station trouble: the second pass hears once that its commit is accepted, is not re-briefed, and the station pushes it later", async () => {
+		const tend = await committedThenPassed();
+		const heardBefore = spokenTo(tend, "sess-2").length;
+		tend.gitPushFailsOnce("git push failed: fatal: could not read Username for 'https://github.com'");
+		await tend.reports.secondPass("sess-2", { pr: 1, head: PREPARED_HEAD, land: true });
+		tend.worker("sess-2", "resting");
+		await tend.tick();
+		const failed = tend.store().read().memories.get(1)!;
+		expect(pushed(tend)).toEqual([]);
+		expect(failed.failures["second-pass"]).toBeUndefined();
+		expect(failed.troubles).toContainEqual(expect.objectContaining({ kind: "station", lane: "second-pass", why: expect.stringContaining("fatal: could not read Username") }));
+		const heard = spokenTo(tend, "sess-2").slice(heardBefore);
+		expect(heard).toHaveLength(1);
+		expect(heard[0]!.words).toContain("accepted");
+		expect(heard[0]!.words).toContain("the station will push it");
+		await tend.tick();
+		await tend.tick();
+		await tend.tick();
+		expect(pushed(tend)).toEqual([expect.objectContaining({ local: PREPARED_HEAD, remoteHead: headOf(1) })]);
+		expect(spokenTo(tend, "sess-2").slice(heardBefore)).toHaveLength(1);
+		expect(started(tend)).toHaveLength(2);
+		const settled = tend.store().read().memories.get(1)!;
+		expect(settled.troubles.filter((trouble) => trouble.kind === "station")).toEqual([]);
+		expect(settled.landing).toMatchObject({ by: "fix", land: true, stamp: PREPARED_HEAD });
+		expect(settled.failures["second-pass"]).toBeUndefined();
+	});
+
+	test("while the station owes a failed push, a press of Fix retries just the push", async () => {
+		const tend = await committedThenPassed();
+		tend.gitPushFailsOnce("git push failed: fatal: could not read Username for 'https://github.com'");
+		await tend.reports.secondPass("sess-2", { pr: 1, head: PREPARED_HEAD, land: true });
+		tend.worker("sess-2", "resting");
+		await tend.tick();
+		await tend.press.fix(1);
+		expect(pushed(tend)).toEqual([expect.objectContaining({ local: PREPARED_HEAD })]);
+		expect(started(tend)).toHaveLength(2);
+	});
+
 	test("a second pass that files nothing puts the clone back at the branch's head, so no later round builds on the rejected commit", async () => {
 		const tend = await committedThenPassed();
 		const [first] = started(tend);

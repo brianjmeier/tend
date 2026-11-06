@@ -37,6 +37,7 @@ import { repeatsHeld, reportIdentityOf, reportRefusalOf } from "./report"
 import { admitReport, bindExecution, type Execution } from "../lanes/bridge"
 import { generationOf } from "../rules-engine"
 import { isAuthor, isBusy, isClaimedByUs, isLeasedHere, isSecondPassOwed } from "./rules"
+import { PushFailed } from "./push"
 import { fixRoundAt, fixRoundMail, type FixRound } from "./fix-talk-back"
 import { botFindingsOf, isFixerPaused, isRebaseOnlyDraft, openSelfReviewOf } from "./obligations"
 import { botRoundsFrom, botRoundsPath, botRoundsText, fixRoundsOn, isSameBotRounds, NO_KEPT_BOT_ROUNDS, readBotRounds, type KeptBotRounds } from "./bot-rounds"
@@ -300,20 +301,23 @@ const givenUpAt = (memory: Memory, head: Head): Memory => ({
 const stackWatchText = (watches: Map<number, StackWatch>) => JSON.stringify({ version: 1, watches: Object.fromEntries(watches) })
 const NO_REPLIES: readonly ReplyItem[] = []
 type PushApproval = { via: "held-fix" | "answer"; heldHead: string; baseRef: string; sessionId: string; assignmentId: string | null }
-/** `replies` wait for the push and go out after it, rendered with the commit it pushes. */
-type PreparedPush = { held: string; local: string; sessionId: string; replies: readonly ReplyItem[] }
+/** What the station files once it pushes a commit whose `git push` failed, and the lane that carries the trouble meanwhile. */
+type OwedPush = { lane: "second-pass" | "fix"; why: string; summary: string; assignmentId: string | null }
+/** `replies` wait for the push and go out after it, rendered with the commit it pushes; `owed` is set while the station retries a failed `git push` itself. */
+type PreparedPush = { held: string; local: string; sessionId: string; replies: readonly ReplyItem[]; owed: OwedPush | null }
 const preparedPushPath = (statePath: string) => `${statePath}.prepared-pushes.json`
 const runCommentsPath = (statePath: string) => `${statePath}.run-comments.json`
 const preparedPushText = (prepared: Map<number, PreparedPush>) => JSON.stringify({ version: 1, prepared: Object.fromEntries(prepared) })
+const isOwedPush = (owed: OwedPush): boolean => (owed.lane === "second-pass" || owed.lane === "fix") && typeof owed.why === "string" && typeof owed.summary === "string" && (owed.assignmentId === null || typeof owed.assignmentId === "string")
 const readPreparedPushes = (text: string | null): Map<number, PreparedPush> => {
   if (text === null) return new Map()
-  const value = JSON.parse(text) as { version?: number; prepared?: Record<string, Omit<PreparedPush, "replies"> & { replies?: readonly ReplyItem[] }> }
+  const value = JSON.parse(text) as { version?: number; prepared?: Record<string, Omit<PreparedPush, "replies" | "owed"> & { replies?: readonly ReplyItem[]; owed?: OwedPush | null }> }
   if (value.version !== 1 || value.prepared === undefined || typeof value.prepared !== "object" || Array.isArray(value.prepared)) throw new Error("Invalid PR prepared push file.")
   const prepared = new Map<number, PreparedPush>()
   for (const [key, push] of Object.entries(value.prepared)) {
     const pr = Number(key)
-    if (!Number.isSafeInteger(pr) || pr <= 0 || !COMMIT_SHA.test(push?.held) || !COMMIT_SHA.test(push?.local) || typeof push.sessionId !== "string" || push.sessionId === "" || !(push.replies === undefined || Array.isArray(push.replies))) throw new Error("Invalid PR prepared push file.")
-    prepared.set(pr, { held: push.held, local: push.local, sessionId: push.sessionId, replies: push.replies ?? NO_REPLIES })
+    if (!Number.isSafeInteger(pr) || pr <= 0 || !COMMIT_SHA.test(push?.held) || !COMMIT_SHA.test(push?.local) || typeof push.sessionId !== "string" || push.sessionId === "" || !(push.replies === undefined || Array.isArray(push.replies)) || !(push.owed === undefined || push.owed === null || isOwedPush(push.owed))) throw new Error("Invalid PR prepared push file.")
+    prepared.set(pr, { held: push.held, local: push.local, sessionId: push.sessionId, replies: push.replies ?? NO_REPLIES, owed: push.owed ?? null })
   }
   return prepared
 }
@@ -1210,7 +1214,7 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
     if (report.kind === "second-pass") return stationFailed({ ...filed.session, running: false }, pr.gh.head, "A second-pass report came from outside the second pass.")
     if (filed.lane === "fix" && report.kind === "pushed") await changeSecondPasses(pr.gh.number, null)
     const local = preparedCommitOf(report)
-    if (filed.lane === "fix" && local !== null) await changePrepared((prepared) => { prepared.set(pr.gh.number, { held: pr.gh.head, local, sessionId: filed.session.id, replies: prepared.get(pr.gh.number)?.local === local ? prepared.get(pr.gh.number)!.replies : NO_REPLIES }) })
+    if (filed.lane === "fix" && local !== null) await changePrepared((prepared) => { prepared.set(pr.gh.number, { held: pr.gh.head, local, sessionId: filed.session.id, replies: prepared.get(pr.gh.number)?.local === local ? prepared.get(pr.gh.number)!.replies : NO_REPLIES, owed: null }) })
     else if (filed.lane === "fix" && preparedPushes.has(pr.gh.number)) await changePrepared((prepared) => { prepared.delete(pr.gh.number) })
     const checked = filed.lane === "review" && report.kind === "reviewed" ? withChecked(pr.gh.number, report) : report
     const settled = await flaggedIfMoved(pr, checked, filed, await settle(pr, checked, filed, io), io)
@@ -1224,7 +1228,7 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
     const session = { ...filed.session, running: false }
     if (filed.execution.kind !== "assignment") return stationFailed(session, pr.gh.head, `A ${report.kind} report needs the fix assignment it closes.`)
     const n = pr.gh.number
-    if (report.kind === "committed") await changePrepared((prepared) => { prepared.set(n, { held: pr.gh.head, local: report.head, sessionId: filed.session.id, replies: NO_REPLIES }) })
+    if (report.kind === "committed") await changePrepared((prepared) => { prepared.set(n, { held: pr.gh.head, local: report.head, sessionId: filed.session.id, replies: NO_REPLIES, owed: null }) })
     else if (preparedPushes.has(n)) await changePrepared((prepared) => { prepared.delete(n) })
     await changeSecondPasses(n, { assignmentId: filed.execution.assignment.id, head: pr.gh.head, handoff: report, at: io.now(), said: pr.memory.instruction })
     return { kind: "handled", session, stamp: pr.gh.head, by: "fix", sourceVersion: pr.gh.baseHead, landing: { land: false, why: SECOND_PASS_WHY, heldFor: [] }, keepDraft: pr.memory.draft !== null }
@@ -1249,18 +1253,25 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
       return { kind: "handled", session, stamp: pr.gh.head, by: "second-pass" }
     }
     const replies = repliesAs(report.replies.map((reply) => ({ ...reply, commit: report.head })), { isFixer: true, isCommitsOnly: false, me: io.settings.me })
-    await changePrepared((prepared) => { prepared.set(n, { held: pass.head, local: report.head, sessionId: fixer.id, replies }) })
+    await changePrepared((prepared) => { prepared.set(n, { held: pass.head, local: report.head, sessionId: fixer.id, replies, owed: null }) })
     const leaseHold = pr.heldElsewhere === null ? null : `the station did not push it: ${isLeasedHere.says!(pr)}`
     if (!report.land || pr.gh.isAdr || leaseHold !== null) {
       await io.fileReport(fixer, { kind: "ready", head: report.head, summary: report.summary, why: leaseHold ?? report.why, heldFor: report.heldFor, assignmentId: held.assignmentId, phase: "continuation" })
       await changeSecondPasses(n, null)
       return { kind: "handled", session, stamp: pr.gh.head, by: "second-pass" }
     }
-    const refused = await pushedFromClone(pr, held.assignmentId, report.why, report.summary)
-    if (refused === null) return { kind: "handled", session, stamp: pr.gh.head, by: "second-pass" }
-    if (refused !== NOTHING_PREPARED && !(await hasHeadMoved(n, pr.gh.head))) return { kind: "failed", session, stamp: pr.gh.head, why: `The station could not push the second pass's commit: ${refused}` }
+    const owed: OwedPush = { lane: "second-pass", why: report.why, summary: report.summary, assignmentId: held.assignmentId }
+    const pushing = await pushedFromClone(pr, owed)
+    if (pushing.kind === "pushed") return { kind: "handled", session, stamp: pr.gh.head, by: "second-pass" }
+    const isStale = pushing.kind === "unprepared" || await hasHeadMoved(n, pr.gh.head)
+    if (pushing.kind === "failed" && !isStale) {
+      await owePush(n, owed, pushing.why)
+      await quietly(io.workers.send(filed.session, `Your second pass is accepted: ${short(report.head)} is the commit, and the station will push it itself once git lets it (${pushing.why}). Nothing more is owed from you.`, ["brief"], `second-pass-accepted-${filed.session.id}-${report.head}`))
+      return { kind: "handled", session, stamp: pr.gh.head, by: "second-pass" }
+    }
+    if (pushing.kind === "refused" && !isStale) return { kind: "failed", session, stamp: pr.gh.head, why: `The station could not push the second pass's commit: ${pushing.why}` }
     await changeSecondPasses(n, { ...pass, head: pr.gh.head })
-    await quietly(io.workers.send(filed.session, staleWords(pr, refused), ["brief"], `second-pass-stale-${filed.session.id}-${pr.gh.head}`))
+    await quietly(io.workers.send(filed.session, staleWords(pr, pushing.why), ["brief"], `second-pass-stale-${filed.session.id}-${pr.gh.head}`))
     const now = io.now()
     return { kind: "started", session: { ...filed.session, running: true, reported: false, startedAt: now, lastActiveAt: now }, stamp: pr.gh.head, relayed: null }
   }
@@ -1530,6 +1541,7 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
     await phase("flushing run comments", () => runComments.flush())
     await phase("reconciling self-reviews", reconcileSelfReviews)
     await phase("crediting pushes the station made", creditStationPushes)
+    await phase("pushing what the station owes", pushOwed)
     const [published, sessions] = await phase("reading Backlog and sessions", () => Promise.all([io.backlog(), io.sessions.list()]))
     sessionNames = new Map(sessions.map((session) => [session.id, session.displayName]))
     filing = { index: projectIndexOf(published), builtTicketOf: builtTicketsOf(published, io.settings.workspaceRepo), filedAsOf: filedAsOfTickets(published), refs: new Map(sessions.map((session) => [session.id, session.refs ?? []])) }
@@ -1644,30 +1656,69 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
     await changeApproval((approvals) => { approvals.set(n, { via, heldHead, baseRef: pr.gh.baseRef, sessionId, assignmentId }) })
   }
 
-  const NOTHING_PREPARED = "no commit is prepared at this head"
-  const pushedFromClone = async (pr: PullRequest, assignmentId: string | null, why: string, summary: string): Promise<string | null> => {
+  type Pushing = { kind: "pushed" } | { kind: "unprepared" | "refused" | "failed"; why: string }
+  const pushedFromClone = async (pr: PullRequest, owed: OwedPush): Promise<Pushing> => {
     const n = pr.gh.number
     const prepared = preparedPushes.get(n)
     const session = pr.memory.sessions.fix
-    if (prepared === undefined || session === undefined || prepared.sessionId !== session.id || prepared.held !== pr.gh.head) return NOTHING_PREPARED
+    if (prepared === undefined || session === undefined || prepared.sessionId !== session.id || prepared.held !== pr.gh.head) return { kind: "unprepared", why: "no commit is prepared at this head" }
     try {
       await io.git.pushPrepared({ checkout: session.checkout, local: prepared.local, branch: pr.gh.headRef, remoteHead: pr.gh.head, rebases: isRebaseRound(pr) })
     } catch (error) {
-      return messageOf(error)
+      return { kind: error instanceof PushFailed ? "failed" : "refused", why: messageOf(error) }
     }
-    await io.fileReport(session, { kind: "pushed", head: prepared.local, summary, why, ...(assignmentId === null ? {} : { assignmentId }) })
+    await io.fileReport(session, { kind: "pushed", head: prepared.local, summary: owed.summary, why: owed.why, ...(owed.assignmentId === null ? {} : { assignmentId: owed.assignmentId }) })
     await changePrepared((next) => { next.delete(n) })
     if (prepared.replies.length > 0) {
       try { await io.github.reply(n, prepared.replies) }
       catch (error) { await core.write(n, { ...core.memoryOf(n), actionError: `Pushed, but the thread replies could not be posted: ${messageOf(error)}.` }) }
     }
-    return null
+    return { kind: "pushed" }
+  }
+  const owePush = async (n: number, owed: OwedPush, why: string): Promise<void> => {
+    await changePrepared((next) => {
+      const prepared = next.get(n)
+      if (prepared !== undefined) next.set(n, { ...prepared, owed })
+    })
+    await core.strain(n, owed.lane, `The station's own push failed, so it retries it: ${why}`)
   }
   const pushedByStation = async (pr: PullRequest, instead: string, assignmentId: string | null): Promise<boolean> => {
-    const refused = await pushedFromClone(pr, assignmentId, "pushed on Brian's Push", "")
-    if (refused === null) return true
-    if (refused !== NOTHING_PREPARED) await core.write(pr.gh.number, { ...core.memoryOf(pr.gh.number), actionError: `Tend could not push the prepared commit itself (${refused}), so ${instead}.` })
+    const owed: OwedPush = { lane: "fix", why: "pushed on Brian's Push", summary: "", assignmentId }
+    const pushing = await pushedFromClone(pr, owed)
+    if (pushing.kind === "pushed") return true
+    if (pushing.kind === "failed") {
+      await owePush(pr.gh.number, owed, pushing.why)
+      return true
+    }
+    if (pushing.kind === "refused") await core.write(pr.gh.number, { ...core.memoryOf(pr.gh.number), actionError: `Tend could not push the prepared commit itself (${pushing.why}), so ${instead}.` })
     return false
+  }
+  const owedPushOf = (pr: PullRequest): OwedPush | null => {
+    const prepared = preparedPushes.get(pr.gh.number)
+    return prepared === undefined || prepared.held !== pr.gh.head ? null : prepared.owed
+  }
+  const retryOwedPush = (pr: PullRequest, owed: OwedPush): Promise<void> => core.step(pr.gh.number, owed.lane, async () => {
+    const n = pr.gh.number
+    const pushing = await pushedFromClone(pr, owed)
+    if (pushing.kind === "pushed") return
+    if (pushing.kind === "failed") throw new Error(`The station's own push failed, so it retries it: ${pushing.why}`)
+    await changePrepared((next) => {
+      const prepared = next.get(n)
+      if (prepared !== undefined) next.set(n, { ...prepared, owed: null })
+    })
+    const pass = secondPasses.get(n)
+    if (owed.lane === "second-pass" && pass !== undefined) {
+      await changeSecondPasses(n, { ...pass, head: pr.gh.head, at: io.now() })
+      await core.actions.press(n, "second-pass", { by: "station", text: staleWords(pr, pushing.why) })
+      return
+    }
+    await core.write(n, { ...core.memoryOf(n), actionError: `Tend could not push the held fix: ${pushing.why}. Press Fix to work it again.` })
+  }, "clears")
+  const pushOwed = async (): Promise<void> => {
+    for (const [n, prepared] of [...preparedPushes]) {
+      const pr = core.subjectOf(n)
+      if (prepared.owed !== null && pr !== undefined) await retryOwedPush(pr, prepared.owed)
+    }
   }
 
   const post = async (n: number) => {
@@ -2076,6 +2127,8 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
           throw new Error("The ADR fix is held for a person; only the person's Push can release it.")
         if (words !== null) throw new Error("Only a person may instruct an ADR fixer; an agent may request a proposal without words.")
       }
+      const owed = pr === undefined ? null : owedPushOf(pr)
+      if (pr !== undefined && owed !== null) return core.clear(n, owed.lane).then(() => retryOwedPush(pr, owed)).then(() => ({ pr: n, status: "pending" as const, says: "Tend retries its own push of the prepared commit; no worker is briefed." }))
       if (pr !== undefined && isSecondPassOwed(pr)) return pressSecondPass(pr, saidOf(words, brianVoiced(speaker, authority, words, checked)))
       const overIfBrian = authority === "user" ? startBotRoundsOver(n) : Promise.resolve()
       if (authority === "user" && words === null && isAskingForFreshFixer(pr)) return overIfBrian.then(() => freshFixer(pr))

@@ -514,6 +514,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-359 — Ogidoc board pages follow the light or dark theme instead of hardcoding light-theme colours](upkeep/issues/359-ogidoc-pages-follow-the-theme.md) | bug | done |
 | [UPK-360 — Follow-ups collect on one Backlog-held ticket that starts its own build when it is big enough or has gone quiet](upkeep/issues/360-follow-ups-collect-on-one-ticket-and-build-by-size-or-quiet.md) | bug | done |
 | [UPK-361 — stack-babysit retires: Fixers babysits Brian's PRs in-station, and the skills name Fixers instead of the PRs station](upkeep/issues/361-stack-babysit-retires.md) | bug | done |
+| [UPK-362 — When the station's own push fails, Fixers keeps the accepted commit and retries the push itself instead of blaming and re-briefing the second pass](upkeep/issues/362-station-push-failure-is-station-trouble.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 
