@@ -33,7 +33,7 @@ fn takes_the_words_the_self_check_types() {
 fn with_no_folder_a_development_build_runs_on_its_checkouts_install() {
     let options = Options::parse(args(&[]), None).unwrap();
 
-    let placement = options.placement(&Build::Checkout("/Users/someone/dev/tend".into())).unwrap();
+    let placement = options.placement(&Build::Checkout("/Users/someone/dev/tend".into()));
 
     assert_eq!(placement, Placement::Checkout("/Users/someone/dev/tend".into()));
 }
@@ -42,15 +42,16 @@ fn with_no_folder_a_development_build_runs_on_its_checkouts_install() {
 fn a_folder_given_is_the_install_whatever_the_build() {
     let options = Options::parse(args(&["--under", "/tmp/a"]), None).unwrap();
 
-    assert_eq!(options.placement(&Build::Checkout("/Users/someone/dev/tend".into())), Ok(Placement::Under("/tmp/a".into())));
-    assert_eq!(options.placement(&Build::Released), Ok(Placement::Under("/tmp/a".into())));
+    assert_eq!(options.placement(&Build::Checkout("/Users/someone/dev/tend".into())), Placement::Under("/tmp/a".into()));
+    assert_eq!(options.placement(&Build::Released), Placement::Under("/tmp/a".into()));
 }
 
+// traces: C3 keep "The person's install is the one the install file names, wherever the app is opened from"
 #[test]
-fn a_released_build_with_no_folder_refuses_to_guess_an_install() {
+fn a_released_build_with_no_folder_runs_on_the_persons_install_wherever_it_was_opened_from() {
     let options = Options::parse(args(&[]), None).unwrap();
 
-    assert!(options.placement(&Build::Released).is_err());
+    assert_eq!(options.placement(&Build::Released), Placement::Home);
 }
 
 #[test]

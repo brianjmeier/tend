@@ -15,6 +15,7 @@ fn main() -> std::process::ExitCode {
 fn desktop() -> Result<(), String> {
     use std::sync::{Arc, Mutex};
 
+    use tend_app::catalog::settings::install::InstallView;
     use tend_app::desktop::shell::{Launch, claim, desktop_config};
     use tend_app::desktop::{BUILD, Shell};
     use tend_app::options::{Options, UNDER_ENV};
@@ -31,8 +32,12 @@ fn desktop() -> Result<(), String> {
     let build = BuildId::parse(BUILD).map_err(|error| error.to_string())?;
     let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().map_err(|error| error.to_string())?;
     let world = World::real();
-    let placement = options.placement(&Build::this())?;
-    let mut install = placement.install(&home);
+    let placement = options.placement(&Build::this());
+    let (mut install, _) = runtime.block_on(placement.resolve(&home, world.files.as_ref()))?;
+    let placed = match &placement {
+        tend_world::Placement::Home => runtime.block_on(tend_world::Configured::read(world.files.as_ref(), &home)).map(InstallView::Configured)?,
+        other => InstallView::Arguments(other.args()),
+    };
     install.version = tend_update::version_of(env!("CARGO_PKG_VERSION")).ok_or("this build's version is not major.minor.patch")?;
     let channel = Channel::of(option_env!("TEND_UPDATE_FEED"), option_env!("TEND_UPDATE_KEY"));
     let (update_line, updating) = match Updating::resolve(channel, &exe, std::env::args().skip(1).collect()) {
@@ -55,6 +60,8 @@ fn desktop() -> Result<(), String> {
     let shell = Shell {
         supervisor: Arc::new(Supervisor::new(install.clone(), daemon, world.clone())),
         install,
+        home,
+        placed,
         build,
         arrivals: Arc::new(Mutex::new(Some(arrivals))),
         layout,

@@ -39,13 +39,13 @@ impl Options {
         Ok(Self { under, self_check, session, say })
     }
 
-    /// shortcut: a release with no folder is refused until D32 settles what a bundle Finder launches
-    /// runs on.
-    pub fn placement(&self, build: &Build) -> Result<Placement, String> {
+    /// A folder given wins; otherwise a development build runs on its checkout's install and a
+    /// release on the person's, as their install file names it, wherever it was opened from.
+    pub fn placement(&self, build: &Build) -> Placement {
         match (&self.under, build) {
-            (Some(under), _) => Ok(Placement::Under(under.clone())),
-            (None, Build::Checkout(checkout)) => Ok(Placement::Checkout(checkout.clone())),
-            (None, Build::Released) => Err(format!("pass --under <folder> or set {UNDER_ENV}; a release has no default install yet")),
+            (Some(under), _) => Placement::Under(under.clone()),
+            (None, Build::Checkout(checkout)) => Placement::Checkout(checkout.clone()),
+            (None, Build::Released) => Placement::Home,
         }
     }
 }

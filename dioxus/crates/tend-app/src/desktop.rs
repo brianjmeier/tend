@@ -66,6 +66,11 @@ mod root {
     #[derive(Clone)]
     pub struct Shell {
         pub install: Install,
+        /// The home folder, where the person's install file is.
+        pub home: std::path::PathBuf,
+        /// What Settings › This Mac shows of this install: the install file, or this build's
+        /// arguments.
+        pub placed: crate::catalog::settings::install::InstallView,
         pub supervisor: Arc<Supervisor>,
         pub build: BuildId,
         pub arrivals: Arc<Mutex<Option<Arrivals>>>,
@@ -140,6 +145,11 @@ mod root {
             move || Rc::new(door) as Rc<dyn crate::pairing::PhoneDoor>
         });
         provide(&link, &world, shell.install.data_dir.join("drafts"));
+        use_context_provider(|| shell.placed.clone());
+        use_context_provider({
+            let choices = crate::catalog::settings::install::FileChoices { files: world.files.clone(), home: shell.home.clone() };
+            move || Rc::new(choices) as Rc<dyn crate::catalog::settings::install::InstallChoices>
+        });
         let drawn = use_windows(&world, &shell, &options);
         let drawn_id = drawn.id;
         let mut layout = use_context_provider(|| drawn.layout);

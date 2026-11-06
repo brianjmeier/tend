@@ -7369,6 +7369,8 @@ dependencies = [
  "jiff",
  "reqwest",
  "rustix",
+ "serde",
+ "serde_json",
  "tempfile",
  "tokio",
  "uuid",

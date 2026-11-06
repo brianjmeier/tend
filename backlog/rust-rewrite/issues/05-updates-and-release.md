@@ -68,8 +68,10 @@ Test: the packaging and signing functions make an archive that N3's real `Minisi
 - Where releases are served (the `--base-url`), and the tag/upload step that publishes them.
 - A Developer ID identity and notarization for the bundle; the dry run's programs carry only the
   linker's ad-hoc signature.
-- A Finder-launched bundle has no `--under`, and R1 refuses to start without one (the `Options`
-  shortcut until D32 resolves the install). Releases need that ruled before anyone opens one.
+- ~~A Finder-launched bundle has no `--under`, and R1 refuses to start without one.~~ Ruled and
+  built (run sheet 9i (j)): a release with no `--under` runs on the person's install file
+  (`dev.tend/install.json`: repository, data folder, machine), shown and changed in Settings › This
+  Mac for the next launch.
 
 ## Left
 - Download progress ("Downloading 8 of 20 MB") has no source: the fake and real `Http` answer whole bodies.

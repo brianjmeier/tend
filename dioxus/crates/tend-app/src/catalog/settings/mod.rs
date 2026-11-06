@@ -5,6 +5,7 @@
 pub mod accounts;
 pub mod agents;
 pub mod home;
+pub mod install;
 pub mod machines;
 pub mod models;
 pub mod new_gardens;
@@ -59,6 +60,7 @@ pub fn SettingsSection(section: Section) -> Element {
                 Section::ThisMac => rsx! {
                     Read { section: Section::Appearance }
                     updates::Updates {}
+                    install::ThisInstall {}
                     Read { section: Section::Storage }
                 },
                 section => rsx! { Read { section } },

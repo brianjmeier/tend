@@ -78,9 +78,13 @@ fn main() -> Result<(), String> {
         agents: home.join("Library/LaunchAgents"),
         domain: format!("gui/{}", rustix::process::getuid().as_raw()),
     };
+    let placed =
+        runtime.block_on(tend_world::Configured::read(world.files.as_ref(), &under)).map(tend_app::catalog::settings::install::InstallView::Configured)?;
     let shell = Shell {
         supervisor: Arc::new(Supervisor::new(install.clone(), daemon, world.clone())),
         install,
+        home: under.clone(),
+        placed,
         build,
         arrivals: Arc::new(Mutex::new(Some(arrivals))),
         layout,

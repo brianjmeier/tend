@@ -18,7 +18,7 @@ use tend_world::{Install, MachineId, Placement, World};
 #[derive(Parser)]
 struct Args {
     /// The folder that holds the install: its data and its socket. Without it or `--checkout`, the
-    /// Rust app's install in the person's home folder.
+    /// install the person's install file names (`Configured`), and the machine it runs as.
     #[arg(long)]
     under: Option<PathBuf>,
     /// The checkout a development build was built in, as its app names it: the daemon runs on that
@@ -87,7 +87,7 @@ fn run(args: &Args) -> Result<(), String> {
     let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().map_err(|error| error.to_string())?;
     let world = World::real();
     let home = world.env.var("HOME").map(PathBuf::from).ok_or("the daemon has no HOME to find its install in")?;
-    let install = args.placement().install(&home);
+    let (install, machine) = runtime.block_on(args.placement().resolve(&home, world.files.as_ref()))?;
     match args.job {
         Some(Job::Link { lane }) => {
             let handed = runtime.block_on(hand_over(&install, lane.into()));
@@ -103,7 +103,7 @@ fn run(args: &Args) -> Result<(), String> {
     let credential = if args.link_credential_on_stdin { handed()? } else { LinkCredential::mint(&world) };
     let at = link_socket(&install);
     let lanes = world.clone();
-    let mut parts = parts(&world, &install, Box::new(move || far_ends(lanes, &at, credential)))?;
+    let mut parts = parts(&world, &install, machine, Box::new(move || far_ends(lanes, &at, credential)))?;
     parts.reach = reach(&world, &install);
     runtime.block_on(async move {
         let daemon = compose(world, install.clone(), parts).await.map_err(|error| error.to_string())?;
@@ -191,7 +191,7 @@ fn on_path(world: &World, name: &str) -> Option<PathBuf> {
 /// P6's git for its worktree, the helper beside this binary, and the
 /// Safety gate (S17) judging every gated call.
 /// shortcut: the tracer's stand-ins beside them, until each lands for real.
-fn parts(world: &World, install: &Install, far: TakeLanes) -> Result<Parts, String> {
+fn parts(world: &World, install: &Install, machine: MachineId, far: TakeLanes) -> Result<Parts, String> {
     let helper = std::env::current_exe().map_err(|error| error.to_string())?.with_file_name("tend-helper");
     let homes = |program: &str| install.data_dir.join("accounts").join(program);
     let shares = Arc::new(Scopes::new(world.clone(), cfg!(target_os = "linux")));
@@ -202,7 +202,6 @@ fn parts(world: &World, install: &Install, far: TakeLanes) -> Result<Parts, Stri
         Arc::new(tend_opencode::program(scoped.clone())),
         Arc::new(tend_pi::program(scoped, homes("pi"))),
     ];
-    let machine = MachineId::parse("local").map_err(|error| error.to_string())?;
     let build = concat!("tend-daemon-", env!("CARGO_PKG_VERSION"));
     let repo = tend_git::repo(world.clone(), git(world, install)?);
     let parts = tracer::parts(build, machine, programs, helper, Arc::new(repo), far).map(tracer::safety).map(tracer::home_tendies);

@@ -2,7 +2,8 @@
 
 use std::path::{Path, PathBuf};
 
-use tend_world::{Build, Install, Placement};
+use futures::executor::block_on;
+use tend_world::{Build, Bytes, Configured, FakeWorld, Install, MachineId, Placement};
 
 const HOME: &str = "/Users/someone";
 
@@ -94,12 +95,77 @@ fn two_checkouts_derive_installs_that_share_nothing_with_each_other_or_with_the_
 fn each_placement_names_its_install_and_the_arguments_that_place_a_daemon_there() {
     let (home, checkout, under) = (Path::new(HOME), Path::new("/Users/someone/dev/tend"), Path::new("/tmp/a"));
 
-    assert_eq!(Placement::Checkout(checkout.to_path_buf()).install(home), Install::for_checkout(home, checkout));
+    let fake = FakeWorld::new();
+    let configured = Configured { repo: None, folder: PathBuf::from("/Users/someone/Tend data"), machine: MachineId::parse("devbox").unwrap() };
+    let resolve = |placement: Placement| block_on(placement.resolve(home, fake.world.files.as_ref())).unwrap();
+
+    assert_eq!(resolve(Placement::Checkout(checkout.to_path_buf())), (Install::for_checkout(home, checkout), MachineId::local()));
+    assert_eq!(resolve(Placement::Under(under.to_path_buf())), (Install::under(under), MachineId::local()));
+    assert!(block_on(fake.world.files.read(&Configured::file(home))).is_err(), "a development install wrote the person's install file");
+    block_on(configured.write(fake.world.files.as_ref(), home)).unwrap();
+    assert_eq!(resolve(Placement::Home), (Install::configured(home, &configured), MachineId::parse("devbox").unwrap()));
     assert_eq!(Placement::Checkout(checkout.to_path_buf()).args(), ["--checkout", "/Users/someone/dev/tend"]);
-    assert_eq!(Placement::Under(under.to_path_buf()).install(home), Install::under(under));
     assert_eq!(Placement::Under(under.to_path_buf()).args(), ["--under", "/tmp/a"]);
-    assert_eq!(Placement::Home.install(home), Install::for_home(home));
     assert!(Placement::Home.args().is_empty());
+}
+
+// traces: C3 keep "The person's install is the one the install file names, wherever the app is opened from"
+#[test]
+fn with_no_install_file_the_defaults_are_written_down_and_are_the_persons_install() {
+    let fake = FakeWorld::new();
+    let home = Path::new(HOME);
+
+    let configured = block_on(Configured::read(fake.world.files.as_ref(), home)).unwrap();
+
+    assert_eq!(configured, Configured::defaults(home));
+    assert_eq!(configured.repo, None);
+    assert_eq!(configured.machine.as_str(), "local");
+    assert_eq!(Install::configured(home, &configured), Install::for_home(home));
+    let file = Configured::file(home);
+    assert_eq!(file, Install::for_home(home).data_dir.join("install.json"));
+    assert!(!file.starts_with(home.join(".config/tend")));
+    let written = block_on(fake.world.files.read(&file)).unwrap();
+    let value: serde_json::Value = serde_json::from_slice(&written).unwrap();
+    assert_eq!(value, serde_json::json!({ "repo": null, "folder": Install::for_home(home).data_dir, "machine": "local" }));
+}
+
+// traces: C3 keep "The person's install is the one the install file names, wherever the app is opened from"
+#[test]
+fn the_install_file_names_the_data_folder_repository_and_machine_and_a_change_is_read_back() {
+    let fake = FakeWorld::new();
+    let home = Path::new(HOME);
+    let chosen = Configured {
+        repo: Some(PathBuf::from("/Users/someone/dev/tend")),
+        folder: PathBuf::from("/Volumes/Work/Tend data"),
+        machine: MachineId::parse("devbox").unwrap(),
+    };
+
+    block_on(chosen.write(fake.world.files.as_ref(), home)).unwrap();
+    let read = block_on(Configured::read(fake.world.files.as_ref(), home)).unwrap();
+    let install = Install::configured(home, &read);
+
+    assert_eq!(read, chosen);
+    assert_eq!(install.data_dir, PathBuf::from("/Volumes/Work/Tend data"));
+    assert!(install.socket.starts_with(&install.data_dir) && install.state_dir().starts_with(&install.data_dir));
+    assert!(install.worktrees.starts_with(&install.data_dir), "{}", install.worktrees.display());
+    let person = Install::for_home(home);
+    assert_eq!((install.bundle_id, install.launchd_label, install.ports), (person.bundle_id, person.launchd_label, person.ports));
+}
+
+// traces: C3 keep "The person's install is the one the install file names, wherever the app is opened from"
+#[test]
+fn an_install_file_that_does_not_read_is_refused_naming_it_and_never_read_as_the_defaults() {
+    let fake = FakeWorld::new();
+    let home = Path::new(HOME);
+    let file = Configured::file(home);
+    let kept = Bytes::from_static(br#"{ "folder": 7 }"#);
+    block_on(fake.world.files.create_dir_all(file.parent().unwrap())).unwrap();
+    block_on(fake.world.files.write_atomic(&file, kept.clone())).unwrap();
+
+    let refused = block_on(Configured::read(fake.world.files.as_ref(), home)).unwrap_err();
+
+    assert!(refused.contains(&file.display().to_string()), "{refused}");
+    assert_eq!(block_on(fake.world.files.read(&file)).unwrap(), kept, "the person's file was overwritten");
 }
 
 #[test]

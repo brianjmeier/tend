@@ -56,6 +56,13 @@ names! {
     CommitId: "commit id", is_commit;
 }
 
+impl MachineId {
+    /// The machine a daemon runs on when nothing names another.
+    pub fn local() -> MachineId {
+        MachineId("local".to_owned())
+    }
+}
+
 fn is_machine(text: &str) -> bool {
     let ends_well = |c: Option<char>| c.is_some_and(|c| c.is_ascii_alphanumeric());
     text.len() <= 64

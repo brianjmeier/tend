@@ -2,7 +2,13 @@
 //! TS app (`dev.michiadas.tend`) and shares none of its paths, labels or ports.
 
 use std::fmt;
+use std::io;
 use std::path::{Path, PathBuf};
+
+use bytes::Bytes;
+use serde::{Deserialize, Serialize};
+
+use crate::{Files, MachineId};
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct BundleId(String);
@@ -86,11 +92,20 @@ pub enum Placement {
 }
 
 impl Placement {
-    pub fn install(&self, home: &Path) -> Install {
+    /// The install this placement names and the machine its daemon runs as. The person's is the one
+    /// their install file names (`Configured`), written down with its defaults the first time; a
+    /// development placement is its arguments' alone, runs as `local` and reads no file.
+    ///
+    /// # Errors
+    /// When the person's install file cannot be read or written, naming it.
+    pub async fn resolve(&self, home: &Path, files: &dyn Files) -> Result<(Install, MachineId), String> {
         match self {
-            Placement::Under(under) => Install::under(under),
-            Placement::Checkout(checkout) => Install::for_checkout(home, checkout),
-            Placement::Home => Install::for_home(home),
+            Placement::Under(under) => Ok((Install::under(under), MachineId::local())),
+            Placement::Checkout(checkout) => Ok((Install::for_checkout(home, checkout), MachineId::local())),
+            Placement::Home => {
+                let configured = Configured::read(files, home).await?;
+                Ok((Install::configured(home, &configured), configured.machine))
+            }
         }
     }
 
@@ -106,6 +121,76 @@ impl Placement {
 
 const BUNDLE: &str = "dev.tend";
 const SOCKET: &str = "daemon.sock";
+const INSTALL_FILE: &str = "install.json";
+
+/// What the person chose for their install, kept in one small file in the home folder's
+/// `dev.tend` (`Configured::file`), never in `~/.config/tend`: the repository Tend's builds come
+/// from, the data folder, and the machine the daemon runs as (`local`, or a linked machine's id).
+/// The app and the daemon both read it, wherever the app was opened from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Configured {
+    pub repo: Option<PathBuf>,
+    pub folder: PathBuf,
+    pub machine: MachineId,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Kept {
+    repo: Option<PathBuf>,
+    folder: PathBuf,
+    machine: String,
+}
+
+impl Configured {
+    /// Where the person's install file is.
+    pub fn file(home: &Path) -> PathBuf {
+        Install::for_home(home).data_dir.join(INSTALL_FILE)
+    }
+
+    /// What a first launch writes down: no repository, the person's data folder, this machine.
+    pub fn defaults(home: &Path) -> Configured {
+        Configured { repo: None, folder: Install::for_home(home).data_dir, machine: MachineId::local() }
+    }
+
+    /// The person's choice, the defaults written down when there is no file yet. A file that does
+    /// not read is refused, naming it, and left as it is.
+    ///
+    /// # Errors
+    /// When the file cannot be read, does not read as one, or the defaults cannot be written.
+    pub async fn read(files: &dyn Files, home: &Path) -> Result<Configured, String> {
+        let file = Configured::file(home);
+        let refused = |why: String| format!("{}: {why}", file.display());
+        match files.read(&file).await {
+            Ok(bytes) => {
+                let kept: Kept = serde_json::from_slice(&bytes).map_err(|error| refused(error.to_string()))?;
+                let machine = MachineId::parse(&kept.machine).map_err(|error| refused(error.to_string()))?;
+                Ok(Configured { repo: kept.repo, folder: kept.folder, machine })
+            }
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                let defaults = Configured::defaults(home);
+                defaults.write(files, home).await?;
+                Ok(defaults)
+            }
+            Err(error) => Err(refused(error.to_string())),
+        }
+    }
+
+    /// Writes this choice down for the next launch.
+    ///
+    /// # Errors
+    /// When the file cannot be written, naming it.
+    pub async fn write(&self, files: &dyn Files, home: &Path) -> Result<(), String> {
+        let file = Configured::file(home);
+        let refused = |why: String| format!("{}: {why}", file.display());
+        let kept = Kept { repo: self.repo.clone(), folder: self.folder.clone(), machine: self.machine.to_string() };
+        let text = serde_json::to_vec_pretty(&kept).map_err(|error| refused(error.to_string()))?;
+        if let Some(folder) = file.parent() {
+            files.create_dir_all(folder).await.map_err(|error| refused(error.to_string()))?;
+        }
+        files.write_atomic(&file, Bytes::from(text)).await.map_err(|error| refused(error.to_string()))
+    }
+}
 
 /// FNV-1a: a hash that stays the same across builds and toolchains, so a checkout keeps its install.
 fn fnv1a(bytes: &[u8]) -> u64 {
@@ -116,6 +201,17 @@ impl Install {
     /// The install for the person whose home folder is `home`.
     pub fn for_home(home: &Path) -> Install {
         Install::named(home, BUNDLE.to_owned(), 7520)
+    }
+
+    /// The person's install as `c` names it: its data, socket and worktrees in `c`'s folder, its
+    /// bundle, label and port the person's.
+    pub fn configured(home: &Path, c: &Configured) -> Install {
+        let person = Install::for_home(home);
+        if c.folder == person.data_dir {
+            person
+        } else {
+            Install { data_dir: c.folder.clone(), worktrees: c.folder.join("worktrees"), socket: c.folder.join(SOCKET), ..person }
+        }
     }
 
     /// A development build's install, derived from its checkout: its own data folder, socket, label
