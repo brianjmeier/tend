@@ -1,6 +1,6 @@
 //! `cargo xtask release`: the Rust app's release, as N3's updater reads it. Each step is a function
 //! over what it is handed, so its tests run it without a build; `main.rs` builds the programs, reads
-//! the key and writes the folder. Nothing here uploads, tags or publishes.
+//! the key and writes the folder. Nothing here uploads, tags or publishes: `publish` does that.
 //!
 //! A release is `Tend-<version>.app.tar.gz` (one `Tend.app` folder, its programs' x bits kept), its
 //! minisign signature, prehashed, whose trusted comment names the timestamp, file, version, floor
@@ -17,10 +17,76 @@ pub const PROGRAMS: [&str; 3] = ["tend-app", "tend-daemon", "tend-helper"];
 /// The crates whose package version names the build: the app's `BUILD` and the daemon's build id.
 pub const STAMPED: [&str; 2] = ["crates/tend-app/Cargo.toml", "crates/tend-daemon/Cargo.toml"];
 pub const FEED: &str = "latest.json";
+/// The update key's public half (minisign `C752471B6490421A`), compiled into every real release.
+pub const UPDATE_KEY: &str = "RWQaQpBkG0dSx4evGblu5rOq91Lt8y1TVzhdmtlGYt73FiYVY7b+2S1/";
+/// The login Keychain item holding the password of the update key's secret half.
+pub const RELEASE_KEY_SERVICE: &str = "dev.tend.release.minisign";
+/// Where releases are published: GitHub Releases on this repository.
+pub const REPO: &str = "brianjmeier/tend";
+/// The release whose `latest.json` is the feed every Rust build checks.
+pub const FEED_TAG: &str = "rust-latest";
 
-/// A `major.minor.patch` version, as N3 reads one.
+/// A version's release tag.
+pub fn tag(version: &str) -> String {
+    format!("rust-v{version}")
+}
+
+fn download(tag: &str) -> String {
+    format!("https://github.com/{REPO}/releases/download/{tag}")
+}
+
+/// The feed URL compiled into releases (`TEND_UPDATE_FEED`).
+pub fn feed_url() -> String {
+    format!("{}/{FEED}", download(FEED_TAG))
+}
+
+/// Where a version's artifact is downloaded from.
+pub fn artifact_base(version: &str) -> String {
+    download(&tag(version))
+}
+
+/// [`UPDATE_KEY`] as releases compile it in (`TEND_UPDATE_KEY`).
+///
+/// # Errors
+/// When the constant is not a minisign public key.
+pub fn update_key() -> Result<String, String> {
+    public_key(&minisign::PublicKey::from_base64(UPDATE_KEY).map_err(|error| error.to_string())?)
+}
+
+/// Where a release reads its secrets from: the person's login Keychain, or a fake in tests.
+pub trait Keychain {
+    /// The password stored for `service`.
+    ///
+    /// # Errors
+    /// When there is none or it cannot be read; the words never carry the password.
+    fn password(&self, service: &str) -> Result<String, String>;
+}
+
+/// The release key pair from the secret key's file text, opened with the password the Keychain
+/// holds for [`RELEASE_KEY_SERVICE`], refused unless its public half is `expected`.
+///
+/// # Errors
+/// When the Keychain has no password, the password does not open the key, or the key is another.
+pub fn release_key(secret: &str, keychain: &dyn Keychain, expected: &str) -> Result<minisign::KeyPair, String> {
+    let password = keychain.password(RELEASE_KEY_SERVICE)?;
+    let sealed = minisign::SecretKeyBox::from_string(secret).map_err(|error| format!("the secret key file is not a minisign key: {error}"))?;
+    let sk =
+        sealed.into_secret_key(Some(password)).map_err(|_| format!("the password in the Keychain ({RELEASE_KEY_SERVICE}) does not open the secret key"))?;
+    let pk = minisign::PublicKey::from_secret_key(&sk).map_err(|error| error.to_string())?;
+    if pk.to_base64() != expected {
+        return Err(format!("the secret key is not the release key {expected}"));
+    }
+    Ok(minisign::KeyPair { pk, sk })
+}
+
+/// A `major.minor.patch` version, perhaps with a pre-release (`0.2.0-rc1`), by its three numbers
+/// as N3 reads one.
 pub fn version(text: &str) -> Result<[u32; 3], String> {
-    let parts: Vec<_> = text.split('.').map(str::parse::<u32>).collect();
+    let (core, pre) = text.split_once('-').map_or((text, None), |(core, pre)| (core, Some(pre)));
+    if pre.is_some_and(|pre| pre.is_empty() || !pre.chars().all(|c| c.is_ascii_alphanumeric() || c == '.')) {
+        return Err(format!("{text} is not major.minor.patch[-pre]"));
+    }
+    let parts: Vec<_> = core.split('.').map(str::parse::<u32>).collect();
     match parts.as_slice() {
         [Ok(major), Ok(minor), Ok(patch)] => Ok([*major, *minor, *patch]),
         _ => Err(format!("{text} is not major.minor.patch")),

@@ -10,7 +10,10 @@ use tend_world::{Bytes, FakeWorld, HttpResponse, Install, Method, Version};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::UnixListener;
 use tokio::task::JoinHandle;
-use xtask::release::{archive, artifact_name, feed, public_key, sha256, sign, stamp, trusted_comment, version};
+use xtask::release::{
+    Keychain, RELEASE_KEY_SERVICE, archive, artifact_base, artifact_name, feed, feed_url, public_key, release_key, sha256, sign, stamp, trusted_comment,
+    update_key, version,
+};
 
 const BASE: &str = "https://releases.example/tend";
 
@@ -93,5 +96,74 @@ fn a_manifest_takes_the_release_version_only_where_it_names_one() {
     assert_eq!(stamp(manifest, "0.2.0").unwrap(), "[package]\nname = \"tend-daemon\"\nversion = \"0.2.0\"\nedition.workspace = true\n");
     assert!(stamp("[package]\nname = \"x\"\nversion.workspace = true\n", "0.2.0").is_err());
     assert_eq!(version("0.2.0"), Ok([0, 2, 0]));
-    assert!(version("0.2").is_err() && version("v0.2.0").is_err() && version("0.0.1-alpha.9").is_err());
+    assert_eq!(version("0.2.0-rc1"), Ok([0, 2, 0]));
+    assert!(version("0.2").is_err() && version("v0.2.0").is_err() && version("0.2.0-").is_err() && version("0.2.0-r c1").is_err());
+}
+
+/// A Keychain holding one password, which notes each service it is asked for.
+struct FakeKeychain {
+    password: &'static str,
+    asked: std::sync::Mutex<Vec<String>>,
+}
+
+impl Keychain for FakeKeychain {
+    fn password(&self, service: &str) -> Result<String, String> {
+        self.asked.lock().unwrap().push(service.to_owned());
+        Ok(self.password.to_owned())
+    }
+}
+
+fn keychain(password: &'static str) -> FakeKeychain {
+    FakeKeychain { password, asked: std::sync::Mutex::new(Vec::new()) }
+}
+
+fn encrypted(password: &str) -> (String, String) {
+    let keys = minisign::KeyPair::generate_encrypted_keypair(Some(password.to_owned())).unwrap();
+    (keys.sk.to_box(None).unwrap().into_string(), keys.pk.to_base64())
+}
+
+#[test]
+fn the_compiled_in_update_key_is_the_release_key_and_the_app_reads_it() {
+    let compiled = update_key().unwrap();
+
+    assert!(MinisignKey::new(&compiled).is_ok());
+    let text = String::from_utf8(base64::Engine::decode(&base64::engine::general_purpose::STANDARD, &compiled).unwrap()).unwrap();
+    assert!(text.contains("RWQaQpBkG0dSx4evGblu5rOq91Lt8y1TVzhdmtlGYt73FiYVY7b+2S1/"), "{text}");
+}
+
+#[test]
+fn the_secret_key_opens_with_the_password_the_keychain_holds_for_the_release_service() {
+    let (secret, public) = encrypted("correct horse");
+    let kc = keychain("correct horse");
+
+    let keys = release_key(&secret, &kc, &public).unwrap();
+
+    assert_eq!(keys.pk.to_base64(), public);
+    assert_eq!(*kc.asked.lock().unwrap(), vec![RELEASE_KEY_SERVICE.to_owned()]);
+    assert_eq!(RELEASE_KEY_SERVICE, "dev.tend.release.minisign");
+}
+
+#[test]
+fn a_wrong_keychain_password_is_refused_and_never_named() {
+    let (secret, public) = encrypted("correct horse");
+
+    let refused = release_key(&secret, &keychain("battery staple"), &public).err().unwrap();
+
+    assert!(!refused.contains("battery staple") && !refused.contains("correct horse"), "{refused}");
+}
+
+#[test]
+fn a_secret_key_that_is_not_the_compiled_in_key_signs_nothing() {
+    let (secret, _) = encrypted("pw");
+    let (_, other) = encrypted("pw");
+
+    let refused = release_key(&secret, &keychain("pw"), &other).err().unwrap();
+
+    assert!(refused.contains("not the release key"), "{refused}");
+}
+
+#[test]
+fn releases_live_on_github_under_rust_tags_with_the_feed_on_rust_latest() {
+    assert_eq!(feed_url(), "https://github.com/brianjmeier/tend/releases/download/rust-latest/latest.json");
+    assert_eq!(artifact_base("0.2.0-rc1"), "https://github.com/brianjmeier/tend/releases/download/rust-v0.2.0-rc1");
 }

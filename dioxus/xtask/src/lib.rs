@@ -5,6 +5,7 @@
 pub mod boundaries;
 pub mod history;
 pub mod leaks;
+pub mod publish;
 pub mod release;
 pub mod traceability;
 pub mod workspace;

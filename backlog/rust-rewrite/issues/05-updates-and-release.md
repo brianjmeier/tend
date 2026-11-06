@@ -45,7 +45,7 @@ three more gaps:
   the old build (D34's handover keeps it serving).
 
 ### Release pipeline: `cargo xtask release`
-`cargo xtask release --version X.Y.Z --floor A.B.C --base-url <url> --out <dir> (--key <file> | --dry-run)`
+`cargo xtask release --version X.Y.Z --floor A.B.C --out <dir> (--key <file> | --dry-run)` (since `11-signing.md`: no `--base-url`; GitHub Releases, `rust-v<version>`, feed on `rust-latest`)
 1. Clones HEAD into `<out>/source` (a shared local clone: the daemon's build reads the commits it
    was built from), stamps X.Y.Z as `tend-app`'s and `tend-daemon`'s package versions there (so the
    app's `BUILD` and the daemon's build id agree), and builds `tend-app` (desktop), `tend-daemon`

@@ -2,11 +2,12 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
-use xtask::{boundaries, history, leaks, release, traceability, workspace};
+use xtask::{boundaries, history, leaks, publish, release, traceability, workspace};
 
-const USAGE: &str = "usage: cargo xtask boundaries | leaks | scarf-diff <base> | traceability [<module>...] | edge-tests [<base>] | linux | release ...";
-const RELEASE_USAGE: &str =
-    "usage: cargo xtask release --version <x.y.z> --floor <x.y.z> --base-url <url> --out <empty folder> (--key <secret key file> | --dry-run)";
+const USAGE: &str =
+    "usage: cargo xtask boundaries | leaks | scarf-diff <base> | traceability [<module>...] | edge-tests [<base>] | linux | release ... | publish ...";
+const RELEASE_USAGE: &str = "usage: cargo xtask release --version <x.y.z[-pre]> --floor <x.y.z> --out <empty folder> (--key <secret key file> | --dry-run)";
+const PUBLISH_USAGE: &str = "usage: cargo xtask publish --version <x.y.z[-pre]> --from <the release's --out> [--dry-run]";
 /// The devbox's target: what `linux` builds tend-daemon and tend-helper for.
 const LINUX: &str = "x86_64-unknown-linux-gnu";
 
@@ -24,6 +25,7 @@ fn main() -> ExitCode {
         Some("edge-tests") => edge_tests(&root, args.get(1).map_or("origin/main", String::as_str)),
         Some("linux") => linux(&root),
         Some("release") => release(&root, &args[1..]),
+        Some("publish") => publish(&args[1..]),
         _ => Err(USAGE.to_owned()),
     };
     match found {
@@ -73,7 +75,6 @@ fn target_dir(root: &Path) -> Result<PathBuf, String> {
 struct Asked {
     version: String,
     floor: String,
-    base_url: String,
     out: PathBuf,
     /// The release key's secret file, or none for a dry run's throwaway key.
     key: Option<PathBuf>,
@@ -81,28 +82,27 @@ struct Asked {
 
 fn asked(args: &[String]) -> Result<Asked, String> {
     let usage = || RELEASE_USAGE.to_owned();
-    let (mut version, mut floor, mut base_url, mut out, mut key, mut dry) = (None, None, None, None, None, false);
+    let (mut version, mut floor, mut out, mut key, mut dry) = (None, None, None, None, false);
     let mut args = args.iter();
     while let Some(arg) = args.next() {
         let mut value = || args.next().cloned().ok_or_else(usage);
         match arg.as_str() {
             "--version" => version = Some(value()?),
             "--floor" => floor = Some(value()?),
-            "--base-url" => base_url = Some(value()?),
             "--out" => out = Some(PathBuf::from(value()?)),
             "--key" => key = Some(PathBuf::from(value()?)),
             "--dry-run" => dry = true,
             _ => return Err(usage()),
         }
     }
-    let (Some(version), Some(floor), Some(base_url), Some(out)) = (version, floor, base_url, out) else { return Err(usage()) };
+    let (Some(version), Some(floor), Some(out)) = (version, floor, out) else { return Err(usage()) };
     if dry == key.is_some() {
         return Err(format!("pass --key <secret key file> or --dry-run, not both or neither\n{}", usage()));
     }
     if release::version(&floor)? > release::version(&version)? {
         return Err(format!("the floor {floor} is above the release {version}"));
     }
-    Ok(Asked { version, floor, base_url, out, key })
+    Ok(Asked { version, floor, out, key })
 }
 
 fn run(command: &mut Command, what: &str) -> Result<(), String> {
@@ -110,21 +110,52 @@ fn run(command: &mut Command, what: &str) -> Result<(), String> {
     if status.success() { Ok(()) } else { Err(format!("{what} failed: {status}")) }
 }
 
+/// The person's login Keychain, read through macOS's `security`.
+struct LoginKeychain;
+
+impl release::Keychain for LoginKeychain {
+    fn password(&self, service: &str) -> Result<String, String> {
+        let read = Command::new("security").args(["find-generic-password", "-s", service, "-w"]).output();
+        let read = read.map_err(|error| format!("security: {error}"))?;
+        if !read.status.success() {
+            return Err(format!("the login Keychain has no password for {service} ({})", read.status));
+        }
+        let password = String::from_utf8(read.stdout).map_err(|_| format!("the Keychain's password for {service} is not text"))?;
+        Ok(password.strip_suffix('\n').unwrap_or(&password).to_owned())
+    }
+}
+
+/// Runs programs for real.
+struct Programs;
+
+impl publish::Process for Programs {
+    fn run(&self, program: &str, args: &[String]) -> Result<publish::Ran, String> {
+        let ran = Command::new(program).args(args).output().map_err(|error| format!("{program}: {error}"))?;
+        let text = |bytes: Vec<u8>| String::from_utf8_lossy(&bytes).into_owned();
+        Ok(publish::Ran { ok: ran.status.success(), out: text(ran.stdout), err: text(ran.stderr) })
+    }
+}
+
+/// The Mac bundle's signing, said with every release: a free Apple team signs nothing for others.
+const MAC_SIGNING: &str = "Mac: the programs are ad-hoc signed only. The Apple team is free, so there is no Developer ID and no notarization: the first open needs right-click > Open.";
+
 /// Builds the release named in `args` into `--out`: the source at HEAD with its version stamped,
 /// the three programs built with the feed and key compiled in, packed, signed and listed. Writes
 /// nothing outside `--out` and the workspace's target folder, and sends nothing anywhere.
 fn release(root: &Path, args: &[String]) -> Result<Vec<String>, String> {
-    let Asked { version, floor, base_url, out, key } = asked(args)?;
-    let keys = match &key {
+    let Asked { version, floor, out, key } = asked(args)?;
+    let (keys, public) = match &key {
         Some(file) => {
-            let password = std::env::var("TEND_UPDATE_KEY_PASSWORD").ok();
-            let sk = minisign::SecretKey::from_file(file, password).map_err(|error| format!("{}: {error}", file.display()))?;
-            let pk = minisign::PublicKey::from_secret_key(&sk).map_err(|error| error.to_string())?;
-            minisign::KeyPair { pk, sk }
+            let secret = fs::read_to_string(file).map_err(|error| format!("{}: {error}", file.display()))?;
+            let keys = release::release_key(&secret, &LoginKeychain, release::UPDATE_KEY).map_err(|error| format!("{}: {error}", file.display()))?;
+            (keys, release::update_key()?)
         }
-        None => minisign::KeyPair::generate_unencrypted_keypair().map_err(|error| error.to_string())?,
+        None => {
+            let keys = minisign::KeyPair::generate_unencrypted_keypair().map_err(|error| error.to_string())?;
+            let public = release::public_key(&keys.pk)?;
+            (keys, public)
+        }
     };
-    let public = release::public_key(&keys.pk)?;
     let source = out.join("source");
     if source.exists() {
         return Err(format!("{} is there already; pick an empty --out", source.display()));
@@ -143,13 +174,12 @@ fn release(root: &Path, args: &[String]) -> Result<Vec<String>, String> {
     // Its own folder: the export's crates sit at another path, so the checkout's would rebuild both
     // and lose its own release programs.
     let target = target_dir(root)?.join("release-export");
-    let feed_url = format!("{}/{}", base_url.trim_end_matches('/'), release::FEED);
     let mut build = Command::new("cargo");
     build.args(["build", "--release", "--features", "tend-app/desktop"]);
     for program in release::PROGRAMS {
         build.args(["-p", program]);
     }
-    build.arg("--target-dir").arg(&target).env("TEND_UPDATE_FEED", &feed_url).env("TEND_UPDATE_KEY", &public).current_dir(&workspace);
+    build.arg("--target-dir").arg(&target).env("TEND_UPDATE_FEED", release::feed_url()).env("TEND_UPDATE_KEY", &public).current_dir(&workspace);
     run(&mut build, "cargo build --release")?;
     let mut programs = Vec::new();
     for program in release::PROGRAMS {
@@ -163,12 +193,46 @@ fn release(root: &Path, args: &[String]) -> Result<Vec<String>, String> {
     let write = |file: &str, bytes: &[u8]| fs::write(out.join(file), bytes).map_err(|error| format!("{file}: {error}"));
     write(&name, &artifact)?;
     write(&format!("{name}.sig"), signature.as_bytes())?;
-    write(release::FEED, release::feed(&base_url, &name, &signature).as_bytes())?;
+    write(release::FEED, release::feed(&release::artifact_base(&version), &name, &signature).as_bytes())?;
     write("update.pub", public.as_bytes())?;
     println!("Tend {version} (from {floor}) is in {}: {name}, {name}.sig, {}, update.pub. Nothing was published.", out.display(), release::FEED);
+    println!("{MAC_SIGNING}");
     if key.is_none() {
         println!("Dry run: signed with a throwaway key, which was not kept; this build trusts only that key.");
     }
+    Ok(Vec::new())
+}
+
+/// Publishes the release folder named in `args` to GitHub Releases, or says what it would.
+fn publish(args: &[String]) -> Result<Vec<String>, String> {
+    let usage = || PUBLISH_USAGE.to_owned();
+    let (mut version, mut from, mut dry_run) = (None, None, false);
+    let mut args = args.iter();
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--version" => version = Some(args.next().cloned().ok_or_else(usage)?),
+            "--from" => from = Some(PathBuf::from(args.next().ok_or_else(usage)?)),
+            "--dry-run" => dry_run = true,
+            _ => return Err(usage()),
+        }
+    }
+    let (Some(version), Some(from)) = (version, from) else { return Err(usage()) };
+    release::version(&version)?;
+    let name = release::artifact_name(&version);
+    let ready = publish::Ready {
+        commit: git(&from.join("source"), &["rev-parse", "HEAD"])?.trim().to_owned(),
+        artifact: from.join(&name),
+        signature: from.join(format!("{name}.sig")),
+        feed: from.join(release::FEED),
+        feed_text: fs::read_to_string(from.join(release::FEED)).map_err(|error| format!("{}: {error}", from.join(release::FEED).display()))?,
+        version,
+    };
+    for file in [&ready.artifact, &ready.signature] {
+        if !file.is_file() {
+            return Err(format!("{} is missing", file.display()));
+        }
+    }
+    publish::publish(&ready, dry_run, &Programs, &mut |line| println!("{line}"))?;
     Ok(Vec::new())
 }
 
