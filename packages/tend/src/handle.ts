@@ -390,9 +390,15 @@ export type AgentChoice = {
   account?: string
 }
 
+/** One rung the fallback ladder passed over on its way down: whose account,
+ *  which model it wears there, and the window that kept it out
+ *  (`signed_out` among them), spent until when or `null` when no time is known. */
+export type SkippedRung = { program: string; account: string; model: AgentModel | null; window: string; until: string | null }
+
 /** The agent a spawn was meant for, when its account was spent and the
- *  fallback ladder started it elsewhere: until when, and in which window. */
-export type SpawnFallbackFrom = { program: string; window: string; resetsAt: string }
+ *  fallback ladder started it elsewhere: until when, in which window, and
+ *  every rung it skipped, in the order it walked them. */
+export type SpawnFallbackFrom = { program: string; window: string; resetsAt: string; skipped: SkippedRung[] }
 
 /** Where a conversation spawned with this choice would start. */
 export type SessionLandingInput = { stationId: string; program: string; model?: AgentModel; thinkingLevel?: string; account?: string; seat?: string }

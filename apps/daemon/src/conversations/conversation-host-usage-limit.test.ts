@@ -63,6 +63,7 @@ describe("a usage limit", () => {
   const WEEK = 7 * 24 * 60 * 60 * 1000
   const STARTED = Date.parse("2026-10-01T13:10:00.000Z")
   const RESETS = new Date(STARTED + WEEK).toISOString()
+  const UTC_RESETS = `${RESETS.slice(0, 10)} ${RESETS.slice(11, 16)} UTC`
   const SPENT: UsageLimit = { window: "seven_day", resetsAt: RESETS, exhausted: true, detail: "rejected" }
   const WARNED: UsageLimit = { window: "seven_day", resetsAt: RESETS, utilization: 0.92, exhausted: false, detail: "allowed_warning" }
   const CUE = "spend it all"
@@ -1724,9 +1725,9 @@ describe("a usage limit", () => {
       const { host, writer, source } = await spentWorld(manualTimers({ startsAt: 0, settle: () => {} }))
       await governedBy(writer, [{ program: "fake-a" }, { program: "fake-b" }])
       const spawned = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Spent with words", program: source, prompt: { message: "go", voice: PERSON } })
-      expect(spawned.fallbackFrom).toEqual({ program: "fake-a", window: "seven_day", resetsAt: RESETS })
+      expect(spawned.fallbackFrom).toEqual({ program: "fake-a", window: "seven_day", resetsAt: RESETS, skipped: [{ program: "fake-a", account: "own", model: null, window: "seven_day", until: RESETS }] })
       const first = await until(() => userTexts(host, spawned.id)[0], "the first prompt")
-      expect(first).toBe(`You were asked to run on fake-a; you run on fake-b instead, because that account is spent until ${RESETS} (seven_day).\n\ngo`)
+      expect(first).toBe(`You were asked to run on fake-a; you run on fake-b instead: skipped fake-a own (spent until ${UTC_RESETS}, seven_day).\n\ngo`)
       await until(() => host.transcript(spawned.id)?.status === "idle" ? true : undefined, "the first turn")
       await host.rest(spawned.id, "person")
     }, 20_000)
@@ -1749,9 +1750,35 @@ describe("a usage limit", () => {
       const { host, writer, source } = await spentWorld(manualTimers({ startsAt: 0, settle: () => {} }))
       expect(host.landing("workers", { program: source })).toEqual({ program: "fake-a" })
       await governedBy(writer, [{ program: "fake-a" }, { program: "fake-b" }])
-      expect(host.landing("workers", { program: source })).toEqual({ program: "fake-b", fallbackFrom: { program: "fake-a", window: "seven_day", resetsAt: RESETS } })
+      expect(host.landing("workers", { program: source })).toEqual({ program: "fake-b", fallbackFrom: { program: "fake-a", window: "seven_day", resetsAt: RESETS, skipped: [{ program: "fake-a", account: "own", model: null, window: "seven_day", until: RESETS }] } })
       expect(writer.current().stations.flatMap(station => station.sessions)).toEqual([])
     })
+
+    test("names every rung it skipped, in order, with its account and window", async () => {
+      const { policy, marks } = policyOf([plainAgent("fake-a"), plainAgent("fake-b")])
+      marks.push({ program: "fake-a", account: "work", window: "seven_day", until: RESETS })
+      marks.push({ program: "fake-a", account: "own", window: "signed_out", until: null })
+      const { host, writer } = await world({ policy, ...turnedBy(manualTimers({ startsAt: 0, settle: () => {} }), RESET_AT - HOUR) })
+      await governedBy(writer, [{ program: "fake-a", account: "work" }, { program: "fake-a" }, { program: "fake-b" }])
+      expect(host.landing("workers", { program: plainAgent("fake-a"), account: "work" })).toEqual({
+        program: "fake-b",
+        fallbackFrom: {
+          program: "fake-a",
+          window: "seven_day",
+          resetsAt: RESETS,
+          skipped: [
+            { program: "fake-a", account: "work", model: null, window: "seven_day", until: RESETS },
+            { program: "fake-a", account: "own", model: null, window: "signed_out", until: null },
+          ],
+        },
+      })
+      const spawned = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Past two rungs", program: plainAgent("fake-a"), account: "work", prompt: { message: "go", voice: PERSON } })
+      expect(spawned.fallbackFrom?.skipped).toHaveLength(2)
+      const first = await until(() => userTexts(host, spawned.id)[0], "the first prompt")
+      expect(first).toBe(`You were asked to run on fake-a; you run on fake-b instead: skipped fake-a work (spent until ${UTC_RESETS}, seven_day) and fake-a own (signed out).\n\ngo`)
+      await until(() => host.transcript(spawned.id)?.status === "idle" ? true : undefined, "the first turn")
+      await host.rest(spawned.id, "person")
+    }, 20_000)
 
     test("passes over a rung whose account is not on this machine to the next one that can serve", async () => {
       const { policy, marks, missing } = policyOf([plainAgent("fake-a"), plainAgent("fake-b"), plainAgent("fake-c")])
@@ -1794,7 +1821,7 @@ describe("a usage limit", () => {
       await governedBy(writer, [{ program: "fake-b", model: { modelId: "fake-2" } }])
       const spawned = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Asked for DeepSeek", program: source, model: { provider: "fireworks", modelId: "deepseek" }, thinkingLevel: "high", prompt: { message: "go", voice: PERSON } })
       const first = await until(() => userTexts(host, spawned.id)[0], "the first prompt")
-      expect(first).toBe(`You were asked to run on fake-a · fireworks/deepseek · high; you run on fake-b · fake-2 instead, because that account is spent until ${RESETS} (seven_day).\n\ngo`)
+      expect(first).toBe(`You were asked to run on fake-a · fireworks/deepseek · high; you run on fake-b · fake-2 instead: skipped fake-a own (spent until ${UTC_RESETS}, seven_day).\n\ngo`)
       await until(() => host.transcript(spawned.id)?.status === "idle" ? true : undefined, "the first turn")
       await host.rest(spawned.id, "person")
     }, 20_000)

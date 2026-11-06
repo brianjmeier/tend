@@ -8,6 +8,8 @@ import type { WorkerLaunchLink, WorkerLaunchRef } from "./worker-roster";
 
 export type WorkerCard = Card;
 
+export type WorkerSkippedRung = { program: string; account: string; window: string; until: string | null };
+
 export type WorkerSession = LifecycleSession;
 
 export interface WorkerStation {
@@ -55,7 +57,7 @@ export interface WorkerTend extends ManagedCommandHost {
 			program: string;
 			model?: AgentModel;
 			thinkingLevel?: string;
-			fallbackFrom?: { program: string; window: string; resetsAt: string };
+			fallbackFrom?: { program: string; window: string; resetsAt: string; skipped?: readonly WorkerSkippedRung[] };
 		}>;
 		identity: Renaming["identity"];
 		rename: Renaming["rename"];

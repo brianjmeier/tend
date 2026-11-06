@@ -1252,7 +1252,7 @@ test("a Worker's conversation carries the worker caveman voice, and one delegate
 	expect(spawned[1]).toMatchObject({ parent: "sess-boss" })
 })
 
-test("a delegate naming a program whose account is spent says where it runs and why, and inspect keeps saying so", async () => {
+const spentDelegation = async (fallbackFrom: Record<string, unknown>) => {
 	const fixture = stationIoFixture();
 	const { roster, read } = rosterOf([])
 	const asked: unknown[] = []
@@ -1260,7 +1260,7 @@ test("a delegate naming a program whose account is spent says where it runs and 
 		messages: async () => ({ messages: [], nextRevision: 0 }),
 		landing: async (input: unknown) => {
 			asked.push(input)
-			return { program: "pi", model: { provider: "litellm", modelId: "gpt-6.1-sol" }, thinkingLevel: "medium", fallbackFrom: { program: "claude-code", window: "seven_day", resetsAt: "2026-10-23T00:00:00.000Z" } }
+			return { program: "pi", model: { provider: "litellm", modelId: "gpt-6.1-sol" }, thinkingLevel: "medium", fallbackFrom }
 		},
 	}, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => ({}) })
 	const tend = { sessions, manage: () => new Promise(() => {}) } as unknown as WorkerTend
@@ -1274,11 +1274,32 @@ test("a delegate naming a program whose account is spent says where it runs and 
 	const ctx = { id: "workers", sessions: [] }
 	const input = { role: "frontline" as const, goal: "Restack the PRs", origin: { kind: "user" as const }, workspace: { mode: "attached" as const, cwd: "/work/prs" }, program: "claude-code" }
 	const answer = await delegation.enqueue(tend, ctx, input, await delegation.validateSelection(tend, ctx, input))
+	const inspected = (await delegation.inspect(tend, ctx, { workerId: "slot-1" }, { kind: "user" })).workers[0]
+	return { asked, answer, recorded: read()[0], inspected }
+}
+
+test("a delegate naming a program whose account is spent says where it runs and why, and inspect keeps saying so", async () => {
+	const { asked, answer, recorded, inspected } = await spentDelegation({ program: "claude-code", window: "seven_day", resetsAt: "2026-10-23T00:00:00.000Z" })
 	const fellBack = { runsOn: "pi · litellm/gpt-6.1-sol · medium", because: "asked for claude-code; that account is spent until 2026-10-23T00:00:00.000Z" }
 	expect(asked).toEqual([{ stationId: "workers", program: "claude-code" }])
 	expect(answer).toEqual({ status: "accepted", slot: "slot-1", workerId: "slot-1", ...fellBack })
-	expect(read()[0]).toMatchObject({ fellBack })
-	expect((await delegation.inspect(tend, ctx, { workerId: "slot-1" }, { kind: "user" })).workers[0]).toMatchObject({ fellBack })
+	expect(recorded).toMatchObject({ fellBack })
+	expect(inspected).toMatchObject({ fellBack })
+})
+
+test("a delegate that fell past several rungs names each one it skipped, in order, and why", async () => {
+	const { answer, inspected } = await spentDelegation({
+		program: "claude-code",
+		window: "seven_day",
+		resetsAt: "2026-11-08T11:00:00.000Z",
+		skipped: [
+			{ program: "claude-code", account: "work", model: null, window: "seven_day", until: "2026-11-08T11:00:00.000Z" },
+			{ program: "claude-code", account: "own", model: null, window: "signed_out", until: null },
+		],
+	})
+	const fellBack = { runsOn: "pi · litellm/gpt-6.1-sol · medium", because: "asked for claude-code; skipped claude-code work (spent until 2026-11-08 11:00 UTC, seven_day) and claude-code own (signed out)" }
+	expect(answer).toEqual({ status: "accepted", slot: "slot-1", workerId: "slot-1", ...fellBack })
+	expect(inspected).toMatchObject({ fellBack })
 })
 
 test("a delegate that names no program asks nowhere where it lands, and answers as before", async () => {

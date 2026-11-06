@@ -15,6 +15,7 @@ import {
   type AgentChoice,
   type SessionLanding,
   type SpawnAnswer,
+  type SkippedRung,
   type SpawnFallbackFrom,
   type AgentModel,
   type AgentProgram,
@@ -184,7 +185,7 @@ import { SIGNED_OUT_WINDOW } from "../../../../packages/tend/src/handle"
 import { isHomeProgram, OWN_ACCOUNT, type CredentialAvailability } from "../../../../packages/tend/src/program-accounts"
 import type { AskWait } from "../../../../packages/protocol/src/session-ask"
 import { freeAt } from "./agent-availability"
-import { choiceWordsOf, isSameAccount, isSameChoice, keptEffortOf, probeOf, walkOf, type ExhaustionLedger } from "./agent-policy"
+import { choiceWordsOf, isExhausted, isSameAccount, isSameChoice, keptEffortOf, probeOf, walkOf, type ExhaustionLedger } from "./agent-policy"
 import { ALLOW_EVERYTHING, allowed, decide, homeLadderOf, markLeft, pinRefusalOf, refusalRouteOf, soonestFreeAt, type Decision, type Fence, type Ladder, type Mark, type RoutingEvent } from "./agent-routing"
 import { handoffStrategyOf } from "./handoff-strategies"
 import { createProbeChoices, startAgentProbes, type ProbeChoice, type ProbeOutcome } from "./agent-probes"
@@ -275,6 +276,24 @@ const accountWordsOf = (account: string | undefined): string =>
 
 const limitLabelOf = (program: string, choice: AgentChoice, window: string): string =>
   window === SIGNED_OUT_WINDOW ? `${program} (${accountWordsOf(choice.account)})` : program
+
+const utcWordsOf = (iso: string): string => {
+  const at = new Date(iso).toISOString()
+  return `${at.slice(0, 10)} ${at.slice(11, 16)} UTC`
+}
+
+const skipWordsOf = (rung: SkippedRung): string => {
+  const why = rung.window === SIGNED_OUT_WINDOW
+    ? "signed out"
+    : `${rung.until === null ? "spent" : `spent until ${utcWordsOf(rung.until)}`}, ${rung.window}`
+  return `${rung.program} ${rung.account} (${why})`
+}
+
+const skippedWordsOf = (skipped: readonly SkippedRung[]): string => {
+  const words = skipped.map(skipWordsOf)
+  const listed = words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`
+  return `skipped ${listed}`
+}
 
 const accountNamed = (account: string | undefined): string | undefined =>
   account === undefined || account === OWN_ACCOUNT ? undefined : account
@@ -5229,11 +5248,27 @@ export const createConversationHost = (options: {
   }
 
   type LandingChoice = Pick<ConversationSpawnInput, "program" | "model" | "thinkingLevel" | "account">
-  type ChoiceLanding = { readonly choice: LandingChoice; readonly routed: Routed | undefined }
-  type SpawnLanding = { readonly input: ConversationSpawnInput; readonly routed: Routed | undefined }
+  type ChoiceLanding = { readonly choice: LandingChoice; readonly routed: Routed | undefined; readonly skipped: readonly SkippedRung[] }
+  type SpawnLanding = { readonly input: ConversationSpawnInput; readonly routed: Routed | undefined; readonly skipped: readonly SkippedRung[] }
+
+  const skippedRungsOf = (asked: AgentChoice, ladder: Walk, target: AgentChoice, ledger: ExhaustionLedger, at: Date): SkippedRung[] => {
+    const passed = [asked, ...ladder.rungs.slice(0, ladder.rungs.findIndex(rung => isSameAccount(rung, target)))]
+      .filter((rung, index, rungs) => !isSameAccount(rung, target) && isExhausted(rung, ledger) && rungs.findIndex(earlier => isSameAccount(earlier, rung)) === index)
+    const spent = policy?.accounts.exhaustedAt(at) ?? []
+    return passed.map(rung => {
+      const mark = spent.find(entry => isSameAccount(entry, rung))
+      return {
+        program: rung.program,
+        account: rung.account ?? OWN_ACCOUNT,
+        model: rung.model ?? null,
+        window: mark?.window ?? SIGNED_OUT_WINDOW,
+        until: mark?.until ?? null,
+      }
+    })
+  }
 
   const choiceLandingOf = (stationId: string, choice: LandingChoice, seat: string | undefined): ChoiceLanding => {
-    const unmoved: ChoiceLanding = { choice, routed: undefined }
+    const unmoved: ChoiceLanding = { choice, routed: undefined, skipped: [] }
     const ladder = policy === undefined ? undefined : ladderOf(policy, stationId, seat === undefined ? undefined : { seat })
     if (policy === undefined || ladder === undefined) return unmoved
     const account = accountNamed(choice.account)
@@ -5243,9 +5278,11 @@ export const createConversationHost = (options: {
       ...(choice.thinkingLevel === undefined ? {} : { effort: choice.thinkingLevel }),
       ...(account === undefined ? {} : { account }),
     }
-    const spent = policy.accounts.exhaustedAt(new Date(now())).find(entry => isSameAccount(entry, resolved))
+    const at = new Date(now())
+    const spent = policy.accounts.exhaustedAt(at).find(entry => isSameAccount(entry, resolved))
     if (spent === undefined && policy.accounts.has(resolved.program, resolved.account)) return unmoved
-    const decision = decide({ standing: { route: resolved, home: undefined }, event: { kind: "wake" }, ladder, fence: ALLOW_EVERYTHING, ledger: ledgerOf(policy.accounts, [...ladder.rungs, resolved]) })
+    const ledger = ledgerOf(policy.accounts, [...ladder.rungs, resolved])
+    const decision = decide({ standing: { route: resolved, home: undefined }, event: { kind: "wake" }, ladder, fence: ALLOW_EVERYTHING, ledger })
     if (decision.kind !== "move") return unmoved
     const target = decision.to
     const program = policy.programOf(stationId, target.program)!
@@ -5259,18 +5296,19 @@ export const createConversationHost = (options: {
         ...(target.account === undefined ? {} : { account: target.account }),
       },
       routed: ladder.rungs.findIndex(rung => isSameAccount(rung, target)) === 0 ? left : { home: LADDER_HOME, ...left },
+      skipped: skippedRungsOf(resolved, ladder, target, ledger, at),
     }
   }
 
   const landingOf = (stationId: string, input: ConversationSpawnInput): SpawnLanding => {
     const landed = choiceLandingOf(stationId, input, input.seat)
-    if (landed.routed === undefined) return { input, routed: undefined }
+    if (landed.routed === undefined) return { input, routed: undefined, skipped: [] }
     const { model: _model, thinkingLevel: _thinkingLevel, account: _account, ...kept } = input
-    return { input: { ...kept, ...landed.choice }, routed: landed.routed }
+    return { input: { ...kept, ...landed.choice }, routed: landed.routed, skipped: landed.skipped }
   }
 
-  const fallbackAnswerOf = (from: ConversationLeftFrom): SpawnFallbackFrom =>
-    ({ program: from.choice.program, window: from.window, resetsAt: from.resetsAt })
+  const fallbackAnswerOf = (from: ConversationLeftFrom, skipped: readonly SkippedRung[]): SpawnFallbackFrom =>
+    ({ program: from.choice.program, window: from.window, resetsAt: from.resetsAt, skipped: [...skipped] })
 
   const landing = (stationId: string, choice: LandingChoice, seat?: string): SessionLanding => {
     const landed = choiceLandingOf(stationId, choice, seat)
@@ -5279,29 +5317,29 @@ export const createConversationHost = (options: {
       program: landed.choice.program.id,
       ...(landed.choice.model === undefined ? {} : { model: landed.choice.model }),
       ...(landed.choice.thinkingLevel === undefined ? {} : { thinkingLevel: landed.choice.thinkingLevel }),
-      ...(left === undefined ? {} : { fallbackFrom: fallbackAnswerOf(left) }),
+      ...(left === undefined ? {} : { fallbackFrom: fallbackAnswerOf(left, landed.skipped) }),
     }
   }
 
-  const fallbackLineOf = (landed: ConversationSpawnInput, from: ConversationLeftFrom): string => {
+  const fallbackLineOf = (landed: ConversationSpawnInput, from: ConversationLeftFrom, skipped: readonly SkippedRung[]): string => {
     const runsOn = choiceWordsOf({
       program: landed.program.id,
       ...(landed.model === undefined ? {} : { model: landed.model }),
       ...(landed.thinkingLevel === undefined ? {} : { effort: landed.thinkingLevel }),
     })
-    return `You were asked to run on ${choiceWordsOf(from.choice)}; you run on ${runsOn} instead, because that account is spent until ${from.resetsAt} (${from.window}).`
+    return `You were asked to run on ${choiceWordsOf(from.choice)}; you run on ${runsOn} instead: ${skippedWordsOf(skipped)}.`
   }
 
-  const toldOfFallback = (landed: ConversationSpawnInput, from: ConversationLeftFrom | undefined): ConversationSpawnInput =>
+  const toldOfFallback = (landed: ConversationSpawnInput, from: ConversationLeftFrom | undefined, skipped: readonly SkippedRung[]): ConversationSpawnInput =>
     from === undefined || landed.prompt === undefined || landed.prompt.message === ""
       ? landed
-      : { ...landed, prompt: { ...landed.prompt, message: `${fallbackLineOf(landed, from)}\n\n${landed.prompt.message}` } }
+      : { ...landed, prompt: { ...landed.prompt, message: `${fallbackLineOf(landed, from, skipped)}\n\n${landed.prompt.message}` } }
 
   const spawnOnLiveAgent = async (stationId: string, input: ConversationSpawnInput): Promise<SpawnAnswer> => {
     const landed = landingOf(stationId, input)
     const left = landed.routed?.leftFrom
-    const spawned = await spawnInto(stationId, toldOfFallback(landed.input, left), landed.routed, "running")
-    return left === undefined ? spawned : { ...spawned, fallbackFrom: fallbackAnswerOf(left) }
+    const spawned = await spawnInto(stationId, toldOfFallback(landed.input, left, landed.skipped), landed.routed, "running")
+    return left === undefined ? spawned : { ...spawned, fallbackFrom: fallbackAnswerOf(left, landed.skipped) }
   }
 
   const spawnRestingOnLiveAgent = (stationId: string, input: RestingConversationSpawnInput): Promise<{ id: string }> => {

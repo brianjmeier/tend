@@ -34,9 +34,27 @@ import { projectOfSession, wearingProject } from "./projects";
 import { ticketsOfRefs, toldAtLaunch } from "./worker-batches";
 import type { WorkersProjection } from "./worker-projection";
 import type { Caveman } from "./caveman";
-import type { WorkerStation, WorkerSession, WorkerTend } from "./worker-tend";
+import type { WorkerSkippedRung, WorkerStation, WorkerSession, WorkerTend } from "./worker-tend";
 
 const NONE_AWAY: ReadonlySet<string> = new Set();
+
+const utcWordsOf = (iso: string): string => {
+	const at = new Date(iso).toISOString();
+	return `${at.slice(0, 10)} ${at.slice(11, 16)} UTC`;
+};
+
+const skipWordsOf = (rung: WorkerSkippedRung): string => {
+	if (rung.window === "signed_out") return `${rung.program} ${rung.account} (signed out)`;
+	const spent = rung.until === null ? "spent" : `spent until ${utcWordsOf(rung.until)}`;
+	return `${rung.program} ${rung.account} (${spent}, ${rung.window})`;
+};
+
+const fallbackWordsOf = (from: { resetsAt: string; skipped?: readonly WorkerSkippedRung[] }): string => {
+	if (from.skipped === undefined || from.skipped.length === 0) return `that account is spent until ${from.resetsAt}`;
+	const words = from.skipped.map(skipWordsOf);
+	const listed = words.length === 1 ? words[0] : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`;
+	return `skipped ${listed}`;
+};
 
 export const ISOLATED_NAMESPACE = "workers";
 export const SHARED_NAMESPACE = "workers-shared";
@@ -137,7 +155,7 @@ export const createWorkerLaunches = ({
 		const asked = words([program, modelRoute, thinkingLevel]);
 		return {
 			runsOn: words([landing.program, landing.model === undefined ? undefined : modelValueOf(landing.model), landing.thinkingLevel]),
-			because: `asked for ${asked}; that account is spent until ${landing.fallbackFrom.resetsAt}`,
+			because: `asked for ${asked}; ${fallbackWordsOf(landing.fallbackFrom)}`,
 		};
 	};
 	const validateSelection = async (tend: WorkerTend, ctx: WorkerStation, input: SelectionInput): Promise<ValidatedSelection> => {
