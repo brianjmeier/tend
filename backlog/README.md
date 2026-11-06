@@ -515,6 +515,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-360 — Follow-ups collect on one Backlog-held ticket that starts its own build when it is big enough or has gone quiet](upkeep/issues/360-follow-ups-collect-on-one-ticket-and-build-by-size-or-quiet.md) | bug | done |
 | [UPK-361 — stack-babysit retires: Fixers babysits Brian's PRs in-station, and the skills name Fixers instead of the PRs station](upkeep/issues/361-stack-babysit-retires.md) | bug | done |
 | [UPK-362 — When the station's own push fails, Fixers keeps the accepted commit and retries the push itself instead of blaming and re-briefing the second pass](upkeep/issues/362-station-push-failure-is-station-trouble.md) | bug | done |
+| [UPK-363 — Fixers pushes a commit rebased onto the base's head, and sends a refused second pass back to its fixer](upkeep/issues/363-fixers-pushes-a-first-pass-rebase-and-tells-the-fixer-what-it-refuses.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

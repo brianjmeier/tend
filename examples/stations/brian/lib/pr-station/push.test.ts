@@ -27,7 +27,11 @@ const world = async () => {
 	await writeFile(join(seed, "a.ts"), "one\n");
 	await git(seed, "add", ".");
 	await git(seed, "commit", "-q", "-m", "one");
+	const baseHead = (await git(seed, "rev-parse", "HEAD")).trim();
 	await git(seed, "checkout", "-q", "-b", "brian/the-1");
+	await writeFile(join(seed, "b.ts"), "branch\n");
+	await git(seed, "add", ".");
+	await git(seed, "commit", "-q", "-m", "branch");
 	await run(["git", "clone", "-q", "--bare", seed, origin]);
 	await run(["git", "clone", "-q", "-b", "brian/the-1", origin, clone]);
 	const remoteHead = (await git(clone, "rev-parse", "HEAD")).trim();
@@ -35,7 +39,7 @@ const world = async () => {
 	await git(clone, "commit", "-q", "-am", "two");
 	const local = (await git(clone, "rev-parse", "HEAD")).trim();
 	const branchOnOrigin = async () => (await git(origin, "rev-parse", "refs/heads/brian/the-1")).trim();
-	const prepared = (over: Partial<Prepared> = {}): Prepared => ({ checkout: clone, local, branch: "brian/the-1", remoteHead, remote: origin, rebases: false, ...over });
+	const prepared = (over: Partial<Prepared> = {}): Prepared => ({ checkout: clone, local, branch: "brian/the-1", remoteHead, remote: origin, rebases: false, baseHead, ...over });
 	return { clone, origin, remoteHead, local, branchOnOrigin, prepared };
 };
 
@@ -128,4 +132,54 @@ test("a refusal before the push is the fixer's, not a failed push", async () => 
 	const failure = await pushPrepared(run, w.prepared()).catch((error: unknown) => error);
 	expect(failure).toBeInstanceOf(PushRefused);
 	expect(failure).not.toBeInstanceOf(PushFailed);
+});
+
+const mainMoves = async (origin: string, file: string): Promise<string> => {
+	const upstream = await mkdtemp(join(scratch, "upstream-"));
+	await run(["git", "clone", "-q", "-b", "main", origin, upstream]);
+	await writeFile(join(upstream, file), `${file}\n`);
+	await git(upstream, "add", ".");
+	await git(upstream, "commit", "-q", "-m", file);
+	await git(upstream, "push", "-q", "origin", "main");
+	return (await git(upstream, "rev-parse", "HEAD")).trim();
+};
+const rebasedOntoMain = async () => {
+	const w = await world();
+	const baseHead = await mainMoves(w.origin, "m.ts");
+	await git(w.clone, "fetch", "-q", "origin", "main");
+	await git(w.clone, "rebase", "-q", "FETCH_HEAD");
+	const local = (await git(w.clone, "rev-parse", "HEAD")).trim();
+	return { ...w, baseHead, local, prepared: (over: Partial<Prepared> = {}) => w.prepared({ local, baseHead, ...over }) };
+};
+
+test("outside a rebase round, a commit rebased onto the base's current head is pushed with the lease, as a rebase onto the base", async () => {
+	const w = await rebasedOntoMain();
+	expect(await pushPrepared(run, w.prepared())).toBe("base");
+	expect(await w.branchOnOrigin()).toBe(w.local);
+});
+
+test("a commit built on the head is pushed onto the head", async () => {
+	const w = await world();
+	expect(await pushPrepared(run, w.prepared())).toBe("head");
+});
+
+test("a commit on neither the head nor the base is refused as the fixer's to redo, and nothing is pushed", async () => {
+	const w = await world();
+	await git(w.clone, "checkout", "-q", "--orphan", "elsewhere");
+	await writeFile(join(w.clone, "a.ts"), "unrelated\n");
+	await git(w.clone, "add", ".");
+	await git(w.clone, "commit", "-q", "-m", "unrelated");
+	const unrelated = (await git(w.clone, "rev-parse", "HEAD")).trim();
+	const refused = await pushPrepared(run, w.prepared({ local: unrelated })).then(() => null, (error: unknown) => error);
+	expect(refused).toBeInstanceOf(PushRefused);
+	expect(String(refused)).toContain("does not build on the branch's head");
+	expect(await w.branchOnOrigin()).toBe(w.remoteHead);
+});
+
+test("a base that moved after the rebase is fetched into the clone, and the stale rebase is refused", async () => {
+	const w = await rebasedOntoMain();
+	const movedAgain = await mainMoves(w.origin, "n.ts");
+	await expect(pushPrepared(run, w.prepared({ baseHead: movedAgain }))).rejects.toBeInstanceOf(PushRefused);
+	expect(await git(w.clone, "cat-file", "-t", movedAgain)).toBe("commit\n");
+	expect(await w.branchOnOrigin()).toBe(w.remoteHead);
 });

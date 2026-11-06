@@ -6,6 +6,7 @@ import { clockOf } from "../text";
 import { CLOSER_REVIEW } from "./briefs";
 import { COMMITS_ONLY_REF } from "../commits-only";
 import { idOf } from "./testing/ledger"
+import { BASE_HEAD } from "./testing/board";
 import { AN_AGENT, batchedPullsOf, firstBriefing, FLAKY_TICKETS, tendOf, THE_LEAD, type Tend } from "./testing/tend";
 import { BRIAN_WORKING_HOURS } from "../working-hours";
 import { headOf, ME, NOW, type Happened, type World, type WorldPull } from "./testing/world";
@@ -1185,7 +1186,7 @@ describe("a fix worker's report", () => {
 		expect(row(tend, 3260)).toMatchObject({ plate: "needsYou", press: "Push" });
 		await tend.tick();
 		await tend.press.push(3260);
-		expect(tend.happened.filter((event) => event.kind === "gitPushed")).toEqual([{ kind: "gitPushed", checkout: "/clones/brian/the-3260", local: PREPARED, branch: "brian/the-3260", remoteHead: headOf(3260), rebases: false }]);
+		expect(tend.happened.filter((event) => event.kind === "gitPushed")).toEqual([{ kind: "gitPushed", checkout: "/clones/brian/the-3260", local: PREPARED, branch: "brian/the-3260", remoteHead: headOf(3260), rebases: false, baseHead: BASE_HEAD }]);
 		expect(spoken(tend)).toEqual([]);
 		tend.github(3260, { head: PREPARED, lastCommitBy: ME, ci: "running" });
 		await tend.tick();
@@ -3716,7 +3717,7 @@ describe("a question's option armed with a press runs in the station when picked
 		const tend = await questioned(red(3260), { fixing: "on" }, fixQuestion);
 		expect(row(tend, 3260)).toMatchObject({ plate: "needsYou", press: "Answer" });
 		await tend.press.choose(3260, 0);
-		expect(tend.happened.filter((event) => event.kind === "gitPushed")).toEqual([{ kind: "gitPushed", checkout: "/clones/brian/the-3260", local: PREPARED, branch: "brian/the-3260", remoteHead: headOf(3260), rebases: false }]);
+		expect(tend.happened.filter((event) => event.kind === "gitPushed")).toEqual([{ kind: "gitPushed", checkout: "/clones/brian/the-3260", local: PREPARED, branch: "brian/the-3260", remoteHead: headOf(3260), rebases: false, baseHead: BASE_HEAD }]);
 		expect(spoken(tend)).toEqual([]);
 		expect(tend.store().read().memories.get(3260)?.question).toBeNull();
 		tend.github(3260, { head: PREPARED, lastCommitBy: ME, ci: "running" });

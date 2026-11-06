@@ -1236,6 +1236,7 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
 
   const hasHeadMoved = (n: number, from: Head): Promise<boolean> => io.github.head(n).then((current) => current.head !== from, () => false)
   const staleWords = (pr: PullRequest, why: string) => `The station could not push what you filed: ${why}. Put your work on the current head ${short(pr.gh.head)}, commit, keep the checkout clean, and file \`second-pass\` again.`
+  const refusedWords = (pr: PullRequest, why: string) => `The station could not push what you filed: ${why}. Put your work on the head ${short(pr.gh.head)}, or on ${pr.gh.baseRef} @ ${short(pr.gh.baseHead)} when it needs a rebase, commit, keep the checkout clean, and file \`second-pass\` again.`
   const settleSecondPass = async (pr: PullRequest, report: Report, filed: Filed<LaneName> & { execution: Execution }, io: Io): Promise<Outcome> => {
     const n = pr.gh.number
     const session = { ...filed.session, running: false }
@@ -1269,9 +1270,9 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
       await quietly(io.workers.send(filed.session, `Your second pass is accepted: ${short(report.head)} is the commit, and the station will push it itself once git lets it (${pushing.why}). Nothing more is owed from you.`, ["brief"], `second-pass-accepted-${filed.session.id}-${report.head}`))
       return { kind: "handled", session, stamp: pr.gh.head, by: "second-pass" }
     }
-    if (pushing.kind === "refused" && !isStale) return { kind: "failed", session, stamp: pr.gh.head, why: `The station could not push the second pass's commit: ${pushing.why}` }
     await changeSecondPasses(n, { ...pass, head: pr.gh.head })
-    await quietly(io.workers.send(filed.session, staleWords(pr, pushing.why), ["brief"], `second-pass-stale-${filed.session.id}-${pr.gh.head}`))
+    if (isStale) await quietly(io.workers.send(filed.session, staleWords(pr, pushing.why), ["brief"], `second-pass-stale-${filed.session.id}-${pr.gh.head}`))
+    else await quietly(io.workers.send(filed.session, refusedWords(pr, pushing.why), ["brief"], `second-pass-refused-${filed.session.id}-${report.head}`))
     const now = io.now()
     return { kind: "started", session: { ...filed.session, running: true, reported: false, startedAt: now, lastActiveAt: now }, stamp: pr.gh.head, relayed: null }
   }
@@ -1662,12 +1663,13 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
     const prepared = preparedPushes.get(n)
     const session = pr.memory.sessions.fix
     if (prepared === undefined || session === undefined || prepared.sessionId !== session.id || prepared.held !== pr.gh.head) return { kind: "unprepared", why: "no commit is prepared at this head" }
-    try {
-      await io.git.pushPrepared({ checkout: session.checkout, local: prepared.local, branch: pr.gh.headRef, remoteHead: pr.gh.head, rebases: isRebaseRound(pr) })
-    } catch (error) {
-      return { kind: error instanceof PushFailed ? "failed" : "refused", why: messageOf(error) }
-    }
-    await io.fileReport(session, { kind: "pushed", head: prepared.local, summary: owed.summary, why: owed.why, ...(owed.assignmentId === null ? {} : { assignmentId: owed.assignmentId }) })
+    const onto = await io.git.pushPrepared({ checkout: session.checkout, local: prepared.local, branch: pr.gh.headRef, remoteHead: pr.gh.head, rebases: isRebaseRound(pr), baseHead: pr.gh.baseHead }).then(
+      (onto) => onto,
+      (error: unknown) => ({ kind: error instanceof PushFailed ? "failed" as const : "refused" as const, why: messageOf(error) }),
+    )
+    if (typeof onto !== "string") return onto
+    const said = (words: string) => onto === "base" ? [words, `pushed as a rebase onto ${pr.gh.baseRef} @ ${short(pr.gh.baseHead)}`].filter((part) => part !== "").join("; ") : words
+    await io.fileReport(session, { kind: "pushed", head: prepared.local, summary: said(owed.summary), why: said(owed.why), ...(owed.assignmentId === null ? {} : { assignmentId: owed.assignmentId }) })
     await changePrepared((next) => { next.delete(n) })
     if (prepared.replies.length > 0) {
       try { await io.github.reply(n, prepared.replies) }

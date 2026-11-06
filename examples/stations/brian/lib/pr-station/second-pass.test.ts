@@ -394,16 +394,31 @@ describe("the second pass carries the round it finishes", () => {
 		expect(row(tend, 1)).toMatchObject({ press: "Push" });
 	});
 
-	test("a push git refuses while GitHub still shows the prepared head fails the second pass, and it is not told the head moved", async () => {
+	test("a commit refused as not building on the unmoved head goes back to the second pass with the refusal, never station trouble", async () => {
 		const tend = await committedThenPassed();
-		tend.gitRefusesPushOnce("the remote end hung up");
+		tend.gitRefusesPushOnce("the prepared commit does not build on the branch's head");
 		await tend.reports.secondPass("sess-2", { pr: 1, head: PREPARED_HEAD, land: true });
 		tend.worker("sess-2", "resting");
 		await tend.tick();
-		await tend.tick();
 		expect(pushed(tend)).toEqual([]);
-		expect(spokenTo(tend, "sess-2").filter((event) => event.words.includes("could not push what you filed"))).toEqual([]);
-		expect(tend.store().read().memories.get(1)?.failures["second-pass"]).toMatchObject({ why: expect.stringContaining("the remote end hung up") });
+		const told = spokenTo(tend, "sess-2").filter((event) => event.words.includes("could not push what you filed"));
+		expect(told).toHaveLength(1);
+		expect(told[0]!.words).toContain("does not build on the branch's head");
+		expect(told[0]!.words).toContain(`head ${headOf(1).slice(0, 7)}`);
+		expect(told[0]!.words).toContain("when it needs a rebase");
+		expect(tend.store().read().memories.get(1)?.failures["second-pass"]).toBeUndefined();
+		expect(started(tend)).toHaveLength(2);
+	});
+
+	test("a commit pushed as a rebase onto the base says so where the force-push shows", async () => {
+		const tend = await committedThenPassed();
+		tend.gitPushesAsRebase();
+		await tend.reports.secondPass("sess-2", { pr: 1, head: PREPARED_HEAD, land: true });
+		tend.worker("sess-2", "resting");
+		await tend.tick();
+		expect(pushed(tend)).toEqual([expect.objectContaining({ local: PREPARED_HEAD, rebases: false })]);
+		await tend.tick();
+		expect(tend.store().read().memories.get(1)?.landing).toMatchObject({ stamp: PREPARED_HEAD, why: expect.stringContaining("pushed as a rebase onto main @ ") });
 	});
 
 	test("a git push that fails is station trouble: the second pass hears once that its commit is accepted, is not re-briefed, and the station pushes it later", async () => {

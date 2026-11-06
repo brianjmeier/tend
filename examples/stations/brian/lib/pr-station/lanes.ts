@@ -3,7 +3,7 @@ import type { CheapModel } from "../cheap-model"
 import type { GitHubLine } from "../github-service"
 import { LeaseRefusal, type LeaseIo } from "./leases"
 
-import type { Prepared } from "./push"
+import type { Onto, Prepared } from "./push"
 import type { ReplyItem } from "./writes"
 import type { Squashed, SquashTarget } from "./squash"
 import { lines, fixBrief, followupsBrief, rereviewBrief, reviewBrief, reviseBrief, selfReviewBrief, verdictBrief } from "./briefs"
@@ -99,7 +99,7 @@ export type Io = LaneIo<Report> & {
   }
   /** Pushes the commit a held fix prepared, from the fixer's own clone. */
   git: {
-    pushPrepared: (prepared: Omit<Prepared, "remote">) => Promise<void>
+    pushPrepared: (prepared: Omit<Prepared, "remote">) => Promise<Onto>
     /** Squashes the PR's own commits to one carrying its title and body, rebases that onto its base in the station's own clone and force-pushes it. */
     squash: (number: number, target: Omit<SquashTarget, "body">) => Promise<Squashed>
   }
