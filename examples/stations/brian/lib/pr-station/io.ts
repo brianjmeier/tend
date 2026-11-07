@@ -151,6 +151,37 @@ const errorsByAlias = (answer: unknown): Map<string, string[]> => {
 const answerOf = (outcome: StationRequestOutcome): TicketRequestOutcome => (outcome.state === "refused" ? { state: "refused", refusal: outcome.refusal } : { state: outcome.state });
 const ticketRequestOf = (request: StationRequest): TicketRequest => ({ id: request.id, outcome: answerOf(request.outcome) });
 
+const CARD_DRAWS_AT_ONCE = 4;
+
+const workerCardDraws = (warn: (line: string) => void) => {
+	const lastDrawn = new Map<string, string>();
+	const refused = new Map<string, string>();
+	let drawing = false;
+	const drawOne = async (tend: PrsTend, sessionId: string, card: WorkerCard, text: string) => {
+		const drawn = await drawUnlessGone(tend.sessions.await, sessionId, () => tend.sessions.draw(sessionId, card));
+		if (drawn.kind === "refused") refused.set(sessionId, drawn.words);
+		else refused.delete(sessionId);
+		if (drawn.kind === "drawn") lastDrawn.set(sessionId, text);
+		else lastDrawn.delete(sessionId);
+	};
+	const start = (tend: PrsTend, onBoard: ReadonlySet<string>, cards: readonly { sessionId: string; card: WorkerCard }[]) => {
+		for (const id of lastDrawn.keys()) if (!onBoard.has(id)) lastDrawn.delete(id);
+		for (const id of refused.keys()) if (!onBoard.has(id)) refused.delete(id);
+		if (drawing) return;
+		const due = cards.map((entry) => ({ ...entry, text: JSON.stringify(entry.card) })).filter((entry) => lastDrawn.get(entry.sessionId) !== entry.text);
+		if (due.length === 0) return;
+		drawing = true;
+		let next = 0;
+		const runner = async () => {
+			for (let entry = due[next++]; entry !== undefined; entry = due[next++]) await drawOne(tend, entry.sessionId, entry.card, entry.text);
+		};
+		void Promise.all(Array.from({ length: Math.min(CARD_DRAWS_AT_ONCE, due.length) }, runner))
+			.catch((error: unknown) => warn(`the worker card draws stopped: ${messageOf(error)}`))
+			.finally(() => { drawing = false; });
+	};
+	return { refused, start };
+};
+
 export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailbox: Mailbox<Report>, current: () => Activation, world: PrsWorld): Io => {
 	const repository = `${settings.owner}/${settings.repo}`;
 	const releaseLeases = releaseLeasesOf({
@@ -259,6 +290,7 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 	};
 	let squashing: Promise<unknown> = Promise.resolve();
 	const sentAway = new Set<string>();
+	const cardDraws = workerCardDraws((line) => console.error(`[${world.station}] ${line}`));
 	const traceStamps = stampFailuresTraced((line) => console.error(`[${world.station}] ${line}`));
 	const isRefusedOwnership = (error: unknown): boolean => messageOf(error).includes(" belongs to \"");
 	const restoreForWork = async (tend: PrsTend, id: string): Promise<"restored" | "gone"> => {
@@ -474,24 +506,22 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 			}).join("\n\n");
 		},
 		metCheckerOutage: async (session) => hasMetCheckerOutage(await current().tend.sessions.transcript({ id: session.id })),
-		roster: async () => {
+		roster: async (step) => {
 			const { tend: reconciling, ctx } = current();
-			const projection = await delegation.reconcile(reconciling, ctx);
-			const warnings = databaseRestoreChips(await world.databaseWrites.list());
+			const projection = await step("the worker reconcile", () => delegation.reconcile(reconciling, ctx));
+			const warnings = databaseRestoreChips(await step("the database writes read", () => world.databaseWrites.list()));
 			const { tend } = current();
 			const listed = new Set(ctx.sessions.map((session) => session.id));
 			for (const id of sentAway) if (!listed.has(id)) sentAway.delete(id);
 			const onBoard = new Set([...listed].filter((id) => !sentAway.has(id)));
-			const refusedCards = new Map<string, string>();
-			for (const worker of projection.workers) {
-				if (worker.sessionId !== null && onBoard.has(worker.sessionId)) {
-					const sessionId = worker.sessionId;
-					const card = workerCard(worker);
-					const warning = warnings.get(sessionId);
-					const drawn = await drawUnlessGone(tend.sessions.await, sessionId, () => tend.sessions.draw(sessionId, { ...card, chips: [...(card.chips ?? []), ...(warning === undefined ? [] : [warning])] }));
-					if (drawn.kind === "refused") refusedCards.set(sessionId, drawn.words);
-				}
-			}
+			const cards = projection.workers.flatMap((worker) => {
+				if (worker.sessionId === null || !onBoard.has(worker.sessionId)) return [];
+				const card = workerCard(worker);
+				const warning = warnings.get(worker.sessionId);
+				return [{ sessionId: worker.sessionId, card: { ...card, chips: [...(card.chips ?? []), ...(warning === undefined ? [] : [warning])] } }];
+			});
+			const refusedCards = new Map(cardDraws.refused);
+			cardDraws.start(tend, onBoard, cards);
 			const sessionsById = new Map(ctx.sessions.map((session) => [session.id, session]));
 			const held = heldByChildren(projection.workers, (id) => {
 				const at = sessionsById.get(id)?.lastActiveAt;

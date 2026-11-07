@@ -530,6 +530,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-375 — Fixers' overview and inspectPr show each PR's merge rules, met or unmet, who set them, and whether they hold draft](upkeep/issues/375-fixers-overview-and-inspectpr-show-merge-rules.md) | bug | done |
 | [UPK-376 — A board comment sent to a slow remote ends with a confirmed sent or not sent, and draft autosaves don't flood a slow remote](upkeep/issues/376-a-board-comment-send-ends-sent-or-not-sent-on-a-slow-remote.md) | bug | done |
 | [UPK-377 — The source-collection tests bundle each station once and fit the release gate under load](upkeep/issues/377-source-collection-tests-bundle-each-station-once.md) | bug | done |
+| [UPK-378 — Fixers' roster read draws only changed worker cards, and the draws no longer hold up the read](upkeep/issues/378-fixers-roster-read-draws-only-changed-cards-off-the-read.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

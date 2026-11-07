@@ -9,6 +9,7 @@ import type { StationProps } from "tend";
 
 import { githubRunnersOf, tendIoOf, writePrsFile, type Activation, type PrsTend } from "./io";
 import { activationScopeOf } from "../lane-session";
+import { UNWATCHED } from "../tick-watch";
 import { createRateLimitGate } from "../github-budget";
 import type { Mailbox } from "../lanes/mailbox";
 import type { WorkerDelegation } from "../worker-delegation";
@@ -253,7 +254,7 @@ test("the PR watchdog receives admitted input revisions and the person's last pr
 	const dir = await mkdtemp(join(tmpdir(), "tend-prs-watchdog-"));
 	try {
 		const io = tendIoOf(settings, delegation, {} as Mailbox<Report>, () => ({ tend, ctx }), { station: "fixers", headChecks: async () => ({ kind: "not-asked" as const }), now: () => Date.parse("2026-10-06T21:17:57Z"), pause: () => new Promise(() => {}), githubLine: () => null, environment: {}, databaseWrites: createDatabaseWrites({ root: dir }), gate: createRateLimitGate({ now: () => 0, random: () => 0 }), githubRunnerOf: () => { throw new Error("no gh here"); }, stationId: "fixers", workersStationId: "workers", backlogStationId: "backlog", newId: () => "mail-1", squashCheckout: async () => { throw new Error("no clone here"); }, localRunnerOf: () => { throw new Error("no git here"); }, cheapOf: () => { throw new Error("no cheap model here"); }, leadMail: async () => { throw new Error("no lead here"); }, leases: memoryLeases(), checkoutExists: async () => true, reply: async () => {} });
-		expect(await io.roster()).toMatchObject([{ id: "sess-human", running: true, inputRevision: 28, lastPromptAt: Date.parse("2026-10-06T21:17:30.000Z"), lastActiveAt: Date.parse("2026-10-06T21:17:31.968Z") }]);
+		expect(await io.roster(UNWATCHED.step)).toMatchObject([{ id: "sess-human", running: true, inputRevision: 28, lastPromptAt: Date.parse("2026-10-06T21:17:30.000Z"), lastActiveAt: Date.parse("2026-10-06T21:17:31.968Z") }]);
 	} finally {
 		await rmdir(dir);
 	}
@@ -271,7 +272,7 @@ test("a PR worker Tend lists alive whose first turn has not ended reads as runni
 	const dir = await mkdtemp(join(tmpdir(), "tend-prs-restart-"));
 	try {
 		const io = tendIoOf(settings, delegation, {} as Mailbox<Report>, () => ({ tend, ctx }), { station: "fixers", headChecks: async () => ({ kind: "not-asked" as const }), now: () => Date.parse("2026-10-30T00:50:00Z"), pause: () => new Promise(() => {}), githubLine: () => null, environment: {}, databaseWrites: createDatabaseWrites({ root: dir }), gate: createRateLimitGate({ now: () => 0, random: () => 0 }), githubRunnerOf: () => { throw new Error("no gh here"); }, stationId: "fixers", workersStationId: "workers", backlogStationId: "backlog", newId: () => "mail-1", squashCheckout: async () => { throw new Error("no clone here"); }, localRunnerOf: () => { throw new Error("no git here"); }, cheapOf: () => { throw new Error("no cheap model here"); }, leadMail: async () => { throw new Error("no lead here"); }, leases: memoryLeases(), checkoutExists: async () => true, reply: async () => {} });
-		expect((await io.roster()).map(({ id, running }) => ({ id, running }))).toEqual([{ id: "sess-briefed", running: true }, { id: "sess-done", running: false }, { id: "sess-dead", running: false }]);
+		expect((await io.roster(UNWATCHED.step)).map(({ id, running }) => ({ id, running }))).toEqual([{ id: "sess-briefed", running: true }, { id: "sess-done", running: false }, { id: "sess-dead", running: false }]);
 	} finally {
 		await rmdir(dir);
 	}
@@ -285,7 +286,7 @@ test("a PR worker the roster archived reaches the lanes as seen gone, and one mi
 	const dir = await mkdtemp(join(tmpdir(), "tend-prs-gone-"));
 	try {
 		const io = tendIoOf(settings, delegation, {} as Mailbox<Report>, () => ({ tend, ctx }), { station: "fixers", headChecks: async () => ({ kind: "not-asked" as const }), now: () => Date.parse("2026-10-30T00:50:00Z"), pause: () => new Promise(() => {}), githubLine: () => null, environment: {}, databaseWrites: createDatabaseWrites({ root: dir }), gate: createRateLimitGate({ now: () => 0, random: () => 0 }), githubRunnerOf: () => { throw new Error("no gh here"); }, stationId: "fixers", workersStationId: "workers", backlogStationId: "backlog", newId: () => "mail-1", squashCheckout: async () => { throw new Error("no clone here"); }, localRunnerOf: () => { throw new Error("no git here"); }, cheapOf: () => { throw new Error("no cheap model here"); }, leadMail: async () => { throw new Error("no lead here"); }, leases: memoryLeases(), checkoutExists: async () => true, reply: async () => {} });
-		expect(await io.roster()).toMatchObject([{ id: "sess-archived", running: false, alive: false, offBoard: true }]);
+		expect(await io.roster(UNWATCHED.step)).toMatchObject([{ id: "sess-archived", running: false, alive: false, offBoard: true }]);
 	} finally {
 		await rmdir(dir);
 	}
@@ -299,7 +300,7 @@ test("a PR worker whose program waits for memory is carried to the lanes as wait
 	const dir = await mkdtemp(join(tmpdir(), "tend-prs-memory-"));
 	try {
 		const io = tendIoOf(settings, delegation, {} as Mailbox<Report>, () => ({ tend, ctx }), { station: "fixers", headChecks: async () => ({ kind: "not-asked" as const }), now: () => Date.parse("2026-10-08T17:00:00Z"), pause: () => new Promise(() => {}), githubLine: () => null, environment: {}, databaseWrites: createDatabaseWrites({ root: dir }), gate: createRateLimitGate({ now: () => 0, random: () => 0 }), githubRunnerOf: () => { throw new Error("no gh here"); }, stationId: "fixers", workersStationId: "workers", backlogStationId: "backlog", newId: () => "mail-1", squashCheckout: async () => { throw new Error("no clone here"); }, localRunnerOf: () => { throw new Error("no git here"); }, cheapOf: () => { throw new Error("no cheap model here"); }, leadMail: async () => { throw new Error("no lead here"); }, leases: memoryLeases(), checkoutExists: async () => true, reply: async () => {} });
-		expect(await io.roster()).toMatchObject([{ id: "sess-memory", waitingForMemory: true }]);
+		expect(await io.roster(UNWATCHED.step)).toMatchObject([{ id: "sess-memory", waitingForMemory: true }]);
 	} finally {
 		await rmdir(dir);
 	}
@@ -323,13 +324,16 @@ test("a fixer this station just sent to Workers gets no card from a tick whose s
 	try {
 		const io = tendIoOf(settings, delegation, {} as Mailbox<Report>, () => ({ tend, ctx }), { station: "fixers", headChecks: async () => ({ kind: "not-asked" as const }), now: () => Date.parse("2026-10-16T23:13:00Z"), pause: () => new Promise(() => {}), githubLine: () => null, environment: {}, databaseWrites: createDatabaseWrites({ root: dir }), gate: createRateLimitGate({ now: () => 0, random: () => 0 }), githubRunnerOf: () => { throw new Error("no gh here"); }, stationId: "fixers", workersStationId: "workers", backlogStationId: "backlog", newId: () => "mail-1", squashCheckout: async () => { throw new Error("no clone here"); }, localRunnerOf: () => { throw new Error("no git here"); }, cheapOf: () => { throw new Error("no cheap model here"); }, leadMail: async () => { throw new Error("no lead here"); }, leases: memoryLeases(), checkoutExists: async () => true, reply: async () => {} });
 		expect(await io.toWorkers({ id: "sess-fixer" } as never)).toBe("sent");
-		await io.roster();
+		await io.roster(UNWATCHED.step);
+		await drawsSettled();
 		expect(drawn).toEqual([]);
 		ctx = { sessions: [] } as unknown as StationProps;
-		await io.roster();
+		await io.roster(UNWATCHED.step);
+		await drawsSettled();
 		owner.set("sess-fixer", "fixers");
 		ctx = listed;
-		await io.roster();
+		await io.roster(UNWATCHED.step);
+		await drawsSettled();
 		expect(drawn).toEqual(["sess-fixer"]);
 	} finally {
 		await rmdir(dir);
@@ -347,7 +351,7 @@ test("a PR worker whose conversation waits for an agent to come back is carried 
 	const dir = await mkdtemp(join(tmpdir(), "tend-prs-waiting-"));
 	try {
 		const io = tendIoOf(settings, delegation, {} as Mailbox<Report>, () => ({ tend, ctx }), { station: "fixers", headChecks: async () => ({ kind: "not-asked" as const }), now: () => Date.parse("2026-10-08T17:00:00Z"), pause: () => new Promise(() => {}), githubLine: () => null, environment: {}, databaseWrites: createDatabaseWrites({ root: dir }), gate: createRateLimitGate({ now: () => 0, random: () => 0 }), githubRunnerOf: () => { throw new Error("no gh here"); }, stationId: "fixers", workersStationId: "workers", backlogStationId: "backlog", newId: () => "mail-1", squashCheckout: async () => { throw new Error("no clone here"); }, localRunnerOf: () => { throw new Error("no git here"); }, cheapOf: () => { throw new Error("no cheap model here"); }, leadMail: async () => { throw new Error("no lead here"); }, leases: memoryLeases(), checkoutExists: async () => true, reply: async () => {} });
-		const roster = await io.roster();
+		const roster = await io.roster(UNWATCHED.step);
 		expect(roster).toMatchObject([{ id: "sess-held", waitingForAgent: true, alive: true }, { id: "sess-released", waitingForAgent: true, alive: false, waitingUntil: Date.parse("2026-10-08T16:00:00.000Z") }]);
 		expect(roster[0]).not.toHaveProperty("waitingUntil");
 	} finally {
@@ -487,11 +491,12 @@ test("a review GitHub answers with a 4xx is a refusal that names the PR and GitH
 	}
 });
 
-const rosterIoOf = (tend: PrsTend, ctx: StationProps, workers: readonly string[], dir: string) => {
-	const delegation = { reconcile: async () => ({ workers: workers.map((id) => ({ slot: id, sessionId: id, role: "background", origin: { kind: "station", stationId: "fixers" }, supervisor: null, root: id, depth: 0, goal: `Fix PR for ${id}`, state: "running", createdAt: "2026-10-27T20:00:00.000Z" })) }) } as unknown as WorkerDelegation;
+const rosterIoOf = (tend: PrsTend, ctx: StationProps, workers: readonly string[], dir: string, roleOf: (id: string) => string = () => "background") => {
+	const delegation = { reconcile: async () => ({ workers: workers.map((id) => ({ slot: id, sessionId: id, role: roleOf(id), origin: { kind: "station", stationId: "fixers" }, supervisor: null, root: id, depth: 0, goal: `Fix PR for ${id}`, state: "running", createdAt: "2026-10-27T20:00:00.000Z" })) }) } as unknown as WorkerDelegation;
 	const settings = { me: "brian", reviewBot: "coderabbitai", botRoundLimit: 3, owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: 30, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, firstLine: null, workingHours: ALWAYS_WORKING, reviewWindowHours: 24, statePath: "/state/prs.json"};
 	return tendIoOf(settings, delegation, {} as Mailbox<Report>, () => ({ tend, ctx }), { station: "fixers", headChecks: async () => ({ kind: "not-asked" as const }), now: () => Date.parse("2026-10-27T20:02:12Z"), pause: () => new Promise(() => {}), githubLine: () => null, environment: {}, databaseWrites: createDatabaseWrites({ root: dir }), gate: createRateLimitGate({ now: () => 0, random: () => 0 }), githubRunnerOf: () => { throw new Error("no gh here"); }, stationId: "fixers", workersStationId: "workers", backlogStationId: "backlog", newId: () => "mail-1", squashCheckout: async () => { throw new Error("no clone here"); }, localRunnerOf: () => { throw new Error("no git here"); }, cheapOf: () => { throw new Error("no cheap model here"); }, leadMail: async () => { throw new Error("no lead here"); }, leases: memoryLeases(), checkoutExists: async () => true, reply: async () => {} });
 };
+const drawsSettled = () => new Promise<void>((resolve) => setImmediate(resolve));
 const snapshotOf = (ids: readonly string[]) => ({ sessions: ids.map((id) => ({ id, alive: true, lastActiveAt: "2026-10-27T20:01:00.000Z" })) }) as unknown as StationProps;
 
 test("a worker whose session was removed after the tick's snapshot is skipped without a card, and the next worker is still drawn", async () => {
@@ -506,7 +511,10 @@ test("a worker whose session was removed after the tick's snapshot is skipped wi
 	} } as unknown as PrsTend;
 	const dir = await mkdtemp(join(tmpdir(), "tend-prs-vanished-"));
 	try {
-		const roster = await rosterIoOf(tend, snapshotOf(["sess-gone", "sess-next"]), ["sess-gone", "sess-next"], dir).roster();
+		const io = rosterIoOf(tend, snapshotOf(["sess-gone", "sess-next"]), ["sess-gone", "sess-next"], dir);
+		await io.roster(UNWATCHED.step);
+		await drawsSettled();
+		const roster = await io.roster(UNWATCHED.step);
 		expect(drawn).toEqual(["sess-next"]);
 		expect(roster.some((entry) => entry.cardRefused !== undefined)).toBe(false);
 	} finally {
@@ -535,7 +543,9 @@ test("a reload between the roster's reconcile and its draws draws every card wit
 	const dir = await mkdtemp(join(tmpdir(), "tend-prs-reloaded-roster-"));
 	try {
 		const io = tendIoOf(settings, delegation, {} as Mailbox<Report>, () => ({ tend: reloaded ? live : retired, ctx }), { station: "fixers", headChecks: async () => ({ kind: "not-asked" as const }), now: () => Date.parse("2026-10-27T20:02:12Z"), pause: () => new Promise(() => {}), githubLine: () => null, environment: {}, databaseWrites: createDatabaseWrites({ root: dir }), gate: createRateLimitGate({ now: () => 0, random: () => 0 }), githubRunnerOf: () => { throw new Error("no gh here"); }, stationId: "fixers", workersStationId: "workers", backlogStationId: "backlog", newId: () => "mail-1", squashCheckout: async () => { throw new Error("no clone here"); }, localRunnerOf: () => { throw new Error("no git here"); }, cheapOf: () => { throw new Error("no cheap model here"); }, leadMail: async () => { throw new Error("no lead here"); }, leases: memoryLeases(), checkoutExists: async () => true, reply: async () => {} });
-		const roster = await io.roster();
+		await io.roster(UNWATCHED.step);
+		await drawsSettled();
+		const roster = await io.roster(UNWATCHED.step);
 		expect(drawnBy).toEqual(["live:sess-a", "live:sess-b"]);
 		expect(roster.some((entry) => entry.cardRefused !== undefined)).toBe(false);
 	} finally {
@@ -554,10 +564,64 @@ test("a worker still listed whose card the daemon refuses carries the refusal to
 	} } as unknown as PrsTend;
 	const dir = await mkdtemp(join(tmpdir(), "tend-prs-refused-card-"));
 	try {
-		const roster = await rosterIoOf(tend, snapshotOf(["sess-refused", "sess-next"]), ["sess-refused", "sess-next"], dir).roster();
+		const io = rosterIoOf(tend, snapshotOf(["sess-refused", "sess-next"]), ["sess-refused", "sess-next"], dir);
+		await io.roster(UNWATCHED.step);
+		await drawsSettled();
+		const roster = await io.roster(UNWATCHED.step);
+		await drawsSettled();
 		expect(drawn).toEqual(["sess-next"]);
 		expect(roster.find((entry) => entry.id === "sess-refused")?.cardRefused).toBe("Could not draw the worker card of sess-refused: The card is too large.");
 		expect(roster.find((entry) => entry.id === "sess-next")?.cardRefused).toBeUndefined();
+	} finally {
+		await rmdir(dir);
+	}
+});
+
+test("a worker whose card has not changed is drawn once, and the next roster read draws nothing", async () => {
+	const drawn: string[] = [];
+	const tend = { sessions: { draw: async (id: string) => { drawn.push(id); }, await: async () => ({ kind: "timeout" }) } } as unknown as PrsTend;
+	const dir = await mkdtemp(join(tmpdir(), "tend-prs-unchanged-cards-"));
+	try {
+		const io = rosterIoOf(tend, snapshotOf(["sess-a", "sess-b"]), ["sess-a", "sess-b"], dir);
+		await io.roster(UNWATCHED.step);
+		await drawsSettled();
+		expect(drawn).toEqual(["sess-a", "sess-b"]);
+		await io.roster(UNWATCHED.step);
+		await drawsSettled();
+		expect(drawn).toEqual(["sess-a", "sess-b"]);
+	} finally {
+		await rmdir(dir);
+	}
+});
+
+test("a worker whose card changed is drawn again, and only that one", async () => {
+	const drawn: string[] = [];
+	const roles = new Map([["sess-a", "background"], ["sess-b", "background"]]);
+	const tend = { sessions: { draw: async (id: string) => { drawn.push(id); }, await: async () => ({ kind: "timeout" }) } } as unknown as PrsTend;
+	const dir = await mkdtemp(join(tmpdir(), "tend-prs-changed-card-"));
+	try {
+		const io = rosterIoOf(tend, snapshotOf(["sess-a", "sess-b"]), ["sess-a", "sess-b"], dir, (id) => roles.get(id) ?? "");
+		await io.roster(UNWATCHED.step);
+		await drawsSettled();
+		roles.set("sess-b", "foreground");
+		await io.roster(UNWATCHED.step);
+		await drawsSettled();
+		expect(drawn).toEqual(["sess-a", "sess-b", "sess-b"]);
+	} finally {
+		await rmdir(dir);
+	}
+});
+
+test("the roster read answers while a card draw hangs, and names its reconcile and database reads as their own steps", async () => {
+	const steps: string[] = [];
+	const step = <A>(label: string, work: () => Promise<A>): Promise<A> => { steps.push(label); return work(); };
+	const tend = { sessions: { draw: () => new Promise(() => {}), await: async () => ({ kind: "timeout" }) } } as unknown as PrsTend;
+	const dir = await mkdtemp(join(tmpdir(), "tend-prs-hung-draw-"));
+	try {
+		const io = rosterIoOf(tend, snapshotOf(["sess-a"]), ["sess-a"], dir);
+		expect((await io.roster(step)).map((session) => session.id)).toEqual(["sess-a"]);
+		expect((await io.roster(step)).map((session) => session.id)).toEqual(["sess-a"]);
+		expect(steps).toEqual(["the worker reconcile", "the database writes read", "the worker reconcile", "the database writes read"]);
 	} finally {
 		await rmdir(dir);
 	}

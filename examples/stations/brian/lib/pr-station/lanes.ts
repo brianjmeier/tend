@@ -14,6 +14,7 @@ import type { Items } from "../published-items"
 import type { IdentityChange, SessionRef } from "tend"
 import type { Revision, RevisionRequest } from "../revise-requests"
 import type { Settings } from "../prs-settings"
+import type { PassWatch } from "../tick-watch"
 import { fresh, othersWords, startWorker as startLaneWorker, type Handoff, type Lane as LaneOf, type LaneIo, type Said } from "../lanes/lane"
 import type { Assignment } from "../rules-engine"
 import type { Failure, Ref } from "../lanes/memory"
@@ -35,7 +36,9 @@ import { isNotHeldByRules, isApprovedByOthers, isNothingGivenUp, hasNoFixInFligh
 
 export type { Settings }
 
-export type Io = LaneIo<Report> & {
+export type Io = Omit<LaneIo<Report>, "roster"> & {
+  /** The station's workers as the lanes see them, each slow read inside it named as a step of the pass. */
+  roster: (step: PassWatch["step"]) => Promise<Session[]>
   settings: Settings
   /** Resolves after `ms` unless `signal` aborts first: the timer a pass bounds its waits with. */
   pause: (ms: number, signal: AbortSignal) => Promise<void>
@@ -130,7 +133,7 @@ export type Rebased = { kind: "rebased" } | { kind: "conflict" }
  *  lane sessions wear — the PR's, and its ticket's and the ticket's project
  *  from Backlog's index as the store last read it. */
 export type HandedFindings = { brief: string; findings: readonly string[] }
-export type LaneWorld = Io & {
+export type LaneWorld = Omit<Io, "roster"> & Pick<LaneIo<Report>, "roster"> & {
   refsOf: (pr: PullRequest) => Ref[]
   handBack: (pr: PullRequest, handed: HandedFindings, requestId: string) => Promise<void>
   droppedAutoMerge: { restored: (number: number) => Promise<void>; refused: (number: number, refusal: string) => Promise<void> }

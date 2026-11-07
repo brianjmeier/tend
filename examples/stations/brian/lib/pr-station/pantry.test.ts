@@ -27,6 +27,7 @@ import { createRateLimitGate } from "../github-budget";
 import { tendIoOf, type PrsTend } from "./io";
 import type { PrsDraw } from "./view";
 import type { Report } from "./memory";
+import { UNWATCHED } from "../tick-watch";
 import { testClock } from "../../../../../packages/protocol/src/test-clock";
 
 const CONNECT = { needs: "full" as const, apiUrl: "http://127.0.0.1:55021", dbUrl: "postgresql://postgres:postgres@127.0.0.1:55022/postgres", anonKey: "anon", serviceRoleKey: "service" };
@@ -113,11 +114,14 @@ test("cloneFor prepares at the given branch and at the repository's default with
 	]);
 });
 
+const drawsSettled = () => new Promise<void>((resolve) => setImmediate(resolve));
+
 test("PRs' card owner wears persisted restore failures across fresh controllers and clears them without losing ordinary chips or state", async () => {
 	const w = await cardWorld();
 	await configureClone(w.writes, w.id, w.checkout, monorepo, "a", CONNECT, "isolated", w.clock.now, w.newId);
 	const normal = w.cards.get(w.id);
-	const before = await w.owner().roster();
+	const before = await w.owner().roster(UNWATCHED.step);
+	await drawsSettled();
 	await chmod(join(w.checkout, ".env"), 0o400);
 	const databases = w.controller();
 	await databases.release(w.requests.handle("workers"), w.id);
@@ -127,13 +131,15 @@ test("PRs' card owner wears persisted restore failures across fresh controllers 
 	const warning = `needs you: its clone's .env would not go back after Pantry (${failed.failure})`;
 	const fresh = w.controller();
 	expect((await fresh.chips(w.requests.props("workers"))).get(w.id)).toBe(warning);
-	expect(await w.owner().roster()).toEqual(before);
+	expect(await w.owner().roster(UNWATCHED.step)).toEqual(before);
+	await drawsSettled();
 	expect(w.cards.get(w.id)).toEqual({ ...normal, chips: [...(normal?.chips ?? []), warning] });
 	await chmod(join(w.checkout, ".env"), 0o600);
 	await fresh.tick({ requests: w.requests.handle("workers"), sessions: w.kit.sessions } as unknown as WorkerTend, { ...w.requests.props("workers"), sessions: [] });
 	expect(await w.writes.list()).toEqual([]);
 	expect(await readFile(join(w.checkout, ".env"), "utf8")).toBe("OTHER=1\n");
-	expect(await w.owner().roster()).toEqual(before);
+	expect(await w.owner().roster(UNWATCHED.step)).toEqual(before);
+	await drawsSettled();
 	expect(w.cards.get(w.id)).toEqual(normal);
 });
 
