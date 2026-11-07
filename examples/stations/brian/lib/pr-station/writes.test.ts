@@ -41,8 +41,9 @@ const askedWorld = (people: readonly Person[] = []) => {
 	};
 	const asks = reviewerAsks([], async (next) => { saved = next; }, () => {}, () => clock.at);
 	const peopleOf = async (_repo: string, asked: readonly string[]) => [...asked.filter((login) => !people.some((person) => person.login === login)).map((login) => ({ login, name: null })), ...people];
-	const take = () => asks.take(asker, async (to, body, requestId) => { told.push({ to, body, requestId }); }, peopleOf);
-	return { asks, asker, raised, withdrawn, answers, told, take, clock, saved: () => saved };
+	const reply = { tell: async (to: string, body: string, requestId: string) => { told.push({ to, body, requestId }); }, peopleOf };
+	const take = () => asks.take(asker, reply.tell, peopleOf);
+	return { asks, asker, reply, raised, withdrawn, answers, told, take, clock, saved: () => saved };
 };
 type Brian = ReturnType<typeof askedWorld>;
 
@@ -73,7 +74,7 @@ const world = (answer: (argv: readonly string[]) => Answer | undefined, facts: {
 	const shape = { runner, repository: "acme/widgets", managed: ["acme/widgets"] };
 	const brian = facts.brian ?? askedWorld();
 	const droppingAutoMerge = async (repo: string, pr: number, by: string, method: string) => { dropped.push({ repo, pr, by, method, callsBefore: writesTo(calls).length }); };
-	return { calls, dropped, writes: prWrites({ ...shape, droppingAutoMerge, gateOf: async () => facts.gated ?? null, reviewerSourcesOf: async (repo, pr) => [...(facts.sources ?? []), ...brian.asks.sourcesOf(repo, pr)], askBrian: async (repo, pr, reviewers, requester) => brian.asks.raise(brian.asker, { repo, pr, logins: reviewers, requester }), headPushOf: async () => facts.pushed?.() ?? null }), reads: prReads({ ...shape, headChecks: async () => ({ kind: "not-asked" }) }) };
+	return { calls, dropped, writes: prWrites({ ...shape, droppingAutoMerge, gateOf: async () => facts.gated ?? null, reviewerSourcesOf: async (repo, pr) => [...(facts.sources ?? []), ...brian.asks.sourcesOf(repo, pr)], askBrian: async (repo, pr, reviewers, requester) => brian.asks.raise(brian.asker, { repo, pr, logins: reviewers, requester }, brian.reply), headPushOf: async () => facts.pushed?.() ?? null }), reads: prReads({ ...shape, headChecks: async () => ({ kind: "not-asked" }) }) };
 };
 
 const refusal = async (promise: Promise<unknown>): Promise<string> => {

@@ -94,8 +94,8 @@ export type GateOf = (repo: string, pr: number, head: string) => Promise<string 
 /** Brian's standing sources of reviewers on a PR: his ladder answer naming them, and his reviewer rule. */
 export type ReviewerSourcesOf = (repo: string, pr: number) => Promise<readonly ReviewerSource[]>;
 export type RequestedBy = { kind: "user" } | { kind: "agent"; sessionId: string; callsign: string };
-/** Puts an agent's reviewer request to Brian and answers the refusal that says so. */
-export type AskBrian = (repo: string, pr: number, reviewers: readonly string[], requester: Requester) => Promise<string>;
+/** Puts an agent's reviewer request to Brian and answers the refusal that says so, or the source his answer to that question already gave. */
+export type AskBrian = (repo: string, pr: number, reviewers: readonly string[], requester: Requester) => Promise<string | ReviewerSource>;
 /** The head the station last read for a PR and when it was pushed; null when the station has not read it. */
 export type HeadPush = { head: string; pushedAt: number };
 export type HeadPushOf = (repo: string, pr: number) => Promise<HeadPush | null>;
@@ -356,8 +356,10 @@ export const prWrites = ({ runner, repository, managed, droppingAutoMerge, gateO
 		if (by.kind === "user") return { kind: "press" };
 		const source = sourceNaming(await reviewerSourcesOf(repo.full, pr), reviewers) ?? wordsSourceOf(checked);
 		if (source === null && checked === WORDS_UNREADABLE) throw new Refused(WORDS_UNREADABLE);
-		if (source === null) throw new Refused(await askBrian(repo.full, pr, reviewers, { sessionId: by.sessionId, callsign: by.callsign }));
-		return source;
+		if (source !== null) return source;
+		const asked = await askBrian(repo.full, pr, reviewers, { sessionId: by.sessionId, callsign: by.callsign });
+		if (typeof asked === "string") throw new Refused(asked);
+		return asked;
 	};
 
 	const requestReview = async (input: RequestReviewInput, by: RequestedBy, checked: string | null) => {

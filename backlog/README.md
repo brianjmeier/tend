@@ -519,6 +519,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-364 — A fallback names every rung it skipped and why, not only that the first account is spent](upkeep/issues/364-fallback-names-every-skipped-rung.md) | bug | done |
 | [UPK-365 — A station can declare which removed stations it succeeds, and restore their archived sessions](upkeep/issues/365-successors-restore-archived-sessions-of-removed-stations.md) | bug | done |
 | [UPK-366 — A supervisor releases the lease its archived Worker holds, and archiving a Worker frees its leases before it answers](upkeep/issues/366-supervisor-releases-an-archived-workers-lease.md) | bug | done |
+| [UPK-367 — requestReview reads Brian's answer to Fixers' reviewer question itself, instead of waiting for a station pass](upkeep/issues/367-request-review-reads-brians-answer-itself.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

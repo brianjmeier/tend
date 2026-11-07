@@ -1,6 +1,6 @@
 import type { SessionAskRequest } from "tend";
 
-import { askBrianForReviewers, brianChoseReviewers, brianDeclinedReviewers, cannotAskForReviewers, NO_ONE_TO_ASK_FOR_REVIEWERS, prsWords, reviewerQuestion, type ReviewerSource } from "../reviewer-requests";
+import { askBrianForReviewers, brianChoseReviewers, brianDeclinedReviewers, cannotAskForReviewers, NO_ONE_TO_ASK_FOR_REVIEWERS, prsWords, reviewerQuestion, sourceNaming, type ReviewerSource } from "../reviewer-requests";
 import { readReviewerAnswer, type Person } from "./reviewer-answers";
 
 export type { Person } from "./reviewer-answers";
@@ -11,6 +11,8 @@ export type ReviewerAsk = { repo: string; prs: readonly number[]; logins: readon
 export type ReviewerAsker = { ask: (request: SessionAskRequest) => Promise<{ id: string } | null>; answerOf: (ask: string) => string | null; withdraw: ((ask: string, why: string) => Promise<unknown>) | null };
 export type ReviewerRequest = { repo: string; pr: number; logins: readonly string[]; requester: Requester };
 export type Tell = (sessionId: string, body: string, requestId: string) => Promise<void>;
+/** How Fixers tells sessions Brian's answer, and the people he may name in it. */
+export type Reply = { tell: Tell; peopleOf: PeopleOf };
 /** The people Brian may name for a question in this repository: the asked logins and the reviewers the station knows, with their display names. */
 export type PeopleOf = (repo: string, asked: readonly string[]) => Promise<readonly Person[]>;
 
@@ -85,9 +87,44 @@ export const reviewerAsks = (saved: readonly ReviewerAsk[], save: (asks: readonl
 		asker.withdraw === null ? undefined : asks.find((each) => each.repo === request.repo && sameLogins(each, request.logins) && each.answer === null && asker.answerOf(each.ask) === null
 			&& each.requesters.some((requester) => requester.sessionId === request.requester.sessionId) && now() - each.raisedAt <= BATCH_WINDOW_MS);
 
-	/** The refusal for a request Brian has not chosen: the open question it joins or grows, a new one, or his answer that chose otherwise. */
-	const raise = async (asker: ReviewerAsker, request: ReviewerRequest): Promise<string> => {
-		const standing = asks.find((each) => each.repo === request.repo && each.prs.includes(request.pr) && sameLogins(each, request.logins));
+	const peopleFor = async (each: ReviewerAsk, answer: string, peopleOf: PeopleOf): Promise<readonly Person[]> => {
+		if (/^\s*(?:yes|no)\b\W*$/i.test(answer)) return [];
+		return peopleOf(each.repo, each.logins).catch((error: unknown) => {
+			warn(`[prs] the reviewers Brian may have named on ${prsWords(each.prs)} were not read, so only exact logins count: ${messageOf(error)}`);
+			return [];
+		});
+	};
+
+	/** Records Brian's answer to one question and tells each requesting session but the one already answered in its own call. */
+	const settle = async (each: ReviewerAsk, answer: string, reply: Reply, answered: string | null): Promise<ReviewerAsk> => {
+		const read = readReviewerAnswer(answer, each.logins, each.prs, await peopleFor(each, answer, reply.peopleOf));
+		const said = coversAll(read.chosen, each.logins) && read.prs.length > 0 ? brianChoseReviewers(read.chosen, read.prs) : brianDeclinedReviewers(each.logins, each.prs, answer);
+		const body = [said, ...read.unclear].join(" ");
+		for (const requester of each.requesters.filter((requester) => requester.sessionId !== answered)) {
+			try { await reply.tell(requester.sessionId, body, `reviewer-ask:${each.ask}:${requester.sessionId}`); }
+			catch (error) { warn(`[prs] ${requester.callsign} was not told Brian's answer on ${prsWords(each.prs)}: ${messageOf(error)}`); }
+		}
+		return { ...each, answer, chosen: read.chosen, chosenPrs: read.prs, told: true };
+	};
+
+	/** Reads Brian's answers, records the logins each chooses, and tells each requesting session once. */
+	const take = async (asker: ReviewerAsker, tell: Tell, peopleOf: PeopleOf): Promise<void> => {
+		const answered: ReviewerAsk[] = [];
+		for (const each of asks) {
+			const answer = each.answer ?? asker.answerOf(each.ask);
+			answered.push(answer === null || each.told ? each : await settle(each, answer, { tell, peopleOf }, null));
+		}
+		if (answered.some((each, index) => each !== asks[index])) await store(answered);
+	};
+
+	/** The source when Brian's answer to the standing question chose these reviewers, read here if no pass has read it yet; otherwise the refusal: the open question it joins or grows, a new one, or his answer that chose otherwise. */
+	const raise = async (asker: ReviewerAsker, request: ReviewerRequest, reply: Reply): Promise<string | ReviewerSource> => {
+		const found = asks.find((each) => each.repo === request.repo && each.prs.includes(request.pr) && sameLogins(each, request.logins));
+		const answer = found === undefined ? null : found.answer ?? asker.answerOf(found.ask);
+		const standing = found === undefined || answer === null || found.answer !== null ? found : await settle(found, answer, reply, request.requester.sessionId);
+		if (standing !== found) await store(asks.map((each) => (each === found ? standing! : each)));
+		const chosen = sourceNaming(sourcesOf(request.repo, request.pr), request.logins);
+		if (chosen !== null) return chosen;
 		if (standing !== undefined && standing.answer !== null) return `Brian chooses reviewers. ${brianDeclinedReviewers(standing.logins, standing.prs, standing.answer)}`;
 		if (standing !== undefined) {
 			const joined = standing.requesters.some((each) => each.sessionId === request.requester.sessionId) ? standing : { ...standing, requesters: [...standing.requesters, request.requester] };
@@ -107,35 +144,6 @@ export const reviewerAsks = (saved: readonly ReviewerAsk[], save: (asks: readonl
 		if (typeof asked === "string") return asked;
 		await store([...asks, { repo: request.repo, prs: [request.pr], logins: request.logins, ask: asked.id, raisedAt: now(), requesters: [request.requester], answer: null, chosen: null, chosenPrs: null, told: false }]);
 		return askBrianForReviewers(request.logins, request.pr);
-	};
-
-	const peopleFor = async (each: ReviewerAsk, answer: string, peopleOf: PeopleOf): Promise<readonly Person[]> => {
-		if (/^\s*(?:yes|no)\b\W*$/i.test(answer)) return [];
-		return peopleOf(each.repo, each.logins).catch((error: unknown) => {
-			warn(`[prs] the reviewers Brian may have named on ${prsWords(each.prs)} were not read, so only exact logins count: ${messageOf(error)}`);
-			return [];
-		});
-	};
-
-	/** Reads Brian's answers, records the logins each chooses, and tells each requesting session once. */
-	const take = async (asker: ReviewerAsker, tell: Tell, peopleOf: PeopleOf): Promise<void> => {
-		const answered: ReviewerAsk[] = [];
-		for (const each of asks) {
-			const answer = each.answer ?? asker.answerOf(each.ask);
-			if (answer === null || each.told) {
-				answered.push(each);
-				continue;
-			}
-			const read = readReviewerAnswer(answer, each.logins, each.prs, await peopleFor(each, answer, peopleOf));
-			const said = coversAll(read.chosen, each.logins) && read.prs.length > 0 ? brianChoseReviewers(read.chosen, read.prs) : brianDeclinedReviewers(each.logins, each.prs, answer);
-			const body = [said, ...read.unclear].join(" ");
-			for (const requester of each.requesters) {
-				try { await tell(requester.sessionId, body, `reviewer-ask:${each.ask}:${requester.sessionId}`); }
-				catch (error) { warn(`[prs] ${requester.callsign} was not told Brian's answer on ${prsWords(each.prs)}: ${messageOf(error)}`); }
-			}
-			answered.push({ ...each, answer, chosen: read.chosen, chosenPrs: read.prs, told: true });
-		}
-		if (answered.some((each, index) => each !== asks[index])) await store(answered);
 	};
 
 	const sourcesOf = (repo: string, pr: number): readonly ReviewerSource[] =>

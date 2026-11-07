@@ -84,7 +84,7 @@ test("each pass withdraws the station's open questions on the lead's board that 
 		},
 		raised: () => ["ask-reviewers", "ask-orphan"],
 	};
-	await tend.store().reviewers.asked().raise(asker, { repo: "acme/widgets", pr: 1, logins: ["alanpog"], requester: { sessionId: "s-1", callsign: "tawny-stork" } });
+	await tend.store().reviewers.asked().raise(asker, { repo: "acme/widgets", pr: 1, logins: ["alanpog"], requester: { sessionId: "s-1", callsign: "tawny-stork" } }, { tell: async () => {}, peopleOf: async () => [] });
 	await tend.climb(asker);
 	expect(withdrawn).toEqual([{ ask: "ask-orphan", why: "no longer needed" }]);
 });

@@ -25,6 +25,7 @@ import { refuseUnread } from "../request-pass";
 import { gitHubAnswererOf, GITHUB_REQUEST } from "../github-requests";
 import { activationScopeOf } from "../lane-session";
 import { githubRunnersOf, tendIoOf, writePrsFile, type Activation, type PrsTend } from "./io";
+import type { Tell } from "./reviewer-asks";
 import { keeperWorkdir, leaseIoOf, realLeaseFiles } from "./lease-io";
 import { createForeignRoster, defaultRosterRoot, rosterUpkeepOf } from "../worker-roster";
 import { createRateLimitGate } from "../github-budget";
@@ -374,10 +375,11 @@ export const createPrsStation = (side: PrSide, profile: WorkflowProfile, setting
 		const read = await peopleOf(repo, asked);
 		await mailboxFiles.write(path, reviewerPeopleText(readReviewerPeople(await mailboxFiles.read(path)), read));
 	};
+	const tellOf = (tend: PrsTend): Tell => async (to, body, requestId) => { await tend.sessions.send({ id: to, body, delivery: "queue", when: "now", requestId }); };
 	const askBrian: AskBrian = async (repo, pr, reviewers, requester) => {
 		const { tend, ctx } = current();
 		await keepPeople(repo, reviewers).catch((error: unknown) => console.warn(`[${side.name}] the names of ${reviewers.join(", ")} were not kept for Safety: ${messageOf(error)}`));
-		return (await storeOf()).reviewers.asked().raise(askerOf(tend, ctx.sessions), { repo, pr, logins: reviewers, requester });
+		return (await storeOf()).reviewers.asked().raise(askerOf(tend, ctx.sessions), { repo, pr, logins: reviewers, requester }, { tell: tellOf(tend), peopleOf });
 	};
 	const headPushOf: HeadPushOf = async (repo, pr) => {
 		const listed = repo === repository ? (await storeOf()).listed().find((candidate) => candidate.gh.number === pr) : undefined;
@@ -553,7 +555,7 @@ export const createPrsStation = (side: PrSide, profile: WorkflowProfile, setting
 				}
 				await step("the lead's talk-back", quietly(lead.passTalkBack(tend, ctx.sessions)));
 				await step("the unblock ladder", quietly(standing.climb(askerOf(tend, ctx.sessions))));
-				await step("Brian's reviewer answers", quietly(standing.reviewers.asked().take(askerOf(tend, ctx.sessions), async (to, body, requestId) => { await tend.sessions.send({ id: to, body, delivery: "queue", when: "now", requestId }); }, peopleOf)));
+				await step("Brian's reviewer answers", quietly(standing.reviewers.asked().take(askerOf(tend, ctx.sessions), tellOf(tend), peopleOf)));
 				await step("archiving finished sessions", quietly(retireSessions(tend as PrsTend, ctx, standing)));
 				const { monitor: reading } = await step(() => standing.where(), tickStation(standing, monitor, now()));
 				void reading.then(async (failures) => {
