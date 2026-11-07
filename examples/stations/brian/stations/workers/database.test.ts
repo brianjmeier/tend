@@ -220,6 +220,24 @@ describe("seeding a fresh database", () => {
 		expect(s.mail.map((message) => message.body)).toEqual([expect.stringMatching(/^Pantry: your database is ready\. Database ready \(isolated, full\): \.env now points at /)]);
 	});
 
+	test("a fresh main lease writes .env and mails ready only once its seed has finished, and the mail says it is seeded", async () => {
+		const s = await setup();
+		const release = s.holdRuns();
+		s.playPantry(pantryServesFresh());
+		await askFresh(s);
+		await s.tick();
+		expect(s.ran).toHaveLength(1);
+		expect(s.ran[0]!.vars).toMatchObject({ SUPABASE_DB_URL: CONNECT.dbUrl, SUPABASE_URL: CONNECT.apiUrl });
+		expect(await isGone(join(s.clone, ".env"))).toBe(true);
+		expect(await s.held()).toBeUndefined();
+		expect(s.mail).toEqual([]);
+		release();
+		await answered(s);
+		await s.tick();
+		expect(await s.env()).toContain(`SUPABASE_DB_URL=${CONNECT.dbUrl}`);
+		expect(s.mail.map((message) => message.body)).toEqual([expect.stringContaining("Seeded with bun run db:seed; do not seed it again.")]);
+	});
+
 	test("a seed that fails once and then succeeds runs again on the same database and ends ready, with one mail", async () => {
 		const s = await setup();
 		s.playPantry(pantryServesFresh());
@@ -227,8 +245,9 @@ describe("seeding a fresh database", () => {
 		expect(await askFresh(s)).toMatchObject({ state: "waiting" });
 		await answered(s);
 		expect(s.ran.map((run) => run.cwd)).toEqual([s.clone, s.clone]);
-		expect(s.ran[1]!.env).toContain(`SUPABASE_DB_URL=${CONNECT.dbUrl}`);
-		expect(s.mail.map((message) => message.body)).toEqual([expect.stringContaining("your database is ready")]);
+		expect(s.ran[1]!.vars).toMatchObject({ SUPABASE_DB_URL: CONNECT.dbUrl });
+		expect(s.mail.map((message) => message.body)).toEqual([expect.stringMatching(/^Pantry: your database is ready\. .*Seeded with bun run db:seed; do not seed it again\.$/)]);
+		expect(await s.env()).toContain(`SUPABASE_DB_URL=${CONNECT.dbUrl}`);
 	});
 
 	test("a seed that fails twice ends in one failure mail that names the retry, and .env keeps the database the Worker held", async () => {
@@ -561,6 +580,19 @@ describe("a named database", () => {
 		expect(s.mail.map((message) => message.body)).toEqual([expect.stringMatching(/^Pantry: your database is ready\. Database p2 ready \(isolated, full\) at .*Its keys are in \.pantry\/p2\.env/)]);
 	});
 
+	test("a fresh named lease writes its env file and mails ready only once its seed has finished", async () => {
+		const s = await setup();
+		const release = s.holdRuns();
+		s.playPantry(pantrySettlesNamed("p2"));
+		await s.databases.ask(s.tend, "worker-a", "worker-a name", "shared", "db", { slot: "p2", fresh: true });
+		expect(await isGone(join(s.clone, ".pantry", "p2.env"))).toBe(true);
+		expect(s.mail).toEqual([]);
+		release();
+		await s.seeds();
+		expect(await readFile(join(s.clone, ".pantry", "p2.env"), "utf8")).toContain(`SUPABASE_DB_URL=${NAMED_CONNECT.dbUrl}\n`);
+		expect(s.mail.map((message) => message.body)).toEqual([expect.stringMatching(/Seeded with bun run db:seed; do not seed it again\.$/)]);
+	});
+
 	test("the fresh named lease reaches Pantry needing the seed's auth", async () => {
 		const s = await setup();
 		const seen: unknown[] = [];
@@ -631,7 +663,7 @@ describe("configuring a clone", () => {
 		expect(await readFile(join(s.clone, ".env"), "utf8")).toContain("# tend pantry lease l-9");
 	});
 
-	test("a fresh main configure writes .env, runs the adapter's seed in the clone, and only then answers Pantry", async () => {
+	test("a fresh main configure runs the adapter's seed in the clone against the new database, and only then writes .env and answers Pantry", async () => {
 		const s = await setup();
 		await s.tend.requests.open({ id: leaseRequestId("isolated", "worker-a"), to: "pantry", kind: "lease", input: { kind: "supabase", source: join(s.clone, "supabase"), mode: "isolated", needs: "auth", slot: "main", fresh: true, holder: { station: "workers", sessionId: "worker-a" } } });
 		const outcome = await s.configured("l-1", CONNECT, "isolated");
@@ -640,7 +672,9 @@ describe("configuring a clone", () => {
 		expect(s.ran[0]).toMatchObject({ cwd: s.clone, pending: true });
 		expect(s.ran[0]!.argv[0]).toBe("/bin/sh");
 		expect(s.ran[0]!.argv.slice(-3)).toEqual(["bun", "run", "db:seed"]);
-		expect(s.ran[0]!.env).toContain(`SUPABASE_DB_URL=${CONNECT.dbUrl}`);
+		expect(s.ran[0]!.env).toBe("");
+		expect(s.ran[0]!.vars).toMatchObject({ SUPABASE_DB_URL: CONNECT.dbUrl });
+		expect(await s.env()).toContain(`SUPABASE_DB_URL=${CONNECT.dbUrl}`);
 	});
 
 	test("a fresh configure seeds only inside the managed work its pass hands Tend, so a pass a retired activation refuses starts no seed and the next pass asks again", async () => {

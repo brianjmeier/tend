@@ -521,6 +521,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-366 — A supervisor releases the lease its archived Worker holds, and archiving a Worker frees its leases before it answers](upkeep/issues/366-supervisor-releases-an-archived-workers-lease.md) | bug | done |
 | [UPK-367 — requestReview reads Brian's answer to Fixers' reviewer question itself, instead of waiting for a station pass](upkeep/issues/367-request-review-reads-brians-answer-itself.md) | bug | done |
 | [UPK-368 — A release rebased onto newer main names the commits its build missed, and Upkeep reads what is installed from the build's own commit](upkeep/issues/368-a-rebased-release-names-what-its-build-missed.md) | bug | done |
+| [UPK-369 — Pantry hands a fresh database to the Worker only after its own seed (and retry) has finished](upkeep/issues/369-pantry-hands-over-a-fresh-database-after-its-seed.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

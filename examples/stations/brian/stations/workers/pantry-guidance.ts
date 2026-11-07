@@ -28,6 +28,9 @@ you the shared database every Worker on this schema uses: it keeps whatever
 earlier work migrated or seeded, and the answer says so. Ask with fresh: true
 for a clean database of your own, started from the schema and given the
 repository's standard seed (in the monorepo, db:seed) before Workers answers.
+Workers writes its keys and tells you only once that seed has finished, and the
+answer says "Seeded with": do not run the standard seed again on a fresh
+database, since two seeds at once on one database fail.
 
 You may hold up to 3 databases at once, each under a lease name. main (the
 default) is the one your .env points at. Ask with lease "a", "b" or any short

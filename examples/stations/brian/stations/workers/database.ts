@@ -4,7 +4,7 @@ import { progressOf, type StationRequest, type Tend } from "tend";
 
 import { adapterFor, type DatabaseAdapter } from "./lib/database-adapters";
 import { cloneStateOf, databaseConfigDrift, removeLeaseEnv, restoreDatabaseConfig, writeLeaseEnv } from "./lib/database-config";
-import { addCloneHolder, canonicalClone, configureClone, databaseRestoreChips, snapshotClone, withoutCloneHolder, type CloneRecord, type DatabaseWritesStore } from "./lib/database-writes";
+import { addCloneHolder, canonicalClone, configureClone, databaseRestoreChips, withoutCloneHolder, type CloneRecord, type DatabaseWritesStore } from "./lib/database-writes";
 import { messageOf } from "./lib/errors";
 import { ordinal } from "./lib/text";
 import { runChecked, type ManagedCommandRunner } from "./lib/managed-command";
@@ -34,7 +34,6 @@ import { EXITED_GRACE_MS, isExited } from "./lib/session-life";
 import { answeredGone, answeredRunning } from "./lib/session-gone";
 
 type Seed = NonNullable<DatabaseAdapter["seed"]>;
-type Snapshot = Awaited<ReturnType<typeof snapshotClone>>;
 
 export type DatabaseHolder = { sessionId: string; station: string; cwd: string; repository?: string };
 
@@ -85,6 +84,7 @@ const readyLine = (leased: ReturnType<typeof leasedOf>, slot: string): string =>
 	leased.configured === null
 		? `Database ${slot} ready (${leased.mode}, ${leased.connect.needs}) at ${pointedAt(leased)}. ${NAMED_NOTE}`
 		: `Database ready (${leased.mode}, ${leased.connect.needs}): ${leased.configured.file} now points at ${pointedAt(leased)}.${sharedNote(leased)}`;
+const seededLine = (seed: Seed | undefined): string => (seed === undefined ? "" : ` Seeded with ${seed.command.join(" ")}; do not seed it again.`);
 
 export type DatabaseAnswer =
 	| { state: "ready"; lease: string; slot: string; mode: LeaseMode; needs: Need; connect: DatabaseConnect; configured: Configured | null; text: string }
@@ -189,15 +189,14 @@ export const createDatabases = (deps: {
 		}
 	};
 
-	const seedInBackground = (tend: WorkerTend, request: StationRequest, sessionId: string, seed: Seed, cwd: string, before: Snapshot, configured: Configured): void => {
+	const seedInBackground = (tend: WorkerTend, request: StationRequest, sessionId: string, seed: Seed, cwd: string, env: Readonly<Record<string, string>>, configure: () => Promise<Configured>): void => {
 		const key = answerKey(request);
 		const seededThenAnswered = async (): Promise<void> => {
 			let answer: { result: Configured } | { refusal: string };
 			try {
-				await seeded(tend, seed, cwd);
-				answer = { result: configured };
+				await seeded(tend, seed, cwd, env);
+				answer = { result: await configure() };
 			} catch (error) {
-				await before.restore();
 				answer = { refusal: messageOf(error) };
 			}
 			await settleOnce(tend.requests, request.id, answer);
@@ -211,13 +210,13 @@ export const createDatabases = (deps: {
 
 	const mailOf = (request: StationRequest, state: string): string => `pantry-${request.id}-${Date.parse(request.openedAt)}-${state}`;
 
-	const seedNamedInBackground = (tend: WorkerTend & { sessions: Mail }, request: StationRequest, sessionId: string, slot: string, seed: Seed, cwd: string, env: Readonly<Record<string, string>>, ready: string): void => {
+	const seedNamedInBackground = (tend: WorkerTend & { sessions: Mail }, request: StationRequest, sessionId: string, slot: string, seed: Seed, cwd: string, env: Readonly<Record<string, string>>, written: () => Promise<string>): void => {
 		const key = answerKey(request);
 		const seededThenTold = async (): Promise<void> => {
 			let body: string;
 			try {
 				await seeded(tend, seed, cwd, env);
-				body = `Pantry: your database is ready. ${ready}`;
+				body = `Pantry: your database is ready. ${await written()}${seededLine(seed)}`;
 			} catch (error) {
 				await release(tend.requests, sessionId, slot);
 				body = `Pantry could not give you a database: ${messageOf(error)}`;
@@ -236,9 +235,9 @@ export const createDatabases = (deps: {
 		if (holder === null) throw new Error(`Session ${sessionId} is not a Worker standing in a checkout here.`);
 		const adapter = adapterOf(holder);
 		const values = adapter.values(leased.connect);
-		const ready = namedLine(leased, choice.slot, await writeLeaseEnv(holder.cwd, choice.slot, values));
-		if (!choice.fresh || adapter.seed === undefined) return ready;
-		seedNamedInBackground(tend, request, sessionId, choice.slot, adapter.seed, holder.cwd, Object.fromEntries(values), ready);
+		const written = async () => namedLine(leased, choice.slot, await writeLeaseEnv(holder.cwd, choice.slot, values));
+		if (!choice.fresh || adapter.seed === undefined) return written();
+		seedNamedInBackground(tend, request, sessionId, choice.slot, adapter.seed, holder.cwd, Object.fromEntries(values), written);
 		return null;
 	};
 
@@ -259,13 +258,12 @@ export const createDatabases = (deps: {
 			const others = await standingOthers(record, clone, holder.sessionId);
 			if (others.length === 0) {
 				const adapter = adapterOf(holder);
-				const before = await snapshotClone(deps.writes, holder.cwd, adapter);
-				const configured = await configureClone(deps.writes, holder.sessionId, holder.cwd, adapter, ask.lease, ask.connect, ask.mode, now, deps.newId);
+				const configured = () => configureClone(deps.writes, holder.sessionId, holder.cwd, adapter, ask.lease, ask.connect, ask.mode, now, deps.newId);
 				if (adapter.seed !== undefined && await isFreshAsk(requests, ask.mode, holder.sessionId)) {
-					seedInBackground(tend, request, holder.sessionId, adapter.seed, holder.cwd, before, configured);
+					seedInBackground(tend, request, holder.sessionId, adapter.seed, holder.cwd, Object.fromEntries(adapter.values(ask.connect)), configured);
 					return;
 				}
-				answer = { result: configured };
+				answer = { result: await configured() };
 			} else if (record !== undefined && record.mode === "shared" && record.connect !== null && isSameConnect(record.connect, ask.connect)) {
 				await addCloneHolder(deps.writes, clone, { sessionId: holder.sessionId, lease: ask.lease }, now);
 				answer = { result: { file: record.file, keys: [...adapterOf(holder).values(ask.connect).keys()] } };
@@ -337,7 +335,7 @@ export const createDatabases = (deps: {
 				}
 				const text = sharing
 					? `Database ready (shared, ${leased.connect.needs}): ${adapterOf(served).file} already points at ${pointedAt(leased)} — the database every Worker standing in this checkout uses. ${SHARED_NOTE}`
-					: `${note === undefined ? "" : `${note} `}${readyLine(leased, lease.slot)}`;
+					: `${note === undefined ? "" : `${note} `}${readyLine(leased, lease.slot)}${seededLine(seed)}`;
 				return { state: "ready", ...leased, slot: lease.slot, text };
 			}
 			if (now() >= deadline) return { state: "waiting", text: waitingText(request, note) };
@@ -423,10 +421,15 @@ export const createDatabases = (deps: {
 
 	const isPendingLease = (request: StationRequest): boolean => request.to === deps.pantry && request.kind === PANTRY_LEASE && request.outcome.state === "pending";
 
+	const freshSeedOf = async (sessionId: string, choice: LeaseChoice): Promise<Seed | undefined> => {
+		const holder = choice.fresh ? await deps.holderOf(sessionId) : null;
+		return holder?.repository === undefined ? undefined : adapterFor(holder.repository, adapters)?.seed;
+	};
+
 	const settledBody = async (tend: WorkerTend & { sessions: Mail }, request: StationRequest, holder: string, result: unknown): Promise<string | null> => {
 		const leased = leasedOf(result);
 		const choice = choiceOf(request);
-		if (choice.slot === MAIN_SLOT) return `Pantry: your database is ready. ${readyLine(leased, choice.slot)}`;
+		if (choice.slot === MAIN_SLOT) return `Pantry: your database is ready. ${readyLine(leased, choice.slot)}${seededLine(await freshSeedOf(holder, choice))}`;
 		const ready = await namedReady(tend, request, holder, choice, leased);
 		return ready === null ? null : `Pantry: your database is ready. ${ready}`;
 	};
