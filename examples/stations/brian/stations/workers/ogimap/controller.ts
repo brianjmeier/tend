@@ -3,7 +3,8 @@ import type { BoardPatchInput, BoardReadAnswer, BoardReadInput } from "tend";
 
 import { readOneBoard } from "../ogidoc/controller";
 import { isWaiting, type Turn, type TurnFiles } from "../ogidoc/turns";
-import { boardOpsOf, draftOf, drawingOf, type BoardShapeRead, type OgimapState } from "./board";
+import { boardOpsOf, drawingOf, editsOf, type BoardShapeRead } from "./board";
+import { apiRefusalOf, decodeState, type OgimapState } from "./state";
 
 export const BOARD = "ogimap";
 
@@ -27,11 +28,10 @@ export type OgimapHost = {
 
 export type OgimapIo = {
 	readonly fetch: typeof globalThis.fetch;
-	/** Run Ogimap detached in the checkout; answers its `server.json`. */
+	/** Run `ogidoc map` with these arguments in `cwd`, to its end. */
 	ogimap(argv: readonly string[], cwd: string): Promise<{ exitCode: number; output: string }>;
 	writeTask(session: string, task: { prompt: string; title: string; brief: string }): Promise<string>;
 	kill(pid: number): void;
-	readonly bin: string | undefined;
 	readonly turns: TurnFiles;
 	readonly bindingsPath: string;
 	readonly replyAction: string;
@@ -72,21 +72,35 @@ export const createOgimap = (io: OgimapIo) => {
 		return binding;
 	};
 
-	const stateOf = async (binding: Binding): Promise<OgimapState> => {
-		const response = await io.fetch(`http://127.0.0.1:${binding.port}/api/state`);
-		if (!response.ok) throw new Error(`Ogimap answered ${response.status}.`);
-		return (await response.json()) as OgimapState;
+	/** The server's state through the contract. A server that doesn't answer is null; one
+	 *  that answers in a shape Workers can't read refuses, naming what to update. */
+	const stateOf = async (binding: Binding): Promise<OgimapState | null> => {
+		let response: Response;
+		try {
+			response = await io.fetch(`http://127.0.0.1:${binding.port}/api/state`);
+		} catch {
+			return null;
+		}
+		if (!response.ok) return null;
+		return decodeState(await response.json());
 	};
+	const answering = async (binding: Binding): Promise<OgimapState> => {
+		const state = await stateOf(binding);
+		if (state === null) throw new Error(`Ogimap for "${binding.title}" is not answering; ogimapStart starts it again.`);
+		return state;
+	};
+	const drawingFor = (binding: Binding, state: OgimapState | null, stopped: string | null) =>
+		drawingOf(state?.view ?? null, state?.task?.title ?? binding.title, url(binding.port), stopped);
 
 	const boardOf = async (host: OgimapHost, session: string): Promise<readonly BoardShapeRead[] | null> => {
 		const board = await readOneBoard(host.board, session, BOARD);
 		return board === null ? null : (board.shapes as readonly BoardShapeRead[]);
 	};
 
-	const redraw = async (host: OgimapHost, binding: Binding, state: OgimapState, create: boolean): Promise<void> => {
+	const redraw = async (host: OgimapHost, binding: Binding, state: OgimapState | null, create: boolean): Promise<void> => {
 		const shapes = create ? null : await boardOf(host, binding.session);
 		const onBoard = new Set((shapes ?? []).map((shape) => shape.id));
-		const { ops, drawn } = boardOpsOf(drawingOf(state, url(binding.port), binding.stopped), create ? {} : binding.drawn, onBoard);
+		const { ops, drawn } = boardOpsOf(drawingFor(binding, state, binding.stopped), create ? {} : binding.drawn, onBoard);
 		if (ops.length === 0) return;
 		await host.board.patch({ session: binding.session, board: BOARD, ...(create || shapes === null ? { create: true } : {}), ops });
 		await put({ ...binding, drawn });
@@ -102,16 +116,19 @@ export const createOgimap = (io: OgimapIo) => {
 	return {
 		start: async (host: OgimapHost, input: StartInput): Promise<{ text: string; url: string }> => {
 			await load();
-			if (io.bin === undefined) throw new Error("Set TEND_OGIMAP to labs/ogimap/ogimap.ts in a checkout of github.com/brianjmeier/ogidoc, then start again.");
 			if (bindings.get(input.session)?.stopped === null) throw new Error("This Worker already has an Ogimap task running; ogimapStop it first.");
+			// The installed Ogimap must speak the contract this Workers reads.
+			const api = await io.ogimap(["--api"], input.checkout);
+			const refused = apiRefusalOf(api.output, api.exitCode);
+			if (refused !== null) throw new Error(refused);
 			const taskFile = await io.writeTask(input.session, { prompt: input.prompt, title: input.title, brief: input.brief });
 			const bridge = await io.turns.bridgeCommand(input.session);
-			const ran = await io.ogimap([io.bin, input.checkout, "--port", "0", "--task-file", taskFile, "--agent-cmd", bridge, "--detach"], input.checkout);
+			const ran = await io.ogimap([input.checkout, "--port", "0", "--task-file", taskFile, "--agent-cmd", bridge, "--detach"], input.checkout);
 			if (ran.exitCode !== 0) throw new Error(`Ogimap did not start: ${ran.output.trim()}`);
 			const { port, pid } = JSON.parse(ran.output.trim().split("\n").at(-1) ?? "{}") as { port: number; pid: number };
 			const binding: Binding = { session: input.session, checkout: input.checkout, title: input.title, port, pid, drawn: {}, handed: null, stopped: null };
 			await put(binding);
-			await redraw(host, binding, await stateOf(binding), true).catch(() => undefined);
+			await redraw(host, binding, await stateOf(binding).catch(() => null), true).catch(() => undefined);
 			return {
 				url: url(port),
 				text: `Ogimap is drawing the map for "${input.title}" from your brief, in ${url(port)}. Workers hands you each Ogimap turn (draw the map, then build): take it and answer with ${io.replyAction}. The person edits the map there; your board mirrors it.`,
@@ -144,15 +161,15 @@ export const createOgimap = (io: OgimapIo) => {
 			await load();
 			const binding = held(session);
 			if (binding.stopped !== null) throw new Error(`Ogimap for "${binding.title}" is stopped; ogimapStart starts it again.`);
-			const state = await stateOf(binding);
+			const state = await answering(binding);
 			if (state.busy !== null) throw new Error("The Worker has the pen already; wait for its turn to end.");
-			if (state.map === null) throw new Error("Ogimap has no map yet; wait for the Worker to draw it.");
+			if (state.view === null) throw new Error("Ogimap has no map yet; wait for the Worker to draw it.");
 			const shapes = (await boardOf(host, session)) ?? [];
-			const { draft, edits, consumed } = draftOf(state.map, drawingOf(state, url(binding.port), null), binding.drawn, shapes);
-			const response = await io.fetch(`http://127.0.0.1:${binding.port}/api/turn`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ draft, focus: [] }) });
+			const { edits, consumed } = editsOf(drawingFor(binding, state, null), binding.drawn, shapes);
+			const response = await io.fetch(`http://127.0.0.1:${binding.port}/api/turn`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ edits }) });
 			if (!response.ok) throw new Error(`Ogimap did not take the turn: ${await response.text()}`);
 			if (consumed.length) await host.board.patch({ session, board: BOARD, ops: consumed.map((id) => ({ op: "remove" as const, id })) });
-			return { text: edits === 0 ? "No edits on the board: the Worker builds the plan as the map shows it." : `Handed ${edits} edit${edits === 1 ? "" : "s"} on the board to the Worker.` };
+			return { text: edits.length === 0 ? "No edits on the board: the Worker builds the plan as the map shows it." : `Handed ${edits.length} edit${edits.length === 1 ? "" : "s"} on the board to the Worker.` };
 		},
 		/** One pass: hand any waiting turn to its Worker once, and keep each board in step. */
 		tick: async (host: OgimapHost): Promise<void> => {
@@ -160,13 +177,18 @@ export const createOgimap = (io: OgimapIo) => {
 			for (const binding of [...bindings.values()]) {
 				if (binding.stopped !== null) continue;
 				await handTurn(host, binding).catch(() => undefined);
+				let stopped: string | null = null;
+				let state: OgimapState | null = null;
 				try {
-					await redraw(host, bindings.get(binding.session)!, await stateOf(binding), false);
-				} catch {
-					// The server is gone: say so once on the board.
-					const gone = { ...bindings.get(binding.session)!, stopped: "its server is not running" };
-					await put(gone);
+					state = await stateOf(binding);
+					if (state === null) stopped = "its server is not running";
+				} catch (error) {
+					// It answers, in a contract this Workers can't read.
+					stopped = (error as Error).message;
 				}
+				const current = { ...bindings.get(binding.session)!, ...(stopped === null ? {} : { stopped }) };
+				if (stopped !== null) await put(current);
+				await redraw(host, current, state, false).catch(() => undefined);
 			}
 		},
 	};

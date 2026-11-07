@@ -69,15 +69,36 @@ The Workers setting **Map changes in Ogimap** (`ogimap`) decides:
 
 ## Setup
 
-Clone `github.com/brianjmeier/ogidoc` and point `TEND_OGIMAP` at
-`labs/ogimap/ogimap.ts` in the daemon's environment. Node 22.18+ runs it directly.
+Install ogidoc 0.3.0 or later on the machine Workers runs on: `npm install -g ogidoc`.
+Ogimap ships in it as `ogidoc map`, and Workers runs the installed one, the way the
+Ogidoc integration runs `ogidoc`.
+
+## The contract
+
+Workers reads Ogimap only through its contract (`state.ts`, mirroring ogidoc's
+`labs/ogimap/contract.ts`):
+
+- Before starting, Workers runs `ogidoc map --api` and refuses an Ogimap whose
+  contract it doesn't speak, saying what to update.
+- `GET /api/state` is decoded, not trusted. It carries the contract's version and a view
+  in which Ogimap has decided what the map means: each box's state, the plan's added and
+  removed lines, its other ways, and whether the task works in it. `board.ts` only lays
+  that out. An Ogimap that starts answering in another shape stops, and the board says
+  why.
+- The person's hand goes back to Ogimap as edits (`POST /api/turn`): rewrite, rename,
+  remove, add, connect, disconnect. Ogimap builds its own draft from them.
+
+`contract-example.json` is a copy of ogidoc's own example response. The tests decode
+and draw it, so a contract change in Ogimap shows up here as a new example to copy and
+a version to match.
 
 ## Tests
 
-`ogimap.test.ts` covers the board drawing, reading the person's edits back, start,
+`ogimap.test.ts` covers the contract (the example decodes; another version or shape is
+refused), the board drawing, reading the person's hand back as edits, and start,
 hand-over, reply and stop against fakes, with an in-memory board. Its live test runs
-the real Ogimap through the real bridge in a temporary Git repository, with the test
-taking the Worker's turns: brief, then the Worker draws its region, the person edits a
-box on the board and hands over, the Worker builds, and the task is done. Run it with
-`TEND_OGIMAP=…/labs/ogimap/ogimap.ts bun test ogimap/`. It is skipped without that.
+the installed `ogidoc map` through the real bridge in a temporary Git repository, with
+the test taking the Worker's turns: brief, then the Worker draws its region, the person
+edits a box on the board and hands over, the Worker builds, and the task is done. It
+runs wherever ogidoc 0.3.0 or later is installed, and is skipped elsewhere.
 `guidance.test.ts` covers the setting and the Worker's skill.

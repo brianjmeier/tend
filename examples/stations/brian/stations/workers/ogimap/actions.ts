@@ -41,10 +41,14 @@ export const ogimapActions = <Region, Card>(wiring: OgimapWiring) => {
 	const { io } = wiring;
 	const ogimap = createOgimap({
 		fetch: io.fetch,
-		bin: io.environment.TEND_OGIMAP,
+		// Ogimap ships in the ogidoc package: the installed CLI, as the Ogidoc integration runs it.
 		ogimap: async (argv, cwd) => {
-			const { exitCode, stdout, stderr } = await runCli(io, ["node", ...argv], cwd);
-			return { exitCode, output: exitCode === 0 ? stdout : `${stdout}${stderr}` };
+			try {
+				const { exitCode, stdout, stderr } = await runCli(io, ["ogidoc", "map", ...argv], cwd);
+				return { exitCode, output: exitCode === 0 ? stdout : `${stdout}${stderr}` };
+			} catch {
+				return { exitCode: 127, output: "" };
+			}
 		},
 		writeTask: async (session, task) => {
 			const dir = join(wiring.root, "tasks");
