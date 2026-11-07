@@ -55,8 +55,13 @@ rest it is drawn as *returned* and keeps its card, mail, and outcome until then.
 Once archived it leaves the draw (only a Worker whose clean-up failed stays,
 under its goal); the roster keeps it, so `inspect` by `workerId` still answers.
 A clone holding work Tend would not throw away stays on disk: the page's Kept clones
-plate and `keptClones` list it, and only a press deletes it. Archiving a Worker
-already archived changes nothing and answers it under `alreadyArchived`.
+plate and `keptClones` list it, and only a press deletes it. A local commit whose
+patch is already on its origin branch or the default branch (`git cherry` marks it
+`-`), as after a rebase, is not work worth keeping; a stash is. A kept clone drops
+its dependencies and build output, so it holds only that work. Archiving a Worker
+already archived answers it under `alreadyArchived`; when its clone was kept and the
+caller is the person or the Worker's supervisor, it re-checks the clone and answers
+whether it was reclaimed or is still kept, and why.
 
 A Worker whose program stopped and that waits on no answer leaves the board by itself
 when its start was refused, when its PR merged or closed or its clone was

@@ -238,8 +238,8 @@ const exactResult = (value: unknown): WorkerResult => {
 };
 
 const exactCloneRetention = (value: unknown): NonNullable<RosterEntry["cloneRetention"]> => {
-	const retained = exactly(value, ["at", "reason"], ["fragment"]);
-	return { at: text(retained.at), reason: text(retained.reason), ...optional(retained, "fragment", text) };
+	const retained = exactly(value, ["at", "reason"], ["fragment", "freedBytes"]);
+	return { at: text(retained.at), reason: text(retained.reason), ...optional(retained, "fragment", text), ...optional(retained, "freedBytes", count) };
 };
 
 const exactLeavingBy = (value: unknown): Extract<WorkerOrigin, { kind: "user" | "session" }> => {

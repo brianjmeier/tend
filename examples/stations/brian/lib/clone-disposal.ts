@@ -45,10 +45,10 @@ export const createCloneDisposal = <Handle>({
 			result: undefined,
 		}));
 
-	const settle = async (slot: string, retained?: CloneRetention): Promise<CloneRetention | undefined> => {
+	const settle = async (slot: string, retained?: CloneRetention, freedBytes = 0): Promise<CloneRetention | undefined> => {
 		await roster.patch(slot, (entry) => ({
 			...omit(entry, "cloneRetention", "serviceData"), archived: true,
-			...(retained === undefined ? {} : { cloneRetention: { at: now(), reason: retained.sentence, fragment: retained.fragment } }),
+			...(retained === undefined ? {} : { cloneRetention: { at: now(), reason: retained.sentence, fragment: retained.fragment, ...(freedBytes === 0 ? {} : { freedBytes }) } }),
 		}));
 		await forgetIntent(slot);
 		return retained;
@@ -56,15 +56,17 @@ export const createCloneDisposal = <Handle>({
 
 	const reclaimOrRetain = async (tend: Handle, entry: RosterEntry): Promise<CloneRetention | undefined> => {
 		let retained: CloneRetention | undefined;
+		let freedBytes = 0;
 		for (const clone of ownedClonesOf(tend, entry)) {
 			try { await reclaim(clone); }
 			catch (error) {
 				retained = error instanceof WorkspacePreservedError
 					? { fragment: error.assessment.fragment, sentence: error.assessment.reason }
 					: couldNotVerify(messageOf(error));
+				if (error instanceof WorkspacePreservedError) freedBytes += (await clone.workspaces.dropRebuildable?.(clone.slot).catch(() => 0)) ?? 0;
 			}
 		}
-		return settle(entry.slot, retained);
+		return settle(entry.slot, retained, freedBytes);
 	};
 
 	const queue = async (intent: CleanupIntent): Promise<void> => {

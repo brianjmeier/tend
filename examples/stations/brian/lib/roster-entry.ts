@@ -122,7 +122,7 @@ export type RosterEntry = {
 	endedAt?: string;
 	archived?: boolean;
 	archivedAt?: string;
-	cloneRetention?: { at: string; reason: string; fragment?: string };
+	cloneRetention?: { at: string; reason: string; fragment?: string; freedBytes?: number };
 	serviceData?: string[];
 	done?: { at: string; summary: string; pr: number | null; inputRevision: number | null };
 	/** When the Worker's lane last came to rest, and its last words then; gone while it works. */

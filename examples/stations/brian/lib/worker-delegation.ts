@@ -289,7 +289,7 @@ export const createWorkerDelegation = ({
 
 	const recovery = createWorkerRecovery({ roster, peerRosters, now, standingProjection, launches });
 	const drafts = createWorkerDrafts({ roster, discardPending: (tend, slot) => discardPending(tend as unknown as WorkerTend, slot) });
-	const retirement = createWorkerRetirement({ roster, now, end, releaseLeases, projectionFor, recovery });
+	const retirement = createWorkerRetirement({ roster, now, end, releaseLeases, recheckKept: lifecycle.recheckKept, projectionFor, recovery });
 
 	const switchOwn = async <Region, Card>(tend: Tend<Region, Card>, input: SwitchProgramInput, ctx: StationProps) =>
 		switchPrograms(tend.sessions, policy.offeredPrograms, input, heldWorkersOf((await standingProjection(ctx)).workers, ctx.sessions), pending);

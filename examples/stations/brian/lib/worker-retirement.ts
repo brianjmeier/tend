@@ -4,6 +4,7 @@ import { groupBy } from "./group-by";
 import type { Descendant, DescendantEnd } from "./supervised-descendants";
 import { grouped, projectWorkers, type WorkerSummary, type WorkersProjection } from "./worker-projection";
 import { supervisesThrough } from "./worker-ancestry";
+import type { KeptRecheck } from "./worker-lifecycle";
 import type { WorkerRecovery } from "./worker-recovery";
 import type { RosterEntry, WorkerOrigin, WorkerRole, WorkerRoster } from "./worker-roster";
 import type { WorkerStation, WorkerTend } from "./worker-tend";
@@ -17,7 +18,7 @@ type ArchiveRequest = { by: "workerId" | "sessionId" | "slot"; id: string; reach
 type ArchiveAccepted = { slot: string; sessionId: string | null; role: WorkerRole; reach: ArchiveReach };
 type ArchiveRefused = { workerId: string; reason: string };
 type ArchiveSkipped = { workerId: string; reason: "running" };
-type AlreadyArchived = { slot: string; sessionId: string | null; at: string | null; cloneKeptBecause: string | null };
+type AlreadyArchived = { slot: string; sessionId: string | null; at: string | null; cloneKeptBecause: string | null; cloneReclaimed: boolean; freedBytes: number };
 type Retired = Pick<RosterEntry, "slot" | "archivedAt" | "cloneRetention"> & { sessionId?: string | null };
 type Leaving = NonNullable<RosterEntry["leaving"]>;
 
@@ -37,14 +38,28 @@ const alreadyArchivedOf = ({ slot, sessionId, archivedAt, cloneRetention }: Reti
 	sessionId: sessionId ?? null,
 	at: archivedAt ?? cloneRetention?.at ?? null,
 	cloneKeptBecause: cloneRetention?.reason ?? null,
+	cloneReclaimed: false,
+	freedBytes: 0,
 });
+
+const rechecked = (worker: AlreadyArchived, recheck: KeptRecheck | undefined): AlreadyArchived => {
+	if (recheck === undefined) return worker;
+	if (recheck.reclaimed) return { ...worker, cloneKeptBecause: null, cloneReclaimed: true };
+	return { ...worker, cloneKeptBecause: recheck.keptBecause, freedBytes: recheck.freedBytes };
+};
+
+const megabytes = (bytes: number): string => `${Math.round(bytes / 1_000_000)} MB`;
 
 const allArchivedWords = (already: readonly AlreadyArchived[]): string => {
 	const kept = already.filter((worker) => worker.cloneKeptBecause !== null).length;
-	if (already.length === 1) return `It was already archived, so nothing changed.${kept === 0 ? "" : " Its clone is kept: read keptClones."}`;
-	const said = `All ${already.length} were already archived, so nothing changed.`;
-	if (kept === 0) return said;
-	return `${said} ${kept} ${kept === 1 ? "keeps its clone" : "keep their clones"}: read keptClones.`;
+	const reclaimed = already.filter((worker) => worker.cloneReclaimed).length;
+	const freed = already.reduce((sum, worker) => sum + worker.freedBytes, 0);
+	const head = already.length === 1 ? "It was already archived" : `All ${already.length} were already archived`;
+	const said = [reclaimed === 0 && freed === 0 ? `${head}, so nothing changed.` : `${head}.`];
+	if (reclaimed > 0) said.push(already.length === 1 ? "Its clone's work is on origin now, so the clone is removed." : `${reclaimed} ${reclaimed === 1 ? "clone's work is" : "clones' work is"} on origin now, so ${reclaimed === 1 ? "that clone is" : "those clones are"} removed.`);
+	if (freed > 0) said.push(`Dependencies and build output removed from kept clones freed ${megabytes(freed)}.`);
+	if (kept > 0) said.push(already.length === 1 ? "Its clone is kept: read keptClones." : `${kept} ${kept === 1 ? "keeps its clone" : "keep their clones"}: read keptClones.`);
+	return said.join(" ");
 };
 
 const archiveNameFrom = (input: ArchiveRequest): ArchiveName => ({ [input.by]: input.id });
@@ -54,6 +69,7 @@ export const createWorkerRetirement = ({
 	now,
 	end,
 	releaseLeases,
+	recheckKept,
 	projectionFor,
 	recovery: { controllableWorker },
 }: {
@@ -61,6 +77,7 @@ export const createWorkerRetirement = ({
 	now: () => string;
 	end(tend: WorkerTend, child: Descendant, how: DescendantEnd): Promise<void>;
 	releaseLeases(tend: WorkerTend, sessionId: string): Promise<void>;
+	recheckKept(tend: WorkerTend, slot: string): Promise<KeptRecheck | undefined>;
 	projectionFor(tend: WorkerTend, ctx: WorkerStation, standing: WorkersProjection | undefined): Promise<WorkersProjection>;
 	recovery: Pick<WorkerRecovery, "controllableWorker">;
 }) => {
@@ -245,7 +262,15 @@ export const createWorkerRetirement = ({
 		const marked = [...accepted.values()];
 		for (const worker of marked) if (worker.sessionId !== null) await releaseLeases(tend, worker.sessionId);
 		await leave(tend, ctx, new Map(marked.map((worker) => [worker.slot, { reach: worker.reach, end: "archive", by: requestedBy }])));
-		const alreadyArchived = [...already.values()];
+		const mayRecheck = (slot: string): boolean => {
+			if (requestedBy.kind === "user") return true;
+			const worker = projection.workers.find((candidate) => candidate.slot === slot);
+			return worker !== undefined && supervisesThrough(projection.workers, worker, requestedBy.sessionId);
+		};
+		const alreadyArchived: AlreadyArchived[] = [];
+		for (const worker of already.values()) {
+			alreadyArchived.push(worker.cloneKeptBecause !== null && mayRecheck(worker.slot) ? rechecked(worker, await recheckKept(tend, worker.slot)) : worker);
+		}
 		const isAllArchived = alreadyArchived.length > 0 && marked.length === 0 && refused.length === 0 && skipped.length === 0;
 		return { accepted: marked, refused, skipped, alreadyArchived, said: isAllArchived ? allArchivedWords(alreadyArchived) : null };
 	};

@@ -50,6 +50,7 @@ export interface ManagedWorkspaces {
 	}): Promise<PreparedWorkspace>;
 	remove(slot: string, options?: { discardLocalWork: true }): Promise<void>;
 	inspectCleanup?(slot: string): Promise<WorkspaceCleanupAssessment>;
+	dropRebuildable?(slot: string): Promise<number>;
 	stopServices?(slot: string): Promise<string[]>;
 	dropServiceData?(projects: readonly string[]): Promise<void>;
 	list(): Promise<string[]>;
@@ -101,6 +102,7 @@ const REBUILDABLE = new Set([
 const TOOL_STATE = [["supabase", ".temp"], ["supabase", ".branches"], [".pi", "npm"]] as const;
 const holdsToolState = (segments: readonly string[]): boolean =>
 	TOOL_STATE.some(([parent, child]) => segments.some((segment, at) => segment === parent && segments[at + 1] === child));
+const isBuildOutput = (path: string): boolean => path.split("/").some((segment) => REBUILDABLE.has(segment));
 const isRebuildable = (path: string, written: ReadonlySet<string>): boolean => {
 	const segments = path.split("/").filter((segment) => segment !== "");
 	return written.has(path) || segments.some((segment) => REBUILDABLE.has(segment)) || holdsToolState(segments) || path.endsWith(".DS_Store") || path.endsWith(".tsbuildinfo");
@@ -215,6 +217,43 @@ export const createManagedWorkspaces = ({
 		return prepared;
 	};
 
+	const lines = (output: string): string[] => output.split("\n").map((line) => line.trim()).filter((line) => line !== "");
+	const isPatchUpstream = async (options: ManagedCommandOptions, upstream: string, ref: string, unlanded: readonly string[]): Promise<boolean> => {
+		const missing = new Set(lines(await git(["cherry", upstream, ref], options)).filter((line) => line.startsWith("+ ")).map((line) => line.slice(2)));
+		return unlanded.every((sha) => !missing.has(sha));
+	};
+	const unlandedRefs = async (options: ManagedCommandOptions): Promise<{ refs: Map<string, string[]>; upstreams: Set<string> }> => {
+		const all = lines(await git(["for-each-ref", "--format=%(refname)"], options));
+		const upstreams = new Set(all.filter((ref) => ref.startsWith("refs/remotes/origin/")));
+		const refs = new Map<string, string[]>();
+		for (const ref of [...all.filter((each) => !upstreams.has(each)), "HEAD"]) {
+			const unlanded = lines(await git(["rev-list", ref, "--not", "--remotes=origin"], options));
+			if (unlanded.length > 0) refs.set(ref, unlanded);
+		}
+		return { refs, upstreams };
+	};
+	const fetchBranch = async (options: ManagedCommandOptions, branch: string): Promise<void> => {
+		await runner.run(["git", "fetch", "--quiet", "--no-tags", "origin", `+refs/heads/${branch}:refs/remotes/origin/${branch}`], options);
+	};
+	const holdsUnlandedWork = async (options: ManagedCommandOptions, branches: readonly string[]): Promise<boolean> => {
+		const local = await unlandedRefs(options);
+		if (local.refs.size === 0) return false;
+		if ([...local.refs.keys()].some((ref) => ref !== "HEAD" && !ref.startsWith("refs/heads/"))) return true;
+		const named = [...local.refs.keys()].filter((ref) => ref.startsWith("refs/heads/")).map((ref) => ref.slice("refs/heads/".length));
+		const candidates = [...new Set([...named, ...branches])];
+		for (const branch of candidates) await fetchBranch(options, branch);
+		const { refs, upstreams } = await unlandedRefs(options);
+		const fetched = candidates.map((branch) => `refs/remotes/origin/${branch}`).filter((upstream) => upstreams.has(upstream));
+		for (const [ref, unlanded] of refs) {
+			let isLanded = false;
+			for (const upstream of fetched) {
+				if (await isPatchUpstream(options, upstream, ref, unlanded)) { isLanded = true; break; }
+			}
+			if (!isLanded) return true;
+		}
+		return false;
+	};
+
 	const inspectCleanup = async (slotInput: string): Promise<WorkspaceCleanupAssessment> => {
 		const owned = await ownedRoot();
 		const slot = validSlot(slotInput);
@@ -240,12 +279,28 @@ export const createManagedWorkspaces = ({
 			const written = new Set(metadata.written ?? []);
 			const kept = paths.map((line) => line.slice(3)).find((path) => !isRebuildable(path, written));
 			if (kept !== undefined) return assessed("preserved", ignoredLocalFile(kept));
-			const local = await git(["rev-list", "--max-count=1", "--all", "HEAD", "--not", "--remotes=origin"], options);
-			if (local.trim() !== "") return assessed("preserved", CLONE_RETENTION.localCommits);
+			const defaultBranch = repositories[metadata.repository]?.defaultBranch ?? metadata.branch;
+			if (await holdsUnlandedWork(options, [metadata.branch, defaultBranch])) return assessed("preserved", CLONE_RETENTION.localCommits);
 			return assessed("clean", CLONE_RETENTION.clean);
 		} catch (error) {
 			return assessed("preserved", couldNotVerify(error instanceof Error ? error.message : String(error)));
 		}
+	};
+
+	const dropRebuildable = async (slotInput: string): Promise<number> => {
+		const owned = await ownedRoot();
+		const slot = validSlot(slotInput);
+		const destination = inside(owned.path, join(owned.path, slot));
+		const checkout = join(destination, "checkout");
+		if ("kept" in (await storage.verifyOwnedClone(owned.path, destination, slot, repositories))) return 0;
+		const options = { cwd: checkout, source: "workers.clone-cleanup" };
+		const status = await git(["status", "--porcelain=v1", "-z", "--untracked-files=all", "--ignored=matching"], options);
+		const built = status.split("\0").filter((line) => line.startsWith("!! ")).map((line) => line.slice(3).replace(/\/$/, "")).filter(isBuildOutput);
+		if (built.length === 0) return 0;
+		const measured = await runChecked(runner, ["du", "-sk", "--", ...built], options);
+		const freed = lines(measured).reduce((sum, line) => sum + Number.parseInt(line, 10) * 1024, 0);
+		for (const path of built) await storage.remove(inside(checkout, join(checkout, path)));
+		return freed;
 	};
 
 	const stopServices = async (slotInput: string): Promise<string[]> => {
@@ -257,6 +312,7 @@ export const createManagedWorkspaces = ({
 	return {
 		prepare,
 		inspectCleanup,
+		dropRebuildable,
 		stopServices,
 		dropServiceData: (projects) => dropServiceData(runner, projects),
 		pruneSpares: async (keep) => {

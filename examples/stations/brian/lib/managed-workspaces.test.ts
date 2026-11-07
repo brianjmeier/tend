@@ -148,6 +148,62 @@ describe("inspectCleanup", () => {
 		expect(await verdict(slot)).toEqual({ status: "clean", fragment: "clean" });
 	});
 
+	const landRebased = async (branch: string, files: readonly string[]): Promise<void> => {
+		const side = await mkdtemp(join(scratch, "side-"));
+		await shell(["git", "clone", "-q", catalog.tend.origin, side], scratch);
+		await shell(["git", "checkout", "-q", "-b", branch], side);
+		await writeFile(join(side, `${branch}-moved.md`), "upstream moved on\n");
+		await shell(["git", "add", "."], side);
+		await shell(["git", "commit", "-q", "-m", "upstream moved on"], side, authored);
+		for (const file of files) {
+			await writeFile(join(side, file), `${file}\n`);
+			await shell(["git", "add", "."], side);
+			await shell(["git", "commit", "-q", "-m", file], side, authored);
+		}
+		await shell(["git", "push", "-q", "origin", branch], side);
+	};
+	const commitOn = async (checkout: string, branch: string, files: readonly string[]): Promise<void> => {
+		await shell(["git", "checkout", "-q", "-b", branch], checkout);
+		for (const file of files) {
+			await writeFile(join(checkout, file), `${file}\n`);
+			await shell(["git", "add", "."], checkout);
+			await shell(["git", "commit", "-q", "-m", file], checkout, authored);
+		}
+	};
+
+	test("local commits that landed on the PR branch rebased, under other shas, are covered and the clone is removed", async () => {
+		const { slot, checkout } = await fresh();
+		await commitOn(checkout, "rebased-pr", ["one.md", "two.md"]);
+		await landRebased("rebased-pr", ["one.md", "two.md"]);
+		expect(await verdict(slot)).toEqual({ status: "clean", fragment: "clean" });
+		await workspaces.remove(slot);
+		expect(await workspaces.list()).not.toContain(slot);
+	});
+
+	test("a local commit whose patch never landed keeps the clone, even when its siblings landed rebased", async () => {
+		const { slot, checkout } = await fresh();
+		await commitOn(checkout, "half-landed", ["landed.md", "unlanded.md"]);
+		await landRebased("half-landed", ["landed.md"]);
+		expect(await verdict(slot)).toEqual({ status: "preserved", fragment: "local commits outside origin" });
+	});
+
+	test("a kept clone drops its dependencies and build output, saying how many bytes it freed, and keeps its work", async () => {
+		const { slot, checkout } = await fresh();
+		await commitOn(checkout, "kept-pruned", ["mine.md"]);
+		await mkdir(join(checkout, "node_modules", "left-pad"), { recursive: true });
+		await writeFile(join(checkout, "node_modules", "left-pad", "index.js"), "x".repeat(64 * 1024));
+		await mkdir(join(checkout, "dist"));
+		await writeFile(join(checkout, "dist", "app.js"), "built\n");
+		await writeFile(join(checkout, ".env.local"), "SECRET=1\n");
+		const freed = await workspaces.dropRebuildable!(slot);
+		expect(freed).toBeGreaterThanOrEqual(64 * 1024);
+		expect(await stat(join(checkout, "node_modules")).catch(() => undefined)).toBeUndefined();
+		expect(await stat(join(checkout, "dist")).catch(() => undefined)).toBeUndefined();
+		expect((await stat(join(checkout, ".env.local"))).isFile()).toBe(true);
+		expect((await stat(join(checkout, "mine.md"))).isFile()).toBe(true);
+		expect(await verdict(slot)).toEqual({ status: "preserved", fragment: ".env.local is not tool output" });
+	});
+
 	test("a stash keeps the clone", async () => {
 		const { slot, checkout } = await fresh();
 		await writeFile(join(checkout, "README.md"), "stashed\n");

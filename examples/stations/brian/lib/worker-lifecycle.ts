@@ -60,6 +60,8 @@ export type CleanupFailure = { slot: string; message: string };
 
 const CLONE_KEPT = "Clone kept";
 
+export type KeptRecheck = { reclaimed: true } | { reclaimed: false; keptBecause: string; freedBytes: number };
+
 export const ENDED_GRACE_MS = 24 * 60 * 60 * 1_000;
 
 export type IdleClones = "reclaim" | "leave";
@@ -437,10 +439,22 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 		}
 	};
 
+	const recheckKept = async (tend: Handle, slot: string): Promise<KeptRecheck | undefined> => {
+		let rechecked: KeptRecheck | undefined;
+		await holding(slot, async () => {
+			const entry = (await roster.entries()).find((candidate) => candidate.slot === slot);
+			if (entry?.archived !== true || entry.cloneRetention === undefined) return;
+			await reclaimOrRetain(tend, entry);
+			const after = (await roster.entries()).find((candidate) => candidate.slot === slot)?.cloneRetention;
+			rechecked = after === undefined ? { reclaimed: true } : { reclaimed: false, keptBecause: after.reason, freedBytes: after.freedBytes ?? 0 };
+		});
+		return rechecked;
+	};
+
 	const cleanupFailures = (): CleanupFailure[] => [
 		...failures.values(),
 		...[...orphansKept].map(([slot, kept]) => ({ slot, message: `${CLONE_KEPT} · ${kept.fragment}` })),
 	];
 
-	return { remove, restore, reinstate, preparing, reconcileCleanup, cleanupFailures, discardPending };
+	return { remove, restore, reinstate, preparing, reconcileCleanup, cleanupFailures, discardPending, recheckKept };
 };

@@ -1055,7 +1055,7 @@ export const createWorkersStation = (
 			...recoveryActions<WorkerRegion, WorkerCard>(workerController, { now, pause: sleep }),
 			archive: {
 				description:
-					"Archive Workers by list. Each item names one Worker, or a folder for every Worker filed there, and reach: worker for only that row, tree for that Worker plus every sub-Worker below it, including frontline Workers in the tree. When the Lead Worker archives a tree or a folder, its running Workers are skipped and answered under skipped. The action checks each Worker, marks accepted Workers as leaving, redraws once, and clone cleanup continues in the background after restarts. Kept clones and failures appear on the board with retry.",
+					"Archive Workers by list. Each item names one Worker, or a folder for every Worker filed there, and reach: worker for only that row, tree for that Worker plus every sub-Worker below it, including frontline Workers in the tree. When the Lead Worker archives a tree or a folder, its running Workers are skipped and answered under skipped. The action checks each Worker, marks accepted Workers as leaving, redraws once, and clone cleanup continues in the background after restarts. Kept clones and failures appear on the board with retry. Archiving a Worker already archived re-checks its kept clone, for the person or its supervisor: the clone is reclaimed once its commits are on origin, rebased or not, and alreadyArchived says reclaimed or still kept and why.",
 				input: archiveInput,
 				delegable: true,
 				run: async (tend: Handle, input: InferActionInput<typeof archiveInput>, ctx: ActionProps) => archiveItems(await archiveItemsOf(input, ctx), () => false)(tend, input, ctx),

@@ -45,7 +45,7 @@ export type WorkerSummary = {
 	cancelRequestedAt?: string;
 	mail?: MailSummary;
 	archivedAt?: string;
-	cloneRetention?: { at: string; reason: string; fragment?: string };
+	cloneRetention?: { at: string; reason: string; fragment?: string; freedBytes?: number };
 	done?: { at: string; summary: string; pr: number | null; inputRevision: number | null };
 };
 
