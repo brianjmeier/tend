@@ -523,6 +523,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-368 — A release rebased onto newer main names the commits its build missed, and Upkeep reads what is installed from the build's own commit](upkeep/issues/368-a-rebased-release-names-what-its-build-missed.md) | bug | done |
 | [UPK-369 — Pantry hands a fresh database to the Worker only after its own seed (and retry) has finished](upkeep/issues/369-pantry-hands-over-a-fresh-database-after-its-seed.md) | bug | done |
 | [UPK-370 — An archived Worker's clone is reclaimed when its local commits landed under rebased shas, and a supervisor can retry a kept clone](upkeep/issues/370-kept-clones-reclaimed-when-rebased-commits-landed.md) | bug | done |
+| [UPK-371 — The "main thread was busy" warning measures only the main thread and names the call that held it longest; the archive listing is built once per revision](upkeep/issues/371-main-thread-busy-names-its-holder-and-measures-the-main-thread.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

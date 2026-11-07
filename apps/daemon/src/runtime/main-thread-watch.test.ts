@@ -105,7 +105,7 @@ describe("the main-thread watch", () => {
     cpu = 45_000
     for (let beat = 0; beat < 240; beat++) beatAfter(250)
     expect(warnings).toEqual([
-      '[tend] the main thread was busy 75% of the last 60 s. Most called: sessions.transcript from station "workers" ×40 (40 sent-turn reads, 80 skill-directory opens), boards.present ×1; outside any call: 1 carry walks.',
+      '[tend] the main thread was busy 75% of the last 60 s; no named call held it. Most called: sessions.transcript from station "workers" ×40 (40 sent-turn reads, 80 skill-directory opens), boards.present ×1; outside any call: 1 carry walks.',
     ])
     watch.stop()
   })
@@ -122,7 +122,7 @@ describe("the main-thread watch", () => {
     await watch.during("boards.present", async () => {})
     cpu = 66_000
     for (let beat = 0; beat < 240; beat++) beatAfter(250)
-    expect(warnings).toEqual(["[tend] the main thread was busy 100% of the last 60 s. Most called: boards.present ×1."])
+    expect(warnings).toEqual(["[tend] the main thread was busy 100% of the last 60 s; no named call held it. Most called: boards.present ×1."])
     watch.stop()
   })
 
@@ -152,6 +152,20 @@ describe("the main-thread watch", () => {
     expect(watch.overBudget().size).toBe(0)
     for (let beat = 0; beat < 240; beat++) beatAfter(250)
     expect(warnings).toHaveLength(1)
+    watch.stop()
+  })
+
+  test("a busy minute names the call that held the thread longest and its share of the minute, beside all named calls' share", async () => {
+    const { clock, beatAfter, hold } = fakeClock()
+    let cpu = 0
+    const warnings: string[] = []
+    const watch = watchMainThread({ clock, warn: (line) => warnings.push(line), hottestFrame: () => null, cpuMs: () => cpu })
+    for (let call = 0; call < 30; call++) await watch.during('permissions.judge from station "safety"', async () => { hold(200) })
+    for (let call = 0; call < 50; call++) await watch.during("sessions.archived", async () => { hold(12) })
+    cpu = 54_000
+    for (let beat = 0; beat < 240; beat++) beatAfter(250)
+    const busy = warnings.find((line) => line.includes("busy"))
+    expect(busy).toBe('[tend] the main thread was busy 90% of the last 60 s; permissions.judge from station "safety" held it 10% of the minute, and named calls 11% in all. Most called: sessions.archived ×50, permissions.judge from station "safety" ×30.')
     watch.stop()
   })
 })

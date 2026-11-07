@@ -14,7 +14,7 @@ export type LoadKind = "sent-turn reads" | "skill-directory opens" | "carry walk
   | "feed reads" | "bridge peeks" | `${string} listings`
 
 type Loads = Map<LoadKind, number>
-type Tally = { calls: number; readonly loads: Loads }
+type Tally = { calls: number; heldMs: number; readonly loads: Loads }
 
 const operating = new AsyncLocalStorage<Loads>()
 const outsideSinks: Loads[] = []
@@ -27,7 +27,16 @@ export const countLoad = (kind: LoadKind): void => {
 const loadsLine = (loads: Loads): string =>
   [...loads].map(([kind, count]) => `${String(count)} ${kind}`).join(", ")
 
-const tallyLine = (busy: number, tallies: ReadonlyMap<string, Tally>, outside: Loads): string => {
+const percentOf = (share: number): string => `${String(Math.round(share * 100))}%`
+
+const holderLine = (tallies: ReadonlyMap<string, Tally>, windowMs: number): string => {
+  const [top] = [...tallies].sort((left, right) => right[1].heldMs - left[1].heldMs)
+  if (top === undefined || Math.round(top[1].heldMs) < 1) return "; no named call held it"
+  const named = [...tallies.values()].reduce((sum, tally) => sum + tally.heldMs, 0)
+  return `; ${top[0]} held it ${percentOf(top[1].heldMs / windowMs)} of the minute, and named calls ${percentOf(named / windowMs)} in all`
+}
+
+const tallyLine = (busy: number, windowMs: number, tallies: ReadonlyMap<string, Tally>, outside: Loads): string => {
   const callers = [...tallies]
     .sort((left, right) => right[1].calls - left[1].calls)
     .slice(0, NAMED_CALLERS)
@@ -36,7 +45,7 @@ const tallyLine = (busy: number, tallies: ReadonlyMap<string, Tally>, outside: L
       : `${operation} ×${String(tally.calls)} (${loadsLine(tally.loads)})`)
   const most = callers.length === 0 ? " No call ran" : ` Most called: ${callers.join(", ")}`
   const rest = outside.size === 0 ? "" : `; outside any call: ${loadsLine(outside)}`
-  return `[tend] the main thread was busy ${String(Math.round(busy * 100))}% of the last ${String(TALLY_WINDOW_MS / 1_000)} s.${most}${rest}.`
+  return `[tend] the main thread was busy ${percentOf(busy)} of the last ${String(TALLY_WINDOW_MS / 1_000)} s${holderLine(tallies, windowMs)}.${most}${rest}.`
 }
 
 export type MainThreadWatch = {
@@ -79,8 +88,9 @@ export const watchMainThread = (options: {
   let windowCpu = cpuMs()
   const closeWindow = (now: number): void => {
     const cpu = cpuMs()
-    const busy = (cpu - windowCpu) / (now - windowAt)
-    if (busy > BUSY_SHARE) warn(tallyLine(busy, tallies, outside))
+    const windowMs = now - windowAt
+    const busy = (cpu - windowCpu) / windowMs
+    if (busy > BUSY_SHARE) warn(tallyLine(busy, windowMs, tallies, outside))
     if (overBudget.size > 0) warn(overBudgetLine(overBudget))
     overBudget = new Map()
     outsideSinks.splice(outsideSinks.indexOf(outside), 1)
@@ -111,7 +121,7 @@ export const watchMainThread = (options: {
   return {
     during: async (operation, work) => {
       const started = clock.now()
-      const tally = tallies.get(operation) ?? { calls: 0, loads: new Map() }
+      const tally = tallies.get(operation) ?? { calls: 0, heldMs: 0, loads: new Map() }
       tallies.set(operation, tally)
       tally.calls += 1
       let pending: ReturnType<typeof work>
@@ -119,6 +129,7 @@ export const watchMainThread = (options: {
       finally {
         const heldMs = clock.now() - started
         held.set(operation, (held.get(operation) ?? 0) + heldMs)
+        tally.heldMs += heldMs
         if (heldMs > HOLD_BUDGET_MS) overBudget.set(operation, [...overBudget.get(operation) ?? [], heldMs])
       }
       return pending

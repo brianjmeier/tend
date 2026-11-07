@@ -64,7 +64,7 @@ export const createInstallationTendClient = (options: {
   const localListeners = new Set<(snapshot: WireSnapshot) => void>()
   const view = createInstallationView({ local: { current: () => local, subscribe: listener => { localListeners.add(listener); return () => localListeners.delete(listener) } } })
   const sources = new Map<string, Source>()
-  const archives = createInstallationArchiveCache()
+  const archives = createInstallationArchiveCache(() => {})
   const listeners = new Set<() => void>()
   const tasks = new Set<Promise<unknown>>()
   let stopped = false

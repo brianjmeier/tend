@@ -11,6 +11,7 @@ import { startOwnedSubprocess } from "../runtime/disposable-subprocess"
 import { createTraceCapture } from "../runtime/trace-capture"
 import { realClock, realTimers } from "../runtime/timers"
 import { NO_CPU_SAMPLE, sampleMainThread } from "../runtime/cpu-sample"
+import { mainThreadCpuMs } from "../runtime/main-thread-cpu"
 import { watchMainThread } from "../runtime/main-thread-watch"
 import { schedulerRetryBackoff } from "../runtime/backoff-schedules"
 import { SHUTDOWN_GRACE_MS } from "../runtime/shutdown-budget"
@@ -432,10 +433,7 @@ const boot = bootDaemonWithRollback({
       clock: { now: () => performance.now(), ...realTimers },
       warn: (line) => daemonLog.warn(line),
       hottestFrame: process.env.TEND_SAMPLE_MAIN_THREAD === "1" ? sampleMainThread() : NO_CPU_SAMPLE,
-      cpuMs: () => {
-        const used = process.cpuUsage()
-        return (used.user + used.system) / 1_000
-      },
+      cpuMs: mainThreadCpuMs(process),
     })
     runtime.own(() => mainThread.stop(), "services")
     const grantStore = await openSessionGrantStore({ id: () => crypto.randomUUID(), path: join(stateDirectory, "session-grants.json") })

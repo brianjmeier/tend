@@ -62,23 +62,35 @@ export type InstallationArchiveOwner = { readonly machineId: string; readonly id
 
 /** An unavailable source has supplied no replacement for its last claims.
  * Only a successful complete read or explicit source retirement changes them. */
-export const createInstallationArchiveCache = () => {
-  const sources = new Map<string, readonly unknown[]>()
+export const createInstallationArchiveCache = (onClaimsBuilt: () => void) => {
+  const sources = new Map<string, { readonly observed: readonly unknown[]; readonly sessions: readonly unknown[] }>()
   let issued = 0
   let published = 0
+  let built: ReturnType<typeof collectInstallationArchiveClaims> | null = null
   const beginRefresh = () => ++issued
-  const claims = () => collectInstallationArchiveClaims([...sources].sort(([left], [right]) => left === "local" ? -1 : right === "local" ? 1 : left.localeCompare(right)).map(([machineId, sessions]) => ({ machineId, sessions })))
+  const claims = () => {
+    if (built === null) {
+      onClaimsBuilt()
+      built = collectInstallationArchiveClaims([...sources].sort(([left], [right]) => left === "local" ? -1 : right === "local" ? 1 : left.localeCompare(right)).map(([machineId, { sessions }]) => ({ machineId, sessions })))
+    }
+    return { sessions: [...built.sessions], owners: built.owners }
+  }
+  const forget = (machineId: string) => { if (sources.delete(machineId)) built = null }
   return {
     beginRefresh,
     refresh: (observed: readonly { readonly machineId: string; readonly sessions?: readonly unknown[] }[], request = beginRefresh()) => {
       if (request < published) return claims()
       published = request
       const active = new Set(observed.map(source => source.machineId))
-      for (const id of sources.keys()) if (!active.has(id)) sources.delete(id)
-      for (const source of observed) if (source.sessions !== undefined) sources.set(source.machineId, [...source.sessions])
+      for (const id of [...sources.keys()]) if (!active.has(id)) forget(id)
+      for (const { machineId, sessions } of observed) {
+        if (sessions === undefined || sources.get(machineId)?.observed === sessions) continue
+        sources.set(machineId, { observed: sessions, sessions: [...sessions] })
+        built = null
+      }
       return claims()
     },
-    forgetMachine: (machineId: string) => { published = beginRefresh(); sources.delete(machineId); return claims() },
+    forgetMachine: (machineId: string) => { published = beginRefresh(); forget(machineId); return claims() },
   }
 }
 

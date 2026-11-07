@@ -320,7 +320,7 @@ export const createRemoteProcedureRouter = (options: {
   resolveProcedure(name: string): Procedure | undefined
 } => {
   const archivedOwners = new Map<string, readonly InstallationArchiveOwner[]>()
-  const archives = createInstallationArchiveCache()
+  const archives = createInstallationArchiveCache(() => { countLoad("archive listings") })
   const report = reporterOf(options.report)
   const discoveryStates = new Map<string, StateReport>()
   const discoveryState = (machineId: string): StateReport => {

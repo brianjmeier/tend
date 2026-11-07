@@ -168,7 +168,7 @@ test("archived claims share deterministic representatives and refuse live/archiv
 })
 
 test("archive cache retains known offline claims, accepts exact empty refresh, and forgets retired sources", () => {
-  const archives = createInstallationArchiveCache()
+  const archives = createInstallationArchiveCache(() => {})
   const row = { id: "same", stationId: "old", displayName: "Archived" }
   archives.refresh([{ machineId: "local", sessions: [row] }, { machineId: "peer", sessions: [] }])
   expect(archives.refresh([{ machineId: "local" }, { machineId: "peer", sessions: [] }]).owners.get("same")).toHaveLength(1)
@@ -180,7 +180,7 @@ test("archive cache retains known offline claims, accepts exact empty refresh, a
 })
 
 test("archive request order fences older complete replies and replies from retired sources", () => {
-  const archives = createInstallationArchiveCache()
+  const archives = createInstallationArchiveCache(() => {})
   const older = archives.beginRefresh(), newer = archives.beginRefresh()
   const row = { id: "same", stationId: "old", displayName: "Archived" }
   archives.refresh([{ machineId: "peer", sessions: [row] }], newer)
