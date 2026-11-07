@@ -160,10 +160,10 @@ describe("the map Workers draws on the board", () => {
 	test("a shape where Workers left it follows the map's layout; one the person moved stays where they put it", () => {
 		const drawing = drawingOf(VIEW, "t", "u", null);
 		const first = boardOpsOf(drawing, {}, {}, new Map());
-		const at = (d: ReturnType<typeof drawingOf>, id: string) => d.shapes.find((shape) => shape.id === id) as { x: number; y: number };
+		const at = (d: ReturnType<typeof drawingOf>, id: string) => d.shapes.find((shape) => shape.id === id) as unknown as { x: number; y: number };
 		// The map's layout moves two shapes down; the person had dragged one of them away.
 		const lower = new Set(["om-code-store.find", "om-box-links.follow"]);
-		const relaid = { ...drawing, shapes: drawing.shapes.map((shape) => (lower.has(shape.id) ? { ...shape, y: (shape as { y: number }).y + 50 } : shape)) } as ReturnType<typeof drawingOf>;
+		const relaid = { ...drawing, shapes: drawing.shapes.map((shape) => (lower.has(shape.id) ? { ...shape, y: (shape as unknown as { y: number }).y + 50 } : shape)) } as ReturnType<typeof drawingOf>;
 		const next = boardOpsOf(relaid, first.drawn, first.placed, boardOf(drawing, { "om-box-links.follow": { x: 900, y: 900 } }));
 		expect(next.ops).toEqual([{ op: "set", id: "om-code-store.find", fields: expect.objectContaining({ x: at(relaid, "om-code-store.find").x, y: at(relaid, "om-code-store.find").y }) }]);
 		expect(next.placed["om-box-links.follow"]).toEqual(first.placed["om-box-links.follow"]);
