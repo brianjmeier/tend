@@ -98,7 +98,7 @@ export type TendFixtureOptions = {
   readonly filesFrom?: Map<string, string>
   readonly reviewConnections?: ReadonlyMap<number, ReviewConnectionFixture>
   readonly cheap?: CheapModel
-  readonly workers?: readonly { readonly sessionId: string; readonly slot: string; readonly branch: string }[]
+  readonly workers?: readonly { readonly sessionId: string; readonly slot: string; readonly branch: string; readonly ahead: number }[]
 }
 
 const NO_CHEAP_MODEL: CheapModel = { ask: async () => ({ trouble: "no cheap model in this test" }) }
@@ -522,12 +522,15 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
   const workerEntries = new Map<string, RosterEntry>()
   const workerLives = new Map<string, WorkerLife>()
   const onBranch = (sessionId: string, slot: string, branch: string) => { workerEntries.set(sessionId, { slot, role: "frontline", origin: { kind: "user" }, supervisor: null, root: slot, goal: `work on ${branch}`, sessionId, named: { revision: 1, items: 1, at: "2026-10-30T12:00:00.000Z", title: slot }, workspace: { mode: "isolated", cwd: `/clones/${slot}`, repository: "monorepo", branch } }) }
-  for (const worker of options.workers ?? []) onBranch(worker.sessionId, worker.slot, worker.branch)
   const told: Told[] = []
   let tellRefusal: string | null = null
   const keeperWakes: { project: string; body: string }[] = []
   const unpushedIn = new Map<string, number>()
   const gitCalls: { argv: readonly string[]; cwd: string }[] = []
+  for (const worker of options.workers ?? []) {
+    onBranch(worker.sessionId, worker.slot, worker.branch)
+    unpushedIn.set(`/clones/${worker.slot}\0${worker.branch}`, worker.ahead)
+  }
   const leases = leaseIoOf({
     station: "fixers",
     environment: leaseEnvironment,

@@ -365,7 +365,7 @@ describe("each merge-rule move leaves a note on the PR", () => {
 	const YAK = { kind: "session", id: "sess-yak" } as const;
 	const OTHER = { kind: "session", id: "sess-gone" } as const;
 	const standingWithYak = async (world: World): Promise<Tend> => {
-		const tend = await tendOf(world, { workers: [{ sessionId: "sess-yak", slot: "sage-yak", branch: "brian/elsewhere" }] });
+		const tend = await tendOf(world, { workers: [{ sessionId: "sess-yak", slot: "sage-yak", branch: "brian/elsewhere", ahead: 1 }] });
 		stands.push(tend);
 		tend.writeBody(4101, BODY);
 		await tend.tick();

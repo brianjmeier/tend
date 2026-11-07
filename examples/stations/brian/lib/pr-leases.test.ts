@@ -19,8 +19,8 @@ const held = (holder: LeaseBook["leases"][number]["holder"], over: Partial<Lease
 const holderOf = (book: LeaseBook, number = 4058) => book.leases.find((lease) => lease.pr === number)?.holder;
 
 describe("who holds a PR's lease", () => {
-	test("a Worker on the draft's branch holds it", () => {
-		const { book } = reconcileLeases(facts({ alive: [PUFFIN], onBranches: [{ session: PUFFIN, branch: "brian/the-6234" }] }));
+	test("a Worker with commits for the draft's branch holds it", () => {
+		const { book } = reconcileLeases(facts({ alive: [PUFFIN], onBranches: [{ session: PUFFIN, branch: "brian/the-6234" }], checkouts: [{ sessionId: PUFFIN.id, branch: "brian/the-6234", ahead: 1, behind: 0 }] }));
 		expect(holderOf(book)).toEqual(PUFFIN);
 	});
 
@@ -63,6 +63,37 @@ describe("who holds a PR's lease", () => {
 	test("a merged or closed PR's lease ends", () => {
 		const { book } = reconcileLeases(facts({ book: held(PUFFIN), alive: [PUFFIN], prs: [] }));
 		expect(book.leases).toEqual([]);
+	});
+});
+
+describe("a Worker on a PR's branch takes the lease only with commits to push", () => {
+	const DEBATER = { kind: "session", id: "sess-debater", name: "quiet-heron" } as const;
+	const FIXER = { kind: "session", id: "sess-fixer", name: "dusky-zorilla" } as const;
+	const gap = (session: typeof PUFFIN | typeof DEBATER, ahead: number | null) => ({ sessionId: session.id, branch: "brian/the-6234", ahead, behind: 0 });
+	const on = (...sessions: (typeof PUFFIN | typeof DEBATER)[]) => ({ alive: sessions, onBranches: sessions.map((session) => ({ session, branch: "brian/the-6234" })) });
+
+	test("a Worker with nothing to push, or an unknown count, leaves a free lease free and a station's lease with the station", () => {
+		for (const ahead of [0, null]) {
+			expect(holderOf(reconcileLeases(facts({ ...on(DEBATER), checkouts: [gap(DEBATER, ahead)] })).book)).toBeNull();
+			expect(holderOf(reconcileLeases(facts({ ...on(DEBATER), book: held(PRS), checkouts: [gap(DEBATER, ahead)] })).book)).toEqual(PRS);
+		}
+		expect(holderOf(reconcileLeases(facts({ ...on(DEBATER) })).book)).toBeNull();
+	});
+
+	test("a Worker with 2 commits for its branch takes the lease", () => {
+		expect(holderOf(reconcileLeases(facts({ ...on(PUFFIN), checkouts: [gap(PUFFIN, 2)] })).book)).toEqual(PUFFIN);
+		expect(holderOf(reconcileLeases(facts({ ...on(PUFFIN), book: held(PRS), checkouts: [gap(PUFFIN, 2)] })).book)).toEqual(PUFFIN);
+	});
+
+	test("a reader on the branch does not displace a fixer asking for the lease", () => {
+		const asked = reconcileLeases(facts({ ...on(DEBATER), alive: [DEBATER, FIXER], book: held(null), asked: [4058], checkouts: [gap(DEBATER, 0)] }));
+		expect(holderOf(asked.book)).toBeNull();
+		const granted = { ...asked.book, leases: asked.book.leases.map((lease) => ({ ...lease, holder: FIXER })) };
+		expect(holderOf(reconcileLeases(facts({ ...on(DEBATER), alive: [DEBATER, FIXER], book: granted, checkouts: [gap(DEBATER, 0)] })).book)).toEqual(FIXER);
+	});
+
+	test("a Worker holding the lease keeps it once it has nothing left to push", () => {
+		expect(holderOf(reconcileLeases(facts({ ...on(PUFFIN), book: held(PUFFIN), checkouts: [gap(PUFFIN, 0)] })).book)).toEqual(PUFFIN);
 	});
 });
 
@@ -109,7 +140,7 @@ describe("a session that let its lease go", () => {
 	});
 
 	test("does not keep another session on the branch, which never let it go, from holding it", () => {
-		const { book } = reconcileLeases(facts({ ...onBranch(PUFFIN, MINK), now: LATER, book: released(null) }));
+		const { book } = reconcileLeases(facts({ ...onBranch(PUFFIN, MINK), checkouts: [{ sessionId: MINK.id, branch: "brian/the-6234", ahead: 1, behind: 0 }], now: LATER, book: released(null) }));
 		expect(holderOf(book)).toEqual(MINK);
 	});
 });
@@ -208,7 +239,7 @@ describe("a lease follows its holder's lifecycle", () => {
 	});
 
 	test("a station-held lease a session asks for goes to the asker rather than a Worker on its branch", () => {
-		expect(holderOf(reconcileLeases(facts({ book: held(PRS), alive: [PUFFIN], onBranches: [{ session: PUFFIN, branch: "brian/the-6234" }], asked: [4058] })).book)).toBeNull();
+		expect(holderOf(reconcileLeases(facts({ book: held(PRS), alive: [PUFFIN], onBranches: [{ session: PUFFIN, branch: "brian/the-6234" }], checkouts: [{ sessionId: PUFFIN.id, branch: "brian/the-6234", ahead: 1, behind: 0 }], asked: [4058] })).book)).toBeNull();
 	});
 
 	test("a lease its idle or archived holder gives up goes free for a session asking for it", () => {

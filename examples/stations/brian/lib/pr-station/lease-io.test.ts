@@ -35,25 +35,25 @@ const judged = (life: WorkerLife) => {
 describe("how long a resting holder stands", () => {
 	test("a conversation Tend parked between turns is idle past the grace, not exited", async () => {
 		const { leases, wait } = judged({ alive: false, conversation: { status: "exited", turnEnd: { kind: "ended" } } });
-		await leases.sessions();
+		await leases.sessions([]);
 		wait(EXITED_GRACE_MS + 60_000);
-		const lives = await leases.sessions();
+		const lives = await leases.sessions([]);
 		expect(lives.exited).toEqual([]);
 		expect(lives.idle.map((idle) => idle.session.id)).toEqual([HERON]);
 	});
 
 	test("a conversation whose program exited is exited once the grace has passed", async () => {
 		const { leases, wait } = judged({ alive: false, conversation: { status: "exited", turnEnd: { kind: "exited", code: 0 } } });
-		await leases.sessions();
+		await leases.sessions([]);
 		wait(EXITED_GRACE_MS + 60_000);
-		expect((await leases.sessions()).exited.map((holder) => holder.session.id)).toEqual([HERON]);
+		expect((await leases.sessions([])).exited.map((holder) => holder.session.id)).toEqual([HERON]);
 	});
 
 	test("a failed conversation is exited once the grace has passed", async () => {
 		const { leases, wait } = judged({ alive: false, conversation: { status: "failed" } });
-		await leases.sessions();
+		await leases.sessions([]);
 		wait(EXITED_GRACE_MS + 60_000);
-		expect((await leases.sessions()).exited.map((holder) => holder.session.id)).toEqual([HERON]);
+		expect((await leases.sessions([])).exited.map((holder) => holder.session.id)).toEqual([HERON]);
 	});
 });
 
@@ -79,7 +79,7 @@ describe("whose state decides a holder's lease", () => {
 
 	test("a holder absent from every roster that Tend answers gone is archived", async () => {
 		const leases = leasesOver(bookHeldBy({ id: "sess-2a786581-a62f", name: "bf6f1418" }), [], () => null);
-		const lives = await leases.sessions();
+		const lives = await leases.sessions([]);
 		expect(lives.archived).toEqual([{ session: { kind: "session", id: "sess-2a786581-a62f", name: "bf6f1418" }, supervisor: null }]);
 		expect(lives.alive).toEqual([]);
 	});
@@ -88,12 +88,12 @@ describe("whose state decides a holder's lease", () => {
 		const supervised: RosterEntry = { ...PLANNER, role: "background", supervisor: "sess-egret" };
 		const egret: RosterEntry = { slot: "gilded-egret", role: "frontline", origin: { kind: "user" }, supervisor: null, root: "gilded-egret", goal: "consolidate pack 2", sessionId: "sess-egret" };
 		const leases = leasesOver(bookHeldBy({ id: HERON, name: "humble-heron" }), [supervised, egret], (sessionId) => (sessionId === HERON ? null : { alive: true, conversation: { status: "running" } }));
-		expect((await leases.sessions()).archived).toEqual([{ session: { kind: "session", id: HERON, name: "humble-heron" }, supervisor: { kind: "session", id: "sess-egret", name: "gilded-egret" } }]);
+		expect((await leases.sessions([])).archived).toEqual([{ session: { kind: "session", id: HERON, name: "humble-heron" }, supervisor: { kind: "session", id: "sess-egret", name: "gilded-egret" } }]);
 	});
 
 	test("a holder recorded by its Worker id resolves to its session", async () => {
 		const leases = leasesOver(bookHeldBy({ id: "humble-heron", name: "humble-heron" }), [PLANNER], () => ({ alive: true, conversation: { status: "running" } }));
-		const lives = await leases.sessions();
+		const lives = await leases.sessions([]);
 		expect((await leases.book()).leases[0]!.holder).toEqual({ kind: "session", id: HERON, name: "humble-heron" });
 		expect(lives.alive.map((holder) => holder.id)).toEqual([HERON]);
 		expect(lives.archived).toEqual([]);
@@ -101,7 +101,7 @@ describe("whose state decides a holder's lease", () => {
 
 	test("a running holder outside every roster keeps standing", async () => {
 		const leases = leasesOver(bookHeldBy({ id: HERON, name: "humble-heron" }), [], () => ({ alive: true, conversation: { status: "running" } }));
-		const lives = await leases.sessions();
+		const lives = await leases.sessions([]);
 		expect(lives.archived).toEqual([]);
 		expect(lives.alive.map((holder) => holder.id)).toEqual([HERON]);
 	});
@@ -292,7 +292,7 @@ describe("the sessions a lease may be given to", () => {
 			git: async () => ({ exitCode: 0, stdout: "0\n" }),
 			warn: () => {},
 		});
-		return (await leases.sessions()).candidates;
+		return (await leases.sessions([])).candidates;
 	};
 
 	test("a Worker is named by its callsign and carries its refs and supervisor; one without a callsign or title is left out", async () => {

@@ -12,7 +12,7 @@ afterEach(() => {
 	for (const tend of stands.splice(0)) tend.dispose();
 });
 const standing = async (world: World): Promise<Tend> => {
-	const tend = await tendOf(world, { workers: [{ sessionId: PUFFIN, slot: "windy-puffin", branch: BRANCH }] });
+	const tend = await tendOf(world, { workers: [{ sessionId: PUFFIN, slot: "windy-puffin", branch: BRANCH, ahead: 1 }] });
 	stands.push(tend);
 	return tend;
 };

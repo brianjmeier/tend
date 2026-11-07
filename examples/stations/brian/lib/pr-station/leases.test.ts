@@ -14,7 +14,7 @@ afterEach(() => {
 	for (const tend of stands.splice(0)) tend.dispose();
 });
 const standing = async (world: World): Promise<Tend> => {
-	const tend = await tendOf(world, { workers: [{ sessionId: PUFFIN, slot: "windy-puffin", branch: BRANCH }] });
+	const tend = await tendOf(world, { workers: [{ sessionId: PUFFIN, slot: "windy-puffin", branch: BRANCH, ahead: 1 }] });
 	stands.push(tend);
 	return tend;
 };
@@ -199,7 +199,7 @@ describe("moving a lease", () => {
 	});
 
 	test("a session asking for a lease whose holder hands the PR to Pull Requests gets it, and both hear", async () => {
-		const tend = await tendOf({ prs: [ejected({ dequeuedReason: undefined, isDraft: true })] }, { workers: [{ sessionId: PUFFIN, slot: "windy-puffin", branch: BRANCH }, { sessionId: "sess-mink", slot: "sess-mink", branch: "brian/the-6240" }] });
+		const tend = await tendOf({ prs: [ejected({ dequeuedReason: undefined, isDraft: true })] }, { workers: [{ sessionId: PUFFIN, slot: "windy-puffin", branch: BRANCH, ahead: 1 }, { sessionId: "sess-mink", slot: "sess-mink", branch: "brian/the-6240", ahead: 0 }] });
 		stands.push(tend);
 		await tend.tick();
 		await tend.press.askLease(4058, "sess-mink", "I answer a review thread on #4058.");
@@ -265,14 +265,15 @@ describe("moving a lease", () => {
 		const MINK_HOLDER = { kind: "session", id: MINK, name: "quiet-mink" } as const;
 		const waiting = async (over: Partial<WorldPull> = {}): Promise<Tend> => {
 			const tend = await tendOf({ prs: [ejected({ dequeuedReason: undefined, isDraft: true, ...over })] }, { workers: [
-				{ sessionId: PUFFIN, slot: "windy-puffin", branch: BRANCH },
-				{ sessionId: MINK, slot: "quiet-mink", branch: "brian/the-6240" },
-				{ sessionId: OTTER, slot: "brave-otter", branch: "brian/the-6241" },
-				{ sessionId: LEAD, slot: "steady-lead", branch: "brian/lead" },
+				{ sessionId: PUFFIN, slot: "windy-puffin", branch: BRANCH, ahead: 1 },
+				{ sessionId: MINK, slot: "quiet-mink", branch: "brian/the-6240", ahead: 0 },
+				{ sessionId: OTTER, slot: "brave-otter", branch: "brian/the-6241", ahead: 0 },
+				{ sessionId: LEAD, slot: "steady-lead", branch: "brian/lead", ahead: 0 },
 			] });
 			stands.push(tend);
 			await tend.tick();
 			expect(await holder(tend)).toEqual({ kind: "session", id: PUFFIN, name: "windy-puffin" });
+			tend.leases.unpushed(PUFFIN, BRANCH, 0);
 			return tend;
 		};
 		const toMink = (tend: Tend) => tend.leases.told().filter((each) => each.to === MINK && each.body.includes("#4058's lease is yours"));
@@ -369,10 +370,10 @@ describe("moving a lease", () => {
 		const PRS = { kind: "station", id: "fixers" } as const;
 		const keptForPrs = async (): Promise<Tend> => {
 			const tend = await tendOf({ prs: [ejected({ dequeuedReason: undefined, isDraft: false })] }, { workers: [
-				{ sessionId: PUFFIN, slot: "windy-puffin", branch: BRANCH },
-				{ sessionId: MINK, slot: "quiet-mink", branch: "brian/the-6240" },
-				{ sessionId: OTTER, slot: "brave-otter", branch: "brian/the-6241" },
-				{ sessionId: LEAD, slot: "steady-lead", branch: "brian/lead" },
+				{ sessionId: PUFFIN, slot: "windy-puffin", branch: BRANCH, ahead: 1 },
+				{ sessionId: MINK, slot: "quiet-mink", branch: "brian/the-6240", ahead: 0 },
+				{ sessionId: OTTER, slot: "brave-otter", branch: "brian/the-6241", ahead: 0 },
+				{ sessionId: LEAD, slot: "steady-lead", branch: "brian/lead", ahead: 0 },
 			] });
 			stands.push(tend);
 			await tend.tick();
@@ -515,7 +516,7 @@ describe("a lease held by the PR's own settled session", () => {
 	const STATION = { kind: "station", id: "fixers" } as const;
 	const holderOf = async (tend: Tend) => (await tend.leases.book()).leases[0]?.holder ?? null;
 	const reviewed = async (): Promise<Tend> => {
-		const tend = await tendOf({ switches: { fixing: "on" }, prs: [{ number: 4054, author: ME, ci: "green", branch: BRANCH, reviewBot: "reviewedHead" }] }, { workers: [{ sessionId: ROSY, slot: "rosy-moose", branch: BRANCH }] });
+		const tend = await tendOf({ switches: { fixing: "on" }, prs: [{ number: 4054, author: ME, ci: "green", branch: BRANCH, reviewBot: "reviewedHead" }] }, { workers: [{ sessionId: ROSY, slot: "rosy-moose", branch: BRANCH, ahead: 1 }] });
 		stands.push(tend);
 		await tend.tick();
 		expect(await holderOf(tend)).toEqual({ kind: "session", id: ROSY, name: "rosy-moose" });
@@ -603,6 +604,29 @@ describe("Push's refusals", () => {
 	});
 });
 
+describe("a Worker on a PR's branch", () => {
+	const holder = async (tend: Tend) => (await tend.leases.book()).leases.find((lease) => lease.pr === 4058)?.holder ?? null;
+	const onDraft = async (ahead: number): Promise<Tend> => {
+		const tend = await tendOf({ prs: [ejected({ dequeuedReason: undefined, isDraft: true })] }, { workers: [{ sessionId: PUFFIN, slot: "windy-puffin", branch: BRANCH, ahead }] });
+		stands.push(tend);
+		await tend.tick();
+		return tend;
+	};
+
+	test("with nothing to push only reads it, and never takes its lease", async () => {
+		const tend = await onDraft(0);
+		await tend.tick();
+		expect(await holder(tend)).toBeNull();
+	});
+
+	test("takes its lease once its checkout has commits the PR lacks", async () => {
+		const tend = await onDraft(0);
+		tend.leases.unpushed(PUFFIN, BRANCH, 2);
+		await tend.tick();
+		expect(await holder(tend)).toEqual({ kind: "session", id: PUFFIN, name: "windy-puffin" });
+	});
+});
+
 describe("a lease whose holding Worker has stopped", () => {
 	const MINK = "sess-mink";
 	const holder = async (tend: Tend) => (await tend.leases.book()).leases.find((lease) => lease.pr === 4058)?.holder ?? null;
@@ -610,6 +634,7 @@ describe("a lease whose holding Worker has stopped", () => {
 		const tend = await standing({ prs: [ejected({ dequeuedReason: undefined, ...over })] });
 		await tend.tick();
 		expect(await holder(tend)).toEqual({ kind: "session", id: PUFFIN, name: "windy-puffin" });
+		tend.leases.unpushed(PUFFIN, BRANCH, 0);
 		return tend;
 	};
 
@@ -684,6 +709,7 @@ describe("a lease whose holding Worker has stopped", () => {
 		await tend.tick();
 		expect(await holder(tend)).toBeNull();
 		tend.leases.worker(MINK, "calm-mink", BRANCH);
+		tend.leases.unpushed(MINK, BRANCH, 2);
 		await tend.tick();
 		expect(await holder(tend)).toEqual({ kind: "session", id: MINK, name: "calm-mink" });
 	});
@@ -695,7 +721,7 @@ describe("a stopped Worker with unpushed work on its branch", () => {
 	const holder = async (tend: Tend) => (await tend.leases.book()).leases.find((lease) => lease.pr === 4058)?.holder ?? null;
 	const failing = (): WorldPull => ({ number: 4058, author: ME, ci: "failing", failingChecks: ["unit"], branch: BRANCH, remembered: { selfReviewedAtHead: true } });
 	const stopped = async (ahead: number, supervised: boolean): Promise<Tend> => {
-		const tend = await tendOf({ switches: { fixing: "on" }, prs: [failing()] }, { workers: [{ sessionId: PUFFIN, slot: "windy-puffin", branch: BRANCH }, { sessionId: LEAD, slot: "steady-lead", branch: "brian/lead" }] });
+		const tend = await tendOf({ switches: { fixing: "on" }, prs: [failing()] }, { workers: [{ sessionId: PUFFIN, slot: "windy-puffin", branch: BRANCH, ahead: 1 }, { sessionId: LEAD, slot: "steady-lead", branch: "brian/lead", ahead: 0 }] });
 		stands.push(tend);
 		await tend.tick();
 		expect(await holder(tend)).toEqual(PUFFIN_HOLDER);
@@ -767,10 +793,11 @@ describe("a lease follows the Worker that holds it", () => {
 	const PRS = { kind: "station", id: "fixers" } as const;
 	const holder = async (tend: Tend, pr = 4058) => (await tend.leases.book()).leases.find((lease) => lease.pr === pr)?.holder ?? null;
 	const held = async (over: Partial<WorldPull> = {}): Promise<Tend> => {
-		const tend = await tendOf({ prs: [ejected({ dequeuedReason: undefined, ...over })] }, { workers: [{ sessionId: PUFFIN, slot: "windy-puffin", branch: BRANCH }, { sessionId: LEAD, slot: "steady-lead", branch: "brian/lead" }] });
+		const tend = await tendOf({ prs: [ejected({ dequeuedReason: undefined, ...over })] }, { workers: [{ sessionId: PUFFIN, slot: "windy-puffin", branch: BRANCH, ahead: 1 }, { sessionId: LEAD, slot: "steady-lead", branch: "brian/lead", ahead: 0 }] });
 		stands.push(tend);
 		await tend.tick();
 		expect(await holder(tend)).toEqual({ kind: "session", id: PUFFIN, name: "windy-puffin" });
+		tend.leases.unpushed(PUFFIN, BRANCH, 0);
 		return tend;
 	};
 

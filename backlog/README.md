@@ -524,6 +524,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-369 — Pantry hands a fresh database to the Worker only after its own seed (and retry) has finished](upkeep/issues/369-pantry-hands-over-a-fresh-database-after-its-seed.md) | bug | done |
 | [UPK-370 — An archived Worker's clone is reclaimed when its local commits landed under rebased shas, and a supervisor can retry a kept clone](upkeep/issues/370-kept-clones-reclaimed-when-rebased-commits-landed.md) | bug | done |
 | [UPK-371 — The "main thread was busy" warning measures only the main thread and names the call that held it longest; the archive listing is built once per revision](upkeep/issues/371-main-thread-busy-names-its-holder-and-measures-the-main-thread.md) | bug | done |
+| [UPK-372 — A Worker on a PR's branch takes its lease only once it has commits to push](upkeep/issues/372-a-worker-takes-a-pr-lease-only-with-commits-to-push.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

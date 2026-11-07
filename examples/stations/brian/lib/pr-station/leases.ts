@@ -19,13 +19,15 @@ export type LeaseIo = {
 	wakeKeeper: (project: string, body: string, requestId: string, standing: string | null) => Promise<string>;
 	feed: (project: string, entries: readonly FeedEntry[]) => Promise<void>;
 	feedOf: (project: string) => Promise<FeedEntry[]>;
-	sessions: () => Promise<LeaseSessions>;
+	sessions: (heads: readonly BranchHead[]) => Promise<LeaseSessions>;
 	pushes: () => Promise<PushRecord[]>;
 	tell: (told: Told) => Promise<void>;
 	actingAs: <T>(actor: Actor, run: () => Promise<T>) => Promise<T>;
 	actor: () => Actor | null;
 	filed: (pattern: string) => Promise<boolean>;
 };
+
+export type BranchHead = { branch: string; head: string };
 
 export class LeaseRefusal extends Refusal {}
 export class LeaseHeld extends LeaseRefusal {
@@ -134,7 +136,7 @@ const liftedWords = (pr: number, gate: Gate, station: string) => `The ${gate.nam
 
 export const reconcileOn = async (io: Io, unguarded: Unguarded, prs: readonly LeasedPr[]): Promise<{ book: LeaseBook; lives: LeaseSessions }> => {
 	const { leases } = io;
-	const [sessions, pushes, keepers] = await Promise.all([leases.sessions(), leases.pushes(), leases.keepers()]);
+	const [sessions, pushes, keepers] = await Promise.all([leases.sessions(prs), leases.pushes(), leases.keepers()]);
 	const now = iso(io.now());
 	const { book, fed, told, forBrian, forLead } = await leases.mutate((current) => {
 		const asked = prs.flatMap((pr) => (firstAskOf(keepers, pr.number, sessions.alive, holderIdsOf(leaseOf(current, pr.number)?.holder ?? null)) === null ? [] : [pr.number]));
@@ -252,7 +254,7 @@ export const leaseActions = (io: Io, isDraftOf: (pr: number) => boolean) => {
 	};
 	const station: Holder = { kind: "station", id: leases.station };
 	const passedOn = async (pr: number, moves: (book: LeaseBook) => boolean, otherwise: Holder | null, releasedBy: string | null) => {
-		const { alive } = await leases.sessions();
+		const { alive } = await leases.sessions([]);
 		const now = at();
 		const passed = await leases.settle((book, keepers) => {
 			if (!moves(book)) return { book, keepers, result: { moved: false, next: null, first: null, keeper: null, lease: null } };
@@ -283,7 +285,7 @@ export const leaseActions = (io: Io, isDraftOf: (pr: number) => boolean) => {
 			return { book: withDelegated(book, pr, verbs), result: { pr, delegated: [...verbs] } };
 		}),
 		release: async (pr: number, sessionId: string, asLead: boolean) => {
-			const lives = await leases.sessions();
+			const lives = await leases.sessions([]);
 			const supervisorOf = (holder: Holder | null) => [...lives.exited, ...lives.idle, ...lives.archived].find((each) => isHeldBy(holder, each.session.id))?.supervisor ?? null;
 			const supervising = (holder: Holder | null) => {
 				const supervisor = supervisorOf(holder);
@@ -343,7 +345,7 @@ export const leaseActions = (io: Io, isDraftOf: (pr: number) => boolean) => {
 			return { pr, state: "asked", holder: holderName(asked.holder) };
 		},
 		decide: async (pr: number, actor: Actor, decision: Decision) => {
-			const { alive } = await leases.sessions();
+			const { alive } = await leases.sessions([]);
 			const now = at();
 			type Decided = { kind: "settled"; lease: Lease } | { kind: "decided"; settled: Settled; project: string };
 			const decided = await leases.settle((book, keepers): { book: LeaseBook; keepers: KeeperBook; result: Decided } => {
@@ -384,7 +386,7 @@ export const leaseActions = (io: Io, isDraftOf: (pr: number) => boolean) => {
 		},
 		reassign: async (pr: number, actor: Actor, to: string) => {
 			if (actor.kind !== "brian") throw new Error(`Only Brian, or a lead acting on his word, reassigns #${pr}'s lease. Ask for it with actions.${leases.station}.askLease({ pr: ${pr}, why }).`);
-			const { alive } = await leases.sessions();
+			const { alive } = await leases.sessions([]);
 			const next: Holder | undefined = to === leases.station ? station : alive.find((session) => session.id === to);
 			if (next === undefined) throw new Error(`${to} is not a session standing now: name one that is, or "${leases.station}" for this station.`);
 			const now = at();
@@ -400,7 +402,7 @@ export const leaseActions = (io: Io, isDraftOf: (pr: number) => boolean) => {
 			return { pr, holder: holderName(next), was: was.holder === null ? FREE_WORDS : holderName(was.holder) };
 		},
 		read: async (pr: number | null) => {
-			const [book, lives] = await Promise.all([leases.book(), leases.sessions()]);
+			const [book, lives] = await Promise.all([leases.book(), leases.sessions([])]);
 			const states = leaseStatesOf(book, lives);
 			const shown = book.leases.filter((lease) => pr === null || lease.pr === pr);
 			const projects = [...new Set(shown.map((lease) => lease.project))];

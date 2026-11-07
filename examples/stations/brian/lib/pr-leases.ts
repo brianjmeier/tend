@@ -121,7 +121,7 @@ const HOLDER_ROWS: readonly HolderRow[] = [
 	{ name: "woken and still resting", holds: (f) => f.idle !== null && f.isUnanswered, holder: (f) => f.station },
 	{ name: "holder stands", holds: (f) => f.standing, holder: (f) => f.lease!.holder },
 	{ name: "pushed while unheld", holds: (f) => f.pusher !== null, holder: (f) => f.pusher },
-	{ name: "Worker on its branch", holds: (f) => f.worker !== null, holder: (f) => f.worker },
+	{ name: "Worker with commits for its branch", holds: (f) => f.worker !== null, holder: (f) => f.worker },
 	{ name: "out of draft", holds: (f) => !f.pr.isDraft, holder: (f) => f.station },
 	{ name: "let go", holds: () => true, holder: () => null },
 ];
@@ -209,11 +209,12 @@ export const reconcileLeases = (facts: LeaseFacts): { book: LeaseBook; fed: Feed
 		const exited = holding?.kind === "session" ? (facts.exited.find((each) => each.session.id === holding.id) ?? null) : null;
 		const ahead = holding?.kind === "session" ? (facts.checkouts.find((each) => each.sessionId === holding.id && each.branch === pr.branch)?.ahead ?? 0) : 0;
 		const standing = holding?.kind === "session" && live(holding.id) !== null;
+		const hasCommitsFor = (id: string) => (facts.checkouts.find((each) => each.sessionId === id && each.branch === pr.branch)?.ahead ?? 0) > 0;
 		const holderFacts: HolderFacts = {
 			pr, lease, station, handedHolder, settledHolder, idle, archived, exited, ahead, standing,
 			isUnanswered: isUnansweredWake(lease, idle, facts.now),
 			isAsked: facts.asked.includes(pr.number),
-			worker: facts.onBranches.find((on) => on.branch === pr.branch && live(on.session.id) !== null && idleOf(on.session.id) === null && !isSettled(on.session.id) && !isHanded(on.session.id) && !isReleased(on.session.id))?.session ?? null,
+			worker: facts.onBranches.find((on) => on.branch === pr.branch && hasCommitsFor(on.session.id) && live(on.session.id) !== null && idleOf(on.session.id) === null && !isSettled(on.session.id) && !isHanded(on.session.id) && !isReleased(on.session.id))?.session ?? null,
 			pusher: holding === null && push !== null && !isReleased(push.sessionId) ? live(push.sessionId) : null,
 		};
 		const row = rowFor(holderFacts);
