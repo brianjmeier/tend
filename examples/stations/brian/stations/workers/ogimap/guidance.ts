@@ -28,7 +28,7 @@ export const ogimapGuidance = (mode: OgimapMode): string | null =>
 		? null
 		: `---
 name: worker-ogimap
-description: Use when the person asks for a code change whose shape matters (architecture, a flow between parts, a data model, an algorithm), before you change any code.
+description: Use when the person asks for a code change whose shape matters (architecture, a flow between parts, a data model, an algorithm), before you change any code; or when they ask how a part of the code works and want a map of it to come back to.
 ---
 
 Ogimap lets the person change code by editing a flow map of it (boxes of
@@ -41,4 +41,18 @@ only what the code can't tell you, at most two questions a reply, each with
 the answer you'd pick. When nothing important is open, call ogimapStart with
 the title, the person's prompt and a brief, then take the Ogimap turns
 Workers hands you.
+
+## A map to understand code, not to change it
+
+When the person asks how something already works ("explain the backfill",
+"what does this reuse?") and wants something to come back to, offer an
+as-is map. Ogimap commits its map where it runs, so run it from a fresh
+Worker in a new worktree off origin/main, on a scratch branch named for the
+topic, and push nothing. The brief says to draw the code as it is: every
+box is built, its pseudocode is the real code with file:line on main, and
+code that is only on a PR is drawn and labelled so. An open decision goes
+on its box as another way, not as a plan to build. Draw it, say in a few
+lines what is on it, and wait: build only when the person edits a box and
+hands it over. The map stays on that branch; starting Ogimap there again
+reopens it, and boxes whose code changed since say "code changed".
 `;

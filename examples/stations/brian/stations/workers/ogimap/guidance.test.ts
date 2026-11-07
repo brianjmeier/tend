@@ -24,5 +24,6 @@ test("a Worker carries the Ogimap skill for ask and auto, each saying when to re
 	for (const mode of ["ask", "auto"] as const) {
 		expect(skillOf(mode)).toContain("call ogimapStart");
 		expect(skillOf(mode)).toContain("Change nothing yet.");
+		expect(skillOf(mode)).toContain("A map to understand code, not to change it");
 	}
 });

@@ -36,7 +36,29 @@ conversation is the Worker's own.
 
 A redraw sets only what the map changed. The person's pending edits stand until the
 map changes there, a shape they deleted stays deleted, and nothing they moved is moved
-back.
+back. Close the `ogimap` board to start it over: the next tick draws it whole, every
+shape where the map puts it.
+
+Each box's title and code sit inside its rectangle. Workers measures them with the
+board's own `boardShapeBounds`, so the board's layout leaves them there, and its router
+takes arrows around boxes and through the gaps between columns.
+
+## A map to understand code, not to change it
+
+Ogimap also explains code you already have. The person asks how something works and
+wants a map to come back to; the Worker draws it as it is, with nothing to build:
+
+1. A fresh Worker in a new worktree off origin/main, on a scratch branch named for the
+   topic (`brian/ogimap-doc-identity`). Ogimap commits its map there; nothing is pushed.
+2. `ogimapStart` with a brief that says "as it is": every box built, pseudocode in the
+   person's style with `file:line` on main, code only on a PR drawn and labelled so.
+3. Open decisions go on their boxes as other ways, not as a plan.
+4. The Worker says in a few lines what is on the map, and waits. An edit the person hands
+   over is a real request to build on that branch.
+
+To come back to it, start Ogimap on that branch again: the map is in `.ogimap/map.json`,
+and every box whose files changed since says "code changed". Merge the branch (or just
+its `.ogimap/` commits) into main to share the map with every Worker.
 
 ## The map grows
 
