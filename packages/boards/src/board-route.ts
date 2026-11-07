@@ -272,14 +272,21 @@ const settingOf = (arrow: BoardLineShape, shapes: readonly BoardShape[], byId: R
   if (start === undefined || end === undefined) return undefined
   const obstacles: Rect[] = []
   const ends = [start.box?.rect, end.box?.rect].filter((rect) => rect !== undefined)
+  const blocking: Rect[] = []
   for (const shape of shapes) {
     if (shape.id === arrow.id || anchorIds.has(shape.id)) continue
     const rect = obstacleRect(shape)
     if (rect === undefined) continue
     // A frame around an end, or an end's own title and contents, is not in the arrow's way.
     if (ends.some((end) => boardBoundsHold(rect, end) || boardBoundsHold(end, rect))) continue
-    obstacles.push(inflate(rect, BOARD_ROUTE_MARGIN_PX))
+    blocking.push(rect)
   }
+  // A shape inside another obstacle (a box's words) adds nothing but grid lines, and
+  // enough of those make a large board too big to route; the first of two equal ones stays.
+  blocking.forEach((rect, index) => {
+    const covered = blocking.some((other, at) => at !== index && boardBoundsHold(other, rect) && (!boardBoundsHold(rect, other) || at < index))
+    if (!covered) obstacles.push(inflate(rect, BOARD_ROUTE_MARGIN_PX))
+  })
   return { byId, anchorIds, start, end, obstacles }
 }
 

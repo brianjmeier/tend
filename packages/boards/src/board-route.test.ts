@@ -587,3 +587,19 @@ test("a frame around an arrow's boxes, and each box's own words, are not in the 
   expect(points!.length).toBeGreaterThan(0)
   expect(points!.every((p) => p.x < 16 - BOARD_ROUTE_MARGIN_PX + 1 || p.x > 316 + BOARD_ROUTE_MARGIN_PX - 1 || p.y < 160 || p.y > 260)).toBe(true)
 })
+
+test("a big board of boxes with words inside still routes: words inside a box add no grid lines", () => {
+  const shapes: BoardShape[] = []
+  for (let column = 0; column < 4; column++) {
+    for (let row = 0; row < 12; row++) {
+      const x = column * 400, y = row * 140 + column * 7
+      shapes.push({ id: `b${column}-${row}`, kind: "rect", x, y, w: 300, h: 110 })
+      shapes.push({ id: `t${column}-${row}`, kind: "text", x: x + 12, y: y + 20, text: `box ${column}.${row}`, wrapWidth: 276 })
+      shapes.push({ id: `c${column}-${row}`, kind: "text", x: x + 12, y: y + 66, text: "a line of its code\nand another", wrapWidth: 276 })
+    }
+  }
+  const call: Extract<BoardShape, { kind: "arrow" }> = { id: "call", kind: "arrow", from: "b0-0", to: "b0-11", route: "auto" }
+  const points = routeArrow(call, [...shapes, call])
+  expect(points).toBeDefined()
+  expect(points!.length).toBeGreaterThan(0)
+})
