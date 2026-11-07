@@ -313,6 +313,7 @@ export const STATION_VIEW_MODULES: Readonly<
     "BOARD_MAX_OPS_PER_PATCH",
     "boardArrowRoute",
     "boardArrowLabel",
+    "boardShapeBounds",
     "relativePlacement",
     "placeBeside",
     "occupiedBy",
