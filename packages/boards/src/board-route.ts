@@ -11,7 +11,7 @@ import {
   type BoardRecord,
   type BoardShape,
 } from "./board-geometry"
-import { BOARD_LABEL_OWN_MARGIN_PX, boardShapeBounds as obstacleRect } from "./board-layout"
+import { BOARD_LABEL_OWN_MARGIN_PX, boardBoundsHold, boardShapeBounds as obstacleRect } from "./board-layout"
 import { BOARD_LABEL_CHAR_PX, TEXT_SHAPE_MAX_WIDTH_PX, boardTextColumns, wrapBoardText } from "./board-text"
 import { boardHeadSpan, lineHeadsOf } from "./board-line-ends"
 
@@ -271,10 +271,14 @@ const settingOf = (arrow: BoardLineShape, shapes: readonly BoardShape[], byId: R
   const end = terminalOf(arrow.to, arrow.id, byId)
   if (start === undefined || end === undefined) return undefined
   const obstacles: Rect[] = []
+  const ends = [start.box?.rect, end.box?.rect].filter((rect) => rect !== undefined)
   for (const shape of shapes) {
     if (shape.id === arrow.id || anchorIds.has(shape.id)) continue
     const rect = obstacleRect(shape)
-    if (rect !== undefined) obstacles.push(inflate(rect, BOARD_ROUTE_MARGIN_PX))
+    if (rect === undefined) continue
+    // A frame around an end, or an end's own title and contents, is not in the arrow's way.
+    if (ends.some((end) => boardBoundsHold(rect, end) || boardBoundsHold(end, rect))) continue
+    obstacles.push(inflate(rect, BOARD_ROUTE_MARGIN_PX))
   }
   return { byId, anchorIds, start, end, obstacles }
 }

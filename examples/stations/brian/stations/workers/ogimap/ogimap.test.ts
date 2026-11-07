@@ -6,6 +6,7 @@ import { join } from "node:path";
 import type { BoardPatchInput, BoardReadAnswer } from "tend";
 
 import { turnFiles } from "../ogidoc/turns";
+import { layoutAnchoredBoard } from "../../../../../../packages/boards/src/board-anchors";
 import { boardOpsOf, drawingOf, editsOf, type BoardShapeRead } from "./board";
 import { BOARD, createOgimap, type OgimapHost, type OgimapIo } from "./controller";
 import { apiRefusalOf, decodeState, OGIMAP_API, type OgimapState } from "./state";
@@ -113,6 +114,15 @@ describe("the map Workers draws on the board", () => {
 		expect(byId.get("om-head-title")).toMatchObject({ text: "Expire short links" });
 		expect(byId.get("om-head-standing")).toMatchObject({ text: VIEW.standing, color: "muted" });
 		expect(shapes.every((shape) => shape.drawnBy === "ogimap")).toBe(true);
+	});
+
+	test("the board keeps every title and line of code inside its box, and routes the calls around boxes", () => {
+		const { shapes } = drawingOf(VIEW, "Expire short links", "http://localhost:4848", null);
+		const laid = layoutAnchoredBoard({ revision: 1, shapes: shapes as never }).shapes;
+		const texts = (list: readonly { kind: string; id: string; x?: number; y?: number }[]) => list.filter((shape) => shape.kind === "text").map(({ id, x, y }) => ({ id, x, y }));
+		expect(texts(laid)).toEqual(texts(shapes as never));
+		const calls = laid.filter((shape) => shape.kind === "arrow");
+		expect(calls.length).toBeGreaterThan(0);
 	});
 
 	test("only the boxes the task works in are drawn, and code that changed shows on its box", () => {

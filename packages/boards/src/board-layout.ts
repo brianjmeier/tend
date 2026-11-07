@@ -1,4 +1,4 @@
-import { boardArrowEnds, boardArrowRoute, isBoundedShape, routeLength, segmentEntersRect, segmentsCross, type BoardLineShape, type BoardPoint, type BoardRecord, type BoardShape } from "./board-geometry"
+import { boardArrowEnds, boardArrowRoute, isBoundedShape, isBoxKind, routeLength, segmentEntersRect, segmentsCross, type BoardLineShape, type BoardPoint, type BoardRecord, type BoardShape } from "./board-geometry"
 import { boardLineDrawing } from "./board-line-ends"
 import { BOARD_LABEL_CHAR_PX, BOARD_TEXT_LINE_OF, BOARD_TEXT_SIZE_PX, TEXT_SHAPE_MAX_WIDTH_PX, boardTextColumns, textShapeLines, wrapBoardText } from "./board-text"
 
@@ -22,6 +22,10 @@ export const boardShapeBox = (shape: BoardShape): { x: number; y: number; w: num
   const bounds = boardShapeBounds(shape)
   return bounds === undefined ? undefined : { x: bounds.x0, y: bounds.y0, w: bounds.x1 - bounds.x0, h: bounds.y1 - bounds.y0 }
 }
+
+/** Whether `inner` lies wholly inside `outer`: a shape inside a box is that box's contents, as `overlapsOf` reads it. */
+export const boardBoundsHold = (outer: BoardBounds, inner: BoardBounds): boolean =>
+  outer.x0 <= inner.x0 && outer.y0 <= inner.y0 && outer.x1 >= inner.x1 && outer.y1 >= inner.y1
 
 const overlaps = (a: BoardBounds, b: BoardBounds): boolean =>
   a.x0 < b.x1 + BOARD_TEXT_GAP && a.x1 > b.x0 - BOARD_TEXT_GAP &&
@@ -50,8 +54,9 @@ export const createBoundsIndex = () => {
         }
       }
     },
-    clear(candidate: BoardBounds): boolean {
-      const blocking = blocks(candidate)
+    clear(candidate: BoardBounds, ignoring: ReadonlySet<BoardBounds> = new Set()): boolean {
+      const overlapping = blocks(candidate)
+      const blocking = (other: BoardBounds) => !ignoring.has(other) && overlapping(other)
       if (unfiled.some(blocking)) return false
       const xs = span(candidate.x0, candidate.x1), ys = span(candidate.y0, candidate.y1)
       if (xs === undefined || ys === undefined) return !all.some(blocking)
@@ -67,17 +72,21 @@ export const createBoundsIndex = () => {
 
 export const layoutBoardText = (board: BoardRecord): BoardRecord => {
   const obstacles = createBoundsIndex()
+  const boxes: BoardBounds[] = []
   for (const shape of board.shapes) {
     if (shape.kind === "text") continue
     const bounds = boardShapeBounds(shape)
-    if (bounds !== undefined) obstacles.add(bounds)
+    if (bounds === undefined) continue
+    obstacles.add(bounds)
+    if (isBoxKind(shape.kind)) boxes.push(bounds)
   }
   let changed = false
   const shapes = board.shapes.map((shape): BoardShape => {
     if (shape.kind !== "text") return shape
     const original = boardShapeBounds(shape)
     if (original === undefined) return shape
-    const clear = (candidate: BoardBounds) => obstacles.clear(candidate)
+    const holding = new Set(boxes.filter((box) => boardBoundsHold(box, original)))
+    const clear = (candidate: BoardBounds) => obstacles.clear(candidate, holding)
     let next = shape
     if (!clear(original)) {
       if (shape.wrapWidth === undefined) {

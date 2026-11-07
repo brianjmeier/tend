@@ -1,4 +1,5 @@
 import type { BoardOp } from "tend";
+import * as kit from "tend/kit";
 
 import type { BoxView, Edit, MapView } from "./state";
 
@@ -54,43 +55,34 @@ const linesFromCode = (text: string): string[] =>
 
 // ---------- layout ----------
 
-// The board's own text metrics: small text is 12px on 14px lines, about 7px a
-// character; a text shape's y is the middle of its block, not its top.
+// Text is measured the way the board measures it, so each box holds its words and the
+// board leaves them in it. A text shape's y is the middle of its block, not its top.
 const LINE = 14;
-const CHAR = 7;
 const BOX_W = 300;
 const PAD = 12;
 const WRAP = BOX_W - 2 * PAD;
 const FRAME_PAD = 16;
-const FRAME_HEAD = 44;
-const GAP = 14;
+const GAP = 28;
 const COL_GAP = 96;
 const TOP = 120;
 
-/** How many lines a text takes once the board wraps it at this width, word by word. */
-const wrappedLines = (text: string, width: number): number => {
-	const columns = Math.floor(width / CHAR);
-	return text.split("\n").reduce((sum, line) => {
-		let lines = 1;
-		let used = 0;
-		for (const word of line.split(" ")) {
-			const room = used === 0 ? word.length : used + 1 + word.length;
-			if (room <= columns) used = room;
-			else {
-				lines += used === 0 ? 0 : 1;
-				used = Math.min(word.length, columns);
-				lines += Math.floor(Math.max(0, word.length - 1) / columns);
-			}
-		}
-		return sum + lines;
-	}, 0);
+type Size = "s" | "m" | "l";
+// shortcut: a Tend build older than boardShapeBounds in the controller kit gets a rough
+// per-line height and draws boxes that may not hold their text; drop once every machine runs it.
+const measure: ((shape: Shape) => { y0: number; y1: number } | undefined) | undefined = (kit as unknown as { boardShapeBounds?: (shape: Shape) => { y0: number; y1: number } | undefined }).boardShapeBounds;
+/** How tall a text block is once the board wraps it at this width. */
+const heightOf = (text: string, size: Size, width = WRAP): number => {
+	const bounds = measure?.({ id: "measure", kind: "text", x: 0, y: 0, text, size, wrapWidth: width } as Shape);
+	return bounds === undefined ? text.split("\n").length * { s: LINE, m: 19, l: 28 }[size] : bounds.y1 - bounds.y0;
 };
 
-/** Where a text block whose top line sits at `top` puts its middle. */
-const middleOf = (top: number, lines: number, line = LINE): number => top + line / 2 + ((lines - 1) * line) / 2;
-
-const CODE_TOP = PAD + LINE + 10;
-const boxHeight = (box: BoxView): number => CODE_TOP + wrappedLines(codeOf(box), WRAP) * LINE + PAD;
+/** The parts of a box, top to bottom: its title, then its code. */
+const boxLayout = (box: BoxView) => {
+	const title = heightOf(titleOf(box), "s");
+	const codeTop = PAD + title + 8;
+	const code = heightOf(codeOf(box), "s");
+	return { title, codeTop, code, h: codeTop + code + PAD };
+};
 
 /** How far down the chain of calls each box sits: 0 for one nothing among them calls.
  *  `endOf` names the box among them an edge's end belongs to; a cycle stops growing
@@ -141,20 +133,20 @@ export const drawingOf = (view: MapView | null, heading: string, url: string, st
 	const shapes: Shape[] = [];
 	const nodeOf: Record<string, string> = {};
 	const drawBox = (box: BoxView, x: number, y: number): number => {
-		const h = boxHeight(box);
+		const { title, codeTop, code, h } = boxLayout(box);
 		const group = boxId(box.id);
 		shapes.push({ id: boxId(box.id), kind: "rect", x, y, w: BOX_W, h, corners: "round", color: COLOR[box.state], fill: box.state === "proposed" ? "wash" : "none", group, drawnBy: DRAWN_BY });
-		shapes.push({ id: titleId(box.id), kind: "text", x: x + PAD, y: middleOf(y + PAD, 1), text: titleOf(box), bold: true, size: "s", wrapWidth: WRAP, group, drawnBy: DRAWN_BY });
-		shapes.push({ id: pseudoId(box.id), kind: "text", x: x + PAD, y: middleOf(y + CODE_TOP, wrappedLines(codeOf(box), WRAP)), text: codeOf(box), size: "s", wrapWidth: WRAP, group, drawnBy: DRAWN_BY });
+		shapes.push({ id: titleId(box.id), kind: "text", x: x + PAD, y: y + PAD + title / 2, text: titleOf(box), bold: true, size: "s", wrapWidth: WRAP, group, drawnBy: DRAWN_BY });
+		shapes.push({ id: pseudoId(box.id), kind: "text", x: x + PAD, y: y + codeTop + code / 2, text: codeOf(box), size: "s", wrapWidth: WRAP, group, drawnBy: DRAWN_BY });
 		for (const id of [boxId(box.id), titleId(box.id), pseudoId(box.id)]) nodeOf[id] = box.id;
 		return h;
 	};
 
 	const standing = stopped !== null ? `Ogimap stopped: ${stopped}` : (view?.standing ?? "Ogimap is starting…");
 	const failed = stopped !== null || view?.failed === true;
-	shapes.push({ id: "om-head-title", kind: "text", x: 0, y: middleOf(0, 1, 28), text: heading, bold: true, size: "l", wrapWidth: 1200, drawnBy: DRAWN_BY });
-	shapes.push({ id: "om-head-standing", kind: "text", x: 0, y: middleOf(40, 1), text: standing, size: "s", wrapWidth: 1200, color: failed ? "brick" : "muted", drawnBy: DRAWN_BY });
-	shapes.push({ id: "om-head-link", kind: "text", x: 0, y: middleOf(60, 1), text: `Flows and other ways: ${url}`, size: "s", wrapWidth: 1200, color: "muted", drawnBy: DRAWN_BY });
+	shapes.push({ id: "om-head-title", kind: "text", x: 0, y: heightOf(heading, "l", 1200) / 2, text: heading, bold: true, size: "l", wrapWidth: 1200, drawnBy: DRAWN_BY });
+	shapes.push({ id: "om-head-standing", kind: "text", x: 0, y: 40 + LINE / 2, text: standing, size: "s", wrapWidth: 1200, color: failed ? "brick" : "muted", drawnBy: DRAWN_BY });
+	shapes.push({ id: "om-head-link", kind: "text", x: 0, y: 60 + LINE / 2, text: `Flows and other ways: ${url}`, size: "s", wrapWidth: 1200, color: "muted", drawnBy: DRAWN_BY });
 
 	const tops = boxes.filter((box) => !box.parent || !byId.has(box.parent));
 	let x = 0;
@@ -167,14 +159,15 @@ export const drawingOf = (view: MapView | null, heading: string, url: string, st
 				continue;
 			}
 			const start = y;
-			let inner = y + FRAME_HEAD;
+			const label = heightOf(titleOf(top), "m");
+			let inner = y + 12 + label + 16;
 			const at = shapes.length;
 			for (const kid of kids) inner += drawBox(kid, x + FRAME_PAD, inner) + GAP;
 			const h = inner - start + FRAME_PAD - GAP;
 			// The frame goes under its boxes, and its label says what the module is for.
 			shapes.splice(at, 0,
 				{ id: frameId(top.id), kind: "rect", x, y: start, w: BOX_W + 2 * FRAME_PAD, h, corners: "round", color: top.state === "code changed" ? "brick" : "muted", fill: "wash", group: frameId(top.id), drawnBy: DRAWN_BY },
-				{ id: labelId(top.id), kind: "text", x: x + FRAME_PAD, y: middleOf(start + 12, 1, 19), text: titleOf(top), bold: true, size: "m", wrapWidth: WRAP, group: frameId(top.id), drawnBy: DRAWN_BY },
+				{ id: labelId(top.id), kind: "text", x: x + FRAME_PAD, y: start + 12 + label / 2, text: titleOf(top), bold: true, size: "m", wrapWidth: WRAP, group: frameId(top.id), drawnBy: DRAWN_BY },
 			);
 			nodeOf[frameId(top.id)] = top.id;
 			nodeOf[labelId(top.id)] = top.id;

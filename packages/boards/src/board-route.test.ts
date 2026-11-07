@@ -571,3 +571,19 @@ describe("ports and channels (BD-28)", () => {
     expect(routed.shapes).toEqual(big.shapes)
   })
 })
+
+test("a frame around an arrow's boxes, and each box's own words, are not in the arrow's way", () => {
+  const shapes: BoardShape[] = [
+    { id: "frame", kind: "rect", x: 0, y: 0, w: 340, h: 420, fill: "wash" },
+    { id: "a", kind: "rect", x: 16, y: 40, w: 300, h: 100 },
+    { id: "a-code", kind: "text", x: 28, y: 90, text: "the first box's own code", wrapWidth: 276 },
+    { id: "b", kind: "rect", x: 16, y: 160, w: 300, h: 100 },
+    { id: "c", kind: "rect", x: 16, y: 280, w: 300, h: 100 },
+    { id: "c-code", kind: "text", x: 28, y: 330, text: "the last box's own code", wrapWidth: 276 },
+    { id: "call", kind: "arrow", from: "a", to: "c", route: "auto" },
+  ]
+  const points = routeArrow(shapes.at(-1) as Extract<BoardShape, { kind: "arrow" }>, shapes)
+  expect(points).toBeDefined()
+  expect(points!.length).toBeGreaterThan(0)
+  expect(points!.every((p) => p.x < 16 - BOARD_ROUTE_MARGIN_PX + 1 || p.x > 316 + BOARD_ROUTE_MARGIN_PX - 1 || p.y < 160 || p.y > 260)).toBe(true)
+})

@@ -1,3 +1,4 @@
+export { boardShapeBounds, type BoardBounds } from "../../../boards/src/board-layout"
 export {
   boardActions,
   mermaidRoute,

@@ -37,7 +37,7 @@ test("a wrapped title and subtitle leave room for each other", () => {
 test("an explicit wrap width is respected and the text moves into clear space", () => {
   const board: BoardRecord = { revision: 1, shapes: [
     { id: "box", kind: "rect", x: 0, y: 0, w: 200, h: 100 },
-    { id: "label", kind: "text", x: 20, y: 50, wrapWidth: 80, text: "some words in a tight column" },
+    { id: "label", kind: "text", x: 160, y: 50, wrapWidth: 80, text: "some words in a tight column" },
   ] }
   const next = layoutBoardText(board)
   expect(next.shapes[0]).toBe(board.shapes[0]!)
@@ -281,6 +281,27 @@ test("an arrow's label is placed once per board content", () => {
   const moved = [...shapes]
   moved[1] = { ...shapes[1]!, x: 301 } as BoardShape
   expect(boardArrowLabel(arrow, { x: 200, y: 20 }, moved)).not.toBe(first)
+})
+
+test("text wholly inside a box is its contents and keeps its place, inside a frame too", () => {
+  const board: BoardRecord = { revision: 1, shapes: [
+    { id: "frame", kind: "rect", x: 0, y: 0, w: 340, h: 260, fill: "wash" },
+    { id: "box", kind: "rect", x: 16, y: 40, w: 300, h: 120 },
+    { id: "title", kind: "text", x: 28, y: 56, text: "register", bold: true, wrapWidth: 276 },
+    { id: "code", kind: "text", x: 28, y: 110, text: "id = uuid(workspace, hash)\nINSERT ON CONFLICT DO NOTHING\nelse SELECT the row", wrapWidth: 276 },
+    { id: "note", kind: "text", x: 28, y: 200, text: "a note in the frame, under the box", wrapWidth: 276 },
+  ] }
+  expect(layoutBoardText(board)).toBe(board)
+})
+
+test("text inside a frame still moves off a box inside it that it only partly covers", () => {
+  const board: BoardRecord = { revision: 1, shapes: [
+    { id: "frame", kind: "rect", x: 0, y: 0, w: 400, h: 300, fill: "wash" },
+    { id: "box", kind: "rect", x: 100, y: 100, w: 120, h: 80 },
+    { id: "note", kind: "text", x: 60, y: 140, text: "a note across the box's edge", wrapWidth: 200 },
+  ] }
+  const moved = boardShapeBounds(layoutBoardText(board).shapes[2]!)!
+  expect(moved.x1 <= 94 || moved.x0 >= 226 || moved.y1 <= 94 || moved.y0 >= 186).toBe(true)
 })
 
 test("the placement index answers every clearance exactly as a scan of all placed bounds", () => {
