@@ -46,6 +46,17 @@ Worker's region back into `.ogimap/map.json`, so the next task finds every box d
 before it, and a box whose code changed outside Ogimap says "code changed" until a turn
 re-reads it.
 
+## Each Worker has its version of the map
+
+The map lives in the checkout as `.ogimap/map.json`, committed with the code, so each
+Worker's branch carries its own version, cut from main's. When a Worker rebases onto
+main, its map rebases too: Ogimap registers a git merge driver in the checkout that
+merges maps box by box, so nothing conflicts line by line, and a box both sides rewrote
+shows the other side's pseudocode as another way to choose. Boxes remember the hash of
+each file they point at, so after a rebase every box whose code main changed says
+"code changed" on the board until a turn re-reads it. When the branch merges, main's
+map gains the Worker's boxes. The task and the board's layout stay in the checkout.
+
 ## When a Worker reaches for it
 
 The Workers setting **Map changes in Ogimap** (`ogimap`) decides:
