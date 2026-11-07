@@ -273,6 +273,6 @@ const authoring: WorkflowMachineAuthoring = {
 export const labProfile = (): WorkflowProfile => {
   const profile = createWorkflowProfile({ machine: "local", login: "fixture-dev", repositories: [], gcloudAuth: false, tunnels: false, pantry: true }, io);
   return { ...profile, execution: createWorkflowExecution(authoring, { commands, workspaceStorage: profile.execution.workspaceStorage, newId: profile.execution.newId, githubLine: github.line, agentShell: null }), identity: { login: "fixture-dev" }, repositories: { default: "fixture-repo", allowed: ["fixture-repo", "monorepo"], catalog },
-    providers: { gcloudAuth: false, tunnels: false, pantry: true } };
+    providers: { gcloudAuth: false, tunnels: false, pantry: true, ogimap: "off" } };
 };
 export const labNewId = randomUUID;
