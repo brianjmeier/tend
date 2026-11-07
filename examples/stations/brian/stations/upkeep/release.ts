@@ -19,15 +19,11 @@ const runningVersion = async (status: () => Promise<{ line: string }>, io: Relea
   return version
 }
 
-const releaseCommitOf = async (io: ReleaseIo, version: string): Promise<string> => {
-  await runChecked(io, ["git", "fetch", "--quiet", "origin", "main"])
-  const listed = await runChecked(io, ["git", "log", "origin/main", "--fixed-strings", "--grep", `-${version}`, "--format=%H %s"])
-  const found = listed.split("\n").map((line) => line.trim().split(" ")).find(([, ...subject]) => {
-    const words = subject.join(" ")
-    return words.startsWith("chore(release): ") && words.endsWith(`-${version}`)
-  })
-  if (found?.[0] === undefined) throw new Error(`no commit on origin/main releases ${version}`)
-  return found[0]
+const builtCommitOf = async (io: ReleaseIo, version: string): Promise<string> => {
+  await runChecked(io, ["git", "fetch", "--quiet", "--tags", "origin"])
+  const tags = (await runChecked(io, ["git", "tag", "--list", `v*-${version}`])).split("\n").map((tag) => tag.trim()).filter((tag) => tag.length > 0)
+  if (tags.length !== 1) throw new Error(tags.length === 0 ? `no tag names the build of ${version}` : `${tags.join(", ")} all name ${version}`)
+  return (await runChecked(io, ["git", "rev-parse", `${tags[0]}^{commit}`])).trim()
 }
 
 export const carryingRelease = async (
@@ -38,18 +34,18 @@ export const carryingRelease = async (
 ): Promise<string[]> => {
   const version = await runningVersion(status, io)
   if (version === null) return []
-  let release = known.get(version) ?? null
-  if (release === null) {
-    release = await releaseCommitOf(io, version).catch((error: unknown) => {
-      io.log(`no install check: git found no release commit for ${version}: ${messageOf(error)}`)
+  let built = known.get(version) ?? null
+  if (built === null) {
+    built = await builtCommitOf(io, version).catch((error: unknown) => {
+      io.log(`no install check: git found no commit ${version} was built from: ${messageOf(error)}`)
       return null
     })
-    if (release === null) return []
-    known.set(version, release)
+    if (built === null) return []
+    known.set(version, built)
   }
   const carried: string[] = []
   for (const { id, commit } of waiting) {
-    const asked = await io.run(["git", "merge-base", "--is-ancestor", commit, release])
+    const asked = await io.run(["git", "merge-base", "--is-ancestor", commit, built])
     if (asked.exitCode === 0) carried.push(id)
     else if (asked.exitCode !== 1) io.log(`${id}: git could not tell whether ${version} carries ${commit}: ${asked.stderr.trim()}`)
   }

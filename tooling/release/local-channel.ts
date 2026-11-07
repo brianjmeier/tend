@@ -40,7 +40,7 @@ export type UpdateCheck = "checking" | "already-checking" | "not-running" | "not
 
 export type TestMode = "changed" | "full" | "untested"
 
-export type LocalManifest = Omit<Manifest, "platforms"> & { platforms: Pick<Manifest["platforms"], "darwin-aarch64"> }
+export type LocalManifest = Omit<Manifest, "platforms"> & { commit: string; platforms: Pick<Manifest["platforms"], "darwin-aarch64"> }
 
 export const LOCAL_UPDATES_LABEL = "dev.michiadas.tend.local-updates"
 const SIGNING_VARIABLES = ["TAURI_SIGNING_PRIVATE_KEY", "TAURI_SIGNING_PRIVATE_KEY_PASSWORD"] as const
@@ -195,6 +195,7 @@ export const releaseLocal = async (host: LocalChannelHost, mode: TestMode): Prom
     throw new Error(`${modules} is a link into another checkout, and bun install would change that checkout's dependencies; run bun install in ${host.root} first`)
   }
   await runStep(host, [bun, "install", "--frozen-lockfile"], environment)
+  const commit = (await host.capture(["git", "rev-parse", "HEAD"], host.environment)).trim()
   const digest = (await host.capture([bun, "run", "tooling/build/build-id.ts", "digest"], environment)).trim()
   await runStep(host, [bun, "run", "tooling/test-shards.ts", "receipt", digest, ...await receiptArguments(host, mode)], environment)
   const buildArguments = ["--bundles", "app", "--config", JSON.stringify(devBuildConfig())]
@@ -223,6 +224,7 @@ export const releaseLocal = async (host: LocalChannelHost, mode: TestMode): Prom
     version,
     notes: mode === "untested" ? `${buildId} untested` : buildId,
     pub_date: host.now().toISOString(),
+    commit,
     platforms: { "darwin-aarch64": { url: `${LOCAL_UPDATES_ORIGIN}/${asset}`, signature } },
   }
   await host.writeAtomically(join(directory, MANIFEST_NAME), JSON.stringify(manifest, null, 2) + "\n")
@@ -429,12 +431,15 @@ const messageOf = (error: unknown): string => error instanceof Error ? error.mes
 const PUSH_ATTEMPTS = 5
 const REFUSED_AS_BEHIND = /\[rejected\][^\n]*\((non-fast-forward|fetch first)\)/
 
-export const pushMain = async (host: Pick<LocalChannelHost, "capture" | "environment">): Promise<{ pushed: true } | { conflicts: readonly string[] }> => {
+export const pushMain = async (host: Pick<LocalChannelHost, "capture" | "environment">): Promise<{ pushed: true; built: string; missed: readonly string[] } | { conflicts: readonly string[] }> => {
   const git = (args: readonly string[]): Promise<string> => host.capture(["git", ...args], host.environment)
+  const built = (await git(["rev-parse", "HEAD"])).trim()
+  let rebased = false
   for (let attempt = 1; ; attempt += 1) {
     try {
       await git(["push", "--quiet", "origin", "main"])
-      return { pushed: true }
+      const missed = rebased ? lines(await git(["log", "--format=%s", `${built}..HEAD~1`])) : []
+      return { pushed: true, built, missed }
     } catch (error) {
       if (attempt === PUSH_ATTEMPTS || !REFUSED_AS_BEHIND.test(messageOf(error))) throw error
     }
@@ -447,7 +452,15 @@ export const pushMain = async (host: Pick<LocalChannelHost, "capture" | "environ
       await git(["rebase", "--abort"])
       return { conflicts }
     }
+    await git(["-c", "trailer.ifExists=replace", "commit", "--amend", "--quiet", "--no-edit", "--trailer", `Built-From: ${built}`])
+    rebased = true
   }
+}
+
+const missedSentence = (built: string, missed: readonly string[]): string => {
+  if (missed.length === 0) return ""
+  const landed = missed.length === 1 ? "1 commit that landed meanwhile is" : `${missed.length} commits that landed meanwhile are`
+  return ` Built from ${built.slice(0, 12)}; ${landed} not in this build: ${missed.join("; ")}.`
 }
 
 const finishInstall = async (host: LocalChannelHost, version: string, mode: TestMode): Promise<{ installed: boolean; line: string }> => {
@@ -465,7 +478,7 @@ const finishInstall = async (host: LocalChannelHost, version: string, mode: Test
     if ("conflicts" in pushed) {
       return { installed: true, line: `Published ${buildId}. ${CHECK_SENTENCES[check]} chore(release): ${version} conflicts with origin/main in ${pushed.conflicts.join(", ")}, so it stays local, as it was; the build is tag ${tag}.` }
     }
-    return { installed: true, line: `Published ${buildId} and pushed chore(release): ${version} to origin/main. ${CHECK_SENTENCES[check]}` }
+    return { installed: true, line: `Published ${buildId} and pushed chore(release): ${version} to origin/main. ${CHECK_SENTENCES[check]}${missedSentence(pushed.built, pushed.missed)}` }
   } catch (error) {
     return { installed: false, line: `${version} was not published: ${messageOf(error)}. The commit chore(release): ${version} stays local; bun run install:local tries it again.` }
   }

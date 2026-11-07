@@ -107,6 +107,9 @@ const fixture = async (overrides: Partial<Script> & { environment?: Record<strin
       if (line === "git diff --name-only --diff-filter=U") return "native/tend-shell/tauri.conf.json\n"
       if (line === "git rebase --abort") return ""
       if (line.startsWith("git tag v")) return ""
+      if (line === "git rev-parse HEAD") return `${BUILT_HEAD}\n`
+      if (line.startsWith("git -c trailer.ifExists=replace commit --amend ")) return ""
+      if (line === `git log --format=%s ${BUILT_HEAD}..HEAD~1`) return "fix(stations): R-492\nfeat(kit): later\n"
       if (line.startsWith("git push --quiet origin refs/tags/v")) return ""
       if (command[0] === "/bin/launchctl") return ""
       if (line.endsWith("tooling/build/build-id.ts digest")) return `${script.digest}\n`
@@ -179,6 +182,7 @@ test("a tested build publishes its signed tarball and a manifest whose notes car
     version: "0.0.1-alpha.190",
     notes: "0.0.1-alpha.190+0123456789ab",
     pub_date: "2026-10-09T13:00:00.000Z",
+    commit: BUILT_HEAD,
     platforms: { "darwin-aarch64": { url: `http://127.0.0.1:5198/${tarball}`, signature } },
   })
   expect(await readFile(join(world.updates, tarball), "utf8")).toBe("the signed app tarball")
@@ -711,11 +715,12 @@ test("a refused push after a publish says the build is out and the commit needs 
   expect(world.captures.map(command => command.join(" "))).toContain("git push --quiet origin refs/tags/v0.0.1-alpha.191")
 })
 
-test("a push refused because origin/main moved during the install rebases the release commit and says it pushed", async () => {
+test("a push refused because origin/main moved during the install rebases the release commit and names the commits the build does not carry", async () => {
   const world = await installWorld({ pushed: "behind" })
   const child = await childOf(world)
   expect(await publishInstall(child.host, child.version, "changed")).toBe(true)
-  expect(world.lines.at(-1)).toBe("Published 0.0.1-alpha.191+0123456789ab and pushed chore(release): 0.0.1-alpha.191 to origin/main. Tend is checking for it now.")
+  expect(world.lines.at(-1)).toBe("Published 0.0.1-alpha.191+0123456789ab and pushed chore(release): 0.0.1-alpha.191 to origin/main. Tend is checking for it now. Built from b0117c0ffee1; 2 commits that landed meanwhile are not in this build: fix(stations): R-492; feat(kit): later.")
+  expect(world.captures.map(command => command.join(" "))).toContain(`git -c trailer.ifExists=replace commit --amend --quiet --no-edit --trailer Built-From: ${BUILT_HEAD}`)
 })
 
 test("a release commit that conflicts with origin/main stays local and the line names the files", async () => {
@@ -774,6 +779,8 @@ test("the bump commit holds exactly the four version pins, even beside untracked
   expect(await git(repo, ["show", "HEAD:native/tend-shell/Cargo.lock"], "2026-10-08T09:00:00Z")).toBe(pins("0.0.1-alpha.191", "pubkey")["native/tend-shell/Cargo.lock"]!.trim())
 })
 
+const BUILT_HEAD = "b0117c0ffee1b0117c0ffee1b0117c0ffee1b011"
+
 const IDENTITY = { GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" }
 
 const releaseRace = async () => {
@@ -824,7 +831,7 @@ const releaseRace = async () => {
 test("a release commit refused because a builder landed is rebased onto the builder's commit and pushed", async () => {
   const race = await releaseRace()
   race.landsBeforePush.push({ "README.md": "tend, after R-1\n" })
-  expect(await pushMain(race.host)).toEqual({ pushed: true })
+  expect(await pushMain(race.host)).toEqual({ pushed: true, built: race.built, missed: ["R-1"] })
   const remote = await race.head(race.origin, "main")
   expect(remote).toBe(await race.head(race.local, "HEAD"))
   expect(await git(race.origin, ["log", "-3", "--format=%s", "main"], race.at)).toBe("chore(release): 0.0.1-alpha.191\nR-1\nA")
@@ -832,10 +839,25 @@ test("a release commit refused because a builder landed is rebased onto the buil
   expect(await git(race.local, ["show", "main:native/tend-shell/tauri.conf.json"], race.at)).toContain('"version": "0.0.1-alpha.191"')
 })
 
+test("a rebased release commit names the commit the build was made from, once, and the tag stays on the built commit", async () => {
+  const race = await releaseRace()
+  race.landsBeforePush.push({ "README.md": "R-1\n" }, { "README.md": "R-2\n" })
+  await pushMain(race.host)
+  expect(await git(race.origin, ["log", "-1", "--format=%(trailers:key=Built-From,valueonly)", "main"], race.at)).toBe(race.built)
+  expect(await race.head(race.local, "v0.0.1-alpha.191")).toBe(race.built)
+})
+
+test("a release commit pushed without a rebase carries no Built-From and misses nothing", async () => {
+  const race = await releaseRace()
+  expect(await pushMain(race.host)).toEqual({ pushed: true, built: race.built, missed: [] })
+  expect(await race.head(race.origin, "main")).toBe(race.built)
+  expect(await git(race.origin, ["log", "-1", "--format=%B", "main"], race.at)).toBe("chore(release): 0.0.1-alpha.191")
+})
+
 test("origin/main moving again between attempts still lands the release within five pushes", async () => {
   const race = await releaseRace()
   race.landsBeforePush.push({ "README.md": "R-1\n" }, { "README.md": "R-2\n" }, { "README.md": "R-3\n" })
-  expect(await pushMain(race.host)).toEqual({ pushed: true })
+  expect(await pushMain(race.host)).toEqual({ pushed: true, built: race.built, missed: ["R-3", "R-2", "R-1"] })
   expect(await git(race.origin, ["log", "-5", "--format=%s", "main"], race.at)).toBe("chore(release): 0.0.1-alpha.191\nR-3\nR-2\nR-1\nA")
   expect(race.captures.filter(command => command.join(" ") === "git push --quiet origin main")).toHaveLength(4)
 })

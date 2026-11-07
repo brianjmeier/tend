@@ -548,7 +548,10 @@ const twoInstalling = async () => {
   return f
 }
 
-const RELEASED = "rel1310 chore(release): 0.0.1-alpha.1310\nrel131 chore(release): 0.0.1-alpha.131\n"
+const tagged = (f: { answers: Map<string, { exitCode: number; stdout: string; stderr: string }> }) => {
+  f.answers.set("git tag --list v*-alpha.131", { exitCode: 0, stdout: "v0.0.1-alpha.131\n", stderr: "" })
+  f.answers.set("git rev-parse v0.0.1-alpha.131^{commit}", { exitCode: 0, stdout: "built131\n", stderr: "" })
+}
 
 test("an app fix waits for the next install on its own, needing nothing from Brian", async () => {
   const f = await twoInstalling()
@@ -557,16 +560,16 @@ test("an app fix waits for the next install on its own, needing nothing from Bri
   expect(f.mail.filter((sent) => sent.id.startsWith("fixer"))).toEqual([])
 })
 
-test("the running build whose release commit carries a fix moves it to done and tells its reporters once; a fix it does not carry waits", async () => {
+test("the running build whose tagged built commit carries a fix moves it to done and tells its reporters once; a fix it does not carry waits", async () => {
   const f = await twoInstalling()
   f.updateLine("alpha.131 is running")
-  f.answers.set("git log origin/main", { exitCode: 0, stdout: RELEASED, stderr: "" })
-  f.answers.set("git merge-base --is-ancestor aaa1111 rel131", { exitCode: 0, stdout: "", stderr: "" })
-  f.answers.set("git merge-base --is-ancestor bbb2222 rel131", { exitCode: 1, stdout: "", stderr: "" })
+  tagged(f)
+  f.answers.set("git merge-base --is-ancestor aaa1111 built131", { exitCode: 0, stdout: "", stderr: "" })
+  f.answers.set("git merge-base --is-ancestor bbb2222 built131", { exitCode: 1, stdout: "", stderr: "" })
   await f.loop()
   expect(f.tierOf("R-1")).toBe("Done")
   expect(f.tierOf("R-2")).toBe("In the next install")
-  expect(f.ran.filter((run) => run.cwd === "/tend").map((run) => run.argv[1])).toEqual(["fetch", "log", "merge-base", "merge-base"])
+  expect(f.ran.filter((run) => run.cwd === "/tend").map((run) => run.argv[1])).toEqual(["fetch", "tag", "rev-parse", "merge-base", "merge-base"])
   expect(f.mail.filter((sent) => sent.id.startsWith("fixer"))).toEqual([
     { id: "fixer-1", body: "Upkeep fixed what you reported (Push on an ADR question refused although Brian pressed it) in tend aaa1111, and Brian has installed it, so it should work now." },
   ])
@@ -575,7 +578,7 @@ test("the running build whose release commit carries a fix moves it to done and 
   expect(f.tierOf("R-2")).toBe("In the next install")
 })
 
-test("nothing moves while the daemon will not say what runs, while an update only waits, or when no release commit names the running version", async () => {
+test("nothing moves while the daemon will not say what runs, while an update only waits, or when no tag names the running version's build", async () => {
   const f = await twoInstalling()
   f.answers.set("git merge-base --is-ancestor", { exitCode: 0, stdout: "", stderr: "" })
   await f.loop()
@@ -583,9 +586,9 @@ test("nothing moves while the daemon will not say what runs, while an update onl
   await f.loop()
   expect(f.ran.filter((run) => run.cwd === "/tend")).toEqual([])
   f.updateLine("alpha.131 is running")
-  f.answers.set("git log origin/main", { exitCode: 0, stdout: "rel1310 chore(release): 0.0.1-alpha.1310\n", stderr: "" })
+  f.answers.set("git tag --list v*-alpha.131", { exitCode: 0, stdout: "", stderr: "" })
   await f.loop()
-  f.answers.set("git log origin/main", { exitCode: 128, stdout: "", stderr: "fatal: not a git repository" })
+  f.answers.set("git fetch --quiet --tags origin", { exitCode: 128, stdout: "", stderr: "fatal: not a git repository" })
   await f.loop()
   expect(f.tierOf("R-1")).toBe("In the next install")
   expect(f.tierOf("R-2")).toBe("In the next install")
@@ -1312,8 +1315,8 @@ test("a landed install case keeps its builder and clone until the build carrying
   expect(f.archived).toEqual([])
   expect(f.onDisk.has(slot)).toBe(true)
   f.updateLine("alpha.131 is running")
-  f.answers.set("git log origin/main", { exitCode: 0, stdout: RELEASED, stderr: "" })
-  f.answers.set("git merge-base --is-ancestor aaa1111 rel131", { exitCode: 0, stdout: "", stderr: "" })
+  tagged(f)
+  f.answers.set("git merge-base --is-ancestor aaa1111 built131", { exitCode: 0, stdout: "", stderr: "" })
   await f.loop()
   expect(f.tierOf("R-1")).toBe("Done")
   await sweep(f)

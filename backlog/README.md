@@ -520,6 +520,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-365 — A station can declare which removed stations it succeeds, and restore their archived sessions](upkeep/issues/365-successors-restore-archived-sessions-of-removed-stations.md) | bug | done |
 | [UPK-366 — A supervisor releases the lease its archived Worker holds, and archiving a Worker frees its leases before it answers](upkeep/issues/366-supervisor-releases-an-archived-workers-lease.md) | bug | done |
 | [UPK-367 — requestReview reads Brian's answer to Fixers' reviewer question itself, instead of waiting for a station pass](upkeep/issues/367-request-review-reads-brians-answer-itself.md) | bug | done |
+| [UPK-368 — A release rebased onto newer main names the commits its build missed, and Upkeep reads what is installed from the build's own commit](upkeep/issues/368-a-rebased-release-names-what-its-build-missed.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 
