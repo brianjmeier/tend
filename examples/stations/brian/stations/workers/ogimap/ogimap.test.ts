@@ -137,27 +137,46 @@ describe("the map Workers draws on the board", () => {
 		expect(shapes.find((shape) => shape.id === "om-box-store.save")).toMatchObject({ color: "brick" });
 	});
 
-	test("a redraw sets only what the map changed, keeps what the person moved or deleted, and adds arrows after boxes", () => {
+	const boardOf = (drawing: ReturnType<typeof drawingOf>, moved: Record<string, { x: number; y: number }> = {}) =>
+		new Map(drawing.shapes.map((shape) => [shape.id, { ...(shape as { x?: number; y?: number }), ...moved[shape.id] }]));
+	const building = (view: typeof VIEW) =>
+		drawingOf({ ...view, boxes: view.boxes.map((b) => (b.id === "links.follow" ? { ...b, state: "built" as const, lines: b.lines.filter((l) => l.mark !== "removed").map((l) => ({ ...l, mark: null })) } : b)) }, "t", "u", null);
+
+	test("a redraw sets only what the map changed, keeps what the person deleted, and adds arrows after boxes", () => {
 		const drawing = drawingOf(VIEW, "t", "u", null);
-		const first = boardOpsOf(drawing, {}, new Set());
+		const first = boardOpsOf(drawing, {}, {}, new Map());
 		expect(first.ops.every((op) => op.op === "add")).toBe(true);
 		const firstArrow = first.ops.findIndex((op) => op.op === "add" && op.shape.kind === "arrow");
 		expect(first.ops.slice(firstArrow).every((op) => op.op === "add" && op.shape.kind === "arrow")).toBe(true);
-		const ids = new Set(drawing.shapes.map((shape) => shape.id));
-		expect(boardOpsOf(drawing, first.drawn, ids).ops).toEqual([]);
-		ids.delete("om-box-store.find");
-		expect(boardOpsOf(drawing, first.drawn, ids).ops).toEqual([]);
-		const built = drawingOf({ ...VIEW, boxes: VIEW.boxes.map((b) => (b.id === "links.follow" ? { ...b, state: "built" as const, lines: b.lines.filter((l) => l.mark !== "removed").map((l) => ({ ...l, mark: null })) } : b)) }, "t", "u", null);
-		const next = boardOpsOf(built, first.drawn, new Set(drawing.shapes.map((shape) => shape.id)));
-		expect(next.ops.map((op) => (op.op === "set" ? op.id : op.op))).toEqual(["om-box-links.follow", "om-title-links.follow", "om-code-links.follow"]);
-		expect(next.ops.every((op) => op.op !== "set" || (!("x" in op.fields) && !("y" in op.fields)))).toBe(true);
+		const board = boardOf(drawing);
+		expect(boardOpsOf(drawing, first.drawn, first.placed, board).ops).toEqual([]);
+		board.delete("om-box-store.find");
+		expect(boardOpsOf(drawing, first.drawn, first.placed, board).ops).toEqual([]);
+		const next = boardOpsOf(building(VIEW), first.drawn, first.placed, boardOf(drawing));
+		const changed = next.ops.filter((op) => op.op === "set" && Object.keys(op.fields).some((key) => key !== "x" && key !== "y"));
+		expect(changed.map((op) => (op.op === "set" ? op.id : op.op))).toEqual(["om-box-links.follow", "om-title-links.follow", "om-code-links.follow"]);
+	});
+
+	test("a shape where Workers left it follows the map's layout; one the person moved stays where they put it", () => {
+		const drawing = drawingOf(VIEW, "t", "u", null);
+		const first = boardOpsOf(drawing, {}, {}, new Map());
+		const at = (d: ReturnType<typeof drawingOf>, id: string) => d.shapes.find((shape) => shape.id === id) as { x: number; y: number };
+		// The map's layout moves two shapes down; the person had dragged one of them away.
+		const lower = new Set(["om-code-store.find", "om-box-links.follow"]);
+		const relaid = { ...drawing, shapes: drawing.shapes.map((shape) => (lower.has(shape.id) ? { ...shape, y: (shape as { y: number }).y + 50 } : shape)) } as ReturnType<typeof drawingOf>;
+		const next = boardOpsOf(relaid, first.drawn, first.placed, boardOf(drawing, { "om-box-links.follow": { x: 900, y: 900 } }));
+		expect(next.ops).toEqual([{ op: "set", id: "om-code-store.find", fields: expect.objectContaining({ x: at(relaid, "om-code-store.find").x, y: at(relaid, "om-code-store.find").y }) }]);
+		expect(next.placed["om-box-links.follow"]).toEqual(first.placed["om-box-links.follow"]);
+		// A board drawn before Workers remembered where it placed shapes follows the layout once.
+		const legacy = boardOpsOf(drawing, first.drawn, {}, boardOf(drawing, { "om-code-links.follow": { x: -279, y: -208 } }));
+		expect(legacy.ops).toEqual([{ op: "set", id: "om-code-links.follow", fields: expect.objectContaining({ x: at(drawing, "om-code-links.follow").x, y: at(drawing, "om-code-links.follow").y }) }]);
 	});
 });
 
 describe("the person's hand on the board, read back as edits for Ogimap", () => {
 	const drawnBoard = () => {
 		const drawing = drawingOf(VIEW, "t", "u", null);
-		const { drawn } = boardOpsOf(drawing, {}, new Set());
+		const { drawn } = boardOpsOf(drawing, {}, {}, new Map());
 		const board = new Map(drawing.shapes.map((shape) => [shape.id, { ...shape } as Record<string, unknown>]));
 		return { drawing, drawn, board };
 	};

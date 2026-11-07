@@ -186,32 +186,55 @@ export const drawingOf = (view: MapView | null, heading: string, url: string, st
 
 // ---------- keeping the board in step ----------
 
-/** The fields of a shape Ogimap owns; where it sits is the person's once drawn. */
+/** The fields of a shape Ogimap owns; where it sits is kept apart, in `placed`. */
 const ownedOf = (shape: Shape): string => {
 	const { x: _x, y: _y, ...owned } = shape;
 	return JSON.stringify(owned);
 };
 
+export type Point = { readonly x: number; readonly y: number };
+const pointOf = (shape: { readonly x?: number; readonly y?: number }): Point | undefined =>
+	typeof shape.x === "number" && typeof shape.y === "number" ? { x: shape.x, y: shape.y } : undefined;
+const samePoint = (a: Point | undefined, b: Point | undefined): boolean => a?.x === b?.x && a?.y === b?.y;
+
 /** The ops that bring the board to this drawing. Only shapes whose drawing changed are
  *  set, so the person's edits stand until the map itself changes there; a shape the
- *  person deleted stays deleted until then; nothing the person moved is moved back. */
-export const boardOpsOf = (drawing: Drawing, drawn: Readonly<Record<string, string>>, onBoard: ReadonlySet<string>): { readonly ops: BoardOp[]; readonly drawn: Record<string, string> } => {
+ *  person deleted stays deleted until then. A shape still where Workers last placed it
+ *  (or never placed by this memory) follows the map's layout; one the person moved
+ *  stays where they put it. */
+export const boardOpsOf = (
+	drawing: Drawing,
+	drawn: Readonly<Record<string, string>>,
+	placed: Readonly<Record<string, Point>>,
+	onBoard: ReadonlyMap<string, { readonly x?: number; readonly y?: number }>,
+): { readonly ops: BoardOp[]; readonly drawn: Record<string, string>; readonly placed: Record<string, Point> } => {
 	const ops: BoardOp[] = [];
 	const next: Record<string, string> = {};
+	const nextPlaced: Record<string, Point> = {};
 	for (const shape of drawing.shapes) {
 		const owned = ownedOf(shape);
 		next[shape.id] = owned;
-		if (drawn[shape.id] === owned) continue;
-		if (!onBoard.has(shape.id)) ops.push({ op: "add", shape: shape as never });
-		else {
-			const { id: _id, kind: _kind, x: _x, y: _y, ...fields } = shape;
-			ops.push({ op: "set", id: shape.id, fields });
+		const at = pointOf(shape as { x?: number; y?: number });
+		const here = onBoard.get(shape.id);
+		if (here === undefined) {
+			if (drawn[shape.id] === owned) continue;
+			ops.push({ op: "add", shape: shape as never });
+			if (at !== undefined) nextPlaced[shape.id] = at;
+			continue;
 		}
+		const last = placed[shape.id];
+		const follows = at !== undefined && (last === undefined || samePoint(pointOf(here), last));
+		const keep = follows ? at : last;
+		if (keep !== undefined) nextPlaced[shape.id] = keep;
+		const move = follows && !samePoint(pointOf(here), at);
+		if (drawn[shape.id] === owned && !move) continue;
+		const { id: _id, kind: _kind, x: _x, y: _y, ...fields } = shape as Shape & { x?: number; y?: number };
+		ops.push({ op: "set", id: shape.id, fields: move ? { ...fields, x: at.x, y: at.y } : fields });
 	}
 	for (const id of Object.keys(drawn)) if (next[id] === undefined && onBoard.has(id)) ops.push({ op: "remove", id });
 	// Arrows bind to boxes, so they go after every box is there.
 	ops.sort((a, b) => Number(a.op === "add" && (a.shape as Shape).kind === "arrow") - Number(b.op === "add" && (b.shape as Shape).kind === "arrow"));
-	return { ops, drawn: next };
+	return { ops, drawn: next, placed: nextPlaced };
 };
 
 // ---------- reading the person's hand back ----------

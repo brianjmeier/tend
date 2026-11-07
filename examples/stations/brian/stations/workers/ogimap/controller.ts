@@ -3,7 +3,7 @@ import type { BoardPatchInput, BoardReadAnswer, BoardReadInput } from "tend";
 
 import { readOneBoard } from "../ogidoc/controller";
 import { isWaiting, type Turn, type TurnFiles } from "../ogidoc/turns";
-import { boardOpsOf, drawingOf, editsOf, type BoardShapeRead } from "./board";
+import { boardOpsOf, drawingOf, editsOf, type BoardShapeRead, type Point } from "./board";
 import { apiRefusalOf, decodeState, type OgimapState } from "./state";
 
 export const BOARD = "ogimap";
@@ -17,6 +17,8 @@ export type Binding = {
 	readonly port: number;
 	readonly pid: number;
 	readonly drawn: Readonly<Record<string, string>>;
+	/** Where Workers last placed each shape; absent from a binding older than it. */
+	readonly placed?: Readonly<Record<string, Point>>;
 	readonly handed: string | null;
 	readonly stopped: string | null;
 };
@@ -99,13 +101,13 @@ export const createOgimap = (io: OgimapIo) => {
 
 	const redraw = async (host: OgimapHost, binding: Binding, state: OgimapState | null, create: boolean): Promise<void> => {
 		const shapes = create ? null : await boardOf(host, binding.session);
-		const onBoard = new Set((shapes ?? []).map((shape) => shape.id));
+		const onBoard = new Map((shapes ?? []).map((shape) => [shape.id, shape]));
 		// No board (a new task, or the map was closed) is drawn whole, from what the map says.
 		const fresh = shapes === null;
-		const { ops, drawn } = boardOpsOf(drawingFor(binding, state, binding.stopped), fresh ? {} : binding.drawn, onBoard);
+		const { ops, drawn, placed } = boardOpsOf(drawingFor(binding, state, binding.stopped), fresh ? {} : binding.drawn, fresh ? {} : (binding.placed ?? {}), onBoard);
 		if (ops.length === 0) return;
 		await host.board.patch({ session: binding.session, board: BOARD, ...(fresh ? { create: true } : {}), ops });
-		await put({ ...binding, drawn });
+		await put({ ...binding, drawn, placed });
 	};
 
 	const handTurn = async (host: OgimapHost, binding: Binding): Promise<void> => {
