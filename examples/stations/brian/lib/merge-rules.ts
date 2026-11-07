@@ -139,10 +139,10 @@ export const rulesRefusalOf = (pr: number, book: RuleBook, head: string): string
 	if (unmet.length === 0) return null;
 	return `#${pr} has unmet merge rules, so it does not merge and auto-merge stays off: ${unmet.join("; ")}. The Fixers page lists them; Fixers marks it ready once every rule holds.`;
 };
-export type RuleLine = { words: string; met: boolean };
-export const ruleLinesOf = (book: RuleBook, head: string): RuleLine[] => {
+export type RuleLine = { words: string; rule: string; met: boolean; setBy: string };
+export const ruleLinesOf = (book: RuleBook, head: string, setterOf: (by: string) => string): RuleLine[] => {
 	const unmet = new Set(unmetAt(book, head));
-	return book.rules.map((rule) => ({ words: whatOf(rule), met: !unmet.has(unmetWordsOf(rule)) }));
+	return book.rules.map((rule) => ({ words: whatOf(rule), rule: unmetWordsOf(rule), met: !unmet.has(unmetWordsOf(rule)), setBy: setterOf(rule.setBy) }));
 };
 export const isHeldDraft = (book: RuleBook): boolean => book.drafted && book.unmet.length > 0;
 export const hasRules = (book: RuleBook): boolean => book.rules.length > 0 || book.unmet.length > 0 || book.drafted || book.requeue;

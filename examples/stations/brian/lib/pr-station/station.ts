@@ -301,7 +301,7 @@ export const createPrsStation = (side: PrSide, profile: WorkflowProfile, setting
 	} as const;
 	const mergeRulesInput = {
 		...prInput,
-		rules: { type: "array", items: "string", description: `Every rule this PR must meet before it merges, replacing the ones it has: any of ${RULE_KINDS}. preview, testRecord and approvals count only at the current head, so a new head unmeets them. An empty list clears them.` },
+		rules: { type: "array", items: "string", description: `Every rule this PR must meet before it merges. This replaces the whole list, so read the rules it has first in inspectPr's mergeRules and keep the ones you mean to keep: any of ${RULE_KINDS}. preview, testRecord and approvals count only at the current head, so a new head unmeets them. An empty list clears them.` },
 	} as const;
 	const ruleMetInput = {
 		...prInput,
@@ -712,7 +712,7 @@ export const createPrsStation = (side: PrSide, profile: WorkflowProfile, setting
 				}),
 			},
 			mergeRules: {
-				description: "Set what must hold before a pull request of mine merges, beyond approvals and checks: merge order, a preview round or test record at the current head, approvals at the current head, or a note only Brian clears. Fixers lists each rule as met or unmet on its page, never on GitHub, refuses to merge it or switch auto-merge on while a rule is unmet, keeps it a draft while a rule is unmet, approved or not, and marks it ready and queues it again once every rule holds. Only Brian or whoever set a rule removes it; only Brian clears a note.",
+				description: "Set what must hold before a pull request of mine merges, beyond approvals and checks, replacing the whole list; read it first in inspectPr's mergeRules: merge order, a preview round or test record at the current head, approvals at the current head, or a note only Brian clears. Fixers lists each rule as met or unmet on its page, never on GitHub, refuses to merge it or switch auto-merge on while a rule is unmet, keeps it a draft while a rule is unmet, approved or not, and marks it ready and queues it again once every rule holds. Only Brian or whoever set a rule removes it; only Brian clears a note.",
 				input: mergeRulesInput, access: "all",
 				run: (tend, input: InferActionInput<typeof mergeRulesInput>, ctx: ActionProps) => within(activationOf(tend, ctx), async () => (await storeOf()).mergeRules.set(input.pr, callerActor(ctx), input.rules)),
 			},
@@ -823,12 +823,12 @@ export const createPrsStation = (side: PrSide, profile: WorkflowProfile, setting
 				}),
 			},
 			overview: {
-				description: "Read every pull request as the page shows it: attention tier, ticket and project, headline, the press it waits on, its held reason, draft, and the workers on it.",
+				description: "Read every pull request as the page shows it: attention tier, ticket and project, headline, the press it waits on, its held reason, draft, its merge rules (each met or unmet, who set it, and whether it holds the PR in draft), and the workers on it.",
 				input: {}, access: "user", delegable: true,
 				run: (tend, _input: Record<string, never>, ctx: ActionProps) => within(activationOf(tend, ctx), async () => ({ prs: overviewOn(await storeOf()) })),
 			},
 			inspectPr: {
-				description: "Inspect one pull request: its row, its workers, a worker's boards and a page of that worker's transcript.",
+				description: "Inspect one pull request: its row with its merge rules, its workers, a worker's boards and a page of that worker's transcript.",
 				input: inspectInput, access: "user", delegable: true,
 				run: (tend, input: InferActionInput<typeof inspectInput>, ctx: ActionProps) => within(activationOf(tend, ctx), async () => {
 					const standing = await storeOf();

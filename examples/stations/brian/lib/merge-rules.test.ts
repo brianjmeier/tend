@@ -6,6 +6,7 @@ const HEAD = "b".repeat(40);
 const OLD = "a".repeat(40);
 const AT = "2026-10-29T19:36:00.000Z";
 const facts = (over: Partial<RuleFacts> = {}): RuleFacts => ({ head: HEAD, approvedBy: [], isApproved: false, predecessorOf: () => ({ state: "open" }), ...over });
+const NAMED = (by: string) => (by === "brian" ? "Brian" : by);
 const ruled = (texts: string[], over: Partial<RuleBook> = {}): RuleBook => ({ ...withRules(NO_RULES, texts.map((text) => parseRule(text, "brian")), "brian").book, ...over });
 
 describe("reading a rule", () => {
@@ -96,9 +97,9 @@ describe("the refusal and the page's lines", () => {
 describe("what the page lists", () => {
 	test("each rule, met or unmet, agreeing with the refusal at a head no pass has judged", () => {
 		const book = { ...ruled(["after: #4107", "preview"]), unmet: ["merges after #4107"], judgedAt: HEAD };
-		expect(ruleLinesOf(book, HEAD)).toEqual([{ words: "Merges after #4107", met: false }, { words: "A preview round passed at this head", met: true }]);
-		expect(ruleLinesOf({ ...book, unmet: [] }, OLD)).toEqual([{ words: "Merges after #4107", met: true }, { words: "A preview round passed at this head", met: false }]);
-		expect(ruleLinesOf(ruled(["note: THE-1 first"]), HEAD)[0]).toEqual({ words: "Brian clears: THE-1 first", met: false });
+		expect(ruleLinesOf(book, HEAD, NAMED)).toEqual([{ words: "Merges after #4107", rule: "merges after #4107", met: false, setBy: "Brian" }, { words: "A preview round passed at this head", rule: "a preview round passed at this head", met: true, setBy: "Brian" }]);
+		expect(ruleLinesOf({ ...book, unmet: [] }, OLD, NAMED)).toEqual([{ words: "Merges after #4107", rule: "merges after #4107", met: true, setBy: "Brian" }, { words: "A preview round passed at this head", rule: "a preview round passed at this head", met: false, setBy: "Brian" }]);
+		expect(ruleLinesOf(ruled(["note: THE-1 first"]), HEAD, NAMED)[0]).toEqual({ words: "Brian clears: THE-1 first", rule: "Brian clears: THE-1 first", met: false, setBy: "Brian" });
 	});
 });
 

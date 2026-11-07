@@ -38,7 +38,7 @@ export const sessionNameOf = (lives: HolderLives): NameOf => {
 const STATION = "Tend's Fixers station";
 const RULES_SET = "merge rules set";
 const SETTERS: Readonly<Record<string, string>> = { brian: "Brian", fixers: STATION, prs: STATION };
-const setterOf = (by: string, nameOf: NameOf): string => SETTERS[by] ?? nameOf(by) ?? "a Tend session";
+export const setterOf = (by: string, nameOf: NameOf): string => SETTERS[by] ?? nameOf(by) ?? "a Tend session";
 const listed = (words: readonly string[]): string => (words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`);
 
 type Release<K extends MergeRule["kind"]> = (rule: Extract<MergeRule, { kind: K }>) => string;

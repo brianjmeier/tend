@@ -277,7 +277,7 @@ describe("Give lease to… targets", () => {
 
 test("an approved PR whose draft write has not landed reads as held, not ready: no Merge press, the unmet rules named", () => {
   const [pr] = pullsOf({ now: NOW, prs: [{ number: 3997, author: DEV, ci: "green", isApproved: true, recordedReviews: [{ id: "a", head: headOf(3997), by: "reviewer-alpha", state: "APPROVED", body: "LGTM" }] }] })
-  const row = render({ ...pr!, lease: { rules: [{ words: "Merges after #4107", met: false }], notice: null, holder: null, asks: [], idleSince: null, chain: "none", sessions: [] } }, emptyLedger())
+  const row = render({ ...pr!, lease: { rules: [{ words: "Merges after #4107", rule: "merges after #4107", met: false, setBy: "Brian" }], notice: null, holder: null, asks: [], idleSince: null, chain: "none", sessions: [] } }, emptyLedger())
   expect(row).toMatchObject({ headline: "held — Merges after #4107", press: null, next: "Merge · held — Merges after #4107" })
   expect(row.gates.find((gate) => gate.id === "land")?.facts).toEqual(["held"])
 })

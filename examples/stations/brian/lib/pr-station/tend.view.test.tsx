@@ -1027,7 +1027,7 @@ const landingWorld = (over: Partial<WorldPull>): PrsDraw => drawOf({ now: NOW, r
 describe("the desk speaks the worker's word on his own PR (land or hold)", () => {
 	test("a PR under merge rules lists each one on the desk, met or unmet, with its notice; a PR with none lists nothing", () => {
 		const drawn = landingWorld({});
-		const ruled = { ...drawn, rows: drawn.rows.map((row) => ({ ...row, mergeRules: [{ words: "Merges after #4107", met: false }, { words: "A preview round passed at this head", met: true }], mergeRulesNotice: "Auto-merge turned off at ccccccc: merges after #4107 is unmet." })) };
+		const ruled = { ...drawn, rows: drawn.rows.map((row) => ({ ...row, mergeRules: [{ words: "Merges after #4107", rule: "merges after #4107", met: false, setBy: "Brian" }, { words: "A preview round passed at this head", rule: "a preview round passed at this head", met: true, setBy: "Brian" }], mergeRulesNotice: "Auto-merge turned off at ccccccc: merges after #4107 is unmet." })) };
 		const list = deskOf(ruled, "3260").container.querySelector("[data-merge-rules]") as HTMLElement;
 		expect(Array.from(list.children).map((line) => line.textContent)).toEqual(["Before this merges", "○ Merges after #4107", "✓ A preview round passed at this head", "Auto-merge turned off at ccccccc: merges after #4107 is unmet."]);
 		cleanup();

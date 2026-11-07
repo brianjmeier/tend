@@ -527,6 +527,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-372 — A Worker on a PR's branch takes its lease only once it has commits to push](upkeep/issues/372-a-worker-takes-a-pr-lease-only-with-commits-to-push.md) | bug | done |
 | [UPK-373 — A lease the lead grants stays with its session, and that session pushes the branch forward itself](upkeep/issues/373-a-lead-granted-lease-stays-and-its-holder-pushes.md) | bug | done |
 | [UPK-374 — A Fixers worker with nothing to change still closes its lane with a report, and Fixers doesn't brief a lane that owes nothing](upkeep/issues/374-a-worker-with-nothing-to-change-still-closes-its-lane.md) | bug | done |
+| [UPK-375 — Fixers' overview and inspectPr show each PR's merge rules, met or unmet, who set them, and whether they hold draft](upkeep/issues/375-fixers-overview-and-inspectpr-show-merge-rules.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

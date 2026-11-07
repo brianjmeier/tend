@@ -8,6 +8,7 @@ import { withKept } from "./merge-rules";
 import type { LeaseBook } from "../pr-leases";
 import { tendOf, type Tend } from "./testing/tend";
 import { UNSPLIT } from "./testing/side";
+import { overviewOf } from "./lead";
 import { headOf, ME, type World, type WorldPull } from "./testing/world";
 
 const NEW_HEAD = "c".repeat(40);
@@ -41,11 +42,11 @@ describe("after: #4107 holds #4101 until #4107 merges", () => {
 		expect(await mergeHold(tend)).toBe("#4101 has unmet merge rules, so it does not merge and auto-merge stays off: merges after #4107. The Fixers page lists them; Fixers marks it ready once every rule holds.");
 		await expect(tend.press.autoMerge(4101, true, { kind: "session", id: "sess-yak" })).rejects.toThrow("merges after #4107");
 		await tend.tick();
-		expect(pageRow(tend).mergeRules).toEqual([{ words: "Merges after #4107", met: false }]);
+		expect(pageRow(tend).mergeRules).toEqual([{ words: "Merges after #4107", rule: "merges after #4107", met: false, setBy: "a Tend session" }]);
 
 		tend.github(4107, { isMerged: true });
 		await tend.tick();
-		expect(pageRow(tend).mergeRules).toEqual([{ words: "Merges after #4107", met: true }]);
+		expect(pageRow(tend).mergeRules).toEqual([{ words: "Merges after #4107", rule: "merges after #4107", met: true, setBy: "a Tend session" }]);
 		expect(await mergeHold(tend)).toBeNull();
 		await tend.press.autoMerge(4101, true);
 		expect(writes(tend).at(-1)).toEqual({ kind: "autoMerge", pr: 4101, on: true, method: null });
@@ -70,7 +71,7 @@ describe("a new head unmeets the at-head rules", () => {
 		tend.github(4101, { head: NEW_HEAD });
 		await tend.tick();
 		expect(writes(tend).slice(4)).toEqual([{ kind: "autoMerge", pr: 4101, on: false, method: null }, { kind: "setDraft", pr: 4101, draft: true }]);
-		expect(pageRow(tend).mergeRules).toEqual([{ words: "A preview round passed at this head", met: false }]);
+		expect(pageRow(tend).mergeRules).toEqual([{ words: "A preview round passed at this head", rule: "a preview round passed at this head", met: false, setBy: "Brian" }]);
 		expect(pageRow(tend).mergeRulesNotice).toBe("Auto-merge turned off at ccccccc: a preview round passed at this head is unmet.");
 		expect((await fedWhat(tend)).slice(-2)).toEqual(["auto-merge off (merge rules unmet: a preview round passed at this head)", "draft (merge rules unmet: a preview round passed at this head)"]);
 	});
@@ -82,7 +83,7 @@ describe("a new head unmeets the at-head rules", () => {
 		await tend.press.ruleMet(4101, "preview", LINK);
 		await tend.tick();
 		expect(writes(tend).slice(-2)).toEqual([{ kind: "setDraft", pr: 4101, draft: false }, { kind: "autoMerge", pr: 4101, on: true, method: null }]);
-		expect(pageRow(tend).mergeRules).toEqual([{ words: "A preview round passed at this head", met: true }]);
+		expect(pageRow(tend).mergeRules).toEqual([{ words: "A preview round passed at this head", rule: "a preview round passed at this head", met: true, setBy: "Brian" }]);
 		expect(pageRow(tend).mergeRulesNotice).toBeNull();
 	});
 
@@ -358,6 +359,32 @@ describe("a chain of after: rules runs itself", () => {
 		expect([armed(tend, 4101), armed(tend, 4102)]).toEqual([0, 0]);
 		await approvalsRead(tend, 4101);
 		expect(row(tend, 4101)).toMatchObject({ headline: "ready — turn auto merge on", press: "Merge" });
+	});
+});
+
+describe("the lead reads each PR's merge rules on its overview and inspectPr rows", () => {
+	const overviewRow = (tend: Tend, pr: number) => overviewOf(tend.store().rows().filter((seen) => seen.number === pr), () => undefined)[0]!;
+
+	test("an unmet after: rule shows in the refusal's words, unmet, set by its session, holding draft; a met rule shows met", async () => {
+		const tend = await tendOf({ prs: [pr4101(), pr4107] }, { workers: [{ sessionId: "sess-yak", slot: "sage-yak", branch: "brian/elsewhere", ahead: 1 }] });
+		stands.push(tend);
+		tend.writeBody(4101, BODY);
+		await tend.tick();
+		await tend.press.mergeRules(4101, ["after: #4107"], { kind: "session", id: "sess-yak" });
+		await tend.tick();
+
+		expect((await tend.leases.book()).leases.find((lease) => lease.pr === 4101)!.rules.drafted).toBe(true);
+		expect(await mergeHold(tend)).toContain(": merges after #4107.");
+		expect(overviewRow(tend, 4101).mergeRules).toEqual([{ rule: "merges after #4107", met: false, setBy: "sage-yak", holdsDraft: true }]);
+
+		tend.github(4107, { isMerged: true });
+		await tend.tick();
+		expect(overviewRow(tend, 4101).mergeRules).toEqual([{ rule: "merges after #4107", met: true, setBy: "sage-yak", holdsDraft: false }]);
+	});
+
+	test("a PR with no rules shows none", async () => {
+		const tend = await standing({ prs: [pr4101(), pr4107] });
+		expect(overviewRow(tend, 4107).mergeRules).toEqual([]);
 	});
 });
 

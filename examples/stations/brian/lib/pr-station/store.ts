@@ -10,7 +10,7 @@ import { EMPTY_BOOK, heldElsewhereOf, leaseOf, leaseStatesOf, type Actor, type G
 import { asksOn, EMPTY_KEEPERS, type KeeperBook } from "../pr-keeper"
 import type { LeaseCandidate } from "./lease-targets"
 import { leaseActions, leaseGuarded, reconcileOn, type LeaseSessions } from "./leases"
-import { armChains, keepRules, markChain, mergeRuleActions, sessionNameOf, withWrote } from "./merge-rules"
+import { armChains, keepRules, markChain, mergeRuleActions, sessionNameOf, setterOf, withWrote } from "./merge-rules"
 import { chainOf, ruleLinesOf, type Predecessor } from "../merge-rules"
 import { COMMIT_SHA, factsOf, IN_HOURS, LIST_QUERY, mergedFactsOf, NESTED_QUERY, NO_REVIEW_BOT_NUDGE, pullAlias, pullsQueryOf, reviewBotLoginOf, short, standaloneCommentsOf, type Who, type BackwardPage, type ForwardPage, type GitHubFacts, type Head, type ListedPull, type MergeMethod, type PullNode, type ReviewHours } from "./facts"
 import { createWorkingHours, type WorkingHours } from "../working-hours"
@@ -165,10 +165,11 @@ export type Leased = { gates: readonly Gate[]; lease: PrLease | null }
 const leasedIn = (book: LeaseBook, keepers: KeeperBook, lives: LeaseSessions) => {
   const states = leaseStatesOf(book, lives)
   const chain = chainOf(book.leases)
+  const nameOf = sessionNameOf(lives)
   return (pr: number): Leased => {
     const lease = leaseOf(book, pr)
     if (lease === null) return { gates: [], lease: null }
-    const rules = ruleLinesOf(lease.rules, lease.head)
+    const rules = ruleLinesOf(lease.rules, lease.head, (by) => setterOf(by, nameOf))
     const held: Gate[] = rules.some((rule) => !rule.met) ? [{ name: "merge rules", until: { kind: "check", name: "every merge rule" }, setBy: "fixers", at: lease.headAt }] : []
     return { gates: [...lease.gates, ...held], lease: { rules, notice: lease.rules.notice, holder: lease.holder, asks: asksOn(keepers, pr), idleSince: states.get(pr)?.idleSince ?? null, chain: chain.has(pr) ? lease.rules.chain : "none", sessions: lives.candidates } }
   }
