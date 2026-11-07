@@ -314,7 +314,7 @@ const commandAt = (words: readonly string[]): { at: number; aliased: string | nu
 	return { at, aliased };
 };
 
-type GitCall = { subcommand: string | null; rest: readonly string[]; aliased: string | null };
+type GitCall = { subcommand: string | null; rest: readonly string[]; aliased: string | null; prefixed: boolean; globalOptions: boolean };
 
 const gitCallOf = (segment: string): GitCall | null => {
 	const words = wordsOf(segment);
@@ -328,7 +328,7 @@ const gitCallOf = (segment: string): GitCall | null => {
 		if (ALIAS.test(value)) aliased = value;
 		at += option === "-C" || option === "-c" ? 2 : 1;
 	}
-	return { subcommand: words[at] ?? null, rest: words.slice(at + 1), aliased };
+	return { subcommand: words[at] ?? null, rest: words.slice(at + 1), aliased, prefixed: command.at > 0, globalOptions: at > command.at + 1 };
 };
 
 const isUnreadable = (value: unknown): value is UnreadablePush => typeof value === "object" && value !== null && "why" in value;
@@ -339,7 +339,7 @@ const plainOf = (word: string): string | UnreadablePush => {
 	return /["'\\]/.test(plain) ? { token: word, why: "quoting Safety does not undo" } : plain;
 };
 
-const pushWordsOf = (rest: readonly string[]): { options: readonly string[]; refspecs: readonly string[] } | UnreadablePush => {
+const pushWordsOf = (rest: readonly string[]): { options: readonly string[]; remote: string | null; refspecs: readonly string[] } | UnreadablePush => {
 	const options: string[] = [];
 	const positional: string[] = [];
 	for (const word of rest) {
@@ -351,7 +351,7 @@ const pushWordsOf = (rest: readonly string[]): { options: readonly string[]; ref
 		if (read.startsWith("-")) options.push(read);
 		else positional.push(read);
 	}
-	return { options, refspecs: positional.slice(1) };
+	return { options, remote: positional[0] ?? null, refspecs: positional.slice(1) };
 };
 
 const destinationOf = (refspec: string): string => {
@@ -404,6 +404,18 @@ const pushTargetsIn = (segment: string, rest: readonly string[]): readonly strin
 		destinations.push(destination);
 	}
 	return destinations;
+};
+
+const FAST_FORWARD_OPTIONS: ReadonlySet<string> = new Set(["-u", "--set-upstream", "-q", "--quiet", "-v", "--verbose", "--no-verify", "--atomic"]);
+const FAST_FORWARD_REFSPEC = /^[^+:]+(?::[^+:]+)?$/;
+/** Whether a shell command is one `git push` alone (no other command beside it) that only moves branches forward on `origin`: `git` first (no assignment or wrapper before it), no git option before `push`, known-safe options alone, and refspecs that name a source and never force (`+`) or delete (`:branch`). */
+export const isFastForwardPush = (subject: string): boolean => {
+	const segments = segmentsOf(subject);
+	if (segments.length !== 1) return false;
+	const git = gitCallOf(segments[0]!);
+	if (git === null || git.subcommand !== "push") return false;
+	const words = pushWordsOf(git.rest);
+	return !git.prefixed && !git.globalOptions && git.aliased === null && !isUnreadable(words) && words.remote === "origin" && words.options.every((option) => FAST_FORWARD_OPTIONS.has(option)) && words.refspecs.every((refspec) => FAST_FORWARD_REFSPEC.test(refspec));
 };
 
 /** The branches a shell command pushes to by name, or the part that keeps it from naming them plainly. */

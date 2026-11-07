@@ -2,7 +2,7 @@ import { messageOf } from "../errors";
 import { requestIdFrom } from "../request-id";
 import { groupBy } from "../group-by";
 import { gateFixesOf, gateKey, gatePatternRefusal, gateRefusal, gateReplaceRefusal, gateWords, liftedOf, openGateOf, untilWords, withGate, withoutGate } from "../pr-gates";
-import { BECAUSE, FREE_WORDS, heldWaitsWords, holderName, holdWords, isHeldForStation, leaseOf, leaseStatesOf, reconcileLeases, withDelegated, withHold, withHolder, withPending, withReleased, writeOf, type Actor, type FeedEntry, type Gate, type GateUntil, type Holder, type HolderLives, type Lease, type LeaseBook, type LeasePr, type LeaseVerb, type PushRecord, type SessionHolder, type Told } from "../pr-leases";
+import { BECAUSE, FREE_WORDS, heldWaitsWords, holderName, holdWords, isGranted, isHeldForStation, leaseOf, leaseStatesOf, reconcileLeases, withDelegated, withHold, withHolder, withPending, withReleased, writeOf, type Actor, type FeedEntry, type Gate, type GateUntil, type Hold, type Holder, type HolderLives, type Lease, type LeaseBook, type LeasePr, type LeaseVerb, type PushRecord, type SessionHolder, type Told } from "../pr-leases";
 import { askOf, asksOn, type AskAnswer, contestWords, firstAskOf, grantedWords, isSettledFor, keeperOf, SETTLED_NOTE, settledOf, settledWords, withAsk, withKeeper, withoutAsks, withoutAsksBy, type Decision, type KeeperBook, type LeaseAsk, type Settled } from "../pr-keeper";
 import type { Io } from "./lanes";
 import type { LeaseCandidate } from "./lease-targets";
@@ -253,17 +253,18 @@ export const leaseActions = (io: Io, isDraftOf: (pr: number) => boolean) => {
 		return lease;
 	};
 	const station: Holder = { kind: "station", id: leases.station };
-	const passedOn = async (pr: number, moves: (book: LeaseBook) => boolean, otherwise: Holder | null, releasedBy: string | null) => {
+	const passedOn = async (pr: number, moves: (book: LeaseBook) => boolean, otherwise: Holder | null, releasedBy: string | null, grantorOf: (lease: Lease | null) => Hold["by"] | null = () => null) => {
 		const { alive } = await leases.sessions([]);
 		const now = at();
 		const passed = await leases.settle((book, keepers) => {
 			if (!moves(book)) return { book, keepers, result: { moved: false, next: null, first: null, keeper: null, lease: null } };
 			const lease = leaseOf(book, pr);
+			const grantor = grantorOf(lease);
 			const leaving = [...holderIdsOf(lease?.holder ?? null), ...(releasedBy === null ? [] : [releasedBy])];
 			const open = withoutAsksBy(keepers, pr, leaving);
 			const first = firstAskOf(open, pr, alive, []);
 			const next: Holder | null = first?.by ?? otherwise;
-			const passed = withHold(withHolder(book, pr, next, now), pr, null);
+			const passed = withHold(withHolder(book, pr, next, now), pr, grantor !== null && next?.kind === "session" ? { by: grantor, at: now } : null);
 			return { book: releasedBy === null ? passed : withReleased(passed, pr, releasedBy, now), keepers: first === null ? open : withoutAsks(open, pr), result: { moved: true, next, first, keeper: keeperOf(keepers, lease!.project), lease } };
 		});
 		const { first } = passed;
@@ -275,8 +276,9 @@ export const leaseActions = (io: Io, isDraftOf: (pr: number) => boolean) => {
 	};
 	return {
 		handBack: (pr: number, settled: readonly string[]) => leases.mutate((book) => {
-			const holder = leaseOf(book, pr)?.holder ?? null;
-			const isSettled = holder?.kind === "session" && settled.includes(holder.id);
+			const lease = leaseOf(book, pr);
+			const holder = lease?.holder ?? null;
+			const isSettled = holder?.kind === "session" && settled.includes(holder.id) && !isGranted(lease);
 			return { book: isSettled ? withHolder(book, pr, { kind: "station", id: leases.station }, at()) : book, result: undefined };
 		}),
 		delegate: (pr: number, sessionId: string, verbs: readonly LeaseVerb[], asLead: boolean) => leases.mutate((book): { book: LeaseBook; result: { pr: number; delegated: LeaseVerb[] } } => {
@@ -297,7 +299,7 @@ export const leaseActions = (io: Io, isDraftOf: (pr: number) => boolean) => {
 				if (supervising(lease?.holder ?? null) !== null) return true;
 				holderOnly(book, pr, sessionId, () => releaseRefusalOf(pr, lease!.holder, supervisorOf(lease!.holder)));
 				return true;
-			}, isDraftOf(pr) ? null : station, sessionId);
+			}, isDraftOf(pr) ? null : station, sessionId, (lease) => (asLead && isHeldForStation(lease) ? "lead" : null));
 			const lease = released.lease!;
 			const supervisor = supervising(lease.holder);
 			const by = supervisor === null ? holderName(lease.holder!) : `${supervisor.name} for ${holderName(lease.holder!)}`;
@@ -305,8 +307,9 @@ export const leaseActions = (io: Io, isDraftOf: (pr: number) => boolean) => {
 			return { pr, holder: released.next === null ? "no one" : holderName(released.next) };
 		},
 		handOff: async (pr: number, sessionId: string) => {
-			if (!isHeldBy(leaseOf(await leases.book(), pr)?.holder ?? null, sessionId)) return;
-			const handed = await passedOn(pr, (book) => isHeldBy(leaseOf(book, pr)?.holder ?? null, sessionId), station, null);
+			const isHandedOn = (book: LeaseBook) => isHeldBy(leaseOf(book, pr)?.holder ?? null, sessionId) && !isGranted(leaseOf(book, pr));
+			if (!isHandedOn(await leases.book())) return;
+			const handed = await passedOn(pr, isHandedOn, station, null);
 			if (handed.moved) await tellHolder(leases, { kind: "session", id: sessionId, name: sessionId }, requestIdFrom("lease-handed-off", pr, sessionId, handed.now), handedOffWords(pr, handed.next!, leases.station));
 		},
 		want: async (pr: number) => {
@@ -393,7 +396,7 @@ export const leaseActions = (io: Io, isDraftOf: (pr: number) => boolean) => {
 			const was = await leases.settle((book, keepers) => {
 				const lease = leaseOf(book, pr);
 				if (lease === null) throw new Error(`#${pr} has no lease: the ${leases.station} station leases only your open pull requests.`);
-				return { book: withHold(withHolder(book, pr, next, now), pr, next.kind === "station" ? { by: "brian", at: now } : null), keepers: withoutAsks(keepers, pr), result: lease };
+				return { book: withHold(withHolder(book, pr, next, now), pr, { by: "brian", at: now }), keepers: withoutAsks(keepers, pr), result: lease };
 			});
 			const words = `Brian gave #${pr}'s lease to ${holderName(next)}`;
 			await leases.feed(was.project, [{ pr, at: now, by: "brian", what: `lease to ${holderName(next)} (reassigned)`, fromHead: was.head, toHead: was.head, newWork: false }]);
@@ -408,7 +411,7 @@ export const leaseActions = (io: Io, isDraftOf: (pr: number) => boolean) => {
 			const projects = [...new Set(shown.map((lease) => lease.project))];
 			const fed = (await Promise.all(projects.map((project) => leases.feedOf(project)))).flat().filter((entry) => shown.some((lease) => lease.pr === entry.pr));
 			return {
-				leases: shown.map((lease) => ({ pr: lease.pr, branch: lease.branch, project: lease.project, holder: lease.holder === null ? null : holderName(lease.holder), holderState: states.get(lease.pr)!.state, idleSince: states.get(lease.pr)!.idleSince, checkout: states.get(lease.pr)!.checkout, since: lease.since, held: holdWords(lease), delegated: lease.delegated, gates: lease.gates })),
+				leases: shown.map((lease) => ({ pr: lease.pr, branch: lease.branch, project: lease.project, holder: lease.holder === null ? null : holderName(lease.holder), holderState: states.get(lease.pr)!.state, idleSince: states.get(lease.pr)!.idleSince, checkout: states.get(lease.pr)!.checkout, since: lease.since, held: holdWords(lease, leases.station), delegated: lease.delegated, gates: lease.gates })),
 				writes: fed.slice(-READ_WRITES),
 			};
 		},

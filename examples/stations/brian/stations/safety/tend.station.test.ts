@@ -364,6 +364,20 @@ describe("a session wearing commits-only commits, and the station pushes for it"
 		expect(await judge(callOf({ sessionId: "fixer-1", caller: firstLine, cwd: CHECKOUT, subject: 'git commit -m "fix"' }))).toEqual({ allow: true, reason: "Matched git *" });
 	});
 
+	test("holding its PR's lease by the lead's grant, it pushes the branch forward itself, never by force, and others are still refused by name", async () => {
+		const BRANCH = "brian/the-6234";
+		const granted = (hold: unknown) => JSON.stringify({ version: 1, leases: [{ pr: 4058, branch: BRANCH, project: "document-identity", holder: { kind: "session", id: "fixer-1", name: "grand-bison" }, since: "2026-10-23T00:00:00.000Z", head: "a".repeat(40), headAt: "2026-10-23T00:00:00.000Z", delegated: [], gates: [], pending: null, hold }] });
+		const { judge, disk } = world({ [RULES]: ALLOWING, [LEASES]: granted({ by: "lead", at: "2026-10-23T00:00:00.000Z" }) });
+		expect(await judge(callOf({ sessionId: "fixer-1", caller: firstLine, subject: `git push origin ${BRANCH}` }))).toMatchObject({ allow: true });
+		expect(JSON.parse(disk.get(PUSHES)!)).toEqual([expect.objectContaining({ sessionId: "fixer-1", branches: [BRANCH] })]);
+		for (const subject of [`git push --force-with-lease origin ${BRANCH}`, `git push -f origin ${BRANCH}`, `git push origin +${BRANCH}`, `git push origin ${BRANCH} brian/other`, `git push origin ${BRANCH} && gh pr merge 4058`, `git push origin :${BRANCH}`, `git push --delete origin ${BRANCH}`, `git push -d origin ${BRANCH}`, `git push --tags origin ${BRANCH}`, `git push --prune origin ${BRANCH}`, `git push --mirror origin`, `git push upstream ${BRANCH}`, `git push https://example.com/elsewhere.git ${BRANCH}`, `git -c remote.origin.url=https://example.com/elsewhere.git push origin ${BRANCH}`, `git -C /elsewhere push origin ${BRANCH}`, `GIT_DIR=/elsewhere/.git git push origin ${BRANCH}`, `env GIT_CONFIG_PARAMETERS=x git push origin ${BRANCH}`, `timeout 90 git push origin ${BRANCH}`, `git config remote.origin.url https://example.com/elsewhere.git && git push origin ${BRANCH}`, `cd /elsewhere && git push origin ${BRANCH}`]) {
+			expect(await judge(callOf({ sessionId: "fixer-1", caller: firstLine, subject }))).toEqual({ allow: false, reason: COMMITS_ONLY_REFUSAL });
+		}
+		expect(await judge(callOf({ sessionId: "worker-1", caller: worker, subject: `git push origin ${BRANCH}` }))).toEqual({ allow: false, reason: expect.stringContaining("grand-bison holds #4058's lease") });
+		const ungranted = world({ [RULES]: ALLOWING, [LEASES]: granted(null) });
+		expect(await ungranted.judge(callOf({ sessionId: "fixer-1", caller: firstLine, subject: `git push origin ${BRANCH}` }))).toEqual({ allow: false, reason: COMMITS_ONLY_REFUSAL });
+	});
+
 	const onBoard = (id: string, caller: GatedCall["caller"], parentId?: string): StationProps["sessions"][number] =>
 		({ id, callsign: id, identityRevision: 0, machine: "local", displayName: caller.displayName, refs: [...(caller.refs ?? [])], alive: true, asks: [], ...(parentId === undefined ? {} : { parentId }) });
 	const sub = { stationId: "workers", displayName: "sub-worker", refs: [] };

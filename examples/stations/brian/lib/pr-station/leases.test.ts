@@ -330,6 +330,15 @@ describe("moving a lease", () => {
 			expect(await tend.leases.feed()).toContainEqual(expect.objectContaining({ pr: 4058, by: LEAD, what: expect.stringMatching(/^released by steady-lead for windy-puffin at \d\d:\d\d$/) }));
 		});
 
+		test("a lead releasing a lease the station does not hold grants nothing: the asker holds it plainly", async () => {
+			const tend = await waiting();
+			tend.leases.supervisedBy(PUFFIN, LEAD);
+			await tend.press.askLease(4058, MINK, "I answer a review thread on #4058.");
+			tend.leases.archive(PUFFIN);
+			expect(await tend.press.releaseLease(4058, LEAD, true)).toEqual({ pr: 4058, holder: "quiet-mink" });
+			expect((await tend.press.leases(4058)).leases[0]?.held).toBeNull();
+		});
+
 		test("a session that neither holds an archived holder's lease nor supervises it is refused, told who may release it", async () => {
 			const tend = await waiting();
 			tend.leases.supervisedBy(PUFFIN, LEAD);
@@ -412,6 +421,35 @@ describe("moving a lease", () => {
 			expect(await tend.press.releaseLease(4058, LEAD, true)).toEqual({ pr: 4058, holder: "quiet-mink" });
 			await tend.tick();
 			expect(await holder(tend)).toEqual({ kind: "session", id: MINK, name: "quiet-mink" });
+			expect((await tend.press.leases(4058)).leases[0]?.held).toMatch(/^granted to quiet-mink by the fixers lead since \d\d:\d\d$/);
+		});
+
+		const grantedToPuffin = async (): Promise<Tend> => {
+			const tend = await keptForPrs();
+			await tend.adopt(4058, PUFFIN);
+			await tend.tick();
+			await tend.press.askLease(4058, PUFFIN, "I push my fix to #4058 myself.");
+			expect(await tend.press.releaseLease(4058, LEAD, true)).toEqual({ pr: 4058, holder: "windy-puffin" });
+			return tend;
+		};
+
+		test("the lead's grant to the session the PR was handed to survives the next passes, even while it rests, and the read says who granted it", async () => {
+			const tend = await grantedToPuffin();
+			await tend.tick();
+			tend.leases.rests(PUFFIN);
+			await tend.tick();
+			await tend.tick();
+			expect(await holder(tend)).toEqual({ kind: "session", id: PUFFIN, name: "windy-puffin" });
+			expect((await tend.press.leases(4058)).leases[0]?.held).toMatch(/^granted to windy-puffin by the fixers lead since \d\d:\d\d$/);
+		});
+
+		test("once the granted session pushes the PR's head, the lease goes back to the station", async () => {
+			const tend = await grantedToPuffin();
+			await tend.tick();
+			tend.leases.pushed(PUFFIN, [BRANCH]);
+			tend.github(4058, { head: "c".repeat(40) });
+			await tend.tick();
+			expect(await holder(tend)).toEqual(PRS);
 			expect((await tend.press.leases(4058)).leases[0]?.held).toBeNull();
 		});
 

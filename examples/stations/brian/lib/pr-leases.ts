@@ -20,7 +20,7 @@ export type Gate = { name: string; until: GateUntil; setBy: string; at: string }
 export type PendingWrite = { by: string; what: "rebase" | "squash"; tell: string | null; because: Because; at: string };
 export type Released = { sessionId: string; at: string };
 export type Kept = { since: string; asked: string | null };
-export type Hold = { by: "brian"; at: string };
+export type Hold = { by: "brian" | "lead"; at: string };
 export type Lease = { pr: number; branch: string; project: string; holder: Holder | null; since: string; head: string; headAt: string; delegated: LeaseVerb[]; gates: Gate[]; rules: RuleBook; pending: PendingWrite | null; released: Released[]; woke: string | null; kept: Kept | null; hold: Hold | null };
 export type LeaseBook = { version: 1; leases: Lease[] };
 export type FeedEntry = { pr: number; at: string; by: string; what: string; fromHead: string; toHead: string; newWork: boolean };
@@ -41,7 +41,7 @@ const isPending = (value: unknown): value is PendingWrite =>
 	isRecord(value) && isWord(value.by) && (value.what === "rebase" || value.what === "squash") && (value.tell === null || isWord(value.tell)) && (value.because === "delegated" || value.because === "pressed") && isWord(value.at);
 const isReleased = (value: unknown): value is Released => isRecord(value) && isWord(value.sessionId) && isWord(value.at);
 const isKept = (value: unknown): value is Kept => isRecord(value) && isWord(value.since) && (value.asked === null || isWord(value.asked));
-const isHold = (value: unknown): value is Hold => isRecord(value) && value.by === "brian" && isWord(value.at);
+const isHold = (value: unknown): value is Hold => isRecord(value) && (value.by === "brian" || value.by === "lead") && isWord(value.at);
 type StoredLease = Omit<Lease, "released" | "woke" | "rules" | "kept" | "hold"> & { released?: Released[]; woke?: string | null; rules?: StoredRuleBook; kept?: Kept | null; hold?: Hold | null };
 const isLease = (value: unknown): value is StoredLease =>
 	isRecord(value) && Number.isInteger(value.pr) && isWord(value.branch) && isWord(value.project) && (value.holder === null || isHolder(value.holder)) &&
@@ -106,11 +106,13 @@ export type LeaseFacts = HolderLives & {
 	book: LeaseBook;
 };
 
-type HolderFacts = { pr: LeasePr; lease: Lease | null; station: StationHolder; handedHolder: boolean; settledHolder: boolean; standing: boolean; worker: SessionHolder | null; pusher: SessionHolder | null; idle: IdleHolder | null; archived: ArchivedHolder | null; exited: SupervisedHolder | null; ahead: number; isUnanswered: boolean; isAsked: boolean };
+type HolderFacts = { pr: LeasePr; lease: Lease | null; station: StationHolder; grantPushed: boolean; handedHolder: boolean; settledHolder: boolean; standing: boolean; worker: SessionHolder | null; pusher: SessionHolder | null; idle: IdleHolder | null; archived: ArchivedHolder | null; exited: SupervisedHolder | null; ahead: number; isUnanswered: boolean; isAsked: boolean };
 type HolderRow = { name: string; holds: (f: HolderFacts) => boolean; holder: (f: HolderFacts) => Holder | null };
 const UNPUSHED_ROW: HolderRow = { name: "holds unpushed work", holds: (f) => f.ahead > 0, holder: (f) => f.lease!.holder };
 const HOLDER_ROWS: readonly HolderRow[] = [
 	{ name: "held for Fixers by Brian", holds: (f) => isHeldForStation(f.lease), holder: (f) => f.lease!.holder },
+	{ name: "granted, and its holder pushed", holds: (f) => f.grantPushed, holder: (f) => f.station },
+	{ name: "granted to a holder that stands", holds: (f) => isGranted(f.lease) && f.standing, holder: (f) => f.lease!.holder },
 	{ name: "handed to PRs", holds: (f) => f.handedHolder, holder: (f) => f.station },
 	{ name: "its own lane settled", holds: (f) => f.settledHolder, holder: (f) => f.station },
 	{ name: "back in Workers", holds: (f) => f.lease?.holder?.kind === "station" && f.pr.isDraft && f.worker !== null, holder: (f) => f.worker },
@@ -211,7 +213,8 @@ export const reconcileLeases = (facts: LeaseFacts): { book: LeaseBook; fed: Feed
 		const standing = holding?.kind === "session" && live(holding.id) !== null;
 		const hasCommitsFor = (id: string) => (facts.checkouts.find((each) => each.sessionId === id && each.branch === pr.branch)?.ahead ?? 0) > 0;
 		const holderFacts: HolderFacts = {
-			pr, lease, station, handedHolder, settledHolder, idle, archived, exited, ahead, standing,
+			pr, lease, station, handedHolder,
+			grantPushed: holding?.kind === "session" && isGranted(lease) && push?.sessionId === holding.id, settledHolder, idle, archived, exited, ahead, standing,
 			isUnanswered: isUnansweredWake(lease, idle, facts.now),
 			isAsked: facts.asked.includes(pr.number),
 			worker: facts.onBranches.find((on) => on.branch === pr.branch && hasCommitsFor(on.session.id) && live(on.session.id) !== null && idleOf(on.session.id) === null && !isSettled(on.session.id) && !isHanded(on.session.id) && !isReleased(on.session.id))?.session ?? null,
@@ -296,7 +299,17 @@ export const withHold = (book: LeaseBook, pr: number, hold: Hold | null): LeaseB
 	leases: book.leases.map((lease) => (lease.pr === pr ? { ...lease, hold } : lease)),
 });
 export const isHeldForStation = (lease: Lease | null): boolean => lease?.hold != null && lease.holder?.kind === "station";
-export const holdWords = (lease: Lease): string | null => (isHeldForStation(lease) ? `held for ${holderName(lease.holder!)} by Brian since ${clockOf(lease.hold!.at)}` : null);
+/** A hold on a lease a session holds is a grant: Brian or the station's lead gave it to that session, and no pass takes it back while it stands. */
+export const isGranted = (lease: Lease | null): boolean => lease?.hold != null && lease.holder?.kind === "session";
+const grantorWords = (hold: Hold, station: string): string => (hold.by === "brian" ? "Brian" : `the ${station} lead`);
+export const holdWords = (lease: Lease, station: string): string | null => {
+	if (isHeldForStation(lease)) return `held for ${holderName(lease.holder!)} by Brian since ${clockOf(lease.hold!.at)}`;
+	return isGranted(lease) ? `granted to ${holderName(lease.holder!)} by ${grantorWords(lease.hold!, station)} since ${clockOf(lease.hold!.at)}` : null;
+};
+/** Whether every branch a push names is a PR branch whose lease was granted to the pushing session. */
+// shortcut: matches the granted lease by branch name, not by the repository the push reaches (Safety cannot map a cwd to a project); bind it to the project once Safety can resolve one.
+export const isGrantedPush = (book: LeaseBook, sessionId: string, branches: readonly string[]): boolean =>
+	branches.length > 0 && branches.every((branch) => book.leases.some((lease) => lease.branch === branch && isGranted(lease) && lease.holder!.id === sessionId));
 export const heldWaitsWords = (lease: Lease): string => `Brian gave #${lease.pr}'s lease to ${holderName(lease.holder!)}; your ask waits for its lead or Brian.`;
 export const withReleased = (book: LeaseBook, pr: number, sessionId: string, at: string): LeaseBook => ({
 	version: 1,

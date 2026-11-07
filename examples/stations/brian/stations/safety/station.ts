@@ -11,11 +11,11 @@ import { CONVERSATION_MOVED } from "./lib/fresh-read";
 import { COMMITS_ONLY_REFUSAL, isCommitsOnly, isDelegatedByCommitsOnly } from "./lib/commits-only";
 import { wordsOf } from "./lib/lead";
 import { BRIAN_CHOOSES_REVIEWERS, readReviewerPeople, requestsReviewerByShell, requestsReviewerByTool, reviewerClaim, WORDS_UNREADABLE, wordsVerdict, type Person } from "./lib/reviewer-requests";
-import { decodeLeaseBook, decodePushLog, leasePushRefusal, unreadablePushRefusal, withPush } from "./lib/pr-leases";
+import { decodeLeaseBook, decodePushLog, isGrantedPush, leasePushRefusal, unreadablePushRefusal, withPush } from "./lib/pr-leases";
 import { FIXERS, PR_SIDES } from "./lib/pr-station/side";
 import { PassStopped, passSteps } from "./lib/pass-step";
 import { createReviewer, REVIEWER_REF, stoppedVerdict, type HeldChecks } from "./reviewer";
-import { classify, decodeRules, githubWriteOf, NO_TIERS, pushRefusal, pushTargetsOf, TIERS, type UnreadablePush, withoutRule, withProject, withRule, type ProjectRules, type RulesFile, type TierName } from "./rules";
+import { classify, decodeRules, githubWriteOf, isFastForwardPush, NO_TIERS, pushRefusal, pushTargetsOf, TIERS, type UnreadablePush, withoutRule, withProject, withRule, type ProjectRules, type RulesFile, type TierName } from "./rules";
 import { drawOf, type SafetyDraw } from "./view";
 import { createWorkingHours, type WorkingHoursConfig } from "./lib/working-hours";
 
@@ -271,6 +271,11 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 		if (refused !== null) seams.report(`Refused a push it couldn't read from ${call.sessionId}: ${call.subject}`);
 		return refused;
 	};
+	/** A commits-only session pushes itself only a fast-forward of branches whose lease the lead or Brian granted it, with no other GitHub write beside it. */
+	const isGrantedFastForward = async (call: GatedCall, pushes: { targets: readonly string[]; unreadable: UnreadablePush | null }): Promise<boolean> => {
+		if (call.kind !== "shell" || pushes.unreadable !== null || !isFastForwardPush(call.subject) || githubWriteOf(call.subject) !== null) return false;
+		return isGrantedPush(decodeLeaseBook(await seams.files.read(settings.leaseBookPath)), call.sessionId, pushes.targets);
+	};
 	let logging: Promise<void> = Promise.resolve();
 	const logPush = (sessionId: string, branches: readonly string[]): Promise<void> => {
 		const logged = logging.then(async () => {
@@ -322,7 +327,7 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 		if (call.door === "tend" && call.tool === READ_DECISIONS) return { allow: true, reason: READS_DECISIONS };
 		const pushes = pushTargets(call);
 		const writesGitHub = pushes.targets.length > 0 || pushes.unreadable !== null || (call.kind === "shell" && githubWriteOf(call.subject) !== null);
-		if (writesGitHub && isCallerCommitsOnly(call, ctx)) return { allow: false, reason: COMMITS_ONLY_REFUSAL };
+		if (writesGitHub && isCallerCommitsOnly(call, ctx) && !(await isGrantedFastForward(call, pushes))) return { allow: false, reason: COMMITS_ONLY_REFUSAL };
 		const leaseRefused = await leaseRefusalOf(call, pushes);
 		if (leaseRefused !== null) return { allow: false, reason: leaseRefused };
 		const verdict = await judged(tend, request, ctx);

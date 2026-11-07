@@ -1112,6 +1112,15 @@ station. `lib/pr-leases.ts` holds the tables, `leases.ts` the actions, and
   asker gets it. A lease that reaches the station any other way carries no
   hold. `leases` shows it as `held: "held for the fixers station by Brian since
   HH:MM"`.
+- **Grants.** The lead's `releaseLease` that hands a lease to an asker, and
+  Brian's reassign to a session, mark it `hold: { by: "lead" | "brian", at }`
+  on that session: a grant. No pass, hand-back or hand-off takes it back while
+  it stands, even when the PR is in the station's hands. It ends when the
+  session lets go, stops or is archived, or pushes the branch: its push hands
+  the lease back to the station. A commits-only session pushes a granted branch
+  itself, but only a fast-forward, with no force, `+` refspec or other GitHub
+  write in the same command. `leases` shows it as `held: "granted to <holder>
+  by the fixers lead since HH:MM"`.
 - **Station writes.** Rebase, squash, draft, ready and auto-merge go through
   `leaseGuarded`. On a lease another holds, the station mails the holder
   instead of writing, unless the holder delegated that verb or Brian pressed
