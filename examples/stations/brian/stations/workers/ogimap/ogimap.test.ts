@@ -66,6 +66,10 @@ const testHost = () => {
 		edit: (id: string, text: string) => shapes.set(id, { ...shapes.get(id)!, text }),
 		remove: (id: string) => shapes.delete(id),
 		draw: (shape: Record<string, unknown> & { id: string }) => shapes.set(shape.id, shape),
+		close: () => {
+			shapes.clear();
+			revision = 0;
+		},
 	};
 	return { host, patches, sent, shapes, person };
 };
@@ -279,6 +283,21 @@ describe("Ogimap on a Worker", () => {
 		await ogimap.tick(host);
 		expect(patches.length).toBe(before + 1);
 		expect(JSON.stringify(patches.at(-1)!.ops)).toContain("everything in this task's part of the map is built");
+	});
+
+	test("a map board that was closed comes back whole, each shape where the map puts it", async () => {
+		const state = { current: EXAMPLE as unknown };
+		const { io } = await fakeIo(state);
+		const { host, patches, shapes, person } = testHost();
+		const ogimap = createOgimap(io);
+		await start(ogimap, host);
+		await ogimap.tick(host);
+		const drawn = new Map([...shapes].map(([id, shape]) => [id, { x: shape.x, y: shape.y }]));
+		expect(drawn.size).toBeGreaterThan(0);
+		person.close();
+		await ogimap.tick(host);
+		expect(patches.at(-1)).toMatchObject({ create: true });
+		expect(new Map([...shapes].map(([id, shape]) => [id, { x: shape.x, y: shape.y }]))).toEqual(drawn);
 	});
 
 	test("an Ogimap that starts answering in another contract stops, and the board says why", async () => {

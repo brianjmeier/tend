@@ -100,9 +100,11 @@ export const createOgimap = (io: OgimapIo) => {
 	const redraw = async (host: OgimapHost, binding: Binding, state: OgimapState | null, create: boolean): Promise<void> => {
 		const shapes = create ? null : await boardOf(host, binding.session);
 		const onBoard = new Set((shapes ?? []).map((shape) => shape.id));
-		const { ops, drawn } = boardOpsOf(drawingFor(binding, state, binding.stopped), create ? {} : binding.drawn, onBoard);
+		// No board (a new task, or the map was closed) is drawn whole, from what the map says.
+		const fresh = shapes === null;
+		const { ops, drawn } = boardOpsOf(drawingFor(binding, state, binding.stopped), fresh ? {} : binding.drawn, onBoard);
 		if (ops.length === 0) return;
-		await host.board.patch({ session: binding.session, board: BOARD, ...(create || shapes === null ? { create: true } : {}), ops });
+		await host.board.patch({ session: binding.session, board: BOARD, ...(fresh ? { create: true } : {}), ops });
 		await put({ ...binding, drawn });
 	};
 
