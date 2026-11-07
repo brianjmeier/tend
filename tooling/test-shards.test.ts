@@ -100,6 +100,12 @@ test("the longest root claims a file, the gate claims its named files and every 
   expect(assignment.missingGate).toEqual(gateFiles.filter((file) => file !== "tooling/verification/packaged-daemon.behavior.test.ts"))
 })
 
+test("the station source-collection tests run in the gate, beside a handful of files instead of the whole examples shard", () => {
+  const assignment = assign(["examples/stations/brian/source-collection.test.ts", "examples/stations/command.test.ts"])
+  expect(assignment.targets.gate).toEqual(["examples/stations/brian/source-collection.test.ts"])
+  expect(assignment.targets.examples).toEqual(["examples/stations/command.test.ts"])
+})
+
 test("the default run covers all five shards, and the typed shard map carries the two new roots", () => {
   expect(SHARD_TARGETS).toEqual(["core", "stations", "machines", "ui", "examples"])
   expect(Object.keys(shards)).toEqual([...SHARD_TARGETS])

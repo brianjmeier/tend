@@ -529,6 +529,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-374 — A Fixers worker with nothing to change still closes its lane with a report, and Fixers doesn't brief a lane that owes nothing](upkeep/issues/374-a-worker-with-nothing-to-change-still-closes-its-lane.md) | bug | done |
 | [UPK-375 — Fixers' overview and inspectPr show each PR's merge rules, met or unmet, who set them, and whether they hold draft](upkeep/issues/375-fixers-overview-and-inspectpr-show-merge-rules.md) | bug | done |
 | [UPK-376 — A board comment sent to a slow remote ends with a confirmed sent or not sent, and draft autosaves don't flood a slow remote](upkeep/issues/376-a-board-comment-send-ends-sent-or-not-sent-on-a-slow-remote.md) | bug | done |
+| [UPK-377 — The source-collection tests bundle each station once and fit the release gate under load](upkeep/issues/377-source-collection-tests-bundle-each-station-once.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

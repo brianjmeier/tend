@@ -1,20 +1,31 @@
 import { expect, test } from "bun:test"
 import { readFile } from "node:fs/promises"
 import { join } from "node:path"
-import { collectStationTransferSnapshotInProcess } from "../../../apps/daemon/src/stations/station-discovery"
+import { collectStationTransferSnapshotInProcess, type StationTransferSnapshot } from "../../../apps/daemon/src/stations/station-discovery"
 import { carryListsPath, parseCarryManifest } from "../../../apps/daemon/src/stations/carried-tree"
 
 const BUNDLES_A_STATION_MS = 30_000
 
+const collects = new Map<string, number>()
+const snapshots = new Map<string, Promise<StationTransferSnapshot>>()
+const stationSnapshot = (name: string): Promise<StationTransferSnapshot> => {
+  const held = snapshots.get(name)
+  if (held !== undefined) return held
+  collects.set(name, (collects.get(name) ?? 0) + 1)
+  const collected = collectStationTransferSnapshotInProcess(join(import.meta.dir, "stations", name))
+  snapshots.set(name, collected)
+  return collected
+}
+
 test("the Workers station collects a self-contained source snapshot", async () => {
-  const snapshot = await collectStationTransferSnapshotInProcess(join(import.meta.dir, "stations", "workers"))
+  const snapshot = await stationSnapshot("workers")
   const files = new Set(snapshot.files.map(file => file.path))
   expect(files.has("tend.station.ts")).toBe(true)
   expect(files.has("tend.view.tsx")).toBe(true)
 }, BUNDLES_A_STATION_MS)
 
 test("the Retrospective station collects a self-contained source snapshot: its view bundle reaches the kit, never a tend value", async () => {
-  const snapshot = await collectStationTransferSnapshotInProcess(join(import.meta.dir, "stations", "retrospective"))
+  const snapshot = await stationSnapshot("retrospective")
   const files = new Set(snapshot.files.map(file => file.path))
   for (const own of ["tend.station.ts", "tend.view.tsx", "region.tsx", "view.ts", "presentation.ts", "brief.ts", "lib/ledger.ts", "lib/landing-judgment.ts"]) {
     expect(files.has(own)).toBe(true)
@@ -22,7 +33,7 @@ test("the Retrospective station collects a self-contained source snapshot: its v
 }, BUNDLES_A_STATION_MS)
 
 test("the Pantry station collects a self-contained source snapshot: its kind, its pool and the shared protocol", async () => {
-  const snapshot = await collectStationTransferSnapshotInProcess(join(import.meta.dir, "stations", "pantry"))
+  const snapshot = await stationSnapshot("pantry")
   const files = new Set(snapshot.files.map(file => file.path))
   for (const own of ["tend.station.ts", "tend.view.tsx", "station.ts", "pool.ts", "store.ts", "view.ts", "presentation.ts", "kinds/supabase.ts", "lib/pantry-protocol.ts", "lib/request-pass.ts"]) {
     expect(files.has(own)).toBe(true)
@@ -37,13 +48,13 @@ test("the setup's carry filter reaches the run: scripts, and none of the station
   for (const left of ["pi/agent/extensions/node_modules/left-pad/index.js", "tend/.cache/build.js", "claude-code/.claude/projects/session.jsonl", "secrets/token"]) {
     expect(carryListsPath(manifest, left, false)).toBe(false)
   }
-  const workers = await collectStationTransferSnapshotInProcess(join(import.meta.dir, "stations", "workers"))
+  const workers = await stationSnapshot("workers")
   expect(workers.files.some(file => file.path === "replacement/carried-replacement.ts")).toBe(true)
 }, BUNDLES_A_STATION_MS)
 
 for (const name of ["workers", "fixers", "retrospective", "backlog", "shells", "safety", "upkeep"]) {
   test(`${name} carries the shared Pi adapter and model cache in its transfer`, async () => {
-    const snapshot = await collectStationTransferSnapshotInProcess(join(import.meta.dir, "stations", name))
+    const snapshot = await stationSnapshot(name)
     const encoded = snapshot.files.find((file) => file.path === "lib/shell-agent.ts")?.contents
     const shared = await readFile(join(import.meta.dir, "lib", "shell-agent.ts"), "utf8")
     expect(encoded === undefined ? undefined : Buffer.from(encoded, "base64").toString("utf8")).toBe(shared)
@@ -52,3 +63,7 @@ for (const name of ["workers", "fixers", "retrospective", "backlog", "shells", "
     expect(snapshot.files.some(file => file.path === "lib/private-state.ts")).toBe(true)
   }, BUNDLES_A_STATION_MS)
 }
+
+test("every station is collected once for the whole file, however many tests read it", () => {
+  expect(Object.fromEntries(collects)).toEqual({ workers: 1, retrospective: 1, pantry: 1, fixers: 1, backlog: 1, shells: 1, safety: 1, upkeep: 1 })
+})

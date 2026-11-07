@@ -49,6 +49,7 @@ export const gateFiles: readonly string[] = [
   "tooling/verification/fault-harness/real-socket.test.ts",
   "tooling/benchmarks/mobile-streaming-performance.test.ts",
   "apps/daemon/src/phone/phone-home-sidecar.test.ts",
+  "examples/stations/brian/source-collection.test.ts",
 ]
 
 export const SHARD_TARGETS: readonly ShardName[] = ["core", "stations", "machines", "ui", "examples"]
