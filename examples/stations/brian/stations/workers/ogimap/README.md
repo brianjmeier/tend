@@ -2,32 +2,59 @@
 
 [Ogimap](https://github.com/brianjmeier/ogidoc/tree/main/labs/ogimap) is a proof of
 concept beside Ogidoc. You change an existing codebase by editing a flow map of it:
-boxes of pseudocode for its abstractions, arrows between them, flows you can play. In
-a big codebase you can't start from the map, so a task starts as a conversation, and
-in Workers that conversation is the Worker's own.
+boxes of pseudocode for its abstractions, arrows between them. In a big codebase you
+can't start from the map, so a task starts as a conversation, and in Workers that
+conversation is the Worker's own.
 
 1. **Scope, in the Worker's chat.** The person asks for a change. The Worker reads the
    code and asks only what the code can't tell it: at most two questions a reply, each
    with its pick. It changes nothing yet.
 2. **The Worker decides it's ready** and calls `ogimapStart({ title, prompt, brief })`.
    The brief is what will change, in a few pseudocode-ish lines.
-3. **Ogimap draws the task's map, through the Worker.** Workers starts Ogimap in the
+3. **The Worker draws the task's part of the map.** Workers starts Ogimap in the
    Worker's checkout with `--task-file` and `--agent-cmd` set to
-   [Ogidoc's turn bridge](../ogidoc/turns.ts). Ogimap's first turn asks for the part of
-   the map the task touches, with the change on it as a plan: nodes that will change
-   are "to build" and keep `was`, new ones are "proposed", and decisions carry other
-   ways. Workers hands that prompt to the Worker. The Worker writes `.ogimap/map.json`
-   and answers with `ogimapReply`. Ogimap puts back anything the frame turn changed
-   outside `.ogimap/`.
-4. **The person works on the map** in Ogimap's editor (the URL is on the board's task
-   page): rewrite pseudocode, sketch boxes, draw or cross out arrows, pick a way, and
-   pass the pen. The diff of the map is the whole message. Each build turn is handed to
-   the same Worker the same way, and Ogimap commits code and map together.
-5. **Done** when nothing on the task's map waits for a build.
+   [Ogidoc's turn bridge](../ogidoc/turns.ts), so every Ogimap turn goes to the same
+   Worker. The first asks for the part of the map the task touches, with the change on
+   it as a plan: boxes that will change say "to build", new ones say "proposed". The
+   Worker writes it to `.ogimap/region.json` and answers with `ogimapReply`.
+4. **The person works on the board.** Workers draws the map on the Worker's board,
+   `ogimap`, in the board's own shapes:
+   - a box per abstraction: a rectangle coloured by its state (green built, accent to
+     build, amber proposed, brick when its code changed under the map), a bold title
+     that says the state in words, and its pseudocode as text, the plan's new lines
+     marked `+ `;
+   - a washed frame per module, around its boxes;
+   - an arrow per call, bound to the two boxes, with its label.
 
-The Worker's board mirrors it all: a task page (prompt, brief, whose pen, the last
-turn, the editor's URL), then one page per top-level abstraction with the plan on it
-(`+` lines to add, struck lines to remove). Pages are redrawn only when they change.
+   The person edits it like any drawing: rewrite a box's pseudocode or title, delete a
+   box or an arrow, draw an arrow from one box to another, or draw a rectangle (first
+   line its name, the rest its pseudocode) inside a module's frame. Then
+   `ogimapHand` hands the pen over: Workers reads the board, sends the edits to Ogimap
+   as the person's draft, and the Worker takes the build turn. Flows and the other
+   ways a box could be built are in Ogimap's own editor, at the address on the board.
+5. **Done** when nothing in the task's part of the map waits for a build.
+
+A redraw sets only what the map changed. The person's pending edits stand until the
+map changes there, a shape they deleted stays deleted, and nothing they moved is moved
+back.
+
+## The map grows
+
+The map belongs to the checkout, not to a task. Each task works in its region, which
+is the boxes it touches plus what calls in and what they call. Ogimap merges the
+Worker's region back into `.ogimap/map.json`, so the next task finds every box drawn
+before it, and a box whose code changed outside Ogimap says "code changed" until a turn
+re-reads it.
+
+## When a Worker reaches for it
+
+The Workers setting **Map changes in Ogimap** (`ogimap`) decides:
+
+- **ask** (the default): for a change whose shape matters (responsibility moving
+  between modules, a flow rewired, a data model or algorithm changed), the Worker offers
+  the map in one line before changing code, and uses it if the person says yes.
+- **auto**: the Worker takes such a change to the map without asking.
+- **off**: only when the person asks for Ogimap by name.
 
 ## Setup
 
@@ -36,8 +63,10 @@ Clone `github.com/brianjmeier/ogidoc` and point `TEND_OGIMAP` at
 
 ## Tests
 
-`ogimap.test.ts` covers the pages, start, hand-over, reply and stop against fakes. Its
-live test runs the real Ogimap through the real bridge in a temporary Git repository,
-with the test taking the Worker's turns: brief, then the Worker draws the map, the
-person passes the pen, the Worker builds, and the task is done. Run it with
+`ogimap.test.ts` covers the board drawing, reading the person's edits back, start,
+hand-over, reply and stop against fakes, with an in-memory board. Its live test runs
+the real Ogimap through the real bridge in a temporary Git repository, with the test
+taking the Worker's turns: brief, then the Worker draws its region, the person edits a
+box on the board and hands over, the Worker builds, and the task is done. Run it with
 `TEND_OGIMAP=…/labs/ogimap/ogimap.ts bun test ogimap/`. It is skipped without that.
+`guidance.test.ts` covers the setting and the Worker's skill.

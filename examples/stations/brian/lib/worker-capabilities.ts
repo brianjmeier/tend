@@ -15,7 +15,7 @@ const WORKERS_ACTIONS = [
 	"folders", "groupWorkers", "fileWorker", "newFolder", "renameFolder",
 	"removeFolder", "orderFolders", "sortFolder",
 	"ogidocStart", "ogidocStop", "ogidocReply", "ogidocHand", "ogidocUndo", "ogidocFinish", "ogidocChoose", "ogidocSettle",
-	"ogimapStart", "ogimapReply", "ogimapStop",
+	"ogimapStart", "ogimapReply", "ogimapHand", "ogimapStop",
 ] as const;
 
 const PUBLISHED_WORKERS_ACTIONS = ["delegate", "inspect", "logs", "wait", "ask", "requestTunnel", "releaseTunnel", "database", "releaseDatabase"] as const;

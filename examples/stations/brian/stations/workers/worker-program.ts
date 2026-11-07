@@ -4,6 +4,7 @@ import { agentProgramsFor, withSkills } from "tend/agents";
 import type { WorkflowProfile } from "./lib/workflow-profile";
 import { collaborationGuidance } from "./collaboration-guidance";
 import { monitorGuidance, piMonitorGuidance } from "./monitor-guidance";
+import { ogimapGuidance, type OgimapMode } from "./ogimap/guidance";
 import { pantryGuidance } from "./pantry-guidance";
 import { prGuidance } from "./pr-guidance";
 import { projectGuidance } from "./project-guidance";
@@ -17,16 +18,18 @@ const skillsNamed = (sources: readonly string[]): Skills =>
 		return [name, source];
 	}));
 
-export const workerSkillsOf = (pantry: boolean, backlog: string, program: string): Skills =>
-	skillsNamed([program === "pi" ? piMonitorGuidance : monitorGuidance, collaborationGuidance, stationChangeGuidance, prGuidance, projectGuidance(backlog), ...(pantry ? [pantryGuidance] : [])]);
+export const workerSkillsOf = (pantry: boolean, backlog: string, program: string, ogimap: OgimapMode): Skills => {
+	const map = ogimapGuidance(ogimap);
+	return skillsNamed([program === "pi" ? piMonitorGuidance : monitorGuidance, collaborationGuidance, stationChangeGuidance, prGuidance, projectGuidance(backlog), ...(pantry ? [pantryGuidance] : []), ...(map === null ? [] : [map])]);
+};
 
 export const guidedMachine = (profile: WorkflowProfile) => {
 	const base = profile.execution.authoring.machine(true);
 	if (!base.agent) return base;
-	const { pantry } = profile.providers;
+	const { pantry, ogimap } = profile.providers;
 	const backlog = profile.state.stationId("backlog");
 	const taught = (program: AgentProgram): AgentProgram => {
-		const skilled = withSkills(program, workerSkillsOf(pantry, backlog, program.id));
+		const skilled = withSkills(program, workerSkillsOf(pantry, backlog, program.id, ogimap));
 		return pantry ? withPathFront(skilled) : skilled;
 	};
 	const agent = taught(base.agent);

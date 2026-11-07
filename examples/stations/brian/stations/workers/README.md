@@ -471,9 +471,11 @@ Worker scopes a task in its own conversation (it reads, and asks only what the c
 can't tell it), then calls `ogimapStart({ title, prompt, brief })`. Workers starts
 Ogimap in the Worker's checkout and hands the Worker each Ogimap turn: draw the part
 of the flow map the task touches with the plan on it, then build what the person
-settles on the map. The Worker answers each with `ogimapReply({ reply })`. The board
-mirrors the map (`drawnBy: "ogimap"`), and the person edits it in Ogimap's editor.
-`ogimapStop` stops it.
+settles on the map. The Worker answers each with `ogimapReply({ reply })`. Workers
+draws the map on the Worker's board `ogimap` as boxes, frames and arrows; the person
+edits it there and hands the pen over with `ogimapHand`. The map grows in the checkout
+task by task. The setting **Map changes in Ogimap** (off, ask or auto; ask by default)
+says how readily a Worker reaches for it. `ogimapStop` stops it.
 
 ## The desk
 

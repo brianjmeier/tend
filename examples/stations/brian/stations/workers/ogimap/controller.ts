@@ -1,8 +1,8 @@
 import { loadDurableFile, saveDurableFile } from "../lib/durable-file";
-import type { BoardPatchInput } from "tend";
+import type { BoardPatchInput, BoardReadAnswer, BoardReadInput } from "tend";
 
 import type { Turn, TurnFiles } from "../ogidoc/turns";
-import { boardOpsOf, pagesOf, TASK_PAGE, type OgimapState } from "./pages";
+import { boardOpsOf, draftOf, drawingOf, type BoardShapeRead, type OgimapState } from "./board";
 
 export const BOARD = "ogimap";
 
@@ -20,7 +20,7 @@ export type Binding = {
 };
 
 export type OgimapHost = {
-	readonly board: { patch(input: BoardPatchInput): Promise<unknown> };
+	readonly board: { patch(input: BoardPatchInput): Promise<unknown>; read(input: BoardReadInput): Promise<BoardReadAnswer> };
 	send(session: string, body: string, requestId: string): Promise<void>;
 };
 
@@ -52,8 +52,9 @@ const decode = (value: unknown): Binding[] => {
 };
 
 /** Ogimap on a Worker's board. The Worker scopes the task in its own conversation, then
- *  starts Ogimap with a brief: Ogimap draws the task's map, the person edits it in
- *  Ogimap's editor, and every turn Ogimap needs is handed to the same Worker. */
+ *  starts Ogimap with a brief: Ogimap draws the task's map, Workers draws it on the
+ *  Worker's board as boxes and arrows, the person edits it there and hands the pen over,
+ *  and every turn Ogimap needs is handed to the same Worker. */
 export const createOgimap = (io: OgimapIo) => {
 	const bindings = new Map<string, Binding>();
 	let loaded: Promise<void> | null = null;
@@ -78,10 +79,18 @@ export const createOgimap = (io: OgimapIo) => {
 		return (await response.json()) as OgimapState;
 	};
 
+	const boardOf = async (host: OgimapHost, session: string): Promise<readonly BoardShapeRead[] | null> => {
+		const read = await host.board.read({ session, board: BOARD });
+		const board = "boards" in read ? read.boards[BOARD] : undefined;
+		return board === undefined || "unchanged" in board ? null : (board.shapes as readonly BoardShapeRead[]);
+	};
+
 	const redraw = async (host: OgimapHost, binding: Binding, state: OgimapState, create: boolean): Promise<void> => {
-		const { ops, drawn } = boardOpsOf(pagesOf(state, url(binding.port), binding.stopped), create ? {} : binding.drawn);
+		const shapes = create ? null : await boardOf(host, binding.session);
+		const onBoard = new Set((shapes ?? []).map((shape) => shape.id));
+		const { ops, drawn } = boardOpsOf(drawingOf(state, url(binding.port), binding.stopped), create ? {} : binding.drawn, onBoard);
 		if (ops.length === 0) return;
-		await host.board.patch({ session: binding.session, board: BOARD, ...(create ? { create: true } : {}), ops });
+		await host.board.patch({ session: binding.session, board: BOARD, ...(create || shapes === null ? { create: true } : {}), ops });
 		await put({ ...binding, drawn });
 	};
 
@@ -127,8 +136,25 @@ export const createOgimap = (io: OgimapIo) => {
 			io.kill(binding.pid);
 			const stopped = { ...binding, stopped: "stopped from Tend" };
 			await put(stopped);
-			await host.board.patch({ session, board: BOARD, ops: [{ op: "set", id: TASK_PAGE, fields: { html: pagesOf({ map: null, busy: null, last: null, task: { phase: "stopped", title: binding.title, prompt: "" } }, url(binding.port), stopped.stopped)[0].html } }] }).catch(() => undefined);
+			await host.board.patch({ session, board: BOARD, ops: [{ op: "set", id: "om-head-standing", fields: { text: `Ogimap stopped: ${stopped.stopped}. The map, code and commits stay.`, color: "brick" } }] }).catch(() => undefined);
 			return { text: `Stopped Ogimap for "${binding.title}". Its map, code and commits stay in the checkout.` };
+		},
+		/** The person's turn ends: their edits on the board go to Ogimap as the draft, and
+		 *  the Worker takes the turn. Their own drawn boxes and arrows are cleared, since
+		 *  the redrawn map carries them. */
+		hand: async (host: OgimapHost, session: string): Promise<{ text: string }> => {
+			await load();
+			const binding = held(session);
+			if (binding.stopped !== null) throw new Error(`Ogimap for "${binding.title}" is stopped; ogimapStart starts it again.`);
+			const state = await stateOf(binding);
+			if (state.busy !== null) throw new Error("The Worker has the pen already; wait for its turn to end.");
+			if (state.map === null) throw new Error("Ogimap has no map yet; wait for the Worker to draw it.");
+			const shapes = (await boardOf(host, session)) ?? [];
+			const { draft, edits, consumed } = draftOf(state.map, drawingOf(state, url(binding.port), null), binding.drawn, shapes);
+			const response = await io.fetch(`http://127.0.0.1:${binding.port}/api/turn`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ draft, focus: [] }) });
+			if (!response.ok) throw new Error(`Ogimap did not take the turn: ${await response.text()}`);
+			if (consumed.length) await host.board.patch({ session, board: BOARD, ops: consumed.map((id) => ({ op: "remove" as const, id })) });
+			return { text: edits === 0 ? "No edits on the board: the Worker builds the plan as the map shows it." : `Handed ${edits} edit${edits === 1 ? "" : "s"} on the board to the Worker.` };
 		},
 		/** One pass: hand any waiting turn to its Worker once, and keep each board in step. */
 		tick: async (host: OgimapHost): Promise<void> => {

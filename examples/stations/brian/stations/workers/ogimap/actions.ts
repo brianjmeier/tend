@@ -7,17 +7,19 @@ import type { StationIo } from "../lib/station-io";
 import { turnFiles } from "../ogidoc/turns";
 import { createOgimap, type OgimapHost } from "./controller";
 
-export const OGIMAP_ACTIONS = ["ogimapStart", "ogimapReply", "ogimapStop"] as const;
+export const OGIMAP_ACTIONS = ["ogimapStart", "ogimapReply", "ogimapHand", "ogimapStop"] as const;
 
 export const OGIMAP_TITLES: Readonly<Record<(typeof OGIMAP_ACTIONS)[number], string>> = {
 	ogimapStart: "Start Ogimap on a scoped task",
 	ogimapReply: "Answer an Ogimap turn",
+	ogimapHand: "Hand the map to the Worker",
 	ogimapStop: "Stop Ogimap",
 };
 
 export const OGIMAP_EFFECTS: Readonly<Record<string, ActionEffect>> = {
 	ogimapStart: "outside",
 	ogimapReply: "outside",
+	ogimapHand: "outside",
 	ogimapStop: "outside",
 };
 
@@ -96,6 +98,12 @@ export const ogimapActions = <Region, Card>(wiring: OgimapWiring) => {
 			access: "all",
 			input: { reply: { type: "string" as const, description: "Your reply to Ogimap's prompt, as it asks for it." } },
 			run: (_tend: Tend<Region, Card>, input: { reply: string }, ctx: ActionProps) => ogimap.reply(workerOf(ctx.caller, undefined), input.reply),
+		},
+		ogimapHand: {
+			description: "End the person's turn on a Worker's Ogimap map: their edits on the board (rewritten boxes, arrows drawn or deleted, boxes drawn or deleted) go to the Worker, which builds them and redraws the map.",
+			access: "all",
+			input: { sessionId: { type: "string" as const, optional: true, description: "For the person: the Worker whose Ogimap map it is. A Worker acts on its own." } },
+			run: (tend: Tend<Region, Card>, input: { sessionId?: string }, ctx: ActionProps) => ogimap.hand(hostOf(tend), workerOf(ctx.caller, input.sessionId)),
 		},
 		ogimapStop: {
 			description: "Stop a Worker's Ogimap task: a turn waiting on the Worker is withdrawn and the server stops. The map, the code and their commits stay in the checkout.",

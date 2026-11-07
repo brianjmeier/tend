@@ -4,6 +4,7 @@ import { BATCH_DEFAULTS, type BatchSettings } from "./lib/worker-batches";
 import { parseModelRoute } from "./lib/model-route";
 import type { Fallbacks } from "./lib/provider-retry";
 import { CAVEMAN_LEVELS, cavemanLevelOf, type CavemanLevel, type CavemanSettings } from "./lib/caveman";
+import { OGIMAP_MODES, ogimapModeOf, type OgimapMode } from "./ogimap/guidance";
 
 export const WORKERS_SETTINGS = {
 	machine: setting.machine({ title: "Where workers run" }),
@@ -22,9 +23,17 @@ export const WORKERS_SETTINGS = {
 	batchSize: setting.text({ title: "Small tickets queued to one batch Worker (default 5)", optional: true }),
 	batchesPerMachine: setting.text({ title: "Batch Workers open at once on this machine (default 2)", optional: true }),
 	fallbacks: setting.list({ title: "Fallback routes, each: route -> route, route", default: [] }),
+	ogimap: setting.text({ title: "Map changes in Ogimap: off, ask or auto (default ask)", optional: true }),
 };
 
-export type WorkersSettings = Omit<SettingsOf<typeof WORKERS_SETTINGS>, "fallbacks"> & { caveman: CavemanSettings; batches: BatchSettings; fallbacks: Fallbacks };
+export type WorkersSettings = Omit<SettingsOf<typeof WORKERS_SETTINGS>, "fallbacks" | "ogimap"> & { caveman: CavemanSettings; batches: BatchSettings; fallbacks: Fallbacks; ogimap: OgimapMode };
+
+/** The Ogimap setting's mode; a word naming no mode refuses the settings, listing the modes. */
+const ogimapSettingOf = (value: string | undefined): OgimapMode => {
+	const mode = ogimapModeOf(value);
+	if (mode !== undefined) return mode;
+	throw new SettingsRefusal(`The setting "ogimap" of "workers" is "${value}"; use one of ${OGIMAP_MODES.join(", ")}.`, WORKERS_SETTINGS);
+};
 
 /** A count setting's number; a word that is no whole number above zero refuses the settings. */
 const countSettingOf = (key: keyof typeof WORKERS_SETTINGS, value: string | undefined, fallback: number): number => {
@@ -69,5 +78,5 @@ export const workersSettingsOf = (values: unknown): WorkersSettings => {
 		size: countSettingOf("batchSize", settings.batchSize, BATCH_DEFAULTS.size),
 		perMachine: countSettingOf("batchesPerMachine", settings.batchesPerMachine, BATCH_DEFAULTS.perMachine),
 	};
-	return { ...settings, caveman, batches, fallbacks: fallbacksOf(settings.fallbacks) };
+	return { ...settings, caveman, batches, fallbacks: fallbacksOf(settings.fallbacks), ogimap: ogimapSettingOf(settings.ogimap) };
 };

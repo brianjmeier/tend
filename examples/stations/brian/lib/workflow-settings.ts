@@ -18,6 +18,8 @@ export type WorkflowSettings = {
 	gcloudAuth: boolean;
 	tunnels: boolean;
 	pantry?: boolean;
+	/** How readily Workers reach for Ogimap (`off`, `ask` or `auto`); unset, `ask`. */
+	ogimap?: "off" | "ask" | "auto";
 	/** Caveman levels by role (`off`, `caveman` or `ultra`); unset, caveman is off. */
 	caveman?: CavemanSettings;
 	/** How many small tickets queue to one batch Worker, and how many batches one machine runs; unset, 5 and 2. */

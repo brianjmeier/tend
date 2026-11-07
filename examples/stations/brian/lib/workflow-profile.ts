@@ -33,7 +33,7 @@ export type WorkflowProfile = Readonly<{
 		machine(withAgent?: boolean): ProfileMachine;
 	};
 	identity: { login?: string };
-	providers: { gcloudAuth: boolean; tunnels: boolean; pantry: boolean };
+	providers: { gcloudAuth: boolean; tunnels: boolean; pantry: boolean; ogimap: "off" | "ask" | "auto" };
 	models: {
 		resolve(requested?: string): string | undefined;
 		cheap(runner: ManagedCommandRunner, prices: ModelPrices): CheapModel;
@@ -115,7 +115,7 @@ const profileOf = (settings: WorkflowSettings, extensions: Readonly<Record<strin
 			agentShell: shell ?? null,
 		}),
 		identity: { login: settings.login },
-		providers: { gcloudAuth: settings.gcloudAuth, tunnels: settings.tunnels, pantry: settings.pantry === true },
+		providers: { gcloudAuth: settings.gcloudAuth, tunnels: settings.tunnels, pantry: settings.pantry === true, ogimap: settings.ogimap ?? "ask" },
 		models: {
 			resolve: (requested) => (requested === undefined ? undefined : validModelRoute(requested)),
 			guided: settings.guidedModel === undefined || settings.guidedModel.trim() === "" ? null : { model: settings.guidedModel, thinkingLevel: settings.guidedThinkingLevel ?? null },
