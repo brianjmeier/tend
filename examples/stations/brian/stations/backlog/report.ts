@@ -11,6 +11,13 @@ const LANE_REPORTS: Readonly<Record<LaneName, readonly Report["kind"][]>> = {
   cleanup: [],
 }
 
+const NOTHING_OWED = ["When nothing is owed here after all, file kind `nothing` with a one-line `reason`: the station closes the assignment."]
+export const reminderOf = (ticket: string, lane: LaneName): string => [
+  `Your turn on ${ticket} ended without a report, and nothing changed. File \`actions.backlog.report\` now, as your brief names it: ${LANE_REPORTS[lane].map((kind) => `\`${kind}\``).join(", ")}.`,
+  ...(LANE_REPORTS[lane].includes("nothing") ? NOTHING_OWED : []),
+  "Another turn without a report counts as giving up.",
+].join("\n")
+
 export const reportRefusalOf = (lane: LaneName, report: Report): string | null =>
   LANE_REPORTS[lane].includes(report.kind) ? null : `cannot file ${report.kind} from the ${lane} assignment`
 

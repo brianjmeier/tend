@@ -160,6 +160,7 @@ const fixture = (accounting: Accounting<Subject, null, Name, string, Report> = d
     state: { name: "test", version: 5, keyOf: String },
     ledger: { station: "test", subjectOf: (subject: Subject) => ({ id: subject.id, url: "", title: subject.id }), records: () => true },
     settleCall: { station: "test", keyField: "id" },
+    reminder: (subject, lane) => `remind ${subject.id} ${lane}`,
     settle: async (subject, report, filed): Promise<Outcome<null, Name>> => {
       settling?.()
       settling = null
@@ -1390,13 +1391,28 @@ describe("lane runtime commits and assignments", () => {
     expect(store.read().engine.receipts).toMatchObject([{ scope: "head-a", id: "A" }, { scope: "head-b", id: "A" }])
   })
 
-  test("a worker whose turn ends by itself with nothing moved takes a strike: the same facts are still owed, so it counts toward giving up and names it", async () => {
+  test("a turn ending without a report gets one reminder in the same session before it is counted", async () => {
     const quiet = fixture()
     const { store } = await start(quiet)
+    quiet.clearMessages()
     quiet.setRoster([{ ...session("worker"), running: false, turnEnd: { kind: "ended" } }])
     await store.refresh()
     await store.tick()
-    expect(store.memoryOf("one")).toMatchObject({ failures: { fix: { at: "head-a", count: 1, why: "its turn ended with nothing changed" } } })
+    expect(store.memoryOf("one").failures).toEqual({})
+    expect(quiet.messages()).toEqual([{ kind: "brief", session: "worker", body: "remind one fix" }])
+    expect(store.memoryOf("one").sessions.fix).toMatchObject({ running: true })
+  })
+
+  test("a worker whose turn ends by itself again after its reminder, with nothing moved, takes a strike that counts toward giving up and names it", async () => {
+    const quiet = fixture()
+    const { store } = await start(quiet)
+    for (let pass = 1; pass <= 2; pass += 1) {
+      quiet.setRoster([{ ...session("worker"), running: false, turnEnd: { kind: "ended" } }])
+      await store.refresh()
+      await store.tick()
+    }
+    expect(quiet.messages().filter(({ body }) => body === "remind one fix")).toHaveLength(1)
+    expect(store.memoryOf("one")).toMatchObject({ failures: { fix: { at: "head-a", count: 1, why: "its turn ended with nothing changed after a reminder" } } })
   })
 
   test("a turn that ends while the facts are being read waits for a read begun after it: what that read missed is no strike", async () => {

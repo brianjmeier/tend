@@ -88,6 +88,7 @@ const fixture = (how: { isCheckoutThere: boolean; isSeenAtCheck?: boolean; relay
     ledger: { station: "test", subjectOf: (subject: Subject) => ({ id: subject.id, url: "", title: subject.id }), records: () => true },
     settleCall: { station: "test", keyField: "id" },
     settle: async () => { throw new Error("no reports here") },
+    reminder: () => "file your report",
     accounting,
     conditions: { isMet: async () => false },
     keepsConversations: true,

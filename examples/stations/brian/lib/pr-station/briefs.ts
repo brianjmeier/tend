@@ -47,6 +47,8 @@ const saidBy = (instruction: Said | null) => othersWords(instruction) !== null &
 
 const fileTheReport = (station: string) => `Finish by filing \`actions.${station}.report\` — the report is the completion boundary, never prose alone. Its fields are exactly these, whatever an older skill example shows: a report missing one is refused, the row tells the person so, and your word stays unread until you file it again in this shape.:`
 
+const NOTHING_OWED = "- kind `nothing` with `reason` (one line on why) when, once you look, nothing is owed here: the station closes this assignment at this head. A turn that ends without a report is counted as giving up, so file this rather than stopping;"
+
 const FIX_REPORT = [
   fileTheReport("fixers"),
   "- kind `committed` with `head` (the full 40-hex SHA of your last commit) and `summary` (what you changed and how you checked it) when the work is committed;",
@@ -108,6 +110,7 @@ export const verdictBrief = (pr: PullRequest, ejected: Dequeued) => lines([
   "Do not commit, rebase or push, do not file tickets, and do not touch the merge queue or auto merge.",
   fileTheReport("fixers"),
   "- kind `ejection` with `isFlaky` (true for a flaky test or flaky infrastructure, false for a real failure), `check` (the failing check, and the test in it where one failed) and `why` (one sentence naming the evidence, with the run's link);",
+  NOTHING_OWED,
   "- kind `failed` with `reason` when you could not read the runs.",
 ])
 
@@ -122,6 +125,7 @@ export const followupsBrief = (pr: PullRequest, approvals: readonly Approval[]) 
   "Do not commit, push, comment, file tickets or touch the merge queue.",
   fileTheReport("fixers"),
   "- kind `followups` with `followups`: one `{title, notes, isQuickWin}` per follow-up, `[]` when the approvals ask for nothing more;",
+  NOTHING_OWED,
   "- kind `failed` with `reason` when you could not read the approvals.",
 ])
 

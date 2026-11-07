@@ -150,6 +150,11 @@ export type HandoffSent = "sent" | "gone"
 export const PROMPT_CACHE_LIFE_MS = 5 * 60_000
 
 const reportCallOf = (pr: PullRequest, station: string): string => `actions.${station}.report({ pr: ${pr.gh.number}, kind, ...fields })`
+export const reminderOf = (pr: PullRequest, station: string): string => lines([
+  `Your turn on #${pr.gh.number} ended without a report, and nothing changed. File your report now, as your brief names it:`,
+  reportCallOf(pr, station),
+  "When nothing is owed here after all, file kind `nothing` with a one-line `reason`: the station closes the assignment at this head. Another turn without a report counts as giving up.",
+])
 const assignmentBrief = (pr: PullRequest, station: string, brief: string): string => lines([
   brief,
   reportCallOf(pr, station),

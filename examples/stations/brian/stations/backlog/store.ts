@@ -12,7 +12,7 @@ import { makeLaneStore, UNCERTAIN_WORD, type SettleTarget, type Acting, type Eff
 import { UNWATCHED } from "./lib/tick-watch"
 import { EMPTY_MEMORY, NO_URL, presses, proposalOf, STATE, SWITCHES, type Kept, type LaneName, type Memory, type Proposal, type Report, type Session, type Subject, type SwitchName } from "./memory"
 import { assignmentFor, evaluateWork, factsOf, reportIdentityOf, routeOf, ticketRouteOf } from "./policy"
-import { reportRefusalOf } from "./report"
+import { reminderOf, reportRefusalOf } from "./report"
 import { decisionOf, isInLoop, reviewOf } from "./loop"
 import { hasGivenUp, isNow, matchingSpecCommentOf, specBeforeOf, specBodyOf, specCommentOf, stampOf, stampThrough, stampWithComment } from "./rules"
 import { TicketNotFound, type Draft, type Patch, type Ticket } from "./sources/contract"
@@ -225,7 +225,7 @@ export const makeStore = (outer: StationIo) => {
     io: stamped, source, lanes, switches: SWITCHES, state: STATE,
     ledger: { station: "backlog", subjectOf: (s) => ({ id: s.ticket.id, url: s.ticket.url ?? NO_URL, title: s.ticket.title }), records: () => true },
     settleCall: BACKLOG_SETTLE,
-    settle, handoff: fresh(), pace: { afterAct: "read" }, watch: UNWATCHED,
+    settle, reminder: (subject, lane) => reminderOf(subject.ticket.id, lane), handoff: fresh(), pace: { afterAct: "read" }, watch: UNWATCHED,
     accounting: {
       kind: "obligations",
       assignment: (subject, lane, engine, use) => assignmentFor(use === "effect" ? pressed(subject) : subject, lane, engine, outer.settings.me),

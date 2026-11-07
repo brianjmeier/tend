@@ -16,7 +16,7 @@ import { COMMIT_SHA, factsOf, IN_HOURS, LIST_QUERY, mergedFactsOf, NESTED_QUERY,
 import { createWorkingHours, type WorkingHours } from "../working-hours"
 import { guidedBrief, reviewForAuthor } from "./briefs"
 import { ALL_LANES, isRebaseRound, readSecondPasses, SECOND_PASS_WHY, secondPassPath, secondPassText } from "./second-pass"
-import { AGENT, noteMarker, postOnce as postNoteOnce, retireUnlessGone, draftedReviewOutcomeOf, postReview, ejectionEventOfRun, fixLane, readied, flakeTicketOf, followupTicketsOf, heldComment, giveUpComment, postedReviewOutcomeOf, postingOf, reviewBodyOf, reviewEffectOf, routeOf, settle, stackOrder, type LaneReport, startReviewer, startWorker, type HandedFindings, type HandoffSent, type Io, type LaneWorld } from "./lanes"
+import { AGENT, noteMarker, postOnce as postNoteOnce, retireUnlessGone, draftedReviewOutcomeOf, postReview, ejectionEventOfRun, fixLane, readied, reminderOf, flakeTicketOf, followupTicketsOf, heldComment, giveUpComment, postedReviewOutcomeOf, postingOf, reviewBodyOf, reviewEffectOf, routeOf, settle, stackOrder, type LaneReport, startReviewer, startWorker, type HandedFindings, type HandoffSent, type Io, type LaneWorld } from "./lanes"
 import type { PrSide, SideName } from "./side"
 import { siblingStatePath } from "../prs-state-path"
 import { droppedPath, droppedText, readDropped, type DroppedAutoMerge, type DroppedBy } from "./auto-merge-drops"
@@ -1342,6 +1342,7 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
         return { kind: "retain", phase: "running" }
       },
     },
+    reminder: (pr) => reminderOf(pr, outer.station),
     settle: async (pr, report, filed, io) => {
       const round = fixRoundAt(fixRounds.get(pr.gh.number), pr, report, filed.lane, filed.execution.kind === "assignment" ? filed.execution.assignment.id : `${filed.session.id}-${filed.session.startedAt}`)
       const settled = await settleChecked(pr, report, filed, io)

@@ -14,7 +14,7 @@ export type Key = string | number
 
 export type FailureError = { category: string; message: string; retryable: boolean; httpStatus?: number }
 
-export type Session = { id: string; running: boolean; checkout: string; startedAt: number; lastActiveAt: number; briefedAt?: Stamp; inputRevision?: number; lastPromptAt?: number; heldBy: string | null; handle?: string; reported?: boolean; seenLive?: boolean; error?: FailureError; turnEnd?: TurnEnd; progress?: string; reportedFailure?: string; offBoard?: boolean; waitingForAgent?: boolean; waitingUntil?: number; alive?: boolean; limited?: boolean; waitingForMemory?: boolean; adopted?: boolean; cardRefused?: string }
+export type Session = { id: string; running: boolean; checkout: string; startedAt: number; lastActiveAt: number; briefedAt?: Stamp; inputRevision?: number; lastPromptAt?: number; heldBy: string | null; handle?: string; reported?: boolean; seenLive?: boolean; error?: FailureError; turnEnd?: TurnEnd; progress?: string; reportedFailure?: string; offBoard?: boolean; waitingForAgent?: boolean; waitingUntil?: number; alive?: boolean; limited?: boolean; waitingForMemory?: boolean; adopted?: boolean; cardRefused?: string; remindedFor?: string }
 
 export type Ref = { kind: string; id: string; url?: string; target?: { station: string; desk: string } }
 
@@ -218,6 +218,7 @@ const withReportedFailure = <L extends string>(sessions: Partial<Record<L, Sessi
 }
 
 export const NOTHING_CHANGED = "its turn ended with nothing changed"
+export const NOTHING_CHANGED_AFTER_REMINDER = "its turn ended with nothing changed after a reminder"
 export const wokenAt = (session: Session, progress: string): Session => {
   const { reportedFailure: _, ...rest } = session
   return { ...rest, progress }
@@ -226,7 +227,7 @@ export const isUnobserved = (session: Session): boolean =>
   session.offBoard === true && session.alive !== false && session.turnEnd === undefined && session.error === undefined
 export const unreportedSeenOf = (session: Session, failure: Failure): string => {
   if (session.seenLive !== true) return "its session was never seen running"
-  return failure.why === NOTHING_CHANGED ? "its turn ended without a report" : "its session ended without a report"
+  return failure.why === QUIT_WITHOUT_REPORTING ? "its session ended without a report" : "its turn ended without a report"
 }
 export const isStoppedByPerson = (session: Session): boolean => session.turnEnd?.kind === "interrupted" && session.turnEnd.by === "person"
 export const hasMovedNothing = (session: Session, progress: string): boolean => session.progress === progress
@@ -293,8 +294,12 @@ export const isStopping = <D, L extends string, C extends string>(memory: Memory
 export const asReadBy = <D, L extends string, C extends string>(memory: Memory<D, L, C>, lane: L): Memory<D, L, C> =>
   memory.pressedFor === null || memory.pressedFor === lane ? memory : { ...memory, pressed: false }
 export const isNeverReported = <D, L extends string, C extends string>(memory: Memory<D, L, C>, failure: Failure): boolean =>
-  memory.refusal === null && (failure.why === QUIT_WITHOUT_REPORTING || failure.why === NOTHING_CHANGED)
-const attemptsOf = <D, L extends string, C extends string>(memory: Memory<D, L, C>, failure: Failure): number => (isNeverReported(memory, failure) ? MAX_UNREPORTED_BRIEFS : MAX_ATTEMPTS)
+  memory.refusal === null && (failure.why === QUIT_WITHOUT_REPORTING || failure.why === NOTHING_CHANGED || failure.why === NOTHING_CHANGED_AFTER_REMINDER)
+const REMINDED_STRIKES = 1
+const attemptsOf = <D, L extends string, C extends string>(memory: Memory<D, L, C>, failure: Failure): number => {
+  if (!isNeverReported(memory, failure)) return MAX_ATTEMPTS
+  return failure.why === NOTHING_CHANGED_AFTER_REMINDER ? REMINDED_STRIKES : MAX_UNREPORTED_BRIEFS
+}
 const isGivenUp = <D, L extends string, C extends string>(memory: Memory<D, L, C>, failure: Failure | undefined, stamp: Stamp): failure is Failure =>
   failure !== undefined && failure.at === stamp && (!failure.retryable || failure.count >= attemptsOf(memory, failure))
 /** The lanes whose workers gave up at this stamp, each with its failure. */

@@ -2,7 +2,7 @@
 import { activeWorkers, asSeenBy, candidates, doesOwnSessions, fresh, personsWords, sessionToWake, withinCapacity, type Handoff, type Lane, type LaneIo, type Said } from "./lane"
 import { abandonAssignment, admitReport, bindExecution, reviveAssignment, captureAssignment, creditAssignment, creditOrContinue, type Accounting, type Admission, type Execution, type Staleness } from "./bridge"
 import { emptyLedger, generationOf, onRoute, reopen, type Assignment, type Ledger, type Location } from "../rules-engine"
-import { ANSWER_KEPT, answerForNext, ledgerIdentityOf, isUnobserved, unreportedSeenOf, STALLED_WITHOUT_A_WORD, workerDiedWords, NOTHING_CHANGED, asReported, endedTurn, hasEndedByItself, hasMovedNothing, isStoppedByPerson, wokenAt, currentSession, decodeState, emptyMemory, encodeState, hasLaneGivenUp, heard, heardBy, isBusy, isAbandoned, isPastCeiling, isRunning, isStopping, isStalled, isUnresolvedEffect, landingOf, manualEffectId, manualEffectKey, presses, refused, remember, sessionsOf, troubled, aged, givenUpAt, isStuck, isHeldForConfiguration, isNeverReported, isWaitingOut, routedTrouble, troubleOf, unstarted, untroubled, without, type Failure, type Trouble, type TroubleKind, type TroubleSeen, type UncertainEffect as UncertainClaim, type EffectIntent, type ExecutionBinding, type HeldBinding, type Key, type LastAssignment, type Landing, type LedgerRecord, type LedgerSubject, type Memory, type Mode, type Outcome, type Remembered, type Session, type Stamp, type Switches } from "./memory"
+import { ANSWER_KEPT, answerForNext, ledgerIdentityOf, isUnobserved, unreportedSeenOf, STALLED_WITHOUT_A_WORD, workerDiedWords, NOTHING_CHANGED, NOTHING_CHANGED_AFTER_REMINDER, asReported, endedTurn, hasEndedByItself, hasMovedNothing, isStoppedByPerson, wokenAt, currentSession, decodeState, emptyMemory, encodeState, hasLaneGivenUp, heard, heardBy, isBusy, isAbandoned, isPastCeiling, isRunning, isStopping, isStalled, isUnresolvedEffect, landingOf, manualEffectId, manualEffectKey, presses, refused, remember, sessionsOf, troubled, aged, givenUpAt, isStuck, isHeldForConfiguration, isNeverReported, isWaitingOut, routedTrouble, troubleOf, unstarted, untroubled, without, type Failure, type Trouble, type TroubleKind, type TroubleSeen, type UncertainEffect as UncertainClaim, type EffectIntent, type ExecutionBinding, type HeldBinding, type Key, type LastAssignment, type Landing, type LedgerRecord, type LedgerSubject, type Memory, type Mode, type Outcome, type Remembered, type Session, type Stamp, type Switches } from "./memory"
 import { quitsSince, withRoster } from "./roster"
 import type { Conditions } from "./parking"
 import { reasonsOf, stops } from "../rules-engine/rules"
@@ -122,6 +122,8 @@ export type StoreSpec<F, S extends Remembered<D, L, C>, D, L extends string, W e
   /** `records` says which landings reach the ledger: a step a station takes inside one landing is not one. */
   ledger: { station: string; subjectOf: (subject: S) => LedgerSubject; records: (landing: Landing<C>) => boolean }
   settle: (subject: S, report: R, filed: Filed<L> & { execution: Execution }, io: Io) => Promise<Outcome<D, L, C>>
+  /** The words a worker hears once when its turn ends with nothing changed and no report, before that turn counts against it. */
+  reminder: (subject: S, lane: L) => string
   accounting: Accounting<S, D, L, C, R>
   conditions: Conditions
   handoff?: Handoff<S, L>
@@ -141,6 +143,11 @@ export type StoreState<S, D, L extends string, W extends string, K extends Key, 
   switches: Switches<W>
   refreshedAt: number; factsReadAt: number; rosterObservedAt: number; step: Step; restingUntil: number; fingerprint: string
 }
+
+const reminderKeyOf = (assignmentId: string | null, stamp: Stamp): string => `${assignmentId ?? "none"}@${stamp}`
+const strikeWhyOf = (ended: Session, reminderKey: string): string => (ended.remindedFor === reminderKey ? NOTHING_CHANGED_AFTER_REMINDER : NOTHING_CHANGED)
+const isRemindable = <D, L extends string, C extends string>(memory: Memory<D, L, C>, lane: L): boolean =>
+  memory.refusal === null && memory.bindings[lane]?.phase === "running" && memory.sessions[lane]?.reportedFailure === undefined
 
 const currentAssignment = (engine: Ledger, id: string): Assignment | undefined => {
   const assignment = engine.assignments.find((entry) => entry.id === id)
@@ -773,12 +780,27 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     if (ended.limited === true || (hasLaneGivenUp(memory, source.stampOf(subject), lane) && !memory.pressed)) { await update(key, (current) => endedTurn(current, lane, ended)); return }
     const isStrike = hasEndedByItself(ended) && !isStoppedByPerson(ended) && hasMovedNothing(ended, source.progressOf(subject))
     if (isStrike && state.factsReadAt < stopped.observedAt) { noteStopped(key, lane, stopped); return }
-    if (isStrike) { await remembered(key, { kind: "failed", session: ended, stamp: source.stampOf(subject), why: kept?.reportedFailure ?? NOTHING_CHANGED }, lane); return }
+    const reminderKey = reminderKeyOf(assignmentId, source.stampOf(subject))
+    if (isStrike && isRemindable(memory, lane) && await isReminded(key, lane, ended, subject, reminderKey)) return
+    if (isStrike) { await remembered(key, { kind: "failed", session: ended, stamp: source.stampOf(subject), why: kept?.reportedFailure ?? strikeWhyOf(ended, reminderKey) }, lane); return }
     if (hasEndedByItself(ended)) { await settleEnded(key, lane, ended); return }
     if (keeps && isUnobserved(ended)) { await update(key, (current) => endedTurn(current, lane, ended)); return }
     if (state.factsReadAt < stopped.observedAt) { noteStopped(key, lane, stopped); return }
     await remembered(key, { kind: "failed", session: ended, stamp: source.stampOf(subject), error: ended.error ?? null }, lane)
   })
+  const isReminded = async (key: K, lane: L, ended: Session, subject: S, reminderKey: string): Promise<boolean> => {
+    if (ended.remindedFor === reminderKey) return false
+    const now = io.now()
+    const reminded: Session = { ...ended, running: true, reported: false, lastActiveAt: now, remindedFor: reminderKey }
+    try { await io.workers.send(reminded, spec.reminder(subject, lane), ["brief"], `remind-${ended.id}-${reminderKey}`) }
+    catch (error) {
+      if (error instanceof SessionGone) return false
+      throw error
+    }
+    const { offBoard: _, turnEnd: __, ...onBoard } = reminded
+    await update(key, (memory) => memory.sessions[lane]?.id === ended.id ? { ...memory, sessions: { ...memory.sessions, [lane]: onBoard } } : memory)
+    return true
+  }
   const settleEnded = (key: K, lane: L, session: Session) => commit((current) => {
     const memory = memoryIn(current, key)
     const binding = memory.bindings[lane]

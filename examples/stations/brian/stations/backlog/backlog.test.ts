@@ -1838,16 +1838,17 @@ describe("usage limits and give-ups", () => {
     await tend.tick()
     tend.report("sess-1", SPEC)
     await tend.tick()
-    for (let strikes = 1; strikes <= 2 && failuresOf(tend, "THE-1")["spec-review"]?.count !== 2; strikes += 1) {
+    for (let quietEnds = 1; quietEnds <= 3 && failuresOf(tend, "THE-1")["spec-review"]?.count !== 1; quietEnds += 1) {
       tend.wakes("sess-2")
       await tend.tick()
       tend.turnEnds("sess-2")
       await tend.tick()
       await tend.tick()
     }
-    expect(failuresOf(tend, "THE-1")["spec-review"]).toMatchObject({ count: 2, why: "its turn ended with nothing changed" })
+    expect(failuresOf(tend, "THE-1")["spec-review"]).toMatchObject({ count: 1, why: "its turn ended with nothing changed after a reminder" })
     const saved = JSON.parse(tend.persisted()!) as { memories: Record<string, { failures: Record<string, Record<string, unknown>> }> }
-    delete saved.memories["THE-1"]!.failures["spec-review"]!.limitsKnown
+    const { limitsKnown: _, ...legacy } = saved.memories["THE-1"]!.failures["spec-review"]!
+    saved.memories["THE-1"]!.failures["spec-review"] = { ...legacy, count: 2, why: "its turn ended with nothing changed" }
     tend.onDisk(JSON.stringify(saved))
     const again = makeStore(tend.io)
     await again.load()
