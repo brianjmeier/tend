@@ -16,10 +16,11 @@ import {
   decodeAgentSignInStarted,
   decodeAgentSignInStatus,
 } from "../../../protocol/src/agents-wire"
-import type { BoardCommentsKept, BoardCommentsSendAnswer, BoardPatchInput, ConversationForkAnswer, ConversationProgramsAnswer, ConversationPromptAnswer } from "../../../tend/src/index"
+import type { BoardCommentDraftInput, BoardCommentsKept, BoardCommentsSendAnswer, BoardCommentsSendInput, BoardPatchInput, ConversationForkAnswer, ConversationProgramsAnswer, ConversationPromptAnswer } from "../../../tend/src/index"
 import { isSettingsSchema } from "../../../tend/src/settings"
 import { decodeGatewayStatus } from "../../../protocol/src/phone-gateway-wire"
-import type { RideOut } from "../../../protocol/src/ride-out"
+import { SustainedAway, type RideOut } from "../../../protocol/src/ride-out"
+import { isCommentAlreadySent } from "../../../protocol/src/board-comment-letters"
 import { decodeSessionRefs } from "../../../protocol/src/decode"
 import { decodeSessionFileReading, decodeSessionFolderListing } from "../../../protocol/src/session-files"
 import { decodeConversationProgramsAnswer, decodeConversationRecallAnswer, decodeConversationWithdrawAnswer } from "../../../protocol/src/conversation-wire"
@@ -464,6 +465,43 @@ export interface ProcedurePorts {
   readonly agents: TendClientPort["agents"]
 }
 
+class Superseded extends Error {
+  override readonly name = "Superseded"
+}
+
+type Waiting<T> = { readonly resolve: (answer: T) => void; readonly reject: (error: unknown) => void }
+
+const latestWins = <I, T>(rideOut: RideOut, save: (input: I) => Promise<T>): ((key: string, input: I) => Promise<T>) => {
+  type Held = { readonly input: I; readonly waiting: Waiting<T>[] }
+  const queued = new Map<string, Held | undefined>()
+  const start = (key: string, held: Held): void => {
+    queued.set(key, undefined)
+    void rideOut(() => {
+      if (queued.get(key) !== undefined) throw new Superseded()
+      return save(held.input)
+    }).then(
+      (answer) => { for (const waiting of held.waiting) waiting.resolve(answer) },
+      (error: unknown) => {
+        const next = queued.get(key)
+        if (next === undefined) for (const waiting of held.waiting) waiting.reject(error)
+        else next.waiting.push(...held.waiting)
+      },
+    ).finally(() => {
+      const next = queued.get(key)
+      if (next === undefined) queued.delete(key)
+      else start(key, next)
+    })
+  }
+  return (key, input) =>
+    new Promise<T>((resolve, reject) => {
+      if (!queued.has(key)) {
+        start(key, { input, waiting: [{ resolve, reject }] })
+        return
+      }
+      queued.set(key, { input, waiting: [...(queued.get(key)?.waiting ?? []), { resolve, reject }] })
+    })
+}
+
 const refuseProxiedAnswer = (detail: string): never => {
   throw new Error(`The proxied sign-in answer was refused: ${detail}.`)
 }
@@ -473,6 +511,21 @@ export const wireVerbs = (call: ProcedureCall, rideOut: RideOut): ProcedurePorts
     rideOut((invocationId) => call(name, { ...body, invocationId }))
   const actAs = (name: string, body: object, invocationId: string): Promise<unknown> =>
     rideOut(() => call(name, { ...body, invocationId }))
+  const saveCommentDraft = latestWins(rideOut, async ({ input, invocationId }: { readonly input: BoardCommentDraftInput; readonly invocationId: string }) =>
+    decodeDraftAnswer(await call("board.comments.draft", { ...input, invocationId })))
+  const saveSessionDraft = latestWins(rideOut, async ({ id, draft }: { readonly id: string; readonly draft: string }) => {
+    await call("sessions.draft", { id, draft })
+  })
+  const sendComments = async (input: BoardCommentsSendInput, invocationId: string): Promise<BoardCommentsSendAnswer> => {
+    for (;;) {
+      try {
+        return decodeSentAnswer(await actAs("board.comments.send", input, invocationId))
+      } catch (error) {
+        if (isCommentAlreadySent(error)) return { sent: [...(input.comments ?? [])], kept: [] }
+        if (!(error instanceof SustainedAway)) throw error
+      }
+    }
+  }
   const gatewayStatus = async (name: string, body: object): Promise<TendGatewayStatus> =>
     decodeGatewayStatus(await call(name, body))
   return {
@@ -555,8 +608,9 @@ export const wireVerbs = (call: ProcedureCall, rideOut: RideOut): ProcedurePorts
       },
     },
     boardComments: {
-      draft: async (input, invocationId) => decodeDraftAnswer(await actAs("board.comments.draft", input, invocationId)),
-      send: async (input, invocationId) => decodeSentAnswer(await actAs("board.comments.send", input, invocationId)),
+      draft: (input, invocationId) =>
+        saveCommentDraft(JSON.stringify([input.session ?? null, input.station ?? null, input.board, "id" in input ? input.id : input.comment]), { input, invocationId }),
+      send: sendComments,
       reply: async (input, invocationId) => {
         await actAs("board.comments.reply", input, invocationId)
       },
@@ -676,9 +730,7 @@ export const wireVerbs = (call: ProcedureCall, rideOut: RideOut): ProcedurePorts
         }),
       prompt: async (sessionId, input) =>
         decodeConversationPromptAnswer(await call("sessions.prompt", { id: sessionId, ...input })),
-      draft: async (sessionId, draft) => {
-        await call("sessions.draft", { id: sessionId, draft })
-      },
+      draft: (sessionId, draft) => saveSessionDraft(sessionId, { id: sessionId, draft }),
       fork: async (sessionId, entryId) =>
         (await call("sessions.fork", { id: sessionId, entryId })) as ConversationForkAnswer,
       abort: async (sessionId) => {

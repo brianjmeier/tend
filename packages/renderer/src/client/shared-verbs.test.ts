@@ -205,11 +205,150 @@ describe("the person's board comments port", () => {
     expect(calls.length).toBeGreaterThan(2)
   })
 
+  const sendInput = { session: "sess-plan", board: "review", to: "sess-plan", comments: ["bc-1"] }
+  const deadline = () => new TransientFailure("brian_theoai_ai@dev-brian didn't answer board.comments.send within 5 s; it may have been done — retry with the same requestId")
+
+  test("a send whose answer was lost to the deadline and whose retry answers 'already sent' ends as sent, under one invocation id", async () => {
+    const clock = testClock({ startsAt: 0 })
+    const calls: Array<Record<string, unknown>> = []
+    const ports = wireVerbsWith(async (_name, body) => {
+      calls.push(body as Record<string, unknown>)
+      if (calls.length === 1) throw deadline()
+      throw new Error('The comment "bc-1" was already sent.')
+    }, createRideOut({ clock, mintInvocationId: () => "inv-ride" }))
+    const sending = ports.boardComments.send(sendInput, "inv-own")
+    await clock.whenPending(pending => pending.length > 0)
+    await clock.next()
+    await expect(sending).resolves.toEqual({ sent: ["bc-1"], kept: [] })
+    expect(calls.map((body) => body.invocationId)).toEqual(["inv-own", "inv-own"])
+  })
+
+  test("a send refused for a real reason ends as not sent with that reason, asked once", async () => {
+    let asked = 0
+    const ports = wireVerbs(async () => {
+      asked += 1
+      throw new Error('The session "sess-gone" does not exist here; your drafts are kept.')
+    })
+    await expect(ports.boardComments.send({ ...sendInput, to: "sess-gone" }, "inv-own")).rejects.toThrow('The session "sess-gone" does not exist here; your drafts are kept.')
+    expect(asked).toBe(1)
+  })
+
+  test("a send keeps asking under its invocation id while the machine stays away, until the machine answers", async () => {
+    const invocations: unknown[] = []
+    let rides = 0
+    const awayAtOnce: RideOut = async (attempt) => {
+      rides += 1
+      try {
+        return await attempt(`inv-${rides}`)
+      } catch (error) {
+        if (error instanceof TransientFailure) throw new SustainedAway(error.message, { cause: error })
+        throw error
+      }
+    }
+    const ports = wireVerbsWith(async (_name, body) => {
+      invocations.push((body as { invocationId: string }).invocationId)
+      if (invocations.length < 3) throw deadline()
+      return { sent: ["bc-1"] }
+    }, awayAtOnce)
+    await expect(ports.boardComments.send(sendInput, "inv-own")).resolves.toEqual({ sent: ["bc-1"], kept: [] })
+    expect(invocations).toEqual(["inv-own", "inv-own", "inv-own"])
+  })
+
+  test("a rewrite of a comment already sent stays a refusal, not a send", async () => {
+    const ports = wireVerbs(async () => {
+      throw new Error('The comment "bc-1" was already sent; a sent comment is replied to, resolved or deleted — never rewritten.')
+    })
+    await expect(ports.boardComments.send(sendInput, "inv-own")).rejects.toThrow("never rewritten")
+  })
+
+  test("twenty rewrites of one draft while its autosave hangs ask the daemon twice, and the latest words land", async () => {
+    const bodies: string[] = []
+    const gates: Array<() => void> = []
+    const ports = wireVerbs((_name, body) => {
+      bodies.push((body as { body: string }).body)
+      return new Promise((open) => { gates.push(() => open({ comment: "bc-1" })) })
+    })
+    const at = { session: "sess-plan", board: "review", comment: "bc-1" }
+    const saves = Array.from({ length: 20 }, (_, index) => ports.boardComments.draft({ ...at, body: `words ${index}` }, `inv-${index}`))
+    await new Promise(resolve => setImmediate(resolve))
+    gates.shift()!()
+    await new Promise(resolve => setImmediate(resolve))
+    gates.shift()!()
+    await expect(Promise.all(saves)).resolves.toEqual(Array.from({ length: 20 }, () => ({ comment: "bc-1" })))
+    expect(bodies).toEqual(["words 0", "words 19"])
+  })
+
+  test("an autosave lost to the deadline is asked again with the latest words, and nobody hears the lost one fail", async () => {
+    const clock = testClock({ startsAt: 0 })
+    const bodies: string[] = []
+    const ports = wireVerbsWith(async (_name, body) => {
+      bodies.push((body as { body: string }).body)
+      if (bodies.length === 1) throw deadline()
+      return { comment: "bc-1" }
+    }, createRideOut({ clock, mintInvocationId: () => "inv-ride" }))
+    const at = { session: "sess-plan", board: "review", comment: "bc-1" }
+    const first = ports.boardComments.draft({ ...at, body: "Big" }, "inv-a")
+    const latest = ports.boardComments.draft({ ...at, body: "Bigger" }, "inv-b")
+    await clock.whenPending(pending => pending.length > 0)
+    await clock.next()
+    await expect(first).resolves.toEqual({ comment: "bc-1" })
+    await expect(latest).resolves.toEqual({ comment: "bc-1" })
+    expect(bodies).toEqual(["Big", "Bigger"])
+  })
+
+  test("drafts of different comments never wait on each other", async () => {
+    const bodies: string[] = []
+    const ports = wireVerbs((_name, body) => {
+      bodies.push((body as { body: string }).body)
+      return new Promise(() => undefined)
+    })
+    const at = { session: "sess-plan", board: "review" }
+    void ports.boardComments.draft({ ...at, comment: "bc-1", body: "one" }, "inv-1")
+    void ports.boardComments.draft({ ...at, comment: "bc-2", body: "two" }, "inv-2")
+    await new Promise(resolve => setImmediate(resolve))
+    expect(bodies).toEqual(["one", "two"])
+  })
+
   test("refuses an answer it cannot read rather than guessing an id", async () => {
     const ports = wireVerbs(async () => ({ comment: 7, sent: "bc-1" }))
     const at = { session: "sess-plan", board: "review" }
     await expect(ports.boardComments.draft({ ...at, id: "bc-1", target: { shape: "a", at: { x: 0, y: 0 } }, body: "x" }, "inv-1")).rejects.toThrow(/board\.comments\.draft/)
     await expect(ports.boardComments.send({ ...at, to: "sess-plan" }, "inv-1")).rejects.toThrow(/board\.comments\.send/)
+  })
+})
+
+describe("a session's composer draft", () => {
+  test("twenty edits while one save hangs ask the daemon twice, and the latest words land", async () => {
+    const drafts: string[] = []
+    const gates: Array<() => void> = []
+    const ports = wireVerbs((name, body) => {
+      if (name === "sessions.draft") drafts.push((body as { draft: string }).draft)
+      return new Promise((open) => { gates.push(() => open({})) })
+    })
+    const saves = Array.from({ length: 20 }, (_, index) => ports.chatVerbs.draft("sess-a1", `words ${index}`))
+    await new Promise(resolve => setImmediate(resolve))
+    gates.shift()!()
+    await new Promise(resolve => setImmediate(resolve))
+    gates.shift()!()
+    await Promise.all(saves)
+    expect(drafts).toEqual(["words 0", "words 19"])
+  })
+
+  test("a save lost to the deadline is saved again with the latest words, and the lost one does not fail", async () => {
+    const clock = testClock({ startsAt: 0 })
+    const drafts: string[] = []
+    const ports = wireVerbsWith(async (_name, body) => {
+      drafts.push((body as { draft: string }).draft)
+      if (drafts.length === 1) throw new TransientFailure("dev-brian didn't answer sessions.draft within 5 s; it may have been done — retry with the same requestId")
+      return {}
+    }, createRideOut({ clock, mintInvocationId: () => "inv-ride" }))
+    const first = ports.chatVerbs.draft("sess-a1", "Hel")
+    const latest = ports.chatVerbs.draft("sess-a1", "Hello")
+    await clock.whenPending(pending => pending.length > 0)
+    await clock.next()
+    await expect(first).resolves.toBeUndefined()
+    await expect(latest).resolves.toBeUndefined()
+    expect(drafts).toEqual(["Hel", "Hello"])
   })
 })
 

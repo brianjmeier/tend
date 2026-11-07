@@ -16,7 +16,7 @@ import {
 } from "../../../../packages/boards/src/board-comments"
 import { boardElementSelector, type BoardRecord } from "../../../../packages/boards/src/board-geometry"
 import { boardShapeBox } from "../../../../packages/boards/src/board-layout"
-import { commentBatchMessage, commentReplyMessage } from "../../../../packages/protocol/src/board-comment-letters"
+import { commentAlreadySentRefusal, commentBatchMessage, commentReplyMessage } from "../../../../packages/protocol/src/board-comment-letters"
 import {
   decodeTendToolInput,
   type BoardCommentDraftAnswer,
@@ -278,7 +278,7 @@ export const createBoardComments = (options: {
     if (named !== undefined) {
       for (const id of named) {
         const comment = commentIn(board, boardId, id, caller)
-        if (comment.state !== "draft") speakably(`The comment "${id}" was already sent.`)
+        if (comment.state !== "draft") speakably(commentAlreadySentRefusal(id))
       }
     }
     const chosen = new Set(named ?? standing.filter((comment) => comment.state === "draft").map((comment) => comment.id))

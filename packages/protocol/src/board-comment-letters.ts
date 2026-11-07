@@ -163,3 +163,8 @@ export const readCommentLetter = (body: string): CommentLetter | undefined => {
     body: bodyOf(lines),
   }
 }
+
+export const commentAlreadySentRefusal = (id: string): string => `The comment "${id}" was already sent.`
+
+export const isCommentAlreadySent = (error: unknown): boolean =>
+  error instanceof Error && /^The comment "[^"]+" was already sent\.$/.test(error.message)
