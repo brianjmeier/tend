@@ -118,30 +118,34 @@ const middleOf = (top: number, lines: number, line = LINE): number => top + line
 const CODE_TOP = PAD + LINE + 10;
 const boxHeight = (node: MapNode): number => CODE_TOP + wrappedLines(codeOf(node), WRAP) * LINE + PAD;
 
+/** How far down the chain of calls each node sits: 0 for one nothing among them calls.
+ *  `endOf` names the node among them an edge's end belongs to; a cycle stops growing
+ *  once it reaches the number of nodes. */
+const depthsOf = (nodes: readonly MapNode[], edges: readonly MapEdge[], endOf: (id: string) => string | undefined): Map<string, number> => {
+	const depth = new Map(nodes.map((node) => [node.id, 0]));
+	for (let pass = 0; pass < nodes.length; pass++)
+		for (const edge of edges) {
+			const from = endOf(edge.from);
+			const to = endOf(edge.to);
+			if (from === undefined || to === undefined || from === to || !depth.has(from) || !depth.has(to)) continue;
+			const next = depth.get(from)! + 1;
+			if (depth.get(to)! < next && next < nodes.length) depth.set(to, next);
+		}
+	return depth;
+};
+
 /** The top-level abstractions in columns, by the longest chain of calls into each. */
 const columnsOf = (tops: readonly MapNode[], edges: readonly MapEdge[], topOf: (id: string) => string | undefined): MapNode[][] => {
-	const rank = new Map(tops.map((node) => [node.id, 0]));
-	for (let pass = 0; pass < tops.length; pass++) {
-		for (const edge of edges) {
-			const from = topOf(edge.from);
-			const to = topOf(edge.to);
-			if (from === undefined || to === undefined || from === to) continue;
-			if ((rank.get(to) ?? 0) < (rank.get(from) ?? 0) + 1 && (rank.get(from) ?? 0) + 1 < tops.length) rank.set(to, (rank.get(from) ?? 0) + 1);
-		}
-	}
+	const depth = depthsOf(tops, edges, topOf);
 	const columns: MapNode[][] = [];
-	for (const node of tops) (columns[rank.get(node.id) ?? 0] ??= []).push(node);
+	for (const node of tops) (columns[depth.get(node.id)!] ??= []).push(node);
 	return columns.filter((column) => column !== undefined);
 };
 
 /** A module's boxes top to bottom so that a caller sits above what it calls, keeping
  *  the map's order otherwise: calls inside a module then run down, not across boxes. */
 const inCallOrder = (kids: readonly MapNode[], edges: readonly MapEdge[]): MapNode[] => {
-	const ids = new Set(kids.map((kid) => kid.id));
-	const depth = new Map(kids.map((kid) => [kid.id, 0]));
-	for (let pass = 0; pass < kids.length; pass++)
-		for (const edge of edges)
-			if (ids.has(edge.from) && ids.has(edge.to) && edge.from !== edge.to && depth.get(edge.to)! < depth.get(edge.from)! + 1 && depth.get(edge.from)! + 1 < kids.length) depth.set(edge.to, depth.get(edge.from)! + 1);
+	const depth = depthsOf(kids, edges, (id) => id);
 	return [...kids].sort((a, b) => depth.get(a.id)! - depth.get(b.id)!);
 };
 

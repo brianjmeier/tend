@@ -4,6 +4,7 @@ import { join } from "node:path";
 import type { ActionCaller, ActionEffect, ActionProps, ActionSection, Tend } from "tend";
 
 import type { StationIo } from "../lib/station-io";
+import { runCli, workerOf as ownerOf } from "../ogidoc/actions";
 import { turnFiles } from "../ogidoc/turns";
 import { createOgimap, type OgimapHost } from "./controller";
 
@@ -30,12 +31,7 @@ export type OgimapWiring = {
 	readonly checkoutOf: (sessionId: string) => Promise<string | null>;
 };
 
-const workerOf = (caller: ActionCaller, named: string | undefined): string => {
-	if (caller.kind === "agent" && named !== undefined && named.trim() !== "" && named.trim() !== caller.sessionId) throw new Error("A Worker acts only on its own Ogimap task.");
-	if (caller.kind === "agent") return caller.sessionId;
-	if (named === undefined || named.trim() === "") throw new Error("Name the Worker whose Ogimap task this is, as sessionId.");
-	return named.trim();
-};
+const workerOf = (caller: ActionCaller, named: string | undefined): string => ownerOf(caller, named, "Ogimap task");
 
 /** Ogimap for a Worker: the Worker scopes a task in its own conversation (reading, asking
  *  what the code can't tell it), then hands the task to a flow map the person edits.
@@ -47,8 +43,7 @@ export const ogimapActions = <Region, Card>(wiring: OgimapWiring) => {
 		fetch: io.fetch,
 		bin: io.environment.TEND_OGIMAP,
 		ogimap: async (argv, cwd) => {
-			const child = io.processes.spawn(["node", ...argv], { cwd, env: { ...io.environment }, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
-			const [stdout, stderr, exitCode] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
+			const { exitCode, stdout, stderr } = await runCli(io, ["node", ...argv], cwd);
 			return { exitCode, output: exitCode === 0 ? stdout : `${stdout}${stderr}` };
 		},
 		writeTask: async (session, task) => {

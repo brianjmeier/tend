@@ -1,7 +1,8 @@
 import { loadDurableFile, saveDurableFile } from "../lib/durable-file";
 import type { BoardPatchInput, BoardReadAnswer, BoardReadInput } from "tend";
 
-import type { Turn, TurnFiles } from "../ogidoc/turns";
+import { readOneBoard } from "../ogidoc/controller";
+import { isWaiting, type Turn, type TurnFiles } from "../ogidoc/turns";
 import { boardOpsOf, draftOf, drawingOf, type BoardShapeRead, type OgimapState } from "./board";
 
 export const BOARD = "ogimap";
@@ -39,8 +40,6 @@ export type OgimapIo = {
 export type StartInput = { readonly session: string; readonly checkout: string; readonly title: string; readonly prompt: string; readonly brief: string };
 
 const url = (port: number): string => `http://localhost:${port}`;
-
-const isWaiting = (turn: Turn | null): turn is Turn => turn !== null && !turn.replied && !turn.withdrawn;
 
 const handOverOf = (turn: Turn, title: string, replyAction: string): string =>
 	`${turn.prompt.trimEnd()}\n\n---\nThis is Ogimap's ${turn.key.replace("-", " ")} on "${title}". Take this turn in your checkout, then call \`${replyAction}({ reply })\` with the reply the prompt asks for, and end your turn. Ogimap checks the map, commits the turn and redraws your board.`;
@@ -80,9 +79,8 @@ export const createOgimap = (io: OgimapIo) => {
 	};
 
 	const boardOf = async (host: OgimapHost, session: string): Promise<readonly BoardShapeRead[] | null> => {
-		const read = await host.board.read({ session, board: BOARD });
-		const board = "boards" in read ? read.boards[BOARD] : undefined;
-		return board === undefined || "unchanged" in board ? null : (board.shapes as readonly BoardShapeRead[]);
+		const board = await readOneBoard(host.board, session, BOARD);
+		return board === null ? null : (board.shapes as readonly BoardShapeRead[]);
 	};
 
 	const redraw = async (host: OgimapHost, binding: Binding, state: OgimapState, create: boolean): Promise<void> => {

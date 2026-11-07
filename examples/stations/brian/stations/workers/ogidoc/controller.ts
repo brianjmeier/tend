@@ -9,7 +9,7 @@ import { pagesOf, TURN_PAGE, type Standing } from "./pages";
 import { ogidocServer, type OgidocAnswer, type OgidocPost, type OgidocServer } from "./server";
 import type { OgidocSnapshot } from "./snapshot";
 import type { Binding, BindingStore } from "./store";
-import type { Turn, TurnFiles } from "./turns";
+import { isWaiting, type Turn, type TurnFiles } from "./turns";
 
 export type OgidocHost = {
 	readonly board: {
@@ -58,10 +58,17 @@ const refusalOf = (path: OgidocPost, answer: Extract<OgidocAnswer, { ok: false }
 
 const wordsOf = (turn: Turn): string => turn.key.replace("turn-", "prompt ");
 
-const isWaiting = (turn: Turn | null): turn is Turn => turn !== null && !turn.replied && !turn.withdrawn;
-
 const handOverOf = (turn: Turn, name: string, replyAction: string): string =>
 	`${turn.prompt.trimEnd()}\n\n---\nThis is Ogidoc's ${wordsOf(turn)} on ${name}. Take this turn in your checkout, then call \`${replyAction}({ reply })\` with the reply the prompt asks for, and end your turn. Ogidoc commits the turn and redraws your board.`;
+
+/** One board of a session as its shapes and revision; null when the session has no
+ *  board by that id yet. */
+export const readOneBoard = async (board: { read(input: BoardReadInput): Promise<BoardReadAnswer> }, session: string, id: string): Promise<{ readonly shapes: readonly unknown[]; readonly revision: number } | null> => {
+	const read = await board.read({ session, board: id });
+	const one = "boards" in read ? read.boards[id] : undefined;
+	if (one === undefined) return null;
+	return { shapes: "unchanged" in one ? [] : one.shapes, revision: one.revision };
+};
 
 export const createOgidoc = (io: OgidocIo) => {
 	const bindings = new Map<string, Binding>();
@@ -100,10 +107,8 @@ export const createOgidoc = (io: OgidocIo) => {
 	};
 
 	const readBoard = async (host: OgidocHost, binding: Binding): Promise<{ readonly shapes: readonly BoardPage[]; readonly revision: number | undefined }> => {
-		const read = await host.board.read({ session: binding.session, board: binding.board });
-		const board = "boards" in read ? read.boards[binding.board] : undefined;
-		if (board === undefined) return { shapes: [], revision: undefined };
-		return { shapes: "unchanged" in board ? [] : board.shapes as readonly BoardPage[], revision: board.revision };
+		const board = await readOneBoard(host.board, binding.session, binding.board);
+		return { shapes: (board?.shapes ?? []) as readonly BoardPage[], revision: board?.revision };
 	};
 
 	const runStep = async (host: OgidocHost, binding: Binding, step: CommentStep, ledger: CommentLedger): Promise<CommentLedger> => {

@@ -63,7 +63,7 @@ const testHost = () => {
 const PLANNED: OgimapState = {
 	busy: null,
 	last: { summary: "the map for this task" },
-	task: { phase: "map", title: "Expire short links", prompt: "short links should expire after a while", brief: "410 after 7 days" },
+	task: { phase: "map", title: "Expire short links", prompt: "short links should expire after a while" },
 	map: {
 		title: "shortener",
 		nodes: [
@@ -95,8 +95,8 @@ describe("the map Workers draws on the board", () => {
 		expect(byId.get("om-head-title")).toMatchObject({ text: "Expire short links" });
 		expect(shapes.every((shape) => shape.drawnBy === "ogimap")).toBe(true);
 		// The frame is under its boxes, and every box sits inside it.
-		const frame = byId.get("om-frame-links") as { y: number; h: number };
-		const follow = byId.get("om-box-links.follow") as { y: number; h: number };
+		const frame = byId.get("om-frame-links") as unknown as { y: number; h: number };
+		const follow = byId.get("om-box-links.follow") as unknown as { y: number; h: number };
 		expect(shapes.indexOf(byId.get("om-frame-links")!)).toBeLessThan(shapes.indexOf(byId.get("om-box-links.follow")!));
 		expect(follow.y).toBeGreaterThan(frame.y);
 		expect(follow.y + follow.h).toBeLessThan(frame.y + frame.h);

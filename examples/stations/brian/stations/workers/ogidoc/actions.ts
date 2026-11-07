@@ -42,11 +42,20 @@ export type OgidocWiring = {
 const workerInput = { sessionId: { type: "string" as const, optional: true, description: "For the person: the Worker whose Ogidoc session it is. A Worker acts on its own." } };
 const choiceInput = { ...workerInput, choice: { type: "string" as const, description: "The choice's id, as the plan shows it (c1)." } };
 
-const workerOf = (caller: ActionCaller, named: string | undefined): string => {
-	if (caller.kind === "agent" && named !== undefined && named.trim() !== "" && named.trim() !== caller.sessionId) throw new Error("A Worker acts only on its own Ogidoc session.");
+/** The Worker an action is about: a Worker names itself; the person names one. `what`
+ *  is the thing the Worker owns, as the refusals say it. */
+export const workerOf = (caller: ActionCaller, named: string | undefined, what = "Ogidoc session"): string => {
+	if (caller.kind === "agent" && named !== undefined && named.trim() !== "" && named.trim() !== caller.sessionId) throw new Error(`A Worker acts only on its own ${what}.`);
 	if (caller.kind === "agent") return caller.sessionId;
-	if (named === undefined || named.trim() === "") throw new Error("Name the Worker whose Ogidoc session this is, as sessionId.");
+	if (named === undefined || named.trim() === "") throw new Error(`Name the Worker whose ${what} this is, as sessionId.`);
 	return named.trim();
+};
+
+/** Run a command line to the end in `cwd`, with the station's environment. */
+export const runCli = async (io: Pick<StationIo, "processes" | "environment">, argv: readonly string[], cwd: string): Promise<{ exitCode: number; stdout: string; stderr: string }> => {
+	const child = io.processes.spawn([...argv], { cwd, env: { ...io.environment }, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
+	const [stdout, stderr, exitCode] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
+	return { exitCode, stdout, stderr };
 };
 
 /** Ogidoc on a Worker's own board: Workers runs Ogidoc in the Worker's checkout, draws its plan there for the Worker, and hands Ogidoc's turns to the Worker. */
@@ -56,8 +65,7 @@ export const ogidocActions = <Region, Card>(wiring: OgidocWiring) => {
 		fetch: io.fetch,
 		hasOgidoc: () => Bun.which("ogidoc", { PATH: io.environment.PATH ?? "" }) !== null,
 		ogidoc: async (argv, cwd) => {
-			const child = io.processes.spawn(["ogidoc", ...argv], { cwd, env: { ...io.environment }, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
-			const [stdout, stderr, exitCode] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
+			const { exitCode, stdout, stderr } = await runCli(io, ["ogidoc", ...argv], cwd);
 			return { exitCode, output: `${stdout}${stderr}` };
 		},
 		writeNewFile: (path, text) => writeFile(path, text, { flag: "wx" }),

@@ -17,6 +17,9 @@ done
 
 export type Turn = { readonly key: string; readonly prompt: string; readonly replied: boolean; readonly withdrawn: boolean };
 
+/** A turn the bridge still waits on: neither answered nor withdrawn. */
+export const isWaiting = (turn: Turn | null): turn is Turn => turn !== null && !turn.replied && !turn.withdrawn;
+
 export type TurnFiles = {
 	bridgeCommand(session: string): Promise<string>;
 	latest(session: string): Promise<Turn | null>;
