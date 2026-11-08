@@ -39,7 +39,7 @@ const REGIONS: Region[] = [
   home('settings', at('05-forms-settings.html', 'health-foot', "Something's wrong", '.foot-band'), null),
   payments('goal', at('13-gardens.html', 'goal', 'With an end', '.reg'), null),
   payments('plan', at('13-gardens.html', 'plan-grid', 'Desktop, all cell states', '.planwrap'), at('13-gardens.html', 'plan-grid', 'Phone: one row per ticket', '.reg')),
-  payments('roster', at('13-gardens.html', 'scarves', 'Its wearers', '.reg'), at('13-gardens.html', 'scarves', 'Phone', '.reg')),
+  payments('roster', at('13-gardens.html', 'scarves', 'Its agents', '.reg'), at('13-gardens.html', 'scarves', 'Phone', '.reg')),
 ];
 
 const { browser, url } = lane();
