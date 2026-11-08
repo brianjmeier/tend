@@ -4,11 +4,8 @@
 mod common;
 
 use common::{El, render, rule};
-use serde_json::json;
-use tend_app::catalog::header::{MenuWords, MenuWordsProps};
-use tend_app::catalog::press::{ShowPress, ShowPressProps};
+use tend_app::kit::menu::{MenuWords, MenuWordsProps};
 use tend_view::BoardPath;
-use tend_wire::next::Press;
 
 const SHEET: &str = include_str!("../src/catalog/regions.css");
 
@@ -34,14 +31,4 @@ fn a_long_menu_label_renders_on_one_line_with_an_ellipsis_and_its_whole_words_as
         "a row with a tip of its own keeps it"
     );
     assert!(one_line(rule("[data-menu-words]", SHEET)), "{}", rule("[data-menu-words]", SHEET));
-}
-
-#[test]
-fn a_rows_menu_press_stays_on_one_line_and_names_itself_whole_as_its_tip() {
-    let press = Press { label: format!("Turn it on for {LONG}"), action: "auto_on".parse().unwrap(), input: json!({}), glyph: None };
-
-    let page = render(ShowPress, ShowPressProps { entry: press.clone() }, BoardPath::home());
-
-    assert_eq!(page.tip_of(page.tagged("button")[0]).and_then(|tip| tip.attr("data-tip")), Some(press.label.as_str()));
-    assert!(one_line(rule("[data-row-menu] [data-btn]", SHEET)), "{}", rule("[data-row-menu] [data-btn]", SHEET));
 }

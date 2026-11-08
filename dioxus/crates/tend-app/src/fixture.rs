@@ -14,12 +14,13 @@ use tend_view::{At, BoardPath, Data, Filled, SessionId, Shown, Template, Templat
 use tend_wire::r#gen::types::{GatewayLine, GatewayLineKind, GatewayStatus, GatewayStatusCode};
 use tend_wire::next::{
     ActionId, Chip, Control, Face, GardenId, GardenPlan, Grid, GridColumn, GridRow, HealthFoot, LinkState, MachineLink, Press, PressGlyph, Prose, RungUse,
-    Setting, SettingId, Stack, Subject, View, WorkState,
+    SessionHosting, Setting, SettingId, Stack, Subject, View, WorkState,
 };
 use tend_world::{Clock, ManualClock, MemFiles, Timers};
 
 use crate::board::Board;
 use crate::catalog::conversation::composer::{Call, ComposerPorts, Turns, draft_store};
+use crate::catalog::header::{SessionVerbs, Verb};
 use crate::catalog::home_foot::FootReads;
 use crate::catalog::new_garden::{GardenVerb, GardenVerbs};
 use crate::catalog::press::Actions;
@@ -99,6 +100,32 @@ fn invitation() -> GatewayStatus {
         fingerprint: Some("fixture-seal".to_owned()),
         lines: vec![GatewayLine { kind: GatewayLineKind::Lan, url: "ws://192.0.2.7:7520/".to_owned() }],
         relay_url: None,
+    }
+}
+
+impl SessionVerbs for NoDaemon {
+    fn press<'a>(&'a self, _session: &'a SessionId, _verb: &'a Verb) -> Call<'a, ()> {
+        refused()
+    }
+
+    fn hosting<'a>(&'a self, session: &'a SessionId) -> Call<'a, SessionHosting> {
+        Box::pin(async move { Ok(hosting(session)) })
+    }
+}
+
+/// How a made-up machine hosts `session`: running, unpinned, with one ladder to pin it to.
+fn hosting(session: &SessionId) -> SessionHosting {
+    let data = Data::fixture();
+    let agent = data.agents.iter().find(|agent| agent.session == *session);
+    SessionHosting {
+        display_name: agent.map_or_else(|| session.to_string(), |agent| agent.callsign.clone()),
+        identity_revision: 1,
+        alive: true,
+        scarf: agent.map_or_else(|| known("pi"), |agent| agent.scarf.clone()),
+        pinned: None,
+        ladders: vec!["claude-code".to_owned()],
+        worktree: false,
+        gated: true,
     }
 }
 
@@ -186,6 +213,7 @@ pub fn App() -> Element {
     use_context_provider(|| Rc::new(NoDaemon) as Rc<dyn GardenVerbs>);
     use_context_provider(|| Rc::new(NoDaemon) as Rc<dyn Actions>);
     use_context_provider(|| Rc::new(NoDaemon) as Rc<dyn FootReads>);
+    use_context_provider(|| Rc::new(NoDaemon) as Rc<dyn SessionVerbs>);
     use_context_provider(|| Rc::new(NoDaemon) as Rc<dyn crate::pairing::PhoneDoor>);
     use_context_provider(|| Signal::new(with_a_plan(Data::fixture())));
     let layout = use_context_provider(|| Signal::new(Layout::default()));

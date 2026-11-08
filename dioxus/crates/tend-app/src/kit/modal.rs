@@ -28,8 +28,12 @@ pub fn use_opener() -> Opener {
 
 impl Opener {
     pub fn mounted(self) -> impl FnMut(MountedEvent) {
+        move |event| self.holds(event.data())
+    }
+
+    pub fn holds(self, press: Rc<MountedData>) {
         let Opener(mut held) = self;
-        move |event| held.set(Some(event.data()))
+        held.set(Some(press));
     }
 
     pub async fn focus(self) {

@@ -290,16 +290,6 @@
     display: none;
   }
 
-  [data-menu] {
-    position: static;
-  }
-
-  [data-menu-rows] {
-    right: 0;
-    left: 0;
-    width: auto;
-  }
-
   /* A garden's scarves: a row of faces, each scarf's wearers or, with none, the scarf's own. */
   [data-own="roster"] {
     display: flex;
@@ -426,18 +416,6 @@
     border: 0;
   }
 
-  [data-row-menu] {
-    position: static;
-  }
-
-  [data-row-menu] > [role="menu"] {
-    top: 44px;
-    right: 10px;
-    left: 10px;
-    width: auto;
-    max-width: none;
-  }
-
   [data-row-head] [data-title] {
     flex: 1 1 0;
     min-width: 0;
@@ -554,8 +532,7 @@
     content: "";
   }
 
-  [data-more],
-  [data-row-menu] > summary {
+  [data-more] {
     display: inline-grid;
     place-items: center;
     width: 44px;

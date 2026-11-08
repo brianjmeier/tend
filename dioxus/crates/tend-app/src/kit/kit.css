@@ -71,3 +71,40 @@
 [data-modal-root][data-state="closed"] {
   display: none;
 }
+
+/* A menu: its rows stand under its press, their right edges lined up, in the menu layer, so a grid or
+   region that clips or stacks over its row does not hide them (the primitives' portal is not public
+   yet). What hears its Esc takes no box. A WebKit with no anchor positioning draws them under the
+   press inside its region. */
+[data-menu-keys] {
+  display: contents;
+}
+
+[data-menu] {
+  position: relative;
+  anchor-scope: --menu;
+}
+
+[data-menu] > [data-menu-press] {
+  display: inline-flex;
+  anchor-name: --menu;
+}
+
+[data-menu-rows] {
+  position: absolute;
+  top: calc(100% + var(--spacing));
+  right: 0;
+  z-index: var(--z-menu);
+}
+
+@supports (anchor-name: --menu) {
+  [data-menu-rows] {
+    position: fixed;
+    position-anchor: --menu;
+    position-area: bottom span-left;
+    position-try-fallbacks: flip-block;
+    top: auto;
+    right: auto;
+    margin-top: var(--spacing);
+  }
+}

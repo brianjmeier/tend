@@ -12,7 +12,9 @@ pub use tend_wire::next::Grid as GridView;
 use tend_wire::next::{Chip, GridColumn, GridRow, Press, Subject, View, WorkState};
 
 use super::Show;
+use super::press::{Refusal, glyph_path, use_presses};
 use crate::face::dot_name;
+use crate::kit::menu::{Item, Menu, Section};
 use crate::kit::tip::{Shows, Tip};
 
 /// A cell by row and column, `(0, 0)` the first: where the one tab stop sits.
@@ -113,7 +115,7 @@ pub fn Grid(grid: GridView, #[props(default)] corner: String) -> Element {
                             span { "data-row-press": "", Show { view: View::Press(press) } }
                         }
                         if !menu.is_empty() {
-                            RowMenu { menu }
+                            RowMenu { row: header.clone(), menu }
                         }
                     }
                     for (c, look, view) in cells.into_iter().enumerate().map(|(c, view)| (c, look_of(&view, &data.read()), view)) {
@@ -189,18 +191,30 @@ fn CellEntry(view: View, step: String) -> Element {
     }
 }
 
-/// A row's ⋯: what else the row offers, each a press.
+/// A row's ⋯: what else the row offers, each a press that goes to the daemon for the board it sits
+/// on and answers its refusal in the daemon's words.
 #[component]
-fn RowMenu(menu: Vec<Press>) -> Element {
+fn RowMenu(row: String, menu: Vec<Press>) -> Element {
+    let presses = use_presses();
+    let items = menu.iter().map(|press| Item::new(press.label.clone(), press.glyph.map(glyph_path))).collect();
     rsx! {
-        details { "data-row-menu": "",
-            summary { aria_label: "More for this row", "⋯" }
-            div { role: "menu",
-                for (at, press) in menu.into_iter().enumerate() {
-                    Show { key: "{at}", view: View::Press(press) }
-                }
+        span { "data-row-menu": "",
+            Menu {
+                label: format!("More for {row}"),
+                sections: vec![Section::verbs(items)],
+                disabled: presses.unready(),
+                busy: presses.busy(),
+                on_pick: {
+                    let presses = presses.clone();
+                    move |at: usize| {
+                        if let Some(press) = menu.get(at).cloned() {
+                            presses.press(press);
+                        }
+                    }
+                },
             }
         }
+        Refusal { pressing: presses.pressing }
     }
 }
 

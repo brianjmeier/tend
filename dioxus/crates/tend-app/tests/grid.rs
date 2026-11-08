@@ -62,8 +62,8 @@ fn a_rows_header_holds_its_title_then_what_is_drawn_beside_it_each_droppable_who
     assert_eq!(head.with("data-beside-mark").iter().map(|el| el.words()).collect::<Vec<_>>(), ["In Progress", "payments", "Ana"]);
     assert_eq!(head.with("data-row-press")[0].words(), "Open");
     let menu = &head.with("data-row-menu")[0];
-    assert_eq!(menu.tagged("summary")[0].attr("aria-label"), Some("More for this row"));
-    assert_eq!(menu.tagged("button")[0].words(), "Give back");
+    let more = menu.tagged("button")[0];
+    assert_eq!((more.attr("aria-label"), more.attr("aria-haspopup")), (Some("More for Refund webhook"), Some("menu")));
 }
 
 #[test]

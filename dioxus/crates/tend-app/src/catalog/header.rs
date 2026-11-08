@@ -7,8 +7,6 @@
 use std::rc::Rc;
 
 use dioxus::prelude::*;
-use dioxus_primitives::dropdown_menu::{DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger};
-use dioxus_primitives::merge_attributes;
 use jiff::tz::TimeZone;
 use tend_view::{BoardPath, Data, ScarfId, SessionId, Subject, View, WorkState, resolve};
 use tend_wire::next::{Face, HOME, SessionHosting};
@@ -18,6 +16,7 @@ use super::code_tendy::{PAUSE, RESTART};
 use super::conversation::READ_EVERY;
 use super::conversation::composer::{Call, ComposerPorts};
 use super::garden_card::Glyph;
+use crate::kit::menu::{Item, Menu, Section};
 use crate::kit::tip::{Shows, Tip};
 
 /// Whether the agent's program runs.
@@ -217,8 +216,6 @@ pub async fn press(verbs: &dyn SessionVerbs, session: &SessionId, verb: &Verb) -
 const REVIVES: &str = "Start its program again, where the conversation left off";
 const PEN: &str = "M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z";
 const TRASH: &str = "M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2";
-const CHECK: &str = "M20 6 9 17l-5-5";
-const MORE: &str = "M5 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM12 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM19 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2z";
 
 fn st_name(state: &WorkState) -> &'static str {
     match state {
@@ -290,7 +287,17 @@ pub fn Header(h: HeaderView) -> Element {
                     }
                 }
                 if !menu.is_empty() {
-                    AgentMenu { callsign: callsign.clone(), rows: menu, off, on_press: run, on_rename: move |()| renaming.set(true) }
+                    Menu {
+                        label: format!("More for {callsign}"),
+                        sections: sections_of(&menu),
+                        disabled: off,
+                        busy: false,
+                        on_pick: move |at: usize| match menu.get(at).map(|row| row.does.clone()) {
+                            Some(Does::Press(verb)) => run(verb),
+                            Some(Does::Rename) => renaming.set(true),
+                            None => {}
+                        },
+                    }
                 }
             }
             if renaming() {
@@ -301,7 +308,14 @@ pub fn Header(h: HeaderView) -> Element {
                         renaming.set(false);
                         run(Verb::Rename { name: name.peek().clone(), revision });
                     },
-                    input { aria_label: "Name", value: "{name}", oninput: move |event| name.set(event.value()) }
+                    input {
+                        aria_label: "Name",
+                        value: "{name}",
+                        oninput: move |event| name.set(event.value()),
+                        onmounted: move |event| async move {
+                            let _ = event.data().set_focus(true).await;
+                        },
+                    }
                     button { r#type: "submit", "data-btn": "sm", disabled: off, "Save" }
                     button { r#type: "button", "data-btn": "ghost", onclick: move |_| renaming.set(false), "Cancel" }
                 }
@@ -320,76 +334,25 @@ pub fn Header(h: HeaderView) -> Element {
     }
 }
 
-/// A menu row's words on one line, cut with an ellipsis; a row with a `tip` of its own shows it, and
-/// one without shows its words whole once they are cut.
-#[component]
-pub fn MenuWords(words: String, tip: Option<&'static str>) -> Element {
-    let (tipped_words, shows) = tip.map_or_else(|| (words.clone(), Shows::WhenCut), |tip| (tip.to_owned(), Shows::Always));
-    rsx! {
-        Tip { words: tipped_words, keys: None, shows,
-            press: move |tipped: Vec<Attribute>| rsx! { span { "data-menu-words": "", ..tipped, "{words}" } },
-        }
-    }
-}
-
-/// The three dots and the rows behind them, in one menu, a rule between its groups.
-#[component]
-fn AgentMenu(callsign: String, rows: Vec<MenuRow>, off: bool, on_press: Callback<Verb>, on_rename: Callback<()>) -> Element {
-    let groups: Vec<Group> = rows.iter().map(|row| row.group).collect();
-    let name_of = |group: Group| match group {
-        Group::Scarf => Some("Scarf"),
-        Group::Pin => Some("Pin"),
-        Group::Verbs | Group::End => None,
-    };
-    let acts = rows.clone();
-    rsx! {
-        DropdownMenu { disabled: off, "data-menu": "",
-            Tip { words: format!("More for {callsign}"), keys: None, shows: Shows::Always,
-                press: move |tipped: Vec<Attribute>| rsx! {
-                    DropdownMenuTrigger {
-                        r#as: {
-                            let callsign = callsign.clone();
-                            move |menu: Vec<Attribute>| rsx! {
-                                button { "data-more": "", aria_label: "More for {callsign}", ..merge_attributes(vec![menu, tipped.clone()]), Glyph { d: MORE } }
-                            }
-                        },
-                        {}
-                    }
-                },
-            }
-            DropdownMenuContent { "data-menu-rows": "",
-                for (at, row) in rows.into_iter().enumerate() {
-                    if at > 0 && groups[at - 1] != row.group {
-                        hr { key: "rule-{at}" }
-                    }
-                    if let Some(name) = name_of(row.group).filter(|_| at == 0 || groups[at - 1] != row.group) {
-                        span { key: "name-{at}", "data-menu-group": "", "{name}" }
-                    }
-                    DropdownMenuItem::<usize> {
-                        index: at,
-                        value: at,
-                        "data-menu-row": if row.group == Group::End { "bad" } else { "" },
-                        "aria-checked": row.chosen,
-                        on_select: {
-                            let acts = acts.clone();
-                            move |at: usize| match acts.get(at).map(|row| row.does.clone()) {
-                                Some(Does::Press(verb)) => on_press(verb),
-                                Some(Does::Rename) => on_rename(()),
-                                None => {}
-                            }
-                        },
-                        if let Some(glyph) = row.glyph {
-                            Glyph { d: glyph }
-                        }
-                        MenuWords { words: row.words.clone(), tip: row.tip }
-                        if row.chosen {
-                            span { "data-tick": "", Glyph { d: CHECK } }
-                        }
-                    }
-                }
+/// `rows` as the kit menu's sections: a section per group, the scarf and the pin each one choice.
+fn sections_of(rows: &[MenuRow]) -> Vec<Section> {
+    let mut sections: Vec<(Group, Section)> = Vec::new();
+    for row in rows {
+        let item = Item { words: row.words.clone(), glyph: row.glyph, chosen: row.chosen, ends: row.group == Group::End, tip: row.tip };
+        match sections.last_mut() {
+            Some((group, section)) if *group == row.group => section.items.push(item),
+            _ => {
+                let name = match row.group {
+                    Group::Scarf => Some("Scarf"),
+                    Group::Pin => Some("Pin"),
+                    Group::Verbs | Group::End => None,
+                };
+                let one_choice = matches!(row.group, Group::Scarf | Group::Pin);
+                sections.push((row.group, Section { name, one_choice, items: vec![item] }));
             }
         }
     }
+    sections.into_iter().map(|(_, section)| section).collect()
 }
 
 /// What `session` drew into a region of its board, signed.
