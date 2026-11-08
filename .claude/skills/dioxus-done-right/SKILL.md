@@ -105,7 +105,9 @@ layout.
   outside click closes; arrows and Enter work; roles and `aria-*` are right; axe
   reports nothing (module A3).
 - Each region gets a screenshot at 1280 px and at 390 px, compared with its board in
-  `backlog/rust-rewrite/design/system/*.html`. A diff over the threshold fails.
+  `backlog/rust-rewrite/design/system/*.html`. A diff over the threshold fails. A region already
+  off its board is recorded in `e2e/boards.json` and listed in issue 05, and it may not drift
+  further (`e2e/boards.e2e.ts`).
 - A UI bug fix starts as a failing spec in this lane. A fix with no spec is not done.
 
 ## 6. The loop is fast, and the real window comes last

@@ -10,14 +10,15 @@ use dioxus::prelude::*;
 use jiff::tz::TimeZone;
 use serde_json::Value;
 use tend_view::fixture::templates;
-use tend_view::{At, Data, SessionId, Templates};
+use tend_view::{At, BoardPath, Data, Filled, SessionId, Shown, Template, Templates};
 use tend_wire::r#gen::types::{GatewayLine, GatewayLineKind, GatewayStatus, GatewayStatusCode};
 use tend_wire::next::{
     ActionId, Chip, Control, Face, GardenId, GardenPlan, Grid, GridColumn, GridRow, HealthFoot, LinkState, MachineLink, Press, PressGlyph, Prose, RungUse,
-    Setting, SettingId, Subject, View, WorkState,
+    Setting, SettingId, Stack, Subject, View, WorkState,
 };
 use tend_world::{Clock, ManualClock, MemFiles, Timers};
 
+use crate::board::Board;
 use crate::catalog::conversation::composer::{Call, ComposerPorts, Turns, draft_store};
 use crate::catalog::home_foot::FootReads;
 use crate::catalog::new_garden::{GardenVerb, GardenVerbs};
@@ -195,8 +196,43 @@ pub fn App() -> Element {
         Err(missing) => return rsx! { p { role: "alert", "The fixture has {missing}" } },
     };
     use_context_provider(|| shipped);
+    if history().current_route() == CATALOG {
+        return rsx! { Catalog {} };
+    }
     rsx! {
         crate::sheet::Sheet {}
         Window { id: WindowId(0) }
     }
+}
+
+/// Where the web build draws every catalog entry instead of the window, for axe in WebKit (A3,
+/// `e2e/catalog.e2e.ts`).
+const CATALOG: &str = "/catalog";
+
+/// Every entry in tend-wire's view fixtures, as one stack in a board's one full-width region.
+#[component]
+fn Catalog() -> Element {
+    use_context_provider(|| Signal::new(BoardPath::home()));
+    let board = use_hook(catalog);
+    let board = match board {
+        Ok(board) => board,
+        Err(why) => return rsx! { p { role: "alert", "The catalog does not read: {why}" } },
+    };
+    rsx! {
+        crate::sheet::Sheet {}
+        main { "data-catalog": "",
+            Board { board }
+        }
+    }
+}
+
+fn catalog() -> Result<Filled, String> {
+    let views: Vec<View> = serde_json::from_str(include_str!("../../tend-wire/fixtures/next/view.json")).map_err(|why| why.to_string())?;
+    let template: Template = serde_json::from_value(serde_json::json!({
+        "id": "catalog",
+        "locked": true,
+        "regions": [{ "id": "catalog", "source": "drawn", "area": { "columns": [1, 13], "rows": [1, 2] }, "stacked": 1 }],
+    }))
+    .map_err(|why| why.to_string())?;
+    Ok(Filled { template, views: vec![(known("catalog"), Shown::View(View::Stack(Stack { items: views })))] })
 }

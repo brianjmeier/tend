@@ -82,7 +82,13 @@ pub fn Grid(grid: GridView, #[props(default)] corner: String) -> Element {
                 }
             },
             div { role: "row", "data-grid-head": "",
-                div { role: "columnheader", "data-corner": "", "{corner}" }
+                div { role: "columnheader", "data-corner": "",
+                    if corner.is_empty() {
+                        span { class: "sr-only", "Row" }
+                    } else {
+                        "{corner}"
+                    }
+                }
                 for (at, GridColumn { label, beside }) in columns.into_iter().enumerate() {
                     div { key: "{at}", role: "columnheader", "data-column": "",
                         span { "data-label": "", "{label}" }
