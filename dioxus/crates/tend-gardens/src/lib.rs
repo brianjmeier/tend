@@ -205,6 +205,9 @@ pub struct Gardens {
     writer: Arc<tend_state::Writer>,
     sessions: Arc<Sessions>,
     book: Arc<dyn ScarfBook>,
+    /// The scarves the person knitted for one garden alone, by that garden: each picks its own,
+    /// beside what its record picks, and takes no colour slot.
+    own: BTreeMap<GardenId, Vec<ScarfId>>,
 }
 
 impl Gardens {
@@ -221,7 +224,23 @@ impl Gardens {
         errands: Vec<ScarfId>,
         roles: BTreeMap<RoleName, ScarfId>,
     ) -> Result<Gardens, Refusal> {
-        let gardens = Gardens { writer, sessions, book };
+        Gardens::open_owning(writer, sessions, book, home, errands, roles, BTreeMap::new()).await
+    }
+
+    /// As `open`, each garden in `own` also picking the scarves knitted for it alone.
+    ///
+    /// # Errors
+    /// As `open`.
+    pub async fn open_owning(
+        writer: Arc<tend_state::Writer>,
+        sessions: Arc<Sessions>,
+        book: Arc<dyn ScarfBook>,
+        home: Vec<ScarfId>,
+        errands: Vec<ScarfId>,
+        roles: BTreeMap<RoleName, ScarfId>,
+        own: BTreeMap<GardenId, Vec<ScarfId>>,
+    ) -> Result<Gardens, Refusal> {
+        let gardens = Gardens { writer, sessions, book, own };
         gardens
             .write(|doc| {
                 let mut top = found(doc, &HOME)?.unwrap_or_else(|| standing(HOME, "Home", "Everything Tend tends", Vec::new(), 0));
@@ -268,14 +287,15 @@ impl Gardens {
 
     /// Gives each agent scarf the book holds that has no colour yet the lowest free one, in id
     /// order; a scarf no longer compiled in lets its colour go. Home's scarf and a code-only one take
-    /// none. A scarf past the palette takes a slot no edition draws: the catalogue's test keeps that
-    /// from shipping.
+    /// none, nor does a scarf knitted for one garden, which wears grey. A scarf past the palette
+    /// takes a slot no edition draws: the catalogue's test keeps that from shipping.
     fn colour_scarves(&self, doc: &mut Doc) -> Result<(), Refusal> {
         let agents: Vec<ScarfId> = self
             .book
             .scarves()
             .into_iter()
             .filter(|id| id.as_str() != HOME.as_str() && self.book.scarf(id).is_some_and(|worn| !worn.code_only))
+            .filter(|id| !self.own.values().flatten().any(|knitted| knitted == *id))
             .cloned()
             .collect();
         let key = Key::parse(SCARF_SLOTS).map_err(|error| refused(RefusalKind::Invalid, error.to_string()))?;
@@ -305,8 +325,8 @@ impl Gardens {
         all
     }
 
-    /// The scarves `g` picks itself, then the code scarves of the gardens above it: no garden
-    /// inherits another's agent scarves, but its rules cover it.
+    /// The scarves `g` picks itself, those knitted for it alone, then the code scarves of the
+    /// gardens above it: no garden inherits another's agent scarves, but its rules cover it.
     ///
     /// # Errors
     /// `Unknown` when no garden is called `g`.
@@ -329,6 +349,11 @@ impl Gardens {
     /// 2026-11-02).
     fn with_rules_above(&self, doc: &Doc, garden: &Garden) -> Vec<ScarfId> {
         let mut picks = garden.scarves.clone();
+        for knitted in self.own.get(&garden.id).into_iter().flatten() {
+            if !picks.contains(knitted) {
+                picks.push(knitted.clone());
+            }
+        }
         let above = self.kept_path(&garden.id).into_iter().skip(1).filter(|up| *up != HOME).filter_map(|up| found(doc, &up).ok().flatten());
         for scarf in above.flat_map(|kept| kept.garden.scarves).filter(|scarf| self.code_only(scarf)) {
             if !picks.contains(&scarf) {

@@ -786,6 +786,34 @@ async fn each_agent_scarf_keeps_a_colour_of_its_own_and_one_compiled_in_later_ta
     assert_eq!(reopened.scarf_slots(), grown);
 }
 
+// traces: D20 keep "A scarf knitted for one garden (T20) is picked by that garden alone"
+#[tokio::test]
+async fn a_scarf_knitted_for_one_garden_is_picked_by_it_alone_and_takes_no_colour() {
+    let bench = Bench::new().await;
+    let own = BTreeMap::from([(garden("billing"), vec![scarf("reviewers")])]);
+    let gardens = Gardens::open_owning(
+        bench.writer.clone(),
+        bench.sessions.clone(),
+        bench.book.clone(),
+        vec![scarf("steward")],
+        vec![scarf("workers")],
+        BTreeMap::new(),
+        own,
+    )
+    .await
+    .unwrap();
+    for (name, picks) in [("billing", vec![scarf("coder")]), ("docs", vec![scarf("coder")])] {
+        let made = gardens.create(new_garden(name, picks, BTreeMap::new())).await;
+        assert!(matches!(made, Answer::Done(_)), "{made:?}");
+    }
+
+    assert_eq!(gardens.picks(&garden("billing")).unwrap(), vec![scarf("coder"), scarf("reviewers")]);
+    assert_eq!(gardens.picks(&garden("docs")).unwrap(), vec![scarf("coder")]);
+    assert_eq!(gardens.holds(&garden("docs"), &scarf("reviewers")).unwrap_err().kind, RefusalKind::Invalid);
+    assert!(gardens.list().iter().any(|shown| shown.id == garden("billing") && shown.scarves.contains(&scarf("reviewers"))), "its board shows it");
+    assert!(!gardens.scarf_slots().contains_key(&scarf("reviewers")), "{:?}", gardens.scarf_slots());
+}
+
 // traces: D20 keep "Every session tends a garden of its own, named by its id"
 #[tokio::test]
 async fn a_sessions_own_garden_picks_what_its_scarf_lets_helpers_wear_and_ends_with_it() {
