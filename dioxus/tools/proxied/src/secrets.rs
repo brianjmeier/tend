@@ -11,9 +11,6 @@ use futures::FutureExt;
 use tend_sdk::BoxFuture;
 use tend_sdk::world::{Command, Exit, World};
 
-/// The keychain service every proxied sign-in is kept under.
-pub const SERVICE: &str = "dev.michiadas.tend.proxied-mcp";
-
 /// What `security` answers for an item that is not there.
 const MISSING: i32 = 44;
 
@@ -40,6 +37,9 @@ pub(crate) fn unhex(text: &str) -> Option<String> {
 /// script, never in an argument another process could read, and the key as hex there too.
 pub struct Keychain {
     pub security: PathBuf,
+    /// The service this install's sign-ins are kept under, its own (`Install::own_name`), so two
+    /// installs never read or overwrite each other's.
+    pub service: String,
 }
 
 impl Keychain {
@@ -51,7 +51,7 @@ impl Keychain {
     }
 
     async fn find(&self, world: &World, key: &str) -> Result<Option<String>, String> {
-        match self.run(world, &["find-generic-password", "-s", SERVICE, "-a", &hex(key), "-w"], String::new()).await {
+        match self.run(world, &["find-generic-password", "-s", &self.service, "-a", &hex(key), "-w"], String::new()).await {
             (Exit::Code(0), out) => unhex(&out).map(Some).ok_or_else(|| "the keychain holds a proxied sign-in that does not read".to_owned()),
             (Exit::Code(MISSING), _) => Ok(None),
             (exit, _) => Err(format!("the keychain refused to read a proxied MCP sign-in ({exit:?})")),
@@ -59,7 +59,7 @@ impl Keychain {
     }
 
     async fn keep(&self, world: &World, key: &str, value: &str) -> Result<(), String> {
-        let line = format!("add-generic-password -U -s {SERVICE} -a {} -w {}\n", hex(key), hex(value));
+        let line = format!("add-generic-password -U -s {} -a {} -w {}\n", self.service, hex(key), hex(value));
         let (exit, _) = self.run(world, &["-i"], line).await;
         match (exit, self.find(world, key).await?) {
             (Exit::Code(0), Some(kept)) if kept == value => Ok(()),
@@ -68,7 +68,7 @@ impl Keychain {
     }
 
     async fn forget(&self, world: &World, key: &str) -> Result<(), String> {
-        match self.run(world, &["delete-generic-password", "-s", SERVICE, "-a", &hex(key)], String::new()).await {
+        match self.run(world, &["delete-generic-password", "-s", &self.service, "-a", &hex(key)], String::new()).await {
             (Exit::Code(0 | MISSING), _) => Ok(()),
             (exit, _) => Err(format!("the keychain refused to forget a proxied MCP sign-in ({exit:?})")),
         }

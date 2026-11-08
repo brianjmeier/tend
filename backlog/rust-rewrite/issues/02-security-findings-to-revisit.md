@@ -93,7 +93,8 @@ With no Settings › Agents row yet, the person signs in to a proxied MCP server
 ## An agent that begins a proxied sign-in can finish it with a code it chose (R-470, 2026-11-04)
 `proxied.signIn` answers the authorization url, `state` and all, to the session that called it, so that session can call `proxied.signedIn` with an address carrying the right `state` and a code from a sign-in of its own, tying the server to an account it controls. A landing must carry the sign-in's `state`, and only the person may paste a bare code, but neither stops the caller that already holds the `state`. Skipped with the Tendy entry above, which the same row ends. Sturdy fix: only the person completes a sign-in (`proxied.signedIn` refuses every hand but the person's), and the url goes only to a surface the person sees, never into an agent's answer.
 
-## Proxied sign-ins share one keychain service across installs on a Mac (R-470, 2026-11-04)
+## ~~Proxied sign-ins share one keychain service across installs on a Mac (R-470, 2026-11-04)~~ Fixed 2026-11-08
+Fixed: each install keeps its sign-ins under its own service, `Install::own_name("proxied-mcp")` (bundle, then a hash of the data folder), so the TS app, a release, a checkout build and a `--under` test daemon never share one. Sign-ins kept under the old shared service are not carried over: sign in to each proxied server again once.
 `tools/proxied` keeps each sign-in under the service `dev.michiadas.tend.proxied-mcp`, keyed by server name, so two daemons on one Mac (the installed app and a `--under` test install) read and write the same item for a server both list. No test signs in to a real server, so none writes there today. Skipped: it leaks nothing to another user. Sturdy fix: key by the install as well as the server, as TS keyed by machine.
 
 ## Proxied OAuth endpoints are judged by their written host, not where it resolves (R-470, 2026-11-04)

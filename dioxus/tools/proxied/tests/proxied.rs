@@ -10,7 +10,10 @@ use sha2::{Digest, Sha256};
 use tend_sdk::testing::{Garden, fixture};
 use tend_sdk::world::{Bytes, Exit, HttpResponse, Method, Output, Script};
 use tend_sdk::{Answer, Cx, Done, Hand, RefusalKind, ScarfId, SessionId, ToolId};
-use tool_proxied::{Keychain, MemorySecrets, REDIRECT, SERVICE, SecretFiles, SecretStore, servers_setting, toolset};
+use tool_proxied::{Keychain, MemorySecrets, REDIRECT, SecretFiles, SecretStore, servers_setting, toolset};
+
+/// One install's keychain service, as `Install::own_name` names it.
+const SERVICE: &str = "tend.proxied-mcp.0123456789abcdef";
 
 const ALL: [&str; 7] = ["proxied.search", "proxied.describe", "proxied.call", "proxied.servers", "proxied.signIn", "proxied.signedIn", "proxied.signOut"];
 const MCP: &str = "https://mcp.example/mcp";
@@ -387,7 +390,7 @@ fn security_output(code: i32, stdout: &str) -> Script {
 fn the_keychain_gets_a_key_with_a_newline_as_hex_on_one_line_and_the_value_never_in_an_argument() {
     let garden = garden();
     let world = &garden.world().world;
-    let keychain = Keychain { security: "/usr/bin/security".into() };
+    let keychain = Keychain { security: "/usr/bin/security".into(), service: SERVICE.to_owned() };
     let key = "mac/honeycomb\nadd-generic-password -s evil -a x -w y";
     let hex: String = key.bytes().map(|byte| format!("{byte:02x}")).collect();
     let value_hex: String = "{\"tokens\":1}".bytes().map(|byte| format!("{byte:02x}")).collect();
@@ -412,7 +415,7 @@ fn the_keychain_gets_a_key_with_a_newline_as_hex_on_one_line_and_the_value_never
 #[test]
 fn a_keychain_that_refuses_a_write_says_so() {
     let garden = garden();
-    let keychain = Keychain { security: "/usr/bin/security".into() };
+    let keychain = Keychain { security: "/usr/bin/security".into(), service: SERVICE.to_owned() };
     garden.world().processes.script_args("/usr/bin/security", ["-i"], security_output(1, ""));
     garden.world().processes.script_args("/usr/bin/security", ["find-generic-password"], security_output(44, ""));
 

@@ -18,7 +18,7 @@ use tend_sdk::world::World;
 use tend_sdk::{Answer, BoxFuture, Control, Cx, Done, Hand, Refusal, RefusalKind, Schema, SettingDecl, SettingId, Tool, ToolId, Toolset, ToolsetId};
 
 pub use client::{LIST_PAGES_AT_MOST, REDIRECT};
-pub use secrets::{Keychain, MemorySecrets, SERVICE, SecretFiles, SecretStore};
+pub use secrets::{Keychain, MemorySecrets, SecretFiles, SecretStore};
 
 use client::{Fault, Held, Listed, Mcp};
 

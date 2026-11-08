@@ -214,7 +214,7 @@ fn parts(world: &World, install: &Install, machine: MachineId, far: TakeLanes) -
 /// files in the install's state folder.
 fn proxied_secrets(install: &Install) -> Arc<dyn tool_proxied::SecretStore> {
     match cfg!(target_os = "macos") {
-        true => Arc::new(tool_proxied::Keychain { security: PathBuf::from("/usr/bin/security") }),
+        true => Arc::new(tool_proxied::Keychain { security: PathBuf::from("/usr/bin/security"), service: install.own_name("proxied-mcp") }),
         false => Arc::new(tool_proxied::SecretFiles { folder: install.state_dir().join("proxied") }),
     }
 }

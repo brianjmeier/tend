@@ -48,7 +48,7 @@ Rulings this plan keeps (not reopened here):
    - Phone: pairs and works on the home network (`03` section 5). Away from home it needs the
      relay (D17), which is not built; TS's phone reaches home through `apps/relay`.
 4. **QA with computer use** done over every scenario above, real window, screenshots (step 11).
-5. **The side-by-side collision is fixed**: `tools/proxied/src/secrets.rs:15` keeps proxied
+5. [x] **The side-by-side collision is fixed** (done 2026-11-08: the service is the install's own, `Install::own_name`): `tools/proxied/src/secrets.rs:15` keeps proxied
    sign-ins under `dev.michiadas.tend.proxied-mcp`, the TS app's own Keychain service, so the
    two apps share those items (`02`, "Proxied sign-ins share one keychain service"). Key it by
    the Rust install.
@@ -227,7 +227,7 @@ Owners: **A** an agent, **B** Brian. ⚑ needs Brian.
 | 2 | Build the other 2026-11-05 missing rows; daemon rows one at a time | A |
 | 3 | ⚑ Rule the open rows: commits-only first line and second pass, R-488 under Auto off, R-419/R-425/7e0f8abc4b, R-243, R-433, 5321c149d7 | B |
 | 4 | Build what 3 keeps; mark the rest moot in `06` | A |
-| 5 | Key the proxied Keychain service by install (gate 5) | A |
+| 5 | ~~Key the proxied Keychain service by install (gate 5)~~ done 2026-11-08 | A |
 | 6 | Finish run sheet steps 9l, 10, 11 (QA with computer use, scenario list) | A |
 | 7 | ⚑ Rule `--under` for a Finder bundle, and hand over the update key, Developer ID, release host | B |
 | 8 | Publish step; a signed `dev.tend` release that runs from Finder | A |
