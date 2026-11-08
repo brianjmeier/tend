@@ -725,7 +725,7 @@ describe("moving the old pool over", () => {
 			...EMPTY_POOL,
 			since: "2026-10-01T09:00:00.000Z",
 			instances: [{ id: "old", digest: "digest-of-schema-1", golden: null, mode: "isolated", needs: "full", block: 0, workdir: "/pantry/old", state: "ready", dirty: false, createdAt: "2026-10-01T09:00:00.000Z", connect: { needs: "full", apiUrl: "http://127.0.0.1:55021", dbUrl: "postgresql://postgres:postgres@127.0.0.1:55022/postgres", anonKey: "a", serviceRoleKey: "s" } }],
-			leases: [{ id: "l-old", instance: "old", mode: "isolated", needs: "full", slot: "main", holder: { station: "workers", sessionId: "a", name: "a name" }, grantedAt: "2026-10-01T09:00:00.000Z", renewedAt: "2026-10-01T10:00:00.000Z", pausedAt: null, kept: false }],
+			leases: [{ id: "l-old", instance: "old", mode: "isolated", needs: "full", slot: "main", holder: { station: "workers", sessionId: "a", name: "a name" }, grantedAt: "2026-10-01T09:00:00.000Z", renewedAt: "2026-10-01T10:00:00.000Z", pausedAt: null, missingSince: null, kept: false }],
 		});
 		w.schemas("schema-1");
 		await w.reload().pass();
@@ -886,12 +886,15 @@ describe("the running cap", () => {
 });
 
 describe("a holder gone from Workers", () => {
-	test("its lease is released once Workers stops naming it, and its running database is freed when disk runs short", async () => {
+	test("its lease is released once Workers has not named it for the grace, and its running database is freed when disk runs short", async () => {
 		const w = world();
 		w.schemas("schema-1", "schema-2");
 		await w.ask("a", "schema-1");
 		await w.granted("a");
 		w.later(MINUTE);
+		await w.renew([]);
+		await w.pass();
+		w.later(10 * MINUTE);
 		await w.renew([]);
 		await w.pass();
 		expect(w.state().leases).toEqual([]);
@@ -1232,6 +1235,9 @@ describe("holders that exited", () => {
 		await w.pass();
 		expect(w.state().instances).toMatchObject([{ state: "ready" }]);
 		await w.renew([], ["a", "b"]);
+		await w.pass();
+		w.later(10 * MINUTE);
+		await w.renew([], ["a", "b"]);
 		const draw = await w.pass();
 		expect(w.state().leases.map((lease) => lease.holder.sessionId)).toEqual(["a", "b"]);
 		expect(w.state().instances).toMatchObject([{ state: "stopped" }]);
@@ -1239,7 +1245,7 @@ describe("holders that exited", () => {
 		expect(draw.events.map((event) => event.text)).toContain("Released the database c name held: Workers no longer names its holder.");
 	});
 
-	test("a lease whose holder Workers no longer names is released on the next pass, and its isolated database goes with no container or volume left", async () => {
+	test("a lease whose holder Workers has not named for the grace is released, and its isolated database goes with no container or volume left", async () => {
 		const w = world();
 		w.schemas("schema-1");
 		await w.ask("a", "schema-1");
@@ -1248,6 +1254,9 @@ describe("holders that exited", () => {
 		await w.granted("b", "isolated");
 		const isolated = w.state().leases.find((lease) => lease.holder.sessionId === "b")!.instance;
 		w.later(MINUTE);
+		await w.renew(["a"]);
+		await w.pass();
+		w.later(10 * MINUTE);
 		await w.renew(["a"]);
 		await w.pass();
 		expect(w.state().leases.map((lease) => lease.holder.sessionId)).toEqual(["a"]);
@@ -1537,5 +1546,114 @@ describe("a row", () => {
 		expect(draw.instances[0]!.leases.map((lease) => lease.name)).toEqual(["THE-6327 review", "off the board · sess-096ba7d7-f2c0"]);
 		await w.renew(["a", "sess-096ba7d7-f2c0"]);
 		expect((await w.pass()).instances[0]!.leases.map((lease) => lease.name)).toEqual(["THE-6327 review", "off the board · sess-096ba7d7-f2c0"]);
+	});
+});
+
+describe("a lease its holder did not give up", () => {
+	const noticesOf = (w: ReturnType<typeof world>) => w.kit.props("workers").requests.filter((request) => request.kind === "database-lost").map((request) => request.input);
+
+	test("a holder missing from one renewal and named again in the next keeps its lease", async () => {
+		const w = world();
+		w.schemas("schema-1");
+		await w.ask("a", "schema-1", "isolated");
+		await w.granted("a", "isolated");
+		w.later(MINUTE);
+		await w.renew([]);
+		await w.pass();
+		expect(w.state().leases.map((lease) => lease.holder.sessionId)).toEqual(["a"]);
+		w.later(MINUTE);
+		await w.renew(["a"]);
+		await w.pass();
+		w.later(9 * MINUTE);
+		await w.renew([]);
+		await w.pass();
+		expect(w.state().leases.map((lease) => lease.holder.sessionId)).toEqual(["a"]);
+		expect(noticesOf(w)).toEqual([]);
+	});
+
+	test("a holder missing for longer than the grace is released, and told", async () => {
+		const w = world();
+		w.schemas("schema-1");
+		await w.ask("a", "schema-1", "isolated");
+		await w.granted("a", "isolated");
+		const lease = w.state().leases[0]!.id;
+		w.later(MINUTE);
+		await w.renew([]);
+		await w.pass();
+		w.later(9 * MINUTE);
+		await w.renew([]);
+		await w.pass();
+		expect(w.state().leases.map((held) => held.id)).toEqual([lease]);
+		w.later(MINUTE);
+		await w.renew([]);
+		const draw = await w.pass();
+		expect(w.state().leases).toEqual([]);
+		expect(draw.events.map((event) => event.text)).toContain("Released the database a name held: Workers no longer names its holder.");
+		expect(noticesOf(w)).toEqual([{ lease, holder: { station: "workers", sessionId: "a", name: "a name" }, port: 55122, why: "Workers no longer names its holder" }]);
+	});
+
+	test("a lease nobody renewed is released with one notice to its holder", async () => {
+		const w = world();
+		w.schemas("schema-1");
+		await w.ask("a", "schema-1", "isolated");
+		await w.granted("a", "isolated");
+		const lease = w.state().leases[0]!.id;
+		w.later(31 * MINUTE);
+		await w.pass();
+		await w.pass();
+		expect(w.state().leases).toEqual([]);
+		expect(noticesOf(w)).toEqual([{ lease, holder: { station: "workers", sessionId: "a", name: "a name" }, port: 55122, why: "nobody renewed it" }]);
+	});
+
+	test("a lease whose database failed is released with one notice to its holder", async () => {
+		const w = world();
+		w.schemas("schema-1");
+		w.fail("the containers would not start");
+		await w.ask("a", "schema-1", "isolated");
+		await w.granted("a", "isolated");
+		expect(w.state().leases).toEqual([]);
+		expect(noticesOf(w)).toMatchObject([{ holder: { sessionId: "a" }, port: 55022, why: "its database failed" }]);
+	});
+
+	test("a lease whose clone could not be configured is released with one notice to its holder", async () => {
+		const w = world();
+		w.schemas("schema-1");
+		await w.ask("a", "schema-1", "isolated");
+		await w.pass();
+		await w.pass();
+		await w.pass();
+		await w.configure("no .env here");
+		await w.pass();
+		await w.pass();
+		expect(w.state().leases).toEqual([]);
+		expect(noticesOf(w)).toMatchObject([{ holder: { sessionId: "a" }, port: 55122, why: "its clone could not be configured" }]);
+	});
+
+	test("a lease its holder or the person releases tells nobody", async () => {
+		const w = world();
+		w.schemas("schema-1");
+		await w.ask("a", "schema-1", "isolated");
+		await w.ask("b", "schema-1", "isolated");
+		await w.granted("a", "isolated");
+		await w.granted("b", "isolated");
+		await w.pantry.release(w.state().leases.find((lease) => lease.holder.sessionId === "a")!.id);
+		await w.release("b");
+		await w.pass();
+		await w.pass();
+		expect(w.state().leases).toEqual([]);
+		expect(noticesOf(w)).toEqual([]);
+	});
+
+	test("a notice Workers answered is let go", async () => {
+		const w = world();
+		w.schemas("schema-1");
+		await w.ask("a", "schema-1", "isolated");
+		await w.granted("a", "isolated");
+		w.later(31 * MINUTE);
+		await w.pass();
+		const [notice] = w.kit.props("workers").requests.filter((request) => request.kind === "database-lost");
+		await w.kit.handle("workers").settle({ id: notice!.id, result: { told: true } });
+		await w.pass();
+		expect(w.kit.props("pantry").asked.filter((request) => request.kind === "database-lost")).toEqual([]);
 	});
 });

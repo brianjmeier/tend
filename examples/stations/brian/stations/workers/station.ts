@@ -94,7 +94,7 @@ import { WORKERS_SETTINGS } from "./settings";
 import { createDatabases, DATABASE_WAIT_MS, databaseInput, holderReleaseRefusal, refuseDatabaseDrift, type DatabaseHolder, type LeaseChoice } from "./database";
 import { DATABASE_ADAPTERS } from "./lib/database-adapters";
 import { installSupabaseShim, shimDirectoryOf } from "./supabase-shim";
-import { DATABASE_CONFIGURE, isNeed, isSlot, MAIN_SLOT, type LeaseMode, type Need } from "./lib/pantry-protocol";
+import { DATABASE_CONFIGURE, DATABASE_LOST, isNeed, isSlot, MAIN_SLOT, type LeaseMode, type Need } from "./lib/pantry-protocol";
 import { createForeignRoster, defaultRosterRoot, rosterUpkeepOf } from "./lib/worker-roster";
 import { databaseWritesOf } from "./lib/database-writes";
 import { guidedMachine } from "./worker-program";
@@ -173,7 +173,7 @@ const WORKERS_TITLES: Readonly<Record<string, string>> = {
 
 export type { WorkerRegion } from "./controller";
 
-const workersReads = (profile: WorkflowProfile): readonly string[] => (profile.providers.pantry ? [DELEGATE, REVISE, REVISE_UNMOVED, CARRY_CONFLICT, DATABASE_CONFIGURE] : [DELEGATE, REVISE, REVISE_UNMOVED, CARRY_CONFLICT]);
+const workersReads = (profile: WorkflowProfile): readonly string[] => (profile.providers.pantry ? [DELEGATE, REVISE, REVISE_UNMOVED, CARRY_CONFLICT, DATABASE_CONFIGURE, DATABASE_LOST] : [DELEGATE, REVISE, REVISE_UNMOVED, CARRY_CONFLICT]);
 export const MESSAGE_GONE =
 	"actions.workers.message is gone. Send mail with sessions.send { id, body, delivery: \"steer\", when, requestId } — it reaches any session on this daemon, and a background Worker's last message is carried to its supervisor when it rests.";
 

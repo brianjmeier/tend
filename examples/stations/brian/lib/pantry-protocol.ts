@@ -5,6 +5,7 @@ export const PANTRY_LEASE = "lease";
 export const PANTRY_RELEASE = "release";
 export const PANTRY_RENEW = "renew";
 export const DATABASE_CONFIGURE = "configure";
+export const DATABASE_LOST = "database-lost";
 
 export type LeaseMode = "shared" | "isolated";
 
@@ -37,6 +38,8 @@ export type Renewed = { renewed: string[] };
 
 export type ConfigureAsk = { lease: string; mode: LeaseMode; holder: Holder; connect: DatabaseConnect };
 
+export type LostNotice = { lease: string; holder: Holder; port: number; why: string };
+
 export type Trouble = "source" | "pantry";
 
 const SOURCE_BROKEN = "Your source is broken: fix it, then ask again; asking again without a fix fails the same way.";
@@ -48,6 +51,8 @@ export const leaseRequestId = (mode: LeaseMode, sessionId: string, slot: string 
 	slot === MAIN_SLOT ? `lease-${mode}-${sessionId}` : `lease-${mode}-${sessionId}-${slot}`;
 
 export const configureRequestId = (lease: string): string => `configure-${lease}`;
+
+export const lostRequestId = (lease: string): string => `lost-${lease}`;
 
 const isWord = (value: unknown): value is string => typeof value === "string" && value.trim() !== "";
 const isMode = (value: unknown): value is LeaseMode => value === "shared" || value === "isolated";
@@ -115,6 +120,11 @@ export const renewedOf = (value: unknown): Renewed => {
 export const configureAskOf = (value: unknown): ConfigureAsk => {
 	if (!isRecord(value) || !isWord(value.lease) || !isMode(value.mode) || !isHolder(value.holder) || !isConnect(value.connect)) throw new Error("Workers reads a configure as { lease, mode, holder, connect }.");
 	return { lease: value.lease, mode: value.mode, holder: holderFrom(value.holder), connect: value.connect };
+};
+
+export const lostNoticeOf = (value: unknown): LostNotice => {
+	if (!isRecord(value) || !isWord(value.lease) || !isHolder(value.holder) || typeof value.port !== "number" || !Number.isSafeInteger(value.port) || !isWord(value.why)) throw new Error("Workers reads a lost database as { lease, holder, port, why }.");
+	return { lease: value.lease, holder: holderFrom(value.holder), port: value.port, why: value.why };
 };
 
 export const configuredOf = (value: unknown): Configured => {

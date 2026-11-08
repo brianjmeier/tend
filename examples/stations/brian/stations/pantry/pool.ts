@@ -6,7 +6,9 @@ import {
 	configuredOf,
 	configureRequestId,
 	DATABASE_CONFIGURE,
+	DATABASE_LOST,
 	leaseAskOf,
+	lostRequestId,
 	MAIN_SLOT,
 	MAX_SLOTS,
 	PANTRY_LEASE,
@@ -22,6 +24,7 @@ import {
 	type LeaseAsk,
 	type Leased,
 	type LeaseMode,
+	type LostNotice,
 	type Need,
 } from "./lib/pantry-protocol";
 import { refuseUnread, settleOnce, type RequestPass } from "./lib/request-pass";
@@ -69,6 +72,7 @@ export type Lease = {
 	grantedAt: string;
 	renewedAt: string;
 	pausedAt: string | null;
+	missingSince: string | null;
 	kept: boolean;
 	request?: string;
 	configured?: Configured | null;
@@ -89,6 +93,7 @@ export type PoolSettings = {
 	goldenTtlMs: number;
 	failedTtlMs: number;
 	pausedTtlMs: number;
+	unnamedGraceMs: number;
 	diskFloorBytes: number;
 	diskWaitMs: number;
 	maxRunning: number;
@@ -101,6 +106,7 @@ export const DEFAULT_POOL_SETTINGS: PoolSettings = {
 	goldenTtlMs: 24 * 60 * 60_000,
 	failedTtlMs: 30 * 60_000,
 	pausedTtlMs: 24 * 60 * 60_000,
+	unnamedGraceMs: 10 * 60_000,
 	diskFloorBytes: 15e9,
 	diskWaitMs: 10 * 60_000,
 	maxRunning: 8,
@@ -140,6 +146,7 @@ const LEFTOVERS_PER_PASS = 10;
 
 const sentence = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 const LAST_BLOCK = 99;
+const BY_THE_HOLDER: ReadonlySet<string> = new Set(["you released it", "its holder was done with it", "its holder moved to its new database"]);
 const PORT_ATTEMPTS = 3;
 
 const once = <T>(read: () => Promise<T>): (() => Promise<T>) => {
@@ -166,6 +173,7 @@ export const createPantry = (deps: PoolDeps) => {
 	let diskNotes = new Map<string, string>();
 	const diskWaits = new Map<string, number>();
 	let isFirstPass = true;
+	let untold: LostNotice[] = [];
 	let queue: Promise<unknown> = Promise.resolve();
 	const exclusive = <T>(work: () => Promise<T>): Promise<T> => {
 		const next = queue.then(work, work);
@@ -190,12 +198,20 @@ export const createPantry = (deps: PoolDeps) => {
 		({ ...state, goldens: state.goldens.map((golden) => (golden.key === key ? change(golden) : golden)) });
 	const used = (state: PoolState, key: string): PoolState => withGolden(state, key, (golden) => ({ ...golden, lastUsedAt: iso(now()) }));
 
+	const tellHolders = (state: PoolState, going: readonly Lease[], why: string): void => {
+		for (const lease of going) {
+			const instance = state.instances.find((candidate) => candidate.id === lease.instance);
+			if (instance !== undefined) untold.push({ lease: lease.id, holder: lease.holder, port: instance.connect === undefined ? databasePortOf(instance.block) : Number(new URL(instance.connect.dbUrl).port), why });
+		}
+	};
+
 	const released = (state: PoolState, ids: readonly string[], why: string): PoolState => {
 		const going = state.leases.filter((lease) => ids.includes(lease.id));
 		if (going.length === 0) return state;
 		const leases = state.leases.filter((lease) => !ids.includes(lease.id));
 		const emptied = new Set(going.map((lease) => lease.instance).filter((instance) => !leases.some((lease) => lease.instance === instance)));
 		const instances = state.instances.map((instance) => (emptied.has(instance.id) ? { ...instance, dirty: true, idleSince: iso(now()) } : instance));
+		if (!BY_THE_HOLDER.has(why)) tellHolders(state, going, why);
 		const what = going.length === 1 ? "the database" : "the databases";
 		return noted({ ...state, leases, instances }, `Released ${what} ${listOf(going.map((lease) => lease.holder.name))} held: ${why}.`);
 	};
@@ -472,7 +488,7 @@ export const createPantry = (deps: PoolDeps) => {
 		};
 		const held = state.leases.find((lease) => isHeldBy(lease, ask.holder, ask.slot, ask.mode) && lease.needs === ask.needs && isOnThisSchema(lease));
 		if (held === undefined || ask.fresh) return { state, lease: null };
-		const lease: Lease = { ...held, request: requestId, configured: undefined, renewedAt: iso(now()), pausedAt: null, kept: false };
+		const lease: Lease = { ...held, request: requestId, configured: undefined, renewedAt: iso(now()), pausedAt: null, missingSince: null, kept: false };
 		return { state: withLease(state, held.id, () => lease), lease };
 	};
 
@@ -635,7 +651,7 @@ export const createPantry = (deps: PoolDeps) => {
 			return place.state;
 		}
 		const at = iso(now());
-		const lease: Lease = { id: `l-${deps.newId()}`, instance: place.instance.id, mode: ask.mode, needs: ask.needs, slot: ask.slot, holder: ask.holder, grantedAt: at, renewedAt: at, pausedAt: null, kept: false, request: request.id };
+		const lease: Lease = { id: `l-${deps.newId()}`, instance: place.instance.id, mode: ask.mode, needs: ask.needs, slot: ask.slot, holder: ask.holder, grantedAt: at, renewedAt: at, pausedAt: null, missingSince: null, kept: false, request: request.id };
 		return progress(pass, { ...place.state, leases: [...place.state.leases, lease] }, lease, request);
 	};
 
@@ -691,7 +707,8 @@ export const createPantry = (deps: PoolDeps) => {
 		const at = iso(now());
 		const askedAt = Date.parse(request.openedAt);
 		const isNamed = (lease: Lease): boolean => holders.has(lease.holder.sessionId) || paused.has(lease.holder.sessionId);
-		const isUnknown = (lease: Lease): boolean => !isNamed(lease) && lease.request === undefined && Date.parse(lease.grantedAt) < askedAt;
+		const isMissing = (lease: Lease): boolean => !isNamed(lease) && lease.request === undefined && Date.parse(lease.grantedAt) < askedAt;
+		const isUnknown = (lease: Lease): boolean => lease.missingSince !== null && now() - Date.parse(lease.missingSince) >= deps.settings.unnamedGraceMs;
 		const renewed = state.leases.filter(isNamed).map((lease) => lease.id);
 		await settleOnce(pass.tend.requests, request.id, { result: { renewed } });
 		const named = (lease: Lease): Lease => {
@@ -701,11 +718,13 @@ export const createPantry = (deps: PoolDeps) => {
 			return { ...lease, holder: { ...lease.holder, name } };
 		};
 		const kept = (lease: Lease): Lease => {
-			if (holders.has(lease.holder.sessionId)) return named({ ...lease, renewedAt: at, pausedAt: null, kept: false });
-			if (paused.has(lease.holder.sessionId)) return named({ ...lease, renewedAt: at, pausedAt: lease.pausedAt ?? pausedSince[lease.holder.sessionId] ?? at });
+			if (holders.has(lease.holder.sessionId)) return named({ ...lease, renewedAt: at, pausedAt: null, missingSince: null, kept: false });
+			if (paused.has(lease.holder.sessionId)) return named({ ...lease, renewedAt: at, pausedAt: lease.pausedAt ?? pausedSince[lease.holder.sessionId] ?? at, missingSince: null });
+			if (isMissing(lease)) return { ...lease, missingSince: lease.missingSince ?? at };
 			return lease;
 		};
-		return released({ ...state, leases: state.leases.map(kept) }, state.leases.filter(isUnknown).map((lease) => lease.id), "Workers no longer names its holder");
+		const marked = { ...state, leases: state.leases.map(kept) };
+		return released(marked, marked.leases.filter(isUnknown).map((lease) => lease.id), "Workers no longer names its holder");
 	};
 
 	const isPausedHere = (state: PoolState, instance: Instance): boolean => {
@@ -742,6 +761,7 @@ export const createPantry = (deps: PoolDeps) => {
 		const going = state.leases.filter((lease) => lease.pausedAt !== null && !lease.kept && lease.request === undefined && Date.parse(lease.pausedAt) < cutoff);
 		if (going.length === 0) return state;
 		const leases = state.leases.filter((lease) => !going.includes(lease));
+		tellHolders(state, going, "its holder was paused for over a day");
 		const emptied = state.instances.filter((instance) => going.some((lease) => lease.instance === instance.id) && !leases.some((lease) => lease.instance === instance.id) && !jobs.has(instance.id));
 		let current = withRemovalRecorded({ ...state, leases }, new Set(emptied.map((instance) => instance.id)), new Set());
 		await deps.store.write(current);
@@ -981,6 +1001,14 @@ export const createPantry = (deps: PoolDeps) => {
 		for (const request of listed.filter(isRetired)) await requestPass.tend.requests.forget({ id: request.id });
 	};
 
+	const lostTold = async (requestPass: RequestPass, listed: readonly StationRequest[]): Promise<void> => {
+		const isAnswered = (request: StationRequest): boolean => request.kind === DATABASE_LOST && request.from.kind === "station" && request.from.stationId === requestPass.ctx.id && request.outcome.state !== "pending";
+		for (const request of listed.filter(isAnswered)) await requestPass.tend.requests.forget({ id: request.id });
+		const telling = untold;
+		untold = [];
+		for (const notice of telling) await requestPass.tend.requests.open({ id: lostRequestId(notice.lease), to: deps.workers, kind: DATABASE_LOST, input: notice });
+	};
+
 	const isFromWorkers = (request: StationRequest): boolean => request.from.kind === "station" && request.from.stationId === deps.workers;
 	const ofKind = (pending: readonly StationRequest[], kind: string) => pending.filter((request) => request.kind === kind);
 
@@ -1041,6 +1069,7 @@ export const createPantry = (deps: PoolDeps) => {
 		await refuseUnread({ ...requestPass, ctx: { ...requestPass.ctx, requests: pending } }, [PANTRY_LEASE, PANTRY_RELEASE, PANTRY_RENEW], "Pantry");
 		const listed = (await requestPass.tend.requests.list()).requests;
 		await retiredForgotten(requestPass, listed);
+		await lostTold(requestPass, listed);
 		const stillPending = listed.filter((request) => request.to === requestPass.ctx.id && request.outcome.state === "pending");
 		const noting = await waitsNoted(requestPass, stillPending, state);
 		if (noting !== state) {

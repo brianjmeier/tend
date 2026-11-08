@@ -130,8 +130,17 @@ answers the lease with the connect info.
   name, and the page shows that name; a holder known only by its raw id reads
   "off the board · <id>", and a paused row's age counts from when its holder
   began to rest. A lease whose holder the renew names in neither list (Workers no
-  longer stands it) is released at once, unless it was granted after the
-  renew was asked. The page shows each holder as working or paused and each
+  longer stands it) is released only once its holder has gone unnamed for 10
+  minutes, counted from the first renew that missed it; a renew that names or
+  pauses it again clears that clock. A lease granted after the renew was asked
+  is not counted missing.
+- **Telling a holder** — a release its holder did not ask for (unnamed, nobody
+  renewed it, its database failed, its clone could not be configured, its
+  request was answered elsewhere, paused past a day) opens a `database-lost`
+  request to Workers naming the lease, its port and why. Workers mails the
+  holder, if its session still exists, that its data is gone and to call
+  `actions.workers.database` for a new one, and answers the request; Pantry
+  then lets it go. A release by its holder or from this page tells nobody. The page shows each holder as working or paused and each
   database's disk and address (`host:port`, never the URL); a long holder name
   is cut short, never the status, size or address beside it.
   A removal is saved as `removing` before its folder is deleted, so a pass
@@ -162,6 +171,7 @@ answers the lease with the connect info.
 - **Strays** — Supabase stacks Pantry did not start are listed with a Stop
   press (the person's; their data stays). Nothing is stopped automatically.
 
+Requests opened: `configure` and `database-lost`, to Workers.
 Requests read: `lease`, `release`, `renew`, from the Workers station only;
 anything else is refused. Pantry must run on the same daemon as Workers — a
 request reaches only stations on its own daemon.

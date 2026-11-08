@@ -531,6 +531,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-376 — A board comment sent to a slow remote ends with a confirmed sent or not sent, and draft autosaves don't flood a slow remote](upkeep/issues/376-a-board-comment-send-ends-sent-or-not-sent-on-a-slow-remote.md) | bug | done |
 | [UPK-377 — The source-collection tests bundle each station once and fit the release gate under load](upkeep/issues/377-source-collection-tests-bundle-each-station-once.md) | bug | done |
 | [UPK-378 — Fixers' roster read draws only changed worker cards, and the draws no longer hold up the read](upkeep/issues/378-fixers-roster-read-draws-only-changed-cards-off-the-read.md) | bug | done |
+| [UPK-379 — Pantry keeps a briefly unnamed holder's lease, and tells a holder whose lease it takes back](upkeep/issues/379-pantry-keeps-a-briefly-unnamed-holders-lease-and-tells-a-holder-it-loses.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

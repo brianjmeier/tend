@@ -1308,3 +1308,27 @@ describe("done's gate", () => {
 		await expect(refuseDatabaseDrift(runner('+project_id = "x"\n'), null, DATABASE_ADAPTERS)).resolves.toBeUndefined();
 	});
 });
+
+describe("a database Pantry took back", () => {
+	const lost = (s: Setup, session: string, lease = "l-9") =>
+		s.kit.handle("pantry").open({ id: `lost-${lease}`, to: "workers", kind: "database-lost", input: { lease, holder: { station: "workers", sessionId: session, name: `${session} name` }, port: 55422, why: "nobody renewed it" } });
+
+	test("its holder is mailed which lease and port went, why, that its data is gone, and how to get a new one; the notice is answered", async () => {
+		const s = await setup();
+		await lost(s, "worker-a");
+		await s.tick();
+		expect(s.mail).toEqual([{ id: "worker-a", body: "Pantry released your database l-9 on :55422: nobody renewed it. Its data is gone; call actions.workers.database for a new one.", delivery: "steer", when: "now", requestId: "lost-l-9" }]);
+		expect(s.kit.standing.find((request) => request.id === "lost-l-9")?.outcome).toMatchObject({ state: "settled", result: { told: true } });
+		await s.tick();
+		expect(s.mail).toHaveLength(1);
+	});
+
+	test("a holder whose session is gone is not mailed, and the notice is still answered", async () => {
+		const s = await setup();
+		s.goneFromTend("worker-a");
+		await lost(s, "worker-a");
+		await s.tick();
+		expect(s.mail).toEqual([]);
+		expect(s.kit.standing.find((request) => request.id === "lost-l-9")?.outcome).toMatchObject({ state: "settled", result: { told: false } });
+	});
+});

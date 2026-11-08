@@ -12,7 +12,9 @@ import type { WorkerTend } from "./lib/worker-delegation";
 import {
 	configureAskOf,
 	DATABASE_CONFIGURE,
+	DATABASE_LOST,
 	leaseAskOf,
+	lostNoticeOf,
 	leasedOf,
 	leaseRequestId,
 	PANTRY_LEASE,
@@ -492,9 +494,28 @@ export const createDatabases = (deps: {
 		return { holders: standing.filter((holder) => !isPaused(holder)), paused, pausedSince, names };
 	};
 
+	const lostTold = async (tend: WorkerTend & { sessions: Mail }, pending: readonly StationRequest[]): Promise<void> => {
+		const isNotice = (request: StationRequest): boolean => request.kind === DATABASE_LOST && request.to === deps.workers && request.outcome.state === "pending" && request.from.kind === "station" && request.from.stationId === deps.pantry;
+		for (const request of pending.filter(isNotice)) {
+			try {
+				const notice = lostNoticeOf(request.input);
+				const holder = notice.holder.sessionId;
+				const body = `Pantry released your database ${notice.lease} on :${notice.port}: ${notice.why}. Its data is gone; call actions.workers.database for a new one.`;
+				const isTold = !(await isGone(tend, holder)) && await tend.sessions.send({ id: holder, body, delivery: "steer", when: "now", requestId: request.id }).then(() => true, (error: unknown) => {
+					report(`could not tell ${holder} Pantry released ${notice.lease}: ${messageOf(error)}`);
+					return false;
+				});
+				await settleOnce(tend.requests, request.id, { result: { told: isTold } });
+			} catch (error) {
+				report(`could not tell a holder Pantry released its database (${request.id}): ${messageOf(error)}`);
+			}
+		}
+	};
+
 	const tick = async (tend: WorkerTend & { sessions: Mail }, ctx: { requests: readonly StationRequest[]; asked: readonly StationRequest[]; sessions: readonly BoardSession[] }): Promise<void> => {
 		await tell(tend, ctx.asked);
 		await configure(tend, ctx.requests);
+		await lostTold(tend, ctx.requests);
 		await sweep(tend.requests).catch((error) => report(`could not go through the clones Pantry configured: ${messageOf(error)}`));
 		const asked = await renewAskOf(tend, ctx.sessions);
 		const askedFor = JSON.stringify(asked);
