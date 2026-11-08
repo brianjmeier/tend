@@ -91,7 +91,7 @@ pub async fn claim(install: &Install, files: &dyn Files) -> io::Result<Launch> {
 }
 
 #[cfg(feature = "desktop")]
-pub use window::{chrome, come_forward, desktop_config, sheeted, use_lights};
+pub use window::{chrome, come_forward, desktop_config, press_title_bar, sheeted, use_lights};
 
 #[cfg(feature = "desktop")]
 mod window {
@@ -142,15 +142,92 @@ mod window {
 
     /// Keeps this window's traffic lights in the tab strip: AppKit puts them back each time it lays
     /// the title bar out. Mount it once in each window's root. Tao's own inset never lands, because
-    /// wry replaces the content view whose drawing would have applied it.
-    pub fn use_lights() {
+    /// wry replaces the content view whose drawing would have applied it. In full screen the lights
+    /// are hidden, and the strip gives back their room.
+    /// Answers whether the window is in full screen now.
+    pub fn use_lights() -> Signal<bool> {
         let window = use_window().window.clone();
+        let mut full = use_signal(|| full_screen(&window));
         use_hook(|| seat_lights(&window));
         use_wry_event_handler(move |event, _| {
             if let Event::WindowEvent { event: WindowEvent::Resized(_) | WindowEvent::Focused(_) | WindowEvent::ThemeChanged(_), .. } = event {
                 seat_lights(&window);
+                let now = full_screen(&window);
+                if *full.peek() != now {
+                    full.set(now);
+                }
             }
         });
+        full
+    }
+
+    /// A press on the tab strip between its presses, as on a title bar: the second press of a
+    /// double-click does what the system's setting says, and any other moves the window. Read from
+    /// the press itself, because the window drag takes the press's release, so the page never hears
+    /// a double-click.
+    pub fn press_title_bar() {
+        let window = dioxus::desktop::window();
+        if clicks() < 2 {
+            window.drag();
+            return;
+        }
+        let window = &window.window;
+        match double_click_action() {
+            DoubleClick::Zoom if !full_screen(window) => window.set_maximized(!window.is_maximized()),
+            DoubleClick::Minimize => window.set_minimized(true),
+            DoubleClick::Zoom | DoubleClick::Nothing => {}
+        }
+    }
+
+    /// How many presses make up the press the app is handling now.
+    #[cfg(target_os = "macos")]
+    fn clicks() -> isize {
+        use objc2_app_kit::NSApplication;
+        let Some(main) = objc2_foundation::MainThreadMarker::new() else { return 1 };
+        NSApplication::sharedApplication(main).currentEvent().map_or(1, |event| event.clickCount())
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    fn clicks() -> isize {
+        1
+    }
+
+    /// What the system's "Double-click a window's title bar to" setting asks for. macOS 15's Fill
+    /// zooms here.
+    enum DoubleClick {
+        Zoom,
+        Minimize,
+        Nothing,
+    }
+
+    #[cfg(target_os = "macos")]
+    fn double_click_action() -> DoubleClick {
+        use objc2_foundation::{NSString, NSUserDefaults};
+        let chosen = NSUserDefaults::standardUserDefaults().stringForKey(&NSString::from_str("AppleActionOnDoubleClick"));
+        match chosen.map(|chosen| chosen.to_string()).as_deref() {
+            Some("Minimize") => DoubleClick::Minimize,
+            Some("None") => DoubleClick::Nothing,
+            _ => DoubleClick::Zoom,
+        }
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    fn double_click_action() -> DoubleClick {
+        DoubleClick::Zoom
+    }
+
+    #[cfg(target_os = "macos")]
+    fn full_screen(window: &Window) -> bool {
+        use dioxus::desktop::tao::platform::macos::WindowExtMacOS;
+        use objc2_app_kit::{NSWindow, NSWindowStyleMask};
+        // SAFETY: `ns_window` is this live window's NSWindow, read on the main thread that runs it.
+        let window = unsafe { &*window.ns_window().cast::<NSWindow>() };
+        window.styleMask().contains(NSWindowStyleMask::FullScreen)
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    fn full_screen(window: &Window) -> bool {
+        window.fullscreen().is_some()
     }
 
     #[cfg(target_os = "macos")]

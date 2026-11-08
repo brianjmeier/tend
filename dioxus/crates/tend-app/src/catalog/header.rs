@@ -1,5 +1,5 @@
-//! An agent board's State region: its face, callsign, scarf, the word it stands at and what it works
-//! on, Revive on the row once it rests, and every other verb in its menu: its life, Rename, the
+//! An agent board's header line: its face, callsign, scarf, the word it stands at and what it works
+//! on, Revive on the line once it rests, and every other verb in its menu: its life, Rename, the
 //! scarf it wears, its pin and End. Every press answers in the daemon's words. The face, callsign and
 //! state come from the app's data; its life, name, pin and scarf from `sessions.hosting`, read again
 //! every [`READ_EVERY`].
@@ -262,20 +262,16 @@ pub fn Header(h: HeaderView) -> Element {
         header { "data-agent-header": "",
             Show { view: face }
             div { "data-agent-name": "",
-                div {
-                    h2 { "data-callsign": "", "{callsign}" }
-                    if !scarf.is_empty() {
-                        span { "data-chip": "", "{scarf}" }
-                    }
-                    if shown_name != callsign {
-                        span { "data-display-name": "", "{shown_name}" }
-                    }
+                h2 { "data-callsign": "", "{callsign}" }
+                if !scarf.is_empty() {
+                    span { "data-chip": "", "{scarf}" }
                 }
-                div {
-                    span { "data-state-word": "", "data-st": st_name(&state), "{word}" }
-                    if !about.is_empty() {
-                        span { "data-facts": "", "{about}" }
-                    }
+                if shown_name != callsign {
+                    span { "data-display-name": "", "{shown_name}" }
+                }
+                span { "data-state-word": "", "data-st": st_name(&state), "{word}" }
+                if !about.is_empty() {
+                    span { "data-facts": "", "data-tip": "{about}", "{about}" }
                 }
             }
             div { "data-agent-presses": "",

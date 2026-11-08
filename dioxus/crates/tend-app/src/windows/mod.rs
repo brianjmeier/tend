@@ -17,7 +17,13 @@ use tend_world::{Files, Install};
 
 pub use self::back::use_system_back;
 pub use self::bar::{Facts, GATE, facts};
-pub use self::view::{Mark, Seen, Window, WindowProps, mark_of};
+pub use self::view::{FramedWindow, FramedWindowProps, Mark, Seen, Window, WindowProps, mark_of};
+
+/// Whether a tab let go at `at`, with no window taking it, was dropped outside its window `size`
+/// large: it then opens in a window of its own.
+pub fn torn_off(at: (f64, f64), size: (f64, f64)) -> bool {
+    at.0 < 0.0 || at.1 < 0.0 || at.0 >= size.0 || at.1 >= size.1
+}
 
 /// A window, by an id that stays its own while others open and close.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -30,6 +36,10 @@ pub struct Layout {
     /// a board not here stands on its template's own split.
     #[serde(default)]
     pub boards: Vec<(Subject, f32)>,
+    /// The floating Tendy's chat as the person last sized it in each window, in points; a window not
+    /// here shows it at its own size.
+    #[serde(default)]
+    pub tendy_chats: Vec<(WindowId, (f32, f32))>,
 }
 
 /// How many boards' seams the layout keeps, the latest moved last.
@@ -214,7 +224,11 @@ impl Tab {
 impl Default for Layout {
     /// One window, one tab, Home.
     fn default() -> Layout {
-        Layout { windows: vec![WindowLayout { id: WindowId(0), tabs: vec![Tab::of(BoardPath::home())], active: 0 }], boards: Vec::new() }
+        Layout {
+            windows: vec![WindowLayout { id: WindowId(0), tabs: vec![Tab::of(BoardPath::home())], active: 0 }],
+            boards: Vec::new(),
+            tendy_chats: Vec::new(),
+        }
     }
 }
 
@@ -407,6 +421,16 @@ impl Layout {
         self.window_mut(window)?.tabs.get_mut(tab)?.split.at_mut(at)
     }
 
+    /// The floating Tendy's chat size in `window`, where the person left it.
+    pub fn tendy_chat(&self, window: WindowId) -> Option<(f32, f32)> {
+        self.tendy_chats.iter().find(|(held, _)| *held == window).map(|(_, size)| *size)
+    }
+
+    pub fn set_tendy_chat(&mut self, window: WindowId, size: (f32, f32)) {
+        self.tendy_chats.retain(|(held, _)| *held != window);
+        self.tendy_chats.push((window, size));
+    }
+
     /// The share before the seam between `board`'s drawn part and its chat, where it was left.
     pub fn board_share(&self, board: &Subject) -> Option<f32> {
         self.boards.iter().find(|(kept, _)| kept == board).map(|(_, share)| *share)
@@ -498,6 +522,8 @@ impl Layout {
             window.active = window.active.min(window.tabs.len().saturating_sub(1));
         }
         self.windows.retain(|window| !window.tabs.is_empty());
+        let open: Vec<WindowId> = self.windows.iter().map(|window| window.id).collect();
+        self.tendy_chats.retain(|(window, _)| open.contains(window));
         if self.windows.is_empty() {
             self.windows = Layout::default().windows;
         }

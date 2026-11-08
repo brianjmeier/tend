@@ -44,7 +44,7 @@
   margin-bottom: 0;
 }
 
-[data-view="prose"] :is(p, ul, ol, blockquote, pre, [data-table]) {
+[data-view="prose"] :where(p, ul, ol, blockquote, pre, [data-table]) {
   margin: calc(var(--spacing) * 2) 0;
 }
 
@@ -58,8 +58,25 @@
 [data-view="prose"] h2 { font-size: 1.25em; }
 [data-view="prose"] h3 { font-size: 1.1em; }
 
+/* Lists keep their markers and sit tight in every chat: an item's own paragraphs add no space. */
 [data-view="prose"] :is(ul, ol) {
-  padding-left: calc(var(--spacing) * 5);
+  padding-left: 1.25em;
+}
+
+[data-view="prose"] ul {
+  list-style: disc;
+}
+
+[data-view="prose"] ol {
+  list-style: decimal;
+}
+
+[data-view="prose"] li + li {
+  margin-top: 2px;
+}
+
+[data-view="prose"] li > :is(p, ul, ol) {
+  margin: 0;
 }
 
 [data-view="prose"] [data-task] {

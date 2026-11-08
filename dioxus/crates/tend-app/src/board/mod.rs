@@ -107,17 +107,21 @@ pub fn Board(board: Filled) -> Element {
         format!("--board-track: repeat({before}, minmax(0, {}fr)) repeat({after}, minmax(0, {}fr))", share / before, (1.0 - share) / after)
     });
     let ending = seam.clone();
+    let chat_at = drawn.iter().find(|stack| holds_chat(stack)).map(|stack| (stack.band, stack.span.0));
+    let bands = drawn.iter().map(|stack| stack.band).max().unwrap_or(0);
+    let rows = chat_at.map_or_else(String::new, |(band, _)| format!("--board-rows: {}", fill_rows(band, bands)));
     rsx! {
-        div { "data-board": "{board.template.id}", style: "--board-columns: {columns}",
+        div { "data-board": "{board.template.id}", "data-fills": chat_at.is_some(), style: "--board-columns: {columns}",
             style { {SHEETS.concat()} }
             div {
                 "data-grid": "",
-                style: "{track}",
+                style: "{track}; {rows}",
                 onmounted: move |event| mounted.set(Some(event.data())),
                 for stack in drawn {
                     div {
                         key: "{stack.band}-{stack.span.0}",
                         "data-stack": "",
+                        "data-holds-chat": chat_at == Some((stack.band, stack.span.0)),
                         style: "--columns: {stack.span.0} / {stack.span.1}; --rows: {stack.band}",
                         if let (Some((layout, subject, line)), Some((share, _))) = (seam.clone(), held)
                             && line.stack == (stack.band, stack.span.0)
@@ -128,6 +132,8 @@ pub fn Board(board: Filled) -> Element {
                             div {
                                 key: "{region.id}",
                                 "data-region": "{region.id}",
+                                "data-chat": region.source == Source::Chat,
+                                "data-line": region.source == Source::Header,
                                 style: "--stacked: {region.stacked}",
                                 if let Some(title) = title(&region.source) {
                                     header { "data-region-head": "",
@@ -186,10 +192,19 @@ struct Seam {
     edge: Edge,
 }
 
+/// The board's rows when the chat's band, `band` of `bands`, takes what the pane has left.
+pub fn fill_rows(band: usize, bands: usize) -> String {
+    (1..=bands).map(|at| if at == band { "minmax(0, 1fr)" } else { "auto" }).collect::<Vec<_>>().join(" ")
+}
+
+fn holds_chat(stack: &Stack) -> bool {
+    stack.regions.iter().any(|(region, _)| region.source == Source::Chat)
+}
+
 /// Where the chat meets the stacks beside it in its band; none when the chat fills its band or the
 /// board holds no chat.
 fn chat_seam(stacks: &[Stack], columns: u8) -> Option<Seam> {
-    let chat = stacks.iter().find(|stack| stack.regions.iter().any(|(region, _)| region.source == Source::Chat))?;
+    let chat = stacks.iter().find(|stack| holds_chat(stack))?;
     let stack = (chat.band, chat.span.0);
     match chat.span {
         (start, _) if start > 1 => Some(Seam { stack, at: start, edge: Edge::Before }),
@@ -295,7 +310,7 @@ fn title(source: &Source) -> Option<&'static str> {
         Source::Roster => Some("Scarves"),
         Source::Helpers => Some("Helpers"),
         Source::Notes => Some("Notes"),
-        Source::Header | Source::State => Some("State"),
+        Source::State => Some("State"),
         Source::Log => Some("Log"),
         Source::Buttons => Some("Buttons"),
         Source::Health => Some("Health"),
@@ -304,7 +319,7 @@ fn title(source: &Source) -> Option<&'static str> {
         Source::Logs => Some("Log groups"),
         Source::Safety => Some("Gardens"),
         Source::Section(section) => Some(section_title(*section)),
-        Source::Drawn | Source::Scarf | Source::Tendy(_) => None,
+        Source::Header | Source::Drawn | Source::Scarf | Source::Tendy(_) => None,
     }
 }
 

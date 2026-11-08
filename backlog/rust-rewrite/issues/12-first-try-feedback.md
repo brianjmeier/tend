@@ -4,16 +4,23 @@ Brian ran the Rust app from `~/tend-rust` and listed what was wrong. Each row gi
 
 ## A. Window and shell (app only)
 
-1. **Full screen.** The tab bar keeps the gap for the traffic lights, which are hidden in full screen. Drop the gap in full screen.
-2. **Top bar.** Dragging the top bar should move the window, and a double-click should zoom it (the macOS title-bar setting). The buttons and tabs inside it stay clickable.
-3. **Tabs.** Dragging a tab out of the window opens it in a new window. Remove the "Drop here for a new window" strip. When there is only one tab, it cannot be dragged.
+1. [x] **Full screen.** The tab bar keeps the gap for the traffic lights, which are hidden in full screen. Drop the gap in full screen.
+   Done (9n): the shell reads the window's full-screen style on each resize and the window drops the lights' room (`data-full-screen`).
+2. [x] **Top bar.** Dragging the top bar should move the window, and a double-click should zoom it (the macOS title-bar setting). The buttons and tabs inside it stay clickable.
+   Done (9n): a press on the bar between its presses moves the window; a double-click does what `AppleActionOnDoubleClick` says (zoom by default, minimize, or nothing).
+3. [x] **Tabs.** Dragging a tab out of the window opens it in a new window. Remove the "Drop here for a new window" strip. When there is only one tab, it cannot be dragged.
+   Done (9n): a tab let go outside its window, where no window took it, opens in a window of its own; the strip is gone; a window's only tab doesn't drag. Not tried with a real pointer: the driven window takes none.
 4. **Esc and clicking outside** close every modal, popover and the ⌘K menu.
+   Moved (2026-11-05) to `05-dioxus-done-right.md` slice 2: each overlay moves onto its primitive.
 
 ## B. Home
 
-5. **Tendy chat list.** The bulleted options in the Home Tendy chat render badly: the list is indented and loosely spaced. Fix the markdown list style for every chat, not just this one.
-6. **Tendy chat size.** The Home Tendy chat can be resized; the size is kept per window.
-7. **Home's Tendy is bigger.** The corner Tendy is a larger figure.
+5. [x] **Tendy chat list.** The bulleted options in the Home Tendy chat render badly: the list is indented and loosely spaced. Fix the markdown list style for every chat, not just this one.
+   Done (9n): prose lists keep their markers (the reset had taken them) and an item's own paragraphs add no space, in every chat.
+6. [x] **Tendy chat size.** The Home Tendy chat can be resized; the size is kept per window.
+   Done (9n): the chat's top left corner drags (and takes the arrows); the window's layout keeps the size.
+7. [x] **Home's Tendy is bigger.** The corner Tendy is a larger figure.
+   Done (9n): 64×64 on Home, twice the sprite's own size; drawn first in `design/system/08-tendy.html`.
 
 ## C. Garden
 
@@ -25,8 +32,11 @@ Brian ran the Rust app from `~/tend-rust` and listed what was wrong. Each row gi
 10. **Same as TS.** Stay close to the TS agent view:
     - The chat is the main thing on the page, and the composer stays at the bottom.
     - The STATE card goes. Name, scarf and state fold into one header line.
-11. **Garden beside the chat.** The agent's garden (its board) shows next to the chat, in a split Brian can resize, so he and the agent can both draw on it. This is the flow he asked to keep.
-12. **The `pi` chip opens the file picker.** The program chip sits inside the attach button's click area. Separate them; a press on the chip opens the program and model picker.
+    - [x] Done (9n): one header line; the chat runs to the pane's foot with its composer there, and each side scrolls on its own. Drawn first in `design/gardens.html` (Template 3).
+11. [ ] **Garden beside the chat.** The agent's garden (its board) shows next to the chat, in a split Brian can resize, so he and the agent can both draw on it. This is the flow he asked to keep.
+    Half done (9n): the garden stands beside the chat, full height, behind the seam that resizes it. Left: the person drawing on it. Rust has no drawing surface for the person yet (agents draw regions through `board.draw`); it needs a design and a wire verb.
+12. [ ] **The `pi` chip opens the file picker.** The program chip sits inside the attach button's click area. Separate them; a press on the chip opens the program and model picker.
+    Half done (9n): separated. The attach label's zero-size file input still took presses over the chip in WebKit (`elementFromPoint` on the chip found the input); it is now held inside the label. Left: the picker behind the chip, a `dropdown_menu` primitive fed the session's ladders as props.
 13. **"Refused: the switch to claude-code did not settle."** The daemon's switch launcher is still the `NoSwitch` stub (`crates/tend-daemon/src/sessions.rs`, "waits on D11"). Two fixes:
     - Wire the real launcher from D11's launch inputs.
     - Find out why this session asked to switch at all. Brian only typed "Hi".

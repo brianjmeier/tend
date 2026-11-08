@@ -8,7 +8,17 @@
   background: var(--color-paper);
 }
 
-/* The bar's height and the native traffic lights' room come from the shell's window head. */
+/* The bar's height and the native traffic lights' room come from the shell's window head; full
+   screen hides the lights, so their room goes. */
+[data-window][data-full-screen="true"] {
+  --lights-clear: 14px;
+}
+
+/* The presses on the bar, whose presses never move the window that a press on the bar between them does. */
+[data-bar-presses] {
+  display: contents;
+}
+
 [data-tab-bar] {
   display: flex;
   flex: none;
@@ -228,18 +238,6 @@
 }
 
 /* Over the panes: a drag under way must not move what it is being dragged across. */
-[data-new-window] {
-  position: absolute;
-  inset: var(--tab-strip, 44px) 0 auto;
-  z-index: 4;
-  padding: calc(var(--spacing) * 2);
-  color: var(--color-muted);
-  text-align: center;
-  background: var(--color-card);
-  border: 1px dashed var(--color-line-strong);
-  border-radius: var(--radius-card);
-}
-
 [data-tab-body] {
   display: flex;
   flex: 1;
@@ -340,6 +338,10 @@
 
 [data-seam-drag="column"] {
   cursor: row-resize;
+}
+
+[data-seam-drag="corner"] {
+  cursor: nwse-resize;
 }
 
 [data-pane] {

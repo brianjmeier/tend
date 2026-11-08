@@ -9,7 +9,7 @@ use tend_view::{Agent, BoardPath, Data, Dot, Pose, SessionId, Subject, fill, res
 
 use super::bar::BarFacts;
 use super::seam::{Drag, Nudge, along, least_of, length_of, moved, nudge_of};
-use super::{Edge, Layout, Opening, Piece, Split, Tab, Target, WindowId};
+use super::{Edge, Layout, Opening, Piece, Split, Tab, Target, WindowId, torn_off};
 use crate::board::{Route, garden_slot, name};
 use crate::catalog::conversation::composer::CROSS;
 use crate::catalog::floating_tendy::FloatingTendy;
@@ -57,13 +57,23 @@ fn agents_of<'a>(tab: &Tab, data: &'a Data) -> Vec<&'a Agent> {
 
 /// The window `id` of the root's `Signal<Layout>`: tabs over the active tab's panes. Reads the
 /// shipped `Templates`, the data and the wall clock from the root, and the piece being dragged from
-/// a `Signal<Option<Piece>>` the root shares between windows (its own when it gives none).
+/// a `Signal<Option<Piece>>` the root shares between windows (its own when it gives none). A window
+/// with no frame of its own, as in a browser.
 #[component]
 pub fn Window(id: WindowId) -> Element {
+    rsx! { FramedWindow { id, full_screen: false, on_title_press: None } }
+}
+
+/// [`Window`] in the desktop shell's frame: it says whether the window is in full screen, where the
+/// traffic lights' room goes, and takes a press on the bar between its presses as a title bar
+/// takes it: to move the window, and twice to zoom it.
+#[component]
+pub fn FramedWindow(id: WindowId, full_screen: bool, on_title_press: Option<EventHandler<()>>) -> Element {
     let mut layout = use_context::<Signal<Layout>>();
     let data = use_context::<Signal<Data>>();
     let mut dragging = use_hook(|| try_consume_context::<Signal<Option<Piece>>>().unwrap_or_else(|| provide_context(Signal::new(None))));
     let palette = use_signal(|| false);
+    let mut frame = use_signal(|| None::<Rc<MountedData>>);
     let mut seen = use_signal(Seen::new);
     use_effect(move || {
         let layout = layout.read();
@@ -83,6 +93,15 @@ pub fn Window(id: WindowId) -> Element {
         if *seen.peek() != noted {
             seen.set(noted);
         }
+    });
+    let tear_off = use_callback(move |(piece, at): (Piece, (f64, f64))| {
+        let Some(frame) = frame.peek().clone() else { return };
+        spawn(async move {
+            let size = frame.get_client_rect().await.map(|rect| (rect.width(), rect.height()));
+            if size.is_ok_and(|size| torn_off(at, size)) {
+                layout.write().move_to(piece, Target::NewWindow);
+            }
+        });
     });
     let Some(window) = layout.read().window(id).cloned() else { return rsx! {} };
     let active = window.active;
@@ -107,10 +126,14 @@ pub fn Window(id: WindowId) -> Element {
     let back_to = focused.and_then(|path| landing(path.back_to(|subject| data.read().holds(subject))));
     let forward_to = focused.and_then(|path| landing(path.forward_to(|subject| data.read().holds(subject))));
     let act = move |command| run(layout, data, id, palette, command);
+    let alone = tabs.len() == 1;
+    let inside = |event: MouseEvent| event.stop_propagation();
     rsx! {
         style { {SHEET} }
         div {
             "data-window": "{id.0}",
+            "data-full-screen": full_screen,
+            onmounted: move |event| frame.set(Some(event.data())),
             onkeydown: move |event: KeyboardEvent| {
                 let modifiers = event.modifiers();
                 let Key::Character(key) = event.key() else { return };
@@ -122,7 +145,16 @@ pub fn Window(id: WindowId) -> Element {
                     act(command);
                 }
             },
-            div { "data-tab-bar": "",
+            div {
+                "data-tab-bar": "",
+                onmousedown: move |event| {
+                    if event.trigger_button() == Some(dioxus::html::input_data::MouseButton::Primary)
+                        && let Some(press) = on_title_press
+                    {
+                        press(());
+                    }
+                },
+                div { "data-bar-presses": "", onmousedown: inside,
                 div { "data-history": "",
                     Walk { word: "Back", glyph: "m15 18-6-6 6-6", to: back_to, command: Command::Back, on_walk: act }
                     Walk { word: "Forward", glyph: "m9 18 6-6-6-6", to: forward_to, command: Command::Forward, on_walk: act }
@@ -152,9 +184,15 @@ pub fn Window(id: WindowId) -> Element {
                                 role: "tab",
                                 aria_selected: tab == active,
                                 "data-tip": "{label}",
-                                draggable: true,
+                                draggable: !alone,
                                 ondragstart: move |_| dragging.set(Some(Piece::Tab { window: id, tab })),
-                                ondragend: move |_| dragging.set(None),
+                                ondragend: move |event: DragEvent| {
+                                    let held = dragging.take().is_some();
+                                    let at = event.client_coordinates();
+                                    if held && event.data_transfer().drop_effect() == "none" {
+                                        tear_off((Piece::Tab { window: id, tab }, (at.x, at.y)));
+                                    }
+                                },
                                 onclick: move |_| layout.write().show_tab(id, tab),
                                 if let Some(slot) = tile {
                                     Tile { slot }
@@ -196,6 +234,8 @@ pub fn Window(id: WindowId) -> Element {
                     onclick: move |_| act(Command::NewWindow),
                     Glyph { path: "M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM2 9h20" }
                 }
+                }
+                div { "data-bar-presses": "", onmousedown: inside,
                 button {
                     r#type: "button",
                     "data-jump": "",
@@ -206,23 +246,12 @@ pub fn Window(id: WindowId) -> Element {
                     kbd { "⌘K" }
                 }
                 BarFacts { id }
-            }
-            crate::catalog::ask_notices::AskNotices { id }
-            if dragging().is_some() {
-                div {
-                    "data-new-window": "",
-                    ondragover: |event| event.prevent_default(),
-                    ondrop: move |_| {
-                        if let Some(piece) = dragging.take() {
-                            layout.write().move_to(piece, Target::NewWindow);
-                        }
-                    },
-                    "Drop here for a new window"
                 }
             }
+            crate::catalog::ask_notices::AskNotices { id }
             if let Some(tab) = window.tabs.get(active) {
                 div { "data-tab-body": "",
-                    SplitView { window: id, tab: active, at: Vec::new(), split: tab.split.clone(), focus: tab.focus.clone(), palette }
+                    SplitView { window: id, tab: active, at: Vec::new(), split: tab.split.clone(), focus: tab.focus.clone(), palette, tear_off }
                 }
             }
         }
@@ -288,7 +317,15 @@ fn run(mut layout: Signal<Layout>, data: Signal<Data>, id: WindowId, mut palette
 }
 
 #[component]
-fn SplitView(window: WindowId, tab: usize, at: Vec<usize>, split: Split, focus: Vec<usize>, palette: Signal<bool>) -> Element {
+fn SplitView(
+    window: WindowId,
+    tab: usize,
+    at: Vec<usize>,
+    split: Split,
+    focus: Vec<usize>,
+    palette: Signal<bool>,
+    tear_off: Callback<(Piece, (f64, f64))>,
+) -> Element {
     let mut layout = use_context::<Signal<Layout>>();
     let mut mounted = use_signal(|| None::<Rc<MountedData>>);
     let mut drag = use_signal(|| None::<Drag>);
@@ -296,7 +333,7 @@ fn SplitView(window: WindowId, tab: usize, at: Vec<usize>, split: Split, focus: 
         Split::Pane(path) => {
             let focused = at == focus;
             return rsx! {
-                Pane { key: "{at:?}", window, tab, at, path, focused, palette }
+                Pane { key: "{at:?}", window, tab, at, path, focused, palette, tear_off }
             };
         }
         Split::Row(parts) => (parts, true),
@@ -315,7 +352,7 @@ fn SplitView(window: WindowId, tab: usize, at: Vec<usize>, split: Split, focus: 
                     if let Some(seam) = n.checked_sub(1) {
                         PaneSeam { window, tab, at: at.clone(), seam, across, orientation, stand, mounted, drag }
                     }
-                    SplitView { window, tab, at: [at.clone(), vec![n]].concat(), split: part, focus: focus.clone(), palette }
+                    SplitView { window, tab, at: [at.clone(), vec![n]].concat(), split: part, focus: focus.clone(), palette, tear_off }
                 }
             }
             if drag().is_some() {
@@ -406,7 +443,15 @@ fn PaneSeam(
 /// One pane: the route on its own board path, which entries in it read and open boards on as the
 /// `Signal<BoardPath>` context; the layout keeps the path.
 #[component]
-fn Pane(window: WindowId, tab: usize, at: Vec<usize>, path: BoardPath, focused: bool, palette: Signal<bool>) -> Element {
+fn Pane(
+    window: WindowId,
+    tab: usize,
+    at: Vec<usize>,
+    path: BoardPath,
+    focused: bool,
+    palette: Signal<bool>,
+    tear_off: Callback<(Piece, (f64, f64))>,
+) -> Element {
     let mut layout = use_context::<Signal<Layout>>();
     let data = use_context::<Signal<Data>>();
     let templates = crate::board::use_templates();
@@ -462,11 +507,23 @@ fn Pane(window: WindowId, tab: usize, at: Vec<usize>, path: BoardPath, focused: 
                 "data-no-tip": "",
                 draggable: true,
                 ondragstart: move |_| dragging.set(Some(Piece::Split { window, tab, at: drag_at.clone() })),
-                ondragend: move |_| dragging.set(None),
+                ondragend: move |event: DragEvent| {
+                    let held = dragging.take();
+                    let at = event.client_coordinates();
+                    if let Some(piece) = held.filter(|_| event.data_transfer().drop_effect() == "none") {
+                        tear_off((piece, (at.x, at.y)));
+                    }
+                },
             }
             Route { board }
             if let Some(tendy) = tendy {
-                FloatingTendy { key: "{tendy}", session: tendy }
+                FloatingTendy {
+                    key: "{tendy}",
+                    session: tendy,
+                    large: subject == Subject::Home,
+                    size: layout.read().tendy_chat(window),
+                    on_resize: move |size| layout.write().set_tendy_chat(window, size),
+                }
             }
             if !at.is_empty() {
                 button {

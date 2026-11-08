@@ -79,6 +79,62 @@
   box-shadow: var(--shadow-card);
 }
 
+/* A board with a chat is the chat's page: it fills the pane, the chat's stack runs to the pane's
+   foot with its composer there, and each side scrolls on its own. */
+@container pane (width >= 640px) {
+  [data-board][data-fills="true"] {
+    overflow: hidden;
+  }
+
+  [data-board][data-fills="true"] > [data-grid] {
+    flex: 1 1 0;
+    grid-template-rows: var(--board-rows);
+    align-items: stretch;
+    min-height: 0;
+    padding-bottom: 14px;
+  }
+
+  [data-fills="true"] [data-stack] {
+    min-height: 0;
+  }
+
+  [data-fills="true"] [data-stack]:not([data-holds-chat="true"]) {
+    overflow-y: auto;
+  }
+
+  [data-fills="true"] [data-stack][data-holds-chat="true"] {
+    display: flex;
+    flex-direction: column;
+  }
+
+  [data-holds-chat="true"] > [data-chat="true"] {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    margin-bottom: 0;
+  }
+
+  [data-chat="true"] > [data-view="conversation"] {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  [data-chat="true"] [data-chat-scroll] {
+    flex: 1;
+  }
+}
+
+/* An agent's header is a line over its board, not a card. */
+[data-region][data-line="true"] {
+  padding: 0 2px;
+  background: none;
+  border: 0;
+  box-shadow: none;
+}
+
 @container pane (width < 640px) {
   [data-board] > [data-grid] {
     grid-template-columns: minmax(0, 1fr);
@@ -94,6 +150,10 @@
 
   [data-board-seam] {
     display: none;
+  }
+
+  [data-chat="true"] [data-chat-scroll] {
+    max-height: max(240px, calc(100vh - 400px));
   }
 }
 

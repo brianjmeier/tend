@@ -21,18 +21,24 @@ use crate::catalog::refusals::Refusals;
 use crate::catalog::setting::SettingWrites;
 use crate::catalog::settings::SettingsReads;
 use crate::catalog::settings::accounts::AccountWrites;
-use crate::windows::Window;
+use crate::windows::FramedWindow;
 
 /// The window, once the templates its boards open on are read, kept current as they are read again.
 #[component]
-pub fn Live(templates: Templates, id: crate::windows::WindowId) -> Element {
+pub fn Live(templates: Templates, id: crate::windows::WindowId, full_screen: bool, on_title_press: EventHandler<()>) -> Element {
     let mut current = use_context_provider(|| Signal::new(templates.clone()));
     use_effect(use_reactive!(|templates| {
         if *current.peek() != templates {
             current.set(templates);
         }
     }));
-    rsx! { Window { id } }
+    rsx! {
+        FramedWindow {
+            id,
+            full_screen,
+            on_title_press: Some(on_title_press),
+        }
+    }
 }
 
 /// Every port the catalog's entries read, each through `link`, with the world's clock and timers and

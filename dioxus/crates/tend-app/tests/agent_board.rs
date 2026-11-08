@@ -134,3 +134,48 @@ fn a_gone_agents_chat_is_read_only() {
     assert!(page.with("data-composer").is_empty());
     assert_eq!(page.with("data-ended")[0].words(), "Ended This chat is now read-only.");
 }
+
+#[test]
+fn the_agents_name_scarf_and_state_are_one_header_line_with_no_state_card() {
+    let templates = Templates::new(tend_view::fixture::templates()).unwrap();
+    let subject = Subject::Agent(wren());
+    let data = Data::fixture();
+    let board = fill(&subject, templates.for_subject(&subject), &data);
+
+    let ports = ports();
+    let page = render_in(Board, BoardProps { board }, data, BoardPath::home(), |dom| dom.provide_root_context(ports.clone()));
+
+    let heads: Vec<String> = page.with("data-region-head").iter().map(|head| head.words()).collect();
+    assert!(!heads.iter().any(|head| head.starts_with("State")), "{heads:?}");
+    let line = page.with("data-line").into_iter().find(|region| region.attr("data-line") == Some("true")).unwrap();
+    let name = line.with("data-agent-name")[0];
+    assert_eq!(name.children.iter().map(|el| el.words()).collect::<Vec<_>>()[..3], ["bold-finch", "Builder", "building"]);
+    let sheet = include_str!("../src/board/board.css");
+    assert!(common::rule("[data-region][data-line=\"true\"]", sheet).contains("border: 0"));
+}
+
+#[test]
+fn the_chat_is_the_page_running_to_the_panes_foot_with_its_composer_there() {
+    let templates = Templates::new(tend_view::fixture::templates()).unwrap();
+    let subject = Subject::Agent(wren());
+    let data = Data::fixture();
+    let board = fill(&subject, templates.for_subject(&subject), &data);
+
+    let ports = ports();
+    let page = render_in(Board, BoardProps { board }, data, BoardPath::home(), |dom| dom.provide_root_context(ports.clone()));
+
+    assert_eq!(page.with("data-board")[0].attr("data-fills"), Some("true"));
+    let holding: Vec<&El> = page.with("data-holds-chat").into_iter().filter(|stack| stack.attr("data-holds-chat") == Some("true")).collect();
+    assert_eq!(holding.len(), 1);
+    let chat = holding[0].with("data-chat").into_iter().find(|region| region.attr("data-chat") == Some("true")).unwrap();
+    assert_eq!(chat.with("data-composer").len(), 1);
+    assert_eq!(holding[0].with("data-board-seam").len(), 0, "the seam needs the window's layout, which this board has none of");
+    let sheet = include_str!("../src/board/board.css");
+    assert!(common::rule("  [data-chat=\"true\"] [data-chat-scroll]", sheet).contains("flex: 1"));
+    assert!(common::rule("  [data-board][data-fills=\"true\"] > [data-grid]", sheet).contains("grid-template-rows: var(--board-rows)"));
+    let grid = page.with("data-grid")[0].attr("style").unwrap_or_default().to_owned();
+    assert!(grid.contains("--board-rows: auto minmax(0, 1fr)"), "the chat's band takes what the pane has left: {grid}");
+    assert_eq!(tend_app::board::fill_rows(1, 3), "minmax(0, 1fr) auto auto");
+    let narrow = &sheet[sheet.find("@container pane (width < 640px)").unwrap()..];
+    assert!(common::rule("  [data-chat=\"true\"] [data-chat-scroll]", narrow).contains("max-height"), "a narrow pane bounds the chat as before");
+}

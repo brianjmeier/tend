@@ -696,7 +696,7 @@ a.askmini{color:inherit;text-decoration:none}
 
 <!-- ============ AGENT ============ -->
 <section class="screen-sec" id="agent" data-agent-state="work">
-  <header><span class="eyebrow">Template 3</span><h2>Agent</h2><p>Chat beside the regions the agent adds. Pick a state.</p></header>
+  <header><span class="eyebrow">Template 3</span><h2>Agent</h2><p>A header line, then the chat beside the agent's own garden, in a split you resize. Pick a state.</p></header>
   <div class="statebar" role="group" aria-label="Agent state">
     <button aria-pressed="true" data-agent="work"><span class="st ok"></span>Working</button>
     <button aria-pressed="false" data-agent="stall"><span class="st stall"></span>Stalled</button>
@@ -714,26 +714,16 @@ a.askmini{color:inherit;text-decoration:none}
       </div>
       <div class="pane-head"><nav class="crumbs" aria-label="Path"><a href="#home">Home</a><span class="sep">›</span><a href="#garden">Billing rewrite</a><span class="sep">›</span><b>tidal-wren</b></nav></div>
       <div class="regions" style="grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);grid-template-areas:'state state' 'left chat'">
-        <div class="reg" style="grid-area:state">
-          <header><h3>State</h3></header>
-          <div class="rb" style="grid-template-columns:auto minmax(0,1fr) 150px auto;align-items:center;gap:14px">
-            <span><span class="face lg r2 work" data-when="work"></span><span class="face lg r2" data-when="stall"><b class="stall"></b></span><span class="face lg r2 you" data-when="you"><b class="you"></b></span><span class="face lg r2 done" data-when="done"></span></span>
-            <div>
-              <h2 style="font-size:17px;display:flex;align-items:center;gap:8px">tidal-wren <span class="chip">Builder</span></h2>
-              <div class="row" style="gap:12px;margin-top:2px;flex-wrap:wrap">
-                <span class="st ok work" data-when="work">fixing round 3 · last step 40s ago</span>
-                <span class="st stall" data-when="stall">silent 18 min</span>
-                <span class="st you" data-when="you">waiting on you since 10:31</span>
-                <span class="st done" data-when="done">handed to review at 10:48</span>
-                <span class="muted" style="font-size:12px">"Retry webhook deliveries" · PR #418 · devbox · frontier model</span>
-              </div>
-            </div>
-            <div style="display:grid;gap:4px"><div class="between"><span class="muted" style="font-size:11.5px">context</span><span class="mono muted">58%</span></div><div class="prog"><i style="width:58%"></i></div></div>
-            <div class="row">
-              <span class="press quiet" data-when="done"><svg class="i"><use href="#i-open"/></svg>Open PR #418</span>
-              <button type="button" class="icon-press" aria-label="More for tidal-wren"><svg class="i"><use href="#i-more"/></svg></button>
-            </div>
-          </div>
+        <div class="row" style="grid-area:state;gap:10px;padding:0 2px;white-space:nowrap;min-width:0">
+          <span><span class="face r2 work" data-when="work"></span><span class="face r2" data-when="stall"><b class="stall"></b></span><span class="face r2 you" data-when="you"><b class="you"></b></span><span class="face r2 done" data-when="done"></span></span>
+          <h2 style="font-size:16px;margin:0">tidal-wren</h2><span class="chip">Builder</span>
+          <span class="st ok work" data-when="work">fixing round 3 · last step 40s ago</span>
+          <span class="st stall" data-when="stall">silent 18 min</span>
+          <span class="st you" data-when="you">waiting on you since 10:31</span>
+          <span class="st done" data-when="done">handed to review at 10:48</span>
+          <span class="muted ell grow" style="font-size:12px">"Retry webhook deliveries" · PR #418 · devbox · frontier model</span>
+          <span class="press quiet" data-when="done"><svg class="i"><use href="#i-open"/></svg>Open PR #418</span>
+          <button type="button" class="icon-press" aria-label="More for tidal-wren"><svg class="i"><use href="#i-more"/></svg></button>
         </div>
         <div class="col" style="grid-area:left">
           <div class="reg ask-reg" data-when="you">
@@ -845,7 +835,8 @@ a.askmini{color:inherit;text-decoration:none}
       <div class="note-d"><h4>Its board is its garden</h4><p>Helpers are the Tendies tidal-wren started, wearing a scarf its own lists. They stand in its garden, so the region shows only when it has some. A row opens that helper's board, one step further down the path: Home › Billing rewrite › tidal-wren › calm-heron. They end when tidal-wren ends.</p></div>
       <div class="note-d"><h4>Answer where it is read</h4><p>An ask is a card region on the asking agent's board, with its context and its options. Home's asks region shows the same ask.</p></div>
       <div class="note-d"><h4>Other verbs sit in its menu</h4><p>Rest, Restart now, Rename, its scarf, its pin and End sit behind the three dots. A Tendy changes scarf; nothing moves.</p></div>
-      <div class="note-d"><h4>The four states</h4><p>Working: the composer is live. Stalled: the word in State turns red, and the composer stays live. Waiting on you: the ask card comes up first. Done: the chat is read-only and the next step has started.</p></div>
+      <div class="note-d"><h4>Close to the TS agent view</h4><p>Name, scarf and state are one header line, not a card. The chat is the page: it runs to the pane's foot with its composer there, and the agent's garden stands beside it, behind a seam you drag (Brian, 2026-11-05).</p></div>
+      <div class="note-d"><h4>The four states</h4><p>Working: the composer is live. Stalled: the word in the header turns red, and the composer stays live. Waiting on you: the ask card comes up first. Done: the chat is read-only and the next step has started.</p></div>
       <div class="note-d"><h4>Phone: state, ask, chat, its regions</h4><p>The same regions in one column. Pick a state above and the phone follows.</p></div>
     </div>
   </div>

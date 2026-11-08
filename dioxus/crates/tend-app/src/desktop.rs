@@ -129,7 +129,7 @@ mod root {
 
     #[component]
     pub fn App() -> Element {
-        use_lights();
+        let full_screen = use_lights();
         let world = use_context::<World>();
         let shell = use_context::<Shell>();
         let options = use_context::<Options>();
@@ -200,7 +200,14 @@ mod root {
             }
             Caught {
                 match (templates(), drawn_id) {
-                    (Some(templates), Some(id)) => rsx! { Live { templates, id } },
+                    (Some(templates), Some(id)) => rsx! {
+                        Live {
+                            templates,
+                            id,
+                            full_screen: full_screen(),
+                            on_title_press: |()| super::shell::press_title_bar(),
+                        }
+                    },
                     _ => rsx! { p { role: "status", "data-reading": "", "Reading the boards…" } },
                 }
             }
