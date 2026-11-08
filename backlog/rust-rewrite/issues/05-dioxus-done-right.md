@@ -63,13 +63,45 @@ reviews every slice against them.
   10 of the 18 come from the four causes this issue removes. None comes from Dioxus itself. This sample has few overlay bugs, because most overlays had not been touched yet. Brian's first-try list (`12-first-try-feedback.md`: Esc, click-outside, the picker under `pi`) adds more of the same kind.
 
 ### 1. The test lane and the fast loop
-- [ ] WebKit lane in `dioxus/crates/tend-app/e2e/`: `dx bundle --web --release --features web`
+- [x] WebKit lane in `dioxus/crates/tend-app/e2e/`: `dx bundle --web --release --features web`
       over `src/fixture.rs`, Playwright WebKit, run by path with `bun test`. Shape copied
       from the primitives' own `playwright/*.spec.ts`. axe over every catalog entry
       (A3). A spec that expects the wrong thing fails.
-- [ ] Screenshot compare per region at 1280 and 390 px against its design board.
-- [ ] The fast loop written in `crates/tend-app/README.md`: `dx serve --platform web
+      (efc529754d) `bun run lane` in `e2e/`. The web build draws every entry of `view.json` at
+      `/catalog`, inside a board's one region, and axe finds nothing there. axe's one finding
+      was a drawn grid's empty corner header; `grid.rs` now gives it a hidden name, "Row".
+      `lane.e2e.ts` has a `test.failing` spec that expects a wrong title.
+- [x] Screenshot compare per region at 1280 and 390 px against its design board.
+      (efc529754d) In `boards.e2e.ts`, each shot shrinks to one sample per 8 px. Only the top
+      that both shots have is compared, because the board's words are not the fixture's. The
+      shares are kept in `e2e/boards.json`. The threshold for "matches its board" is 0.08, and a
+      region may not drift more than 0.03 past its recorded share. A `test.failing` spec checks
+      the stand-up against the asks board (0.229), so the compare can fail. It is coarse:
+      regions with the same chrome (a head band, then rows) can score under 0.1 against each
+      other's boards. Treat a share as a ratchet, not a verdict. Today's shares (1280 / 390):
+      - Top bar: 0.028.
+      - Home stand-up: 0.073 / 0.034.
+      - Code Tendies: 0.036 / 0.078.
+      - Health foot: 0.022.
+      - Payments goal: 0.020.
+      - Scarves: 0.020 / 0.044.
+
+      Off their boards today:
+      - Asks, 1280 (0.194): the code Tendy's ask has an amber wash in the app and is white on the
+        board. Its presses are smaller.
+      - Asks, 390 (0.160): the board shows two asks and counts the rest ("2 more: …"). The app
+        shows every ask in full.
+      - Gardens, 390 (0.128): the app puts an end-met garden's presses under its row and the
+        suggestion in a dashed card. The board has only a New garden press under the rows.
+      - Plan, 1280 (0.113): Auto stands under the step name in the app and beside it on the
+        board. The app's plan has a region head; the board's has none.
+      - Plan, 390 (0.140): the app's rows carry a mono ticket line and "Step · word" under the
+        track. The board says "dot · word · step".
+      - No board drawing to compare yet: Gardens at 1280 (only single cards are drawn), and the
+        health foot, the goal and the top bar at 390.
+- [x] The fast loop written in `crates/tend-app/README.md`: `dx serve --platform web
       --features web` with fixtures, looked at in Playwright WebKit.
+      (efc529754d) `e2e/look.ts` takes the WebKit shots at 1280 and 390 px.
 
 ### 2. Overlays and menus onto primitives, one per slice
 - [ ] Tooltip → `tooltip` (through `portal`); `windows/tip.js` goes.
