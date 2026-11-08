@@ -23,3 +23,4 @@ R-516 (report 231). Monorepo Workers ran `bun run gcs:start` beside their Pantry
 ## Comments
 
 - Tests: `stations/pantry/pool.test.ts` ("a lease's storage companion"), `stations/pantry/kinds/storage.test.ts`, `stations/workers/pantry-lease.test.ts` (the .env names STORAGE_EMULATOR_HOST; the archive takes it down), `stations/workers/database.test.ts`, `lib/database-config.test.ts`. `docker compose config` on the real monorepo file with the override names project `pantry-…-gcs` and only `127.0.0.1:55099->4443`.
+- Security follow-up: the clone chooses which `content_path` files Pantry copies into the workdir, so a link left at `storage.compose.yml` could have made the override write overwrite a file outside it. Pantry now removes whatever stands there and creates the override exclusively (`wx`), which never follows a link; `kinds/storage.test.ts` covers it.

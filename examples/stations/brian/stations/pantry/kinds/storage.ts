@@ -1,4 +1,4 @@
-import { writeFile } from "node:fs/promises";
+import { rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { runChecked, type ManagedCommandRunner } from "../lib/managed-command";
@@ -35,7 +35,8 @@ export const createStorageDriver = (runner: ManagedCommandRunner): StorageDriver
 	return {
 		up: async (project, workdir, companion, hostPort) => {
 			const override = join(workdir, "storage.compose.yml");
-			await writeFile(override, storageOverrideOf(companion, hostPort), { mode: 0o600 });
+			await rm(override, { force: true });
+			await writeFile(override, storageOverrideOf(companion, hostPort), { mode: 0o600, flag: "wx" });
 			await compose(project, ["-f", companion.compose, "-f", override, "up", "-d", companion.service], UP_MS);
 		},
 		down: async (project) => {
