@@ -532,6 +532,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-377 — The source-collection tests bundle each station once and fit the release gate under load](upkeep/issues/377-source-collection-tests-bundle-each-station-once.md) | bug | done |
 | [UPK-378 — Fixers' roster read draws only changed worker cards, and the draws no longer hold up the read](upkeep/issues/378-fixers-roster-read-draws-only-changed-cards-off-the-read.md) | bug | done |
 | [UPK-379 — Pantry keeps a briefly unnamed holder's lease, and tells a holder whose lease it takes back](upkeep/issues/379-pantry-keeps-a-briefly-unnamed-holders-lease-and-tells-a-holder-it-loses.md) | bug | done |
+| [UPK-380 — A PR station's give-up mail names the head it stopped at](upkeep/issues/380-give-up-mails-name-the-head.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

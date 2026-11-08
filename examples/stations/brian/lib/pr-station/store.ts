@@ -524,8 +524,8 @@ const asksBrian = (session: Session, text: string): Outcome => ({ kind: "questio
 export const settleTargetOf = (station: string): SettleTarget => ({ station, keyField: "pr" })
 
 const stuckPr = (pr: PullRequest): StuckSubject => ({
-  key: String(pr.gh.number), whole: "pr", label: `#${pr.gh.number}`, title: pr.gh.title,
-  inspect: { verb: "inspectPr", input: `pr: ${pr.gh.number}` }, stopped: "at this head",
+  key: String(pr.gh.number), whole: "pr", label: `#${pr.gh.number} at ${pr.gh.head.slice(0, 8)}`, title: pr.gh.title,
+  inspect: { verb: "inspectPr", input: `pr: ${pr.gh.number}` }, stopped: `at head ${pr.gh.head.slice(0, 8)}`,
   extra: pr.memory.refusal === null ? [] : [`Its last report was refused: it ${pr.memory.refusal.why}.`],
 })
 

@@ -203,6 +203,26 @@ describe("a pressed Fix", () => {
 		expect(started(tend)).toHaveLength(1);
 	});
 
+	test("each give-up mail names the head it stopped at, so a give-up after a push reads as new", async () => {
+		const tend = await standing({ prs: [red(3260, { remembered: { selfReviewedAtHead: true } })] });
+		const giveUp = async () => {
+			await tend.press.fix(3260);
+			await tend.tick();
+			for (let ends = 1; ends <= 2; ends += 1) {
+				tend.worker(started(tend).at(-1)!.session, "resting");
+				await tend.tick();
+			}
+		};
+		await giveUp();
+		tend.github(3260, { head: PUSHED });
+		await tend.tick();
+		await giveUp();
+		expect(tend.leadMails().map(({ body }) => body.split("\n").filter((line) => line.startsWith("Station trouble") || line.startsWith("Retrying")))).toEqual([
+			[`Station trouble on #3260 at ${headOf(3260).slice(0, 8)} (PR 3260, fix lane): its worker gave up.`, `Retrying cannot fix it; the station stopped trying at head ${headOf(3260).slice(0, 8)}.`],
+			[`Station trouble on #3260 at ${PUSHED.slice(0, 8)} (PR 3260, fix lane): its worker gave up.`, `Retrying cannot fix it; the station stopped trying at head ${PUSHED.slice(0, 8)}.`],
+		]);
+	});
+
 	test("a fixer's report filed after the station gave up on its quiet turns still settles the fix when the head has not moved", async () => {
 		const tend = await standing({ prs: [red(3260, { remembered: { selfReviewedAtHead: true } })] });
 		await tend.press.fix(3260);
@@ -449,7 +469,7 @@ describe("a pressed Fix", () => {
 			expect(spoken(tend)).toHaveLength(round);
 			expect(spoken(tend).at(-1)!.words.startsWith("What changed: the Safety checker may be answering again.")).toBe(true);
 		}
-		expect(tend.leadMails().map((mail) => mail.body.split("\n")[0])).toEqual(["Station trouble on #3580 (PR 3580, fix lane): waiting for the Safety checker; it retries when it answers."]);
+		expect(tend.leadMails().map((mail) => mail.body.split("\n")[0])).toEqual([`Station trouble on #3580 at ${headOf(3580).slice(0, 8)} (PR 3580, fix lane): waiting for the Safety checker; it retries when it answers.`]);
 		expect(tend.store().read().subjects.find((pr) => pr.gh.number === 3580)?.gh.head).toBe(head);
 	});
 
@@ -1095,7 +1115,7 @@ describe("a fix worker's report", () => {
 	test("a ledger that keeps refusing reaches the Fixers lead once its ladder runs out", async () => {
 		const tend = await pushedWhileLedgerRefuses();
 		for (let pass = 1; pass <= 20; pass += 1) await tend.tick();
-		expect(tend.leadMails().map(({ body }) => body.split("\n")[0])).toEqual(["Station trouble on #3260 (PR 3260, fix lane): the station could not record what landed."]);
+		expect(tend.leadMails().map(({ body }) => body.split("\n")[0])).toEqual([`Station trouble on #3260 at ${PUSHED.slice(0, 8)} (PR 3260, fix lane): the station could not record what landed.`]);
 		expect(row(tend, 3260)).toMatchObject({ plate: "stuck", headline: "station trouble · Could not write #3260's landing to the ledger: EACCES: permission denied. · with the lead" });
 		expect(tend.ledger).toEqual([]);
 	});
@@ -2161,9 +2181,9 @@ describe("Reviewing on", () => {
 			expect(closes()[0]!.body).toContain("the claim is withdrawn");
 			expect(row(tend, 7)).toMatchObject({ plate: "needsYou", press: "Review", headline: "station trouble · failed 4 times at this head · the program exited · with the lead", tone: "bad" });
 			expect(tend.leadMails().map(({ body }) => body.split("\n"))).toEqual([[
-				"Station trouble on #7 (PR 7, review lane): its worker gave up.",
+				`Station trouble on #7 at ${headOf(7).slice(0, 8)} (PR 7, review lane): its worker gave up.`,
 				"What failed: its worker failed 4 times: the program exited",
-				"Retrying cannot fix it; the station stopped trying at this head.",
+				`Retrying cannot fix it; the station stopped trying at head ${headOf(7).slice(0, 8)}.`,
 				'Its transcript: inspectPr {pr: 7, lane: "review"} (session sess-1).',
 			]]);
 			await tend.tick();
@@ -2760,7 +2780,7 @@ describe("self review runs to completion on its own", () => {
 		expect(handedRevisions(tend)).toHaveLength(1);
 		expect(tend.troubles()).toBe(`#9 station: ${REFUSED_FINDINGS}`);
 		expect(row(tend, 9).headline).toContain(REFUSED_FINDINGS);
-		expect(tend.leadMails().map(({ body }) => body.split("\n")[0])).toEqual(["Station trouble on #9 (PR 9, revise lane): a step the station runs itself kept failing."]);
+		expect(tend.leadMails().map(({ body }) => body.split("\n")[0])).toEqual([`Station trouble on #9 at ${headOf(9).slice(0, 8)} (PR 9, revise lane): a step the station runs itself kept failing.`]);
 		expect(started(tend)).toHaveLength(1);
 	});
 
@@ -3108,7 +3128,7 @@ describe("self review runs to completion on its own", () => {
 		await tend.reports.review("sess-1", { pr: 9, event: "APPROVE", why: "simplification kept" });
 		tend.worker("sess-1", "resting");
 		for (let pass = 1; pass <= 20; pass += 1) await tend.tickSoon();
-		expect(tend.leadMails().map(({ body }) => body.split("\n")[0])).toEqual(["Station trouble on #9 (PR 9, self-review lane): the station could not settle its worker's report."]);
+		expect(tend.leadMails().map(({ body }) => body.split("\n")[0])).toEqual([`Station trouble on #9 at ${headOf(9).slice(0, 8)} (PR 9, self-review lane): the station could not settle its worker's report.`]);
 		expect(row(tend, 9).headline).toContain("station trouble");
 		tend.githubRefusesUndraft(null);
 		for (let pass = 1; pass <= 16; pass += 1) await tend.tickSoon();
@@ -4501,7 +4521,7 @@ describe("station trouble the station recovers from or hands on", () => {
 		const tend = await standing({ prs: [asked(7)] });
 		await tend.rebootRemembering(7, (memory) => ({ ...memory, failures: { review: { at: headOf(7), count: 4, why: "the program exited", retryable: true, by: "worker", limitsKnown: true } }, troubles: [] }));
 		await tend.tick();
-		expect(tend.leadMails().map(({ body }) => body.split("\n")[0])).toEqual(["Station trouble on #7 (PR 7, review lane): its worker gave up."]);
+		expect(tend.leadMails().map(({ body }) => body.split("\n")[0])).toEqual([`Station trouble on #7 at ${headOf(7).slice(0, 8)} (PR 7, review lane): its worker gave up.`]);
 		expect(row(tend, 7).headline).toBe("station trouble · failed 4 times at this head · the program exited · with the lead");
 	});
 
@@ -4509,7 +4529,7 @@ describe("station trouble the station recovers from or hands on", () => {
 		const tend = await standing({ prs: [asked(7)] });
 		await tend.rebootRemembering(7, (memory) => ({ ...memory, failures: { review: { at: headOf(7), count: 1, why: "The worker's report cannot file pushed from the review assignment.", retryable: false, by: "station", limitsKnown: true } }, troubles: [] }));
 		await tend.tick();
-		expect(tend.leadMails().map(({ body }) => body.split("\n")[0])).toEqual(["Station trouble on #7 (PR 7, review lane): the station could not take its worker's report."]);
+		expect(tend.leadMails().map(({ body }) => body.split("\n")[0])).toEqual([`Station trouble on #7 at ${headOf(7).slice(0, 8)} (PR 7, review lane): the station could not take its worker's report.`]);
 	});
 
 	test("a pass that hangs is let go once it is past the deadline: the next pass runs whole, and the Fixers lead hears of the hung one", async () => {
@@ -4537,7 +4557,7 @@ describe("station trouble the station recovers from or hands on", () => {
 		await tend.tick();
 		expect(commented(tend).filter((event) => event.body.includes("the claim is withdrawn"))).toEqual([]);
 		expect(tend.leadMails().map(({ body }) => body.split("\n").slice(0, 2))).toEqual([[
-			"Station trouble on #7 (PR 7, review lane): the station could not take its worker's report.",
+			`Station trouble on #7 at ${headOf(7).slice(0, 8)} (PR 7, review lane): the station could not take its worker's report.`,
 			"What failed: The worker's report cannot file pushed from the review assignment. Ask for a report matching this assignment.",
 		]]);
 		expect(row(tend, 7).plate).not.toBe("needsYou");
