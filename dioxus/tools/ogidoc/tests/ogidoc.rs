@@ -38,7 +38,11 @@ struct Bench {
 }
 
 fn bench() -> Bench {
-    let garden = Garden::new(vec![tool_ogidoc::toolset()], vec![fixture::scarf("builder", &TOOLS, Vec::new())]);
+    bench_with(tool_ogidoc::toolset())
+}
+
+fn bench_with(toolset: tend_sdk::Toolset) -> Bench {
+    let garden = Garden::new(vec![toolset], vec![fixture::scarf("builder", &TOOLS, Vec::new())]);
     let session = SessionId::parse("s-quiet").unwrap();
     garden.roster().put(RosterEntry {
         id: session.clone(),
@@ -511,6 +515,24 @@ fn ogidoc_runs_git_with_no_hook_global_config_or_home_of_the_daemons() {
     let home = env.iter().find(|(key, _)| key == "HOME").map(|(_, home)| home.clone()).unwrap();
     assert!(home.contains("tend-ogidoc") && home.contains("s-quiet"), "{home}");
     assert!(env.contains(&("GIT_CONFIG_GLOBAL".to_owned(), "/dev/null".to_owned())), "{env:?}");
+}
+
+#[test]
+fn ogidocs_commits_carry_the_name_and_email_it_was_given_else_its_own() {
+    let committer = |toolset: tend_sdk::Toolset| {
+        let b = bench_with(toolset);
+        b.started();
+        let env = b.garden.world().processes.ran()[0].env.clone();
+        let repo = tempfile::tempdir().unwrap();
+        let git = |args: &[&str]| std::process::Command::new("git").args(args).current_dir(repo.path()).env_clear().envs(env.iter().cloned()).output().unwrap();
+        assert!(git(&["init", "-q"]).status.success());
+        assert!(git(&["commit", "-q", "--allow-empty", "-m", "turn 1"]).status.success());
+        String::from_utf8(git(&["log", "-1", "--format=%an <%ae> / %cn <%ce>"]).stdout).unwrap().trim().to_owned()
+    };
+    let person = tool_ogidoc::Author { name: "Ada Lovelace".to_owned(), email: "ada@example.test".to_owned() };
+
+    assert_eq!(committer(tool_ogidoc::toolset_by(person)), "Ada Lovelace <ada@example.test> / Ada Lovelace <ada@example.test>");
+    assert_eq!(committer(tool_ogidoc::toolset()), "Ogidoc <ogidoc@tend.invalid> / Ogidoc <ogidoc@tend.invalid>");
 }
 
 #[test]

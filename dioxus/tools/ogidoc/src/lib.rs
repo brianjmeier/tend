@@ -58,11 +58,32 @@ const HAND_LOOK: Duration = Duration::from_millis(250);
 const ANSWER_WITHIN: Duration = Duration::from_secs(24 * 60 * 60);
 const STOPPED_WAKE: &str = "Your Ogidoc session stopped: its server no longer answers, and the page says so. `ogidoc.start` starts it again on the same page.";
 
+/// Who Ogidoc's commits name as their author and committer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Author {
+    pub name: String,
+    pub email: String,
+}
+
+impl Author {
+    /// Ogidoc's own name, for a machine whose git names no person.
+    pub fn ogidoc() -> Author {
+        Author { name: "Ogidoc".to_owned(), email: "ogidoc@tend.invalid".to_owned() }
+    }
+}
+
+/// The toolset, its commits in Ogidoc's own name.
 pub fn toolset() -> Toolset {
+    toolset_by(Author::ogidoc())
+}
+
+/// The toolset, its commits in `author`'s name: the person's, as git's own config names them.
+pub fn toolset_by(author: Author) -> Toolset {
     let tools = [Which::Start, Which::Stop, Which::Sync, Which::Reply, Which::Hand, Which::Undo, Which::Finish, Which::Choose, Which::Settle, Which::Comment];
+    let author = Arc::new(author);
     Toolset {
         id: ToolsetId::from_static("ogidoc"),
-        tools: tools.into_iter().map(|which| Arc::new(OgidocTool(which)) as Arc<dyn Tool>).collect(),
+        tools: tools.into_iter().map(|which| Arc::new(OgidocTool(which, author.clone())) as Arc<dyn Tool>).collect(),
         settings: Vec::new(),
         secrets: Vec::new(),
     }
@@ -130,7 +151,7 @@ fn schema(description: &str, properties: Value, required: &[&str]) -> Schema {
     Schema(json!({ "type": "object", "properties": properties, "required": required, "additionalProperties": false, "description": description }))
 }
 
-struct OgidocTool(Which);
+struct OgidocTool(Which, Arc<Author>);
 
 impl Tool for OgidocTool {
     fn id(&self) -> ToolId {
@@ -212,10 +233,10 @@ impl Tool for OgidocTool {
             let ran = match own(cx) {
                 Ok(session) => match self.0 {
                     Which::Start => match decode::<StartInput>(input) {
-                        Ok(input) => start(cx, &session, input).await,
+                        Ok(input) => start(cx, &session, &self.1, input).await,
                         Err(refused) => Err(refused),
                     },
-                    Which::Stop => stop(cx, &session).await,
+                    Which::Stop => stop(cx, &session, &self.1).await,
                     Which::Sync => sync(cx, &session).await.map(|standing| Done::new("standing", standing)),
                     Which::Reply => match decode::<ReplyInput>(input) {
                         Ok(ReplyInput { reply: words }) => reply(cx, &session, &words).await,
@@ -252,7 +273,7 @@ impl Tool for OgidocTool {
     fn ended<'a>(&'a self, cx: &'a Cx, session: &'a SessionId) -> BoxFuture<'a, ()> {
         Box::pin(async move {
             if matches!(self.0, Which::Stop) {
-                let_go(cx, session).await;
+                let_go(cx, session, &self.1).await;
             }
         })
     }
@@ -260,10 +281,10 @@ impl Tool for OgidocTool {
 
 /// Once the session has left the roster: stops a server still running, withdraws a prompt left
 /// waiting and forgets what was kept for the session. Its ask and its monitor ended with it.
-async fn let_go(cx: &Cx, session: &SessionId) {
+async fn let_go(cx: &Cx, session: &SessionId, author: &Author) {
     let Some(held) = binding::load(cx.store(), session) else { return };
     if held.standing == Standing::Running {
-        let ran = cx.world().processes.run(ogidoc(cx, session, &held.checkout, vec!["stop".to_owned(), held.name.clone()])).await;
+        let ran = cx.world().processes.run(ogidoc(cx, session, author, &held.checkout, vec!["stop".to_owned(), held.name.clone()])).await;
         if !ran.succeeded() {
             tracing::warn!(session = %session, plan = %held.name, "Ogidoc did not stop the server of a session that ended");
         }
@@ -343,23 +364,26 @@ fn opened(said: &str) -> Option<(String, u16)> {
 const PLAIN_ENV: [&str; 7] = ["PATH", "USER", "LOGNAME", "SHELL", "TMPDIR", "LANG", "LC_ALL"];
 
 /// The git Ogidoc commits each turn with reads no system or global config, runs no hook or
-/// fsmonitor of the checkout's and signs nothing; its commits carry Ogidoc's own name.
-const GIT_ENV: [(&str, &str); 14] = [
-    ("GIT_CONFIG_NOSYSTEM", "1"),
-    ("GIT_CONFIG_GLOBAL", "/dev/null"),
-    ("GIT_CONFIG_COUNT", "5"),
-    ("GIT_CONFIG_KEY_0", "core.hooksPath"),
-    ("GIT_CONFIG_VALUE_0", "/dev/null"),
-    ("GIT_CONFIG_KEY_1", "core.fsmonitor"),
-    ("GIT_CONFIG_VALUE_1", "false"),
-    ("GIT_CONFIG_KEY_2", "commit.gpgSign"),
-    ("GIT_CONFIG_VALUE_2", "false"),
-    ("GIT_CONFIG_KEY_3", "user.name"),
-    ("GIT_CONFIG_VALUE_3", "Ogidoc"),
-    ("GIT_CONFIG_KEY_4", "user.email"),
-    ("GIT_CONFIG_VALUE_4", "ogidoc@tend.invalid"),
-    ("GIT_TERMINAL_PROMPT", "0"),
-];
+/// fsmonitor of the checkout's and signs nothing; `author` names its commits.
+fn git_env(author: &Author) -> [(&'static str, String); 14] {
+    let plain = |value: &str| value.to_owned();
+    [
+        ("GIT_CONFIG_NOSYSTEM", plain("1")),
+        ("GIT_CONFIG_GLOBAL", plain("/dev/null")),
+        ("GIT_CONFIG_COUNT", plain("5")),
+        ("GIT_CONFIG_KEY_0", plain("core.hooksPath")),
+        ("GIT_CONFIG_VALUE_0", plain("/dev/null")),
+        ("GIT_CONFIG_KEY_1", plain("core.fsmonitor")),
+        ("GIT_CONFIG_VALUE_1", plain("false")),
+        ("GIT_CONFIG_KEY_2", plain("commit.gpgSign")),
+        ("GIT_CONFIG_VALUE_2", plain("false")),
+        ("GIT_CONFIG_KEY_3", plain("user.name")),
+        ("GIT_CONFIG_VALUE_3", author.name.clone()),
+        ("GIT_CONFIG_KEY_4", plain("user.email")),
+        ("GIT_CONFIG_VALUE_4", author.email.clone()),
+        ("GIT_TERMINAL_PROMPT", plain("0")),
+    ]
+}
 
 /// The home Ogidoc runs under for `session`: empty of the daemon's own config, and the same one
 /// for every call, since Ogidoc keeps its sessions' registry there.
@@ -369,12 +393,12 @@ fn home_of(cx: &Cx, session: &SessionId) -> std::path::PathBuf {
 }
 
 /// The `ogidoc` command in `checkout`, for `session`.
-fn ogidoc(cx: &Cx, session: &SessionId, checkout: &std::path::Path, args: Vec<String>) -> Command {
+fn ogidoc(cx: &Cx, session: &SessionId, author: &Author, checkout: &std::path::Path, args: Vec<String>) -> Command {
     let env = &cx.world().env;
     let home = home_of(cx, session).display().to_string();
     let plain = PLAIN_ENV.iter().filter_map(|key| env.var(key).map(|value| (*key, value)));
     let command = plain.fold(Command::new("ogidoc", checkout).args(args), |command, (key, value)| command.env(key, value));
-    GIT_ENV.iter().fold(command.env("HOME", home), |command, (key, value)| command.env(*key, *value))
+    git_env(author).into_iter().fold(command.env("HOME", home), |command, (key, value)| command.env(key, value))
 }
 
 fn last_lines(said: &str) -> String {
@@ -382,7 +406,7 @@ fn last_lines(said: &str) -> String {
     lines[lines.len().saturating_sub(5)..].join(" ")
 }
 
-async fn start(cx: &Cx, session: &SessionId, input: StartInput) -> Result<Done, Refusal> {
+async fn start(cx: &Cx, session: &SessionId, author: &Author, input: StartInput) -> Result<Done, Refusal> {
     let before = binding::load(cx.store(), session);
     if let Some(Binding { name, standing: Standing::Running, .. }) = &before {
         return Err(refusal(RefusalKind::Invalid, format!("Ogidoc already runs {name} for you, on your board. Call `ogidoc.stop` first.")));
@@ -420,7 +444,7 @@ async fn start(cx: &Cx, session: &SessionId, input: StartInput) -> Result<Done, 
     let mut args: Vec<String> = asked.into_iter().collect();
     args.extend(["--detach", "--port", "0", "--agent-cmd"].map(str::to_owned));
     args.push(bridge);
-    let ran = cx.world().processes.run(ogidoc(cx, session, &checkout, args)).await;
+    let ran = cx.world().processes.run(ogidoc(cx, session, author, &checkout, args)).await;
     let said = format!("{}{}", String::from_utf8_lossy(&ran.stdout), String::from_utf8_lossy(&ran.stderr));
     if let Exit::NotStarted(why) = &ran.exit {
         return Err(refusal(RefusalKind::Unreachable, format!("The ogidoc command did not run ({why}). Install it on this machine: npm install -g ogidoc")));
@@ -468,7 +492,7 @@ async fn follow(cx: &Cx, session: &SessionId) -> Result<Option<String>, Refusal>
     }
 }
 
-async fn stop(cx: &Cx, session: &SessionId) -> Result<Done, Refusal> {
+async fn stop(cx: &Cx, session: &SessionId, author: &Author) -> Result<Done, Refusal> {
     let held = held(cx, session)?;
     let turns = Turns::in_home(cx.world().files.as_ref(), &home_of(cx, session));
     let waiting = turns.latest().await.map_err(|error| io_refusal("The turns could not be read", &error))?.filter(Turn::waits);
@@ -476,7 +500,7 @@ async fn stop(cx: &Cx, session: &SessionId) -> Result<Done, Refusal> {
         turns.withdraw(&turn.key).await.map_err(|error| io_refusal("The waiting prompt could not be withdrawn", &error))?;
     }
     if held.standing == Standing::Running {
-        let ran = cx.world().processes.run(ogidoc(cx, session, &held.checkout, vec!["stop".to_owned(), held.name.clone()])).await;
+        let ran = cx.world().processes.run(ogidoc(cx, session, author, &held.checkout, vec!["stop".to_owned(), held.name.clone()])).await;
         if !ran.succeeded() {
             let said = format!("{}{}", String::from_utf8_lossy(&ran.stdout), String::from_utf8_lossy(&ran.stderr));
             return Err(refusal(RefusalKind::Unreachable, format!("Ogidoc did not stop {}: {}", held.name, last_lines(&said))));

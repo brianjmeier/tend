@@ -142,6 +142,31 @@ pub fn proxied_secrets(parts: Parts, secrets: Arc<dyn tool_proxied::SecretStore>
     Parts { toolsets, ..parts }
 }
 
+/// `parts` with Ogidoc's commits in `author`'s name (9l, Brian 2026-11-05: "my name").
+pub fn ogidoc_author(parts: Parts, author: tool_ogidoc::Author) -> Parts {
+    let mut toolsets: Vec<Toolset> = parts.toolsets.into_iter().filter(|toolset| toolset.id.as_str() != "ogidoc").collect();
+    toolsets.push(tool_ogidoc::toolset_by(author));
+    Parts { toolsets, ..parts }
+}
+
+/// The person as git's own config names them on this machine, read once by `git` from their home
+/// folder; none when it names no name or email, or does not answer.
+pub async fn git_author(w: &tend_world::World, git: &std::path::Path) -> Option<tool_ogidoc::Author> {
+    let home = w.env.var("HOME")?;
+    let env: Vec<(String, String)> =
+        ["HOME", "XDG_CONFIG_HOME", "PATH"].into_iter().filter_map(|key| w.env.var(key).map(|value| (key.to_owned(), value))).collect();
+    let read = |key: &'static str| {
+        let command = tend_world::Command { env: env.clone(), ..tend_world::Command::new(git, home.as_str()).args(["config", "--get", key]) };
+        async move {
+            let output = w.processes.run(command).await;
+            let said = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+            (output.succeeded() && !said.is_empty()).then_some(said)
+        }
+    };
+    let (name, email) = futures::join!(read("user.name"), read("user.email"));
+    Some(tool_ogidoc::Author { name: name?, email: email? })
+}
+
 /// `parts` with the Safety gate (S17) answering judge events in place of the tracer's allow-all.
 pub fn safety(parts: Parts) -> Parts {
     let mut scarves: Vec<Scarf> = parts.scarves.into_iter().filter(|scarf| scarf.id.as_str() != GATE).collect();
@@ -157,4 +182,41 @@ pub fn home_tendies(parts: Parts) -> Parts {
     let standing = vec![scarf_pantry::scarf().id, scarf_tunnels::scarf().id, scarf_github::scarf().id, scarf_safety_gate::scarf().id];
     let home_tendy = Some(crate::HomeTendy { scarf: scarf_home::scarf().id, brief: scarf_home::brief() });
     Parts { standing, home_tendy, ..parts }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+
+    use std::path::Path;
+
+    use futures::executor::block_on;
+    use tend_world::{Bytes, Exit, Output, Script, World};
+
+    fn says(stdout: &str, code: i32) -> Script {
+        Script::Ends(Output { exit: Exit::Code(code), stdout: Bytes::from(stdout.to_owned()), stderr: Bytes::new() })
+    }
+
+    #[test]
+    fn the_persons_git_name_and_email_are_read_from_their_home_folder_and_none_when_either_is_unset() {
+        let fake = World::fake();
+        fake.env.set("HOME", "/Users/ada");
+        fake.processes.script_args("/usr/bin/git", ["config", "--get", "user.name"], says("Ada Lovelace\n", 0));
+        fake.processes.script_args("/usr/bin/git", ["config", "--get", "user.email"], says("ada@example.test\n", 0));
+
+        let author = block_on(super::git_author(&fake.world, Path::new("/usr/bin/git"))).unwrap();
+
+        assert_eq!((author.name.as_str(), author.email.as_str()), ("Ada Lovelace", "ada@example.test"));
+        let ran = fake.processes.ran();
+        assert!(
+            ran.iter().all(|command| command.cwd == Path::new("/Users/ada") && command.env.contains(&("HOME".to_owned(), "/Users/ada".to_owned()))),
+            "{ran:?}"
+        );
+
+        let unset = World::fake();
+        unset.env.set("HOME", "/Users/ada");
+        unset.processes.script_args("/usr/bin/git", ["config", "--get", "user.name"], says("Ada Lovelace\n", 0));
+        unset.processes.script_args("/usr/bin/git", ["config", "--get", "user.email"], says("", 1));
+        assert_eq!(block_on(super::git_author(&unset.world, Path::new("/usr/bin/git"))), None);
+    }
 }

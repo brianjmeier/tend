@@ -106,6 +106,11 @@ fn run(args: &Args) -> Result<(), String> {
     let lanes = world.clone();
     let mut parts = parts(&world, &install, machine, Box::new(move || far_ends(lanes, &at, credential)))?;
     parts.reach = reach(&world, &install);
+    let author = on_path(&world, "git").and_then(|git| runtime.block_on(tracer::git_author(&world, &git)));
+    let parts = match author {
+        Some(author) => tracer::ogidoc_author(parts, author),
+        None => parts,
+    };
     runtime.block_on(async move {
         let daemon = compose(world, install.clone(), parts).await.map_err(|error| error.to_string())?;
         tracing::info!(socket = %install.socket.display(), "tend-daemon serving");
