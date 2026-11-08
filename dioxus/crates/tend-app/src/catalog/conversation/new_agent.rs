@@ -12,6 +12,7 @@ use tend_wire::next::{GardenId, ScarfId};
 use super::composer::{Change, ComposerPorts, Composing, DraftOf, OfferedModel, Starting, Starts, edit, keep_drafts, restore, start};
 use crate::catalog::garden_card::Glyph;
 use crate::catalog::press::TRASH;
+use crate::kit::tip::{Shows, Tip};
 
 const PLUS: &str = "M5 12h14M12 5v14";
 const PLAY: &str = "M7 4l13 8-13 8z";
@@ -216,15 +217,19 @@ pub fn Draft(
                         Glyph { d: TRASH }
                         "Discard draft"
                     }
-                    button {
-                        r#type: "button",
-                        "data-btn": "sm",
-                        "data-tip-keys": "↵",
-                        disabled: starting || empty,
-                        aria_busy: starting,
-                        onclick: move |_| on_start.call(()),
-                        Glyph { d: PLAY }
-                        "Start"
+                    Tip { words: "Start", keys: Some("↵"), shows: Shows::Always,
+                        press: move |tipped: Vec<Attribute>| rsx! {
+                            button {
+                                r#type: "button",
+                                "data-btn": "sm",
+                                disabled: starting || empty,
+                                aria_busy: starting,
+                                onclick: move |_| on_start.call(()),
+                                ..tipped,
+                                Glyph { d: PLAY }
+                                "Start"
+                            }
+                        },
                     }
                 }
                 if let Some(why) = refused {

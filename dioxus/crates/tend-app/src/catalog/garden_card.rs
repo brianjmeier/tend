@@ -15,6 +15,7 @@ use super::goal::plan_count;
 use super::new_garden::{GardenVerb, GardenVerbs, NewGardenCard};
 use super::press::{Pressing, run};
 use crate::face::{Edition, Face as CardFace};
+use crate::kit::tip::{Shows, Tip};
 
 /// What a garden card shows.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -467,7 +468,9 @@ fn WearerRow(wearer: Wearer) -> Element {
                     span { "data-st": look(&state), "{word}" }
                 }
                 if let Some(line) = line {
-                    small { "data-wearer-line": "", "data-tip": "{line}", "{line}" }
+                    Tip { words: line.clone(), keys: None, shows: Shows::WhenCut,
+                        press: move |tipped: Vec<Attribute>| rsx! { small { "data-wearer-line": "", ..tipped, "{line}" } },
+                    }
                 }
             }
         }

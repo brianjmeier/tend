@@ -101,7 +101,7 @@ pub fn Foot(parts: Vec<FootPart>) -> Element {
     rsx! {
         Tip { words: "Open Settings", keys: keys_of(Command::Settings), shows: Shows::Always,
             press: move |tipped: Vec<Attribute>| rsx! {
-                button { r#type: "button", "data-own": "foot",
+                button { r#type: "button", "data-own": "foot", aria_label: parts.is_empty().then_some("Open Settings"),
                     onclick: move |_| {
                         if let Some(mut path) = path {
                             path.write().open(Subject::Settings);
