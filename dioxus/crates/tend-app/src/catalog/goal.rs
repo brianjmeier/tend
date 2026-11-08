@@ -11,6 +11,7 @@ use super::conversation::new_agent::NewAgent;
 use super::garden_card::{Glyph, Tile, attention_words};
 use super::new_garden::{GardenVerb, GardenVerbs};
 use super::press::{Pressing, TRASH, run};
+use crate::kit::modal::{Closes, Modal, use_opener};
 
 /// What the garden is for, when it has a goal, and when it ends, as one line.
 pub fn purpose(garden: &Garden) -> String {
@@ -91,27 +92,24 @@ fn DeleteGarden(garden: GardenId, name: String) -> Element {
     let mut asking = use_signal(|| false);
     let mut pressing = use_signal(Pressing::default);
     let busy = *pressing.read() == Pressing::Busy;
+    let opener = use_opener();
     rsx! {
-        button { r#type: "button", "data-btn": "sm-quiet", onclick: move |_| asking.set(true),
+        button { r#type: "button", "data-btn": "sm-quiet", onmounted: opener.mounted(), onclick: opener.opens(asking),
             Glyph { d: TRASH }
             "Delete garden"
         }
-        if asking() {
-            div { "data-scrim": "",
-                onkeydown: move |event| {
-                    if event.key() == Key::Escape {
-                        event.stop_propagation();
-                        asking.set(false);
-                    }
-                },
-                div { role: "alertdialog", aria_modal: "true", aria_label: "Delete garden", "data-dialog": "",
-                    h3 { "Delete {name}?" }
-                    p { "Its plan and notes go. Its PRs stay on the code host." }
+        Modal {
+            open: asking(),
+            title: "Delete {name}?",
+            says: "Its plan and notes go. Its PRs stay on the code host.".to_owned(),
+            look: "dialog",
+            closes: Closes::ByAnswer,
+            on_close: move |()| asking.set(false),
                     if let Pressing::Refused(why) = &*pressing.read() {
                         p { role: "alert", "data-refused": "", "{why}" }
                     }
                     div { "data-dialog-acts": "",
-                        button { r#type: "button", "data-btn": "quiet", autofocus: true, onclick: move |_| asking.set(false),
+                        button { r#type: "button", "data-btn": "quiet", onclick: move |_| asking.set(false),
                             Glyph { d: "M6 6l12 12M18 6L6 18" }
                             "Keep it"
                         }
@@ -132,8 +130,6 @@ fn DeleteGarden(garden: GardenId, name: String) -> Element {
                             "Delete garden"
                         }
                     }
-                }
-            }
         }
     }
 }

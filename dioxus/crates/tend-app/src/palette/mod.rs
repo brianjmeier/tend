@@ -14,7 +14,7 @@ use tend_wire::next::{Card, GardenId, List, Press, Row, ScarfId, Stack, TendySta
 use crate::catalog::conversation::composer::Call;
 use crate::catalog::garden_card::Tile;
 use crate::catalog::press::{Actions, Pressing, run};
-use crate::kit::modal::Modal;
+use crate::kit::modal::{Closes, Modal};
 use crate::kit::tip::{Shows, Tip};
 
 const SHEET: &str = include_str!("palette.css");
@@ -379,7 +379,7 @@ pub struct PalettePorts {
 pub fn Palette(open: bool, index: PaletteIndex, on_close: EventHandler<()>, on_command: EventHandler<Command>) -> Element {
     rsx! {
         style { {SHEET} }
-        Modal { open, label: "Search", look: "palette", on_close,
+        Modal { open, title: "Search", says: None, look: "palette", closes: Closes::Anywhere, on_close,
             Search { index, on_close, on_command }
         }
     }

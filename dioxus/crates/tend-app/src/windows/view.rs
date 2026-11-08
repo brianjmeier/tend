@@ -14,6 +14,7 @@ use crate::board::{Route, garden_slot, name};
 use crate::catalog::conversation::composer::CROSS;
 use crate::catalog::floating_tendy::FloatingTendy;
 use crate::catalog::garden_card::Tile;
+use crate::kit::modal::use_opener;
 use crate::kit::tip::{Shows, Tip};
 use crate::palette::{Command, Palette, command_of, index, keys_of};
 
@@ -75,7 +76,7 @@ pub fn FramedWindow(id: WindowId, full_screen: bool, on_title_press: Option<Even
     let mut dragging = use_hook(|| try_consume_context::<Signal<Option<Piece>>>().unwrap_or_else(|| provide_context(Signal::new(None))));
     let mut palette = use_signal(|| false);
     let mut frame = use_signal(|| None::<Rc<MountedData>>);
-    let mut jump = use_signal(|| None::<Rc<MountedData>>);
+    let jump = use_opener();
     let mut entered = use_signal(|| false);
     let mut seen = use_signal(Seen::new);
     use_effect(move || {
@@ -240,13 +241,8 @@ pub fn FramedWindow(id: WindowId, full_screen: bool, on_title_press: Option<Even
                     r#type: "button",
                     "data-jump": "",
                     aria_label: "Jump to a garden, agent or PR",
-                    onmounted: move |event| jump.set(Some(event.data())),
-                    onclick: move |_| async move {
-                        if let Some(jump) = jump.peek().clone() {
-                            let _ = jump.set_focus(true).await;
-                        }
-                        palette.set(true);
-                    },
+                    onmounted: jump.mounted(),
+                    onclick: jump.opens(palette),
                     onkeydown: move |event: KeyboardEvent| {
                         if event.key() == Key::Enter {
                             event.prevent_default();

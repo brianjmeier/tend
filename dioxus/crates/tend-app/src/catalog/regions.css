@@ -116,7 +116,7 @@
 }
 
 /* A dialog, as 05-forms-settings draws it. */
-[data-scrim] {
+[data-modal-root="dialog"] {
   position: fixed;
   inset: 0;
   z-index: var(--z-dialog);
@@ -126,7 +126,7 @@
   background: var(--color-scrim);
 }
 
-[data-dialog] {
+[data-modal="dialog"] {
   display: grid;
   gap: 10px;
   width: min(100%, 400px);
@@ -137,10 +137,12 @@
   box-shadow: var(--shadow-pop);
 }
 
-[data-dialog] h3 { margin: 0; font-size: 14.5px; font-weight: 600; }
-[data-safety-confirm] p { margin: 0; font-size: 13px; color: var(--color-muted); }
+[data-modal="dialog"] > h2 { margin: 0; font-size: var(--text-pane-title); font-weight: 600; }
+[data-modal="dialog"] > p { margin: 0; font-size: var(--text-row-title); color: var(--color-muted); }
+[data-pair-phone] { display: contents; }
 [data-pair-plate] { display: grid; place-items: center; padding: 10px; background: #fffefd; border-radius: 8px; }
 [data-pair-plate] img { width: min(100%, 240px); height: auto; }
+[data-modal="dialog"] form { display: contents; }
 [data-dialog-acts] { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 [data-field] { display: grid; gap: 4px; min-width: 0; margin: 0; padding: 0; font-size: 13px; font-weight: 500; border: 0; }
 [data-field] legend { padding: 0 0 4px; }
@@ -156,7 +158,7 @@
 }
 
 [data-input]::placeholder { color: var(--color-faint); }
-[data-dialog] [data-setrow] { font-size: 13px; font-weight: 500; }
+[data-modal="dialog"] [data-setrow] { font-size: 13px; font-weight: 500; }
 [data-scarf-picks] { display: flex; flex-wrap: wrap; gap: 6px 14px; font-weight: 400; }
 [data-scarf-picks] label { display: inline-flex; align-items: center; gap: 6px; }
 [data-garden-colour] { display: flex; align-items: center; gap: 8px; color: var(--color-muted); font-size: 12px; }

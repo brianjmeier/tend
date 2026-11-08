@@ -146,7 +146,6 @@ fn the_pair_dialog_with_access_off_draws_no_qr_and_says_why() {
 #[test]
 fn the_pair_dialog_draws_none_of_the_board_and_no_toast_holder_of_its_own() {
     assert_eq!(board_chrome(&render_bare(ready_alone)), Vec::<&str>::new(), "A4 gives the dialog no slot, and toasts rise under the route's one holder");
-    let inside =
-        render(PairPhone, tend_app::pairing::PairPhoneProps { status: status(true, true, true), children: dioxus::prelude::VNode::empty() }, BoardPath::home());
+    let inside = render(PairPhone, tend_app::pairing::PairPhoneProps { status: status(true, true, true) }, BoardPath::home());
     assert_eq!(board_chrome(&inside), Vec::<&str>::new());
 }

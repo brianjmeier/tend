@@ -11,6 +11,7 @@ use tend_wire::next::{Garden, GardenId, GardenSafety, SafetySetting};
 use super::garden_card::Glyph;
 use super::new_garden::GardenVerbs;
 use super::press::{Pressing, run};
+use crate::kit::modal::{Closes, Modal, use_opener};
 
 /// Every garden made inside `garden`, at any depth, whose setting switching it to `to` changes,
 /// nearest first, with its name.
@@ -42,8 +43,27 @@ pub fn SafetyBar(chosen: SafetySetting, off: bool, on_pick: EventHandler<SafetyS
     rsx! {
         div { "data-statebar": "", role: "group", aria_label: "Safety",
             for (setting, label) in [(SafetySetting::Reviewing, "Reviewing"), (SafetySetting::Yolo, "Yolo")] {
-                button { key: "{label}", r#type: "button", aria_pressed: chosen == setting, disabled: off, onclick: move |_| on_pick.call(setting), "{label}" }
+                SafetyPress { key: "{label}", label, held: chosen == setting, off, on_press: move |()| on_pick.call(setting) }
             }
+        }
+    }
+}
+
+/// A setting's press. It takes the focus as it is pressed, so a confirm it opens has it to hand back.
+#[component]
+fn SafetyPress(label: &'static str, held: bool, off: bool, on_press: EventHandler<()>) -> Element {
+    let opener = use_opener();
+    rsx! {
+        button {
+            r#type: "button",
+            aria_pressed: held,
+            disabled: off,
+            onmounted: opener.mounted(),
+            onclick: move |_| async move {
+                opener.focus().await;
+                on_press.call(());
+            },
+            "{label}"
         }
     }
 }
@@ -79,6 +99,7 @@ fn SafetyRow(garden: GardenId, name: String, chosen: SafetySetting) -> Element {
         }
     };
     let asked = confirming.read().clone();
+    let (title, says, press) = asked.as_ref().map(|(to, carries)| asking(&name, *to, carries)).unwrap_or_default();
     rsx! {
         div { "data-setrow": "",
             b { "data-grow": "", "{name}" }
@@ -87,39 +108,28 @@ fn SafetyRow(garden: GardenId, name: String, chosen: SafetySetting) -> Element {
         if let Pressing::Refused(why) = &*pressing.read() {
             p { role: "alert", "data-refused": "", "{why}" }
         }
-        if let Some((to, carries)) = asked {
-            {
-                let (title, says, press) = asking(&name, to, &carries);
-                let ids: Vec<GardenId> = carries.into_iter().map(|(id, _)| id).collect();
-                let switch = switch.clone();
-                rsx! {
-                    div { "data-scrim": "",
-                        onkeydown: move |event| {
-                            if event.key() == Key::Escape {
-                                event.stop_propagation();
-                                confirming.set(None);
-                            }
+        Modal {
+            open: asked.is_some(),
+            title,
+            says,
+            look: "dialog",
+            closes: Closes::ByAnswer,
+            on_close: move |()| confirming.set(None),
+            if let Some((to, carries)) = asked {
+                div { "data-dialog-acts": "",
+                    button { r#type: "button", "data-btn": "quiet", onclick: move |_| confirming.set(None),
+                        Glyph { d: "M6 6l12 12M18 6L6 18" }
+                        "Keep as is"
+                    }
+                    button {
+                        r#type: "button",
+                        "data-btn": "",
+                        onclick: move |_| {
+                            confirming.set(None);
+                            switch(to, carries.iter().map(|(id, _)| id.clone()).collect());
                         },
-                        div { role: "alertdialog", aria_modal: "true", aria_label: "{title}", "data-dialog": "", "data-safety-confirm": "",
-                            h3 { "{title}" }
-                            p { "{says}" }
-                            div { "data-dialog-acts": "",
-                                button { r#type: "button", "data-btn": "quiet", autofocus: true, onclick: move |_| confirming.set(None),
-                                    Glyph { d: "M6 6l12 12M18 6L6 18" }
-                                    "Keep as is"
-                                }
-                                button {
-                                    r#type: "button",
-                                    "data-btn": "",
-                                    onclick: move |_| {
-                                        confirming.set(None);
-                                        switch(to, ids.clone());
-                                    },
-                                    Glyph { d: "M5 12l5 5 9-10" }
-                                    "{press}"
-                                }
-                            }
-                        }
+                        Glyph { d: "M5 12l5 5 9-10" }
+                        "{press}"
                     }
                 }
             }

@@ -78,9 +78,9 @@ pub trait PhoneDoor {
     fn status(&self) -> Call<'_, GatewayStatus>;
 }
 
-/// The "Pair another phone" dialog: the home's invitation as a QR, or why there is none.
+/// What the "Pair another phone" dialog shows: the home's invitation as a QR, or why there is none.
 #[component]
-pub fn PairPhone(status: GatewayStatus, children: Element) -> Element {
+pub fn PairPhone(status: GatewayStatus) -> Element {
     let invitation = Invitation::of(&status);
     let qr = invitation.as_ref().and_then(qr_src);
     let why = match (&invitation, &qr) {
@@ -91,8 +91,7 @@ pub fn PairPhone(status: GatewayStatus, children: Element) -> Element {
         (None, _) => Some("Tend at home has no door a phone can reach yet."),
     };
     rsx! {
-        div { role: "dialog", aria_modal: "true", "aria-labelledby": "pair-phone-title", "data-dialog": "", "data-pair-phone": "",
-            h3 { id: "pair-phone-title", "Pair another phone" }
+        div { "data-pair-phone": "",
             if let (Some(invitation), Some(src)) = (&invitation, &qr) {
                 div { "data-pair-plate": "",
                     img { "data-pair-qr": "", src: "{src}", alt: "Pairing code {invitation.code}" }
@@ -102,7 +101,6 @@ pub fn PairPhone(status: GatewayStatus, children: Element) -> Element {
             if let Some(why) = why {
                 p { role: "status", "{why}" }
             }
-            {children}
         }
     }
 }
@@ -147,45 +145,23 @@ pub fn PairDialog(on_close: EventHandler<()>) -> Element {
             }
         }
     });
-    let refusal = rsx! {
+    rsx! {
+        if let Some(status) = shown() {
+            PairPhone { status }
+        }
         if let Some(why) = refused() {
             p { role: "alert", "data-refused": "", "{why}" }
         }
-    };
-    let close = rsx! {
-        button { r#type: "button", "data-btn": "quiet", autofocus: true, onclick: move |_| on_close.call(()),
-            Glyph { d: CROSS }
-            "Close"
-        }
-    };
-    rsx! {
-        div { "data-scrim": "",
-            onkeydown: move |event| {
-                if event.key() == Key::Escape {
-                    event.stop_propagation();
-                    on_close.call(());
+        div { "data-dialog-acts": "",
+            button { r#type: "button", "data-btn": "quiet", onclick: move |_| on_close.call(()),
+                Glyph { d: CROSS }
+                "Close"
+            }
+            if shown.read().is_some() {
+                button { r#type: "button", "data-btn": "", "data-new-code": "", disabled: asking(), onclick: move |_| invite.call(()),
+                    Glyph { d: "M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5" }
+                    "New code"
                 }
-            },
-            match shown() {
-                Some(status) => rsx! {
-                    PairPhone { status,
-                        {refusal}
-                        div { "data-dialog-acts": "",
-                            {close}
-                            button { r#type: "button", "data-btn": "", "data-new-code": "", disabled: asking(), onclick: move |_| invite.call(()),
-                                Glyph { d: "M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5" }
-                                "New code"
-                            }
-                        }
-                    }
-                },
-                None => rsx! {
-                    div { role: "dialog", aria_modal: "true", aria_label: "Pair another phone", "data-dialog": "",
-                        h3 { "Pair another phone" }
-                        {refusal}
-                        div { "data-dialog-acts": "", {close} }
-                    }
-                },
             }
         }
     }

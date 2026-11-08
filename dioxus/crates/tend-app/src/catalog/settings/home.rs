@@ -12,6 +12,7 @@ use crate::catalog::garden_card::{Glyph, QR};
 use crate::catalog::home_foot::FootReads;
 use crate::catalog::setting::{SettingView, SettingWrites, Writing, write};
 use crate::face::{Edition, Face};
+use crate::kit::modal::{Closes, Modal, use_opener};
 use crate::pairing::{PairDialog, PhoneDoor};
 
 /// Each code Tendy standing in Home: what it is, how it stands, and the way to its board.
@@ -76,6 +77,11 @@ pub fn Phone() -> Element {
         }
     });
     let phones = foot.read().clone().flatten().map_or_else(Vec::new, |foot| foot.phones);
+    let opener = use_opener();
+    let paired = use_callback(move |()| {
+        pairing.set(false);
+        foot.restart();
+    });
     rsx! {
         if phones.is_empty() {
             p { "data-none": "", "No phone paired." }
@@ -89,18 +95,18 @@ pub fn Phone() -> Element {
         }
         if door.is_some() {
             div { "data-setrow-acts": "",
-                button { r#type: "button", "data-btn": "quiet", "data-pair-another": "", onclick: move |_| pairing.set(true),
+                button {
+                    r#type: "button",
+                    "data-btn": "quiet",
+                    "data-pair-another": "",
+                    onmounted: opener.mounted(),
+                    onclick: opener.opens(pairing),
                     Glyph { d: QR }
                     "Pair another phone"
                 }
             }
-            if pairing() {
-                PairDialog {
-                    on_close: move |()| {
-                        pairing.set(false);
-                        foot.restart();
-                    },
-                }
+            Modal { open: pairing(), title: "Pair another phone", look: "dialog", closes: Closes::Anywhere, on_close: paired,
+                PairDialog { on_close: paired }
             }
         }
     }

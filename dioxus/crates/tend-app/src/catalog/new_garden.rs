@@ -17,6 +17,7 @@ use super::press::{Pressing, run};
 use super::safety::SafetyBar;
 use super::settings::new_gardens::{ScarfPicks, Starts, TemplateRow};
 use super::settings::{SectionView, SettingsReads};
+use crate::kit::modal::{Closes, Modal, use_opener};
 
 /// What the person can say about a garden that is there or suggested.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -41,12 +42,21 @@ pub trait GardenVerbs {
 #[component]
 pub fn NewGardenCard() -> Element {
     let data = use_context::<Signal<Data>>();
-    let mut opened = use_signal(|| false);
+    let reads = try_use_context::<Rc<dyn SettingsReads>>();
+    let mut opened = use_signal(|| None::<Starts>);
+    let opener = use_opener();
     let suggestions = data.read().suggestions.clone();
+    let open = move |_| {
+        let reads = reads.clone();
+        spawn(async move {
+            opener.focus().await;
+            opened.set(Some(starts(reads, &data).await));
+        });
+    };
     rsx! {
         div { "data-garden-new": "",
             div { "data-garden-actions": "",
-                button { r#type: "button", "data-btn": "quiet", onclick: move |_| opened.set(true),
+                button { r#type: "button", "data-btn": "quiet", onmounted: opener.mounted(), onclick: open,
                     Glyph { d: "M5 12h14M12 5v14" }
                     "New garden"
                 }
@@ -54,8 +64,16 @@ pub fn NewGardenCard() -> Element {
             for suggestion in suggestions {
                 Suggested { key: "{suggestion.garden}", suggestion }
             }
-            if opened() {
-                Opening { on_close: move |()| opened.set(false) }
+            Modal {
+                open: opened.read().is_some(),
+                title: "New garden",
+                says: None,
+                look: "dialog",
+                closes: Closes::Anywhere,
+                on_close: move |()| opened.set(None),
+                if let Some(starts) = opened() {
+                    NewGardenDialog { starts, on_close: move |()| opened.set(None) }
+                }
             }
         }
     }
@@ -89,30 +107,23 @@ fn Suggested(suggestion: GardenSuggestion) -> Element {
     }
 }
 
-/// What the dialog opens on: the person's defaults, read as it opens. Read or not, it opens, and
-/// what was not read starts with nothing picked and reviewing. Inside Home on Yolo it starts on Yolo,
-/// as a garden made inside a Yolo garden does; the person may still pick Reviewing.
-#[component]
-fn Opening(on_close: EventHandler<()>) -> Element {
-    let reads = try_use_context::<Rc<dyn SettingsReads>>();
-    let read = use_resource(move || {
-        let reads = reads.clone();
-        async move {
-            match reads {
-                Some(reads) => reads.section(SettingsSection::NewGardens).await,
-                None => Err("no daemon".to_owned()),
-            }
-        }
-    });
-    let mut starts = match &*read.read() {
-        None => return rsx! {},
-        Some(Ok(SectionView::NewGardens(settings))) => Starts::of(settings),
-        Some(_) => Starts::default(),
+/// What the dialog opens on: the person's defaults, read before it opens, so its form is there for
+/// the focus. Read or not, it opens, and what was not read starts with nothing picked and reviewing.
+/// Inside Home on Yolo it starts on Yolo, as a garden made inside a Yolo garden does; the person may
+/// still pick Reviewing.
+async fn starts(reads: Option<Rc<dyn SettingsReads>>, data: &Signal<Data>) -> Starts {
+    let read = match reads {
+        Some(reads) => reads.section(SettingsSection::NewGardens).await,
+        None => Err("no daemon".to_owned()),
     };
-    if use_context::<Signal<Data>>().read().garden(&HOME).is_some_and(|home| home.safety == SafetySetting::Yolo) {
+    let mut starts = match read {
+        Ok(SectionView::NewGardens(settings)) => Starts::of(&settings),
+        _ => Starts::default(),
+    };
+    if data.peek().garden(&HOME).is_some_and(|home| home.safety == SafetySetting::Yolo) {
         starts.safety = SafetySetting::Yolo;
     }
-    rsx! { NewGardenDialog { starts, on_close } }
+    starts
 }
 
 /// Its form: a name, what it is for, when it ends, and what the person's defaults start it from:
@@ -152,18 +163,10 @@ fn NewGardenDialog(starts: Starts, on_close: EventHandler<()>) -> Element {
         });
     };
     rsx! {
-        div { "data-scrim": "",
-            onkeydown: move |event| {
-                if event.key() == Key::Escape {
-                    event.stop_propagation();
-                    on_close.call(());
-                }
-            },
-            form { role: "dialog", aria_modal: "true", aria_label: "New garden", "data-dialog": "", onsubmit: on_create,
-                h3 { "New garden" }
+        form { onsubmit: on_create,
                 label { "data-field": "",
                     "Name"
-                    input { "data-input": "", autofocus: true, value: "{name}", oninput: move |event| name.set(event.value()) }
+                    input { "data-input": "", value: "{name}", oninput: move |event| name.set(event.value()) }
                 }
                 label { "data-field": "",
                     "Goal"
@@ -202,6 +205,5 @@ fn NewGardenDialog(starts: Starts, on_close: EventHandler<()>) -> Element {
                     }
                 }
             }
-        }
     }
 }

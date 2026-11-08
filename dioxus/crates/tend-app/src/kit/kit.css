@@ -68,6 +68,6 @@
   display: contents;
 }
 
-[data-state="closed"] > [data-modal] {
+[data-modal-root][data-state="closed"] {
   display: none;
 }

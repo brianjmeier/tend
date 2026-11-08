@@ -6,7 +6,6 @@
 mod common;
 mod home;
 
-use dioxus::prelude::VNode;
 use home::{DOOR, home};
 use serde_json::json;
 use tend_app::pairing::{Invitation, PairPhone, PairPhoneProps, PairRefusal, Paired};
@@ -127,7 +126,7 @@ fn a_home_with_access_off_no_code_or_no_door_offers_no_invitation() {
 }
 
 fn dialog(status: GatewayStatus) -> common::El {
-    common::render(PairPhone, PairPhoneProps { status, children: VNode::empty() }, BoardPath::home())
+    common::render(PairPhone, PairPhoneProps { status }, BoardPath::home())
 }
 
 #[test]
@@ -136,8 +135,6 @@ fn the_pair_another_phone_dialog_draws_the_invitation_as_a_qr_naming_its_code() 
 
     let dialog = shown.with("data-pair-phone");
     assert_eq!(dialog.len(), 1);
-    assert_eq!(dialog[0].attr("role"), Some("dialog"));
-    assert!(shown.words().contains("Pair another phone"));
     let qr = shown.with("data-pair-qr");
     assert_eq!(qr.len(), 1, "one QR");
     assert!(qr[0].attr("src").unwrap().starts_with("data:image/svg+xml;base64,"));
