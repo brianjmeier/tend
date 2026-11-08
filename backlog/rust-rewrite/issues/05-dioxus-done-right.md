@@ -140,7 +140,27 @@ reviews every slice against them.
       - Left: a screenshot of the palette against `04-menus-feedback.html`. The palette already
         differs from its board: the kinds are words, not groups; the empty state says "Nothing
         matches", not the board's two lines; and at 390 px a garden's name wraps under its tile.
-- [ ] New garden → `dialog`; every other modal the same way.
+- [x] New garden → `dialog`; every other modal the same way.
+      (255015301a) New garden is a `dialog`. Delete garden and the Safety switch's confirm are
+      `alertdialog`s, which Esc closes and a click outside does not. Pair another phone is a
+      `dialog`. All four are on the kit `Modal`, which draws each one's title, and its description
+      where it has one, through the primitive. The scrim and the card are
+      `[data-modal-root=dialog]` and `[data-modal=dialog]`.
+      - The kit's `use_opener` gives the press that opens a modal the focus as it is pressed, so the
+        trap hands it back. The jump press, New garden, Delete garden, Pair another phone and the
+        Safety presses use it.
+      - New garden reads its defaults before it opens, so its form is there when the trap places the
+        focus. Pair another phone keeps one tree as its invitation arrives, so Close keeps the focus.
+        `autofocus` is gone from all four: the trap focuses the first field, and an autofocused one
+        would become what it hands the focus back to.
+      - `e2e/modals.e2e.ts` checks these. New garden opens with the focus on its name, axe is clean,
+        and Tab and Shift+Tab stay inside. Esc, the scrim and Cancel close it, and the focus is back
+        on New garden. Delete garden is an `alertdialog` described by what goes, with the focus on
+        Keep it, and axe is clean. A click outside leaves it open; Esc closes it, and the focus is
+        back on Delete garden.
+      - Left: no WebKit spec for the Safety confirm or for pairing. The web fixture has no garden
+        that carries another, and no `PhoneDoor`. A fixture whose settings read and invitation
+        resolve after a timer would also pin the two focus fixes above.
 - [ ] Three-dots and header menus (`header.rs`, `grid.rs`, `goal.rs`) → `dropdown_menu`.
 - [ ] Esc and a click outside close every modal, popover and ⌘K. This was row 4 of `12-first-try-feedback.md`; it comes free once each overlay is on its primitive.
 - [ ] The program and model picker behind the composer's `pi` chip → `dropdown_menu` (row 12 of `12`).
@@ -221,6 +241,16 @@ None of these is WebKit misbehaving; each is the pinned primitives' API at 9a758
 - **`dialog` gives the focus back only when `open` turns false while it is mounted.** focus-trap.js
   restores the focus in `remove()`, which the content's effect calls on close. A dialog unmounted
   while open leaves the focus on the body. The kit's `Modal` stays mounted and takes `open`.
+- **`dialog`'s focus trap places the focus once, as it opens.** focus-trap.js focuses the first
+  focusable element in its constructor, which the content's effect runs when `open` turns true.
+  Content that draws later, or replaces the focused element, never gets the focus, and the
+  dialog's outside dismiss on `focusin` then closes it on the next Tab. Smallest repro:
+  `DialogRoot { open: true, DialogContent { Late {} } }`, where `Late` draws a `button` only after
+  a `use_resource` that sleeps 100 ms. The focus stays outside, and one Tab closes the dialog. The
+  kit's modals draw their content before they open and keep its presses in one tree.
+- **`DialogContent` and `AlertDialogContent` always point `aria-describedby` at the description's
+  id**, even with no description drawn. A modal with nothing to describe names an element that is
+  not there.
 - **`DialogContent`, `Combobox` and `ComboboxInput` take no event handlers.** Their `GlobalAttributes`
   carry none, so the `Modal` stops Esc on a `div` inside its content and the palette's Enter
   fallback sits on a `div` around the input. The kit gives the `Modal`'s `div` `display: contents`.
