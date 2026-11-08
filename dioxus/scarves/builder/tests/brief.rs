@@ -60,7 +60,20 @@ fn the_builder_picks_databases_and_tunnels_whatever_any_setting_says_and_declare
     }
     assert!(!scarf.code_only);
     let skills: Vec<&str> = scarf.skills.iter().map(|skill| skill.name.as_str()).collect();
-    assert_eq!(skills, ["ogidoc"], "the fixing skill is the Fixer's");
+    assert_eq!(skills, ["ogidoc", "fixing"]);
+}
+
+// traces: S8 keep "Self-review findings come to the Builder"
+#[test]
+fn the_builder_keeps_the_fixing_skill_for_its_own_self_review_findings() {
+    let scarf = scarf_builder::scarf();
+    let fixing = scarf.skills.iter().find(|skill| skill.name.as_str() == "fixing").expect("the Builder's fixing skill");
+
+    assert!(fixing.body.starts_with("---\nname: fixing\ndescription: "), "{}", fixing.body);
+    for said in ["self-review", "hypothesis", "pr.report_fix", "Push it."] {
+        assert!(fixing.body.contains(said), "the fixing skill does not say {said:?}: {}", fixing.body);
+    }
+    assert!(scarf.tools.contains(&tend_sdk::ToolId::from_static("pr.report_fix")), "the skill names a tool the Builder does not pick");
 }
 
 // traces: S8 keep "The Builder picks every Ogidoc tool and the `ogidoc` skill"

@@ -2545,7 +2545,7 @@ pub fn scarf() -> Scarf;   // code-only; picks hours, github, pr (verbs, owes, g
 The Builder agent scarf (Workers ported): writing the change and its PR, and acting on its self-review findings, the ADR push held for the person. What a PR owes after that is the Fixer's (S21).
 
 ```rust
-pub fn scarf() -> Scarf;   // agent scarf; picks pr, database, releaseDatabase, tunnels, push, messages, ogidoc; the skill `ogidoc`; declares `builder.repository` (text, unset), the repository each Builder's worktree checks out
+pub fn scarf() -> Scarf;   // agent scarf; picks pr, database, releaseDatabase, tunnels, push, messages, ogidoc; the skills `ogidoc` and `fixing` (for its own self-review findings); declares `builder.repository` (text, unset), the repository each Builder's worktree checks out
 ```
 
 - `scarves/builder` · depends on C5, T3, T8, T10, T13, T15

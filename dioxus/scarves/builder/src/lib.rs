@@ -98,13 +98,30 @@ and the page stay. If the server stops by itself you are woken once, and `ogidoc
 back. When your session ends, Tend stops its server.
 ";
 
+/// How a Builder acts on its own self-review findings (Brian, 2026-11-05: it keeps the fixing skill
+/// for them); what a PR owes after that is the Fixer's.
+const FIXING: &str = "---
+name: fixing
+description: How you act on the findings of your own PR's self-review.
+---
+Your PR's self-review findings come to you. Start with `git status`. Treat every finding as a hypothesis: check it against the code before you change anything, then test and typecheck the scope you touched.
+
+Answer each finding where it was made, with what you changed or why it does not hold, and file the round with `pr.report_fix`. A round with nothing to change files `nothing` and leaves the head exactly as it is.
+
+Rebase or force-push only for a conflict or a rebase GitHub refused, never because the branch is behind its base.
+
+On a PR with the adr label, every push waits for the person: commit locally, file `ready`, and push only after they say `Push it.`";
+
 pub fn scarf() -> Scarf {
     Scarf {
         id: ScarfId::from_static("builder"),
         code_only: false,
         tools: TOOLS.to_vec(),
         rules: Vec::new(),
-        skills: vec![Skill { name: SkillName::from_static("ogidoc"), body: OGIDOC.to_owned() }],
+        skills: vec![
+            Skill { name: SkillName::from_static("ogidoc"), body: OGIDOC.to_owned() },
+            Skill { name: SkillName::from_static("fixing"), body: FIXING.to_owned() },
+        ],
         settings: vec![SettingDecl {
             id: SettingId::from_static("builder.repository"),
             label: "The repository each Builder works in, in a worktree of its own".to_owned(),
