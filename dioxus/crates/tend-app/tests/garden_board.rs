@@ -7,8 +7,7 @@ use common::{El, render_with};
 use dioxus::prelude::*;
 use tend_app::catalog::conversation::composer::OfferedModel;
 use tend_app::catalog::conversation::new_agent::Draft;
-use tend_app::catalog::conversation::rows::RowView;
-use tend_app::catalog::garden_card::{ShowRoster, ShowRosterProps, last_line};
+use tend_app::catalog::garden_card::{ShowRoster, ShowRosterProps};
 use tend_app::catalog::goal::{ShowGoal, ShowGoalProps};
 use tend_app::catalog::grid::{Grid, GridProps};
 use tend_app::catalog::plan::{ShowNotes, ShowNotesProps};
@@ -177,13 +176,17 @@ fn each_agent_under_its_scarf_is_a_row_with_its_name_and_state_that_opens_it() {
 }
 
 #[test]
-fn an_agents_last_line_is_the_last_line_its_agent_said_else_the_persons() {
-    let agent = |markdown: &str| RowView::Agent { markdown: markdown.to_owned(), at: None };
-    let person = |words: &str| RowView::Person { words: words.to_owned() };
+fn an_agents_row_shows_the_last_line_the_daemon_tells_for_it_and_none_when_it_tells_none() {
+    let mut data = Data::fixture();
+    let bold = data.agents.iter_mut().find(|agent| agent.callsign == "bold-finch").unwrap();
+    bold.last_line = Some("Capped retries at five.".to_owned());
+    let page = roster(data);
 
-    assert_eq!(last_line(&[person("cap it"), agent("Looking.\n\n- **Capped** retries at five.\n")]).as_deref(), Some("Capped retries at five."));
-    assert_eq!(last_line(&[person("Cap the retries.")]).as_deref(), Some("Cap the retries."));
-    assert_eq!(last_line(&[]), None);
+    let rows = page.with("data-wearer");
+    let lines: Vec<(String, Vec<String>)> =
+        rows.iter().map(|row| (row.with("data-wearer-head")[0].words(), row.with("data-wearer-line").iter().map(|line| line.words()).collect())).collect();
+    assert!(lines.contains(&("bold-finch building".to_owned(), vec!["Capped retries at five.".to_owned()])), "{lines:?}");
+    assert!(lines.contains(&("quiet-heron silent 18 min".to_owned(), Vec::new())), "{lines:?}");
 }
 
 // Row 9 of the first try: New agent's draft is the composer, its picks in its foot, with no popover.

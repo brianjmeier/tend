@@ -309,6 +309,8 @@ pub struct Agent {
     pub gated: bool,
     /// Its machine's link is down or signed out: which machine, how, and when it was last heard.
     pub away: Option<Away>,
+    /// What its conversation said last, as one line.
+    pub last_line: Option<String>,
 }
 
 /// A machine away, as a row on it says so: which, when it last answered, if it ever did, and how

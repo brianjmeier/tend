@@ -101,7 +101,7 @@ fn refused(why: &str) -> Refusal {
 /// The board stream as the daemon publishes it: one garden with a working and a resting session.
 fn board() -> tend_wire::board::Snapshot {
     let conversation = |status: &str| json!({ "status": status, "revision": 0, "epoch": 0, "program": "claude-code", "statusLine": null, "question": null });
-    let session = |id: &str, status: &str| json!({ "id": id, "callsign": id.trim_start_matches("s-"), "displayName": id, "subtitle": null, "alive": true, "machine": "local", "conversation": conversation(status) });
+    let session = |id: &str, status: &str| json!({ "id": id, "callsign": id.trim_start_matches("s-"), "displayName": id, "subtitle": null, "alive": true, "machine": "local", "lastLine": (status == "running").then_some("Capping the retries."), "conversation": conversation(status) });
     serde_json::from_value(json!({
         "revision": 3,
         "stations": [{ "id": "home", "title": "home", "sessions": [session("s-bold-finch", "running"), session("s-calm-otter", "idle")], "boards": {}, "draw": null, "frame": null }]
@@ -137,6 +137,8 @@ async fn an_agent_wears_the_scarf_its_session_hosts_and_its_programs_name_only_w
     let worn: Vec<&str> = filled.agents.iter().map(|agent| agent.scarf.as_str()).collect();
     assert_eq!(worn, ["builder", "claude-code"]);
     assert!(!filled.agents[0].gated, "the roster did not say what the daemon said of its gate");
+    let lines: Vec<Option<&str>> = filled.agents.iter().map(|agent| agent.last_line.as_deref()).collect();
+    assert_eq!(lines, [Some("Capping the retries."), None], "an agent carries the last line its session's row says");
 }
 
 #[tokio::test]

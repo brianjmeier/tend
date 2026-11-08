@@ -303,6 +303,27 @@ async fn a_conversations_pages_still_read_once_its_task_has_ended() {
     assert_eq!(rows, ["User: which word?", "Agent: Pineapple."]);
 }
 
+#[tokio::test]
+async fn a_conversations_last_line_is_its_agents_last_answer_last_line_else_the_persons_words_with_markdown_stripped() {
+    let b = bench();
+    let program = b.program(Capabilities::default());
+    program.play(vec![Step::Say("Looking.\n\n- **Capped** the `retries` at [five](https://x.test).\n\n".to_owned()), Step::Run("ls".to_owned())]);
+    let turns = b.start(program.launch(plan()).await.unwrap()).await;
+    assert_eq!(turns.pages().last_line(), None);
+
+    turns.deliver(person("## Cap the *retries*")).await;
+    settle().await;
+
+    assert_eq!(turns.pages().last_line().as_deref(), Some("Capped the retries at five."));
+
+    let quiet = b.program(Capabilities::default());
+    let asked =
+        Conversations::new(b.fake.world.clone(), "/data/other", Arc::new(Launches::default())).start(session(), quiet.launch(plan()).await.unwrap()).await;
+    asked.deliver(person("> Cap the *retries*\n\n")).await;
+    settle().await;
+    assert_eq!(asked.pages().last_line().as_deref(), Some("Cap the retries"));
+}
+
 // traces: D5 keep "it mints ids, owns turn and item lifecycle, orders and dedupes"
 #[tokio::test]
 async fn the_assembler_mints_ids_keeps_items_in_opening_order_and_drops_repeats() {

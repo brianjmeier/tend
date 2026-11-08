@@ -53,6 +53,9 @@ pub struct Session {
     pub subtitle: Option<String>,
     pub alive: bool,
     pub machine: String,
+    /// What its conversation said last, as one line of plain words.
+    #[serde(default)]
+    pub last_line: Option<String>,
     pub conversation: Option<ConversationSummary>,
 }
 

@@ -103,6 +103,8 @@ pub(crate) struct Sessions {
     /// The pages of each session read while no program runs for it, decoded once: the words it held
     /// stay in its folder, and go to it in order when it wakes (c3d832889).
     rested: Mutex<BTreeMap<SessionId, Pages>>,
+    /// The resting sessions whose pages the board has asked to read back once, for their last line.
+    read_back: Mutex<BTreeSet<SessionId>>,
     /// The sessions the person rested while a turn ran, which `Continue` then carries on.
     cut_off: Mutex<BTreeSet<SessionId>>,
     /// Held while a session's program launches, so words that wake it revive it once.
@@ -147,6 +149,7 @@ impl Sessions {
             records,
             live: Mutex::default(),
             rested: Mutex::default(),
+            read_back: Mutex::default(),
             cut_off: Mutex::default(),
             launching: tokio::sync::Mutex::default(),
             machines,
@@ -677,6 +680,7 @@ impl Sessions {
         }
         lock(&self.live).remove(id);
         lock(&self.rested).remove(id);
+        lock(&self.read_back).remove(id);
         lock(&self.cut_off).remove(id);
         self.publish();
     }
@@ -789,6 +793,22 @@ impl Sessions {
         .map_err(|error| Refusal { kind: RefusalKind::Unreachable, why: format!("the transcript could not be written: {error}") })
     }
 
+    /// Reads back, once each, the pages of the resting sessions in `unread` no daemon here read yet,
+    /// so the board shows their last line, then shows the board again.
+    fn read_back(&self, unread: Vec<SessionId>) {
+        let fresh: Vec<SessionId> = {
+            let mut asked = lock(&self.read_back);
+            unread.into_iter().filter(|id| asked.insert(id.clone())).collect()
+        };
+        let Some(sessions) = self.this.upgrade().filter(|_| !fresh.is_empty()) else { return };
+        tokio::spawn(async move {
+            for id in fresh {
+                let _read = sessions.pages(id.as_str()).await;
+            }
+            sessions.publish();
+        });
+    }
+
     /// Shows `rows`, the rows each linked machine draws for its own sessions, beside the ones here.
     pub(crate) fn show_far(&self, rows: Vec<crate::lookup::FarRow>) {
         *lock(&self.far) = rows;
@@ -801,27 +821,35 @@ impl Sessions {
     /// C2's garden board from D21; a garden with no session is not on it.
     pub(crate) fn publish(&self) {
         let waiting = lock(&self.waiting).clone();
-        let row = |view: &SessionView, program: ProgramName, status: Option<&str>| {
+        let row = |view: &SessionView, program: ProgramName, status: Option<&str>, last_line: Option<String>| {
             let memory = waiting.get(&view.id).map(|since| json!({ "since": since }));
             json!({
                 "id": view.id, "callsign": view.callsign, "displayName": view.display_name, "subtitle": null, "alive": status.is_some(),
-                "machine": self.machine.to_string(),
+                "machine": self.machine.to_string(), "lastLine": last_line,
                 "conversation": { "status": status.unwrap_or("idle"), "revision": 0, "epoch": 0, "program": program, "statusLine": null, "question": null, "waitingForMemory": memory },
             })
         };
         let live = lock(&self.live);
+        let rested = lock(&self.rested).clone();
         let roster = self.records.watch().borrow().clone();
         let mut gardens: BTreeMap<String, Vec<Value>> = BTreeMap::new();
         for (id, live) in live.iter() {
             let Some(view) = self.records.get(&SessionRef::from(id)) else { continue };
-            gardens.entry(view.garden.to_string()).or_default().push(row(&view, live.program.name(), Some(if live.working { "running" } else { "idle" })));
+            let status = if live.working { "running" } else { "idle" };
+            gardens.entry(view.garden.to_string()).or_default().push(row(&view, live.program.name(), Some(status), live.turns.pages().last_line()));
         }
+        let mut unread = Vec::new();
         let resting = roster.entries.iter().filter(|entry| entry.host == self.machine && !live.contains_key(&entry.id));
         for entry in resting {
             let Some(view) = self.records.get(&SessionRef::from(&entry.id)) else { continue };
-            gardens.entry(entry.garden.to_string()).or_default().push(row(&view, view.route.program.clone(), None));
+            let pages = rested.get(&entry.id);
+            if pages.is_none() {
+                unread.push(entry.id.clone());
+            }
+            gardens.entry(entry.garden.to_string()).or_default().push(row(&view, view.route.program.clone(), None, pages.and_then(Pages::last_line)));
         }
         drop(live);
+        self.read_back(unread);
         for (garden, far) in lock(&self.far).iter() {
             gardens.entry(garden.to_string()).or_default().push(far.clone());
         }
@@ -1417,6 +1445,30 @@ mod tests {
         let read = sessions.transcript(&SessionsTranscriptInput { id: id.to_string(), read: None, cursor: None, content_id: None, offset: None }).await;
         let rows = serde_json::to_value(read.unwrap()).unwrap()["items"].to_string();
         assert!(rows.contains("remember pineapple") && rows.contains("Pineapple."), "its rows no longer read: {rows}");
+    }
+
+    #[tokio::test]
+    async fn the_board_carries_each_sessions_last_line_running_resting_and_read_back_after_a_restart() {
+        let (sessions, program) = following().await;
+        let id = spawned(&sessions, on("builder", None)).await;
+        let last = || {
+            let board = sessions.board().borrow().rows.clone();
+            board[0]["sessions"].as_array().unwrap().iter().find(|session| session["id"] == id.as_str()).map(|session| session["lastLine"].clone())
+        };
+        assert_eq!(last(), Some(Value::Null), "a new agent has said nothing");
+
+        program.play(vec![Step::Say("Looking.\n\n- **Capped** retries at five.".to_owned())]);
+        sessions.prompt(said(&id, "cap the retries")).await.unwrap();
+        settled_words(&program).await;
+        assert_eq!(last(), Some(json!("Capped retries at five.")), "a running agent");
+
+        sessions.rest(SessionsRestInput { id: id.to_string() }).await.unwrap();
+        assert_eq!(last(), Some(json!("Capped retries at five.")), "a resting agent");
+
+        lock(&sessions.rested).clear();
+        sessions.publish();
+        settled_words(&program).await;
+        assert_eq!(last(), Some(json!("Capped retries at five.")), "a resting agent whose rows this daemon had not read");
     }
 
     #[tokio::test]

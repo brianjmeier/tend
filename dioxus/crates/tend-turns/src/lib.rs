@@ -17,7 +17,7 @@ use futures::channel::{mpsc, oneshot};
 use futures::stream::BoxStream;
 use futures::{FutureExt, StreamExt};
 use tend_programs::{BoxFuture, Hand, LaunchRefusal, Refusal, RefusalKind, Route, Running, SessionId, TurnEvent, TurnEvents, World};
-use tend_wire::r#gen::types::{ConversationItemRole, ConversationPart, ConversationTranscriptRow};
+use tend_wire::r#gen::types::{ConversationItemRole, ConversationPart, ConversationTranscriptRow, LetterContent, LetterSender};
 use tend_world::At;
 use tokio::sync::mpsc::{UnboundedSender, WeakUnboundedSender, unbounded_channel};
 
@@ -327,6 +327,43 @@ impl Pages {
         };
         TranscriptPage { rows: transcript.rows[from..to].to_vec(), older: from > 0, newer: to < total, draft: transcript.draft.clone() }
     }
+
+    /// What the conversation said last, as one line of plain words: the last line of its agent's
+    /// last answer, else of the person's last words.
+    pub fn last_line(&self) -> Option<String> {
+        let transcript = lock(&self.0);
+        let answered = transcript.rows.iter().rev().find(|row| row.item.role == ConversationItemRole::Agent && !text(row).trim().is_empty()).map(text);
+        let words = answered.or_else(|| transcript.rows.iter().rev().find_map(person_words))?;
+        words.lines().rev().map(plain).find(|line| !line.is_empty())
+    }
+}
+
+/// The person's own words on `row`, mail and notes aside.
+fn person_words(row: &Row) -> Option<String> {
+    if row.item.role != ConversationItemRole::User {
+        return None;
+    }
+    let Some(said) = &row.said else { return Some(text(row)) };
+    said.letters.iter().rev().find_map(|letter| match (&letter.from, &letter.mail, &letter.content) {
+        (LetterSender::User {}, None, LetterContent::Words { body }) => Some(body.clone()),
+        _ => None,
+    })
+}
+
+/// One markdown line as plain words: no heading, list, quote or emphasis marks, a link as its text.
+fn plain(line: &str) -> String {
+    let line = line.trim().trim_start_matches(['#', '-', '*', '+', '>', ' ']);
+    let mut plain = String::with_capacity(line.len());
+    let mut rest = line;
+    while let Some(open) = rest.find('[') {
+        let linked = rest[open..].find("](").zip(rest[open..].find(')')).filter(|(mid, close)| mid < close);
+        let Some((mid, close)) = linked else { break };
+        plain.push_str(&rest[..open]);
+        plain.push_str(&rest[open + 1..open + mid]);
+        rest = &rest[open + close + 1..];
+    }
+    plain.push_str(rest);
+    plain.replace(['*', '`'], "").trim().to_owned()
 }
 
 /// A handle on one conversation; every clone reaches the same task.

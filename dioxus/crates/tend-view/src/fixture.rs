@@ -43,6 +43,7 @@ fn agent(callsign: &str, scarf: &str, garden: Option<&str>, state: WorkState) ->
         worktree: true,
         gated: true,
         away: None,
+        last_line: None,
     }
 }
 

@@ -763,5 +763,17 @@ fn agent(session: SessionId, streamed: &Session, hosting: Option<SessionHosting>
     let machine = Some(streamed.machine.clone()).filter(|machine| machine != HERE);
     let runs = program.clone();
     let facts = streamed.subtitle.iter().cloned().chain(machine).chain(program).collect();
-    Some(Agent { session, callsign: streamed.callsign.clone(), scarf, garden, state, facts, runs, worktree, gated, away: None })
+    Some(Agent {
+        session,
+        callsign: streamed.callsign.clone(),
+        scarf,
+        garden,
+        state,
+        facts,
+        runs,
+        worktree,
+        gated,
+        away: None,
+        last_line: streamed.last_line.clone(),
+    })
 }

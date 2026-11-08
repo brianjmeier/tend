@@ -25,7 +25,8 @@ Brian ran the Rust app from `~/tend-rust` and listed what was wrong. Each row gi
 ## C. Garden
 
 8. **Agents under scarves.** The bare Tendy icons under a scarf mean "an agent wearing this scarf", but nothing says so. Lean: each agent is a row under its scarf with its name, its state, and its last line, and the row opens it. Follow `design/gardens.html`.
-   - [x] Done: each agent is a row under its scarf, face, callsign, state word and the last line its conversation says (read again when its state changes); the row opens it. Drawn first in `13-gardens#scarves`. The phone keeps the row under its scarf's face.
+   - [x] Done: each agent is a row under its scarf, face, callsign, state word and the last line its conversation says (read again when its state changes); the row opens it.
+   - [x] The last line comes from the daemon now: each session's row on the board carries `lastLine` (the last non-empty line of its agent's last answer, else of the person's last words, markdown stripped), and the garden's agent row reads it as a prop instead of reading the whole transcript. Drawn first in `13-gardens#scarves`. The phone keeps the row under its scarf's face.
 9. **No "New agent" popover.** "New agent" opens the composer straight away, as a draft in the garden. The scarf and the model are picked on the composer, like the TS new-agent drafts.
    - [x] Done: New agent opens a draft composer across Errands' Goal; scarf, machine (when linked) and model are selects in its foot, with Discard draft and Start. Its words are kept as typed, so a draft left (Esc, or leaving the board) rests and opens again with them; Start is held while one is starting. Drawn first in `13-gardens#goal`.
 
