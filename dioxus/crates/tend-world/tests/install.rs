@@ -174,3 +174,17 @@ fn a_build_with_no_update_feed_compiled_in_is_a_development_build_of_the_checkou
 
     assert_eq!(checkout.join("dioxus/crates/tend-world"), PathBuf::from(env!("CARGO_MANIFEST_DIR")));
 }
+
+#[test]
+fn a_name_an_install_keeps_outside_its_folder_is_its_own_and_the_same_on_every_launch() {
+    let home = Path::new(HOME);
+    let person = Install::for_home(home);
+    let checkout = Install::for_checkout(home, Path::new("/Users/someone/dev/tend"));
+    let (one, two) = (Install::under(Path::new("/tmp/one")), Install::under(Path::new("/tmp/two")));
+    let names: Vec<String> = [&person, &checkout, &one, &two].iter().map(|install| install.own_name("proxied-mcp")).collect();
+    for (at, name) in names.iter().enumerate() {
+        assert!(!names[at + 1..].contains(name), "two installs share {name}");
+        assert!(!name.contains("michiadas") && name.contains("proxied-mcp") && !name.contains(char::is_whitespace), "{name}");
+    }
+    assert_eq!(Install::for_home(home).own_name("proxied-mcp"), names[0], "the same install names it the same way again");
+}

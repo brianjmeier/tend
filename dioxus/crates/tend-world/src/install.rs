@@ -254,6 +254,12 @@ impl Install {
         }
     }
 
+    /// A name for what this install keeps outside its data folder, such as a keychain item's
+    /// service: its bundle, `what`, and a hash of its data folder, so two installs never share one.
+    pub fn own_name(&self, what: &str) -> String {
+        format!("{}.{what}.{:016x}", self.bundle_id.as_str(), fnv1a(self.data_dir.as_os_str().as_encoded_bytes()))
+    }
+
     /// The state document's folder, inside the data folder: the one the daemon's writer opens and
     /// the helper's rollback restores.
     pub fn state_dir(&self) -> PathBuf {
