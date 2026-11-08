@@ -115,6 +115,7 @@ fn spawn_input(station: &str, name: &str, prompt: Option<String>) -> types::Sess
         skills: None,
         model: None,
         thinking_level: None,
+        seat: None,
         account: None,
         keep_alive: true,
     };

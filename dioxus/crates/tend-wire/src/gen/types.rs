@@ -284,6 +284,17 @@ pub struct ProxiedServerInput {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+pub struct McpServerInput {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub command: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub args: Option<Vec<String>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct AgentsConfigureInput {
     #[serde(default, skip_serializing_if = "Option::is_none", with = "super::double")]
     pub default: Option<Option<AgentChoiceInput>>,
@@ -297,6 +308,8 @@ pub struct AgentsConfigureInput {
     pub permissions: Option<Option<AgentPermissionsInput>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub proxied: Option<std::collections::BTreeMap<String, Option<ProxiedServerInput>>>,
+    #[serde(rename = "mcpServers", default, skip_serializing_if = "Option::is_none", with = "super::double")]
+    pub mcp_servers: Option<Option<std::collections::BTreeMap<String, McpServerInput>>>,
     pub machine: String,
 }
 
@@ -334,6 +347,8 @@ pub struct AgentPolicyHost {
     pub release: Option<AgentRelease>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub permissions: Option<AgentPermissions>,
+    #[serde(rename = "mcpServers", default, skip_serializing_if = "Option::is_none")]
+    pub mcp_servers: Option<std::collections::BTreeMap<String, McpServer>>,
     pub stations: Vec<AgentStationRow>,
     pub accounts: Vec<AgentAccountRow>,
     pub proxied: Vec<ProxiedServerRow>,
@@ -449,6 +464,16 @@ pub struct AgentPermissions {
     pub warn_after: serde_json::Number,
     #[serde(rename = "stopAfter")]
     pub stop_after: serde_json::Number,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct McpServer {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub command: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub args: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -997,6 +1022,8 @@ pub struct BoardPatchAnswer {
     pub cards: Option<Vec<BoardCardReach>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pages: Option<Vec<BoardPatchAnswerPagesItem>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub overlaps: Option<Vec<BoardOverlap>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1018,6 +1045,19 @@ pub struct BoardCardReach {
 pub struct BoardPatchAnswerPagesItem {
     pub id: String,
     pub removed: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BoardOverlap {
+    pub id: String,
+    pub covers: Vec<BoardCover>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BoardCover {
+    pub id: String,
+    pub w: serde_json::Number,
+    pub h: serde_json::Number,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1131,6 +1171,8 @@ pub enum BoardShape {
         w: serde_json::Number,
         h: serde_json::Number,
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        place: Option<BoardPlace>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         text: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         anchor: Option<BoardElementAnchor>,
@@ -1153,6 +1195,8 @@ pub enum BoardShape {
         w: serde_json::Number,
         h: serde_json::Number,
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        place: Option<BoardPlace>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         text: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         anchor: Option<BoardElementAnchor>,
@@ -1174,6 +1218,8 @@ pub enum BoardShape {
         y: serde_json::Number,
         w: serde_json::Number,
         h: serde_json::Number,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        place: Option<BoardPlace>,
         source: BoardFileSource,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         range: Option<BoardFileRange>,
@@ -1199,6 +1245,8 @@ pub enum BoardShape {
         y: serde_json::Number,
         w: serde_json::Number,
         h: serde_json::Number,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        place: Option<BoardPlace>,
         html: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         anchor: Option<BoardElementAnchor>,
@@ -1246,6 +1294,8 @@ pub enum BoardShape {
         y: serde_json::Number,
         w: serde_json::Number,
         h: serde_json::Number,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        place: Option<BoardPlace>,
         source: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         anchor: Option<BoardElementAnchor>,
@@ -1286,6 +1336,8 @@ pub enum BoardShape {
         y: serde_json::Number,
         w: serde_json::Number,
         h: serde_json::Number,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        place: Option<BoardPlace>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         text: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1357,6 +1409,15 @@ pub enum BoardShapeHtmlColor {
     Ink,
     #[serde(rename = "muted")]
     Muted,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BoardPlace {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub below: Option<String>,
+    pub gap: serde_json::Number,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub right: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -3145,6 +3206,16 @@ pub struct SpawnFallbackFrom {
     pub window: String,
     #[serde(rename = "resetsAt")]
     pub resets_at: String,
+    pub skipped: Vec<SkippedRung>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SkippedRung {
+    pub program: String,
+    pub account: String,
+    pub model: Option<AgentModel>,
+    pub window: String,
+    pub until: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -3963,6 +4034,8 @@ pub struct SessionsSpawnInputConversation {
     pub thinking_level: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub account: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seat: Option<String>,
     #[serde(rename = "keepAlive")]
     pub keep_alive: bool,
 }
@@ -3984,6 +4057,8 @@ pub struct SessionsSpawnInputResting {
     pub thinking_level: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub account: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seat: Option<String>,
     #[serde(rename = "keepAlive")]
     pub keep_alive: bool,
 }

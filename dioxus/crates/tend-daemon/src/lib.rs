@@ -2280,6 +2280,7 @@ mod tests {
             skills: None,
             model: None,
             thinking_level: None,
+            seat: None,
             account: None,
             keep_alive: true,
         };
@@ -2365,6 +2366,7 @@ mod tests {
             skills: None,
             model: None,
             thinking_level: None,
+            seat: None,
             account: None,
             keep_alive: true,
         };
@@ -2646,6 +2648,7 @@ mod tests {
                 skills: None,
                 model: None,
                 thinking_level: None,
+                seat: None,
                 account: None,
                 keep_alive: true,
             };

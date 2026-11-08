@@ -286,6 +286,7 @@ impl Starts for Link {
                     skills: None,
                     model: model.map(|model| SessionsLandingInputModel { provider: None, model_id: model.model.clone() }),
                     thinking_level: None,
+                    seat: None,
                     account: None,
                     keep_alive: false,
                 }),

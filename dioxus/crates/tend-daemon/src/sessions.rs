@@ -250,6 +250,9 @@ impl Sessions {
 
     pub(crate) async fn spawn_in(&self, garden: GardenId, input: SessionsSpawnInput) -> Result<SpawnAnswer, Refusal> {
         let Some(conversation) = input.conversation else { return Err(invalid("this daemon spawns only conversations so far")) };
+        if conversation.seat.is_some() || input.resting.as_ref().is_some_and(|resting| resting.seat.is_some()) {
+            return Err(invalid("Seats are not in the Rust app yet"));
+        }
         let skills = conversation.skills.unwrap_or_default().into_iter().map(|(name, body)| Ok(Skill { name: SkillName::parse(name)?, body }));
         let skills = skills.collect::<Result<Vec<_>, IdError>>().map_err(|error| invalid(error.to_string()))?;
         let program = conversation.program.map(ProgramName::parse).transpose().map_err(|error| invalid(error.to_string()))?;
@@ -1188,6 +1191,21 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_spawn_naming_a_seat_is_refused_in_words_and_starts_nothing() {
+        let (sessions, claude) = spawning().await;
+        let seated = SessionsSpawnInput {
+            conversation: on("builder", None).conversation.map(|c| SessionsSpawnInputConversation { seat: Some("front".to_owned()), ..c }),
+            ..on("builder", None)
+        };
+
+        let refused = sessions.spawn(seated).await.expect_err("a seat was taken");
+
+        assert_eq!((refused.kind, refused.why.as_str()), (RefusalKind::Invalid, "Seats are not in the Rust app yet"));
+        assert!(claude.launches().is_empty());
+        assert!(sessions.records.watch().borrow().entries.is_empty(), "a refused seat left a session behind");
+    }
+
+    #[tokio::test]
     async fn a_session_naming_no_program_starts_on_the_route_homes_agents_setting_shows_until_home_names_another() {
         let fake = World::fake();
         let w = fake.world.clone();
@@ -1232,6 +1250,7 @@ mod tests {
             skills,
             model: None,
             thinking_level: None,
+            seat: None,
             account: None,
             keep_alive: true,
         };

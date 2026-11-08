@@ -64,6 +64,7 @@ fn spawn(name: &str) -> Value {
         skills: None,
         model: None,
         thinking_level: None,
+        seat: None,
         account: None,
         keep_alive: true,
     };
