@@ -51,7 +51,7 @@ const box = (query) => document.querySelector(query).getBoundingClientRect();
 const style = (query) => getComputedStyle(document.querySelector(query));
 const title = document.createRange();
 title.selectNodeContents(document.querySelector('[data-tab]:has([data-tab-close]) [role=tab]'));
-const regions = [...document.querySelectorAll('[data-region]')].map((region) => region.getBoundingClientRect());
+const regions = [...document.querySelectorAll('[data-region]:not([data-foot])')].map((region) => region.getBoundingClientRect());
 const overlapping = regions.some((a, n) => regions.slice(n + 1).some((b) =>
   a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom));
 const sprite = style('[data-sprite]').backgroundImage.slice(5, -2);

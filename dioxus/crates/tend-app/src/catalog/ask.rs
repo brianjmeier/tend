@@ -478,23 +478,25 @@ pub fn CodeAskCard(ask: AskView, on_answer: EventHandler<Answer>) -> Element {
                 span { "data-code-chip": "", "code" }
             }
             for (at, question) in ask.questions.iter().enumerate() {
-                p { "data-question-title": "", "{question.question}" }
-                if at == 0 && !ask.context.is_empty() {
-                    p { "data-context": "", "{ask.context}" }
-                }
-                div { "data-garden-actions": "",
-                    for (index, option) in question.options.iter().enumerate() {
-                        button {
-                            key: "{option.label}",
-                            r#type: "button",
-                            "data-btn": if index == 0 { "sm" } else { "sm-quiet" },
-                            disabled: ask.gone,
-                            onclick: {
-                                let (send, label) = (send.clone(), option.label.clone());
-                                move |_| send(label.clone())
-                            },
-                            Glyph { d: "M5 12l5 5 9-10" }
-                            "{option.label}"
+                div { key: "{at}", "data-question": "",
+                    p { "data-question-title": "", "{question.question}" }
+                    if at == 0 && !ask.context.is_empty() {
+                        p { "data-context": "", "{ask.context}" }
+                    }
+                    div { "data-garden-actions": "",
+                        for (index, option) in question.options.iter().enumerate() {
+                            button {
+                                key: "{option.label}",
+                                r#type: "button",
+                                "data-btn": if index == 0 { "sm" } else { "sm-quiet" },
+                                disabled: ask.gone,
+                                onclick: {
+                                    let (send, label) = (send.clone(), option.label.clone());
+                                    move |_| send(label.clone())
+                                },
+                                Glyph { d: "M5 12l5 5 9-10" }
+                                "{option.label}"
+                            }
                         }
                     }
                 }

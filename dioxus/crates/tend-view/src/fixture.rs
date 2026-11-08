@@ -215,7 +215,7 @@ impl Data {
                 Ask {
                     id: parsed("ask-9"),
                     from: Asker::Tendy(parsed("lander")),
-                    context: "The refund webhook's checks never finished at its last three heads.".to_owned(),
+                    context: "The refund webhook's checks never finished at its last three heads.\nIts builder rested since.".to_owned(),
                     questions: vec![Question {
                         question: "What should happen to the refund webhook?".to_owned(),
                         options: vec![option("Retry it", "The checks run once more", true), option("Give it back", "Its builder takes it again", false)],
