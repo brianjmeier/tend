@@ -33,9 +33,12 @@ pub struct WindowId(pub u32);
 pub struct Layout {
     pub windows: Vec<WindowLayout>,
     /// Where each board's seam between its drawn part and its chat was left, as the share before it;
-    /// a board not here stands on its template's own split.
+    /// a board not here stands on its template's own split. Agent boards share `agent_board`.
     #[serde(default)]
     pub boards: Vec<(Subject, f32)>,
+    /// The one split every agent board stands on once the person moved one (9l, "share one").
+    #[serde(default)]
+    pub agent_board: Option<f32>,
     /// The floating Tendy's chat as the person last sized it in each window, in points; a window not
     /// here shows it at its own size.
     #[serde(default)]
@@ -227,6 +230,7 @@ impl Default for Layout {
         Layout {
             windows: vec![WindowLayout { id: WindowId(0), tabs: vec![Tab::of(BoardPath::home())], active: 0 }],
             boards: Vec::new(),
+            agent_board: None,
             tendy_chats: Vec::new(),
         }
     }
@@ -433,11 +437,18 @@ impl Layout {
 
     /// The share before the seam between `board`'s drawn part and its chat, where it was left.
     pub fn board_share(&self, board: &Subject) -> Option<f32> {
-        self.boards.iter().find(|(kept, _)| kept == board).map(|(_, share)| *share)
+        match board {
+            Subject::Agent(_) => self.agent_board,
+            _ => self.boards.iter().find(|(kept, _)| kept == board).map(|(_, share)| *share),
+        }
     }
 
     pub fn set_board_share(&mut self, board: Subject, share: f32) {
         self.even_board(&board);
+        if let Subject::Agent(_) = board {
+            self.agent_board = Some(share);
+            return;
+        }
         self.boards.push((board, share));
         let over = self.boards.len().saturating_sub(KEPT_BOARDS);
         self.boards.drain(..over);
@@ -445,7 +456,10 @@ impl Layout {
 
     /// Puts `board`'s seam back on its template's own split.
     pub fn even_board(&mut self, board: &Subject) {
-        self.boards.retain(|(kept, _)| kept != board);
+        match board {
+            Subject::Agent(_) => self.agent_board = None,
+            _ => self.boards.retain(|(kept, _)| kept != board),
+        }
     }
 
     /// Moves `what` to `to`. A piece dropped into itself, or naming nothing, stays where it was.

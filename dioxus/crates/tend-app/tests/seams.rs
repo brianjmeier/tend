@@ -94,20 +94,22 @@ fn a_resized_split_comes_back_after_a_relaunch() {
     assert_eq!(restored.board_share(&Subject::Agent(wren())), Some(0.75));
 }
 
+// 9l (Brian, 2026-11-05): every agent board shares one board/chat split ("share one").
 #[test]
-fn each_board_keeps_its_own_share_and_evening_it_forgets_it() {
+fn every_agent_board_shares_one_split_other_boards_keep_their_own_and_evening_forgets_it() {
     let mut layout = Layout::default();
     let other: SessionId = "s-quiet-heron".parse().unwrap();
 
     layout.set_board_share(Subject::Agent(wren()), 0.75);
+    layout.set_board_share(Subject::Home, 0.4);
     layout.set_board_share(Subject::Agent(other.clone()), 0.3);
-    layout.set_board_share(Subject::Agent(wren()), 0.8);
 
-    assert_eq!(layout.board_share(&Subject::Agent(wren())), Some(0.8));
+    assert_eq!(layout.board_share(&Subject::Agent(wren())), Some(0.3), "one agent's split is every agent's");
     assert_eq!(layout.board_share(&Subject::Agent(other.clone())), Some(0.3));
+    assert_eq!(layout.board_share(&Subject::Home), Some(0.4));
     layout.even_board(&Subject::Agent(wren()));
-    assert_eq!(layout.board_share(&Subject::Agent(wren())), None, "the template's own split again");
-    assert_eq!(layout.board_share(&Subject::Agent(other)), Some(0.3));
+    assert_eq!(layout.board_share(&Subject::Agent(other)), None, "every agent board on the template's own split again");
+    assert_eq!(layout.board_share(&Subject::Home), Some(0.4));
 }
 
 fn drawn(layout: Layout) -> El {
