@@ -49,7 +49,7 @@ impl Pi {
         let cleared = self.world.files.remove(&plan.folder).await;
         cleared.map_err(|error| LaunchRefusal::Missing(format!("the conversation's folder {} could not be cleared: {error}", plan.folder.display())))?;
         let folder = launch::folder(plan);
-        let extension = self.write(folder.join("tend.ts"), launch::add_on(&plan.mcp, hook)).await?;
+        let extension = self.write(folder.join("tend.ts"), launch::add_on(&plan.mcp, hook, &plan.declared)).await?;
         let mut skills = Vec::new();
         for Skill { name, body } in &plan.skills {
             let skill = folder.join("skills").join(name.as_str());

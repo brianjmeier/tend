@@ -26,6 +26,7 @@ fn helper_hook(command: &str, args: &[&str]) -> Hook {
 
 fn plan() -> LaunchPlan {
     LaunchPlan {
+        declared: Default::default(),
         cwd: PathBuf::from("/work"),
         folder: PathBuf::from("/conversation"),
         guidance: Guidance::tend(),
@@ -98,7 +99,7 @@ struct Drove {
 fn drive(hook: &Hook, tool: &str, input: Value) -> Drove {
     let folder = tempfile::tempdir().unwrap();
     let add_on = folder.path().join("tend.ts");
-    std::fs::write(&add_on, launch::add_on(&plan().mcp, hook)).unwrap();
+    std::fs::write(&add_on, launch::add_on(&plan().mcp, hook, &plan().declared)).unwrap();
     let driver = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/drive-add-on.ts");
     let ran = Command::new("bun")
         .arg(driver)
@@ -150,7 +151,7 @@ fn the_add_on_lets_a_command_run_when_the_gate_allows_it_asking_with_the_door_pi
 // program these tests cannot run. The pin is the wait Pi's handler is given and what ends it.
 #[test]
 fn the_add_on_blocks_on_its_own_timer_after_the_helpers_own_patience() {
-    let source = launch::add_on(&plan().mcp, plan().hook.as_ref().unwrap());
+    let source = launch::add_on(&plan().mcp, plan().hook.as_ref().unwrap(), &plan().declared);
     const { assert!(PATIENCE_MS > 140_000, "the helper must give up first and say why") };
     assert!(source.contains(&format!("const PATIENCE_MS = {PATIENCE_MS}")));
     let timer = &source[source.find("setTimeout").unwrap()..];
@@ -177,7 +178,7 @@ fn tends_tools_reach_pi_only_as_the_helpers_stdio_server_whose_credential_is_nev
     assert_eq!((tend["command"].clone(), tend["args"].clone()), (json!("/Applications/Tend.app/helper"), json!(["mcp"])));
     assert_eq!(tend["exposure"], "direct", "the model sees Tend's tools as tools, not behind codemode");
     assert_eq!(tend["env"]["TEND_SESSION_TOKEN"], SECRET, "read from Pi's own environment");
-    let source = launch::add_on(&plan().mcp, plan().hook.as_ref().unwrap());
+    let source = launch::add_on(&plan().mcp, plan().hook.as_ref().unwrap(), &plan().declared);
     assert!(!source.contains(SECRET), "the add-on is a file on disk");
     let args = launch::args(&plan(), &prepared());
     assert!(!args.iter().any(|arg| arg.contains(SECRET)), "ps shows arguments to every user");
@@ -458,4 +459,25 @@ async fn an_image_goes_in_the_prompts_images_field() {
 
     assert_eq!(delivered, Ok(()));
     assert_eq!(command["images"], json!([{ "type": "image", "data": "AQID", "mimeType": "image/png" }]));
+}
+
+/// The servers a machine declares: one remote, one stdio.
+fn declared() -> BTreeMap<String, tend_programs::Declared> {
+    BTreeMap::from([
+        ("caras".to_owned(), tend_programs::Declared::Remote { url: "https://mcp.caras.app/mcp".to_owned() }),
+        ("notes".to_owned(), tend_programs::Declared::Stdio { command: "notes-mcp".to_owned(), args: vec!["--stdio".to_owned()] }),
+    ])
+}
+
+#[test]
+fn a_machines_declared_servers_are_registered_with_pi_beside_tends_own() {
+    let folder = tempfile::tempdir().unwrap();
+    let add_on = folder.path().join("tend.ts");
+    std::fs::write(&add_on, launch::add_on(&plan().mcp, plan().hook.as_ref().unwrap(), &declared())).unwrap();
+    let driver = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/drive-add-on.ts");
+    let ran = Command::new("bun").arg(driver).arg(&add_on).arg("read").arg("{}").current_dir(folder.path()).output().expect("bun is not on PATH");
+    let said: Value = serde_json::from_slice(&ran.stdout).unwrap();
+    assert_eq!(said["servers"]["caras"], json!({ "url": "https://mcp.caras.app/mcp" }));
+    assert_eq!(said["servers"]["notes"], json!({ "command": "notes-mcp", "args": ["--stdio"] }));
+    assert!(said["servers"]["tend"].is_object());
 }

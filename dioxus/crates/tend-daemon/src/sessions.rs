@@ -21,6 +21,7 @@ use tend_programs::{
 use tend_sdk::{Answer, Brief, CallKind, Caller, CheckId, Gated, GatedCall, Said, SessionLookup, SessionRef, Told, ToolId, Words};
 use tend_serve::{Snapshot, Speakers, mcp_name, same_credential};
 use tend_sessions::{EndReason, Ended, Refused, SessionView, SpawnSpec, Spawned};
+use tend_settings::Settings;
 use tend_turns::{AttachedFile, Conversations, Cursor, Delivered, Delivery, Launcher, Pages, Turns, When};
 use tend_wire::r#gen::types::{
     ConversationPromptAnswer, ConversationPromptTurn, ConversationRecallAnswer, ConversationWithdrawn, Empty, SessionAwaitAnswer, SessionAwaitState,
@@ -120,9 +121,12 @@ pub(crate) struct Sessions {
     /// The rows each linked machine draws for its own sessions, shown beside the ones here.
     far: Mutex<Vec<crate::lookup::FarRow>>,
     board: watch::Sender<Snapshot>,
+    /// Home's settings, which name the MCP servers every launch takes beside Tend's own.
+    settings: Arc<Settings>,
 }
 
 impl Sessions {
+    #[expect(clippy::too_many_arguments, reason = "each is an owner the composition root already holds")]
     pub(crate) fn new(
         w: World,
         install: &Install,
@@ -131,6 +135,7 @@ impl Sessions {
         records: Arc<tend_sessions::Sessions>,
         board: watch::Sender<Snapshot>,
         machines: Arc<Machines>,
+        settings: Arc<Settings>,
     ) -> Arc<Sessions> {
         let events = conversations.subscribe();
         let sessions = Arc::new_cyclic(|this| Sessions {
@@ -157,6 +162,7 @@ impl Sessions {
             waiting: Mutex::default(),
             far: Mutex::default(),
             board,
+            settings,
         });
         tokio::spawn(follow(Arc::downgrade(&sessions), events));
         if let Some(shares) = &sessions.shares {
@@ -658,7 +664,17 @@ impl Sessions {
         });
         let mut guidance = Guidance::tend();
         guidance.items.extend(self.home_tendy.as_ref().filter(|_| self.tends_home(view)).map(|home| home.brief.text.clone()));
-        LaunchPlan { cwd, folder: view.launch.clone(), guidance, skills: view.skills.clone(), route, mcp, hook, resume: None }
+        LaunchPlan {
+            declared: crate::declared::declared(&self.settings, &self.garden),
+            cwd,
+            folder: view.launch.clone(),
+            guidance,
+            skills: view.skills.clone(),
+            route,
+            mcp,
+            hook,
+            resume: None,
+        }
     }
 
     /// The running session `s`'s program relaunched on `to`, in the folder it works in, with its
@@ -1117,7 +1133,7 @@ mod tests {
         let opened = opened(w, install, own_sign_ins(parts), parts.programs.clone()).await.unwrap();
         let (conversations, records, switcher) = records_on(w, install, opened, parts, state, settings);
         let machines = Arc::new(Machines::new(w.clone(), install.clone(), watch::channel(BTreeMap::new()).0));
-        let sessions = Sessions::new(w.clone(), install, parts, conversations, Arc::new(records), empty_board(w), machines);
+        let sessions = Sessions::new(w.clone(), install, parts, conversations, Arc::new(records), empty_board(w), machines, settings.clone());
         switcher.serve(&sessions);
         sessions
     }
@@ -1445,6 +1461,21 @@ mod tests {
         let read = sessions.transcript(&SessionsTranscriptInput { id: id.to_string(), read: None, cursor: None, content_id: None, offset: None }).await;
         let rows = serde_json::to_value(read.unwrap()).unwrap()["items"].to_string();
         assert!(rows.contains("remember pineapple") && rows.contains("Pineapple."), "its rows no longer read: {rows}");
+    }
+
+    #[tokio::test]
+    async fn every_launch_takes_the_mcp_servers_home_declares_beside_tends_own() {
+        let (sessions, program, _fake, settings) = spawning_with(Capabilities::default()).await;
+        let servers = json!({ "caras": { "url": "https://mcp.caras.app/mcp" }, "notes": { "command": "notes-mcp", "args": ["--stdio"] } });
+        let written = settings.write(tend_settings::Scope::Home, &crate::declared::MCP_SERVERS, &[], servers).await;
+        assert!(matches!(written, Answer::Done(_)), "{written:?}");
+
+        spawned(&sessions, on("builder", None)).await;
+
+        let launched = program.launches();
+        let declared = &launched[0].declared;
+        assert_eq!(declared["caras"], tend_programs::Declared::Remote { url: "https://mcp.caras.app/mcp".to_owned() });
+        assert_eq!(declared["notes"], tend_programs::Declared::Stdio { command: "notes-mcp".to_owned(), args: vec!["--stdio".to_owned()] });
     }
 
     #[tokio::test]

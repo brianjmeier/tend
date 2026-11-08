@@ -28,6 +28,7 @@ fn helper_hook(command: &str, args: &[&str]) -> Hook {
 
 fn plan() -> LaunchPlan {
     LaunchPlan {
+        declared: Default::default(),
         cwd: PathBuf::from("/work"),
         folder: PathBuf::from("/conversation"),
         guidance: Guidance::tend(),
@@ -419,4 +420,23 @@ async fn each_launch_draws_tends_server_name_and_the_plugin_skips_only_that_serv
 
 fn tool_call(title: &str) -> String {
     json!({ "jsonrpc": "2.0", "method": "session/update", "params": { "update": { "sessionUpdate": "tool_call", "toolCallId": "call-1", "title": title, "rawInput": {} } } }).to_string()
+}
+
+/// The servers a machine declares: one remote, one stdio.
+fn declared() -> BTreeMap<String, tend_programs::Declared> {
+    BTreeMap::from([
+        ("caras".to_owned(), tend_programs::Declared::Remote { url: "https://mcp.caras.app/mcp".to_owned() }),
+        ("notes".to_owned(), tend_programs::Declared::Stdio { command: "notes-mcp".to_owned(), args: vec!["--stdio".to_owned()] }),
+    ])
+}
+
+#[test]
+fn a_machines_declared_servers_reach_opencodes_layered_config_and_the_persons_own_server_of_a_name_stands() {
+    let plan = LaunchPlan { declared: declared(), ..plan() };
+    let theirs = serde_json::json!({ "mcp": { "notes": { "type": "local", "command": ["their-notes"] } } }).to_string();
+    let config = launch::config(&plan, &written(), Some(&theirs)).unwrap();
+    assert_eq!(config["mcp"]["caras"], json!({ "type": "remote", "url": "https://mcp.caras.app/mcp" }));
+    assert_eq!(config["mcp"]["notes"], json!({ "type": "local", "command": ["their-notes"] }));
+    let config = launch::config(&plan, &written(), None).unwrap();
+    assert_eq!(config["mcp"]["notes"], json!({ "type": "local", "command": ["notes-mcp", "--stdio"] }));
 }

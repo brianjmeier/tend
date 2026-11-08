@@ -6,7 +6,7 @@ use std::fmt::Write;
 use std::path::{Component, PathBuf};
 
 use serde_json::{Value, json};
-use tend_programs::{Credential, Hook, LaunchPlan, LaunchRefusal, McpServer};
+use tend_programs::{Credential, Declared, Hook, LaunchPlan, LaunchRefusal, McpServer};
 use tend_world::Random;
 
 use crate::translate::{GATE_SAYS, SERVER_PREFIX, TOKEN_BYTES};
@@ -103,6 +103,21 @@ pub(crate) fn config(plan: &LaunchPlan, written: &Written, theirs: Option<&str>)
     }
     if let Some(model) = &plan.route.model {
         config["model"] = json!(model.as_str());
+    }
+    if !plan.declared.is_empty() {
+        let mut mcp: serde_json::Map<String, Value> = plan
+            .declared
+            .iter()
+            .map(|(name, reach)| {
+                let config = match reach {
+                    Declared::Remote { url } => json!({ "type": "remote", "url": url }),
+                    Declared::Stdio { command, args } => json!({ "type": "local", "command": std::iter::once(command).chain(args).collect::<Vec<_>>() }),
+                };
+                (name.clone(), config)
+            })
+            .collect();
+        mcp.extend(config["mcp"].as_object().cloned().unwrap_or_default());
+        config["mcp"] = Value::Object(mcp);
     }
     Ok(config)
 }

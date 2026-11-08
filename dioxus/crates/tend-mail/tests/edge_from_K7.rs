@@ -86,6 +86,7 @@ impl Home {
         let name = ProgramName::parse("fake").unwrap();
         let program = Arc::new(FakeProgram::new(name.clone(), Capabilities::default(), self.fw.world.clone()));
         let plan = LaunchPlan {
+            declared: Default::default(),
             cwd: PathBuf::from("/work"),
             folder: Path::new(ROOT).join(session),
             guidance: Guidance::tend(),

@@ -22,6 +22,7 @@ fn credential() -> BTreeMap<String, String> {
 
 fn plan() -> LaunchPlan {
     LaunchPlan {
+        declared: Default::default(),
         cwd: PathBuf::from("/work"),
         folder: PathBuf::from("/conversation"),
         guidance: Guidance::tend(),
@@ -580,4 +581,22 @@ fn a_turn_that_ends_on_the_usage_limit_carries_codexs_message_as_its_reason() {
     let window = tend_programs::WindowName::parse("usage").unwrap();
     let spent = tend_programs::ModelRefusal::Spent { window, resets: None, reason: Some("You've hit your usage limit".to_owned()) };
     assert_eq!(events, vec![ProgramEvent::ModelRefused(spent), ProgramEvent::TurnEnded]);
+}
+
+/// The servers a machine declares: one remote, one stdio.
+fn declared() -> BTreeMap<String, tend_programs::Declared> {
+    BTreeMap::from([
+        ("caras".to_owned(), tend_programs::Declared::Remote { url: "https://mcp.caras.app/mcp".to_owned() }),
+        ("notes".to_owned(), tend_programs::Declared::Stdio { command: "notes-mcp".to_owned(), args: vec!["--stdio".to_owned()] }),
+    ])
+}
+
+#[test]
+fn a_machines_declared_servers_reach_codex_as_overrides_beside_tends_own() {
+    let args = launch::args(&LaunchPlan { declared: declared(), ..plan() });
+    assert_eq!(set(&args, "mcp_servers.caras.url"), "\"https://mcp.caras.app/mcp\"");
+    assert_eq!(set(&args, "mcp_servers.notes.command"), "\"notes-mcp\"");
+    assert_eq!(set(&args, "mcp_servers.notes.args"), "[\"--stdio\"]");
+    assert_eq!(set(&args, "mcp_servers.tend.command"), format!("\"{HELPER}\""));
+    assert_eq!(launch::args(&plan()), launch::args(&LaunchPlan { declared: BTreeMap::new(), ..plan() }), "with none declared a launch is as it was");
 }

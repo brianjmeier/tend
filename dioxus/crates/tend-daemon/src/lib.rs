@@ -27,6 +27,7 @@ mod accounts;
 mod asks;
 mod catalog;
 mod cuts;
+mod declared;
 mod disk;
 mod far;
 mod launch_path;
@@ -95,7 +96,7 @@ use tend_wire::r#gen::types::{
     MemoryMachinesAnswer, MemoryMachinesAnswerHostsItem, PermissionsJudgeInput, ProgramJudgment, ProgramJudgmentVerdict, SessionsRevealInput, SpawnAnswer,
     StationsConfigureInput,
 };
-use tend_wire::r#gen::{accounts as account_wire, devices, files, gateway, logs, memory, permissions, sessions as wire, stations};
+use tend_wire::r#gen::{accounts as account_wire, agents as agents_wire, devices, files, gateway, logs, memory, permissions, sessions as wire, stations};
 use tend_wire::next::{
     self as next, Answered, AsksUndo, Condition, Fill, GardenId, HoldLine, Holdings, Refusal, RefusalKind, ScarfId, SessionsHoldings, TendyId, Waits, WorkState,
 };
@@ -792,7 +793,7 @@ async fn composed(w: &World, install: &Install, prepared: Prepared, writer: Arc<
         let words = format!("the last daemon stopped while {cut_off} session(s) worked; each is revived and told to continue");
         diagnostics.log(LogEntry { kind: LogKind::CutOff, reason: "boot", subject: "sessions".to_owned(), words });
     }
-    let sessions = Sessions::new(w.clone(), install, &parts, conversations.clone(), records.clone(), board, linking.machines.clone());
+    let sessions = Sessions::new(w.clone(), install, &parts, conversations.clone(), records.clone(), board, linking.machines.clone(), settings.clone());
     switcher.serve(&sessions);
     let templates = Arc::new(Templates::new(writer.clone()));
     let boards = boards_on(&writer, &records, &templates, &book);
@@ -1057,6 +1058,10 @@ fn server(app: &str, served: &Served) -> Server {
         c.home_changed(&owner, configured.is_ok())?;
         configured
     });
+    served.handle::<agents_wire::Configure, _, _>(
+        &mut server,
+        |c, input| async move { declared::configure(&c.settings, &c.garden, c.here.as_str(), input).await },
+    );
     served.handle::<next::SettingsWrite, _, _>(&mut server, |c, input| async move {
         if let Some((machine, link)) = far_garden(&c, &input.garden)? {
             return lookup::forward::<next::SettingsWrite>(&link, &Hand::Person, machine.as_str(), input).await;
@@ -1065,6 +1070,9 @@ fn server(app: &str, served: &Served) -> Server {
         let at = if in_home { Scope::Home } else { Scope::Garden(input.garden.clone()) };
         gardens_of(&c)?.picks(&input.garden)?;
         catalog::alone(gardens_of(&c)?, &c.settings, &input.garden, &input.id, &input.value)?;
+        if in_home {
+            declared::apart(&c.settings, &c.garden, &input.id, &input.value)?;
+        }
         let written = reads::done(c.settings.write(at, &input.id, &input.path, input.value).await);
         if in_home {
             c.home_changed(input.id.as_str().split('.').next().unwrap_or_default(), written.is_ok())?;
@@ -2586,7 +2594,8 @@ mod tests {
             let (conversations, records, switcher) = records_on(&w, &install, opened, &parts, state.clone(), &settings);
             let records = Arc::new(records);
             let machines = Arc::new(Machines::new(w.clone(), install.clone(), watch::channel(BTreeMap::new()).0));
-            let sessions = Sessions::new(w.clone(), &install, &parts, conversations.clone(), records.clone(), empty_board(&w), machines.clone());
+            let sessions =
+                Sessions::new(w.clone(), &install, &parts, conversations.clone(), records.clone(), empty_board(&w), machines.clone(), settings.clone());
             switcher.serve(&sessions);
             let links: tend_link::Links = watch::channel(BTreeMap::new()).1;
             let mail = Arc::new(Mail::new(records.clone(), conversations.clone(), links.clone(), state.clone(), w.clone()));

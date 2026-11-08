@@ -47,6 +47,7 @@ fn route(program: &str) -> Route {
 
 fn plan() -> LaunchPlan {
     LaunchPlan {
+        declared: Default::default(),
         cwd: "/work".into(),
         folder: "/tend/conversations/session".into(),
         guidance: Guidance::tend(),

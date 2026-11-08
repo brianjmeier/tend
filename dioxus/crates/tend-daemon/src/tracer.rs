@@ -106,6 +106,7 @@ pub fn parts(build: &str, machine: MachineId, programs: Vec<Arc<dyn Program>>, h
     toolsets.push(crate::sweeping()?);
     toolsets.push(tend_runtime::automations::toolset());
     toolsets.push(crate::standing::appearance());
+    toolsets.push(crate::declared::toolset());
     toolsets.push(catalog::gate_settings());
     toolsets.push(catalog::new_garden_settings());
     Ok(Parts {

@@ -68,6 +68,7 @@ fn all_recorded() -> Vec<Recording> {
 fn plan() -> LaunchPlan {
     let helper = PathBuf::from("/app/tend-helper");
     LaunchPlan {
+        declared: Default::default(),
         cwd: PathBuf::from("/work"),
         folder: PathBuf::from("/data/conversations/c1"),
         guidance: Guidance::tend(),

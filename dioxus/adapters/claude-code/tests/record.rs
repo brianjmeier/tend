@@ -47,6 +47,7 @@ fn hook(script: &str) -> Hook {
 
 fn plan(root: &Path, gate: &str, resume: Option<Resume>, mcp: McpServer) -> LaunchPlan {
     LaunchPlan {
+        declared: Default::default(),
         cwd: root.join("work"),
         folder: root.join("conversation"),
         guidance: Guidance::tend(),

@@ -193,6 +193,7 @@ fn program(fw: &FakeWorld) -> Arc<FakeProgram> {
 
 fn plan() -> LaunchPlan {
     LaunchPlan {
+        declared: Default::default(),
         cwd: PathBuf::from("/work"),
         folder: PathBuf::from("/data/conversations/session"),
         guidance: Guidance::tend(),

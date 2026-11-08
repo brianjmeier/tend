@@ -42,6 +42,7 @@ fn helper() -> McpServer {
 
 fn plan() -> LaunchPlan {
     LaunchPlan {
+        declared: Default::default(),
         cwd: PathBuf::from("/work/session"),
         folder: PathBuf::from("/tend/conversations/session"),
         guidance: Guidance::tend(),

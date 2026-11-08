@@ -50,6 +50,7 @@ fn skill() -> Skill {
 /// A plan whose working folder and conversation's folder are side by side in `root`.
 fn plan(p: &dyn Program, route: Route, root: &Path) -> LaunchPlan {
     LaunchPlan {
+        declared: Default::default(),
         cwd: root.join("work"),
         folder: root.join("conversation"),
         guidance: Guidance::tend(),

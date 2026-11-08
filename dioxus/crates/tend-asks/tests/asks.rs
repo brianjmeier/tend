@@ -67,6 +67,7 @@ impl Launcher for NoSwitch {
 fn plan() -> LaunchPlan {
     let route = Route { program: ProgramName::parse("claude-code").unwrap(), credential: Credential::Own, model: None, effort: None };
     LaunchPlan {
+        declared: Default::default(),
         cwd: "/work".into(),
         folder: "/tend/conversations/session".into(),
         guidance: Guidance::tend(),

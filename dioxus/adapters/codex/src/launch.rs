@@ -5,7 +5,7 @@ use std::path::{Component, PathBuf};
 
 use serde_json::{Value, json};
 use tend_programs::home::{HomeKind, Shared, SignIn};
-use tend_programs::{Credential, LaunchPlan, LaunchRefusal, Resume};
+use tend_programs::{Credential, Declared, LaunchPlan, LaunchRefusal, Resume};
 
 use crate::translate::SERVER;
 
@@ -69,6 +69,13 @@ pub(crate) fn args(plan: &LaunchPlan) -> Vec<String> {
     let key = format!("mcp_servers.{SERVER}");
     let keys: Vec<&String> = plan.mcp.env.keys().collect();
     let mut args = vec!["app-server".to_owned()];
+    for (name, reach) in &plan.declared {
+        let fields = match reach {
+            Declared::Remote { url } => vec![("url", json!(url))],
+            Declared::Stdio { command, args } => vec![("command", json!(command)), ("args", json!(args))],
+        };
+        args.extend(fields.into_iter().flat_map(|(field, value)| ["-c".to_owned(), format!("mcp_servers.{name}.{field}={value}")]));
+    }
     for (field, value) in [("command", json!(plan.mcp.command)), ("args", json!(plan.mcp.args)), ("env_vars", json!(keys))] {
         args.extend(["-c".to_owned(), format!("{key}.{field}={value}")]);
     }

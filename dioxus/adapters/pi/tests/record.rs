@@ -114,6 +114,7 @@ fn env() -> BTreeMap<String, String> {
 
 fn plan(root: &Path, gate: &str, resume: Option<Resume>) -> LaunchPlan {
     LaunchPlan {
+        declared: Default::default(),
         cwd: root.join("work"),
         folder: root.join("conversation"),
         guidance: Guidance::tend(),

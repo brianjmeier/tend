@@ -2,11 +2,12 @@
 //! absolute path, which names the helper as Pi's MCP server and holds every other tool call on the
 //! helper's hook.
 
+use std::collections::BTreeMap;
 use std::path::{Component, PathBuf};
 
-use serde_json::json;
+use serde_json::{Value, json};
 use tend_programs::home::{HomeKind, Shared};
-use tend_programs::{Credential, Hook, LaunchPlan, LaunchRefusal, McpServer};
+use tend_programs::{Credential, Declared, Hook, LaunchPlan, LaunchRefusal, McpServer};
 
 use crate::translate::{GATE_SAYS, SERVER, TOOL_PREFIX};
 
@@ -107,6 +108,7 @@ const ADD_ON: &str = r#"// Tend's add-on for this Pi, written by Tend for one la
 import { spawn } from "node:child_process"
 
 const MCP = __MCP__
+const DECLARED = __DECLARED__
 const HOOK = __HOOK__
 const SERVER = __SERVER__
 const OWN_TOOLS = __OWN_TOOLS__
@@ -115,6 +117,7 @@ const PATIENCE_MS = __PATIENCE_MS__
 
 export default function (pi: any) {
   const env = Object.fromEntries(MCP.env.map((key: string) => [key, process.env[key] ?? ""]))
+  for (const [name, server] of Object.entries(DECLARED)) pi.registerMcpServer(name, server)
   pi.registerMcpServer(SERVER, { command: MCP.command, args: MCP.args, env, exposure: "direct" })
   pi.on("tool_call", async (event: any, ctx: any) => {
     if (String(event.toolName).startsWith(OWN_TOOLS)) return undefined
@@ -162,12 +165,21 @@ function deniedIn(said: string): string | undefined {
 
 /// The add-on's source for this helper. It names the MCP environment's keys and reads their values
 /// from Pi's own environment, so no secret is written to a file.
-pub(crate) fn add_on(mcp: &McpServer, hook: &Hook) -> String {
+/// A declared server as Pi's `registerMcpServer` takes it.
+fn pi_server(reach: &Declared) -> Value {
+    match reach {
+        Declared::Remote { url } => json!({ "url": url }),
+        Declared::Stdio { command, args } => json!({ "command": command, "args": args }),
+    }
+}
+
+pub(crate) fn add_on(mcp: &McpServer, hook: &Hook, declared: &BTreeMap<String, Declared>) -> String {
     let mut hook_args = hook.args.clone();
     hook_args.push(DOOR.to_owned());
     let keys: Vec<&String> = mcp.env.keys().collect();
     [
         ("__MCP__", json!({ "command": mcp.command, "args": mcp.args, "env": keys })),
+        ("__DECLARED__", Value::Object(declared.iter().map(|(name, reach)| (name.clone(), pi_server(reach))).collect())),
         ("__HOOK__", json!({ "command": hook.command, "args": hook_args })),
         ("__SERVER__", json!(SERVER)),
         ("__OWN_TOOLS__", json!(TOOL_PREFIX)),

@@ -111,6 +111,16 @@ pub struct LaunchPlan {
     pub mcp: McpServer,
     pub hook: Option<Hook>,
     pub resume: Option<Resume>,
+    /// The MCP servers this machine declares, by name, which the program launches beside Tend's own.
+    pub declared: BTreeMap<String, Declared>,
+}
+
+/// An MCP server a machine declares (R-471): every program launches with it beside Tend's own and
+/// signs in to it itself; Tend holds no token for it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Declared {
+    Remote { url: String },
+    Stdio { command: String, args: Vec<String> },
 }
 
 /// What a conversation runs on: a program, the credential its limits count against, and the model

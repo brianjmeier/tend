@@ -14,6 +14,7 @@ const HELPER: &str = "/opt/tend/helper";
 
 fn plan() -> LaunchPlan {
     LaunchPlan {
+        declared: Default::default(),
         cwd: PathBuf::from("/work/hours"),
         folder: PathBuf::from("/tend/conversations/hours"),
         guidance: Guidance::tend(),

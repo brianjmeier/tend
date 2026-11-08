@@ -21,6 +21,7 @@ fn credential() -> BTreeMap<String, String> {
 
 fn plan() -> LaunchPlan {
     LaunchPlan {
+        declared: Default::default(),
         cwd: PathBuf::from("/work"),
         folder: PathBuf::from("/conversation"),
         guidance: Guidance::tend(),
@@ -406,4 +407,21 @@ fn a_rate_limit_error_spends_the_usage_window_with_the_providers_first_clause_as
     let usage = tend_programs::WindowName::parse("usage").unwrap();
     let spent = tend_programs::ModelRefusal::Spent { window: usage, resets: None, reason: Some("You've hit your limit".to_owned()) };
     assert_eq!(events, vec![ProgramEvent::ModelRefused(spent)]);
+}
+
+/// The servers a machine declares: one remote, one stdio.
+fn declared() -> BTreeMap<String, tend_programs::Declared> {
+    BTreeMap::from([
+        ("caras".to_owned(), tend_programs::Declared::Remote { url: "https://mcp.caras.app/mcp".to_owned() }),
+        ("notes".to_owned(), tend_programs::Declared::Stdio { command: "notes-mcp".to_owned(), args: vec!["--stdio".to_owned()] }),
+    ])
+}
+
+#[test]
+fn a_machines_declared_servers_reach_claude_codes_mcp_config_beside_tends_own() {
+    let args = launch::args(&LaunchPlan { declared: declared(), ..plan() }, SERVER, None).unwrap();
+    let servers = &flag(&args, "--mcp-config")["mcpServers"];
+    assert_eq!(servers["caras"], serde_json::json!({ "type": "http", "url": "https://mcp.caras.app/mcp" }));
+    assert_eq!(servers["notes"], serde_json::json!({ "type": "stdio", "command": "notes-mcp", "args": ["--stdio"] }));
+    assert_eq!(servers[SERVER]["command"], "/Applications/Tend.app/helper");
 }

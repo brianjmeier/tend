@@ -1,12 +1,13 @@
 //! What a launch runs: Claude Code's arguments and environment for a plan, and the version a gated
 //! launch needs.
 
+use std::collections::BTreeMap;
 use std::fmt::Write;
 use std::path::{Component, Path};
 
 use serde_json::{Value, json};
 use tend_programs::home::{HomeKind, Shared, SignIn};
-use tend_programs::{Credential, Hook, LaunchPlan, LaunchRefusal, McpServer, Resume};
+use tend_programs::{Credential, Declared, Hook, LaunchPlan, LaunchRefusal, McpServer, Resume};
 use tend_world::Random;
 
 use crate::translate::{SERVER_PREFIX, TOKEN_BYTES};
@@ -77,7 +78,7 @@ pub(crate) fn args(plan: &LaunchPlan, server: &str, plugins: Option<&Path>) -> R
     let mut args: Vec<String> =
         ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--replay-user-messages"].map(str::to_owned).to_vec();
     args.extend(["--append-system-prompt".to_owned(), plan.guidance.render(&tools_at(server))]);
-    args.extend(["--mcp-config".to_owned(), mcp_config(server, &plan.mcp).to_string()]);
+    args.extend(["--mcp-config".to_owned(), mcp_config(server, &plan.mcp, &plan.declared).to_string()]);
     args.extend(["--settings".to_owned(), hook_settings(server, hook).to_string(), "--dangerously-skip-permissions".to_owned()]);
     if let Some(model) = &plan.route.model {
         args.extend(["--model".to_owned(), model.as_str().to_owned()]);
@@ -103,9 +104,20 @@ pub(crate) fn env(plan: &LaunchPlan) -> Vec<(String, String)> {
     plan.mcp.env.iter().chain(hook).map(|(key, value)| (key.clone(), value.clone())).collect()
 }
 
-fn mcp_config(server: &str, mcp: &McpServer) -> Value {
+fn mcp_config(server: &str, mcp: &McpServer, declared: &BTreeMap<String, Declared>) -> Value {
     let env: serde_json::Map<String, Value> = mcp.env.keys().map(|key| (key.clone(), Value::String(format!("${{{key}}}")))).collect();
-    json!({ "mcpServers": { server: { "type": "stdio", "command": mcp.command, "args": mcp.args, "env": env, "alwaysLoad": true } } })
+    let mut servers: serde_json::Map<String, Value> = declared
+        .iter()
+        .map(|(name, reach)| {
+            let config = match reach {
+                Declared::Remote { url } => json!({ "type": "http", "url": url }),
+                Declared::Stdio { command, args } => json!({ "type": "stdio", "command": command, "args": args }),
+            };
+            (name.clone(), config)
+        })
+        .collect();
+    servers.insert(server.to_owned(), json!({ "type": "stdio", "command": mcp.command, "args": mcp.args, "env": env, "alwaysLoad": true }));
+    json!({ "mcpServers": servers })
 }
 
 /// The one `PreToolUse` hook, in exec form, blocking when it fails or times out, and passing over

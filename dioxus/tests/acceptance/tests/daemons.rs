@@ -51,6 +51,7 @@ impl Harness for OneSessionEach {
         self.composed.lock().unwrap().push(Composed { machine: machine.clone(), world: w, install, pipe: fakes.pipe.clone(), repo: fakes.repo.clone() });
         async move {
             let plan = LaunchPlan {
+                declared: Default::default(),
                 cwd: PathBuf::from("/work").join(&machine),
                 folder: PathBuf::from("/tend/conversations").join(&machine),
                 guidance: Guidance::tend(),

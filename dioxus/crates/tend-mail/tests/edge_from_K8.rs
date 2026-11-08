@@ -62,6 +62,7 @@ fn entry(session: &str, state: WorkState) -> RosterEntry {
 
 fn plan() -> LaunchPlan {
     LaunchPlan {
+        declared: Default::default(),
         cwd: PathBuf::from("/work"),
         folder: PathBuf::from("/tend/conversations/session"),
         guidance: Guidance::tend(),
