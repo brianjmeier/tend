@@ -113,6 +113,10 @@ by step and don't deviate". Decisions: `README.md` (The story, Gardens all the w
       cleared; MEMORY.md trimmed under its limit.
 
 ## For Brian
+- **Knitting (step 10, 2026-11-08): two leans taken, say if either is wrong.** Built: any agent proposes a scarf or tool with `knit.propose`; Knitting, a code Tendy in Home, asks you; only your "Lock it in" writes it into your library as source you own (`03` Knitting has the design).
+  - (a) A knitted scarf's colour. The sprite has 7 editions and all are worn, so a knitted scarf takes no colour and wears grey, like a face with no edition. Lean: grey until you rule the 8th colour (the first-line Fixer's question below); then knitted scarves take free colours past the compiled ones.
+  - (b) When a locked-in scarf starts working. The registry of scarves is built once as the daemon starts, so a scarf you lock in is picked by its garden from Tend's next start; the ask's "Lock it in" says so. Lean: keep it, since a restart is a press away; making it join at once means the registry growing while the daemon runs.
+  - Also read as leans: a knitted scarf is data (tools, skills, helpers itself), never rules, because rules are code; a knitted tool is a crate that refuses every call until its body is written and it is built into Tend; Home holds a garden-only scarf (Home holds every scarf) but does not list it.
 - **The first-line Fixer's scarf colour (2026-11-08).** As its own scarf it would be the 8th agent scarf, and the sprite has only 7 colour editions. Options:
   - (a) Its own scarf, with an 8th colour drawn (a new token plus a sprite edition). This is the daemon agent's lean.
   - (b) Its own scarf, worn grey for now.

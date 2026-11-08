@@ -53,6 +53,7 @@ pub fn scarves() -> Vec<Scarf> {
         scarf_fixer::scarf(),
         scarf_github::scarf(),
         scarf_home::scarf(),
+        scarf_knitting::scarf(),
         scarf_plan::no_rules(),
         scarf_pantry::scarf(),
         scarf_plan::scarf(),
@@ -370,9 +371,22 @@ mod tests {
         {
             assert!(registry.input(&ToolId::parse(tool).unwrap()).is_some(), "{tool} is not in the registry");
         }
-        for scarf in
-            ["builder", "fixer", "github", "home", "no-rules", "pantry", "plan", "reviewer", "safety-reviewer", "scout", "spec-writer", "tunnels", "upkeep"]
-        {
+        for scarf in [
+            "builder",
+            "fixer",
+            "github",
+            "home",
+            "knitting",
+            "no-rules",
+            "pantry",
+            "plan",
+            "reviewer",
+            "safety-reviewer",
+            "scout",
+            "spec-writer",
+            "tunnels",
+            "upkeep",
+        ] {
             assert!(ScarfBook::scarf(&registry, &ScarfId::parse(scarf).unwrap()).is_some(), "the {scarf} scarf is not in the registry");
         }
     }

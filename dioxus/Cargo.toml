@@ -78,6 +78,7 @@ scarf-builder = { path = "scarves/builder" }
 scarf-fixer = { path = "scarves/fixer" }
 scarf-github = { path = "scarves/github" }
 scarf-home = { path = "scarves/home" }
+scarf-knitting = { path = "scarves/knitting" }
 scarf-pantry = { path = "scarves/pantry" }
 scarf-plan = { path = "scarves/plan" }
 scarf-reviewer = { path = "scarves/reviewer" }
@@ -142,6 +143,7 @@ tool-proxied = { path = "tools/proxied" }
 tool-session = { path = "tools/session" }
 tool-databases = { path = "tools/databases" }
 tool-hours = { path = "tools/hours" }
+tool-knit = { path = "tools/knit" }
 tool-messages = { path = "tools/messages" }
 tool-ogidoc = { path = "tools/ogidoc" }
 tool-overseer = { path = "tools/overseer" }

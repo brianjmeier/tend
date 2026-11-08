@@ -36,7 +36,7 @@ This file owns the rewrite's build order and parallelism. It splits the plan ([g
 | K10 | Runtime, admission and gate | D3, D4, D19, D28 | high | K6 Conversations, K7 Sessions and worktrees, K9 Link, serve and helper, K11 Gardens, boards and workflows, K12 PR work, K13 Pantry, Tunnels, Safety, Upkeep and Home |
 | K11 | Gardens, boards and workflows | D13, D14, D20, D21, D30, D31, D33 | high | K2 App shell and board, K3 App regions, K6 Conversations, K7 Sessions and worktrees, K8 State, boot and handover, K10 Runtime, admission and gate, K12 PR work, K13 Pantry, Tunnels, Safety, Upkeep and Home |
 | K12 | PR work | T2, T3, T5, T6, T7, T13, S2, S3, S6, S8, S9, S10, S11, S21 | mid | K3 App regions, K7 Sessions and worktrees, K10 Runtime, admission and gate, K11 Gardens, boards and workflows, K13 Pantry, Tunnels, Safety, Upkeep and Home |
-| K13 | Pantry, Tunnels, Safety, Upkeep and Home | T1, T8, T10, T11, T12, T14, S13, S15, S17, S18, S19, S20 | high | K7 Sessions and worktrees, K10 Runtime, admission and gate, K11 Gardens, boards and workflows, K12 PR work |
+| K13 | Pantry, Tunnels, Safety, Upkeep and Home | T1, T8, T10, T11, T12, T14, T20, S13, S15, S17, S18, S19, S20, S22 | high | K7 Sessions and worktrees, K10 Runtime, admission and gate, K11 Gardens, boards and workflows, K12 PR work |
 | – | Integrator | R1, R2; runs C9 | high | Brian |
 
 ## Build steps
@@ -453,6 +453,7 @@ flowchart LR
 | T15 | `messages` | Tool | S | 2 | C5 |
 | T16 | `board` | Tool | S | 4 | C5 |
 | T17 | `session` | Tool | S | 4 | C5 |
+| T20 | `knit` | Tool | S | 4 | C5, T12 |
 | S2 | `plan` | Scarf | S | 2 | C5, T6, T7 |
 | S3 | `github` | Scarf | M | 3 | C5, T2, T3 |
 | S6 | `lander` | Scarf | M | 3 | C5, T1, T2, T3, T5, T6 |
@@ -467,6 +468,7 @@ flowchart LR
 | S18 | `safety-reviewer` | Scarf | S | 2 | C5, T12 |
 | S19 | `upkeep` | Scarf | M | 1 | C5 |
 | S20 | `home` | Scarf | S | 2 | C5, T14 |
+| S22 | `knitting` | Scarf | S | 4 | C5, T20 |
 
 Sizes: **S** is a day or less for one agent, **M** a few days, **L** a week. Nothing is over L; anything bigger is split into crates of its own (GitHub into `github` and `pr`).
 
@@ -2728,6 +2730,39 @@ pub fn scarf() -> Scarf;   // agent scarf; picks overseer, messages, board, and 
 - Must keep: The PR presses prs-lead made for Brian (`prs/lead.ts:17`: set-draft, close, post, mergeRules, ruleMet) and the write actions it reached (`prs/writes.ts:13`: dismiss, attach, requestReview) are Home's picks, `pr.edit`, `pr.close`, `pr.review`, `pr.dismiss`, `pr.attach`, `pr.request_review`, `pr.merge_rules`, `pr.rule_met`, pressed through `overseer.press` on his word; reviewers only the ones he names.
 - Must not migrate: Leads per station
 - Must keep: The Home Tendy stands resting from the first boot: a session wearing `home` in Home, its brief its standing guidance, launched only when the person's words reach it (on the route its scarf resolves to then), never swept for resting; `home.tendy` names it to the app.
+
+#### T20 `knit` · tool · S · step 10
+
+Knitting (README "Knitting"; 03 "Knitting"): any agent proposes a new scarf or tool, and only the person locks it in. A proposal grants nothing and waits in this toolset's store; Knitting (S22) puts it to the person and settles it on their answer. Locked in, it is source the person owns in their library (`<data>/library`): a scarf as `scarves/<id>/scarf.json` with a `skills/<name>.md` per skill, read back at the daemon's next start for the garden it was proposed for alone; a tool as a crate (`tools/<id>/Cargo.toml`, `src/lib.rs`) that refuses every call until someone writes its body and builds it into Tend. Layouts are not knitting.
+
+```rust
+pub fn toolset(known: Known) -> Toolset;   // toolset knit; tools knit.propose { scarf: { name, why, tools, skills? } } | { tool: { name, why, does, takes? } } (agents), knit.proposals {} (reads), knit.settle { proposal, act: lock | discard } (a code Tendy's hand)
+pub async fn knitted(files: &dyn Files, known: &Known) -> (Vec<Knitted>, Vec<String>);   // each locked-in scarf and the garden that picks it; why each other folder was left out
+```
+
+- `tools/knit` · depends on C5, T12 (its plain-text check)
+- Owner: K13 · reviewed by K11
+- Used by: every agent scarf (`knit.propose`, added by R2's compose), S22 `knitting`
+- Adapters and fakes: `tend_sdk::testing::Garden` over `MemFiles`; a golden crate source compiled as a test module.
+- Must keep: A proposal grants nothing: it writes nothing into the library, and only a code Tendy's `knit.settle` (Knitting's, on the person's answer) locks it in or discards it; an agent's settle is refused.
+- Must keep: a proposal names only tools Tend has, takes no compiled scarf's or tool's name, and holds only plain text the person reads whole; the same scarf or tool waits once, and at most 20 wait.
+- Must keep: Locked in, a scarf is source the person owns, read back as an agent scarf with no rules for the garden it was proposed for; a folder naming a tool this build lacks, or a compiled scarf's id, is left out saying why.
+- Must keep: Discarded, nothing is written; a settled proposal settles no more.
+- Must keep: Locked in, a tool is a crate that runs once it is built into Tend: its source compiles against the SDK as written and refuses every call until its body is written.
+
+#### S22 `knitting` · scarf · S · step 10
+
+Knitting, a code Tendy standing in Home: it puts each scarf or tool an agent proposed (T20) to the person as an ask, "Lock it in" or "Discard", and on the person's own answer settles it with `knit.settle`, then mails the proposer which, once. Its state says how many proposals wait (`design/system/14-code-tendy#code-row`); the ask is drawn on `design/system/12-asks#knit-ask`.
+
+```rust
+pub fn scarf() -> Scarf;   // code-only; picks knit.proposals, knit.settle; rules knitting.ask (Started, Tick), knitting.settle (Answered)
+```
+
+- `scarves/knitting` · depends on C5, T20
+- Owner: K13 · reviewed by K11
+- Adapters and fakes: `tend_sdk::testing::Garden` running the real T20 over `MemFiles`.
+- Must keep: Each proposal is put to the person once, naming who proposes what, for which garden, why and what it combines.
+- Must keep: Only the person's answer locks a proposal in: an answer a Tendy gave for them settles nothing and the proposal is asked again; the proposer is mailed whether it was locked in or discarded.
 
 ## Crate layout
 

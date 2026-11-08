@@ -176,10 +176,11 @@ pub fn safety(parts: Parts) -> Parts {
     Parts { judging, scarves, ..parts }
 }
 
-/// Who stands in Home: the code Tendies Pantry, Tunnels, GitHub and the Safety gate, and the Home
-/// Tendy.
+/// Who stands in Home: the code Tendies Pantry, Tunnels, GitHub, the Safety gate and Knitting, and
+/// the Home Tendy.
 pub fn home_tendies(parts: Parts) -> Parts {
-    let standing = vec![scarf_pantry::scarf().id, scarf_tunnels::scarf().id, scarf_github::scarf().id, scarf_safety_gate::scarf().id];
+    let standing =
+        vec![scarf_pantry::scarf().id, scarf_tunnels::scarf().id, scarf_github::scarf().id, scarf_safety_gate::scarf().id, scarf_knitting::scarf().id];
     let home_tendy = Some(crate::HomeTendy { scarf: scarf_home::scarf().id, brief: scarf_home::brief() });
     Parts { standing, home_tendy, ..parts }
 }

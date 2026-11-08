@@ -13,7 +13,7 @@ use tend_programs::{Capabilities, FakeProgram};
 use tend_repo::FakeRepo;
 use tend_wire::r#gen::sessions;
 use tend_wire::r#gen::types::{NoInput, SessionsPromptInput, SessionsPromptInputDelivery};
-use tend_wire::next::{HomeTendyOf, SessionId};
+use tend_wire::next::{HomeTendyOf, SessionId, TendiesList};
 use tend_world::{Bytes, FakeWorld, Install, MachineId, World};
 
 const GIB: u64 = 1 << 30;
@@ -98,4 +98,14 @@ async fn the_home_tendy_stands_resting_through_boots_and_nothing_launches_until_
     let words: Vec<String> = bed.program.deliveries().into_iter().map(|delivery| delivery.text).collect();
     assert_eq!(words, ["good morning"], "it heard more than the person said");
     drop(second);
+}
+
+// traces: S22 keep "Each proposal is put to the person once"
+#[tokio::test]
+async fn knitting_stands_in_home_beside_the_other_code_tendies_from_the_first_boot() {
+    let bed = Bed::new().await;
+    let _daemon = bed.daemon().await;
+    let tendies = bed.person().await.call::<TendiesList>(&NoInput {}).await.unwrap();
+    let home: Vec<&str> = tendies.iter().filter(|tendy| tendy.garden.as_str() == "home").map(|tendy| tendy.scarf.as_str()).collect();
+    assert!(home.contains(&"knitting"), "{home:?}");
 }

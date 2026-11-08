@@ -18,7 +18,7 @@ use tend_sdk::{
     ToolsetId, Work,
 };
 
-pub use decisions::{Act, Decision, Decisions, MAX_TEXT};
+pub use decisions::{Act, Decision, Decisions, MAX_TEXT, plain};
 
 const REVIEWERS: RoleName = RoleName::from_static("safety-reviewer");
 const DECISIONS: &str = "safety.decisions";

@@ -27,8 +27,18 @@ struct Bed {
 }
 
 async fn bed() -> Bed {
+    bed_with(&[]).await
+}
+
+/// A bed whose install's data folder holds `files`, each at its path inside it, before the daemon starts.
+async fn bed_with(files: &[(&str, &str)]) -> Bed {
     let dir = tempfile::Builder::new().prefix("tend-").tempdir().unwrap();
     let fake = World::fake();
+    for (path, body) in files {
+        let path = Install::under(dir.path()).data_dir.join(path);
+        fake.world.files.create_dir_all(path.parent().unwrap()).await.unwrap();
+        fake.world.files.write_atomic(&path, body.as_bytes().to_vec().into()).await.unwrap();
+    }
     let program = FakeProgram::new("claude-code".parse().unwrap(), Capabilities::default(), fake.world.clone());
     let far: tend_daemon::TakeLanes = Box::new(|| Ok(futures::stream::empty().boxed()));
     let machine = MachineId::parse("home").unwrap();
@@ -272,4 +282,31 @@ async fn a_role_cannot_be_held_in_a_scarf_only_home_picks() {
     let refused = bed.person.call::<GardensCreate>(&new).await;
 
     assert!(matches!(refused, Err(ClientError::Refused { .. })), "{refused:?}");
+}
+
+const KNITTED: &str = r#"{
+  "name": "Migration checker",
+  "garden": "billing-rewrite",
+  "why": "No scarf here reads the schema before review.",
+  "tools": ["pr.view", "pr.diff"],
+  "skills": ["migrations"],
+  "proposedBy": "s-worker",
+  "lockedAt": "2026-01-05T09:00:00Z"
+}"#;
+
+// traces: D20 keep "A scarf knitted for one garden (T20) is picked by that garden alone"
+#[tokio::test]
+async fn a_scarf_the_person_knitted_is_read_from_their_library_at_start_and_picked_by_its_garden_alone() {
+    let bed = bed_with(&[
+        ("library/scarves/migration-checker/scarf.json", KNITTED),
+        ("library/scarves/migration-checker/skills/migrations.md", "Read each migration against main.\n"),
+    ])
+    .await;
+    bed.person.call::<GardensCreate>(&billing()).await.unwrap();
+
+    let gardens = bed.person.call::<GardensList>(&NoInput {}).await.unwrap();
+    let picks = |id: &str| gardens.iter().find(|garden| garden.id.as_str() == id).map(|garden| garden.scarves.clone()).unwrap();
+    assert!(picks("billing-rewrite").contains(&ScarfId::from_static("migration-checker")), "{:?}", picks("billing-rewrite"));
+    assert!(!picks("errands").contains(&ScarfId::from_static("migration-checker")));
+    assert!(!picks("home").contains(&ScarfId::from_static("migration-checker")), "Home does not list a scarf knitted for one garden");
 }

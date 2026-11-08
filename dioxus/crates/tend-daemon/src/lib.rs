@@ -349,10 +349,16 @@ const PROPOSE: &str = "safety.propose";
 pub async fn compose(w: World, install: Install, mut parts: Parts) -> Result<Daemon, ComposeFault> {
     let code = Arc::new(saved_code::Late::default());
     parts.toolsets.push(saved_code::toolset(code.clone()));
+    let knitted = knit_in(&w, &install, &mut parts).await;
     for scarf in parts.scarves.iter_mut().filter(|scarf| !scarf.code_only) {
         scarf.tools.extend(saved_code::TOOLS);
-        let every_agent: Vec<ToolId> =
-            MONITORS.iter().chain([&PROPOSE]).map(|tool| ToolId::from_static(tool)).filter(|tool| !scarf.tools.contains(tool)).collect();
+        let every_agent: Vec<ToolId> = MONITORS
+            .iter()
+            .chain([&PROPOSE])
+            .map(|tool| ToolId::from_static(tool))
+            .chain(tool_knit::TOOLS)
+            .filter(|tool| !scarf.tools.contains(tool))
+            .collect();
         scarf.tools.extend(every_agent);
     }
     let book = Arc::new(Registry::new(parts.toolsets.clone(), parts.scarves.clone())?);
@@ -385,7 +391,7 @@ pub async fn compose(w: World, install: Install, mut parts: Parts) -> Result<Dae
     // A newcomer keeps the credential the person's app holds, so the app reaches it after the swap.
     let kept = w.files.read(&credential).await.ok().map(|app| String::from_utf8_lossy(&app).into_owned());
     let app = kept.clone().unwrap_or_else(|| w.ids.mint().to_string());
-    let prepared = Prepared { parts, book, rules, declared, opened, diagnostics: diagnostics.clone(), board, links, linking, code, app: app.clone() };
+    let prepared = Prepared { parts, knitted, book, rules, declared, opened, diagnostics: diagnostics.clone(), board, links, linking, code, app: app.clone() };
     let booting = Arc::new(Booting {
         w: w.clone(),
         install: install.clone(),
@@ -444,6 +450,8 @@ pub async fn compose(w: World, install: Install, mut parts: Parts) -> Result<Dae
 /// the compose refuses it before anything is taken.
 struct Prepared {
     parts: Parts,
+    /// The scarves the person knitted, each for the garden that picks it alone.
+    knitted: BTreeMap<GardenId, Vec<ScarfId>>,
     book: Arc<Registry>,
     rules: RuleTable,
     declared: Declarations,
@@ -772,7 +780,7 @@ async fn answers_to(tendies: Arc<Tendies>, mut answered: mpsc::UnboundedReceiver
 /// Every module composed over the state writer, what the revive works over, and the answers D27
 /// hands code Tendies.
 async fn composed(w: &World, install: &Install, prepared: Prepared, writer: Arc<Writer>) -> (Composed, Revival, mpsc::UnboundedReceiver<(TendyId, Answered)>) {
-    let Prepared { parts, book, rules, declared, opened, diagnostics, board, links, linking, code: late_code, app } = prepared;
+    let Prepared { parts, knitted, book, rules, declared, opened, diagnostics, board, links, linking, code: late_code, app } = prepared;
     let settings = Arc::new(Settings::on(writer.clone(), declared));
     write_automations_down(&settings, &parts.garden).await;
     write_rules_down(w, install, &settings, &parts.garden).await;
@@ -798,8 +806,9 @@ async fn composed(w: &World, install: &Install, prepared: Prepared, writer: Arc<
     let templates = Arc::new(Templates::new(writer.clone()));
     let boards = boards_on(&writer, &records, &templates, &book);
     // shortcut: Home picks every compiled scarf, until the person picks Home's scarves.
-    let home = parts.scarves.iter().map(|scarf| scarf.id.clone()).collect();
-    let gardens = Gardens::open(writer.clone(), records.clone(), book.clone(), home, catalog::errands(), parts.roles.clone()).await.map(Arc::new);
+    let home = parts.scarves.iter().map(|scarf| scarf.id.clone()).filter(|id| !knitted.values().flatten().any(|knit| knit == id)).collect();
+    let gardens =
+        Gardens::open_owning(writer.clone(), records.clone(), book.clone(), home, catalog::errands(), parts.roles.clone(), knitted).await.map(Arc::new);
     look_upward(&settings, &gardens);
     let desk = Arc::new(Desk::new(records.clone(), w.clone(), install.data_dir.join("given")));
     let roster = records.watch();
@@ -1490,6 +1499,28 @@ impl Renderer for NoRenderer {
     fn render<'a>(&'a self, _board: &'a BoardView) -> BoxFuture<'a, Result<Png, String>> {
         futures::future::ready(Err("no page capture reaches this daemon yet".to_owned())).boxed()
     }
+}
+
+/// Knitting (T20) on `parts`: its toolset, knowing every tool and scarf compiled in and the person's
+/// library in the install's data folder, and each scarf the person locked in there, read as it is
+/// now; what it reads is picked by its garden alone. A folder that makes no scarf is logged and left.
+async fn knit_in(w: &World, install: &Install, parts: &mut Parts) -> BTreeMap<GardenId, Vec<ScarfId>> {
+    let known = tool_knit::Known {
+        tools: parts.toolsets.iter().flat_map(|toolset| toolset.tools.iter().map(|tool| tool.id())).collect(),
+        scarves: parts.scarves.iter().map(|scarf| scarf.id.clone()).collect(),
+        library: install.data_dir.join("library"),
+    };
+    let (made, left) = tool_knit::knitted(w.files.as_ref(), &known).await;
+    for why in left {
+        tracing::warn!(%why, "a folder in the person's library makes no scarf");
+    }
+    parts.toolsets.push(tool_knit::toolset(known));
+    let mut knitted: BTreeMap<GardenId, Vec<ScarfId>> = BTreeMap::new();
+    for made in made {
+        knitted.entry(made.garden).or_default().push(made.scarf.id.clone());
+        parts.scarves.push(made.scarf);
+    }
+    knitted
 }
 
 /// What D11 is opened on besides the writer: this install's conversations (D5), its routes (D6)

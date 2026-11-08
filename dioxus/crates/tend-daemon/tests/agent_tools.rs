@@ -14,14 +14,19 @@ use tend_programs::{Capabilities, FakeProgram, LaunchPlan, Resume, Step};
 use tend_repo::FakeRepo;
 use tend_wire::r#gen::sessions;
 use tend_wire::r#gen::types::{
-    SessionsAbortInput, SessionsMoveInput, SessionsPromptInput, SessionsPromptInputDelivery, SessionsRestInput, SessionsReviveInput, SessionsReviveInputThen,
+    NoInput, SessionsAbortInput, SessionsMoveInput, SessionsPromptInput, SessionsPromptInputDelivery, SessionsRestInput, SessionsReviveInput,
+    SessionsReviveInputThen,
 };
-use tend_wire::next::{GardenId, SessionId, SessionOf, SessionsHosting, SessionsSpawnOn, SettingChoice, SettingId, SettingsWrite, SpawnOn};
+use tend_wire::next::{
+    Answering, AsksAnswer, AsksList, GardenId, ScarfId, SessionId, SessionOf, SessionsHosting, SessionsSpawnOn, SettingChoice, SettingId, SettingsWrite,
+    SpawnOn, TendiesStart, TendyStart,
+};
 use tend_world::{FakeWorld, Install, MachineId, Script, World};
 
 struct Bed {
     _dir: tempfile::TempDir,
     _daemon: Daemon,
+    install: Install,
     fake: FakeWorld,
     program: Arc<FakeProgram>,
     person: Client,
@@ -49,7 +54,7 @@ async fn bed_can(can: Capabilities) -> Bed {
     let person = Client::for_app(install.socket.clone(), &String::from_utf8_lossy(&app)).unwrap();
     fake.env.set("HOME", "/home/person");
     fake.processes.script("/helper", Script::Runs);
-    Bed { _dir: dir, _daemon: daemon, fake, program, person }
+    Bed { _dir: dir, _daemon: daemon, install, fake, program, person }
 }
 
 async fn settle() {
@@ -395,4 +400,31 @@ async fn a_program_gated_only_by_the_asks_it_chooses_to_make_reads_as_ungated() 
     assert!(reads_gated(&bed().await).await, "a blocking hook judges every command");
     let asks = bed_can(Capabilities { own_approval_asks: true, ..Capabilities::default() }).await;
     assert!(!reads_gated(&asks).await, "commands it runs without asking are judged by nothing");
+}
+
+// traces: S22 keep "Only the person's answer locks a proposal in"
+#[tokio::test]
+async fn an_agents_proposal_reaches_the_person_as_knittings_ask_and_their_lock_in_writes_it_into_their_library() {
+    let bed = bed().await;
+    let (_, agent) = bed.agent("builder", "worker").await;
+    let why = "No scarf here reads the schema before review.";
+    let proposed = call(&agent, "knit.propose", json!({ "scarf": { "name": "Migration checker", "why": why, "tools": ["pr.view", "pr.diff"] } })).await;
+    done(&proposed);
+    let knitting = TendyStart { scarf: ScarfId::from_static("knitting"), garden: tend_gardens::HOME, machine: "home".to_owned() };
+    bed.person.call::<TendiesStart>(&knitting).await.unwrap();
+    settle().await;
+
+    let asks = bed.person.call::<AsksList>(&NoInput {}).await.unwrap();
+    let ask = asks.iter().find(|ask| ask.questions[0].question.ends_with("Migration checker. Lock it in?")).unwrap_or_else(|| panic!("{asks:?}"));
+    assert!(ask.context.starts_with(why), "{}", ask.context);
+    let scarf = bed.install.data_dir.join("library/scarves/migration-checker/scarf.json");
+    assert!(bed.fake.world.files.read(&scarf).await.is_err(), "nothing is written before the person answers");
+
+    bed.person.call::<AsksAnswer>(&Answering { ask: ask.id.clone(), values: vec!["Lock it in".to_owned()] }).await.unwrap();
+    bed.fake.clock.advance(Duration::from_secs(11));
+    settle().await;
+
+    let written: Value = serde_json::from_slice(&bed.fake.world.files.read(&scarf).await.unwrap()).unwrap();
+    assert_eq!(written["tools"], json!(["pr.view", "pr.diff"]));
+    assert!(bed.person.call::<AsksList>(&NoInput {}).await.unwrap().iter().all(|open| open.id != ask.id));
 }
