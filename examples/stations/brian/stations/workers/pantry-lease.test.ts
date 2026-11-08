@@ -11,6 +11,7 @@ import { DATABASE_ADAPTERS } from "./lib/database-adapters";
 import { createDatabaseWrites } from "./lib/database-writes";
 import type { WorkerTend } from "./lib/worker-delegation";
 import type { SupabaseDriver } from "../pantry/kinds/supabase";
+import type { StorageDriver } from "../pantry/kinds/storage";
 import { createPantry, DEFAULT_POOL_SETTINGS, EMPTY_POOL, type PoolState } from "../pantry/pool";
 
 const directories: string[] = [];
@@ -54,11 +55,18 @@ const world = async () => {
 		stopProject: async () => 0,
 		boundPorts: async () => new Set(),
 	};
+	const storageRuns = new Set<string>();
+	const storage: StorageDriver = {
+		up: async (project) => { storageRuns.add(project); },
+		down: async (project) => { storageRuns.delete(project); },
+		running: async () => new Set(storageRuns),
+	};
 	let pool: PoolState = EMPTY_POOL;
 	let minted = 0;
 	const pantry = createPantry({
 		store: { read: async () => structuredClone(pool), write: async (next) => { pool = structuredClone(next); } },
 		driver,
+		storage,
 		preflight: async () => null,
 		digest: async () => "digest",
 		prepare: async () => {},
@@ -107,7 +115,7 @@ const world = async () => {
 		await databases.tick(tend, { ...kit.props("workers"), sessions: [{ id: "worker-a", alive: true, conversation: { status } }] });
 		await pantryPass();
 	};
-	return { kit, tend, databases, archive, stand, started, stopped, loop, later: clock.advance, pool: () => pool, env: () => readFile(join(clone, ".env"), "utf8") };
+	return { kit, tend, databases, archive, stand, started, stopped, loop, later: clock.advance, pool: () => pool, storage: () => [...storageRuns], env: () => readFile(join(clone, ".env"), "utf8") };
 };
 
 test("a Worker's database: Pantry starts one with the Worker as holder, the clone's .env carries the lease, and the archive gives it back", async () => {
@@ -124,9 +132,12 @@ test("a Worker's database: Pantry starts one with the Worker as holder, the clon
 	expect(leased).toContain("# tend pantry lease l-2");
 	expect(leased).toContain("SUPABASE_DB_URL=postgresql://postgres:postgres@127.0.0.1:55022/postgres");
 	expect(leased).toContain("SUPABASE_URL=http://127.0.0.1:55021");
+	expect(leased).toContain("STORAGE_EMULATOR_HOST=http://127.0.0.1:55099");
+	expect(w.storage()).toEqual(["pantry-1-gcs"]);
 
 	await w.archive("worker-a");
 
+	expect(w.storage()).toEqual([]);
 	expect(w.pool().leases).toEqual([]);
 	expect(w.pool().instances).toMatchObject([{ id: "1", dirty: true }]);
 	expect(await w.env()).toBe("OPENAI_API_KEY=sk-mine\n");

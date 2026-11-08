@@ -313,11 +313,12 @@ export const createDatabases = (deps: {
 			const moved = await deps.holderOf(sessionId);
 			if (moved === null) throw new Error("The Worker stood in a clone of its own is not standing there.");
 			served = moved;
-			adapterOf(served);
 		}
+		const companion = adapterOf(served).storage;
+		const storage = companion === undefined ? {} : { storage: { compose: join(served.cwd, companion.compose), service: companion.service, port: companion.port } };
 		const id = leaseRequestId(mode, sessionId, lease.slot);
 		if (standingAsk !== undefined) await requests.forget({ id });
-		await requests.open({ id, to: deps.pantry, kind: PANTRY_LEASE, input: { kind: "supabase", source: join(served.cwd, "supabase"), mode, needs: sharedNeeds ?? needs, slot: lease.slot, fresh: lease.fresh, holder: { station: served.station, sessionId, name } } });
+		await requests.open({ id, to: deps.pantry, kind: PANTRY_LEASE, input: { kind: "supabase", source: join(served.cwd, "supabase"), mode, needs: sharedNeeds ?? needs, slot: lease.slot, fresh: lease.fresh, holder: { station: served.station, sessionId, name }, ...storage } });
 		for (;;) {
 			const [request] = (await requests.list({ id })).requests;
 			if (request === undefined) return { state: "waiting", text: note === undefined ? ANSWERED_BY_MAIL : `${note} ${ANSWERED_BY_MAIL}` };

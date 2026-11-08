@@ -8,7 +8,7 @@ import { monorepo } from "./database-adapters/monorepo";
 import { databaseConfigDrift, planDatabaseConfig, restoreDatabaseConfig, writeDatabaseConfig } from "./database-config";
 import type { ManagedCommandRunner } from "./managed-command";
 
-const CONNECT = { needs: "full" as const, apiUrl: "http://127.0.0.1:55021", dbUrl: "postgresql://postgres:postgres@127.0.0.1:55022/postgres", anonKey: "anon-1", serviceRoleKey: "service-1" };
+const CONNECT = { needs: "full" as const, apiUrl: "http://127.0.0.1:55021", dbUrl: "postgresql://postgres:postgres@127.0.0.1:55022/postgres", anonKey: "anon-1", serviceRoleKey: "service-1", storageUrl: "http://127.0.0.1:55099" };
 
 const runner: ManagedCommandRunner = {
 	run: async (argv, options) => {
@@ -70,6 +70,7 @@ describe("pointing a clone at a Pantry database", () => {
 		expect(lines).toContain("SUPABASE_DB_APP_URL=postgresql://app_user:app_user_local_dev@127.0.0.1:55022/postgres");
 		expect(lines).toContain("NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:55021");
 		expect(lines).toContain("SUPABASE_SERVICE_ROLE_KEY=service-1");
+		expect(lines).toContain("STORAGE_EMULATOR_HOST=http://127.0.0.1:55099");
 		expect(lines.filter((line) => line.startsWith("SUPABASE_URL="))).toEqual(["SUPABASE_URL=http://127.0.0.1:55021"]);
 		expect(lines.some((line) => line.includes("old-1") || line.includes("54322"))).toBe(false);
 	});

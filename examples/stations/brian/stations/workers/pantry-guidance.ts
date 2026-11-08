@@ -19,9 +19,16 @@ carries your work, the way CI does:
 | auth | db, kong, gotrue, PostgREST, Mailpit | integration tests (packages/db, dashboard, pred-eng), db:seed, reviewing a PR by running its integration tests |
 | full | auth and realtime | the dashboard dev server, Playwright e2e |
 
-Storage, Studio, edge functions and analytics never run: the monorepo keeps
-files in GCS. With db, your .env names only the database and its Supabase API
-keys go back to what they were; ask auth when a test calls the API.
+Supabase Storage, Studio, edge functions and analytics never run: the monorepo
+keeps files in GCS. With db, your .env names only the database and its Supabase
+API keys go back to what they were; ask auth when a test calls the API.
+
+Storage comes with the lease. With auth or full, Pantry starts a fake GCS of
+your lease's own and names it in the same file as the database, as
+STORAGE_EMULATOR_HOST; it stops when the lease goes. Never run gcs:start or
+gcs:stop: they start and stop the one fake GCS on port 4443 every Worker on
+this machine would share. To make the buckets a test needs, run
+FAKE_GCS_BASE_URL=$STORAGE_EMULATOR_HOST bun run gcs:setup with that file loaded.
 
 Which database you get says what is in it. Without fresh, Workers may hand
 you the shared database every Worker on this schema uses: it keeps whatever

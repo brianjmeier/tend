@@ -8,6 +8,7 @@ import type { ManagedCommandRunner } from "./lib/managed-command";
 import { PassStopped, passSteps } from "./lib/pass-step";
 import { stateRoot } from "./lib/private-state";
 import { createSupabaseDriver, foldersIn, preflightOf, prepareWorkdir, reblockWorkdir, removeWorkdir, supabaseDigest } from "./kinds/supabase";
+import { createStorageDriver } from "./kinds/storage";
 import { createPantry, DEFAULT_POOL_SETTINGS, type Pantry, type PoolStore } from "./pool";
 import { maxRunningOf, pantryCarriesOf, PANTRY_SETTINGS, type PantrySettings } from "./settings";
 import { createPoolStore } from "./store";
@@ -53,6 +54,7 @@ export const createPantryStation = (settings: PantrySettings, io: PantryIo, work
 		pantry = createPantry({
 			store: stoppableStore(createPoolStore(root)),
 			driver: createSupabaseDriver(commandsOf(tend), { cli: settings.cli, wait: io.wait }),
+			storage: createStorageDriver(commandsOf(tend)),
 			preflight: preflightOf,
 			digest: supabaseDigest,
 			prepare: prepareWorkdir,

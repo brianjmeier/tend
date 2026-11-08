@@ -298,7 +298,7 @@ describe("asking for a database", () => {
 		expect(s.kit.standing.filter((request) => request.kind === "lease")).toEqual([]);
 	});
 
-	test("the lease names the clone's supabase directory, the mode and the holder, under one id per holder and mode", async () => {
+	test("the lease names the clone's supabase directory, the mode, the holder and the storage its repository runs beside the database, under one id per holder and mode", async () => {
 		const s = await setup();
 		const seen: unknown[] = [];
 		s.playPantry(async (kit) => {
@@ -307,7 +307,7 @@ describe("asking for a database", () => {
 			await kit.handle("pantry").settle({ id: lease!.id, refusal: "Pantry runs its 15 databases." });
 		});
 		await expect(s.databases.ask(s.tend, "worker-a", "worker-a name", "isolated", "full")).rejects.toThrow("Pantry runs its 15 databases.");
-		expect(seen[0]).toMatchObject({ id: leaseRequestId("isolated", "worker-a"), to: "pantry", kind: "lease", input: { kind: "supabase", source: join(s.clone, "supabase"), mode: "isolated", holder: { station: "workers", sessionId: "worker-a" } } });
+		expect(seen[0]).toMatchObject({ id: leaseRequestId("isolated", "worker-a"), to: "pantry", kind: "lease", input: { kind: "supabase", source: join(s.clone, "supabase"), mode: "isolated", holder: { station: "workers", sessionId: "worker-a" }, storage: { compose: join(s.clone, "docker-compose.fake-gcs.yml"), service: "fake-gcs", port: 4443 } } });
 	});
 
 	test("a caller with no checkout, or a repository with no adapter, is refused before anything is asked", async () => {

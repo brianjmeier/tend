@@ -26,9 +26,11 @@ import {
 	type LeaseMode,
 	type LostNotice,
 	type Need,
+	type StorageCompanion,
 } from "./lib/pantry-protocol";
 import { refuseUnread, settleOnce, type RequestPass } from "./lib/request-pass";
 import { clip, countWord, listOf, ordinal } from "./lib/text";
+import { storagePortOf, storageProjectOf, storageUrlOf, type StorageDriver } from "./kinds/storage";
 import { blockOfPort, databasePortOf, isPortTaken, NEED_OF, projectOf, troubleOf, volumeOf, type SupabaseDriver } from "./kinds/supabase";
 import { goldenKeyOf, goldenProjectOf, goldenRemoving, recordOf, shortKeyOf, type Golden, type ReadyGolden } from "./golden";
 import { configurationOf, diskOf, freeableOf, isRunning, isUsable, leaseAdmissionOf, placementOf, readinessOf, roomOf, schemaOf, startOf, type Freeable } from "./lease-policy";
@@ -52,6 +54,7 @@ export type Instance = {
 	needs: Need;
 	block: number;
 	workdir: string;
+	storage: StorageCompanion | null;
 	state: InstanceState;
 	dirty: boolean;
 	connect?: DatabaseConnect;
@@ -120,6 +123,7 @@ const HOLDERS_NAMED = 3;
 export type PoolDeps = {
 	store: PoolStore;
 	driver: SupabaseDriver;
+	storage: StorageDriver;
 	preflight(source: string): Promise<string | null>;
 	digest(source: string): Promise<string>;
 	prepare(source: string, workdir: string, project: string, block: number): Promise<void>;
@@ -263,8 +267,12 @@ export const createPantry = (deps: PoolDeps) => {
 					await deps.driver.stop(instance.workdir, projectOf(instance.id), { keepData: false });
 					await deps.driver.cloneVolume({ project: goldenProjectOf(golden.key), image: golden.image }, projectOf(instance.id));
 				}
-				const connect = await onFreePorts(instance.block, () => deps.driver.bringUp(instance.workdir, projectOf(instance.id), { needs: instance.needs }), (from, tried) =>
-					blockMoved(from, tried, instance.workdir, projectOf(instance.id), (state, to) => withInstance(state, instance.id, (held) => ({ ...held, block: to }))));
+				let block = instance.block;
+				const database = await onFreePorts(instance.block, () => deps.driver.bringUp(instance.workdir, projectOf(instance.id), { needs: instance.needs }), async (from, tried) => {
+					block = await blockMoved(from, tried, instance.workdir, projectOf(instance.id), (state, to) => withInstance(state, instance.id, (held) => ({ ...held, block: to })));
+					return block;
+				});
+				const connect = await withStorage(instance, block, database);
 				settled(memoryKeyOf(instance.id));
 				change = (held) => ({ ...held, state: "ready", connect, dirty: false, error: undefined });
 				text = (whose) => `${sentence(whose)} is up${instance.dirty ? " with its data reset" : ""}.`;
@@ -280,6 +288,43 @@ export const createPantry = (deps: PoolDeps) => {
 			});
 		})().finally(() => jobs.delete(instance.id));
 		jobs.set(instance.id, job);
+	};
+
+	const withStorage = async (instance: Instance, block: number, connect: DatabaseConnect): Promise<DatabaseConnect> => {
+		if (instance.storage === null || connect.needs === "db") return connect;
+		const port = storagePortOf(block);
+		try {
+			await deps.storage.up(storageProjectOf(instance.id), instance.workdir, instance.storage, port);
+		} catch (error) {
+			throw new Error(`Its storage (${instance.storage.service}) did not start: ${messageOf(error)}`);
+		}
+		return { ...connect, storageUrl: storageUrlOf(port) };
+	};
+
+	const storageTakenDown = async (state: PoolState): Promise<PoolState> => {
+		let running: ReadonlySet<string>;
+		try {
+			running = await deps.storage.running();
+		} catch (error) {
+			return toldOnceNoted(state, "storage", `Could not list the storage Pantry runs beside its databases: ${messageOf(error)}`);
+		}
+		const isHeld = (instance: Instance): boolean => jobs.has(instance.id) || ((instance.state === "ready" || instance.state === "starting") && leasesOn(state, instance.id).length > 0);
+		const held = new Set(state.instances.filter(isHeld).map((instance) => storageProjectOf(instance.id)));
+		let current = state;
+		for (const project of [...running].filter((candidate) => !held.has(candidate))) {
+			try {
+				await deps.storage.down(project);
+			} catch (error) {
+				current = toldOnceNoted(current, `storage ${project}`, `Could not take down the storage ${project}: ${messageOf(error)}`);
+			}
+		}
+		return current;
+	};
+
+	const toldOnceNoted = (state: PoolState, key: string, text: string): PoolState => {
+		if (toldOnce.get(key) === text) return state;
+		toldOnce.set(key, text);
+		return noted(state, text);
 	};
 
 	const goldenJob = (golden: BuildingGolden): void => {
@@ -462,13 +507,14 @@ export const createPantry = (deps: PoolDeps) => {
 			const shared = decision.instance;
 			const isNewGeneration = leasesOn(state, shared.id).length === 0 && shared.dirty;
 			const wakes = shared.state === "stopped" || (shared.state === "ready" && isNewGeneration);
-			const next: Instance = wakes ? { ...shared, state: "starting", idleSince: undefined, stoppedAt: undefined } : { ...shared, idleSince: undefined };
+			const storage = ask.storage ?? shared.storage;
+			const next: Instance = wakes ? { ...shared, storage, state: "starting", idleSince: undefined, stoppedAt: undefined } : { ...shared, storage, idleSince: undefined };
 			return { kind: "placed", state: withInstance(state, shared.id, () => next), instance: next };
 		}
 		const id = deps.newId();
 		const block = await freeBlock(state, new Set());
 		const workdir = deps.workdirOf(id);
-		const preparing: Instance = { id, digest: golden.digest, golden: golden.key, mode: ask.mode, needs: ask.needs, block, workdir, state: "preparing", dirty: false, createdAt: iso(now()) };
+		const preparing: Instance = { id, digest: golden.digest, golden: golden.key, mode: ask.mode, needs: ask.needs, block, workdir, storage: ask.storage, state: "preparing", dirty: false, createdAt: iso(now()) };
 		const recorded = { ...state, instances: [...state.instances, preparing] };
 		await deps.store.write(recorded);
 		try {
@@ -1057,6 +1103,7 @@ export const createPantry = (deps: PoolDeps) => {
 		stopped();
 		state = await matchedToHolders(state);
 		state = await tidied(state, since);
+		state = await storageTakenDown(state);
 		stopped();
 		await deps.store.write(state);
 		await startWhenMemoryAllows(state);

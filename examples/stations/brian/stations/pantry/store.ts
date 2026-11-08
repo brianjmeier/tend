@@ -2,7 +2,7 @@
 import { join } from "node:path";
 
 import { isRecord } from "./lib/decode";
-import { holderFrom, isNeed, MAIN_SLOT, storedConnectOf, type Need } from "./lib/pantry-protocol";
+import { holderFrom, isCompanion, isNeed, MAIN_SLOT, storedConnectOf, type Need } from "./lib/pantry-protocol";
 import { ensurePrivateDirectory, readPrivateJson, writePrivateJson } from "./lib/private-state";
 import type { Golden } from "./golden";
 import { EMPTY_POOL, KEPT_FROM_THE_START, type Instance, type Lease, type PoolState, type PoolStore } from "./pool";
@@ -37,8 +37,10 @@ const instanceOf = (written: Written) => (value: unknown): Instance => {
 		!isWord(value.workdir) || !isState(value.state) || typeof value.dirty !== "boolean" || !isWord(value.createdAt)) throw new Error(SHAPE);
 	const connect = value.connect === undefined ? undefined : storedConnectOf(value.connect);
 	if (connect === null) throw new Error(SHAPE);
+	const storage = value.storage ?? null;
+	if (storage !== null && !isCompanion(storage)) throw new Error(SHAPE);
 	const { connect: _stored, ...rest } = value;
-	return { ...rest, golden: goldenNamedOf(value.golden, written), needs: needsOf(value.needs, written), ...(connect === undefined ? {} : { connect }) } as Instance;
+	return { ...rest, storage, golden: goldenNamedOf(value.golden, written), needs: needsOf(value.needs, written), ...(connect === undefined ? {} : { connect }) } as Instance;
 };
 
 const leaseOf = (written: Written) => (value: unknown): Lease => {

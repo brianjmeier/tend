@@ -7,6 +7,7 @@ import { progressOf, REQUEST_PROGRESS_MAX_LENGTH } from "tend";
 import { leaseRequestId, leasedOf, type LeaseMode, type Need } from "./lib/pantry-protocol";
 import type { DatabaseConnect } from "./lib/pantry-protocol";
 import { ToldFailure, type Stray, type SupabaseDriver } from "./kinds/supabase";
+import type { StorageCompanion, StorageDriver } from "./kinds/storage";
 import { goldenKeyOf, shortKeyOf } from "./golden";
 import { createPantry, DEFAULT_POOL_SETTINGS, EMPTY_POOL, KEPT_FROM_THE_START, type PoolSettings, type PoolState } from "./pool";
 import { poolStateOf } from "./store";
@@ -40,6 +41,19 @@ const world = (settings: Partial<PoolSettings> = {}, strays: Stray[] = [], tend:
 	let bound = new Set<number>();
 	const goldenFailuresQueued: Error[] = [];
 	const upFailuresQueued: string[] = [];
+	const storageCalls: string[] = [];
+	const storageRunning = new Set<string>();
+	const storage: StorageDriver = {
+		up: async (project, workdir, companion, port) => {
+			storageCalls.push(`up ${project} ${companion.compose} ${companion.service} ${port}->${companion.port} in ${workdir}`);
+			storageRunning.add(project);
+		},
+		down: async (project) => {
+			storageCalls.push(`down ${project}`);
+			storageRunning.delete(project);
+		},
+		running: async () => new Set(storageRunning),
+	};
 	const driver: SupabaseDriver = {
 		cliVersion: async () => cli,
 		buildGolden: async (_workdir, project) => {
@@ -121,6 +135,7 @@ const world = (settings: Partial<PoolSettings> = {}, strays: Stray[] = [], tend:
 			},
 		},
 		driver,
+		storage,
 		preflight: async (source) => (source.includes("duplicate") ? "supabase/migrations has more than one migration with version 1." : null),
 		digest: async (source) => {
 			if (source.includes("missing")) throw new Error(`There is no supabase/config.toml at ${source}.`);
@@ -173,8 +188,8 @@ const world = (settings: Partial<PoolSettings> = {}, strays: Stray[] = [], tend:
 		await pantry.settled();
 		return draw;
 	};
-	const ask = (session: string, schema: string, mode: LeaseMode = "shared", needs: Need = "full", slot = "main", fresh = false) =>
-		workers.open({ id: leaseRequestId(mode, session, slot), to: "pantry", kind: "lease", input: { kind: "supabase", source: `/clones/${session}/${schema}`, mode, needs, slot, fresh, holder: { station: "workers", sessionId: session, name: `${session} name` } } });
+	const ask = (session: string, schema: string, mode: LeaseMode = "shared", needs: Need = "full", slot = "main", fresh = false, companion?: StorageCompanion) =>
+		workers.open({ id: leaseRequestId(mode, session, slot), to: "pantry", kind: "lease", input: { kind: "supabase", source: `/clones/${session}/${schema}`, mode, needs, slot, fresh, holder: { station: "workers", sessionId: session, name: `${session} name` }, ...(companion === undefined ? {} : { storage: companion }) } });
 	const configure = async (refusal?: string) => {
 		for (const request of kit.props("workers").requests.filter((candidate) => candidate.kind === "configure")) {
 			await workers.settle(refusal === undefined ? { id: request.id, result: { file: ".env", keys: ["SUPABASE_DB_URL"] } } : { id: request.id, refusal });
@@ -209,7 +224,7 @@ const world = (settings: Partial<PoolSettings> = {}, strays: Stray[] = [], tend:
 		state = { ...state, goldens: [...state.goldens, ...ready] };
 	};
 	const memoryRuns = (free: boolean) => { memoryFree = free; if (free) memoryLine.length = 0; };
-	return { kit, calls, schemas, volumes, freeDisk: (bytes: number) => { free = bytes; }, diskFree: () => free, unreadableDisk: (message: string | null) => { diskUnreadable = message; }, goldenCalls, recordedAtGolden, goldenDisk, upgradeCli: (version: string) => { cli = version; }, failGolden: (error: Error | null) => { goldenFailure = error; }, memoryAsks, memorySettled, pass, ask, configure, outcomeOf, granted, release, renew, pantry, reload, explain, memoryRuns, memoryLine, state: () => state, later: (ms: number) => { at += ms; }, fail: (message: string | null) => { failing = message; }, failStop: (message: string | null) => { stopFailure = message; }, interruptAfterRemoval: () => { interruptAfterRemoval = true; }, leaveFolders: (ids: string[], changedAt = at) => { for (const id of ids) disk.set(id, changedAt); }, leaveVolumes: (projects: string[], changedAt = at) => { for (const project of projects) { volumes.set(`supabase_db_${project}`, 1e8); volumesAt.set(`supabase_db_${project}`, changedAt); } }, failPrepare: (message: string | null) => { prepareFailure = message; }, recordedAtPrepare, seed: (next: PoolState) => { state = structuredClone(next); }, failMemoryOnce: (key: string) => { memoryFailures.add(key); }, failListing: (message: string | null) => { unlistable = message; }, bindPorts: (ports: number[]) => { bound = new Set(ports); }, failGoldenOnce: (...errors: Error[]) => { goldenFailuresQueued.push(...errors); }, failUpOnce: (...messages: string[]) => { upFailuresQueued.push(...messages); } };
+	return { kit, calls, storageCalls, schemas, volumes, freeDisk: (bytes: number) => { free = bytes; }, diskFree: () => free, unreadableDisk: (message: string | null) => { diskUnreadable = message; }, goldenCalls, recordedAtGolden, goldenDisk, upgradeCli: (version: string) => { cli = version; }, failGolden: (error: Error | null) => { goldenFailure = error; }, memoryAsks, memorySettled, pass, ask, configure, outcomeOf, granted, release, renew, pantry, reload, explain, memoryRuns, memoryLine, state: () => state, later: (ms: number) => { at += ms; }, fail: (message: string | null) => { failing = message; }, failStop: (message: string | null) => { stopFailure = message; }, interruptAfterRemoval: () => { interruptAfterRemoval = true; }, leaveFolders: (ids: string[], changedAt = at) => { for (const id of ids) disk.set(id, changedAt); }, leaveVolumes: (projects: string[], changedAt = at) => { for (const project of projects) { volumes.set(`supabase_db_${project}`, 1e8); volumesAt.set(`supabase_db_${project}`, changedAt); } }, failPrepare: (message: string | null) => { prepareFailure = message; }, recordedAtPrepare, seed: (next: PoolState) => { state = structuredClone(next); }, failMemoryOnce: (key: string) => { memoryFailures.add(key); }, failListing: (message: string | null) => { unlistable = message; }, bindPorts: (ports: number[]) => { bound = new Set(ports); }, failGoldenOnce: (...errors: Error[]) => { goldenFailuresQueued.push(...errors); }, failUpOnce: (...messages: string[]) => { upFailuresQueued.push(...messages); } };
 };
 
 describe("a holder's named leases", () => {
@@ -724,7 +739,7 @@ describe("moving the old pool over", () => {
 		w.seed({
 			...EMPTY_POOL,
 			since: "2026-10-01T09:00:00.000Z",
-			instances: [{ id: "old", digest: "digest-of-schema-1", golden: null, mode: "isolated", needs: "full", block: 0, workdir: "/pantry/old", state: "ready", dirty: false, createdAt: "2026-10-01T09:00:00.000Z", connect: { needs: "full", apiUrl: "http://127.0.0.1:55021", dbUrl: "postgresql://postgres:postgres@127.0.0.1:55022/postgres", anonKey: "a", serviceRoleKey: "s" } }],
+			instances: [{ id: "old", digest: "digest-of-schema-1", golden: null, mode: "isolated", needs: "full", block: 0, workdir: "/pantry/old", storage: null, state: "ready", dirty: false, createdAt: "2026-10-01T09:00:00.000Z", connect: { needs: "full", apiUrl: "http://127.0.0.1:55021", dbUrl: "postgresql://postgres:postgres@127.0.0.1:55022/postgres", anonKey: "a", serviceRoleKey: "s" } }],
 			leases: [{ id: "l-old", instance: "old", mode: "isolated", needs: "full", slot: "main", holder: { station: "workers", sessionId: "a", name: "a name" }, grantedAt: "2026-10-01T09:00:00.000Z", renewedAt: "2026-10-01T10:00:00.000Z", pausedAt: null, missingSince: null, kept: false }],
 		});
 		w.schemas("schema-1");
@@ -1043,7 +1058,7 @@ describe("putting away what nobody holds", () => {
 
 	test("a record still preparing when Pantry stopped is removed on the next activation", async () => {
 		const w = world();
-		w.seed({ ...EMPTY_POOL, since: "2026-10-01T09:00:00.000Z", instances: [{ id: "9", digest: "d", golden: null, mode: "shared", needs: "full", block: 0, workdir: "/pantry/9", state: "preparing", dirty: false, createdAt: "2026-10-01T09:30:00.000Z" }] });
+		w.seed({ ...EMPTY_POOL, since: "2026-10-01T09:00:00.000Z", instances: [{ id: "9", digest: "d", golden: null, mode: "shared", needs: "full", block: 0, workdir: "/pantry/9", storage: null, state: "preparing", dirty: false, createdAt: "2026-10-01T09:30:00.000Z" }] });
 		w.leaveFolders(["9"]);
 		await w.reload().pass();
 		expect(w.calls).toEqual(["stop /pantry/9 --no-backup", "rm /pantry/9"]);
@@ -1351,6 +1366,73 @@ describe("a port block something else holds", () => {
 		await w.pass();
 		expect(w.outcomeOf("a")).toMatchObject({ state: "refused", refusal: "The database failed to start (ERROR: the migration broke). Pantry runs no databases; 99.9 GB disk, 19.0 GB memory free." });
 		expect(w.calls.filter((call) => /^(up|reblock)/.test(call))).toEqual(["up pantry-1"]);
+	});
+});
+
+describe("a lease's storage companion", () => {
+	const companionOf = (session: string): StorageCompanion => ({ compose: `/clones/${session}/docker-compose.fake-gcs.yml`, service: "fake-gcs", port: 4443 });
+	const authOf = async (w: ReturnType<typeof world>, session: string, needs: Need = "auth", companion: StorageCompanion | null = companionOf(session)) => {
+		await w.ask(session, "schema-1", "isolated", needs, "main", false, companion ?? undefined);
+		return leasedOf((await w.granted(session, "isolated") as { result: unknown }).result);
+	};
+	const storageOf = (connect: DatabaseConnect): string | undefined => (connect.needs === "db" ? undefined : connect.storageUrl);
+
+	test("two auth leases each get their own storage under their own compose project and port, named in what Workers writes", async () => {
+		const w = world();
+		w.schemas("schema-1");
+		const a = await authOf(w, "a");
+		const b = await authOf(w, "b");
+		expect(w.storageCalls).toEqual([
+			"up pantry-1-gcs /clones/a/docker-compose.fake-gcs.yml fake-gcs 55099->4443 in /pantry/1",
+			"up pantry-3-gcs /clones/b/docker-compose.fake-gcs.yml fake-gcs 55199->4443 in /pantry/3",
+		]);
+		expect([storageOf(a.connect), storageOf(b.connect)]).toEqual(["http://127.0.0.1:55099", "http://127.0.0.1:55199"]);
+	});
+
+	test("releasing one lease takes down only its storage", async () => {
+		const w = world();
+		w.schemas("schema-1");
+		await authOf(w, "a");
+		await authOf(w, "b");
+		await w.release("a");
+		await w.pass();
+		expect(w.storageCalls.filter((call) => call.startsWith("down"))).toEqual(["down pantry-1-gcs"]);
+		await w.pass();
+		expect(w.storageCalls.filter((call) => call.startsWith("down"))).toEqual(["down pantry-1-gcs"]);
+	});
+
+	test("a lease Pantry lets go by itself takes its storage down too", async () => {
+		const w = world();
+		w.schemas("schema-1");
+		await authOf(w, "a");
+		w.later(DEFAULT_POOL_SETTINGS.leaseTtlMs + MINUTE);
+		await w.pass();
+		expect(w.state().leases).toEqual([]);
+		expect(w.storageCalls.filter((call) => call.startsWith("down"))).toEqual(["down pantry-1-gcs"]);
+	});
+
+	test("a new activation keeps the storage of a lease it still holds", async () => {
+		const w = world();
+		w.schemas("schema-1");
+		await authOf(w, "a");
+		await w.reload().pass();
+		expect(w.storageCalls.filter((call) => call.startsWith("down"))).toEqual([]);
+	});
+
+	test("a db-only lease starts no storage", async () => {
+		const w = world();
+		w.schemas("schema-1");
+		const db = await authOf(w, "a", "db");
+		expect(w.storageCalls).toEqual([]);
+		expect(db.connect).toEqual({ needs: "db", dbUrl: expect.any(String) });
+	});
+
+	test("a lease whose repository declares no storage is served as before", async () => {
+		const w = world();
+		w.schemas("schema-1");
+		const auth = await authOf(w, "a", "auth", null);
+		expect(w.storageCalls).toEqual([]);
+		expect(storageOf(auth.connect)).toBeUndefined();
 	});
 });
 
