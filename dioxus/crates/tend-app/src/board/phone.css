@@ -259,21 +259,6 @@
     display: none;
   }
 
-  /* New agent's form takes the region's width, as its press sits at the left edge. */
-  [data-own="goal"] {
-    position: relative;
-  }
-
-  [data-new-agent] {
-    position: static;
-  }
-
-  [data-new-agent] > form {
-    right: 0;
-    left: 0;
-    width: auto;
-  }
-
   [data-goal-stands] {
     display: flex;
     justify-content: space-between;
@@ -333,6 +318,10 @@
 
   [data-scarf-wearers] {
     display: contents;
+  }
+
+  [data-wearer] {
+    flex: 1 0 100%;
   }
 }
 

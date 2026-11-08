@@ -25,7 +25,9 @@ Brian ran the Rust app from `~/tend-rust` and listed what was wrong. Each row gi
 ## C. Garden
 
 8. **Agents under scarves.** The bare Tendy icons under a scarf mean "an agent wearing this scarf", but nothing says so. Lean: each agent is a row under its scarf with its name, its state, and its last line, and the row opens it. Follow `design/gardens.html`.
+   - [x] Done: each agent is a row under its scarf, face, callsign, state word and the last line its conversation says (read again when its state changes); the row opens it. Drawn first in `13-gardens#scarves`. The phone keeps the row under its scarf's face.
 9. **No "New agent" popover.** "New agent" opens the composer straight away, as a draft in the garden. The scarf and the model are picked on the composer, like the TS new-agent drafts.
+   - [x] Done: New agent opens a draft composer across Errands' Goal; scarf, machine (when linked) and model are selects in its foot, with Discard draft and Start. Its words are kept as typed, so a draft left (Esc, or leaving the board) rests and opens again with them; Start is held while one is starting. Drawn first in `13-gardens#goal`.
 
 ## D. Agent view
 
@@ -48,6 +50,7 @@ Brian ran the Rust app from `~/tend-rust` and listed what was wrong. Each row gi
     - one row per model, or one row per scarf;
     - the choices are toggles or selects;
     - no free text where a list can be offered.
+    - [x] Done (14 and 15): the Settings template places its regions on seven pages, listed on the left as tabs (the `tabs` primitive); a region's page is its section's, and a new `owned { page, owners }` section puts a tool's or scarf's own settings on the page the template names (Pantry: `databases`; Safety: `safety`, `gate`; Models: `models`; General: the rest; Scarves: a row per scarf). The fence is a table, a row per scarf with a select per program (any sign-in, account homes, key tags, its own sign-in, not allowed); the models on offer a table, a row per model with a switch per agent scarf for its provider (the `switch` primitive). Both write `fence.<scarf>` through the one settings write. Drawn first in `gardens.html#settings`. Left: the ladders (`models.agents`, `models.ladders`) and a few lists (`github.*`, `machines.linked`, `plan.columns`) are still JSON fields, as no list of choices exists for them yet; a Settings template someone wrote over the shipped one keeps its old regions, so it shows no Appearance, Updates or each scarf's own settings until it is rewritten or removed (none is written by Tend itself).
 
 ## F. Daemon
 

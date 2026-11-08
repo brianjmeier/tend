@@ -1,6 +1,7 @@
 pub mod attaching;
 pub mod composer;
 pub mod drafting;
+pub mod new_agent;
 pub mod rows;
 
 use std::rc::Rc;

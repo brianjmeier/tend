@@ -702,15 +702,11 @@ fn errands_goal(starts: Option<Link>) -> common::El {
 }
 
 #[test]
-fn errands_offers_a_new_agent_in_each_scarf_it_picks_where_the_root_can_start_one() {
+fn errands_offers_a_new_agent_press_where_the_root_can_start_one_and_no_popover() {
     let offered = errands_goal(Some(Link::default()));
     let without = errands_goal(None);
 
-    let scarves: Vec<String> = offered.tagged("option").into_iter().map(common::El::words).collect();
-    let data = Data::fixture();
-    let wearable: Vec<String> = data.wearable_in(&ERRANDS).map(|scarf| scarf.name.clone()).collect();
-    assert!(!wearable.is_empty(), "the fixture's Errands picks scarves");
-    assert_eq!(scarves, wearable);
+    assert!(offered.tagged("details").is_empty() && offered.tagged("form").is_empty(), "New agent opens a draft, never a popover");
     assert_eq!(offered.with("data-new-agent").len(), 1);
     assert!(without.with("data-new-agent").is_empty(), "a Goal with no way to start an agent offered one");
 }

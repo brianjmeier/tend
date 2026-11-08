@@ -693,8 +693,14 @@
 [data-scarf-name] { flex: 1; min-width: 0; color: inherit; font: inherit; text-align: left; background: none; border: 0; padding: 0; }
 button[data-scarf-name] { cursor: pointer; }
 button[data-scarf-name]:hover { text-decoration: underline; }
-[data-scarf-wearers] { flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: 2px; padding-left: 36px; }
-[data-scarf-wearers] button { padding: 0; background: none; border: 0; cursor: pointer; }
+[data-scarf-wearers] { flex: 1 0 100%; display: grid; gap: 2px; padding-left: 30px; }
+[data-wearer] { display: flex; align-items: flex-start; gap: 8px; width: 100%; min-width: 0; padding: 4px 6px; color: inherit; font: inherit; text-align: left; background: none; border: 0; border-radius: var(--radius-row); cursor: pointer; }
+[data-wearer]:hover { background: var(--color-hover); }
+[data-wearer]:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; }
+[data-wearer-body] { display: grid; flex: 1; min-width: 0; }
+[data-wearer-head] { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; min-width: 0; }
+[data-wearer-head] > b { font-weight: 600; overflow-wrap: anywhere; }
+[data-wearer-line] { overflow: hidden; color: var(--color-muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 [data-scarf-count] { color: var(--color-muted); font: 12px var(--font-mono); }
 [data-own="helpers"] { display: grid; gap: 4px; }
 [data-helper] { display: flex; align-items: center; gap: 8px; min-height: 29px; padding: 0; font: inherit; font-size: 13px; color: inherit; text-align: left; background: none; border: 0; border-radius: 8px; cursor: pointer; }
@@ -803,73 +809,25 @@ button[data-scarf-name]:hover { text-decoration: underline; }
   font-size: var(--text-ui);
 }
 
-[data-new-agent] {
-  position: relative;
+/* New agent's draft: the composer across the Goal region, its picks in its foot. */
+[data-new-agent-draft] {
+  flex: 1 0 100%;
 }
 
-[data-new-agent] > summary {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 24px;
-  padding: 2px 8px;
-  color: var(--color-control-ink);
-  font-size: 12px;
-  list-style: none;
-  background: var(--color-control);
-  border-radius: 6px;
-  cursor: pointer;
+[data-new-agent-draft] > [data-composer] {
+  margin-top: 0;
 }
 
-[data-new-agent] > summary:hover {
-  background: var(--color-control-hover);
-}
-
-[data-new-agent] [data-glyph] {
-  width: 12px;
-  height: 12px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.8;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-[data-new-agent] > form {
-  position: absolute;
-  right: 0;
-  z-index: 10;
-  display: grid;
-  gap: calc(var(--spacing) * 2);
-  width: min(28rem, calc(100vw - 2rem));
-  margin-top: calc(var(--spacing) * 2);
-  padding: calc(var(--spacing) * 3);
+[data-new-agent-draft] select {
+  max-width: 240px;
+  min-height: 26px;
+  padding: 2px 6px;
   color: var(--color-ink);
-  background: var(--color-card);
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-card);
-  box-shadow: var(--shadow-pop);
-}
-
-[data-new-agent] select { min-height: 28px; font: inherit; }
-
-[data-new-agent] textarea {
-  min-height: 6rem;
   font: inherit;
-}
-
-[data-new-agent] button[type="submit"] {
-  justify-self: end;
-  min-height: 28px;
-  padding: 3px 10px;
-  color: var(--color-control-ink);
-  background: var(--color-control);
-  border-radius: 6px;
-  cursor: pointer;
-}
-
-[data-new-agent] button[type="submit"]:hover {
-  background: var(--color-control-hover);
+  font-size: 12.5px;
+  background: var(--color-card);
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-press);
 }
 
 [data-tendy-row] > button {
@@ -953,6 +911,23 @@ button[data-setrow]:hover { background: var(--color-hover); }
 [data-own="section"] [data-ladder] [data-face] { --face: 22px; }
 [data-own="section"] [data-ladder] ol { display: flex; flex-wrap: wrap; gap: 4px 8px; width: 100%; color: var(--color-muted); font: 12px var(--font-mono); }
 [data-own="section"] [role="alert"] { margin: 0; color: var(--color-red); font-size: 12px; }
+/* A settings table: a row per scarf or per model, its choices selects and switches. */
+[data-own="section"] [data-table-head] { padding-top: 12px; padding-bottom: 4px; color: var(--color-muted); font-size: 11px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; border-top: 1px solid var(--color-line); }
+[data-settings-table] { display: block; width: 100%; max-height: 520px; overflow: auto; border-collapse: collapse; font-size: 12.5px; }
+[data-settings-table] th { position: sticky; top: 0; padding: 4px 8px; color: var(--color-muted); font-weight: 500; text-align: left; white-space: nowrap; background: var(--color-card); border-bottom: 1px solid var(--color-line); }
+[data-settings-table] td { padding: 4px 8px; vertical-align: middle; border-bottom: 1px solid var(--color-line); }
+[data-settings-table] tr:last-child td { border-bottom: 0; }
+[data-settings-table] [data-cell-name] { white-space: nowrap; }
+[data-settings-table] [data-cell-name] [data-face] { --face: 20px; display: inline-block; margin-right: 6px; vertical-align: middle; }
+[data-settings-table] td[data-mono] { font: 12px var(--font-mono); white-space: nowrap; }
+[data-settings-table] [data-cell-fields] [data-view="setting"] { border-top: 0; min-height: 0; padding-block: 2px; }
+[data-own="section"] button[data-switch][role="switch"] { position: relative; flex: none; width: 28px; min-height: 0; height: 16px; padding: 0; background: var(--color-control); border: 0; border-radius: 999px; cursor: pointer; }
+[data-own="section"] button[data-switch][role="switch"][data-state="checked"] { background: var(--color-accent); }
+[data-own="section"] button[data-switch][role="switch"]:disabled { cursor: default; opacity: 0.6; }
+[data-own="section"] button[data-switch][role="switch"]:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+[data-own="section"] button[data-switch][role="switch"] > * { position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; background: var(--color-control-thumb); border-radius: 50%; transition: left 120ms ease; }
+[data-own="section"] button[data-switch][role="switch"][data-state="checked"] > * { left: 14px; }
+@media (prefers-reduced-motion: reduce) { [data-own="section"] button[data-switch][role="switch"] > * { transition: none; } }
 [data-fold] { padding-top: 6px; border-top: 1px solid var(--color-line); }
 [data-fold] > summary { color: var(--color-muted); font-size: 12.5px; cursor: pointer; }
 [data-fold] > form,

@@ -443,7 +443,7 @@ mod settings {
     fn settings_board() -> El {
         let board = Filled {
             template: template("settings"),
-            views: SECTIONS.iter().map(|(id, section)| (id.parse().unwrap(), Shown::Own(Own::Section(*section)))).collect(),
+            views: SECTIONS.iter().map(|(id, section)| (id.parse().unwrap(), Shown::Own(Own::Section(section.clone())))).collect(),
         };
         render(Board, BoardProps { board }, BoardPath::home())
     }
@@ -491,12 +491,20 @@ mod settings {
     }
 
     #[test]
-    fn the_settings_board_draws_each_section_region_through_settings_section() {
+    fn the_settings_board_puts_each_section_on_a_page_and_draws_the_open_pages_through_settings_section() {
         let page = settings_board();
 
-        for (id, _) in SECTIONS {
-            let marks: Vec<&str> = region(&page, id).with("data-own").iter().filter_map(|el| el.attr("data-own")).collect();
-            assert_eq!(marks.first().copied(), Some("section"), "the {id} region draws its section first: {marks:?}");
+        let listed: Vec<String> = page.with("data-page-list")[0].tagged("button").iter().map(|tab| tab.words()).collect();
+        for (id, section) in SECTIONS {
+            let source = tend_wire::next::Source::Section(section);
+            let on = tend_app::board::pages::page_of(&source).unwrap();
+            assert!(listed.iter().any(|listed| listed == on), "the {id} region's page {on} is listed: {listed:?}");
+        }
+        let open = page.with("data-region");
+        assert!(!open.is_empty(), "the first page draws its regions");
+        for region in open {
+            let marks: Vec<&str> = region.with("data-own").iter().filter_map(|el| el.attr("data-own")).collect();
+            assert_eq!(marks.first().copied(), Some("section"), "the {:?} region draws its section first: {marks:?}", region.attr("data-region"));
         }
     }
 
@@ -515,11 +523,11 @@ mod settings {
 
         let live: Vec<String> = controls(&page)
             .iter()
-            .filter(|el| el.attr("disabled") != Some("true") && el.attr("data-setrow").is_none())
+            .filter(|el| el.attr("disabled") != Some("true") && el.attr("data-setrow").is_none() && el.attr("role") != Some("tab"))
             .map(|el| format!("{} {}", el.tag, el.words()))
             .collect();
 
-        assert!(live.is_empty(), "controls with no verb behind them, other than a row that opens a board: {live:?}");
+        assert!(live.is_empty(), "controls with no verb behind them, other than a row that opens a board or a page's tab: {live:?}");
     }
 
     #[test]

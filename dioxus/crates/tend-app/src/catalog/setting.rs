@@ -72,8 +72,11 @@ pub async fn write(writes: &dyn SettingWrites, setting: &SettingEntry, value: Va
     }
 }
 
-/// A JSON field's text as a value, or why it is not JSON.
+/// A JSON field's text as a value, or why it is not JSON. An empty field clears the choice.
 pub fn json(text: &str) -> Result<Value, String> {
+    if text.trim().is_empty() {
+        return Ok(Value::Null);
+    }
     serde_json::from_str(text).map_err(|error| format!("That is not JSON: {error}"))
 }
 
@@ -96,7 +99,11 @@ pub fn Setting(s: SettingView) -> Element {
         (Ok(_), None) => {}
     });
     let Writing { shown, chosen, refused, .. } = state.read().clone();
-    let text = shown.as_str().map_or_else(|| shown.to_string(), str::to_owned);
+    let text = match &shown {
+        Value::Null => String::new(),
+        Value::String(words) => words.clone(),
+        other => other.to_string(),
+    };
     rsx! {
         div { "data-view": "setting", "data-setting": "{id}",
             label {

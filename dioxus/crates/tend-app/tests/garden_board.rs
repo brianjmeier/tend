@@ -4,11 +4,15 @@
 mod common;
 
 use common::{El, render_with};
-use tend_app::catalog::garden_card::{ShowRoster, ShowRosterProps};
+use dioxus::prelude::*;
+use tend_app::catalog::conversation::composer::OfferedModel;
+use tend_app::catalog::conversation::new_agent::Draft;
+use tend_app::catalog::conversation::rows::RowView;
+use tend_app::catalog::garden_card::{ShowRoster, ShowRosterProps, last_line};
 use tend_app::catalog::goal::{ShowGoal, ShowGoalProps};
 use tend_app::catalog::grid::{Grid, GridProps};
 use tend_app::catalog::plan::{ShowNotes, ShowNotesProps};
-use tend_view::{BoardPath, Data, GardenId};
+use tend_view::{BoardPath, Data, GardenId, ScarfInfo};
 use tend_wire::next::{Chip, Face, GardenNote, GardenPlan, Grid as GridView, GridColumn, GridRow, NoteKind, View, WorkState};
 
 fn payments() -> GardenId {
@@ -157,4 +161,73 @@ fn a_holders_cell_says_its_step_for_the_row_a_phone_draws_with_no_column_head() 
     let grid = GridView { columns: vec![column("Spec"), column("Build")], rows: vec![row] };
     let page = render_with(Grid, GridProps { grid, corner: "Row".to_owned() }, data, BoardPath::home());
     assert_eq!(page.with("data-holder-step")[0].words(), "Build");
+}
+
+// Row 8 of the first try: an agent under its scarf is a row with its name and state, which opens it.
+#[test]
+fn each_agent_under_its_scarf_is_a_row_with_its_name_and_state_that_opens_it() {
+    let page = roster(Data::fixture());
+
+    let builder = page.with("data-scarf-row").into_iter().find(|row| row.attr("data-scarf-row") == Some("builder")).unwrap();
+    let rows = builder.with("data-wearer");
+    let said: Vec<String> = rows.iter().map(|row| row.with("data-wearer-head")[0].words()).collect();
+    assert_eq!(said, ["bold-finch building", "quiet-heron silent 18 min"]);
+    assert!(rows.iter().all(|row| row.tag == "button"), "each row is a press that opens its agent");
+    assert_eq!(rows[1].with("data-st")[0].attr("data-st"), Some("stall"));
+}
+
+#[test]
+fn an_agents_last_line_is_the_last_line_its_agent_said_else_the_persons() {
+    let agent = |markdown: &str| RowView::Agent { markdown: markdown.to_owned(), at: None };
+    let person = |words: &str| RowView::Person { words: words.to_owned() };
+
+    assert_eq!(last_line(&[person("cap it"), agent("Looking.\n\n- **Capped** retries at five.\n")]).as_deref(), Some("Capped retries at five."));
+    assert_eq!(last_line(&[person("Cap the retries.")]).as_deref(), Some("Cap the retries."));
+    assert_eq!(last_line(&[]), None);
+}
+
+// Row 9 of the first try: New agent's draft is the composer, its picks in its foot, with no popover.
+#[test]
+fn new_agents_draft_is_the_composer_with_its_scarf_and_model_picks_in_its_foot() {
+    let data = Data::fixture();
+    let errands: GardenId = "errands".parse().unwrap();
+    let wearable: Vec<_> = data.wearable_in(&errands).cloned().collect();
+    let names: Vec<String> = wearable.iter().map(|scarf| scarf.name.clone()).collect();
+    let offered = vec![OfferedModel { program: "pi".into(), model: "anthropic/claude-sonnet".into() }];
+    let page = render_with(DraftHere, DraftHereProps { wearable, offered }, data, BoardPath::home());
+
+    let foot = page.with("data-composer-foot")[0];
+    let selects = foot.tagged("select");
+    assert_eq!(selects.iter().map(|select| select.attr("aria-label").unwrap()).collect::<Vec<_>>(), ["Scarf", "Model"]);
+    assert_eq!(selects[0].tagged("option").into_iter().map(El::words).collect::<Vec<_>>(), names);
+    assert_eq!(selects[1].tagged("option").into_iter().map(El::words).collect::<Vec<_>>(), ["Its ladder's model", "anthropic/claude-sonnet"]);
+    let presses: Vec<String> = foot.tagged("button").into_iter().map(El::words).collect();
+    assert_eq!(presses, ["Discard draft", "Start"]);
+    assert_eq!(page.tagged("textarea")[0].attr("value"), Some("Cap the retries."));
+    assert!(page.tagged("form").is_empty() && page.tagged("details").is_empty());
+}
+
+/// A draft with words in it, its presses going nowhere.
+#[component]
+fn DraftHere(wearable: Vec<ScarfInfo>, offered: Vec<OfferedModel>) -> Element {
+    rsx! {
+        Draft {
+            wearable,
+            linked: Vec::new(),
+            offered,
+            scarf: None,
+            machine: None,
+            model: None,
+            starting: false,
+            words: "Cap the retries.",
+            refused: None,
+            on_words: |_| {},
+            on_scarf: |_| {},
+            on_machine: |_| {},
+            on_model: |_| {},
+            on_start: |_| {},
+            on_rest: |_| {},
+            on_discard: |_| {},
+        }
+    }
 }

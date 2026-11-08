@@ -7,7 +7,7 @@ use dioxus::prelude::*;
 use tend_view::{Attention, BoardPath, Data, Garden, GardenId, Step, roll_up};
 use tend_wire::next::ERRANDS;
 
-use super::conversation::composer::NewAgent;
+use super::conversation::new_agent::NewAgent;
 use super::garden_card::{Glyph, Tile, attention_words};
 use super::new_garden::{GardenVerb, GardenVerbs};
 use super::press::{Pressing, TRASH, run};

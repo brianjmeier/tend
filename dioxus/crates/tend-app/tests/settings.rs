@@ -12,15 +12,15 @@ use serde_json::{Value, json};
 use tend_app::catalog::conversation::composer::Call;
 use tend_app::catalog::setting::{Change, Setting, SettingProps, SettingView, SettingWrites, Writing, json as parse_json, write};
 use tend_app::catalog::settings::accounts::{AccountWrites, Accounts, AccountsProps, declare, reset_words, sign_in_words, state_words, with_reset};
-use tend_app::catalog::settings::agents::by_owner;
-use tend_app::catalog::settings::models::{FenceView, LadderView, Models, ModelsProps, ModelsView};
+use tend_app::catalog::settings::agents::{ScarfTable, ScarfTableProps, by_owner, owned_by};
+use tend_app::catalog::settings::models::{FenceView, LadderView, Models, ModelsProps, ModelsView, choice_of, reaches, with_choice, with_reach};
 use tend_app::catalog::settings::{SettingsSection, SettingsSectionProps};
 use tend_view::{BoardPath, Data};
 use tend_wire::r#gen::types::{
     AccountRow, AccountsAddInput, AccountsListAnswer, AccountsRemoveInput, AccountsScheduleInput, AccountsSignInBeginInput, AccountsSignInCompleteInput,
     CredentialAvailability, SignInStarted, SignInStatus,
 };
-use tend_wire::next::{Control, Setting as SettingEntry, SettingsSection as Section};
+use tend_wire::next::{Control, Owners, Setting as SettingEntry, SettingsSection as Section};
 
 fn setting(id: &str, label: &str, value: Value, control: Control) -> SettingEntry {
     SettingEntry { id: id.parse().unwrap(), path: Vec::new(), label: label.to_owned(), value, control }
@@ -185,10 +185,10 @@ fn models() -> ModelsView {
         ladders: vec![
             LadderView {
                 name: "Daily".into(),
-                rungs: vec!["Claude Code · opus".into(), "Pi · deepseek".into()],
+                rungs: vec!["claude-code · own sign-in".into(), "pi · deepseek".into()],
                 serves: vec!["builder".parse().unwrap(), "checker".parse().unwrap()],
             },
-            LadderView { name: "Spare".into(), rungs: vec!["Pi · deepseek".into()], serves: Vec::new() },
+            LadderView { name: "Spare".into(), rungs: vec!["pi · deepseek".into()], serves: Vec::new() },
         ],
         fences: vec![
             FenceView { scarf: "builder".parse().unwrap(), fence: chosen(fence), crossings: vec![CROSSING.into()] },
@@ -219,8 +219,8 @@ fn each_ladder_lists_the_scarves_it_serves_and_no_scarf_names_a_ladder() {
 fn settings_models_edits_each_scarfs_fence_beside_the_ladders_and_names_each_crossing() {
     let page = render(Models, ModelsProps { view: models() }, BoardPath::home());
 
-    let fences: Vec<&str> = page.with("data-fence").into_iter().flat_map(|fence| fence.with("data-setting")).filter_map(|el| el.attr("data-setting")).collect();
-    assert_eq!(fences, ["fence.builder", "fence.checker"]);
+    let fences: Vec<&str> = page.with("data-fence").into_iter().filter_map(|row| row.attr("data-fence")).collect();
+    assert_eq!(fences, ["builder", "checker"]);
     let crossings: Vec<String> = page.with("data-crossing").into_iter().map(El::words).collect();
     assert_eq!(crossings, [CROSSING]);
 }
@@ -329,8 +329,8 @@ fn with_the_daemons_verbs_bound_a_sections_fields_and_presses_are_live() {
         dom.provide_root_context(daemon.clone() as Rc<dyn SettingWrites>);
     });
 
-    let fields: Vec<&El> = page.all().into_iter().filter(|el| el.tag == "textarea").collect();
-    assert!(fields.iter().all(|el| el.attr("disabled") == Some("false")));
+    let fields: Vec<&El> = page.all().into_iter().filter(|el| el.tag == "select" || el.attr("role") == Some("switch")).collect();
+    assert!(!fields.is_empty() && fields.iter().all(|el| el.attr("disabled") == Some("false")));
 }
 
 #[test]
@@ -362,11 +362,11 @@ fn home_scarves_lists_home_code_tendies_and_base_scarves_leaves_out_code_only_an
     let base = render(SettingsSection, SettingsSectionProps { section: Section::BaseScarves }, BoardPath::home());
     let names: Vec<String> = base.with("data-base-scarf").iter().map(|card| card.tagged("b")[0].words()).collect();
     assert!(!names.is_empty() && !names.contains(&"Home".to_owned()), "{names:?}");
-    assert_eq!(base.with("data-fold")[0].tagged("summary")[0].words(), "Each scarf's own settings");
+    assert!(base.with("data-fold").is_empty(), "each scarf's own settings have their own region now");
 }
 
 #[test]
-fn this_mac_gathers_appearance_updates_and_storage_in_one_region() {
+fn this_mac_gathers_its_install_and_storage_in_one_region() {
     let page = render(SettingsSection, SettingsSectionProps { section: Section::ThisMac }, BoardPath::home());
 
     assert_eq!(page.with("data-own").len(), 1);
@@ -380,4 +380,110 @@ fn your_hours_show_the_hours_the_setting_holds() {
 
     let selected: Vec<String> = page.tagged("option").iter().filter(|option| option.attr("selected") == Some("true")).map(|option| option.words()).collect();
     assert_eq!(selected, ["09:00", "18:00"]);
+}
+
+// Rows 14-15 of the first try: a fence is a table, never JSON typed by hand.
+#[test]
+fn the_fence_table_has_a_row_per_scarf_and_a_choice_per_program_and_no_typed_field() {
+    let page = render(Models, ModelsProps { view: models() }, BoardPath::home());
+
+    let table = page.with("data-settings-table").into_iter().find(|el| el.attr("data-settings-table") == Some("fences")).unwrap();
+    let heads: Vec<String> = table.tagged("th").into_iter().map(El::words).collect();
+    assert_eq!(heads, ["Scarf", "claude-code", "pi"]);
+    let rows = table.with("data-fence");
+    assert_eq!(rows.len(), 2);
+    assert!(rows.iter().all(|row| row.tagged("select").len() == 2));
+    let builder_pi: Vec<String> =
+        rows[0].tagged("select")[1].tagged("option").iter().filter(|o| o.attr("selected") == Some("true")).map(|o| o.words()).collect();
+    assert_eq!(builder_pi, ["Not allowed"], "the builder's fence lists claude-code alone");
+    assert!(page.tagged("textarea").is_empty());
+}
+
+#[test]
+fn the_models_on_offer_are_a_row_each_with_a_switch_per_agent_scarf_for_its_provider() {
+    let page = render(Models, ModelsProps { view: models() }, BoardPath::home());
+
+    let rows = page.with("data-offered");
+    assert_eq!(rows.iter().map(|row| row.attr("data-offered").unwrap()).collect::<Vec<_>>(), ["pi: anthropic/claude-sonnet"]);
+    let switches: Vec<&str> = rows[0].all().into_iter().filter(|el| el.attr("role") == Some("switch")).filter_map(|el| el.attr("aria-label")).collect();
+    let agents = models().fences.iter().filter(|fence| Data::fixture().scarves.iter().any(|info| info.id == fence.scarf && !info.code_only)).count();
+    assert_eq!(switches.len(), agents);
+    assert!(switches.iter().all(|label| label.ends_with("may reach anthropic")), "{switches:?}");
+}
+
+#[test]
+fn a_choice_in_the_fence_table_writes_the_fence_it_means() {
+    let known = ["claude-code".to_owned(), "codex".to_owned(), "pi".to_owned()];
+    let open = Value::Null;
+
+    assert_eq!(choice_of(&open, "codex"), "any");
+    let no_codex = with_choice(&open, "codex", "off", &known);
+    assert_eq!(no_codex, json!({ "programs": ["claude-code", "pi"] }));
+    assert_eq!(choice_of(&no_codex, "codex"), "off");
+    let own_pi = with_choice(&no_codex, "pi", "own", &known);
+    assert_eq!(own_pi, json!({ "programs": ["claude-code", "pi"], "kinds": { "pi": ["own"] } }));
+    assert_eq!(choice_of(&own_pi, "pi"), "own");
+    assert_eq!(with_choice(&own_pi, "codex", "any", &known), json!({ "programs": ["claude-code", "pi", "codex"], "kinds": { "pi": ["own"] } }));
+    assert_eq!(choice_of(&json!({ "kinds": { "pi": ["home", "tag"] } }), "pi"), "home+tag");
+}
+
+#[test]
+fn a_provider_switch_adds_or_drops_the_provider_from_the_fence() {
+    let denied = with_reach(&Value::Null, "openai", false);
+    assert_eq!(denied, json!({ "denyProviders": ["openai"] }));
+    assert!(!reaches(&denied, "openai") && reaches(&denied, "anthropic"));
+    assert_eq!(with_reach(&denied, "openai", true), json!({}));
+}
+
+#[test]
+fn an_owned_region_shows_its_owners_and_never_a_fence_or_a_new_gardens_default() {
+    let settings = vec![
+        chosen(setting("builder.repository", "Repository", json!("x"), Control::Text)),
+        chosen(setting("databases.cli", "CLI", json!("pg"), Control::Text)),
+        chosen(setting("sweep.idle-days", "Idle days", json!(3), Control::Json)),
+        chosen(setting("fence.builder", "Fence", Value::Null, Control::Json)),
+        chosen(setting("gardens.newSafety", "Safety", json!("reviewing"), Control::Json)),
+    ];
+    let data = Data::fixture();
+    let ids = |owners: Owners, named: &[String]| -> Vec<String> {
+        owned_by(settings.clone(), &owners, named, &data).into_iter().map(|s| s.setting.id.to_string()).collect()
+    };
+
+    assert_eq!(ids(Owners::Named(vec!["databases".into()]), &[]), ["databases.cli"]);
+    assert_eq!(ids(Owners::Scarves, &[]), ["builder.repository"]);
+    assert_eq!(ids(Owners::Rest, &["databases".to_owned()]), ["sweep.idle-days"]);
+}
+
+#[test]
+fn each_scarfs_own_settings_are_a_table_row_per_scarf() {
+    let settings = vec![
+        chosen(setting("builder.repository", "Repository", json!("x"), Control::Text)),
+        chosen(setting("builder.tests", "Run tests first", json!(true), Control::Toggle)),
+        chosen(setting("sweep.idle-days", "Idle days", json!(3), Control::Json)),
+    ];
+
+    let page = render(ScarfTable, ScarfTableProps { settings }, BoardPath::home());
+
+    let rows = page.with("data-scarf-settings");
+    assert_eq!(rows.iter().map(|row| row.attr("data-scarf-settings").unwrap()).collect::<Vec<_>>(), ["builder"]);
+    assert_eq!(rows[0].with("data-setting").len(), 2);
+}
+
+#[test]
+fn the_settings_template_puts_its_regions_on_seven_pages_in_order() {
+    let templates = tend_view::Templates::new(tend_view::fixture::templates()).unwrap();
+
+    let pages = tend_app::board::pages::of(templates.for_subject(&tend_view::Subject::Settings));
+
+    let databases = templates
+        .for_subject(&tend_view::Subject::Settings)
+        .regions
+        .iter()
+        .find_map(|region| match &region.source {
+            tend_wire::next::Source::Section(Section::Owned { page, owners: Owners::Named(names) }) if names == &["databases"] => Some(page.clone()),
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(pages, ["General", "This Mac", "Models", "Scarves", "Safety", databases.as_str(), "Updates"]);
+    assert!(tend_app::board::pages::of(templates.for_subject(&tend_view::Subject::Home)).is_empty(), "Home is one grid");
 }

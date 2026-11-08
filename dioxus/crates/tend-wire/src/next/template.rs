@@ -115,7 +115,7 @@ pub enum AskScope {
     ThisAgent,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum SettingsSection {
     Agents,
@@ -134,4 +134,22 @@ pub enum SettingsSection {
     Hours,
     /// What a new garden starts from: the person's defaults.
     NewGardens,
+    /// The settings `owners` own, on the Settings page called `page`. Which page a tool's settings
+    /// sit on is the template's to say, so no part of Tend names a tool.
+    Owned {
+        page: String,
+        owners: Owners,
+    },
+}
+
+/// Whose settings an `Owned` region shows, by the namespace each setting's id sits in.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Owners {
+    /// These namespaces.
+    Named(Vec<String>),
+    /// Every namespace a scarf is called by, a row per scarf.
+    Scarves,
+    /// Every namespace no other region of the board names and no scarf is called by.
+    Rest,
 }

@@ -9,6 +9,8 @@ use tend_view::{Attention, BoardPath, Data, Dot, Garden, GardenId, Pose, Resolve
 use tend_wire::next::{Face, HOME, Hand, WorkState};
 
 use super::Show;
+use super::conversation::Transcripts;
+use super::conversation::rows::{RowView, rows_of};
 use super::goal::plan_count;
 use super::new_garden::{GardenVerb, GardenVerbs, NewGardenCard};
 use super::press::{Pressing, run};
@@ -276,8 +278,9 @@ pub fn Track(steps: Vec<Step>) -> Element {
     }
 }
 
-/// The Garden template's Scarves region: a row per scarf, its wearers' faces, its name and the count
-/// at work; a code Tendy's row wears the code chip and opens its board.
+/// The Garden template's Scarves region: a row per scarf, its face, its name and the count at work,
+/// and under it a row per agent wearing it, which opens that agent; a code Tendy's row wears the
+/// code chip and opens its board.
 #[component]
 pub fn ShowRoster(garden: GardenId) -> Element {
     let data = use_context::<Signal<Data>>();
@@ -296,7 +299,10 @@ pub fn ShowRoster(garden: GardenId) -> Element {
                 edition: info.map_or(Edition::Grey, Edition::of),
                 code: info.is_some_and(|info| info.code_only) || tendy.is_some(),
                 garden_only: info.is_some_and(|info| !info.base),
-                faces: wearers.iter().map(|agent| agent.session.clone()).collect(),
+                wearers: wearers
+                    .iter()
+                    .map(|agent| Wearer { session: agent.session.clone(), callsign: agent.callsign.clone(), state: agent.state.clone() })
+                    .collect(),
                 at_work: wearers.iter().filter(|agent| matches!(agent.state, WorkState::Working { .. })).count(),
                 ungated: wearers.iter().any(|agent| !agent.gated),
                 tendy,
@@ -351,7 +357,7 @@ struct ScarfRow {
     edition: Edition,
     code: bool,
     garden_only: bool,
-    faces: Vec<SessionId>,
+    wearers: Vec<Wearer>,
     at_work: usize,
     /// False unless a wearer's program has no blocking hook (F8): its own commands run unjudged.
     ungated: bool,
@@ -384,19 +390,84 @@ fn ScarfRowView(row: ScarfRow) -> Element {
             } else if row.at_work > 0 {
                 span { "data-scarf-count": "", "{row.at_work} working" }
             }
-            if !row.faces.is_empty() {
+            if !row.wearers.is_empty() {
                 div { "data-scarf-wearers": "",
-                    for session in row.faces {
-                        button {
-                            key: "{session}",
-                            r#type: "button",
-                            onclick: {
-                                let session = session.clone();
-                                move |_| path.write().open(Subject::Agent(session.clone()))
-                            },
-                            Show { view: View::Face(Face { session: session.clone() }) }
-                        }
+                    for wearer in row.wearers {
+                        WearerRow { key: "{wearer.session}", wearer }
                     }
+                }
+            }
+        }
+    }
+}
+
+/// An agent wearing a scarf in this garden.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Wearer {
+    pub session: SessionId,
+    pub callsign: String,
+    pub state: WorkState,
+}
+
+/// The look a state's word takes: working, waiting on the person, stalled, or plain.
+fn look(state: &WorkState) -> &'static str {
+    match state {
+        WorkState::Working { .. } => "work",
+        WorkState::WaitingOnYou { .. } => "you",
+        WorkState::Stalled { .. } => "stall",
+        _ => "",
+    }
+}
+
+/// What a conversation said last, as one line: its agent's last words, else the person's.
+pub fn last_line(rows: &[RowView]) -> Option<String> {
+    let agent = rows.iter().rev().find_map(|row| match row {
+        RowView::Agent { markdown, .. } => Some(markdown),
+        _ => None,
+    });
+    let person = || {
+        rows.iter().rev().find_map(|row| match row {
+            RowView::Person { words } => Some(words),
+            _ => None,
+        })
+    };
+    let words = agent.or_else(person)?;
+    let line = words.lines().map(|line| line.trim().trim_start_matches(['#', '-', '*', '>', ' '])).rfind(|line| !line.is_empty())?;
+    Some(line.replace(['*', '`'], ""))
+}
+
+/// One agent under its scarf: its face, name and state, and the last line its conversation says,
+/// read again whenever its state changes. The row opens the agent.
+#[component]
+fn WearerRow(wearer: Wearer) -> Element {
+    let mut path = use_context::<Signal<BoardPath>>();
+    let transcripts = try_use_context::<Rc<dyn Transcripts>>();
+    let Wearer { session, callsign, state } = wearer;
+    let reading = session.clone();
+    // The state is read only to read the line again whenever it changes.
+    let line = use_resource(use_reactive!(|state| {
+        let (transcripts, session, _) = (transcripts.clone(), reading.clone(), state);
+        async move {
+            let rows = transcripts?.recent(&session).await.ok()?;
+            last_line(&rows.iter().flat_map(rows_of).collect::<Vec<_>>())
+        }
+    }));
+    let line = line.read().clone().flatten();
+    let word = tend_view::resolve(&state).word;
+    rsx! {
+        button { r#type: "button", "data-wearer": "{session}",
+            onclick: {
+                let session = session.clone();
+                move |_| path.write().open(Subject::Agent(session.clone()))
+            },
+            Show { view: View::Face(Face { session: session.clone() }) }
+            span { "data-wearer-body": "",
+                span { "data-wearer-head": "",
+                    b { "{callsign}" }
+                    span { "data-st": look(&state), "{word}" }
+                }
+                if let Some(line) = line {
+                    small { "data-wearer-line": "", "data-tip": "{line}", "{line}" }
                 }
             }
         }

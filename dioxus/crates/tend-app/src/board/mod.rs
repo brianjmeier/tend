@@ -5,13 +5,15 @@
 //! A pane's head over it holds the path. The app's `Signal<Data>` and `Signal<BoardPath>` are root
 //! context: the breadcrumb names boards from the one and rises through the other.
 
+pub mod pages;
+
 use std::rc::Rc;
 
 use dioxus::html::input_data::MouseButton;
 use dioxus::prelude::*;
 use dioxus_primitives::toast::ToastProvider;
 use tend_view::{BoardPath, Data, Filled, Own, RegionId, Shown, Subject};
-use tend_wire::next::{AskScope, Region as TemplateRegion, SettingsSection, Source};
+use tend_wire::next::{AskScope, Owners, Region as TemplateRegion, SettingsSection, Source};
 
 use crate::catalog::comments::Commenting;
 use crate::catalog::garden_card::{Glyph, Tile};
@@ -78,11 +80,23 @@ fn stacks(mut regions: Vec<(&TemplateRegion, Shown)>, columns: u8) -> Vec<Stack<
     stacks
 }
 
-/// `board`'s regions that show something, each in its stack; a region with nothing to show takes no
-/// space.
+/// `board`'s regions that show something: on one grid, or, where its template places them on pages,
+/// a page at a time beside the list of pages.
 #[component]
 pub fn Board(board: Filled) -> Element {
     use_context_provider(|| Signal::new(Commenting::default()));
+    let pages = pages::of(&board.template);
+    if pages.is_empty() {
+        rsx! { Grid { board } }
+    } else {
+        rsx! { pages::Paged { board, pages } }
+    }
+}
+
+/// `board`'s regions that show something, each in its stack; a region with nothing to show takes no
+/// space.
+#[component]
+fn Grid(board: Filled) -> Element {
     let data = use_context::<Signal<Data>>();
     let regions: Vec<_> = board
         .template
@@ -129,22 +143,7 @@ pub fn Board(board: Filled) -> Element {
                             BoardSeam { layout, subject, edge: line.edge, share, mounted, drag }
                         }
                         for (region, shown) in stack.regions {
-                            div {
-                                key: "{region.id}",
-                                "data-region": "{region.id}",
-                                "data-chat": region.source == Source::Chat,
-                                "data-line": region.source == Source::Header,
-                                style: "--stacked: {region.stacked}",
-                                if let Some(title) = title(&region.source) {
-                                    header { "data-region-head": "",
-                                        h3 { "{title}" }
-                                        if let Some(n) = count(&region.source, &shown, &data.read()) {
-                                            span { "data-n": "", "{n}" }
-                                        }
-                                    }
-                                }
-                                Region { id: region.id.clone(), shown }
-                            }
+                            Placed { key: "{region.id}", n: count(&region.source, &shown, &data.read()), region: region.clone(), shown }
                         }
                     }
                 }
@@ -170,6 +169,28 @@ pub fn Board(board: Filled) -> Element {
                     Region { id: region.id.clone(), shown }
                 }
             }
+        }
+    }
+}
+
+/// One region in its stack: its head, when its source has a title, and what it shows.
+#[component]
+fn Placed(region: TemplateRegion, shown: Shown, n: Option<usize>) -> Element {
+    rsx! {
+        div {
+            "data-region": "{region.id}",
+            "data-chat": region.source == Source::Chat,
+            "data-line": region.source == Source::Header,
+            style: "--stacked: {region.stacked}",
+            if let Some(title) = title(&region.source) {
+                header { "data-region-head": "",
+                    h3 { "{title}" }
+                    if let Some(n) = n {
+                        span { "data-n": "", "{n}" }
+                    }
+                }
+            }
+            Region { id: region.id.clone(), shown }
         }
     }
 }
@@ -318,12 +339,14 @@ fn title(source: &Source) -> Option<&'static str> {
         Source::Refusals => Some("Refused calls"),
         Source::Logs => Some("Log groups"),
         Source::Safety => Some("Gardens"),
-        Source::Section(section) => Some(section_title(*section)),
+        Source::Section(SettingsSection::Owned { owners: Owners::Scarves, .. }) => Some("Each scarf's own settings"),
+        Source::Section(SettingsSection::Owned { .. }) => None,
+        Source::Section(section) => Some(section_title(section)),
         Source::Header | Source::Drawn | Source::Scarf | Source::Tendy(_) => None,
     }
 }
 
-fn section_title(section: SettingsSection) -> &'static str {
+fn section_title(section: &SettingsSection) -> &'static str {
     match section {
         SettingsSection::Accounts => "Agent programs",
         SettingsSection::Models => "Models",
@@ -339,6 +362,7 @@ fn section_title(section: SettingsSection) -> &'static str {
         SettingsSection::Appearance => "Appearance",
         SettingsSection::Updates => "Updates",
         SettingsSection::Storage => "Storage",
+        SettingsSection::Owned { .. } => "Settings",
     }
 }
 

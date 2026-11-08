@@ -22,7 +22,7 @@ fn shown(subject: &Subject, region: &Region, data: &Data) -> Option<Shown> {
     match (&region.source, subject) {
         (Source::Header, Subject::Agent(session)) => Some(Shown::Own(Own::Header(session.clone()))),
         (Source::Goal, _) => Some(Shown::Own(Own::Goal(garden(subject, data)?.id.clone()))),
-        (Source::Section(section), _) => Some(Shown::Own(Own::Section(*section))),
+        (Source::Section(section), _) => Some(Shown::Own(Own::Section(section.clone()))),
         (Source::Roster, _) => Some(Shown::Own(Own::Roster(garden(subject, data)?.id.clone()))),
         (Source::Helpers, Subject::Agent(session)) => data.helpers_of(session).next().map(|_| Shown::Own(Own::Helpers(session.clone()))),
         (Source::PlanGrid, _) => {

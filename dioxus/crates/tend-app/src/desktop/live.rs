@@ -558,7 +558,7 @@ impl SettingsReads for Link {
             let appearance = |listed: &tend_wire::next::ListedSetting| listed.setting.id.as_str() == super::standing::APPEARANCE;
             let hours = |listed: &tend_wire::next::ListedSetting| listed.setting.id.as_str() == HOURS;
             match section {
-                SettingsSection::Agents => Ok(SectionView::Agents(
+                SettingsSection::Agents | SettingsSection::Owned { .. } => Ok(SectionView::Agents(
                     self.call::<SettingsList>(&NoInput {}).await?.into_iter().filter(|s| !secret(s) && !appearance(s) && !hours(s)).collect(),
                 )),
                 SettingsSection::Appearance => {

@@ -6,9 +6,7 @@ use std::rc::Rc;
 use dioxus::prelude::*;
 use serde_json::{Value, json};
 use tend_view::{BoardPath, Data, Dot, Pose, Resolved, Subject};
-use tend_wire::next::SettingsSection as Section;
 
-use super::Read;
 use crate::catalog::code_tendy::stands;
 use crate::catalog::garden_card::{Glyph, QR};
 use crate::catalog::home_foot::FootReads;
@@ -43,7 +41,7 @@ pub fn HomeScarves() -> Element {
     }
 }
 
-/// The scarves every garden can pick, each with its face, and each scarf's own settings folded below.
+/// The scarves every garden can pick, each with its face.
 #[component]
 pub fn BaseScarves() -> Element {
     let data = use_context::<Signal<Data>>();
@@ -57,10 +55,6 @@ pub fn BaseScarves() -> Element {
                     b { "{scarf.name}" }
                 }
             }
-        }
-        details { "data-fold": "",
-            summary { "Each scarf's own settings" }
-            Read { section: Section::Agents }
         }
     }
 }

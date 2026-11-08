@@ -16,7 +16,7 @@ use std::rc::Rc;
 
 use dioxus::prelude::*;
 use tend_wire::r#gen::types::AccountsListAnswer;
-use tend_wire::next::SettingsSection as Section;
+use tend_wire::next::{Owners, SettingsSection as Section};
 
 use super::conversation::composer::Call;
 use super::setting::{Setting, SettingView};
@@ -47,7 +47,7 @@ pub trait SettingsReads {
 }
 
 /// One Settings region. Home's scarves, base scarves and the phone draw what the app already holds;
-/// This Mac gathers three reads; the rest is one read.
+/// This Mac gathers where this install lives and its storage; the rest is one read.
 #[component]
 pub fn SettingsSection(section: Section) -> Element {
     rsx! {
@@ -58,8 +58,6 @@ pub fn SettingsSection(section: Section) -> Element {
                 Section::Phone => rsx! { home::Phone {} },
                 Section::Updates => rsx! { updates::Updates {} },
                 Section::ThisMac => rsx! {
-                    Read { section: Section::Appearance }
-                    updates::Updates {}
                     install::ThisInstall {}
                     Read { section: Section::Storage }
                 },
@@ -77,15 +75,20 @@ pub(crate) fn Read(section: Section) -> Element {
     let Some(reads) = try_use_context::<Rc<dyn SettingsReads>>() else {
         return rsx! { p { "These settings are not reachable from here" } };
     };
+    let asked = section.clone();
     let read = use_resource(move || {
-        let reads = reads.clone();
-        async move { reads.section(section).await }
+        let (reads, asked) = (reads.clone(), asked.clone());
+        async move { reads.section(asked).await }
     });
     let shown = read.read().clone();
     match shown {
         None => rsx! { p { role: "status", "Reading…" } },
         Some(Err(why)) => rsx! { home::Unread { why } },
-        Some(Ok(SectionView::Agents(settings))) => rsx! { agents::Owned { settings } },
+        Some(Ok(SectionView::Agents(settings))) => match section {
+            Section::Owned { owners: Owners::Scarves, .. } => rsx! { agents::ScarfTable { settings } },
+            Section::Owned { owners, .. } => rsx! { agents::Owned { settings, owners: Some(owners) } },
+            _ => rsx! { agents::Owned { settings, owners: None } },
+        },
         Some(Ok(SectionView::Settings(settings))) if settings.is_empty() => rsx! { p { "data-none": "", "Nothing to connect yet." } },
         Some(Ok(SectionView::Settings(settings))) => rsx! {
             for s in settings {
