@@ -126,6 +126,11 @@ reviews every slice against them.
 - [ ] Every catalog component outside the root gets its data as props; `use_context`
       stays only for root services and the press driver. Go one file at a time, starting
       with the six listed under Why.
+- [ ] From first-try-b (f14b0fbace):
+  - the per-scarf `Owned` settings read `use_templates()` through context;
+  - the fence table's signal in `settings/models.rs` goes stale when a new view arrives;
+  - `page_of` hard-codes the page names the template already holds;
+  - each agent row (`WearerRow`) fetches its own transcript. The last line belongs in the session data, which needs a daemon field; it is queued for the daemon slot.
 - [ ] No `use_effect` writes what it reads; derived state is `use_memo`; every `for`
       in `rsx!` has a stable `key:`.
 
