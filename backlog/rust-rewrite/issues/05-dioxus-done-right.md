@@ -76,6 +76,9 @@ reviews every slice against them.
 - [ ] ⌘K palette → `dialog` + `combobox`/`listbox`.
 - [ ] New garden → `dialog`; every other modal the same way.
 - [ ] Three-dots and header menus (`header.rs`, `grid.rs`, `goal.rs`) → `dropdown_menu`.
+- [ ] Esc and a click outside close every modal, popover and ⌘K. This was row 4 of `12-first-try-feedback.md`; it comes free once each overlay is on its primitive.
+- [ ] The program and model picker behind the composer's `pi` chip → `dropdown_menu` (row 12 of `12`).
+- [ ] One kit drag widget for the three hand-rolled seams: the pane seam, the board seam and the Tendy chat's corner grip (first-try-a's reviewer). Fix the grip's `separator` role while doing it.
 - [ ] Every remaining focus trap, popover or floating panel → its primitive. List each
       one here as it is found.
 
