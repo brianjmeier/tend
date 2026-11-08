@@ -5,6 +5,7 @@
 //! Tend's own on the helper's hook, rejecting on a refusal, a failure or its own timer (spike 7). The
 //! helper is the session's one MCP server, named `tend_<token>` afresh each launch.
 
+mod catalog;
 mod input;
 mod launch;
 mod live;
@@ -111,6 +112,10 @@ impl Program for OpenCode {
             Ok(Box::new(Live::open(opening, piped).await?) as Box<dyn Running>)
         }
         .boxed()
+    }
+
+    fn models(&self, cwd: PathBuf) -> BoxFuture<'_, Result<Vec<tend_programs::ModelId>, String>> {
+        catalog::models(&self.world, cwd).boxed()
     }
 
     fn translate(&self, message: &str) -> Vec<ProgramEvent> {

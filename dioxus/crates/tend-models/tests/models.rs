@@ -8,7 +8,7 @@ use std::time::Duration;
 use futures::FutureExt;
 use jiff::civil::time;
 use tend_models::*;
-use tend_programs::{At, CredentialName, ModelId, ModelRefusal, ProgramName, SessionId, WindowName};
+use tend_programs::{At, CredentialName, Effort, ModelId, ModelRefusal, ProgramName, SessionId, WindowName};
 use tend_wire::next::{Answer, Hand, LandingReason, RefusalKind, ScarfId, TimeZone, Until};
 use tend_world::{BoxFuture, Clock, FakeWorld, World};
 
@@ -288,6 +288,18 @@ async fn a_spawn_takes_its_serving_ladders_first_rung_or_its_credential_on_the_p
         Credential::Own,
         "a pi pick with no ladder runs on its own sign-in"
     );
+}
+
+#[tokio::test]
+async fn a_spawn_naming_a_program_and_model_a_rung_runs_on_starts_on_that_rung_whole() {
+    let fake = World::fake();
+    let deep = Route { effort: Some(Effort::parse("high").unwrap()), ..pi_backup() };
+    let models = models_on(&fake.world, setup(vec![ladder("main", vec![pi_base(), deep.clone()], &["builder"])])).await;
+    let builder = scarf("builder");
+    let picked = |model: &str| models.resolve_spawn(&builder, Some(program("pi")), None, Some(ModelId::parse(model).unwrap())).unwrap();
+
+    assert_eq!(picked("deepseek/v4-flash"), deep, "the rung that runs the pick, its credential and effort with it");
+    assert_eq!(picked("openai/gpt-5"), route("pi", tag("tend-base"), "openai/gpt-5"), "no rung runs it: the program's first rung's credential");
 }
 
 // traces: D6 keep "a bare on_refusal keeps the current credential on the same program and is refused at write on another program"

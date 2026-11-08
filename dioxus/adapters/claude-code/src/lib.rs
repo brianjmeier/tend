@@ -5,6 +5,7 @@
 //! `PreToolUse` hook, which passes over exactly that server's tools. Skills go into the
 //! conversation's folder as a plugin the launch names.
 
+mod catalog;
 mod input;
 mod launch;
 mod live;
@@ -126,6 +127,10 @@ impl Program for ClaudeCode {
             Ok(Box::new(live::Live::start(launched, piped)) as Box<dyn Running>)
         }
         .boxed()
+    }
+
+    fn models(&self, cwd: PathBuf) -> BoxFuture<'_, Result<Vec<tend_programs::ModelId>, String>> {
+        catalog::models(&self.world, cwd).boxed()
     }
 
     fn translate(&self, message: &str) -> Vec<ProgramEvent> {

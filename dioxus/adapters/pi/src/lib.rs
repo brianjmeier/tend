@@ -104,6 +104,10 @@ impl Program for Pi {
         .boxed()
     }
 
+    fn models(&self, cwd: PathBuf) -> BoxFuture<'_, Result<Vec<tend_programs::ModelId>, String>> {
+        catalog::models(&self.world, cwd).boxed()
+    }
+
     fn translate(&self, message: &str) -> Vec<ProgramEvent> {
         translate::translate(message)
     }

@@ -202,12 +202,16 @@ pub fn Draft(
                     if !offered.is_empty() {
                         select { aria_label: "Model", onchange: move |event: FormEvent| on_model.call(event.value()),
                             option { value: "", "Its ladder's model" }
-                            for choice in offered {
-                                option {
-                                    key: "{choice.program}: {choice.model}",
-                                    value: "{choice.program}: {choice.model}",
-                                    selected: model.as_ref() == Some(&choice),
-                                    "{choice.model}"
+                            for (program, choices) in by_program(&offered) {
+                                optgroup { key: "{program}", label: "{program}",
+                                    for choice in choices {
+                                        option {
+                                            key: "{choice.program}: {choice.model}",
+                                            value: "{choice.program}: {choice.model}",
+                                            selected: model.as_ref() == Some(choice),
+                                            "{choice.model}"
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -238,4 +242,16 @@ pub fn Draft(
             }
         }
     }
+}
+
+/// The models on offer under each program, programs in the order they first come.
+fn by_program(offered: &[OfferedModel]) -> Vec<(&str, Vec<&OfferedModel>)> {
+    let mut groups: Vec<(&str, Vec<&OfferedModel>)> = Vec::new();
+    for choice in offered {
+        match groups.iter_mut().find(|(program, _)| *program == choice.program) {
+            Some((_, choices)) => choices.push(choice),
+            None => groups.push((choice.program.as_str(), vec![choice])),
+        }
+    }
+    groups
 }

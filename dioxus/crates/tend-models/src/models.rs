@@ -190,10 +190,13 @@ impl Models {
         let rungs = walk.map(|walk| walk.rungs).unwrap_or_default();
         let route = match (program, credential) {
             (Some(program), Some(credential)) => Route { program, credential, model: None, effort: None },
-            (Some(program), None) => {
-                let credential = rungs.iter().find(|rung| rung.program == program).map_or(Credential::Own, |rung| rung.credential.clone());
-                Route { program, credential, model: None, effort: None }
-            }
+            (Some(program), None) => match rungs.iter().find(|rung| rung.program == program && model.is_some() && rung.model == model) {
+                Some(fits) => fits.clone(),
+                None => {
+                    let credential = rungs.iter().find(|rung| rung.program == program).map_or(Credential::Own, |rung| rung.credential.clone());
+                    Route { program, credential, model: None, effort: None }
+                }
+            },
             (None, _) => match (ladder, rungs.first()) {
                 (_, Some(first)) => first.clone(),
                 (Some(ladder), None) => {

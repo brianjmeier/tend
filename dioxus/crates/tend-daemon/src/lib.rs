@@ -368,7 +368,7 @@ pub async fn compose(w: World, install: Install, mut parts: Parts) -> Result<Dae
     ];
     let declared =
         Declarations::of(&parts.toolsets, &parts.scarves).map_err(ComposeFault::Settings)?.home_alone(&tend_reads).garden_alone(&[tend_wire::next::SAFETY]);
-    let opened = opened(&w, &install, own_sign_ins(&parts)).await?;
+    let opened = opened(&w, &install, own_sign_ins(&parts), parts.programs.clone()).await?;
     let diagnostics = diagnostics(&w, &install, this_build()?).await?;
     let lanes = std::mem::replace(&mut parts.far, Box::new(|| Ok(Box::pin(futures::stream::empty()))));
     let (late, served) = watch::channel(None);
@@ -1494,10 +1494,10 @@ pub(crate) struct Opened {
     root: Root,
 }
 
-pub(crate) async fn opened(w: &World, install: &Install, setup: Setup) -> Result<Opened, ComposeFault> {
+pub(crate) async fn opened(w: &World, install: &Install, setup: Setup, programs: Vec<Arc<dyn Program>>) -> Result<Opened, ComposeFault> {
     let switcher = Arc::new(Switcher::default());
     let conversations = Conversations::new(w.clone(), install.data_dir.join("conversations"), switcher.clone());
-    let catalog = standing::PiCatalog::new(w.clone(), install.data_dir.clone());
+    let catalog = standing::ProgramCatalogs::new(w.clone(), install.data_dir.clone(), programs);
     let models = Models::open(w.clone(), install.data_dir.join("models.json"), setup, Arc::new(catalog));
     let models = Arc::new(models.await.map_err(ComposeFault::Models)?);
     let root = Root::parse(&install.worktrees).map_err(|error| ComposeFault::Worktrees(format!("{error:?}")))?;
@@ -2580,7 +2580,7 @@ mod tests {
             let parts = parts(&w, no_lanes());
             let install = Install::under(dir.path());
             let (state, _) = Writer::open(&install.state_dir(), &w).await.unwrap();
-            let opened = opened(&w, &install, own_sign_ins(&parts)).await.unwrap();
+            let opened = opened(&w, &install, own_sign_ins(&parts), parts.programs.clone()).await.unwrap();
             let state = Arc::new(state);
             let settings = Arc::new(Settings::new(state.clone(), &parts.toolsets, &parts.scarves).unwrap());
             let (conversations, records, switcher) = records_on(&w, &install, opened, &parts, state.clone(), &settings);

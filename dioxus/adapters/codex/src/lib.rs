@@ -6,6 +6,7 @@
 //! hook, and it never lists its tools again, so its caller relaunches it when they change
 //! (spike 7).
 
+mod catalog;
 mod input;
 mod launch;
 mod live;
@@ -85,6 +86,10 @@ impl Program for Codex {
             Ok(Box::new(Live::open(opening, piped, self.world.clone()).await?) as Box<dyn Running>)
         }
         .boxed()
+    }
+
+    fn models(&self, cwd: PathBuf) -> BoxFuture<'_, Result<Vec<tend_programs::ModelId>, String>> {
+        catalog::models(&self.world, cwd).boxed()
     }
 
     fn translate(&self, message: &str) -> Vec<ProgramEvent> {

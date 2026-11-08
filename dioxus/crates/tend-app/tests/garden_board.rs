@@ -210,6 +210,28 @@ fn new_agents_draft_is_the_composer_with_its_scarf_and_model_picks_in_its_foot()
     assert!(page.tagged("form").is_empty() && page.tagged("details").is_empty());
 }
 
+#[test]
+fn new_agents_model_pick_lists_each_programs_models_under_its_program() {
+    let data = Data::fixture();
+    let wearable: Vec<_> = data.wearable_in(&"errands".parse().unwrap()).cloned().collect();
+    let offer = |program: &str, model: &str| OfferedModel { program: program.into(), model: model.into() };
+    let offered = vec![offer("claude-code", "sonnet"), offer("claude-code", "opus"), offer("pi", "anthropic/claude-sonnet")];
+    let page = render_with(DraftHere, DraftHereProps { wearable, offered }, data, BoardPath::home());
+
+    let model = page.tagged("select").into_iter().find(|select| select.attr("aria-label") == Some("Model")).unwrap();
+    let groups: Vec<(String, Vec<String>)> = model
+        .tagged("optgroup")
+        .into_iter()
+        .map(|group| (group.attr("label").unwrap().to_owned(), group.tagged("option").into_iter().map(El::words).collect()))
+        .collect();
+    assert_eq!(
+        groups,
+        [("claude-code".to_owned(), vec!["sonnet".to_owned(), "opus".to_owned()]), ("pi".to_owned(), vec!["anthropic/claude-sonnet".to_owned()])]
+    );
+    let values: Vec<_> = model.tagged("option").into_iter().filter_map(|option| option.attr("value")).collect();
+    assert_eq!(values, ["", "claude-code: sonnet", "claude-code: opus", "pi: anthropic/claude-sonnet"], "a pick names its program, so the start runs on it");
+}
+
 /// A draft with words in it, its presses going nowhere.
 #[component]
 fn DraftHere(wearable: Vec<ScarfInfo>, offered: Vec<OfferedModel>) -> Element {

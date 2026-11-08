@@ -1,11 +1,11 @@
 //! What Home and Settings read of how things stand: Settings › Models from D6 (its ladders, Home's
-//! fences and the models Pi offers), Home's health (the build, the links, D7's log groups), and the
+//! fences and the models every program offers), Home's health (the build, the links, D7's log groups), and the
 //! work D3 holds while Home's automations are off. Home's routing settings reach D6 again whenever
 //! the person writes one, not only at compose.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use futures::FutureExt;
@@ -13,7 +13,7 @@ use futures::future::BoxFuture;
 use tend_diagnostics::{LogGroup, LogKind};
 use tend_models::Account;
 use tend_models::{Catalog, Catalogs, Crossing, Fence, Ladder, LadderName, LadderRules, Models, OnRefusal};
-use tend_programs::{Credential, ProgramName, Route};
+use tend_programs::{Credential, ModelId, Program, ProgramName, Route};
 use tend_registry::Registry;
 use tend_sdk::{Answer, ScarfBook, SettingDecl, SettingId, Toolset, ToolsetId};
 use tend_settings::Settings;
@@ -29,41 +29,64 @@ use crate::sessions::lock;
 
 /// The ladder Home's agents' setting holds.
 const AGENTS_LADDER: LadderName = LadderName::from_static("agents");
-/// How long a catalog Pi listed stands before Pi is asked again, as the TS discovery's `REFRESH_MS`.
+/// How long a program's model list stands before it is asked again, as the TS discovery's
+/// `REFRESH_MS`.
 const REFRESH: Duration = Duration::from_hours(1);
-/// How long a failed read stands before Pi is asked again, as the TS discovery's `RETRY_MS`.
+/// How long a failed read stands before the program is asked again, as the TS discovery's
+/// `RETRY_MS`.
 const RETRY: Duration = Duration::from_mins(1);
 
-/// Pi's catalog, asked over rpc at most once an hour (once a minute after a failure); between
-/// reads, the last answer stands.
-pub(crate) struct PiCatalog {
+/// Every program's models, each program asked at most once an hour (once a minute after a
+/// failure); between reads, and while one fails, the last list it gave stands. A program that never
+/// listed any offers none.
+pub(crate) struct ProgramCatalogs {
     w: World,
     cwd: PathBuf,
-    read: Mutex<Option<(Instant, Result<Catalog, String>)>>,
+    programs: Vec<Arc<dyn Program>>,
+    read: Mutex<BTreeMap<ProgramName, Read>>,
 }
 
-impl PiCatalog {
-    pub(crate) fn new(w: World, cwd: PathBuf) -> PiCatalog {
-        PiCatalog { w, cwd, read: Mutex::default() }
+#[derive(Clone)]
+/// One program's last read: when, whether it failed, and the last models it listed.
+struct Read {
+    at: Instant,
+    failed: Option<String>,
+    models: Vec<ModelId>,
+}
+
+impl ProgramCatalogs {
+    pub(crate) fn new(w: World, cwd: PathBuf, programs: Vec<Arc<dyn Program>>) -> ProgramCatalogs {
+        ProgramCatalogs { w, cwd, programs, read: Mutex::default() }
+    }
+
+    /// `program`'s models as they read now, or as they last read while that still stands.
+    async fn of(&self, program: &Arc<dyn Program>) -> Read {
+        let (name, now) = (program.name(), self.w.clock.now());
+        let standing = lock(&self.read).get(&name).filter(|read| now < read.at + if read.failed.is_none() { REFRESH } else { RETRY }).cloned();
+        if let Some(read) = standing {
+            return read;
+        }
+        let last = lock(&self.read).get(&name).map(|read| read.models.clone()).unwrap_or_default();
+        let read = match program.models(self.cwd.clone()).await {
+            Ok(models) => Read { at: now, failed: None, models },
+            Err(why) => Read { at: now, failed: Some(why), models: last },
+        };
+        lock(&self.read).insert(name, read.clone());
+        read
     }
 }
 
-impl Catalogs for PiCatalog {
+impl Catalogs for ProgramCatalogs {
     fn read(&self) -> BoxFuture<'_, Result<Catalog, String>> {
         async move {
-            let now = self.w.clock.now();
-            if let Some((at, read)) = lock(&self.read).as_ref() {
-                let stands = if read.is_ok() { REFRESH } else { RETRY };
-                if now < *at + stands {
-                    return read.clone();
-                }
+            let reads = futures::future::join_all(self.programs.iter().map(|program| async move { (program.name(), self.of(program).await) })).await;
+            let failed: Vec<String> = reads.iter().filter(|(_, read)| read.models.is_empty()).filter_map(|(_, read)| read.failed.clone()).collect();
+            let models: Vec<(ProgramName, ModelId)> =
+                reads.into_iter().flat_map(|(name, read)| read.models.into_iter().map(move |model| (name.clone(), model))).collect();
+            match models.is_empty() && !failed.is_empty() {
+                true => Err(failed.join("; ")),
+                false => Ok(Catalog { models }),
             }
-            let pi = ProgramName::from_static("pi");
-            let read = tend_pi::catalog::models(&self.w, self.cwd.clone())
-                .await
-                .map(|models| Catalog { models: models.into_iter().map(|model| (pi.clone(), model)).collect() });
-            *lock(&self.read) = Some((now, read.clone()));
-            read
         }
         .boxed()
     }
@@ -229,7 +252,76 @@ mod tests {
     use tend_wire::next::GardenId;
     use tend_world::{Install, World};
 
-    use super::{PiCatalog, models, reread};
+    use super::{ProgramCatalogs, models, reread};
+
+    /// A program whose model list answers what the test sets, counting each time it is asked.
+    struct Lists {
+        name: &'static str,
+        answer: std::sync::Mutex<Result<Vec<&'static str>, &'static str>>,
+        asked: std::sync::atomic::AtomicUsize,
+    }
+
+    impl Lists {
+        fn new(name: &'static str, answer: Result<Vec<&'static str>, &'static str>) -> Arc<Lists> {
+            Arc::new(Lists { name, answer: std::sync::Mutex::new(answer), asked: std::sync::atomic::AtomicUsize::new(0) })
+        }
+
+        fn asked(&self) -> usize {
+            self.asked.load(std::sync::atomic::Ordering::SeqCst)
+        }
+    }
+
+    impl tend_programs::Program for Lists {
+        fn name(&self) -> tend_programs::ProgramName {
+            tend_programs::ProgramName::parse(self.name).unwrap()
+        }
+        fn can(&self) -> tend_programs::Capabilities {
+            tend_programs::Capabilities::default()
+        }
+        fn launch(
+            &self,
+            _plan: tend_programs::LaunchPlan,
+        ) -> futures::future::BoxFuture<'_, Result<Box<dyn tend_programs::Running>, tend_programs::LaunchRefusal>> {
+            Box::pin(async { Err(tend_programs::LaunchRefusal::Missing("never launched here".to_owned())) })
+        }
+        fn translate(&self, _message: &str) -> Vec<tend_programs::ProgramEvent> {
+            Vec::new()
+        }
+        fn models(&self, _cwd: std::path::PathBuf) -> futures::future::BoxFuture<'_, Result<Vec<tend_programs::ModelId>, String>> {
+            self.asked.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            let answer = self.answer.lock().unwrap().clone();
+            Box::pin(async move { answer.map(|ids| ids.into_iter().map(|id| tend_programs::ModelId::parse(id).unwrap()).collect()).map_err(str::to_owned) })
+        }
+    }
+
+    fn offered(catalog: &tend_models::Catalog) -> Vec<String> {
+        catalog.models.iter().map(|(program, model)| format!("{program}: {model}")).collect()
+    }
+
+    #[tokio::test]
+    async fn every_programs_models_are_on_offer_and_a_programs_last_list_stands_while_it_fails() {
+        use tend_models::Catalogs;
+        let fake = World::fake();
+        let claude = Lists::new("claude-code", Ok(vec!["sonnet", "opus"]));
+        let pi = Lists::new("pi", Ok(vec!["anthropic/claude-sonnet"]));
+        let codex = Lists::new("codex", Err("Codex would not start"));
+        let programs: Vec<Arc<dyn tend_programs::Program>> = vec![claude.clone(), pi.clone(), codex.clone()];
+        let catalogs = ProgramCatalogs::new(fake.world.clone(), "/data".into(), programs);
+        let every = ["claude-code: sonnet", "claude-code: opus", "pi: anthropic/claude-sonnet"];
+
+        assert_eq!(offered(&catalogs.read().await.unwrap()), every);
+
+        *claude.answer.lock().unwrap() = Err("Claude Code did not list its models within 15s");
+        catalogs.read().await.unwrap();
+        assert_eq!(claude.asked(), 1, "a list stands for an hour");
+        fake.clock.advance(std::time::Duration::from_secs(3_601));
+        let read = catalogs.read().await.unwrap();
+        assert_eq!(claude.asked(), 2);
+        assert_eq!(offered(&read), every, "a failing program keeps its last list");
+
+        let none = ProgramCatalogs::new(fake.world.clone(), "/data".into(), vec![codex as Arc<dyn tend_programs::Program>]);
+        assert_eq!(none.read().await.unwrap_err(), "Codex would not start");
+    }
 
     struct Bed {
         _dir: tempfile::TempDir,
@@ -247,7 +339,7 @@ mod tests {
         let builder = tend_sdk::Scarf { tools: Vec::new(), rules: Vec::new(), settings: Vec::new(), secrets: Vec::new(), ..scarf_builder::scarf() };
         let (toolsets, scarves) = (vec![crate::routing().unwrap()], vec![builder]);
         let settings = Settings::new(Arc::new(state), &toolsets, &scarves).unwrap();
-        let catalog = Arc::new(PiCatalog::new(w.clone(), install.data_dir.clone()));
+        let catalog = Arc::new(ProgramCatalogs::new(w.clone(), install.data_dir.clone(), Vec::new()));
         let models = tend_models::Models::open(w, install.data_dir.join("models.json"), tend_models::Setup::default(), catalog).await.unwrap();
         Bed { _dir: dir, settings, models, book: Registry::new(toolsets, scarves).unwrap(), home: GardenId::from_static("home") }
     }
@@ -268,7 +360,7 @@ mod tests {
         assert_eq!(shown.ladders.len(), 1);
         assert_eq!(shown.ladders[0].rungs, ["pi · own sign-in · anthropic/claude-sonnet"]);
         assert_eq!(shown.ladders[0].serves, [scarf_builder::scarf().id]);
-        assert!(shown.offered.is_empty(), "no Pi on this machine offers a model");
+        assert!(shown.offered.is_empty(), "no program on this machine offers a model");
 
         write(&bed, "fence.builder", json!({ "denyProviders": ["anthropic"] })).await;
         let refused = reread(&bed.models, &bed.settings, &bed.home, &bed.book).unwrap_err();

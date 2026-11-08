@@ -1114,7 +1114,7 @@ mod tests {
 
     /// R2's launcher on `parts`, composed over `state` as the daemon composes it.
     async fn launcher(w: &World, install: &Install, parts: &Parts, state: Arc<Writer>, settings: &Arc<Settings>) -> Arc<Sessions> {
-        let opened = opened(w, install, own_sign_ins(parts)).await.unwrap();
+        let opened = opened(w, install, own_sign_ins(parts), parts.programs.clone()).await.unwrap();
         let (conversations, records, switcher) = records_on(w, install, opened, parts, state, settings);
         let machines = Arc::new(Machines::new(w.clone(), install.clone(), watch::channel(BTreeMap::new()).0));
         let sessions = Sessions::new(w.clone(), install, parts, conversations, Arc::new(records), empty_board(w), machines);

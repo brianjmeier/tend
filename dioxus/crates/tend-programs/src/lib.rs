@@ -13,6 +13,7 @@ pub mod contract;
 mod fake;
 mod guidance;
 pub mod home;
+pub mod models;
 pub mod record;
 
 use std::collections::BTreeMap;
@@ -57,6 +58,12 @@ pub trait Program: Send + Sync {
     /// How the program runs in an account home Tend adds; `None` for one that runs on no home.
     fn home(&self) -> Option<&'static home::HomeKind> {
         None
+    }
+    /// The models it offers to run on, each as a route names one, as it answers in `cwd` with no
+    /// conversation; why not, in words.
+    fn models(&self, _cwd: PathBuf) -> BoxFuture<'_, Result<Vec<ModelId>, String>> {
+        let why = format!("{} lists no models", self.name());
+        Box::pin(async move { Err(why) })
     }
 }
 
