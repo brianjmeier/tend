@@ -8,6 +8,7 @@ import { withDeadline } from "../runtime/deadline"
 import { reporterOf, type Report } from "../runtime/report"
 import { OWNER_STOP_BOUND_MS } from "../runtime/shutdown-budget"
 import { narrateCondition } from "./condition-narration"
+import { passBoundTend } from "./pass-handle"
 import { loopFailureBackoff, schedulerRetryBackoff } from "../runtime/backoff-schedules"
 import type { StateWriter } from "../state/state-writer"
 import type { StationProps, Tend } from "../../../../packages/tend/src/index"
@@ -115,7 +116,7 @@ export const startLoopHost = (options: LoopHostOptions): LoopHost => {
     const forward = () => pass.abort(signal.reason)
     signal.addEventListener("abort", forward, { once: true })
     try {
-      const work = (options.mainThread ?? UNWATCHED).during(`the ${stationId} loop pass`, async () => options.run(options.handle, { ...options.stationProps(), signal: pass.signal }))
+      const work = (options.mainThread ?? UNWATCHED).during(`the ${stationId} loop pass`, async () => options.run(passBoundTend(options.handle, pass.signal, stationId), { ...options.stationProps(), signal: pass.signal }))
       const ended = () => withDeadline(work.then(() => true), { ms: deadlineMs, timers, expired: () => false })
       if (!await ended() && scope.accepting) {
         reportFailure(`[tend] the ${stationId} loop pass has run for ${minutesOf(deadlineMs)}; its signal was aborted.`)

@@ -652,4 +652,141 @@ describe("startLoopHost", () => {
     await host.stop()
     await writer.close()
   })
+  const answeringOnly = (handle: Tend, messages: Tend["sessions"]["messages"]): Tend =>
+    ({ ...handle, sessions: { ...handle.sessions, messages } })
+
+  test("a pass awaiting a Tend call that never answers ends within the stop bound when the loop stops", async () => {
+    const { writer, handle, props } = await openLoopWorld()
+    const clock = testClock({ startsAt: 0 })
+    const logged: string[] = []
+    const calling = Promise.withResolvers<void>()
+    let failure: unknown
+    const host = startLoopHost({ scope: runtime.scope("hosting"),
+      stationId: "c",
+      everyMs: 30_000,
+      run: async (tend) => {
+        try {
+          await tend.sessions.messages()
+        } catch (error) {
+          failure = error
+          throw error
+        }
+      },
+      handle: answeringOnly(handle, () => {
+        calling.resolve()
+        return new Promise<never>(() => {})
+      }),
+      writer,
+      stationProps: props,
+      timers: clock.timers,
+      report: (message) => { logged.push(message) },
+    })
+    await calling.promise
+    let stopped = false
+    const stopping = host.stop().then(() => { stopped = true })
+    for (let turn = 0; turn < 10 && !stopped; turn += 1) await Bun.sleep(0)
+    expect(stopped).toBe(true)
+    await stopping
+    expect(logged).toEqual([])
+    expect((failure as Error).message).toBe("The c loop pass was stopped, so it no longer waits on this Tend call; a call already sent may still finish where it runs.")
+    await writer.close()
+  })
+
+  test("a pass past its deadline ends at its pending Tend call instead of being let go a deadline later", async () => {
+    const { writer, handle, props } = await openLoopWorld()
+    const clock = testClock({ startsAt: 0 })
+    const logged: string[] = []
+    let runs = 0
+    const host = startLoopHost({ scope: runtime.scope("hosting"),
+      stationId: "c",
+      everyMs: 30_000,
+      run: async (tend) => {
+        runs += 1
+        if (runs === 1) await tend.sessions.messages()
+      },
+      handle: answeringOnly(handle, () => new Promise<never>(() => {})),
+      writer,
+      stationProps: props,
+      timers: clock.timers,
+      report: (message) => { logged.push(message) },
+    })
+    const deadline = loopPassDeadlineMs(30_000)
+    await clock.whenPending((pending) => pending.includes(deadline))
+    await clock.advance(deadline)
+    await host.settled()
+    expect(logged).toEqual([
+      "[tend] the c loop pass has run for 10 minutes; its signal was aborted.",
+      "[tend] the c loop failed:",
+    ])
+    expect(runs).toBe(1)
+    await clock.advance(60_000)
+    await host.settled()
+    expect(runs).toBe(2)
+    expect(conditionsOf(writer)).toEqual([])
+    await host.stop()
+    await writer.close()
+  })
+
+  test("a pass let go while blocked in its own work has every later Tend call refused", async () => {
+    const { writer, handle, props } = await openLoopWorld()
+    const clock = testClock({ startsAt: 0 })
+    const ownWork = Promise.withResolvers<void>()
+    const later = Promise.withResolvers<unknown>()
+    let reached = 0
+    const host = startLoopHost({ scope: runtime.scope("hosting"),
+      stationId: "c",
+      everyMs: 30_000,
+      run: async (tend) => {
+        await ownWork.promise
+        try {
+          await tend.sessions.messages()
+          later.resolve(null)
+        } catch (error) {
+          later.resolve(error)
+        }
+      },
+      handle: answeringOnly(handle, async () => {
+        reached += 1
+        return { messages: [] } as unknown as Awaited<ReturnType<Tend["sessions"]["messages"]>>
+      }),
+      writer,
+      stationProps: props,
+      timers: clock.timers,
+      report: () => {},
+    })
+    const stopped = host.stop()
+    await clock.whenPending((pending) => pending.includes(OWNER_STOP_BOUND_MS))
+    await clock.advance(OWNER_STOP_BOUND_MS)
+    await stopped
+    ownWork.resolve()
+    expect(((await later.promise) as Error).message).toBe("The c loop pass was stopped; its Tend handle refuses every further call.")
+    expect(reached).toBe(0)
+    await writer.close()
+  })
+
+  test("a pass that is not stopped makes its Tend calls normally", async () => {
+    const { writer, handle, props } = await openLoopWorld()
+    const { timers } = fakeTimers()
+    const answer = { messages: [] } as unknown as Awaited<ReturnType<Tend["sessions"]["messages"]>>
+    let seen: unknown
+    const host = startLoopHost({ scope: runtime.scope("hosting"),
+      stationId: "c",
+      everyMs: 30_000,
+      run: async (tend) => {
+        seen = await tend.sessions.messages()
+        expect(typeof tend.sessions.messages).toBe("function")
+        expect(tend.settings).toEqual(handle.settings)
+      },
+      handle: answeringOnly(handle, async () => answer),
+      writer,
+      stationProps: props,
+      timers,
+    })
+    await host.settled()
+    expect(seen).toBe(answer)
+    expect(conditionsOf(writer)).toEqual([])
+    await host.stop()
+    await writer.close()
+  })
 })
+
