@@ -120,7 +120,7 @@ reviews every slice against them.
       - `[data-float-face]` dropped `will-change: transform`, and the palette is centred without
         `transform`, so a tip inside either is not held to its box.
 - [x] ⌘K palette → `dialog` + `combobox`/`listbox`.
-      (f9b473cc2d) The palette is a kit `Modal` (`kit/modal.rs`, over `dialog`) around a `Combobox` of its
+      (5a749b20b7) The palette is a kit `Modal` (`kit/modal.rs`, over `dialog`) around a `Combobox` of its
       results. Highlight, arrows, Enter and a press come from the primitive, and so do the focus
       trap, Esc and a click outside. The `Modal` stays mounted while closed, so the focus goes back to
       what had it, and it keeps the board from hearing its Esc. The next slice's modals use it too.
