@@ -119,7 +119,27 @@ reviews every slice against them.
         a menu in the menus slice.
       - `[data-float-face]` dropped `will-change: transform`, and the palette is centred without
         `transform`, so a tip inside either is not held to its box.
-- [ ] ⌘K palette → `dialog` + `combobox`/`listbox`.
+- [x] ⌘K palette → `dialog` + `combobox`/`listbox`.
+      (f9b473cc2d) The palette is a kit `Modal` (`kit/modal.rs`, over `dialog`) around a `Combobox` of its
+      results. Highlight, arrows, Enter and a press come from the primitive, and so do the focus
+      trap, Esc and a click outside. The `Modal` stays mounted while closed, so the focus goes back to
+      what had it, and it keeps the board from hearing its Esc. The next slice's modals use it too.
+      - `e2e/palette.e2e.ts` checks these. The jump press opens it with the focus in its search,
+        which controls its listbox, and axe is clean. Tab stays inside. Esc closes it and the focus
+        is back on the jump press, and a click outside closes it. Typing narrows the results,
+        ArrowDown highlights the first as the active descendant, and Enter opens it.
+        Enter on the jump press opens it and chooses nothing. Until the arrows move, the first
+        result shows as the one Enter does. The jump press pressed while it is open leaves it open.
+      - The jump press focuses itself when pressed, as WebKit does not, so the trap has it to give
+        back. It opens on Enter's `keyup`, so that Enter does not reach the search.
+      - The sheet marks the first result while nothing is highlighted, as the board draws it (the
+        primitive cannot highlight it; see Primitive gaps).
+      - VirtualDom tests draw the palette through `render_settled_in`, since the dialog and the
+        combobox draw over the renders after their effects run. Its `settle` fails a page that is
+        still changing after 64 renders.
+      - Left: a screenshot of the palette against `04-menus-feedback.html`. The palette already
+        differs from its board: the kinds are words, not groups; the empty state says "Nothing
+        matches", not the board's two lines; and at 390 px a garden's name wraps under its tile.
 - [ ] New garden → `dialog`; every other modal the same way.
 - [ ] Three-dots and header menus (`header.rs`, `grid.rs`, `goal.rs`) → `dropdown_menu`.
 - [ ] Esc and a click outside close every modal, popover and ⌘K. This was row 4 of `12-first-try-feedback.md`; it comes free once each overlay is on its primitive.
@@ -191,6 +211,19 @@ None of these is WebKit misbehaving; each is the pinned primitives' API at 9a758
 - **`Tooltip` wraps its trigger in a `div`.** Every `+`, `>` and ARIA owner around a tipped press
   has to allow for that `div`: the crumbs, the tab strip, the pane's ✕, and the scarf row at 390 px.
   The kit gives the `div` `display: contents`.
+- **`combobox` highlights nothing after a keystroke, and Enter with nothing highlighted does
+  nothing.** `ComboboxInput`'s `oninput` clears the focus, and its Enter stops propagating whether or
+  not it chose. Its initial focus is `pub(crate)`. The palette has always opened the first result on
+  Enter, so its search chooses the first on the Enter's `keyup` when the key chose nothing. Smallest
+  repro: `Combobox::<usize> { ComboboxInput {} ComboboxList { ComboboxOption::<usize> { index: 0,
+  value: 0, "a" } } }`; type "a", press Enter, and nothing is chosen. The fix belongs upstream: an
+  option to highlight the first match as the query changes.
+- **`dialog` gives the focus back only when `open` turns false while it is mounted.** focus-trap.js
+  restores the focus in `remove()`, which the content's effect calls on close. A dialog unmounted
+  while open leaves the focus on the body. The kit's `Modal` stays mounted and takes `open`.
+- **`DialogContent`, `Combobox` and `ComboboxInput` take no event handlers.** Their `GlobalAttributes`
+  carry none, so the `Modal` stops Esc on a `div` inside its content and the palette's Enter
+  fallback sits on a `div` around the input. The kit gives the `Modal`'s `div` `display: contents`.
 
 ## For Brian
 (Questions go here; the work doesn't wait on them.)
@@ -206,3 +239,6 @@ None of these is WebKit misbehaving; each is the pinned primitives' API at 9a758
     pointer leaves. `tip.js` closed it on any key, and doing that again would take a listener on
     `document`.
   - Keep both as they are now?
+- **The jump press, pressed while the palette is open, leaves it open, and the words typed may
+  go.** Its press begins outside the palette, which closes it, and then the press opens it again.
+  It used to close it. Keep this, or have the press close an open palette?
