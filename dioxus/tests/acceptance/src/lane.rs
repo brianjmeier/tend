@@ -18,12 +18,30 @@ use crate::steps;
 /// What a daemon says once it serves.
 const SERVING: &str = "tend-daemon serving";
 
-/// A binary this lane runs, built beside the test binary.
+/// A binary this lane runs, built beside the test binary from this tree as it stands: `cargo test`
+/// builds neither binary, so one built before the tree changed would run code the test is not.
 fn built(name: &str) -> PathBuf {
     let exe = std::env::current_exe().unwrap_or_else(|error| panic!("this test's own path: {error}"));
     let beside = exe.parent().and_then(Path::parent).map(|dir| dir.join(name)).unwrap_or_else(|| panic!("{} has no build folder", exe.display()));
-    assert!(beside.is_file(), "{} is not built: run `cargo build -p tend-daemon -p tend-helper` first", beside.display());
+    let build = "run `cargo build -p tend-daemon -p tend-helper` first";
+    assert!(beside.is_file(), "{} is not built: {build}", beside.display());
+    let modified = |path: &Path| std::fs::metadata(path).and_then(|meta| meta.modified()).ok();
+    let made = modified(&beside).unwrap_or_else(|| panic!("{} has no time it was built", beside.display()));
+    let dep_info = beside.with_extension("d");
+    let sources = std::fs::read_to_string(&dep_info).unwrap_or_else(|error| panic!("{}: {error}: {build}", dep_info.display()));
+    if let Some(newer) = newer_source(&sources, made, modified) {
+        panic!("{} is older than {}, which it is built from: {build}", beside.display(), newer.display());
+    }
     beside
+}
+
+/// The first file cargo's `dep_info` names a binary built from that changed after `built`, or is
+/// gone: cargo would build that binary again.
+pub fn newer_source(dep_info: &str, built: std::time::SystemTime, modified: impl Fn(&Path) -> Option<std::time::SystemTime>) -> Option<PathBuf> {
+    let sources = dep_info.lines().next().and_then(|line| line.split_once(": ")).map_or("", |(_, sources)| sources);
+    let escaped = sources.replace("\\ ", "\u{0}");
+    let mut paths = escaped.split_whitespace().map(|path| PathBuf::from(path.replace('\u{0}', " ")));
+    paths.find(|path| modified(path).is_none_or(|changed| changed > built))
 }
 
 /// A daemon binary on `under`, and every line it writes to stderr.
