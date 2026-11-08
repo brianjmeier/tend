@@ -111,6 +111,12 @@ by step and don't deviate". Decisions: `README.md` (The story, Gardens all the w
       cleared; MEMORY.md trimmed under its limit.
 
 ## For Brian
+- **The first-line Fixer's scarf colour (2026-11-08).** As its own scarf it would be the 8th agent scarf, and the sprite has only 7 colour editions. Options:
+  - (a) Its own scarf, with an 8th colour drawn (a new token plus a sprite edition). This is the daemon agent's lean.
+  - (b) Its own scarf, worn grey for now.
+  - (c) A mode of the Fixer. It would then share the Fixer's model ladder, so it can't run on a cheaper model.
+
+  It is built and green locally and waits for this ruling. The second pass is built on top of it.
 - **Open (9l, Sync copies the build): where does Home take the far machine's build from?** Home runs a macOS build; the devbox needs a Linux one of the same version (`cargo xtask linux` makes one, no release carries one, nothing stages it). Lean: the release ships the Linux `tend-daemon` and `tend-helper` beside the app, and Sync uploads them over the link into the far machine's `builds/<version>/` before it switches.
 (Questions go here; the run doesn't wait on them.)
 - **Lean taken (9i (j)): the install file.** A release runs on `~/Library/Application Support/dev.tend/install.json`, outside `~/.config/tend`, holding only `repo`, `folder` and `machine`; Settings › This Mac shows and changes them, applied on the next launch. Read as leans, correct me: the data folder moves data, socket and worktrees but not the launchd label or the phone port; the machine is the id this daemon runs as, as TS's `--machine-id` was, not a machine the app connects to; the repository is kept and shown but nothing reads it yet (no Rust build or Sync takes its checkout from it).
