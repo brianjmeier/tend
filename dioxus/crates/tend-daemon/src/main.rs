@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use clap::{Parser, Subcommand, ValueEnum};
 use tend_daemon::scopes::{ScopedProcesses, Scopes};
-use tend_daemon::{Parts, Reach, TakeLanes, compose, link_socket, tracer};
+use tend_daemon::{Parts, Reach, TakeLanes, compose, link_socket, on_login_path, tracer};
 use tend_git::Git;
 use tend_link::{FarEnds, Lane, LinkCredential, Pipe};
 use tend_programs::Program;
@@ -100,6 +100,7 @@ fn run(args: &Args) -> Result<(), String> {
         None => {}
     }
     std::fs::create_dir_all(&install.data_dir).map_err(|error| format!("{}: {error}", install.data_dir.display()))?;
+    let world = runtime.block_on(on_login_path(world));
     let credential = if args.link_credential_on_stdin { handed()? } else { LinkCredential::mint(&world) };
     let at = link_socket(&install);
     let lanes = world.clone();

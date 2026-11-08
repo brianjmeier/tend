@@ -54,7 +54,8 @@ Brian ran the Rust app from `~/tend-rust` and listed what was wrong. Each row gi
 
 ## F. Daemon
 
-16. **Pantry says Docker is not installed. It is,** at `~/.kiri/bin/docker`, which is on Brian's login-shell PATH. The daemon only had the PATH it was started with. Fix: at boot, the daemon reads the login shell's PATH once, as the TS daemon does, and every tool lookup uses it.
+16. [x] **Pantry says Docker is not installed. It is,** at `~/.kiri/bin/docker`, which is on Brian's login-shell PATH. The daemon only had the PATH it was started with. Fix: at boot, the daemon reads the login shell's PATH once, as the TS daemon does, and every tool lookup uses it.
+    Done: at boot the daemon asks `$SHELL -ilc` for its PATH once (10 s budget) and adds its folders after the inherited PATH, so what started the daemon still decides a program found on both (`crates/tend-daemon/src/launch_path.rs`). Every module is composed on that world: its env names the PATH, a program named without a folder (`docker`) is found on it, and a command that sets no PATH starts with it. A shell that cannot tell it leaves the inherited PATH, with one warning. Not retried later, as TS does.
 
 ## Order
 
