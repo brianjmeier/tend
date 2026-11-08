@@ -62,6 +62,11 @@ const allArchivedWords = (already: readonly AlreadyArchived[]): string => {
 	return said.join(" ");
 };
 
+const notInTree = (worker: WorkerSummary): string =>
+	worker.supervisor === null
+		? `Worker ${worker.slot} is not in your tree: no session started it, so only the person or the Lead Worker archives it.`
+		: `Worker ${worker.slot} is not in your tree: session ${worker.supervisor} started it, so ask it to archive Worker ${worker.slot}.`;
+
 const archiveNameFrom = (input: ArchiveRequest): ArchiveName => ({ [input.by]: input.id });
 
 export const createWorkerRetirement = ({
@@ -131,7 +136,7 @@ export const createWorkerRetirement = ({
 			requestedBy.kind === "session" &&
 			(worker.role !== "background" || !supervisesThrough(workers, worker, requestedBy.sessionId))
 		) {
-			throw new Error(`Worker ${worker.slot} is not in your tree: a supervisor archives only the background Workers below it.`);
+			throw new Error(notInTree(worker));
 		}
 		if (requestedBy.kind === "session" && worker.state !== "returned" && !(worker.state === "failed" && worker.sessionId === null)) {
 			throw new Error(
@@ -218,7 +223,7 @@ export const createWorkerRetirement = ({
 			request.by === "sessionId" ? worker.sessionId === request.id : worker.slot === request.id;
 		const belowArchived = (request: ArchiveRequest, worker: WorkerSummary): WorkerSummary[] => {
 			if (requestedBy.kind === "session" && !supervisesThrough(projection.workers, worker, requestedBy.sessionId)) {
-				refused.push({ workerId: worker.slot, reason: `Worker ${worker.slot} is not in your tree: a supervisor archives only the background Workers below it.` });
+				refused.push({ workerId: worker.slot, reason: notInTree(worker) });
 				return [];
 			}
 			already.set(worker.slot, alreadyArchivedOf(worker));

@@ -158,3 +158,19 @@ test("no Worker is offered Workers' own compaction: it compacts itself with Tend
 test("a Worker may start Ogidoc on its own board and reply to the turns Workers hands it", () => {
 	for (const action of ["ogidocStart", "ogidocStop", "ogidocReply", "ogidocHand", "ogidocUndo", "ogidocFinish", "ogidocChoose", "ogidocSettle"]) expect(actionsOf("workers")).toContain(`actions.workers.${action}`);
 });
+
+test("a coordinator in Fixers, Reviewers or any other station may archive the Workers it started through Workers", () => {
+	for (const owner of ["fixers", "reviewers", "backlog", "upkeep"]) {
+		expect(actionsOf(owner)).toContain("actions.workers.archive");
+		expect(workerCapabilityProfile(background(owner), owner, "workers", SAME_NAMED_STATIONS)[0]!.operations).toContain("actions.workers.archive");
+	}
+});
+
+test("no session is granted an archive its own station does not publish", () => {
+	for (const owner of ["workers", "fixers", "reviewers", "backlog", "upkeep"]) {
+		for (const worker of [entry(owner), background(owner)]) {
+			const archives = workerCapabilityProfile(worker, owner, "workers", SAME_NAMED_STATIONS)[0]!.operations.filter((action) => action.endsWith(".archive"));
+			expect(archives).toEqual(["actions.workers.archive"]);
+		}
+	}
+});

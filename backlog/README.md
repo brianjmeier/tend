@@ -535,6 +535,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-380 — A PR station's give-up mail names the head it stopped at](upkeep/issues/380-give-up-mails-name-the-head.md) | bug | done |
 | [UPK-381 — Pantry gives each database lease its own fake GCS, so Workers stop sharing one storage emulator on 4443](upkeep/issues/381-pantry-gives-each-lease-its-own-fake-gcs.md) | bug | done |
 | [UPK-382 — A leased database's fake GCS advertises its own port, so resumable uploads stay on the lease's emulator](upkeep/issues/382-leased-fake-gcs-advertises-its-own-port.md) | bug | done |
+| [UPK-383 — A coordinator in any station archives the Workers it started, and only those](upkeep/issues/383-coordinators-anywhere-archive-their-own-workers.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

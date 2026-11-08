@@ -18,7 +18,7 @@ const WORKERS_ACTIONS = [
 	"ogimapStart", "ogimapReply", "ogimapHand", "ogimapStop",
 ] as const;
 
-const PUBLISHED_WORKERS_ACTIONS = ["delegate", "inspect", "logs", "wait", "ask", "requestTunnel", "releaseTunnel", "database", "releaseDatabase"] as const;
+const PUBLISHED_WORKERS_ACTIONS = ["delegate", "inspect", "logs", "wait", "archive", "ask", "requestTunnel", "releaseTunnel", "database", "releaseDatabase"] as const;
 const COLLABORATION_ACTIONS = ["actions.backlog.collaborate", READ_DECISIONS_ACTION] as const;
 
 export const PR_SESSION_ACTIONS = [

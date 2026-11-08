@@ -80,9 +80,13 @@ unfinished background Worker stay visible. The result names the Worker ids now
 leaving, skipped trees, and refusals; repeating the call is safe.
 The user can target a parent with `{ parentSessionId }`.
 
-`archive` is also available to Workers, but agent authority is narrow: a
-Worker may archive only its own direct background child, and only after that
-child has reported and returned, or its launch failed before creating a session. Mail wakes a Worker to handle a message. `archive` takes the completed
+`archive` is also available to Workers, and to coordinators and lanes in any
+other station that start Workers with `actions.workers.archive`, but agent
+authority is narrow: an agent may archive only the background Workers below it,
+and only after each has reported and returned, or its launch failed before
+creating a session. An agent the person delegated archive to is held to the
+same tree; a refusal names the session that started the Worker, so the caller
+can ask it. Mail wakes a Worker to handle a message. `archive` takes the completed
 child off the board and safely attempts clone cleanup. The user may archive any
 Worker or pending slot; `stopTree` remains user-only. The verb wears the same
 word everywhere: a returned Worker is a resting row wearing it, and the kit's

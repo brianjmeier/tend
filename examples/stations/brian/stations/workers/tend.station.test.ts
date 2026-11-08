@@ -913,6 +913,60 @@ test("a person's own tree archive still takes a running Worker, with nothing ski
   expect(answered.skipped).toEqual([])
 })
 
+const startedBy = async (f: Awaited<ReturnType<typeof fixture>>, supervisor: string, slot: string) => {
+  const session = await f.kit.sessions.spawn({ displayName: `worker:${slot} · Help`, conversation: { keepAlive: false } })
+  f.kit.rest(session.id)
+  await f.roster.mutate((entries) => ({ entries: [...entries, { ...f.entry(slot, session.id, { mode: "foreign" }), role: "background", origin: { kind: "session", sessionId: supervisor }, supervisor, root: slot }], result: undefined }))
+  return session.id
+}
+
+const elsewhere = async (f: Awaited<ReturnType<typeof fixture>>, name: string) => {
+  const { id } = await f.kit.sessions.spawn({ displayName: name, conversation: { keepAlive: false } })
+  Object.assign(f.tend.sessions, { await: async () => ({ kind: "timeout" }) })
+  return id
+}
+
+type Archived = { accepted: { slot: string }[]; refused: { workerId: string; reason: string }[] }
+
+const archiveAs = (f: Awaited<ReturnType<typeof fixture>>, caller: string, ids: string[], outside: string[]) =>
+  f.invoke("archive", { workers: ids.map((id) => ({ by: "sessionId", id, reach: "worker" })) }, agentCaller(caller), f.kit.props().filter((session) => !outside.includes(session.id)).map((session) => ({ ...session, machine: f.sessionMachine }))) as Promise<Archived>
+
+test("a coordinator in another station archives a Worker it started", async () => {
+  const f = await fixture()
+  const coordinator = await elsewhere(f, "Fixers coordinator")
+  const own = await startedBy(f, coordinator, "own")
+  const answered = await archiveAs(f, coordinator, [own], [coordinator])
+  expect(answered.accepted.map((worker) => worker.slot)).toEqual(["own"])
+  expect(answered.refused).toEqual([])
+})
+
+test("a coordinator in another station is refused the Lead's Worker and another coordinator's, and told whose they are", async () => {
+  const f = await fixture()
+  const coordinator = await elsewhere(f, "Fixers coordinator")
+  const other = await elsewhere(f, "Reviewers coordinator")
+  const theirs = await startedBy(f, other, "theirs")
+  f.kit.rest(f.isolated.id)
+  const answered = await archiveAs(f, coordinator, [theirs, f.isolated.id], [coordinator, other])
+  expect(answered.accepted).toEqual([])
+  expect(answered.refused.map((refusal) => refusal.reason)).toEqual([
+    `Worker theirs is not in your tree: session ${other} started it, so ask it to archive Worker theirs.`,
+    "Worker iso is not in your tree: no session started it, so only the person or the Lead Worker archives it.",
+  ])
+  expect((await f.roster.entries()).filter((entry) => entry.leaving !== undefined)).toEqual([])
+})
+
+test("an agent the person delegated archive to archives only the Workers it started; the person's own press still archives any Worker", async () => {
+  const f = await fixture()
+  const assistant = await elsewhere(f, "Day assistant")
+  const own = await startedBy(f, assistant, "own")
+  f.kit.rest(f.isolated.id)
+  const delegated = await archiveAs(f, assistant, [own, f.isolated.id], [assistant])
+  expect(delegated.accepted.map((worker) => worker.slot)).toEqual(["own"])
+  expect(delegated.refused.map((refusal) => refusal.workerId)).toEqual(["iso"])
+  const pressed = await f.invoke("archive", { workers: [{ by: "sessionId", id: f.isolated.id, reach: "worker" }] }) as Archived
+  expect(pressed.accepted.map((worker) => worker.slot)).toEqual(["iso"])
+})
+
 const boardAsk = (id: string, raisedBy: SessionAsk["raisedBy"]): SessionAsk => ({
   id, askedAt: "2026-10-21T14:02:00.000Z", raisedBy, context: "Choosing the next fix",
   questions: [{ question: "Which small fix next?", options: [{ label: "A", consequence: "The narrow one" }, { label: "B", consequence: "The wide one" }], answer: { kind: "words" } }],
