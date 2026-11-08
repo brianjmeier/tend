@@ -2745,7 +2745,7 @@ pub async fn knitted(files: &dyn Files, known: &Known) -> (Vec<Knitted>, Vec<Str
 - Used by: every agent scarf (`knit.propose`, added by R2's compose), S22 `knitting`
 - Adapters and fakes: `tend_sdk::testing::Garden` over `MemFiles`; a golden crate source compiled as a test module.
 - Must keep: A proposal grants nothing: it writes nothing into the library, and only a code Tendy's `knit.settle` (Knitting's, on the person's answer) locks it in or discards it; an agent's settle is refused.
-- Must keep: a proposal names only tools Tend has, takes no compiled scarf's or tool's name, and holds only plain text the person reads whole; the same scarf or tool waits once, and at most 20 wait.
+- Must keep: a proposal names only tools some compiled agent scarf picks (a code Tendy's own, such as `push` or the gate's, is refused naming it), takes no compiled scarf's or tool's name, holds only plain text the person reads whole, at most 8 skills and a why of one line within 300 characters; the same scarf or tool waits once, and at most 20 wait. What the person writes in their library by hand is theirs, read back holding any tool the build has.
 - Must keep: Locked in, a scarf is source the person owns, read back as an agent scarf with no rules for the garden it was proposed for; a folder naming a tool this build lacks, or a compiled scarf's id, is left out saying why.
 - Must keep: Discarded, nothing is written; a settled proposal settles no more.
 - Must keep: Locked in, a tool is a crate that runs once it is built into Tend: its source compiles against the SDK as written and refuses every call until its body is written.
@@ -2761,7 +2761,7 @@ pub fn scarf() -> Scarf;   // code-only; picks knit.proposals, knit.settle; rule
 - `scarves/knitting` · depends on C5, T20
 - Owner: K13 · reviewed by K11
 - Adapters and fakes: `tend_sdk::testing::Garden` running the real T20 over `MemFiles`.
-- Must keep: Each proposal is put to the person once, naming who proposes what, for which garden, why and what it combines.
+- Must keep: Each proposal is put to the person once, naming who proposes what, for which garden, then everything a lock-in writes, the tools and each skill whole, or a tool's inputs with what each is and what it does, and the agent's one-line why last, so it cannot hide or imitate the lists; the code ask card shows that context whole (A-track's `CodeAskCard`).
 - Must keep: Only the person's answer locks a proposal in: an answer a Tendy gave for them settles nothing and the proposal is asked again; the proposer is mailed whether it was locked in or discarded.
 
 ## Crate layout

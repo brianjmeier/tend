@@ -50,26 +50,27 @@ fn asked(cx: &Cx) -> Vec<String> {
     keys.filter_map(|key| cx.store().get(&key)?.as_str().map(str::to_owned)).collect()
 }
 
-/// `proposal` as the person reads it: who proposes what for where, why, and what it combines.
+/// `proposal` as the person reads it, before their press covers it: who proposes what for where,
+/// then everything a lock-in writes, the lists first and each skill whole, and the agent's one-line
+/// why last, so it cannot hide or imitate them.
 fn ask_of(proposal: &Proposal, callsign: &str, from: Asker, id: AskId, cx: &Cx) -> Ask {
     let option = |label: &str, consequence: String| AskOption { label: label.to_owned(), consequence, lean: false, whole: None };
     let (question, context, locked) = match &proposal.knit {
         Knit::Scarf(plan) => {
             let tools: Vec<&str> = plan.tools.iter().map(ToolId::as_str).collect();
-            let skills: Vec<&str> = plan.skills.iter().map(|skill| skill.name.as_str()).collect();
-            let skills = if skills.is_empty() { String::new() } else { format!(" Skills: {}.", skills.join(", ")) };
+            let skills: String = plan.skills.iter().map(|skill| format!("Skill {}:\n{}\n", skill.name, skill.text)).collect();
             (
                 format!("{callsign} proposes a scarf for {}: {}. Lock it in?", proposal.garden, plan.name),
-                format!("{} Tools: {}.{skills}", plan.why, tools.join(", ")),
+                format!("Tools: {}.\n{skills}Why: {}", tools.join(", "), plan.why),
                 format!("{} picks {} from Tend's next start; its source is yours, in your library.", proposal.garden, plan.name),
             )
         }
         Knit::Tool(plan) => {
-            let takes: Vec<&str> = plan.takes.keys().map(String::as_str).collect();
+            let takes: Vec<String> = plan.takes.iter().map(|(input, what)| format!("{input} ({what})")).collect();
             let takes = if takes.is_empty() { "nothing".to_owned() } else { takes.join(", ") };
             (
                 format!("{callsign} proposes a tool: {}. Lock it in?", plan.name),
-                format!("{} Takes: {takes}. {}", plan.does, plan.why),
+                format!("Takes: {takes}.\nDoes: {}\nWhy: {}", plan.does, plan.why),
                 "Its source is yours, in your library; it is code, so it runs once it is built into Tend.".to_owned(),
             )
         }

@@ -1501,12 +1501,14 @@ impl Renderer for NoRenderer {
     }
 }
 
-/// Knitting (T20) on `parts`: its toolset, knowing every tool and scarf compiled in and the person's
+/// Knitting (T20) on `parts`: its toolset, knowing every tool and scarf compiled in, the tools an
+/// agent scarf picks (all a proposal may combine) and the person's
 /// library in the install's data folder, and each scarf the person locked in there, read as it is
 /// now; what it reads is picked by its garden alone. A folder that makes no scarf is logged and left.
 async fn knit_in(w: &World, install: &Install, parts: &mut Parts) -> BTreeMap<GardenId, Vec<ScarfId>> {
     let known = tool_knit::Known {
         tools: parts.toolsets.iter().flat_map(|toolset| toolset.tools.iter().map(|tool| tool.id())).collect(),
+        pickable: parts.scarves.iter().filter(|scarf| !scarf.code_only).flat_map(|scarf| scarf.tools.iter().cloned()).collect(),
         scarves: parts.scarves.iter().map(|scarf| scarf.id.clone()).collect(),
         library: install.data_dir.join("library"),
     };
@@ -1515,6 +1517,7 @@ async fn knit_in(w: &World, install: &Install, parts: &mut Parts) -> BTreeMap<Ga
         tracing::warn!(%why, "a folder in the person's library makes no scarf");
     }
     parts.toolsets.push(tool_knit::toolset(known));
+    parts.scarves.push(scarf_knitting::scarf());
     let mut knitted: BTreeMap<GardenId, Vec<ScarfId>> = BTreeMap::new();
     for made in made {
         knitted.entry(made.garden).or_default().push(made.scarf.id.clone());

@@ -407,7 +407,7 @@ async fn a_program_gated_only_by_the_asks_it_chooses_to_make_reads_as_ungated() 
 async fn an_agents_proposal_reaches_the_person_as_knittings_ask_and_their_lock_in_writes_it_into_their_library() {
     let bed = bed().await;
     let (_, agent) = bed.agent("builder", "worker").await;
-    let why = "No scarf here reads the schema before review.";
+    let why = "No scarf here reads the schema first.";
     let proposed = call(&agent, "knit.propose", json!({ "scarf": { "name": "Migration checker", "why": why, "tools": ["pr.view", "pr.diff"] } })).await;
     done(&proposed);
     let knitting = TendyStart { scarf: ScarfId::from_static("knitting"), garden: tend_gardens::HOME, machine: "home".to_owned() };
@@ -416,7 +416,7 @@ async fn an_agents_proposal_reaches_the_person_as_knittings_ask_and_their_lock_i
 
     let asks = bed.person.call::<AsksList>(&NoInput {}).await.unwrap();
     let ask = asks.iter().find(|ask| ask.questions[0].question.ends_with("Migration checker. Lock it in?")).unwrap_or_else(|| panic!("{asks:?}"));
-    assert!(ask.context.starts_with(why), "{}", ask.context);
+    assert_eq!(ask.context, format!("Tools: pr.view, pr.diff.\nWhy: {why}"));
     let scarf = bed.install.data_dir.join("library/scarves/migration-checker/scarf.json");
     assert!(bed.fake.world.files.read(&scarf).await.is_err(), "nothing is written before the person answers");
 

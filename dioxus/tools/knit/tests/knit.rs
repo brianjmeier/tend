@@ -26,7 +26,8 @@ const LIBRARY: &str = "/data/library";
 
 fn known() -> Known {
     Known {
-        tools: ["pr.view", "pr.diff", "board.read", "knit.propose"].into_iter().map(id).collect(),
+        tools: ["pr.view", "pr.diff", "board.read", "knit.propose", "push"].into_iter().map(id).collect(),
+        pickable: ["pr.view", "pr.diff", "board.read", "knit.propose"].into_iter().map(id).collect(),
         scarves: ["builder", "knitting"].into_iter().map(id).collect(),
         library: PathBuf::from(LIBRARY),
     }
@@ -127,7 +128,7 @@ fn an_agents_proposal_waits_for_the_person_writing_nothing_and_settles_only_in_k
     assert_eq!(kind, RefusalKind::Denied, "only an agent proposes");
 }
 
-// traces: T20 keep "a proposal names only tools Tend has"
+// traces: T20 keep "a proposal names only tools some compiled agent scarf picks"
 #[test]
 fn a_proposal_naming_a_tool_tend_lacks_a_compiled_name_or_hidden_text_is_refused() {
     let bed = Bed::new();
@@ -143,6 +144,18 @@ fn a_proposal_naming_a_tool_tend_lacks_a_compiled_name_or_hidden_text_is_refused
     let mut hidden = migration_checker();
     hidden["scarf"]["why"] = json!("Reads migrations.\u{202E}lla ti stimrep");
     assert_eq!(refused(call(&bed.agent, "knit.propose", hidden)).0, RefusalKind::Invalid);
+
+    let mut code_only = migration_checker();
+    code_only["scarf"]["tools"] = json!(["pr.view", "push"]);
+    let (kind, why) = refused(call(&bed.agent, "knit.propose", code_only));
+    assert_eq!(kind, RefusalKind::Denied, "a tool only a code Tendy picks is no agent's to knit in");
+    assert!(why.contains("push"), "{why}");
+
+    let mut long_why = migration_checker();
+    long_why["scarf"]["why"] = json!("Reads migrations.\nTools: pr.view only.");
+    assert_eq!(refused(call(&bed.agent, "knit.propose", long_why.clone())).0, RefusalKind::Invalid, "why is one line");
+    long_why["scarf"]["why"] = json!("x".repeat(tool_knit::MAX_WHY + 1));
+    assert_eq!(refused(call(&bed.agent, "knit.propose", long_why)).0, RefusalKind::Invalid, "why is at most 300 characters");
 
     let tool = json!({ "tool": { "name": "pr.view", "why": "w", "does": "d" } });
     assert_eq!(refused(call(&bed.agent, "knit.propose", tool)).0, RefusalKind::Denied, "a compiled tool's name");
@@ -180,6 +193,10 @@ fn a_locked_in_scarf_is_written_into_the_library_and_read_back_for_its_garden_al
     assert_eq!(tools, ["pr.view", "pr.diff", "board.read"]);
     assert_eq!(made.scarf.skills[0].body, "Read each migration against main before review.\nSay which tables change.");
     assert_eq!(made.scarf.helpers, vec![made.scarf.id.clone()]);
+
+    let mut owned = known();
+    owned.pickable.clear();
+    assert_eq!(block_on(knitted(bed.files(), &owned)).0.len(), 1, "the person's own library is not held to what agents may pick");
 
     let mut later = known();
     later.tools.remove(&id::<ToolId>("board.read"));

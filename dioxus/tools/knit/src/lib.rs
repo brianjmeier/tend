@@ -24,10 +24,14 @@ use tend_sdk::{
 pub use source::tool_source;
 
 /// What a proposal may name, and where locked-in source goes: every tool and scarf this daemon is
-/// compiled with, and the person's library folder.
+/// compiled with, the tools an agent may knit into a scarf, and the person's library folder.
 #[derive(Debug, Clone)]
 pub struct Known {
     pub tools: BTreeSet<ToolId>,
+    /// The tools some compiled agent scarf picks: all an agent's proposal may combine, so no knitted
+    /// scarf grants a power only a code Tendy holds. The person's own edits in the library are not
+    /// held to it.
+    pub pickable: BTreeSet<ToolId>,
     pub scarves: BTreeSet<ScarfId>,
     pub library: PathBuf,
 }
@@ -140,8 +144,12 @@ pub const MAX_NAME: usize = 40;
 pub const MAX_TEXT: usize = 4_000;
 /// The most proposals that wait at once; past it a proposal is refused until the person answers.
 pub const MAX_WAITING: usize = 20;
-/// The most tools a scarf combines, skills it wears or inputs a tool takes.
+/// The most tools a scarf combines or inputs a tool takes.
 pub const MAX_LISTED: usize = 64;
+/// The most skills a proposed scarf wears, each shown whole in the person's ask.
+pub const MAX_SKILLS: usize = 8;
+/// The longest why: one line, said after the lists, so it cannot hide or imitate them.
+pub const MAX_WHY: usize = 300;
 
 /// The tool every agent scarf lists.
 pub const TOOLS: [ToolId; 1] = [PROPOSE];
@@ -186,6 +194,14 @@ fn name(field: &str, said: &str) -> Result<String, Refusal> {
     }
 }
 
+fn why(said: &str) -> Result<String, Refusal> {
+    let said = text("why", said)?;
+    match said.chars().count() <= MAX_WHY && !said.contains('\n') {
+        true => Ok(said),
+        false => Err(refused(RefusalKind::Invalid, format!("why is one line of at most {MAX_WHY} characters"))),
+    }
+}
+
 fn listed(field: &str, count: usize) -> Result<(), Refusal> {
     match count <= MAX_LISTED {
         true => Ok(()),
@@ -207,9 +223,17 @@ fn checked(knit: Knit, known: &Known) -> Result<Knit, Refusal> {
                 return Err(refused(RefusalKind::Invalid, "a scarf combines at least one tool"));
             }
             listed("a scarf's tools", plan.tools.len())?;
-            listed("a scarf's skills", plan.skills.len())?;
-            if let Some(unknown) = plan.tools.iter().find(|tool| !known.tools.contains(tool)) {
-                let closest = tend_sdk::wire::closest(unknown.as_str(), known.tools.iter().map(ToolId::as_str));
+            if plan.skills.len() > MAX_SKILLS {
+                return Err(refused(RefusalKind::Invalid, format!("a scarf wears at most {MAX_SKILLS} skills")));
+            }
+            if let Some(unknown) = plan.tools.iter().find(|tool| !known.pickable.contains(tool)) {
+                if known.tools.contains(unknown) {
+                    return Err(refused(
+                        RefusalKind::Denied,
+                        format!("{unknown} is no agent scarf's to pick; a knitted scarf combines tools agent scarves pick"),
+                    ));
+                }
+                let closest = tend_sdk::wire::closest(unknown.as_str(), known.pickable.iter().map(ToolId::as_str));
                 return Err(refused(RefusalKind::Unknown { closest }, format!("no tool is called {unknown}; a scarf combines tools Tend has")));
             }
             let mut tools: Vec<ToolId> = Vec::new();
@@ -226,7 +250,7 @@ fn checked(knit: Knit, known: &Known) -> Result<Knit, Refusal> {
                 let text = text(&format!("the skill {}", skill.name), &skill.text)?;
                 skills.push(SkillPlan { name: skill.name, text });
             }
-            Ok(Knit::Scarf(ScarfPlan { name, why: text("why", &plan.why)?, tools, skills }))
+            Ok(Knit::Scarf(ScarfPlan { name, why: why(&plan.why)?, tools, skills }))
         }
         Knit::Tool(plan) => {
             if known.tools.contains(&plan.name) {
@@ -245,7 +269,7 @@ fn checked(knit: Knit, known: &Known) -> Result<Knit, Refusal> {
                 let what = text(&format!("the input {input}"), &what)?;
                 takes.insert(input, what);
             }
-            Ok(Knit::Tool(ToolPlan { name: plan.name, why: text("why", &plan.why)?, does: text("what it does", &plan.does)?, takes }))
+            Ok(Knit::Tool(ToolPlan { name: plan.name, why: why(&plan.why)?, does: text("what it does", &plan.does)?, takes }))
         }
     }
 }

@@ -29,6 +29,7 @@ struct Bed {
 fn bed() -> Bed {
     let known = Known {
         tools: ["pr.view", "pr.diff"].into_iter().map(id).collect(),
+        pickable: ["pr.view", "pr.diff"].into_iter().map(id).collect(),
         scarves: ["builder"].into_iter().map(id).collect(),
         library: PathBuf::from("/lib"),
     };
@@ -49,7 +50,8 @@ fn bed() -> Bed {
 }
 
 fn propose(bed: &Bed) {
-    let input = json!({ "scarf": { "name": "Migration checker", "why": "No scarf here reads the schema before review.", "tools": ["pr.view", "pr.diff"] } });
+    let skills = json!([{ "name": "migrations", "text": "Read each migration against main.\nSay which tables change." }]);
+    let input = json!({ "scarf": { "name": "Migration checker", "why": "No scarf here reads the schema before review.", "tools": ["pr.view", "pr.diff"], "skills": skills } });
     let answer = block_on(bed.agent.call(&id::<ToolId>("knit.propose"), input));
     assert!(matches!(answer, Answer::Done(_)), "{answer:?}");
 }
@@ -98,7 +100,11 @@ fn each_proposal_is_put_to_the_person_once_naming_who_proposes_what_and_what_it_
     assert_eq!(asks.len(), 1, "one ask per proposal, however many ticks");
     let question = &asks[0].questions[0];
     assert_eq!(question.question, "tidal-wren proposes a scarf for garden: Migration checker. Lock it in?");
-    assert_eq!(asks[0].context, "No scarf here reads the schema before review. Tools: pr.view, pr.diff.");
+    assert_eq!(
+        asks[0].context,
+        "Tools: pr.view, pr.diff.\nSkill migrations:\nRead each migration against main.\nSay which tables change.\nWhy: No scarf here reads the schema before review.",
+        "the lists come first, each skill whole as it will be written, and the agent's why last"
+    );
     let labels: Vec<&str> = question.options.iter().map(|option| option.label.as_str()).collect();
     assert_eq!(labels, [scarf_knitting::LOCK, scarf_knitting::DISCARD]);
     assert_eq!(last_word(&bed), ("1 proposal waits for you".to_owned(), Tone::Amber));
@@ -139,4 +145,23 @@ fn the_persons_discard_writes_nothing_and_tells_the_proposer() {
     assert_eq!(waiting(&bed), 0);
     let bodies: Vec<String> = bed.garden.record().mails.into_iter().map(|mail| mail.body).collect();
     assert_eq!(bodies, ["The person discarded the scarf Migration checker for garden."]);
+}
+
+#[test]
+fn a_tool_proposal_shows_each_input_with_what_it_is_then_what_the_tool_does_and_the_why_last() {
+    let bed = bed();
+    let input = json!({ "tool": {
+        "name": "schema.diff",
+        "why": "Reviewers ask which tables a branch changes.",
+        "does": "Says which tables a branch's migrations change.",
+        "takes": { "branch": "The branch whose migrations are read" },
+    } });
+    assert!(matches!(block_on(bed.agent.call(&id::<ToolId>("knit.propose"), input)), Answer::Done(_)));
+    tick(&bed);
+    let asks = bed.garden.record().asks;
+    assert_eq!(asks[0].questions[0].question, "tidal-wren proposes a tool: schema.diff. Lock it in?");
+    assert_eq!(
+        asks[0].context,
+        "Takes: branch (The branch whose migrations are read).\nDoes: Says which tables a branch's migrations change.\nWhy: Reviewers ask which tables a branch changes."
+    );
 }

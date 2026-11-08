@@ -553,8 +553,20 @@ fn tracer<'d>(d: &'d mut Daemons<'_>) -> BoxFuture<'d, ()> {
         let names: Vec<&str> = listed["result"]["tools"].as_array().into_iter().flatten().filter_map(|tool| tool["name"].as_str()).collect();
         assert_eq!(
             names,
-            [ECHO, "code_save", "code_list", "code_get", "code_remove", "code_run", "monitors_add", "monitors_list", "monitors_remove", "safety_propose"],
-            "the session is served the tracer's tool, saved code, the monitors and the proposal every agent holds"
+            [
+                ECHO,
+                "code_save",
+                "code_list",
+                "code_get",
+                "code_remove",
+                "code_run",
+                "monitors_add",
+                "monitors_list",
+                "monitors_remove",
+                "safety_propose",
+                "knit_propose"
+            ],
+            "the session is served the tracer's tool, saved code, the monitors and the proposals every agent holds"
         );
         let called = json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": { "name": ECHO, "arguments": { "said": "ping" } } });
         let answer = steps::mcp(&agent, called).await;

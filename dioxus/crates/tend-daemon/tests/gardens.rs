@@ -287,7 +287,7 @@ async fn a_role_cannot_be_held_in_a_scarf_only_home_picks() {
 const KNITTED: &str = r#"{
   "name": "Migration checker",
   "garden": "billing-rewrite",
-  "why": "No scarf here reads the schema before review.",
+  "why": "No scarf here reads the schema first.",
   "tools": ["pr.view", "pr.diff"],
   "skills": ["migrations"],
   "proposedBy": "s-worker",
