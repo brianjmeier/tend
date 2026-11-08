@@ -1,5 +1,5 @@
-//! Every press the app can draw that shows only a mark names itself, and so has a tip (`tip.js` shows
-//! a press's name as its tip): walked in the source, so a press behind a branch counts too, and in
+//! Every press the app can draw that shows only a mark names itself and wears the kit's `Tip`, which
+//! shows that name on hover and focus: walked in the source, so a press behind a branch counts too, and in
 //! the rendered windows.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -43,7 +43,7 @@ fn block(text: &str, from: usize) -> &str {
 
 /// The presses in rsx `source`, each with what lies between its braces. A file input in a label is a
 /// press too.
-fn presses(source: &str) -> Vec<&str> {
+fn presses(source: &str) -> Vec<(bool, &str)> {
     let mut found = Vec::new();
     let mut at = 0;
     for line in source.split_inclusive('\n') {
@@ -52,7 +52,7 @@ fn presses(source: &str) -> Vec<&str> {
         if let Some(brace) = line.find('{').filter(|_| opens) {
             let press = block(source, at + brace);
             if !body.starts_with("label") || press.contains("r#type: \"file\"") {
-                found.push(press);
+                found.push((body.starts_with("summary"), press));
             }
         }
         at += line.len();
@@ -77,8 +77,13 @@ fn shows_words(press: &str) -> bool {
     false
 }
 
-fn names_itself(press: &str) -> bool {
-    ["aria_label:", "\"aria-label\":", "\"data-tip\":", "View::Face"].iter().any(|name| press.contains(name))
+/// A press of marks names itself, and wears a Tip that shows the name, or holds a face, which wears
+/// its own. A `summary` must stay its `details`' first child, and a drag handle lies over what it
+/// moves, so a name is all either has.
+fn names_itself(summary: bool, press: &str) -> bool {
+    let named = ["aria_label:", "\"aria-label\":"].iter().any(|name| press.contains(name));
+    let handle = press.contains("draggable: true") && !press.contains("onclick");
+    press.contains("View::Face") || press.contains("Face {") || (named && (summary || handle || press.contains("tipped")))
 }
 
 #[test]
@@ -87,7 +92,10 @@ fn the_walk_tells_a_press_of_marks_from_one_of_words() {
     assert!(!shows_words(r#"{ "data-copy": "", "⧉" }"#));
     assert!(shows_words(r#"{ r#type: "button", Glyph { d: X } "Stop" }"#));
     assert!(shows_words(r#"{ r#type: "button", onclick: send, "{name}" }"#));
-    assert!(!names_itself(r#"{ r#type: "button", Glyph { d: X } }"#));
+    assert!(!names_itself(false, r#"{ r#type: "button", Glyph { d: X } }"#));
+    assert!(!names_itself(false, r#"{ r#type: "button", aria_label: "Close", Glyph { d: X } }"#));
+    assert!(names_itself(false, r#"{ r#type: "button", aria_label: "Close", ..tipped, Glyph { d: X } }"#));
+    assert!(names_itself(true, r#"{ aria_label: "More", "⋯" }"#));
 }
 
 #[test]
@@ -97,16 +105,16 @@ fn no_press_in_the_app_shows_only_a_mark_without_a_name() {
     let (mut walked, mut nameless) = (0, Vec::new());
     for file in &files {
         let source = fs::read_to_string(file).unwrap();
-        for press in presses(&source) {
+        for (summary, press) in presses(&source) {
             walked += 1;
-            if !shows_words(press) && !names_itself(press) {
+            if !shows_words(press) && !names_itself(summary, press) {
                 nameless.push(format!("{}: {press}", file.display()));
             }
         }
     }
 
     assert!(walked > 50, "the walk found only {walked} presses");
-    assert!(nameless.is_empty(), "these show only a mark, with no name for a tooltip:\n{}", nameless.join("\n"));
+    assert!(nameless.is_empty(), "these show only a mark, with no name or no Tip:\n{}", nameless.join("\n"));
 }
 
 fn window_on(subject: Subject) -> El {
@@ -120,9 +128,7 @@ fn window_on(subject: Subject) -> El {
 }
 
 fn is_named(press: &El) -> bool {
-    press.attr("aria-label").is_some()
-        || press.attr("data-tip").is_some()
-        || press.all().iter().any(|el| el.attr("role") == Some("img") && el.attr("aria-label").is_some())
+    press.attr("aria-label").is_some() || press.all().iter().any(|el| el.attr("role") == Some("img") && el.attr("aria-label").is_some())
 }
 
 #[test]
@@ -149,18 +155,14 @@ fn the_bars_presses_say_what_they_do() {
         assert!(names.contains(&name), "{name} in {names:?}");
     }
     let split = bar[0].tagged("button").into_iter().find(|press| press.attr("aria-label") == Some("Split this pane")).unwrap();
-    assert_eq!(split.attr("data-tip-keys"), Some("⌘\\"));
+    assert_eq!(window.tip_of(split).and_then(|tip| tip.attr("data-tip-keys")), Some("⌘\\"));
 }
 
 #[test]
 fn a_new_tab_and_a_new_window_show_their_keys_in_their_tips() {
     let window = window_on(Subject::Home);
     let keys = |name: &str| {
-        window
-            .with("data-tip-keys")
-            .iter()
-            .find(|press| press.attr("aria-label") == Some(name))
-            .and_then(|press| press.attr("data-tip-keys").map(str::to_owned))
+        window.with("data-tip-keys").iter().find(|tip| tip.attr("data-tip") == Some(name)).and_then(|tip| tip.attr("data-tip-keys").map(str::to_owned))
     };
 
     assert_eq!(keys("New tab on Home").as_deref(), Some("⌘T"));

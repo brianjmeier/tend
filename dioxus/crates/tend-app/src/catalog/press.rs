@@ -11,6 +11,7 @@ use tend_wire::next::{ActionId, Press, PressGlyph, Subject};
 
 use super::conversation::composer::Call;
 use super::garden_card::Glyph;
+use crate::kit::tip::{Shows, Tip};
 
 pub(super) const TRASH: &str = "M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2";
 
@@ -58,23 +59,30 @@ pub fn ShowPress(entry: Press) -> Element {
     let glyph = entry.glyph.map(glyph_path);
     rsx! {
         span { "data-view": "press",
-            button {
-                r#type: "button",
-                "data-btn": "",
-                "data-tip": "{label}",
-                disabled: actions.is_none() || busy,
-                aria_busy: busy,
-                onclick: move |_| {
-                    if let Some(actions) = actions.clone() {
-                        let press = entry.clone();
-                        let board = path.map_or(Subject::Home, |path| path.peek().open_board());
-                        spawn(async move { run(actions.invoke(&board, &press.action, &press.input), &mut |now| pressing.set(now)).await });
+            Tip { words: label.clone(), keys: None, shows: Shows::WhenCut,
+                press: move |tipped: Vec<Attribute>| rsx! {
+                    button {
+                        r#type: "button",
+                        "data-btn": "",
+                        disabled: actions.is_none() || busy,
+                        aria_busy: busy,
+                        onclick: {
+                            let (actions, entry) = (actions.clone(), entry.clone());
+                            move |_| {
+                                if let Some(actions) = actions.clone() {
+                                    let press = entry.clone();
+                                    let board = path.map_or(Subject::Home, |path| path.peek().open_board());
+                                    spawn(async move { run(actions.invoke(&board, &press.action, &press.input), &mut |now| pressing.set(now)).await });
+                                }
+                            }
+                        },
+                        ..tipped,
+                        if let Some(mark) = glyph {
+                            Glyph { d: mark }
+                        }
+                        "{label}"
                     }
                 },
-                if let Some(mark) = glyph {
-                    Glyph { d: mark }
-                }
-                "{label}"
             }
             if let Pressing::Refused(why) = &*pressing.read() {
                 span { role: "alert", "data-refused": "", "{why}" }

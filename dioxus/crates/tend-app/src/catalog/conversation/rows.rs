@@ -14,6 +14,7 @@ use tend_wire::next::{Prose, UsageLimitNote};
 use super::composer::CLIP;
 use crate::catalog::Show;
 use crate::catalog::garden_card::Glyph;
+use crate::kit::tip::{Shows, Tip};
 
 /// Who said something into a conversation other than the agent itself.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -292,8 +293,8 @@ pub fn Rows(session: SessionId, rows: Vec<RowView>) -> Element {
                         RowView::Subagent { task, state } => rsx! {
                             article { "data-subagent": state_word(state), "Subagent: {task} · {state_word(state)}" }
                         },
-                        RowView::Mail { from, markdown, stamp, at: said } => rsx! {
-                            div { "data-mail": "", "data-tip": stamp,
+                        RowView::Mail { from, markdown, stamp, at: said } => {
+                            let letter = rsx! {
                                 svg { "data-glyph": "", "aria-hidden": "true", view_box: "0 0 24 24", path { d: INBOX } }
                                 div {
                                     b { "data-said": "", "{who(&from, &data)}" }
@@ -301,8 +302,16 @@ pub fn Rows(session: SessionId, rows: Vec<RowView>) -> Element {
                                     " · "
                                     Show { view: prose(&markdown) }
                                 }
+                            };
+                            match stamp {
+                                Some(stamp) => rsx! {
+                                    Tip { words: stamp, keys: None, shows: Shows::Always,
+                                        press: move |tipped: Vec<Attribute>| rsx! { div { "data-mail": "", ..tipped, {letter.clone()} } },
+                                    }
+                                },
+                                None => rsx! { div { "data-mail": "", {letter} } },
                             }
-                        },
+                        }
                         RowView::Compaction { summary } => rsx! {
                             details { "data-note": "compaction", summary { "compacted context" } Show { view: prose(&summary) } }
                         },

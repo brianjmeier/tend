@@ -53,6 +53,18 @@ export function lane(): { browser: () => Browser; url: (path: string) => string 
   };
 }
 
+/** What axe finds wrong inside `scope` on `page`, one line per rule. */
+export async function axe(page: Page, scope: string): Promise<{ rule: string; on: string[] }[]> {
+  if (!(await page.evaluate(() => 'axe' in window))) {
+    await page.addScriptTag({ path: require.resolve('axe-core/axe.min.js') });
+  }
+  const violations = await page.evaluate(
+    async (scope) => (await (window as unknown as { axe: typeof import('axe-core') }).axe.run(scope)).violations,
+    scope,
+  );
+  return violations.map((v) => ({ rule: v.id, on: v.nodes.map((n) => `${n.target.join(" ")}: ${n.failureSummary}`) }));
+}
+
 /** A page `width` wide on `url`, once the app has drawn `ready` and its fonts. */
 export async function open(browser: Browser, url: string, width: number, ready: string): Promise<Page> {
   const page = await browser.newPage({ viewport: { width, height: 900 }, reducedMotion: 'reduce' });

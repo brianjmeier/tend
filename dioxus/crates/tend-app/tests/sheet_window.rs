@@ -50,7 +50,7 @@ const LAID_OUT: &str = r"
 const box = (query) => document.querySelector(query).getBoundingClientRect();
 const style = (query) => getComputedStyle(document.querySelector(query));
 const title = document.createRange();
-title.selectNodeContents(document.querySelector('[data-tab]:has([role=tab] + button) [role=tab]'));
+title.selectNodeContents(document.querySelector('[data-tab]:has([data-tab-close]) [role=tab]'));
 const regions = [...document.querySelectorAll('[data-region]')].map((region) => region.getBoundingClientRect());
 const overlapping = regions.some((a, n) => regions.slice(n + 1).some((b) =>
   a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom));
@@ -64,13 +64,15 @@ const colour = (token) => {
   return painted;
 };
 const pressed = document.querySelector('[data-tab-bar] [aria-label^=Split]');
-const tip_up = () => document.getElementById('tend-tip')?.hidden === false;
-pressed.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' }));
-for (let waited = 0; waited < 800 && !tip_up(); waited += 20) await new Promise((done) => setTimeout(done, 20));
-const tip = document.getElementById('tend-tip');
-const tip_shown = { words: tip?.textContent, under: tip?.getBoundingClientRect().top >= pressed.getBoundingClientRect().bottom, ground: getComputedStyle(tip).backgroundColor, ink: colour('--color-ink') };
+const tip_of = () => document.querySelector('[data-tab-bar] [role=tooltip]');
+const until = async (done) => { for (let waited = 0; waited < 1500 && !done(); waited += 20) await new Promise((rest) => setTimeout(rest, 20)); };
+pressed.focus();
+await until(() => tip_of() && getComputedStyle(tip_of()).visibility === 'visible');
+const tip = tip_of();
+const tip_shown = { words: tip?.textContent, under: tip?.getBoundingClientRect().top >= pressed.getBoundingClientRect().bottom, ground: tip && getComputedStyle(tip).backgroundColor, ink: colour('--color-ink') };
 pressed.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse' }));
-const tip_gone = tip.hidden;
+await until(() => !tip_of());
+const tip_gone = !tip_of();
 document.activeElement?.blur();
 document.body.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Shift' }));
 const keys_reach_pane = document.activeElement?.matches('[data-pane]');
@@ -133,7 +135,7 @@ return {
   grid: box('[data-foot]').bottom,
   tab: box('[data-tab]').left,
   clear: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--lights-clear')),
-  title_to_close: box('[data-tab] [role=tab] + button').left - title.getBoundingClientRect().right,
+  title_to_close: box('[data-tab]:has([data-tab-close]) [data-tab-close]').left - title.getBoundingClientRect().right,
   pane_to_region: box('[data-region]').left - box('[data-pane]').left,
   region_padding: parseFloat(style('[data-region]').paddingLeft),
   lone_pane_outline: style('[data-pane]').outlineStyle,

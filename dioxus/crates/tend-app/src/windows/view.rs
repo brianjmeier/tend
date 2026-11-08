@@ -14,6 +14,7 @@ use crate::board::{Route, garden_slot, name};
 use crate::catalog::conversation::composer::CROSS;
 use crate::catalog::floating_tendy::FloatingTendy;
 use crate::catalog::garden_card::Tile;
+use crate::kit::tip::{Shows, Tip};
 use crate::palette::{Command, Palette, command_of, index, keys_of};
 
 const SHEET: &str = include_str!("windows.css");
@@ -159,9 +160,10 @@ pub fn FramedWindow(id: WindowId, full_screen: bool, on_title_press: Option<Even
                     Walk { word: "Back", glyph: "m15 18-6-6 6-6", to: back_to, command: Command::Back, on_walk: act }
                     Walk { word: "Forward", glyph: "m9 18 6-6-6-6", to: forward_to, command: Command::Forward, on_walk: act }
                 }
+                div { "data-tabs": "",
                 div {
                     role: "tablist",
-                    "data-tabs": "",
+                    "data-tab-list": "",
                     aria_label: "Tabs",
                     ondragover: |event| event.prevent_default(),
                     ondrop: move |_| {
@@ -176,64 +178,60 @@ pub fn FramedWindow(id: WindowId, full_screen: bool, on_title_press: Option<Even
                             "data-lifted": dragging() == Some(Piece::Tab { window: id, tab }),
                             match mark {
                                 Mark::Quiet => rsx! {},
-                                Mark::Unread => rsx! { span { "data-tab-mark": "unread", role: "img", aria_label: "Something new" } },
-                                Mark::Waiting => rsx! { span { "data-tab-mark": "waiting", role: "img", aria_label: "Waiting on you" } },
+                                Mark::Unread => rsx! { TabMark { mark: "unread", words: "Something new" } },
+                                Mark::Waiting => rsx! { TabMark { mark: "waiting", words: "Waiting on you" } },
                             }
-                            button {
-                                r#type: "button",
-                                role: "tab",
-                                aria_selected: tab == active,
-                                "data-tip": "{label}",
-                                draggable: !alone,
-                                ondragstart: move |_| dragging.set(Some(Piece::Tab { window: id, tab })),
-                                ondragend: move |event: DragEvent| {
-                                    let held = dragging.take().is_some();
-                                    let at = event.client_coordinates();
-                                    if held && event.data_transfer().drop_effect() == "none" {
-                                        tear_off((Piece::Tab { window: id, tab }, (at.x, at.y)));
+                            Tip { words: label.clone(), keys: None, shows: Shows::WhenCut,
+                                press: {
+                                    let label = label.clone();
+                                    move |tipped: Vec<Attribute>| rsx! {
+                                        button {
+                                            r#type: "button",
+                                            role: "tab",
+                                            aria_selected: tab == active,
+                                            draggable: !alone,
+                                            ondragstart: move |_| dragging.set(Some(Piece::Tab { window: id, tab })),
+                                            ondragend: move |event: DragEvent| {
+                                                let held = dragging.take().is_some();
+                                                let at = event.client_coordinates();
+                                                if held && event.data_transfer().drop_effect() == "none" {
+                                                    tear_off((Piece::Tab { window: id, tab }, (at.x, at.y)));
+                                                }
+                                            },
+                                            onclick: move |_| layout.write().show_tab(id, tab),
+                                            ..tipped,
+                                            if let Some(slot) = tile {
+                                                Tile { slot }
+                                            }
+                                            "{label}"
+                                        }
                                     }
                                 },
-                                onclick: move |_| layout.write().show_tab(id, tab),
-                                if let Some(slot) = tile {
-                                    Tile { slot }
-                                }
-                                "{label}"
                             }
                             if closes {
-                                button {
-                                    r#type: "button",
-                                    aria_label: "Close {label}",
-                                    onclick: move |_| layout.write().close_tab(id, tab),
-                                    Glyph { path: CROSS }
+                                Tip { words: format!("Close {label}"), keys: None, shows: Shows::Always,
+                                    press: {
+                                        let label = label.clone();
+                                        move |tipped: Vec<Attribute>| rsx! {
+                                            button {
+                                                r#type: "button",
+                                                "data-tab-close": "",
+                                                aria_label: "Close {label}",
+                                                onclick: move |_| layout.write().close_tab(id, tab),
+                                                ..tipped,
+                                                Glyph { path: CROSS }
+                                            }
+                                        }
+                                    },
                                 }
                             }
                         }
                     }
-                    button {
-                        r#type: "button",
-                        "data-press": "",
-                        aria_label: "New tab on Home",
-                        "data-tip-keys": keys_of(Command::NewTab),
-                        onclick: move |_| act(Command::NewTab),
-                        Glyph { path: "M5 12h14M12 5v14" }
-                    }
                 }
-                button {
-                    r#type: "button",
-                    "data-press": "",
-                    aria_label: "Split this pane",
-                    "data-tip-keys": keys_of(Command::SplitRight),
-                    onclick: move |_| act(Command::SplitRight),
-                    Glyph { path: "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM12 3v18" }
+                BarPress { words: "New tab on Home", command: Command::NewTab, glyph: "M5 12h14M12 5v14", on_press: act }
                 }
-                button {
-                    r#type: "button",
-                    "data-press": "",
-                    aria_label: "New window on Home",
-                    "data-tip-keys": keys_of(Command::NewWindow),
-                    onclick: move |_| act(Command::NewWindow),
-                    Glyph { path: "M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM2 9h20" }
-                }
+                BarPress { words: "Split this pane", command: Command::SplitRight, glyph: "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM12 3v18", on_press: act }
+                BarPress { words: "New window on Home", command: Command::NewWindow, glyph: "M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM2 9h20", on_press: act }
                 }
                 div { "data-bar-presses": "", onmousedown: inside,
                 button {
@@ -263,14 +261,36 @@ pub fn FramedWindow(id: WindowId, full_screen: bool, on_title_press: Option<Even
 fn Walk(word: &'static str, glyph: &'static str, to: Option<String>, command: Command, on_walk: Callback<Command>) -> Element {
     let named = to.as_ref().map_or_else(|| word.to_owned(), |to| format!("{word} to {to}"));
     rsx! {
-        button {
-            r#type: "button",
-            "data-press": "",
-            aria_label: "{named}",
-            aria_disabled: to.is_none(),
-            "data-tip-keys": keys_of(command),
-            onclick: move |_| on_walk(command),
-            Glyph { path: glyph }
+        Tip { words: named.clone(), keys: keys_of(command), shows: Shows::Always,
+            press: move |tipped: Vec<Attribute>| rsx! {
+                button { r#type: "button", "data-press": "", aria_label: "{named}", aria_disabled: to.is_none(), onclick: move |_| on_walk(command), ..tipped,
+                    Glyph { path: glyph }
+                }
+            },
+        }
+    }
+}
+
+/// A press on the bar that does `command`, its keys in its tip.
+#[component]
+fn BarPress(words: &'static str, command: Command, glyph: &'static str, on_press: Callback<Command>) -> Element {
+    rsx! {
+        Tip { words, keys: keys_of(command), shows: Shows::Always,
+            press: move |tipped: Vec<Attribute>| rsx! {
+                button { r#type: "button", "data-press": "", aria_label: words, onclick: move |_| on_press(command), ..tipped,
+                    Glyph { path: glyph }
+                }
+            },
+        }
+    }
+}
+
+/// What a tab says of the agents in it: a dot, its words in its tip.
+#[component]
+fn TabMark(mark: &'static str, words: &'static str) -> Element {
+    rsx! {
+        Tip { words, keys: None, shows: Shows::Always,
+            press: move |tipped: Vec<Attribute>| rsx! { span { "data-tab-mark": mark, role: "img", aria_label: words, ..tipped } },
         }
     }
 }
@@ -504,7 +524,6 @@ fn Pane(
                 r#type: "button",
                 "data-pane-handle": "",
                 aria_label: "Move this pane",
-                "data-no-tip": "",
                 draggable: true,
                 ondragstart: move |_| dragging.set(Some(Piece::Split { window, tab, at: drag_at.clone() })),
                 ondragend: move |event: DragEvent| {
@@ -526,14 +545,17 @@ fn Pane(
                 }
             }
             if !at.is_empty() {
-                button {
-                    r#type: "button",
-                    "data-press": "",
-                    "data-pane-close": "",
-                    aria_label: "Close this pane",
-                    "data-tip-keys": keys_of(Command::Close),
-                    onclick: move |_| layout.write().close_pane(window, tab, &close_at),
-                    Glyph { path: CROSS }
+                Tip { words: "Close this pane".to_owned(), keys: keys_of(Command::Close), shows: Shows::Always,
+                    press: move |tipped: Vec<Attribute>| rsx! {
+                        button { r#type: "button", "data-press": "", "data-pane-close": "", aria_label: "Close this pane",
+                            onclick: {
+                                let close_at = close_at.clone();
+                                move |_| layout.write().close_pane(window, tab, &close_at)
+                            },
+                            ..tipped,
+                            Glyph { path: CROSS }
+                        }
+                    },
                 }
             }
             if over() && dragging().is_some() {

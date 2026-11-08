@@ -41,6 +41,12 @@
   border-radius: var(--radius-tab);
 }
 
+[data-tab-list] {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
 [data-tab] {
   display: flex;
   flex: none;
@@ -71,7 +77,7 @@
   opacity: 0.45;
 }
 
-[data-tab] > [role="tab"] {
+[data-tab] [role="tab"] {
   max-width: 220px;
   height: 100%;
   padding: 0 6px 0 10px;
@@ -80,11 +86,11 @@
   cursor: pointer;
 }
 
-[data-tab] > [role="tab"]:focus-visible {
+[data-tab] [role="tab"]:focus-visible {
   outline: none;
 }
 
-[data-tab] > [role="tab"] + button {
+[data-tab-close] {
   display: inline-grid;
   place-items: center;
   width: 16px;
@@ -146,7 +152,7 @@
   border-radius: 50%;
 }
 
-[data-tab-mark] + [role="tab"] {
+[data-tab]:has([data-tab-mark]) [role="tab"] {
   padding-left: 6px;
 }
 
@@ -211,30 +217,6 @@
 
 [data-facts] button[data-st] {
   cursor: pointer;
-}
-
-#tend-tip {
-  position: fixed;
-  z-index: 50;
-  padding: 4px 8px;
-  color: var(--color-paper);
-  max-width: min(420px, calc(100vw - 12px));
-  font-size: 12px;
-  overflow-wrap: anywhere;
-  background: var(--color-ink);
-  border-radius: var(--radius-chip);
-  box-shadow: var(--shadow-pop);
-  pointer-events: none;
-}
-
-#tend-tip[hidden] {
-  display: none;
-}
-
-#tend-tip kbd {
-  margin-left: 8px;
-  font: 11px var(--font-mono);
-  opacity: 0.7;
 }
 
 /* Over the panes: a drag under way must not move what it is being dragged across. */
@@ -392,7 +374,7 @@
   height: 12px;
 }
 
-[data-pane]:has(> [data-pane-close]) [data-pane-head] {
+[data-pane]:has(> [data-tip-scope] > [data-pane-close]) [data-pane-head] {
   padding-right: 28px;
 }
 

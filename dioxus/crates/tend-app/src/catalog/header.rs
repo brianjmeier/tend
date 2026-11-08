@@ -8,6 +8,7 @@ use std::rc::Rc;
 
 use dioxus::prelude::*;
 use dioxus_primitives::dropdown_menu::{DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger};
+use dioxus_primitives::merge_attributes;
 use jiff::tz::TimeZone;
 use tend_view::{BoardPath, Data, ScarfId, SessionId, Subject, View, WorkState, resolve};
 use tend_wire::next::{Face, HOME, SessionHosting};
@@ -17,6 +18,7 @@ use super::code_tendy::{PAUSE, RESTART};
 use super::conversation::READ_EVERY;
 use super::conversation::composer::{Call, ComposerPorts};
 use super::garden_card::Glyph;
+use crate::kit::tip::{Shows, Tip};
 
 /// Whether the agent's program runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -271,14 +273,20 @@ pub fn Header(h: HeaderView) -> Element {
                 }
                 span { "data-state-word": "", "data-st": st_name(&state), "{word}" }
                 if !about.is_empty() {
-                    span { "data-facts": "", "data-tip": "{about}", "{about}" }
+                    Tip { words: about.clone(), keys: None, shows: Shows::WhenCut,
+                        press: move |tipped: Vec<Attribute>| rsx! { span { "data-facts": "", ..tipped, "{about}" } },
+                    }
                 }
             }
             div { "data-agent-presses": "",
                 if revive {
-                    button { r#type: "button", "data-btn": "quiet", "data-tip": REVIVES, disabled: off, onclick: move |_| run(Verb::Revive),
-                        Glyph { d: RESTART }
-                        "Revive"
+                    Tip { words: REVIVES, keys: None, shows: Shows::Always,
+                        press: move |tipped: Vec<Attribute>| rsx! {
+                            button { r#type: "button", "data-btn": "quiet", disabled: off, onclick: move |_| run(Verb::Revive), ..tipped,
+                                Glyph { d: RESTART }
+                                "Revive"
+                            }
+                        },
                     }
                 }
                 if !menu.is_empty() {
@@ -312,12 +320,15 @@ pub fn Header(h: HeaderView) -> Element {
     }
 }
 
-/// A menu row's words on one line, cut with an ellipsis; a row with no tip of its own shows them
-/// whole as its tip once they are cut.
+/// A menu row's words on one line, cut with an ellipsis; a row with a `tip` of its own shows it, and
+/// one without shows its words whole once they are cut.
 #[component]
-pub fn MenuWords(words: String, own_tip: bool) -> Element {
+pub fn MenuWords(words: String, tip: Option<&'static str>) -> Element {
+    let (tipped_words, shows) = tip.map_or_else(|| (words.clone(), Shows::WhenCut), |tip| (tip.to_owned(), Shows::Always));
     rsx! {
-        span { "data-menu-words": "", "data-tip": (!own_tip).then(|| words.clone()), "{words}" }
+        Tip { words: tipped_words, keys: None, shows,
+            press: move |tipped: Vec<Attribute>| rsx! { span { "data-menu-words": "", ..tipped, "{words}" } },
+        }
     }
 }
 
@@ -333,7 +344,19 @@ fn AgentMenu(callsign: String, rows: Vec<MenuRow>, off: bool, on_press: Callback
     let acts = rows.clone();
     rsx! {
         DropdownMenu { disabled: off, "data-menu": "",
-            DropdownMenuTrigger { "data-more": "", aria_label: "More for {callsign}", Glyph { d: MORE } }
+            Tip { words: format!("More for {callsign}"), keys: None, shows: Shows::Always,
+                press: move |tipped: Vec<Attribute>| rsx! {
+                    DropdownMenuTrigger {
+                        r#as: {
+                            let callsign = callsign.clone();
+                            move |menu: Vec<Attribute>| rsx! {
+                                button { "data-more": "", aria_label: "More for {callsign}", ..merge_attributes(vec![menu, tipped.clone()]), Glyph { d: MORE } }
+                            }
+                        },
+                        {}
+                    }
+                },
+            }
             DropdownMenuContent { "data-menu-rows": "",
                 for (at, row) in rows.into_iter().enumerate() {
                     if at > 0 && groups[at - 1] != row.group {
@@ -347,7 +370,6 @@ fn AgentMenu(callsign: String, rows: Vec<MenuRow>, off: bool, on_press: Callback
                         value: at,
                         "data-menu-row": if row.group == Group::End { "bad" } else { "" },
                         "aria-checked": row.chosen,
-                        "data-tip": row.tip,
                         on_select: {
                             let acts = acts.clone();
                             move |at: usize| match acts.get(at).map(|row| row.does.clone()) {
@@ -359,7 +381,7 @@ fn AgentMenu(callsign: String, rows: Vec<MenuRow>, off: bool, on_press: Callback
                         if let Some(glyph) = row.glyph {
                             Glyph { d: glyph }
                         }
-                        MenuWords { words: row.words.clone(), own_tip: row.tip.is_some() }
+                        MenuWords { words: row.words.clone(), tip: row.tip }
                         if row.chosen {
                             span { "data-tick": "", Glyph { d: CHECK } }
                         }

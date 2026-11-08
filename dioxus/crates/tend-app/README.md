@@ -34,6 +34,8 @@ about 20 s after a Rust edit. The specs take about 7 s.
   a lane that cannot fail shows up as a failure.
 - `catalog.e2e.ts`: every entry of `tend-wire/fixtures/next/view.json` drawn at `/catalog`, with
   axe over all of it (A3).
+- `tip.e2e.ts`: the kit's tip (`src/kit/tip.rs`) on hover, focus, Esc, a press, a tap and a cut
+  label, and where it stands.
 - `boards.e2e.ts`: each region at 1280 and 390 px next to its drawing in
   `backlog/rust-rewrite/design/system/`. The board's drawing is laid out as wide as the region,
   and both shots shrink to one sample per 8 px, so the words blur and the layout and colour

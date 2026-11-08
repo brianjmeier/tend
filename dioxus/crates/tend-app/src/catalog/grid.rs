@@ -13,6 +13,7 @@ use tend_wire::next::{Chip, GridColumn, GridRow, Press, Subject, View, WorkState
 
 use super::Show;
 use crate::face::dot_name;
+use crate::kit::tip::{Shows, Tip};
 
 /// A cell by row and column, `(0, 0)` the first: where the one tab stop sits.
 pub type Cell = (usize, usize);
@@ -99,7 +100,12 @@ pub fn Grid(grid: GridView, #[props(default)] corner: String) -> Element {
             for (r, GridRow { header, beside, cells, press, menu }) in rows.into_iter().enumerate() {
                 div { key: "{r}", role: "row", "data-grid-row": "",
                     div { role: "rowheader", "data-row-head": "",
-                        span { "data-title": "", "data-tip": "{header}", "{header}" }
+                        Tip { words: header.clone(), keys: None, shows: Shows::WhenCut,
+                            press: {
+                                let header = header.clone();
+                                move |tipped: Vec<Attribute>| rsx! { span { "data-title": "", ..tipped, "{header}" } }
+                            },
+                        }
                         span { "data-beside": "",
                             for view in beside { span { "data-beside-mark": "", Show { view } } }
                         }

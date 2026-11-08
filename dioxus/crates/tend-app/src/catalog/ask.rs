@@ -20,6 +20,7 @@ use super::asks_region::Asks;
 use super::conversation::composer::Call;
 use super::garden_card::{Glyph, Tile};
 use super::time_left::ShowTimeLeft;
+use crate::kit::tip::{Shows, Tip};
 
 /// How the person answers an ask: the wire's own, as the ask carries it.
 pub use tend_wire::next::AskField as Field;
@@ -343,7 +344,14 @@ pub fn AskCard(ask: AskView, shape: Shape, on_answer: EventHandler<Answer>) -> E
     if shape == Shape::Row {
         return rsx! {
             article { "data-ask": "{ask.ask}", "data-gone": gone, "data-ask-shape": "row",
-                button { r#type: "button", "data-ask-opens": "", aria_label: "Open {ask.who}", onclick: move |_| path.write().open(opens.clone()) }
+                Tip { words: format!("Open {}", ask.who), keys: None, shows: Shows::Always,
+                    press: {
+                        let who = ask.who.clone();
+                        move |tipped: Vec<Attribute>| rsx! {
+                            button { r#type: "button", "data-ask-opens": "", aria_label: "Open {who}", onclick: { let opens = opens.clone(); move |_| path.write().open(opens.clone()) }, ..tipped }
+                        }
+                    },
+                }
                 AskerLine { ask: ask.clone() }
                 for question in ask.questions.iter() {
                     p { "data-question-title": "", "{question.question}" }

@@ -7,6 +7,8 @@ use comrak::{Arena, Options, parse_document};
 use dioxus::prelude::*;
 use tend_wire::next::Prose;
 
+use crate::kit::tip::{Shows, Tip};
+
 #[component]
 pub fn ShowProse(entry: Prose) -> Element {
     let arena = Arena::new();
@@ -48,15 +50,23 @@ fn draw<'a>(node: &'a AstNode<'a>) -> Element {
             rsx! {
                 div { "data-code": "",
                     pre { "data-language": language, "{code.literal}" }
-                    button {
-                        r#type: "button",
-                        "data-copy": "",
-                        aria_label: "Copy the code",
-                        onclick: move |_| {
-                            // The code reaches the script as a JSON string literal, never as script of its own.
-                            document::eval(&format!("navigator.clipboard.writeText({});", serde_json::Value::from(literal.as_str())));
+                    Tip { words: "Copy the code", keys: None, shows: Shows::Always,
+                        press: move |tipped: Vec<Attribute>| rsx! {
+                            button {
+                                r#type: "button",
+                                "data-copy": "",
+                                aria_label: "Copy the code",
+                                onclick: {
+                                    let literal = literal.clone();
+                                    move |_| {
+                                        // The code reaches the script as a JSON string literal, never as script of its own.
+                                        document::eval(&format!("navigator.clipboard.writeText({});", serde_json::Value::from(literal.as_str())));
+                                    }
+                                },
+                                ..tipped,
+                                "⧉"
+                            }
                         },
-                        "⧉"
                     }
                 }
             }

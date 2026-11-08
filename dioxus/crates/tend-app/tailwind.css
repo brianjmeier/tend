@@ -3,6 +3,7 @@
    kit first, then copy again. */
 @import "tailwindcss" source(none);
 @source "./src";
+@import "./src/kit/kit.css";
 
 @font-face {
   font-family: "Caveat";
@@ -152,6 +153,7 @@
    dark card lifted off the paper, where the kit keeps one paper. */
 :root {
   --color-dot: #e4dee8;
+  --z-tip: 80;
 }
 html:root[data-appearance="dark"] {
   --color-dot: #38323f;

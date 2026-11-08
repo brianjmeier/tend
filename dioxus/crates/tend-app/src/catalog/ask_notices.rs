@@ -13,6 +13,7 @@ use super::Show;
 use super::ask::{AskView, board_of, new_notices};
 use super::conversation::composer::CROSS;
 use super::garden_card::Glyph;
+use crate::kit::tip::{Shows, Tip};
 use crate::windows::{Layout, Opening, WindowId};
 
 pub(super) const OPEN: &str = "M7 7h10v10M7 17 17 7";
@@ -145,7 +146,11 @@ pub fn AskNotices(id: WindowId) -> Element {
                 Glyph { d: OPEN }
                 "Answer"
             }
-            button { r#type: "button", "data-press": "", aria_label: "Dismiss", onclick: move |_| noticing.write().dismiss(), Glyph { d: CROSS } }
+            Tip { words: "Dismiss", keys: None, shows: Shows::Always,
+                press: move |tipped: Vec<Attribute>| rsx! {
+                    button { r#type: "button", "data-press": "", aria_label: "Dismiss", onclick: move |_| noticing.write().dismiss(), ..tipped, Glyph { d: CROSS } }
+                },
+            }
         }
     }
 }

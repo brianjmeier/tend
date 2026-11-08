@@ -89,7 +89,7 @@
     text-overflow: ellipsis;
   }
 
-  [data-crumb] + [data-crumb]::before {
+  [data-tip-scope] + [data-tip-scope] > [data-crumb]::before {
     content: none;
   }
 
@@ -312,7 +312,7 @@
   }
 
   [data-scarf-row] > :is([data-scarf-name]:not(button), [data-scarf-count], [data-chip], [data-ungated]),
-  [data-scarf-row]:has([data-scarf-wearers]) > [data-face] {
+  [data-scarf-row]:has([data-scarf-wearers]) > [data-tip-scope]:has(> [data-face]) {
     display: none;
   }
 

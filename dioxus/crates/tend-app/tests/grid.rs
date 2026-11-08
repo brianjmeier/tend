@@ -50,10 +50,15 @@ fn a_rows_header_holds_its_title_then_what_is_drawn_beside_it_each_droppable_who
     let page = shown(fixture_grid());
 
     let head = by_role(&page, "rowheader")[0];
-    let order: Vec<_> =
-        head.children.iter().map(|child| child.attrs.iter().find(|(name, _)| name.starts_with("data-")).map(|(name, _)| name.as_str()).unwrap()).collect();
+    let order: Vec<_> = head
+        .children
+        .iter()
+        .map(|child| if child.attr("data-tip-scope").is_some() { &child.children[0] } else { child })
+        .map(|child| child.attrs.iter().find(|(name, _)| name.starts_with("data-")).map(|(name, _)| name.as_str()).unwrap())
+        .collect();
     assert_eq!(order, ["data-title", "data-beside", "data-row-press", "data-row-menu"]);
-    assert_eq!(head.with("data-title")[0].attr("data-tip"), Some("Refund webhook"));
+    let title = head.with("data-title")[0];
+    assert_eq!(head.tip_of(title).map(|tip| (tip.attr("data-tip"), tip.attr("data-tip-shows"))), Some((Some("Refund webhook"), Some("when-cut"))));
     assert_eq!(head.with("data-beside-mark").iter().map(|el| el.words()).collect::<Vec<_>>(), ["In Progress", "payments", "Ana"]);
     assert_eq!(head.with("data-row-press")[0].words(), "Open");
     let menu = &head.with("data-row-menu")[0];

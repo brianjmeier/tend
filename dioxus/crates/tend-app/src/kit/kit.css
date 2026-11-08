@@ -1,0 +1,63 @@
+/* The kit's widgets (`src/kit/`), part of the one sheet. */
+
+/* A tip: anchored to its press in the tip layer, so a strip or pane that clips its content does not
+   clip it (an ancestor with a transform or a filter still holds it: the primitives' portal is not
+   public yet). Under the press unless there is no room. Its scope takes no box, so the press lays
+   out as if alone. It shows after a rest, so a pointer passing over presses draws nothing. */
+[data-tip-scope] {
+  display: contents;
+  anchor-scope: --tip;
+}
+
+[data-tip-scope] > :not([role="tooltip"]) {
+  anchor-name: --tip;
+}
+
+[data-tooltip] {
+  position: fixed;
+  position-anchor: --tip;
+  position-area: bottom;
+  position-try-fallbacks: flip-block;
+  z-index: var(--z-tip);
+  max-width: min(420px, calc(100vw - var(--spacing) * 3));
+  margin: calc(var(--spacing) * 1.5);
+  padding: var(--spacing) calc(var(--spacing) * 2);
+  color: var(--color-paper);
+  font-size: var(--text-meta);
+  overflow-wrap: anywhere;
+  background: var(--color-ink);
+  border-radius: var(--radius-chip);
+  box-shadow: var(--shadow-pop);
+  pointer-events: none;
+  animation: tip-rests 0s 450ms both;
+}
+
+@keyframes tip-rests {
+  from {
+    visibility: hidden;
+  }
+}
+
+[data-tooltip] kbd {
+  margin-left: calc(var(--spacing) * 2);
+  font: var(--text-eyebrow) var(--font-mono);
+  opacity: 0.7;
+}
+
+/* A press whose menu or panel is open shows that, not its tip. */
+[data-tip-scope]:has(> [aria-expanded="true"]) > [data-tooltip] {
+  display: none;
+}
+
+/* A mark with its own tip inside a tipped press: only the innermost shows. */
+[data-tip-scope]:has(> * > [data-tip-scope][data-state="open"]) > [data-tooltip] {
+  display: none;
+}
+
+/* A WebKit with no anchor positioning could only draw the tip far from its press; the press keeps
+   its name. */
+@supports not (anchor-name: --tip) {
+  [data-tooltip] {
+    display: none;
+  }
+}

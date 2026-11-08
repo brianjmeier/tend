@@ -12,6 +12,7 @@ use tend_world::Clock;
 
 use super::ask::{self, Answer, Answers, AskCard, AskView, Asking, Change, CodeAskCard, Shape};
 use super::garden_card::Glyph;
+use crate::kit::tip::{Shows, Tip};
 
 /// How many asks Home shows on a phone, the first it draws; `phone.css` hides the others.
 const PHONE_SHOWS: usize = 2;
@@ -114,12 +115,10 @@ pub(super) fn Asks(#[props(!optional)] asker: Option<Asker>, #[props(!optional)]
                 p { "data-asks-more": "",
                     "{named} more: "
                     for (at, (id, who, opens)) in rest.into_iter().enumerate() {
-                        button {
-                            key: "{id}",
-                            r#type: "button",
-                            aria_label: "Open {who}",
-                            onclick: move |_| path.write().open(opens.clone()),
-                            "{who}"
+                        Tip { key: "{id}", words: format!("Open {who}"), keys: None, shows: Shows::Always,
+                            press: move |tipped: Vec<Attribute>| rsx! {
+                                button { r#type: "button", aria_label: "Open {who}", onclick: { let opens = opens.clone(); move |_| path.write().open(opens.clone()) }, ..tipped, "{who}" }
+                            },
                         }
                         if at + 1 < named { ", " }
                     }

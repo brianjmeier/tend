@@ -26,7 +26,7 @@
   overflow: hidden;
 }
 
-[data-crumb] + [data-crumb]::before {
+[data-tip-scope] + [data-tip-scope] > [data-crumb]::before {
   content: "›" / "";
   padding: 0 6px;
   color: var(--color-faint);

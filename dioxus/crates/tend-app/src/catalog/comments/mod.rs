@@ -17,6 +17,7 @@ use tend_view::{Data, Hand, Mark, PageId, Point, Rect, RegionId, Reply, SessionI
 use self::outbox::{Draft, Kept, Outbox};
 use self::place::{GAP, Pin, centre, contains, place};
 use self::smart::{bounds, moved, recognize};
+use crate::kit::tip::{Shows, Tip};
 
 /// An element of a page that comments can be on, where the page last measured it.
 #[derive(Debug, Clone, PartialEq)]
@@ -237,13 +238,20 @@ pub fn Comments(region: RegionId, anchors: Vec<Anchor>) -> Element {
                 },
                 if active() {
                     for anchor in anchors.clone() {
-                        button {
-                            key: "{anchor.page}{anchor.element}",
-                            r#type: "button",
-                            "data-anchor": "{anchor.element}",
-                            aria_label: "Comment on “{anchor.text}”",
-                            style: "{area(anchor.bounds)}",
-                            onclick: move |_| commenting.write().apply(Change::Started { on: anchor.clone(), mark: None }),
+                        Tip { key: "{anchor.page}{anchor.element}", words: format!("Comment on “{}”", anchor.text), keys: None, shows: Shows::Always,
+                            press: move |tipped: Vec<Attribute>| rsx! {
+                                button {
+                                    r#type: "button",
+                                    "data-anchor": "{anchor.element}",
+                                    aria_label: "Comment on “{anchor.text}”",
+                                    style: "{area(anchor.bounds)}",
+                                    onclick: {
+                                        let anchor = anchor.clone();
+                                        move |_| commenting.write().apply(Change::Started { on: anchor.clone(), mark: None })
+                                    },
+                                    ..tipped,
+                                }
+                            },
                         }
                     }
                 }
@@ -268,13 +276,10 @@ pub fn Comments(region: RegionId, anchors: Vec<Anchor>) -> Element {
                 }
             }
             div { "data-comment-bar": "",
-                button {
-                    r#type: "button",
-                    "data-commenting": "",
-                    "data-tip": "Click part of the page to comment on it",
-                    aria_pressed: active(),
-                    onclick: move |_| active.toggle(),
-                    "✎ Comment"
+                Tip { words: "Click part of the page to comment on it", keys: None, shows: Shows::Always,
+                    press: move |tipped: Vec<Attribute>| rsx! {
+                        button { r#type: "button", "data-commenting": "", aria_pressed: active(), onclick: move |_| active.toggle(), ..tipped, "✎ Comment" }
+                    },
                 }
                 if outbox.is_some() && waiting > 0 {
                     button { r#type: "button", "data-send": "", onclick: send, {if waiting == 1 { "➤ Send 1 comment".to_owned() } else { format!("➤ Send {waiting} comments") }} }

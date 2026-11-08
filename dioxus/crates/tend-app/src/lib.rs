@@ -2,6 +2,7 @@ pub mod board;
 pub mod catalog;
 pub mod face;
 pub mod fixture;
+pub mod kit;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod mobile;
 pub mod options;

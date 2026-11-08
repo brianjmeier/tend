@@ -11,6 +11,7 @@ use tend_wire::next::TendyState;
 use tend_world::{Clock, Timers};
 
 use super::{Layout, Opening, WindowId};
+use crate::kit::tip::{Shows, Tip};
 
 /// The Safety gate's scarf: while the Tendy wearing it is stopped, every tool is refused.
 pub use tend_view::GATE;
@@ -71,26 +72,37 @@ pub fn BarFacts(id: WindowId) -> Element {
     rsx! {
         div { "data-facts": "",
             if let Some(gate) = outage {
-                button {
-                    r#type: "button",
-                    "data-st": "stall",
-                    "data-count": "outage",
-                    "data-tip": "Open the Safety gate",
-                    onclick: move |_| layout.write().open(id, Subject::CodeTendy(gate.clone()), Opening::Here),
-                    "Safety gate stopped · all tools refused"
+                Tip { words: "Open the Safety gate", keys: None, shows: Shows::Always,
+                    press: move |tipped: Vec<Attribute>| rsx! {
+                        button {
+                            r#type: "button",
+                            "data-st": "stall",
+                            "data-count": "outage",
+                            onclick: {
+                                let gate = gate.clone();
+                                move |_| layout.write().open(id, Subject::CodeTendy(gate.clone()), Opening::Here)
+                            },
+                            ..tipped,
+                            "Safety gate stopped · all tools refused"
+                        }
+                    },
                 }
             }
             if asks > 0 {
-                button {
-                    r#type: "button",
-                    "data-st": "you",
-                    "data-count": "asks",
-                    "data-tip": "See your asks on Home",
-                    onclick: move |_| {
-                        layout.write().open(id, Subject::Home, Opening::Here);
-                        document::eval(SCROLL_TO_ASKS);
+                Tip { words: "See your asks on Home", keys: None, shows: Shows::Always,
+                    press: move |tipped: Vec<Attribute>| rsx! {
+                        button {
+                            r#type: "button",
+                            "data-st": "you",
+                            "data-count": "asks",
+                            onclick: move |_| {
+                                layout.write().open(id, Subject::Home, Opening::Here);
+                                document::eval(SCROLL_TO_ASKS);
+                            },
+                            ..tipped,
+                            "{asks} {asks_word}"
+                        }
                     },
-                    "{asks} {asks_word}"
                 }
             } else {
                 span { "data-st": "done", "data-count": "asks", "no asks" }

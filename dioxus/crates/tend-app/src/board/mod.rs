@@ -18,6 +18,7 @@ use tend_wire::next::{AskScope, Owners, Region as TemplateRegion, SettingsSectio
 use crate::catalog::comments::Commenting;
 use crate::catalog::garden_card::{Glyph, Tile};
 use crate::catalog::{Show, ShowOwn};
+use crate::kit::tip::{Shows, Tip};
 use crate::windows::Layout;
 use crate::windows::seam::{Drag, Nudge, along, least_of, length_of, moved, nudge_of};
 
@@ -391,26 +392,37 @@ pub fn PaneHead(path: BoardPath) -> Element {
         style { {PANE_HEAD} }
         header { "data-pane-head": "",
             if let Some(above) = above {
-                button { "data-pane-back": "", r#type: "button", aria_label: "Back to {above}", onclick: move |_| open.write().rise(),
-                    Glyph { d: "m15 18-6-6 6-6" }
+                Tip { words: format!("Back to {above}"), keys: None, shows: Shows::Always,
+                    press: move |tipped: Vec<Attribute>| rsx! {
+                        button { "data-pane-back": "", r#type: "button", aria_label: "Back to {above}", onclick: move |_| open.write().rise(), ..tipped,
+                            Glyph { d: "m15 18-6-6 6-6" }
+                        }
+                    },
                 }
             }
             nav { aria_label: "Board path",
                 for (depth, (subject, name, tile)) in crumbs.into_iter().enumerate() {
-                    if depth == current {
-                        span { "data-crumb": "", aria_current: "page", "data-tip": "{name}",
-                            if let Some(slot) = tile {
-                                Tile { slot }
+                    Tip { key: "{depth}", words: name.clone(), keys: None, shows: Shows::WhenCut,
+                        press: move |tipped: Vec<Attribute>| if depth == current {
+                            rsx! {
+                                span { "data-crumb": "", aria_current: "page", ..tipped,
+                                    if let Some(slot) = tile {
+                                        Tile { slot }
+                                    }
+                                    "{name}"
+                                }
                             }
-                            "{name}"
-                        }
-                    } else {
-                        button { "data-crumb": "", r#type: "button", "data-tip": "{name}", onclick: move |_| open.write().open(subject.clone()),
-                            if let Some(slot) = tile {
-                                Tile { slot }
+                        } else {
+                            let subject = subject.clone();
+                            rsx! {
+                                button { "data-crumb": "", r#type: "button", onclick: move |_| open.write().open(subject.clone()), ..tipped,
+                                    if let Some(slot) = tile {
+                                        Tile { slot }
+                                    }
+                                    "{name}"
+                                }
                             }
-                            "{name}"
-                        }
+                        },
                     }
                 }
             }

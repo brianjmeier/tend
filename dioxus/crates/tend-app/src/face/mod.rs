@@ -11,6 +11,8 @@ use dioxus::prelude::*;
 use tend_view::{Dot, Pose, Resolved};
 use tend_wire::next::ScarfInfo;
 
+use crate::kit::tip::{Shows, Tip};
+
 /// The face's layout and dot, then the generated pose keyframes.
 pub(crate) const SHEETS: [&str; 2] = [include_str!("face.css"), include_str!("sprite.css")];
 
@@ -119,11 +121,15 @@ pub fn BundledAtlases() -> Element {
 pub fn Face(callsign: String, scarf: String, edition: Edition, resolved: Resolved) -> Element {
     let label = [callsign.as_str(), scarf.as_str(), resolved.word.as_str()].into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(", ");
     rsx! {
-        span { "data-face": "", role: "img", aria_label: "{label}", "data-pose": pose_name(resolved.pose), "data-edition": edition.name(),
-            span { "data-sprite": "" }
-            if resolved.dot != Dot::None {
-                span { "data-state-dot": dot_name(resolved.dot) }
-            }
+        Tip { words: label.clone(), keys: None, shows: Shows::Always,
+            press: move |tipped: Vec<Attribute>| rsx! {
+                span { "data-face": "", role: "img", aria_label: "{label}", "data-pose": pose_name(resolved.pose), "data-edition": edition.name(), ..tipped,
+                    span { "data-sprite": "" }
+                    if resolved.dot != Dot::None {
+                        span { "data-state-dot": dot_name(resolved.dot) }
+                    }
+                }
+            },
         }
     }
 }

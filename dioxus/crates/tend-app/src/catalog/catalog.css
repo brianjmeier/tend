@@ -317,7 +317,7 @@
   cursor: crosshair;
 }
 
-[data-pins] > [data-anchor] {
+[data-pins] [data-anchor] {
   position: absolute;
   border: 1px dashed var(--color-line-strong);
   border-radius: var(--radius-card);

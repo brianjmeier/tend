@@ -32,6 +32,12 @@ impl El {
         self.all().into_iter().filter(|el| el.tag == tag).collect()
     }
 
+    /// The kit's tip on `press`, somewhere on this page: the scope holding it, its words in
+    /// `data-tip` and its keys in `data-tip-keys`.
+    pub fn tip_of(&self, press: &El) -> Option<&El> {
+        self.with("data-tip-scope").into_iter().find(|scope| scope.children.iter().any(|child| std::ptr::eq(child, press)))
+    }
+
     pub fn words(&self) -> String {
         let text: Vec<&str> = self.all().into_iter().flat_map(|el| el.text.split_whitespace()).collect();
         text.join(" ")

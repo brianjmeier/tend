@@ -3,7 +3,7 @@
 
 mod common;
 
-use common::{render, rule};
+use common::{El, render, rule};
 use serde_json::json;
 use tend_app::catalog::header::{MenuWords, MenuWordsProps};
 use tend_app::catalog::press::{ShowPress, ShowPressProps};
@@ -21,12 +21,18 @@ const LONG: &str = "rebase-onto-brian-the-4293-documents-pipeline-register-docum
 // traces: A12 keep "A menu row's label stays on one line, cut with an ellipsis, its whole words its tip"
 #[test]
 fn a_long_menu_label_renders_on_one_line_with_an_ellipsis_and_its_whole_words_as_its_tip() {
-    let page = render(MenuWords, MenuWordsProps { words: LONG.to_owned(), own_tip: false }, BoardPath::home());
-    let tipped = render(MenuWords, MenuWordsProps { words: "End".to_owned(), own_tip: true }, BoardPath::home());
+    let page = render(MenuWords, MenuWordsProps { words: LONG.to_owned(), tip: None }, BoardPath::home());
+    let tipped = render(MenuWords, MenuWordsProps { words: "End".to_owned(), tip: Some("End this agent for good") }, BoardPath::home());
 
-    let label = &page.with("data-menu-words")[0];
-    assert_eq!((label.words().as_str(), label.attr("data-tip")), (LONG, Some(LONG)));
-    assert_eq!(tipped.with("data-menu-words")[0].attr("data-tip"), None, "a row with a tip of its own keeps it");
+    let label = page.with("data-menu-words")[0];
+    let tip = |page: &El, label| page.tip_of(label).map(|tip| (tip.attr("data-tip").unwrap().to_owned(), tip.attr("data-tip-shows").unwrap().to_owned()));
+    assert_eq!(label.words(), LONG);
+    assert_eq!(tip(&page, label), Some((LONG.to_owned(), "when-cut".to_owned())));
+    assert_eq!(
+        tip(&tipped, tipped.with("data-menu-words")[0]),
+        Some(("End this agent for good".to_owned(), "always".to_owned())),
+        "a row with a tip of its own keeps it"
+    );
     assert!(one_line(rule("[data-menu-words]", SHEET)), "{}", rule("[data-menu-words]", SHEET));
 }
 
@@ -36,6 +42,6 @@ fn a_rows_menu_press_stays_on_one_line_and_names_itself_whole_as_its_tip() {
 
     let page = render(ShowPress, ShowPressProps { entry: press.clone() }, BoardPath::home());
 
-    assert_eq!(page.tagged("button")[0].attr("data-tip"), Some(press.label.as_str()));
+    assert_eq!(page.tip_of(page.tagged("button")[0]).and_then(|tip| tip.attr("data-tip")), Some(press.label.as_str()));
     assert!(one_line(rule("[data-row-menu] [data-btn]", SHEET)), "{}", rule("[data-row-menu] [data-btn]", SHEET));
 }

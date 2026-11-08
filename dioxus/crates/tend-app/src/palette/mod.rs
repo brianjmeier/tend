@@ -13,6 +13,7 @@ use tend_wire::next::{Card, GardenId, List, Press, Row, ScarfId, Stack, TendySta
 use crate::catalog::conversation::composer::Call;
 use crate::catalog::garden_card::Tile;
 use crate::catalog::press::{Actions, Pressing, run};
+use crate::kit::tip::{Shows, Tip};
 
 const SHEET: &str = include_str!("palette.css");
 
@@ -548,7 +549,12 @@ pub fn Palette(index: PaletteIndex, on_close: EventHandler<()>, on_command: Even
                             }
                         }
                         if !entry.detail.is_empty() {
-                            span { "data-detail": "", "data-tip": "{entry.detail}", "{entry.detail}" }
+                            Tip { words: entry.detail.clone(), keys: None, shows: Shows::WhenCut,
+                                press: {
+                                    let detail = entry.detail.clone();
+                                    move |tipped: Vec<Attribute>| rsx! { span { "data-detail": "", ..tipped, "{detail}" } }
+                                },
+                            }
                         }
                         if let Some(keys) = entry.keys {
                             kbd { "{keys}" }

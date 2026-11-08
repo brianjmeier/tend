@@ -347,7 +347,8 @@ fn the_foot_names_each_thing_in_one_line_and_the_whole_band_opens_settings() {
     let presses = page.tagged("button");
     assert_eq!(presses.len(), 1);
     assert!(presses[0].words().contains("Devbox connected"), "{}", presses[0].words());
-    assert_eq!((presses[0].attr("data-tip"), presses[0].attr("data-tip-keys")), (Some("Open Settings"), Some("⌘,")));
+    let tip = page.tip_of(presses[0]).unwrap();
+    assert_eq!((tip.attr("data-tip"), tip.attr("data-tip-keys")), (Some("Open Settings"), Some("⌘,")));
 }
 
 #[test]

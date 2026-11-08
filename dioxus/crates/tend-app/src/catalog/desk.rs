@@ -14,6 +14,7 @@ use tend_wire::next::Desk as DeskEntry;
 
 use super::conversation::composer::{CROSS, Call};
 use super::garden_card::Glyph;
+use crate::kit::tip::{Shows, Tip};
 
 /// One name in a folder.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -352,7 +353,11 @@ fn Editor(
                 span { "data-grow": "" }
                 if drafted {
                     button { r#type: "button", "data-btn": "ghost", disabled: busy, onclick: move |_| on_discard(()), Glyph { d: CROSS } "Discard" }
-                    button { r#type: "button", "data-btn": "sm", "data-save": "", "data-tip-keys": "⌘S", disabled: busy, onclick: move |_| save(), Glyph { d: TICK } "Save" }
+                    Tip { words: "Save", keys: Some("⌘S"), shows: Shows::Always,
+                        press: move |tipped: Vec<Attribute>| rsx! {
+                            button { r#type: "button", "data-btn": "sm", "data-save": "", disabled: busy, onclick: { let save = save.clone(); move |_| save() }, ..tipped, Glyph { d: TICK } "Save" }
+                        },
+                    }
                 }
             }
             textarea {

@@ -12,6 +12,7 @@ use tend_wire::next::{HealthFoot, LinkState, RungUse, WorkingDay};
 use super::conversation::composer::{Call, ComposerPorts};
 use super::garden_card::Glyph;
 use crate::face::dot_name;
+use crate::kit::tip::{Shows, Tip};
 use crate::palette::{Command, keys_of};
 
 /// How often the foot reads again. shortcut: read on a timer, until health reaches the app as a stream.
@@ -98,20 +99,25 @@ pub fn parts_of(foot: &HealthFoot, now: At, zone: &TimeZone) -> Vec<FootPart> {
 pub fn Foot(parts: Vec<FootPart>) -> Element {
     let path = try_use_context::<Signal<BoardPath>>();
     rsx! {
-        button { r#type: "button", "data-own": "foot", "data-tip": "Open Settings", "data-tip-keys": keys_of(Command::Settings),
-            onclick: move |_| {
-                if let Some(mut path) = path {
-                    path.write().open(Subject::Settings);
+        Tip { words: "Open Settings", keys: keys_of(Command::Settings), shows: Shows::Always,
+            press: move |tipped: Vec<Attribute>| rsx! {
+                button { r#type: "button", "data-own": "foot",
+                    onclick: move |_| {
+                        if let Some(mut path) = path {
+                            path.write().open(Subject::Settings);
+                        }
+                    },
+                    ..tipped,
+                    Glyph { d: GEAR }
+                    for FootPart { name, words, tone } in parts.clone() {
+                        span { key: "{name}",
+                            b { "{name}" }
+                            " "
+                            span { "data-tone": dot_name(tone), "{words}" }
+                        }
+                    }
                 }
             },
-            Glyph { d: GEAR }
-            for FootPart { name, words, tone } in parts {
-                span { key: "{name}",
-                    b { "{name}" }
-                    " "
-                    span { "data-tone": dot_name(tone), "{words}" }
-                }
-            }
         }
     }
 }

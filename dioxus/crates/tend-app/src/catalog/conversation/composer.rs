@@ -26,6 +26,7 @@ use super::drafting::{
 use crate::catalog::floating_tendy::EscDismisses;
 use crate::catalog::garden_card::Glyph;
 use crate::catalog::header::{SessionVerbs, Verb};
+use crate::kit::tip::{Shows, Tip};
 
 /// How long a turn may outlive an answered Stop before the composer says "Still stopping…".
 pub const STOP_GRACE: Duration = Duration::from_secs(5);
@@ -813,23 +814,29 @@ pub fn Composer(session: SessionId, to: String, said: Vec<String>) -> Element {
                }
                if !stash.read().is_empty() {
                    div { "data-attachs": "",
-                       for (at, words) in stash.read().iter().enumerate() {
-                           button {
-                               key: "{at}-{words}",
-                               r#type: "button",
-                               "data-stashed": "",
-                               "data-tip": "{words}",
-                               onclick: {
-                                   let mut keep_stash = keep_stash.clone();
-                                   move |_| {
-                                       let (words, kept) = stash_restore(&state.peek().text, &stash.peek(), at);
-                                       edit(words, &mut changer(), &keep);
-                                       let _ = caret_port.send("end");
-                                       keep_stash(kept);
+                       for (at, words) in stash.read().iter().cloned().enumerate() {
+                           Tip { key: "{at}-{words}", words: words.clone(), keys: None, shows: Shows::WhenCut,
+                               press: {
+                                   let keep_stash = keep_stash.clone();
+                                   move |tipped: Vec<Attribute>| rsx! {
+                                       button {
+                                           r#type: "button",
+                                           "data-stashed": "",
+                                           onclick: {
+                                               let mut keep_stash = keep_stash.clone();
+                                               move |_| {
+                                                   let (words, kept) = stash_restore(&state.peek().text, &stash.peek(), at);
+                                                   edit(words, &mut changer(), &keep);
+                                                   let _ = caret_port.send("end");
+                                                   keep_stash(kept);
+                                               }
+                                           },
+                                           ..tipped,
+                                           Glyph { d: BACK }
+                                           span { "{words}" }
+                                       }
                                    }
                                },
-                               Glyph { d: BACK }
-                               span { "{words}" }
                            }
                        }
                    }
@@ -837,15 +844,17 @@ pub fn Composer(session: SessionId, to: String, said: Vec<String>) -> Element {
                textarea { "aria-label": "Message", "data-menu": if menu_open { "open" }, placeholder: if working { "Add to the queue…" } else { "{to}" }, value: composing.text, oninput: on_input, onkeydown: on_key }
                div { "data-composer-foot": "",
                    if uploads.is_some() {
-                       label { "data-clip": "", aria_label: "Attach a file",
-                           input {
-                               r#type: "file",
-                               multiple: true,
-                               onchange: move |event: FormEvent| {
-    take_files(event.files());
-                               },
-                           }
-                           Glyph { d: CLIP }
+                       Tip { words: "Attach a file", keys: None, shows: Shows::Always,
+                           press: move |tipped: Vec<Attribute>| rsx! {
+                               label { "data-clip": "", aria_label: "Attach a file", ..tipped,
+                                   input {
+                                       r#type: "file",
+                                       multiple: true,
+                                       onchange: move |event: FormEvent| take_files(event.files()),
+                                   }
+                                   Glyph { d: CLIP }
+                               }
+                           },
                        }
                    }
                    if working {
@@ -855,10 +864,22 @@ pub fn Composer(session: SessionId, to: String, said: Vec<String>) -> Element {
                    }
                    span { "data-grow": "" }
                    if is_running {
-                       button { r#type: "button", "data-btn": "sm-quiet", "data-tip": "Send it now, without waiting for this turn to end", onclick: on_steer, "Steer now" }
-                       button { r#type: "button", "data-btn": "sm-quiet", "data-tip-keys": esc_stops.then_some("Esc"), onclick: move |_| stop_it(()), Glyph { d: STOP } "Stop" }
+                       Tip { words: "Send it now, without waiting for this turn to end", keys: None, shows: Shows::Always,
+                           press: move |tipped: Vec<Attribute>| rsx! {
+                               button { r#type: "button", "data-btn": "sm-quiet", onclick: on_steer.clone(), ..tipped, "Steer now" }
+                           },
+                       }
+                       Tip { words: "Stop", keys: esc_stops.then_some("Esc"), shows: if esc_stops { Shows::Always } else { Shows::WhenCut },
+                           press: move |tipped: Vec<Attribute>| rsx! {
+                               button { r#type: "button", "data-btn": "sm-quiet", onclick: move |_| stop_it(()), ..tipped, Glyph { d: STOP } "Stop" }
+                           },
+                       }
                    }
-                   button { r#type: "button", "data-btn": "sm", "data-send": "", "data-tip-keys": "↵", onclick: move |_| send_it(()), Glyph { d: SEND } "Send" }
+                   Tip { words: "Send", keys: Some("↵"), shows: Shows::Always,
+                       press: move |tipped: Vec<Attribute>| rsx! {
+                           button { r#type: "button", "data-btn": "sm", "data-send": "", onclick: move |_| send_it(()), ..tipped, Glyph { d: SEND } "Send" }
+                       },
+                   }
                }
                if let Some(status) = composing.status(is_running) {
                    p { role: "status", {status} }
@@ -898,22 +919,34 @@ fn Chip(slot: super::attaching::Slot, on_retry: Callback<u64>, on_remove: Option
         Standing::Failed(why) => why.clone(),
         Standing::Attaching | Standing::Attached(_) => String::new(),
     };
-    rsx! {
-        span { "data-attach": "", "data-bad": failed, "data-tip": "{why}",
-            match slot.standing {
-                Standing::Attaching => rsx! { span { "data-attaching": "", Glyph { d: crate::catalog::standup::LEAF } } },
-                Standing::Attached(_) => rsx! { Glyph { d: CLIP } },
-                Standing::Failed(_) => rsx! { Glyph { d: WARN } },
-            }
-            if failed { "{name} didn't attach" } else { "{name}" }
-            if failed {
-                button { r#type: "button", "data-link": "", onclick: move |_| on_retry.call(key), "Retry" }
-            }
-            if let Some(on_remove) = on_remove {
-                button { r#type: "button", aria_label: "Remove {name}", onclick: move |_| on_remove.call(key), Glyph { d: CROSS } }
+    let (tip, shows) = if failed { (why, Shows::Always) } else { (name.clone(), Shows::WhenCut) };
+    let chip = move |tipped: Vec<Attribute>| {
+        let name = name.clone();
+        rsx! {
+            span { "data-attach": "", "data-bad": failed, ..tipped,
+                match &slot.standing {
+                    Standing::Attaching => rsx! { span { "data-attaching": "", Glyph { d: crate::catalog::standup::LEAF } } },
+                    Standing::Attached(_) => rsx! { Glyph { d: CLIP } },
+                    Standing::Failed(_) => rsx! { Glyph { d: WARN } },
+                }
+                if failed { "{name} didn't attach" } else { "{name}" }
+                if failed {
+                    button { r#type: "button", "data-link": "", onclick: move |_| on_retry.call(key), "Retry" }
+                }
+                if let Some(on_remove) = on_remove {
+                    Tip { words: format!("Remove {name}"), keys: None, shows: Shows::Always,
+                        press: {
+                            let name = name.clone();
+                            move |tipped: Vec<Attribute>| rsx! {
+                                button { r#type: "button", aria_label: "Remove {name}", onclick: move |_| on_remove.call(key), ..tipped, Glyph { d: CROSS } }
+                            }
+                        },
+                    }
+                }
             }
         }
-    }
+    };
+    rsx! { Tip { words: tip, keys: None, shows, press: chip } }
 }
 
 /// Sends words ready to go. Refused, they come back to an empty draft; their files are let go of.

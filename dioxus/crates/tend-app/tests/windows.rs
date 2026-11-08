@@ -396,7 +396,11 @@ fn the_tab_strip_never_scrolls_itself_to_the_active_tab() {
     let shown = drawn(layout);
 
     let strip = shown.with("data-tabs")[0];
-    assert!(strip.all().iter().all(|el| el.attr("onmounted").is_none() && el.attr("onscroll").is_none()), "nothing in the strip measures or moves its scroll");
+    let tipped = |el: &El| strip.tip_of(el).is_some();
+    assert!(
+        strip.all().iter().all(|el| (el.attr("onmounted").is_none() || tipped(el)) && el.attr("onscroll").is_none()),
+        "nothing in the strip but a tab's tip measures, and nothing moves its scroll"
+    );
 }
 
 #[test]
@@ -481,8 +485,8 @@ fn the_arrows_are_dim_with_nowhere_to_go() {
     assert_eq!(back.attr("aria-disabled"), Some("true"));
     assert_eq!(forward.attr("aria-disabled"), Some("true"));
     assert_eq!(back.attr("aria-label"), Some("Back"));
-    assert_eq!(back.attr("data-tip-keys"), Some("⌘["));
-    assert_eq!(forward.attr("data-tip-keys"), Some("⌘]"));
+    let keys = |press| drawn.tip_of(press).and_then(|tip| tip.attr("data-tip-keys"));
+    assert_eq!((keys(back), keys(forward)), (Some("⌘["), Some("⌘]")));
 }
 
 #[test]
@@ -595,7 +599,7 @@ fn only_a_pane_with_a_neighbour_offers_its_close() {
     let closes = shown.with("data-pane-close");
     assert_eq!(closes.len(), 2);
     assert!(closes.iter().all(|close| close.attr("aria-label") == Some("Close this pane")));
-    assert_eq!(closes[0].attr("data-tip-keys"), Some("⌘W"));
+    assert_eq!(shown.tip_of(closes[0]).and_then(|tip| tip.attr("data-tip-keys")), Some("⌘W"));
 }
 
 #[test]

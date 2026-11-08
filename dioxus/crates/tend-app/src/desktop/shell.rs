@@ -116,9 +116,6 @@ mod window {
 
     const SHEET_SCHEME: &str = "tend-sheet";
 
-    /// What shows a press's tip on hover and on keyboard focus.
-    const TIP_SCRIPT: &str = include_str!("../windows/tip.js");
-
     /// What brings a window's keys to it when the focus is on nothing.
     const KEYS_SCRIPT: &str = include_str!("../windows/keys.js");
 
@@ -322,7 +319,7 @@ mod window {
     pub fn sheeted(window: WindowBuilder) -> Config {
         let strip_rule = strip_rule();
         let head = format!(
-            r#"<link rel="stylesheet" href="{SHEET_SCHEME}://sheet.css"><style>{strip_rule}</style><script>{APPEARANCE_SCRIPT}</script><script>{TIP_SCRIPT}</script><script>{KEYS_SCRIPT}</script><script>{WALK_SCRIPT}</script>"#
+            r#"<link rel="stylesheet" href="{SHEET_SCHEME}://sheet.css"><style>{strip_rule}</style><script>{APPEARANCE_SCRIPT}</script><script>{KEYS_SCRIPT}</script><script>{WALK_SCRIPT}</script>"#
         );
         Config::new().with_window(window).with_menu(menu()).with_custom_head(head).with_custom_protocol(SHEET_SCHEME, |_, request| {
             match atlas(request.uri().path()) {

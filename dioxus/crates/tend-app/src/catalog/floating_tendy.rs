@@ -14,6 +14,7 @@ use super::conversation::rows::{RowView, speaker};
 use super::conversation::use_rows;
 use super::garden_card::Glyph;
 use crate::face::{Edition, Face};
+use crate::kit::tip::{Shows, Tip};
 
 /// Where this is given, Esc leaves the chat and no longer stops the turn: Stop still does.
 #[derive(Clone, Copy)]
@@ -158,7 +159,11 @@ pub fn FloatingTendy(session: SessionId, large: bool, size: Option<(f32, f32)>, 
                     }
                     header { "data-region-head": "",
                         h3 { "{name}" }
-                        button { r#type: "button", "data-press": "", aria_label: "Close the chat", onclick: move |_| dismiss(), Glyph { d: CROSS } }
+                        Tip { words: "Close the chat", keys: None, shows: Shows::Always,
+                            press: move |tipped: Vec<Attribute>| rsx! {
+                                button { r#type: "button", "data-press": "", aria_label: "Close the chat", onclick: move |_| dismiss(), ..tipped, Glyph { d: CROSS } }
+                            },
+                        }
                     }
                     ShowConversation { entry: Conversation { session: session.clone() } }
                 }
@@ -192,7 +197,9 @@ pub fn FloatingTendy(session: SessionId, large: bool, size: Option<(f32, f32)>, 
                 },
                 Face { callsign: name.clone(), scarf: String::new(), edition, resolved }
                 if unread {
-                    span { "data-state-dot": "unread", role: "img", aria_label: "A reply you haven't read" }
+                    Tip { words: "A reply you haven't read", keys: None, shows: Shows::Always,
+                        press: move |tipped: Vec<Attribute>| rsx! { span { "data-state-dot": "unread", role: "img", aria_label: "A reply you haven't read", ..tipped } },
+                    }
                 }
             }
         }
