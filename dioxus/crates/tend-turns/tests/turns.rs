@@ -1795,6 +1795,48 @@ async fn a_notice_to_a_resting_conversation_starts_no_turn_and_goes_first_with_t
     assert_eq!(program.taken()[1], (Mode::Prompt, "and then?".to_owned()), "a notice is told once");
 }
 
+// traces: D5 keep "A wake starts a resting session's turn on Tend's words, and no later wake replaces one not yet read"
+#[tokio::test]
+async fn a_wake_starts_a_resting_conversations_turn_and_two_wakes_during_a_turn_each_get_a_turn_of_their_own() {
+    let b = bench();
+    let (_turns, program) = b.started(Interrupt::Accepted).await;
+
+    b.conversations.wake(&session(), "Your helper failed: a server error.".to_owned()).await.unwrap();
+    settle().await;
+    assert_eq!(program.taken(), [(Mode::Prompt, "Your helper failed: a server error.".to_owned())], "a resting planter is woken");
+
+    program.send([ProgramEvent::TurnStarted]).await;
+    b.conversations.wake(&session(), "Another helper failed.".to_owned()).await.unwrap();
+    b.conversations.wake(&session(), "A third helper failed.".to_owned()).await.unwrap();
+    program.send([ProgramEvent::TurnEnded]).await;
+    settle().await;
+    program.send([ProgramEvent::TurnStarted, ProgramEvent::TurnEnded]).await;
+    settle().await;
+
+    let told: Vec<String> = program.taken().into_iter().map(|(_, words)| words).collect();
+    assert!(told[1..].iter().any(|words| words.contains("Another helper failed.")), "{told:?}");
+    assert!(told[1..].iter().any(|words| words.contains("A third helper failed.")), "the later wake replaced nothing: {told:?}");
+}
+
+// traces: D5 keep "A wake starts a resting session's turn on Tend's words, and no later wake replaces one not yet read"
+#[tokio::test]
+async fn wakes_to_a_session_with_no_conversation_here_wait_in_its_folder_each_kept_for_its_next_one() {
+    let b = bench();
+    b.conversations.wake(&session(), "First failure.".to_owned()).await.unwrap();
+    b.conversations.wake(&session(), "Second failure.".to_owned()).await.unwrap();
+
+    let (turns, program) = b.started(Interrupt::Accepted).await;
+    turns.deliver(person("what now?")).await;
+    for _ in 0..3 {
+        settle().await;
+        program.send([ProgramEvent::TurnStarted, ProgramEvent::TurnEnded]).await;
+    }
+    settle().await;
+
+    let told: Vec<String> = program.taken().into_iter().map(|(_, words)| words).collect();
+    assert!(told.iter().any(|words| words.contains("First failure.")) && told.iter().any(|words| words.contains("Second failure.")), "{told:?}");
+}
+
 // traces: D5 keep "A notice never starts a turn and never steers"
 #[tokio::test]
 async fn two_notices_before_a_wake_tell_only_where_it_now_stands() {

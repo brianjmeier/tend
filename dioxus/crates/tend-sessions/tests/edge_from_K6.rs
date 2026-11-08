@@ -118,6 +118,9 @@ impl TurnEvents for UnsettledSwitch {
     fn notify(&self, s: &SessionId, words: String) -> BoxFuture<'_, Result<(), Refusal>> {
         self.events.notify(s, words)
     }
+    fn wake(&self, s: &SessionId, words: String) -> BoxFuture<'_, Result<(), Refusal>> {
+        self.events.wake(s, words)
+    }
     fn note(&self, s: &SessionId, text: String, detail: serde_json::Value) -> BoxFuture<'_, Result<(), Refusal>> {
         self.events.note(s, text, detail)
     }

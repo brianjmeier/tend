@@ -242,6 +242,23 @@ impl Conversations {
         }
     }
 
+    /// Wakes the session with Tend's `words` as a turn of their own: a resting one starts it now, a
+    /// running one queues it behind what it holds, and with no conversation here it waits in the
+    /// session's folder for the next one. No wake replaces another.
+    ///
+    /// # Errors
+    /// What its conversation refused; `Unreachable` when its folder cannot keep them.
+    pub async fn wake(&self, s: &SessionId, words: String) -> Result<(), Refusal> {
+        let d = Delivery { words, from: Hand::Tend, when: When::Queue, files: Vec::new() };
+        match self.deliver(s, d.clone()).await {
+            Ok(_) => Ok(()),
+            Err(refusal) if refusal.kind == RefusalKind::Gone => conversation::keep_words(&self.folder(s), &self.world.files, d)
+                .await
+                .map_err(|error| Refusal { kind: RefusalKind::Unreachable, why: format!("{s}'s folder did not keep its wake: {error}") }),
+            Err(refusal) => Err(refusal),
+        }
+    }
+
     /// The session compacts itself once its running turn rests, keeping `keep`, and is then told to
     /// carry on from that note, or why it could not compact. A later ask before it runs replaces
     /// the note.
@@ -299,6 +316,11 @@ impl TurnEvents for Conversations {
     fn notify(&self, s: &SessionId, words: String) -> BoxFuture<'_, Result<(), Refusal>> {
         let s = s.clone();
         async move { Conversations::notify(self, &s, words).await }.boxed()
+    }
+
+    fn wake(&self, s: &SessionId, words: String) -> BoxFuture<'_, Result<(), Refusal>> {
+        let s = s.clone();
+        async move { Conversations::wake(self, &s, words).await }.boxed()
     }
 
     /// A system note row carrying `detail`, written at once whatever the turn is doing.

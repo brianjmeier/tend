@@ -82,6 +82,10 @@ impl TurnEvents for StopRefused {
         ready(Ok(())).boxed()
     }
 
+    fn wake(&self, _: &SessionId, _: String) -> BoxFuture<'_, Result<(), Refusal>> {
+        ready(Ok(())).boxed()
+    }
+
     fn note(&self, _: &SessionId, _: String, _: serde_json::Value) -> BoxFuture<'_, Result<(), Refusal>> {
         ready(Ok(())).boxed()
     }

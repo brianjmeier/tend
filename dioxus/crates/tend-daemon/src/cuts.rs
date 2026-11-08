@@ -32,6 +32,10 @@ impl TurnEvents for CutsCode {
         self.turns.notify(s, words)
     }
 
+    fn wake(&self, s: &SessionId, words: String) -> BoxFuture<'_, Result<(), Refusal>> {
+        self.turns.wake(s, words)
+    }
+
     fn note(&self, s: &SessionId, text: String, detail: serde_json::Value) -> BoxFuture<'_, Result<(), Refusal>> {
         self.turns.note(s, text, detail)
     }

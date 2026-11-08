@@ -441,6 +441,10 @@ pub trait TurnEvents: Send + Sync {
     /// Tells the session's program what changed about it: no turn starts and nothing steers it; the
     /// words go first in the next turn something else starts, and a later notice replaces them.
     fn notify(&self, s: &SessionId, words: String) -> BoxFuture<'_, Result<(), Refusal>>;
+    /// Wakes the session with Tend's `words`: a resting one starts a turn on them, a running one takes
+    /// them as a turn of their own once it rests, and each wake is its own, so a later one never
+    /// replaces one not yet read. With no conversation here they wait in its folder for the next.
+    fn wake(&self, s: &SessionId, words: String) -> BoxFuture<'_, Result<(), Refusal>>;
     /// Puts a note in the session's conversation for the person, with `detail` for the app to read.
     fn note(&self, s: &SessionId, text: String, detail: serde_json::Value) -> BoxFuture<'_, Result<(), Refusal>>;
 }

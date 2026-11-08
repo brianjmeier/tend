@@ -977,12 +977,11 @@ impl Sessions {
         self.refused_turns.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// A helper's refused turn Tend will not ask again reaches its planter, each such turn once.
-    // shortcut: a notice waits for the planter's next turn and a later one replaces it; waking the
-    // planter needs a C6 `TurnEvents` delivery that the daemon's `CutsCode` forwards (06, R-481).
+    /// A helper's refused turn Tend will not ask again wakes its planter, each such turn once: a
+    /// resting planter starts a turn on it, and no later failure replaces one it has not read.
     async fn tell_planter(&self, helper: &Record, refusal: &ModelRefusal, why: &str) {
         let Some(planter) = &helper.parent else { return };
-        if let Err(refusal) = self.turns.notify(planter, handoff::helper_failed(&helper.callsign, &helper.id, refusal, why)).await {
+        if let Err(refusal) = self.turns.wake(planter, handoff::helper_failed(&helper.callsign, &helper.id, refusal, why)).await {
             tracing::warn!(session = planter.as_str(), why = refusal.why, "a planter was not told its helper failed");
         }
     }

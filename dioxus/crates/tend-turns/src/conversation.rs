@@ -165,6 +165,19 @@ pub(crate) async fn keep_notice(folder: &Path, files: &Arc<dyn Files>, words: St
     files.write_atomic(&path, serde_json::to_vec(&kept)?.into()).await
 }
 
+/// `d` after the words the session whose folder is `folder` holds for its next conversation, while
+/// none runs for it: each kept in turn, none replacing another.
+pub(crate) async fn keep_words(folder: &Path, files: &Arc<dyn Files>, d: Delivery) -> io::Result<()> {
+    let path = folder.join(HELD);
+    let mut kept = match files.read(&path).await {
+        Ok(bytes) => serde_json::from_slice::<Kept>(&bytes)?,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Kept::default(),
+        Err(error) => return Err(error),
+    };
+    kept.words.push(d);
+    files.write_atomic(&path, serde_json::to_vec(&kept)?.into()).await
+}
+
 /// The rows the session's folder holds, into `transcript`, answering whether it holds words kept
 /// for the next conversation too; `None` when the folder cannot be read.
 pub(crate) async fn read_rows(id: &SessionId, folder: &Path, hub: &Conversations, transcript: &Mutex<Transcript>) -> Option<bool> {
