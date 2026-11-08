@@ -36,6 +36,8 @@ about 20 s after a Rust edit. The specs take about 7 s.
   axe over all of it (A3).
 - `tip.e2e.ts`: the kit's tip (`src/kit/tip.rs`) on hover, focus, Esc, a press, a tap and a cut
   label, and where it stands.
+- `menus.e2e.ts`: the kit's menu (`src/kit/menu.rs`) on an agent's ⋯ and a plan row's ⋯: roles,
+  arrows, Enter, Esc, a click outside, where the focus goes, and axe.
 - `boards.e2e.ts`: each region at 1280 and 390 px next to its drawing in
   `backlog/rust-rewrite/design/system/`. The board's drawing is laid out as wide as the region,
   and both shots shrink to one sample per 8 px, so the words blur and the layout and colour

@@ -161,7 +161,37 @@ reviews every slice against them.
       - Left: no WebKit spec for the Safety confirm or for pairing. The web fixture has no garden
         that carries another, and no `PhoneDoor`. A fixture whose settings read and invitation
         resolve after a timer would also pin the two focus fixes above.
-- [ ] Three-dots and header menus (`header.rs`, `grid.rs`, `goal.rs`) → `dropdown_menu`.
+- [x] Three-dots and header menus (`header.rs`, `grid.rs`, `goal.rs`) → `dropdown_menu`.
+      (afb06a79c6) One kit `Menu` (`kit/menu.rs`, over `dropdown_menu`) draws the agent header's ⋯ and the
+      plan grid's row ⋯, which was a hand-rolled `details`. `goal.rs` has no menu: Delete garden is a
+      press that opens its `alertdialog`.
+      - The ⋯ is a `button` with `aria-haspopup=menu`, named "More for …" and wearing that as its tip.
+        Its rows are a `menu` of `menuitem`s. The scarf and the pin are `group`s of `menuitemradio`s
+        with `aria-checked`, with a rule between sections.
+      - ArrowDown on the ⋯ opens it. Esc, a pick or Tab closes it, and so does a click outside. Esc
+        and a pick give the focus back to the ⋯. Nothing under it hears its keys: the board no longer
+        rises on that Esc, and the grid's tab stop stays put while the arrows walk the menu.
+      - The rows stand under the ⋯ in the menu layer by anchor positioning, as the tip does, so the
+        grid's sticky first column no longer cuts them off. A row whose menu is open stands over the
+        rows after it (`shortcut:` in `regions.css`, until menus draw in the top layer).
+      - A row menu's press goes to the daemon through `press.rs`'s `use_presses`, which `ShowPress`
+        uses too. A refusal says why on its own line under the row's title, and the ⋯ stays where it
+        was. A press still waiting on the daemon keeps the menu open to the keys but takes no pick.
+      - Rename from the menu puts the focus in the name field.
+      - The web fixture has a `SessionVerbs`: a made-up host that runs every agent, unpinned, with one
+        ladder, and refuses every press. So the header's menu draws in a browser.
+      - `e2e/menus.e2e.ts` checks these on both menus:
+        - the ⋯'s role and state, and the rows' roles and groups, with axe;
+        - the arrows and Enter walking the menu, with the grid's own tab stop staying put;
+        - Esc closing it from a row and from the ⋯, and a click outside closing it;
+        - a press's refusal, with the ⋯ staying put, and Rename taking the focus.
+      - Left:
+        - The kit menu's look is still in `regions.css`; its place is in `kit.css`.
+        - Three widgets each stop the board's Esc their own way: `Modal`, `Menu` and the floating
+          Tendy.
+        - No screenshot compares an open menu with `04-menus-feedback`.
+        - Board 04 draws a refusal as a toast that stands until dismissed. The app has no toast yet,
+          so the row says it.
 - [ ] Esc and a click outside close every modal, popover and ⌘K. This was row 4 of `12-first-try-feedback.md`; it comes free once each overlay is on its primitive.
 - [ ] The program and model picker behind the composer's `pi` chip → `dropdown_menu` (row 12 of `12`).
 - [ ] One kit drag widget for the three hand-rolled seams: the pane seam, the board seam and the Tendy chat's corner grip (first-try-a's reviewer). Fix the grip's `separator` role while doing it.
@@ -254,6 +284,31 @@ None of these is WebKit misbehaving; each is the pinned primitives' API at 9a758
 - **`DialogContent`, `Combobox` and `ComboboxInput` take no event handlers.** Their `GlobalAttributes`
   carry none, so the `Modal` stops Esc on a `div` inside its content and the palette's Enter
   fallback sits on a `div` around the input. The kit gives the `Modal`'s `div` `display: contents`.
+- **`dropdown_menu` draws a `listbox` of `option`s, and its trigger says `aria-haspopup=listbox`.** A
+  menu button's rows are a `menu` of `menuitem`s. The kit sets `role` on the content and the items,
+  and `aria-haspopup=menu` on the trigger, through their attributes. Smallest repro:
+  `DropdownMenu { DropdownMenuTrigger { "⋯" } DropdownMenuContent { DropdownMenuItem::<u8> { index: 0usize, value: 0, "Rest" } } }`.
+  Open it, and `getByRole('menu')` finds nothing.
+- **`dropdown_menu` lets every key it handles reach what is under it.** Its root handles Esc, the
+  arrows, Home, End and Enter with `prevent_default` only. So a board that rises on Esc rises, and a
+  grid around a row's ⋯ moves its own cell on the arrows that walk the menu. The kit closes the menu
+  on Esc itself, in an element inside the trigger and the content that hears it before the root (it
+  holds `open`). It stops the walking keys in one around the root that hears them after. Smallest
+  repro: the repro above inside `div { onkeydown: move |_| heard.set(true) }`. Open it, press
+  ArrowDown or Esc, and `heard` is true.
+- **ArrowDown on a closed `dropdown_menu` trigger does not open it.** The root moves the focus to the
+  next row, and there is none while it is closed. The kit opens it on ArrowDown. Smallest repro: the
+  repro above. Focus the trigger, press ArrowDown, and nothing opens.
+- **`dropdown_menu` leaves the focus on the body after Esc or a pick from a row.** The rows unmount
+  with the focused one, and the primitive never gives the focus back to its trigger. The trigger's
+  only handle on its element is its own `onmounted`, and an element calls one listener per event. So
+  the kit wraps that listener with one that also keeps the element (`also_mounted`), then focuses it.
+  Smallest repro: open the repro above, then press ArrowDown and Esc. `document.activeElement` is the
+  body.
+- **The menu's rows are `position: fixed` in `kit.css`, anchored to the ⋯, because `portal` is
+  private** (the tip's gap above). An ancestor with a `transform` or `filter` would still hold them,
+  and the grid's sticky row heads need a `:has` rule to stand the open row over the next. Both go
+  once a public `portal`, or the top layer, draws the rows.
 
 ## For Brian
 (Questions go here; the work doesn't wait on them.)
