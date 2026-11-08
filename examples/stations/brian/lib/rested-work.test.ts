@@ -106,7 +106,7 @@ test("a Worker that rests with a pushed branch three commits ahead and no PR is 
 	await workers.reconcile(h.tend, h.lane("idle", 7))
 	await workers.reconcile(h.tend, h.lane("idle", 7))
 	expect(toWorker(h.sent).map((mail) => mail.body)).toEqual([
-		`You rested with 3 pushed commits on ${BRANCH} and no PR. Open the PR (or commit and push first), or reply with why this work should not become a PR.`,
+		`You rested with 3 pushed commits on ${BRANCH} and no PR. Open the PR (or commit and push first). If this work should not become a PR, end your turn saying why: your supervisor reads it with your rest.`,
 	])
 	expect(toSupervisor(h.sent)).toEqual([])
 	expect(await h.page()).toBeNull()
@@ -150,13 +150,23 @@ test("opening the PR clears the lead's board line once the checkout is read agai
 	expect(h.entries()[0]!.restedWork).toBeUndefined()
 })
 
+test("the wake note for unpushed commits never asks the Worker to reply: it says to end its turn with why the work should not become a PR", async () => {
+	const h = harness({ files: [], pushed: false, ahead: 2, prOpen: false, branch: BRANCH })
+	const workers = h.delegation()
+	await workers.reconcile(h.tend, h.lane("running", 6))
+	await workers.reconcile(h.tend, h.lane("idle", 7))
+	const [note] = toWorker(h.sent).map((mail) => mail.body)
+	expect(note).not.toMatch(/\brepl(y|ies)\b/i)
+	expect(note).toContain("end your turn saying why")
+})
+
 test("uncommitted files trigger the same wake, then the same supervisor line and board line", async () => {
 	const h = harness({ files: ["a.ts", "b.ts", "c.ts", "d.ts"], pushed: true, ahead: 0, prOpen: false, branch: BRANCH })
 	const workers = h.delegation()
 	await workers.reconcile(h.tend, h.lane("running", 6))
 	await workers.reconcile(h.tend, h.lane("idle", 7))
 	expect(toWorker(h.sent).map((mail) => mail.body)).toEqual([
-		"You rested with 4 uncommitted files. Open the PR (or commit and push first), or reply with why this work should not become a PR.",
+		"You rested with 4 uncommitted files. Open the PR (or commit and push first). If this work should not become a PR, end your turn saying why: your supervisor reads it with your rest.",
 	])
 	await workers.reconcile(h.tend, h.lane("running", 8))
 	await workers.reconcile(h.tend, h.lane("idle", 10))
@@ -170,7 +180,7 @@ test("unpushed commits trigger the same wake, then the same supervisor line and 
 	await workers.reconcile(h.tend, h.lane("running", 6))
 	await workers.reconcile(h.tend, h.lane("idle", 7))
 	expect(toWorker(h.sent).map((mail) => mail.body)).toEqual([
-		`You rested with commits not on GitHub on ${BRANCH}. Open the PR (or commit and push first), or reply with why this work should not become a PR.`,
+		`You rested with commits not on GitHub on ${BRANCH}. Open the PR (or commit and push first). If this work should not become a PR, end your turn saying why: your supervisor reads it with your rest.`,
 	])
 	await workers.reconcile(h.tend, h.lane("running", 8))
 	await workers.reconcile(h.tend, h.lane("idle", 10))

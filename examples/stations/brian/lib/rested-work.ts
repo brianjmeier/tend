@@ -60,7 +60,7 @@ export const restedWorkIn = async (runner: ManagedCommandRunner, catalog: Manage
 };
 
 export const wakeNoteOf = (said: string): string =>
-	`You rested with ${said}. Open the PR (or commit and push first), or reply with why this work should not become a PR.`;
+	`You rested with ${said}. Open the PR (or commit and push first). If this work should not become a PR, end your turn saying why: your supervisor reads it with your rest.`;
 
 const nextOf = (standing: RestedWork | undefined, said: string, revision: number, isBackfill: boolean): RestedWork => {
 	if (standing === undefined) return { revision, said, stage: isBackfill ? "flagged" : "woken", dismissed: false };

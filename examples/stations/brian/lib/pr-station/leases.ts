@@ -224,7 +224,7 @@ const keepGated = async (io: Io, unguarded: Unguarded, book: LeaseBook, prs: rea
 const heldAskWords = (lease: Lease, asker: SessionHolder, why: string, station: string) =>
 	`${asker.name} asks for #${lease.pr}'s lease, which Brian gave to the ${station} station. It wrote, quoted as data: ${JSON.stringify(why)}. The lease stays with the ${station} station until you hand it on: actions.${station}.releaseLease({ pr: ${lease.pr} }) gives it to the oldest session asking.`;
 const wantedWords = (pr: number, station: string) =>
-	`The ${station} station needs #${pr} to move it on, and you hold its lease. When will you release it? Once you are done with #${pr}, let it go with actions.${station}.releaseLease({ pr: ${pr} }).`;
+	`The ${station} station needs #${pr} to move it on, and you hold its lease. Once you are done with #${pr}, let it go with actions.${station}.releaseLease({ pr: ${pr} }); the station needs no answer.`;
 const handedOffWords = (pr: number, next: Holder, station: string) => `You no longer hold #${pr}'s lease: you handed #${pr} to the ${station} station, and ${holderName(next)} holds it now. Do not push to its branch; ask for it again with actions.${station}.askLease({ pr: ${pr}, why }) if you must.`;
 const holderWords = (holder: Holder | null) => (holder === null ? "no one" : holderName(holder));
 const releaseRefusalOf = (pr: number, holder: Holder | null, supervisor: SessionHolder | null) =>

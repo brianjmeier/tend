@@ -36,7 +36,8 @@ describe("a PR a Worker holds", () => {
 		const asker = { ask: async (request: unknown) => { asked.push(request); return { id: "ask-1" }; }, answerOf: () => null, isOpen: () => false, withdraw: null, raised: () => [] };
 		for (let pass = 0; pass < 4; pass += 1) await tend.climb(asker);
 		expect(asked).toEqual([]);
-		expect(tend.leases.told()).toEqual([{ to: PUFFIN, requestId: expect.any(String), body: "The fixers station needs #4058 to move it on, and you hold its lease. When will you release it? Once you are done with #4058, let it go with actions.fixers.releaseLease({ pr: 4058 })." }]);
+		expect(tend.leases.told()).toEqual([{ to: PUFFIN, requestId: expect.any(String), body: "The fixers station needs #4058 to move it on, and you hold its lease. Once you are done with #4058, let it go with actions.fixers.releaseLease({ pr: 4058 }); the station needs no answer." }]);
+		expect(tend.leases.told()[0]!.body).not.toMatch(/\?|\brepl(y|ies)\b/i);
 		const pr = tend.store().listed().find((each) => each.gh.number === 4058)!;
 		expect(progressOf(pr, ME, pr.readAt ?? 0)).toMatchObject({ kind: "waiting", reason: "asked windy-puffin for its lease" });
 	});
