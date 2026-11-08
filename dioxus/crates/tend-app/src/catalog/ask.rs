@@ -457,8 +457,9 @@ pub fn AskCard(ask: AskView, shape: Shape, on_answer: EventHandler<Answer>) -> E
     }
 }
 
-/// A code Tendy's ask, on top in a wash: no face, the chip that says it runs with no model, and its
-/// options as presses that answer at once.
+/// A code Tendy's ask, on top in a wash: no face, the chip that says it runs with no model, its
+/// context whole under its question, line breaks kept, so a press covers everything it was shown,
+/// and its options as presses that answer at once.
 #[component]
 pub fn CodeAskCard(ask: AskView, on_answer: EventHandler<Answer>) -> Element {
     let (id, from) = (ask.ask.clone(), ask.from.clone());
@@ -476,8 +477,11 @@ pub fn CodeAskCard(ask: AskView, on_answer: EventHandler<Answer>) -> Element {
                 }
                 span { "data-code-chip": "", "code" }
             }
-            for question in ask.questions.iter() {
+            for (at, question) in ask.questions.iter().enumerate() {
                 p { "data-question-title": "", "{question.question}" }
+                if at == 0 && !ask.context.is_empty() {
+                    p { "data-context": "", "{ask.context}" }
+                }
                 div { "data-garden-actions": "",
                     for (index, option) in question.options.iter().enumerate() {
                         button {

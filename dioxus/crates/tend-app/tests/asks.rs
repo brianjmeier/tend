@@ -204,6 +204,17 @@ fn an_asker_the_data_no_longer_holds_is_gone() {
 }
 
 #[test]
+fn a_code_tendys_ask_shows_its_context_whole_under_its_question_so_a_press_covers_what_it_was_shown() {
+    let data = Data::fixture();
+    let view = AskView::of(&data.asks[2], &data);
+    let page = render(on_home, view, BoardPath::home());
+
+    assert_eq!(page.with("data-ask")[0].attr("data-ask-shape"), Some("code"));
+    let shown: Vec<String> = page.with("data-context").iter().map(|line| line.words()).collect();
+    assert_eq!(shown, ["The refund webhook's checks never finished at its last three heads."]);
+}
+
+#[test]
 fn a_code_tendy_asks_by_its_name() {
     let data = Data::fixture();
 
