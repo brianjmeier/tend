@@ -112,7 +112,7 @@ async fn a_signed_out_or_spent_added_account_falls_to_the_next_rung() {
     let models = models_on(&fake.world).await;
     sign_ins(&fake.world, &models).add(claude(), work()).await;
     let session = tend_programs::SessionId::parse("s-a").unwrap();
-    let standing = Standing { route: on(Credential::Home(work())) };
+    let standing = Standing { route: on(Credential::Home(work())), started_here: true };
     for refusal in [ModelRefusal::SignedOut, ModelRefusal::Spent { window: WindowName::parse("five_hour").unwrap(), resets: None, reason: None }] {
         models.mark(&work_account(), &refusal, fake.clock.wall()).await.unwrap();
         let decision = models.decide(&session, &scarf(), &standing, &RoutingEvent::Refused(refusal));

@@ -384,7 +384,8 @@ impl Models {
         let walk = ladder.map_or(Walk { rungs: Vec::new(), return_on_reset: false, on_refusal: None, fence: Fence::default() }, |ladder| {
             Self::walk(&state.setup, ladder, scarf)
         });
-        decide(standing, event, &walk, &ledger)
+        let standing = Standing { started_here: standing.started_here && pinned.is_none(), ..standing.clone() };
+        decide(&standing, event, &walk, &ledger)
     }
 
     /// The ladders this machine has that `scarf`'s fence lets a pin name.

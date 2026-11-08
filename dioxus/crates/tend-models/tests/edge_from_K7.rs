@@ -72,7 +72,7 @@ fn having(routes: &[Route]) -> Vec<CredentialSetup> {
 }
 
 fn standing(on: Route, _home: &str) -> Standing {
-    Standing { route: on }
+    Standing { route: on, started_here: false }
 }
 
 struct NoCatalog;
@@ -218,7 +218,7 @@ async fn a_pin_moves_the_conversation_at_its_next_idle_survives_a_restart_and_an
     let answer = models.pin(&s, &coder, &ladder_name("spare"), Hand::Person).await.unwrap();
     assert!(matches!(answer, Answer::Done(_)), "{answer:?}");
     assert_eq!(models.pinned(&s), Some(Pinned { ladder: ladder_name("spare"), by: Hand::Person, at: now }));
-    let moved = models.decide(&s, &coder, &standing(claude(), "main"), &RoutingEvent::Idle);
+    let moved = models.decide(&s, &coder, &Standing { route: claude(), started_here: true }, &RoutingEvent::Idle);
     assert!(matches!(&moved, Decision::Move { to, .. } if *to == pi_second()), "{moved:?}");
 
     let reopened = models_on(&w.world, setup).await;
@@ -337,10 +337,10 @@ async fn a_conversation_whose_standing_names_no_home_still_moves_back_up_on_idle
     let models = models_on(&w.world, setup).await;
     let (s, coder) = (session("s-1"), scarf("coder"));
     let at_spawn = models.resolve_spawn(&coder, None, None, None).unwrap();
-    refused(&models, &s, &coder, &Standing { route: at_spawn.clone() }, &spent(Some(after(now, HOUR))), now).await;
+    refused(&models, &s, &coder, &Standing { route: at_spawn.clone(), started_here: true }, &spent(Some(after(now, HOUR))), now).await;
 
     w.clock.advance(HOUR + MINUTE);
-    let back = models.decide(&s, &coder, &Standing { route: pi_first() }, &RoutingEvent::Idle);
+    let back = models.decide(&s, &coder, &Standing { route: pi_first(), started_here: false }, &RoutingEvent::Idle);
 
     assert_eq!(back, Decision::Move { to: at_spawn, why: Why::Freed }, "resolve_spawn names no ladder, so D11 has no home to put in a standing");
 }

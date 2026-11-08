@@ -5,7 +5,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, PathBuf};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
 use std::time::Duration;
 
 use futures::StreamExt;
@@ -614,9 +614,7 @@ impl Sessions {
                 own
             }
         };
-        let brief = self.home_tendy.as_ref().filter(|_| self.tends_home(&view)).map(|home| home.brief.text.clone());
-        let mut plan = LaunchPlan { resume, ..self.plan(&credential, program.as_ref(), cwd.clone(), view.skills, view.route, view.launch) };
-        plan.guidance.items.extend(brief);
+        let plan = LaunchPlan { resume, ..self.plan(&view, &credential, program.as_ref(), cwd.clone(), view.route.clone()) };
         if let Some(shares) = &self.shares
             && let Some(share) = self.machines.memory().await.and_then(|facts| Some(Share::of(facts.total_bytes.as_u64()?, facts.floor_bytes.as_u64()?)))
         {
@@ -641,7 +639,8 @@ impl Sessions {
         Ok(turns)
     }
 
-    fn plan(&self, credential: &str, program: &dyn Program, cwd: PathBuf, skills: Vec<Skill>, route: Route, folder: PathBuf) -> LaunchPlan {
+    /// What `program` launches with for the session `view` reads, on `route`, working in `cwd`.
+    fn plan(&self, view: &SessionView, credential: &str, program: &dyn Program, cwd: PathBuf, route: Route) -> LaunchPlan {
         let env = BTreeMap::from([(CREDENTIAL.to_owned(), credential.to_owned())]);
         let socket = self.socket.display().to_string();
         let helper = |job: &str| (self.helper.clone(), vec![job.to_owned(), "--socket".to_owned(), socket.clone()]);
@@ -651,7 +650,21 @@ impl Sessions {
             let (command, args) = helper("hook");
             Hook { command, args, env }
         });
-        LaunchPlan { cwd, folder, guidance: Guidance::tend(), skills, route, mcp, hook, resume: None }
+        let mut guidance = Guidance::tend();
+        guidance.items.extend(self.home_tendy.as_ref().filter(|_| self.tends_home(view)).map(|home| home.brief.text.clone()));
+        LaunchPlan { cwd, folder: view.launch.clone(), guidance, skills: view.skills.clone(), route, mcp, hook, resume: None }
+    }
+
+    /// The running session `s`'s program relaunched on `to`, in the folder it works in, with its
+    /// launch folder, skills and helper credential: the conversation goes on there.
+    /// shortcut: the new program waits in no memory line and joins no memory share.
+    async fn switched(&self, s: &SessionId, to: Route) -> Result<Box<dyn Running>, LaunchRefusal> {
+        let live = lock(&self.live).get(s).map(|live| (live.cwd.clone(), live.credential.clone()));
+        let (cwd, credential) = live.ok_or_else(|| LaunchRefusal::Missing(format!("{s} runs no program here to switch")))?;
+        let view = self.records.get(&SessionRef::from(s)).ok_or_else(|| LaunchRefusal::Missing(format!("{s} has no record")))?;
+        let program = self.programs.get(&to.program).cloned();
+        let program = program.ok_or_else(|| LaunchRefusal::Missing(format!("{} does not run in this daemon", to.program)))?;
+        program.launch(self.plan(&view, &credential, program.as_ref(), cwd, to)).await
     }
 
     /// Lets an ended session's conversation and credential go.
@@ -855,13 +868,19 @@ fn prompted(delivered: Delivered) -> Result<ConversationPromptTurn, Refusal> {
 async fn follow(sessions: Weak<Sessions>, mut events: futures::stream::BoxStream<'static, (SessionId, TurnEvent)>) {
     while let Some((id, event)) = events.next().await {
         let Some(sessions) = sessions.upgrade() else { return };
-        let working = match event {
-            TurnEvent::Started => true,
-            TurnEvent::Ended | TurnEvent::Stopped(_) => false,
+        let program = match &event {
+            TurnEvent::Switched(to) => sessions.programs.get(&to.program).cloned(),
+            _ => None,
+        };
+        let working = match &event {
+            TurnEvent::Started => Some(true),
+            TurnEvent::Ended | TurnEvent::Stopped(_) => Some(false),
+            TurnEvent::Switched(_) => None,
             _ => continue,
         };
         if let Some(live) = lock(&sessions.live).get_mut(&id) {
-            live.working = working;
+            live.working = working.unwrap_or(live.working);
+            live.program = program.unwrap_or_else(|| live.program.clone());
         }
         sessions.publish();
         if matches!(event, TurnEvent::Ended) {
@@ -979,12 +998,25 @@ impl Drop for Waiting<'_> {
     }
 }
 
-/// A switch relaunches a session on another route; only D11 knows a session's launch inputs.
-pub(crate) struct NoSwitch;
+/// D5's launcher for a switch: the launcher here relaunches the session from its own launch, once
+/// it is served.
+#[derive(Default)]
+pub(crate) struct Switcher(OnceLock<Weak<Sessions>>);
 
-impl Launcher for NoSwitch {
-    fn launch(&self, _s: &SessionId, _to: Route) -> BoxFuture<'_, Result<Box<dyn Running>, LaunchRefusal>> {
-        Box::pin(ready(Err(LaunchRefusal::Invalid("switching a session's program waits on D11".to_owned()))))
+impl Switcher {
+    pub(crate) fn serve(&self, sessions: &Arc<Sessions>) {
+        let _ = self.0.set(Arc::downgrade(sessions));
+    }
+}
+
+impl Launcher for Switcher {
+    fn launch(&self, s: &SessionId, to: Route) -> BoxFuture<'_, Result<Box<dyn Running>, LaunchRefusal>> {
+        let s = s.clone();
+        Box::pin(async move {
+            let sessions = self.0.get().and_then(Weak::upgrade);
+            let sessions = sessions.ok_or_else(|| LaunchRefusal::Missing("the daemon's sessions are not up yet".to_owned()))?;
+            sessions.switched(&s, to).await
+        })
     }
 }
 
@@ -1052,9 +1084,11 @@ mod tests {
     /// R2's launcher on `parts`, composed over `state` as the daemon composes it.
     async fn launcher(w: &World, install: &Install, parts: &Parts, state: Arc<Writer>, settings: &Arc<Settings>) -> Arc<Sessions> {
         let opened = opened(w, install, own_sign_ins(parts)).await.unwrap();
-        let (conversations, records) = records_on(w, install, opened, parts, state, settings);
+        let (conversations, records, switcher) = records_on(w, install, opened, parts, state, settings);
         let machines = Arc::new(Machines::new(w.clone(), install.clone(), watch::channel(BTreeMap::new()).0));
-        Sessions::new(w.clone(), install, parts, conversations, Arc::new(records), empty_board(w), machines)
+        let sessions = Sessions::new(w.clone(), install, parts, conversations, Arc::new(records), empty_board(w), machines);
+        switcher.serve(&sessions);
+        sessions
     }
 
     /// A program whose launch never answers.
@@ -1105,6 +1139,52 @@ mod tests {
             let refused = started.expect_err("a launch that never answered was started");
             assert!(refused.why.contains("did not start within"), "{}", refused.why);
         }
+    }
+
+    #[tokio::test]
+    async fn a_switch_relaunches_the_session_on_the_program_its_route_names_from_its_own_launch() {
+        let fake = World::fake();
+        let w = fake.world.clone();
+        let program = |name: &str| Arc::new(FakeProgram::new(name.parse().unwrap(), Capabilities::default(), w.clone()));
+        let (claude, pi) = (program("claude-code"), program("pi"));
+        let programs: Vec<Arc<dyn Program>> = vec![claude.clone(), pi.clone()];
+        let no_lanes: TakeLanes = Box::new(|| Ok(Box::pin(futures::stream::empty())));
+        let parts =
+            tracer::parts("test", MachineId::parse("mac").unwrap(), programs, PathBuf::from("/helper"), Arc::new(FakeRepo::default()), no_lanes).unwrap();
+        let install = Install::under(Path::new("/tend"));
+        let state = Arc::new(Writer::open(&install.state_dir(), &w).await.unwrap().0);
+        let settings = Arc::new(Settings::new(state.clone(), &parts.toolsets, &parts.scarves).unwrap());
+        let sessions = launcher(&w, &install, &parts, state, &settings).await;
+        let id = spawned(&sessions, on("builder", None)).await;
+        let to = Route { program: ProgramName::from_static("pi"), credential: tend_programs::Credential::Own, model: None, effort: None };
+
+        let switched = sessions.conversations.switch(&id, to.clone()).await;
+
+        assert_eq!(switched, Ok(()), "the switch the person asked for did not settle");
+        let (was, now) = (claude.launches().remove(0), pi.launches().remove(0));
+        assert_eq!(
+            (now.cwd, now.folder, now.skills, now.mcp.env),
+            (was.cwd, was.folder, was.skills, was.mcp.env),
+            "the switch launched apart from the session"
+        );
+        assert_eq!(now.route, to);
+        for _ in 0..50 {
+            tokio::task::yield_now().await;
+        }
+        assert_eq!(lock(&sessions.live).get(&id).map(|live| live.program.name()), Some(to.program), "the board still names the program it left");
+    }
+
+    #[tokio::test]
+    async fn a_switch_to_a_program_this_daemon_does_not_run_is_refused_and_the_session_stays() {
+        let (sessions, claude) = spawning().await;
+        let id = spawned(&sessions, on("builder", None)).await;
+        let to = Route { program: ProgramName::from_static("codex"), credential: tend_programs::Credential::Own, model: None, effort: None };
+
+        let refused = sessions.conversations.switch(&id, to).await.expect_err("a switch to a program that is not here settled");
+
+        assert!(refused.why.contains("codex does not run in this daemon"), "{}", refused.why);
+        assert_eq!(claude.launches().len(), 1);
+        assert_eq!(lock(&sessions.live).get(&id).map(|live| live.program.name()), Some(ProgramName::from_static("claude-code")));
     }
 
     #[tokio::test]

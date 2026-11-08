@@ -1052,7 +1052,12 @@ impl Sessions {
                 if let Err(error) = self.models.mark(&Account::of(&route), &refusal, self.w.clock.wall()).await {
                     tracing::warn!(session = id.as_str(), %error, "a refusal was not marked");
                 }
-                let decision = self.models.decide(&record.id, &record.scarf, &Standing { route: route.clone() }, &RoutingEvent::Refused(refusal.clone()));
+                let decision = self.models.decide(
+                    &record.id,
+                    &record.scarf,
+                    &Standing { route: route.clone(), started_here: route == record.home },
+                    &RoutingEvent::Refused(refusal.clone()),
+                );
                 if let Some((text, detail)) = handoff::limit_note(&route, &refusal, &decision, self.w.clock.wall()).filter(|_| first)
                     && let Err(why) = self.turns.note(id, text, detail).await
                 {
@@ -1106,7 +1111,7 @@ impl Sessions {
     /// is asked now and answers once it lands. Once it lands the program there is told why it holds
     /// the conversation, and one a refusal moved it to carries the cut-off turn on at once.
     async fn route(&self, record: &Record, route: Route, event: RoutingEvent) -> Option<BoxFuture<'_, ()>> {
-        let decision = self.models.decide(&record.id, &record.scarf, &Standing { route: route.clone() }, &event);
+        let decision = self.models.decide(&record.id, &record.scarf, &Standing { route: route.clone(), started_here: route == record.home }, &event);
         self.act(record, route, decision).await
     }
 

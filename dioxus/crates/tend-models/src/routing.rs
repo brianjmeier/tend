@@ -176,6 +176,9 @@ impl Walk {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Standing {
     pub route: Route,
+    /// It stands on the route it was started on, which the person or its ladder chose: an idle or a
+    /// wake moves it only off a spent account, never up the ladder (TS's run with no `home`).
+    pub started_here: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -211,7 +214,8 @@ pub enum Decision {
 /// holds until the first frees; one that left its own route free (an overload, a server error)
 /// stays, for its retry to ask again. A wake or an idle moves up to the best free rung when it
 /// ranks above where the conversation stands, and an idle off its ladder moves onto it whatever
-/// the rules say about going back. The caller acts on it between turns only.
+/// the rules say about going back, once a move took it off where it was started; started there, a
+/// wake moves it only off a spent account. The caller acts on it between turns only.
 pub fn decide(standing: &Standing, event: &RoutingEvent, walk: &Walk, ledger: &Ledger) -> Decision {
     let current = &standing.route;
     let here = Account::of(current);
@@ -232,8 +236,8 @@ pub fn decide(standing: &Standing, event: &RoutingEvent, walk: &Walk, ledger: &L
             None if free(current) => Decision::Stay,
             None => hold,
         },
-        RoutingEvent::Wake if !free(current) || better => moved_up,
-        RoutingEvent::Idle if better && (walk.return_on_reset || walk.rank_of(current) == walk.rungs.len()) => moved_up,
+        RoutingEvent::Wake if !free(current) || (better && !standing.started_here) => moved_up,
+        RoutingEvent::Idle if better && !standing.started_here && (walk.return_on_reset || walk.rank_of(current) == walk.rungs.len()) => moved_up,
         RoutingEvent::Wake | RoutingEvent::Idle => Decision::Stay,
     }
 }

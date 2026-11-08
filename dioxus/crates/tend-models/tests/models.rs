@@ -79,8 +79,9 @@ fn mark(on: &Route, until: Option<At>) -> Mark {
     Mark { account: Account::of(on), window: window("five_hour"), until }
 }
 
+/// A conversation a move took off the route it started on.
 fn standing(on: Route) -> Standing {
-    Standing { route: on }
+    Standing { route: on, started_here: false }
 }
 
 fn has(credentials: &[Route]) -> Vec<CredentialSetup> {
@@ -142,6 +143,23 @@ fn a_conversation_that_fell_back_climbs_to_the_best_rung_that_frees_at_its_next_
         "not only the rung it left"
     );
     assert_eq!(decide(&standing(claude()), &RoutingEvent::Idle, &rungs, &freed), Decision::Stay);
+}
+
+// traces: D6 keep "On idle or wake, move to the best free rung ranked above the current"
+#[test]
+fn a_conversation_on_the_route_it_was_started_on_stays_at_its_idle_and_wake_until_its_account_is_spent() {
+    let now = FakeWorld::START;
+    let rungs = walk(vec![claude(), pi_base()]);
+    let free = ledger(now, Vec::new());
+    for started_on in [pi_base(), pi_backup()] {
+        let started = Standing { route: started_on.clone(), started_here: true };
+        for event in [RoutingEvent::Idle, RoutingEvent::Wake] {
+            assert_eq!(decide(&started, &event, &rungs, &free), Decision::Stay, "{started_on:?} was moved up at {event:?}");
+        }
+    }
+    let spent = ledger(now, vec![mark(&pi_base(), Some(after(now, HOUR)))]);
+    let started = Standing { route: pi_base(), started_here: true };
+    assert_eq!(decide(&started, &RoutingEvent::Wake, &rungs, &spent), Decision::Move { to: claude(), why: Why::Freed });
 }
 
 // traces: D6 keep "One timer for held, released and running conversations"

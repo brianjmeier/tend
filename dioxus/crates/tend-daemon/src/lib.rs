@@ -105,7 +105,7 @@ use tend_world::{CommitId, Files, Install, MachineId, World};
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::JoinHandle;
 
-use crate::sessions::{NoSwitch, Sessions, empty_board, lock};
+use crate::sessions::{Sessions, Switcher, empty_board, lock};
 
 /// The agent that tends Home: the scarf it wears, and what it reads standing, as it speaks only once
 /// spoken to.
@@ -780,7 +780,7 @@ async fn composed(w: &World, install: &Install, prepared: Prepared, writer: Arc<
     let opened_models = opened.models.clone();
     let homes = parts.programs.iter().filter_map(|program| program.home().map(|kind| (program.name(), kind))).collect();
     let accounts = Arc::new(SignIns::new(w.clone(), opened_models.clone(), install.data_dir.join("accounts"), homes));
-    let (conversations, records) = records_on(w, install, opened, &parts, writer.clone(), &settings);
+    let (conversations, records, switcher) = records_on(w, install, opened, &parts, writer.clone(), &settings);
     let records = Arc::new(records);
     let disk = Arc::new(disk::Disk::of(w.clone(), install));
     linking.machines.floor_from(&writer.watch().borrow());
@@ -793,6 +793,7 @@ async fn composed(w: &World, install: &Install, prepared: Prepared, writer: Arc<
         diagnostics.log(LogEntry { kind: LogKind::CutOff, reason: "boot", subject: "sessions".to_owned(), words });
     }
     let sessions = Sessions::new(w.clone(), install, &parts, conversations.clone(), records.clone(), board, linking.machines.clone());
+    switcher.serve(&sessions);
     let templates = Arc::new(Templates::new(writer.clone()));
     let boards = boards_on(&writer, &records, &templates, &book);
     // shortcut: Home picks every compiled scarf, until the person picks Home's scarves.
@@ -1487,17 +1488,20 @@ impl Renderer for NoRenderer {
 /// and its worktree root (D15), each in the install's data folder.
 pub(crate) struct Opened {
     conversations: Conversations,
+    /// How each conversation's program is switched, once D11's launcher stands.
+    switcher: Arc<Switcher>,
     models: Arc<Models>,
     root: Root,
 }
 
 pub(crate) async fn opened(w: &World, install: &Install, setup: Setup) -> Result<Opened, ComposeFault> {
-    let conversations = Conversations::new(w.clone(), install.data_dir.join("conversations"), Arc::new(NoSwitch));
+    let switcher = Arc::new(Switcher::default());
+    let conversations = Conversations::new(w.clone(), install.data_dir.join("conversations"), switcher.clone());
     let catalog = standing::PiCatalog::new(w.clone(), install.data_dir.clone());
     let models = Models::open(w.clone(), install.data_dir.join("models.json"), setup, Arc::new(catalog));
     let models = Arc::new(models.await.map_err(ComposeFault::Models)?);
     let root = Root::parse(&install.worktrees).map_err(|error| ComposeFault::Worktrees(format!("{error:?}")))?;
-    Ok(Opened { conversations, models, root })
+    Ok(Opened { conversations, switcher, models, root })
 }
 
 /// The Home setting that holds every agent's ladder: the route each starts on, then the routes it
@@ -1535,7 +1539,8 @@ pub(crate) fn own_sign_ins(parts: &Parts) -> Setup {
 
 /// This install's conversations, and D11 following their turns: its records in the state document
 /// `state`, each session's launch folder in the install's data
-/// folder, and each spawn's worktree of the repository its scarf's setting names in `settings`.
+/// folder, and each spawn's worktree of the repository its scarf's setting names in `settings`;
+/// with the switcher D5 relaunches a program through, for the launcher to serve.
 pub(crate) fn records_on(
     w: &World,
     install: &Install,
@@ -1543,7 +1548,7 @@ pub(crate) fn records_on(
     parts: &Parts,
     state: Arc<Writer>,
     settings: &Arc<Settings>,
-) -> (Conversations, tend_sessions::Sessions) {
+) -> (Conversations, tend_sessions::Sessions, Arc<Switcher>) {
     if let Err(refusal) = standing::write_ladders(&opened.models, settings, &parts.garden, sessions::wearable(parts).into_keys().collect()) {
         tracing::warn!(why = refusal.why, "Home's {AGENTS} setting serves no agent; every start that names no program is refused until it is changed");
     }
@@ -1559,7 +1564,7 @@ pub(crate) fn records_on(
         never_idle: parts.home_tendy.iter().map(|home| home.scarf.clone()).collect(),
         repositories: Arc::new(move |scarf: &ScarfId, garden: &GardenId| repository(&settings, scarf, garden)),
     });
-    (opened.conversations, records)
+    (opened.conversations, records, opened.switcher)
 }
 
 /// The repository a session of `scarf` in `garden` works in: the one its `repository` setting
@@ -2576,10 +2581,11 @@ mod tests {
             let opened = opened(&w, &install, own_sign_ins(&parts)).await.unwrap();
             let state = Arc::new(state);
             let settings = Arc::new(Settings::new(state.clone(), &parts.toolsets, &parts.scarves).unwrap());
-            let (conversations, records) = records_on(&w, &install, opened, &parts, state.clone(), &settings);
+            let (conversations, records, switcher) = records_on(&w, &install, opened, &parts, state.clone(), &settings);
             let records = Arc::new(records);
             let machines = Arc::new(Machines::new(w.clone(), install.clone(), watch::channel(BTreeMap::new()).0));
             let sessions = Sessions::new(w.clone(), &install, &parts, conversations.clone(), records.clone(), empty_board(&w), machines.clone());
+            switcher.serve(&sessions);
             let links: tend_link::Links = watch::channel(BTreeMap::new()).1;
             let mail = Arc::new(Mail::new(records.clone(), conversations.clone(), links.clone(), state.clone(), w.clone()));
             let asks = Arc::new(Asks::new(records.clone(), conversations, links, mpsc::unbounded_channel().0, state.clone(), w.clone()));

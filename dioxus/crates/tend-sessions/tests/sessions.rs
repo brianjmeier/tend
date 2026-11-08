@@ -650,6 +650,21 @@ async fn a_turn_end_moves_a_session_back_home_once_its_rung_frees() {
     assert_eq!(bench.turns.switches(), vec![(id.clone(), second()), (id, first())]);
 }
 
+#[tokio::test]
+async fn a_session_the_person_started_below_its_ladders_first_rung_stays_there_at_its_turn_end() {
+    let bench = Bench::new().await;
+    let on_second =
+        SpawnSpec { by: Hand::Person, program: Some(second().program), credential: Some(second().credential), model: second().model, ..coder("Hi") };
+    let id = bench.spawn(on_second).await;
+
+    bench.turns.send(id.clone(), TurnEvent::Started);
+    bench.turns.send(id.clone(), TurnEvent::Ended);
+    settle().await;
+
+    assert_eq!(bench.view(&id).route, second());
+    assert_eq!(bench.turns.switches(), Vec::new(), "a turn end moved a session the person started where it was started");
+}
+
 // traces: D11 keep "the program a usage limit moved the conversation to is told it owns the work now (63280dbce1)"
 #[tokio::test]
 async fn the_program_a_limit_moves_the_conversation_to_is_told_it_owns_the_work_and_the_one_it_returns_to_that_it_moved_back() {
