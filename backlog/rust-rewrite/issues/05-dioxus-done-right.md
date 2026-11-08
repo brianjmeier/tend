@@ -105,7 +105,7 @@ reviews every slice against them.
 
 ### 2. Overlays and menus onto primitives, one per slice
 - [x] Tooltip → `tooltip` (through `portal`); `windows/tip.js` goes.
-      (97c924a552) `kit::tip::Tip` over `tooltip`. Every press or mark that had a tip from `tip.js` now
+      (a73daa5654) `kit::tip::Tip` over `tooltip`. Every press or mark that had a tip from `tip.js` now
       wears it, and `tip.js` and its injection in `shell.rs` are gone. `portal` is private (see
       Primitive gaps), so the tip escapes the strip's and the pane's clipping with CSS anchor
       positioning in `kit.css`. `Shows::WhenCut` measures in Rust.
