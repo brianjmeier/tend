@@ -104,7 +104,21 @@ reviews every slice against them.
       (efc529754d) `e2e/look.ts` takes the WebKit shots at 1280 and 390 px.
 
 ### 2. Overlays and menus onto primitives, one per slice
-- [ ] Tooltip → `tooltip` (through `portal`); `windows/tip.js` goes.
+- [x] Tooltip → `tooltip` (through `portal`); `windows/tip.js` goes.
+      (97c924a552) `kit::tip::Tip` over `tooltip`. Every press or mark that had a tip from `tip.js` now
+      wears it, and `tip.js` and its injection in `shell.rs` are gone. `portal` is private (see
+      Primitive gaps), so the tip escapes the strip's and the pane's clipping with CSS anchor
+      positioning in `kit.css`. `Shows::WhenCut` measures in Rust.
+      - `e2e/tip.e2e.ts` checks these. Hover and keyboard focus show the tip under its press after a
+        rest. Esc, a press, the pointer leaving and the focus moving on take it away. A tap, and the
+        focus a click gives, show none. A label that fits has no tip, and a cut one shows its words.
+        A face inside a press shows one tip, outside the press's box. A split pane's head keeps room
+        for its ✕. axe is clean over the bar.
+      - The New tab press moved out of the tablist, because axe refused a button among the tabs.
+      - A `summary` has no tip, because it must stay its `details`' first child. The grid's ⋯ becomes
+        a menu in the menus slice.
+      - `[data-float-face]` dropped `will-change: transform`, and the palette is centred without
+        `transform`, so a tip inside either is not held to its box.
 - [ ] ⌘K palette → `dialog` + `combobox`/`listbox`.
 - [ ] New garden → `dialog`; every other modal the same way.
 - [ ] Three-dots and header menus (`header.rs`, `grid.rs`, `goal.rs`) → `dropdown_menu`.
@@ -159,7 +173,36 @@ reviews every slice against them.
      a loose one risks another month of polish. -->
 
 ## Primitive gaps
-(Each with its smallest repro spec. None yet.)
+(Each with its smallest repro spec.)
+
+None of these is WebKit misbehaving; each is the pinned primitives' API at 9a75825.
+
+- **`portal` is private.** Only `toast` uses it (`lib.rs:40`, `mod portal;`), so `tooltip`,
+  `popover` and `hover_card` draw their content in place. An ancestor with `overflow` clips it, and
+  one with a `transform`, `will-change: transform` or `filter` holds a `position: fixed` content
+  inside its box. Smallest repro:
+  `div { style: "will-change: transform; width: 52px; overflow: hidden", Tooltip { TooltipTrigger { "x" } TooltipContent { style: "position: fixed", "a long tip" } } }`
+  The tip wraps to 52 px and is cut off. The kit gets out of the clipping with anchor positioning.
+  The fix belongs upstream: a public `portal`, or a `TooltipContent` that portals.
+- **`TooltipTrigger`'s `as` gives the press `tabindex="0"`, an `id`, and its own `onfocus` and
+  `onblur`.** Merged into a `DropdownMenuTrigger`, they replace the menu's id and the blur that closes
+  it. The kit drops those four and follows the focus with `focusin` and `focusout`. It also has to
+  ignore a tap, because the primitive opens on the emulated `mouseenter` that follows one.
+- **`Tooltip` wraps its trigger in a `div`.** Every `+`, `>` and ARIA owner around a tipped press
+  has to allow for that `div`: the crumbs, the tab strip, the pane's ✕, and the scarf row at 390 px.
+  The kit gives the `div` `display: contents`.
 
 ## For Brian
 (Questions go here; the work doesn't wait on them.)
+
+- **Tips on macOS before 26.** The tip is placed with CSS anchor positioning, which WebKit has had
+  only since Safari 26. The bundle says `LSMinimumSystemVersion` 13.0. On an older WebKit, tips do
+  not show; each press keeps its name. Should the minimum move to 26, or should tips get a second way
+  to be placed?
+- **Tips are a little slower and quieter than `tip.js` was.**
+  - `tip.js` showed the next tip at once if one had closed in the last 300 ms. Now every tip waits
+    450 ms.
+  - Esc closes a tip only while its press has the focus. A tip shown by hovering stays until the
+    pointer leaves. `tip.js` closed it on any key, and doing that again would take a listener on
+    `document`.
+  - Keep both as they are now?
