@@ -136,3 +136,23 @@ As first landed, the Safety gate allowed in code every check marked `MadeBy::Mon
 - A monitor kept before the hash was named has none, so its repeats are all judged as its owner's (safe, but a reviewer may hear each beat).
 - `only_reads` is the tool's own word; a tool that marks itself a read but changes something would ride its monitor's repeats unreviewed. Each tool's test is where that is held.
 
+
+## The first-line Fixer's push gate is a parser, not a wall (2026-11-08)
+`scarves/safety-gate/src/commits_only.rs` lives on the unlanded branch `wip-first-line` and waits for Brian's colour ruling. It refuses pushes and GitHub writes by reading each command. Two review rounds were taken:
+- it fails closed on lines it can't read;
+- git subcommands are an allowlist;
+- `fetch`, `-c` and assignments before a command are refused;
+- `rebase -i`/`--exec` are refused;
+- inline-only GraphQL;
+- no HTTP clients aimed at GitHub.
+
+**Logged, not fixed:**
+- `export` or `declare` setting `GIT_*` or `EDITOR` in an earlier link of the same line;
+- an assignment before `gh`;
+- `rebase -s`/`--strategy` naming an external program;
+- `commit` with no `-m`, `-F` or `--no-edit`, which opens an editor;
+- a hook that pushes;
+- a script file the session writes and then runs;
+- a garden on Yolo.
+
+**The real fix:** run first-line sessions with no push credential and no push URL, so a push fails whatever the command looks like. Brian's call.
