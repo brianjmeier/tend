@@ -3,7 +3,7 @@ import type { ConversationNamer } from "./conversation-naming";
 import { admissionOf, type WorkerAdmissionPolicy } from "./delegation-admission";
 import { messageOf, quietly } from "./errors";
 import { createFinishedPrArchive, type FinishedPrs } from "./finished-pr-archive";
-import type { ManagedCommandRunner } from "./managed-command";
+import { signalled, type ManagedCommandRunner } from "./managed-command";
 import type { PendingPrograms } from "./pending-programs";
 import { applyPendingPrograms, heldWorkersOf, idleWorkersOf, stationLeadOf, switchProgramInput, switchPrograms, type SwitchProgramInput, type Telling } from "./switch-program";
 import { createLaneNaming } from "./lane-naming";
@@ -24,6 +24,9 @@ import { createWorkerRetirement } from "./worker-retirement";
 import { slotFromDisplayName, type CleanupQueue, type RosterEntry, type WorkerRoster } from "./worker-roster";
 import type { ActionProps, ActionSection, StationProps, Tend } from "tend";
 import type { Seen, WorkerStation, WorkerTend } from "./worker-tend";
+
+/** A settle inside a pass ends its commands with the pass's signal; one outside a pass has none. */
+type Settling = WorkerStation & { readonly signal?: AbortSignal };
 import { noteRests } from "./worker-rest";
 import { createRestedWork } from "./rested-work";
 
@@ -182,7 +185,7 @@ export const createWorkerDelegation = ({
 
 	const reconcileOnce = async (
 		tend: WorkerTend,
-		ctx: WorkerStation,
+		ctx: Settling,
 	): Promise<WorkersProjection> => {
 		await workspacesFor(tend, ISOLATED_NAMESPACE).pruneSpares?.(1);
 		await workspacesFor(tend, SHARED_NAMESPACE).pruneSpares?.(0);
@@ -196,7 +199,7 @@ export const createWorkerDelegation = ({
 		resumeLaunches(tend, ctx, repairedAtStart);
 		const launchFailures = await mailLaunchFailures(tend, sessions, repairedAtStart, away);
 		const leavingFailures = await mailLeavingFailures(tend, sessions, repairedAtStart);
-		const restedWorkFailures = checksRestedWork ? await restedWork.pass(tend, runnerFor(tend), sessions, repairedAtStart) : [];
+		const restedWorkFailures = checksRestedWork ? await restedWork.pass(tend, ctx.signal === undefined ? runnerFor(tend) : signalled(runnerFor(tend), ctx.signal), sessions, repairedAtStart) : [];
 		const scans = await scanRests(tend, sessions, checksRestedWork ? await roster.entries() : repairedAtStart, away);
 		const retried = await retryProviderFailures(tend, sessions, scans);
 		const claimed = await claimRests(ctx, sessions, retried.scans, away);
@@ -218,7 +221,7 @@ export const createWorkerDelegation = ({
 	};
 
 	let reconcileQueue: Promise<void> = Promise.resolve();
-	const settle = (tend: WorkerTend, ctx: WorkerStation): Promise<WorkersProjection> => {
+	const settle = (tend: WorkerTend, ctx: Settling): Promise<WorkersProjection> => {
 		const operation = reconcileQueue.then(
 			() => reconcileOnce(tend, ctx),
 			() => reconcileOnce(tend, ctx),
@@ -271,7 +274,7 @@ export const createWorkerDelegation = ({
 			.catch((error: unknown) => { warn(`Archiving Workers whose PR finished failed: ${messageOf(error)}`); })
 			.finally(() => { archiving = null; });
 	};
-	const reconcile = async (tend: WorkerTend, ctx: WorkerStation): Promise<WorkersProjection> => {
+	const reconcile = async (tend: WorkerTend, ctx: Settling): Promise<WorkersProjection> => {
 		const projection = await settle(tend, ctx);
 		await noteRests(tend, roster, new Map(ctx.sessions.map((session) => [session.id, session])), await roster.entries(), now);
 		if (projection.summary.leaving > 0) retirement.startDraining(tend, ctx);

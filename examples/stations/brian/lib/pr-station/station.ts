@@ -466,7 +466,7 @@ export const createPrsStation = (side: PrSide, profile: WorkflowProfile, setting
 	const retireSessions = async (tend: PrsTend, ctx: Activation["ctx"], standing: Store): Promise<void> => {
 		const prs = standing.read().prs;
 		const finishedOf = (sessionId: string) => ({ isFinished: delegation.hasFinishedPr(sessionId), heads: delegation.finishedHeadsOf(sessionId) });
-		await retirement.pass(tend, ctx.sessions, { know: (entry, session) => knownOfPrWorker(prs, ranBy(standing, session.id), entry, finishedOf(session.id)), also: [] });
+		await retirement.pass(tend, ctx.sessions, { know: (entry, session) => knownOfPrWorker(prs, ranBy(standing, session.id), entry, finishedOf(session.id)), also: [], signal: ctx.signal });
 	};
 
 	const activationOf = (tend: Tend<PrsDraw, WorkerCard>, ctx: Activation["ctx"]): Activation => ({ tend: tend as PrsTend, ctx });

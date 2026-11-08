@@ -51,6 +51,11 @@ export const runChecked = async (
 	return result.stdout;
 };
 
+/** The runner with every command it runs also ended by `signal`. */
+export const signalled = (runner: ManagedCommandRunner, signal: AbortSignal): ManagedCommandRunner => ({
+	run: (argv, options = {}) => runner.run(argv, { ...options, signal: options.signal === undefined ? signal : AbortSignal.any([signal, options.signal]) }),
+});
+
 export const runJson = async (
 	runner: ManagedCommandRunner,
 	argv: readonly string[],

@@ -4,7 +4,7 @@ import { backoffAfter, type Backoff } from "./backoff";
 import { messageOf } from "./errors";
 import { createLeadPage, escaped } from "./lead-page";
 import { isLeadSession } from "./lead-ref";
-import type { ManagedCommandRunner } from "./managed-command";
+import { signalled, type ManagedCommandRunner } from "./managed-command";
 import type { RosterEntry } from "./roster-entry";
 import { engineFor } from "./rules-engine";
 import type { LifeSession } from "./session-life";
@@ -171,9 +171,9 @@ export const createSessionRetirement = <Handle extends RetiringTend>({ station, 
 
 	/** One pass over the sessions a station owns: its roster's, each known
 	 *  through `know`, and any others it holds as `also`. The lead's page follows. */
-	const pass = async <S extends RetiringSession>(tend: Handle, sessions: readonly S[], input: { readonly know: (entry: RosterEntry, session: S) => Known; readonly also: readonly Held[] }): Promise<{ archived: string[]; kept: Kept[] }> => {
+	const pass = async <S extends RetiringSession>(tend: Handle, sessions: readonly S[], input: { readonly know: (entry: RosterEntry, session: S) => Known; readonly also: readonly Held[]; readonly signal: AbortSignal }): Promise<{ archived: string[]; kept: Kept[] }> => {
 		const at = now();
-		const runner = commandsOf(tend);
+		const runner = signalled(commandsOf(tend), input.signal);
 		const held = [...input.also, ...heldOnRoster(sessions, await roster.entries(), input.know)];
 		const verdicts = await Promise.all(held.map(async (each) => ({ held: each, verdict: show(RETIREMENT, { held: each, now: at, hasWords: await hasWordsOf(tend, each.session) }).value })));
 		const due = verdicts.filter((each) => each.verdict === "retires" && !isBackingOff(each.held.session.id, at)).map((each) => each.held);

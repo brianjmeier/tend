@@ -537,6 +537,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-382 — A leased database's fake GCS advertises its own port, so resumable uploads stay on the lease's emulator](upkeep/issues/382-leased-fake-gcs-advertises-its-own-port.md) | bug | done |
 | [UPK-383 — A coordinator in any station archives the Workers it started, and only those](upkeep/issues/383-coordinators-anywhere-archive-their-own-workers.md) | bug | done |
 | [UPK-384 — Workers' rested-work mail tells a Worker to end its turn with its reason, not to "reply", so its answer stops being refused](upkeep/issues/384-rested-work-mail-says-end-your-turn-not-reply.md) | bug | done |
+| [UPK-385 — The Workers loop pass stops when it is told to, and says which step it was in when it ran long](upkeep/issues/385-workers-pass-stops-when-told-and-names-its-step.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { PassStopped, passSteps } from "./pass-step";
+import { namedSteps, PassStopped, passSteps } from "./pass-step";
 
 describe("passSteps", () => {
 	test("a step that ends passes its value through", async () => {
@@ -31,4 +31,36 @@ describe("passSteps", () => {
 		pass.abort();
 		await expect(passSteps(pass.signal)("drawing", Promise.resolve())).rejects.toThrow("waited on drawing");
 	});
+});
+
+test("named steps run in order and report nothing when the pass is not stopped", async () => {
+	const ran: string[] = [];
+	const told: string[] = [];
+	const { step, end } = namedSteps(new AbortController().signal, (name) => told.push(name));
+	for (const name of ["first", "second", "third"]) await step(name, async () => { ran.push(name); });
+	end();
+	expect(ran).toEqual(["first", "second", "third"]);
+	expect(told).toEqual([]);
+});
+
+test("an abort reports the step in progress, and no later step starts", async () => {
+	const stop = new AbortController();
+	const ran: string[] = [];
+	const told: string[] = [];
+	const { step, end } = namedSteps(stop.signal, (name) => told.push(name));
+	await step("reading", async () => { ran.push("reading"); stop.abort(); });
+	await expect(step("writing", async () => { ran.push("writing"); })).rejects.toBeInstanceOf(PassStopped);
+	end();
+	expect(ran).toEqual(["reading"]);
+	expect(told).toEqual(["reading"]);
+});
+
+test("an abort after the pass ended reports nothing", async () => {
+	const stop = new AbortController();
+	const told: string[] = [];
+	const { step, end } = namedSteps(stop.signal, (name) => told.push(name));
+	await step("reading", async () => {});
+	end();
+	stop.abort();
+	expect(told).toEqual([]);
 });

@@ -2731,3 +2731,57 @@ test("the view's Delete on a kept clone goes through the action that requires co
   await expect(f.invoke("delete", { workerId: "iso", confirmed: false })).rejects.toThrow("Confirm deleting the Worker's record and its clone")
   expect(await f.invoke("delete", { workerId: "iso", confirmed: true })).toEqual({ slot: "iso", sessionId: f.isolated.id })
 })
+
+const stalledRunner = () => {
+  const reads: { argv: readonly string[]; signal: AbortSignal | undefined }[] = []
+  let heard: () => void = () => {}
+  const read = new Promise<void>((resolve) => { heard = resolve })
+  const runner: ManagedCommandRunner = {
+    run: (argv, options) => {
+      if (argv.includes("status")) {
+        reads.push({ argv, signal: options?.signal })
+        heard()
+      }
+      return new Promise((_, reject) => {
+        const cancel = () => reject(new Error(`${argv[0]} was cancelled.`))
+        if (options?.signal?.aborted === true) cancel()
+        options?.signal?.addEventListener("abort", cancel, { once: true })
+      })
+    },
+  }
+  return { runner, reads, read }
+}
+const loopWorld = async (runner: ManagedCommandRunner) => {
+  const base = work()
+  const f = await fixture({ ...base, execution: { ...base.execution, commands: () => runner } })
+  const requests = requestTestKit({ stations: ["workers", "fixers"] })
+  Object.assign(f.tend, { requests: requests.handle("workers") })
+  const pass = (signal: AbortSignal) => f.station.loop!.run(f.tend, { machine: f.machine, id: "workers", title: "Workers", sessions: f.kit.props().map((session) => ({ ...session, machine: f.sessionMachine })), ...requests.props("workers"), fallback: null, signal })
+  return { f, pass }
+}
+
+test("an aborted Workers pass ends promptly though a resting Worker's checkout read never answers: the read sees the abort and the log names the step", async () => {
+  const stalled = stalledRunner()
+  const { f, pass } = await loopWorld(stalled.runner)
+  f.kit.rest(f.isolated.id)
+  const stop = new AbortController()
+  const lines = await logged(async () => {
+    const running = pass(stop.signal)
+    await stalled.read
+    stop.abort(new Error("the workers loop pass has run for 10 minutes"))
+    await running
+  })
+  expect(stalled.reads).toHaveLength(1)
+  expect(stalled.reads[0]!.argv).toContain(f.clone)
+  expect(stalled.reads[0]!.signal?.aborted).toBe(true)
+  expect(lines).toContain("[workers] the Workers pass was in reconciling Workers and reading resting Workers' checkouts when its signal was aborted.")
+})
+
+test("a Workers pass that is not aborted runs every step through to its board and logs no stop", async () => {
+  const answering: ManagedCommandRunner = { run: async () => ({ exitCode: 0, stdout: "", stderr: "" }) }
+  const { f, pass } = await loopWorld(answering)
+  f.kit.rest(f.isolated.id)
+  const lines = await logged(async () => { await pass(new AbortController().signal) })
+  expect(f.draws.length).toBeGreaterThan(0)
+  expect(lines.filter((line) => line.includes("the Workers pass was in"))).toEqual([])
+})

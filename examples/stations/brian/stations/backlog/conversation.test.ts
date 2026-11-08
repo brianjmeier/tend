@@ -13,7 +13,7 @@ const archivedOf = async (sessions: Parameters<typeof heldSpecConversations>[0],
   const tend = { sessions: { archive: async (id: string) => { archived.push(id) }, transcript: async () => ({ items: [] }) }, board: { read: async () => ({ boards: {} }), patch: async () => ({}) } }
   const runner = { run: async () => { throw new Error("A spec conversation has no clone to read.") } }
   const retirement = createSessionRetirement({ station: "backlog", now: () => NOW, warn: () => {}, roster: { entries: async () => [] }, commandsOf: () => runner, isLead: () => false })
-  await retirement.pass(tend as never, sessions, { know: () => ({ isSettled: false, about: "", heads: [] }), also: heldSpecConversations(sessions, isFinished) })
+  await retirement.pass(tend as never, sessions, { know: () => ({ isSettled: false, about: "", heads: [] }), also: heldSpecConversations(sessions, isFinished), signal: new AbortController().signal })
   return archived
 }
 

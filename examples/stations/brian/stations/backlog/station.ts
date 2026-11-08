@@ -597,7 +597,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
   const retirement = createSessionRetirement<BacklogTend>({ station: stationId, now, warn: logLine, roster, commandsOf: (tend) => profile.execution.commands(tend), isLead: (session) => lead.isLead(session) })
   const retireSessions = async (standing: Store, tend: BacklogTend, ctx: StationProps) => {
     const know = (entry: RosterEntry, session: { id: string }) => ({ isSettled: delegation.hasFinishedPr(session.id), about: workerAboutOf(entry), heads: delegation.finishedHeadsOf(session.id) })
-    await retirement.pass(tend, ctx.sessions, { know, also: heldSpecConversations(ctx.sessions, isFinishedTicket(standing)) })
+    await retirement.pass(tend, ctx.sessions, { know, also: heldSpecConversations(ctx.sessions, isFinishedTicket(standing)), signal: ctx.signal })
   }
 
   const specOwedSpecs = async (standing: Store) => {

@@ -49,6 +49,7 @@ import { managedDefaultBranch } from "./lib/managed-repositories";
 import { agentSessionOf, callerOf, handOf, originOf, type Caller } from "./lib/caller";
 import { opt } from "./lib/decode";
 import { quietly } from "./lib/errors";
+import { namedSteps, PassStopped } from "./lib/pass-step";
 
 import { recoverGitHubRequests } from "./lib/github-requests";
 import { createMonitorActions, type MonitorCaller } from "./monitors/monitor-actions";
@@ -730,7 +731,7 @@ export const createWorkersStation = (
 	const retireSessions = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: StationProps): Promise<void> => {
 		const records = await workflowStore.all();
 		const unstaged = ctx.sessions.filter((session) => records.every((record) => stageHolding(record, session.id) === null));
-		await retirement.pass(tend, unstaged, { know: (entry, session) => ({ isSettled: hasReclaimedClone(entry) || workerController.hasFinishedPr(session.id), about: workerAboutOf(entry), heads: workerController.finishedHeadsOf(session.id) }), also: [] });
+		await retirement.pass(tend, unstaged, { know: (entry, session) => ({ isSettled: hasReclaimedClone(entry) || workerController.hasFinishedPr(session.id), about: workerAboutOf(entry), heads: workerController.finishedHeadsOf(session.id) }), also: [], signal: ctx.signal });
 	};
 	const isLeadSession = (ctx: StationProps, sessionId: string): boolean => ctx.sessions.some((session) => session.id === sessionId && lead.isLead(session));
 	const projectionNow = async (ctx: StationProps): Promise<WorkersProjection> => standing ?? projectWorkers(await roster.entries(), ctx.sessions);
@@ -822,78 +823,91 @@ export const createWorkersStation = (
 		loop: {
 			every: `${MONITOR_EVERY_MS / 1_000}s`,
 			run: async (tend, ctx) => {
-				await quietly(recoverGitHubRequests(tend.requests, prsId));
-				for (const session of ctx.sessions) if (retargetedFromPrs(session.refs ?? []) !== null) await quietly(renameSession(tend.sessions, session.id, (identity) => ({ ...identity, refs: retargetedFromPrs(identity.refs) ?? identity.refs })));
-				const handoffs = await babysitting.advance({
-					pass: { tend, ctx },
-					sessions: ctx.sessions,
-					compact: (id) => tend.sessions.configure({ id, setting: "compact", value: null }),
-					move: (id) => tend.sessions.move(id, profile.state.stationId("fixers")),
-					revive: (id) => tend.sessions.revive(id, { then: "continue" }),
-					watch: async () => { throw new Error("Only Fixers can bind the watch."); },
-					legacy: legacyQueue(profile.state.stationId("fixers"), legacyRequestsRoot(environment)),
-				});
-				standingHandoffs = Object.fromEntries(handoffs);
-				await quietly(ogidoc.tick(tend));
-				await quietly(ogimap.tick(tend));
-				const carried = (await quietly(answerCarried({ tend, ctx }, legacyQueue(id, legacyRequestsRoot(environment)), [DELEGATE]))) ?? new Set<string>();
-				const uncarried = { ...ctx, requests: ctx.requests.filter((request) => !carried.has(request.id)) };
-				const unwanted = (await quietly(launchRequests(tend, uncarried))) ?? [];
-				await quietly(tellAllQueued(tend));
-				await quietly(answerCarryConflicts({ tend, ctx: uncarried }, { record: carryConflicts, workers: id, now: stamp,
-					launch: async (conflict, brief) => ({ slot: (await enqueue(tend, uncarried, {
-						role: "frontline", goal: brief, origin: { kind: "station", stationId: conflict.stationId, goal: brief.split("\n")[0] ?? brief },
-						workspace: { mode: "conversation" }, refs: [], requestId: conflict.requestId,
-					})).slot }) }));
-				for (const stray of unwanted) console.error(`[${id}] ${stray.id} was ${stray.refusal === null ? "dropped" : `refused ("${stray.refusal}")`} while its Worker was launched; the Worker stands in ${stray.slot} as Workers' own — archive it here if it should not run.`);
-				if (!hasMovedAsks) {
-					const moved = await quietly(moveOpenAsks({ record: asks, sessions: ctx.sessions, raise: (sessionId, request) => tend.sessions.ask(sessionId, request), station: id, title: "Workers", requestFor: async (ask) => { const staged = await replacements.find(ask.id); return staged === null || staged.message === undefined ? null : replacement.confirmFor(staged); } }));
-					hasMovedAsks = moved !== undefined;
+				const { step, end } = namedSteps(ctx.signal, (name) => console.error(`[${id}] the Workers pass was in ${name} when its signal was aborted.`));
+				try {
+					await step("recovering GitHub requests", () => quietly(recoverGitHubRequests(tend.requests, prsId)));
+					await step("retargeting sessions from PRs", async () => {
+						for (const session of ctx.sessions) if (retargetedFromPrs(session.refs ?? []) !== null) await quietly(renameSession(tend.sessions, session.id, (identity) => ({ ...identity, refs: retargetedFromPrs(identity.refs) ?? identity.refs })));
+					});
+					const handoffs = await step("advancing babysitting", () => babysitting.advance({
+						pass: { tend, ctx },
+						sessions: ctx.sessions,
+						compact: (id) => tend.sessions.configure({ id, setting: "compact", value: null }),
+						move: (id) => tend.sessions.move(id, profile.state.stationId("fixers")),
+						revive: (id) => tend.sessions.revive(id, { then: "continue" }),
+						watch: async () => { throw new Error("Only Fixers can bind the watch."); },
+						legacy: legacyQueue(profile.state.stationId("fixers"), legacyRequestsRoot(environment)),
+					}));
+					standingHandoffs = Object.fromEntries(handoffs);
+					await step("ticking Ogidoc", () => quietly(ogidoc.tick(tend)));
+					await step("ticking Ogimap", () => quietly(ogimap.tick(tend)));
+					const carried = (await step("answering carried requests", () => quietly(answerCarried({ tend, ctx }, legacyQueue(id, legacyRequestsRoot(environment)), [DELEGATE])))) ?? new Set<string>();
+					const uncarried = { ...ctx, requests: ctx.requests.filter((request) => !carried.has(request.id)) };
+					const unwanted = (await step("launching requested Workers", () => quietly(launchRequests(tend, uncarried)))) ?? [];
+					await step("telling queued Workers", () => quietly(tellAllQueued(tend)));
+					await step("answering carry conflicts", () => quietly(answerCarryConflicts({ tend, ctx: uncarried }, { record: carryConflicts, workers: id, now: stamp,
+						launch: async (conflict, brief) => ({ slot: (await enqueue(tend, uncarried, {
+							role: "frontline", goal: brief, origin: { kind: "station", stationId: conflict.stationId, goal: brief.split("\n")[0] ?? brief },
+							workspace: { mode: "conversation" }, refs: [], requestId: conflict.requestId,
+						})).slot }) })));
+					for (const stray of unwanted) console.error(`[${id}] ${stray.id} was ${stray.refusal === null ? "dropped" : `refused ("${stray.refusal}")`} while its Worker was launched; the Worker stands in ${stray.slot} as Workers' own — archive it here if it should not run.`);
+					if (!hasMovedAsks) {
+						const moved = await step("moving open asks", () => quietly(moveOpenAsks({ record: asks, sessions: ctx.sessions, raise: (sessionId, request) => tend.sessions.ask(sessionId, request), station: id, title: "Workers", requestFor: async (ask) => { const staged = await replacements.find(ask.id); return staged === null || staged.message === undefined ? null : replacement.confirmFor(staged); } })));
+						hasMovedAsks = moved !== undefined;
+					}
+					if (!hasHeardSpokenDrafts) {
+						hasHeardSpokenDrafts = true;
+						await step("locking spoken drafts", () => quietly(workerController.drafts.lockSpoken(tend, ctx)));
+					}
+					await step("reaping drafts", () => quietly(workerController.drafts.reap(tend, ctx)));
+					const repository = profile.repositories.default;
+					if (repository !== undefined) await step("warming a spare clone", () => quietly(workerController.warmSpare(tend, repository)));
+					const projection = await step("reconciling Workers and reading resting Workers' checkouts", () => workerController.reconcile(tend, ctx));
+					const leadId = (): string | null => ctx.sessions.find((session) => lead.isLead(session))?.id ?? null;
+					await step("drawing rested work", () => quietly(roster.entries().then((entries) => drawRestedWork(tend, leadId(), entries, ctx.sessions))));
+					await step("drawing batches", () => quietly(roster.entries().then((entries) => drawBatches(tend, leadId(), entries, ctx.sessions))));
+					await step("retiring sessions", () => quietly(retireSessions(tend, ctx)));
+					await step("passing revise requests", () => quietly(revising.pass({ tend, ctx }, {
+						station: id,
+						ownerOf: (pr) => workerOnPr(ctx.sessions, projection.workers, pr),
+						lead: async () => leadId() ?? (await lead.open(tend, ctx.sessions, leadClone(tend))).sessionId,
+						send: (sessionId, body, requestId) => tend.sessions.send({ id: sessionId, body, delivery: "steer", when: "now", tags: ["revise"], requestId: `revise-${requestId}` }).then(() => {}),
+						isComing: async (sessionId) => (await prsRoster.entries()).some((entry) => entry.sessionId === sessionId && entry.archived !== true),
+						standing: async (sessionId, since) => {
+							const worker = projection.workers.find((candidate) => candidate.sessionId === sessionId);
+							const held = ctx.sessions.find((session) => session.id === sessionId);
+							const isAsking = openAskFrom(openAsksOrNone(), sessionId) !== null || held?.conversation?.ask !== undefined || (held?.conversation !== undefined && held.conversation.asks.waiting > 0);
+							const done = worker?.done;
+							const isDone = done !== undefined && done.at >= since;
+							return { isRunning: worker?.state === "running", isAsking, hasDone: isDone, reply: isDone ? done.summary : "" };
+						},
+					})));
+					const index = await step("reading the ticket index", () => readIndex());
+					await step("stamping Workers", () => quietly(stampWorkers(tend, ctx.sessions, projection.workers, index)));
+					await step("settling workflows", () => quietly(workflows.settle(tend, ctx)));
+					if (profile.providers.pantry) {
+						await step("installing the Supabase shim", () => quietly(installSupabaseShim(shimDirectoryOf(environment))));
+						await step("ticking databases", () => quietly(databases.tick(tend, ctx)));
+					}
+					await step("refusing unread requests", () => quietly(refuseUnread({ tend, ctx: uncarried }, workersReads(profile), "Workers")));
+					await step("sweeping the shelf", () => quietly(shelf.sweep()));
+					await step("ticking the lead", () => quietly(lead.tick(tend, ctx.sessions)));
+					const ticked = await step("ticking monitors", () => quietly(monitorRunner.tick(tend, ctx.signal)));
+					standingMonitors = ticked ?? {};
+					if (ticked !== undefined) await step("keeping monitor boxes", () => monitorBoxes.keep(tend, ticked, ctx.sessions.map((session) => session.id)));
+					await step("passing lead monitors", () => quietly(lead.passMonitors(tend, ctx.sessions)));
+					standingSaved = await step("reading saved code", () => savedCodeFactsOf(ctx.sessions.map((session) => session.id), (session) => tend.code.heldList({ session })));
+					const databaseChips = profile.providers.pantry ? await step("reading database chips", () => databases.chips(ctx)) : [];
+					await step("wearing chips", () => wearChips(tend, ctx, projection, { monitors: standingMonitors, saved: standingSaved }, new Map([...databaseChips, ...handoffs])));
+					await step("publishing the board", () => publishWith(tend, ctx, projection, index));
+					await step("passing lead watches", () => lead.passWatches(tend, ctx.sessions));
+					await step("passing lead talk-back", () => quietly(lead.passTalkBack(tend, ctx.sessions)));
+				} catch (error) {
+					if (error instanceof PassStopped) return;
+					throw error;
+				} finally {
+					end();
 				}
-				if (!hasHeardSpokenDrafts) {
-					hasHeardSpokenDrafts = true;
-					await quietly(workerController.drafts.lockSpoken(tend, ctx));
-				}
-				await quietly(workerController.drafts.reap(tend, ctx));
-				if (profile.repositories.default !== undefined) await quietly(workerController.warmSpare(tend, profile.repositories.default));
-				const projection = await workerController.reconcile(tend, ctx);
-				await quietly(roster.entries().then((entries) => drawRestedWork(tend, ctx.sessions.find((session) => lead.isLead(session))?.id ?? null, entries, ctx.sessions)));
-				await quietly(roster.entries().then((entries) => drawBatches(tend, ctx.sessions.find((session) => lead.isLead(session))?.id ?? null, entries, ctx.sessions)));
-				await quietly(retireSessions(tend, ctx));
-				await quietly(revising.pass({ tend, ctx }, {
-					station: id,
-					ownerOf: (pr) => workerOnPr(ctx.sessions, projection.workers, pr),
-					lead: async () => ctx.sessions.find((session) => lead.isLead(session))?.id ?? (await lead.open(tend, ctx.sessions, leadClone(tend))).sessionId,
-					send: (sessionId, body, requestId) => tend.sessions.send({ id: sessionId, body, delivery: "steer", when: "now", tags: ["revise"], requestId: `revise-${requestId}` }).then(() => {}),
-					isComing: async (sessionId) => (await prsRoster.entries()).some((entry) => entry.sessionId === sessionId && entry.archived !== true),
-					standing: async (sessionId, since) => {
-						const worker = projection.workers.find((candidate) => candidate.sessionId === sessionId);
-						const held = ctx.sessions.find((session) => session.id === sessionId);
-						const isAsking = openAskFrom(openAsksOrNone(), sessionId) !== null || held?.conversation?.ask !== undefined || (held?.conversation !== undefined && held.conversation.asks.waiting > 0);
-						const done = worker?.done;
-						const isDone = done !== undefined && done.at >= since;
-						return { isRunning: worker?.state === "running", isAsking, hasDone: isDone, reply: isDone ? done.summary : "" };
-					},
-				}));
-				const index = await readIndex();
-				await quietly(stampWorkers(tend, ctx.sessions, projection.workers, index));
-				await quietly(workflows.settle(tend, ctx));
-				if (profile.providers.pantry) {
-					await quietly(installSupabaseShim(shimDirectoryOf(environment)));
-					await quietly(databases.tick(tend, ctx));
-				}
-				await quietly(refuseUnread({ tend, ctx: uncarried }, workersReads(profile), "Workers"));
-				await quietly(shelf.sweep());
-				await quietly(lead.tick(tend, ctx.sessions));
-				const ticked = await quietly(monitorRunner.tick(tend, ctx.signal));
-				standingMonitors = ticked ?? {};
-				if (ticked !== undefined) await monitorBoxes.keep(tend, ticked, ctx.sessions.map((session) => session.id));
-				await quietly(lead.passMonitors(tend, ctx.sessions));
-				standingSaved = await savedCodeFactsOf(ctx.sessions.map((session) => session.id), (session) => tend.code.heldList({ session }));
-				await wearChips(tend, ctx, projection, { monitors: standingMonitors, saved: standingSaved }, new Map([...(profile.providers.pantry ? await databases.chips(ctx) : []), ...handoffs]));
-				await publishWith(tend, ctx, projection, index);
-				await lead.passWatches(tend, ctx.sessions);
-				await quietly(lead.passTalkBack(tend, ctx.sessions));
 			},
 		},
 		prompted: {
