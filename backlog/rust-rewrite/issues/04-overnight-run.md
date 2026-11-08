@@ -118,7 +118,9 @@ by step and don't deviate". Decisions: `README.md` (The story, Gardens all the w
   - (b) Its own scarf, worn grey for now.
   - (c) A mode of the Fixer. It would then share the Fixer's model ladder, so it can't run on a cheaper model.
 
-  It is built and green locally and waits for this ruling. The second pass is built on top of it.
+  It is built locally and waits for this ruling. The work is on branch `wip-first-line` in worktree `.claude/worktrees/agent-a4d5b5f73e76f79f6` (ce6f33acb4, deceada047, 42b87968f3); don't remove that worktree. To land it, scarves and tools go in one push and the catalog in another, after the full gates.
+  - **The second pass is not built.** It needs a core push of exactly the filed commit by the Lander, which has no worktree: changes to `Push`, `Repo::push`, the git adapter and the runtime host.
+  - **It would wear `first-line`'s cheap ladder** unless it gets its own scarf (a 9th colour).
 - **Open (9l, Sync copies the build): where does Home take the far machine's build from?** Home runs a macOS build; the devbox needs a Linux one of the same version (`cargo xtask linux` makes one, no release carries one, nothing stages it). Lean: the release ships the Linux `tend-daemon` and `tend-helper` beside the app, and Sync uploads them over the link into the far machine's `builds/<version>/` before it switches.
 (Questions go here; the run doesn't wait on them.)
 - **Lean taken (9i (j)): the install file.** A release runs on `~/Library/Application Support/dev.tend/install.json`, outside `~/.config/tend`, holding only `repo`, `folder` and `machine`; Settings › This Mac shows and changes them, applied on the next launch. Read as leans, correct me: the data folder moves data, socket and worktrees but not the launchd label or the phone port; the machine is the id this daemon runs as, as TS's `--machine-id` was, not a machine the app connects to; the repository is kept and shown but nothing reads it yet (no Rust build or Sync takes its checkout from it).
