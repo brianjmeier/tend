@@ -18,8 +18,15 @@ export const storageProjectOf = (instance: string): string => `pantry-${instance
 export const storagePortOf = (block: number): number => portBase(block) + STORAGE_PORT_OFFSET;
 export const storageUrlOf = (port: number): string => `http://127.0.0.1:${port}`;
 
+const advertisedOf = (companion: StorageCompanion, hostPort: number): string => {
+	if (companion.advertise === undefined) return "";
+	const host = `127.0.0.1:${hostPort}`;
+	const command = companion.advertise.command.map((part) => part.replaceAll("{url}", storageUrlOf(hostPort)).replaceAll("{host}", host));
+	return `  ${JSON.stringify(companion.advertise.service)}:\n    command: !override ${JSON.stringify(command)}\n`;
+};
+
 export const storageOverrideOf = (companion: StorageCompanion, hostPort: number): string =>
-	`services:\n  ${JSON.stringify(companion.service)}:\n    ports: !override\n      - "127.0.0.1:${hostPort}:${companion.port}"\n`;
+	`services:\n  ${JSON.stringify(companion.service)}:\n    ports: !override\n      - "127.0.0.1:${hostPort}:${companion.port}"\n${advertisedOf(companion, hostPort)}`;
 
 export const storageProjectsOf = (listed: string): Set<string> => new Set(linesOf(listed).map((line) => line.trim()).filter((project) => STORAGE_PROJECT.test(project)));
 

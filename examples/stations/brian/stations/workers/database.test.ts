@@ -307,7 +307,7 @@ describe("asking for a database", () => {
 			await kit.handle("pantry").settle({ id: lease!.id, refusal: "Pantry runs its 15 databases." });
 		});
 		await expect(s.databases.ask(s.tend, "worker-a", "worker-a name", "isolated", "full")).rejects.toThrow("Pantry runs its 15 databases.");
-		expect(seen[0]).toMatchObject({ id: leaseRequestId("isolated", "worker-a"), to: "pantry", kind: "lease", input: { kind: "supabase", source: join(s.clone, "supabase"), mode: "isolated", holder: { station: "workers", sessionId: "worker-a" }, storage: { compose: join(s.clone, "docker-compose.fake-gcs.yml"), service: "fake-gcs", port: 4443 } } });
+		expect(seen[0]).toMatchObject({ id: leaseRequestId("isolated", "worker-a"), to: "pantry", kind: "lease", input: { kind: "supabase", source: join(s.clone, "supabase"), mode: "isolated", holder: { station: "workers", sessionId: "worker-a" }, storage: { compose: join(s.clone, "docker-compose.fake-gcs.yml"), service: "fake-gcs", port: 4443, advertise: { service: "fake-gcs-backend" } } } });
 	});
 
 	test("a caller with no checkout, or a repository with no adapter, is refused before anything is asked", async () => {

@@ -35,3 +35,14 @@ test("a connect stored before needs existed reads as full, since that is what it
 	expect(storedConnectOf({ needs: "db", dbUrl: DB_URL })).toEqual({ needs: "db", dbUrl: DB_URL });
 	expect(storedConnectOf({ dbUrl: DB_URL })).toBeNull();
 });
+
+test("a storage companion may say how its emulator advertises itself, as a service other than its own and a command of text", () => {
+	const ask = { kind: "supabase", source: "/clones/a/supabase", mode: "isolated", needs: "auth", holder: HOLDER };
+	const companion = { compose: "/clones/a/docker-compose.fake-gcs.yml", service: "fake-gcs", port: 4443 };
+	const advertise = { service: "fake-gcs-backend", command: ["-external-url", "{url}", "-public-host", "{host}"] };
+	expect(leaseAskOf({ ...ask, storage: { ...companion, advertise } }).storage).toEqual({ ...companion, advertise });
+	expect(leaseAskOf({ ...ask, storage: companion }).storage).toEqual(companion);
+	expect(() => leaseAskOf({ ...ask, storage: { ...companion, advertise: { service: "fake-gcs", command: ["-x"] } } })).toThrow("advertise");
+	expect(() => leaseAskOf({ ...ask, storage: { ...companion, advertise: { service: "fake-gcs-backend", command: [4444] } } })).toThrow("advertise");
+	expect(() => leaseAskOf({ ...ask, storage: { ...companion, advertise: { service: "fake-gcs-backend", command: [] } } })).toThrow("advertise");
+});

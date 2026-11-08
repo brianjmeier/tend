@@ -20,7 +20,8 @@ export const MAIN_SLOT = "main";
 export const MAX_SLOTS = 3;
 export const isSlot = (value: unknown): value is string => typeof value === "string" && /^[a-z0-9-]{1,24}$/.test(value);
 
-export type StorageCompanion = { compose: string; service: string; port: number };
+export type StorageAdvertise = { service: string; command: string[] };
+export type StorageCompanion = { compose: string; service: string; port: number; advertise?: StorageAdvertise };
 
 export type LeaseAsk = { kind: "supabase"; source: string; mode: LeaseMode; needs: Need; slot: string; fresh: boolean; holder: Holder; storage: StorageCompanion | null };
 
@@ -84,15 +85,18 @@ export const apiOf = (connect: DatabaseConnect): string | null => (connect.needs
 const isConfigured = (value: unknown): value is Configured =>
 	isRecord(value) && isWord(value.file) && Array.isArray(value.keys) && value.keys.every(isWord);
 
+const isAdvertise = (value: unknown): value is StorageAdvertise =>
+	isRecord(value) && isWord(value.service) && Array.isArray(value.command) && value.command.length > 0 && value.command.every((part) => typeof part === "string");
+
 export const isCompanion = (value: unknown): value is StorageCompanion =>
-	isRecord(value) && isWord(value.compose) && value.compose.startsWith("/") && isWord(value.service) && Number.isSafeInteger(value.port) && Number(value.port) > 0 && Number(value.port) < 65_536;
+	isRecord(value) && isWord(value.compose) && value.compose.startsWith("/") && isWord(value.service) && Number.isSafeInteger(value.port) && Number(value.port) > 0 && Number(value.port) < 65_536 && (value.advertise === undefined || (isAdvertise(value.advertise) && value.advertise.service !== value.service));
 
 export const leaseAskOf = (value: unknown): LeaseAsk => {
 	const slot = isRecord(value) && value.slot !== undefined ? value.slot : MAIN_SLOT;
 	const fresh = isRecord(value) && value.fresh !== undefined ? value.fresh : false;
 	const storage = isRecord(value) && value.storage !== undefined ? value.storage : null;
 	if (!isRecord(value) || value.kind !== "supabase" || !isWord(value.source) || !value.source.startsWith("/") || !isMode(value.mode) || !isNeed(value.needs) || !isSlot(slot) || typeof fresh !== "boolean" || !isHolder(value.holder) || !(storage === null || isCompanion(storage))) {
-		throw new Error("Pantry reads a lease as { kind: \"supabase\", source: <absolute path>, mode: shared|isolated, needs: db|auth|full, slot?: a-z0-9-, fresh?: boolean, holder, storage?: { compose: <absolute path>, service, port } }.");
+		throw new Error("Pantry reads a lease as { kind: \"supabase\", source: <absolute path>, mode: shared|isolated, needs: db|auth|full, slot?: a-z0-9-, fresh?: boolean, holder, storage?: { compose: <absolute path>, service, port, advertise?: { service, command: [{url}|{host}|text] } } }.");
 	}
 	return { kind: "supabase", source: value.source, mode: value.mode, needs: value.needs, slot, fresh, holder: holderFrom(value.holder), storage };
 };

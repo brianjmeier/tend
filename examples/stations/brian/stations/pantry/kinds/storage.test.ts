@@ -3,6 +3,7 @@ import { lstat, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { monorepo } from "../../../lib/database-adapters/monorepo";
 import { createStorageDriver, storageOverrideOf, storagePortOf, storageProjectOf, storageProjectsOf } from "./storage";
 
 const directories: string[] = [];
@@ -15,6 +16,22 @@ describe("a lease's storage under compose", () => {
 		expect(storageOverrideOf({ compose: "/clones/a/docker-compose.fake-gcs.yml", service: "fake-gcs", port: 4443 }, storagePortOf(3))).toBe(
 			"services:\n  \"fake-gcs\":\n    ports: !override\n      - \"127.0.0.1:55399:4443\"\n",
 		);
+	});
+
+	test("a companion that says how its emulator advertises itself has that service name the lease's own port", () => {
+		const override = storageOverrideOf({ compose: "/clones/a/docker-compose.fake-gcs.yml", service: "fake-gcs", port: 4443, advertise: { service: "fake-gcs-backend", command: ["-port", "4444", "-external-url", "{url}", "-public-host", "{host}"] } }, 54_399);
+		expect(override).toBe(
+			"services:\n  \"fake-gcs\":\n    ports: !override\n      - \"127.0.0.1:54399:4443\"\n  \"fake-gcs-backend\":\n    command: !override [\"-port\",\"4444\",\"-external-url\",\"http://127.0.0.1:54399\",\"-public-host\",\"127.0.0.1:54399\"]\n",
+		);
+	});
+
+	test("the monorepo's companion advertises the lease's port, never the shared 4443", () => {
+		const { compose, service, port, advertise } = monorepo.storage!;
+		const override = storageOverrideOf({ compose: `/clones/a/${compose}`, service, port, advertise }, 54_399);
+		expect(override).toContain("\"-external-url\",\"http://127.0.0.1:54399\"");
+		expect(override).toContain("\"-public-host\",\"127.0.0.1:54399\"");
+		expect(override).toContain("\"127.0.0.1:54399:4443\"");
+		expect(override).not.toContain("127.0.0.1:4443");
 	});
 
 	test("a link a clone left where the override goes is replaced, and what it pointed at is never written", async () => {

@@ -20,7 +20,13 @@ export const monorepo: DatabaseAdapter<Key> = {
 	repository: "monorepo",
 	file: ".env",
 	keys: [...DATABASE_KEYS, ...API_KEYS, STORAGE_KEY],
-	storage: { compose: "docker-compose.fake-gcs.yml", service: "fake-gcs", port: 4443, key: STORAGE_KEY },
+	storage: {
+		compose: "docker-compose.fake-gcs.yml",
+		service: "fake-gcs",
+		port: 4443,
+		key: STORAGE_KEY,
+		advertise: { service: "fake-gcs-backend", command: ["-scheme", "http", "-host", "0.0.0.0", "-port", "4444", "-backend", "memory", "-external-url", "{url}", "-public-host", "{host}"] },
+	},
 	seed: { command: ["bun", "run", "db:seed"], needs: "auth", timeoutMs: 10 * 60_000 },
 	values: (connect) => {
 		const database: [Key, string][] = [
