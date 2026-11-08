@@ -73,8 +73,10 @@ pub fn FramedWindow(id: WindowId, full_screen: bool, on_title_press: Option<Even
     let mut layout = use_context::<Signal<Layout>>();
     let data = use_context::<Signal<Data>>();
     let mut dragging = use_hook(|| try_consume_context::<Signal<Option<Piece>>>().unwrap_or_else(|| provide_context(Signal::new(None))));
-    let palette = use_signal(|| false);
+    let mut palette = use_signal(|| false);
     let mut frame = use_signal(|| None::<Rc<MountedData>>);
+    let mut jump = use_signal(|| None::<Rc<MountedData>>);
+    let mut entered = use_signal(|| false);
     let mut seen = use_signal(Seen::new);
     use_effect(move || {
         let layout = layout.read();
@@ -238,7 +240,24 @@ pub fn FramedWindow(id: WindowId, full_screen: bool, on_title_press: Option<Even
                     r#type: "button",
                     "data-jump": "",
                     aria_label: "Jump to a garden, agent or PR",
-                    onclick: move |_| act(Command::Palette),
+                    onmounted: move |event| jump.set(Some(event.data())),
+                    onclick: move |_| async move {
+                        if let Some(jump) = jump.peek().clone() {
+                            let _ = jump.set_focus(true).await;
+                        }
+                        palette.set(true);
+                    },
+                    onkeydown: move |event: KeyboardEvent| {
+                        if event.key() == Key::Enter {
+                            event.prevent_default();
+                            entered.set(true);
+                        }
+                    },
+                    onkeyup: move |event: KeyboardEvent| {
+                        if event.key() == Key::Enter && entered.replace(false) {
+                            palette.set(true);
+                        }
+                    },
                     Glyph { path: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14ZM20 20l-4-4" }
                     span { "Jump to a garden, agent or PR" }
                     kbd { "⌘K" }
@@ -478,6 +497,7 @@ fn Pane(
     let mut dragging = use_context::<Signal<Option<Piece>>>();
     let mut palette = palette;
     let mut over = use_signal(|| false);
+    let found = use_memo(move || index(&data.read()));
     let mut own = use_context_provider(|| Signal::new(path.clone()));
     crate::presence::use_looking(own);
     use_effect(use_reactive!(|path| {
@@ -561,8 +581,13 @@ fn Pane(
             if over() && dragging().is_some() {
                 div { "data-drop": "" }
             }
-            if focused && palette() {
-                Palette { index: index(&data.read()), on_close: move |()| palette.set(false), on_command: move |command| run(layout, data, window, palette, command) }
+            if focused {
+                Palette {
+                    open: palette(),
+                    index: found(),
+                    on_close: move |()| palette.set(false),
+                    on_command: move |command| run(layout, data, window, palette, command),
+                }
             }
         }
     }

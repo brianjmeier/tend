@@ -8,7 +8,7 @@ mod common;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use common::{El, render_in};
+use common::{El, render_settled_in};
 use dioxus::prelude::*;
 use futures::executor::block_on;
 use tend_app::catalog::comments::outbox::{Draft, Kept, Letter, Outbox, letters, send};
@@ -249,12 +249,12 @@ fn each_kind_has_a_word_of_its_own_so_a_saved_filter_reads_back_as_saved() {
 }
 
 fn opened(index: PaletteIndex) -> Element {
-    rsx! { Palette { index, on_close: |()| {}, on_command: |_| {} } }
+    rsx! { Palette { open: true, index, on_close: |()| {}, on_command: |_| {} } }
 }
 
 fn palette_on(path: BoardPath, saved: SavedFilters) -> El {
     let data = Data::fixture();
-    render_in(opened, index(&data), data, path, move |dom| {
+    render_settled_in(opened, index(&data), data, path, move |dom| {
         let saved = dom.in_scope(ScopeId::ROOT, || Signal::new(saved));
         dom.provide_root_context(saved);
         dom.provide_root_context(PalettePorts { filters: Rc::new(Boards), reports: Rc::new(Boards) });

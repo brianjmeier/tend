@@ -7,12 +7,14 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use dioxus::prelude::*;
+use dioxus_primitives::combobox::{Combobox, ComboboxEmpty, ComboboxInput, ComboboxList, ComboboxOption};
 use tend_view::{Asker, BoardPath, Data, SessionId, Subject, View, resolve};
 use tend_wire::next::{Card, GardenId, List, Press, Row, ScarfId, Stack, TendyState};
 
 use crate::catalog::conversation::composer::Call;
 use crate::catalog::garden_card::Tile;
 use crate::catalog::press::{Actions, Pressing, run};
+use crate::kit::modal::Modal;
 use crate::kit::tip::{Shows, Tip};
 
 const SHEET: &str = include_str!("palette.css");
@@ -371,12 +373,24 @@ pub struct PalettePorts {
     pub reports: Rc<dyn Reports>,
 }
 
-/// ⌘K over `index`, starting from the open board's saved filter. Enter (or a press) does the result
-/// highlighted; Esc and choosing close it. Reads the open board from `Signal<BoardPath>`, the saved
+/// ⌘K over `index` while `open`, a dialog that holds the focus and gives it back to what had it when
+/// Esc, a click outside or a choice closes it.
+#[component]
+pub fn Palette(open: bool, index: PaletteIndex, on_close: EventHandler<()>, on_command: EventHandler<Command>) -> Element {
+    rsx! {
+        style { {SHEET} }
+        Modal { open, label: "Search", look: "palette", on_close,
+            Search { index, on_close, on_command }
+        }
+    }
+}
+
+/// The search, starting from the open board's saved filter. Enter (or a press) does the result
+/// highlighted, the first when none is. Reads the open board from `Signal<BoardPath>`, the saved
 /// filters from `Signal<SavedFilters>` and the daemon's calls from `PalettePorts`, the last two given
 /// by the root.
 #[component]
-pub fn Palette(index: PaletteIndex, on_close: EventHandler<()>, on_command: EventHandler<Command>) -> Element {
+fn Search(index: PaletteIndex, on_close: EventHandler<()>, on_command: EventHandler<Command>) -> Element {
     let mut path = use_context::<Signal<BoardPath>>();
     // shortcut: as the asks region, a palette without the root's saved filters or ports starts empty
     // and offers no save or report.
@@ -402,13 +416,11 @@ pub fn Palette(index: PaletteIndex, on_close: EventHandler<()>, on_command: Even
             }
         }
     });
-    let mut highlighted = use_signal(|| 0_usize);
     let mut refused = use_signal(|| None::<String>);
+    let mut picked = use_signal(|| false);
+    let unpicked = use_signal(|| None::<Entry>);
 
     let results: Vec<Entry> = index.search(&filter.read()).into_iter().cloned().collect();
-    let at = highlighted().min(results.len().saturating_sub(1));
-    let count = results.len();
-    let keyed = results.clone();
     let mut settled = move |now| match now {
         Pressing::Ready => on_close.call(()),
         Pressing::Refused(why) => refused.set(Some(why)),
@@ -465,38 +477,39 @@ pub fn Palette(index: PaletteIndex, on_close: EventHandler<()>, on_command: Even
         }
     };
 
+    let first = results.first().cloned();
+    let chosen = use_callback({
+        let choose = choose.clone();
+        move |entry: Option<Entry>| {
+            picked.set(true);
+            if let Some(entry) = entry {
+                choose.clone()(entry);
+            }
+        }
+    });
+
     rsx! {
-        style { {SHEET} }
-        div { role: "dialog", aria_modal: "true", aria_label: "Search", "data-palette": "",
-            onkeydown: {
-                let (results, choose) = (keyed, choose.clone());
-                move |event: KeyboardEvent| match event.key() {
-                    Key::Escape => {
-                        event.stop_propagation();
-                        on_close.call(());
-                    }
-                    Key::ArrowDown => highlighted.set((at + 1).min(count.saturating_sub(1))),
-                    Key::ArrowUp => highlighted.set(at.saturating_sub(1)),
-                    Key::Enter => {
-                        if let Some(entry) = results.get(at).cloned() {
+        Combobox::<Entry> {
+            "data-search": "",
+            open: Some(true),
+            value: Some(unpicked.into()),
+            query: Some(filter.read().words.clone()),
+            on_query_change: move |words: String| {
+                picked.set(false);
+                filter.write().words = words;
+            },
+            filter: |_: (String, String)| true,
+            on_value_change: chosen,
+            div {
+                onkeyup: {
+                    let choose = choose.clone();
+                    move |event: KeyboardEvent| {
+                        if event.key() == Key::Enter && !picked.replace(false) && let Some(entry) = first.clone() {
                             choose.clone()(entry);
                         }
                     }
-                    _ => {}
-                }
-            },
-            input {
-                role: "combobox",
-                aria_expanded: "true",
-                aria_controls: "palette-results",
-                aria_activedescendant: if count > 0 { "palette-{at}" } else { "" },
-                aria_label: "Search gardens, agents, code Tendies, asks, actions and verbs",
-                autofocus: true,
-                value: "{filter.read().words}",
-                oninput: move |event| {
-                    filter.write().words = event.value();
-                    highlighted.set(0);
                 },
+                ComboboxInput { aria_label: "Search gardens, agents, code Tendies, asks, actions and verbs" }
             }
             div { "data-kinds": "", role: "group", aria_label: "Kinds",
                 for kind in Kind::ALL {
@@ -523,21 +536,15 @@ pub fn Palette(index: PaletteIndex, on_close: EventHandler<()>, on_command: Even
             if let Some(why) = refused() {
                 p { role: "alert", "{why}" }
             }
-            ul { id: "palette-results", role: "listbox", aria_label: "Results",
-                if results.is_empty() {
-                    li { "data-no-results": "", "Nothing matches" }
-                }
+            ComboboxList { aria_label: "Results",
+                ComboboxEmpty { "data-no-results": "", "Nothing matches" }
                 for (n, entry) in results.into_iter().enumerate() {
-                    li {
-                        key: "{n}",
-                        id: "palette-{n}",
-                        role: "option",
-                        aria_selected: n == at,
+                    ComboboxOption::<Entry> {
+                        key: "{entry.kind.word()} {entry.label} {entry.detail} {entry.does:?}",
+                        index: n,
+                        value: entry.clone(),
+                        text_value: entry.label.clone(),
                         "data-result": entry.kind.word(),
-                        onclick: {
-                            let (choose, entry) = (choose.clone(), entry.clone());
-                            move |_| choose.clone()(entry.clone())
-                        },
                         if entry.does == Does::Report && !filter.read().words.trim().is_empty() {
                             span { "data-label": "", "{entry.label}: “{filter.read().words.trim()}”" }
                         } else {

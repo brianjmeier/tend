@@ -36,7 +36,7 @@ fn only_these_are_cut_short_each_with_its_whole_text_in_a_tip_or_a_fixed_word() 
             "[data-crumb][aria-current=\"page\"]",
             "[data-jump] > span",
             "[data-menu-words]",
-            "[data-palette] [data-detail]",
+            "[data-modal=\"palette\"] [data-detail]",
             "[data-region-head] h3",
             "[data-row-menu] [data-btn]",
             "[data-stashed] > span",

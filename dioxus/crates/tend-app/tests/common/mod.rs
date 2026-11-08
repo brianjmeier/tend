@@ -62,6 +62,27 @@ pub fn render_with<P: Clone + 'static>(component: fn(P) -> Element, props: P, da
 /// `render_with`, the root also given whatever contexts `provide` adds or replaces. The wall clock
 /// is a `FakeWorld`'s unless `provide` gives another.
 pub fn render_in<P: Clone + 'static>(component: fn(P) -> Element, props: P, data: Data, path: BoardPath, provide: impl FnOnce(&VirtualDom)) -> El {
+    page_of(&mounted_in(component, props, data, path, provide))
+}
+
+/// `render_in` once the page stops changing: a primitive (a dialog, a combobox) draws its content
+/// over the renders after its effects run.
+pub fn render_settled_in<P: Clone + 'static>(component: fn(P) -> Element, props: P, data: Data, path: BoardPath, provide: impl FnOnce(&VirtualDom)) -> El {
+    let mut dom = mounted_in(component, props, data, path, provide);
+    settle(&mut dom);
+    page_of(&dom)
+}
+
+fn settle(dom: &mut VirtualDom) {
+    for _ in 0..64 {
+        if dom.render_immediate_to_vec().edits.is_empty() {
+            return;
+        }
+    }
+    panic!("the page was still changing after 64 renders: an effect writes what it reads");
+}
+
+fn mounted_in<P: Clone + 'static>(component: fn(P) -> Element, props: P, data: Data, path: BoardPath, provide: impl FnOnce(&VirtualDom)) -> VirtualDom {
     let mut dom = VirtualDom::new_with_props(component, props);
     let world = FakeWorld::new().world;
     dom.provide_root_context(world.clock);
@@ -73,7 +94,7 @@ pub fn render_in<P: Clone + 'static>(component: fn(P) -> Element, props: P, data
     dom.provide_root_context(data);
     dom.provide_root_context(path);
     dom.rebuild_in_place();
-    page_of(&dom)
+    dom
 }
 
 /// `component` as a browser launches it: under no context but the ones it provides itself.
@@ -83,11 +104,11 @@ pub fn render_bare(component: fn() -> Element) -> El {
     page_of(&dom)
 }
 
-/// `component` once what its first render threw has drawn: an error boundary draws on the next.
+/// `component` once the page stops changing: what its first render threw draws on the next.
 pub fn render_settled(component: fn() -> Element) -> El {
     let mut dom = VirtualDom::new(component);
     dom.rebuild_in_place();
-    dom.render_immediate(&mut dioxus::dioxus_core::NoOpMutations);
+    settle(&mut dom);
     page_of(&dom)
 }
 

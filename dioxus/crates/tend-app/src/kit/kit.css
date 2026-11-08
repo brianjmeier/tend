@@ -61,3 +61,13 @@
     display: none;
   }
 }
+
+/* A modal: what stops its Esc takes no box, so its content lays out in the dialog, and a closing
+   one shows nothing while its content waits to go. */
+[data-modal] > [data-modal-keys] {
+  display: contents;
+}
+
+[data-state="closed"] > [data-modal] {
+  display: none;
+}

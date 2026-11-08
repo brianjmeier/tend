@@ -6,7 +6,7 @@ mod common;
 
 use std::rc::Rc;
 
-use common::{El, render_in};
+use common::{El, render_settled_in};
 use dioxus::prelude::*;
 use tend_app::catalog::conversation::composer::Call;
 use tend_app::palette::{Command, Does, Filter, FilterStore, Kind, Palette, PaletteIndex, PalettePorts, Reports, SavedFilters, command_of, index, keymap};
@@ -140,14 +140,14 @@ impl Reports for Daemon {
 }
 
 fn opened(index: PaletteIndex) -> Element {
-    rsx! { Palette { index, on_close: |()| {}, on_command: |_| {} } }
+    rsx! { Palette { open: true, index, on_close: |()| {}, on_command: |_| {} } }
 }
 
 fn palette(on: Subject, saved: SavedFilters) -> El {
     let mut path = BoardPath::home();
     path.open(on);
     let data = Data::fixture();
-    render_in(opened, index(&data), data, path, move |dom| {
+    render_settled_in(opened, index(&data), data, path, move |dom| {
         let saved = dom.in_scope(ScopeId::ROOT, || Signal::new(saved));
         dom.provide_root_context(saved);
         dom.provide_root_context(PalettePorts { filters: Rc::new(Daemon), reports: Rc::new(Daemon) });
@@ -171,13 +171,15 @@ fn the_palette_opens_with_the_filter_the_daemon_saved_for_the_open_board_and_no_
 }
 
 #[test]
-fn the_palette_is_a_dialog_with_a_combobox_over_its_results_and_one_highlighted() {
+fn the_palette_is_a_dialog_with_a_combobox_over_its_results() {
     let shown = palette(Subject::Home, SavedFilters::default());
 
     assert_eq!(shown.with("role").iter().filter(|el| el.attr("role") == Some("dialog")).count(), 1);
-    assert_eq!(shown.tagged("input")[0].attr("role"), Some("combobox"));
-    let options = shown.with("aria-selected");
-    assert_eq!(options.iter().filter(|option| option.attr("aria-selected") == Some("true")).count(), 1);
+    let search = &shown.tagged("input")[0];
+    assert_eq!(search.attr("role"), Some("combobox"));
+    let results = shown.with("role").into_iter().find(|el| el.attr("role") == Some("listbox")).expect("a listbox of results");
+    assert_eq!(search.attr("aria-controls"), results.attr("id"));
+    assert!(!shown.with("data-result").is_empty());
     assert_eq!(shown.with("data-save-filter")[0].words(), "★ Start here on this board");
 }
 
@@ -252,7 +254,7 @@ fn every_press_a_session_drew_is_an_action_named_by_its_label_beside_its_drawers
 #[test]
 fn the_palette_lists_the_drawn_actions_under_their_own_kind() {
     let data = with_presses();
-    let shown = render_in(opened, index(&data), data, BoardPath::home(), |_| {});
+    let shown = render_settled_in(opened, index(&data), data, BoardPath::home(), |_| {});
 
     assert!(shown.with("data-kind").iter().any(|kind| kind.attr("data-kind") == Some("Actions")));
     let actions: Vec<String> =
