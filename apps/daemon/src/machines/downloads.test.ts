@@ -72,6 +72,8 @@ const mac = async (sources: readonly DownloadSource[], clock: TestClock = testCl
   const root = await tempRoot()
   let ids = 0
   const failures: unknown[] = []
+  const errors: string[] = []
+  const notes: string[] = []
   const downloads: Downloads = createDownloads({
     scope: runtime.scope("services"),
     root: join(root, "Downloads", "Tend"),
@@ -81,10 +83,11 @@ const mac = async (sources: readonly DownloadSource[], clock: TestClock = testCl
     now: clock.now,
     randomId: () => `d${String(++ids)}`,
     sources: () => sources,
-    report: (_message, detail) => { failures.push(detail) },
+    report: (message, detail) => { errors.push(message); failures.push(detail) },
+    inform: (message) => { notes.push(message) },
   })
   await downloads.start()
-  return { downloads, root, clock, failures, tendFolder: join(root, "Downloads", "Tend") }
+  return { downloads, root, clock, failures, errors, notes, tendFolder: join(root, "Downloads", "Tend") }
 }
 
 const only = (downloads: Downloads): DownloadRecord => {
@@ -229,8 +232,78 @@ describe("a file an agent gives downloads to the person's computer by itself", (
     })
     expect(only(placed.downloads)).toMatchObject({ machine: "local", doneBytes: 3, path: join(placed.tendFolder, "keen-zebra", "local.csv") })
     const again = createDownloads({ scope: runtime.scope("services"), root: placed.tendFolder, statePath, io: nodeDownloadsIo, timers: neverTimers,
-      now: () => 9, randomId: () => "unused", sources: () => [], report: () => {} })
+      now: () => 9, randomId: () => "unused", sources: () => [], report: () => {}, inform: () => {} })
     await again.start()
     expect(again.list()).toEqual(placed.downloads.list())
+  })
+})
+
+type Outcome = { readonly fails: string } | "answers"
+
+const flakyMachine = (clock: TestClock, outcomes: Outcome[]) => {
+  const attempts: number[] = []
+  const source: DownloadSource = {
+    machine: "brian@dev-brian",
+    given: (_after, signal) => {
+      attempts.push(clock.now())
+      const outcome = outcomes.shift()
+      if (outcome === undefined) return new Promise((_resolve, reject) => { signal.addEventListener("abort", () => { reject(new Error("stopped")) }, { once: true }) })
+      if (outcome === "answers") return Promise.resolve({ revision: attempts.length, files: [] })
+      return Promise.reject(new Error(outcome.fails))
+    },
+    fetch: () => Promise.reject(new Error("nothing to fetch")),
+  }
+  return { source, attempts }
+}
+
+const gapsOf = (attempts: readonly number[]): number[] => attempts.slice(1).map((at, index) => at - attempts[index]!)
+
+const waitOut = async (clock: TestClock, attempts: readonly number[], delays: readonly number[]): Promise<void> => {
+  for (const delay of delays) {
+    const before = attempts.length
+    await clock.whenPending((pending) => pending.includes(delay))
+    await clock.advance(delay)
+    await until(`the attempt after ${String(delay)} ms`, () => attempts.length > before)
+  }
+}
+
+const outOfReach = { fails: "brian@dev-brian is out of reach." }
+
+describe("watching a machine that is out of reach backs off and logs only its changes", () => {
+  test("many failed reads log one line, and the gaps between them double up to five minutes", async () => {
+    const clock = testClock({ startsAt: 1_000 })
+    const machine = flakyMachine(clock, Array.from({ length: 9 }, () => outOfReach))
+    const placed = await mac([machine.source], clock)
+    await until("the first read", () => machine.attempts.length === 1)
+    await waitOut(clock, machine.attempts, [5_000, 10_000, 20_000, 40_000, 80_000, 160_000, 300_000, 300_000])
+    expect(gapsOf(machine.attempts)).toEqual([5_000, 10_000, 20_000, 40_000, 80_000, 160_000, 300_000, 300_000])
+    expect(placed.errors).toEqual(["[tend] Tend cannot read the files brian@dev-brian gives: brian@dev-brian is out of reach; it retries with backoff."])
+    expect(placed.notes).toEqual([])
+  })
+
+  test("a read that succeeds logs one recovery line and the next failure waits the first delay again", async () => {
+    const clock = testClock({ startsAt: 1_000 })
+    const machine = flakyMachine(clock, [outOfReach, outOfReach, outOfReach, "answers", outOfReach, outOfReach])
+    const placed = await mac([machine.source], clock)
+    await until("the first read", () => machine.attempts.length === 1)
+    await waitOut(clock, machine.attempts, [5_000, 10_000, 20_000])
+    await until("the read after recovery", () => machine.attempts.length === 5)
+    await waitOut(clock, machine.attempts, [5_000])
+    expect(gapsOf(machine.attempts)).toEqual([5_000, 10_000, 20_000, 0, 5_000])
+    expect(placed.notes).toEqual(["[tend] Tend reads the files brian@dev-brian gives again."])
+    expect(placed.errors).toHaveLength(2)
+  })
+
+  test("a failure whose reason changes logs once more", async () => {
+    const clock = testClock({ startsAt: 1_000 })
+    const signIn = { fails: "brian@dev-brian needs a sign-in." }
+    const machine = flakyMachine(clock, [outOfReach, outOfReach, signIn, signIn])
+    const placed = await mac([machine.source], clock)
+    await until("the first read", () => machine.attempts.length === 1)
+    await waitOut(clock, machine.attempts, [5_000, 10_000, 20_000])
+    expect(placed.errors).toEqual([
+      "[tend] Tend cannot read the files brian@dev-brian gives: brian@dev-brian is out of reach; it retries with backoff.",
+      "[tend] Tend cannot read the files brian@dev-brian gives: brian@dev-brian needs a sign-in; it retries with backoff.",
+    ])
   })
 })

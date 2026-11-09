@@ -26,6 +26,9 @@ export const GIVEN_WAIT_MS = 20_000
 export const DOWNLOAD_RETRY_DELAYS_MS: readonly number[] = [1_000, 4_000, 15_000]
 export const DOWNLOAD_REWATCH_MS = 30_000
 const WATCH_FAILURE_DELAY_MS = 5_000
+const WATCH_FAILURE_CAP_MS = 300_000
+
+const watchDelayOf = (failures: number): number => Math.min(WATCH_FAILURE_DELAY_MS * 2 ** (failures - 1), WATCH_FAILURE_CAP_MS)
 
 export type DownloadsIo = {
   mkdir(path: string): Promise<void>
@@ -165,6 +168,7 @@ export const createDownloads = (options: {
   readonly randomId: () => string
   readonly sources: () => readonly DownloadSource[]
   readonly report?: Report
+  readonly inform: Report
   readonly retryDelaysMs?: readonly number[]
 }): Downloads => {
   const { io, timers } = options
@@ -285,15 +289,23 @@ export const createDownloads = (options: {
 
   const watch = async (source: DownloadSource, signal: AbortSignal): Promise<void> => {
     let after = -1
+    let failures = 0
+    let reason: string | null = null
     while (!signal.aborted) {
       try {
         const listing = await source.given(after, signal)
+        if (reason !== null) options.inform(`[tend] Tend reads the files ${source.machine} gives again.`)
+        failures = 0
+        reason = null
         after = listing.revision
         await reconcile(source.machine, listing)
       } catch (error) {
         if (signal.aborted) return
-        report(`[tend] Tend could not read the files ${source.machine} gave:`, error)
-        await sleep(WATCH_FAILURE_DELAY_MS, signal)
+        const now = messageOf(error).replace(/\.$/, "")
+        if (now !== reason) report(`[tend] Tend cannot read the files ${source.machine} gives: ${now}; it retries with backoff.`)
+        reason = now
+        failures += 1
+        await sleep(watchDelayOf(failures), signal)
       }
     }
   }

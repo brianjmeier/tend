@@ -128,7 +128,7 @@ import { decodeMemoryListing } from "../../../../packages/protocol/src/memory-wi
 import { createMachineMemory } from "../machines/machine-memory"
 import { realMemoryProbe, realProcessLister, realResidentReader, realSystemdUser } from "../machines/memory-probe"
 import { bindAccounts } from "./account-bindings"
-import { report as daemonReport } from "../runtime/report"
+import { inform, report as daemonReport } from "../runtime/report"
 import { createHomeMailOutbox, homeMailDelivery, rosterSender, rosterSessions, routeMailHome, startHomeMailCourier } from "../machines/home-mail"
 import { referableSessions } from "../state/callsign"
 import { decodeTendToolInput, type StationSourceInput } from "../../../../packages/tend/src/index"
@@ -856,6 +856,7 @@ const boot = bootDaemonWithRollback({
       now: realClock.now,
       randomId: () => crypto.randomUUID(),
       report: daemonReport,
+      inform,
       sources: () => [
         localDownloadSource({ given: givenFiles, io: nodeDownloadsIo }),
         ...(remoteStations?.machineIds() ?? []).map((remoteMachine) => remoteDownloadSource({ machine: remoteMachine, io: nodeDownloadsIo,
