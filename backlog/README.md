@@ -540,6 +540,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-385 — The Workers loop pass stops when it is told to, and says which step it was in when it ran long](upkeep/issues/385-workers-pass-stops-when-told-and-names-its-step.md) | bug | done |
 | [UPK-386 — A cancelled loop pass's own Tend calls end with it, so every station's loop stops when told](upkeep/issues/386-cancelled-loop-pass-tend-calls-end-with-it.md) | bug | done |
 | [UPK-387 — Reloading a station while its loop pass runs no longer crashes the daemon on an unhandled AbortError](upkeep/issues/387-reloading-a-station-mid-pass-never-drains-the-daemon.md) | bug | done |
+| [UPK-388 — Model discovery in a hosted station waits out that station's publish, and a missing folder is named as the folder](upkeep/issues/388-hosted-discovery-waits-out-publish-and-names-missing-folder.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

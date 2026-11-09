@@ -16,6 +16,7 @@ import { watchMainThread } from "../runtime/main-thread-watch"
 import { schedulerRetryBackoff } from "../runtime/backoff-schedules"
 import { SHUTDOWN_GRACE_MS } from "../runtime/shutdown-budget"
 import { discoverModelInventory } from "../conversations/managed-model-discovery"
+import { directoryExists } from "../runtime/spawn-folder"
 import { discoveryFileLeases } from "../conversations/launch-files"
 import { noteRecentModel, type ModelRef } from "../sessions/composer-recents"
 import { nodePageFiltersFiles, openPageFilters } from "../state/page-filters"
@@ -611,6 +612,7 @@ const boot = bootDaemonWithRollback({
         files: discoveryFileLeases(join(stateDirectory, "model-discovery"), () => crypto.randomUUID()),
         timers: realTimers,
         groupSignals: hostProcessGroupSignals,
+        folderExists: directoryExists,
       }), clock: realClock, timers: realTimers },
       ...(nativeStationsRoot === undefined ? {} : { nativeStationsRoot }),
       stateDirectory,

@@ -6,6 +6,7 @@ import { armDeadline, withDeadline } from "../runtime/deadline"
 import { reporterOf, type Report } from "../runtime/report"
 import { OWNER_STOP_BOUND_MS } from "../runtime/shutdown-budget"
 import type { Timers } from "../runtime/timers"
+import { directoryExists, spawnInFolder } from "../runtime/spawn-folder"
 import { createFanout, type ReplayBudget, type ReplayRefusal } from "./fanout"
 import { hostProcessGroupSignals, retireProcessGroupWithin, type ProcessGroupBudget, type ProcessGroupLedger, type ProcessGroupSignals } from "./process-groups"
 
@@ -37,6 +38,14 @@ export type ChildSpawn = {
   args: string[]
   cwd?: string
   env?: Record<string, string>
+}
+
+const spawnChildProgram = (input: ChildSpawn): ChildProcess => {
+  const launch = () => Bun.spawn([input.executable, ...input.args], {
+    cwd: input.cwd, env: input.env, stdin: "pipe", stdout: "pipe", stderr: "pipe", detached: true,
+  })
+  if (input.cwd === undefined) return launch()
+  return spawnInFolder({ cwd: input.cwd, role: "working folder", folderExists: directoryExists, spawn: launch })
 }
 
 export type ChildExit = {
@@ -352,9 +361,7 @@ export const spawnChild = async (spawn: ChildSpawn, options: ChildOptions): Prom
     close: () => scope.close(),
   }
   try {
-    child = (options.spawn ?? (input => Bun.spawn([input.executable, ...input.args], {
-      cwd: input.cwd, env: input.env, stdin: "pipe", stdout: "pipe", stderr: "pipe", detached: true,
-    })))(spawn)
+    child = (options.spawn ?? spawnChildProgram)(spawn)
     acquired.resolve(child)
     if (ledger && child.pid !== undefined) {
       noted = ledger.record(child.pid).catch((error: unknown) =>

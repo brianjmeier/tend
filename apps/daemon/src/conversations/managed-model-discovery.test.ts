@@ -16,6 +16,7 @@ import { discoveryFileLeases, type ProgramFileLeases } from "./launch-files"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
 import { launchEnvironmentOf } from "../runtime/launch-environment"
 import { temporaryDirectories } from "../test-support/temporary-directories"
+import { directoryExists } from "../runtime/spawn-folder"
 
 const temporary = temporaryDirectories()
 
@@ -63,7 +64,7 @@ test("Claude discovery sends one initialize control frame, closes stdin and reap
   let argv: string[] = []
   try {
     const rows = await discoverModelInventory(program("claude-initialize"), directory, new AbortController().signal,
-      { files: unusedFiles, spawn: (command, options) => { argv = command; expect(options.cwd).toBe(directory); return Bun.spawn([process.execPath, "-e", script], options) }, timers: testClock({ startsAt: 0 }).timers, launchEnvironment: launchEnvironmentOf({}), groupSignals: hostProcessGroupSignals })
+      { files: unusedFiles, spawn: (command, options) => { argv = command; expect(options.cwd).toBe(directory); return Bun.spawn([process.execPath, "-e", script], options) }, timers: testClock({ startsAt: 0 }).timers, launchEnvironment: launchEnvironmentOf({}), folderExists: directoryExists, groupSignals: hostProcessGroupSignals })
     expect(argv).toEqual(["unused"])
     expect(rows).toEqual({ rows: [{ value: "sonnet[1m]", name: "Sonnet · 1M" }] })
     expect(JSON.parse(readFileSync(captured, "utf8"))).toEqual([{ type: "control_request", request_id: "tend-model-catalog", request: { subtype: "initialize" } }])
@@ -74,7 +75,7 @@ test("Claude discovery reads past the status lines Claude Code prints around its
   const status = JSON.stringify({ type: "system", subtype: "ui_invalidate", event: "ui.render" }) + "\n"
   const script = `process.stdin.once("data", () => process.stdout.write(${JSON.stringify(status + claudeResponse([{ value: "exact", displayName: "Exact" }]) + status)})); process.stdin.on("end", () => process.exit(0));`
   const rows = await discoverModelInventory(program("claude-initialize"), process.cwd(), new AbortController().signal,
-    { files: unusedFiles, spawn: (_command, options) => Bun.spawn([process.execPath, "-e", script], options), timers: testClock({ startsAt: 0 }).timers, launchEnvironment: launchEnvironmentOf({}), groupSignals: hostProcessGroupSignals })
+    { files: unusedFiles, spawn: (_command, options) => Bun.spawn([process.execPath, "-e", script], options), timers: testClock({ startsAt: 0 }).timers, launchEnvironment: launchEnvironmentOf({}), folderExists: directoryExists, groupSignals: hostProcessGroupSignals })
   expect(rows).toEqual({ rows: [{ value: "exact", name: "Exact" }] })
 })
 
@@ -92,7 +93,7 @@ test("Claude discovery refuses mismatched, extra, malformed and oversized frames
     let failure: unknown
     try {
       await discoverModelInventory(program("claude-initialize"), process.cwd(), new AbortController().signal,
-        { files: unusedFiles, spawn: (_command, options) => Bun.spawn([process.execPath, "-e", script], options), timers: testClock({ startsAt: 0 }).timers, launchEnvironment: launchEnvironmentOf({}), groupSignals: hostProcessGroupSignals })
+        { files: unusedFiles, spawn: (_command, options) => Bun.spawn([process.execPath, "-e", script], options), timers: testClock({ startsAt: 0 }).timers, launchEnvironment: launchEnvironmentOf({}), folderExists: directoryExists, groupSignals: hostProcessGroupSignals })
     } catch (error) { failure = error }
     expect(String(failure)).toContain("unavailable")
     expect(String(failure)).not.toContain("secret")
@@ -123,7 +124,7 @@ test("Claude discovery keeps the Worker's provider auth, removes Tend credential
       for (const key of Object.keys(providerAuth)) expect(options.env[key]).toBe(workerEnv[key])
       expect(options.env.CUSTOM_SAFE).toBe("kept")
       return Bun.spawn([process.execPath, "-e", script], options)
-    }, timers: testClock({ startsAt: 0 }).timers, launchEnvironment: launchEnvironmentOf({}), groupSignals: hostProcessGroupSignals }) } catch (error) { failure = error }
+    }, timers: testClock({ startsAt: 0 }).timers, launchEnvironment: launchEnvironmentOf({}), folderExists: directoryExists, groupSignals: hostProcessGroupSignals }) } catch (error) { failure = error }
   expect(String(failure)).toContain("unavailable")
   for (const secret of Object.values(providerAuth)) expect(String(failure)).not.toContain(secret)
 })
@@ -145,7 +146,7 @@ test("Claude discovery does not publish the catalog before its child exits", asy
       stdin: { write() {}, flush: async () => {}, end() { closed.resolve() } },
       exited: exited.promise,
       kill() {},
-    }) as never, timers: clock.timers, launchEnvironment: launchEnvironmentOf({}), groupSignals: hostProcessGroupSignals }).finally(() => { returned = true })
+    }) as never, timers: clock.timers, launchEnvironment: launchEnvironmentOf({}), folderExists: directoryExists, groupSignals: hostProcessGroupSignals }).finally(() => { returned = true })
   await closed.promise
   await clock.advance(10)
   expect(returned).toBe(false)
@@ -161,7 +162,7 @@ test("Claude discovery aborts and reaps a silent no-prompt child", async () => {
     { files: unusedFiles, spawn: (_command, options) => {
       child = Bun.spawn([process.execPath, "-e", "process.stdin.resume()"], options)
       return child as never
-    }, timers: testClock({ startsAt: 0 }).timers, launchEnvironment: launchEnvironmentOf({}), groupSignals: hostProcessGroupSignals })
+    }, timers: testClock({ startsAt: 0 }).timers, launchEnvironment: launchEnvironmentOf({}), folderExists: directoryExists, groupSignals: hostProcessGroupSignals })
   controller.abort()
   await expect(waiting).rejects.toThrow(/unavailable/)
   expect(child).toBeDefined()
@@ -260,7 +261,7 @@ test("Pi no-session RPC probes the configured launch flags without a prompt or s
   try {
     const inventory = await discoverModelInventory(configured, directory, new AbortController().signal,
       { files: piPresenceFiles, spawn: (command, options) => { args = command; return Bun.spawn([process.execPath, "-e", script], options) }, timers: testClock({ startsAt: 0 }).timers,
-        launchEnvironment: launchEnvironmentOf({ HOME: directory, XDG_CONFIG_HOME: join(directory, "config"), XDG_STATE_HOME: join(directory, "state") }), groupSignals: hostProcessGroupSignals })
+        launchEnvironment: launchEnvironmentOf({ HOME: directory, XDG_CONFIG_HOME: join(directory, "config"), XDG_STATE_HOME: join(directory, "state") }), folderExists: directoryExists, groupSignals: hostProcessGroupSignals })
     expect(inventory.nativeDefault).toEqual({ scope: "workspace", model: { value: "litellm/opus", name: "Opus" }, effort: "high" })
     expect(args).toContain("--model-profile")
     expect(args).toContain("sub")
@@ -281,7 +282,7 @@ test("Pi discovery carries a provider listing that could not be fetched, with th
     }`
   const inventory = await discoverModelInventory(pi(), process.cwd(), signal(), {
     files: piPresenceFiles, spawn: (_command, options) => Bun.spawn([process.execPath, "-e", script], options),
-    timers: testClock({ startsAt: 0 }).timers, launchEnvironment: launchEnvironmentOf({}), groupSignals: hostProcessGroupSignals,
+    timers: testClock({ startsAt: 0 }).timers, launchEnvironment: launchEnvironmentOf({}), folderExists: directoryExists, groupSignals: hostProcessGroupSignals,
   })
   expect(inventory).toEqual({ rows: [{ value: "litellm/cached", provider: "litellm", id: "cached", name: "cached" }], listingFailure: { cachedAt: "2026-10-23T12:25:00.000Z", reasons: ["litellm: litellm answered 503", "other: offline"] } })
 })
@@ -319,7 +320,7 @@ test("Pi discovery reads its private authored extension files and retires them a
         child = Bun.spawn([process.execPath, "-e", script], options)
         return child as never
       },
-      timers: testClock({ startsAt: 0 }).timers, launchEnvironment: launchEnvironmentOf({}), groupSignals: hostProcessGroupSignals,
+      timers: testClock({ startsAt: 0 }).timers, launchEnvironment: launchEnvironmentOf({}), folderExists: directoryExists, groupSignals: hostProcessGroupSignals,
     })
     expect(inventory.nativeDefault).toMatchObject({ model: { value: "fixture/extension-model" }, effort: "high" })
     expect(retired).toBe(true)
@@ -349,7 +350,7 @@ test("discovery retains source files until the child exits and reports file reti
       stdin: { write() {}, flush: async () => {}, end() { closed.resolve() } },
       exited: exited.promise, kill() {},
     }) as never,
-    timers: clock.timers, launchEnvironment: launchEnvironmentOf({}), groupSignals: hostProcessGroupSignals,
+    timers: clock.timers, launchEnvironment: launchEnvironmentOf({}), folderExists: directoryExists, groupSignals: hostProcessGroupSignals,
   })
   const outcome = waiting.catch(error => error)
   await closed.promise
@@ -370,7 +371,7 @@ test("a discovery command refusal retires its prepared files without spawning", 
   await expect(discoverModelInventory(candidate, process.cwd(), new AbortController().signal, {
     files: { lease: async () => ({ files: { "tools.ts": "/private/prepared-tools.ts" }, close: async () => { retired = true } }) },
     spawn: () => { spawned = true; throw new Error("must not spawn") },
-    timers: testClock({ startsAt: 0 }).timers, launchEnvironment: launchEnvironmentOf({}), groupSignals: hostProcessGroupSignals,
+    timers: testClock({ startsAt: 0 }).timers, launchEnvironment: launchEnvironmentOf({}), folderExists: directoryExists, groupSignals: hostProcessGroupSignals,
   })).rejects.toBe(failure)
   expect(retired).toBe(true)
   expect(spawned).toBe(false)
@@ -385,7 +386,7 @@ test("discovery preserves a command refusal when file retirement also fails", as
   const failure = await discoverModelInventory(candidate, process.cwd(), new AbortController().signal, {
     files: { lease: async () => ({ files: { "tools.ts": "/private/prepared-tools.ts" }, close: async () => { throw retirement } }) },
     spawn: () => { throw new Error("must not spawn") },
-    timers: testClock({ startsAt: 0 }).timers, launchEnvironment: launchEnvironmentOf({}), groupSignals: hostProcessGroupSignals,
+    timers: testClock({ startsAt: 0 }).timers, launchEnvironment: launchEnvironmentOf({}), folderExists: directoryExists, groupSignals: hostProcessGroupSignals,
   }).catch(error => error)
   expect(failure.cause).toBeInstanceOf(AggregateError)
   expect(failure.cause.errors).toEqual([refusal, retirement])
@@ -401,7 +402,7 @@ test("cancellation during file preparation retires the returned lease without sp
   const waiting = discoverModelInventory(candidate, process.cwd(), controller.signal, {
     files: { lease: () => { preparing.resolve(); return prepared.promise } },
     spawn: () => { spawned = true; throw new Error("must not spawn") },
-    timers: testClock({ startsAt: 0 }).timers, launchEnvironment: launchEnvironmentOf({}), groupSignals: hostProcessGroupSignals,
+    timers: testClock({ startsAt: 0 }).timers, launchEnvironment: launchEnvironmentOf({}), folderExists: directoryExists, groupSignals: hostProcessGroupSignals,
   })
   const outcome = waiting.catch(error => error)
   await preparing.promise
@@ -429,7 +430,7 @@ test("discovery bounds a file owner that cannot finish retirement", async () => 
       } }),
       stdin: { write() {}, flush: async () => {} }, exited: Promise.resolve(0), kill() {},
     }) as never,
-    timers: clock.timers, launchEnvironment: launchEnvironmentOf({}), groupSignals: hostProcessGroupSignals,
+    timers: clock.timers, launchEnvironment: launchEnvironmentOf({}), folderExists: directoryExists, groupSignals: hostProcessGroupSignals,
   })
   const outcome = waiting.catch(error => error)
   await retiring.promise
@@ -444,7 +445,7 @@ test("OpenCode's captured config supplies its model without leaking the config i
       expect(Object.keys(sources)).toEqual(["tend-opencode.md"])
       return { files: { "tend-opencode.md": "/private/prepared-presence.md" }, close: async () => {} }
     } }, spawn: (_command, options) => Bun.spawn([process.execPath, "-e", "console.log('provider/selected')"], options),
-      timers: testClock({ startsAt: 0 }).timers, launchEnvironment: launchEnvironmentOf({ OPENCODE_CONFIG_CONTENT: JSON.stringify({ model: "provider/selected", permission: { edit: "ask" } }) }), groupSignals: hostProcessGroupSignals })
+      timers: testClock({ startsAt: 0 }).timers, launchEnvironment: launchEnvironmentOf({ OPENCODE_CONFIG_CONTENT: JSON.stringify({ model: "provider/selected", permission: { edit: "ask" } }) }), folderExists: directoryExists, groupSignals: hostProcessGroupSignals })
   expect(inventory.nativeDefault).toEqual({ scope: "environment", model: { value: "provider/selected", name: "selected" } })
   expect(JSON.stringify(inventory)).not.toContain("permission")
 })
@@ -472,7 +473,7 @@ test("discovery freezes its launch environment before file preparation", async (
         stdin: { write() {}, flush: async () => {} }, exited: Promise.resolve(0), kill() {},
       } as never
     },
-    timers: testClock({ startsAt: 0 }).timers, launchEnvironment: launchEnvironmentOf(environment), groupSignals: hostProcessGroupSignals,
+    timers: testClock({ startsAt: 0 }).timers, launchEnvironment: launchEnvironmentOf(environment), folderExists: directoryExists, groupSignals: hostProcessGroupSignals,
   })
   await preparing.promise
   environment.OPENCODE_CONFIG_CONTENT = JSON.stringify({ model: "provider/changed" })
@@ -503,7 +504,7 @@ test("Codex discovery reads effective config and selectable models, with no thre
       else if (f.method !== "initialized") console.log(JSON.stringify({ id: f.id, error: { message: "unexpected" } }));
     }`
   const rows = await discoverModelInventory(program("codex-app-server"), process.cwd(), new AbortController().signal,
-    { files: unusedFiles, spawn: (command, options) => { seen.push(...command); return Bun.spawn([process.execPath, "-e", script], options) }, timers: testClock({ startsAt: 0 }).timers, launchEnvironment: launchEnvironmentOf({}), groupSignals: hostProcessGroupSignals })
+    { files: unusedFiles, spawn: (command, options) => { seen.push(...command); return Bun.spawn([process.execPath, "-e", script], options) }, timers: testClock({ startsAt: 0 }).timers, launchEnvironment: launchEnvironmentOf({}), folderExists: directoryExists, groupSignals: hostProcessGroupSignals })
   expect(rows).toEqual({ rows: [{ value: "exact", name: "Exact" }], nativeDefault: { scope: "workspace", model: { value: "exact", name: "Exact" }, effort: "high" } })
   expect(seen).toEqual(["unused"])
 })
@@ -513,7 +514,7 @@ test("OpenCode discovery runs only models in the project directory, with no prom
   let argv: string[] = []
   const cwd = process.cwd()
   const rows = await discoverModelInventory(program("opencode-models"), cwd, new AbortController().signal,
-    { files: unusedFiles, spawn: (command, options) => { argv = command; expect(options.cwd).toBe(cwd); return Bun.spawn([process.execPath, "-e", script], options) }, timers: testClock({ startsAt: 0 }).timers, launchEnvironment: launchEnvironmentOf({}), groupSignals: hostProcessGroupSignals })
+    { files: unusedFiles, spawn: (command, options) => { argv = command; expect(options.cwd).toBe(cwd); return Bun.spawn([process.execPath, "-e", script], options) }, timers: testClock({ startsAt: 0 }).timers, launchEnvironment: launchEnvironmentOf({}), folderExists: directoryExists, groupSignals: hostProcessGroupSignals })
   expect(rows).toEqual({ rows: [{ value: "mine/live", provider: "mine", id: "live", name: "live" }] })
   expect(argv).toEqual(["unused", "models"])
 })
@@ -522,12 +523,12 @@ test("OpenCode rejects nonzero and oversized fake output and cancels a silent ch
   const fake = (script: string) => (_command: string[], options: Parameters<typeof Bun.spawn>[1]) =>
     Bun.spawn([process.execPath, "-e", script], options as never)
   await expect(discoverModelInventory(program("opencode-models"), process.cwd(), new AbortController().signal,
-    { files: unusedFiles, spawn: fake(`console.log('mine/live'); process.exit(3)`) as never, timers: testClock({ startsAt: 0 }).timers, launchEnvironment: launchEnvironmentOf({}), groupSignals: hostProcessGroupSignals })).rejects.toThrow(/unavailable/)
+    { files: unusedFiles, spawn: fake(`console.log('mine/live'); process.exit(3)`) as never, timers: testClock({ startsAt: 0 }).timers, launchEnvironment: launchEnvironmentOf({}), folderExists: directoryExists, groupSignals: hostProcessGroupSignals })).rejects.toThrow(/unavailable/)
   await expect(discoverModelInventory(program("opencode-models"), process.cwd(), new AbortController().signal,
-    { files: unusedFiles, spawn: fake(`console.log('mine/' + 'x'.repeat(1024 * 1024))`) as never, timers: testClock({ startsAt: 0 }).timers, launchEnvironment: launchEnvironmentOf({}), groupSignals: hostProcessGroupSignals })).rejects.toThrow(/unavailable/)
+    { files: unusedFiles, spawn: fake(`console.log('mine/' + 'x'.repeat(1024 * 1024))`) as never, timers: testClock({ startsAt: 0 }).timers, launchEnvironment: launchEnvironmentOf({}), folderExists: directoryExists, groupSignals: hostProcessGroupSignals })).rejects.toThrow(/unavailable/)
   const controller = new AbortController()
   const waiting = discoverModelInventory(program("opencode-models"), process.cwd(), controller.signal,
-    { files: unusedFiles, spawn: fake(`process.stdin.resume()`) as never, timers: testClock({ startsAt: 0 }).timers, launchEnvironment: launchEnvironmentOf({}), groupSignals: hostProcessGroupSignals })
+    { files: unusedFiles, spawn: fake(`process.stdin.resume()`) as never, timers: testClock({ startsAt: 0 }).timers, launchEnvironment: launchEnvironmentOf({}), folderExists: directoryExists, groupSignals: hostProcessGroupSignals })
   controller.abort()
   await expect(waiting).rejects.toThrow(/unavailable/)
 })
@@ -552,7 +553,7 @@ test("discovery bounds an unresponsive stdout cancel and child exit without rele
       stdin: { write() {}, flush: async () => {} },
       exited: new Promise<number>(() => {}),
       kill() { killed = true },
-    } as never }, timers: clock.timers, launchEnvironment: launchEnvironmentOf({}), groupSignals: hostProcessGroupSignals })
+    } as never }, timers: clock.timers, launchEnvironment: launchEnvironmentOf({}), folderExists: directoryExists, groupSignals: hostProcessGroupSignals })
   const outcome = waiting.catch(error => error)
   await started.promise
   controller.abort()
@@ -575,7 +576,7 @@ test("discovery bounds an unresponsive stdin flush after kill", async () => {
       stdin: { write() {}, flush: () => new Promise<void>(() => {}) },
       exited: Promise.resolve(0),
       kill() {},
-    }) as never, timers: clock.timers, launchEnvironment: launchEnvironmentOf({}), groupSignals: hostProcessGroupSignals })
+    }) as never, timers: clock.timers, launchEnvironment: launchEnvironmentOf({}), folderExists: directoryExists, groupSignals: hostProcessGroupSignals })
   const outcome = waiting.catch(error => error)
   controller.abort()
   while (!clock.pending().includes(3_000)) await new Promise<void>(resolve => setImmediate(resolve))
@@ -594,7 +595,7 @@ test("completed discovery never signals an exited child's reused group number", 
       stdin: { write() {}, flush: async () => {} },
       exited: Promise.resolve(0),
       kill() { childKills++ },
-    }) as never, timers: testClock({ startsAt: 0 }).timers, launchEnvironment: launchEnvironmentOf({}), groupSignals: { signal(pgid) { groupCalls.push(pgid); return true } } })
+    }) as never, timers: testClock({ startsAt: 0 }).timers, launchEnvironment: launchEnvironmentOf({}), folderExists: directoryExists, groupSignals: { signal(pgid) { groupCalls.push(pgid); return true } } })
   expect(rows.rows[0]?.value).toBe("provider/live")
   expect(groupCalls).toEqual([])
   expect(childKills).toBe(0)
@@ -615,7 +616,7 @@ test("a live child is signalled and its exit joined on abort", async () => {
       stdin: { write() {}, flush: async () => {} },
       exited,
       kill() { childKills++; exitCode = 0; exit(0) },
-    }) as never, timers: testClock({ startsAt: 0 }).timers, launchEnvironment: launchEnvironmentOf({}), groupSignals: { signal(pgid) { groupCalls.push(pgid); return true } } })
+    }) as never, timers: testClock({ startsAt: 0 }).timers, launchEnvironment: launchEnvironmentOf({}), folderExists: directoryExists, groupSignals: { signal(pgid) { groupCalls.push(pgid); return true } } })
   controller.abort()
   await expect(waiting).rejects.toThrow(/unavailable/)
   expect(groupCalls).toEqual([12345])
@@ -727,7 +728,7 @@ test("a listing served from cache is shown at the cache's age, marked stale, and
 test("a program the machine cannot find says so, and the shelf logs it once and hands the reason to the picker", async () => {
   const notFound = await discoverModelInventory({ ...program("pi-rpc"), label: "Pi" }, process.cwd(), signal(), {
     files: unusedFiles, spawn: (_command, options) => Bun.spawn(["/bin/sh", "-c", "exit 127"], options),
-    timers: testClock({ startsAt: 0 }).timers, launchEnvironment: launchEnvironmentOf({}), groupSignals: hostProcessGroupSignals,
+    timers: testClock({ startsAt: 0 }).timers, launchEnvironment: launchEnvironmentOf({}), folderExists: directoryExists, groupSignals: hostProcessGroupSignals,
   }).then(() => undefined, (error: unknown) => error)
   expect(String(notFound)).toBe("ModelCatalogUnavailable: The model catalog is unavailable: Pi was not found on the machine's PATH (exit status 127).")
   const runtime = createDaemonRuntime()
@@ -799,4 +800,70 @@ test("class-backed programs keep prototype, nonenumerable state and private laun
   await turns()
   expect((await offered.modelCatalog!({ signal: new AbortController().signal })).rows).toEqual([{ value: "provider/model", name: "model" }])
   await runtime.dispose()
+})
+
+const answeringClaude = () => ({
+  pid: 0,
+  exitCode: 0,
+  stdout: new ReadableStream<Uint8Array>({ start(controller) {
+    controller.enqueue(new TextEncoder().encode(claudeResponse([{ value: "ready", displayName: "Ready" }])))
+    controller.close()
+  } }),
+  stdin: { write() {}, flush: async () => {}, end() {} },
+  exited: Promise.resolve(0),
+  kill() {},
+}) as never
+
+test("discovery in a station folder whose publication has not landed waits for it, then answers", async () => {
+  const clock = testClock({ startsAt: 0 })
+  let landed = false
+  const spawnedWhileMissing: boolean[] = []
+  let settled = false
+  const waiting = discoverModelInventory(program("claude-initialize"), "/state/hosted-stations/safety", new AbortController().signal, {
+    files: unusedFiles, folderExists: () => landed,
+    spawn: () => { spawnedWhileMissing.push(!landed); return answeringClaude() },
+    timers: clock.timers, launchEnvironment: launchEnvironmentOf({}), groupSignals: hostProcessGroupSignals,
+  }).finally(() => { settled = true })
+  await clock.advance(5_000)
+  expect(settled).toBe(false)
+  expect(spawnedWhileMissing).toEqual([])
+  landed = true
+  await clock.advance(1_000)
+  expect(await waiting).toEqual({ rows: [{ value: "ready", name: "Ready" }] })
+  expect(spawnedWhileMissing).toEqual([false])
+})
+
+test("discovery whose station folder never lands names the folder, not the program", async () => {
+  const clock = testClock({ startsAt: 0 })
+  let spawned = false
+  const waiting = discoverModelInventory(program("claude-initialize"), "/state/hosted-stations/safety", new AbortController().signal, {
+    files: unusedFiles, folderExists: () => false,
+    spawn: () => { spawned = true; return answeringClaude() },
+    timers: clock.timers, launchEnvironment: launchEnvironmentOf({}), groupSignals: hostProcessGroupSignals,
+  }).catch((error: unknown) => error)
+  await clock.advance(10 * 60_000)
+  expect(String(await waiting)).toContain("the station folder /state/hosted-stations/safety does not exist")
+  expect(spawned).toBe(false)
+})
+
+test("discovery whose station folder disappears as it spawns names the folder", async () => {
+  const failure = await discoverModelInventory(program("claude-initialize"), "/state/hosted-stations/safety", new AbortController().signal, {
+    files: unusedFiles, folderExists: (() => { let looks = 0; return () => looks++ === 0 })(),
+    spawn: () => { throw Object.assign(new Error("ENOENT: no such file or directory, posix_spawn '/bin/sh'"), { code: "ENOENT" }) },
+    timers: testClock({ startsAt: 0 }).timers, launchEnvironment: launchEnvironmentOf({}), groupSignals: hostProcessGroupSignals,
+  }).catch((error: unknown) => error)
+  expect(String(failure)).toContain("the station folder /state/hosted-stations/safety does not exist")
+})
+
+test("discovery waiting for its station folder stops when cancelled", async () => {
+  const clock = testClock({ startsAt: 0 })
+  const controller = new AbortController()
+  const waiting = discoverModelInventory(program("claude-initialize"), "/state/hosted-stations/safety", controller.signal, {
+    files: unusedFiles, folderExists: () => false, spawn: () => answeringClaude(),
+    timers: clock.timers, launchEnvironment: launchEnvironmentOf({}), groupSignals: hostProcessGroupSignals,
+  }).catch((error: unknown) => error)
+  await clock.advance(1_000)
+  controller.abort()
+  expect(String(await waiting)).toContain("cancelled")
+  expect(clock.armed()).toBe(0)
 })

@@ -16,6 +16,7 @@ import { constants } from "node:fs"
 import { dirname, join, posix } from "node:path"
 
 import { createSerialWorker } from "../runtime/serial-worker"
+import { directoryExists, spawnInFolder } from "../runtime/spawn-folder"
 import type { DaemonRuntime } from "../runtime/daemon-runtime"
 
 import { decodePublicationProvision, type PublicationProvision } from "./remote-source-publication-protocol"
@@ -503,9 +504,9 @@ export type CarryRunner = (input: {
 }) => Promise<{ readonly exitCode: number; readonly stderr: string }>
 
 export const carryStepRunner = (launchEnvironment: LaunchEnvironment): CarryRunner => async ({ command, cwd, environment, signal }) => {
-  const child = Bun.spawn(["/bin/sh", "-c", command], {
+  const child = spawnInFolder({ cwd, role: "station folder", folderExists: directoryExists, spawn: () => Bun.spawn(["/bin/sh", "-c", command], {
     cwd, env: { ...launchEnvironment.variables(), ...environment }, stdin: "ignore", stdout: "ignore", stderr: "pipe", signal,
-  })
+  }) })
   const [exitCode, stderr] = await Promise.all([child.exited, new Response(child.stderr).text()])
   return { exitCode, stderr }
 }
@@ -833,9 +834,13 @@ export const startRemoteHostingController = (options: {
     toParent: string,
   ): Promise<void> => {
     await filesystem.rename(from, to)
+    await syncDirectories(fromParent, toParent)
+  }
+
+  const syncDirectories = async (first: string, second: string): Promise<void> => {
     const outcomes = await Promise.allSettled([
-      syncDirectory(filesystem, fromParent),
-      ...(fromParent === toParent ? [] : [syncDirectory(filesystem, toParent)]),
+      syncDirectory(filesystem, first),
+      ...(first === second ? [] : [syncDirectory(filesystem, second)]),
     ])
     for (const outcome of outcomes) {
       if (outcome.status === "rejected") throw outcome.reason
@@ -1285,22 +1290,15 @@ export const startRemoteHostingController = (options: {
       let hadPrevious = false
       try {
         const activeStat = await lstat(active).catch(() => undefined)
-        if (activeStat !== undefined) {
-          if (
+        if (
+          activeStat !== undefined && (
             activeStat.isSymbolicLink() ||
             !activeStat.isDirectory() ||
             activeStat.uid !== uid ||
             (activeStat.mode & 0o077) !== 0
-          ) {
-            throw refused()
-          }
-          await moveGeneration(
-            active,
-            options.stationsRoot,
-            previous,
-            stagingRoot,
           )
-          hadPrevious = true
+        ) {
+          throw refused()
         }
         const inspectedManifest = await inspectGeneration(staged)
         if (
@@ -1312,12 +1310,12 @@ export const startRemoteHostingController = (options: {
         }
         stagedManifest = inspectedManifest
         const stagedIdentity = await validatePrivateDirectory(staged, uid)
-        await moveGeneration(
-          staged,
-          stagingRoot,
-          active,
-          options.stationsRoot,
-        )
+        if (activeStat !== undefined) {
+          await filesystem.rename(active, previous)
+          hadPrevious = true
+        }
+        await filesystem.rename(staged, active)
+        await syncDirectories(stagingRoot, options.stationsRoot)
         const promotedManifest = await inspectGeneration(active)
         const promotedIdentity = await validatePrivateDirectory(active, uid)
         if (

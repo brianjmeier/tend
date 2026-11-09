@@ -437,7 +437,7 @@ describe("remote host.sync + host.activate", () => {
       return {
         sync: async () => {
           stagingSyncs += 1
-          if (stagingSyncs === 3) {
+          if (stagingSyncs === 2) {
             throw new Error("injected previous cleanup fsync failure")
           }
           await handle.sync()
@@ -456,7 +456,7 @@ describe("remote host.sync + host.activate", () => {
     expect((activationError as Error).message).toBe(
       "injected previous cleanup fsync failure",
     )
-    expect(stagingSyncs).toBe(3)
+    expect(stagingSyncs).toBe(2)
     expect(
       await readFile(
         join(world.stationsRoot, "workers", "tend.station.ts"),
@@ -830,6 +830,37 @@ describe("remote host.sync + host.activate", () => {
 
     await controller.activate(activationInput(second))
     expect(writer.current().stations[0]?.title).toBe("Version two")
+  })
+
+  test("a republished station's hosted folder is there whenever a reader looks, missing only across the one rename that swaps it", async () => {
+    const world = await openWorld()
+    const first = syncInput(world.machineId, "fp-1", "Version one")
+    const second = syncInput(world.machineId, "fp-2", "Version two")
+    await world.controller.sync(first)
+    await world.controller.activate(activationInput(first))
+    await world.controller.sync(second)
+    const active = join(world.stationsRoot, "workers")
+    const present = () => fsPromises.stat(active).then(() => true, () => false)
+    const missingAt: string[] = []
+    const look = async (operation: string) => { if (!(await present())) missingAt.push(operation) }
+    world.hooks.readdir = (async (...args: Parameters<typeof fsPromises.readdir>) => {
+      await look(`readdir ${String(args[0])}`)
+      return fsPromises.readdir(...args)
+    }) as typeof fsPromises.readdir
+    world.hooks.open = (async (...args: Parameters<typeof fsPromises.open>) => {
+      await look(`open ${String(args[0])}`)
+      return fsPromises.open(...args)
+    }) as typeof fsPromises.open
+    world.hooks.rename = async (from, to) => {
+      await look(`rename ${String(from)} -> ${String(to)}`)
+      return rename(from, to)
+    }
+
+    await world.controller.activate(activationInput(second))
+
+    expect(missingAt).toHaveLength(1)
+    expect(missingAt[0]).toEndWith(`-> ${active}`)
+    expect(await readFile(join(active, "tend.station.ts"), "utf8")).toBe(source("Version two"))
   })
 
   test("activating a newer generation needs no pending record: the hosting daemon runs what synced at once", async () => {

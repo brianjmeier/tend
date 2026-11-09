@@ -84,6 +84,7 @@ import { TEND_BUILD_ID, frameTraitOf } from "../../../../packages/protocol/src/w
 import { MachineUnavailable, PublicationAuthorityBusy } from "../machines/machine-failures"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
 import { discoverModelInventory } from "../conversations/managed-model-discovery"
+import { directoryExists } from "../runtime/spawn-folder"
 import { realTimers, type Timers } from "../runtime/timers"
 import { pidFileArrives, writesPidFile } from "../test-support/pid-file"
 import {
@@ -8871,7 +8872,7 @@ test("a declared program warms its catalog without a session", async () => {
   const { host, stationsRoot, writer } = await openWorld({ modelDiscovery: { discover: (program, cwd, signal) => discoverModelInventory(program, cwd, signal, {
     spawn: (command, options) => Bun.spawn(command, options), launchEnvironment: launchEnvironmentOf({}),
     files: { lease: async () => { throw new Error("The catalog fixture declares no program files.") } },
-    timers: clock.timers, groupSignals: hostProcessGroupSignals,
+    timers: clock.timers, folderExists: directoryExists, groupSignals: hostProcessGroupSignals,
   }), clock, timers: clock.timers } })
   const fake = `import { createInterface } from "node:readline"; for await (const line of createInterface({ input: process.stdin })) { const f = JSON.parse(line); if (f.method === "initialize") console.log(JSON.stringify({ id: f.id, result: { userAgent: "fake" } })); if (f.method === "config/read") console.log(JSON.stringify({ id: f.id, result: { config: { model: null, model_reasoning_effort: null }, origins: {} } })); if (f.method === "model/list") console.log(JSON.stringify({ id: f.id, result: { data: [{ id: "exact-value", model: "underlying-slug", displayName: "Exact value", hidden: false }], nextCursor: null } })); }`
   const source = `

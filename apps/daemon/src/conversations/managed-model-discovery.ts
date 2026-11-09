@@ -12,6 +12,7 @@ import type { Clock, Timers } from "../runtime/timers"
 import type { LaunchEnvironment } from "../runtime/launch-environment"
 import type { ProgramFileLeases } from "./launch-files"
 import { type ProcessGroupSignals } from "./process-groups"
+import { MissingSpawnFolder, spawnInFolder, type FolderExists } from "../runtime/spawn-folder"
 
 const REFRESH_MS = 60 * 60 * 1_000
 const RETRY_MS = 60 * 1_000
@@ -19,6 +20,9 @@ const DISCOVERY_MS = 15_000
 const CLOSE_MS = 3_000
 const MAX_BYTES = 1024 * 1024
 const MAX_ROWS = 512
+const FOLDER_LOOK_MS = 1_000
+const FOLDER_WAIT_MS = 5 * 60 * 1_000
+const STATION_FOLDER = "station folder"
 class DiscoveryCleanupFailure extends Error {
   constructor(cause: unknown) { super("Managed model discovery could not retire all owned resources.", { cause }) }
 }
@@ -56,6 +60,7 @@ export type ModelDiscoveryIo = {
   readonly timers: Timers
   readonly launchEnvironment: LaunchEnvironment
   readonly files: ProgramFileLeases
+  readonly folderExists: FolderExists
 }
 
 const programName = (program: AgentProgram): string => program.label ?? program.id
@@ -68,11 +73,25 @@ const exitReason = (name: string, status: number | null, when: string): string =
   return `${name} exited with status ${status} ${when}`
 }
 
+const missingFolder = (cwd: string) => catalogUnavailable(new MissingSpawnFolder(cwd, STATION_FOLDER).message)
+
+const stationFolderLanded = async (program: AgentProgram, cwd: string, signal: AbortSignal, io: ModelDiscoveryIo): Promise<void> => {
+  for (let waited = 0; !io.folderExists(cwd); waited += FOLDER_LOOK_MS) {
+    if (waited >= FOLDER_WAIT_MS) throw missingFolder(cwd)
+    await new Promise<void>((resolve, reject) => {
+      const cancelled = () => { io.timers.clearTimeout(handle); reject(cancelledDiscovery(program)) }
+      const handle = io.timers.setTimeout(() => { signal.removeEventListener("abort", cancelled); resolve() }, FOLDER_LOOK_MS)
+      signal.addEventListener("abort", cancelled, { once: true })
+    })
+  }
+}
+
 export const discoverModelInventory = async (
   program: AgentProgram, cwd: string, signal: AbortSignal, io: ModelDiscoveryIo,
 ): Promise<AgentModelInventory> => {
   if (signal.aborted) throw cancelledDiscovery(program)
   if (program.modelDiscovery === undefined) throw catalogUnavailable(`${programName(program)} declares no model discovery`)
+  if (!io.folderExists(cwd)) await stationFolderLanded(program, cwd, signal, io)
   const environment = io.launchEnvironment.variables()
   if (program.files === undefined) return discoverPreparedInventory(program, cwd, signal, io, { environment, files: {} })
   const lease = await io.files.lease(program.files)
@@ -108,7 +127,14 @@ const discoverPreparedInventory = async (
     delete env.TEND_SOCKET
     delete env.TEND_SESSION_TOKEN
   }
-  const child = spawn([command.executable, ...command.args], { cwd, env, stdin: "pipe", stdout: "pipe", stderr: "ignore", detached: true })
+  const child = (() => {
+    try {
+      return spawnInFolder({ cwd, role: STATION_FOLDER, folderExists: io.folderExists,
+        spawn: () => spawn([command.executable, ...command.args], { cwd, env, stdin: "pipe", stdout: "pipe", stderr: "ignore", detached: true }) })
+    } catch (error) {
+      throw error instanceof MissingSpawnFolder ? missingFolder(cwd) : error
+    }
+  })()
   let cleanupError: unknown
   const killGroup = () => {
     if (child.exitCode !== null) return
