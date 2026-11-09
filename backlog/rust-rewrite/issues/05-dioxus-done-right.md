@@ -366,3 +366,4 @@ None of these is WebKit misbehaving; each is the pinned primitives' API at 9a758
   - (c) The chip stays a plain fact until (a); the header's Pin already switches.
   A pin also moves the agent only at its next idle. How should the chip show a switch that has not
   happened yet?
+  - **Ruled (a), Brian, 2026-11-09:** "this should work just like the react verison". The daemon serves `sessions.configure` first. The chip then works exactly as in the TS app: the same picker, models per program, and the same way of showing a switch that hasn't happened yet. The TS composer is the behaviour reference, and board 06 sets the look.
