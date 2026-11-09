@@ -7,7 +7,7 @@ use crate::{CodeTendy, Data, Filled, Garden, Own, Shown, Subject, Template, View
 
 /// The scarf whose Tendy decides each call: what it refused shows on its board.
 pub const GATE: &str = "safety-gate";
-/// The scarf whose Tendy reads every machine's log groups: they show on its board.
+/// The scarf whose Tendy reads every machine's log groups and reports: they show on its board.
 const UPKEEP: &str = "upkeep";
 
 /// The board `subject` opens: `template`, with what each region `data` fills shows.
@@ -52,6 +52,7 @@ fn shown(subject: &Subject, region: &Region, data: &Data) -> Option<Shown> {
         (Source::SettingsBand, _) => Some(Shown::Own(Own::Foot)),
         (Source::Refusals, _) => (tendy(subject, data)?.scarf.as_str() == GATE).then_some(Shown::Own(Own::Refusals)),
         (Source::Logs, _) => (tendy(subject, data)?.scarf.as_str() == UPKEEP).then_some(Shown::Own(Own::Logs)),
+        (Source::Reports, _) => (tendy(subject, data)?.scarf.as_str() == UPKEEP).then_some(Shown::Own(Own::Reports)),
         (Source::Safety, _) => (tendy(subject, data)?.scarf.as_str() == GATE).then_some(Shown::Own(Own::Safety)),
         (Source::State, Subject::CodeTendy(_)) => Some(Shown::Own(Own::TendyState(tendy(subject, data)?.id.clone()))),
         (Source::Log, Subject::CodeTendy(_)) => Some(Shown::Own(Own::Log(tendy(subject, data)?.id.clone()))),
@@ -101,6 +102,7 @@ pub fn shows_on_a_garden(source: &Source) -> bool {
         | Source::Scarf
         | Source::Refusals
         | Source::Logs
+        | Source::Reports
         | Source::Safety => false,
     }
 }
@@ -131,6 +133,7 @@ pub fn shows_on_an_agent(source: &Source) -> bool {
         | Source::Scarf
         | Source::Refusals
         | Source::Logs
+        | Source::Reports
         | Source::Safety => false,
     }
 }
@@ -168,6 +171,7 @@ fn view(subject: &Subject, region: &Region, data: &Data) -> Option<View> {
         | Source::Refusals
         | Source::Safety
         | Source::Logs
+        | Source::Reports
         | Source::Tendy(_) => None,
     }
 }

@@ -35,7 +35,7 @@ fn each_settings_section_shows_the_apps_own_section_region_and_refused_calls_and
 }
 
 #[test]
-fn the_safety_gates_board_lists_what_it_refused_and_upkeeps_the_log_groups_and_no_other_either() {
+fn the_safety_gates_board_lists_what_it_refused_and_upkeeps_the_log_groups_and_reports_and_no_other_either() {
     let mut data = Data::fixture();
     let shipped = Templates::new(templates()).unwrap();
     let mut wearing = |scarf: &str| {
@@ -49,8 +49,9 @@ fn the_safety_gates_board_lists_what_it_refused_and_upkeeps_the_log_groups_and_n
     let (gate, upkeep, tunnels) = (wearing("safety-gate"), wearing("upkeep"), wearing("tunnels"));
 
     assert!(gate.contains(&"refusals".to_owned()) && !gate.contains(&"logs".to_owned()), "{gate:?}");
-    assert!(upkeep.contains(&"logs".to_owned()) && !upkeep.contains(&"refusals".to_owned()), "{upkeep:?}");
-    assert!(!tunnels.contains(&"logs".to_owned()) && !tunnels.contains(&"refusals".to_owned()), "{tunnels:?}");
+    assert!(upkeep.contains(&"logs".to_owned()) && upkeep.contains(&"reports".to_owned()) && !upkeep.contains(&"refusals".to_owned()), "{upkeep:?}");
+    assert!(!gate.contains(&"reports".to_owned()), "{gate:?}");
+    assert!(!tunnels.contains(&"logs".to_owned()) && !tunnels.contains(&"reports".to_owned()) && !tunnels.contains(&"refusals".to_owned()), "{tunnels:?}");
 }
 
 fn filled_regions(filled: &Filled) -> Vec<&str> {
@@ -370,6 +371,7 @@ fn a_garden_board_fills_every_source_said_to_show_on_a_garden_and_none_other() {
         Source::Section(tend_view::SettingsSection::Models),
         Source::Refusals,
         Source::Logs,
+        Source::Reports,
         Source::Safety,
         Source::Tendy(TendyRegion { tendy, region: "pulls".parse().unwrap() }),
     ];

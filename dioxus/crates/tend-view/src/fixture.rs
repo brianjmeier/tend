@@ -150,6 +150,7 @@ impl Data {
                 scarf("checker", "Checker", 3, false),
                 scarf("spec-writer", "Spec writer", 4, false),
                 scarf("larder", "Larder", 2, true),
+                scarf("upkeep", "Upkeep", 0, true),
             ],
             agents: vec![
                 agent("bold-finch", "builder", Some("payments"), WorkState::Working { verb: "building".to_owned() }),
@@ -169,7 +170,7 @@ impl Data {
                     "larder",
                     TendyState::Outage { cause: "devbox unreachable".to_owned(), since: at("2026-01-05T08:40:00Z"), failed: 2 },
                 ),
-                tendy("upkeep", "Upkeep", "larder", TendyState::Restarting { since: at("2026-01-05T08:58:00Z") }),
+                tendy("upkeep", "Upkeep", "upkeep", TendyState::Restarting { since: at("2026-01-05T08:58:00Z") }),
                 tendy("safety-gate", "Safety gate", "safety-gate", TendyState::Stopped { since: at("2026-01-05T07:30:00Z") }),
                 tendy("lander", "Lander", "larder", TendyState::WaitingOnYou { ask: parsed("ask-9"), since: at("2026-01-05T08:30:00Z") }),
             ],

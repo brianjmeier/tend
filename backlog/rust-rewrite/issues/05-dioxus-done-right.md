@@ -243,6 +243,7 @@ reviews every slice against them.
   - the fence table's signal in `settings/models.rs` goes stale when a new view arrives;
   - `page_of` hard-codes the page names the template already holds;
   - each agent row (`WearerRow`) fetches its own transcript. The last line belongs in the session data, which needs a daemon field; it is queued for the daemon slot.
+  - Upkeep's Log groups and Reports read the daemon from inside the region (`use_read_every`), so their heads draw no count where `14-code-tendy` draws one ("Log groups 1", "Reports 2"): a head's count reads the boards' `Data`, and neither read is in it. Reading both into `Data` on every pass would read every linked machine each second for a board nobody shows; read them only while a pane shows Upkeep's board, then hand the region its rows and the head its count. Both also name machines by the daemon's id ("local") where the board writes "This Mac", as Storage does: one display name per machine, resolved once, for the three.
 - [ ] No `use_effect` writes what it reads; derived state is `use_memo`; every `for`
       in `rsx!` has a stable `key:`.
 

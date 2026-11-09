@@ -32,7 +32,7 @@ use tend_wire::next::{
     SessionsRevealed, SessionsSpawnOn, SessionsState, SessionsStorage, SettingId, SettingsList, SettingsSection, SpawnOn, TemplatesList, TendiesList, ThreadOf,
     UndoOf,
 };
-use tend_wire::next::{CheckId, CheckOf, RefusalRecord, RefusalsDismiss, RefusalsList};
+use tend_wire::next::{CheckId, CheckOf, MachineReports, RefusalRecord, RefusalsDismiss, RefusalsList, ReportsKept};
 use tend_world::{Clock, Timers};
 
 use crate::catalog::ask::{Answer, Answers};
@@ -54,6 +54,7 @@ use crate::catalog::logs::Logs;
 use crate::catalog::new_garden::{GardenVerb, GardenVerbs};
 use crate::catalog::press::Actions;
 use crate::catalog::refusals::Refusals;
+use crate::catalog::reports::KeptReports;
 use crate::catalog::setting::SettingWrites;
 use crate::catalog::settings::accounts::AccountWrites;
 use crate::catalog::settings::machines::{self, MachineView};
@@ -543,6 +544,12 @@ impl Refusals for Link {
 
     fn dismiss<'a>(&'a self, check: &'a CheckId) -> Call<'a, ()> {
         Box::pin(async move { self.call::<RefusalsDismiss>(&CheckOf { check: check.clone() }).await.map(drop) })
+    }
+}
+
+impl KeptReports for Link {
+    fn kept(&self) -> Call<'_, Vec<MachineReports>> {
+        Box::pin(async move { self.call::<ReportsKept>(&NoInput {}).await })
     }
 }
 

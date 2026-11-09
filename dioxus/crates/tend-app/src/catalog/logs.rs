@@ -1,14 +1,13 @@
 //! The daemon's log groups (D7): each kind of trouble, by machine, said as Upkeep's brief says it
 //! (`upkeep/brief.ts`): how often, across which sessions or subjects since when, and when last.
-//! Read again every [`READ_EVERY`] where the root gives the daemon and a clock.
-
-use std::rc::Rc;
+//! Read again every [`READ_EVERY`](super::conversation::READ_EVERY) where the root gives the daemon
+//! and a clock.
 
 use dioxus::prelude::*;
 use tend_wire::r#gen::types::{LogGroup, LogGroupKind, LogsGroupsAnswer};
 
-use super::conversation::READ_EVERY;
-use super::conversation::composer::{Call, ComposerPorts};
+use super::conversation::composer::Call;
+use super::conversation::use_read_every;
 
 /// The daemon's `logs.groups`.
 pub trait Logs {
@@ -86,24 +85,10 @@ pub fn LogGroups(answer: LogsGroupsAnswer) -> Element {
     }
 }
 
-/// The settings board's logs region.
+/// Upkeep's log groups region.
 #[component]
 pub fn ShowLogs() -> Element {
-    let (logs, ports) = (try_use_context::<Rc<dyn Logs>>(), try_use_context::<ComposerPorts>());
-    let mut read = use_signal(|| None::<Result<LogsGroupsAnswer, String>>);
-    use_future(move || {
-        let (logs, ports) = (logs.clone(), ports.clone());
-        async move {
-            let (Some(logs), Some(ports)) = (logs, ports) else { return };
-            loop {
-                let now = Some(logs.groups().await);
-                if *read.peek() != now {
-                    read.set(now);
-                }
-                ports.timers.sleep_until(ports.clock.now() + READ_EVERY).await;
-            }
-        }
-    });
+    let read = use_read_every::<dyn Logs, _>(|logs| logs.groups());
     rsx! {
         div { "data-own": "logs",
             super::health::ShowHealthLog {}

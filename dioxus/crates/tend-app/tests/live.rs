@@ -523,9 +523,10 @@ async fn the_desk_writes_a_file_whole_and_reads_its_agents_saved_code_again_as_i
 }
 
 #[tokio::test]
-async fn the_refusals_region_lists_and_dismisses_through_d28_and_the_logs_region_reads_d7s_groups() {
+async fn the_refusals_region_lists_and_dismisses_through_d28_and_the_logs_and_reports_regions_read_d7() {
     use tend_app::catalog::logs::Logs;
     use tend_app::catalog::refusals::Refusals;
+    use tend_app::catalog::reports::KeptReports;
     let asked = Asked::default();
     let dismisses = asked.clone();
     let record: tend_wire::next::RefusalRecord = serde_json::from_value(json!({
@@ -543,17 +544,22 @@ async fn the_refusals_region_lists_and_dismisses_through_d28_and_the_logs_region
         server.handle::<tend_wire::r#gen::logs::Groups>(|_: NoInput| {
             futures::future::ready(Ok(tend_wire::r#gen::types::LogsGroupsAnswer { hosts: Vec::new(), unreachable: Vec::new() }))
         });
+        server.handle::<tend_wire::next::ReportsKept>(|_: NoInput| {
+            futures::future::ready(Ok(vec![tend_wire::next::MachineReports::Unread { machine: "devbox".to_owned(), why: "down".to_owned() }]))
+        });
     })
     .await;
 
     let read = live.link.list().await;
     let dismissed = live.link.dismiss(&record.check).await;
     let groups = live.link.groups().await;
+    let reports = live.link.kept().await;
 
     assert_eq!(read, Ok(vec![record]));
     assert_eq!(dismissed, Ok(()));
     assert_eq!(asked.all(), [("refusals.dismiss", json!({ "check": "chk-1" }))]);
     assert_eq!(groups.map(|answer| answer.hosts.len()), Ok(0));
+    assert_eq!(reports, Ok(vec![tend_wire::next::MachineReports::Unread { machine: "devbox".to_owned(), why: "down".to_owned() }]));
 }
 
 #[tokio::test]

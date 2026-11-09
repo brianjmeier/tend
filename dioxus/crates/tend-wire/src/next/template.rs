@@ -99,6 +99,8 @@ pub enum Source {
     Refusals,
     /// This machine's log groups (D7).
     Logs,
+    /// The reports of a problem with Tend this machine and each it links to keep (D7).
+    Reports,
     /// Every garden's Safety setting, which the person sets (D28).
     Safety,
     /// What a code Tendy draws in one region of its own board by its rules: a read of the outside

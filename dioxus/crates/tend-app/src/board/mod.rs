@@ -339,6 +339,7 @@ fn title(source: &Source) -> Option<&'static str> {
         Source::Desk => Some("Files"),
         Source::Refusals => Some("Refused calls"),
         Source::Logs => Some("Log groups"),
+        Source::Reports => Some("Reports"),
         Source::Safety => Some("Gardens"),
         Source::Section(SettingsSection::Owned { owners: Owners::Scarves, .. }) => Some("Each scarf's own settings"),
         Source::Section(SettingsSection::Owned { .. }) => None,

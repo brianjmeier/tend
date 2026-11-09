@@ -168,6 +168,7 @@ fn in_scope(source: &Source, here: &[Standing], board: &Template) -> bool {
         | Source::Section(_)
         | Source::Refusals
         | Source::Logs
+        | Source::Reports
         | Source::Safety => false,
     }
 }

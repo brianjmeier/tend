@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "bundle": "cd .. && CARGO_BUILD_JOBS=4 nice -n 15 mise exec -- dx bundle --web --release --features web --out-dir ../../../.cache/tend-app-web",
-    "lane": "bun run bundle && bun test ./catalog.e2e.ts ./lane.e2e.ts ./boards.e2e.ts ./tip.e2e.ts ./palette.e2e.ts ./modals.e2e.ts ./menus.e2e.ts ./overlays.e2e.ts"
+    "lane": "bun run bundle && bun test ./catalog.e2e.ts ./lane.e2e.ts ./boards.e2e.ts ./tip.e2e.ts ./palette.e2e.ts ./modals.e2e.ts ./menus.e2e.ts ./overlays.e2e.ts ./reports.e2e.ts"
   },
   "devDependencies": {
     "axe-core": "4.13.0",

@@ -20,18 +20,28 @@ const BLOCK = 8;
 /** A region's board drawing: inside the `.sp` of `file#section` whose label starts with `label`, the first `pick`. */
 type Drawing = { file: string; section: string; label: string; pick: string };
 
-/** A region of the fixture: `app` on Home, or on `garden`'s board once its name is pressed. */
-type Region = { name: string; garden: string | null; app: string; desktop: Drawing | null; phone: Drawing | null };
+/** A board the fixture opens from Home: the row inside `within` named `name`, pressed. */
+type Opens = { within: string; name: string };
+
+/** A region of the fixture: `app` on Home, or on the board `opens` names once it is pressed. */
+type Region = { name: string; opens: Opens | null; app: string; desktop: Drawing | null; phone: Drawing | null };
 
 const at = (file: string, section: string, label: string, pick: string): Drawing => ({ file, section, label, pick });
-const home = (name: string, desktop: Drawing | null, phone: Drawing | null): Region => ({ name, garden: null, app: `[data-region=${name}]`, desktop, phone });
-const payments = (name: string, desktop: Drawing | null, phone: Drawing | null): Region => ({ ...home(name, desktop, phone), garden: 'Payments' });
+const home = (name: string, desktop: Drawing | null, phone: Drawing | null): Region => ({ name, opens: null, app: `[data-region=${name}]`, desktop, phone });
+const payments = (name: string, desktop: Drawing | null, phone: Drawing | null): Region => ({
+  ...home(name, desktop, phone),
+  opens: { within: '[data-region=gardens]', name: 'Payments' },
+});
+const upkeep = (name: string, desktop: Drawing | null, phone: Drawing | null): Region => ({
+  ...home(name, desktop, phone),
+  opens: { within: '[data-tendy-row=upkeep]', name: 'Upkeep' },
+});
 
 const STANDUP = home('standup', at('13-gardens.html', 'stand-up', 'Morning', '.reg'), at('13-gardens.html', 'stand-up', 'Phone', '.reg'));
 const ASKS_BOARD = at('12-asks.html', 'asks-region', 'The whole region', '.reg');
 
 const REGIONS: Region[] = [
-  { name: 'top-bar', garden: null, app: '[data-tab-bar]', desktop: at('10-shell.html', 'top-bar', 'Tend-wide outage', '.bar'), phone: null },
+  { name: 'top-bar', opens: null, app: '[data-tab-bar]', desktop: at('10-shell.html', 'top-bar', 'Tend-wide outage', '.bar'), phone: null },
   STANDUP,
   home('code-tendies', at('14-code-tendy.html', 'code-row', 'Amber, stalled, stopped', '.reg'), at('14-code-tendy.html', 'code-row', 'Phone', '.reg')),
   home('gardens', null, at('13-gardens.html', 'garden-card', 'Phone', '.reg')),
@@ -40,6 +50,7 @@ const REGIONS: Region[] = [
   payments('goal', at('13-gardens.html', 'goal', 'With an end', '.reg'), null),
   payments('plan', at('13-gardens.html', 'plan-grid', 'Desktop, all cell states', '.planwrap'), at('13-gardens.html', 'plan-grid', 'Phone: one row per ticket', '.reg')),
   payments('roster', at('13-gardens.html', 'scarves', 'Its agents', '.reg'), at('13-gardens.html', 'scarves', 'Phone', '.reg')),
+  upkeep('reports', at('14-code-tendy.html', 'what-a-board-adds', 'Reports, on', '.reg'), at('14-code-tendy.html', 'what-a-board-adds', 'Reports, on', '.reg')),
 ];
 
 const { browser, url } = lane();
@@ -104,7 +115,7 @@ async function boardShot(drawing: Drawing, width: number): Promise<Buffer> {
   boards ??= await browser().newPage();
   const page = boards;
   await page.setViewportSize({ width: width + 400, height: 900 });
-  await page.goto(`file://${join(BOARDS, drawing.file)}`);
+  await page.goto(`file://${join(BOARDS, drawing.file)}?show=light`);
   await page.evaluate(() => document.fonts.ready);
   const sp = page.locator(`#${drawing.section} .sp`).filter({ has: page.locator(`.sp-l:text-matches("^${drawing.label}")`) });
   const element = sp.first().locator(drawing.pick).first();
@@ -112,15 +123,15 @@ async function boardShot(drawing: Drawing, width: number): Promise<Buffer> {
   return element.screenshot({ style: '.sys-top { visibility: hidden; }' });
 }
 
-/** One page per width and garden, reused by every region drawn there. */
+/** One page per width and board, reused by every region drawn there. */
 const pages = new Map<string, Promise<Page>>();
 
-function appPage(width: number, garden: string | null): Promise<Page> {
-  const key = `${width}/${garden}`;
+function appPage(width: number, opens: Opens | null): Promise<Page> {
+  const key = `${width}/${opens?.name ?? 'Home'}`;
   const page =
     pages.get(key) ??
     open(browser(), url('/'), width, DRAWN).then(async (page) => {
-      if (garden) await page.locator('[data-region=gardens]').getByText(garden, { exact: true }).click();
+      if (opens) await page.locator(opens.within).getByText(opens.name, { exact: true }).first().click();
       return page;
     });
   pages.set(key, page);
@@ -129,7 +140,7 @@ function appPage(width: number, garden: string | null): Promise<Page> {
 
 /** How far `region` at `width` stands from `drawing`; the shots and the diff are kept under `key`. */
 async function measure(key: string, width: number, region: Region, drawing: Drawing): Promise<number> {
-  const [shot, wide] = await appShot(await appPage(width, region.garden), region.app);
+  const [shot, wide] = await appShot(await appPage(width, region.opens), region.app);
   const board = await boardShot(drawing, wide);
   writeFileSync(join(SHOTS, `${key}.app.png`), shot);
   writeFileSync(join(SHOTS, `${key}.board.png`), board);

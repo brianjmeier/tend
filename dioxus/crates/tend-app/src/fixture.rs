@@ -11,10 +11,12 @@ use jiff::tz::TimeZone;
 use serde_json::Value;
 use tend_view::fixture::templates;
 use tend_view::{At, BoardPath, Data, Filled, SessionId, Shown, Template, Templates};
-use tend_wire::r#gen::types::{GatewayLine, GatewayLineKind, GatewayStatus, GatewayStatusCode};
+use tend_wire::r#gen::types::{
+    GatewayLine, GatewayLineKind, GatewayStatus, GatewayStatusCode, LogGroup, LogGroupKind, LogsGroupsAnswer, LogsGroupsAnswerHostsItem,
+};
 use tend_wire::next::{
-    ActionId, Chip, Control, Face, GardenId, GardenPlan, Grid, GridColumn, GridRow, HealthFoot, LinkState, MachineLink, Press, PressGlyph, Prose, RungUse,
-    SessionHosting, Setting, SettingId, Stack, Subject, View, WorkState,
+    ActionId, Chip, Control, Face, GardenId, GardenPlan, Grid, GridColumn, GridRow, HealthFoot, KeptReport, LinkState, MachineLink, MachineReports, Press,
+    PressGlyph, Prose, RungUse, SessionHosting, Setting, SettingId, Stack, Subject, View, WorkState,
 };
 use tend_world::{Clock, ManualClock, MemFiles, Timers};
 
@@ -22,8 +24,10 @@ use crate::board::Board;
 use crate::catalog::conversation::composer::{Call, ComposerPorts, Turns, draft_store};
 use crate::catalog::header::{SessionVerbs, Verb};
 use crate::catalog::home_foot::FootReads;
+use crate::catalog::logs::Logs;
 use crate::catalog::new_garden::{GardenVerb, GardenVerbs};
 use crate::catalog::press::Actions;
+use crate::catalog::reports::KeptReports;
 use crate::windows::{Layout, Window, WindowId, use_system_back};
 
 /// 2026-01-05T09:00:00Z, twenty minutes into the fixture's tunnels outage, the wall time the
@@ -141,6 +145,55 @@ pub fn foot() -> HealthFoot {
     HealthFoot { main: Some(RungUse::Ready), fallback: None, links: vec![down], phones: Vec::new(), hours: None }
 }
 
+impl Logs for NoDaemon {
+    fn groups(&self) -> Call<'_, LogsGroupsAnswer> {
+        Box::pin(async { Ok(log_groups()) })
+    }
+}
+
+/// One made-up group on this machine: the devbox's tunnels failing since its outage began.
+fn log_groups() -> LogsGroupsAnswer {
+    let group = LogGroup {
+        key: "error:tunnels:devbox".to_owned(),
+        kind: LogGroupKind::Error,
+        message: "The devbox did not answer its tunnel's probe.".to_owned(),
+        detail: Vec::new(),
+        count: 4.into(),
+        first_at: "2026-01-05T08:40:00Z".to_owned(),
+        last_at: "2026-01-05T08:58:00Z".to_owned(),
+        subjects: Vec::new(),
+        more_subjects: 0.into(),
+    };
+    LogsGroupsAnswer { hosts: vec![LogsGroupsAnswerHostsItem { machine: "local".to_owned(), local: true, groups: vec![group] }], unreachable: Vec::new() }
+}
+
+impl KeptReports for NoDaemon {
+    fn kept(&self) -> Call<'_, Vec<MachineReports>> {
+        Box::pin(async { Ok(reports()) })
+    }
+}
+
+/// Two made-up reports on this machine, and the devbox silent since its tunnels' outage began.
+fn reports() -> Vec<MachineReports> {
+    let report = |number, title: &str, fold: Option<&str>, count| KeptReport {
+        number,
+        title: title.to_owned(),
+        build: "0.4.1".to_owned(),
+        fold: fold.map(str::to_owned),
+        count,
+    };
+    vec![
+        MachineReports::Read {
+            machine: "local".to_owned(),
+            reports: vec![
+                report(11, "A far ask did not answer", None, 1),
+                report(12, "Tabs flicker when a pane resizes", Some("ResizeObserver loop completed with undelivered notifications"), 3),
+            ],
+        },
+        MachineReports::Unread { machine: "devbox".to_owned(), why: "unreachable since 08:40".to_owned() },
+    ]
+}
+
 /// The composer's ports with no daemon behind them, on `clock`.
 pub fn ports(clock: &ManualClock) -> ComposerPorts {
     ComposerPorts {
@@ -213,6 +266,8 @@ pub fn App() -> Element {
     use_context_provider(|| Rc::new(NoDaemon) as Rc<dyn GardenVerbs>);
     use_context_provider(|| Rc::new(NoDaemon) as Rc<dyn Actions>);
     use_context_provider(|| Rc::new(NoDaemon) as Rc<dyn FootReads>);
+    use_context_provider(|| Rc::new(NoDaemon) as Rc<dyn KeptReports>);
+    use_context_provider(|| Rc::new(NoDaemon) as Rc<dyn Logs>);
     use_context_provider(|| Rc::new(NoDaemon) as Rc<dyn SessionVerbs>);
     use_context_provider(|| Rc::new(NoDaemon) as Rc<dyn crate::pairing::PhoneDoor>);
     use_context_provider(|| Signal::new(with_a_plan(Data::fixture())));

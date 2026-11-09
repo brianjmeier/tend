@@ -18,6 +18,7 @@ use crate::catalog::desk::DeskFiles;
 use crate::catalog::header::SessionVerbs;
 use crate::catalog::logs::Logs;
 use crate::catalog::refusals::Refusals;
+use crate::catalog::reports::KeptReports;
 use crate::catalog::setting::SettingWrites;
 use crate::catalog::settings::SettingsReads;
 use crate::catalog::settings::accounts::AccountWrites;
@@ -73,6 +74,7 @@ pub fn provide(link: &Link, world: &World, drafts: PathBuf) {
     use_context_provider(|| shared.clone() as Rc<dyn crate::catalog::code_tendy::TendyBoard>);
     use_context_provider(|| shared.clone() as Rc<dyn Refusals>);
     use_context_provider(|| shared.clone() as Rc<dyn Logs>);
+    use_context_provider(|| shared.clone() as Rc<dyn KeptReports>);
     use_context_provider(|| shared.clone() as Rc<dyn crate::catalog::settings::machines::MachinePresses>);
     use_context_provider(|| shared.clone() as Rc<dyn crate::presence::Presence>);
     use_context_provider(|| crate::palette::PalettePorts { filters: shared.clone(), reports: shared.clone() });

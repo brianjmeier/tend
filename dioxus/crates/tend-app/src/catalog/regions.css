@@ -934,18 +934,25 @@ button[data-setrow]:hover { background: var(--color-hover); }
 /* What the Safety gate refused and what Upkeep reads, as 14-code-tendy draws them. */
 [data-own="refusals"],
 [data-own="safety"],
-[data-own="logs"] { display: grid; gap: 0; min-width: 0; font-size: 13px; }
+[data-own="reports"],
+[data-own="logs"] { display: grid; gap: 0; min-width: 0; font-size: var(--text-row-title); }
 [data-own="refusals"] ul,
+[data-own="reports"] ul,
 [data-own="logs"] ul { margin: 0; padding: 0; list-style: none; }
 [data-own="refusals"] li,
+[data-own="reports"] li,
 [data-own="logs"] li { display: grid; gap: 2px; padding-block: 6px; border-top: 1px solid var(--color-line); }
 [data-own="refusals"] li:first-child,
+[data-own="reports"] li:first-child,
 [data-own="logs"] li:first-child { border-top: 0; }
 [data-own="refusals"] p,
-[data-own="logs"] p { margin: 0; color: var(--color-muted); font-size: 12px; }
+[data-own="reports"] p,
+[data-own="logs"] p { margin: 0; color: var(--color-muted); font-size: var(--text-meta); }
 [data-own="refusals"] [data-refusal-head],
-[data-own="logs"] [data-log-head] { color: var(--color-ink); font-size: 13px; }
-[data-own="refusals"] code { color: var(--color-muted); font: 12px var(--font-mono); }
+[data-own="reports"] [data-report-head],
+[data-own="logs"] [data-log-head] { color: var(--color-ink); font-size: var(--text-row-title); }
+[data-own="reports"] code,
+[data-own="refusals"] code { color: var(--color-muted); font: var(--text-meta) var(--font-mono); overflow-wrap: anywhere; }
 [data-own="refusals"] li > button { justify-self: start; min-height: 24px; padding: 2px 9px; color: var(--color-ink); font: inherit; font-size: 12.5px; background: var(--color-card); border: 1px solid var(--color-line-strong); border-radius: var(--radius-press); cursor: pointer; }
 [data-dismissed] > summary { padding-top: 6px; color: var(--color-muted); font-size: 12.5px; cursor: pointer; }
 

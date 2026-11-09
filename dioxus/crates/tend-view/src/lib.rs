@@ -69,6 +69,8 @@ pub enum Own {
     Refusals,
     /// The log groups of this machine and those it links to.
     Logs,
+    /// The reports this machine and those it links to keep.
+    Reports,
     /// Every garden's Safety setting.
     Safety,
     /// Home's foot: one line of health and the way into Settings.

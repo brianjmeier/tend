@@ -19,6 +19,28 @@ use self::rows::{RowView, Rows, rows_of, speaker};
 /// shortcut: read on a timer and on no event, until the daemon streams what changed.
 pub const READ_EVERY: Duration = Duration::from_secs(1);
 
+/// What `read` answers of the root's `Rc<P>`, read again every [`READ_EVERY`] and written only when
+/// it changed; `None` until the first answer. Where the root gives no `P`, it says no daemon answers.
+pub fn use_read_every<P: ?Sized + 'static, T: Clone + PartialEq + 'static>(read: fn(&P) -> Call<'_, T>) -> Signal<Option<Result<T, String>>> {
+    let (port, ports) = (try_use_context::<Rc<P>>(), try_use_context::<ComposerPorts>());
+    let unread = port.is_none() || ports.is_none();
+    let mut answer = use_signal(|| unread.then(|| Err("No daemon answers this window.".to_owned())));
+    use_future(move || {
+        let (port, ports) = (port.clone(), ports.clone());
+        async move {
+            let (Some(port), Some(ports)) = (port, ports) else { return };
+            loop {
+                let now = Some(read(&port).await);
+                if *answer.peek() != now {
+                    answer.set(now);
+                }
+                ports.timers.sleep_until(ports.clock.now() + READ_EVERY).await;
+            }
+        }
+    });
+    answer
+}
+
 /// The daemon's read of a session's conversation (`sessions.transcript`).
 pub trait Transcripts {
     /// The session's most recent rows, oldest first.

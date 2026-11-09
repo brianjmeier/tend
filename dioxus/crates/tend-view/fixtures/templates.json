@@ -43,7 +43,8 @@
       { "id": "refusals", "source": "refusals", "area": { "columns": [1, 13], "rows": [3, 4] }, "stacked": 4 },
       { "id": "safety", "source": "safety", "area": { "columns": [1, 13], "rows": [4, 5] }, "stacked": 5 },
       { "id": "decisions", "source": "drawn", "area": { "columns": [1, 13], "rows": [5, 6] }, "stacked": 6 },
-      { "id": "logs", "source": "logs", "area": { "columns": [1, 13], "rows": [6, 7] }, "stacked": 7 }
+      { "id": "logs", "source": "logs", "area": { "columns": [1, 13], "rows": [6, 7] }, "stacked": 7 },
+      { "id": "reports", "source": "reports", "area": { "columns": [1, 13], "rows": [7, 8] }, "stacked": 8 }
     ]
   },
   {
