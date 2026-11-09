@@ -57,24 +57,23 @@ const overlays: Record<string, Overlay> = {
   "an agent's menu": { on: 'bold-finch', reach: boldFinch, press: agentMore, overlay: () => page.getByRole('menu', { name: 'More for bold-finch' }), opens: () => agentMore().click() },
   'Pair another phone': { on: 'Settings', reach: settings, press: pairAnother, overlay: () => page.getByRole('dialog', { name: 'Pair another phone' }), opens: () => pairAnother().click() },
   'the floating Tendy chat': { on: 'Payments', reach: payments, press: face, overlay: () => page.locator('[data-float-chat][data-open=true]'), opens: () => face().click() },
-  "the composer's / and @ menu": { on: 'bold-finch', reach: boldFinch, press: message, overlay: () => page.locator('[data-composer-menu]'), opens: () => message().fill('/') },
+  "the composer's / menu": { on: 'bold-finch', reach: boldFinch, press: message, overlay: () => page.locator('[data-composer-menu]'), opens: () => message().fill('/') },
+  "the composer's @ menu, opened with no key": { on: 'bold-finch', reach: boldFinch, press: message, overlay: () => page.locator('[data-composer-menu]'), opens: () => message().fill('hello @') },
 };
 
 /** Closed by a click outside only once item 8 of 05 slice 2 puts them on their primitives. */
-const notYetOutside = new Set(['the floating Tendy chat', "the composer's / and @ menu"]);
-/** The web fixture's composer drops every key typed into it, so its menu never opens there (the spec
- * below pins that); these wait on it. */
-const neverOpens = new Set(["the composer's / and @ menu"]);
-
-test.failing("the web fixture's composer keeps what is typed into it", async () => {
+const notYetOutside = new Set(['the floating Tendy chat', "the composer's / menu", "the composer's @ menu, opened with no key"]);
+test('the composer keeps what is typed into it, a key at a time and all at once', async () => {
   await boldFinch();
-  await message().fill('/');
+  await message().pressSequentially('/co');
+  expect(await message().inputValue()).toBe('/co');
 
-  expect(await message().inputValue()).toBe('/');
+  await message().fill('hello @');
+  expect(await message().inputValue()).toBe('hello @');
 });
 
 for (const [name, { on, reach, press, overlay, opens }] of Object.entries(overlays)) {
-  (neverOpens.has(name) ? test.todo : test)(`Esc closes ${name}, the focus goes back to what opened it, and the board stays`, async () => {
+  test(`Esc closes ${name}, the focus goes back to what opened it, and the board stays`, async () => {
     await reach();
     await opens();
     await overlay().waitFor({ state: 'visible' });
@@ -85,7 +84,7 @@ for (const [name, { on, reach, press, overlay, opens }] of Object.entries(overla
     expect(await crumb()).toBe(on);
   });
 
-  (neverOpens.has(name) ? test.todo : notYetOutside.has(name) ? test.failing : test)(`a click outside closes ${name}, and the board stays`, async () => {
+  (notYetOutside.has(name) ? test.failing : test)(`a click outside closes ${name}, and the board stays`, async () => {
     await reach();
     await opens();
     await overlay().waitFor({ state: 'visible' });

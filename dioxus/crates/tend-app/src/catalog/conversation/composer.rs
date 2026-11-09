@@ -333,7 +333,9 @@ for (let tries = 0; !box && tries < 200; tries += 1) {
 }
 if (!box) return;
 const report = () => dioxus.send({ caret: box.selectionStart });
-for (const event of ['input', 'keyup', 'click', 'select']) box.addEventListener(event, report);
+for (const event of ['keyup', 'click', 'select']) box.addEventListener(event, report);
+// A task later, else the caret's render writes back the words from before this input.
+box.addEventListener('input', () => setTimeout(report));
 const take = async file => {
   if (file.size > 64 * 1024 * 1024) {
     dioxus.send({ toolarge: file.name || 'file' });
@@ -488,6 +490,7 @@ pub fn Composer(session: SessionId, to: String, said: Vec<String>) -> Element {
     let caret_port = use_hook({
         let session = session.clone();
         move || {
+            // eval: no Rust API reads or sets a textarea's selection, and dioxus-web renders in a microtask, so the input-time report waits a task.
             let script = document::eval(CARET_JS);
             // A composer outside a webview has no script to tell; nothing is lost.
             let _ = script.send(session.to_string());
