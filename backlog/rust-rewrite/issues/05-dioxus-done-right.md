@@ -193,7 +193,35 @@ reviews every slice against them.
         - Board 04 draws a refusal as a toast that stands until dismissed. The app has no toast yet,
           so the row says it.
 - [ ] Esc and a click outside close every modal, popover and ⌘K. This was row 4 of `12-first-try-feedback.md`; it comes free once each overlay is on its primitive.
+      (1a130c4a83, the spec) `e2e/overlays.e2e.ts` opens every overlay and closes it with Esc, the focus
+      back on what opened it and the board still open, then with a click outside. It covers the
+      palette, New garden, Pair another phone, a plan row's menu, an agent's menu, the floating Tendy
+      chat and the composer's / and @ menu. `modals.e2e.ts` covers Delete garden.
+      - Open until item 8: the floating Tendy chat does not close on a click outside
+        (`test.failing`).
+      - Open: the web fixture's composer drops every key typed into it. The textarea's value goes back
+        to empty after each `input`, and no `Change` in `Composing::apply` empties it, so the likely
+        cause is the composer mounting again (a pane's `onfocusin` writing `layout.focus` is the
+        suspect). A `test.failing` spec pins it, and the / and @ menu's two specs are `todo` until it
+        keeps what is typed. The desktop composer was not checked here.
+      - Open: the Safety confirm has no WebKit spec, because the fixture has no garden that carries
+        another.
+      - The click outside lands on a fixed point, the empty end of the breadcrumb strip at 1280 px.
 - [ ] The program and model picker behind the composer's `pi` chip → `dropdown_menu` (row 12 of `12`).
+      Built and held back, not on main: the local ref `refs/wip/05-chip` in this slice's worktree
+      holds it. The kit `Menu` opens from a chip, the chip lists its scarf's ladder and the ladders
+      it can be pinned to, a pick presses `Verb::Pin`, and `e2e/chip.e2e.ts` checks it. Its review
+      found blockers:
+      - It is not what its board draws. `06-programs-files#program-and-model-menu` draws a ghost
+        press with the program's mark, "Frontier A · high" and a chevron, and models grouped under
+        their programs, with a row that cannot be picked saying why.
+      - It offers ladders, because a pin is the only switch the Rust daemon serves. That is a
+        question for Brian, below.
+      - It reads `sessions.hosting` once itself, so it can tick the wrong row. It should take the
+        reading `ShowHeader` already polls, as a prop. Its Unpin row has a second name ("Its scarf's
+        ladder", where the header says "Not pinned").
+      - A pick shows nothing while it waits, and its task dies with the chip when the program
+        relaunches.
 - [ ] One kit drag widget for the three hand-rolled seams: the pane seam, the board seam and the Tendy chat's corner grip (first-try-a's reviewer). Fix the grip's `separator` role while doing it.
 - [ ] Every remaining focus trap, popover or floating panel → its primitive. List each
       one here as it is found.
@@ -309,6 +337,9 @@ None of these is WebKit misbehaving; each is the pinned primitives' API at 9a758
   private** (the tip's gap above). An ancestor with a `transform` or `filter` would still hold them,
   and the grid's sticky row heads need a `:has` rule to stand the open row over the next. Both go
   once a public `portal`, or the top layer, draws the rows.
+- **`dropdown_menu` keeps the row it had focused across a close.** Opened again, ArrowDown moves on
+  from the row focused when it closed, not from the first. Smallest repro: open the repro above,
+  press ArrowDown, then Esc. Open it again and press ArrowDown, and the focus is on the second row.
 
 ## For Brian
 (Questions go here; the work doesn't wait on them.)
@@ -327,3 +358,11 @@ None of these is WebKit misbehaving; each is the pinned primitives' API at 9a758
 - **The jump press, pressed while the palette is open, leaves it open, and the words typed may
   go.** Its press begins outside the palette, which closes it, and then the press opens it again.
   It used to close it. Keep this, or have the press close an open palette?
+- **What should the composer's chip switch?** Row 12 and board 06 draw a program and model picker
+  for one conversation. The only switch a person can press on today's wire is a pin to a ladder
+  (`sessions.pin`). The Rust daemon does not serve `sessions.configure`, which would set one model.
+  - (a) The daemon serves `sessions.configure` first, and the chip is built as board 06 draws it.
+  - (b) The chip ships ladders now, drawn first on 06 as an interim. It repeats the header ⋯'s Pin.
+  - (c) The chip stays a plain fact until (a); the header's Pin already switches.
+  A pin also moves the agent only at its next idle. How should the chip show a switch that has not
+  happened yet?
