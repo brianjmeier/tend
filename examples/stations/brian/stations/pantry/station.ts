@@ -45,7 +45,8 @@ export const createPantryStation = (settings: PantrySettings, io: PantryIo, work
 	const stoppableStore = (store: PoolStore): PoolStore => ({
 		read: () => store.read(),
 		write: async (state) => {
-			stopOf().throwIfAborted();
+			const stop = stopOf();
+			if (stop.aborted) throw new PassStopped("writing the pool", stop.reason);
 			await store.write(state);
 		},
 	});

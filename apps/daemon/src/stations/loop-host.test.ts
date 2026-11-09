@@ -11,6 +11,7 @@ import { OWNER_STOP_BOUND_MS } from "../runtime/shutdown-budget"
 import type { StationRecord, StateDocument } from "../state/state-document"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
 import { makeTendHandle } from "../sessions/tend-handle"
+import { passStops, StoppedPassError } from "./pass-handle"
 import type { StationProps, Tend } from "../../../../packages/tend/src/index"
 
 let runtime: DaemonRuntime
@@ -89,7 +90,7 @@ describe("startLoopHost", () => {
     let release!: () => void
     runtime.own(() => new Promise<void>(resolve => { release = resolve }))
     let runs = 0
-    const host = startLoopHost({ timers: testClock({ startsAt: 0 }).timers, scope: runtime.scope("hosting"), stationId: "c", everyMs: 100,
+    const host = startLoopHost({ stops: passStops(), timers: testClock({ startsAt: 0 }).timers, scope: runtime.scope("hosting"), stationId: "c", everyMs: 100,
       run: () => { runs++ }, handle, writer, stationProps: props, deferFirstRun: true,
     })
     const disposal = runtime.dispose()
@@ -104,7 +105,7 @@ describe("startLoopHost", () => {
     const { writer, handle, props } = await openLoopWorld()
     let runs = 0
     const { timers, scheduled } = fakeTimers()
-    const host = startLoopHost({ scope: runtime.scope("hosting"),
+    const host = startLoopHost({ stops: passStops(), scope: runtime.scope("hosting"),
       stationId: "c",
       everyMs: 30_000,
       run: async () => {
@@ -132,7 +133,7 @@ describe("startLoopHost", () => {
     const { timers: backingTimers, scheduled } = fakeTimers()
     let scheduleAttempts = 0
     let runs = 0
-    const host = startLoopHost({ scope: runtime.scope("hosting"),
+    const host = startLoopHost({ stops: passStops(), scope: runtime.scope("hosting"),
       stationId: "c",
       everyMs: 1,
       run: async () => {
@@ -174,7 +175,7 @@ describe("startLoopHost", () => {
   test("stop cancels scheduler recovery without a retry spin", async () => {
     const { writer, handle, props } = await openLoopWorld()
     let scheduleAttempts = 0
-    const host = startLoopHost({ scope: runtime.scope("hosting"),
+    const host = startLoopHost({ stops: passStops(), scope: runtime.scope("hosting"),
       stationId: "c",
       everyMs: 1,
       run: async () => {},
@@ -204,7 +205,7 @@ describe("startLoopHost", () => {
     const { writer, handle, props } = await openLoopWorld()
     let runs = 0
     const { timers } = fakeTimers()
-    const host = startLoopHost({ scope: runtime.scope("hosting"),
+    const host = startLoopHost({ stops: passStops(), scope: runtime.scope("hosting"),
       stationId: "c",
       everyMs: 30_000,
       run: async (tend: Tend) => {
@@ -227,7 +228,7 @@ describe("startLoopHost", () => {
     const { writer, handle, props } = await openLoopWorld()
     let runs = 0
     const { timers, scheduled } = fakeTimers()
-    const host = startLoopHost({ scope: runtime.scope("hosting"),
+    const host = startLoopHost({ stops: passStops(), scope: runtime.scope("hosting"),
       stationId: "c",
       everyMs: 30_000,
       run: async () => {
@@ -254,7 +255,7 @@ describe("startLoopHost", () => {
     let shouldFail = true
     const { timers, scheduled } = fakeTimers()
     const reported: string[] = []
-    const host = startLoopHost({ scope: runtime.scope("hosting"),
+    const host = startLoopHost({ stops: passStops(), scope: runtime.scope("hosting"),
       stationId: "c",
       everyMs: 30_000,
       run: async () => {
@@ -291,7 +292,7 @@ describe("startLoopHost", () => {
   test("an every above the five-minute cap is its own cap", async () => {
     const { writer, handle, props } = await openLoopWorld()
     const { timers, scheduled } = fakeTimers(600_000)
-    const host = startLoopHost({ scope: runtime.scope("hosting"),
+    const host = startLoopHost({ stops: passStops(), scope: runtime.scope("hosting"),
       stationId: "c",
       everyMs: 600_000,
       run: async () => {
@@ -312,7 +313,7 @@ describe("startLoopHost", () => {
     const { writer, handle, props } = await openLoopWorld()
     let release: (() => void) | undefined
     const { timers, scheduled } = fakeTimers()
-    const host = startLoopHost({ scope: runtime.scope("hosting"),
+    const host = startLoopHost({ stops: passStops(), scope: runtime.scope("hosting"),
       stationId: "c",
       everyMs: 30_000,
       run: () =>
@@ -335,7 +336,7 @@ describe("startLoopHost", () => {
     const { writer, handle, props } = await openLoopWorld()
     const clock = testClock({ startsAt: 0 })
     const running = Promise.withResolvers<AbortSignal>()
-    const host = startLoopHost({ scope: runtime.scope("hosting"),
+    const host = startLoopHost({ stops: passStops(), scope: runtime.scope("hosting"),
       stationId: "c",
       everyMs: 30_000,
       run: (_tend, ctx) => new Promise<void>((_resolve, reject) => {
@@ -363,7 +364,7 @@ describe("startLoopHost", () => {
     const noted: string[] = []
     const stopping = createDaemonRuntime({ note: (message) => { noted.push(message) } })
     const logged: [string, unknown][] = []
-    startLoopHost({ scope: stopping.scope("hosting"),
+    startLoopHost({ stops: passStops(), scope: stopping.scope("hosting"),
       stationId: "c",
       everyMs: 30_000,
       run: () => new Promise<never>(() => {}),
@@ -394,7 +395,7 @@ describe("startLoopHost", () => {
     const noted: string[] = []
     const running = createDaemonRuntime({ note: (message) => { noted.push(message) } })
     const logged: [string, unknown][] = []
-    const host = startLoopHost({ scope: running.scope("hosting"),
+    const host = startLoopHost({ stops: passStops(), scope: running.scope("hosting"),
       stationId: "c",
       everyMs: 30_000,
       run: () => new Promise<never>(() => {}),
@@ -422,7 +423,7 @@ describe("startLoopHost", () => {
     const logged: string[] = []
     const signals: AbortSignal[] = []
     let finish!: () => void
-    const host = startLoopHost({ scope: runtime.scope("hosting"),
+    const host = startLoopHost({ stops: passStops(), scope: runtime.scope("hosting"),
       stationId: "c",
       everyMs: 30_000,
       run: (_tend, ctx) => {
@@ -467,7 +468,7 @@ describe("startLoopHost", () => {
     const clock = testClock({ startsAt: 0 })
     const logged: string[] = []
     let runs = 0
-    const host = startLoopHost({ scope: runtime.scope("hosting"),
+    const host = startLoopHost({ stops: passStops(), scope: runtime.scope("hosting"),
       stationId: "c",
       everyMs: 30_000,
       run: () => {
@@ -515,7 +516,7 @@ describe("startLoopHost", () => {
     }))
     let shouldFail = true
     const { timers, scheduled } = fakeTimers()
-    const host = startLoopHost({ scope: runtime.scope("hosting"),
+    const host = startLoopHost({ stops: passStops(), scope: runtime.scope("hosting"),
       stationId: "c",
       everyMs: 30_000,
       run: async () => {
@@ -543,7 +544,7 @@ describe("startLoopHost", () => {
   test("a healthy pass writes no snapshot churn — the revision stands still", async () => {
     const { writer, handle, props } = await openLoopWorld()
     const { timers, scheduled } = fakeTimers()
-    const host = startLoopHost({ scope: runtime.scope("hosting"),
+    const host = startLoopHost({ stops: passStops(), scope: runtime.scope("hosting"),
       stationId: "c",
       everyMs: 30_000,
       run: async () => {},
@@ -584,7 +585,7 @@ describe("startLoopHost", () => {
         block(() => writer.writeIfChanged(update)),
     }
     const { timers } = fakeTimers()
-    const host = startLoopHost({ scope: runtime.scope("hosting"),
+    const host = startLoopHost({ stops: passStops(), scope: runtime.scope("hosting"),
       stationId: "c",
       everyMs: 30_000,
       run: async () => {
@@ -618,7 +619,7 @@ describe("startLoopHost", () => {
     const { writer, handle } = await openLoopWorld()
     let seen: StationProps | undefined
     const { timers } = fakeTimers()
-    const host = startLoopHost({ scope: runtime.scope("hosting"),
+    const host = startLoopHost({ stops: passStops(), scope: runtime.scope("hosting"),
       stationId: "c",
       everyMs: 30_000,
       run: async (_tend: Tend, ctx: StationProps) => {
@@ -661,7 +662,7 @@ describe("startLoopHost", () => {
     const logged: string[] = []
     const calling = Promise.withResolvers<void>()
     let failure: unknown
-    const host = startLoopHost({ scope: runtime.scope("hosting"),
+    const host = startLoopHost({ stops: passStops(), scope: runtime.scope("hosting"),
       stationId: "c",
       everyMs: 30_000,
       run: async (tend) => {
@@ -697,7 +698,7 @@ describe("startLoopHost", () => {
     const clock = testClock({ startsAt: 0 })
     const logged: string[] = []
     let runs = 0
-    const host = startLoopHost({ scope: runtime.scope("hosting"),
+    const host = startLoopHost({ stops: passStops(), scope: runtime.scope("hosting"),
       stationId: "c",
       everyMs: 30_000,
       run: async (tend) => {
@@ -733,7 +734,7 @@ describe("startLoopHost", () => {
     const ownWork = Promise.withResolvers<void>()
     const later = Promise.withResolvers<unknown>()
     let reached = 0
-    const host = startLoopHost({ scope: runtime.scope("hosting"),
+    const host = startLoopHost({ stops: passStops(), scope: runtime.scope("hosting"),
       stationId: "c",
       everyMs: 30_000,
       run: async (tend) => {
@@ -769,7 +770,7 @@ describe("startLoopHost", () => {
     const { timers } = fakeTimers()
     const answer = { messages: [] } as unknown as Awaited<ReturnType<Tend["sessions"]["messages"]>>
     let seen: unknown
-    const host = startLoopHost({ scope: runtime.scope("hosting"),
+    const host = startLoopHost({ stops: passStops(), scope: runtime.scope("hosting"),
       stationId: "c",
       everyMs: 30_000,
       run: async (tend) => {
@@ -788,5 +789,60 @@ describe("startLoopHost", () => {
     await host.stop()
     await writer.close()
   })
-})
+  test("a pass that fires a Tend call without awaiting it raises no unhandled rejection when it is stopped", async () => {
+    const { writer, handle, props } = await openLoopWorld()
+    const clock = testClock({ startsAt: 0 })
+    const calling = Promise.withResolvers<void>()
+    const host = startLoopHost({ scope: runtime.scope("hosting"),
+      stationId: "c",
+      everyMs: 30_000,
+      run: async (tend, ctx) => {
+        void tend.sessions.messages()
+        await new Promise((resolve) => ctx.signal.addEventListener("abort", resolve, { once: true }))
+      },
+      handle: answeringOnly(handle, () => {
+        calling.resolve()
+        return new Promise<never>(() => {})
+      }),
+      writer,
+      stationProps: props,
+      timers: clock.timers,
+      stops: passStops(),
+    })
+    await calling.promise
+    await host.stop()
+    for (let turn = 0; turn < 5; turn += 1) await Bun.sleep(0)
+    await writer.close()
+  })
 
+  test("a stopped pass's abort reason, and errors caused by it, are known as that station's stop; other reasons are not", async () => {
+    const { writer, handle, props } = await openLoopWorld()
+    const clock = testClock({ startsAt: 0 })
+    const stops = passStops()
+    const running = Promise.withResolvers<AbortSignal>()
+    const host = startLoopHost({ scope: runtime.scope("hosting"),
+      stationId: "c",
+      everyMs: 30_000,
+      run: async (_tend, ctx) => {
+        running.resolve(ctx.signal)
+        await new Promise((resolve) => ctx.signal.addEventListener("abort", resolve, { once: true }))
+      },
+      handle,
+      writer,
+      stationProps: props,
+      timers: clock.timers,
+      stops,
+    })
+    const signal = await running.promise
+    expect(stops.stationOf(signal.reason)).toBeUndefined()
+    await host.stop()
+    expect(signal.aborted).toBe(true)
+    expect(stops.stationOf(signal.reason)).toBe("c")
+    expect(stops.stationOf(new Error("the pass was stopped while it waited on the pass", { cause: signal.reason }))).toBe("c")
+    expect(stops.stationOf(new StoppedPassError("The c loop pass was stopped.", "c", signal.reason))).toBe("c")
+    expect(stops.stationOf(new DOMException("The operation was aborted.", "AbortError"))).toBeUndefined()
+    expect(stops.stationOf(new Error("unrelated"))).toBeUndefined()
+    expect(stops.stationOf("injected fatal rejection")).toBeUndefined()
+    await writer.close()
+  })
+})

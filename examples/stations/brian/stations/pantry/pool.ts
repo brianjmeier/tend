@@ -2,6 +2,7 @@
 import { progressOf, REQUEST_PROGRESS_MAX_LENGTH, type StationProps, type StationRequest, type Tend } from "tend";
 
 import { messageOf } from "./lib/errors";
+import { PassStopped } from "./lib/pass-step";
 import {
 	configuredOf,
 	configureRequestId,
@@ -252,13 +253,20 @@ export const createPantry = (deps: PoolDeps) => {
 		return golden !== undefined && golden.state === "ready" ? golden : null;
 	};
 
+	const inBackground = (key: string, work: Promise<void>): void => {
+		const job = work.catch((error: unknown) => {
+			if (!(error instanceof PassStopped)) throw error;
+		}).finally(() => jobs.delete(key));
+		jobs.set(key, job);
+	};
+
 	const settled = (key: string): void => {
 		if (typeof deps.memory.settle !== "function") return;
 		deps.memory.settle({ key }).catch(() => {});
 	};
 
 	const startJob = (instance: Instance, golden: ReadyGolden | null): void => {
-		const job = (async () => {
+		inBackground(instance.id, (async () => {
 			let change: (held: Instance) => Instance;
 			let text: (whose: string) => string;
 			try {
@@ -286,8 +294,7 @@ export const createPantry = (deps: PoolDeps) => {
 				const standing = after.instances.find((held) => held.id === instance.id);
 				return standing === undefined ? state : noted(after, text(described(after, standing)));
 			});
-		})().finally(() => jobs.delete(instance.id));
-		jobs.set(instance.id, job);
+		})());
 	};
 
 	const withStorage = async (instance: Instance, block: number, connect: DatabaseConnect): Promise<DatabaseConnect> => {
@@ -329,7 +336,7 @@ export const createPantry = (deps: PoolDeps) => {
 
 	const goldenJob = (golden: BuildingGolden): void => {
 		const name = goldenJobOf(golden.key);
-		const job = (async () => {
+		inBackground(name, (async () => {
 			let change: (held: Golden) => Golden;
 			let text: string;
 			try {
@@ -343,8 +350,7 @@ export const createPantry = (deps: PoolDeps) => {
 			}
 			settled(name);
 			await settledInto((state) => (state.goldens.some((held) => held.key === golden.key) ? noted(withGolden(state, golden.key, change), text) : state));
-		})().finally(() => jobs.delete(name));
-		jobs.set(name, job);
+		})());
 	};
 
 	type Start = { key: string; bytes: number; run(): void };

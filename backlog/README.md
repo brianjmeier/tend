@@ -539,6 +539,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-384 — Workers' rested-work mail tells a Worker to end its turn with its reason, not to "reply", so its answer stops being refused](upkeep/issues/384-rested-work-mail-says-end-your-turn-not-reply.md) | bug | done |
 | [UPK-385 — The Workers loop pass stops when it is told to, and says which step it was in when it ran long](upkeep/issues/385-workers-pass-stops-when-told-and-names-its-step.md) | bug | done |
 | [UPK-386 — A cancelled loop pass's own Tend calls end with it, so every station's loop stops when told](upkeep/issues/386-cancelled-loop-pass-tend-calls-end-with-it.md) | bug | done |
+| [UPK-387 — Reloading a station while its loop pass runs no longer crashes the daemon on an unhandled AbortError](upkeep/issues/387-reloading-a-station-mid-pass-never-drains-the-daemon.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

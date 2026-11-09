@@ -12,6 +12,7 @@ import { goldenKeyOf, shortKeyOf } from "./golden";
 import { createPantry, DEFAULT_POOL_SETTINGS, EMPTY_POOL, KEPT_FROM_THE_START, type PoolSettings, type PoolState } from "./pool";
 import { poolStateOf } from "./store";
 import { subtitleOf } from "./view";
+import { PassStopped } from "./lib/pass-step";
 
 const MINUTE = 60_000;
 
@@ -41,6 +42,8 @@ const world = (settings: Partial<PoolSettings> = {}, strays: Stray[] = [], tend:
 	let bound = new Set<number>();
 	const goldenFailuresQueued: Error[] = [];
 	const upFailuresQueued: string[] = [];
+	let upHeld: Promise<void> | null = null;
+	let writesStopped: unknown = null;
 	const storageCalls: string[] = [];
 	const storageRunning = new Set<string>();
 	const storage: StorageDriver = {
@@ -73,6 +76,7 @@ const world = (settings: Partial<PoolSettings> = {}, strays: Stray[] = [], tend:
 		},
 		bringUp: async (workdir, project, { needs }) => {
 			calls.push(`up ${project}${needs === "full" ? "" : ` ${needs}`}`);
+			if (upHeld !== null) await upHeld;
 			const queued = upFailuresQueued.shift();
 			if (queued !== undefined) throw new Error(queued);
 			if (failing !== null) throw new Error(failing);
@@ -127,6 +131,7 @@ const world = (settings: Partial<PoolSettings> = {}, strays: Stray[] = [], tend:
 		store: {
 			read: async () => structuredClone(state),
 			write: async (next) => {
+				if (writesStopped !== null) throw new PassStopped("writing the pool", writesStopped);
 				if (interrupting) {
 					interrupting = false;
 					throw new Error("The daemon stopped.");
@@ -224,8 +229,22 @@ const world = (settings: Partial<PoolSettings> = {}, strays: Stray[] = [], tend:
 		state = { ...state, goldens: [...state.goldens, ...ready] };
 	};
 	const memoryRuns = (free: boolean) => { memoryFree = free; if (free) memoryLine.length = 0; };
-	return { kit, calls, storageCalls, schemas, volumes, freeDisk: (bytes: number) => { free = bytes; }, diskFree: () => free, unreadableDisk: (message: string | null) => { diskUnreadable = message; }, goldenCalls, recordedAtGolden, goldenDisk, upgradeCli: (version: string) => { cli = version; }, failGolden: (error: Error | null) => { goldenFailure = error; }, memoryAsks, memorySettled, pass, ask, configure, outcomeOf, granted, release, renew, pantry, reload, explain, memoryRuns, memoryLine, state: () => state, later: (ms: number) => { at += ms; }, fail: (message: string | null) => { failing = message; }, failStop: (message: string | null) => { stopFailure = message; }, interruptAfterRemoval: () => { interruptAfterRemoval = true; }, leaveFolders: (ids: string[], changedAt = at) => { for (const id of ids) disk.set(id, changedAt); }, leaveVolumes: (projects: string[], changedAt = at) => { for (const project of projects) { volumes.set(`supabase_db_${project}`, 1e8); volumesAt.set(`supabase_db_${project}`, changedAt); } }, failPrepare: (message: string | null) => { prepareFailure = message; }, recordedAtPrepare, seed: (next: PoolState) => { state = structuredClone(next); }, failMemoryOnce: (key: string) => { memoryFailures.add(key); }, failListing: (message: string | null) => { unlistable = message; }, bindPorts: (ports: number[]) => { bound = new Set(ports); }, failGoldenOnce: (...errors: Error[]) => { goldenFailuresQueued.push(...errors); }, failUpOnce: (...messages: string[]) => { upFailuresQueued.push(...messages); } };
+	return { kit, calls, storageCalls, schemas, volumes, freeDisk: (bytes: number) => { free = bytes; }, diskFree: () => free, unreadableDisk: (message: string | null) => { diskUnreadable = message; }, goldenCalls, recordedAtGolden, goldenDisk, upgradeCli: (version: string) => { cli = version; }, failGolden: (error: Error | null) => { goldenFailure = error; }, memoryAsks, memorySettled, pass, ask, configure, outcomeOf, granted, release, renew, pantry, reload, explain, memoryRuns, memoryLine, state: () => state, later: (ms: number) => { at += ms; }, fail: (message: string | null) => { failing = message; }, failStop: (message: string | null) => { stopFailure = message; }, interruptAfterRemoval: () => { interruptAfterRemoval = true; }, leaveFolders: (ids: string[], changedAt = at) => { for (const id of ids) disk.set(id, changedAt); }, leaveVolumes: (projects: string[], changedAt = at) => { for (const project of projects) { volumes.set(`supabase_db_${project}`, 1e8); volumesAt.set(`supabase_db_${project}`, changedAt); } }, failPrepare: (message: string | null) => { prepareFailure = message; }, recordedAtPrepare, seed: (next: PoolState) => { state = structuredClone(next); }, failMemoryOnce: (key: string) => { memoryFailures.add(key); }, failListing: (message: string | null) => { unlistable = message; }, bindPorts: (ports: number[]) => { bound = new Set(ports); }, failGoldenOnce: (...errors: Error[]) => { goldenFailuresQueued.push(...errors); }, failUpOnce: (...messages: string[]) => { upFailuresQueued.push(...messages); }, holdUp: () => { const held = Promise.withResolvers<void>(); upHeld = held.promise; return () => { upHeld = null; held.resolve(); }; }, stopWrites: (reason: unknown) => { writesStopped = reason; } };
 };
+
+test("a database start still running when the pass is stopped ends quietly: its refused final write is no unhandled rejection", async () => {
+	const w = world();
+	w.schemas("schema-1");
+	await w.ask("a", "schema-1");
+	const release = w.holdUp();
+	const passOnly = () => w.pantry.pass({ tend: { requests: w.kit.handle("pantry") }, ctx: { id: "pantry", ...w.kit.props("pantry"), signal: new AbortController().signal } });
+	for (let pass = 0; pass < 4 && !w.calls.some((call) => call.startsWith("up ")); pass += 1) await passOnly();
+	expect(w.calls.some((call) => call.startsWith("up "))).toBe(true);
+	w.stopWrites(new DOMException("The operation was aborted.", "AbortError"));
+	release();
+	await w.pantry.settled();
+	for (let turn = 0; turn < 5; turn += 1) await Bun.sleep(0);
+});
 
 describe("a holder's named leases", () => {
 	const isolatedOf = async (w: ReturnType<typeof world>, slot: string, fresh = false) => {

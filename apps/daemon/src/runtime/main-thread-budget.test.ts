@@ -24,6 +24,7 @@ import { buildProcedures } from "../transport/procedures"
 import { temporaryDirectories } from "../test-support/temporary-directories"
 import { createDaemonRuntime, type DaemonRuntime } from "./daemon-runtime"
 import { HOLD_BUDGET_MS, watchMainThread, type MainThreadWatch } from "./main-thread-watch"
+import { passStops } from "../stations/pass-handle"
 
 const RUNS = 3
 const FIXTURE_STATION = "station-0"
@@ -173,6 +174,7 @@ const loopPassOf = async (
   const host = startLoopHost({
     scope: runtime.scope("services"),
     stationId: "station-0",
+    stops: passStops(),
     everyMs,
     run,
     handle,

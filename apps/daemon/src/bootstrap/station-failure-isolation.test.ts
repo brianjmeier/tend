@@ -228,6 +228,58 @@ test("a station restarted once that fails again stays stopped with its failure u
   } finally { await daemon.stop() }
 }, 60_000)
 
+const reloadingSource = (generation: number) => `
+import { defineStation, local } from "tend"
+const terminal = {
+  id: "isolated-test", spawn: () => ({ result: Promise.resolve("test"), retire: async () => {} }),
+  alive: async () => true, kill: async () => {}, attach: () => ({ argv: ["true"] }),
+}
+let waiting = false
+export default defineStation({ id: "reloading", title: "Reloading", machine: local({ terminal }),
+  loop: { every: "1m", run: async (_tend, ctx) => {
+    void new Promise((_, reject) => ctx.signal.addEventListener("abort", () => { reject(ctx.signal.reason) }, { once: true }))
+    waiting = true
+    await new Promise((resolve) => ctx.signal.addEventListener("abort", resolve, { once: true }))
+  } },
+  actions: {
+    waiting: { description: "Whether this activation's pass waits on its signal", input: {}, run: () => ({ waiting, generation: ${generation} }) },
+  },
+})
+`
+
+test("reloading a station while its loop pass waits on signal-tied work leaves the daemon serving; the stopped pass's abort is reported against the station", async () => {
+  const root = await temporary.create("tend-station-reload-abort-")
+  const stations = join(root, "stations")
+  await mkdir(join(stations, "reloading"), { recursive: true })
+  const sourcePath = join(stations, "reloading", "tend.station.ts")
+  await writeFile(sourcePath, reloadingSource(1))
+  const daemon = launch(root)
+  try {
+    const health = await waitForHealth(daemon)
+    const identity = await health.json() as { daemonInstanceId: string }
+    const waiting = async (): Promise<{ waiting: boolean; generation: number } | undefined> => {
+      const answer = await daemon.request("/v1/rpc/actions.reloading.waiting", { method: "POST", body: "{}" }).catch(() => undefined)
+      return answer?.ok ? await answer.json() as { waiting: boolean; generation: number } : undefined
+    }
+    const until = async (probe: (seen: { waiting: boolean; generation: number } | undefined) => boolean) => {
+      for (;;) {
+        if (probe(await waiting())) return
+        if (daemon.child.exitCode !== null) throw new Error(await daemon.stderr)
+        await Bun.sleep(50)
+      }
+    }
+    await until(seen => seen?.waiting === true && seen.generation === 1)
+    await writeFile(sourcePath, reloadingSource(2))
+    await until(seen => seen?.waiting === true && seen.generation === 2)
+    await Bun.sleep(500)
+    expect(daemon.child.exitCode).toBeNull()
+    expect(await (await daemon.request("/v1/health")).json()).toMatchObject(identity)
+    const log = await readFile(daemonLogPathFor(join(root, "state")), "utf8")
+    expect(log).toContain('[tend] the "reloading" loop pass was stopped while work it did not await was pending; that work ended with the stop:')
+    expect(log).not.toContain("Fatal unhandled rejection")
+  } finally { await daemon.stop() }
+}, 60_000)
+
 test("a local daemon answers health and logs ready while a station build waits, then publishes it live", async () => {
   const root = await temporary.create("tend-station-serving-first-")
   const release = join(root, "release")

@@ -75,6 +75,7 @@ import {
   type LoopHost,
   type LoopHostOptions,
 } from "./loop-host"
+import { passStops } from "./pass-handle"
 import type { Timers } from "../runtime/timers"
 import {
   expandToJsonSchema,
@@ -724,6 +725,7 @@ export const startStationHosting = (options: {
       )
     }
   }
+  const stops = passStops()
   const prepareLoopHost =
     options.prepareLoopHost ??
     ((loopOptions: LoopHostOptions) => {
@@ -895,6 +897,7 @@ export const startStationHosting = (options: {
                 writer,
                 stationProps: stationProps(config),
                 timers,
+                stops,
                 mainThread: options.mainThread ?? UNWATCHED,
                 deferFirstRun: true,
                 report: (message, detail) => {
@@ -2610,6 +2613,11 @@ export const startStationHosting = (options: {
   })
 
   const containFailure = (reason: unknown): boolean => {
+    const stoppedPass = stops.stationOf(reason)
+    if (stoppedPass !== undefined) {
+      logLine("warn", `[tend] the "${stoppedPass}" loop pass was stopped while work it did not await was pending; that work ended with the stop:`, reason)
+      return true
+    }
     if (reason instanceof RetiredActivationError) {
       logLine("warn", `[tend] "${reason.stationId}" work from a retired activation stopped:`, reason)
       return true

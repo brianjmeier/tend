@@ -1,9 +1,37 @@
 import type { Tend } from "../../../../packages/tend/src/index"
 
 export class StoppedPassError extends Error {
-  constructor(message: string, reason: unknown) {
+  constructor(message: string, readonly stationId: string, reason: unknown) {
     super(message, { cause: reason })
     this.name = "StoppedPassError"
+  }
+}
+
+export type PassStops = {
+  stop(pass: AbortController, reason: unknown, stationId: string): void
+  stationOf(reason: unknown): string | undefined
+}
+
+const CAUSES_FOLLOWED = 4
+
+export const passStops = (): PassStops => {
+  const stopped = new WeakMap<object, string>()
+  const isKey = (value: unknown): value is object => value !== null && (typeof value === "object" || typeof value === "function")
+  return {
+    stop: (pass, reason, stationId) => {
+      pass.abort(reason)
+      if (isKey(pass.signal.reason)) stopped.set(pass.signal.reason, stationId)
+    },
+    stationOf: (reason) => {
+      let current = reason
+      for (let depth = 0; depth <= CAUSES_FOLLOWED && isKey(current); depth += 1) {
+        if (current instanceof StoppedPassError) return current.stationId
+        const stationId = stopped.get(current)
+        if (stationId !== undefined) return stationId
+        current = Reflect.get(current, "cause")
+      }
+      return undefined
+    },
   }
 }
 
@@ -22,16 +50,21 @@ const isFixed = (owner: object, key: string | symbol): boolean => {
 }
 
 export const passBoundTend = (handle: Tend, signal: AbortSignal, stationId: string): Tend => {
-  const refused = () => new StoppedPassError(`The ${stationId} loop pass was stopped; its Tend handle refuses every further call.`, signal.reason)
-  const abandoned = () => new StoppedPassError(`The ${stationId} loop pass was stopped, so it no longer waits on this Tend call; a call already sent may still finish where it runs.`, signal.reason)
+  const refused = () => new StoppedPassError(`The ${stationId} loop pass was stopped; its Tend handle refuses every further call.`, stationId, signal.reason)
+  const abandoned = () => new StoppedPassError(`The ${stationId} loop pass was stopped, so it no longer waits on this Tend call; a call already sent may still finish where it runs.`, stationId, signal.reason)
   const views = new WeakMap<object, unknown>()
   const members = new WeakMap<object, Map<string | symbol, { target: unknown; view: unknown }>>()
 
-  const untilAborted = (pending: PromiseLike<unknown>): Promise<unknown> => new Promise((resolve, reject) => {
-    const abort = () => reject(abandoned())
+  const untilAborted = (pending: PromiseLike<unknown>): Promise<unknown> => {
+    const waiting = Promise.withResolvers<unknown>()
+    const abort = () => {
+      waiting.reject(abandoned())
+      waiting.promise.catch(() => undefined)
+    }
     signal.addEventListener("abort", abort, { once: true })
-    Promise.resolve(pending).then(resolve, reject).finally(() => signal.removeEventListener("abort", abort))
-  })
+    Promise.resolve(pending).then(waiting.resolve, waiting.reject).finally(() => signal.removeEventListener("abort", abort))
+    return waiting.promise
+  }
 
   const call = (target: (...args: unknown[]) => unknown, self: unknown, args: unknown[]): unknown => {
     if (signal.aborted) throw refused()

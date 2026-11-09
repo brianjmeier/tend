@@ -8,7 +8,7 @@ import { withDeadline } from "../runtime/deadline"
 import { reporterOf, type Report } from "../runtime/report"
 import { OWNER_STOP_BOUND_MS } from "../runtime/shutdown-budget"
 import { narrateCondition } from "./condition-narration"
-import { passBoundTend } from "./pass-handle"
+import { passBoundTend, type PassStops } from "./pass-handle"
 import { loopFailureBackoff, schedulerRetryBackoff } from "../runtime/backoff-schedules"
 import type { StateWriter } from "../state/state-writer"
 import type { StationProps, Tend } from "../../../../packages/tend/src/index"
@@ -57,6 +57,7 @@ export type LoopHostOptions = {
   writer: StateWriter
   stationProps: () => Omit<StationProps, "signal">
   timers: Timers
+  stops: PassStops
   mainThread?: MainThreadWatch
   deferFirstRun?: boolean
   report?: Report
@@ -113,7 +114,7 @@ export const startLoopHost = (options: LoopHostOptions): LoopHost => {
   const deadlineMs = loopPassDeadlineMs(everyMs)
   const run = (): Effect.Effect<number, unknown> => foreignPromise(async (signal) => {
     const pass = new AbortController()
-    const forward = () => pass.abort(signal.reason)
+    const forward = () => options.stops.stop(pass, signal.reason, stationId)
     signal.addEventListener("abort", forward, { once: true })
     try {
       const work = (options.mainThread ?? UNWATCHED).during(`the ${stationId} loop pass`, async () => options.run(passBoundTend(options.handle, pass.signal, stationId), { ...options.stationProps(), signal: pass.signal }))
@@ -121,7 +122,7 @@ export const startLoopHost = (options: LoopHostOptions): LoopHost => {
       if (!await ended() && scope.accepting) {
         reportFailure(`[tend] the ${stationId} loop pass has run for ${minutesOf(deadlineMs)}; its signal was aborted.`)
         await narrate(`The loop pass ran past ${minutesOf(deadlineMs)} and was asked to stop.`)
-        pass.abort(new Error(`The ${stationId} loop pass ran past ${minutesOf(deadlineMs)}.`))
+        options.stops.stop(pass, new Error(`The ${stationId} loop pass ran past ${minutesOf(deadlineMs)}.`), stationId)
         if (!await ended() && scope.accepting) {
           reportFailure(`[tend] the ${stationId} loop pass ignored its aborted signal for ${minutesOf(deadlineMs)} and was let go; the next pass starts.`)
           await narrate(`The loop pass ran past ${minutesOf(2 * deadlineMs)} and was let go.`)
