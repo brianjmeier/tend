@@ -6580,6 +6580,7 @@ name = "tend-app"
 version = "0.0.0"
 dependencies = [
  "base64 0.22.1",
+ "block2",
  "comrak",
  "dioxus",
  "dioxus-primitives",
@@ -6588,7 +6589,9 @@ dependencies = [
  "merman",
  "objc2",
  "objc2-app-kit",
+ "objc2-core-foundation",
  "objc2-foundation",
+ "objc2-web-kit",
  "qrcode",
  "quircs",
  "rustix",

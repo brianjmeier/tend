@@ -57,7 +57,8 @@ use futures::stream::BoxStream;
 use serde_json::Value;
 use tend_admission::Admission;
 use tend_asks::Asks;
-use tend_boards::{BoardView, Boards, Png, Renderer, Viewer};
+use tend_boards::captures::Captures;
+use tend_boards::{Boards, Png, Viewer};
 use tend_boot::{BootFault, BootParts, Booted, Health, Phases, Revival, boot};
 use tend_comments::Comments;
 use tend_diagnostics::{BuildInfo, Diagnostics, LogEntry, LogKind, ProcessCpu};
@@ -499,6 +500,8 @@ struct Composed {
     gardens: Result<Arc<Gardens>, Refusal>,
     tendies: Arc<Tendies>,
     boards: Arc<Boards>,
+    /// The panes listening to draw the board each shows, which D21 draws a board's image through.
+    captures: Arc<Captures>,
     /// D31: the person's comments on the pages sessions draw, each sent to its session through D26.
     comments: Arc<Comments>,
     gate: Arc<Gate>,
@@ -804,7 +807,8 @@ async fn composed(w: &World, install: &Install, prepared: Prepared, writer: Arc<
     let sessions = Sessions::new(w.clone(), install, &parts, conversations.clone(), records.clone(), board, linking.machines.clone(), settings.clone());
     switcher.serve(&sessions);
     let templates = Arc::new(Templates::new(writer.clone()));
-    let boards = boards_on(&writer, &records, &templates, &book);
+    let captures = Arc::new(Captures::new(w.clock.clone(), w.timers.clone(), w.ids.clone()));
+    let boards = boards_on(&writer, &records, &templates, &book, &captures);
     // shortcut: Home picks every compiled scarf, until the person picks Home's scarves.
     let home = parts.scarves.iter().map(|scarf| scarf.id.clone()).filter(|id| !knitted.values().flatten().any(|knit| knit == id)).collect();
     let gardens =
@@ -845,6 +849,7 @@ async fn composed(w: &World, install: &Install, prepared: Prepared, writer: Arc<
         here: parts.machine.clone(),
         links: links.clone(),
         desk: desk.clone(),
+        board_images: board_images(install),
         workflows: started_workflows.clone(),
         runtime: served_by.clone(),
         w: w.clone(),
@@ -917,6 +922,7 @@ async fn composed(w: &World, install: &Install, prepared: Prepared, writer: Arc<
         gardens,
         tendies: code,
         boards,
+        captures,
         comments,
         gate,
         workflows,
@@ -1255,6 +1261,18 @@ fn server(app: &str, served: &Served) -> Server {
         c.boards.look(&input.board, Viewer { hand: Hand::Person }, c.verbs.w.clock.wall());
         Ok(next::Done::new("looking", true))
     });
+    served.handle::<next::BoardsCaptureListen, _, _>(&mut server, |c, input| async move { Ok(c.captures.listen(&input.board).await) });
+    served.handle::<next::BoardsCaptureAnswer, _, _>(&mut server, |c, input| async move {
+        use base64::Engine as _;
+        let shot = match input.shot {
+            next::Shot::Png(png) => Ok(Png(base64::engine::general_purpose::STANDARD
+                .decode(png)
+                .map_err(|error| Refusal { kind: RefusalKind::Invalid, why: format!("the capture is not base64: {error}") })?)),
+            next::Shot::Refused(why) => Err(why),
+        };
+        c.captures.answer(&input.ask, shot).map_err(|why| Refusal { kind: RefusalKind::Gone, why })?;
+        Ok(next::Done::new("captured", input.ask))
+    });
     served.handle::<tend_wire::r#gen::reports::File, _, _>(&mut server, |c, input| async move {
         let tend_wire::r#gen::types::ReportsFileInput { title, tried, happened, expected, evidence } = input;
         let report = tend_diagnostics::Report { by: tend_diagnostics::Filer::Person, title, tried, happened, expected, evidence, calls: Vec::new() };
@@ -1487,18 +1505,19 @@ async fn give(desk: &Desk, caller: &SessionId, path: &Path) -> Result<GiveReceip
 
 /// D21 over the shipped templates (D14) and the scarf book, filling the board of the session that
 /// draws.
-fn boards_on(writer: &Arc<Writer>, records: &Arc<tend_sessions::Sessions>, templates: &Arc<Templates>, book: &Arc<Registry>) -> Arc<Boards> {
-    Arc::new(Boards::new(writer.clone(), records.clone(), templates.clone(), book.clone(), Arc::new(NoRenderer)))
+fn boards_on(
+    writer: &Arc<Writer>,
+    records: &Arc<tend_sessions::Sessions>,
+    templates: &Arc<Templates>,
+    book: &Arc<Registry>,
+    captures: &Arc<Captures>,
+) -> Arc<Boards> {
+    Arc::new(Boards::new(writer.clone(), records.clone(), templates.clone(), book.clone(), captures.clone()))
 }
 
-/// The page capture a board is drawn as an image through, which no adapter fills yet.
-/// shortcut: every board image is refused, until A-track's page capture reaches the daemon.
-struct NoRenderer;
-
-impl Renderer for NoRenderer {
-    fn render<'a>(&'a self, _board: &'a BoardView) -> BoxFuture<'a, Result<Png, String>> {
-        futures::future::ready(Err("no page capture reaches this daemon yet".to_owned())).boxed()
-    }
+/// Where a board drawn as an image is kept for the agent that asked, one file per board.
+fn board_images(install: &Install) -> PathBuf {
+    install.data_dir.join("board-images")
 }
 
 /// Knitting (T20) on `parts`: its toolset, knowing every tool and scarf compiled in, the tools an
@@ -1809,6 +1828,8 @@ struct ComposedVerbs {
     links: Links,
     /// D29, where a session's gives and reveals go.
     desk: Arc<Desk>,
+    /// Where a board drawn as an image is kept for the agent that asked.
+    board_images: PathBuf,
     /// D33's runs a session starts with a tool, set once they are composed over the runtime these
     /// verbs serve, and held weakly as `tendies` is.
     workflows: Arc<OnceLock<Weak<runs::Started>>>,
@@ -2611,6 +2632,7 @@ mod tests {
         sessions: Arc<Sessions>,
         settings: Arc<Settings>,
         desk: Arc<Desk>,
+        captures: Arc<Captures>,
         verbs: ComposedVerbs,
     }
 
@@ -2639,7 +2661,8 @@ mod tests {
             let diagnostics = diagnostics(&w, &install, this_build().unwrap()).await.unwrap();
             let book = Arc::new(Registry::new(parts.toolsets.clone(), parts.scarves.clone()).unwrap());
             let templates = Arc::new(Templates::new(state.clone()));
-            let boards = boards_on(&state, &records, &templates, &book);
+            let captures = Arc::new(Captures::new(w.clock.clone(), w.timers.clone(), w.ids.clone()));
+            let boards = boards_on(&state, &records, &templates, &book, &captures);
             let desk = Arc::new(Desk::new(records.clone(), w.clone(), install.data_dir.join("given")));
             let home = parts.scarves.iter().map(|scarf| scarf.id.clone()).collect();
             let gardens = Gardens::open(state.clone(), records.clone(), book.clone(), home, catalog::errands(), parts.roles.clone()).await.map(Arc::new);
@@ -2662,11 +2685,12 @@ mod tests {
                 here: parts.machine.clone(),
                 links: watch::channel(BTreeMap::new()).1,
                 desk: desk.clone(),
+                board_images: board_images(&install),
                 workflows: Arc::new(OnceLock::new()),
                 runtime: Arc::new(OnceLock::new()),
                 w,
             };
-            Composed { _dir: dir, fake, parts, state, records, sessions, settings, desk, verbs }
+            Composed { _dir: dir, fake, parts, state, records, sessions, settings, desk, captures, verbs }
         }
 
         fn caller(&self, who: Hand) -> Caller {
@@ -3595,6 +3619,35 @@ mod tests {
         assert_eq!(refused_as(&other_board), Some(&RefusalKind::Denied), "another garden's board was read: {other_board:?}");
         assert_eq!(refused_as(&other_page), Some(&RefusalKind::Denied), "another garden's conversation was read: {other_page:?}");
         assert!(matches!(refused_as(&none), Some(RefusalKind::Unknown { .. })), "a session no one holds: {none:?}");
+    }
+
+    // traces: D21 keep "An agent reads a board as an image only as an app showing it draws it"
+    #[tokio::test]
+    async fn a_session_reads_a_peers_board_as_the_picture_the_app_showing_it_takes_and_one_no_app_shows_is_refused_in_words() {
+        let r2 = Composed::new().await;
+        let (mine, beside) = (spawn_in(&r2, "billing", "mine").await, spawn_in(&r2, "billing", "beside").await);
+        let me = Caller { garden: GardenId::from_static("billing"), ..r2.caller(Hand::Session(mine.clone())) };
+        let image = |of: &SessionId| Verb::Session(SessionCall::BoardImage { session: of.into() });
+
+        let unshown = r2.verbs.act(&me, image(&beside)).await;
+        let app = async {
+            let ask = r2.captures.listen(&next::Subject::Agent(beside.clone())).await.expect("the app heard no ask");
+            r2.captures.answer(&ask.ask, Ok(Png(b"\x89PNG pixels".to_vec()))).unwrap();
+        };
+        let read = async {
+            tokio::task::yield_now().await;
+            r2.verbs.act(&me, image(&beside)).await
+        };
+        let ((), shown) = futures::future::join(app, read).await;
+
+        assert!(
+            matches!(&unshown, Answer::Refused(Refusal { kind: RefusalKind::Unreachable, why }) if why.contains("no Tend app shows this board now")),
+            "a board no app shows was drawn: {unshown:?}"
+        );
+        let Answer::Done(done) = &shown else { panic!("the shown board was not drawn: {shown:?}") };
+        let path = PathBuf::from(done.fields()["image"].as_str().unwrap());
+        assert!(path.ends_with(format!("board-images/{beside}.png")), "{path:?}");
+        assert_eq!(r2.verbs.w.files.read(&path).await.unwrap().as_ref(), b"\x89PNG pixels");
     }
 
     // traces: D13 keep "a session's own garden reads as the garden the session stands in"

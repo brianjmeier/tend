@@ -77,6 +77,9 @@ pub fn provide(link: &Link, world: &World, drafts: PathBuf) {
     use_context_provider(|| shared.clone() as Rc<dyn KeptReports>);
     use_context_provider(|| shared.clone() as Rc<dyn crate::catalog::settings::machines::MachinePresses>);
     use_context_provider(|| shared.clone() as Rc<dyn crate::presence::Presence>);
+    use_context_provider(|| shared.clone() as Rc<dyn crate::capture::CaptureAsks>);
+    #[cfg(feature = "desktop")]
+    use_context_provider(|| Rc::new(super::camera::WindowCamera { window: dioxus::desktop::window() }) as Rc<dyn crate::capture::Camera>);
     use_context_provider(|| crate::palette::PalettePorts { filters: shared.clone(), reports: shared.clone() });
     use_context_provider(|| Signal::new(crate::palette::SavedFilters::default()));
     use_context_provider(|| shared as Rc<dyn SettingWrites>);

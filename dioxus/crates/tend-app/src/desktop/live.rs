@@ -336,6 +336,22 @@ impl Actions for Link {
     }
 }
 
+impl crate::capture::CaptureAsks for Link {
+    fn listen<'a>(&'a self, board: &'a Subject) -> Call<'a, Option<next::CaptureAsk>> {
+        Box::pin(async move { self.call::<next::BoardsCaptureListen>(&BoardOf { board: board.clone() }).await })
+    }
+
+    fn answer<'a>(&'a self, ask: &'a str, shot: Result<Vec<u8>, String>) -> Call<'a, ()> {
+        use base64::Engine as _;
+        let shot = match shot {
+            Ok(png) => next::Shot::Png(base64::engine::general_purpose::STANDARD.encode(png)),
+            Err(why) => next::Shot::Refused(why),
+        };
+        let capture = next::Capture { ask: ask.to_owned(), shot };
+        Box::pin(async move { self.call::<next::BoardsCaptureAnswer>(&capture).await.map(drop) })
+    }
+}
+
 impl crate::presence::Presence for Link {
     fn look<'a>(&'a self, board: &'a Subject) -> Call<'a, ()> {
         Box::pin(async move { self.call::<next::BoardsLook>(&BoardOf { board: board.clone() }).await.map(drop) })

@@ -1,4 +1,5 @@
 pub mod board;
+pub mod capture;
 pub mod catalog;
 pub mod face;
 pub mod fixture;

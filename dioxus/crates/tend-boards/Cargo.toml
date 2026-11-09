@@ -17,12 +17,12 @@ tend-state.workspace = true
 tend-templates.workspace = true
 tend-view.workspace = true
 tend-wire.workspace = true
+tend-world.workspace = true
 
 [dev-dependencies]
 tend-models.workspace = true
 tend-programs.workspace = true
 tend-registry.workspace = true
 tend-repo.workspace = true
-tend-world.workspace = true
 tend-worktrees.workspace = true
 tokio.workspace = true

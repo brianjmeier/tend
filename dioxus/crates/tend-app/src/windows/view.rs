@@ -496,6 +496,8 @@ fn Pane(
     let found = use_memo(move || index(&data.read()));
     let mut own = use_context_provider(|| Signal::new(path.clone()));
     crate::presence::use_looking(own);
+    let mut pane = use_signal(|| None::<std::rc::Rc<MountedData>>);
+    crate::capture::use_capturing(own, pane);
     use_effect(use_reactive!(|path| {
         if *own.peek() != path {
             own.set(path);
@@ -518,6 +520,7 @@ fn Pane(
             "data-pane": "",
             "data-focused": focused,
             tabindex: "-1",
+            onmounted: move |mounted| pane.set(Some(mounted.data())),
             onfocusin: move |_| {
                 if !focused {
                     layout.write().focus(window, focus_at.clone());

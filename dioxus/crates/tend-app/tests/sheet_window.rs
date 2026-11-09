@@ -8,12 +8,16 @@
 mod unseen;
 
 use std::process::exit;
+use std::rc::Rc;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use dioxus::prelude::*;
 use jiff::tz::TimeZone;
 use serde_json::{Value, json};
+use tend_app::capture::{Camera, CaptureAsks};
+use tend_app::catalog::conversation::composer::Call;
+use tend_app::desktop::camera::WindowCamera;
 use tend_app::desktop::overran;
 use tend_app::desktop::shell::desktop_config;
 use tend_app::desktop::standing::shows;
@@ -23,6 +27,7 @@ use tend_app::question::ask;
 use tend_app::windows::{Layout, Opening, Window, WindowId};
 use tend_view::fixture::templates;
 use tend_view::{Data, Dot, Pose, Resolved, Subject, Templates};
+use tend_wire::next::CaptureAsk;
 use tend_world::{Clock, Install, Timers, World};
 
 const GIVE_UP_AFTER: Duration = Duration::from_secs(60);
@@ -227,7 +232,62 @@ fn laid_out(page: &Value) -> Result<(), String> {
 
 type Seen = Arc<Mutex<Option<Value>>>;
 
-async fn check(seen: Seen) -> Result<(), String> {
+/// A pane's answer to one ask: its picture, or why it took none.
+type Shot = Result<Vec<u8>, String>;
+
+/// A daemon that asks the Home pane for one picture, and keeps what it answers.
+#[derive(Default)]
+struct OneAsk {
+    asked: Mutex<bool>,
+    listened: Mutex<Vec<Subject>>,
+    answered: Mutex<Option<(String, Shot)>>,
+}
+
+impl CaptureAsks for OneAsk {
+    fn listen<'a>(&'a self, board: &'a Subject) -> Call<'a, Option<CaptureAsk>> {
+        self.listened.lock().unwrap_or_else(PoisonError::into_inner).push(board.clone());
+        let first = !std::mem::replace(&mut *self.asked.lock().unwrap_or_else(PoisonError::into_inner), true);
+        Box::pin(async move {
+            if first {
+                return Ok(Some(CaptureAsk { ask: "capture-1".to_owned() }));
+            }
+            futures::future::pending().await
+        })
+    }
+
+    fn answer<'a>(&'a self, ask: &'a str, shot: Result<Vec<u8>, String>) -> Call<'a, ()> {
+        *self.answered.lock().unwrap_or_else(PoisonError::into_inner) = Some((ask.to_owned(), shot));
+        Box::pin(async { Ok(()) })
+    }
+}
+
+/// The Home pane answered its ask with WebKit's PNG of itself, as large as the pane stands; kept
+/// at `$BOARD_IMAGE_OUT` when set.
+async fn captured(asks: &OneAsk) -> Result<(), String> {
+    loop {
+        let answered = asks.answered.lock().unwrap_or_else(PoisonError::into_inner).clone();
+        if let Some((asked, shot)) = answered {
+            let png = shot.map_err(|why| format!("the pane took no picture for {asked}: {why}"))?;
+            if let Ok(out) = std::env::var("BOARD_IMAGE_OUT") {
+                std::fs::write(&out, &png).map_err(|error| format!("{out}: {error}"))?;
+            }
+            let side = |at: usize| png.get(at..at + 4).map_or(0, |bytes| u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]));
+            let pane: Value = ask::<Value>(
+                "const box = document.querySelector('[data-pane]').getBoundingClientRect(); return [Math.round(box.width), Math.round(box.height)];",
+            )
+            .await
+            .map_err(|error| format!("the pane did not answer: {error}"))?;
+            let listened = asks.listened.lock().unwrap_or_else(PoisonError::into_inner).clone();
+            return match (asked.as_str(), png.starts_with(b"\x89PNG"), json!([side(16), side(20)]) == pane, listened.first()) {
+                ("capture-1", true, true, Some(Subject::Home)) => Ok(()),
+                _ => Err(format!("the pane answered {asked} with {} bytes, {}x{} for a pane {pane}, listening on {listened:?}", png.len(), side(16), side(20))),
+            };
+        }
+        ask::<bool>("return true;").await.map_err(|error| format!("the page did not answer: {error}"))?;
+    }
+}
+
+async fn check(seen: Seen, asks: Rc<OneAsk>) -> Result<(), String> {
     for turn in 1..=ASKS_UNDER_CHURN {
         ask::<bool>(CHURN).await.map_err(|error| format!("answer {turn} of {ASKS_UNDER_CHURN} was lost under collections: {error}"))?;
     }
@@ -235,6 +295,8 @@ async fn check(seen: Seen) -> Result<(), String> {
     *seen.lock().unwrap_or_else(PoisonError::into_inner) = Some(json!({ "visibility": visibility, "waiting_on": "the layout" }));
     let page = ask(LAID_OUT).await.map_err(|error| format!("the layout did not read: {error}"))?;
     laid_out(&page)?;
+    *seen.lock().unwrap_or_else(PoisonError::into_inner) = Some(json!({ "visibility": visibility, "waiting_on": "the pane's capture" }));
+    captured(&asks).await?;
     let first = read().await;
     let expect = |what: &str, page: &Value, wanted: &Value| {
         let held = wanted.as_object().is_some_and(|wanted| wanted.iter().all(|(key, value)| page[key] == *value));
@@ -269,10 +331,13 @@ fn Page() -> Element {
     use_context_provider(|| Arc::new(clock.clone()) as Arc<dyn Timers>);
     use_context_provider(|| TimeZone::UTC);
     use_context_provider(|| ports(&clock));
+    let asks = use_hook(|| Rc::new(OneAsk::default()));
+    use_context_provider(|| asks.clone() as Rc<dyn CaptureAsks>);
+    use_context_provider(|| Rc::new(WindowCamera { window: dioxus::desktop::window() }) as Rc<dyn Camera>);
     use_future(move || {
-        let seen = seen.clone();
+        let (seen, asks) = (seen.clone(), asks.clone());
         async move {
-            match check(seen).await {
+            match check(seen, asks).await {
                 Ok(()) => {
                     println!("the sheet reached the window");
                     exit(0)

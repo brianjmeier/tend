@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use futures::FutureExt;
 use futures::future::BoxFuture;
-use tend_boards::{BoardView, Boards, Fill, Filter, Png, Renderer, Standing, Viewer};
+use tend_boards::{BoardRef, BoardView, Boards, Fill, Filter, Png, Renderer, Standing, Viewer};
 use tend_models::{Account, Catalog, Catalogs, CredentialSetup, Ladder, LadderName, LadderRules, Models, Setup};
 use tend_programs::{Credential, CredentialName, FakeTurnEvents, ModelId, ProgramName, Route};
 use tend_registry::Registry;
@@ -57,7 +57,7 @@ struct Drawing {
 }
 
 impl Renderer for Drawing {
-    fn render<'a>(&'a self, board: &'a BoardView) -> BoxFuture<'a, Result<Png, String>> {
+    fn render<'a>(&'a self, _board: &'a BoardRef, board: &'a BoardView) -> BoxFuture<'a, Result<Png, String>> {
         let png = if self.blank { Png(Vec::new()) } else { Png(board.text().into_bytes()) };
         async move { Ok(png) }.boxed()
     }

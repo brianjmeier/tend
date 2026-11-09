@@ -31,6 +31,10 @@ impl ComposedVerbs {
             SessionCall::RunWorkflow { source, args } => self.start_workflow(caller, session, WorkflowRun { source, args }).await,
             SessionCall::Transcript { session: of, page } => answered(self.page(caller, session, &of, page).await),
             SessionCall::Board { session: of } => answered(self.beside(caller, session, &of).map(|of| self.board_read(of))),
+            SessionCall::BoardImage { session: of } => answered(match self.beside(caller, session, &of) {
+                Ok(of) => self.board_image(of).await,
+                Err(refused) => Err(refused),
+            }),
             SessionCall::Compact { keep } => match self.sessions.compact(session, keep).await {
                 Ok(()) => Answer::Done(
                     Done::new("compacts", "once you rest")
@@ -54,6 +58,17 @@ impl ComposedVerbs {
         let board = Subject::Agent(of);
         let looking: Vec<String> = self.boards.presence(&board, self.w.clock.wall()).iter().map(|viewer| tend_runtime::who(&viewer.hand).to_owned()).collect();
         Done::new("board", self.boards.read(&board).text()).with("looking", looking)
+    }
+
+    /// A board as the app showing it draws it, kept as a PNG under `board_images`, one file per
+    /// board, so the agent reads it as an image from the path the answer names.
+    async fn board_image(&self, of: SessionId) -> Result<Done, Refusal> {
+        let png = self.boards.image(&Subject::Agent(of.clone())).await?;
+        let path = self.board_images.join(format!("{of}.png"));
+        let unkept = |error: std::io::Error| Refusal { kind: RefusalKind::Unreachable, why: format!("the board's image was not kept: {error}") };
+        self.w.files.create_dir_all(&self.board_images).await.map_err(unkept)?;
+        self.w.files.write_atomic(&path, png.0.into()).await.map_err(unkept)?;
+        Ok(Done::new("image", path.display().to_string()).with("next", "Read the file at this path to see the board."))
     }
 
     async fn given(&self, session: &SessionId, path: &Path) -> Result<Done, Refusal> {

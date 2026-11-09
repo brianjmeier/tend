@@ -1,6 +1,8 @@
 //! The desktop app: its shell around the board and its hold on the daemon (A6), its live adapters,
 //! and R1's root.
 
+#[cfg(feature = "desktop")]
+pub mod camera;
 pub mod daemon;
 pub mod live;
 #[cfg(feature = "desktop")]

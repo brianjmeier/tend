@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex};
 
 use futures::FutureExt;
 use futures::future::BoxFuture;
-use tend_boards::{BoardView, Boards, Fill, Png, Renderer};
+use tend_boards::{BoardRef, BoardView, Boards, Fill, Png, Renderer};
 use tend_comments::Comments;
 use tend_mail::Mail;
 use tend_models::{Account, Catalog, Catalogs, CredentialSetup, Ladder, LadderName, LadderRules, Models, Setup};
@@ -67,7 +67,7 @@ impl Catalogs for NoCatalog {
 struct NoRender;
 
 impl Renderer for NoRender {
-    fn render<'a>(&'a self, _board: &'a BoardView) -> BoxFuture<'a, Result<Png, String>> {
+    fn render<'a>(&'a self, _board: &'a BoardRef, _view: &'a BoardView) -> BoxFuture<'a, Result<Png, String>> {
         async { Err("no renderer here".to_owned()) }.boxed()
     }
 }

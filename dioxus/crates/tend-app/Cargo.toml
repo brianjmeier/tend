@@ -40,10 +40,14 @@ tend-supervise.workspace = true
 tend-update.workspace = true
 tokio.workspace = true
 
-# Places the traffic lights, which tao's own inset does not (`desktop/shell.rs`).
+# Places the traffic lights, which tao's own inset does not (`desktop/shell.rs`), and takes WebKit's
+# picture of a pane (`desktop/camera.rs`).
 [target.'cfg(target_os = "macos")'.dependencies]
-objc2-app-kit = { workspace = true }
-objc2-foundation = { workspace = true }
+block2.workspace = true
+objc2-app-kit = { workspace = true, features = ["NSBitmapImageRep", "NSImage", "NSImageRep"] }
+objc2-core-foundation.workspace = true
+objc2-foundation = { workspace = true, features = ["NSData", "NSDictionary", "NSError", "NSValue"] }
+objc2-web-kit.workspace = true
 
 [build-dependencies]
 base64.workspace = true

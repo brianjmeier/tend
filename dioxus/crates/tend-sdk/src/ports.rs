@@ -527,6 +527,8 @@ pub enum SessionCall {
     Transcript { session: SessionRef, page: TranscriptPage },
     /// A session's board in words (D21).
     Board { session: SessionRef },
+    /// A session's board as the app showing it draws it, kept as a PNG file the answer names (D21).
+    BoardImage { session: SessionRef },
     /// Files a report of a problem with Tend itself, which D7 folds into one naming the same failure.
     Report { title: String, tried: String, happened: String, expected: String, evidence: Vec<String> },
     /// Compacts its own conversation once its running turn rests, keeping `keep`, then carries on

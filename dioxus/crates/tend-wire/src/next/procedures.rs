@@ -185,6 +185,29 @@ pub struct BoardOf {
     pub board: Subject,
 }
 
+/// An ask to capture the board the listening app shows.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CaptureAsk {
+    pub ask: String,
+}
+
+/// The app's answer to an ask: its capture, or why it could not take one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Capture {
+    pub ask: String,
+    pub shot: Shot,
+}
+
+/// A capture's PNG bytes in base64, or the app's words for why it took none.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub enum Shot {
+    Png(String),
+    Refused(String),
+}
+
 /// The code Tendy a verb is about.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -580,6 +603,16 @@ procedure!(
 procedure!(
     /// `boards.look`: the person has a board open, renewed while it stays open (D21).
     BoardsLook, "boards.look", BoardOf, Done
+);
+procedure!(
+    /// `boards.captureListen`: the app shows a board and waits for an ask to capture it, answered
+    /// with none once the wait is over, when it listens again (D21).
+    BoardsCaptureListen, "boards.captureListen", BoardOf, Option<CaptureAsk>
+);
+procedure!(
+    /// `boards.captureAnswer`: the app's capture of the board an ask named, as a PNG, or why it
+    /// took none (D21).
+    BoardsCaptureAnswer, "boards.captureAnswer", Capture, Done
 );
 procedure!(
     /// `reports.kept`: the reports of a problem with Tend this machine and each it links to keep (D7).

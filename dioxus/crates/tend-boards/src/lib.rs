@@ -21,6 +21,8 @@ use tend_wire::next::{
 };
 pub use tend_wire::next::{Fill, Filter};
 
+pub mod captures;
+
 /// Which board: the subject it is opened on.
 pub type BoardRef = Subject;
 
@@ -90,9 +92,10 @@ fn is_blank(body: &PageBody) -> bool {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Png(pub Vec<u8>);
 
-/// Draws a board as an image: the app's page capture in production, a fake in tests.
+/// Draws a board as an image: the app's capture of it in production ([`captures::Captures`]), a
+/// fake in tests.
 pub trait Renderer: Send + Sync {
-    fn render<'a>(&'a self, board: &'a BoardView) -> BoxFuture<'a, Result<Png, String>>;
+    fn render<'a>(&'a self, board: &'a BoardRef, view: &'a BoardView) -> BoxFuture<'a, Result<Png, String>>;
 }
 
 /// How long a look lasts unless it is renewed: an app renews it while the board stays open.
@@ -555,7 +558,7 @@ impl Boards {
     /// `Unreachable` when the renderer fails or draws nothing.
     pub async fn image(&self, b: &BoardRef) -> Result<Png, Refusal> {
         let unreachable = |why: String| Refusal { kind: RefusalKind::Unreachable, why };
-        match self.renderer.render(&self.read(b)).await {
+        match self.renderer.render(b, &self.read(b)).await {
             Ok(png) if png.0.is_empty() => Err(unreachable("the board rendered empty".to_owned())),
             Ok(png) => Ok(png),
             Err(why) => Err(unreachable(format!("the board could not be drawn: {why}"))),
