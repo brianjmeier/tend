@@ -199,11 +199,17 @@ reviews every slice against them.
       chat and the composer's / and @ menu. `modals.e2e.ts` covers Delete garden.
       - Open until item 8: the floating Tendy chat does not close on a click outside
         (`test.failing`).
-      - Open: the web fixture's composer drops every key typed into it. The textarea's value goes back
-        to empty after each `input`, and no `Change` in `Composing::apply` empties it, so the likely
-        cause is the composer mounting again (a pane's `onfocusin` writing `layout.focus` is the
-        suspect). A `test.failing` spec pins it, and the / and @ menu's two specs are `todo` until it
-        keeps what is typed. The desktop composer was not checked here.
+      - Closed (28fa9e11ed): the web fixture's composer dropped every key typed into it. The composer's
+        caret script reported the caret from an `input` listener on the textarea itself. dioxus-web
+        handles an event in its root listener and renders in a microtask, so the report reached Rust
+        first, in the checkpoint after the target-phase listener. `caret.set` drew the composer with
+        the words from before the input, and `value` is a volatile attribute, so the textarea was
+        written back to empty before the root listener read it. Nothing mounted again; the pane's
+        `onfocusin` was not involved. The input-time report now waits a task. The desktop app does not
+        show it: its events and the script's reports travel over IPC, and a driven window kept every
+        key typed 15 ms apart on the build before the fix. `overlays.e2e.ts` checks that the composer
+        keeps typed and filled words, and the / menu and the @ menu, which only the input-time report
+        opens after a fill, close on Esc.
       - Open: the Safety confirm has no WebKit spec, because the fixture has no garden that carries
         another.
       - The click outside lands on a fixed point, the empty end of the breadcrumb strip at 1280 px.
@@ -230,8 +236,9 @@ reviews every slice against them.
 - [ ] Find why focus lands on the body (a press that unmounts while focused). Fix it at
       that press, so focus goes back to the pane or the trigger; then `windows/keys.js`
       goes.
-- [ ] Caret (`composer.rs`), scroll to asks (`bar.rs`) and measure (`page.rs`) move to
-      `onmounted`/`MountedData`.
+- [ ] Scroll to asks (`bar.rs`) and measure (`page.rs`) move to `onmounted`/`MountedData`. The
+      caret (`composer.rs`) cannot: no Rust API reads or sets a textarea's selection, so its script
+      stays, with its `// eval:` line.
 - [ ] Each remaining eval site carries its `// eval: <why>` line.
 
 ### 4. Views pure over their View
