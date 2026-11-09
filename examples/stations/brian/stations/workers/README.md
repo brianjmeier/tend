@@ -204,6 +204,14 @@ Activation resumes interrupted cleanup and checks archived clones left behind,
 but does not repeatedly retry recorded retention. `restore` reuses a retained
 clone without resetting its contents, or reprovisions a missing one.
 
+A Worker's `database` ask carries `needs`, `lease`, `fresh` and `storage` to
+Pantry. `storage` is `lease` by default: an auth or full lease gets a fake GCS
+of its own, and its env file sets the adapter's storage key (in the monorepo,
+`STORAGE_EMULATOR_HOST` in `.env`, which Bun loads into every process in the
+checkout). `storage: "none"` sends no companion, so the file names no fake GCS
+and Pantry takes down one the lease already runs; it is for runs that must
+reach real GCS. The ready answer says where GCS goes either way.
+
 The roster is durable, private, validated JSON under Tend's user state
 (`$XDG_STATE_HOME/tend/workers/roster.json`, owner-only). Delegation writes its
 complete launch recipe there before it provisions or spawns anything. Managed

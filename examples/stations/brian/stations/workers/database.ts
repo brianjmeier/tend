@@ -47,7 +47,13 @@ export const databaseInput = {
 	needs: {
 		type: "string",
 		enum: ["db", "auth", "full"],
-		description: "db: Postgres only — migrations, db:codegen, Supabase security checks and SQL-only tests. auth: db plus kong, gotrue, PostgREST and Mailpit — integration tests (packages/db, dashboard, pred-eng) and db:seed. full: auth plus realtime — the dashboard dev server and Playwright e2e. Storage never runs.",
+		description: "db: Postgres only — migrations, db:codegen, Supabase security checks and SQL-only tests. auth: db plus kong, gotrue, PostgREST and Mailpit — integration tests (packages/db, dashboard, pred-eng) and db:seed. full: auth plus realtime — the dashboard dev server and Playwright e2e.",
+	},
+	storage: {
+		type: "string",
+		enum: ["lease", "none"],
+		optional: true,
+		description: "lease (the default): an auth or full lease runs its own fake GCS, and its env file sets STORAGE_EMULATOR_HOST, which sends every GCS client run in the checkout to it. none: no fake GCS and no STORAGE_EMULATOR_HOST, for runs that must reach real GCS; asking an existing lease with none takes its fake GCS down.",
 	},
 	lease: {
 		type: "string",
@@ -61,8 +67,9 @@ export const databaseInput = {
 	},
 } as const;
 
-export type LeaseChoice = { slot: string; fresh: boolean };
-export const MAIN_LEASE: LeaseChoice = { slot: MAIN_SLOT, fresh: false };
+export type StorageChoice = "lease" | "none";
+export type LeaseChoice = { slot: string; fresh: boolean; storage: StorageChoice };
+export const MAIN_LEASE: LeaseChoice = { slot: MAIN_SLOT, fresh: false, storage: "lease" };
 
 const STILL_WAITING = "Still waiting for Pantry; you will get a message when your database is ready.";
 const ANSWERED_BY_MAIL = "Pantry answered while you waited; its answer came to you as a message.";
@@ -79,13 +86,20 @@ const pointedAt = (leased: ReturnType<typeof leasedOf>): string => {
 };
 const SHARED_NOTE = "This is the shared database every Worker on this schema uses; it keeps what earlier work migrated or seeded. Ask with fresh: true for a clean one.";
 const NAMED_NOTE = "Not written to .env (only your main database is); connect with these URLs.";
+const storageUrlOf = (connect: DatabaseConnect): string | undefined => (connect.needs === "db" ? undefined : connect.storageUrl);
+const GCS_NOT_EMULATED = "GCS is not emulated for this lease.";
+const gcsRouteOf = (adapter: DatabaseAdapter | undefined, connect: DatabaseConnect, file: string): string => {
+	const url = storageUrlOf(connect);
+	if (url === undefined || adapter?.storage === undefined) return GCS_NOT_EMULATED;
+	return `GCS goes to this lease's fake GCS at ${url} (${adapter.storage.key} in ${file}); ask with storage: "none" for runs that must reach real GCS.`;
+};
 const sharedNote = (leased: ReturnType<typeof leasedOf>): string => (leased.mode === "shared" ? ` ${SHARED_NOTE}` : "");
-const namedLine = (leased: ReturnType<typeof leasedOf>, slot: string, file: string): string =>
-	`Database ${slot} ready (${leased.mode}, ${leased.connect.needs}) at ${pointedAt(leased)}. Its keys are in ${file} (git-ignored); your .env stays on your main database, so load that file for what you run against this one: set -a; . ./${file}; set +a`;
-const readyLine = (leased: ReturnType<typeof leasedOf>, slot: string): string =>
+const namedLine = (leased: ReturnType<typeof leasedOf>, slot: string, file: string, adapter: DatabaseAdapter): string =>
+	`Database ${slot} ready (${leased.mode}, ${leased.connect.needs}) at ${pointedAt(leased)}. ${gcsRouteOf(adapter, leased.connect, file)} Its keys are in ${file} (git-ignored); your .env stays on your main database, so load that file for what you run against this one: set -a; . ./${file}; set +a`;
+const readyLine = (leased: ReturnType<typeof leasedOf>, slot: string, adapter: DatabaseAdapter | undefined): string =>
 	leased.configured === null
 		? `Database ${slot} ready (${leased.mode}, ${leased.connect.needs}) at ${pointedAt(leased)}. ${NAMED_NOTE}`
-		: `Database ready (${leased.mode}, ${leased.connect.needs}): ${leased.configured.file} now points at ${pointedAt(leased)}.${sharedNote(leased)}`;
+		: `Database ready (${leased.mode}, ${leased.connect.needs}): ${leased.configured.file} now points at ${pointedAt(leased)}. ${gcsRouteOf(adapter, leased.connect, leased.configured.file)}${sharedNote(leased)}`;
 const seededLine = (seed: Seed | undefined): string => (seed === undefined ? "" : ` Seeded with ${seed.command.join(" ")}; do not seed it again.`);
 
 export type DatabaseAnswer =
@@ -102,7 +116,7 @@ const HELD_ELSEWHERE = "One .env serves one database, and another Worker standin
 const choiceOf = (request: StationRequest): LeaseChoice => {
 	try {
 		const asked = leaseAskOf(request.input);
-		return { slot: asked.slot, fresh: asked.fresh };
+		return { slot: asked.slot, fresh: asked.fresh, storage: asked.storage === null ? "none" : "lease" };
 	} catch {
 		return MAIN_LEASE;
 	}
@@ -237,7 +251,7 @@ export const createDatabases = (deps: {
 		if (holder === null) throw new Error(`Session ${sessionId} is not a Worker standing in a checkout here.`);
 		const adapter = adapterOf(holder);
 		const values = adapter.values(leased.connect);
-		const written = async () => namedLine(leased, choice.slot, await writeLeaseEnv(holder.cwd, choice.slot, values));
+		const written = async () => namedLine(leased, choice.slot, await writeLeaseEnv(holder.cwd, choice.slot, values), adapter);
 		if (!choice.fresh || adapter.seed === undefined) return written();
 		seedNamedInBackground(tend, request, sessionId, choice.slot, adapter.seed, holder.cwd, Object.fromEntries(values), written);
 		return null;
@@ -304,7 +318,8 @@ export const createDatabases = (deps: {
 		const record = await deps.writes.of(clone);
 		const others = isMain ? await standingOthers(record, clone, sessionId) : [];
 		const checkoutNeeds = others.length > 0 && mode === "shared" && record?.mode === "shared" && record.connect !== null ? record.connect.needs : null;
-		const sharedNeeds = checkoutNeeds !== null && covers(checkoutNeeds, needs) ? checkoutNeeds : null;
+		const sharesStorage = lease.storage === "lease" || record?.connect === null || record?.connect === undefined || storageUrlOf(record.connect) === undefined;
+		const sharedNeeds = checkoutNeeds !== null && covers(checkoutNeeds, needs) && sharesStorage ? checkoutNeeds : null;
 		const sharing = sharedNeeds !== null;
 		let served = holder;
 		let note: string | undefined;
@@ -314,7 +329,7 @@ export const createDatabases = (deps: {
 			if (moved === null) throw new Error("The Worker stood in a clone of its own is not standing there.");
 			served = moved;
 		}
-		const companion = adapterOf(served).storage;
+		const companion = lease.storage === "none" ? undefined : adapterOf(served).storage;
 		const storage = companion === undefined ? {} : { storage: { compose: join(served.cwd, companion.compose), service: companion.service, port: companion.port, ...(companion.advertise === undefined ? {} : { advertise: companion.advertise }) } };
 		const id = leaseRequestId(mode, sessionId, lease.slot);
 		if (standingAsk !== undefined) await requests.forget({ id });
@@ -337,8 +352,8 @@ export const createDatabases = (deps: {
 					return { state: "ready", ...leased, slot: lease.slot, text: ready };
 				}
 				const text = sharing
-					? `Database ready (shared, ${leased.connect.needs}): ${adapterOf(served).file} already points at ${pointedAt(leased)} — the database every Worker standing in this checkout uses. ${SHARED_NOTE}`
-					: `${note === undefined ? "" : `${note} `}${readyLine(leased, lease.slot)}${seededLine(seed)}`;
+					? `Database ready (shared, ${leased.connect.needs}): ${adapterOf(served).file} already points at ${pointedAt(leased)} — the database every Worker standing in this checkout uses. ${gcsRouteOf(adapterOf(served), leased.connect, adapterOf(served).file)} ${SHARED_NOTE}`
+					: `${note === undefined ? "" : `${note} `}${readyLine(leased, lease.slot, adapterOf(served))}${seededLine(seed)}`;
 				return { state: "ready", ...leased, slot: lease.slot, text };
 			}
 			if (now() >= deadline) return { state: "waiting", text: waitingText(request, note) };
@@ -429,10 +444,15 @@ export const createDatabases = (deps: {
 		return holder?.repository === undefined ? undefined : adapterFor(holder.repository, adapters)?.seed;
 	};
 
+	const adapterOfHolder = async (sessionId: string): Promise<DatabaseAdapter | undefined> => {
+		const standing = await deps.holderOf(sessionId);
+		return standing?.repository === undefined ? undefined : adapterFor(standing.repository, adapters);
+	};
+
 	const settledBody = async (tend: WorkerTend & { sessions: Mail }, request: StationRequest, holder: string, result: unknown): Promise<string | null> => {
 		const leased = leasedOf(result);
 		const choice = choiceOf(request);
-		if (choice.slot === MAIN_SLOT) return `Pantry: your database is ready. ${readyLine(leased, choice.slot)}${seededLine(await freshSeedOf(holder, choice))}`;
+		if (choice.slot === MAIN_SLOT) return `Pantry: your database is ready. ${readyLine(leased, choice.slot, await adapterOfHolder(holder))}${seededLine(await freshSeedOf(holder, choice))}`;
 		const ready = await namedReady(tend, request, holder, choice, leased);
 		return ready === null ? null : `Pantry: your database is ready. ${ready}`;
 	};

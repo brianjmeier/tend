@@ -189,3 +189,30 @@ test("a Worker that exits has its isolated database stopped after the grace, dat
 	expect(w.started).toEqual([expect.stringMatching(/^pantry-g-/), "pantry-1", "pantry-1"]);
 	expect(w.pool().instances).toMatchObject([{ id: "1", state: "ready" }]);
 });
+
+test("a lease asked with storage none writes no STORAGE_EMULATOR_HOST, starts no fake GCS, and says GCS is not emulated", async () => {
+	const w = await world();
+
+	const answer = await w.databases.ask(w.tend, "worker-a", "worker-a name", "isolated", "full", { slot: "main", fresh: false, storage: "none" });
+
+	expect(answer).toMatchObject({ state: "ready" });
+	expect(answer.text).toContain("GCS is not emulated for this lease.");
+	expect(await w.env()).not.toContain("STORAGE_EMULATOR_HOST");
+	expect(w.storage()).toEqual([]);
+});
+
+test("the default lease names its fake GCS in the ready answer, and asking it again with storage none takes that fake GCS down", async () => {
+	const w = await world();
+
+	const first = await w.databases.ask(w.tend, "worker-a", "worker-a name", "isolated", "full");
+	expect(first.text).toContain("GCS goes to this lease's fake GCS at http://127.0.0.1:55099 (STORAGE_EMULATOR_HOST in .env); ask with storage: \"none\" for runs that must reach real GCS.");
+	expect(await w.env()).toContain("STORAGE_EMULATOR_HOST=http://127.0.0.1:55099");
+	expect(w.storage()).toEqual(["pantry-1-gcs"]);
+
+	const second = await w.databases.ask(w.tend, "worker-a", "worker-a name", "isolated", "full", { slot: "main", fresh: false, storage: "none" });
+
+	expect(second).toMatchObject({ state: "ready", instance: "1" });
+	expect(second.text).toContain("GCS is not emulated for this lease.");
+	expect(await w.env()).not.toContain("STORAGE_EMULATOR_HOST");
+	expect(w.storage()).toEqual([]);
+});

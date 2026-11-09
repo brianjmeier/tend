@@ -27,6 +27,14 @@ answers the lease with the connect info.
   schema whose need covers it (`db < auth < full`), never a weaker one. A `db`
   lease answers with the database URL alone, and Workers puts the clone's
   API keys back to what they were.
+- **Storage** — a lease that names a storage companion (Workers sends the
+  repository's, unless the Worker asked `storage: "none"`) gets a fake GCS of
+  its own with auth or full, and Workers writes its URL into the lease's env
+  file (in the monorepo, `STORAGE_EMULATOR_HOST` in `.env`, which Bun loads
+  into every process in the checkout). The ready answer says where GCS goes. A
+  lease asked without storage never lands on a shared database that runs one;
+  asking an isolated lease again with or without storage restarts it, data
+  kept, with its fake GCS brought up or taken down.
   Files `config.toml` names by `content_path` (email templates, resolved by
   the CLI against the clone root, outside `supabase/`) are copied to the same
   place beside the instance's `supabase/`; paths outside the clone are never copied.

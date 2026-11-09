@@ -25,7 +25,12 @@ API keys go back to what they were; ask auth when a test calls the API.
 
 Storage comes with the lease. With auth or full, Pantry starts a fake GCS of
 your lease's own and names it in the same file as the database, as
-STORAGE_EMULATOR_HOST; it stops when the lease goes. Never run gcs:start or
+STORAGE_EMULATOR_HOST; it stops when the lease goes. Bun loads .env by itself,
+so every GCS client run in the checkout goes to that fake GCS, and the ready
+answer says where GCS goes. For a run that must reach real GCS (a replay seeded
+to a real sandbox bucket), ask with storage: "none": Pantry runs no fake GCS
+for that lease, writes no STORAGE_EMULATOR_HOST, and takes down one it already
+runs. Never run gcs:start or
 gcs:stop: they start and stop the one fake GCS on port 4443 every Worker on
 this machine would share. To make the buckets a test needs, run
 FAKE_GCS_BASE_URL=$STORAGE_EMULATOR_HOST bun run gcs:setup with that file loaded.

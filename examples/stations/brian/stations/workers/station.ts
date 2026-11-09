@@ -217,9 +217,10 @@ const slotOf = (lease: unknown): string => {
 	return lease;
 };
 
-const leaseChoiceOf = (input: { lease?: unknown; fresh?: unknown }): LeaseChoice => {
+const leaseChoiceOf = (input: { lease?: unknown; fresh?: unknown; storage?: unknown }): LeaseChoice => {
 	if (input.fresh !== undefined && typeof input.fresh !== "boolean") throw new Error("fresh is true or false.");
-	return { slot: input.lease === undefined ? MAIN_SLOT : slotOf(input.lease), fresh: input.fresh === true };
+	if (input.storage !== undefined && input.storage !== "lease" && input.storage !== "none") throw new Error("storage is lease or none.");
+	return { slot: input.lease === undefined ? MAIN_SLOT : slotOf(input.lease), fresh: input.fresh === true, storage: input.storage === "none" ? "none" : "lease" };
 };
 
 const babysitterOf = (caller: Caller, named: string | undefined): string => {
@@ -489,7 +490,7 @@ export const createWorkersStation = (
 		profile.providers.pantry
 			? {
 					database: {
-					description: "Request a local database from Pantry for your checkout. Choose needs explicitly: db for migrations, codegen and SQL-only tests; auth for integration tests and db:seed; full for the dashboard dev server and e2e. Your main database (lease main, the default) is written to your clone's gitignored .env; another lease name (a, b, pr-3974) gives you another database of your own, its keys written to .pantry/<name>.env in your checkout, up to 3 in all. fresh: true starts a clean one of your own from the schema with the repository's standard seed; otherwise you may get the shared database every Worker on this schema uses, with what earlier work left in it. Call once before app/tests/migrations, and again after changing a migration. It answers within a minute; if Pantry is still working you get a message when it is ready, and Workers keeps your place. Storage comes with an auth or full lease: the same file names its own fake GCS as STORAGE_EMULATOR_HOST, so never run gcs:start or gcs:stop. Never run supabase start, stop, status or db reset yourself.",
+					description: "Request a local database from Pantry for your checkout. Choose needs explicitly: db for migrations, codegen and SQL-only tests; auth for integration tests and db:seed; full for the dashboard dev server and e2e. Your main database (lease main, the default) is written to your clone's gitignored .env; another lease name (a, b, pr-3974) gives you another database of your own, its keys written to .pantry/<name>.env in your checkout, up to 3 in all. fresh: true starts a clean one of your own from the schema with the repository's standard seed; otherwise you may get the shared database every Worker on this schema uses, with what earlier work left in it. Call once before app/tests/migrations, and again after changing a migration. It answers within a minute; if Pantry is still working you get a message when it is ready, and Workers keeps your place. Storage comes with an auth or full lease: the same file names its own fake GCS as STORAGE_EMULATOR_HOST, which sends every GCS client run in the checkout (Bun loads .env by itself) to that fake GCS, so never run gcs:start or gcs:stop; ask with storage: \"none\" for runs that must reach real GCS, such as a replay seeded to a real sandbox bucket. Never run supabase start, stop, status or db reset yourself.",
 						access: "all" as const,
 						input: databaseInput,
 						run: async (tend: Tend<WorkerRegion, WorkerCard>, input: { needs: Need; lease?: string; fresh?: boolean }, ctx: ActionProps) => {

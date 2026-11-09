@@ -70,13 +70,19 @@ export const isUsable = (instance: Instance): boolean => instance.state === "sta
 
 export const isRunning = (instance: Instance): boolean => instance.state === "starting" || instance.state === "ready";
 
+const runsStorage = (instance: Pick<Instance, "storage" | "needs">): boolean => instance.storage !== null && instance.needs !== "db";
+
+export const admitsStorage = (instance: Pick<Instance, "storage" | "needs">, ask: Pick<LeaseAsk, "storage">): boolean => ask.storage !== null || !runsStorage(instance);
+
+export const changesStorage = (instance: Pick<Instance, "storage" | "needs">, ask: Pick<LeaseAsk, "storage">): boolean => instance.needs !== "db" && (instance.storage === null) !== (ask.storage === null);
+
 export const placementOf = (
 	state: PoolState,
-	ask: Pick<LeaseAsk, "mode" | "needs" | "fresh">,
+	ask: Pick<LeaseAsk, "mode" | "needs" | "fresh" | "storage">,
 	golden: string,
 ): Shown<Placement> => {
 	const covering = ask.mode === "shared" && !ask.fresh
-		? state.instances.filter((instance) => instance.mode === "shared" && instance.golden === golden && isUsable(instance) && covers(instance.needs, ask.needs))
+		? state.instances.filter((instance) => instance.mode === "shared" && instance.golden === golden && isUsable(instance) && covers(instance.needs, ask.needs) && admitsStorage(instance, ask))
 		: [];
 	const shared = covering.sort((left, right) => Number(isRunning(right)) - Number(isRunning(left)) || NEEDS.indexOf(left.needs) - NEEDS.indexOf(right.needs))[0] ?? null;
 	return placement.show(PLACEMENT, { shared });

@@ -541,6 +541,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-386 — A cancelled loop pass's own Tend calls end with it, so every station's loop stops when told](upkeep/issues/386-cancelled-loop-pass-tend-calls-end-with-it.md) | bug | done |
 | [UPK-387 — Reloading a station while its loop pass runs no longer crashes the daemon on an unhandled AbortError](upkeep/issues/387-reloading-a-station-mid-pass-never-drains-the-daemon.md) | bug | done |
 | [UPK-388 — Model discovery in a hosted station waits out that station's publish, and a missing folder is named as the folder](upkeep/issues/388-hosted-discovery-waits-out-publish-and-names-missing-folder.md) | bug | done |
+| [UPK-389 — A Worker can lease a database without the fake GCS, for runs that must reach real sandbox GCS](upkeep/issues/389-a-lease-can-leave-out-the-fake-gcs.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

@@ -34,7 +34,7 @@ import { clip, countWord, listOf, ordinal } from "./lib/text";
 import { storagePortOf, storageProjectOf, storageUrlOf, type StorageDriver } from "./kinds/storage";
 import { blockOfPort, databasePortOf, isPortTaken, NEED_OF, projectOf, troubleOf, volumeOf, type SupabaseDriver } from "./kinds/supabase";
 import { goldenKeyOf, goldenProjectOf, goldenRemoving, recordOf, shortKeyOf, type Golden, type ReadyGolden } from "./golden";
-import { configurationOf, diskOf, freeableOf, isRunning, isUsable, leaseAdmissionOf, placementOf, readinessOf, roomOf, schemaOf, startOf, type Freeable } from "./lease-policy";
+import { configurationOf, diskOf, admitsStorage, changesStorage, freeableOf, isRunning, isUsable, leaseAdmissionOf, placementOf, readinessOf, roomOf, schemaOf, startOf, type Freeable } from "./lease-policy";
 import type { Shown } from "./lib/rules-engine";
 import { gigabytes, WAITING_WORDS, type Figures, type PantryDraw, type PantryEvent, type Stray, type WaitingFor } from "./view";
 
@@ -315,7 +315,7 @@ export const createPantry = (deps: PoolDeps) => {
 		} catch (error) {
 			return toldOnceNoted(state, "storage", `Could not list the storage Pantry runs beside its databases: ${messageOf(error)}`);
 		}
-		const isHeld = (instance: Instance): boolean => jobs.has(instance.id) || ((instance.state === "ready" || instance.state === "starting") && leasesOn(state, instance.id).length > 0);
+		const isHeld = (instance: Instance): boolean => instance.storage !== null && (jobs.has(instance.id) || ((instance.state === "ready" || instance.state === "starting") && leasesOn(state, instance.id).length > 0));
 		const held = new Set(state.instances.filter(isHeld).map((instance) => storageProjectOf(instance.id)));
 		let current = state;
 		for (const project of [...running].filter((candidate) => !held.has(candidate))) {
@@ -540,8 +540,13 @@ export const createPantry = (deps: PoolDeps) => {
 		};
 		const held = state.leases.find((lease) => isHeldBy(lease, ask.holder, ask.slot, ask.mode) && lease.needs === ask.needs && isOnThisSchema(lease));
 		if (held === undefined || ask.fresh) return { state, lease: null };
+		const instance = state.instances.find((candidate) => candidate.id === held.instance);
+		const restarts = instance !== undefined && instance.mode === "isolated" && changesStorage(instance, ask);
+		if (instance !== undefined && !restarts && !admitsStorage(instance, ask)) return { state, lease: null };
 		const lease: Lease = { ...held, request: requestId, configured: undefined, renewedAt: iso(now()), pausedAt: null, missingSince: null, kept: false };
-		return { state: withLease(state, held.id, () => lease), lease };
+		const renewed = withLease(state, held.id, () => lease);
+		if (!restarts) return { state: renewed, lease };
+		return { state: withInstance(renewed, held.instance, (standing) => ({ ...standing, storage: ask.storage, state: "starting", idleSince: undefined, stoppedAt: undefined })), lease };
 	};
 
 	type PreparedRequest = { kind: "progress"; state: PoolState; lease: Lease } | { kind: "placement"; state: PoolState; digest: string };

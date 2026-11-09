@@ -1446,6 +1446,39 @@ describe("a lease's storage companion", () => {
 		expect(db.connect).toEqual({ needs: "db", dbUrl: expect.any(String) });
 	});
 
+	test("asking an isolated lease again without storage takes its companion down and keeps its database", async () => {
+		const w = world();
+		w.schemas("schema-1");
+		const before = await authOf(w, "a");
+		await w.kit.handle("workers").forget({ id: leaseRequestId("isolated", "a") });
+		const after = await authOf(w, "a", "auth", null);
+		await w.pass();
+		expect(after.instance).toBe(before.instance);
+		expect(storageOf(after.connect)).toBeUndefined();
+		expect(w.storageCalls.filter((call) => call.startsWith("down"))).toEqual([`down pantry-${before.instance}-gcs`]);
+	});
+
+	test("asking an isolated lease again with storage brings its companion back", async () => {
+		const w = world();
+		w.schemas("schema-1");
+		const before = await authOf(w, "a", "auth", null);
+		await w.kit.handle("workers").forget({ id: leaseRequestId("isolated", "a") });
+		const after = await authOf(w, "a");
+		expect(after.instance).toBe(before.instance);
+		expect(storageOf(after.connect)).toBe("http://127.0.0.1:55099");
+	});
+
+	test("a shared ask without storage never lands on a shared database that runs storage", async () => {
+		const w = world();
+		w.schemas("schema-1");
+		await w.ask("a", "schema-1", "shared", "auth", "main", false, companionOf("a"));
+		const a = leasedOf(((await w.granted("a")) as { result: unknown }).result);
+		await w.ask("b", "schema-1", "shared", "auth", "main", false);
+		const b = leasedOf(((await w.granted("b")) as { result: unknown }).result);
+		expect(b.instance).not.toBe(a.instance);
+		expect(storageOf(b.connect)).toBeUndefined();
+	});
+
 	test("a lease whose repository declares no storage is served as before", async () => {
 		const w = world();
 		w.schemas("schema-1");
