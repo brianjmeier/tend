@@ -30,6 +30,7 @@ pub fn toolset() -> Toolset {
         Arc::new(PeersList),
         Arc::new(PeersTranscript),
         Arc::new(BoardRead),
+        Arc::new(BoardImage),
         Arc::new(ReportsFile),
         Arc::new(SessionCompact),
     ];
@@ -363,6 +364,21 @@ tool!(
     |cx, input| ask_of(cx, &input.session, |session| SessionCall::Board { session }).await
 );
 
+tool!(
+    BoardImage,
+    "board.image",
+    true,
+    json!({
+        "type": "object",
+        "properties": { "session": { "type": "string", "description": SESSION } },
+        "required": ["session"],
+        "additionalProperties": false,
+        "description": "A board as a picture, yours or that of a session in your garden, as the Tend app showing it draws it: answers the path of a PNG to read. Refused while no app shows that board.",
+    }),
+    BoardInput,
+    |cx, input| ask_of(cx, &input.session, |session| SessionCall::BoardImage { session }).await
+);
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ReportInput {
@@ -457,6 +473,7 @@ mod tests {
             ("peers.list", input::<NoInput>()),
             ("peers.transcript", input::<TranscriptInput>()),
             ("board.read", input::<BoardInput>()),
+            ("board.image", input::<BoardInput>()),
             ("reports.file", input::<ReportInput>()),
             ("session.compact", input::<CompactInput>()),
         ];

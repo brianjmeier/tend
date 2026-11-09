@@ -8,7 +8,7 @@ use tend_sdk::{
     When, WorkState,
 };
 
-const ALL: [&str; 12] = [
+const ALL: [&str; 13] = [
     "monitors.add",
     "monitors.list",
     "monitors.remove",
@@ -19,6 +19,7 @@ const ALL: [&str; 12] = [
     "peers.list",
     "peers.transcript",
     "board.read",
+    "board.image",
     "reports.file",
     "session.compact",
 ];
@@ -135,6 +136,7 @@ fn each_call_goes_through_the_host_as_the_calling_session_and_me_names_it() {
     call(&cx, "peers.transcript", json!({ "session": "quiet-fern", "page": "recent" }));
     call(&cx, "peers.transcript", json!({ "session": "me", "page": { "older": "12" } }));
     call(&cx, "board.read", json!({ "session": "s-beside" }));
+    call(&cx, "board.image", json!({ "session": "s-beside" }));
     let report = json!({ "title": "Merge did nothing", "tried": "Merge on #12", "happened": "no answer", "expected": "a merge", "evidence": [] });
     call(&cx, "reports.file", report);
     call(&cx, "session.compact", json!({ "keep": "ticket one committed on brian/the-1; next the docs" }));
@@ -158,6 +160,7 @@ fn each_call_goes_through_the_host_as_the_calling_session_and_me_names_it() {
             SessionCall::Transcript { session: SessionRef::new("quiet-fern"), page: TranscriptPage::Recent },
             SessionCall::Transcript { session: SessionRef::new("s-me"), page: TranscriptPage::Older("12".to_owned()) },
             SessionCall::Board { session: SessionRef::new("s-beside") },
+            SessionCall::BoardImage { session: SessionRef::new("s-beside") },
             SessionCall::Report {
                 title: "Merge did nothing".to_owned(),
                 tried: "Merge on #12".to_owned(),
@@ -194,6 +197,7 @@ fn only_a_session_calls_them() {
         ("peers.list", json!({})),
         ("monitors.add", json!({ "when": { "every": 1000 }, "wake": "me", "body": "x" })),
         ("board.read", json!({ "session": "me" })),
+        ("board.image", json!({ "session": "me" })),
         ("reports.file", json!({ "title": "t", "tried": "t", "happened": "h", "expected": "e", "evidence": [] })),
         ("session.compact", json!({ "keep": "the note" })),
     ] {

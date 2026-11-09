@@ -103,6 +103,7 @@ fn the_scout_picks_read_verbs_its_judgment_report_tickets_file_an_agents_message
             "helpers.start",
             "peers.transcript",
             "board.read",
+            "board.image",
             "reports.file"
         ]
     );

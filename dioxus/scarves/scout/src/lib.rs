@@ -6,7 +6,7 @@
 use tend_sdk::wire::TemplateId;
 use tend_sdk::{Scarf, ScarfId, ToolId};
 
-const TOOLS: [ToolId; 19] = [
+const TOOLS: [ToolId; 20] = [
     ToolId::from_static("pr.find"),
     ToolId::from_static("pr.view"),
     ToolId::from_static("pr.diff"),
@@ -25,6 +25,7 @@ const TOOLS: [ToolId; 19] = [
     ToolId::from_static("helpers.start"),
     ToolId::from_static("peers.transcript"),
     ToolId::from_static("board.read"),
+    ToolId::from_static("board.image"),
     ToolId::from_static("reports.file"),
 ];
 

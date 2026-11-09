@@ -9,7 +9,7 @@ use tend_sdk::{Control, Scarf, ScarfId, SettingDecl, SettingId, ToolId, Value};
 /// What a fix round calls: the PR's reads, its replies and progress, the fix report, a squash and a
 /// push, and the databases and tunnels a test run needs. TS's PR workers also edited the PR and
 /// attached to it (`stations/prs/writes.ts:13`); merge rules and gates stay the author's.
-const TOOLS: [ToolId; 40] = [
+const TOOLS: [ToolId; 41] = [
     ToolId::from_static("pr.view"),
     ToolId::from_static("pr.diff"),
     ToolId::from_static("pr.logs"),
@@ -43,6 +43,7 @@ const TOOLS: [ToolId; 40] = [
     ToolId::from_static("helpers.start"),
     ToolId::from_static("peers.transcript"),
     ToolId::from_static("board.read"),
+    ToolId::from_static("board.image"),
     ToolId::from_static("files.give"),
     ToolId::from_static("files.reveal"),
     ToolId::from_static("reports.file"),

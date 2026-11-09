@@ -52,6 +52,7 @@ pub fn scarf() -> Scarf {
         "peers.list",
         "peers.transcript",
         "board.read",
+        "board.image",
         "files.give",
         "reports.file",
         "proxied.search",

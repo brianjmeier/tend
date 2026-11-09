@@ -305,6 +305,7 @@ mod tests {
             "board.reply",
             "board.resolve",
             "board.read",
+            "board.image",
             "reports.file",
             "session.compact",
             "proxied.search",
