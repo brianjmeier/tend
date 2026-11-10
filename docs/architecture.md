@@ -382,7 +382,8 @@ A station may declare a model price ceiling, `models: { maxInputPerMillion,
 defaults }`, in USD per 1M input tokens (the catalog's `cost.input` unit).
 `conversations/model-limits.ts` owns the rule: a model above the ceiling, or
 one whose catalog row reports no price, is refused for that station's
-sessions. Every path that picks a model enforces it — `stations.configureDefaults`,
+sessions. A subscription provider's model and any model on a home program
+(Claude Code, Codex) pass it: they bill a sign-in, not a key's per-token budget. Every path that picks a model enforces it — `stations.configureDefaults`,
 `sessions.configure` (model, and a program switch's target model; a switch
 naming none takes the declared default for that program or is refused),
 `sessions.spawn`, the station's own launches through `resolveStationChoice`,

@@ -182,6 +182,84 @@ describe("a usage limit", () => {
     await host.rest(id, "person")
   }, 20_000)
 
+  describe("a move from a spent key to a backup key of the same program", () => {
+    const ASKED = { modelId: "fake-2" } as const
+    const RUNG_MODEL = { modelId: "fake-1" } as const
+    const KEYS: AgentChoice[] = [
+      { program: "fake-a", account: "tend-base", model: RUNG_MODEL, effort: "medium" },
+      { program: "fake-a", account: "tend-backup", model: RUNG_MODEL, effort: "medium" },
+    ]
+    const leveled = (program: AgentProgram): AgentProgram => ({ ...program, effort: { kind: "relaunch", levels: ["medium", "high", "xhigh"] } })
+    const BUDGET: UsageLimit = { window: "budget", resetsAt: RESETS, exhausted: true, detail: "spent" }
+
+    test("a live conversation keeps its model and thinking level on the backup key", async () => {
+      const source = leveled(limitedAgent("fake-a", BUDGET))
+      const { policy } = policyOf([source])
+      const { host, writer } = await world({ policy, ...turnedBy(manualTimers({ startsAt: 0, settle: () => {} }), STARTED) })
+      await governedBy(writer, KEYS)
+      const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "On fake-2", program: source, model: ASKED, thinkingLevel: "xhigh", account: "tend-base" }, "first attempt")
+      await host.prompt(id, { delivery: "queue", recall: null, message: CUE }, PERSON)
+      await until(() => runOf(writer, id).configured?.account === "tend-backup" ? true : undefined, "the move onto tend-backup")
+      expect(runOf(writer, id).configured).toEqual({ model: ASKED, thinkingLevel: "xhigh", account: "tend-backup" })
+      await host.rest(id, "person")
+    }, 20_000)
+
+    test("a live conversation whose model the backup key cannot run wears the rung's, keeps its thinking level, and the note says why", async () => {
+      const source = leveled(limitedAgent("fake-a", BUDGET))
+      const { policy } = policyOf([source])
+      const rows = [{ value: "fake-2", name: "Pricey", cost: { input: 10, output: 50 } }, { value: "fake-1", name: "Cheap", cost: { input: 0.1, output: 0.3 } }]
+      const backupCapped: ConversationPolicy = { ...policy, modelGate: () => ({ title: "Workers", maxInputPerMillion: 0.5, defaults: [], prices: {}, catalogOf: () => ({ rows }) }) }
+      const { host, writer } = await world({ policy: backupCapped, ...turnedBy(manualTimers({ startsAt: 0, settle: () => {} }), STARTED) })
+      await governedBy(writer, KEYS)
+      const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "On fake-2", program: source, model: ASKED, thinkingLevel: "xhigh", account: "tend-base" }, "first attempt")
+      await host.prompt(id, { delivery: "queue", recall: null, message: CUE }, PERSON)
+      await until(() => runOf(writer, id).configured?.account === "tend-backup" ? true : undefined, "the move onto tend-backup")
+      expect(runOf(writer, id).configured).toEqual({ model: RUNG_MODEL, thinkingLevel: "xhigh", account: "tend-backup" })
+      const why = "fake-a tend-backup cannot run fake-2 (Pricey costs $10.00 per 1M input tokens; Workers allows at most $0.50), so it runs its rung's fake-1"
+      await until(() => notesOf(host.transcript(id)?.items).some(note => note.includes(why)) ? true : undefined, "the note saying why")
+      await host.rest(id, "person")
+    }, 20_000)
+
+    test("a spawn asked onto the spent key lands on the backup key with its model and thinking level", async () => {
+      const source = leveled(plainAgent("fake-a"))
+      const { policy, marks } = policyOf([source])
+      marks.push({ program: "fake-a", account: "tend-base", window: "budget", until: RESETS })
+      const { host, writer } = await world({ policy, ...turnedBy(manualTimers({ startsAt: 0, settle: () => {} }), STARTED) })
+      await governedBy(writer, KEYS)
+      const asked = { program: source, model: ASKED, thinkingLevel: "xhigh", account: "tend-base" }
+      expect(host.landing("workers", asked)).toMatchObject({ program: "fake-a", model: ASKED, thinkingLevel: "xhigh" })
+      expect(host.landing("workers", asked).fallbackFrom?.modelChanged).toBeUndefined()
+      const spawned = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Asked for fake-2", ...asked, prompt: { message: "go", voice: PERSON } })
+      expect(runOf(writer, spawned.id).configured).toEqual({ model: ASKED, thinkingLevel: "xhigh", account: "tend-backup" })
+      const first = await until(() => userTexts(host, spawned.id)[0], "the first prompt")
+      expect(first).toBe(`You were asked to run on fake-a · fake-2 · xhigh; you run on fake-a · fake-2 · xhigh with the tend-backup account instead: skipped fake-a tend-base (spent until ${UTC_RESETS}, budget).\n\ngo`)
+      await until(() => host.transcript(spawned.id)?.status === "idle" ? true : undefined, "the first turn")
+      await host.rest(spawned.id, "person")
+    }, 20_000)
+
+    test("a spawn whose model the backup key cannot run lands on the rung's model and answers why", async () => {
+      const source = leveled(plainAgent("fake-a"))
+      const { policy, marks } = policyOf([source])
+      marks.push({ program: "fake-a", account: "tend-base", window: "budget", until: RESETS })
+      const rows = [{ value: "fake-2", name: "Pricey", cost: { input: 10, output: 50 } }, { value: "fake-1", name: "Cheap", cost: { input: 0.1, output: 0.3 } }]
+      const capped: ConversationPolicy = { ...policy, modelGate: () => ({ title: "Workers", maxInputPerMillion: 0.5, defaults: [], prices: {}, catalogOf: () => ({ rows }) }) }
+      const { host, writer } = await world({ policy: capped, ...turnedBy(manualTimers({ startsAt: 0, settle: () => {} }), STARTED) })
+      await governedBy(writer, KEYS)
+      expect(host.landing("workers", { program: source, model: ASKED, thinkingLevel: "xhigh", account: "tend-base" })).toEqual({
+        program: "fake-a",
+        model: RUNG_MODEL,
+        thinkingLevel: "xhigh",
+        fallbackFrom: {
+          program: "fake-a",
+          window: "budget",
+          resetsAt: RESETS,
+          skipped: [{ program: "fake-a", account: "tend-base", model: ASKED, window: "budget", until: RESETS }],
+          modelChanged: "fake-a tend-backup cannot run fake-2 (Pricey costs $10.00 per 1M input tokens; Workers allows at most $0.50), so it runs its rung's fake-1",
+        },
+      })
+    })
+  })
+
   describe("a seat", () => {
     const seatPolicy = (policy: ConversationPolicy): ConversationPolicy => ({
       ...policy,

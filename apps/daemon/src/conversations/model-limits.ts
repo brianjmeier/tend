@@ -1,6 +1,6 @@
 import type { AgentChoice, AgentModelCatalog, AgentModelCatalogRow, ModelPrice } from "../../../../packages/tend/src/index"
 import { modelOfValue, modelValueOf } from "../../../../packages/tend/src/agent-model"
-import { SUBSCRIPTION_PROVIDERS } from "../../../../packages/tend/src/program-accounts"
+import { isHomeProgram, SUBSCRIPTION_PROVIDERS } from "../../../../packages/tend/src/program-accounts"
 
 export type StationModelGate = {
   readonly title: string
@@ -44,8 +44,11 @@ export const modelAllowedFor = (
 const namesNoModel = (gate: StationModelGate): string =>
   `${gate.title} runs only a named model priced at most ${dollars(gate.maxInputPerMillion)} per 1M input tokens; this choice names none.`
 
+/** A home program (Claude Code, Codex) runs only on a person's sign-in, never
+ *  on a key a station's budget pays per token, so the price ceiling has nothing to cap. */
 export const choiceRefusal = (gate: StationModelGate, choice: AgentChoice): string | undefined => {
   if (choice.model === undefined) return namesNoModel(gate)
+  if (isHomeProgram(choice.program)) return undefined
   const value = modelValueOf(choice.model)
   const verdict = modelAllowedFor(gate, value, catalogRowOf(gate.catalogOf(choice.program), value))
   return verdict.allowed ? undefined : verdict.reason

@@ -57,7 +57,7 @@ export interface WorkerTend extends ManagedCommandHost {
 			program: string;
 			model?: AgentModel;
 			thinkingLevel?: string;
-			fallbackFrom?: { program: string; window: string; resetsAt: string; skipped?: readonly WorkerSkippedRung[] };
+			fallbackFrom?: { program: string; window: string; resetsAt: string; skipped?: readonly WorkerSkippedRung[]; modelChanged?: string };
 		}>;
 		identity: Renaming["identity"];
 		rename: Renaming["rename"];

@@ -1362,6 +1362,20 @@ test("a delegate that fell past several rungs names each one it skipped, in orde
 	expect(inspected).toMatchObject({ fellBack })
 })
 
+test("a delegate whose fallback could not run the model it asked for says why the model changed", async () => {
+	const { inspected } = await spentDelegation({
+		program: "pi",
+		window: "budget",
+		resetsAt: "2026-11-10T00:00:00.000Z",
+		skipped: [{ program: "pi", account: "tend-base", model: null, window: "budget", until: "2026-11-10T00:00:00.000Z" }],
+		modelChanged: "pi tend-backup cannot run litellm/openai/us/gpt-6.1-sol (the provider \"openai\" is outside its fence), so it runs its rung's litellm/gpt-6.1-sol",
+	})
+	expect(inspected).toMatchObject({ fellBack: {
+		runsOn: "pi · litellm/gpt-6.1-sol · medium",
+		because: "asked for claude-code; skipped pi tend-base (spent until 2026-11-10 00:00 UTC, budget); pi tend-backup cannot run litellm/openai/us/gpt-6.1-sol (the provider \"openai\" is outside its fence), so it runs its rung's litellm/gpt-6.1-sol",
+	} })
+})
+
 test("a delegate that names no program asks nowhere where it lands, and answers as before", async () => {
 	const fixture = stationIoFixture();
 	const { roster } = rosterOf([])

@@ -273,7 +273,7 @@ describe("a leave", () => {
   const ladder = [claude, claudeWork, codex]
 
   test("the first rung on another program or account is next", () => {
-    expect(leaveFor(ladder, claude, { at: AT, marks: [{ program: "claude-code" }] })).toEqual(claudeWork)
+    expect(leaveFor(ladder, claude, { at: AT, marks: [{ program: "claude-code" }] })).toEqual({ ...claudeWork, model: OPUS })
   })
 
   test("a rung on the current program and account is never next, whatever its model", () => {
@@ -283,19 +283,19 @@ describe("a leave", () => {
   test("an exhausted rung is skipped until its reset, then offered again", () => {
     const marks = [{ program: "claude-code", account: "work", until: "2026-09-30T14:00:00Z" }]
     expect(leaveFor(ladder, claude, { at: AT, marks })).toEqual(codex)
-    expect(leaveFor(ladder, claude, { at: Date.parse("2026-09-30T14:00:00Z"), marks })).toEqual(claudeWork)
+    expect(leaveFor(ladder, claude, { at: Date.parse("2026-09-30T14:00:00Z"), marks })).toEqual({ ...claudeWork, model: OPUS })
   })
 
   test("a spent pi·chatgpt moves to the automations-key rung, and once its automatic retry clears the mark a wake brings it back", () => {
     const sol: AgentChoice = { program: "pi", account: "chatgpt", model: { provider: "openai-codex", modelId: "gpt-6.1-sol" }, effort: "xhigh" }
     const automations: AgentChoice = { program: "pi", account: "automations", model: { provider: "litellm", modelId: "fireworks/global/deepseek-v4-1-flash" } }
     const spent = { at: AT, marks: [{ program: "pi", account: "chatgpt" }] }
-    expect(leaveFor([sol, automations], sol, spent)).toEqual(automations)
+    expect(leaveFor([sol, automations], sol, spent)).toEqual({ ...automations, effort: "xhigh" })
 
     const rules = { onWarning: "stay" as const, compactFromPercent: 20, returnOnReset: true, probes: [] }
     const wake = (ledger: ExhaustionLedger) => decide({ standing: { route: automations, home: { kind: "ladder", ladder: "prs" } }, event: { kind: "wake" }, ladder: { rungs: [sol, automations], rules }, fence: ALLOW_EVERYTHING, ledger })
     expect(wake(spent)).toEqual({ kind: "stay" })
-    expect(wake({ at: AT, marks: [] })).toEqual({ kind: "move", to: sol, why: { kind: "freed" } })
+    expect(wake({ at: AT, marks: [] })).toMatchObject({ kind: "move", to: sol, why: { kind: "freed" } })
   })
 
   test("a mark without a reset holds until it is cleared", () => {

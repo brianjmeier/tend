@@ -1063,10 +1063,16 @@ export type ConversationPolicy = {
   catalogModelOf(program: string): Promise<AgentModel | undefined>
 }
 const seatOfRun = (run: RunRecord | undefined): string | null => (run?.kind === "conversation" ? run.seat ?? null : null)
-const isRungAllowed = (policy: ConversationPolicy, stationId: string, rung: AgentChoice, seat: string | null): boolean => {
+/** Why a station does not run a conversation on this route: its fence, a
+ *  program it does not offer, or a model over its cap; nothing when it does. */
+const rungRefusalOf = (policy: ConversationPolicy, stationId: string, rung: AgentChoice, seat: string | null): string | undefined => {
   const gate = policy.modelGate(stationId)
-  return allowed(policy.fenceOf(stationId, seat), rung) === undefined && policy.programOf(stationId, rung.program) !== undefined && (gate === undefined || choiceRefusal(gate, rung) === undefined)
+  return allowed(policy.fenceOf(stationId, seat), rung) ??
+    (policy.programOf(stationId, rung.program) === undefined ? `the station does not offer ${rung.program}` : undefined) ??
+    (gate === undefined ? undefined : choiceRefusal(gate, rung))
 }
+const isRungAllowed = (policy: ConversationPolicy, stationId: string, rung: AgentChoice, seat: string | null): boolean =>
+  rungRefusalOf(policy, stationId, rung, seat) === undefined
 
 export type ReviveOptions = ProgramAtHand & SessionReviveOptions & { by: StartedBy }
 /** Where a move leaves a conversation: the ladder it walks back up, and
@@ -1075,8 +1081,9 @@ export type Routed = { readonly home?: ConversationHome; readonly leftFrom?: Con
 
 const LADDER_HOME: ConversationHome = Object.freeze({ kind: "ladder" })
 
-/** A conversation's walk: the named ladder's rungs its station allows. */
-type Walk = Ladder & { readonly name: string }
+/** A conversation's walk: the named ladder's rungs its station allows, and
+ *  why its station refuses a route, such as a rung wearing a model over its cap. */
+type Walk = Ladder & { readonly name: string; readonly refusalOf: (route: AgentChoice) => string | undefined }
 
 export type RelaunchOptions = {
   guard?: (record: SessionRecord, ownerStationId: string) => void
@@ -5150,11 +5157,18 @@ export const createConversationHost = (options: {
     const walked = homeLadderOf({ pinned: run?.pinned?.ladder, station: walkFor(agentPolicy, stationId, seat)?.name, ladders: agents?.ladders ?? {} })
     if (walked === undefined) return undefined
     const rungs = walked.ladder.rungs.filter(rung => isRungAllowed(agentPolicy, stationId, rung, seat)).map(wornRungOf)
-    return { name: walked.name, rungs, rules: walked.ladder.rules }
+    return { name: walked.name, rungs, rules: walked.ladder.rules, refusalOf: route => rungRefusalOf(agentPolicy, stationId, route, seat) }
   }
 
   const decisionOf = (agentPolicy: ConversationPolicy, ladder: Walk, run: ConversationRunRecord, event: RoutingEvent): Decision =>
-    decide({ standing: { route: choiceOfRun(run), home: run.home === undefined ? undefined : { kind: "ladder", ladder: ladder.name } }, event, ladder, fence: ALLOW_EVERYTHING, ledger: ledgerOf(agentPolicy.accounts, [...ladder.rungs, choiceOfRun(run)]) })
+    decide({
+      standing: { route: choiceOfRun(run), home: run.home === undefined ? undefined : { kind: "ladder", ladder: ladder.name } },
+      event,
+      ladder,
+      fence: ALLOW_EVERYTHING,
+      ledger: ledgerOf(agentPolicy.accounts, [...ladder.rungs, choiceOfRun(run)]),
+      refusalOf: ladder.refusalOf,
+    })
 
   const routedAsIs = (run: ConversationRunRecord): Routed => ({
     ...(run.home === undefined ? {} : { home: run.home }),
@@ -5220,6 +5234,7 @@ export const createConversationHost = (options: {
       return
     }
     const target = decision.to
+    const movedBecause = decision.modelChanged === undefined ? reason : `${reason}; ${decision.modelChanged}`
     const warned = `${warnedPrefixOf(current)}${limit.window}`
     const warnings = warnedWindows.get(id) ?? new Set<string>()
     if (!limit.exhausted && warnings.has(warned)) return
@@ -5230,7 +5245,7 @@ export const createConversationHost = (options: {
       run,
       target,
       limit,
-      reason,
+      reason: movedBecause,
       ...(failedPrompt === undefined ? {} : { failedPrompt }),
       routed: routedTo(ladder, run, target, { choice: current, window: limit.window, resetsAt: mark.until ?? new Date(now()).toISOString() }),
       isReturning: false,
@@ -5248,8 +5263,8 @@ export const createConversationHost = (options: {
   }
 
   type LandingChoice = Pick<ConversationSpawnInput, "program" | "model" | "thinkingLevel" | "account">
-  type ChoiceLanding = { readonly choice: LandingChoice; readonly routed: Routed | undefined; readonly skipped: readonly SkippedRung[] }
-  type SpawnLanding = { readonly input: ConversationSpawnInput; readonly routed: Routed | undefined; readonly skipped: readonly SkippedRung[] }
+  type ChoiceLanding = { readonly choice: LandingChoice; readonly routed: Routed | undefined; readonly skipped: readonly SkippedRung[]; readonly modelChanged?: string }
+  type SpawnLanding = { readonly input: ConversationSpawnInput; readonly routed: Routed | undefined; readonly skipped: readonly SkippedRung[]; readonly modelChanged?: string }
 
   const skippedRungsOf = (asked: AgentChoice, ladder: Walk, target: AgentChoice, ledger: ExhaustionLedger, at: Date): SkippedRung[] => {
     const passed = [asked, ...ladder.rungs.slice(0, ladder.rungs.findIndex(rung => isSameAccount(rung, target)))]
@@ -5282,13 +5297,15 @@ export const createConversationHost = (options: {
     const spent = policy.accounts.exhaustedAt(at).find(entry => isSameAccount(entry, resolved))
     if (spent === undefined && policy.accounts.has(resolved.program, resolved.account)) return unmoved
     const ledger = ledgerOf(policy.accounts, [...ladder.rungs, resolved])
-    const decision = decide({ standing: { route: resolved, home: undefined }, event: { kind: "wake" }, ladder, fence: ALLOW_EVERYTHING, ledger })
+    const decision = decide({ standing: { route: resolved, home: undefined }, event: { kind: "wake" }, ladder, fence: ALLOW_EVERYTHING, ledger, refusalOf: ladder.refusalOf })
     if (decision.kind !== "move") return unmoved
     const target = decision.to
     const program = policy.programOf(stationId, target.program)!
-    const thinkingLevel = keptEffortOf(program.effort, choice.thinkingLevel, target.effort)
+    const rung = ladder.rungs.find(candidate => isSameAccount(candidate, target))
+    const thinkingLevel = keptEffortOf(program.effort, choice.thinkingLevel, rung?.effort)
     const left: Routed = spent === undefined ? {} : { leftFrom: { choice: resolved, window: spent.window, resetsAt: spent.until ?? new Date(now()).toISOString() } }
     return {
+      ...(decision.modelChanged === undefined ? {} : { modelChanged: decision.modelChanged }),
       choice: {
         program,
         ...(target.model === undefined ? {} : { model: target.model }),
@@ -5304,11 +5321,11 @@ export const createConversationHost = (options: {
     const landed = choiceLandingOf(stationId, input, input.seat)
     if (landed.routed === undefined) return { input, routed: undefined, skipped: [] }
     const { model: _model, thinkingLevel: _thinkingLevel, account: _account, ...kept } = input
-    return { input: { ...kept, ...landed.choice }, routed: landed.routed, skipped: landed.skipped }
+    return { input: { ...kept, ...landed.choice }, routed: landed.routed, skipped: landed.skipped, ...(landed.modelChanged === undefined ? {} : { modelChanged: landed.modelChanged }) }
   }
 
-  const fallbackAnswerOf = (from: ConversationLeftFrom, skipped: readonly SkippedRung[]): SpawnFallbackFrom =>
-    ({ program: from.choice.program, window: from.window, resetsAt: from.resetsAt, skipped: [...skipped] })
+  const fallbackAnswerOf = (from: ConversationLeftFrom, landed: Pick<ChoiceLanding, "skipped" | "modelChanged">): SpawnFallbackFrom =>
+    ({ program: from.choice.program, window: from.window, resetsAt: from.resetsAt, skipped: [...landed.skipped], ...(landed.modelChanged === undefined ? {} : { modelChanged: landed.modelChanged }) })
 
   const landing = (stationId: string, choice: LandingChoice, seat?: string): SessionLanding => {
     const landed = choiceLandingOf(stationId, choice, seat)
@@ -5317,29 +5334,32 @@ export const createConversationHost = (options: {
       program: landed.choice.program.id,
       ...(landed.choice.model === undefined ? {} : { model: landed.choice.model }),
       ...(landed.choice.thinkingLevel === undefined ? {} : { thinkingLevel: landed.choice.thinkingLevel }),
-      ...(left === undefined ? {} : { fallbackFrom: fallbackAnswerOf(left, landed.skipped) }),
+      ...(left === undefined ? {} : { fallbackFrom: fallbackAnswerOf(left, landed) }),
     }
   }
 
-  const fallbackLineOf = (landed: ConversationSpawnInput, from: ConversationLeftFrom, skipped: readonly SkippedRung[]): string => {
+  const fallbackLineOf = (landed: ConversationSpawnInput, from: ConversationLeftFrom, skipped: readonly SkippedRung[], modelChanged: string | undefined): string => {
     const runsOn = choiceWordsOf({
       program: landed.program.id,
       ...(landed.model === undefined ? {} : { model: landed.model }),
       ...(landed.thinkingLevel === undefined ? {} : { effort: landed.thinkingLevel }),
     })
-    return `You were asked to run on ${choiceWordsOf(from.choice)}; you run on ${runsOn} instead: ${skippedWordsOf(skipped)}.`
+    const account = accountNamed(landed.account)
+    return `You were asked to run on ${choiceWordsOf(from.choice)}; you run on ${runsOn}${account === undefined ? "" : ` with the ${account} account`} instead: ${skippedWordsOf(skipped)}${modelChanged === undefined ? "" : `; ${modelChanged}`}.`
   }
 
-  const toldOfFallback = (landed: ConversationSpawnInput, from: ConversationLeftFrom | undefined, skipped: readonly SkippedRung[]): ConversationSpawnInput =>
-    from === undefined || landed.prompt === undefined || landed.prompt.message === ""
+  const toldOfFallback = (landing: SpawnLanding, from: ConversationLeftFrom | undefined): ConversationSpawnInput => {
+    const landed = landing.input
+    return from === undefined || landed.prompt === undefined || landed.prompt.message === ""
       ? landed
-      : { ...landed, prompt: { ...landed.prompt, message: `${fallbackLineOf(landed, from, skipped)}\n\n${landed.prompt.message}` } }
+      : { ...landed, prompt: { ...landed.prompt, message: `${fallbackLineOf(landed, from, landing.skipped, landing.modelChanged)}\n\n${landed.prompt.message}` } }
+  }
 
   const spawnOnLiveAgent = async (stationId: string, input: ConversationSpawnInput): Promise<SpawnAnswer> => {
     const landed = landingOf(stationId, input)
     const left = landed.routed?.leftFrom
-    const spawned = await spawnInto(stationId, toldOfFallback(landed.input, left, landed.skipped), landed.routed, "running")
-    return left === undefined ? spawned : { ...spawned, fallbackFrom: fallbackAnswerOf(left, landed.skipped) }
+    const spawned = await spawnInto(stationId, toldOfFallback(landed, left), landed.routed, "running")
+    return left === undefined ? spawned : { ...spawned, fallbackFrom: fallbackAnswerOf(left, landed) }
   }
 
   const spawnRestingOnLiveAgent = (stationId: string, input: RestingConversationSpawnInput): Promise<{ id: string }> => {

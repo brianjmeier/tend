@@ -45,7 +45,9 @@ model, that a launch falls to when the stored choice is refused; a capped
 station never falls through to the Tend-wide default. `prices` pins, keyed by
 model value, `{ input, output }` USD per 1M tokens for declared defaults only;
 the gate reads it when the catalog row carries no cost, and the catalog's
-price wins when it does. Station code that must
+price wins when it does. A model from a subscription provider, and any model
+on a home program (Claude Code, Codex), which runs only on a person's
+sign-in, costs no per-token spend and passes the ceiling. Station code that must
 load on an older Tend feature-detects the section with `STATION_MODELS_KEYS`.
 
 ```ts

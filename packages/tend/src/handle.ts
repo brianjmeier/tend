@@ -396,9 +396,10 @@ export type AgentChoice = {
 export type SkippedRung = { program: string; account: string; model: AgentModel | null; window: string; until: string | null }
 
 /** The agent a spawn was meant for, when its account was spent and the
- *  fallback ladder started it elsewhere: until when, in which window, and
- *  every rung it skipped, in the order it walked them. */
-export type SpawnFallbackFrom = { program: string; window: string; resetsAt: string; skipped: SkippedRung[] }
+ *  fallback ladder started it elsewhere: until when, in which window, every
+ *  rung it skipped, in the order it walked them, and why the rung it landed
+ *  on could not run the model it was asked for, when it could not. */
+export type SpawnFallbackFrom = { program: string; window: string; resetsAt: string; skipped: SkippedRung[]; modelChanged?: string }
 
 /** Where a conversation spawned with this choice would start. */
 export type SessionLandingInput = { stationId: string; program: string; model?: AgentModel; thinkingLevel?: string; account?: string; seat?: string }

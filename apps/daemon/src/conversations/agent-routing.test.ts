@@ -291,3 +291,62 @@ describe("over any day of reasons and resets", () => {
     }
   })
 })
+
+describe("a move between credentials of the same program", () => {
+  const SOL = { provider: "litellm", modelId: "openai/us/gpt-6.1-sol" } as const
+  const ON_SOL: Route = { ...TEND_BASE, model: SOL, effort: "xhigh" }
+  const NOW = Date.parse("2026-11-09T15:00:00.000Z")
+  const baseSpent = ledgerOf([{ program: "pi", account: "tend-base", window: "budget", until: "2026-11-10T00:00:00.000Z" }], NOW)
+
+  test("a spent tend-base moves to tend-backup wearing the model and thinking level the conversation runs, not the rung's", () => {
+    expect(decide({ standing: { route: ON_SOL, home: { kind: "ladder", ladder: "us-only" } }, event: { kind: "limit", limit: spent("budget") }, ladder: US_ONLY, fence: ALLOW_EVERYTHING, ledger: baseSpent }))
+      .toEqual({ kind: "move", to: { ...TEND_BACKUP, model: SOL, effort: "xhigh" }, why: { kind: "left", limit: spent("budget") } })
+  })
+
+  test("a spawn asked onto a spent tend-base wakes onto tend-backup with the model and thinking level it asked for", () => {
+    expect(decide({ standing: { route: ON_SOL, home: undefined }, event: { kind: "wake" }, ladder: US_ONLY, fence: ALLOW_EVERYTHING, ledger: baseSpent }))
+      .toEqual({ kind: "move", to: { ...TEND_BACKUP, model: SOL, effort: "xhigh" }, why: { kind: "freed" } })
+  })
+
+  test("the way back to a freed tend-base keeps the model too", () => {
+    const onBackup: Route = { ...TEND_BACKUP, model: SOL, effort: "xhigh" }
+    expect(decide({ standing: { route: onBackup, home: { kind: "ladder", ladder: "us-only" } }, event: { kind: "idle" }, ladder: US_ONLY, fence: ALLOW_EVERYTHING, ledger: ledgerOf([], NOW) }))
+      .toEqual({ kind: "move", to: { ...TEND_BASE, model: SOL, effort: "xhigh" }, why: { kind: "freed" } })
+  })
+
+  test("only when tend-backup cannot run the model does it wear the rung's model, keeping the thinking level and saying why", () => {
+    const refusalOf = (route: Route): string | undefined =>
+      route.account === "tend-backup" && route.model?.modelId === SOL.modelId ? "GPT 6.1 Sol costs $10.00 per 1M input tokens; Workers allows at most $5.00" : undefined
+    expect(decide({ standing: { route: ON_SOL, home: undefined }, event: { kind: "limit", limit: spent("budget") }, ladder: US_ONLY, fence: ALLOW_EVERYTHING, ledger: baseSpent, refusalOf }))
+      .toEqual({
+        kind: "move",
+        to: { ...TEND_BACKUP, effort: "xhigh" },
+        why: { kind: "left", limit: spent("budget") },
+        modelChanged: "pi tend-backup cannot run litellm/openai/us/gpt-6.1-sol (GPT 6.1 Sol costs $10.00 per 1M input tokens; Workers allows at most $5.00), so it runs its rung's litellm/anthropic/us/claude-opus-5-5",
+      })
+  })
+
+  test("a fence that denies the model's provider on the rung is a reason it cannot run it", () => {
+    const ON_KIMI: Route = { ...TEND_BASE, model: { provider: "fireworks", modelId: "kimi-k3" } }
+    expect(decide({ standing: { route: ON_KIMI, home: undefined }, event: { kind: "limit", limit: spent("budget") }, ladder: US_ONLY, fence: { providers: { deny: ["fireworks"] } }, ledger: baseSpent }))
+      .toMatchObject({ kind: "move", to: TEND_BACKUP, modelChanged: 'pi tend-backup cannot run fireworks/kimi-k3 (the provider "fireworks" is outside its fence), so it runs its rung\'s litellm/anthropic/us/claude-opus-5-5' })
+  })
+
+  test("a subscription's model is not carried onto a key: it would spend the subscription the conversation is leaving", () => {
+    const sol: Route = { program: "pi", account: "chatgpt", model: { provider: "openai-codex", modelId: "gpt-6.1-sol" }, effort: "xhigh" }
+    const subscriptionSpent = ledgerOf([{ program: "pi", account: "chatgpt", window: "five_hour", until: "2026-11-09T20:00:00.000Z" }], NOW)
+    expect(decide({ standing: { route: sol, home: undefined }, event: { kind: "limit", limit: spent("five_hour") }, ladder: { ...US_ONLY, rungs: [sol, TEND_BACKUP] }, fence: ALLOW_EVERYTHING, ledger: subscriptionSpent }))
+      .toEqual({
+        kind: "move",
+        to: { ...TEND_BACKUP, effort: "xhigh" },
+        why: { kind: "left", limit: spent("five_hour") },
+        modelChanged: "pi tend-backup cannot run openai-codex/gpt-6.1-sol (openai-codex models run only on their subscription), so it runs its rung's litellm/anthropic/us/claude-opus-5-5",
+      })
+  })
+
+  test("a move onto another program wears that rung's model and thinking level", () => {
+    const onWork: Route = { ...WORK, model: { modelId: "claude-sonnet-5" }, effort: "high" }
+    expect(decide({ standing: { route: onWork, home: WORKERS_HOME }, event: { kind: "limit", limit: spent("seven_day") }, ladder: { ...WORKERS, rungs: [WORK, TEND_BASE] }, fence: ALLOW_EVERYTHING, ledger: ledgerOf([{ program: "claude-code", account: "work", window: "seven_day", until: "2026-11-15T00:00:00.000Z" }], NOW) }))
+      .toEqual({ kind: "move", to: TEND_BASE, why: { kind: "left", limit: spent("seven_day") } })
+  })
+})

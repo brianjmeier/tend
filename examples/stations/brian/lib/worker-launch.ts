@@ -49,12 +49,15 @@ const skipWordsOf = (rung: WorkerSkippedRung): string => {
 	return `${rung.program} ${rung.account} (${spent}, ${rung.window})`;
 };
 
-const fallbackWordsOf = (from: { resetsAt: string; skipped?: readonly WorkerSkippedRung[] }): string => {
+const skippedWordsOf = (from: { resetsAt: string; skipped?: readonly WorkerSkippedRung[] }): string => {
 	if (from.skipped === undefined || from.skipped.length === 0) return `that account is spent until ${from.resetsAt}`;
 	const words = from.skipped.map(skipWordsOf);
 	const listed = words.length === 1 ? words[0] : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`;
 	return `skipped ${listed}`;
 };
+
+const fallbackWordsOf = (from: { resetsAt: string; skipped?: readonly WorkerSkippedRung[]; modelChanged?: string }): string =>
+	from.modelChanged === undefined ? skippedWordsOf(from) : `${skippedWordsOf(from)}; ${from.modelChanged}`;
 
 export const ISOLATED_NAMESPACE = "workers";
 export const SHARED_NAMESPACE = "workers-shared";

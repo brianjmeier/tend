@@ -21,6 +21,8 @@ export type ModelPrices = () => Promise<readonly PricedModel[]>;
 
 export const DEFAULT_CHEAP_MODEL = "litellm/fireworks/global/deepseek-v4-1-flash";
 export const CHEAP_INPUT_CAP = 0.5;
+/** Asked through Claude Code when the cheap model's LiteLLM key is over its budget. */
+export const CHEAP_FALLBACK_MODEL = "claude-haiku-5-5";
 
 const PI_ONE_SHOT_SCRIPT = `set -u
 model=$1
@@ -33,6 +35,20 @@ if [ ! -x "$pi_bin" ]; then
   exit 127
 fi
 exec "$pi_bin" -p --no-session --no-prompt-templates --no-extensions --no-skills --no-context-files --no-tools --model "$model" --system-prompt "$system" "$prompt"
+`;
+
+/** The fallback runs on Claude Code's own sign-in, which the LiteLLM budget does not bill: no tools, no MCP, nothing saved. */
+const CLAUDE_ONE_SHOT_SCRIPT = `set -u
+model=$1
+system=$2
+prompt=$3
+claude_bin=$(command -v claude || true)
+[ -n "$claude_bin" ] || claude_bin="$HOME/.local/bin/claude"
+if [ ! -x "$claude_bin" ]; then
+  printf '%s\\n' "claude is not installed where the namer can see it." >&2
+  exit 127
+fi
+exec "$claude_bin" -p --model "$model" --no-session-persistence --strict-mcp-config --tools "" --system-prompt "$system" "$prompt"
 `;
 
 const collapse = (text: string): string => text.replace(/\s+/g, " ").trim();
@@ -55,6 +71,14 @@ const bodyOf = (json: string): unknown => {
 	} catch {
 		return undefined;
 	}
+};
+
+const isOverBudget = (stderr: string): boolean => {
+	const answer = collapse(plainTextOf(stderr)).match(PROVIDER_ANSWER);
+	const body = answer === null ? undefined : bodyOf(answer[2]!);
+	if (answer === null || answer[1] !== "429" || !isRecord(body)) return false;
+	const detail = isRecord(body.error) ? body.error : body;
+	return detail.type === "budget_exceeded";
 };
 
 const troubleOf = (stderr: string): string => {
@@ -81,11 +105,14 @@ export const createCheapModel = ({
 	prices,
 	models,
 	caps = {},
+	fallback = null,
 }: {
 	runner: ManagedCommandRunner;
 	prices: ModelPrices;
 	models: Partial<Record<CheapJob, string>>;
 	caps?: Partial<Record<CheapJob, number>>;
+	/** The Claude Code model asked when the pi model's key is over its budget; null fails at once. */
+	fallback?: string | null;
 }): CheapModel => ({
 	ask: async ({ job, system, prompt, timeoutMs }) => {
 		const model = models[job] ?? DEFAULT_CHEAP_MODEL;
@@ -98,8 +125,15 @@ export const createCheapModel = ({
 			.run(["/bin/sh", "-c", PI_ONE_SHOT_SCRIPT, `tend-${job}`, model, system, prompt], { timeoutMs })
 			.catch((error: unknown) => ({ failed: messageOf(error) }));
 		if ("failed" in result) return { trouble: `pi call failed: ${clip(collapse(result.failed), 300)}` };
-		if (result.exitCode !== 0) return { trouble: `pi call exited ${result.exitCode}: ${troubleOf(result.stderr)}` };
-		return { text: result.stdout };
+		if (result.exitCode === 0) return { text: result.stdout };
+		const trouble = `pi call exited ${result.exitCode}: ${troubleOf(result.stderr)}`;
+		if (fallback === null || !isOverBudget(result.stderr)) return { trouble };
+		const fellBack = await runner
+			.run(["/bin/sh", "-c", CLAUDE_ONE_SHOT_SCRIPT, `tend-${job}-fallback`, fallback, system, prompt], { timeoutMs })
+			.catch((error: unknown) => ({ failed: messageOf(error) }));
+		if ("failed" in fellBack) return { trouble: `${trouble}; ${fallback} through Claude Code failed: ${clip(collapse(fellBack.failed), 300)}` };
+		if (fellBack.exitCode !== 0) return { trouble: `${trouble}; ${fallback} through Claude Code exited ${fellBack.exitCode}: ${clip(collapse(plainTextOf(fellBack.stderr)), 300)}` };
+		return { text: fellBack.stdout };
 	},
 });
 

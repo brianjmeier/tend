@@ -5,7 +5,7 @@ import { cavemanOf, type Caveman } from "./caveman";
 import { carasExportSkill } from "./caras-skill";
 import { BATCH_DEFAULTS, type BatchSettings } from "./worker-batches";
 
-import { createCheapModel, type CheapJob, type CheapModel, type ModelPrices } from "./cheap-model";
+import { CHEAP_FALLBACK_MODEL, createCheapModel, type CheapJob, type CheapModel, type ModelPrices } from "./cheap-model";
 import { createExcerptNamer, createPiNamer, ticketFinder, type ConversationNamer } from "./conversation-naming";
 import type { ManagedCommandRunner } from "./managed-command";
 import { repositoriesOf, type ManagedRepositories, type ManagedRepository } from "./managed-repositories";
@@ -120,7 +120,7 @@ const profileOf = (settings: WorkflowSettings, extensions: Readonly<Record<strin
 			resolve: (requested) => (requested === undefined ? undefined : validModelRoute(requested)),
 			guided: settings.guidedModel === undefined || settings.guidedModel.trim() === "" ? null : { model: settings.guidedModel, thinkingLevel: settings.guidedThinkingLevel ?? null },
 			fallbacks: settings.fallbacks ?? NO_FALLBACKS,
-			cheap: (runner, prices) => createCheapModel({ runner, prices, models: cheapModelsOf(settings) }),
+			cheap: (runner, prices) => createCheapModel({ runner, prices, models: cheapModelsOf(settings), fallback: CHEAP_FALLBACK_MODEL }),
 			naming: (cheap) => {
 				const tickets = ticketFinder(settings.ticketTeams ?? []);
 				if (configured(settings.namingModel) === undefined) return createExcerptNamer({ tickets });

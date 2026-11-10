@@ -181,3 +181,19 @@ describe("a subscription model costs no per-token spend", () => {
     expect(rows.map((row) => "refusal" in row)).toEqual([false, true])
   })
 })
+
+describe("a sign-in program's model costs no per-token spend", () => {
+  const HAIKU = { modelId: "claude-haiku-5-5" }
+  const signedIn = gate({ catalogOf: (program) => (program === "pi" ? CATALOG : program === "claude-code" ? { rows: [{ value: "haiku", resolves: "claude-haiku-5-5", name: "Haiku" }] } : undefined) })
+
+  test("Safety's Haiku fallback on Claude Code passes the ceiling though its catalog row has no price, and launches as asked", () => {
+    expect(choiceRefusal(signedIn, { program: "claude-code", model: HAIKU })).toBeUndefined()
+    expect(choiceRefusal(signedIn, { program: "claude-code", account: "work", model: HAIKU })).toBeUndefined()
+    const station = stationAgentsOf("safety", { id: "pi" }, [{ id: "pi" }, { id: "claude-code" }], signedIn, ALLOW_EVERYTHING, null)
+    expect(resolveStationChoice(documentWith(undefined), station, { program: "claude-code", model: HAIKU })).toEqual({ program: "claude-code", model: HAIKU })
+  })
+
+  test("a pi model on a LiteLLM key is still held to the ceiling", () => {
+    expect(choiceRefusal(signedIn, { program: "pi", account: "automations", model: MYSTERY })).toBe("Mystery reports no price per 1M input tokens; Safety allows only priced models up to $0.50.")
+  })
+})

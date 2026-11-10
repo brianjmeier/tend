@@ -91,3 +91,37 @@ test("a failed run, a nonzero exit and a provider's answer come back as trouble 
 	expect(await createCheapModel({ runner: provider, prices: async () => CATALOG, models: { naming: FLASH } }).ask({ job: "naming", ...ask }))
 		.toEqual({ trouble: "pi call exited 1: the model provider answered 429 (budget exceeded): Key over budget" });
 });
+
+const HAIKU = "claude-haiku-5-5";
+const OVER_BUDGET = 'Error: 429: {"error":{"type":"budget_exceeded","message":"Key over budget"}}';
+
+const keyOverBudget = (claude: { exitCode: number; stdout: string; stderr: string }) => {
+	const calls: string[][] = [];
+	const runner: ManagedCommandRunner = {
+		run: async (argv) => {
+			calls.push([...argv]);
+			return argv[3]!.endsWith("-fallback") ? claude : { exitCode: 1, stdout: "", stderr: OVER_BUDGET };
+		},
+	};
+	return { calls, cheap: createCheapModel({ runner, prices: async () => CATALOG, models: { naming: FLASH }, fallback: HAIKU }) };
+};
+
+test("a key over its budget asks the fallback model through Claude Code once, with the same words, and answers its text", async () => {
+	const { calls, cheap } = keyOverBudget({ exitCode: 0, stdout: "haiku says\n", stderr: "" });
+	expect(await cheap.ask({ job: "naming", ...ask })).toEqual({ text: "haiku says\n" });
+	expect(calls).toHaveLength(2);
+	expect(calls[1]!.slice(3)).toEqual(["tend-naming-fallback", HAIKU, "be brief", "hello"]);
+	expect(calls[1]![2]).toContain("claude");
+});
+
+test("when the fallback fails too the ask is trouble naming both, so nothing is guessed", async () => {
+	const { cheap } = keyOverBudget({ exitCode: 1, stdout: "", stderr: "usage limit reached" });
+	expect(await cheap.ask({ job: "naming", ...ask })).toEqual({ trouble: "pi call exited 1: the model provider answered 429 (budget exceeded): Key over budget; claude-haiku-5-5 through Claude Code exited 1: usage limit reached" });
+});
+
+test("trouble other than an over-budget key never reaches the fallback", async () => {
+	const calls: string[][] = [];
+	const runner: ManagedCommandRunner = { run: async (argv) => { calls.push([...argv]); return { exitCode: 1, stdout: "", stderr: 'Error: 500: {"error":{"message":"boom"}}' }; } };
+	await createCheapModel({ runner, prices: async () => CATALOG, models: { naming: FLASH }, fallback: HAIKU }).ask({ job: "naming", ...ask });
+	expect(calls).toHaveLength(1);
+});
