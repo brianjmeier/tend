@@ -1880,6 +1880,30 @@ test("a Worker inspects itself to learn who it reports to; the person cannot ins
   await expect(f.invoke("inspect", { self: true })).rejects.toThrow("Only a Worker can inspect itself.")
 })
 
+test("a short Worker id inspects only the one Worker it names: its canonical id and its own session, never the caller's or its supervisor's; an ambiguous or unknown one refuses", async () => {
+  const f = await fixture()
+  Object.assign(f.tend.sessions, { messages: async () => ({ messages: [], nextRevision: 0 }) })
+  const builder = await f.kit.sessions.spawn({ displayName: "worker:c6f30c7c-1111-4111-8111-111111111111 · Rebase it", conversation: { keepAlive: false } })
+  const sibling = await f.kit.sessions.spawn({ displayName: "worker:c6f3aaaa-2222-4222-8222-222222222222 · Review it", conversation: { keepAlive: false } })
+  const child = (slot: string, sessionId: string): RosterEntry => ({ ...f.entry(slot, sessionId, { mode: "foreign" }), role: "background", origin: { kind: "session", sessionId: f.isolated.id }, supervisor: f.isolated.id, root: "iso" })
+  await f.roster.mutate((entries) => ({ entries: [...entries, child("c6f30c7c-1111-4111-8111-111111111111", builder.id), child("c6f3aaaa-2222-4222-8222-222222222222", sibling.id)], result: undefined }))
+  type Inspected = { workers: { workerId: string; sessionId: string | null }[] }
+
+  for (const input of [{ workerId: "c6f30c7c" }, { slot: "c6f30c7c" }, { workerId: "c6f30c7c-1111-4111-8111-111111111111" }]) {
+    const answer = await f.invoke("inspect", input, agentCaller(f.isolated.id)) as Inspected
+    expect(answer.workers).toEqual([expect.objectContaining({ workerId: "c6f30c7c-1111-4111-8111-111111111111", sessionId: builder.id })])
+  }
+  const bySession = await f.invoke("inspect", { sessionId: builder.id }) as Inspected
+  expect(bySession.workers).toEqual([expect.objectContaining({ workerId: "c6f30c7c-1111-4111-8111-111111111111", sessionId: builder.id })])
+
+  await expect(f.invoke("inspect", { workerId: "c6f3" }, agentCaller(f.isolated.id))).rejects.toThrow(/c6f3 names more than one Worker: c6f30c7c-1111-4111-8111-111111111111, c6f3aaaa-2222-4222-8222-222222222222/)
+  await expect(f.invoke("inspect", { workerId: "0bad" }, agentCaller(f.isolated.id))).rejects.toThrow("No Worker you can inspect has the id 0bad.")
+  await expect(f.invoke("inspect", { workerId: "c6f30c7c" }, agentCaller("sess-outsider"))).rejects.toThrow("No Worker you can inspect has the id c6f30c7c.")
+
+  const self = await f.invoke("inspect", { self: true }, agentCaller(builder.id)) as Inspected
+  expect(self.workers).toEqual([expect.objectContaining({ workerId: "c6f30c7c-1111-4111-8111-111111111111", sessionId: builder.id })])
+})
+
 test("the draw carries the Workers on the page, so it stays the same size however many Workers were archived before; an archived Worker still answers inspect", async () => {
   const f = await fixture()
   Object.assign(f.tend, { manage: () => Promise.resolve() })

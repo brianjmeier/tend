@@ -544,6 +544,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-389 — A Worker can lease a database without the fake GCS, for runs that must reach real sandbox GCS](upkeep/issues/389-a-lease-can-leave-out-the-fake-gcs.md) | bug | done |
 | [UPK-390 — Watching another machine's given files backs off while that machine is out of reach, and logs only when it starts failing and when it recovers](upkeep/issues/390-watching-an-unreachable-machines-files-backs-off-and-logs-changes.md) | bug | done |
 | [UPK-391 — Deferred PR-body handbacks cannot overwrite newer edits](upkeep/issues/391-deferred-pr-body-handbacks-cannot-overwrite-newer-edits.md) | bug | done |
+| [UPK-392 — Worker inspect resolves short ids only to matching Workers](upkeep/issues/392-worker-inspect-resolves-short-ids-only-to-matching-workers.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

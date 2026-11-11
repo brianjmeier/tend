@@ -112,6 +112,20 @@ type Found = { entry: RosterEntry; standsIn: string | null; members: readonly Ro
 const readsWholeRoster = (ctx: WorkerStation, reader: Reader): boolean =>
 	reader.kind === "user" || ctx.sessions.some((session) => session.id === reader.sessionId);
 
+type Named = { id: string; keys: (worker: WorkerSummary) => readonly (string | null)[] };
+
+const namedBy = (id: string | undefined, keys: Named["keys"]): Named | undefined =>
+	id === undefined ? undefined : { id, keys };
+
+const resolveNamed = (workers: readonly WorkerSummary[], { id, keys }: Named): WorkerSummary[] => {
+	const exact = workers.filter((worker) => keys(worker).includes(id));
+	const found = exact.length > 0 ? exact : workers.filter((worker) => keys(worker).some((key) => key?.startsWith(id) === true));
+	if (found.length === 0) throw new Error(`No Worker you can inspect has the id ${id}.`);
+	if (found.length > 1)
+		throw new Error(`${id} names more than one Worker: ${found.map((worker) => worker.slot).join(", ")}. Pass more of its workerId.`);
+	return found;
+};
+
 export const createWorkerRecovery = ({
 	roster,
 	peerRosters,
@@ -138,15 +152,18 @@ export const createWorkerRecovery = ({
 		const projection = standing ?? await standingProjection(ctx);
 		const visible = new Set(ctx.sessions.map((session) => session.id));
 		const seen = seenBy(ctx, reader, projection.workers);
-		const selected = projection.workers.filter(
+		const named = [
+			namedBy(input.workerId, (worker) => [worker.slot, worker.sessionId]),
+			namedBy(input.slot, (worker) => [worker.slot]),
+			namedBy(input.sessionId, (worker) => [worker.sessionId]),
+		].filter((name): name is Named => name !== undefined);
+		const matching = projection.workers.filter(
 			(worker) =>
 				seen(worker) &&
-				(input.workerId === undefined || worker.slot === input.workerId) &&
-				(input.slot === undefined || worker.slot === input.slot) &&
-				(input.sessionId === undefined || worker.sessionId === input.sessionId) &&
 				(input.root === undefined || worker.root === input.root) &&
 				(input.ticket === undefined || worker.tickets.includes(input.ticket.toUpperCase())),
 		);
+		const selected = named.reduce(resolveNamed, matching);
 		const settledResultOf = async (sessionId: string): Promise<WorkerResult> => {
 			const turnEnd = ctx.sessions.find((session) => session.id === sessionId)?.conversation?.turnEnd;
 			const snapshot = await tend.sessions.transcript({ id: sessionId });
