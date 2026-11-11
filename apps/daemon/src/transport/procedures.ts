@@ -4,6 +4,7 @@ import type { Procedure, ProcedureCaller, ProcedureExecutionContext } from "./da
 import { countLoad } from "../runtime/main-thread-watch"
 import { ProcedureInfrastructureFailure, objectProcedure } from "./daemon-server"
 import { StationLoadPendingError } from "../stations/station-load"
+import { StationLoadPending } from "../../../../packages/protocol/src/station-refusals"
 import { decodePageShots } from "../boards/page-captures"
 import { boardHolderIn, type BoardHolder } from "../../../../packages/boards/src/board-holder"
 import { decodeShippedStationHistory } from "../stations/station-change-log"
@@ -469,12 +470,12 @@ export const makeActionProcedureResolver = (
         undefined,
         undefined,
         execution?.signal,
-      ).catch(infrastructureIfPending)
+      ).catch(pendingLoadAsInfrastructure)
   }
 }
 
-const infrastructureIfPending = (error: unknown): never => {
-  if (error instanceof StationLoadPendingError) throw new ProcedureInfrastructureFailure(error.message)
+export const pendingLoadAsInfrastructure = (error: unknown): never => {
+  if (error instanceof StationLoadPendingError) throw new ProcedureInfrastructureFailure(error.message, { cause: new StationLoadPending(error.message) })
   throw error
 }
 
@@ -680,11 +681,7 @@ export const buildProcedures = (options: {
     "stations.load": async (input, execution) => {
       requireUser(execution)
       if (!options.loadStation) throw new Error("Station loading is unavailable on this daemon.")
-      try { return await options.loadStation(input as StationLoadInput) }
-      catch (error) {
-        if (error instanceof StationLoadPendingError) throw new ProcedureInfrastructureFailure(error.message)
-        throw error
-      }
+      return await options.loadStation(input as StationLoadInput).catch(pendingLoadAsInfrastructure)
     },
     draw: async (input, execution) => {
       requireUser(execution)
@@ -1526,7 +1523,7 @@ export const buildProcedures = (options: {
       const start = decodeAgentOverride({ program: body.program, ...(Object.hasOwn(body, "model") ? { model: body.model } : {}), ...(Object.hasOwn(body, "effort") ? { effort: body.effort } : {}), ...(Object.hasOwn(body, "account") ? { account: body.account } : {}) }, "stations.start", refuseProcedure)
       const program = expectString(start.program, "program")
       if (options.startAction === undefined) throw new Error("Station actions are unavailable on this daemon.")
-      return options.startAction(stationId, action, body.input ?? {}, { ...start, program }).catch(infrastructureIfPending)
+      return options.startAction(stationId, action, body.input ?? {}, { ...start, program }).catch(pendingLoadAsInfrastructure)
     },
     "stations.press": async (input, execution) => {
       requireUser(execution)
@@ -1535,7 +1532,7 @@ export const buildProcedures = (options: {
       const action = expectString(body.action, "action")
       const page = expectString(body.page, "page")
       if (options.pressAction === undefined) throw new Error("Station actions are unavailable on this daemon.")
-      return options.pressAction(stationId, action, body.input ?? {}, page).catch(infrastructureIfPending)
+      return options.pressAction(stationId, action, body.input ?? {}, page).catch(pendingLoadAsInfrastructure)
     },
     "host.release": async (input, execution) => {
       requireUser(execution)

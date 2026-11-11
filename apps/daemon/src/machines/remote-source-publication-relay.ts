@@ -21,6 +21,7 @@ import { decodePublicationOwnerRegistrationAck, decodePublicationSettlement, isC
 import { decodePublicationAuthorityProofReply } from "./remote-source-publication-protocol"
 import { reporterOf, type Report } from "../runtime/report"
 import { messageOf } from "../../../../packages/protocol/src/errors"
+import { stationLoadWaitsOnOwner } from "../../../../packages/protocol/src/station-refusals"
 import { backoffFrom, cappedExponential, loopFailureBackoff } from "../runtime/backoff-schedules"
 import { openSourcePublicationAuthority, refused } from "./remote-source-publication-authority"
 export { openSourcePublicationAuthority } from "./remote-source-publication-authority"
@@ -278,7 +279,7 @@ export const openSourcePublicationOrigin = async (options: { runtime: DaemonRunt
     try {
       const request = await custody.admit(credential, input)
       const answer = await custody.read(provision.credential, request.key)
-      if (!answer.settlement) throw new StationLoadPendingError(`Station load ${request.input.requestId} is pending on its configuration owner. Retry the same request ID.`)
+      if (!answer.settlement) throw new StationLoadPendingError(stationLoadWaitsOnOwner(request.input.requestId))
       const result = answer.settlement.outcome
       if (result.status === "rejected") throw new Error(`Station load ${request.input.requestId} was refused: ${result.message}`)
       return result.receipt

@@ -41,17 +41,29 @@ export class SessionNotRunning extends Error {
 export const sessionNotRunning = (sessionId: string): SessionNotRunning =>
   new SessionNotRunning(`The session "${sessionId}" is not running on this daemon (its record says it stopped); revive it.`)
 
+export class StationLoadPending extends Error {
+  readonly code = "station-load-pending" as const
+  constructor(message: string) {
+    super(message)
+    this.name = "StationLoadPending"
+  }
+}
+
+export const stationLoadWaitsOnOwner = (requestId: string): string =>
+  `Station load ${requestId} is waiting for the Tend app that owns your configuration to take it. Retry the same request ID; it lands once.`
+
 export type StationRefusal = StationHeldElsewhere | TransferNotHeld | CapabilitiesUnsettled | SessionNotRunning
 
 export const isStationRefusal = (error: unknown): error is StationRefusal =>
   error instanceof StationHeldElsewhere || error instanceof TransferNotHeld || error instanceof CapabilitiesUnsettled ||
   error instanceof SessionNotRunning
 
-export const decodeStationRefusal = (code: unknown, message: string): StationRefusal | undefined => {
+export const decodeStationRefusal = (code: unknown, message: string): StationRefusal | StationLoadPending | undefined => {
   if (code === "station-held-elsewhere") return new StationHeldElsewhere(hostNamedIn(message), message)
   if (code === "transfer-not-held") return new TransferNotHeld()
   if (code === "capabilities-unsettled") return new CapabilitiesUnsettled()
   if (code === "session-not-running") return new SessionNotRunning(message)
+  if (code === "station-load-pending") return new StationLoadPending(message)
   return undefined
 }
 

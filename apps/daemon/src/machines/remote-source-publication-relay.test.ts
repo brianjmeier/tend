@@ -517,7 +517,7 @@ test("offline origin load durably admits intended bytes and replays after source
   const requestInput = { ...input, source: { ...input.source, directory } }
   const origin = await openSourcePublicationOrigin({ runtime: devbox.runtime, stateDirectory: setup.devbox, machineId: peer, authority: devbox.authority, report })
   origin.wirePublishedGeneration(async () => generation)
-  await expect(origin.load("author", requestInput, { assertLive() {} })).rejects.toThrow("pending")
+  await expect(origin.load("author", requestInput, { assertLive() {} })).rejects.toThrow("waiting for the Tend app that owns your configuration")
   await rm(directory, { recursive: true })
   const listing = await origin.dispatch("list", provision.credential, {}) as { key: string }[]
   expect(listing).toHaveLength(1)
@@ -527,7 +527,7 @@ test("offline origin load durably admits intended bytes and replays after source
   const next = await setup.open(setup.devbox, peer)
   const resumed = await openSourcePublicationOrigin({ runtime: next.runtime, stateDirectory: setup.devbox, machineId: peer, authority: next.authority, report })
   resumed.wirePublishedGeneration(async () => generation)
-  await expect(resumed.load("author", requestInput, { assertLive() {} })).rejects.toThrow("pending")
+  await expect(resumed.load("author", requestInput, { assertLive() {} })).rejects.toThrow("waiting for the Tend app that owns your configuration")
   expect(await resumed.dispatch("read", provision.credential, { key: retained.request.key })).toEqual(retained)
   await expect(resumed.load("author", { ...requestInput, destinationName: "changed" }, { assertLive() {} })).rejects.toThrow("different input")
   await expect(resumed.dispatch("read", { ownerId: provision.grant.ownerId }, { key: retained.request.key })).rejects.toThrow()

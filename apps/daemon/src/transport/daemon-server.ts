@@ -10,7 +10,7 @@ import { createConversationPager } from "../conversations/conversation-pages"
 import { ConversationReadFailure } from "../../../../packages/protocol/src/conversation-pages"
 import { messageOf } from "../../../../packages/protocol/src/errors"
 import { refusalSentenceOf } from "../../../../packages/protocol/src/refusal-sentence"
-import { type CapabilitiesUnsettled, CREDENTIAL_CANNOT_REACH, CREDENTIAL_INVALID, isStationRefusal } from "../../../../packages/protocol/src/station-refusals"
+import { type CapabilitiesUnsettled, CREDENTIAL_CANNOT_REACH, CREDENTIAL_INVALID, isStationRefusal, StationLoadPending } from "../../../../packages/protocol/src/station-refusals"
 import { sessionRefusalCodeOf } from "../../../../packages/protocol/src/session-refusals"
 import { isIdentityRevisionMoved } from "../../../../packages/tend/src/identity-revision"
 import { wireOfIdentityRevisionMoved } from "../../../../packages/protocol/src/identity-revision-wire"
@@ -164,6 +164,7 @@ export const errorResponse = (
 const infrastructureResponse = (failure?: unknown): Response => {
   if (!(failure instanceof ProcedureInfrastructureFailure) || failure.message === "") return new Response(null, { status: 500 })
   if (failure.cause instanceof MachineUnavailable) return Response.json({ error: machineFailureWire(failure.cause, failure.message) }, { status: 500 })
+  if (failure.cause instanceof StationLoadPending) return Response.json({ error: { code: failure.cause.code, message: failure.message } }, { status: 500 })
   return Response.json({ error: { message: failure.message } }, { status: 500 })
 }
 

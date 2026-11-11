@@ -101,7 +101,7 @@ test("a hosted station's stations.load is admitted under the generation the owne
 
   const admitted = world.origin.load("workers", world.loadInput, lease)
   await expect(admitted).rejects.toBeInstanceOf(StationLoadPendingError)
-  await expect(admitted).rejects.toThrow("pending on its configuration owner")
+  await expect(admitted).rejects.toThrow("is waiting for the Tend app that owns your configuration")
 
   const owner = ownerRelay(world)
   await owner.relay.pollOnce()

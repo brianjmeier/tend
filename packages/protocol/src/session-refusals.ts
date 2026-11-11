@@ -4,6 +4,8 @@ import { REF_OUT_OF_REACH } from "../../tend/src/ref-reach"
 import { errorCodeOf } from "../../tend/src/error-code"
 import { RUNNING_NEEDS_STEER, SESSION_NOT_FOUND, TURN_NOT_RUNNING } from "../../tend/src/turn-running"
 
+const STATION_LOAD_PENDING = "station-load-pending"
+
 const SESSION_REFUSAL_CODES = [TURN_NOT_RUNNING, RUNNING_NEEDS_STEER, REF_OUT_OF_REACH, SESSION_NOT_FOUND, INPUT_SHAPE] as const
 
 export type SessionRefusalCode = (typeof SESSION_REFUSAL_CODES)[number]
@@ -32,5 +34,5 @@ export const decodeSessionRefusal = (code: unknown, message: string): SessionRef
  *  carry one across the wire. */
 export const refusalCodeOf = (error: unknown): string | null => {
   const code = errorCodeOf(error)
-  return isSessionRefusalCode(code) || code === IDENTITY_REVISION_MOVED ? code : null
+  return isSessionRefusalCode(code) || code === IDENTITY_REVISION_MOVED || code === STATION_LOAD_PENDING ? code : null
 }

@@ -24,7 +24,8 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { createHash } from "node:crypto"
 import healthCases from "../../../../packages/protocol/src/daemon-health-cases.json"
 import { MachineUnavailable } from "../machines/machine-failures"
-import { CapabilitiesUnsettled } from "../../../../packages/protocol/src/station-refusals"
+import { CapabilitiesUnsettled, StationLoadPending, stationLoadWaitsOnOwner } from "../../../../packages/protocol/src/station-refusals"
+import { StationLoadPendingError } from "../stations/station-load"
 import { createMachineGrantOwner, MACHINE_GRANT_PATH } from "../machines/machine-device-grants"
 import { mkdir, mkdtemp as createTemporaryDirectory, realpath, writeFile } from "node:fs/promises"
 import { createConnection } from "node:net"
@@ -40,7 +41,7 @@ import {
   type ProcedureExecutionContext,
 } from "./daemon-server"
 import type { StationHost } from "../stations/station-hosting"
-import { buildProcedures, makeActionProcedureResolver } from "./procedures"
+import { buildProcedures, makeActionProcedureResolver, pendingLoadAsInfrastructure } from "./procedures"
 import { createSessionHost, type ConversationCustody, type SessionHost } from "../sessions/session-host"
 import { openSessionGrantStore } from "../sessions/grant-store"
 import { GRANT_JOURNAL_BOUNDS, openGrantJournal } from "../sessions/grant-journal"
@@ -1368,6 +1369,40 @@ describe("POST /v1/rpc/<name>", () => {
       expect(failure).toBeInstanceOf(MachineUnavailable)
       expect(failure).toMatchObject({ machineId: "brian_theoai_ai@dev-brian", reason: "deadline", message: sentence })
     }
+  })
+
+  test("a station load pending on the configuration owner reaches the caller as station-load-pending, the connection keeps answering, and the same request lands once after it settles (R-536)", async () => {
+    let settled = false
+    const landed = new Map<string, number>()
+    const mail: unknown[] = []
+    const { socketPath } = await startTestDaemon({
+      "stations.load": async (input) => {
+        const { requestId } = input as { requestId: string }
+        if (!settled) pendingLoadAsInfrastructure(new StationLoadPendingError(stationLoadWaitsOnOwner(requestId)))
+        landed.set(requestId, (landed.get(requestId) ?? 0) + 1)
+        return { requestId, stationId: "workers" }
+      },
+      "sessions.send": async (input) => { mail.push(input); return { delivered: true } },
+      "sessions.peers": async () => ({ peers: [] }),
+    })
+    const clock = testClock({ startsAt: 0 })
+    const client = createDaemonChannelClient({ now: clock.now, timers: clock.timers, socketPath, machineId: "local", report: () => {} })
+    const load = { requestId: "replace-26aa153b", invocationId: "load-1" }
+
+    const pending = await client.rpc("stations.load", load).catch((error: unknown) => error)
+    expect(pending).not.toBeInstanceOf(MachineUnavailable)
+    expect(pending).toBeInstanceOf(StationLoadPending)
+    expect(pending).toMatchObject({ code: "station-load-pending" })
+    expect((pending as Error).message).toContain("the Tend app that owns your configuration")
+    expect((pending as Error).message).toContain("replace-26aa153b")
+
+    expect(await client.rpc("sessions.send", { id: "s", message: "still here", requestId: "mail-1" })).toEqual({ delivered: true })
+    expect(await client.rpc("sessions.peers", {})).toEqual({ peers: [] })
+    expect(mail).toHaveLength(1)
+
+    settled = true
+    expect(await client.rpc("stations.load", { ...load, invocationId: "load-2" })).toEqual({ requestId: "replace-26aa153b", stationId: "workers" })
+    expect(landed.get("replace-26aa153b")).toBe(1)
   })
 
   test("an own prototype-named procedure dispatches as ordinary data", async () => {

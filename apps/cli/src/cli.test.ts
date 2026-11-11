@@ -18,6 +18,8 @@ import {
   EXIT_STILL_RUNNING,
 } from "./cli"
 import { TEND_BUILD_ID } from "../../../packages/protocol/src/wire-vocabulary"
+import { decodeStationRefusal, stationLoadWaitsOnOwner } from "../../../packages/protocol/src/station-refusals"
+import { refusalOf } from "./tend-api"
 import {
   encodeStreamObject,
   encodeStreamObjectFailure,
@@ -1228,4 +1230,14 @@ describe("rollback", () => {
     expect(await runTendRollback(["--yes"], { ...fixture.io, platform: "linux" })).toBe(EXIT_USAGE)
     expect(fixture.err.join("")).toBe("tend: tend rollback runs on the Mac; it rolls each remote back from there.\n")
   })
+})
+
+test("a station load waiting on the configuration owner is its own refusal with its code, never \"no daemon\" (R-536)", () => {
+  const pending = decodeStationRefusal("station-load-pending", stationLoadWaitsOnOwner("replace-26aa153b"))
+  expect(refusalOf(pending, "/tmp/test-tend.sock")).toEqual({
+    sentence: stationLoadWaitsOnOwner("replace-26aa153b"),
+    isUnreachable: false,
+    code: "station-load-pending",
+  })
+  expect(refusalOf(pending, "/tmp/test-tend.sock").sentence).toContain("the Tend app that owns your configuration")
 })

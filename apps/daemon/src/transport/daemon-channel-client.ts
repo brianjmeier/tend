@@ -39,7 +39,7 @@ import { decodeAgentModel, decodeAgentWait, decodeMemoryHold, decodeMovedFor, de
 import { createStreamEnvelopeReader, STREAM_ENVELOPE_KEYS } from "../../../../packages/protocol/src/stream-envelope"
 import { createStreamObjectConsumer, decodeStreamObjectText, STREAM_BOARD_MAX_BYTES, STREAM_OBJECT_CONTENT_TYPE, StreamObjectError, type StreamObjectBudget } from "../../../../packages/protocol/src/stream-objects"
 import { decodeConversationReadFailure } from "../../../../packages/protocol/src/conversation-pages"
-import { decodeStationRefusal } from "../../../../packages/protocol/src/station-refusals"
+import { decodeStationRefusal, StationLoadPending } from "../../../../packages/protocol/src/station-refusals"
 import { decodeSessionRefusal } from "../../../../packages/protocol/src/session-refusals"
 import { decodeIdentityRevisionMoved } from "../../../../packages/protocol/src/identity-revision-wire"
 import {
@@ -505,6 +505,10 @@ const channelClient = (options: DaemonChannelOptions, lane: "interactive" | "bul
       },
     }, { highWaterMark: 0 })
   }
+  const pendingLoadOf = (error: Record<string, unknown>): StationLoadPending | undefined =>
+    error.code === "station-load-pending" && typeof error.message === "string" && error.message.length > 0 && error.message.length <= 1_024
+      ? new StationLoadPending(error.message)
+      : undefined
   const unavailable = (reason?: ConnectionFailureReason, cause?: unknown): MachineUnavailable =>
     new MachineUnavailable({
       machineId: options.machineId,
@@ -972,7 +976,7 @@ const channelClient = (options: DaemonChannelOptions, lane: "interactive" | "bul
             }
           }
           const forwarded = response.status === 500 && isRecord(answer) && isRecord(answer.error)
-            ? decodeMachineFailure(answer.error.code, answer.error.machine)
+            ? decodeMachineFailure(answer.error.code, answer.error.machine) ?? pendingLoadOf(answer.error)
             : undefined
           throw forwarded ?? unavailable()
         },
