@@ -3,8 +3,8 @@ import { agentProgramsFor, withSkills } from "tend/agents"
 import { zellij } from "tend/terminals"
 
 import {
-  BUILDER_REVIVED, buildBrief, closedWords, dismissedWords, failedAgainWords, fixBrief, fixedWords, groupsWords, handedMail, healthyWords, holdWords, KEEPER_NAME, keeperBrief, landedKeeperWords,
-  landedWords, noAnswerWords, rebuildWords, reporterAnswerWords, reporterQuestionWords, settledAskWords, stationFailingWords, WATCHER_BRIEF, yourReportWords,
+  buildBrief, closedWords, dismissedWords, failedAgainWords, fixBrief, fixedWords, groupsWords, handedMail, healthyWords, holdWords, KEEPER_NAME, keeperBrief, landedKeeperWords,
+  landedWords, noAnswerWords, rebuildWords, reporterAnswerWords, revivedWords, reporterQuestionWords, settledAskWords, stationFailingWords, WATCHER_BRIEF, yourReportWords,
 } from "./brief"
 import { afterHealth, cannotFix, failingStationsOf, failureOf, FIXES_FILE, fixNamed, landable, landedFix, letGo, openFixOf, opened, stationOn, withFixer, type Fix, type Moved } from "./fixes"
 import { CLONE_SWEEP_EVERY_MS, createCloneSweep, type CloneSweepIo, type KeptClone } from "./clones"
@@ -389,12 +389,15 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
     }
   })
 
+  const revive = (tend: UpkeepTend, ctx: StationProps, held: Case, builder: string): Promise<void> =>
+    tell(tend, ctx, builder, revivedWords(held, held.spec!, reportOfCase(listing, held), setupStationsOf(settings.setup)), newRequestId())
+
   const reviveResting = async (tend: UpkeepTend, ctx: StationProps, id: string, builder: string): Promise<void> => {
     const revived = await upkeepFile.update((standing) => {
       const moved = builderRevived(standing, id, builder)
       return { next: moved.state, value: moved.held }
     })
-    if (revived !== null) await tell(tend, ctx, builder, BUILDER_REVIVED, newRequestId())
+    if (revived !== null) await revive(tend, ctx, revived, builder)
   }
 
   const reviveExited = async (tend: UpkeepTend, ctx: StationProps, id: string, builder: string): Promise<void> => {
@@ -410,7 +413,7 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
       return { next: moved.state, value: moved.held }
     })
     if (stopped === null) return
-    try { await tell(tend, ctx, builder, BUILDER_REVIVED, newRequestId()) }
+    try { await revive(tend, ctx, stopped, builder) }
     catch (error) {
       await upkeepFile.update((standing) => ({ next: builderBack(standing, id, builder), value: null }))
       throw error

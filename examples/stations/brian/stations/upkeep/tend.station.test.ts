@@ -8,7 +8,6 @@ import type { ActionProps, LogGroup, Report, ReportFiling, SessionAsk, SessionAs
 import { agentCaller, conversationTestKit, requestTestKit } from "tend/testing"
 
 import { EXAMPLE_WORKFLOW_SETTINGS } from "../../example-settings"
-import { BUILDER_REVIVED } from "./brief"
 import { CLONE_SWEEP_EVERY_MS } from "./clones"
 import { FIX_HOLD_MS } from "./fixes"
 import type { ManagedCommandResult } from "./lib/managed-command"
@@ -864,6 +863,31 @@ test("a builder that is gone frees its slot and its spec gets a new builder; one
   expect(f.tierOf("R-2")).toBe("Done")
 })
 
+const revivedFor = (body: string): string | null => /^(R-\d+) — .*\nUpkeep woke you: you stopped mid-build\./.exec(body)?.[1] ?? null
+
+test("a builder that exits or rests mid-build is woken with its case and the brief it was started with", async () => {
+  const f = fixture()
+  f.file(reportOf(1, [agentFiling("fixer-1", "lucky-otter")]), reportOf(2, [agentFiling("fixer-2", "brave-heron")]))
+  await f.loop()
+  const keeper = f.keeper().id
+  await f.invoke("writeSpec", { ...f.spec, title: "Revive carries the brief", change: "Send the build brief again when Upkeep wakes a builder." }, f.as(keeper))
+  await f.invoke("writeSpec", { ...f.spec, report: "R-2", title: "Rest carries the brief", change: "Name the case when a resting builder is woken." }, f.as(keeper))
+  const [exiting, resting] = f.builders().map((session) => session.id)
+  f.kit.rest(exiting!)
+  f.kit.settle(resting!)
+  await f.loop()
+  const revivedTo = (id: string) => f.mail.filter((sent) => sent.id === id && revivedFor(sent.body) !== null).map((sent) => sent.body)
+  const [exited] = revivedTo(exiting!)
+  expect(revivedFor(exited!)).toBe("R-1")
+  expect(exited).toContain("If your conversation still has this build, carry on from your checkout; if it doesn't, start from this brief.")
+  expect(exited).toContain("Revive carries the brief")
+  expect(exited).toContain("Send the build brief again when Upkeep wakes a builder.")
+  const [rested] = revivedTo(resting!)
+  expect(revivedFor(rested!)).toBe("R-2")
+  expect(rested).toContain("Rest carries the brief")
+  expect(rested).toContain("Name the case when a resting builder is woken.")
+})
+
 test("a builder whose conversation exits mid-build is woken once per stop and shows as stopped until it runs again; one that landed or held is left resting", async () => {
   const f = fixture()
   f.file(reportOf(1, [agentFiling("fixer-1", "lucky-otter")]), reportOf(2, [agentFiling("fixer-2", "brave-heron")]), reportOf(3, [agentFiling("fixer-3", "calm-finch")]))
@@ -873,7 +897,7 @@ test("a builder whose conversation exits mid-build is woken once per stop and sh
   const [building, landed, holding] = f.builders().map((session) => session.id)
   await f.invoke("landed", { commit: "abc1234def", size: "reload" }, f.as(landed!))
   await f.invoke("hold", { reason: "Needs a product call." }, f.as(holding!))
-  const woken = (id: string) => f.mail.filter((sent) => sent.id === id && sent.body === BUILDER_REVIVED).length
+  const woken = (id: string) => f.mail.filter((sent) => sent.id === id && revivedFor(sent.body) !== null).length
   for (const id of [building!, landed!, holding!]) f.kit.rest(id)
   await f.loop()
   expect(woken(building!)).toBe(1)
@@ -898,7 +922,7 @@ test("a builder that comes back resting mid-build is woken once at once, even ac
   const keeper = f.keeper().id
   await f.invoke("writeSpec", f.spec, f.as(keeper))
   const builder = f.builders()[0]!.id
-  const woken = () => f.mail.filter((sent) => sent.id === builder && sent.body === BUILDER_REVIVED).length
+  const woken = () => f.mail.filter((sent) => sent.id === builder && revivedFor(sent.body) === "R-1").length
   await f.loop()
   expect(woken()).toBe(0)
   f.kit.settle(builder)

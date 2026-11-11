@@ -153,8 +153,6 @@ export const noAnswerWords = (held: Case): string =>
 export const holdWords = (held: Case, reason: string): string =>
   [`${held.id}: its builder holds — ${fitBytes(reason, WORDS_AT_MOST, CUT)}`, "", "Settle it: ask the reporter or Brian, then write the spec again (the same builder picks it up), or close it."].join("\n")
 
-export const BUILDER_REVIVED = "Upkeep woke you: you stopped mid-build. Your checkout has your work; carry on."
-
 export const landedKeeperWords = (held: Case, commit: string, size: "reload" | "install"): string =>
   `${held.id} landed in tend ${commit}${size === "install" ? "; it lands with the next install" : ""}.`
 
@@ -198,6 +196,14 @@ export const buildBrief = (held: Case, spec: Spec, report: Report | null, setupS
   ...specBlock(spec),
   ...landingLines(setupStations, spec.size),
   ...(report === null ? [] : ["", ...reportBlock(report)]),
+].join("\n")
+
+export const revivedWords = (held: Case, spec: Spec, report: Report | null, setupStations: string): string => [
+  `${held.id} — ${held.title}`,
+  "Upkeep woke you: you stopped mid-build.",
+  "If your conversation still has this build, carry on from your checkout; if it doesn't, start from this brief.",
+  "",
+  buildBrief(held, spec, report, setupStations),
 ].join("\n")
 
 export const rebuildWords = (held: Case, spec: Spec, setupStations: string): string => [
