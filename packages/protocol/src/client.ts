@@ -513,7 +513,10 @@ export interface TendSessionFilesPort {
   readonly read: (id: string, path: string, known: SessionFileStamp | null) => Promise<SessionFileReading>
 }
 
+export type TendyStart = { readonly role: string; readonly name: string; readonly parent: string }
+
 export interface TendGardensPort {
+  readonly start: (tendy: TendyStart) => Promise<{ readonly id: string }>
   readonly adopt: (sessionId: string, parent: string) => Promise<void>
   readonly setHomeTendy: (tendy: HomeTendy) => Promise<void>
   readonly board: TendGardenBoardPort
@@ -941,6 +944,7 @@ const boardCapturesUnavailable: TendBoardCapturesPort = {
 }
 
 const gardensUnavailable: TendGardensPort = {
+  start: noDaemon,
   adopt: noDaemon,
   setHomeTendy: noDaemon,
   board: { read: noDaemon, propose: noDaemon, drop: noDaemon, discard: noDaemon, lock: noDaemon },

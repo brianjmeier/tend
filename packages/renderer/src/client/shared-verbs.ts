@@ -23,6 +23,7 @@ import { SustainedAway, type RideOut } from "../../../protocol/src/ride-out"
 import { isCommentAlreadySent } from "../../../protocol/src/board-comment-letters"
 import { decodeSessionRefs } from "../../../protocol/src/decode"
 import { decodeGardenBoard, type GardenBoard } from "../../../protocol/src/garden-board"
+import { HOME_GARDEN_ID } from "../../../protocol/src/garden-tree"
 import { decodeSessionFileReading, decodeSessionFolderListing } from "../../../protocol/src/session-files"
 import { decodeConversationProgramsAnswer, decodeConversationRecallAnswer, decodeConversationWithdrawAnswer } from "../../../protocol/src/conversation-wire"
 import { isRequestProgressNote, SEND_DELIVERIES } from "../../../tend/src/catalogue"
@@ -457,6 +458,8 @@ const decodeMinted = (name: string) => (value: unknown): { readonly id: string }
 
 const decodeProposed = decodeMinted("gardens.board.propose")
 
+const decodeStarted = decodeMinted("sessions.spawn")
+
 const decodeBoardAnswer = (value: unknown): GardenBoard =>
   decodeGardenBoard(value, "gardens.board.read", (detail) => {
     throw new Error(`The daemon answered gardens.board.read with an unknown shape: ${detail}.`)
@@ -600,6 +603,8 @@ export const wireVerbs = (call: ProcedureCall, rideOut: RideOut): ProcedurePorts
       await call("stations.configureDefaults", { stationId, ...change })
     },
     gardens: {
+      start: async ({ role, name, parent }) =>
+        decodeStarted(await act("sessions.spawn", { stationId: role, displayName: name, conversation: { prompt: name, keepAlive: false }, ...(parent === HOME_GARDEN_ID ? {} : { parent }) })),
       adopt: async (sessionId, parent) => {
         await act("sessions.adopt", { id: sessionId, parent })
       },

@@ -94,4 +94,17 @@ describe("the garden shell", () => {
     fireEvent.click(within(document.querySelector('[data-region="asks"]') as HTMLElement).getByRole("button", { name: /6-digit code/ }))
     expect(acts).toEqual([{ kind: "jump" }, { kind: "answer", ask: "ask-1", option: "A" }])
   })
+
+  test("the tab strip's + starts a Tendy in the garden on screen", () => {
+    const { view, acts } = shell([{ kind: "garden", id: "billing", name: "Billing rewrite" }], { kind: "garden", id: "billing", name: "Billing rewrite" })
+    const plus = () => within(view.getByRole("tablist")).getByRole("button", { name: "New Tendy" })
+
+    fireEvent.click(plus())
+    fireEvent.click(view.getByRole("tab", { name: /Home/ }))
+    fireEvent.click(plus())
+    expect(acts).toEqual([
+      { kind: "new-tendy", garden: "billing" },
+      { kind: "new-tendy", garden: "home" },
+    ])
+  })
 })

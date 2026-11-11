@@ -45,7 +45,7 @@ const reconciliationFixture = async (send: () => Promise<void>) => {
     store, workspaces: () => { throw new Error("Reconciliation does not acquire a workspace.") },
     terminal: { id: "unused", spawn: () => { throw new Error("Reconciliation does not spawn a terminal.") },
       alive: async () => true, kill: async () => {}, attach: () => ({ argv: ["unused"] }) },
-    program: scenarioProgram(process.execPath, join(root, "unused.ts")), scenarioEnvironment: () => ({}),
+    program: scenarioProgram(process.execPath, join(root, "unused.ts"), root), scenarioEnvironment: () => ({}),
   }
   const props = (alive: boolean): StationProps => ({ machine: "local", id: "workers", title: "Workers", sessions: [
     { machine: "local", id: "supervisor", callsign: "called-supervisor", identityRevision: 0, displayName: "Supervisor", alive: true, asks: [] },
@@ -171,7 +171,7 @@ test("the declared program launches its exact executable and refuses a configure
   const root = await mkdtemp(join(tmpdir(), "tend-lifecycle-program-"))
   const sessionId = "fixture-session"
   const stateDir = join(root, "state", "conversations", sessionId)
-  const program = scenarioProgram(process.execPath, Bun.fileURLToPath(new URL("./scenario-runner.ts", import.meta.url)))
+  const program = scenarioProgram(process.execPath, Bun.fileURLToPath(new URL("./scenario-runner.ts", import.meta.url)), root)
   const launch = program.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir })
   const child = Bun.spawn([launch.executable, ...launch.args], {
     env: { ...process.env, ...scenarioEnvironment(root)({ kind: "refuse", tag: "refused" }, "An ordinary goal with no markers", null) },

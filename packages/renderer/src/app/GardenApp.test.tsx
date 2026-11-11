@@ -59,8 +59,22 @@ const snapshotWith = (board: GardenBoard, revision: number): TendBoardSnapshot =
         },
       ],
     },
+    { id: "workers", title: "Workers", agent: "pi", updatedRevision: 0, draw: null, view: null, frame: null, sessions: [] },
   ],
 })
+
+const withSprout = (snapshot: TendBoardSnapshot): TendBoardSnapshot => {
+  const { conversation: _asking, ...lead } = snapshot.stations[0]!.sessions[0]!
+  return {
+  ...snapshot,
+  gardens: [...snapshot.gardens!, { id: "sprout", name: "Add the products test", parent: { kind: "garden", id: "billing" }, machine: "local", board: LOCKED, roles: ["workers"] }],
+  stations: snapshot.stations.map((station) =>
+    station.id === "workers"
+      ? { ...station, sessions: [{ ...lead, id: "sprout", callsign: "called-sprout", displayName: "Add the products test", parentId: "billing" }] }
+      : station,
+  ),
+  }
+}
 
 const answered = (snapshot: TendBoardSnapshot): TendBoardSnapshot => ({
   ...snapshot,
@@ -90,6 +104,11 @@ const opened = (board: GardenBoard, answers: (client: FakeTendClient, call: Call
     return Promise.resolve()
   }
   const gardens: TendGardensPort = {
+    start: (tendy) => {
+      calls.push(["start", tendy.role, tendy.name, tendy.parent])
+      answers(held.client!, ["start", tendy.role, tendy.name, tendy.parent])
+      return Promise.resolve({ id: "sprout" })
+    },
     adopt: () => Promise.reject(new Error("not in this test")),
     setHomeTendy: () => Promise.reject(new Error("not in this test")),
     board: {
@@ -185,6 +204,42 @@ describe("the garden app on a live snapshot", () => {
     })
 
     expect(calls).toEqual([["drop", "billing", "proposal-1"]])
+  })
+
+  test("New Tendy in a Tendy's garden offers the roles it offers, starts the Tendy under it for what it is for, and opens the new Tendy's tab", async () => {
+    const { view, calls } = opened(LOCKED, (client, call) => {
+      if (call[0] === "start") client.publish(ready(withSprout(snapshotWith(LOCKED, 2))))
+    })
+
+    fireEvent.click(within(header()).getByRole("button", { name: "New Tendy" }))
+    const dialog = view.getByRole("dialog", { name: "New Tendy in Billing rewrite" })
+    expect(within(dialog).getByRole("button", { name: "Workers" })).toBeDefined()
+    expect((within(dialog).getByRole("button", { name: /^Start/ }) as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.input(within(dialog).getByRole("textbox", { name: "What it is for" }), { target: { value: "Add the products test" } })
+    expect(within(dialog).getAllByRole("button").every((press) => press.querySelector("svg") !== null)).toBe(true)
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole("button", { name: /^Start/ }))
+    })
+
+    expect(calls).toEqual([["start", "workers", "Add the products test", "billing"]])
+    expect(view.queryByRole("dialog")).toBeNull()
+    expect(document.querySelector('[role="tab"][aria-selected="true"]')!.textContent).toBe("Add the products test")
+    expect(region("tendy")!.textContent).toContain("in Billing rewrite")
+  })
+
+  test("the tab strip's + starts a Tendy in the garden on screen: on Home it offers every role a Tendy can be started in, under Home", async () => {
+    const { view, calls } = opened(LOCKED, () => {})
+    fireEvent.click(document.querySelector('[role="tab"]')!)
+
+    fireEvent.click(within(view.getByRole("tablist")).getByRole("button", { name: "New Tendy" }))
+    const dialog = view.getByRole("dialog", { name: "New Tendy in Home" })
+    fireEvent.click(within(dialog).getByRole("button", { name: "Workers" }))
+    expect(view.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Workers"])
+    fireEvent.input(within(dialog).getByRole("textbox", { name: "What it is for" }), { target: { value: "Tidy the README" } })
+    await act(async () => {
+      fireEvent.keyDown(within(dialog).getByRole("textbox", { name: "What it is for" }), { key: "Enter", metaKey: true })
+    })
+    expect(calls).toEqual([["start", "workers", "Tidy the README", "home"]])
   })
 
   test("an answered ask stays until the snapshot drops it, then leaves Needs you and the Tendy leaves the Needs you plate", async () => {

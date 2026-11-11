@@ -1,14 +1,15 @@
-import { useEffect, useState, useSyncExternalStore } from "react"
+import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 
 import "../../../kit/src/design-system.css"
 import { TendViewProvider } from "../../../kit/src/index"
 import { Toast, TOAST_MS } from "../../../kit/src/overlays"
 import { EmptyState } from "../../../kit/src/rows"
-import { answerOf, boardsOf, GardenShell, gardenSnapshotOf, type Act, type GardenSnapshot, type OpenTab, type Tab } from "../../../gardens/src/index"
+import { answerOf, boardsOf, GardenShell, gardenSnapshotOf, rolesOffered, type Act, type GardenShellHandle, type GardenSnapshot, type OpenTab, type Tab } from "../../../gardens/src/index"
 import type { TendClientPort } from "../../../protocol/src/client"
 import { HOME_GARDEN_ID } from "../../../protocol/src/garden-tree"
 import { openExternalHref } from "../platform/external-links"
 import { SessionSurface } from "../sessions/SessionSurface"
+import { NewTendyDialog } from "./NewTendyDialog"
 import { useNow } from "../shell/clock"
 
 export type Opening = { readonly tabs: readonly OpenTab[]; readonly active: Tab }
@@ -19,6 +20,8 @@ const talkingTo = (snapshot: GardenSnapshot, garden: string): string | null => {
   if (garden !== HOME_GARDEN_ID) return garden
   return snapshot.homeGarden.tendy.kind === "tendy" ? snapshot.homeGarden.tendy.id : null
 }
+
+const gardenName = (snapshot: GardenSnapshot, garden: string): string => snapshot.gardens.find((each) => each.id === garden)?.name ?? "Home"
 
 const refused = (words: string): Promise<void> => Promise.reject(new Error(words))
 
@@ -43,6 +46,8 @@ export function GardenApp({ client, opening }: { readonly client: TendClientPort
   const state = useSyncExternalStore(client.subscribe, client.getState, client.getState)
   const now = useNow()
   const [refusal, setRefusal] = useState<string | null>(null)
+  const [starting, setStarting] = useState<string | null>(null)
+  const shell = useRef<GardenShellHandle | null>(null)
   useEffect(() => {
     void client.start()
   }, [client])
@@ -58,6 +63,10 @@ export function GardenApp({ client, opening }: { readonly client: TendClientPort
   const sessions = new Map([...held].map(([id, { session }]) => [id, session] as const))
   const act = (next: Act) => {
     setRefusal(null)
+    if (next.kind === "new-tendy") {
+      setStarting(next.garden)
+      return
+    }
     pressed(client, snapshot, next)?.catch((error: unknown) => setRefusal(error instanceof Error ? error.message : String(error)))
   }
   const conversation = (tendy: string) => {
@@ -71,7 +80,19 @@ export function GardenApp({ client, opening }: { readonly client: TendClientPort
   }
   return (
     <div className="flex h-dvh flex-col" data-app="">
-      <GardenShell initialTabs={opening.tabs} initialActive={opening.active} boardOf={boardsOf(snapshot, now)} onAct={act} conversation={conversation} />
+      <GardenShell ref={shell} initialTabs={opening.tabs} initialActive={opening.active} boardOf={boardsOf(snapshot, now)} onAct={act} conversation={conversation} />
+      {starting === null ? null : (
+        <NewTendyDialog
+          garden={gardenName(snapshot, starting)}
+          roles={rolesOffered(snapshot, starting)}
+          onStart={async (role, name) => {
+            const { id } = await client.gardens.start({ role, name, parent: starting })
+            setStarting(null)
+            shell.current?.open({ kind: "tendy", id, name })
+          }}
+          onCancel={() => setStarting(null)}
+        />
+      )}
       {refusal === null ? null : (
         <Toast key={refusal} standsMs={TOAST_MS}>
           {refusal}

@@ -115,6 +115,8 @@ type Seeded = { billing: string; wren: string; pairing: string }
 
 const PAIRING_QUESTION = "Fall back to a six-digit code, or show an error?"
 
+const SPROUT = "Add the missing products test"
+
 async function seedGardens(world: any, acceptance: any): Promise<Seeded> {
   await acceptance.installStation(world, "workers")
   const worker = async (goal: string, scenario: object): Promise<string> => {
@@ -146,8 +148,9 @@ async function gardens(manifest: Manifest, chromiumPath: string, seeded: Seeded)
       await page.screenshot({ path: join(manifest.evidence, name + ".png") })
       await writeFile(join(manifest.evidence, name + ".aria.txt"), await page.locator("body").ariaSnapshot())
     }
+    try {
     await page.goto(manifest.url)
-    await page.locator(`[data-garden="${seeded.billing}"]`).waitFor()
+    await page.locator(`[data-tendy="${seeded.billing}"]`).waitFor()
     assert.equal(await page.locator("[data-station-id]").count(), 0, "Nothing from the station shell")
     const ask = page.locator(`[data-ask="${seeded.pairing}"]`)
     await ask.getByText(PAIRING_QUESTION, { exact: true }).waitFor()
@@ -156,15 +159,30 @@ async function gardens(manifest: Manifest, chromiumPath: string, seeded: Seeded)
     await ask.getByRole("button", { name: "A · Six-digit code", exact: true }).click()
     assert.equal((await responded).status(), 200)
     await ask.waitFor({ state: "detached" })
-    await page.locator(`[data-garden="${seeded.billing}"]`).click()
+    await page.locator(`[data-tendy="${seeded.billing}"]`).click()
     await page.locator(`[data-tendy="${seeded.wren}"]`).waitFor()
     await page.getByText("1 change", { exact: true }).waitFor()
     await capture("02-garden")
+    await page.locator(`[data-region="tendy"]`).getByRole("button", { name: "New Tendy", exact: true }).click()
+    const starting = page.getByRole("dialog", { name: "New Tendy in Billing rewrite" })
+    await starting.getByRole("textbox", { name: "What it is for" }).fill(SPROUT)
+    await capture("04-new-tendy")
+    const spawned = page.waitForResponse(response => response.url().endsWith("/v1/rpc/sessions.spawn") && response.request().method() === "POST")
+    await starting.getByRole("button", { name: "Start", exact: true }).click()
+    assert.equal((await spawned).status(), 200)
+    await page.getByRole("tab", { name: SPROUT, selected: true }).waitFor()
+    await page.locator(`[data-region="tendy"]`).getByText("in Billing rewrite", { exact: false }).waitFor()
+    await capture("05-new-tendy-started")
+    await page.getByRole("tab", { name: "Billing rewrite" }).click()
     await page.locator(`[data-tendy="${seeded.wren}"]`).click()
     await page.locator(`[data-conversation="${seeded.wren}"] textarea, [data-conversation="${seeded.wren}"] [contenteditable="true"]`).first().waitFor()
     await capture("03-tendy")
     assert.deepEqual(errors, [], "No browser errors")
     return { feature: "gardens", tendies: seeded, pageErrors: errors }
+    } catch (error) {
+      await capture("failure").catch(() => {})
+      throw error
+    }
   } finally { await browser.close() }
 }
 

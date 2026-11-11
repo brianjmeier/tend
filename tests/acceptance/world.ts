@@ -280,7 +280,7 @@ export const installTerminal = async (world: World, directory: string): Promise<
 export const installStation = async (world: World, name: StationName): Promise<void> => {
   const directory = join(world.stationsRoot, name)
   const { import: terminalImport, terminal } = await installTerminal(world, directory)
-  const program = `scenarioProgram(${JSON.stringify(world.dependencies.runtimeExecutable)}, ${JSON.stringify(world.dependencies.scenarioRunner)})`
+  const program = `scenarioProgram(${JSON.stringify(world.dependencies.runtimeExecutable)}, ${JSON.stringify(world.dependencies.scenarioRunner)}, ${JSON.stringify(world.home)})`
   const prelude = `import { defineStation, local } from "tend"\n` + terminalImport
   const lifecycleFiles = (files: string[]) => files.map((file) => cp(join(HERE, "fixtures/lifecycle", file), join(directory, file)))
   const shipped = `

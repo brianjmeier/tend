@@ -13,10 +13,10 @@ export type Scenario = { tag: string } & (
 )
 export type ScenarioConfiguration = { scenario: Scenario; goal: string; supervisor: string | null; home: string }
 
-export const scenarioProgram = (runtimeExecutable: string, runnerPath: string): AgentProgram => ({
+export const scenarioProgram = (runtimeExecutable: string, runnerPath: string, home: string): AgentProgram => ({
   id: "lifecycle-scenario",
   effort: { kind: "none" },
-  command: ({ stateDir, resume }) => ({ executable: runtimeExecutable, args: [runnerPath, "--session", piSessionFileOf(stateDir, resume)] }),
+  command: ({ stateDir, resume }) => ({ executable: runtimeExecutable, args: [runnerPath, "--session", piSessionFileOf(stateDir, resume), "--home", home] }),
   transport: piTransport(),
 })
 export const scenarioEnvironment = (home: string) => (

@@ -7,6 +7,8 @@ export type Scarf = { readonly label: string; readonly palette: Palette }
 
 export type Tone = "plain" | "ok" | "warn"
 
+export type Choice = { readonly value: string; readonly label: string }
+
 export type StateView = { readonly state: DotState; readonly word: string }
 
 export type Said = { readonly kind: "list"; readonly items: readonly string[] } | { readonly kind: "line"; readonly text: string }

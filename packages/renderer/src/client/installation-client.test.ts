@@ -461,3 +461,20 @@ test("a Tendy is adopted on the machine it runs on; boards and Home's Tendy are 
   expect(peer.calls.filter(call => call.startsWith("gardens."))).toEqual([])
   await client.stop()
 })
+
+test("a Tendy starts on its role's machine as a conversation named and prompted by what it is for, under its parent or in Home", async () => {
+  const home = source(snapshot("tunnels"))
+  const peer = source(snapshot("workers"))
+  peer.answer("sessions.spawn", { id: "started-1" })
+  const client = createInstallationTendClient({ rideOut: immediate, machines: async () => [{ machineId: "local", client: home.client }, { machineId: "brian@peer", client: peer.client }], isolatedViews: null })
+  await client.start()
+
+  expect(await client.gardens.start({ role: "workers", name: "Add the missing products test", parent: "tunnels-session" })).toEqual({ id: "started-1" })
+  await client.gardens.start({ role: "workers", name: "Tidy the README", parent: "home" })
+  expect(peer.calls.filter(call => call.startsWith("sessions.spawn")).map(call => JSON.parse(call.slice("sessions.spawn:".length)))).toEqual([
+    { stationId: "workers", displayName: "Add the missing products test", conversation: { prompt: "Add the missing products test", keepAlive: false }, parent: "tunnels-session", invocationId: "inv" },
+    { stationId: "workers", displayName: "Tidy the README", conversation: { prompt: "Tidy the README", keepAlive: false }, invocationId: "inv" },
+  ])
+  expect(home.calls.filter(call => call.startsWith("sessions.spawn"))).toEqual([])
+  await client.stop()
+})

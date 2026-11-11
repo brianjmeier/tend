@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react"
+import { useImperativeHandle, useState, type ReactNode, type Ref } from "react"
 
 import { cx } from "../../kit/src/cx"
 import { Icon, type IconName } from "../../kit/src/icons"
@@ -11,6 +11,8 @@ import type { Act, Board, Tab } from "./views"
 
 export type OpenTab = Exclude<Tab, { readonly kind: "home" }>
 
+export type GardenShellHandle = { readonly open: (tab: Tab) => void }
+
 const HOME: Tab = { kind: "home" }
 const HOME_GARDEN = "home"
 
@@ -18,15 +20,18 @@ const TAB_ICON: Readonly<Record<Tab["kind"], IconName>> = { home: "home", garden
 const TAB_KIND: Readonly<Record<Tab["kind"], TabKind>> = { home: "home", garden: "home", tendy: "session" }
 
 const keyOf = (tab: Tab): string => (tab.kind === "home" ? "home" : `${tab.kind}:${tab.id}`)
+const gardenOf = (tab: Tab): string => (tab.kind === "home" ? HOME_GARDEN : tab.id)
 const labelOf = (tab: Tab): string => (tab.kind === "home" ? "Home" : tab.name)
 
 export function GardenShell({
+  ref,
   initialTabs,
   initialActive,
   boardOf,
   onAct,
   conversation,
 }: {
+  readonly ref?: Ref<GardenShellHandle>
   readonly initialTabs: readonly OpenTab[]
   readonly initialActive: Tab
   readonly boardOf: (tab: Tab) => Board | null
@@ -38,14 +43,14 @@ export function GardenShell({
   const all: readonly Tab[] = [HOME, ...tabs]
   const shown = all.find((tab) => keyOf(tab) === current) ?? HOME
   const board = boardOf(shown)
-  const act = (next: Act) => {
-    if (next.kind !== "open") {
-      onAct(next)
-      return
-    }
-    const tab = next.tab
-    if (tab.kind !== "home" && !tabs.some((open) => keyOf(open) === keyOf(tab))) setTabs([...tabs, tab])
+  const open = (tab: Tab) => {
+    if (tab.kind !== "home") setTabs((held) => (held.some((each) => keyOf(each) === keyOf(tab)) ? held : [...held, tab]))
     setCurrent(keyOf(tab))
+  }
+  useImperativeHandle(ref, () => ({ open }))
+  const act = (next: Act) => {
+    if (next.kind === "open") open(next.tab)
+    else onAct(next)
   }
   const close = (tab: OpenTab) => {
     setTabs(tabs.filter((open) => keyOf(open) !== keyOf(tab)))
@@ -68,7 +73,7 @@ export function GardenShell({
               onClose={tab.kind === "home" ? undefined : () => close(tab)}
             />
           ))}
-          <IconButton name="plus" label="New Tendy" size={13} box={26} className="mb-[3px]" onClick={() => onAct({ kind: "new-tendy", garden: HOME_GARDEN })} />
+          <IconButton name="plus" label="New Tendy" size={13} box={26} className="mb-[3px]" onClick={() => onAct({ kind: "new-tendy", garden: gardenOf(shown) })} />
         </div>
         <button
           type="button"

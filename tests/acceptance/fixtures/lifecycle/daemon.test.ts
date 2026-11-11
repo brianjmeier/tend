@@ -65,7 +65,7 @@ import { processTerminal } from "./terminal"
 import { createCommandRunner } from "./command"
 export default lifecycleStation({
   store: lifecycleStore(${JSON.stringify(rosterPath)}), terminal: processTerminal(),
-  program: scenarioProgram(${JSON.stringify(process.execPath)}, ${JSON.stringify(runnerPath)}),
+  program: scenarioProgram(${JSON.stringify(process.execPath)}, ${JSON.stringify(runnerPath)}, ${JSON.stringify(root)}),
   scenarioEnvironment: scenarioEnvironment(${JSON.stringify(root)}),
   workspaces: tend => lifecycleWorkspaces({ stateHome: ${JSON.stringify(root)}, repository: ${JSON.stringify(repository)}, gitExecutable: ${JSON.stringify(git)}, commands: createCommandRunner(tend, { timers: { setTimeout, clearTimeout }, spawn: Bun.spawn, signal: process.kill }) }),
 })
@@ -132,7 +132,7 @@ test("moving a supervisor detaches its whole remaining subtree under the new roo
 import { processTerminal } from "./terminal"
 import { scenarioProgram } from "./scenario-program"
 export default defineStation({ starterBoard: "blank", childRoles: [], id: "shells", title: "Shells", machine: local({ terminal: processTerminal(),
-  agent: scenarioProgram(${JSON.stringify(process.execPath)}, ${JSON.stringify(runnerPath)}) }) })`)
+  agent: scenarioProgram(${JSON.stringify(process.execPath)}, ${JSON.stringify(runnerPath)}, ${JSON.stringify(fixture.root)}) }) })`)
     await host.tick()
     const admitted = await rpc("actions.workers.delegate", { role: "frontline", goal: "Root", scenario: JSON.stringify({
       kind: "coordinator", tag: "root", lanes: [{ goal: "Middle", scenario: {

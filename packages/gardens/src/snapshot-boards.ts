@@ -6,6 +6,7 @@ import { sourceKey, type BoardEdit, type Region, type Template } from "./templat
 import type {
   Ask,
   Board,
+  Choice,
   FloatingTendy,
   GardenCard,
   Layout,
@@ -229,4 +230,11 @@ export const answerOf = (snapshot: GardenSnapshot, ask: string, key: string): An
   const option = pending?.options?.[LETTERS.indexOf(key as (typeof LETTERS)[number])]
   if (session === undefined || pending === undefined || option === undefined) return null
   return { session: session.id, request: pending.requestId, value: option.value }
+}
+
+export const rolesOffered = (snapshot: GardenSnapshot, garden: string): readonly Choice[] => {
+  const offered = garden === HOME_GARDEN_ID ? snapshot.stations.map((station) => station.id) : snapshot.gardens.find((each) => each.id === garden)?.roles ?? []
+  return snapshot.stations
+    .filter((station) => station.agent !== undefined && station.ownerSessionId === undefined && offered.includes(station.id))
+    .map((station) => ({ value: station.id, label: station.title }))
 }

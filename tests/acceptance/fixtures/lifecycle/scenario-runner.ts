@@ -6,8 +6,10 @@ import type { ScenarioConfiguration } from "./scenario-program"
 
 type Json = Record<string, unknown>
 type Mail = { messages: Array<{ revision: number; body: string }>; nextRevision: number }
-const { scenario, goal, supervisor, home } = JSON.parse(process.env.TEND_LIFECYCLE_SCENARIO!) as ScenarioConfiguration
 const sessionFile = process.argv[process.argv.indexOf("--session") + 1]!
+const delegated = process.env.TEND_LIFECYCLE_SCENARIO
+const personStarted: ScenarioConfiguration = { scenario: { kind: "idle", tag: "person-started" }, goal: "", supervisor: null, home: process.argv[process.argv.indexOf("--home") + 1]! }
+const { scenario, goal, supervisor, home } = delegated === undefined ? personStarted : JSON.parse(delegated) as ScenarioConfiguration
 const sessionId = basename(dirname(sessionFile))
 const event = (value: Json) => recordEvent(home, value)
 const log = (step: string, detail: Json = {}) => event({ kind: "agent", tag: scenario.tag, step, ...detail })
@@ -62,7 +64,7 @@ const until = async <T>(read: () => Promise<T | undefined>, message: string): Pr
   }
 }
 const run = async (resumed: boolean) => {
-  await until(async () => {
+  if (delegated !== undefined) await until(async () => {
     const inspection = await ok<{ workers: Array<{ sessionId: string }> }>("actions.workers.inspect")
     return inspection.workers.some((worker) => worker.sessionId === sessionId) || undefined
   }, "The admitted session never joined its roster slot.")
