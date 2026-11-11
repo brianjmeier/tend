@@ -347,6 +347,71 @@
   --shadow-pop: 0 12px 32px rgb(0 0 0 / 50%), 0 0 0 1px rgb(240 235 242 / 11%);
 }
 
+/* shortcut: scoped to the garden shell, move to :root when the garden shell replaces the station shell */
+@layer base {
+  [data-garden-shell] {
+    --color-turn: #f1f0ef;
+    --color-line: #e8e6e4;
+    --color-line-strong: #c9c5c1;
+    --color-accent-foreground: #fffefd;
+    --color-accent: #292430;
+    --color-accent-wash: #f1f0ef;
+    --color-accent-text: #57525c;
+    --color-hover: #f7f6f5;
+    --color-selected: #f1f0ef;
+    --color-control: #e8e6e4;
+    --color-control-hover: #dedbd8;
+    --color-control-ink: #292430;
+    --color-focus: #292430;
+    --color-input-line: #8c8781;
+    --color-station-1-wash: #f1f0ef;
+    --color-station-1-text: #57525c;
+    --color-station-2-wash: #f1f0ef;
+    --color-station-2-text: #57525c;
+    --color-station-3-wash: #f1f0ef;
+    --color-station-3-text: #57525c;
+    --color-station-4-wash: #f1f0ef;
+    --color-station-4-text: #57525c;
+    --color-station-5-wash: #f1f0ef;
+    --color-station-5-text: #57525c;
+    --color-station-6-wash: #f1f0ef;
+    --color-station-6-text: #57525c;
+    --color-home-wash: #f1f0ef;
+    --color-home-text: #57525c;
+  }
+
+  :root[data-appearance="dark"] [data-garden-shell] {
+    --color-turn: #353331;
+    --color-line: #3d3b39;
+    --color-line-strong: #5c5956;
+    --color-accent-foreground: #26222b;
+    --color-accent: #f0ebf2;
+    --color-accent-wash: #353331;
+    --color-accent-text: #d6d3d0;
+    --color-hover: #2e2c2b;
+    --color-selected: #353331;
+    --color-control: #4a4744;
+    --color-control-hover: #55524f;
+    --color-control-ink: #f0ebf2;
+    --color-focus: #f0ebf2;
+    --color-input-line: #85817d;
+    --color-station-1-wash: #353331;
+    --color-station-1-text: #d6d3d0;
+    --color-station-2-wash: #353331;
+    --color-station-2-text: #d6d3d0;
+    --color-station-3-wash: #353331;
+    --color-station-3-text: #d6d3d0;
+    --color-station-4-wash: #353331;
+    --color-station-4-text: #d6d3d0;
+    --color-station-5-wash: #353331;
+    --color-station-5-text: #d6d3d0;
+    --color-station-6-wash: #353331;
+    --color-station-6-text: #d6d3d0;
+    --color-home-wash: #353331;
+    --color-home-text: #d6d3d0;
+  }
+}
+
 @utility shadow-card {
   box-shadow: var(--shadow-card);
 }

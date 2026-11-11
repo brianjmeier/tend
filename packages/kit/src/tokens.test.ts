@@ -2,6 +2,8 @@
 import { describe, expect, test } from "bun:test"
 
 import {
+  GARDEN_DARK,
+  GARDEN_LIGHT,
   RETIRED_TOKENS,
   S2_DARK,
   S2_FONTS,
@@ -27,6 +29,37 @@ const declared = (text: string, name: string): string => {
 }
 
 const quoted = (value: string) => value.replaceAll("'", '"')
+
+const gardenBlock = (selector: string): string => {
+  const start = sheet.indexOf(`${selector} {`)
+  if (start < 0) throw new Error(`${selector} is not declared`)
+  return sheet.slice(start, sheet.indexOf("}", start))
+}
+
+describe("the garden shell's colour roles", () => {
+  const blocks = [
+    ["light", GARDEN_LIGHT, S2_LIGHT, "[data-garden-shell]"],
+    ["dark", GARDEN_DARK, S2_DARK, ':root[data-appearance="dark"] [data-garden-shell]'],
+  ] as const
+
+  for (const [appearance, garden, base, selector] of blocks) {
+    test(`${appearance}: every pair the kit draws meets its bar on the garden shell's values too`, () => {
+      const failing = measurePairs({ ...base, ...garden })
+        .filter((result) => !result.passes)
+        .map((result) => `${result.label} ${result.ratio.toFixed(2)}:1 < ${result.minimum}`)
+      expect(failing).toEqual([])
+    })
+
+    test(`${appearance}: the garden shell's block declares exactly its values, under the shell's root`, () => {
+      const block = gardenBlock(selector)
+      const names = Object.keys(garden) as S2ColourName[]
+      for (const name of names) {
+        expect(declared(block, tokenNameOf[name])).toBe(garden[name]!)
+      }
+      expect([...block.matchAll(/--(?:color|shadow)-[a-z0-9-]+(?=\s*:)/g)].map((match) => match[0]).sort()).toEqual(names.map((name) => tokenNameOf[name]).sort())
+    })
+  }
+})
 
 describe("the colour and elevation roles", () => {
   const names = Object.keys(S2_LIGHT) as readonly S2ColourName[]

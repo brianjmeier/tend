@@ -145,6 +145,7 @@ describe("a garden's board", () => {
 
     fireEvent.click(talk)
     expect(talk.getAttribute("aria-expanded")).toBe("true")
+    expect(document.querySelector("[data-board] [data-chat-tray]")).not.toBeNull()
     expect(view.queryByText("Three things need you.")).toBeNull()
     const box = view.getByRole("textbox", { name: "Message Home" })
     fireEvent.input(box, { target: { value: "Ship it." } })

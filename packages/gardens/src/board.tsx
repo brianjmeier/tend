@@ -78,7 +78,7 @@ function Proposed({ proposal, kept, keep, act }: { readonly proposal: ProposalVi
   )
 }
 
-function Floating({ garden, tendy, act }: { readonly garden: string; readonly tendy: FloatingTendy; readonly act: (act: Act) => void }) {
+function Floating({ garden, tendy, act, within }: { readonly garden: string; readonly tendy: FloatingTendy; readonly act: (act: Act) => void; readonly within: HTMLElement | null }) {
   const [tray, setTray] = useState(tendy.tray)
   const [draft, setDraft] = useState("")
   const open = tray === "open"
@@ -97,7 +97,7 @@ function Floating({ garden, tendy, act }: { readonly garden: string; readonly te
           <Sprite palette={tendy.palette} size="big" />
         </Popover.Trigger>
       </div>
-      <Popover.Portal>
+      <Popover.Portal container={within}>
         <Popover.Positioner side="top" align="end" sideOffset={6} className="z-[var(--z-menu)]">
           <Popover.Popup data-chat-tray="" className="w-[360px] rounded-palette border border-line-strong bg-paper px-3 py-3 shadow-pop outline-none">
             {tendy.chat.map((line, index) => (
@@ -134,12 +134,13 @@ const rowsOf = (lastStart: number): string => (lastStart === 1 ? "1fr" : `repeat
 
 export function GardenBoard({ board, onAct }: { readonly board: Board; readonly onAct: (act: Act) => void }) {
   const [kept, setKept] = useState<ReadonlySet<string>>(new Set())
+  const [root, setRoot] = useState<HTMLDivElement | null>(null)
   const regions = [...board.template.regions].sort((a, b) => a.area.row - b.area.row || a.area.column - b.area.column)
   const lastStart = Math.max(1, ...regions.map((region) => region.area.row))
   const proposalOf = (region: string): ProposalView | undefined => board.proposals.filter((proposal) => proposal.region === region).at(-1)
   return (
     <Acting.Provider value={onAct}>
-      <div className="flex min-h-0 flex-1 flex-col bg-paper" data-board={board.template.id}>
+      <div ref={setRoot} className="flex min-h-0 flex-1 flex-col bg-paper" data-board={board.template.id}>
         <div className="min-h-0 flex-1 overflow-auto">
           <div className="grid min-h-full grid-cols-12" style={{ gridTemplateRows: rowsOf(lastStart) }}>
             {regions.map((region) => {
@@ -172,7 +173,7 @@ export function GardenBoard({ board, onAct }: { readonly board: Board; readonly 
             })}
           </div>
         </div>
-        <Floating key={board.template.id} garden={board.garden} tendy={board.tendy} act={onAct} />
+        <Floating key={board.template.id} garden={board.garden} tendy={board.tendy} act={onAct} within={root} />
       </div>
     </Acting.Provider>
   )
