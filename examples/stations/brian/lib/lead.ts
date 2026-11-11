@@ -250,6 +250,16 @@ export const readSession = async (tend: Pick<Tend, "sessions" | "board">, sessio
 
 export type SkillParts = { ref: string; station: string; name: string; who: string; reads: readonly string[]; presses: readonly string[]; rules: readonly string[]; monitors: readonly string[]; waits: { subject: string; facts: readonly string[] } };
 
+export const LEAD_BOARD_ITEMS = [
+	"Every item you put in front of Brian on your board is one of three things, because he reads it cold, without the conversation that led to it:",
+	"- self-contained: what the pull request or ticket is, in words and not only its number; the question; the options with what each one does; and your recommendation.",
+	"- a link to the board page of the Worker that holds the whole story, saying in one line what is decided there.",
+	"- a short-lived deep-dive page of your own, for something too big for one item; take it down once he has decided.",
+	"Never a line that assumes earlier conversation (\"Earlier:\"), names a ticket or pull request by its bare number, or ends in \"OK?\" without saying what agreeing does.",
+	"Never write: \"Earlier: service-role rules move to #4337, OK? Which ticket tracks the access list (THE-6171 is a duplicate)? Customer admins see which Theo staff added each person, OK?\"",
+	"Write instead: \"Access-list pull request (#4337, the customer-admin user list): its reviewer asked to move the service-role database rules out of this PR into their own, so this one stays reviewable. Agree and the Worker splits them into a second PR; refuse and they stay here. I recommend splitting. Separately, two tickets track the access list: 'Customer admins manage their users' (THE-6170) and its duplicate THE-6171. Which should stay open? I'd keep THE-6170, which holds the spec. Last, should a customer admin see which Theo staff member added each person to their list? Yes shows an Added by column; no hides who added them. I recommend yes.\"",
+].join("\n");
+
 export const leadSkillOf = (parts: SkillParts): string => [
 	"---",
 	`name: ${parts.ref}`,
@@ -265,6 +275,7 @@ export const leadSkillOf = (parts: SkillParts): string => [
 	"",
 	"## Show the wider picture on your own board",
 	"Keep one board that maps the work — what needs him, what runs, what waits and why — and update it as things move. Draw with the board helpers (`boardTable`, `boardFlowchart`, `boardMermaid`, `boardPlace`) or `board.patch`, and read his comments there.",
+	LEAD_BOARD_ITEMS,
 	"",
 	"## Prioritize",
 	"When he asks, propose an order to finish the work, one line each on why. If you cannot tell what he values most today, ask him which rule to use — quickest to finish first, oldest first, what unblocks others first, or his own — and keep his rule for this conversation.",

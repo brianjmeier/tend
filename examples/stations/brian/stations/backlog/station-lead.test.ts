@@ -9,3 +9,9 @@ const WATCH = { root: "/no-watches", facts: { subject: "ticket", facts: TICKET_F
 test("the Backlog lead is granted every action its skill names, in every section", () => {
   expect(ungrantedActions(backlogLead("backlog", WATCH, NO_MONITORS))).toEqual([])
 })
+
+test("the Backlog lead's skill says every item it puts before Brian on its board stands on its own, and shows the item not to write", () => {
+  const skill = backlogLead("backlog", WATCH, NO_MONITORS).skill
+  expect(skill).toContain("Every item you put in front of Brian on your board is one of three things")
+  expect(skill).toContain("Never write: \"Earlier: service-role rules move to #4337, OK?")
+})

@@ -562,6 +562,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-407 — Board refusals leave by themselves, never cover the board, and background saves never show one](upkeep/issues/407-board-refusals-leave-by-themselves-and-never-cover-the-board.md) | bug | done |
 | [UPK-408 — A resting conversation's transcript is read once, not on every page, and the blocked-thread warning names timers and state writes](upkeep/issues/408-resting-transcript-reads-stop-freezing-the-daemon.md) | bug | done |
 | [UPK-409 — A daemon stopped during start-up exits 0: the installer is killed first and sign-in watchers are left to the OS](upkeep/issues/409-a-daemon-stopped-during-start-up-exits-cleanly.md) | bug | done |
+| [UPK-410 — Every item a Lead puts before Brian on its board stands on its own](upkeep/issues/410-lead-board-items-stand-on-their-own.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

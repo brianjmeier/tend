@@ -30,6 +30,14 @@ describe("the Lead Worker", () => {
 		expect(LEAD_ACTIONS).toContain("delegate");
 	});
 
+	test("its skill says every item it puts before Brian on its board stands on its own, and shows the item not to write", () => {
+		const skill = workersLead("workers", WATCH, NO_MONITORS).skill;
+		expect(skill).toContain("Every item you put in front of Brian on your board is one of three things");
+		expect(skill).toContain("a link to the board page of the Worker that holds the whole story");
+		expect(skill).toContain("a short-lived deep-dive page of your own");
+		expect(skill).toContain("Never write: \"Earlier: service-role rules move to #4337, OK?");
+	});
+
 	test("never reads a Worker's saved code: that read is the person's alone", () => {
 		const lead = workersLead("workers", WATCH, NO_MONITORS);
 		expect(lead.grants("lead-1")[0]!.operations).not.toContain("actions.workers.readSavedCode");
