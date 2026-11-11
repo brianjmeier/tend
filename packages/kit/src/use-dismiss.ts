@@ -75,7 +75,9 @@ export const focusIsDropped = (): boolean => {
   return active === null || active === document.body || !active.isConnected
 }
 
-export const useRestoreFocus = (enabled = true): void => {
+export const useRestoreFocus = (enabled = true, returnsFocus: () => boolean = () => true): void => {
+  const returns = useRef(returnsFocus)
+  returns.current = returnsFocus
   const [focusedAtRender] = useState<Element | null>(() => (enabled && typeof document !== "undefined" ? document.activeElement : null))
   const focusedAfterMount = useRef<Element | null>(null)
   useEffect(() => {
@@ -85,7 +87,7 @@ export const useRestoreFocus = (enabled = true): void => {
   }, [])
   useEffect(
     () => () => {
-      if (!focusIsDropped()) return
+      if (!focusIsDropped() || !returns.current()) return
       const target = [focusedAtRender, focusedAfterMount.current].find((item) => item instanceof HTMLElement && item.isConnected)
       if (target instanceof HTMLElement) target.focus()
     },
@@ -129,9 +131,9 @@ export const trapTabKey = (event: ReactKeyboardEvent<HTMLElement>, container: HT
  */
 export const useOverlayFocus = (
   root: RefObject<HTMLElement | null>,
-  { into, enabled = true }: { readonly into?: string; readonly enabled?: boolean } = {},
+  { into, enabled = true, returnsFocus }: { readonly into?: string; readonly enabled?: boolean; readonly returnsFocus?: () => boolean } = {},
 ): ((event: ReactKeyboardEvent<HTMLElement>) => void) => {
-  useRestoreFocus(enabled)
+  useRestoreFocus(enabled, returnsFocus)
   useEffect(() => {
     if (!enabled) return
     const element = root.current

@@ -49,5 +49,5 @@ export function StationCommandCenter({ initial, onClose, onError }: {
     }
   }
   return <CommandPalette title={mode.title} placeholder={mode.placeholder} query={query}
-    sections={sections} onQuery={setQuery} onRun={select} onClose={onClose} />
+    sections={sections} onQuery={setQuery} onRun={select} onClose={onClose} onBack={null} />
 }

@@ -565,6 +565,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-410 — Every item a Lead puts before Brian on its board stands on its own](upkeep/issues/410-lead-board-items-stand-on-their-own.md) | bug | done |
 | [UPK-411 — The pid-file wait re-probes on a short interval, so a missed file-watch event cannot hang a test for 60 s](upkeep/issues/411-the-pid-file-wait-re-probes-so-a-missed-watch-event-cannot-hang-it.md) | bug | done |
 | [UPK-412 — Cmd K: the list scrolls only when the selection moves, so a wheel scroll stays put](upkeep/issues/412-cmd-k-list-scrolls-only-when-the-selection-moves.md) | bug | done |
+| [UPK-413 — Cmd K: the highlight stays on its row, order holds while open, IME-safe Enter, focus returns, Backspace leaves a sub-menu](upkeep/issues/413-cmd-k-highlight-holds-its-row-ime-enter-focus-backspace.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

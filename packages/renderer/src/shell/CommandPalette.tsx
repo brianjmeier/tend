@@ -17,6 +17,36 @@ const shortcutHint = (event: ShortcutEvent): string | null => {
   return `⌘${event.shiftKey ? "⇧" : ""}${key}`
 }
 
+type Section<Entry> = { readonly label: string; readonly rows: readonly Entry[] }
+
+const inHeldOrder = <Item,>(held: readonly string[], items: readonly Item[], key: (item: Item) => string): Item[] => {
+  const byKey = new Map(items.map((item) => [key(item), item]))
+  const kept = held.flatMap((at) => {
+    const item = byKey.get(at)
+    return item === undefined ? [] : [item]
+  })
+  const known = new Set(held)
+  return [...kept, ...items.filter((item) => !known.has(key(item)))]
+}
+
+const useOrderWhileOpen = <Entry extends { readonly id: string }>(sections: readonly Section<Entry>[], query: string): readonly Section<Entry>[] => {
+  const held = useRef<{ readonly query: string; readonly labels: readonly string[]; readonly rows: ReadonlyMap<string, readonly string[]> } | null>(null)
+  const last = held.current
+  const ordered =
+    last === null || last.query !== query
+      ? sections
+      : inHeldOrder(last.labels, sections, (section) => section.label).map((section) => ({
+          label: section.label,
+          rows: inHeldOrder(last.rows.get(section.label) ?? [], section.rows, (row) => row.id),
+        }))
+  held.current = {
+    query,
+    labels: ordered.map((section) => section.label),
+    rows: new Map(ordered.map((section) => [section.label, section.rows.map((row) => row.id)])),
+  }
+  return ordered
+}
+
 export function CommandPalette<Entry extends PaletteItem>({
   title,
   placeholder,
@@ -25,22 +55,31 @@ export function CommandPalette<Entry extends PaletteItem>({
   onQuery,
   onRun,
   onClose,
+  onBack,
 }: {
   readonly title?: string
   readonly placeholder?: string
   readonly query: string
-  readonly sections: readonly { readonly label: string; readonly rows: readonly Entry[] }[]
+  readonly sections: readonly Section<Entry>[]
   readonly onQuery: (query: string) => void
   readonly onRun: (entry: Entry, beside: boolean) => void
   readonly onClose: () => void
+  readonly onBack: (() => void) | null
 }) {
-  const [cursor, setCursor] = useState(0)
+  const [cursor, setCursor] = useState<string | null>(null)
   const activationFrame = useRef<number | null>(null)
+  const ran = useRef(false)
   const phone = useScreen().kind === "phone"
-  const flat = useMemo(() => sections.flatMap((section) => section.rows), [sections])
+  const ordered = useOrderWhileOpen(sections, query)
+  const flat = useMemo(() => ordered.flatMap((section) => section.rows), [ordered])
   const flatRef = useRef(flat)
   flatRef.current = flat
-  const selected = flat.length === 0 ? -1 : Math.min(cursor, flat.length - 1)
+  const found = cursor === null ? -1 : flat.findIndex((entry) => entry.id === cursor)
+  const selected = flat.length === 0 ? -1 : Math.max(found, 0)
+  const run = (entry: Entry, beside: boolean) => {
+    ran.current = true
+    onRun(entry, beside)
+  }
   const pointerArmed = useRef(false)
   const onKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
     pointerArmed.current = false
@@ -59,14 +98,19 @@ export function CommandPalette<Entry extends PaletteItem>({
       event.preventDefault()
       if (flat.length === 0) return
       const delta = event.key === "ArrowDown" ? 1 : -1
-      setCursor((selected + delta + flat.length) % flat.length)
+      setCursor(flat[(selected + delta + flat.length) % flat.length]?.id ?? null)
       return
     }
     if (event.key === "Enter") {
+      if (event.nativeEvent.isComposing || event.keyCode === 229) return
       event.preventDefault()
       const entry = flat[selected]
-      if (entry !== undefined && entry.disabled !== true) onRun(entry, event.metaKey || event.ctrlKey)
+      if (entry !== undefined && entry.disabled !== true) run(entry, event.metaKey || event.ctrlKey)
       return
+    }
+    if (event.key === "Backspace" && query === "" && onBack !== null) {
+      event.preventDefault()
+      onBack()
     }
   }
   useLayoutEffect(() => {
@@ -84,7 +128,7 @@ export function CommandPalette<Entry extends PaletteItem>({
       const row = document.getElementById(`palette-${entry.id}`)
       if (row === null) return
       pointerArmed.current = false
-      setCursor(index)
+      setCursor(entry.id)
       row.scrollIntoView?.({ block: "nearest" })
       activationFrame.current = window.requestAnimationFrame(() => {
         activationFrame.current = window.requestAnimationFrame(() => {
@@ -107,36 +151,32 @@ export function CommandPalette<Entry extends PaletteItem>({
     if (selectedId === undefined) return
     document.getElementById(`palette-${selectedId}`)?.scrollIntoView?.({ block: "nearest" })
   }, [selectedId, query])
-  let at = -1
-  const rendered = sections.map((section) => ({
+  const rendered = ordered.map((section) => ({
     label: section.label,
-    rows: section.rows.map((entry) => {
-      at += 1
-      const index = at
-      return {
-        id: `palette-${entry.id}`,
-        icon: entry.icon,
-        label: entry.label,
-        ...(entry.sub === undefined ? {} : { sub: entry.sub }),
-        ...(entry.kbd === undefined ? {} : { kbd: entry.kbd }),
-        ...(entry.state === undefined ? {} : { state: entry.state }),
-        ...(entry.disabled === true ? { disabled: true } : {}),
-        checked: entry.checked,
-        selected: index === selected,
-        onSelect: () => onRun(entry, false),
-        onHover: () => {
-          if (pointerArmed.current) setCursor(index)
-        },
-      }
-    }),
+    rows: section.rows.map((entry) => ({
+      id: `palette-${entry.id}`,
+      icon: entry.icon,
+      label: entry.label,
+      ...(entry.sub === undefined ? {} : { sub: entry.sub }),
+      ...(entry.kbd === undefined ? {} : { kbd: entry.kbd }),
+      ...(entry.state === undefined ? {} : { state: entry.state }),
+      ...(entry.disabled === true ? { disabled: true } : {}),
+      checked: entry.checked,
+      selected: entry.id === flat[selected]?.id,
+      onSelect: () => run(entry, false),
+      onHover: () => {
+        if (pointerArmed.current) setCursor(entry.id)
+      },
+    })),
   }))
   const armPointer = () => {
     pointerArmed.current = true
   }
   const changeQuery = (next: string) => {
-    setCursor(0)
+    setCursor(null)
     onQuery(next)
   }
+  const returnsFocus = () => !ran.current
   const active = flat[selected]
   const preview = active?.preview === undefined ? undefined : (
     <section aria-label="Result preview" className="max-h-[25vh] flex-none overflow-y-auto border-t border-line bg-paper px-4 py-3">
@@ -166,6 +206,7 @@ export function CommandPalette<Entry extends PaletteItem>({
           sections={rendered}
           preview={preview}
           onCancel={onClose}
+          returnsFocus={returnsFocus}
         />
       </div>
     )
@@ -190,6 +231,7 @@ export function CommandPalette<Entry extends PaletteItem>({
           onKeyDown={onKeyDown}
           sections={rendered}
           preview={preview}
+          returnsFocus={returnsFocus}
           foot={
             <>
               <span className="inline-flex items-center gap-1">
@@ -201,6 +243,11 @@ export function CommandPalette<Entry extends PaletteItem>({
               {title === undefined ? <span className="inline-flex items-center gap-1">
                 <Kbd>⌘↵</Kbd> open beside
               </span> : null}
+              {onBack === null ? null : (
+                <span className="inline-flex items-center gap-1">
+                  <Kbd>⌫</Kbd> back
+                </span>
+              )}
               <span className="flex-1" />
               <span>{title ?? "Search across stations"}</span>
             </>

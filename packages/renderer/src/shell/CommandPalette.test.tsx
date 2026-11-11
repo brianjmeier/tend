@@ -99,6 +99,7 @@ function PaletteHarness({ ran, shown = sections }: { readonly ran: string[]; rea
         setOpen(false)
       }}
       onClose={() => setOpen(false)}
+      onBack={null}
     />
   ) : null
 }
@@ -168,7 +169,7 @@ describe("the list scrolls only when the selection moves (R-556)", () => {
     return scrolled
   }
   const palette = (shown: readonly PaletteSectionModel[], query = "") => (
-    <CommandPalette query={query} sections={shown} onQuery={() => {}} onRun={() => {}} onClose={() => {}} />
+    <CommandPalette query={query} sections={shown} onQuery={() => {}} onRun={() => {}} onClose={() => {}} onBack={null} />
   )
 
   test("rows rebuilt with the same selection leave a wheel-scrolled list where it was", () => {
@@ -198,5 +199,141 @@ describe("the list scrolls only when the selection moves (R-556)", () => {
     fireEvent.input(view.getByRole("combobox", { name: "Jump to" }), { target: { value: "s" } })
     view.rerender(palette(rebuilt(), "s"))
     expect([...new Set(scrolled)]).toEqual(["palette-split-right"])
+  })
+})
+
+describe("the highlight stays on its row and the order holds while open (R-558)", () => {
+  const shown = (...ids: readonly string[]): readonly PaletteSectionModel[] => [{ label: "Sessions", rows: ids.map((id) => entry(id, id.toUpperCase())) }]
+  const order = () => [...document.querySelectorAll('[role="option"]')].map((row) => row.id.replace("palette-", ""))
+  const palette = (sectionsShown: readonly PaletteSectionModel[], ran: string[], query = "") => (
+    <CommandPalette query={query} sections={sectionsShown} onQuery={() => {}} onRun={(chosen) => ran.push(chosen.id)} onClose={() => {}} onBack={null} />
+  )
+
+  test("a world update that moves the highlighted row leaves Enter on that row", () => {
+    const ran: string[] = []
+    const view = render(palette(shown("a", "b", "c"), ran))
+    const input = view.getByRole("combobox", { name: "Jump to" })
+    fireEvent.keyDown(input, { key: "ArrowDown" })
+    view.rerender(palette(shown("b", "c", "a"), ran))
+    fireEvent.keyDown(input, { key: "Enter" })
+    expect(ran).toEqual(["b"])
+  })
+
+  test("rows keep their opening order until the query changes, new rows join their section's end and gone rows drop out", () => {
+    const ran: string[] = []
+    const view = render(palette(shown("a", "b", "c"), ran))
+    view.rerender(palette(shown("d", "c", "a", "b"), ran))
+    expect(order()).toEqual(["a", "b", "c", "d"])
+    view.rerender(palette(shown("c", "a", "d"), ran))
+    expect(order()).toEqual(["a", "c", "d"])
+    view.rerender(palette(shown("d", "c", "a"), ran, "x"))
+    expect(order()).toEqual(["d", "c", "a"])
+  })
+
+  test("the highlight falls back to the first row only when its row is gone", () => {
+    const ran: string[] = []
+    const view = render(palette(shown("a", "b", "c"), ran))
+    const input = view.getByRole("combobox", { name: "Jump to" })
+    fireEvent.keyDown(input, { key: "ArrowDown" })
+    view.rerender(palette(shown("a", "c"), ran))
+    fireEvent.keyDown(input, { key: "Enter" })
+    expect(ran).toEqual(["a"])
+  })
+})
+
+test("Enter while an input method is composing runs nothing (R-558)", () => {
+  const ran: string[] = []
+  const view = render(<PaletteHarness ran={ran} />)
+  const input = view.getByRole("combobox", { name: "Jump to" })
+  fireEvent.keyDown(input, { key: "Enter", isComposing: true })
+  fireEvent.keyDown(input, { key: "Enter", keyCode: 229 })
+  expect(ran).toEqual([])
+})
+
+describe("closing returns focus to where it was (R-558)", () => {
+  function Opener({ ran }: { readonly ran: string[] }) {
+    const [open, setOpen] = useState(false)
+    const [desk, setDesk] = useState(false)
+    return (
+      <>
+        <input aria-label="Draft" />
+        <button type="button" onClick={() => setOpen(true)}>Open</button>
+        {desk ? <input aria-label="Desk" /> : null}
+        {open ? (
+          <CommandPalette
+            query=""
+            sections={sections}
+            onQuery={() => {}}
+            onRun={(chosen) => {
+              ran.push(chosen.id)
+              setOpen(false)
+              setDesk(true)
+            }}
+            onClose={() => setOpen(false)}
+            onBack={null}
+          />
+        ) : null}
+      </>
+    )
+  }
+
+  test("Esc gives focus back to the field that had it", async () => {
+    const view = render(<Opener ran={[]} />)
+    const draft = view.getByRole("textbox", { name: "Draft" })
+    draft.focus()
+    fireEvent.click(view.getByRole("button", { name: "Open" }))
+    draft.focus()
+    view.getByRole("combobox", { name: "Jump to" }).focus()
+    fireEvent.keyDown(view.getByRole("combobox", { name: "Jump to" }), { key: "Escape" })
+    await waitFor(() => expect(document.activeElement).toBe(draft))
+  })
+
+  test("a command that opens a desk does not pull focus back to the field", async () => {
+    const ran: string[] = []
+    const view = render(<Opener ran={ran} />)
+    const draft = view.getByRole("textbox", { name: "Draft" })
+    draft.focus()
+    fireEvent.click(view.getByRole("button", { name: "Open" }))
+    draft.focus()
+    view.getByRole("combobox", { name: "Jump to" }).focus()
+    fireEvent.keyDown(view.getByRole("combobox", { name: "Jump to" }), { key: "Enter" })
+    await waitFor(() => expect(view.queryByRole("textbox", { name: "Desk" }) === null).toBe(false))
+    expect(ran).toEqual(["split-right"])
+    expect(document.activeElement === draft).toBe(false)
+  })
+})
+
+describe("Backspace leaves a sub-menu (R-558)", () => {
+  function SubMenu() {
+    const [query, setQuery] = useState("")
+    const [page, setPage] = useState(true)
+    return (
+      <CommandPalette
+        {...(page ? { title: "Station" } : {})}
+        query={query}
+        sections={page ? [{ label: "Station", rows: [entry("page-one", "Page one")] }] : sections}
+        onQuery={setQuery}
+        onRun={() => {}}
+        onClose={() => {}}
+        onBack={page ? () => setPage(false) : null}
+      />
+    )
+  }
+
+  test("the footer says ⌫ back, and Backspace on an empty query shows the main list", () => {
+    const view = render(<SubMenu />)
+    expect(document.body.textContent).toContain("⌫ back")
+    fireEvent.keyDown(view.getByRole("combobox"), { key: "Backspace" })
+    expect(document.body.textContent).not.toContain("⌫ back")
+    expect(document.getElementById("palette-page-one")).toBeNull()
+    expect(document.getElementById("palette-split-right")).not.toBeNull()
+  })
+
+  test("Backspace with text in the field only deletes", () => {
+    const view = render(<SubMenu />)
+    const input = view.getByRole("combobox")
+    fireEvent.input(input, { target: { value: "p" } })
+    fireEvent.keyDown(input, { key: "Backspace" })
+    expect(document.getElementById("palette-page-one")).not.toBeNull()
   })
 })

@@ -642,6 +642,7 @@ export function Palette({
   width = 520,
   size = "sheet",
   onCancel,
+  returnsFocus,
   className,
 }: {
   readonly title?: string
@@ -655,13 +656,14 @@ export function Palette({
   readonly width?: number
   readonly size?: "sheet" | "shell" | "phone"
   readonly onCancel?: () => void
+  readonly returnsFocus?: () => boolean
   readonly className?: string
 }) {
   const filled = sections.filter((section) => section.rows.length > 0)
   const shell = size === "shell"
   const listId = useId()
   const root = useRef<HTMLDivElement | null>(null)
-  const trap = useOverlayFocus(root, { into: "input", enabled: size !== "sheet" })
+  const trap = useOverlayFocus(root, { into: "input", enabled: size !== "sheet", ...(returnsFocus === undefined ? {} : { returnsFocus }) })
   const activeId = filled.flatMap((section) => section.rows).find((row) => row.selected)?.id
   if (size === "phone") {
     return (

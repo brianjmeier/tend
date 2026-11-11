@@ -2281,6 +2281,7 @@ export function Shell({
             }
           }}
           onClose={() => setPalette(null)}
+          onBack={palette.page === undefined ? null : () => setPalette({ query: "", ...(palette.session === undefined ? {} : { session: palette.session }) })}
         />
       )}
       {confirm === null ? null : (
