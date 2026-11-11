@@ -11,6 +11,7 @@ import type { SettingsSchema } from "./settings"
 import { admitStation } from "./station-admission"
 import type { RouteCredentialKind } from "./program-accounts"
 import type { Shape } from "../../gardens/src/template"
+import type { StarterBoardName } from "../../gardens/src/starter-boards"
 
 export type StationConfig<Region = unknown, Card = unknown> = {
   /** Identity is declared, not located (§11): letters, digits, hyphens or
@@ -106,6 +107,12 @@ export type StationConfig<Region = unknown, Card = unknown> = {
    *  the fixed list, and the parameters a region gives it. The station
    *  feeds them through its draws. Absent = it registers none. */
   sources?: Readonly<Record<string, StationBoardSource>>
+  /** The board a Tendy in this role starts with: one Tend ships, from
+   *  `STARTER_BOARD_NAMES`. */
+  starterBoard: StarterBoardName
+  /** The roles (station ids) a Tendy in this role may start Tendies in.
+   *  Empty when a Tendy in it stands alone. */
+  childRoles: readonly string[]
 }
 
 export type StationBoardSource = { readonly shape: Shape; readonly params: readonly string[] }

@@ -12,7 +12,7 @@ const carrierSource = (setup: string) => `import {defineStation,ssh} from "tend"
 import {lstat,readdir,readFile} from "node:fs/promises"; import {join} from "node:path"; import {createHash} from "node:crypto";
 ${terminal}
 const manifestOf=async directory=>{const files=[];const walk=async prefix=>{for(const entry of await readdir(join(directory,prefix),{withFileTypes:true})){const path=prefix?prefix+"/"+entry.name:entry.name;if(entry.isDirectory())await walk(path);else if(entry.isFile()){const bytes=await readFile(join(directory,path));files.push({path,byteLength:bytes.byteLength,sha256:createHash("sha256").update(bytes).digest("hex"),executable:((await lstat(join(directory,path))).mode&0o111)!==0})}}};await walk("");return {version:1,files}};
-export default defineStation({id:"carrier",title:"Carrier",machine:ssh({host:"dev-brian",terminal}),carries:[{from:${JSON.stringify(setup)},slot:"setup",requestsTo:"workers"}],
+export default defineStation({ starterBoard: "blank", childRoles: [], id:"carrier",title:"Carrier",machine:ssh({host:"dev-brian",terminal}),carries:[{from:${JSON.stringify(setup)},slot:"setup",requestsTo:"workers"}],
 actions:{carryBack:{description:"Propose the slot's pi/agent subtree back to the owner",input:{requestId:{type:"string"},directory:{type:"string"},expectedSourceDigest:{type:"string"}},async run(tend,input){
 return tend.stations.load({requestId:input.requestId,source:{machine:${JSON.stringify(peer)},directory:input.directory,expectedManifest:await manifestOf(input.directory)},destinationName:"carrier",
 operation:{kind:"replace",expectedStationId:"carrier",expectedSourceDigest:input.expectedSourceDigest,carried:{slot:"setup",path:"pi/agent"}},change:{subject:"Keep the lessons the devbox learned",body:"Acceptance: a machine-side edit travels back."}})
@@ -79,7 +79,7 @@ test("a machine-side edit to a carried file travels back through stations.load i
   await writeFile(join(setup, "pi", "agent", "lessons.md"), "lessons from the Mac")
   await writeFile(join(setup, "pi", "agent", "AGENTS.md"), "agents")
   await writeFile(join(ownerStations, "carrier", "tend.station.ts"), carrierSource(setup))
-  await writeFile(join(ownerStations, "workers", "tend.station.ts"), `import {defineStation,local} from "tend"; ${terminal} export default defineStation({id:"workers",title:"Workers",machine:local({terminal})})`)
+  await writeFile(join(ownerStations, "workers", "tend.station.ts"), `import {defineStation,local} from "tend"; ${terminal} export default defineStation({ starterBoard: "blank", childRoles: [], id:"workers",title:"Workers",machine:local({terminal})})`)
   await writeFile(script, ownerDaemonSource({ state: ownerState, stations: ownerStations, socket: ownerSocket, remoteSocket, setup }))
   const manifest = join(root, "artifact-manifest"); await writeFile(manifest, `runtime ${"a".repeat(64)}\ndaemon ${"b".repeat(64)}\n`, { mode: 0o600 })
   const children: { child: ReturnType<typeof Bun.spawn>; errors: Promise<string> }[] = []

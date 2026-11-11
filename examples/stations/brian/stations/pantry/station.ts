@@ -100,6 +100,8 @@ export const createPantryStation = (settings: PantrySettings, io: PantryIo, work
 		id: "pantry",
 		title: "Pantry",
 		icon: "package",
+		starterBoard: "blank",
+		childRoles: [],
 		settings: PANTRY_SETTINGS,
 		machine: settings.machine === "local" ? local({ terminal: zellij() }) : ssh({ host: settings.machine, terminal: zellij() }),
 		carries: pantryCarriesOf(settings),

@@ -1,6 +1,6 @@
 import { defineStation, local } from "tend"
 
-export default defineStation({
+export default defineStation({ starterBoard: "blank", childRoles: [],
   id: "human-request-destination", title: "Moved requester destination",
   sessionCapabilities: { forSession: () => [{
     resources: ["@action"],

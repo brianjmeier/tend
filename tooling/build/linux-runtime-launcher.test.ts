@@ -178,7 +178,7 @@ test("an external daemon bundle can relaunch its station discovery worker", asyn
     await writeFile(
       join(stationDirectory, "tend.station.ts"),
       `import { defineStation, local } from "tend"
-export default defineStation({ id: "sample", title: "Sample", machine: local({ terminal: "zellij" }) })`,
+export default defineStation({ starterBoard: "blank", childRoles: [], id: "sample", title: "Sample", machine: local({ terminal: "zellij" }) })`,
     )
     await writeFile(
       join(stationDirectory, "tend.view.tsx"),

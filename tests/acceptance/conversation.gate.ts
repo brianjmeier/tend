@@ -97,7 +97,7 @@ const installBareStation = async (world: World, id: string, sections = "", decla
     join(directory, "tend.station.ts"),
     `import { defineStation, local } from "tend"
 ${declared.imports}${terminalImport}
-export default defineStation({
+export default defineStation({ starterBoard: "blank", childRoles: [],
   id: ${JSON.stringify(id)},
   title: ${JSON.stringify(id)},
   machine: local({ terminal: ${terminal}, agent: ${typeof declared.agent === "string" ? declared.agent : declared.agent(world)} }),${sections}

@@ -136,7 +136,7 @@ export const verifyLivePiScope = async (pi: string, cli: string, io: LivePiIo) =
       await writeFile(join(directory, "tend.station.ts"), `
 import { defineStation, local, type Terminal } from 'tend'
 const terminal: Terminal = { id: 'fixture', spawn: () => ({result: Promise.resolve('fixture-terminal'), retire: async () => {}}), alive: async () => true, kill: async () => {}, attach: () => ({argv: ['fixture']}) }
-export default defineStation({id: '${id}', title: '${id}', machine: local({terminal}), sessionCapabilities: {forSession: () => [{resources: ['@action'], operations: ['actions.${id}.${id}']}]}, actions: {${id}: {description: 'Fixture ${id} action.', input: {}, async run() {return {source: '${id}'}}}}})
+export default defineStation({ starterBoard: "blank", childRoles: [], id: '${id}', title: '${id}', machine: local({terminal}), sessionCapabilities: {forSession: () => [{resources: ['@action'], operations: ['actions.${id}.${id}']}]}, actions: {${id}: {description: 'Fixture ${id} action.', input: {}, async run() {return {source: '${id}'}}}}})
 `)
     }
     await world.host.tick()

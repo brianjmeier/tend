@@ -130,7 +130,7 @@ export const lifecycleStation = (ports: {
     const children = entries.filter((entry) => !entry.archived && entry.supervisor === root.sessionId && entry !== root)
     return children.flatMap((child) => [...descendants(entries, child), child])
   }
-  return defineStation({
+  return defineStation({ starterBoard: "garden", childRoles: ["workers"],
     id: "workers", title: "Lifecycle workers", machine: local({ terminal: ports.terminal, agent: ports.program }),
     sessionCapabilities: { async forSession(session, ctx) {
       const { entries } = await ports.store.read()

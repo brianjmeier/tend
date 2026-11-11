@@ -11,7 +11,7 @@ const fakeTerminal = (): Terminal => ({
 })
 
 const station = (sources: unknown) =>
-  defineStation({ id: "pulls", title: "Pulls", machine: local({ terminal: fakeTerminal() }), sources: sources as never })
+  defineStation({ starterBoard: "blank", childRoles: [], id: "pulls", title: "Pulls", machine: local({ terminal: fakeTerminal() }), sources: sources as never })
 
 describe("a station registering board sources", () => {
   test("is heard: a source names a shape from the fixed list and the parameters it takes", () => {

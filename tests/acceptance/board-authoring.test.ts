@@ -23,7 +23,7 @@ async function read(tend, station) {
   if (!('boards' in answer) || !answer.boards[boardId]) throw new Error('Missing drawing')
   return answer.boards[boardId]
 }
-export default defineStation({ id: 'drawing', title: 'Drawing', machine: local({terminal}), actions: {
+export default defineStation({ starterBoard: "blank", childRoles: [], id: 'drawing', title: 'Drawing', machine: local({terminal}), actions: {
   ...boardActions,
   place: {
     description: 'Place one box beside an existing box.',

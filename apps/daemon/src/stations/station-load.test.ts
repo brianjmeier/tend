@@ -121,7 +121,7 @@ const change = { subject: "Rewrite the controller", body: "Why: the test replace
 const live = { assertLive() {} }
 const controller = (id = "loaded", version = "loaded", agentGrants = false) => `import {defineStation,local} from "tend";
 const terminal={id:"fake",spawn:()=>({result:Promise.resolve("one"),retire:async()=>{}}),alive:async()=>true,kill:async()=>{},attach:()=>({argv:["fake"]})};
-export default defineStation({id:${JSON.stringify(id)},title:"Loaded",machine:local({terminal}),${agentGrants ? `sessionCapabilities:{forSession(){return [{resources:["@action"],operations:["actions.${id}.version"]}]}},` : ""}actions:{version:{description:"Version",input:{},async run(){return ${JSON.stringify(version)}}}}})`
+export default defineStation({ starterBoard: "blank", childRoles: [], id:${JSON.stringify(id)},title:"Loaded",machine:local({terminal}),${agentGrants ? `sessionCapabilities:{forSession(){return [{resources:["@action"],operations:["actions.${id}.version"]}]}},` : ""}actions:{version:{description:"Version",input:{},async run(){return ${JSON.stringify(version)}}}}})`
 const world = async () => {
   const root = await realpath(await temporary.create("tend-public-load-")); roots.push(root)
   const stateDirectory = join(root, "state"), stationsRoot = join(root, "stations"), source = join(root, "authoring")
@@ -301,7 +301,7 @@ test.each(["old identity", "old digest", "controller", "view"] as const)("statio
   const identity = await lstat(canonical)
   if (failure === "old identity") input.operation.expectedStationId = "unrelated"
   if (failure === "old digest") input.operation.expectedSourceDigest = "a".repeat(64)
-  if (failure === "controller") await writeFile(join(setup.source, "tend.station.ts"), "export default defineStation({")
+  if (failure === "controller") await writeFile(join(setup.source, "tend.station.ts"), "export default defineStation({ starterBoard: \"blank\", childRoles: [], ")
   if (failure === "view") await writeFile(join(setup.source, "tend.view.tsx"), "export default function View(){return <div>}")
   const refused = await owner.loads.load(user, input).then(() => undefined, error => error)
   expect(refused).toBeInstanceOf(Error)

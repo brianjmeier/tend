@@ -28,7 +28,7 @@ const createContext = async (root: string, name: string, label: string) => {
   await writeFile(
     join(directory, "tend.station.ts"),
     `import { defineStation, local } from "tend"
-export default defineStation({ id: ${JSON.stringify(name)}, title: ${JSON.stringify(label)}, machine: local({ terminal: "zellij" }) })`,
+export default defineStation({ starterBoard: "blank", childRoles: [], id: ${JSON.stringify(name)}, title: ${JSON.stringify(label)}, machine: local({ terminal: "zellij" }) })`,
   )
   await writeFile(
     join(directory, "tend.view.tsx"),
@@ -89,7 +89,7 @@ test("a worker says its refusal on stderr as well as in the response", async () 
   try {
     const directory = join(root, "broken")
     await mkdir(directory)
-    await writeFile(join(directory, "tend.station.ts"), "export default defineStation({ this is not a module")
+    await writeFile(join(directory, "tend.station.ts"), "export default defineStation({ starterBoard: \"blank\", childRoles: [], this is not a module")
     const requestPath = join(root, "request.json")
     const responsePath = join(root, "response.json")
     await writeFile(requestPath, JSON.stringify({ kind: "build", entryPath: join(directory, "tend.station.ts") }))

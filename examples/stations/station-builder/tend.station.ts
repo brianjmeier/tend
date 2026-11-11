@@ -49,7 +49,7 @@ export function createStationBuilder(config: StationBuilderConfiguration) {
     }
     return builder
   }
-  return defineStation<BuilderDraw>({
+  return defineStation<BuilderDraw>({ starterBoard: "blank", childRoles: [],
     id: "station-builder",
     title: "Station builder",
     icon: "wrench",

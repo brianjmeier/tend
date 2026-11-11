@@ -25,14 +25,14 @@ import { pi } from "tend/agents"
 import { tmux } from "tend/terminals"
 const { modelDiscovery, ...base } = pi({ executable: ${JSON.stringify(executable)} })
 const agent = (id, label) => ({ ...base, id, label, modelCatalog: async () => ({ rows: [{ value: "fake/fake-pi", provider: "fake", id: "fake-pi", name: "Fixture model" }], updatedAt: new Date().toISOString(), stale: false, selectable: true }) })
-export default defineStation({ id: "latency", title: "Latency lab", machine: local({ terminal: tmux(), agent: agent("fixture-a", "Fixture A"), agents: [agent("fixture-b", "Fixture B")] }),
+export default defineStation({ starterBoard: "blank", childRoles: [], id: "latency", title: "Latency lab", machine: local({ terminal: tmux(), agent: agent("fixture-a", "Fixture A"), agents: [agent("fixture-b", "Fixture B")] }),
   actions: { start: { description: "Start an isolated latency fixture", access: "user", input: { name: "string", prompt: "string" },
     async run(tend, input) { return tend.sessions.spawn({ displayName: input.name, conversation: { keepAlive: false, prompt: input.prompt } }) } },
     ask: { description: "Prepare a durable request fixture", access: "user", input: { id: "string" }, async run(tend, input) { return tend.requests.open({ id: input.id, to: "receiver", kind: "latency", input: { goal: "Measure request refusal feedback" } }) } } }
 })`)
   for (const [id, title] of [["notes", "Notes lab"], ["receiver", "Request receiver"]]) {
     await mkdir(join(world.stationsRoot, id))
-    await writeFile(join(world.stationsRoot, id, "tend.station.ts"), `import { defineStation, local } from "tend"; import { tmux } from "tend/terminals"; export default defineStation({ id: ${JSON.stringify(id)}, title: ${JSON.stringify(title)}, machine: local({ terminal: tmux() }) })`)
+    await writeFile(join(world.stationsRoot, id, "tend.station.ts"), `import { defineStation, local } from "tend"; import { tmux } from "tend/terminals"; export default defineStation({ starterBoard: "blank", childRoles: [], id: ${JSON.stringify(id)}, title: ${JSON.stringify(title)}, machine: local({ terminal: tmux() }) })`)
   }
   await world.host.tick()
   const health = await (await fetch("http://tend.local/v1/health", { unix: world.socketPath } as never)).json()

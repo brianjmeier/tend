@@ -17,7 +17,7 @@ const fakeTerminal = (): Terminal => ({
 })
 
 const station = (credentials: unknown) =>
-  defineStation({
+  defineStation({ starterBoard: "blank", childRoles: [],
     id: "day",
     title: "Day",
     machine: local({ terminal: fakeTerminal() }),
@@ -45,7 +45,7 @@ describe("declaring credentials on defineStation", () => {
   test("a station that declares none has none", () => {
     expect(
       credentialDeclarationsOf(
-        defineStation({ id: "plain", title: "Plain", machine: local({ terminal: fakeTerminal() }) }),
+        defineStation({ starterBoard: "blank", childRoles: [], id: "plain", title: "Plain", machine: local({ terminal: fakeTerminal() }) }),
       ),
     ).toEqual([])
   })

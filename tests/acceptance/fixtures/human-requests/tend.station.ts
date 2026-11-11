@@ -82,7 +82,7 @@ const terminal: Terminal = {
   kill: async () => {},
   attach: () => ({ argv: ["fixture"] }),
 }
-export default defineStation<Draw>({
+export default defineStation<Draw>({ starterBoard: "blank", childRoles: [],
   id: "human-requests", title: "Human request proof", machine: local({ terminal }),
   sessionCapabilities: { forSession: () => [{
     resources: ["@action"],

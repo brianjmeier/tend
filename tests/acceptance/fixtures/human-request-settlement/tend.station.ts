@@ -131,7 +131,7 @@ const settle = (record: RequestRecord, status: "answered" | "withdrawn", respons
   if (response !== undefined) record.response = response
   return resultOf(record)
 }
-export default defineStation<Draw>({
+export default defineStation<Draw>({ starterBoard: "blank", childRoles: [],
   id: "human-request-settlement", title: "Settlement proof", machine: local({ terminal: {
     id: "fixture", spawn: () => ({ result: Promise.resolve(crypto.randomUUID()), retire: async () => {} }),
     alive: async (id) => stopped === undefined || !(JSON.parse(await readFile(stopped, "utf8")) as string[]).includes(id),

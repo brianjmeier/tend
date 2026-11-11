@@ -8,7 +8,7 @@ export function filesStation(config: FilesConfiguration & { terminal: Terminal; 
   let backend: ReturnType<typeof createFilesBackend> | undefined
   const owner = () => backend ??= createFilesBackend(config)
   const reference = { sessionId: 'string', machine: 'string', root: 'string', path: 'string' } as const
-  return defineStation<FilesDraw, FilesCard>({
+  return defineStation<FilesDraw, FilesCard>({ starterBoard: "blank", childRoles: [],
     id: 'files', title: 'Files', machine: local({ terminal: config.terminal, ...(config.agent ? { agent: config.agent } : {}) }),
     loop: { every: '2s', run: (tend, ctx) => owner().draw(tend, ctx) },
     actions: {

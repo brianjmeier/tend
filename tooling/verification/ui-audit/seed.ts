@@ -47,7 +47,7 @@ export async function seedAuditStations(world: World, repo: string) {
       refresh: { description: "Restate deterministic fixture data.", access: "all", input: {}, async run(tend) { await tend.draw(draw); return {} } },
       run: { description: "Refuse a provider launch in the fixture.", access: "all", input: {}, async run() { throw new Error("Fixture boundary: no provider is connected.") } },
     `
-    await writeFile(join(directory, "tend.station.ts"), `import { defineStation, local } from "tend"\nimport initial from "./seed.json"\n${inertTerminal}\nlet draw = initial\nexport default defineStation({ id: ${JSON.stringify(name)}, title: ${JSON.stringify(name[0]!.toUpperCase() + name.slice(1))}, machine: local({ terminal }), loop: { every: "60s", async run(tend) { await tend.draw(draw) } }, actions: { ${actions} } })\n`)
+    await writeFile(join(directory, "tend.station.ts"), `import { defineStation, local } from "tend"\nimport initial from "./seed.json"\n${inertTerminal}\nlet draw = initial\nexport default defineStation({ starterBoard: "blank", childRoles: [], id: ${JSON.stringify(name)}, title: ${JSON.stringify(name[0]!.toUpperCase() + name.slice(1))}, machine: local({ terminal }), loop: { every: "60s", async run(tend) { await tend.draw(draw) } }, actions: { ${actions} } })\n`)
   }
   await world.host.tick()
 }

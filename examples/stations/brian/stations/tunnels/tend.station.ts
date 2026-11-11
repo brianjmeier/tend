@@ -53,6 +53,8 @@ export default defineStation<TunnelsDraw>({
 	id: "tunnels",
 	title: "Tunnels",
 	icon: "cable",
+	starterBoard: "blank",
+	childRoles: [],
 	machine: local({ terminal: zellij() }),
 	loop: { every: "60s", run: async (tend) => { await tend.draw(await controller.reconcile(io.commands(tend))); } },
 	actions: titled(TUNNELS_TITLES, TUNNELS_EFFECTS, {

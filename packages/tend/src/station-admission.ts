@@ -35,6 +35,7 @@ import {
 } from "./refusals"
 import { isSettingsSchema } from "./settings"
 import { SHAPES } from "../../gardens/src/template"
+import { isStarterBoardName, STARTER_BOARD_NAMES } from "../../gardens/src/starter-boards"
 import { CHECKER_HOOKS } from "./permissions"
 import { compactOnTarget } from "./handoff"
 import { decodeAgentChoice } from "../../protocol/src/decode"
@@ -65,6 +66,8 @@ const CONFIG_KEYS = Object.keys({
   models: true,
   agents: true,
   sources: true,
+  starterBoard: true,
+  childRoles: true,
 } satisfies Record<keyof StationConfig, true>)
 /** The fields `defineStation` admits on this Tend: a station reads it to
  *  know whether a field it would declare is heard. */
@@ -409,6 +412,22 @@ export const admitStation = (config: unknown): void => {
   if (config.models !== undefined) expectModels(config.models)
   if (config.agents !== undefined) expectAgentsFence(config.agents)
   if (config.sources !== undefined) expectBoardSources(config.sources)
+  expectStarterBoard(config.starterBoard)
+  expectChildRoles(config.childRoles)
+}
+
+const expectStarterBoard = (starter: unknown): void => {
+  if (!isStarterBoardName(starter)) {
+    speakably(`starterBoard is required: the board a Tendy in this role starts with, one of ${STARTER_BOARD_NAMES.join(", ")}.`)
+  }
+}
+
+const expectChildRoles = (roles: unknown): void => {
+  if (!Array.isArray(roles) || !roles.every((role) => typeof role === "string" && wellFormedName.test(role))) {
+    speakably("childRoles is required: the station ids a Tendy in this role may start Tendies in, [] when it stands alone.")
+  }
+  const repeated = roles.find((role, index) => roles.indexOf(role) !== index)
+  if (repeated !== undefined) speakably(`childRoles names "${repeated}" twice.`)
 }
 
 const BOARD_SOURCE_KEYS = ["shape", "params"]

@@ -271,7 +271,7 @@ describe("the shared component layer", () => {
       [
         `import { defineStation, local } from "tend"`,
         `import { zellij } from "tend/terminals"`,
-        `export default defineStation({`,
+        `export default defineStation({ starterBoard: "blank", childRoles: [], `,
         `  id: "demo",`,
         `  title: "Demo",`,
         `  machine: local({ terminal: zellij() }),`,

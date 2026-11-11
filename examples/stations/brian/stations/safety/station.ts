@@ -476,6 +476,8 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 		id: SAFETY_STATION,
 		title: "Safety",
 		icon: "hand",
+		starterBoard: "blank",
+		childRoles: [],
 		machine,
 		sessionCapabilities: {
 			forSession: (session) => ((session.refs ?? []).some((ref) => ref.kind === REVIEWER_REF.kind) ? [{ resources: ["@action"], operations: [...REVIEWER_ACTIONS] }] : []),

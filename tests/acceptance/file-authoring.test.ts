@@ -41,7 +41,7 @@ import { openExcerptStore } from './excerpt-store'
 const terminal = ${terminal}
 const configured = { project: ${JSON.stringify(sourceRoot)} }
 const storage = ${JSON.stringify(storage)}
-export default defineStation({ id: 'files', title: 'Files', machine: local({ terminal }), actions: {
+export default defineStation({ starterBoard: "blank", childRoles: [], id: 'files', title: 'Files', machine: local({ terminal }), actions: {
   read: {
     description: 'Read an explicitly configured file.',
     input: { root: 'string', path: 'string' },
@@ -120,7 +120,7 @@ const terminal = ${terminal}
 const config = ${JSON.stringify(config)}
 let completion
 const owner = tend => completion ??= createTypeScriptCompletion({ manage: tend.manage }, config, io)
-export default defineStation({ id: 'editing', title: 'Editing', machine: local({terminal}), actions: {
+export default defineStation({ starterBoard: "blank", childRoles: [], id: 'editing', title: 'Editing', machine: local({terminal}), actions: {
   read: { description: 'Read the saved file.', input: {path:'string'}, run(tend,input) { const roots=openRoots(config.roots); try {return readReference(roots,{root:'project',path:input.path})} finally {roots.close()} } },
   complete: { description: 'Complete this exact draft.', input: {path:'string',text:'string',version:'number',line:'number',column:'number'}, async run(tend,input) { return owner(tend).complete({reference:{root:'project',path:input.path},text:input.text,version:input.version},{line:input.line,column:input.column}) } },
   save: { description: 'Save an explicitly accepted draft.', access:'user', input: {path:'string',text:'string',version:'number',previousVersion:'number',revision:'string'}, run(tend,input) { const draft={reference:{root:'project',path:input.path},text:input.text,version:input.version};owner(tend).acceptDraft(input.previousVersion,draft);const roots=openRoots(config.roots);try{return roots.save(draft.reference,input.revision,input.text)}finally{roots.close()} } },

@@ -13,7 +13,7 @@ const terminal = {
   id: "isolated-test", spawn: () => ({ result: Promise.resolve("test"), retire: async () => {} }),
   alive: async () => true, kill: async () => {}, attach: () => ({ argv: ["true"] }),
 }
-export default defineStation({ id: ${JSON.stringify(id)}, title: ${JSON.stringify(id)}, machine: local({ terminal }),
+export default defineStation({ starterBoard: "blank", childRoles: [], id: ${JSON.stringify(id)}, title: ${JSON.stringify(id)}, machine: local({ terminal }),
   actions: { echo: { description: "Echo health", input: {}, run: async () => ({ healthy: true }) } },
 })
 `
@@ -128,7 +128,7 @@ const terminal = {
   alive: async () => true, kill: async () => {}, attach: () => ({ argv: ["true"] }),
 }
 const started = crypto.randomUUID()
-export default defineStation({ id: "leaky", title: "Leaky", machine: local({ terminal }),
+export default defineStation({ starterBoard: "blank", childRoles: [], id: "leaky", title: "Leaky", machine: local({ terminal }),
   actions: {
     leak: { description: "Arm a timer whose promise rejects with nobody listening", input: {}, run: () => {
       setTimeout(() => { Promise.reject(new Error("The leaky timer failed with nobody listening.")) }, 0)
@@ -235,7 +235,7 @@ const terminal = {
   alive: async () => true, kill: async () => {}, attach: () => ({ argv: ["true"] }),
 }
 let waiting = false
-export default defineStation({ id: "reloading", title: "Reloading", machine: local({ terminal }),
+export default defineStation({ starterBoard: "blank", childRoles: [], id: "reloading", title: "Reloading", machine: local({ terminal }),
   loop: { every: "1m", run: async (_tend, ctx) => {
     void new Promise((_, reject) => ctx.signal.addEventListener("abort", () => { reject(ctx.signal.reason) }, { once: true }))
     waiting = true
@@ -290,7 +290,7 @@ import { defineStation, local } from "tend"
 while (!existsSync(${JSON.stringify(release)})) await new Promise((resolve) => setTimeout(resolve, 20))
 const terminal = { id: "gated", spawn: () => ({ result: Promise.resolve("test"), retire: async () => {} }),
   alive: async () => true, kill: async () => {}, attach: () => ({ argv: ["true"] }) }
-export default defineStation({ id: "gated", title: "Gated", machine: local({ terminal }) })
+export default defineStation({ starterBoard: "blank", childRoles: [], id: "gated", title: "Gated", machine: local({ terminal }) })
 `)
   const daemon = launch(root)
   const logPath = daemonLogPathFor(join(root, "state"))

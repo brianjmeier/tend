@@ -6,7 +6,7 @@ export const plainLoginShell: Launch = {
   args: ["bash", "-l"],
 }
 
-export default defineStation({
+export default defineStation({ starterBoard: "blank", childRoles: [],
   id: "shells",
   title: "Shells",
   machine: local({ terminal: zellij() }),

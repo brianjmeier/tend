@@ -27,7 +27,7 @@ const terminal: Terminal = {
   kill: async () => {},
   attach: () => ({ argv: ["fake", "attach"] }),
 }
-export default defineStation({ id: "workers", title: "Workers", machine: ssh({ host: "dev-brian", terminal }) })
+export default defineStation({ starterBoard: "blank", childRoles: [], id: "workers", title: "Workers", machine: ssh({ host: "dev-brian", terminal }) })
 `
 
 const cleanups: (() => Promise<void>)[] = []

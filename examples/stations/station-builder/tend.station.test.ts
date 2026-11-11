@@ -22,7 +22,7 @@ const props: ActionProps = { machine: "local", id: "station-builder", title: "St
 const STARTER_ENTRY = `import { defineStation, local } from "tend"
 import { zellij } from "tend/terminals"
 
-export default defineStation({
+export default defineStation({ starterBoard: "blank", childRoles: [],
   id: "starter",
   title: "Starter",
   machine: local({ terminal: zellij() }),
@@ -57,7 +57,7 @@ import { zellij } from "tend/terminals"
 
 const stationId = "constant"
 
-export default defineStation({
+export default defineStation({ starterBoard: "blank", childRoles: [],
   id: stationId,
   title: "Constant",
   machine: local({ terminal: zellij() }),
@@ -220,7 +220,7 @@ describe("the Station builder station", () => {
     expect(entry).not.toContain('"Carded"')
     expect(declaredTitleOf(entry)).toBe("My Title")
     expect(declaredIdOf(entry)).toBe("my-carded")
-    const wrapped = 'const make = (t: Terminal) => defineStation<Draw, Card>({\n  id: "wrapped",\n  title: "Wrapped",\n  machine: t,\n})\nexport default make(zellij())\n'
+    const wrapped = 'const make = (t: Terminal) => defineStation<Draw, Card>({ starterBoard: "blank", childRoles: [], \n  id: "wrapped",\n  title: "Wrapped",\n  machine: t,\n})\nexport default make(zellij())\n'
     expect([declaredIdOf(wrapped), declaredTitleOf(wrapped)]).toEqual(["wrapped", "Wrapped"])
     expect(rewriteIdentity(wrapped, "wrapped", "mine", "Mine")).toBe(wrapped.replace('id: "wrapped"', 'id: "mine"').replace('title: "Wrapped"', 'title: "Mine"'))
     expect([declaredIdOf('export default { id: "plain", title: "Plain" }'), declaredTitleOf('export default { id: "plain", title: "Plain" }')]).toEqual(["plain", "Plain"])

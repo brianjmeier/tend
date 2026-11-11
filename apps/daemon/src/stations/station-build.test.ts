@@ -56,7 +56,7 @@ const terminal: Terminal = {
   attach: () => ({ argv: ["fake"] }),
 }
 
-export default defineStation({
+export default defineStation({ starterBoard: "blank", childRoles: [],
   id: "sample",
   title: "Sample",
   machine: local({ terminal }),
@@ -75,7 +75,7 @@ describe("buildStationBundle", () => {
   test("the bundle shares the daemon's own SDK — a defineStation refusal is the daemon's", async () => {
     const options = await writeStation(`
       import { defineStation, local } from "tend"
-      export default defineStation({ id: "bad id with spaces", title: "X" } as never)
+      export default defineStation({ starterBoard: "blank", childRoles: [], id: "bad id with spaces", title: "X" } as never)
     `)
     await expect(buildStationBundle({ timers: testClock({ startsAt: 0 }).timers, ...options, runtime })).rejects.toThrow(/top level failed.*machine|top level failed.*id/)
   })
@@ -138,7 +138,7 @@ describe("buildStationBundle", () => {
         id: "fake", spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }), alive: async () => true,
         kill: async () => {}, attach: () => ({ argv: ["fake"] }),
       }
-      export default defineStation({
+      export default defineStation({ starterBoard: "blank", childRoles: [],
         id: "late", title: "Late", machine: local({ terminal }),
       })
     `)
@@ -198,7 +198,7 @@ describe("buildStationBundle", () => {
         kill: async () => {},
         attach: () => ({ argv: ["fake"] }),
       }
-      export default defineStation({ id: "sample", title: "S", machine: local({ terminal }) })
+      export default defineStation({ starterBoard: "blank", childRoles: [], id: "sample", title: "S", machine: local({ terminal }) })
     `)
     await buildStationBundle({ timers: testClock({ startsAt: 0 }).timers, ...options, runtime })
     await buildStationBundle({ timers: testClock({ startsAt: 0 }).timers, ...options, runtime })
@@ -209,7 +209,7 @@ describe("buildStationBundle", () => {
     const options = await writeStation(`
       import { defineStation, local } from "tend"
       import { zellij } from "tend/terminals"
-      export default defineStation({
+      export default defineStation({ starterBoard: "blank", childRoles: [],
         id: "sample",
         title: "Sample",
         machine: local({ terminal: zellij() }),
@@ -234,7 +234,7 @@ describe("buildStationBundle", () => {
         { revision: 1, shapes: [{ id: "plan", kind: "rect", x: 0, y: 0, w: 100, h: 40 }] },
         { anchor: "plan", relation: "rightOf", gap: 20, alignment: "start", size: { w: 80, h: 40 } },
       )
-      export default defineStation({
+      export default defineStation({ starterBoard: "blank", childRoles: [],
         id: "sample",
         title: String(placed.x),
         machine: local({ terminal }),
@@ -269,7 +269,7 @@ describe("buildStationBundle", () => {
         kill: async () => {},
         attach: () => ({ argv: ["fake"] }),
       }
-      export default defineStation({
+      export default defineStation({ starterBoard: "blank", childRoles: [],
         id: "sample",
         title: \`\${NOTICES_MAX}/\${NOTICE_HEADLINE_MAX}\`,
         machine: local({ terminal }),
@@ -297,7 +297,7 @@ describe("buildStationBundle", () => {
         kill: async () => {},
         attach: () => ({ argv: ["fake"] }),
       }
-      export default defineStation({ id: "sample", title: JSON.stringify(values), machine: local({ terminal }) })
+      export default defineStation({ starterBoard: "blank", childRoles: [], id: "sample", title: JSON.stringify(values), machine: local({ terminal }) })
   `
 
   test("tend/settings carries the settings.json standing beside the entry", async () => {
@@ -353,7 +353,7 @@ describe("buildStationBundle", () => {
         kill: async () => {},
         attach: () => ({ argv: ["fake"] }),
       }
-      export default defineStation({ id: "sample", title, machine: local({ terminal }) })
+      export default defineStation({ starterBoard: "blank", childRoles: [], id: "sample", title, machine: local({ terminal }) })
       `,
     )
     const bundled = await buildStationBundle({ timers: testClock({ startsAt: 0 }).timers, runtime,

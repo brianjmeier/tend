@@ -28,7 +28,7 @@ import { defineStation, local } from 'tend'
 import { pi } from 'tend/agents'
 import guidance from './guidance'
 const terminal = {id:'fixture',spawn:()=>({result:Promise.resolve('fixture'),retire:async()=>{}}),alive:async()=>false,kill:async()=>{},attach:()=>({argv:['fixture']})}
-export default defineStation({id:'guidance',title:'Guidance',machine:local({terminal,agent:pi({guidance:{source:guidance}})})})
+export default defineStation({ starterBoard: "blank", childRoles: [], id:'guidance',title:'Guidance',machine:local({terminal,agent:pi({guidance:{source:guidance}})})})
 `)
     await world.host.tick()
     const transfer = await collectStationTransferSnapshot(station, world.runtime)

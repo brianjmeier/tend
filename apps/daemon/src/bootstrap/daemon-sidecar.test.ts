@@ -1310,7 +1310,7 @@ const terminal: Terminal = {
   kill: async () => {},
   attach: () => ({ argv: ["fake"] }),
 }
-export default defineStation({
+export default defineStation({ starterBoard: "blank", childRoles: [],
   id: "faulty",
   title: "Faulty",
   machine: local({ terminal }),
@@ -1327,7 +1327,7 @@ export default defineStation({
   )
   const brokenDirectory = join(root, "stations", "broken")
   await mkdir(brokenDirectory, { recursive: true })
-  await writeFile(join(brokenDirectory, "tend.station.ts"), "export default defineStation({ this is not a module")
+  await writeFile(join(brokenDirectory, "tend.station.ts"), "export default defineStation({ starterBoard: \"blank\", childRoles: [], this is not a module")
   const daemon = spawnLoggedDaemon(root)
   try {
     const exitCode = await daemon.child.exited

@@ -18,7 +18,7 @@ const terminal: Terminal = {
   kill: async () => {},
   attach: () => ({ argv: ["fake"] }),
 }
-export default defineStation({
+export default defineStation({ starterBoard: "blank", childRoles: [],
   id: "day",
   title: "Day",
   machine: local({ terminal }),

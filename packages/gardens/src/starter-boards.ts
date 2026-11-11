@@ -1,8 +1,12 @@
-import type { Template } from "../../../../packages/gardens/src/template"
+import type { Template } from "./template"
 
 const own = (name: string) => ({ name, params: {} })
 
-export const STARTER_BOARDS: Readonly<Record<string, Template>> = {
+export const STARTER_BOARD_NAMES = ["home", "garden", "blank"] as const
+
+export type StarterBoardName = (typeof STARTER_BOARD_NAMES)[number]
+
+export const STARTER_BOARDS: Readonly<Record<StarterBoardName, Template>> = {
   home: {
     id: "home",
     regions: [
@@ -24,4 +28,5 @@ export const STARTER_BOARDS: Readonly<Record<string, Template>> = {
   blank: { id: "blank", regions: [] },
 }
 
-export const HOME_STARTER = "home"
+export const isStarterBoardName = (name: unknown): name is StarterBoardName =>
+  (STARTER_BOARD_NAMES as readonly unknown[]).includes(name)

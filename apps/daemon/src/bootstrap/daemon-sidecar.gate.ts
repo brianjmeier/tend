@@ -56,7 +56,7 @@ const terminal: Terminal = {
   kill: async () => {},
   attach: () => ({ argv: ["fake"] }),
 }
-export default defineStation({
+export default defineStation({ starterBoard: "blank", childRoles: [],
   id: "blocked",
   title: "Blocked",
   machine: local({ terminal }),

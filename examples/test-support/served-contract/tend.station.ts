@@ -35,7 +35,7 @@ const managed: ManagedWork<number> = {
   teardown: () => {},
 }
 
-export default defineStation<Region, Card>({
+export default defineStation<Region, Card>({ starterBoard: "blank", childRoles: [],
   id: "sample",
   title: "Sample",
   machine: local({ terminal }),
