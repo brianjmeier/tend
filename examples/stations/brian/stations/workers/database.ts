@@ -1,4 +1,5 @@
 
+import { stat } from "node:fs/promises";
 import { join } from "node:path";
 import { progressOf, type StationRequest, type Tend } from "tend";
 
@@ -100,6 +101,11 @@ const readyLine = (leased: ReturnType<typeof leasedOf>, slot: string, adapter: D
 	leased.configured === null
 		? `Database ${slot} ready (${leased.mode}, ${leased.connect.needs}) at ${pointedAt(leased)}. ${NAMED_NOTE}`
 		: `Database ready (${leased.mode}, ${leased.connect.needs}): ${leased.configured.file} now points at ${pointedAt(leased)}. ${gcsRouteOf(adapter, leased.connect, leased.configured.file)}${sharedNote(leased)}`;
+const isMissing = (path: string): Promise<boolean> => stat(path).then(() => false, () => true);
+const unseedableIn = async (seed: Seed | undefined, cwd: string): Promise<string | null> =>
+	seed !== undefined && (await isMissing(join(cwd, seed.requires.path)))
+		? `Your checkout ${cwd} has no ${seed.requires.path}, so the seed (${seed.command.join(" ")}) cannot run. ${seed.requires.fix}`
+		: null;
 const seededLine = (seed: Seed | undefined): string => (seed === undefined ? "" : ` Seeded with ${seed.command.join(" ")}; do not seed it again.`);
 
 export type DatabaseAnswer =
@@ -329,6 +335,8 @@ export const createDatabases = (deps: {
 			if (moved === null) throw new Error("The Worker stood in a clone of its own is not standing there.");
 			served = moved;
 		}
+		const unseedable = await unseedableIn(seed, served.cwd);
+		if (unseedable !== null) throw new Error(note === undefined ? unseedable : `${note} ${unseedable}`);
 		const companion = lease.storage === "none" ? undefined : adapterOf(served).storage;
 		const storage = companion === undefined ? {} : { storage: { compose: join(served.cwd, companion.compose), service: companion.service, port: companion.port, ...(companion.advertise === undefined ? {} : { advertise: companion.advertise }) } };
 		const id = leaseRequestId(mode, sessionId, lease.slot);

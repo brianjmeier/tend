@@ -38,6 +38,7 @@ const setup = async (holders: DatabaseHolder[] = [], cwd?: string, wrap: (store:
 	const clock = testClock({ startsAt: 0 });
 	const kit = requestTestKit({ stations: ["workers", "pantry", "backlog"], now: () => new Date(clock.now()).toISOString() });
 	const clone = cwd ?? await scratch();
+	await mkdir(join(clone, "node_modules"), { recursive: true });
 	const state = join(await scratch(), "state");
 	await mkdir(state, { mode: 0o700 });
 	const rostered: DatabaseHolder[] = [{ sessionId: "worker-a", station: "workers", cwd: clone, repository: "monorepo" }, ...holders];
@@ -51,6 +52,7 @@ const setup = async (holders: DatabaseHolder[] = [], cwd?: string, wrap: (store:
 	let ownCheckoutAsk: string | undefined;
 	let ownCheckoutStep = async (sessionId: string): Promise<{ note: string }> => {
 		const checkout = await scratch();
+		await mkdir(join(checkout, "node_modules"));
 		ownCheckoutAt = checkout;
 		ownCheckoutNote = `You now stand in your own clone at ${checkout} (monorepo on main): ${clone} is shared with another Worker, and one .env points at one database. Run your work there.`;
 		standing = standing.map((holder) => (holder.sessionId === sessionId ? { ...holder, cwd: checkout } : holder));
@@ -194,6 +196,44 @@ const answered = async (s: Setup) => {
 };
 
 describe("seeding a fresh database", () => {
+	const leaseAsks = (s: Setup) => s.kit.standing.filter((request) => request.kind === "lease");
+
+	test("the monorepo's seed needs node_modules in the checkout and names bun install as the fix", () => {
+		expect(monorepo.seed?.requires).toEqual({ path: "node_modules", fix: "Run bun install --frozen-lockfile in your checkout, then ask again." });
+	});
+
+	test("a fresh ask from a checkout with no node_modules is refused at once with the bun install fix, and opens no Pantry lease", async () => {
+		const s = await setup();
+		await rm(join(s.clone, "node_modules"), { recursive: true });
+		s.playPantry(pantryServesFresh());
+		await expect(askFresh(s)).rejects.toThrow("Run bun install --frozen-lockfile in your checkout, then ask again.");
+		expect(leaseAsks(s)).toEqual([]);
+		expect(s.ran).toEqual([]);
+	});
+
+	test("a fresh named ask from a checkout with no node_modules is refused the same way", async () => {
+		const s = await setup();
+		await rm(join(s.clone, "node_modules"), { recursive: true });
+		await expect(s.databases.ask(s.tend, "worker-a", "worker-a name", "shared", "db", { slot: "p2", fresh: true, storage: "lease" })).rejects.toThrow("Run bun install --frozen-lockfile in your checkout, then ask again.");
+		expect(leaseAsks(s)).toEqual([]);
+	});
+
+	test("a fresh ask from a checkout with node_modules opens its Pantry lease", async () => {
+		const s = await setup();
+		const release = s.holdRuns();
+		expect(await askFresh(s)).toMatchObject({ state: "waiting" });
+		expect(leaseAsks(s).map((request) => request.input)).toMatchObject([{ fresh: true, needs: "auth" }]);
+		release();
+	});
+
+	test("an ask that is not fresh opens its Pantry lease from a checkout with no node_modules, since no seed runs", async () => {
+		const s = await setup();
+		await rm(join(s.clone, "node_modules"), { recursive: true });
+		s.playPantry(pantryServes("worker-a"));
+		expect(await s.databases.ask(s.tend, "worker-a", "worker-a name", "shared", "full")).toMatchObject({ state: "ready" });
+		expect(s.ran).toEqual([]);
+	});
+
 	test("the monorepo's seed gets ten minutes, and a seed that takes a minute ends ready", async () => {
 		expect(monorepo.seed?.timeoutMs).toBe(10 * 60_000);
 		const s = await setup();

@@ -27,7 +27,7 @@ export const monorepo: DatabaseAdapter<Key> = {
 		key: STORAGE_KEY,
 		advertise: { service: "fake-gcs-backend", command: ["-scheme", "http", "-host", "0.0.0.0", "-port", "4444", "-backend", "memory", "-external-url", "{url}", "-public-host", "{host}"] },
 	},
-	seed: { command: ["bun", "run", "db:seed"], needs: "auth", timeoutMs: 10 * 60_000 },
+	seed: { command: ["bun", "run", "db:seed"], needs: "auth", timeoutMs: 10 * 60_000, requires: { path: "node_modules", fix: "Run bun install --frozen-lockfile in your checkout, then ask again." } },
 	values: (connect) => {
 		const database: [Key, string][] = [
 			["DB_SSL", "false"],
