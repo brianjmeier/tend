@@ -216,6 +216,13 @@ export const fixedWords = (held: Case, commit: string, size: "reload" | "install
     ? `Upkeep fixed what you reported (${held.title}) in tend ${commit}; the station has reloaded, so it should work now.`
     : `Upkeep fixed what you reported (${held.title}) in tend ${commit}, and Brian has installed it, so it should work now.`
 
+export const settledAskWords = (held: Case): string => {
+  if (held.outcome.kind === "landed") return `${held.id} landed in ${held.outcome.commit}; this question no longer applies.`
+  if (held.outcome.kind === "dismissed") return `${held.id} was closed: ${held.outcome.reason}`
+  if (held.outcome.kind === "joined") return `${held.id} joined ${held.outcome.into}; this question no longer applies.`
+  return `${held.id} has its spec now; this question no longer applies.`
+}
+
 export const closedWords = (held: Case, reason: string): string =>
   `Upkeep closed what you reported (${held.title}): not a Tend problem — ${reason}.`
 

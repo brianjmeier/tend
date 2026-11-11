@@ -23,13 +23,14 @@ export const askSubmissionOf = (page: { readonly id: string; readonly html: stri
 export type AskOpening = { readonly ask: string; readonly field: string | null }
 
 /** What an open control on the questions page opens: its question's
- *  sign-in page, or the full text of the field it names. */
+ *  sign-in page, or the full text of the field it names, from inside
+ *  its question's form or block. */
 export const askOpeningOf = (page: { readonly id: string; readonly html: string }, element: string): AskOpening | null => {
   if (page.id !== ASKS_WIDGET_SHAPE) return null
-  const button = [...new window.DOMParser().parseFromString(page.html, "text/html").querySelectorAll("form button[type=button]")].find((candidate) => candidate.id === element)
-  const form = button?.closest("form")
-  if (form === null || form === undefined) return null
-  if (element === askOpenElementOf(form.id)) return { ask: form.id, field: null }
-  const field = element.slice(askTextElementOf(form.id, "").length)
-  return field !== "" && element === askTextElementOf(form.id, field) ? { ask: form.id, field } : null
+  const button = [...new window.DOMParser().parseFromString(page.html, "text/html").querySelectorAll("button[type=button]")].find((candidate) => candidate.id === element)
+  const block = button?.closest("form, .tend-callout")
+  if (block === null || block === undefined) return null
+  if (element === askOpenElementOf(block.id)) return { ask: block.id, field: null }
+  const field = element.slice(askTextElementOf(block.id, "").length)
+  return field !== "" && element === askTextElementOf(block.id, field) ? { ask: block.id, field } : null
 }

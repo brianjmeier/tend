@@ -84,6 +84,30 @@ export const ASK_PERSON_ONLY = "Only the person answers this question."
 export const ASK_NO_PAGE = "That question has no page to open."
 export const askOpenElementOf = (askId: string): string => `open-${askId}`
 export const askTextElementOf = (askId: string, field: string): string => `${askOpenElementOf(askId)}~${field}`
+const askAnchorOf = (askId: string): string => `asked-${askId.replace(/[^A-Za-z0-9_-]/g, "-")}`
+export const askBlockElementOf = (askId: string): string => askAnchorOf(askId)
+export const askQuestionElementOf = (askId: string, index: number): string => `${askAnchorOf(askId)}-q${index + 1}`
+
+export type AskCommentAim = { readonly ask: SessionAsk; readonly question: number }
+
+/** The open question a comment's picked element sits in on the questions page: its whole block when the ask has one question, or one question of it. */
+export const askCommentAimOf = (asks: readonly SessionAsk[], selector: string): AskCommentAim | null => {
+  const head = /^#([A-Za-z][\w-]*)(?=$|[\s>:.[])/.exec(selector.trim())?.[1]
+  if (head === undefined) return null
+  for (const ask of asks.filter((candidate) => candidate.answer === null && !askHoldsSecret(candidate))) {
+    if (head === askBlockElementOf(ask.id)) return ask.questions.length === 1 ? { ask, question: 0 } : null
+    const question = ask.questions.findIndex((_, index) => head === askQuestionElementOf(ask.id, index))
+    if (question >= 0) return { ask, question }
+  }
+  return null
+}
+
+/** A comment's words as an answer: the option whose label they name, or the words themselves. */
+export const askCommentValueOf = (question: AskQuestion, words: string): string => {
+  const said = words.trim().toLowerCase()
+  return question.options.find((option) => option.label.trim().toLowerCase() === said)?.label ?? words.trim()
+}
+
 export const ASK_NO_TEXT = "That question keeps no longer text there."
 export const ASK_OPEN_TEXT_WORDS = "Open the full text"
 export const ASKS_WIDGET_CHANGED = "These questions changed; Tend drew them again. Answer there."

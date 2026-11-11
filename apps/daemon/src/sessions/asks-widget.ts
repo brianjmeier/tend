@@ -1,6 +1,6 @@
 import type { BoardRecord, BoardsRecord, BoardShape } from "../../../../packages/boards/src/board-geometry"
 import { boardDrawingBounds } from "../../../../packages/boards/src/board-fit"
-import { ASK_OPEN_TEXT_WORDS, ASKS_WIDGET_ANSWERED_SHOWN, askOpenElementOf, askTextElementOf, ASKS_WIDGET_CHANGED, ASKS_WIDGET_SHAPE, ASKS_WIDGET_WIDTH, type AskAnswerer, type SessionAsk } from "../../../../packages/protocol/src/session-ask"
+import { ASK_OPEN_TEXT_WORDS, ASKS_WIDGET_ANSWERED_SHOWN, askBlockElementOf, askHoldsSecret, askOpenElementOf, askQuestionElementOf, askTextElementOf, ASKS_WIDGET_CHANGED, ASKS_WIDGET_SHAPE, ASKS_WIDGET_WIDTH, type AskAnswerer, type SessionAsk } from "../../../../packages/protocol/src/session-ask"
 import { TEND_STATION_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 import { speakably } from "../../../../packages/protocol/src/errors"
 import type { Report } from "../runtime/report"
@@ -20,7 +20,6 @@ const WIDGET_GAP = 40
 const WIDGET_HAND = "tend"
 const DRAW_TRIES = 3
 const TEND_HANDS: BoardCaller = { kind: "station", stationId: TEND_STATION_ID }
-const OWN_WORDS = "Or answer in your own words"
 const ESCAPES: Readonly<Record<string, string>> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }
 
 const escaped = (text: string): string => text.replace(/[&<>"']/g, (character) => ESCAPES[character]!)
@@ -54,34 +53,42 @@ const standingWords = (ask: SessionAsk, fit: Fit): string =>
 const reliesOnHtml = (reliesOn: readonly string[], fit: Fit): string =>
   reliesOn.length === 0 ? "" : `<p class="tend-meta">Relies on: ${reliesOn.map(fit).join(" · ")}</p>`
 
-const optionHtml = (ask: SessionAsk, index: number, at: number, fit: Fit): string => {
-  const option = ask.questions[index]!.options[at]!
-  const label = fit(option.label)
-  return `<label><input type="radio" name="q${index}" value="${label}"> ${label}${at === 0 ? ' <span class="tend-chip">recommended</span>' : ""}</label>` +
-    `<div class="tend-meta"${LINES}>${textHtml(ask, `q${index + 1}.o${at + 1}.consequence`, option.consequence, fit)}</div>`
+const consequenceHtml = (ask: SessionAsk, index: number, at: number, fit: Fit): string =>
+  `<div class="tend-meta"${LINES}>${textHtml(ask, `q${index + 1}.o${at + 1}.consequence`, ask.questions[index]!.options[at]!.consequence, fit)}</div>`
+
+const optionItemHtml = (ask: SessionAsk, index: number, at: number, fit: Fit): string =>
+  `<li>${fit(ask.questions[index]!.options[at]!.label)}${at === 0 ? ' <span class="tend-chip">recommended</span>' : ""}${consequenceHtml(ask, index, at, fit)}</li>`
+
+const optionsListHtml = (ask: SessionAsk, index: number, fit: Fit): string => {
+  const options = ask.questions[index]!.options
+  return options.length === 0 ? "" : `<ul>${options.map((_, at) => optionItemHtml(ask, index, at, fit)).join("")}</ul>`
 }
 
-const wordsFieldsHtml = (ask: SessionAsk, index: number, fit: Fit): string[] => [
-  ...ask.questions[index]!.options.map((_, at) => `<div>${optionHtml(ask, index, at, fit)}</div>`),
-  `<p><textarea name="q${index}-own" rows="3" placeholder="${OWN_WORDS}" style="field-sizing:content;width:100%"></textarea></p>`,
-]
+const questionLineHtml = (ask: SessionAsk, question: SessionAsk["questions"][number], index: number, fit: Fit): string =>
+  `<p${LINES}><strong>${index + 1}. ${textHtml(ask, `q${index + 1}.question`, question.question, fit)}</strong></p>`
 
 const secretFieldsHtml = (askId: string, index: number): string[] => [
   `<p><label>Code <input type="password" name="q${index}-own" maxlength="4000" autocomplete="off"></label></p>`,
   `<p><button type="button" id="${escaped(askOpenElementOf(askId))}" class="tend-chip">Open the sign-in page</button></p>`,
 ]
 
-const questionHtml = (ask: SessionAsk, fit: Fit) => (question: SessionAsk["questions"][number], index: number): string => [
-  `<p${LINES}><strong>${index + 1}. ${textHtml(ask, `q${index + 1}.question`, question.question, fit)}</strong></p>`,
-  ...(question.answer.kind === "secret" ? secretFieldsHtml(ask.id, index) : wordsFieldsHtml(ask, index, fit)),
-].join("")
-
-const openHtmlFitting = (ask: SessionAsk, fit: Fit): string =>
-  `<form id="${escaped(ask.id)}" class="tend-callout tend-form${ask.wait.waits ? " is-warn" : ""}">` +
+const standingHtml = (ask: SessionAsk, fit: Fit): string =>
   `<p class="tend-meta"${LINES}>${textHtml(ask, "context", ask.context, fit)} · asked ${clockOf(ask.askedAt)} · ${standingWords(ask, fit)}</p>` +
-  reliesOnHtml(ask.reliesOn ?? [], fit) +
-  ask.questions.map(questionHtml(ask, fit)).join("") +
+  reliesOnHtml(ask.reliesOn ?? [], fit)
+
+const secretHtmlFitting = (ask: SessionAsk, fit: Fit): string =>
+  `<form id="${escaped(ask.id)}" class="tend-callout tend-form${ask.wait.waits ? " is-warn" : ""}">` +
+  standingHtml(ask, fit) +
+  ask.questions.map((question, index) => [questionLineHtml(ask, question, index, fit), ...secretFieldsHtml(ask.id, index)].join("")).join("") +
   `<p><button type="submit">Answer</button></p></form>`
+
+const blockHtmlFitting = (ask: SessionAsk, fit: Fit): string =>
+  `<div id="${escaped(ask.id)}" class="tend-callout${ask.wait.waits ? " is-warn" : ""}">` +
+  `<div id="${askBlockElementOf(ask.id)}">${standingHtml(ask, fit)}</div>` +
+  ask.questions.map((question, index) => `<div id="${askQuestionElementOf(ask.id, index)}">${questionLineHtml(ask, question, index, fit)}${optionsListHtml(ask, index, fit)}</div>`).join("") +
+  `</div>`
+
+const openHtmlFitting = (ask: SessionAsk, fit: Fit): string => (askHoldsSecret(ask) ? secretHtmlFitting(ask, fit) : blockHtmlFitting(ask, fit))
 
 const openHtml = (ask: SessionAsk): string => {
   const shown = openHtmlFitting(ask, whole)

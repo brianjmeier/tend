@@ -37,6 +37,7 @@ import {
 } from "./session-boards"
 import { createSessionCode, withoutSavedCode, type SessionCode } from "./saved-code"
 import { createBoardComments, type BoardComments } from "./board-comments"
+import { createAskComments } from "./ask-comments"
 import { createBoardPresence, type BoardPresence } from "./board-presence"
 import { createPageCaptures, PAGE_CAPTURE_ANSWER_MS, PAGE_CAPTURE_GRACE_MS, PAGE_CAPTURE_LISTEN_MS, type PageCaptures } from "../boards/page-captures"
 import { mailAmongOf, peersOf, requirePeer } from "./session-peers"
@@ -889,8 +890,10 @@ export const createSessionHost = (options: {
   const drawnBoards = createSessionBoards({ writer, now: () => new Date(options.clock.now()), mintId: mintCommentId, capturePages: captures.capture })
   const asksWidget = createAsksWidget({ writer, boards: drawnBoards, mintBoardId: () => `b-${randomId().replaceAll("-", "").slice(0, 12)}`, report })
   const boards = boardsKeepingAsks(drawnBoards, asksWidget, report)
+  const askComments = createAskComments({ writer, asks, comments: () => boardComments })
   const boardComments = createBoardComments({ writer, instant: () => new Date(options.clock.now()).toISOString(),
     mintMessageId: () => `msg-${randomId().slice(0, 13)}`,
+    answers: askComments,
   })
   const presence = createBoardPresence({ scope, writer, clock: options.clock })
   let byStation = new Map<string, Terminal>()

@@ -59,7 +59,7 @@ const OFFERED: Readonly<Record<string, readonly string[]>> = {
   pi: ["openai-codex/gpt-6.1-sol", "openai-codex/gpt-6-luna", "litellm/anthropic/us/claude-opus-5-5"],
 }
 
-const fixture = (seams: { asks: boolean; buildersAtOnce?: number } = { asks: true }) => {
+const fixture = (seams: { asks: boolean; buildersAtOnce?: number; withdraws?: boolean } = { asks: true }) => {
   const state = realpathSync(mkdtempSync(join(tmpdir(), "tend-upkeep-state-")))
   garbage.push(state)
   const settings: Settings = { statePath: join(state, "upkeep.json"), fixesPath: join(state, "fixes.json"), workspaceRepo: "tend",
@@ -115,6 +115,7 @@ const fixture = (seams: { asks: boolean; buildersAtOnce?: number } = { asks: tru
   const draws: UpkeepDraw[] = []
   const mail: { id: string; body: string }[] = []
   const rested: string[] = []
+  const withdrawn: { session: string; ask: string; why: string }[] = []
   const archived: string[] = []
   let reports: Report[] = []
   let listsSince = false
@@ -192,6 +193,13 @@ const fixture = (seams: { asks: boolean; buildersAtOnce?: number } = { asks: tru
         kit.get(id).asks.push(raised)
         return raised
       } } : { ask: undefined }),
+      ...(seams.withdraws === false ? {} : { withdrawAsk: async (id: string, input: { ask: string; why: string }) => {
+        const asks = kit.get(id).asks
+        const at = asks.findIndex((ask) => ask.id === input.ask)
+        if (at < 0 || asks[at]!.answer !== null) throw new Error("That question is no longer open.")
+        withdrawn.push({ session: id, ask: input.ask, why: input.why })
+        asks[at] = { ...asks[at]!, answer: { at: new Date(now).toISOString(), by: { kind: "asker" }, values: asks[at]!.questions.map(() => input.why), delivery: { kind: "delivered", at: new Date(now).toISOString() } } }
+      } }),
       await: async ({ session }: { session: { id: string } }) => (kit.props().some((standing) => standing.id === session.id) ? { kind: "timeout" } : { kind: "session", state: "gone" }),
     },
   } as unknown as Tend<UpkeepDraw, WorkerCard>
@@ -218,7 +226,7 @@ const fixture = (seams: { asks: boolean; buildersAtOnce?: number } = { asks: tru
   const tierOf = (id: string) => lastDraw().tiers.find((tier) => tier.cases.some((drawn) => drawn.id === id))?.label
   const spec = { report: "R-1", title: "Push on an ADR question refused although Brian pressed it", problem: "p", cause: "c", change: "ch", tests: "t", size: "reload" }
   return {
-    station, reactivate: () => { station = make() }, kit, mail, rested, archived, onDisk, keeps, prepared, invoke, call,
+    station, reactivate: () => { station = make() }, kit, mail, rested, withdrawn, archived, onDisk, keeps, prepared, invoke, call,
     drain, as, loop, heard, keeper, builders, wordsTo, lastDraw, tierOf, spec,
     answer: (id: string, text: string) => {
       const asked = mail.filter((sent) => sent.id === id).at(-1)?.body ?? "nothing asked"
@@ -624,6 +632,56 @@ test("on a Tend without board asks, the keeper is told to raise the question wit
   const result = await f.invoke("ask", { report: "R-1", question: "Should a lead press Push on an ADR?", options: ADR_OPTIONS }, f.as(keeper))
   expect(JSON.stringify(result)).toContain("sessions.ask")
   expect(f.tierOf("R-1")).toBe("Needs your answer")
+})
+
+test("Brian's open question on a report closes by itself once its spec is written, and stays closed when the fix lands", async () => {
+  const f = fixture()
+  f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter")]))
+  await f.loop()
+  const keeper = f.keeper().id
+  const asked = await f.invoke("ask", { report: "R-1", question: "Should a lead press Push on an ADR?", options: ADR_OPTIONS }, f.as(keeper)) as { ask: string }
+  await f.loop()
+  expect(f.withdrawn).toEqual([])
+  await f.invoke("writeSpec", f.spec, f.as(keeper))
+  await f.invoke("landed", { commit: "abc1234def", size: "reload" }, f.as(f.builders()[0]!.id))
+  await f.loop()
+  await f.loop()
+  expect(f.withdrawn).toEqual([{ session: keeper, ask: asked.ask, why: "R-1 landed in abc1234def; this question no longer applies." }])
+})
+
+test("Brian's open question on a report closes by itself when the keeper closes the report as not a Tend problem", async () => {
+  const f = fixture()
+  f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter")]))
+  await f.loop()
+  const keeper = f.keeper().id
+  const asked = await f.invoke("ask", { report: "R-1", question: "Should a lead press Push on an ADR?", options: ADR_OPTIONS }, f.as(keeper)) as { ask: string }
+  await f.invoke("notTend", { report: "R-1", reason: "The PR merged already." }, f.as(keeper))
+  await f.loop()
+  expect(f.withdrawn).toEqual([{ session: keeper, ask: asked.ask, why: "R-1 was closed: The PR merged already." }])
+  expect(f.kit.get(keeper).asks[0]!.answer).not.toBeNull()
+})
+
+test("Brian's open question on a report closes by itself when the report joins another", async () => {
+  const f = fixture()
+  f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter")]), reportOf(15, [agentFiling("fixer-2", "brave-heron")]))
+  await f.loop()
+  const keeper = f.keeper().id
+  const asked = await f.invoke("ask", { report: "R-2", question: "Should a lead press Push on an ADR?", options: ADR_OPTIONS }, f.as(keeper)) as { ask: string }
+  await f.invoke("merge", { report: "R-2", into: "R-1" }, f.as(keeper))
+  await f.loop()
+  expect(f.withdrawn).toEqual([{ session: keeper, ask: asked.ask, why: "R-2 joined R-1; this question no longer applies." }])
+})
+
+test("on a Tend without withdrawAsk, a closed report's question stays open and the pass goes on", async () => {
+  const f = fixture({ asks: true, withdraws: false })
+  f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter")]))
+  await f.loop()
+  const keeper = f.keeper().id
+  await f.invoke("ask", { report: "R-1", question: "Should a lead press Push on an ADR?", options: ADR_OPTIONS }, f.as(keeper))
+  await f.invoke("notTend", { report: "R-1", reason: "The PR merged already." }, f.as(keeper))
+  await f.loop()
+  expect(f.kit.get(keeper).asks[0]!.answer).toBeNull()
+  expect(f.tierOf("R-1")).toBe("Not a Tend problem")
 })
 
 test("a product question needs Brian's answer on the page and on the keeper's board; the spec he settles is built", async () => {

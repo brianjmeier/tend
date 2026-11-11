@@ -16,23 +16,27 @@ const ask = (id: string, over: Partial<SessionAsk> = {}): SessionAsk => ({
 
 const textOf = (html: string): string => html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim()
 
-test("an open ask that waits reads as waiting on the person, with its options, the recommended first, and a field for their own words", () => {
+test("an open ask reads as a block to comment on, not a form: waiting on the person, its options listed with the recommended one marked", () => {
   const html = asksWidgetHtmlOf([ask("ask:1")])
-  expect(textOf(html)).toBe("Questions 1 open Choosing storage · asked 14:02 UTC · waiting on you 1. Which database? Postgres recommended Keeps joins SQLite Single file Answer")
-  expect(html).toContain('<form id="ask:1"')
+  expect(textOf(html)).toBe("Questions 1 open Choosing storage · asked 14:02 UTC · waiting on you 1. Which database? Postgres recommended Keeps joins SQLite Single file")
+  expect(html).not.toContain("<form")
+  expect(html).not.toContain("<input")
+  expect(html).not.toContain("<textarea")
+  expect(html).not.toContain("<button")
+  expect(html).toContain('<div id="ask:1" class="tend-callout is-warn">')
+  expect(html).toContain('<div id="asked-ask-1">')
+  expect(html).toContain('<div id="asked-ask-1-q1">')
   expect(html).toContain('<span class="tend-chip is-warn">1 open</span>')
-  expect(html).toContain('<input type="radio" name="q0" value="Postgres">')
-  expect(html).toContain('name="q0-own"')
-  expect(html).toContain('placeholder="Or answer in your own words"')
+  expect(html).toMatch(/<ul><li>Postgres <span class="tend-chip">recommended<\/span><div[^>]*>Keeps joins<\/div><\/li><li>SQLite<div[^>]*>Single file<\/div><\/li><\/ul>/)
   expect(html).not.toContain("<script")
   expect(html).not.toContain("data-tend-")
 })
 
 test("an ask that went on assuming says what it assumed, and the open count stays quiet when nothing waits", () => {
   const html = asksWidgetHtmlOf([ask("ask:1", { wait: { waits: false, assumption: "Postgres" }, questions: [{ question: "Name?", options: [], answer: { kind: "words" } }] })])
-  expect(textOf(html)).toBe("Questions 1 open Choosing storage · asked 14:02 UTC · going on assuming: Postgres 1. Name? Answer")
+  expect(textOf(html)).toBe("Questions 1 open Choosing storage · asked 14:02 UTC · going on assuming: Postgres 1. Name?")
   expect(html).toContain('<span class="tend-chip">1 open</span>')
-  expect(html).not.toContain('type="radio"')
+  expect(html).not.toContain("<ul>")
 })
 
 test("an open ask names the work that relies on its assumption", () => {
@@ -41,7 +45,7 @@ test("an open ask names the work that relies on its assumption", () => {
   expect(textOf(asksWidgetHtmlOf([ask("ask:2")]))).not.toContain("Relies on")
 })
 
-test("line breaks in what the agent wrote and in the answers stay, escaped, each consequence on its own line, and the person writes in a growing field", () => {
+test("line breaks in what the agent wrote and in the answers stay, escaped, each consequence on its own line", () => {
   const html = asksWidgetHtmlOf([
     ask("ask:1", { context: "Doing\nthis", wait: { waits: false, assumption: "one\ntwo" }, questions: [{ question: "Which\nlease?", options: [{ label: "Per worker", consequence: "Keeps it\n<script>alert(1)</script>" }], answer: { kind: "words" } }] }),
     ask("ask:2", { answer: { at: "2026-10-21T14:05:00.000Z", by: { kind: "person" }, values: ["line one\nline two"], delivery: { kind: "delivered", at: "2026-10-21T14:05:00.000Z" } } }),
@@ -53,9 +57,7 @@ test("line breaks in what the agent wrote and in the answers stay, escaped, each
   expect(html).toContain("one\ntwo")
   expect(html).toContain("Which\nlease?")
   expect(html).toContain("line one\nline two")
-  expect(html).toMatch(/Per worker <span class="tend-chip">recommended<\/span><\/label><div[^>]*>Keeps it/)
-  expect(html).toContain('<textarea name="q0-own" rows="3" placeholder=')
-  expect(html).not.toContain('type="text"')
+  expect(html).toMatch(/Per worker <span class="tend-chip">recommended<\/span><div[^>]*>Keeps it/)
 })
 
 test("open asks run oldest first and answered ones sit closed beneath, newest first, at most five, each with its answer and how it was delivered", () => {
@@ -121,8 +123,8 @@ test("asks at every limit, many of them and heavy with characters that escape, s
   expect(html.length).toBeLessThanOrEqual(131_072)
   expect(html).toContain("…")
   expect(html).toContain('id="ask:0"')
-  expect(html.match(/<form /g)!.length).toBeLessThanOrEqual(8)
-  expect(html.match(/<form /g)!.length).toBeLessThan(30)
+  expect(html.match(/<div id="ask:/g)!.length).toBeLessThanOrEqual(8)
+  expect(html.match(/<div id="ask:/g)!.length).toBeLessThan(30)
   expect(html).toMatch(/and \d+ more open questions/)
   expect(html).toContain("30 open")
 })
@@ -141,8 +143,7 @@ test("a single ask too heavy with escaping characters for the board is drawn sho
   const html = asksWidgetHtmlOf([heavy("ask:1")])
   expect(html.length).toBeLessThanOrEqual(131_072)
   expect(html).toContain("…")
-  expect(html).toContain('<textarea name="q4-own"')
-  expect(html).toContain('<button type="submit">Answer</button>')
+  expect(html).toContain('<div id="asked-ask-1-q5">')
 })
 
 const signIn = (id: string, over: Partial<SessionAsk> = {}): SessionAsk => ask(id, {
@@ -160,6 +161,13 @@ test("a sign-in question shows a code field, the button that opens the sign-in p
   expect(html).toContain('<button type="submit">Answer</button>')
   expect(html).not.toContain('type="text"')
   expect(html).not.toContain("http")
+})
+
+test("a sign-in question keeps its form beside a question to comment on, and gives no element a comment could answer it through", () => {
+  const html = asksWidgetHtmlOf([signIn("ask:s1"), ask("ask:2")])
+  expect(html).toContain('<form id="ask:s1"')
+  expect(html).not.toContain("asked-ask-s1")
+  expect(html.match(/<form /g)).toHaveLength(1)
 })
 
 test("an answered sign-in question reads Signed in", () => {

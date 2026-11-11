@@ -38,6 +38,7 @@ import {
 } from "./session-boards"
 import { withMailTo } from "./session-mail"
 import { archivedEntryOf } from "../state/archive-index"
+import type { AskComments } from "./ask-comments"
 
 type CallOptions = { assertLive?: () => void }
 
@@ -116,6 +117,7 @@ export const createBoardComments = (options: {
   writer: StateWriter
   instant: () => string
   mintMessageId: () => string
+  answers?: Pick<AskComments, "takes" | "take">
 }): BoardComments => {
   const { writer } = options
   const instant = options.instant
@@ -292,6 +294,7 @@ export const createBoardComments = (options: {
     const to = decoded.to as string
     const named = decoded.comments as string[] | undefined
     let sent: string[] = []
+    let answering: { readonly session: string; readonly comments: string[] } | undefined
     await writer.write((document) => {
       callOptions?.assertLive?.()
       const { holder, held } = holderIn(document, decoded, caller, "board.comments.send")
@@ -300,12 +303,19 @@ export const createBoardComments = (options: {
       if (batch.length === 0) speakably(`The board "${boardId}" holds no draft to send.`)
       const refusal = recipientRefusal(document, holder, boardId, to)
       if (refusal !== undefined) speakably(refusal)
+      const asks = holder.kind === "session" ? (findLive(document, holder.sessionId)?.asks ?? []) : []
+      const answers = batch.filter((comment) => options.answers?.takes(asks, comment) === true)
+      const letters = batch.filter((comment) => !answers.includes(comment))
       const at = instant()
-      const next = mailed(() => withMailTo(document, to, { id: mintMessageId(), from: { kind: "user" }, body: commentBatchMessage({ owner: held.owner, boardId, board, comments: batch }), createdAt: at, when: "now", meta: { delivery: "steer" } }))
+      const next = letters.length === 0
+        ? document
+        : mailed(() => withMailTo(document, to, { id: mintMessageId(), from: { kind: "user" }, body: commentBatchMessage({ owner: held.owner, boardId, board, comments: letters }), createdAt: at, when: "now", meta: { delivery: "steer" } }))
       sent = batch.map((comment) => comment.id)
+      answering = holder.kind === "session" && answers.length > 0 ? { session: holder.sessionId, comments: answers.map((comment) => comment.id) } : undefined
       const flipped = (board.comments ?? []).map((comment): BoardComment => (sent.includes(comment.id) ? { ...comment, state: "sent", sentAt: at, to } : comment))
       return held.withBoard(next, boardId, withComments(board, flipped, boardId))
     })
+    if (answering !== undefined) await options.answers?.take(answering.session, boardId, answering.comments)
     return { sent, kept: [] }
   }
 

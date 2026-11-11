@@ -11,7 +11,7 @@ import { testIds } from "../test-support/ids"
 import { TEST_LAUNCH_ENVIRONMENT } from "../test-support/launch-environment"
 import { createSessionHost } from "./session-host"
 import { ASKS_WIDGET_CHANGED, asksWidgetHtmlOf, createAsksWidget } from "./asks-widget"
-import { ASKS_WIDGET_SHAPE } from "../../../../packages/protocol/src/session-ask"
+import { askBlockElementOf, askQuestionElementOf, ASKS_WIDGET_SHAPE, type SessionAsk } from "../../../../packages/protocol/src/session-ask"
 import { temporaryDirectories } from "../test-support/temporary-directories"
 
 const temporary = temporaryDirectories()
@@ -358,4 +358,86 @@ test("a draw that fails for any other reason is not tried again", async () => {
   const widget = createAsksWidget({ writer, boards: failing, mintBoardId: () => "b-unused", report: () => {} })
   await expect(widget.keep("s1", { board: "plan" })).rejects.toThrow("the board is full")
   expect(calls).toBe(1)
+})
+
+const twoQuestions = [question, { question: "Name the table?", options: [{ label: "orders", consequence: "Plain" }] }]
+
+const commented = async (host: Awaited<ReturnType<typeof world>>["host"], board: string, id: string, selector: string, body: string) => {
+  await host.boardComments.draft({ session: "s1", board, id, target: { shape: "tend-asks", element: { selector, text: "Which database?" }, at: { x: 10, y: 10 } }, body }, PERSON)
+  await host.boardComments.send({ session: "s1", board, to: "s1" }, PERSON)
+}
+
+const commentOn = (held: () => BoardsRecord, board: string, id: string) => held()[board]!.comments!.find((comment) => comment.id === id)!
+
+const mailedOf = (stored: () => SessionRecord) => (stored().mail?.messages ?? []).map((message) => message.body)
+
+test("a comment the person sends inside a question on the page is its answer: the asker hears it as an answer, the ask closes, and the comment is resolved with a reply", async () => {
+  const { host, held, stored, html } = await world(undefined)
+  const asked = await host.agentVerbs("s1", TOKEN).ask({ context: "Choosing storage", questions: [question], waits: true, reliesOn: ["slice 2"] })
+  const [boardId] = Object.keys(held())
+  await commented(host, boardId!, "c1", `#${askQuestionElementOf(asked.ask, 0)} > p:nth-of-type(1) > strong`, "SQLite, but only for tests")
+  expect(stored().asks[0]!.answer).toMatchObject({ by: { kind: "person" }, values: ["SQLite, but only for tests"], delivery: { kind: "delivered" } })
+  expect(mailedOf(stored)).toEqual([
+    `[tend answer] ${asked.ask} — asked 14:02 UTC, while: Choosing storage\n1. Which database? → SQLite, but only for tests\nRecheck:\n- slice 2\nRedo what the answer changes, and say what changed.`,
+  ])
+  expect(commentOn(held, boardId!, "c1")).toMatchObject({ state: "resolved", resolvedBy: { station: "tend" }, replies: [{ author: { station: "tend" }, body: "Sent as the answer to Worker" }] })
+  expect(html()).toContain("<details>")
+  expect(html()).toContain("0 open")
+})
+
+test("a comment that names an option is delivered as that option", async () => {
+  const { host, held, stored } = await world(undefined)
+  const asked = await host.agentVerbs("s1", TOKEN).ask({ context: "Choosing storage", questions: [question], waits: true })
+  const [boardId] = Object.keys(held())
+  await commented(host, boardId!, "c1", `#${askBlockElementOf(asked.ask)} > p:nth-of-type(1)`, "  sqlite ")
+  expect(stored().asks[0]!.answer!.values).toEqual(["SQLite"])
+})
+
+test("a comment on the page outside every question stays an ordinary comment to its session", async () => {
+  const { host, held, stored } = await world(undefined)
+  await host.agentVerbs("s1", TOKEN).ask({ context: "Choosing storage", questions: [question], waits: true })
+  const [boardId] = Object.keys(held())
+  await commented(host, boardId!, "c1", "html > body > h1:nth-of-type(1)", "Why so many?")
+  expect(stored().asks[0]!.answer).toBeNull()
+  expect(commentOn(held, boardId!, "c1")).toMatchObject({ state: "sent", to: "s1" })
+  expect(commentOn(held, boardId!, "c1").replies).toBeUndefined()
+  expect(mailedOf(stored)).toHaveLength(1)
+  expect(mailedOf(stored)[0]).toContain("Why so many?")
+  expect(mailedOf(stored)[0]).not.toContain("[tend answer]")
+})
+
+test("a comment on one question of several is kept until every question has one, then the ask goes once with each comment's words", async () => {
+  const { host, held, stored } = await world(undefined)
+  const asked = await host.agentVerbs("s1", TOKEN).ask({ context: "Choosing storage", questions: twoQuestions, waits: true })
+  const [boardId] = Object.keys(held())
+  await commented(host, boardId!, "c2", `#${askQuestionElementOf(asked.ask, 1)} > p:nth-of-type(1)`, "Orders")
+  expect(stored().asks[0]!.answer).toBeNull()
+  expect(mailedOf(stored)).toEqual([])
+  expect(commentOn(held, boardId!, "c2")).toMatchObject({ state: "sent", replies: [{ author: { station: "tend" }, body: "Kept as the answer to question 2; it goes to Worker once every question has one" }] })
+  await commented(host, boardId!, "c3", `#${askBlockElementOf(asked.ask)} > p:nth-of-type(1)`, "Postgres")
+  expect(stored().asks[0]!.answer).toBeNull()
+  await commented(host, boardId!, "c1", `#${askQuestionElementOf(asked.ask, 0)} > ul:nth-of-type(1) > li:nth-of-type(1)`, "Postgres")
+  expect(stored().asks[0]!.answer!.values).toEqual(["Postgres", "orders"])
+  expect(mailedOf(stored).filter((body) => body.startsWith("[tend answer]"))).toHaveLength(1)
+  expect(commentOn(held, boardId!, "c1")).toMatchObject({ state: "resolved" })
+  expect(commentOn(held, boardId!, "c2")).toMatchObject({ state: "resolved", replies: [{ body: "Kept as the answer to question 2; it goes to Worker once every question has one" }, { body: "Sent as the answer to Worker" }] })
+  expect(commentOn(held, boardId!, "c3")).toMatchObject({ state: "sent" })
+})
+
+test("a sign-in question keeps its form, and a comment on it is never taken as the code", async () => {
+  const { host, held, stored, html, writer } = await world(undefined)
+  await host.agentVerbs("s1", TOKEN).ask({ context: "Choosing storage", questions: [question], waits: true })
+  const signIn: SessionAsk = {
+    id: "ask:s1", askedAt: "2026-10-21T14:02:00.000Z", raisedBy: { kind: "tend", purpose: { kind: "sign-in", machine: "local", program: "claude-code", account: "own" } },
+    context: "Claude Code is signed out.", questions: [{ question: "Paste the code.", options: [], answer: { kind: "secret" } }], wait: { waits: true }, answer: null,
+  }
+  await writer.write((document) => ({ ...document, stations: document.stations.map((station) => ({ ...station, sessions: station.sessions.map((session) => ({ ...session, asks: [...session.asks, signIn] })) })) }))
+  await host.boards.patch({ session: "s1", board: Object.keys(held())[0]!, ops: [{ op: "add", shape: { id: "box", kind: "rect", x: 0, y: 900, w: 10, h: 10 } }] }, PERSON)
+  const [boardId] = Object.keys(held())
+  expect(html()).toContain('<form id="ask:s1"')
+  await commented(host, boardId!, "c1", `#${askQuestionElementOf("ask:s1", 0)}`, "123456")
+  await commented(host, boardId!, "c2", "html > body > form:nth-of-type(1) > p:nth-of-type(2)", "654321")
+  expect(stored().asks.find((ask) => ask.id === "ask:s1")!.answer).toBeNull()
+  expect(commentOn(held, boardId!, "c1")).toMatchObject({ state: "sent" })
+  expect(commentOn(held, boardId!, "c2")).toMatchObject({ state: "sent" })
 })

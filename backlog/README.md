@@ -551,6 +551,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-396 — A fresh database from a checkout with no node_modules is refused at once with "run bun install", never an hour of waiting](upkeep/issues/396-a-fresh-database-from-an-uninstalled-checkout-says-run-bun-install.md) | bug | done |
 | [UPK-397 — A lease holder can decline a station write, and the PRs station stops retrying "mark ready"](upkeep/issues/397-a-lease-holder-declines-a-station-write.md) | bug | done |
 | [UPK-398 — A ready the lease holder refused stays refused once the holder lets the lease go](upkeep/issues/398-a-refused-ready-stays-refused-once-the-holder-lets-go.md) | bug | done |
+| [UPK-399 — Brian answers a question with a board comment on it, and a station's question closes by itself when its case moves on](upkeep/issues/399-questions-are-answered-with-board-comments.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

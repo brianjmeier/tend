@@ -4,7 +4,7 @@ import { zellij } from "tend/terminals"
 
 import {
   BUILDER_REVIVED, buildBrief, closedWords, dismissedWords, failedAgainWords, fixBrief, fixedWords, groupsWords, handedMail, healthyWords, holdWords, KEEPER_NAME, keeperBrief, landedKeeperWords,
-  landedWords, noAnswerWords, rebuildWords, reporterAnswerWords, reporterQuestionWords, stationFailingWords, WATCHER_BRIEF, yourReportWords,
+  landedWords, noAnswerWords, rebuildWords, reporterAnswerWords, reporterQuestionWords, settledAskWords, stationFailingWords, WATCHER_BRIEF, yourReportWords,
 } from "./brief"
 import { afterHealth, cannotFix, failingStationsOf, failureOf, FIXES_FILE, fixNamed, landable, landedFix, letGo, openFixOf, opened, stationOn, withFixer, type Fix, type Moved } from "./fixes"
 import { CLONE_SWEEP_EVERY_MS, createCloneSweep, type CloneSweepIo, type KeptClone } from "./clones"
@@ -327,12 +327,27 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
     }
   }
 
-  const hearYou = async (ctx: StationProps): Promise<void> => {
+  const hearYou = async (tend: UpkeepTend, ctx: StationProps): Promise<void> => {
     const standing = await upkeepFile.read()
     const asks = ctx.sessions.find((session) => session.id === standing.keeper)?.asks ?? []
     for (const asking of standing.cases.filter((held) => held.phase === "asking" && held.boardAsk !== null)) {
       if (asks.find((ask) => ask.id === asking.boardAsk)?.answer == null) continue
       await upkeepFile.update((current) => ({ next: youAnswered(current, asking.id, asking.boardAsk!).state, value: null }))
+    }
+    await withdrawSettled(tend, ctx, standing)
+  }
+
+  const withdrawSettled = async (tend: UpkeepTend, ctx: StationProps, standing: State): Promise<void> => {
+    const verb: unknown = (tend.sessions as { withdrawAsk?: unknown }).withdrawAsk
+    if (typeof verb !== "function" || standing.keeper === null) return
+    const withdrawAsk = (verb as (id: string, input: { ask: string; why: string }) => Promise<void>).bind(tend.sessions)
+    const keeper = standing.keeper
+    const asks = ctx.sessions.find((session) => session.id === keeper)?.asks ?? []
+    for (const ask of asks.filter((one) => one.answer === null && one.raisedBy.kind === "station" && one.raisedBy.stationId === ctx.id)) {
+      const settled = standing.cases.find((held) => held.phase !== "asking" && ask.context.startsWith(`Upkeep report ${held.id} — `))
+      if (settled === undefined) continue
+      try { await withdrawAsk(keeper, { ask: ask.id, why: settledAskWords(settled) }) }
+      catch (error) { console.error(`[upkeep] ${settled.id}: could not withdraw its question ${ask.id}:`, error) }
     }
   }
 
@@ -623,7 +638,7 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
       ["resting retired uplifters", () => retire(tend)],
       ["handing reports to the keeper", () => handToKeeper(tend, ctx)],
       ["hearing reporters", () => hearReporters(tend, ctx)],
-      ["hearing Brian", () => hearYou(ctx)],
+      ["hearing Brian", () => hearYou(tend, ctx)],
       ["watching builders", () => watchBuilders(tend, ctx)],
       ["starting builders", () => startBuilders(tend, ctx)],
       ["watching the logs", () => watch(tend, ctx)],

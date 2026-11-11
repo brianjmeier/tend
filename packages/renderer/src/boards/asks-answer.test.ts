@@ -10,11 +10,17 @@ test("a secret question's code is its one value", () => {
   expect(askSubmissionOf({ id: "tend-asks", html: secretHtml }, "ask:1", [{ name: "q0-own", value: "the-code" }])).toEqual({ ask: "ask:1", values: ["the-code"] })
 })
 
-test("only a button of type button inside an ask's form, named for that ask, on the questions page opens a sign-in page", () => {
+test("only a button of type button inside an ask's form or block, named for that ask, on the questions page opens a sign-in page", () => {
   expect(askOpeningOf({ id: "tend-asks", html: secretHtml }, "open-ask:1")).toEqual({ ask: "ask:1", field: null })
   expect(askOpeningOf({ id: "tend-asks", html: secretHtml }, "open-ask:2")).toBeNull()
   expect(askOpeningOf({ id: "tend-asks", html: secretHtml }, "open-ask:9")).toBeNull()
   expect(askOpeningOf({ id: "notes", html: secretHtml }, "open-ask:1")).toBeNull()
+})
+
+test("a button inside an ask's block named for one of its fields opens that field's full text", () => {
+  const block = '<div id="ask:1" class="tend-callout"><div id="asked-ask-1-q1"><button type="button" id="open-ask:1~q1.question">Open the full text</button></div></div><button type="button" id="open-ask:1~context">Stray</button>'
+  expect(askOpeningOf({ id: "tend-asks", html: block }, "open-ask:1~q1.question")).toEqual({ ask: "ask:1", field: "q1.question" })
+  expect(askOpeningOf({ id: "tend-asks", html: block }, "open-ask:1~context")).toBeNull()
 })
 
 test("a button inside an ask's form named for one of its fields opens that field's full text", () => {
