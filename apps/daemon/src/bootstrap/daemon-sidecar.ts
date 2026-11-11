@@ -20,6 +20,8 @@ import { directoryExists } from "../runtime/spawn-folder"
 import { discoveryFileLeases } from "../conversations/launch-files"
 import { noteRecentModel, type ModelRef } from "../sessions/composer-recents"
 import { nodePageFiltersFiles, openPageFilters } from "../state/page-filters"
+import { nodePaletteHistoryFiles, openPaletteHistory } from "../state/palette-history"
+import { PALETTE_HISTORY_BOUNDS } from "../../../../packages/protocol/src/palette-history"
 import { existsSync, statSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { readFile, realpath, stat } from "node:fs/promises"
@@ -827,6 +829,8 @@ const boot = bootDaemonWithRollback({
 
     const pageFilters = await openPageFilters({ path: join(stateDirectory, "page-filters.json"), files: nodePageFiltersFiles, scope: runtime.scope("services") })
     runtime.own(() => pageFilters.close(), "services")
+    const paletteHistory = await openPaletteHistory({ path: join(stateDirectory, "palette-history.json"), files: nodePaletteHistoryFiles, scope: runtime.scope("services"), clock: realClock, limit: PALETTE_HISTORY_BOUNDS.runs })
+    runtime.own(() => paletteHistory.close(), "services")
     const traces = createTraceCapture({ scope: runtime.scope("services") })
     const proxiedMcp = createProxiedMcp({
       machine: machineId,
@@ -900,6 +904,7 @@ const boot = bootDaemonWithRollback({
       readStationHistory,
       composer,
       pageFilters,
+      paletteHistory,
       machineFiles,
       givenFiles,
       ...(downloads === undefined ? {} : { downloads }),

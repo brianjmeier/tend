@@ -26,6 +26,7 @@ import { decodeSessionFileReading, decodeSessionFolderListing } from "../../../p
 import { decodeConversationProgramsAnswer, decodeConversationRecallAnswer, decodeConversationWithdrawAnswer } from "../../../protocol/src/conversation-wire"
 import { isRequestProgressNote } from "../../../tend/src/catalogue"
 import { decodePageFilterAnswer } from "../../../protocol/src/page-filters"
+import { decodePaletteHistoryAnswer } from "../../../protocol/src/palette-history"
 import { DOWNLOADS_AGAIN_PROCEDURE, DOWNLOADS_LIST_PROCEDURE, DOWNLOADS_RETRY_PROCEDURE, decodeDownloadListing, decodeDownloadRecordAnswer } from "../../../protocol/src/given-files"
 import type {
   TendBoardViewerFace,
@@ -462,6 +463,7 @@ export interface ProcedurePorts {
   readonly gateway: TendGatewayPort
   readonly composer: TendClientPort["composer"]
   readonly pageFilters: TendClientPort["pageFilters"]
+  readonly paletteHistory: TendClientPort["paletteHistory"]
   readonly agents: TendClientPort["agents"]
 }
 
@@ -701,6 +703,12 @@ export const wireVerbs = (call: ProcedureCall, rideOut: RideOut): ProcedurePorts
       read: async (page) => decodePageFilterAnswer(await call("filters.read", { page })),
       write: async (page, stored) => {
         await call("filters.write", { page, stored })
+      },
+    },
+    paletteHistory: {
+      read: async () => decodePaletteHistoryAnswer(await call("palette.history", {})),
+      record: async (row, query) => {
+        await call("palette.record", { row, query })
       },
     },
     machineFiles: {

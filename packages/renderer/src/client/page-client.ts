@@ -750,5 +750,6 @@ export const createPageTendClient = (
     gateway: ports.gateway,
     composer: ports.composer,
     pageFilters: ports.pageFilters,
+    paletteHistory: ports.paletteHistory,
   }
 }

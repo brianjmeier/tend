@@ -1,6 +1,7 @@
 
 import type { ProxiedServerRow, ProxiedSignInStarted } from "./proxied-servers"
 import type { StoredFilter } from "./page-filters"
+import { NO_PALETTE_HISTORY, paletteHistoryOf, type PaletteHistory, type PaletteRunRecord } from "./palette-history"
 import type { DownloadListing, DownloadRecord } from "./given-files"
 import type { OpenAsksListing } from "./open-asks-wire"
 import type { BoardRecord } from "../../boards/src/board-geometry"
@@ -289,6 +290,12 @@ export interface TendPageFiltersPort {
   readonly write: (page: string, stored: StoredFilter) => Promise<void>
 }
 
+
+/** The daemon's record of what ⌘K ran, read once as ⌘K opens. */
+export interface TendPaletteHistoryPort {
+  readonly read: () => Promise<PaletteHistory>
+  readonly record: (row: string, query: string) => Promise<void>
+}
 
 export type TendAttachmentEvent =
   | {
@@ -726,6 +733,7 @@ export interface TendClientPort {
   readonly gateway: TendGatewayPort
   readonly composer: TendComposerPort
   readonly pageFilters: TendPageFiltersPort
+  readonly paletteHistory: TendPaletteHistoryPort
   readonly agents: TendAgentsPort
 }
 
@@ -777,6 +785,7 @@ export interface FakeTendClientOptions {
   readonly gateway?: TendGatewayPort
   readonly composer?: TendComposerPort
   readonly pageFilters?: TendPageFiltersPort
+  readonly paletteHistory?: TendPaletteHistoryPort
   readonly agents?: TendAgentsPort
 }
 
@@ -942,6 +951,16 @@ export const inMemoryPageFilters = (): TendPageFiltersPort => {
   }
 }
 
+export const inMemoryPaletteHistory = (now: () => number): TendPaletteHistoryPort => {
+  const runs: PaletteRunRecord[] = []
+  return {
+    read: async () => (runs.length === 0 ? NO_PALETTE_HISTORY : paletteHistoryOf(runs)),
+    record: async (row, query) => {
+      runs.push({ row, query, at: now() })
+    },
+  }
+}
+
 export const createFakeTendClient = (
   initialState: TendClientState,
   options: FakeTendClientOptions = {},
@@ -1000,6 +1019,7 @@ export const createFakeTendClient = (
     gateway: options.gateway ?? gatewayUnavailable,
     agents: options.agents ?? agentsUnavailable,
     pageFilters: options.pageFilters ?? inMemoryPageFilters(),
+    paletteHistory: options.paletteHistory ?? inMemoryPaletteHistory(() => 0),
     composer: options.composer ?? {
       recent: (model) => {
         const snapshot = state.snapshot

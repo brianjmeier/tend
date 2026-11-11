@@ -2399,6 +2399,37 @@ pub enum FloorSource {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PaletteHistoryAnswer {
+    pub history: PaletteHistory,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PaletteHistory {
+    pub rows: Vec<PaletteRowUse>,
+    pub picks: Vec<PalettePick>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PaletteRowUse {
+    pub row: String,
+    pub uses: Vec<serde_json::Number>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PalettePick {
+    pub query: String,
+    pub row: String,
+    pub at: serde_json::Number,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PaletteRecordInput {
+    pub row: String,
+    pub query: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PermissionsAllowOnceInput {
     #[serde(rename = "checkId")]

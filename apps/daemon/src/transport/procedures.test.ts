@@ -28,6 +28,7 @@ import { GRANT_JOURNAL_BOUNDS, openGrantJournal } from "../sessions/grant-journa
 import type { StationRecord } from "../state/state-document"
 import { openStateWriter } from "../state/state-writer"
 import { nodePageFiltersFiles, openPageFilters } from "../state/page-filters"
+import { nodePaletteHistoryFiles, openPaletteHistory } from "../state/palette-history"
 import { temporaryDirectories } from "../test-support/temporary-directories"
 import { fakeTerminalSpawn } from "../test-support/test-terminal"
 import {
@@ -3553,6 +3554,20 @@ describe("page filters kept by the daemon", () => {
     const { writer, procedures } = await openWorld({ pageFilters: await openStore(directory) })
     await expect(procedures["filters.read"]({ page: "questions" })).rejects.toThrow(/do not read: it is not JSON.*Move it aside/)
     expect(await Bun.file(join(directory, "page-filters.json")).text()).toBe("{ not json")
+    await runtime.dispose(); await writer.close()
+  })
+})
+
+describe("⌘K history kept by the daemon (R-560)", () => {
+  test("a run the person records reads back, and only the person's own calls reach it", async () => {
+    const directory = await directories.create("tend-palette-history-")
+    const paletteHistory = await openPaletteHistory({ path: join(directory, "palette-history.json"), files: nodePaletteHistoryFiles, scope: runtime.scope("services"), clock: { now: () => 1_000 }, limit: 500 })
+    const { writer, procedures } = await openWorld({ paletteHistory })
+    expect(await procedures["palette.history"]({})).toEqual({ history: { rows: [], picks: [] } })
+    await procedures["palette.record"]({ row: "session-w1", query: "Assess" })
+    expect(await procedures["palette.history"]({})).toEqual({ history: { rows: [{ row: "session-w1", uses: [1_000] }], picks: [{ query: "assess", row: "session-w1", at: 1_000 }] } })
+    await expect(procedures["palette.history"]({}, { caller: { kind: "agent", sessionId: "s-1", callsign: "called-s-1", stationId: "workers", token: "t" } })).rejects.toThrow(/cannot reach that procedure/)
+    await expect(procedures["palette.record"]({ row: "", query: "" })).rejects.toThrow(/names its row/)
     await runtime.dispose(); await writer.close()
   })
 })

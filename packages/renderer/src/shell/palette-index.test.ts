@@ -1,4 +1,5 @@
-import { MINUTE } from "../../../protocol/src/test-clock"
+import { DAY, MINUTE } from "../../../protocol/src/test-clock"
+import { NO_PALETTE_HISTORY, paletteHistoryOf, type PaletteRunRecord } from "../../../protocol/src/palette-history"
 import { sidebarClock, SIDEBAR_NOW } from "./sidebar-model.test-support"
 import { presentFixtureStation } from "../../../../tooling/visual/src/presentation-fixtures"
 import { describe, expect, test } from "bun:test"
@@ -56,6 +57,7 @@ const world = (extra: Partial<PaletteWorld> = {}): PaletteWorld => ({
   tabClose: null,
   homeSaved: false,
   now: SIDEBAR_NOW,
+  history: NO_PALETTE_HISTORY,
   ...extra,
 })
 
@@ -444,5 +446,47 @@ describe("ranking and trimming (R-559)", () => {
     const named = { ...session("w9", "Literal name"), subtitle: "Ticket title" }
     const row = paletteSections("ticket", { ...world(), stations: [station("workers", "Workers", [named])] })[0]?.rows[0]
     expect(row?.sub).toBe("Ticket title · settled · matched in subtitle")
+  })
+})
+
+describe("⌘K remembers what was run (R-560)", () => {
+  const runs = (...records: readonly (readonly [row: string, query: string, daysAgo: number])[]): PaletteRunRecord[] =>
+    records.map(([row, query, daysAgo], at) => ({ row, query, at: SIDEBAR_NOW - daysAgo * DAY - at }))
+  const deploys = (...names: readonly [id: string, name: string][]) =>
+    world({ stations: [station("workers", "Workers", names.map(([id, name]) => session(id, name)))] })
+  const sessionsOf = (query: string, at: PaletteWorld) =>
+    paletteSections(query, at).find((section) => section.label === "Sessions")?.rows.map((row) => row.label)
+
+  test("with nothing typed, Recent follows Needs you, newest first, and skips rows and actions that are gone or one-off", () => {
+    const history = paletteHistoryOf(runs(["session-w2", "", 0], ["reload", "", 0], ["session-gone", "", 0], ["session-w1", "", 1], ["session-w2", "", 2]))
+    const sections = paletteSections("", world({ history }))
+    expect(sections.map((section) => section.label).slice(0, 3)).toEqual(["Needs you", "Recent", "Actions"])
+    expect(labels(sections).Recent).toEqual(["Assess Deadline", "Extract Sprint Grooming Action Items"])
+    expect(labels(sections).Sessions ?? []).not.toContain("Assess Deadline")
+  })
+
+  test("with no history there is no Recent section", () => {
+    expect(paletteSections("", world()).map((section) => section.label)).not.toContain("Recent")
+  })
+
+  test("typing ranks the row run often first within its match class, and a better class still wins", () => {
+    const at = deploys(["c", "Deploy beta"], ["a", "Deploy alpha"], ["d", "Deployments"])
+    expect(sessionsOf("deploy", at)).toEqual(["Deploy beta", "Deploy alpha", "Deployments"])
+    const history = paletteHistoryOf(runs(["session-a", "", 0], ["session-a", "", 1], ["session-d", "", 0], ["session-d", "", 0], ["session-d", "", 1]))
+    expect(sessionsOf("deploy", { ...at, history })).toEqual(["Deploy alpha", "Deploy beta", "Deployments"])
+  })
+
+  test("the query that picked a row in the last 21 days puts it first in its class, ahead of a frequent row", () => {
+    const at = deploys(["a", "Deploy alpha"], ["c", "Deploy beta"], ["d", "Deployments"])
+    const frequent = runs(["session-a", "", 0], ["session-a", "", 0], ["session-a", "", 0], ["session-d", "Deploy", 2])
+    expect(sessionsOf("deploy", { ...at, history: paletteHistoryOf([...frequent, ...runs(["session-c", "deploy ", 1])]) })).toEqual(["Deploy beta", "Deploy alpha", "Deployments"])
+    expect(sessionsOf("deploy", { ...at, history: paletteHistoryOf([...frequent, ...runs(["session-c", "deploy", 22])]) })).toEqual(["Deploy alpha", "Deploy beta", "Deployments"])
+  })
+
+  test("the boost fades: the same history 30 days older no longer lifts a weaker match past a stronger one", () => {
+    const at = deploys(["c", "Deploy beta"], ["a", "Fast deploy"])
+    const used = (daysAgo: number) => paletteHistoryOf(runs(...Array.from({ length: 5 }, () => ["session-a", "", daysAgo] as const)))
+    expect(sessionsOf("deploy", { ...at, history: used(0) })).toEqual(["Fast deploy", "Deploy beta"])
+    expect(sessionsOf("deploy", { ...at, history: used(30) })).toEqual(["Deploy beta", "Fast deploy"])
   })
 })

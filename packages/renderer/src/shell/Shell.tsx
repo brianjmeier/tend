@@ -38,6 +38,7 @@ import type {
   TendClientState,
   TendStation,
 } from "../../../protocol/src/client"
+import { NO_PALETTE_HISTORY, type PaletteHistory } from "../../../protocol/src/palette-history"
 import type { WireSessionRef } from "../../../protocol/src/wire-vocabulary"
 import type { DirectorySuggestionsPort } from "../platform/directory-suggestions"
 import type { LifeState } from "../../../kit/src/index"
@@ -582,6 +583,14 @@ export function Shell({
   const [palette, setPalette] = useState<{ readonly query: string; readonly here?: readonly number[]; readonly opens?: "tab"; readonly mode?: CommandCenterMode; readonly page?: CommandCenterMode; readonly opening?: number; readonly session?: string | null } | null>(
     initial?.palette === undefined ? null : { query: initial.palette },
   )
+  const [paletteHistory, setPaletteHistory] = useState<PaletteHistory>(NO_PALETTE_HISTORY)
+  const readPaletteHistory = useCallback(() => {
+    client.paletteHistory.read().then(setPaletteHistory, refuse)
+  }, [client, refuse])
+  const paletteOpen = palette !== null && palette.mode === undefined
+  useEffect(() => {
+    if (paletteOpen) readPaletteHistory()
+  }, [paletteOpen, readPaletteHistory])
   const openCommandCenter = useCallback((mode: CommandCenterMode) => {
     const opening = ++commandCenterOpening.current
     setPalette({ query: "", mode, opening })
@@ -1187,6 +1196,7 @@ export function Shell({
     const at = here ?? focusedPathRef.current
     const how: OpenHow = beside ? "beside" : (palette?.opens ?? "replace")
     setPalette(null)
+    client.paletteHistory.record(entry.id, palette?.query ?? "").then(readPaletteHistory, refuse)
     switch (entry.run.kind) {
       case "split":
         split(entry.run.edge, at ?? undefined)
@@ -2003,6 +2013,7 @@ export function Shell({
     reloadFailing: reloadFailingIds.length,
     homeSaved,
     now,
+    history: paletteHistory,
     session: paletteSession === undefined ? null : { id: paletteSession.id, menu: sessionMenuFacts(paletteSession) },
     tab: focusedTile?.active ?? null,
     tabClose: focusedTile === null ? null : tabCloseFacts(focusedTile, focusedTile.active),

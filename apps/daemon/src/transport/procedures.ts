@@ -85,6 +85,8 @@ import { speakably } from "../../../../packages/protocol/src/errors"
 import type { CredentialAvailability } from "../../../../packages/tend/src/program-accounts"
 import { decodePageName, decodeStoredFilter } from "../../../../packages/protocol/src/page-filters"
 import type { PageFilters } from "../state/page-filters"
+import { decodePaletteQuery, decodePaletteRow } from "../../../../packages/protocol/src/palette-history"
+import type { PaletteHistoryStore } from "../state/palette-history"
 import { askAnswerSourceOf } from "../../../../packages/protocol/src/session-ask"
 import { CREDENTIAL_CANNOT_REACH } from "../../../../packages/protocol/src/station-refusals"
 import { decodeProxiedServersEdit } from "../../../../packages/protocol/src/proxied-servers"
@@ -594,6 +596,7 @@ export const buildProcedures = (options: {
   machineGrants?: MachineGrantRevocation
   composer?: { note(model: AgentModel): Promise<void> }
   pageFilters?: Pick<PageFilters, "read" | "write">
+  paletteHistory?: Pick<PaletteHistoryStore, "read" | "record">
   savedPrograms?: { readonly isolate: IsolateRunner; readonly clock: Clock; readonly report: Report }
   diagnostics?: {
     readonly logPath: string | undefined
@@ -1489,6 +1492,21 @@ export const buildProcedures = (options: {
       const stored = decodeStoredFilter(body.stored, "stored", refuseProcedure)
       if (options.pageFilters === undefined) speakably('The procedure "filters.write" does not exist.')
       await options.pageFilters.write(page, stored)
+      return {}
+    },
+    "palette.history": async (input, execution) => {
+      requireUser(execution)
+      expectOnly(input, "palette.history", [])
+      if (options.paletteHistory === undefined) speakably('The procedure "palette.history" does not exist.')
+      return { history: options.paletteHistory.read() }
+    },
+    "palette.record": async (input, execution) => {
+      requireUser(execution)
+      const body = expectOnly(input, "palette.record", ["row", "query"])
+      const row = decodePaletteRow(body.row, speakably)
+      const query = decodePaletteQuery(body.query, speakably)
+      if (options.paletteHistory === undefined) speakably('The procedure "palette.record" does not exist.')
+      await options.paletteHistory.record(row, query)
       return {}
     },
     "stations.configureDefaults": async (input, execution) => {

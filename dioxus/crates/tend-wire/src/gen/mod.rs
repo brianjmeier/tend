@@ -19,6 +19,7 @@ pub mod host;
 pub mod logs;
 pub mod machines;
 pub mod memory;
+pub mod palette;
 pub mod permissions;
 pub mod reports;
 pub mod requests;
@@ -95,6 +96,8 @@ pub fn each(visit: &mut impl Visit) {
     visit.visit::<machines::UploadBegin>();
     visit.visit::<machines::UploadComplete>();
     visit.visit::<memory::Machines>();
+    visit.visit::<palette::History>();
+    visit.visit::<palette::Record>();
     visit.visit::<permissions::AllowOnce>();
     visit.visit::<permissions::Checks>();
     visit.visit::<permissions::Judge>();

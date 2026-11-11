@@ -1091,6 +1091,7 @@ export const createTauriTendClient = (
     gateway: ports.gateway,
     composer: ports.composer,
     pageFilters: ports.pageFilters,
+    paletteHistory: ports.paletteHistory,
     refreshSettings,
     updateSettings: async (settings) => {
       const savedSettings = decodeNativeSettings(

@@ -571,6 +571,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-416 — A transcript page costs the page, not the whole transcript](upkeep/issues/416-a-transcript-page-costs-the-page-not-the-transcript.md) | bug | done |
 | [UPK-417 — Freeing an idle Worker's checkout never archives the Worker](upkeep/issues/417-freeing-an-idle-workers-checkout-never-archives-it.md) | bug | done |
 | [UPK-418 — Archive search finds a session by its name, id and subtitle, ranked as Cmd K ranks](upkeep/issues/418-archive-search-finds-a-session-by-name-id-and-subtitle.md) | bug | done |
+| [UPK-419 — Cmd K: recently used rows first, and use history lifts ranking](upkeep/issues/419-cmd-k-recently-used-rows-first-and-use-history-lifts-ranking.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 
