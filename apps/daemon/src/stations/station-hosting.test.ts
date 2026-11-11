@@ -94,6 +94,7 @@ import {
   testFingerprinter,
   type TestHostingOptions,
 } from "../test-support/test-daemon"
+import { expectFirstTitled } from "../test-support/station-titled"
 type HostingOptions = TestHostingOptions
 const startHosting = (options: Omit<TestHostingOptions, "runtime">) => {
   const host = startTestHosting({ runtime, timers: fixtureClock, ...options,
@@ -1329,7 +1330,7 @@ describe("the walking skeleton", () => {
       stationSource("pr-babysitters", "The Babysitters", "v2"),
     )
     await host.tick()
-    expect(stationsOf(writer)[0].title).toBe("PR Babysitters")
+    await expectFirstTitled({ writer, stationsRoot, runtime }, "PR Babysitters")
     expect(stationsOf(writer)[0].draw).toEqual({ mark: "v1" })
     const pendingFingerprint = await wholeOf(directory)
 
@@ -1338,7 +1339,7 @@ describe("the walking skeleton", () => {
       fingerprint: pendingFingerprint,
       revision: writer.current().revision,
     })
-    expect(stationsOf(writer)[0].title).toBe("The Babysitters")
+    await expectFirstTitled({ writer, stationsRoot, runtime }, "The Babysitters")
     await eventually(() => {
       expect(stationsOf(writer)[0].draw).toEqual({ mark: "v2" })
     })
@@ -1354,10 +1355,10 @@ describe("the walking skeleton", () => {
     const pendingFingerprint = await wholeOf(directory)
     lease = true
     await expect(host.reload("pr-babysitters", pendingFingerprint)).rejects.toThrow("Tend is switching builds.")
-    expect(stationsOf(writer)[0].title).toBe("PR Babysitters")
+    await expectFirstTitled({ writer, stationsRoot, runtime }, "PR Babysitters")
     lease = false
     await host.reload("pr-babysitters", pendingFingerprint)
-    expect(stationsOf(writer)[0].title).toBe("The Babysitters")
+    await expectFirstTitled({ writer, stationsRoot, runtime }, "The Babysitters")
   })
 
   test("the poll skips its pass while Tend is switching builds", async () => {
@@ -1585,7 +1586,7 @@ describe("the walking skeleton", () => {
     await reload
     await Promise.all([stopping, secondStop])
     expect(secondStop).toBe(firstStop)
-    expect(stationsOf(writer)[0].title).toBe("Workers two")
+    await expectFirstTitled({ writer, stationsRoot, runtime }, "Workers two")
   })
 
   test("stop drains a retained receipt publication for an already-active pair", async () => {
@@ -2494,7 +2495,7 @@ describe("the walking skeleton", () => {
       ).rejects.toThrow()
 
       expect(stationsOf(writer)[0].id).toBe("workers")
-      expect(stationsOf(writer)[0].title).toBe("Workers one")
+      await expectFirstTitled({ writer, stationsRoot, runtime }, "Workers one")
       expect(await host.invokeAction("workers", "version", {})).toEqual({
         answer: "one",
       })
@@ -2639,7 +2640,7 @@ describe("the walking skeleton", () => {
 
     expect(events).toEqual(["subscriber", "receipt"])
     expect(receipt.revision).toBe(writer.current().revision)
-    expect(stationsOf(writer)[0]!.title).toBe("Workers two")
+    await expectFirstTitled({ writer, stationsRoot, runtime }, "Workers two")
     expect(await host.invokeAction("workers", "version", {})).toEqual({
       answer: "two",
     })
@@ -2910,10 +2911,10 @@ describe("the walking skeleton", () => {
       stationSource("pr-babysitters", "Fixed", "v3"),
     )
     await host.tick()
-    expect(stationsOf(writer)[0].title).toBe("PR Babysitters")
+    await expectFirstTitled({ writer, stationsRoot, runtime }, "PR Babysitters")
     expect(stationsOf(writer)[0].conditions).toEqual([])
     await host.reload("pr-babysitters")
-    expect(stationsOf(writer)[0].title).toBe("Fixed")
+    await expectFirstTitled({ writer, stationsRoot, runtime }, "Fixed")
   })
 
   test("a pre-rename tend.context.ts entry loads, and renaming it to tend.station.ts keeps the edit reloadable", async () => {
@@ -2925,7 +2926,7 @@ describe("the walking skeleton", () => {
     )
     await rename(join(directory, "tend.station.ts"), join(directory, "tend.context.ts"))
     await host.tick()
-    expect(stationsOf(writer)[0].title).toBe("PR Babysitters")
+    await expectFirstTitled({ writer, stationsRoot, runtime }, "PR Babysitters")
 
     await rename(
       join(directory, "tend.context.ts"),
@@ -2937,10 +2938,10 @@ describe("the walking skeleton", () => {
     )
     await host.tick()
     expect(stationsOf(writer)[0].conditions).toEqual([])
-    expect(stationsOf(writer)[0].title).toBe("PR Babysitters")
+    await expectFirstTitled({ writer, stationsRoot, runtime }, "PR Babysitters")
 
     await host.reload("pr-babysitters")
-    expect(stationsOf(writer)[0].title).toBe("Renamed")
+    await expectFirstTitled({ writer, stationsRoot, runtime }, "Renamed")
   })
 
   test("a failed entry-graph activation keeps the previous code and view together", async () => {
@@ -3079,14 +3080,42 @@ describe("the walking skeleton", () => {
     await writeFile(externalTitle, `export const title = "Before"`)
     await symlink(externalTitle, join(directory, "title.ts"))
     await host.tick()
-    expect(stationsOf(writer)[0].title).toBe("Before")
+    await expectFirstTitled({ writer, stationsRoot, runtime }, "Before")
 
     await writeFile(externalTitle, `export const title = "After"`)
     await host.tick()
-    expect(stationsOf(writer)[0].title).toBe("Before")
+    await expectFirstTitled({ writer, stationsRoot, runtime }, "Before")
 
     await host.reload("workers")
-    expect(stationsOf(writer)[0].title).toBe("After")
+    await expectFirstTitled({ writer, stationsRoot, runtime }, "After")
+  })
+
+  test("a station standing in for its failed build names the build error and the symlink it read", async () => {
+    const { stationsRoot, writer, host } = await openWorld()
+    const directory = await writeStationDirectory(
+      stationsRoot,
+      "workers",
+      `
+      import { defineStation, local, type Terminal } from "tend"
+      import { title } from "./title"
+      const terminal: Terminal = {
+        id: "fake", spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }), alive: async () => true,
+        kill: async () => {}, attach: () => ({ argv: ["fake"] }),
+      }
+      export default defineStation({ id: "workers", title, machine: local({ terminal }) })
+      `,
+    )
+    const missingTitle = join(stationsRoot, "shared-title.ts")
+    await symlink(missingTitle, join(directory, "title.ts"))
+    await host.tick()
+
+    const failure = await expectFirstTitled({ writer, stationsRoot, runtime }, "Before").then(() => undefined, (error: unknown) => error)
+    expect(failure).toBeInstanceOf(Error)
+    const text = (failure as Error).message
+    expect(text).toContain(`"dir:workers" is titled "workers", not "Before"`)
+    expect(text).toContain("reload-failing")
+    expect(text).toContain(stationsOf(writer)[0].conditions.find(condition => condition.kind === "reload-failing")!.detail)
+    expect(text).toContain(`title.ts -> ${missingTitle} (missing)`)
   })
 
   test("ready-then-edited keeps the newest passing build standing", async () => {
@@ -3111,7 +3140,7 @@ describe("the walking skeleton", () => {
     await host.tick()
     await fixtureClock.advance(STATION_QUIET_WINDOW_MS)
     await host.tick()
-    expect(stationsOf(writer)[0].title).toBe("One")
+    await expectFirstTitled({ writer, stationsRoot, runtime }, "One")
     expect(stationsOf(writer)[0].conditions[0].kind).toBe("reload-failing")
 
     await writeFile(
@@ -3122,7 +3151,7 @@ describe("the walking skeleton", () => {
     expect(stationsOf(writer)[0].conditions).toEqual([])
     await fixtureClock.advance(STATION_QUIET_WINDOW_MS)
     await host.tick()
-    expect(stationsOf(writer)[0].title).toBe("Four")
+    await expectFirstTitled({ writer, stationsRoot, runtime }, "Four")
   })
 
   test("a non-ENOENT view stat failure keeps the last view and narrates reload-failing", async () => {
@@ -3232,7 +3261,7 @@ describe("the walking skeleton", () => {
     await rm(betaDirectory, { recursive: true })
     await host.tick()
     expect(stationsOf(writer)[0].conditions).toEqual([])
-    expect(stationsOf(writer)[0].title).toBe("Alpha")
+    await expectFirstTitled({ writer, stationsRoot, runtime }, "Alpha")
   })
 
   test("a running station outlives a late duplicate that sorts FIRST", async () => {
@@ -3321,7 +3350,7 @@ describe("the walking skeleton", () => {
     })
     await Bun.sleep(250)
     expect(stationsOf(writer)[0].draw).toEqual({ mark: "v2-live" })
-    expect(stationsOf(writer)[0].title).toBe("V2")
+    await expectFirstTitled({ writer, stationsRoot, runtime }, "V2")
   })
 
   const refusedLoopSource = (id: string, title: string, refusal: string) => `
