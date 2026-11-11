@@ -206,7 +206,7 @@ No slice plan. Each goal names the proof that it is met.
 | 4. Roles come from today's stations | Daemon half met. A station declares `starterBoard` (the board its Tendies start with) and `childRoles` (the roles they may start; empty stands alone); Home offers every role. A spawn or adopt under a parent whose role does not offer the Tendy's role is refused, naming the roles it offers. `sessions.move` changes a Tendy's role, with or without children, and keeps its parent. Role code places a Tendy only under a Tendy its station holds. The acceptance lane shows a Workers Tendy with the Workers tools and a Shells one without them. |
 | 5. A layout can be proposed and locked | Met. Each Tendy's board and Home's live in the state document and the snapshot; `gardens.board.*` proposes, drops, discards and locks, by the person, a Tendy for its own garden and those inside it, or the role holding the Tendy. A proposed region draws dashed with Keep and Drop; the header reads "layout locked" or "N changes" with Discard and Lock layout. `packages/gardens/src/board.test.tsx`, `packages/renderer/src/app/GardenApp.test.tsx`, `evidence/react/react-proposed.png`. |
 | 6. Gardens work across machines | Board half met. The merged snapshot nests every machine's Tendies under their parents; the Tendies region shows a remote one under its parent, "on dev-brian" by its pinned machine label. `packages/gardens/src/snapshot-boards.test.tsx` runs the real merger; `evidence/react/react-garden.png`. The two-daemon lane is not yet photographed. |
-| 7. The app opens on Home | Met behind `TEND_SHELL=gardens` at build time (`TEND_SHELL=gardens bun run dev`, or `tauri:dev`/a build with it set). Unset, the app is the station shell. `boardsOf` in `packages/gardens/src/snapshot-boards.ts` turns the snapshot into every screen, for the harness and the live app alike; a Tendy's conversation is a region of its board. Live proof: `evidence/live/`, from `VERIFY_TEND_BUN=/opt/homebrew/bin/bun TEND_CHROMIUM='/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' .cursor/skills/verify-tend/helpers/verify-tend gardens` (run `run-eDKm3pwR`): a real acceptance daemon, five Workers Tendies, three adopted into two gardens, one region proposed. |
+| 7. The app opens on Home | Met behind `TEND_SHELL=gardens` at build time (`TEND_SHELL=gardens bun run dev`, or `tauri:dev`/a build with it set). Unset, the app is the station shell. `boardsOf` in `packages/gardens/src/snapshot-boards.ts` turns the snapshot into every screen, for the harness and the live app alike; a Tendy's conversation is a region of its board. Live proof: `evidence/live/`, from `VERIFY_TEND_BUN=/opt/homebrew/bin/bun TEND_CHROMIUM='/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' .cursor/skills/verify-tend/helpers/verify-tend gardens` (run `run-FqGVthaq`): a real acceptance daemon, five Workers Tendies, three adopted into two gardens, one region proposed. The run answers a real ask from Needs you, starts a Tendy with New Tendy and opens its tab, opens a row's ⋯ menu, jumps to a Tendy with ⌘K, and sets Home's Tendy from the floating Tendy. |
 
 Left open by the daemon work, for Brian:
 
@@ -224,13 +224,23 @@ Left open by the daemon work, for Brian:
 - A lock is refused while a proposal no longer applies; the person drops it
   and locks again. Applying the rest and dropping the stale ones is the
   other reading of "reported at lock time".
-- Stations register board sources; the garden shell feeds core's own sources
-  from the snapshot, and draws a station's source with nothing in it.
+- A region bound to a station's own source draws what the station's draw
+  feeds under `sources.<name>` as `{ shape, view }`. One view serves every
+  region bound to that name, whatever its parameters; nothing checks the view
+  against the shape beyond its name. A source the draw does not feed draws
+  empty.
 
 Left open by the shell, for Brian:
 
-- New Tendy, New garden, the jump box, a row's More and Answer open nothing
-  yet; the ⌘K menu is not mounted in the garden shell.
+- New Tendy starts a Tendy under the garden on screen, in a role it offers
+  (stations with an agent). What it is for is both its name and its first
+  prompt.
+- Answer on a row opens the Tendy's tab; the choices in Needs you answer in
+  place.
+- A row's ⋯ menu reads Rename, Role, Grows in, Start over and Archive. Rename
+  reuses the station shell's dialog, which still says "session".
+- ⌘K and the jump box open the station shell's command palette with Tendies
+  and New Tendy in it. Its foot repeats the title.
 - Keep is a mark on this screen only. Lock layout applies every proposal on
   the board, kept or not; Drop is the way to refuse one.
 - The layout state sits in the header region, so a board without a header
@@ -239,7 +249,11 @@ Left open by the shell, for Brian:
 - A garden's Gardens region and Tendies region list the same children.
 - A role's colour is a hash of its station id over the six station palettes.
 - Always running lists every station.
-- The floating chat shows no lines yet; it sends to the garden's Tendy.
+- The floating Tendy shows its garden's Tendy's conversation. On a Tendy's
+  own garden that is the conversation the board already shows. On Home with
+  no Tendy set it lists the Tendies to choose one.
+- In a narrow column a Tendy row wraps, and its state dot sits below the
+  name (`evidence/react/react-home-with-sidebar.png`). The row is the kit's.
 
 ## In this folder
 
