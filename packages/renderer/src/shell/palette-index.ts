@@ -1,8 +1,8 @@
 
-import { STATE_WORD, type IconName, type LifeState } from "../../../kit/src/index"
+import { STATE_WORD, type IconName, type LabelPart, type LifeState } from "../../../kit/src/index"
 import type { TendBoardStation } from "../../../protocol/src/client"
 import type { StationSearchPreview, StationSearchRow } from "../../../protocol/src/presentation"
-import { exactIdentity, searchScorer } from "./search-match"
+import { compareMatches, exactIdentity, labelParts, searchScorer, type SearchMatch } from "./search-match"
 import { ageOf } from "../sessions/subagents"
 import { isOwnedStation, ownerOf } from "../stations/owned-station"
 import type { SplitEdge } from "../boards/workspace-layout"
@@ -35,6 +35,7 @@ export type PaletteEntry = {
   readonly id: string
   readonly icon: IconName
   readonly label: string
+  readonly labelParts?: readonly LabelPart[]
   readonly sub?: string
   readonly kbd?: string
   readonly state?: LifeState
@@ -64,6 +65,8 @@ export type PaletteWorld = {
 }
 
 const ROWS_PER_SECTION = 12
+const ROWS_BESIDE_A_MATCH = 3
+const ACTIONS_ONLY = ">"
 
 export const DOCS_HREF = "https://github.com/brianjmeier/tend/tree/main/docs"
 
@@ -124,7 +127,9 @@ export const paletteSections = (
   rawQuery: string,
   world: PaletteWorld,
 ): readonly PaletteSectionModel[] => {
-  const query = rawQuery.trim()
+  const trimmed = rawQuery.trim()
+  const actionsOnly = trimmed.startsWith(ACTIONS_ONLY)
+  const query = actionsOnly ? trimmed.slice(ACTIONS_ONLY.length).trim() : trimmed
   const score = searchScorer(query)
   const isNamed = exactIdentity(query)
   const worlds = world.stations.map((station) => ({ station, navigation: station.presentation?.navigation }))
@@ -282,23 +287,41 @@ export const paletteSections = (
       run: { kind: "open" as const, tab: pageTab(station.id) },
     }]
   })
-  const section = (label: string, rows: readonly PaletteEntry[]): PaletteSectionModel & { readonly best: number } => {
-    if (query.length === 0) return { label, rows: rows.slice(0, ROWS_PER_SECTION), best: 0 }
-    const scored = rows.map((row) => ({ row, score: score(row.label, row.subjectSub === true ? undefined : row.sub, row.keywords) }))
-      .filter((entry): entry is { row: PaletteEntry; score: number } => entry.score !== null)
-      .sort((a, b) => b.score - a.score)
-    return { label, rows: scored.slice(0, ROWS_PER_SECTION).map(({ row }) => row), best: scored[0]?.score ?? 0 }
+  const matched = (row: PaletteEntry): SearchMatch | null => score(row.label, row.subjectSub === true ? undefined : row.sub, row.keywords)
+  const section = (label: string, rows: readonly PaletteEntry[], limit = ROWS_PER_SECTION): RankedSection => {
+    if (query.length === 0) return { label, rows: rows.slice(0, limit), best: undefined }
+    const scored = rows.flatMap((row) => {
+      const match = matched(row)
+      return match === null ? [] : [{ row: shownMatch(row, match), match }]
+    }).sort((a, b) => compareMatches(a.match, b.match))
+    return { label, rows: scored.slice(0, limit).map(({ row }) => row), best: scored[0]?.match }
   }
-  const ranked = [
+  const byBest = (sections: readonly RankedSection[]): PaletteSectionModel[] =>
+    sections
+      .filter((entry) => entry.rows.length > 0)
+      .sort((a, b) => a.best === undefined || b.best === undefined ? 0 : compareMatches(a.best, b.best))
+      .map(({ label, rows }) => ({ label, rows }))
+  if (actionsOnly) return byBest([section("Verbs", verbsOf()), section("Actions", actions)])
+  const besideAMatch = query.length > 0 && [...sessions, ...authored.flatMap((list) => list.rows)].some((row) => matched(row) !== null)
+  const otherLimit = besideAMatch ? ROWS_BESIDE_A_MATCH : ROWS_PER_SECTION
+  const ranked = byBest([
     ...(query.length === 0 ? [] : [section("Verbs", verbsOf())]),
-    section("Actions", actions),
+    section("Actions", actions, otherLimit),
     section("Sessions", sessions.filter(isDrawnAtHome)),
     ...authored.map(({ label, rows }) => section(label, rows.filter(isDrawnAtHome))),
-    section("Stations", pages),
-  ].filter((entry) => entry.rows.length > 0)
-  if (query.length > 0) ranked.sort((a, b) => b.best - a.best)
+    section("Stations", pages, otherLimit),
+  ])
   const first = section("Needs you", needsYou)
-  return [...(first.rows.length === 0 ? [] : [first]), ...ranked].map(({ label, rows }) => ({ label, rows }))
+  return [...(first.rows.length === 0 ? [] : [{ label: first.label, rows: first.rows }]), ...ranked]
+}
+
+type RankedSection = PaletteSectionModel & { readonly best: SearchMatch | undefined }
+
+const shownMatch = (row: PaletteEntry, match: SearchMatch): PaletteEntry => {
+  const parts = match.ranges.length === 0 ? {} : { labelParts: labelParts(row.label, match.ranges) }
+  if (match.fields.length === 0) return { ...row, ...parts }
+  const note = `matched in ${match.fields.join(" and ")}`
+  return { ...row, ...parts, sub: row.sub === undefined || row.sub.length === 0 ? note : `${row.sub} · ${note}` }
 }
 
 const isNeedsYou = (row: PaletteEntry): boolean => row.state === "needs"

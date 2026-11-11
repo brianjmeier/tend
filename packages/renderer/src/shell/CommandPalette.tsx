@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEve
 import { Kbd, Palette, type PaletteRowProps, type StationSearchPreview } from "../../../kit/src/index"
 import { useScreen } from "../../../kit/src/screen"
 
-type PaletteItem = Pick<PaletteRowProps, "icon" | "label" | "sub" | "kbd" | "state" | "disabled" | "checked"> & {
+type PaletteItem = Pick<PaletteRowProps, "icon" | "label" | "labelParts" | "sub" | "kbd" | "state" | "disabled" | "checked"> & {
   readonly id: string
   readonly preview?: StationSearchPreview
 }
@@ -157,6 +157,7 @@ export function CommandPalette<Entry extends PaletteItem>({
       id: `palette-${entry.id}`,
       icon: entry.icon,
       label: entry.label,
+      ...(entry.labelParts === undefined ? {} : { labelParts: entry.labelParts }),
       ...(entry.sub === undefined ? {} : { sub: entry.sub }),
       ...(entry.kbd === undefined ? {} : { kbd: entry.kbd }),
       ...(entry.state === undefined ? {} : { state: entry.state }),

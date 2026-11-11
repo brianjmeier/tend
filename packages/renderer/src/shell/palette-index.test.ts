@@ -282,7 +282,7 @@ describe("Verbs (CK-04)", () => {
   })
 
   test("the session's menu is there but Move to… (a submenu) and the rules between its groups (R9); a resting session offers Revive", () => {
-    const verbs = (menu: typeof focused.menu) => paletteSections("e", world({ session: { id: "w2", menu } }))
+    const verbs = (menu: typeof focused.menu) => paletteSections(">", world({ session: { id: "w2", menu } }))
       .find((section) => section.label === "Verbs")!.rows.filter((row) => row.run.kind === "session-verb").map((row) => row.label)
     expect(verbs(focused.menu)).toEqual(["Rename", "Copy session id", "Open beside", "Open below", "Open board", "Archive"])
     expect(verbs({ ...focused.menu, resting: true })).toEqual(["Rename", "Copy session id", "Open beside", "Open below", "Open board", "Archive", "Revive"])
@@ -400,5 +400,49 @@ describe("typing a session's exact name (R-548)", () => {
       ])],
     })).find((section) => section.label === "Sessions")?.rows.map((row) => row.id)
     expect(sessions).toEqual(["session-s1"])
+  })
+})
+
+describe("ranking and trimming (R-559)", () => {
+  const actionStation = station("ops", "Ops", [session("o1", "Release the train")], {
+    actions: [
+      { name: "a1", title: "Release notes", takesInput: false },
+      { name: "a2", title: "Release check", takesInput: false },
+      { name: "a3", title: "Release tag", takesInput: false },
+      { name: "a4", title: "Release ship", takesInput: false },
+    ],
+  })
+
+  test("a query matching a session trims Actions to 3", () => {
+    const sections = labels(paletteSections("release", world({ stations: [actionStation] })))
+    expect(sections.Sessions).toEqual(["Release the train"])
+    expect(sections.Actions).toHaveLength(3)
+  })
+
+  test("Actions keep their rows while no session or authored row matches", () => {
+    expect(labels(paletteSections("release", world({ stations: [{ ...actionStation, sessions: [] }] }))).Actions).toHaveLength(4)
+  })
+
+  test("'>' searches only actions and verbs with the rest of the query", () => {
+    const sections = paletteSections(">rel", world({ reloadFailing: 1, stations: [actionStation] }))
+    expect(sections.map((section) => section.label)).toEqual(["Actions"])
+    expect(sections[0]?.rows.map((row) => row.label)).toContain("Reload stations")
+    expect(labels(paletteSections("> assess", world()))).toEqual({})
+  })
+
+  test("the label carries its matched letters as parts", () => {
+    const row = paletteSections("assess dead", world()).find((section) => section.label === "Sessions")?.rows[0]
+    expect(row?.labelParts).toEqual([
+      { text: "Assess", matched: true },
+      { text: " ", matched: false },
+      { text: "Dead", matched: true },
+      { text: "line", matched: false },
+    ])
+  })
+
+  test("a row matched only by its subtitle says so on its sub line", () => {
+    const named = { ...session("w9", "Literal name"), subtitle: "Ticket title" }
+    const row = paletteSections("ticket", { ...world(), stations: [station("workers", "Workers", [named])] })[0]?.rows[0]
+    expect(row?.sub).toBe("Ticket title · settled · matched in subtitle")
   })
 })

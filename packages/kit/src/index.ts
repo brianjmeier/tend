@@ -149,6 +149,7 @@ export {
   type MenuPicks,
   type MenuSeparator,
   type MenuTitle,
+  type LabelPart,
   type PaletteRowProps,
   type PaletteSection,
 } from "./overlays"

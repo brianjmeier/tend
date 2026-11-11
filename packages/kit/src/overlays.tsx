@@ -1,6 +1,6 @@
 
 import { createPortal } from "react-dom"
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from "react"
+import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from "react"
 
 import { cx } from "./cx"
 import { useTimers } from "./clock"
@@ -541,11 +541,19 @@ export function Menu({
 }
 
 
+export type LabelPart = { readonly text: string; readonly matched: boolean }
+
+const LabelText = ({ label, parts }: { readonly label: string; readonly parts: readonly LabelPart[] | undefined }) =>
+  parts === undefined ? label : parts.map((part, index) => part.matched
+    ? <strong key={index} className="font-semibold" style={{ display: "inline" }}>{part.text}</strong>
+    : <Fragment key={index}>{part.text}</Fragment>)
+
 export type PaletteRowProps = {
   /** The option's element id (aria-activedescendant on the field). */
   readonly id?: string
   readonly icon: IconName
   readonly label: string
+  readonly labelParts?: readonly LabelPart[]
   readonly sub?: string
   readonly kbd?: string
   readonly state?: DotState
@@ -563,7 +571,7 @@ export type PaletteRowProps = {
 
 const keepFieldFocus = (event: MouseEvent<HTMLElement>) => event.preventDefault()
 
-export function PaletteRow({ id, icon, label, sub, kbd, state, selected, checked, disabled, size = "sheet", onSelect, onHover }: PaletteRowProps) {
+export function PaletteRow({ id, icon, label, labelParts, sub, kbd, state, selected, checked, disabled, size = "sheet", onSelect, onHover }: PaletteRowProps) {
   if (size === "phone") {
     return (
       <div
@@ -581,7 +589,7 @@ export function PaletteRow({ id, icon, label, sub, kbd, state, selected, checked
           <Icon name={icon} size={18} />
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-[15px] text-ink">{label}</span>
+          <span className="block truncate text-[15px] text-ink"><LabelText label={label} parts={labelParts} /></span>
           {sub === undefined ? null : <span className="block truncate text-meta text-faint">{sub}</span>}
         </span>
         {state === undefined ? null : <StateDot state={state} size={8} />}
@@ -613,7 +621,7 @@ export function PaletteRow({ id, icon, label, sub, kbd, state, selected, checked
       {
 
 }
-      <span className={cx("max-w-[75%] shrink-0 truncate text-ink", size === "shell" ? "text-[13.5px]" : "text-row-title")}>{label}</span>
+      <span className={cx("max-w-[75%] shrink-0 truncate text-ink", size === "shell" ? "text-[13.5px]" : "text-row-title")}><LabelText label={label} parts={labelParts} /></span>
       {state === undefined ? null : <StateDot state={state} size={6} />}
       {sub === undefined ? null : <span className="min-w-0 truncate text-meta text-faint">{sub}</span>}
       <span className="flex-1" />

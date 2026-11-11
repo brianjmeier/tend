@@ -567,6 +567,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-412 — Cmd K: the list scrolls only when the selection moves, so a wheel scroll stays put](upkeep/issues/412-cmd-k-list-scrolls-only-when-the-selection-moves.md) | bug | done |
 | [UPK-413 — Cmd K: the highlight stays on its row, order holds while open, IME-safe Enter, focus returns, Backspace leaves a sub-menu](upkeep/issues/413-cmd-k-highlight-holds-its-row-ime-enter-focus-backspace.md) | bug | done |
 | [UPK-414 — A builder that Upkeep wakes mid-build gets its case and its brief again](upkeep/issues/414-a-revived-builder-is-woken-with-its-case-and-brief.md) | bug | done |
+| [UPK-415 — Cmd K ranking: word-start matching with one-typo fallback, matched letters shown, other sections trimmed when sessions match, '>' for actions](upkeep/issues/415-cmd-k-ranking-word-starts-typo-matched-letters-trim-actions.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 
