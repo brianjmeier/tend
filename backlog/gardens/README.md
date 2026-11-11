@@ -191,9 +191,9 @@ No slice plan. Each goal names the proof that it is met.
 | 2. The garden screens are React | Met. `gardens.html` in the visual harness; screenshots in `evidence/react/`. |
 | 3. Gardens are in the daemon | Met. A Tendy's garden is its session record: `parentId` is where it grows and `board` its garden's board. Home is the Tendy with no parent, or whose parent no daemon shows; Home's board and Home's Tendy (person-set, `gardens.home.set`) are document-level. `sessions.adopt` moves a Tendy and its garden; a loop is refused. Archiving or deleting a Tendy hands its children on this machine to its parent. `apps/daemon/src/gardens/`, `tests/acceptance/gardens.test.ts`. |
 | 4. Roles come from today's stations | Daemon half met. A station declares `starterBoard` (the board its Tendies start with) and `childRoles` (the roles they may start; empty stands alone); Home offers every role. A spawn or adopt under a parent whose role does not offer the Tendy's role is refused, naming the roles it offers. `sessions.move` changes a Tendy's role, with or without children, and keeps its parent. Role code places a Tendy only under a Tendy its station holds. The acceptance lane shows a Workers Tendy with the Workers tools and a Shells one without them. |
-| 5. A layout can be proposed and locked | Daemon and model halves met. Each Tendy's board and Home's live in the state document and the snapshot; `gardens.board.*` proposes, drops, discards and locks, by the person, a Tendy for its own garden and those inside it, or the role holding the Tendy. Not yet drawn dashed on a board. |
-| 6. Gardens work across machines | Daemon half met. A Tendy's parent may run on another machine; the merged snapshot nests every machine's Tendies under their parents, and one whose parent no daemon shows is in Home. A remote Tendy starts children and tends its own board on its own daemon. Not yet shown on a board. |
-| 7. The app opens on Home | Not started. The React screens still draw fixtures, not the daemon. |
+| 5. A layout can be proposed and locked | Met. Each Tendy's board and Home's live in the state document and the snapshot; `gardens.board.*` proposes, drops, discards and locks, by the person, a Tendy for its own garden and those inside it, or the role holding the Tendy. A proposed region draws dashed with Keep and Drop; the header reads "layout locked" or "N changes" with Discard and Lock layout. `packages/gardens/src/board.test.tsx`, `packages/renderer/src/app/GardenApp.test.tsx`, `evidence/react/react-proposed.png`. |
+| 6. Gardens work across machines | Board half met. The merged snapshot nests every machine's Tendies under their parents; the Tendies region shows a remote one under its parent, "on dev-brian" by its pinned machine label. `packages/gardens/src/snapshot-boards.test.tsx` runs the real merger; `evidence/react/react-garden.png`. The two-daemon lane is not yet photographed. |
+| 7. The app opens on Home | Met behind `TEND_SHELL=gardens` at build time (`TEND_SHELL=gardens bun run dev`, or `tauri:dev`/a build with it set). Unset, the app is the station shell. `boardsOf` in `packages/gardens/src/snapshot-boards.ts` turns the snapshot into every screen, for the harness and the live app alike; a Tendy's conversation is a region of its board. Live proof: `evidence/live/`, from `VERIFY_TEND_BUN=/opt/homebrew/bin/bun TEND_CHROMIUM='/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' .cursor/skills/verify-tend/helpers/verify-tend gardens` (run `run-xiaNOskF`): a real acceptance daemon, five Workers Tendies, three adopted into two gardens, one region proposed. |
 
 Left open by the daemon work, for Brian:
 
@@ -211,7 +211,22 @@ Left open by the daemon work, for Brian:
 - A lock is refused while a proposal no longer applies; the person drops it
   and locks again. Applying the rest and dropping the stale ones is the
   other reading of "reported at lock time".
-- Stations register board sources; nothing feeds core's own sources yet.
+- Stations register board sources; the garden shell feeds core's own sources
+  from the snapshot, and draws a station's source with nothing in it.
+
+Left open by the shell, for Brian:
+
+- New Tendy, New garden, the jump box, a row's More and Answer open nothing
+  yet; the ⌘K menu is not mounted in the garden shell.
+- Keep is a mark on this screen only. Lock layout applies every proposal on
+  the board, kept or not; Drop is the way to refuse one.
+- The layout state sits in the header region, so a board without a header
+  cannot be locked from the screen.
+- Only the `garden` starter has a conversation region; `blank` has none.
+- A garden's Gardens region and Tendies region list the same children.
+- A role's colour is a hash of its station id over the six station palettes.
+- Always running lists every station.
+- The floating chat shows no lines yet; it sends to the garden's Tendy.
 
 ## In this folder
 
@@ -221,6 +236,7 @@ Left open by the daemon work, for Brian:
   the real shell, tokens, type and Tendy sprites. Open it from a server at the
   repo root (`python3 -m http.server`), since it loads the app's fonts and the
   sprite atlases by relative path.
-- `evidence/`: screenshots of the real app from the visual harness.
+- `evidence/`: screenshots of the real app from the visual harness;
+  `evidence/live/` is the garden shell on a real daemon.
 
 ![The four garden screens](design/gardens.png)
