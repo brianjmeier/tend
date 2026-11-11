@@ -14,7 +14,7 @@ export const shownBox = (
 export const boxesTouch = (a: ScreenBox, b: ScreenBox): boolean =>
   a.x <= b.x + b.w && b.x <= a.x + a.w && a.y <= b.y + b.h && b.y <= a.y + a.h
 
-export type PageShowing = "live" | "stand-in" | "hidden"
+export type PageShowing = "live" | "picture" | "hidden"
 
 export const PAGE_LIVE_SCALE = 0.35
 export const PAGES_LIVE_AT_ANY_SCALE = 4
@@ -27,6 +27,6 @@ export const pageShowings = (
 ): ReadonlyMap<string, PageShowing> => {
   const shown = shownBox({ x: camera.x + PAGE_MARGIN_PX, y: camera.y + PAGE_MARGIN_PX, scale: camera.scale }, { width: viewport.width + 2 * PAGE_MARGIN_PX, height: viewport.height + 2 * PAGE_MARGIN_PX })
   const near = new Set(pages.filter((page) => boxesTouch(page, shown)).map((page) => page.id))
-  const nearShowing: PageShowing = camera.scale >= PAGE_LIVE_SCALE || near.size <= PAGES_LIVE_AT_ANY_SCALE ? "live" : "stand-in"
+  const nearShowing: PageShowing = camera.scale >= PAGE_LIVE_SCALE || near.size <= PAGES_LIVE_AT_ANY_SCALE ? "live" : "picture"
   return new Map(pages.map((page) => [page.id, near.has(page.id) ? nearShowing : "hidden"]))
 }

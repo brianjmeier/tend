@@ -575,6 +575,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-420 — Station-hosting tests no longer open a recursive file watch per world, so tearing a world down never blocks for seconds](upkeep/issues/420-station-hosting-tests-open-no-recursive-watch-per-world.md) | bug | done |
 | [UPK-421 — Archive: a better page, and Cmd K finds archived sessions and restores them in place](upkeep/issues/421-archive-a-better-page-and-cmd-k-restores-archived-sessions.md) | bug | done |
 | [UPK-422 — Station-hosting title assertions name why a station stands in for its failed build](upkeep/issues/422-station-hosting-title-assertions-name-why-a-station-stands-in.md) | bug | done |
+| [UPK-423 — Zoomed out, board pages show as pictures of themselves, not giant outline text](upkeep/issues/423-zoomed-out-board-pages-show-as-pictures-of-themselves.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

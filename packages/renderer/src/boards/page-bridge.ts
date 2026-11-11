@@ -1,5 +1,7 @@
 import type { BoardCommentBox, BoardCommentElement } from "../../../boards/src/board-comments"
 import { PAGE_BRIDGE_SCRIPT } from "./page-bridge-script"
+import { PAGE_LIVE_SCALE } from "./on-screen"
+import { pictureScaleOf } from "./page-picture"
 
 export { PAGE_BRIDGE_SCRIPT }
 
@@ -78,6 +80,7 @@ export type PageFrames = {
   readonly now: () => number
   readonly nonce: () => string
   readonly wait: (ms: number, then: () => void) => () => void
+  readonly paint: (picture: HTMLImageElement, canvas: HTMLCanvasElement, size: { readonly width: number; readonly height: number }) => boolean
 }
 
 export const PAGE_WATCH_MAX = 6000
@@ -310,6 +313,16 @@ export const browserPageFrames: PageFrames = {
   wait: (ms, then) => {
     const timer = setTimeout(then, ms)
     return () => clearTimeout(timer)
+  },
+  paint: (picture, canvas, size) => {
+    const pen = canvas.getContext("2d")
+    if (pen === null) return false
+    const scale = pictureScaleOf(size.width, size.height, PAGE_LIVE_SCALE * window.devicePixelRatio)
+    canvas.width = Math.ceil(size.width * scale)
+    canvas.height = Math.ceil(size.height * scale)
+    pen.imageSmoothingQuality = "high"
+    pen.drawImage(picture, 0, 0, canvas.width, canvas.height)
+    return true
   },
 }
 

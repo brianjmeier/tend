@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 
 import type { BoardCommentBox, BoardCommentElement } from "../../../boards/src/board-comments"
 import { BOARD_COLORS, type BoardLink } from "../../../boards/src/board-geometry"
@@ -8,6 +8,7 @@ import type { DiagramResult } from "./mermaid-render"
 import { PAGE_BRIDGE_SCRIPT, type PageAnchorPick, type PageDrawn, type PageFrames, type PageHit, type PageRegion, type PageRegionView, type PageBox, type PageLabelEdit, type PageLinkAttributes, type PageOrder, type PagePoint, type PageSubmitField } from "./page-bridge"
 import { PageDocument, type PageDocumentNews } from "./page-document"
 import { PAGE_KIT_STYLE } from "./page-kit"
+import { pagePictureOf } from "./page-picture"
 
 export type HtmlElementBox = BoardCommentBox
 
@@ -111,37 +112,47 @@ const targetOfLink = (attributes: PageLinkAttributes): BoardLink | undefined => 
   return pageLinkTargetOf((name) => byName[name] ?? null)
 }
 
-const wordsOf = (element: Element): string => (element.textContent ?? "").trim().replace(/\s+/g, " ").slice(0, 300)
-
-export type PageOutline = { readonly title: string; readonly headings: readonly string[] }
-
-const OUTLINES_HELD = 64
-const outlines = new Map<string, PageOutline>()
-
-export const pageOutlineOf = (html: string, untitled: string): PageOutline => {
-  const held = outlines.get(html)
-  if (held !== undefined) return held
-  const doc = new window.DOMParser().parseFromString(html, "text/html")
-  const heads = [...doc.querySelectorAll("h1,h2")].map(wordsOf).filter((words) => words !== "")
-  const named = doc.title.trim()
-  const title = named !== "" ? named : heads[0] ?? untitled
-  const outline = { title, headings: heads.filter((words) => words !== title) }
-  if (outlines.size >= OUTLINES_HELD) outlines.delete(outlines.keys().next().value!)
-  outlines.set(html, outline)
-  return outline
-}
-
-export function HtmlPageStandIn({ box, outline }: {
-  box: HtmlElementBox
-  outline: PageOutline
+export function PagePicture({ html, title, width, height, diagrams, frames, pictured, children }: {
+  html: string
+  title: string
+  width: number
+  height: number
+  diagrams: PageDiagrams
+  frames: PageFrames
+  pictured: boolean
+  children: ReactNode
 }) {
-  return <foreignObject x={box.x} y={box.y} width={box.w} height={box.h} className="pointer-events-none" data-page-stand-in="">
-    <div role="img" aria-label={outline.title} className="h-full overflow-hidden font-sans" style={{ padding: box.w / 16 }}>
-      <div className="line-clamp-2 font-semibold text-ink" style={{ fontSize: box.w / 8, lineHeight: 1.3 }}>{outline.title}</div>
-      {outline.headings.map((words, index) =>
-        <div key={index} className="truncate text-muted" style={{ fontSize: box.w / 14, lineHeight: 1.6 }}>{words}</div>)}
-    </div>
-  </foreignObject>
+  const theme = diagrams.theme
+  const key = JSON.stringify([html, title, width, height, theme])
+  const [drawn, setDrawn] = useState<{ readonly key: string; readonly src: string } | null>(null)
+  const [loaded, setLoaded] = useState<string | null>(null)
+  const draw = useRef(diagrams.draw)
+  draw.current = diagrams.draw
+  useEffect(() => {
+    if (!pictured) {
+      setLoaded(null)
+      return
+    }
+    let current = true
+    const input = { html, title, width, height, theme, style: DEFAULT_STYLE, tokens: readTokens(), draw: (id: string, source: string) => draw.current(id, source).then(drawnOf) }
+    pagePictureOf(input).then((src) => { if (current) setDrawn({ key, src }) }, () => { if (current) setDrawn(null) })
+    return () => { current = false }
+  }, [pictured, key])
+  const picture = pictured && drawn !== null && drawn.key === key ? drawn.src : null
+  const shown = picture !== null && loaded === picture
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const paint = (source: HTMLImageElement) => {
+    if (canvas.current !== null && frames.paint(source, canvas.current, { width, height })) setLoaded(picture)
+  }
+  return <>
+    <div data-page-document="" className={`h-full w-full${shown ? " invisible" : ""}`}>{children}</div>
+    {picture === null
+      ? null
+      : <>
+        <img data-page-picture="" src={picture} alt="" draggable={false} onLoad={(event) => paint(event.currentTarget)} className="hidden" />
+        <canvas ref={canvas} role="img" aria-label={title} className={`pointer-events-none absolute left-0 top-0${shown ? "" : " invisible"}`} style={{ width, height }} />
+      </>}
+  </>
 }
 
 export type HtmlShapeHooks = {

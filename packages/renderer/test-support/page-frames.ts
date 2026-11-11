@@ -52,6 +52,7 @@ export const bridgedPages = (layout: PageLayout) => {
   const parent = { name: "the board" }
   const frames: PageFrames = {
     visible: () => true,
+    paint: () => true,
     nonce: () => `nonce-${(serial += 1)}`,
     wait: (ms, then) => {
       const entry = { at: clock + ms, then }

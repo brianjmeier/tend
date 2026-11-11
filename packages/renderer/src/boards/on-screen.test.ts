@@ -44,9 +44,12 @@ describe("how each page shows", () => {
     expect(gone.get("gone")).toBe("hidden")
   })
 
-  test("many pages shown small become stand-ins, and few pages stay live at any scale", () => {
+  test("many pages shown small show as pictures of themselves, far ones stay hidden, and few pages stay live at any scale", () => {
     const many = pageShowings(column(16), { x: 0, y: 0, scale: 0.08 }, viewport)
-    expect([...many.values()].every((held) => held === "stand-in")).toBe(true)
+    expect([...many.values()].every((held) => held === "picture")).toBe(true)
+    const wide = pageShowings(column(16), { x: 0, y: 0, scale: 0.2 }, viewport)
+    expect(wide.get("p0")).toBe("picture")
+    expect(wide.get("p15")).toBe("hidden")
     const few = pageShowings(column(PAGES_LIVE_AT_ANY_SCALE), { x: 0, y: 0, scale: 0.08 }, viewport)
     expect([...few.values()].every((held) => held === "live")).toBe(true)
   })

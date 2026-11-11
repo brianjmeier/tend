@@ -4,7 +4,7 @@ import { usePageCaptures } from "./page-capture"
 import { dragRegion, type RegionDrag } from "./region-drag"
 import { boardAnchorParts, boardPageOrigin, lineAnchorPages, pageIds, sameElementAnchor, type BoardAnchorMeasure, type BoardPageMeasure } from "../../../boards/src/board-anchors"
 
-import { elementBoxIn, HtmlPageStandIn, HtmlShape, pageOutlineOf, PLAIN_GOES, type HtmlElementTarget, type PageDiagrams, type HtmlFrame, type HtmlShapeHooks } from "./HtmlShape"
+import { elementBoxIn, HtmlShape, PagePicture, PLAIN_GOES, type HtmlElementTarget, type PageDiagrams, type HtmlFrame, type HtmlShapeHooks } from "./HtmlShape"
 import { browserPageFrames, type PageFrames, type PageHit, type PageRegion, type PageLabelEdit, type PageSubmitField } from "./page-bridge"
 import { askOpeningOf, askSubmissionOf } from "./asks-answer"
 import { MACHINE_FILE_UNOPENABLE, openMachineFileLink } from "../platform/machine-file-links"
@@ -1317,13 +1317,14 @@ const InkLayer = ({ children }: { readonly children: ReactNode }) =>
   <svg viewBox="0 0 1 1" className="absolute left-0 top-0 block size-px overflow-visible">{children}</svg>
 
 const PageLayer = memo(({ shape, showing, hooks }: { readonly shape: Extract<BoardShape, { kind: "html" }>; readonly showing: PageShowing; readonly hooks: HtmlShapeHooks }) =>
-  <div data-page-frame={shape.id} className={`pointer-events-none absolute${showing === "live" ? "" : " invisible"}`} style={{ left: shape.x, top: shape.y, width: shape.w, height: shape.h }}>
-    <HtmlShape html={shape.html} title={shape.id} {...hooks} />
+  <div data-page-frame={shape.id} className={`pointer-events-none absolute${showing === "hidden" ? " invisible" : ""}`} style={{ left: shape.x, top: shape.y, width: shape.w, height: shape.h }}>
+    <PagePicture html={shape.html} title={shape.id} width={shape.w} height={shape.h} diagrams={hooks.diagrams} frames={hooks.frames} pictured={showing === "picture"}>
+      <HtmlShape html={shape.html} title={shape.id} {...hooks} />
+    </PagePicture>
   </div>)
 
 const Shape = memo(({
   html,
-  page,
   editing = false,
   shape,
   units,
@@ -1347,7 +1348,6 @@ const Shape = memo(({
   readonly goes?: BoardGoMark
   readonly onGo?: (shape: BoardShape, how: BoardGoHow) => void
   readonly html?: HtmlShapeHooks
-  readonly page: PageShowing
   readonly editing?: boolean
   readonly shape: BoardShape
   readonly units: number
@@ -1501,7 +1501,6 @@ const Shape = memo(({
       return <g {...common}>
         <rect x={shape.x} y={shape.y} width={shape.w} height={shape.h} className="fill-surface" />
         {html?.live === true && (selected || html.picking) ? <PageEdge shape={shape} scale={scale} picking={html.picking} /> : null}
-        {page === "stand-in" ? <HtmlPageStandIn box={shape} outline={pageOutlineOf(shape.html, shape.id)} /> : null}
         {selected ? <SelectionRing box={shape} pad={pad} presence={presence} /> : null}
       </g>
     case "file":
@@ -3718,7 +3717,6 @@ export function BoardCanvas({
       <Shape
         shape={shape}
         units={shape.anchor === undefined ? 1 : anchorUnits({ anchor: shape.anchor, placement: shape.placement }, htmlFrames.current)}
-        page={pageShowingOf(shape)}
         {...(shape.kind === "html" ? { html: htmlHooksOf(shape) } : {})}
         painted={following ? livePainted : painted}
         editing={editor !== undefined && editor.kind !== "tab" && editor.id === shape.id}
@@ -3843,7 +3841,7 @@ export function BoardCanvas({
             ) : null}
 
             {preview.map((shape) => (
-              <Shape key={shape.id} shape={shape} units={1} page={pageShowingOf(shape)} painted={undrafted} selected={false} preview {...(shape.kind === "mermaid" ? { diagram: surfaceFor(shape) } : {})} {...(onShapePainted === undefined ? {} : { onPainted: onShapePainted })} />
+              <Shape key={shape.id} shape={shape} units={1} painted={undrafted} selected={false} preview {...(shape.kind === "mermaid" ? { diagram: surfaceFor(shape) } : {})} {...(onShapePainted === undefined ? {} : { onPainted: onShapePainted })} />
             ))}
             {(gesture.snap?.guides ?? []).map((guide) => (
               <line

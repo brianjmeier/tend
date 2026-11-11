@@ -653,7 +653,47 @@ describe("an HTML page on the board (D4)", () => {
     }
   })
 
-  test("many pages shown small stand in as their title and headings; each keeps its page, so its pins hold to their elements, and the Comment tool on a stand-in comments on the page; zooming in brings them back", async () => {
+  test("many pages shown small show as pictures of themselves, never their outline in huge letters; until a picture loads its live page shows", async () => {
+    const it = world()
+    const report = (index: number) => ({ id: `page-${index}`, kind: "html" as const, x: index * 700, y: 0, w: 600, h: 400, html: `<h1 id='t'>Report ${index}</h1><h2>Runners</h2><p>Body</p>` })
+    const board: BoardRecord = { name: "review", revision: 3, shapes: Array.from({ length: 6 }, (_, index) => report(index)) }
+    const { view } = open(it, board, { initialCamera: { x: 0, y: 0, scale: 0.2 } })
+    expect(view.container.querySelector("[data-page-stand-in]")).toBeNull()
+    expect([...view.container.querySelectorAll<HTMLElement>("[style*=font-size]")].filter((held) => parseFloat(held.style.fontSize) >= 600 / 16)).toHaveLength(0)
+    const pictures = () => [...view.container.querySelectorAll<HTMLImageElement>("img[data-page-picture]")]
+    const document = (id: string) => view.container.querySelector<HTMLElement>(`[data-page-frame="${id}"] [data-page-document]`)!
+    expect(pictures()).toHaveLength(0)
+    expect(document("page-2").classList.contains("invisible")).toBe(false)
+    await waitFor(() => expect(pictures()).toHaveLength(6))
+    act(() => { pictures().forEach((picture) => fireEvent.load(picture)) })
+    expect(document("page-2").classList.contains("invisible")).toBe(true)
+    const picture = view.container.querySelector<HTMLImageElement>('[data-page-frame="page-2"] img[data-page-picture]')!
+    expect(decodeURIComponent(picture.src)).toContain("Report 2")
+    const shown = view.getByRole("img", { name: "page-2" })
+    expect(shown.tagName).toBe("CANVAS")
+    expect(shown.classList.contains("invisible")).toBe(false)
+    expect([shown.style.width, shown.style.height]).toEqual(["600px", "400px"])
+  })
+
+  test("a page's picture is drawn again when its html changes, and its live page shows until the new one loads", async () => {
+    const it = world()
+    const report = (index: number, words: string) => ({ id: `page-${index}`, kind: "html" as const, x: index * 700, y: 0, w: 600, h: 400, html: `<h1>${words} ${index}</h1>` })
+    const board = (words: string, revision: number): BoardRecord => ({ name: "review", revision, shapes: Array.from({ length: 6 }, (_, index) => report(index, words)) })
+    const opened = open(it, board("Draft", 3), { initialCamera: { x: 0, y: 0, scale: 0.2 } })
+    const picture = () => opened.view.container.querySelector<HTMLImageElement>('[data-page-frame="page-0"] img[data-page-picture]')
+    const document = () => opened.view.container.querySelector<HTMLElement>('[data-page-frame="page-0"] [data-page-document]')!
+    await waitFor(() => expect(picture()).not.toBeNull())
+    act(() => { fireEvent.load(picture()!) })
+    expect(decodeURIComponent(picture()!.src)).toContain("Draft 0")
+    const next = planner(board("Final", 4))
+    opened.view.rerender(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={next} initialCamera={{ x: 0, y: 0, scale: 0.2 }} resolveSession={() => next} pageFrames={bridgedPages(headingAbove(30)).frames} />)
+    expect(document().classList.contains("invisible")).toBe(false)
+    await waitFor(() => expect(decodeURIComponent(picture()!.src)).toContain("Final 0"))
+    act(() => { fireEvent.load(picture()!) })
+    expect(document().classList.contains("invisible")).toBe(true)
+  })
+
+  test("many pages shown small keep their pages, so their pins hold to their elements, and the Comment tool on a pictured page comments on the page; zooming in brings them back live", async () => {
     const it = world()
     const pages = bridgedPages(headingAbove(30))
     const report = (index: number) => ({ id: `page-${index}`, kind: "html" as const, x: index * 700, y: 0, w: 600, h: 400, html: `<h1 id='t'>Report ${index}</h1><h2>Runners</h2><h3>job-1</h3><p>Body</p>` })
@@ -663,12 +703,12 @@ describe("an HTML page on the board (D4)", () => {
     }
     const board: BoardRecord = { name: "review", revision: 3, shapes: Array.from({ length: 6 }, (_, index) => report(index)), comments: [changed] }
     const { view, svg } = open(it, board, { pageFrames: pages.frames, initialCamera: { x: 0, y: 0, scale: 0.1 } })
-    const standIns = () => [...view.container.querySelectorAll("[data-page-stand-in]")]
-    const shownFrames = () => [...view.container.querySelectorAll("[data-page-frame]")].filter((held) => !held.classList.contains("invisible"))
-    expect(standIns()).toHaveLength(6)
-    expect(view.getByRole("img", { name: "Report 3" }).textContent).toBe("Report 3Runners")
+    const pictures = () => [...view.container.querySelectorAll<HTMLImageElement>("img[data-page-picture]")]
+    const shownDocuments = () => [...view.container.querySelectorAll("[data-page-document]")].filter((held) => !held.classList.contains("invisible"))
+    await waitFor(() => expect(pictures()).toHaveLength(6))
+    act(() => { pictures().forEach((picture) => fireEvent.load(picture)) })
     expect(view.container.querySelectorAll("iframe")).toHaveLength(6)
-    expect(shownFrames()).toHaveLength(0)
+    expect(shownDocuments()).toHaveLength(0)
     await waitFor(() => expect(view.getByRole("button", { name: /element changed/ })).toBeDefined())
 
     fireEvent.click(view.getByRole("button", { name: "Comment" }))
@@ -685,8 +725,8 @@ describe("an HTML page on the board (D4)", () => {
     await waitFor(() => expect(view.queryByRole("dialog")).toBeNull())
 
     fireEvent.click(view.getByRole("button", { name: "Zoom to 100%" }))
-    expect(standIns()).toHaveLength(0)
-    expect(shownFrames().length).toBeGreaterThan(0)
+    expect(pictures()).toHaveLength(0)
+    expect(shownDocuments().length).toBeGreaterThan(0)
     expect(view.container.querySelectorAll("iframe")).toHaveLength(6)
   })
 

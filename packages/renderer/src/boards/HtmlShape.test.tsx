@@ -9,13 +9,13 @@ import { BOARD_COLORS, type BoardLink } from "../../../boards/src/board-geometry
 import type { BoardGoMark } from "../../../kit/src/board"
 
 import {
+  PagePicture,
   HTML_PAGE_MAX_PX,
   pageShellOf,
   HtmlShape,
   PAGE_BROKEN_WORDS,
   PAGE_LEFT_WORDS,
   PLAIN_GOES,
-  pageOutlineOf,
   type HtmlFrame,
   type HtmlShapeHooks,
 } from "./HtmlShape"
@@ -540,15 +540,26 @@ describe("board links inside a page", () => {
   })
 })
 
-describe("a page's outline, what stands in for it when it is shown small", () => {
-  test("is its title and its h1/h2 headings in order, without its script or its smaller headings", () => {
-    expect(pageOutlineOf("<title>CI trust</title><h1>Report</h1><h2>Runners</h2><h3>job-1</h3><script>document.title='x'</script><h2>Verdict</h2>", "page-1"))
-      .toEqual({ title: "CI trust", headings: ["Report", "Runners", "Verdict"] })
-  })
-
-  test("takes its first heading for a title when it names none, and the shape's name when it has no heading", () => {
-    expect(pageOutlineOf("<h1>Report</h1><h2>Runners</h2>", "page-1")).toEqual({ title: "Report", headings: ["Runners"] })
-    expect(pageOutlineOf("<p>Only words.</p>", "page-1")).toEqual({ title: "page-1", headings: [] })
+describe("a page's picture, what shows for it when many pages are shown small", () => {
+  test("covers the live page only once it is drawn, and when the page is pictured again it waits for its new drawing rather than showing a blank", async () => {
+    const frames = bridgedPages({ height: 0, elementAt: () => null }).frames
+    const shown = (pictured: boolean) => <PagePicture html="<h1>Report</h1>" title="page-1" width={600} height={400} diagrams={NO_PAGE_DIAGRAMS} frames={frames} pictured={pictured}><p>live</p></PagePicture>
+    const view = render(shown(true))
+    const document = () => view.container.querySelector("[data-page-document]")!
+    const source = () => view.container.querySelector<HTMLImageElement>("img[data-page-picture]")
+    expect(document().classList.contains("invisible")).toBe(false)
+    await waitFor(() => expect(source()).not.toBeNull())
+    act(() => { fireEvent.load(source()!) })
+    expect(document().classList.contains("invisible")).toBe(true)
+    expect(view.getByRole("img", { name: "page-1" }).classList.contains("invisible")).toBe(false)
+    view.rerender(shown(false))
+    expect(source()).toBeNull()
+    expect(document().classList.contains("invisible")).toBe(false)
+    view.rerender(shown(true))
+    expect(document().classList.contains("invisible")).toBe(false)
+    await waitFor(() => expect(source()).not.toBeNull())
+    act(() => { fireEvent.load(source()!) })
+    expect(document().classList.contains("invisible")).toBe(true)
   })
 })
 
