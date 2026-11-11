@@ -62,7 +62,8 @@ Station is retired as a word. It was doing three jobs:
 - A garden is a Tend core container.
 - Home is a garden, the root. Every garden grows inside another.
 - There is no UI outside a garden's board. No sidebar. Settings may sit
-  outside; ideally nothing does.
+  outside; ideally nothing does. The ⌘K menu is the one thing Brian keeps
+  outside any garden; how it fits is settled later.
 - Every agent is a Tendy, drawn as the character, wearing its role's scarf.
 - The canvas comes first on a board. The conversation may one day go.
 - One role for every station, a little more granular. The Rust port's scarves
@@ -149,8 +150,8 @@ Neither side had an answer for these:
 - Removing a Tendy whose children run on another machine leaves them under
   Home.
 
-The daemon work so far predates these: it saves a separate tree of gardens
-and points each session at one. It is to be rebuilt to this shape.
+The daemon is built to this shape: the session record is the Tendy, its
+`parentId` is the tree and its `board` is its garden's board.
 
 ## Goals, and how each is checked
 
@@ -167,12 +168,11 @@ No slice plan. Each goal names the proof that it is met.
    component tests.
 3. **Gardens are in the daemon.** A tree of gardens with Home at the root;
    every Tendy lives in a garden, has a role, and can start more Tendies.
-   Proof: daemon tests and one acceptance scenario that plants a garden,
-   starts a Tendy in a role, has it start another, restarts the daemon, and
-   finds all of it.
+   Proof: daemon tests and one acceptance scenario that starts a Tendy in a
+   role, has it start another, restarts the daemon, and finds all of it.
 4. **Roles come from today's stations.** Each station's tools and rules are
-   offered as a role a garden picks. Proof: a Tendy given the builder role in
-   a garden gets the Workers tools, and one given the reviewer role does not.
+   a role; a role names the roles its Tendies may start. Proof: a Tendy in the
+   Workers role gets the Workers tools, and one in the Shells role does not.
 5. **A layout can be proposed and locked.** Tendy or the person proposes a
    change; a press locks it. Proof: a test where a proposal shows dashed, Keep
    then Lock writes the template, Discard leaves it as it was.
@@ -189,20 +189,25 @@ No slice plan. Each goal names the proof that it is met.
 |---|---|
 | 1. A board is data | Met. `packages/gardens/src/template.ts` and its tests. |
 | 2. The garden screens are React | Met. `gardens.html` in the visual harness; screenshots in `evidence/react/`. |
-| 3. Gardens are in the daemon | Met. `apps/daemon/src/gardens/`, `tests/acceptance/gardens.test.ts`. |
-| 4. Roles come from today's stations | Daemon half met. A Tendy's role is the station holding it; a garden offers the roles (station ids) set at planting or by `gardens.roles.set`, and Home offers every role. A spawn, move or transplant into a role the garden does not offer is refused naming the roles it does. `tests/acceptance/gardens.test.ts` shows a Workers-role Tendy holding the Workers tools and a Shells-role one without them. |
-| 5. A layout can be proposed and locked | Daemon and model halves met. Every garden's board (template plus proposals) lives in the state document and the snapshot; `gardens.board.*` proposes, drops, discards and locks. Not yet drawn dashed on a board. |
-| 6. Gardens work across machines | The daemon half is met: a remote Tendy shows in its garden in the host's snapshot. Not yet shown on a board. |
+| 3. Gardens are in the daemon | Met. A Tendy's garden is its session record: `parentId` is where it grows and `board` its garden's board. Home is the Tendy with no parent, or whose parent no daemon shows; Home's board and Home's Tendy (person-set, `gardens.home.set`) are document-level. `sessions.adopt` moves a Tendy and its garden; a loop is refused. Archiving or deleting a Tendy hands its children on this machine to its parent. `apps/daemon/src/gardens/`, `tests/acceptance/gardens.test.ts`. |
+| 4. Roles come from today's stations | Daemon half met. A station declares `starterBoard` (the board its Tendies start with) and `childRoles` (the roles they may start; empty stands alone); Home offers every role. A spawn or adopt under a parent whose role does not offer the Tendy's role is refused, naming the roles it offers. `sessions.move` changes a Tendy's role, with or without children, and keeps its parent. Role code places a Tendy only under a Tendy its station holds. The acceptance lane shows a Workers Tendy with the Workers tools and a Shells one without them. |
+| 5. A layout can be proposed and locked | Daemon and model halves met. Each Tendy's board and Home's live in the state document and the snapshot; `gardens.board.*` proposes, drops, discards and locks, by the person, a Tendy for its own garden and those inside it, or the role holding the Tendy. Not yet drawn dashed on a board. |
+| 6. Gardens work across machines | Daemon half met. A Tendy's parent may run on another machine; the merged snapshot nests every machine's Tendies under their parents, and one whose parent no daemon shows is in Home. A remote Tendy starts children and tends its own board on its own daemon. Not yet shown on a board. |
 | 7. The app opens on Home | Not started. The React screens still draw fixtures, not the daemon. |
 
 Left open by the daemon work, for Brian:
 
-- Removing a garden ignores Tendies on remote machines that still name it;
-  they then show in Home.
-- A Tendy on a remote machine cannot plant a garden; only the machine Tend is
-  read from holds the tree.
-- Station code can start a Tendy in a garden but cannot plant, rename or
-  remove gardens.
+- Home is the machine Tend is read from, one value (`HOME_MACHINE`). Making
+  another machine Home needs that value to become a setting that both the
+  reading daemon and the Home machine read; the merger and the routing
+  already ask it for Home's board and Home's Tendy.
+- A Tendy's role check runs where the parent is seen: on the machine running
+  the parent, and on the reading machine for routed calls. A remote daemon
+  starting a Tendy under a parent it cannot see does not check the parent's
+  role.
+- Archiving a Tendy whose children run on another machine leaves them naming
+  it; they show in Home.
+- Agents have no adopt tool; a Tendy may adopt only through a role's action.
 - A lock is refused while a proposal no longer applies; the person drops it
   and locks again. Applying the rest and dropping the stale ones is the
   other reading of "reported at lock time".
