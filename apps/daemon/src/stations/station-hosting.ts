@@ -1,3 +1,4 @@
+import type { SourceCatalogue } from "../../../../packages/gardens/src/template"
 import { TEND_DOOR } from "../../../../packages/tend/src/permissions"
 import { askCountsOf } from "../../../../packages/protocol/src/session-ask"
 import { sameJson } from "../../../../packages/protocol/src/board-snapshot"
@@ -589,6 +590,7 @@ export type StationHost = {
   resolvesAs(stationId: string): string
   succeedsOf(stationId: string): readonly string[]
   handoffStrategies(): readonly HandoffStrategy[]
+  gardenSources(): SourceCatalogue
   catalogGeneration(stationId: string): object | undefined
   catalogReadScope(stationId: string, generation: object): DaemonScope | undefined
   runArrival(
@@ -1192,6 +1194,13 @@ export const startStationHosting = (options: {
       const activation = state.activation
       return activation === undefined || activation.ownerSessionId !== undefined ? [] : activation.config.handoffs ?? []
     })
+
+  const gardenSources = (): SourceCatalogue =>
+    Object.fromEntries([...directories.values()].flatMap((state) => {
+      const config = state.activation?.config
+      if (config === undefined || state.activation?.ownerSessionId !== undefined) return []
+      return Object.entries(config.sources ?? {}).map(([name, source]) => [`${config.id}.${name}`, { shape: source.shape, params: [...source.params] }])
+    }))
 
   const catalogGeneration = (stationId: string): object | undefined => runsOn(stationId)
   const catalogReadScope = (stationId: string, generation: object): DaemonScope | undefined => {
@@ -4551,6 +4560,7 @@ export const startStationHosting = (options: {
     seatsOf,
     resolvesAs,
     handoffStrategies,
+    gardenSources,
     sessionCapabilityGeneration,
     runSessionCapabilities,
     runSessionMailPolicy,

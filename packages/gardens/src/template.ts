@@ -1,6 +1,8 @@
 export const GRID_COLUMNS = 12
 
-export type Shape = "tendy" | "gardens" | "asks" | "tendies" | "list" | "running" | "drawing"
+export const SHAPES = ["tendy", "gardens", "asks", "tendies", "list", "running", "drawing"] as const
+
+export type Shape = (typeof SHAPES)[number]
 
 export type SourceEntry = { readonly shape: Shape; readonly params: readonly string[] }
 

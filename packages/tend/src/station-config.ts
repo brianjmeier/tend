@@ -10,6 +10,7 @@ import type { CallVerdict, CheckedCall, CheckRequest, GatedSession } from "./per
 import type { SettingsSchema } from "./settings"
 import { admitStation } from "./station-admission"
 import type { RouteCredentialKind } from "./program-accounts"
+import type { Shape } from "../../gardens/src/template"
 
 export type StationConfig<Region = unknown, Card = unknown> = {
   /** Identity is declared, not located (§11): letters, digits, hyphens or
@@ -100,7 +101,14 @@ export type StationConfig<Region = unknown, Card = unknown> = {
    *  written, a walk skips the rungs it forbids, and a spawn outside it is
    *  refused. Absent = everything the station offers. */
   agents?: StationAgentsFence
+  /** Sources a garden's board may bind a region to, each named
+   *  `<station id>.<name>` on the board: the shape of data it feeds, from
+   *  the fixed list, and the parameters a region gives it. The station
+   *  feeds them through its draws. Absent = it registers none. */
+  sources?: Readonly<Record<string, StationBoardSource>>
 }
+
+export type StationBoardSource = { readonly shape: Shape; readonly params: readonly string[] }
 
 /** The programs a station runs, per program the kinds of credential it may
  *  run them on (unnamed = any), and the model providers it never runs. */

@@ -7,6 +7,7 @@ export {
   moveRegion,
   parseTemplate,
   removeRegion,
+  SHAPES,
   sourceKey,
   type BoardEdit,
   type ComponentName,

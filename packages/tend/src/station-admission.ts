@@ -34,6 +34,7 @@ import {
   wellFormedName,
 } from "./refusals"
 import { isSettingsSchema } from "./settings"
+import { SHAPES } from "../../gardens/src/template"
 import { CHECKER_HOOKS } from "./permissions"
 import { compactOnTarget } from "./handoff"
 import { decodeAgentChoice } from "../../protocol/src/decode"
@@ -63,6 +64,7 @@ const CONFIG_KEYS = Object.keys({
   offers: true,
   models: true,
   agents: true,
+  sources: true,
 } satisfies Record<keyof StationConfig, true>)
 /** The fields `defineStation` admits on this Tend: a station reads it to
  *  know whether a field it would declare is heard. */
@@ -406,6 +408,31 @@ export const admitStation = (config: unknown): void => {
   if (config.offers !== undefined) expectOffers(config.offers, config.actions as StationConfig["actions"])
   if (config.models !== undefined) expectModels(config.models)
   if (config.agents !== undefined) expectAgentsFence(config.agents)
+  if (config.sources !== undefined) expectBoardSources(config.sources)
+}
+
+const BOARD_SOURCE_KEYS = ["shape", "params"]
+
+const expectBoardSource = (name: string, source: unknown): void => {
+  const where = `sources.${name}`
+  if (!isNonNullObject(source)) speakably(`${where} must be an object: { shape, params }.`)
+  const stranger = Object.keys(source).find((key) => !BOARD_SOURCE_KEYS.includes(key))
+  if (stranger !== undefined) speakably(`${where} has "${stranger}", which a source does not take. It takes: ${BOARD_SOURCE_KEYS.join(", ")}.`)
+  if (!(SHAPES as readonly unknown[]).includes(source.shape)) speakably(`${where}.shape must be one of: ${SHAPES.join(", ")}.`)
+  const params = source.params
+  if (!Array.isArray(params) || !params.every((param) => typeof param === "string" && wellFormedName.test(param))) {
+    speakably(`${where}.params must be a list of parameter names.`)
+  }
+  const repeated = params.find((param, index) => params.indexOf(param) !== index)
+  if (repeated !== undefined) speakably(`${where}.params names "${repeated}" twice.`)
+}
+
+const expectBoardSources = (sources: unknown): void => {
+  if (!isNonNullObject(sources) || Array.isArray(sources)) speakably("sources must be an object of named sources: { <name>: { shape, params } }.")
+  for (const [name, source] of Object.entries(sources)) {
+    if (!wellFormedName.test(name)) speakably(`sources: "${name}" is not a name: letters, digits, hyphens or underscores.`)
+    expectBoardSource(name, source)
+  }
 }
 
 /** The `agents` keys this SDK admits: station code feature-detects the

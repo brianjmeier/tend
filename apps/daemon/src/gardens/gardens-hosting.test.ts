@@ -26,6 +26,7 @@ export default defineStation({
   id: ${JSON.stringify(id)},
   title: ${JSON.stringify(id)},
   machine: local({ terminal }),
+  sources: { open: { shape: "list", params: ["repo"] } },
   sessionCapabilities: { forSession: () => [{ resources: ["@action"], operations: ["actions.${id}.sprout"] }] },
   actions: {
     sprout: {
@@ -218,5 +219,20 @@ describe("the roles a garden offers", () => {
     expect(await refusalOf(world.rpc("gardens.roles.set", { id: garden, roles: ["elsewhere"] }, token))).toBe("The Tend session credential cannot reach that procedure.")
     expect(await refusalOf(world.rpc("gardens.roles.set", { id: garden, roles: ["nursery"] })))
       .toBe('The garden "Reviews" still holds Tendies in elsewhere; move them first.')
+  })
+})
+
+describe("the sources a board binds", () => {
+  const region = (name: string, params: Record<string, string>) =>
+    ({ id: "pulls", title: "Open", area: { column: 1, row: 5, columns: 6, rows: 1 }, component: "bound-list", source: { name, params } })
+
+  test("a station registers sources under its own id, and a board binds them beside the ones core owns", async () => {
+    const world = await openWorld()
+    const garden = await plant(world, "Reviews")
+    await world.expectOk("gardens.board.propose", { garden, edit: { kind: "add", region: region("nursery.open", { repo: "acme/billing" }) } })
+    await world.expectOk("gardens.board.lock", { garden })
+    expect(world.writer.current().gardens[0]!.board.template.regions.map((each) => each.source.name)).toContain("nursery.open")
+    expect(await refusalOf(world.rpc("gardens.board.propose", { garden, edit: { kind: "add", region: { ...region("github.pulls", {}), id: "more" } } })))
+      .toBe('The proposal does not apply: Region "more": "github.pulls" is not a source. The sources are: elsewhere.open, garden.asks, garden.drawing, garden.gardens, garden.running, garden.tendies, garden.tendy, nursery.open.')
   })
 })
