@@ -40,7 +40,7 @@ describe("the reviewer's brief", () => {
 	});
 
 	test("a check carries the call, who makes it, the station's policy and the conversation since the last check", () => {
-		const prompt = checkPrompt("safety", "chk-1", CALL, "[user] review 3846 please", null, []);
+		const prompt = checkPrompt("safety", "chk-1", CALL, "[user] review 3846 please", null, [], []);
 		expect(prompt).toBe([
 			"Check chk-1",
 			"Session: Fixers lead (station fixers, refs fixers-lead:lead)",

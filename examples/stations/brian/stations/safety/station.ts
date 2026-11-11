@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { defineStation, type ActionProps, type CallVerdict, type CheckRequest, type GatedCall, type InferActionInput, type MachineDeclaration, type PermissionCheck, type StationProps, type StationRequest, type Tend } from "tend";
 import type { KitTimers } from "tend/kit";
 
+import { citedIdsOf, lookUpCited, type CommentOwner, type CommentsList } from "./cited-comments";
 import { createBrianSaid, type ClaimOf, type GatedSession, type Transcripts } from "./brian-said";
 import { createDecisions, isDecisionLead, LEAD_PROPOSES, ONLY_BRIAN, ONLY_LEADS, STORE_IS_SAFETYS } from "./decisions";
 import { deltaOf, lastQuestionOf, prNamed, reviewerPreamble } from "./brief";
@@ -77,6 +78,12 @@ export const SAFETY_PRICES = {
 	"litellm/openai/us/gpt-5.6-luna": { input: 0.2, output: 1.2 },
 	"litellm/fireworks/global/deepseek-v4-1-flash": { input: 0.22, output: 0.66 },
 } as const;
+
+const commentsListOf = (tend: SafetyTend): CommentsList | null => {
+	const comments: unknown = (tend as { board?: { comments?: unknown } }).board?.comments;
+	const list: unknown = typeof comments === "object" && comments !== null && "list" in comments ? comments.list : null;
+	return typeof list === "function" ? (input) => (list as CommentsList).call(comments, input) : null;
+};
 
 const safetyModelsFor = (keys: readonly string[], subscriptionProviders: readonly string[]) => {
 	if (!keys.includes("maxInputPerMillion") || !keys.includes("defaults")) return {};
@@ -225,6 +232,7 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 		return { overridden: `Brian overrode working hours in ${confirmed.callsign}: "${confirmed.quote}"` };
 	};
 	const cursors = new Map<string, string | null>();
+	let gatedSessions: readonly GatedSession[] = [];
 	// Cast so this still type-checks against an installed daemon whose CallVerdict predates `unjudged`.
 	const unjudged = seams.callVerdictShapes.includes("unjudged") ? (reason: string) => ({ unjudged: true, reason }) as unknown as CallVerdict : null;
 	const STOPPED = stoppedVerdict(unjudged);
@@ -373,9 +381,20 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 		await loadPolicy();
 		const delta = deltaOf(page.items, cursors.get(call.sessionId) ?? null);
 		const offered = call.via === null ? await decisions.offeredTo(call.caller.stationId) : [];
-		const answer = await reviewer.review(tend, ctx.sessions, call, delta.text, brianSaid.parentLabel(call.sessionId), offered, ctx.signal);
+		const cited = await lookUpCited(commentsListOf(tend), commentOwnersFor(call), citedIdsOf(call, page.items));
+		const answer = await reviewer.review(tend, ctx.sessions, call, delta.text, brianSaid.parentLabel(call.sessionId), offered, cited, ctx.signal);
 		cursors.set(call.sessionId, delta.last);
 		return answer;
+	};
+
+	const commentOwnersFor = (call: GatedCall): CommentOwner[] => {
+		const callsignOf = (id: string): string | null => gatedSessions.find((session) => session.sessionId === id)?.callsign ?? null;
+		const sessionIds = [call.sessionId, ...gatedSessions.map((session) => session.sessionId)];
+		const stationIds = [call.caller.stationId, ...gatedSessions.map((session) => session.station)];
+		return [
+			...[...new Set(sessionIds)].map((session) => ({ session, callsign: callsignOf(session) })),
+			...[...new Set(stationIds)].map((station) => ({ station })),
+		];
 	};
 
 	const brianSaidChecks: Readonly<Record<string, (call: GatedCall) => Promise<BrianSaidCheck | null>>> = {
@@ -433,6 +452,7 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 		try {
 			await passSteps(ctx.signal)("the policy", loadPolicy());
 			brianSaid.gated(sessions);
+			gatedSessions = sessions;
 			await reviewer.gated(tend, ctx.sessions, sessions.map((session) => session.sessionId), ctx.signal);
 		} catch (error) {
 			if (error instanceof PassStopped) return;

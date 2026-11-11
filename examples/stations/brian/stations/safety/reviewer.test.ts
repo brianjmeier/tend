@@ -80,7 +80,7 @@ const world = (overrides: Partial<ReviewerSessions> = {}, store: { held?: HeldCh
 	const { clock, advance } = manualClock();
 	let checks = 0;
 	const reviewer = createReviewer({ stationId: "safety", preamble: () => "PREAMBLE", clock, newCheckId: () => `chk-${String(++checks)}`, held: store.held ?? new Map(), maxReviews: store.maxReviews ?? 2, deadlineMs: store.deadlineMs ?? 1_000, promptGraceMs: 300, restartWaitMs: 100, restartWaitMostMs: 300, settleMs: 50, outageAlertMs: 15 * MINUTE, standing: async (caller) => store.standing?.get(caller) ?? "", onFresh: (caller) => { fresh.push(caller); }, report: (line) => { reports.push(line); }, unjudged: store.unjudged === true ? (reason) => ({ unjudged: true, reason }) : null, route: store.route ?? null, fallback: store.fallback ?? null });
-	const review = (caller: string, subject?: string, signal = new AbortController().signal) => reviewer.review(tend, board, callOf(caller, subject), "delta", null, [], signal);
+	const review = (caller: string, subject?: string, signal = new AbortController().signal) => reviewer.review(tend, board, callOf(caller, subject), "delta", null, [], [], signal);
 	const answer = (sessionId: string, check: string, allow = true, reason = "ok") => reviewer.verdict(sessionId, { check, allow, reason }, board);
 	const fail = (id: string, conversation: Glance = { status: "failed" }) => { board.find((session) => session.id === id)!.conversation = { revision: 0, ...conversation }; };
 	let turns = 0;
@@ -713,7 +713,7 @@ describe("Brian's standing words", () => {
 	test("a check still reaches the reviewer when they cannot be read", async () => {
 		const made = world({}, {});
 		const reviewer = createReviewer({ stationId: "safety", preamble: () => "PREAMBLE", unjudged: null, route: null, fallback: null, clock: manualClock().clock, newCheckId: () => "chk-1", held: new Map(), maxReviews: 2, deadlineMs: 1_000, promptGraceMs: 300, restartWaitMs: 100, restartWaitMostMs: 300, settleMs: 50, outageAlertMs: MINUTE, standing: async () => { throw new Error("transcript gone"); }, onFresh: () => {}, report: (line) => { made.reports.push(line); } });
-		const pending = reviewer.review(made.tend, made.board, callOf(A), "delta", null, [], new AbortController().signal);
+		const pending = reviewer.review(made.tend, made.board, callOf(A), "delta", null, [], [], new AbortController().signal);
 		await settle();
 		expect(made.spawned[0]!.prompt).toStartWith("PREAMBLE\n\nCheck chk-1");
 		expect(made.reports.join("\n")).toContain("transcript gone");
@@ -734,7 +734,7 @@ describe("Brian's standing words", () => {
 
 	test("a conversation that moved while it was read is read again, so the reviewer is briefed with his words", async () => {
 		const { made, reviewer, reads } = staleAfter(1);
-		const pending = reviewer.review(made.tend, made.board, callOf(A), "delta", null, [], new AbortController().signal);
+		const pending = reviewer.review(made.tend, made.board, callOf(A), "delta", null, [], [], new AbortController().signal);
 		await settle();
 		expect(reads()).toBe(2);
 		expect(made.spawned[0]!.prompt).toStartWith("PREAMBLE\n\nSTANDING: yes, request him and Alan\n\nCheck chk-1");
@@ -745,7 +745,7 @@ describe("Brian's standing words", () => {
 
 	test("a conversation that keeps moving is read three times, and the reviewer is told it could not be read", async () => {
 		const { made, reviewer, reads } = staleAfter(3);
-		const pending = reviewer.review(made.tend, made.board, callOf(A), "delta", null, [], new AbortController().signal);
+		const pending = reviewer.review(made.tend, made.board, callOf(A), "delta", null, [], [], new AbortController().signal);
 		await settle();
 		expect(reads()).toBe(3);
 		expect(made.spawned[0]!.prompt).toContain("Safety couldn't read your conversation with Brian just now (it changed while reading)");
