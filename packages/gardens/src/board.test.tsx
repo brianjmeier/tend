@@ -59,8 +59,7 @@ describe("a garden's board", () => {
     expect(regionIds()).toEqual(["sidebar", "tendy", "gardens", "asks", "running"])
     expect(region("sidebar").style.gridColumn).toBe("1 / span 3")
     expect(region("sidebar").style.gridRow).toBe("1 / span 4")
-    expect(grid().style.gridTemplateRows).toBe("repeat(3, auto)")
-    expect(grid().style.gridAutoRows).toBe("1fr")
+    expect(grid().style.gridTemplateRows).toBe("auto auto 1fr")
     expect(within(region("sidebar")).getByRole("button", { name: /^Phone pairing/ })).toBeDefined()
     expect(within(region("gardens")).getByRole("button", { name: /^Phone pairing/ })).toBeDefined()
   })
@@ -105,8 +104,8 @@ describe("a garden's board", () => {
     const tendies = region("tendies")
 
     expect(within(tendies).getAllByRole("button", { expanded: true }).map((plate) => plate.textContent)).toEqual(["Needs you1", "Working2"])
-    const rows = [...tendies.querySelectorAll("[data-tendy]")].map((row) => [row.getAttribute("data-tendy"), (row as HTMLElement).style.marginLeft])
-    expect(rows).toEqual([["tidal-wren", "0px"], ["quiet-heron", "0px"], ["calm-moth", "40px"]])
+    const rows = [...tendies.querySelectorAll("[data-tendy]")].map((row) => [row.getAttribute("data-tendy"), row.getAttribute("data-depth")])
+    expect(rows).toEqual([["tidal-wren", "0"], ["quiet-heron", "0"], ["calm-moth", "1"]])
     expect(within(tendies).getByText("planner")).toBeDefined()
 
     fireEvent.click(within(tendies).getByRole("button", { name: "Answer" }))

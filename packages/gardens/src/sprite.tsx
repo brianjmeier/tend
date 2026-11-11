@@ -9,7 +9,7 @@ const CELL_HEIGHT = 64
 
 export type SpriteSize = "small" | "big"
 
-const SCALE: Readonly<Record<SpriteSize, number>> = { small: 0.5, big: 1.25 }
+const SCALE: Readonly<Record<SpriteSize, number>> = { small: 0.375, big: 1 }
 
 const ATLAS: Readonly<Record<Palette, string>> = {
   "station-1": "sage",

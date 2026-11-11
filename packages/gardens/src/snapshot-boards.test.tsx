@@ -182,8 +182,8 @@ describe("the boards drawn from a snapshot", () => {
 
     expect(billing.template.regions.map((each) => [each.id, each.area.row])).toEqual([
       ["tendy", 1],
-      ["tendies", 1],
       ["asks", 5],
+      ["tendies", 2],
       ["gardens", 3],
       ["conversation", 4],
       ["note", 5],

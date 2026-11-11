@@ -2,8 +2,8 @@ import { createContext, useContext, useState, type ReactNode } from "react"
 
 import { cx } from "../../kit/src/cx"
 import { Icon } from "../../kit/src/icons"
-import { FOCUS_RING, IconButton, Press, StateDot, type DotState } from "../../kit/src/primitives"
-import { Plate } from "../../kit/src/rows"
+import { Press, STATE_WORD, StateDot, type DotState, type LifeState } from "../../kit/src/primitives"
+import { Plate, Row } from "../../kit/src/rows"
 import type { COMPONENTS, ComponentName } from "./template"
 import { ScarfChip, Sprite } from "./sprite"
 import type {
@@ -62,8 +62,8 @@ function Said({ state }: { readonly state: StateView }) {
 export function RegionHeading({ title, count, from }: { readonly title: string | null; readonly count: number | null; readonly from: string | null }) {
   if (title === null) return null
   return (
-    <header className="flex items-baseline gap-2 pb-2">
-      <h3 className="m-0 truncate text-row-title font-semibold">{title}</h3>
+    <header className="flex h-7 flex-none items-center gap-2">
+      <h3 className="m-0 truncate text-meta font-semibold text-ink">{title}</h3>
       {count === null ? null : <span className={FACT}>{count}</span>}
       <span className="flex-1" />
       {from === null ? null : <span className={cx(FACT, "truncate")}>{from}</span>}
@@ -79,44 +79,33 @@ function LayoutState({ garden, layout }: { readonly garden: string; readonly lay
   return (
     <span className="flex items-center gap-2" data-layout="changes">
       <Said state={{ state: "needs", word: `${layout.count} ${layout.count === 1 ? "change" : "changes"}` }} />
-      <Press kind="ghost" icon="refresh" onClick={() => act({ kind: "discard", garden })}>
+      <Press kind="ghost" size="sm" icon="refresh" onClick={() => act({ kind: "discard", garden })}>
         Discard
       </Press>
-      <Press kind="primary" icon="check" onClick={() => act({ kind: "lock", garden })}>
+      <Press kind="primary" size="sm" icon="check" onClick={() => act({ kind: "lock", garden })}>
         Lock layout
       </Press>
     </span>
   )
 }
 
+const saidLine = (said: TendyHeaderView["said"]): string => (said.kind === "list" ? said.items.join(" · ") : said.text)
+
 function TendyHeader({ view }: { readonly view: TendyHeaderView }) {
   const act = useAct()
+  const line = saidLine(view.said)
   return (
-    <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-      <div className="flex min-w-0 items-center gap-4">
-        <Sprite palette={view.palette} size="big" />
-        <div className="min-w-0">
-          <h1 className="m-0 mb-[2px] text-[18px] font-semibold leading-tight">{view.name}</h1>
-          <p className="m-0 flex flex-wrap items-center gap-x-[6px] text-meta text-muted">
-            {view.role === null ? <span>Tendy</span> : <ScarfChip scarf={{ label: view.role, palette: view.palette }} />}
-            {view.facts.map((fact) => (
-              <span key={fact}>· {fact}</span>
-            ))}
-          </p>
-        </div>
-      </div>
-      {view.said.kind === "list" ? (
-        <ol className="m-0 basis-full pl-[18px] text-ui">
-          {view.said.items.map((item) => (
-            <li key={item}>{item}</li>
-          ))}
-        </ol>
-      ) : (
-        <p className="m-0 min-w-[240px] flex-1 text-ui">{view.said.text}</p>
-      )}
+    <div className="flex h-[38px] min-w-0 items-center gap-3">
+      <Sprite palette={view.palette} size="small" />
+      <h1 className="m-0 flex-none truncate text-row-title font-semibold">{view.name}</h1>
+      {view.role === null ? <span className="text-meta text-muted">Tendy</span> : <ScarfChip scarf={{ label: view.role, palette: view.palette }} />}
+      {view.facts.length === 0 ? null : <span className="flex-none whitespace-nowrap text-meta text-muted">{view.facts.join(" · ")}</span>}
+      <span className="min-w-0 flex-1 truncate text-ui text-ink" title={line}>
+        {line}
+      </span>
       <LayoutState garden={view.garden} layout={view.layout} />
       {view.canStart ? (
-        <Press kind="primary" icon="plus" onClick={() => act({ kind: "new-tendy", garden: view.garden })}>
+        <Press kind="primary" size="sm" icon="plus" onClick={() => act({ kind: "new-tendy", garden: view.garden })}>
           New Tendy
         </Press>
       ) : null}
@@ -124,38 +113,31 @@ function TendyHeader({ view }: { readonly view: TendyHeaderView }) {
   )
 }
 
+const lifeOf = (state: DotState): LifeState => (state === "idle" || state === "unread" ? "resting" : state)
+
 function Gardens({ title, view }: { readonly title: string | null; readonly view: GardensView }) {
   const act = useAct()
   return (
     <>
       <RegionHeading title={title} count={view.gardens.length} from={null} />
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-3">
-        {view.gardens.map((garden) => (
-          <button
-            key={garden.id}
-            type="button"
-            data-garden={garden.id}
-            onClick={() => act({ kind: "open", tab: { kind: "garden", id: garden.id, name: garden.name } })}
-            className={cx("cursor-pointer rounded-card border border-line bg-paper px-[14px] py-3 text-left hover:bg-hover", FOCUS_RING)}
-          >
-            <span className="flex items-baseline justify-between gap-2 font-semibold">
-              <span className="truncate">{garden.name}</span>
-              <Said state={garden.state} />
-            </span>
-            <span className="flex gap-[2px] pb-[6px] pt-2">
-              {garden.faces.map((palette, index) => (
-                <Sprite key={`${palette}-${index}`} palette={palette} size="small" />
-              ))}
-            </span>
-            <span className="block text-meta text-muted">{garden.line}</span>
-          </button>
-        ))}
-        <div className="flex flex-col items-start justify-center gap-2 rounded-card border border-dashed border-line-strong px-[14px] py-3">
-          <Press icon="plus" onClick={() => act({ kind: "new-garden", garden: view.garden })}>
-            New garden
-          </Press>
-          {view.suggestion === null ? null : <span className="text-meta text-muted">{view.suggestion}</span>}
-        </div>
+      {view.gardens.map((garden) => (
+        <Row
+          key={garden.id}
+          data-garden={garden.id}
+          name={garden.name}
+          state={lifeOf(garden.state.state)}
+          word={garden.state.word}
+          age=""
+          hand={garden.line}
+          actionLayout="visible"
+          onOpen={() => act({ kind: "open", tab: { kind: "garden", id: garden.id, name: garden.name } })}
+        />
+      ))}
+      <div className="flex items-center gap-2 pt-2">
+        <Press kind="ghost" size="sm" icon="plus" onClick={() => act({ kind: "new-garden", garden: view.garden })}>
+          New garden
+        </Press>
+        {view.suggestion === null ? null : <span className="text-meta text-muted">{view.suggestion}</span>}
       </div>
     </>
   )
@@ -165,24 +147,26 @@ function AskCard({ ask }: { readonly ask: Ask }) {
   const act = useAct()
   const who = ask.who
   return (
-    <div className={cx(who === null ? "pt-1" : "mt-2 rounded-card border border-line px-3 py-[10px]")} data-ask={ask.id}>
+    <div className="border-b border-line py-2" data-ask={ask.id}>
       {who === null ? null : (
         <div className="flex items-center gap-2 text-meta text-muted">
-          <Sprite palette={who.role.palette} size="small" />
-          <span>{who.name}</span>·<ScarfChip scarf={who.role} />·<span className="truncate">{who.garden}</span>
+          <StateDot state="needs" />
+          <span className="font-medium text-ink">{who.name}</span>
+          <ScarfChip scarf={who.role} />
+          <span className="truncate">{who.garden}</span>
           <span className="flex-1" />
           <span className={FACT}>{ask.at}</span>
         </div>
       )}
-      <div className="py-[6px] text-ui font-medium">{ask.question}</div>
-      <div className="flex flex-wrap gap-[6px]">
+      <div className="py-1 text-ui">{ask.question}</div>
+      <div className="flex flex-wrap gap-1">
         {ask.options.map((option) => (
-          <Press key={option.key} icon="check" onClick={() => act({ kind: "answer", ask: ask.id, option: option.key })}>
+          <Press key={option.key} size="sm" icon="check" onClick={() => act({ kind: "answer", ask: ask.id, option: option.key })}>
             {option.key} · {option.label}
           </Press>
         ))}
         {who === null ? null : (
-          <Press kind="ghost" icon="external" onClick={() => act({ kind: "open", tab: { kind: "tendy", id: who.id, name: who.name } })}>
+          <Press kind="ghost" size="sm" icon="external" onClick={() => act({ kind: "open", tab: { kind: "tendy", id: who.id, name: who.name } })}>
             Open {who.name}
           </Press>
         )}
@@ -202,47 +186,39 @@ function NeedsYou({ title, view }: { readonly title: string | null; readonly vie
   )
 }
 
+const ROW_STATE: Readonly<Record<TendyState, LifeState>> = { needs: "needs", working: "working", idle: "resting" }
+
 function TendyRow({ row, depth }: { readonly row: TendyRowView; readonly depth: number }) {
   const act = useAct()
-  const open = () => act({ kind: "open", tab: { kind: "tendy", id: row.id, name: row.name } })
   return (
     <>
-      <div
-        role="button"
-        tabIndex={0}
+      <Row
         data-tendy={row.id}
-        onClick={open}
-        onKeyDown={(event) => {
-          if (event.target !== event.currentTarget || (event.key !== "Enter" && event.key !== " ")) return
-          event.preventDefault()
-          open()
-        }}
-        className={cx("grid cursor-pointer grid-cols-[30px_minmax(0,1fr)_auto] items-center gap-x-[10px] border-t border-line py-2 hover:bg-hover", FOCUS_RING)}
-        style={{ marginLeft: depth * 40 }}
-      >
-        <span className="row-span-2">
-          <Sprite palette={row.role.palette} size="small" />
-        </span>
-        <span className="flex min-w-0 items-center gap-2 text-row-title font-medium">
-          <span className="truncate">{row.name}</span>
-          <ScarfChip scarf={row.role} />
-        </span>
-        <span className="col-start-3 row-span-2 row-start-1 flex items-center gap-[10px]" onClick={(event) => event.stopPropagation()}>
-          {row.machine === null ? null : (
-            <span className="text-meta text-muted" data-machine={row.machine}>
+        name={row.name}
+        state={ROW_STATE[row.state]}
+        word={STATE_WORD[row.state]}
+        age={row.age}
+        chips={[row.role.label]}
+        hand={row.line}
+        depth={depth}
+        actionLayout="visible"
+        trailing={
+          row.machine === null ? undefined : (
+            <span className="whitespace-nowrap text-meta text-muted" data-machine={row.machine}>
               on {row.machine}
             </span>
-          )}
-          <span className={FACT}>{row.age}</span>
-          {row.state === "needs" ? (
-            <Press icon="send" onClick={() => act({ kind: "answer-tendy", tendy: row.id })}>
+          )
+        }
+        lead={
+          row.state === "needs" ? (
+            <Press size="sm" icon="send" onClick={() => act({ kind: "answer-tendy", tendy: row.id })}>
               Answer
             </Press>
-          ) : null}
-          <IconButton name="dots" label={`More for ${row.name}`} size={14} onClick={() => act({ kind: "more", tendy: row.id })} />
-        </span>
-        <span className="col-start-2 truncate text-meta text-muted">{row.line}</span>
-      </div>
+          ) : undefined
+        }
+        onOpen={() => act({ kind: "open", tab: { kind: "tendy", id: row.id, name: row.name } })}
+        onMore={() => act({ kind: "more", tendy: row.id })}
+      />
       {row.started.map((child) => (
         <TendyRow key={child.id} row={child} depth={depth + 1} />
       ))}
@@ -311,9 +287,9 @@ function AlwaysRunning({ title, view }: { readonly title: string | null; readonl
   return (
     <>
       <RegionHeading title={title} count={view.items.length} from={null} />
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-x-6">
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-x-6">
         {view.items.map((item) => (
-          <div key={item.name} className="flex gap-[6px] py-[5px] text-ui">
+          <div key={item.name} className="flex h-7 items-center gap-[6px] text-ui">
             <b className="font-semibold">{item.name}</b>
             <span className={TONE_TEXT[item.tone]}>{item.line}</span>
           </div>
@@ -370,7 +346,7 @@ export const Conversing = createContext<(tendy: string) => ReactNode>(() => null
 function Conversation({ view }: { readonly view: ConversationView }) {
   const conversation = useContext(Conversing)
   return (
-    <div className="flex h-[min(640px,75vh)] min-h-0 flex-col" data-conversation={view.tendy}>
+    <div className="flex min-h-[420px] flex-1 flex-col" data-conversation={view.tendy}>
       {conversation(view.tendy)}
     </div>
   )

@@ -1,3 +1,4 @@
+import { Popover } from "@base-ui/react/popover"
 import { Component, useState, type ReactNode } from "react"
 
 import { cx } from "../../kit/src/cx"
@@ -61,16 +62,16 @@ const CHANGE_WORDS: Readonly<Record<ProposalView["change"], string>> = { add: "a
 
 function Proposed({ proposal, kept, keep, act }: { readonly proposal: ProposalView; readonly kept: boolean; readonly keep: () => void; readonly act: () => void }) {
   return (
-    <footer className="mt-3 flex flex-wrap items-center gap-2 border-t border-line pt-[10px]">
+    <footer className="mt-auto flex flex-wrap items-center gap-2 border-t border-line pt-2">
       <span className="min-w-0 flex-1 text-meta text-muted">
         {kept ? "Kept · " : ""}Proposed by {proposal.by} · {CHANGE_WORDS[proposal.change]}
       </span>
       {kept ? null : (
-        <Press icon="check" onClick={keep}>
+        <Press size="sm" icon="check" onClick={keep}>
           Keep
         </Press>
       )}
-      <Press kind="ghost" icon="x" onClick={act}>
+      <Press kind="ghost" size="sm" icon="x" onClick={act}>
         Drop
       </Press>
     </footer>
@@ -87,49 +88,49 @@ function Floating({ garden, tendy, act }: { readonly garden: string; readonly te
     setDraft("")
   }
   return (
-    <>
-      {open ? (
-        <div data-chat-tray="" className="absolute bottom-[104px] right-[18px] z-[var(--z-menu)] w-[360px] rounded-palette border border-line-strong bg-paper px-4 py-[14px] shadow-pop">
-          {tendy.chat.map((line, index) => (
-            <div key={index} className={cx("mb-[10px] text-ui", line.from === "person" && "ml-10 rounded-card bg-accent-wash px-[10px] py-2")}>
-              {line.text}
-            </div>
-          ))}
-          <form
-            className="flex h-[34px] items-center gap-2 rounded-press border border-line pl-[10px]"
-            onSubmit={(event) => {
-              event.preventDefault()
-              send()
-            }}
-          >
-            <input
-              aria-label={`Message ${tendy.name}`}
-              placeholder={`Message ${tendy.name}`}
-              value={draft}
-              onInput={(event) => setDraft((event.target as HTMLInputElement).value)}
-              className="min-w-0 flex-1 border-0 bg-transparent p-0 text-ui text-ink outline-none placeholder:text-muted"
-            />
-            <IconButton name="send" label="Send" size={14} box={30} onClick={send} />
-          </form>
-        </div>
-      ) : null}
-      <div className="absolute bottom-[14px] right-[18px] z-[var(--z-menu)] flex items-end gap-[6px]">
+    <Popover.Root open={open} onOpenChange={(next) => setTray(next ? "open" : "closed")}>
+      <div data-board-tendy="" className="flex h-[72px] flex-none items-end justify-end gap-[6px] px-4 pb-1">
         {tendy.bubble === null || open ? null : (
-          <span className="mb-[26px] rounded-[12px_12px_2px_12px] border border-line-strong bg-paper px-[10px] py-[6px] text-meta text-ink shadow-card">{tendy.bubble}</span>
+          <span className="mb-5 rounded-[12px_12px_2px_12px] border border-line-strong bg-paper px-[10px] py-[6px] text-meta text-ink">{tendy.bubble}</span>
         )}
-        <button
-          type="button"
-          aria-label={`Talk to ${tendy.name}`}
-          aria-expanded={open}
-          className={cx("cursor-pointer rounded-card", FOCUS_RING)}
-          onClick={() => setTray(open ? "closed" : "open")}
-        >
+        <Popover.Trigger aria-label={`Talk to ${tendy.name}`} className={cx("cursor-pointer rounded-card border-0 bg-transparent p-0", FOCUS_RING)}>
           <Sprite palette={tendy.palette} size="big" />
-        </button>
+        </Popover.Trigger>
       </div>
-    </>
+      <Popover.Portal>
+        <Popover.Positioner side="top" align="end" sideOffset={6} className="z-[var(--z-menu)]">
+          <Popover.Popup data-chat-tray="" className="w-[360px] rounded-palette border border-line-strong bg-paper px-3 py-3 shadow-pop outline-none">
+            {tendy.chat.map((line, index) => (
+              <div key={index} className={cx("mb-2 text-ui", line.from === "person" && "ml-10 rounded-card bg-accent-wash px-[10px] py-2")}>
+                {line.text}
+              </div>
+            ))}
+            <form
+              className="flex h-[34px] items-center gap-2 rounded-press border border-line pl-[10px]"
+              onSubmit={(event) => {
+                event.preventDefault()
+                send()
+              }}
+            >
+              <input
+                aria-label={`Message ${tendy.name}`}
+                placeholder={`Message ${tendy.name}`}
+                value={draft}
+                onInput={(event) => setDraft((event.target as HTMLInputElement).value)}
+                className="min-w-0 flex-1 border-0 bg-transparent p-0 text-ui text-ink outline-none placeholder:text-muted"
+              />
+              <IconButton name="send" label="Send" size={14} box={30} onClick={send} />
+            </form>
+          </Popover.Popup>
+        </Popover.Positioner>
+      </Popover.Portal>
+    </Popover.Root>
   )
 }
+
+const LAST_COLUMN = 12
+
+const rowsOf = (lastStart: number): string => Array.from({ length: lastStart }, (_, index) => (index === lastStart - 1 ? "1fr" : "auto")).join(" ")
 
 export function GardenBoard({ board, onAct }: { readonly board: Board; readonly onAct: (act: Act) => void }) {
   const [kept, setKept] = useState<ReadonlySet<string>>(new Set())
@@ -138,12 +139,9 @@ export function GardenBoard({ board, onAct }: { readonly board: Board; readonly 
   const proposalOf = (region: string): ProposalView | undefined => board.proposals.filter((proposal) => proposal.region === region).at(-1)
   return (
     <Acting.Provider value={onAct}>
-      <div className="relative min-h-0 flex-1" data-board={board.template.id}>
-        <div className="absolute inset-0 overflow-auto bg-[radial-gradient(var(--color-line-strong)_1px,transparent_1.4px)] bg-[length:22px_22px]">
-          <div
-            className="grid min-h-full grid-cols-12 content-start gap-4 px-5 pb-[120px] pt-[18px]"
-            style={{ gridTemplateRows: `repeat(${lastStart}, auto)`, gridAutoRows: "1fr" }}
-          >
+      <div className="flex min-h-0 flex-1 flex-col bg-paper" data-board={board.template.id}>
+        <div className="min-h-0 flex-1 overflow-auto">
+          <div className="grid min-h-full grid-cols-12" style={{ gridTemplateRows: rowsOf(lastStart) }}>
             {regions.map((region) => {
               const proposal = proposalOf(region.id)
               const isKept = proposal !== undefined && kept.has(proposal.id)
@@ -154,8 +152,8 @@ export function GardenBoard({ board, onAct }: { readonly board: Board; readonly 
                   data-component={region.component}
                   data-proposal={proposal?.id}
                   className={cx(
-                    "min-w-0 rounded-card border border-line-strong bg-paper px-4 py-[14px]",
-                    proposal !== undefined && !isKept && "border-dashed",
+                    "flex min-w-0 flex-col bg-paper px-3 py-2",
+                    proposal !== undefined && !isKept ? "border border-dashed border-accent" : cx("border-b border-line", region.area.column + region.area.columns <= LAST_COLUMN && "border-r"),
                     proposal?.change === "remove" && isKept && "opacity-60",
                   )}
                   style={{ gridColumn: `${region.area.column} / span ${region.area.columns}`, gridRow: `${region.area.row} / span ${region.area.rows}` }}
