@@ -472,19 +472,57 @@ describe("moving a lease", () => {
 		});
 	});
 
-	test("once its Worker lets go, the draft's self-review is recorded on the next pass instead of asking the Worker", async () => {
-		const tend = await standing({ prs: [ejected({ dequeuedReason: undefined, isDraft: true, isApproved: false, remembered: {} })] });
-		await tend.tick();
-		const reviewer = tend.happened.find((event) => event.kind === "started");
-		expect(reviewer).toBeDefined();
-		await tend.reports.review(reviewer!.session, { pr: 4058, event: "APPROVE", why: "clean and small" });
-		tend.worker(reviewer!.session, "resting");
-		await tend.tick();
-		expect(tend.troubles()).toBe("");
-		await tend.press.releaseLease(4058, PUFFIN);
-		await tend.tick();
-		expect(tend.happened).toContainEqual({ kind: "setDraft", pr: 4058, draft: false });
-		expect(tend.troubles()).not.toContain("asked it rather than writing");
+	describe("a ready its holder refused stays refused once the holder lets go", () => {
+		const draft = () => ejected({ dequeuedReason: undefined, isDraft: true, isApproved: false, remembered: {} });
+		const readies = (tend: Tend) => tend.happened.filter((event) => event.kind === "setDraft" && !event.draft);
+		const rowOf = (tend: Tend) => tend.store().listed().find((each) => each.gh.number === 4058)!.memory.actionError;
+		const approved = async (tend: Tend) => {
+			await tend.tick();
+			const reviewer = tend.happened.find((event) => event.kind === "started");
+			await tend.reports.review(reviewer!.session, { pr: 4058, event: "APPROVE", why: "clean and small" });
+			tend.worker(reviewer!.session, "resting");
+			await tend.tick();
+		};
+
+		test("refused as LeaseHeld, it is never marked ready over the next two passes after the release, and its row keeps the reason", async () => {
+			const tend = await standing({ prs: [draft()] });
+			await approved(tend);
+			expect(rowOf(tend)).toContain("asked it rather than writing");
+			await tend.press.releaseLease(4058, PUFFIN);
+			await tend.tick();
+			await tend.tick();
+			expect(readies(tend)).toEqual([]);
+			expect(rowOf(tend)).toContain("asked it rather than writing");
+		});
+
+		test("refused with declineLease, it is never marked ready after the release, and the decline stays on the head", async () => {
+			const tend = await standing({ prs: [draft()] });
+			await approved(tend);
+			await tend.press.declineLease(4058, PUFFIN, "ready", "my brief allows drafts only");
+			await tend.press.releaseLease(4058, PUFFIN);
+			await tend.tick();
+			await tend.tick();
+			expect(readies(tend)).toEqual([]);
+			expect(rowOf(tend)).toContain("my brief allows drafts only");
+			expect((await tend.leases.book()).leases[0]!.declined).toEqual([{ verb: "ready", why: "my brief allows drafts only", by: PUFFIN, at: expect.any(String), head: headOf(4058) }]);
+		});
+
+		test("a push to a new head with no lease held is self-reviewed and marked ready as usual", async () => {
+			const tend = await standing({ prs: [draft()] });
+			await approved(tend);
+			await tend.press.declineLease(4058, PUFFIN, "ready", "drafts only");
+			await tend.press.releaseLease(4058, PUFFIN);
+			await tend.tick();
+			const reviewer = tend.happened.find((event) => event.kind === "started")!.session;
+			tend.github(4058, { head: "c".repeat(40), lastCommitBy: ME });
+			await tend.refresh();
+			await tend.press.review(4058);
+			await tend.tick();
+			await tend.reports.review(reviewer, { pr: 4058, head: "c".repeat(40), event: "APPROVE", why: "still clean" });
+			tend.worker(reviewer, "resting");
+			await tend.tick();
+			expect(readies(tend)).toEqual([{ kind: "setDraft", pr: 4058, draft: false }]);
+		});
 	});
 });
 

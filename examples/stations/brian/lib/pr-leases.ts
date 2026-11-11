@@ -268,7 +268,7 @@ export const reconcileLeases = (facts: LeaseFacts): { book: LeaseBook; fed: Feed
 			woke: isWaking ? facts.now : isSame ? lease.woke : null,
 			kept,
 			hold: isSame ? lease.hold : null,
-			declined: isSame ? lease.declined.filter((each) => each.head === pr.head) : [],
+			declined: (lease?.declined ?? []).filter((each) => each.head === pr.head),
 		};
 	});
 	const book: LeaseBook = { version: 1, leases };
@@ -296,7 +296,7 @@ export const writeOf = (book: LeaseBook, pr: number, verb: LeaseVerb, by: string
 
 export const withHolder = (book: LeaseBook, pr: number, holder: Holder | null, at: string): LeaseBook => ({
 	version: 1,
-	leases: book.leases.map((lease) => (lease.pr === pr && !sameHolder(lease.holder, holder) ? { ...lease, holder, since: at, delegated: [], released: unmarkedFor(lease.released, holder), woke: null, kept: null, hold: null, declined: [] } : lease)),
+	leases: book.leases.map((lease) => (lease.pr === pr && !sameHolder(lease.holder, holder) ? { ...lease, holder, since: at, delegated: [], released: unmarkedFor(lease.released, holder), woke: null, kept: null, hold: null } : lease)),
 });
 export const withHold = (book: LeaseBook, pr: number, hold: Hold | null): LeaseBook => ({
 	version: 1,
@@ -353,7 +353,7 @@ export const withDeclined = (book: LeaseBook, pr: number, declined: Declined): L
 	leases: book.leases.map((lease) => (lease.pr === pr ? { ...lease, declined: [...lease.declined.filter((each) => each.verb !== declined.verb), declined] } : lease)),
 });
 export const declinedOf = (lease: Lease | null, verb: LeaseVerb): Declined | null =>
-	lease?.holder?.kind !== "session" ? null : lease.declined.find((each) => each.verb === verb && each.head === lease.head && each.by === lease.holder!.id) ?? null;
+	lease?.holder?.kind !== "session" ? null : lease.declined.find((each) => each.verb === verb && each.head === lease.head) ?? null;
 export const withDelegated = (book: LeaseBook, pr: number, verbs: readonly LeaseVerb[]): LeaseBook => ({
 	version: 1,
 	leases: book.leases.map((lease) => (lease.pr === pr ? { ...lease, delegated: [...verbs] } : lease)),
