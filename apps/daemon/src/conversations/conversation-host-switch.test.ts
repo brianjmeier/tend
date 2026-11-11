@@ -726,7 +726,7 @@ const declaredGrantsWorld = async () => {
     declaresSessionLifecycle: () => false,
     runSessionRemoval: async () => {},
     runSessionRestore: async () => {},
-    mailRelations: () => [],
+    mailRelations: () => [], gardenSources: () => ({}),
   })
   const action = (name: string) => ({ name, description: `${name}.`, grantFor: "session" as const, input: { type: "object" as const, properties: {} } })
   const procedures = buildProcedures({

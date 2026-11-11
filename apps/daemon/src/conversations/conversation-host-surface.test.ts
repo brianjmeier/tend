@@ -733,7 +733,7 @@ describe("the conversation host", () => {
       declaresSessionLifecycle: () => false,
       runSessionRemoval: async () => {},
       runSessionRestore: async () => {},
-      mailRelations: () => [],
+      mailRelations: () => [], gardenSources: () => ({}),
     })
     const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Mail racing refresh", program })
     const before = recordOf(writer, id)!

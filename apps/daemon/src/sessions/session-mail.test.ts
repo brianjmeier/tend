@@ -129,6 +129,7 @@ const hostingWith = (mailRelations: HostingPort["mailRelations"]): HostingPort =
   runSessionRemoval: async () => {},
   runSessionRestore: async () => {},
   mailRelations,
+  gardenSources: () => ({}),
 })
 
 const openWorld = async (reported: string[] = []): Promise<World> => {

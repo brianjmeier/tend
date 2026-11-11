@@ -528,7 +528,7 @@ export type HostingPort = {
     session: { id: string; displayName: string },
   ): Promise<void>
   mailRelations(stationId: string, sender: string, recipient: string): readonly string[]
-  gardenSources?(): SourceCatalogue
+  gardenSources(): SourceCatalogue
 }
 
 export type ConversationCustody = {
@@ -924,7 +924,7 @@ export const createSessionHost = (options: {
     report,
   })
   const requests = createStationRequests({ scope, writer, clock: options.clock, mintId: () => `req_${randomId()}` })
-  const gardens = createGardens({ scope, writer, clock: options.clock, mintId: () => randomId().slice(0, 13), machineId, sources: () => ({ ...hostingPort?.gardenSources?.(), ...CORE_SOURCES }) })
+  const gardens = createGardens({ scope, writer, clock: options.clock, mintId: () => randomId().slice(0, 13), machineId, sources: () => ({ ...hostingPort?.gardenSources(), ...CORE_SOURCES }) })
   const mailReadinessOf = (stationId: string, session: SessionRecord): MailReadiness => {
     if (heldForRemoval.get(session.id) === "archive") return { kind: "archiving" }
     if (session.run?.kind !== "conversation") return MAIL_READY

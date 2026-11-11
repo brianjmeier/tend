@@ -1315,7 +1315,7 @@ const hostingPort = (
   declaresSessionLifecycle: () => false,
   runSessionRemoval: async () => {},
   runSessionRestore: async () => {},
-  mailRelations: () => [],
+  mailRelations: () => [], gardenSources: () => ({}),
   ...port,
 })
 
