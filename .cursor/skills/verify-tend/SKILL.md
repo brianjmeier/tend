@@ -51,6 +51,10 @@ stations declare the shipped terminal adapter, but this request proof never
 spawns a terminal or provider. The acceptance world also creates an unused
 local fixture Git repository and empty service-data files in its scratch root.
 
+`gardens` in place of `run` seeds five Tendies under the fixture Workers
+station, adopts three into two gardens, proposes one region, builds the page
+with `TEND_SHELL=gardens`, and captures Home, a garden and a Tendy tab.
+
 For interactive recipes, run the same environment command with `serve` in
 place of `run`. Open only its printed URL, and copy the printed `launch.json`
 path into `TEND_VERIFY_MANIFEST` in a second terminal. Stop `serve` with Ctrl+C

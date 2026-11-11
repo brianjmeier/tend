@@ -111,7 +111,56 @@ async function requests(manifest: Manifest, chromiumPath: string) {
   } finally { await browser.close() }
 }
 
-async function run(mode: "run" | "serve") {
+type Seeded = { billing: string; wren: string; pairing: string }
+
+async function seedGardens(world: any, acceptance: any): Promise<Seeded> {
+  await acceptance.installStation(world, "workers")
+  const worker = async (goal: string, tag: string): Promise<string> => {
+    const { sessionId } = await acceptance.delegateWorker(world, { role: "frontline", goal, scenario: { kind: "idle", tag } })
+    await acceptance.expectOk(world, "sessions.rename", { id: sessionId, displayName: goal, expectedIdentityRevision: acceptance.sessionById(world, sessionId).identityRevision })
+    return sessionId
+  }
+  const billing = await worker("Billing rewrite", "billing")
+  const wren = await worker("Retry webhook deliveries", "wren")
+  const heron = await worker("Tax rounding follow-up", "heron")
+  const moth = await worker("List the rounding cases", "moth")
+  const pairing = await worker("Phone pairing", "pairing")
+  for (const [id, parent] of [[wren, billing], [heron, billing], [moth, heron]]) await acceptance.expectOk(world, "sessions.adopt", { id, parent })
+  const running = { id: "running", title: "Always running", area: { column: 1, row: 5, columns: 12, rows: 1 }, component: "always-running", source: { name: "garden.running", params: {} } }
+  await acceptance.expectOk(world, "gardens.board.propose", { garden: billing, edit: { kind: "add", region: running } })
+  return { billing, wren, pairing }
+}
+
+async function gardens(manifest: Manifest, chromiumPath: string, seeded: Seeded) {
+  const { chromium } = await import("playwright")
+  const browser = await chromium.launch({ executablePath: chromiumPath })
+  try {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+    page.setDefaultTimeout(20000)
+    const errors: string[] = []
+    page.on("pageerror", error => errors.push(String(error)))
+    const capture = async (name: string) => {
+      await page.waitForTimeout(1000)
+      await page.screenshot({ path: join(manifest.evidence, name + ".png") })
+      await writeFile(join(manifest.evidence, name + ".aria.txt"), await page.locator("body").ariaSnapshot())
+    }
+    await page.goto(manifest.url)
+    await page.locator(`[data-garden="${seeded.billing}"]`).waitFor()
+    assert.equal(await page.locator("[data-station-id]").count(), 0, "Nothing from the station shell")
+    await capture("01-home")
+    await page.locator(`[data-garden="${seeded.billing}"]`).click()
+    await page.locator(`[data-tendy="${seeded.wren}"]`).waitFor()
+    await page.getByText("1 change", { exact: true }).waitFor()
+    await capture("02-garden")
+    await page.locator(`[data-tendy="${seeded.wren}"]`).click()
+    await page.locator(`[data-conversation="${seeded.wren}"] textarea, [data-conversation="${seeded.wren}"] [contenteditable="true"]`).first().waitFor()
+    await capture("03-tendy")
+    assert.deepEqual(errors, [], "No browser errors")
+    return { feature: "gardens", tendies: seeded, pageErrors: errors }
+  } finally { await browser.close() }
+}
+
+async function run(mode: "run" | "serve" | "gardens") {
   assert.ok(Bun.semver.satisfies(Bun.version, ">=1.4.2"), "Use an installed Bun >=1.4.2; this helper installs nothing.")
   const evidence = process.env.VERIFY_TEND_EVIDENCE ?? join(repo, ".cache/verification/tend", new Date().toISOString().replace(/[:.]/g, "-") + "-" + crypto.randomUUID().slice(0, 8))
   await mkdir(evidence, { recursive: true })
@@ -125,8 +174,10 @@ async function run(mode: "run" | "serve") {
     const acceptance = await import(pathToFileURL(join(repo, "tests/acceptance/world.ts")).href)
     closeWorlds = acceptance.closeWorlds
     world = await acceptance.openWorld()
-    for (const name of ["requester", "receiver"]) await cp(join(skill, "fixtures", name), join(world.stationsRoot, name), { recursive: true })
+    if (mode !== "gardens") for (const name of ["requester", "receiver"]) await cp(join(skill, "fixtures", name), join(world.stationsRoot, name), { recursive: true })
     await world.host.tick()
+    const seeded = mode === "gardens" ? await seedGardens(world, acceptance) : null
+    const { shellDefine } = await import(pathToFileURL(join(repo, "tooling/build/build-id.ts")).href)
     const health = await (await fetch("http://tend.local/v1/health", { unix: world.socketPath } as any)).json()
     const { createServer } = await import("vite")
     // Vite treats port 0 as its default 5173. Reserve an OS-selected port,
@@ -140,6 +191,7 @@ async function run(mode: "run" | "serve") {
       configFile: join(repo, "apps/desktop/vite.config.ts"),
       root: import.meta.dir,
       cacheDir: join(evidence, "vite-cache"),
+      define: shellDefine(seeded === null ? undefined : "gardens"),
       server: { host: "127.0.0.1", port, strictPort: true, proxy: { "/v1": { target: { socketPath: world.socketPath, host: "tend.local", port: 0 } as any } }, fs: { allow: [repo] } },
       plugins: [{ name: "verification-doctor", configureServer(vite) { vite.middlewares.use("/__verify_tend", (_req, res) => { res.setHeader("Content-Type", "application/json"); res.end(JSON.stringify(manifest)) }) } }],
     })
@@ -155,7 +207,7 @@ async function run(mode: "run" | "serve") {
     } else {
       const chromium = process.env.TEND_CHROMIUM
       assert.ok(chromium && isAbsolute(chromium) && await exists(chromium), "Set TEND_CHROMIUM to an already installed Chrome/Chromium executable.")
-      proof = await requests(manifest, chromium)
+      proof = seeded === null ? await requests(manifest, chromium) : await gardens(manifest, chromium, seeded)
     }
   } catch (error) {
     failure = error
@@ -176,10 +228,10 @@ async function run(mode: "run" | "serve") {
 }
 
 const [mode, manifestPath, procedure, input, extra] = Bun.argv.slice(2)
-if ((mode === "run" || mode === "serve") && !manifestPath) await run(mode)
+if ((mode === "run" || mode === "serve" || mode === "gardens") && !manifestPath) await run(mode)
 else if (mode === "doctor" && manifestPath && !procedure) console.log(JSON.stringify(await doctor(JSON.parse(await readFile(manifestPath, "utf8"))), null, 2))
 else if (mode === "call" && manifestPath && procedure && input && !extra) {
   const manifest = JSON.parse(await readFile(manifestPath, "utf8"))
   await doctor(manifest)
   console.log(JSON.stringify(await cli(manifest, procedure, JSON.parse(input)), null, 2))
-} else throw new Error("Usage: verify-tend.ts run | serve | doctor /absolute/path/to/launch.json | call /absolute/path/to/launch.json procedure input-json")
+} else throw new Error("Usage: verify-tend.ts run | serve | gardens | doctor /absolute/path/to/launch.json | call /absolute/path/to/launch.json procedure input-json")

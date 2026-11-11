@@ -6,7 +6,7 @@ verify_bun=${VERIFY_TEND_BUN:-/opt/homebrew/bin/bun}
 if [[ ${1:-} == doctor || ${1:-} == call ]]; then
   exec "$verify_bun" "$verify_helper_dir/verify-tend.ts" "$@"
 fi
-[[ ( ${1:-} == run || ${1:-} == serve ) && $# == 1 ]] || { echo 'Usage: verify-tend run | serve | doctor /absolute/path/to/launch.json | call /absolute/path/to/launch.json procedure input-json' >&2; exit 2; }
+[[ ( ${1:-} == run || ${1:-} == serve || ${1:-} == gardens ) && $# == 1 ]] || { echo 'Usage: verify-tend run | serve | gardens | doctor /absolute/path/to/launch.json | call /absolute/path/to/launch.json procedure input-json' >&2; exit 2; }
 verify_lock="$verify_repo/.cache/verification/dependency-link.lock"
 [[ ! -e "$verify_lock" ]] || { echo 'Another verification run owns the borrowed dependency link.' >&2; exit 2; }
 mkdir -p "$verify_repo/.cache/verification/tend"
