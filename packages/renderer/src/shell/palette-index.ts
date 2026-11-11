@@ -72,15 +72,15 @@ export type PaletteArchivedSession = Pick<TendArchivedSession, "id" | "callsign"
 
 const ROWS_PER_SECTION = 12
 const ROWS_BESIDE_A_MATCH = 3
-const RECENT_ROWS = 8
+export const RECENT_ROWS = 8
 const DAY = 24 * 60 * 60 * 1000
 const RECENCY_WEIGHT = 0.75
 const FREQUENCY_WEIGHT = 0.25
 const USE_HALF_LIFE = 14 * DAY
 const PICK_MEMORY = 21 * DAY
 const MOST_LIFT = 2.5
-const ARCHIVED_ROWS = 5
-const ACTIONS_ONLY = ">"
+export const ARCHIVED_ROWS = 5
+export const ACTIONS_ONLY = ">"
 
 export const DOCS_HREF = "https://github.com/brianjmeier/tend/tree/main/docs"
 
@@ -369,16 +369,16 @@ const onceByLabel = (sections: readonly AuthoredSection[]): { readonly label: st
   return [...merged.values()].map(({ label, rows }) => ({ label, rows }))
 }
 
-type Ranked = { readonly match: SearchMatch; readonly picked: boolean; readonly lift: number }
+export type Ranked = { readonly match: SearchMatch; readonly picked: boolean; readonly lift: number }
 
 type RankedSection = PaletteSectionModel & { readonly best: Ranked | undefined }
 
-const compareRanked = (a: Ranked, b: Ranked): number =>
+export const compareRanked = (a: Ranked, b: Ranked): number =>
   a.match.rank - b.match.rank
   || Number(b.picked) - Number(a.picked)
   || compareMatches({ ...a.match, score: a.match.score * a.lift }, { ...b.match, score: b.match.score * b.lift })
 
-const rankerOf = (history: PaletteHistory, now: number, query: string) => {
+export const rankerOf = (history: PaletteHistory, now: number, query: string) => {
   const fade = (at: number): number => 0.5 ** (Math.max(0, now - at) / USE_HALF_LIFE)
   const lifts = new Map(history.rows.map((use) => {
     const recency = use.uses.length === 0 ? 0 : fade(Math.max(...use.uses))

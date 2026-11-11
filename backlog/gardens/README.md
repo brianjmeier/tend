@@ -240,7 +240,14 @@ Left open by the shell, for Brian:
 - A row's ⋯ menu reads Rename, Role, Grows in, Start over and Archive. Rename
   reuses the station shell's dialog, which still says "session".
 - ⌘K and the jump box open the station shell's command palette with Tendies
-  and New Tendy in it. Its foot repeats the title.
+  and New Tendy in it. Its foot repeats the title. It carries what main gave
+  the station shell's menu on 2026-11-11: what was run before leads as
+  Recent and lifts the ranking, a Tendy's exact name lists only that Tendy,
+  `>` lists actions only, the closest match's section leads, and an archived
+  Tendy is found and restored in place. Restore is the only way back from
+  Archive in the garden shell; there is no archive page.
+- A refused press shows in a strip under the board and leaves by itself, the
+  same strip the station shell's boards use.
 - Keep is a mark on this screen only. Lock layout applies every proposal on
   the board, kept or not; Drop is the way to refuse one.
 - The layout state sits in the header region, so a board without a header

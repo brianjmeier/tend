@@ -142,6 +142,8 @@ const opened = (board: GardenBoard, answers: (client: FakeTendClient, call: Call
       move: (id: string, role: string) => record(["move", id, role]),
       restart: (id: string) => record(["restart", id]),
       archive: (id: string) => record(["archive", id]),
+      archived: () => Promise.resolve([{ stationId: "workers", id: "retired", callsign: "called-retired", displayName: "Retired idea" }]),
+      restore: (id: string) => record(["restore", id]),
       rename: (id: string, identity: { readonly displayName: string; readonly expectedIdentityRevision: number }) => record(["rename", id, identity.displayName, String(identity.expectedIdentityRevision)]),
     } as never,
   })
@@ -316,6 +318,31 @@ describe("the garden app on a live snapshot", () => {
     fireEvent.click(document.querySelector('[data-palette] [role="option"]')!)
     expect(document.querySelector("[data-palette]")).toBeNull()
     expect(view.getByRole("dialog", { name: "New Tendy in Billing rewrite" })).toBeDefined()
+  })
+
+  test("⌘K puts what was run before first, and restores an archived Tendy and opens it", async () => {
+    const { view, calls } = opened(LOCKED, () => {})
+    const rows = () => [...document.querySelectorAll('[data-palette] [role="option"]')].map((row) => row.textContent)
+    const openPalette = async () => {
+      fireEvent.keyDown(document.body, { key: "k", metaKey: true })
+      await act(frame)
+    }
+
+    await openPalette()
+    fireEvent.input(view.getByRole("combobox"), { target: { value: "billing" } })
+    fireEvent.keyDown(view.getByRole("combobox"), { key: "Enter" })
+    await act(frame)
+
+    await openPalette()
+    expect(rows()).toEqual(["Billing rewriteLeads · in Home", "New Tendyin Billing rewrite", "Home1 Tendy"])
+
+    fireEvent.input(view.getByRole("combobox"), { target: { value: "retired" } })
+    expect(rows()).toEqual(["Retired ideaArchived · restore and open"])
+    fireEvent.keyDown(view.getByRole("combobox"), { key: "Enter" })
+    await act(frame)
+
+    expect(calls).toEqual([["restore", "retired"]])
+    expect(document.querySelector('[role="tab"][aria-selected="true"]')!.textContent).toBe("Retired idea")
   })
 
   test("an answered ask stays until the snapshot drops it, then leaves Needs you and the Tendy leaves the Needs you plate", async () => {

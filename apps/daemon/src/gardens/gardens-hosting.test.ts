@@ -182,6 +182,23 @@ describe("a Tendy's garden", () => {
     await world.expectOk("sessions.archive", { id: lead })
     expect(world.sessionOf(grandchild).parentId).toBeUndefined()
   })
+
+  test("a restored Tendy comes back under its parent with its board, and in Home when its parent was archived meanwhile", async () => {
+    const world = await openWorld()
+    const lead = await spawn(world, {})
+    const child = await spawn(world, { parent: lead })
+    const boardOf = (id: string) => world.writer.current().stations.flatMap((station) => station.sessions).find((session) => session.id === id)?.board
+    const board = boardOf(child)
+    await world.expectOk("sessions.archive", { id: child })
+    await world.expectOk("sessions.restore", { id: child })
+    expect(world.sessionOf(child).parentId).toBe(lead)
+    expect(boardOf(child)).toEqual(board!)
+    expect(world.tree()).toContainEqual([child, lead, ["nursery", "elsewhere"]])
+    await world.expectOk("sessions.archive", { id: child })
+    await world.expectOk("sessions.archive", { id: lead })
+    await world.expectOk("sessions.restore", { id: child })
+    expect(world.tree()).toEqual([[child, "home", ["nursery", "elsewhere"]]])
+  })
 })
 
 describe("role code places Tendies only under Tendies its station holds", () => {
