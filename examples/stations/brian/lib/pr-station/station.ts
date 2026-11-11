@@ -66,6 +66,8 @@ import { prWrites, WRITE_ACTIONS, type AskBrian, type GateOf, type HeadPushOf, t
 import { gateRefusal, openGateOf } from "../pr-gates";
 import { rulesHoldOf } from "./leases";
 import { RULE_KINDS, type ProofKind } from "../merge-rules";
+import { isLeadSession } from "../lead-ref";
+import type { PreviewCaller, PreviewOutcome } from "./preview-rounds";
 import { writeActionsOf } from "./write-actions";
 import { bodyFilesOnDisk } from "./pr-body-files";
 import { SETTLE_OUTCOMES, settleEffectCall, type SettleOutcome } from "../lanes/store";
@@ -121,6 +123,9 @@ const PRS_TITLES: Readonly<Record<string, string>> = {
 	liftGate: "Lift a gate on a pull request",
 	mergeRules: "Set what must hold before a pull request merges",
 	ruleMet: "Record that a merge rule is met at this head",
+	startPreview: "Start a preview round that holds a pull request's merge",
+	previewAsk: "Ask Brian for what a preview round needs",
+	finishPreview: "Record how a preview round ended",
 	decideLease: "Decide who holds a contested pull request lease",
 	reassignLease: "Give a pull request's lease to a session or to Fixers",
 	settleEffect: "Settle a write Tend lost track of",
@@ -172,6 +177,11 @@ const pickActions = <Action,>(names: readonly string[], table: Readonly<Record<s
 };
 
 
+const previewCallerOf = (ctx: ActionProps): PreviewCaller => {
+	const { caller } = ctx;
+	if (caller.kind !== "agent") return { kind: "brian" };
+	return { kind: "session", id: caller.sessionId, isLead: ctx.sessions.some((session) => session.id === caller.sessionId && isLeadSession(session)) };
+};
 const callerActor = (ctx: ActionProps): Actor => (ctx.caller.kind === "agent" ? { kind: "session", id: ctx.caller.sessionId } : { kind: "brian" });
 export const LOCK_KEEPER_REF = "prs-lock-keeper";
 const LOCK_KEEPER_GRANTS = [{ operations: ["actions.fixers.decideLease"], resources: ["@action"] }];
@@ -311,6 +321,13 @@ export const createPrsStation = (side: PrSide, profile: WorkflowProfile, setting
 		...prInput,
 		rule: { type: "string", enum: ["preview", "testRecord"], description: "The rule met at the current head." },
 		link: { type: "string", description: "The PR comment that records it, like https://github.com/owner/repo/pull/4101#issuecomment-123." },
+	} as const;
+	const previewAskInput = { ...prInput, question: { type: "string", description: "What the round needs from Brian, in one line he can act on, like: Send two emails with a fictional PDF to intake+acme+pr-4310+preview@email.theoai.ai." } } as const;
+	const finishPreviewInput = {
+		...prInput,
+		outcome: { type: "string", enum: ["passed", "failed"], description: "passed when every check that ran passed and nothing blocks merging; failed otherwise." },
+		report: { type: "string", description: "The round's verdict in a sentence or two, with its counts: it heads the PR comment." },
+		tested: { type: "array", items: { type: "object", properties: { check: "string", result: "string", evidence: "string" } }, description: "Every check of the round, in order: result is PASS, FINDING or NOT RUN, and evidence names run IDs, traces or the reason it was not run." },
 	} as const;
 	const liftGateInput = { ...prInput, name: { type: "string", description: "The name of the gate to lift." } } as const;
 	const decideLeaseInput = {
@@ -742,6 +759,21 @@ export const createPrsStation = (side: PrSide, profile: WorkflowProfile, setting
 				description: "Record that a pull request's preview or testRecord merge rule is met at its current head, with the PR comment that shows it. A new head unmeets it again.",
 				input: ruleMetInput, access: "all",
 				run: (tend, input: InferActionInput<typeof ruleMetInput>, ctx: ActionProps) => within(activationOf(tend, ctx), async () => (await storeOf()).mergeRules.met(input.pr, callerActor(ctx), input.rule as ProofKind, input.link)),
+			},
+			startPreview: {
+				description: "Start a preview round on a pull request of mine: Fixers comments /preview, records the round at the current head, and sets the PR's preview merge rule if it has none, so it does not merge or auto-merge until a round passes at its head. Fixers then reads the preview workflow's comments each pass and mails you when the preview deploys, goes live, fails or is torn down, and when a /preview never armed (it retries once after 10 minutes first). Only the PR's lease holder, its self-reviewer, the Lead or Brian starts one. How to test on it is the preview-test-round skill. Example: actions.fixers.startPreview({ pr: 4310 }).",
+				input: prInput, access: "all",
+				run: (tend, input: InferActionInput<typeof prInput>, ctx: ActionProps) => within(activationOf(tend, ctx), async () => (await storeOf()).previews.start(input.pr, previewCallerOf(ctx))),
+			},
+			previewAsk: {
+				description: "Put what a running preview round needs from Brian (send an email, fire an event, approve a delete) on his board as a question tied to the round. The round shows waiting on Brian until he answers, and Fixers mails his answer to the round's runner. Example: actions.fixers.previewAsk({ pr: 4310, question: \"Send two test emails to intake+acme+pr-4310+preview@email.theoai.ai\" }).",
+				input: previewAskInput, access: "all",
+				run: (tend, input: InferActionInput<typeof previewAskInput>, ctx: ActionProps) => within(activationOf(tend, ctx), async () => (await storeOf()).previews.ask(input.pr, previewCallerOf(ctx), input.question, askerOf(tend, ctx.sessions))),
+			},
+			finishPreview: {
+				description: "Record how a pull request's preview round ended, at the round's head. A pass at the current head posts the \"How this PR was tested\" comment built from tested and meets the preview merge rule with it; any outcome then comments /preview down. A new head makes a pass stale, so the rule needs a round at the new head. Example: actions.fixers.finishPreview({ pr: 4310, outcome: \"passed\", report: \"7 checks passed on real storage and mail; 0 findings.\", tested: [{ check: \"(a) fresh bytes, once\", result: \"PASS\", evidence: \"run 01J…\" }] }).",
+				input: finishPreviewInput, access: "all",
+				run: (tend, input: InferActionInput<typeof finishPreviewInput>, ctx: ActionProps) => within(activationOf(tend, ctx), async () => (await storeOf()).previews.finish(input.pr, previewCallerOf(ctx), { outcome: input.outcome as PreviewOutcome, report: input.report, tested: input.tested })),
 			},
 			liftGate: {
 				description: "Lift a gate on this pull request of mine before its condition is met.",

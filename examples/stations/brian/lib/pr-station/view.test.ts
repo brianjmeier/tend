@@ -158,24 +158,24 @@ const leasedTo = (lease: PullRequest["lease"]): PullRequest => {
 }
 
 test("a row held by the PRs station carries the station as its lease holder", () => {
-  expect(render(leasedTo({ holder: { kind: "station", id: "fixers" }, asks: [], idleSince: null, rules: [], notice: null, chain: "none", sessions: [] }), emptyLedger()).lease).toEqual({ holder: { kind: "station", name: "fixers" }, asks: [], idleSince: null, targets: [] })
+  expect(render(leasedTo({ holder: { kind: "station", id: "fixers" }, asks: [], idleSince: null, rules: [], notice: null, chain: "none", sessions: [], preview: null }), emptyLedger()).lease).toEqual({ holder: { kind: "station", name: "fixers" }, asks: [], idleSince: null, targets: [] })
 })
 
 test("a row held by a session carries the session's id and name", () => {
-  expect(render(leasedTo({ holder: { kind: "session", id: "sess-1", name: "plucky-vole" }, asks: [], idleSince: null, rules: [], notice: null, chain: "none", sessions: [] }), emptyLedger()).lease).toEqual({ holder: { kind: "session", id: "sess-1", name: "plucky-vole" }, asks: [], idleSince: null, targets: [] })
+  expect(render(leasedTo({ holder: { kind: "session", id: "sess-1", name: "plucky-vole" }, asks: [], idleSince: null, rules: [], notice: null, chain: "none", sessions: [], preview: null }), emptyLedger()).lease).toEqual({ holder: { kind: "session", id: "sess-1", name: "plucky-vole" }, asks: [], idleSince: null, targets: [] })
 })
 
 test("a row held by a resting session carries when it came to rest", () => {
-  expect(render(leasedTo({ holder: { kind: "session", id: "sess-1", name: "plucky-vole" }, asks: [], idleSince: NOW, rules: [], notice: null, chain: "none", sessions: [] }), emptyLedger()).lease).toEqual({ holder: { kind: "session", id: "sess-1", name: "plucky-vole" }, asks: [], idleSince: NOW, targets: [] })
+  expect(render(leasedTo({ holder: { kind: "session", id: "sess-1", name: "plucky-vole" }, asks: [], idleSince: NOW, rules: [], notice: null, chain: "none", sessions: [], preview: null }), emptyLedger()).lease).toEqual({ holder: { kind: "session", id: "sess-1", name: "plucky-vole" }, asks: [], idleSince: NOW, targets: [] })
 })
 
 test("a row whose lease no one holds carries a free lease", () => {
-  expect(render(leasedTo({ holder: null, asks: [], idleSince: null, rules: [], notice: null, chain: "none", sessions: [] }), emptyLedger()).lease).toEqual({ holder: null, asks: [], idleSince: null, targets: [] })
+  expect(render(leasedTo({ holder: null, asks: [], idleSince: null, rules: [], notice: null, chain: "none", sessions: [], preview: null }), emptyLedger()).lease).toEqual({ holder: null, asks: [], idleSince: null, targets: [] })
 })
 
 test("a row with an open ask carries the asker and its why", () => {
   const ask = { pr: 3997, by: { kind: "session" as const, id: "sess-2", name: "plucky-vole" }, why: "push Pack 3", at: NOW }
-  expect(render(leasedTo({ holder: { kind: "station", id: "fixers" }, asks: [ask], idleSince: null, rules: [], notice: null, chain: "none", sessions: [] }), emptyLedger()).lease).toEqual({ holder: { kind: "station", name: "fixers" }, asks: [{ id: "sess-2", name: "plucky-vole", why: "push Pack 3" }], idleSince: null, targets: [] })
+  expect(render(leasedTo({ holder: { kind: "station", id: "fixers" }, asks: [ask], idleSince: null, rules: [], notice: null, chain: "none", sessions: [], preview: null }), emptyLedger()).lease).toEqual({ holder: { kind: "station", name: "fixers" }, asks: [{ id: "sess-2", name: "plucky-vole", why: "push Pack 3" }], idleSince: null, targets: [] })
 })
 
 test("a row with no lease carries none", () => {
@@ -257,7 +257,7 @@ describe("Give lease to… targets", () => {
   ]
   const filing: PrFiling = { ...NO_FILING, builtTicketOf: () => "THE-6124" as TicketKey }
   const leased = (holder: Holder, asks: { by: { kind: "session"; id: string; name: string }; why: string }[]) =>
-    rowOf(leasedTo({ holder, asks: asks.map((ask) => ({ pr: 3997, at: NOW, ...ask })), idleSince: null, rules: [], notice: null, chain: "none", sessions }), DEV, switches, Date.parse(NOW), emptyLedger(), filing, null)
+    rowOf(leasedTo({ holder, asks: asks.map((ask) => ({ pr: 3997, at: NOW, ...ask })), idleSince: null, rules: [], notice: null, chain: "none", sessions, preview: null }), DEV, switches, Date.parse(NOW), emptyLedger(), filing, null)
 
   test("the asker, the PR's Worker, its supervisor and the Fixers lead come first, each labelled, and no one else", () => {
     const row = leased({ kind: "station", id: "fixers" }, [{ by: { kind: "session", id: "sess-asker", name: "plucky-vole" }, why: "push Pack 3" }])
@@ -277,7 +277,7 @@ describe("Give lease to… targets", () => {
 
 test("an approved PR whose draft write has not landed reads as held, not ready: no Merge press, the unmet rules named", () => {
   const [pr] = pullsOf({ now: NOW, prs: [{ number: 3997, author: DEV, ci: "green", isApproved: true, recordedReviews: [{ id: "a", head: headOf(3997), by: "reviewer-alpha", state: "APPROVED", body: "LGTM" }] }] })
-  const row = render({ ...pr!, lease: { rules: [{ words: "Merges after #4107", rule: "merges after #4107", met: false, setBy: "Brian" }], notice: null, holder: null, asks: [], idleSince: null, chain: "none", sessions: [] } }, emptyLedger())
+  const row = render({ ...pr!, lease: { rules: [{ words: "Merges after #4107", rule: "merges after #4107", met: false, setBy: "Brian" }], notice: null, holder: null, asks: [], idleSince: null, chain: "none", sessions: [], preview: null } }, emptyLedger())
   expect(row).toMatchObject({ headline: "held — Merges after #4107", press: null, next: "Merge · held — Merges after #4107" })
   expect(row.gates.find((gate) => gate.id === "land")?.facts).toEqual(["held"])
 })

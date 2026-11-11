@@ -556,6 +556,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-401 — Delegate refuses a model's full id, a Worker an agent starts is that agent's child, and a Worker still running background tasks is not quiet](upkeep/issues/401-delegate-refuses-full-model-ids-and-agent-delegations-are-supervised.md) | bug | done |
 | [UPK-402 — Board pages get readable tables and step flows](upkeep/issues/402-board-pages-get-readable-tables-and-step-flows.md) | bug | done |
 | [UPK-403 — Pantry silently takes back a lease when its holder sits idle and its database goes unused for 2 hours](upkeep/issues/403-pantry-takes-back-idle-unused-leases.md) | bug | done |
+| [UPK-404 — A preview round is a step the PRs station records and tracks: starting one holds the merge, preview events wake it, and its pass is recorded at its head](upkeep/issues/404-preview-rounds-are-a-recorded-pr-step.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

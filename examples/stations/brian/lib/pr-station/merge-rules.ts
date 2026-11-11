@@ -212,6 +212,18 @@ export const mergeRuleActions = (io: Io, repository: string, station: string, ke
 			if (change !== null) await noted(io, pr, `${pr}:set:${at}:${before.join(";")}>${after.join(";")}`, [`${setterOf(by, nameOf)} changed this PR's merge rules: ${change(added, removed)}.`, waits.show(WAITS, now).value]);
 			return now;
 		},
+		require: async (pr: number, actor: Actor, kind: ProofKind) => {
+			const by = byOf(actor, station);
+			const lease = ownLease(await leases.book(), pr);
+			const added = await leases.mutate((book) => {
+				const held = ownLease(book, pr).rules;
+				if (held.rules.some((rule) => rule.kind === kind)) return { book, result: false };
+				return { book: replaced(book, pr, withRules(held, [...held.rules, { kind, setBy: by }], by).book), result: true };
+			});
+			if (!added) return;
+			await leases.feed(lease.project, [{ pr, at: iso(io.now()), by, what: `${RULES_SET}: ${kind}`, fromHead: lease.head, toHead: lease.head, newWork: false }]);
+			await keep(pr);
+		},
 		met: async (pr: number, actor: Actor, kind: ProofKind, link: string) => {
 			const prefix = `https://github.com/${repository}/pull/${pr}`;
 			if (!link.startsWith(prefix) || !isPlainLine(link) || /[\s()]/.test(link)) throw new Error(`The link must point into #${pr}, like ${prefix}#issuecomment-123: the comment that records the ${kind === "preview" ? "preview round" : "test record"}.`);

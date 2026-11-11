@@ -10,6 +10,7 @@ import { EMPTY_BOOK, heldElsewhereOf, leaseOf, leaseStatesOf, type Actor, type G
 import { asksOn, EMPTY_KEEPERS, type KeeperBook } from "../pr-keeper"
 import type { LeaseCandidate } from "./lease-targets"
 import { leaseActions, leaseGuarded, reconcileOn, type LeaseSessions } from "./leases"
+import { previewRounds } from "./preview-rounds"
 import { armChains, keepRules, markChain, mergeRuleActions, sessionNameOf, setterOf, withWrote } from "./merge-rules"
 import { chainOf, ruleLinesOf, type Predecessor } from "../merge-rules"
 import { COMMIT_SHA, factsOf, IN_HOURS, LIST_QUERY, mergedFactsOf, NESTED_QUERY, NO_REVIEW_BOT_NUDGE, pullAlias, pullsQueryOf, reviewBotLoginOf, short, standaloneCommentsOf, type Who, type BackwardPage, type ForwardPage, type GitHubFacts, type Head, type ListedPull, type MergeMethod, type PullNode, type ReviewHours } from "./facts"
@@ -162,7 +163,7 @@ const elsewhereOf = (held: HeldElsewhere | undefined, memory: Memory): HeldElsew
 }
 
 export type Leased = { gates: readonly Gate[]; lease: PrLease | null }
-const leasedIn = (book: LeaseBook, keepers: KeeperBook, lives: LeaseSessions) => {
+const leasedIn = (book: LeaseBook, keepers: KeeperBook, lives: LeaseSessions, previewOf: (pr: number, head: string) => string | null) => {
   const states = leaseStatesOf(book, lives)
   const chain = chainOf(book.leases)
   const nameOf = sessionNameOf(lives)
@@ -171,7 +172,7 @@ const leasedIn = (book: LeaseBook, keepers: KeeperBook, lives: LeaseSessions) =>
     if (lease === null) return { gates: [], lease: null }
     const rules = ruleLinesOf(lease.rules, lease.head, (by) => setterOf(by, nameOf))
     const held: Gate[] = rules.some((rule) => !rule.met) ? [{ name: "merge rules", until: { kind: "check", name: "every merge rule" }, setBy: "fixers", at: lease.headAt }] : []
-    return { gates: [...lease.gates, ...held], lease: { rules, notice: lease.rules.notice, holder: lease.holder, asks: asksOn(keepers, pr), idleSince: states.get(pr)?.idleSince ?? null, chain: chain.has(pr) ? lease.rules.chain : "none", sessions: lives.candidates } }
+    return { gates: [...lease.gates, ...held], lease: { rules, notice: lease.rules.notice, holder: lease.holder, asks: asksOn(keepers, pr), idleSince: states.get(pr)?.idleSince ?? null, chain: chain.has(pr) ? lease.rules.chain : "none", sessions: lives.candidates, preview: previewOf(pr, lease.head) } }
   }
 }
 
@@ -1112,6 +1113,7 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
   }
   const readLeased = async (): Promise<GitHubFacts[]> => {
     const facts = await readAllPages()
+    await watch.step("the preview rounds", () => passPreviews(facts))
     const mine = facts.filter((gh) => !gh.isMerged && gh.author === io.settings.me)
     const reconciled = await watch.step("the lease reconcile", () => reconcileOn(io, unguarded.github, mine.map((gh) => ({ number: gh.number, branch: gh.headRef, base: gh.baseRef, head: gh.head, isDraft: gh.isDraft, isAutoMergeOn: gh.isAutoMergeOn, passedChecks: gh.passedChecks, project: projectOfPr(gh), handedTo: handedTo(gh.number), settled: settledOf(gh.number) }))))
     const ruled = await watch.step("the merge rules", () => keepRules(io, unguarded.github, facts.filter((gh) => !gh.isMerged), predecessorOf, null, sessionNameOf(reconciled.lives)))
@@ -1182,7 +1184,7 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
   const source: Source<GitHubFacts, PullRequest, Review, LaneName, number, HeldFor> = {
     read: reader.read,
     ...reader.source,
-    build: (facts, memories) => withParents(facts, memories, wallUntil, filings, dropped, todaysBlocks(scope, io.now()), heldElsewhereOf(leaseBook, io.leases.station), leasedIn(leaseBook, leaseKeepers, leaseLives), climbOf, botRoundsOf, (n) => secondPasses.get(n) ?? null, (gh) => side.owns(gh, io.settings.me)).filter((pr) => side.owns(pr.gh, io.settings.me)),
+    build: (facts, memories) => withParents(facts, memories, wallUntil, filings, dropped, todaysBlocks(scope, io.now()), heldElsewhereOf(leaseBook, io.leases.station), leasedIn(leaseBook, leaseKeepers, leaseLives, (n, head) => previews.lineOf(n, head)), climbOf, botRoundsOf, (n) => secondPasses.get(n) ?? null, (gh) => side.owns(gh, io.settings.me)).filter((pr) => side.owns(pr.gh, io.settings.me)),
     keyOf: (pr) => pr.gh.number,
     stampOf: (pr) => pr.gh.head,
     ghost: (number, before, memory) => ({ gh: mergedFactsOf(before?.gh, number), memory, secondPass: null, parent: null, providerWallUntil: wallUntil, filings: filings.get(number) ?? [], droppedAutoMerge: dropped.get(number) ?? null, workflowScope: todaysBlocks(scope, io.now()).get(number) ?? null, heldElsewhere: null, lease: null, gates: [], climb: climbOf(mergedFactsOf(before?.gh, number)), botRounds: botRoundsOf(mergedFactsOf(before?.gh, number)) }),
@@ -2328,6 +2330,7 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
     clear: () => ruled(null),
   }
   const climbAll = async (asker: Asker): Promise<void> => {
+    await previews.deliver(asker)
     if (core.isSeeded()) return
     const fixing = core.read().switches.fixing
     await climb(openPrs().map((pr) => underMode(pr, fixing)), io.settings.me, climbing(asker))
@@ -2388,6 +2391,7 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
     verdicts = readTriage(await io.file.read(triagePath(io.settings.statePath)))
     leaseBook = await io.leases.book()
     leaseKeepers = await io.leases.keepers()
+    await previews.load()
     await core.load()
     await core.seed(await reader.seed())
   }
@@ -2397,6 +2401,19 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
     for (const n of ruled.wrote.keys()) core.amend(n, (item) => ({ ...item, gh: withWrote(item.gh, ruled.wrote) }))
     quickened()
   }, (sessionId) => sessionNameOf(leaseLives)(sessionId))
+  const previews = previewRounds({
+    io,
+    repository: `${io.settings.owner}/${io.settings.repo}`,
+    leaseOf: async (n) => leaseOf(await io.leases.book(), n),
+    selfReviewerOf: (n) => core.memoryOf(n).sessions["self-review"]?.id ?? null,
+    requirePreview: (n, actor) => mergeRules.require(n, actor, "preview"),
+    met: async (n, actor, link) => { await mergeRules.met(n, actor, "preview", link) },
+    changed: () => quickened(),
+  })
+  const passPreviews = async (facts: readonly GitHubFacts[]): Promise<void> => {
+    try { await previews.pass((n) => facts.find((gh) => gh.number === n && !gh.isMerged)?.previewComments ?? null) }
+    catch (error) { console.warn(`[prs] could not read the preview rounds: ${messageOf(error)}`) }
+  }
   const leaseActed = leaseActions(io, (n) => core.subjectOf(n)?.gh.isDraft ?? true)
   const decline = async (...args: Parameters<typeof leaseActed.decline>) => {
     const declined = await leaseActed.decline(...args)
@@ -2409,7 +2426,7 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
     quickened()
     return decided
   }, alive: (): readonly SessionHolder[] => leaseLives.alive, candidates: (): readonly LeaseCandidate[] => leaseLives.candidates, acting: <T,>(actor: Actor, run: () => Promise<T>) => io.leases.actingAs(actor, run) }
-  return { climb: climbAll, reviewers, read, rows, explain, leases, mergeRules, droppingAutoMerge, projectsOf, canGuide: io.settings.guided !== null, listed: openPrs, load, refresh: core.refresh, quicken: quickened, readAt: reader.readAt, tick, where: watch.where, restingUntil: core.restingUntil, isSeeded: core.isSeeded, subjectOfSession, progress, assignmentOfSession: core.assignmentOfSession, reportAdmission, lastAssignmentOf, currentRoundFor, retireRound, recordLate, actions: { ...afterRead(gatedActions), setSwitch: actions.setSwitch, refuse: actions.refuse } }
+  return { climb: climbAll, reviewers, read, rows, explain, leases, mergeRules, previews, droppingAutoMerge, projectsOf, canGuide: io.settings.guided !== null, listed: openPrs, load, refresh: core.refresh, quicken: quickened, readAt: reader.readAt, tick, where: watch.where, restingUntil: core.restingUntil, isSeeded: core.isSeeded, subjectOfSession, progress, assignmentOfSession: core.assignmentOfSession, reportAdmission, lastAssignmentOf, currentRoundFor, retireRound, recordLate, actions: { ...afterRead(gatedActions), setSwitch: actions.setSwitch, refuse: actions.refuse } }
 }
 
 export type PrExplanation = ReturnType<ReturnType<typeof makeStore>["explain"]>

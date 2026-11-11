@@ -43,6 +43,7 @@ import type { Speaker } from "../../lanes/lane"
 import type { InferActionInput, SessionAwaitAnswer, SessionAwaitInput, SessionRef } from "tend"
 import { ALWAYS_WORKING } from "./hours"
 import { Refused } from "../github-calls"
+import type { Finish, PreviewAsker, PreviewCaller } from "../preview-rounds"
 import { DEV, headOf, loginOf, myVerdictStateOf, NOW, type Happened, type HeldFor, type Memory, type Mode, type Pull, type Seen, type WorkerState, type World, type WorldPull } from "./world"
 
 const OLDER_HEAD = "f".repeat(40)
@@ -1262,6 +1263,9 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
       liftGate: (pr: number, name: string) => store.leases.liftGate(pr, name),
       mergeRules: (pr: number, rules: string[], by: Actor = BRIAN) => store.mergeRules.set(pr, by, rules),
       ruleMet: (pr: number, rule: "preview" | "testRecord", link: string, by: Actor = BRIAN) => store.mergeRules.met(pr, by, rule, link),
+      startPreview: (pr: number, by: PreviewCaller) => store.previews.start(pr, by),
+      previewAsk: (pr: number, by: PreviewCaller, question: string, asker: PreviewAsker) => store.previews.ask(pr, by, question, asker),
+      finishPreview: (pr: number, by: PreviewCaller, finish: Finish) => store.previews.finish(pr, by, finish),
       askLease: (pr: number, session: string, why: string) => store.leases.ask(pr, { kind: "session", id: session, name: workerEntries.get(session)?.slot ?? session }, why),
       decideLease: (pr: number, by: Actor, decision: Decision) => store.leases.decide(pr, by, decision),
       leases: (pr: number | null = null) => store.leases.read(pr),

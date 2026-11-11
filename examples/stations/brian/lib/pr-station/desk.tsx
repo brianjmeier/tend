@@ -509,6 +509,7 @@ function PlainSide({ row, rows, sessions, leaseSessions, repository, controls, s
 			{row.followupsForSpec.map((line) => <div key={line} className="mt-3 text-note text-muted">{line}</div>)}
 			{row.botPause === null ? null : <BotFindings row={row} findings={row.botPause.findings} controls={controls} />}
 			{row.rulings.length === 0 ? null : <div className="mt-3 text-note text-muted">Rulings: {row.rulings.join(" · ")}</div>}
+			{row.preview === null ? null : <div data-preview-round className="mt-3 text-note text-muted">{row.preview}</div>}
 			{row.mergeRules.length === 0 ? null : (
 				<div data-merge-rules className="mt-3 text-note text-muted">
 					<div>Before this merges</div>

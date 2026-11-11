@@ -12,6 +12,7 @@ const row = (overrides: Partial<Row> = {}): Row => ({
 	rulings: [],
 	mergeRules: [],
 	mergeRulesNotice: null,
+	preview: null,
 	title: "Keep work visible",
 	url: "https://github.com/acme/repo/pull/42",
 	author: "reviewer-alpha",

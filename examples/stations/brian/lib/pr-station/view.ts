@@ -84,6 +84,7 @@ export type Row = {
   rulings: readonly string[]
   mergeRules: readonly RuleLine[]
   mergeRulesNotice: string | null
+  preview: string | null
   followupsForSpec: string[]
   plate: Plate; plateLabel: string; isWorking: boolean; isLanded: boolean; state: LifeState; laterGroup: LaterGroup | null
   headline: string
@@ -652,6 +653,7 @@ export const rowOf = (bare: PullRequest, me: string, switches: Switches, now: nu
     rulings: pr.botRounds.rulings,
     mergeRules: bare.lease?.rules ?? [],
     mergeRulesNotice: bare.lease?.notice ?? null,
+    preview: bare.lease?.preview ?? null,
     ...placed(plate, state), laterGroup, press,
     headline: said.headline, headlineTone: said.tone, headlineGate: said.gate,
     next: mine ? gateSentence(nearest, pr, me) : null, then: mine ? later.map((entry) => gateSentence(entry, pr, me)) : [],

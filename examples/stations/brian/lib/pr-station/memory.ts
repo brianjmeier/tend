@@ -93,7 +93,7 @@ import type { Gate, HeldElsewhere, Holder } from "../pr-leases"
 import type { LeaseAsk } from "../pr-keeper"
 import type { ChainMark, RuleLine } from "../merge-rules"
 import type { LeaseCandidate } from "./lease-targets"
-export type PrLease = { rules: readonly RuleLine[]; notice: string | null; holder: Holder | null; asks: readonly LeaseAsk[]; idleSince: string | null; chain: ChainMark | "none"; sessions: readonly LeaseCandidate[] }
+export type PrLease = { rules: readonly RuleLine[]; notice: string | null; holder: Holder | null; asks: readonly LeaseAsk[]; idleSince: string | null; chain: ChainMark | "none"; sessions: readonly LeaseCandidate[]; preview: string | null }
 
 export { PR_BOARD } from "./view-presentation"
 export const CHECKS_SHAPE = "pr-checks"

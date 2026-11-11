@@ -102,6 +102,7 @@ export const factsOf = (pull: WorldPull, world: World): GitHubFacts => {
     myLastReviewSubmittedAt: pull.myReviewAt === undefined ? null : myReviewedAt,
     authoredReviews: (pull.recordedReviews ?? []).filter((review) => loginOf(review.by, dev) === dev).map((review) => ({ id: review.id, head: review.head, state: review.state, body: review.body })),
     authoredComments: [],
+    previewComments: [],
     myLastVerdict: pull.myVerdictAt === undefined ? null : { head: pull.myVerdictAt, state: myVerdictStateOf(pull) },
     isApproved: pull.isApproved ?? false,
     isAutoMergeOn: pull.isAutoMergeOn ?? false,

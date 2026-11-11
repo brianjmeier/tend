@@ -251,12 +251,20 @@ const earlierRound = (earlier: Review, head: string) => earlierRoundWords(
   earlier.workerReply !== undefined && earlier.head === head ? `Since that review, with the head unchanged: ${earlier.workerReply.text}` : null,
 )
 
+export const SELF_REVIEW_PREVIEW = [
+  "A preview round is wanted when the diff touches document identity, uploads, registration, caching, checkpoints, processing fingerprints or email intake, even with CI green: CI's fakes cannot show how real storage and mail behave, or what the change costs on data that already exists. Then run one yourself, as the `preview-test-round` skill says how to test:",
+  "- actions.fixers.startPreview({ pr }) comments /preview and records the round at this head; the PR does not merge until it passes. Fixers mails you when the preview deploys, goes live, fails or never arms; wait for that mail rather than watching.",
+  "- When a check needs the person (send an email, fire an event, delete an object), ask with actions.fixers.previewAsk({ pr, question }); the answer is mailed to you.",
+  "- actions.fixers.finishPreview({ pr, outcome: \"passed\" | \"failed\", report, tested }) records the result. tested lists each check as { check, result: PASS | FINDING | NOT RUN, evidence }; a pass at this head posts the \"How this PR was tested\" comment and meets the rule, and Fixers tears the preview down. These comments are the station's, the one exception to posting nothing.",
+].join("\n")
+
 export const selfReviewBrief = (pr: PullRequest, me: string, earlier: Review | null) => lines([
   `Review PR #${pr.gh.number} (${pr.gh.headRef} → ${pr.gh.baseRef}) at head ${short(pr.gh.head)} — ${standingOf(pr, me)}.`,
   "Use the `review-pr` skill in Tend PR-station mode. This review stays inside Tend: never post, comment or review on GitHub.",
   "Do not call actions.fixers.progress; a self-review keeps no comment. File the outcome with actions.fixers.report.",
   earlier !== null && earlierRound(earlier, pr.gh.head),
   SELF_REVIEW_PREPARATION,
+  SELF_REVIEW_PREVIEW,
   SELF_REVIEW_LANDING,
   ...SELF_REVIEW_REPORT,
   "- A self-review's `reviewed` report also requires `simplification`; the author sees this field separately from the review body.",
