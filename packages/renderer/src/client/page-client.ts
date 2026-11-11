@@ -731,6 +731,7 @@ export const createPageTendClient = (
     refuseRequest: ports.refuseRequest,
     configureStationDefaults: ports.configureStationDefaults,
     agents: ports.agents,
+    gardens: ports.gardens,
     patchBoard: ports.patchBoard,
     boardArchive: ports.boardArchive,
     boardComments: ports.boardComments,

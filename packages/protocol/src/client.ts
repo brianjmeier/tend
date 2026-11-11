@@ -10,6 +10,7 @@ import type { ConversationRead } from "./conversation-pages"
 import type { ConnectionFailureReason } from "./connection-state"
 import type { WireMachineUpdate } from "./board-snapshot"
 import type { WireMachineOutOfReach } from "./machine-reach"
+import type { WireGarden } from "./garden-tree"
 import type { AskCounts, AskOpened } from "./session-ask"
 import type { CredentialListing } from "./credentials-wire"
 import type { CredentialAvailability } from "../../tend/src/program-accounts"
@@ -180,6 +181,8 @@ export interface TendBoardSession {
   readonly reveal?: SessionRevealed
   /** Kept out of every list the person reads; still opens by key. */
   readonly unlisted?: true
+  /** The garden it lives in: Home's id or a planted garden's. */
+  readonly gardenId?: string
 }
 
 /** One titled action a station declares (ledger 177): its route name, the
@@ -278,6 +281,8 @@ export interface TendBoardMachinePin {
 
 export interface TendBoardSnapshot {
   readonly revision: number
+  /** The gardens planted under Home on the machine Tend is read from. */
+  readonly gardens?: readonly WireGarden[]
   readonly stations: readonly TendBoardStation[]
   readonly machinePins?: readonly TendBoardMachinePin[]
   readonly machineUpdates?: readonly WireMachineUpdate[]
@@ -505,6 +510,13 @@ export interface TendStationChange {
 export interface TendSessionFilesPort {
   readonly list: (id: string, path: string) => Promise<SessionFolderListing>
   readonly read: (id: string, path: string, known: SessionFileStamp | null) => Promise<SessionFileReading>
+}
+
+export interface TendGardensPort {
+  readonly plant: (name: string, parent: string) => Promise<{ readonly id: string }>
+  readonly rename: (id: string, name: string) => Promise<void>
+  readonly remove: (id: string) => Promise<void>
+  readonly transplant: (sessionId: string, gardenId: string) => Promise<void>
 }
 
 export interface TendSessionVerbsPort {
@@ -753,6 +765,7 @@ export interface TendClientPort {
   readonly pageFilters: TendPageFiltersPort
   readonly paletteHistory: TendPaletteHistoryPort
   readonly agents: TendAgentsPort
+  readonly gardens: TendGardensPort
 }
 
 
@@ -806,6 +819,7 @@ export interface FakeTendClientOptions {
   readonly pageFilters?: TendPageFiltersPort
   readonly paletteHistory?: TendPaletteHistoryPort
   readonly agents?: TendAgentsPort
+  readonly gardens?: TendGardensPort
 }
 
 const deepFreeze = <Value>(value: Value): Value => {
@@ -916,6 +930,13 @@ const presenceUnavailable: TendBoardPresencePort = {
 const boardCapturesUnavailable: TendBoardCapturesPort = {
   listen: noDaemon,
   answer: noDaemon,
+}
+
+const gardensUnavailable: TendGardensPort = {
+  plant: noDaemon,
+  rename: noDaemon,
+  remove: noDaemon,
+  transplant: noDaemon,
 }
 
 const agentsUnavailable: TendAgentsPort = {
@@ -1039,6 +1060,7 @@ export const createFakeTendClient = (
     stationPrograms: options.stationPrograms ?? chatUnavailableRefusal,
     gateway: options.gateway ?? gatewayUnavailable,
     agents: options.agents ?? agentsUnavailable,
+    gardens: options.gardens ?? gardensUnavailable,
     pageFilters: options.pageFilters ?? inMemoryPageFilters(),
     paletteHistory: options.paletteHistory ?? inMemoryPaletteHistory(() => 0),
     composer: options.composer ?? {

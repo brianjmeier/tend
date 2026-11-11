@@ -45,7 +45,7 @@ import { decodeSavedCodeShelf, type SavedCodeShelf } from "../../../../packages/
 import { decodeSessionRevealed, type SessionRevealed } from "../../../../packages/protocol/src/session-reveal"
 import { askCountsOf, decodeSessionAsks, type SessionAsk } from "../../../../packages/protocol/src/session-ask"
 import type { Said, SentTurn } from "../../../../packages/protocol/src/conversation-pages"
-import { decodeGardens, type WireGarden } from "../../../../packages/protocol/src/garden-tree"
+import { cloneGarden, decodeGardens, type WireGarden } from "../../../../packages/protocol/src/garden-tree"
 export { emptyRecord } from "./state-records"
 import {
   cloneBoards,
@@ -599,6 +599,7 @@ export const projectStation = (station: StationRecord): WireStation => ({
     ...(session.desk === undefined ? {} : { desk: session.desk }),
     ...(session.reveal === undefined ? {} : { reveal: session.reveal }),
     ...(session.unlisted === true ? { unlisted: true as const } : {}),
+    gardenId: session.gardenId,
     ...(session.run?.kind === "conversation"
       ? {
           conversation: {
@@ -660,6 +661,7 @@ export const projectSnapshot = (document: StateDocument): WireSnapshot => {
   const counts = requestCountsOf(document)
   return {
     revision: document.revision,
+    gardens: document.gardens.map(cloneGarden),
     stations: document.stations.map((station) => withChecker(projectStationWithRequests(station, counts), document)),
   ...(document.composer === undefined
     ? {}

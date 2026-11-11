@@ -36,7 +36,7 @@ const startTestDaemon = async (snapshots: SnapshotSource) => {
 
 describe("/v1/board/stream", () => {
   test("an idle board stream outlives Bun's default idle timeout", async () => {
-    let current = { revision: 1, stations: [] }
+    let current = { revision: 1, gardens: [], stations: [] }
     const subscribers = new Set<(snapshot: typeof current) => void>()
     const socketPath = await startTestDaemon({
       current: () => current,
@@ -69,7 +69,7 @@ describe("/v1/board/stream", () => {
 
       await Bun.sleep(22_000)
       expect(connection.destroyed).toBe(false)
-      current = { revision: 2, stations: [] }
+      current = { revision: 2, gardens: [], stations: [] }
       for (const subscriber of subscribers) subscriber(current)
       await waitFor('"revision":2')
     } finally {

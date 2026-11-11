@@ -13,6 +13,7 @@ pub mod downloads;
 pub mod draw;
 pub mod files;
 pub mod filters;
+pub mod gardens;
 pub mod gateway;
 pub mod grants;
 pub mod host;
@@ -79,6 +80,9 @@ pub fn each(visit: &mut impl Visit) {
     visit.visit::<files::Give>();
     visit.visit::<filters::Read>();
     visit.visit::<filters::Write>();
+    visit.visit::<gardens::Plant>();
+    visit.visit::<gardens::Remove>();
+    visit.visit::<gardens::Rename>();
     visit.visit::<gateway::Configure>();
     visit.visit::<gateway::Rekey>();
     visit.visit::<gateway::Relay>();
@@ -151,6 +155,7 @@ pub fn each(visit: &mut impl Visit) {
     visit.visit::<sessions::Spawn>();
     visit.visit::<sessions::Steer>();
     visit.visit::<sessions::Transcript>();
+    visit.visit::<sessions::Transplant>();
     visit.visit::<sessions::Unpin>();
     visit.visit::<sessions::Withdraw>();
     visit.visit::<sessions::WithdrawAsk>();

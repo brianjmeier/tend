@@ -1,3 +1,4 @@
+import { gardenIsKnown } from "../../../../packages/protocol/src/garden-tree"
 import { decodeReportListing } from "../../../../packages/protocol/src/reports-wire"
 import { decodeDeleteArchivedReceipt, unreachableReceipt, type DeleteArchivedReceipt } from "../../../../packages/protocol/src/archive-delete-wire"
 import { decodeLogGroupListing } from "../../../../packages/protocol/src/log-groups-wire"
@@ -588,9 +589,13 @@ export const createRemoteProcedureRouter = (options: {
     const local = options.local[name]
     if (local !== undefined) procedures[name] = forwardStation(name, local)
   }
+  const requireHeldGarden = (id: unknown, refusal: string): void => {
+    if (typeof id === "string" && !gardenIsKnown(options.view.current().gardens, id)) speakably(refusal)
+  }
   const forwardedSpawn = procedures["sessions.spawn"]
   if (forwardedSpawn !== undefined) {
     procedures["sessions.spawn"] = async (input, execution) => {
+      if (isRecord(input)) requireHeldGarden(input.garden, `There is no garden "${String(input.garden)}" to start a session in.`)
       const link = isRecord(input) && isRecord(input.link) ? input.link : undefined
       const stationId = stationIdOf(input)
       if (link !== undefined && typeof link.session === "string" && stationId !== undefined) {
@@ -618,6 +623,13 @@ export const createRemoteProcedureRouter = (options: {
   for (const name of INSTALLATION_PROCEDURE_TARGETS.session) {
     const local = options.local[name]
     if (local !== undefined) procedures[name] = forwardSession(name, local)
+  }
+  const forwardedTransplant = procedures["sessions.transplant"]
+  if (forwardedTransplant !== undefined) {
+    procedures["sessions.transplant"] = async (input, execution) => {
+      if (isRecord(input)) requireHeldGarden(input.gardenId, `There is no garden "${String(input.gardenId)}".`)
+      return forwardedTransplant(input, execution)
+    }
   }
 
   const boardSessionOf = (input: unknown): string | undefined =>

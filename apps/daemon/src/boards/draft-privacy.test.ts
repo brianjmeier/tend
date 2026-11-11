@@ -18,10 +18,11 @@ const comment = (id: string, state: "draft" | "sent"): BoardComment => ({
 
 const snapshot = (revision: number, comments: BoardComment[]): WireSnapshot => ({
   revision,
+  gardens: [],
   stations: [{
     id: "planner", title: "Planner", updatedRevision: 0, draw: null, view: null, frame: null,
     boards: { notes: { revision: 1, shapes: [], comments } },
-    sessions: [{
+    sessions: [{ gardenId: "home",
       id: "sess-plan", callsign: "called-sess-plan", identityRevision: 0, displayName: "Plan", alive: true, machine: "local", terminal: "fake",
       mail: { revision: 0, count: 0 }, card: { station: null, agent: null },
       conversation: {

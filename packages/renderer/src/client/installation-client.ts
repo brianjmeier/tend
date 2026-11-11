@@ -1,3 +1,4 @@
+import { cloneGarden, gardenIsKnown, sameGardens } from "../../../protocol/src/garden-tree"
 import { decodeDeleteArchivedReceipt, unreachableReceipt } from "../../../protocol/src/archive-delete-wire"
 import { collectInstallationArchiveClaims, createInstallationArchiveCache, createInstallationView, INSTALLATION_READS_WHILE_UPDATING, installationProcedureTarget, installationSessionOwner, mergeInstallationHostListings, mergeInstallationDeleteArchivedAnswers, type InstallationArchiveOwner, type InstallationOwner, type InstallationProcedureTarget } from "../../../protocol/src/installation-view"
 import { isRecord } from "../../../protocol/src/wire-vocabulary"
@@ -53,6 +54,13 @@ const archiveReadOf = (answer: unknown, known: ArchiveRead | undefined): Archive
   }
 }
 
+const gardenNamedBy = (name: string, input: object): string | undefined => {
+  const body: Record<string, unknown> = isRecord(input) ? input : {}
+  if (name === "sessions.spawn" && typeof body.garden === "string") return body.garden
+  if (name === "sessions.transplant" && typeof body.gardenId === "string") return body.gardenId
+  return undefined
+}
+
 export const createInstallationTendClient = (options: {
   readonly machines: () => Promise<readonly InstallationMachineClient[]>
   readonly rideOut: RideOut
@@ -60,7 +68,7 @@ export const createInstallationTendClient = (options: {
   readonly onReady?: (machineId: string, client: InstallationTendClient, signal: AbortSignal) => Promise<void>
   readonly onHeartbeat?: (machineId: string, client: InstallationTendClient, signal: AbortSignal) => Promise<void>
 }): InstallationTendClient => {
-  let local: WireSnapshot = { revision: 0, stations: [] }
+  let local: WireSnapshot = { revision: 0, gardens: [], stations: [] }
   const localListeners = new Set<(snapshot: WireSnapshot) => void>()
   const view = createInstallationView({ local: { current: () => local, subscribe: listener => { localListeners.add(listener); return () => localListeners.delete(listener) } } })
   const sources = new Map<string, Source>()
@@ -146,8 +154,10 @@ export const createInstallationTendClient = (options: {
       source.snapshot = next.snapshot
       // Page stream decoding and the daemon share this plain wire shape.
       source.stream!.publish(next.snapshot as WireSnapshot)
-      if (source.machineId === OWN_MACHINE && next.snapshot.composer !== undefined) {
-        local = { revision: local.revision + 1, stations: [], composer: { recents: next.snapshot.composer.recents.map(model => ({ ...model })) } }
+      const gardens = (next.snapshot.gardens ?? []).map(cloneGarden)
+      if (source.machineId === OWN_MACHINE && (next.snapshot.composer !== undefined || !sameGardens(gardens, local.gardens))) {
+        const recents = next.snapshot.composer?.recents ?? local.composer?.recents
+        local = { revision: local.revision + 1, gardens, stations: [], ...(recents === undefined ? {} : { composer: { recents: recents.map(model => ({ ...model })) } }) }
         for (const listener of localListeners) listener(local)
       }
     }
@@ -275,6 +285,10 @@ export const createInstallationTendClient = (options: {
       return source.answer.tools
     }) }
   }
+  const refuseUnknownGarden = (name: string, input: object): void => {
+    const garden = gardenNamedBy(name, input)
+    if (garden !== undefined && !gardenIsKnown(local.gardens, garden)) throw new Error(`There is no garden "${garden}".`)
+  }
   const targetSource = (target: InstallationProcedureTarget, sessionOwner: InstallationOwner | undefined): Source => {
     if (target.kind === "station") return stationSource(target.id)
     if (target.kind === "session") return resolveOwner(sessionOwner!, "session", target.id)
@@ -307,6 +321,7 @@ export const createInstallationTendClient = (options: {
       const destination = stationSource(input.stationId)
       if (source.machineId !== destination.machineId) throw new Error("A move is legal only between stations on the same machine and terminal.")
     }
+    if (source.machineId !== OWN_MACHINE) refuseUnknownGarden(name, input)
     return source.client.rpc(name, input, signal)
   }
   const ports = wireVerbs(call, options.rideOut)

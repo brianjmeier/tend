@@ -30,7 +30,7 @@ const unavailable = (): Error =>
   new MachineUnavailable({ machineId })
 
 const empty: SnapshotSource = {
-  current: () => ({ revision: 0, stations: [] }),
+  current: () => ({ revision: 0, gardens: [], stations: [] }),
   subscribe: () => () => {},
 }
 
@@ -64,6 +64,7 @@ const controlledWait = () => {
 
 const snapshot = (revision = 1): WireSnapshot => ({
   revision,
+  gardens: [],
   stations: [
     {
       id: "workers",
@@ -1356,9 +1357,9 @@ test("an updated machine counts the stations it is still building while its live
     ping: async () => true,
     readSnapshots: async (handlers) => {
       handlers.onOpen({ daemonInstanceId: "daemon", streamId: "stream" })
-      await handlers.onSnapshot({ revision: 1, stations: [row("workers", null), row("pantry", building)] })
+      await handlers.onSnapshot({ revision: 1, gardens: [], stations: [row("workers", null), row("pantry", building)] })
       await built.promise
-      await handlers.onSnapshot({ revision: 2, stations: [row("workers", null), row("pantry", null)] })
+      await handlers.onSnapshot({ revision: 2, gardens: [], stations: [row("workers", null), row("pantry", null)] })
       await new Promise<void>((resolve) => handlers.signal?.addEventListener("abort", () => resolve(), { once: true }))
     },
   }

@@ -205,6 +205,7 @@ describe("projectSnapshot", () => {
   test("an empty document projects the empty board", () => {
     expect(projectSnapshot(emptyStateDocument())).toEqual({
       revision: 0,
+      gardens: [],
       stations: [],
     })
   })
@@ -212,6 +213,7 @@ describe("projectSnapshot", () => {
   test("the wire sees facts and draws, never launches or tokens", () => {
     expect(projectSnapshot(populatedDocument())).toEqual({
       revision: 41,
+      gardens: [],
       stations: [
         {
           id: "pr-babysitters",
@@ -239,6 +241,7 @@ describe("projectSnapshot", () => {
                 station: { title: "PR #15", tone: "active" },
                 agent: null,
               },
+              gardenId: "home",
             },
           ],
           frame: { kind: "loop-failing", detail: "poll: gh timeout" },
@@ -353,6 +356,7 @@ describe("decodeStateDocument", () => {
     const withDraw: StateDocument = {
       ...document,
       revision: 1,
+      gardens: [],
       stations: [
         {
           id: "c",
@@ -1288,13 +1292,13 @@ describe("decodeStateDocument", () => {
 
   test("a non-integer revision is refused", () => {
     expect(() =>
-      decodeStateDocument({ revision: 1.5, stations: [], archived: [], invocations: {}, retainedInvocations: [], requests: [], gardens: [] }),
+      decodeStateDocument({ revision: 1.5, gardens: [], stations: [], archived: [], invocations: {}, retainedInvocations: [], requests: [] }),
     ).toThrow(/revision/)
   })
 
   test("a negative revision is refused", () => {
     expect(() =>
-      decodeStateDocument({ revision: -1, stations: [], archived: [], invocations: {}, retainedInvocations: [], requests: [], gardens: [] }),
+      decodeStateDocument({ revision: -1, gardens: [], stations: [], archived: [], invocations: {}, retainedInvocations: [], requests: [] }),
     ).toThrow(/revision/)
   })
 

@@ -13,6 +13,7 @@ import {
   cloneComposer,
 } from "./board-snapshot"
 import { sameComposer } from "./board-snapshot"
+import { cloneGarden, gardenIsKnown, HOME_GARDEN_ID, sameGardens } from "./garden-tree"
 import { duplicateStationMessage } from "./board-snapshot"
 import { FRAME_KINDS } from "./wire-vocabulary"
 import { describeBuildSkew, type BuildSkew } from "./build-version"
@@ -199,6 +200,7 @@ export const createSnapshotMerger = (options: {
   let revision = local.revision
   let current: WireSnapshot = {
     revision,
+    gardens: local.gardens.map(cloneGarden),
     stations: local.stations.map(cloneStation),
     machinePins: [],
     ...(local.composer === undefined ? {} : { composer: cloneComposer(local.composer) }),
@@ -348,7 +350,7 @@ export const createSnapshotMerger = (options: {
     const all = [
       ...localStations.map((station) => ({ machineId: "local", station })),
       ...remoteStations,
-    ]
+    ].map(({ machineId, station }) => ({ machineId, station: inKnownGardens(station) }))
     const byId = new Map<string, typeof all>()
     for (const candidate of all) {
       byId.set(candidate.station.id, [
@@ -407,6 +409,15 @@ export const createSnapshotMerger = (options: {
     }
     return projected
   }
+
+  const inKnownGardens = (station: WireStation): WireStation =>
+    station.sessions.every((session) => gardenIsKnown(local.gardens, session.gardenId))
+      ? station
+      : {
+          ...station,
+          sessions: station.sessions.map((session) =>
+            gardenIsKnown(local.gardens, session.gardenId) ? session : { ...session, gardenId: HOME_GARDEN_ID }),
+        }
 
   const stationMachines = (stationId: string): Set<string> => {
     const owners = new Set<string>()
@@ -540,6 +551,7 @@ export const createSnapshotMerger = (options: {
     const updates = updatingMachines()
     const reach = JSON.stringify(machinesOutOfReach())
     if (
+      sameGardens(local.gardens, current.gardens) &&
       sameStations(stations, current.stations) &&
       samePins(machinePins, current.machinePins ?? []) &&
       sameComposer(local.composer, current.composer) &&
@@ -554,6 +566,7 @@ export const createSnapshotMerger = (options: {
     const outOfReach = machinesOutOfReach()
     current = {
       revision,
+      gardens: local.gardens.map(cloneGarden),
       stations,
       machinePins,
       ...(outOfReach.length === 0 ? {} : { machinesOutOfReach: outOfReach }),

@@ -1,3 +1,4 @@
+import { decodeGardens } from "../../../../packages/protocol/src/garden-tree"
 import { decodeSessionRevealed } from "../../../../packages/protocol/src/session-reveal"
 import { MACHINE_SEAL_BINDING_PATH, MACHINE_SEAL_BINDING_MAX_BYTES, decodeMachineSealBinding, decodeMachineSealBindingRequest, type MachineSealBindingRequest, type MachineSealBinding } from "../machines/machine-endpoint"
 import { MACHINE_GRANT_PATH, decodeMachineGrantProjection, machineGrantDigest, type MachineGrantProjection, type MachineGrantReceipt } from "../machines/machine-device-grants"
@@ -230,6 +231,7 @@ const SESSION_KEYS = [
   "terminal",
   "mail",
   "card",
+  "gardenId",
 ] as const
 
 const decodeSession = (value: unknown): WireSession => {
@@ -266,6 +268,7 @@ const decodeSession = (value: unknown): WireSession => {
     ...(Object.hasOwn(record, "desk") ? { desk: expectRemoteDesk(record.desk) } : {}),
     ...(Object.hasOwn(record, "reveal") ? { reveal: decodeSessionRevealed(record.reveal, "reveal", refuse) } : {}),
     ...(Object.hasOwn(record, "unlisted") ? { unlisted: decode.expectTrue(record.unlisted, "unlisted") } : {}),
+    gardenId: decode.expectNonEmptyString(record.gardenId, "gardenId"),
   }
 }
 
@@ -378,7 +381,7 @@ const decodeActions = (value: unknown): WireStation["actions"] => {
 export const decodeSnapshot = (value: unknown): WireSnapshot => {
   if (!isRecord(value)) refuse()
   const { inbox: _retiredInbox, composer: _composer, ...envelope } = value
-  const record = exact(envelope, ["revision", "stations"])
+  const record = exact(envelope, ["revision", "gardens", "stations"])
   if (
     !Number.isSafeInteger(record.revision) ||
     (record.revision as number) < 0 ||
@@ -388,6 +391,7 @@ export const decodeSnapshot = (value: unknown): WireSnapshot => {
   }
   return {
     revision: record.revision as number,
+    gardens: decodeGardens(record.gardens, "gardens", () => refuse()),
     stations: record.stations.map(decodeStation),
   }
 }

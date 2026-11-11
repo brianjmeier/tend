@@ -24,6 +24,11 @@ export const gardenNameRefusal = (name: string): string | undefined => {
   return undefined
 }
 
+export const cloneGarden = (garden: WireGarden): WireGarden => ({ ...garden, parent: { ...garden.parent } })
+
+export const sameGardens = (left: readonly WireGarden[], right: readonly WireGarden[]): boolean =>
+  JSON.stringify(left) === JSON.stringify(right)
+
 export const gardenIsKnown = (gardens: readonly Pick<WireGarden, "id">[], id: string): boolean =>
   id === HOME_GARDEN_ID || gardens.some((garden) => garden.id === id)
 

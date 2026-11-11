@@ -20,7 +20,8 @@ import {
   TEND_BUILD_ID,
 } from "../../../protocol/src/wire-vocabulary"
 import { decodeAskCounts } from "../../../protocol/src/session-ask"
-import { decoderWith, decodeAgentModel, decodeAgentWait, decodeMemoryHold, decodeMovedFor, decodeTurnEnd, decodeDeclaredAgent, decodeLaunchPreview, decodeConversationAsk, decodeProgramFace, decodeRequestCounts, decodeChecker, decodeSessionRefs, expectTrue as expectTrueWith } from "../../../protocol/src/decode"
+import { decoderWith, decodeAgentModel, decodeAgentWait, decodeMemoryHold, decodeMovedFor, decodeTurnEnd, decodeDeclaredAgent, decodeLaunchPreview, decodeConversationAsk, decodeProgramFace, decodeRequestCounts, decodeChecker, decodeSessionRefs, expectNonEmptyString as expectNonEmptyStringWith, expectTrue as expectTrueWith } from "../../../protocol/src/decode"
+import { decodeGardens } from "../../../protocol/src/garden-tree"
 import type {
   TendBoardStation,
   TendBoardConversation,
@@ -221,7 +222,7 @@ const decodeSession = (value: unknown, where: string): TendBoardSession => {
   const record = value
   expectKeys(
     record,
-    ["id", "callsign", "identityRevision", "displayName", "alive", "machine", "terminal", "mail", "card"],
+    ["id", "callsign", "identityRevision", "displayName", "alive", "machine", "terminal", "mail", "card", "gardenId"],
     ["conversation", "createdAt", "lastActiveAt", "lastPromptAt", "inputRevision", "parentId", "desk", "reveal", "subtitle", "refs", "unlisted"],
     where,
   )
@@ -262,6 +263,7 @@ const decodeSession = (value: unknown, where: string): TendBoardSession => {
     ...(Object.hasOwn(record, "desk") ? { desk: expectString(record.desk, `${where}.desk`) } : {}),
     ...(Object.hasOwn(record, "reveal") ? { reveal: decodeSessionRevealed(record.reveal, `${where}.reveal`, refuse) } : {}),
     ...(Object.hasOwn(record, "unlisted") ? { unlisted: expectTrueWith(record.unlisted, `${where}.unlisted`, refuse) } : {}),
+    gardenId: expectNonEmptyStringWith(record.gardenId, `${where}.gardenId`, refuse),
   }
 }
 
@@ -411,7 +413,7 @@ const decodeMachineUpdate = (value: unknown, where: string): WireMachineUpdate =
 const decodeBoardSnapshot = (value: unknown): TendBoardSnapshot => {
   if (!isRecord(value)) refuse("the snapshot must be an object")
   const { inbox: _retiredInbox, ...record } = value
-  expectKeys(record, ["revision", "stations"], ["machinePins", "machineUpdates", "machinesOutOfReach", "composer"], "the snapshot")
+  expectKeys(record, ["revision", "gardens", "stations"], ["machinePins", "machineUpdates", "machinesOutOfReach", "composer"], "the snapshot")
   if (
     typeof record.revision !== "number" ||
     !Number.isSafeInteger(record.revision) ||
@@ -433,6 +435,7 @@ const decodeBoardSnapshot = (value: unknown): TendBoardSnapshot => {
   }
   return {
     revision: record.revision,
+    gardens: decodeGardens(record.gardens, "gardens", refuse),
     stations: record.stations.map((station: unknown, index: number) =>
       decodeStation(station, `stations[${index}]`),
     ),

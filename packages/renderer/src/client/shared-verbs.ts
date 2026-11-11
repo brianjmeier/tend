@@ -447,6 +447,13 @@ const decodeConversationPromptAnswer = (value: unknown): ConversationPromptAnswe
   return { turn: value.turn }
 }
 
+const decodePlanted = (value: unknown): { readonly id: string } => {
+  if (typeof value !== "object" || value === null || typeof (value as { id?: unknown }).id !== "string") {
+    throw new Error("The daemon answered gardens.plant with an unknown shape.")
+  }
+  return { id: (value as { id: string }).id }
+}
+
 export type ChatVerbs = Omit<TendChatPort, "subscribe">
 
 export interface ProcedurePorts {
@@ -482,6 +489,7 @@ export interface ProcedurePorts {
   readonly pageFilters: TendClientPort["pageFilters"]
   readonly paletteHistory: TendClientPort["paletteHistory"]
   readonly agents: TendClientPort["agents"]
+  readonly gardens: TendClientPort["gardens"]
 }
 
 class Superseded extends Error {
@@ -582,6 +590,18 @@ export const wireVerbs = (call: ProcedureCall, rideOut: RideOut): ProcedurePorts
     },
     configureStationDefaults: async (stationId, change) => {
       await call("stations.configureDefaults", { stationId, ...change })
+    },
+    gardens: {
+      plant: async (name, parent) => decodePlanted(await act("gardens.plant", { name, parent })),
+      rename: async (id, name) => {
+        await act("gardens.rename", { id, name })
+      },
+      remove: async (id) => {
+        await act("gardens.remove", { id })
+      },
+      transplant: async (sessionId, gardenId) => {
+        await act("sessions.transplant", { id: sessionId, gardenId })
+      },
     },
     agents: {
       policy: async () => decodeAgentPolicyListing(await call("agents.policy", {})),

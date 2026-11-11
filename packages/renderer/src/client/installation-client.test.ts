@@ -423,3 +423,35 @@ test("the machines HOME says are out of reach reach the installation's snapshot"
   expect(client.getState().snapshot?.machinesOutOfReach).toBeUndefined()
   await client.stop()
 })
+
+test("the gardens are home's tree, and a peer's session shows in the home garden it names or in Home", async () => {
+  const reviews = { id: "garden-a", name: "Reviews", parent: { kind: "home" as const }, machine: "local", createdAt: "2026-11-11T10:00:00.000Z" }
+  const placed = (station: string, sessions: readonly [string, string][]): TendBoardSnapshot => ({ ...snapshot(station), stations: snapshot(station).stations.map(each => ({
+    ...each, sessions: sessions.map(([id, gardenId]) => ({ ...each.sessions[0]!, id, callsign: `called-${id}`, gardenId })),
+  })) })
+  const home = source({ ...placed("tunnels", [["tunnels-session", "garden-a"]]), gardens: [reviews] })
+  const peer = source({ ...placed("workers", [["in-reviews", "garden-a"], ["in-gone", "garden-gone"]]), gardens: [] })
+  const client = createInstallationTendClient({ rideOut: immediate, machines: async () => [{ machineId: "local", client: home.client }, { machineId: "brian@peer", client: peer.client }], isolatedViews: null })
+  await client.start()
+  const merged = client.getState().snapshot!
+  expect(merged.gardens).toEqual([reviews])
+  expect(merged.stations.flatMap(station => station.sessions).map(({ id, gardenId }) => [id, gardenId]))
+    .toEqual([["in-reviews", "garden-a"], ["in-gone", "home"], ["tunnels-session", "garden-a"]])
+  await client.stop()
+})
+
+test("gardens are tended on home, and a peer's session is transplanted only into a garden home holds", async () => {
+  const reviews = { id: "garden-a", name: "Reviews", parent: { kind: "home" as const }, machine: "local", createdAt: "2026-11-11T10:00:00.000Z" }
+  const home = source({ ...snapshot("tunnels"), gardens: [reviews] })
+  const peer = source({ ...snapshot("workers"), gardens: [] })
+  const client = createInstallationTendClient({ rideOut: immediate, machines: async () => [{ machineId: "local", client: home.client }, { machineId: "brian@peer", client: peer.client }], isolatedViews: null })
+  await client.start()
+  const peerSession = client.getState().snapshot!.stations.find(station => station.id === "workers")!.sessions[0]!.id
+  await client.gardens.rename("garden-a", "Hard reviews")
+  await client.gardens.transplant(peerSession, "garden-a")
+  const refused = await client.gardens.transplant(peerSession, "garden-gone").then(() => null, (error: unknown) => error)
+  expect(refused).toMatchObject({ message: 'There is no garden "garden-gone".' })
+  expect(home.calls.filter(call => call.startsWith("gardens."))).toEqual(['gardens.rename:{"id":"garden-a","name":"Hard reviews","invocationId":"inv"}'])
+  expect(peer.calls.filter(call => call.startsWith("sessions.transplant"))).toEqual([`sessions.transplant:{"id":"${peerSession}","gardenId":"garden-a","invocationId":"inv"}`])
+  await client.stop()
+})

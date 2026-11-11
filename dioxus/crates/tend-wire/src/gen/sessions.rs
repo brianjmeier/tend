@@ -418,6 +418,16 @@ impl Procedure for Transcript {
     type Output = types::SessionsTranscriptAnswer;
 }
 
+/// Move a session to another garden. Its station, and so its role, stays. The person's alone.
+pub struct Transplant;
+
+impl crate::sealed::Sealed for Transplant {}
+impl Procedure for Transplant {
+    const NAME: &'static str = "sessions.transplant";
+    type Input = types::SessionsTransplantInput;
+    type Output = types::Empty;
+}
+
 /// Give a pinned conversation back to its station's ladder: it moves to that ladder's best free rung at its next idle. An unpinned conversation is left as it is.
 pub struct Unpin;
 

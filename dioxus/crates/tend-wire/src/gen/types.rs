@@ -2137,6 +2137,31 @@ pub struct FiltersWriteInput {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+pub struct GardensPlantInput {
+    pub name: String,
+    pub parent: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GardensPlantAnswer {
+    pub id: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GardensRemoveInput {
+    pub id: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GardensRenameInput {
+    pub id: String,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct GatewayConfigureInput {
     pub enabled: bool,
 }
@@ -4053,6 +4078,8 @@ pub struct SessionsSpawnInput {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub garden: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unlisted: Option<bool>,
 }
 
@@ -4660,6 +4687,14 @@ pub struct ConversationPageDetailsItem {
 pub enum SessionsTranscriptAnswerKind {
     #[serde(rename = "content")]
     Content,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SessionsTransplantInput {
+    pub id: String,
+    #[serde(rename = "gardenId")]
+    pub garden_id: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
