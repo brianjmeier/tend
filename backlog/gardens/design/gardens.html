@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tend gardens on the real shell</title>
+<style>
+@font-face { font-family: Geist; src: url("../../../packages/renderer/public/fonts/geist-latin.woff2") format("woff2"); font-weight: 100 900; }
+@font-face { font-family: Caveat; src: url("../../../packages/renderer/public/fonts/caveat-latin.woff2") format("woff2"); font-weight: 400 700; }
+:root {
+  --paper: #fffefd; --ink: #292430; --muted: #6e6676; --line: #e7e2e9; --line-strong: #c7bccf;
+  --accent: #786384; --accent-wash: #efebf5; --accent-text: #68547e;
+  --green: #3d7653; --amber: #8f641e; --red: #a64743;
+  --worker-mark: #7a6fb1; --worker-wash: #efebf5; --worker-text: #68547e;
+  --fixer-mark: #9d712d; --fixer-wash: #f4eee4; --fixer-text: #816334;
+  --reviewer-mark: #ac606d; --reviewer-wash: #f4e9eb; --reviewer-text: #865963;
+  --planner-mark: #668644; --planner-wash: #edf1e9; --planner-text: #596f47;
+  --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: #f3f0f4; color: var(--ink); font: 13.5px/1.45 Geist, system-ui, sans-serif; padding: 40px 0 80px; }
+.sheet { width: 1440px; margin: 0 auto 56px; }
+.sheet > h2 { font-size: 20px; font-weight: 600; margin: 0 0 4px; }
+.sheet > p { margin: 0 0 14px; color: var(--muted); max-width: 900px; }
+.window { width: 1440px; height: 900px; background: var(--paper); border: 1px solid var(--line-strong); border-radius: 10px; display: flex; overflow: hidden; position: relative; }
+[data-use] { display: contents; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; }
+
+.sidebar { width: 244px; flex: none; padding: 10px 8px; display: flex; flex-direction: column; }
+.wordmark { font: 22px Caveat; padding: 2px 12px 12px; }
+.section { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 10px; font-weight: 600; }
+.section .caret { color: var(--muted); font-size: 10px; width: 10px; }
+.section .grow, .srow .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fact { font: 11px var(--mono); color: var(--muted); }
+.fact.need { color: var(--amber); }
+.srow { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 10px 0 26px; border-radius: 5px; font-size: 13px; }
+.srow.child { padding-left: 44px; }
+.srow.on { background: var(--accent-wash); }
+.dot { width: 6px; height: 6px; border-radius: 50%; flex: none; background: var(--green); }
+.dot.need { background: var(--amber); } .dot.rest { background: var(--line-strong); } .dot.bad { background: var(--red); }
+.scarf { width: 10px; height: 4px; border-radius: 2px; flex: none; }
+.worker { --mark: var(--worker-mark); --wash: var(--worker-wash); --text: var(--worker-text); }
+.fixer { --mark: var(--fixer-mark); --wash: var(--fixer-wash); --text: var(--fixer-text); }
+.reviewer { --mark: var(--reviewer-mark); --wash: var(--reviewer-wash); --text: var(--reviewer-text); }
+.planner { --mark: var(--planner-mark); --wash: var(--planner-wash); --text: var(--planner-text); }
+.scarf, .face::after { background: var(--mark); }
+.foot { margin-top: auto; border-top: 1px solid var(--line); padding: 10px 10px 2px; display: flex; gap: 14px; color: var(--muted); }
+
+.stage { flex: 1; min-width: 0; display: flex; flex-direction: column; border-left: 1px solid var(--line); }
+.tabs { height: 40px; display: flex; align-items: flex-end; gap: 2px; padding: 0 12px; border-bottom: 1px solid var(--line); color: var(--muted); }
+.tab { height: 30px; padding: 0 12px; display: flex; align-items: center; gap: 8px; border: 1px solid transparent; border-bottom: 0; border-radius: 7px 7px 0 0; font-size: 13px; }
+.tab.on { color: var(--ink); border-color: var(--line); background: var(--paper); margin-bottom: -1px; }
+.head { display: flex; align-items: center; gap: 12px; padding: 8px 20px; border-bottom: 1px solid var(--line); min-height: 50px; }
+.head h1 { font-size: 14.5px; font-weight: 600; margin: 0; }
+.head .sub { font-size: 12px; color: var(--muted); }
+.head .grow { flex: 1; }
+.state { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.press { height: 28px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 6px; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+.press.ink { background: var(--ink); color: var(--paper); border-color: var(--ink); font-weight: 500; }
+.press.quiet { border-color: transparent; color: var(--muted); }
+
+.tendy { display: flex; align-items: center; gap: 12px; padding: 10px 20px; border-bottom: 1px solid var(--line); }
+.tendy .said { flex: 1; }
+.sprite { width: 30px; height: 32px; flex: none; background: url("../../tendy-companion/animation-sprites/bundle/tendy-canonical.png") 0 0 / 240px 608px no-repeat; }
+.sprite.worker { background-image: url("../../tendy-companion/animation-sprites/bundle/tendy-lavender.png"); }
+.sprite.fixer { background-image: url("../../tendy-companion/animation-sprites/bundle/tendy-ochre.png"); }
+.sprite.reviewer { background-image: url("../../tendy-companion/animation-sprites/bundle/tendy-rose.png"); }
+.sprite.planner { background-image: url("../../tendy-companion/animation-sprites/bundle/tendy-sage.png"); }
+.ask { width: 300px; height: 30px; border: 1px solid var(--line); border-radius: 6px; padding: 0 10px; display: flex; align-items: center; color: var(--muted); }
+
+.board { flex: 1; display: grid; grid-template-columns: repeat(12, 1fr); gap: 0 28px; padding: 6px 20px 20px; align-content: start; overflow: hidden; }
+.region { padding-top: 14px; min-width: 0; }
+.region header { display: flex; align-items: baseline; gap: 8px; padding-bottom: 6px; }
+.region header h3 { font-size: 13px; font-weight: 600; margin: 0; }
+.region header .grow { flex: 1; }
+.plate { font-size: 12px; color: var(--muted); padding: 10px 0 2px; }
+.row { display: grid; grid-template-columns: 30px 1fr auto; column-gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.row .name { font-size: 13px; font-weight: 500; display: flex; align-items: center; gap: 8px; }
+.row .line2 { font-size: 12px; color: var(--muted); grid-column: 2; }
+.row .end { grid-row: 1 / span 2; grid-column: 3; display: flex; align-items: center; gap: 10px; }
+.row.child { margin-left: 40px; }
+.chip { font: 11px var(--mono); padding: 1px 6px; border-radius: 4px; background: var(--wash, #f2eff3); color: var(--text, var(--muted)); }
+.pr { display: grid; grid-template-columns: 54px 1fr auto; column-gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 13px; align-items: baseline; }
+.pr .word { font-size: 12px; grid-column: 2; }
+.ok { color: var(--green); } .warn { color: var(--amber); }
+.proposed { outline: 1.5px dashed var(--line-strong); outline-offset: 8px; border-radius: 4px; }
+.why { font-size: 12px; color: var(--muted); padding: 2px 0 10px; }
+.inspector { width: 300px; flex: none; border-left: 1px solid var(--line); padding: 16px 18px; }
+.inspector h3 { font-size: 13px; margin: 0 0 12px; }
+.inspector dl { margin: 0; display: grid; grid-template-columns: 76px 1fr; row-gap: 10px; font-size: 13px; }
+.inspector dt { color: var(--muted); font-size: 12px; } .inspector dd { margin: 0; }
+.picked { outline: 1.5px solid var(--accent); outline-offset: 8px; border-radius: 4px; }
+
+.scrim { position: absolute; inset: 0; background: rgb(41 36 48 / 0.18); display: grid; place-items: center; }
+.dialog { width: 520px; background: var(--paper); border: 1px solid var(--line-strong); border-radius: 12px; padding: 22px 24px; box-shadow: 0 18px 50px rgb(41 36 48 / 0.18); }
+.dialog h3 { font-size: 16px; margin: 0 0 16px; }
+.field { margin-bottom: 16px; }
+.field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+.input { height: 34px; border: 1px solid var(--line-strong); border-radius: 6px; padding: 0 10px; display: flex; align-items: center; }
+.input.empty { color: var(--muted); border-color: var(--line); }
+.picks { display: flex; gap: 8px; flex-wrap: wrap; }
+.pick { height: 34px; padding: 0 10px 0 6px; border: 1px solid var(--line); border-radius: 6px; display: flex; align-items: center; gap: 6px; color: var(--muted); }
+.pick.on { border-color: var(--mark, var(--ink)); background: var(--wash, var(--paper)); color: var(--text, var(--ink)); }
+.pick.plain { padding: 0 12px; }
+.dialog footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 22px; }
+img.real { width: 1440px; border: 1px solid var(--line-strong); border-radius: 10px; display: block; }
+</style>
+</head>
+<body>
+
+<template id="side">
+  <aside class="sidebar">
+    <div class="wordmark">Tend</div>
+    <div class="section"><span class="caret">▾</span><span class="grow">Tend app</span><span class="fact need">●2</span><span class="fact">5</span><span class="fact">＋</span></div>
+    <div class="srow on"><span class="dot rest"></span><span class="grow">Board</span></div>
+    <div class="srow"><span class="dot need"></span><span class="grow">Deadline notifications</span><span class="scarf worker"></span><span class="fact">41m</span></div>
+    <div class="srow"><span class="dot"></span><span class="grow">Sprint grooming actions</span><span class="scarf worker"></span><span class="fact">2h</span></div>
+    <div class="srow child"><span class="dot"></span><span class="grow">rank by project</span><span class="scarf worker"></span><span class="fact">14m</span></div>
+    <div class="srow"><span class="dot need"></span><span class="grow">#3220 reset-email diagnostics</span><span class="scarf fixer"></span><span class="fact">2d</span></div>
+    <div class="srow"><span class="dot"></span><span class="grow">#3268 deep-linked comment</span><span class="scarf reviewer"></span><span class="fact">6h</span></div>
+    <div class="section"><span class="caret">▸</span><span class="grow">Reviewers</span><span class="fact">3</span><span class="fact">＋</span></div>
+    <div class="section"><span class="caret">▸</span><span class="grow">Scratch</span><span class="fact">1</span><span class="fact">＋</span></div>
+    <div class="section" style="color:var(--muted);font-weight:400"><span class="caret">＋</span><span class="grow">New garden</span></div>
+    <div class="foot"><span>Questions</span><span>Archive</span><span>Settings</span></div>
+  </aside>
+</template>
+
+<template id="tendies">
+  <section class="region" style="grid-column: span 7">
+    <header><h3>Tendies</h3><span class="fact">5</span><span class="grow"></span><span class="fact">tend daemon · live</span></header>
+    <div class="plate">Needs you · 2</div>
+    <div class="row"><span class="sprite worker"></span><span class="name">Deadline notifications <span class="chip worker">worker</span></span><span class="end"><span class="fact">41m</span><button class="press">➤ Answer</button><span>⋯</span></span><span class="line2">Two scopes for the ticket. Which one?</span></div>
+    <div class="row"><span class="sprite fixer"></span><span class="name">#3220 reset-email diagnostics <span class="chip fixer">fixer</span></span><span class="end"><span class="fact">2d</span><button class="press">➤ Answer</button><span>⋯</span></span><span class="line2">A reviewer asked whether bounces count as delivered.</span></div>
+    <div class="plate">Running · 3</div>
+    <div class="row"><span class="sprite worker"></span><span class="name">Sprint grooming actions <span class="chip worker">worker</span></span><span class="end"><span class="fact">2h</span><span>⋯</span></span><span class="line2">Waiting on one Tendy it started.</span></div>
+    <div class="row child"><span class="sprite worker"></span><span class="name">rank by project <span class="chip worker">worker</span></span><span class="end"><span class="fact">14m</span><span>⋯</span></span><span class="line2">Ranking by project now.</span></div>
+    <div class="row"><span class="sprite reviewer"></span><span class="name">#3268 deep-linked comment <span class="chip reviewer">reviewer</span></span><span class="end"><span class="fact">6h</span><span>⋯</span></span><span class="line2">Reading the second commit.</span></div>
+    <div class="plate">Idle · 0</div>
+  </section>
+</template>
+
+<template id="prs">
+  <header><h3>Pull requests</h3><span class="fact">4</span><span class="grow"></span><span class="fact">github · read 1m ago</span></header>
+  <div class="pr"><span class="fact">#3080</span><span>ci: canary on sandbox identity</span><span class="fact">20h</span><span class="word ok">ready to merge</span></div>
+  <div class="pr"><span class="fact">#3307</span><span>fix(dashboard): mention composer selection</span><span class="fact">4h</span><span class="word ok">ready to merge</span></div>
+  <div class="pr"><span class="fact">#3220</span><span>feat(auth): reset-email diagnostics</span><span class="fact">2d</span><span class="word warn">asked you</span></div>
+  <div class="pr"><span class="fact">#3268</span><span>fix(dashboard): deep-linked comment card</span><span class="fact">6h</span><span class="word">in review</span></div>
+</template>
+
+<div class="sheet">
+  <h2>1 · A garden's board</h2>
+  <p>The sidebar lists gardens where it lists stations today, and a garden's Tendies nest under it the way sessions already do. The board is one tab, built like a station page. Tendy sits where the lead strip sits, at rest, with the one thing it surfaced.</p>
+  <div class="window">
+    <div data-use="side"></div>
+    <main class="stage">
+      <div class="tabs"><span class="tab on">Tend app</span><span class="tab">Deadline notifications</span><span class="tab">＋</span></div>
+      <div class="head"><div><h1>Tend app</h1><div class="sub">brianjmeier/tend · 5 Tendies</div></div><span class="grow"></span><span class="state"><span class="dot rest"></span>layout locked</span><button class="press ink">＋ New Tendy</button><span>⋯</span></div>
+      <div class="tendy"><span class="sprite"></span><span class="said">Two things need you: a scope choice on Deadline notifications, and a reviewer's question on #3220.</span><span class="state"><span class="dot rest"></span>resting</span><span class="ask">Ask Tendy about this garden</span><button class="press">➤ Ask</button></div>
+      <div class="board">
+        <div data-use="tendies" style="display:contents"></div>
+        <section class="region" style="grid-column: span 5"><div data-use="prs"></div></section>
+      </div>
+    </main>
+  </div>
+</div>
+
+<div class="sheet">
+  <h2>2 · The same board while its layout is open</h2>
+  <p>Tendy or you can propose a change. Proposals are drawn in place, and the layout state in the header carries the two presses. Picking a region shows what it is bound to.</p>
+  <div class="window">
+    <div data-use="side"></div>
+    <main class="stage">
+      <div class="tabs"><span class="tab on">Tend app</span><span class="tab">＋</span></div>
+      <div class="head"><div><h1>Tend app</h1><div class="sub">brianjmeier/tend · 5 Tendies</div></div><span class="grow"></span><span class="state"><span class="dot need"></span>2 changes</span><button class="press quiet">↺ Discard</button><button class="press ink">✓ Lock layout</button></div>
+      <div class="tendy"><span class="sprite"></span><span class="said">I'd add this garden's tickets: every Tendy here is working one.</span><span class="state"><span class="dot"></span>working</span></div>
+      <div style="display:flex;flex:1;min-height:0">
+        <div class="board">
+          <div data-use="tendies" style="display:contents"></div>
+          <div style="grid-column: span 5">
+            <section class="region picked"><div data-use="prs"></div></section>
+            <section class="region proposed" style="margin-top:26px">
+              <header><h3>Tickets</h3><span class="fact">3</span><span class="grow"></span><span class="fact">linear · Tend project</span></header>
+              <div class="why">Proposed by Tendy</div>
+              <div class="pr"><span class="fact">THE-4335</span><span>Deadline notifications</span><span class="fact">In progress</span></div>
+              <div class="pr"><span class="fact">THE-4301</span><span>Split the queue into lanes</span><span class="fact">Todo</span></div>
+              <div style="display:flex;gap:8px;padding-top:10px"><button class="press">✓ Keep</button><button class="press quiet">✕ Drop</button></div>
+            </section>
+          </div>
+        </div>
+        <aside class="inspector">
+          <h3>Pull requests</h3>
+          <dl>
+            <dt>Shows</dt><dd>A list of pull requests</dd>
+            <dt>From</dt><dd>GitHub · brianjmeier/tend</dd>
+            <dt>Which</dt><dd>Open, written by this garden's Tendies</dd>
+            <dt>A press</dt><dd>Opens the Tendy holding it</dd>
+            <dt>Moved</dt><dd>By you, from below Tendies</dd>
+          </dl>
+        </aside>
+      </div>
+    </main>
+  </div>
+</div>
+
+<div class="sheet">
+  <h2>3 · A Tendy's own board</h2>
+  <p>This is today's session desk, unchanged: files, board and conversation. It is the real app, not a drawing. The only change the garden model asks for is the line under the title, which would name the garden and the role where it names the station.</p>
+  <img class="real" src="../evidence/agent-board.png" alt="The real session desk: a board canvas beside the conversation">
+</div>
+
+<div class="sheet">
+  <h2>4 · New garden</h2>
+  <p>Three questions, one of them optional. A garden with no folder is a scratch garden.</p>
+  <div class="window">
+    <div data-use="side"></div>
+    <main class="stage"><div class="tabs"><span class="tab on">Tend app</span></div></main>
+    <div class="scrim"><div class="dialog">
+      <h3>New garden</h3>
+      <div class="field"><label>Name</label><div class="input">Billing rewrite</div></div>
+      <div class="field"><label>Folder or repository (optional)</label><div class="input empty">~/dev/… or owner/repo</div></div>
+      <div class="field"><label>Roles its Tendies can take</label><div class="picks">
+        <span class="pick on worker"><span class="sprite worker"></span>worker</span>
+        <span class="pick on reviewer"><span class="sprite reviewer"></span>reviewer</span>
+        <span class="pick fixer"><span class="sprite fixer"></span>fixer</span>
+        <span class="pick planner"><span class="sprite planner"></span>planner</span>
+      </div></div>
+      <div class="field"><label>Its board starts as</label><div class="picks"><span class="pick plain on">Project</span><span class="pick plain">Review queue</span><span class="pick plain">Empty</span></div></div>
+      <footer><button class="press quiet">✕ Cancel</button><button class="press ink">＋ Create garden</button></footer>
+    </div></div>
+  </div>
+</div>
+
+<script>
+for (const slot of document.querySelectorAll("[data-use]")) {
+  slot.append(document.getElementById(slot.dataset.use).content.cloneNode(true))
+}
+</script>
+</body>
+</html>
