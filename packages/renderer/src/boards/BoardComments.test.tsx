@@ -94,7 +94,7 @@ describe("the pins", () => {
     const view = render(<CommentPins pins={pins} reserve={PANEL_RESERVE_PX} onOpen={() => {}} />)
     const layer = view.container.querySelector("[data-comment-pins]") as HTMLElement
     expect(layer.style.right).toBe(`${PANEL_RESERVE_PX}px`)
-    expect(layer.className).toContain("overflow-hidden")
+    expect(layer.className).toContain("overflow-clip")
   })
 })
 

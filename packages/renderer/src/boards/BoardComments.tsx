@@ -73,7 +73,7 @@ export function CommentPins({ pins, open, reserve = 0, touch = false, onOpen }: 
   if (pins.length === 0) return null
   const zone = touch ? "before:absolute before:left-1/2 before:top-1/2 before:size-11 before:-translate-x-1/2 before:-translate-y-1/2 before:content-['']" : ""
   return (
-    <div data-comment-pins="" className="pointer-events-none absolute inset-y-0 left-0 z-[3] overflow-hidden" style={{ right: reserve }}>
+    <div data-comment-pins="" className="pointer-events-none absolute inset-y-0 left-0 z-[3] overflow-clip" style={{ right: reserve }}>
       {pins.map((pin) => {
         const px = pin.small === true ? PIN_SMALL_PX : PIN_PX
         const look = `${PIN_LOOK[pin.state]} ${open === pin.id ? "ring-2 ring-accent ring-offset-1 ring-offset-surface" : outgoingLook(pin.outgoing)}`
@@ -219,7 +219,7 @@ export function CommentComposer({ place, number, label, detail, comment, names, 
     if (answering) onUnsent?.(value)
   }
   useEffect(() => {
-    if (editing) editor.current?.focus()
+    if (editing) editor.current?.focus({ preventScroll: true })
   }, [editing, comment?.id])
   const measure = () => {
     const rect = root.current?.getBoundingClientRect()

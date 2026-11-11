@@ -1906,7 +1906,7 @@ export function BoardCanvas({
       const active = document.activeElement
       if (active === null || active === document.body) {
         const pin = composerOpener.current === undefined ? null : sheet.current?.querySelector<HTMLElement>(`[data-comment-pin="${composerOpener.current}"]`) ?? null
-        ;(pin ?? cameraLayer.current)?.focus()
+        ;(pin ?? cameraLayer.current)?.focus({ preventScroll: true })
       }
       composerOpener.current = undefined
     }
@@ -3763,7 +3763,7 @@ export function BoardCanvas({
         <div className="relative flex min-h-0 flex-1" style={{ paddingRight: reserve }}>
           <div
             ref={surface}
-            className={`relative flex min-h-0 min-w-0 flex-1 touch-none select-none overflow-hidden ${CURSOR_OF[cursorKey] ?? "cursor-default"}`}
+            className={`relative flex min-h-0 min-w-0 flex-1 touch-none select-none overflow-clip ${CURSOR_OF[cursorKey] ?? "cursor-default"}`}
             onPointerDown={onPointerDown}
             onPointerMove={onPointerMove}
             onPointerUp={onPointerUp}

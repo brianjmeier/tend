@@ -1226,6 +1226,51 @@ const kitStatusStations = (): readonly TendBoardStation[] =>
         ] } } } }
       : session) }))
 
+const BACKLOG_ROWS = Array.from({ length: 14 }, (_, index) => `<tr id="row-${540 + index}"><td class="id">R-${540 + index}</td><td>Board comments drift when a wide page scrolls its tables</td><td><span class="tend-chip is-warn">building</span></td><td>install</td><td>steady-whale</td><td>Reproduce on the renderer, then fix the focus that scrolls the sheet</td><td>alpha.234</td><td>UPK-${120 + index}</td></tr>`).join("")
+const BACKLOG_OVERVIEW_PAGE = `<style>body{max-width:none} td{vertical-align:top} .id{white-space:nowrap;font-weight:600} h2{margin-top:28px}</style>
+<h1 id="backlog-title">Upkeep backlog <span class="tend-chip">14 open</span></h1>
+<h2 id="building">Building</h2>
+<table class="tend-table" id="building-table"><tr><th>Report</th><th>Problem</th><th>State</th><th>Size</th><th>Keeper</th><th>Next</th><th>Build</th><th>Ticket</th></tr>${BACKLOG_ROWS}</table>
+<h2 id="landed">Landed today</h2>
+<table class="tend-table" id="landed-table"><tr><th>Report</th><th>Problem</th><th>State</th><th>Size</th><th>Keeper</th><th>Next</th><th>Build</th><th>Ticket</th></tr>${BACKLOG_ROWS}</table>`
+const PANTRY_PAGE = `<style>body{max-width:none}</style>
+<h1 id="pantry-title">Pantry proposal</h1>
+<p id="pantry-lede">Keep the station pantry beside the backlog so a keeper sees what each build will need before it starts.</p>
+<table class="tend-table" id="pantry-table"><tr><th>Shelf</th><th>Holds</th><th>Refilled by</th><th>When</th></tr><tr><td>Fixtures</td><td>Board copies for renderer reproductions</td><td>Builders</td><td>Each report</td></tr></table>`
+const ASKS_PAGE = `<h1>Questions <span class="tend-chip is-warn">2 open</span></h1>` +
+  [1, 2].map((ask) => `<div id="ask-${ask}" class="tend-callout is-warn"><div id="ask-${ask}-block"><p class="tend-meta">Upkeep · asked 13:${10 + ask} · waits</p></div><div id="ask-${ask}-q0"><p><strong>Should the keeper hold report ${ask} until Brian installs?</strong></p><ul><li>Hold it</li><li>Build it now</li></ul></div></div>`).join("")
+const UPKEEP_BOARD_COMMENTS: readonly BoardComment[] = [
+  {
+    id: "bc-up-1", target: { shape: "backlog-overview", element: { selector: "#row-546 > td:nth-of-type(6)", text: "Reproduce on the renderer, then fix the focus that scrolls the sheet" }, at: { x: 1040, y: 380 }, box: { x: 520, y: 0, w: 900, h: 1400 } },
+    author: "user", body: "Name the fixture in the ticket.", state: "draft", revision: 1, createdAt: htmlCommentsAt(4),
+  },
+  {
+    id: "bc-up-2", target: { shape: "pantry-proposal", element: { selector: "#pantry-title", text: "Pantry proposal" }, at: { x: 1500, y: 40 }, box: { x: 1460, y: 0, w: 640, h: 400 } },
+    author: "user", body: "Call it the shelf.", state: "draft", revision: 1, createdAt: htmlCommentsAt(3),
+  },
+  {
+    id: "bc-up-3", target: { shape: "tend-asks", element: { selector: "#ask-1-q0", text: "Should the keeper hold report 1 until Brian installs? Hold it Build it now" }, at: { x: 60, y: 140 }, box: { x: 0, y: 0, w: 480, h: 500 } },
+    author: "user", body: "Hold it.", state: "draft", revision: 1, createdAt: htmlCommentsAt(2),
+  },
+]
+const UPKEEP_NARROW_COMMENTS: readonly BoardComment[] = [
+  {
+    id: "bc-up-1", target: { shape: "pantry-proposal", element: { selector: "#pantry-title", text: "Pantry proposal" }, at: { x: 80, y: 80 }, box: { x: 40, y: 40, w: 480, h: 400 } },
+    author: "user", body: "Call it the shelf.", state: "draft", revision: 1, createdAt: htmlCommentsAt(3),
+  },
+]
+const upkeepBoardStations = (narrow: boolean): readonly TendBoardStation[] =>
+  htmlCommentsStations([]).map(held => ({ ...held, sessions: held.sessions.map(session =>
+    session.id === "w-extract" && session.conversation !== undefined
+      ? { ...session, conversation: { ...session.conversation, boards: { review: narrow
+          ? { name: "Upkeep backlog", revision: 1, shapes: [{ id: "pantry-proposal", kind: "html", x: 40, y: 40, w: 480, h: 400, html: PANTRY_PAGE }], comments: [...UPKEEP_NARROW_COMMENTS] }
+          : { name: "Upkeep backlog", revision: 1, shapes: [
+              { id: "tend-asks", kind: "html", x: 0, y: 0, w: 480, h: 500, html: ASKS_PAGE },
+              { id: "backlog-overview", kind: "html", x: 520, y: 0, w: 900, h: 1400, html: BACKLOG_OVERVIEW_PAGE },
+              { id: "pantry-proposal", kind: "html", x: 1460, y: 0, w: 640, h: 400, html: PANTRY_PAGE, place: { right: "backlog-overview", gap: 40 } },
+            ], comments: [...UPKEEP_BOARD_COMMENTS] } } } }
+      : session) }))
+
 const phoneDocsStations = (): readonly TendBoardStation[] => docsStations().map(station => ({ ...station, sessions: station.sessions.map(session => {
   const board = session.conversation?.boards?.review
   if (session.id !== "w-extract" || session.conversation === undefined || board === undefined) return session
@@ -2618,6 +2663,8 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   "docs-phone": ready(phoneDocsStations(), "light", s2Pins),
   "kit-status": ready(kitStatusStations(), "light", s2Pins),
   "kit-status-dark": ready(kitStatusStations(), "dark", s2Pins),
+  "upkeep-board": ready(upkeepBoardStations(false), "light", s2Pins),
+  "upkeep-board-narrow": ready(upkeepBoardStations(true), "light", s2Pins),
   "html-pages-many": ready(manyPagesStations(), "light", s2Pins),
   stations: ready(stationsBoard, "light", s2Pins),
   agents: ready(stationsBoard, "light", s2Pins),
@@ -3005,6 +3052,8 @@ const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   "docs-phone": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, patchBoard: applyWhiteboardPatch, boardComments: visualBoardCommentsPort() },
   "docs-dark": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, patchBoard: applyWhiteboardPatch, boardComments: visualBoardCommentsPort() },
   "kit-status": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, patchBoard: applyWhiteboardPatch, boardComments: visualBoardCommentsPort() },
+  "upkeep-board": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, patchBoard: applyWhiteboardPatch, boardComments: visualBoardCommentsPort() },
+  "upkeep-board-narrow": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, patchBoard: applyWhiteboardPatch, boardComments: visualBoardCommentsPort() },
   "kit-status-dark": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, patchBoard: applyWhiteboardPatch, boardComments: visualBoardCommentsPort() },
   "html-pages-many": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, patchBoard: applyWhiteboardPatch, boardComments: visualBoardCommentsPort() },
   "view-fetch-failed": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: failingViewBundle("fetch") },
