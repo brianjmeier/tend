@@ -10,6 +10,22 @@ Not read: the cold-design mockup and the concept doc themselves. Both are
 claude.ai artifacts and this session had no claude.ai login, so the cold design
 is taken from its written description in the handoff.
 
+## Corrected after Brian read it
+
+The first redraw kept the sidebar and listed gardens in it. That was wrong, and
+so is every line below that calls the sidebar the better navigation. Brian's
+ruling:
+
+- Home is a garden, the root one. Every other garden grows inside a garden, so
+  there is never a moment without a garden.
+- There is no UI outside a garden's board. The sidebar goes; the list of
+  gardens is a region Home's board draws. Settings may stay outside, ideally
+  nothing does.
+- Tendy is drawn as the character on every board.
+
+What survives from the real shell is the tab strip, the pane splits, the row
+anatomy and the canvas. The redraw in `design/gardens.html` follows this.
+
 ## The short version
 
 - **The real app is ahead on navigation.** The cold design's two rows of tabs
@@ -180,24 +196,18 @@ Everything visual in the cold design was a guess, and all of it was wrong:
    "2 changes", with Discard and Lock layout as its presses. This follows the
    standing ruling against banner strips.
 
-## Questions only Brian can settle
+## Brian's answers, 2026-11-11
 
-1. **Does a garden earn a place in Tend core?** AGENTS.md says no workflow
-   concept earns a Tend code path, and projects were built as a ref convention
-   to respect that. The Rust port ruled the other way: gardens are a core
-   container.
-2. **In place, or a third folder?** The debate session chose a third parallel
-   version in its own folder. The planning session said to invert the Tauri app
-   itself.
-3. **What is a role once the station is gone?** Today a session's tools and
-   rules come from the station holding it, and it changes role by moving. The
-   stations hold about 30,000 lines of rules. They can stay as role providers
-   that a garden picks from, or be rewritten as scarves.
-4. **Is every agent a Tendy?** On 2026-11-05 the lean was that Tendy is only
-   the companion and workers are agents. On 2026-11-11 Brian said every agent
-   is a Tendy. The redraw follows the later one.
-5. **Board or conversation first on a Tendy's own board?** See the worker
-   board above.
-6. **Overlap with parked Upkeep work.** Regions bound to data overlap R-538
-   (board components laid out from data) and R-530 (monitors that update a
-   board page). Both are parked until discussed with Brian.
+1. **A garden is a Tend core container.** Yes.
+2. **In place, or a third folder?** Decided after a debate: see
+   [`README.md`](README.md).
+3. **Roles.** One role for every station, a little more granular where it
+   helps. The Rust port's scarves are the reference set.
+4. **Every agent is a Tendy.**
+5. **The canvas comes first on a Tendy's board.** "I even see us in a future
+   where the chat disappears and the way you communicate is 100% through the
+   canvas."
+6. **R-538 and R-530.** Build with their requirements in mind; the best of both
+   is settled when merging.
+7. **The project desk is an idea, not code to reuse.** It is buggy and it does
+   not belong on Backlog.

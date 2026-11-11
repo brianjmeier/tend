@@ -1,7 +1,16 @@
 # Gardens
 
-Status: needs-triage. Nothing here is built. The hierarchy inversion does not
-start until Brian has read [`comparison.md`](comparison.md).
+Status: needs-triage. Nothing here is built. Brian has read
+[`comparison.md`](comparison.md) and answered its questions.
+
+## The one flow
+
+> Every Tendy has a garden, that you visualize through a board. Boards are the
+> visual representation of a garden, not a different concept. Tendy also has a
+> role and can spawn more Tendies.
+
+Tend starts with the Home garden, which hosts the rest. That is the recursive
+model, and a person has nothing else to learn.
 
 ## What this is
 
@@ -25,7 +34,7 @@ Later, after the inversion: bring over the Rust port's module structure.
 | Tendy | The creature. Every agent is one, and it clones itself to do work. |
 | Role | What a Tendy is doing. The word the app uses. |
 | Scarf | How a role looks on a Tendy. Never a word the person has to learn. |
-| Board | The surface of one Tendy. Every Tendy has one. |
+| Board | How you see a garden. Not a separate concept from the garden. |
 
 Station is retired as a word. It was doing three jobs:
 
@@ -47,6 +56,59 @@ Station is retired as a word. It was doing three jobs:
 - The app uses tabs, not breadcrumbs. A diff view does not matter in Tend.
 - Long-lived against scratch gardens: not a concern for now.
 - Forking a Tendy mid-conversation is a later idea.
+
+## Rulings after the comparison, 2026-11-11
+
+- A garden is a Tend core container.
+- Home is a garden, the root. Every garden grows inside another.
+- There is no UI outside a garden's board. No sidebar. Settings may sit
+  outside; ideally nothing does.
+- Every agent is a Tendy, drawn as the character, wearing its role's scarf.
+- The canvas comes first on a board. The conversation may one day go.
+- One role for every station, a little more granular. The Rust port's scarves
+  are the reference.
+- The Backlog project desk is an idea to learn from. Its code is not reused.
+- Board regions bound to data are built with Upkeep's R-538 and R-530 in mind,
+  and reconciled when merging.
+
+## Where it gets built
+
+Brian asked for this to be decided after a debate. Two agents argued it, one
+for reshaping the app in place and one for a third parallel version in its own
+folder, and each answered the other.
+
+**Decision: one daemon, changed in place; one new shell, built beside the old
+one and swapped in a single step.** Not a third app.
+
+Both sides ended up here:
+
+- The daemon and the shared packages are not copied or forked. Gardens being a
+  core container means a registry change, a state migration and wire changes,
+  and those can only happen in the daemon that exists. A copy would also lose
+  Upkeep's fixes: last week `examples/stations/brian` took 1,246 file touches
+  and `apps/daemon/src` 158.
+- The shell cannot ship half converted. A release with part stations and part
+  gardens must never go out, and three alphas shipped this week. So the garden
+  shell is built whole, next to today's shell, and replaces it in one flip.
+- The shell is the quiet part of the tree (19 file touches last week), so
+  building a new one beside it collides little with Upkeep.
+- `dioxus/` is the warning for a parallel app: 186,000 lines and no switch-over
+  yet.
+
+Still disputed, and it shapes the first slices: while the new shell is being
+built, sessions would be grouped by garden but still take their tools and
+rules from a station. No acceptance test covers that mix today.
+
+Neither side had an answer for these:
+
+- The phone must match the Mac version, so the mobile shell needs gardens at
+  the same flip.
+- Remote machines' daemons route by station.
+- How today's live sessions move into gardens at the flip, and how to go back
+  if the migration is bad.
+- `AGENTS.md` says no workflow concept earns a Tend code path. It needs an
+  amendment for gardens.
+- What makes Brian flip the switch.
 
 ## In this folder
 
