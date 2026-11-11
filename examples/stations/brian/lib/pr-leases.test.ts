@@ -14,7 +14,7 @@ const pr = (over: Partial<LeasePr> = {}): LeasePr => ({ number: 4058, branch: "b
 const facts = (over: Partial<LeaseFacts> = {}): LeaseFacts => ({ now: AT, station: "fixers", prs: [pr()], alive: [], exited: [], idle: [], archived: [], onBranches: [], checkouts: [], asked: [], handed: [], settled: [], pushes: [], book: EMPTY_BOOK, ...over });
 const held = (holder: LeaseBook["leases"][number]["holder"], over: Partial<LeaseBook["leases"][number]> = {}): LeaseBook => ({
 	version: 1,
-	leases: [{ pr: 4058, branch: "brian/the-6234", project: "document-identity", holder, since: AT, head: HEAD, headAt: AT, delegated: [], gates: [], rules: NO_RULES, pending: null, released: [], woke: null, kept: null, hold: null, ...over }],
+	leases: [{ pr: 4058, branch: "brian/the-6234", project: "document-identity", holder, since: AT, head: HEAD, headAt: AT, delegated: [], gates: [], rules: NO_RULES, pending: null, released: [], woke: null, kept: null, hold: null, declined: [], ...over }],
 });
 const holderOf = (book: LeaseBook, number = 4058) => book.leases.find((lease) => lease.pr === number)?.holder;
 

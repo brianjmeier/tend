@@ -6,7 +6,7 @@ import type { ReplyItem } from "./writes"
 import { isCommitsOnly, shedCommitsOnly, wearingCommitsOnly } from "../commits-only"
 import { isRecord } from "../decode"
 import { builtTicketsOf, filedAsOfTickets, PR_REF_KIND, projectIn, projectIndexOf, projectsNamed, wornOnTicket, type Project, type TicketKey } from "../projects"
-import { EMPTY_BOOK, heldElsewhereOf, leaseOf, leaseStatesOf, type Actor, type Gate, type HeldElsewhere, type Holder, type LeaseBook, type SessionHolder } from "../pr-leases"
+import { EMPTY_BOOK, heldElsewhereOf, leaseOf, leaseStatesOf, writeOf, type Actor, type Gate, type HeldElsewhere, type Holder, type LeaseBook, type SessionHolder } from "../pr-leases"
 import { asksOn, EMPTY_KEEPERS, type KeeperBook } from "../pr-keeper"
 import type { LeaseCandidate } from "./lease-targets"
 import { leaseActions, leaseGuarded, reconcileOn, type LeaseSessions } from "./leases"
@@ -560,6 +560,7 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
   let filing: PrFiling = NO_FILING
   let stackWatches = new Map<number, StackWatch>()
   const rebasedOff = new Map<number, Head>()
+  const readyRefused = new Map<number, Head>()
   const fixRounds = new Map<number, FixRound>()
   const tellFixCaller = async (n: number, outcome: Outcome): Promise<void> => {
     const round = fixRounds.get(n)
@@ -1412,6 +1413,7 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
         rebasedOff.delete(n)
         await undraftRebased(n, outcome.stamp)
       }
+      if (lane === "self-review" && outcome.kind === "handled" && outcome.flag !== undefined) readyRefused.set(n, outcome.stamp)
       if (isApproval(lane, outcome)) await tellAuthorOfApproval(n)
     },
     pace: reader.pace,
@@ -1489,8 +1491,23 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
   const readyAnswered = async (): Promise<void> => {
     for (const pr of openPrs().filter((each) => openSelfReviewOf(each)?.workerReply !== undefined)) {
       await core.step(pr.gh.number, "self-review", async () => {
-        await readied(pr, io)
-        await core.update(pr.gh.number, (memory) => ({ ...memory, kept: null }))
+        const refused = await readied(pr, io)
+        if (refused !== null) readyRefused.set(pr.gh.number, pr.gh.head)
+        await core.update(pr.gh.number, (memory) => ({ ...memory, kept: null, actionError: refused?.message ?? memory.actionError }))
+        quickened()
+      }, "clears")
+    }
+  }
+  const readyLetGo = async (): Promise<void> => {
+    const book = await io.leases.book()
+    for (const [n, head] of [...readyRefused]) {
+      const pr = core.subjectOf(n)
+      if (pr === undefined || pr.gh.head !== head || !pr.gh.isDraft) { readyRefused.delete(n); continue }
+      if (writeOf(book, n, "ready", io.leases.station, { kind: "station" }).kind === "ask") continue
+      readyRefused.delete(n)
+      await core.step(n, "self-review", async () => {
+        const refused = await readied(pr, io)
+        await core.update(n, (memory) => ({ ...memory, actionError: refused?.message ?? null }))
         quickened()
       }, "clears")
     }
@@ -1570,6 +1587,7 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
     await phase("settling handbacks", settleHandbacks)
     await phase("settling revisions", settleRevisions)
     await phase("readying answered PRs", readyAnswered)
+    await phase("readying PRs their holder let go", readyLetGo)
     await phase("syncing filings", syncFilings)
     refreshBotRounds()
     await phase("latching paused fixers", latchBotRounds)
@@ -2398,7 +2416,13 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
     quickened()
   }, (sessionId) => sessionNameOf(leaseLives)(sessionId))
   const leaseActed = leaseActions(io, (n) => core.subjectOf(n)?.gh.isDraft ?? true)
-  const leases = { ...leaseActed, decide: async (...args: Parameters<typeof leaseActed.decide>) => {
+  const decline = async (...args: Parameters<typeof leaseActed.decline>) => {
+    const declined = await leaseActed.decline(...args)
+    if (core.subjectOf(declined.pr) !== undefined) await core.write(declined.pr, { ...core.memoryOf(declined.pr), actionError: declined.words })
+    quickened()
+    return { pr: declined.pr, declined: declined.declined }
+  }
+  const leases = { ...leaseActed, decline, decide: async (...args: Parameters<typeof leaseActed.decide>) => {
     const decided = await leaseActed.decide(...args)
     quickened()
     return decided

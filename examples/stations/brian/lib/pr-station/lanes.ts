@@ -295,10 +295,15 @@ const markedReady = async (pr: PullRequest, head: Head, io: Io): Promise<void> =
   }
   if (after.isDraft) throw new SettlementNotApplied("GitHub has not confirmed the pull request is ready. Retry this self-review settlement.")
 }
-export const readied = async (pr: PullRequest, io: Io): Promise<void> => {
+export const readied = async (pr: PullRequest, io: Io): Promise<LeaseRefusal | null> => {
   const current = await currentOf(pr, io)
-  if (isStacked(pr.gh) || current.baseRef !== "main" || !current.isDraft || pr.gates.length > 0) return
-  await markedReady(pr, current.head, io)
+  if (isStacked(pr.gh) || current.baseRef !== "main" || !current.isDraft || pr.gates.length > 0) return null
+  try { await markedReady(pr, current.head, io) }
+  catch (error) {
+    if (error instanceof LeaseRefusal) return error
+    throw error
+  }
+  return null
 }
 
 const inTend: ReviewRoute = {
@@ -570,8 +575,8 @@ const isApproved = (report: Review) => report.land || report.verdict === "APPROV
 const settleSelfReview = async (pr: PullRequest, report: Review, session: Session, io: Io, round: number): Promise<Outcome> => {
   if (!isApproved(report)) return { kind: "handled", session, stamp: report.head, by: inTend.lane, kept: { ...report, round } }
   const landing = { ...report, land: true, round }
-  await readied(pr, io)
-  return { kind: "handled", session, stamp: report.head, by: inTend.lane, landing: landingOf(landing), kept: landing }
+  const refused = await readied(pr, io)
+  return { kind: "handled", session, stamp: report.head, by: inTend.lane, landing: landingOf(landing), kept: landing, ...(refused === null ? {} : { flag: refused.message }) }
 }
 
 const settleReview = async (route: ReviewRoute, pr: PullRequest, judged: Review, session: Session, io: Io, effectId: string, round: number): Promise<Outcome> => {

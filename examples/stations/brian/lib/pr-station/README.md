@@ -1099,6 +1099,16 @@ station. `lib/pr-leases.ts` holds the tables, `leases.ts` the actions, and
   is asked once to keep it or let it go (`releaseLease`, which a supervisor
   may press for its stopped or resting Worker); with no supervisor the PRs
   lead is asked for Brian. Until then the lease stays, so no fixer starts.
+- **Declining.** A holder asked for a write may refuse it with
+  `declineLease { pr, verb, why }`. The decline is recorded on the lease at its
+  current head (`declined: [{ verb, why, by, at, head }]`) and nothing is mailed
+  back. Until the head moves or the lease changes hands, that write is refused
+  as `LeaseDeclined` without asking again, and the reason shows on the PR's row.
+  Every path that marks a draft ready (the self-review settlement, the answered
+  findings, the ladder's mark-ready, the rebased undraft) settles a lease
+  refusal for that head instead of retrying it as station trouble; once the
+  lease lets the station write "ready" without asking, the next pass marks it
+  ready.
 - **Reading and reassigning.** `leases` lists every lease with its holder's
   state (running, resting, returned, archived, stopped, the station, or free)
   and since when it has been idle. `reassignLease { pr, to }` gives a lease to

@@ -828,6 +828,13 @@ test("the Lead Worker holds its own grants, and every Worker keeps its own", asy
   expect(workerGrants.flatMap((grant) => grant.operations)).not.toContain("actions.workers.replyToWorker")
 })
 
+test("a Worker holding a PR's lease may decline a write the PRs station asks of it", async () => {
+  const f = await fixture()
+  const props = { machine: f.machine, id: "workers", title: "Workers", sessions: f.kit.props(), requests: [], asked: [], fallback: null, signal: new AbortController().signal }
+  const grants = await f.station.sessionCapabilities!.forSession({ id: f.isolated.id, displayName: "worker:iso · Fix the thing", alive: true }, props)
+  expect(grants.flatMap((grant) => grant.operations)).toContain("actions.fixers.declineLease")
+})
+
 test("the Lead Worker has no message tool of its own: it mails a Worker with sessions.send, like any agent", async () => {
   const f = await fixture()
   const lead = await leadOf(f)

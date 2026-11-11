@@ -2,7 +2,7 @@ import { messageOf } from "../errors";
 import { requestIdFrom } from "../request-id";
 import { groupBy } from "../group-by";
 import { gateFixesOf, gateKey, gatePatternRefusal, gateRefusal, gateReplaceRefusal, gateWords, liftedOf, openGateOf, untilWords, withGate, withoutGate } from "../pr-gates";
-import { BECAUSE, FREE_WORDS, heldWaitsWords, holderName, holdWords, isGranted, isHeldForStation, leaseOf, leaseStatesOf, reconcileLeases, withDelegated, withHold, withHolder, withPending, withReleased, writeOf, type Actor, type FeedEntry, type Gate, type GateUntil, type Hold, type Holder, type HolderLives, type Lease, type LeaseBook, type LeasePr, type LeaseVerb, type PushRecord, type SessionHolder, type Told } from "../pr-leases";
+import { BECAUSE, FREE_WORDS, heldWaitsWords, holderName, holdWords, declinedOf, isGranted, isHeldForStation, leaseOf, leaseStatesOf, reconcileLeases, withDeclined, withDelegated, withHold, withHolder, withPending, withReleased, writeOf, type Actor, type FeedEntry, type Gate, type GateUntil, type Declined, type Hold, type Holder, type HolderLives, type Lease, type LeaseBook, type LeasePr, type LeaseVerb, type PushRecord, type SessionHolder, type Told } from "../pr-leases";
 import { askOf, asksOn, type AskAnswer, contestWords, firstAskOf, grantedWords, isSettledFor, keeperOf, SETTLED_NOTE, settledOf, settledWords, withAsk, withKeeper, withoutAsks, withoutAsksBy, type Decision, type KeeperBook, type LeaseAsk, type Settled } from "../pr-keeper";
 import type { Io } from "./lanes";
 import type { LeaseCandidate } from "./lease-targets";
@@ -33,6 +33,13 @@ export class LeaseRefusal extends Refusal {}
 export class LeaseHeld extends LeaseRefusal {
 	constructor(readonly pr: number, readonly holder: Holder, station: string) {
 		super(`#${pr}'s lease is with ${holderName(holder)}, so the ${station} station asked it rather than writing.`);
+	}
+}
+export const declinedWords = (pr: number, holder: Holder, declined: Declined): string =>
+	`${holderName(holder)} holds #${pr}'s lease and declined to let the station ${WOULD[declined.verb]} at this head: ${declined.why}`;
+export class LeaseDeclined extends LeaseRefusal {
+	constructor(readonly pr: number, readonly holder: Holder, readonly declined: Declined) {
+		super(declinedWords(pr, holder, declined));
 	}
 }
 export class GateClosed extends LeaseRefusal {
@@ -66,7 +73,7 @@ const WOULD: Readonly<Record<LeaseVerb, string>> = {
 };
 
 const askWords = (pr: number, verb: LeaseVerb, station: string) =>
-	`The ${station} station would ${WOULD[verb]} (#${pr}), but you hold #${pr}'s lease, so it wrote nothing. Do it yourself, or let the ${station} station do it with actions.${station}.delegateLease({ pr: ${pr}, verbs: ["${verb}"] }).`;
+	`The ${station} station would ${WOULD[verb]} (#${pr}), but you hold #${pr}'s lease, so it wrote nothing. Do it yourself, let the ${station} station do it with actions.${station}.delegateLease({ pr: ${pr}, verbs: ["${verb}"] }), or decline with actions.${station}.declineLease({ pr: ${pr}, verb: "${verb}", why }).`;
 
 type Moved = { kind: string };
 const STATION: Actor = { kind: "station" };
@@ -85,6 +92,8 @@ export const leaseGuarded = (io: Io): Io => {
 		const { decided, lease } = decision;
 		if (decided.kind === "ask") {
 			const { holder } = decided;
+			const declined = declinedOf(lease, verb);
+			if (declined !== null) throw new LeaseDeclined(pr, holder, declined);
 			if (holder.kind === "session") await leases.tell({ to: holder.id, requestId: requestIdFrom("lease-ask", pr, verb, lease!.head), body: askWords(pr, verb, leases.station) }).catch((error: unknown) => console.warn(`[${leases.station}] could not ask #${pr}'s holder: ${messageOf(error)}`));
 			throw new LeaseHeld(pr, holder, leases.station);
 		}
@@ -280,6 +289,11 @@ export const leaseActions = (io: Io, isDraftOf: (pr: number) => boolean) => {
 			const holder = lease?.holder ?? null;
 			const isSettled = holder?.kind === "session" && settled.includes(holder.id) && !isGranted(lease);
 			return { book: isSettled ? withHolder(book, pr, { kind: "station", id: leases.station }, at()) : book, result: undefined };
+		}),
+		decline: (pr: number, sessionId: string, verb: LeaseVerb, why: string) => leases.mutate((book): { book: LeaseBook; result: { pr: number; declined: LeaseVerb; words: string } } => {
+			const lease = holderOnly(book, pr, sessionId);
+			const declined: Declined = { verb, why, by: sessionId, at: at(), head: lease.head };
+			return { book: withDeclined(book, pr, declined), result: { pr, declined: verb, words: declinedWords(pr, lease.holder!, declined) } };
 		}),
 		delegate: (pr: number, sessionId: string, verbs: readonly LeaseVerb[], asLead: boolean) => leases.mutate((book): { book: LeaseBook; result: { pr: number; delegated: LeaseVerb[] } } => {
 			if (asLead && isHeldForStation(leaseOf(book, pr))) return { book: withHold(book, pr, null), result: { pr, delegated: [] } };

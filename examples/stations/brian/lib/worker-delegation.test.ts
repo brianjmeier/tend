@@ -398,7 +398,7 @@ test("archiving a Worker takes its background subworker along through the lifecy
 
 const ASKER: Holder = { kind: "session", id: "sess-asker", name: "asker" }
 test("archiving a Worker by its Worker id frees the lease its session holds before the archive answers, and the session asking holds it", async () => {
-	let book: LeaseBook = { version: 1, leases: [{ pr: 4337, branch: "brian/b", project: "packs", holder: { kind: "session", id: "sess-b", name: "b" }, since: "2026-11-05T00:00:00.000Z", head: "b".repeat(40), headAt: "2026-11-05T00:00:00.000Z", delegated: [], gates: [], rules: NO_RULES, pending: null, released: [], woke: null, kept: null, hold: null }] }
+	let book: LeaseBook = { version: 1, leases: [{ pr: 4337, branch: "brian/b", project: "packs", holder: { kind: "session", id: "sess-b", name: "b" }, since: "2026-11-05T00:00:00.000Z", head: "b".repeat(40), headAt: "2026-11-05T00:00:00.000Z", delegated: [], gates: [], rules: NO_RULES, pending: null, released: [], woke: null, kept: null, hold: null, declined: [] }] }
 	const released = releaseLeasesOf({
 		book: async () => book,
 		release: async (as, pr) => { book = { ...book, leases: book.leases.map((lease) => lease.pr === pr && lease.holder?.id === as ? { ...lease, holder: ASKER } : lease) } },

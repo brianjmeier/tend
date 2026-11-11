@@ -549,6 +549,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-394 — One undeletable leftover workspace no longer stops the Workers loop, and a stuck timer reads late](upkeep/issues/394-a-stuck-leftover-workspace-no-longer-stops-workers-monitors.md) | bug | done |
 | [UPK-395 — A cancelled Worker is ended and cannot be woken](upkeep/issues/395-a-cancelled-worker-is-ended-and-cannot-be-woken.md) | bug | done |
 | [UPK-396 — A fresh database from a checkout with no node_modules is refused at once with "run bun install", never an hour of waiting](upkeep/issues/396-a-fresh-database-from-an-uninstalled-checkout-says-run-bun-install.md) | bug | done |
+| [UPK-397 — A lease holder can decline a station write, and the PRs station stops retrying "mark ready"](upkeep/issues/397-a-lease-holder-declines-a-station-write.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

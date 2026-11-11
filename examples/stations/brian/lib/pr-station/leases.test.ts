@@ -480,11 +480,72 @@ describe("moving a lease", () => {
 		await tend.reports.review(reviewer!.session, { pr: 4058, event: "APPROVE", why: "clean and small" });
 		tend.worker(reviewer!.session, "resting");
 		await tend.tick();
-		expect(tend.troubles()).toContain("asked it rather than writing");
+		expect(tend.troubles()).toBe("");
 		await tend.press.releaseLease(4058, PUFFIN);
 		await tend.tick();
 		expect(tend.happened).toContainEqual({ kind: "setDraft", pr: 4058, draft: false });
 		expect(tend.troubles()).not.toContain("asked it rather than writing");
+	});
+});
+
+describe("a holder that declines a write", () => {
+	const draft = () => ejected({ dequeuedReason: undefined, isDraft: true, isApproved: false, remembered: {} });
+	const readyAsks = (tend: Tend) => tend.leases.told().filter((told) => told.body.includes("mark it ready"));
+	const readies = (tend: Tend) => tend.happened.filter((event) => event.kind === "setDraft" && !event.draft);
+	const approved = async (tend: Tend) => {
+		await tend.tick();
+		const reviewer = tend.happened.find((event) => event.kind === "started");
+		await tend.reports.review(reviewer!.session, { pr: 4058, event: "APPROVE", why: "clean and small" });
+		tend.worker(reviewer!.session, "resting");
+		await tend.tick();
+	};
+
+	test("without a decline, the approved self-review asks the holder once per head and is settled, not station trouble", async () => {
+		const tend = await standing({ prs: [draft()] });
+		await approved(tend);
+		await tend.tick();
+		await tend.tick();
+		expect(readies(tend)).toEqual([]);
+		expect(readyAsks(tend)).toHaveLength(1);
+		expect(readyAsks(tend)[0]!.body).toContain(`actions.fixers.declineLease({ pr: 4058, verb: "ready", why })`);
+		expect(tend.troubles()).not.toContain("asked it rather than writing");
+		expect((await tend.remembered(4058)).kept).toEqual({ head: headOf(4058), event: "APPROVE" });
+	});
+
+	test("once the holder declines ready, the settlement writes nothing, asks nothing more and records no station trouble, and the row says why", async () => {
+		const tend = await standing({ prs: [draft()] });
+		await approved(tend);
+		await tend.press.declineLease(4058, PUFFIN, "ready", "my brief allows drafts only");
+		const asked = readyAsks(tend).length;
+		await tend.tick();
+		await tend.tick();
+		expect(readies(tend)).toEqual([]);
+		expect(readyAsks(tend)).toHaveLength(asked);
+		expect(tend.troubles()).toBe("");
+		expect((await tend.leases.book()).leases[0]!.declined).toEqual([{ verb: "ready", why: "my brief allows drafts only", by: PUFFIN, at: expect.any(String), head: headOf(4058) }]);
+		await tend.press.setDraft(4058, false, { kind: "session", id: "sess-mink" }).catch(() => undefined);
+		expect(readyAsks(tend)).toHaveLength(asked);
+		expect(tend.store().listed().find((each) => each.gh.number === 4058)!.memory.actionError).toContain("my brief allows drafts only");
+	});
+
+	test("a push to a new head clears the decline, and the station asks again", async () => {
+		const tend = await standing({ prs: [ejected({ dequeuedReason: undefined, isDraft: true })] });
+		await tend.tick();
+		await tend.press.declineLease(4058, PUFFIN, "ready", "drafts only");
+		await tend.press.setDraft(4058, false, { kind: "session", id: "sess-mink" }).catch(() => undefined);
+		expect(readyAsks(tend)).toEqual([]);
+		tend.github(4058, { head: "c".repeat(40) });
+		await tend.tick();
+		expect((await tend.leases.book()).leases[0]!.declined).toEqual([]);
+		await tend.press.setDraft(4058, false, { kind: "session", id: "sess-mink" }).catch(() => undefined);
+		expect(readyAsks(tend)).toHaveLength(1);
+	});
+
+	test("only the lease holder declines", async () => {
+		const tend = await standing({ prs: [ejected({ dequeuedReason: undefined, isDraft: true })] });
+		await tend.tick();
+		await expect(tend.press.declineLease(4058, "sess-mink", "ready", "not mine")).rejects.toThrow("Only #4058's lease holder");
+		expect((await tend.leases.book()).leases[0]!.declined).toEqual([]);
 	});
 });
 

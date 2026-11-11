@@ -115,6 +115,7 @@ const PRS_TITLES: Readonly<Record<string, string>> = {
 	askLease: "Ask for a pull request's lease",
 	releaseLease: "Let go of a pull request's lease",
 	delegateLease: "Let Fixers write on your pull request",
+	declineLease: "Decline a write Fixers asked of you",
 	setGate: "Hold a pull request as a draft until something is done",
 	liftGate: "Lift a gate on a pull request",
 	mergeRules: "Set what must hold before a pull request merges",
@@ -317,6 +318,7 @@ export const createPrsStation = (side: PrSide, profile: WorkflowProfile, setting
 	} as const;
 	const rulingsInput = { ...prInput, rulings: { type: "array", items: "string", description: "The whole list of rulings, each one short sentence." } } as const;
 	const delegateLeaseInput = { ...prInput, verbs: { type: "array", items: "string", description: `Which writes Fixers may make on your PR without asking: any of ${LEASE_VERBS.join(", ")}. An empty list takes them all back.` } } as const;
+	const declineLeaseInput = { ...prInput, verb: { type: "string", description: `The write Fixers asked of you and you decline: one of ${LEASE_VERBS.join(", ")}.` }, why: { type: "string", description: "Why you decline it, in a sentence shown on the PR's row." } } as const;
 	const reviewerRuleInput = {
 		logins: { type: "array", items: "string", description: "The GitHub logins to request as reviewers, such as [\"tarun\"]." },
 		project: { type: "string", optional: true, description: "A Linear project id from Backlog's index: only PRs filed under it. Leave out for all your PRs." },
@@ -701,6 +703,14 @@ export const createPrsStation = (side: PrSide, profile: WorkflowProfile, setting
 				input: delegateLeaseInput, access: "all",
 				run: (tend, input: InferActionInput<typeof delegateLeaseInput>, ctx: ActionProps) => within(activationOf(tend, ctx), async () => {
 					return (await storeOf()).leases.delegate(input.pr, agentSessionOf(ctx.caller, "Only the session holding a lease delegates its writes."), leaseVerbsOf(input.verbs), lead.leadOf(ctx.caller, ctx.sessions) !== null);
+				}),
+			},
+			declineLease: {
+				description: "Decline a write Fixers asked of you on a pull request whose lease you hold. Fixers stops asking and stops trying that write until the PR's head changes, and shows your reason on its row.",
+				input: declineLeaseInput, access: "all",
+				run: (tend, input: InferActionInput<typeof declineLeaseInput>, ctx: ActionProps) => within(activationOf(tend, ctx), async () => {
+					const [verb] = leaseVerbsOf([input.verb]);
+					return (await storeOf()).leases.decline(input.pr, agentSessionOf(ctx.caller, "Only the session holding a lease declines its writes."), verb!, input.why);
 				}),
 			},
 			setGate: {

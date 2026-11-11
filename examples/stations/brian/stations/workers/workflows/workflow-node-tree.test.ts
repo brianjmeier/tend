@@ -40,7 +40,7 @@ test("a node tree is a station the SDK admits: the orchestrator's machine and te
 		...PR_SESSION_ACTIONS.map((verb) => `actions.my-prs.${verb}`),
 	] }]);
 	for (const verb of ["addMonitor", "wakeAt", "watchSlack", "listMonitors", "setMonitor", "removeMonitor"]) expect(granted[0]!.operations).toContain(`actions.workers.${verb}`);
-	for (const verb of ["leases", "askLease", "releaseLease", "delegateLease"]) expect(granted[0]!.operations).toContain(`actions.my-prs.${verb}`);
+	for (const verb of ["leases", "askLease", "releaseLease", "delegateLease", "declineLease"]) expect(granted[0]!.operations).toContain(`actions.my-prs.${verb}`);
 });
 
 test("a private authored node transfers its terminal module and transitive source under its own tree", async () => {

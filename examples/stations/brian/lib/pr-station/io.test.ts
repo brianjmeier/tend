@@ -165,7 +165,7 @@ test("a pass keeping merge rules through the real GitHub connection posts no sta
 	});
 	const HEAD = "b".repeat(40);
 	const leases = memoryLeases();
-	await leases.mutate(() => ({ book: { version: 1, leases: [{ pr: 7, branch: "brian/b-7", project: "packs", holder: { kind: "station", id: "fixers" }, since: "2026-10-30T13:00:00.000Z", head: HEAD, headAt: "2026-10-30T13:00:00.000Z", delegated: [], gates: [], rules: withRules(NO_RULES, [parseRule("note: hold this", "brian")], "brian").book, pending: null, released: [], woke: null, kept: null, hold: null }] }, result: undefined }));
+	await leases.mutate(() => ({ book: { version: 1, leases: [{ pr: 7, branch: "brian/b-7", project: "packs", holder: { kind: "station", id: "fixers" }, since: "2026-10-30T13:00:00.000Z", head: HEAD, headAt: "2026-10-30T13:00:00.000Z", delegated: [], gates: [], rules: withRules(NO_RULES, [parseRule("note: hold this", "brian")], "brian").book, pending: null, released: [], woke: null, kept: null, hold: null, declined: [] }] }, result: undefined }));
 	const settings = { me: "brian", reviewBot: "coderabbitai", botRoundLimit: 3, owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: 30, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, firstLine: null, workingHours: ALWAYS_WORKING, reviewWindowHours: 24, statePath: "/state/prs.json" };
 	const dir = await mkdtemp(join(tmpdir(), "tend-prs-rules-"));
 	try {
@@ -234,7 +234,7 @@ test("a retired fixer lets go of the PR leases it holds before its session is ar
 		actions: { invoke: async (input: { as: string; operation: string; input: { pr: number } }) => { asked.push(`${input.operation} #${input.input.pr} as ${input.as}`); } },
 	} as unknown as PrsTend;
 	const leases = memoryLeases();
-	await leases.mutate(() => ({ book: { version: 1, leases: [3605, 3606].map((pr) => ({ pr, branch: `brian/b-${pr}`, project: "packs", holder: pr === 3605 ? { kind: "session", id: "sess-a", name: "fixer" } : { kind: "station", id: "fixers" }, since: "2026-10-30T13:00:00.000Z", head: "b".repeat(40), headAt: "2026-10-30T13:00:00.000Z", delegated: [], gates: [], rules: NO_RULES, pending: null, released: [], woke: null, kept: null, hold: null })) }, result: undefined }));
+	await leases.mutate(() => ({ book: { version: 1, leases: [3605, 3606].map((pr) => ({ pr, branch: `brian/b-${pr}`, project: "packs", holder: pr === 3605 ? { kind: "session", id: "sess-a", name: "fixer" } : { kind: "station", id: "fixers" }, since: "2026-10-30T13:00:00.000Z", head: "b".repeat(40), headAt: "2026-10-30T13:00:00.000Z", delegated: [], gates: [], rules: NO_RULES, pending: null, released: [], woke: null, kept: null, hold: null, declined: [] })) }, result: undefined }));
 	const settings = { me: "brian", reviewBot: "coderabbitai", botRoundLimit: 3, owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: 30, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, firstLine: null, workingHours: ALWAYS_WORKING, reviewWindowHours: 24, statePath: "/state/prs.json"};
 	const dir = await mkdtemp(join(tmpdir(), "tend-prs-retire-"));
 	try {

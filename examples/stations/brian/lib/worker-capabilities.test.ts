@@ -134,10 +134,10 @@ test("every Worker, of any station, may read and write pull requests through the
 	expect(named).toContain("actions.my-prs.find");
 });
 
-test("every Worker may read leases, ask for a PR's lease, let it go and delegate its writes, but never sets the holder's gate", () => {
+test("every Worker may read leases, ask for a PR's lease, let it go, delegate its writes and decline one, but never sets the holder's gate", () => {
 	for (const owner of ["workers", "fixers", "backlog", "upkeep"]) {
 		const actions = actionsOf(owner);
-		for (const verb of ["leases", "askLease", "releaseLease", "delegateLease"]) expect(actions).toContain(`actions.fixers.${verb}`);
+		for (const verb of ["leases", "askLease", "releaseLease", "delegateLease", "declineLease"]) expect(actions).toContain(`actions.fixers.${verb}`);
 		expect(actions).not.toContain("actions.fixers.setGate");
 		expect(actions).not.toContain("actions.fixers.decideLease");
 	}

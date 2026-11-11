@@ -1257,6 +1257,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
       switch: (name: "fixing" | "reviewing", mode: Mode) => store.actions.setSwitch(name, mode),
       delegateLease: (pr: number, session: string, verbs: readonly LeaseVerb[], asLead = false) => store.leases.delegate(pr, session, verbs, asLead),
       releaseLease: (pr: number, session: string, asLead = false) => store.leases.release(pr, session, asLead),
+      declineLease: (pr: number, session: string, verb: LeaseVerb, why: string) => store.leases.decline(pr, session, verb, why),
       setGate: (pr: number, by: Actor, gate: GateInput) => store.leases.setGate(pr, by, gate),
       liftGate: (pr: number, name: string) => store.leases.liftGate(pr, name),
       mergeRules: (pr: number, rules: string[], by: Actor = BRIAN) => store.mergeRules.set(pr, by, rules),

@@ -203,7 +203,7 @@ test("rules set while a pass judged the old ones stay unmet once the pass writes
 	const judged = withRules(NO_RULES, [parseRule("preview", "brian")], "brian").book;
 	const kept = { ...judged, unmet: [], judgedAt: headOf(4101) };
 	const current = withRules(judged, [parseRule("preview", "brian"), parseRule("after: #4107", "brian")], "brian").book;
-	const lease = { pr: 4101, branch: "brian/guest-saml-2", project: "unfiled", holder: null, since: "2026-10-29T19:36:00.000Z", head: headOf(4101), headAt: "2026-10-29T19:36:00.000Z", delegated: [], gates: [], rules: current, pending: null, released: [], woke: null, kept: null, hold: null };
+	const lease = { pr: 4101, branch: "brian/guest-saml-2", project: "unfiled", holder: null, since: "2026-10-29T19:36:00.000Z", head: headOf(4101), headAt: "2026-10-29T19:36:00.000Z", delegated: [], gates: [], rules: current, pending: null, released: [], woke: null, kept: null, hold: null, declined: [] };
 	const book: LeaseBook = { version: 1, leases: [lease] };
 	const written = withKept(book, 4101, judged, kept).leases[0]!.rules;
 	expect(written.unmet).toContain("merges after #4107");
