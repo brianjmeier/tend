@@ -2,6 +2,8 @@ import { createContext, useContext, useState, type ReactNode } from "react"
 
 import { cx } from "../../kit/src/cx"
 import { Icon } from "../../kit/src/icons"
+import { MenuButton } from "../../kit/src/menu-button"
+import { menuGroups, type MenuEntry } from "../../kit/src/overlays"
 import { Press, STATE_WORD, StateDot, type DotState, type LifeState } from "../../kit/src/primitives"
 import { Plate, Row } from "../../kit/src/rows"
 import type { COMPONENTS, ComponentName } from "./template"
@@ -183,6 +185,21 @@ function NeedsYou({ title, view }: { readonly title: string | null; readonly vie
 
 const ROW_STATE: Readonly<Record<TendyState, LifeState>> = { needs: "needs", working: "working", idle: "resting" }
 
+const rowMenu = (row: TendyRowView, act: (act: Act) => void): readonly MenuEntry[] =>
+  menuGroups(
+    [{ label: "Rename", onSelect: () => act({ kind: "rename", tendy: row.id }) }],
+    [
+      { label: "Role", choice: { value: row.moves.role, options: row.moves.roles, onChoose: (role) => act({ kind: "move", tendy: row.id, role }) } },
+      { label: "Grows in", choice: { value: row.moves.parent, options: row.moves.parents, onChoose: (parent) => act({ kind: "adopt", tendy: row.id, parent }) } },
+    ],
+    [
+      { label: "Start over", onSelect: () => act({ kind: "restart", tendy: row.id }) },
+      { label: "Archive", onSelect: () => act({ kind: "archive", tendy: row.id }) },
+    ],
+  )
+
+const keep = (event: { readonly stopPropagation: () => void }) => event.stopPropagation()
+
 function TendyRow({ row, depth }: { readonly row: TendyRowView; readonly depth: number }) {
   const act = useAct()
   const open = () => act({ kind: "open", tab: { kind: "tendy", id: row.id, name: row.name } })
@@ -199,11 +216,14 @@ function TendyRow({ row, depth }: { readonly row: TendyRowView; readonly depth: 
         depth={depth}
         actionLayout="visible"
         trailing={
-          row.machine === null ? undefined : (
-            <span className="whitespace-nowrap text-meta text-muted" data-machine={row.machine}>
-              on {row.machine}
-            </span>
-          )
+          <span className="flex items-center gap-3" onClick={keep}>
+            <MenuButton items={rowMenu(row, act)} label="More" size={13} box={28} width={220} />
+            {row.machine === null ? null : (
+              <span className="whitespace-nowrap text-meta text-muted" data-machine={row.machine}>
+                on {row.machine}
+              </span>
+            )}
+          </span>
         }
         lead={
           row.state === "needs" ? (
@@ -213,7 +233,6 @@ function TendyRow({ row, depth }: { readonly row: TendyRowView; readonly depth: 
           ) : undefined
         }
         onOpen={open}
-        onMore={() => act({ kind: "more", tendy: row.id })}
       />
       {row.started.map((child) => (
         <TendyRow key={child.id} row={child} depth={depth + 1} />

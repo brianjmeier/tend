@@ -151,6 +151,32 @@ describe("the boards drawn from a snapshot", () => {
     expect(viewOf(boardsOfSnapshot(SNAPSHOT)(opened("tidal-wren"))!, "garden.tendy", "tendy")).toMatchObject({ role: "Workers", facts: ["needs you", "in Billing rewrite"], canStart: false })
   })
 
+  test("a row's moves offer the roles its parent offers, and every garden it may grow in that offers its role, never one inside its own", () => {
+    const home = boardsOfSnapshot(SNAPSHOT)(HOME)!
+    const [billing] = viewOf(home, "garden.tendies", "tendies").tendies
+    const heron = billing!.started.find((row) => row.id === "quiet-heron")!
+
+    expect(billing!.moves).toEqual({
+      role: "leads",
+      roles: [
+        { value: "leads", label: "Leads" },
+        { value: "workers", label: "Workers" },
+        { value: "pantry", label: "Pantry" },
+      ],
+      parent: "home",
+      parents: [{ value: "home", label: "Home" }],
+    })
+    expect(heron.moves).toEqual({
+      role: "workers",
+      roles: [{ value: "workers", label: "Workers" }],
+      parent: "billing",
+      parents: [
+        { value: "home", label: "Home" },
+        { value: "billing", label: "Billing rewrite" },
+      ],
+    })
+  })
+
   test("a Tendy no snapshot shows has no board, and an old daemon's snapshot without gardens draws none", () => {
     expect(boardsOfSnapshot(SNAPSHOT)(opened("gone"))).toBeNull()
     expect(gardenSnapshotOf({ revision: 1, stations: [] })).toBeNull()

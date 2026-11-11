@@ -56,6 +56,8 @@ export type AsksView = { readonly asks: readonly Ask[] }
 
 export type TendyState = "needs" | "working" | "idle"
 
+export type Moves = { readonly role: string; readonly roles: readonly Choice[]; readonly parent: string; readonly parents: readonly Choice[] }
+
 export type TendyRowView = {
   readonly id: string
   readonly name: string
@@ -64,6 +66,7 @@ export type TendyRowView = {
   readonly age: string
   readonly state: TendyState
   readonly machine: string | null
+  readonly moves: Moves
   readonly started: readonly TendyRowView[]
 }
 
@@ -133,7 +136,11 @@ export type Tab =
 export type Act =
   | { readonly kind: "open"; readonly tab: Tab }
   | { readonly kind: "answer"; readonly ask: string; readonly option: string }
-  | { readonly kind: "more"; readonly tendy: string }
+  | { readonly kind: "rename"; readonly tendy: string }
+  | { readonly kind: "move"; readonly tendy: string; readonly role: string }
+  | { readonly kind: "adopt"; readonly tendy: string; readonly parent: string }
+  | { readonly kind: "restart"; readonly tendy: string }
+  | { readonly kind: "archive"; readonly tendy: string }
   | { readonly kind: "new-tendy"; readonly garden: string }
   | { readonly kind: "jump" }
   | { readonly kind: "message"; readonly to: string; readonly text: string }

@@ -1,12 +1,14 @@
-import "../../renderer/test-support/test-dom"
+import { openMenu } from "../../renderer/test-support/test-dom"
 
 import { afterEach, describe, expect, spyOn, test } from "bun:test"
-import { cleanup, fireEvent, render, within } from "../../renderer/test-support/render"
+import { act, cleanup, fireEvent, render, within } from "../../renderer/test-support/render"
 
-import { BILLING_SOURCES, BILLING_TEMPLATE, boardOf, CATALOGUE, HOME_BOARD, HOME_SOURCES, HOME_TEMPLATE } from "../test-support/boards"
+import { BILLING_SOURCES, BILLING_TEMPLATE, boardOf, CATALOGUE, HOME_BOARD, HOME_SOURCES, HOME_TEMPLATE, MOVES } from "../test-support/boards"
 import { addRegion, GardenBoard, moveRegion, sourcesOf, type Act, type Board, type GridArea, type Parsed, type ProposalView, type Template } from "./index"
 
 afterEach(cleanup)
+
+const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
 
 const regionIds = (): string[] => [...document.querySelectorAll("[data-region]")].map((section) => section.getAttribute("data-region")!)
 const region = (id: string): HTMLElement => document.querySelector(`[data-region="${id}"]`) as HTMLElement
@@ -121,8 +123,8 @@ describe("a garden's board", () => {
           view: {
             from: "",
             tendies: [
-              { id: "lead", name: "lead", role: { label: "Leads", palette: "station-1" }, line: "", age: "1h", state: "idle", machine: null, started: [{ id: "busy", name: "busy", role: { label: "Workers", palette: "station-2" }, line: "", age: "2m", state: "working", machine: null, started: [] }] },
-              { id: "still", name: "still", role: { label: "Workers", palette: "station-2" }, line: "", age: "3h", state: "idle", machine: null, started: [] },
+              { id: "lead", name: "lead", role: { label: "Leads", palette: "station-1" }, line: "", age: "1h", state: "idle", machine: null, moves: MOVES, started: [{ id: "busy", name: "busy", role: { label: "Workers", palette: "station-2" }, line: "", age: "2m", state: "working", machine: null, moves: MOVES, started: [] }] },
+              { id: "still", name: "still", role: { label: "Workers", palette: "station-2" }, line: "", age: "3h", state: "idle", machine: null, moves: MOVES, started: [] },
             ],
           },
         },
@@ -136,6 +138,59 @@ describe("a garden's board", () => {
       ["lead", "0", "resting"],
       ["busy", "1", "working"],
       ["still", "0", "resting"],
+    ])
+  })
+
+  test("a row's ⋯ is a menu that renames, changes role, gives a new parent, starts over and archives, without opening the row", async () => {
+    const { view, acts } = drawn(boardOf(BILLING_TEMPLATE, BILLING_SOURCES, "Billing rewrite"))
+    const row = () => region("tendies").querySelector('[data-tendy="quiet-heron"]') as HTMLElement
+    const opened = async () => {
+      await act(async () => {
+        openMenu(within(row()).getByRole("button", { name: "More" }))
+        await frame()
+      })
+      return view.getByRole("menu", { name: "More" })
+    }
+    const chosen = async (chooser: RegExp, option: string) => {
+      await act(async () => {
+        fireEvent.mouseDown(within(await opened()).getByRole("menuitem", { name: chooser }), { button: 0 })
+        await frame()
+        await frame()
+      })
+      await act(async () => {
+        fireEvent.click(view.getByRole("menuitemradio", { name: option }))
+        await frame()
+      })
+      await act(async () => {
+        openMenu(within(row()).getByRole("button", { name: "More" }))
+        await frame()
+      })
+      expect(view.queryByRole("menu")).toBeNull()
+    }
+    const pressed = async (verb: string) => {
+      await opened()
+      await act(async () => {
+        fireEvent.click(view.getByRole("menuitem", { name: verb }))
+        await frame()
+      })
+    }
+
+    expect(within(await opened()).getAllByRole("menuitem").map((item) => item.querySelector("span")?.textContent)).toEqual(["Rename", "Role", "Grows in", "Start over", "Archive"])
+    await act(async () => {
+      fireEvent.click(view.getByRole("menuitem", { name: "Rename" }))
+      await frame()
+    })
+    await chosen(/^Role/, "planner")
+    await chosen(/^Grows in/, "Home")
+    await pressed("Start over")
+    await pressed("Archive")
+
+    expect(acts).toEqual([
+      { kind: "rename", tendy: "quiet-heron" },
+      { kind: "move", tendy: "quiet-heron", role: "planner" },
+      { kind: "adopt", tendy: "quiet-heron", parent: "home" },
+      { kind: "restart", tendy: "quiet-heron" },
+      { kind: "archive", tendy: "quiet-heron" },
     ])
   })
 

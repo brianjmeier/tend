@@ -10,6 +10,7 @@ import type {
   FloatingTendy,
   GardenCard,
   Layout,
+  Moves,
   Palette,
   ProposalView,
   RunningItem,
@@ -81,6 +82,8 @@ const drawnRegions = (regions: readonly Region[], edit: BoardEdit): readonly Reg
 
 const own = (name: string): string => sourceKey({ name, params: {} })
 
+const HOME_CHOICE: Choice = { value: HOME_GARDEN_ID, label: "Home" }
+
 export const boardsOf = (snapshot: GardenSnapshot, now: number): ((tab: Tab) => Board | null) => {
   const held = new Map(snapshot.stations.flatMap((station) => station.sessions.map((session) => [session.id, { session, station }] as const)))
   const tendies: readonly Tendy[] = snapshot.gardens.flatMap((garden) => {
@@ -95,6 +98,19 @@ export const boardsOf = (snapshot: GardenSnapshot, now: number): ((tab: Tab) => 
   const machineOf = (machine: string): string | null =>
     machine === HOME_MACHINE ? null : snapshot.machinePins.find((pin) => pin.machineId === machine)?.pinned ?? machine
   const homeTendy = snapshot.homeGarden.tendy.kind === "tendy" ? byId.get(snapshot.homeGarden.tendy.id) : undefined
+  const roles = snapshot.stations.filter((station) => station.ownerSessionId === undefined)
+  const offeredBy = (garden: string): readonly string[] => (garden === HOME_GARDEN_ID ? roles.map((station) => station.id) : byId.get(garden)?.garden.roles ?? [])
+
+  const movesOf = (tendy: Tendy): Moves => {
+    const parent = parentOf(tendy.garden)
+    const inside = new Set([tendy.garden.id, ...descendantsOf(tendy.garden.id).map((member) => member.garden.id)])
+    return {
+      role: tendy.station.id,
+      roles: roles.filter((station) => offeredBy(parent).includes(station.id)).map((station) => ({ value: station.id, label: station.title })),
+      parent,
+      parents: [HOME_CHOICE, ...tendies.filter((other) => !inside.has(other.garden.id) && other.garden.roles.includes(tendy.station.id)).map((other) => ({ value: other.garden.id, label: other.garden.name }))],
+    }
+  }
 
   const rowOf = (tendy: Tendy): TendyRowView => ({
     id: tendy.garden.id,
@@ -104,6 +120,7 @@ export const boardsOf = (snapshot: GardenSnapshot, now: number): ((tab: Tab) => 
     age: ageOf(tendy.session.lastActiveAt ?? tendy.session.createdAt, now),
     state: stateOf(tendy.session),
     machine: machineOf(tendy.garden.machine),
+    moves: movesOf(tendy),
     started: childrenOf(tendy.garden.id).map(rowOf),
   })
 

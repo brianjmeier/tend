@@ -1,4 +1,4 @@
-import "../../test-support/test-dom"
+import { openMenu } from "../../test-support/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, within } from "../../test-support/render"
@@ -9,6 +9,8 @@ import type { GardenBoard, Proposal } from "../../../protocol/src/garden-board"
 import { GardenApp, HOME_OPENING } from "./GardenApp"
 
 afterEach(cleanup)
+
+const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
 
 const NOTE_REGION: Region = { id: "note", title: "Note", area: { column: 1, row: 5, columns: 6, rows: 1 }, component: "gardens", source: { name: "garden.gardens", params: {} } }
 
@@ -109,7 +111,7 @@ const opened = (board: GardenBoard, answers: (client: FakeTendClient, call: Call
       answers(held.client!, ["start", tendy.role, tendy.name, tendy.parent])
       return Promise.resolve({ id: "sprout" })
     },
-    adopt: () => Promise.reject(new Error("not in this test")),
+    adopt: (tendy, parent) => record(["adopt", tendy, parent]),
     setHomeTendy: () => Promise.reject(new Error("not in this test")),
     board: {
       read: () => Promise.reject(new Error("not in this test")),
@@ -137,7 +139,13 @@ const opened = (board: GardenBoard, answers: (client: FakeTendClient, call: Call
       },
       configure: () => Promise.resolve(),
     },
-    sessions: { send: async (id: string, body: string, delivery: string) => { sent.push([id, body, delivery]) } } as never,
+    sessions: {
+      send: async (id: string, body: string, delivery: string) => { sent.push([id, body, delivery]) },
+      move: (id: string, role: string) => record(["move", id, role]),
+      restart: (id: string) => record(["restart", id]),
+      archive: (id: string) => record(["archive", id]),
+      rename: (id: string, identity: { readonly displayName: string; readonly expectedIdentityRevision: number }) => record(["rename", id, identity.displayName, String(identity.expectedIdentityRevision)]),
+    } as never,
   })
   held.client = client
   const view = render(<GardenApp client={client} opening={{ tabs: [BILLING_TAB], active: BILLING_TAB }} />)
@@ -240,6 +248,52 @@ describe("the garden app on a live snapshot", () => {
       fireEvent.keyDown(within(dialog).getByRole("textbox", { name: "What it is for" }), { key: "Enter", metaKey: true })
     })
     expect(calls).toEqual([["start", "workers", "Tidy the README", "home"]])
+  })
+
+  test("a row's menu acts on the Tendy through the daemon's own verbs, and Rename asks for the new name first", async () => {
+    const { view, calls } = opened(LOCKED, () => {})
+    fireEvent.click(document.querySelector('[role="tab"]')!)
+    const row = () => region("tendies")!.querySelector('[data-tendy="billing"]') as HTMLElement
+    const pressed = async (verb: string) => {
+      await act(async () => {
+        openMenu(within(row()).getByRole("button", { name: "More" }))
+        await frame()
+      })
+      await act(async () => {
+        fireEvent.click(view.getByRole("menuitem", { name: verb }))
+        await frame()
+      })
+    }
+
+    await pressed("Rename")
+    const dialog = view.getByRole("dialog", { name: "Rename session" })
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "Session name" }), { target: { value: "Billing, take two" } })
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole("button", { name: "Save" }))
+    })
+    await pressed("Start over")
+    await pressed("Archive")
+    await act(async () => {
+      openMenu(within(row()).getByRole("button", { name: "More" }))
+      await frame()
+    })
+    await act(async () => {
+      fireEvent.mouseDown(view.getByRole("menuitem", { name: /^Role/ }), { button: 0 })
+      await frame()
+      await frame()
+    })
+    await act(async () => {
+      fireEvent.click(view.getByRole("menuitemradio", { name: "Workers" }))
+      await frame()
+    })
+
+    expect(calls).toEqual([
+      ["rename", "billing", "Billing, take two", "0"],
+      ["restart", "billing"],
+      ["archive", "billing"],
+      ["move", "billing", "workers"],
+    ])
+    expect(view.queryByRole("dialog")).toBeNull()
   })
 
   test("an answered ask stays until the snapshot drops it, then leaves Needs you and the Tendy leaves the Needs you plate", async () => {

@@ -9,6 +9,8 @@ import type { TendClientPort } from "../../../protocol/src/client"
 import { HOME_GARDEN_ID } from "../../../protocol/src/garden-tree"
 import { openExternalHref } from "../platform/external-links"
 import { SessionSurface } from "../sessions/SessionSurface"
+import { renameAsPerson } from "../client/person-rename"
+import { RenameSessionDialog } from "../shell/RenameSessionDialog"
 import { NewTendyDialog } from "./NewTendyDialog"
 import { useNow } from "../shell/clock"
 
@@ -34,6 +36,10 @@ const pressed = (client: TendClientPort, snapshot: GardenSnapshot, act: Act): Pr
     if (answer === null) return refused("That ask was answered or withdrawn.")
     return client.chat.respond(answer.session, answer.request, { kind: "choice", value: answer.value })
   }
+  if (act.kind === "move") return client.sessions.move(act.tendy, act.role)
+  if (act.kind === "adopt") return client.gardens.adopt(act.tendy, act.parent)
+  if (act.kind === "restart") return client.sessions.restart(act.tendy)
+  if (act.kind === "archive") return client.sessions.archive(act.tendy)
   if (act.kind === "message") {
     const to = talkingTo(snapshot, act.to)
     if (to === null) return refused("Home has no Tendy to talk to.")
@@ -47,6 +53,7 @@ export function GardenApp({ client, opening }: { readonly client: TendClientPort
   const now = useNow()
   const [refusal, setRefusal] = useState<string | null>(null)
   const [starting, setStarting] = useState<string | null>(null)
+  const [renaming, setRenaming] = useState<string | null>(null)
   const shell = useRef<GardenShellHandle | null>(null)
   useEffect(() => {
     void client.start()
@@ -61,10 +68,15 @@ export function GardenApp({ client, opening }: { readonly client: TendClientPort
   }
   const held = new Map(snapshot.stations.flatMap((station) => station.sessions.map((session) => [session.id, { session, station }] as const)))
   const sessions = new Map([...held].map(([id, { session }]) => [id, session] as const))
+  const renamed = renaming === null ? undefined : sessions.get(renaming)
   const act = (next: Act) => {
     setRefusal(null)
     if (next.kind === "new-tendy") {
       setStarting(next.garden)
+      return
+    }
+    if (next.kind === "rename") {
+      setRenaming(next.tendy)
       return
     }
     pressed(client, snapshot, next)?.catch((error: unknown) => setRefusal(error instanceof Error ? error.message : String(error)))
@@ -92,6 +104,9 @@ export function GardenApp({ client, opening }: { readonly client: TendClientPort
           }}
           onCancel={() => setStarting(null)}
         />
+      )}
+      {renamed === undefined ? null : (
+        <RenameSessionDialog name={renamed.displayName} onSave={(name) => renameAsPerson(client.sessions.rename, renamed, name)} onCancel={() => setRenaming(null)} />
       )}
       {refusal === null ? null : (
         <Toast key={refusal} standsMs={TOAST_MS}>

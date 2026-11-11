@@ -1,4 +1,4 @@
-import { sourcesOf, type Board, type SourceCatalogue, type Sources, type Template } from "../src/index"
+import { sourcesOf, type Board, type Moves, type SourceCatalogue, type Sources, type Template } from "../src/index"
 
 export const CATALOGUE: SourceCatalogue = {
   "garden.tendy": { shape: "tendy", params: ["garden"] },
@@ -86,6 +86,19 @@ export const BILLING_TEMPLATE: Template = {
 
 const builder = { label: "builder", palette: "station-2" } as const
 
+export const MOVES: Moves = {
+  role: "builder",
+  roles: [
+    { value: "builder", label: "builder" },
+    { value: "planner", label: "planner" },
+  ],
+  parent: "billing",
+  parents: [
+    { value: "home", label: "Home" },
+    { value: "billing", label: "Billing rewrite" },
+  ],
+}
+
 export const BILLING_SOURCES: Sources = sourcesOf([
   [
     { name: "garden.tendies", params: { garden: "billing" } },
@@ -94,7 +107,7 @@ export const BILLING_SOURCES: Sources = sourcesOf([
       view: {
         from: "tend · live",
         tendies: [
-          { id: "tidal-wren", name: "tidal-wren", role: builder, line: "Cap per endpoint, or per plan?", age: "41m", state: "needs", machine: null, started: [] },
+          { id: "tidal-wren", name: "tidal-wren", role: builder, line: "Cap per endpoint, or per plan?", age: "41m", state: "needs", machine: null, moves: MOVES, started: [] },
           {
             id: "quiet-heron",
             name: "quiet-heron",
@@ -103,7 +116,8 @@ export const BILLING_SOURCES: Sources = sourcesOf([
             age: "2h",
             state: "working",
             machine: null,
-            started: [{ id: "calm-moth", name: "calm-moth", role: { label: "planner", palette: "station-1" }, line: "Listing the rounding cases.", age: "14m", state: "working", machine: null, started: [] }],
+            moves: MOVES,
+            started: [{ id: "calm-moth", name: "calm-moth", role: { label: "planner", palette: "station-1" }, line: "Listing the rounding cases.", age: "14m", state: "working", machine: null, moves: MOVES, started: [] }],
           },
         ],
       },
