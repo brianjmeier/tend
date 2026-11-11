@@ -34,7 +34,7 @@ export type VerdictInput = { check: string; allow: boolean; reason: string };
 
 /** Where reviewers run while the station's own model key is over its budget:
  *  a program and model billed elsewhere, and the name its verdicts carry. */
-export type ReviewerFallback = { program: string; model: AgentModel; label: string };
+export type ReviewerFallback = { program: string; account: string | null; model: AgentModel; label: string };
 
 export type ReviewerOptions = {
 	stationId: string;
@@ -56,6 +56,8 @@ export type ReviewerOptions = {
 	 *  null on one that does not, where a stopped check is denied and a timed
 	 *  out or crashed one fails, as before. */
 	unjudged: ((reason: string) => CallVerdict) | null;
+	/** null: reviewers start on whatever the station's agent policy picks. */
+	route: ReviewerFallback | null;
 	/** null: an over-budget key opens the outage at once. */
 	fallback: ReviewerFallback | null;
 };
@@ -78,6 +80,11 @@ const FAILED_TURN = "its last turn ended in an error";
 const UNSAID = `${FAILED_TURN}, and neither its turn end nor its transcript said why.`;
 const ERROR_TEXT_MAX = 300;
 const STANDING_UNREADABLE = `${CONVERSATION_MOVED}, so Brian's standing words are not here. If a check rests on his words, refuse it with this reason: "${CONVERSATION_MOVED}; make the call again."`;
+
+const routeOf = (route: ReviewerFallback | null) => {
+	if (route === null) return {};
+	return { program: route.program, model: route.model, ...(route.account === null ? {} : { account: route.account }) };
+};
 
 const plainFailure = (why: string): Failure => ({ why, error: cannotRun(why), refusal: null });
 const isOverBudget = (refusal: ProviderRefusal | null): refusal is ProviderRefusal => refusal !== null && refusal.status === 429 && refusal.lasting;
@@ -377,7 +384,7 @@ export const createReviewer = (options: ReviewerOptions) => {
 			const standing = await standingOf(caller);
 			const prompt = briefed(true, standing, undefined, words);
 			const fallback = fallbackForStart();
-			const route = fallback === null ? {} : { program: fallback.program, model: fallback.model };
+			const route = routeOf(fallback ?? options.route);
 			const { id } = await sessions.spawn({ displayName: "Safety reviewer", unlisted: true, refs: [REVIEWER_REF, reviewsRef(caller)], conversation: { keepAlive: false, prompt, ...route } });
 			if (fallback !== null) onFallback.add(id);
 			await ahead(id);

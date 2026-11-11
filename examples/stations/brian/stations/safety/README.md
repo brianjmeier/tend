@@ -104,18 +104,17 @@ policy names it (`permissions.checker: "safety"`) and the doors it judges.
      disabled. With nothing in the ceiling chosen, the reviewer runs on Pi with
      `litellm/openai/us/gpt-5.6-luna`, then
      `litellm/fireworks/global/deepseek-v4-1-flash`.
-   - When the reviewers' LiteLLM key answers 429 budget exceeded, the reviewer
-     that hit it hands its held checks to a fresh reviewer on Claude Code
-     `claude-haiku-5-5`, which that budget does not bill, and new reviewers
-     start there too. Its verdicts say they were reviewed by Haiku, and the
-     board and the daemon log say Safety runs on Haiku. After the probe wait
-     (4 minutes) the next fresh reviewer tries the key again; a verdict from it
-     ends the fallback, and a refusal hands its checks back to Haiku. If a
-     Haiku reviewer fails too, its checks are refused and the outage below
-     opens: Safety never allows a call it could not judge. The namer and
-     Fixers' comment triage ask Haiku through Claude Code the same way when
-     their key is over budget, and report trouble naming both when Haiku
-     fails too.
+   - Reviewers run on pi with `litellm/fireworks/global/deepseek-v4-1-flash`
+     on the `tend-prs` key. When that key answers 429 budget exceeded, the
+     reviewer that hit it hands its held checks to a fresh reviewer on pi with
+     the `tend-backup` key, and new reviewers start there too. Safety never
+     runs on `tend-base`, and never on Claude Code: its verdict tool reaches
+     reviewers through pi. Its verdicts say which key reviewed them, and the
+     board and the daemon log say Safety runs on tend-backup. After the probe
+     wait (4 minutes) the next fresh reviewer tries tend-prs again; a verdict
+     from it ends the fallback, and a refusal hands its checks back to
+     tend-backup. If a tend-backup reviewer fails too, its checks are refused
+     and the outage below opens: Safety never allows a call it could not judge.
    - It reads Pi's `agents/permission-reviewer.md` as its policy, each call
      with who makes it, the station's policy, and the conversation since its
      last check of that session.

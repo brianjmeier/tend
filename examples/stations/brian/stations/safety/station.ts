@@ -61,8 +61,13 @@ export const SAFETY_MODELS = {
 	],
 } as const;
 
-/** Where Safety's reviewers run while their LiteLLM key is over its budget: Claude Code's sign-in, which that budget does not bill. */
-export const SAFETY_REVIEWER_FALLBACK = { program: "claude-code", model: { modelId: "claude-haiku-5-5" }, label: "Haiku" } as const;
+const SAFETY_REVIEWER_MODEL = { provider: "litellm", modelId: "fireworks/global/deepseek-v4-1-flash" } as const;
+
+/** Where Safety's reviewers run: pi on the tend-prs key. */
+export const SAFETY_REVIEWER_ROUTE = { program: "pi", account: "tend-prs", model: SAFETY_REVIEWER_MODEL, label: "DeepSeek Flash on tend-prs" } as const;
+
+/** Where they run while tend-prs is over its budget: pi on the tend-backup key, which that budget does not bill. */
+export const SAFETY_REVIEWER_FALLBACK = { program: "pi", account: "tend-backup", model: SAFETY_REVIEWER_MODEL, label: "DeepSeek Flash on tend-backup" } as const;
 
 /** pi on the ChatGPT subscription: it costs no per-token spend, so Tend lets it past the price ceiling. */
 export const SAFETY_SUBSCRIPTION_DEFAULT = { program: "pi", account: "chatgpt", model: { provider: "openai-codex", modelId: "gpt-6-luna" }, effort: "high" } as const;
@@ -240,6 +245,7 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 		onFresh: (caller) => { cursors.delete(caller); },
 		report: seams.report,
 		unjudged,
+		route: SAFETY_REVIEWER_ROUTE,
 		fallback: SAFETY_REVIEWER_FALLBACK,
 	});
 	const decisions = createDecisions({ path: settings.decisionsPath, files: seams.files, now: () => seams.clock.now(), newId: seams.newId, report: seams.report });
