@@ -1,7 +1,7 @@
 # Gardens
 
-Status: needs-triage. Nothing here is built. Brian has read
-[`comparison.md`](comparison.md) and answered its questions.
+Status: being built on branch `t3/garden-cold-design-mockup`. Brian read
+[`comparison.md`](comparison.md), answered its questions and said go.
 
 ## The one flow
 
@@ -109,6 +109,56 @@ Neither side had an answer for these:
 - `AGENTS.md` says no workflow concept earns a Tend code path. It needs an
   amendment for gardens.
 - What makes Brian flip the switch.
+
+## Rulings on the build, 2026-11-11
+
+- Brian does not use this until it is finished, so nothing has to stay usable
+  halfway. There is no migration: he generates files, pushes branches and
+  starts new agents. Whether it replaces his setup is his call after testing.
+- Remote machines are a priority. It is how he uses Tend every day.
+- The phone comes later. Once the concepts are right, making them responsive
+  is the easy part.
+- Boards are React and HTML: components, edited by the agent, not by hand.
+  Freehand drawing is wanted back later, above all for the iPad, and can be
+  deferred if it complicates the build.
+- Templates must be simple to change. A sidebar on Home is the test case: it
+  may be wanted later, and adding it must be an edit to Home's template, not
+  a change to the app.
+- Inspirations for boards as data: generative UI (the agent writes a
+  description of the interface from a catalogue of components, and the app
+  renders it) and [bb](https://github.com/get-bb/bb), an app that controls and
+  customises itself.
+
+## Goals, and how each is checked
+
+No slice plan. Each goal names the proof that it is met.
+
+1. **A board is data.** A garden's board is a template: a grid of regions,
+   each one a component from a catalogue bound to a source. Proof: a test adds
+   a sidebar region to Home by editing only the template, and the render
+   changes; an unknown component or source is refused with the list of valid
+   ones.
+2. **The garden screens are React.** Home, a garden, and one Tendy's garden
+   render from fixtures in the visual harness on the real kit, with the Tendy
+   sprites. Proof: screenshots at 1440 wide beside `design/gardens.html`, and
+   component tests.
+3. **Gardens are in the daemon.** A tree of gardens with Home at the root;
+   every Tendy lives in a garden, has a role, and can start more Tendies.
+   Proof: daemon tests and one acceptance scenario that plants a garden,
+   starts a Tendy in a role, has it start another, restarts the daemon, and
+   finds all of it.
+4. **Roles come from today's stations.** Each station's tools and rules are
+   offered as a role a garden picks. Proof: a Tendy given the builder role in
+   a garden gets the Workers tools, and one given the reviewer role does not.
+5. **A layout can be proposed and locked.** Tendy or the person proposes a
+   change; a press locks it. Proof: a test where a proposal shows dashed, Keep
+   then Lock writes the template, Discard leaves it as it was.
+6. **Gardens work across machines.** A garden's Tendies can run on a remote
+   machine. Proof: the two-daemon lane shows a remote Tendy on its garden's
+   board.
+7. **The app opens on Home.** Behind one switch, the desktop app shows the
+   garden shell and nothing from the station shell. Proof: a screenshot of the
+   desktop preview build.
 
 ## In this folder
 

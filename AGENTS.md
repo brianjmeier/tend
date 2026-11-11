@@ -12,6 +12,26 @@ ship as droppable source the user owns. Tend carries authored draws without
 interpreting their workflow meaning. Read the documentation relevant to the
 area being changed; there is no mandatory historical plan to read.
 
+## Gardens (being built, not yet the product)
+
+Brian ruled on 2026-11-11 that Tend moves from stations to gardens. The rest of
+this contract describes the station product, which stays as it is until the
+garden shell replaces it. Work under `packages/gardens/` and
+`backlog/gardens/` follows these lines instead:
+
+- A garden is a Tend core container. Home is the root garden and every other
+  garden grows inside one.
+- Every agent is a Tendy. A Tendy has a garden, a role, and can start more
+  Tendies.
+- A board is how a garden is seen, not a separate concept. There is no UI
+  outside a garden's board.
+- A board is data: a template of regions, each a catalogue component bound to
+  a source. Changing a layout never changes Tend code.
+- A station's tools and rules become a role a garden picks. "No workflow
+  concept ever earns a Tend code path" still holds for roles and their rules.
+
+The goals and their proofs are in `backlog/gardens/README.md`.
+
 ## Where the tree stands
 
 The runtime and feature layout is in `docs/architecture.md`. `apps/daemon/src/`
