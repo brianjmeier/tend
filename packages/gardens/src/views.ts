@@ -11,13 +11,16 @@ export type StateView = { readonly state: DotState; readonly word: string }
 
 export type Said = { readonly kind: "list"; readonly items: readonly string[] } | { readonly kind: "line"; readonly text: string }
 
+export type Layout = { readonly kind: "locked" } | { readonly kind: "changes"; readonly count: number }
+
 export type TendyHeaderView = {
+  readonly garden: string
   readonly name: string
   readonly palette: Palette
   readonly role: string | null
   readonly facts: readonly string[]
   readonly said: Said
-  readonly state: StateView | null
+  readonly layout: Layout
   readonly canStart: boolean
 }
 
@@ -58,6 +61,7 @@ export type TendyRowView = {
   readonly line: string
   readonly age: string
   readonly state: TendyState
+  readonly machine: string | null
   readonly started: readonly TendyRowView[]
 }
 
@@ -82,6 +86,8 @@ export type Drawing =
 
 export type DrawingView = { readonly by: string; readonly drawing: Drawing }
 
+export type ConversationView = { readonly tendy: string }
+
 export type ShapeViews = {
   readonly tendy: TendyHeaderView
   readonly gardens: GardensView
@@ -90,6 +96,7 @@ export type ShapeViews = {
   readonly list: ListView
   readonly running: RunningView
   readonly drawing: DrawingView
+  readonly conversation: ConversationView
 }
 
 export type SourceView = { readonly [S in Shape]: { readonly shape: S; readonly view: ShapeViews[S] } }[Shape]
@@ -106,7 +113,15 @@ export type FloatingTendy = {
   readonly tray: "open" | "closed"
 }
 
-export type Board = { readonly template: Template; readonly sources: Sources; readonly tendy: FloatingTendy }
+export type ProposalView = { readonly id: string; readonly region: string; readonly change: "add" | "move" | "remove"; readonly by: string }
+
+export type Board = {
+  readonly garden: string
+  readonly template: Template
+  readonly proposals: readonly ProposalView[]
+  readonly sources: Sources
+  readonly tendy: FloatingTendy
+}
 
 export type Tab =
   | { readonly kind: "home" }
@@ -122,3 +137,6 @@ export type Act =
   | { readonly kind: "new-tendy"; readonly garden: string }
   | { readonly kind: "jump" }
   | { readonly kind: "message"; readonly to: string; readonly text: string }
+  | { readonly kind: "drop"; readonly garden: string; readonly proposal: string }
+  | { readonly kind: "discard"; readonly garden: string }
+  | { readonly kind: "lock"; readonly garden: string }

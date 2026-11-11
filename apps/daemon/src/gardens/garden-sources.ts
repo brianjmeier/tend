@@ -7,4 +7,5 @@ export const CORE_SOURCES: SourceCatalogue = {
   "garden.asks": { shape: "asks", params: [] },
   "garden.running": { shape: "running", params: [] },
   "garden.drawing": { shape: "drawing", params: ["drawing"] },
+  "garden.conversation": { shape: "conversation", params: [] },
 }

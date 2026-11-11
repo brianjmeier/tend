@@ -4,21 +4,29 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, render, within } from "../../renderer/test-support/render"
 
 import { BILLING_SOURCES, BILLING_TEMPLATE, boardOf, HOME_BOARD } from "../test-support/boards"
-import { GardenShell, type Act, type Board, type OpenTab, type Tab } from "./index"
+import { GardenShell, sourcesOf, type Act, type Board, type OpenTab, type Tab } from "./index"
 
 afterEach(cleanup)
 
 const BILLING_BOARD = boardOf(BILLING_TEMPLATE, BILLING_SOURCES, "Billing rewrite")
 
+const TALKING = { name: "garden.conversation", params: {} }
+const TIDAL_WREN_BOARD = boardOf(
+  { id: "tidal-wren", regions: [{ id: "conversation", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "conversation", source: TALKING }] },
+  sourcesOf([[TALKING, { shape: "conversation", view: { tendy: "tidal-wren" } }]]),
+  "tidal-wren",
+)
+
 const boards = (tab: Tab): Board | null => {
   if (tab.kind === "home") return HOME_BOARD
   if (tab.kind === "garden" && tab.id === "billing") return BILLING_BOARD
+  if (tab.kind === "tendy" && tab.id === "tidal-wren") return TIDAL_WREN_BOARD
   return null
 }
 
 const shell = (opening: readonly OpenTab[], active: Tab) => {
   const acts: Act[] = []
-  const view = render(<GardenShell initialTabs={opening} initialActive={active} boardOf={boards} onAct={(act) => acts.push(act)} />)
+  const view = render(<GardenShell initialTabs={opening} initialActive={active} boardOf={boards} onAct={(act) => acts.push(act)} conversation={(tendy) => <p>Talking with {tendy}</p>} />)
   return { view, acts }
 }
 
@@ -60,6 +68,15 @@ describe("the garden shell", () => {
     expect(tabNames()).toEqual(["Home", "Billing rewrite", "calm-moth"])
     expect(selected()).toBe("calm-moth")
     expect(within(view.getByRole("tabpanel")).getByText("calm-moth has no board yet.")).toBeDefined()
+  })
+
+  test("a Tendy's conversation is a region of its board, drawn by the conversation the shell is given", () => {
+    const { view } = shell([{ kind: "garden", id: "billing", name: "Billing rewrite" }], { kind: "garden", id: "billing", name: "Billing rewrite" })
+
+    fireEvent.click(document.querySelector('[data-tendy="tidal-wren"]')!)
+    expect(selected()).toBe("tidal-wren")
+    expect(within(document.querySelector('[data-region="conversation"]') as HTMLElement).getByText("Talking with tidal-wren")).toBeDefined()
+    expect(view.queryByText("Talking with billing")).toBeNull()
   })
 
   test("closing the open tab goes back to Home", () => {

@@ -10,8 +10,10 @@ import type {
   Act,
   Ask,
   AsksView,
+  ConversationView,
   DrawingView,
   GardensView,
+  Layout,
   ListView,
   RunningView,
   ShapeViews,
@@ -69,6 +71,24 @@ export function RegionHeading({ title, count, from }: { readonly title: string |
   )
 }
 
+const LOCKED: StateView = { state: "resting", word: "layout locked" }
+
+function LayoutState({ garden, layout }: { readonly garden: string; readonly layout: Layout }) {
+  const act = useAct()
+  if (layout.kind === "locked") return <Said state={LOCKED} />
+  return (
+    <span className="flex items-center gap-2" data-layout="changes">
+      <Said state={{ state: "needs", word: `${layout.count} ${layout.count === 1 ? "change" : "changes"}` }} />
+      <Press kind="ghost" icon="refresh" onClick={() => act({ kind: "discard", garden })}>
+        Discard
+      </Press>
+      <Press kind="primary" icon="check" onClick={() => act({ kind: "lock", garden })}>
+        Lock layout
+      </Press>
+    </span>
+  )
+}
+
 function TendyHeader({ view }: { readonly view: TendyHeaderView }) {
   const act = useAct()
   return (
@@ -94,9 +114,9 @@ function TendyHeader({ view }: { readonly view: TendyHeaderView }) {
       ) : (
         <p className="m-0 min-w-[240px] flex-1 text-ui">{view.said.text}</p>
       )}
-      {view.state === null ? null : <Said state={view.state} />}
+      <LayoutState garden={view.garden} layout={view.layout} />
       {view.canStart ? (
-        <Press kind="primary" icon="plus" onClick={() => act({ kind: "new-tendy", garden: view.name })}>
+        <Press kind="primary" icon="plus" onClick={() => act({ kind: "new-tendy", garden: view.garden })}>
           New Tendy
         </Press>
       ) : null}
@@ -208,6 +228,11 @@ function TendyRow({ row, depth }: { readonly row: TendyRowView; readonly depth: 
           <ScarfChip scarf={row.role} />
         </span>
         <span className="col-start-3 row-span-2 row-start-1 flex items-center gap-[10px]" onClick={(event) => event.stopPropagation()}>
+          {row.machine === null ? null : (
+            <span className="text-meta text-muted" data-machine={row.machine}>
+              on {row.machine}
+            </span>
+          )}
           <span className={FACT}>{row.age}</span>
           {row.state === "needs" ? (
             <Press icon="send" onClick={() => act({ kind: "answer-tendy", tendy: row.id })}>
@@ -340,6 +365,17 @@ function Drawn({ title, view }: { readonly title: string | null; readonly view: 
   )
 }
 
+export const Conversing = createContext<(tendy: string) => ReactNode>(() => null)
+
+function Conversation({ view }: { readonly view: ConversationView }) {
+  const conversation = useContext(Conversing)
+  return (
+    <div className="flex h-[min(640px,75vh)] min-h-0 flex-col" data-conversation={view.tendy}>
+      {conversation(view.tendy)}
+    </div>
+  )
+}
+
 type Renders = {
   readonly [C in ComponentName]: (props: { readonly title: string | null; readonly view: ShapeViews[(typeof COMPONENTS)[C]] }) => ReactNode
 }
@@ -353,4 +389,5 @@ export const RENDERS: Renders = {
   "bound-list": BoundList,
   "always-running": AlwaysRunning,
   drawn: Drawn,
+  conversation: ({ view }) => <Conversation view={view} />,
 }

@@ -1,0 +1,82 @@
+import { useEffect, useState, useSyncExternalStore } from "react"
+
+import "../../../kit/src/design-system.css"
+import { TendViewProvider } from "../../../kit/src/index"
+import { Toast, TOAST_MS } from "../../../kit/src/overlays"
+import { EmptyState } from "../../../kit/src/rows"
+import { answerOf, boardsOf, GardenShell, gardenSnapshotOf, type Act, type GardenSnapshot, type OpenTab, type Tab } from "../../../gardens/src/index"
+import type { TendClientPort } from "../../../protocol/src/client"
+import { HOME_GARDEN_ID } from "../../../protocol/src/garden-tree"
+import { openExternalHref } from "../platform/external-links"
+import { SessionSurface } from "../sessions/SessionSurface"
+import { useNow } from "../shell/clock"
+
+export type Opening = { readonly tabs: readonly OpenTab[]; readonly active: Tab }
+
+export const HOME_OPENING: Opening = { tabs: [], active: { kind: "home" } }
+
+const talkingTo = (snapshot: GardenSnapshot, garden: string): string | null => {
+  if (garden !== HOME_GARDEN_ID) return garden
+  return snapshot.homeGarden.tendy.kind === "tendy" ? snapshot.homeGarden.tendy.id : null
+}
+
+const refused = (words: string): Promise<void> => Promise.reject(new Error(words))
+
+const pressed = (client: TendClientPort, snapshot: GardenSnapshot, act: Act): Promise<void> | null => {
+  if (act.kind === "drop") return client.gardens.board.drop(act.garden, act.proposal)
+  if (act.kind === "discard") return client.gardens.board.discard(act.garden)
+  if (act.kind === "lock") return client.gardens.board.lock(act.garden)
+  if (act.kind === "answer") {
+    const answer = answerOf(snapshot, act.ask, act.option)
+    if (answer === null) return refused("That ask was answered or withdrawn.")
+    return client.chat.respond(answer.session, answer.request, { kind: "choice", value: answer.value })
+  }
+  if (act.kind === "message") {
+    const to = talkingTo(snapshot, act.to)
+    if (to === null) return refused("Home has no Tendy to talk to.")
+    return client.sessions.send(to, act.text, "queue")
+  }
+  return null
+}
+
+export function GardenApp({ client, opening }: { readonly client: TendClientPort; readonly opening: Opening }) {
+  const state = useSyncExternalStore(client.subscribe, client.getState, client.getState)
+  const now = useNow()
+  const [refusal, setRefusal] = useState<string | null>(null)
+  useEffect(() => {
+    void client.start()
+  }, [client])
+  const snapshot = state.snapshot === undefined ? null : gardenSnapshotOf(state.snapshot)
+  if (snapshot === null) {
+    return (
+      <div className="flex h-dvh items-center justify-center bg-paper text-ink" data-app="">
+        <EmptyState icon="leaf">Connecting to Tend.</EmptyState>
+      </div>
+    )
+  }
+  const held = new Map(snapshot.stations.flatMap((station) => station.sessions.map((session) => [session.id, { session, station }] as const)))
+  const sessions = new Map([...held].map(([id, { session }]) => [id, session] as const))
+  const act = (next: Act) => {
+    setRefusal(null)
+    pressed(client, snapshot, next)?.catch((error: unknown) => setRefusal(error instanceof Error ? error.message : String(error)))
+  }
+  const conversation = (tendy: string) => {
+    const found = held.get(tendy)
+    if (found === undefined) return null
+    return (
+      <TendViewProvider runtime={{ station: found.station, titleId: `conversation-${tendy}`, openExternal: openExternalHref, now }}>
+        <SessionSurface client={client} session={found.session} station={found.station} sessions={sessions} />
+      </TendViewProvider>
+    )
+  }
+  return (
+    <div className="flex h-dvh flex-col" data-app="">
+      <GardenShell initialTabs={opening.tabs} initialActive={opening.active} boardOf={boardsOf(snapshot, now)} onAct={act} conversation={conversation} />
+      {refusal === null ? null : (
+        <Toast key={refusal} standsMs={TOAST_MS}>
+          {refusal}
+        </Toast>
+      )}
+    </div>
+  )
+}

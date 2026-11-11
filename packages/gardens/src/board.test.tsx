@@ -4,7 +4,7 @@ import { afterEach, describe, expect, spyOn, test } from "bun:test"
 import { cleanup, fireEvent, render, within } from "../../renderer/test-support/render"
 
 import { BILLING_SOURCES, BILLING_TEMPLATE, boardOf, CATALOGUE, HOME_BOARD, HOME_SOURCES, HOME_TEMPLATE } from "../test-support/boards"
-import { addRegion, GardenBoard, moveRegion, sourcesOf, type Act, type Board, type GridArea, type Parsed, type Template } from "./index"
+import { addRegion, GardenBoard, moveRegion, sourcesOf, type Act, type Board, type GridArea, type Parsed, type ProposalView, type Template } from "./index"
 
 afterEach(cleanup)
 
@@ -150,10 +150,60 @@ describe("a garden's board", () => {
     const box = view.getByRole("textbox", { name: "Message Home" })
     fireEvent.input(box, { target: { value: "Ship it." } })
     fireEvent.click(view.getByRole("button", { name: "Send" }))
-    expect(acts).toEqual([{ kind: "message", to: "Home", text: "Ship it." }])
+    expect(acts).toEqual([{ kind: "message", to: "home", text: "Ship it." }])
     expect((box as HTMLInputElement).value).toBe("")
 
     fireEvent.click(talk)
     expect(document.querySelector("[data-chat-tray]")).toBeNull()
+  })
+
+  test("a proposed region draws dashed with who proposed it, and Keep and Drop each carry a glyph: Keep settles it in place, Drop asks the daemon to drop it", () => {
+    const proposals: readonly ProposalView[] = [{ id: "proposal-1", region: "running", change: "add", by: "tidal-wren" }]
+    const { view, acts } = drawn({ ...HOME_BOARD, proposals })
+    const proposed = region("running")
+
+    expect(proposed.className).toContain("border-dashed")
+    expect(region("asks").className).not.toContain("border-dashed")
+    expect(proposed.textContent).toContain("Proposed by tidal-wren · adds this")
+    const keep = within(proposed).getByRole("button", { name: "Keep" })
+    const drop = within(proposed).getByRole("button", { name: "Drop" })
+    expect([keep, drop].every((press) => press.querySelector("svg") !== null)).toBe(true)
+
+    fireEvent.click(keep)
+    expect(region("running").className).not.toContain("border-dashed")
+    expect(within(region("running")).queryByRole("button", { name: "Keep" })).toBeNull()
+    expect(region("running").textContent).toContain("Kept · Proposed by tidal-wren")
+    expect(acts).toEqual([])
+
+    fireEvent.click(within(region("running")).getByRole("button", { name: "Drop" }))
+    expect(acts).toEqual([{ kind: "drop", garden: "home", proposal: "proposal-1" }])
+    expect(view.getByRole("heading", { name: "Home" })).toBeDefined()
+  })
+
+  test("the header's state slot reads layout locked, or counts the changes beside Discard and Lock layout, each with a glyph", () => {
+    const changed = sourcesOf([
+      [
+        { name: "garden.tendy", params: { garden: "home" } },
+        { shape: "tendy", view: { garden: "home", name: "Home", palette: "home", role: null, facts: [], said: { kind: "line", text: "" }, layout: { kind: "changes", count: 2 }, canStart: false } },
+      ],
+    ])
+    const locked = drawn(HOME_BOARD)
+    expect(within(region("tendy")).getByText("layout locked")).toBeDefined()
+    expect(within(region("tendy")).queryByRole("button", { name: "Lock layout" })).toBeNull()
+    locked.view.unmount()
+
+    const { acts } = drawn(boardOf(HOME_TEMPLATE, { ...HOME_SOURCES, ...changed }, "Home"))
+    const header = region("tendy")
+    expect(within(header).getByText("2 changes")).toBeDefined()
+    const discard = within(header).getByRole("button", { name: "Discard" })
+    const lock = within(header).getByRole("button", { name: "Lock layout" })
+    expect([discard, lock].every((press) => press.querySelector("svg") !== null)).toBe(true)
+
+    fireEvent.click(lock)
+    fireEvent.click(discard)
+    expect(acts).toEqual([
+      { kind: "lock", garden: "home" },
+      { kind: "discard", garden: "home" },
+    ])
   })
 })

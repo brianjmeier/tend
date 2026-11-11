@@ -1,0 +1,240 @@
+import "../../renderer/test-support/test-dom"
+
+import { afterEach, describe, expect, test } from "bun:test"
+import { cleanup, render, within } from "../../renderer/test-support/render"
+
+import type { WireSession, WireSnapshot, WireStation } from "../../protocol/src/board-snapshot"
+import type { TendBoardSnapshot } from "../../protocol/src/client"
+import type { GardenBoard as WireBoard } from "../../protocol/src/garden-board"
+import type { WireGarden } from "../../protocol/src/garden-tree"
+import { createSnapshotMerger, type SnapshotSource } from "../../protocol/src/snapshot-merge"
+import { answerOf, boardsOf, gardenSnapshotOf, GardenBoard, sourceKey, STARTER_BOARDS, type Board, type Shape, type ShapeViews, type Tab } from "./index"
+
+afterEach(cleanup)
+
+const NOW = Date.parse("2026-11-11T12:00:00.000Z")
+const minutesAgo = (minutes: number): string => new Date(NOW - minutes * 60_000).toISOString()
+
+const board = (template: keyof typeof STARTER_BOARDS): WireBoard => ({ template: STARTER_BOARDS[template], proposals: [] })
+
+const session = (id: string, name: string, more: Partial<WireSession>): WireSession => ({
+  id,
+  callsign: `called-${id}`,
+  identityRevision: 0,
+  displayName: name,
+  alive: true,
+  machine: "local",
+  terminal: "fake",
+  mail: { revision: 0, count: 0 },
+  card: { station: null, agent: null },
+  lastActiveAt: minutesAgo(5),
+  ...more,
+})
+
+const station = (id: string, title: string, sessions: readonly WireSession[], frame: WireStation["frame"]): WireStation => ({
+  id,
+  title,
+  updatedRevision: 0,
+  draw: null,
+  view: null,
+  sessions: [...sessions],
+  frame,
+})
+
+const garden = (id: string, name: string, parent: WireGarden["parent"], more: Partial<WireGarden>): WireGarden => ({
+  id,
+  name,
+  parent,
+  machine: "local",
+  board: board("garden"),
+  roles: ["workers"],
+  ...more,
+})
+
+const working = { program: "pi", status: "running" as const, revision: 1, epoch: 1, pendingRequests: 0, asks: { waiting: 0, open: 0 }, statusLine: "Reading the second commit." }
+const asking = {
+  program: "pi",
+  status: "waiting" as const,
+  revision: 1,
+  epoch: 1,
+  pendingRequests: 1,
+  asks: { waiting: 1, open: 1 },
+  question: "Make the cap a setting per endpoint, or per plan?",
+  ask: { requestId: "request-7", kind: "select" as const, options: [{ value: "endpoint", label: "Per endpoint" }, { value: "plan", label: "Per plan" }] },
+}
+
+const SNAPSHOT: TendBoardSnapshot = {
+  revision: 3,
+  homeGarden: { board: board("home"), tendy: { kind: "none" } },
+  gardens: [
+    garden("billing", "Billing rewrite", { kind: "home" }, {}),
+    garden("tidal-wren", "tidal-wren", { kind: "garden", id: "billing" }, { roles: [] }),
+    garden("quiet-heron", "quiet-heron", { kind: "garden", id: "billing" }, {}),
+    garden("calm-moth", "calm-moth", { kind: "garden", id: "quiet-heron" }, { roles: [] }),
+  ],
+  stations: [
+    station("leads", "Leads", [session("billing", "Billing rewrite", { subtitle: "acme/billing" })], null),
+    station(
+      "workers",
+      "Workers",
+      [
+        session("tidal-wren", "tidal-wren", { parentId: "billing", conversation: asking }),
+        session("quiet-heron", "quiet-heron", { parentId: "billing", conversation: working }),
+        session("calm-moth", "calm-moth", { parentId: "quiet-heron", lastActiveAt: minutesAgo(14) }),
+      ],
+      null,
+    ),
+    station("pantry", "Pantry", [], { kind: "loop-failing", detail: "disk 94%, new leases paused" }),
+  ],
+  machinePins: [],
+}
+
+const boardsOfSnapshot = (snapshot: TendBoardSnapshot): ((tab: Tab) => Board | null) => {
+  const garden = gardenSnapshotOf(snapshot)
+  if (garden === null) throw new Error("The snapshot carries no gardens.")
+  return boardsOf(garden, NOW)
+}
+
+const viewOf = <S extends Shape>(board: Board, name: string, shape: S): ShapeViews[S] => {
+  const found = board.sources[sourceKey({ name, params: {} })]
+  if (found === undefined || found.shape !== shape) throw new Error(`${name} sent no ${shape}.`)
+  return found.view as ShapeViews[S]
+}
+
+const HOME: Tab = { kind: "home" }
+const opened = (id: string): Tab => ({ kind: "tendy", id, name: id })
+const region = (id: string): HTMLElement => document.querySelector(`[data-region="${id}"]`) as HTMLElement
+
+describe("the boards drawn from a snapshot", () => {
+  test("Home draws its own board with every core source bound: its Tendy, its gardens, the asks under it and what always runs", () => {
+    const home = boardsOfSnapshot(SNAPSHOT)(HOME)!
+
+    expect(home.garden).toBe("home")
+    expect(home.template).toEqual(STARTER_BOARDS.home)
+    expect(viewOf(home, "garden.tendy", "tendy")).toMatchObject({ garden: "home", name: "Home", role: null, layout: { kind: "locked" } })
+    expect(viewOf(home, "garden.gardens", "gardens").gardens.map((card) => [card.id, card.name, card.state])).toEqual([
+      ["billing", "Billing rewrite", { state: "needs", word: "1 needs you" }],
+    ])
+    expect(viewOf(home, "garden.asks", "asks").asks).toEqual([
+      {
+        id: "tidal-wren",
+        who: { id: "tidal-wren", name: "tidal-wren", role: expect.objectContaining({ label: "Workers" }), garden: "Billing rewrite" },
+        at: "5m",
+        question: "Make the cap a setting per endpoint, or per plan?",
+        options: [
+          { key: "A", label: "Per endpoint" },
+          { key: "B", label: "Per plan" },
+        ],
+      },
+    ])
+    expect(viewOf(home, "garden.running", "running").items).toEqual([
+      { name: "Leads", line: "1 Tendy", tone: "plain" },
+      { name: "Workers", line: "3 Tendies", tone: "plain" },
+      { name: "Pantry", line: "disk 94%, new leases paused", tone: "warn" },
+    ])
+    expect(viewOf(home, "garden.tendies", "tendies").tendies.map((row) => row.id)).toEqual(["billing"])
+  })
+
+  test("a Tendy's garden draws its own board: its Tendies in the order they grow, each started one under the Tendy that started it, and its conversation", () => {
+    const billing = boardsOfSnapshot(SNAPSHOT)(opened("billing"))!
+    const rows = viewOf(billing, "garden.tendies", "tendies").tendies
+
+    expect(billing.garden).toBe("billing")
+    expect(billing.template).toEqual(STARTER_BOARDS.garden)
+    expect(rows.map((row) => [row.id, row.state, row.line, row.age, row.started.map((child) => child.id)])).toEqual([
+      ["tidal-wren", "needs", "Make the cap a setting per endpoint, or per plan?", "5m", []],
+      ["quiet-heron", "working", "Reading the second commit.", "5m", ["calm-moth"]],
+    ])
+    expect(rows[1]!.started[0]).toMatchObject({ id: "calm-moth", state: "idle", age: "14m", machine: null })
+    expect(viewOf(billing, "garden.tendy", "tendy")).toMatchObject({ garden: "billing", name: "Billing rewrite", role: "Leads", facts: ["idle", "in Home", "3 Tendies"], canStart: true })
+    expect(viewOf(billing, "garden.conversation", "conversation")).toEqual({ tendy: "billing" })
+    expect(viewOf(boardsOfSnapshot(SNAPSHOT)(opened("tidal-wren"))!, "garden.tendy", "tendy")).toMatchObject({ role: "Workers", facts: ["needs you", "in Billing rewrite"], canStart: false })
+  })
+
+  test("a Tendy no snapshot shows has no board, and an old daemon's snapshot without gardens draws none", () => {
+    expect(boardsOfSnapshot(SNAPSHOT)(opened("gone"))).toBeNull()
+    expect(gardenSnapshotOf({ revision: 1, stations: [] })).toBeNull()
+  })
+
+  test("an answer names the ask's request and the exact value of the option pressed", () => {
+    const snapshot = gardenSnapshotOf(SNAPSHOT)!
+
+    expect(answerOf(snapshot, "tidal-wren", "B")).toEqual({ session: "tidal-wren", request: "request-7", value: "plan" })
+    expect(answerOf(snapshot, "tidal-wren", "C")).toBeNull()
+    expect(answerOf(snapshot, "quiet-heron", "A")).toBeNull()
+  })
+
+  test("a proposal draws in place: an added region joins the board, a moved one stands where it would go, a removed one stays until the lock, and the header counts the changes", () => {
+    const proposed: WireBoard = {
+      template: STARTER_BOARDS.garden,
+      proposals: [
+        { id: "p-1", edit: { kind: "move", region: "asks", area: { column: 1, row: 5, columns: 4, rows: 1 } }, by: { kind: "tendy", sessionId: "tidal-wren" }, at: minutesAgo(2) },
+        { id: "p-2", edit: { kind: "remove", region: "gardens" }, by: { kind: "person" }, at: minutesAgo(1) },
+        {
+          id: "p-3",
+          edit: { kind: "add", region: { id: "note", title: "Note", area: { column: 5, row: 5, columns: 4, rows: 1 }, component: "drawn", source: { name: "garden.drawing", params: { drawing: "note" } } } },
+          by: { kind: "role", role: "workers" },
+          at: minutesAgo(1),
+        },
+      ],
+    }
+    const billing = boardsOfSnapshot({ ...SNAPSHOT, gardens: SNAPSHOT.gardens!.map((each) => (each.id === "billing" ? { ...each, board: proposed } : each)) })(opened("billing"))!
+
+    expect(billing.template.regions.map((each) => [each.id, each.area.row])).toEqual([
+      ["tendy", 1],
+      ["tendies", 1],
+      ["asks", 5],
+      ["gardens", 3],
+      ["conversation", 4],
+      ["note", 5],
+    ])
+    expect(billing.proposals).toEqual([
+      { id: "p-1", region: "asks", change: "move", by: "tidal-wren" },
+      { id: "p-2", region: "gardens", change: "remove", by: "you" },
+      { id: "p-3", region: "note", change: "add", by: "Workers" },
+    ])
+    expect(viewOf(billing, "garden.tendy", "tendy").layout).toEqual({ kind: "changes", count: 3 })
+  })
+})
+
+const mutableSource = (snapshot: WireSnapshot): SnapshotSource => ({ current: () => snapshot, subscribe: () => () => {} })
+
+const REMOTE = { machineId: "brian@dev.internal", label: "dev-brian" } as const
+
+const mergedWithRemoteTendy = (): TendBoardSnapshot => {
+  const merger = createSnapshotMerger({
+    local: mutableSource({
+      revision: 1,
+      homeGarden: { board: board("home"), tendy: { kind: "none" } },
+      gardens: [garden("lead", "Lead", { kind: "home" }, {})],
+      stations: [station("leads", "Leads", [session("lead", "Lead", {})], null)],
+    }),
+  })
+  const machine = merger.machine(REMOTE.machineId, REMOTE.label)
+  machine.registerStation("nursery", "Nursery")
+  machine.beginStream("peer", "stream").publish({
+    revision: 4,
+    homeGarden: { board: board("home"), tendy: { kind: "none" } },
+    gardens: [garden("far", "Far", { kind: "home" }, { machine: REMOTE.machineId })],
+    stations: [station("nursery", "Nursery", [session("far", "Far", { machine: REMOTE.machineId, parentId: "lead", conversation: working })], null)],
+  })
+  return merger.current() as TendBoardSnapshot
+}
+
+describe("a Tendy on another machine", () => {
+  test("the merged snapshot lists it on its parent's board under its parent, marked with its machine in plain words", () => {
+    const merged = mergedWithRemoteTendy()
+    const lead = boardsOfSnapshot(merged)(opened("lead"))!
+
+    expect(viewOf(lead, "garden.tendies", "tendies").tendies).toEqual([expect.objectContaining({ id: "far", name: "Far", machine: "dev-brian", state: "working" })])
+    render(<GardenBoard board={lead} onAct={() => {}} />)
+    const far = region("tendies").querySelector('[data-tendy="far"]') as HTMLElement
+    expect(within(far).getByText("on dev-brian")).toBeDefined()
+    expect(within(far).getByText("Nursery")).toBeDefined()
+
+    const home = boardsOfSnapshot(merged)(HOME)!
+    expect(viewOf(home, "garden.tendies", "tendies").tendies.map((row) => [row.id, row.machine, row.started.map((child) => [child.id, child.machine])])).toEqual([
+      ["lead", null, [["far", "dev-brian"]]],
+    ])
+  })
+})

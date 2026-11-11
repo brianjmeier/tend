@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useState, type ReactNode } from "react"
 
 import { cx } from "../../kit/src/cx"
 import { Icon, type IconName } from "../../kit/src/icons"
@@ -6,6 +6,7 @@ import { PaneTab, type TabKind } from "../../kit/src/panes"
 import { FOCUS_RING, IconButton, Kbd } from "../../kit/src/primitives"
 import { EmptyState } from "../../kit/src/rows"
 import { GardenBoard } from "./board"
+import { Conversing } from "./regions"
 import type { Act, Board, Tab } from "./views"
 
 export type OpenTab = Exclude<Tab, { readonly kind: "home" }>
@@ -24,11 +25,13 @@ export function GardenShell({
   initialActive,
   boardOf,
   onAct,
+  conversation,
 }: {
   readonly initialTabs: readonly OpenTab[]
   readonly initialActive: Tab
   readonly boardOf: (tab: Tab) => Board | null
   readonly onAct: (act: Act) => void
+  readonly conversation: (tendy: string) => ReactNode
 }) {
   const [tabs, setTabs] = useState<readonly OpenTab[]>(initialTabs)
   const [current, setCurrent] = useState(keyOf(initialActive))
@@ -83,7 +86,9 @@ export function GardenShell({
         </div>
       ) : (
         <div role="tabpanel" aria-label={labelOf(shown)} className="flex min-h-0 flex-1 flex-col">
-          <GardenBoard key={keyOf(shown)} board={board} onAct={act} />
+          <Conversing.Provider value={conversation}>
+            <GardenBoard key={keyOf(shown)} board={board} onAct={act} />
+          </Conversing.Provider>
         </div>
       )}
     </div>

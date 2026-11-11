@@ -26,12 +26,13 @@ export const HOME_SOURCES: Sources = sourcesOf([
     {
       shape: "tendy",
       view: {
+        garden: "home",
         name: "Home",
         palette: "home",
         role: null,
         facts: ["2 gardens"],
         said: { kind: "list", items: ["Answer the pairing question."] },
-        state: null,
+        layout: { kind: "locked" },
         canStart: false,
       },
     },
@@ -93,7 +94,7 @@ export const BILLING_SOURCES: Sources = sourcesOf([
       view: {
         from: "tend · live",
         tendies: [
-          { id: "tidal-wren", name: "tidal-wren", role: builder, line: "Cap per endpoint, or per plan?", age: "41m", state: "needs", started: [] },
+          { id: "tidal-wren", name: "tidal-wren", role: builder, line: "Cap per endpoint, or per plan?", age: "41m", state: "needs", machine: null, started: [] },
           {
             id: "quiet-heron",
             name: "quiet-heron",
@@ -101,7 +102,8 @@ export const BILLING_SOURCES: Sources = sourcesOf([
             line: "Waiting on one Tendy it started.",
             age: "2h",
             state: "working",
-            started: [{ id: "calm-moth", name: "calm-moth", role: { label: "planner", palette: "station-1" }, line: "Listing the rounding cases.", age: "14m", state: "working", started: [] }],
+            machine: null,
+            started: [{ id: "calm-moth", name: "calm-moth", role: { label: "planner", palette: "station-1" }, line: "Listing the rounding cases.", age: "14m", state: "working", machine: null, started: [] }],
           },
         ],
       },
@@ -110,7 +112,9 @@ export const BILLING_SOURCES: Sources = sourcesOf([
 ])
 
 export const boardOf = (template: Template, sources: Sources, name: string): Board => ({
+  garden: template.id,
   template,
+  proposals: [],
   sources,
   tendy: { name, palette: "home", bubble: "Three things need you.", chat: [{ from: "tendy", text: "Morning." }], tray: "closed" },
 })

@@ -178,7 +178,7 @@ describe("Home's Tendy", () => {
 })
 
 describe("a garden's board", () => {
-  const widget: Region = { id: "widget", title: "Widget", area: { column: 1, row: 4, columns: 6, rows: 1 }, component: "tendies", source: { name: "garden.tendies", params: {} } }
+  const widget: Region = { id: "widget", title: "Widget", area: { column: 1, row: 5, columns: 6, rows: 1 }, component: "tendies", source: { name: "garden.tendies", params: {} } }
   const add = (region: Region) => ({ kind: "add", region })
   const tendy = (sessionId: string) => ({ kind: "tendy", sessionId })
   const AT = new Date(CREATED).toISOString()
@@ -251,12 +251,12 @@ describe("a garden's board", () => {
   test("locking applies the proposals in order, writes the template and clears them", async () => {
     const { world, id } = await plantedWorld()
     await world.gardens.boards.propose({ garden: id, edit: add(widget) }, PERSON)
-    await world.gardens.boards.propose({ garden: id, edit: { kind: "move", region: "widget", area: { column: 7, row: 4, columns: 6, rows: 1 } } }, agent("lead"))
+    await world.gardens.boards.propose({ garden: id, edit: { kind: "move", region: "widget", area: { column: 7, row: 5, columns: 6, rows: 1 } } }, agent("lead"))
     await world.gardens.boards.propose({ garden: id, edit: { kind: "remove", region: "gardens" } }, PERSON)
     await world.gardens.boards.lock({ garden: id }, PERSON)
     const board = world.gardens.boards.read({ garden: id })
     expect(board.proposals).toEqual([])
-    expect(board.template.regions.map((region) => [region.id, region.area.column])).toEqual([["tendy", 1], ["tendies", 5], ["asks", 1], ["widget", 7]])
+    expect(board.template.regions.map((region) => [region.id, region.area.column])).toEqual([["tendy", 1], ["tendies", 5], ["asks", 1], ["conversation", 1], ["widget", 7]])
   })
 
   test("only the person locks or discards: locking is a press", async () => {
@@ -271,7 +271,7 @@ describe("a garden's board", () => {
   test("a proposal that would not apply is refused, naming the regions: one that is gone, one it would overlap", async () => {
     const { world, id } = await plantedWorld()
     await expect(world.gardens.boards.propose({ garden: id, edit: { kind: "remove", region: "sidebar" } }, PERSON))
-      .rejects.toThrow('The proposal does not apply: There is no region "sidebar". The regions are: tendy, tendies, asks, gardens.')
+      .rejects.toThrow('The proposal does not apply: There is no region "sidebar". The regions are: tendy, tendies, asks, gardens, conversation.')
     await expect(world.gardens.boards.propose({ garden: id, edit: add({ ...widget, area: { column: 1, row: 1, columns: 2, rows: 1 } }) }, PERSON))
       .rejects.toThrow('The proposal does not apply: Regions "tendy" and "widget" overlap.')
     await world.gardens.boards.propose({ garden: id, edit: { kind: "remove", region: "gardens" } }, PERSON)
@@ -283,19 +283,19 @@ describe("a garden's board", () => {
   test("a proposal left stale by a dropped one is reported at lock, by name, and nothing is written", async () => {
     const { world, id } = await plantedWorld()
     const added = await world.gardens.boards.propose({ garden: id, edit: add(widget) }, PERSON)
-    const moved = await world.gardens.boards.propose({ garden: id, edit: { kind: "move", region: "widget", area: { column: 7, row: 4, columns: 6, rows: 1 } } }, PERSON)
+    const moved = await world.gardens.boards.propose({ garden: id, edit: { kind: "move", region: "widget", area: { column: 7, row: 5, columns: 6, rows: 1 } } }, PERSON)
     await world.gardens.boards.drop({ garden: id, proposal: added.id }, PERSON)
     await expect(world.gardens.boards.lock({ garden: id }, PERSON))
-      .rejects.toThrow(`The proposal "${moved.id}" no longer applies: There is no region "widget". The regions are: tendy, tendies, asks, gardens. Drop it, then lock.`)
+      .rejects.toThrow(`The proposal "${moved.id}" no longer applies: There is no region "widget". The regions are: tendy, tendies, asks, gardens, conversation. Drop it, then lock.`)
     expect(world.gardens.boards.read({ garden: id })).toEqual({ template: STARTER_BOARDS.garden!, proposals: [expect.objectContaining({ id: moved.id })] } as never)
   })
 
   test("an unknown component or source is refused with the list of valid ones, stations' sources among them", async () => {
     const { world, id } = await plantedWorld()
     await expect(world.gardens.boards.propose({ garden: id, edit: add({ ...widget, component: "sidebar" } as unknown as Region) }, PERSON))
-      .rejects.toThrow('"sidebar" is not a component. The components are: always-running, bound-list, drawn, gardens, needs-you, tendies, tendies-started, tendy-header.')
+      .rejects.toThrow('"sidebar" is not a component. The components are: always-running, bound-list, conversation, drawn, gardens, needs-you, tendies, tendies-started, tendy-header.')
     await expect(world.gardens.boards.propose({ garden: id, edit: add({ ...widget, component: "bound-list", source: { name: "github.pulls", params: {} } }) }, PERSON))
-      .rejects.toThrow('"github.pulls" is not a source. The sources are: garden.asks, garden.drawing, garden.gardens, garden.running, garden.tendies, garden.tendy, pulls.open.')
+      .rejects.toThrow('"github.pulls" is not a source. The sources are: garden.asks, garden.conversation, garden.drawing, garden.gardens, garden.running, garden.tendies, garden.tendy, pulls.open.')
     await world.gardens.boards.propose({ garden: id, edit: add({ ...widget, component: "bound-list", source: { name: "pulls.open", params: { repo: "acme/billing" } } }) }, PERSON)
   })
 

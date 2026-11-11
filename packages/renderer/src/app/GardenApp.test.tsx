@@ -1,0 +1,195 @@
+import "../../test-support/test-dom"
+
+import { afterEach, describe, expect, test } from "bun:test"
+import { act, cleanup, fireEvent, render, within } from "../../test-support/render"
+
+import { STARTER_BOARDS, type OpenTab, type Region } from "../../../gardens/src/index"
+import { createFakeTendClient, type FakeTendClient, type TendBoardSnapshot, type TendClientState, type TendGardensPort } from "../../../protocol/src/client"
+import type { GardenBoard, Proposal } from "../../../protocol/src/garden-board"
+import { GardenApp, HOME_OPENING } from "./GardenApp"
+
+afterEach(cleanup)
+
+const NOTE_REGION: Region = { id: "note", title: "Note", area: { column: 1, row: 5, columns: 6, rows: 1 }, component: "gardens", source: { name: "garden.gardens", params: {} } }
+
+const NOTE: Proposal = {
+  id: "proposal-1",
+  edit: { kind: "add", region: NOTE_REGION },
+  by: { kind: "tendy", sessionId: "billing" },
+  at: "2026-11-11T10:00:00.000Z",
+}
+
+const LOCKED: GardenBoard = { template: STARTER_BOARDS.garden, proposals: [] }
+const PROPOSED: GardenBoard = { ...LOCKED, proposals: [NOTE] }
+const WITH_NOTE: GardenBoard = { template: { ...STARTER_BOARDS.garden, regions: [...STARTER_BOARDS.garden.regions, NOTE_REGION] }, proposals: [] }
+
+const snapshotWith = (board: GardenBoard, revision: number): TendBoardSnapshot => ({
+  revision,
+  homeGarden: { board: { template: STARTER_BOARDS.home, proposals: [] }, tendy: { kind: "tendy", id: "billing" } },
+  gardens: [{ id: "billing", name: "Billing rewrite", parent: { kind: "home" }, machine: "local", board, roles: ["workers"] }],
+  stations: [
+    {
+      id: "leads",
+      title: "Leads",
+      updatedRevision: 0,
+      draw: null,
+      view: null,
+      frame: null,
+      sessions: [
+        {
+          id: "billing",
+          callsign: "called-billing",
+          identityRevision: 0,
+          displayName: "Billing rewrite",
+          alive: true,
+          machine: "local",
+          terminal: "fake",
+          mail: { revision: 0, count: 0 },
+          card: { station: null, agent: null },
+          conversation: {
+            program: "pi",
+            status: "waiting",
+            revision: 1,
+            epoch: 1,
+            pendingRequests: 1,
+            asks: { waiting: 1, open: 1 },
+            question: "Ship it on Friday?",
+            ask: { requestId: "request-3", kind: "select", options: [{ value: "yes", label: "Yes" }, { value: "monday", label: "Wait for Monday" }] },
+          },
+        },
+      ],
+    },
+  ],
+})
+
+const ready = (snapshot: TendBoardSnapshot): TendClientState => ({ status: "ready", settings: { appearance: "light", stationsDirectory: "/tmp" }, snapshot })
+
+const BILLING_TAB: OpenTab = { kind: "tendy", id: "billing", name: "Billing rewrite" }
+
+type Call = readonly [string, ...string[]]
+
+const opened = (board: GardenBoard, answers: (client: FakeTendClient, call: Call) => void) => {
+  const calls: Call[] = []
+  const responses: unknown[] = []
+  const sent: unknown[] = []
+  const held: { client: FakeTendClient | null } = { client: null }
+  const record = (call: Call): Promise<void> => {
+    calls.push(call)
+    answers(held.client!, call)
+    return Promise.resolve()
+  }
+  const gardens: TendGardensPort = {
+    adopt: () => Promise.reject(new Error("not in this test")),
+    setHomeTendy: () => Promise.reject(new Error("not in this test")),
+    board: {
+      read: () => Promise.reject(new Error("not in this test")),
+      propose: () => Promise.reject(new Error("not in this test")),
+      drop: (garden, proposal) => record(["drop", garden, proposal]),
+      discard: (garden) => record(["discard", garden]),
+      lock: (garden) => record(["lock", garden]),
+    },
+  }
+  const client = createFakeTendClient(ready(snapshotWith(board, 1)), {
+    gardens,
+    chat: {
+      subscribe: () => () => {},
+      transcript: () => Promise.reject(new Error("not in this test")),
+      programs: () => Promise.reject(new Error("not in this test")),
+      prompt: () => Promise.reject(new Error("not in this test")),
+      draft: () => Promise.resolve(),
+      fork: () => Promise.reject(new Error("not in this test")),
+      abort: () => Promise.resolve(),
+      withdraw: () => Promise.reject(new Error("not in this test")),
+      recall: () => Promise.reject(new Error("not in this test")),
+      steer: () => Promise.resolve(),
+      respond: async (sessionId, requestId, answer) => {
+        responses.push([sessionId, requestId, answer])
+      },
+      configure: () => Promise.resolve(),
+    },
+    sessions: { send: async (id: string, body: string, delivery: string) => { sent.push([id, body, delivery]) } } as never,
+  })
+  held.client = client
+  const view = render(<GardenApp client={client} opening={{ tabs: [BILLING_TAB], active: BILLING_TAB }} />)
+  return { view, client, calls, responses, sent }
+}
+
+const region = (id: string): HTMLElement | null => document.querySelector(`[data-region="${id}"]`)
+const header = (): HTMLElement => region("tendy")!
+
+describe("the garden app on a live snapshot", () => {
+  test("opens on Home, drawn from the snapshot, with no station shell", () => {
+    const client = createFakeTendClient(ready(snapshotWith(LOCKED, 1)))
+    const view = render(<GardenApp client={client} opening={HOME_OPENING} />)
+
+    expect(document.querySelector('[role="tab"][aria-selected="true"]')!.textContent).toBe("Home")
+    expect(within(region("gardens")!).getByRole("button", { name: /^Billing rewrite/ })).toBeDefined()
+    expect(region("asks")!.textContent).toContain("Ship it on Friday?")
+    expect(document.querySelector("[data-station-id], nav, aside")).toBeNull()
+    fireEvent.click(within(region("gardens")!).getByRole("button", { name: /^Billing rewrite/ }))
+    expect(document.querySelector('[role="tab"][aria-selected="true"]')!.textContent).toBe("Billing rewrite")
+    expect(document.querySelector('[data-conversation="billing"]')).not.toBeNull()
+    view.unmount()
+  })
+
+  test("a proposal shows dashed; Keep then Lock layout sends the lock, and the board redraws from the snapshot that follows", async () => {
+    const { calls } = opened(PROPOSED, (client, call) => {
+      if (call[0] === "lock") client.publish(ready(snapshotWith(WITH_NOTE, 2)))
+    })
+
+    expect(region("note")!.className).toContain("border-dashed")
+    expect(within(header()).getByText("1 change")).toBeDefined()
+    fireEvent.click(within(region("note")!).getByRole("button", { name: "Keep" }))
+    expect(calls).toEqual([])
+    await act(async () => {
+      fireEvent.click(within(header()).getByRole("button", { name: "Lock layout" }))
+    })
+
+    expect(calls).toEqual([["lock", "billing"]])
+    expect(region("note")!.className).not.toContain("border-dashed")
+    expect(within(region("note")!).queryByRole("button", { name: "Drop" })).toBeNull()
+    expect(within(header()).getByText("layout locked")).toBeDefined()
+  })
+
+  test("Discard sends the discard, and the board is as it was before the proposal", async () => {
+    const { calls } = opened(PROPOSED, (client, call) => {
+      if (call[0] === "discard") client.publish(ready(snapshotWith(LOCKED, 2)))
+    })
+
+    await act(async () => {
+      fireEvent.click(within(header()).getByRole("button", { name: "Discard" }))
+    })
+
+    expect(calls).toEqual([["discard", "billing"]])
+    expect(region("note")).toBeNull()
+    expect([...document.querySelectorAll("[data-region]")].map((each) => each.getAttribute("data-region"))).toEqual(STARTER_BOARDS.garden.regions.map((each) => each.id))
+    expect(within(header()).getByText("layout locked")).toBeDefined()
+  })
+
+  test("Drop sends the drop for that proposal alone", async () => {
+    const { calls } = opened(PROPOSED, () => {})
+
+    await act(async () => {
+      fireEvent.click(within(region("note")!).getByRole("button", { name: "Drop" }))
+    })
+
+    expect(calls).toEqual([["drop", "billing", "proposal-1"]])
+  })
+
+  test("an option pressed on an ask answers the Tendy's request with the option's exact value, and Home's chat talks to Home's Tendy", async () => {
+    const { responses, sent } = opened(LOCKED, () => {})
+
+    await act(async () => {
+      fireEvent.click(within(region("asks")!).getByRole("button", { name: "B · Wait for Monday" }))
+    })
+    expect(responses).toEqual([["billing", "request-3", { kind: "choice", value: "monday" }]])
+
+    fireEvent.click(document.querySelector('[role="tab"]')!)
+    fireEvent.click(document.querySelector('[aria-label="Talk to Billing rewrite"]')!)
+    fireEvent.input(document.querySelector('[aria-label="Message Billing rewrite"]')!, { target: { value: "Go." } })
+    await act(async () => {
+      fireEvent.click(document.querySelector('[aria-label="Send"]')!)
+    })
+    expect(sent).toEqual([["billing", "Go.", "queue"]])
+  })
+})

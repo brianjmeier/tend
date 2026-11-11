@@ -2,11 +2,11 @@ import { Component, useState, type ReactNode } from "react"
 
 import { cx } from "../../kit/src/cx"
 import { Icon } from "../../kit/src/icons"
-import { FOCUS_RING, IconButton } from "../../kit/src/primitives"
+import { FOCUS_RING, IconButton, Press } from "../../kit/src/primitives"
 import { Acting, RegionHeading, RENDERS } from "./regions"
 import { Sprite } from "./sprite"
 import { COMPONENTS, sourceKey, type Region } from "./template"
-import type { Act, Board, FloatingTendy, Sources } from "./views"
+import type { Act, Board, FloatingTendy, ProposalView, Sources } from "./views"
 
 type Caught = { readonly error: Error | null }
 
@@ -57,13 +57,33 @@ function RegionBody({ region, sources }: { readonly region: Region; readonly sou
   )
 }
 
-function Floating({ tendy, act }: { readonly tendy: FloatingTendy; readonly act: (act: Act) => void }) {
+const CHANGE_WORDS: Readonly<Record<ProposalView["change"], string>> = { add: "adds this", move: "moves this here", remove: "removes this" }
+
+function Proposed({ proposal, kept, keep, act }: { readonly proposal: ProposalView; readonly kept: boolean; readonly keep: () => void; readonly act: () => void }) {
+  return (
+    <footer className="mt-3 flex flex-wrap items-center gap-2 border-t border-line pt-[10px]">
+      <span className="min-w-0 flex-1 text-meta text-muted">
+        {kept ? "Kept · " : ""}Proposed by {proposal.by} · {CHANGE_WORDS[proposal.change]}
+      </span>
+      {kept ? null : (
+        <Press icon="check" onClick={keep}>
+          Keep
+        </Press>
+      )}
+      <Press kind="ghost" icon="x" onClick={act}>
+        Drop
+      </Press>
+    </footer>
+  )
+}
+
+function Floating({ garden, tendy, act }: { readonly garden: string; readonly tendy: FloatingTendy; readonly act: (act: Act) => void }) {
   const [tray, setTray] = useState(tendy.tray)
   const [draft, setDraft] = useState("")
   const open = tray === "open"
   const send = () => {
     if (draft.trim() === "") return
-    act({ kind: "message", to: tendy.name, text: draft })
+    act({ kind: "message", to: garden, text: draft })
     setDraft("")
   }
   return (
@@ -112,8 +132,10 @@ function Floating({ tendy, act }: { readonly tendy: FloatingTendy; readonly act:
 }
 
 export function GardenBoard({ board, onAct }: { readonly board: Board; readonly onAct: (act: Act) => void }) {
+  const [kept, setKept] = useState<ReadonlySet<string>>(new Set())
   const regions = [...board.template.regions].sort((a, b) => a.area.row - b.area.row || a.area.column - b.area.column)
   const lastStart = Math.max(1, ...regions.map((region) => region.area.row))
+  const proposalOf = (region: string): ProposalView | undefined => board.proposals.filter((proposal) => proposal.region === region).at(-1)
   return (
     <Acting.Provider value={onAct}>
       <div className="relative min-h-0 flex-1" data-board={board.template.id}>
@@ -122,20 +144,37 @@ export function GardenBoard({ board, onAct }: { readonly board: Board; readonly 
             className="grid min-h-full grid-cols-12 content-start gap-4 px-5 pb-[120px] pt-[18px]"
             style={{ gridTemplateRows: `repeat(${lastStart}, auto)`, gridAutoRows: "1fr" }}
           >
-            {regions.map((region) => (
-              <section
-                key={region.id}
-                data-region={region.id}
-                data-component={region.component}
-                className="min-w-0 rounded-card border border-line-strong bg-paper px-4 py-[14px]"
-                style={{ gridColumn: `${region.area.column} / span ${region.area.columns}`, gridRow: `${region.area.row} / span ${region.area.rows}` }}
-              >
-                <RegionBody region={region} sources={board.sources} />
-              </section>
-            ))}
+            {regions.map((region) => {
+              const proposal = proposalOf(region.id)
+              const isKept = proposal !== undefined && kept.has(proposal.id)
+              return (
+                <section
+                  key={region.id}
+                  data-region={region.id}
+                  data-component={region.component}
+                  data-proposal={proposal?.id}
+                  className={cx(
+                    "min-w-0 rounded-card border border-line-strong bg-paper px-4 py-[14px]",
+                    proposal !== undefined && !isKept && "border-dashed",
+                    proposal?.change === "remove" && isKept && "opacity-60",
+                  )}
+                  style={{ gridColumn: `${region.area.column} / span ${region.area.columns}`, gridRow: `${region.area.row} / span ${region.area.rows}` }}
+                >
+                  <RegionBody region={region} sources={board.sources} />
+                  {proposal === undefined ? null : (
+                    <Proposed
+                      proposal={proposal}
+                      kept={isKept}
+                      keep={() => setKept(new Set([...kept, proposal.id]))}
+                      act={() => onAct({ kind: "drop", garden: board.garden, proposal: proposal.id })}
+                    />
+                  )}
+                </section>
+              )
+            })}
           </div>
         </div>
-        <Floating key={board.template.id} tendy={board.tendy} act={onAct} />
+        <Floating key={board.template.id} garden={board.garden} tendy={board.tendy} act={onAct} />
       </div>
     </Acting.Provider>
   )

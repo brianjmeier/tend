@@ -23,6 +23,7 @@ export const STARTER_BOARDS: Readonly<Record<StarterBoardName, Template>> = {
       { id: "tendies", title: "Tendies", area: { column: 5, row: 1, columns: 8, rows: 2 }, component: "tendies", source: own("garden.tendies") },
       { id: "asks", title: "Needs you", area: { column: 1, row: 2, columns: 4, rows: 1 }, component: "needs-you", source: own("garden.asks") },
       { id: "gardens", title: "Gardens", area: { column: 1, row: 3, columns: 12, rows: 1 }, component: "gardens", source: own("garden.gardens") },
+      { id: "conversation", title: null, area: { column: 1, row: 4, columns: 12, rows: 1 }, component: "conversation", source: own("garden.conversation") },
     ],
   },
   blank: { id: "blank", regions: [] },

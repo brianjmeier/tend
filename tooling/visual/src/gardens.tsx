@@ -1,24 +1,26 @@
 import "../../../packages/kit/src/design-system.css"
 
-import { GardenShell } from "tend/gardens"
-
 import { installScreenMark } from "../../../packages/kit/src/screen"
+import { createFakeTendClient } from "../../../packages/protocol/src/client"
+import { GardenApp } from "../../../packages/renderer/src/app/GardenApp"
 import { browserRendererIO, createRendererRoot } from "../../../packages/renderer/src/platform/renderer-io"
-import { gardenBoards, SCREENS, type GardenScreen, type HomeLayout } from "./gardens-fixtures"
+import { FIXTURE_NOW, fixtureChat, isGardenScreen, SCREENS } from "./gardens-fixtures"
 
 installScreenMark()
 
 const params = new URLSearchParams(window.location.search)
-const screenOf = (name: string | null): GardenScreen => (name === "garden" || name === "tendy" ? name : "home")
-const layoutOf = (name: string | null): HomeLayout => (name === "home-with-sidebar" ? name : "home")
-const screen = SCREENS[screenOf(params.get("screen"))]
+const named = params.get("screen")
+const screen = SCREENS[isGardenScreen(named) ? named : "home"]
 document.documentElement.dataset.appearance = params.get("appearance") === "dark" ? "dark" : "light"
 
 const rootElement = document.querySelector("#root")
 if (rootElement === null) throw new Error("The gardens harness root is missing")
 
-createRendererRoot(rootElement, browserRendererIO()).render(
-  <div className="h-screen">
-    <GardenShell initialTabs={screen.opening} initialActive={screen.active} boardOf={gardenBoards(layoutOf(params.get("template")))} onAct={(act) => console.info("gardens act", act)} />
-  </div>,
+const client = createFakeTendClient(
+  { status: "ready", settings: { appearance: "light", stationsDirectory: "/tmp" }, snapshot: screen.snapshot },
+  { chat: fixtureChat() },
+)
+
+createRendererRoot(rootElement, { ...browserRendererIO(), clock: { now: () => FIXTURE_NOW, subscribe: () => () => {} } }).render(
+  <GardenApp client={client} opening={screen.opening} />,
 )
