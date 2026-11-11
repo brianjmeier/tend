@@ -38,8 +38,8 @@ import {
   unlink,
   writeFile,
 } from "node:fs/promises"
-import { realpathSync, watch } from "node:fs"
-import { dirname, join } from "node:path"
+import { realpathSync } from "node:fs"
+import { join } from "node:path"
 
 import {
   OWNED_REQUEST_SCOPE_MESSAGE,
@@ -102,8 +102,6 @@ const startHosting = (options: Omit<TestHostingOptions, "runtime">) => {
       finally { changes.changed() }
     } }),
   })
-  const watcher = watch(dirname(options.stationsRoot), { recursive: true }, changes.changed)
-  runtime.own(() => watcher.close(), "services")
   runtime.own(options.writer.subscribe(changes.changed), "services")
   return host
 }
