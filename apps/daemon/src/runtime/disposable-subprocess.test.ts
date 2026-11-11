@@ -17,6 +17,36 @@ test("the post-boot child cannot outlive the daemon drain", async () => {
   expect(admitted).toBe(false)
 })
 
+test("the post-boot child is signalled as shutdown begins, before services owners registered ahead of it stop", async () => {
+  const runtime = createDaemonRuntime()
+  let signalled = false
+  let signalledBeforeEarlierOwner: boolean | undefined
+  runtime.own(() => { signalledBeforeEarlierOwner = signalled })
+  const child = startOwnedSubprocess(runtime, () => {
+    const spawned = Bun.spawn({
+      cmd: [process.execPath, "-e", "setInterval(() => {}, 1000)"],
+      stdin: "ignore", stdout: "ignore", stderr: "ignore",
+    })
+    const kill = spawned.kill.bind(spawned)
+    spawned.kill = (signal) => { signalled = true; kill(signal) }
+    return spawned
+  })
+  await runtime.dispose()
+  expect(signalledBeforeEarlierOwner).toBe(true)
+  expect(() => process.kill(child.pid, 0)).toThrow()
+})
+
+test("a post-boot child that already exited is not signalled when shutdown begins", async () => {
+  const runtime = createDaemonRuntime()
+  const child = startOwnedSubprocess(runtime, () => Bun.spawn({
+    cmd: [process.execPath, "-e", "0"],
+    stdin: "ignore", stdout: "ignore", stderr: "ignore",
+  }))
+  expect(await child.exited).toBe(0)
+  await runtime.dispose()
+  expect(child.signalCode).toBeNull()
+})
+
 describe("stopByLadder", () => {
   test("a process already gone needs no signal", async () => {
     const signals: string[] = []

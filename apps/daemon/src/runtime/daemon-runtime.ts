@@ -283,6 +283,7 @@ export const createDaemonRuntime = (options: { readonly note: Report } = { note:
   })
   return {
     own,
+    onShutdown,
     drainProgress,
     scope: (phase: Phase): DaemonScope => { checkpoint(); return makeScope(layers.get(phase)!) },
     checkpoint,

@@ -816,7 +816,7 @@ const boot = bootDaemonWithRollback({
         onSignIn: () => remoteStations.rearm("sign-in"),
         report: daemonReport,
       })
-      runtime.own(async () => stopWatchingSignIn())
+      runtime.own(async (reason) => stopWatchingSignIn(reason))
     }
 
     const composer = {

@@ -39,6 +39,8 @@ export const useBoundedSubprocess = <A, E>(
 export const startOwnedSubprocess = (runtime: DaemonRuntime, spawn: () => QuietSubprocess): QuietSubprocess => {
   runtime.checkpoint()
   const child = spawn()
+  const stopListening = runtime.onShutdown(() => child.kill())
+  void child.exited.finally(stopListening)
   runtime.own(async () => { child.kill(); await child.exited })
   return child
 }

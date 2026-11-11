@@ -19,7 +19,7 @@ import {
   type MergedFromPrimary,
   type ProgramAccounts,
 } from "../../../../packages/tend/src/program-accounts"
-import type { DaemonScope } from "../runtime/daemon-runtime"
+import type { DaemonScope, StopReason } from "../runtime/daemon-runtime"
 import { withDeadline } from "../runtime/deadline"
 import { stopByLadder } from "../runtime/disposable-subprocess"
 import { admitOperation } from "../runtime/owned-operation"
@@ -413,7 +413,7 @@ export const openAgentAccounts = async (options: {
   const clearedListeners: ((program: string, account: string) => void)[] = []
   const removedListeners: ((program: string, account: string) => void)[] = []
   const signedOutListeners: ((program: string, account: string) => void)[] = []
-  const checks = new Map<string, () => void>()
+  const checks = new Map<string, (reason: StopReason) => void>()
   const runs = new Map<string, SignInRun>()
   const pendingKeys = new Map<string, string>()
   const offers = new Map<string, Promise<SignInStarted>>()
@@ -875,16 +875,16 @@ export const openAgentAccounts = async (options: {
       onSignIn: check,
       report,
     })
-    checks.set(key, () => {
+    checks.set(key, (reason) => {
       timers.clearTimeout(next)
-      stopWatch()
+      stopWatch(reason)
     })
     tick()
   }
 
   const stopChecking = (kind: ProgramAccounts, name: string): void => {
     const key = accountKeyOf(kind, name)
-    checks.get(key)?.()
+    checks.get(key)?.("ordinary")
     checks.delete(key)
   }
 
@@ -898,8 +898,8 @@ export const openAgentAccounts = async (options: {
     }
   }
   await adoptDefaultHomes()
-  options.scope.own(() => {
-    for (const stop of checks.values()) stop()
+  options.scope.own((reason) => {
+    for (const stop of checks.values()) stop(reason)
     checks.clear()
   })
 

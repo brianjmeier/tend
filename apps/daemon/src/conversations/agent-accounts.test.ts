@@ -1096,6 +1096,26 @@ describe("hearing a sign-out without waiting for a turn", () => {
     await accounts.remove("claude-code", "work")
     expect(entries.has(home)).toBe(false)
   })
+
+  test("a home's sign-in watch is left to the OS when the daemon exits, and closed when the account is removed", async () => {
+    await installFake("claude", "#!/bin/sh\nexit 0\n")
+    const entries = new Map<string, (name: string | null) => void>()
+    const closed: string[] = []
+    const watch: DirectoryWatch = (directory, onEntry) => {
+      entries.set(directory, onEntry)
+      return () => { closed.push(directory) }
+    }
+    const accounts = await open({ writeRegistry: inMemory, watch })
+    await accounts.add("claude-code", "work")
+    await accounts.add("claude-code", "home")
+    const work = join(stateDirectory, "accounts", "claude-code", "work")
+    const home = join(stateDirectory, "accounts", "claude-code", "home")
+    await accounts.remove("claude-code", "work")
+    expect(closed).toEqual([work])
+    await runtime.dispose()
+    expect(entries.has(home)).toBe(true)
+    expect(closed).toEqual([work])
+  })
 })
 
 describe("adopting the machine's signed-in default home", () => {

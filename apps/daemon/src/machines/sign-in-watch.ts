@@ -1,6 +1,7 @@
 import { lstatSync, watch } from "node:fs"
 import { dirname, join } from "node:path"
 
+import type { StopReason } from "../runtime/daemon-runtime"
 import { reportFailure, type Report } from "../runtime/report"
 import type { Timers } from "../runtime/timers"
 
@@ -29,7 +30,7 @@ const watchOnceThere = (
   directory: string,
   onEntry: (name: string | null) => void,
   onError: (error: unknown) => void,
-): (() => void) => {
+): ((reason: StopReason) => void) => {
   let watched: string | null = null
   let stopped = false
   let stopWatched: () => void = () => {}
@@ -65,9 +66,9 @@ const watchOnceThere = (
     }
   }
   watchDeepest()
-  return () => {
+  return (reason) => {
     stopped = true
-    stopWatched()
+    if (reason !== "shutdown") stopWatched()
   }
 }
 
@@ -79,20 +80,20 @@ export const watchSignIn = (options: {
   readonly fingerprint: EntryFingerprint
   readonly onSignIn: () => void
   readonly report: Report
-}): (() => void) => {
+}): ((reason: StopReason) => void) => {
   const unheard = reportFailure(`[tend] sign-ins under ${options.directory} cannot be heard; Sign in, Retry and waking the computer still reconnect.`, options.report)
   const fingerprints = () => [...options.entries].map(entry => options.fingerprint(join(options.directory, entry)))
   let seen: readonly (string | null)[] = []
   let stopped = false
-  let stopWatch: () => void = () => {}
+  let stopWatch: (reason: StopReason) => void = () => {}
   let nextCheck: unknown = null
-  const stop = () => {
+  const stop = (reason: StopReason) => {
     stopped = true
     options.timers.clearTimeout(nextCheck)
-    stopWatch()
+    stopWatch(reason)
   }
   const fail = (error: unknown) => {
-    stop()
+    stop("ordinary")
     unheard(error)
   }
   const heard = (name: string | null) => {
@@ -118,6 +119,7 @@ export const watchSignIn = (options: {
       options.watch,
       options.directory,
       (name) => {
+        if (stopped) return
         try {
           heard(name)
         } catch (error) {
