@@ -55,7 +55,7 @@ const stoppedPrs = healthOf("prs", "Pull requests", null, [{ kind: "stopped-afte
 type Ran = { argv: readonly string[]; cwd: string }
 
 const OFFERED: Readonly<Record<string, readonly string[]>> = {
-  "claude-code": ["claude-opus-5-5", "claude-haiku-4-5"],
+  "claude-code": ["opus", "claude-haiku-4-5"],
   pi: ["openai-codex/gpt-6.1-sol", "openai-codex/gpt-6-luna", "litellm/anthropic/us/claude-opus-5-5"],
 }
 
@@ -411,14 +411,14 @@ test("the setup's buildersAtOnce caps how many builders run at once", async () =
 test("a builder that cannot start on the uplifters' pick waits half an hour before it is tried again, on that same pick", async () => {
   const f = fixture()
   await f.loop()
-  await f.invoke("uplifters", { pick: { program: "claude-code", model: "claude-opus-5-5" } })
+  await f.invoke("uplifters", { pick: { program: "claude-code", model: "opus" } })
   f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter")]))
   await f.loop()
   const keeper = f.keeper().id
   f.failSpawns(1)
   await f.invoke("writeSpec", f.spec, f.as(keeper))
   expect(f.builders()).toHaveLength(0)
-  expect(f.lastDraw().tiers.find((tier) => tier.phase === "queued")!.cases[0]!.meta).toContain("no builder could start: No uplifter could start on Claude Code · claude-opus-5-5: no room")
+  expect(f.lastDraw().tiers.find((tier) => tier.phase === "queued")!.cases[0]!.meta).toContain("no builder could start: No uplifter could start on Claude Code · opus: no room")
   await f.loop()
   expect(f.builders()).toHaveLength(0)
   f.later(30 * 60 * 1000)
@@ -430,8 +430,8 @@ test("a builder that cannot start on the uplifters' pick waits half an hour befo
 test("Brian picks the one model uplifters start on from what this Mac offers, never LiteLLM, and the keeper starts on it", async () => {
   const f = fixture()
   await f.loop()
-  expect(f.lastDraw().agents.offered.map((pick) => pick.id)).toEqual(["claude-code:claude-opus-5-5", "claude-code:claude-haiku-4-5", "pi:openai-codex/gpt-6.1-sol", "pi:openai-codex/gpt-6-luna"])
-  expect(f.lastDraw().agents.uplifter.label).toBe("Claude Code · claude-opus-5-5")
+  expect(f.lastDraw().agents.offered.map((pick) => pick.id)).toEqual(["claude-code:opus", "claude-code:claude-haiku-4-5", "pi:openai-codex/gpt-6.1-sol", "pi:openai-codex/gpt-6-luna"])
+  expect(f.lastDraw().agents.uplifter.label).toBe("Claude Code · opus")
   await expect(f.invoke("uplifters", { pick: { program: "pi", model: "litellm/anthropic/us/claude-opus-5-5" } })).rejects.toThrow("never runs on LiteLLM")
   await expect(f.invoke("uplifters", { pick: { program: "codex", model: "gpt-6" } })).rejects.toThrow("not offered on this Mac")
   await f.invoke("uplifters", { pick: { program: "pi", model: "openai-codex/gpt-6.1-sol" } })
@@ -774,12 +774,12 @@ test("a keeper that could not start on the uplifters' pick is started on it at t
   const f = fixture()
   f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter")]))
   f.failNextSpawn()
-  await expect(f.loop()).rejects.toThrow("No uplifter could start on Claude Code · claude-opus-5-5: no room")
+  await expect(f.loop()).rejects.toThrow("No uplifter could start on Claude Code · opus: no room")
   expect(f.tierOf("R-1")).toBe("Keeper reading")
   expect(f.kit.props()).toHaveLength(0)
   await f.loop()
   expect(f.wordsTo(f.keeper().id)).toContain("One report for the backlog")
-  expect(f.kit.get(f.keeper().id).details).toMatchObject({ program: "claude-code", model: { modelId: "claude-opus-5-5" } })
+  expect(f.kit.get(f.keeper().id).details).toMatchObject({ program: "claude-code", model: { modelId: "opus" } })
 })
 
 test("a press during a pass is kept: the pass saves onto the newest state", async () => {
@@ -825,7 +825,7 @@ test("the uplifters of an older Upkeep rest, and their reports go to the keeper"
       { id: "R-2", origin: { kind: "report", machine: "brian@dev-brian", number: 15 }, title: "Done one", phase: "done", uplifter: "sess-old-2", spec: null, outcome: { kind: "landed", commit: "abc", size: "reload" }, filings: 1, told: [] },
     ],
     watcher: { on: false, session: null, seen: [], lastPassAt: null, filtered: 0, sent: 0 },
-    agents: { uplifters: [{ program: "claude-code", model: "claude-opus-5-5" }], watcher: { program: "pi", model: "openai-codex/gpt-6-luna" } },
+    agents: { uplifters: [{ program: "claude-code", model: "opus" }], watcher: { program: "pi", model: "openai-codex/gpt-6-luna" } },
   }))
   f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter")]), reportOf(15, [agentFiling("fixer-2", "brave-heron")]))
   await f.loop()
@@ -1658,7 +1658,7 @@ test("a builder start that fails after writeSpec answered is recorded on the cas
   expect(await f.invoke("writeSpec", f.spec, f.as(keeper))).toEqual({ report: "R-1", queued: true })
   await f.drain()
   expect(f.builders()).toHaveLength(0)
-  expect(f.lastDraw().tiers.find((tier) => tier.phase === "queued")!.cases[0]!.meta).toContain("no builder could start: No uplifter could start on Claude Code · claude-opus-5-5: no room")
+  expect(f.lastDraw().tiers.find((tier) => tier.phase === "queued")!.cases[0]!.meta).toContain("no builder could start: No uplifter could start on Claude Code · opus: no room")
 })
 
 test("a second spec for a case already building says the spec on record is the one being built", async () => {

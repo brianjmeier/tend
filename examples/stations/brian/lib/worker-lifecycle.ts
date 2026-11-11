@@ -28,6 +28,7 @@ export type LifecycleConversationGlance = {
 	contextPercent?: number;
 	statusLine?: string;
 	turnEnd?: { kind: string };
+	backgroundTasks?: number;
 };
 
 export type LifecycleSession = {

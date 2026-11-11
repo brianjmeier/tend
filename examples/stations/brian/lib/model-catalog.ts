@@ -87,8 +87,11 @@ export const createModelCatalog =({ isAdmittedRoute }: Pick<WorkerAdmission, "is
 		if (!model || (!tend.sessions.agentInfo && !tend.stations?.models)) return;
 		const catalog = await models(tend, ctx, { program });
 		if (catalog.status !== "ok" || !catalog.hasModelCatalog) return;
-		const selected = catalog.models.find((m) => m.id === model || m.resolves === model);
-		if (!selected) throw new Error(refusalOf(model, catalog.sourceProgram!, catalog.models.map((m) => m.id), isAdmittedRoute(model, catalog.sourceProgram)));
+		const ids = catalog.models.map((m) => m.id);
+		if (catalog.models.some((m) => m.resolves === model && m.id !== model))
+			throw new Error(`"${model}" is not a model ${catalog.sourceProgram!} offers; pass one of: ${ids.join(", ")}.`);
+		const selected = catalog.models.find((m) => m.id === model);
+		if (!selected) throw new Error(refusalOf(model, catalog.sourceProgram!, ids, isAdmittedRoute(model, catalog.sourceProgram)));
 		if (selected.reasoning === false && level !== undefined && level !== "off")
 			throw new Error(
 				"The selected model declares no reasoning support; choose thinkingLevel off.",

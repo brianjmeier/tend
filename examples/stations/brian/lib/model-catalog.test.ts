@@ -34,15 +34,15 @@ test("a stale catalog an older daemon still marks unselectable keeps checking mo
 	await expect(catalog.validateModel(tend, ctx, "claude-code", "currently-worn")).rejects.toThrow(/Unknown or disallowed configured model/);
 });
 
-test("a setup naming the exact id an alias resolves to is admitted, and an id nothing resolves to is still refused", async () => {
+test("a model's full id is refused, listing the names the program offers; only an offered name is accepted", async () => {
 	const catalog = createModelCatalog({ isAdmittedRoute: () => true });
 	const tend = { sessions: {}, stations: { models: async () => ({
 		status: "ok", sourceProgram: "claude-code",
-		models: { models: [{ value: "opus", name: "Opus 5.5", resolves: "claude-opus-5-5" }, { value: "claude-opus-5", name: "Opus 5" }] },
+		models: { models: [{ value: "opus", name: "Opus 5.5", resolves: "claude-opus-5-5" }, { value: "sonnet", name: "Sonnet 5.5", resolves: "claude-sonnet-5-5" }, { value: "haiku", name: "Haiku 5.5", resolves: "claude-haiku-5-5" }] },
 		thinkingLevels: { levels: [] },
 	}) } } as unknown as WorkerTend;
 	const ctx = { id: "workers", sessions: [] } as WorkerStation;
-	await expect(catalog.validateModel(tend, ctx, "claude-code", "claude-opus-5-5")).resolves.toBeUndefined();
+	await expect(catalog.validateModel(tend, ctx, "claude-code", "claude-opus-5-5")).rejects.toThrow('"claude-opus-5-5" is not a model claude-code offers; pass one of: opus, sonnet, haiku.');
 	await expect(catalog.validateModel(tend, ctx, "claude-code", "opus")).resolves.toBeUndefined();
 	await expect(catalog.validateModel(tend, ctx, "claude-code", "claude-opus-9")).rejects.toThrow(/claude-code offers no model by that id/);
 });

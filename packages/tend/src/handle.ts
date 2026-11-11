@@ -1874,6 +1874,8 @@ export type ConversationGlance = {
   model?: string
   thinkingLevel?: string
   contextPercent?: number
+  /** How many of the program's own background tasks (subagents, background shells) are open; absent when none are, and from a daemon older than this field. */
+  backgroundTasks?: number
   statusLine?: string
   /** What the agent is asking, in its own words, while it waits (ledger
    *  127) — and the shape an answer takes (R10): the request it names, its

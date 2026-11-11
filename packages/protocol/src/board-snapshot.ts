@@ -16,6 +16,8 @@ export type ConversationSummary = {
   model?: string
   thinkingLevel?: string
   contextPercent?: number
+  /** How many of the program's own background tasks are open; absent when none are. */
+  backgroundTasks?: number
   statusLine?: string
   question?: string
   ask?: ConversationAsk

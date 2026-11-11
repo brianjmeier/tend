@@ -163,6 +163,9 @@ const decodeConversation = (
     if (percent > 100) refuse()
     summary.contextPercent = percent
   }
+  if (Object.hasOwn(value, "backgroundTasks")) {
+    summary.backgroundTasks = expectRevision(value.backgroundTasks)
+  }
   if (Object.hasOwn(value, "statusLine")) {
     const statusLine = expectString(value.statusLine)
     if (statusLine.length > GLANCE_LINE_MAX) refuse()

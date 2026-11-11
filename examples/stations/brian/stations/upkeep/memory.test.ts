@@ -47,3 +47,10 @@ test("a group carries the subjects it names, and a daemon that names none gives 
   const { fresh } = watcherPassed(passedAt(PASS), PASS + WATCH_EVERY_MS, listing(named, older))
   expect(fresh.map((seen) => [seen.key, seen.subjects, seen.moreSubjects])).toEqual([["local\nmail", subjects, 2], ["local\nrelay", [], 0]])
 })
+
+test("uplifters start on the name Claude Code offers, and a file still holding the old default's full id reads as that name; a chosen pick is kept", () => {
+  expect(STATE_FILE.empty.agents.uplifter).toEqual({ program: "claude-code", model: "opus" })
+  const stored = (uplifter: { program: string; model: string }) => STATE_FILE.decode({ ...(STATE_FILE.encode(STATE_FILE.empty) as object), agents: { uplifter, watcher: STATE_FILE.empty.agents.watcher } })
+  expect(stored({ program: "claude-code", model: "claude-opus-5-5" }).agents.uplifter).toEqual({ program: "claude-code", model: "opus" })
+  expect(stored({ program: "claude-code", model: "sonnet" }).agents.uplifter).toEqual({ program: "claude-code", model: "sonnet" })
+})

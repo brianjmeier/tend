@@ -612,3 +612,36 @@ test("a supervisor Tend answers gone is not away, so its lane is not mailed", as
   const away = await supervisorsAway({ sessions: { await: async () => ({ kind: "session", state: "gone" }) } }, read(), [resting("sess-sub")])
   expect([...away]).toEqual([])
 })
+
+const idle = (id: string, backgroundTasks?: number): WorkerSession => ({
+  id, displayName: id, alive: true,
+  conversation: { program: "claude-code", status: "idle", revision: 4, epoch: 1, pendingRequests: 0, asks: { waiting: 0, open: 0 }, ...(backgroundTasks === undefined ? {} : { backgroundTasks }) },
+})
+
+const quietMailOf = async (sub: WorkerSession) => {
+  const { roster, read } = rosterHolding([background()])
+  const { tend, sent } = tendOver([], [], { status: "idle" })
+  const mail = createSupervisorMail({ roster: roster as never, now: () => CLOCK, monitors: async () => [], fallbacks: NO_FALLBACKS })
+  const pass = async (lane: WorkerSession) => {
+    const sessions = sessionsOf(idle("sess-boss"), lane)
+    const claimed = await mail.claimRests({ sessions: [...sessions.values()] }, sessions, await mail.scanRests(tend, sessions, read(), HERE_ONLY), HERE_ONLY)
+    await mail.mailCompletions(tend, sessions, claimed, HERE_ONLY)
+  }
+  await pass(sub)
+  return { sent, pass }
+}
+
+test("an idle Worker still running background tasks is working, not quiet: its supervisor hears once they end and it is still idle without a report", async () => {
+  const { sent, pass } = await quietMailOf(idle("sess-sub", 2))
+  expect(sent).toEqual([])
+  await pass(idle("sess-sub", 0))
+  expect(sent).toHaveLength(1)
+  expect(sent[0]).toMatchObject({ id: "sess-boss", tags: ["rest-notice"] })
+  expect(sent[0]!.body).toContain("came to rest without reporting")
+})
+
+test("against a daemon whose session summary has no background-task count, an idle Worker without a report still mails its supervisor", async () => {
+  const { sent } = await quietMailOf(idle("sess-sub"))
+  expect(sent).toHaveLength(1)
+  expect(sent[0]!.body).toContain("came to rest without reporting")
+})

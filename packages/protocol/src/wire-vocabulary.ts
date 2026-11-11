@@ -267,6 +267,7 @@ export const CONVERSATION_SUMMARY_OPTIONAL_KEYS = Object.freeze([
   "model",
   "thinkingLevel",
   "contextPercent",
+  "backgroundTasks",
   "statusLine",
   "question",
   "ask",

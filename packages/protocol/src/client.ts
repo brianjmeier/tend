@@ -97,6 +97,7 @@ export interface TendBoardConversation {
   readonly model?: string
   readonly thinkingLevel?: string
   readonly contextPercent?: number
+  readonly backgroundTasks?: number
   readonly statusLine?: string
   readonly question?: string
   readonly ask?: ConversationAsk

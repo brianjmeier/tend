@@ -199,7 +199,7 @@ impl Procedure for KeepAlive {
     type Output = types::Empty;
 }
 
-/// Read where a conversation spawned in a station on this program would start: the same program, or — while its account is spent — the fallback ladder's next rung, with the agent it came from, until when and in which window, and every rung it skipped in order with its account, model and the window that kept it out (signed_out among them). Nothing is started.
+/// Read where a conversation spawned in a station on this program would start: the same program, or — while its account is spent — the fallback ladder's next rung, with the agent it came from, until when and in which window, and every rung it skipped in order with its account, model and the window that kept it out (signed_out among them). A fallback onto another credential of the same program keeps the model and thinking level asked for; when that credential cannot run the model, the answer wears the rung's model and modelChanged says why. Nothing is started.
 pub struct Landing;
 
 impl crate::sealed::Sealed for Landing {}

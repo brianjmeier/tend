@@ -583,6 +583,7 @@ export const summarizeConversation = (
     ...(model === undefined ? {} : { model }),
     ...(thinkingLevel === undefined ? {} : { thinkingLevel }),
     ...(contextPercent === undefined ? {} : { contextPercent }),
+    ...(state.backgroundTasks === 0 ? {} : { backgroundTasks: state.backgroundTasks }),
     ...(statusLine === undefined ? {} : { statusLine }),
     ...(question === undefined ? {} : { question }),
     ...(ask === undefined ? {} : { ask }),

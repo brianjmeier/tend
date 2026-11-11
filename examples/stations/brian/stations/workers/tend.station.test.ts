@@ -18,6 +18,7 @@ import { EXAMPLE_REPOSITORIES, EXAMPLE_WORKFLOW_SETTINGS } from "../../example-s
 import type { WorkerCard } from "./controller"
 import { LEAD_PASSES_AT_MOST } from "./lib/revise-requests"
 import { createWorkerRoster, defaultRosterRoot, type RosterEntry } from "./lib/worker-roster"
+import { withAdoptedSession } from "./lib/worker-projection"
 import { COMPACT_LINE } from "./lib/worker-batches"
 import { BACKGROUND_DONE_REFUSAL } from "./lib/worker-retirement"
 import { createWorkersProfile, createWorkflowExecution, type WorkflowProfile } from "./lib/workflow-profile"
@@ -1106,13 +1107,70 @@ test("the Lead Worker may switch programs as the person", async () => {
   expect(answer).toMatchObject({ stations: [{ station: "workers", switched: [f.isolated.id] }] })
 })
 
-test("the Lead Worker starts a Worker through the normal delegate path as the person", async () => {
+test("the Lead Worker starts a frontline Worker through the normal delegate path, recorded as the Lead's peer with no supervisor", async () => {
   const f = await fixture()
   const lead = await leadOf(f)
   Object.assign(f.tend, { manage: () => Promise.resolve() })
   expect(await f.invoke("delegate", { role: "frontline", goal: "Check the focused reveal fix", workspace: { mode: "conversation" } }, lead.caller)).toMatchObject({ status: "accepted" })
   const entries = await f.roster.entries()
-  expect(entries.at(-1)).toMatchObject({ role: "frontline", goal: `Check the focused reveal fix\n\n${COMPACT_LINE}`, origin: { kind: "user" } })
+  expect(entries.at(-1)).toMatchObject({ role: "frontline", goal: `Check the focused reveal fix\n\n${COMPACT_LINE}`, origin: { kind: "session", sessionId: lead.id }, supervisor: null })
+})
+
+test("Brian's own background delegation has no supervisor", async () => {
+  const f = await fixture()
+  Object.assign(f.tend, { manage: () => Promise.resolve() })
+  await f.invoke("delegate", { role: "background", goal: "Check it", workspace: { mode: "conversation" } })
+  expect((await f.roster.entries()).at(-1)).toMatchObject({ origin: { kind: "user" }, supervisor: null })
+})
+
+const OFFERED_MODELS = { models: async () => ({ status: "ok", sourceProgram: "claude-code", thinkingLevels: { levels: [] },
+  models: { models: [{ value: "opus", name: "Opus 5.5", resolves: "claude-opus-5-5" }, { value: "sonnet", name: "Sonnet 5.5", resolves: "claude-sonnet-5-5" }] } }) }
+
+test("delegate refuses a model's full id, listing the names the program offers, and records nothing; the offered name is recorded as given", async () => {
+  const f = await fixture()
+  Object.assign(f.tend, { manage: () => Promise.resolve(), stations: OFFERED_MODELS })
+  const before = await f.roster.entries()
+  const asked = (model: string) => f.invoke("delegate", { role: "background", goal: "Check it", program: "claude-code", model, workspace: { mode: "conversation" } }, agentCaller(f.isolated.id))
+  await expect(asked("claude-opus-5-5")).rejects.toThrow('"claude-opus-5-5" is not a model claude-code offers; pass one of: opus, sonnet.')
+  expect(await f.roster.entries()).toEqual(before)
+  const { slot } = await asked("opus") as { slot: string }
+  expect((await f.roster.entries()).find((entry) => entry.slot === slot)?.launch).toMatchObject({ program: "claude-code", model: "opus" })
+})
+
+const delegatedBy = async (f: Awaited<ReturnType<typeof fixture>>, caller: ActionProps["caller"]) => {
+  Object.assign(f.tend, { manage: () => Promise.resolve() })
+  const { slot } = await f.invoke("delegate", { role: "background", goal: "Check it", workspace: { mode: "conversation" } }, caller) as { slot: string }
+  const child = await f.kit.sessions.spawn({ displayName: "worker:kid · Check it", conversation: { keepAlive: false } })
+  await f.roster.patch(slot, (entry) => withAdoptedSession({ ...entry, workspace: { mode: "conversation" } }, child.id))
+  return { slot, child }
+}
+
+const passOnce = async (f: Awaited<ReturnType<typeof fixture>>) => {
+  const handle = f.tend as unknown as Record<string, Record<string, unknown>>
+  handle.sessions!.messages = async () => ({ messages: [], nextRevision: 0 })
+  await f.station.loop!.run(f.tend, { machine: f.machine, id: "workers", title: "Workers", sessions: f.kit.props().map((session) => ({ ...session, machine: f.sessionMachine })), requests: [], asked: [], fallback: null, signal: new AbortController().signal })
+}
+
+test("the Lead Worker's background Worker is the Lead's child: the roster names the Lead as origin and supervisor, and a quiet rest mails the Lead", async () => {
+  const f = await fixture()
+  const lead = await leadOf(f)
+  const { slot, child } = await delegatedBy(f, lead.caller)
+  expect((await f.roster.entries()).find((entry) => entry.slot === slot)).toMatchObject({ origin: { kind: "session", sessionId: lead.id }, supervisor: lead.id })
+  f.kit.rest(child.id)
+  await passOnce(f)
+  expect(f.mail.filter((sent) => sent.body.includes("came to rest without reporting")).map((sent) => sent.id)).toEqual([lead.id])
+})
+
+test("a Worker's sub-Worker is that Worker's child: a quiet rest mails that Worker, never the Lead", async () => {
+  const f = await fixture()
+  const lead = await leadOf(f)
+  const { slot, child } = await delegatedBy(f, agentCaller(f.isolated.id))
+  expect((await f.roster.entries()).find((entry) => entry.slot === slot)).toMatchObject({ origin: { kind: "session", sessionId: f.isolated.id }, supervisor: f.isolated.id })
+  f.kit.rest(child.id)
+  await passOnce(f)
+  const quiet = f.mail.filter((sent) => sent.body.includes("came to rest without reporting")).map((sent) => sent.id)
+  expect(quiet).toEqual([f.isolated.id])
+  expect(quiet).not.toContain(lead.id)
 })
 
 test("the Lead Worker watches a Worker it delegated a moment ago, before the station's next pass draws it", async () => {

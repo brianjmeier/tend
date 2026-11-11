@@ -925,6 +925,9 @@ const decodeConversationSummary = (
     if (percent > 100) refuse(`${where}.contextPercent must be at most 100`)
     summary.contextPercent = percent
   }
+  if (Object.hasOwn(record, "backgroundTasks")) {
+    summary.backgroundTasks = expectRevision(record.backgroundTasks, `${where}.backgroundTasks`)
+  }
   if (Object.hasOwn(record, "statusLine")) {
     const statusLine = expectString(record.statusLine, `${where}.statusLine`)
     if (statusLine.length > GLANCE_LINE_MAX) {

@@ -3207,6 +3207,8 @@ pub struct SpawnFallbackFrom {
     #[serde(rename = "resetsAt")]
     pub resets_at: String,
     pub skipped: Vec<SkippedRung>,
+    #[serde(rename = "modelChanged", default, skip_serializing_if = "Option::is_none")]
+    pub model_changed: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -3588,6 +3590,8 @@ pub struct ConversationGlance {
     pub thinking_level: Option<String>,
     #[serde(rename = "contextPercent", default, skip_serializing_if = "Option::is_none")]
     pub context_percent: Option<serde_json::Number>,
+    #[serde(rename = "backgroundTasks", default, skip_serializing_if = "Option::is_none")]
+    pub background_tasks: Option<serde_json::Number>,
     #[serde(rename = "statusLine", default, skip_serializing_if = "Option::is_none")]
     pub status_line: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

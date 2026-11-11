@@ -92,9 +92,12 @@ export type WorkerDraft = { slot: string; workspace: WorkerLaunchWorkspace; sess
 const MIGRATED_PREFIX = "migrated:";
 const MAX_DEPTH = 32;
 
+const runsBackgroundTasks = (session: WorkerSession): boolean => (session.conversation?.backgroundTasks ?? 0) > 0;
+
 export const laneWorking = (session: WorkerSession | undefined): boolean =>
 	session?.alive === true &&
 	(session.conversation === undefined ||
+		runsBackgroundTasks(session) ||
 		session.conversation.status === "running" ||
 		session.conversation.status === "compacting" ||
 		session.conversation.status === "stopping" ||
@@ -106,7 +109,7 @@ export const laneAtRest = (session: WorkerSession | undefined): boolean =>
 		(session.conversation !== undefined &&
 			(session.conversation.status === "exited" ||
 				session.conversation.status === "failed" ||
-				(session.conversation.status === "idle" && session.conversation.revision > 0))));
+				(session.conversation.status === "idle" && session.conversation.revision > 0 && !runsBackgroundTasks(session)))));
 
 export const workerCard = (worker: Pick<WorkerSummary, "role" | "workspace"> | undefined): Card => {
 	if (worker === undefined)

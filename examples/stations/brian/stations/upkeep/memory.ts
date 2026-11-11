@@ -18,9 +18,11 @@ export type AgentPick = { program: string; model: string }
 export type Agents = { uplifter: AgentPick; watcher: AgentPick }
 
 export const DEFAULT_AGENTS: Agents = {
-  uplifter: { program: "claude-code", model: "claude-opus-5-5" },
+  uplifter: { program: "claude-code", model: "opus" },
   watcher: { program: "pi", model: "openai-codex/gpt-6-luna" },
 }
+
+const RETIRED_DEFAULT_UPLIFTER: AgentPick = { program: "claude-code", model: "claude-opus-5-5" }
 
 export const pickId = (pick: AgentPick): string => `${pick.program}:${pick.model}`
 export const isLiteLLM = (pick: AgentPick): boolean => pick.model.startsWith("litellm/")
@@ -475,7 +477,8 @@ const decodeState = (value: unknown): State => {
   const agents = record(stored.agents)
   const pickOf = (value: unknown): AgentPick => {
     const pick = record(value)
-    return { program: text(pick.program), model: text(pick.model) }
+    const held = { program: text(pick.program), model: text(pick.model) }
+    return held.program === RETIRED_DEFAULT_UPLIFTER.program && held.model === RETIRED_DEFAULT_UPLIFTER.model ? DEFAULT_AGENTS.uplifter : held
   }
   const { cases, retired } = decodeCases(stored.version, stored.cases)
   const sweepOf = (value: unknown): Sweep | null => {

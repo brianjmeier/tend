@@ -784,7 +784,7 @@ export const createWorkersStation = (
 		return boardAsksOn(ctx.sessions, String(input.sessionId ?? "")).some((ask) => ask.id === asked);
 	};
 	const isPress = (name: string): name is (typeof PRESSES)[number] => (PRESSES as readonly string[]).includes(name);
-	const isPersonal = (name: string): boolean => (READS as readonly string[]).includes(name) || (STARTS as readonly string[]).includes(name) || (ORGANIZING as readonly string[]).includes(name);
+	const isPersonal = (name: string): boolean => name !== "delegate" && ((READS as readonly string[]).includes(name) || (STARTS as readonly string[]).includes(name) || (ORGANIZING as readonly string[]).includes(name));
 	type Section = ActionSection<WorkerRegion, WorkerCard>;
 	type Run = (tend: Handle, input: Input, ctx: ActionProps) => unknown;
 	const guardedArchive: Run = async (tend, input, ctx) => {

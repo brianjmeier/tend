@@ -161,6 +161,15 @@ describe("the program's own background work", () => {
     const closed = fold([{ kind: "background", tasks: 0 }], opened)
     expect(closed.backgroundTasks).toBe(0)
   })
+
+  test("the session summary stations read carries the open-task count while tasks run, and drops it when they end", () => {
+    const idle = fold([{ kind: "status", status: "idle" }])
+    expect(summarizeConversation(idle).backgroundTasks).toBeUndefined()
+    const opened = fold([{ kind: "background", tasks: 2 }], idle)
+    expect(summarizeConversation(opened)).toMatchObject({ status: "idle", backgroundTasks: 2 })
+    expect(summarizeConversation(fold([{ kind: "background", tasks: 1 }], opened)).backgroundTasks).toBe(1)
+    expect(summarizeConversation(fold([{ kind: "background", tasks: 0 }], opened)).backgroundTasks).toBeUndefined()
+  })
 })
 
 describe("the usage limit", () => {
