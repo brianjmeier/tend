@@ -155,3 +155,48 @@ describe("⌘K's printed shortcuts", () => {
     expect(ran).toEqual([])
   })
 })
+
+describe("the list scrolls only when the selection moves (R-556)", () => {
+  const rebuilt = (): readonly PaletteSectionModel[] => sections.map((section) => ({ ...section, rows: [...section.rows] }))
+  const watchScrolls = () => {
+    const scrolled: string[] = []
+    for (const row of document.querySelectorAll<HTMLElement>('[role="option"]')) {
+      row.scrollIntoView = () => {
+        scrolled.push(row.id)
+      }
+    }
+    return scrolled
+  }
+  const palette = (shown: readonly PaletteSectionModel[], query = "") => (
+    <CommandPalette query={query} sections={shown} onQuery={() => {}} onRun={() => {}} onClose={() => {}} />
+  )
+
+  test("rows rebuilt with the same selection leave a wheel-scrolled list where it was", () => {
+    const view = render(palette(rebuilt()))
+    const list = view.getByRole("listbox")
+    list.scrollTop = 240
+    const scrolled = watchScrolls()
+
+    view.rerender(palette(rebuilt()))
+    view.rerender(palette(rebuilt()))
+
+    expect(scrolled).toEqual([])
+    expect(list.scrollTop).toBe(240)
+  })
+
+  test("ArrowDown still brings the newly selected row into view", () => {
+    const view = render(palette(rebuilt()))
+    const scrolled = watchScrolls()
+    fireEvent.keyDown(view.getByRole("combobox", { name: "Jump to" }), { key: "ArrowDown" })
+    expect(scrolled).toEqual(["palette-split-down"])
+  })
+
+  test("a new query brings the first row back into view", () => {
+    const view = render(palette(rebuilt()))
+    fireEvent.keyDown(view.getByRole("combobox", { name: "Jump to" }), { key: "ArrowDown" })
+    const scrolled = watchScrolls()
+    fireEvent.input(view.getByRole("combobox", { name: "Jump to" }), { target: { value: "s" } })
+    view.rerender(palette(rebuilt(), "s"))
+    expect([...new Set(scrolled)]).toEqual(["palette-split-right"])
+  })
+})

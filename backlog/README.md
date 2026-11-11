@@ -564,6 +564,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-409 — A daemon stopped during start-up exits 0: the installer is killed first and sign-in watchers are left to the OS](upkeep/issues/409-a-daemon-stopped-during-start-up-exits-cleanly.md) | bug | done |
 | [UPK-410 — Every item a Lead puts before Brian on its board stands on its own](upkeep/issues/410-lead-board-items-stand-on-their-own.md) | bug | done |
 | [UPK-411 — The pid-file wait re-probes on a short interval, so a missed file-watch event cannot hang a test for 60 s](upkeep/issues/411-the-pid-file-wait-re-probes-so-a-missed-watch-event-cannot-hang-it.md) | bug | done |
+| [UPK-412 — Cmd K: the list scrolls only when the selection moves, so a wheel scroll stays put](upkeep/issues/412-cmd-k-list-scrolls-only-when-the-selection-moves.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

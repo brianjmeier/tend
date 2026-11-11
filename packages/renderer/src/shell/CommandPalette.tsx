@@ -102,11 +102,11 @@ export function CommandPalette<Entry extends PaletteItem>({
     },
     [],
   )
+  const selectedId = flat[selected]?.id
   useEffect(() => {
-    const entry = flat[selected]
-    if (entry === undefined) return
-    document.getElementById(`palette-${entry.id}`)?.scrollIntoView?.({ block: "nearest" })
-  }, [selected, flat])
+    if (selectedId === undefined) return
+    document.getElementById(`palette-${selectedId}`)?.scrollIntoView?.({ block: "nearest" })
+  }, [selectedId, query])
   let at = -1
   const rendered = sections.map((section) => ({
     label: section.label,
