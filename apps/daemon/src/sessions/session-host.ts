@@ -2602,11 +2602,17 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
         ...(restingModel === undefined ? [] : [{ id: "model", label: "Model", kind: "text" as const, value: restingModel }]),
         ...(restingEffort === undefined ? [] : [{ id: "effort", label: "Effort", kind: "text" as const, value: restingEffort }]),
       ]
-      const result = (options.mainThread ?? UNWATCHED).holding("a transcript page", () => conversationPager.read(
+      const mainThread = options.mainThread ?? UNWATCHED
+      const result = await conversationPager.readSliced(
         input.id,
         restingSettings.length === 0 ? source : { ...source, program: { ...source.program, settings: restingSettings } },
         input,
-      ))
+        {
+          now: () => options.clock.now(),
+          hold: (part, work) => mainThread.holding(part, work),
+          pause: () => new Promise<void>(resolve => { options.clock.setTimeout(resolve, 0) }),
+        },
+      )
       if ("kind" in result) return result
       const { progressInterrupted: _mark, ...state } = result
       return { ...state, status: restingStatus ?? summarizeConversation(source).status, held, inputRevision }

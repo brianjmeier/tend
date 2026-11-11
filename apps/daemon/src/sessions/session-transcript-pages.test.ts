@@ -43,7 +43,7 @@ const world = async (warnings: string[] = [], fileStamp?: (path: string) => Prom
   const snapshot = state
   const pager = createConversationPager({ incarnation: "test-daemon" })
   const paged: unknown[] = []
-  const watchedPager: typeof pager = { ...pager, read: (sessionId, pagerState, query) => { paged.push(pagerState.items); return pager.read(sessionId, pagerState, query) } }
+  const watchedPager: typeof pager = { ...pager, readSliced: (sessionId, pagerState, query, slicing) => { paged.push(pagerState.items); return pager.readSliced(sessionId, pagerState, query, slicing) } }
   const host = createSessionHost({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath: "/unused", conversationPager: watchedPager,
     ...(fileStamp === undefined ? {} : { fileStamp }) })
   host.wireConversations({ transcript: () => state } as unknown as ConversationCustody)

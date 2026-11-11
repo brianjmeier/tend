@@ -280,3 +280,93 @@ describe("a page of a 64 MB transcript re-read from its files touches the page, 
     expect(touched.size).toBeLessThanOrEqual(next.page.entries.length + 1)
   }, 60_000)
 })
+
+describe("a transcript page holds the main thread in short slices and measures each row once", () => {
+  const ROWS = 6_000
+  const measured = { count: 0 }
+  const counted = (text: string): ConversationItem["parts"][number] => {
+    const part = { kind: "text" as const, text }
+    return Object.defineProperty(part, "toJSON", { value: () => { measured.count++; return { kind: part.kind, text: part.text } } })
+  }
+  const output = (n: number, size: number): string => `${n} ${"tool output line\n".repeat(Math.ceil(size / 17))}`.slice(0, size)
+  const heavy = (n: number, last = ""): ConversationRow => ({
+    item: n % 20 === 0
+      ? { role: "user", parts: [{ kind: "text", text: `ask ${n}${last}` }] }
+      : { role: "tool", parts: [counted(`${output(n, 120_000)}${last}`)] },
+    cursor: `entry-${n}`,
+  })
+  const reread = (count: number, lastRewritten = false) => withItems(
+    initialConversationState(1),
+    Array.from({ length: count }, (_, n) => heavy(n, lastRewritten && n === count - 1 ? " and more" : "")),
+  )
+  const slicer = () => {
+    const slices: number[] = [0]
+    const parts = new Set<string>()
+    return {
+      slices, parts,
+      slicing: {
+        now: () => performance.now(),
+        hold: <T>(part: string, work: () => T): T => {
+          parts.add(part)
+          const began = performance.now()
+          try { return work() } finally { slices[slices.length - 1]! += performance.now() - began }
+        },
+        pause: async () => { slices.push(0); await Promise.resolve() },
+      },
+    }
+  }
+
+  test("a cold first page of a real-size transcript never holds the thread over 50 ms at once, and answers as the whole read does", async () => {
+    const source = reread(ROWS)
+    expect(Buffer.byteLength(JSON.stringify(source.items.slice(0, 100)))).toBeGreaterThan(10 * 1024 * 1024)
+    const { slices, parts, slicing } = slicer()
+    const sliced = await createConversationPager({ incarnation: "fixture-incarnation" }).readSliced("s", source, {}, slicing)
+    const whole = createConversationPager({ incarnation: "fixture-incarnation" }).read("s", source)
+    expect(sliced).toEqual(whole)
+    expect(slices.length).toBeGreaterThan(1)
+    expect(Math.max(...slices)).toBeLessThan(50)
+    expect([...parts].sort()).toEqual(["a transcript index", "a transcript page"])
+  }, 60_000)
+
+  test("a read paused between slices answers for the rows it was given while another read appends", async () => {
+    const pager = createConversationPager({ incarnation: "fixture-incarnation" })
+    const source = reread(ROWS)
+    const recent = pager.read("s", source) as ReturnType<typeof pager.snapshot>
+    const older = pager.read("s", source, { read: "older", cursor: recent.page.before! }) as typeof recent
+    const { slicing } = slicer()
+    let appended = false
+    const answer = await pager.readSliced("s", source, { read: "newer", cursor: older.page.after! }, {
+      ...slicing,
+      now: () => 0,
+      pause: async () => {},
+      hold: (part, work) => {
+        if (!appended && part === "a transcript page") { appended = true; pager.read("s", reread(ROWS + 40)) }
+        return slicing.hold(part, work)
+      },
+    }) as typeof recent
+    expect(appended).toBe(true)
+    expect(answer.page.total).toBe(ROWS)
+    expect(answer.page.end).toBeLessThanOrEqual(ROWS)
+    expect(answer.items.every(item => item !== undefined)).toBe(true)
+  }, 60_000)
+
+  test("a transcript re-read from its file measures none of the rows it already measured", async () => {
+    const pager = createConversationPager({ incarnation: "fixture-incarnation" })
+    const first = pager.read("s", reread(ROWS)) as ReturnType<typeof pager.snapshot>
+    measured.count = 0
+    const again = await pager.readSliced("s", reread(ROWS + 1), {}, slicer().slicing) as typeof first
+    expect(again.page.timeline).toEqual(first.page.timeline)
+    expect(measured.count).toBe(0)
+  }, 60_000)
+
+  test("a rewritten last row restarts the index but re-measures only that row", async () => {
+    const pager = createConversationPager({ incarnation: "fixture-incarnation" })
+    const first = pager.read("s", reread(ROWS)) as ReturnType<typeof pager.snapshot>
+    measured.count = 0
+    const again = await pager.readSliced("s", reread(ROWS, true), {}, slicer().slicing) as typeof first
+    expect(again.page.timeline.generation).toBeGreaterThan(first.page.timeline.generation)
+    expect(again.page.entries.map(entry => entry.version).slice(0, -1)).toEqual(first.page.entries.map(entry => entry.version).slice(0, -1))
+    expect(again.page.entries.at(-1)!.version).not.toBe(first.page.entries.at(-1)!.version)
+    expect(measured.count).toBeLessThanOrEqual(1)
+  }, 60_000)
+})

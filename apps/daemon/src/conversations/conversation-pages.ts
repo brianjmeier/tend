@@ -27,26 +27,34 @@ import {
 } from "../../../../packages/protocol/src/conversation-wire"
 import type { ConversationItem, ConversationPart } from "../../../../packages/tend/src/index"
 import type { ConversationState } from "./conversation-state"
+import { countLoad } from "../runtime/main-thread-watch"
 
 
 const INDEX_BYTES = 16 * 1024 * 1024
 const INDEX_SESSIONS = 32
 const CONTROL_BYTES = 128 * 1024
 const ROW_OVERHEAD = 640
+const SLICE_MS = 10
+const INDEX_PART = "a transcript index"
+const PAGE_PART = "a transcript page"
 const CONTROL_FIELDS = [
   "draft", "pendingRequests", "queue", "statusLine", "chips", "widgets", "program", "exit", "deliveries", "sent",
 ] as const
 type ControlField = (typeof CONTROL_FIELDS)[number]
 
 type SourceFacts = { version: string; byteLength: number }
+type Shaped = { item: ConversationItem; preview: ConversationPreview }
 type Row = {
   key: string
   user: boolean
 }
 type Index = {
   facts: WeakMap<object, SourceFacts>
+  shaped: WeakMap<object, Shaped>
   timeline: ConversationTimeline
   items: readonly ConversationTranscriptRow[]
+  prior: readonly ConversationTranscriptRow[]
+  priorByCursor: Map<string, ConversationTranscriptRow> | undefined
   rows: Row[]
   byKey: Map<string, number>
   bytes: number
@@ -54,6 +62,11 @@ type Index = {
 
 export type PagerState = Omit<ConversationSnapshot, "page"> | ConversationState
 export type PagedState = Omit<ConversationSnapshot, "page"> & { page: ConversationPage }
+export type PageSlicing = {
+  readonly now: () => number
+  readonly hold: <T>(part: string, work: () => T) => T
+  readonly pause: () => Promise<void>
+}
 
 const json = (value: unknown): string => JSON.stringify(value) ?? "null"
 const byteLen = (value: unknown): number => Buffer.byteLength(json(value))
@@ -158,12 +171,12 @@ const wholeTextOf = (item: ConversationItem): string => {
 }
 
 const previewFacts = (
-  original: ConversationItem,
+  originalBytes: number,
   shaped: ConversationItem,
   omittedLines: number,
   whole: string,
 ): ConversationPreview => {
-  const omittedBytes = Math.max(0, byteLen(original) - byteLen(shaped))
+  const omittedBytes = Math.max(0, originalBytes - byteLen(shaped))
   const submitted = submittedWords(whole)
   return {
     ...(omittedBytes > 0 || omittedLines > 0 ? { omitted: { bytes: omittedBytes, lines: omittedLines } } : {}),
@@ -191,13 +204,15 @@ export const saidPreviewOf = (said: Said, budget = CONVERSATION_MESSAGE_PREVIEW_
 export const previewOf = (
   item: ConversationItem,
   budget = CONVERSATION_MESSAGE_PREVIEW_HEAD_BYTES,
-): { item: ConversationItem; preview: ConversationPreview } => {
+): Shaped => previewMeasured(item, byteLen(item), budget)
+
+const previewMeasured = (item: ConversationItem, originalBytes: number, budget: number): Shaped => {
   const { detail: _detail, ...rest } = item
   const whole = wholeTextOf(item)
   const cut = shapeParts(item.parts, budget)
   let shaped: ConversationItem = { ...rest, parts: cut.parts }
   if (byteLen(shaped) <= CONVERSATION_MESSAGE_PREVIEW_BYTES) {
-    return { item: shaped, preview: previewFacts(item, shaped, cut.omittedLines, whole) }
+    return { item: shaped, preview: previewFacts(originalBytes, shaped, cut.omittedLines, whole) }
   }
   shaped = {
     ...rest,
@@ -207,7 +222,7 @@ export const previewOf = (
           : part.kind === "text" ? [{ kind: "text", text: "" }]
             : []),
   }
-  return { item: shaped, preview: previewFacts(item, shaped, lines(whole), whole) }
+  return { item: shaped, preview: previewFacts(originalBytes, shaped, lines(whole), whole) }
 }
 
 const placeholderOf = (field: ControlField, value: unknown): unknown => {
@@ -243,8 +258,9 @@ export const createConversationPager = (
   const rowBytes = (key: string, row: ConversationTranscriptRow): number =>
     ROW_OVERHEAD + key.length * 2 + (row.cursor?.length ?? 0) * 2
 
-  const extendsIndex = (index: Index, state: PagerState): boolean => {
-    if (index.timeline.epoch !== state.epoch || state.items.length < index.rows.length) return false
+  const restartReason = (index: Index, state: PagerState): string | undefined => {
+    if (index.timeline.epoch !== state.epoch) return "timeline changed"
+    if (state.items.length < index.rows.length) return "rows shrank"
     const sameRow = (n: number): boolean => {
       const old = index.items[n]!
       const next = state.items[n]!
@@ -255,7 +271,45 @@ export const createConversationPager = (
       if (known) index.facts.set(next.item, known)
       return true
     }
-    return index.rows.length === 0 || (sameRow(0) && sameRow(index.rows.length - 1))
+    if (index.rows.length === 0) return undefined
+    if (!sameRow(0)) return "first row rewritten"
+    return sameRow(index.rows.length - 1) ? undefined : "last row rewritten"
+  }
+
+  const carried = (index: Index, n: number, row: ConversationTranscriptRow): boolean => {
+    const at = index.prior[n]
+    if (at === undefined) return false
+    const old = at.cursor === row.cursor
+      ? at
+      : row.cursor === undefined ? undefined : priorByCursor(index).get(row.cursor)
+    if (old === undefined || old.item === row.item) return false
+    const known = index.facts.get(old.item)
+    if (known === undefined || !sameJson(old.item, row.item)) return false
+    index.facts.set(row.item, known)
+    const shaped = index.shaped.get(old.item)
+    if (shaped !== undefined) index.shaped.set(row.item, shaped)
+    countLoad("transcript row carries")
+    return true
+  }
+
+  const priorByCursor = (index: Index): Map<string, ConversationTranscriptRow> => {
+    index.priorByCursor ??= new Map(index.prior.flatMap(row => row.cursor === undefined ? [] : [[row.cursor, row] as const]))
+    return index.priorByCursor
+  }
+
+  const rowFacts = (index: Index, n: number, row: ConversationTranscriptRow): SourceFacts => {
+    const known = index.facts.get(row.item)
+    if (known !== undefined || carried(index, n, row)) return known ?? index.facts.get(row.item)!
+    countLoad("transcript row measures")
+    return facts(row.item, index.facts)
+  }
+
+  const rowPreview = (index: Index, row: ConversationTranscriptRow, measured: SourceFacts): Shaped => {
+    const known = index.shaped.get(row.item)
+    if (known !== undefined) return known
+    const shaped = previewMeasured(row.item, measured.byteLength, CONVERSATION_MESSAGE_PREVIEW_HEAD_BYTES)
+    index.shaped.set(row.item, shaped)
+    return shaped
   }
 
   const keep = (sessionId: string, index: Index): Index => {
@@ -275,13 +329,18 @@ export const createConversationPager = (
     }
     const prior = indexes.get(sessionId)
     if (prior && prior.timeline.epoch === state.epoch && prior.items === state.items) return keep(sessionId, prior)
-    const extending = prior !== undefined && extendsIndex(prior, state)
-    const index: Index = extending
-      ? { ...prior, items: state.items }
+    const restart = prior === undefined ? "built" : restartReason(prior, state)
+    if (restart === "built") countLoad("transcript index builds")
+    else if (restart !== undefined) countLoad(`transcript index restarts (${restart})`)
+    const sameEpoch = prior?.timeline.epoch === state.epoch
+    const index: Index = prior !== undefined && restart === undefined
+      ? { ...prior, items: state.items, prior: prior.items, priorByCursor: undefined }
       : {
-        facts: prior?.timeline.epoch === state.epoch ? prior.facts : new WeakMap<object, SourceFacts>(),
+        facts: sameEpoch ? prior.facts : new WeakMap<object, SourceFacts>(),
+        shaped: sameEpoch ? prior.shaped : new WeakMap<object, Shaped>(),
         timeline: { sessionId, incarnation, epoch: state.epoch, generation: ++serial },
-        items: state.items, rows: [], byKey: new Map(), bytes: 0,
+        items: state.items, prior: sameEpoch ? prior.items : [], priorByCursor: undefined,
+        rows: [], byKey: new Map(), bytes: 0,
       }
     let bytes = index.bytes
     for (let n = index.rows.length; n < state.items.length; n++) {
@@ -316,10 +375,12 @@ export const createConversationPager = (
     }
   }
 
-  const read = (
-    sessionId: string, state: PagerState, query: ConversationRead = {},
-  ): PagedState | ConversationContentAnswer => {
+  function* steps(
+    sessionId: string, state: PagerState, query: ConversationRead,
+  ): Generator<string, PagedState | ConversationContentAnswer, void> {
     const index = obtain(sessionId, state)
+    const total = state.items.length
+    yield PAGE_PART
     if (query.read === "content") {
       const data = unpack(query.contentId)
       validate(index, data, true)
@@ -343,13 +404,13 @@ export const createConversationPager = (
     }
 
     const mode = query.read ?? "recent"
-    let anchor = index.rows.length
+    let anchor = total
     if (query.read === "older" || query.read === "newer") {
       const data = unpack(query.cursor)
       validate(index, data)
       if (
         !Number.isSafeInteger(data.anchor) ||
-        (data.anchor as number) < 0 || (data.anchor as number) > index.rows.length
+        (data.anchor as number) < 0 || (data.anchor as number) > total
       ) return fail("invalid-cursor", "Invalid history boundary")
       anchor = data.anchor as number
     }
@@ -380,14 +441,15 @@ export const createConversationPager = (
     const limit = mode === "recent" ? CONVERSATION_INITIAL_TURNS : CONVERSATION_OLDER_TURNS
     for (
       let n = forward ? anchor : anchor - 1;
-      n >= 0 && n < index.rows.length;
+      n >= 0 && n < total;
       n += forward ? 1 : -1
     ) {
       const row = index.rows[n]!
       if (forward && row.user && entries.length > 0) turns++
       if (turns >= limit) break
+      if (entries.length > 0) yield PAGE_PART
       const source = state.items[n]!
-      const measured = facts(source.item, index.facts)
+      const measured = rowFacts(index, n, source)
       const metadata: ConversationPageEntry = {
         key: row.key, entryId: source.cursor ?? null, order: n, version: measured.version,
       }
@@ -402,7 +464,7 @@ export const createConversationPager = (
           id: token(index, { key: row.key, version: measured.version }),
           byteLength: measured.byteLength,
         }
-        const shaped = previewOf(source.item)
+        const shaped = rowPreview(index, source, measured)
         shipped = { ...shipped, item: shaped.item, preview: shaped.preview, ...(source.said === undefined ? {} : { said: saidPreviewOf(source.said) }) }
       }
       const cost = byteLen(shipped) + byteLen(metadata) + 64
@@ -419,21 +481,48 @@ export const createConversationPager = (
       }
       if ((!forward && row.user) || entries.length % 32 === 0) turns++
     }
-    if (entries.length === 0 && (forward ? anchor < index.rows.length : anchor > 0)) {
+    if (entries.length === 0 && (forward ? anchor < total : anchor > 0)) {
       return fail("resource-limit", "One conversation entry exceeds the page metadata budget")
     }
     projected.items = items
     const page: ConversationPage = {
-      timeline: index.timeline, mode, entries, start, end, total: index.rows.length,
+      timeline: index.timeline, mode, entries, start, end, total,
       before: start > 0 ? token(index, { anchor: start }) : null,
-      after: end < index.rows.length ? token(index, { anchor: end }) : null,
-      continuedTurn: (start > 0 && !index.rows[start]?.user) || (end < index.rows.length && !index.rows[end]?.user),
+      after: end < total ? token(index, { anchor: end }) : null,
+      continuedTurn: (start > 0 && !index.rows[start]?.user) || (end < total && !index.rows[end]?.user),
       ...(details.length ? { details } : {}),
     }
     if (byteLen({ ...projected, page }) > CONVERSATION_PAGE_BYTES) {
       return fail("resource-limit", "Conversation page exceeds its byte budget")
     }
     return { ...projected, page }
+  }
+
+  const read = (
+    sessionId: string, state: PagerState, query: ConversationRead = {},
+  ): PagedState | ConversationContentAnswer => {
+    const work = steps(sessionId, state, query)
+    for (;;) {
+      const next = work.next()
+      if (next.done) return next.value
+    }
+  }
+
+  const readSliced = async (
+    sessionId: string, state: PagerState, query: ConversationRead, slicing: PageSlicing,
+  ): Promise<PagedState | ConversationContentAnswer> => {
+    const work = steps(sessionId, state, query)
+    let part = INDEX_PART
+    let began = slicing.now()
+    for (;;) {
+      const next = slicing.hold(part, () => work.next())
+      if (next.done) return next.value
+      part = next.value
+      if (slicing.now() - began < SLICE_MS) continue
+      await slicing.pause()
+      if (closed) return fail("resource-limit", "Conversation pager is closed")
+      began = slicing.now()
+    }
   }
 
   const interrupted: ConversationProgressEvent = {
@@ -445,6 +534,7 @@ export const createConversationPager = (
     snapshot: (sessionId: string, state: PagerState): PagedState =>
       read(sessionId, state) as PagedState,
     read,
+    readSliced,
     progress: (event: ConversationProgressEvent): ConversationProgressEvent => {
       if (byteLen(event) <= CONVERSATION_MESSAGE_PREVIEW_BYTES) return event
       if (event.kind === "item") {
