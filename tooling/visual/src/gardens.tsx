@@ -19,6 +19,6 @@ if (rootElement === null) throw new Error("The gardens harness root is missing")
 
 createRendererRoot(rootElement, browserRendererIO()).render(
   <div className="h-screen">
-    <GardenShell opening={screen.opening} active={screen.active} boardOf={gardenBoards(layoutOf(params.get("template")))} onAct={(act) => console.info("gardens act", act)} />
+    <GardenShell initialTabs={screen.opening} initialActive={screen.active} boardOf={gardenBoards(layoutOf(params.get("template")))} onAct={(act) => console.info("gardens act", act)} />
   </div>,
 )

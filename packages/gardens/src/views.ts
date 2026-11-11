@@ -1,8 +1,9 @@
 import type { DotState } from "../../kit/src/primitives"
 import type { Shape, Template } from "./template"
 
-export type Role = "builder" | "fixer" | "reviewer" | "planner" | "keeper"
-export type Scarf = Role | "home" | "garden"
+export type Palette = "station-1" | "station-2" | "station-3" | "station-4" | "station-5" | "station-6" | "home"
+
+export type Scarf = { readonly label: string; readonly palette: Palette }
 
 export type Tone = "plain" | "ok" | "warn"
 
@@ -12,8 +13,8 @@ export type Said = { readonly kind: "list"; readonly items: readonly string[] } 
 
 export type TendyHeaderView = {
   readonly name: string
-  readonly scarf: Scarf
-  readonly role: Role | null
+  readonly palette: Palette
+  readonly role: string | null
   readonly facts: readonly string[]
   readonly said: Said
   readonly state: StateView | null
@@ -24,7 +25,7 @@ export type GardenCard = {
   readonly id: string
   readonly name: string
   readonly state: StateView
-  readonly faces: readonly Scarf[]
+  readonly faces: readonly Palette[]
   readonly line: string
 }
 
@@ -36,7 +37,7 @@ export type GardensView = {
 
 export type AskOption = { readonly key: string; readonly label: string }
 
-export type AskWho = { readonly id: string; readonly name: string; readonly role: Role; readonly garden: string }
+export type AskWho = { readonly id: string; readonly name: string; readonly role: Scarf; readonly garden: string }
 
 export type Ask = {
   readonly id: string
@@ -53,7 +54,7 @@ export type TendyState = "needs" | "working" | "idle"
 export type TendyRowView = {
   readonly id: string
   readonly name: string
-  readonly role: Role
+  readonly role: Scarf
   readonly line: string
   readonly age: string
   readonly state: TendyState
@@ -99,7 +100,7 @@ export type ChatLine = { readonly from: "person" | "tendy"; readonly text: strin
 
 export type FloatingTendy = {
   readonly name: string
-  readonly scarf: Scarf
+  readonly palette: Palette
   readonly bubble: string | null
   readonly chat: readonly ChatLine[]
   readonly tray: "open" | "closed"

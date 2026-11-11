@@ -1,21 +1,10 @@
 export const GRID_COLUMNS = 12
-const MOST_ROWS = 12
 
 export type Shape = "tendy" | "gardens" | "asks" | "tendies" | "list" | "running" | "drawing"
 
-export const SOURCES = {
-  "garden.tendy": { shape: "tendy", params: ["garden"] },
-  "tendy.self": { shape: "tendy", params: ["tendy"] },
-  "garden.gardens": { shape: "gardens", params: ["garden"] },
-  "garden.asks": { shape: "asks", params: ["garden"] },
-  "tendy.asks": { shape: "asks", params: ["tendy"] },
-  "garden.tendies": { shape: "tendies", params: ["garden"] },
-  "tendy.started": { shape: "tendies", params: ["tendy"] },
-  "garden.running": { shape: "running", params: ["garden"] },
-  "github.pulls": { shape: "list", params: ["repo", "which"] },
-  "linear.tickets": { shape: "list", params: ["team"] },
-  "tendy.drawing": { shape: "drawing", params: ["tendy", "drawing"] },
-} as const satisfies Record<string, { readonly shape: Shape; readonly params: readonly string[] }>
+export type SourceEntry = { readonly shape: Shape; readonly params: readonly string[] }
+
+export type SourceCatalogue = Readonly<Record<string, SourceEntry>>
 
 export const COMPONENTS = {
   "tendy-header": "tendy",
@@ -28,12 +17,11 @@ export const COMPONENTS = {
   drawn: "drawing",
 } as const satisfies Record<string, Shape>
 
-export type SourceName = keyof typeof SOURCES
 export type ComponentName = keyof typeof COMPONENTS
 
-export type GridArea = { readonly columns: number; readonly rows: number; readonly order: number }
+export type GridArea = { readonly column: number; readonly row: number; readonly columns: number; readonly rows: number }
 
-export type SourceBinding = { readonly name: SourceName; readonly params: Readonly<Record<string, string>> }
+export type SourceBinding = { readonly name: string; readonly params: Readonly<Record<string, string>> }
 
 export type Region = {
   readonly id: string
@@ -48,78 +36,114 @@ export type Template = { readonly id: string; readonly regions: readonly Region[
 export type Refused = { readonly kind: "refused"; readonly reasons: readonly string[] }
 export type Parsed = { readonly kind: "template"; readonly template: Template } | Refused
 
+const TEMPLATE_KEYS = ["id", "regions"]
+const REGION_KEYS = ["id", "title", "area", "component", "source"]
+const AREA_KEYS = ["column", "row", "columns", "rows"]
+const SOURCE_KEYS = ["name", "params"]
+
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value)
-const isSource = (name: string): name is SourceName => Object.hasOwn(SOURCES, name)
 const isComponent = (name: string): name is ComponentName => Object.hasOwn(COMPONENTS, name)
 const names = (record: object): string => Object.keys(record).sort().join(", ")
 const isWhole = (value: unknown, least: number, most: number): value is number =>
   typeof value === "number" && Number.isInteger(value) && value >= least && value <= most
+const kept = (reasons: readonly (string | null)[]): string[] => reasons.filter((reason): reason is string => reason !== null)
+const strangers = (record: Record<string, unknown>, allowed: readonly string[], say: (key: string) => string): string[] =>
+  Object.keys(record).filter((key) => !allowed.includes(key)).map(say)
 
 export const sourceKey = (source: SourceBinding): string =>
-  [source.name, ...Object.keys(source.params).sort().map((param) => `${param}=${source.params[param]}`)].join(" ")
-
-export const sourceShape = (name: SourceName): Shape => SOURCES[name].shape
+  JSON.stringify([source.name, Object.keys(source.params).sort().map((param) => [param, source.params[param]])])
 
 const areaReasons = (where: string, area: unknown): string[] => {
-  if (!isRecord(area)) return [`${where}: area must say columns, rows and order.`]
-  return [
-    isWhole(area.columns, 1, GRID_COLUMNS) ? null : `${where}: columns must be a whole number from 1 to ${GRID_COLUMNS}.`,
-    isWhole(area.rows, 1, MOST_ROWS) ? null : `${where}: rows must be a whole number from 1 to ${MOST_ROWS}.`,
-    isWhole(area.order, -MOST_ROWS * GRID_COLUMNS, MOST_ROWS * GRID_COLUMNS) ? null : `${where}: order must be a whole number.`,
-  ].filter((reason): reason is string => reason !== null)
+  if (!isRecord(area)) return [`${where}: area must say column, row, columns and rows.`]
+  const column = isWhole(area.column, 1, GRID_COLUMNS)
+  const columns = isWhole(area.columns, 1, GRID_COLUMNS)
+  const room = column ? GRID_COLUMNS - (area.column as number) + 1 : GRID_COLUMNS
+  return kept([
+    ...strangers(area, AREA_KEYS, (key) => `${where}: the area has "${key}", which it does not take. It takes: ${AREA_KEYS.join(", ")}.`),
+    column ? null : `${where}: column must be a whole number from 1 to ${GRID_COLUMNS}.`,
+    isWhole(area.row, 1, Number.MAX_SAFE_INTEGER) ? null : `${where}: row must be a whole number from 1 up.`,
+    columns ? null : `${where}: columns must be a whole number from 1 to ${GRID_COLUMNS}.`,
+    isWhole(area.rows, 1, Number.MAX_SAFE_INTEGER) ? null : `${where}: rows must be a whole number from 1 up.`,
+    column && columns && (area.columns as number) > room ? `${where}: from column ${area.column} it may take 1 to ${room} columns, not ${area.columns}.` : null,
+  ])
 }
 
-const bindingReasons = (where: string, component: ComponentName, source: unknown): string[] => {
+const fitReasons = (where: string, component: string, name: string, catalogue: SourceCatalogue): string[] => {
+  if (!isComponent(component)) return []
+  const fits = Object.keys(catalogue).filter((source) => catalogue[source]!.shape === COMPONENTS[component])
+  return fits.includes(name) ? [] : [`${where}: ${component} cannot show ${name}. Sources it can show: ${fits.join(", ")}.`]
+}
+
+const sourceReasons = (where: string, component: string, source: unknown, catalogue: SourceCatalogue): string[] => {
   if (!isRecord(source) || typeof source.name !== "string") return [`${where}: source must name a source.`]
-  if (!isSource(source.name)) return [`${where}: "${source.name}" is not a source. The sources are: ${names(SOURCES)}.`]
-  const fits = (Object.keys(SOURCES) as SourceName[]).filter((name) => sourceShape(name) === COMPONENTS[component])
-  if (!fits.includes(source.name)) return [`${where}: ${component} cannot show ${source.name}. Sources it can show: ${fits.join(", ")}.`]
-  if (!isRecord(source.params)) return [`${where}: ${source.name} needs its parameters: ${SOURCES[source.name].params.join(", ")}.`]
-  const wanted: readonly string[] = SOURCES[source.name].params
+  const extra = strangers(source, SOURCE_KEYS, (key) => `${where}: the source has "${key}", which it does not take. It takes: ${SOURCE_KEYS.join(", ")}.`)
+  const entry = catalogue[source.name]
+  if (entry === undefined || !Object.hasOwn(catalogue, source.name)) return [...extra, `${where}: "${source.name}" is not a source. The sources are: ${names(catalogue)}.`]
+  const fit = fitReasons(where, component, source.name, catalogue)
+  if (!isRecord(source.params)) return [...extra, ...fit, `${where}: ${source.name} needs its parameters: ${entry.params.join(", ")}.`]
   const given = source.params
-  const missing = wanted.filter((param) => typeof given[param] !== "string" || given[param] === "")
-  const extra = Object.keys(given).filter((param) => !wanted.includes(param))
-  const needs = `${where}: ${source.name} needs ${wanted.join(", ")}.`
-  return [
+  const missing = entry.params.filter((param) => typeof given[param] !== "string" || given[param] === "")
+  const unknown = Object.keys(given).filter((param) => !entry.params.includes(param))
+  const needs = `${where}: ${source.name} needs ${entry.params.join(", ")}.`
+  return kept([
+    ...extra,
+    ...fit,
     missing.length === 0 ? null : `${needs} Missing: ${missing.join(", ")}.`,
-    extra.length === 0 ? null : `${needs} Not taken: ${extra.join(", ")}.`,
-  ].filter((reason): reason is string => reason !== null)
+    unknown.length === 0 ? null : `${needs} Not taken: ${unknown.join(", ")}.`,
+  ])
 }
 
-const regionReasons = (input: unknown, index: number): string[] => {
+const regionReasons = (input: unknown, index: number, catalogue: SourceCatalogue): string[] => {
   if (!isRecord(input)) return [`Region ${index + 1} is not a region.`]
   if (typeof input.id !== "string" || input.id === "") return [`Region ${index + 1} needs an id.`]
   const where = `Region "${input.id}"`
-  const title = typeof input.title === "string" || input.title === null ? [] : [`${where}: title must be words or null.`]
-  if (typeof input.component !== "string") return [...title, `${where}: component must name a component.`]
-  if (!isComponent(input.component)) return [...title, `${where}: "${input.component}" is not a component. The components are: ${names(COMPONENTS)}.`]
-  return [...title, ...areaReasons(where, input.area), ...bindingReasons(where, input.component, input.source)]
+  const component = typeof input.component === "string" ? input.component : ""
+  return kept([
+    ...strangers(input, REGION_KEYS, (key) => `${where} has "${key}", which a region does not take. It takes: ${REGION_KEYS.join(", ")}.`),
+    typeof input.title === "string" || input.title === null ? null : `${where}: title must be words or null.`,
+    typeof input.component !== "string" ? `${where}: component must name a component.` : null,
+    component !== "" && !isComponent(component) ? `${where}: "${component}" is not a component. The components are: ${names(COMPONENTS)}.` : null,
+    ...areaReasons(where, input.area),
+    ...sourceReasons(where, component, input.source, catalogue),
+  ])
 }
 
-const regionOf = (input: Record<string, unknown>): Region => {
-  const area = input.area as Record<string, number>
-  const source = input.source as { name: SourceName; params: Record<string, string> }
+const covers = (a: GridArea, b: GridArea): boolean =>
+  a.column < b.column + b.columns && b.column < a.column + a.columns && a.row < b.row + b.rows && b.row < a.row + a.rows
+
+const overlapReasons = (regions: readonly Region[]): string[] =>
+  regions.flatMap((first, index) =>
+    regions.slice(index + 1).filter((second) => covers(first.area, second.area)).map((second) => `Regions "${first.id}" and "${second.id}" overlap.`),
+  )
+
+const regionOf = (input: Record<string, unknown>, catalogue: SourceCatalogue): Region => {
+  const area = input.area as GridArea
+  const source = input.source as SourceBinding
   return {
     id: input.id as string,
     title: input.title as string | null,
-    area: { columns: area.columns!, rows: area.rows!, order: area.order! },
+    area: { column: area.column, row: area.row, columns: area.columns, rows: area.rows },
     component: input.component as ComponentName,
-    source: { name: source.name, params: Object.fromEntries(SOURCES[source.name].params.map((param) => [param, source.params[param]!])) },
+    source: { name: source.name, params: Object.fromEntries(catalogue[source.name]!.params.map((param) => [param, source.params[param]!])) },
   }
 }
 
-export const parseTemplate = (input: unknown): Parsed => {
+export const parseTemplate = (input: unknown, catalogue: SourceCatalogue): Parsed => {
   if (!isRecord(input) || typeof input.id !== "string" || input.id === "") return { kind: "refused", reasons: ["A template needs an id."] }
   if (!Array.isArray(input.regions)) return { kind: "refused", reasons: ["A template needs a list of regions."] }
   const regions: readonly unknown[] = input.regions
   const ids = regions.map((region) => (isRecord(region) ? region.id : undefined))
   const repeated = [...new Set(ids.filter((id, index) => typeof id === "string" && ids.indexOf(id) !== index))]
   const reasons = [
-    ...regions.flatMap((region, index) => regionReasons(region, index)),
+    ...strangers(input, TEMPLATE_KEYS, (key) => `The template has "${key}", which a template does not take. It takes: ${TEMPLATE_KEYS.join(", ")}.`),
+    ...regions.flatMap((region, index) => regionReasons(region, index, catalogue)),
     ...repeated.map((id) => `Two regions are called "${String(id)}".`),
   ]
   if (reasons.length > 0) return { kind: "refused", reasons }
-  return { kind: "template", template: { id: input.id, regions: regions.map((region) => regionOf(region as Record<string, unknown>)) } }
+  const taken = regions.map((region) => regionOf(region as Record<string, unknown>, catalogue))
+  const overlaps = overlapReasons(taken)
+  if (overlaps.length > 0) return { kind: "refused", reasons: overlaps }
+  return { kind: "template", template: { id: input.id, regions: taken } }
 }
 
 const missingRegion = (template: Template, id: string): Refused => ({
@@ -127,12 +151,12 @@ const missingRegion = (template: Template, id: string): Refused => ({
   reasons: [`There is no region "${id}". The regions are: ${template.regions.map((region) => region.id).join(", ")}.`],
 })
 
-export const addRegion = (template: Template, region: Region): Parsed =>
-  parseTemplate({ ...template, regions: [...template.regions, region] })
+export const addRegion = (template: Template, region: Region, catalogue: SourceCatalogue): Parsed =>
+  parseTemplate({ ...template, regions: [...template.regions, region] }, catalogue)
 
-export const moveRegion = (template: Template, id: string, area: GridArea): Parsed => {
+export const moveRegion = (template: Template, id: string, area: GridArea, catalogue: SourceCatalogue): Parsed => {
   if (!template.regions.some((region) => region.id === id)) return missingRegion(template, id)
-  return parseTemplate({ ...template, regions: template.regions.map((region) => (region.id === id ? { ...region, area } : region)) })
+  return parseTemplate({ ...template, regions: template.regions.map((region) => (region.id === id ? { ...region, area } : region)) }, catalogue)
 }
 
 export const removeRegion = (template: Template, id: string): Parsed => {

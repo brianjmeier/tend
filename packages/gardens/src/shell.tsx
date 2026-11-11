@@ -6,12 +6,12 @@ import { PaneTab, type TabKind } from "../../kit/src/panes"
 import { FOCUS_RING, IconButton, Kbd } from "../../kit/src/primitives"
 import { EmptyState } from "../../kit/src/rows"
 import { GardenBoard } from "./board"
-import { HOME_GARDEN } from "./templates"
 import type { Act, Board, Tab } from "./views"
 
 export type OpenTab = Exclude<Tab, { readonly kind: "home" }>
 
 const HOME: Tab = { kind: "home" }
+const HOME_GARDEN = "home"
 
 const TAB_ICON: Readonly<Record<Tab["kind"], IconName>> = { home: "home", garden: "leaf", tendy: "users" }
 const TAB_KIND: Readonly<Record<Tab["kind"], TabKind>> = { home: "home", garden: "home", tendy: "session" }
@@ -20,18 +20,18 @@ const keyOf = (tab: Tab): string => (tab.kind === "home" ? "home" : `${tab.kind}
 const labelOf = (tab: Tab): string => (tab.kind === "home" ? "Home" : tab.name)
 
 export function GardenShell({
-  opening,
-  active,
+  initialTabs,
+  initialActive,
   boardOf,
   onAct,
 }: {
-  readonly opening: readonly OpenTab[]
-  readonly active: Tab
+  readonly initialTabs: readonly OpenTab[]
+  readonly initialActive: Tab
   readonly boardOf: (tab: Tab) => Board | null
   readonly onAct: (act: Act) => void
 }) {
-  const [tabs, setTabs] = useState<readonly OpenTab[]>(opening)
-  const [current, setCurrent] = useState(keyOf(active))
+  const [tabs, setTabs] = useState<readonly OpenTab[]>(initialTabs)
+  const [current, setCurrent] = useState(keyOf(initialActive))
   const all: readonly Tab[] = [HOME, ...tabs]
   const shown = all.find((tab) => keyOf(tab) === current) ?? HOME
   const board = boardOf(shown)

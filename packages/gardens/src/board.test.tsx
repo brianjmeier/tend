@@ -3,13 +3,14 @@ import "../../renderer/test-support/test-dom"
 import { afterEach, describe, expect, spyOn, test } from "bun:test"
 import { cleanup, fireEvent, render, within } from "../../renderer/test-support/render"
 
-import { BILLING_SOURCES, BILLING_TEMPLATE, boardOf, HOME_BOARD, HOME_SOURCES } from "../test-support/boards"
-import { addRegion, GardenBoard, sourcesOf, HOME_TEMPLATE, type Act, type Board, type Template } from "./index"
+import { BILLING_SOURCES, BILLING_TEMPLATE, boardOf, CATALOGUE, HOME_BOARD, HOME_SOURCES, HOME_TEMPLATE } from "../test-support/boards"
+import { addRegion, GardenBoard, moveRegion, sourcesOf, type Act, type Board, type GridArea, type Parsed, type Template } from "./index"
 
 afterEach(cleanup)
 
 const regionIds = (): string[] => [...document.querySelectorAll("[data-region]")].map((section) => section.getAttribute("data-region")!)
 const region = (id: string): HTMLElement => document.querySelector(`[data-region="${id}"]`) as HTMLElement
+const grid = (): HTMLElement => region(regionIds()[0]!).parentElement as HTMLElement
 
 const drawn = (board: Board) => {
   const acts: Act[] = []
@@ -17,41 +18,51 @@ const drawn = (board: Board) => {
   return { view, acts }
 }
 
-const edited = (outcome: ReturnType<typeof addRegion>): Template => {
+const taken = (outcome: Parsed): Template => {
   if (outcome.kind === "refused") throw new Error(outcome.reasons.join("\n"))
   return outcome.template
 }
 
+const movedRight = (template: Template, moves: readonly (readonly [string, GridArea])[]): Template =>
+  moves.reduce((current, [id, area]) => taken(moveRegion(current, id, area, CATALOGUE)), template)
+
 describe("a garden's board", () => {
-  test("draws each region of its template, in order, from the source it is bound to", () => {
-    drawn(HOME_BOARD)
+  test("places each region where its template says, and reads them top to bottom, left to right, whatever order the template lists them in", () => {
+    drawn(boardOf({ ...HOME_TEMPLATE, regions: [...HOME_TEMPLATE.regions].reverse() }, HOME_SOURCES, "Home"))
 
     expect(regionIds()).toEqual(["tendy", "gardens", "asks", "running"])
+    expect(region("gardens").style.gridColumn).toBe("5 / span 8")
+    expect(region("gardens").style.gridRow).toBe("1 / span 2")
+    expect(region("running").style.gridRow).toBe("3 / span 1")
     expect(within(region("tendy")).getByRole("heading", { name: "Home" })).toBeDefined()
-    expect(within(region("gardens")).getByRole("button", { name: /Billing rewrite/ })).toBeDefined()
+    expect(within(region("gardens")).getByRole("button", { name: /^Billing rewrite/ })).toBeDefined()
     expect(region("asks").textContent).toContain("Fall back to a 6-digit code, or show an error?")
     expect(region("running").textContent).toContain("disk 94%")
-    expect(region("gardens").style.gridColumn).toBe("span 8")
-    expect(region("gardens").style.gridRow).toBe("span 2")
   })
 
-  test("adding a sidebar region to Home's template changes the render, with the same components and sources", () => {
-    const withSidebar = edited(
-      addRegion(HOME_TEMPLATE, {
-        id: "sidebar",
-        title: "Gardens",
-        area: { columns: 3, rows: 3, order: -1 },
-        component: "gardens",
-        source: { name: "garden.gardens", params: { garden: "home" } },
-      }),
+  test("a full-height sidebar on Home is only an edit to Home's template: the others move right, the sidebar takes the first columns down to the board's foot", () => {
+    const roomy = movedRight(HOME_TEMPLATE, [
+      ["gardens", { column: 8, row: 1, columns: 5, rows: 2 }],
+      ["asks", { column: 4, row: 2, columns: 4, rows: 1 }],
+      ["tendy", { column: 4, row: 1, columns: 4, rows: 1 }],
+      ["running", { column: 4, row: 3, columns: 9, rows: 1 }],
+    ])
+    const withSidebar = taken(
+      addRegion(
+        roomy,
+        { id: "sidebar", title: "Gardens", area: { column: 1, row: 1, columns: 3, rows: 4 }, component: "gardens", source: { name: "garden.gardens", params: { garden: "home" } } },
+        CATALOGUE,
+      ),
     )
     drawn(boardOf(withSidebar, HOME_SOURCES, "Home"))
 
     expect(regionIds()).toEqual(["sidebar", "tendy", "gardens", "asks", "running"])
-    expect(region("sidebar").style.gridColumn).toBe("span 3")
-    expect(region("sidebar").style.gridRow).toBe("span 3")
-    expect(within(region("sidebar")).getByRole("button", { name: /Phone pairing/ })).toBeDefined()
-    expect(within(region("gardens")).getByRole("button", { name: /Phone pairing/ })).toBeDefined()
+    expect(region("sidebar").style.gridColumn).toBe("1 / span 3")
+    expect(region("sidebar").style.gridRow).toBe("1 / span 4")
+    expect(grid().style.gridTemplateRows).toBe("repeat(3, auto)")
+    expect(grid().style.gridAutoRows).toBe("1fr")
+    expect(within(region("sidebar")).getByRole("button", { name: /^Phone pairing/ })).toBeDefined()
+    expect(within(region("gardens")).getByRole("button", { name: /^Phone pairing/ })).toBeDefined()
   })
 
   test("a region whose component throws shows its failure in place, and the rest of the board still draws", () => {
@@ -83,24 +94,47 @@ describe("a garden's board", () => {
   })
 
   test("a region whose source has sent nothing says so, inside the region", () => {
-    const silent = Object.fromEntries(Object.entries(HOME_SOURCES).filter(([key]) => !key.startsWith("garden.running")))
+    const silent = sourcesOf([[{ name: "garden.tendy", params: { garden: "home" } }, HOME_SOURCES[Object.keys(HOME_SOURCES)[0]!]!]])
     drawn(boardOf(HOME_TEMPLATE, silent, "Home"))
 
-    expect(region("running").textContent).toContain("Always running")
-    expect(region("running").textContent).toContain("Nothing from garden.running yet.")
+    expect(region("running").textContent).toBe("Always runningNothing from garden.running yet.")
   })
 
   test("Tendies sort into Needs you and Working, a Tendy another started sits under it, and Answer is its own press", () => {
     const { acts } = drawn(boardOf(BILLING_TEMPLATE, BILLING_SOURCES, "Billing rewrite"))
     const tendies = region("tendies")
 
-    expect(within(tendies).getByRole("button", { name: /Needs you/ }).textContent).toContain("1")
-    expect(within(tendies).getByRole("button", { name: /Working/ }).textContent).toContain("2")
+    expect(within(tendies).getAllByRole("button", { expanded: true }).map((plate) => plate.textContent)).toEqual(["Needs you1", "Working2"])
     const rows = [...tendies.querySelectorAll("[data-tendy]")].map((row) => [row.getAttribute("data-tendy"), (row as HTMLElement).style.marginLeft])
     expect(rows).toEqual([["tidal-wren", "0px"], ["quiet-heron", "0px"], ["calm-moth", "40px"]])
+    expect(within(tendies).getByText("planner")).toBeDefined()
 
     fireEvent.click(within(tendies).getByRole("button", { name: "Answer" }))
     expect(acts).toEqual([{ kind: "answer-tendy", tendy: "tidal-wren" }])
+  })
+
+  test("each option of an ask is a press with a glyph and its words, and answers that ask", () => {
+    const { acts } = drawn(HOME_BOARD)
+    const press = within(region("asks")).getByRole("button", { name: "A · 6-digit code" })
+
+    expect(press.querySelector("svg")).not.toBeNull()
+    fireEvent.click(press)
+    expect(acts).toEqual([{ kind: "answer", ask: "ask-1", option: "A" }])
+  })
+
+  test("HTML a Tendy drew is shown in a sandbox that runs no script and loads nothing but its own styles and data images", () => {
+    const page: Template = {
+      id: "page",
+      regions: [{ id: "note", title: "Note", area: { column: 1, row: 1, columns: 6, rows: 1 }, component: "drawn", source: { name: "tendy.drawing", params: { tendy: "tidal-wren", drawing: "note" } } }],
+    }
+    const html = sourcesOf([[page.regions[0]!.source, { shape: "drawing", view: { by: "tidal-wren", drawing: { kind: "html", html: "<p>Retries back off.</p>" } } }]])
+    drawn(boardOf(page, html, "tidal-wren"))
+    const frame = within(region("note")).getByTitle("Drawn by tidal-wren") as HTMLIFrameElement
+
+    expect(frame.getAttribute("sandbox")).toBe("")
+    expect(frame.getAttribute("srcdoc")).toBe(
+      `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:"><p>Retries back off.</p>`,
+    )
   })
 
   test("the board's Tendy stands at the bottom right with its bubble, and opens the chat tray and closes it again", () => {

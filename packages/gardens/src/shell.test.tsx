@@ -18,7 +18,7 @@ const boards = (tab: Tab): Board | null => {
 
 const shell = (opening: readonly OpenTab[], active: Tab) => {
   const acts: Act[] = []
-  const view = render(<GardenShell opening={opening} active={active} boardOf={boards} onAct={(act) => acts.push(act)} />)
+  const view = render(<GardenShell initialTabs={opening} initialActive={active} boardOf={boards} onAct={(act) => acts.push(act)} />)
   return { view, acts }
 }
 

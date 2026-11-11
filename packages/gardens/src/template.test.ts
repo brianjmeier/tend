@@ -1,16 +1,16 @@
 import { describe, expect, test } from "bun:test"
 
-import { addRegion, COMPONENTS, moveRegion, parseTemplate, removeRegion, SOURCES, sourceKey, type Region, type Template } from "./template"
-import { HOME_TEMPLATE } from "./templates"
+import { CATALOGUE, HOME_TEMPLATE } from "../test-support/boards"
+import { addRegion, COMPONENTS, moveRegion, parseTemplate, removeRegion, sourceKey, type Region, type Template } from "./template"
 
 const parsed = (input: unknown): Template => {
-  const outcome = parseTemplate(input)
+  const outcome = parseTemplate(input, CATALOGUE)
   if (outcome.kind === "refused") throw new Error(outcome.reasons.join("\n"))
   return outcome.template
 }
 
 const refusals = (input: unknown): readonly string[] => {
-  const outcome = parseTemplate(input)
+  const outcome = parseTemplate(input, CATALOGUE)
   if (outcome.kind === "template") throw new Error("the template was taken")
   return outcome.reasons
 }
@@ -18,12 +18,13 @@ const refusals = (input: unknown): readonly string[] => {
 const sidebar: Region = {
   id: "sidebar",
   title: "Gardens",
-  area: { columns: 3, rows: 3, order: -1 },
+  area: { column: 1, row: 1, columns: 3, rows: 4 },
   component: "gardens",
   source: { name: "garden.gardens", params: { garden: "home" } },
 }
 
-const withRegion = (region: unknown) => ({ ...HOME_TEMPLATE, regions: [...HOME_TEMPLATE.regions, region] })
+const lone = (region: unknown) => ({ id: "lone", regions: [region] })
+const addTo = (template: Template, region: unknown) => ({ ...template, regions: [...template.regions, region] })
 
 describe("parsing a template", () => {
   test("Home's template survives a trip through JSON unchanged", () => {
@@ -31,82 +32,118 @@ describe("parsing a template", () => {
   })
 
   test("an unknown component is refused with every component's name", () => {
-    const [reason] = refusals(withRegion({ ...sidebar, component: "gardens-lst" }))
-    expect(reason).toContain('"gardens-lst" is not a component')
-    for (const name of Object.keys(COMPONENTS)) expect(reason).toContain(name)
+    const [reason] = refusals(lone({ ...sidebar, component: "gardens-lst" }))
+    expect(reason).toBe(`Region "sidebar": "gardens-lst" is not a component. The components are: ${Object.keys(COMPONENTS).sort().join(", ")}.`)
   })
 
-  test("an unknown source is refused with every source's name", () => {
-    const [reason] = refusals(withRegion({ ...sidebar, source: { name: "github.pull", params: { repo: "acme/billing" } } }))
-    expect(reason).toContain('"github.pull" is not a source')
-    for (const name of Object.keys(SOURCES)) expect(reason).toContain(name)
+  test("an unknown source is refused with the names of the sources this catalogue registers", () => {
+    const [reason] = refusals(lone({ ...sidebar, source: { name: "github.pull", params: { repo: "acme/billing" } } }))
+    expect(reason).toBe(`Region "sidebar": "github.pull" is not a source. The sources are: ${Object.keys(CATALOGUE).sort().join(", ")}.`)
+  })
+
+  test("the sources are whatever the caller registers: a name the catalogue lacks is refused, one it adds is taken", () => {
+    const pulls = { ...sidebar, component: "bound-list", source: { name: "gitlab.merges", params: { project: "acme" } } }
+    expect(parseTemplate(lone(pulls), CATALOGUE).kind).toBe("refused")
+    expect(parseTemplate(lone(pulls), { ...CATALOGUE, "gitlab.merges": { shape: "list", params: ["project"] } }).kind).toBe("template")
   })
 
   test("a source the component cannot show is refused with the sources it can show", () => {
-    const [reason] = refusals(withRegion({ ...sidebar, source: { name: "github.pulls", params: { repo: "acme/billing", which: "open" } } }))
+    const [reason] = refusals(lone({ ...sidebar, source: { name: "github.pulls", params: { repo: "acme/billing", which: "open" } } }))
     expect(reason).toBe('Region "sidebar": gardens cannot show github.pulls. Sources it can show: garden.gardens.')
   })
 
   test("a source missing a parameter, or given one it does not take, is refused naming the parameters it takes", () => {
-    const [missing] = refusals(withRegion({ ...sidebar, source: { name: "garden.gardens", params: {} } }))
-    expect(missing).toBe('Region "sidebar": garden.gardens needs garden. Missing: garden.')
-    const [extra] = refusals(withRegion({ ...sidebar, source: { name: "garden.gardens", params: { garden: "home", colour: "red" } } }))
-    expect(extra).toBe('Region "sidebar": garden.gardens needs garden. Not taken: colour.')
+    expect(refusals(lone({ ...sidebar, source: { name: "garden.gardens", params: {} } }))).toEqual(['Region "sidebar": garden.gardens needs garden. Missing: garden.'])
+    expect(refusals(lone({ ...sidebar, source: { name: "garden.gardens", params: { garden: "home", colour: "red" } } }))).toEqual([
+      'Region "sidebar": garden.gardens needs garden. Not taken: colour.',
+    ])
   })
 
-  test("an area outside the 12-column grid is refused", () => {
-    const [wide] = refusals(withRegion({ ...sidebar, area: { columns: 13, rows: 1, order: 0 } }))
-    expect(wide).toBe('Region "sidebar": columns must be a whole number from 1 to 12.')
-    const [flat] = refusals(withRegion({ ...sidebar, area: { columns: 3, rows: 0, order: 0 } }))
-    expect(flat).toBe('Region "sidebar": rows must be a whole number from 1 to 12.')
+  test("every problem is named in one pass: the area and the source are still read when the component is unknown", () => {
+    expect(refusals(lone({ ...sidebar, component: "gardens-lst", area: { column: 0, row: 1, columns: 3, rows: 1 }, source: { name: "nowhere", params: {} } }))).toEqual([
+      `Region "sidebar": "gardens-lst" is not a component. The components are: ${Object.keys(COMPONENTS).sort().join(", ")}.`,
+      'Region "sidebar": column must be a whole number from 1 to 12.',
+      `Region "sidebar": "nowhere" is not a source. The sources are: ${Object.keys(CATALOGUE).sort().join(", ")}.`,
+    ])
+  })
+
+  test("each place on the grid out of range is refused with the range it may take", () => {
+    const at = (area: object) => refusals(lone({ ...sidebar, area: { column: 1, row: 1, columns: 3, rows: 1, ...area } }))
+    expect(at({ column: 13 })).toEqual(['Region "sidebar": column must be a whole number from 1 to 12.'])
+    expect(at({ columns: 0 })).toEqual(['Region "sidebar": columns must be a whole number from 1 to 12.'])
+    expect(at({ row: 0 })).toEqual(['Region "sidebar": row must be a whole number from 1 up.'])
+    expect(at({ rows: 1.5 })).toEqual(['Region "sidebar": rows must be a whole number from 1 up.'])
+    expect(at({ column: 10, columns: 4 })).toEqual(['Region "sidebar": from column 10 it may take 1 to 3 columns, not 4.'])
+  })
+
+  test("rows are not capped", () => {
+    expect(parsed(lone({ ...sidebar, area: { column: 1, row: 40, columns: 12, rows: 30 } })).regions[0]!.area).toEqual({ column: 1, row: 40, columns: 12, rows: 30 })
+  })
+
+  test("two regions that cover one cell are refused, naming both", () => {
+    expect(refusals(addTo(HOME_TEMPLATE, sidebar))).toEqual(['Regions "tendy" and "sidebar" overlap.', 'Regions "asks" and "sidebar" overlap.', 'Regions "running" and "sidebar" overlap.'])
+  })
+
+  test("a field nobody reads is refused by name, on the template, a region, its area and its source", () => {
+    expect(refusals({ ...lone(sidebar), layout: "wide" })).toEqual(['The template has "layout", which a template does not take. It takes: id, regions.'])
+    expect(refusals(lone({ ...sidebar, colour: "red" }))).toEqual(['Region "sidebar" has "colour", which a region does not take. It takes: id, title, area, component, source.'])
+    expect(refusals(lone({ ...sidebar, area: { ...sidebar.area, order: 2 } }))).toEqual(['Region "sidebar": the area has "order", which it does not take. It takes: column, row, columns, rows.'])
+    expect(refusals(lone({ ...sidebar, source: { ...sidebar.source, cache: true } }))).toEqual(['Region "sidebar": the source has "cache", which it does not take. It takes: name, params.'])
   })
 
   test("a missing field is refused by name, never filled in", () => {
     const { title: _title, ...untitled } = sidebar
-    expect(refusals(withRegion(untitled))).toEqual(['Region "sidebar": title must be words or null.'])
+    expect(refusals(lone(untitled))).toEqual(['Region "sidebar": title must be words or null.'])
     expect(refusals({ regions: [] })).toEqual(["A template needs an id."])
   })
 
   test("two regions with one id are refused", () => {
     const [first] = HOME_TEMPLATE.regions
-    expect(refusals(withRegion(first))).toEqual([`Two regions are called "${first!.id}".`])
+    expect(refusals({ id: "twice", regions: [first, { ...first, area: { column: 1, row: 9, columns: 1, rows: 1 } }] })).toEqual([`Two regions are called "${first!.id}".`])
+  })
+})
+
+describe("a source's key", () => {
+  test("names the source and its parameters, in a fixed order", () => {
+    expect(sourceKey({ name: "github.pulls", params: { which: "open", repo: "acme/billing" } })).toBe(sourceKey({ name: "github.pulls", params: { repo: "acme/billing", which: "open" } }))
   })
 
-  test("a source's key names it and its parameters in a fixed order", () => {
-    expect(sourceKey({ name: "github.pulls", params: { which: "open", repo: "acme/billing" } })).toBe("github.pulls repo=acme/billing which=open")
+  test("two bindings that differ never share a key, whatever their values hold", () => {
+    expect(sourceKey({ name: "github.pulls", params: { repo: "x which=y", which: "z" } })).not.toBe(sourceKey({ name: "github.pulls", params: { repo: "x", which: "y which=z" } }))
   })
 })
 
 describe("editing a template", () => {
+  const roomy = (template: Template): Template => {
+    const outcome = removeRegion(template, "asks")
+    if (outcome.kind === "refused") throw new Error(outcome.reasons.join("\n"))
+    return outcome.template
+  }
+
   test("adding a region returns a new template holding it, and leaves the old one as it was", () => {
-    const outcome = addRegion(HOME_TEMPLATE, sidebar)
+    const outcome = addRegion(HOME_TEMPLATE, { ...sidebar, area: { column: 9, row: 3, columns: 4, rows: 1 } }, CATALOGUE)
     if (outcome.kind === "refused") throw new Error(outcome.reasons.join("\n"))
     expect(outcome.template.regions.map((region) => region.id)).toEqual([...HOME_TEMPLATE.regions.map((region) => region.id), "sidebar"])
     expect(HOME_TEMPLATE.regions.some((region) => region.id === "sidebar")).toBe(false)
   })
 
-  test("adding a region the catalogue does not know is refused", () => {
-    const outcome = addRegion(HOME_TEMPLATE, { ...sidebar, component: "sidebar" } as unknown as Region)
-    expect(outcome.kind).toBe("refused")
-  })
-
-  test("adding a region under an id already used is refused", () => {
-    const outcome = addRegion(HOME_TEMPLATE, { ...sidebar, id: HOME_TEMPLATE.regions[0]!.id })
-    expect(outcome).toEqual({ kind: "refused", reasons: [`Two regions are called "${HOME_TEMPLATE.regions[0]!.id}".`] })
+  test("adding a region the catalogue does not know, or where another stands, is refused", () => {
+    expect(addRegion(HOME_TEMPLATE, { ...sidebar, component: "sidebar" } as unknown as Region, CATALOGUE).kind).toBe("refused")
+    expect(addRegion(HOME_TEMPLATE, { ...sidebar, area: { column: 1, row: 1, columns: 1, rows: 1 } }, CATALOGUE)).toEqual({ kind: "refused", reasons: ['Regions "tendy" and "sidebar" overlap.'] })
   })
 
   test("moving a region changes its area and nothing else", () => {
-    const outcome = moveRegion(HOME_TEMPLATE, "gardens", { columns: 6, rows: 3, order: 4 })
+    const outcome = moveRegion(roomy(HOME_TEMPLATE), "tendy", { column: 1, row: 2, columns: 4, rows: 1 }, CATALOGUE)
     if (outcome.kind === "refused") throw new Error(outcome.reasons.join("\n"))
-    const moved = outcome.template.regions.find((region) => region.id === "gardens")!
-    const before = HOME_TEMPLATE.regions.find((region) => region.id === "gardens")!
-    expect(moved).toEqual({ ...before, area: { columns: 6, rows: 3, order: 4 } })
-    expect(outcome.template.regions.filter((region) => region.id !== "gardens")).toEqual(HOME_TEMPLATE.regions.filter((region) => region.id !== "gardens"))
+    const before = HOME_TEMPLATE.regions.find((region) => region.id === "tendy")!
+    expect(outcome.template.regions.find((region) => region.id === "tendy")).toEqual({ ...before, area: { column: 1, row: 2, columns: 4, rows: 1 } })
+    expect(outcome.template.regions.filter((region) => region.id !== "tendy")).toEqual(roomy(HOME_TEMPLATE).regions.filter((region) => region.id !== "tendy"))
   })
 
-  test("moving a region off the grid, or one that is not there, is refused", () => {
-    expect(moveRegion(HOME_TEMPLATE, "gardens", { columns: 0, rows: 1, order: 0 })).toEqual({ kind: "refused", reasons: ['Region "gardens": columns must be a whole number from 1 to 12.'] })
-    expect(moveRegion(HOME_TEMPLATE, "nowhere", { columns: 4, rows: 1, order: 0 })).toEqual({
+  test("moving a region onto another, off the grid, or one that is not there, is refused", () => {
+    expect(moveRegion(HOME_TEMPLATE, "tendy", { column: 1, row: 2, columns: 4, rows: 1 }, CATALOGUE)).toEqual({ kind: "refused", reasons: ['Regions "tendy" and "asks" overlap.'] })
+    expect(moveRegion(HOME_TEMPLATE, "gardens", { column: 5, row: 1, columns: 9, rows: 1 }, CATALOGUE)).toEqual({ kind: "refused", reasons: ['Region "gardens": from column 5 it may take 1 to 8 columns, not 9.'] })
+    expect(moveRegion(HOME_TEMPLATE, "nowhere", { column: 1, row: 9, columns: 4, rows: 1 }, CATALOGUE)).toEqual({
       kind: "refused",
       reasons: [`There is no region "nowhere". The regions are: ${HOME_TEMPLATE.regions.map((region) => region.id).join(", ")}.`],
     })

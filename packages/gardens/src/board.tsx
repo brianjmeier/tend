@@ -104,7 +104,7 @@ function Floating({ tendy, act }: { readonly tendy: FloatingTendy; readonly act:
           className={cx("cursor-pointer rounded-card", FOCUS_RING)}
           onClick={() => setTray(open ? "closed" : "open")}
         >
-          <Sprite scarf={tendy.scarf} size="big" />
+          <Sprite palette={tendy.palette} size="big" />
         </button>
       </div>
     </>
@@ -112,19 +112,23 @@ function Floating({ tendy, act }: { readonly tendy: FloatingTendy; readonly act:
 }
 
 export function GardenBoard({ board, onAct }: { readonly board: Board; readonly onAct: (act: Act) => void }) {
-  const regions = [...board.template.regions].sort((a, b) => a.area.order - b.area.order)
+  const regions = [...board.template.regions].sort((a, b) => a.area.row - b.area.row || a.area.column - b.area.column)
+  const lastStart = Math.max(1, ...regions.map((region) => region.area.row))
   return (
     <ActContext.Provider value={onAct}>
       <div className="relative min-h-0 flex-1" data-board={board.template.id}>
         <div className="absolute inset-0 overflow-auto bg-[radial-gradient(var(--color-line-strong)_1px,transparent_1.4px)] bg-[length:22px_22px]">
-          <div className="grid grid-flow-row-dense grid-cols-12 content-start gap-4 px-5 pb-[120px] pt-[18px]">
+          <div
+            className="grid min-h-full grid-cols-12 content-start gap-4 px-5 pb-[120px] pt-[18px]"
+            style={{ gridTemplateRows: `repeat(${lastStart}, auto)`, gridAutoRows: "1fr" }}
+          >
             {regions.map((region) => (
               <section
                 key={region.id}
                 data-region={region.id}
                 data-component={region.component}
                 className="min-w-0 rounded-card border border-line-strong bg-paper px-4 py-[14px]"
-                style={{ gridColumn: `span ${region.area.columns}`, gridRow: `span ${region.area.rows}` }}
+                style={{ gridColumn: `${region.area.column} / span ${region.area.columns}`, gridRow: `${region.area.row} / span ${region.area.rows}` }}
               >
                 <RegionBody region={region} sources={board.sources} />
               </section>

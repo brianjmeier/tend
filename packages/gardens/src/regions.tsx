@@ -5,7 +5,7 @@ import { Icon } from "../../kit/src/icons"
 import { FOCUS_RING, IconButton, Press, StateDot, type DotState } from "../../kit/src/primitives"
 import { Plate } from "../../kit/src/rows"
 import type { COMPONENTS, ComponentName } from "./template"
-import { RoleChip, Sprite } from "./sprite"
+import { ScarfChip, Sprite } from "./sprite"
 import type {
   Act,
   Ask,
@@ -46,6 +46,8 @@ const STATE_TEXT: Readonly<Record<DotState, string>> = {
 
 const FACT = "font-mono text-fact text-muted"
 
+export const DRAWN_POLICY = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">`
+
 function Said({ state }: { readonly state: StateView }) {
   return (
     <span className={cx("inline-flex items-center gap-[6px] whitespace-nowrap text-meta", STATE_TEXT[state.state])}>
@@ -72,11 +74,11 @@ function TendyHeader({ view }: { readonly view: TendyHeaderView }) {
   return (
     <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
       <div className="flex min-w-0 items-center gap-4">
-        <Sprite scarf={view.scarf} size="big" />
+        <Sprite palette={view.palette} size="big" />
         <div className="min-w-0">
           <h1 className="m-0 mb-[2px] text-[18px] font-semibold leading-tight">{view.name}</h1>
           <p className="m-0 flex flex-wrap items-center gap-x-[6px] text-meta text-muted">
-            {view.role === null ? <span>Tendy</span> : <RoleChip role={view.role} />}
+            {view.role === null ? <span>Tendy</span> : <ScarfChip scarf={{ label: view.role, palette: view.palette }} />}
             {view.facts.map((fact) => (
               <span key={fact}>· {fact}</span>
             ))}
@@ -121,8 +123,8 @@ function Gardens({ title, view }: { readonly title: string | null; readonly view
               <Said state={garden.state} />
             </span>
             <span className="flex gap-[2px] pb-[6px] pt-2">
-              {garden.faces.map((scarf, index) => (
-                <Sprite key={`${scarf}-${index}`} scarf={scarf} size="small" />
+              {garden.faces.map((palette, index) => (
+                <Sprite key={`${palette}-${index}`} palette={palette} size="small" />
               ))}
             </span>
             <span className="block text-meta text-muted">{garden.line}</span>
@@ -146,8 +148,8 @@ function AskCard({ ask }: { readonly ask: Ask }) {
     <div className={cx(who === null ? "pt-1" : "mt-2 rounded-card border border-line px-3 py-[10px]")} data-ask={ask.id}>
       {who === null ? null : (
         <div className="flex items-center gap-2 text-meta text-muted">
-          <Sprite scarf={who.role} size="small" />
-          <span>{who.name}</span>·<RoleChip role={who.role} />·<span className="truncate">{who.garden}</span>
+          <Sprite palette={who.role.palette} size="small" />
+          <span>{who.name}</span>·<ScarfChip scarf={who.role} />·<span className="truncate">{who.garden}</span>
           <span className="flex-1" />
           <span className={FACT}>{ask.at}</span>
         </div>
@@ -155,9 +157,8 @@ function AskCard({ ask }: { readonly ask: Ask }) {
       <div className="py-[6px] text-ui font-medium">{ask.question}</div>
       <div className="flex flex-wrap gap-[6px]">
         {ask.options.map((option) => (
-          <Press key={option.key} onClick={() => act({ kind: "answer", ask: ask.id, option: option.key })}>
-            <span className="font-mono text-fact text-muted">{option.key}</span>
-            {option.label}
+          <Press key={option.key} icon="check" onClick={() => act({ kind: "answer", ask: ask.id, option: option.key })}>
+            {option.key} · {option.label}
           </Press>
         ))}
         {who === null ? null : (
@@ -200,11 +201,11 @@ function TendyRow({ row, depth }: { readonly row: TendyRowView; readonly depth: 
         style={{ marginLeft: depth * 40 }}
       >
         <span className="row-span-2">
-          <Sprite scarf={row.role} size="small" />
+          <Sprite palette={row.role.palette} size="small" />
         </span>
         <span className="flex min-w-0 items-center gap-2 text-row-title font-medium">
           <span className="truncate">{row.name}</span>
-          <RoleChip role={row.role} />
+          <ScarfChip scarf={row.role} />
         </span>
         <span className="col-start-3 row-span-2 row-start-1 flex items-center gap-[10px]" onClick={(event) => event.stopPropagation()}>
           <span className={FACT}>{row.age}</span>
@@ -327,7 +328,7 @@ function DrawingBody({ view }: { readonly view: DrawingView }) {
       </div>
     ))
   }
-  return <iframe title={`Drawn by ${view.by}`} sandbox="" srcDoc={drawing.html} className="h-full min-h-[160px] w-full border-0" />
+  return <iframe title={`Drawn by ${view.by}`} sandbox="" srcDoc={`${DRAWN_POLICY}${drawing.html}`} className="h-full min-h-[160px] w-full border-0" />
 }
 
 function Drawn({ title, view }: { readonly title: string | null; readonly view: DrawingView }) {
