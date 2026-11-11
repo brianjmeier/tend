@@ -30,7 +30,9 @@ import { createSessionMail, PreCommitSnapshotStaleError, STATION_CLOSURE, type S
 import { requireExpectedRevision, requireRevisionShape } from "./input-revision"
 import { IdentityRevisionMoved } from "../../../../packages/tend/src/identity-revision"
 import { createStationRequests, type StationRequests } from "../stations/station-requests"
-import { createGardens, gardenForSpawn, gardenTreeHoldingOf, type Gardens } from "../gardens/gardens"
+import { createGardens, gardenForSpawn, gardenTreeHoldingOf, requireOffered, type Gardens } from "../gardens/gardens"
+import { CORE_SOURCES } from "../gardens/garden-sources"
+import type { SourceCatalogue } from "../../../../packages/gardens/src/template"
 import { createMailDelivery, MAIL_READY, type HandedMail, type MailDelivery, type MailReadiness } from "./mail-delivery"
 import {
   createSessionBoards,
@@ -526,6 +528,7 @@ export type HostingPort = {
     session: { id: string; displayName: string },
   ): Promise<void>
   mailRelations(stationId: string, sender: string, recipient: string): readonly string[]
+  gardenSources?(): SourceCatalogue
 }
 
 export type ConversationCustody = {
@@ -921,7 +924,7 @@ export const createSessionHost = (options: {
     report,
   })
   const requests = createStationRequests({ scope, writer, clock: options.clock, mintId: () => `req_${randomId()}` })
-  const gardens = createGardens({ scope, writer, clock: options.clock, mintId: () => randomId().slice(0, 13), machineId })
+  const gardens = createGardens({ scope, writer, clock: options.clock, mintId: () => randomId().slice(0, 13), machineId, sources: () => ({ ...hostingPort?.gardenSources?.(), ...CORE_SOURCES }) })
   const mailReadinessOf = (stationId: string, session: SessionRecord): MailReadiness => {
     if (heldForRemoval.get(session.id) === "archive") return { kind: "archiving" }
     if (session.run?.kind !== "conversation") return MAIL_READY
@@ -3160,14 +3163,11 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     }
     const link = input.link
     const parent = input.parent
-    if (parent !== undefined) {
-      const home = writer.current().stations.find((candidate) => candidate.id === stationId)
-      if (!(home?.sessions.some((session) => session.id === parent) ?? false)) {
-        speakably(`The parent session "${parent}" is not in the station "${stationId}".`)
-      }
+    if (parent !== undefined && !writer.current().stations.some((candidate) => candidate.sessions.some((session) => session.id === parent))) {
+      speakably(`The parent session "${parent}" is not on the board.`)
     }
     const garden = input.garden
-    gardenForSpawn(gardenTreeHoldingOf(machineId), writer.current(), { garden, parent })
+    gardenForSpawn(gardenTreeHoldingOf(machineId), writer.current(), { garden, parent }, stationId)
     if (input.kind === "conversation") {
       const seat = admittedSeatOf(stationId, input.conversation.seat, voice.kind !== "person")
       const offered = offeredPrograms(stationId)
@@ -3290,13 +3290,13 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
                         launch,
                         card: { station: null, agent: null },
                         asks: [],
-                        gardenId: gardenForSpawn(gardenTreeHoldingOf(machineId), linked, { garden, parent }),
+                        gardenId: gardenForSpawn(gardenTreeHoldingOf(machineId), linked, { garden, parent }, stationId),
                         ...(lifecycleOwner === undefined
                           ? {}
                           : { lifecycleOwner }),
                         createdAt: spawnedAt,
                         lastActiveAt: spawnedAt,
-                        ...(parent !== undefined && candidate.sessions.some((session) => session.id === parent)
+                        ...(parent !== undefined && linked.stations.some((each) => each.sessions.some((session) => session.id === parent))
                           ? { parentId: parent }
                           : {}),
                         ...(input.unlisted === undefined ? {} : { unlisted: input.unlisted }),
@@ -3465,6 +3465,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       speakably(`The station "${targetStationId}" is not running.`)
     }
     requireLikeHomes(id, found.session, targetStationId, destination)
+    requireOffered(writer.current(), found.session.gardenId, targetStationId)
     if (found.stationId !== targetStationId && options.grantStore !== undefined) {
       await options.grantStore.revokeSession({ issuer: found.stationId, sessionId: id })
     }
@@ -3496,6 +3497,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
         speakably(`The station "${targetStationId}" is not running.`)
       }
       requireLikeHomes(id, moving, targetStationId, currentDestination)
+      requireOffered(document, moving.gardenId, targetStationId)
       const unseated = withoutSeat(withoutParent(moving))
       const arriving = hostingPort?.declaresSessionLifecycle(targetStationId) === true
         ? { ...unseated, lifecycleOwner: { stationId: targetStationId } }

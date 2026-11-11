@@ -80,9 +80,15 @@ pub fn each(visit: &mut impl Visit) {
     visit.visit::<files::Give>();
     visit.visit::<filters::Read>();
     visit.visit::<filters::Write>();
+    visit.visit::<gardens::BoardDiscard>();
+    visit.visit::<gardens::BoardDrop>();
+    visit.visit::<gardens::BoardLock>();
+    visit.visit::<gardens::BoardPropose>();
+    visit.visit::<gardens::BoardRead>();
     visit.visit::<gardens::Plant>();
     visit.visit::<gardens::Remove>();
     visit.visit::<gardens::Rename>();
+    visit.visit::<gardens::RolesSet>();
     visit.visit::<gateway::Configure>();
     visit.visit::<gateway::Rekey>();
     visit.visit::<gateway::Relay>();

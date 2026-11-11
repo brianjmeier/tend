@@ -2602,13 +2602,13 @@ export const createConversationHost = (options: {
                       launch: recordedLaunch,
                       card: { station: null, agent: null },
                       asks: [],
-                      gardenId: gardenForSpawn(gardenTreeHoldingOf(machineId), linked, { garden: input.garden, parent: input.parent }),
+                      gardenId: gardenForSpawn(gardenTreeHoldingOf(machineId), linked, { garden: input.garden, parent: input.parent }, stationId),
                       ...(input.lifecycleOwner === undefined
                         ? {}
                         : { lifecycleOwner: input.lifecycleOwner }),
                       createdAt: spawnedAt,
                       lastActiveAt: spawnedAt,
-                      ...(input.parent !== undefined && candidate.sessions.some((session) => session.id === input.parent)
+                      ...(input.parent !== undefined && linked.stations.some((each) => each.sessions.some((session) => session.id === input.parent))
                         ? { parentId: input.parent }
                         : {}),
                       ...(input.unlisted === undefined ? {} : { unlisted: input.unlisted }),

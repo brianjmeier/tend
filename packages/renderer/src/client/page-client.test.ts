@@ -69,7 +69,7 @@ const boardLines = () => [
   {
     ...envelope(2),
     type: "snapshot",
-    snapshot: { revision: 1, gardens: [], stations: [], machinePins: [] },
+    snapshot: { revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [], machinePins: [] },
   },
 ]
 
@@ -848,7 +848,7 @@ describe("a 401 from the network arm", () => {
       })
       expect(state.snapshot).toEqual({
         revision: 1,
-        gardens: [],
+        homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [],
         stations: [],
         machinePins: [],
       })

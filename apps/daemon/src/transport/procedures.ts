@@ -56,7 +56,11 @@ import {
   type ConversationDraftInput,
   type ConversationForkInput,
   type ConversationSteerInput,
+  type GardenBoardDropInput,
+  type GardenBoardInput,
+  type GardenBoardProposeInput,
   type GardenPlantInput,
+  type GardenRolesSetInput,
   type GardenRemoveInput,
   type GardenRenameInput,
   type SessionTransplantInput,
@@ -729,6 +733,20 @@ export const buildProcedures = (options: {
     "gardens.remove": async (input, execution) => {
       await options.sessions.gardens.remove(input as GardenRemoveInput, callerOf(execution))
     },
+    "gardens.roles.set": async (input, execution) => {
+      await options.sessions.gardens.setRoles(input as GardenRolesSetInput, callerOf(execution))
+    },
+    "gardens.board.propose": async (input, execution) =>
+      options.sessions.gardens.boards.propose(input as GardenBoardProposeInput, callerOf(execution)),
+    "gardens.board.drop": async (input, execution) => {
+      await options.sessions.gardens.boards.drop(input as GardenBoardDropInput, callerOf(execution))
+    },
+    "gardens.board.discard": async (input, execution) => {
+      await options.sessions.gardens.boards.discard(input as GardenBoardInput, callerOf(execution))
+    },
+    "gardens.board.lock": async (input, execution) => {
+      await options.sessions.gardens.boards.lock(input as GardenBoardInput, callerOf(execution))
+    },
     "sessions.draw": async (input, execution) => {
       const isAgent = execution?.caller?.kind === "agent"
       const body = input as Record<string, unknown>
@@ -1085,6 +1103,7 @@ export const buildProcedures = (options: {
     },
     "code.list": async (_input, execution) => options.sessions.code.list(callerOf(execution)),
     "code.get": async (input, execution) => options.sessions.code.get(input, callerOf(execution)),
+    "gardens.board.read": async (input) => options.sessions.gardens.boards.read(input as GardenBoardInput),
   } satisfies Record<TendReadName, Procedure>
 
   const calls: Record<TendToolName, Procedure> = { ...verbs, ...reads }

@@ -18,6 +18,7 @@ import {
   type StateDocument,
   declaredAgentOf,
   projectStation,
+  homeGardenAsShipped,
 } from "./state-document"
 import { NO_ADDED_ACCOUNTS, restoreStateDocument } from "./state-document-version"
 import { FRAME_KINDS } from "../../../../packages/protocol/src/wire-vocabulary"
@@ -34,7 +35,7 @@ const rawSession = (session: SessionRecord): RawLaunchSessionRecord => {
 
 const populatedDocument = (): StateDocument => ({
   revision: 41,
-  gardens: [],
+  homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [],
   stations: [
     {
       id: "pr-babysitters",
@@ -113,7 +114,7 @@ describe("emptyStateDocument", () => {
   test("starts at revision 0 with nothing in it", () => {
     expect(emptyStateDocument()).toEqual({
       revision: 0,
-      gardens: [],
+      homeGarden: homeGardenAsShipped(), gardens: [],
       stations: [],
       archived: [],
       invocations: {},
@@ -205,7 +206,7 @@ describe("projectSnapshot", () => {
   test("an empty document projects the empty board", () => {
     expect(projectSnapshot(emptyStateDocument())).toEqual({
       revision: 0,
-      gardens: [],
+      homeGarden: homeGardenAsShipped(), gardens: [],
       stations: [],
     })
   })
@@ -213,7 +214,7 @@ describe("projectSnapshot", () => {
   test("the wire sees facts and draws, never launches or tokens", () => {
     expect(projectSnapshot(populatedDocument())).toEqual({
       revision: 41,
-      gardens: [],
+      homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [],
       stations: [
         {
           id: "pr-babysitters",
@@ -356,7 +357,7 @@ describe("decodeStateDocument", () => {
     const withDraw: StateDocument = {
       ...document,
       revision: 1,
-      gardens: [],
+      homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [],
       stations: [
         {
           id: "c",
@@ -384,7 +385,7 @@ describe("decodeStateDocument", () => {
     expect(() =>
       decodeStateDocument({
         revision: 0,
-        gardens: [],
+        homeGarden: homeGardenAsShipped(), gardens: [],
         stations: [
           {
             id: "c",
@@ -1230,7 +1231,7 @@ describe("decodeStateDocument", () => {
     expect(() =>
       decodeStateDocument({
         revision: 0,
-        gardens: [],
+        homeGarden: homeGardenAsShipped(), gardens: [],
         stations: [
           {
             id: "c",
@@ -1292,13 +1293,13 @@ describe("decodeStateDocument", () => {
 
   test("a non-integer revision is refused", () => {
     expect(() =>
-      decodeStateDocument({ revision: 1.5, gardens: [], stations: [], archived: [], invocations: {}, retainedInvocations: [], requests: [] }),
+      decodeStateDocument({ revision: 1.5, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [], archived: [], invocations: {}, retainedInvocations: [], requests: [] }),
     ).toThrow(/revision/)
   })
 
   test("a negative revision is refused", () => {
     expect(() =>
-      decodeStateDocument({ revision: -1, gardens: [], stations: [], archived: [], invocations: {}, retainedInvocations: [], requests: [] }),
+      decodeStateDocument({ revision: -1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [], archived: [], invocations: {}, retainedInvocations: [], requests: [] }),
     ).toThrow(/revision/)
   })
 
@@ -1306,7 +1307,7 @@ describe("decodeStateDocument", () => {
     expect(() =>
       decodeStateDocument({
         revision: 0,
-        gardens: [],
+        homeGarden: homeGardenAsShipped(), gardens: [],
         stations: [],
         archived: [],
         invocations: { "inv-1": { outcome: "pending" } },
@@ -1318,7 +1319,7 @@ describe("decodeStateDocument", () => {
 
   test("a stored rename refused for a moved identity keeps the identity that stands, and one carrying a malformed identity is refused", () => {
     const moved = { sessionId: "s1", expected: 1, current: { identityRevision: 2, displayName: "Theirs", subtitle: null, refs: [] } }
-    const documentWith = (answer: unknown) => ({ revision: 0, stations: [], archived: [], invocations: { "inv-1": answer }, retainedInvocations: [], requests: [], gardens: [] })
+    const documentWith = (answer: unknown) => ({ revision: 0, stations: [], archived: [], invocations: { "inv-1": answer }, retainedInvocations: [], requests: [], homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [] })
     const answer = { outcome: "error" as const, message: "moved", code: "identity-revision-moved" as const, moved }
     expect(decodeStateDocument(documentWith(answer)).invocations["inv-1"]).toEqual(answer)
     expect(() => decodeStateDocument(documentWith({ ...answer, moved: { ...moved, current: { displayName: "Theirs" } } }))).toThrow(/moved/)
@@ -1731,7 +1732,7 @@ describe("a document written before attention was stored (CFG-04)", () => {
     expect(() => decodeStateDocument(raw)).toThrow(/carries an unknown key "inbox"/)
     const { inbox: _inbox, ...withoutFeed } = raw
     expect(() => decodeStateDocument(withoutFeed)).toThrow(/is missing "requests"/)
-    expect(() => decodeStateDocument({ ...withoutFeed, requests: [], gardens: [] })).toThrow(/invocations\["inv-git"\] carries an unknown key "failed"/)
+    expect(() => decodeStateDocument({ ...withoutFeed, requests: [], homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [] })).toThrow(/invocations\["inv-git"\] carries an unknown key "failed"/)
   })
 
   test("through the ladder it restores whole, without the feed, and writes back as itself", async () => {

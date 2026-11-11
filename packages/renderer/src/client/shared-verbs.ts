@@ -22,6 +22,7 @@ import { decodeGatewayStatus } from "../../../protocol/src/phone-gateway-wire"
 import { SustainedAway, type RideOut } from "../../../protocol/src/ride-out"
 import { isCommentAlreadySent } from "../../../protocol/src/board-comment-letters"
 import { decodeSessionRefs } from "../../../protocol/src/decode"
+import { decodeGardenBoard, type GardenBoard } from "../../../protocol/src/garden-board"
 import { decodeSessionFileReading, decodeSessionFolderListing } from "../../../protocol/src/session-files"
 import { decodeConversationProgramsAnswer, decodeConversationRecallAnswer, decodeConversationWithdrawAnswer } from "../../../protocol/src/conversation-wire"
 import { isRequestProgressNote, SEND_DELIVERIES } from "../../../tend/src/catalogue"
@@ -447,12 +448,20 @@ const decodeConversationPromptAnswer = (value: unknown): ConversationPromptAnswe
   return { turn: value.turn }
 }
 
-const decodePlanted = (value: unknown): { readonly id: string } => {
+const decodeMinted = (name: string) => (value: unknown): { readonly id: string } => {
   if (typeof value !== "object" || value === null || typeof (value as { id?: unknown }).id !== "string") {
-    throw new Error("The daemon answered gardens.plant with an unknown shape.")
+    throw new Error(`The daemon answered ${name} with an unknown shape.`)
   }
   return { id: (value as { id: string }).id }
 }
+
+const decodePlanted = decodeMinted("gardens.plant")
+const decodeProposed = decodeMinted("gardens.board.propose")
+
+const decodeBoardAnswer = (value: unknown): GardenBoard =>
+  decodeGardenBoard(value, "gardens.board.read", (detail) => {
+    throw new Error(`The daemon answered gardens.board.read with an unknown shape: ${detail}.`)
+  })
 
 export type ChatVerbs = Omit<TendChatPort, "subscribe">
 
@@ -592,7 +601,7 @@ export const wireVerbs = (call: ProcedureCall, rideOut: RideOut): ProcedurePorts
       await call("stations.configureDefaults", { stationId, ...change })
     },
     gardens: {
-      plant: async (name, parent) => decodePlanted(await act("gardens.plant", { name, parent })),
+      plant: async (name, parent, starter, roles) => decodePlanted(await act("gardens.plant", { name, parent, starter, roles })),
       rename: async (id, name) => {
         await act("gardens.rename", { id, name })
       },
@@ -601,6 +610,22 @@ export const wireVerbs = (call: ProcedureCall, rideOut: RideOut): ProcedurePorts
       },
       transplant: async (sessionId, gardenId) => {
         await act("sessions.transplant", { id: sessionId, gardenId })
+      },
+      setRoles: async (id, roles) => {
+        await act("gardens.roles.set", { id, roles })
+      },
+      board: {
+        read: async (garden) => decodeBoardAnswer(await call("gardens.board.read", { garden })),
+        propose: async (garden, edit) => decodeProposed(await act("gardens.board.propose", { garden, edit })),
+        drop: async (garden, proposal) => {
+          await act("gardens.board.drop", { garden, proposal })
+        },
+        discard: async (garden) => {
+          await act("gardens.board.discard", { garden })
+        },
+        lock: async (garden) => {
+          await act("gardens.board.lock", { garden })
+        },
       },
     },
     agents: {

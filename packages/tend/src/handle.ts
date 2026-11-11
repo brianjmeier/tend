@@ -578,9 +578,20 @@ export type ConversationRecallInput = {
   id: string
 }
 
-/** A garden to plant: its name, and the garden it grows in — Home's id
- *  (`"home"`) or a planted garden's. */
-export type GardenPlantInput = { readonly name: string; readonly parent: string }
+/** A garden to plant: its name, the garden it grows in — Home's id
+ *  (`"home"`) or a planted garden's — the starter board it begins from, and
+ *  the roles (station ids) its Tendies may take. */
+export type GardenPlantInput = { readonly name: string; readonly parent: string; readonly starter: string; readonly roles: readonly string[] }
+
+export type GardenRolesSetInput = { readonly id: string; readonly roles: readonly string[] }
+
+export type GardenBoardInput = { readonly garden: string }
+
+/** One edit to a garden's board: `{ kind: "add", region }`,
+ *  `{ kind: "move", region, area }` or `{ kind: "remove", region }`. */
+export type GardenBoardProposeInput = { readonly garden: string; readonly edit: Readonly<Record<string, unknown>> }
+
+export type GardenBoardDropInput = { readonly garden: string; readonly proposal: string }
 
 export type GardenRenameInput = { readonly id: string; readonly name: string }
 

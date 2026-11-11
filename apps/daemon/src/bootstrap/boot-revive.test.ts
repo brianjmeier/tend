@@ -30,7 +30,7 @@ const conversation = (
 
 const documentWith = (sessions: SessionRecord[]): StateDocument => ({
   revision: 3,
-  gardens: [],
+  homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [],
   archived: [],
   invocations: {},
   retainedInvocations: [],

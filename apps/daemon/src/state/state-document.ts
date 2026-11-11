@@ -45,7 +45,8 @@ import { decodeSavedCodeShelf, type SavedCodeShelf } from "../../../../packages/
 import { decodeSessionRevealed, type SessionRevealed } from "../../../../packages/protocol/src/session-reveal"
 import { askCountsOf, decodeSessionAsks, type SessionAsk } from "../../../../packages/protocol/src/session-ask"
 import type { Said, SentTurn } from "../../../../packages/protocol/src/conversation-pages"
-import { cloneGarden, decodeGardens, type WireGarden } from "../../../../packages/protocol/src/garden-tree"
+import { cloneGarden, cloneHomeGarden, decodeGardens, decodeHomeGarden, type WireGarden, type WireHomeGarden } from "../../../../packages/protocol/src/garden-tree"
+import { HOME_STARTER, STARTER_BOARDS } from "../gardens/starter-boards"
 export { emptyRecord } from "./state-records"
 import {
   cloneBoards,
@@ -411,8 +412,13 @@ export type RequestRecord = {
 
 export type GardenRecord = WireGarden
 
+export type HomeGardenRecord = WireHomeGarden
+
+export const homeGardenAsShipped = (): HomeGardenRecord => ({ board: { template: structuredClone(STARTER_BOARDS[HOME_STARTER]!), proposals: [] } })
+
 export type StateDocument = {
   revision: number
+  homeGarden: HomeGardenRecord
   gardens: GardenRecord[]
   stations: StationRecord[]
   archived: ArchivedSessionRecord[]
@@ -463,6 +469,7 @@ export const COMPOSER_RECENTS_MAX = 5
 
 export const emptyStateDocument = (): StateDocument => ({
   revision: 0,
+  homeGarden: homeGardenAsShipped(),
   gardens: [],
   stations: [],
   archived: [],
@@ -661,6 +668,7 @@ export const projectSnapshot = (document: StateDocument): WireSnapshot => {
   const counts = requestCountsOf(document)
   return {
     revision: document.revision,
+    homeGarden: cloneHomeGarden(document.homeGarden),
     gardens: document.gardens.map(cloneGarden),
     stations: document.stations.map((station) => withChecker(projectStationWithRequests(station, counts), document)),
   ...(document.composer === undefined
@@ -1820,7 +1828,7 @@ export const decodeStateDocument = (value: unknown): StateDocument => {
   const record = value
   expectKeys(
     record,
-    ["revision", "stations", "archived", "invocations", "retainedInvocations", "requests", "gardens"],
+    ["revision", "stations", "archived", "invocations", "retainedInvocations", "requests", "homeGarden", "gardens"],
     ["composer", "agents", "memory", "checksOff"],
     "the state document",
   )
@@ -1870,6 +1878,7 @@ export const decodeStateDocument = (value: unknown): StateDocument => {
       ...(Object.hasOwn(entry, "archivedBy") ? { archivedBy: decodeArchivedBy(entry.archivedBy, `archived[${index}].archivedBy`) } : {}),
     }
   })
+  const homeGarden = decodeHomeGarden(record.homeGarden, "homeGarden", refuse)
   const gardens = decodeGardens(record.gardens, "gardens", refuse)
   const seenSessionIds = new Set<string>()
   const seenCallsigns = new Set<string>()
@@ -1885,6 +1894,7 @@ export const decodeStateDocument = (value: unknown): StateDocument => {
   }
   return {
     revision: record.revision,
+    homeGarden,
     gardens,
     stations,
     archived,

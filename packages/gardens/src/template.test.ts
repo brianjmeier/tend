@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { CATALOGUE, HOME_TEMPLATE } from "../test-support/boards"
-import { addRegion, COMPONENTS, moveRegion, parseTemplate, removeRegion, sourceKey, type Region, type Template } from "./template"
+import { addRegion, COMPONENTS, editTemplate, moveRegion, parseTemplate, removeRegion, sourceKey, type Region, type Template } from "./template"
 
 const parsed = (input: unknown): Template => {
   const outcome = parseTemplate(input, CATALOGUE)
@@ -154,5 +154,52 @@ describe("editing a template", () => {
     if (outcome.kind === "refused") throw new Error(outcome.reasons.join("\n"))
     expect(outcome.template.regions.map((region) => region.id)).not.toContain("running")
     expect(removeRegion(HOME_TEMPLATE, "running-twice").kind).toBe("refused")
+  })
+})
+
+describe("one edit, as a proposal carries it", () => {
+  const placed = { ...sidebar, area: { column: 9, row: 3, columns: 4, rows: 1 } }
+
+  test("an add, a move and a remove each answer the edit as stored and the template after it", () => {
+    const added = editTemplate(HOME_TEMPLATE, { kind: "add", region: placed }, CATALOGUE)
+    expect(added).toEqual({ kind: "edited", edit: { kind: "add", region: placed }, template: { ...HOME_TEMPLATE, regions: [...HOME_TEMPLATE.regions, placed] } })
+    const moved = editTemplate(HOME_TEMPLATE, { kind: "move", region: "running", area: { column: 1, row: 4, columns: 8, rows: 1 } }, CATALOGUE)
+    expect(moved.kind === "edited" && moved.edit).toEqual({ kind: "move", region: "running", area: { column: 1, row: 4, columns: 8, rows: 1 } })
+    const removed = editTemplate(HOME_TEMPLATE, { kind: "remove", region: "running" }, CATALOGUE)
+    expect(removed.kind === "edited" && removed.template.regions.map((region) => region.id)).toEqual(["tendy", "gardens", "asks"])
+  })
+
+  test("an edit that is none of add, move or remove, or carries a field it does not take, is refused by name", () => {
+    expect(editTemplate(HOME_TEMPLATE, { kind: "paint", region: "tendy" }, CATALOGUE)).toEqual({ kind: "refused", reasons: ["An edit is one of: add, move, remove."] })
+    expect(editTemplate(HOME_TEMPLATE, { kind: "remove", region: "tendy", why: "tidy" }, CATALOGUE)).toEqual({
+      kind: "refused",
+      reasons: ['The remove edit has "why", which it does not take. It takes: kind, region.'],
+    })
+    expect(editTemplate(HOME_TEMPLATE, { kind: "move", region: 3, area: placed.area }, CATALOGUE)).toEqual({ kind: "refused", reasons: ["The move edit must name a region."] })
+  })
+
+  test("an edit is refused for what the template refuses: a region that is gone, an overlap, an unknown component", () => {
+    expect(editTemplate(HOME_TEMPLATE, { kind: "remove", region: "sidebar" }, CATALOGUE)).toEqual({
+      kind: "refused",
+      reasons: [`There is no region "sidebar". The regions are: ${HOME_TEMPLATE.regions.map((region) => region.id).join(", ")}.`],
+    })
+    expect(editTemplate(HOME_TEMPLATE, { kind: "add", region: sidebar }, CATALOGUE).kind).toBe("refused")
+    expect(editTemplate(HOME_TEMPLATE, { kind: "add", region: { ...placed, component: "sidebar" } }, CATALOGUE)).toEqual({
+      kind: "refused",
+      reasons: [`Region "sidebar": "sidebar" is not a component. The components are: ${Object.keys(COMPONENTS).sort().join(", ")}.`],
+    })
+  })
+})
+
+describe("a source that takes no parameters", () => {
+  const bare = { ...CATALOGUE, "garden.tendies": { shape: "tendies" as const, params: [] } }
+  const tendies = { id: "tendies", title: null, area: { column: 1, row: 1, columns: 4, rows: 1 }, component: "tendies", source: { name: "garden.tendies", params: {} } }
+
+  test("is bound with no parameters, and one given a parameter is told it takes none", () => {
+    expect(parseTemplate(lone(tendies), bare).kind).toBe("template")
+    expect(parseTemplate(lone({ ...tendies, source: { name: "garden.tendies", params: { garden: "home" } } }), bare)).toEqual({
+      kind: "refused",
+      reasons: ['Region "tendies": garden.tendies takes no parameters. Not taken: garden.'],
+    })
   })
 })

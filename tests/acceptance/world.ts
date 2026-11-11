@@ -438,12 +438,25 @@ export const until = async <T>(
 
 export type BoardSnapshot = { revision: number; sessions: Array<{ id: string; parentId?: string }> }
 
+export const streamFrames = () => {
+  const transfers = new Map<string, string[]>()
+  return (frame: any): any => {
+    if (frame.type === "begin") transfers.set(frame.transferId, [])
+    if (frame.type === "block") transfers.get(frame.transferId)!.push(frame.data)
+    if (frame.type !== "end") return frame
+    const gzipped = Buffer.concat(transfers.get(frame.transferId)!.map((data) => Buffer.from(data, "base64")))
+    transfers.delete(frame.transferId)
+    return JSON.parse(new TextDecoder().decode(Bun.gunzipSync(gzipped)))
+  }
+}
+
 export const boardSnapshots = (world: World) => {
   const reading = fetch("http://tend.local/v1/board/stream", { unix: world.socketPath }).then((response) => {
     if (!response.ok || response.body === null) throw new Error(`board stream refused with ${response.status}`)
     return response.body.getReader()
   })
   const decoder = new TextDecoder()
+  const unpacked = streamFrames()
   const frames: string[] = []
   let buffered = ""
   const next = async (): Promise<BoardSnapshot> => {
@@ -456,7 +469,7 @@ export const boardSnapshots = (world: World) => {
       buffered = lines.pop()!
       frames.push(...lines.filter((line) => line.trim().length > 0))
     }
-    const frame = JSON.parse(frames.shift()!)
+    const frame = unpacked(JSON.parse(frames.shift()!))
     if (frame.type !== "snapshot") return next()
     return { revision: frame.snapshot.revision, sessions: frame.snapshot.stations.flatMap((station: { sessions: BoardSnapshot["sessions"] }) => station.sessions) }
   }

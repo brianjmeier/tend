@@ -6,7 +6,7 @@ import { type AgentWait, type MemoryHold, type MovedFor, type TurnEnd, type Conv
 import type { ConnectionFailureReason } from "./connection-state"
 import type { AskCounts } from "./session-ask"
 import type { WireMachineOutOfReach } from "./machine-reach"
-import type { WireGarden } from "./garden-tree"
+import type { WireGarden, WireHomeGarden } from "./garden-tree"
 
 export type FrameCondition = { kind: FrameKind; detail: string; reason?: ConnectionFailureReason }
 
@@ -124,6 +124,7 @@ export type MachineUpdatePhase = (typeof MACHINE_UPDATE_PHASES)[number]
 
 export type WireSnapshot = {
   revision: number
+  homeGarden: WireHomeGarden
   gardens: WireGarden[]
   stations: WireStation[]
   machinePins?: WireMachinePin[]

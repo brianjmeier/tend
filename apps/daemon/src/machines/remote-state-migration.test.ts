@@ -36,7 +36,7 @@ import { gatewayDocumentAt, type GatewayDocument } from "../phone/phone-gateway"
 import type { StationHost } from "../stations/station-hosting"
 import { digestEncodedStationTransferFiles } from "../stations/station-transfer"
 import { startRemoteHostingController } from "./remote-hosting"
-import type { ConfiguredAgentLaunchRecord, LaunchRecord, RawLaunchSessionRecord, SessionRecord, StateDocument } from "../state/state-document"
+import { homeGardenAsShipped, type ConfiguredAgentLaunchRecord, type LaunchRecord, type RawLaunchSessionRecord, type SessionRecord, type StateDocument } from "../state/state-document"
 import { openStateWriter, STATE_DOCUMENT_FILENAME } from "../state/state-writer"
 import {
   restoreStateDocument,
@@ -101,7 +101,7 @@ const stationSpelled = (value: unknown) => respelled(value, PRE_RENAME.map(([to,
 
 const document = (): StateDocument => ({
   revision: 19,
-  gardens: [],
+  homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [],
   stations: [
     {
       id: "workers",
@@ -1332,7 +1332,7 @@ describe("remote durable-state migration", () => {
       try {
         expect(writer.current()).toEqual({
           revision: 0,
-          gardens: [],
+          homeGarden: homeGardenAsShipped(), gardens: [],
           stations: [],
           archived: [],
           invocations: {},

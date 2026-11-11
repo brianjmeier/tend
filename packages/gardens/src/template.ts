@@ -84,7 +84,7 @@ const sourceReasons = (where: string, component: string, source: unknown, catalo
   const given = source.params
   const missing = entry.params.filter((param) => typeof given[param] !== "string" || given[param] === "")
   const unknown = Object.keys(given).filter((param) => !entry.params.includes(param))
-  const needs = `${where}: ${source.name} needs ${entry.params.join(", ")}.`
+  const needs = entry.params.length === 0 ? `${where}: ${source.name} takes no parameters.` : `${where}: ${source.name} needs ${entry.params.join(", ")}.`
   return kept([
     ...extra,
     ...fit,
@@ -162,4 +162,44 @@ export const moveRegion = (template: Template, id: string, area: GridArea, catal
 export const removeRegion = (template: Template, id: string): Parsed => {
   if (!template.regions.some((region) => region.id === id)) return missingRegion(template, id)
   return { kind: "template", template: { ...template, regions: template.regions.filter((region) => region.id !== id) } }
+}
+
+export type BoardEdit =
+  | { readonly kind: "add"; readonly region: Region }
+  | { readonly kind: "move"; readonly region: string; readonly area: GridArea }
+  | { readonly kind: "remove"; readonly region: string }
+
+export type Edited = { readonly kind: "edited"; readonly edit: BoardEdit; readonly template: Template } | Refused
+
+export const EDIT_KEYS = { add: ["kind", "region"], move: ["kind", "region", "area"], remove: ["kind", "region"] } as const
+
+type EditKind = keyof typeof EDIT_KEYS
+
+const refusedFor = (reasons: readonly string[]): Refused => ({ kind: "refused", reasons })
+
+const regionNamed = (template: Template, id: string): Region => template.regions.find((region) => region.id === id)!
+
+const editedAs = (outcome: Parsed, edit: (template: Template) => BoardEdit): Edited =>
+  outcome.kind === "refused" ? outcome : { kind: "edited", edit: edit(outcome.template), template: outcome.template }
+
+const editOf = (template: Template, kind: EditKind, input: Record<string, unknown>, catalogue: SourceCatalogue): Edited => {
+  if (kind === "add") {
+    const outcome = addRegion(template, input.region as Region, catalogue)
+    return editedAs(outcome, (after) => ({ kind, region: after.regions.at(-1)! }))
+  }
+  if (typeof input.region !== "string" || input.region === "") return refusedFor([`The ${kind} edit must name a region.`])
+  const id = input.region
+  if (kind === "move") return editedAs(moveRegion(template, id, input.area as GridArea, catalogue), (after) => ({ kind, region: id, area: regionNamed(after, id).area }))
+  return editedAs(removeRegion(template, id), () => ({ kind, region: id }))
+}
+
+export const editTemplate = (template: Template, input: unknown, catalogue: SourceCatalogue): Edited => {
+  if (!isRecord(input) || typeof input.kind !== "string" || !Object.hasOwn(EDIT_KEYS, input.kind)) {
+    return refusedFor([`An edit is one of: ${Object.keys(EDIT_KEYS).join(", ")}.`])
+  }
+  const kind = input.kind as EditKind
+  const taken: readonly string[] = EDIT_KEYS[kind]
+  const extra = strangers(input, taken, (key) => `The ${kind} edit has "${key}", which it does not take. It takes: ${taken.join(", ")}.`)
+  if (extra.length > 0) return refusedFor(extra)
+  return editOf(template, kind, input, catalogue)
 }

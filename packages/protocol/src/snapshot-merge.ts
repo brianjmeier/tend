@@ -13,7 +13,7 @@ import {
   cloneComposer,
 } from "./board-snapshot"
 import { sameComposer } from "./board-snapshot"
-import { cloneGarden, gardenIsKnown, HOME_GARDEN_ID, sameGardens } from "./garden-tree"
+import { cloneGarden, cloneHomeGarden, gardenIsKnown, HOME_GARDEN_ID, sameGardens, sameHomeGarden } from "./garden-tree"
 import { duplicateStationMessage } from "./board-snapshot"
 import { FRAME_KINDS } from "./wire-vocabulary"
 import { describeBuildSkew, type BuildSkew } from "./build-version"
@@ -200,6 +200,7 @@ export const createSnapshotMerger = (options: {
   let revision = local.revision
   let current: WireSnapshot = {
     revision,
+    homeGarden: cloneHomeGarden(local.homeGarden),
     gardens: local.gardens.map(cloneGarden),
     stations: local.stations.map(cloneStation),
     machinePins: [],
@@ -551,6 +552,7 @@ export const createSnapshotMerger = (options: {
     const updates = updatingMachines()
     const reach = JSON.stringify(machinesOutOfReach())
     if (
+      sameHomeGarden(local.homeGarden, current.homeGarden) &&
       sameGardens(local.gardens, current.gardens) &&
       sameStations(stations, current.stations) &&
       samePins(machinePins, current.machinePins ?? []) &&
@@ -566,6 +568,7 @@ export const createSnapshotMerger = (options: {
     const outOfReach = machinesOutOfReach()
     current = {
       revision,
+      homeGarden: cloneHomeGarden(local.homeGarden),
       gardens: local.gardens.map(cloneGarden),
       stations,
       machinePins,

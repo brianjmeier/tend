@@ -21,6 +21,7 @@ import {
 } from "./remote-state-migration-entry"
 import { createRemoteUserServicePlan } from "./remote-user-service"
 import { openStateWriter } from "../state/state-writer"
+import { homeGardenAsShipped } from "../state/state-document"
 import { temporaryDirectories } from "../test-support/temporary-directories"
 
 const temporary = temporaryDirectories()
@@ -86,7 +87,7 @@ describe("packaged remote-state migration mode", () => {
       try {
         expect(writer.current()).toEqual({
           revision: 0,
-          gardens: [],
+          homeGarden: homeGardenAsShipped(), gardens: [],
           stations: [],
           archived: [],
           invocations: {},

@@ -2137,9 +2137,134 @@ pub struct FiltersWriteInput {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+pub struct GardensBoardDiscardInput {
+    pub garden: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GardensBoardDropInput {
+    pub garden: String,
+    pub proposal: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GardensBoardLockInput {
+    pub garden: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GardensBoardProposeInput {
+    pub garden: String,
+    pub edit: std::collections::BTreeMap<String, serde_json::Value>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GardensBoardProposeAnswer {
+    pub id: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GardensBoardReadInput {
+    pub garden: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GardenBoard {
+    pub template: Template,
+    pub proposals: Vec<Proposal>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Template {
+    pub id: String,
+    pub regions: Vec<Region>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Region {
+    pub id: String,
+    pub title: Option<String>,
+    pub area: GridArea,
+    pub component: RegionComponent,
+    pub source: SourceBinding,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GridArea {
+    pub column: serde_json::Number,
+    pub row: serde_json::Number,
+    pub columns: serde_json::Number,
+    pub rows: serde_json::Number,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum RegionComponent {
+    #[serde(rename = "always-running")]
+    AlwaysRunning,
+    #[serde(rename = "bound-list")]
+    BoundList,
+    #[serde(rename = "drawn")]
+    Drawn,
+    #[serde(rename = "gardens")]
+    Gardens,
+    #[serde(rename = "needs-you")]
+    NeedsYou,
+    #[serde(rename = "tendies")]
+    Tendies,
+    #[serde(rename = "tendies-started")]
+    TendiesStarted,
+    #[serde(rename = "tendy-header")]
+    TendyHeader,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SourceBinding {
+    pub name: String,
+    pub params: std::collections::BTreeMap<String, String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Proposal {
+    pub id: String,
+    pub edit: BoardEdit,
+    pub by: Proposer,
+    pub at: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind")]
+pub enum BoardEdit {
+    #[serde(rename = "add")]
+    Add { region: Region },
+    #[serde(rename = "move")]
+    Move { region: String, area: GridArea },
+    #[serde(rename = "remove")]
+    Remove { region: String },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind")]
+pub enum Proposer {
+    #[serde(rename = "person")]
+    Person {},
+    #[serde(rename = "tendy")]
+    Tendy {
+        #[serde(rename = "sessionId")]
+        session_id: String,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct GardensPlantInput {
     pub name: String,
     pub parent: String,
+    pub starter: String,
+    pub roles: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -2158,6 +2283,13 @@ pub struct GardensRemoveInput {
 pub struct GardensRenameInput {
     pub id: String,
     pub name: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GardensRolesSetInput {
+    pub id: String,
+    pub roles: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

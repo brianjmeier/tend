@@ -10,7 +10,8 @@ import type { ConversationRead } from "./conversation-pages"
 import type { ConnectionFailureReason } from "./connection-state"
 import type { WireMachineUpdate } from "./board-snapshot"
 import type { WireMachineOutOfReach } from "./machine-reach"
-import type { WireGarden } from "./garden-tree"
+import type { WireGarden, WireHomeGarden } from "./garden-tree"
+import type { GardenBoard } from "./garden-board"
 import type { AskCounts, AskOpened } from "./session-ask"
 import type { CredentialListing } from "./credentials-wire"
 import type { CredentialAvailability } from "../../tend/src/program-accounts"
@@ -281,6 +282,8 @@ export interface TendBoardMachinePin {
 
 export interface TendBoardSnapshot {
   readonly revision: number
+  /** Home's board on the machine Tend is read from. */
+  readonly homeGarden?: WireHomeGarden
   /** The gardens planted under Home on the machine Tend is read from. */
   readonly gardens?: readonly WireGarden[]
   readonly stations: readonly TendBoardStation[]
@@ -513,10 +516,20 @@ export interface TendSessionFilesPort {
 }
 
 export interface TendGardensPort {
-  readonly plant: (name: string, parent: string) => Promise<{ readonly id: string }>
+  readonly plant: (name: string, parent: string, starter: string, roles: readonly string[]) => Promise<{ readonly id: string }>
   readonly rename: (id: string, name: string) => Promise<void>
   readonly remove: (id: string) => Promise<void>
   readonly transplant: (sessionId: string, gardenId: string) => Promise<void>
+  readonly setRoles: (id: string, roles: readonly string[]) => Promise<void>
+  readonly board: TendGardenBoardPort
+}
+
+export interface TendGardenBoardPort {
+  readonly read: (garden: string) => Promise<GardenBoard>
+  readonly propose: (garden: string, edit: Readonly<Record<string, unknown>>) => Promise<{ readonly id: string }>
+  readonly drop: (garden: string, proposal: string) => Promise<void>
+  readonly discard: (garden: string) => Promise<void>
+  readonly lock: (garden: string) => Promise<void>
 }
 
 export interface TendSessionVerbsPort {
@@ -937,6 +950,8 @@ const gardensUnavailable: TendGardensPort = {
   rename: noDaemon,
   remove: noDaemon,
   transplant: noDaemon,
+  setRoles: noDaemon,
+  board: { read: noDaemon, propose: noDaemon, drop: noDaemon, discard: noDaemon, lock: noDaemon },
 }
 
 const agentsUnavailable: TendAgentsPort = {

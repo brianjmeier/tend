@@ -4,7 +4,7 @@ const READS: ReadonlySet<string> = new Set([
   "board.read", "board.comments.list", "boards.archived", "boards.capture.listen",
   "sessions.messages", "sessions.transcript", "sessions.peers", "sessions.mailAmong", "sessions.agentInfo", "sessions.programs", "sessions.archived", "sessions.openAsks",
   "requests.list", "reports.list", "stations.programs", "stations.models", "stations.ladder", "stations.source", "stations.history",
-  "credentials.list", "accounts.list", "accounts.signIn.status", "agents.policy", "memory.machines", "tools",
+  "credentials.list", "accounts.list", "accounts.signIn.status", "agents.policy", "memory.machines", "tools", "gardens.board.read",
 ])
 const IDEMPOTENT_WRITES: ReadonlySet<string> = new Set(["boards.present", "sessions.recall"])
 const REQUEST_ID_WRITES: ReadonlySet<string> = new Set(["sessions.send"])

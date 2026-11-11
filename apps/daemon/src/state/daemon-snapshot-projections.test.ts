@@ -47,7 +47,7 @@ test("a Mac desktop sees remote stations without publishing them through the Mac
   devbox?.registerStation("on-the-devbox", "on-the-devbox")
   devbox?.beginStream("daemon-dev", "stream-dev").publish({
     revision: 8,
-    gardens: [],
+    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [],
     stations: [wireStation("on-the-devbox")],
   })
 
@@ -72,7 +72,7 @@ test("HOME's phone snapshot names each peer it is updating, then settling while 
   const devbox = projections.mergedSnapshots!.machine("brian@dev.internal", "dev-brian")
   devbox.registerStation("on-the-devbox", "on-the-devbox")
   const stream = devbox.beginStream("daemon-dev", "stream-dev")
-  stream.publish({ revision: 8, gardens: [], stations: [wireStation("on-the-devbox")] })
+  stream.publish({ revision: 8, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [wireStation("on-the-devbox")] })
   expect(projections.phone.current().machineUpdates).toBeUndefined()
   devbox.setState({ kind: "updating", from: "0.0.1-alpha.85", to: "0.0.1-alpha.86", loading: null })
   expect(projections.phone.current().machineUpdates).toEqual([
@@ -80,12 +80,12 @@ test("HOME's phone snapshot names each peer it is updating, then settling while 
   ])
   expect(projections.phone.current().stations.map(({ id }) => id)).toEqual(["on-the-mac"])
   const building = { kind: "building", detail: "Building this station; it goes live when its build finishes." } as const
-  stream.publish({ revision: 9, gardens: [], stations: [{ ...wireStation("on-the-devbox"), frame: building }] })
+  stream.publish({ revision: 9, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [{ ...wireStation("on-the-devbox"), frame: building }] })
   devbox.setState({ kind: "settling", from: "0.0.1-alpha.85", to: "0.0.1-alpha.86" })
   expect(projections.phone.current().machineUpdates).toEqual([
     { machineId: "brian@dev.internal", label: "dev-brian", from: "0.0.1-alpha.85", to: "0.0.1-alpha.86", phase: "settling" },
   ])
-  stream.publish({ revision: 10, gardens: [], stations: [wireStation("on-the-devbox")] })
+  stream.publish({ revision: 10, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [wireStation("on-the-devbox")] })
   expect(projections.phone.current().machineUpdates).toBeUndefined()
   projections.mergedSnapshots!.stop()
 })

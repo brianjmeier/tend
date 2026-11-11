@@ -4456,7 +4456,7 @@ export default defineStation({
         handlers.onOpen({ daemonInstanceId: "daemon", streamId: "stream" })
         await handlers.onSnapshot({
           revision: 1,
-          gardens: [],
+          homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [],
           stations: [{ id: "remote", title: "Remote", updatedRevision: 1, draw: null, view: null, sessions: [], frame: null }],
         })
         await new Promise<void>((resolve) =>
@@ -4558,7 +4558,7 @@ export default defineStation({
         handlers.onOpen({ daemonInstanceId: "daemon", streamId: "stream" })
         await handlers.onSnapshot({
           revision: 1,
-          gardens: [],
+          homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [],
           stations: [
             {
               id: "workers",
@@ -4724,7 +4724,7 @@ export default defineStation({
           remoteMachine.registerStation("workers", "Workers remote")
           remoteMachine.beginStream("daemon", "stream").publish({
             revision: 1,
-            gardens: [],
+            homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [],
             stations: [
               {
                 id: "workers",

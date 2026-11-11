@@ -1,4 +1,4 @@
-import { gardenIsKnown } from "../../../../packages/protocol/src/garden-tree"
+import { gardenIsKnown, roleRefusal } from "../../../../packages/protocol/src/garden-tree"
 import { decodeReportListing } from "../../../../packages/protocol/src/reports-wire"
 import { decodeDeleteArchivedReceipt, unreachableReceipt, type DeleteArchivedReceipt } from "../../../../packages/protocol/src/archive-delete-wire"
 import { decodeLogGroupListing } from "../../../../packages/protocol/src/log-groups-wire"
@@ -592,10 +592,21 @@ export const createRemoteProcedureRouter = (options: {
   const requireHeldGarden = (id: unknown, refusal: string): void => {
     if (typeof id === "string" && !gardenIsKnown(options.view.current().gardens, id)) speakably(refusal)
   }
+  const viewedSession = (id: unknown) => {
+    const station = options.view.current().stations.find((candidate) => candidate.sessions.some((session) => session.id === id))
+    const session = station?.sessions.find((candidate) => candidate.id === id)
+    return station === undefined || session === undefined ? undefined : { stationId: station.id, gardenId: session.gardenId }
+  }
+  const requireRoleOffered = (gardenId: unknown, stationId: unknown): void => {
+    if (typeof gardenId !== "string" || typeof stationId !== "string") return
+    const refusal = roleRefusal(options.view.current().gardens, gardenId, stationId)
+    if (refusal !== undefined) speakably(refusal)
+  }
   const forwardedSpawn = procedures["sessions.spawn"]
   if (forwardedSpawn !== undefined) {
     procedures["sessions.spawn"] = async (input, execution) => {
       if (isRecord(input)) requireHeldGarden(input.garden, `There is no garden "${String(input.garden)}" to start a session in.`)
+      if (isRecord(input)) requireRoleOffered(input.parent === undefined ? input.garden : viewedSession(input.parent)?.gardenId, input.stationId)
       const link = isRecord(input) && isRecord(input.link) ? input.link : undefined
       const stationId = stationIdOf(input)
       if (link !== undefined && typeof link.session === "string" && stationId !== undefined) {
@@ -628,6 +639,7 @@ export const createRemoteProcedureRouter = (options: {
   if (forwardedTransplant !== undefined) {
     procedures["sessions.transplant"] = async (input, execution) => {
       if (isRecord(input)) requireHeldGarden(input.gardenId, `There is no garden "${String(input.gardenId)}".`)
+      if (isRecord(input)) requireRoleOffered(input.gardenId, viewedSession(input.id)?.stationId)
       return forwardedTransplant(input, execution)
     }
   }
@@ -755,6 +767,7 @@ export const createRemoteProcedureRouter = (options: {
             "a move is legal only between stations declaring the same machine and terminal.",
         )
       }
+      if (isRecord(input)) requireRoleOffered(viewedSession(input.id)?.gardenId, input.stationId)
       return callRemote(source, "sessions.move", input, execution)
     }
   }

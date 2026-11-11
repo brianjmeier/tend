@@ -22,6 +22,7 @@ import {
   StateDocumentNewerError,
 } from "./state-document-version"
 import { versionsFrom } from "../test-support/state-ladder"
+import { STARTER_BOARDS } from "../gardens/starter-boards"
 import { stationLadderOf } from "../conversations/agent-policy"
 import { ALLOW_EVERYTHING, decide, type Ladder, type RoutingEvent, type Standing } from "../conversations/agent-routing"
 
@@ -62,10 +63,10 @@ const configuredSession = (
 })
 
 /** A climbed document as its fixture spelled it: the callsign, identity
- *  revision and gardens rungs are asserted on their own, so the fixture need not predict them. */
+ *  revision, gardens and garden-boards rungs are asserted on their own, so the fixture need not predict them. */
 const uncalled = (document: StateDocument): unknown => {
   const strip = ({ callsign: _callsign, identityRevision: _identityRevision, asks: _asks, gardenId: _gardenId, ...rest }: SessionRecord) => rest
-  const { gardens: _gardens, ...rest } = document
+  const { gardens: _gardens, homeGarden: _homeGarden, ...rest } = document
   return {
     ...rest,
     stations: document.stations.map((station) => ({ ...station, sessions: station.sessions.map(strip) })),
@@ -1036,7 +1037,7 @@ describe("the named-ladders rung", () => {
   }
 
   test("is followed by the rungs that have default serve the rest and shells go home", () => {
-    expect(laddersRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 7)
+    expect(laddersRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 8)
   })
 
   test("the one fallback becomes ladders.default serving every station, and every station walks it as it walked the fallback", () => {
@@ -1080,7 +1081,7 @@ describe("the default-serves-the-rest rung", () => {
   }
 
   test("comes just before the shells-go-home rung", () => {
-    expect(restRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 6)
+    expect(restRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 7)
   })
 
   test("a default listing station ids serves the rest, the ids another ladder names drop from it, and every station walks the ladder it walked before", () => {
@@ -1360,7 +1361,7 @@ describe("the identity revision rung", () => {
   }
 
   test("comes just before the mail-when rung", () => {
-    expect(identityRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 15)
+    expect(identityRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 16)
   })
 
   test("every session written before it, live and archived, starts at identity revision zero", () => {
@@ -1451,7 +1452,7 @@ describe("the Pi credential rung", () => {
   }
 
   test("comes just before the conversation-home rung", () => {
-    expect(credentialRung).toBe(STATE_DOCUMENT_MIGRATIONS.length - 9)
+    expect(credentialRung).toBe(STATE_DOCUMENT_MIGRATIONS.length - 10)
   })
 
   test("a Pi rung or choice with no account runs on credential own; one with an account and other programs are kept", () => {
@@ -1504,7 +1505,7 @@ describe("the mail-spoken rung", () => {
   })
 
   test("comes just before the session-reveals rung", () => {
-    expect(spokenRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 19)
+    expect(spokenRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 20)
   })
 
   test("mail written before it counts as spoken, live and archived alike, so a restart never repeats it", () => {
@@ -1531,7 +1532,7 @@ describe("the session-reveals rung", () => {
   const revealRung = STATE_DOCUMENT_MIGRATIONS.findIndex((step) => step.summary.startsWith("a session remembers the last thing it revealed"))
 
   test("comes just before the mail-pressed-by rung, and a document from before it climbs unchanged", () => {
-    expect(revealRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 18)
+    expect(revealRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 19)
     const legacy = documentOf([configuredSession("talk")])
     const raw = JSON.parse(encodeStateDocumentFile(legacy, BUILD))
     raw.schemaVersion = revealRung
@@ -1548,7 +1549,7 @@ describe("the mail-pressed-by rung", () => {
   const mailbox = (messages: readonly unknown[]) => ({ revision: messages.length, bytes: messages.length, spoken: messages.length, messages })
 
   test("comes just before the conversation-keepAlive rung", () => {
-    expect(pressedRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 17)
+    expect(pressedRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 18)
   })
 
   test("an action's mail from before it was signed by whoever pressed, so that hand becomes the press, live and archived alike", () => {
@@ -1587,7 +1588,7 @@ describe("the conversation-keepAlive rung", () => {
   }
 
   test("comes just before the identity revision rung", () => {
-    expect(keepAliveRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 16)
+    expect(keepAliveRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 17)
   })
 
   test("no conversation written before it is kept alive, live and archived alike; a terminal run stays as it was", () => {
@@ -1621,7 +1622,7 @@ describe("the mail-when rung", () => {
   const mailbox = (...messages: Record<string, unknown>[]) => ({ revision: messages.length, bytes: messages.length, spoken: 0, messages })
 
   test("comes just before the conversation-rest rung", () => {
-    expect(whenRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 14)
+    expect(whenRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 15)
   })
 
   test("mail written before it that names no when is sent now, live and archived alike, and mail sent only into a running turn keeps it", () => {
@@ -1654,7 +1655,7 @@ describe("the conversation-rest rung", () => {
   }
 
   test("is the newest rung", () => {
-    expect(restRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 13)
+    expect(restRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 14)
   })
 
   test("a document written before it loads unchanged: the daemon's release flag becomes a released rest and silence becomes none, live and archived alike", () => {
@@ -1745,7 +1746,7 @@ describe("the questions a session asked the person", () => {
 
   test("are none in a document written before sessions kept them", () => {
     const written = JSON.parse(encodeStateDocumentFile(documentOf([session("a")]), BUILD)) as { stations: { sessions: Record<string, unknown>[] }[]; schemaVersion: number }
-    const older = { ...written, schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION - 12, stations: written.stations.map((station) => ({ ...station, sessions: station.sessions.map(({ asks: _asks, ...rest }) => rest) })) }
+    const older = { ...written, schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION - 13, stations: written.stations.map((station) => ({ ...station, sessions: station.sessions.map(({ asks: _asks, ...rest }) => rest) })) }
     expect(restoreStateDocument(older, { now: NOW, buildId: BUILD, homeAccounts: NO_ADDED_ACCOUNTS }).document.stations[0]!.sessions[0]!.asks).toEqual([])
   })
 })
@@ -1754,9 +1755,9 @@ describe("the session-moves rung", () => {
   const movesRung = STATE_DOCUMENT_MIGRATIONS.findIndex((step) => step.summary.startsWith("a session remembers the stations it moved away from"))
 
   test("comes just before the refusal-fallback rung, and a document from before it climbs with its sessions unmoved", () => {
-    expect(movesRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 11)
+    expect(movesRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 12)
     const written = JSON.parse(encodeStateDocumentFile(documentOf([session("a")]), BUILD)) as { schemaVersion: number }
-    const restored = restoreStateDocument({ ...written, schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION - 11 }, { now: NOW, buildId: BUILD, homeAccounts: NO_ADDED_ACCOUNTS })
+    const restored = restoreStateDocument({ ...written, schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION - 12 }, { now: NOW, buildId: BUILD, homeAccounts: NO_ADDED_ACCOUNTS })
     expect(restored.document.stations[0]!.sessions[0]!.movedFrom).toBeUndefined()
   })
 
@@ -1782,7 +1783,7 @@ describe("the conversation-home rung", () => {
   }
 
   test("comes just before the named-ladders rung", () => {
-    expect(homeRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 8)
+    expect(homeRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 9)
   })
 
   test("turns where a limit moved a conversation from into its home ladder, keeping where it left from for the lane", () => {
@@ -1824,7 +1825,7 @@ describe("the shells-go-home rung", () => {
   }
 
   test("comes just before the answer-drafts rung", () => {
-    expect(shellsRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 5)
+    expect(shellsRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 6)
   })
 
   test("marks a station an older build left standing for its sessions as outliving an owner it does not name, and nothing else", () => {
@@ -1860,7 +1861,7 @@ describe("the added-accounts rung", () => {
   }
 
   test("comes just before the one-by-one mail rung", () => {
-    expect(accountsRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 3)
+    expect(accountsRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 4)
   })
 
   test("a stored Claude Code choice on own or on no account names the machine's added account; Pi's own, a named account and a program with none added are kept", () => {
@@ -1914,7 +1915,7 @@ describe("the answer-drafts rung", () => {
   }
 
   test("comes just before the added-accounts rung", () => {
-    expect(draftsRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 4)
+    expect(draftsRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 5)
   })
 
   test("a board holding a drafted answer and a drafted comment loads with the answer gone and the comment kept", () => {
@@ -1950,7 +1951,7 @@ describe("the one-by-one mail rung", () => {
   }
 
   test("comes just before the gardens rung", () => {
-    expect(oneByOneRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 2)
+    expect(oneByOneRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 3)
   })
 
   test("mail stored before it keeps its queue delivery, which reads as combined", () => {
@@ -1979,8 +1980,8 @@ describe("the gardens rung", () => {
     }
   }
 
-  test("is the last rung", () => {
-    expect(gardensRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 1)
+  test("comes just before the garden-boards rung", () => {
+    expect(gardensRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 2)
   })
 
   test("a document from before gardens loads with Home alone and every session, archived ones too, in Home", () => {
@@ -1991,7 +1992,7 @@ describe("the gardens rung", () => {
   })
 
   test("at the current schema a session with no garden is refused", () => {
-    expect(() => restore({ ...older(), gardens: [], schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION })).toThrow(/gardenId/)
+    expect(() => restore({ ...older(), homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION })).toThrow(/gardenId/)
   })
 
   test("a session in a garden only the host's tree holds loads as it is: a remote machine's sessions live in the host's gardens", () => {
@@ -2000,10 +2001,35 @@ describe("the gardens rung", () => {
   })
 
   test("a planted tree and the sessions in it survive a write", () => {
-    const planted = { id: "g-1", name: "Reviews", parent: { kind: "home" as const }, machine: "local", createdAt: "2026-11-11T10:00:00.000Z" }
+    const planted = { id: "g-1", name: "Reviews", parent: { kind: "home" as const }, machine: "local", createdAt: "2026-11-11T10:00:00.000Z", board: { template: { id: "garden", regions: [] }, proposals: [] }, roles: [] }
     const written = JSON.parse(encodeStateDocumentFile({ ...documentOf([session("a", { gardenId: "g-1" })]), gardens: [planted] }, BUILD))
     const { document } = restore(written)
     expect(document.gardens).toEqual([planted])
     expect(document.stations[0]!.sessions[0]!.gardenId).toBe("g-1")
+  })
+})
+
+describe("the garden-boards rung", () => {
+  const boardsRung = STATE_DOCUMENT_MIGRATIONS.findIndex((step) => step.summary.startsWith("every garden has a board"))
+  const planted = { id: "g-1", name: "Reviews", parent: { kind: "home" as const }, machine: "local", createdAt: "2026-11-11T10:00:00.000Z" }
+  const older = () => {
+    const raw = JSON.parse(encodeStateDocumentFile({ ...documentOf([session("a", { gardenId: "g-1" })]) }, BUILD))
+    const { homeGarden: _homeGarden, ...rest } = raw
+    return { ...rest, gardens: [planted], schemaVersion: boardsRung }
+  }
+
+  test("is the last rung", () => {
+    expect(boardsRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 1)
+  })
+
+  test("Home gains the board Tend ships, and a planted garden the garden starter, offering the stations the document holds, with nothing proposed", () => {
+    const { document } = restore(older())
+    expect(document.homeGarden).toEqual({ board: { template: STARTER_BOARDS.home!, proposals: [] } })
+    expect(document.gardens).toEqual([{ ...planted, board: { template: STARTER_BOARDS.garden!, proposals: [] }, roles: document.stations.map((station) => station.id) }])
+  })
+
+  test("at the current schema a garden with no board, or a document with no Home board, is refused", () => {
+    expect(() => restore({ ...older(), homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION })).toThrow(/gardens\[0\]/)
+    expect(() => restore({ ...older(), gardens: [], schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION })).toThrow(/homeGarden/)
   })
 })

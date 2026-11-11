@@ -93,8 +93,16 @@ const openWorld = async (): Promise<World> => {
   return { writer: world.writer, rpc, expectOk, sessionOf }
 }
 
-const plant = async (world: World, name: string, parent: string = HOME_GARDEN_ID): Promise<string> =>
-  ((await world.expectOk("gardens.plant", { name, parent })) as { id: string }).id
+const BOTH = ["nursery", "elsewhere"]
+
+const plant = async (world: World, name: string, parent: string = HOME_GARDEN_ID, roles: readonly string[] = BOTH): Promise<string> =>
+  ((await world.expectOk("gardens.plant", { name, parent, starter: "garden", roles })) as { id: string }).id
+
+const refusalOf = async (answer: Promise<{ status: number; body: unknown }>): Promise<string> => {
+  const { status, body } = await answer
+  expect(status).not.toBe(200)
+  return (body as { error: { message: string } }).error.message
+}
 
 const spawn = async (world: World, input: object): Promise<string> =>
   ((await world.expectOk("sessions.spawn", { stationId: "nursery", displayName: "Tendy", launch: { executable: "fixture" }, ...input })) as { id: string }).id
@@ -159,12 +167,56 @@ describe("a session's garden", () => {
     const world = await openWorld()
     const garden = await plant(world, "Reviews")
     const token = world.sessionOf(await spawn(world, { garden })).token
-    const { id } = (await world.expectOk("gardens.plant", { name: "Scratch", parent: garden }, token)) as { id: string }
+    const { id } = (await world.expectOk("gardens.plant", { name: "Scratch", parent: garden, starter: "blank", roles: ["nursery"] }, token)) as { id: string }
     expect(world.writer.current().gardens.find((each) => each.id === id)?.parent).toEqual({ kind: "garden", id: garden })
-    const refused = await world.rpc("gardens.plant", { name: "Elsewhere", parent: HOME_GARDEN_ID }, token)
+    const refused = await world.rpc("gardens.plant", { name: "Elsewhere", parent: HOME_GARDEN_ID, starter: "blank", roles: [] }, token)
     expect(JSON.stringify(refused.body)).toContain("An agent plants only inside its own garden.")
     await world.expectOk("gardens.rename", { id, name: "Scratchpad" }, token)
     await world.expectOk("gardens.remove", { id }, token)
     expect(world.writer.current().gardens.map((each) => each.name)).toEqual(["Reviews"])
+  })
+})
+
+describe("the roles a garden offers", () => {
+  test("Home offers every role: a spawn into Home takes any station", async () => {
+    const world = await openWorld()
+    const id = await spawn(world, { stationId: "elsewhere" })
+    expect(world.sessionOf(id)).toMatchObject({ gardenId: HOME_GARDEN_ID, stationId: "elsewhere" })
+  })
+
+  test("a spawn into a garden in a role it does not offer is refused, naming the roles it does, and starts nothing", async () => {
+    const world = await openWorld()
+    const garden = await plant(world, "Reviews", HOME_GARDEN_ID, ["nursery"])
+    expect(await refusalOf(world.rpc("sessions.spawn", { stationId: "elsewhere", displayName: "Stray", launch: { executable: "fixture" }, garden })))
+      .toBe('The garden "Reviews" does not offer the role "elsewhere". It offers: nursery.')
+    expect(world.writer.current().stations.flatMap((station) => station.sessions)).toEqual([])
+  })
+
+  test("moving a session to a station its garden does not offer is refused the same way, and it stays", async () => {
+    const world = await openWorld()
+    const garden = await plant(world, "Reviews", HOME_GARDEN_ID, ["nursery"])
+    const id = await spawn(world, { garden })
+    expect(await refusalOf(world.rpc("sessions.move", { id, stationId: "elsewhere" })))
+      .toBe('The garden "Reviews" does not offer the role "elsewhere". It offers: nursery.')
+    expect(world.sessionOf(id)).toMatchObject({ gardenId: garden, stationId: "nursery" })
+  })
+
+  test("a child Tendy takes any role its garden offers, not only its parent's", async () => {
+    const world = await openWorld()
+    const garden = await plant(world, "Reviews")
+    const parent = await spawn(world, { garden })
+    const child = await spawn(world, { stationId: "elsewhere", parent })
+    expect(world.sessionOf(child)).toMatchObject({ gardenId: garden, stationId: "elsewhere", parentId: parent })
+  })
+
+  test("a garden's roles change by the person's hand alone, and never under a Tendy holding a role", async () => {
+    const world = await openWorld()
+    const garden = await plant(world, "Reviews", HOME_GARDEN_ID, ["nursery"])
+    await world.expectOk("gardens.roles.set", { id: garden, roles: BOTH })
+    expect(world.writer.current().gardens[0]!.roles).toEqual(BOTH)
+    const token = world.sessionOf(await spawn(world, { garden, stationId: "elsewhere" })).token
+    expect(await refusalOf(world.rpc("gardens.roles.set", { id: garden, roles: ["elsewhere"] }, token))).toBe("The Tend session credential cannot reach that procedure.")
+    expect(await refusalOf(world.rpc("gardens.roles.set", { id: garden, roles: ["nursery"] })))
+      .toBe('The garden "Reviews" still holds Tendies in elsewhere; move them first.')
   })
 })

@@ -1,4 +1,4 @@
-import { cloneGarden, gardenIsKnown, sameGardens } from "../../../protocol/src/garden-tree"
+import { cloneGarden, cloneHomeGarden, gardenIsKnown, sameGardens, sameHomeGarden } from "../../../protocol/src/garden-tree"
 import { decodeDeleteArchivedReceipt, unreachableReceipt } from "../../../protocol/src/archive-delete-wire"
 import { collectInstallationArchiveClaims, createInstallationArchiveCache, createInstallationView, INSTALLATION_READS_WHILE_UPDATING, installationProcedureTarget, installationSessionOwner, mergeInstallationHostListings, mergeInstallationDeleteArchivedAnswers, type InstallationArchiveOwner, type InstallationOwner, type InstallationProcedureTarget } from "../../../protocol/src/installation-view"
 import { isRecord } from "../../../protocol/src/wire-vocabulary"
@@ -68,7 +68,7 @@ export const createInstallationTendClient = (options: {
   readonly onReady?: (machineId: string, client: InstallationTendClient, signal: AbortSignal) => Promise<void>
   readonly onHeartbeat?: (machineId: string, client: InstallationTendClient, signal: AbortSignal) => Promise<void>
 }): InstallationTendClient => {
-  let local: WireSnapshot = { revision: 0, gardens: [], stations: [] }
+  let local: WireSnapshot = { revision: 0, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [] }
   const localListeners = new Set<(snapshot: WireSnapshot) => void>()
   const view = createInstallationView({ local: { current: () => local, subscribe: listener => { localListeners.add(listener); return () => localListeners.delete(listener) } } })
   const sources = new Map<string, Source>()
@@ -155,9 +155,10 @@ export const createInstallationTendClient = (options: {
       // Page stream decoding and the daemon share this plain wire shape.
       source.stream!.publish(next.snapshot as WireSnapshot)
       const gardens = (next.snapshot.gardens ?? []).map(cloneGarden)
-      if (source.machineId === OWN_MACHINE && (next.snapshot.composer !== undefined || !sameGardens(gardens, local.gardens))) {
+      const homeGarden = cloneHomeGarden(next.snapshot.homeGarden ?? local.homeGarden)
+      if (source.machineId === OWN_MACHINE && (next.snapshot.composer !== undefined || !sameGardens(gardens, local.gardens) || !sameHomeGarden(homeGarden, local.homeGarden))) {
         const recents = next.snapshot.composer?.recents ?? local.composer?.recents
-        local = { revision: local.revision + 1, gardens, stations: [], ...(recents === undefined ? {} : { composer: { recents: recents.map(model => ({ ...model })) } }) }
+        local = { revision: local.revision + 1, homeGarden, gardens, stations: [], ...(recents === undefined ? {} : { composer: { recents: recents.map(model => ({ ...model })) } }) }
         for (const listener of localListeners) listener(local)
       }
     }

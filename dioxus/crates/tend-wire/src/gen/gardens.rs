@@ -3,7 +3,57 @@
 use super::types;
 use crate::Procedure;
 
-/// Plant a garden inside another: `parent` is "home" or a planted garden's id. An agent plants only inside its own garden. Answers {id}.
+/// Drop every proposal on a garden's board; the locked template stays as it was. The person's alone.
+pub struct BoardDiscard;
+
+impl crate::sealed::Sealed for BoardDiscard {}
+impl Procedure for BoardDiscard {
+    const NAME: &'static str = "gardens.board.discard";
+    type Input = types::GardensBoardDiscardInput;
+    type Output = types::Empty;
+}
+
+/// Drop one proposal from a garden's board. The person drops any; an agent drops only its own.
+pub struct BoardDrop;
+
+impl crate::sealed::Sealed for BoardDrop {}
+impl Procedure for BoardDrop {
+    const NAME: &'static str = "gardens.board.drop";
+    type Input = types::GardensBoardDropInput;
+    type Output = types::Empty;
+}
+
+/// Apply a garden's proposals in order and lock the result as its template. Refused, naming them, while a proposal no longer applies. The person's press alone.
+pub struct BoardLock;
+
+impl crate::sealed::Sealed for BoardLock {}
+impl Procedure for BoardLock {
+    const NAME: &'static str = "gardens.board.lock";
+    type Input = types::GardensBoardLockInput;
+    type Output = types::Empty;
+}
+
+/// Propose one change to a garden's board: `{ kind: "add", region }`, `{ kind: "move", region, area }` or `{ kind: "remove", region }`. It must apply after the proposals already waiting; a refusal names the regions and the valid components or sources. An agent proposes for its own garden and the gardens inside it. Answers {id}.
+pub struct BoardPropose;
+
+impl crate::sealed::Sealed for BoardPropose {}
+impl Procedure for BoardPropose {
+    const NAME: &'static str = "gardens.board.propose";
+    type Input = types::GardensBoardProposeInput;
+    type Output = types::GardensBoardProposeAnswer;
+}
+
+/// Read a garden's board: its locked template and the proposals waiting on it, in the order they apply. `garden` is "home" or a planted garden's id.
+pub struct BoardRead;
+
+impl crate::sealed::Sealed for BoardRead {}
+impl Procedure for BoardRead {
+    const NAME: &'static str = "gardens.board.read";
+    type Input = types::GardensBoardReadInput;
+    type Output = types::GardenBoard;
+}
+
+/// Plant a garden inside another: `parent` is "home" or a planted garden's id, `starter` the board it begins from ("garden", "home" or "blank"), `roles` the station ids its Tendies may take. An agent plants only inside its own garden, offering only roles its garden offers. Answers {id}.
 pub struct Plant;
 
 impl crate::sealed::Sealed for Plant {}
@@ -30,5 +80,15 @@ impl crate::sealed::Sealed for Rename {}
 impl Procedure for Rename {
     const NAME: &'static str = "gardens.rename";
     type Input = types::GardensRenameInput;
+    type Output = types::Empty;
+}
+
+/// Set the roles (station ids) a planted garden's Tendies may take. Home offers every role. Refused while a Tendy in the garden holds a role it would no longer offer. The person's alone.
+pub struct RolesSet;
+
+impl crate::sealed::Sealed for RolesSet {}
+impl Procedure for RolesSet {
+    const NAME: &'static str = "gardens.roles.set";
+    type Input = types::GardensRolesSetInput;
     type Output = types::Empty;
 }
