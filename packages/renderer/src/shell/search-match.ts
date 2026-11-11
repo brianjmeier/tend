@@ -12,3 +12,8 @@ export const searchScorer = (query: string) => {
       terms.reduce((score, term) => score + (name.includes(term) ? 4 : 1), 0)
   }
 }
+
+export const exactIdentity = (query: string) => {
+  const needle = searchText(query).trim()
+  return (identity: readonly string[]): boolean => needle.length > 0 && identity.some((name) => searchText(name) === needle)
+}

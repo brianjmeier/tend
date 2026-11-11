@@ -2,7 +2,7 @@
 import { STATE_WORD, type IconName, type LifeState } from "../../../kit/src/index"
 import type { TendBoardStation } from "../../../protocol/src/client"
 import type { StationSearchPreview, StationSearchRow } from "../../../protocol/src/presentation"
-import { searchScorer } from "./search-match"
+import { exactIdentity, searchScorer } from "./search-match"
 import { ageOf } from "../sessions/subagents"
 import { isOwnedStation, ownerOf } from "../stations/owned-station"
 import type { SplitEdge } from "../boards/workspace-layout"
@@ -39,6 +39,7 @@ export type PaletteEntry = {
   readonly kbd?: string
   readonly state?: LifeState
   readonly keywords?: readonly string[]
+  readonly identity?: readonly string[]
   readonly preview?: StationSearchPreview
   readonly disabled?: boolean
   readonly subjectSub?: true
@@ -125,6 +126,7 @@ export const paletteSections = (
 ): readonly PaletteSectionModel[] => {
   const query = rawQuery.trim()
   const score = searchScorer(query)
+  const isNamed = exactIdentity(query)
   const worlds = world.stations.map((station) => ({ station, navigation: station.presentation?.navigation }))
   const verbsOf = (): PaletteEntry[] => {
     const focusedSession = world.session
@@ -213,24 +215,26 @@ export const paletteSections = (
     { id: "questions", icon: "inbox", label: "Answer open questions", sub: "from every session", keywords: ["asks", "questions"], run: { kind: "open", tab: QUESTIONS_TAB } },
     { id: "docs", icon: "external", label: "Documentation", sub: "in the browser", keywords: ["help", "docs"], run: { kind: "docs" } },
   ]
-  const sessions: PaletteEntry[] = worlds.flatMap(({ station, navigation }) =>
+  const allSessions: PaletteEntry[] = worlds.flatMap(({ station, navigation }) =>
     navigation === undefined && station.presentation?.search === undefined
       ? station.sessions.map((session) => {
           const state = sessionState(session)
+          const label = session.displayName.length > 0 ? session.displayName : session.id
           const age = session.createdAt === undefined ? undefined : ageOf(session.createdAt, world.now)
           return {
             id: `session-${session.id}`,
             icon: "leaf" as const,
-            label: session.displayName.length > 0 ? session.displayName : session.id,
+            label,
             sub: authoredSub({ subtitle: session.subtitle, state, age }, stationLabel(station, world.stations) ?? station.title),
             keywords: [session.callsign, session.id],
+            identity: [label, session.callsign, session.id],
             state,
             run: { kind: "open" as const, tab: sessionDeskTab(station.id, session.id) },
           }
         })
       : [],
   )
-  const authored = worlds.flatMap(({ station, navigation }) =>
+  const allAuthored = worlds.flatMap(({ station, navigation }) =>
     (station.presentation?.search ?? (navigation === undefined ? [] : [navigation])).map((section) => ({
       label: section.label,
       rows: section.rows.map((row): PaletteEntry => {
@@ -251,12 +255,17 @@ export const paletteSections = (
         id: `item-${station.id}-${row.id}`, icon: stationIcon(station), label: row.title,
         sub: authoredSub({ ...row, ...(subtitle === undefined ? {} : { subtitle }) }, station.title),
         ...(keywords.length === 0 ? {} : { keywords }),
+        identity: [row.title, ...(represented === undefined ? [] : [represented.callsign, represented.id])],
         ...("preview" in row ? { preview: row.preview } : {}),
         ...(row.state === undefined ? {} : { state: row.state }),
         run: { kind: "open", tab: rowTargetTab(station.id, row.target) },
         })
       }),
     })))
+  const named = [...allSessions, ...allAuthored.flatMap((list) => list.rows)].some((row) => isNamed(row.identity ?? []))
+  const keepNamed = (rows: readonly PaletteEntry[]): PaletteEntry[] => named ? rows.filter((row) => isNamed(row.identity ?? [])) : [...rows]
+  const sessions = keepNamed(allSessions)
+  const authored = allAuthored.map(({ label, rows }) => ({ label, rows: keepNamed(rows) }))
   const needsYou: PaletteEntry[] = [
     ...sessions.filter(isNeedsYou),
     ...authored.flatMap((list) => list.rows.filter(isNeedsYou)),

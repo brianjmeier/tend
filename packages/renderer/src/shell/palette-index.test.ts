@@ -365,3 +365,40 @@ describe("Needs you (L1)", () => {
     expect(sections.map((section) => section.label)).toEqual(["Actions", "Workers", "Stations"])
   })
 })
+
+describe("typing a session's exact name (R-548)", () => {
+  const worker = (id: string, callsign: string, displayName: string): TendBoardSession => ({ ...session(id, displayName), callsign })
+  const workersWorld = (): PaletteWorld => world({
+    stations: [station("crew", "Workers", [worker("sess-silver-1", "silver-mole", "Fix the palette"), worker("sess-quiet-2", "quiet-fox", "Ship the PR")], {
+      presentation: { search: [{ label: "Workers", rows: [
+        { id: "silver", title: "Fix the palette", subtitle: "building the fix", target: { session: "sess-silver-1" } },
+        { id: "quiet", title: "Ship the PR", subtitle: "waiting on silver-mole's PR", target: { session: "sess-quiet-2" } },
+      ] }] },
+    })],
+  })
+  const workerRows = (query: string): readonly string[] =>
+    paletteSections(query, workersWorld()).find((section) => section.label === "Workers")?.rows.map((row) => row.id) ?? []
+
+  test("lists only that session, whatever the case", () => {
+    expect(workerRows("silver-mole")).toEqual(["item-crew-silver"])
+    expect(workerRows("  Silver-Mole ")).toEqual(["item-crew-silver"])
+  })
+
+  test("its session id lists only that session", () => {
+    expect(workerRows("sess-quiet-2")).toEqual(["item-crew-quiet"])
+  })
+
+  test("a partial name still searches status lines", () => {
+    expect(workerRows("silver")).toEqual(["item-crew-silver", "item-crew-quiet"])
+  })
+
+  test("a plain session row's callsign narrows the Sessions section too", () => {
+    const sessions = paletteSections("silver-mole", world({
+      stations: [station("desk", "Desk", [
+        { ...worker("s1", "silver-mole", "One"), subtitle: "plain" },
+        { ...worker("s2", "quiet-fox", "Two"), subtitle: "after silver-mole" },
+      ])],
+    })).find((section) => section.label === "Sessions")?.rows.map((row) => row.id)
+    expect(sessions).toEqual(["session-s1"])
+  })
+})
