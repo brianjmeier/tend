@@ -67,6 +67,7 @@ export const createWorkerDelegation = ({
 	namerFor,
 	policy,
 	monitors,
+	dropMonitors,
 	warn,
 	workspacesAt,
 	settleHandovers,
@@ -104,6 +105,7 @@ export const createWorkerDelegation = ({
 	voice?: Pick<Caveman, "worker" | "subWorker">;
 	policy: WorkerAdmissionPolicy;
 	monitors: () => Promise<readonly WaitingMonitor[]>;
+	dropMonitors(slot: string): Promise<void>;
 	warn: (line: string) => void;
 	releaseLeases(tend: WorkerTend, sessionId: string): Promise<void>;
 	/** The routes a Worker moves to, in order, when its model's route keeps failing. */
@@ -304,7 +306,7 @@ export const createWorkerDelegation = ({
 	): Promise<WorkersProjection> =>
 		standing === undefined ? settle(tend, ctx) : Promise.resolve(standing);
 
-	const recovery = createWorkerRecovery({ roster, peerRosters, now, standingProjection, launches });
+	const recovery = createWorkerRecovery({ roster, peerRosters, now, standingProjection, dropMonitors, launches });
 	const drafts = createWorkerDrafts({ roster, discardPending: (tend, slot) => discardPending(tend as unknown as WorkerTend, slot) });
 	const retirement = createWorkerRetirement({ roster, now, end, releaseLeases, recheckKept: lifecycle.recheckKept, projectionFor, recovery });
 

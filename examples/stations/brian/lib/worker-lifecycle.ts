@@ -195,7 +195,7 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 
 	const markRestored = async (slot: string, sessionId: string): Promise<void> => {
 		await roster.patch(slot, (candidate) => ({
-			...omit(candidate, "archived", "departed", "cloneRetention", "serviceData", "leaving", "leavingFailure", "leavingFailureMailedAt", "endedAt", "archivedAt"),
+			...omit(candidate, "archived", "departed", "cloneRetention", "serviceData", "leaving", "leavingFailure", "leavingFailureMailedAt", "endedAt", "archivedAt", "cancelledAt"),
 			sessionId,
 		}));
 		await forgetIntent(slot);

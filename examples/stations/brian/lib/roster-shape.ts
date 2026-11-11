@@ -319,6 +319,7 @@ const TEXT_FIELDS = [
 	"requestId",
 	"instruction",
 	"cancelRequestedAt",
+	"cancelledAt",
 	"restNotifiedAt",
 	"completionMailedAt",
 	"restNotifiedMessage",

@@ -96,6 +96,7 @@ export type RosterEntry = {
 	retryOf?: string;
 	requestId?: string;
 	cancelRequestedAt?: string;
+	cancelledAt?: string;
 	named?: { revision: number; items: number; at: string; title?: string; policy?: number; ticket?: string; settled?: boolean };
 	restNotifiedAt?: string;
 	restNotifiedRevision?: number;

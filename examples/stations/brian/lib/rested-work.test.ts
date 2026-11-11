@@ -75,7 +75,7 @@ const harness = (checkout: Checkout, entry: RosterEntry = workerEntry()) => {
 		rename: async () => {},
 	}, { get: (target, key) => (key in target ? target[key as keyof typeof target] : async () => ({})) }) } as unknown as WorkerTend
 	const commands = fakeGitAndGh(checkout)
-	const delegation = () => createWorkerDelegation({ actionStationIds: SAME_NAMED_STATIONS, fallbacks: NO_FALLBACKS, finishedPrs: "station", checksRestedWork: true, releaseLeases: async () => {}, runnerFor: () => ({ run: commands.run }), pending: memoryPendingPrograms(), peerRosters: async () => [], monitors: async () => [], warn: () => {}, createSlot: fixture.io.newId,
+	const delegation = () => createWorkerDelegation({ actionStationIds: SAME_NAMED_STATIONS, fallbacks: NO_FALLBACKS, finishedPrs: "station", checksRestedWork: true, releaseLeases: async () => {}, runnerFor: () => ({ run: commands.run }), pending: memoryPendingPrograms(), peerRosters: async () => [], monitors: async () => [], dropMonitors: async () => {}, warn: () => {}, createSlot: fixture.io.newId,
 		roster: roster as never,
 		cleanup: { intents: async () => [], mutate: async (change: (current: unknown[]) => { entries: unknown[]; result: unknown }) => change([]).result } as never,
 		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, idleClones: "leave", peerEntries: async () => [], workspacesFor: () => new Proxy({ list: async () => [], pruneSpares: async () => {} }, { get: (target, key) => (key in target ? target[key as keyof typeof target] : async () => undefined) }) as never,

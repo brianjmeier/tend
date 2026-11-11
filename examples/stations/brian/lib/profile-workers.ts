@@ -161,6 +161,7 @@ export const createProfileWorkers = (
 			pending: filePendingPrograms(join(rosterRoot, "pending-programs.json")),
 			peerRosters,
 			monitors: monitors.list,
+			dropMonitors: monitors.removeForSlot,
 			warn: (line) => console.warn(`[${namespace}] ${line}`),
 			createSlot: profile.execution.newId,
 			runnerFor,

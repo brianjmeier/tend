@@ -49,7 +49,7 @@ export const recoveryActions = <Region, Card extends WorkerCard>(workerControlle
 	},
 	cancel: {
 		description:
-			"Abort the running turn of a background Worker below you — your child, or one of its own, preserving its workspace and transcript. Returns cancelling until a fresh snapshot observes stopped. Does not archive or reclaim files.",
+			"End a background Worker below you — your child, or one of its own: its running turn is aborted, its session archived so later mail and monitors never wake it, and its monitors removed. Its workspace and transcript are kept; retry starts a linked replacement. Returns cancelling until a fresh snapshot observes stopped; cancelling it again answers the same.",
 		input: workerIdInput,
 		run: (tend, input, ctx) => workerController.cancel(tend, ctx, input, originOf(ctx.caller)),
 	},

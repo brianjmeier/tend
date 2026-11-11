@@ -81,6 +81,7 @@ const pageStartOf = (page: string | null): number => {
 	return start;
 };
 const MAX_WAIT_MS = 45_000;
+const CANCELLED_CLONE_KEPT = "The Worker was cancelled; its clone stays for a look or a retry.";
 
 const headlineOf = (goal: string): string => {
 	const line = Array.from(goal.trim().split("\n")[0]!);
@@ -131,9 +132,11 @@ export const createWorkerRecovery = ({
 	peerRosters,
 	now,
 	standingProjection,
+	dropMonitors,
 	launches: { admitted, scheduleLaunch },
 }: {
 	roster: WorkerRoster;
+	dropMonitors(slot: string): Promise<void>;
 	peerRosters(): Promise<readonly RosterPeer[]>;
 	now: () => string;
 	standingProjection(ctx: WorkerStation): Promise<WorkersProjection>;
@@ -255,6 +258,11 @@ export const createWorkerRecovery = ({
 		return entry;
 	};
 
+	const cancelledOf = async (workerId: string, caller: Reader): Promise<RosterEntry | undefined> => {
+		const { entry, standsIn } = await yours(workerId, caller);
+		return standsIn === null && entry.archived === true && entry.cancelledAt !== undefined ? entry : undefined;
+	};
+
 	const askedWhereItStands = (tend: WorkerTend, standsIn: string, verb: "logs" | "wait", input: Record<string, unknown>, caller: Reader): Promise<unknown> => {
 		if (caller.kind !== "session") throw new Error(`This Worker stands in ${standsIn}; read it with actions.${standsIn}.${verb}.`);
 		return tend.actions.invoke({ as: caller.sessionId, operation: `actions.${standsIn}.${verb}`, input });
@@ -317,12 +325,16 @@ export const createWorkerRecovery = ({
 
 	const cancel = async (
 		tend: WorkerTend,
-		ctx: WorkerStation,
+		_ctx: WorkerStation,
 		input: { workerId: string },
 		caller: Reader,
 	) => {
+		const ended = await cancelledOf(input.workerId, caller);
+		if (ended?.sessionId !== undefined)
+			return { status: "stopped" as const, workerId: ended.slot, sessionId: ended.sessionId };
 		const entry = await controllableWorker(tend, input.workerId, caller);
-		if (!entry.sessionId)
+		const sessionId = entry.sessionId;
+		if (!sessionId)
 			throw new Error(
 				"Worker is still provisioning; inspect until a session exists before cancelling.",
 			);
@@ -333,22 +345,28 @@ export const createWorkerRecovery = ({
 				retryable: false,
 				workerId: entry.slot,
 			};
-		const snapshot = await tend.sessions.transcript({ id: entry.sessionId });
-		if (hasSettled(snapshot))
-			return { status: "stopped" as const, workerId: entry.slot, sessionId: entry.sessionId };
-		await tend.sessions.abort(entry.sessionId);
-		await roster.patch(entry.slot, (e) => ({ ...e, cancelRequestedAt: now() }));
-		const observed = await tend.sessions.transcript({ id: entry.sessionId });
+		const at = now();
+		await roster.patch(entry.slot, (e) => ({
+			...e,
+			cancelledAt: at,
+			cancelRequestedAt: at,
+			cloneRetention: e.cloneRetention ?? { at, reason: CANCELLED_CLONE_KEPT },
+		}));
+		const snapshot = await tend.sessions.transcript({ id: sessionId });
+		if (!hasSettled(snapshot)) await tend.sessions.abort(sessionId);
+		const observed = hasSettled(snapshot) ? snapshot : await tend.sessions.transcript({ id: sessionId });
 		const stopped = hasSettled(observed);
-		if (stopped)
-			await roster.patch(entry.slot, (e) => ({
-				...e,
-				result: { status: "cancelled", at: now(), summary: "Worker stopped after cancellation." },
-			}));
+		await tend.sessions.archive(sessionId);
+		await dropMonitors(entry.slot);
+		await roster.patch(entry.slot, (e) => ({
+			...e,
+			archived: true,
+			...(stopped ? { result: { status: "cancelled" as const, at: now(), summary: "Worker stopped after cancellation." } } : {}),
+		}));
 		return {
 			status: stopped ? ("stopped" as const) : ("cancelling" as const),
 			workerId: entry.slot,
-			sessionId: entry.sessionId,
+			sessionId,
 			observedStatus: observed.status,
 		};
 	};
@@ -441,7 +459,7 @@ export const createWorkerRecovery = ({
 		input: { workerId: string; model?: string; thinkingLevel?: string },
 		caller: Reader,
 	) => {
-		const entry = await controllableWorker(tend, input.workerId, caller);
+		const entry = (await cancelledOf(input.workerId, caller)) ?? await controllableWorker(tend, input.workerId, caller);
 		if (entry.sessionId) {
 			const snapshot = await tend.sessions.transcript({ id: entry.sessionId });
 			if (!hasSettled(snapshot))
