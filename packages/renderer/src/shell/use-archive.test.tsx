@@ -93,7 +93,7 @@ describe("the archive surface", () => {
   test("keeps an archived session subtitle in its row model", async () => {
     const { result } = renderHook(() => useArchive(clientWith(sessions({ archived: async () => [archived("s1", "Literal", "Saved detail")] })), undefined))
     await waitFor(() => expect(result.current.surface.phase).toBe("ready"))
-    expect(result.current.surface.phase === "ready" ? result.current.surface.rows[0] : undefined).toMatchObject({ kind: "session", subtitle: "Saved detail" })
+    expect(result.current.surface.phase === "ready" ? result.current.surface.rows[0] : undefined).toMatchObject({ kind: "session", subtitle: "Saved detail", callsign: "called-s1" })
   })
   test("a whole listing refused while a machine is away keeps loading and reads again until it answers", async () => {
     let reads = 0
@@ -185,7 +185,7 @@ describe("the archive surface", () => {
     const confirm = view.getByRole("alertdialog", { name: "Delete everything in the archive" })
     fireEvent.click(within(confirm).getByRole("button", { name: "Delete 2 forever" }))
 
-    await waitFor(() => expect(view.getByText("Waiting for brian@dev-brian; its archived sessions appear when it answers.")).toBeDefined())
+    await waitFor(() => expect(view.getByText("brian@dev-brian didn't answer, so its archived sessions are missing.")).toBeDefined())
     expect(view.queryByRole("alert")).toBeNull()
     expect(view.getByText("Nothing archived")).toBeDefined()
     expect(cleared).toBe(1)
@@ -330,6 +330,7 @@ describe("the archive surface", () => {
         key: "session:s1",
         stationId: "toolwrights",
         id: "s1",
+        callsign: "called-s1",
         title: "Loop backoff",
       })
       await Promise.resolve()

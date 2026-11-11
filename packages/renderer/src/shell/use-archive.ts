@@ -8,7 +8,7 @@ import { useMintId } from "../platform/ids"
 import type { TendArchiveRefusal, TendBoardSnapshot, TendClientPort } from "../../../protocol/src/client"
 
 export type ArchiveRow =
-  | { readonly kind: "session"; readonly key: string; readonly stationId: string; readonly id: string; readonly title: string; readonly subtitle?: string }
+  | { readonly kind: "session"; readonly key: string; readonly stationId: string; readonly id: string; readonly callsign: string; readonly title: string; readonly subtitle?: string }
   | { readonly kind: "board"; readonly key: string; readonly sessionId: string; readonly boardId: string; readonly title: string; readonly owner: string }
 
 export type ArchiveClearOutcome = {
@@ -112,6 +112,7 @@ export const useArchive = (client: TendClientPort, snapshot: TendBoardSnapshot |
             key: `session:${session.id}`,
             stationId: session.stationId,
             id: session.id,
+            callsign: session.callsign,
             title: session.displayName.length > 0 ? session.displayName : session.id,
             ...(session.subtitle === undefined ? {} : { subtitle: session.subtitle }),
           })),

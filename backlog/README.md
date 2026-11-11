@@ -570,6 +570,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-415 — Cmd K ranking: word-start matching with one-typo fallback, matched letters shown, other sections trimmed when sessions match, '>' for actions](upkeep/issues/415-cmd-k-ranking-word-starts-typo-matched-letters-trim-actions.md) | bug | done |
 | [UPK-416 — A transcript page costs the page, not the whole transcript](upkeep/issues/416-a-transcript-page-costs-the-page-not-the-transcript.md) | bug | done |
 | [UPK-417 — Freeing an idle Worker's checkout never archives the Worker](upkeep/issues/417-freeing-an-idle-workers-checkout-never-archives-it.md) | bug | done |
+| [UPK-418 — Archive search finds a session by its name, id and subtitle, ranked as Cmd K ranks](upkeep/issues/418-archive-search-finds-a-session-by-name-id-and-subtitle.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

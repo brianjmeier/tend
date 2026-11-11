@@ -3,7 +3,28 @@ import { useState } from "react"
 
 import { Banner, Confirm, cx, EmptyState, FOCUS_RING, Icon, PageHeader, Plate, Press, type PaneNav } from "../../../kit/src/index"
 import type { TendBoardStation } from "../../../protocol/src/client"
+import { compareMatches, exactIdentity, searchScorer, type SearchMatch } from "./search-match"
 import type { ArchiveRow, ArchiveSurface } from "./use-archive"
+
+const matchOf = (score: ReturnType<typeof searchScorer>, row: ArchiveRow): SearchMatch | null =>
+  row.kind === "session" ? score(row.title, row.subtitle, [row.callsign, row.id]) : score(row.title, undefined, [row.owner])
+
+const identityOf = (row: ArchiveRow): readonly string[] =>
+  row.kind === "session" ? [row.title, row.callsign, row.id] : [row.title]
+
+const searched = (rows: readonly ArchiveRow[], query: string): ArchiveRow[] => {
+  const score = searchScorer(query)
+  const isNamed = exactIdentity(query)
+  const matched = rows
+    .flatMap((row) => {
+      const match = matchOf(score, row)
+      return match === null ? [] : [{ row, match }]
+    })
+    .sort((a, b) => compareMatches(a.match, b.match))
+    .map(({ row }) => row)
+  const named = matched.filter((row) => isNamed(identityOf(row)))
+  return named.length > 0 ? named : matched
+}
 
 export function ArchivePage({
   surface,
@@ -42,8 +63,7 @@ export function ArchivePage({
   const groups =
     surface.phase !== "ready"
       ? new Map<string, ArchiveRow[]>()
-      : surface.rows
-          .filter((row) => row.title.toLowerCase().includes(query.trim().toLowerCase()))
+      : searched(surface.rows, query)
           .reduce<Map<string, ArchiveRow[]>>((map, row) => {
             const label = row.kind === "session" ? titleOf(row.stationId) : `Boards · ${row.owner}`
             map.set(label, [...(map.get(label) ?? []), row])
@@ -98,9 +118,12 @@ export function ArchivePage({
         ) : null}
         {surface.phase === "ready"
           ? surface.unreachable.map((machine) => (
-              <p key={machine.machineId} role="status" data-archive-waiting={machine.machineId} title={machine.detail} className="m-0 px-3 py-2 text-meta text-muted">
-                {`Waiting for ${machine.machineId}; its archived sessions appear when it answers.`}
-              </p>
+              <div key={machine.machineId} role="status" data-archive-waiting={machine.machineId} title={machine.detail} className="flex items-center gap-2 px-3 py-2 text-meta text-muted">
+                <span className="min-w-0 flex-1">{`${machine.machineId} didn't answer, so its archived sessions are missing.`}</span>
+                <Press kind="quiet" size="sm" onClick={onRetry}>
+                  Retry
+                </Press>
+              </div>
             ))
           : null}
         {surface.phase === "ready" && surface.rows.length === 0 ? (
@@ -112,6 +135,7 @@ export function ArchivePage({
             {rows.map((row) => (
               <div
                 key={row.key}
+                data-archive-row={row.key}
                 className={cx(
                   "group flex items-center gap-3 rounded-press border-b border-line pl-3 pr-2 hover:bg-hover",
                   "phone:gap-[10px] phone:rounded-none phone:border-0 phone:px-4",
@@ -126,6 +150,7 @@ export function ArchivePage({
                   {row.title}
                   {row.kind !== "session" || row.subtitle === undefined ? null : <span data-session-subtitle="" title={row.subtitle} className="block truncate text-meta font-normal text-muted">{row.subtitle}</span>}
                 </span>
+                {row.kind === "session" ? <span data-session-callsign="" className="shrink-0 text-meta text-faint">{row.callsign}</span> : null}
                 <span className="flex items-center gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 phone:opacity-100">
                   <Press kind="quiet" size="sm" disabled={busy} onClick={() => onRestore(row)}>
                     {restoring === row.key ? "Restoring…" : "Restore"}

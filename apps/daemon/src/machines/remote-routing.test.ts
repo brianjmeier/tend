@@ -1886,6 +1886,19 @@ test("a live local session routes local while an archive-owning machine is unrea
   })
 })
 
+test("a machine whose archive read runs past its deadline is listed as unreachable, not a failed listing", async () => {
+  const fixture = world({ remoteRpc: async (name) => {
+    if (name === "sessions.archived") {
+      throw new MachineUnavailable({ machineId: "brian@dev.internal", reason: "deadline", waited: { procedure: "sessions.archived", ms: 5_000 } })
+    }
+    return {}
+  } })
+  await expect(fixture.routed.procedures["sessions.archived"]!({})).resolves.toMatchObject({
+    unreachable: [{ machineId: "brian@dev.internal" }],
+  })
+  fixture.merger.stop()
+})
+
 test("a known remote archive collision remains refused while that machine is offline and clears after successful refresh", async () => {
   let offline = false, duplicate = true
   const test = world({ remoteRpc: async name => {

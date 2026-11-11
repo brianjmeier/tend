@@ -9,11 +9,12 @@ import type { ArchiveRow, ArchiveSessionRow, ArchiveSurface } from "./use-archiv
 
 afterEach(cleanup)
 
-const session = (id: string, title: string): ArchiveSessionRow => ({
+const session = (id: string, title: string, callsign = `called-${id}`): ArchiveSessionRow => ({
   kind: "session",
   key: `session:${id}`,
   stationId: "toolwrights",
   id,
+  callsign,
   title,
 })
 
@@ -61,7 +62,7 @@ const renderPage = (
 }
 
 describe("the archive page", () => {
-  test("lists reachable rows under a calm line naming the machine it waits for, never an alert", () => {
+  test("a machine that did not answer says its sessions are missing and offers a retry, never an alert", () => {
     const surface: ArchiveSurface = {
       ...ready([{ ...session("s1", "worker:9f1c · Loop backoff"), subtitle: "Archived description" }]),
       unreachable: [{ machineId: "brian@dev-brian", detail: 'The machine "brian@dev-brian" is unreachable.' }],
@@ -70,14 +71,15 @@ describe("the archive page", () => {
     expect(view.getByText("Archived description")).toBeDefined()
 
     expect(view.queryByRole("alert")).toBeNull()
-    expect(view.getByRole("status").textContent).toBe("Waiting for brian@dev-brian; its archived sessions appear when it answers.")
+    const notice = view.getByRole("status")
+    expect(notice.textContent).toContain("brian@dev-brian didn't answer, so its archived sessions are missing.")
+    fireEvent.click(within(notice).getByRole("button", { name: "Retry" }))
+    expect(retried()).toBe(1)
     const title = view.getByText("worker:9f1c · Loop backoff")
-    const row = title.parentElement
+    const row = title.closest("[data-archive-row]")
     if (!(row instanceof HTMLElement)) throw new Error("The archived session row did not render.")
     fireEvent.click(within(row).getByRole("button", { name: "Restore" }))
     expect(restored[0]?.key).toBe("session:s1")
-    expect(view.queryByRole("button", { name: "Retry" })).toBeNull()
-    expect(retried()).toBe(0)
   })
 
   test("confirms a permanent session delete and cancel leaves it alone", () => {
@@ -145,5 +147,44 @@ describe("the archive page", () => {
     fireEvent.click(view.getByRole("button", { name: "Delete" }))
     const confirm = view.getByRole("alertdialog", { name: "Loop backoff" })
     expect(within(confirm).getByRole("button", { name: "Delete forever" })).toBeDefined()
+  })
+
+  describe("search", () => {
+    const rows = [
+      { ...session("sess-aa42b512-ae8b", "Spec and shape Access Management RBAC project", "tawny-puma"), subtitle: "Waiting on the roles matrix" },
+      session("sess-bb11c222-0001", "Tawny puma notes for the RBAC review", "silver-mole"),
+      session("sess-cc33d444-0002", "Loop backoff", "tawny-pumas"),
+      board,
+    ]
+    const search = (query: string) => {
+      const { view } = renderPage(ready(rows))
+      fireEvent.input(view.getByRole("textbox", { name: "Search the archive" }), { target: { value: query } })
+      return [...view.container.querySelectorAll("[data-archive-row]")].map((row) => row.getAttribute("data-archive-row"))
+    }
+
+    test("a session's exact name shows only that session", () => {
+      expect(search("tawny-puma")).toEqual(["session:sess-aa42b512-ae8b"])
+    })
+
+    test("a session's exact id shows only that session", () => {
+      expect(search("sess-aa42b512-ae8b")).toEqual(["session:sess-aa42b512-ae8b"])
+    })
+
+    test("a title word still finds it", () => {
+      expect(search("RBAC")).toEqual(["session:sess-aa42b512-ae8b", "session:sess-bb11c222-0001"])
+    })
+
+    test("a subtitle word finds it", () => {
+      expect(search("matrix")).toEqual(["session:sess-aa42b512-ae8b"])
+    })
+
+    test("a closed board is found by its owner, after a session whose title matches", () => {
+      expect(search("backoff")).toEqual(["session:sess-cc33d444-0002", "board:s1:priorities"])
+    })
+
+    test("each session row shows its name quietly", () => {
+      const { view } = renderPage(ready(rows))
+      expect(view.getByText("tawny-puma")).toBeDefined()
+    })
   })
 })
