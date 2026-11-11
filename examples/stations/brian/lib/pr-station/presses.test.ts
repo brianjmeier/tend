@@ -1198,7 +1198,7 @@ describe("the PR says on GitHub why it went to Workers and what came back", () =
 		const told = toldTo(tend, "sess-fix");
 		expect(told).toHaveLength(1);
 		expect(told[0]!.words).toContain("HTTP 502 from GitHub");
-		expect(told[0]!.words).toContain("actions.fixers.edit({ pr: 3462, body })");
+		expect(told[0]!.words).toContain("actions.fixers.openBody({ pr: 3462 })");
 		expect(commented(tend).filter((body) => body.includes("Back for review"))).toHaveLength(1);
 	});
 
@@ -1220,7 +1220,7 @@ describe("the PR says on GitHub why it went to Workers and what came back", () =
 		const told = toldTo(tend, "sess-fix");
 		expect(told).toHaveLength(1);
 		expect(told[0]!.words).toContain("changed since");
-		expect(told[0]!.words).toContain("actions.fixers.edit({ pr: 3462, body })");
+		expect(told[0]!.words).toContain("actions.fixers.openBody({ pr: 3462 })");
 		expect(tend.handbacksFile()).not.toContain(handback.body);
 	});
 

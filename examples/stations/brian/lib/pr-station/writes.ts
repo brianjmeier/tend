@@ -1,16 +1,18 @@
-import { isAbsolute, normalize } from "node:path";
+import { createHash } from "node:crypto";
+import { isAbsolute, join, normalize } from "node:path";
 
 import type { DroppedBy } from "./auto-merge-drops";
 import type { ManagedCommandRunner } from "../managed-command";
 import { sourceNaming, sourceWords, WORDS_UNREADABLE, wordsSourceOf, type ReviewerSource } from "../reviewer-requests";
 import type { Requester } from "./reviewer-asks";
 import { isResolveAsk } from "./facts";
+import { BODY_FOLDER, type BodyFiles } from "./pr-body-files";
 import { count, field, githubCalls, graphqlArgv, isUnanswered, list, Refused, text, type Repository } from "./github-calls";
 
 const SOURCE = "prs.writes";
 const THREAD_PAGE = 100;
 
-export const WRITE_ACTIONS = ["edit", "reply", "resolve", "reviewPr", "comment", "merge", "closePr", "reopen", "requestReview", "dismiss", "attach", "resolveCodeRabbit"] as const;
+export const WRITE_ACTIONS = ["edit", "openBody", "saveBody", "reply", "resolve", "reviewPr", "comment", "merge", "closePr", "reopen", "requestReview", "dismiss", "attach", "resolveCodeRabbit"] as const;
 export const VERDICTS = ["approve", "comment", "request-changes"] as const;
 export const PENDING_MOVES = ["submit", "discard"] as const;
 export const MERGE_METHODS = ["squash", "merge", "rebase"] as const;
@@ -20,6 +22,7 @@ type Verdict = (typeof VERDICTS)[number];
 type MergeMethod = (typeof MERGE_METHODS)[number];
 type Target = { repo?: string; pr: number };
 
+export type BodyInput = Target;
 export type EditInput = Target & { title?: string; body?: string; base?: string; draft?: boolean };
 export type ReplyItem = { threadId?: string; commentId?: number; body: string; resolve?: boolean };
 export type ReplyInput = Target & { replies: readonly ReplyItem[] };
@@ -37,7 +40,7 @@ const VERDICT_WORD: Readonly<Record<Verdict, string>> = { approve: "approved", c
 const PENDING_BLOCKS = /pending review/i;
 
 const FACTS = `query PrFacts($owner: String!, $name: String!, $number: Int!) { viewer { login } repository(owner: $owner, name: $name) { pullRequest(number: $number) {
-	id number title state isDraft url baseRefName headRefName headRefOid author { login } autoMergeRequest { enabledAt mergeMethod } reviewDecision
+	id number title body state isDraft url baseRefName headRefName headRefOid author { login } autoMergeRequest { enabledAt mergeMethod } reviewDecision
 	reviews(states: [PENDING], first: 20) { nodes { databaseId author { login } } }
 } } }`;
 
@@ -55,7 +58,7 @@ const sameText = (a: string, b: string) => a.replace(/\r\n/g, "\n").trim() === b
 const RESOLVE = "mutation ResolveThread($thread: ID!) { resolveReviewThread(input: { threadId: $thread }) { thread { id isResolved } } }";
 const UNRESOLVE = "mutation UnresolveThread($thread: ID!) { unresolveReviewThread(input: { threadId: $thread }) { thread { id isResolved } } }";
 
-type Facts = { viewer: string; author: string; head: string; headSha: string; pending: number[]; autoMergeMethod: MergeMethod | null; now: Now };
+type Facts = { viewer: string; author: string; body: string; head: string; headSha: string; pending: number[]; autoMergeMethod: MergeMethod | null; now: Now };
 type Now = { state: string; draft: boolean; title: string; base: string; autoMerge: string | null; reviewDecision: string; url: string };
 
 const nowOf = (pr: unknown): Now => ({
@@ -81,6 +84,18 @@ const oneOf = <T extends string>(values: readonly T[], value: string, name: stri
 	return value;
 };
 
+export const TRUNCATION_NOTICE = "[Showing lines";
+const BODY_TOOLS = (pr: number) => `actions.fixers.openBody({ pr: ${pr} }) writes the whole description to a file in your checkout; edit that file, then actions.fixers.saveBody({ pr: ${pr} }) writes it back`;
+const sha256 = (value: string): string => createHash("sha256").update(value).digest("hex");
+type OpenedBody = { sha256: string; text: string };
+const openedOf = (saved: string | null): OpenedBody | null => {
+	if (saved === null) return null;
+	const value: unknown = JSON.parse(saved);
+	const hash = text(field(value, "sha256"));
+	const body = text(field(value, "text"));
+	return hash === null || body === null ? null : { sha256: hash, text: body };
+};
+
 const blank = (value: string | undefined): boolean => value === undefined || value.trim() === "";
 
 const whole = (value: number | undefined, name: string): void => {
@@ -99,7 +114,7 @@ export type AskBrian = (repo: string, pr: number, reviewers: readonly string[], 
 /** The head the station last read for a PR and when it was pushed; null when the station has not read it. */
 export type HeadPush = { head: string; pushedAt: number };
 export type HeadPushOf = (repo: string, pr: number) => Promise<HeadPush | null>;
-export const prWrites = ({ runner, repository, managed, droppingAutoMerge, gateOf, reviewerSourcesOf, askBrian, headPushOf }: { runner: ManagedCommandRunner; repository: string; managed: readonly string[]; droppingAutoMerge: DroppingAutoMerge; gateOf: GateOf; reviewerSourcesOf: ReviewerSourcesOf; askBrian: AskBrian; headPushOf: HeadPushOf }) => {
+export const prWrites = ({ runner, repository, managed, droppingAutoMerge, gateOf, reviewerSourcesOf, askBrian, headPushOf, bodies }: { runner: ManagedCommandRunner; repository: string; managed: readonly string[]; droppingAutoMerge: DroppingAutoMerge; gateOf: GateOf; reviewerSourcesOf: ReviewerSourcesOf; askBrian: AskBrian; headPushOf: HeadPushOf; bodies: BodyFiles }) => {
 	const reading = githubCalls({ runner, repository, managed, source: SOURCE, kind: "read" });
 	const writing = githubCalls({ runner, repository, managed, source: SOURCE, kind: "write" });
 	const { repositoryOf } = writing;
@@ -113,6 +128,7 @@ export const prWrites = ({ runner, repository, managed, droppingAutoMerge, gateO
 		return {
 			viewer,
 			author: text(field(read, "author", "login")) ?? "",
+			body: text(field(read, "body")) ?? "",
 			head: text(field(read, "headRefName")) ?? "",
 			headSha: text(field(read, "headRefOid")) ?? "",
 			pending: list(field(read, "reviews", "nodes")).filter((review) => text(field(review, "author", "login")) === viewer).map((review) => count(field(review, "databaseId"))),
@@ -131,6 +147,7 @@ export const prWrites = ({ runner, repository, managed, droppingAutoMerge, gateO
 		const repo = repositoryOf(input.repo);
 		const fields = (["title", "body", "base"] as const).filter((name) => input[name] !== undefined);
 		if (fields.length === 0 && input.draft === undefined) throw new Refused("edit needs at least one of title, body, base or draft; it was given none.");
+		if (input.body?.includes(TRUNCATION_NOTICE) === true) throw new Refused(`edit refused this body: it holds the notice "${TRUNCATION_NOTICE} …" that marks a cut read, so writing it would delete the rest of #${input.pr}'s description. Nothing was changed. To change a description, ${BODY_TOOLS(input.pr)}.`);
 		const facts = await factsOf(repo, input.pr);
 		ownOnly(facts, input.pr, "edit");
 		const drops: DroppedBy[] = [...(input.draft === true && !facts.now.draft ? ["draft" as const] : []), ...(input.base !== undefined && input.base !== facts.now.base ? ["base" as const] : [])];
@@ -140,6 +157,44 @@ export const prWrites = ({ runner, repository, managed, droppingAutoMerge, gateO
 		if (input.draft !== undefined) await writing.call(["gh", "pr", "ready", String(input.pr), "--repo", repo.full, ...(input.draft ? ["--undo"] : [])], about(repo, input.pr));
 		const changed = [...fields, ...(input.draft === undefined ? [] : ["draft"])];
 		return { repo: repo.full, pr: input.pr, done: `Changed ${changed.join(", ")} on #${input.pr}.`, changed, now: await settled(repo, input.pr) };
+	};
+
+	const bodyPathsOf = (checkout: string | null, repo: Repository, pr: number) => {
+		if (checkout === null) throw new Refused(`You stand in no checkout, so there is nowhere to put #${pr}'s description. openBody and saveBody work from a Worker's checkout; to change a title, base or draft, actions.fixers.edit needs none.`);
+		const base = join(checkout, BODY_FOLDER, `${repo.owner}-${repo.name}-${pr}`);
+		return { body: `${base}.md`, opened: `${base}.opened.json`, mine: `${base}.mine.md`, github: `${base}.github.md` };
+	};
+
+	const openBody = async (input: BodyInput, checkout: string | null) => {
+		const repo = repositoryOf(input.repo);
+		const paths = bodyPathsOf(checkout, repo, input.pr);
+		const facts = await factsOf(repo, input.pr);
+		ownOnly(facts, input.pr, "openBody");
+		await bodies.write(paths.body, facts.body);
+		await bodies.write(paths.opened, JSON.stringify({ sha256: sha256(facts.body), text: facts.body } satisfies OpenedBody));
+		return { repo: repo.full, pr: input.pr, path: paths.body, bytes: Buffer.byteLength(facts.body), done: `Wrote #${input.pr}'s whole description to ${paths.body}. Edit that file, then call actions.fixers.saveBody({ pr: ${input.pr} }).` };
+	};
+
+	const saveBody = async (input: BodyInput, checkout: string | null) => {
+		const repo = repositoryOf(input.repo);
+		const paths = bodyPathsOf(checkout, repo, input.pr);
+		const again = `Call actions.fixers.openBody({ pr: ${input.pr} }) to write GitHub's description to ${paths.body} afresh.`;
+		const opened = openedOf(await bodies.read(paths.opened));
+		const edited = await bodies.read(paths.body);
+		if (opened === null || edited === null) throw new Refused(`saveBody found no description opened for #${input.pr} at ${paths.body}. ${again}`);
+		if (edited.trim() === "") throw new Refused(`saveBody refused ${paths.body}: it is empty, and saving it would erase #${input.pr}'s description. Nothing was changed. ${again}`);
+		if (edited.includes(TRUNCATION_NOTICE)) throw new Refused(`saveBody refused ${paths.body}: it holds the notice "${TRUNCATION_NOTICE} …" that marks a cut read, so saving it would delete the rest of #${input.pr}'s description. Nothing was changed. ${again}`);
+		const facts = await factsOf(repo, input.pr);
+		ownOnly(facts, input.pr, "saveBody");
+		if (sha256(facts.body) !== opened.sha256) {
+			await bodies.write(paths.mine, edited);
+			await bodies.write(paths.github, facts.body);
+			throw new Refused(`#${input.pr}'s description changed on GitHub since openBody, so saveBody wrote nothing. Your edit is in ${paths.mine}; GitHub's description now is in ${paths.github}. Call actions.fixers.openBody({ pr: ${input.pr} }), carry your changes from ${paths.mine} into ${paths.body}, then call saveBody again.`);
+		}
+		if (edited !== facts.body) await writing.call(["gh", "api", "-X", "PATCH", `repos/${repo.full}/pulls/${input.pr}`, "-f", `body=${edited}`], about(repo, input.pr));
+		await bodies.remove(paths.body);
+		await bodies.remove(paths.opened);
+		return { repo: repo.full, pr: input.pr, done: edited === facts.body ? `#${input.pr}'s description was unchanged; nothing was written.` : `Saved #${input.pr}'s description from ${paths.body}, ${Buffer.byteLength(edited)} bytes.`, now: await settled(repo, input.pr) };
 	};
 
 	const threadsOf = async (repo: Repository, pr: number) => {
@@ -388,7 +443,7 @@ export const prWrites = ({ runner, repository, managed, droppingAutoMerge, gateO
 		const repo = repositoryOf(input.repo);
 		const facts = await factsOf(repo, input.pr);
 		const links = input.files.map((file) => `![${input.caption ?? file}](https://github.com/${repo.full}/blob/${facts.head}/${normalize(file)}?raw=true)`);
-		const next = to === "comment" ? `actions.fixers.comment({ pr: ${input.pr}, body })` : `actions.fixers.edit({ pr: ${input.pr}, body })`;
+		const next = to === "comment" ? `actions.fixers.comment({ pr: ${input.pr}, body })` : `the description you open with actions.fixers.openBody({ pr: ${input.pr} }) and save with actions.fixers.saveBody({ pr: ${input.pr} })`;
 		throw new Refused(`GitHub has no supported way to upload an image except its web page, so nothing was attached to #${input.pr}. Instead, commit ${input.files.join(", ")} to the branch ${facts.head} and push it, then put ${links.join(" ")} in the body you pass to ${next}.`);
 	};
 
@@ -397,7 +452,10 @@ export const prWrites = ({ runner, repository, managed, droppingAutoMerge, gateO
 		return act(input);
 	});
 	return {
-		edit: guarded(edit), reply: guarded(reply), resolve: guarded(resolve), reviewPr: guarded(reviewPr), comment: guarded(comment), merge: guarded(merge),
+		edit: guarded(edit),
+		openBody: (input: BodyInput, checkout: string | null) => guarded((target: BodyInput) => openBody(target, checkout))(input),
+		saveBody: (input: BodyInput, checkout: string | null) => guarded((target: BodyInput) => saveBody(target, checkout))(input),
+		reply: guarded(reply), resolve: guarded(resolve), reviewPr: guarded(reviewPr), comment: guarded(comment), merge: guarded(merge),
 		closePr: guarded(closePr), reopen: guarded(reopen), requestReview: (input: RequestReviewInput, by: RequestedBy, checked: string | null) => guarded((target: RequestReviewInput) => requestReview(target, by, checked))(input), dismiss: guarded(dismiss), attach: guarded(attach), resolveCodeRabbit: guarded(resolveCodeRabbit),
 	};
 };

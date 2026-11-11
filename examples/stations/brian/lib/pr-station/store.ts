@@ -383,9 +383,9 @@ const findingsComment = (id: string, findings: readonly string[]) => {
 }
 const backComment = (id: string, summary: string) => [noteMarker("handback", id), `Back for review: ${summary}`].join("\n")
 const STALE_BODY = "it changed since you handed back, so your queued description would overwrite newer text"
-const HANDBACK_WORDS: Readonly<Record<HandbackWrite, { what: string; next: (n: number) => string }>> = {
+export const HANDBACK_WORDS: Readonly<Record<HandbackWrite, { what: string; next: (n: number) => string }>> = {
   summary: { what: "post your summary", next: (n) => `Post it yourself with \`actions.fixers.comment({ pr: ${n}, body })\`, the body starting "Back for review: ".` },
-  body: { what: "set the PR description", next: (n) => `Set it yourself with \`actions.fixers.edit({ pr: ${n}, body })\`, the body the whole new description.` },
+  body: { what: "set the PR description", next: (n) => `Set it yourself: \`actions.fixers.openBody({ pr: ${n} })\` writes the description to a file in your checkout; edit it, then \`actions.fixers.saveBody({ pr: ${n} })\`.` },
 }
 const departurePath = (statePath: string) => `${statePath}.to-workers.json`
 const departureText = (departures: Map<number, Departure>) => JSON.stringify({ version: 1, departures: Object.fromEntries(departures) })

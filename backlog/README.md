@@ -552,6 +552,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-397 — A lease holder can decline a station write, and the PRs station stops retrying "mark ready"](upkeep/issues/397-a-lease-holder-declines-a-station-write.md) | bug | done |
 | [UPK-398 — A ready the lease holder refused stays refused once the holder lets the lease go](upkeep/issues/398-a-refused-ready-stays-refused-once-the-holder-lets-go.md) | bug | done |
 | [UPK-399 — Brian answers a question with a board comment on it, and a station's question closes by itself when its case moves on](upkeep/issues/399-questions-are-answered-with-board-comments.md) | bug | done |
+| [UPK-400 — PR descriptions are edited in a file through openBody and saveBody, never round-tripped through view and edit](upkeep/issues/400-pr-descriptions-are-edited-in-a-file-never-round-tripped-through-view.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

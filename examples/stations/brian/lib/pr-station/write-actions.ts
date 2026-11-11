@@ -1,7 +1,7 @@
 import type { ActionProps, Tend } from "tend";
 
 import { REPLY_OUTCOMES } from "./reply-outcome";
-import { ATTACH_TO, MERGE_METHODS, PENDING_MOVES, VERDICTS, type PrWrites, type RequestReviewInput } from "./writes";
+import { ATTACH_TO, MERGE_METHODS, PENDING_MOVES, VERDICTS, type BodyInput, type PrWrites, type RequestReviewInput } from "./writes";
 
 type Run<Region, Card> = <I,>(act: (input: I) => Promise<unknown>) => (tend: Tend<Region, Card>, input: I, ctx: ActionProps) => Promise<unknown>;
 
@@ -9,8 +9,9 @@ const SAFETY = "It changes GitHub, so it passes Safety like any outward call of 
 const ANSWER = "Answers done (what changed) and now (state, draft, title, base, autoMerge, reviewDecision, url).";
 
 type Requesting<Region, Card> = (tend: Tend<Region, Card>, input: RequestReviewInput, ctx: ActionProps) => Promise<unknown>;
+type InCheckout<Region, Card> = (act: (input: BodyInput, checkout: string | null) => Promise<unknown>) => (tend: Tend<Region, Card>, input: BodyInput, ctx: ActionProps) => Promise<unknown>;
 
-export const writeActionsOf = <Region, Card>(writes: PrWrites, repository: string, repositories: readonly string[], run: Run<Region, Card>, requesting: Requesting<Region, Card>) => {
+export const writeActionsOf = <Region, Card>(writes: PrWrites, repository: string, repositories: readonly string[], run: Run<Region, Card>, requesting: Requesting<Region, Card>, inCheckout: InCheckout<Region, Card>) => {
 	const repo = { repo: { type: "string", optional: true, description: `The repository as owner/name, one of: ${repositories.join(", ")}. Default ${repository}.` } } as const;
 	const pr = { pr: { type: "number", description: "The pull request number." } } as const;
 	const target = { ...repo, ...pr } as const;
@@ -19,7 +20,7 @@ export const writeActionsOf = <Region, Card>(writes: PrWrites, repository: strin
 	const editInput = {
 		...target,
 		title: { type: "string", optional: true, description: "The new title. Default: unchanged." },
-		body: { type: "string", optional: true, description: "The new description, the whole of it, as plain text. Default: unchanged." },
+		body: { type: "string", optional: true, description: "The new description, the whole of it, as plain text; to change an existing description use openBody and saveBody instead. Default: unchanged." },
 		base: { type: "string", optional: true, description: "The branch to merge into. Default: unchanged." },
 		draft: { type: "boolean", optional: true, description: "true converts to draft; false marks ready for review. Default: unchanged." },
 	} as const;
@@ -72,8 +73,16 @@ export const writeActionsOf = <Region, Card>(writes: PrWrites, repository: strin
 
 	return {
 		edit: {
-			description: `Change your own pull request's title, body, base or draft state on GitHub. Inputs: pr, ${repoLine}, and at least one of title, body (the whole new description), base, draft (true to draft, false for ready). Refused on someone else's PR. ${ANSWER} ${SAFETY} Example: actions.fixers.edit({ pr: 123, body: "Fixes the login race.\\n\\nTested with…" }).`,
+			description: `Change your own pull request's title, base or draft state on GitHub, or write a description you composed whole. Inputs: pr, ${repoLine}, and at least one of title, body (the whole new description), base, draft (true to draft, false for ready). To change part of an existing description, never pass what view read back to edit: view's answer can be cut, and edit would delete the rest. Use actions.fixers.openBody, edit the file, then actions.fixers.saveBody. A body holding the "[Showing lines" notice of a cut read is refused. Refused on someone else's PR. ${ANSWER} ${SAFETY} Example: actions.fixers.edit({ pr: 123, title: "Fix the login race" }).`,
 			input: editInput, access: "all", run: run(writes.edit),
+		},
+		openBody: {
+			description: `Write your own pull request's whole current description to a file in your checkout, to edit it there; it never puts the text in its answer. Inputs: pr, ${repoLine}. Answers path (<checkout>/.git/tend/pr-bodies/<owner>-<name>-<pr>.md, inside .git so it is never committed) and bytes. Edit the file, then call actions.fixers.saveBody. Calling it again starts afresh from GitHub's description. Refused on someone else's PR, or when you stand in no checkout. Example: actions.fixers.openBody({ pr: 123 }).`,
+			input: target, access: "all", run: inCheckout(writes.openBody),
+		},
+		saveBody: {
+			description: `Write the description file openBody made back to your own pull request, whole, then delete the file. Inputs: pr, ${repoLine}. Refused, with nothing written, when the file is empty or holds the "[Showing lines" notice of a cut read, or when the description on GitHub changed since openBody: then it names your edit's file and GitHub's, to carry your changes over after openBody. ${ANSWER} ${SAFETY} Example: actions.fixers.saveBody({ pr: 123 }).`,
+			input: target, access: "all", run: inCheckout(writes.saveBody),
 		},
 		reply: {
 			description: `Reply to review threads on a pull request, several at once. Inputs: pr, ${repoLine}, replies: each { threadId or commentId, body, resolve (optional, default false), outcome and commit (a fixer's reply needs outcome: fixed with its commit, no-change or asked; the station writes the opening) }; a commentId reaches its thread. Answers results, one per reply with ok and posted or why, so one bad id never hides the others. While you have a pending review on the PR, GitHub takes no single reply: the answer says so; finish it with actions.fixers.reviewPr({ pr, pending: "submit" }) or drop it with pending: "discard". ${SAFETY} Example: actions.fixers.reply({ pr: 123, replies: [{ commentId: 2468013579, body: "Fixed in abc123.", resolve: true }] }).`,

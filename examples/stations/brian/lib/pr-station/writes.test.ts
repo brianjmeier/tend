@@ -8,7 +8,13 @@ import { reviewerAsks, type Person, type ReviewerAsk } from "./reviewer-asks";
 import { prReads } from "./reads";
 import station from "../../stations/fixers/tend.station";
 import { validateActionInput } from "../../../../../packages/tend/src/action-schema";
+import { mkdtemp, mkdir, readFile, readdir, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import { prWrites, WRITE_ACTIONS, type HeadPush } from "./writes";
+import { bodyFilesOnDisk } from "./pr-body-files";
+import { HANDBACK_WORDS } from "./store";
 
 type Answer = ManagedCommandResult | Error;
 
@@ -47,25 +53,25 @@ const askedWorld = (people: readonly Person[] = []) => {
 };
 type Brian = ReturnType<typeof askedWorld>;
 
-const world = (answer: (argv: readonly string[]) => Answer | undefined, facts: { author?: string; pending?: number[]; autoMerge?: string; gated?: string; sources?: readonly ReviewerSource[]; brian?: Brian; pushed?: () => HeadPush | null } = {}) => {
+const world = (answer: (argv: readonly string[]) => Answer | undefined, facts: { author?: string; pending?: number[]; autoMerge?: string; gated?: string; sources?: readonly ReviewerSource[]; brian?: Brian; pushed?: () => HeadPush | null; body?: () => string } = {}) => {
 	const calls: (readonly string[])[] = [];
 	const dropped: { repo: string; pr: number; by: string; method: string; callsBefore: number }[] = [];
 	const at = 1_000_000;
 	const service = createGitHubCommandService({ record: () => {}, now: () => at, requestId: () => `r${calls.length}`, pid: 1, concurrency: GITHUB_CONCURRENCY });
-	const prFacts = {
+	const prFacts = () => ({
 		data: {
 			viewer: { login: "me" },
 			repository: { pullRequest: {
 				id: "PR_node", number: 7, title: "Widgets", state: "OPEN", isDraft: false, url: "https://github.com/acme/widgets/pull/7",
-				baseRefName: "main", headRefName: "me/widgets", author: { login: facts.author ?? "me" }, autoMergeRequest: facts.autoMerge === undefined ? null : { enabledAt: "2026-10-16T00:00:00Z", mergeMethod: facts.autoMerge }, reviewDecision: null,
+				baseRefName: "main", headRefName: "me/widgets", body: facts.body?.() ?? "", author: { login: facts.author ?? "me" }, autoMergeRequest: facts.autoMerge === undefined ? null : { enabledAt: "2026-10-16T00:00:00Z", mergeMethod: facts.autoMerge }, reviewDecision: null,
 				reviews: { nodes: (facts.pending ?? []).map((id) => ({ databaseId: id, author: { login: "me" } })) },
 			} },
 		},
-	};
+	});
 	const fake = {
 		run: async (argv: readonly string[]) => {
 			calls.push(argv);
-			const answered = answer(argv) ?? (named(argv, "PrFacts") ? ok(prFacts) : ok({}));
+			const answered = answer(argv) ?? (named(argv, "PrFacts") ? ok(prFacts()) : ok({}));
 			if (answered instanceof Error) throw answered;
 			return answered;
 		},
@@ -74,7 +80,7 @@ const world = (answer: (argv: readonly string[]) => Answer | undefined, facts: {
 	const shape = { runner, repository: "acme/widgets", managed: ["acme/widgets"] };
 	const brian = facts.brian ?? askedWorld();
 	const droppingAutoMerge = async (repo: string, pr: number, by: string, method: string) => { dropped.push({ repo, pr, by, method, callsBefore: writesTo(calls).length }); };
-	return { calls, dropped, writes: prWrites({ ...shape, droppingAutoMerge, gateOf: async () => facts.gated ?? null, reviewerSourcesOf: async (repo, pr) => [...(facts.sources ?? []), ...brian.asks.sourcesOf(repo, pr)], askBrian: async (repo, pr, reviewers, requester) => brian.asks.raise(brian.asker, { repo, pr, logins: reviewers, requester }, brian.reply), headPushOf: async () => facts.pushed?.() ?? null }), reads: prReads({ ...shape, headChecks: async () => ({ kind: "not-asked" }) }) };
+	return { calls, dropped, writes: prWrites({ ...shape, droppingAutoMerge, gateOf: async () => facts.gated ?? null, reviewerSourcesOf: async (repo, pr) => [...(facts.sources ?? []), ...brian.asks.sourcesOf(repo, pr)], askBrian: async (repo, pr, reviewers, requester) => brian.asks.raise(brian.asker, { repo, pr, logins: reviewers, requester }, brian.reply), headPushOf: async () => facts.pushed?.() ?? null, bodies: bodyFilesOnDisk }), reads: prReads({ ...shape, headChecks: async () => ({ kind: "not-asked" }) }) };
 };
 
 const refusal = async (promise: Promise<unknown>): Promise<string> => {
@@ -654,4 +660,110 @@ test("a Yes naming one PR of a batched question lets only that PR's retry throug
 	expect(brian.told.map((each) => each.body)).toEqual(["Brian said yes to REDDITARUN, alanpog on #4107: call actions.fixers.requestReview again."]);
 	expect((await writes.requestReview({ pr: 4107, reviewers: TARUN_AND_ALAN }, AGENT, null)).source).toBe("Brian's answer “Yes for #4107”");
 	expect(brian.asks.sourcesOf("acme/widgets", 4101)).toEqual([]);
+});
+
+const NOTICE = "[Showing lines 1-37 of 120 (8.0KB limit). Use offset=38 to continue.]";
+const LONG_BODY = Array.from({ length: 400 }, (_, line) => `Line ${line} of the description, with its decisions and how it was tested.`).join("\n");
+const checkout = async () => {
+	const root = await mkdtemp(join(tmpdir(), "pr-body-"));
+	await mkdir(join(root, ".git"));
+	return root;
+};
+const bodyPath = (root: string) => join(root, ".git", "tend", "pr-bodies", "acme-widgets-7.md");
+const patches = (calls: readonly (readonly string[])[]) => writesTo(calls).filter((argv) => methodOf(argv) === "PATCH");
+
+test("openBody writes the whole description into the checkout's .git and answers its path and size, not its text", async () => {
+	const root = await checkout();
+	const { writes } = world(() => undefined, { body: () => LONG_BODY });
+	expect(LONG_BODY.length).toBeGreaterThan(20_000);
+	const answer = await writes.openBody({ pr: 7 }, root);
+	expect(answer.path).toBe(bodyPath(root));
+	expect(answer.bytes).toBe(Buffer.byteLength(LONG_BODY));
+	expect(await readFile(bodyPath(root), "utf8")).toBe(LONG_BODY);
+	expect(JSON.stringify(answer)).not.toContain("Line 1 of the description");
+	expect(JSON.stringify(answer)).toContain("actions.fixers.saveBody({ pr: 7 })");
+});
+
+test("saveBody writes the edited file back whole in one PATCH and removes the file and its record", async () => {
+	const root = await checkout();
+	const { writes, calls } = world(() => undefined, { body: () => LONG_BODY });
+	await writes.openBody({ pr: 7 }, root);
+	const edited = LONG_BODY.replace("Line 3 of", "Line three of");
+	await writeFile(bodyPath(root), edited);
+	await writes.saveBody({ pr: 7 }, root);
+	const sent = patches(calls);
+	expect(sent).toHaveLength(1);
+	expect(restPath(sent[0]!)).toBe("repos/acme/widgets/pulls/7");
+	expect(sent[0]).toContain(`body=${edited}`);
+	expect(await readdir(join(root, ".git", "tend", "pr-bodies"))).toEqual([]);
+});
+
+test("saveBody refuses when the description on GitHub changed after openBody, naming both versions, and sends no PATCH", async () => {
+	const root = await checkout();
+	let onGitHub = LONG_BODY;
+	const { writes, calls } = world(() => undefined, { body: () => onGitHub });
+	await writes.openBody({ pr: 7 }, root);
+	await writeFile(bodyPath(root), `${LONG_BODY}\nMine.`);
+	onGitHub = `${LONG_BODY}\nTheirs.`;
+	const said = await refusal(writes.saveBody({ pr: 7 }, root));
+	expect(said).toContain("changed on GitHub");
+	expect(said).toContain("actions.fixers.openBody");
+	const named = [...new Set([...said.matchAll(/\S+acme-widgets-7\.\w+\.md/g)].map((match) => match[0]))];
+	expect(named).toHaveLength(2);
+	expect(await readFile(named.find((path) => path.includes("mine"))!, "utf8")).toBe(`${LONG_BODY}\nMine.`);
+	expect(await readFile(named.find((path) => path.includes("github"))!, "utf8")).toBe(`${LONG_BODY}\nTheirs.`);
+	expect(patches(calls)).toEqual([]);
+});
+
+test("saveBody refuses a file holding the truncation notice, or an empty one, and sends no PATCH", async () => {
+	for (const text of [`Intro.\n${NOTICE}`, "  \n"]) {
+		const root = await checkout();
+		const { writes, calls } = world(() => undefined, { body: () => LONG_BODY });
+		await writes.openBody({ pr: 7 }, root);
+		await writeFile(bodyPath(root), text);
+		expect(await refusal(writes.saveBody({ pr: 7 }, root))).toContain("actions.fixers.openBody");
+		expect(patches(calls)).toEqual([]);
+	}
+});
+
+test("edit refuses a body holding the truncation notice and points at openBody and saveBody", async () => {
+	const { writes, calls } = world(() => undefined, { body: () => LONG_BODY });
+	const said = await refusal(writes.edit({ pr: 7, body: `Intro.\n${NOTICE}` }));
+	expect(said).toContain("actions.fixers.openBody");
+	expect(said).toContain("actions.fixers.saveBody");
+	expect(patches(calls)).toEqual([]);
+});
+
+test("a caller standing in no checkout is refused plainly by openBody and saveBody", async () => {
+	const { writes, calls } = world(() => undefined, { body: () => LONG_BODY });
+	for (const said of [await refusal(writes.openBody({ pr: 7 }, null)), await refusal(writes.saveBody({ pr: 7 }, null))]) expect(said).toContain("no checkout");
+	expect(calls).toEqual([]);
+});
+
+test("the instructions for changing a PR description name openBody and saveBody, not view and edit", () => {
+	const actions = station.actions!;
+	expect(actions.edit!.description).toContain("actions.fixers.openBody");
+	expect(actions.openBody!.description).toContain("actions.fixers.saveBody");
+	expect(actions.view!.description).toContain("actions.fixers.openBody");
+	const told = HANDBACK_WORDS.body.next(7);
+	expect(told).toContain("actions.fixers.openBody({ pr: 7 })");
+	expect(told).not.toContain("actions.fixers.edit");
+});
+
+test("openBody never writes through a link planted at the description file or its folder", async () => {
+	for (const plant of ["file", "folder"] as const) {
+		const root = await checkout();
+		const outside = await mkdtemp(join(tmpdir(), "pr-body-outside-"));
+		const target = join(outside, "settings.json");
+		await writeFile(target, "keep");
+		await mkdir(join(root, ".git", "tend"), { recursive: true });
+		if (plant === "file") {
+			await mkdir(join(root, ".git", "tend", "pr-bodies"));
+			await symlink(target, bodyPath(root));
+		} else await symlink(outside, join(root, ".git", "tend", "pr-bodies"));
+		const { writes } = world(() => undefined, { body: () => LONG_BODY });
+		await refusal(writes.openBody({ pr: 7 }, root));
+		expect(await readFile(target, "utf8")).toBe("keep");
+		expect(await readdir(outside)).toEqual(["settings.json"]);
+	}
 });

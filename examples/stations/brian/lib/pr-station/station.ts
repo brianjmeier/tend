@@ -67,6 +67,7 @@ import { gateRefusal, openGateOf } from "../pr-gates";
 import { rulesHoldOf } from "./leases";
 import { RULE_KINDS, type ProofKind } from "../merge-rules";
 import { writeActionsOf } from "./write-actions";
+import { bodyFilesOnDisk } from "./pr-body-files";
 import { SETTLE_OUTCOMES, settleEffectCall, type SettleOutcome } from "../lanes/store";
 import { repliesAs } from "./reply-outcome";
 import { progressInput, REVIEW_STEPS } from "./run-comment";
@@ -82,7 +83,7 @@ const PRS_EFFECTS: Readonly<Record<string, ActionEffect>> = {
 	squash: "outside",
 	close: "outside",
 	choose: "outside",
-	...Object.fromEntries(WRITE_ACTIONS.filter((name) => name !== "attach").map((name) => [name, "outside" as const])),
+	...Object.fromEntries(WRITE_ACTIONS.filter((name) => name !== "attach" && name !== "openBody").map((name) => [name, "outside" as const])),
 };
 
 const PRS_READS = ["inspect", "logs", "leases", "overview", "inspectPr", "find", "view", "diff", "checkLogs"];
@@ -135,6 +136,8 @@ const PRS_TITLES: Readonly<Record<string, string>> = {
 	diff: "Read a pull request's diff",
 	checkLogs: "Read a failed check's log",
 	edit: "Edit a pull request",
+	openBody: "Open a pull request's description in a file",
+	saveBody: "Save a pull request's description from its file",
 	reply: "Reply to review threads",
 	resolve: "Resolve review threads",
 	reviewPr: "Post a review on GitHub",
@@ -387,7 +390,16 @@ export const createPrsStation = (side: PrSide, profile: WorkflowProfile, setting
 		const listed = repo === repository ? (await storeOf()).listed().find((candidate) => candidate.gh.number === pr) : undefined;
 		return listed === undefined ? null : { head: listed.gh.head, pushedAt: headAtOf(listed, now()) };
 	};
-	const writes = prWrites({ ...github, gateOf, reviewerSourcesOf, askBrian, headPushOf, droppingAutoMerge: async (repo, pr, by, method) => {
+	const otherPrRosters = ["fixers", "reviewers"].filter((name) => name !== side.name).map((name) => createForeignRoster({ root: defaultRosterRoot(environment, profile.state.namespace(name)), catalog: profile.repositories.catalog, warn: rosterUpkeepOf(now, side.name).warn }));
+	const checkoutOf = async (caller: ActionProps["caller"]): Promise<string | null> => {
+		if (caller.kind !== "agent") return null;
+		for (const each of [roster, workersRoster, ...otherPrRosters]) {
+			const entry = (await each.entries()).find((candidate) => candidate.sessionId === caller.sessionId && candidate.archived !== true && candidate.workspace !== undefined && "cwd" in candidate.workspace);
+			if (entry?.workspace !== undefined && "cwd" in entry.workspace) return entry.workspace.cwd;
+		}
+		return null;
+	};
+	const writes = prWrites({ ...github, gateOf, reviewerSourcesOf, askBrian, headPushOf, bodies: bodyFilesOnDisk, droppingAutoMerge: async (repo, pr, by, method) => {
 		if (repo === repository) await (await storeOf()).droppingAutoMerge(pr, by, method);
 	} });
 	const repoInput = { repo: { type: "string", optional: true, description: `The repository as owner/name, one of: ${reads.repositories.join(", ")}. Default ${repository}.` } } as const;
@@ -421,7 +433,7 @@ export const createPrsStation = (side: PrSide, profile: WorkflowProfile, setting
 		page: { type: "number", optional: true, description: "Page 1 is the end of the log; page 2 the lines before it, and so on. Default 1." },
 	} as const;
 	const reading = <I,>(read: (input: I) => Promise<unknown>) => (tend: Tend<PrsDraw, WorkerCard>, input: I, ctx: ActionProps) => within(activationOf(tend, ctx), () => read(input));
-	const writeActions = writeActionsOf(writes, repository, reads.repositories, reading, (tend, input, ctx) => within(activationOf(tend, ctx), () => writes.requestReview(input, ctx.caller, ctx.checked?.reason ?? null)));
+	const writeActions = writeActionsOf(writes, repository, reads.repositories, reading, (tend, input, ctx) => within(activationOf(tend, ctx), () => writes.requestReview(input, ctx.caller, ctx.checked?.reason ?? null)), (act) => (tend, input, ctx) => within(activationOf(tend, ctx), async () => act(input, await checkoutOf(ctx.caller))));
 	const prFacts = async (ids: readonly string[]) => {
 		const standing = await storeOf();
 		const subjects = new Map(standing.listed().map((pr) => [`${pr.gh.number}`, pr]));
@@ -858,7 +870,7 @@ export const createPrsStation = (side: PrSide, profile: WorkflowProfile, setting
 				run: reading(reads.find),
 			},
 			view: {
-				description: `Read one pull request from GitHub: its state, branches and head, plus the parts you include. include is any of ${VIEW_SECTIONS.join(", ")}; default body, checks, threads. body is the full description, paged by ${PAGE_BYTES} bytes (page). checks lists every check on the head commit, failing first, each with its state, conclusion, url and commit, and a summary (passing, failing, pending, none, "required-ci: not run at this head" on a stacked PR whose hand-dispatched CI has not run, which is not green, or "checks unknown" when they could not be read; skipped checks never make it failing). threads lists every review thread, resolved and outdated ones too, each with its threadId, path:line and every comment's commentId, author and full body. comments are the general comments; reviews are every review with its state, PENDING included; timeline is merged, closed, reopened, review and draft events with times; files are the changed paths with line counts. Each list says shown and total; when partial, its next is the input that reads the rest: call view again with it. Example: actions.fixers.view({ pr: 123, include: ["checks", "reviews"] }).`,
+				description: `Read one pull request from GitHub: its state, branches and head, plus the parts you include. include is any of ${VIEW_SECTIONS.join(", ")}; default body, checks, threads. body is the full description, paged by ${PAGE_BYTES} bytes (page); to change it, never pass what view read to edit: actions.fixers.openBody writes it whole to a file you edit, and actions.fixers.saveBody writes it back. checks lists every check on the head commit, failing first, each with its state, conclusion, url and commit, and a summary (passing, failing, pending, none, "required-ci: not run at this head" on a stacked PR whose hand-dispatched CI has not run, which is not green, or "checks unknown" when they could not be read; skipped checks never make it failing). threads lists every review thread, resolved and outdated ones too, each with its threadId, path:line and every comment's commentId, author and full body. comments are the general comments; reviews are every review with its state, PENDING included; timeline is merged, closed, reopened, review and draft events with times; files are the changed paths with line counts. Each list says shown and total; when partial, its next is the input that reads the rest: call view again with it. Example: actions.fixers.view({ pr: 123, include: ["checks", "reviews"] }).`,
 				input: viewInput, access: "all",
 				run: reading(reads.view),
 			},

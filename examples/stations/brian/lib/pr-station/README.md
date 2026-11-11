@@ -1021,6 +1021,16 @@ again. Each answers `done`, what changed, and `now`, the PR's state in brief.
 Every write goes through Safety as the caller's own tool call.
 
 - `edit` changes title, body, base or draft, only on the gh user's own PRs.
+- `openBody` writes a PR's whole description to
+  `<checkout>/.git/tend/pr-bodies/<owner>-<name>-<pr>.md` in the caller's
+  checkout (found on the Workers, Fixers or Reviewers roster) and keeps the
+  description it wrote; `saveBody` writes the edited file back whole and
+  deletes it. `saveBody` refuses an empty file, one holding a cut read's
+  `[Showing lines` notice, or one whose description changed on GitHub since
+  `openBody` (it names the edit's file and GitHub's). `edit` refuses a body
+  holding that notice and points at the pair: `view` answers can be cut, and
+  passing one back to `edit` deleted the rest of #4385's and #4357's
+  descriptions.
 - `reply` posts a batch of thread replies by `threadId` or `commentId`, one
   result each. A fixer on the PR names each reply's `outcome` and the station
   writes its opening: `🌿 Fixed in abc1234:` (with `commit`), `🌿 No
