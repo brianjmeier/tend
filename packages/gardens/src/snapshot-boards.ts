@@ -2,7 +2,7 @@ import { ageOf } from "../../kit/src/age"
 import type { TendBoardMachinePin, TendBoardSession, TendBoardSnapshot, TendBoardStation } from "../../protocol/src/client"
 import type { GardenBoard, Proposer } from "../../protocol/src/garden-board"
 import { HOME_GARDEN_ID, HOME_MACHINE, type WireGarden, type WireHomeGarden } from "../../protocol/src/garden-tree"
-import { sourceKey, type BoardEdit, type Region, type Template } from "./template"
+import { SHAPES, sourceKey, type BoardEdit, type Region, type Template } from "./template"
 import type {
   Ask,
   Board,
@@ -84,6 +84,16 @@ const drawnRegions = (regions: readonly Region[], edit: BoardEdit): readonly Reg
 const own = (name: string): string => sourceKey({ name, params: {} })
 
 const HOME_CHOICE: Choice = { value: HOME_GARDEN_ID, label: "Home" }
+
+const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> => typeof value === "object" && value !== null && !Array.isArray(value)
+
+const isFed = (value: unknown): value is SourceView => isRecord(value) && (SHAPES as readonly unknown[]).includes(value.shape) && isRecord(value.view)
+
+const feedsOf = (station: TendBoardStation): readonly (readonly [string, SourceView])[] => {
+  const draw = station.draw
+  if (!isRecord(draw) || !isRecord(draw.sources)) return []
+  return Object.entries(draw.sources).flatMap(([name, fed]) => (isFed(fed) ? [[`${station.id}.${name}`, fed] as const] : []))
+}
 
 export const boardsOf = (snapshot: GardenSnapshot, now: number): ((tab: Tab) => Board | null) => {
   const held = new Map(snapshot.stations.flatMap((station) => station.sessions.map((session) => [session.id, { session, station }] as const)))
@@ -170,6 +180,13 @@ export const boardsOf = (snapshot: GardenSnapshot, now: number): ((tab: Tab) => 
     return snapshot.stations.find((station) => station.id === by.role)?.title ?? by.role
   }
 
+  const feeds = new Map(snapshot.stations.flatMap(feedsOf))
+  const fedFor = (template: Template): Sources =>
+    Object.fromEntries(template.regions.flatMap((region) => {
+      const fed = feeds.get(region.source.name)
+      return fed === undefined ? [] : [[sourceKey(region.source), fed] as const]
+    }))
+
   const drawnOf = (board: GardenBoard): { readonly template: Template; readonly proposals: readonly ProposalView[] } => ({
     template: { ...board.template, regions: board.proposals.reduce((regions, proposal) => drawnRegions(regions, proposal.edit), board.template.regions) },
     proposals: board.proposals.map((proposal) => ({ id: proposal.id, region: editedRegion(proposal.edit), change: proposal.edit.kind, by: proposerOf(proposal.by) })),
@@ -208,10 +225,11 @@ export const boardsOf = (snapshot: GardenSnapshot, now: number): ((tab: Tab) => 
       layout: layoutOf(snapshot.homeGarden.board),
       canStart: true,
     }
+    const drawn = drawnOf(snapshot.homeGarden.board)
     return {
       garden: HOME_GARDEN_ID,
-      ...drawnOf(snapshot.homeGarden.board),
-      sources: sourcesOf(HOME_GARDEN_ID, header, tendies, homeTendy),
+      ...drawn,
+      sources: { ...fedFor(drawn.template), ...sourcesOf(HOME_GARDEN_ID, header, tendies, homeTendy) },
       tendy: floatingOf(homeTendy?.garden.name ?? "Home", "home", tendies.filter((tendy) => isAsking(tendy.session)).length, homeTalk),
     }
   }
@@ -232,7 +250,8 @@ export const boardsOf = (snapshot: GardenSnapshot, now: number): ((tab: Tab) => 
       canStart: tendy.garden.roles.length > 0,
     }
     const asking = members.filter((member) => isAsking(member.session)).length
-    return { garden: id, ...drawnOf(tendy.garden.board), sources: sourcesOf(id, header, members, tendy), tendy: floatingOf(tendy.garden.name, header.palette, asking, { kind: "tendy", tendy: id }) }
+    const drawn = drawnOf(tendy.garden.board)
+    return { garden: id, ...drawn, sources: { ...fedFor(drawn.template), ...sourcesOf(id, header, members, tendy) }, tendy: floatingOf(tendy.garden.name, header.palette, asking, { kind: "tendy", tendy: id }) }
   }
 
   return (tab) => {

@@ -105,7 +105,9 @@ export type StationConfig<Region = unknown, Card = unknown> = {
   /** Sources a garden's board may bind a region to, each named
    *  `<station id>.<name>` on the board: the shape of data it feeds, from
    *  the fixed list, and the parameters a region gives it. The station
-   *  feeds them through its draws. Absent = it registers none. */
+   *  feeds them through its draw, under `sources.<name>` as
+   *  `{ shape, view }`; one view serves every region whatever its
+   *  parameters. Absent = it registers none. */
   sources?: Readonly<Record<string, StationBoardSource>>
   /** The board a Tendy in this role starts with: one Tend ships, from
    *  `STARTER_BOARD_NAMES`. */

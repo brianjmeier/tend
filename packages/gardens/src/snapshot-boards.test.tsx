@@ -177,6 +177,25 @@ describe("the boards drawn from a snapshot", () => {
     })
   })
 
+  test("a region bound to a station's own source draws what that station's draw feeds under its name, whatever params the region gives; an unfed or unknown shape stays empty", () => {
+    const pulls = { id: "pulls", title: "Pull requests", area: { column: 1, row: 5, columns: 6, rows: 1 }, component: "bound-list" as const, source: { name: "prs.open", params: { repo: "acme/billing" } } }
+    const quiet = { ...pulls, id: "quiet", source: { name: "prs.closed", params: {} } }
+    const odd = { ...pulls, id: "odd", source: { name: "prs.odd", params: {} } }
+    const list = { from: "github · 2m", items: [{ id: "#41", title: "Cap retries per endpoint", end: "2h", word: "review", tone: "warn" as const }] }
+    const fed: TendBoardSnapshot = {
+      ...SNAPSHOT,
+      gardens: SNAPSHOT.gardens!.map((each) => (each.id === "billing" ? { ...each, board: { template: { ...STARTER_BOARDS.garden, regions: [...STARTER_BOARDS.garden.regions, pulls, quiet, odd] }, proposals: [] } } : each)),
+      stations: [...SNAPSHOT.stations, { ...station("prs", "PRs", [], null), draw: { rows: [], sources: { open: { shape: "list", view: list }, odd: { shape: "spreadsheet", view: {} } } } }],
+    }
+    const billing = boardsOfSnapshot(fed)(opened("billing"))!
+
+    expect(billing.sources[sourceKey(pulls.source)]).toEqual({ shape: "list", view: list })
+    expect(billing.sources[sourceKey(quiet.source)]).toBeUndefined()
+    expect(billing.sources[sourceKey(odd.source)]).toBeUndefined()
+    render(<GardenBoard board={billing} onAct={() => {}} />)
+    expect(region("pulls").textContent).toContain("Cap retries per endpoint")
+  })
+
   test("a Tendy no snapshot shows has no board, and an old daemon's snapshot without gardens draws none", () => {
     expect(boardsOfSnapshot(SNAPSHOT)(opened("gone"))).toBeNull()
     expect(gardenSnapshotOf({ revision: 1, stations: [] })).toBeNull()
