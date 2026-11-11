@@ -41,7 +41,6 @@ type ControlField = (typeof CONTROL_FIELDS)[number]
 type SourceFacts = { version: string; byteLength: number }
 type Row = {
   key: string
-  entryId: string | null
   user: boolean
 }
 type Index = {
@@ -241,59 +240,63 @@ export const createConversationPager = (
     return next
   }
 
-  const obtain = (sessionId: string, state: PagerState): Index => {
-    if (closed) return fail("resource-limit", "Conversation pager is closed")
-    let index = indexes.get(sessionId)
-    if (index && index.timeline.epoch === state.epoch && index.items === state.items) {
-      indexes.delete(sessionId)
-      indexes.set(sessionId, index)
-      return index
-    }
-    if (state.items.length * ROW_OVERHEAD > INDEX_BYTES) {
-      return fail("resource-limit", "Conversation index exceeds its memory budget")
-    }
-    const cache = index?.timeline.epoch === state.epoch
-      ? index.facts
-      : new WeakMap<object, SourceFacts>()
-    const rows: Row[] = state.items.map((row) => ({
-      key: "",
-      entryId: row.cursor ?? null,
-      user: row.item.role === "user",
-    }))
-    const sameRow = (old: ConversationTranscriptRow, next: ConversationTranscriptRow): boolean => {
+  const rowBytes = (key: string, row: ConversationTranscriptRow): number =>
+    ROW_OVERHEAD + key.length * 2 + (row.cursor?.length ?? 0) * 2
+
+  const extendsIndex = (index: Index, state: PagerState): boolean => {
+    if (index.timeline.epoch !== state.epoch || state.items.length < index.rows.length) return false
+    const sameRow = (n: number): boolean => {
+      const old = index.items[n]!
+      const next = state.items[n]!
       if (old.cursor !== undefined && old.cursor !== next.cursor) return false
       if (old.item === next.item) return true
       if (!sameJson(old.item, next.item)) return false
-      const known = cache.get(old.item)
-      if (known) cache.set(next.item, known)
+      const known = index.facts.get(old.item)
+      if (known) index.facts.set(next.item, known)
       return true
     }
-    const compatible = index && index.timeline.epoch === state.epoch &&
-      rows.length >= index.rows.length && index.items.every((old, n) => sameRow(old, state.items[n]!))
-    const timeline = compatible
-      ? index!.timeline
-      : { sessionId, incarnation, epoch: state.epoch, generation: ++serial }
-    for (let n = 0; n < rows.length; n++) {
-      rows[n]!.key = compatible && index!.rows[n]
-        ? index!.rows[n]!.key
-        : `entry-${timeline.generation}-${n}`
-    }
-    const bytes = rows.reduce((sum, row) =>
-      sum + ROW_OVERHEAD + row.key.length * 2 + (row.entryId?.length ?? 0) * 2, 0)
-    if (bytes > INDEX_BYTES) {
-      return fail("resource-limit", "Conversation index exceeds its memory budget")
-    }
-    index = {
-      facts: cache, timeline, rows, bytes, byKey: new Map(rows.map((row, index) => [row.key, index])),
-      items: state.items,
-    }
+    return index.rows.length === 0 || (sameRow(0) && sameRow(index.rows.length - 1))
+  }
+
+  const keep = (sessionId: string, index: Index): Index => {
     indexes.delete(sessionId)
     while (
       indexes.size >= INDEX_SESSIONS ||
-      [...indexes.values()].reduce((sum, item) => sum + item.bytes, bytes) > INDEX_BYTES
+      [...indexes.values()].reduce((sum, item) => sum + item.bytes, index.bytes) > INDEX_BYTES
     ) indexes.delete(indexes.keys().next().value!)
     indexes.set(sessionId, index)
     return index
+  }
+
+  const obtain = (sessionId: string, state: PagerState): Index => {
+    if (closed) return fail("resource-limit", "Conversation pager is closed")
+    if (state.items.length * ROW_OVERHEAD > INDEX_BYTES) {
+      return fail("resource-limit", "Conversation index exceeds its memory budget")
+    }
+    const prior = indexes.get(sessionId)
+    if (prior && prior.timeline.epoch === state.epoch && prior.items === state.items) return keep(sessionId, prior)
+    const extending = prior !== undefined && extendsIndex(prior, state)
+    const index: Index = extending
+      ? { ...prior, items: state.items }
+      : {
+        facts: prior?.timeline.epoch === state.epoch ? prior.facts : new WeakMap<object, SourceFacts>(),
+        timeline: { sessionId, incarnation, epoch: state.epoch, generation: ++serial },
+        items: state.items, rows: [], byKey: new Map(), bytes: 0,
+      }
+    let bytes = index.bytes
+    for (let n = index.rows.length; n < state.items.length; n++) {
+      bytes += rowBytes(`entry-${index.timeline.generation}-${n}`, state.items[n]!)
+    }
+    if (bytes > INDEX_BYTES) {
+      return fail("resource-limit", "Conversation index exceeds its memory budget")
+    }
+    for (let n = index.rows.length; n < state.items.length; n++) {
+      const key = `entry-${index.timeline.generation}-${n}`
+      index.rows.push({ key, user: state.items[n]!.item.role === "user" })
+      index.byKey.set(key, n)
+    }
+    index.bytes = bytes
+    return keep(sessionId, index)
   }
 
   const token = (index: Index, rest: Record<string, unknown>): string =>
@@ -386,7 +389,7 @@ export const createConversationPager = (
       const source = state.items[n]!
       const measured = facts(source.item, index.facts)
       const metadata: ConversationPageEntry = {
-        key: row.key, entryId: row.entryId, order: n, version: measured.version,
+        key: row.key, entryId: source.cursor ?? null, order: n, version: measured.version,
       }
       let shipped: ConversationTranscriptRow = {
         item: source.item,

@@ -577,6 +577,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-422 — Station-hosting title assertions name why a station stands in for its failed build](upkeep/issues/422-station-hosting-title-assertions-name-why-a-station-stands-in.md) | bug | done |
 | [UPK-423 — Zoomed out, board pages show as pictures of themselves, not giant outline text](upkeep/issues/423-zoomed-out-board-pages-show-as-pictures-of-themselves.md) | bug | done |
 | [UPK-424 — A Fixers self-reviewer is granted the preview round actions its brief names](upkeep/issues/424-fixers-self-reviewer-is-granted-the-preview-round-actions.md) | bug | done |
+| [UPK-425 — A transcript page indexes only the rows appended since the last read, not the whole transcript](upkeep/issues/425-a-transcript-page-indexes-only-appended-rows.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

@@ -240,3 +240,43 @@ describe("a page of a long conversation costs the page, not the conversation", (
     expect(serialized.count).toBeLessThanOrEqual(next.page.entries.length * 3)
   })
 })
+
+describe("a page of a 64 MB transcript re-read from its files touches the page, not the transcript", () => {
+  const ROWS = 9_000
+  const words = (n: number, size: number): string => `${n} ${"lorem ipsum dolor sit amet ".repeat(Math.ceil(size / 27))}`.slice(0, size)
+  const realistic = (n: number): ConversationRow => {
+    const turn = n % 9
+    const item: ConversationItem = turn === 0
+      ? { role: "user", parts: [{ kind: "text", text: words(n, 1_600) }], detail: { role: "user", content: [{ type: "text", text: words(n, 1_600) }] } }
+      : turn % 2 === 1
+        ? { role: "agent", parts: [{ kind: "thinking", text: words(n, 2_200) }, { kind: "text", text: words(n, 1_400) }], detail: { role: "assistant", content: [{ type: "thinking", thinking: words(n, 2_200) }, { type: "text", text: words(n, 1_400) }] } }
+        : { role: "tool", parts: [{ kind: "tool", callId: `call-${n}`, name: "bash", state: "done", input: { command: `rg -n row-${n} src` }, output: words(n, 4_300) }], detail: { role: "toolResult", toolCallId: `call-${n}`, content: [{ type: "text", text: words(n, 4_300) }] } }
+    return { item, cursor: `entry-${n}` }
+  }
+  const touched = new Set<number>()
+  const reread = (count: number) => {
+    const rows = Array.from({ length: count }, (_, n) => realistic(n))
+    const counted = new Proxy(rows, {
+      get: (target, key, receiver) => {
+        if (typeof key === "string" && /^\d+$/.test(key)) touched.add(Number(key))
+        return Reflect.get(target, key, receiver)
+      },
+    })
+    return { ...withItems(initialConversationState(1), rows), items: counted }
+  }
+
+  test("a recent page after an append reads only the appended rows, the page's own rows and the first row", () => {
+    const pager = createConversationPager({ incarnation: "fixture-incarnation" })
+    const first = reread(ROWS)
+    expect(Buffer.byteLength(JSON.stringify(first.items))).toBeGreaterThan(64 * 1024 * 1024)
+    const opened = pager.snapshot("s", first)
+    const appended = reread(ROWS + 3)
+    touched.clear()
+    const next = pager.snapshot("s", appended)
+    expect(next.page.timeline).toEqual(opened.page.timeline)
+    expect(next.page.end).toBe(ROWS + 3)
+    const allowed = (n: number): boolean => n === 0 || n >= ROWS || (n >= next.page.start && n < next.page.end)
+    expect([...touched].filter(n => !allowed(n))).toEqual([])
+    expect(touched.size).toBeLessThanOrEqual(next.page.entries.length + 1)
+  }, 60_000)
+})
