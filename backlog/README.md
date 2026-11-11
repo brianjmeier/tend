@@ -930,6 +930,7 @@ idiom, and a fault harness. Brian's focus after the audit.
 | [CS-21 — A station's boards survive reconciliation](core-stability/issues/21-context-boards-survive-reconciliation.md) | bug | done |
 | [CS-22 — No test races its result against a short real sleep](core-stability/issues/22-tests-race-short-real-sleeps.md) | bug | done |
 | [CS-23 — Mail committed just before a restart is never delivered](core-stability/issues/23-committed-mail-stranded-across-restart.md) | bug | needs-triage |
+| [CS-24 — Agents' scratch files and clones pile up in the devbox home folder](core-stability/issues/24-agent-scratch-piles-up-in-home.md) | bug | needs-triage |
 
 ## Launch decoupling
 
