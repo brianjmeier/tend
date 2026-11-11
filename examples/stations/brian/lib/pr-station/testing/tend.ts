@@ -13,6 +13,7 @@ import type { GateInput } from "../leases"
 import type { RosterEntry } from "../../roster-entry"
 import { pullAlias, type HistoryReview, type PullNode } from "../facts"
 import type { Io } from "../lanes"
+import type { PushedChanges } from "../push-notice"
 import { PushFailed, PushRefused, type Onto } from "../push"
 import { currentSession, EMPTY_MEMORY, HELD_SECTION, PR_BOARD, type Memory as StoredMemory, type Report, type Session, type Followup } from "../memory"
 import { reportInput, type OptionInput } from "../report"
@@ -346,6 +347,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
   let commentDeleteRefusal: string | null = null
   const commentRefusals = new Map<number, string>()
   let compareRefusal: string | null = null
+  const pushedChanges = new Map<string, PushedChanges | null>()
   let bodyRefusal: string | null = null
   const bodies = new Map<number, string>()
   let headRefusal: string | null = null
@@ -690,6 +692,11 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
       compare: async (_base, head) => {
         if (compareRefusal !== null) throw new Error(compareRefusal)
         return head === REBASED_HEAD ? "diverged" : "ahead"
+      },
+      pushed: async (_base, head) => {
+        const changes = pushedChanges.get(head) ?? null
+        if (changes === null) throw new Error(`no commits listed for ${head} in this test`)
+        return changes
       },
       head: async (number) => {
         if (headRefusal !== null) {
@@ -1138,6 +1145,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     githubRefusesComments: (reason: string | null) => { commentRefusal = reason },
     githubRefusesCommentsOn: (pr: number, reason: string | null) => { if (reason === null) commentRefusals.delete(pr); else commentRefusals.set(pr, reason) },
     githubRefusesCompare: (reason: string | null) => { compareRefusal = reason },
+    pushesBring: (head: string, changes: PushedChanges | null) => { pushedChanges.set(head, changes) },
     githubRefusesCommentDeletes: (reason: string | null) => { commentDeleteRefusal = reason },
     githubRefusesBody: (reason: string | null) => { bodyRefusal = reason },
     body: (pr: number) => bodies.get(pr) ?? "",

@@ -1028,3 +1028,68 @@ describe("a lease follows the Worker that holds it", () => {
 		expect(await tend.press.leases(4058)).toMatchObject({ leases: [{ holder: null, holderState: "free: the next writer takes it" }] });
 	});
 });
+
+describe("a push to a PR by someone other than its owner Worker", () => {
+	const WOMBAT = "sess-wombat";
+	const BEAR = "sess-bear";
+	const PUSHED = "c".repeat(40);
+	const CHANGES = { subjects: ["refactor(db): re-export the pool from one module"], files: 2, additions: 3, deletions: 4 };
+	const owned = async (supervised: boolean) => {
+		const workers = [{ sessionId: WOMBAT, slot: "nimble-wombat", branch: BRANCH, ahead: 0 }, ...(supervised ? [{ sessionId: BEAR, slot: "sandy-bear", branch: "main", ahead: 0 }] : [])];
+		const tend = await tendOf({ prs: [ejected({ dequeuedReason: undefined, isDraft: true, isApproved: false, remembered: {} })] }, { workers });
+		stands.push(tend);
+		if (supervised) tend.leases.supervisedBy(WOMBAT, BEAR, "frontline");
+		await tend.tick();
+		const reviewer = tend.happened.find((event) => event.kind === "started")!.session;
+		tend.pushesBring(PUSHED, CHANGES);
+		return { tend, reviewer };
+	};
+	const pushedBy = async (tend: Tend, sessionId: string) => {
+		tend.leases.pushed(sessionId, [BRANCH]);
+		tend.github(4058, { head: PUSHED });
+		await tend.tick();
+		await tend.tick();
+	};
+	const pushMails = (tend: Tend) => [...tend.leases.told().filter((told) => told.body.includes("re-run your gate")), ...tend.leadMails().filter((mail) => mail.body.includes("re-run your gate"))];
+
+	test("a self-review push mails the owner the new head, its commits, its diffstat, who pushed it and why", async () => {
+		const { tend, reviewer } = await owned(false);
+		await pushedBy(tend, reviewer);
+		const told = tend.leases.told().filter((each) => each.to === WOMBAT);
+		expect(told).toHaveLength(1);
+		const body = told[0]!.body;
+		expect(body).toContain(`#4058 moved from ${headOf(4058).slice(0, 7)} to ${PUSHED.slice(0, 7)}`);
+		expect(body).toContain(`${reviewer} pushed it, a self-review simplification`);
+		expect(body).toContain("- refactor(db): re-export the pool from one module");
+		expect(body).toContain("2 files changed, +3 -4");
+		expect(body).toContain("re-run your gate");
+		expect(body).toContain("coderabbitai");
+	});
+
+	test("with a Lead over the owner, the Lead gets the same mail; without one, the Fixers Lead does", async () => {
+		const supervised = await owned(true);
+		await pushedBy(supervised.tend, supervised.reviewer);
+		const toBear = supervised.tend.leases.told().filter((each) => each.to === BEAR);
+		expect(toBear).toHaveLength(1);
+		expect(toBear[0]!.body).toContain("nimble-wombat works on #4058 and was told:");
+		expect(toBear[0]!.body).toContain("- refactor(db): re-export the pool from one module");
+		expect(supervised.tend.leadMails().filter((mail) => mail.body.includes("re-run your gate"))).toEqual([]);
+
+		const alone = await owned(false);
+		await pushedBy(alone.tend, alone.reviewer);
+		expect(alone.tend.leadMails().filter((mail) => mail.body.includes("re-run your gate"))).toEqual([expect.objectContaining({ body: expect.stringContaining("nimble-wombat works on #4058 and was told:") })]);
+	});
+
+	test("a push by the owner itself mails nobody", async () => {
+		const { tend } = await owned(true);
+		await pushedBy(tend, WOMBAT);
+		expect(pushMails(tend)).toEqual([]);
+	});
+
+	test("commits GitHub cannot list still leave the owner told, saying so", async () => {
+		const { tend, reviewer } = await owned(false);
+		tend.pushesBring(PUSHED, null);
+		await pushedBy(tend, reviewer);
+		expect(tend.leases.told().filter((each) => each.to === WOMBAT)).toEqual([expect.objectContaining({ body: expect.stringContaining("GitHub did not list its commits") })]);
+	});
+});

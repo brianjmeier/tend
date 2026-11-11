@@ -538,7 +538,7 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
   const given = leaseGuarded(unguarded)
   let leaseBook: LeaseBook = EMPTY_BOOK
   let leaseKeepers: KeeperBook = EMPTY_KEEPERS
-  let leaseLives: LeaseSessions = { alive: [], exited: [], idle: [], archived: [], onBranches: [], checkouts: [], candidates: [] }
+  let leaseLives: LeaseSessions = { alive: [], exited: [], idle: [], archived: [], onBranches: [], checkouts: [], candidates: [], workers: [] }
   const setDraftOf = (setDraft: NonNullable<Io["github"]["setDraft"]>) => async (n: number, draft: boolean) => {
     if (draft) await droppingWith(n, "draft")
     await setDraft(n, draft)
@@ -1115,7 +1115,7 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
     const facts = await readAllPages()
     await watch.step("the preview rounds", () => passPreviews(facts))
     const mine = facts.filter((gh) => !gh.isMerged && gh.author === io.settings.me)
-    const reconciled = await watch.step("the lease reconcile", () => reconcileOn(io, unguarded.github, mine.map((gh) => ({ number: gh.number, branch: gh.headRef, base: gh.baseRef, head: gh.head, isDraft: gh.isDraft, isAutoMergeOn: gh.isAutoMergeOn, passedChecks: gh.passedChecks, project: projectOfPr(gh), handedTo: handedTo(gh.number), settled: settledOf(gh.number) }))))
+    const reconciled = await watch.step("the lease reconcile", () => reconcileOn(io, unguarded.github, mine.map((gh) => ({ number: gh.number, branch: gh.headRef, base: gh.baseRef, head: gh.head, isDraft: gh.isDraft, isAutoMergeOn: gh.isAutoMergeOn, passedChecks: gh.passedChecks, project: projectOfPr(gh), handedTo: handedTo(gh.number), settled: settledOf(gh.number) })), (sessionId) => subjectOfSession(sessionId)?.lane ?? null))
     const ruled = await watch.step("the merge rules", () => keepRules(io, unguarded.github, facts.filter((gh) => !gh.isMerged), predecessorOf, null, sessionNameOf(reconciled.lives)))
     const wrote = facts.map((gh) => withWrote(gh, ruled.wrote))
     const chained = await watch.step("the merge-rule chains", () => armChains(io, wrote, isLandedAtHead, (n) => autoMergeWrite(n, true)))

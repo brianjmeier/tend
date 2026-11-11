@@ -43,6 +43,7 @@ import { GitHubRateLimited, isGitHubTimeout } from "./store";
 import { Refused } from "./github-calls";
 import type { PrsDraw } from "./view";
 import type { LeaseIo } from "./leases";
+import type { PushedChanges } from "./push-notice";
 import type { ReplyItem } from "./writes";
 import { releaseLeaseOperation, releaseLeasesOf } from "../lease-release";
 
@@ -382,6 +383,11 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 				const status = (await gh(current(), ["api", `repos/${repository}/compare/${base}...${head}`, "--jq", ".status"])).trim();
 				if (status !== "ahead" && status !== "behind" && status !== "diverged" && status !== "identical") throw new Error(`GitHub compared ${base}...${head} as "${status}".`);
 				return status;
+			},
+			pushed: async (base, head) => {
+				const read = JSON.parse(await gh(current(), ["api", `repos/${repository}/compare/${base}...${head}`, "--jq", "{subjects: [.commits[].commit.message | split(\"\\n\")[0]], files: (.files | length), additions: ([.files[].additions] | add // 0), deletions: ([.files[].deletions] | add // 0)}"])) as Partial<PushedChanges>;
+				if (!Array.isArray(read.subjects) || !read.subjects.every((subject) => typeof subject === "string") || typeof read.files !== "number" || typeof read.additions !== "number" || typeof read.deletions !== "number") throw new Error(`GitHub's compare of ${base}...${head} listed no commits and diffstat.`);
+				return { subjects: read.subjects, files: read.files, additions: read.additions, deletions: read.deletions };
 			},
 			hasComment: async (number, marker) => {
 				const listed = await gh(current(), ["api", "--paginate", `repos/${repository}/issues/${number}/comments`, "--jq", ".[] | .body | @json"]);

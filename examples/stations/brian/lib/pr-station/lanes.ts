@@ -32,6 +32,7 @@ import type { Armed, Ejection, Followups, HeldFor, LaneName, Outcome, PullReques
 import { followupTitleOf, type FileAndSpec, type FiledAs } from "../item-shapes"
 import type { TicketRequest } from "./filings"
 import { closingOf, LEAVES, stepLinesOf, type Opening, type RunComments } from "./run-comment"
+import type { PushedChanges } from "./push-notice"
 import { isNotHeldByRules, isApprovedByOthers, isNothingGivenUp, hasNoFixInFlight, isCiGreenToQueue, isOnMain, isNotScopeBlocked, isEjected, isNotDraft, isNotOnItsWay, hasNoHeldFix, doesOweFix, doesOweRevision, hasDraftAtHead, hasHeadSettled, hasNoDraft, hasNoDraftAtHead, hasNoOpenQuestion, hasSession, isAllowed, isCaughtUp, isNotParked, isCiGreenToReview, isClaimedByUs, isNotMerged, isFixable, isFixAllowed, isMerged, isMine, isNotAdr, isNotBusy, isNotClaimedByAnother, isNotStopping, isNotGivenUp, isNotMine, isNotMuted, isNotNudgedThisHead, isCiDoneForReviewBot, hasNoConflictsForReviewBot, isReviewBotIdle, isResolveDue, reviewBotAskStampOf, isNotPromoting, isNotReviewedAtHead, isOpen, isOurHead, isParentNotOwingFix, isLeasedHere, isUngated, isProviderUp, isReviewBotBehind, isRereviewAskedSinceHeld, isRereviewOwed, isReviewWanted, isAuthor, isBelowBotRoundLimit } from "./rules"
 
 export type { Settings }
@@ -76,6 +77,8 @@ export type Io = Omit<LaneIo<Report>, "roster"> & {
     head: (number: number) => Promise<{ head: Head; isDraft: boolean; baseRef: string }>
     /** How `head` relates to `base` in history, as GitHub's compare of `base...head` says. */
     compare: (base: Head, head: Head) => Promise<"ahead" | "behind" | "diverged" | "identical">
+    /** The commits a push brought, `base..head`, and their diffstat, as GitHub's compare lists them. */
+    pushed: (base: Head, head: Head) => Promise<PushedChanges>
     post: (number: number, review: Review, at: Head, verdict: Verdict) => Promise<unknown>
     /** Turns auto merge on or off; a method arms it with that merge method, null with GitHub's default. */
     autoMerge: (number: number, on: boolean, method: MergeMethod | null) => Promise<void>

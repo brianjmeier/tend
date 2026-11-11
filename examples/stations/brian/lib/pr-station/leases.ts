@@ -6,10 +6,12 @@ import { BECAUSE, FREE_WORDS, heldWaitsWords, holderName, holdWords, declinedOf,
 import { askOf, asksOn, type AskAnswer, contestWords, firstAskOf, grantedWords, isSettledFor, keeperOf, SETTLED_NOTE, settledOf, settledWords, withAsk, withKeeper, withoutAsks, withoutAsksBy, type Decision, type KeeperBook, type LeaseAsk, type Settled } from "../pr-keeper";
 import type { Io } from "./lanes";
 import type { LeaseCandidate } from "./lease-targets";
+import { reviewBotLoginOf } from "./facts";
+import { ownerPushesOf, pushMailsOf, type PrWorker } from "./push-notice";
 import { Refusal } from "../refusal";
 import { isHeldDraft, rulesRefusalOf } from "../merge-rules";
 
-export type LeaseSessions = HolderLives & { candidates: readonly LeaseCandidate[] };
+export type LeaseSessions = HolderLives & { candidates: readonly LeaseCandidate[]; workers: readonly PrWorker[] };
 export type LeaseIo = {
 	station: string;
 	book: () => Promise<LeaseBook>;
@@ -143,7 +145,7 @@ const isMetOf = (leases: LeaseIo, pr: LeasedPr | undefined) => (until: GateUntil
 	until.kind === "file" ? leases.filed(until.pattern) : Promise.resolve(pr?.passedChecks.includes(until.name) ?? false);
 const liftedWords = (pr: number, gate: Gate, station: string) => `The ${gate.name} gate on #${pr} lifted: ${untilWords(gate.until)}. The ${station} station no longer keeps #${pr} a draft for it.`;
 
-export const reconcileOn = async (io: Io, unguarded: Unguarded, prs: readonly LeasedPr[]): Promise<{ book: LeaseBook; lives: LeaseSessions }> => {
+export const reconcileOn = async (io: Io, unguarded: Unguarded, prs: readonly LeasedPr[], laneOf: (sessionId: string) => string | null): Promise<{ book: LeaseBook; lives: LeaseSessions }> => {
 	const { leases } = io;
 	const [sessions, pushes, keepers] = await Promise.all([leases.sessions(prs), leases.pushes(), leases.keepers()]);
 	const now = iso(io.now());
@@ -161,10 +163,23 @@ export const reconcileOn = async (io: Io, unguarded: Unguarded, prs: readonly Le
 	for (const [project, entries] of groupBy(fed, (entry) => projectOf.get(entry.pr)!)) await leases.feed(project, entries);
 	for (const each of told) await leases.tell(each).catch((error: unknown) => console.warn(`[${leases.station}] could not tell ${each.to}: ${messageOf(error)}`));
 	for (const each of [...forBrian, ...forLead]) await io.lead.mail(each.body, each.requestId).catch((error: unknown) => console.warn(`[${leases.station}] could not tell the lead: ${messageOf(error)}`));
+	await tellOwners(io, ownerPushesOf(fed, prs, sessions.workers, (pr) => leaseOf(book, pr)?.holder ?? null), sessions.alive, laneOf);
 	await grantAsked(leases, sessions.alive, now);
 	const gated = await liftMet(io, await leases.book(), prs, now);
 	await keepGated(io, unguarded, gated, prs, now);
 	return { book: gated, lives: sessions };
+};
+
+const tellOwners = async (io: Io, pushes: ReturnType<typeof ownerPushesOf>, alive: readonly SessionHolder[], laneOf: (sessionId: string) => string | null): Promise<void> => {
+	const { leases } = io;
+	for (const push of pushes) {
+		const changes = await io.github.pushed(push.entry.fromHead, push.entry.toHead).catch((error: unknown) => new Error(messageOf(error)));
+		const pusher = alive.find((session) => session.id === push.entry.by)?.name ?? push.entry.by;
+		for (const mail of pushMailsOf(push, pusher, laneOf(push.entry.by), changes, reviewBotLoginOf(io.settings.reviewBot))) {
+			const sent = mail.to === null ? io.lead.mail(mail.body, mail.requestId) : leases.tell({ to: mail.to, requestId: mail.requestId, body: mail.body });
+			await sent.catch((error: unknown) => console.warn(`[${leases.station}] could not tell ${mail.to ?? "the lead"} of #${push.pr.number}'s push: ${messageOf(error)}`));
+		}
+	}
 };
 
 const holderIdsOf = (holder: Holder | null): string[] => (holder?.kind === "session" ? [holder.id] : []);

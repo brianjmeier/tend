@@ -578,6 +578,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-423 — Zoomed out, board pages show as pictures of themselves, not giant outline text](upkeep/issues/423-zoomed-out-board-pages-show-as-pictures-of-themselves.md) | bug | done |
 | [UPK-424 — A Fixers self-reviewer is granted the preview round actions its brief names](upkeep/issues/424-fixers-self-reviewer-is-granted-the-preview-round-actions.md) | bug | done |
 | [UPK-425 — A transcript page indexes only the rows appended since the last read, not the whole transcript](upkeep/issues/425-a-transcript-page-indexes-only-appended-rows.md) | bug | done |
+| [UPK-426 — Fixers tells a PR's owner Worker, and its Lead, when another session pushes it](upkeep/issues/426-fixers-tells-a-prs-owner-worker-when-another-session-pushes-it.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

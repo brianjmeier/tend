@@ -5,13 +5,14 @@ import { dirname, join } from "node:path";
 import { decodeLeaseBook, isFeedEntry, leaseBookText, readPushLog, type Actor, type ArchivedHolder, type Holder, type IdleHolder, type LeaseBook, type SessionHolder, type SupervisedHolder, type CheckoutGap } from "../pr-leases";
 import { feedPath, keeperBookPath, keeperWorkdirPath, leaseBookPath, pushLogPath } from "../lease-paths";
 import { decodeKeeperBook, keeperBookText, type KeeperBook } from "../pr-keeper";
-import { branchOf, type RosterEntry } from "../roster-entry";
+import { branchOf, launchOf, type RosterEntry } from "../roster-entry";
 import { checkoutBranchOf } from "../checkout-branch";
 import { damagedLinesWords, jsonLinesText, onceEach, readJsonLines } from "../json-lines";
 import { stateRoot } from "../private-state";
 import { EXITED_GRACE_MS, hasStopped } from "../session-life";
 import type { BranchHead, LeaseIo, LeaseSessions } from "./leases";
 import type { LeaseCandidate } from "./lease-targets";
+import type { PrWorker } from "./push-notice";
 
 export type LeaseFiles = { read(path: string): Promise<string | null>; write(path: string, text: string): Promise<void>; append(path: string, text: string): Promise<void>; list(directory: string): Promise<string[]> };
 
@@ -161,7 +162,13 @@ export const leaseSessionsOf = async (
 		const gap = await gapOf(holding.holder.id, cwd, holding.branch, holding.head);
 		return gap.ahead === 0 && gap.behind === 0 ? [] : [{ sessionId: holding.holder.id, branch: holding.branch, ...gap }];
 	}))).flat();
-	return { alive, exited, idle, archived, onBranches, checkouts, candidates: candidatesOf(withSession, standing, own) };
+	const workersOnPrs = standing.filter((entry) => !own.some((session) => session.id === entry.sessionId)).map((entry): PrWorker => ({
+		session: holderOf(entry),
+		supervisor: supervisorOf(entry),
+		refs: launchOf(entry)?.refs ?? [],
+		branches: onBranches.filter((on) => on.session.id === entry.sessionId).map((on) => on.branch),
+	}));
+	return { alive, exited, idle, archived, onBranches, checkouts, candidates: candidatesOf(withSession, standing, own), workers: workersOnPrs };
 };
 
 const withWorkerSessions = (book: LeaseBook, workers: readonly RosterEntry[]): LeaseBook => {
