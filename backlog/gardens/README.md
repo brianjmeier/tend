@@ -160,6 +160,27 @@ No slice plan. Each goal names the proof that it is met.
    garden shell and nothing from the station shell. Proof: a screenshot of the
    desktop preview build.
 
+## Where the build stands
+
+| Goal | State |
+|---|---|
+| 1. A board is data | Met. `packages/gardens/src/template.ts` and its tests. |
+| 2. The garden screens are React | Met. `gardens.html` in the visual harness; screenshots in `evidence/react/`. |
+| 3. Gardens are in the daemon | Met. `apps/daemon/src/gardens/`, `tests/acceptance/gardens.test.ts`. |
+| 4. Roles come from today's stations | A Tendy's role is the station holding it, unchanged. A garden does not yet pick which roles it offers. |
+| 5. A layout can be proposed and locked | Not started. |
+| 6. Gardens work across machines | The daemon half is met: a remote Tendy shows in its garden in the host's snapshot. Not yet shown on a board. |
+| 7. The app opens on Home | Not started. The React screens still draw fixtures, not the daemon. |
+
+Left open by the daemon work, for Brian:
+
+- Removing a garden ignores Tendies on remote machines that still name it;
+  they then show in Home.
+- A Tendy on a remote machine cannot plant a garden; only the machine Tend is
+  read from holds the tree.
+- Station code can start a Tendy in a garden but cannot plant, rename or
+  remove gardens.
+
 ## In this folder
 
 - [`comparison.md`](comparison.md): the cold design held against the real app,
