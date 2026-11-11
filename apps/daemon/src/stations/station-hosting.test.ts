@@ -1,4 +1,4 @@
-import type { MainThreadWatch } from "../runtime/main-thread-watch"
+import { UNWATCHED, type MainThreadWatch } from "../runtime/main-thread-watch"
 import { TEST_LAUNCH_ENVIRONMENT } from "../test-support/launch-environment"
 import { launchEnvironmentOf } from "../runtime/launch-environment"
 import { StationBuilding } from "./station-building"
@@ -645,7 +645,7 @@ test("the sync carries the owner's reading of a publishable tree and none for a 
 
 test("each hosting pass runs under its name on the main-thread watch, with the remote sync inside it", async () => {
   const named: string[] = []
-  const mainThread: MainThreadWatch = { during: (operation, work) => { named.push(operation); return work() }, overBudget: () => new Map(), stop: () => {} }
+  const mainThread: MainThreadWatch = { ...UNWATCHED, during: (operation, work) => { named.push(operation); return work() } }
   const syncedWithin: string[][] = []
   const world = await openGatedWorld({
     ready: async () => {}, ownershipForSource: () => undefined, machineForStation: () => undefined, ownershipClaims: () => [],

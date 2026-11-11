@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks"
 
-import type { Clock } from "./timers"
+import type { Clock, Timers } from "./timers"
 
 const BEAT_MS = 250
 const BLOCKED_MS = 1_000
@@ -50,11 +50,19 @@ const tallyLine = (busy: number, windowMs: number, tallies: ReadonlyMap<string, 
 
 export type MainThreadWatch = {
   during<T>(operation: string, work: () => Promise<T>): Promise<T>
+  holding<T>(operation: string, work: () => T): T
+  timers(owner: string, timers: Timers): Timers
   overBudget(): ReadonlyMap<string, readonly number[]>
   stop(): void
 }
 
-export const UNWATCHED: MainThreadWatch = { during: (_operation, work) => work(), overBudget: () => new Map(), stop: () => {} }
+export const UNWATCHED: MainThreadWatch = {
+  during: (_operation, work) => work(),
+  holding: (_operation, work) => work(),
+  timers: (_owner, timers) => timers,
+  overBudget: () => new Map(),
+  stop: () => {},
+}
 
 const overBudgetLine = (overBudget: ReadonlyMap<string, readonly number[]>): string => {
   const named = [...overBudget]
@@ -118,22 +126,26 @@ export const watchMainThread = (options: {
     }, BEAT_MS)
   }
   arm(clock.now())
+  const holding = <T>(operation: string, work: () => T): T => {
+    const started = clock.now()
+    const tally = tallies.get(operation) ?? { calls: 0, heldMs: 0, loads: new Map() }
+    tallies.set(operation, tally)
+    tally.calls += 1
+    try { return operating.run(tally.loads, work) }
+    finally {
+      const heldMs = clock.now() - started
+      held.set(operation, (held.get(operation) ?? 0) + heldMs)
+      tally.heldMs += heldMs
+      if (heldMs > HOLD_BUDGET_MS) overBudget.set(operation, [...overBudget.get(operation) ?? [], heldMs])
+    }
+  }
   return {
-    during: async (operation, work) => {
-      const started = clock.now()
-      const tally = tallies.get(operation) ?? { calls: 0, heldMs: 0, loads: new Map() }
-      tallies.set(operation, tally)
-      tally.calls += 1
-      let pending: ReturnType<typeof work>
-      try { pending = operating.run(tally.loads, work) }
-      finally {
-        const heldMs = clock.now() - started
-        held.set(operation, (held.get(operation) ?? 0) + heldMs)
-        tally.heldMs += heldMs
-        if (heldMs > HOLD_BUDGET_MS) overBudget.set(operation, [...overBudget.get(operation) ?? [], heldMs])
-      }
-      return pending
-    },
+    during: async (operation, work) => holding(operation, work),
+    holding,
+    timers: (owner, timers) => ({
+      setTimeout: (callback, delayMs) => timers.setTimeout(() => { holding(owner, callback) }, delayMs),
+      clearTimeout: (handle) => { timers.clearTimeout(handle) },
+    }),
     overBudget: () => overBudget,
     stop: () => {
       stopped = true

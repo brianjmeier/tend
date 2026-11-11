@@ -3,6 +3,7 @@ import { lstat, mkdir } from "node:fs/promises"
 
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 import { daemonLog } from "../runtime/daemon-log"
+import { UNWATCHED, type MainThreadWatch } from "../runtime/main-thread-watch"
 import type { DaemonScope } from "../runtime/daemon-runtime"
 import { NODE_SESSION_DISK, sessionFilesIn, type SessionFileKeep, type SessionFileReads } from "./session-files"
 import { createDurableDocument } from "./durable-document"
@@ -134,8 +135,10 @@ export const openStateWriter = async (options: {
   now: () => number
   log?: StateDocumentLog
   report?: Report
+  mainThread?: MainThreadWatch
 }): Promise<StateWriter> => {
   const report = reporterOf(options.report)
+  const mainThread = options.mainThread ?? UNWATCHED
   const buildId = options.buildId ?? TEND_BUILD_ID
   const now = options.now
   const log = options.log ?? daemonLog
@@ -173,7 +176,7 @@ export const openStateWriter = async (options: {
       throw refused.reason
     }
     try {
-      await store.save(document)
+      await mainThread.holding("the state document save", () => store.save(document))
     } catch (error) {
       if (!(error instanceof OwnerFileCommitUncertainError)) await takeBack(keeps)
       throw error
@@ -208,7 +211,7 @@ export const openStateWriter = async (options: {
     update: (document: StateDocument) => StateChange | undefined,
     beforePublish?: () => void,
   ): Promise<StateDocument> => {
-    return durable.update(({ document: current }) => {
+    return durable.update(({ document: current }) => mainThread.holding("the state document write", () => {
       const changed = update(current)
       if (changed === undefined) return undefined
       const updated = changed.document
@@ -221,7 +224,7 @@ export const openStateWriter = async (options: {
         }),
         keeps: changed.keeps,
       }
-    }, ({ document: next }) => {
+    }), ({ document: next }) => mainThread.holding("the state document subscribers", () => {
       let publicationFailed = false
       let publicationFailure: unknown
       try {
@@ -240,7 +243,7 @@ export const openStateWriter = async (options: {
       if (publicationFailed) {
         reportPublicationFailure(publicationFailure)
       }
-    }).then((filed) => filed.document)
+    })).then((filed) => filed.document)
   }
 
   const queueUpdate = (update: ConditionalStateUpdate, beforePublish?: () => void): Promise<StateDocument> =>

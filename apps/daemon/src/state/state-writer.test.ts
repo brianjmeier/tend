@@ -37,6 +37,7 @@ import {
   NO_ADDED_ACCOUNTS,
 } from "./state-document-version"
 import { temporaryDirectories } from "../test-support/temporary-directories"
+import { watchMainThread } from "../runtime/main-thread-watch"
 
 const temporary = temporaryDirectories()
 
@@ -990,4 +991,35 @@ test("an undefined publication failure is reported after all subscribers see the
   expect(seen).toEqual([1])
   expect(failures).toHaveLength(1)
   expect(failures[0]).toBeUndefined()
+})
+
+describe("the main-thread names of a state write", () => {
+  const watched = () => {
+    let now = 0
+    let beat: (() => void) | null = null
+    const warnings: string[] = []
+    const watch = watchMainThread({
+      clock: { now: () => now, setTimeout: (callback) => { beat = callback; return callback }, clearTimeout: () => { beat = null } },
+      warn: (line) => warnings.push(line),
+      hottestFrame: () => null,
+      cpuMs: () => 0,
+    })
+    return {
+      watch,
+      warnings,
+      hold: (ms: number) => { now += ms },
+      beatAfter: (ms: number) => { now += ms; const fire = beat; beat = null; fire?.() },
+    }
+  }
+
+  test("an update and a subscriber that hold the thread past a second are each named in the blocked warning", async () => {
+    const { watch, warnings, hold, beatAfter } = watched()
+    const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: await temporaryStateDirectory(), mainThread: watch })
+    writer.subscribe(() => { hold(1_300) })
+    await writer.write((document) => { hold(1_100); return document })
+    beatAfter(250)
+    expect(warnings).toEqual(["[tend] the main thread was blocked for 2400 ms while the state document subscribers (1300 ms), the state document write (1100 ms) ran."])
+    await writer.close()
+    watch.stop()
+  })
 })

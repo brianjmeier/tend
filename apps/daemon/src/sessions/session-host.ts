@@ -4,6 +4,7 @@ import { isAbsolute } from "node:path"
 import { Effect } from "effect"
 import { callsignOf, sessionIdOfReference, takenCallsigns } from "../state/callsign"
 import type { DaemonScope } from "../runtime/daemon-runtime"
+import { UNWATCHED, type MainThreadWatch } from "../runtime/main-thread-watch"
 import { createTerminalRuntime, type TerminalSpawn } from "./terminal-runtime"
 import { mapConcurrent } from "../runtime/map-concurrent"
 
@@ -67,7 +68,7 @@ export type ArchivedAnswer =
 export type ProgramCallRequest = { readonly door: string; readonly tool: string; readonly input: unknown; readonly cwd: string | null }
 export type ProgramCallAnswer = ProgramJudgment
 import { TEND_DOOR, type CheckedCall, type GatedCall, type PermissionAllowOnceInput, type PermissionCheck, type PermissionChecksAnswer, type PermissionChecksInput, type PermissionJudgeCommandInput, type PermissionJudgment } from "../../../../packages/tend/src/permissions"
-import type { ConversationRead } from "../../../../packages/protocol/src/conversation-pages"
+import type { ConversationRead, KeptTurn } from "../../../../packages/protocol/src/conversation-pages"
 import { MAX_REVIEW_REASON_LENGTH, type CallVia, type GrantCall, type GrantCallReview, type GrantJournal } from "./grant-journal"
 import { grantCallPageSize, projectGrantCallPage, stationCallSummaryOf } from "./grant-call-projection"
 import { clampDetail } from "../stations/loop-host"
@@ -707,6 +708,29 @@ export type SessionHost = {
   stop(): Promise<void>
 }
 
+const RESTING_READS_KEPT = 8
+
+type RestingStamp = {
+  readonly run: ConversationRunRecord
+  readonly turns: ReadonlyMap<string, KeptTurn>
+  readonly file: string
+  readonly titles: string
+}
+
+type RestingRead = {
+  readonly stamp: RestingStamp
+  readonly source: ConversationState
+  readonly status: ConversationStatus
+  readonly model: string | undefined
+  readonly effort: string | undefined
+}
+
+const titlesStampOf = (document: StateDocument): string =>
+  JSON.stringify(document.stations.map((station) => [station.id, station.title, station.actions?.map((action) => [action.name, action.title]) ?? []]))
+
+const sameRestingStamp = (kept: RestingStamp, now: RestingStamp): boolean =>
+  kept.run === now.run && kept.turns === now.turns && kept.file === now.file && kept.titles === now.titles
+
 export const createSessionHost = (options: {
   scope: DaemonScope
   writer: StateWriter
@@ -725,6 +749,8 @@ export const createSessionHost = (options: {
   note?: Report
   warn?: Report
   directoryStands?: (path: string) => boolean
+  fileStamp?: (path: string) => Promise<string>
+  mainThread?: MainThreadWatch
 }): SessionHost => {
   const { writer, socketPath, randomId } = options
   if (options.grantStore !== undefined && options.grantJournal !== undefined) {
@@ -781,6 +807,16 @@ export const createSessionHost = (options: {
   const transcriptReads = new Set<Promise<unknown>>()
   let activeTranscriptReads = 0
   const waitingTranscriptReads: Array<() => void> = []
+  const fileStamp = options.fileStamp ?? (async () => "")
+  const restingReads = new Map<string, RestingRead>()
+  const keepRestingRead = (sessionId: string, read: RestingRead): void => {
+    restingReads.delete(sessionId)
+    restingReads.set(sessionId, read)
+    for (const oldest of restingReads.keys()) {
+      if (restingReads.size <= RESTING_READS_KEPT) break
+      restingReads.delete(oldest)
+    }
+  }
   scope.own(async () => {
     await Promise.allSettled([...transcriptReads])
     if (options.conversationPager === undefined) conversationPager.close()
@@ -2517,13 +2553,30 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       let restingStatus: ConversationStatus | undefined
       let restingModel: string | undefined
       let restingEffort: string | undefined
+      if (held) restingReads.delete(input.id)
+      const restingStampOf = async (): Promise<RestingStamp> => ({
+        run,
+        turns: await writer.files.sentTurns(input.id),
+        file: run.sessionFile === undefined ? "" : await fileStamp(run.sessionFile),
+        titles: titlesStampOf(writer.current()),
+      })
+      const kept = held ? undefined : restingReads.get(input.id)
+      const standingStamp = kept === undefined ? undefined : await untilAborted(restingStampOf(), signal)
+      if (kept !== undefined && standingStamp !== undefined && sameRestingStamp(kept.stamp, standingStamp)) {
+        keepRestingRead(input.id, kept)
+        source = kept.source
+        restingStatus = kept.status
+        restingModel = kept.model
+        restingEffort = kept.effort
+      }
       if (source === undefined) {
-        const [read, turns] = conversationCustody === undefined
-          ? [[], new Map()]
+        const [read, restingStamp] = conversationCustody === undefined
+          ? [[], undefined]
           : await untilAborted(Promise.all([
             conversationCustody.readRestingTranscript(run, programAtHand(stationId, run.program).program?.transport, signal),
-            writer.files.sentTurns(input.id),
+            standingStamp ?? restingStampOf(),
           ]), signal)
+        const turns = restingStamp?.turns ?? new Map<string, KeptTurn>()
         signal?.throwIfAborted()
         const rows = withSaidRows(saidReadingIn(turns, run.handoff, stationTitlesOf(() => writer.current())), read, run.handoff?.prefix.rows ?? 0)
         if (!scope.accepting) throw new Error("The session host is closed.")
@@ -2542,17 +2595,18 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
           restingStatus = current.summary.status
           restingModel = current.summary.model
           restingEffort = current.summary.thinkingLevel
+          if (restingStamp !== undefined) keepRestingRead(input.id, { stamp: restingStamp, source, status: restingStatus, model: restingModel, effort: restingEffort })
         }
       }
       const restingSettings = [
         ...(restingModel === undefined ? [] : [{ id: "model", label: "Model", kind: "text" as const, value: restingModel }]),
         ...(restingEffort === undefined ? [] : [{ id: "effort", label: "Effort", kind: "text" as const, value: restingEffort }]),
       ]
-      const result = conversationPager.read(
+      const result = (options.mainThread ?? UNWATCHED).holding("a transcript page", () => conversationPager.read(
         input.id,
         restingSettings.length === 0 ? source : { ...source, program: { ...source.program, settings: restingSettings } },
         input,
-      )
+      ))
       if ("kind" in result) return result
       const { progressInterrupted: _mark, ...state } = result
       return { ...state, status: restingStatus ?? summarizeConversation(source).status, held, inputRevision }

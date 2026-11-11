@@ -560,6 +560,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-405 — Closing a comment box never scrolls the board, so pins, pages, fit and zoom stay lined up](upkeep/issues/405-closing-a-comment-box-never-scrolls-the-board.md) | bug | done |
 | [UPK-406 — Cmd K: typing a session's exact name lists only that session](upkeep/issues/406-cmd-k-exact-session-name-lists-only-that-session.md) | bug | done |
 | [UPK-407 — Board refusals leave by themselves, never cover the board, and background saves never show one](upkeep/issues/407-board-refusals-leave-by-themselves-and-never-cover-the-board.md) | bug | done |
+| [UPK-408 — A resting conversation's transcript is read once, not on every page, and the blocked-thread warning names timers and state writes](upkeep/issues/408-resting-transcript-reads-stop-freezing-the-daemon.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

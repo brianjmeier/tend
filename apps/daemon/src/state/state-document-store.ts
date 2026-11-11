@@ -353,10 +353,11 @@ export const openStateDocumentStore = async (options: {
     opened,
     save: async (document) => {
       const { spine, parts: written } = split(document)
+      const text = encodeStateSpineFile(spine, options.buildId)
       await parts.keep(written)
       await commitStateDocumentText({
         stateDirectory: options.stateDirectory,
-        text: encodeStateSpineFile(spine, options.buildId),
+        text,
         log: options.log,
       })
       try {

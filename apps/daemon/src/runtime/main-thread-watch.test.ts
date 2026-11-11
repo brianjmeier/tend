@@ -40,6 +40,30 @@ describe("the main-thread watch", () => {
     expect(warnings.slice(1)).toEqual(["[tend] the main thread was blocked for 2000 ms while sessions.archived (2000 ms) ran."])
   })
 
+  test("a timer callback that holds the thread past a second is named by the owner its timers were given to", () => {
+    const { clock, beatAfter, hold } = fakeClock()
+    const warnings: string[] = []
+    const watch = watchMainThread({ clock, warn: (line) => warnings.push(line), hottestFrame: () => null, cpuMs: () => 0 })
+    const armed: Array<() => void> = []
+    const timers = watch.timers("the sessions timers", { setTimeout: (callback) => { armed.push(callback); return callback }, clearTimeout: () => {} })
+    timers.setTimeout(() => { hold(1_200) }, 30_000)
+    armed.shift()?.()
+    beatAfter(250)
+    expect(warnings).toEqual(["[tend] the main thread was blocked for 1200 ms while the sessions timers (1200 ms) ran."])
+    watch.stop()
+  })
+
+  test("a synchronous hold is named, returns its value, and a throw still reaches the caller", () => {
+    const { clock, beatAfter, hold } = fakeClock()
+    const warnings: string[] = []
+    const watch = watchMainThread({ clock, warn: (line) => warnings.push(line), hottestFrame: () => null, cpuMs: () => 0 })
+    expect(watch.holding("the state document write", () => { hold(1_100); return 7 })).toBe(7)
+    expect(() => watch.holding("the state document write", () => { throw new Error("no") })).toThrow("no")
+    beatAfter(250)
+    expect(warnings).toEqual(["[tend] the main thread was blocked for 1100 ms while the state document write (1100 ms) ran."])
+    watch.stop()
+  })
+
   test("a block names only the operation that held the thread, never a long poll left pending", async () => {
     const { clock, beatAfter, hold } = fakeClock()
     const warnings: string[] = []

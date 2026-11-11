@@ -19,7 +19,7 @@ const temporary = temporaryDirectories()
 const cleanup: Array<() => Promise<void>> = []
 afterEach(async () => { for (const close of cleanup.splice(0).reverse()) await close() })
 
-const world = async (warnings: string[] = []) => {
+const world = async (warnings: string[] = [], fileStamp?: (path: string) => Promise<string>) => {
   const directory = await temporary.create("tend-paged-read-")
   const runtime = createDaemonRuntime()
   cleanup.push(async () => { await runtime.dispose(); await rm(directory, { recursive: true, force: true }) })
@@ -42,10 +42,18 @@ const world = async (warnings: string[] = []) => {
   const state = { ...withItems(initialConversationState(1), rows), revision: 7 }
   const snapshot = state
   const pager = createConversationPager({ incarnation: "test-daemon" })
-  const host = createSessionHost({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath: "/unused", conversationPager: pager })
+  const paged: unknown[] = []
+  const watchedPager: typeof pager = { ...pager, read: (sessionId, pagerState, query) => { paged.push(pagerState.items); return pager.read(sessionId, pagerState, query) } }
+  const host = createSessionHost({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath: "/unused", conversationPager: watchedPager,
+    ...(fileStamp === undefined ? {} : { fileStamp }) })
   host.wireConversations({ transcript: () => state } as unknown as ConversationCustody)
-  return { host, state, snapshot, rows, pager, writer, runtime, directory }
+  return { host, state, snapshot, rows, pager, paged, writer, runtime, directory }
 }
+
+const restedAgain = (writer: Awaited<ReturnType<typeof world>>["writer"]) =>
+  writer.write(document => ({ ...document, stations: document.stations.map(station => ({ ...station, sessions: station.sessions.map(session => session.run?.kind !== "conversation" ? session : {
+    ...session, run: { ...session.run, summary: { ...session.run.summary, revision: session.run.summary.revision + 1 } },
+  } as typeof session) })) }))
 
 test("catalogued session reads share stream cursors and keep a 5.3MB history bounded", async () => {
   const { host, snapshot, pager, rows } = await world()
@@ -110,7 +118,7 @@ test("the actual stream and encoded RPC share a bounded baseline and its older c
   } finally { consumer.cancel(); await reader.cancel(); await server.stop() }
 })
 
-test("a fifth resting read waits for capacity and completes without a resource refusal", async () => {
+test("a fifth resting read waits for capacity and completes from the history the first four read, without a resource refusal", async () => {
   const { host, rows } = await world()
   const release = Promise.withResolvers<void>()
   let started = 0
@@ -124,7 +132,7 @@ test("a fifth resting read waits for capacity and completes without a resource r
   release.resolve()
   const answers = await Promise.all(reads)
   expect(answers.every(answer => answer.items.length > 0)).toBe(true)
-  expect(started).toBe(5)
+  expect(started).toBe(4)
 })
 
 test("a resting read and a live page carry each sent turn the daemon kept, and a row it kept none for reads bare", async () => {
@@ -190,7 +198,7 @@ test("an aborted resting read rejects at once, frees its slot, and the queued re
 })
 
 test("a read aborted while waiting for admission leaves the queue, and the next waiter takes the freed slot once", async () => {
-  const { host, rows } = await world()
+  const { host, rows, writer } = await world()
   const releases: Array<() => void> = []
   let started = 0
   host.wireConversations({ transcript: () => undefined, readRestingTranscript: async () => {
@@ -211,15 +219,14 @@ test("a read aborted while waiting for admission leaves the queue, and the next 
 
   releases.shift()!()
   await active[0]
-  await Promise.resolve()
-  expect(started).toBe(5)
   for (const release of releases.splice(0)) release()
   await Promise.all([...active, waiting])
-  expect(started).toBe(5)
+  expect(started).toBe(4)
 
+  await restedAgain(writer)
   const fresh = Array.from({ length: 4 }, () => host.userVerbs().transcript({ id: "conversation" }))
-  await Promise.resolve()
-  expect(started).toBe(9)
+  while (releases.length < 4) await Promise.resolve()
+  expect(started).toBe(8)
   for (const release of releases.splice(0)) release()
   await Promise.all(fresh)
 })
@@ -233,4 +240,36 @@ test("a read already aborted never takes a slot", async () => {
   expect(await host.userVerbs().transcript({ id: "conversation" }, stopped.signal).then(() => "answered", (error: unknown) => error)).toEqual(new Error("stopped"))
   expect(started).toBe(0)
   expect((await host.userVerbs().transcript({ id: "conversation" })).items.length).toBeGreaterThan(0)
+})
+
+test("a resting conversation read again while nothing about it changed is neither re-read nor re-indexed", async () => {
+  const { host, rows, paged } = await world()
+  let started = 0
+  host.wireConversations({ transcript: () => undefined, readRestingTranscript: async () => { started++; return rows.map(row => ({ ...row })) } } as unknown as ConversationCustody)
+  const first = await host.userVerbs().transcript({ id: "conversation" })
+  const second = await host.userVerbs().transcript({ id: "conversation" })
+  expect(started).toBe(1)
+  expect(paged).toHaveLength(2)
+  expect(paged[1]).toBe(paged[0])
+  expect(second).toEqual(first)
+})
+
+test("a resting read is read afresh once its run, its sent turns or its transcript file change", async () => {
+  let stamp = "size 10"
+  const { host, rows, writer } = await world([], async () => stamp)
+  let started = 0
+  host.wireConversations({ transcript: () => undefined, readRestingTranscript: async () => { started++; return rows.slice(0, 3) } } as unknown as ConversationCustody)
+  await host.userVerbs().transcript({ id: "conversation" })
+  expect(started).toBe(1)
+  await restedAgain(writer)
+  await host.userVerbs().transcript({ id: "conversation" })
+  expect(started).toBe(2)
+  await writer.change(document => ({ document, keeps: [keptTurn("conversation", sentTurnKey("again"), { words: "again", blocks: [], board: null, files: [] })] }))
+  await host.userVerbs().transcript({ id: "conversation" })
+  expect(started).toBe(3)
+  stamp = "size 11"
+  await host.userVerbs().transcript({ id: "conversation" })
+  expect(started).toBe(4)
+  await host.userVerbs().transcript({ id: "conversation" })
+  expect(started).toBe(4)
 })

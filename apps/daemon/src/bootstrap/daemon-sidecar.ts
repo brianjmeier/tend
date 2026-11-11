@@ -22,7 +22,7 @@ import { noteRecentModel, type ModelRef } from "../sessions/composer-recents"
 import { nodePageFiltersFiles, openPageFilters } from "../state/page-filters"
 import { existsSync, statSync } from "node:fs"
 import { dirname, join } from "node:path"
-import { readFile, realpath } from "node:fs/promises"
+import { readFile, realpath, stat } from "node:fs/promises"
 import { fileURLToPath } from "node:url"
 import { homedir, tmpdir, uptime, userInfo } from "node:os"
 import { bootIdentity, hostProcessGroupSignals } from "../conversations/process-groups"
@@ -412,7 +412,17 @@ const boot = bootDaemonWithRollback({
     stamp("agent accounts opened")
     runtime.checkpoint()
 
+    const mainThread = watchMainThread({
+      clock: { now: () => performance.now(), ...realTimers },
+      warn: (line) => daemonLog.warn(line),
+      hottestFrame: process.env.TEND_SAMPLE_MAIN_THREAD === "1" ? sampleMainThread() : NO_CPU_SAMPLE,
+      cpuMs: mainThreadCpuMs(process),
+    })
+    runtime.own(() => mainThread.stop(), "services")
+    const timersOf = (owner: string) => mainThread.timers(`the ${owner} timers`, realTimers)
+    const clockOf = (owner: string) => ({ now: realClock.now, ...timersOf(owner) })
     const writer = await openStateWriter({
+      mainThread,
       now: realClock.now,
       scope: runtime.scope("writer"),
       stateDirectory,
@@ -430,13 +440,6 @@ const boot = bootDaemonWithRollback({
 
     const conversationPager = createConversationPager({ incarnation: crypto.randomUUID() })
     runtime.own(() => conversationPager.close(), "services")
-    const mainThread = watchMainThread({
-      clock: { now: () => performance.now(), ...realTimers },
-      warn: (line) => daemonLog.warn(line),
-      hottestFrame: process.env.TEND_SAMPLE_MAIN_THREAD === "1" ? sampleMainThread() : NO_CPU_SAMPLE,
-      cpuMs: mainThreadCpuMs(process),
-    })
-    runtime.own(() => mainThread.stop(), "services")
     const grantStore = await openSessionGrantStore({ id: () => crypto.randomUUID(), path: join(stateDirectory, "session-grants.json") })
     const grantJournal = await openGrantJournal({ ...GRANT_JOURNAL_BOUNDS, id: () => crypto.randomUUID(), path: join(stateDirectory, "grant-calls.json") })
     const stationVersionOf = (stationId: string): string | null => hosting.publicationGeneration(stationId)?.fingerprint ?? null
@@ -452,7 +455,7 @@ const boot = bootDaemonWithRollback({
     stamp("grants opened")
     const sessions = createSessionHost({
       randomId: () => crypto.randomUUID(),
-      clock: { now: realClock.now, ...realTimers },
+      clock: clockOf("sessions"),
       conversationPager,
       grantStore,
       grantJournal,
@@ -463,9 +466,14 @@ const boot = bootDaemonWithRollback({
       programAdapterBinDirectory: programAdapters.binDirectory,
       launchEnvironment,
       directoryStands: (path) => statSync(path, { throwIfNoEntry: false })?.isDirectory() === true,
+      fileStamp: async (path) => {
+        const standing = await stat(path).catch(() => undefined)
+        return standing === undefined ? "missing" : `${String(standing.ino)}:${String(standing.size)}:${String(standing.mtimeMs)}`
+      },
+      mainThread,
     })
 
-    const machineFiles = createMachineFileStore({ timers: realClock, now: realClock.now, randomId: () => crypto.randomUUID(),
+    const machineFiles = createMachineFileStore({ timers: clockOf("machine files"), now: realClock.now, randomId: () => crypto.randomUUID(),
       scope: runtime.scope("services"),
       machineId,
       directory: join(stateDirectory, "files"),
@@ -485,7 +493,7 @@ const boot = bootDaemonWithRollback({
     const liveSessionsOf = (document: ReturnType<typeof writer.current>) =>
       new Map(document.stations.flatMap((station) => station.sessions.map((session) => [session.id, session.callsign] as const)))
     const givenFiles = createGivenFiles({ directory: join(stateDirectory, "given"), io: nodeGivenFilesIo, now: realClock.now,
-      randomId: () => crypto.randomUUID(), timers: realTimers, callsignOf: (sessionId) => liveSessionsOf(writer.current()).get(sessionId) })
+      randomId: () => crypto.randomUUID(), timers: timersOf("given files"), callsignOf: (sessionId) => liveSessionsOf(writer.current()).get(sessionId) })
     await givenFiles.start()
     const releaseGivenFiles = (document: ReturnType<typeof writer.current>): void => {
       givenFiles.reconcile(new Set(liveSessionsOf(document).keys())).catch((error: unknown) => {
@@ -504,7 +512,7 @@ const boot = bootDaemonWithRollback({
       processes: realProcessLister(process.platform),
       randomId: () => crypto.randomUUID(),
       tell: (sessionId, text) => conversations.tellFromTend(sessionId, text),
-      clock: realClock,
+      clock: clockOf("machine memory"),
       writer,
       report: daemonReport,
     })
@@ -519,8 +527,8 @@ const boot = bootDaemonWithRollback({
       gated: (door) => sessions.gate.covers(door),
       judgeCall: (sessionId, door, call) => sessions.judgeMappedCall(sessionId, door, call),
       writer,
-      timers: realTimers,
-      clock: realClock,
+      timers: timersOf("conversations"),
+      clock: clockOf("conversations"),
       boot: bootIdentity(Date.now(), uptime()),
       socketPath,
       machineId,
@@ -570,7 +578,7 @@ const boot = bootDaemonWithRollback({
       mergedSnapshots !== undefined
         ? createSshMachineGateway({
             environment: process.env,
-            now: realClock.now, timers: realTimers, randomId: () => crypto.randomUUID(), runtime,
+            now: realClock.now, timers: timersOf("machine gateway"), randomId: () => crypto.randomUUID(), runtime,
             linuxRuntimePath, linuxDaemonBundlePath, linuxArtifactDescriptorPath,
             stateDirectory, heartbeat, endpointLedgers,
             automaticPhoneActivation: true,
@@ -585,7 +593,7 @@ const boot = bootDaemonWithRollback({
       ? undefined
       : createRemoteStationCoordinator({
           randomId: () => crypto.randomUUID(), runtime, gateway: machineGateway,
-          clock: realClock, log: daemonLog,
+          clock: clockOf("remote stations"), log: daemonLog,
           carries: { readFile: path => readFile(path), requests: sessions.requests },
           merger: mergedSnapshots, stateDirectory,
           issuePublication: publicationAuthority.issue,
@@ -595,13 +603,13 @@ const boot = bootDaemonWithRollback({
     if (remoteStations !== undefined) runtime.own(() => remoteStations.stop())
 
     let stationLoads: ReturnType<typeof createStationLoadService> | undefined
-    const stationChanges = createStationChangeLog({ scope: runtime.scope("services"), stateDirectory, clock: realClock })
+    const stationChanges = createStationChangeLog({ scope: runtime.scope("services"), stateDirectory, clock: clockOf("station changes") })
     const readStationHistory = (input: unknown) => answerStationHistory(stationChanges, input)
     const updateLine = machineId === "local" ? createUpdateLine(createAppUpdates(join(dirname(socketPath), APP_UPDATE_SOCKET), (url, init) => fetch(url, init))) : createRemoteUpdateLine(machineId)
     const logGroups = createLogGroups({ path: daemonLogPathFor(stateDirectory), file: realLogFile })
     const proceduresServed = Promise.withResolvers<ReturnType<typeof buildProcedures>>()
-    const isolate = createIsolateRunner({ spawn: spawnIsolate, command: isolateCommand(), timers: realTimers })
-    const hosting = startStationHosting({ randomId: () => crypto.randomUUID(), timers: realTimers, mainThread, recentViews: MAXIMUM_RECENT_STATION_VIEWS, accounts: agentAccounts,
+    const isolate = createIsolateRunner({ spawn: spawnIsolate, command: isolateCommand(), timers: timersOf("isolate") })
+    const hosting = startStationHosting({ randomId: () => crypto.randomUUID(), timers: timersOf("hosting"), mainThread, recentViews: MAXIMUM_RECENT_STATION_VIEWS, accounts: agentAccounts,
       leaseOpen: () => conversations.leaseOpen(),
       runtime,
       stationsRoot,
@@ -610,10 +618,10 @@ const boot = bootDaemonWithRollback({
         spawn: (command, options) => Bun.spawn(command, options),
         launchEnvironment,
         files: discoveryFileLeases(join(stateDirectory, "model-discovery"), () => crypto.randomUUID()),
-        timers: realTimers,
+        timers: timersOf("model discovery"),
         groupSignals: hostProcessGroupSignals,
         folderExists: directoryExists,
-      }), clock: realClock, timers: realTimers },
+      }), clock: clockOf("model discovery"), timers: timersOf("model discovery") },
       ...(nativeStationsRoot === undefined ? {} : { nativeStationsRoot }),
       stateDirectory,
       writer,
@@ -623,7 +631,7 @@ const boot = bootDaemonWithRollback({
       machineId,
       remoteStations,
       changes: stationChanges,
-      programs: createProgramPreflight({ timers: realTimers, launchEnvironment,
+      programs: createProgramPreflight({ timers: timersOf("program preflight"), launchEnvironment,
         launchPath: createProgramAdapterPathPolicy(programAdapters.binDirectory),
       }),
       loadStation: (stationId, input, lease, actor) => {
@@ -662,7 +670,7 @@ const boot = bootDaemonWithRollback({
     })
     runtime.own(() => hosting.stop(), machineId === "local" ? "services" : "hosting")
     containStationFailure = (reason) => hosting.containFailure(reason)
-    if (machineId === "local") stationLoads = createStationLoadService({ timers: realTimers, runtime, stationsRoot, stateDirectory, hosting, changes: stationChanges,
+    if (machineId === "local") stationLoads = createStationLoadService({ timers: timersOf("station loads"), runtime, stationsRoot, stateDirectory, hosting, changes: stationChanges,
       verifyPublication: publicationAuthority.verify, remoteExecution: remoteStations !== undefined })
     const publicationRelay = remoteStations && stationLoads ? createSourcePublicationRelay({ pollIntervalMs: 1000, idleIntervalMs: 15_000, runtime, authority: publicationAuthority,
       machines: remoteStations, loads: stationLoads }) : undefined
@@ -678,7 +686,7 @@ const boot = bootDaemonWithRollback({
             writer,
             changes: stationChanges,
             acceptPublication: publicationAuthority.accept,
-            carry: { filesystem: nodeCarryFilesystem, run: carryStepRunner(launchEnvironment), timers: realTimers, clock: realClock, log: (line) => daemonLog.info(line), runDeadlineMs: CARRY_RUN_DEADLINE_MS },
+            carry: { filesystem: nodeCarryFilesystem, run: carryStepRunner(launchEnvironment), timers: timersOf("carry"), clock: clockOf("carry"), log: (line) => daemonLog.info(line), runDeadlineMs: CARRY_RUN_DEADLINE_MS },
           })
     if (remoteHosting !== undefined) {
       runtime.own(() => remoteHosting.stop())
@@ -739,7 +747,7 @@ const boot = bootDaemonWithRollback({
         ? await createPhoneGateway({
             now: realClock.now, random: secureRandom, randomId: () => crypto.randomUUID(),
             subtle: crypto.subtle,
-            timers: realTimers,
+            timers: timersOf("phone gateway"),
             scope: runtime.scope("services"),
             lan: "off",
             placement: admittedPhoneHome === "off" ? "relay-only" : admittedPhoneHome,
@@ -752,7 +760,7 @@ const boot = bootDaemonWithRollback({
                <state>/relay.url. */
             ...(admittedPhoneHome === "off"
               ? {}
-              : { relay: { timers: realTimers, dial: dialWebSocket, log: daemonLog, url: await relayUrlForStateDirectory(stateDirectory, process.env), onRelayConnected: rearmMachinePhoneAccess } }),
+              : { relay: { timers: timersOf("relay"), dial: dialWebSocket, log: daemonLog, url: await relayUrlForStateDirectory(stateDirectory, process.env), onRelayConnected: rearmMachinePhoneAccess } }),
             ...(machineId !== "local" ? {} : { machineLines: async () => {
               const document = await gatewayDocumentAt(stateDirectory).load()
               const home = document.home
@@ -803,7 +811,7 @@ const boot = bootDaemonWithRollback({
         directory: googleCloudConfigDirectory(process.env, homedir()),
         entries: GOOGLE_CLOUD_SIGN_IN_ENTRIES,
         watch: fileSystemDirectoryWatch,
-        timers: realTimers,
+        timers: timersOf("sign-in watch"),
         fingerprint: fileSystemFingerprint,
         onSignIn: () => remoteStations.rearm("sign-in"),
         report: daemonReport,
@@ -852,7 +860,7 @@ const boot = bootDaemonWithRollback({
       root: join(homedir(), "Downloads", "Tend"),
       statePath: join(stateDirectory, "downloads.json"),
       io: nodeDownloadsIo,
-      timers: realTimers,
+      timers: timersOf("downloads"),
       now: realClock.now,
       randomId: () => crypto.randomUUID(),
       report: daemonReport,
@@ -956,7 +964,7 @@ const boot = bootDaemonWithRollback({
         : undefined
     const homeMail = machineId === "local"
       ? undefined
-      : createHomeMailOutbox({ machine: machineId, timers: realTimers, randomId: () => crypto.randomUUID() })
+      : createHomeMailOutbox({ machine: machineId, timers: timersOf("home mail"), randomId: () => crypto.randomUUID() })
     const servedProcedures = routedProcedures?.procedures ?? (homeMail === undefined ? localProcedures : {
       ...localProcedures,
       ...homeMail.procedures,
@@ -970,7 +978,7 @@ const boot = bootDaemonWithRollback({
     if (routedProcedures !== undefined && remoteStations !== undefined && mergedSnapshots !== undefined) {
       startHomeMailCourier({
         scope: runtime.scope("services"),
-        timers: realTimers,
+        timers: timersOf("home mail courier"),
         machines: remoteStations,
         deliver: homeMailDelivery({
           sessions: () => [...rosterSessions(mergedSnapshots.current()), ...referableSessions(writer.current())],
@@ -996,7 +1004,7 @@ const boot = bootDaemonWithRollback({
     const server = await startDaemonServer({
       randomId: () => crypto.randomUUID(),
       mainThread,
-      clock: { now: () => performance.now(), ...realTimers },
+      clock: { now: () => performance.now(), ...timersOf("server") },
       attachmentBackend: createAttachmentPty({ sleep: (milliseconds) => Bun.sleep(milliseconds), randomId: () => crypto.randomUUID(), launchEnvironment }),
       ...(machineGrants === undefined ? {} : { machineGrants }),
       machineSealBinding: () => {
@@ -1061,7 +1069,7 @@ const boot = bootDaemonWithRollback({
     runtime.checkpoint()
     const stationsLive = reconcileStationsAfterServing({
       scope: runtime.scope("services"),
-      timers: realTimers,
+      timers: timersOf("station reconcile"),
       backoff: schedulerRetryBackoff(),
       hosting,
       sessions,
@@ -1081,7 +1089,7 @@ const boot = bootDaemonWithRollback({
       machineKey === undefined || gateway === undefined
         ? undefined
         : await openMachineEndpoint({
-            clock: realClock,
+            clock: clockOf("machine endpoint"),
             scope: runtime.scope("services"),
             relayUrl: await relayUrlForStateDirectory(stateDirectory, process.env),
             dial: dialWebSocket,
@@ -1098,7 +1106,7 @@ const boot = bootDaemonWithRollback({
       if (await stationsLive !== "live") return
       conversations.armReleasedReturns()
       await startBootRevive(runtime, {
-        clock: { now: realClock.now, ...realTimers },
+        clock: clockOf("boot revive"),
         document: writer.current(),
         machineId,
         stands: standsIn(() => writer.current(), machineId),
