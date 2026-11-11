@@ -129,6 +129,29 @@ Neither side had an answer for these:
   renders it) and [bb](https://github.com/get-bb/bb), an app that controls and
   customises itself.
 
+## Rulings on what a Tendy is, 2026-11-11
+
+- The Tendy is the unit. A person or a Tendy starts more Tendies; nobody
+  creates a garden.
+- A Tendy is persistent and is more than its agent session. It is the name,
+  the role, the parent and the board. Restarting the session, changing
+  program and changing role all happen inside one Tendy's life.
+- A garden is what a Tendy has: its board and the Tendies started from it. A
+  garden never exists without its Tendy.
+- The role decides what the garden is for. A Reviewers Tendy holds more
+  Tendies; "Add missing test on products endpoint" stands alone, close to
+  today's worker.
+- The tree of gardens is the tree of Tendies. Home is the Tendy with no
+  parent.
+- A Tendy is on the machine it runs on, whatever machine its parent is on.
+- A Tendy that starts a Tendy needs no approval. Role code gets the same
+  verbs the person has.
+- Removing a Tendy whose children run on another machine leaves them under
+  Home.
+
+The daemon work so far predates these: it saves a separate tree of gardens
+and points each session at one. It is to be rebuilt to this shape.
+
 ## Goals, and how each is checked
 
 No slice plan. Each goal names the proof that it is met.
