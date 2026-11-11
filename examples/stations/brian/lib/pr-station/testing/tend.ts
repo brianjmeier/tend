@@ -1080,6 +1080,8 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     setStacksFile: (text: string) => { files.set(`${statePath}.stacks.json`, text) },
     writeLadder: (ladders: Record<number, unknown>) => { files.set(`${statePath}.ladder.json`, JSON.stringify({ version: 1, ladders })) },
     writeBotRounds: (prs: Record<number, KeptBotRounds>) => { files.set(botRoundsPath(statePath), botRoundsText(new Map(Object.entries(prs).map(([pr, kept]) => [Number(pr), kept])))) },
+    writeHandbacks: (text: string) => { files.set(`${statePath}.handbacks.json`, text) },
+    handbacksFile: () => files.get(`${statePath}.handbacks.json`) ?? null,
     lastReadFile: () => files.get(`${statePath}.last-read.json`) ?? null,
     writeLastRead: (text: string) => { files.set(`${statePath}.last-read.json`, text) },
     tick: async () => {

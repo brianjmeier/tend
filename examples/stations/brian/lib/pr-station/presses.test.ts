@@ -1201,4 +1201,57 @@ describe("the PR says on GitHub why it went to Workers and what came back", () =
 		expect(told[0]!.words).toContain("actions.fixers.edit({ pr: 3462, body })");
 		expect(commented(tend).filter((body) => body.includes("Back for review"))).toHaveLength(1);
 	});
+
+	test("a queued body is not written over a description someone changed after the handback, and the session is told", async () => {
+		const tend = await standing({ prs: [resting()] });
+		await tend.tick();
+		await tend.press.toWorkers(3462);
+		tend.writeBody(3462, "the description when the worker handed back");
+		tend.githubRefusesBody("HTTP 502 from GitHub");
+		await tend.adopt(3462, "sess-fix", handback);
+		await tend.tick();
+		tend.githubRefusesBody(null);
+		tend.writeBody(3462, "a newer description a person wrote");
+		await tend.tick();
+		await tend.tick();
+		expect(bodiesSet(tend)).toEqual([]);
+		expect(tend.body(3462)).toBe("a newer description a person wrote");
+		expect(row(tend, 3462).refusal).toContain("changed since");
+		const told = toldTo(tend, "sess-fix");
+		expect(told).toHaveLength(1);
+		expect(told[0]!.words).toContain("changed since");
+		expect(told[0]!.words).toContain("actions.fixers.edit({ pr: 3462, body })");
+		expect(tend.handbacksFile()).not.toContain(handback.body);
+	});
+
+	test("a queued body still lands on a description nobody touched since the handback", async () => {
+		const tend = await standing({ prs: [resting()] });
+		await tend.tick();
+		await tend.press.toWorkers(3462);
+		tend.writeBody(3462, "the description when the worker handed back");
+		tend.githubRefusesBody("HTTP 502 from GitHub");
+		await tend.adopt(3462, "sess-fix", handback);
+		await tend.tick();
+		tend.githubRefusesBody(null);
+		await tend.tick();
+		expect(bodiesSet(tend)).toEqual([{ kind: "bodySet", pr: 3462, body: handback.body }]);
+		expect(row(tend, 3462).refusal).toBeNull();
+		expect(toldTo(tend, "sess-fix")).toEqual([]);
+	});
+
+	test("a body kept from before descriptions were snapshotted never writes over the current one", async () => {
+		const tend = await standing({ prs: [resting()] });
+		await tend.tick();
+		await tend.press.toWorkers(3462);
+		await tend.adopt(3462, "sess-fix", null);
+		tend.writeBody(3462, "the description as it stands");
+		tend.writeHandbacks(JSON.stringify({ version: 1, handbacks: { "babysit-old": { pr: 3462, sessionId: "sess-fix", summary: null, body: { text: "$(cat /tmp/pr-A-body.md)", failures: 0 } } } }));
+		await tend.reboot();
+		await tend.tick();
+		await tend.tick();
+		expect(bodiesSet(tend)).toEqual([]);
+		expect(tend.body(3462)).toBe("the description as it stands");
+		expect(row(tend, 3462).refusal).toContain("changed since");
+		expect(tend.handbacksFile()).not.toContain("pr-A-body");
+	});
 });

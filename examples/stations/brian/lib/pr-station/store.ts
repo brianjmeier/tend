@@ -345,21 +345,24 @@ export type Sender = { kind: "person"; reason: string | null } | { kind: "fixer"
 /** What a Worker handing its PR back said: posted and set on the PR when Fixers adopts it. */
 export type Handback = { id: string; summary: string | null; body: string | null }
 type Owing = { text: string; failures: number }
-type OwedHandback = { pr: number; sessionId: string; summary: Owing | null; body: Owing | null }
+type OwedBody = Owing & { base: string | null }
+type OwedHandback = { pr: number; sessionId: string; summary: Owing | null; body: OwedBody | null }
 type HandbackWrite = "summary" | "body"
 const HANDBACK_WRITES: readonly HandbackWrite[] = ["summary", "body"]
 const WRITE_TRIES = 2
 const handbackPath = (statePath: string) => `${statePath}.handbacks.json`
 const handbackText = (handbacks: Map<string, OwedHandback>) => JSON.stringify({ version: 1, handbacks: Object.fromEntries(handbacks) })
 const isOwing = (value: unknown): boolean => value === null || (isRecord(value) && typeof value.text === "string" && typeof value.failures === "number")
+const isBase = (value: unknown): boolean => value === undefined || value === null || typeof value === "string"
+const keptBody = (body: (Owing & { base?: string | null }) | null): OwedBody | null => (body === null ? null : { text: body.text, failures: body.failures, base: body.base ?? null })
 const readHandbacks = (text: string | null): Map<string, OwedHandback> => {
   if (text === null) return new Map()
   const value = JSON.parse(text) as { version?: number; handbacks?: Record<string, OwedHandback> }
   if (value.version !== 1 || !isRecord(value.handbacks)) throw new Error("Invalid PR handbacks file.")
   const handbacks = new Map<string, OwedHandback>()
   for (const [id, owed] of Object.entries(value.handbacks)) {
-    if (!isRecord(owed) || !Number.isSafeInteger(owed.pr) || typeof owed.sessionId !== "string" || !isOwing(owed.summary) || !isOwing(owed.body)) throw new Error("Invalid PR handbacks file.")
-    handbacks.set(id, owed)
+    if (!isRecord(owed) || !Number.isSafeInteger(owed.pr) || typeof owed.sessionId !== "string" || !isOwing(owed.summary) || !isOwing(owed.body) || !isBase(owed.body?.base)) throw new Error("Invalid PR handbacks file.")
+    handbacks.set(id, { ...owed, body: keptBody(owed.body) })
   }
   return handbacks
 }
@@ -379,6 +382,7 @@ const findingsComment = (id: string, findings: readonly string[]) => {
   return [noteMarker("revision", id), `${MOVED}: the self-review found:`, ...shown, ...(left > 0 ? [`…and ${left} more in the self-review.`] : [])].join("\n")
 }
 const backComment = (id: string, summary: string) => [noteMarker("handback", id), `Back for review: ${summary}`].join("\n")
+const STALE_BODY = "it changed since you handed back, so your queued description would overwrite newer text"
 const HANDBACK_WORDS: Readonly<Record<HandbackWrite, { what: string; next: (n: number) => string }>> = {
   summary: { what: "post your summary", next: (n) => `Post it yourself with \`actions.fixers.comment({ pr: ${n}, body })\`, the body starting "Back for review: ".` },
   body: { what: "set the PR description", next: (n) => `Set it yourself with \`actions.fixers.edit({ pr: ${n}, body })\`, the body the whole new description.` },
@@ -783,7 +787,7 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
     await io.file.write(handbackPath(io.settings.statePath), handbackText(next))
     handbacks = next
   })
-  const owe = (id: string, write: HandbackWrite, owing: Owing | null) => changeHandbacks((next) => {
+  const owe = (id: string, write: HandbackWrite, owing: Owing | OwedBody | null) => changeHandbacks((next) => {
     const owed = next.get(id)
     if (owed === undefined) return
     const after = { ...owed, [write]: owing }
@@ -791,26 +795,39 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
     else next.set(id, after)
   })
   const postOnce = (n: number, marker: string, body: string) => postNoteOnce(io.github, n, marker, body)
-  const setBody = async (n: number, body: string) => {
+  const setBody = async (n: number, owing: OwedBody): Promise<"set" | "stale"> => {
     const edit = io.github.body
     if (edit === undefined) throw new Error("Setting a PR's description is unavailable in this station's GitHub connection.")
-    if ((await edit.read(n)) !== body) await edit.set(n, body)
+    const current = await edit.read(n)
+    if (current === owing.text) return "set"
+    if (owing.base === null || current !== owing.base) return "stale"
+    await edit.set(n, owing.text)
+    return "set"
   }
-  const writeHandback = (write: HandbackWrite, n: number, id: string, text: string) => (write === "summary" ? postOnce(n, noteMarker("handback", id), backComment(id, text)) : setBody(n, text))
+  const writeHandback = async (write: HandbackWrite, owed: OwedHandback, id: string): Promise<"set" | "stale"> => {
+    if (write === "body") return owed.body === null ? "set" : setBody(owed.pr, owed.body)
+    if (owed.summary !== null) await postOnce(owed.pr, noteMarker("handback", id), backComment(id, owed.summary.text))
+    return "set"
+  }
+  const refuseHandback = async (owed: OwedHandback, id: string, write: HandbackWrite, reason: string) => {
+    const { what, next } = HANDBACK_WORDS[write]
+    const words = `${side.title} could not ${what} on #${owed.pr}: ${reason}.`
+    await core.write(owed.pr, { ...core.memoryOf(owed.pr), actionError: words })
+    const fixer = core.memoryOf(owed.pr).sessions.fix
+    if (fixer?.id === owed.sessionId) await quietly(io.workers.send(fixer, `${words} ${next(owed.pr)}`, ["brief"], `handback-${id}-${write}`))
+  }
   const settleHandbacks = async () => {
     for (const id of [...handbacks.keys()]) for (const write of HANDBACK_WRITES) {
       const owed = handbacks.get(id)
       const owing = owed?.[write] ?? null
       if (owed === undefined || owing === null) continue
-      try { await writeHandback(write, owed.pr, id, owing.text) }
+      try {
+        if ((await writeHandback(write, owed, id)) === "stale") await refuseHandback(owed, id, write, STALE_BODY)
+      }
       catch (error) {
         const failures = owing.failures + 1
         if (failures < WRITE_TRIES) { await owe(id, write, { ...owing, failures }); continue }
-        const { what, next } = HANDBACK_WORDS[write]
-        const words = `${side.title} could not ${what} on #${owed.pr}: ${messageOf(error)}.`
-        await core.write(owed.pr, { ...core.memoryOf(owed.pr), actionError: words })
-        const fixer = core.memoryOf(owed.pr).sessions.fix
-        if (fixer?.id === owed.sessionId) await quietly(io.workers.send(fixer, `${words} ${next(owed.pr)}`, ["brief"], `handback-${id}-${write}`))
+        await refuseHandback(owed, id, write, messageOf(error))
       }
       await owe(id, write, null)
     }
@@ -2046,8 +2063,10 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
 
   const adopt = async (n: number, session: Session, handback: Handback | null) => {
     if (handback !== null && (handback.summary !== null || handback.body !== null) && !handbacks.has(handback.id)) {
-      const owing = (text: string | null): Owing | null => (text === null ? null : { text, failures: 0 })
-      await changeHandbacks((next) => { next.set(handback.id, { pr: n, sessionId: session.id, summary: owing(handback.summary), body: owing(handback.body) }) })
+      const base = handback.body === null || io.github.body === undefined ? null : await io.github.body.read(n).catch(() => null)
+      const body = handback.body === null ? null : { text: handback.body, failures: 0, base }
+      const summary = handback.summary === null ? null : { text: handback.summary, failures: 0 }
+      await changeHandbacks((next) => { next.set(handback.id, { pr: n, sessionId: session.id, summary, body }) })
     }
     const departure = departures.get(n)
     if (departure?.left === true && departure.by !== "station") await core.actions.reopen(n, policyRouteOf(n, "self-review"))
