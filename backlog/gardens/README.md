@@ -57,3 +57,5 @@ Station is retired as a word. It was doing three jobs:
   repo root (`python3 -m http.server`), since it loads the app's fonts and the
   sprite atlases by relative path.
 - `evidence/`: screenshots of the real app from the visual harness.
+
+![The four garden screens](design/gardens.png)
