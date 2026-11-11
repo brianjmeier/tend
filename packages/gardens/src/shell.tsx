@@ -68,7 +68,7 @@ export function GardenShell({
               onClose={tab.kind === "home" ? undefined : () => close(tab)}
             />
           ))}
-          <IconButton name="plus" label="New garden" size={13} box={26} className="mb-[3px]" onClick={() => onAct({ kind: "new-garden", garden: HOME_GARDEN })} />
+          <IconButton name="plus" label="New Tendy" size={13} box={26} className="mb-[3px]" onClick={() => onAct({ kind: "new-tendy", garden: HOME_GARDEN })} />
         </div>
         <button
           type="button"

@@ -153,6 +153,19 @@ Neither side had an answer for these:
 The daemon is built to this shape: the session record is the Tendy, its
 `parentId` is the tree and its `board` is its garden's board.
 
+## Rulings on the look, 2026-11-11
+
+- Keep the crispness of the TypeScript app: one paper, hairlines, dense rows,
+  small type. Not the cards, filled heads and tall headers of the Rust design.
+- Build boards and the shell from a real component set on Base UI, which is
+  already installed, owned in the kit. The same set is what agents pick from.
+- On a board an agent may pick named components or write its own HTML. Which
+  it chooses is prompt work, mapped later.
+- The Rust app does not keep going, so the tokens are free to change.
+- No purple. The accent is ink and the tinted surfaces are neutral grey. The
+  state colours stay.
+- It must be plain what is board and what is not.
+
 ## Goals, and how each is checked
 
 No slice plan. Each goal names the proof that it is met.

@@ -169,7 +169,7 @@ describe("the boards drawn from a snapshot", () => {
       template: STARTER_BOARDS.garden,
       proposals: [
         { id: "p-1", edit: { kind: "move", region: "asks", area: { column: 1, row: 5, columns: 4, rows: 1 } }, by: { kind: "tendy", sessionId: "tidal-wren" }, at: minutesAgo(2) },
-        { id: "p-2", edit: { kind: "remove", region: "gardens" }, by: { kind: "person" }, at: minutesAgo(1) },
+        { id: "p-2", edit: { kind: "remove", region: "conversation" }, by: { kind: "person" }, at: minutesAgo(1) },
         {
           id: "p-3",
           edit: { kind: "add", region: { id: "note", title: "Note", area: { column: 5, row: 5, columns: 4, rows: 1 }, component: "drawn", source: { name: "garden.drawing", params: { drawing: "note" } } } },
@@ -184,13 +184,12 @@ describe("the boards drawn from a snapshot", () => {
       ["tendy", 1],
       ["asks", 5],
       ["tendies", 2],
-      ["gardens", 3],
-      ["conversation", 4],
+      ["conversation", 3],
       ["note", 5],
     ])
     expect(billing.proposals).toEqual([
       { id: "p-1", region: "asks", change: "move", by: "tidal-wren" },
-      { id: "p-2", region: "gardens", change: "remove", by: "you" },
+      { id: "p-2", region: "conversation", change: "remove", by: "you" },
       { id: "p-3", region: "note", change: "add", by: "Workers" },
     ])
     expect(viewOf(billing, "garden.tendy", "tendy").layout).toEqual({ kind: "changes", count: 3 })

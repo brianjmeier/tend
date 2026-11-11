@@ -123,10 +123,10 @@ describe("the garden app on a live snapshot", () => {
     const view = render(<GardenApp client={client} opening={HOME_OPENING} />)
 
     expect(document.querySelector('[role="tab"][aria-selected="true"]')!.textContent).toBe("Home")
-    expect(within(region("gardens")!).getByRole("button", { name: /^Billing rewrite/ })).toBeDefined()
+    expect(within(region("tendies")!).getByRole("button", { name: /^Billing rewrite/ })).toBeDefined()
     expect(region("asks")!.textContent).toContain("Ship it on Friday?")
     expect(document.querySelector("[data-station-id], nav, aside")).toBeNull()
-    fireEvent.click(within(region("gardens")!).getByRole("button", { name: /^Billing rewrite/ }))
+    fireEvent.click(within(region("tendies")!).getByRole("button", { name: /^Billing rewrite/ }))
     expect(document.querySelector('[role="tab"][aria-selected="true"]')!.textContent).toBe("Billing rewrite")
     expect(document.querySelector('[data-conversation="billing"]')).not.toBeNull()
     view.unmount()

@@ -133,7 +133,6 @@ export type Act =
   | { readonly kind: "answer"; readonly ask: string; readonly option: string }
   | { readonly kind: "answer-tendy"; readonly tendy: string }
   | { readonly kind: "more"; readonly tendy: string }
-  | { readonly kind: "new-garden"; readonly garden: string }
   | { readonly kind: "new-tendy"; readonly garden: string }
   | { readonly kind: "jump" }
   | { readonly kind: "message"; readonly to: string; readonly text: string }

@@ -230,7 +230,7 @@ describe("a garden's board", () => {
   test("dropping takes one proposal away: the person drops any, a Tendy or a role only its own", async () => {
     const { world, id } = await plantedWorld()
     const mine = await world.gardens.boards.propose({ garden: id, edit: add(widget) }, agent("lead"))
-    const theirs = await world.gardens.boards.propose({ garden: id, edit: { kind: "remove", region: "gardens" } }, WORKERS)
+    const theirs = await world.gardens.boards.propose({ garden: id, edit: { kind: "remove", region: "conversation" } }, WORKERS)
     await expect(world.gardens.boards.drop({ garden: id, proposal: theirs.id }, agent("lead"))).rejects.toThrow("A proposal is dropped by the person or whoever made it.")
     await expect(world.gardens.boards.drop({ garden: id, proposal: mine.id }, WORKERS)).rejects.toThrow("A proposal is dropped by the person or whoever made it.")
     await world.gardens.boards.drop({ garden: id, proposal: mine.id }, agent("lead"))
@@ -243,7 +243,7 @@ describe("a garden's board", () => {
   test("discarding drops every proposal and leaves the template as it was", async () => {
     const { world, id } = await plantedWorld()
     await world.gardens.boards.propose({ garden: id, edit: add(widget) }, PERSON)
-    await world.gardens.boards.propose({ garden: id, edit: { kind: "remove", region: "gardens" } }, agent("lead"))
+    await world.gardens.boards.propose({ garden: id, edit: { kind: "remove", region: "conversation" } }, agent("lead"))
     await world.gardens.boards.discard({ garden: id }, PERSON)
     expect(world.gardens.boards.read({ garden: id })).toEqual({ template: STARTER_BOARDS.garden!, proposals: [] })
   })
@@ -252,11 +252,11 @@ describe("a garden's board", () => {
     const { world, id } = await plantedWorld()
     await world.gardens.boards.propose({ garden: id, edit: add(widget) }, PERSON)
     await world.gardens.boards.propose({ garden: id, edit: { kind: "move", region: "widget", area: { column: 7, row: 5, columns: 6, rows: 1 } } }, agent("lead"))
-    await world.gardens.boards.propose({ garden: id, edit: { kind: "remove", region: "gardens" } }, PERSON)
+    await world.gardens.boards.propose({ garden: id, edit: { kind: "remove", region: "conversation" } }, PERSON)
     await world.gardens.boards.lock({ garden: id }, PERSON)
     const board = world.gardens.boards.read({ garden: id })
     expect(board.proposals).toEqual([])
-    expect(board.template.regions.map((region) => [region.id, region.area.column])).toEqual([["tendy", 1], ["asks", 1], ["tendies", 5], ["conversation", 1], ["widget", 7]])
+    expect(board.template.regions.map((region) => [region.id, region.area.column])).toEqual([["tendy", 1], ["asks", 1], ["tendies", 5], ["widget", 7]])
   })
 
   test("only the person locks or discards: locking is a press", async () => {
@@ -271,12 +271,12 @@ describe("a garden's board", () => {
   test("a proposal that would not apply is refused, naming the regions: one that is gone, one it would overlap", async () => {
     const { world, id } = await plantedWorld()
     await expect(world.gardens.boards.propose({ garden: id, edit: { kind: "remove", region: "sidebar" } }, PERSON))
-      .rejects.toThrow('The proposal does not apply: There is no region "sidebar". The regions are: tendy, asks, tendies, gardens, conversation.')
+      .rejects.toThrow('The proposal does not apply: There is no region "sidebar". The regions are: tendy, asks, tendies, conversation.')
     await expect(world.gardens.boards.propose({ garden: id, edit: add({ ...widget, area: { column: 1, row: 1, columns: 2, rows: 1 } }) }, PERSON))
       .rejects.toThrow('The proposal does not apply: Regions "tendy" and "widget" overlap.')
-    await world.gardens.boards.propose({ garden: id, edit: { kind: "remove", region: "gardens" } }, PERSON)
-    await expect(world.gardens.boards.propose({ garden: id, edit: { kind: "remove", region: "gardens" } }, PERSON))
-      .rejects.toThrow('The proposal does not apply: There is no region "gardens".')
+    await world.gardens.boards.propose({ garden: id, edit: { kind: "remove", region: "conversation" } }, PERSON)
+    await expect(world.gardens.boards.propose({ garden: id, edit: { kind: "remove", region: "conversation" } }, PERSON))
+      .rejects.toThrow('The proposal does not apply: There is no region "conversation".')
     expect(world.gardens.boards.read({ garden: id }).proposals).toHaveLength(1)
   })
 
@@ -286,7 +286,7 @@ describe("a garden's board", () => {
     const moved = await world.gardens.boards.propose({ garden: id, edit: { kind: "move", region: "widget", area: { column: 7, row: 5, columns: 6, rows: 1 } } }, PERSON)
     await world.gardens.boards.drop({ garden: id, proposal: added.id }, PERSON)
     await expect(world.gardens.boards.lock({ garden: id }, PERSON))
-      .rejects.toThrow(`The proposal "${moved.id}" no longer applies: There is no region "widget". The regions are: tendy, asks, tendies, gardens, conversation. Drop it, then lock.`)
+      .rejects.toThrow(`The proposal "${moved.id}" no longer applies: There is no region "widget". The regions are: tendy, asks, tendies, conversation. Drop it, then lock.`)
     expect(world.gardens.boards.read({ garden: id })).toEqual({ template: STARTER_BOARDS.garden!, proposals: [expect.objectContaining({ id: moved.id })] } as never)
   })
 

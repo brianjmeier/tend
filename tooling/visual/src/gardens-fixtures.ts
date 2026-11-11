@@ -46,7 +46,7 @@ const moved = (template: Template, moves: readonly (readonly [string, GridArea])
 export const HOME_WITH_SIDEBAR: Template = taken(
   addRegion(
     moved(STARTER_BOARDS.home, [
-      ["gardens", { column: 8, row: 2, columns: 5, rows: 1 }],
+      ["tendies", { column: 8, row: 2, columns: 5, rows: 1 }],
       ["asks", { column: 4, row: 2, columns: 4, rows: 1 }],
       ["tendy", { column: 4, row: 1, columns: 9, rows: 1 }],
       ["running", { column: 4, row: 3, columns: 9, rows: 1 }],

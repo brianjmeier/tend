@@ -133,12 +133,7 @@ function Gardens({ title, view }: { readonly title: string | null; readonly view
           onOpen={() => act({ kind: "open", tab: { kind: "garden", id: garden.id, name: garden.name } })}
         />
       ))}
-      <div className="flex items-center gap-2 pt-2">
-        <Press kind="ghost" size="sm" icon="plus" onClick={() => act({ kind: "new-garden", garden: view.garden })}>
-          New garden
-        </Press>
-        {view.suggestion === null ? null : <span className="text-meta text-muted">{view.suggestion}</span>}
-      </div>
+      {view.suggestion === null ? null : <span className="pt-2 text-meta text-muted">{view.suggestion}</span>}
     </>
   )
 }
