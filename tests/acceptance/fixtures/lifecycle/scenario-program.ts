@@ -7,6 +7,7 @@ export type Lane = {
 }
 export type Scenario = { tag: string } & (
   | { kind: "idle" | "once" | "reporter" | "mailer" | "refuse" }
+  | { kind: "asker"; question: string; options: readonly string[] }
   | { kind: "inspector"; inspect?: { root?: string; sessionId?: string } }
   | { kind: "coordinator"; lanes: Lane[]; brief?: boolean; synthesize?: boolean; rest?: boolean }
 )

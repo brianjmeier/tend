@@ -185,6 +185,7 @@ const ROW_STATE: Readonly<Record<TendyState, LifeState>> = { needs: "needs", wor
 
 function TendyRow({ row, depth }: { readonly row: TendyRowView; readonly depth: number }) {
   const act = useAct()
+  const open = () => act({ kind: "open", tab: { kind: "tendy", id: row.id, name: row.name } })
   return (
     <>
       <Row
@@ -206,12 +207,12 @@ function TendyRow({ row, depth }: { readonly row: TendyRowView; readonly depth: 
         }
         lead={
           row.state === "needs" ? (
-            <Press size="sm" icon="send" onClick={() => act({ kind: "answer-tendy", tendy: row.id })}>
+            <Press size="sm" icon="send" onClick={open}>
               Answer
             </Press>
           ) : undefined
         }
-        onOpen={() => act({ kind: "open", tab: { kind: "tendy", id: row.id, name: row.name } })}
+        onOpen={open}
         onMore={() => act({ kind: "more", tendy: row.id })}
       />
       {row.started.map((child) => (

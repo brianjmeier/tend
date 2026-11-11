@@ -62,6 +62,17 @@ const snapshotWith = (board: GardenBoard, revision: number): TendBoardSnapshot =
   ],
 })
 
+const answered = (snapshot: TendBoardSnapshot): TendBoardSnapshot => ({
+  ...snapshot,
+  stations: snapshot.stations.map((station) => ({
+    ...station,
+    sessions: station.sessions.map(({ conversation, ...session }) => ({
+      ...session,
+      conversation: { program: conversation!.program, status: "running" as const, revision: 2, epoch: 1, pendingRequests: 0, asks: { waiting: 0, open: 0 } },
+    })),
+  })),
+})
+
 const ready = (snapshot: TendBoardSnapshot): TendClientState => ({ status: "ready", settings: { appearance: "light", stationsDirectory: "/tmp" }, snapshot })
 
 const BILLING_TAB: OpenTab = { kind: "tendy", id: "billing", name: "Billing rewrite" }
@@ -174,6 +185,32 @@ describe("the garden app on a live snapshot", () => {
     })
 
     expect(calls).toEqual([["drop", "billing", "proposal-1"]])
+  })
+
+  test("an answered ask stays until the snapshot drops it, then leaves Needs you and the Tendy leaves the Needs you plate", async () => {
+    const { client, responses } = opened(LOCKED, () => {})
+    fireEvent.click(document.querySelector('[role="tab"]')!)
+
+    await act(async () => {
+      fireEvent.click(within(region("asks")!).getByRole("button", { name: "A · Yes" }))
+    })
+    expect(responses).toEqual([["billing", "request-3", { kind: "choice", value: "yes" }]])
+    expect(region("asks")!.textContent).toContain("Ship it on Friday?")
+
+    await act(async () => {
+      client.publish(ready(answered(snapshotWith(LOCKED, 2))))
+    })
+    expect(region("asks")!.textContent).not.toContain("Ship it on Friday?")
+    expect(within(region("tendies")!).queryByRole("button", { name: /^Needs you/ })).toBeNull()
+  })
+
+  test("Answer on an asking Tendy's row opens its garden, where its conversation holds the question", () => {
+    const client = createFakeTendClient(ready(snapshotWith(LOCKED, 1)))
+    render(<GardenApp client={client} opening={HOME_OPENING} />)
+
+    fireEvent.click(within(region("tendies")!).getByRole("button", { name: "Answer" }))
+    expect(document.querySelector('[role="tab"][aria-selected="true"]')!.textContent).toBe("Billing rewrite")
+    expect(document.querySelector('[data-conversation="billing"]')).not.toBeNull()
   })
 
   test("an option pressed on an ask answers the Tendy's request with the option's exact value, and Home's chat talks to Home's Tendy", async () => {

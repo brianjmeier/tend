@@ -99,7 +99,7 @@ describe("a garden's board", () => {
     expect(region("running").textContent).toBe("Always runningNothing from garden.running yet.")
   })
 
-  test("Tendies sort into Needs you and Working, a Tendy another started sits under it, and Answer is its own press", () => {
+  test("Tendies sort into Needs you and Working, a Tendy another started sits under it, and Answer opens the asking Tendy's garden where its question stands", () => {
     const { acts } = drawn(boardOf(BILLING_TEMPLATE, BILLING_SOURCES, "Billing rewrite"))
     const tendies = region("tendies")
 
@@ -109,7 +109,7 @@ describe("a garden's board", () => {
     expect(within(tendies).getByText("planner")).toBeDefined()
 
     fireEvent.click(within(tendies).getByRole("button", { name: "Answer" }))
-    expect(acts).toEqual([{ kind: "answer-tendy", tendy: "tidal-wren" }])
+    expect(acts).toEqual([{ kind: "open", tab: { kind: "tendy", id: "tidal-wren", name: "tidal-wren" } }])
   })
 
   test("a Tendy files whole under its most urgent member: an idle Tendy whose child works stands under Working, its child nested under it, and each dot keeps its own state", () => {

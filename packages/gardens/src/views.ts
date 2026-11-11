@@ -131,7 +131,6 @@ export type Tab =
 export type Act =
   | { readonly kind: "open"; readonly tab: Tab }
   | { readonly kind: "answer"; readonly ask: string; readonly option: string }
-  | { readonly kind: "answer-tendy"; readonly tendy: string }
   | { readonly kind: "more"; readonly tendy: string }
   | { readonly kind: "new-tendy"; readonly garden: string }
   | { readonly kind: "jump" }

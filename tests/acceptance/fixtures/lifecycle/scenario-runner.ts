@@ -116,6 +116,10 @@ const run = async (resumed: boolean) => {
       if (answer.kind === "message") { log("woken", { elapsedMs: Date.now() - started, parks, answer }); break }
     }
     log("tail", { messages: (await inbox(synced.after)).messages.map((message) => message.body) })
+  } else if (scenario.kind === "asker") {
+    emit({ type: "extension_ui_request", id: `ask-${scenario.tag}`, method: "select", title: scenario.question, options: scenario.options })
+    log("asked", { question: scenario.question })
+    await idle()
   } else if (scenario.kind === "idle") await idle()
   log("rest")
 }
@@ -153,6 +157,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
     case "get_available_thinking_levels": respond({ levels: ["low", "medium", "high"] }); break
     case "get_commands": respond({ commands: [] }); break
     case "get_session_stats": respond({}); break
+    case "extension_ui_response": log("answered", { id: command.id, value: command.value }); break
     default: respond(undefined, `Unsupported scenario command: ${String(command.type)}`)
   }
 })

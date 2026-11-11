@@ -113,18 +113,20 @@ async function requests(manifest: Manifest, chromiumPath: string) {
 
 type Seeded = { billing: string; wren: string; pairing: string }
 
+const PAIRING_QUESTION = "Fall back to a six-digit code, or show an error?"
+
 async function seedGardens(world: any, acceptance: any): Promise<Seeded> {
   await acceptance.installStation(world, "workers")
-  const worker = async (goal: string, tag: string): Promise<string> => {
-    const { sessionId } = await acceptance.delegateWorker(world, { role: "frontline", goal, scenario: { kind: "idle", tag } })
+  const worker = async (goal: string, scenario: object): Promise<string> => {
+    const { sessionId } = await acceptance.delegateWorker(world, { role: "frontline", goal, scenario })
     await acceptance.expectOk(world, "sessions.rename", { id: sessionId, displayName: goal, expectedIdentityRevision: acceptance.sessionById(world, sessionId).identityRevision })
     return sessionId
   }
-  const billing = await worker("Billing rewrite", "billing")
-  const wren = await worker("Retry webhook deliveries", "wren")
-  const heron = await worker("Tax rounding follow-up", "heron")
-  const moth = await worker("List the rounding cases", "moth")
-  const pairing = await worker("Phone pairing", "pairing")
+  const billing = await worker("Billing rewrite", { kind: "idle", tag: "billing" })
+  const wren = await worker("Retry webhook deliveries", { kind: "idle", tag: "wren" })
+  const heron = await worker("Tax rounding follow-up", { kind: "idle", tag: "heron" })
+  const moth = await worker("List the rounding cases", { kind: "idle", tag: "moth" })
+  const pairing = await worker("Phone pairing", { kind: "asker", tag: "pairing", question: PAIRING_QUESTION, options: ["Six-digit code", "Show an error"] })
   for (const [id, parent] of [[wren, billing], [heron, billing], [moth, heron]]) await acceptance.expectOk(world, "sessions.adopt", { id, parent })
   const running = { id: "running", title: "Always running", area: { column: 1, row: 5, columns: 12, rows: 1 }, component: "always-running", source: { name: "garden.running", params: {} } }
   await acceptance.expectOk(world, "gardens.board.propose", { garden: billing, edit: { kind: "add", region: running } })
@@ -147,7 +149,13 @@ async function gardens(manifest: Manifest, chromiumPath: string, seeded: Seeded)
     await page.goto(manifest.url)
     await page.locator(`[data-garden="${seeded.billing}"]`).waitFor()
     assert.equal(await page.locator("[data-station-id]").count(), 0, "Nothing from the station shell")
+    const ask = page.locator(`[data-ask="${seeded.pairing}"]`)
+    await ask.getByText(PAIRING_QUESTION, { exact: true }).waitFor()
     await capture("01-home")
+    const responded = page.waitForResponse(response => response.url().endsWith("/v1/rpc/sessions.respond") && response.request().method() === "POST")
+    await ask.getByRole("button", { name: "A · Six-digit code", exact: true }).click()
+    assert.equal((await responded).status(), 200)
+    await ask.waitFor({ state: "detached" })
     await page.locator(`[data-garden="${seeded.billing}"]`).click()
     await page.locator(`[data-tendy="${seeded.wren}"]`).waitFor()
     await page.getByText("1 change", { exact: true }).waitFor()
