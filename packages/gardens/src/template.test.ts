@@ -86,7 +86,7 @@ describe("editing a template", () => {
   })
 
   test("adding a region the catalogue does not know is refused", () => {
-    const outcome = addRegion(HOME_TEMPLATE, { ...sidebar, component: "sidebar" })
+    const outcome = addRegion(HOME_TEMPLATE, { ...sidebar, component: "sidebar" } as unknown as Region)
     expect(outcome.kind).toBe("refused")
   })
 

@@ -30,6 +30,9 @@
       "tend/kit": [
         "./packages/kit/src/index.ts"
       ],
+      "tend/gardens": [
+        "./packages/gardens/src/index.ts"
+      ],
       "tend/testing": [
         "./packages/tend/src/testing.ts"
       ]
@@ -49,6 +52,8 @@
     "src",
     "test-support",
     "../kit/src",
+    "../gardens/src",
+    "../gardens/test-support",
     "../../apps/desktop/src",
     "../../apps/mobile/web/src",
     "../../tooling/visual/src",

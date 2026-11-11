@@ -38,6 +38,7 @@ export default defineConfig({
   resolve: {
     alias: {
       "tend/kit": new URL("../../../packages/kit/src/index.ts", import.meta.url).pathname,
+      "tend/gardens": new URL("../../../packages/gardens/src/index.ts", import.meta.url).pathname,
       "@ui": new URL("../../../examples/ui", import.meta.url).pathname,
     },
   },

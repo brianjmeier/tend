@@ -5,6 +5,7 @@
 
 @source "./";
 @source "../../renderer/src";
+@source "../../gardens/src";
 @source "../../../apps/desktop/src";
 @source "../../../apps/mobile/web/src";
 @source "../../../tooling/visual/src";
