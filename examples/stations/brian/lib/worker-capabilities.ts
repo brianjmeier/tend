@@ -35,7 +35,7 @@ export type WorkerActionStationIds = { backlog: string; fixers: string; reviewer
 
 const TASK_ACTIONS: Record<keyof WorkerActionStationIds, readonly string[]> = {
 	backlog: ["update", "read", "search", "comment", "create", "split", "report", "explain"],
-	fixers: ["fix", "report", "progress", "babysit", "to-workers", "explain"],
+	fixers: ["fix", "report", "progress", "babysit", "to-workers", "explain", "startPreview", "previewAsk", "finishPreview"],
 	reviewers: ["report", "progress", "explain"],
 	retrospective: ["report"],
 	upkeep: ["merge", "ask", "askReporter", "writeSpec", "notTend", "hold", "landed"],
