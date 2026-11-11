@@ -85,10 +85,7 @@ pub fn each(visit: &mut impl Visit) {
     visit.visit::<gardens::BoardLock>();
     visit.visit::<gardens::BoardPropose>();
     visit.visit::<gardens::BoardRead>();
-    visit.visit::<gardens::Plant>();
-    visit.visit::<gardens::Remove>();
-    visit.visit::<gardens::Rename>();
-    visit.visit::<gardens::RolesSet>();
+    visit.visit::<gardens::HomeSet>();
     visit.visit::<gateway::Configure>();
     visit.visit::<gateway::Rekey>();
     visit.visit::<gateway::Relay>();
@@ -120,6 +117,7 @@ pub fn each(visit: &mut impl Visit) {
     visit.visit::<requests::Progress>();
     visit.visit::<requests::Settle>();
     visit.visit::<sessions::Abort>();
+    visit.visit::<sessions::Adopt>();
     visit.visit::<sessions::AgentInfo>();
     visit.visit::<sessions::AnswerAsk>();
     visit.visit::<sessions::Archive>();
@@ -161,7 +159,6 @@ pub fn each(visit: &mut impl Visit) {
     visit.visit::<sessions::Spawn>();
     visit.visit::<sessions::Steer>();
     visit.visit::<sessions::Transcript>();
-    visit.visit::<sessions::Transplant>();
     visit.visit::<sessions::Unpin>();
     visit.visit::<sessions::Withdraw>();
     visit.visit::<sessions::WithdrawAsk>();

@@ -2251,6 +2251,8 @@ pub enum BoardEdit {
 pub enum Proposer {
     #[serde(rename = "person")]
     Person {},
+    #[serde(rename = "role")]
+    Role { role: String },
     #[serde(rename = "tendy")]
     Tendy {
         #[serde(rename = "sessionId")]
@@ -2260,36 +2262,8 @@ pub enum Proposer {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct GardensPlantInput {
-    pub name: String,
-    pub parent: String,
-    pub starter: String,
-    pub roles: Vec<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct GardensPlantAnswer {
-    pub id: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct GardensRemoveInput {
-    pub id: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct GardensRenameInput {
-    pub id: String,
-    pub name: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct GardensRolesSetInput {
-    pub id: String,
-    pub roles: Vec<String>,
+pub struct GardensHomeSetInput {
+    pub tendy: std::collections::BTreeMap<String, serde_json::Value>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -2966,6 +2940,13 @@ pub struct RequestsSettleInput {
 #[serde(deny_unknown_fields)]
 pub struct SessionsAbortInput {
     pub id: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SessionsAdoptInput {
+    pub id: String,
+    pub parent: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -4210,8 +4191,6 @@ pub struct SessionsSpawnInput {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub garden: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unlisted: Option<bool>,
 }
 
@@ -4819,14 +4798,6 @@ pub struct ConversationPageDetailsItem {
 pub enum SessionsTranscriptAnswerKind {
     #[serde(rename = "content")]
     Content,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct SessionsTransplantInput {
-    pub id: String,
-    #[serde(rename = "gardenId")]
-    pub garden_id: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

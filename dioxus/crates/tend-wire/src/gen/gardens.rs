@@ -13,7 +13,7 @@ impl Procedure for BoardDiscard {
     type Output = types::Empty;
 }
 
-/// Drop one proposal from a garden's board. The person drops any; an agent drops only its own.
+/// Drop one proposal from a garden's board. The person drops any; an agent or a station only its own.
 pub struct BoardDrop;
 
 impl crate::sealed::Sealed for BoardDrop {}
@@ -33,7 +33,7 @@ impl Procedure for BoardLock {
     type Output = types::Empty;
 }
 
-/// Propose one change to a garden's board: `{ kind: "add", region }`, `{ kind: "move", region, area }` or `{ kind: "remove", region }`. It must apply after the proposals already waiting; a refusal names the regions and the valid components or sources. An agent proposes for its own garden and the gardens inside it. Answers {id}.
+/// Propose one change to a garden's board: `{ kind: "add", region }`, `{ kind: "move", region, area }` or `{ kind: "remove", region }`. It must apply after the proposals already waiting; a refusal names the regions and the valid components or sources. `garden` is the Tendy's id whose garden it is, or "home". An agent proposes for its own garden and the gardens inside it; a station for the Tendies it holds. Answers {id}.
 pub struct BoardPropose;
 
 impl crate::sealed::Sealed for BoardPropose {}
@@ -43,7 +43,7 @@ impl Procedure for BoardPropose {
     type Output = types::GardensBoardProposeAnswer;
 }
 
-/// Read a garden's board: its locked template and the proposals waiting on it, in the order they apply. `garden` is "home" or a planted garden's id.
+/// Read a garden's board: its locked template and the proposals waiting on it, in the order they apply. `garden` is the Tendy's id whose garden it is, or "home".
 pub struct BoardRead;
 
 impl crate::sealed::Sealed for BoardRead {}
@@ -53,42 +53,12 @@ impl Procedure for BoardRead {
     type Output = types::GardenBoard;
 }
 
-/// Plant a garden inside another: `parent` is "home" or a planted garden's id, `starter` the board it begins from ("garden", "home" or "blank"), `roles` the station ids its Tendies may take. An agent plants only inside its own garden, offering only roles its garden offers. Answers {id}.
-pub struct Plant;
+/// Choose Home's Tendy: `{ kind: "tendy", id }`, or `{ kind: "none" }`. The person's alone.
+pub struct HomeSet;
 
-impl crate::sealed::Sealed for Plant {}
-impl Procedure for Plant {
-    const NAME: &'static str = "gardens.plant";
-    type Input = types::GardensPlantInput;
-    type Output = types::GardensPlantAnswer;
-}
-
-/// Remove an empty garden. Refused for Home and while the garden holds a garden or a session; a session archived in it is kept in Home. An agent removes only gardens inside its own.
-pub struct Remove;
-
-impl crate::sealed::Sealed for Remove {}
-impl Procedure for Remove {
-    const NAME: &'static str = "gardens.remove";
-    type Input = types::GardensRemoveInput;
-    type Output = types::Empty;
-}
-
-/// Rename a planted garden. Home keeps its name. An agent renames its own garden and the gardens inside it.
-pub struct Rename;
-
-impl crate::sealed::Sealed for Rename {}
-impl Procedure for Rename {
-    const NAME: &'static str = "gardens.rename";
-    type Input = types::GardensRenameInput;
-    type Output = types::Empty;
-}
-
-/// Set the roles (station ids) a planted garden's Tendies may take. Home offers every role. Refused while a Tendy in the garden holds a role it would no longer offer. The person's alone.
-pub struct RolesSet;
-
-impl crate::sealed::Sealed for RolesSet {}
-impl Procedure for RolesSet {
-    const NAME: &'static str = "gardens.roles.set";
-    type Input = types::GardensRolesSetInput;
+impl crate::sealed::Sealed for HomeSet {}
+impl Procedure for HomeSet {
+    const NAME: &'static str = "gardens.home.set";
+    type Input = types::GardensHomeSetInput;
     type Output = types::Empty;
 }

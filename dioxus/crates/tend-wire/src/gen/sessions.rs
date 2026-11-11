@@ -13,6 +13,16 @@ impl Procedure for Abort {
     type Output = types::Empty;
 }
 
+/// Give a Tendy a new parent: another Tendy's id, on any machine, or "home". The Tendies it started come with it. Refused for a parent inside its own garden, and for a parent whose role does not offer its role.
+pub struct Adopt;
+
+impl crate::sealed::Sealed for Adopt {}
+impl Procedure for Adopt {
+    const NAME: &'static str = "sessions.adopt";
+    type Input = types::SessionsAdoptInput;
+    type Output = types::Empty;
+}
+
 /// Read a conversation agent's palette: commands, models, thinking levels, stats. Name program to read only that offered program's cached or existing live model catalog without starting a child; an unavailable target is reported explicitly.
 pub struct AgentInfo;
 
@@ -416,16 +426,6 @@ impl Procedure for Transcript {
     const NAME: &'static str = "sessions.transcript";
     type Input = types::SessionsTranscriptInput;
     type Output = types::SessionsTranscriptAnswer;
-}
-
-/// Move a session to another garden. Its station, and so its role, stays. The person's alone.
-pub struct Transplant;
-
-impl crate::sealed::Sealed for Transplant {}
-impl Procedure for Transplant {
-    const NAME: &'static str = "sessions.transplant";
-    type Input = types::SessionsTransplantInput;
-    type Output = types::Empty;
 }
 
 /// Give a pinned conversation back to its station's ladder: it moves to that ladder's best free rung at its next idle. An unpinned conversation is left as it is.
