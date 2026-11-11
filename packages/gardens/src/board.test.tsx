@@ -59,7 +59,7 @@ describe("a garden's board", () => {
     expect(regionIds()).toEqual(["sidebar", "tendy", "gardens", "asks", "running"])
     expect(region("sidebar").style.gridColumn).toBe("1 / span 3")
     expect(region("sidebar").style.gridRow).toBe("1 / span 4")
-    expect(grid().style.gridTemplateRows).toBe("auto auto 1fr")
+    expect(grid().style.gridTemplateRows).toBe("repeat(2, auto) 1fr")
     expect(within(region("sidebar")).getByRole("button", { name: /^Phone pairing/ })).toBeDefined()
     expect(within(region("gardens")).getByRole("button", { name: /^Phone pairing/ })).toBeDefined()
   })

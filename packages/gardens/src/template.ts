@@ -1,4 +1,5 @@
 export const GRID_COLUMNS = 12
+export const GRID_ROWS = 100
 
 export const SHAPES = ["tendy", "gardens", "asks", "tendies", "list", "running", "drawing", "conversation"] as const
 
@@ -61,13 +62,17 @@ const areaReasons = (where: string, area: unknown): string[] => {
   const column = isWhole(area.column, 1, GRID_COLUMNS)
   const columns = isWhole(area.columns, 1, GRID_COLUMNS)
   const room = column ? GRID_COLUMNS - (area.column as number) + 1 : GRID_COLUMNS
+  const row = isWhole(area.row, 1, GRID_ROWS)
+  const rows = isWhole(area.rows, 1, GRID_ROWS)
+  const below = row ? GRID_ROWS - (area.row as number) + 1 : GRID_ROWS
   return kept([
     ...strangers(area, AREA_KEYS, (key) => `${where}: the area has "${key}", which it does not take. It takes: ${AREA_KEYS.join(", ")}.`),
     column ? null : `${where}: column must be a whole number from 1 to ${GRID_COLUMNS}.`,
-    isWhole(area.row, 1, Number.MAX_SAFE_INTEGER) ? null : `${where}: row must be a whole number from 1 up.`,
+    row ? null : `${where}: row must be a whole number from 1 to ${GRID_ROWS}.`,
     columns ? null : `${where}: columns must be a whole number from 1 to ${GRID_COLUMNS}.`,
-    isWhole(area.rows, 1, Number.MAX_SAFE_INTEGER) ? null : `${where}: rows must be a whole number from 1 up.`,
+    rows ? null : `${where}: rows must be a whole number from 1 to ${GRID_ROWS}.`,
     column && columns && (area.columns as number) > room ? `${where}: from column ${area.column} it may take 1 to ${room} columns, not ${area.columns}.` : null,
+    row && rows && (area.rows as number) > below ? `${where}: from row ${area.row} it may take 1 to ${below} rows, not ${area.rows}.` : null,
   ])
 }
 

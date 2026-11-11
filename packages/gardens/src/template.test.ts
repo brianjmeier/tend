@@ -71,8 +71,8 @@ describe("parsing a template", () => {
     const at = (area: object) => refusals(lone({ ...sidebar, area: { column: 1, row: 1, columns: 3, rows: 1, ...area } }))
     expect(at({ column: 13 })).toEqual(['Region "sidebar": column must be a whole number from 1 to 12.'])
     expect(at({ columns: 0 })).toEqual(['Region "sidebar": columns must be a whole number from 1 to 12.'])
-    expect(at({ row: 0 })).toEqual(['Region "sidebar": row must be a whole number from 1 up.'])
-    expect(at({ rows: 1.5 })).toEqual(['Region "sidebar": rows must be a whole number from 1 up.'])
+    expect(at({ row: 0 })).toEqual(['Region "sidebar": row must be a whole number from 1 to 100.'])
+    expect(at({ rows: 1.5 })).toEqual(['Region "sidebar": rows must be a whole number from 1 to 100.'])
     expect(at({ column: 10, columns: 4 })).toEqual(['Region "sidebar": from column 10 it may take 1 to 3 columns, not 4.'])
   })
 
@@ -143,6 +143,8 @@ describe("editing a template", () => {
   test("moving a region onto another, off the grid, or one that is not there, is refused", () => {
     expect(moveRegion(HOME_TEMPLATE, "tendy", { column: 1, row: 2, columns: 4, rows: 1 }, CATALOGUE)).toEqual({ kind: "refused", reasons: ['Regions "tendy" and "asks" overlap.'] })
     expect(moveRegion(HOME_TEMPLATE, "gardens", { column: 5, row: 1, columns: 9, rows: 1 }, CATALOGUE)).toEqual({ kind: "refused", reasons: ['Region "gardens": from column 5 it may take 1 to 8 columns, not 9.'] })
+    expect(moveRegion(HOME_TEMPLATE, "gardens", { column: 5, row: 1_000_000_000, columns: 8, rows: 1 }, CATALOGUE)).toEqual({ kind: "refused", reasons: ['Region "gardens": row must be a whole number from 1 to 100.'] })
+    expect(moveRegion(HOME_TEMPLATE, "gardens", { column: 5, row: 99, columns: 8, rows: 5 }, CATALOGUE)).toEqual({ kind: "refused", reasons: ['Region "gardens": from row 99 it may take 1 to 2 rows, not 5.'] })
     expect(moveRegion(HOME_TEMPLATE, "nowhere", { column: 1, row: 9, columns: 4, rows: 1 }, CATALOGUE)).toEqual({
       kind: "refused",
       reasons: [`There is no region "nowhere". The regions are: ${HOME_TEMPLATE.regions.map((region) => region.id).join(", ")}.`],

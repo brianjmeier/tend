@@ -130,7 +130,7 @@ function Floating({ garden, tendy, act }: { readonly garden: string; readonly te
 
 const LAST_COLUMN = 12
 
-const rowsOf = (lastStart: number): string => Array.from({ length: lastStart }, (_, index) => (index === lastStart - 1 ? "1fr" : "auto")).join(" ")
+const rowsOf = (lastStart: number): string => (lastStart === 1 ? "1fr" : `repeat(${lastStart - 1}, auto) 1fr`)
 
 export function GardenBoard({ board, onAct }: { readonly board: Board; readonly onAct: (act: Act) => void }) {
   const [kept, setKept] = useState<ReadonlySet<string>>(new Set())
