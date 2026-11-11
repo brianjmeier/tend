@@ -2809,3 +2809,14 @@ test("a Workers pass that is not aborted runs every step through to its board an
   expect(f.draws.length).toBeGreaterThan(0)
   expect(lines.filter((line) => line.includes("the Workers pass was in"))).toEqual([])
 })
+
+test("a pass whose reconcile throws still fires a due timer: its owner is mailed and the timer moves to its next due time", async () => {
+  const f = await fixture()
+  const atWorkers = f.kit.props().map((session) => ({ ...session, machine: f.sessionMachine }))
+  await f.invoke("wakeAt", { name: "beat", at: "2026-10-02T12:20:00.000Z", everyMinutes: 30, description: "check the front" }, agentCaller(f.isolated.id), atWorkers)
+  writeFileSync(join(defaultRosterRoot(environment, work().state.namespace("workers")), "cleanup.json"), "{ not json")
+  await f.stationIo.clock.advance(21 * 60_000)
+  await expect(requestPass(f, requestTestKit({ stations: ["workers"] }))).rejects.toThrow()
+  expect(f.mail.filter((sent) => sent.id === f.isolated.id).some((sent) => sent.body.startsWith("[monitor beat]"))).toBe(true)
+  expect(await f.invoke("listMonitors", {}, agentCaller(f.isolated.id), atWorkers)).toMatchObject({ monitors: [{ name: "beat", timer: { dueAt: "2026-10-02T12:50:00.000Z" } }] })
+})

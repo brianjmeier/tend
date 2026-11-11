@@ -735,6 +735,18 @@ test("a timer's fact fires at its time, every N minutes, or both, mails its owne
 	]);
 });
 
+test("a timer more than 10 minutes past its due time reads late since then; 2 minutes past it still reads its next time", async () => {
+	const w = world();
+	const owner = { sessionId: OWNER, slot: "s1" };
+	const stuck = new Date(w.clock.now() + 5 * 60_000).toISOString();
+	const fresh = new Date(w.clock.now() + 18 * 60_000).toISOString();
+	await w.sessionMonitors.wakeAt(owner, { name: "stuck", at: stuck });
+	await w.sessionMonitors.wakeAt(owner, { name: "fresh", at: fresh });
+	await w.clock.advance(20 * 60_000);
+	const facts = (await w.runner().tick(w.tend, running))[OWNER] ?? [];
+	expect(facts.map((fact) => [fact.name, fact.summary])).toEqual([["stuck", `late since ${stuck}`], ["fresh", `next at ${fresh}`]]);
+});
+
 test("a timer saved with neither a time nor a period is refused, so no fact fires on an empty when", async () => {
 	const w = world();
 	await expect(w.sessionMonitors.wakeAt({ sessionId: OWNER, slot: "s1" }, { name: "never" })).rejects.toThrow("Give at, everyMinutes or both");

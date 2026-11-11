@@ -546,6 +546,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-391 — Deferred PR-body handbacks cannot overwrite newer edits](upkeep/issues/391-deferred-pr-body-handbacks-cannot-overwrite-newer-edits.md) | bug | done |
 | [UPK-392 — Worker inspect resolves short ids only to matching Workers](upkeep/issues/392-worker-inspect-resolves-short-ids-only-to-matching-workers.md) | bug | done |
 | [UPK-393 — A station load waiting on the configuration owner says so, never "no daemon", and the connection keeps answering](upkeep/issues/393-a-load-waiting-on-the-owner-is-never-no-daemon.md) | bug | done |
+| [UPK-394 — One undeletable leftover workspace no longer stops the Workers loop, and a stuck timer reads late](upkeep/issues/394-a-stuck-leftover-workspace-no-longer-stops-workers-monitors.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

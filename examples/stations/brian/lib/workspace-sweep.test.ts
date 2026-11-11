@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, readdir, realpath, rm, utimes } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readdir, realpath, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createManagedWorkspaces } from "./managed-workspaces";
@@ -43,6 +43,20 @@ describe("pruneSpares sweeps abandoned temporary folders", () => {
 		await folder(`.spare-${uuid(1)}.tmp`, 120 * MINUTE);
 		await folder(`.${uuid(2)}-remove-${uuid(3)}.tmp`, 180 * MINUTE);
 		await folder(`.spare-retired-${uuid(4)}.tmp`, 61 * MINUTE);
+		await workspaces.pruneSpares!(1);
+		expect(await entries()).toEqual([]);
+	});
+
+	test("an old removal quarantine holding read-only git-annex objects is removed", async () => {
+		const { workspaces, folder, entries } = await world();
+		const quarantine = await folder(`.${uuid(2)}-remove-${uuid(3)}.tmp`, 180 * MINUTE);
+		const objects = join(quarantine, "checkout", ".git", "annex", "objects", "ab");
+		await mkdir(objects, { recursive: true });
+		await writeFile(join(objects, "object"), "annexed");
+		await chmod(objects, 0o500);
+		await chmod(join(quarantine, "checkout", ".git", "annex", "objects"), 0o500);
+		const at = new Date(NOW - 180 * MINUTE);
+		await utimes(quarantine, at, at);
 		await workspaces.pruneSpares!(1);
 		expect(await entries()).toEqual([]);
 	});

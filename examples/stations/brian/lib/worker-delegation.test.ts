@@ -1802,3 +1802,32 @@ test("a cursor whose earlier items were rewritten underneath answers cursor_expi
   items.splice(0, 2, { item: { role: "note", at: "2026-11-05T13:51:00.000Z", parts: [{ kind: "note", text: "Compacted.", note: "compaction" }] } }, { item: { role: "agent", at: "2026-11-05T13:51:01.000Z", parts: [{ kind: "text", text: "resumed" }] } })
   expect(await read({ cursor: first.nextCursor! })).toMatchObject({ status: "cursor_expired", message: "Transcript changed; read again without a cursor." })
 })
+
+test("a spare sweep that cannot remove a leftover folder warns once and never stops reconcile", async () => {
+	const fixture = stationIoFixture();
+	let entries: any[] = []
+	const roster = {
+		entries: async () => entries,
+		mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => {
+			const next = change(entries); entries = next.entries; return next.result
+		},
+		patch: async () => {},
+	}
+	const sessions = new Proxy({ messages: async () => ({ messages: [], nextRevision: 0 }) }, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => ({}) })
+	const tend = { sessions } as unknown as WorkerTend
+	const warnings: string[] = []
+	const stuck = "/root/.9ae98998-remove-fd4b6d3a.tmp"
+	const delegation = createWorkerDelegation({ actionStationIds: SAME_NAMED_STATIONS, fallbacks: NO_FALLBACKS, finishedPrs: "archive", checksRestedWork: false, releaseLeases: async () => {}, runnerFor: () => ({ run: async () => ({ exitCode: 1, stdout: "", stderr: "" }) }), pending: memoryPendingPrograms(), peerRosters: async () => [], monitors: async () => [], warn: (line) => { warnings.push(line) }, createSlot: fixture.io.newId,
+		roster: roster as never,
+		cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
+		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, idleClones: "leave", peerEntries: async () => [],
+		workspacesFor: () => new Proxy({ list: async () => [], pruneSpares: async () => { throw new Error(`EACCES: permission denied, rm '${stuck}'`) } }, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => undefined }) as never,
+		now: () => new Date(fixture.clock.now()).toISOString(),
+		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, fixture.io)),
+	})
+	const ctx = { sessions: [] }
+	await expect(delegation.reconcile(tend, ctx)).resolves.toHaveProperty("summary")
+	await expect(delegation.reconcile(tend, ctx)).resolves.toHaveProperty("summary")
+	expect(warnings).toHaveLength(1)
+	expect(warnings[0]).toContain(stuck)
+})

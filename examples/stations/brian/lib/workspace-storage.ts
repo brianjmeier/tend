@@ -1,4 +1,4 @@
-import { chmod, mkdir, readdir, rename, rm } from "node:fs/promises";
+import { chmod, lstat, mkdir, readdir, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { assertPrivateDirectory, ensurePrivateDirectory } from "./private-state";
 import { assertCheckout, readMetadata, readOwnedMetadata, standingAt, verifyOwnedClone, writeMetadata } from "./workspace-metadata";
@@ -22,6 +22,25 @@ export type WorkspaceStorage = {
 	abandoned(root: string, olderThanMs: number): Promise<string[]>;
 };
 
+const REFUSED = new Set(["EACCES", "EPERM"]);
+const refused = (error: unknown): boolean => REFUSED.has((error as NodeJS.ErrnoException | undefined)?.code ?? "");
+
+const makeOwnerWritable = async (path: string): Promise<void> => {
+	const info = await lstat(path);
+	if (!info.isDirectory()) return;
+	await chmod(path, info.mode | 0o700);
+	for (const name of await readdir(path)) await makeOwnerWritable(join(path, name));
+};
+
+const removeTree = async (path: string): Promise<void> => {
+	try { await rm(path, { recursive: true, force: true }); }
+	catch (error) {
+		if (!refused(error)) throw error;
+		await makeOwnerWritable(path);
+		await rm(path, { recursive: true, force: true });
+	}
+};
+
 const TEMPORARY = /^\.[a-z0-9-]+-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.tmp$/;
 
 export const createWorkspaceStorage = (newId: () => string, now: () => number): WorkspaceStorage => {
@@ -41,7 +60,7 @@ export const createWorkspaceStorage = (newId: () => string, now: () => number): 
 		makePrivate: (path) => chmod(path, 0o700),
 		move: rename,
 		remove: async (path) => {
-			try { await rm(path, { recursive: true, force: true }); }
+			try { await removeTree(path); }
 			finally { held.delete(path); }
 		},
 		temporary: (root, prefix) => {

@@ -183,12 +183,26 @@ export const createWorkerDelegation = ({
 		projectWorkers(entries, ctx.sessions, lifecycle.cleanupFailures());
 	const standingProjection = async (ctx: WorkerStation): Promise<WorkersProjection> => projectionOf(await roster.entries(), ctx);
 
+	const sparesWarned = new Set<string>();
+	const failuresOf = (error: unknown): string[] =>
+		error instanceof AggregateError ? error.errors.flatMap(failuresOf) : [messageOf(error)];
+	const pruneSpares = async (tend: WorkerTend, namespace: string, keep: 0 | 1): Promise<void> => {
+		try { await workspacesFor(tend, namespace).pruneSpares?.(keep); }
+		catch (error) {
+			for (const failure of failuresOf(error)) {
+				if (sparesWarned.has(failure)) continue;
+				sparesWarned.add(failure);
+				warn(`Removing leftover ${namespace} workspaces failed; retrying next pass: ${failure}`);
+			}
+		}
+	};
+
 	const reconcileOnce = async (
 		tend: WorkerTend,
 		ctx: Settling,
 	): Promise<WorkersProjection> => {
-		await workspacesFor(tend, ISOLATED_NAMESPACE).pruneSpares?.(1);
-		await workspacesFor(tend, SHARED_NAMESPACE).pruneSpares?.(0);
+		await pruneSpares(tend, ISOLATED_NAMESPACE, 1);
+		await pruneSpares(tend, SHARED_NAMESPACE, 0);
 		await settleHandovers(new Set(ctx.sessions.map((session) => session.id)));
 		const sessions: Seen = new Map(ctx.sessions.map((session) => [session.id, session]));
 		const away = await supervisorsAway(tend, await roster.entries(), ctx.sessions);

@@ -143,8 +143,10 @@ const REQUIREMENT_WORDS: Readonly<Record<PrRequirement, string>> = {
 
 const requirementsWordOf = (require: readonly PrRequirement[]): string => require.map((requirement) => REQUIREMENT_WORDS[requirement]).join(" and ");
 
-const waitingSummaryOf = (record: Exclude<MonitorRecord, CheckMonitor>): string =>
-	record.kind === "timer" ? `next at ${record.timer.dueAt}` : `waits on ${requirementsWordOf(record.pr.require)}`;
+const LATE_AFTER_MS = 10 * 60_000;
+
+const timerSummaryOf = (record: TimerMonitor, now: number): string =>
+	now - Date.parse(record.timer.dueAt) > LATE_AFTER_MS ? `late since ${record.timer.dueAt}` : `next at ${record.timer.dueAt}`;
 
 export const MONITOR_EVERY_MS = 30_000;
 
@@ -195,13 +197,13 @@ const checkFactOf = (record: CheckMonitor): MonitorFact => ({
 	recent: record.recent ?? [],
 });
 
-const waitingFactOf = (record: Exclude<MonitorRecord, CheckMonitor>, when: string, then: string, next: string | null): MonitorFact => ({
+const waitingFactOf = (record: Exclude<MonitorRecord, CheckMonitor>, summary: string, when: string, then: string, next: string | null): MonitorFact => ({
 	id: record.id,
 	name: record.name,
 	...opt("description", record.description),
 	enabled: true,
 	status: "pending",
-	summary: waitingSummaryOf(record),
+	summary,
 	at: null,
 	runs: 0,
 	ran: null,
@@ -214,10 +216,10 @@ const waitingFactOf = (record: Exclude<MonitorRecord, CheckMonitor>, when: strin
 	recent: [],
 });
 
-export const factOf = (record: MonitorRecord): MonitorFact => {
+export const factOf = (record: MonitorRecord, now: number): MonitorFact => {
 	if (isCheckMonitor(record)) return checkFactOf(record);
-	if (record.kind === "timer") return waitingFactOf(record, timerWhenOf(record), "mail", record.timer.dueAt);
-	return waitingFactOf(record, `${prsWordOf(record.pr.prs)} reach ${requirementsWordOf(record.pr.require)}`, thenWordsOf(record.then), null);
+	if (record.kind === "timer") return waitingFactOf(record, timerSummaryOf(record, now), timerWhenOf(record), "mail", record.timer.dueAt);
+	return waitingFactOf(record, `waits on ${requirementsWordOf(record.pr.require)}`, `${prsWordOf(record.pr.prs)} reach ${requirementsWordOf(record.pr.require)}`, thenWordsOf(record.then), null);
 };
 
 type Outcome = { last: MonitorLast; failures: number; paused: CheckMonitor["paused"]; isTriggered: boolean; mail: string | undefined };
@@ -446,7 +448,7 @@ export const createMonitorRunner = ({
 		return Object.fromEntries(
 			[...groupBy((await store.list()).filter((record) => record.slot !== undefined), (record) => record.slot!)].flatMap(([slot, held]) => {
 				const sessionId = live.get(slot)?.sessionId;
-				return sessionId === undefined ? [] : [[sessionId, held.map(factOf)]];
+				return sessionId === undefined ? [] : [[sessionId, held.map((record) => factOf(record, clock.now()))]];
 			}),
 		);
 	};

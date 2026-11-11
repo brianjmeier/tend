@@ -825,6 +825,14 @@ export const createWorkersStation = (
 			every: `${MONITOR_EVERY_MS / 1_000}s`,
 			run: async (tend, ctx) => {
 				const { step, end } = namedSteps(ctx.signal, (name) => console.error(`[${id}] the Workers pass was in ${name} when its signal was aborted.`));
+				let monitorsPassed = false;
+				const passMonitors = async (): Promise<void> => {
+					monitorsPassed = true;
+					const ticked = await step("ticking monitors", () => quietly(monitorRunner.tick(tend, ctx.signal)));
+					standingMonitors = ticked ?? {};
+					if (ticked !== undefined) await step("keeping monitor boxes", () => monitorBoxes.keep(tend, ticked, ctx.sessions.map((session) => session.id)));
+					await step("passing lead monitors", () => quietly(lead.passMonitors(tend, ctx.sessions)));
+				};
 				try {
 					await step("recovering GitHub requests", () => quietly(recoverGitHubRequests(tend.requests, prsId)));
 					await step("retargeting sessions from PRs", async () => {
@@ -893,10 +901,7 @@ export const createWorkersStation = (
 					await step("refusing unread requests", () => quietly(refuseUnread({ tend, ctx: uncarried }, workersReads(profile), "Workers")));
 					await step("sweeping the shelf", () => quietly(shelf.sweep()));
 					await step("ticking the lead", () => quietly(lead.tick(tend, ctx.sessions)));
-					const ticked = await step("ticking monitors", () => quietly(monitorRunner.tick(tend, ctx.signal)));
-					standingMonitors = ticked ?? {};
-					if (ticked !== undefined) await step("keeping monitor boxes", () => monitorBoxes.keep(tend, ticked, ctx.sessions.map((session) => session.id)));
-					await step("passing lead monitors", () => quietly(lead.passMonitors(tend, ctx.sessions)));
+					await passMonitors();
 					standingSaved = await step("reading saved code", () => savedCodeFactsOf(ctx.sessions.map((session) => session.id), (session) => tend.code.heldList({ session })));
 					const databaseChips = profile.providers.pantry ? await step("reading database chips", () => databases.chips(ctx)) : [];
 					await step("wearing chips", () => wearChips(tend, ctx, projection, { monitors: standingMonitors, saved: standingSaved }, new Map([...databaseChips, ...handoffs])));
@@ -905,6 +910,12 @@ export const createWorkersStation = (
 					await step("passing lead talk-back", () => quietly(lead.passTalkBack(tend, ctx.sessions)));
 				} catch (error) {
 					if (error instanceof PassStopped) return;
+					if (monitorsPassed) throw error;
+					try { await passMonitors(); }
+					catch (late) {
+						if (late instanceof PassStopped) return;
+						throw new AggregateError([error, late], "The Workers pass and its monitors failed.");
+					}
 					throw error;
 				} finally {
 					end();
