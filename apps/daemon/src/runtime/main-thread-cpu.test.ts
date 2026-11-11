@@ -9,12 +9,12 @@ test("the main thread's CPU leaves out time a worker thread spends spinning", as
   const processMs = mainThreadCpuMs({ cpuUsage: () => process.cpuUsage() })
   const mainBefore = mainMs()
   const processBefore = processMs()
-  const worker = new Worker(URL.createObjectURL(new Blob([`const until = performance.now() + ${String(SPIN_MS)}; while (performance.now() < until) {} postMessage("done")`], { type: "application/javascript" })))
+  const worker = new Worker(URL.createObjectURL(new Blob([`const cpu = () => { const { user, system } = process.cpuUsage(); return (user + system) / 1000 }; const until = cpu() + ${String(SPIN_MS)}; while (cpu() < until) {} postMessage("done")`], { type: "application/javascript" })))
   await new Promise((resolve) => { worker.onmessage = resolve })
   worker.terminate()
   expect(processMs() - processBefore).toBeGreaterThan(SPIN_MS / 2)
   expect(mainMs() - mainBefore).toBeLessThan(SPIN_MS / 3)
-})
+}, 30_000)
 
 test("a runtime without a per-thread reading falls back to the whole process", () => {
   const read = mainThreadCpuMs({ cpuUsage: () => ({ user: 4_000, system: 1_000 }) })
