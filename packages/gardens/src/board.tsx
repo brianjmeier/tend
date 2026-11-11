@@ -3,7 +3,7 @@ import { Component, useState, type ReactNode } from "react"
 import { cx } from "../../kit/src/cx"
 import { Icon } from "../../kit/src/icons"
 import { FOCUS_RING, IconButton } from "../../kit/src/primitives"
-import { ActContext, RegionHeading, RENDERS } from "./regions"
+import { Acting, RegionHeading, RENDERS } from "./regions"
 import { Sprite } from "./sprite"
 import { COMPONENTS, sourceKey, type Region } from "./template"
 import type { Act, Board, FloatingTendy, Sources } from "./views"
@@ -115,7 +115,7 @@ export function GardenBoard({ board, onAct }: { readonly board: Board; readonly 
   const regions = [...board.template.regions].sort((a, b) => a.area.row - b.area.row || a.area.column - b.area.column)
   const lastStart = Math.max(1, ...regions.map((region) => region.area.row))
   return (
-    <ActContext.Provider value={onAct}>
+    <Acting.Provider value={onAct}>
       <div className="relative min-h-0 flex-1" data-board={board.template.id}>
         <div className="absolute inset-0 overflow-auto bg-[radial-gradient(var(--color-line-strong)_1px,transparent_1.4px)] bg-[length:22px_22px]">
           <div
@@ -137,6 +137,6 @@ export function GardenBoard({ board, onAct }: { readonly board: Board; readonly 
         </div>
         <Floating key={board.template.id} tendy={board.tendy} act={onAct} />
       </div>
-    </ActContext.Provider>
+    </Acting.Provider>
   )
 }

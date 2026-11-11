@@ -23,9 +23,9 @@ import type {
   Tone,
 } from "./views"
 
-export const ActContext = createContext<(act: Act) => void>(() => {})
+export const Acting = createContext<(act: Act) => void>(() => {})
 
-const useAct = () => useContext(ActContext)
+const useAct = () => useContext(Acting)
 
 const TONE_TEXT: Readonly<Record<Tone, string>> = { plain: "", ok: "text-green", warn: "text-amber" }
 
