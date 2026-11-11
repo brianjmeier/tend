@@ -381,9 +381,16 @@ export type StoredInvocationAnswer =
     }
   | ({ outcome: "error" } & MachineFailureWire)
 
+export type ArchivedBy =
+  | { readonly kind: "person" }
+  | { readonly kind: "itself" }
+  | { readonly kind: "station"; readonly stationId: string }
+
 export type ArchivedSessionRecord = {
   stationId: string
   session: SessionRecord
+  archivedAt?: string
+  archivedBy?: ArchivedBy
 }
 
 export type RequestRecord = {
@@ -1340,6 +1347,17 @@ const decodeRun = (value: unknown, where: string): RunRecord => {
   refuse(`${where}.kind must be "terminal" or "conversation"`)
 }
 
+const decodeArchivedBy = (value: unknown, where: string): ArchivedBy => {
+  if (!isRecord(value)) refuse(`${where} must be an object`)
+  if (value.kind === "station") {
+    expectExactKeys(value, ["kind", "stationId"], where)
+    return { kind: "station", stationId: expectString(value.stationId, `${where}.stationId`) }
+  }
+  expectExactKeys(value, ["kind"], where)
+  if (value.kind === "person" || value.kind === "itself") return { kind: value.kind }
+  return refuse(`${where}.kind must be "person", "itself" or "station"`)
+}
+
 const decodeSession = (value: unknown, where: string): SessionRecord => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
   const record = value
@@ -1797,10 +1815,12 @@ export const decodeStateDocument = (value: unknown): StateDocument => {
   )
   const archived = record.archived.map((entry: unknown, index: number) => {
     if (!isRecord(entry)) refuse(`archived[${index}] must be an object`)
-    expectExactKeys(entry, ["stationId", "session"], `archived[${index}]`)
+    expectKeys(entry, ["stationId", "session"], ["archivedAt", "archivedBy"], `archived[${index}]`)
     return {
       stationId: expectString(entry.stationId, `archived[${index}].stationId`),
       session: decodeSession(entry.session, `archived[${index}].session`),
+      ...(Object.hasOwn(entry, "archivedAt") ? { archivedAt: expectStamp(entry.archivedAt, `archived[${index}].archivedAt`) } : {}),
+      ...(Object.hasOwn(entry, "archivedBy") ? { archivedBy: decodeArchivedBy(entry.archivedBy, `archived[${index}].archivedBy`) } : {}),
     }
   })
   const seenSessionIds = new Set<string>()

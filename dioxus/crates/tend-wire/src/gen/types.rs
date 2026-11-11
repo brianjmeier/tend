@@ -2906,6 +2906,10 @@ pub struct ArchiveIndexEntry {
     pub last_active_at: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub boards: Option<Vec<String>>,
+    #[serde(rename = "archivedAt", default, skip_serializing_if = "Option::is_none")]
+    pub archived_at: Option<String>,
+    #[serde(rename = "archivedBy", default, skip_serializing_if = "Option::is_none")]
+    pub archived_by: Option<ArchivedBy>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -2922,6 +2926,20 @@ pub struct WireSessionRef {
 pub struct WireSessionRefTarget {
     pub station: String,
     pub desk: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind")]
+pub enum ArchivedBy {
+    #[serde(rename = "itself")]
+    Itself {},
+    #[serde(rename = "person")]
+    Person {},
+    #[serde(rename = "station")]
+    Station {
+        #[serde(rename = "stationId")]
+        station_id: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

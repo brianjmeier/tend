@@ -11,7 +11,7 @@ import { mapConcurrent } from "../runtime/map-concurrent"
 import { narrateCondition } from "../stations/condition-narration"
 import { archivedEntryOf, archiveIndexOf, type ArchiveIndexEntry } from "../state/archive-index"
 import { PROMPT_REQUESTS_KEPT, SESSION_DESK_MAX_BYTES, cloneRefs, everySession, holdingStationOf, isConfiguredAgentLaunch, movedAway, programLabelOf } from "../state/state-document"
-import type { ConversationPinnedBy, ConversationRunRecord, PromptRequestRecord, StationRecord } from "../state/state-document"
+import type { ArchivedBy, ConversationPinnedBy, ConversationRunRecord, PromptRequestRecord, StationRecord } from "../state/state-document"
 import { decodeAgentModel, decodeAgentOverride } from "../../../../packages/protocol/src/decode"
 import { declaredSeatOf, NO_AGENT_OVERRIDE, offeredProgramsOf, resolveStationLaunch, stationAgentsOf, type StationAgents } from "../conversations/agent-policy"
 import { ALLOW_EVERYTHING, allowed, type Fence } from "../conversations/agent-fence"
@@ -3627,7 +3627,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
             stations,
             archived: [
               ...document.archived,
-              { stationId: current.stationId, session: removed },
+              { stationId: current.stationId, session: removed, archivedAt: stamp(), archivedBy: archivedByOf(withinStationId, credentialToken) },
             ],
           }
         })
@@ -3644,6 +3644,12 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     } finally {
       releaseHold()
     }
+  }
+
+  const archivedByOf = (withinStationId: string | undefined, credentialToken: string | undefined): ArchivedBy => {
+    if (withinStationId !== undefined) return { kind: "station", stationId: withinStationId }
+    if (credentialToken !== undefined) return { kind: "itself" }
+    return { kind: "person" }
   }
 
   const archiveSession = (

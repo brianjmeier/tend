@@ -1,10 +1,11 @@
 
-import { useState } from "react"
+import { useEffect, useRef, useState, type KeyboardEvent } from "react"
 
-import { Banner, Confirm, cx, EmptyState, FOCUS_RING, Icon, PageHeader, Plate, Press, type PaneNav } from "../../../kit/src/index"
-import type { TendBoardStation } from "../../../protocol/src/client"
+import { ageOf, Banner, Confirm, cx, EmptyState, FOCUS_RING, Icon, MenuButton, PageHeader, Plate, Press, type PaneNav } from "../../../kit/src/index"
+import type { TendArchivedBy, TendBoardStation } from "../../../protocol/src/client"
+import { useNow } from "./clock"
 import { compareMatches, exactIdentity, searchScorer, type SearchMatch } from "./search-match"
-import type { ArchiveRow, ArchiveSurface } from "./use-archive"
+import type { ArchiveRow, ArchiveSessionRow, ArchiveSurface } from "./use-archive"
 
 const matchOf = (score: ReturnType<typeof searchScorer>, row: ArchiveRow): SearchMatch | null =>
   row.kind === "session" ? score(row.title, row.subtitle, [row.callsign, row.id]) : score(row.title, undefined, [row.owner])
@@ -25,6 +26,32 @@ const searched = (rows: readonly ArchiveRow[], query: string): ArchiveRow[] => {
   const named = matched.filter((row) => isNamed(identityOf(row)))
   return named.length > 0 ? named : matched
 }
+
+const archivedAtOf = (row: ArchiveRow): number => {
+  if (row.kind !== "session" || row.archivedAt === undefined) return Number.NEGATIVE_INFINITY
+  const at = Date.parse(row.archivedAt)
+  return Number.isNaN(at) ? Number.NEGATIVE_INFINITY : at
+}
+
+const newestFirst = (rows: readonly ArchiveRow[]): ArchiveRow[] =>
+  [...rows].sort((a, b) => {
+    const left = archivedAtOf(a)
+    const right = archivedAtOf(b)
+    if (left === right) return 0
+    return left > right ? -1 : 1
+  })
+
+const byWhom = (by: TendArchivedBy | undefined, titleOf: (stationId: string) => string): string => {
+  if (by === undefined) return ""
+  if (by.kind === "person") return " by you"
+  if (by.kind === "itself") return " by itself"
+  return ` by ${titleOf(by.stationId)}`
+}
+
+const metaOf = (row: ArchiveSessionRow, now: number, titleOf: (stationId: string) => string): readonly string[] => [
+  ...(row.machine === undefined || row.machine === "local" ? [] : [row.machine]),
+  ...(row.archivedAt === undefined ? [] : [`archived ${ageOf(row.archivedAt, now)} ago${byWhom(row.archivedBy, titleOf)}`]),
+]
 
 export function ArchivePage({
   surface,
@@ -48,6 +75,9 @@ export function ArchivePage({
   readonly onRetry: () => void
 }) {
   const [query, setQuery] = useState("")
+  const [selectedKey, setSelectedKey] = useState<string | null>(null)
+  const list = useRef<HTMLDivElement>(null)
+  const now = useNow()
   const [confirm, setConfirm] = useState<
     | { readonly kind: "delete"; readonly row: ArchiveRow }
     | { readonly kind: "clear"; readonly count: number }
@@ -63,12 +93,37 @@ export function ArchivePage({
   const groups =
     surface.phase !== "ready"
       ? new Map<string, ArchiveRow[]>()
-      : searched(surface.rows, query)
+      : (query.trim().length === 0 ? newestFirst(surface.rows) : searched(surface.rows, query))
           .reduce<Map<string, ArchiveRow[]>>((map, row) => {
             const label = row.kind === "session" ? titleOf(row.stationId) : `Boards · ${row.owner}`
             map.set(label, [...(map.get(label) ?? []), row])
             return map
           }, new Map())
+  const visible = [...groups.values()].flat()
+  const selected = visible.find((row) => row.key === selectedKey) ?? visible[0]
+  useEffect(() => {
+    if (selected === undefined) return
+    list.current?.querySelector(`[data-archive-row="${CSS.escape(selected.key)}"]`)?.scrollIntoView?.({ block: "nearest" })
+  }, [selected?.key])
+  const onKey = (event: KeyboardEvent<HTMLElement>, inSearch: boolean) => {
+    if (selected === undefined || busy) return
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault()
+      const at = visible.indexOf(selected)
+      const next = visible[Math.min(visible.length - 1, Math.max(0, at + (event.key === "ArrowDown" ? 1 : -1)))]
+      if (next !== undefined) setSelectedKey(next.key)
+      return
+    }
+    if (event.key === "Enter") {
+      event.preventDefault()
+      onRestore(selected)
+      return
+    }
+    if (!inSearch && event.key === "Backspace" && event.metaKey) {
+      event.preventDefault()
+      setConfirm({ kind: "delete", row: selected })
+    }
+  }
   const search = (
     <label
       className={cx(
@@ -83,6 +138,7 @@ export function ArchivePage({
         placeholder="Search"
         value={query}
         onInput={(event) => setQuery((event.target as HTMLInputElement).value)}
+        onKeyDown={(event) => onKey(event, true)}
       />
     </label>
   )
@@ -90,9 +146,11 @@ export function ArchivePage({
     <div className="flex min-w-0 items-center gap-2">
       {search}
       {rowCount > 0 ? (
-        <Press kind="danger" size="sm" disabled={busy} onClick={() => setConfirm({ kind: "clear", count: rowCount })}>
-          Clear all
-        </Press>
+        <MenuButton
+          label="More archive actions"
+          disabled={busy}
+          items={[{ label: "Clear all", danger: true, onSelect: () => setConfirm({ kind: "clear", count: rowCount }) }]}
+        />
       ) : null}
     </div>
   )
@@ -129,40 +187,60 @@ export function ArchivePage({
         {surface.phase === "ready" && surface.rows.length === 0 ? (
           <EmptyState icon="archive">Nothing archived</EmptyState>
         ) : null}
-        {[...groups].map(([label, rows]) => (
-          <div key={label}>
-            <Plate label={label} count={rows.length} />
-            {rows.map((row) => (
-              <div
-                key={row.key}
-                data-archive-row={row.key}
-                className={cx(
-                  "group flex items-center gap-3 rounded-press border-b border-line pl-3 pr-2 hover:bg-hover",
-                  "phone:gap-[10px] phone:rounded-none phone:border-0 phone:px-4",
-                  row.kind === "session" && row.subtitle !== undefined ? "min-h-[54px] py-2 phone:min-h-[60px]" : "h-[38px] phone:h-11",
-                  FOCUS_RING,
-                )}
-              >
-                <span className="text-muted phone:text-faint">
-                  <Icon name={row.kind === "session" ? "leaf" : "shapes"} size={phone ? 14 : 13} />
-                </span>
-                <span className="min-w-0 flex-1 truncate text-row-title font-medium text-ink phone:text-[15px] phone:font-normal" title={row.kind === "session" ? row.id : row.boardId}>
-                  {row.title}
-                  {row.kind !== "session" || row.subtitle === undefined ? null : <span data-session-subtitle="" title={row.subtitle} className="block truncate text-meta font-normal text-muted">{row.subtitle}</span>}
-                </span>
-                {row.kind === "session" ? <span data-session-callsign="" className="shrink-0 text-meta text-faint">{row.callsign}</span> : null}
-                <span className="flex items-center gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 phone:opacity-100">
-                  <Press kind="quiet" size="sm" disabled={busy} onClick={() => onRestore(row)}>
-                    {restoring === row.key ? "Restoring…" : "Restore"}
-                  </Press>
-                  <Press kind="danger" size="sm" disabled={busy} onClick={() => setConfirm({ kind: "delete", row })}>
-                    {deleting === row.key ? "Deleting…" : "Delete"}
-                  </Press>
-                </span>
+        {visible.length === 0 ? null : (
+          <div ref={list} role="listbox" aria-label="Archived" tabIndex={0} className="outline-none" onKeyDown={(event) => onKey(event, false)}>
+            {[...groups].map(([label, rows]) => (
+              <div key={label} role="group" aria-label={label}>
+                <Plate label={label} count={rows.length} />
+                {rows.map((row) => {
+                  const isSelected = row.key === selected?.key
+                  return (
+                    <div
+                      key={row.key}
+                      role="option"
+                      aria-selected={isSelected}
+                      data-archive-row={row.key}
+                      onClick={() => setSelectedKey(row.key)}
+                      className={cx(
+                        "group flex items-center gap-3 rounded-press border-b border-line pl-3 pr-2 hover:bg-hover",
+                        "phone:gap-[10px] phone:rounded-none phone:border-0 phone:px-4",
+                        row.kind === "session" ? "min-h-[54px] py-2 phone:min-h-[60px]" : "h-[38px] phone:h-11",
+                        isSelected ? "bg-hover" : "",
+                        FOCUS_RING,
+                      )}
+                    >
+                      <span className="text-muted phone:text-faint">
+                        <Icon name={row.kind === "session" ? "leaf" : "shapes"} size={phone ? 14 : 13} />
+                      </span>
+                      <span className="min-w-0 flex-1 truncate text-row-title font-medium text-ink phone:text-[15px] phone:font-normal" title={row.kind === "session" ? row.id : row.boardId}>
+                        {row.title}
+                        {row.kind !== "session" || row.subtitle === undefined ? null : <span data-session-subtitle="" title={row.subtitle} className="block truncate text-meta font-normal text-muted">{row.subtitle}</span>}
+                        {row.kind !== "session" ? null : (
+                          <span data-archive-meta="" className="block truncate text-meta font-normal text-faint">
+                            <span data-session-callsign="">{row.callsign}</span>
+                            {metaOf(row, now, titleOf).map((part) => ` · ${part}`).join("")}
+                          </span>
+                        )}
+                      </span>
+                      <span
+                        data-archive-actions=""
+                        data-shown={isSelected ? "" : undefined}
+                        className={cx("flex items-center gap-1", isSelected ? "opacity-100" : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 phone:opacity-100")}
+                      >
+                        <Press kind="quiet" size="sm" disabled={busy} onClick={() => onRestore(row)}>
+                          {restoring === row.key ? "Restoring…" : "Restore"}
+                        </Press>
+                        <Press kind="danger" size="sm" disabled={busy} onClick={() => setConfirm({ kind: "delete", row })}>
+                          {deleting === row.key ? "Deleting…" : "Delete"}
+                        </Press>
+                      </span>
+                    </div>
+                  )
+                })}
               </div>
             ))}
           </div>
-        ))}
+        )}
       </div>
       {confirm === null ? null : (
         <Confirm

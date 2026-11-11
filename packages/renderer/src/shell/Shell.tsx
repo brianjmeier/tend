@@ -132,7 +132,7 @@ import {
   type TabCloseFacts,
   type TabCloseVerbId,
 } from "./menus"
-import { builderStationIdOn, DOCS_HREF, paletteSections, type PaletteEntry } from "./palette-index"
+import { builderStationIdOn, DOCS_HREF, paletteSections, type PaletteEntry, type PaletteWorld } from "./palette-index"
 import { PaneTree, type PaneTreeHandlers, type TabFacts } from "./PaneTree"
 import { shortMachine } from "../sessions/names"
 import { childrenIndexOf } from "../sessions/subagents"
@@ -193,6 +193,7 @@ import {
 } from "./tab-id"
 import { sessionOfKey } from "../../../kit/src/session-key"
 import { useArchive } from "./use-archive"
+import { restoreAndOpen } from "./restore-session"
 import { asksKeyOf, openAskCountsOf, useOpenAsks } from "./use-open-asks"
 import { AskNotices } from "./AskNotices"
 import { useSignedOutAccount } from "./signed-out-accounts"
@@ -321,13 +322,15 @@ function ArchiveTab({
   state,
   stations,
   bar,
+  onOpenSession,
 }: {
   readonly client: TendClientPort
   readonly state: TendClientState
   readonly stations: readonly TendBoardStation[]
   readonly bar: { readonly phone?: boolean; readonly nav?: PaneNav; readonly inset?: boolean }
+  readonly onOpenSession: (sessionId: string) => void
 }) {
-  const archive = useArchive(client, state.snapshot)
+  const archive = useArchive(client, state.snapshot, onOpenSession)
   return (
     <ArchivePage
       surface={archive.surface}
@@ -591,6 +594,17 @@ export function Shell({
   useEffect(() => {
     if (paletteOpen) readPaletteHistory()
   }, [paletteOpen, readPaletteHistory])
+  const [paletteArchived, setPaletteArchived] = useState<PaletteWorld["archived"]>([])
+  useEffect(() => {
+    if (!paletteOpen) {
+      setPaletteArchived([])
+      return
+    }
+    let live = true
+    const listing = client.sessions.archiveListing?.().then((answer) => answer.sessions) ?? client.sessions.archived()
+    void listing.then((sessions) => { if (live) setPaletteArchived(sessions) }, () => {})
+    return () => { live = false }
+  }, [paletteOpen, client])
   const openCommandCenter = useCallback((mode: CommandCenterMode) => {
     const opening = ++commandCenterOpening.current
     setPalette({ query: "", mode, opening })
@@ -1254,6 +1268,9 @@ export function Shell({
       case "home-layout":
         goHome()
         return
+      case "restore-session":
+        void restoreAndOpen(client.sessions, entry.run.sessionId, (id) => openSessionNow(id, how, here ?? undefined)).catch(refuse)
+        return
       case "save-home": {
         const standing = treeRef.current
         if (standing !== null) {
@@ -1640,7 +1657,7 @@ export function Shell({
           />
         )
       case "archive":
-        return <ArchiveTab client={client} state={state} stations={stations} bar={barOf(nav)} />
+        return <ArchiveTab client={client} state={state} stations={stations} bar={barOf(nav)} onOpenSession={(id) => openSessionNow(id, "replace", path)} />
       case "questions":
         return (
           <QuestionsTab
@@ -2017,6 +2034,7 @@ export function Shell({
     session: paletteSession === undefined ? null : { id: paletteSession.id, menu: sessionMenuFacts(paletteSession) },
     tab: focusedTile?.active ?? null,
     tabClose: focusedTile === null ? null : tabCloseFacts(focusedTile, focusedTile.active),
+    archived: paletteArchived,
   }
 
   const lost = state.status === "unavailable"

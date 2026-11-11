@@ -62,7 +62,7 @@ const clientWith = (sessionPort: TendSessionVerbsPort) =>
 
 function ArchiveHarness({ sessionPort }: { readonly sessionPort: TendSessionVerbsPort }) {
   const client = useMemo(() => clientWith(sessionPort), [sessionPort])
-  const archive = useArchive(client, client.getState().snapshot)
+  const archive = useArchive(client, client.getState().snapshot, () => {})
   return (
     <ArchivePage
       surface={archive.surface}
@@ -76,7 +76,7 @@ function ArchiveHarness({ sessionPort }: { readonly sessionPort: TendSessionVerb
 }
 
 function HarnessOver({ client }: { readonly client: ReturnType<typeof clientWith> }) {
-  const archive = useArchive(client, client.getState().snapshot)
+  const archive = useArchive(client, client.getState().snapshot, () => {})
   return (
     <ArchivePage
       surface={archive.surface}
@@ -91,7 +91,7 @@ function HarnessOver({ client }: { readonly client: ReturnType<typeof clientWith
 
 describe("the archive surface", () => {
   test("keeps an archived session subtitle in its row model", async () => {
-    const { result } = renderHook(() => useArchive(clientWith(sessions({ archived: async () => [archived("s1", "Literal", "Saved detail")] })), undefined))
+    const { result } = renderHook(() => useArchive(clientWith(sessions({ archived: async () => [archived("s1", "Literal", "Saved detail")] })), undefined, () => {}))
     await waitFor(() => expect(result.current.surface.phase).toBe("ready"))
     expect(result.current.surface.phase === "ready" ? result.current.surface.rows[0] : undefined).toMatchObject({ kind: "session", subtitle: "Saved detail", callsign: "called-s1" })
   })
@@ -128,6 +128,20 @@ describe("the archive surface", () => {
     )
     for (let step = 0; step < 16 && view.queryByText(/unreachable/) === null; step += 1) await advance(15_000)
     expect(view.getByText(/The machine "dev-brian" is unreachable\./)).toBeDefined()
+  })
+
+  test("restoring a session restores it, then opens it", async () => {
+    const steps: string[] = []
+    const client = clientWith(sessions({
+      archiveListing: async () => ({ sessions: [archived("s1", "Loop backoff")], unreachable: [] }),
+      restore: async (id) => { steps.push(`restore ${id}`) },
+    }))
+    const hook = renderHook(() => useArchive(client, client.getState().snapshot, (id) => steps.push(`open ${id}`)))
+    await waitFor(() => expect(hook.result.current.surface.phase).toBe("ready"))
+    const surface = hook.result.current.surface
+    if (surface.phase !== "ready") throw new Error("The archive did not load.")
+    act(() => hook.result.current.restore(surface.rows[0]!))
+    await waitFor(() => expect(steps).toEqual(["restore s1", "open s1"]))
   })
 
   test("deletes one session and reads the archive again", async () => {
@@ -180,8 +194,9 @@ describe("the archive surface", () => {
       />,
     )
 
-    await waitFor(() => expect(view.getByRole("button", { name: "Clear all" })).toBeDefined())
-    fireEvent.click(view.getByRole("button", { name: "Clear all" }))
+    await waitFor(() => expect(view.getByRole("button", { name: "More archive actions" })).toBeDefined())
+    fireEvent.click(view.getByRole("button", { name: "More archive actions" }))
+    fireEvent.click(view.getByRole("menuitem", { name: "Clear all" }))
     const confirm = view.getByRole("alertdialog", { name: "Delete everything in the archive" })
     fireEvent.click(within(confirm).getByRole("button", { name: "Delete 2 forever" }))
 
@@ -219,7 +234,7 @@ describe("the archive surface", () => {
         },
       },
     )
-    const hook = renderHook(() => useArchive(client, client.getState().snapshot))
+    const hook = renderHook(() => useArchive(client, client.getState().snapshot, () => {}))
     await waitFor(() => expect(hook.result.current.surface.phase === "ready" ? hook.result.current.surface.rows.length : 0).toBe(2))
 
     await act(async () => {
@@ -268,8 +283,9 @@ describe("the archive surface", () => {
     )
     const view = render(<HarnessOver client={client} />)
 
-    await waitFor(() => expect(view.getByRole("button", { name: "Clear all" })).toBeDefined())
-    fireEvent.click(view.getByRole("button", { name: "Clear all" }))
+    await waitFor(() => expect(view.getByRole("button", { name: "More archive actions" })).toBeDefined())
+    fireEvent.click(view.getByRole("button", { name: "More archive actions" }))
+    fireEvent.click(view.getByRole("menuitem", { name: "Clear all" }))
     const confirm = view.getByRole("alertdialog", { name: "Delete everything in the archive" })
     fireEvent.click(within(confirm).getByRole("button", { name: "Delete 5 forever" }))
 
@@ -314,7 +330,7 @@ describe("the archive surface", () => {
         },
       }),
     )
-    const hook = renderHook(() => useArchive(client, client.getState().snapshot))
+    const hook = renderHook(() => useArchive(client, client.getState().snapshot, () => {}))
     await waitFor(() => expect(hook.result.current.surface.phase).toBe("ready"))
 
     holding = true

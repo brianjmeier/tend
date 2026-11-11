@@ -1,6 +1,6 @@
 
 import { STATE_WORD, type IconName, type LabelPart, type LifeState } from "../../../kit/src/index"
-import type { TendBoardStation } from "../../../protocol/src/client"
+import type { TendArchivedSession, TendBoardStation } from "../../../protocol/src/client"
 import type { StationSearchPreview, StationSearchRow } from "../../../protocol/src/presentation"
 import { paletteQueryKey, type PaletteHistory } from "../../../protocol/src/palette-history"
 import { compareMatches, exactIdentity, labelParts, searchScorer, type SearchMatch } from "./search-match"
@@ -31,6 +31,7 @@ export type PaletteRun =
   | { readonly kind: "save-home" }
   | { readonly kind: "home-layout" }
   | { readonly kind: "docs" }
+  | { readonly kind: "restore-session"; readonly sessionId: string }
 
 export type PaletteEntry = {
   readonly id: string
@@ -64,7 +65,10 @@ export type PaletteWorld = {
   readonly homeSaved: boolean
   readonly now: number
   readonly history: PaletteHistory
+  readonly archived: readonly PaletteArchivedSession[]
 }
+
+export type PaletteArchivedSession = Pick<TendArchivedSession, "id" | "callsign" | "displayName" | "subtitle">
 
 const ROWS_PER_SECTION = 12
 const ROWS_BESIDE_A_MATCH = 3
@@ -75,6 +79,7 @@ const FREQUENCY_WEIGHT = 0.25
 const USE_HALF_LIFE = 14 * DAY
 const PICK_MEMORY = 21 * DAY
 const MOST_LIFT = 2.5
+const ARCHIVED_ROWS = 5
 const ACTIONS_ONLY = ">"
 
 export const DOCS_HREF = "https://github.com/brianjmeier/tend/tree/main/docs"
@@ -276,7 +281,19 @@ export const paletteSections = (
         })
       }),
     })))
-  const named = [...allSessions, ...allAuthored.flatMap((list) => list.rows)].some((row) => isNamed(row.identity ?? []))
+  const allArchived: PaletteEntry[] = world.archived.map((session) => {
+    const label = session.displayName.length > 0 ? session.displayName : session.id
+    return {
+      id: `archived-${session.id}`,
+      icon: "archive",
+      label,
+      sub: "Archived · restore and open",
+      keywords: [session.callsign, session.id, ...(session.subtitle === undefined ? [] : [session.subtitle])],
+      identity: [label, session.callsign, session.id],
+      run: { kind: "restore-session", sessionId: session.id },
+    }
+  })
+  const named = [...allSessions, ...allAuthored.flatMap((list) => list.rows), ...allArchived].some((row) => isNamed(row.identity ?? []))
   const keepNamed = (rows: readonly PaletteEntry[]): PaletteEntry[] => named ? rows.filter((row) => isNamed(row.identity ?? [])) : [...rows]
   const sessions = keepNamed(allSessions)
   const authored = allAuthored.map(({ label, rows }) => ({ label, rows: keepNamed(rows) }))
@@ -330,7 +347,8 @@ export const paletteSections = (
   const leading = [section("Needs you", needsYou), section("Recent", recent)]
     .filter((entry) => entry.rows.length > 0)
     .map(({ label, rows }) => ({ label, rows }))
-  return [...leading, ...ranked]
+  const shelf = query.length === 0 ? [] : byBest([section("Archived", keepNamed(allArchived), ARCHIVED_ROWS)])
+  return [...leading, ...ranked, ...shelf]
 }
 
 type Ranked = { readonly match: SearchMatch; readonly picked: boolean; readonly lift: number }

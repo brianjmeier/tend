@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto"
 
 import type { WireSessionRef } from "../../../../packages/protocol/src/wire-vocabulary"
-import { cloneRefs, type ArchivedSessionRecord } from "./state-document"
+import { cloneRefs, type ArchivedBy, type ArchivedSessionRecord } from "./state-document"
 
 export const ARCHIVE_SUBTITLE_MAX = 80
 
@@ -16,6 +16,8 @@ export type ArchiveIndexEntry = {
   readonly createdAt?: string
   readonly lastActiveAt?: string
   readonly boards?: readonly string[]
+  readonly archivedAt?: string
+  readonly archivedBy?: ArchivedBy
 }
 
 export type ArchiveIndex = {
@@ -44,6 +46,8 @@ export const archiveIndexEntry = (entry: ArchivedSessionRecord): ArchiveIndexEnt
     ...(session.createdAt === undefined ? {} : { createdAt: session.createdAt }),
     ...(session.lastActiveAt === undefined ? {} : { lastActiveAt: session.lastActiveAt }),
     ...(boards.length === 0 ? {} : { boards }),
+    ...(entry.archivedAt === undefined ? {} : { archivedAt: entry.archivedAt }),
+    ...(entry.archivedBy === undefined ? {} : { archivedBy: entry.archivedBy }),
   }
 }
 

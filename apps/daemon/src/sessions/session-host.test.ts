@@ -3314,6 +3314,25 @@ describe("archive, restore, rename — amendment 01", () => {
     await runtime.dispose(); await writer.close()
   })
 
+  test("the archived read says when each session was archived and by whom", async () => {
+    const { writer, host } = await openWorld()
+    const spawned = await Promise.all(["By person", "By station", "By itself"].map((displayName) =>
+      host.verbsFor("workers").spawn({ displayName, launch: { executable: "sh" } })))
+    const [person, station, self] = spawned.map((session) => session.id) as [string, string, string]
+    const token = sessionsOf(writer, "workers").find((session: { id: string }) => session.id === self)!.token
+    await host.userVerbs().archive(person)
+    await host.verbsFor("workers").archive(station)
+    await host.agentVerbs(self, token).archive()
+    const answer = host.userVerbs().archived()
+    const listed = "sessions" in answer ? answer.sessions : []
+    expect(listed.map((session) => [session.id, session.archivedAt, session.archivedBy])).toEqual([
+      [person, "1970-01-01T00:00:00.000Z", { kind: "person" }],
+      [station, "1970-01-01T00:00:00.000Z", { kind: "station", stationId: "workers" }],
+      [self, "1970-01-01T00:00:00.000Z", { kind: "itself" }],
+    ])
+    await runtime.dispose(); await writer.close()
+  })
+
   test("delete removes an archived record with its mailbox, archived boards and sent turns", async () => {
     const { writer, host } = await openWorld()
     const cleaned: Array<{ id: string; source: unknown }> = []

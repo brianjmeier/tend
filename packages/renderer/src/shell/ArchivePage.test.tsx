@@ -103,7 +103,9 @@ describe("the archive page", () => {
       ready([session("s1", "Loop backoff"), board, session("s2", "Ship archive")]),
     )
 
-    fireEvent.click(view.getByRole("button", { name: "Clear all" }))
+    expect(view.queryByRole("button", { name: "Clear all" })).toBeNull()
+    fireEvent.click(view.getByRole("button", { name: "More archive actions" }))
+    fireEvent.click(view.getByRole("menuitem", { name: "Clear all" }))
     const confirm = view.getByRole("alertdialog", { name: "Delete everything in the archive" })
     fireEvent.click(within(confirm).getByRole("button", { name: "Delete 3 forever" }))
     expect(cleared()).toBe(1)
@@ -123,7 +125,7 @@ describe("the archive page", () => {
     const { view } = renderPage(ready([]))
 
     expect(view.getByText("Nothing archived")).toBeDefined()
-    expect(view.queryByRole("button", { name: "Clear all" })).toBeNull()
+    expect(view.queryByRole("button", { name: "More archive actions" })).toBeNull()
   })
 
   test("disables clear all while a delete or clear is in flight", () => {
@@ -132,7 +134,7 @@ describe("the archive page", () => {
       { ...ready([session("s1", "Loop backoff")]), clearing: true },
     ]) {
       const { view } = renderPage(surface)
-      const clearAll = view.getByRole("button", { name: "Clear all" })
+      const clearAll = view.getByRole("button", { name: "More archive actions" })
       if (!(clearAll instanceof HTMLElement)) {
         throw new Error("The clear-all button did not render.")
       }
@@ -147,6 +149,77 @@ describe("the archive page", () => {
     fireEvent.click(view.getByRole("button", { name: "Delete" }))
     const confirm = view.getByRole("alertdialog", { name: "Loop backoff" })
     expect(within(confirm).getByRole("button", { name: "Delete forever" })).toBeDefined()
+  })
+
+  describe("rows", () => {
+    const HOUR = 3_600_000
+    const at = (hoursAgo: number) => new Date(-hoursAgo * HOUR).toISOString()
+    const workers = { id: "workers", title: "Workers" } as unknown as Parameters<typeof ArchivePage>[0]["stations"][number]
+    const renderRows = (rows: readonly ArchiveRow[]) => {
+      const restored: ArchiveRow[] = []
+      const removed: ArchiveRow[] = []
+      const view = render(
+        <ArchivePage surface={ready(rows)} stations={[workers]} onRestore={(row) => restored.push(row)} onRemove={(row) => removed.push(row)} onClear={() => {}} onRetry={() => {}} />,
+      )
+      const order = () => [...view.container.querySelectorAll("[data-archive-row]")].map((row) => row.getAttribute("data-archive-row"))
+      return { view, restored, removed, order }
+    }
+    const older = { ...session("old", "Older one", "older-owl"), archivedAt: at(5) }
+    const newer = { ...session("new", "Newer one", "newer-newt"), archivedAt: at(1) }
+    const unknown = session("unknown", "Before the clock")
+
+    test("newest archived first within a station", () => {
+      expect(renderRows([unknown, older, newer]).order()).toEqual(["session:new", "session:old", "session:unknown"])
+    })
+
+    test("a row shows its name, its machine, when it was archived and by whom", () => {
+      const { view } = renderRows([
+        { ...session("s1", "Spec RBAC", "tawny-puma"), stationId: "workers", machine: "mini", archivedAt: at(3), archivedBy: { kind: "person" } },
+        { ...session("s2", "Cleanup", "silver-mole"), stationId: "workers", machine: "local", archivedAt: at(26), archivedBy: { kind: "station", stationId: "workers" } },
+        { ...session("s3", "Done", "brisk-hare"), stationId: "workers", archivedAt: at(1), archivedBy: { kind: "itself" } },
+      ])
+      const meta = (key: string) => view.container.querySelector(`[data-archive-row="${key}"] [data-archive-meta]`)?.textContent
+      expect(meta("session:s1")).toBe("tawny-puma · mini · archived 3h ago by you")
+      expect(meta("session:s2")).toBe("silver-mole · archived 1d ago by Workers")
+      expect(meta("session:s3")).toBe("brisk-hare · archived 1h ago by itself")
+    })
+
+    test("an older archive without a time says only its name", () => {
+      const { view } = renderRows([unknown])
+      expect(view.container.querySelector("[data-archive-meta]")?.textContent).toBe("called-unknown")
+    })
+
+    test("arrows move the selection and Enter restores the selected row", () => {
+      const { view, restored } = renderRows([older, newer])
+      const list = view.getByRole("listbox", { name: "Archived" })
+      expect(view.container.querySelector('[aria-selected="true"]')?.getAttribute("data-archive-row")).toBe("session:new")
+      fireEvent.keyDown(list, { key: "ArrowDown" })
+      expect(view.container.querySelector('[aria-selected="true"]')?.getAttribute("data-archive-row")).toBe("session:old")
+      fireEvent.keyDown(list, { key: "Enter" })
+      expect(restored.map((row) => row.key)).toEqual(["session:old"])
+    })
+
+    test("Enter in the search restores the first match", () => {
+      const { view, restored } = renderRows([older, newer])
+      const search = view.getByRole("textbox", { name: "Search the archive" })
+      fireEvent.input(search, { target: { value: "older" } })
+      fireEvent.keyDown(search, { key: "Enter" })
+      expect(restored.map((row) => row.key)).toEqual(["session:old"])
+    })
+
+    test("⌘⌫ asks to delete the selected row", () => {
+      const { view, removed } = renderRows([older, newer])
+      fireEvent.keyDown(view.getByRole("listbox", { name: "Archived" }), { key: "Backspace", metaKey: true })
+      const confirm = view.getByRole("alertdialog", { name: "Newer one" })
+      fireEvent.click(within(confirm).getByRole("button", { name: "Delete forever" }))
+      expect(removed.map((row) => row.key)).toEqual(["session:new"])
+    })
+
+    test("the selected row shows its actions without a hover", () => {
+      const { view } = renderRows([older, newer])
+      const selected = view.container.querySelector('[aria-selected="true"]') as HTMLElement
+      expect(within(selected).getByRole("button", { name: "Restore" }).closest("[data-archive-actions]")?.getAttribute("data-shown")).toBe("")
+    })
   })
 
   describe("search", () => {

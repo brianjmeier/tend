@@ -36,6 +36,7 @@ import type {
   TendStationLoadReceipt,
   TendStationRequest,
   TendRequestOutcome,
+  TendArchivedBy,
   TendArchivedSession,
   TendArchivedBoard,
   TendBoardCommentsPort,
@@ -188,10 +189,13 @@ const decodeArchivedSessions = (
       typeof entry.id !== "string" ||
       typeof entry.callsign !== "string" ||
       typeof entry.displayName !== "string" ||
-      (entry.subtitle !== undefined && typeof entry.subtitle !== "string")
+      (entry.subtitle !== undefined && typeof entry.subtitle !== "string") ||
+      (entry.machine !== undefined && typeof entry.machine !== "string") ||
+      (entry.archivedAt !== undefined && typeof entry.archivedAt !== "string")
     ) {
       throw new Error("The daemon answered a malformed archived-sessions list.")
     }
+    const archivedBy = entry.archivedBy === undefined ? undefined : decodeArchivedBy(entry.archivedBy)
     return {
       stationId: entry.stationId,
       id: entry.id,
@@ -199,8 +203,18 @@ const decodeArchivedSessions = (
       displayName: entry.displayName,
       ...(entry.subtitle === undefined ? {} : { subtitle: entry.subtitle }),
       ...(entry.refs === undefined ? {} : { refs: decodeSessionRefs(entry.refs, "sessions.archived.refs", malformedArchive) }),
+      ...(entry.machine === undefined ? {} : { machine: entry.machine }),
+      ...(entry.archivedAt === undefined ? {} : { archivedAt: entry.archivedAt }),
+      ...(archivedBy === undefined ? {} : { archivedBy }),
     }
   })
+}
+
+const decodeArchivedBy = (value: unknown): TendArchivedBy | undefined => {
+  if (!isObject(value)) return undefined
+  if (value.kind === "person" || value.kind === "itself") return { kind: value.kind }
+  if (value.kind === "station" && typeof value.stationId === "string") return { kind: "station", stationId: value.stationId }
+  return undefined
 }
 
 const decodeArchivedSince = (value: unknown): TendArchivedSince => {

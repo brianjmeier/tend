@@ -4,11 +4,23 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useTimers } from "../../../kit/src/clock"
 import { createRideOut } from "../../../protocol/src/ride-out"
 import { useMintId } from "../platform/ids"
+import { restoreAndOpen } from "./restore-session"
 
-import type { TendArchiveRefusal, TendBoardSnapshot, TendClientPort } from "../../../protocol/src/client"
+import type { TendArchivedBy, TendArchiveRefusal, TendBoardSnapshot, TendClientPort } from "../../../protocol/src/client"
 
 export type ArchiveRow =
-  | { readonly kind: "session"; readonly key: string; readonly stationId: string; readonly id: string; readonly callsign: string; readonly title: string; readonly subtitle?: string }
+  | {
+      readonly kind: "session"
+      readonly key: string
+      readonly stationId: string
+      readonly id: string
+      readonly callsign: string
+      readonly title: string
+      readonly subtitle?: string
+      readonly machine?: string
+      readonly archivedAt?: string
+      readonly archivedBy?: TendArchivedBy
+    }
   | { readonly kind: "board"; readonly key: string; readonly sessionId: string; readonly boardId: string; readonly title: string; readonly owner: string }
 
 export type ArchiveClearOutcome = {
@@ -58,7 +70,7 @@ const failedBy = (error: unknown, fallback: string): ArchiveSurface => ({
   message: speakable(error, fallback),
 })
 
-export const useArchive = (client: TendClientPort, snapshot: TendBoardSnapshot | undefined) => {
+export const useArchive = (client: TendClientPort, snapshot: TendBoardSnapshot | undefined, openSession: (sessionId: string) => void) => {
   const [surface, setSurface] = useState<ArchiveSurface>({ phase: "loading" })
   const request = useRef(0)
   const timers = useTimers()
@@ -115,6 +127,9 @@ export const useArchive = (client: TendClientPort, snapshot: TendBoardSnapshot |
             callsign: session.callsign,
             title: session.displayName.length > 0 ? session.displayName : session.id,
             ...(session.subtitle === undefined ? {} : { subtitle: session.subtitle }),
+            ...(session.machine === undefined ? {} : { machine: session.machine }),
+            ...(session.archivedAt === undefined ? {} : { archivedAt: session.archivedAt }),
+            ...(session.archivedBy === undefined ? {} : { archivedBy: session.archivedBy }),
           })),
         ],
       })
@@ -136,7 +151,7 @@ export const useArchive = (client: TendClientPort, snapshot: TendBoardSnapshot |
     setSurface({ ...surface, restoring: row.key })
     const verb =
       row.kind === "session"
-        ? client.sessions.restore(row.id)
+        ? restoreAndOpen(client.sessions, row.id, openSession)
         : client.boardArchive.restore(row.sessionId, row.boardId)
     void verb.then(() => read(), (error: unknown) => {
       request.current += 1

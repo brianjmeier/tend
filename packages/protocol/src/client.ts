@@ -410,6 +410,11 @@ export interface TendMailboxPage {
   readonly nextRevision: number
 }
 
+export type TendArchivedBy =
+  | { readonly kind: "person" }
+  | { readonly kind: "itself" }
+  | { readonly kind: "station"; readonly stationId: string }
+
 export interface TendArchivedSession {
   readonly stationId: string
   readonly id: string
@@ -417,6 +422,9 @@ export interface TendArchivedSession {
   readonly displayName: string
   readonly subtitle?: string
   readonly refs?: WireSessionRef[]
+  readonly machine?: string
+  readonly archivedAt?: string
+  readonly archivedBy?: TendArchivedBy
 }
 
 export type TendArchivedSince =

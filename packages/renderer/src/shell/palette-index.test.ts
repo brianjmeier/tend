@@ -58,6 +58,7 @@ const world = (extra: Partial<PaletteWorld> = {}): PaletteWorld => ({
   homeSaved: false,
   now: SIDEBAR_NOW,
   history: NO_PALETTE_HISTORY,
+  archived: [],
   ...extra,
 })
 
@@ -488,5 +489,42 @@ describe("⌘K remembers what was run (R-560)", () => {
     const used = (daysAgo: number) => paletteHistoryOf(runs(...Array.from({ length: 5 }, () => ["session-a", "", daysAgo] as const)))
     expect(sessionsOf("deploy", { ...at, history: used(0) })).toEqual(["Fast deploy", "Deploy beta"])
     expect(sessionsOf("deploy", { ...at, history: used(30) })).toEqual(["Deploy beta", "Fast deploy"])
+  })
+})
+
+describe("⌘K's archived sessions", () => {
+  const archived = [
+    { stationId: "workers", id: "sess-aa42b512-ae8b", callsign: "tawny-puma", displayName: "Spec the RBAC project", subtitle: "Waiting on the roles matrix" },
+    { stationId: "workers", id: "sess-bb11c222-0001", callsign: "tawny-moth", displayName: "Loop backoff" },
+    { stationId: "workers", id: "sess-cc33d444-0002", callsign: "silver-mole", displayName: "Release notes" },
+  ]
+  const live = station("workers", "Workers", [session("w1", "Tawny review")])
+
+  test("a typed query lists matching archived sessions in a last Archived section", () => {
+    const sections = paletteSections("tawny", world({ stations: [live], archived }))
+    expect(sections.map((section) => section.label).at(-1)).toBe("Archived")
+    expect(sections.map((section) => section.label)).toContain("Sessions")
+    const shelf = sections.at(-1)!
+    expect(shelf.rows.map((row) => row.label)).toEqual(["Spec the RBAC project", "Loop backoff"])
+    expect(shelf.rows[0]?.sub?.startsWith("Archived · restore and open")).toBe(true)
+    expect(shelf.rows[0]?.run).toEqual({ kind: "restore-session", sessionId: "sess-aa42b512-ae8b" })
+  })
+
+  test("an exact callsign shows only that archived session", () => {
+    expect(labels(paletteSections("tawny-puma", world({ stations: [live], archived })))).toEqual({ Archived: ["Spec the RBAC project"] })
+  })
+
+  test("its id and subtitle find it too", () => {
+    expect(labels(paletteSections("sess-bb11c222-0001", world({ archived }))).Archived).toEqual(["Loop backoff"])
+    expect(labels(paletteSections("matrix", world({ archived }))).Archived).toEqual(["Spec the RBAC project"])
+  })
+
+  test("an empty query shows no Archived section", () => {
+    expect(paletteSections("", world({ archived })).map((section) => section.label)).not.toContain("Archived")
+  })
+
+  test("lists at most five", () => {
+    const many = Array.from({ length: 8 }, (_, at) => ({ stationId: "workers", id: `sess-${at}`, callsign: `shelf-${at}`, displayName: `Shelved ${at}` }))
+    expect(labels(paletteSections("shelved", world({ archived: many }))).Archived).toHaveLength(5)
   })
 })
