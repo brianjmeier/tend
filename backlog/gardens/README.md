@@ -167,8 +167,8 @@ No slice plan. Each goal names the proof that it is met.
 | 1. A board is data | Met. `packages/gardens/src/template.ts` and its tests. |
 | 2. The garden screens are React | Met. `gardens.html` in the visual harness; screenshots in `evidence/react/`. |
 | 3. Gardens are in the daemon | Met. `apps/daemon/src/gardens/`, `tests/acceptance/gardens.test.ts`. |
-| 4. Roles come from today's stations | A Tendy's role is the station holding it, unchanged. A garden does not yet pick which roles it offers. |
-| 5. A layout can be proposed and locked | Not started. |
+| 4. Roles come from today's stations | Daemon half met. A Tendy's role is the station holding it; a garden offers the roles (station ids) set at planting or by `gardens.roles.set`, and Home offers every role. A spawn, move or transplant into a role the garden does not offer is refused naming the roles it does. `tests/acceptance/gardens.test.ts` shows a Workers-role Tendy holding the Workers tools and a Shells-role one without them. |
+| 5. A layout can be proposed and locked | Daemon and model halves met. Every garden's board (template plus proposals) lives in the state document and the snapshot; `gardens.board.*` proposes, drops, discards and locks. Not yet drawn dashed on a board. |
 | 6. Gardens work across machines | The daemon half is met: a remote Tendy shows in its garden in the host's snapshot. Not yet shown on a board. |
 | 7. The app opens on Home | Not started. The React screens still draw fixtures, not the daemon. |
 
@@ -180,6 +180,10 @@ Left open by the daemon work, for Brian:
   read from holds the tree.
 - Station code can start a Tendy in a garden but cannot plant, rename or
   remove gardens.
+- A lock is refused while a proposal no longer applies; the person drops it
+  and locks again. Applying the rest and dropping the stale ones is the
+  other reading of "reported at lock time".
+- Stations register board sources; nothing feeds core's own sources yet.
 
 ## In this folder
 
