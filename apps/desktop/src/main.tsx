@@ -11,6 +11,8 @@ import {
   createTauriGoogleCloudAuthenticationPort,
 } from "./adapters/capabilities"
 import { TendApp } from "../../../packages/renderer/src/app/App"
+import { GardenApp, HOME_OPENING } from "../../../packages/renderer/src/app/GardenApp"
+import { OPENS_ON_HOME } from "../../../packages/renderer/src/app/shell-switch"
 import {
   applyRememberedAppearance,
   installBoardStorePort,
@@ -68,7 +70,7 @@ installPageCapturePort(createTauriPageCapturePort())
 
 const mainWindowVisibility = createTauriMainWindowVisibilityPort()
 
-createRendererRoot(rootElement, browserRendererIO()).render(
+const stationShell = () =>
   detachedSubject?.kind === "boards" ? (
     <DetachedBoardWindow
       client={createTauriTendClient(undefined, { timers: realTimers, mintInvocationId: () => crypto.randomUUID() })}
@@ -82,5 +84,12 @@ createRendererRoot(rootElement, browserRendererIO()).render(
       directorySuggestions={createTauriDirectorySuggestionsPort()}
       {...(detachedSubject === undefined ? { googleCloudAuthentication: createTauriGoogleCloudAuthenticationPort() } : { detached: detachedSubject })}
     />
+  )
+
+createRendererRoot(rootElement, browserRendererIO()).render(
+  OPENS_ON_HOME ? (
+    <GardenApp client={createTauriTendClient(undefined, { timers: realTimers, mintInvocationId: () => crypto.randomUUID() })} opening={HOME_OPENING} />
+  ) : (
+    stationShell()
   ),
 )

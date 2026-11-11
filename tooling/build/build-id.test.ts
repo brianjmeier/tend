@@ -5,6 +5,7 @@ import { join } from "node:path"
 
 import {
   buildMetadataDefine,
+  shellDefine,
   buildWithSourceDigest,
   cargoProfileDirectory,
   processBuildIdHost,
@@ -185,6 +186,13 @@ describe("the define each bundler is handed", () => {
     for (const malformed of ["", "7116FCD5AC14", "7116fcd5ac1", "7116fcd5ac14.1"]) {
       expect(() => buildMetadataDefine(malformed)).toThrow("TEND_BUILD_METADATA must be the source digest")
     }
+  })
+
+  test("names the garden shell only when it is asked for, and refuses a shell there is not", () => {
+    expect(shellDefine("gardens")).toEqual({ TEND_SHELL: "\"gardens\"" })
+    expect(shellDefine("stations")).toEqual({})
+    expect(shellDefine(undefined)).toEqual({})
+    expect(() => shellDefine("garden")).toThrow('TEND_SHELL is one of stations, gardens, not "garden".')
   })
 })
 

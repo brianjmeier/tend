@@ -49,6 +49,14 @@ export const buildMetadataDefine = (metadata: string | undefined): Record<string
   return { TEND_BUILD_METADATA: JSON.stringify(metadata) }
 }
 
+export const SHELLS = ["stations", "gardens"] as const
+
+export const shellDefine = (shell: string | undefined): Record<string, string> => {
+  if (shell === undefined || shell === "stations") return {}
+  if (shell !== "gardens") throw new Error(`TEND_SHELL is one of ${SHELLS.join(", ")}, not ${JSON.stringify(shell)}.`)
+  return { TEND_SHELL: JSON.stringify(shell) }
+}
+
 const sourceTree = (host: BuildIdHost): Promise<string> =>
   host.scratch(async (directory) => {
     const environment = {
