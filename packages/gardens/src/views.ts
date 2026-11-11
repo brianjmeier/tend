@@ -108,13 +108,13 @@ export type SourceView = { readonly [S in Shape]: { readonly shape: S; readonly 
 
 export type Sources = Readonly<Record<string, SourceView>>
 
-export type ChatLine = { readonly from: "person" | "tendy"; readonly text: string }
+export type Talk = { readonly kind: "tendy"; readonly tendy: string } | { readonly kind: "choose"; readonly tendies: readonly Choice[] }
 
 export type FloatingTendy = {
   readonly name: string
   readonly palette: Palette
   readonly bubble: string | null
-  readonly chat: readonly ChatLine[]
+  readonly talk: Talk
   readonly tray: "open" | "closed"
 }
 
@@ -143,7 +143,7 @@ export type Act =
   | { readonly kind: "archive"; readonly tendy: string }
   | { readonly kind: "new-tendy"; readonly garden: string }
   | { readonly kind: "jump"; readonly garden: string }
-  | { readonly kind: "message"; readonly to: string; readonly text: string }
+  | { readonly kind: "home-tendy"; readonly tendy: string }
   | { readonly kind: "drop"; readonly garden: string; readonly proposal: string }
   | { readonly kind: "discard"; readonly garden: string }
   | { readonly kind: "lock"; readonly garden: string }

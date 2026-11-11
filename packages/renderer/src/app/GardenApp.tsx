@@ -6,7 +6,6 @@ import { Toast, TOAST_MS } from "../../../kit/src/overlays"
 import { EmptyState } from "../../../kit/src/rows"
 import { answerOf, boardsOf, GardenShell, gardenSnapshotOf, rolesOffered, type Act, type GardenShellHandle, type GardenSnapshot, type OpenTab, type Tab } from "../../../gardens/src/index"
 import type { TendClientPort } from "../../../protocol/src/client"
-import { HOME_GARDEN_ID } from "../../../protocol/src/garden-tree"
 import { openExternalHref } from "../platform/external-links"
 import { SessionSurface } from "../sessions/SessionSurface"
 import { renameAsPerson } from "../client/person-rename"
@@ -19,11 +18,6 @@ import { useNow } from "../shell/clock"
 export type Opening = { readonly tabs: readonly OpenTab[]; readonly active: Tab }
 
 export const HOME_OPENING: Opening = { tabs: [], active: { kind: "home" } }
-
-const talkingTo = (snapshot: GardenSnapshot, garden: string): string | null => {
-  if (garden !== HOME_GARDEN_ID) return garden
-  return snapshot.homeGarden.tendy.kind === "tendy" ? snapshot.homeGarden.tendy.id : null
-}
 
 const refused = (words: string): Promise<void> => Promise.reject(new Error(words))
 
@@ -40,11 +34,7 @@ const pressed = (client: TendClientPort, snapshot: GardenSnapshot, act: Act): Pr
   if (act.kind === "adopt") return client.gardens.adopt(act.tendy, act.parent)
   if (act.kind === "restart") return client.sessions.restart(act.tendy)
   if (act.kind === "archive") return client.sessions.archive(act.tendy)
-  if (act.kind === "message") {
-    const to = talkingTo(snapshot, act.to)
-    if (to === null) return refused("Home has no Tendy to talk to.")
-    return client.sessions.send(to, act.text, "queue")
-  }
+  if (act.kind === "home-tendy") return client.gardens.setHomeTendy({ kind: "tendy", id: act.tendy })
   return null
 }
 

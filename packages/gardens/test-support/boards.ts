@@ -130,7 +130,7 @@ export const boardOf = (template: Template, sources: Sources, name: string): Boa
   template,
   proposals: [],
   sources,
-  tendy: { name, palette: "home", bubble: "Three things need you.", chat: [{ from: "tendy", text: "Morning." }], tray: "closed" },
+  tendy: { name, palette: "home", bubble: "Three things need you.", talk: { kind: "tendy", tendy: "amber-lion" }, tray: "closed" },
 })
 
 export const HOME_BOARD = boardOf(HOME_TEMPLATE, HOME_SOURCES, "Home")

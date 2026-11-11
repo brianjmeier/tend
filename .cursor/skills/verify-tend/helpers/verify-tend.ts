@@ -191,6 +191,13 @@ async function gardens(manifest: Manifest, chromiumPath: string, seeded: Seeded)
     await page.getByRole("tab", { name: "Retry webhook deliveries", selected: true }).waitFor()
     await page.locator(`[data-conversation="${seeded.wren}"] textarea, [data-conversation="${seeded.wren}"] [contenteditable="true"]`).first().waitFor()
     await capture("03-tendy")
+    await page.getByRole("tab", { name: "Home" }).click()
+    await page.getByRole("button", { name: "Talk to Home", exact: true }).click()
+    const homeTendy = page.waitForResponse(response => response.url().endsWith("/v1/rpc/gardens.home.set") && response.request().method() === "POST")
+    await page.locator("[data-chat-tray]").getByRole("button", { name: "Billing rewrite", exact: true }).click()
+    assert.equal((await homeTendy).status(), 200)
+    await page.locator(`[data-chat-tray] [data-tray-conversation="${seeded.billing}"]`).waitFor()
+    await capture("08-home-tendy")
     assert.deepEqual(errors, [], "No browser errors")
     return { feature: "gardens", tendies: seeded, pageErrors: errors }
     } catch (error) {

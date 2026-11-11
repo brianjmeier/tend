@@ -98,7 +98,6 @@ type Call = readonly [string, ...string[]]
 const opened = (board: GardenBoard, answers: (client: FakeTendClient, call: Call) => void) => {
   const calls: Call[] = []
   const responses: unknown[] = []
-  const sent: unknown[] = []
   const held: { client: FakeTendClient | null } = { client: null }
   const record = (call: Call): Promise<void> => {
     calls.push(call)
@@ -112,7 +111,7 @@ const opened = (board: GardenBoard, answers: (client: FakeTendClient, call: Call
       return Promise.resolve({ id: "sprout" })
     },
     adopt: (tendy, parent) => record(["adopt", tendy, parent]),
-    setHomeTendy: () => Promise.reject(new Error("not in this test")),
+    setHomeTendy: (tendy) => record(["home-tendy", tendy.kind === "tendy" ? tendy.id : "none"]),
     board: {
       read: () => Promise.reject(new Error("not in this test")),
       propose: () => Promise.reject(new Error("not in this test")),
@@ -140,7 +139,6 @@ const opened = (board: GardenBoard, answers: (client: FakeTendClient, call: Call
       configure: () => Promise.resolve(),
     },
     sessions: {
-      send: async (id: string, body: string, delivery: string) => { sent.push([id, body, delivery]) },
       move: (id: string, role: string) => record(["move", id, role]),
       restart: (id: string) => record(["restart", id]),
       archive: (id: string) => record(["archive", id]),
@@ -149,7 +147,7 @@ const opened = (board: GardenBoard, answers: (client: FakeTendClient, call: Call
   })
   held.client = client
   const view = render(<GardenApp client={client} opening={{ tabs: [BILLING_TAB], active: BILLING_TAB }} />)
-  return { view, client, calls, responses, sent }
+  return { view, client, calls, responses }
 }
 
 const region = (id: string): HTMLElement | null => document.querySelector(`[data-region="${id}"]`)
@@ -346,20 +344,37 @@ describe("the garden app on a live snapshot", () => {
     expect(document.querySelector('[data-conversation="billing"]')).not.toBeNull()
   })
 
-  test("an option pressed on an ask answers the Tendy's request with the option's exact value, and Home's chat talks to Home's Tendy", async () => {
-    const { responses, sent } = opened(LOCKED, () => {})
+  test("an option pressed on an ask answers the Tendy's request with the option's exact value", async () => {
+    const { responses } = opened(LOCKED, () => {})
 
     await act(async () => {
       fireEvent.click(within(region("asks")!).getByRole("button", { name: "B · Wait for Monday" }))
     })
     expect(responses).toEqual([["billing", "request-3", { kind: "choice", value: "monday" }]])
+  })
 
+  test("Home's floating Tendy opens on Home's Tendy's conversation", () => {
+    opened(LOCKED, () => {})
     fireEvent.click(document.querySelector('[role="tab"]')!)
+
     fireEvent.click(document.querySelector('[aria-label="Talk to Billing rewrite"]')!)
-    fireEvent.input(document.querySelector('[aria-label="Message Billing rewrite"]')!, { target: { value: "Go." } })
+    const talking = document.querySelector('[data-chat-tray] [data-tray-conversation="billing"]')
+    expect(talking).not.toBeNull()
+    expect(talking!.childElementCount).toBeGreaterThan(0)
+  })
+
+  test("with no Tendy set for Home, Home's floating Tendy offers the Tendies on the board, and the one pressed becomes Home's Tendy", async () => {
+    const { client, calls } = opened(LOCKED, () => {})
+    const unset = snapshotWith(LOCKED, 2)
     await act(async () => {
-      fireEvent.click(document.querySelector('[aria-label="Send"]')!)
+      client.publish(ready({ ...unset, homeGarden: { ...unset.homeGarden!, tendy: { kind: "none" } } }))
     })
-    expect(sent).toEqual([["billing", "Go.", "queue"]])
+    fireEvent.click(document.querySelector('[role="tab"]')!)
+
+    fireEvent.click(document.querySelector('[aria-label="Talk to Home"]')!)
+    await act(async () => {
+      fireEvent.click(within(document.querySelector("[data-chat-tray]") as HTMLElement).getByRole("button", { name: "Billing rewrite" }))
+    })
+    expect(calls).toEqual([["home-tendy", "billing"]])
   })
 })

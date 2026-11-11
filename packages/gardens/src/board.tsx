@@ -1,13 +1,13 @@
 import { Popover } from "@base-ui/react/popover"
-import { Component, useState, type ReactNode } from "react"
+import { Component, useContext, useState, type ReactNode } from "react"
 
 import { cx } from "../../kit/src/cx"
 import { Icon } from "../../kit/src/icons"
-import { FOCUS_RING, IconButton, Press } from "../../kit/src/primitives"
-import { Acting, RegionHeading, RENDERS } from "./regions"
+import { FOCUS_RING, Press } from "../../kit/src/primitives"
+import { Acting, Conversing, RegionHeading, RENDERS } from "./regions"
 import { Sprite } from "./sprite"
 import { COMPONENTS, sourceKey, type Region } from "./template"
-import type { Act, Board, FloatingTendy, ProposalView, Sources } from "./views"
+import type { Act, Board, FloatingTendy, ProposalView, Sources, Talk } from "./views"
 
 type Caught = { readonly error: Error | null }
 
@@ -78,15 +78,29 @@ function Proposed({ proposal, kept, keep, act }: { readonly proposal: ProposalVi
   )
 }
 
-function Floating({ garden, tendy, act, within }: { readonly garden: string; readonly tendy: FloatingTendy; readonly act: (act: Act) => void; readonly within: HTMLElement | null }) {
-  const [tray, setTray] = useState(tendy.tray)
-  const [draft, setDraft] = useState("")
-  const open = tray === "open"
-  const send = () => {
-    if (draft.trim() === "") return
-    act({ kind: "message", to: garden, text: draft })
-    setDraft("")
+function TrayBody({ talk, act }: { readonly talk: Talk; readonly act: (act: Act) => void }) {
+  const conversation = useContext(Conversing)
+  if (talk.kind === "tendy") {
+    return (
+      <div className="flex h-[min(560px,70vh)] min-h-0 flex-col" data-tray-conversation={talk.tendy}>
+        {conversation(talk.tendy)}
+      </div>
+    )
   }
+  return (
+    <div className="flex flex-wrap gap-1">
+      {talk.tendies.map((tendy) => (
+        <Press key={tendy.value} size="sm" icon="users" onClick={() => act({ kind: "home-tendy", tendy: tendy.value })}>
+          {tendy.label}
+        </Press>
+      ))}
+    </div>
+  )
+}
+
+function Floating({ tendy, act, within }: { readonly tendy: FloatingTendy; readonly act: (act: Act) => void; readonly within: HTMLElement | null }) {
+  const [tray, setTray] = useState(tendy.tray)
+  const open = tray === "open"
   return (
     <Popover.Root open={open} onOpenChange={(next) => setTray(next ? "open" : "closed")}>
       <div data-board-tendy="" className="flex h-[72px] flex-none items-end justify-end gap-[6px] px-4 pb-1">
@@ -99,28 +113,8 @@ function Floating({ garden, tendy, act, within }: { readonly garden: string; rea
       </div>
       <Popover.Portal container={within}>
         <Popover.Positioner side="top" align="end" sideOffset={6} className="z-[var(--z-menu)]">
-          <Popover.Popup data-chat-tray="" className="w-[360px] rounded-palette border border-line-strong bg-paper px-3 py-3 shadow-pop outline-none">
-            {tendy.chat.map((line, index) => (
-              <div key={index} className={cx("mb-2 text-ui", line.from === "person" && "ml-10 rounded-card bg-accent-wash px-[10px] py-2")}>
-                {line.text}
-              </div>
-            ))}
-            <form
-              className="flex h-[34px] items-center gap-2 rounded-press border border-line pl-[10px]"
-              onSubmit={(event) => {
-                event.preventDefault()
-                send()
-              }}
-            >
-              <input
-                aria-label={`Message ${tendy.name}`}
-                placeholder={`Message ${tendy.name}`}
-                value={draft}
-                onInput={(event) => setDraft((event.target as HTMLInputElement).value)}
-                className="min-w-0 flex-1 border-0 bg-transparent p-0 text-ui text-ink outline-none placeholder:text-muted"
-              />
-              <IconButton name="send" label="Send" size={14} box={30} onClick={send} />
-            </form>
+          <Popover.Popup data-chat-tray="" className="w-[480px] rounded-palette border border-line-strong bg-paper px-3 py-3 shadow-pop outline-none">
+            <TrayBody talk={tendy.talk} act={act} />
           </Popover.Popup>
         </Popover.Positioner>
       </Popover.Portal>
@@ -173,7 +167,7 @@ export function GardenBoard({ board, onAct }: { readonly board: Board; readonly 
             })}
           </div>
         </div>
-        <Floating key={board.template.id} garden={board.garden} tendy={board.tendy} act={onAct} within={root} />
+        <Floating key={board.template.id} tendy={board.tendy} act={onAct} within={root} />
       </div>
     </Acting.Provider>
   )

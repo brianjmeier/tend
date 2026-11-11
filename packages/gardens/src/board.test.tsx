@@ -229,14 +229,23 @@ describe("a garden's board", () => {
     expect(talk.getAttribute("aria-expanded")).toBe("true")
     expect(document.querySelector("[data-board] [data-chat-tray]")).not.toBeNull()
     expect(view.queryByText("Three things need you.")).toBeNull()
-    const box = view.getByRole("textbox", { name: "Message Home" })
-    fireEvent.input(box, { target: { value: "Ship it." } })
-    fireEvent.click(view.getByRole("button", { name: "Send" }))
-    expect(acts).toEqual([{ kind: "message", to: "home", text: "Ship it." }])
-    expect((box as HTMLInputElement).value).toBe("")
+    expect(document.querySelector('[data-chat-tray] [data-tray-conversation="amber-lion"]')).not.toBeNull()
+    expect(acts).toEqual([])
 
     fireEvent.click(talk)
     expect(document.querySelector("[data-chat-tray]")).toBeNull()
+  })
+
+  test("when the board's Tendy is not set, its tray offers the Tendies to set, each a press with a glyph", () => {
+    const { view, acts } = drawn({ ...HOME_BOARD, tendy: { ...HOME_BOARD.tendy, talk: { kind: "choose", tendies: [{ value: "amber-lion", label: "amber-lion" }, { value: "calm-moth", label: "calm-moth" }] } } })
+
+    fireEvent.click(view.getByRole("button", { name: "Talk to Home" }))
+    const tray = document.querySelector("[data-chat-tray]") as HTMLElement
+    const presses = within(tray).getAllByRole("button")
+    expect(presses.map((press) => press.textContent)).toEqual(["amber-lion", "calm-moth"])
+    expect(presses.every((press) => press.querySelector("svg") !== null)).toBe(true)
+    fireEvent.click(presses[1]!)
+    expect(acts).toEqual([{ kind: "home-tendy", tendy: "calm-moth" }])
   })
 
   test("a proposed region draws dashed with who proposed it, and Keep and Drop each carry a glyph: Keep settles it in place, Drop asks the daemon to drop it", () => {

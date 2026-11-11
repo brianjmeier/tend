@@ -19,6 +19,7 @@ import type {
   Sources,
   StateView,
   Tab,
+  Talk,
   TendyHeaderView,
   TendyRowView,
   TendyState,
@@ -186,13 +187,15 @@ export const boardsOf = (snapshot: GardenSnapshot, now: number): ((tab: Tab) => 
     return Object.fromEntries(entries)
   }
 
-  const floatingOf = (name: string, palette: Palette, asking: number): FloatingTendy => ({
+  const floatingOf = (name: string, palette: Palette, asking: number, talk: Talk): FloatingTendy => ({
     name,
     palette,
     bubble: asking === 0 ? null : `${asking} ${asking === 1 ? "ask waits" : "asks wait"} on you.`,
-    chat: [],
+    talk,
     tray: "closed",
   })
+  const homeTalk: Talk =
+    homeTendy === undefined ? { kind: "choose", tendies: tendies.map((tendy) => ({ value: tendy.garden.id, label: tendy.garden.name })) } : { kind: "tendy", tendy: homeTendy.garden.id }
 
   const homeBoard = (): Board => {
     const header: TendyHeaderView = {
@@ -209,7 +212,7 @@ export const boardsOf = (snapshot: GardenSnapshot, now: number): ((tab: Tab) => 
       garden: HOME_GARDEN_ID,
       ...drawnOf(snapshot.homeGarden.board),
       sources: sourcesOf(HOME_GARDEN_ID, header, tendies, homeTendy),
-      tendy: floatingOf(homeTendy?.garden.name ?? "Home", "home", tendies.filter((tendy) => isAsking(tendy.session)).length),
+      tendy: floatingOf(homeTendy?.garden.name ?? "Home", "home", tendies.filter((tendy) => isAsking(tendy.session)).length, homeTalk),
     }
   }
 
@@ -229,7 +232,7 @@ export const boardsOf = (snapshot: GardenSnapshot, now: number): ((tab: Tab) => 
       canStart: tendy.garden.roles.length > 0,
     }
     const asking = members.filter((member) => isAsking(member.session)).length
-    return { garden: id, ...drawnOf(tendy.garden.board), sources: sourcesOf(id, header, members, tendy), tendy: floatingOf(tendy.garden.name, header.palette, asking) }
+    return { garden: id, ...drawnOf(tendy.garden.board), sources: sourcesOf(id, header, members, tendy), tendy: floatingOf(tendy.garden.name, header.palette, asking, { kind: "tendy", tendy: id }) }
   }
 
   return (tab) => {
