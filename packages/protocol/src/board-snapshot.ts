@@ -78,7 +78,6 @@ export type WireSession = {
   desk?: string
   reveal?: SessionRevealed
   unlisted?: true
-  gardenId: string
 }
 
 export type WireStation = {

@@ -455,7 +455,6 @@ const decodeMinted = (name: string) => (value: unknown): { readonly id: string }
   return { id: (value as { id: string }).id }
 }
 
-const decodePlanted = decodeMinted("gardens.plant")
 const decodeProposed = decodeMinted("gardens.board.propose")
 
 const decodeBoardAnswer = (value: unknown): GardenBoard =>
@@ -601,18 +600,11 @@ export const wireVerbs = (call: ProcedureCall, rideOut: RideOut): ProcedurePorts
       await call("stations.configureDefaults", { stationId, ...change })
     },
     gardens: {
-      plant: async (name, parent, starter, roles) => decodePlanted(await act("gardens.plant", { name, parent, starter, roles })),
-      rename: async (id, name) => {
-        await act("gardens.rename", { id, name })
+      adopt: async (sessionId, parent) => {
+        await act("sessions.adopt", { id: sessionId, parent })
       },
-      remove: async (id) => {
-        await act("gardens.remove", { id })
-      },
-      transplant: async (sessionId, gardenId) => {
-        await act("sessions.transplant", { id: sessionId, gardenId })
-      },
-      setRoles: async (id, roles) => {
-        await act("gardens.roles.set", { id, roles })
+      setHomeTendy: async (tendy) => {
+        await act("gardens.home.set", { tendy })
       },
       board: {
         read: async (garden) => decodeBoardAnswer(await call("gardens.board.read", { garden })),

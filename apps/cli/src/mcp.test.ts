@@ -71,7 +71,7 @@ const station = (id: string, sessions: StateDocument["stations"][number]["sessio
 
 const planSession = (token: string) => ({
   id: "sess-plan", callsign: "called-sess-plan", displayName: "Plan", alive: true, machine: "local", terminal: "fake", terminalSessionId: null,
-  token, launch: { executable: "sh" }, card: { station: null, agent: null }, asks: [], gardenId: "home",
+  token, launch: { executable: "sh" }, card: { station: null, agent: null }, asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] },
   run: { kind: "conversation", program: "pi", rest: { kind: "none" }, sessionFile: "/state/sess-plan.jsonl", summary: { status: "idle", revision: 0, epoch: 1, pendingRequests: 0 } },
 }) as unknown as StateDocument["stations"][number]["sessions"][number]
 

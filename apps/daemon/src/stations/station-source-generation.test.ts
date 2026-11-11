@@ -59,7 +59,7 @@ const controller = `
 import { defineStation, local } from "tend"
 import { title } from "./lib"
 const terminal = { id: "test", spawn: () => ({ result: Promise.resolve("one"), retire: async () => {} }), alive: async () => true, kill: async () => {}, attach: () => ({ argv: ["test"] }) }
-export default defineStation({ id: "generation", title, machine: local({ terminal }), actions: {
+export default defineStation({ starterBoard: "blank", childRoles: [], id: "generation", title, machine: local({ terminal }), actions: {
   version: { description: "Read the loaded bundle", input: {}, async run() { return { title, loadedFrom: import.meta.url } } }
 } })
 `
@@ -940,7 +940,7 @@ test("an authored action can replace its own activation without waiting for its 
 }, 30_000)
 
 const historicalSession = { id: "survivor", callsign: "called-survivor", identityRevision: 0, displayName: "Survivor", alive: true, machine: "local", terminal: "old-terminal",
-  terminalSessionId: "old-session", token: "historical-token", launch: { executable: "sh" }, card: { station: null, agent: null }, asks: [], gardenId: "home" }
+  terminalSessionId: "old-session", token: "historical-token", launch: { executable: "sh" }, card: { station: null, agent: null }, asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] } }
 
 test("prepared replacement changing ID preserves historical sessions and the old unavailable region", async () => {
   const setup = await replacementWorld({ ...sourceFiles, "tend.station.ts": controller.replace('id: "generation"', 'id: "successor"'), "tend.view.tsx": view })

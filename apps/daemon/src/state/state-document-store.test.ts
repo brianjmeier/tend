@@ -130,7 +130,7 @@ const sessionNamed = (id: string, displayName: string) => ({
   token: `token-${id}`,
   launch: { executable: "sh" },
   card: { station: null, agent: null },
-  asks: [], gardenId: "home",
+  asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] },
 })
 
 const documentWith = (revision: number, names: Readonly<Record<string, string>>): StateDocument =>

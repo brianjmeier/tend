@@ -46,19 +46,11 @@ type TendHandleOnlyPath =
   | "code.heldList"
   | "isolate.run"
 
-/** Verbs the person and agents reach over the wire that station code does
- *  not hold: the garden tree is the person's and the agents', not a role's. */
+/** The person's presses over the wire that station code does not hold. */
 type TendWireOnlyPath =
-  | "gardens.plant"
-  | "gardens.rename"
-  | "gardens.remove"
-  | "gardens.roles.set"
-  | "gardens.board.read"
-  | "gardens.board.propose"
-  | "gardens.board.drop"
   | "gardens.board.discard"
   | "gardens.board.lock"
-  | "sessions.transplant"
+  | "gardens.home.set"
 
 /** Every catalogue entry's path — the verbs and the reads —
  *  derived from the whole interface rather than copied. */
@@ -171,7 +163,7 @@ export const agentToolResource = (name: TendToolName, input: Record<string, unkn
 export const AGENT_BASE_TOOLS: readonly TendToolName[] = Object.freeze([
   "sessions.draw", "sessions.reveal", "sessions.ask", "sessions.withdrawAsk", "sessions.archive", "sessions.compact", "sessions.send", "sessions.messages", "sessions.await", "sessions.peers", "sessions.mailAmong", "sessions.transcript", "stations.models", "stations.ladder", "stations.types", "updates.status", "reports.file", "files.give",
   "code.save", "code.list", "code.get", "code.remove", "code.run",
-  "gardens.plant", "gardens.rename", "gardens.remove", "gardens.board.read", "gardens.board.propose", "gardens.board.drop",
+  "gardens.board.read", "gardens.board.propose", "gardens.board.drop",
 ])
 
 export const isAgentBaseCall = (name: TendToolName, input: Record<string, unknown>, sessionId: string): boolean =>
@@ -430,7 +422,6 @@ export const TEND_TOOL_DEFINITIONS = [
           },
         },
         parent: nonEmptyStringToolSchema,
-        garden: { ...nonEmptyStringToolSchema, description: "The garden the session lives in: \"home\" or a planted garden's id. Home when absent; a session with a parent lives in its parent's garden." },
         unlisted: { type: "boolean" },
       },
     },
@@ -467,81 +458,34 @@ export const TEND_TOOL_DEFINITIONS = [
     },
   },
   {
-    name: "sessions.transplant",
+    name: "sessions.adopt",
     kind: "verb",
-    description: "Move a session to another garden. Its station, and so its role, stays. The person's alone.",
+    description: "Give a Tendy a new parent: another Tendy's id, on any machine, or \"home\". The Tendies it started come with it. Refused for a parent inside its own garden, and for a parent whose role does not offer its role.",
     input: {
       type: "object",
       additionalProperties: false,
-      required: ["id", "gardenId"],
+      required: ["id", "parent"],
       properties: {
         id: nonEmptyStringToolSchema,
-        gardenId: nonEmptyStringToolSchema,
-      },
-    },
-  },
-  {
-    name: "gardens.plant",
-    kind: "verb",
-    description: "Plant a garden inside another: `parent` is \"home\" or a planted garden's id, `starter` the board it begins from (\"garden\", \"home\" or \"blank\"), `roles` the station ids its Tendies may take. An agent plants only inside its own garden, offering only roles its garden offers. Answers {id}.",
-    input: {
-      type: "object",
-      additionalProperties: false,
-      required: ["name", "parent", "starter", "roles"],
-      properties: {
-        name: nonEmptyStringToolSchema,
         parent: nonEmptyStringToolSchema,
-        starter: nonEmptyStringToolSchema,
-        roles: { type: "array", items: nonEmptyStringToolSchema },
       },
     },
-    agent: { omit: [] },
   },
   {
-    name: "gardens.rename",
+    name: "gardens.home.set",
     kind: "verb",
-    description: "Rename a planted garden. Home keeps its name. An agent renames its own garden and the gardens inside it.",
+    description: "Choose Home's Tendy: `{ kind: \"tendy\", id }`, or `{ kind: \"none\" }`. The person's alone.",
     input: {
       type: "object",
       additionalProperties: false,
-      required: ["id", "name"],
-      properties: {
-        id: nonEmptyStringToolSchema,
-        name: nonEmptyStringToolSchema,
-      },
-    },
-    agent: { omit: [] },
-  },
-  {
-    name: "gardens.remove",
-    kind: "verb",
-    description: "Remove an empty garden. Refused for Home and while the garden holds a garden or a session; a session archived in it is kept in Home. An agent removes only gardens inside its own.",
-    input: {
-      type: "object",
-      additionalProperties: false,
-      required: ["id"],
-      properties: { id: nonEmptyStringToolSchema },
-    },
-    agent: { omit: [] },
-  },
-  {
-    name: "gardens.roles.set",
-    kind: "verb",
-    description: "Set the roles (station ids) a planted garden's Tendies may take. Home offers every role. Refused while a Tendy in the garden holds a role it would no longer offer. The person's alone.",
-    input: {
-      type: "object",
-      additionalProperties: false,
-      required: ["id", "roles"],
-      properties: {
-        id: nonEmptyStringToolSchema,
-        roles: { type: "array", items: nonEmptyStringToolSchema },
-      },
+      required: ["tendy"],
+      properties: { tendy: { type: "object" } },
     },
   },
   {
     name: "gardens.board.read",
     kind: "read",
-    description: "Read a garden's board: its locked template and the proposals waiting on it, in the order they apply. `garden` is \"home\" or a planted garden's id.",
+    description: "Read a garden's board: its locked template and the proposals waiting on it, in the order they apply. `garden` is the Tendy's id whose garden it is, or \"home\".",
     input: {
       type: "object",
       additionalProperties: false,
@@ -553,7 +497,7 @@ export const TEND_TOOL_DEFINITIONS = [
   {
     name: "gardens.board.propose",
     kind: "verb",
-    description: "Propose one change to a garden's board: `{ kind: \"add\", region }`, `{ kind: \"move\", region, area }` or `{ kind: \"remove\", region }`. It must apply after the proposals already waiting; a refusal names the regions and the valid components or sources. An agent proposes for its own garden and the gardens inside it. Answers {id}.",
+    description: "Propose one change to a garden's board: `{ kind: \"add\", region }`, `{ kind: \"move\", region, area }` or `{ kind: \"remove\", region }`. It must apply after the proposals already waiting; a refusal names the regions and the valid components or sources. `garden` is the Tendy's id whose garden it is, or \"home\". An agent proposes for its own garden and the gardens inside it; a station for the Tendies it holds. Answers {id}.",
     input: {
       type: "object",
       additionalProperties: false,
@@ -568,7 +512,7 @@ export const TEND_TOOL_DEFINITIONS = [
   {
     name: "gardens.board.drop",
     kind: "verb",
-    description: "Drop one proposal from a garden's board. The person drops any; an agent drops only its own.",
+    description: "Drop one proposal from a garden's board. The person drops any; an agent or a station only its own.",
     input: {
       type: "object",
       additionalProperties: false,

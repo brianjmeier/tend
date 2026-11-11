@@ -803,7 +803,7 @@ describe("the person's drafts, from a session's shell", () => {
         id: "workers", title: "Workers", updatedRevision: 0, draw: null, view: null, conditions: [],
         sessions: [{
           id: "sess-plan", callsign: "called-sess-plan", identityRevision: 0, displayName: "Plan", alive: true, machine: "local", terminal: "fake", terminalSessionId: null,
-          token: TOKEN, launch: { executable: "sh" }, card: { station: null, agent: null }, asks: [], gardenId: "home",
+          token: TOKEN, launch: { executable: "sh" }, card: { station: null, agent: null }, asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] },
           run: { kind: "conversation", keepAlive: false, rest: { kind: "none" as const }, program: "pi", sessionFile: "/state/sess-plan.jsonl", summary: { status: "idle", revision: 0, epoch: 1, pendingRequests: 0 } },
         }],
       }],

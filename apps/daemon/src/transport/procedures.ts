@@ -59,11 +59,8 @@ import {
   type GardenBoardDropInput,
   type GardenBoardInput,
   type GardenBoardProposeInput,
-  type GardenPlantInput,
-  type GardenRolesSetInput,
-  type GardenRemoveInput,
-  type GardenRenameInput,
-  type SessionTransplantInput,
+  type GardenHomeSetInput,
+  type SessionAdoptInput,
   type ConversationWithdrawInput,
   type ConversationRecallInput,
   type ConversationPromptInput,
@@ -722,19 +719,11 @@ export const buildProcedures = (options: {
       const body = input as Record<string, unknown>
       await user.move(body.id as string, body.stationId as string)
     },
-    "sessions.transplant": async (input, execution) => {
-      await options.sessions.gardens.transplant(input as SessionTransplantInput, callerOf(execution))
+    "sessions.adopt": async (input, execution) => {
+      await options.sessions.gardens.adopt(input as SessionAdoptInput, callerOf(execution))
     },
-    "gardens.plant": async (input, execution) =>
-      options.sessions.gardens.plant(input as GardenPlantInput, callerOf(execution)),
-    "gardens.rename": async (input, execution) => {
-      await options.sessions.gardens.rename(input as GardenRenameInput, callerOf(execution))
-    },
-    "gardens.remove": async (input, execution) => {
-      await options.sessions.gardens.remove(input as GardenRemoveInput, callerOf(execution))
-    },
-    "gardens.roles.set": async (input, execution) => {
-      await options.sessions.gardens.setRoles(input as GardenRolesSetInput, callerOf(execution))
+    "gardens.home.set": async (input, execution) => {
+      await options.sessions.gardens.setHome(input as GardenHomeSetInput, callerOf(execution))
     },
     "gardens.board.propose": async (input, execution) =>
       options.sessions.gardens.boards.propose(input as GardenBoardProposeInput, callerOf(execution)),

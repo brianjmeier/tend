@@ -10,8 +10,7 @@ import { decodeStateDocument, type StateDocument } from "./state-document"
 import { callsignOf } from "./callsign"
 import { renameKey } from "./pre-rename-spelling"
 import { isHomeProgram, OWN_ACCOUNT } from "../../../../packages/tend/src/program-accounts"
-import { HOME_GARDEN_ID } from "../../../../packages/protocol/src/garden-tree"
-import { STARTER_BOARDS } from "../gardens/starter-boards"
+import { STARTER_BOARDS, type StarterBoardName } from "../../../../packages/gardens/src/starter-boards"
 
 export const STATE_DOCUMENT_ENVELOPE_KEYS = Object.freeze(["schemaVersion", "buildId"] as const)
 
@@ -797,25 +796,14 @@ const addedAccounts: StateDocumentRung = {
   },
 }
 
-const gardensArrive: StateDocumentRung = {
-  summary: "gardens arrive: Home stands alone in the tree and every session, archived ones too, lives in Home",
-  apply: (raw) => ({ ...everySession(raw, ifRecord((session) => ({ ...session, gardenId: HOME_GARDEN_ID }))), gardens: [] }),
-}
+const starterBoard = (starter: StarterBoardName) => ({ template: structuredClone(STARTER_BOARDS[starter]), proposals: [] })
 
-const starterBoard = (starter: string) => ({ template: structuredClone(STARTER_BOARDS[starter]!), proposals: [] })
-
-const gardenBoards: StateDocumentRung = {
-  summary: "every garden has a board and offers roles: Home's board ships with Tend, a planted garden starts from the garden starter and offers the stations the document holds",
-  apply: (raw) => {
-    const stationIds = Array.isArray(raw.stations)
-      ? raw.stations.flatMap((station) => (isRecord(station) && typeof station.id === "string" ? [station.id] : []))
-      : []
-    return {
-      ...raw,
-      homeGarden: { board: starterBoard("home") },
-      ...mapped(raw, "gardens", (gardens) => mapArray(gardens, ifRecord((garden) => ({ ...garden, board: starterBoard("garden"), roles: stationIds })))),
-    }
-  },
+const tendiesHaveGardens: StateDocumentRung = {
+  summary: "every Tendy has a garden: each session, archived ones too, carries a board from the garden starter, and Home its board as Tend ships it with no Tendy",
+  apply: (raw) => ({
+    ...everySession(raw, ifRecord((session) => ({ ...session, board: starterBoard("garden") }))),
+    homeGarden: { board: starterBoard("home"), tendy: { kind: "none" } },
+  }),
 }
 
 const LADDER: readonly StateDocumentRung[] = [
@@ -857,8 +845,7 @@ const LADDER: readonly StateDocumentRung[] = [
   answerDraftsLeave,
   addedAccounts,
   oneByOneMail,
-  gardensArrive,
-  gardenBoards,
+  tendiesHaveGardens,
 ]
 
 export const STATE_DOCUMENT_MIGRATIONS: readonly StateDocumentMigration[] = Object.freeze(

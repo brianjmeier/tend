@@ -13,7 +13,7 @@ import {
   cloneComposer,
 } from "./board-snapshot"
 import { sameComposer } from "./board-snapshot"
-import { cloneGarden, cloneHomeGarden, gardenIsKnown, HOME_GARDEN_ID, sameGardens, sameHomeGarden } from "./garden-tree"
+import { cloneGarden, cloneHomeGarden, HOME_MACHINE, nestGardens, sameGardens, sameHomeGarden, type WireGarden, type WireHomeGarden } from "./garden-tree"
 import { duplicateStationMessage } from "./board-snapshot"
 import { FRAME_KINDS } from "./wire-vocabulary"
 import { describeBuildSkew, type BuildSkew } from "./build-version"
@@ -351,7 +351,7 @@ export const createSnapshotMerger = (options: {
     const all = [
       ...localStations.map((station) => ({ machineId: "local", station })),
       ...remoteStations,
-    ].map(({ machineId, station }) => ({ machineId, station: inKnownGardens(station) }))
+    ]
     const byId = new Map<string, typeof all>()
     for (const candidate of all) {
       byId.set(candidate.station.id, [
@@ -411,14 +411,19 @@ export const createSnapshotMerger = (options: {
     return projected
   }
 
-  const inKnownGardens = (station: WireStation): WireStation =>
-    station.sessions.every((session) => gardenIsKnown(local.gardens, session.gardenId))
-      ? station
-      : {
-          ...station,
-          sessions: station.sessions.map((session) =>
-            gardenIsKnown(local.gardens, session.gardenId) ? session : { ...session, gardenId: HOME_GARDEN_ID }),
-        }
+  const homeGarden = (): WireHomeGarden =>
+    (HOME_MACHINE === "local" ? local.homeGarden : machines.get(HOME_MACHINE)?.snapshot?.homeGarden) ?? local.homeGarden
+
+  const mergedGardens = (stations: readonly WireStation[]): WireGarden[] => {
+    const parents = new Map(stations.flatMap((station) => station.sessions.map((session) => [session.id, session.parentId ?? null] as const)))
+    const remote = [...machines.values()]
+      .sort((left, right) => left.id.localeCompare(right.id))
+      .flatMap((machine) => machine.snapshot?.gardens ?? [])
+    return nestGardens([...local.gardens, ...remote].flatMap(({ parent: _parent, ...garden }) => {
+      const parentId = parents.get(garden.id)
+      return parentId === undefined ? [] : [{ ...garden, parentId }]
+    }))
+  }
 
   const stationMachines = (stationId: string): Set<string> => {
     const owners = new Set<string>()
@@ -551,9 +556,11 @@ export const createSnapshotMerger = (options: {
     const machinePins = projectMachinePins(stations)
     const updates = updatingMachines()
     const reach = JSON.stringify(machinesOutOfReach())
+    const home = homeGarden()
+    const gardens = mergedGardens(stations)
     if (
-      sameHomeGarden(local.homeGarden, current.homeGarden) &&
-      sameGardens(local.gardens, current.gardens) &&
+      sameHomeGarden(home, current.homeGarden) &&
+      sameGardens(gardens, current.gardens) &&
       sameStations(stations, current.stations) &&
       samePins(machinePins, current.machinePins ?? []) &&
       sameComposer(local.composer, current.composer) &&
@@ -568,8 +575,8 @@ export const createSnapshotMerger = (options: {
     const outOfReach = machinesOutOfReach()
     current = {
       revision,
-      homeGarden: cloneHomeGarden(local.homeGarden),
-      gardens: local.gardens.map(cloneGarden),
+      homeGarden: cloneHomeGarden(home),
+      gardens,
       stations,
       machinePins,
       ...(outOfReach.length === 0 ? {} : { machinesOutOfReach: outOfReach }),

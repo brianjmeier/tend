@@ -42,7 +42,7 @@ test("forty sessions.archived calls at one revision build the archive listing on
   const sessions = Array.from({ length: ARCHIVED }, (_, index) => archivedEntry(index))
   const localArchived: Procedure = async (input) =>
     (input as { revision?: string }).revision === REVISION ? { unchanged: true, revision: REVISION } : { sessions, revision: REVISION }
-  const view = createInstallationView({ local: { current: () => ({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [] }), subscribe: () => () => {} } })
+  const view = createInstallationView({ local: { current: () => ({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [] }), subscribe: () => () => {} } })
   const routed = createRemoteProcedureRouter({
     local: { "sessions.archived": localArchived },
     localAction: () => undefined,

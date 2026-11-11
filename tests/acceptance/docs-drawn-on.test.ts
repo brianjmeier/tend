@@ -10,14 +10,14 @@ afterEach(closeWorlds)
 test("the person revises a doc label, marks its row, and sends one durable batch to its agent", async () => {
   const world = await openWorld({ clock: testClock({ startsAt: 1000000000000 }) })
   const session: SessionRecord = {
-    id: "sess-docs", callsign: "docs", identityRevision: 0, displayName: "Docs", alive: true, machine: "local", terminal: "fixture", terminalSessionId: null, token: "d".repeat(32), launch: { executable: "sh" }, card: { station: null, agent: null }, asks: [], gardenId: "home",
+    id: "sess-docs", callsign: "docs", identityRevision: 0, displayName: "Docs", alive: true, machine: "local", terminal: "fixture", terminalSessionId: null, token: "d".repeat(32), launch: { executable: "sh" }, card: { station: null, agent: null }, asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] },
     run: { kind: "conversation", keepAlive: false, rest: { kind: "none" as const }, program: "pi", sessionFile: "/fixture/docs.jsonl", summary: { status: "idle", revision: 0, epoch: 1, pendingRequests: 0 } },
   }
   const directory = join(world.stationsRoot, "docs")
   await mkdir(directory)
   const fixture = await installTerminal(world, directory)
   await writeFile(join(directory, "tend.station.ts"), `import { defineStation, local } from "tend"
-${fixture.import}export default defineStation({ id: "docs", title: "Docs", machine: local({ terminal: ${fixture.terminal} }), actions: {} })`)
+${fixture.import}export default defineStation({ starterBoard: "blank", childRoles: [], id: "docs", title: "Docs", machine: local({ terminal: ${fixture.terminal} }), actions: {} })`)
   await world.host.tick()
   await world.writer.write(document => ({ ...document, stations: document.stations.map(station => station.id === "docs" ? { ...station, sessions: [...station.sessions, session] } : station) }))
   await world.sessions.verbsFor("docs").mintGrant!({ sessionId: session.id, for: "session", resources: [session.id], operations: ["board.read", "board.comments.list"], epoch: "docs" })

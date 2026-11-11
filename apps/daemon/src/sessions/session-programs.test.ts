@@ -57,7 +57,7 @@ const hostingPort = (overrides: Partial<HostingPort> = {}): HostingPort => ({
   declaresSessionLifecycle: () => false,
   runSessionRemoval: async () => {},
   runSessionRestore: async () => {},
-  mailRelations: () => [], gardenSources: () => ({}),
+  mailRelations: () => [], gardenSources: () => ({}), gardenRoleOf: () => undefined,
   ...overrides,
 })
 
@@ -77,7 +77,7 @@ const world = async (options: { resting?: boolean; empty?: boolean; timers?: Tim
       conditions: [], sessions: options.empty ? [] : [{
         id: "sess-conversation", callsign: "called-sess-conversation", identityRevision: 0, displayName: "Conversation", alive: options.resting !== true, machine: "local",
         terminal: "conversation", terminalSessionId: null, token: "test-token",
-        launch: { executable: "test" }, card: { station: null, agent: null }, asks: [], gardenId: "home",
+        launch: { executable: "test" }, card: { station: null, agent: null }, asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] },
         run: {
           kind: "conversation", keepAlive: false, rest: { kind: "none" as const }, program: "pi", sessionFile: join(directory, "history.jsonl"),
           summary: { status: options.resting === true ? "exited" : "idle", revision: 7, epoch: 1, pendingRequests: 0 },

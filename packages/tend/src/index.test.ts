@@ -55,6 +55,8 @@ const fakeTerminal = (): Terminal => ({
 })
 
 const minimalConfig = () => ({
+  starterBoard: "blank" as const,
+  childRoles: [],
   id: "pr-babysitters",
   title: "PR Babysitters",
   machine: local({ terminal: fakeTerminal() }),
@@ -219,11 +221,8 @@ test("the public tool data names every Tend verb and read exactly once", () => {
     "sessions.spawn",
     "sessions.revive",
     "sessions.move",
-    "sessions.transplant",
-    "gardens.plant",
-    "gardens.rename",
-    "gardens.remove",
-    "gardens.roles.set",
+    "sessions.adopt",
+    "gardens.home.set",
     "gardens.board.read",
     "gardens.board.propose",
     "gardens.board.drop",
@@ -319,14 +318,14 @@ test("the public tool data names every Tend verb and read exactly once", () => {
   ).toBe(true)
 })
 
-test("the catalogue is sixty-four writes and twenty-six reads, each wearing its kind", () => {
+test("the catalogue is sixty-one writes and twenty-six reads, each wearing its kind", () => {
   const kinds = new Map(
     TEND_TOOL_DEFINITIONS.map(({ name, kind }) => [name, kind]),
   )
 
   expect(
     [...kinds].filter(([, kind]) => kind === "verb").map(([name]) => name),
-  ).toHaveLength(64)
+  ).toHaveLength(61)
   expect(
     [...kinds].filter(([, kind]) => kind === "read").map(([name]) => name),
   ).toEqual([
@@ -736,7 +735,7 @@ describe("defineStation", () => {
 
   test("the pre-rename commands key is refused with its own migration sentence", () => {
     expect(() =>
-      defineStation({
+      defineStation({ 
         ...minimalConfig(),
         commands: {
           "babysit-pr": {
@@ -778,7 +777,7 @@ describe("defineStation", () => {
 
   test("a machine that is not local() or ssh() is refused", () => {
     expect(() =>
-      defineStation({
+      defineStation({ 
         ...minimalConfig(),
         machine: { terminal: fakeTerminal() } as never,
       }),
@@ -787,7 +786,7 @@ describe("defineStation", () => {
 
   test("a frozen look-alike is refused too — only local() and ssh() mint a machine", () => {
     expect(() =>
-      defineStation({
+      defineStation({ 
         ...minimalConfig(),
         machine: Object.freeze({ transport: "local", terminal: fakeTerminal() }) as never,
       }),
@@ -796,13 +795,13 @@ describe("defineStation", () => {
 
   test("a loop needs its every and its run", () => {
     expect(() =>
-      defineStation({
+      defineStation({ 
         ...minimalConfig(),
         loop: { every: "30s" } as never,
       }),
     ).toThrow(/run/)
     expect(() =>
-      defineStation({
+      defineStation({ 
         ...minimalConfig(),
         loop: { run: async () => {} } as never,
       }),
@@ -810,7 +809,7 @@ describe("defineStation", () => {
   })
 
   test("a loop with both is accepted", () => {
-    const station = defineStation({
+    const station = defineStation({ 
       ...minimalConfig(),
       loop: { every: "30s", run: async () => {} },
     })
@@ -819,7 +818,7 @@ describe("defineStation", () => {
 
   test("an action needs description, input, and run", () => {
     expect(() =>
-      defineStation({
+      defineStation({ 
         ...minimalConfig(),
         actions: {
           "babysit-pr": { input: {}, run: async () => ({}) } as never,
@@ -829,7 +828,7 @@ describe("defineStation", () => {
   })
 
   test("a whole action is accepted", () => {
-    const station = defineStation({
+    const station = defineStation({ 
       ...minimalConfig(),
       actions: {
         "babysit-pr": {
@@ -843,7 +842,7 @@ describe("defineStation", () => {
   })
 
   test("an action may opt a user-only action into grant-checked agent access", () => {
-    const station = defineStation({
+    const station = defineStation({ 
       ...minimalConfig(),
       actions: {
         "babysit-pr": {
@@ -875,7 +874,7 @@ describe("defineStation", () => {
     expect(station.actions?.report?.access).toBe("station")
     expect(station.actions?.review?.delegable ?? false).toBe(false)
     expect(() =>
-      defineStation({
+      defineStation({ 
         ...minimalConfig(),
         actions: {
           review: {
@@ -899,7 +898,7 @@ describe("defineStation", () => {
       review: { description: "Review a PR.", input: { url: "string" }, access: "all", grantResource: "missing", run: async () => ({}) },
     } })).toThrow('The action "review" grantResource must name a required string input field.')
     expect(() =>
-      defineStation({
+      defineStation({ 
         ...minimalConfig(),
         actions: {
           review: {
@@ -913,7 +912,7 @@ describe("defineStation", () => {
       } as never),
     ).toThrow('The action "review" delegable must be a boolean.')
     expect(() =>
-      defineStation({
+      defineStation({ 
         ...minimalConfig(),
         actions: {
           "babysit-pr": {
@@ -928,7 +927,7 @@ describe("defineStation", () => {
       'The action "babysit-pr" access must be "all", "station", "context", or "user".',
     )
     expect(() =>
-      defineStation({
+      defineStation({ 
         ...minimalConfig(),
         actions: {
           "babysit-pr": {
@@ -1006,7 +1005,7 @@ describe("defineStation", () => {
 
   test("an action name with a dot cannot ride the route namespace", () => {
     expect(() =>
-      defineStation({
+      defineStation({ 
         ...minimalConfig(),
         actions: {
           "babysit.pr": {
@@ -1021,12 +1020,12 @@ describe("defineStation", () => {
 
   test("an arrival is an object with a run, like a loop", () => {
     expect(() =>
-      defineStation({
+      defineStation({ 
         ...minimalConfig(),
         arrival: (async () => {}) as never,
       }),
     ).toThrow(/arrival/)
-    const station = defineStation({
+    const station = defineStation({ 
       ...minimalConfig(),
       arrival: { run: async () => {} },
     })
@@ -1069,7 +1068,7 @@ describe("defineStation", () => {
 
   test("a sessionLifecycle needs its remove, and takes restore beside it", () => {
     expect(() =>
-      defineStation({
+      defineStation({ 
         ...minimalConfig(),
         sessionLifecycle: (async () => {}) as never,
       }),
@@ -1077,14 +1076,14 @@ describe("defineStation", () => {
       "sessionLifecycle must be an object with a remove(tend, event, ctx) closure.",
     )
     expect(() =>
-      defineStation({
+      defineStation({ 
         ...minimalConfig(),
         sessionLifecycle: { restore: async () => {} } as never,
       }),
     ).toThrow(
       "sessionLifecycle must be an object with a remove(tend, event, ctx) closure.",
     )
-    const station = defineStation({
+    const station = defineStation({ 
       ...minimalConfig(),
       sessionLifecycle: { remove: async () => {}, restore: async () => {} },
     })
@@ -1094,13 +1093,13 @@ describe("defineStation", () => {
 
   test("sessionLifecycle refuses an unknown key and a restore that is not a closure", () => {
     expect(() =>
-      defineStation({
+      defineStation({ 
         ...minimalConfig(),
         sessionLifecycle: { remove: async () => {}, cleanup: async () => {} } as never,
       }),
     ).toThrow('sessionLifecycle does not know the key "cleanup".')
     expect(() =>
-      defineStation({
+      defineStation({ 
         ...minimalConfig(),
         sessionLifecycle: { remove: async () => {}, restore: "later" } as never,
       }),
@@ -1270,7 +1269,7 @@ describe("the definition's icon and titled actions (ledger 177)", () => {
   })
 
   test("stationActionFacts lists the titled actions with whether their schema needs a field", () => {
-    const config = defineStation({
+    const config = defineStation({ 
       ...minimalConfig(),
       actions: {
         delegate: { description: "d", input: { goal: { type: "string" }, model: { type: "string", optional: true } }, title: "New worker…", primary: true, run: () => undefined },
@@ -1355,7 +1354,7 @@ describe("the definition's icon and titled actions (ledger 177)", () => {
   })
 
   test("stationAgentCallableActions lists what another station's agent can be granted, as declared", () => {
-    const config = defineStation({
+    const config = defineStation({ 
       ...minimalConfig(),
       actions: {
         close: { description: "c", input: { pr: "number", confirmed: "boolean" }, access: "user", delegable: true, confirm: "confirmed", run: () => undefined },

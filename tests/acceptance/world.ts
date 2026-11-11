@@ -108,7 +108,7 @@ const boot = async (world: Pick<World, "stationsRoot" | "stateDirectory" | "sock
       directory: join(world.stateDirectory, "files"),
       availableBytes: async () => 1024 ** 4,
     })
-    const conversations = createConversationHost({ memory: plentyOfMemory, turnBegan: () => {}, personPrompted: () => {}, toolsListed: async () => {}, reprovisionLaunch: (sessionId) => sessions.reprovisionLaunch(sessionId), startFailed: async () => {}, gated: () => false, judgeCall: async () => ({ verdict: "allowed", reason: "ungated", text: "", stopsTurn: false }), randomId: () => crypto.randomUUID(), launchEnvironment: launchEnvironmentOf(process.env), timers: realTimers, clock: realClock, boot: bootIdentity(Date.now(), uptime()), scope: runtime.scope("services"),
+    const conversations = createConversationHost({ gardenRoleOf: (stationId) => sessions.gardenRoleOf(stationId), memory: plentyOfMemory, turnBegan: () => {}, personPrompted: () => {}, toolsListed: async () => {}, reprovisionLaunch: (sessionId) => sessions.reprovisionLaunch(sessionId), startFailed: async () => {}, gated: () => false, judgeCall: async () => ({ verdict: "allowed", reason: "ungated", text: "", stopsTurn: false }), randomId: () => crypto.randomUUID(), launchEnvironment: launchEnvironmentOf(process.env), timers: realTimers, clock: realClock, boot: bootIdentity(Date.now(), uptime()), scope: runtime.scope("services"),
       writer,
       socketPath: world.socketPath,
       conversationsDirectory: join(world.stateDirectory, "conversations"),
@@ -296,7 +296,7 @@ const launch = (item, prepared) => ({ executable: ${JSON.stringify(world.depende
   const recipes: Record<Exclude<StationName, "asker" | "answerer">, { copy: () => Promise<unknown>; body: string }> = {
     shells: { copy: () => Promise.all(lifecycleFiles(["scenario-program.ts"])), body: `
 import { scenarioProgram } from "./scenario-program"
-export default defineStation({ id: "shells", title: "Shells", machine: local({ terminal: ${terminal}, agent: ${program} }) })
+export default defineStation({ starterBoard: "blank", childRoles: [], id: "shells", title: "Shells", machine: local({ terminal: ${terminal}, agent: ${program} }) })
 ` },
     workers: {
       copy: () => Promise.all([
@@ -339,7 +339,7 @@ export default defineStation({ ...real, machine: local({ terminal: ${terminal} }
   }
   const requestRecipes: Partial<Record<StationName, { copy: () => Promise<unknown>; body: string }>> = {
     asker: { copy: async () => {}, body: `
-export default defineStation({
+export default defineStation({ starterBoard: "blank", childRoles: [],
   id: "asker", title: "Asker", machine: local({ terminal: ${terminal} }),
   loop: { every: "1s", async run(tend, ctx) {
     await tend.draw({ asked: ctx.asked.map((request) => ({ id: request.id, kind: request.kind, outcome: request.outcome })) })
@@ -354,7 +354,7 @@ export default defineStation({
 ` },
     answerer: { copy: async () => {}, body: `
 import { existsSync } from "node:fs"
-export default defineStation({
+export default defineStation({ starterBoard: "blank", childRoles: [],
   id: "answerer", title: "Answerer", machine: local({ terminal: ${terminal} }),
   loop: { every: "1s", async run(tend, ctx) {
     await tend.draw({ waiting: ctx.requests.map((request) => request.id) })

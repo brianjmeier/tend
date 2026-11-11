@@ -2,7 +2,10 @@ import { COMPONENTS, EDIT_KEYS, GRID_COLUMNS, type BoardEdit, type ComponentName
 import { expectExactRecord, expectList, expectNonEmptyString, expectNullableString, expectOneOf, expectRecord, expectString, type Refuse } from "./decode"
 import { isIsoStamp } from "./wire-vocabulary"
 
-export type Proposer = { readonly kind: "person" } | { readonly kind: "tendy"; readonly sessionId: string }
+export type Proposer =
+  | { readonly kind: "person" }
+  | { readonly kind: "tendy"; readonly sessionId: string }
+  | { readonly kind: "role"; readonly role: string }
 
 export type Proposal = { readonly id: string; readonly edit: BoardEdit; readonly by: Proposer; readonly at: string }
 
@@ -59,10 +62,14 @@ const decodeEdit = (value: unknown, where: string, refuse: Refuse): BoardEdit =>
 }
 
 const decodeProposer = (value: unknown, where: string, refuse: Refuse): Proposer => {
-  const kind = expectOneOf(expectRecord(value, where, refuse).kind, ["person", "tendy"] as const, `${where}.kind`, refuse)
+  const kind = expectOneOf(expectRecord(value, where, refuse).kind, ["person", "tendy", "role"] as const, `${where}.kind`, refuse)
   if (kind === "person") {
     expectExactRecord(value, ["kind"], where, refuse)
     return { kind }
+  }
+  if (kind === "role") {
+    const record = expectExactRecord(value, ["kind", "role"], where, refuse)
+    return { kind, role: expectNonEmptyString(record.role, `${where}.role`, refuse) }
   }
   const record = expectExactRecord(value, ["kind", "sessionId"], where, refuse)
   return { kind, sessionId: expectNonEmptyString(record.sessionId, `${where}.sessionId`, refuse) }

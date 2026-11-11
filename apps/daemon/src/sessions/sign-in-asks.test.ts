@@ -47,7 +47,7 @@ const sessionOf = (id: string, root: string): SessionRecord => ({
   token: tokenOf(id),
   launch: { executable: "sh", cwd: root },
   card: { station: null, agent: null },
-  asks: [], gardenId: "home",
+  asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] },
   run: {
     kind: "conversation", keepAlive: false, rest: { kind: "none" as const },
     program: id === "s3" ? "pi" : "claude-code",

@@ -82,7 +82,6 @@ const wireStation = (overrides: Record<string, unknown> = {}) => ({
       terminal: "zellij",
       mail: { revision: 0, count: 0 },
       card: { station: { title: "PR #15" }, agent: null },
-      gardenId: "home",
     },
   ],
   frame: null,
@@ -91,7 +90,7 @@ const wireStation = (overrides: Record<string, unknown> = {}) => ({
 
 const board = (revision: number, stations: unknown[] = [wireStation()]) => ({
   revision,
-  homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [],
+  homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
   stations,
 })
 

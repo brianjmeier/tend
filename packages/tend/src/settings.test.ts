@@ -30,6 +30,8 @@ const workersSchema = {
 } satisfies SettingsSchema
 
 const minimalConfig = () => ({
+  starterBoard: "blank" as const,
+  childRoles: [],
   id: "workers",
   title: "Workers",
   machine: local({ terminal: fakeTerminal() }),
@@ -287,7 +289,7 @@ describe("defineStation with settings", () => {
   })
 
   test("machineOf is admitted beside the settings it reads", () => {
-    const config = defineStation({
+    const config = defineStation({ 
       ...minimalConfig(),
       settings: workersSchema,
       machineOf: (settings) =>
@@ -319,7 +321,7 @@ describe("resolveStationMachine", () => {
   })
 
   test("machineOf answers with the admitted settings", () => {
-    const config = defineStation({
+    const config = defineStation({ 
       ...minimalConfig(),
       settings: workersSchema,
       machineOf: (settings) =>
@@ -344,7 +346,7 @@ describe("resolveStationMachine", () => {
   })
 
   test("a machineOf that answers something else is refused", () => {
-    const config = defineStation({
+    const config = defineStation({ 
       ...minimalConfig(),
       settings: workersSchema,
       machineOf: (() => ({ transport: "local" })) as never,

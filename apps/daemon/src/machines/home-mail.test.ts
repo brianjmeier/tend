@@ -232,19 +232,19 @@ test("the Mac refuses a letter whose sender is not a session the handing machine
 
 const sessionOn = (id: string, callsign: string, machine: string) => ({
   id, callsign, identityRevision: 0, displayName: callsign, alive: true, machine, terminal: "zellij",
-  mail: { revision: 0, count: 0 }, card: { station: null, agent: null }, gardenId: "home",
+  mail: { revision: 0, count: 0 }, card: { station: null, agent: null },
 })
 
 test("a sender is the handing machine's only when the Mac's own view of that link owns it, not when its snapshot says so", () => {
   const mac: SnapshotSource = {
-    current: () => ({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [{ id: "upkeep", title: "Upkeep", updatedRevision: 1, draw: null, view: null, frame: null,
+    current: () => ({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [{ id: "upkeep", title: "Upkeep", updatedRevision: 1, draw: null, view: null, frame: null,
       sessions: [sessionOn("session-local", "steady-whale", "local")] }] }),
     subscribe: () => () => {},
   }
   const view = createInstallationView({ local: mac })
   const devbox = view.machine(DEVBOX, "dev-brian")
   devbox.registerStation("prs", "PRs")
-  devbox.beginStream("daemon", "stream").publish({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [{ id: "prs", title: "PRs", updatedRevision: 1, draw: null, view: null, frame: null,
+  devbox.beginStream("daemon", "stream").publish({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [{ id: "prs", title: "PRs", updatedRevision: 1, draw: null, view: null, frame: null,
     sessions: [sessionOn(TIDY_GECKO.sessionId, "tidy-gecko", DEVBOX), sessionOn("session-local", "steady-whale", DEVBOX), sessionOn("sess-claims-other", "calm-otter", "local")] }] })
   try {
     expect(rosterSender(view, TIDY_GECKO.sessionId, DEVBOX)).toEqual(TIDY_GECKO)

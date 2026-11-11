@@ -231,7 +231,6 @@ const SESSION_KEYS = [
   "terminal",
   "mail",
   "card",
-  "gardenId",
 ] as const
 
 const decodeSession = (value: unknown): WireSession => {
@@ -268,7 +267,6 @@ const decodeSession = (value: unknown): WireSession => {
     ...(Object.hasOwn(record, "desk") ? { desk: expectRemoteDesk(record.desk) } : {}),
     ...(Object.hasOwn(record, "reveal") ? { reveal: decodeSessionRevealed(record.reveal, "reveal", refuse) } : {}),
     ...(Object.hasOwn(record, "unlisted") ? { unlisted: decode.expectTrue(record.unlisted, "unlisted") } : {}),
-    gardenId: decode.expectNonEmptyString(record.gardenId, "gardenId"),
   }
 }
 

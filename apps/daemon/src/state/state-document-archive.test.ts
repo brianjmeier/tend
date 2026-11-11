@@ -64,7 +64,7 @@ const archivedSession = (id: string, mailBytes: number) => ({
     token: `token-${id}`,
     launch: { executable: "sh" },
     card: { station: { glance: id }, agent: null },
-    asks: [], gardenId: "home",
+    asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] },
     createdAt: "2026-10-28T00:00:00.000Z",
     ...(mailBytes === 0 ? {} : { mail: mailOf(mailBytes) }),
   },

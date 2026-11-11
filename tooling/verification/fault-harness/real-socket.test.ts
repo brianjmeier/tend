@@ -15,7 +15,7 @@ import { CONVERGENCE_BACKOFF_CAP_MS } from "../../../apps/daemon/src/runtime/bac
 import type { ConnectionState } from "../../../packages/protocol/src/connection-state"
 
 const machineId = "brian@dev.internal"
-const empty: SnapshotSource = { current: () => ({ revision: 0, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [] }), subscribe: () => () => {} }
+const empty: SnapshotSource = { current: () => ({ revision: 0, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [] }), subscribe: () => () => {} }
 const sidecar = new URL("../../../apps/daemon/src/bootstrap/daemon-sidecar.ts", import.meta.url).pathname
 const standIn = join(import.meta.dir, "forward-stand-in.ts")
 const unixFetch = fetch as unknown as (url: string, init: RequestInit & { readonly unix: string }) => Promise<Response>

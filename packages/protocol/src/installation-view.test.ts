@@ -8,8 +8,7 @@ import type {
 } from "./board-snapshot"
 import type { SnapshotSource } from "./snapshot-merge"
 
-const session = (id: string, machine: string): WireSession => ({ gardenId: "home",
-  id,
+const session = (id: string, machine: string): WireSession => ({   id,
   callsign: `called-${id}`,
   identityRevision: 0,
   displayName: id,
@@ -42,7 +41,7 @@ test("the installation view resolves one owning machine and refuses ambiguous ow
   const view = createInstallationView({
     local: fixedSource({
       revision: 1,
-      homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [],
+      homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
       stations: [
         station("local", [session("local-session", "local")]),
         station("shared", [session("shared-session", "local")]),
@@ -54,7 +53,7 @@ test("the installation view resolves one owning machine and refuses ambiguous ow
   devbox.registerStation("shared", "shared")
   devbox.beginStream("daemon-dev", "stream-dev").publish({
     revision: 9,
-    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [],
+    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
     stations: [
       station("remote", [
         session("remote-session", "brian@dev.internal"),
@@ -92,7 +91,7 @@ test("the installation view resolves one owning machine and refuses ambiguous ow
 
 test("one unavailable machine does not hide or degrade another machine", () => {
   const view = createInstallationView({
-    local: fixedSource({ revision: 0, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [] }),
+    local: fixedSource({ revision: 0, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [] }),
   })
   const one = view.machine("brian@one.internal", "one")
   const two = view.machine("brian@two.internal", "two")
@@ -100,12 +99,12 @@ test("one unavailable machine does not hide or degrade another machine", () => {
   two.registerStation("two-station", "two-station")
   one.beginStream("daemon-one", "stream-one").publish({
     revision: 1,
-    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [],
+    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
     stations: [station("one-station", [])],
   })
   two.beginStream("daemon-two", "stream-two").publish({
     revision: 1,
-    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [],
+    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
     stations: [station("two-station", [])],
   })
 
@@ -132,17 +131,17 @@ test("one unavailable machine does not hide or degrade another machine", () => {
 })
 
 test("complete authenticated machine sources claim empty stations and remove absent ones", () => {
-  const view = createInstallationView({ local: fixedSource({ revision: 0, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [] }) })
+  const view = createInstallationView({ local: fixedSource({ revision: 0, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [] }) })
   const home = view.machine("local", "local", { ownsSnapshot: true })
   const peer = view.machine("brian@peer", "peer", { ownsSnapshot: true })
-  home.beginStream("home", "1").publish({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [station("tunnels", [])] })
+  home.beginStream("home", "1").publish({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [station("tunnels", [])] })
   const stream = peer.beginStream("peer", "1")
-  stream.publish({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [station("workers", [])] })
+  stream.publish({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [station("workers", [])] })
   expect(view.current().stations.map(station => station.id)).toEqual(["workers", "tunnels"])
   expect(view.stationOwner("workers")).toEqual({ kind: "machine", machineId: "brian@peer" })
   home.setState("reconnecting")
   expect(view.current().stations.find(station => station.id === "workers")?.frame).toBeNull()
-  stream.publish({ revision: 2, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [] })
+  stream.publish({ revision: 2, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [] })
   expect(view.stationOwner("workers")).toEqual({ kind: "unknown" })
   view.stop()
 })

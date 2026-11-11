@@ -49,6 +49,8 @@ const sessionVerbsRefusing = (): SessionVerbs => {
     ladder: refuse,
     revive: refuse,
     move: refuse,
+    adopt: refuse,
+    gardenBoards: { read: refuse, propose: refuse, drop: refuse },
     draw: refuse,
     reveal: refuse,
     ask: refuse,
@@ -157,7 +159,7 @@ describe("tend.code", () => {
         ...station,
         sessions: [{
           id: "sess-a", callsign: "called-a", identityRevision: 0, displayName: "a", alive: true, machine: "local", terminal: "fake", terminalSessionId: null,
-          token: "tok-a", launch: { executable: "sh" }, card: { station: null, agent: null }, asks: [], gardenId: "home",
+          token: "tok-a", launch: { executable: "sh" }, card: { station: null, agent: null }, asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] },
           run: {
             kind: "conversation", keepAlive: false, rest: { kind: "none" }, program: "pi", sessionFile: "/state/a.jsonl",
             summary: { status: "idle", revision: 0, epoch: 1, pendingRequests: 0 },

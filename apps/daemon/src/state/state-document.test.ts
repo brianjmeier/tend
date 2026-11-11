@@ -35,7 +35,7 @@ const rawSession = (session: SessionRecord): RawLaunchSessionRecord => {
 
 const populatedDocument = (): StateDocument => ({
   revision: 41,
-  homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [],
+  homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
   stations: [
     {
       id: "pr-babysitters",
@@ -67,7 +67,7 @@ const populatedDocument = (): StateDocument => ({
             station: { title: "PR #15", tone: "active" },
             agent: null,
           },
-          asks: [], gardenId: "home",
+          asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] },
         },
       ],
     },
@@ -87,7 +87,7 @@ const populatedDocument = (): StateDocument => ({
         terminalSessionId: null,
         token: "tok-old",
         launch: { executable: "sh" },
-        card: { station: null, agent: null }, asks: [], gardenId: "home",
+        card: { station: null, agent: null }, asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] },
       },
     },
   ],
@@ -114,7 +114,7 @@ describe("emptyStateDocument", () => {
   test("starts at revision 0 with nothing in it", () => {
     expect(emptyStateDocument()).toEqual({
       revision: 0,
-      homeGarden: homeGardenAsShipped(), gardens: [],
+      homeGarden: homeGardenAsShipped(),
       stations: [],
       archived: [],
       invocations: {},
@@ -206,15 +206,18 @@ describe("projectSnapshot", () => {
   test("an empty document projects the empty board", () => {
     expect(projectSnapshot(emptyStateDocument())).toEqual({
       revision: 0,
-      homeGarden: homeGardenAsShipped(), gardens: [],
+      homeGarden: homeGardenAsShipped(),
+      gardens: [],
       stations: [],
     })
   })
 
-  test("the wire sees facts and draws, never launches or tokens", () => {
-    expect(projectSnapshot(populatedDocument())).toEqual({
+  test("the wire sees facts and draws, never launches or tokens; a garden offers the roles its station declares", () => {
+    const document = populatedDocument()
+    expect(projectSnapshot({ ...document, stations: document.stations.map((station) => ({ ...station, childRoles: ["workers"] })) })).toEqual({
       revision: 41,
-      homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [],
+      homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
+      gardens: [{ id: "sess-a1", name: "PR #15", parent: { kind: "home" }, machine: "local", board: { template: { id: "blank", regions: [] }, proposals: [] }, roles: ["workers"] }],
       stations: [
         {
           id: "pr-babysitters",
@@ -242,7 +245,6 @@ describe("projectSnapshot", () => {
                 station: { title: "PR #15", tone: "active" },
                 agent: null,
               },
-              gardenId: "home",
             },
           ],
           frame: { kind: "loop-failing", detail: "poll: gh timeout" },
@@ -357,7 +359,7 @@ describe("decodeStateDocument", () => {
     const withDraw: StateDocument = {
       ...document,
       revision: 1,
-      homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [],
+      homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
       stations: [
         {
           id: "c",
@@ -385,7 +387,7 @@ describe("decodeStateDocument", () => {
     expect(() =>
       decodeStateDocument({
         revision: 0,
-        homeGarden: homeGardenAsShipped(), gardens: [],
+        homeGarden: homeGardenAsShipped(),
         stations: [
           {
             id: "c",
@@ -1231,7 +1233,7 @@ describe("decodeStateDocument", () => {
     expect(() =>
       decodeStateDocument({
         revision: 0,
-        homeGarden: homeGardenAsShipped(), gardens: [],
+        homeGarden: homeGardenAsShipped(),
         stations: [
           {
             id: "c",
@@ -1293,13 +1295,13 @@ describe("decodeStateDocument", () => {
 
   test("a non-integer revision is refused", () => {
     expect(() =>
-      decodeStateDocument({ revision: 1.5, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [], archived: [], invocations: {}, retainedInvocations: [], requests: [] }),
+      decodeStateDocument({ revision: 1.5, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, stations: [], archived: [], invocations: {}, retainedInvocations: [], requests: [] }),
     ).toThrow(/revision/)
   })
 
   test("a negative revision is refused", () => {
     expect(() =>
-      decodeStateDocument({ revision: -1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [], archived: [], invocations: {}, retainedInvocations: [], requests: [] }),
+      decodeStateDocument({ revision: -1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, stations: [], archived: [], invocations: {}, retainedInvocations: [], requests: [] }),
     ).toThrow(/revision/)
   })
 
@@ -1307,7 +1309,7 @@ describe("decodeStateDocument", () => {
     expect(() =>
       decodeStateDocument({
         revision: 0,
-        homeGarden: homeGardenAsShipped(), gardens: [],
+        homeGarden: homeGardenAsShipped(),
         stations: [],
         archived: [],
         invocations: { "inv-1": { outcome: "pending" } },
@@ -1319,7 +1321,7 @@ describe("decodeStateDocument", () => {
 
   test("a stored rename refused for a moved identity keeps the identity that stands, and one carrying a malformed identity is refused", () => {
     const moved = { sessionId: "s1", expected: 1, current: { identityRevision: 2, displayName: "Theirs", subtitle: null, refs: [] } }
-    const documentWith = (answer: unknown) => ({ revision: 0, stations: [], archived: [], invocations: { "inv-1": answer }, retainedInvocations: [], requests: [], homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [] })
+    const documentWith = (answer: unknown) => ({ revision: 0, stations: [], archived: [], invocations: { "inv-1": answer }, retainedInvocations: [], requests: [], homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } } })
     const answer = { outcome: "error" as const, message: "moved", code: "identity-revision-moved" as const, moved }
     expect(decodeStateDocument(documentWith(answer)).invocations["inv-1"]).toEqual(answer)
     expect(() => decodeStateDocument(documentWith({ ...answer, moved: { ...moved, current: { displayName: "Theirs" } } }))).toThrow(/moved/)
@@ -1387,7 +1389,7 @@ describe("the run helpers", () => {
       terminalSessionId: null,
       token: "tok-1",
       launch: { kind: "configured-agent" },
-      card: { station: null, agent: null }, asks: [], gardenId: "home",
+      card: { station: null, agent: null }, asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] },
       run: { ...base, ...overrides },
     }
   }
@@ -1732,7 +1734,7 @@ describe("a document written before attention was stored (CFG-04)", () => {
     expect(() => decodeStateDocument(raw)).toThrow(/carries an unknown key "inbox"/)
     const { inbox: _inbox, ...withoutFeed } = raw
     expect(() => decodeStateDocument(withoutFeed)).toThrow(/is missing "requests"/)
-    expect(() => decodeStateDocument({ ...withoutFeed, requests: [], homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [] })).toThrow(/invocations\["inv-git"\] carries an unknown key "failed"/)
+    expect(() => decodeStateDocument({ ...withoutFeed, requests: [], homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } } })).toThrow(/invocations\["inv-git"\] carries an unknown key "failed"/)
   })
 
   test("through the ladder it restores whole, without the feed, and writes back as itself", async () => {
@@ -1769,7 +1771,7 @@ describe("a conversation's captured transcript authority", () => {
               terminalSessionId: null,
               token: "tok",
               launch: { kind: "configured-agent" },
-              card: { station: null, agent: null }, asks: [], gardenId: "home",
+              card: { station: null, agent: null }, asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] },
               run: {
                 kind: "conversation", keepAlive: false, rest: { kind: "none" as const },
                 program: "pi",

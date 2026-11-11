@@ -1,4 +1,4 @@
-import { gardenIsKnown, roleRefusal } from "../../../../packages/protocol/src/garden-tree"
+import { adoptionRefusal, HOME_GARDEN_ID, HOME_MACHINE, parentInTree, parentScopeRefusal, roleRefusal } from "../../../../packages/protocol/src/garden-tree"
 import { decodeReportListing } from "../../../../packages/protocol/src/reports-wire"
 import { decodeDeleteArchivedReceipt, unreachableReceipt, type DeleteArchivedReceipt } from "../../../../packages/protocol/src/archive-delete-wire"
 import { decodeLogGroupListing } from "../../../../packages/protocol/src/log-groups-wire"
@@ -589,24 +589,20 @@ export const createRemoteProcedureRouter = (options: {
     const local = options.local[name]
     if (local !== undefined) procedures[name] = forwardStation(name, local)
   }
-  const requireHeldGarden = (id: unknown, refusal: string): void => {
-    if (typeof id === "string" && !gardenIsKnown(options.view.current().gardens, id)) speakably(refusal)
-  }
-  const viewedSession = (id: unknown) => {
-    const station = options.view.current().stations.find((candidate) => candidate.sessions.some((session) => session.id === id))
-    const session = station?.sessions.find((candidate) => candidate.id === id)
-    return station === undefined || session === undefined ? undefined : { stationId: station.id, gardenId: session.gardenId }
-  }
-  const requireRoleOffered = (gardenId: unknown, stationId: unknown): void => {
-    if (typeof gardenId !== "string" || typeof stationId !== "string") return
-    const refusal = roleRefusal(options.view.current().gardens, gardenId, stationId)
+  const roleOfViewed = (id: unknown): string | undefined =>
+    options.view.current().stations.find((station) => station.sessions.some((session) => session.id === id))?.id
+  const requireRoleOffered = (parent: unknown, role: unknown): void => {
+    if (typeof parent !== "string" || typeof role !== "string") return
+    const parentRole = roleOfViewed(parent)
+    const garden = options.view.current().gardens.find((candidate) => candidate.id === parent)
+    if (parentRole === undefined || garden === undefined) return
+    const refusal = roleRefusal(parentRole, garden.roles, role)
     if (refusal !== undefined) speakably(refusal)
   }
   const forwardedSpawn = procedures["sessions.spawn"]
   if (forwardedSpawn !== undefined) {
     procedures["sessions.spawn"] = async (input, execution) => {
-      if (isRecord(input)) requireHeldGarden(input.garden, `There is no garden "${String(input.garden)}" to start a session in.`)
-      if (isRecord(input)) requireRoleOffered(input.parent === undefined ? input.garden : viewedSession(input.parent)?.gardenId, input.stationId)
+      if (isRecord(input)) requireRoleOffered(input.parent, input.stationId)
       const link = isRecord(input) && isRecord(input.link) ? input.link : undefined
       const stationId = stationIdOf(input)
       if (link !== undefined && typeof link.session === "string" && stationId !== undefined) {
@@ -635,12 +631,44 @@ export const createRemoteProcedureRouter = (options: {
     const local = options.local[name]
     if (local !== undefined) procedures[name] = forwardSession(name, local)
   }
-  const forwardedTransplant = procedures["sessions.transplant"]
-  if (forwardedTransplant !== undefined) {
-    procedures["sessions.transplant"] = async (input, execution) => {
-      if (isRecord(input)) requireHeldGarden(input.gardenId, `There is no garden "${String(input.gardenId)}".`)
-      if (isRecord(input)) requireRoleOffered(input.gardenId, viewedSession(input.id)?.stationId)
-      return forwardedTransplant(input, execution)
+  const forwardedAdopt = procedures["sessions.adopt"]
+  if (forwardedAdopt !== undefined) {
+    procedures["sessions.adopt"] = async (input, execution) => {
+      if (isRecord(input) && typeof input.id === "string" && typeof input.parent === "string") {
+        const parentOf = parentInTree(options.view.current().gardens)
+        const caller = execution?.caller
+        const scope = caller?.kind === "agent" ? parentScopeRefusal({ kind: "tendy", id: caller.sessionId }, { holderOf: roleOfViewed, parentOf }, { tendy: input.id, parent: input.parent }) : undefined
+        if (scope !== undefined) speakably(scope)
+        const refusal = adoptionRefusal(parentOf, input.id, input.parent)
+        if (refusal !== undefined) speakably(refusal)
+        requireRoleOffered(input.parent, roleOfViewed(input.id))
+      }
+      return forwardedAdopt(input, execution)
+    }
+  }
+  const homeTarget = () =>
+    HOME_MACHINE === "local" ? undefined : { machineId: HOME_MACHINE, client: options.remote.clientForMachine(HOME_MACHINE) }
+  const gardenTarget = async (input: unknown) => {
+    const garden = isRecord(input) && typeof input.garden === "string" ? input.garden : undefined
+    if (garden === undefined) return undefined
+    return garden === HOME_GARDEN_ID ? homeTarget() : clientForSession({ id: garden })
+  }
+  for (const name of ["gardens.board.read", "gardens.board.propose", "gardens.board.drop", "gardens.board.discard", "gardens.board.lock"]) {
+    const local = options.local[name]
+    if (local === undefined) continue
+    procedures[name] = async (input, execution) => {
+      if (execution?.caller?.kind === "agent") return local(input, execution)
+      const target = await gardenTarget(input)
+      return target === undefined ? local(input, execution) : callRemote(target, name, input, execution)
+    }
+  }
+  const localHomeSet = options.local["gardens.home.set"]
+  if (localHomeSet !== undefined) {
+    procedures["gardens.home.set"] = async (input, execution) => {
+      const tendy = isRecord(input) && isRecord(input.tendy) ? input.tendy : undefined
+      if (tendy?.kind === "tendy" && roleOfViewed(tendy.id) === undefined) speakably(`There is no Tendy "${String(tendy.id)}".`)
+      const target = homeTarget()
+      return target === undefined ? localHomeSet(input, execution) : callRemote(target, "gardens.home.set", input, execution)
     }
   }
 
@@ -767,7 +795,6 @@ export const createRemoteProcedureRouter = (options: {
             "a move is legal only between stations declaring the same machine and terminal.",
         )
       }
-      if (isRecord(input)) requireRoleOffered(viewedSession(input.id)?.gardenId, input.stationId)
       return callRemote(source, "sessions.move", input, execution)
     }
   }

@@ -47,7 +47,7 @@ const world = async (boards: BoardsRecord | undefined) => {
     token: TOKEN,
     launch: { executable: "sh", cwd: root },
     card: { station: null, agent: null },
-    asks: [], gardenId: "home",
+    asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] },
     run: {
       kind: "conversation", keepAlive: false, rest: { kind: "none" as const },
       program: "pi",

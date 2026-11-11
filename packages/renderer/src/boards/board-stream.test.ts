@@ -16,7 +16,7 @@ test("a station's defaults ride the snapshot exactly, and a stray key inside the
     const world = collect()
     const consumer = createBoardStreamConsumer(world.handlers)
     opening(consumer)
-    consumer.receive(snapshotLine({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [station] }, 2))
+    consumer.receive(snapshotLine({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [station] }, 2))
     return world
   }
   const withModel = decodeOne(
@@ -37,7 +37,7 @@ test("a station's declared agent rides the snapshot as a program id (AG-03); an 
     const world = collect()
     const consumer = createBoardStreamConsumer(world.handlers)
     opening(consumer)
-    consumer.receive(snapshotLine({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [station] }, 2))
+    consumer.receive(snapshotLine({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [station] }, 2))
     return world
   }
   expect(decodeOne(wireStation({ agent: "claude-code" })).snapshots[0]?.stations[0]?.agent).toBe("claude-code")
@@ -56,7 +56,7 @@ test("the launching machine's resolved choice reaches the draft before any sessi
     const world = collect()
     const consumer = createBoardStreamConsumer(world.handlers)
     opening(consumer)
-    consumer.receive(snapshotLine({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [station] }, 2))
+    consumer.receive(snapshotLine({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [station] }, 2))
     return world
   }
   const launchPreview = { program: { id: "codex", label: "Codex" }, model: { kind: "named", value: "gpt-policy", name: "GPT Policy" }, effort: { kind: "named", name: "high" } } as const
@@ -69,7 +69,7 @@ test("a station's owner rides the snapshot as its session id; a non-string owner
     const world = collect()
     const consumer = createBoardStreamConsumer(world.handlers)
     opening(consumer)
-    consumer.receive(snapshotLine({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [station] }, 2))
+    consumer.receive(snapshotLine({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [station] }, 2))
     return world
   }
   expect(decodeOne(wireStation({ ownerSessionId: "sess-owner" })).snapshots[0]?.stations[0]?.ownerSessionId).toBe("sess-owner")
@@ -82,7 +82,7 @@ test("a station's request counts ride the snapshot as two counts; anything else 
     const world = collect()
     const consumer = createBoardStreamConsumer(world.handlers)
     opening(consumer)
-    consumer.receive(snapshotLine({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [station] }, 2))
+    consumer.receive(snapshotLine({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [station] }, 2))
     return world
   }
   expect(decodeOne(wireStation({ requests: { waiting: 2, asked: 0 } })).snapshots[0]?.stations[0]?.requests).toEqual({ waiting: 2, asked: 0 })
@@ -109,7 +109,6 @@ const wireStation = (overrides: Record<string, unknown> = {}) => ({
       terminal: "zellij",
       mail: { revision: 0, count: 0 },
       card: { station: { title: "PR #15" }, agent: null },
-      gardenId: "home",
     },
   ],
   frame: null,
@@ -178,7 +177,7 @@ const snapshotLine = (
 })
 
 describe("createBoardStreamConsumer", () => {
-  test("the garden tree and each session's garden ride the snapshot; a frame missing either is refused, named", () => {
+  test("the garden tree and Home's Tendy ride the snapshot; a frame missing either is refused, named", () => {
     const decode = (snapshot: unknown) => {
       const world = collect()
       const consumer = createBoardStreamConsumer(world.handlers)
@@ -186,14 +185,15 @@ describe("createBoardStreamConsumer", () => {
       consumer.receive(snapshotLine(snapshot, 2))
       return world
     }
-    const reviews = { id: "garden-a", name: "Reviews", parent: { kind: "home" as const }, machine: "local", createdAt: "2026-11-11T10:00:00.000Z", board: { template: { id: "garden", regions: [] }, proposals: [] }, roles: [] }
-    const planted = decode({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [reviews], stations: [wireStation({ sessions: [{ ...wireStation().sessions[0]!, gardenId: "garden-a" }] })] })
-    expect(planted.snapshots[0]?.gardens).toEqual([reviews])
-    expect(planted.snapshots[0]?.stations[0]?.sessions[0]?.gardenId).toBe("garden-a")
+    const home = { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "tendy" as const, id: "sess-lead" } }
+    const lead = { id: "sess-lead", name: "Lead", parent: { kind: "home" as const }, machine: "local", board: { template: { id: "garden", regions: [] }, proposals: [] }, roles: ["workers"] }
+    const child = { ...lead, id: "sess-child", name: "Child", parent: { kind: "garden" as const, id: "sess-lead" }, roles: [] }
+    const read = decode({ revision: 1, homeGarden: home, gardens: [lead, child], stations: [wireStation()] })
+    expect(read.snapshots[0]?.gardens).toEqual([lead, child])
+    expect(read.snapshots[0]?.homeGarden).toEqual(home)
     expect(decode({ revision: 1, stations: [wireStation()] }).failures.join("\n")).toContain("homeGarden")
-    expect(decode({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, stations: [wireStation()] }).failures.join("\n")).toContain("gardens")
-    const { gardenId: _dropped, ...ungardened } = wireStation().sessions[0]!
-    expect(decode({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [wireStation({ sessions: [ungardened] })] }).failures.join("\n")).toContain("gardenId")
+    expect(decode({ revision: 1, homeGarden: home, stations: [wireStation()] }).failures.join("\n")).toContain("gardens")
+    expect(decode({ revision: 1, homeGarden: { board: home.board }, gardens: [], stations: [wireStation()] }).failures.join("\n")).toContain("homeGarden")
   })
 
   test("hello, status, snapshot — the board arrives", () => {
@@ -201,7 +201,7 @@ describe("createBoardStreamConsumer", () => {
     const consumer = createBoardStreamConsumer(world.handlers)
     opening(consumer)
     consumer.receive(
-      snapshotLine({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [wireStation()] }, 2),
+      snapshotLine({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [wireStation()] }, 2),
     )
     expect(world.failures).toEqual([])
     expect(world.snapshots.length).toBe(1)
@@ -237,13 +237,12 @@ describe("createBoardStreamConsumer", () => {
       snapshotLine(
         {
           revision: 1,
-          homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [],
+          homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
           stations: [
             wireStation({
               sessions: [
                 {
                   id: "sess-a1",
-                  gardenId: "home",
                   callsign: "called-sess-a1",
                   identityRevision: 0,
                   displayName: "PR #15",
@@ -266,7 +265,7 @@ describe("createBoardStreamConsumer", () => {
       conversation,
     )
 
-    consumer.receive(snapshotLine({ revision: 2, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [wireStation()] }, 3))
+    consumer.receive(snapshotLine({ revision: 2, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [wireStation()] }, 3))
     expect(world.failures).toEqual([])
     expect(
       Object.hasOwn(world.snapshots[1].stations[0].sessions[0], "conversation"),
@@ -276,13 +275,12 @@ describe("createBoardStreamConsumer", () => {
   test("a session's remembered desk rides the snapshot as bytes, unread; a desk that is not a string refuses the frame, named", () => {
     const withDesk = (desk: unknown) => ({
       revision: 1,
-      homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [],
+      homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
       stations: [
         wireStation({
           sessions: [
             {
               id: "sess-a1",
-              gardenId: "home",
               callsign: "called-sess-a1",
               identityRevision: 0,
               displayName: "PR #15",
@@ -305,7 +303,7 @@ describe("createBoardStreamConsumer", () => {
     expect(world.failures).toEqual([])
     expect(world.snapshots[0].stations[0].sessions[0].desk).toBe(bytes)
 
-    consumer.receive(snapshotLine({ revision: 2, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [wireStation()] }, 3))
+    consumer.receive(snapshotLine({ revision: 2, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [wireStation()] }, 3))
     expect(world.failures).toEqual([])
     expect(Object.hasOwn(world.snapshots[1].stations[0].sessions[0], "desk")).toBe(false)
 
@@ -320,11 +318,11 @@ describe("createBoardStreamConsumer", () => {
     const world = collect()
     const consumer = createBoardStreamConsumer(world.handlers)
     opening(consumer)
-    const stamped = { id: "sess-a1", gardenId: "home", callsign: "called-sess-a1", identityRevision: 0, displayName: "PR #15", alive: true, machine: "local", terminal: "zellij", mail: { revision: 0, count: 0 }, card: { station: null, agent: null }, lastPromptAt: "2026-09-03T11:05:00.000Z" }
-    consumer.receive(snapshotLine({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [wireStation({ sessions: [stamped] })] }, 2))
+    const stamped = { id: "sess-a1", callsign: "called-sess-a1", identityRevision: 0, displayName: "PR #15", alive: true, machine: "local", terminal: "zellij", mail: { revision: 0, count: 0 }, card: { station: null, agent: null }, lastPromptAt: "2026-09-03T11:05:00.000Z" }
+    consumer.receive(snapshotLine({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [wireStation({ sessions: [stamped] })] }, 2))
     expect(world.failures).toEqual([])
     expect(world.snapshots[0].stations[0].sessions[0].lastPromptAt).toBe("2026-09-03T11:05:00.000Z")
-    consumer.receive(snapshotLine({ revision: 2, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [wireStation()] }, 3))
+    consumer.receive(snapshotLine({ revision: 2, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [wireStation()] }, 3))
     expect(world.failures).toEqual([])
     expect(Object.hasOwn(world.snapshots[1].stations[0].sessions[0], "lastPromptAt")).toBe(false)
   })
@@ -333,8 +331,8 @@ describe("createBoardStreamConsumer", () => {
     const world = collect()
     const consumer = createBoardStreamConsumer(world.handlers)
     opening(consumer)
-    const unlisted = { id: "sess-d", gardenId: "home", callsign: "called-sess-d", identityRevision: 0, displayName: "New worker", alive: true, machine: "local", terminal: "zellij", mail: { revision: 0, count: 0 }, card: { station: null, agent: null }, unlisted: true }
-    consumer.receive(snapshotLine({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [wireStation({ sessions: [unlisted] })] }, 2))
+    const unlisted = { id: "sess-d", callsign: "called-sess-d", identityRevision: 0, displayName: "New worker", alive: true, machine: "local", terminal: "zellij", mail: { revision: 0, count: 0 }, card: { station: null, agent: null }, unlisted: true }
+    consumer.receive(snapshotLine({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [wireStation({ sessions: [unlisted] })] }, 2))
     expect(world.failures).toEqual([])
     expect(world.snapshots[0].stations[0].sessions[0].unlisted).toBe(true)
   })
@@ -348,13 +346,12 @@ describe("createBoardStreamConsumer", () => {
         snapshotLine(
           {
             revision: 1,
-            homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [],
+            homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
             stations: [
               wireStation({
                 sessions: [
                   {
                     id: "sess-plan",
-                    gardenId: "home",
                     callsign: "called-sess-plan",
                     identityRevision: 0,
                     displayName: "Planner",
@@ -407,7 +404,7 @@ describe("createBoardStreamConsumer", () => {
       const world = collect()
       const consumer = createBoardStreamConsumer(world.handlers)
       opening(consumer)
-      consumer.receive(snapshotLine({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [wireStation(station)] }, 2))
+      consumer.receive(snapshotLine({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [wireStation(station)] }, 2))
       return world
     }
     const board = {
@@ -439,13 +436,12 @@ describe("createBoardStreamConsumer", () => {
         snapshotLine(
           {
             revision: 1,
-            homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [],
+            homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
             stations: [
               wireStation({
                 sessions: [
                   {
                     id: "sess-a1",
-                    gardenId: "home",
                     callsign: "called-sess-a1",
                     identityRevision: 0,
                     displayName: "PR #15",
@@ -530,7 +526,7 @@ describe("createBoardStreamConsumer", () => {
       snapshotLine(
         {
           revision: 1,
-          homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [],
+          homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
           stations: [wireStation()],
           machinePins: [
             {
@@ -550,7 +546,7 @@ describe("createBoardStreamConsumer", () => {
       { stationId: "pr-babysitters", machineId: "dev-brian", isThisMachine: false, pinned: "dev-brian", declared: "local" },
     ])
 
-    consumer.receive(snapshotLine({ revision: 2, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [wireStation()] }, 3))
+    consumer.receive(snapshotLine({ revision: 2, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [wireStation()] }, 3))
     expect(world.failures).toEqual([])
     expect(world.snapshots[1].machinePins).toEqual([])
   })
@@ -560,13 +556,13 @@ describe("createBoardStreamConsumer", () => {
     const consumer = createBoardStreamConsumer(world.handlers)
     opening(consumer)
     const update = { machineId: "brian@dev.internal", label: "dev-brian", from: "0.0.1-alpha.85", to: "0.0.1-alpha.86", phase: "settling" as const }
-    consumer.receive(snapshotLine({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [wireStation()], machineUpdates: [update] }, 2))
+    consumer.receive(snapshotLine({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [wireStation()], machineUpdates: [update] }, 2))
     expect(world.failures).toEqual([])
     expect(world.snapshots[0].machineUpdates).toEqual([update])
-    consumer.receive(snapshotLine({ revision: 2, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [wireStation()], machineUpdates: [{ ...update, to: 86 }] }, 3))
+    consumer.receive(snapshotLine({ revision: 2, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [wireStation()], machineUpdates: [{ ...update, to: 86 }] }, 3))
     expect(world.snapshots).toHaveLength(1)
     expect(world.failures[0]).toContain("machineUpdates[0].to")
-    consumer.receive(snapshotLine({ revision: 3, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [wireStation()], machineUpdates: [{ ...update, phase: "loading" }] }, 4))
+    consumer.receive(snapshotLine({ revision: 3, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [wireStation()], machineUpdates: [{ ...update, phase: "loading" }] }, 4))
     expect(world.snapshots).toHaveLength(1)
     expect(world.failures[1]).toContain("machineUpdates[0].phase")
   })
@@ -590,7 +586,7 @@ describe("createBoardStreamConsumer", () => {
     opening(consumer)
     consumer.receive(
       snapshotLine(
-        { revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [wireStation()], inbox: { items: [{ id: "ask", kind: "needs" }], unread: 1 } },
+        { revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [wireStation()], inbox: { items: [{ id: "ask", kind: "needs" }], unread: 1 } },
         2,
       ),
     )
@@ -608,7 +604,7 @@ describe("createBoardStreamConsumer", () => {
       snapshotLine(
         {
           revision: 1,
-          homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [],
+          homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
           stations: [wireStation()],
           machinePins: [
             {
@@ -634,7 +630,7 @@ describe("createBoardStreamConsumer", () => {
     const { updatedRevision: _, ...legacyStation } = wireStation()
     opening(consumer)
     consumer.receive(
-      snapshotLine({ revision: 12, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [legacyStation] }, 2),
+      snapshotLine({ revision: 12, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [legacyStation] }, 2),
     )
     expect(world.snapshots).toEqual([])
     expect(world.failures[0]).toContain("updatedRevision")
@@ -647,7 +643,7 @@ describe("createBoardStreamConsumer", () => {
       const consumer = createBoardStreamConsumer(world.handlers)
       opening(consumer)
       consumer.receive(
-        snapshotLine({ revision: 12, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [wireStation({ updatedRevision })] }, 2),
+        snapshotLine({ revision: 12, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [wireStation({ updatedRevision })] }, 2),
       )
       expect(world.snapshots).toEqual([])
       expect(world.failures[0]).toContain(
@@ -710,7 +706,7 @@ describe("createBoardStreamConsumer", () => {
     opening(consumer)
     consumer.receive(
       snapshotLine(
-        { revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [wireStation({ surprise: true })] },
+        { revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [wireStation({ surprise: true })] },
         2,
       ),
     )
@@ -728,13 +724,12 @@ describe("createBoardStreamConsumer", () => {
       snapshotLine(
         {
           revision: 1,
-          homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [],
+          homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
           stations: [
             wireStation({
               sessions: [
                 {
                   id: "sess-a1",
-                  gardenId: "home",
                   callsign: "called-sess-a1",
                   identityRevision: 0,
                   displayName: "PR #15",
@@ -760,7 +755,7 @@ describe("createBoardStreamConsumer", () => {
     const withoutMail = wireStation()
     delete (withoutMail.sessions[0] as Record<string, unknown>).mail
     consumer.receive(
-      snapshotLine({ revision: 2, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [withoutMail] }, 3),
+      snapshotLine({ revision: 2, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [withoutMail] }, 3),
     )
     expect(world.snapshots).toHaveLength(1)
     expect(world.failures[0]).toContain('stations[0].sessions[0] is missing "mail"')
@@ -770,7 +765,7 @@ describe("createBoardStreamConsumer", () => {
       revision: -1,
       count: 0,
     }
-    consumer.receive(snapshotLine({ revision: 3, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [negative] }, 4))
+    consumer.receive(snapshotLine({ revision: 3, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [negative] }, 4))
     expect(world.failures[1]).toContain(
       "stations[0].sessions[0].mail.revision must be a non-negative integer",
     )
@@ -782,15 +777,15 @@ describe("createBoardStreamConsumer", () => {
     opening(consumer)
     const titled = wireStation()
     ;(titled.sessions[0] as Record<string, unknown>).subtitle = "Kimi K2 · Modal"
-    consumer.receive(snapshotLine({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [titled] }, 2))
+    consumer.receive(snapshotLine({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [titled] }, 2))
     expect(world.failures).toEqual([])
     expect(world.snapshots[0]!.stations[0]!.sessions[0]!.subtitle).toBe("Kimi K2 · Modal")
-    consumer.receive(snapshotLine({ revision: 2, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [wireStation()] }, 3))
+    consumer.receive(snapshotLine({ revision: 2, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [wireStation()] }, 3))
     expect(world.failures).toEqual([])
     expect(world.snapshots[1]!.stations[0]!.sessions[0]).not.toHaveProperty("subtitle")
     const empty = wireStation()
     ;(empty.sessions[0] as Record<string, unknown>).subtitle = 7
-    consumer.receive(snapshotLine({ revision: 3, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [empty] }, 4))
+    consumer.receive(snapshotLine({ revision: 3, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [empty] }, 4))
     expect(world.failures[0]).toContain("stations[0].sessions[0].subtitle must be a string")
   })
 
@@ -801,19 +796,19 @@ describe("createBoardStreamConsumer", () => {
     const onTicket = { kind: "ticket", id: "TEN-12", url: "https://linear.app/t/TEN-12", target: { station: "backlog", desk: "TEN-12" } }
     const onSubject = wireStation()
     ;(onSubject.sessions[0] as Record<string, unknown>).refs = [onTicket, { kind: "pr", id: "41" }]
-    consumer.receive(snapshotLine({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [onSubject] }, 2))
+    consumer.receive(snapshotLine({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [onSubject] }, 2))
     expect(world.failures).toEqual([])
     expect(world.snapshots[0]!.stations[0]!.sessions[0]!.refs).toEqual([onTicket, { kind: "pr", id: "41" }])
-    consumer.receive(snapshotLine({ revision: 2, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [wireStation()] }, 3))
+    consumer.receive(snapshotLine({ revision: 2, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [wireStation()] }, 3))
     expect(world.failures).toEqual([])
     expect(world.snapshots[1]!.stations[0]!.sessions[0]).not.toHaveProperty("refs")
     const nameless = wireStation()
     ;(nameless.sessions[0] as Record<string, unknown>).refs = [{ id: "41" }]
-    consumer.receive(snapshotLine({ revision: 3, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [nameless] }, 4))
+    consumer.receive(snapshotLine({ revision: 3, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [nameless] }, 4))
     expect(world.failures[0]).toContain('stations[0].sessions[0].refs[0] is missing "kind"')
     const strayTarget = wireStation()
     ;(strayTarget.sessions[0] as Record<string, unknown>).refs = [{ kind: "pr", id: "41", target: { station: "prs", desk: "41", tab: "x" } }]
-    consumer.receive(snapshotLine({ revision: 4, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [strayTarget] }, 5))
+    consumer.receive(snapshotLine({ revision: 4, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [strayTarget] }, 5))
     expect(world.failures[1]).toContain('stations[0].sessions[0].refs[0].target carries an unknown key "tab"')
   })
 
@@ -823,11 +818,11 @@ describe("createBoardStreamConsumer", () => {
     opening(consumer)
     const changed = wireStation()
     ;(changed.sessions[0] as Record<string, unknown>).inputRevision = 4
-    consumer.receive(snapshotLine({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [changed] }, 2))
+    consumer.receive(snapshotLine({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [changed] }, 2))
     expect(world.snapshots[0]?.stations[0]?.sessions[0]?.inputRevision).toBe(4)
     const invalid = wireStation()
     ;(invalid.sessions[0] as Record<string, unknown>).inputRevision = -1
-    consumer.receive(snapshotLine({ revision: 2, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [invalid] }, 3))
+    consumer.receive(snapshotLine({ revision: 2, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [invalid] }, 3))
     expect(world.failures[0]).toContain("inputRevision must be a non-negative integer")
   })
 
@@ -840,14 +835,13 @@ describe("createBoardStreamConsumer", () => {
       snapshotLine(
         {
           revision: 1,
-          homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [],
+          homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
           stations: [
             wireStation({
               draw: oddDraw,
               sessions: [
                 {
                   id: "s",
-                  gardenId: "home",
                   callsign: "called-s",
                   identityRevision: 0,
                   displayName: "S",
@@ -879,7 +873,7 @@ describe("createBoardStreamConsumer", () => {
       snapshotLine(
         {
           revision: 1,
-          homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [],
+          homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
           stations: [
             wireStation({ frame: { kind: "vibes-off", detail: "no" } }),
           ],
@@ -899,7 +893,7 @@ describe("createBoardStreamConsumer", () => {
       snapshotLine(
         {
           revision: 1,
-          homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [],
+          homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
           stations: [
             wireStation({
               frame: { kind: "loop-failing", detail: "poll: gh timeout" },
@@ -919,7 +913,7 @@ describe("createBoardStreamConsumer", () => {
     const world = collect()
     const consumer = createBoardStreamConsumer(world.handlers)
     opening(consumer)
-    consumer.receive(snapshotLine({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [wireStation({ frame: { kind: "reconnecting", detail: "Sign in again", reason: "auth-required" } })] }, 2))
+    consumer.receive(snapshotLine({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [wireStation({ frame: { kind: "reconnecting", detail: "Sign in again", reason: "auth-required" } })] }, 2))
     expect(world.snapshots[0].stations[0].frame?.reason).toBe("auth-required")
   })
 
@@ -927,9 +921,9 @@ describe("createBoardStreamConsumer", () => {
     const world = collect()
     const consumer = createBoardStreamConsumer(world.handlers)
     opening(consumer)
-    consumer.receive(snapshotLine({ revision: 5, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [] }, 2))
-    consumer.receive(snapshotLine({ revision: 3, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [] }, 3))
-    consumer.receive(snapshotLine({ revision: 6, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [] }, 4))
+    consumer.receive(snapshotLine({ revision: 5, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [] }, 2))
+    consumer.receive(snapshotLine({ revision: 3, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [] }, 3))
+    consumer.receive(snapshotLine({ revision: 6, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [] }, 4))
     expect(world.snapshots.map((snapshot) => snapshot.revision)).toEqual([
       5, 6,
     ])
@@ -940,7 +934,7 @@ describe("createBoardStreamConsumer", () => {
     const world = collect()
     const consumer = createBoardStreamConsumer(world.handlers)
     opening(consumer)
-    consumer.receive(snapshotLine({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [] }, 5))
+    consumer.receive(snapshotLine({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [] }, 5))
     expect(world.failures.length).toBe(1)
   })
 
@@ -964,13 +958,12 @@ describe("createBoardStreamConsumer", () => {
       snapshotLine(
         {
           revision: 1,
-          homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [],
+          homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
           stations: [
             wireStation({
               sessions: [
                 {
                   id: "s",
-                  gardenId: "home",
                   callsign: "called-s",
                   identityRevision: 0,
                   displayName: "S",
@@ -997,7 +990,7 @@ describe("createBoardStreamConsumer", () => {
       snapshotLine(
         {
           revision: 1,
-          homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [],
+          homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
           stations: [
             wireStation({
               view: { href: "/v1/views/x/abc", fingerprint: "abc" },
@@ -1021,7 +1014,7 @@ describe("createBoardStreamConsumer", () => {
       snapshotLine(
         {
           revision: 1,
-          homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [],
+          homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
           stations: [
             wireStation({ pendingVersion: { fingerprint: "ready456" } }),
           ],
@@ -1037,7 +1030,7 @@ describe("createBoardStreamConsumer", () => {
 test("a framed board larger than the old line cap publishes its opaque draw atomically", async () => {
   const world = collect(); const consumer = createBoardStreamByteConsumer({ ...world.handlers, timers: testClock({ startsAt: 0 }).timers })
   opening({ receive: event => { consumer.receive(new TextEncoder().encode(JSON.stringify(event) + "\n")) } })
-  const snapshot = { revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [wireStation({ draw: { opaque: "x".repeat(5 * 1024 * 1024) } })] }
+  const snapshot = { revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [wireStation({ draw: { opaque: "x".repeat(5 * 1024 * 1024) } })] }
   const records = await Array.fromAsync(encodeStreamObject(snapshotLine(snapshot, 2), { maxObjectBytes: STREAM_BOARD_MAX_BYTES, transferId: () => "renderer-transfer" }))
   for (const record of records.slice(0,-1)) { await consumer.receive(record); expect(world.snapshots).toHaveLength(0) }
   await consumer.receive(records.at(-1)!); expect(world.snapshots[0]).toEqual({ ...snapshot, machinePins: [] }); expect(world.failures).toEqual([]); consumer.cancel()

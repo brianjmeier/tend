@@ -26,7 +26,7 @@ afterEach(async () => {
   for (const key of globalKeys.splice(0)) delete globals[key]
 })
 const capture = (title = "Original", id = "captured") => {
-  const source = `import {defineStation,local} from "tend"; const terminal={id:"fake",spawn:()=>({result:Promise.resolve("one"),retire:async()=>{}}),alive:async()=>true,kill:async()=>{},attach:()=>({argv:["fake"]})}; export default defineStation({id:${JSON.stringify(id)},title:${JSON.stringify(title)},machine:local({terminal})})`
+  const source = `import {defineStation,local} from "tend"; const terminal={id:"fake",spawn:()=>({result:Promise.resolve("one"),retire:async()=>{}}),alive:async()=>true,kill:async()=>{},attach:()=>({argv:["fake"]})}; export default defineStation({ starterBoard: "blank", childRoles: [], id:${JSON.stringify(id)},title:${JSON.stringify(title)},machine:local({terminal})})`
   const raw = [{ path: "tend.station.ts", bytes: Buffer.from(source) }], files = raw.map(file => ({ path: file.path, contents: file.bytes.toString("base64") }))
   return { manifest: createStationSourceManifest(raw), files, sourceDigest: digestEncodedStationTransferFiles(files) }
 }
@@ -38,7 +38,7 @@ const remoteCapture = (title: string) => {
   const files = raw.map(file => ({ path: file.path, contents: file.bytes.toString("base64") }))
   return { manifest: createStationSourceManifest(raw), files, sourceDigest: digestEncodedStationTransferFiles(files) }
 }
-const fakePrepare: typeof prepareCapturedStationSource = async ({ source }) => ({ sourceDigest: source.sourceDigest, controllerSource: "", view: { status: "absent" }, config: defineStation({ id: "captured", title: "Original", machine: local({ terminal: { id: "fake", spawn: () => ({ result: Promise.resolve("one"), retire: async () => {} }), alive: async () => true, kill: async () => {}, attach: () => ({ argv: ["fake"] }) } }) }) })
+const fakePrepare: typeof prepareCapturedStationSource = async ({ source }) => ({ sourceDigest: source.sourceDigest, controllerSource: "", view: { status: "absent" }, config: defineStation({ starterBoard: "blank", childRoles: [], id: "captured", title: "Original", machine: local({ terminal: { id: "fake", spawn: () => ({ result: Promise.resolve("one"), retire: async () => {} }), alive: async () => true, kill: async () => {}, attach: () => ({ argv: ["fake"] }) } }) }) })
 const world = async () => {
   const root = await mkdtemp(join(realpathSync(tmpdir()), "tend-source-journal-")); roots.push(root)
   const filesystem = openStationSourceFilesystem(), directory = filesystem.openRoot(root), identity = filesystem.identity(directory); filesystem.close()
@@ -807,7 +807,7 @@ test("ID-changing replacement immediately removes an empty old region", async ()
 test("ID-changing replacement recovery preserves historical session identity", async () => {
   const world = await replacementWorld({ write: interruptOnce("replacement-completed", "before", "completion crash") }, capture("Successor", "successor"))
   const session = { id: "survivor", callsign: "called-survivor", identityRevision: 0, displayName: "Survivor", alive: true, machine: "local", terminal: "historical-terminal",
-    terminalSessionId: "historical-session", token: "historical-token", launch: { executable: "sh" }, card: { station: null, agent: null }, asks: [], gardenId: "home" }
+    terminalSessionId: "historical-session", token: "historical-token", launch: { executable: "sh" }, card: { station: null, agent: null }, asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] } }
   await world.owner.writer.write(document => ({ ...document, stations: document.stations.map(station => ({ ...station, sessions: [session] })) }))
   expect((await world.owner.journal.replace(world.owner.journal.scope, "replacement", world.input, world.replacement)).status).toBe("pending")
   await world.owner.runtime.dispose()

@@ -76,7 +76,7 @@ const hostingWorld = async (): Promise<{
   }))
   const socketPath = join(directory, "hosting.sock")
   cleanups.push({ label: "hosting runtime", run: () => runtime.dispose() })
-  const host = createConversationHost({ memory: plentyOfMemory, turnBegan: () => {}, personPrompted: () => {}, toolsListed: async () => {}, reprovisionLaunch: async () => {}, startFailed: async () => {}, gated: () => false, judgeCall: async () => ({ verdict: "allowed", reason: "ungated", text: "", stopsTurn: false }), randomId: TEST_IDS, launchEnvironment: TEST_LAUNCH_ENVIRONMENT,
+  const host = createConversationHost({ gardenRoleOf: () => ({ starterBoard: "blank", childRoles: [] }), memory: plentyOfMemory, turnBegan: () => {}, personPrompted: () => {}, toolsListed: async () => {}, reprovisionLaunch: async () => {}, startFailed: async () => {}, gated: () => false, judgeCall: async () => ({ verdict: "allowed", reason: "ungated", text: "", stopsTurn: false }), randomId: TEST_IDS, launchEnvironment: TEST_LAUNCH_ENVIRONMENT,
     scope: runtime.scope("services"),
     writer,
     timers: realTimers,

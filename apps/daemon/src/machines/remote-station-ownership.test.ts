@@ -74,15 +74,14 @@ test("failed restoration settles readiness and still permits the owned worker to
 const machineId = "brian@dev.internal"
 const retainedSnapshot = (title: string): WireSnapshot => ({
   revision: 30,
-  homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [],
+  homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
   stations: [{
     id: "workers",
     title,
     updatedRevision: 30,
     draw: null,
     view: null,
-    sessions: [{ gardenId: "home",
-      id: "session-1",
+    sessions: [{       id: "session-1",
       callsign: "called-session-1",
       identityRevision: 0,
       displayName: "Ticket",
@@ -98,7 +97,7 @@ const retainedSnapshot = (title: string): WireSnapshot => ({
 
 test("a restored ledger seeds each owned machine's rows from its retained snapshot", async () => {
   const runtime = createDaemonRuntime()
-  const merger = createSnapshotMerger({ local: { current: () => ({ revision: 0, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [] }), subscribe: () => () => {} } })
+  const merger = createSnapshotMerger({ local: { current: () => ({ revision: 0, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [] }), subscribe: () => () => {} } })
   const ownership = createRemoteStationOwnership({ randomId: testIds(0),
     scope: runtime.scope("services"), stateDirectory: "/unused",
     openOwnershipLedger: async () => ({

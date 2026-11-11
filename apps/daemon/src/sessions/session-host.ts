@@ -30,7 +30,7 @@ import { createSessionMail, PreCommitSnapshotStaleError, STATION_CLOSURE, type S
 import { requireExpectedRevision, requireRevisionShape } from "./input-revision"
 import { IdentityRevisionMoved } from "../../../../packages/tend/src/identity-revision"
 import { createStationRequests, type StationRequests } from "../stations/station-requests"
-import { createGardens, gardenForSpawn, gardenTreeHoldingOf, requireOffered, type Gardens } from "../gardens/gardens"
+import { boardOfRole, createGardens, requireStartable, UNDECLARED_ROLE, withoutTendy, type GardenRole, type Gardens, type TendyParent } from "../gardens/gardens"
 import { CORE_SOURCES } from "../gardens/garden-sources"
 import type { SourceCatalogue } from "../../../../packages/gardens/src/template"
 import { createMailDelivery, MAIL_READY, type HandedMail, type MailDelivery, type MailReadiness } from "./mail-delivery"
@@ -268,7 +268,7 @@ type SpawnInput = (
       refs?: SessionRef[]
       conversation: ConversationSpawnDetails
     }
-) & { link?: SpawnLink; parent?: string; garden?: string; unlisted?: true }
+) & { link?: SpawnLink; parent?: string; unlisted?: true }
 
 type RawSpawnInput =
   | { displayName: string; subtitle?: string; refs?: SessionRef[]; launch: Launch }
@@ -343,10 +343,9 @@ const validateSpawnInput = (input: unknown): SpawnInput => {
   const refs = decoded.refs === undefined ? {} : { refs: decoded.refs as SessionRef[] }
   const link = decoded.link === undefined ? {} : { link: decoded.link as SpawnLink }
   const parent = decoded.parent === undefined ? {} : { parent: decoded.parent as string }
-  const garden = decoded.garden === undefined ? {} : { garden: decoded.garden as string }
   const unlisted = decoded.unlisted === true ? { unlisted: true as const } : {}
   return kind === "launch"
-    ? { kind: "terminal", displayName, ...subtitle, ...refs, launch: decoded.launch as Launch, ...link, ...parent, ...garden, ...unlisted }
+    ? { kind: "terminal", displayName, ...subtitle, ...refs, launch: decoded.launch as Launch, ...link, ...parent, ...unlisted }
     : {
         kind: "conversation",
         begins: kind === "resting" ? "resting" : "running",
@@ -356,7 +355,6 @@ const validateSpawnInput = (input: unknown): SpawnInput => {
         conversation: conversationDetailsOf((kind === "resting" ? decoded.resting : decoded.conversation) as ConversationSpawnDetails),
         ...link,
         ...parent,
-        ...garden,
         ...unlisted,
       }
 }
@@ -405,8 +403,8 @@ export type UserSessionVerbs = {
   spawnInto(
     stationId: string,
     input:
-      | { displayName: string; subtitle?: string; refs?: SessionRef[]; launch: Launch; link?: SpawnLink; parent?: string; garden?: string }
-      | { displayName: string; subtitle?: string; refs?: SessionRef[]; conversation: ConversationSpawnDetails; link?: SpawnLink; parent?: string; garden?: string },
+      | { displayName: string; subtitle?: string; refs?: SessionRef[]; launch: Launch; link?: SpawnLink; parent?: string }
+      | { displayName: string; subtitle?: string; refs?: SessionRef[]; conversation: ConversationSpawnDetails; link?: SpawnLink; parent?: string },
   ): Promise<SpawnAnswer>
   landing(input: SessionLandingInput): Promise<SessionLanding>
   ladder(input: { stationId: string }): Promise<StationLadder | null>
@@ -529,6 +527,7 @@ export type HostingPort = {
   ): Promise<void>
   mailRelations(stationId: string, sender: string, recipient: string): readonly string[]
   gardenSources(): SourceCatalogue
+  gardenRoleOf(stationId: string): GardenRole | undefined
 }
 
 export type ConversationCustody = {
@@ -646,6 +645,9 @@ export type SessionHost = {
   peers: SessionPeers
   requests: StationRequests
   gardens: Gardens
+  /** What a station's role makes a Tendy's garden: the board it starts
+   *  with and the roles its children may take. */
+  gardenRoleOf(stationId: string): GardenRole
   mailDelivery: MailDelivery
   boards: SessionBoards
   code: SessionCode
@@ -924,7 +926,8 @@ export const createSessionHost = (options: {
     report,
   })
   const requests = createStationRequests({ scope, writer, clock: options.clock, mintId: () => `req_${randomId()}` })
-  const gardens = createGardens({ scope, writer, clock: options.clock, mintId: () => randomId().slice(0, 13), machineId, sources: () => ({ ...hostingPort?.gardenSources(), ...CORE_SOURCES }) })
+  const gardenRoleOf = (stationId: string): GardenRole => hostingPort?.gardenRoleOf(stationId) ?? UNDECLARED_ROLE
+  const gardens = createGardens({ scope, writer, clock: options.clock, mintId: () => randomId().slice(0, 13), machineId, sources: () => ({ ...hostingPort?.gardenSources(), ...CORE_SOURCES }), roles: gardenRoleOf })
   const mailReadinessOf = (stationId: string, session: SessionRecord): MailReadiness => {
     if (heldForRemoval.get(session.id) === "archive") return { kind: "archiving" }
     if (session.run?.kind !== "conversation") return MAIL_READY
@@ -3162,12 +3165,10 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       validateSpawnLink(writer.current(), input.link, linkCaller)
     }
     const link = input.link
-    const parent = input.parent
-    if (parent !== undefined && !writer.current().stations.some((candidate) => candidate.sessions.some((session) => session.id === parent))) {
-      speakably(`The parent session "${parent}" is not on the board.`)
-    }
-    const garden = input.garden
-    gardenForSpawn(gardenTreeHoldingOf(machineId), writer.current(), { garden, parent }, stationId)
+    const parent: TendyParent | undefined = input.parent === undefined
+      ? undefined
+      : { id: input.parent, namedBy: voice === PERSON ? { kind: "person" } : { kind: "role", role: stationId } }
+    requireStartable(writer.current(), parent, stationId, gardenRoleOf)
     if (input.kind === "conversation") {
       const seat = admittedSeatOf(stationId, input.conversation.seat, voice.kind !== "person")
       const offered = offeredPrograms(stationId)
@@ -3206,7 +3207,6 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
         ...(owner === undefined ? {} : { lifecycleOwner: owner }),
         ...(link === undefined ? {} : { link }),
         ...(parent === undefined ? {} : { parent }),
-        ...(garden === undefined ? {} : { garden }),
         ...(input.unlisted === undefined ? {} : { unlisted: input.unlisted }),
         keepAlive: input.conversation.keepAlive,
       }
@@ -3262,6 +3262,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
           if (!document.stations.some((candidate) => candidate.id === stationId)) {
             speakably(`The station "${stationId}" left the board mid-spawn.`)
           }
+          requireStartable(document, parent, stationId, gardenRoleOf)
           const linked =
             link === undefined
               ? document
@@ -3290,15 +3291,13 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
                         launch,
                         card: { station: null, agent: null },
                         asks: [],
-                        gardenId: gardenForSpawn(gardenTreeHoldingOf(machineId), linked, { garden, parent }, stationId),
+                        board: boardOfRole(gardenRoleOf(stationId)),
                         ...(lifecycleOwner === undefined
                           ? {}
                           : { lifecycleOwner }),
                         createdAt: spawnedAt,
                         lastActiveAt: spawnedAt,
-                        ...(parent !== undefined && linked.stations.some((each) => each.sessions.some((session) => session.id === parent))
-                          ? { parentId: parent }
-                          : {}),
+                        ...(parent === undefined ? {} : { parentId: parent.id }),
                         ...(input.unlisted === undefined ? {} : { unlisted: input.unlisted }),
                       },
                     ],
@@ -3439,11 +3438,6 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
   const lifecycleOwnerOf = (stationId: string, session: SessionRecord): string | undefined =>
     hostingPort?.declaresSessionLifecycle(stationId) === true ? stationId : session.lifecycleOwner?.stationId
 
-  const withoutParent = (session: SessionRecord): SessionRecord => {
-    const { parentId: _parentId, ...rest } = session
-    return rest
-  }
-
   const moveSession = (
     id: string,
     targetStationId: string,
@@ -3465,7 +3459,6 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       speakably(`The station "${targetStationId}" is not running.`)
     }
     requireLikeHomes(id, found.session, targetStationId, destination)
-    requireOffered(writer.current(), found.session.gardenId, targetStationId)
     if (found.stationId !== targetStationId && options.grantStore !== undefined) {
       await options.grantStore.revokeSession({ issuer: found.stationId, sessionId: id })
     }
@@ -3497,8 +3490,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
         speakably(`The station "${targetStationId}" is not running.`)
       }
       requireLikeHomes(id, moving, targetStationId, currentDestination)
-      requireOffered(document, moving.gardenId, targetStationId)
-      const unseated = withoutSeat(withoutParent(moving))
+      const unseated = withoutSeat(moving)
       const arriving = hostingPort?.declaresSessionLifecycle(targetStationId) === true
         ? { ...unseated, lifecycleOwner: { stationId: targetStationId } }
         : unseated
@@ -3549,7 +3541,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       )
       if (from === undefined || from.sessions.length === 0) return undefined
       const moved = from.sessions.map((session) => ({
-        ...movedAway(withoutParent(session), fromStationId, toStationId),
+        ...movedAway(session, fromStationId, toStationId),
         card: { ...session.card, station: null },
       }))
       const destinationExists = document.stations.some(
@@ -3688,15 +3680,16 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
           }
           closedAsks = current.session.asks
           removed = withoutSavedCode({ ...current.session, alive: false, asks: reason === "archive" ? asksClosedOnArchive(current.session.asks, stamp()) : current.session.asks })
-          const stations = document.stations.map((candidate) => ({
+          const remaining = withoutTendy(document, current.session)
+          const stations = remaining.stations.map((candidate) => ({
             ...candidate,
             sessions: candidate.sessions.filter(
               (session) => session.id !== id,
             ),
           }))
-          if (reason === "delete") return { ...document, stations }
+          if (reason === "delete") return { ...remaining, stations }
           return {
-            ...document,
+            ...remaining,
             stations,
             archived: [
               ...document.archived,
@@ -3798,7 +3791,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
 
   const inheritedBy = (session: SessionRecord, fromStationId: string, toStationId: string): SessionRecord => {
     if (fromStationId === toStationId) return session
-    const { lifecycleOwner, ...unseated } = withoutSeat(withoutParent(session))
+    const { lifecycleOwner, ...unseated } = withoutSeat(session)
     const kept = lifecycleOwner === undefined || lifecycleOwner.stationId === fromStationId ? unseated : { ...unseated, lifecycleOwner }
     const owned = hostingPort?.declaresSessionLifecycle(toStationId) === true ? { ...kept, lifecycleOwner: { stationId: toStationId } } : kept
     return { ...movedAway(owned, fromStationId, toStationId), card: { ...session.card, station: null } }
@@ -4459,6 +4452,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
   return {
     mail,
     gardens,
+    gardenRoleOf,
     peers,
     requests,
     mailDelivery,
@@ -4529,6 +4523,12 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       revive: (id, options) => reviveSession(id, stationId, lease, options, "automatic"),
       move: (id, targetStationId) =>
         moveSession(id, targetStationId, stationId, lease),
+      adopt: (input) => gardens.adopt(input, { kind: "station", stationId }),
+      gardenBoards: {
+        read: async (input) => gardens.boards.read(input),
+        propose: (input) => gardens.boards.propose(input, { kind: "station", stationId }),
+        drop: (input) => gardens.boards.drop(input, { kind: "station", stationId }),
+      },
       archive: (id) => archiveSession(id, stationId, lease),
       restore: (id) => restoreSession(id, stationId, lease),
       delete: (id) => deleteSession(id, stationId, lease),

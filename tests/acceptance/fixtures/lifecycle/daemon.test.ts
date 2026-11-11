@@ -76,7 +76,7 @@ export default lifecycleStation({
     const grantJournal = await openGrantJournal({ ...GRANT_JOURNAL_BOUNDS, id: testIds(0), path: join(stateDirectory, "grant-calls.json") })
     const sessions = createSessionHost({ launchEnvironment: launchEnvironmentOf(process.env), randomId: () => crypto.randomUUID(),  clock: { now: realClock.now, ...realTimers }, scope: runtime.scope("services"), writer, socketPath, grantStore, grantJournal })
     const files = createMachineFileStore({ timers: realClock, now: realClock.now, randomId: () => crypto.randomUUID(), availableBytes: async () => 1024 ** 4, scope: runtime.scope("services"), machineId: "local", directory: join(stateDirectory, "files") })
-    const conversations = createConversationHost({ memory: plentyOfMemory, turnBegan: () => {}, personPrompted: () => {}, toolsListed: async () => {}, reprovisionLaunch: (sessionId) => sessions.reprovisionLaunch(sessionId), startFailed: async () => {}, gated: () => false, judgeCall: async () => ({ verdict: "allowed", reason: "ungated", text: "", stopsTurn: false }), randomId: () => crypto.randomUUID(), launchEnvironment: launchEnvironmentOf(process.env), timers: realTimers, clock: realClock, boot: bootIdentity(Date.now(), uptime()), scope: runtime.scope("services"), writer, socketPath, conversationsDirectory: join(stateDirectory, "conversations"), files })
+    const conversations = createConversationHost({ gardenRoleOf: (stationId) => sessions.gardenRoleOf(stationId), memory: plentyOfMemory, turnBegan: () => {}, personPrompted: () => {}, toolsListed: async () => {}, reprovisionLaunch: (sessionId) => sessions.reprovisionLaunch(sessionId), startFailed: async () => {}, gated: () => false, judgeCall: async () => ({ verdict: "allowed", reason: "ungated", text: "", stopsTurn: false }), randomId: () => crypto.randomUUID(), launchEnvironment: launchEnvironmentOf(process.env), timers: realTimers, clock: realClock, boot: bootIdentity(Date.now(), uptime()), scope: runtime.scope("services"), writer, socketPath, conversationsDirectory: join(stateDirectory, "conversations"), files })
     await conversations.bootReconcile(); sessions.wireConversations(conversations)
     const host = startTestHosting({ runtime, stationsRoot, stateDirectory, writer, sessions }); runtime.own(() => host.stop()); sessions.wireHosting(host)
     const hosting = { writer, sessions, host }
@@ -131,7 +131,7 @@ test("moving a supervisor detaches its whole remaining subtree under the new roo
     await installStation(stationsRoot, "shells", ["terminal.ts", "scenario-program.ts"], `import { defineStation, local } from "tend"
 import { processTerminal } from "./terminal"
 import { scenarioProgram } from "./scenario-program"
-export default defineStation({ id: "shells", title: "Shells", machine: local({ terminal: processTerminal(),
+export default defineStation({ starterBoard: "blank", childRoles: [], id: "shells", title: "Shells", machine: local({ terminal: processTerminal(),
   agent: scenarioProgram(${JSON.stringify(process.execPath)}, ${JSON.stringify(runnerPath)}) }) })`)
     await host.tick()
     const admitted = await rpc("actions.workers.delegate", { role: "frontline", goal: "Root", scenario: JSON.stringify({

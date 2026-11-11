@@ -41,7 +41,7 @@ const conversation = (id: string): SessionRecord => ({
   token: `tok-${id}`,
   launch: { executable: "sh" },
   card: { station: null, agent: null },
-  asks: [], gardenId: "home",
+  asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] },
   run: {
     kind: "conversation",
     keepAlive: false,

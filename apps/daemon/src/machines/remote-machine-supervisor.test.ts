@@ -30,7 +30,7 @@ const unavailable = (): Error =>
   new MachineUnavailable({ machineId })
 
 const empty: SnapshotSource = {
-  current: () => ({ revision: 0, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [] }),
+  current: () => ({ revision: 0, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [] }),
   subscribe: () => () => {},
 }
 
@@ -64,7 +64,7 @@ const controlledWait = () => {
 
 const snapshot = (revision = 1): WireSnapshot => ({
   revision,
-  homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [],
+  homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
   stations: [
     {
       id: "workers",
@@ -1357,9 +1357,9 @@ test("an updated machine counts the stations it is still building while its live
     ping: async () => true,
     readSnapshots: async (handlers) => {
       handlers.onOpen({ daemonInstanceId: "daemon", streamId: "stream" })
-      await handlers.onSnapshot({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [row("workers", null), row("pantry", building)] })
+      await handlers.onSnapshot({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [row("workers", null), row("pantry", building)] })
       await built.promise
-      await handlers.onSnapshot({ revision: 2, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [row("workers", null), row("pantry", null)] })
+      await handlers.onSnapshot({ revision: 2, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [row("workers", null), row("pantry", null)] })
       await new Promise<void>((resolve) => handlers.signal?.addEventListener("abort", () => resolve(), { once: true }))
     },
   }

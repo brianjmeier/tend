@@ -2,6 +2,8 @@ import type { BoardAnchorReport, BoardMeasure } from "../../boards/src/board-anc
 import type { BoardOverlap } from "../../boards/src/board-overlaps"
 
 import type { AskAnswerSource, AskCounts, SessionAsk } from "../../protocol/src/session-ask"
+import type { GardenBoard } from "../../protocol/src/garden-board"
+import type { HomeTendy } from "../../protocol/src/garden-tree"
 import type { Skills } from "./skills"
 import type { AgentModel } from "./agent-model"
 import type { AgentFallback } from "./handoff"
@@ -578,13 +580,8 @@ export type ConversationRecallInput = {
   id: string
 }
 
-/** A garden to plant: its name, the garden it grows in — Home's id
- *  (`"home"`) or a planted garden's — the starter board it begins from, and
- *  the roles (station ids) its Tendies may take. */
-export type GardenPlantInput = { readonly name: string; readonly parent: string; readonly starter: string; readonly roles: readonly string[] }
-
-export type GardenRolesSetInput = { readonly id: string; readonly roles: readonly string[] }
-
+/** A garden's board: the Tendy's id whose garden it is, or Home's id
+ *  (`"home"`). */
 export type GardenBoardInput = { readonly garden: string }
 
 /** One edit to a garden's board: `{ kind: "add", region }`,
@@ -593,12 +590,12 @@ export type GardenBoardProposeInput = { readonly garden: string; readonly edit: 
 
 export type GardenBoardDropInput = { readonly garden: string; readonly proposal: string }
 
-export type GardenRenameInput = { readonly id: string; readonly name: string }
+/** A Tendy and the Tendy it now grows under, or Home's id (`"home"`). The
+ *  Tendies it started come with it. */
+export type SessionAdoptInput = { readonly id: string; readonly parent: string }
 
-export type GardenRemoveInput = { readonly id: string }
-
-/** A session and the garden it moves to; its station stays. */
-export type SessionTransplantInput = { readonly id: string; readonly gardenId: string }
+/** Which Tendy is Home's: `{ kind: "tendy", id }`, or `{ kind: "none" }`. */
+export type GardenHomeSetInput = { readonly tendy: HomeTendy }
 
 /** Which waiting message to speak into the running turn now: the one whose
  *  words are `message` as the queue shows them. */
@@ -1425,6 +1422,19 @@ export interface Tend<Region = unknown, Card = unknown> {
     }
   }
 
+  gardens: {
+    board: {
+      /** Read: a garden's board — its locked template and the proposals
+       *  waiting on it, in the order they apply. */
+      read(input: GardenBoardInput): Promise<GardenBoard>
+      /** Verb: propose one change to the board of a Tendy this station
+       *  holds. Locking it is the person's press. Answers its id. */
+      propose(input: GardenBoardProposeInput): Promise<{ id: string }>
+      /** Verb: drop a proposal this station made. */
+      drop(input: GardenBoardDropInput): Promise<void>
+    }
+  }
+
   sessions: {
     /** Verb: spawn a session — a terminal launch, a conversation on the
      *  station's declared agent program, or a conversation recorded
@@ -1434,8 +1444,8 @@ export interface Tend<Region = unknown, Card = unknown> {
      *  two a compile error, not just a runtime refusal. */
     spawn(
       input:
-        | { displayName: string; subtitle?: string; refs?: SessionRef[]; launch: Launch; conversation?: never; resting?: never; link?: SpawnLink; parent?: string; garden?: string; unlisted?: true }
-        | { displayName: string; subtitle?: string; refs?: SessionRef[]; resting: RestingConversationSpawnDetails; launch?: never; conversation?: never; link?: SpawnLink; parent?: string; garden?: string; unlisted?: true }
+        | { displayName: string; subtitle?: string; refs?: SessionRef[]; launch: Launch; conversation?: never; resting?: never; link?: SpawnLink; parent?: string; unlisted?: true }
+        | { displayName: string; subtitle?: string; refs?: SessionRef[]; resting: RestingConversationSpawnDetails; launch?: never; conversation?: never; link?: SpawnLink; parent?: string; unlisted?: true }
         | {
             displayName: string
             subtitle?: string
@@ -1446,13 +1456,11 @@ export interface Tend<Region = unknown, Card = unknown> {
             launch?: never
             resting?: never
             link?: SpawnLink
-            /** The session this one is delegated by — a background worker's
-             *  parent, in the same station; the wire carries it as
-             *  `parentId` (ledger 18 a, 57). */
+            /** The Tendy that starts this one: it grows in that Tendy's
+             *  garden, on whatever machine either runs. The parent's role
+             *  must offer this station's role. The wire carries it as
+             *  `parentId`. Absent = it grows in Home. */
             parent?: string
-            /** The garden it lives in: Home when it names none, and its
-             *  parent's garden when it has a parent. */
-            garden?: string
             /** Kept out of every list the person reads — sidebar, palette,
              *  counts — until `sessions.show`; still openable by id and
              *  seen by its owning station. */
@@ -1473,6 +1481,11 @@ export interface Tend<Region = unknown, Card = unknown> {
     /** Verb: move a session to another station — ownership only, and legal
      *  only between stations declaring the same machine and terminal. */
     move(id: string, stationId: string): Promise<void>
+    /** Verb: give a Tendy this station holds a new parent — another Tendy,
+     *  on any machine, or Home (`"home"`). The Tendies it started come with
+     *  it. Refused for a parent inside its own garden, and for a parent
+     *  whose role does not offer its role. */
+    adopt(input: SessionAdoptInput): Promise<void>
     /** Verb: update a session's card UI — the caller's slot on that card. */
     draw(id: string, card: Card): Promise<void>
     /** Verb: put something in front of the person on a session's Desk —

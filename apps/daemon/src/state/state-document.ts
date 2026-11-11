@@ -45,8 +45,9 @@ import { decodeSavedCodeShelf, type SavedCodeShelf } from "../../../../packages/
 import { decodeSessionRevealed, type SessionRevealed } from "../../../../packages/protocol/src/session-reveal"
 import { askCountsOf, decodeSessionAsks, type SessionAsk } from "../../../../packages/protocol/src/session-ask"
 import type { Said, SentTurn } from "../../../../packages/protocol/src/conversation-pages"
-import { cloneGarden, cloneHomeGarden, decodeGardens, decodeHomeGarden, type WireGarden, type WireHomeGarden } from "../../../../packages/protocol/src/garden-tree"
-import { HOME_STARTER, STARTER_BOARDS } from "../gardens/starter-boards"
+import { cloneHomeGarden, decodeHomeGarden, decodeRoles, nestGardens, type WireHomeGarden } from "../../../../packages/protocol/src/garden-tree"
+import { decodeGardenBoard, type GardenBoard } from "../../../../packages/protocol/src/garden-board"
+import { STARTER_BOARDS } from "../../../../packages/gardens/src/starter-boards"
 export { emptyRecord } from "./state-records"
 import {
   cloneBoards,
@@ -265,7 +266,7 @@ type SessionRecordCommon = {
   desk?: string
   reveal?: SessionRevealed
   asks: readonly SessionAsk[]
-  gardenId: string
+  board: GardenBoard
   unlisted?: true
 }
 
@@ -354,6 +355,7 @@ export type StationRecord = {
   icon?: string
   actions?: StationActionFacts[]
   actionsFingerprint?: string
+  childRoles?: string[]
   agent?: string
   agentLabel?: string
   agentIcon?: string
@@ -410,16 +412,13 @@ export type RequestRecord = {
   outcome: StationRequestOutcome
 }
 
-export type GardenRecord = WireGarden
-
 export type HomeGardenRecord = WireHomeGarden
 
-export const homeGardenAsShipped = (): HomeGardenRecord => ({ board: { template: structuredClone(STARTER_BOARDS[HOME_STARTER]!), proposals: [] } })
+export const homeGardenAsShipped = (): HomeGardenRecord => ({ board: { template: structuredClone(STARTER_BOARDS.home), proposals: [] }, tendy: { kind: "none" } })
 
 export type StateDocument = {
   revision: number
   homeGarden: HomeGardenRecord
-  gardens: GardenRecord[]
   stations: StationRecord[]
   archived: ArchivedSessionRecord[]
   invocations: Record<string, StoredInvocationAnswer>
@@ -470,7 +469,6 @@ export const COMPOSER_RECENTS_MAX = 5
 export const emptyStateDocument = (): StateDocument => ({
   revision: 0,
   homeGarden: homeGardenAsShipped(),
-  gardens: [],
   stations: [],
   archived: [],
   invocations: emptyRecord(),
@@ -606,7 +604,6 @@ export const projectStation = (station: StationRecord): WireStation => ({
     ...(session.desk === undefined ? {} : { desk: session.desk }),
     ...(session.reveal === undefined ? {} : { reveal: session.reveal }),
     ...(session.unlisted === true ? { unlisted: true as const } : {}),
-    gardenId: session.gardenId,
     ...(session.run?.kind === "conversation"
       ? {
           conversation: {
@@ -664,12 +661,22 @@ const withChecker = (station: WireStation, document: Pick<StateDocument, "agents
     ? { ...station, checker: { offSince: document.checksOff?.since ?? null } }
     : station
 
+export const projectGardens = (document: Pick<StateDocument, "stations">) =>
+  nestGardens(document.stations.flatMap((station) => station.sessions.map((session) => ({
+    id: session.id,
+    name: session.displayName,
+    parentId: session.parentId ?? null,
+    machine: session.machine,
+    board: session.board,
+    roles: [...station.childRoles ?? []],
+  }))))
+
 export const projectSnapshot = (document: StateDocument): WireSnapshot => {
   const counts = requestCountsOf(document)
   return {
     revision: document.revision,
     homeGarden: cloneHomeGarden(document.homeGarden),
-    gardens: document.gardens.map(cloneGarden),
+    gardens: projectGardens(document),
     stations: document.stations.map((station) => withChecker(projectStationWithRequests(station, counts), document)),
   ...(document.composer === undefined
     ? {}
@@ -683,7 +690,7 @@ const refuse: (detail: string) => never = (detail) => {
   throw new Error(`The state document is invalid: ${detail}.`)
 }
 
-const { expectKeys, expectExactKeys, expectString, expectNonEmptyString, expectBoolean, expectTrue, expectNonNegativeInteger: expectRevision } = decoderWith(refuse)
+const { expectKeys, expectExactKeys, expectString, expectBoolean, expectTrue, expectNonNegativeInteger: expectRevision } = decoderWith(refuse)
 
 const decodeLaunchEnv = (
   value: unknown,
@@ -1426,7 +1433,7 @@ const decodeSession = (value: unknown, where: string): SessionRecord => {
       "launch",
       "card",
       "asks",
-      "gardenId",
+      "board",
     ],
     [
       "mail",
@@ -1468,7 +1475,7 @@ const decodeSession = (value: unknown, where: string): SessionRecord => {
     token: expectString(record.token, `${where}.token`),
     card: decodeCard(record.card, `${where}.card`),
     asks: decodeSessionAsks(record.asks, `${where}.asks`, refuse),
-    gardenId: expectNonEmptyString(record.gardenId, `${where}.gardenId`),
+    board: decodeGardenBoard(record.board, `${where}.board`, refuse),
     ...(Object.hasOwn(record, "mail")
       ? { mail: decodeMailbox(record.mail, `${where}.mail`) }
       : {}),
@@ -1682,7 +1689,7 @@ const decodeStation = (value: unknown, where: string): StationRecord => {
       "conditions",
       "sessions",
     ],
-    ["updatedRevision", "defaults", "boards", "boardCommentHistory", "icon", "actions", "actionsFingerprint", "agent", ...STATION_AGENT_FACE_KEYS, "launchPreview", "ownerSessionId", "formerOwner"],
+    ["updatedRevision", "defaults", "boards", "boardCommentHistory", "icon", "actions", "actionsFingerprint", "childRoles", "agent", ...STATION_AGENT_FACE_KEYS, "launchPreview", "ownerSessionId", "formerOwner"],
     where,
   )
   if (!Array.isArray(record.conditions)) {
@@ -1712,6 +1719,9 @@ const decodeStation = (value: unknown, where: string): StationRecord => {
       : {}),
     ...(Object.hasOwn(record, "actionsFingerprint")
       ? { actionsFingerprint: expectString(record.actionsFingerprint, `${where}.actionsFingerprint`) }
+      : {}),
+    ...(Object.hasOwn(record, "childRoles")
+      ? { childRoles: decodeRoles(record.childRoles, `${where}.childRoles`, refuse) }
       : {}),
     ...decodeDeclaredAgent(record, where, refuse),
     ...(Object.hasOwn(record, "launchPreview") ? { launchPreview: decodeLaunchPreview(record.launchPreview, `${where}.launchPreview`, refuse) } : {}),
@@ -1828,7 +1838,7 @@ export const decodeStateDocument = (value: unknown): StateDocument => {
   const record = value
   expectKeys(
     record,
-    ["revision", "stations", "archived", "invocations", "retainedInvocations", "requests", "homeGarden", "gardens"],
+    ["revision", "stations", "archived", "invocations", "retainedInvocations", "requests", "homeGarden"],
     ["composer", "agents", "memory", "checksOff"],
     "the state document",
   )
@@ -1879,7 +1889,6 @@ export const decodeStateDocument = (value: unknown): StateDocument => {
     }
   })
   const homeGarden = decodeHomeGarden(record.homeGarden, "homeGarden", refuse)
-  const gardens = decodeGardens(record.gardens, "gardens", refuse)
   const seenSessionIds = new Set<string>()
   const seenCallsigns = new Set<string>()
   for (const session of everySession({ stations, archived })) {
@@ -1895,7 +1904,6 @@ export const decodeStateDocument = (value: unknown): StateDocument => {
   return {
     revision: record.revision,
     homeGarden,
-    gardens,
     stations,
     archived,
     invocations,

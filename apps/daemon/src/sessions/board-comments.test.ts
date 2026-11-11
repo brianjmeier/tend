@@ -39,7 +39,7 @@ const session = (id: string, run: SessionRecord["run"]): SessionRecord => ({
   terminalSessionId: null,
   token: `tok-${id}`,
   launch: { executable: "sh" },
-  card: { station: null, agent: null }, asks: [], gardenId: "home",
+  card: { station: null, agent: null }, asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] },
   ...(run === undefined ? {} : { run }),
 })
 

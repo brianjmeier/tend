@@ -63,7 +63,7 @@ const session = (id: string): SessionRecord => ({
   terminalSessionId: null,
   token: `tok-${id}`,
   launch: { executable: "pi" },
-  card: { station: null, agent: null }, asks: [], gardenId: "home",
+  card: { station: null, agent: null }, asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] },
 })
 
 const steppingClock = () => {
@@ -602,7 +602,7 @@ const terminal: Terminal = {
 const ASKER = `
 import { defineStation, local, type Terminal } from "tend"
 ${TERMINAL}
-export default defineStation({
+export default defineStation({ starterBoard: "blank", childRoles: [],
   id: "asker",
   title: "Asker",
   machine: local({ terminal }),
@@ -631,7 +631,7 @@ export default defineStation({
 const ANSWERER = `
 import { defineStation, local, type Terminal } from "tend"
 ${TERMINAL}
-export default defineStation({
+export default defineStation({ starterBoard: "blank", childRoles: [],
   id: "answerer",
   title: "Answerer",
   machine: local({ terminal }),

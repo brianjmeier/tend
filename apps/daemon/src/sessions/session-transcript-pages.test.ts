@@ -31,7 +31,7 @@ const world = async (warnings: string[] = [], fileStamp?: (path: string) => Prom
     conditions: [], sessions: [{
       id: "conversation", callsign: "called-conversation", identityRevision: 0, displayName: "Conversation", alive: true, machine: "local",
       terminal: "conversation", terminalSessionId: null, token: "test-token",
-      launch: { executable: "test" }, card: { station: null, agent: null }, asks: [], gardenId: "home",
+      launch: { executable: "test" }, card: { station: null, agent: null }, asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] },
       run: { kind: "conversation", keepAlive: false, rest: { kind: "none" as const }, program: "pi", sessionFile: join(directory, "history.jsonl"),
         summary: { status: "idle", revision: 7, epoch: 1, pendingRequests: 0 } },
     }],

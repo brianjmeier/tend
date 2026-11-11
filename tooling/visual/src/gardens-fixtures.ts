@@ -205,7 +205,7 @@ const BILLING_SOURCES = sourcesOf([
       shape: "gardens",
       view: {
         garden: "billing",
-        gardens: [{ id: "invoice-migration", name: "Invoice migration", state: { state: "settled", word: "on track" }, faces: ["station-6", "station-2"], line: "A garden planted inside this one" }],
+        gardens: [{ id: "invoice-migration", name: "Invoice migration", state: { state: "settled", word: "on track" }, faces: ["station-6", "station-2"], line: "A garden grown inside this one" }],
         suggestion: null,
       },
     },

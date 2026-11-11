@@ -39,7 +39,7 @@ const seed = (writer: StateWriter, directory: string, resting: Resting = "awake"
       conditions: [], sessions: [{
         id: ID, callsign: `called-${ID}`, identityRevision: 0, displayName: "Conversation", alive: resting === "awake", machine: "local",
         terminal: "conversation", terminalSessionId: null, token: "test-token",
-        launch: { kind: "configured-agent" }, card: { station: null, agent: null }, asks: [], gardenId: "home",
+        launch: { kind: "configured-agent" }, card: { station: null, agent: null }, asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] },
         run: {
           kind: "conversation", keepAlive: false, rest: resting === "released" ? { kind: "released" as const } : { kind: "none" as const }, program: "fake", stateDir: join(directory, "conversations", ID),
           summary: { status: resting === "awake" ? "idle" : "exited", revision: 3, epoch: 1, pendingRequests: 0 },

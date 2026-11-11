@@ -424,53 +424,39 @@ test("the machines HOME says are out of reach reach the installation's snapshot"
   await client.stop()
 })
 
-test("the gardens are home's tree, and a peer's session shows in the home garden it names or in Home", async () => {
-  const reviews = { id: "garden-a", name: "Reviews", parent: { kind: "home" as const }, machine: "local", createdAt: "2026-11-11T10:00:00.000Z", board: { template: { id: "garden", regions: [] }, proposals: [] }, roles: [] }
-  const placed = (station: string, sessions: readonly [string, string][]): TendBoardSnapshot => ({ ...snapshot(station), stations: snapshot(station).stations.map(each => ({
-    ...each, sessions: sessions.map(([id, gardenId]) => ({ ...each.sessions[0]!, id, callsign: `called-${id}`, gardenId })),
+const gardenOf = (id: string, machine: string) =>
+  ({ id, name: id, parent: { kind: "home" as const }, machine, board: { template: { id: "blank", regions: [] }, proposals: [] }, roles: ["workers"] })
+
+test("the gardens are every machine's Tendies, each nested under the Tendy that started it wherever it runs, or in Home", async () => {
+  const parented = (station: string, sessions: readonly [string, string | null][]): TendBoardSnapshot => ({ ...snapshot(station), stations: snapshot(station).stations.map(each => ({
+    ...each, sessions: sessions.map(([id, parentId]) => ({ ...each.sessions[0]!, id, callsign: `called-${id}`, ...(parentId === null ? {} : { parentId }) })),
   })) })
-  const home = source({ ...placed("tunnels", [["tunnels-session", "garden-a"]]), gardens: [reviews] })
-  const peer = source({ ...placed("workers", [["in-reviews", "garden-a"], ["in-gone", "garden-gone"]]), homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [] })
+  const home = source({ ...parented("tunnels", [["lead", null]]), gardens: [gardenOf("lead", "local")] })
+  const peer = source({ ...parented("workers", [["child", "lead"], ["stray", "gone"]]), gardens: [gardenOf("child", "brian@peer"), gardenOf("stray", "brian@peer")] })
   const client = createInstallationTendClient({ rideOut: immediate, machines: async () => [{ machineId: "local", client: home.client }, { machineId: "brian@peer", client: peer.client }], isolatedViews: null })
   await client.start()
-  const merged = client.getState().snapshot!
-  expect(merged.gardens).toEqual([reviews])
-  expect(merged.stations.flatMap(station => station.sessions).map(({ id, gardenId }) => [id, gardenId]))
-    .toEqual([["in-reviews", "garden-a"], ["in-gone", "home"], ["tunnels-session", "garden-a"]])
+  expect(client.getState().snapshot!.gardens!.map(({ id, parent }) => [id, parent])).toEqual([
+    ["lead", { kind: "home" }],
+    ["child", { kind: "garden", id: "lead" }],
+    ["stray", { kind: "home" }],
+  ])
   await client.stop()
 })
 
-test("gardens are tended on home, and a peer's session is transplanted only into a garden home holds", async () => {
-  const reviews = { id: "garden-a", name: "Reviews", parent: { kind: "home" as const }, machine: "local", createdAt: "2026-11-11T10:00:00.000Z", board: { template: { id: "garden", regions: [] }, proposals: [] }, roles: [] }
-  const home = source({ ...snapshot("tunnels"), gardens: [reviews] })
-  const peer = source({ ...snapshot("workers"), homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [] })
+test("a Tendy is adopted on the machine it runs on; boards and Home's Tendy are tended on home", async () => {
+  const home = source({ ...snapshot("tunnels"), gardens: [gardenOf("tunnels-session", "local")] })
+  const peer = source({ ...snapshot("workers"), gardens: [gardenOf("workers-session", "brian@peer")] })
   const client = createInstallationTendClient({ rideOut: immediate, machines: async () => [{ machineId: "local", client: home.client }, { machineId: "brian@peer", client: peer.client }], isolatedViews: null })
   await client.start()
-  const peerSession = client.getState().snapshot!.stations.find(station => station.id === "workers")!.sessions[0]!.id
-  await client.gardens.rename("garden-a", "Hard reviews")
-  await client.gardens.transplant(peerSession, "garden-a")
-  const refused = await client.gardens.transplant(peerSession, "garden-gone").then(() => null, (error: unknown) => error)
-  expect(refused).toMatchObject({ message: 'There is no garden "garden-gone".' })
-  expect(home.calls.filter(call => call.startsWith("gardens."))).toEqual(['gardens.rename:{"id":"garden-a","name":"Hard reviews","invocationId":"inv"}'])
-  expect(peer.calls.filter(call => call.startsWith("sessions.transplant"))).toEqual([`sessions.transplant:{"id":"${peerSession}","gardenId":"garden-a","invocationId":"inv"}`])
-  await client.stop()
-})
-
-test("a garden's board and roles are read and changed on home, whichever machine runs its Tendies", async () => {
-  const board = { template: { id: "garden", regions: [] }, proposals: [] }
-  const reviews = { id: "garden-a", name: "Reviews", parent: { kind: "home" as const }, machine: "local", createdAt: "2026-11-11T10:00:00.000Z", board, roles: ["workers"] }
-  const home = source({ ...snapshot("tunnels"), gardens: [reviews] })
-  const peer = source({ ...snapshot("workers"), gardens: [] })
-  const client = createInstallationTendClient({ rideOut: immediate, machines: async () => [{ machineId: "local", client: home.client }, { machineId: "brian@peer", client: peer.client }], isolatedViews: null })
-  await client.start()
-  await client.gardens.plant("Triage", "home", "blank", ["workers"]).catch(() => undefined)
-  await client.gardens.setRoles("garden-a", ["workers", "tunnels"])
-  await client.gardens.board.propose("garden-a", { kind: "remove", region: "tendies" }).catch(() => undefined)
-  await client.gardens.board.drop("garden-a", "proposal-1")
-  await client.gardens.board.discard("garden-a")
-  await client.gardens.board.lock("garden-a")
+  await client.gardens.adopt("workers-session", "tunnels-session")
+  await client.gardens.setHomeTendy({ kind: "tendy", id: "tunnels-session" })
+  await client.gardens.board.propose("workers-session", { kind: "remove", region: "tendies" }).catch(() => undefined)
+  await client.gardens.board.drop("workers-session", "proposal-1")
+  await client.gardens.board.discard("home")
+  await client.gardens.board.lock("home")
+  expect(peer.calls.filter(call => call.startsWith("sessions.adopt"))).toEqual(['sessions.adopt:{"id":"workers-session","parent":"tunnels-session","invocationId":"inv"}'])
   expect(home.calls.filter(call => call.startsWith("gardens.")).map(call => call.split(":")[0])).toEqual([
-    "gardens.plant", "gardens.roles.set", "gardens.board.propose", "gardens.board.drop", "gardens.board.discard", "gardens.board.lock",
+    "gardens.home.set", "gardens.board.propose", "gardens.board.drop", "gardens.board.discard", "gardens.board.lock",
   ])
   expect(peer.calls.filter(call => call.startsWith("gardens."))).toEqual([])
   await client.stop()

@@ -87,6 +87,7 @@ import type {
   SessionPeersAnswer,
   SessionMailAmongAnswer,
   SessionMailAmongInput,
+  SessionAdoptInput,
   Tend,
 } from "../../../../packages/tend/src/index"
 import type { ManagedWorkScope } from "../stations/managed-work"
@@ -127,6 +128,8 @@ export type SessionVerbs = {
   ): Promise<SpawnAnswer>
   revive(id: string, options: SessionReviveOptions): Promise<void>
   move(id: string, stationId: string): Promise<void>
+  adopt(input: SessionAdoptInput): Promise<void>
+  gardenBoards: Tend["gardens"]["board"]
   draw(id: string, card: unknown): Promise<void>
   reveal(id: string, what: SessionRevealInput): Promise<void>
   ask(id: string, input: SessionAskRequest): Promise<SessionAsk>
@@ -215,6 +218,12 @@ const sessionVerbsNotBuilt: SessionVerbs = {
   ladder: () => notBuilt("ladder"),
   revive: () => notBuilt("revive"),
   move: () => notBuilt("move"),
+  adopt: () => notBuilt("adopt"),
+  gardenBoards: {
+    read: () => Promise.reject(new Error("The read gardens.board.read is not built yet.")),
+    propose: () => Promise.reject(new Error("The verb gardens.board.propose is not built yet.")),
+    drop: () => Promise.reject(new Error("The verb gardens.board.drop is not built yet.")),
+  },
   draw: () => notBuilt("draw"),
   reveal: () => notBuilt("reveal"),
   ask: () => notBuilt("ask"),
@@ -653,6 +662,22 @@ export const makeTendHandle = (options: {
         },
       },
     },
+    gardens: {
+      board: {
+        read: async (input) => {
+          assertLive()
+          return sessionVerbs.gardenBoards.read(input)
+        },
+        propose: async (input) => {
+          assertLive()
+          return sessionVerbs.gardenBoards.propose(input)
+        },
+        drop: async (input) => {
+          assertLive()
+          return sessionVerbs.gardenBoards.drop(input)
+        },
+      },
+    },
     sessions: {
       spawn: async (input) => {
         assertLive()
@@ -669,6 +694,10 @@ export const makeTendHandle = (options: {
       move: async (id, stationId) => {
         assertLive()
         return sessionVerbs.move(id, stationId)
+      },
+      adopt: async (input) => {
+        assertLive()
+        return sessionVerbs.adopt(input)
       },
       draw: async (id, card) => {
         assertLive()

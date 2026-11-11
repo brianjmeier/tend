@@ -1,4 +1,4 @@
-import { cloneGarden, cloneHomeGarden, gardenIsKnown, sameGardens, sameHomeGarden } from "../../../protocol/src/garden-tree"
+import { cloneGarden, cloneHomeGarden, sameGardens, sameHomeGarden } from "../../../protocol/src/garden-tree"
 import { decodeDeleteArchivedReceipt, unreachableReceipt } from "../../../protocol/src/archive-delete-wire"
 import { collectInstallationArchiveClaims, createInstallationArchiveCache, createInstallationView, INSTALLATION_READS_WHILE_UPDATING, installationProcedureTarget, installationSessionOwner, mergeInstallationHostListings, mergeInstallationDeleteArchivedAnswers, type InstallationArchiveOwner, type InstallationOwner, type InstallationProcedureTarget } from "../../../protocol/src/installation-view"
 import { isRecord } from "../../../protocol/src/wire-vocabulary"
@@ -54,13 +54,6 @@ const archiveReadOf = (answer: unknown, known: ArchiveRead | undefined): Archive
   }
 }
 
-const gardenNamedBy = (name: string, input: object): string | undefined => {
-  const body: Record<string, unknown> = isRecord(input) ? input : {}
-  if (name === "sessions.spawn" && typeof body.garden === "string") return body.garden
-  if (name === "sessions.transplant" && typeof body.gardenId === "string") return body.gardenId
-  return undefined
-}
-
 export const createInstallationTendClient = (options: {
   readonly machines: () => Promise<readonly InstallationMachineClient[]>
   readonly rideOut: RideOut
@@ -68,7 +61,7 @@ export const createInstallationTendClient = (options: {
   readonly onReady?: (machineId: string, client: InstallationTendClient, signal: AbortSignal) => Promise<void>
   readonly onHeartbeat?: (machineId: string, client: InstallationTendClient, signal: AbortSignal) => Promise<void>
 }): InstallationTendClient => {
-  let local: WireSnapshot = { revision: 0, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [] }
+  let local: WireSnapshot = { revision: 0, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" } }, gardens: [], stations: [] }
   const localListeners = new Set<(snapshot: WireSnapshot) => void>()
   const view = createInstallationView({ local: { current: () => local, subscribe: listener => { localListeners.add(listener); return () => localListeners.delete(listener) } } })
   const sources = new Map<string, Source>()
@@ -286,10 +279,6 @@ export const createInstallationTendClient = (options: {
       return source.answer.tools
     }) }
   }
-  const refuseUnknownGarden = (name: string, input: object): void => {
-    const garden = gardenNamedBy(name, input)
-    if (garden !== undefined && !gardenIsKnown(local.gardens, garden)) throw new Error(`There is no garden "${garden}".`)
-  }
   const targetSource = (target: InstallationProcedureTarget, sessionOwner: InstallationOwner | undefined): Source => {
     if (target.kind === "station") return stationSource(target.id)
     if (target.kind === "session") return resolveOwner(sessionOwner!, "session", target.id)
@@ -322,7 +311,6 @@ export const createInstallationTendClient = (options: {
       const destination = stationSource(input.stationId)
       if (source.machineId !== destination.machineId) throw new Error("A move is legal only between stations on the same machine and terminal.")
     }
-    if (source.machineId !== OWN_MACHINE) refuseUnknownGarden(name, input)
     return source.client.rpc(name, input, signal)
   }
   const ports = wireVerbs(call, options.rideOut)

@@ -1,4 +1,5 @@
 import type { SourceCatalogue } from "../../../../packages/gardens/src/template"
+import type { GardenRole } from "../gardens/gardens"
 import { TEND_DOOR } from "../../../../packages/tend/src/permissions"
 import { askCountsOf } from "../../../../packages/protocol/src/session-ask"
 import { sameJson } from "../../../../packages/protocol/src/board-snapshot"
@@ -591,6 +592,7 @@ export type StationHost = {
   succeedsOf(stationId: string): readonly string[]
   handoffStrategies(): readonly HandoffStrategy[]
   gardenSources(): SourceCatalogue
+  gardenRoleOf(stationId: string): GardenRole | undefined
   catalogGeneration(stationId: string): object | undefined
   catalogReadScope(stationId: string, generation: object): DaemonScope | undefined
   runArrival(
@@ -1202,6 +1204,11 @@ export const startStationHosting = (options: {
       return Object.entries(config.sources ?? {}).map(([name, source]) => [`${config.id}.${name}`, { shape: source.shape, params: [...source.params] }])
     }))
 
+  const gardenRoleOf = (stationId: string): GardenRole | undefined => {
+    const config = activationOf(stationId)?.config
+    return config === undefined ? undefined : { starterBoard: config.starterBoard, childRoles: [...config.childRoles] }
+  }
+
   const catalogGeneration = (stationId: string): object | undefined => runsOn(stationId)
   const catalogReadScope = (stationId: string, generation: object): DaemonScope | undefined => {
     const activation = runsOn(stationId)
@@ -1737,6 +1744,7 @@ export const startStationHosting = (options: {
     icon?: string
     actions?: StationActionFacts[]
     actionsFingerprint?: string
+    childRoles?: string[]
     agent?: string
     agentLabel?: string
     agentIcon?: string
@@ -2059,6 +2067,7 @@ export const startStationHosting = (options: {
             ...(running.icon === undefined ? {} : { icon: running.icon }),
             actions: stationActionFacts(running),
             actionsFingerprint: actionSchemasFingerprint(running),
+            childRoles: [...running.childRoles],
             ...publishedAgentOf(state, running),
             conditions,
             real: true,
@@ -2092,6 +2101,7 @@ export const startStationHosting = (options: {
           ...(willRun.icon === undefined ? {} : { icon: willRun.icon }),
           actions: stationActionFacts(willRun),
           actionsFingerprint: actionSchemasFingerprint(willRun),
+          childRoles: [...willRun.childRoles],
           ...publishedAgentOf(state, willRun),
           conditions,
           real: true,
@@ -2243,6 +2253,7 @@ export const startStationHosting = (options: {
             const icon = entry.real ? entry.icon : record?.icon
             const actions = entry.real ? entry.actions : record?.actions
             const actionsFingerprint = entry.real ? entry.actionsFingerprint : record?.actionsFingerprint
+            const childRoles = entry.real ? entry.childRoles : record?.childRoles
             const launchPreview = entry.real ? entry.launchPreview : record?.launchPreview
             return {
               id: entry.id,
@@ -2250,6 +2261,7 @@ export const startStationHosting = (options: {
               ...(icon === undefined ? {} : { icon }),
               ...(actions === undefined ? {} : { actions }),
               ...(actionsFingerprint === undefined ? {} : { actionsFingerprint }),
+              ...(childRoles === undefined ? {} : { childRoles }),
               ...declaredAgentFieldsOf(entry.real ? entry : record),
               ...(launchPreview === undefined ? {} : { launchPreview }),
               updatedRevision: record?.updatedRevision ?? 0,
@@ -4561,6 +4573,7 @@ export const startStationHosting = (options: {
     resolvesAs,
     handoffStrategies,
     gardenSources,
+    gardenRoleOf,
     sessionCapabilityGeneration,
     runSessionCapabilities,
     runSessionMailPolicy,

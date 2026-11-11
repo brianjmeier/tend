@@ -18,7 +18,7 @@ const conversation = (
   terminalSessionId: null,
   token: "t",
   launch: { executable: "bun", args: [] },
-  card: { station: null, agent: null }, asks: [], gardenId: "home",
+  card: { station: null, agent: null }, asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] },
   run: {
     kind: "conversation", keepAlive: false, rest: extra.released === true ? { kind: "released" } : { kind: "none" },
     program: "pi",
@@ -30,7 +30,7 @@ const conversation = (
 
 const documentWith = (sessions: SessionRecord[]): StateDocument => ({
   revision: 3,
-  homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [],
+  homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
   archived: [],
   invocations: {},
   retainedInvocations: [],

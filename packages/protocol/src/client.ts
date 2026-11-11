@@ -10,7 +10,7 @@ import type { ConversationRead } from "./conversation-pages"
 import type { ConnectionFailureReason } from "./connection-state"
 import type { WireMachineUpdate } from "./board-snapshot"
 import type { WireMachineOutOfReach } from "./machine-reach"
-import type { WireGarden, WireHomeGarden } from "./garden-tree"
+import type { HomeTendy, WireGarden, WireHomeGarden } from "./garden-tree"
 import type { GardenBoard } from "./garden-board"
 import type { AskCounts, AskOpened } from "./session-ask"
 import type { CredentialListing } from "./credentials-wire"
@@ -170,7 +170,7 @@ export interface TendBoardSession {
   readonly createdAt?: string
   readonly lastActiveAt?: string
   readonly lastPromptAt?: string
-  /** The session that delegated this one (same station): the tether. */
+  /** The Tendy that started this one, on any machine; its garden is where this one grows. */
   readonly parentId?: string
   /** How this session's desk was left, exactly as the desk wrote it down
    *  (DK-08). **Opaque**: the shell carries these bytes from the daemon to
@@ -182,8 +182,6 @@ export interface TendBoardSession {
   readonly reveal?: SessionRevealed
   /** Kept out of every list the person reads; still opens by key. */
   readonly unlisted?: true
-  /** The garden it lives in: Home's id or a planted garden's. */
-  readonly gardenId?: string
 }
 
 /** One titled action a station declares (ledger 177): its route name, the
@@ -282,9 +280,9 @@ export interface TendBoardMachinePin {
 
 export interface TendBoardSnapshot {
   readonly revision: number
-  /** Home's board on the machine Tend is read from. */
+  /** Home's board and Home's Tendy. */
   readonly homeGarden?: WireHomeGarden
-  /** The gardens planted under Home on the machine Tend is read from. */
+  /** Every Tendy's garden, each under the Tendy that started it or Home. */
   readonly gardens?: readonly WireGarden[]
   readonly stations: readonly TendBoardStation[]
   readonly machinePins?: readonly TendBoardMachinePin[]
@@ -516,11 +514,8 @@ export interface TendSessionFilesPort {
 }
 
 export interface TendGardensPort {
-  readonly plant: (name: string, parent: string, starter: string, roles: readonly string[]) => Promise<{ readonly id: string }>
-  readonly rename: (id: string, name: string) => Promise<void>
-  readonly remove: (id: string) => Promise<void>
-  readonly transplant: (sessionId: string, gardenId: string) => Promise<void>
-  readonly setRoles: (id: string, roles: readonly string[]) => Promise<void>
+  readonly adopt: (sessionId: string, parent: string) => Promise<void>
+  readonly setHomeTendy: (tendy: HomeTendy) => Promise<void>
   readonly board: TendGardenBoardPort
 }
 
@@ -946,11 +941,8 @@ const boardCapturesUnavailable: TendBoardCapturesPort = {
 }
 
 const gardensUnavailable: TendGardensPort = {
-  plant: noDaemon,
-  rename: noDaemon,
-  remove: noDaemon,
-  transplant: noDaemon,
-  setRoles: noDaemon,
+  adopt: noDaemon,
+  setHomeTendy: noDaemon,
   board: { read: noDaemon, propose: noDaemon, drop: noDaemon, discard: noDaemon, lock: noDaemon },
 }
 

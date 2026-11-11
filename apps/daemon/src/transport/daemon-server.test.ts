@@ -595,7 +595,7 @@ describe("/v1/health", () => {
 describe("/v1/board/stream", () => {
   test("the desktop keeps its merged view while the phone arm reads only this machine", async () => {
     const mutableSource = (revision: number) => {
-      let current = { revision, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [] }
+      let current = { revision, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [] }
       const subscribers = new Set<(snapshot: typeof current) => void>()
       return {
         source: {
@@ -606,7 +606,7 @@ describe("/v1/board/stream", () => {
           },
         } satisfies SnapshotSource,
         publish(nextRevision: number) {
-          current = { revision: nextRevision, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [] }
+          current = { revision: nextRevision, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [] }
           for (const subscriber of subscribers) subscriber(current)
         },
       }
@@ -663,7 +663,7 @@ describe("/v1/board/stream", () => {
   })
 
   test("omitting a phone projection keeps both arms on the same live source", async () => {
-    let current = { revision: 3, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [] }
+    let current = { revision: 3, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [] }
     const subscribers = new Set<(snapshot: typeof current) => void>()
     const source: SnapshotSource = {
       current: () => current,
@@ -687,21 +687,21 @@ describe("/v1/board/stream", () => {
     )
 
     expect([desktop.lines[2], phone.lines[2]]).toEqual([
-      expect.objectContaining({ snapshot: { revision: 3, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [] } }),
-      expect.objectContaining({ snapshot: { revision: 3, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [] } }),
+      expect.objectContaining({ snapshot: { revision: 3, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [] } }),
+      expect.objectContaining({ snapshot: { revision: 3, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [] } }),
     ])
 
-    current = { revision: 4, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [] }
+    current = { revision: 4, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [] }
     for (const subscriber of subscribers) subscriber(current)
     expect([(await desktop.read(1))[0], (await phone.read(1))[0]]).toEqual([
-      expect.objectContaining({ snapshot: { revision: 4, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [] } }),
-      expect.objectContaining({ snapshot: { revision: 4, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [] } }),
+      expect.objectContaining({ snapshot: { revision: 4, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [] } }),
+      expect.objectContaining({ snapshot: { revision: 4, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [] } }),
     ])
     await Promise.all([desktop.cancel(), phone.cancel()])
   })
 
   test("/v1/board/changes says only that the board changed, in one line however large the board", async () => {
-    let current = { revision: 5, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [{ id: "wide", note: "x".repeat(200 * 1024) }] } as unknown as ReturnType<SnapshotSource["current"]>
+    let current = { revision: 5, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [{ id: "wide", note: "x".repeat(200 * 1024) }] } as unknown as ReturnType<SnapshotSource["current"]>
     const subscribers = new Set<(snapshot: typeof current) => void>()
     const snapshots: SnapshotSource = {
       current: () => current,
@@ -727,7 +727,7 @@ describe("/v1/board/stream", () => {
   test("can serve the reading daemon's merged snapshot source and revisions", async () => {
     let current = {
       revision: 41,
-      homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [],
+      homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
       stations: [],
     }
     const subscribers = new Set<(snapshot: typeof current) => void>()
@@ -746,7 +746,7 @@ describe("/v1/board/stream", () => {
       snapshot: { revision: 41 },
     })
 
-    current = { revision: 42, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [] }
+    current = { revision: 42, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [] }
     for (const subscriber of subscribers) subscriber(current)
     const [next] = await opening.read(1)
     expect(next).toMatchObject({
@@ -759,7 +759,7 @@ describe("/v1/board/stream", () => {
   test("an idle board stream remains open for the next committed snapshot", async () => {
     let current = {
       revision: 1,
-      homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [],
+      homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
       stations: [],
     }
     const subscribers = new Set<(snapshot: typeof current) => void>()
@@ -805,7 +805,7 @@ describe("/v1/board/stream", () => {
       await clock.advance(2 * STREAM_KEEPALIVE_MS)
       await waitFor("\n\n")
       expect(connection.destroyed).toBe(false)
-      current = { revision: 2, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [] }
+      current = { revision: 2, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [] }
       for (const subscriber of subscribers) subscriber(current)
       await waitFor('"revision":2')
     } finally {
@@ -889,7 +889,7 @@ describe("/v1/board/stream", () => {
               terminalSessionId: "z-1",
               token: "secret",
               launch: { executable: "/bin/zsh" },
-              card: { station: null, agent: null }, asks: [], gardenId: "home",
+              card: { station: null, agent: null }, asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] },
             },
           ],
         },
@@ -1206,7 +1206,7 @@ describe("POST /v1/rpc/<name>", () => {
       id: "c", title: "C", updatedRevision: 0, draw: null, view: null, conditions: [], sessions: [{
         id: "conversation", callsign: "called-conversation", identityRevision: 0, displayName: "Conversation", alive: true, machine: "local",
         terminal: "conversation", terminalSessionId: null, token: "test-token",
-        launch: { executable: "test" }, card: { station: null, agent: null }, asks: [], gardenId: "home",
+        launch: { executable: "test" }, card: { station: null, agent: null }, asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] },
         run: { kind: "conversation", keepAlive: false, rest: { kind: "none" as const }, program: "pi", sessionFile: join(directory, "history.jsonl"),
           summary: { status: "idle", revision: 7, epoch: 1, pendingRequests: 0 } },
       }],
@@ -1247,7 +1247,7 @@ describe("POST /v1/rpc/<name>", () => {
       id: "c", title: "C", updatedRevision: 0, draw: null, view: null, conditions: [], sessions: [{
         id: "lister", callsign: "called-lister", identityRevision: 0, displayName: "Lister", alive: true, machine: "local",
         terminal: "fake", terminalSessionId: null, token,
-        launch: { executable: "test" }, card: { station: null, agent: null }, asks: [], gardenId: "home",
+        launch: { executable: "test" }, card: { station: null, agent: null }, asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] },
       }],
     }] }))
     const sessions = createSessionHost({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, randomId: TEST_IDS, clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath: "/unused" })
@@ -1496,9 +1496,6 @@ describe("starting agent authorization", () => {
     publishedDiscoveries.push(await revivedCatalogue.json())
 
     const directReach = [
-      expect.objectContaining({ name: "gardens.plant" }),
-      expect.objectContaining({ name: "gardens.rename" }),
-      expect.objectContaining({ name: "gardens.remove" }),
       expect.objectContaining({ name: "gardens.board.read" }),
       expect.objectContaining({ name: "gardens.board.propose" }),
       expect.objectContaining({ name: "gardens.board.drop" }),
@@ -2468,7 +2465,7 @@ describe("when the answer cannot be stored", () => {
         kill: async () => {},
         attach: () => ({ argv: ["fake"] }),
       }
-      export default defineStation({
+      export default defineStation({ starterBoard: "blank", childRoles: [],
         id: "workers",
         title: ${JSON.stringify(title)},
         machine: local({ terminal }),
@@ -3027,7 +3024,7 @@ test("server stop removes the board subscription and heartbeat on both arms", as
   const listeners = new Set<unknown>()
   let unsubscribeCalls = 0
   const source: SnapshotSource = {
-    current: () => ({ revision: 0, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [] }),
+    current: () => ({ revision: 0, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [] }),
     subscribe(listener) { listeners.add(listener); return () => { unsubscribeCalls += 1; listeners.delete(listener) } },
   }
   const { server, socketPath } = await startTestDaemon({}, source, {}, undefined, { clock: heartbeat })
@@ -3052,7 +3049,7 @@ test("server stop removes the board subscription and heartbeat on both arms", as
 const agentToolFeedWorld = async (agentBridgeClosed: (child: { sessionId: string; token: string }) => void = () => {}) => {
   const token = "0123456789abcdef0123456789abcdef"
   const clock = testClock({ startsAt: 0 })
-  let current = { revision: 7, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [
+  let current = { revision: 7, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [
     { id: "workers", sessions: [], draw: { note: "one" }, actions: [{ name: "ask" }], actionsFingerprint: "workers-a", frame: null, view: null },
     { id: "prs", sessions: [], draw: null, actions: [{ name: "refresh" }], actionsFingerprint: "prs-a", frame: null, view: null },
   ] } as unknown as ReturnType<SnapshotSource["current"]>
@@ -3081,16 +3078,16 @@ const agentToolFeedWorld = async (agentBridgeClosed: (child: { sessionId: string
     opened: changes.lines[2]!.sequence as number,
     reads: () => reads,
     move: (draw: string) => {
-      current = { ...current, revision: current.revision + 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [{ ...current.stations[0]!, draw: { note: draw } }, current.stations[1]!] } as unknown as typeof current
+      current = { ...current, revision: current.revision + 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [{ ...current.stations[0]!, draw: { note: draw } }, current.stations[1]!] } as unknown as typeof current
       for (const listener of snapshotListeners) listener(current)
     },
     remoteReloads: (actionsFingerprint: string) => {
-      current = { ...current, revision: current.revision + 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [current.stations[0]!, { ...current.stations[1]!, actionsFingerprint }] } as unknown as typeof current
+      current = { ...current, revision: current.revision + 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [current.stations[0]!, { ...current.stations[1]!, actionsFingerprint }] } as unknown as typeof current
       for (const listener of snapshotListeners) listener(current)
     },
     grantsMove: (to: string) => { inputs.set("sess-own", to); for (const listener of toolListeners) listener() },
     sessionMovesTo: (stationId: string) => {
-      current = { ...current, revision: current.revision + 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: current.stations.map((station) => ({ ...station, sessions: station.id === stationId ? [{ id: "sess-own" }] : [] })) } as unknown as typeof current
+      current = { ...current, revision: current.revision + 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: current.stations.map((station) => ({ ...station, sessions: station.id === stationId ? [{ id: "sess-own" }] : [] })) } as unknown as typeof current
       inputs.set("sess-own", `in-${stationId}`)
       for (const listener of snapshotListeners) listener(current)
     },
@@ -3139,7 +3136,7 @@ test("a changes feed opened with a credential still starting carries no scope an
   const token = "0123456789abcdef0123456789abcdef"
   const published = Promise.withResolvers<void>()
   let isLive = false
-  const source: SnapshotSource = { current: () => ({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [] }) as unknown as ReturnType<SnapshotSource["current"]>, subscribe: () => () => {} }
+  const source: SnapshotSource = { current: () => ({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [] }) as unknown as ReturnType<SnapshotSource["current"]>, subscribe: () => () => {} }
   const { socketPath } = await startTestDaemon({ tools: async () => ({ tools: [] }) }, source, {
     resolveAgent: (presented) => isLive && presented === token ? { sessionId: "sess-own", stationId: "workers", callsign: "brisk-otter" } : undefined,
     resolveStartingAgent: (presented) => !isLive && presented === token ? { sessionId: "sess-own", stationId: "workers", publication: published.promise } : undefined,
@@ -3193,7 +3190,7 @@ test("a reload on another machine that changes only an action's input schema is 
 })
 
 test("grant-only changes notify the changes feed without changing a snapshot and release on cancel", async () => {
-  const current = { revision: 7, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [] }
+  const current = { revision: 7, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [] }
   const snapshotListeners = new Set<(snapshot: typeof current) => void>()
   const toolListeners = new Set<() => void>()
   let unsubscribeCalls = 0
@@ -3218,7 +3215,7 @@ test("grant-only changes notify the changes feed without changing a snapshot and
     const next = changes.read(1)
     for (const listener of toolListeners) listener()
     expect(await next).toEqual([expect.objectContaining({ type: "changed" })])
-    expect(source.current()).toEqual({ revision: 7, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [] })
+    expect(source.current()).toEqual({ revision: 7, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [] })
     await changes.cancel()
     for (let attempt = 0; attempt < 50 && toolListeners.size > 0; attempt += 1) await Bun.sleep(10)
     expect(toolListeners.size).toBe(0)
@@ -3323,7 +3320,7 @@ test("a slow board reader receives its opening frames before any heartbeat seque
 
 test("paused heartbeats stay bounded and resumed board reads receive the latest coalesced snapshot in order", async () => {
   const clock = testClock({ startsAt: 0 })
-  let current = { revision: 0, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [] }
+  let current = { revision: 0, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [] }
   const listeners = new Set<(snapshot: typeof current) => void>()
   const snapshots: SnapshotSource = {
     current: () => current,
@@ -3336,7 +3333,7 @@ test("paused heartbeats stay bounded and resumed board reads receive the latest 
   try {
     await Bun.sleep(0)
     for (let revision = 1; revision <= 100; revision += 1) {
-      current = { revision, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [] }
+      current = { revision, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [] }
       for (const listener of listeners) listener(current)
       await fireHeartbeat(clock)
     }
@@ -3407,7 +3404,7 @@ test("a paused local conversation keeps its hello and snapshot ahead of heartbea
     conditions: [], sessions: [{
       id: "local-conversation", callsign: "called-local-conversation", identityRevision: 0, displayName: "Local", alive: true, machine: "local",
       terminal: "conversation", terminalSessionId: null, token: "test-token",
-      launch: { executable: "test" }, card: { station: null, agent: null }, asks: [], gardenId: "home",
+      launch: { executable: "test" }, card: { station: null, agent: null }, asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] },
       run: { kind: "conversation", keepAlive: false, rest: { kind: "none" as const }, program: "pi", sessionFile: "/unused/test.jsonl",
         summary: { status: "idle", revision: 0, epoch: 1, pendingRequests: 0 } },
     }],
@@ -3900,7 +3897,7 @@ test("a caller that leaves mid-execution is traced as cancelled at the outcome, 
 test("a board larger than the former 4MiB line ceiling arrives atomically with its complete draw", async () => {
   const { createStreamObjectConsumer, STREAM_BOARD_MAX_BYTES, STREAM_RECORD_MAX_BYTES } = await import("../../../../packages/protocol/src/stream-objects")
   const draw = { whiteboard: "full authored content ".repeat(260_000) }
-  const snapshot = { revision: 12, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] } }, gardens: [], stations: [{ id: "large", title: "Large", updatedRevision: 12,
+  const snapshot = { revision: 12, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [{ id: "large", title: "Large", updatedRevision: 12,
     draw, view: null, sessions: [], frame: null }] }
   expect(Buffer.byteLength(JSON.stringify(snapshot))).toBeGreaterThan(4 * 1024 * 1024)
   const { server } = await startTestDaemon({}, { current: () => snapshot, subscribe: () => () => {} })
@@ -4097,7 +4094,7 @@ describe("board comments over the wire", () => {
     terminalSessionId: null,
     token,
     launch: { executable: "sh" },
-    card: { station: null, agent: null }, asks: [], gardenId: "home",
+    card: { station: null, agent: null }, asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] },
     run: {
       kind: "conversation" as const,
       keepAlive: false, rest: { kind: "none" as const },

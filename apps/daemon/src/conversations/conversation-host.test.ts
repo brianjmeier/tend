@@ -1175,7 +1175,7 @@ describe("conversation scope ownership", () => {
       declaresSessionLifecycle: () => false,
       runSessionRemoval: async () => {},
       runSessionRestore: async () => {},
-      mailRelations: () => [], gardenSources: () => ({}),
+      mailRelations: () => [], gardenSources: () => ({}), gardenRoleOf: () => undefined,
     })
     await writer.write(document => ({ ...document, stations: [...document.stations, {
       ...document.stations[0]!, id: "destination", title: "Destination", sessions: [],
@@ -1221,7 +1221,7 @@ describe("conversation scope ownership", () => {
       declaresSessionLifecycle: () => false,
       runSessionRemoval: async () => {},
       runSessionRestore: async () => {},
-      mailRelations: () => [], gardenSources: () => ({}),
+      mailRelations: () => [], gardenSources: () => ({}), gardenRoleOf: () => undefined,
     })
     await writer.write(document => ({ ...document, stations: [...document.stations, {
       ...document.stations[0]!, id: "destination", title: "Destination", sessions: [],
@@ -2169,7 +2169,7 @@ describe("configured agent launch storage", () => {
       declaresSessionLifecycle: () => false,
       runSessionRemoval: async () => {},
       runSessionRestore: async () => {},
-      mailRelations: () => [], gardenSources: () => ({}),
+      mailRelations: () => [], gardenSources: () => ({}), gardenRoleOf: () => undefined,
     })
     const rules = { onWarning: "stay" as const, compactFromPercent: 20, returnOnReset: true, probes: [] }
     await writer.write(document => ({
@@ -2259,7 +2259,7 @@ describe("configured agent launch storage", () => {
                 terminalSessionId: null,
                 token: "legacy-token",
                 launch: { executable: "bun", args: [FAKE_PI, "--mode", "rpc", "--session", sessionFile], env: { PROGRAM_HOME: "/old/home" } },
-                card: { station: null, agent: null }, asks: [], gardenId: "home",
+                card: { station: null, agent: null }, asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] },
                 run: { kind: "conversation" as const, keepAlive: false, rest: { kind: "none" as const }, program: "fake-pi", stateDir, summary: { status: "exited" as const, revision: 0, epoch: 1, pendingRequests: 0 } },
               }],
             }
@@ -2458,7 +2458,7 @@ describe("legacy launch storage", () => {
                 terminalSessionId: null,
                 token: "legacy-token",
                 launch: recorded,
-                card: { station: null, agent: null }, asks: [], gardenId: "home",
+                card: { station: null, agent: null }, asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] },
                 run: { kind: "conversation" as const, keepAlive: false, rest: { kind: "none" as const }, program: "fake-pi", stateDir, summary: { status: "exited" as const, revision: 0, epoch: 1, pendingRequests: 0 } },
               }],
             }
@@ -2547,7 +2547,7 @@ describe("legacy launch storage", () => {
       terminalSessionId: null,
       token: "legacy-token",
       launch,
-      card: { station: null, agent: null }, asks: [], gardenId: "home",
+      card: { station: null, agent: null }, asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] },
       run: { kind: "conversation" as const, keepAlive: false, rest: { kind: "none" as const }, program: "pi", sessionFile, files: prepared.manifest, summary: { status: "exited" as const, revision: 0, epoch: 1, pendingRequests: 0 } },
     }
     return { source, sessionFile, launch, record }
@@ -2631,7 +2631,7 @@ describe("legacy launch storage", () => {
               terminalSessionId: null,
               token: "legacy-token",
               launch: recorded,
-              card: { station: null, agent: null }, asks: [], gardenId: "home",
+              card: { station: null, agent: null }, asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] },
               run: { kind: "conversation" as const, keepAlive: false, rest: { kind: "none" as const }, program: "fake-pi", stateDir, summary: { status: "exited" as const, revision: 0, epoch: 1, pendingRequests: 0 } },
             }],
           }
@@ -2668,7 +2668,7 @@ describe("legacy launch storage", () => {
               terminalSessionId: null,
               token: "legacy-token",
               launch: { executable: "bun", args: [FAKE_PI, "--mode", "rpc", "--session", join(stateDir, "session.jsonl")] },
-              card: { station: null, agent: null }, asks: [], gardenId: "home",
+              card: { station: null, agent: null }, asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] },
               run: { kind: "conversation" as const, keepAlive: false, rest: { kind: "none" as const }, program: "fake-pi", stateDir, summary: { status: "exited" as const, revision: 0, epoch: 1, pendingRequests: 0 } },
             }],
           }
@@ -2714,7 +2714,7 @@ describe("forks through the reserved action", () => {
               terminalSessionId: null,
               token: "legacy-token",
               launch: recorded,
-              card: { station: null, agent: null }, asks: [], gardenId: "home",
+              card: { station: null, agent: null }, asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] },
               run: { kind: "conversation" as const, keepAlive: false, rest: { kind: "none" as const }, program: "fake-pi", stateDir, summary: { status: "exited" as const, revision: 0, epoch: 1, pendingRequests: 0 }, resume: { sessionFile: "session.jsonl" } },
             }],
           }
@@ -3081,7 +3081,7 @@ describe("transcript access", () => {
               terminalSessionId: null,
               token: "legacy-token",
               launch: recorded,
-              card: { station: null, agent: null }, asks: [], gardenId: "home",
+              card: { station: null, agent: null }, asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] },
               run: {
                 kind: "conversation" as const,
                 keepAlive: false, rest: { kind: "none" as const },
@@ -3145,7 +3145,7 @@ describe("transcript access", () => {
               terminalSessionId: null,
               token: "legacy-token",
               launch: recorded,
-              card: { station: null, agent: null }, asks: [], gardenId: "home",
+              card: { station: null, agent: null }, asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] },
               run: { kind: "conversation" as const, keepAlive: false, rest: { kind: "none" as const }, program: "fake-pi", stateDir, summary: { status: "exited" as const, revision: 0, epoch: 1, pendingRequests: 0 } },
             }],
           }
@@ -4476,7 +4476,7 @@ describe("actual child working directory", () => {
               terminalSessionId: null,
               token: "raw-token",
               launch: recordedLaunch,
-              card: { station: null, agent: null }, asks: [], gardenId: "home",
+              card: { station: null, agent: null }, asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] },
               run: {
                 kind: "conversation" as const,
                 keepAlive: false, rest: { kind: "none" as const },
@@ -4798,7 +4798,7 @@ describe("a conversation moves as it is (Brian 2026-09-23)", () => {
       declaresSessionLifecycle: () => false,
       runSessionRemoval: async () => {},
       runSessionRestore: async () => {},
-      mailRelations: () => [], gardenSources: () => ({}),
+      mailRelations: () => [], gardenSources: () => ({}), gardenRoleOf: () => undefined,
     })
     await writer.write(document => ({ ...document, stations: [...document.stations, {
       ...document.stations[0]!, id: "destination", title: "Destination", sessions: [],
@@ -5440,7 +5440,7 @@ describe("mail held behind a turn is never lost", () => {
       declaresSessionLifecycle: () => false,
       runSessionRemoval: async () => {},
       runSessionRestore: async () => {},
-      mailRelations: () => [], gardenSources: () => ({}),
+      mailRelations: () => [], gardenSources: () => ({}), gardenRoleOf: () => undefined,
     })
     const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Supervisor", program })
     await host.prompt(id, { delivery: "queue", recall: null, message: "sleep" }, PERSON)
