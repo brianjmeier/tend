@@ -7533,7 +7533,7 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
   const topLevelSettingsSource = (settings: string, check: string) =>
     settingsSource("alpha", "Alpha", settings)
       .replace('import { defineStation, local, setting, type Terminal } from "tend"', `import { defineStation, local, setting, settingsOf, SettingsRefusal, type Terminal } from "tend"\nimport values from "tend/settings"\nconst SETTINGS = { ${settings} }`)
-      .replace("export default defineStation({ starterBoard: \"blank\", childRoles: [], ", `const admitted = settingsOf(SETTINGS, values, "alpha")\n${check}\nexport default defineStation({ starterBoard: \"blank\", childRoles: [], `)
+      .replace("export default defineStation({ starterBoard: \"blank\", childRoles: [],", `const admitted = settingsOf(SETTINGS, values, "alpha")\n${check}\nexport default defineStation({ starterBoard: \"blank\", childRoles: [],`)
   const checkedSettingsSource = (refusal: string) =>
     topLevelSettingsSource('cap: setting.text({ title: "Cap", default: "5" })', `const cap = Number(admitted.cap)\nif (!Number.isSafeInteger(cap) || cap < 1 || cap > 9) throw ${refusal}`)
 

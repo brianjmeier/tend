@@ -35,6 +35,7 @@ import {collectStationTransferSnapshot} from ${module("stations/station-discover
 import {createRemoteStationCoordinator} from ${module("machines/remote-stations.ts")};
 import {openSourcePublicationAuthority,createSourcePublicationRelay} from ${module("machines/remote-source-publication-relay.ts")};
 import {createSnapshotMerger} from ${JSON.stringify(resolve(import.meta.dir, "../../packages/protocol/src/snapshot-merge.ts"))};
+import {createStateSnapshotSource} from ${JSON.stringify(resolve(import.meta.dir, "../../apps/daemon/src/state/daemon-snapshot-projections.ts"))};
 import {createDaemonChannelClient} from ${module("transport/daemon-channel-client.ts")};
 import {startDaemonServer} from ${module("transport/daemon-server.ts")};
 import {realClock,realTimers} from ${module("runtime/timers.ts")};
@@ -44,7 +45,7 @@ const paths=${JSON.stringify(paths)},runtime=createDaemonRuntime();
 const writer=await openStateWriter({now:()=>Date.now(),scope:runtime.scope("writer"),stateDirectory:paths.state});
 const sessions=createSessionHost({launchEnvironment:launchEnvironmentOf(process.env),randomId:()=>crypto.randomUUID(),clock:realClock,scope:runtime.scope("sessions"),writer,socketPath:paths.socket});
 const changes=createStationChangeLog({scope:runtime.scope("services"),stateDirectory:paths.state,clock:realClock});
-const merger=createSnapshotMerger({local:writer});runtime.own(()=>merger.stop(),"merger");
+const merger=createSnapshotMerger({local:createStateSnapshotSource(writer)});runtime.own(()=>merger.stop(),"merger");
 const authority=await openSourcePublicationAuthority({runtime,stateDirectory:paths.state,machineId:"local"});
 const client=createDaemonChannelClient({timers:realTimers,now:realClock.now,socketPath:paths.remoteSocket,machineId:${JSON.stringify(peer)},requestTimeoutMs:5000});
 const remote=createRemoteStationCoordinator({clock:realClock,log:{info:()=>{}},randomId:()=>crypto.randomUUID(),runtime,carries:{readFile:path=>readFile(path),requests:sessions.requests},stateDirectory:paths.state,merger,issuePublication:authority.issue,
