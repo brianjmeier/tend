@@ -39,7 +39,7 @@ const CONTROL_FIELDS = [
 type ControlField = (typeof CONTROL_FIELDS)[number]
 
 type SourceFacts = { version: string; byteLength: number }
-type Row = SourceFacts & {
+type Row = {
   key: string
   entryId: string | null
   user: boolean
@@ -58,6 +58,19 @@ export type PagedState = Omit<ConversationSnapshot, "page"> & { page: Conversati
 
 const json = (value: unknown): string => JSON.stringify(value) ?? "null"
 const byteLen = (value: unknown): number => Buffer.byteLength(json(value))
+const isJsonValue = (value: unknown): boolean =>
+  value !== undefined && typeof value !== "function" && typeof value !== "symbol"
+const sameJson = (a: unknown, b: unknown): boolean => {
+  if (a === b) return true
+  if (Array.isArray(a) || Array.isArray(b)) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false
+    return a.every((value, n) => sameJson(isJsonValue(value) ? value : null, isJsonValue(b[n]) ? b[n] : null))
+  }
+  if (!isRecord(a) || !isRecord(b)) return false
+  const keys = Object.keys(a).filter(key => isJsonValue(a[key]))
+  if (keys.length !== Object.keys(b).filter(key => isJsonValue(b[key])).length) return false
+  return keys.every(key => Object.hasOwn(b, key) && sameJson(a[key], b[key]))
+}
 const canonicalJson = (value: unknown): string => JSON.stringify(value, (_key, item) => isRecord(item) ? Object.fromEntries(Object.keys(item).sort().map(key => [key, item[key]])) : item) ?? "null"
 const hash = (value: string): string => createHash("sha256").update(value).digest("hex")
 const object = (value: unknown): Record<string, unknown> | undefined =>
@@ -222,8 +235,8 @@ export const createConversationPager = (
     const record = object(value)
     const prior = record && cache?.get(record)
     if (prior) return prior
-    const serialized = json(value)
-    const next = { version: hash(canonicalJson(value)), byteLength: Buffer.byteLength(serialized) }
+    const canonical = canonicalJson(value)
+    const next = { version: hash(canonical), byteLength: Buffer.byteLength(canonical) }
     if (record) cache?.set(record, next)
     return next
   }
@@ -244,14 +257,19 @@ export const createConversationPager = (
       : new WeakMap<object, SourceFacts>()
     const rows: Row[] = state.items.map((row) => ({
       key: "",
-      ...facts(row.item, cache),
       entryId: row.cursor ?? null,
       user: row.item.role === "user",
     }))
+    const sameRow = (old: ConversationTranscriptRow, next: ConversationTranscriptRow): boolean => {
+      if (old.cursor !== undefined && old.cursor !== next.cursor) return false
+      if (old.item === next.item) return true
+      if (!sameJson(old.item, next.item)) return false
+      const known = cache.get(old.item)
+      if (known) cache.set(next.item, known)
+      return true
+    }
     const compatible = index && index.timeline.epoch === state.epoch &&
-      rows.length >= index.rows.length && index.rows.every((old, n) =>
-        old.version === rows[n]!.version &&
-        (old.entryId === null || old.entryId === rows[n]!.entryId))
+      rows.length >= index.rows.length && index.items.every((old, n) => sameRow(old, state.items[n]!))
     const timeline = compatible
       ? index!.timeline
       : { sessionId, incarnation, epoch: state.epoch, generation: ++serial }
@@ -366,8 +384,9 @@ export const createConversationPager = (
       if (forward && row.user && entries.length > 0) turns++
       if (turns >= limit) break
       const source = state.items[n]!
+      const measured = facts(source.item, index.facts)
       const metadata: ConversationPageEntry = {
-        key: row.key, entryId: row.entryId, order: n, version: row.version,
+        key: row.key, entryId: row.entryId, order: n, version: measured.version,
       }
       let shipped: ConversationTranscriptRow = {
         item: source.item,
@@ -375,10 +394,10 @@ export const createConversationPager = (
         ...(source.turn === undefined ? {} : { turn: source.turn }),
         ...(source.said === undefined ? {} : { said: source.said }),
       }
-      if (row.byteLength > CONVERSATION_MESSAGE_PREVIEW_BYTES) {
+      if (measured.byteLength > CONVERSATION_MESSAGE_PREVIEW_BYTES) {
         metadata.content = {
-          id: token(index, { key: row.key, version: row.version }),
-          byteLength: row.byteLength,
+          id: token(index, { key: row.key, version: measured.version }),
+          byteLength: measured.byteLength,
         }
         const shaped = previewOf(source.item)
         shipped = { ...shipped, item: shaped.item, preview: shaped.preview, ...(source.said === undefined ? {} : { said: saidPreviewOf(source.said) }) }

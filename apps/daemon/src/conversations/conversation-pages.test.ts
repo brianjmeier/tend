@@ -212,3 +212,31 @@ test("content segments remain consistent across semantically identical provider 
   if (!("kind" in second)) throw Error()
   expect(JSON.parse(Buffer.concat([Buffer.from(first.data, "base64"), Buffer.from(second.data, "base64")]).toString())).toEqual(item)
 })
+
+describe("a page of a long conversation costs the page, not the conversation", () => {
+  const ROWS = 4_000
+  const serialized = { count: 0 }
+  const counted = (text: string): ConversationItem["parts"][number] => {
+    const part = { kind: "text" as const, text }
+    return Object.defineProperty(part, "toJSON", { value: () => { serialized.count++; return { kind: part.kind, text: part.text } } })
+  }
+  const longItem = (n: number): ConversationItem => ({ role: n % 10 === 0 ? "user" : "agent", parts: [counted(`row ${n} ${"w".repeat(5_000)}`)] })
+  const reread = (count: number) => withItems(initialConversationState(1), Array.from({ length: count }, (_, n) => ({ item: longItem(n), cursor: `id-${n}` })))
+
+  test("a first page of a twenty-megabyte transcript serializes only the rows it ships", () => {
+    serialized.count = 0
+    const page = createConversationPager({ incarnation: "fixture-incarnation" }).snapshot("s", reread(ROWS))
+    expect(page.page.total).toBe(ROWS)
+    expect(serialized.count).toBeLessThanOrEqual(page.page.entries.length * 3)
+  })
+
+  test("a running conversation re-read from its file, with a few rows more, keeps its timeline and serializes only the new page", () => {
+    const pager = createConversationPager({ incarnation: "fixture-incarnation" })
+    const first = pager.snapshot("s", reread(ROWS))
+    serialized.count = 0
+    const next = pager.snapshot("s", reread(ROWS + 3))
+    expect(next.page.timeline).toEqual(first.page.timeline)
+    expect(next.page.entries.at(-1)!.order).toBe(ROWS + 2)
+    expect(serialized.count).toBeLessThanOrEqual(next.page.entries.length * 3)
+  })
+})

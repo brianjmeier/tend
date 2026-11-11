@@ -6,6 +6,7 @@ import { join } from "node:path"
 
 import { decodeConversationItem, decodeSaid, decodeSentTurn } from "../../../../packages/protocol/src/conversation-wire"
 import { isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
+import { UNWATCHED, type MainThreadWatch } from "../runtime/main-thread-watch"
 import { writeOwnerFile } from "../state/owner-file"
 import {
   PLAIN_FILENAME,
@@ -76,6 +77,7 @@ const decodeRows = (value: unknown, file: string): ConversationPrefixRow[] => {
 export const readHandoffRows = async (
   stateDir: string,
   reference: ConversationPrefixFileRecord,
+  mainThread: Pick<MainThreadWatch, "holding"> = UNWATCHED,
 ): Promise<ConversationPrefixRow[]> => {
   const file = reference.file
   if (!PLAIN_FILENAME.test(file)) unreadable(file, "names a file outside its state directory")
@@ -99,16 +101,18 @@ export const readHandoffRows = async (
   } finally {
     await handle.close()
   }
-  if (digestOf(buffer) !== reference.sha256) unreadable(file, "changed since it was written")
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(buffer.toString("utf8"))
-  } catch {
-    return unreadable(file, "is not JSON")
-  }
-  const rows = decodeRows(parsed, file)
-  if (rows.length !== reference.rows) unreadable(file, `holds ${String(rows.length)} rows where ${String(reference.rows)} were written`)
-  return rows
+  return mainThread.holding("a handoff file parse", () => {
+    if (digestOf(buffer) !== reference.sha256) unreadable(file, "changed since it was written")
+    let parsed: unknown
+    try {
+      parsed = JSON.parse(buffer.toString("utf8"))
+    } catch {
+      return unreadable(file, "is not JSON")
+    }
+    const rows = decodeRows(parsed, file)
+    if (rows.length !== reference.rows) unreadable(file, `holds ${String(rows.length)} rows where ${String(reference.rows)} were written`)
+    return rows
+  })
 }
 
 const strategyPathOf = (stateDir: string, name: string): string => {

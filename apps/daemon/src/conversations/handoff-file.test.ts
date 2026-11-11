@@ -42,6 +42,15 @@ describe("the carried rows' file", () => {
     expect(existsSync(join(directory, HANDOFF_HISTORY_FILE))).toBe(false)
   })
 
+  test("the digest, parse and decode of a carried file run as one named hold on the main thread", async () => {
+    const directory = stateDir()
+    const reference = await writeHandoffFiles(directory, rows)
+    const held: string[] = []
+    const read = await readHandoffRows(directory, reference, { holding: (name, work) => { held.push(name); return work() } })
+    expect(read).toEqual(rows)
+    expect(held).toEqual(["a handoff file parse"])
+  })
+
   test("a letter carried before presses were stamped reads back as sent on no press", async () => {
     const directory = stateDir()
     const kept = [{ item: { role: "user", parts: [{ kind: "text", text: "mail" }] }, said: { letters: [{

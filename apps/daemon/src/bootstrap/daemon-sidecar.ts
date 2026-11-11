@@ -528,6 +528,7 @@ const boot = bootDaemonWithRollback({
       judgeCall: (sessionId, door, call) => sessions.judgeMappedCall(sessionId, door, call),
       writer,
       timers: timersOf("conversations"),
+      mainThread,
       clock: clockOf("conversations"),
       boot: bootIdentity(Date.now(), uptime()),
       socketPath,

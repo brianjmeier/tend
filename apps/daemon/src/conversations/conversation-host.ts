@@ -209,6 +209,7 @@ import type { StartedBy } from "../machines/memory-admission"
 import type { AgentAdmitted, StartMemory } from "../machines/start-memory"
 import type { SessionMemory } from "../machines/session-memory"
 import type { Clock, Timers } from "../runtime/timers"
+import { UNWATCHED, type MainThreadWatch } from "../runtime/main-thread-watch"
 import type { LaunchEnvironment } from "../runtime/launch-environment"
 import { speakably, messageOf } from "../../../../packages/protocol/src/errors"
 import type { ConversationAgentInfoAnswer, LaunchSkills, MessageDelivery, SendWhen, Skills, StoredSkills } from "../../../../packages/tend/src/index"
@@ -1343,6 +1344,7 @@ export const createConversationHost = (options: {
   spawnProcess?: TransportClientOptions["spawn"]
   replayBudget?: TransportClientOptions["replayBudget"]
   timers: Timers
+  mainThread?: Pick<MainThreadWatch, "holding">
   clock: Pick<Clock, "now">
   boot: number
   statusRun?: ProgramStatusRun
@@ -1741,7 +1743,7 @@ export const createConversationHost = (options: {
   const readCarried = async (stateDir: string | undefined, handoff: ConversationHandoffRecord | undefined): Promise<ConversationPrefixRow[]> => {
     if (handoff === undefined) return []
     if (stateDir === undefined) throw new Error("The conversation's carried history has no state directory to live in.")
-    return readHandoffRows(stateDir, handoff.prefix)
+    return readHandoffRows(stateDir, handoff.prefix, options.mainThread ?? UNWATCHED)
   }
 
   const requireRunning = (id: string): Running => {
