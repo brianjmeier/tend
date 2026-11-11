@@ -85,6 +85,28 @@ describe("Tend agent guidance", () => {
     ]) expect(plain).toContain(phrase)
   })
 
+  it("teaches readable status tables and ordered action flows from the kit, not page-local CSS", () => {
+    const plain = TEND_PAGES_SKILL.replace(/\s+/g, " ")
+    for (const phrase of [
+      '<table class="tend-table is-fixed">',
+      'data-width="s"',
+      "xs|s|m|l",
+      "at most five columns",
+      "one short phrase per cell",
+      "tend-clamp",
+      "put the detail on a linked page",
+      '<div class="tend-flow">',
+      '<ol class="tend-lane" data-label="Now">',
+      'data-label="Later"',
+      '<li class="tend-step">',
+      'data-field="action"',
+      'data-field="why"',
+      'data-field="say"',
+      'data-field="unblocks"',
+      "Do not write your own table or step CSS",
+    ]) expect(plain).toContain(phrase)
+  })
+
   it("teaches composition, bounded work, and guarded writes", () => {
     expect(TEND_SKILL).toContain("gather, transform, and publish")
     expect(TEND_SKILL).toContain("independent reads")

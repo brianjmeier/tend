@@ -4,7 +4,7 @@ import { cleanup, render, waitFor } from "../../test-support/render"
 import { bridgedPages } from "../../test-support/page-frames"
 import { NO_PAGE_DIAGRAMS } from "../../test-support/page-diagrams"
 import { HtmlShape, PLAIN_GOES, type HtmlShapeHooks, type PageDiagrams } from "./HtmlShape"
-import { PAGE_KIT_CLASSES, PAGE_KIT_STYLE, PAGE_KIT_TONES } from "./page-kit"
+import { PAGE_KIT_CLASSES, PAGE_KIT_STYLE, PAGE_KIT_TONES, PAGE_KIT_WIDTHS } from "./page-kit"
 import { TEND_TOOL_DEFINITIONS } from "../../../tend/src/catalogue"
 
 afterEach(cleanup)
@@ -88,6 +88,7 @@ describe("the page stylesheet", () => {
   test("styles every documented class and tone, at low specificity so a page's own CSS wins", () => {
     for (const name of [...PAGE_KIT_CLASSES, ...PAGE_KIT_TONES]) expect(PAGE_KIT_STYLE).toContain(`.${name}`)
     expect(PAGE_KIT_STYLE.split("}").filter(Boolean).every((rule) => rule.startsWith(":where("))).toBe(true)
+    expect(PAGE_KIT_STYLE).not.toMatch(/:where\([^){]*::/)
   })
 
   test("sizes form controls only inside a tend-form, so another page's forms keep their own look", () => {
@@ -123,5 +124,53 @@ describe("the page stylesheet", () => {
     expect(PAGE_KIT_STYLE).toContain(":where(body *){max-width:100%;min-width:0}")
     expect(PAGE_KIT_STYLE).toContain(":where(table){display:block;overflow-x:auto}")
     expect(PAGE_KIT_STYLE).toMatch(/:where\(th,td\)\{[^}]*overflow-wrap:anywhere/)
+  })
+
+  const rule = (selector: string, pseudo = "") => PAGE_KIT_STYLE.split("}").find((one) => one.startsWith(`:where(${selector})${pseudo}{`)) ?? ""
+
+  test("keeps a plain tend-table as before: automatic layout, wrapping cells, sideways scroll", () => {
+    expect(PAGE_KIT_STYLE).toContain(":where(table){display:block;overflow-x:auto}")
+    expect(rule("th,td")).toContain("overflow-wrap:anywhere")
+    expect(PAGE_KIT_STYLE).not.toMatch(/:where\((table)?\.tend-table\)\{[^}]*table-layout/)
+  })
+
+  test("gives a tend-table is-fixed fixed columns whose cells stay one line and end in an ellipsis", () => {
+    const table = rule("table.tend-table.is-fixed")
+    expect(table).toContain("display:table")
+    expect(table).toContain("table-layout:fixed")
+    expect(PAGE_KIT_STYLE.indexOf(":where(table.tend-table.is-fixed)")).toBeGreaterThan(PAGE_KIT_STYLE.indexOf(":where(table){display:block"))
+    const cells = rule(".tend-table.is-fixed :is(th,td)")
+    for (const part of ["white-space:nowrap", "overflow:hidden", "text-overflow:ellipsis"]) expect(cells).toContain(part)
+    expect(PAGE_KIT_STYLE.indexOf(":where(.tend-table.is-fixed :is(th,td))")).toBeGreaterThan(PAGE_KIT_STYLE.indexOf(":where(th,td)"))
+  })
+
+  test("sizes a fixed table's columns from data-width on its th or col, as shares of the table so unsized columns keep room on a narrow page", () => {
+    expect(PAGE_KIT_WIDTHS).toEqual(["xs", "s", "m", "l"])
+    for (const width of PAGE_KIT_WIDTHS) expect(rule(`.tend-table.is-fixed :is(th,col)[data-width=${width}]`)).toMatch(/\{width:\d+%$/)
+  })
+
+  test("lets a fixed table's tend-clamp cell text run to two lines, then ends it", () => {
+    const clamp = rule(".tend-table.is-fixed .tend-clamp")
+    for (const part of ["-webkit-line-clamp:2", "white-space:normal", "overflow:hidden"]) expect(clamp).toContain(part)
+  })
+
+  test("lays a tend-flow's lanes side by side on a wide page and one under another on a narrow one", () => {
+    expect(rule(".tend-flow")).toContain("grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr))")
+    expect(rule(".tend-lane")).toContain("counter-reset:tend-step")
+    expect(rule(".tend-lane[data-label]", "::before")).toContain("content:attr(data-label)")
+  })
+
+  test("numbers each tend-step, joins it to the next, and gives each field its own place and label", () => {
+    expect(rule(".tend-step", "::before")).toContain("content:counter(tend-step)")
+    expect(rule(".tend-step:not(:last-child)", "::after")).toContain("border-left")
+    expect(rule(".tend-step")).toContain('grid-template-areas:"n action" "line why" "line say" "line unblocks"')
+    for (const field of ["action", "why", "say", "unblocks"]) expect(rule(`.tend-step>[data-field=${field}]`)).toContain(`grid-area:${field}`)
+    expect(rule(".tend-step>[data-field=say]", "::before")).toContain('content:"Say"')
+    expect(rule(".tend-step>[data-field=unblocks]", "::before")).toContain('content:"Unblocks"')
+  })
+
+  test("names the fixed table, its widths, the clamp and the flow fields in board.patch's description", () => {
+    const described = TEND_TOOL_DEFINITIONS.find((tool) => tool.name === "board.patch")!.description
+    for (const phrase of ["tend-table is-fixed", "data-width", "xs|s|m|l", "tend-clamp", "tend-flow", "tend-lane", "tend-step", "data-field", "action|why|say|unblocks"]) expect(described).toContain(phrase)
   })
 })

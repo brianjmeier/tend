@@ -554,6 +554,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-399 — Brian answers a question with a board comment on it, and a station's question closes by itself when its case moves on](upkeep/issues/399-questions-are-answered-with-board-comments.md) | bug | done |
 | [UPK-400 — PR descriptions are edited in a file through openBody and saveBody, never round-tripped through view and edit](upkeep/issues/400-pr-descriptions-are-edited-in-a-file-never-round-tripped-through-view.md) | bug | done |
 | [UPK-401 — Delegate refuses a model's full id, a Worker an agent starts is that agent's child, and a Worker still running background tasks is not quiet](upkeep/issues/401-delegate-refuses-full-model-ids-and-agent-delegations-are-supervised.md) | bug | done |
+| [UPK-402 — Board pages get readable tables and step flows](upkeep/issues/402-board-pages-get-readable-tables-and-step-flows.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

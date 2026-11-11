@@ -1202,6 +1202,30 @@ const docsStations = (): readonly TendBoardStation[] =>
         ] } } } }
       : session) }))
 
+const STATUS_PAGE = `<title>Lead console</title><style>body{max-width:none}</style>
+<h1 id="status-title">Three workers wait on you</h1>
+<table class="tend-table is-fixed" id="status-table"><tr><th data-width="xs">PR</th><th>Work</th><th data-width="s">State</th><th data-width="m">Owner</th><th>Next</th></tr>
+<tr id="status-3806"><td>#3806</td><td>Gru verifies CodeRabbit evidence against the current head before it replies to each thread on the pull request</td><td><span class="tend-chip is-warn">Review</span></td><td>sandy-bear (workers)</td><td><div class="tend-clamp">Approve the retry policy once both runners agree that the throttle failure is real and not flaky</div></td></tr>
+<tr id="status-3810"><td>#3810</td><td>Cache warm-up</td><td><span class="tend-chip is-good">Green</span></td><td>steady-whale</td><td>Merge</td></tr></table>
+<div class="tend-flow" id="status-flow">
+<ol class="tend-lane" data-label="Now" id="lane-now">
+<li class="tend-step"><p data-field="action">Approve the retry policy</p><p data-field="why">Two checks fail on both runners.</p><p data-field="say">"Ship the policy; keep the throttle failure visible."</p><p data-field="unblocks">#3806 and the release branch</p></li>
+<li class="tend-step"><p data-field="action">Merge #3810</p><p data-field="unblocks">Cache warm-up on staging</p></li>
+</ol>
+<ol class="tend-lane" data-label="Later" id="lane-later">
+<li class="tend-step"><p data-field="action">Read the throttle write-up</p><p data-field="why">It decides next week's limits.</p></li>
+</ol>
+</div>`
+
+const kitStatusStations = (): readonly TendBoardStation[] =>
+  htmlCommentsStations([]).map(held => ({ ...held, sessions: held.sessions.map(session =>
+    session.id === "w-extract" && session.conversation !== undefined
+      ? { ...session, conversation: { ...session.conversation, boards: { review: { name: "Status tables and flows", revision: 1, shapes: [
+          { id: "status-wide", kind: "html", x: 40, y: 40, w: 1600, h: 700, html: STATUS_PAGE },
+          { id: "status-narrow", kind: "html", x: 1700, y: 40, w: 420, h: 900, html: STATUS_PAGE },
+        ] } } } }
+      : session) }))
+
 const phoneDocsStations = (): readonly TendBoardStation[] => docsStations().map(station => ({ ...station, sessions: station.sessions.map(session => {
   const board = session.conversation?.boards?.review
   if (session.id !== "w-extract" || session.conversation === undefined || board === undefined) return session
@@ -2592,6 +2616,8 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   "docs": ready(docsStations(), "light", s2Pins),
   "docs-dark": ready(docsStations(), "dark", s2Pins),
   "docs-phone": ready(phoneDocsStations(), "light", s2Pins),
+  "kit-status": ready(kitStatusStations(), "light", s2Pins),
+  "kit-status-dark": ready(kitStatusStations(), "dark", s2Pins),
   "html-pages-many": ready(manyPagesStations(), "light", s2Pins),
   stations: ready(stationsBoard, "light", s2Pins),
   agents: ready(stationsBoard, "light", s2Pins),
@@ -2978,6 +3004,8 @@ const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   "docs": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, patchBoard: applyWhiteboardPatch, boardComments: visualBoardCommentsPort() },
   "docs-phone": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, patchBoard: applyWhiteboardPatch, boardComments: visualBoardCommentsPort() },
   "docs-dark": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, patchBoard: applyWhiteboardPatch, boardComments: visualBoardCommentsPort() },
+  "kit-status": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, patchBoard: applyWhiteboardPatch, boardComments: visualBoardCommentsPort() },
+  "kit-status-dark": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, patchBoard: applyWhiteboardPatch, boardComments: visualBoardCommentsPort() },
   "html-pages-many": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, patchBoard: applyWhiteboardPatch, boardComments: visualBoardCommentsPort() },
   "view-fetch-failed": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: failingViewBundle("fetch") },
   "view-fetch-failed-dark": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: failingViewBundle("fetch") },

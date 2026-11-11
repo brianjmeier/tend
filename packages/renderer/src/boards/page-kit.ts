@@ -8,9 +8,17 @@ export const PAGE_KIT_CLASSES = [
   "tend-diagram",
   "tend-meta",
   "tend-board",
+  "tend-clamp",
+  "tend-flow",
+  "tend-lane",
+  "tend-step",
 ] as const
 
 export const PAGE_KIT_TONES = ["is-good", "is-warn", "is-bad"] as const
+
+export const PAGE_KIT_WIDTHS = ["xs", "s", "m", "l"] as const
+
+const COLUMN_PERCENT: Record<(typeof PAGE_KIT_WIDTHS)[number], number> = { xs: 10, s: 15, m: 20, l: 30 }
 
 const mono = "ui-monospace,SFMono-Regular,Menlo,monospace"
 
@@ -52,6 +60,23 @@ export const PAGE_KIT_STYLE = [
   `:where(table){display:block;overflow-x:auto}`,
   `:where(th,td){border:1px solid var(--tend-line);padding:6px 10px;text-align:left;vertical-align:top;overflow-wrap:anywhere}`,
   `:where(th){background:var(--tend-card)}`,
+  `:where(table.tend-table.is-fixed){display:table;table-layout:fixed}`,
+  `:where(.tend-table.is-fixed :is(th,td)){white-space:nowrap;overflow:hidden;text-overflow:ellipsis;overflow-wrap:normal}`,
+  ...PAGE_KIT_WIDTHS.map((width) => `:where(.tend-table.is-fixed :is(th,col)[data-width=${width}]){width:${COLUMN_PERCENT[width]}%}`),
+  `:where(.tend-table.is-fixed .tend-clamp){display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden;white-space:normal;overflow-wrap:break-word}`,
+  `:where(.tend-flow){display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:16px;margin:12px 0}`,
+  `:where(.tend-lane){list-style:none;margin:0;padding:12px 14px;border:1px solid var(--tend-line);border-radius:8px;counter-reset:tend-step}`,
+  `:where(.tend-lane[data-label])::before{content:attr(data-label);display:block;font:600 11px/1 ${mono};letter-spacing:.08em;text-transform:uppercase;color:var(--tend-muted);margin-bottom:12px}`,
+  `:where(.tend-step){display:grid;grid-template-columns:28px minmax(0,1fr);grid-template-areas:"n action" "line why" "line say" "line unblocks";column-gap:12px;counter-increment:tend-step;padding-bottom:14px}`,
+  `:where(.tend-step)::before{content:counter(tend-step);grid-area:n;width:24px;height:24px;border-radius:999px;border:1px solid var(--tend-line-strong);font:600 12px/22px ${mono};text-align:center}`,
+  `:where(.tend-step:not(:last-child))::after{content:"";grid-area:line;justify-self:center;margin-top:4px;margin-bottom:-12px;border-left:2px solid var(--tend-line-strong)}`,
+  `:where(.tend-step>[data-field]){margin:0 0 4px}`,
+  `:where(.tend-step>[data-field=action]){grid-area:action;font-weight:600;line-height:24px}`,
+  `:where(.tend-step>[data-field=why]){grid-area:why;color:var(--tend-muted)}`,
+  `:where(.tend-step>[data-field=say]){grid-area:say;border-left:3px solid var(--tend-line-strong);padding:2px 0 2px 10px}`,
+  `:where(.tend-step>[data-field=unblocks]){grid-area:unblocks;font-size:13px}`,
+  `:where(.tend-step>[data-field=say])::before{content:"Say";display:block;font:600 11px/1.6 ${mono};letter-spacing:.08em;text-transform:uppercase;color:var(--tend-muted)}`,
+  `:where(.tend-step>[data-field=unblocks])::before{content:"Unblocks";margin-right:6px;font:600 11px/1 ${mono};letter-spacing:.08em;text-transform:uppercase;color:var(--tend-muted)}`,
   `:where(.tend-diagram){margin:16px 0}`,
   `:where(.tend-diagram[data-tend-diagram-error]){color:var(--tend-red);font-family:${mono};font-size:13px;white-space:pre-wrap}`,
 ].join("")

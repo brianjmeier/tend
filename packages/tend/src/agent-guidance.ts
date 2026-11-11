@@ -302,10 +302,43 @@ section a useful heading. The quiet metadata line is \`tend-meta\`.
 - State: \`tend-chip is-good|is-warn|is-bad\`.
 - A finding to act on: \`tend-callout\`.
 - Tables: \`tend-table\`; independent cards: \`tend-grid\`.
+- Status tables: \`tend-table is-fixed\` (below).
+- Things the person must do, in order: \`tend-flow\` (below).
 
 Use ink for most of a drawing and one accent for the finding or next step.
 The person's theme supplies colours. Write only CSS needed beyond the kit;
 your CSS wins. Avoid CSS filters and heavy shadows: they slow large boards.
+
+## Status tables and action flows
+
+A status table keeps every row one line. Write
+\`<table class="tend-table is-fixed">\` with at most five columns and one short
+phrase per cell; size a short column with \`<th data-width="s">\` (widths
+xs|s|m|l, unsized columns share the rest). A cell too long for its column ends
+in an ellipsis; when a cell needs two lines, wrap its text in
+\`<div class="tend-clamp">\`. Anything longer does not belong in the table: put
+the detail on a linked page and link the row to it.
+
+An ordered path of actions the person follows is a flow, not a bullet list:
+
+\`\`\`html
+<div class="tend-flow">
+  <ol class="tend-lane" data-label="Now">
+    <li class="tend-step">
+      <p data-field="action">Approve the retry policy</p>
+      <p data-field="why">Two checks fail on both runners.</p>
+      <p data-field="say">"Ship the policy; keep the throttle failure visible."</p>
+      <p data-field="unblocks">The release branch</p>
+    </li>
+  </ol>
+  <ol class="tend-lane" data-label="Later">…</ol>
+</div>
+\`\`\`
+
+Lanes sit side by side on a wide page and stack on a narrow one; steps are
+numbered and joined for you. Each step has an \`action\` and may add \`why\`,
+the words to \`say\`, and what it \`unblocks\`, in that order. Do not write your
+own table or step CSS: the kit's classes keep every page alike.
 
 ## Draw diagrams in the doc
 
