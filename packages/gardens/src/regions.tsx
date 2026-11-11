@@ -217,7 +217,7 @@ function TendyRow({ row, depth }: { readonly row: TendyRowView; readonly depth: 
         actionLayout="visible"
         trailing={
           <span className="flex items-center gap-3" onClick={keep}>
-            <MenuButton items={rowMenu(row, act)} label="More" size={13} box={28} width={220} />
+            <MenuButton items={rowMenu(row, act)} label="More" size={13} box={28} width={280} />
             {row.machine === null ? null : (
               <span className="whitespace-nowrap text-meta text-muted" data-machine={row.machine}>
                 on {row.machine}
