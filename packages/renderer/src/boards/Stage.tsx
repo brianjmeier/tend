@@ -9,12 +9,13 @@ import { holderKey, sameHolder, type BoardHolder } from "../../../boards/src/boa
 import { HeldInWindow, usePaneHolder } from "./board-windows"
 import { DESKTOP_HAND, handFor } from "./hand"
 import { companionOf, reducedMotionIsRequested, useScreen, type BoardCompanion } from "../../../kit/src/screen"
-import { Banner, Desk, EmptyState, Press, Toast, type SessionOpening } from "../../../kit/src/index"
+import { Banner, Desk, EmptyState, Press, type SessionOpening } from "../../../kit/src/index"
 import type { BoardAim } from "../../../kit/src/desk"
 import { Wait } from "../../../kit/src/loader"
 import { rememberDeskFor } from "./desk-memory"
 import { deskFilesFor } from "./desk-files-port"
 import { useFirstBoard } from "./use-first-board"
+import { RefusalToast } from "./RefusalToast"
 import { TerminalAttachmentPanel } from "../platform/TerminalAttachmentPanel"
 
 export type SheetFacts = {
@@ -25,8 +26,8 @@ export type SheetFacts = {
 }
 
 function FirstSessionBoard({ client, session, children }: { readonly client: TendClientPort; readonly session: TendBoardSession | undefined; readonly children: ReactNode }) {
-  const refusal = useFirstBoard(client, session)
-  return <>{children}{refusal === undefined ? null : <Toast standsMs={null}>{refusal}</Toast>}</>
+  const { refusal, dismiss } = useFirstBoard(client, session)
+  return <div className="flex min-h-0 min-w-0 flex-1 flex-col">{children}<RefusalToast refusal={refusal} onGone={dismiss} /></div>
 }
 
 export function Stage({

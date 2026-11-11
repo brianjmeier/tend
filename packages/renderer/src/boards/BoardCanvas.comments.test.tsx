@@ -10,6 +10,7 @@ import type { BoardRecord } from "../../../boards/src/board-geometry"
 import type { BoardCommentDeleteInput, BoardCommentDraftInput, BoardCommentReplyInput, BoardCommentResolveInput, BoardCommentsSendInput, BoardPatchInput } from "../../../tend/src/index"
 import { createFakeTendClient, type TendBoardCommentsPort, type TendBoardSession, type TendBoardStation } from "../../../protocol/src/client"
 import { BoardCanvas } from "./BoardCanvas"
+import { machineDeadlineMessage } from "../../../protocol/src/machine-deadline"
 import { PIN_PX } from "./board-comment-layout"
 import { bridgedPages, type PageLayout } from "../../test-support/page-frames"
 import { installPageCapturePort } from "./page-capture"
@@ -778,6 +779,25 @@ describe("a page's drawn height", () => {
     act(() => pages.latest().report(1200))
     await waitFor(() => expect(heightMeasures(it)).toHaveLength(2))
     expect(heightMeasures(it).map((op) => op.op === "measure" && op.part === "height" && op.h)).toEqual([641, 1200])
+  })
+
+  test("a height the machine didn't answer in time shows the person nothing, and is sent again on the next pass", async () => {
+    const it = world()
+    const deadline = machineDeadlineMessage("brian@dev-brian", "board.patch", 5_000)
+    const client = createFakeTendClient({ status: "ready" } as never, {
+      patchBoard: (input) => { it.calls.patches.push(input); return input.ops.some((op) => op.op === "measure") ? Promise.reject(new Error(deadline)) : Promise.resolve() },
+    })
+    const pages = bridgedPages(headingAbove(30))
+    const { view } = open({ ...it, client }, drawing([]), { pageFrames: pages.frames })
+    await waitFor(() => expect(pages.pages).toHaveLength(1))
+    act(() => pages.latest().report(641))
+    await waitFor(() => expect(heightMeasures(it)).toHaveLength(1))
+    await act(async () => { for (let turn = 0; turn < 12; turn++) await Promise.resolve() })
+    expect(view.queryByRole("status")).toBeNull()
+    expect(view.queryByRole("alert")).toBeNull()
+    act(() => pages.latest().report(641))
+    await waitFor(() => expect(heightMeasures(it)).toHaveLength(2))
+    expect(heightMeasures(it).map((op) => op.op === "measure" && op.part === "height" && op.h)).toEqual([641, 641])
   })
 
   test("is stored again when the agent rewrites the page with its first-frame h, though it draws as tall as before; another viewer's height for the same page is not fought over", async () => {

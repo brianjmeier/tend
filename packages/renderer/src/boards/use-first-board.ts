@@ -5,7 +5,7 @@ import { nextBoardName, startBoard } from "./board-commands"
 
 const inFlight = new WeakMap<TendClientPort, Set<string>>()
 
-export function useFirstBoard(client: TendClientPort, session: TendBoardSession | undefined): string | undefined {
+export function useFirstBoard(client: TendClientPort, session: TendBoardSession | undefined): { readonly refusal: string | undefined; readonly dismiss: () => void } {
   const first = session?.conversation !== undefined && Object.keys(session.conversation.boards ?? {}).length === 0 ? session.id : undefined
   const started = useRef<string | undefined>(undefined)
   const mint = useMintId()
@@ -25,5 +25,5 @@ export function useFirstBoard(client: TendClientPort, session: TendBoardSession 
     }).finally(() => held.delete(first))
     return () => { active = false }
   }, [first, client, mint])
-  return refusal
+  return { refusal, dismiss: () => setRefusal(undefined) }
 }

@@ -8,7 +8,9 @@ import { CANVAS_TEST_PROPS, shownBoard, shownBoardText } from "../../test-suppor
 import { setCoarsePointer, setScreenWidth } from "../../test-support/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { act, cleanup, createEvent, fireEvent, render, waitFor, within } from "../../test-support/render"
+import { act, cleanup, createEvent, fireEvent, render, renderOnIO, waitFor, within } from "../../test-support/render"
+import { TOAST_MS } from "../../../kit/src/overlays"
+import { machineDeadlineMessage } from "../../../protocol/src/machine-deadline"
 
 import { TOOL_TITLE } from "../../../kit/src/board"
 import { mermaidFlowchart } from "../../../kit/src/board-authoring/mermaid-flowchart"
@@ -1607,6 +1609,57 @@ describe("the Board", () => {
     fireEvent.click(view.getByRole("button", { name: "Select" }))
     press(view.getByRole("img", { name: "rollout" }), { x: 313, y: 59 })
     expect((await view.findByRole("status")).textContent).toBe('The session "sess-plan" does not exist.')
+  })
+
+  test("a refused edit's sentence leaves by itself after the toast's time, and a press or Escape closes it sooner", async () => {
+    const client = createFakeTendClient({ status: "ready" } as never, {
+      patchBoard: () => Promise.reject(new Error("The session \"sess-plan\" does not exist.")),
+    })
+    const { view, advance } = renderOnIO(<BoardCanvas {...CANVAS_TEST_PROPS} client={client} session={session({ plan: board })} />)
+    fireEvent.click(view.getByRole("button", { name: "Select" }))
+    const svg = view.getByRole("img", { name: "rollout" })
+    press(svg, { x: 313, y: 59 })
+    expect((await view.findByRole("status")).textContent).toBe('The session "sess-plan" does not exist.')
+    await advance(TOAST_MS - 1)
+    expect(view.queryByRole("status")).not.toBeNull()
+    await advance(1)
+    expect(view.queryByRole("status")).toBeNull()
+    press(svg, { x: 39, y: 19 })
+    fireEvent.click(await view.findByRole("status"))
+    expect(view.queryByRole("status")).toBeNull()
+    press(svg, { x: 313, y: 59 })
+    await view.findByRole("status")
+    fireEvent.keyDown(window, { key: "Escape" })
+    expect(view.queryByRole("status")).toBeNull()
+  })
+
+  test("a refused edit's sentence takes its own row below the board, never floating over the sheet", async () => {
+    const client = createFakeTendClient({ status: "ready" } as never, {
+      patchBoard: () => Promise.reject(new Error("The session \"sess-plan\" does not exist.")),
+    })
+    const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={client} session={session({ plan: board })} />)
+    fireEvent.click(view.getByRole("button", { name: "Select" }))
+    const svg = view.getByRole("img", { name: "rollout" })
+    press(svg, { x: 313, y: 59 })
+    const toast = await view.findByRole("status")
+    const section = view.getByRole("region", { name: "Board" })
+    const row = [...section.children].find((child) => child.contains(toast))!
+    expect(row.contains(svg)).toBe(false)
+    expect(row.className).not.toMatch(/\b(absolute|fixed)\b/)
+    expect(toast.className).not.toMatch(/\b(absolute|fixed)\b/)
+    expect(row.className).toContain("flex-none")
+  })
+
+  test("a refused edit the machine didn't answer in time is said in plain words", async () => {
+    const client = createFakeTendClient({ status: "ready" } as never, {
+      patchBoard: () => Promise.reject(new Error(machineDeadlineMessage("brian@dev-brian", "board.patch", 5_000))),
+    })
+    const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={client} session={session({ plan: board })} />)
+    fireEvent.click(view.getByRole("button", { name: "Select" }))
+    press(view.getByRole("img", { name: "rollout" }), { x: 313, y: 59 })
+    const toast = await view.findByRole("status")
+    expect(toast.textContent).toBe("brian@dev-brian didn't answer in time; the change may still land.")
+    expect(toast.textContent).not.toContain("requestId")
   })
 
   test("the rubber band: a drag on empty space with the select tool selects what it touches; a middle button pans", async () => {

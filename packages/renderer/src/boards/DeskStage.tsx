@@ -14,7 +14,7 @@ import { BoardCanvas } from "./LazyBoardCanvas"
 import { HeldInWindow, usePaneHolder } from "./board-windows"
 import { DESKTOP_HAND } from "./BoardHands"
 import type { TendBoardStation, TendBoardMachinePin, TendClientPort, TendModelRef } from "../../../protocol/src/client"
-import { Desk as KitDesk, Toast, useScreen, useStationView, type DeskProps, type RegionStage } from "../../../kit/src/index"
+import { Desk as KitDesk, useScreen, useStationView, type DeskProps, type RegionStage } from "../../../kit/src/index"
 import { Wait } from "../../../kit/src/loader"
 import { reducedMotionIsRequested } from "../../../kit/src/screen"
 import { sessionOfKey } from "../../../kit/src/session-key"
@@ -24,6 +24,7 @@ import { SessionSurface } from "../sessions/SessionSurface"
 import { rememberDeskFor } from "./desk-memory"
 import { deskFilesFor } from "./desk-files-port"
 import { useFirstBoard } from "./use-first-board"
+import { RefusalToast } from "./RefusalToast"
 import { useInDesk } from "../../../kit/src/desk"
 import { renameAsPerson } from "../client/person-rename"
 
@@ -138,14 +139,14 @@ export const boardsFor = (
       "session" in address
         ? all.flatMap((candidate) => candidate.sessions).find((candidate) => candidate.id === address.session)
         : undefined
-    const refusal = useFirstBoard(client, session)
+    const { refusal, dismiss } = useFirstBoard(client, session)
     if ("session" in address && session === undefined) return null
     const resolveSession = (id: string) =>
       all.flatMap((candidate) => candidate.sessions).find((candidate) => candidate.id === id)
     const key = "session" in address ? `session-${address.session}` : `station-${address.station}`
     if (pane.away !== null) return <HeldInWindow away={pane.away} onBringBack={pane.bringBack} />
     return (
-      <div className="relative flex min-h-0 min-w-0 flex-1" style={screen.kind === "phone" ? { minHeight: 320 } : undefined} data-desk-boards={key}>
+      <div className="relative flex min-h-0 min-w-0 flex-1 flex-col" style={screen.kind === "phone" ? { minHeight: 320 } : undefined} data-desk-boards={key}>
         <BoardCanvas
           key={`${key}-${boardId ?? ""}`}
           client={client}
@@ -165,7 +166,7 @@ export const boardsFor = (
           {...(reachOf === undefined ? {} : { reachOf })}
           {...(carryOut === null ? {} : { onCarryOut: (at: { readonly x: number; readonly y: number }, board: string) => carryOut(board, at) })}
         />
-        {refusal === undefined ? null : <Toast standsMs={null}>{refusal}</Toast>}
+        <RefusalToast refusal={refusal} onGone={dismiss} />
       </div>
     )
   }

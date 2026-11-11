@@ -1,4 +1,5 @@
 import { drawingLayers } from "./drawing-layer"
+import { RefusalToast } from "./RefusalToast"
 import { usePageCaptures } from "./page-capture"
 import { dragRegion, type RegionDrag } from "./region-drag"
 import { boardAnchorParts, boardPageOrigin, lineAnchorPages, pageIds, sameElementAnchor, type BoardAnchorMeasure, type BoardPageMeasure } from "../../../boards/src/board-anchors"
@@ -32,7 +33,6 @@ import {
   Presence,
   ProgramFace,
   SWATCHES,
-  Toast,
   PHONE_STRIP_BOTTOM,
   ToolStrip,
   ZoomPill,
@@ -2104,10 +2104,9 @@ export function BoardCanvas({
     for (const { measure, html } of heights) sent.set(measure.id, { h: measure.h, html })
     void client.patchBoard({ ...selector, board: activeId, expectedRevision: fitted.revision, ops: measures.map(measure => ({ op: "measure", ...measure })) }).then(
       () => { measuring.current = false; setHtmlTick(tick => tick + 1) },
-      error => {
+      () => {
         measuring.current = false
         for (const { measure } of heights) sent.delete(measure.id)
-        if (!(error instanceof Error && error.message.includes("revision"))) setRefusal(error instanceof Error ? error.message : String(error))
       },
     )
   }, [fitted, activeId, htmlTick])
@@ -4234,8 +4233,8 @@ export function BoardCanvas({
             }}
           />
         )}
-        {refusal === undefined ? null : <Toast standsMs={null}>{refusal}</Toast>}
       </div>
+      <RefusalToast refusal={refusal} onGone={() => setRefusal(undefined)} />
       {
 
 }

@@ -842,19 +842,24 @@ export function Toast({
   tone = "error",
   rest = false,
   standsMs,
+  onPress,
 }: {
   readonly children: ReactNode
   readonly tone?: "info" | "warning" | "error"
   readonly rest?: boolean
   readonly standsMs: number | null
+  readonly onPress?: () => void
 }) {
   const timers = useTimers()
   const [startedAt] = useState(() => timers.now())
   return (
     <div
       role="status"
+      onClick={onPress}
+      title={onPress === undefined ? undefined : "Close"}
       className={cx(
         TOAST_PILL,
+        onPress === undefined ? undefined : "cursor-pointer",
         rest
           ? "relative"
           : "fixed bottom-4 left-1/2 z-[var(--z-drag)] -translate-x-1/2 phone:bottom-[calc(16px+env(safe-area-inset-bottom))]",

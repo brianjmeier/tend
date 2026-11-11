@@ -5,8 +5,7 @@ export const sshHostResolutionMessage =
 export const machineUnreachableMessage = (machineId: string): string =>
   `The machine "${machineId}" is unreachable.`
 
-export const machineDeadlineMessage = (machineId: string, procedure: string, ms: number): string =>
-  `${machineId} didn't answer ${procedure} within ${ms / 1000} s; it may have been done — retry with the same requestId`
+export { machineDeadlineMessage } from "../../../../packages/protocol/src/machine-deadline"
 
 export const unsupportedMachineMessage = (machineId: string): string =>
   `The machine "${machineId}" does not support Tend's Linux/x64 runtime.`
