@@ -25,7 +25,7 @@ const synthesized = (count: number): ArchivedSessionRecord[] =>
       run: { kind: "terminal", detail: "r".repeat(2_400) },
       card: { station: null, agent: null },
       mail: { revision: 1, bytes: 9_500, spoken: 1, messages: [{ id: "m", revision: 1, from: { kind: "user" }, body: "m".repeat(9_500), createdAt: "2026-10-28T00:00:00.000Z", meta: { delivery: "queue" }, when: "now" }] },
-      asks: [],
+      asks: [], gardenId: "home",
       createdAt: "2026-10-28T00:00:00.000Z",
       lastActiveAt: "2026-10-28T01:00:00.000Z",
     },

@@ -56,6 +56,10 @@ import {
   type ConversationDraftInput,
   type ConversationForkInput,
   type ConversationSteerInput,
+  type GardenPlantInput,
+  type GardenRemoveInput,
+  type GardenRenameInput,
+  type SessionTransplantInput,
   type ConversationWithdrawInput,
   type ConversationRecallInput,
   type ConversationPromptInput,
@@ -713,6 +717,17 @@ export const buildProcedures = (options: {
       requireUser(execution)
       const body = input as Record<string, unknown>
       await user.move(body.id as string, body.stationId as string)
+    },
+    "sessions.transplant": async (input, execution) => {
+      await options.sessions.gardens.transplant(input as SessionTransplantInput, callerOf(execution))
+    },
+    "gardens.plant": async (input, execution) =>
+      options.sessions.gardens.plant(input as GardenPlantInput, callerOf(execution)),
+    "gardens.rename": async (input, execution) => {
+      await options.sessions.gardens.rename(input as GardenRenameInput, callerOf(execution))
+    },
+    "gardens.remove": async (input, execution) => {
+      await options.sessions.gardens.remove(input as GardenRemoveInput, callerOf(execution))
     },
     "sessions.draw": async (input, execution) => {
       const isAgent = execution?.caller?.kind === "agent"

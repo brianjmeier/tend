@@ -157,7 +157,7 @@ describe("tend.code", () => {
         ...station,
         sessions: [{
           id: "sess-a", callsign: "called-a", identityRevision: 0, displayName: "a", alive: true, machine: "local", terminal: "fake", terminalSessionId: null,
-          token: "tok-a", launch: { executable: "sh" }, card: { station: null, agent: null }, asks: [],
+          token: "tok-a", launch: { executable: "sh" }, card: { station: null, agent: null }, asks: [], gardenId: "home",
           run: {
             kind: "conversation", keepAlive: false, rest: { kind: "none" }, program: "pi", sessionFile: "/state/a.jsonl",
             summary: { status: "idle", revision: 0, epoch: 1, pendingRequests: 0 },

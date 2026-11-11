@@ -753,7 +753,7 @@ describe("the user's session procedures", () => {
             terminalSessionId: null,
             token: "draft-token",
             launch: { executable: "pi" },
-            card: { station: null, agent: null }, asks: [],
+            card: { station: null, agent: null }, asks: [], gardenId: "home",
             run: {
               kind: "conversation" as const,
               keepAlive: false, rest: { kind: "none" as const },
@@ -795,7 +795,7 @@ describe("the user's session procedures", () => {
         ...station,
         sessions: [{
           id: "sess-pin", callsign: "called-sess-pin", identityRevision: 0, displayName: "Sensitive", alive: false, machine: "local", terminal: "pi",
-          terminalSessionId: null, token: "pin-token", launch: { executable: "pi" }, card: { station: null, agent: null }, asks: [],
+          terminalSessionId: null, token: "pin-token", launch: { executable: "pi" }, card: { station: null, agent: null }, asks: [], gardenId: "home",
           run: { kind: "conversation" as const, keepAlive: false, rest: { kind: "none" as const }, program: "pi", sessionFile: "/state/sess-pin.jsonl", summary: { status: "exited" as const, revision: 0, epoch: 1, pendingRequests: 0 } },
         }],
       })),
@@ -1157,7 +1157,7 @@ test("agents are served only request tools granted to their session", async () =
         ...bareStation("backlog"),
         sessions: [{
           id: planner, callsign: `called-${planner}`, identityRevision: 0, displayName: "Planner", alive: true, machine: "local", terminal: "fake", terminalSessionId: null,
-          token: "tok-planner", launch: { executable: "sh" }, card: { station: null, agent: null }, asks: [],
+          token: "tok-planner", launch: { executable: "sh" }, card: { station: null, agent: null }, asks: [], gardenId: "home",
         }],
       }],
     }))
@@ -1714,7 +1714,7 @@ test("a reviewed grant is invisible to its grantee until a refusal, and base mai
   sessions.wireHosting({ runGrantReview: async (_issuer: string, call: unknown) => { reviewed.push(call); return { allow: false, reason: "Not while the person is away." } } } as never)
   const as = (sessionId: string) => ({ caller: { kind: "agent" as const, sessionId, callsign: `called-${sessionId}`, stationId: "workers", token: "0123456789abcdef0123456789abcdef" } })
   const menu = async (sessionId: string) => (await procedures.tools!({}, as(sessionId)) as { tools: Array<{ name: string; input: unknown }> }).tools
-  expect((await menu(double)).map((tool) => tool.name).sort()).toEqual(["code.get", "code.list", "code.remove", "code.run", "code.save", "files.give", "reports.file", "sessions.archive", "sessions.ask", "sessions.await", "sessions.compact", "sessions.draw", "sessions.mailAmong", "sessions.messages", "sessions.peers", "sessions.reveal", "sessions.send", "sessions.transcript", "sessions.withdrawAsk", "stations.ladder", "stations.models", "stations.types", "updates.status"])
+  expect((await menu(double)).map((tool) => tool.name).sort()).toEqual(["code.get", "code.list", "code.remove", "code.run", "code.save", "files.give", "gardens.plant", "gardens.remove", "gardens.rename", "reports.file", "sessions.archive", "sessions.ask", "sessions.await", "sessions.compact", "sessions.draw", "sessions.mailAmong", "sessions.messages", "sessions.peers", "sessions.reveal", "sessions.send", "sessions.transcript", "sessions.withdrawAsk", "stations.ladder", "stations.models", "stations.types", "updates.status"])
 
   const scope = { for: "session" as const, resources: [target], operations: ["sessions.send"] }
   await sessions.verbsFor("workers").mintGrant!({ ...scope, sessionId: double, epoch: "afk-one", review: "issuer" })
@@ -2423,7 +2423,7 @@ describe("the hosting procedures", () => {
     expect(reads).toBe(1)
     await writer.write(document => ({ ...document, stations: document.stations.map(station => ({ ...station, sessions: [{
       id: "sess-worker", callsign: "called-sess-worker", identityRevision: 0, displayName: "Worker", alive: true, machine: "local", terminal: "fake", terminalSessionId: null,
-      token: "test-token", launch: { executable: "sh" }, card: { station: null, agent: null }, asks: [],
+      token: "test-token", launch: { executable: "sh" }, card: { station: null, agent: null }, asks: [], gardenId: "home",
     }] })) }))
     const agent = { caller: { kind: "agent" as const, sessionId: "sess-worker", callsign: "called-sess-worker", stationId: "workers", token: "test-token" } }
     expect(await procedures["stations.models"]!(input, agent)).toMatchObject({ status: "ok" })
@@ -2447,7 +2447,7 @@ describe("the hosting procedures", () => {
       terminalSessionId: null,
       token: `tok-${id}`,
       launch: { executable: "sh" },
-      card: { station: null, agent: null }, asks: [],
+      card: { station: null, agent: null }, asks: [], gardenId: "home",
       run: {
         kind: "conversation" as const,
         keepAlive: false, rest: { kind: "none" as const },
@@ -2640,7 +2640,7 @@ describe("the board read", () => {
       terminalSessionId: null,
       token: `tok-${id}`,
       launch: { executable: "sh" },
-      card: { station: null, agent: null }, asks: [],
+      card: { station: null, agent: null }, asks: [], gardenId: "home",
       run: {
         kind: "conversation" as const,
         keepAlive: false, rest: { kind: "none" as const },

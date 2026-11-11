@@ -47,7 +47,7 @@ const world = async () => {
     token: TOKEN,
     launch: { executable: "sh", cwd: root },
     card: { station: null, agent: null },
-    asks: [],
+    asks: [], gardenId: "home",
     run: {
       kind: "conversation", keepAlive: false, rest: { kind: "none" as const },
       program: "pi",

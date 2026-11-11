@@ -886,7 +886,7 @@ describe("/v1/board/stream", () => {
               terminalSessionId: "z-1",
               token: "secret",
               launch: { executable: "/bin/zsh" },
-              card: { station: null, agent: null }, asks: [],
+              card: { station: null, agent: null }, asks: [], gardenId: "home",
             },
           ],
         },
@@ -1203,7 +1203,7 @@ describe("POST /v1/rpc/<name>", () => {
       id: "c", title: "C", updatedRevision: 0, draw: null, view: null, conditions: [], sessions: [{
         id: "conversation", callsign: "called-conversation", identityRevision: 0, displayName: "Conversation", alive: true, machine: "local",
         terminal: "conversation", terminalSessionId: null, token: "test-token",
-        launch: { executable: "test" }, card: { station: null, agent: null }, asks: [],
+        launch: { executable: "test" }, card: { station: null, agent: null }, asks: [], gardenId: "home",
         run: { kind: "conversation", keepAlive: false, rest: { kind: "none" as const }, program: "pi", sessionFile: join(directory, "history.jsonl"),
           summary: { status: "idle", revision: 7, epoch: 1, pendingRequests: 0 } },
       }],
@@ -1244,7 +1244,7 @@ describe("POST /v1/rpc/<name>", () => {
       id: "c", title: "C", updatedRevision: 0, draw: null, view: null, conditions: [], sessions: [{
         id: "lister", callsign: "called-lister", identityRevision: 0, displayName: "Lister", alive: true, machine: "local",
         terminal: "fake", terminalSessionId: null, token,
-        launch: { executable: "test" }, card: { station: null, agent: null }, asks: [],
+        launch: { executable: "test" }, card: { station: null, agent: null }, asks: [], gardenId: "home",
       }],
     }] }))
     const sessions = createSessionHost({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, randomId: TEST_IDS, clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath: "/unused" })
@@ -3398,7 +3398,7 @@ test("a paused local conversation keeps its hello and snapshot ahead of heartbea
     conditions: [], sessions: [{
       id: "local-conversation", callsign: "called-local-conversation", identityRevision: 0, displayName: "Local", alive: true, machine: "local",
       terminal: "conversation", terminalSessionId: null, token: "test-token",
-      launch: { executable: "test" }, card: { station: null, agent: null }, asks: [],
+      launch: { executable: "test" }, card: { station: null, agent: null }, asks: [], gardenId: "home",
       run: { kind: "conversation", keepAlive: false, rest: { kind: "none" as const }, program: "pi", sessionFile: "/unused/test.jsonl",
         summary: { status: "idle", revision: 0, epoch: 1, pendingRequests: 0 } },
     }],
@@ -4088,7 +4088,7 @@ describe("board comments over the wire", () => {
     terminalSessionId: null,
     token,
     launch: { executable: "sh" },
-    card: { station: null, agent: null }, asks: [],
+    card: { station: null, agent: null }, asks: [], gardenId: "home",
     run: {
       kind: "conversation" as const,
       keepAlive: false, rest: { kind: "none" as const },

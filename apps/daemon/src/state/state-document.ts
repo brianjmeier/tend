@@ -45,6 +45,7 @@ import { decodeSavedCodeShelf, type SavedCodeShelf } from "../../../../packages/
 import { decodeSessionRevealed, type SessionRevealed } from "../../../../packages/protocol/src/session-reveal"
 import { askCountsOf, decodeSessionAsks, type SessionAsk } from "../../../../packages/protocol/src/session-ask"
 import type { Said, SentTurn } from "../../../../packages/protocol/src/conversation-pages"
+import { decodeGardens, type WireGarden } from "../../../../packages/protocol/src/garden-tree"
 export { emptyRecord } from "./state-records"
 import {
   cloneBoards,
@@ -263,6 +264,7 @@ type SessionRecordCommon = {
   desk?: string
   reveal?: SessionRevealed
   asks: readonly SessionAsk[]
+  gardenId: string
   unlisted?: true
 }
 
@@ -407,8 +409,11 @@ export type RequestRecord = {
   outcome: StationRequestOutcome
 }
 
+export type GardenRecord = WireGarden
+
 export type StateDocument = {
   revision: number
+  gardens: GardenRecord[]
   stations: StationRecord[]
   archived: ArchivedSessionRecord[]
   invocations: Record<string, StoredInvocationAnswer>
@@ -458,6 +463,7 @@ export const COMPOSER_RECENTS_MAX = 5
 
 export const emptyStateDocument = (): StateDocument => ({
   revision: 0,
+  gardens: [],
   stations: [],
   archived: [],
   invocations: emptyRecord(),
@@ -667,7 +673,7 @@ const refuse: (detail: string) => never = (detail) => {
   throw new Error(`The state document is invalid: ${detail}.`)
 }
 
-const { expectKeys, expectExactKeys, expectString, expectBoolean, expectTrue, expectNonNegativeInteger: expectRevision } = decoderWith(refuse)
+const { expectKeys, expectExactKeys, expectString, expectNonEmptyString, expectBoolean, expectTrue, expectNonNegativeInteger: expectRevision } = decoderWith(refuse)
 
 const decodeLaunchEnv = (
   value: unknown,
@@ -1410,6 +1416,7 @@ const decodeSession = (value: unknown, where: string): SessionRecord => {
       "launch",
       "card",
       "asks",
+      "gardenId",
     ],
     [
       "mail",
@@ -1451,6 +1458,7 @@ const decodeSession = (value: unknown, where: string): SessionRecord => {
     token: expectString(record.token, `${where}.token`),
     card: decodeCard(record.card, `${where}.card`),
     asks: decodeSessionAsks(record.asks, `${where}.asks`, refuse),
+    gardenId: expectNonEmptyString(record.gardenId, `${where}.gardenId`),
     ...(Object.hasOwn(record, "mail")
       ? { mail: decodeMailbox(record.mail, `${where}.mail`) }
       : {}),
@@ -1810,7 +1818,7 @@ export const decodeStateDocument = (value: unknown): StateDocument => {
   const record = value
   expectKeys(
     record,
-    ["revision", "stations", "archived", "invocations", "retainedInvocations", "requests"],
+    ["revision", "stations", "archived", "invocations", "retainedInvocations", "requests", "gardens"],
     ["composer", "agents", "memory", "checksOff"],
     "the state document",
   )
@@ -1860,6 +1868,7 @@ export const decodeStateDocument = (value: unknown): StateDocument => {
       ...(Object.hasOwn(entry, "archivedBy") ? { archivedBy: decodeArchivedBy(entry.archivedBy, `archived[${index}].archivedBy`) } : {}),
     }
   })
+  const gardens = decodeGardens(record.gardens, "gardens", refuse)
   const seenSessionIds = new Set<string>()
   const seenCallsigns = new Set<string>()
   for (const session of everySession({ stations, archived })) {
@@ -1874,6 +1883,7 @@ export const decodeStateDocument = (value: unknown): StateDocument => {
   }
   return {
     revision: record.revision,
+    gardens,
     stations,
     archived,
     invocations,

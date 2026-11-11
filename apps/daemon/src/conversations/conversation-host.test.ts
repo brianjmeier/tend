@@ -2259,7 +2259,7 @@ describe("configured agent launch storage", () => {
                 terminalSessionId: null,
                 token: "legacy-token",
                 launch: { executable: "bun", args: [FAKE_PI, "--mode", "rpc", "--session", sessionFile], env: { PROGRAM_HOME: "/old/home" } },
-                card: { station: null, agent: null }, asks: [],
+                card: { station: null, agent: null }, asks: [], gardenId: "home",
                 run: { kind: "conversation" as const, keepAlive: false, rest: { kind: "none" as const }, program: "fake-pi", stateDir, summary: { status: "exited" as const, revision: 0, epoch: 1, pendingRequests: 0 } },
               }],
             }
@@ -2458,7 +2458,7 @@ describe("legacy launch storage", () => {
                 terminalSessionId: null,
                 token: "legacy-token",
                 launch: recorded,
-                card: { station: null, agent: null }, asks: [],
+                card: { station: null, agent: null }, asks: [], gardenId: "home",
                 run: { kind: "conversation" as const, keepAlive: false, rest: { kind: "none" as const }, program: "fake-pi", stateDir, summary: { status: "exited" as const, revision: 0, epoch: 1, pendingRequests: 0 } },
               }],
             }
@@ -2547,7 +2547,7 @@ describe("legacy launch storage", () => {
       terminalSessionId: null,
       token: "legacy-token",
       launch,
-      card: { station: null, agent: null }, asks: [],
+      card: { station: null, agent: null }, asks: [], gardenId: "home",
       run: { kind: "conversation" as const, keepAlive: false, rest: { kind: "none" as const }, program: "pi", sessionFile, files: prepared.manifest, summary: { status: "exited" as const, revision: 0, epoch: 1, pendingRequests: 0 } },
     }
     return { source, sessionFile, launch, record }
@@ -2631,7 +2631,7 @@ describe("legacy launch storage", () => {
               terminalSessionId: null,
               token: "legacy-token",
               launch: recorded,
-              card: { station: null, agent: null }, asks: [],
+              card: { station: null, agent: null }, asks: [], gardenId: "home",
               run: { kind: "conversation" as const, keepAlive: false, rest: { kind: "none" as const }, program: "fake-pi", stateDir, summary: { status: "exited" as const, revision: 0, epoch: 1, pendingRequests: 0 } },
             }],
           }
@@ -2668,7 +2668,7 @@ describe("legacy launch storage", () => {
               terminalSessionId: null,
               token: "legacy-token",
               launch: { executable: "bun", args: [FAKE_PI, "--mode", "rpc", "--session", join(stateDir, "session.jsonl")] },
-              card: { station: null, agent: null }, asks: [],
+              card: { station: null, agent: null }, asks: [], gardenId: "home",
               run: { kind: "conversation" as const, keepAlive: false, rest: { kind: "none" as const }, program: "fake-pi", stateDir, summary: { status: "exited" as const, revision: 0, epoch: 1, pendingRequests: 0 } },
             }],
           }
@@ -2714,7 +2714,7 @@ describe("forks through the reserved action", () => {
               terminalSessionId: null,
               token: "legacy-token",
               launch: recorded,
-              card: { station: null, agent: null }, asks: [],
+              card: { station: null, agent: null }, asks: [], gardenId: "home",
               run: { kind: "conversation" as const, keepAlive: false, rest: { kind: "none" as const }, program: "fake-pi", stateDir, summary: { status: "exited" as const, revision: 0, epoch: 1, pendingRequests: 0 }, resume: { sessionFile: "session.jsonl" } },
             }],
           }
@@ -3081,7 +3081,7 @@ describe("transcript access", () => {
               terminalSessionId: null,
               token: "legacy-token",
               launch: recorded,
-              card: { station: null, agent: null }, asks: [],
+              card: { station: null, agent: null }, asks: [], gardenId: "home",
               run: {
                 kind: "conversation" as const,
                 keepAlive: false, rest: { kind: "none" as const },
@@ -3145,7 +3145,7 @@ describe("transcript access", () => {
               terminalSessionId: null,
               token: "legacy-token",
               launch: recorded,
-              card: { station: null, agent: null }, asks: [],
+              card: { station: null, agent: null }, asks: [], gardenId: "home",
               run: { kind: "conversation" as const, keepAlive: false, rest: { kind: "none" as const }, program: "fake-pi", stateDir, summary: { status: "exited" as const, revision: 0, epoch: 1, pendingRequests: 0 } },
             }],
           }
@@ -4476,7 +4476,7 @@ describe("actual child working directory", () => {
               terminalSessionId: null,
               token: "raw-token",
               launch: recordedLaunch,
-              card: { station: null, agent: null }, asks: [],
+              card: { station: null, agent: null }, asks: [], gardenId: "home",
               run: {
                 kind: "conversation" as const,
                 keepAlive: false, rest: { kind: "none" as const },

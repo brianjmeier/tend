@@ -578,6 +578,17 @@ export type ConversationRecallInput = {
   id: string
 }
 
+/** A garden to plant: its name, and the garden it grows in — Home's id
+ *  (`"home"`) or a planted garden's. */
+export type GardenPlantInput = { readonly name: string; readonly parent: string }
+
+export type GardenRenameInput = { readonly id: string; readonly name: string }
+
+export type GardenRemoveInput = { readonly id: string }
+
+/** A session and the garden it moves to; its station stays. */
+export type SessionTransplantInput = { readonly id: string; readonly gardenId: string }
+
 /** Which waiting message to speak into the running turn now: the one whose
  *  words are `message` as the queue shows them. */
 export type ConversationSteerInput = {
@@ -1412,8 +1423,8 @@ export interface Tend<Region = unknown, Card = unknown> {
      *  two a compile error, not just a runtime refusal. */
     spawn(
       input:
-        | { displayName: string; subtitle?: string; refs?: SessionRef[]; launch: Launch; conversation?: never; resting?: never; link?: SpawnLink; parent?: string; unlisted?: true }
-        | { displayName: string; subtitle?: string; refs?: SessionRef[]; resting: RestingConversationSpawnDetails; launch?: never; conversation?: never; link?: SpawnLink; parent?: string; unlisted?: true }
+        | { displayName: string; subtitle?: string; refs?: SessionRef[]; launch: Launch; conversation?: never; resting?: never; link?: SpawnLink; parent?: string; garden?: string; unlisted?: true }
+        | { displayName: string; subtitle?: string; refs?: SessionRef[]; resting: RestingConversationSpawnDetails; launch?: never; conversation?: never; link?: SpawnLink; parent?: string; garden?: string; unlisted?: true }
         | {
             displayName: string
             subtitle?: string
@@ -1428,6 +1439,9 @@ export interface Tend<Region = unknown, Card = unknown> {
              *  parent, in the same station; the wire carries it as
              *  `parentId` (ledger 18 a, 57). */
             parent?: string
+            /** The garden it lives in: Home when it names none, and its
+             *  parent's garden when it has a parent. */
+            garden?: string
             /** Kept out of every list the person reads — sidebar, palette,
              *  counts — until `sessions.show`; still openable by id and
              *  seen by its owning station. */

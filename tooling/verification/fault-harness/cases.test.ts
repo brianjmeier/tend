@@ -155,7 +155,7 @@ test("a conversation's draft survives the writer's restart: it is the document's
     terminalSessionId: null,
     token: "a".repeat(32),
     launch: { executable: "pi" },
-    card: { station: null, agent: null }, asks: [],
+    card: { station: null, agent: null }, asks: [], gardenId: "home",
     run: {
       kind: "conversation", keepAlive: false, rest: { kind: "none" as const },
       program: "pi",

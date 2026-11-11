@@ -48,6 +48,9 @@ import { bootTestHosting, serveTestDaemon, testFingerprinter } from "./test-daem
 
 
 const AGENT_DIRECT_REACH = [
+  "gardens.plant",
+  "gardens.rename",
+  "gardens.remove",
   "sessions.draw",
   "sessions.reveal",
   "sessions.ask",
@@ -665,6 +668,10 @@ describe("an action over the wire — §7's complete integration", () => {
       "sessions.spawn",
       "sessions.revive",
       "sessions.move",
+      "sessions.transplant",
+      "gardens.plant",
+      "gardens.rename",
+      "gardens.remove",
       "sessions.draw",
       "sessions.reveal",
       "sessions.ask",

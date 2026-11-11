@@ -19,7 +19,7 @@ const other = hash("worker guidance")
 const raw = (id: string, program: string, files?: Record<string, string>): SessionRecord => ({
   id, callsign: `called-${id}`, identityRevision: 0, displayName: id, alive: false, machine: "brian_theoai_ai@dev-brian", terminal: "pi", terminalSessionId: null,
   token: "kept", launch: { executable: "/bin/sh", args: ["-c", "old shell template", "tend-shell-pi", `/state/conversations/${id}.jsonl`], cwd: "/work", env: {} },
-  card: { station: null, agent: null }, asks: [],
+  card: { station: null, agent: null }, asks: [], gardenId: "home",
   run: { kind: "conversation", keepAlive: false, rest: { kind: "none" as const }, program, sessionFile: `/state/conversations/${id}.jsonl`, ...(files === undefined ? {} : { files }),
     summary: { status: "exited", revision: 3, epoch: 7, pendingRequests: 0 }, draft: "unsent" },
 })

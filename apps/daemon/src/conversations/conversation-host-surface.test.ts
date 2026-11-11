@@ -1687,7 +1687,7 @@ describe("the conversation host", () => {
                   terminalSessionId: null,
                   token: "draft-token",
                   launch: { executable: "bun" },
-                  card: { station: null, agent: null }, asks: [],
+                  card: { station: null, agent: null }, asks: [], gardenId: "home",
                   run: {
                     kind: "conversation" as const,
                     keepAlive: false, rest: { kind: "none" as const },
@@ -2055,7 +2055,7 @@ describe("the conversation host", () => {
     const older: SessionRecord = {
       id, callsign: `called-${id}`, identityRevision: 0, displayName: "Older", alive: false, machine: "local", terminal: "fake-pi", terminalSessionId: null, token: "old-token",
       launch: { executable: "bun", args: [FAKE_PI, "--mode", "rpc", "--session", sessionFile] },
-      card: { station: null, agent: null }, asks: [],
+      card: { station: null, agent: null }, asks: [], gardenId: "home",
       run: { kind: "conversation", keepAlive: false, rest: { kind: "none" as const }, program: "fake-pi", sessionFile, summary: { status: "exited", revision: 0, epoch: 1, pendingRequests: 0 } },
     }
     await writer.write((document) => ({ ...document, stations: document.stations.map((station) => station.id === "workers" ? { ...station, sessions: [older] } : station) }))
@@ -2092,7 +2092,7 @@ describe("the conversation host", () => {
     await Bun.write(sessionFile, `${JSON.stringify({ type: "message", id: "a1", parentId: null, message: { role: "user", content: "saved earlier turn" } })}\n`)
     const old: SessionRecord = {
       id, callsign: `called-${id}`, identityRevision: 0, displayName: "Saved Pi worker", alive: false, machine: "local", terminal: "pi", terminalSessionId: null, token: "old-token",
-      launch: { executable: "/dev/null/tend-pi-station-required", args: [] }, card: { station: null, agent: null }, asks: [],
+      launch: { executable: "/dev/null/tend-pi-station-required", args: [] }, card: { station: null, agent: null }, asks: [], gardenId: "home",
       run: { kind: "conversation", keepAlive: false, rest: { kind: "none" as const }, program: "pi", sessionFile, summary: { status: "exited", revision: 0, epoch: 7, pendingRequests: 0 } },
     }
     await writer.write((document) => ({ ...document, stations: document.stations.map((station) => station.id === "workers" ? { ...station, sessions: [old] } : station) }))

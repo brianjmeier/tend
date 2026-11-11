@@ -1,3 +1,4 @@
+import { gardenForSpawn, gardenTreeHoldingOf } from "../gardens/gardens"
 
 import { choiceRefusal, type StationModelGate } from "./model-limits"
 import { answerGatedAsk, type ProgramJudgment } from "../permissions/gated-asks"
@@ -898,6 +899,7 @@ export type ConversationSpawnInput = {
   guard?: () => void
   link?: SpawnLink
   parent?: string
+  garden?: string
   unlisted?: true
 }
 
@@ -2600,6 +2602,7 @@ export const createConversationHost = (options: {
                       launch: recordedLaunch,
                       card: { station: null, agent: null },
                       asks: [],
+                      gardenId: gardenForSpawn(gardenTreeHoldingOf(machineId), linked, { garden: input.garden, parent: input.parent }),
                       ...(input.lifecycleOwner === undefined
                         ? {}
                         : { lifecycleOwner: input.lifecycleOwner }),
@@ -4402,6 +4405,7 @@ export const createConversationHost = (options: {
       const created = await spawnInto(found.stationId, {
         by: "person",
         displayName: `${found.session.displayName} (fork)`,
+        garden: found.session.gardenId,
         program,
         keepAlive: false,
         ...(run.seat === undefined ? {} : { seat: run.seat }),

@@ -28,7 +28,7 @@ const conversation = (id: string, closed: readonly string[] = []): SessionRecord
   terminalSessionId: null,
   token: `tok-${id}`,
   launch: { executable: "sh" },
-  card: { station: null, agent: null }, asks: [],
+  card: { station: null, agent: null }, asks: [], gardenId: "home",
   run: {
     kind: "conversation", keepAlive: false, rest: { kind: "none" as const },
     program: "pi",

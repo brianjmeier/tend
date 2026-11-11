@@ -39,7 +39,7 @@ const world = async () => {
     terminalSessionId: null,
     token: "a".repeat(32),
     launch: { executable: "sh", cwd: folder },
-    card: { station: null, agent: null }, asks: [],
+    card: { station: null, agent: null }, asks: [], gardenId: "home",
     run: {
       kind: "conversation", keepAlive: false, rest: { kind: "none" as const },
       program: "pi",

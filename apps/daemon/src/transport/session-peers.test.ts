@@ -37,7 +37,7 @@ const UNLISTED_POINTS_AT_BACKLOG: SessionRef = { kind: "ticket", id: "THE-7", ta
 const conversation = (id: string, refs: SessionRef[] | null, extra: Partial<SessionRecord> = {}): SessionRecord => ({
   id, callsign: `called-${id}`, identityRevision: 0, displayName: `Session ${id}`, alive: true, machine: "local",
   terminal: "conversation", terminalSessionId: null, token: `token-${id}`,
-  launch: { executable: "test" }, card: { station: null, agent: null }, asks: [],
+  launch: { executable: "test" }, card: { station: null, agent: null }, asks: [], gardenId: "home",
   run: { kind: "conversation", program: "pi", rest: { kind: "none" }, sessionFile: `/unused/${id}.jsonl`,
     summary: { status: "idle", revision: 3, epoch: 1, pendingRequests: 0, statusLine: `working on ${id}` } },
   ...(refs === null ? {} : { refs }),

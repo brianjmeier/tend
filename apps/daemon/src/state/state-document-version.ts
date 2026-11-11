@@ -10,6 +10,7 @@ import { decodeStateDocument, type StateDocument } from "./state-document"
 import { callsignOf } from "./callsign"
 import { renameKey } from "./pre-rename-spelling"
 import { isHomeProgram, OWN_ACCOUNT } from "../../../../packages/tend/src/program-accounts"
+import { HOME_GARDEN_ID } from "../../../../packages/protocol/src/garden-tree"
 
 export const STATE_DOCUMENT_ENVELOPE_KEYS = Object.freeze(["schemaVersion", "buildId"] as const)
 
@@ -795,6 +796,11 @@ const addedAccounts: StateDocumentRung = {
   },
 }
 
+const gardensArrive: StateDocumentRung = {
+  summary: "gardens arrive: Home stands alone in the tree and every session, archived ones too, lives in Home",
+  apply: (raw) => ({ ...everySession(raw, ifRecord((session) => ({ ...session, gardenId: HOME_GARDEN_ID }))), gardens: [] }),
+}
+
 const LADDER: readonly StateDocumentRung[] = [
   recencyAndEnvelope,
   failedLaunchHands,
@@ -834,6 +840,7 @@ const LADDER: readonly StateDocumentRung[] = [
   answerDraftsLeave,
   addedAccounts,
   oneByOneMail,
+  gardensArrive,
 ]
 
 export const STATE_DOCUMENT_MIGRATIONS: readonly StateDocumentMigration[] = Object.freeze(

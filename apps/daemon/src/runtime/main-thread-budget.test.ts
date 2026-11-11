@@ -53,7 +53,7 @@ const conversation = (id: string): SessionRecord => ({
   token: `tok-${id}`,
   launch: { executable: "sh" },
   card: { station: null, agent: null },
-  asks: [],
+  asks: [], gardenId: "home",
   run: {
     kind: "conversation", keepAlive: false, rest: { kind: "none" as const },
     program: "pi",

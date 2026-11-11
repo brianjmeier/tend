@@ -86,6 +86,7 @@ describe("packaged remote-state migration mode", () => {
       try {
         expect(writer.current()).toEqual({
           revision: 0,
+          gardens: [],
           stations: [],
           archived: [],
           invocations: {},

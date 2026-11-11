@@ -30,6 +30,7 @@ import { createSessionMail, PreCommitSnapshotStaleError, STATION_CLOSURE, type S
 import { requireExpectedRevision, requireRevisionShape } from "./input-revision"
 import { IdentityRevisionMoved } from "../../../../packages/tend/src/identity-revision"
 import { createStationRequests, type StationRequests } from "../stations/station-requests"
+import { createGardens, gardenForSpawn, gardenTreeHoldingOf, type Gardens } from "../gardens/gardens"
 import { createMailDelivery, MAIL_READY, type HandedMail, type MailDelivery, type MailReadiness } from "./mail-delivery"
 import {
   createSessionBoards,
@@ -265,7 +266,7 @@ type SpawnInput = (
       refs?: SessionRef[]
       conversation: ConversationSpawnDetails
     }
-) & { link?: SpawnLink; parent?: string; unlisted?: true }
+) & { link?: SpawnLink; parent?: string; garden?: string; unlisted?: true }
 
 type RawSpawnInput =
   | { displayName: string; subtitle?: string; refs?: SessionRef[]; launch: Launch }
@@ -340,9 +341,10 @@ const validateSpawnInput = (input: unknown): SpawnInput => {
   const refs = decoded.refs === undefined ? {} : { refs: decoded.refs as SessionRef[] }
   const link = decoded.link === undefined ? {} : { link: decoded.link as SpawnLink }
   const parent = decoded.parent === undefined ? {} : { parent: decoded.parent as string }
+  const garden = decoded.garden === undefined ? {} : { garden: decoded.garden as string }
   const unlisted = decoded.unlisted === true ? { unlisted: true as const } : {}
   return kind === "launch"
-    ? { kind: "terminal", displayName, ...subtitle, ...refs, launch: decoded.launch as Launch, ...link, ...parent, ...unlisted }
+    ? { kind: "terminal", displayName, ...subtitle, ...refs, launch: decoded.launch as Launch, ...link, ...parent, ...garden, ...unlisted }
     : {
         kind: "conversation",
         begins: kind === "resting" ? "resting" : "running",
@@ -352,6 +354,7 @@ const validateSpawnInput = (input: unknown): SpawnInput => {
         conversation: conversationDetailsOf((kind === "resting" ? decoded.resting : decoded.conversation) as ConversationSpawnDetails),
         ...link,
         ...parent,
+        ...garden,
         ...unlisted,
       }
 }
@@ -400,8 +403,8 @@ export type UserSessionVerbs = {
   spawnInto(
     stationId: string,
     input:
-      | { displayName: string; subtitle?: string; refs?: SessionRef[]; launch: Launch; link?: SpawnLink; parent?: string }
-      | { displayName: string; subtitle?: string; refs?: SessionRef[]; conversation: ConversationSpawnDetails; link?: SpawnLink; parent?: string },
+      | { displayName: string; subtitle?: string; refs?: SessionRef[]; launch: Launch; link?: SpawnLink; parent?: string; garden?: string }
+      | { displayName: string; subtitle?: string; refs?: SessionRef[]; conversation: ConversationSpawnDetails; link?: SpawnLink; parent?: string; garden?: string },
   ): Promise<SpawnAnswer>
   landing(input: SessionLandingInput): Promise<SessionLanding>
   ladder(input: { stationId: string }): Promise<StationLadder | null>
@@ -639,6 +642,7 @@ export type SessionHost = {
   mail: SessionMail
   peers: SessionPeers
   requests: StationRequests
+  gardens: Gardens
   mailDelivery: MailDelivery
   boards: SessionBoards
   code: SessionCode
@@ -917,6 +921,7 @@ export const createSessionHost = (options: {
     report,
   })
   const requests = createStationRequests({ scope, writer, clock: options.clock, mintId: () => `req_${randomId()}` })
+  const gardens = createGardens({ scope, writer, clock: options.clock, mintId: () => randomId().slice(0, 13), machineId })
   const mailReadinessOf = (stationId: string, session: SessionRecord): MailReadiness => {
     if (heldForRemoval.get(session.id) === "archive") return { kind: "archiving" }
     if (session.run?.kind !== "conversation") return MAIL_READY
@@ -3161,6 +3166,8 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
         speakably(`The parent session "${parent}" is not in the station "${stationId}".`)
       }
     }
+    const garden = input.garden
+    gardenForSpawn(gardenTreeHoldingOf(machineId), writer.current(), { garden, parent })
     if (input.kind === "conversation") {
       const seat = admittedSeatOf(stationId, input.conversation.seat, voice.kind !== "person")
       const offered = offeredPrograms(stationId)
@@ -3199,6 +3206,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
         ...(owner === undefined ? {} : { lifecycleOwner: owner }),
         ...(link === undefined ? {} : { link }),
         ...(parent === undefined ? {} : { parent }),
+        ...(garden === undefined ? {} : { garden }),
         ...(input.unlisted === undefined ? {} : { unlisted: input.unlisted }),
         keepAlive: input.conversation.keepAlive,
       }
@@ -3282,6 +3290,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
                         launch,
                         card: { station: null, agent: null },
                         asks: [],
+                        gardenId: gardenForSpawn(gardenTreeHoldingOf(machineId), linked, { garden, parent }),
                         ...(lifecycleOwner === undefined
                           ? {}
                           : { lifecycleOwner }),
@@ -4447,6 +4456,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
 
   return {
     mail,
+    gardens,
     peers,
     requests,
     mailDelivery,

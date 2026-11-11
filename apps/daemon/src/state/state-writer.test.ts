@@ -70,7 +70,7 @@ const bareSession = () => ({
   terminalSessionId: "fake-sess-1",
   token: "private-one",
   launch: { executable: "sh" },
-  card: { station: null, agent: null }, asks: [],
+  card: { station: null, agent: null }, asks: [], gardenId: "home",
 })
 
 const withStations = (

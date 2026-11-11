@@ -46,12 +46,19 @@ type TendHandleOnlyPath =
   | "code.heldList"
   | "isolate.run"
 
+/** Verbs the person and agents reach over the wire that station code does
+ *  not hold: the garden tree is the person's and the agents', not a role's. */
+type TendWireOnlyPath =
+  | "gardens.plant"
+  | "gardens.rename"
+  | "gardens.remove"
+  | "sessions.transplant"
+
 /** Every catalogue entry's path — the verbs and the reads —
  *  derived from the whole interface rather than copied. */
-export type TendToolName<Handle = Tend> = Exclude<
-  MethodName<Omit<Handle, TendNonToolKey>>,
-  TendHandleOnlyPath
->
+export type TendToolName<Handle = Tend> =
+  | Exclude<MethodName<Omit<Handle, TendNonToolKey>>, TendHandleOnlyPath>
+  | TendWireOnlyPath
 
 /** The reads (§4): they change nothing and are projected with the same
  *  one-list discipline as the verbs. */
@@ -122,6 +129,7 @@ export const agentToolResourcePaths = (name: TendToolName): readonly (readonly s
   if (name === "requests.list") return [["id"], ["stationId"]]
   if (name === "sessions.await") return [["session", "id"]]
   if (name.startsWith("board.")) return [["session"], ["station"]]
+  if (name.startsWith("gardens.")) return []
   const definition = TEND_TOOL_DEFINITIONS.find((candidate) => candidate.name === name)
   const properties = definition?.input.properties as Readonly<Record<string, ToolJsonSchema>> | undefined
   return properties?.id === undefined ? [] : [["id"]]
@@ -156,6 +164,7 @@ export const agentToolResource = (name: TendToolName, input: Record<string, unkn
 export const AGENT_BASE_TOOLS: readonly TendToolName[] = Object.freeze([
   "sessions.draw", "sessions.reveal", "sessions.ask", "sessions.withdrawAsk", "sessions.archive", "sessions.compact", "sessions.send", "sessions.messages", "sessions.await", "sessions.peers", "sessions.mailAmong", "sessions.transcript", "stations.models", "stations.ladder", "stations.types", "updates.status", "reports.file", "files.give",
   "code.save", "code.list", "code.get", "code.remove", "code.run",
+  "gardens.plant", "gardens.rename", "gardens.remove",
 ])
 
 export const isAgentBaseCall = (name: TendToolName, input: Record<string, unknown>, sessionId: string): boolean =>
@@ -414,6 +423,7 @@ export const TEND_TOOL_DEFINITIONS = [
           },
         },
         parent: nonEmptyStringToolSchema,
+        garden: { ...nonEmptyStringToolSchema, description: "The garden the session lives in: \"home\" or a planted garden's id. Home when absent; a session with a parent lives in its parent's garden." },
         unlisted: { type: "boolean" },
       },
     },
@@ -448,6 +458,62 @@ export const TEND_TOOL_DEFINITIONS = [
         stationId: nonEmptyStringToolSchema,
       },
     },
+  },
+  {
+    name: "sessions.transplant",
+    kind: "verb",
+    description: "Move a session to another garden. Its station, and so its role, stays. The person's alone.",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: ["id", "gardenId"],
+      properties: {
+        id: nonEmptyStringToolSchema,
+        gardenId: nonEmptyStringToolSchema,
+      },
+    },
+  },
+  {
+    name: "gardens.plant",
+    kind: "verb",
+    description: "Plant a garden inside another: `parent` is \"home\" or a planted garden's id. An agent plants only inside its own garden. Answers {id}.",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: ["name", "parent"],
+      properties: {
+        name: nonEmptyStringToolSchema,
+        parent: nonEmptyStringToolSchema,
+      },
+    },
+    agent: { omit: [] },
+  },
+  {
+    name: "gardens.rename",
+    kind: "verb",
+    description: "Rename a planted garden. Home keeps its name. An agent renames its own garden and the gardens inside it.",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: ["id", "name"],
+      properties: {
+        id: nonEmptyStringToolSchema,
+        name: nonEmptyStringToolSchema,
+      },
+    },
+    agent: { omit: [] },
+  },
+  {
+    name: "gardens.remove",
+    kind: "verb",
+    description: "Remove an empty garden. Refused for Home and while the garden holds a garden or a session; a session archived in it is kept in Home. An agent removes only gardens inside its own.",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: ["id"],
+      properties: { id: nonEmptyStringToolSchema },
+    },
+    agent: { omit: [] },
   },
   {
     name: "sessions.draw",

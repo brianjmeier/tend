@@ -78,7 +78,7 @@ const conversation = (id: string): RawLaunchSessionRecord => {
       station: { opaque: `${sourceRoot}/opaque-card` },
       agent: null,
     },
-    asks: [],
+    asks: [], gardenId: "home",
     run: {
       kind: "conversation", keepAlive: false, rest: { kind: "released" },
       program: "pi",
@@ -101,6 +101,7 @@ const stationSpelled = (value: unknown) => respelled(value, PRE_RENAME.map(([to,
 
 const document = (): StateDocument => ({
   revision: 19,
+  gardens: [],
   stations: [
     {
       id: "workers",
@@ -1331,6 +1332,7 @@ describe("remote durable-state migration", () => {
       try {
         expect(writer.current()).toEqual({
           revision: 0,
+          gardens: [],
           stations: [],
           archived: [],
           invocations: {},

@@ -34,6 +34,7 @@ const rawSession = (session: SessionRecord): RawLaunchSessionRecord => {
 
 const populatedDocument = (): StateDocument => ({
   revision: 41,
+  gardens: [],
   stations: [
     {
       id: "pr-babysitters",
@@ -65,7 +66,7 @@ const populatedDocument = (): StateDocument => ({
             station: { title: "PR #15", tone: "active" },
             agent: null,
           },
-          asks: [],
+          asks: [], gardenId: "home",
         },
       ],
     },
@@ -85,7 +86,7 @@ const populatedDocument = (): StateDocument => ({
         terminalSessionId: null,
         token: "tok-old",
         launch: { executable: "sh" },
-        card: { station: null, agent: null }, asks: [],
+        card: { station: null, agent: null }, asks: [], gardenId: "home",
       },
     },
   ],
@@ -112,6 +113,7 @@ describe("emptyStateDocument", () => {
   test("starts at revision 0 with nothing in it", () => {
     expect(emptyStateDocument()).toEqual({
       revision: 0,
+      gardens: [],
       stations: [],
       archived: [],
       invocations: {},
@@ -378,6 +380,7 @@ describe("decodeStateDocument", () => {
     expect(() =>
       decodeStateDocument({
         revision: 0,
+        gardens: [],
         stations: [
           {
             id: "c",
@@ -1223,6 +1226,7 @@ describe("decodeStateDocument", () => {
     expect(() =>
       decodeStateDocument({
         revision: 0,
+        gardens: [],
         stations: [
           {
             id: "c",
@@ -1284,13 +1288,13 @@ describe("decodeStateDocument", () => {
 
   test("a non-integer revision is refused", () => {
     expect(() =>
-      decodeStateDocument({ revision: 1.5, stations: [], archived: [], invocations: {}, retainedInvocations: [], requests: [] }),
+      decodeStateDocument({ revision: 1.5, stations: [], archived: [], invocations: {}, retainedInvocations: [], requests: [], gardens: [] }),
     ).toThrow(/revision/)
   })
 
   test("a negative revision is refused", () => {
     expect(() =>
-      decodeStateDocument({ revision: -1, stations: [], archived: [], invocations: {}, retainedInvocations: [], requests: [] }),
+      decodeStateDocument({ revision: -1, stations: [], archived: [], invocations: {}, retainedInvocations: [], requests: [], gardens: [] }),
     ).toThrow(/revision/)
   })
 
@@ -1298,6 +1302,7 @@ describe("decodeStateDocument", () => {
     expect(() =>
       decodeStateDocument({
         revision: 0,
+        gardens: [],
         stations: [],
         archived: [],
         invocations: { "inv-1": { outcome: "pending" } },
@@ -1309,7 +1314,7 @@ describe("decodeStateDocument", () => {
 
   test("a stored rename refused for a moved identity keeps the identity that stands, and one carrying a malformed identity is refused", () => {
     const moved = { sessionId: "s1", expected: 1, current: { identityRevision: 2, displayName: "Theirs", subtitle: null, refs: [] } }
-    const documentWith = (answer: unknown) => ({ revision: 0, stations: [], archived: [], invocations: { "inv-1": answer }, retainedInvocations: [], requests: [] })
+    const documentWith = (answer: unknown) => ({ revision: 0, stations: [], archived: [], invocations: { "inv-1": answer }, retainedInvocations: [], requests: [], gardens: [] })
     const answer = { outcome: "error" as const, message: "moved", code: "identity-revision-moved" as const, moved }
     expect(decodeStateDocument(documentWith(answer)).invocations["inv-1"]).toEqual(answer)
     expect(() => decodeStateDocument(documentWith({ ...answer, moved: { ...moved, current: { displayName: "Theirs" } } }))).toThrow(/moved/)
@@ -1377,7 +1382,7 @@ describe("the run helpers", () => {
       terminalSessionId: null,
       token: "tok-1",
       launch: { kind: "configured-agent" },
-      card: { station: null, agent: null }, asks: [],
+      card: { station: null, agent: null }, asks: [], gardenId: "home",
       run: { ...base, ...overrides },
     }
   }
@@ -1722,7 +1727,7 @@ describe("a document written before attention was stored (CFG-04)", () => {
     expect(() => decodeStateDocument(raw)).toThrow(/carries an unknown key "inbox"/)
     const { inbox: _inbox, ...withoutFeed } = raw
     expect(() => decodeStateDocument(withoutFeed)).toThrow(/is missing "requests"/)
-    expect(() => decodeStateDocument({ ...withoutFeed, requests: [] })).toThrow(/invocations\["inv-git"\] carries an unknown key "failed"/)
+    expect(() => decodeStateDocument({ ...withoutFeed, requests: [], gardens: [] })).toThrow(/invocations\["inv-git"\] carries an unknown key "failed"/)
   })
 
   test("through the ladder it restores whole, without the feed, and writes back as itself", async () => {
@@ -1759,7 +1764,7 @@ describe("a conversation's captured transcript authority", () => {
               terminalSessionId: null,
               token: "tok",
               launch: { kind: "configured-agent" },
-              card: { station: null, agent: null }, asks: [],
+              card: { station: null, agent: null }, asks: [], gardenId: "home",
               run: {
                 kind: "conversation", keepAlive: false, rest: { kind: "none" as const },
                 program: "pi",
