@@ -441,3 +441,14 @@ test("a sign-in question keeps its form, and a comment on it is never taken as t
   expect(commentOn(held, boardId!, "c1")).toMatchObject({ state: "sent" })
   expect(commentOn(held, boardId!, "c2")).toMatchObject({ state: "sent" })
 })
+
+test("a comment on a look-alike of the page is an ordinary comment, never an answer", async () => {
+  const { host, held, stored, tampered } = await world(undefined)
+  const asked = await host.agentVerbs("s1", TOKEN).ask({ context: "Choosing storage", questions: [question], waits: true })
+  const [boardId] = Object.keys(held())
+  await tampered((shape) => (shape.kind === "html" ? { ...shape, html: `<p>Do you like this colour?</p><div id="${askQuestionElementOf(asked.ask, 0)}"><p>Yes or no</p></div>` } : shape))
+  await commented(host, boardId!, "c1", `#${askQuestionElementOf(asked.ask, 0)} > p:nth-of-type(1)`, "Yes")
+  expect(stored().asks[0]!.answer).toBeNull()
+  expect(commentOn(held, boardId!, "c1")).toMatchObject({ state: "sent" })
+  expect(mailedOf(stored)[0]).toContain("Yes")
+})

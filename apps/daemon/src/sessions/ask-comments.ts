@@ -1,8 +1,10 @@
 import type { BoardComment } from "../../../../packages/boards/src/board-comments"
+import type { BoardRecord } from "../../../../packages/boards/src/board-geometry"
 import { askCommentAimOf, askCommentValueOf, ASKS_WIDGET_SHAPE, type AskCommentAim, type SessionAsk } from "../../../../packages/protocol/src/session-ask"
 import { TEND_STATION_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 import type { StateDocument } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
+import { asksWidgetHtmlOf } from "./asks-widget"
 import type { BoardComments } from "./board-comments"
 import { findLive, type BoardCaller } from "./session-boards"
 import type { SessionAsks } from "./session-asks"
@@ -11,7 +13,7 @@ const TEND_HANDS: BoardCaller = { kind: "station", stationId: TEND_STATION_ID }
 
 /** The person's comments on a session's questions page that answer its open questions. */
 export type AskComments = {
-  takes(asks: readonly SessionAsk[], comment: BoardComment): boolean
+  takes(asks: readonly SessionAsk[], board: BoardRecord, comment: BoardComment): boolean
   take(sessionId: string, boardId: string, comments: readonly string[]): Promise<void>
 }
 
@@ -61,7 +63,10 @@ export const createAskComments = (options: {
   }
 
   return {
-    takes: (asks, comment) => aimOf(asks, comment) !== null,
+    takes: (asks, board, comment) => {
+      const page = board.shapes.find((shape) => shape.id === ASKS_WIDGET_SHAPE)
+      return page?.kind === "html" && page.drawnBy === "tend" && page.html === asksWidgetHtmlOf(asks) && aimOf(asks, comment) !== null
+    },
     take: async (sessionId, boardId, ids) => {
       const session = findLive(options.writer.current(), sessionId)
       const run = session?.run

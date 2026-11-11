@@ -304,7 +304,7 @@ export const createBoardComments = (options: {
       const refusal = recipientRefusal(document, holder, boardId, to)
       if (refusal !== undefined) speakably(refusal)
       const asks = holder.kind === "session" ? (findLive(document, holder.sessionId)?.asks ?? []) : []
-      const answers = batch.filter((comment) => options.answers?.takes(asks, comment) === true)
+      const answers = batch.filter((comment) => options.answers?.takes(asks, board, comment) === true)
       const letters = batch.filter((comment) => !answers.includes(comment))
       const at = instant()
       const next = letters.length === 0
