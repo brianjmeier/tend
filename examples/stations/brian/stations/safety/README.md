@@ -105,16 +105,21 @@ policy names it (`permissions.checker: "safety"`) and the doors it judges.
      `litellm/openai/us/gpt-5.6-luna`, then
      `litellm/fireworks/global/deepseek-v4-1-flash`.
    - Reviewers run on pi with `litellm/fireworks/global/deepseek-v4-1-flash`
-     on the `tend-prs` key. When that key answers 429 budget exceeded, the
-     reviewer that hit it hands its held checks to a fresh reviewer on pi with
-     the `tend-backup` key, and new reviewers start there too. Safety never
-     runs on `tend-base`, and never on Claude Code: its verdict tool reaches
-     reviewers through pi. Its verdicts say which key reviewed them, and the
-     board and the daemon log say Safety runs on tend-backup. After the probe
-     wait (4 minutes) the next fresh reviewer tries tend-prs again; a verdict
-     from it ends the fallback, and a refusal hands its checks back to
-     tend-backup. If a tend-backup reviewer fails too, its checks are refused
-     and the outage below opens: Safety never allows a call it could not judge.
+     on the `tend-prs` key. Safety's settings hold an ordered list of
+     stand-ins, today pi on `tend-backup` with the same model. When a route
+     answers 429 budget exceeded, or a stand-in cannot start (its account is
+     absent), the reviewer's held checks go to a fresh reviewer on the next
+     route in the list, and new reviewers start there too. Its verdicts say
+     which route reviewed them, and the board and the daemon log say where
+     Safety runs. After the probe wait (4 minutes) the next fresh reviewer
+     tries the earlier route again; a verdict from it moves reviews back up.
+     When every route is out, checks are refused as unavailable naming each
+     route and why, the board says the same, and the outage below opens:
+     Safety never allows a call it could not judge.
+   - The settings check refuses a route off pi (Safety's verdict tool reaches
+     reviewers through pi only, so Claude Code ends its turns without a
+     verdict), on `tend-base`, unpriced, or above $0.50 per million input
+     tokens, and says why.
    - It reads Pi's `agents/permission-reviewer.md` as its policy, each call
      with who makes it, the station's policy, and the conversation since its
      last check of that session.
@@ -133,12 +138,15 @@ policy names it (`permissions.checker: "safety"`) and the doors it judges.
      (`ready-<session>`) through its verdict tool, so one that cannot reach
      the tool shows it before it is handed a real check.
    - A reviewer whose turn ends and stays quiet for 20 seconds while it still
-     owes a verdict cannot reach its verdict tool. It is deleted and a fresh
-     reviewer takes every check it held for that session. If that fresh
-     reviewer also ends its turn without a verdict, those checks are refused
-     at once with "The Safety reviewer could not deliver a verdict.", the
-     next start waits as above, and Safety files one Tend report until a
-     verdict is heard again.
+     owes a verdict is asked once more in the same session: "Call
+     actions.safety.verdict for check <id> now, allow or deny with your
+     reason." If it stays quiet again it is deleted and a fresh reviewer takes
+     every check it held for that session, with the same one follow-up. If
+     that fresh reviewer gives no verdict either, those checks are refused at
+     once naming the route and the reason, e.g. "the reviewer on DeepSeek
+     Flash on tend-prs gave no verdict twice, and so did a fresh one on
+     DeepSeek Flash on tend-prs.", the next start waits as above, and Safety
+     files one Tend report until a verdict is heard again.
    - When the reviewer cannot be asked (a model is refused, it cannot be
      started, the prompt fails), the check is refused as unavailable and an
      outage opens. Once it has lasted 15 minutes with at least 2 such checks,

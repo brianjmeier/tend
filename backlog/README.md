@@ -580,6 +580,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-425 — A transcript page indexes only the rows appended since the last read, not the whole transcript](upkeep/issues/425-a-transcript-page-indexes-only-appended-rows.md) | bug | done |
 | [UPK-426 — Fixers tells a PR's owner Worker, and its Lead, when another session pushes it](upkeep/issues/426-fixers-tells-a-prs-owner-worker-when-another-session-pushes-it.md) | bug | done |
 | [UPK-427 — Safety reads a board comment the asker cites, so Brian's own comment counts as his line](upkeep/issues/427-safety-reads-a-cited-board-comment.md) | bug | done |
+| [UPK-428 — Safety reviewers run only on pi routes, and a silent reviewer is asked again before it is replaced](upkeep/issues/428-safety-reviewers-run-on-pi-and-are-asked-again-before-replaced.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

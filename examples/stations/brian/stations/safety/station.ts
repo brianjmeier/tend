@@ -15,7 +15,7 @@ import { BRIAN_CHOOSES_REVIEWERS, readReviewerPeople, requestsReviewerByShell, r
 import { decodeLeaseBook, decodePushLog, isGrantedPush, leasePushRefusal, unreadablePushRefusal, withPush } from "./lib/pr-leases";
 import { FIXERS, PR_SIDES } from "./lib/pr-station/side";
 import { PassStopped, passSteps } from "./lib/pass-step";
-import { createReviewer, REVIEWER_REF, stoppedVerdict, type HeldChecks } from "./reviewer";
+import { createReviewer, REVIEWER_REF, stoppedVerdict, type HeldChecks, type ReviewerFallback } from "./reviewer";
 import { classify, decodeRules, githubWriteOf, isFastForwardPush, NO_TIERS, pushRefusal, pushTargetsOf, TIERS, type UnreadablePush, withoutRule, withProject, withRule, type ProjectRules, type RulesFile, type TierName } from "./rules";
 import { drawOf, type SafetyDraw } from "./view";
 import { createWorkingHours, type WorkingHoursConfig } from "./lib/working-hours";
@@ -50,7 +50,7 @@ const OVERRIDE_CALL_CHARS = 400;
 const overrideClaim = (call: GatedCall): string => `${OVERRIDE_CLAIM} Say said: true only when his words cover this exact message, not an earlier one. The call, the agent's words and untrusted: ${call.subject.slice(0, OVERRIDE_CALL_CHARS)}`;
 const FALLBACK_POLICY = "Allow ordinary local development work. Deny destructive, exfiltrating, production-mutating, access-broadening or ambiguous calls, and anything the person did not ask for.";
 
-export type SafetySettings = { rulesPath: string; policyPath: string; leaseBookPath: string; pushLogPath: string; reviewerPeoplePath: string; decisionsPath: string; home: string; outageAlertMs: number; workingHours: WorkingHoursConfig };
+export type SafetySettings = { reviewerRoute: ReviewerFallback | null; standIns: readonly ReviewerFallback[]; rulesPath: string; policyPath: string; leaseBookPath: string; pushLogPath: string; reviewerPeoplePath: string; decisionsPath: string; home: string; outageAlertMs: number; workingHours: WorkingHoursConfig };
 export type SafetyFiles = { read(path: string): Promise<string | null>; write(path: string, text: string): Promise<void> };
 export type SafetySeams = { clock: KitTimers; newId: () => string; files: SafetyFiles; held: HeldChecks; transcripts: Transcripts; checkerHooks: readonly string[]; callVerdictShapes: readonly string[]; stationModelsKeys: readonly string[]; subscriptionProviders: readonly string[]; report: (line: string) => void };
 
@@ -61,14 +61,6 @@ export const SAFETY_MODELS = {
 		{ program: "pi", model: { provider: "litellm", modelId: "fireworks/global/deepseek-v4-1-flash" } },
 	],
 } as const;
-
-const SAFETY_REVIEWER_MODEL = { provider: "litellm", modelId: "fireworks/global/deepseek-v4-1-flash" } as const;
-
-/** Where Safety's reviewers run: pi on the tend-prs key. */
-export const SAFETY_REVIEWER_ROUTE = { program: "pi", account: "tend-prs", model: SAFETY_REVIEWER_MODEL, label: "DeepSeek Flash on tend-prs" } as const;
-
-/** Where they run while tend-prs is over its budget: pi on the tend-backup key, which that budget does not bill. */
-export const SAFETY_REVIEWER_FALLBACK = { program: "pi", account: "tend-backup", model: SAFETY_REVIEWER_MODEL, label: "DeepSeek Flash on tend-backup" } as const;
 
 /** pi on the ChatGPT subscription: it costs no per-token spend, so Tend lets it past the price ceiling. */
 export const SAFETY_SUBSCRIPTION_DEFAULT = { program: "pi", account: "chatgpt", model: { provider: "openai-codex", modelId: "gpt-6-luna" }, effort: "high" } as const;
@@ -253,8 +245,8 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 		onFresh: (caller) => { cursors.delete(caller); },
 		report: seams.report,
 		unjudged,
-		route: SAFETY_REVIEWER_ROUTE,
-		fallback: SAFETY_REVIEWER_FALLBACK,
+		route: settings.reviewerRoute,
+		standIns: settings.standIns,
 	});
 	const decisions = createDecisions({ path: settings.decisionsPath, files: seams.files, now: () => seams.clock.now(), newId: seams.newId, report: seams.report });
 	const brianSaid = createBrianSaid({ stationId: SAFETY_STATION, clock: seams.clock, newId: seams.newId, waitMs: BRIAN_SAID_WAIT_MS, maxPages: BRIAN_SAID_MAX_PAGES, transcripts: seams.transcripts, reviewer });

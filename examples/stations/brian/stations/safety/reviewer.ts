@@ -59,8 +59,8 @@ export type ReviewerOptions = {
 	unjudged: ((reason: string) => CallVerdict) | null;
 	/** null: reviewers start on whatever the station's agent policy picks. */
 	route: ReviewerFallback | null;
-	/** null: an over-budget key opens the outage at once. */
-	fallback: ReviewerFallback | null;
+	/** Walked in order while the routes before them are over budget or cannot start; empty: an over-budget key opens the outage at once. */
+	standIns: readonly ReviewerFallback[];
 };
 
 type Assigned = { id: string; reviews: number; briefed: boolean };
@@ -72,7 +72,8 @@ const callerOf = (session: Standing): string | null => (session.refs ?? []).find
 const isReviewerOnBoard = (session: Standing): boolean => (session.refs ?? []).some(isReviewerRef);
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 const cannotRun = (why: string): Error => new Error(`The Safety reviewer could not run: ${why}`);
-const NO_VERDICT = "The Safety reviewer could not deliver a verdict.";
+const NO_VERDICT = "The Safety reviewer could not deliver a verdict";
+const followUpOf = (stationId: string, checks: readonly string[]): string => `Call actions.${stationId}.verdict for check ${checks.join(", ")} now, allow or deny with your reason.`;
 const STOPPED_REASON = "Safety was stopped before it judged this call.";
 export const STOPPED_VERDICT: CallVerdict = { allow: false, reason: STOPPED_REASON };
 export const stoppedVerdict = (unjudged: ((reason: string) => CallVerdict) | null): CallVerdict => unjudged?.(STOPPED_REASON) ?? STOPPED_VERDICT;
@@ -132,7 +133,7 @@ export const createReviewer = (options: ReviewerOptions) => {
 	const waking = new Map<string, Promise<string>>();
 	const revived = new Set<string>();
 	const quiet = new Map<string, { revision: number; at: number }>();
-	const replaced = new Map<string, string>();
+	const replaced = new Map<string, { id: string; label: string }>();
 	const alarmed = new Set<string>();
 	const shown = new Map<string, string>();
 	const stopped = stoppedVerdict(options.unjudged);
@@ -140,18 +141,39 @@ export const createReviewer = (options: ReviewerOptions) => {
 		if (options.unjudged === null) check.reject(error);
 		else check.resolve(options.unjudged(error.message));
 	};
-	const onFallback = new Set<string>();
-	let fallingBack: { refusal: ProviderRefusal; retryAt: number } | null = null;
-	const fallbackNote = (fallback: ReviewerFallback, refusal: ProviderRefusal): string => `Safety's reviewers run on ${fallback.label}: ${refusal.line}. Raise or reset the budget.`;
-	/** The route a fresh reviewer starts on: the fallback while the key is over budget, the key itself once each probe wait. */
-	const fallbackForStart = (): ReviewerFallback | null => {
-		if (fallingBack === null || options.fallback === null) return null;
-		if (options.clock.now() < fallingBack.retryAt) return options.fallback;
-		fallingBack.retryAt = options.clock.now() + options.restartWaitMostMs;
-		return null;
+	const PRIMARY = -1;
+	const rungOn = new Map<string, number>();
+	const followedUp = new Set<string>();
+	const down = new Map<number, { why: string; retryAt: number }>();
+	const labelOf = (rung: number): string => (rung === PRIMARY ? options.route?.label ?? "Safety's own model" : options.standIns[rung]!.label);
+	const rungOf = (sessionId: string): number => rungOn.get(sessionId) ?? PRIMARY;
+	const isDown = (rung: number): boolean => down.has(rung) && options.clock.now() < down.get(rung)!.retryAt;
+	const rungs = (): number[] => [PRIMARY, ...options.standIns.map((_, at) => at)];
+	const nextRung = (after: number): number | null => rungs().find((rung) => rung > after && !isDown(rung)) ?? null;
+	const everyRouteOut = (): string => `every reviewer route is out. ${rungs().map((rung) => `${labelOf(rung)}: ${down.get(rung)?.why ?? "not tried"}`).join("; ")}.`;
+	const isAllOut = (): boolean => options.standIns.length > 0 && down.has(PRIMARY) && nextRung(PRIMARY) === null;
+	const allOutNote = (): string | null => (isAllOut() ? `Safety is unavailable: ${everyRouteOut()} Raise or reset the budget.` : null);
+	const runningNote = (): string | null => {
+		const primary = down.get(PRIMARY);
+		const on = nextRung(PRIMARY);
+		if (primary === undefined || on === null) return null;
+		return `Safety's reviewers run on ${labelOf(on)}: ${primary.why}. Raise or reset the budget.`;
 	};
+	/** The route a fresh reviewer starts on: the first not over budget, and a route whose wait has passed once each probe wait. */
+	const rungForStart = (): number => {
+		for (const rung of rungs()) {
+			const out = down.get(rung);
+			if (out === undefined) return rung;
+			if (options.clock.now() >= out.retryAt) {
+				out.retryAt = options.clock.now() + options.restartWaitMostMs;
+				return rung;
+			}
+		}
+		return PRIMARY;
+	};
+	const routeAt = (rung: number): ReviewerFallback | null => (rung === PRIMARY ? options.route : options.standIns[rung]!);
 	const labelled = (sessionId: string, reason: string): string =>
-		options.fallback !== null && onFallback.has(sessionId) ? `${reason} (reviewed by ${options.fallback.label} while Safety's model key is over its budget)` : reason;
+		rungOf(sessionId) === PRIMARY ? reason : `${reason} (reviewed by ${labelOf(rungOf(sessionId))} while Safety's model key is over its budget)`;
 	const outage = createOutage({ stationId: options.stationId, clock: options.clock, alertAfterMs: options.outageAlertMs, probeEveryMs: options.restartWaitMostMs, report: options.report });
 
 	const aheadOf = (tend: ReviewerTend): Ahead => {
@@ -228,24 +250,34 @@ export const createReviewer = (options: ReviewerOptions) => {
 	};
 
 	/** A reviewer whose key is over budget hands what it holds to a fresh reviewer on the fallback. */
-	const fallBack = async (tend: ReviewerTend, caller: string, id: string, fallback: ReviewerFallback, refusal: ProviderRefusal): Promise<void> => {
+	const fallBack = async (tend: ReviewerTend, caller: string, id: string, refusal: ProviderRefusal): Promise<void> => {
 		retired.add(id);
 		quiet.delete(id);
 		shown.delete(id);
 		const owed = heldBy(caller, id);
-		if (fallingBack === null) options.report(fallbackNote(fallback, refusal));
-		fallingBack = { refusal, retryAt: options.clock.now() + options.restartWaitMostMs };
-		if (owed.length > 0) {
+		const wasPrimaryUp = !down.has(PRIMARY);
+		down.set(rungOf(id), { why: refusal.line, retryAt: options.clock.now() + options.restartWaitMostMs });
+		const words = owed.map(([, check]) => check.words).filter((each) => each !== "").join("\n\n");
+		const note = wasPrimaryUp ? runningNote() : null;
+		if (note !== null) options.report(note);
+		for (let rung = nextRung(rungOf(id)); rung !== null && owed.length > 0; rung = nextRung(rung)) {
 			try {
-				const fresh = await start(tend.sessions, aheadOf(tend), caller, owed.map(([, check]) => check.words).filter((words) => words !== "").join("\n\n"), owed.length, null);
+				const fresh = await start(tend.sessions, aheadOf(tend), caller, words, owed.length, null, rung);
 				for (const [checkId, check] of owed) if (pending.get(checkId) === check) check.reviewer = fresh.id;
+				await deleteReporting(tend.sessions, id);
+				return;
 			} catch (error) {
-				for (const [checkId, check] of owed) {
-					pending.delete(checkId);
-					check.cancel();
-					check.reject(cannotRun(messageOf(error)));
-				}
+				down.set(rung, { why: messageOf(error), retryAt: options.clock.now() + options.restartWaitMostMs });
 			}
+		}
+		if (owed.length > 0 || nextRung(PRIMARY) === null) {
+			const error = new Error(`Safety is unavailable: ${everyRouteOut()}`);
+			for (const [checkId, check] of owed) {
+				pending.delete(checkId);
+				check.cancel();
+				check.reject(error);
+			}
+			outage.refused(caller, refusal);
 		}
 		await deleteReporting(tend.sessions, id);
 	};
@@ -254,7 +286,8 @@ export const createReviewer = (options: ReviewerOptions) => {
 		try {
 			await sessions.delete(id);
 			shown.delete(id);
-			onFallback.delete(id);
+			rungOn.delete(id);
+			followedUp.delete(id);
 			return true;
 		} catch (error) {
 			options.report(`The Safety reviewer ${id} could not be deleted: ${messageOf(error)}`);
@@ -284,29 +317,41 @@ export const createReviewer = (options: ReviewerOptions) => {
 		return false;
 	};
 
-	const giveUp = async (tend: ReviewerTend, caller: string, id: string, first: string): Promise<void> => {
+	const giveUp = async (tend: ReviewerTend, caller: string, id: string, first: { id: string; label: string }): Promise<void> => {
 		const owed = owedBy(id);
+		const why = `the reviewer on ${first.label} gave no verdict twice, and so did a fresh one on ${labelOf(rungOf(id))}.`;
 		for (const [checkId, check] of owed) {
 			pending.delete(checkId);
 			check.cancel();
-			check.reject(new Error(NO_VERDICT));
+			check.reject(new Error(`${NO_VERDICT}: ${why}`));
 		}
 		if (!alarmed.has(caller)) {
 			alarmed.add(caller);
 			const ids = owed.map(([checkId]) => checkId);
 			await Promise.resolve().then(() => tend.reports.file({
 				title: "The Safety reviewer could not deliver a verdict",
-				tried: `Safety handed ${caller}'s checks to its reviewer ${first}, then to a fresh reviewer, ${id}.`,
-				happened: `Reviewers ${first} and ${id} both ended their turns without calling actions.${options.stationId}.verdict, so ${String(ids.length)} check(s) were answered unavailable at once: ${ids.join(", ")}.`,
+				tried: `Safety handed ${caller}'s checks to its reviewer ${first.id}, then to a fresh reviewer, ${id}, asking each once more to call its verdict.`,
+				happened: `Reviewers ${first.id} and ${id} both ended their turns without calling actions.${options.stationId}.verdict, so ${String(ids.length)} check(s) were answered unavailable at once: ${ids.join(", ")}.`,
 				expected: "A Safety reviewer calls its verdict tool for every check it is handed.",
-				evidence: [`caller ${caller}`, `reviewers ${first}, ${id}`, ...ids.map((checkId) => `check ${checkId}`)],
+				evidence: [`caller ${caller}`, `reviewers ${first.id} on ${first.label}, ${id} on ${labelOf(rungOf(id))}`, ...ids.map((checkId) => `check ${checkId}`)],
 			})).catch((error: unknown) => { options.report(`The Safety reviewer's failure for ${caller} could not be reported: ${messageOf(error)}`); });
 		}
-		await retire(tend.sessions, caller, id, plainFailure("two reviewers in a row ended their turns without a verdict."));
+		await retire(tend.sessions, caller, id, plainFailure(why));
 	};
 
 	const unanswered = async (tend: ReviewerTend, caller: string, id: string): Promise<void> => {
 		quiet.delete(id);
+		if (!followedUp.has(id)) {
+			followedUp.add(id);
+			const checks = owedBy(id).map(([checkId]) => checkId);
+			options.report(`The Safety reviewer ${id} for ${caller} ended its turn without a verdict, so it is asked once more.`);
+			try {
+				await tend.sessions.prompt({ id, message: followUpOf(options.stationId, checks), delivery: "steer", recall: null });
+				return;
+			} catch (error) {
+				options.report(`The Safety reviewer ${id} could not be asked again: ${messageOf(error)}`);
+			}
+		}
 		const first = replaced.get(id);
 		replaced.delete(id);
 		if (first !== undefined) return giveUp(tend, caller, id, first);
@@ -315,7 +360,7 @@ export const createReviewer = (options: ReviewerOptions) => {
 		options.report(`The Safety reviewer ${id} for ${caller} ended its turn without a verdict, so a fresh reviewer takes its ${String(owed.length)} check(s).`);
 		try {
 			const fresh = await start(tend.sessions, aheadOf(tend), caller, owed.map(([, check]) => check.words).filter((words) => words !== "").join("\n\n"), owed.length, null);
-			replaced.set(fresh.id, id);
+			replaced.set(fresh.id, { id, label: labelOf(rungOf(id)) });
 			for (const [checkId, check] of owed) if (pending.get(checkId) === check) check.reviewer = fresh.id;
 		} catch (error) {
 			for (const [checkId, check] of owed) {
@@ -338,7 +383,7 @@ export const createReviewer = (options: ReviewerOptions) => {
 			const caller = reviewsFor(session.id, onBoard)?.caller ?? null;
 			if (caller === null) continue;
 			const failure = await failureOf(sessions, session);
-			if (failure !== null && options.fallback !== null && !onFallback.has(session.id) && isOverBudget(failure.refusal)) await fallBack(tend, caller, session.id, options.fallback, failure.refusal);
+			if (failure !== null && options.standIns.length > 0 && isOverBudget(failure.refusal)) await fallBack(tend, caller, session.id, failure.refusal);
 			else if (failure !== null) await retire(sessions, caller, session.id, failure);
 			else if (isQuietWithoutVerdict(session)) await unanswered(tend, caller, session.id);
 			else if (!session.alive && !revived.has(session.id) && !waking.has(caller) && heldWordsOf(session.id).length > 0) {
@@ -375,7 +420,7 @@ export const createReviewer = (options: ReviewerOptions) => {
 		return woken;
 	};
 
-	const start = (sessions: ReviewerSessions, ahead: Ahead, caller: string, words: string, reviews: number, retired: string | null): Promise<Assigned> => {
+	const start = (sessions: ReviewerSessions, ahead: Ahead, caller: string, words: string, reviews: number, retired: string | null, on: number | null = null): Promise<Assigned> => {
 		const spawning = (async () => {
 			const down = outage.standing();
 			if (down !== null && !outage.mayStart(caller)) {
@@ -384,10 +429,10 @@ export const createReviewer = (options: ReviewerOptions) => {
 			}
 			const standing = await standingOf(caller);
 			const prompt = briefed(true, standing, undefined, words);
-			const fallback = fallbackForStart();
-			const route = routeOf(fallback ?? options.route);
+			const rung = on ?? rungForStart();
+			const route = routeOf(routeAt(rung));
 			const { id } = await sessions.spawn({ displayName: "Safety reviewer", unlisted: true, refs: [REVIEWER_REF, reviewsRef(caller)], conversation: { keepAlive: false, prompt, ...route } });
-			if (fallback !== null) onFallback.add(id);
+			if (rung !== PRIMARY) rungOn.set(id, rung);
 			await ahead(id);
 			if (standing !== null) shown.set(id, standing);
 			const fresh = { id, reviews, briefed: true };
@@ -461,7 +506,7 @@ export const createReviewer = (options: ReviewerOptions) => {
 
 	return {
 		flushOutage: (tend: ReviewerTend): Promise<void> => outage.flush(tend),
-		alert: (): string | null => outage.alert() ?? (fallingBack === null || options.fallback === null ? null : fallbackNote(options.fallback, fallingBack.refusal)),
+		alert: (): string | null => allOutNote() ?? outage.alert() ?? runningNote(),
 		back: (): string | null => outage.back(),
 		isReviewer: (sessionId: string): boolean => [...assigned.values()].some((reviewer) => reviewer.id === sessionId),
 		reconcile,
@@ -548,10 +593,10 @@ export const createReviewer = (options: ReviewerOptions) => {
 				restarts.delete(reviewing.caller);
 				alarmed.delete(reviewing.caller);
 			}
-			if (fallingBack !== null && !onFallback.has(sessionId)) {
-				fallingBack = null;
-				options.report("Safety's reviewers run on their own model again.");
-			}
+			const rung = rungOf(sessionId);
+			const wasDown = down.has(PRIMARY);
+			down.delete(rung);
+			if (wasDown && rung === PRIMARY) options.report("Safety's reviewers run on their own model again.");
 			const reason = labelled(sessionId, input.reason);
 			waiting.cancel();
 			waiting.resolve(input.allow ? { allow: true, reason } : { allow: false, reason });
