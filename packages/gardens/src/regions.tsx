@@ -229,6 +229,10 @@ const PLATES: readonly { readonly state: TendyState; readonly label: string }[] 
   { state: "idle", label: "Idle" },
 ]
 
+const membersOf = (row: TendyRowView): readonly TendyRowView[] => [row, ...row.started.flatMap(membersOf)]
+
+const plateOf = (row: TendyRowView): TendyState => PLATES.find(({ state }) => membersOf(row).some((member) => member.state === state))!.state
+
 function TendyPlate({ label, rows }: { readonly label: string; readonly rows: readonly TendyRowView[] }) {
   const [open, setOpen] = useState(true)
   return (
@@ -244,7 +248,7 @@ function Tendies({ title, view }: { readonly title: string | null; readonly view
     <>
       <RegionHeading title={title} count={countTendies(view.tendies)} from={view.from} />
       {PLATES.map(({ state, label }) => {
-        const rows = view.tendies.filter((row) => row.state === state)
+        const rows = view.tendies.filter((row) => plateOf(row) === state)
         return rows.length === 0 ? null : <TendyPlate key={state} label={label} rows={rows} />
       })}
     </>

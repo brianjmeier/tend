@@ -112,6 +112,33 @@ describe("a garden's board", () => {
     expect(acts).toEqual([{ kind: "answer-tendy", tendy: "tidal-wren" }])
   })
 
+  test("a Tendy files whole under its most urgent member: an idle Tendy whose child works stands under Working, its child nested under it, and each dot keeps its own state", () => {
+    const resting = sourcesOf([
+      [
+        { name: "garden.tendies", params: { garden: "billing" } },
+        {
+          shape: "tendies",
+          view: {
+            from: "",
+            tendies: [
+              { id: "lead", name: "lead", role: { label: "Leads", palette: "station-1" }, line: "", age: "1h", state: "idle", machine: null, started: [{ id: "busy", name: "busy", role: { label: "Workers", palette: "station-2" }, line: "", age: "2m", state: "working", machine: null, started: [] }] },
+              { id: "still", name: "still", role: { label: "Workers", palette: "station-2" }, line: "", age: "3h", state: "idle", machine: null, started: [] },
+            ],
+          },
+        },
+      ],
+    ])
+    drawn(boardOf(BILLING_TEMPLATE, resting, "Billing rewrite"))
+    const tendies = region("tendies")
+
+    expect(within(tendies).getAllByRole("button", { expanded: true }).map((plate) => plate.textContent)).toEqual(["Working2", "Idle1"])
+    expect([...tendies.querySelectorAll("[data-tendy]")].map((row) => [row.getAttribute("data-tendy"), row.getAttribute("data-depth"), row.querySelector("[data-state]")?.getAttribute("data-state")])).toEqual([
+      ["lead", "0", "resting"],
+      ["busy", "1", "working"],
+      ["still", "0", "resting"],
+    ])
+  })
+
   test("each option of an ask is a press with a glyph and its words, and answers that ask", () => {
     const { acts } = drawn(HOME_BOARD)
     const press = within(region("asks")).getByRole("button", { name: "A · 6-digit code" })
