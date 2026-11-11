@@ -164,8 +164,9 @@ describe("a Worker's name", () => {
 			exitCode: 1,
 			stderr: `${notify.repeat(4)}429: {"message":"ExceededBudget: Key over 7d budget. Spend=$2000.0030, Limit=$2000.00","type":"budget_exceeded","param":null,"code":"429"}\n`,
 		});
+		lane.failNext(new Error("Claude Code is over its usage limit."));
 		expect(await lane.named()).toBe(
-			"Worker naming is provisional for slot-1: The namer's pi call exited 1: the model provider answered 429 (budget exceeded): ExceededBudget: Key over 7d budget. Spend=$2000.0030, Limit=$2000.00",
+			"Worker naming is provisional for slot-1: The namer's pi call exited 1: the model provider answered 429 (budget exceeded): ExceededBudget: Key over 7d budget. Spend=$2000.0030, Limit=$2000.00; claude-haiku-5-5 through Claude Code failed: Claude Code is over its usage limit.",
 		);
 		expect(lane.renamed).toEqual(["Help me with the notifications work"]);
 		expect((await lane.roster.entries())[0]!.named?.settled).toBeUndefined();
