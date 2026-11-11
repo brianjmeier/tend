@@ -56,9 +56,11 @@ const isReclaimed = (entry: RosterEntry): boolean => entry.archived === true && 
 /** Whether a Worker's clone was reclaimed while its session stayed on the board. */
 export const hasReclaimedClone = (entry: RosterEntry): boolean => ownsClone(entry) && isReclaimed(entry);
 
-/** The clone a Worker's roster entry owns while it is on disk: none once it was reclaimed, kept while it is retained. */
+const isGone = (entry: RosterEntry): boolean => isReclaimed(entry) || (entry.cloneReleasedAt !== undefined && entry.cloneRetention === undefined);
+
+/** The clone a Worker's roster entry owns while it is on disk: none once it was reclaimed or freed, kept while it is retained. */
 export const workerCloneOf = (entry: RosterEntry, heads: readonly string[]): Clone | null =>
-	ownsClone(entry) && !isReclaimed(entry) ? { cwd: entry.workspace.cwd, heads } : null;
+	ownsClone(entry) && !isGone(entry) ? { cwd: entry.workspace.cwd, heads } : null;
 
 /** What a Worker worked on, as its lead reads it: its PR, its ticket, or its goal. */
 export const workerAboutOf = (entry: RosterEntry): string =>

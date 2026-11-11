@@ -5,6 +5,9 @@ import { WorkspacePreservedError, type ManagedWorkspaces } from "./managed-works
 import type { CleanupIntent, RosterEntry } from "./roster-entry";
 import type { CleanupQueue, WorkerRoster } from "./worker-roster";
 
+/** Whether disposing a clone archives its Worker, or only frees the disk under a Worker that stays. */
+export type Ending = "archive" | "free";
+
 export type OwnedClone = { workspaces: ManagedWorkspaces; slot: string; cwd: string; repository: string; branch: string };
 
 export const createCloneDisposal = <Handle>({
@@ -45,16 +48,19 @@ export const createCloneDisposal = <Handle>({
 			result: undefined,
 		}));
 
-	const settle = async (slot: string, retained?: CloneRetention, freedBytes = 0): Promise<CloneRetention | undefined> => {
+	const settle = async (slot: string, ending: Ending, retained?: CloneRetention, freedBytes = 0): Promise<CloneRetention | undefined> => {
+		const at = now();
 		await roster.patch(slot, (entry) => ({
-			...omit(entry, "cloneRetention", "serviceData"), archived: true,
-			...(retained === undefined ? {} : { cloneRetention: { at: now(), reason: retained.sentence, fragment: retained.fragment, ...(freedBytes === 0 ? {} : { freedBytes }) } }),
+			...omit(entry, "cloneRetention", "serviceData"),
+			...(ending === "archive" ? { archived: true } : {}),
+			...(retained === undefined && ending === "free" ? { cloneReleasedAt: at } : {}),
+			...(retained === undefined ? {} : { cloneRetention: { at, reason: retained.sentence, fragment: retained.fragment, ...(freedBytes === 0 ? {} : { freedBytes }) } }),
 		}));
 		await forgetIntent(slot);
 		return retained;
 	};
 
-	const reclaimOrRetain = async (tend: Handle, entry: RosterEntry): Promise<CloneRetention | undefined> => {
+	const reclaimOrRetain = async (tend: Handle, entry: RosterEntry, ending: Ending): Promise<CloneRetention | undefined> => {
 		let retained: CloneRetention | undefined;
 		let freedBytes = 0;
 		for (const clone of ownedClonesOf(tend, entry)) {
@@ -66,7 +72,7 @@ export const createCloneDisposal = <Handle>({
 				if (error instanceof WorkspacePreservedError) freedBytes += (await clone.workspaces.dropRebuildable?.(clone.slot).catch(() => 0)) ?? 0;
 			}
 		}
-		return settle(entry.slot, retained, freedBytes);
+		return settle(entry.slot, ending, retained, freedBytes);
 	};
 
 	const queue = async (intent: CleanupIntent): Promise<void> => {
@@ -90,7 +96,7 @@ export const createCloneDisposal = <Handle>({
 			try { await discard(clone); }
 			catch (error) { retained = couldNotVerify(messageOf(error)); }
 		}
-		return settle(entry.slot, retained);
+		return settle(entry.slot, "archive", retained);
 	};
 
 	return { queue, forgetIntent, settle, reclaimOrRetain, discardOrKeep, stopServices, ownedClonesOf };

@@ -46,6 +46,7 @@ export type WorkerSummary = {
 	mail?: MailSummary;
 	archivedAt?: string;
 	cloneRetention?: { at: string; reason: string; fragment?: string; freedBytes?: number };
+	checkoutFreedAt?: string;
 	done?: { at: string; summary: string; pr: number | null; inputRevision: number | null };
 };
 
@@ -332,6 +333,7 @@ export const projectWorkers = (
 			...(entry.outcome === undefined ? {} : { outcome: entry.outcome }),
 			...opt("archivedAt", entry.archivedAt),
 			...(entry.cloneRetention === undefined ? {} : { cloneRetention: entry.cloneRetention }),
+			...opt("checkoutFreedAt", entry.archived === true ? undefined : entry.cloneReleasedAt),
 			...(entry.done === undefined || hasHeardSince(entry.done, session) ? {} : { done: entry.done }),
 		};
 	});

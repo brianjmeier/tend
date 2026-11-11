@@ -69,7 +69,10 @@ export type IdleClones = "reclaim" | "leave";
 
 const ownsClone = (entry: RosterEntry): boolean => entry.workspace?.mode === "isolated" || entry.workspace?.mode === "inherited";
 
-const hasUnretainedClone = (entry: RosterEntry): boolean => ownsClone(entry) && entry.cloneRetention === undefined;
+const hasUnretainedClone = (entry: RosterEntry): boolean => ownsClone(entry) && entry.cloneRetention === undefined && entry.cloneReleasedAt === undefined;
+
+const wasFreed = (entry: RosterEntry): boolean =>
+	entry.archived !== true && ownsClone(entry) && (entry.cloneReleasedAt !== undefined || entry.cloneRetention !== undefined);
 
 const slotsNamedBy = (entry: RosterEntry): string[] => {
 	const workspace = entry.workspace;
@@ -151,13 +154,13 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 	};
 
 	const intentOf = (entry: RosterEntry, reason: CleanupIntent["reason"], sessionId?: string): CleanupIntent | undefined =>
-		entry.workspace?.mode === "isolated" || entry.workspace?.mode === "inherited"
+		(entry.workspace?.mode === "isolated" || entry.workspace?.mode === "inherited") && entry.cloneReleasedAt === undefined
 			? { slot: entry.slot, reason, cwd: entry.workspace.cwd, at: now(), ...(sessionId === undefined ? {} : { sessionId }) }
 			: undefined;
 
 	const leaveForDisposal = async (entry: RosterEntry, intent: CleanupIntent | undefined): Promise<void> => {
 		if (intent === undefined) {
-			await settle(entry.slot);
+			await settle(entry.slot, "archive");
 			return;
 		}
 		await roster.patch(entry.slot, (current) => ({ ...current, archived: true }));
@@ -196,7 +199,7 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 
 	const markRestored = async (slot: string, sessionId: string): Promise<void> => {
 		await roster.patch(slot, (candidate) => ({
-			...omit(candidate, "archived", "departed", "cloneRetention", "serviceData", "leaving", "leavingFailure", "leavingFailureMailedAt", "endedAt", "archivedAt", "cancelledAt"),
+			...omit(candidate, "archived", "departed", "cloneRetention", "serviceData", "leaving", "leavingFailure", "leavingFailureMailedAt", "endedAt", "endedEpoch", "cloneReleasedAt", "archivedAt", "cancelledAt"),
 			sessionId,
 		}));
 		await forgetIntent(slot);
@@ -262,7 +265,7 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 		}
 	};
 
-	type Disposal = { entry: RosterEntry; how: "discard" | "release" | "reclaim" };
+	type Disposal = { entry: RosterEntry; how: "discard" | "release" | "reclaim" | "free" };
 	const howOf = (intent: CleanupIntent): Disposal["how"] => {
 		if (intent.reason === "delete") return "discard";
 		return intent.sessionId === undefined ? "reclaim" : "release";
@@ -284,7 +287,7 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 			ended.has(entry.sessionId) && !queuedSlots.has(entry.slot) && Date.parse(now()) - Date.parse(entry.endedAt) >= ENDED_GRACE_MS;
 		const idle: Disposal[] = [];
 		for (const entry of idleClones === "reclaim" ? entries.filter(isIdle) : []) {
-			if (!(await hasQueuedMail(tend, entry.sessionId!))) idle.push({ entry, how: "release" });
+			if (!(await hasQueuedMail(tend, entry.sessionId!))) idle.push({ entry, how: "free" });
 		}
 		const stale: Disposal[] = [];
 		for (const entry of entries.filter((each) => each.archived === true && hasUnretainedClone(each) && !provenGone.has(each.slot) && !queuedSlots.has(each.slot))) {
@@ -302,12 +305,12 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 			return;
 		}
 		if (how === "reclaim") {
-			await reclaimOrRetain(tend, entry);
+			await reclaimOrRetain(tend, entry, "archive");
 			return;
 		}
 		const [clone] = ownedClonesOf(tend, entry);
 		const serviceData = await stopServices(tend, entry);
-		const kept = await reclaimOrRetain(tend, entry);
+		const kept = await reclaimOrRetain(tend, entry, how === "free" ? "free" : "archive");
 		if (kept === undefined) await clone?.workspaces.dropServiceData?.(serviceData);
 		else if (serviceData.length > 0) await roster.patch(entry.slot, (current) => ({ ...current, serviceData }));
 	};
@@ -352,7 +355,7 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 		const sessionAwait = tend.sessions.await;
 		if (sessionAwait === undefined) return;
 		for (const entry of entries) {
-			if (entry.departed !== true || entry.archived === true || entry.sessionId === undefined || !hasUnretainedClone(entry)) continue;
+			if (entry.departed !== true || entry.archived === true || entry.sessionId === undefined || !(hasUnretainedClone(entry) || wasFreed(entry))) continue;
 			if (await answeredGone(sessionAwait, entry.sessionId)) await roster.patch(entry.slot, (current) => (current.departed === true && current.sessionId === entry.sessionId ? { ...current, archived: true } : current));
 		}
 	};
@@ -366,25 +369,27 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 		const alive = new Set(sessions.filter((session) => session.alive).map((session) => session.id));
 		for (const entry of entries) {
 			const id = entry.sessionId;
-			if (entry.archived !== true || id === undefined || !onBoard.has(id) || exited.has(id)) continue;
-			if (entry.endedAt === undefined && (entry.departed !== true || !alive.has(id))) continue;
+			if (id === undefined || !onBoard.has(id) || exited.has(id)) continue;
+			if (!wasFreed(entry) && entry.archived !== true) continue;
+			if (entry.archived === true && entry.endedAt === undefined && (entry.departed !== true || !alive.has(id))) continue;
 			void provision(tend, entry.slot, id).catch(() => undefined);
 			await markRestored(entry.slot, id);
 		}
 	};
 
 	const noteEnded = async (sessions: readonly LifecycleSession[], entries: readonly RosterEntry[]): Promise<void> => {
-		const exited = exitedOf(sessions);
+		const epochs = new Map(sessions.flatMap((session) => (session.conversation?.status === "exited" ? [[session.id, session.conversation.epoch] as const] : [])));
 		const onBoard = new Set(sessions.map((session) => session.id));
 		for (const entry of entries) {
 			const id = entry.sessionId;
 			if (entry.archived === true || id === undefined || !hasUnretainedClone(entry) || !onBoard.has(id)) continue;
-			if (exited.has(id) && entry.endedAt === undefined) {
+			const epoch = epochs.get(id);
+			if (epoch !== undefined && entry.endedAt === undefined) {
 				const at = now();
-				await roster.patch(entry.slot, (current) => (current.sessionId === id && current.endedAt === undefined ? { ...current, endedAt: at } : current));
+				await roster.patch(entry.slot, (current) => (current.sessionId === id && current.endedAt === undefined ? { ...current, endedAt: at, endedEpoch: epoch } : current));
 			}
-			if (!exited.has(id) && entry.endedAt !== undefined) {
-				await roster.patch(entry.slot, (current) => (current.sessionId === id ? omit(current, "endedAt") : current));
+			if (entry.endedAt !== undefined && entry.endedEpoch !== epoch) {
+				await roster.patch(entry.slot, (current) => (current.sessionId === id ? omit(current, "endedAt", "endedEpoch") : current));
 			}
 		}
 	};
@@ -445,7 +450,7 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 		await holding(slot, async () => {
 			const entry = (await roster.entries()).find((candidate) => candidate.slot === slot);
 			if (entry?.archived !== true || entry.cloneRetention === undefined) return;
-			await reclaimOrRetain(tend, entry);
+			await reclaimOrRetain(tend, entry, "archive");
 			const after = (await roster.entries()).find((candidate) => candidate.slot === slot)?.cloneRetention;
 			rechecked = after === undefined ? { reclaimed: true } : { reclaimed: false, keptBecause: after.reason, freedBytes: after.freedBytes ?? 0 };
 		});

@@ -325,6 +325,7 @@ const TEXT_FIELDS = [
 	"restNotifiedMessage",
 	"endedAt",
 	"archivedAt",
+	"cloneReleasedAt",
 ] as const;
 const RETIRED_FIELDS = [
 	"launchFailureWakeFailedAt",
@@ -337,7 +338,7 @@ const RETIRED_FIELDS = [
 	"leadCarriedAt",
 	"relay",
 ] as const;
-const COUNT_FIELDS = ["restNotifiedRevision"] as const;
+const COUNT_FIELDS = ["restNotifiedRevision", "endedEpoch"] as const;
 const FLAG_FIELDS = ["completionReported", "departed", "archived", "provisional"] as const;
 const NESTED_FIELDS = [
 	"workspace",

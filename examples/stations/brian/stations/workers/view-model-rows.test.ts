@@ -11,6 +11,7 @@ import {
 	branchChip,
 	bubbleOf,
 	dotOf,
+	freedChips,
 	IDLE_DAYS,
 	askOf,
 	lineOf,
@@ -644,4 +645,15 @@ test("an archived Worker whose clean-up failed stays on the page under its goal;
 	const drawn = onPage(projectWorkers([archived("kept", "Port the guards"), archived("clean", "Read the logs")], [], [{ slot: "kept", message: "Clone kept" }]));
 	expect(drawn.workers.map((worker) => worker.slot)).toEqual(["kept"]);
 	expect(workersScreen(drawn, []).failures).toEqual([{ slot: "kept", label: "Port the guards", message: "Clone kept" }]);
+});
+
+test("a Worker whose idle checkout was freed stays on the page, saying its checkout was freed; archived, it leaves the page", () => {
+	const freed = (slot: string, over: { archived?: true }) => ({
+		slot, role: "frontline" as const, origin: { kind: "user" as const }, supervisor: null, root: slot, goal: slot,
+		sessionId: `sess-${slot}`, workspace: { mode: "isolated" as const, cwd: `/clones/${slot}/checkout`, repository: "tend", branch: "main" },
+		endedAt: "2026-11-10T13:52:19.740Z", cloneReleasedAt: "2026-11-11T13:52:30.800Z", ...over,
+	});
+	const drawn = onPage(projectWorkers([freed("tawny", {}), freed("gone", { archived: true })], [], []));
+	expect(drawn.workers.map((worker) => worker.slot)).toEqual(["tawny"]);
+	expect(freedChips(drawn.workers[0]).map((chip) => chip.text)).toEqual(["checkout freed"]);
 });

@@ -197,6 +197,9 @@ export const workspaceChips = (workspace: WorkerSummary["workspace"] | undefined
 		? []
 		: [{ text: workspace.repository }, { text: branchChip(workspace.branch, login), title: workspace.branch }];
 
+export const freedChips = (worker: WorkerSummary | undefined): WorkspaceChip[] =>
+	worker?.checkoutFreedAt === undefined ? [] : [{ text: "checkout freed", title: `Checkout freed ${worker.checkoutFreedAt}; waking the Worker makes a fresh one` }];
+
 export const handoffChips = (handoffs: Readonly<Record<string, string>>, sessionId: string | null): WorkspaceChip[] => {
 	const word = sessionId === null ? undefined : handoffs[sessionId];
 	return word === undefined ? [] : [{ text: word, title: word }];
@@ -260,7 +263,7 @@ const rowOf = (node: WorkerNode, facts: RowFacts): WorkerRow => {
 		...(done === undefined ? {} : { done }),
 		hand: lineOf(session, worker),
 		ask: askOf(session),
-		chips: [...workspaceChips(worker?.workspace, login), ...handoffChips(handoffs, node.sessionId)],
+		chips: [...workspaceChips(worker?.workspace, login), ...freedChips(worker), ...handoffChips(handoffs, node.sessionId)],
 		branch: branchOf(worker?.workspace),
 		code: codeOf(node.sessionId, code),
 		at,

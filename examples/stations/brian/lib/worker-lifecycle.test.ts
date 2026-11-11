@@ -128,6 +128,7 @@ const standing = async (entries: RosterEntry[], refuses: (slot: string, discard:
 const gone = (id: string) => ({ id, displayName: id, alive: false });
 const here = (id: string, subtitle?: string) => ({ id, displayName: id, alive: false, ...(subtitle === undefined ? {} : { subtitle }) });
 const ended = (id: string): LifecycleSession => ({ id, displayName: id, alive: false, conversation: { program: "claude-code", status: "exited", revision: 1, epoch: 1, pendingRequests: 0, asks: { waiting: 0, open: 0 } } });
+const endedIn = (id: string, epoch: number): LifecycleSession => ({ id, displayName: id, alive: false, conversation: { program: "claude-code", status: "exited", revision: 1, epoch, pendingRequests: 0, asks: { waiting: 0, open: 0 } } });
 const working = (id: string): LifecycleSession => ({ id, displayName: id, alive: true, conversation: { program: "claude-code", status: "running", revision: 2, epoch: 1, pendingRequests: 0, asks: { waiting: 0, open: 0 } } });
 const committedFor = (slot: string) => new WorkspacePreservedError({ slot, checkout: `/clones/${slot}/checkout`, status: "preserved", reason: "Local commits or stashes are not covered by the recorded origin refs.", fragment: "local commits outside origin" });
 const dirtyFor = (slot: string) => new WorkspacePreservedError({ slot, checkout: `/clones/${slot}/checkout`, status: "preserved", reason: "The checkout contains changed or untracked files.", fragment: "changed or untracked files" });
@@ -228,7 +229,48 @@ describe("a Worker whose session ended on the board and was never archived", () 
 		await cleanedUp([ended("sess-idle")]);
 		expect(removed).toEqual(["idle"]);
 		expect(sessionsArchived).toEqual([]);
-		expect((await roster.entries())[0]!.cloneRetention).toBeUndefined();
+		const [freed] = await roster.entries();
+		expect(freed!.cloneRetention).toBeUndefined();
+		expect(freed!.archived).toBeUndefined();
+		expect(freed!.cloneReleasedAt).toBe(new Date(clock.now()).toISOString());
+		await clock.advance(HOUR);
+		await cleanedUp([ended("sess-idle")]);
+		expect(removed).toEqual(["idle"]);
+		expect((await roster.entries())[0]!.archived).toBeUndefined();
+	});
+
+	test("an archive asked for after its clone was freed archives it, touching no clone", async () => {
+		const { removed, roster, clock, cleanedUp, lifecycle, tend } = await standing([entry("idle", { sessionId: "sess-idle" })]);
+		await cleanedUp([ended("sess-idle")]);
+		await clock.advance(25 * HOUR);
+		await cleanedUp([ended("sess-idle")]);
+		await lifecycle.remove(tend, { reason: "archive", session: ended("sess-idle") }, { sessions: [] });
+		await cleanedUp([]);
+		expect(removed).toEqual(["idle"]);
+		expect((await roster.entries())[0]!.archived).toBe(true);
+	});
+
+	test("a conversation that restarts and ends again starts the day over from its new end", async () => {
+		const { removed, roster, clock, cleanedUp } = await standing([entry("idle", { sessionId: "sess-idle" })]);
+		await cleanedUp([ended("sess-idle")]);
+		const firstEnd = (await roster.entries())[0]!.endedAt;
+		await clock.advance(20 * HOUR);
+		await cleanedUp([endedIn("sess-idle", 2)]);
+		const [again] = await roster.entries();
+		expect(again!.endedAt).not.toBe(firstEnd);
+		expect(again!.endedAt).toBe(new Date(clock.now()).toISOString());
+		await clock.advance(5 * HOUR);
+		await cleanedUp([endedIn("sess-idle", 2)]);
+		expect(removed).toEqual([]);
+	});
+
+	test("a conversation restarted since it ended clears the end on the next pass and is not idle", async () => {
+		const { removed, roster, clock, cleanedUp, lifecycle, tend } = await standing([entry("idle", { sessionId: "sess-idle" })]);
+		await cleanedUp([ended("sess-idle")]);
+		await clock.advance(25 * HOUR);
+		await lifecycle.reconcileCleanup(tend, [endedIn("sess-idle", 2)], await roster.entries());
+		expect((await roster.entries())[0]!.endedAt).toBeUndefined();
+		expect(removed).toEqual([]);
 	});
 
 	test("a clone with local commits stays after the day, saying so", async () => {
@@ -238,6 +280,7 @@ describe("a Worker whose session ended on the board and was never archived", () 
 		await cleanedUp([ended("sess-idle")]);
 		expect(removed).toEqual([]);
 		expect((await roster.entries())[0]!.cloneRetention).toMatchObject({ fragment: "local commits outside origin" });
+		expect((await roster.entries())[0]!.archived).toBeUndefined();
 	});
 
 	test("a session that comes back to work after its clone was freed is a Worker again: its record is live and its clone is prepared again", async () => {
@@ -246,7 +289,7 @@ describe("a Worker whose session ended on the board and was never archived", () 
 		await clock.advance(25 * HOUR);
 		await cleanedUp([ended("sess-idle")]);
 		expect(removed).toEqual(["idle"]);
-		expect((await roster.entries())[0]!.archived).toBe(true);
+		expect((await roster.entries())[0]!.archived).toBeUndefined();
 		await cleanedUp([working("sess-idle")]);
 		await settled();
 		expect(order).toContain("prepare idle");
@@ -285,7 +328,8 @@ describe("a Worker whose session ended on the board and was never archived", () 
 		await cleanedUp([ended("sess-idle")]);
 		await clock.advance(25 * HOUR);
 		await cleanedUp([ended("sess-idle")]);
-		expect((await roster.entries())[0]).toMatchObject({ archived: true, cloneRetention: expect.anything() });
+		expect((await roster.entries())[0]!.archived).toBeUndefined();
+		expect((await roster.entries())[0]!.cloneRetention).toMatchObject({ fragment: "changed or untracked files" });
 		await cleanedUp([working("sess-idle")]);
 		await settled();
 		const [back] = await roster.entries();

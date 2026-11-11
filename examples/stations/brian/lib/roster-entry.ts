@@ -121,6 +121,10 @@ export type RosterEntry = {
 	departed?: boolean;
 	/** When this Worker's session was first seen ended on the board, not archived. */
 	endedAt?: string;
+	/** The conversation epoch that ended at `endedAt`. */
+	endedEpoch?: number;
+	/** When an idle Worker's clone was removed to free disk, the Worker kept. */
+	cloneReleasedAt?: string;
 	archived?: boolean;
 	archivedAt?: string;
 	cloneRetention?: { at: string; reason: string; fragment?: string; freedBytes?: number };

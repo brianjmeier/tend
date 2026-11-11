@@ -569,6 +569,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-414 — A builder that Upkeep wakes mid-build gets its case and its brief again](upkeep/issues/414-a-revived-builder-is-woken-with-its-case-and-brief.md) | bug | done |
 | [UPK-415 — Cmd K ranking: word-start matching with one-typo fallback, matched letters shown, other sections trimmed when sessions match, '>' for actions](upkeep/issues/415-cmd-k-ranking-word-starts-typo-matched-letters-trim-actions.md) | bug | done |
 | [UPK-416 — A transcript page costs the page, not the whole transcript](upkeep/issues/416-a-transcript-page-costs-the-page-not-the-transcript.md) | bug | done |
+| [UPK-417 — Freeing an idle Worker's checkout never archives the Worker](upkeep/issues/417-freeing-an-idle-workers-checkout-never-archives-it.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 
