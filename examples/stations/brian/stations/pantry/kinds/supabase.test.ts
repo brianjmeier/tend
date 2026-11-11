@@ -6,7 +6,7 @@ import { join } from "node:path";
 
 import type { ManagedCommandOptions, ManagedCommandRunner } from "../lib/managed-command";
 import { answerFor } from "../lib/request-pass";
-import { boundPortsOf, bytesOf, connectOf, isPortTaken, pantryVolumesOf, contentPathsOf, createSupabaseDriver, excludedFor, foldersIn, migrationProblemOf, preflightOf, prepareWorkdir, reblockWorkdir, rewriteConfig, seedPathsOf, supabaseDigest } from "./supabase";
+import { activityOf, activityProbeOf, boundPortsOf, bytesOf, connectOf, isPortTaken, pantryVolumesOf, contentPathsOf, createSupabaseDriver, excludedFor, foldersIn, migrationProblemOf, preflightOf, prepareWorkdir, reblockWorkdir, rewriteConfig, seedPathsOf, supabaseDigest } from "./supabase";
 
 const CONFIG = `project_id = "monorepo"
 
@@ -496,5 +496,20 @@ describe("the driver", () => {
 		expect(connectOf({ API_URL: "http://a", DB_URL: "postgresql://d", ANON_KEY: "k", SERVICE_ROLE_KEY: "s" }, "auth")).toEqual({ needs: "auth", apiUrl: "http://a", dbUrl: "postgresql://d", anonKey: "k", serviceRoleKey: "s" });
 		expect(() => connectOf({ DB_URL: "postgresql://d" }, "full")).toThrow("it named DB_URL");
 		expect(connectOf({ DB_URL: "postgresql://d" }, "db")).toEqual({ needs: "db", dbUrl: "postgresql://d" });
+	});
+});
+
+describe("reading whether a database is used", () => {
+	test("the probe reads the lease database's counters from template1, so its own connection and transactions are not counted", () => {
+		expect(activityProbeOf({ needs: "db", dbUrl: "postgresql://postgres:postgres@127.0.0.1:55422/postgres" })).toEqual({
+			url: "postgresql://postgres:postgres@127.0.0.1:5432/template1",
+			sql: "select xact_commit + xact_rollback, numbackends from pg_stat_database where datname = 'postgres'",
+		});
+		expect(() => activityProbeOf({ needs: "db", dbUrl: "postgresql://postgres:postgres@127.0.0.1:55422/x';drop" })).toThrow("is not one Pantry reads counters for");
+	});
+
+	test("its answer reads as transactions and connections, and anything else is an error", () => {
+		expect(activityOf("1234|2\n")).toEqual({ transactions: 1234, connections: 2 });
+		expect(() => activityOf("")).toThrow("not its counters");
 	});
 });

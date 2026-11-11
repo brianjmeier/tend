@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { ageOf, Banner, controlKey, type DotState, EmptyState, Plate, Press, type Projection, type RegionProps, StateDot, Tip, useIntents, useNow } from "tend/kit";
 
-import { gigabytes, NOT_YET_DRAWN, WAITING_WORDS, type DrawnInstance, type DrawnLease, type DrawnSchema, type PantryDraw, type Stray } from "./view";
+import { gigabytes, NOT_YET_DRAWN, unusedWords, WAITING_WORDS, type DrawnInstance, type DrawnLease, type DrawnSchema, type PantryDraw, type Stray } from "./view";
 import { countWord } from "./lib/text";
 
 export { present } from "./presentation";
@@ -105,12 +105,13 @@ export default function PantryView({ draw, dispatch, stage }: RegionProps<Pantry
 				const key = controlKey("releaseLease", lease.id);
 				const keepKey = controlKey("keepLease", lease.id);
 				const word = leaseWord(lease, instance);
+				const unused = instance.state === "ready" ? unusedWords(lease.lastUsedAt, now) : null;
 				return (
 					<Line
 						key={lease.id}
 						dot={lease.isReleasing ? "stopping" : instance.waitingForMemory === true ? "queued" : DOT[instance.state]}
 						age={ageOf(lease.since, now)}
-						main={<>{holder(lease)}<Quiet>{word}</Quiet><Quiet>{instance.needs}</Quiet><Quiet>{gigabytes(instance.bytes)}</Quiet><Address address={instance.address} /></>}
+						main={<>{holder(lease)}<Quiet>{word}</Quiet>{unused === null ? null : <Quiet>{unused}</Quiet>}<Quiet>{instance.needs}</Quiet><Quiet>{gigabytes(instance.bytes)}</Quiet><Address address={instance.address} /></>}
 						action={
 							<>
 								{lease.paused && !lease.kept && !lease.isReleasing ? (
@@ -158,17 +159,18 @@ export default function PantryView({ draw, dispatch, stage }: RegionProps<Pantry
 			{kept.length === 0 ? null : (
 				<div>
 					<Plate label="Free" count={kept.length} />
-					{kept.map((instance) => (
+					{kept.flatMap((instance) => [
 						<Tip key={instance.id} text={`${instance.id} · schema ${instance.digest}`}>
 							<div>
 								<Line
 									dot={DOT[instance.state]}
 									age={ageOf(instance.stoppedAt ?? instance.idleSince, now)}
-									main={<><span className="min-w-0 flex-1 truncate text-muted">{instance.mode}</span><Quiet>{instance.needs}</Quiet><Quiet>{instance.state === "stopped" ? "stopped" : "idle"}</Quiet><Quiet>{gigabytes(instance.bytes)}</Quiet><Address address={instance.address} /></>}
+									main={<><span className="min-w-0 flex-1 truncate text-muted">{instance.reclaimed === undefined ? instance.mode : `${instance.mode} · ${instance.reclaimed.name}'s`}</span><Quiet>{instance.needs}</Quiet><Quiet>{instance.state === "stopped" ? "stopped" : "idle"}</Quiet><Quiet>{gigabytes(instance.bytes)}</Quiet><Address address={instance.address} /></>}
 								/>
 							</div>
-						</Tip>
-					))}
+						</Tip>,
+						instance.reclaimed === undefined ? null : <Line key={`${instance.id}-reclaimed`} dot={null} age="" main={<span className="truncate text-muted">{`Taken back: ${instance.reclaimed.why}.`}</span>} />,
+					])}
 				</div>
 			)}
 			{schemas.length === 0 ? null : (

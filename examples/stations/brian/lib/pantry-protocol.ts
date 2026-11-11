@@ -36,7 +36,7 @@ export type Leased = { lease: string; instance: string; mode: LeaseMode; needs: 
 export type ReleaseAsk = { holder: string } | { holder: string; slot: string } | { lease: string };
 export type Released = { released: string[] };
 
-export type RenewAsk = { holders: string[]; paused: string[]; pausedSince: Record<string, string>; names: Record<string, string> | null };
+export type RenewAsk = { holders: string[]; paused: string[]; pausedSince: Record<string, string>; names: Record<string, string> | null; idle: string[] };
 export type Renewed = { renewed: string[] };
 
 export type ConfigureAsk = { lease: string; mode: LeaseMode; holder: Holder; connect: DatabaseConnect };
@@ -116,10 +116,11 @@ export const renewAskOf = (value: unknown): RenewAsk => {
 	const paused = isRecord(value) && value.paused !== undefined ? value.paused : [];
 	const names = isRecord(value) && value.names !== undefined ? value.names : null;
 	const pausedSince = isRecord(value) && value.pausedSince !== undefined ? value.pausedSince : {};
-	if (!isRecord(value) || !Array.isArray(value.holders) || !value.holders.every(isWord) || !Array.isArray(paused) || !paused.every(isWord) || !(names === null || isNames(names)) || !isSince(pausedSince)) {
-		throw new Error("Pantry reads a renew as { holders: [session ids], paused?: [session ids], pausedSince?: { session id: ISO time it rested from }, names?: { session id: its name } }.");
+	const idle = isRecord(value) && value.idle !== undefined ? value.idle : [];
+	if (!isRecord(value) || !Array.isArray(value.holders) || !value.holders.every(isWord) || !Array.isArray(paused) || !paused.every(isWord) || !(names === null || isNames(names)) || !isSince(pausedSince) || !Array.isArray(idle) || !idle.every(isWord)) {
+		throw new Error("Pantry reads a renew as { holders: [session ids], paused?: [session ids], pausedSince?: { session id: ISO time it rested from }, names?: { session id: its name }, idle?: [session ids of holders at rest with no background tasks or monitors] }.");
 	}
-	return { holders: [...value.holders], paused: [...paused], pausedSince: { ...pausedSince }, names: names === null ? null : { ...names } };
+	return { holders: [...value.holders], paused: [...paused], pausedSince: { ...pausedSince }, names: names === null ? null : { ...names }, idle: [...idle] };
 };
 
 export const renewedOf = (value: unknown): Renewed => {

@@ -54,6 +54,7 @@ const world = async () => {
 		strays: async () => [],
 		stopProject: async () => 0,
 		boundPorts: async () => new Set(),
+		activity: async () => ({ transactions: 0, connections: 0 }),
 	};
 	const storageRuns = new Set<string>();
 	const storage: StorageDriver = {
@@ -99,6 +100,7 @@ const world = async () => {
 		holderOf: async (sessionId) => standing.find((holder) => holder.sessionId === sessionId) ?? null,
 		liveHolders: async () => standing.map((holder) => holder.sessionId),
 		finishedHolders: async () => [],
+		monitorHolders: async () => new Set(),
 		ownCheckout: async () => { throw new Error("This fixture prepares no clone of its own."); },
 		writes: createDatabaseWrites({ root: state }),
 		sleep: async (ms) => { await clock.advance(ms); await pantryPass(); },

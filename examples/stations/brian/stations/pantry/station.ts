@@ -10,7 +10,7 @@ import { stateRoot } from "./lib/private-state";
 import { createSupabaseDriver, foldersIn, preflightOf, prepareWorkdir, reblockWorkdir, removeWorkdir, supabaseDigest } from "./kinds/supabase";
 import { createStorageDriver } from "./kinds/storage";
 import { createPantry, DEFAULT_POOL_SETTINGS, type Pantry, type PoolStore } from "./pool";
-import { maxRunningOf, pantryCarriesOf, PANTRY_SETTINGS, type PantrySettings } from "./settings";
+import { maxRunningOf, pantryCarriesOf, PANTRY_SETTINGS, reclaimIdleMsOf, type PantrySettings } from "./settings";
 import { createPoolStore } from "./store";
 import type { PantryDraw } from "./view";
 
@@ -30,7 +30,7 @@ export type PantryIo = {
 
 export const createPantryStation = (settings: PantrySettings, io: PantryIo, workers = "workers") => {
 	const root = stateRoot(io.environment, "pantry");
-	const poolSettings = { ...DEFAULT_POOL_SETTINGS, maxRunning: maxRunningOf(settings) };
+	const poolSettings = { ...DEFAULT_POOL_SETTINGS, maxRunning: maxRunningOf(settings), reclaimIdleMs: reclaimIdleMsOf(settings) };
 	let pantry: Pantry | null = null;
 	const { within, current: stopOf } = activationScopeOf<AbortSignal>("Pantry");
 	const commandsOf = (tend: Tend<PantryDraw>): ManagedCommandRunner => {

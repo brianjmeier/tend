@@ -92,7 +92,7 @@ export type WorkerDraft = { slot: string; workspace: WorkerLaunchWorkspace; sess
 const MIGRATED_PREFIX = "migrated:";
 const MAX_DEPTH = 32;
 
-const runsBackgroundTasks = (session: WorkerSession): boolean => (session.conversation?.backgroundTasks ?? 0) > 0;
+const runsBackgroundTasks = (session: { conversation?: { backgroundTasks?: number } }): boolean => (session.conversation?.backgroundTasks ?? 0) > 0;
 
 export const laneWorking = (session: WorkerSession | undefined): boolean =>
 	session?.alive === true &&
@@ -103,13 +103,15 @@ export const laneWorking = (session: WorkerSession | undefined): boolean =>
 		session.conversation.status === "stopping" ||
 		session.conversation.status === "waiting");
 
-export const laneAtRest = (session: WorkerSession | undefined): boolean =>
+type RestingGlance = Pick<WorkerSession, "alive"> & { conversation?: { status: string; revision?: number; backgroundTasks?: number } };
+
+export const laneAtRest = (session: RestingGlance | undefined): boolean =>
 	session !== undefined &&
 	(!session.alive ||
 		(session.conversation !== undefined &&
 			(session.conversation.status === "exited" ||
 				session.conversation.status === "failed" ||
-				(session.conversation.status === "idle" && session.conversation.revision > 0 && !runsBackgroundTasks(session)))));
+				(session.conversation.status === "idle" && (session.conversation.revision ?? 0) > 0 && !runsBackgroundTasks(session)))));
 
 export const workerCard = (worker: Pick<WorkerSummary, "role" | "workspace"> | undefined): Card => {
 	if (worker === undefined)

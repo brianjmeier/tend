@@ -20,7 +20,7 @@ const STATE: PoolState = {
 		{ key: "f".repeat(64), digest: "e".repeat(64), cli: "2.105.0", workdir: "/pantry/golden/ffffffffffff", createdAt: "2026-10-01T09:30:00.000Z", lastUsedAt: "2026-10-01T10:00:00.000Z", state: "failed", trouble: "source", error: "ERROR: column \"x\" does not exist" },
 	],
 	instances: [{ id: "a1", digest: "d".repeat(64), golden: "k".repeat(64), mode: "shared", needs: "auth", block: 0, workdir: "/pantry/a1", storage: null, state: "ready", dirty: false, createdAt: "2026-10-01T10:00:00.000Z", connect: { needs: "auth", apiUrl: "http://127.0.0.1:55021", dbUrl: "postgresql://x", anonKey: "k", serviceRoleKey: "s" } }],
-	leases: [{ id: "l-1", instance: "a1", mode: "shared", needs: "auth", slot: "main", holder: { station: "workers", sessionId: "s-1", name: "Extract sprint grouping" }, grantedAt: "2026-10-01T10:00:00.000Z", renewedAt: "2026-10-01T10:00:00.000Z", pausedAt: null, missingSince: null, kept: false, configured: { file: ".env", keys: ["SUPABASE_DB_URL"] } }],
+	leases: [{ id: "l-1", instance: "a1", mode: "shared", needs: "auth", slot: "main", holder: { station: "workers", sessionId: "s-1", name: "Extract sprint grouping" }, grantedAt: "2026-10-01T10:00:00.000Z", renewedAt: "2026-10-01T10:00:00.000Z", pausedAt: null, missingSince: null, kept: false, idleSince: "2026-10-01T10:05:00.000Z", lastUsedAt: "2026-10-01T10:02:00.000Z", configured: { file: ".env", keys: ["SUPABASE_DB_URL"] } }],
 	events: [{ at: "2026-10-01T10:00:00.000Z", text: "a1 is up." }],
 };
 
@@ -40,6 +40,15 @@ test("a lease written before holders carried names reads back named by its sessi
 	const unnamed = { ...STATE, leases: STATE.leases.map(({ holder, ...lease }) => ({ ...lease, holder: { station: holder.station, sessionId: holder.sessionId } })) };
 	await writeFile(join(root, "pool.json"), JSON.stringify(unnamed), { mode: 0o600 });
 	expect((await store.read()).leases[0]!.holder).toEqual({ station: "workers", sessionId: "s-1", name: "s-1" });
+});
+
+test("a lease written before Pantry tracked idleness reads as not idle, last used when it was last renewed", async () => {
+	const root = await mkdtemp(join(tmpdir(), "tend-pantry-store-"));
+	directories.push(root);
+	const store = createPoolStore(root);
+	const before = { ...STATE, leases: STATE.leases.map(({ idleSince: _idle, lastUsedAt: _used, ...lease }) => lease) };
+	await writeFile(join(root, "pool.json"), JSON.stringify(before), { mode: 0o600 });
+	expect((await store.read()).leases[0]).toMatchObject({ idleSince: null, lastUsedAt: "2026-10-01T10:00:00.000Z" });
 });
 
 test("a lease written before holders held named leases reads back as their main one", async () => {

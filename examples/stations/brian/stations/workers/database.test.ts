@@ -59,6 +59,7 @@ const setup = async (holders: DatabaseHolder[] = [], cwd?: string, wrap: (store:
 		return { note: ownCheckoutNote };
 	};
 	const finished = new Set<string>();
+	const monitoring = new Set<string>();
 	let minted = 0;
 	const ran: { argv: readonly string[]; cwd: string | undefined; env: string; vars: Readonly<Record<string, string>> | undefined; pending: boolean; timeoutMs: number | undefined }[] = [];
 	let runResult = { exitCode: 0, stdout: "", stderr: "" };
@@ -87,6 +88,7 @@ const setup = async (holders: DatabaseHolder[] = [], cwd?: string, wrap: (store:
 		holderOf: async (sessionId) => standing.find((holder) => holder.sessionId === sessionId) ?? null,
 		liveHolders: async () => { const holders = standing.map((holder) => holder.sessionId); await whileReadingHolders(); return holders; },
 		finishedHolders: async () => [...finished],
+		monitorHolders: async () => new Set(monitoring),
 		ownCheckout: async (_tend, sessionId) => { ownCheckoutAsk = sessionId; return ownCheckoutStep(sessionId); },
 		sleep: async (ms) => { await clock.advance(ms); await pantryStep(kit); },
 		now: clock.now,
@@ -117,7 +119,7 @@ const setup = async (holders: DatabaseHolder[] = [], cwd?: string, wrap: (store:
 	const running = new Set<string>();
 	const sessionAwait = async ({ session }: { session: { id: string; until: string } }) => ((session.until === "gone" ? gone : running).has(session.id) ? { kind: "session" } : { kind: "timeout" });
 	const tend = { requests: kit.handle("workers"), sessions: { send, await: sessionAwait }, manage } as unknown as WorkerTend;
-	let board: { id: string; alive: boolean; displayName?: string; conversation?: { status: string } }[] = [];
+	let board: { id: string; alive: boolean; displayName?: string; conversation?: { status: string; revision?: number; backgroundTasks?: number } }[] = [];
 	const tick = () => databases.tick(tend, { ...kit.props("workers"), sessions: board });
 	const onBoard = (sessions: typeof board) => { board = sessions; };
 	const leased = async (lease = "l-1") => {
@@ -146,7 +148,7 @@ const setup = async (holders: DatabaseHolder[] = [], cwd?: string, wrap: (store:
 	};
 	let releaseRuns = () => {};
 	const holdRuns = () => { runGate = new Promise((resolve) => { releaseRuns = resolve; }); return () => releaseRuns(); };
-	return { goneFromTend: (sessionId: string) => { gone.add(sessionId); }, runningElsewhere: (sessionId: string) => { running.add(sessionId); }, finish: (sessionId: string) => { finished.add(sessionId); }, ran, seeds, holdRuns, scriptRuns: (...steps: { ms?: number; exitCode?: number; stderr?: string }[]) => { runSteps = steps.map((step) => ({ ms: step.ms ?? 0, exitCode: step.exitCode ?? 0, stderr: step.stderr ?? "" })); }, pantryPass: () => pantryStep(kit), failRuns: (stderr: string) => { runResult = { exitCode: 1, stdout: "", stderr }; }, kit, clone, databases, tend, tick, onBoard, mail, reported, leased, env, store, state, configured, leave, returnHolder, recordFixture, held, clock, later: clock.advance, playPantry: (step: typeof pantryStep) => { pantryStep = step; }, whileReadingHolders: (step: typeof whileReadingHolders) => { whileReadingHolders = step; }, ownCheckoutAt: () => ownCheckoutAt, ownCheckoutNote: () => ownCheckoutNote, ownCheckoutAsk: () => ownCheckoutAsk, playOwnCheckout: (step: typeof ownCheckoutStep) => { ownCheckoutStep = step; } };
+	return { monitor: (sessionId: string, holds: boolean) => { if (holds) monitoring.add(sessionId); else monitoring.delete(sessionId); }, goneFromTend: (sessionId: string) => { gone.add(sessionId); }, runningElsewhere: (sessionId: string) => { running.add(sessionId); }, finish: (sessionId: string) => { finished.add(sessionId); }, ran, seeds, holdRuns, scriptRuns: (...steps: { ms?: number; exitCode?: number; stderr?: string }[]) => { runSteps = steps.map((step) => ({ ms: step.ms ?? 0, exitCode: step.exitCode ?? 0, stderr: step.stderr ?? "" })); }, pantryPass: () => pantryStep(kit), failRuns: (stderr: string) => { runResult = { exitCode: 1, stdout: "", stderr }; }, kit, clone, databases, tend, tick, onBoard, mail, reported, leased, env, store, state, configured, leave, returnHolder, recordFixture, held, clock, later: clock.advance, playPantry: (step: typeof pantryStep) => { pantryStep = step; }, whileReadingHolders: (step: typeof whileReadingHolders) => { whileReadingHolders = step; }, ownCheckoutAt: () => ownCheckoutAt, ownCheckoutNote: () => ownCheckoutNote, ownCheckoutAsk: () => ownCheckoutAsk, playOwnCheckout: (step: typeof ownCheckoutStep) => { ownCheckoutStep = step; } };
 };
 
 const pantryServes = (session: string, leaseId = "l-1") => {
@@ -838,7 +840,7 @@ describe("giving databases back", () => {
 		const s = await setup([{ sessionId: "reviewer", station: "fixers", cwd: "/clones/r", repository: "monorepo" }]);
 		await s.tick();
 		await s.tick();
-		expect(s.kit.props("pantry").requests.map((request) => request.input)).toEqual([{ holders: ["worker-a", "reviewer"], paused: [], pausedSince: {}, names: {} }]);
+		expect(s.kit.props("pantry").requests.map((request) => request.input)).toEqual([{ holders: ["worker-a", "reviewer"], paused: [], pausedSince: {}, names: {}, idle: [] }]);
 		const [renew] = s.kit.props("pantry").requests;
 		await s.kit.handle("pantry").settle({ id: renew!.id, result: { renewed: [] } });
 		await s.later(10 * 60_000);
@@ -846,6 +848,36 @@ describe("giving databases back", () => {
 		expect(s.kit.props("pantry").requests).toHaveLength(1);
 		expect(s.kit.props("workers").asked.filter((request) => request.outcome.state !== "pending")).toEqual([]);
 		expect(s.mail).toEqual([]);
+	});
+});
+
+describe("whether a holder sits idle", () => {
+	const lastRenew = (s: Awaited<ReturnType<typeof setup>>) => s.kit.props("pantry").requests.filter((request) => request.kind === "renew").at(-1)?.input;
+	const resting = { status: "idle", revision: 3 };
+
+	test("a holder at rest with no background tasks and no monitors is named idle; one working is not", async () => {
+		const s = await setup([{ sessionId: "worker-b", station: "workers", cwd: "/clones/b", repository: "monorepo" }]);
+		s.onBoard([{ id: "worker-a", alive: true, conversation: { ...resting, backgroundTasks: 0 } }, { id: "worker-b", alive: true, conversation: { status: "running", revision: 3, backgroundTasks: 0 } }]);
+		await s.tick();
+		expect(lastRenew(s)).toMatchObject({ holders: ["worker-a", "worker-b"], idle: ["worker-a"] });
+	});
+
+	test("a holder at rest with a background task running, or holding a monitor, is not idle", async () => {
+		const s = await setup([{ sessionId: "worker-b", station: "workers", cwd: "/clones/b", repository: "monorepo" }]);
+		s.onBoard([{ id: "worker-a", alive: true, conversation: { ...resting, backgroundTasks: 1 } }, { id: "worker-b", alive: true, conversation: { ...resting, backgroundTasks: 0 } }]);
+		s.monitor("worker-b", true);
+		await s.tick();
+		expect(lastRenew(s)).toMatchObject({ holders: ["worker-a", "worker-b"], idle: [] });
+		s.monitor("worker-b", false);
+		await s.tick();
+		expect(lastRenew(s)).toMatchObject({ idle: ["worker-b"] });
+	});
+
+	test("with no background task count from Tend, being at rest alone decides", async () => {
+		const s = await setup([{ sessionId: "worker-b", station: "workers", cwd: "/clones/b", repository: "monorepo" }]);
+		s.onBoard([{ id: "worker-a", alive: true, conversation: resting }, { id: "worker-b", alive: true, conversation: { status: "running", revision: 3 } }]);
+		await s.tick();
+		expect(lastRenew(s)).toMatchObject({ idle: ["worker-a"] });
 	});
 });
 
@@ -859,16 +891,16 @@ describe("a holder that exited", () => {
 		await s.tick();
 		await s.later(29 * 60_000);
 		await s.tick();
-		expect(renews(s).at(-1)).toEqual({ holders: ["worker-a", "reviewer"], paused: [], pausedSince: {}, names: { "worker-a": "THE-6327 fix" } });
+		expect(renews(s).at(-1)).toEqual({ holders: ["worker-a", "reviewer"], paused: [], pausedSince: {}, names: { "worker-a": "THE-6327 fix" }, idle: ["worker-a"] });
 		await s.later(60_000);
 		await s.tick();
-		expect(renews(s).at(-1)).toEqual({ holders: ["reviewer"], paused: ["worker-a"], pausedSince: { "worker-a": "1970-01-01T00:00:00.000Z" }, names: { "worker-a": "THE-6327 fix" } });
+		expect(renews(s).at(-1)).toEqual({ holders: ["reviewer"], paused: ["worker-a"], pausedSince: { "worker-a": "1970-01-01T00:00:00.000Z" }, names: { "worker-a": "THE-6327 fix" }, idle: [] });
 		const asked = renews(s).length;
 		await s.tick();
 		expect(renews(s)).toHaveLength(asked);
 		s.onBoard([{ id: "worker-a", alive: true, displayName: "THE-6327 fix", conversation: { status: "running" } }]);
 		await s.tick();
-		expect(renews(s).at(-1)).toEqual({ holders: ["worker-a", "reviewer"], paused: [], pausedSince: {}, names: { "worker-a": "THE-6327 fix" } });
+		expect(renews(s).at(-1)).toEqual({ holders: ["worker-a", "reviewer"], paused: [], pausedSince: {}, names: { "worker-a": "THE-6327 fix" }, idle: [] });
 	});
 
 	test("a dead terminal counts as exited, and a Worker idle at its prompt does not", async () => {
@@ -877,7 +909,7 @@ describe("a holder that exited", () => {
 		await s.tick();
 		await s.later(30 * 60_000);
 		await s.tick();
-		expect(renews(s).at(-1)).toEqual({ holders: ["worker-b"], paused: ["worker-a"], pausedSince: { "worker-a": "1970-01-01T00:00:00.000Z" }, names: {} });
+		expect(renews(s).at(-1)).toEqual({ holders: ["worker-b"], paused: ["worker-a"], pausedSince: { "worker-a": "1970-01-01T00:00:00.000Z" }, names: {}, idle: [] });
 	});
 
 	test("a holder Tend says is gone, though its roster entry stands, is no longer renewed, so Pantry releases its lease", async () => {
@@ -886,10 +918,10 @@ describe("a holder that exited", () => {
 		s.runningElsewhere("reviewer");
 		s.goneFromTend("worker-a");
 		await s.tick();
-		expect(renews(s).at(-1)).toEqual({ holders: ["reviewer"], paused: [], pausedSince: {}, names: {} });
+		expect(renews(s).at(-1)).toEqual({ holders: ["reviewer"], paused: [], pausedSince: {}, names: {}, idle: [] });
 		await s.later(60 * 60_000);
 		await s.tick();
-		expect(renews(s).at(-1)).toEqual({ holders: ["reviewer"], paused: [], pausedSince: {}, names: {} });
+		expect(renews(s).at(-1)).toEqual({ holders: ["reviewer"], paused: [], pausedSince: {}, names: {}, idle: [] });
 	});
 
 	test("a holder off this board that Tend never says is gone is paused after the grace, never renewed as working, and paused since it left", async () => {
@@ -898,7 +930,7 @@ describe("a holder that exited", () => {
 		await s.tick();
 		await s.later(30 * 60_000);
 		await s.tick();
-		expect(renews(s).at(-1)).toEqual({ holders: ["reviewer"], paused: ["worker-a"], pausedSince: { "worker-a": "1970-01-01T00:00:00.000Z" }, names: { reviewer: "PR 3997 review" } });
+		expect(renews(s).at(-1)).toEqual({ holders: ["reviewer"], paused: ["worker-a"], pausedSince: { "worker-a": "1970-01-01T00:00:00.000Z" }, names: { reviewer: "PR 3997 review" }, idle: [] });
 		await s.later(24 * 60 * 60_000);
 		await s.tick();
 		expect(renews(s).at(-1)).toMatchObject({ holders: ["reviewer"], paused: ["worker-a"] });
@@ -911,7 +943,7 @@ describe("a holder that exited", () => {
 		await s.tick();
 		await s.later(60 * 60_000);
 		await s.tick();
-		expect(renews(s).at(-1)).toEqual({ holders: ["worker-a"], paused: [], pausedSince: {}, names: {} });
+		expect(renews(s).at(-1)).toEqual({ holders: ["worker-a"], paused: [], pausedSince: {}, names: {}, idle: [] });
 	});
 
 	test("a Worker whose case is finished is paused after the grace though its session sits idle, and works again once it runs", async () => {
@@ -921,10 +953,10 @@ describe("a holder that exited", () => {
 		await s.tick();
 		await s.later(30 * 60_000);
 		await s.tick();
-		expect(renews(s).at(-1)).toEqual({ holders: [], paused: ["worker-a"], pausedSince: { "worker-a": "1970-01-01T00:00:00.000Z" }, names: { "worker-a": "sunny-jaguar" } });
+		expect(renews(s).at(-1)).toEqual({ holders: [], paused: ["worker-a"], pausedSince: { "worker-a": "1970-01-01T00:00:00.000Z" }, names: { "worker-a": "sunny-jaguar" }, idle: [] });
 		s.onBoard([{ id: "worker-a", alive: true, displayName: "sunny-jaguar", conversation: { status: "running" } }]);
 		await s.tick();
-		expect(renews(s).at(-1)).toEqual({ holders: ["worker-a"], paused: [], pausedSince: {}, names: { "worker-a": "sunny-jaguar" } });
+		expect(renews(s).at(-1)).toEqual({ holders: ["worker-a"], paused: [], pausedSince: {}, names: { "worker-a": "sunny-jaguar" }, idle: [] });
 	});
 });
 

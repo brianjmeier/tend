@@ -142,6 +142,19 @@ answers the lease with the connect info.
   minutes, counted from the first renew that missed it; a renew that names or
   pauses it again clears that clock. A lease granted after the renew was asked
   is not counted missing.
+- **Holders that sit idle** — Workers' renew also names, in `idle`, each
+  working holder at rest with no background tasks (when Tend reports them) and
+  no monitors. Every minute Pantry reads each leased running database's own
+  counters from `pg_stat_database` (transactions committed or rolled back, and
+  open connections), probing from `template1` so the probe counts neither; a
+  lease's `lastUsedAt` is its grant and every time those counters move. A lease
+  whose holder has been idle, and whose database unused, both for
+  `reclaimIdleMinutes` (default 120) is released without telling its holder.
+  A database left with no lease stops with its data kept a day; the same
+  holder asking again for the same lease name within that day gets that
+  database back, started with its data, and Workers rewrites its env file.
+  The page names whom a database was taken back from and why, and a held
+  lease unused for over 30 minutes reads "unused for 1h20".
 - **Telling a holder** — a release its holder did not ask for (unnamed, nobody
   renewed it, its database failed, its clone could not be configured, its
   request was answered elsewhere, paused past a day) opens a `database-lost`

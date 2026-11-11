@@ -97,7 +97,7 @@ const cardWorld = async () => {
 	const holder = { sessionId: id, station: "fixers", cwd: checkout, repository: "monorepo" };
 	let minted = 0;
 	const newId = () => String(++minted);
-	const controller = () => createDatabases({ adapters: DATABASE_ADAPTERS, agentShell: null, commandsOf: () => ({ run: async () => ({ exitCode: 0, stdout: "", stderr: "" }) }), waitMs: DATABASE_WAIT_MS, pantry: "pantry", workers: "workers", writes: databaseWritesOf(profile, environment), now: clock.now, newId, sleep: clock.wait, holderOf: async () => holder, liveHolders: async () => [id], finishedHolders: async () => [], ownCheckout: async () => { throw new Error("This fixture prepares no clone of its own."); }, report: () => {} });
+	const controller = () => createDatabases({ adapters: DATABASE_ADAPTERS, agentShell: null, commandsOf: () => ({ run: async () => ({ exitCode: 0, stdout: "", stderr: "" }) }), waitMs: DATABASE_WAIT_MS, pantry: "pantry", workers: "workers", writes: databaseWritesOf(profile, environment), now: clock.now, newId, sleep: clock.wait, holderOf: async () => holder, liveHolders: async () => [id], finishedHolders: async () => [], monitorHolders: async () => new Set(), ownCheckout: async () => { throw new Error("This fixture prepares no clone of its own."); }, report: () => {} });
 	return { id, kit, clock, newId, checkout, writes, cards, requests, owner, controller };
 };
 
@@ -187,8 +187,8 @@ test("a PRs lane that leased a database, archived, leaves no Pantry keys and its
 	expect(await writes.of(checkout)).toMatchObject({ lease: "l-1", isLeased: true });
 
 	const kit = requestTestKit({ stations: ["workers", "pantry"], now: () => new Date(clock.now()).toISOString() });
-	const databases = createDatabases({ adapters: DATABASE_ADAPTERS, agentShell: null, commandsOf: () => ({ run: async () => ({ exitCode: 0, stdout: "", stderr: "" }) }), waitMs: DATABASE_WAIT_MS, pantry: "pantry", workers: "workers", holderOf: async () => null, liveHolders: async () => [], finishedHolders: async () => [], ownCheckout: async () => { throw new Error("This fixture prepares no clone of its own."); }, writes, sleep: clock.wait, now: clock.now, newId, report: () => {} });
+	const databases = createDatabases({ adapters: DATABASE_ADAPTERS, agentShell: null, commandsOf: () => ({ run: async () => ({ exitCode: 0, stdout: "", stderr: "" }) }), waitMs: DATABASE_WAIT_MS, pantry: "pantry", workers: "workers", holderOf: async () => null, liveHolders: async () => [], finishedHolders: async () => [], monitorHolders: async () => new Set(), ownCheckout: async () => { throw new Error("This fixture prepares no clone of its own."); }, writes, sleep: clock.wait, now: clock.now, newId, report: () => {} });
 	await databases.tick({ requests: kit.handle("workers"), sessions: { send: async () => undefined } } as unknown as WorkerTend, { ...kit.props("workers"), sessions: [] });
-	expect(kit.props("pantry").requests.map((request) => request.input)).toEqual([{ holder: "reviewer" }, { holders: [], paused: [], pausedSince: {}, names: {} }]);
+	expect(kit.props("pantry").requests.map((request) => request.input)).toEqual([{ holder: "reviewer" }, { holders: [], paused: [], pausedSince: {}, names: {}, idle: [] }]);
 	expect(await writes.list()).toEqual([]);
 });

@@ -188,6 +188,27 @@ export type SupabaseDriver = {
 	strays(held: ReadonlySet<string>): Promise<Stray[]>;
 	stopProject(project: string): Promise<number>;
 	boundPorts(): Promise<ReadonlySet<number>>;
+	activity(project: string, connect: DatabaseConnect): Promise<Activity>;
+};
+
+export type Activity = { transactions: number; connections: number };
+
+const DATABASE_NAME = /^[A-Za-z0-9_]+$/;
+
+export const activityOf = (stdout: string): Activity => {
+	const [transactions, connections] = stdout.trim().split("|").map(Number);
+	if (transactions === undefined || connections === undefined || !Number.isSafeInteger(transactions) || !Number.isSafeInteger(connections)) throw new Error(`pg_stat_database answered "${stdout.trim()}", not its counters.`);
+	return { transactions, connections };
+};
+
+export const activityProbeOf = (connect: DatabaseConnect): { url: string; sql: string } => {
+	const url = new URL(connect.dbUrl);
+	const database = url.pathname.slice(1);
+	if (!DATABASE_NAME.test(database)) throw new Error(`The database name "${database}" is not one Pantry reads counters for.`);
+	url.hostname = "127.0.0.1";
+	url.port = "5432";
+	url.pathname = "/template1";
+	return { url: url.toString(), sql: `select xact_commit + xact_rollback, numbackends from pg_stat_database where datname = '${database}'` };
 };
 
 const MAILPIT_SINCE = [2, 17, 0] as const;
@@ -417,6 +438,10 @@ export const createSupabaseDriver = (runner: ManagedCommandRunner, options: { cl
 			return ids.length;
 		},
 		boundPorts: async () => boundPortsOf(await docker(["ps", "--format", "{{.Ports}}"])),
+		activity: async (project, connect) => {
+			const probe = activityProbeOf(connect);
+			return activityOf(await docker(["exec", `supabase_db_${project}`, "psql", probe.url, "-tA", "-c", probe.sql]));
+		},
 	};
 };
 

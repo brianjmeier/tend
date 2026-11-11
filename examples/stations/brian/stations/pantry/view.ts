@@ -22,7 +22,19 @@ export type DrawnSchema = {
 	waitingForMemory?: true;
 };
 
-export type DrawnLease = { id: string; holder: string; name: string; station: string; since: string; configured: boolean; paused: boolean; kept: boolean };
+export type DrawnLease = { id: string; holder: string; name: string; station: string; since: string; configured: boolean; paused: boolean; kept: boolean; lastUsedAt: string };
+
+export type DrawnReclaimed = { name: string; why: string };
+
+const UNUSED_SHOWN_AFTER_MS = 30 * 60_000;
+
+export const unusedWords = (lastUsedAt: string, now: number): string | null => {
+	const ms = now - Date.parse(lastUsedAt);
+	if (!(ms > UNUSED_SHOWN_AFTER_MS)) return null;
+	const minutes = Math.floor(ms / 60_000);
+	const hours = Math.floor(minutes / 60);
+	return hours === 0 ? `unused for ${minutes}m` : `unused for ${hours}h${String(minutes % 60).padStart(2, "0")}`;
+};
 
 export type DrawnInstance = {
 	id: string;
@@ -39,6 +51,7 @@ export type DrawnInstance = {
 	error?: string;
 	/** Due to start, waiting until its machine has the memory. */
 	waitingForMemory?: true;
+	reclaimed?: DrawnReclaimed;
 	leases: DrawnLease[];
 };
 

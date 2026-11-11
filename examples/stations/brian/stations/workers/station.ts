@@ -469,6 +469,7 @@ export const createWorkersStation = (
 			const entries = (await Promise.all([roster, prsRoster, reviewersRoster].map((each) => each.entries()))).flat();
 			return entries.flatMap((entry) => (entry.sessionId !== undefined && (entry.done !== undefined || entry.leaving !== undefined || entry.departed === true) ? [entry.sessionId] : []));
 		},
+		monitorHolders: async () => new Set((await monitorStore.list()).map((record) => record.sessionId)),
 		ownCheckout: async (tend, sessionId) => {
 			const commands = seams.commands?.(tend) ?? profile.execution.commands(tend);
 			const carrier = createWorkCarrier({ runner: commands });

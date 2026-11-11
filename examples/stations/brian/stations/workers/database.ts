@@ -28,6 +28,7 @@ import {
 	renewedOf,
 	type Configured,
 	type DatabaseConnect,
+	type RenewAsk,
 	type LeaseMode,
 	type Need,
 } from "./lib/pantry-protocol";
@@ -35,13 +36,14 @@ import { settleOnce } from "./lib/request-pass";
 import { inAgentShell } from "./lib/shell-agent";
 import { EXITED_GRACE_MS, isExited } from "./lib/session-life";
 import { answeredGone, answeredRunning } from "./lib/session-gone";
+import { laneAtRest } from "./lib/worker-projection";
 
 type Seed = NonNullable<DatabaseAdapter["seed"]>;
 
 export type DatabaseHolder = { sessionId: string; station: string; cwd: string; repository?: string };
 
 type Requests = Pick<Tend["requests"], "open" | "list" | "forget" | "settle">;
-type BoardSession = { id: string; alive: boolean; displayName?: string; callsign?: string; conversation?: { status: string } };
+type BoardSession = { id: string; alive: boolean; displayName?: string; callsign?: string; conversation?: { status: string; revision?: number; backgroundTasks?: number } };
 type Mail = { send(input: { id: string; body: string; delivery: "steer"; when: "now"; requestId: string }): Promise<unknown> };
 
 export const databaseInput = {
@@ -143,6 +145,7 @@ export const createDatabases = (deps: {
 	liveHolders(): Promise<string[]>;
 	/** Holders whose Workers record says their case is done or closed. */
 	finishedHolders(): Promise<string[]>;
+	monitorHolders(): Promise<ReadonlySet<string>>;
 	commandsOf(tend: WorkerTend): ManagedCommandRunner;
 	/** Stands the Worker in a checkout of its own; the answer's sentence says where it stands and why. */
 	ownCheckout(tend: WorkerTend, sessionId: string): Promise<{ note: string }>;
@@ -499,7 +502,10 @@ export const createDatabases = (deps: {
 		return isExited(session) || (finished.has(holder) && session.conversation?.status !== "running");
 	};
 
-	const renewAskOf = async (tend: WorkerTend, sessions: readonly BoardSession[]): Promise<{ holders: string[]; paused: string[]; pausedSince: Record<string, string>; names: Record<string, string> }> => {
+	const isIdle = (session: BoardSession | undefined, monitoring: ReadonlySet<string>): boolean =>
+		session !== undefined && laneAtRest(session) && !monitoring.has(session.id);
+
+	const renewAskOf = async (tend: WorkerTend, sessions: readonly BoardSession[]): Promise<RenewAsk> => {
 		const board = new Map(sessions.map((session) => [session.id, session]));
 		const finished = new Set(await deps.finishedHolders());
 		const standing: string[] = [];
@@ -520,7 +526,9 @@ export const createDatabases = (deps: {
 			return name === undefined ? [] : [[holder, name]];
 		}));
 		const pausedSince = Object.fromEntries(paused.map((holder) => [holder, new Date(restingSince.get(holder) ?? now()).toISOString()]));
-		return { holders: standing.filter((holder) => !isPaused(holder)), paused, pausedSince, names };
+		const holders = standing.filter((holder) => !isPaused(holder));
+		const monitoring = await deps.monitorHolders();
+		return { holders, paused, pausedSince, names, idle: holders.filter((holder) => isIdle(board.get(holder), monitoring)) };
 	};
 
 	const lostTold = async (tend: WorkerTend & { sessions: Mail }, pending: readonly StationRequest[]): Promise<void> => {
