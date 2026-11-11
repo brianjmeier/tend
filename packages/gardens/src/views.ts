@@ -142,7 +142,7 @@ export type Act =
   | { readonly kind: "restart"; readonly tendy: string }
   | { readonly kind: "archive"; readonly tendy: string }
   | { readonly kind: "new-tendy"; readonly garden: string }
-  | { readonly kind: "jump" }
+  | { readonly kind: "jump"; readonly garden: string }
   | { readonly kind: "message"; readonly to: string; readonly text: string }
   | { readonly kind: "drop"; readonly garden: string; readonly proposal: string }
   | { readonly kind: "discard"; readonly garden: string }

@@ -1,4 +1,4 @@
-import { useImperativeHandle, useState, type ReactNode, type Ref } from "react"
+import { useEffect, useImperativeHandle, useState, type ReactNode, type Ref } from "react"
 
 import { cx } from "../../kit/src/cx"
 import { Icon, type IconName } from "../../kit/src/icons"
@@ -48,6 +48,16 @@ export function GardenShell({
     setCurrent(keyOf(tab))
   }
   useImperativeHandle(ref, () => ({ open }))
+  const garden = gardenOf(shown)
+  useEffect(() => {
+    const jump = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey || event.key.toLowerCase() !== "k") return
+      event.preventDefault()
+      onAct({ kind: "jump", garden })
+    }
+    window.addEventListener("keydown", jump)
+    return () => window.removeEventListener("keydown", jump)
+  }, [garden, onAct])
   const act = (next: Act) => {
     if (next.kind === "open") open(next.tab)
     else onAct(next)
@@ -73,11 +83,11 @@ export function GardenShell({
               onClose={tab.kind === "home" ? undefined : () => close(tab)}
             />
           ))}
-          <IconButton name="plus" label="New Tendy" size={13} box={26} className="mb-[3px]" onClick={() => onAct({ kind: "new-tendy", garden: gardenOf(shown) })} />
+          <IconButton name="plus" label="New Tendy" size={13} box={26} className="mb-[3px]" onClick={() => onAct({ kind: "new-tendy", garden })} />
         </div>
         <button
           type="button"
-          onClick={() => onAct({ kind: "jump" })}
+          onClick={() => onAct({ kind: "jump", garden })}
           className={cx("mb-[6px] flex h-7 w-[280px] flex-none cursor-pointer items-center gap-2 rounded-press border border-line px-[10px] text-ui text-muted hover:bg-hover", FOCUS_RING)}
         >
           <Icon name="search" size={13} />

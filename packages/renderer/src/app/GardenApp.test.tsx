@@ -296,6 +296,30 @@ describe("the garden app on a live snapshot", () => {
     expect(view.queryByRole("dialog")).toBeNull()
   })
 
+  test("⌘K opens the command palette: it finds a Tendy's garden by name and opens it, ⌘K again closes it, and the jump box opens it to start a Tendy in the garden on screen", async () => {
+    const { view } = opened(LOCKED, () => {})
+    const rows = () => [...document.querySelectorAll('[data-palette] [role="option"]')].map((row) => row.textContent)
+
+    fireEvent.click(document.querySelector('[role="tab"]')!)
+    fireEvent.keyDown(document.body, { key: "k", metaKey: true })
+    expect(rows()).toEqual(["New Tendyin Home", "Home1 Tendy", "Billing rewriteLeads · in Home"])
+    fireEvent.input(view.getByRole("combobox"), { target: { value: "billing" } })
+    expect(rows()).toEqual(["Billing rewriteLeads · in Home"])
+    fireEvent.keyDown(view.getByRole("combobox"), { key: "Enter" })
+    expect(document.querySelector("[data-palette]")).toBeNull()
+    expect(document.querySelector('[role="tab"][aria-selected="true"]')!.textContent).toBe("Billing rewrite")
+
+    fireEvent.keyDown(document.body, { key: "k", metaKey: true })
+    expect(document.querySelector("[data-palette]")).not.toBeNull()
+    fireEvent.keyDown(document.body, { key: "k", metaKey: true })
+    expect(document.querySelector("[data-palette]")).toBeNull()
+
+    fireEvent.click(view.getByRole("button", { name: /Jump to a garden or a Tendy/ }))
+    fireEvent.click(document.querySelector('[data-palette] [role="option"]')!)
+    expect(document.querySelector("[data-palette]")).toBeNull()
+    expect(view.getByRole("dialog", { name: "New Tendy in Billing rewrite" })).toBeDefined()
+  })
+
   test("an answered ask stays until the snapshot drops it, then leaves Needs you and the Tendy leaves the Needs you plate", async () => {
     const { client, responses } = opened(LOCKED, () => {})
     fireEvent.click(document.querySelector('[role="tab"]')!)

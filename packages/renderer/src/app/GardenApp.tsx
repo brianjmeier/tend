@@ -11,6 +11,8 @@ import { openExternalHref } from "../platform/external-links"
 import { SessionSurface } from "../sessions/SessionSurface"
 import { renameAsPerson } from "../client/person-rename"
 import { RenameSessionDialog } from "../shell/RenameSessionDialog"
+import { CommandPalette } from "../shell/CommandPalette"
+import { gardenName, gardenPaletteSections, type GardenPaletteEntry } from "./garden-palette"
 import { NewTendyDialog } from "./NewTendyDialog"
 import { useNow } from "../shell/clock"
 
@@ -22,8 +24,6 @@ const talkingTo = (snapshot: GardenSnapshot, garden: string): string | null => {
   if (garden !== HOME_GARDEN_ID) return garden
   return snapshot.homeGarden.tendy.kind === "tendy" ? snapshot.homeGarden.tendy.id : null
 }
-
-const gardenName = (snapshot: GardenSnapshot, garden: string): string => snapshot.gardens.find((each) => each.id === garden)?.name ?? "Home"
 
 const refused = (words: string): Promise<void> => Promise.reject(new Error(words))
 
@@ -54,6 +54,7 @@ export function GardenApp({ client, opening }: { readonly client: TendClientPort
   const [refusal, setRefusal] = useState<string | null>(null)
   const [starting, setStarting] = useState<string | null>(null)
   const [renaming, setRenaming] = useState<string | null>(null)
+  const [palette, setPalette] = useState<{ readonly query: string; readonly garden: string } | null>(null)
   const shell = useRef<GardenShellHandle | null>(null)
   useEffect(() => {
     void client.start()
@@ -75,11 +76,20 @@ export function GardenApp({ client, opening }: { readonly client: TendClientPort
       setStarting(next.garden)
       return
     }
+    if (next.kind === "jump") {
+      setPalette((open) => (open === null ? { query: "", garden: next.garden } : null))
+      return
+    }
     if (next.kind === "rename") {
       setRenaming(next.tendy)
       return
     }
     pressed(client, snapshot, next)?.catch((error: unknown) => setRefusal(error instanceof Error ? error.message : String(error)))
+  }
+  const runPalette = (entry: GardenPaletteEntry) => {
+    setPalette(null)
+    if (entry.run.kind === "new-tendy") setStarting(entry.run.garden)
+    else shell.current?.open(entry.run.tab)
   }
   const conversation = (tendy: string) => {
     const found = held.get(tendy)
@@ -91,8 +101,20 @@ export function GardenApp({ client, opening }: { readonly client: TendClientPort
     )
   }
   return (
-    <div className="flex h-dvh flex-col" data-app="">
+    <div className="relative flex h-dvh flex-col" data-app="">
       <GardenShell ref={shell} initialTabs={opening.tabs} initialActive={opening.active} boardOf={boardsOf(snapshot, now)} onAct={act} conversation={conversation} />
+      {palette === null ? null : (
+        <CommandPalette
+          title="Jump to a garden or a Tendy"
+          placeholder="A Tendy's name, or New Tendy"
+          query={palette.query}
+          sections={gardenPaletteSections(palette.query, snapshot, palette.garden)}
+          onQuery={(query) => setPalette({ ...palette, query })}
+          onRun={runPalette}
+          onClose={() => setPalette(null)}
+          onBack={null}
+        />
+      )}
       {starting === null ? null : (
         <NewTendyDialog
           garden={gardenName(snapshot, starting)}

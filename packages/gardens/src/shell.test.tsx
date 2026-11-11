@@ -92,7 +92,15 @@ describe("the garden shell", () => {
 
     fireEvent.click(view.getByRole("button", { name: /Jump to a garden or a Tendy/ }))
     fireEvent.click(within(document.querySelector('[data-region="asks"]') as HTMLElement).getByRole("button", { name: /6-digit code/ }))
-    expect(acts).toEqual([{ kind: "jump" }, { kind: "answer", ask: "ask-1", option: "A" }])
+    expect(acts).toEqual([{ kind: "jump", garden: "home" }, { kind: "answer", ask: "ask-1", option: "A" }])
+  })
+
+  test("⌘K jumps from the garden on screen, wherever focus is", () => {
+    const { acts } = shell([{ kind: "garden", id: "billing", name: "Billing rewrite" }], { kind: "garden", id: "billing", name: "Billing rewrite" })
+
+    fireEvent.keyDown(document.body, { key: "k", metaKey: true })
+    fireEvent.keyDown(document.body, { key: "k" })
+    expect(acts).toEqual([{ kind: "jump", garden: "billing" }])
   })
 
   test("the tab strip's + starts a Tendy in the garden on screen", () => {
