@@ -40,7 +40,8 @@ import { prsStatePath, type PrStationSettings } from "../prs-settings";
 import { mailboxFiles, mailboxOf } from "../lanes/mailbox";
 import { leaseBookPath, reviewerPeoplePath } from "../lease-paths";
 import { foldRetiredReports, monitorsRebound, splitFromPrs, splitLine, takeOverRetiredLead, withSetterRebound, type SplitFiles } from "./split-migration";
-import { readReviewerPeople, reviewerPeopleText } from "../reviewer-requests";
+import { readReviewerPeople, reviewerPeopleText, savedDecisionsIn } from "../reviewer-requests";
+import { READ_DECISIONS_ACTION } from "../decisions-guidance";
 import { currentSession, type Mode, type Report } from "./memory";
 import { answeredGone, answeredResting, runningOrUnread } from "../session-gone";
 import { leadWatchPrs } from "../lead-monitors";
@@ -62,7 +63,7 @@ import { actionFieldsOf, readsMarked, titled } from "../action-titles";
 import { githubNameOf } from "../managed-repositories";
 import { FIND_STATES, LOG_LINES, PAGE_BYTES, prReads, VIEW_SECTIONS } from "./reads";
 import { headAtOf } from "./progress";
-import { prWrites, WRITE_ACTIONS, type AskBrian, type GateOf, type HeadPushOf, type ReviewerSourcesOf } from "./writes";
+import { prWrites, WRITE_ACTIONS, type AskBrian, type DecisionsOf, type GateOf, type HeadPushOf, type ReviewerSourcesOf } from "./writes";
 import { gateRefusal, openGateOf } from "../pr-gates";
 import { rulesHoldOf } from "./leases";
 import { RULE_KINDS, type ProofKind } from "../merge-rules";
@@ -416,7 +417,15 @@ export const createPrsStation = (side: PrSide, profile: WorkflowProfile, setting
 		}
 		return null;
 	};
-	const writes = prWrites({ ...github, gateOf, reviewerSourcesOf, askBrian, headPushOf, bodies: bodyFilesOnDisk, droppingAutoMerge: async (repo, pr, by, method) => {
+	const decisionsOf: DecisionsOf = async (sessionId) => {
+		try {
+			return savedDecisionsIn(await current().tend.actions.invoke({ as: sessionId, operation: READ_DECISIONS_ACTION, input: {} }));
+		} catch (error) {
+			console.warn(`[${side.name}] Safety's decisions were not read for a reviewer request: ${messageOf(error)}`);
+			return [];
+		}
+	};
+	const writes = prWrites({ ...github, gateOf, reviewerSourcesOf, askBrian, headPushOf, decisionsOf, now, bodies: bodyFilesOnDisk, droppingAutoMerge: async (repo, pr, by, method) => {
 		if (repo === repository) await (await storeOf()).droppingAutoMerge(pr, by, method);
 	} });
 	const repoInput = { repo: { type: "string", optional: true, description: `The repository as owner/name, one of: ${reads.repositories.join(", ")}. Default ${repository}.` } } as const;

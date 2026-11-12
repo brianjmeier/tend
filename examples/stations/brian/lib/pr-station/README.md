@@ -1048,8 +1048,12 @@ Every write goes through Safety as the caller's own tool call.
   logins on the PR, by his answer to the ladder's "Request review from …"
   question or by his reviewer rule, or when the session's own Safety reviewer
   finds his own words in that session's conversation naming them for the PR
-  or a set that clearly holds it ("all packs are to be reviewed by tarun").
-  A mail, another agent's paraphrase or a guess does not count. Otherwise it
+  or a set that clearly holds it ("all packs are to be reviewed by tarun"),
+  or when a decision Brian saved on the Safety page and still in force names,
+  in one clause, the PR, each login and a review request ("#4102: silver-mole
+  may request a review from domkm"); Fixers reads it through
+  `actions.safety.decisions` as the calling session, and a clause that names
+  a session counts only for that session. A mail, another agent's paraphrase or a guess does not count. Otherwise it
   is refused, and Fixers asks Brian itself on its lead's board:
   "Request review from X on #N?" with Yes and No, once per PR and set of
   logins (a repeat joins the open question). A session's refusals for the

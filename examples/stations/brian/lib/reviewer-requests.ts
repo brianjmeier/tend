@@ -1,4 +1,5 @@
 import { CONVERSATION_MOVED } from "./fresh-read";
+import { isRecord, isString } from "./decode";
 
 /** Someone Brian may name as a reviewer: a GitHub login and its display name when GitHub has one. */
 export type Person = { login: string; name: string | null };
@@ -8,7 +9,8 @@ export type ReviewerSource =
 	| { kind: "press" }
 	| { kind: "answer"; answer: string; logins: readonly string[] }
 	| { kind: "rule"; logins: readonly string[] }
-	| { kind: "words"; callsign: string; quote: string };
+	| { kind: "words"; callsign: string; quote: string }
+	| { kind: "decision"; ids: readonly string[] };
 
 export const BRIAN_CHOOSES_REVIEWERS = "Brian chooses reviewers: request one through the ladder's question or his reviewer rule.";
 /** One PR or several, as the reviewer question names them: "#4107", "#4107 and #4101", "#4107, #4101 and #4106". */
@@ -80,6 +82,7 @@ const SOURCE_WORDS: { readonly [K in ReviewerSource["kind"]]: (source: Extract<R
 	answer: (source) => `Brian's answer “${source.answer}”`,
 	rule: () => "Brian's reviewer rule",
 	words: (source) => `Brian, in words to ${source.callsign}: “${source.quote}”`,
+	decision: (source) => `Brian's saved decision${source.ids.length === 1 ? "" : "s"} ${source.ids.join(", ")}`,
 };
 export const sourceWords = (source: ReviewerSource): string => (SOURCE_WORDS[source.kind] as (each: ReviewerSource) => string)(source);
 
@@ -87,7 +90,7 @@ export const sourceWords = (source: ReviewerSource): string => (SOURCE_WORDS[sou
 export const sourceNaming = (sources: readonly ReviewerSource[], logins: readonly string[]): ReviewerSource | null => {
 	const asked = logins.map(loginKey).filter((login) => login !== "");
 	if (asked.length === 0) return null;
-	return sources.find((source) => source.kind === "press" || (source.kind !== "words" && asked.every((login) => source.logins.some((named) => loginKey(named) === login)))) ?? null;
+	return sources.find((source) => source.kind === "press" || ((source.kind === "answer" || source.kind === "rule") && asked.every((login) => source.logins.some((named) => loginKey(named) === login)))) ?? null;
 };
 
 const ASKS_FOR_REVIEWER: readonly RegExp[] = [
@@ -125,3 +128,38 @@ export const requestsReviewerByTool = (tool: string, input: unknown): boolean =>
 	if (MCP_REVIEWER_WRITES.includes(name)) return true;
 	return typeof input === "object" && input !== null && ("reviewers" in input || "team_reviewers" in input);
 };
+
+/** A Safety decision as its decisions action lists it: Brian saved it when savedAt is set. */
+export type SavedDecision = { id: string; text: string; expiresAt: string; savedAt: string | null; revokedAt: string | null };
+export type DecisionAsk = { pr: number; logins: readonly string[]; callsign: string; now: number };
+
+const CLAUSE_BREAK = /\n|;|\(\d+\)|(?<=[.!?])\s+/;
+const CALLSIGN = /(?<![\w@#/-])[a-z]+-[a-z]+(?![\w-])/g;
+const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const namesWord = (text: string, word: string): boolean => new RegExp(`(?<![\\w-])@?${escaped(word)}(?![\\w-])`, "i").test(text);
+const namesPr = (text: string, pr: number): boolean => new RegExp(`#${String(pr)}(?!\\d)`).test(text);
+const isLive = (decision: SavedDecision, now: number): boolean => decision.savedAt !== null && decision.savedAt !== "" && decision.revokedAt === null && Date.parse(decision.expiresAt) > now;
+
+const clauseNaming = (clause: string, ask: DecisionAsk, login: string): boolean => {
+	if (!namesPr(clause, ask.pr) || !namesWord(clause, login) || !/\brequest/i.test(clause) || !/\breview/i.test(clause)) return false;
+	const sessions = (clause.match(CALLSIGN) ?? []).filter((word) => !ask.logins.some((asked) => loginKey(asked) === word));
+	return sessions.length === 0 || sessions.includes(ask.callsign.toLowerCase());
+};
+
+/** Brian's live saved decisions that together name every login asked for on this PR, or null when they do not. */
+export const decisionNaming = (decisions: readonly SavedDecision[], ask: DecisionAsk): Extract<ReviewerSource, { kind: "decision" }> | null => {
+	const asked = ask.logins.map(loginKey).filter((login) => login !== "");
+	const live = decisions.filter((decision) => isLive(decision, ask.now));
+	const covering = asked.map((login) => live.find((decision) => decision.text.split(CLAUSE_BREAK).some((clause) => clauseNaming(clause, ask, login))));
+	if (asked.length === 0 || covering.some((decision) => decision === undefined)) return null;
+	return { kind: "decision", ids: [...new Set(covering.map((decision) => decision!.id))] };
+};
+
+const savedDecisionOf = (value: unknown): SavedDecision[] => {
+	if (!isRecord(value) || !isString(value.id) || !isString(value.text) || !isString(value.expiresAt)) return [];
+	return [{ id: value.id, text: value.text, expiresAt: value.expiresAt, savedAt: isString(value.savedAt) ? value.savedAt : null, revokedAt: isString(value.revokedAt) ? value.revokedAt : null }];
+};
+
+/** The decisions in Safety's decisions action's answer; anything else lists none. */
+export const savedDecisionsIn = (answer: unknown): readonly SavedDecision[] =>
+	isRecord(answer) && Array.isArray(answer.decisions) ? answer.decisions.flatMap(savedDecisionOf) : [];

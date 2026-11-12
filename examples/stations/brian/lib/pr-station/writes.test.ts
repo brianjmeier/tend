@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import { budgetedRunner, createRateLimitGate } from "../github-budget";
 import { cautiousGitHubRunner, createGitHubCommandService, GITHUB_CONCURRENCY } from "../github-service";
 import type { ManagedCommandResult } from "../managed-command";
-import { askBrianForReviewers, NO_ONE_TO_ASK_FOR_REVIEWERS, brianDeclinedReviewers, WORDS_UNREADABLE, wordsVerdict, type ReviewerSource } from "../reviewer-requests";
+import { askBrianForReviewers, NO_ONE_TO_ASK_FOR_REVIEWERS, brianDeclinedReviewers, WORDS_UNREADABLE, wordsVerdict, type ReviewerSource, type SavedDecision } from "../reviewer-requests";
 import { reviewerAsks, type Person, type ReviewerAsk } from "./reviewer-asks";
 import { prReads } from "./reads";
 import station from "../../stations/fixers/tend.station";
@@ -53,7 +53,7 @@ const askedWorld = (people: readonly Person[] = []) => {
 };
 type Brian = ReturnType<typeof askedWorld>;
 
-const world = (answer: (argv: readonly string[]) => Answer | undefined, facts: { author?: string; pending?: number[]; autoMerge?: string; gated?: string; sources?: readonly ReviewerSource[]; brian?: Brian; pushed?: () => HeadPush | null; body?: () => string } = {}) => {
+const world = (answer: (argv: readonly string[]) => Answer | undefined, facts: { author?: string; pending?: number[]; autoMerge?: string; gated?: string; sources?: readonly ReviewerSource[]; decisions?: readonly SavedDecision[]; brian?: Brian; pushed?: () => HeadPush | null; body?: () => string } = {}) => {
 	const calls: (readonly string[])[] = [];
 	const dropped: { repo: string; pr: number; by: string; method: string; callsBefore: number }[] = [];
 	const at = 1_000_000;
@@ -80,7 +80,7 @@ const world = (answer: (argv: readonly string[]) => Answer | undefined, facts: {
 	const shape = { runner, repository: "acme/widgets", managed: ["acme/widgets"] };
 	const brian = facts.brian ?? askedWorld();
 	const droppingAutoMerge = async (repo: string, pr: number, by: string, method: string) => { dropped.push({ repo, pr, by, method, callsBefore: writesTo(calls).length }); };
-	return { calls, dropped, writes: prWrites({ ...shape, droppingAutoMerge, gateOf: async () => facts.gated ?? null, reviewerSourcesOf: async (repo, pr) => [...(facts.sources ?? []), ...brian.asks.sourcesOf(repo, pr)], askBrian: async (repo, pr, reviewers, requester) => brian.asks.raise(brian.asker, { repo, pr, logins: reviewers, requester }, brian.reply), headPushOf: async () => facts.pushed?.() ?? null, bodies: bodyFilesOnDisk }), reads: prReads({ ...shape, headChecks: async () => ({ kind: "not-asked" }) }) };
+	return { calls, dropped, writes: prWrites({ ...shape, droppingAutoMerge, gateOf: async () => facts.gated ?? null, reviewerSourcesOf: async (repo, pr) => [...(facts.sources ?? []), ...brian.asks.sourcesOf(repo, pr)], askBrian: async (repo, pr, reviewers, requester) => brian.asks.raise(brian.asker, { repo, pr, logins: reviewers, requester }, brian.reply), headPushOf: async () => facts.pushed?.() ?? null, decisionsOf: async () => facts.decisions ?? [], now: () => at, bodies: bodyFilesOnDisk }), reads: prReads({ ...shape, headChecks: async () => ({ kind: "not-asked" }) }) };
 };
 
 const refusal = async (promise: Promise<unknown>): Promise<string> => {
@@ -355,6 +355,15 @@ test("after Brian answers “Request review from bob”, an agent may request bo
 	const answer = await writes.requestReview({ pr: 7, reviewers: ["@bob"] }, AGENT, null);
 	expect(reviewerPosts(calls)).toEqual([["reviewers[]=bob"]]);
 	expect(answer.source).toBe("Brian's answer “Request review from bob”");
+});
+
+test("Brian's saved Safety decision naming the PR and reviewer lets an agent request them, and only them", async () => {
+	const decision = { id: "dec-0c93df69", text: "#7: may request a review from domkm", expiresAt: "2026-11-12T00:00:00Z", savedAt: "1970-01-01T00:00:00Z", revokedAt: null };
+	const { writes, calls } = world(() => undefined, { decisions: [decision] });
+	expect(await refusal(writes.requestReview({ pr: 7, reviewers: ["alanpog"] }, AGENT, null))).toBe(askBrianForReviewers(["alanpog"], 7));
+	const answer = await writes.requestReview({ pr: 7, reviewers: ["domkm"] }, AGENT, null);
+	expect(reviewerPosts(calls)).toEqual([["reviewers[]=domkm"]]);
+	expect(answer.source).toBe("Brian's saved decision dec-0c93df69");
 });
 
 test("an agent whose Safety found Brian's words naming the reviewer in its own conversation requests them, and says they were his words to it", async () => {
