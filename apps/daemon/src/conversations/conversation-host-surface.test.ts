@@ -444,7 +444,7 @@ describe("the conversation host", () => {
         async () => { throw new Error("directory sync failed") }),
     })
     const uncertainWriter: StateWriter = { ...writer, current: durable.current, write: durable.update, writeIfChanged: durable.update, close: durable.close }
-    const host = createConversationHost({ gardenRoleOf: () => ({ starterBoard: "blank", childRoles: [] }), memory: plentyOfMemory, randomId: TEST_IDS, launchEnvironment: launchEnvironmentOf(TEST_ENVIRONMENT), scope: runtime.scope("services"), turnBegan: () => {}, personPrompted: () => {}, toolsListed: async () => {}, reprovisionLaunch: async () => {}, startFailed: async () => {}, gated: () => false, judgeCall: async () => ({ verdict: "allowed", reason: "ungated", text: "", stopsTurn: false }), writer: uncertainWriter, timers: realTimers, clock: realClock, boot: HOST_BOOT, files, socketPath: join(directory, "uncertain.sock"), conversationsDirectory: join(directory, "conversations") })
+    const host = createConversationHost({ memory: plentyOfMemory, randomId: TEST_IDS, launchEnvironment: launchEnvironmentOf(TEST_ENVIRONMENT), scope: runtime.scope("services"), turnBegan: () => {}, personPrompted: () => {}, toolsListed: async () => {}, reprovisionLaunch: async () => {}, startFailed: async () => {}, gated: () => false, judgeCall: async () => ({ verdict: "allowed", reason: "ungated", text: "", stopsTurn: false }), writer: uncertainWriter, timers: realTimers, clock: realClock, boot: HOST_BOOT, files, socketPath: join(directory, "uncertain.sock"), conversationsDirectory: join(directory, "conversations") })
     let source = ""
     await expect(host.spawnInto("workers", { keepAlive: false, by: "person",
       displayName: "Uncertain source",
@@ -733,7 +733,7 @@ describe("the conversation host", () => {
       declaresSessionLifecycle: () => false,
       runSessionRemoval: async () => {},
       runSessionRestore: async () => {},
-      mailRelations: () => [], gardenSources: () => ({}), gardenRoleOf: () => undefined,
+      mailRelations: () => [], gardenSources: () => ({}),
     })
     const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Mail racing refresh", program })
     const before = recordOf(writer, id)!
@@ -1778,6 +1778,62 @@ describe("the conversation host", () => {
     expect(JSON.stringify(newTranscript.items)).toContain("first attempt")
     expect(JSON.stringify(newTranscript.items)).not.toContain("second attempt")
     await host.rest(forked.id!, "person")
+  })
+
+  test("a Tendy started in a station that is not running gets the starter board the station saved", async () => {
+    const { host, writer } = await world()
+    await writer.write((document) => ({ ...document, stations: document.stations.map((station) => ({ ...station, starterBoard: "garden" as const })) }))
+    const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Saved board", program: fakeProgram })
+    expect(recordOf(writer, id)?.board.template.id).toBe("garden")
+    await host.rest(id, "person")
+  })
+
+  describe("a fork grows beside its original", () => {
+    const leadRecord = (document: StateDocument): SessionRecord => ({ ...document.stations[0]!.sessions[0]!, id: "sess-lead", callsign: "lead-call", token: "tok-lead", displayName: "Lead" })
+    const forkable = async (leads: { childRoles: string[] }) => {
+      const { host, writer } = await world()
+      const program = fakeAgent({ executable: process.execPath })
+      const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "Under the lead", program }, "first attempt")
+      await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "second attempt" }, PERSON), "You said: second attempt")
+      const point = await until(
+        () => host.transcript(id)?.items.find(row => row.item.role === "user" && row.cursor !== undefined && JSON.stringify(row.item).includes("second attempt")),
+        "the fork point",
+      )
+      await writer.write((document) => ({
+        ...document,
+        stations: [
+          ...document.stations.map((station) => ({ ...station, sessions: station.sessions.map((session) => (session.id === id ? { ...session, parentId: "sess-lead" } : session)) })),
+          { id: "leads", title: "Leads", updatedRevision: 0, draw: null, view: null, conditions: [], childRoles: leads.childRoles, sessions: [leadRecord(document)] },
+        ],
+      }))
+      return { host, writer, id, program, cursor: point.cursor! }
+    }
+
+    test("a fork keeps its original's parent", async () => {
+      const { host, writer, id, program, cursor } = await forkable({ childRoles: ["workers"] })
+      const forked = await host.fork(id, cursor, { program })
+      expect(recordOf(writer, forked.id!)?.parentId).toBe("sess-lead")
+      await host.rest(forked.id!, "person")
+    })
+
+    test("a fork is refused when its original's parent is archived", async () => {
+      const { host, writer, id, program, cursor } = await forkable({ childRoles: ["workers"] })
+      await writer.write((document) => ({
+        ...document,
+        stations: document.stations.map((station) => (station.id === "leads" ? { ...station, sessions: [] } : station)),
+        archived: [{ stationId: "leads", session: leadRecord(document) }],
+      }))
+      const before = writer.current().stations.flatMap((station) => station.sessions).length
+      await expect(host.fork(id, cursor, { program })).rejects.toThrow('The Tendy "sess-lead" is archived. Restore it first, or start this one under another Tendy.')
+      expect(writer.current().stations.flatMap((station) => station.sessions)).toHaveLength(before)
+    })
+
+    test("a fork is refused when its original's parent's role no longer offers its role", async () => {
+      const { host, writer, id, program, cursor } = await forkable({ childRoles: ["shells"] })
+      const before = writer.current().stations.flatMap((station) => station.sessions).length
+      await expect(host.fork(id, cursor, { program })).rejects.toThrow('The role "leads" does not offer the role "workers". It offers: shells.')
+      expect(writer.current().stations.flatMap((station) => station.sessions)).toHaveLength(before)
+    })
   })
 
   test("a dialog is waiting on the board; the answer takes it back", async () => {

@@ -47,7 +47,7 @@ const decodeRegion = (value: unknown, where: string, refuse: Refuse): Region => 
   }
 }
 
-export const decodeTemplate = (value: unknown, where: string, refuse: Refuse): Template => {
+const decodeTemplate = (value: unknown, where: string, refuse: Refuse): Template => {
   const record = expectExactRecord(value, ["id", "regions"], where, refuse)
   return { id: expectNonEmptyString(record.id, `${where}.id`, refuse), regions: expectList(record.regions, `${where}.regions`, refuse, decodeRegion) }
 }

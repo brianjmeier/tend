@@ -1366,7 +1366,7 @@ test("grant-only mail follows current exact grants and never regains base send a
     runSessionCapabilities: async () => [],
     runSessionMailPolicy: async () => policy,
     runGrantReview: async () => ({ allow: true }),
-    mailRelations: () => [], gardenSources: () => ({}), gardenRoleOf: () => undefined,
+    mailRelations: () => [], gardenSources: () => ({}),
   } as never)
   const caller = { caller: { kind: "agent" as const, sessionId: sender, callsign: `called-${sender}`, stationId: "workers", token: "0123456789abcdef0123456789abcdef" } }
   const send = (id: string) => procedures["sessions.send"]!({ requestId: nextKey(), id, body: "hello", delivery: "queue", when: "now" }, caller)
@@ -1403,7 +1403,7 @@ test("granted mail names who may be mailed and takes their callsigns", async () 
     runSessionCapabilities: async () => [],
     runSessionMailPolicy: async () => "granted",
     runGrantReview: async () => ({ allow: true }),
-    mailRelations: () => [], gardenSources: () => ({}), gardenRoleOf: () => undefined,
+    mailRelations: () => [], gardenSources: () => ({}),
   } as never)
   const caller = { caller: { kind: "agent" as const, sessionId: sender, callsign: `called-${sender}`, stationId: "workers", token: "0123456789abcdef0123456789abcdef" } }
   await sessions.verbsFor("workers").mintGrant!({ sessionId: sender, for: "session", resources: [recipient], operations: ["sessions.send"], epoch: "named", review: "issuer" })
@@ -1431,7 +1431,7 @@ test("a grant on every session of the installation mails any session by callsign
     runSessionCapabilities: async (_station: string, session: { id: string }) => session.id === keeper ? [reach] : [],
     runSessionMailPolicy: async () => "granted",
     runGrantReview: async () => ({ allow: true }),
-    mailRelations: () => [], gardenSources: () => ({}), gardenRoleOf: () => undefined,
+    mailRelations: () => [], gardenSources: () => ({}),
   } as never)
   const agent = (sessionId: string) => ({ caller: { kind: "agent" as const, sessionId, callsign: callsignOf(sessionId), stationId: "workers", token: "0123456789abcdef0123456789abcdef" } })
   const send = (from: string, id: string) => procedures["sessions.send"]!({ requestId: nextKey(), id, body: `from ${from}`, delivery: "queue", when: "now" }, agent(from))
@@ -1465,7 +1465,7 @@ test.each(["during-policy", "before-mail-commit"] as const)("base mail refuses a
       if (when === "during-policy") { entered.resolve(); await released.promise }
       return policy
     },
-    mailRelations: () => [], gardenSources: () => ({}), gardenRoleOf: () => undefined,
+    mailRelations: () => [], gardenSources: () => ({}),
   } as never)
   const restrict = () => writer.write(document => ({ ...document, stations: document.stations.map(station => ({ ...station,
     sessions: station.sessions.map(session => session.id === sender ? { ...session, refs: [{ kind: "restricted", id: "role" }] } : session),
@@ -1493,7 +1493,7 @@ const retryMailWorld = async (overrides: Partial<HostingPort> = {}) => {
     runSessionCapabilities: async () => [], runSessionMailPolicy: async () => "base",
     agentProgram: () => undefined, agentPrograms: () => [], runArrival: async () => {}, runPrompted: async () => {},
     declaresSessionLifecycle: () => false, runSessionRemoval: async () => {}, runSessionRestore: async () => {},
-    mailRelations: () => [], gardenSources: () => ({}), gardenRoleOf: () => undefined, ...overrides,
+    mailRelations: () => [], gardenSources: () => ({}), ...overrides,
   })
   const caller = { caller: { kind: "agent" as const, sessionId: sender, callsign: `called-${sender}`, stationId: "workers", token: "0123456789abcdef0123456789abcdef" } }
   const send = () => world.procedures["sessions.send"]!({ requestId: nextKey(), id: recipient, body: "One report", delivery: "queue", when: "now" }, caller)
@@ -1849,7 +1849,7 @@ const wireDeclaringStation = (sessions: ReturnType<typeof createSessionHost>, de
   declaresSessionLifecycle: () => false,
   runSessionRemoval: async () => {},
   runSessionRestore: async () => {},
-  mailRelations: () => [], gardenSources: () => ({}), gardenRoleOf: () => undefined,
+  mailRelations: () => [], gardenSources: () => ({}),
 })
 
 test("agent discovery refreshes station capabilities before projecting action tools", async () => {
@@ -1897,7 +1897,7 @@ test("a session listing its tools twice in an unchanged world builds its catalog
     declaresSessionLifecycle: () => false,
     runSessionRemoval: async () => {},
     runSessionRestore: async () => {},
-    mailRelations: () => [], gardenSources: () => ({}), gardenRoleOf: () => undefined,
+    mailRelations: () => [], gardenSources: () => ({}),
   })
   const caller = { caller: { kind: "agent" as const, sessionId, callsign: `called-${sessionId}`, stationId: "workers", token: "0123456789abcdef0123456789abcdef" } }
   const names = async () => (await procedures.tools!({}, caller) as { tools: Array<{ name: string }> }).tools.map((tool) => tool.name)
@@ -2366,7 +2366,7 @@ describe("the hosting procedures", () => {
       declaresSessionLifecycle: () => false,
       runSessionRemoval: async () => {},
       runSessionRestore: async () => {},
-      mailRelations: () => [], gardenSources: () => ({}), gardenRoleOf: () => undefined,
+      mailRelations: () => [], gardenSources: () => ({}),
     })
     sessions.wireConversations({
       stationPrograms: async (programs: Array<{ id: string }>, defaultProgram: string) => ({
@@ -2417,7 +2417,7 @@ describe("the hosting procedures", () => {
     }
     sessions.wireHosting({ declaredFacts: () => ({ machine: "local", terminal: "fake" }), agentProgram: () => program as never,
       agentPrograms: () => [program] as never, catalogGeneration: () => program, runArrival: async () => {}, runPrompted: async () => {}, declaresSessionLifecycle: () => false,
-      runSessionRemoval: async () => {}, runSessionRestore: async () => {}, mailRelations: () => [], gardenSources: () => ({}), gardenRoleOf: () => undefined })
+      runSessionRemoval: async () => {}, runSessionRestore: async () => {}, mailRelations: () => [], gardenSources: () => ({}) })
     const input = { stationId: "workers", program: "claude-code" }
     expect(await procedures["stations.models"]!(input)).toMatchObject({ status: "ok", models: { models: [{ value: "sonnet" }] } })
     expect(reads).toBe(1)
@@ -3313,7 +3313,7 @@ describe("code.run runs a session's saved program on Tend's side, as the session
       agents: { ...document.agents, permissions: { checker: "safety", gated: [program], warnAfter: 50, stopAfter } },
     }))
     const checked: Checked[] = []
-    world.sessions.wireHosting({ runChecker: async (_checker: string, call: Checked) => { checked.push({ door: call.door, tool: call.tool, subject: call.subject }); return judge(call) }, mailRelations: () => [], gardenSources: () => ({}), gardenRoleOf: () => undefined, declaresSessionLifecycle: () => false } as never)
+    world.sessions.wireHosting({ runChecker: async (_checker: string, call: Checked) => { checked.push({ door: call.door, tool: call.tool, subject: call.subject }); return judge(call) }, mailRelations: () => [], gardenSources: () => ({}), declaresSessionLifecycle: () => false } as never)
     const agent = { caller: { kind: "agent" as const, sessionId, callsign: `called-${sessionId}`, stationId: "workers", token: "0123456789abcdef0123456789abcdef" } }
     const save = (name: string, source: string, kind = "program") => world.procedures["code.save"]!({ name, kind, source }, agent)
     const run = (name: string, args: Record<string, unknown> = {}) => world.procedures["code.run"]!({ name, args }, agent)
@@ -3534,7 +3534,7 @@ test("permissions.judge stops waiting for the checker when its call is cancelled
     agents: { ...document.agents, permissions: { checker: "safety", gated: ["claude-code"], warnAfter: 50, stopAfter: 100 } },
   }))
   const checked: string[] = []
-  world.sessions.wireHosting({ runChecker: (_checker: string, call: { subject: string }) => { checked.push(call.subject); return new Promise(() => {}) }, mailRelations: () => [], gardenSources: () => ({}), gardenRoleOf: () => undefined, declaresSessionLifecycle: () => false } as never)
+  world.sessions.wireHosting({ runChecker: (_checker: string, call: { subject: string }) => { checked.push(call.subject); return new Promise(() => {}) }, mailRelations: () => [], gardenSources: () => ({}), declaresSessionLifecycle: () => false } as never)
   const stop = new AbortController()
   const caller = { kind: "agent" as const, sessionId, callsign: `called-${sessionId}`, stationId: "workers", token: "0123456789abcdef0123456789abcdef" }
   const judged = world.procedures["permissions.judge"]!({ door: "claude-code", tool: "Bash", input: { command: "bun run release" }, cwd: "/work/tend" }, { caller, signal: stop.signal })

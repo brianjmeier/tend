@@ -31,7 +31,7 @@ import { requireExpectedRevision, requireRevisionShape } from "./input-revision"
 import { IdentityRevisionMoved } from "../../../../packages/tend/src/identity-revision"
 import { createStationRequests, type StationRequests } from "../stations/station-requests"
 import { HOME_GARDEN_ID } from "../../../../packages/protocol/src/garden-tree"
-import { boardOfRole, createGardens, requireStartable, UNDECLARED_ROLE, withoutTendy, type GardenRole, type Gardens, type TendyParent } from "../gardens/gardens"
+import { createGardens, requirePlaced, starterBoardOf, withoutTendy, type Gardens, type TendyParent } from "../gardens/gardens"
 import { CORE_SOURCES } from "../../../../packages/protocol/src/garden-starter-boards"
 import type { SourceCatalogue } from "../../../../packages/protocol/src/garden-template"
 import { createMailDelivery, MAIL_READY, type HandedMail, type MailDelivery, type MailReadiness } from "./mail-delivery"
@@ -528,7 +528,6 @@ export type HostingPort = {
   ): Promise<void>
   mailRelations(stationId: string, sender: string, recipient: string): readonly string[]
   gardenSources(): SourceCatalogue
-  gardenRoleOf(stationId: string): GardenRole | undefined
 }
 
 export type ConversationCustody = {
@@ -646,9 +645,6 @@ export type SessionHost = {
   peers: SessionPeers
   requests: StationRequests
   gardens: Gardens
-  /** What a station's role makes a Tendy's garden: the board it starts
-   *  with and the roles its children may take. */
-  gardenRoleOf(stationId: string): GardenRole
   mailDelivery: MailDelivery
   boards: SessionBoards
   code: SessionCode
@@ -928,8 +924,7 @@ export const createSessionHost = (options: {
     report,
   })
   const requests = createStationRequests({ scope, writer, clock: options.clock, mintId: () => `req_${randomId()}` })
-  const gardenRoleOf = (stationId: string): GardenRole => hostingPort?.gardenRoleOf(stationId) ?? UNDECLARED_ROLE
-  const gardens = createGardens({ scope, writer, clock: options.clock, mintId: () => randomId().slice(0, 13), machineId, sources: () => ({ ...hostingPort?.gardenSources(), ...CORE_SOURCES }), roles: gardenRoleOf, elsewhere: (id) => tendiesElsewhere?.(id) === true })
+  const gardens = createGardens({ scope, writer, clock: options.clock, mintId: () => randomId().slice(0, 13), machineId, sources: () => ({ ...hostingPort?.gardenSources(), ...CORE_SOURCES }), elsewhere: (id) => tendiesElsewhere?.(id) === true })
   const mailReadinessOf = (stationId: string, session: SessionRecord): MailReadiness => {
     if (heldForRemoval.get(session.id) === "archive") return { kind: "archiving" }
     if (session.run?.kind !== "conversation") return MAIL_READY
@@ -3170,8 +3165,8 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     const link = input.link
     const parent: TendyParent | undefined = input.parent === undefined || input.parent === HOME_GARDEN_ID
       ? undefined
-      : { id: input.parent, namedBy: voice === PERSON ? { kind: "person" } : { kind: "role", role: stationId } }
-    requireStartable(writer.current(), parent, stationId, gardenRoleOf)
+      : { id: input.parent, by: voice === PERSON ? { kind: "person" } : { kind: "role", role: stationId } }
+    if (parent !== undefined) requirePlaced(writer.current(), parent.by, { tendy: null, role: stationId, parent: parent.id })
     if (input.kind === "conversation") {
       const seat = admittedSeatOf(stationId, input.conversation.seat, voice.kind !== "person")
       const offered = offeredPrograms(stationId)
@@ -3265,7 +3260,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
           if (!document.stations.some((candidate) => candidate.id === stationId)) {
             speakably(`The station "${stationId}" left the board mid-spawn.`)
           }
-          requireStartable(document, parent, stationId, gardenRoleOf)
+          if (parent !== undefined) requirePlaced(document, parent.by, { tendy: null, role: stationId, parent: parent.id })
           const linked =
             link === undefined
               ? document
@@ -3294,7 +3289,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
                         launch,
                         card: { station: null, agent: null },
                         asks: [],
-                        board: boardOfRole(gardenRoleOf(stationId)),
+                        board: starterBoardOf(document, stationId),
                         ...(lifecycleOwner === undefined
                           ? {}
                           : { lifecycleOwner }),
@@ -4455,7 +4450,6 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
   return {
     mail,
     gardens,
-    gardenRoleOf,
     peers,
     requests,
     mailDelivery,

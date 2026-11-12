@@ -46,8 +46,8 @@ import { decodeSessionRevealed, type SessionRevealed } from "../../../../package
 import { askCountsOf, decodeSessionAsks, type SessionAsk } from "../../../../packages/protocol/src/session-ask"
 import type { Said, SentTurn } from "../../../../packages/protocol/src/conversation-pages"
 import { cloneHomeGarden, decodeHomeGarden, decodeRoles, type WireHomeGarden } from "../../../../packages/protocol/src/garden-tree"
-import { cloneGardenBoard, decodeGardenBoard, type GardenBoard } from "../../../../packages/protocol/src/garden-board"
-import { STARTER_BOARDS } from "../../../../packages/protocol/src/garden-starter-boards"
+import { cloneGardenBoard, decodeGardenBoard, lockedBoard, type GardenBoard } from "../../../../packages/protocol/src/garden-board"
+import { STARTER_BOARD_NAMES, STARTER_BOARDS, type StarterBoardName } from "../../../../packages/protocol/src/garden-starter-boards"
 export { emptyRecord } from "./state-records"
 import {
   cloneBoards,
@@ -356,6 +356,7 @@ export type StationRecord = {
   actions?: StationActionFacts[]
   actionsFingerprint?: string
   childRoles?: string[]
+  starterBoard?: StarterBoardName
   agent?: string
   agentLabel?: string
   agentIcon?: string
@@ -412,13 +413,11 @@ export type RequestRecord = {
   outcome: StationRequestOutcome
 }
 
-export type HomeGardenRecord = WireHomeGarden
-
-export const homeGardenAsShipped = (): HomeGardenRecord => ({ board: { template: structuredClone(STARTER_BOARDS.home), proposals: [] }, tendy: { kind: "none" } })
+export const homeGardenAsShipped = (): WireHomeGarden => ({ board: lockedBoard(structuredClone(STARTER_BOARDS.home)), tendy: { kind: "none" } })
 
 export type StateDocument = {
   revision: number
-  homeGarden: HomeGardenRecord
+  homeGarden: WireHomeGarden
   stations: StationRecord[]
   archived: ArchivedSessionRecord[]
   invocations: Record<string, StoredInvocationAnswer>
@@ -1680,7 +1679,7 @@ const decodeStation = (value: unknown, where: string): StationRecord => {
       "conditions",
       "sessions",
     ],
-    ["updatedRevision", "defaults", "boards", "boardCommentHistory", "icon", "actions", "actionsFingerprint", "childRoles", "agent", ...STATION_AGENT_FACE_KEYS, "launchPreview", "ownerSessionId", "formerOwner"],
+    ["updatedRevision", "defaults", "boards", "boardCommentHistory", "icon", "actions", "actionsFingerprint", "childRoles", "starterBoard", "agent", ...STATION_AGENT_FACE_KEYS, "launchPreview", "ownerSessionId", "formerOwner"],
     where,
   )
   if (!Array.isArray(record.conditions)) {
@@ -1713,6 +1712,9 @@ const decodeStation = (value: unknown, where: string): StationRecord => {
       : {}),
     ...(Object.hasOwn(record, "childRoles")
       ? { childRoles: decodeRoles(record.childRoles, `${where}.childRoles`, refuse) }
+      : {}),
+    ...(Object.hasOwn(record, "starterBoard")
+      ? { starterBoard: decoderWith(refuse).expectOneOf(record.starterBoard, STARTER_BOARD_NAMES, `${where}.starterBoard`) }
       : {}),
     ...decodeDeclaredAgent(record, where, refuse),
     ...(Object.hasOwn(record, "launchPreview") ? { launchPreview: decodeLaunchPreview(record.launchPreview, `${where}.launchPreview`, refuse) } : {}),

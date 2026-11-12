@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { gardenSnapshotOf, tendiesOf } from "../../../../packages/gardens/src/snapshot-boards"
 import { CORE_SOURCES, STARTER_BOARDS } from "../../../../packages/protocol/src/garden-starter-boards"
 import type { Region } from "../../../../packages/protocol/src/garden-template"
+import { lockedBoard } from "../../../../packages/protocol/src/garden-board"
 import type { TendBoardSnapshot } from "../../../../packages/protocol/src/client"
 import { HOME_GARDEN_ID } from "../../../../packages/protocol/src/garden-tree"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
@@ -12,7 +13,7 @@ import { openStateWriter, type StateWriter } from "../state/state-writer"
 import { testIds } from "../test-support/ids"
 import { temporaryDirectories } from "../test-support/temporary-directories"
 import type { Caller } from "../transport/caller"
-import { boardOfRole, createGardens, GARDENS_SHUTDOWN_MESSAGE, HOME_ELSEWHERE_MESSAGE, type GardenRole, type Gardens } from "./gardens"
+import { createGardens, GARDENS_SHUTDOWN_MESSAGE, HOME_ELSEWHERE_MESSAGE, type Gardens } from "./gardens"
 
 const temporary = temporaryDirectories()
 
@@ -24,11 +25,7 @@ const PERSON: Caller = { kind: "user" }
 const WORKERS: Caller = { kind: "station", stationId: "workers" }
 const agent = (sessionId: string): Caller => ({ kind: "agent", sessionId })
 
-const ROLES: Record<string, GardenRole> = {
-  workers: { starterBoard: "garden", childRoles: ["workers", "reviewers"] },
-  reviewers: { starterBoard: "blank", childRoles: [] },
-}
-const roleOf = (stationId: string): GardenRole => ROLES[stationId] ?? { starterBoard: "blank", childRoles: [] }
+const CHILD_ROLES: Record<string, string[]> = { workers: ["workers", "reviewers"], reviewers: [] }
 
 const session = (id: string, parentId?: string): SessionRecord => ({
   id,
@@ -43,7 +40,7 @@ const session = (id: string, parentId?: string): SessionRecord => ({
   launch: { executable: "pi" },
   card: { station: null, agent: null },
   asks: [],
-  board: boardOfRole({ starterBoard: "garden", childRoles: [] }),
+  board: lockedBoard(structuredClone(STARTER_BOARDS.garden)),
   ...(parentId === undefined ? {} : { parentId }),
 })
 
@@ -54,6 +51,7 @@ const station = (id: string, sessions: SessionRecord[]): StationRecord => ({
   draw: null,
   view: null,
   conditions: [],
+  childRoles: CHILD_ROLES[id] ?? [],
   sessions,
 })
 
@@ -73,7 +71,6 @@ const GARDEN_OPTIONS = (writer: StateWriter) => ({
   mintId: testIds(0),
   machineId: "local",
   sources: () => ({ ...STATION_SOURCES, ...CORE_SOURCES }),
-  roles: roleOf,
   elsewhere: () => false,
 })
 
@@ -149,16 +146,15 @@ describe("adopting a Tendy", () => {
     expect(parentOf(world, "child")).toBeUndefined()
   })
 
-  test("a Tendy moves only Tendies inside its own garden, under itself or a Tendy inside it", async () => {
+  test("when two refusals apply, an archived parent is named before the role's reach, the role's reach before a loop, and a loop before a role not offered", async () => {
     const world = await openWorld(TREE())
-    await world.gardens.adopt({ id: "grandchild", parent: "lead" }, agent("lead"))
-    expect(parentOf(world, "grandchild")).toBe("lead")
-    await expect(world.gardens.adopt({ id: "child", parent: "other" }, agent("lead")))
-      .rejects.toThrow('A Tendy places Tendies only inside its own garden; "other" is not inside the garden of "lead".')
-    await expect(world.gardens.adopt({ id: "other", parent: "lead" }, agent("lead")))
-      .rejects.toThrow('A Tendy places Tendies only inside its own garden; "other" is not inside the garden of "lead".')
-    await expect(world.gardens.adopt({ id: "lead", parent: "child" }, agent("lead")))
-      .rejects.toThrow('"lead" is not inside the garden of "lead"')
+    await world.writer.write((document) => ({ ...document, archived: [{ stationId: "workers", session: session("gone") }] }))
+    await expect(world.gardens.adopt({ id: "child", parent: "gone" }, WORKERS))
+      .rejects.toThrow('The Tendy "gone" is archived. Restore it first, or move this one under another Tendy.')
+    await expect(world.gardens.adopt({ id: "lead", parent: "reviewer" }, WORKERS))
+      .rejects.toThrow('The role "workers" places a Tendy only under a Tendy it holds; "reviewer" is not one: it is held by "reviewers".')
+    await expect(world.gardens.adopt({ id: "lead", parent: "reviewer" }, PERSON))
+      .rejects.toThrow('"reviewer" grows inside the garden of "lead"; a Tendy is never adopted from inside its own garden.')
   })
 
   test("a stopping daemon adopts nothing", async () => {

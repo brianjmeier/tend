@@ -243,13 +243,16 @@ Left open by the daemon work, for Brian:
   made; a saved board always loads.
 - An edit checks the source of the region it adds and no other, so a station
   that stops does not freeze the boards that bind its source.
-- While a station is not running its Tendies still offer the roles it saved.
-  A Tendy started in a stopped station gets the blank board: the saved
-  station record holds no starter board.
-- Role code may fork a Tendy whose parent another station holds: fork names
-  the parent as the person would. Passing the caller through is a signature
-  change in `conversation-host.fork`; a check in `conversationFork` before
-  the write is the small version.
+- What a role offers and the board its Tendies start with are read from one
+  place, the saved station record, whether the station is running or not.
+- Where a Tendy may sit is one rule, `placementRefusal` in
+  `packages/protocol/src/garden-tree.ts`, called by every door that chooses
+  a parent: start, adopt, fork, and both routed forms. It checks, in order,
+  an archived parent, the reach of the role that asks, a loop, and whether
+  the parent's role offers the Tendy's. A fork grows beside its original and
+  chooses no parent, so it is never checked for reach.
+- Changing a role, restoring from the archive and handing children on at
+  archive do not ask that rule; each keeps the place a Tendy already had.
 - Two machines can still make a loop by adopting into each other at the same
   moment; each checks only the tree it sees.
 - Changing a Tendy's role keeps its children even when the new role offers

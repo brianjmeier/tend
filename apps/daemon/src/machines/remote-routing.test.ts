@@ -1030,7 +1030,7 @@ test("a spawn routed to another machine under a parent whose role does not offer
   expect(remoteCalls.filter(({ name }) => name === "sessions.spawn").map(({ input }) => input.parent)).toEqual(["session-remote", "sess-no-machine-shows"])
 })
 
-test("an adopt goes to the machine holding the Tendy, once the host has refused a loop, a role the parent does not offer and a Tendy reaching outside its garden", async () => {
+test("an adopt goes to the machine holding the Tendy, once the host has refused a loop and a role the parent does not offer", async () => {
   const user = { caller: { kind: "user" as const } }
   const nested = world({ remoteSessionParent: "session-local" })
   await expect(nested.routed.procedures["sessions.adopt"]!({ id: "session-local", parent: "session-remote" }, user))
@@ -1038,16 +1038,13 @@ test("an adopt goes to the machine holding the Tendy, once the host has refused 
   const { localCalls, remoteCalls, routed } = world()
   await expect(routed.procedures["sessions.adopt"]!({ id: "session-remote", parent: "session-local" }, user))
     .rejects.toThrow('The role "local" does not offer the role "workers". It offers: planner.')
-  const agent = { caller: { kind: "agent" as const, sessionId: "session-remote", stationId: "workers", callsign: "called-session-remote", token: "tok" } }
-  await expect(routed.procedures["sessions.adopt"]!({ id: "session-local", parent: "session-remote" }, agent))
-    .rejects.toThrow('A Tendy places Tendies only inside its own garden; "session-local" is not inside the garden of "session-remote".')
   expect(remoteCalls.filter(({ name }) => name === "sessions.adopt")).toEqual([])
   await routed.procedures["sessions.adopt"]!({ id: "session-remote", parent: "home" }, user)
   expect(remoteCalls.filter(({ name }) => name === "sessions.adopt").map(({ input }) => input)).toEqual([{ id: "session-remote", parent: "home" }])
   expect(localCalls.filter(({ name }) => name === "sessions.adopt")).toEqual([])
 })
 
-test("a board is tended on the machine holding its Tendy, Home's on the home machine, and Home's Tendy must be one some machine shows", async () => {
+test("a board is tended on the machine holding its Tendy, Home's on the home machine, and Home's Tendy is chosen on the home machine", async () => {
   const { localCalls, remoteCalls, routed } = world()
   const user = { caller: { kind: "user" as const } }
   const edit = { kind: "remove", region: "asks" }
@@ -1056,7 +1053,6 @@ test("a board is tended on the machine holding its Tendy, Home's on the home mac
   await routed.procedures["gardens.board.propose"]!({ garden: "session-local", edit }, user)
   expect(remoteCalls.filter(({ name }) => name === "gardens.board.propose").map(({ input }) => input.garden)).toEqual(["session-remote"])
   expect(localCalls.filter(({ name }) => name === "gardens.board.propose").map(({ input }) => (input as { garden: string }).garden)).toEqual(["home", "session-local"])
-  await expect(routed.procedures["gardens.home.set"]!({ tendy: { kind: "tendy", id: "sess-gone" } }, user)).rejects.toThrow('There is no Tendy "sess-gone".')
   await routed.procedures["gardens.home.set"]!({ tendy: { kind: "tendy", id: "session-remote" } }, user)
   expect(localCalls.filter(({ name }) => name === "gardens.home.set").map(({ input }) => input)).toEqual([{ tendy: { kind: "tendy", id: "session-remote" } }])
 })

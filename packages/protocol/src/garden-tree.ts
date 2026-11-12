@@ -13,16 +13,20 @@ export const cloneHomeGarden = (home: WireHomeGarden): WireHomeGarden => ({ boar
 
 export const sameHomeGarden = (left: WireHomeGarden, right: WireHomeGarden): boolean => JSON.stringify(left) === JSON.stringify(right)
 
-export const roleRefusal = (parentRole: string, offered: readonly string[], role: string): string | undefined => {
-  if (offered.includes(role)) return undefined
-  const offers = offered.length === 0 ? "It offers no roles." : `It offers: ${offered.join(", ")}.`
-  return `The role "${parentRole}" does not offer the role "${role}". ${offers}`
+export type Holder = { readonly role: string; readonly offers: readonly string[] }
+
+export type Tree = {
+  readonly parentOf: (id: string) => string | undefined
+  readonly holderOf: (id: string) => Holder | undefined
+  readonly archived: (id: string) => boolean
 }
 
-export type ParentNamer =
+export type Placer =
   | { readonly kind: "person" }
   | { readonly kind: "role"; readonly role: string }
-  | { readonly kind: "tendy"; readonly id: string }
+  | { readonly kind: "fork" }
+
+export type Placement = { readonly tendy: string | null; readonly role: string | null; readonly parent: string }
 
 export const growsFrom = (parentOf: (id: string) => string | undefined, id: string, ancestor: string): boolean => {
   const seen = new Set<string>()
@@ -35,31 +39,37 @@ export const growsFrom = (parentOf: (id: string) => string | undefined, id: stri
   return false
 }
 
-export const adoptionRefusal = (parentOf: (id: string) => string | undefined, id: string, parent: string): string | undefined => {
-  if (parent === id) return "A Tendy is never its own parent."
-  if (growsFrom(parentOf, parent, id)) return `"${parent}" grows inside the garden of "${id}"; a Tendy is never adopted from inside its own garden.`
+const scopeRefusal = (tree: Tree, by: Placer, tendy: string | null, parent: string | undefined): string | undefined => {
+  if (by.kind !== "role") return undefined
+  const stray = [tendy, parent].find((id): id is string => id !== null && id !== undefined && tree.holderOf(id)?.role !== by.role)
+  if (stray === undefined) return undefined
+  const holder = tree.holderOf(stray)
+  const held = holder === undefined ? "no role on this machine holds it" : `it is held by "${holder.role}"`
+  return `The role "${by.role}" places a Tendy only under a Tendy it holds; "${stray}" is not one: ${held}.`
+}
+
+const loopRefusal = (tree: Tree, tendy: string | null, parent: string): string | undefined => {
+  if (tendy === null) return undefined
+  if (parent === tendy) return "A Tendy is never its own parent."
+  if (growsFrom(tree.parentOf, parent, tendy)) return `"${parent}" grows inside the garden of "${tendy}"; a Tendy is never adopted from inside its own garden.`
   return undefined
 }
 
-export const parentScopeRefusal = (
-  namer: ParentNamer,
-  lookups: { readonly holderOf: (id: string) => string | undefined; readonly parentOf: (id: string) => string | undefined },
-  placed: { readonly tendy: string | null; readonly parent: string },
-): string | undefined => {
-  if (namer.kind === "person") return undefined
-  const parent = placed.parent === HOME_GARDEN_ID ? [] : [placed.parent]
-  if (namer.kind === "role") {
-    const stray = [...(placed.tendy === null ? [] : [placed.tendy]), ...parent].find((id) => lookups.holderOf(id) !== namer.role)
-    if (stray === undefined) return undefined
-    const holder = lookups.holderOf(stray)
-    const held = holder === undefined ? "no role on this machine holds it" : `it is held by "${holder}"`
-    return `The role "${namer.role}" places a Tendy only under a Tendy it holds; "${stray}" is not one: ${held}.`
+const offeredRefusal = (tree: Tree, role: string | null, parent: string): string | undefined => {
+  const holder = tree.holderOf(parent)
+  if (holder === undefined || role === null || holder.offers.includes(role)) return undefined
+  const offers = holder.offers.length === 0 ? "It offers no roles." : `It offers: ${holder.offers.join(", ")}.`
+  return `The role "${holder.role}" does not offer the role "${role}". ${offers}`
+}
+
+export const placementRefusal = (tree: Tree, by: Placer, placement: Placement): string | undefined => {
+  const parent = placement.parent === HOME_GARDEN_ID ? undefined : placement.parent
+  if (parent !== undefined && tree.archived(parent)) {
+    return `The Tendy "${parent}" is archived. Restore it first, or ${placement.tendy === null ? "start" : "move"} this one under another Tendy.`
   }
-  const tendyOutside = placed.tendy !== null && (placed.tendy === namer.id || !growsFrom(lookups.parentOf, placed.tendy, namer.id))
-  const parentOutside = parent.some((id) => !growsFrom(lookups.parentOf, id, namer.id))
-  if (!tendyOutside && !parentOutside) return undefined
-  const stray = tendyOutside ? placed.tendy : placed.parent
-  return `A Tendy places Tendies only inside its own garden; "${stray}" is not inside the garden of "${namer.id}".`
+  const scope = scopeRefusal(tree, by, placement.tendy, parent)
+  if (scope !== undefined || parent === undefined) return scope
+  return loopRefusal(tree, placement.tendy, parent) ?? offeredRefusal(tree, placement.role, parent)
 }
 
 export type Grown<Node> = { readonly node: Node; readonly parent: string | null }

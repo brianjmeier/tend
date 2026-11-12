@@ -4,6 +4,7 @@ import { join } from "node:path"
 
 import { gardenSnapshotOf, tendiesOf } from "../../../../packages/gardens/src/snapshot-boards"
 import { STARTER_BOARDS } from "../../../../packages/protocol/src/garden-starter-boards"
+import { testClock } from "../../../../packages/protocol/src/test-clock"
 import type { TendBoardSnapshot } from "../../../../packages/protocol/src/client"
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
 import { projectSnapshot } from "../state/state-document"
@@ -257,6 +258,67 @@ describe("a Tendy's garden", () => {
   })
 })
 
+const EAGER_STATION = `
+import { defineStation, local, type Terminal } from "tend"
+
+let spawned = 0
+const terminal: Terminal = {
+  id: "garden-fixture",
+  spawn: () => ({ result: Promise.resolve("terminal-" + (spawned += 1)), retire: async () => {} }),
+  alive: async () => true,
+  kill: async () => {},
+  attach: () => ({ argv: ["fixture"] }),
+}
+
+export default defineStation({
+  id: "eager",
+  title: "eager",
+  starterBoard: "garden",
+  childRoles: ["nursery"],
+  machine: local({ terminal }),
+  loop: {
+    every: "60m",
+    run: async (tend) => {
+      const first = await tend.sessions.spawn({ displayName: "First", launch: { executable: "fixture" } })
+      const child = await tend.sessions.spawn({ displayName: "Child", launch: { executable: "fixture" }, parent: first.id })
+        .then(() => "started", (error: Error) => error.message)
+      await tend.sessions.spawn({ displayName: child, launch: { executable: "fixture" } })
+    },
+  },
+})
+`
+
+const whenDocument = (writer: StateWriter, holds: (document: ReturnType<StateWriter["current"]>) => boolean): Promise<void> =>
+  new Promise((resolve) => {
+    if (holds(writer.current())) return resolve()
+    const stop = writer.subscribe((document) => {
+      if (!holds(document)) return
+      stop()
+      resolve()
+    })
+  })
+
+describe("a role's board and offers at the moment its station first starts", () => {
+  test("a Tendy its station starts on its first loop pass gets the role's starter board, and its parent rule uses the roles the role offers", async () => {
+    const root = await temporary.create("tend-gardens-eager-")
+    const runtime = createDaemonRuntime()
+    runtimes.push(runtime)
+    const stationsRoot = join(root, "stations")
+    await mkdir(join(stationsRoot, "eager"), { recursive: true })
+    await writeFile(join(stationsRoot, "eager", "tend.station.ts"), EAGER_STATION)
+    const clock = testClock({ startsAt: 0 })
+    const world = await bootTestHosting({ runtime, stationsRoot, stateDirectory: join(root, "state"), hosting: { timers: clock.timers } })
+    await world.host.tick()
+    await clock.advance(0)
+    const sessions = () => world.writer.current().stations.flatMap((station) => station.sessions)
+    await whenDocument(world.writer, (document) => document.stations.flatMap((station) => station.sessions).length === 2)
+    expect(sessions().map(({ displayName, board }) => [displayName, board.template.id])).toEqual([
+      ["First", "garden"],
+      ['The role "eager" does not offer the role "eager". It offers: nursery.', "garden"],
+    ])
+  })
+})
+
 describe("role code places Tendies only under Tendies its station holds", () => {
   test("a station starts a Tendy under the Tendy that asks, and under any Tendy it holds", async () => {
     const world = await openWorld()
@@ -275,6 +337,15 @@ describe("role code places Tendies only under Tendies its station holds", () => 
     expect(await refusalOf(world.rpc("actions.nursery.sprout-under", { displayName: "Stray", parent: "sess-on-another-machine", invocationId: "stray-2" })))
       .toContain('"sess-on-another-machine" is not one: no role on this machine holds it.')
     expect(sessionCount(world)).toBe(1)
+  })
+
+  test("a station starting a Tendy under an archived Tendy is told it is archived before that it does not hold it", async () => {
+    const world = await openWorld()
+    const lead = await spawn(world, {})
+    await world.expectOk("sessions.archive", { id: lead })
+    expect(await refusalOf(world.rpc("actions.nursery.sprout-under", { displayName: "Stray", parent: lead, invocationId: "stray-archived" })))
+      .toContain(`The Tendy "${lead}" is archived. Restore it first, or start this one under another Tendy.`)
+    expect(sessionCount(world)).toBe(0)
   })
 
   test("a station adopts a Tendy it holds under another it holds or into Home, and nothing it does not hold", async () => {

@@ -100,7 +100,7 @@ export const declaredActionsWorld = async (programs: readonly AgentProgram[]) =>
     declaresSessionLifecycle: () => false,
     runSessionRemoval: async () => {},
     runSessionRestore: async () => {},
-    mailRelations: () => [], gardenSources: () => ({}), gardenRoleOf: () => undefined,
+    mailRelations: () => [], gardenSources: () => ({}),
   }
   created.wireHosting(hosting)
   const procedures = buildProcedures({

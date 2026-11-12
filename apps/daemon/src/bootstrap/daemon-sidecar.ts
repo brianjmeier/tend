@@ -537,7 +537,6 @@ const boot = bootDaemonWithRollback({
       startFailed: (notice) => sessions.startFailed(notice),
       gated: (door) => sessions.gate.covers(door),
       judgeCall: (sessionId, door, call) => sessions.judgeMappedCall(sessionId, door, call),
-      gardenRoleOf: (stationId) => sessions.gardenRoleOf(stationId),
       writer,
       timers: timersOf("conversations"),
       mainThread,

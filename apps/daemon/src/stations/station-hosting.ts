@@ -1,5 +1,5 @@
 import type { SourceCatalogue } from "../../../../packages/protocol/src/garden-template"
-import { UNDECLARED_ROLE, type GardenRole } from "../gardens/gardens"
+import type { StarterBoardName } from "../../../../packages/protocol/src/garden-starter-boards"
 import { TEND_DOOR } from "../../../../packages/tend/src/permissions"
 import { askCountsOf } from "../../../../packages/protocol/src/session-ask"
 import { sameJson } from "../../../../packages/protocol/src/board-snapshot"
@@ -592,7 +592,6 @@ export type StationHost = {
   succeedsOf(stationId: string): readonly string[]
   handoffStrategies(): readonly HandoffStrategy[]
   gardenSources(): SourceCatalogue
-  gardenRoleOf(stationId: string): GardenRole | undefined
   catalogGeneration(stationId: string): object | undefined
   catalogReadScope(stationId: string, generation: object): DaemonScope | undefined
   runArrival(
@@ -1204,13 +1203,6 @@ export const startStationHosting = (options: {
       return Object.entries(config.sources ?? {}).map(([name, source]) => [`${config.id}.${name}`, { shape: source.shape, params: [...source.params] }])
     }))
 
-  const gardenRoleOf = (stationId: string): GardenRole | undefined => {
-    const config = activationOf(stationId)?.config
-    if (config !== undefined) return { starterBoard: config.starterBoard, childRoles: [...config.childRoles] }
-    const saved = writer.current().stations.find((station) => station.id === stationId)
-    return saved === undefined ? undefined : { starterBoard: UNDECLARED_ROLE.starterBoard, childRoles: [...saved.childRoles ?? []] }
-  }
-
   const catalogGeneration = (stationId: string): object | undefined => runsOn(stationId)
   const catalogReadScope = (stationId: string, generation: object): DaemonScope | undefined => {
     const activation = runsOn(stationId)
@@ -1747,6 +1739,7 @@ export const startStationHosting = (options: {
     actions?: StationActionFacts[]
     actionsFingerprint?: string
     childRoles?: string[]
+    starterBoard?: StarterBoardName
     agent?: string
     agentLabel?: string
     agentIcon?: string
@@ -2070,6 +2063,7 @@ export const startStationHosting = (options: {
             actions: stationActionFacts(running),
             actionsFingerprint: actionSchemasFingerprint(running),
             childRoles: [...running.childRoles],
+            starterBoard: running.starterBoard,
             ...publishedAgentOf(state, running),
             conditions,
             real: true,
@@ -2104,6 +2098,7 @@ export const startStationHosting = (options: {
           actions: stationActionFacts(willRun),
           actionsFingerprint: actionSchemasFingerprint(willRun),
           childRoles: [...willRun.childRoles],
+          starterBoard: willRun.starterBoard,
           ...publishedAgentOf(state, willRun),
           conditions,
           real: true,
@@ -2256,6 +2251,7 @@ export const startStationHosting = (options: {
             const actions = entry.real ? entry.actions : record?.actions
             const actionsFingerprint = entry.real ? entry.actionsFingerprint : record?.actionsFingerprint
             const childRoles = entry.real ? entry.childRoles : record?.childRoles
+            const starterBoard = entry.real ? entry.starterBoard : record?.starterBoard
             const launchPreview = entry.real ? entry.launchPreview : record?.launchPreview
             return {
               id: entry.id,
@@ -2264,6 +2260,7 @@ export const startStationHosting = (options: {
               ...(actions === undefined ? {} : { actions }),
               ...(actionsFingerprint === undefined ? {} : { actionsFingerprint }),
               ...(childRoles === undefined ? {} : { childRoles }),
+              ...(starterBoard === undefined ? {} : { starterBoard }),
               ...declaredAgentFieldsOf(entry.real ? entry : record),
               ...(launchPreview === undefined ? {} : { launchPreview }),
               updatedRevision: record?.updatedRevision ?? 0,
@@ -4575,7 +4572,6 @@ export const startStationHosting = (options: {
     resolvesAs,
     handoffStrategies,
     gardenSources,
-    gardenRoleOf,
     sessionCapabilityGeneration,
     runSessionCapabilities,
     runSessionMailPolicy,

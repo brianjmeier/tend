@@ -293,7 +293,7 @@ export const world = async (fileOptions: {
   const turns: string[] = []
   const prompted: { sessionId: string; words: string }[] = []
   const { launchPath } = fileOptions
-  const host = createConversationHost({ gardenRoleOf: () => ({ starterBoard: "blank", childRoles: [] }), memory: fileOptions.memory ?? plentyOfMemory, randomId: fileOptions.randomId ?? TEST_IDS,
+  const host = createConversationHost({ memory: fileOptions.memory ?? plentyOfMemory, randomId: fileOptions.randomId ?? TEST_IDS,
     launchEnvironment: launchEnvironmentOf(launchPath === undefined ? TEST_ENVIRONMENT : { ...TEST_ENVIRONMENT, PATH: launchPath }),
     scope: owner,
     turnBegan: (id) => { turns.push(id) },
@@ -338,7 +338,7 @@ export const rebootedWorld = async (
     machineId: "local",
     directory: join(directory, "files"),
   })
-  const host = createConversationHost({ gardenRoleOf: () => ({ starterBoard: "blank", childRoles: [] }), memory: options.memory ?? plentyOfMemory, randomId: TEST_IDS, launchEnvironment: launchEnvironmentOf(TEST_ENVIRONMENT),
+  const host = createConversationHost({ memory: options.memory ?? plentyOfMemory, randomId: TEST_IDS, launchEnvironment: launchEnvironmentOf(TEST_ENVIRONMENT),
     scope: runtime.scope("services"),
     turnBegan: () => {}, personPrompted: () => {}, toolsListed: async () => {}, reprovisionLaunch: async () => {}, startFailed: async () => {}, gated: () => false, judgeCall: async () => ({ verdict: "allowed", reason: "ungated", text: "", stopsTurn: false }),
     writer,

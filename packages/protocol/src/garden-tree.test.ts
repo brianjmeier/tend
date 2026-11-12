@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { adoptionRefusal, decodeHomeGarden, HOME_GARDEN_ID, parentInTree, parentScopeRefusal, roleRefusal } from "./garden-tree"
+import { decodeHomeGarden, HOME_GARDEN_ID, parentInTree, placementRefusal, type Tree } from "./garden-tree"
 import { decodeGardenBoard } from "./garden-board"
 
 const refuse = (detail: string): never => {
@@ -37,43 +37,54 @@ describe("the tree a merged view checks an adoption against", () => {
 describe("who may place a Tendy where", () => {
   const parents: Record<string, string> = { child: "lead", grandchild: "child", reviewer: "lead" }
   const holders: Record<string, string> = { lead: "workers", child: "workers", grandchild: "workers", reviewer: "reviewers" }
-  const lookups = { holderOf: (id: string) => holders[id], parentOf: (id: string) => parents[id] }
+  const offers: Record<string, string[]> = { workers: ["workers", "reviewers"], reviewers: [] }
+  const tree = (archived: readonly string[] = []): Tree => ({
+    parentOf: (id) => parents[id],
+    holderOf: (id) => (holders[id] === undefined ? undefined : { role: holders[id]!, offers: offers[holders[id]!]! }),
+    archived: (id) => archived.includes(id),
+  })
+  const person = { kind: "person" } as const
+  const start = (role: string, parent: string) => ({ tendy: null, role, parent })
+  const move = (tendy: string, parent: string) => ({ tendy, role: holders[tendy] ?? null, parent })
 
-  test("the person places any Tendy under any parent", () => {
-    expect(parentScopeRefusal({ kind: "person" }, lookups, { tendy: "lead", parent: "elsewhere" })).toBeUndefined()
+  test("the person places any Tendy under any parent its role offers", () => {
+    expect(placementRefusal(tree(), person, move("child", "elsewhere"))).toBeUndefined()
+    expect(placementRefusal(tree(), person, start("reviewers", "lead"))).toBeUndefined()
   })
 
   test("a role places only Tendies it holds, under Tendies it holds or in Home, naming who holds the one it does not", () => {
     const workers = { kind: "role", role: "workers" } as const
-    expect(parentScopeRefusal(workers, lookups, { tendy: null, parent: "lead" })).toBeUndefined()
-    expect(parentScopeRefusal(workers, lookups, { tendy: "child", parent: HOME_GARDEN_ID })).toBeUndefined()
-    expect(parentScopeRefusal(workers, lookups, { tendy: null, parent: "reviewer" }))
+    expect(placementRefusal(tree(), workers, start("workers", "lead"))).toBeUndefined()
+    expect(placementRefusal(tree(), workers, move("child", HOME_GARDEN_ID))).toBeUndefined()
+    expect(placementRefusal(tree(), workers, start("workers", "reviewer")))
       .toBe('The role "workers" places a Tendy only under a Tendy it holds; "reviewer" is not one: it is held by "reviewers".')
-    expect(parentScopeRefusal(workers, lookups, { tendy: "reviewer", parent: "lead" }))
+    expect(placementRefusal(tree(), workers, move("reviewer", HOME_GARDEN_ID)))
       .toBe('The role "workers" places a Tendy only under a Tendy it holds; "reviewer" is not one: it is held by "reviewers".')
-    expect(parentScopeRefusal(workers, lookups, { tendy: null, parent: "far-away" }))
+    expect(placementRefusal(tree(), workers, start("workers", "far-away")))
       .toBe('The role "workers" places a Tendy only under a Tendy it holds; "far-away" is not one: no role on this machine holds it.')
   })
 
-  test("a Tendy places under itself or inside its own garden, and moves only Tendies inside it", () => {
-    const lead = { kind: "tendy", id: "lead" } as const
-    expect(parentScopeRefusal(lead, lookups, { tendy: null, parent: "lead" })).toBeUndefined()
-    expect(parentScopeRefusal(lead, lookups, { tendy: "grandchild", parent: "reviewer" })).toBeUndefined()
-    expect(parentScopeRefusal({ kind: "tendy", id: "child" }, lookups, { tendy: null, parent: "lead" }))
-      .toBe('A Tendy places Tendies only inside its own garden; "lead" is not inside the garden of "child".')
-    expect(parentScopeRefusal({ kind: "tendy", id: "child" }, lookups, { tendy: "reviewer", parent: "child" }))
-      .toBe('A Tendy places Tendies only inside its own garden; "reviewer" is not inside the garden of "child".')
-    expect(parentScopeRefusal(lead, lookups, { tendy: "lead", parent: "child" }))
-      .toBe('A Tendy places Tendies only inside its own garden; "lead" is not inside the garden of "lead".')
+  test("a fork grows beside its original: whoever asks, it is checked for an archived parent and the role offered, never for reach", () => {
+    const fork = { kind: "fork" } as const
+    expect(placementRefusal(tree(), fork, start("workers", "reviewer"))).toBe('The role "reviewers" does not offer the role "workers". It offers no roles.')
+    expect(placementRefusal(tree(["gone"]), fork, start("workers", "gone"))).toBe('The Tendy "gone" is archived. Restore it first, or start this one under another Tendy.')
+    expect(placementRefusal(tree(), fork, start("workers", "lead"))).toBeUndefined()
   })
 
   test("adopting never makes a loop, and a role refuses a child role it does not offer", () => {
-    const parentOf = (id: string) => parents[id]
-    expect(adoptionRefusal(parentOf, "lead", "lead")).toBe("A Tendy is never its own parent.")
-    expect(adoptionRefusal(parentOf, "lead", "grandchild")).toBe('"grandchild" grows inside the garden of "lead"; a Tendy is never adopted from inside its own garden.')
-    expect(adoptionRefusal(parentOf, "child", "reviewer")).toBeUndefined()
-    expect(roleRefusal("workers", ["workers", "reviewers"], "reviewers")).toBeUndefined()
-    expect(roleRefusal("workers", ["workers"], "planners")).toBe('The role "workers" does not offer the role "planners". It offers: workers.')
-    expect(roleRefusal("reviewers", [], "planners")).toBe('The role "reviewers" does not offer the role "planners". It offers no roles.')
+    expect(placementRefusal(tree(), person, move("lead", "lead"))).toBe("A Tendy is never its own parent.")
+    expect(placementRefusal(tree(), person, move("lead", "grandchild"))).toBe('"grandchild" grows inside the garden of "lead"; a Tendy is never adopted from inside its own garden.')
+    expect(placementRefusal(tree(), person, move("child", "reviewer"))).toBe('The role "reviewers" does not offer the role "workers". It offers no roles.')
+    expect(placementRefusal(tree(), person, start("reviewers", "lead"))).toBeUndefined()
+    expect(placementRefusal(tree(), person, start("planners", "lead"))).toBe('The role "workers" does not offer the role "planners". It offers: workers, reviewers.')
+    expect(placementRefusal(tree(), person, { tendy: "unseen", role: null, parent: "reviewer" })).toBeUndefined()
+  })
+
+  test("refusals come in one order: an archived parent, the placer's reach, a loop, then the role offered", () => {
+    const workers = { kind: "role", role: "workers" } as const
+    expect(placementRefusal(tree(["gone"]), workers, move("child", "gone"))).toBe('The Tendy "gone" is archived. Restore it first, or move this one under another Tendy.')
+    expect(placementRefusal(tree(), workers, move("lead", "reviewer")))
+      .toBe('The role "workers" places a Tendy only under a Tendy it holds; "reviewer" is not one: it is held by "reviewers".')
+    expect(placementRefusal(tree(), person, move("lead", "reviewer"))).toBe('"reviewer" grows inside the garden of "lead"; a Tendy is never adopted from inside its own garden.')
   })
 })

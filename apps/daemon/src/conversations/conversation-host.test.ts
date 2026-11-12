@@ -1175,7 +1175,7 @@ describe("conversation scope ownership", () => {
       declaresSessionLifecycle: () => false,
       runSessionRemoval: async () => {},
       runSessionRestore: async () => {},
-      mailRelations: () => [], gardenSources: () => ({}), gardenRoleOf: () => undefined,
+      mailRelations: () => [], gardenSources: () => ({}),
     })
     await writer.write(document => ({ ...document, stations: [...document.stations, {
       ...document.stations[0]!, id: "destination", title: "Destination", sessions: [],
@@ -1221,7 +1221,7 @@ describe("conversation scope ownership", () => {
       declaresSessionLifecycle: () => false,
       runSessionRemoval: async () => {},
       runSessionRestore: async () => {},
-      mailRelations: () => [], gardenSources: () => ({}), gardenRoleOf: () => undefined,
+      mailRelations: () => [], gardenSources: () => ({}),
     })
     await writer.write(document => ({ ...document, stations: [...document.stations, {
       ...document.stations[0]!, id: "destination", title: "Destination", sessions: [],
@@ -2169,7 +2169,7 @@ describe("configured agent launch storage", () => {
       declaresSessionLifecycle: () => false,
       runSessionRemoval: async () => {},
       runSessionRestore: async () => {},
-      mailRelations: () => [], gardenSources: () => ({}), gardenRoleOf: () => undefined,
+      mailRelations: () => [], gardenSources: () => ({}),
     })
     const rules = { onWarning: "stay" as const, compactFromPercent: 20, returnOnReset: true, probes: [] }
     await writer.write(document => ({
@@ -4798,7 +4798,7 @@ describe("a conversation moves as it is (Brian 2026-09-23)", () => {
       declaresSessionLifecycle: () => false,
       runSessionRemoval: async () => {},
       runSessionRestore: async () => {},
-      mailRelations: () => [], gardenSources: () => ({}), gardenRoleOf: () => undefined,
+      mailRelations: () => [], gardenSources: () => ({}),
     })
     await writer.write(document => ({ ...document, stations: [...document.stations, {
       ...document.stations[0]!, id: "destination", title: "Destination", sessions: [],
@@ -5440,7 +5440,7 @@ describe("mail held behind a turn is never lost", () => {
       declaresSessionLifecycle: () => false,
       runSessionRemoval: async () => {},
       runSessionRestore: async () => {},
-      mailRelations: () => [], gardenSources: () => ({}), gardenRoleOf: () => undefined,
+      mailRelations: () => [], gardenSources: () => ({}),
     })
     const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Supervisor", program })
     await host.prompt(id, { delivery: "queue", recall: null, message: "sleep" }, PERSON)

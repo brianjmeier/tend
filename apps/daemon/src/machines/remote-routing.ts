@@ -1,4 +1,4 @@
-import { adoptionRefusal, HOME_GARDEN_ID, parentInTree, parentScopeRefusal, roleRefusal } from "../../../../packages/protocol/src/garden-tree"
+import { HOME_GARDEN_ID, parentInTree, placementRefusal, type Placement, type Tree } from "../../../../packages/protocol/src/garden-tree"
 import { decodeReportListing } from "../../../../packages/protocol/src/reports-wire"
 import { decodeDeleteArchivedReceipt, unreachableReceipt, type DeleteArchivedReceipt } from "../../../../packages/protocol/src/archive-delete-wire"
 import { decodeLogGroupListing } from "../../../../packages/protocol/src/log-groups-wire"
@@ -8,7 +8,7 @@ import { decodeOpenAsksListing, OPEN_ASKS_PROCEDURE } from "../../../../packages
 
 
 import { forwardedPresence } from "../sessions/board-presence"
-import { callerOf } from "../transport/caller"
+import { callerOf, isPerson } from "../transport/caller"
 import type { DaemonChannelClient } from "../transport/daemon-channel-client"
 import {
   ProcedureInfrastructureFailure,
@@ -589,19 +589,28 @@ export const createRemoteProcedureRouter = (options: {
     const local = options.local[name]
     if (local !== undefined) procedures[name] = forwardStation(name, local)
   }
-  const roleOfViewed = (id: unknown): string | undefined =>
-    options.view.current().stations.find((station) => station.sessions.some((session) => session.id === id))?.id
-  const requireRoleOffered = (parent: unknown, role: unknown): void => {
-    if (typeof parent !== "string" || typeof role !== "string") return
-    const holder = options.view.current().stations.find((station) => station.sessions.some((session) => session.id === parent))
-    if (holder === undefined) return
-    const refusal = roleRefusal(holder.id, holder.childRoles, role)
+  const viewedTree = (): Tree => {
+    const stations = options.view.current().stations
+    return {
+      parentOf: parentInTree(stations.flatMap((station) => station.sessions)),
+      holderOf: (id) => {
+        const station = stations.find((candidate) => candidate.sessions.some((session) => session.id === id))
+        return station === undefined ? undefined : { role: station.id, offers: station.childRoles }
+      },
+      archived: () => false,
+    }
+  }
+  const requirePlacedInView = (execution: ProcedureExecutionContext | undefined, tree: Tree, placement: Placement): void => {
+    if (!isPerson(callerOf(execution))) return
+    const refusal = placementRefusal(tree, { kind: "person" }, placement)
     if (refusal !== undefined) speakably(refusal)
   }
   const forwardedSpawn = procedures["sessions.spawn"]
   if (forwardedSpawn !== undefined) {
     procedures["sessions.spawn"] = async (input, execution) => {
-      if (isRecord(input)) requireRoleOffered(input.parent, input.stationId)
+      if (isRecord(input) && typeof input.parent === "string" && typeof input.stationId === "string") {
+        requirePlacedInView(execution, viewedTree(), { tendy: null, role: input.stationId, parent: input.parent })
+      }
       const link = isRecord(input) && isRecord(input.link) ? input.link : undefined
       const stationId = stationIdOf(input)
       if (link !== undefined && typeof link.session === "string" && stationId !== undefined) {
@@ -634,13 +643,8 @@ export const createRemoteProcedureRouter = (options: {
   if (forwardedAdopt !== undefined) {
     procedures["sessions.adopt"] = async (input, execution) => {
       if (isRecord(input) && typeof input.id === "string" && typeof input.parent === "string") {
-        const parentOf = parentInTree(options.view.current().stations.flatMap((station) => station.sessions))
-        const caller = execution?.caller
-        const scope = caller?.kind === "agent" ? parentScopeRefusal({ kind: "tendy", id: caller.sessionId }, { holderOf: roleOfViewed, parentOf }, { tendy: input.id, parent: input.parent }) : undefined
-        if (scope !== undefined) speakably(scope)
-        const refusal = adoptionRefusal(parentOf, input.id, input.parent)
-        if (refusal !== undefined) speakably(refusal)
-        requireRoleOffered(input.parent, roleOfViewed(input.id))
+        const tree = viewedTree()
+        requirePlacedInView(execution, tree, { tendy: input.id, role: tree.holderOf(input.id)?.role ?? null, parent: input.parent })
       }
       return forwardedAdopt(input, execution)
     }
@@ -657,14 +661,6 @@ export const createRemoteProcedureRouter = (options: {
       if (execution?.caller?.kind === "agent") return local(input, execution)
       const target = await gardenTarget(input)
       return target === undefined ? local(input, execution) : callRemote(target, name, input, execution)
-    }
-  }
-  const localHomeSet = options.local["gardens.home.set"]
-  if (localHomeSet !== undefined) {
-    procedures["gardens.home.set"] = async (input, execution) => {
-      const tendy = isRecord(input) && isRecord(input.tendy) ? input.tendy : undefined
-      if (tendy?.kind === "tendy" && roleOfViewed(tendy.id) === undefined) speakably(`There is no Tendy "${String(tendy.id)}".`)
-      return localHomeSet(input, execution)
     }
   }
 

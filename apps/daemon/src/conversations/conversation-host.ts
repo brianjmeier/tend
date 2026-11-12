@@ -1,4 +1,4 @@
-import { boardOfRole, type GardenRole, requireStartable, type TendyParent } from "../gardens/gardens"
+import { requirePlaced, starterBoardOf, type TendyParent } from "../gardens/gardens"
 
 import { choiceRefusal, type StationModelGate } from "./model-limits"
 import { answerGatedAsk, type ProgramJudgment } from "../permissions/gated-asks"
@@ -1383,8 +1383,6 @@ export const createConversationHost = (options: {
    *  what its program has been seen to use, and launches in its session's
    *  own memory share. */
   memory: Pick<StartMemory, "wait"> & Pick<SessionMemory, "launch">
-  /** What a station's role makes a new Tendy's garden. */
-  gardenRoleOf: (stationId: string) => GardenRole
 }): ConversationHost => {
   const { writer, socketPath, conversationsDirectory, launchEnvironment, startFailed } = options
   const launchOf = (program: AgentProgram, input: AgentLaunchInput) => program.command({ ...input, gated: options.gated(program.id), mcpServers: options.writer.current().agents?.mcpServers })
@@ -2575,7 +2573,7 @@ export const createConversationHost = (options: {
         if (!document.stations.some((candidate) => candidate.id === stationId)) {
           speakably(`The station "${stationId}" is not on the board.`)
         }
-        requireStartable(document, input.parent, stationId, options.gardenRoleOf)
+        if (input.parent !== undefined) requirePlaced(document, input.parent.by, { tendy: null, role: stationId, parent: input.parent.id })
         const linked =
           input.link === undefined
             ? document
@@ -2604,7 +2602,7 @@ export const createConversationHost = (options: {
                       launch: recordedLaunch,
                       card: { station: null, agent: null },
                       asks: [],
-                      board: boardOfRole(options.gardenRoleOf(stationId)),
+                      board: starterBoardOf(document, stationId),
                       ...(input.lifecycleOwner === undefined
                         ? {}
                         : { lifecycleOwner: input.lifecycleOwner }),
@@ -4405,7 +4403,7 @@ export const createConversationHost = (options: {
       const created = await spawnInto(found.stationId, {
         by: "person",
         displayName: `${found.session.displayName} (fork)`,
-        ...(found.session.parentId === undefined ? {} : { parent: { id: found.session.parentId, namedBy: { kind: "person" } } }),
+        ...(found.session.parentId === undefined ? {} : { parent: { id: found.session.parentId, by: { kind: "fork" } } }),
         program,
         keepAlive: false,
         ...(run.seat === undefined ? {} : { seat: run.seat }),
