@@ -33,7 +33,7 @@ import {
   MAIL_DEFAULT_TIMEOUT_MS,
   MAIL_MAX_TIMEOUT_MS,
 } from "../sessions/session-mail"
-import { INSTALLATION_PROCEDURE_TARGETS, INSTALLATION_READS_WHILE_UPDATING, createInstallationArchiveCache, installationSessionOwner, mergeInstallationHostListings, mergeInstallationDeleteArchivedAnswers, type InstallationArchiveOwner, type InstallationView } from "../../../../packages/protocol/src/installation-view"
+import { INSTALLATION_DESKTOP_ONLY, INSTALLATION_PROCEDURE_TARGETS, INSTALLATION_READS_WHILE_UPDATING, createInstallationArchiveCache, installationSessionOwner, mergeInstallationHostListings, mergeInstallationDeleteArchivedAnswers, type InstallationArchiveOwner, type InstallationView } from "../../../../packages/protocol/src/installation-view"
 import type { ActionTool, AdmitRemoteAgentAction } from "../stations/station-hosting"
 import type { AdmitInstallationRead, AdmitRemoteAgentMail } from "../transport/procedures"
 import { isForwardedAgentProcedure } from "../transport/daemon-forwarded-agent"
@@ -468,6 +468,8 @@ export const createRemoteProcedureRouter = (options: {
 
   const forwardStation = (name: string, local: Procedure): Procedure =>
     async (input, execution) => {
+      const desktopOnly = INSTALLATION_DESKTOP_ONLY.get(name)
+      if (desktopOnly !== undefined && execution?.caller?.kind === "device") speakably(desktopOnly)
       const target =
         execution?.caller?.kind === "agent" ? undefined : remoteStation(input)
       const deadlineMs = forwardDeadlineOf(name, input)

@@ -24,3 +24,4 @@ Size: install.
 ## Comments
 
 - Landed in the commit that adds this ticket.
+- Follow-up: the Mac daemon forwarded a phone's `permissions.switch` to the machine holding the checker without its device identity, where it read as the person. `INSTALLATION_DESKTOP_ONLY` now refuses a phone in `forwardStation` before anything is forwarded (`remote-routing.test.ts`).

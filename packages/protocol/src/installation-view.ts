@@ -16,6 +16,12 @@ export const INSTALLATION_PROCEDURE_TARGETS = {
   presence: ["boards.present", "boards.absent"],
 } as const
 
+/** Station targets only the person at a desktop may call: a phone's call is
+ *  refused before it is forwarded, since the machine it reaches cannot tell. */
+export const INSTALLATION_DESKTOP_ONLY: ReadonlyMap<string, string> = new Map([
+  ["permissions.switch", "The switch for a machine's checks is the desktop's alone."],
+])
+
 export const INSTALLATION_READS_WHILE_UPDATING: ReadonlySet<string> = new Set([
   "sessions.messages", "sessions.await", "sessions.transcript", "sessions.peers", "sessions.mailAmong", "sessions.agentInfo", "sessions.programs", "sessions.archived", "sessions.openAsks",
   "board.read", "board.comments.list", "boards.archived", "boards.present", "boards.absent",

@@ -1563,7 +1563,7 @@ export const buildProcedures = (options: {
       await options.restartStation(expectString(body.stationId, "stationId"))
     },
     "permissions.switch": async (input, execution) => {
-      requireDesktop(execution, "The switch for this machine's checks")
+      requireDesktop(execution, "The switch for a machine's checks")
       const body = expectOnly(input, "permissions.switch", ["stationId", "checks"])
       const checks = body.checks
       if (checks !== "on" && checks !== "off") speakably("permissions.switch takes checks: \"on\" or \"off\".")

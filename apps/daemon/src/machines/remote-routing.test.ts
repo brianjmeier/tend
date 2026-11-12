@@ -212,6 +212,7 @@ const world = (options?: {
   const local = Object.fromEntries(
     [
       "draw",
+      "permissions.switch",
       "sessions.spawn",
       "sessions.revive",
       "sessions.move",
@@ -1131,6 +1132,16 @@ test("a forwarded hand carries the name the reading daemon settled on", async ()
     { session: "session-remote", board: "plan", viewer: { kind: "desktop", id: "stage", name: machineHostname() } },
     { session: "session-remote", board: "plan", viewer: { kind: "phone", id: "page", name: "Brian's phone" } },
   ])
+})
+
+test("a machine's checks switch follows its checker from the app, and a phone is refused before anything is forwarded", async () => {
+  const { localCalls, remoteCalls, routed } = world()
+  const off = { stationId: "workers", checks: "off" }
+  await expect(routed.procedures["permissions.switch"]!(off, { caller: { kind: "device" as const, deviceId: "dev-1", name: "Brian's phone" } })).rejects.toThrow("The switch for a machine's checks is the desktop's alone.")
+  expect(remoteCalls.filter(({ name }) => name === "permissions.switch")).toEqual([])
+  expect(localCalls.filter(({ name }) => name === "permissions.switch")).toEqual([])
+  await routed.procedures["permissions.switch"]!(off, { caller: { kind: "user" as const } })
+  expect(remoteCalls.filter(({ name }) => name === "permissions.switch").map(({ input }) => input)).toEqual([expect.objectContaining(off)])
 })
 
 test("stations.configureDefaults follows the station to the machine holding it", async () => {
