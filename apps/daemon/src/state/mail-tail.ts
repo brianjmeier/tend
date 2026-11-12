@@ -1,6 +1,7 @@
 import type { SessionMessage } from "../../../../packages/tend/src/index"
 import { preRenameDigest } from "./pre-rename-spelling"
 import type { ForgottenSend, MailboxRecord, SessionRecord, StateDocument } from "./state-document"
+import { withEachTendy } from "./tendies"
 
 export type MailTail = { readonly messages: number; readonly bytes: number }
 
@@ -68,13 +69,10 @@ export const withSettledMailKept = (document: StateDocument): StateDocument | un
     if (next !== session) changed = true
     return next
   }
-  const stations = document.stations.map((station) => {
-    const sessions = station.sessions.map(kept)
-    return sessions.every((session, index) => session === station.sessions[index]) ? station : { ...station, sessions }
-  })
+  const onBoard = withEachTendy(document, kept)
   const archived = document.archived.map((entry) => {
     const session = kept(entry.session)
     return session === entry.session ? entry : { ...entry, session }
   })
-  return changed ? { ...document, stations, archived } : undefined
+  return changed ? { ...onBoard, archived } : undefined
 }

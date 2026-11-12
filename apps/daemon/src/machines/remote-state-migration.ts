@@ -30,6 +30,7 @@ import {
   NO_ADDED_ACCOUNTS,
 } from "../state/state-document-version"
 import { CLOSED_BOARDS_DIRECTORY, keepSessionFile, keptBoard } from "../state/session-files"
+import { tendiesIn, withEachTendy } from "../state/tendies"
 import { isSplitStateDocument, joinStateDocument, STATE_PARTS_DIRECTORY } from "../state/state-document-parts"
 import {
   isPersistentRemoteStateDirectory,
@@ -209,17 +210,13 @@ export const rewriteRemoteStateDocumentV1 = (input: {
   return {
     closedBoards,
     document: {
-      ...document,
-      stations: document.stations.map((station) => ({
-        ...station,
-        sessions: station.sessions.map((session) =>
-          rewriteConversation(
-            session,
-            sourceConversationRoot,
-            targetConversationRoot,
-          ),
+      ...withEachTendy(document, (session) =>
+        rewriteConversation(
+          session,
+          sourceConversationRoot,
+          targetConversationRoot,
         ),
-      })),
+      ),
       archived: document.archived.map((entry) => ({
         ...entry,
         session: rewriteConversation(
@@ -571,9 +568,7 @@ const validateConversationFiles = async (input: {
     if (session.run.stateDir !== undefined) await validatePrivateTree(path, input.numericUid)
     else await validatePrivateFile(path, input.numericUid)
   }
-  for (const station of input.document.stations) {
-    for (const session of station.sessions) await validate(session, false)
-  }
+  for (const { session } of tendiesIn(input.document)) await validate(session, false)
   for (const archived of input.document.archived) {
     await validate(archived.session, true)
   }

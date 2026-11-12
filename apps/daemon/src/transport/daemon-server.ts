@@ -52,6 +52,7 @@ import {
   type WireSnapshot,
 } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
+import { tendiesOfRole, tendyIn } from "../state/tendies"
 import type { SnapshotSource } from "../../../../packages/protocol/src/snapshot-merge"
 import { STATION_VIEW_ROUTE_PATTERN } from "../../../../packages/protocol/src/station-view-surface"
 import type { ViewStore } from "../stations/station-view-store"
@@ -765,10 +766,7 @@ export const startDaemonServer = async (options: {
   const conversationStream = (sessionId: string, lifetime: StreamLifetime): ReadableStream<Uint8Array> | undefined => {
     const conversations = options.conversations
     if (conversations === undefined) return undefined
-    const record = writer
-      .current()
-      .stations.flatMap((station) => station.sessions)
-      .find((session) => session.id === sessionId)
+    const record = tendyIn(writer.current(), sessionId)?.session
     if (record?.run?.kind !== "conversation") return undefined
     const envelope = createStreamEnvelopeWriter({ daemonInstanceId, streamId: options.randomId(), buildId: TEND_BUILD_ID })
     const encode = (event: Record<string, unknown>) =>
@@ -897,7 +895,7 @@ export const startDaemonServer = async (options: {
     if (asker === "feed") return "feed reads"
     if (isRecord(input) && input.peek === true) return "bridge peeks"
     if (caller?.kind !== "agent") return "user or machine listings"
-    const run = writer.current().stations.find((station) => station.id === caller.stationId)?.sessions.find((session) => session.id === caller.sessionId)?.run
+    const run = tendiesOfRole(writer.current(), caller.stationId).find((session) => session.id === caller.sessionId)?.run
     return `${run?.kind === "conversation" ? run.program : "terminal"} listings`
   }
   const runProcedure = async (

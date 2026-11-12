@@ -311,16 +311,6 @@ export const withConversationRun = (
   return { ...session, run }
 }
 
-export const withSessionRun = (document: StateDocument, sessionId: string, run: ConversationRunRecord): StateDocument => ({
-  ...document,
-  stations: document.stations.map((station) => ({
-    ...station,
-    sessions: station.sessions.map((candidate) =>
-      candidate.id === sessionId ? withConversationRun(candidate, run) : candidate,
-    ),
-  })),
-})
-
 export const mapConversationRun = (
   session: SessionRecord,
   change: (run: Readonly<ConversationRunRecord>) => ConversationRunRecord,
@@ -628,10 +618,6 @@ export const projectStation = (station: StationRecord): WireStation => ({
   })),
   frame: frameOf(station.conditions),
 })
-
-/** The station that holds a session, or undefined when none does. */
-export const holdingStationOf = (document: Pick<StateDocument, "stations">, sessionId: string): string | undefined =>
-  document.stations.find((station) => station.sessions.some((session) => session.id === sessionId))?.id
 
 export const requestCountsOf = (document: Pick<StateDocument, "requests">): Map<string, WireRequestCounts> => {
   const counts = new Map<string, { waiting: number; asked: number }>()

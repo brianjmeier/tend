@@ -135,6 +135,7 @@ import { bindAccounts } from "./account-bindings"
 import { inform, report as daemonReport } from "../runtime/report"
 import { createHomeMailOutbox, homeMailDelivery, rosterSender, rosterSessions, routeMailHome, startHomeMailCourier } from "../machines/home-mail"
 import { referableSessions } from "../state/callsign"
+import { everyTendy, tendiesIn } from "../state/tendies"
 import { decodeTendToolInput, type StationSourceInput } from "../../../../packages/tend/src/index"
 import { decodeHeartbeatPolicy } from "../../../../packages/protocol/src/connection-state"
 import { restoreStateDocument } from "../state/state-document-version"
@@ -488,20 +489,12 @@ const boot = bootDaemonWithRollback({
       machineId,
       directory: join(stateDirectory, "files"),
       availableBytes: freeBytesOn(join(stateDirectory, "files")),
-      sessionIds: () => {
-        const document = writer.current()
-        return new Set([
-          ...document.stations.flatMap((station) =>
-            station.sessions.map((session) => session.id),
-          ),
-          ...document.archived.map(({ session }) => session.id),
-        ])
-      },
+      sessionIds: () => new Set(everyTendy(writer.current()).map((session) => session.id)),
     })
     await machineFiles.start()
     sessions.wireMachineFiles(machineFiles)
     const liveSessionsOf = (document: ReturnType<typeof writer.current>) =>
-      new Map(document.stations.flatMap((station) => station.sessions.map((session) => [session.id, session.callsign] as const)))
+      new Map(tendiesIn(document).map(({ session }) => [session.id, session.callsign] as const))
     const givenFiles = createGivenFiles({ directory: join(stateDirectory, "given"), io: nodeGivenFilesIo, now: realClock.now,
       randomId: () => crypto.randomUUID(), timers: timersOf("given files"), callsignOf: (sessionId) => liveSessionsOf(writer.current()).get(sessionId) })
     await givenFiles.start()

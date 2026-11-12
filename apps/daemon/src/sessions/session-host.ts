@@ -10,7 +10,7 @@ import { mapConcurrent } from "../runtime/map-concurrent"
 
 import { narrateCondition } from "../stations/condition-narration"
 import { archivedEntryOf, archiveIndexOf, type ArchiveIndexEntry } from "../state/archive-index"
-import { PROMPT_REQUESTS_KEPT, SESSION_DESK_MAX_BYTES, cloneRefs, everySession, holdingStationOf, isConfiguredAgentLaunch, movedAway, programLabelOf } from "../state/state-document"
+import { PROMPT_REQUESTS_KEPT, SESSION_DESK_MAX_BYTES, cloneRefs, isConfiguredAgentLaunch, movedAway, programLabelOf } from "../state/state-document"
 import type { ArchivedBy, ConversationPinnedBy, ConversationRunRecord, PromptRequestRecord, StationRecord } from "../state/state-document"
 import { decodeAgentModel, decodeAgentOverride } from "../../../../packages/protocol/src/decode"
 import { declaredSeatOf, NO_AGENT_OVERRIDE, offeredProgramsOf, resolveStationLaunch, stationAgentsOf, type StationAgents } from "../conversations/agent-policy"
@@ -31,7 +31,7 @@ import { requireExpectedRevision, requireRevisionShape } from "./input-revision"
 import { IdentityRevisionMoved } from "../../../../packages/tend/src/identity-revision"
 import { createStationRequests, type StationRequests } from "../stations/station-requests"
 import { HOME_GARDEN_ID } from "../../../../packages/protocol/src/garden-tree"
-import { createGardens, requirePlaced, starterBoardOf, withoutTendy, type Gardens, type TendyParent } from "../gardens/gardens"
+import { createGardens, requirePlaced, starterBoardOf, type Gardens, type TendyParent } from "../gardens/gardens"
 import { CORE_SOURCES } from "../../../../packages/protocol/src/garden-starter-boards"
 import type { SourceCatalogue } from "../../../../packages/protocol/src/garden-template"
 import { createMailDelivery, MAIL_READY, type HandedMail, type MailDelivery, type MailReadiness } from "./mail-delivery"
@@ -53,6 +53,7 @@ import type {
   StateDocument,
 } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
+import { everyTendy, tendiesIn, tendiesOfRole, tendyIn, withEachTendy, withRole, withRoleOfAll, withTendy, withTendyAdded, withoutTendy } from "../state/tendies"
 import { DECLARED_EPOCH, isDeclaredEpoch, type GrantUse, type SessionGrant, type SessionGrantStore } from "./grant-store"
 import { createCallGate, type CallGate, type GateAnswer } from "../permissions/call-gate"
 import type { ProgramJudgment } from "../permissions/gated-asks"
@@ -919,7 +920,7 @@ export const createSessionHost = (options: {
     accounts: () => signInAccounts ?? speakably("Sign-in is not ready on this daemon yet."),
     asks,
     read: (sessionId) => requireSession(sessionId).session,
-    sessions: () => writer.current().stations.flatMap((station) => station.sessions),
+    sessions: () => tendiesIn(writer.current()).map((held) => held.session),
     now: () => new Date(options.clock.now()),
     report,
   })
@@ -1025,12 +1026,7 @@ export const createSessionHost = (options: {
     const referenced = new Set(
       [...stationAdapters.values()].map((terminal) => terminal.id),
     )
-    for (const station of document.stations) {
-      for (const session of station.sessions) referenced.add(session.terminal)
-    }
-    for (const entry of document.archived) {
-      referenced.add(entry.session.terminal)
-    }
+    for (const session of everyTendy(document)) referenced.add(session.terminal)
     return referenced
   }
 
@@ -1070,20 +1066,13 @@ export const createSessionHost = (options: {
 
   const requireSession = (
     id: string,
-  ): { stationId: string; session: SessionRecord } => {
-    for (const station of writer.current().stations) {
-      const session = station.sessions.find((candidate) => candidate.id === id)
-      if (session !== undefined) return { stationId: station.id, session }
-    }
-    return speakably(`The session "${id}" does not exist.`)
-  }
+  ): { stationId: string; session: SessionRecord } =>
+    tendyIn(writer.current(), id) ?? speakably(`The session "${id}" does not exist.`)
 
   const holderFor = (sessionId: string, issuer: string): string => {
-    for (const station of writer.current().stations) {
-      const session = station.sessions.find((candidate) => candidate.id === sessionId)
-      if (session !== undefined) return session.movedFrom?.includes(issuer) === true ? station.id : issuer
-    }
-    return issuer
+    const held = tendyIn(writer.current(), sessionId)
+    if (held === undefined) return issuer
+    return held.session.movedFrom?.includes(issuer) === true ? held.stationId : issuer
   }
 
   const requireOwnership = (
@@ -1213,7 +1202,7 @@ export const createSessionHost = (options: {
     const generation = port.sessionCapabilityGeneration(issuer)
     if (generation === undefined) speakably(`The station "${issuer}" is not running for session capabilities.`)
     const changed = (): never => speakably(CAPABILITY_OWNER_CHANGED)
-    const ownRecord = () => writer.current().stations.find(station => station.id === issuer)?.sessions.find(session => session.id === sessionId)
+    const ownRecord = () => tendiesOfRole(writer.current(), issuer).find(session => session.id === sessionId)
     const ownSummaryNow = () => JSON.stringify(capabilitySummary(sessionId, ownRecord()!))
     const assertOwnerLive = (): void => {
       admission?.assertOwnerLive()
@@ -1323,8 +1312,7 @@ export const createSessionHost = (options: {
 
   const grantRetention = {
     isDeclaredHeld: (grant: { issuer: string; sessionId: string }): boolean =>
-      writer.current().stations.some((station) => station.id === grant.issuer &&
-        station.sessions.some((session) => session.id === grant.sessionId && session.alive)),
+      tendiesOfRole(writer.current(), grant.issuer).some((session) => session.id === grant.sessionId && session.alive),
     isReferenced: (grantId: string): boolean => options.grantJournal?.references(grantId) ?? false,
   }
 
@@ -1341,35 +1329,28 @@ export const createSessionHost = (options: {
   }
 
   const toolSurfaceOf = (sessionId: string): string | undefined => {
-    const owner = writer.current().stations.find((station) => station.sessions.some((session) => session.id === sessionId))
-    const session = owner?.sessions.find((candidate) => candidate.id === sessionId)
-    if (owner === undefined || session === undefined) return undefined
-    return JSON.stringify([owner.id, sessionId, session.displayName, session.alive, session.refs ?? null,
-      hostingPort?.sessionCapabilityGeneration?.(owner.id) ?? null, grantGenerationOf(sessionId)])
+    const owner = tendyIn(writer.current(), sessionId)
+    if (owner === undefined) return undefined
+    const { session } = owner
+    return JSON.stringify([owner.stationId, sessionId, session.displayName, session.alive, session.refs ?? null,
+      hostingPort?.sessionCapabilityGeneration?.(owner.stationId) ?? null, grantGenerationOf(sessionId)])
   }
 
   const declarationFailures = new Map<string, StateReport>()
   const reobserveStopped = async (sessionId: string): Promise<void> => {
-    const found = writer.current().stations.flatMap((station) => station.sessions.map((session) => ({ stationId: station.id, session })))
-      .find((candidate) => candidate.session.id === sessionId)
+    const found = tendyIn(writer.current(), sessionId)
     if (found === undefined || found.session.alive || found.session.terminalSessionId === null) return
     const terminalSessionId = found.session.terminalSessionId
     const adapter = adapterFor(found.stationId, found.session.terminal)
     if (adapter === undefined) return
     const stopped = incarnationOf(found.session)
     if (!await terminalRuntime.call(() => adapter.alive(terminalSessionId, launchVariables()))) return
-    await writer.write((document: StateDocument) => ({
-      ...document,
-      stations: document.stations.map((station) => ({
-        ...station,
-        sessions: station.sessions.map((session) =>
-          session.id === sessionId && isIncarnation(session, stopped) ? { ...session, alive: true } : session),
-      })),
-    }))
+    await writer.write((document: StateDocument) =>
+      withTendy(document, sessionId, (session) => isIncarnation(session, stopped) ? { ...session, alive: true } : session))
   }
 
   const declarationFailureLine = (sessionId: string, caller: string, error: unknown): string | undefined => {
-    const holder = holdingStationOf(writer.current(), sessionId)
+    const holder = tendyIn(writer.current(), sessionId)?.stationId
     const issuer = holderFor(sessionId, caller)
     if (holder === undefined || !isSessionInOtherStation(error)) return `[tend] the session "${sessionId}" in "${issuer}" lists none of its station's actions yet${pendingVersionWordsOf(issuer)}: its declaration is pending; Tend asks it again.`
     if (issuer === holder) return undefined
@@ -1411,8 +1392,8 @@ export const createSessionHost = (options: {
 
   const agentGrants = async (sessionId: string, caller: string): Promise<SessionGrant[]> => {
     const issuer = holderFor(sessionId, caller)
-    const owner = writer.current().stations.find((station) => station.sessions.some((session) => session.id === sessionId && session.alive))
-    if (owner?.id !== issuer) return []
+    const owner = tendyIn(writer.current(), sessionId)
+    if (owner?.session.alive !== true || owner.stationId !== issuer) return []
     return (await options.grantStore?.list() ?? []).filter((grant) =>
       grant.state === "active" && grant.sessionId === sessionId && grant.issuer === issuer)
   }
@@ -1450,7 +1431,7 @@ export const createSessionHost = (options: {
     const issuer = holderFor(sessionId, caller)
     const current = requireSession(sessionId)
     const changed = (): never => speakably("The session mail authority changed before admission. Retry the send.")
-    const ownRecord = () => writer.current().stations.find(station => station.id === issuer)?.sessions.find(session => session.id === sessionId)
+    const ownRecord = () => tendiesOfRole(writer.current(), issuer).find(session => session.id === sessionId)
     const assertIdentityLive = (): void => {
       const fresh = ownRecord()
       if (!scope.accepting || current.stationId !== issuer || fresh === undefined ||
@@ -1491,9 +1472,8 @@ export const createSessionHost = (options: {
   }
 
   const resolveCurrentGrant = async (use: GrantUse): Promise<SessionGrant | undefined> => {
-    const owner = writer.current().stations.find((station) => station.sessions.some((session) =>
-      session.id === use.sessionId && session.alive))
-    if (owner?.id !== use.issuer) return undefined
+    const owner = tendyIn(writer.current(), use.sessionId)
+    if (owner?.session.alive !== true || owner.stationId !== use.issuer) return undefined
     return options.grantStore?.resolve(use)
   }
 
@@ -1536,7 +1516,7 @@ export const createSessionHost = (options: {
     newId: () => `chk-${randomId().replaceAll("-", "").slice(0, 16)}`,
   })
   const boardSessionIdsOf = (document: StateDocument): Set<string> =>
-    new Set(document.stations.flatMap(station => station.sessions.map(session => session.id)))
+    new Set(tendiesIn(document).map(held => held.session.id))
   let boardSessionIds = boardSessionIdsOf(writer.current())
   scope.own(writer.subscribe(document => {
     const next = boardSessionIdsOf(document)
@@ -1553,10 +1533,10 @@ export const createSessionHost = (options: {
   }))
 
   const gatedSessionOf = (sessionId: string): Pick<GatedCall, "caller" | "cwd"> | null => {
-    const station = writer.current().stations.find((candidate) => candidate.sessions.some((session) => session.id === sessionId))
-    const session = station?.sessions.find((candidate) => candidate.id === sessionId)
-    if (station === undefined || session === undefined) return null
-    return { caller: { stationId: station.id, displayName: session.displayName, refs: [...(session.refs ?? [])] }, cwd: session.launch.cwd ?? null }
+    const held = tendyIn(writer.current(), sessionId)
+    if (held === undefined) return null
+    const { session } = held
+    return { caller: { stationId: held.stationId, displayName: session.displayName, refs: [...(session.refs ?? [])] }, cwd: session.launch.cwd ?? null }
   }
 
   const policyWordsFor = (policy: ActionPolicy | null, refs: readonly SessionRef[]): string | null =>
@@ -1668,8 +1648,10 @@ export const createSessionHost = (options: {
   const unreachableActions = new Set<string>()
   const relistListeners = new Set<(sessionId: string) => void>()
   const relistWaiters = new Map<string, Set<() => void>>()
-  const liveHolderOf = (sessionId: string): string | undefined =>
-    writer.current().stations.find((station) => station.sessions.some((session) => session.id === sessionId && session.alive))?.id
+  const liveHolderOf = (sessionId: string): string | undefined => {
+    const held = tendyIn(writer.current(), sessionId)
+    return held?.session.alive === true ? held.stationId : undefined
+  }
   const owesListing = (sessionId: string): boolean => {
     const listed = listedStations.get(sessionId)
     const holder = liveHolderOf(sessionId)
@@ -1729,7 +1711,7 @@ export const createSessionHost = (options: {
       const isReloaded = capabilityGenerations.has(station.id) && capabilityGenerations.get(station.id) !== generation
       capabilityGenerations.set(station.id, generation)
       if (!isReloaded) continue
-      for (const session of station.sessions.filter((each) => each.alive)) {
+      for (const session of tendiesOfRole(writer.current(), station.id).filter((each) => each.alive)) {
         settleDeclarationRetry(session.id)
         askRelist(session.id)
       }
@@ -1742,7 +1724,7 @@ export const createSessionHost = (options: {
         relistAskedOn.delete(sessionId)
         continue
       }
-      const record = writer.current().stations.flatMap((station) => station.sessions).find((session) => session.id === sessionId)
+      const record = tendyIn(writer.current(), sessionId)?.session
       if (relistAskedOn.get(sessionId) === record) continue
       relistAskedOn.set(sessionId, record)
       askRelist(sessionId)
@@ -1940,12 +1922,8 @@ export const createSessionHost = (options: {
     withinStationId: string,
   ): boolean => {
     const owned = document.stations.find((station) => station.id === ownerStationId)
-    const acting = document.stations.find((station) => station.id === withinStationId)
     if (owned?.ownerSessionId === undefined) return owned?.formerOwner?.stationId === withinStationId
-    return (
-      acting !== undefined &&
-      acting.sessions.some((session) => session.id === owned.ownerSessionId)
-    )
+    return tendiesOfRole(document, withinStationId).some((session) => session.id === owned.ownerSessionId)
   }
 
   const requireMoveAuthority = (
@@ -2035,13 +2013,8 @@ export const createSessionHost = (options: {
     document: StateDocument,
     id: string,
     refusal: string,
-  ): { stationId: string; session: SessionRecord } => {
-    for (const station of document.stations) {
-      const session = station.sessions.find((candidate) => candidate.id === id)
-      if (session !== undefined) return { stationId: station.id, session }
-    }
-    return speakably(refusal)
-  }
+  ): { stationId: string; session: SessionRecord } =>
+    tendyIn(document, id) ?? speakably(refusal)
 
   const requireCurrentIncarnation = (
     document: StateDocument,
@@ -2200,11 +2173,10 @@ export const createSessionHost = (options: {
     let admitted = true
     await writer.writeIfChanged((document) => {
       admitted = true
-      const station = document.stations.find(candidate =>
-        candidate.sessions.some(session => session.id === id))
-      if (station === undefined) speakably(`The session "${id}" does not exist.`)
-      requireOwnership(id, station.id, withinStationId, clause)
-      const session = station.sessions.find(candidate => candidate.id === id)!
+      const held = tendyIn(document, id)
+      if (held === undefined) speakably(`The session "${id}" does not exist.`)
+      requireOwnership(id, held.stationId, withinStationId, clause)
+      const { session } = held
       if (session.run?.kind !== "conversation") speakably(`The session "${id}" is not a conversation.`)
       const { request, expectedInputRevision } = admission
       const previous = request === undefined ? undefined : session.promptRequests?.find(entry => entry.key === request.key)
@@ -2221,32 +2193,16 @@ export const createSessionHost = (options: {
       const remembered = request === undefined
         ? {}
         : { promptRequests: [...(session.promptRequests ?? []), request].slice(-PROMPT_REQUESTS_KEPT) }
-      return {
-        ...document,
-        stations: document.stations.map(candidate => candidate.id === station.id
-          ? { ...candidate, sessions: candidate.sessions.map(held => held.id === id
-            ? { ...held, inputRevision: current + 1, ...remembered }
-            : held) }
-          : candidate),
-      }
+      return withTendy(document, id, held => ({ ...held, inputRevision: current + 1, ...remembered }))
     })
     return admitted
   }
 
   const forgetPromptRequest = async (id: string, key: string): Promise<void> => {
     await writer.writeIfChanged((document) => {
-      const holds = document.stations.some(station => station.sessions.some(session =>
-        session.id === id && session.promptRequests?.some(entry => entry.key === key) === true))
+      const holds = tendyIn(document, id)?.session.promptRequests?.some(entry => entry.key === key) === true
       if (!holds) return undefined
-      return {
-        ...document,
-        stations: document.stations.map(station => ({
-          ...station,
-          sessions: station.sessions.map(session => session.id === id
-            ? { ...session, promptRequests: (session.promptRequests ?? []).filter(entry => entry.key !== key) }
-            : session),
-        })),
-      }
+      return withTendy(document, id, session => ({ ...session, promptRequests: (session.promptRequests ?? []).filter(entry => entry.key !== key) }))
     })
   }
 
@@ -2708,8 +2664,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       const program = programNamed(found.stationId, input.program)
       if (program === undefined) speakably(`The station does not offer a program "${input.program}".`)
       const generation = hostingPort?.catalogGeneration?.(found.stationId)
-      const station = writer.current().stations.find(candidate => candidate.id === found.stationId)
-      const live = station?.sessions.find(candidate => candidate.alive && candidate.run?.kind === "conversation" && candidate.run.program === program.id)
+      const live = tendiesOfRole(writer.current(), found.stationId).find(candidate => candidate.alive && candidate.run?.kind === "conversation" && candidate.run.program === program.id)
       if (live !== undefined) {
         let info: ConversationAgentInfoAnswer | undefined
         try {
@@ -2717,7 +2672,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
         } catch {  }
         if (info !== undefined) {
           const current = requireOwnedConversation(input.id, withinStationId, "a station reads only its own sessions")
-          const liveNow = writer.current().stations.find(candidate => candidate.id === found.stationId)?.sessions.find(candidate => candidate.id === live.id)
+          const liveNow = tendiesOfRole(writer.current(), found.stationId).find(candidate => candidate.id === live.id)
           if (!scope.accepting || current.stationId !== found.stationId || generation === undefined ||
             hostingPort?.catalogGeneration?.(found.stationId) !== generation ||
             (hostingPort?.catalogReadScope !== undefined && hostingPort.catalogReadScope(found.stationId, generation) === undefined) ||
@@ -2852,7 +2807,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     const stationId = input.stationId
     if (typeof stationId !== "string" || stationId.length === 0) speakably("A model catalog read needs a station id.")
     if (withinStationId !== undefined && withinStationId !== stationId) speakably("A station reads only its own station's models.")
-    if (requesterSessionId !== undefined && !writer.current().stations.some(station => station.id === stationId && station.sessions.some(session => session.id === requesterSessionId))) {
+    if (requesterSessionId !== undefined && !tendiesOfRole(writer.current(), stationId).some(session => session.id === requesterSessionId)) {
       speakably("A session reads only its own station's models.")
     }
     if (!writer.current().stations.some(station => station.id === stationId)) speakably(`The station "${stationId}" is not on the board.`)
@@ -2861,7 +2816,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     if (program === undefined) speakably(`The station does not offer a program "${input.program}".`)
     const generation = hostingPort?.catalogGeneration?.(stationId)
     const answer = await authoredProgramModels(stationId, program, generation)
-    if (requesterSessionId !== undefined && !writer.current().stations.some(station => station.id === stationId && station.sessions.some(session => session.id === requesterSessionId))) {
+    if (requesterSessionId !== undefined && !tendiesOfRole(writer.current(), stationId).some(session => session.id === requesterSessionId)) {
       speakably("A session reads only its own station's models.")
     }
     if (!scope.accepting || !writer.current().stations.some(station => station.id === stationId) || programNamed(stationId, input.program) === undefined ||
@@ -3019,19 +2974,13 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     id: string,
     terminalSessionId: string,
   ): Promise<void> => {
-    await writer.write((document: StateDocument) => ({
-      ...document,
-      stations: document.stations.map((station) => ({
-        ...station,
-        sessions: station.sessions.map((session) =>
-          session.id === id &&
-          session.terminalSessionId === terminalSessionId &&
-          session.alive
-            ? { ...session, alive: false }
-            : session,
-        ),
-      })),
-    }))
+    await writer.write((document: StateDocument) =>
+      withTendy(document, id, (session) =>
+        session.terminalSessionId === terminalSessionId && session.alive
+          ? { ...session, alive: false }
+          : session,
+      ),
+    )
   }
 
   const lifecycleInFlight = new Set<string>()
@@ -3266,43 +3215,30 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
               ? document
               : linkShapeInDocument(document, link, linkCaller, id)
           const spawnedAt = stamp()
-          return {
-            ...linked,
-            stations: linked.stations.map((candidate) =>
-              candidate.id === stationId
-                ? {
-                    ...candidate,
-                    sessions: [
-                      ...candidate.sessions,
-                      {
-                        id,
-                        callsign: callsignOf(id, takenCallsigns(linked)),
-                        displayName,
-                        ...(subtitle === undefined ? {} : { subtitle }),
-                        ...(refs === undefined ? {} : { refs }),
-                        identityRevision: 0,
-                        alive: true,
-                        machine: machineId,
-                        terminal: terminal.id,
-                        terminalSessionId,
-                        token,
-                        launch,
-                        card: { station: null, agent: null },
-                        asks: [],
-                        board: starterBoardOf(document, stationId),
-                        ...(lifecycleOwner === undefined
-                          ? {}
-                          : { lifecycleOwner }),
-                        createdAt: spawnedAt,
-                        lastActiveAt: spawnedAt,
-                        ...(parent === undefined ? {} : { parentId: parent.id }),
-                        ...(input.unlisted === undefined ? {} : { unlisted: input.unlisted }),
-                      },
-                    ],
-                  }
-                : candidate,
-            ),
-          }
+          return withTendyAdded(linked, stationId, {
+            id,
+            callsign: callsignOf(id, takenCallsigns(linked)),
+            displayName,
+            ...(subtitle === undefined ? {} : { subtitle }),
+            ...(refs === undefined ? {} : { refs }),
+            identityRevision: 0,
+            alive: true,
+            machine: machineId,
+            terminal: terminal.id,
+            terminalSessionId,
+            token,
+            launch,
+            card: { station: null, agent: null },
+            asks: [],
+            board: starterBoardOf(document, stationId),
+            ...(lifecycleOwner === undefined
+              ? {}
+              : { lifecycleOwner }),
+            createdAt: spawnedAt,
+            lastActiveAt: spawnedAt,
+            ...(parent === undefined ? {} : { parentId: parent.id }),
+            ...(input.unlisted === undefined ? {} : { unlisted: input.unlisted }),
+          })
         },
         () => {
           owned.accept()
@@ -3409,17 +3345,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
             "a station revives only its own sessions",
           )
           requireExpectedRevision(current.session, expectedInputRevision)
-          return {
-            ...document,
-            stations: document.stations.map((candidate) => ({
-              ...candidate,
-              sessions: candidate.sessions.map((session) =>
-                session.id === id
-                  ? { ...session, alive: true, terminalSessionId, token, lastActiveAt: stamp() }
-                  : session,
-              ),
-            })),
-          }
+          return withTendy(document, id, (session) => ({ ...session, alive: true, terminalSessionId, token, lastActiveAt: stamp() }))
         },
         () => {
           owned.accept()
@@ -3492,6 +3418,8 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       const arriving = hostingPort?.declaresSessionLifecycle(targetStationId) === true
         ? { ...unseated, lifecycleOwner: { stationId: targetStationId } }
         : unseated
+      const arrived = { ...movedAway(arriving, current.stationId, targetStationId), card: { ...moving.card, station: null } }
+      if (current.stationId !== targetStationId) return withRole(document, id, targetStationId, () => arrived)
       return {
         ...document,
         stations: document.stations.map((station) =>
@@ -3500,7 +3428,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
                 ...station,
                 sessions: [
                   ...station.sessions,
-                  { ...movedAway(arriving, current.stationId, targetStationId), card: { ...moving.card, station: null } },
+                  arrived,
                 ],
               }
             : {
@@ -3526,37 +3454,24 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     fromStationId: string,
     toStationId: string,
   ): Promise<void> => withStationMove(fromStationId, () => withGrantTransitions(
-    writer.current().stations.find((station) => station.id === fromStationId)?.sessions.map((session) => session.id) ?? [],
+    tendiesOfRole(writer.current(), fromStationId).map((session) => session.id),
     async () => {
     if (fromStationId !== toStationId && options.grantStore !== undefined) {
-      for (const session of writer.current().stations.find((station) => station.id === fromStationId)?.sessions ?? []) {
+      for (const session of tendiesOfRole(writer.current(), fromStationId)) {
         await options.grantStore.revokeSession({ issuer: fromStationId, sessionId: session.id })
       }
     }
     await writer.writeIfChanged((document: StateDocument) => {
-      const from = document.stations.find(
-        (station) => station.id === fromStationId,
-      )
-      if (from === undefined || from.sessions.length === 0) return undefined
-      const moved = from.sessions.map((session) => ({
-        ...movedAway(session, fromStationId, toStationId),
-        card: { ...session.card, station: null },
-      }))
+      if (tendiesOfRole(document, fromStationId).length === 0) return undefined
       const destinationExists = document.stations.some(
         (station) => station.id === toStationId,
       )
-      const carried = (station: StationRecord): StationRecord => {
-        if (station.id === fromStationId) return { ...station, sessions: [] }
-        if (station.id !== toStationId) return station
-        return { ...station, sessions: [...station.sessions, ...moved] }
-      }
-      const stations = document.stations.map(carried)
-      return {
-        ...document,
-        stations: destinationExists
-          ? stations
-          : [
-              ...stations,
+      const withDestination: StateDocument = destinationExists
+        ? document
+        : {
+            ...document,
+            stations: [
+              ...document.stations,
               {
                 id: toStationId,
                 title: toStationId,
@@ -3564,10 +3479,14 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
                 draw: null,
                 view: null,
                 conditions: [],
-                sessions: moved,
+                sessions: [],
               },
             ],
-      }
+          }
+      return withRoleOfAll(withDestination, fromStationId, toStationId, (session) => ({
+        ...movedAway(session, fromStationId, toStationId),
+        card: { ...session.card, station: null },
+      }))
     })
   }))
 
@@ -3678,7 +3597,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
           }
           closedAsks = current.session.asks
           removed = withoutSavedCode({ ...current.session, alive: false, asks: reason === "archive" ? asksClosedOnArchive(current.session.asks, stamp()) : current.session.asks })
-          const remaining = withoutTendy(document, current.session)
+          const remaining = withoutTendy(document, id)
           if (reason === "delete") return remaining
           return {
             ...remaining,
@@ -3722,11 +3641,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     id: string,
     stationId: string,
   ): void => {
-    if (
-      document.stations.some((candidate) =>
-        candidate.sessions.some((session) => session.id === id),
-      )
-    ) {
+    if (tendyIn(document, id) !== undefined) {
       speakably(`The session "${id}" is already on the board.`)
     }
     if (!document.stations.some((candidate) => candidate.id === stationId)) {
@@ -3838,12 +3753,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
         requireSuccessorHome(id, committed.session, committed.stationId, landing)
         const restored = { ...inheritedBy(committed.session, committed.stationId, landing), alive: false }
         return {
-          ...document,
-          stations: document.stations.map((candidate) =>
-            candidate.id === landing
-              ? { ...candidate, sessions: [...candidate.sessions, restored] }
-              : candidate,
-          ),
+          ...withTendyAdded(document, landing, restored),
           archived: document.archived.filter(
             (candidate) => candidate.session.id !== id,
           ),
@@ -3852,17 +3762,6 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     } finally {
       releaseHold()
     }
-  }
-
-  const liveSessionIn = (
-    document: StateDocument,
-    id: string,
-  ): SessionRecord | undefined => {
-    for (const station of document.stations) {
-      const session = station.sessions.find((candidate) => candidate.id === id)
-      if (session !== undefined) return session
-    }
-    return undefined
   }
 
   const cleanupDeletedArchive = async (session: SessionRecord): Promise<void> => {
@@ -3902,7 +3801,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
   ): string | undefined => {
     const { id } = entry.session
     const owner = lifecycleOwnerOf(entry.stationId, entry.session)
-    if (liveSessionIn(document, id) !== undefined) return `${words.subject} is still on the board.`
+    if (tendyIn(document, id) !== undefined) return `${words.subject} is still on the board.`
     return heldForRestoreRefusal(id, words) ??
       heldForRemovalRefusal(id, "it can be deleted", words) ??
       (owner === undefined ? undefined : nestedDispatchRefusal(id, owner, words)) ??
@@ -3917,7 +3816,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     lease: MutationLease | undefined,
   ): Promise<void> => {
     const archivedEntry = (document: StateDocument) => {
-      if (liveSessionIn(document, id) !== undefined) {
+      if (tendyIn(document, id) !== undefined) {
         speakably(`The session "${id}" returned to the board mid-delete; delete it again.`)
       }
       const entry = archivedEntryOf(document, id)
@@ -3998,7 +3897,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
         lease?.assertLive()
         deleted = document.archived.filter(entry => {
           const { id } = entry.session
-          if (!inReach(entry) || liveSessionIn(document, id) !== undefined) return false
+          if (!inReach(entry) || tendyIn(document, id) !== undefined) return false
           if (approved.has(id)) return approved.get(id) === entry.session.token
           return !seen.has(id) &&
             lifecycleOwnerOf(entry.stationId, entry.session) === undefined &&
@@ -4033,7 +3932,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     withinStationId?: string,
     lease?: MutationLease,
   ): Promise<void> => {
-    if (liveSessionIn(writer.current(), id) !== undefined) {
+    if (tendyIn(writer.current(), id) !== undefined) {
       await removeFromBoard(id, "delete", withinStationId, lease)
       return
     }
@@ -4055,13 +3954,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       requireOwnership(id, current.stationId, withinStationId, words.clause)
       const next = patch(current.session)
       if (next === current.session) return undefined
-      return {
-        ...document,
-        stations: document.stations.map((candidate) => ({
-          ...candidate,
-          sessions: candidate.sessions.map((session) => (session.id === id ? next : session)),
-        })),
-      }
+      return withTendy(document, id, () => next)
     })
   }
 
@@ -4276,17 +4169,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
         "a station draws only on its own sessions' cards",
       )
       if (sameJsonPaint(current.session.card[slot], carried)) return undefined
-      return {
-        ...document,
-        stations: document.stations.map((candidate) => ({
-          ...candidate,
-          sessions: candidate.sessions.map((session) =>
-            session.id === id
-              ? { ...session, card: { ...session.card, [slot]: carried } }
-              : session,
-          ),
-        })),
-      }
+      return withTendy(document, id, (session) => ({ ...session, card: { ...session.card, [slot]: carried } }))
     })
   }
 
@@ -4298,11 +4181,9 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       readonly stationId: string
       readonly session: SessionRecord
     }> = []
-    for (const station of document.stations) {
-      for (const session of station.sessions) {
-        if (session.alive && session.terminalSessionId !== null) {
-          candidates.push({ stationId: station.id, session })
-        }
+    for (const { stationId, session } of tendiesIn(document)) {
+      if (session.alive && session.terminalSessionId !== null) {
+        candidates.push({ stationId, session })
       }
     }
     const observations = await mapConcurrent(
@@ -4359,22 +4240,13 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       }
     }
     if ([...summaries.values()].some((summary) => summary.deaths.size > 0)) {
-      await writer.write((current: StateDocument) => ({
-        ...current,
-        stations: current.stations.map((station) => {
-          const deaths = summaries.get(station.id)?.deaths
-          if (deaths === undefined || deaths.size === 0) return station
-          return {
-            ...station,
-            sessions: station.sessions.map((session) =>
-              deaths.has(session.id) &&
-              isIncarnation(session, deaths.get(session.id)!)
-                ? { ...session, alive: false }
-                : session,
-            ),
-          }
+      await writer.write((current: StateDocument) =>
+        withEachTendy(current, (session, stationId) => {
+          const deaths = summaries.get(stationId)?.deaths
+          if (deaths === undefined || !deaths.has(session.id) || !isIncarnation(session, deaths.get(session.id)!)) return session
+          return { ...session, alive: false }
         }),
-      }))
+      )
     }
     for (const station of document.stations) {
       const summary = summaries.get(station.id)!
@@ -4410,15 +4282,11 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
   })
 
   const resolveAgent = (token: string): AgentIdentity | undefined => {
-    for (const station of writer.current().stations) {
-      const session = station.sessions.find(
-        (candidate) => candidate.token === token,
-      )
-      if (session !== undefined) {
-        return { sessionId: session.id, stationId: station.id, callsign: session.callsign }
-      }
-    }
-    return undefined
+    const held = tendiesIn(writer.current()).find(
+      (candidate) => candidate.session.token === token,
+    )
+    if (held === undefined) return undefined
+    return { sessionId: held.session.id, stationId: held.stationId, callsign: held.session.callsign }
   }
 
   mailDelivery.start()
@@ -4426,7 +4294,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
   const ownSessionsOf = (document: StateDocument, stationId: string): SessionRecord[] => [
     ...document.stations
       .filter((station) => station.id === stationId || governsThroughOwner(document, station.id, stationId))
-      .flatMap((station) => station.sessions),
+      .flatMap((station) => tendiesOfRole(document, station.id)),
     ...document.archived.filter((entry) => entry.stationId === stationId).map((entry) => entry.session),
   ]
 
@@ -4437,7 +4305,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     list: (ref, readerId) => peersOf(writer.current(), ref, { kind: "agent", sessionId: readerId }),
     mailAmong: (input, readerId) => mailAmongOf(writer.current(), input, { kind: "agent", sessionId: readerId }),
     transcript: (input, readerId, by, signal) => conversationTranscript(input, peerConversationOf(readerId), signal, by),
-    refsOf: (sessionId) => everySession(writer.current()).find((session) => session.id === sessionId)?.refs ?? [],
+    refsOf: (sessionId) => everyTendy(writer.current()).find((session) => session.id === sessionId)?.refs ?? [],
   }
 
   return {
@@ -4643,12 +4511,12 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     resolveAgent,
     sessionIdOf: (reference) => sessionIdOfReference(writer.current(), reference),
     launchFolderOf: (sessionId) => {
-      const session = writer.current().stations.flatMap((station) => station.sessions).find((candidate) => candidate.id === sessionId)
+      const session = tendyIn(writer.current(), sessionId)?.session
       return session === undefined ? undefined : session.launch.cwd ?? null
     },
     callsignOf: (sessionId) => {
       const document = writer.current()
-      return everySession(document)
+      return everyTendy(document)
         .find((candidate) => candidate.id === sessionId)?.callsign
     },
     resolveGrant: resolveCurrentGrant,
@@ -4660,10 +4528,9 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     gate,
     reprovisionLaunch,
     personPrompted: (sessionId, words) => {
-      const owner = writer.current().stations.find((station) => station.sessions.some((session) => session.id === sessionId))
-      const session = owner?.sessions.find((candidate) => candidate.id === sessionId)
-      if (owner === undefined || session === undefined || hostingPort === undefined) return
-      void hostingPort.runPrompted(owner.id, { session: capabilitySummary(sessionId, session), words }).catch((error: unknown) => report(`[tend] "${owner.id}" could not hear the prompt to "${sessionId}":`, messageOf(error)))
+      const owner = tendyIn(writer.current(), sessionId)
+      if (owner === undefined || hostingPort === undefined) return
+      void hostingPort.runPrompted(owner.stationId, { session: capabilitySummary(sessionId, owner.session), words }).catch((error: unknown) => report(`[tend] "${owner.stationId}" could not hear the prompt to "${sessionId}":`, messageOf(error)))
     },
     judgeProgramCall,
     judgeTendTool,
@@ -4726,7 +4593,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
           await asks.withdraw(sessionId, input.ask, { kind: "agent" }, input.why, answeredElsewhere)
           return
         }
-        const holder = writer.current().stations.flatMap((station) => station.sessions).find((session) => session.asks.some((ask) => ask.id === input.ask))
+        const holder = tendiesIn(writer.current()).map((held) => held.session).find((session) => session.asks.some((ask) => ask.id === input.ask))
         if (holder === undefined) speakably("That question is no longer open.")
         await asks.closeBy(holder.id, input.ask, { sessionId, callsign: caller.callsign }, input.why, answeredElsewhere)
       },

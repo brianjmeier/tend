@@ -107,6 +107,7 @@ import {
 import type { DaemonScope } from "../runtime/daemon-runtime"
 import { Effect } from "effect"
 import type { StateWriter } from "../state/state-writer"
+import { everyTendy, tendiesIn, tendyIn, withEachTendy, withoutTendy, withTendy, withTendyAdded } from "../state/tendies"
 import { OwnerFileCommitUncertainError, syncOwnerDirectory } from "../state/owner-file"
 import {
   EMPTY_PROGRAM_DESCRIPTION,
@@ -1310,18 +1311,11 @@ const mapConversationRecord = (
   stamp: (before: SessionRecord, after: SessionRecord) => SessionRecord,
 ): { document: StateDocument; changed: boolean } => {
   let changed = false
-  const next = {
-    ...document,
-    stations: document.stations.map((station) => ({
-      ...station,
-      sessions: station.sessions.map((session) => {
-        if (session.id !== id) return session
-        const mapped = map(session)
-        if (mapped !== session) changed = true
-        return stamp(session, mapped)
-      }),
-    })),
-  }
+  const next = withTendy(document, id, (session) => {
+    const mapped = map(session)
+    if (mapped !== session) changed = true
+    return stamp(session, mapped)
+  })
   return { document: next, changed }
 }
 
@@ -1710,16 +1704,12 @@ export const createConversationHost = (options: {
     id: string,
     document = writer.current(),
   ): { stationId: string; session: SessionRecord } => {
-    for (const station of document.stations) {
-      const session = station.sessions.find((candidate) => candidate.id === id)
-      if (session !== undefined) {
-        if (session.run?.kind !== "conversation") {
-          speakably(`The session "${id}" is not a conversation.`)
-        }
-        return { stationId: station.id, session }
-      }
+    const held = tendyIn(document, id)
+    if (held === undefined) return speakably(`The session "${id}" does not exist.`)
+    if (held.session.run?.kind !== "conversation") {
+      speakably(`The session "${id}" is not a conversation.`)
     }
-    return speakably(`The session "${id}" does not exist.`)
+    return held
   }
 
   const envelopeFor = (stateDir: string | undefined, handoff: ConversationHandoffRecord | undefined): HandoffEnvelope | undefined =>
@@ -2579,64 +2569,51 @@ export const createConversationHost = (options: {
             ? document
             : linkShapeInDocument(document, input.link, { kind: "user" }, id)
         const spawnedAt = new Date(now()).toISOString()
-        return {
-          ...linked,
-          stations: linked.stations.map((candidate) =>
-            candidate.id === stationId
-              ? {
-                  ...candidate,
-                  sessions: [
-                    ...candidate.sessions,
-                    {
-                      id,
-                      callsign: callsignOf(id, takenCallsigns(linked)),
-                      displayName,
-                      ...(subtitle === undefined ? {} : { subtitle }),
-                      ...(refs === undefined ? {} : { refs }),
-                      identityRevision: 0,
-                      alive: begins === "running",
-                      machine: machineId,
-                      terminal: input.program.id,
-                      terminalSessionId: null,
-                      token,
-                      launch: recordedLaunch,
-                      card: { station: null, agent: null },
-                      asks: [],
-                      board: starterBoardOf(document, stationId),
-                      ...(input.lifecycleOwner === undefined
-                        ? {}
-                        : { lifecycleOwner: input.lifecycleOwner }),
-                      createdAt: spawnedAt,
-                      lastActiveAt: spawnedAt,
-                      ...(input.parent === undefined ? {} : { parentId: input.parent.id }),
-                      ...(input.unlisted === undefined ? {} : { unlisted: input.unlisted }),
-                      run: {
-                        kind: "conversation",
-                        program: input.program.id,
-                        ...programFaceOf(input.program),
-                        stateDir,
-                        ...(Object.keys(prepared.manifest).length ? { files: prepared.manifest } : {}),
-                        skills: programSkills,
-                        ...(access === undefined ? {} : { transcriptAccess: access }),
-                        ...(input.draft === undefined || input.draft === "" ? {} : { draft: input.draft }),
-                        ...(handoff === undefined ? {} : { handoff }),
-                        summary: begunSummary(begins, summarizeConversation(
-                          initialConversationState(1),
-                          input.kept ?? {},
-                        )),
-                        keepAlive: input.keepAlive,
-                        ...(input.seat === undefined ? {} : { seat: input.seat }),
-                        rest: NOT_RESTING,
-                        ...(Object.keys(configured).length === 0 ? {} : { configured }),
-                        ...(routed?.home === undefined ? {} : { home: routed.home }),
-                        ...(routed?.leftFrom === undefined ? {} : { leftFrom: routed.leftFrom }),
-                      },
-                    },
-                  ],
-                }
-              : candidate,
-          ),
-        }
+        return withTendyAdded(linked, stationId, {
+          id,
+          callsign: callsignOf(id, takenCallsigns(linked)),
+          displayName,
+          ...(subtitle === undefined ? {} : { subtitle }),
+          ...(refs === undefined ? {} : { refs }),
+          identityRevision: 0,
+          alive: begins === "running",
+          machine: machineId,
+          terminal: input.program.id,
+          terminalSessionId: null,
+          token,
+          launch: recordedLaunch,
+          card: { station: null, agent: null },
+          asks: [],
+          board: starterBoardOf(document, stationId),
+          ...(input.lifecycleOwner === undefined
+            ? {}
+            : { lifecycleOwner: input.lifecycleOwner }),
+          createdAt: spawnedAt,
+          lastActiveAt: spawnedAt,
+          ...(input.parent === undefined ? {} : { parentId: input.parent.id }),
+          ...(input.unlisted === undefined ? {} : { unlisted: input.unlisted }),
+          run: {
+            kind: "conversation",
+            program: input.program.id,
+            ...programFaceOf(input.program),
+            stateDir,
+            ...(Object.keys(prepared.manifest).length ? { files: prepared.manifest } : {}),
+            skills: programSkills,
+            ...(access === undefined ? {} : { transcriptAccess: access }),
+            ...(input.draft === undefined || input.draft === "" ? {} : { draft: input.draft }),
+            ...(handoff === undefined ? {} : { handoff }),
+            summary: begunSummary(begins, summarizeConversation(
+              initialConversationState(1),
+              input.kept ?? {},
+            )),
+            keepAlive: input.keepAlive,
+            ...(input.seat === undefined ? {} : { seat: input.seat }),
+            rest: NOT_RESTING,
+            ...(Object.keys(configured).length === 0 ? {} : { configured }),
+            ...(routed?.home === undefined ? {} : { home: routed.home }),
+            ...(routed?.leftFrom === undefined ? {} : { leftFrom: routed.leftFrom }),
+          },
+        })
       })
       if (begins === "resting") {
         inLine.resolve()
@@ -2647,15 +2624,7 @@ export const createConversationHost = (options: {
         await writer
           .write((document: StateDocument) => {
             const unlinked = unlinkSessionInDocument(document, id)
-            return {
-              ...unlinked,
-              stations: unlinked.stations.map((candidate) => ({
-                ...candidate,
-                sessions: candidate.sessions.filter(
-                  (session) => session.id !== id,
-                ),
-              })),
-            }
+            return withoutTendy(unlinked, id)
           })
           .catch((writeError) => {
             diagnose(
@@ -2709,7 +2678,7 @@ export const createConversationHost = (options: {
       }, [() => takeChild(entry), () => removeRecord()])
       return { id }
       } catch (error) {
-        if (!(error instanceof OwnerFileCommitUncertainError) && !writer.current().stations.some(station => station.sessions.some(session => session.id === id))) {
+        if (!(error instanceof OwnerFileCommitUncertainError) && tendyIn(writer.current(), id) === undefined) {
           const settled = await Promise.allSettled([
             removeLaunchFiles(conversationsDirectory, id),
             rm(stateDir, { recursive: true, force: true }),
@@ -3031,7 +3000,7 @@ export const createConversationHost = (options: {
   const failedStarts = new Map<string, { readonly reason: string; readonly times: number }>()
 
   const failedStartOf = (id: string): string | undefined => {
-    const session = writer.current().stations.flatMap((station) => station.sessions).find((candidate) => candidate.id === id)
+    const session = tendyIn(writer.current(), id)?.session
     const run = session?.run
     return session?.alive === false && run?.kind === "conversation" && run.rest.kind === "failed-start" ? run.rest.reason : undefined
   }
@@ -4079,14 +4048,11 @@ export const createConversationHost = (options: {
           return changed ? next : undefined
         }).catch(error => diagnose(`[tend] the prompt stamp could not be recorded for "${entry.sessionId}":`, error))
       }
-      const hasOldInterruption = writer.current().stations.some(station =>
-        station.sessions.some(session =>
-          session.id === entry.sessionId &&
-          session.run?.kind === "conversation" &&
-          session.run.summary.epoch === entry.epoch &&
-          session.run.interruptedTurn !== undefined,
-        ),
-      )
+      const session = tendyIn(writer.current(), entry.sessionId)?.session
+      const hasOldInterruption =
+        session?.run?.kind === "conversation" &&
+        session.run.summary.epoch === entry.epoch &&
+        session.run.interruptedTurn !== undefined
       if (hasOldInterruption) {
         await writer.writeIfChanged(document => {
           const { document: next, changed } = mapRecord(document, entry.sessionId, session => {
@@ -4933,7 +4899,7 @@ export const createConversationHost = (options: {
   const warnedPrefixOf = (choice: AgentChoice): string => `${choice.program}\u0000${choice.account ?? ""}\u0000`
 
   const conversationRunOf = (id: string): ConversationRunRecord | undefined => {
-    const run = writer.current().stations.flatMap(station => station.sessions).find(session => session.id === id)?.run
+    const run = tendyIn(writer.current(), id)?.session.run
     return run?.kind === "conversation" ? run : undefined
   }
 
@@ -5522,9 +5488,7 @@ export const createConversationHost = (options: {
   }
 
   const releasedRecordOf = (id: string) => {
-    const found = writer.current().stations
-      .flatMap(station => station.sessions.map(session => ({ session, stationId: station.id })))
-      .find(each => each.session.id === id)
+    const found = tendyIn(writer.current(), id)
     const run = found?.session.run
     if (found === undefined || found.session.alive || running.has(id) || run?.kind !== "conversation" || run.rest.kind !== "released" || run.home === undefined) return undefined
     return { session: found.session, stationId: found.stationId, run }
@@ -5603,8 +5567,7 @@ export const createConversationHost = (options: {
   }
 
   const releasedHere = () =>
-    writer.current().stations
-      .flatMap(station => station.sessions.map(session => ({ session, stationId: station.id })))
+    tendiesIn(writer.current())
       .flatMap(({ session, stationId }) => session.machine === machineId && !session.alive && !running.has(session.id) && session.run?.kind === "conversation" && session.run.rest.kind === "released"
         ? [{ id: session.id, stationId, run: session.run }]
         : [])
@@ -6138,10 +6101,7 @@ export const createConversationHost = (options: {
   }
 
   const sweepAbandonedSwitchTargets = async (document: StateDocument): Promise<void> => {
-    const records = [
-      ...document.stations.flatMap(station => station.sessions),
-      ...document.archived.map(candidate => candidate.session),
-    ]
+    const records = everyTendy(document)
     const byId = new Map(records.map(session => [session.id, session]))
     const names = await readdir(conversationsDirectory).catch((error: NodeJS.ErrnoException) => {
       if (error.code === "ENOENT") return [] as string[]
@@ -6165,32 +6125,23 @@ export const createConversationHost = (options: {
 
   const bootReconcile = async (): Promise<void> => {
     await writer.writeIfChanged((document) => {
-      let changed = false
-      const next = {
-        ...document,
-        stations: document.stations.map((station) => ({
-          ...station,
-          sessions: station.sessions.map((session) => {
-            if (session.run?.kind !== "conversation") return session
-            if (session.machine !== machineId) return session
-            if (!session.alive && session.run.summary.status === "exited") {
-              if (session.run.summary.waitingForAgent === undefined || session.run.held !== undefined) return session
-              changed = true
-              return mapConversationRun(session, (run) => ({ ...run, summary: restingRunSummary(run) }))
-            }
-            if (running.has(session.id)) return session
-            changed = true
-            const interrupted = session.run.summary.status === "running" || session.run.summary.status === "waiting"
-            return mapConversationRun({ ...session, alive: false }, (run) => ({
-              ...run,
-              summary: restingRunSummary(run),
-              rest: RELEASED,
-              ...(interrupted ? { interruptedTurn: { kind: "lost-host" as const, epoch: run.summary.epoch, observedAt: new Date(now()).toISOString() } } : {}),
-            }))
-          }),
-        })),
-      }
-      return changed ? next : undefined
+      const next = withEachTendy(document, (session) => {
+        if (session.run?.kind !== "conversation") return session
+        if (session.machine !== machineId) return session
+        if (!session.alive && session.run.summary.status === "exited") {
+          if (session.run.summary.waitingForAgent === undefined || session.run.held !== undefined) return session
+          return mapConversationRun(session, (run) => ({ ...run, summary: restingRunSummary(run) }))
+        }
+        if (running.has(session.id)) return session
+        const interrupted = session.run.summary.status === "running" || session.run.summary.status === "waiting"
+        return mapConversationRun({ ...session, alive: false }, (run) => ({
+          ...run,
+          summary: restingRunSummary(run),
+          rest: RELEASED,
+          ...(interrupted ? { interruptedTurn: { kind: "lost-host" as const, epoch: run.summary.epoch, observedAt: new Date(now()).toISOString() } } : {}),
+        }))
+      })
+      return next === document ? undefined : next
     })
     const before = writer.current()
     await pruneRetired([...before.stations.flatMap(station => station.sessions), ...before.archived.map(entry => entry.session)].filter(session => session.machine === machineId)).catch((error: unknown) => {
@@ -6199,8 +6150,7 @@ export const createConversationHost = (options: {
     const document = writer.current()
     await reconcileLaunchFiles(conversationsDirectory, new Set([
       ...gates.keys(),
-      ...document.stations.flatMap(station => station.sessions.map(session => session.id)),
-      ...document.archived.map(candidate => candidate.session.id),
+      ...everyTendy(document).map(session => session.id),
     ])).catch((error: unknown) => {
       diagnose("[tend] program source reconciliation failed; unreferenced sources retained for retry:", error)
     })
@@ -6229,26 +6179,18 @@ export const createConversationHost = (options: {
     const failures = results.flatMap(result => result.status === "rejected" ? [result.reason] : [])
     if (failures.length) return
     await writer.writeIfChanged(document => {
-      let changed = false
-      const next = {
-        ...document,
-        stations: document.stations.map(station => ({
-          ...station,
-          sessions: station.sessions.map(session => {
-            const taken = takenAtShutdown.get(session.id)
-            if (taken === undefined || session.machine !== machineId || session.run?.kind !== "conversation" || session.run.summary.epoch !== taken.epoch) return session
-            if (!session.alive && session.run.summary.status === "exited" && session.run.rest.kind === "released") return session
-            changed = true
-            return mapConversationRun({ ...session, alive: false }, run => ({
-              ...run,
-              summary: restingRunSummary(run),
-              rest: RELEASED,
-              ...(taken.activeTurn ? { interruptedTurn: { kind: "shutdown" as const, epoch: taken.epoch, observedAt: new Date(now()).toISOString() } } : {}),
-            }))
-          }),
-        })),
-      }
-      return changed ? next : undefined
+      const next = withEachTendy(document, session => {
+        const taken = takenAtShutdown.get(session.id)
+        if (taken === undefined || session.machine !== machineId || session.run?.kind !== "conversation" || session.run.summary.epoch !== taken.epoch) return session
+        if (!session.alive && session.run.summary.status === "exited" && session.run.rest.kind === "released") return session
+        return mapConversationRun({ ...session, alive: false }, run => ({
+          ...run,
+          summary: restingRunSummary(run),
+          rest: RELEASED,
+          ...(taken.activeTurn ? { interruptedTurn: { kind: "shutdown" as const, epoch: taken.epoch, observedAt: new Date(now()).toISOString() } } : {}),
+        }))
+      })
+      return next === document ? undefined : next
     })
     await bootReconcile()
   })

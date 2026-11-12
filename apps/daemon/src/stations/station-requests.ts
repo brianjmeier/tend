@@ -2,7 +2,8 @@
 import type { DaemonScope } from "../runtime/daemon-runtime"
 import type { Clock } from "../runtime/timers"
 import { report } from "../runtime/report"
-import { holdingStationOf, type RequestRecord, type StateDocument } from "../state/state-document"
+import type { RequestRecord, StateDocument } from "../state/state-document"
+import { tendyIn } from "../state/tendies"
 import type { StateWriter } from "../state/state-writer"
 import type { Caller } from "../transport/caller"
 import { speakably } from "../../../../packages/protocol/src/errors"
@@ -85,11 +86,11 @@ const holdsStation = (document: StateDocument, stationId: string): boolean =>
 
 const worldOf = (document: StateDocument): RequestWorld => ({
   holdsStation: (stationId) => holdsStation(document, stationId),
-  holdingStationOf: (sessionId) => holdingStationOf(document, sessionId),
+  holdingStationOf: (sessionId) => tendyIn(document, sessionId)?.stationId,
   senderGone: (from) => {
     if (from.kind === "station") return !holdsStation(document, from.stationId)
     if (from.kind === "agent") {
-      return holdingStationOf(document, from.sessionId) === undefined &&
+      return tendyIn(document, from.sessionId) === undefined &&
         archivedEntryOf(document, from.sessionId) === undefined
     }
     return false

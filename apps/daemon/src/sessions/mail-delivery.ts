@@ -9,7 +9,8 @@ import type {
   SessionMessage,
 } from "../../../../packages/tend/src/index"
 import { isTurnRunning, withMailTo } from "./session-mail"
-import { everySession, type MailboxRecord, type SessionRecord, type StateDocument } from "../state/state-document"
+import type { MailboxRecord, SessionRecord, StateDocument } from "../state/state-document"
+import { everyTendy, tendiesIn, tendyIn, withTendy } from "../state/tendies"
 import type { StateWriter } from "../state/state-writer"
 import type { Timers } from "../runtime/timers"
 import { sessionMailKept } from "../state/mail-tail"
@@ -121,7 +122,7 @@ const whenOf = (messages: readonly SessionMessage[]): SendWhen =>
 /** A sender is spoken of by its callsign while its record lasts; a deleted
  *  sender has only the id the message was stamped with. */
 const callsignsIn = (document: StateDocument) => (sessionId: string): string =>
-  everySession(document)
+  everyTendy(document)
     .find((session) => session.id === sessionId)?.callsign ?? sessionId
 
 const undelivered = (
@@ -140,14 +141,6 @@ type FailedWakes = { readonly tries: number; readonly epoch: number | null }
 
 const standEpochOf = (session: SessionRecord | undefined): number | null =>
   session?.run?.kind === "conversation" ? session.run.summary.epoch : null
-
-const heldIn = (document: StateDocument, id: string): { readonly stationId: string; readonly session: SessionRecord } | undefined => {
-  for (const station of document.stations) {
-    const session = station.sessions.find((candidate) => candidate.id === id)
-    if (session !== undefined) return { stationId: station.id, session }
-  }
-  return undefined
-}
 
 const UNDELIVERED_QUOTE_CHARS = 200
 
@@ -183,14 +176,9 @@ const withUndeliverableNotices = (
   return next === document ? undefined : next
 }
 
-const withSpoken = (document: StateDocument, id: string, spoken: number): StateDocument => ({
-  ...document,
-  stations: document.stations.map((station) => ({
-    ...station,
-    sessions: station.sessions.map((session) =>
-      session.id === id && session.mail !== undefined ? sessionMailKept({ ...session, mail: { ...session.mail, spoken } }) : session),
-  })),
-})
+const withSpoken = (document: StateDocument, id: string, spoken: number): StateDocument =>
+  withTendy(document, id, (session) =>
+    session.mail === undefined ? session : sessionMailKept({ ...session, mail: { ...session.mail, spoken } }))
 
 export const createMailDelivery = (options: {
   scope: DaemonScope
@@ -384,7 +372,7 @@ export const createMailDelivery = (options: {
         refused.delete(id)
         const document = writer.current()
         const mailbox = findLive(document, id)?.mail
-        const kept = everySession(document).find((session) => session.id === id)?.mail
+        const kept = everyTendy(document).find((session) => session.id === id)?.mail
         const watermark = kept === undefined ? spokenThrough.get(id) ?? 0 : spokenOf(id, kept)
         handed.set(id, watermark)
         if (error instanceof MailPutToRest) {
@@ -396,7 +384,7 @@ export const createMailDelivery = (options: {
   }
 
   const atBoot = writer.current()
-  for (const session of everySession(atBoot)) {
+  for (const session of everyTendy(atBoot)) {
     if (mine(session)) handed.set(session.id, session.mail?.spoken ?? 0)
   }
 
@@ -412,7 +400,7 @@ export const createMailDelivery = (options: {
   }
 
   const deliver = async (id: string): Promise<boolean> => {
-    const held = heldIn(writer.current(), id)
+    const held = tendyIn(writer.current(), id)
     if (held === undefined || !mine(held.session) || !isReadyFor(held.stationId, held.session)) return false
     const { session } = held
     const mailbox = session.mail
@@ -511,13 +499,11 @@ export const createMailDelivery = (options: {
     isReadyFor(stationId, session)
   const look = (document: StateDocument): void => {
     const onTheBoard = new Set<string>()
-    for (const station of document.stations) {
-      for (const session of station.sessions.filter(mine)) {
-        onTheBoard.add(session.id)
-        if (stoodSinceFailing(session)) forgetWakes(session.id)
-        noteTurn(session)
-        if (isOwed(station.id, session)) schedule(session.id)
-      }
+    for (const { stationId, session } of tendiesIn(document).filter((held) => mine(held.session))) {
+      onTheBoard.add(session.id)
+      if (stoodSinceFailing(session)) forgetWakes(session.id)
+      noteTurn(session)
+      if (isOwed(stationId, session)) schedule(session.id)
     }
     for (const [id, session] of archiving) {
       if (onTheBoard.has(id)) continue

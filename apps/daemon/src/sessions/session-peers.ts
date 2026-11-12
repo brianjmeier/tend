@@ -5,6 +5,7 @@ import { SessionNotFound } from "../../../../packages/tend/src/turn-running"
 import { stationTitlesOf } from "../conversations/conversation-state"
 import { askCountsOf } from "../../../../packages/protocol/src/session-ask"
 import { cloneRefs, glanceSummaryOf, type SessionRecord, type StateDocument } from "../state/state-document"
+import { tendiesIn } from "../state/tendies"
 import { findLive } from "./session-boards"
 
 type PeerAsker =
@@ -28,7 +29,7 @@ const standingSession = (document: StateDocument, id: string): SessionRecord => 
 }
 
 const placedSessions = (document: StateDocument): PlacedSession[] => [
-  ...document.stations.flatMap((station) => station.sessions.map((session) => ({ session, stationId: station.id, archived: false }))),
+  ...tendiesIn(document).map(({ session, stationId }) => ({ session, stationId, archived: false })),
   ...document.archived.map(({ session, stationId }) => ({ session, stationId, archived: true })),
 ]
 

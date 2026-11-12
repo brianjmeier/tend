@@ -1,6 +1,7 @@
 
 import type { DaemonRuntime } from "../runtime/daemon-runtime"
 import type { StateDocument } from "../state/state-document"
+import { tendiesIn } from "../state/tendies"
 import { report as defaultReport } from "../runtime/report"
 import { daemonLog } from "../runtime/daemon-log"
 import type { OwnerClock } from "../runtime/timers"
@@ -9,17 +10,16 @@ export const BOOT_REVIVE_CONCURRENCY = 2
 export const BOOT_REVIVE_GAP_MS = 400
 
 export const interruptedIds = (document: StateDocument, machineId: string): string[] =>
-  document.stations.flatMap((station) =>
-    station.sessions
-      .filter(
-        (session) =>
-          session.run?.kind === "conversation" &&
-          session.machine === machineId &&
-          session.run.rest.kind !== "none" &&
-          session.run.interruptedTurn !== undefined,
-      )
-      .map((session) => session.id),
-  )
+  tendiesIn(document)
+    .map((held) => held.session)
+    .filter(
+      (session) =>
+        session.run?.kind === "conversation" &&
+        session.machine === machineId &&
+        session.run.rest.kind !== "none" &&
+        session.run.interruptedTurn !== undefined,
+    )
+    .map((session) => session.id)
 
 export const standsIn = (current: () => StateDocument, machineId: string) =>
   (id: string): boolean => interruptedIds(current(), machineId).includes(id)

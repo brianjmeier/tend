@@ -5,6 +5,7 @@ import { TEND_STATION_ID } from "../../../../packages/protocol/src/wire-vocabula
 import { speakably } from "../../../../packages/protocol/src/errors"
 import type { Report } from "../runtime/report"
 import type { StateWriter } from "../state/state-writer"
+import { tendiesIn } from "../state/tendies"
 import { findLive, isBoardRevisionClash, type BoardCaller, type SessionBoards } from "./session-boards"
 
 export { ASKS_WIDGET_CHANGED }
@@ -216,7 +217,7 @@ export const createAsksWidget = (options: {
   const keep = (sessionId: string, placing: AsksPlacing): Promise<string | undefined> => drawWithin(sessionId, placing, DRAW_TRIES)
 
   const keepAll = async (): Promise<void> => {
-    const sessions = options.writer.current().stations.flatMap((station) => station.sessions.filter((session) => session.asks.length > 0))
+    const sessions = tendiesIn(options.writer.current()).map((held) => held.session).filter((session) => session.asks.length > 0)
     for (const session of sessions) {
       await keep(session.id, "where-it-stands").catch((error: unknown) => options.report("[tend] the questions widget could not be drawn:", error))
     }

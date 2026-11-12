@@ -112,6 +112,7 @@ import {
   type StateDocument,
   type StoredInvocationAnswer,
 } from "../state/state-document"
+import { tendiesIn, tendiesOfRole, tendyIn } from "../state/tendies"
 import type { StateWriter } from "../state/state-writer"
 import { writeOwnerFile } from "../state/owner-file"
 import { makeTendHandle, RetiredActivationError } from "../sessions/tend-handle"
@@ -199,9 +200,9 @@ const namesOf = (sessions: readonly SessionRecord[]): string => {
   const names = sessions.map(session => session.displayName)
   return names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`
 }
-const ownerGoneDetail = (station: StationRecord): string => {
-  const running = station.sessions.filter(session => session.alive)
-  const resting = station.sessions.filter(session => !session.alive)
+const ownerGoneDetail = (station: StationRecord, sessions: readonly SessionRecord[]): string => {
+  const running = sessions.filter(session => session.alive)
+  const resting = sessions.filter(session => !session.alive)
   const one = running.length === 1
   return [
     `The session that owned "${station.id}" is gone.`,
@@ -747,12 +748,11 @@ export const startStationHosting = (options: {
   }
   const stationProps = (config: StationConfig) => (): Omit<StationProps, "signal"> => {
     const document = writer.current()
-    const record = document.stations.find((station) => station.id === config.id)
-    const own = record?.sessions ?? []
+    const own = tendiesOfRole(document, config.id)
     const ownIds = new Set(own.map((session) => session.id))
     const hosted = document.stations.flatMap((station) =>
       (station.ownerSessionId !== undefined && ownIds.has(station.ownerSessionId)) || isShellOf(station, config.id)
-        ? station.sessions.map((session) => ({ session, hostedIn: station.id }))
+        ? tendiesOfRole(document, station.id).map((session) => ({ session, hostedIn: station.id }))
         : [])
     return {
       id: config.id,
@@ -1313,7 +1313,7 @@ export const startStationHosting = (options: {
 
   const lateRead = (call: import("../../../../packages/tend/src/permissions").GatedCall): (() => Promise<unknown>) | null => {
     if (stopped || call.via !== null || call.door !== TEND_DOOR) return null
-    const caller = writer.current().stations.find((station) => station.id === call.caller.stationId)?.sessions.find((session) => session.id === call.sessionId)
+    const caller = tendiesOfRole(writer.current(), call.caller.stationId).find((session) => session.id === call.sessionId)
     if (caller === undefined) return null
     for (const station of writer.current().stations) {
       const activation = activationOf(station.id)
@@ -1397,9 +1397,10 @@ export const startStationHosting = (options: {
       throw new Error(`"${use.operation}" names no action; an operation reads actions.<station>.<action>.`)
     }
     const document = writer.current()
-    const held = new Set(document.stations.find((station) => station.id === holderId)?.sessions.map((session) => session.id) ?? [])
-    const standing = document.stations.find((station) => station.sessions.some((session) => session.id === use.as))
-    const acting = standing?.sessions.find((session) => session.id === use.as)
+    const held = new Set(tendiesOfRole(document, holderId).map((session) => session.id))
+    const holding = tendyIn(document, use.as)
+    const standing = holding === undefined ? undefined : document.stations.find((station) => station.id === holding.stationId)
+    const acting = holding?.session
     const isHeld = standing !== undefined && acting !== undefined &&
       (standing.id === holderId || (standing.ownerSessionId !== undefined && held.has(standing.ownerSessionId)))
     if (!isHeld) throw new Error(`The station "${holderId}" does not hold the session "${use.as}" now; it acts only for a session it holds.`)
@@ -2277,7 +2278,7 @@ export const startStationHosting = (options: {
           })
           for (const station of document.stations) {
             if (seenIds.has(station.id)) continue
-            if (station.sessions.length === 0 && !reservedStationIds.has(station.id)) continue
+            if (tendiesOfRole(document, station.id).length === 0 && !reservedStationIds.has(station.id)) continue
             const { ownerSessionId: _retiredOwner, formerOwner: _formerOwner, ...retained } = station
             const formerOwner = formerOwnerOf(station, retiring)
             next.push({
@@ -2292,7 +2293,7 @@ export const startStationHosting = (options: {
                     condition.kind !== "arrival-failing",
                 ),
                 formerOwner !== undefined && !reservedStationIds.has(station.id)
-                  ? { kind: "owner-gone", detail: ownerGoneDetail(station) }
+                  ? { kind: "owner-gone", detail: ownerGoneDetail(station, tendiesOfRole(document, station.id)) }
                   : {
                       kind: "station-unavailable",
                       detail: reservedStationIds.has(station.id)
@@ -3670,7 +3671,7 @@ export const startStationHosting = (options: {
     if (kept.length !== records.length) await writeOwnedRecords(kept)
   }
   const sessionsStanding = (document: StateDocument): Set<string> =>
-    new Set(document.stations.flatMap(station => station.sessions.map(session => session.id)))
+    new Set(tendiesIn(document).map(({ session }) => session.id))
   const inspectOwnedTree = async (directory: string, stationId: string): Promise<string> => {
     const refuse = (detail: string): never => ownedRefusal(stationId, detail)
     if (!isAbsolute(directory)) refuse("the directory must be an absolute path")
@@ -3752,8 +3753,7 @@ export const startStationHosting = (options: {
     return admitHosting(async () => {
       assertHostingOpen()
       lease.assertLive()
-      const ownerStation = writer.current().stations.find(station => station.id === callerStationId)
-      if (!ownerStation?.sessions.some(session => session.id === owner.session)) {
+      if (!tendiesOfRole(writer.current(), callerStationId).some(session => session.id === owner.session)) {
         refuse(`the session "${owner.session}" is not in "${callerStationId}"`)
       }
       const name = ownedNameOf(expectedStationId)
@@ -3879,10 +3879,10 @@ export const startStationHosting = (options: {
   const homeOf = (shell: StationRecord, session: SessionRecord): string | undefined =>
     [...[...(session.movedFrom ?? [])].reverse(), session.lifecycleOwner?.stationId, shell.formerOwner?.stationId ?? undefined]
       .find((id): id is string => id !== undefined && id !== shell.id && declaredFacts(id) !== undefined)
-  const sendOccupantsHome = async (shell: StationRecord, running: boolean): Promise<void> => {
+  const sendOccupantsHome = async (document: StateDocument, shell: StationRecord, running: boolean): Promise<void> => {
     const send = options.sendHome
     if (send === undefined) return
-    for (const session of shell.sessions) {
+    for (const session of tendiesOfRole(document, shell.id)) {
       if (session.alive && !running) continue
       const home = homeOf(shell, session)
       if (home === undefined) continue
@@ -3890,20 +3890,25 @@ export const startStationHosting = (options: {
         report(`[tend] "${session.id}" could not go home from "${shell.id}" to "${home}":`, error))
     }
   }
-  const clearShell = async (stationId: string): Promise<SessionRecord[]> => {
-    const shell = writer.current().stations.find(station => station.id === stationId && isShell(station))
-    if (shell !== undefined) await sendOccupantsHome(shell, true)
+  const clearShell = async (stationId: string): Promise<readonly SessionRecord[]> => {
+    const document = writer.current()
+    const shell = document.stations.find(station => station.id === stationId && isShell(station))
+    if (shell !== undefined) await sendOccupantsHome(document, shell, true)
     await publishWorld()
-    return writer.current().stations.find(station => station.id === stationId)?.sessions ?? []
+    return tendiesOfRole(writer.current(), stationId)
   }
   const wantsSendingHome = (document: StateDocument): boolean =>
-    document.stations.some(station => isShell(station) &&
-      (station.sessions.length === 0 || station.sessions.some(session => !session.alive && homeOf(station, session) !== undefined)))
+    document.stations.some(station => {
+      if (!isShell(station)) return false
+      const sessions = tendiesOfRole(document, station.id)
+      return sessions.length === 0 || sessions.some(session => !session.alive && homeOf(station, session) !== undefined)
+    })
   let sendingHome = false
   const sendRestingHome = (): Promise<void> => admitHosting(async () => {
     sendingHome = false
     if (!admitting()) return
-    for (const shell of writer.current().stations.filter(isShell)) await sendOccupantsHome(shell, false)
+    const document = writer.current()
+    for (const shell of document.stations.filter(isShell)) await sendOccupantsHome(document, shell, false)
     await publishWorld()
   })
   const queueSendingHome = (document: StateDocument): void => {
@@ -3943,8 +3948,7 @@ export const startStationHosting = (options: {
         return
       }
       const owner = state.owner.session
-      const caller = document.stations.find(station => station.id === callerStationId)
-      if (!caller?.sessions.some(session => session.id === owner)) refuse(`its owner "${owner}" is not in "${callerStationId}"`)
+      if (!tendiesOfRole(document, callerStationId).some(session => session.id === owner)) refuse(`its owner "${owner}" is not in "${callerStationId}"`)
       await retireOwned(state)
       await publishWorld()
     })

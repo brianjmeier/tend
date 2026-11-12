@@ -8,7 +8,7 @@ import type {
 } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
 import { sendFingerprintOf } from "../state/mail-tail"
-import { everySession } from "../state/state-document"
+import { everyTendy, tendyIn, withTendy } from "../state/tendies"
 import { hasExactKeys, isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
 import { preRenameDigest } from "../state/pre-rename-spelling"
 import type { OwnerClock } from "../runtime/timers"
@@ -116,13 +116,7 @@ export type SessionMail = {
 const findLive = (
   document: StateDocument,
   id: string,
-): SessionRecord | undefined => {
-  for (const station of document.stations) {
-    const session = station.sessions.find((candidate) => candidate.id === id)
-    if (session !== undefined) return session
-  }
-  return undefined
-}
+): SessionRecord | undefined => tendyIn(document, id)?.session
 
 const findArchived = (
   document: StateDocument,
@@ -235,17 +229,8 @@ export const withMailTo = (
   document: StateDocument,
   sessionId: string,
   message: Omit<SessionMessage, "revision">,
-): StateDocument => ({
-  ...document,
-  stations: document.stations.map((station) => ({
-    ...station,
-    sessions: station.sessions.map((session) =>
-      session.id === sessionId
-        ? { ...session, mail: appendToMailbox(session.mail, message, sessionId) }
-        : session,
-    ),
-  })),
-})
+): StateDocument =>
+  withTendy(document, sessionId, (session) => ({ ...session, mail: appendToMailbox(session.mail, message, sessionId) }))
 
 const isInState = (
   document: StateDocument,
@@ -319,11 +304,10 @@ export const createSessionMail = (options: {
     if (sender.kind === "user") return { tags: [] }
     if (sender.kind === "forwarded") return { via: { stationId: sender.stationId }, tags: [] }
     if (sender.kind === "agent") {
-      const home = writer.current().stations.find((station) =>
-        station.sessions.some((session) => session.id === sender.sessionId))
+      const home = tendyIn(writer.current(), sender.sessionId)?.stationId
       if (home === undefined) return { tags: [] }
-      const tags = joinMessageTags([relations(home.id, sender.sessionId, recipient)], `The station "${home.id}" mail relations`)
-      return tags.length === 0 ? { tags } : { via: { stationId: home.id }, tags }
+      const tags = joinMessageTags([relations(home, sender.sessionId, recipient)], `The station "${home}" mail relations`)
+      return tags.length === 0 ? { tags } : { via: { stationId: home }, tags }
     }
     const { stationId, running } = sender
     if (running.kind === "closure") {
@@ -346,7 +330,7 @@ export const createSessionMail = (options: {
       speakably(RELAY_SAID_MESSAGE)
     }
     const named = said.session
-    const speaker = everySession(writer.current()).find((session) => session.id === named || session.callsign === named)
+    const speaker = everyTendy(writer.current()).find((session) => session.id === named || session.callsign === named)
     if (speaker === undefined) {
       speakably(`A relay passes on a session's words; "${named}" is no session on this daemon.`)
     }
@@ -449,14 +433,7 @@ export const createSessionMail = (options: {
       }
       const appended = withMailTo(document, id, message)
       if (!entersSession) return appended
-      return {
-        ...appended,
-        stations: appended.stations.map(station => ({
-          ...station,
-          sessions: station.sessions.map(candidate =>
-            candidate.id === id ? { ...candidate, inputRevision: current + 1 } : candidate),
-        })),
-      }
+      return withTendy(appended, id, candidate => ({ ...candidate, inputRevision: current + 1 }))
     })
     callOptions?.onCommitted?.()
     return repeated ?? answerOf(id, delivery)

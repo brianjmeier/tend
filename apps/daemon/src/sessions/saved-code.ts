@@ -23,11 +23,11 @@ import {
 } from "../../../../packages/tend/src/saved-code"
 import {
   withConversationRun,
-  withSessionRun,
   type ConversationRunRecord,
   type SessionRecord,
   type StateDocument,
 } from "../state/state-document"
+import { tendiesOfRole, withTendy } from "../state/tendies"
 import type { StateWriter } from "../state/state-writer"
 import type { Caller } from "../transport/caller"
 import { findLive } from "./session-boards"
@@ -82,7 +82,7 @@ export const withoutSavedCode = (session: SessionRecord): SessionRecord =>
 const byName = (left: SavedCode, right: SavedCode): number => left.name.localeCompare(right.name)
 
 const heldShelfOf = (document: StateDocument, stationId: string, input: SavedCodeHeldInput): SavedCode[] => {
-  const session = document.stations.find((station) => station.id === stationId)?.sessions.find((candidate) => candidate.id === input.session)
+  const session = tendiesOfRole(document, stationId).find((candidate) => candidate.id === input.session)
   if (session === undefined) speakably(`"${stationId}" does not hold "${input.session}"; a station reads only the saved code of a session it holds.`)
   const shelf = session.run?.kind === "conversation" ? (session.run.savedCode ?? {}) : {}
   return Object.values(shelf).sort(byName)
@@ -143,7 +143,7 @@ export const createSessionCode = (options: { writer: StateWriter; clock: Clock }
         speakably(`A session keeps at most ${SAVED_CODE_MAX_BYTES_PER_SESSION} bytes of saved code; remove some first.`)
       }
       saved = entryOf(record)
-      return withSessionRun(document, sessionId, withShelf(run, next))
+      return withTendy(document, sessionId, (held) => withConversationRun(held, withShelf(run, next)))
     })
     return saved!
   }
@@ -168,7 +168,7 @@ export const createSessionCode = (options: { writer: StateWriter; clock: Clock }
       const { run } = heldBy(document, sessionId)
       if (ownRecord(run.savedCode, name) === undefined) missing(name)
       const { [name]: _gone, ...kept } = run.savedCode ?? {}
-      return withSessionRun(document, sessionId, withShelf(run, kept))
+      return withTendy(document, sessionId, (session) => withConversationRun(session, withShelf(run, kept)))
     })
   }
 
@@ -181,7 +181,7 @@ export const createSessionCode = (options: { writer: StateWriter; clock: Clock }
       const standing = ownRecord(conversation.savedCode, name)
       if (!isNoted(standing, note)) return document
       const record: SavedCode = { ...standing, runs: withRun(standing.runs, run) }
-      return withSessionRun(document, sessionId, withShelf(conversation, { ...conversation.savedCode, [name]: record }))
+      return withTendy(document, sessionId, (session) => withConversationRun(session, withShelf(conversation, { ...conversation.savedCode, [name]: record })))
     })
   }
 

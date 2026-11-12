@@ -1,5 +1,6 @@
 import { TEND_DOOR, type GatedSession } from "../../../../packages/tend/src/index"
 import type { SessionRecord, StateDocument } from "../state/state-document"
+import { tendiesIn } from "../state/tendies"
 import type { StationHealthSignal } from "../stations/station-health-watch"
 
 type Board = Pick<StateDocument, "stations" | "agents">
@@ -13,11 +14,9 @@ const gates = (gated: readonly string[], session: SessionRecord): boolean =>
 export const gatedSessionsOf = (document: Board, checker: string): readonly GatedSession[] | null => {
   const permissions = document.agents?.permissions
   if (permissions?.checker !== checker) return null
-  return document.stations
-    .filter((station) => station.id !== checker)
-    .flatMap((station) => station.sessions
-      .filter((session) => session.alive && gates(permissions.gated, session))
-      .map((session) => ({ sessionId: session.id, callsign: session.callsign, station: station.id, ...(session.parentId === undefined ? {} : { parentId: session.parentId }) })))
+  return tendiesIn(document)
+    .filter(({ stationId, session }) => stationId !== checker && session.alive && gates(permissions.gated, session))
+    .map(({ stationId, session }) => ({ sessionId: session.id, callsign: session.callsign, station: stationId, ...(session.parentId === undefined ? {} : { parentId: session.parentId }) }))
 }
 
 /** Fires when `checker`'s gated sessions change, and only then. */

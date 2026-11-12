@@ -48,8 +48,9 @@ import type {
 } from "../state/state-document"
 import {
   mapConversationRun,
-  withSessionRun,
+  withConversationRun,
 } from "../state/state-document"
+import { tendyIn, withEachTendy, withTendy } from "../state/tendies"
 import type { StateWriter } from "../state/state-writer"
 import { keptBoard, type SessionFileKeep } from "../state/session-files"
 import {
@@ -90,13 +91,7 @@ export type SessionBoards = {
 export const findLive = (
   document: StateDocument,
   id: string,
-): SessionRecord | undefined => {
-  for (const station of document.stations) {
-    const session = station.sessions.find((candidate) => candidate.id === id)
-    if (session !== undefined) return session
-  }
-  return undefined
-}
+): SessionRecord | undefined => tendyIn(document, id)?.session
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
@@ -301,11 +296,6 @@ export const assertMayDraw = (
   }
 }
 
-const hostingStationOf = (document: StateDocument, sessionId: string): string | undefined =>
-  document.stations.find((station) =>
-    station.sessions.some((session) => session.id === sessionId),
-  )?.id
-
 export const assertMayDrawStationBoard = (
   document: StateDocument,
   station: StationRecord,
@@ -320,7 +310,7 @@ export const assertMayDrawStationBoard = (
     )
   }
   if (caller.kind !== "agent") return
-  if (hostingStationOf(document, caller.sessionId) === station.id) return
+  if (tendyIn(document, caller.sessionId)?.stationId === station.id) return
   if (linkedOn(ownBoard(station.boards, boardId), caller.sessionId)) return
   speakably(
     `A session draws on its own boards, on a board it is linked on, or on its station's boards; "${caller.sessionId}" is none of those for "${station.id}/${boardId}".`,
@@ -456,68 +446,57 @@ export const linkShapeInDocument = (
   newSessionId: string,
 ): StateDocument => {
   const ownerId = validateSpawnLink(document, link, caller)
-  return {
-    ...document,
-    stations: document.stations.map((station) => ({
-      ...station,
-      sessions: station.sessions.map((session) => {
-        if (session.id !== ownerId || session.run?.kind !== "conversation") return session
-        const run = session.run
-        const board = run.boards![link.board]!
-        return mapConversationRun(session, (current) => ({
-          ...current,
-          boards: {
-            ...current.boards,
-            [link.board]: {
-              ...board,
-              revision: board.revision + 1,
-              shapes: board.shapes.map((shape) =>
-                shape.id === link.shape ? { ...shape, link: { session: newSessionId } } : shape,
-              ),
-            },
-          },
-        }))
-      }),
-    })),
-  }
+  return withTendy(document, ownerId, (session) => {
+    if (session.run?.kind !== "conversation") return session
+    const run = session.run
+    const board = run.boards![link.board]!
+    return mapConversationRun(session, (current) => ({
+      ...current,
+      boards: {
+        ...current.boards,
+        [link.board]: {
+          ...board,
+          revision: board.revision + 1,
+          shapes: board.shapes.map((shape) =>
+            shape.id === link.shape ? { ...shape, link: { session: newSessionId } } : shape,
+          ),
+        },
+      },
+    }))
+  })
 }
 
 export const unlinkSessionInDocument = (
   document: StateDocument,
   sessionId: string,
-): StateDocument => ({
-  ...document,
-  stations: document.stations.map((station) => ({
-    ...station,
-    sessions: station.sessions.map((session) => {
-      const run = session.run
-      if (run?.kind !== "conversation") return session
-      let touched = false
-      const withoutSessionLink = (board: BoardRecord): BoardRecord => {
-        if (!board.shapes.some((shape) => linkedSession(shape.link) === sessionId)) return board
-        touched = true
-        return {
-          ...board,
-          revision: board.revision + 1,
-          shapes: board.shapes.map((shape) => {
-            if (linkedSession(shape.link) !== sessionId) return shape
-            const { link: _gone, ...rest } = shape
-            return rest
-          }),
-        }
+): StateDocument =>
+  withEachTendy(document, (session) => {
+    const run = session.run
+    if (run?.kind !== "conversation") return session
+    let touched = false
+    const withoutSessionLink = (board: BoardRecord): BoardRecord => {
+      if (!board.shapes.some((shape) => linkedSession(shape.link) === sessionId)) return board
+      touched = true
+      return {
+        ...board,
+        revision: board.revision + 1,
+        shapes: board.shapes.map((shape) => {
+          if (linkedSession(shape.link) !== sessionId) return shape
+          const { link: _gone, ...rest } = shape
+          return rest
+        }),
       }
-      const boards = run.boards === undefined
-        ? undefined
-        : Object.fromEntries(Object.entries(run.boards).map(([boardId, board]) => [boardId, withoutSessionLink(board)]))
-      return touched
-        ? mapConversationRun(session, (current) => ({
-            ...current,
-            ...(boards === undefined ? {} : { boards }),
-          }))
-        : session
-    }),
-  })),
-})
+    }
+    const boards = run.boards === undefined
+      ? undefined
+      : Object.fromEntries(Object.entries(run.boards).map(([boardId, board]) => [boardId, withoutSessionLink(board)]))
+    return touched
+      ? mapConversationRun(session, (current) => ({
+          ...current,
+          ...(boards === undefined ? {} : { boards }),
+        }))
+      : session
+  })
 
 export const selectorOf = (caller: BoardCaller): BoardSelector =>
   caller.kind === "agent" ? { session: caller.sessionId } : "user"
@@ -994,11 +973,11 @@ export const heldBoards = (document: StateDocument, holder: ResolvedHolder, call
         history: holder.run.boardCommentHistory ?? {},
         assertMayUse: (id: string) => assertMayDraw(holder.run, holder.sessionId, id, caller),
         withBoard: (into: StateDocument, boardId: string, board: BoardRecord, aged: readonly BoardComment[]): StateDocument =>
-          withSessionRun(into, holder.sessionId, {
+          withTendy(into, holder.sessionId, (session) => withConversationRun(session, {
             ...holder.run,
             boards: { ...(holder.run.boards ?? {}), [boardId]: board },
             ...withAged(holder.run.boardCommentHistory, boardId, aged),
-          }),
+          })),
       }
   return { ...held, mayUse: (id) => passes(() => held.assertMayUse(id)) }
 }
@@ -1140,9 +1119,7 @@ export const createSessionBoards = (options: {
       const { sessionId, run } = holder
       assertMayDraw(run, sessionId, boardId, caller)
       assertExpectedBoardRevision(run.boards, boardId, expectedRevision)
-      const on = document.stations
-        .flatMap((station) => station.sessions)
-        .find((candidate) => candidate.id === sessionId)?.machine
+      const on = findLive(document, sessionId)?.machine
       const cards = on === undefined ? undefined : cardsOf(ops, on)
       const answer: BoardPatchAnswer = { ...(cards === undefined ? {} : { cards }), ...paged }
       if (restore && (ops.length !== 1 || ops[0]?.op !== "restore")) {
@@ -1165,7 +1142,7 @@ export const createSessionBoards = (options: {
         return {
           answer,
           keeps: [],
-          document: withSessionRun(document, sessionId, { ...withoutClosedBoard(run, boardId), boards }),
+          document: withTendy(document, sessionId, (session) => withConversationRun(session, { ...withoutClosedBoard(run, boardId), boards })),
         }
       }
       if (
@@ -1212,12 +1189,12 @@ export const createSessionBoards = (options: {
       return {
         answer,
         keeps: closedBoard === undefined ? [] : [keptBoard(sessionId, boardId, closedBoard)],
-        document: withSessionRun(told, sessionId, {
+        document: withTendy(told, sessionId, (session) => withConversationRun(session, {
           ...restRun,
           ...(boards === undefined ? {} : { boards }),
           ...(archivedBoards === undefined ? {} : { archivedBoards }),
           ...(Object.keys(viewers).length === 0 ? {} : { boardViewers: viewers }),
-        }),
+        })),
       }
     }
 
@@ -1333,7 +1310,7 @@ export const createSessionBoards = (options: {
       if (ownClosed(run.archivedBoards, boardId) === undefined) {
         speakably(`The session "${sessionId}" holds no closed board "${boardId}".`)
       }
-      return withSessionRun(document, sessionId, withoutCommentHistory(withoutClosedBoard(run, boardId), boardId))
+      return withTendy(document, sessionId, (session) => withConversationRun(session, withoutCommentHistory(withoutClosedBoard(run, boardId), boardId)))
     })
   }
 

@@ -18,6 +18,7 @@ import type { Caller } from "../transport/caller"
 import { findLive, resolveBoardOwner } from "./session-boards"
 import { mapConversationRun, type ConversationRunRecord, type StateDocument } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
+import { tendiesIn, withTendy } from "../state/tendies"
 import { isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
 import { report as defaultReport } from "../runtime/report"
 import { speakably } from "../../../../packages/protocol/src/errors"
@@ -147,21 +148,16 @@ export const setBoardViewersInDocument = (
   sessionId: string,
   boardId: string,
   viewers: readonly BoardViewer[],
-): StateDocument => ({
-  ...document,
-  stations: document.stations.map((station) => ({
-    ...station,
-    sessions: station.sessions.map((session) => {
-      if (session.id !== sessionId || session.run?.kind !== "conversation") return session
-      const run = session.run
-      const { boardViewers: _standing, ...rest } = run
-      const next = withBoardViewers(run.boardViewers, boardId, viewers)
-      return mapConversationRun(session, () =>
-        next === undefined ? rest : { ...rest, boardViewers: next },
-      )
-    }),
-  })),
-})
+): StateDocument =>
+  withTendy(document, sessionId, (session) => {
+    if (session.run?.kind !== "conversation") return session
+    const run = session.run
+    const { boardViewers: _standing, ...rest } = run
+    const next = withBoardViewers(run.boardViewers, boardId, viewers)
+    return mapConversationRun(session, () =>
+      next === undefined ? rest : { ...rest, boardViewers: next },
+    )
+  })
 
 export const createBoardPresence = (options: {
   scope: DaemonScope
@@ -213,19 +209,17 @@ export const createBoardPresence = (options: {
     await writer.writeIfChanged((document) => {
       let next = document
       let touched = false
-      for (const station of document.stations) {
-        for (const session of station.sessions) {
-          const run = session.run
-          if (run?.kind !== "conversation" || run.boardViewers === undefined) continue
-          for (const [boardId, viewers] of Object.entries(run.boardViewers)) {
-            const boardStands = run.boards?.[boardId] !== undefined
-            const kept = boardStands
-              ? viewers.filter((viewer) => vouched(session.id, boardId, viewer))
-              : []
-            if (kept.length === viewers.length) continue
-            touched = true
-            next = setBoardViewersInDocument(next, session.id, boardId, kept)
-          }
+      for (const { session } of tendiesIn(document)) {
+        const run = session.run
+        if (run?.kind !== "conversation" || run.boardViewers === undefined) continue
+        for (const [boardId, viewers] of Object.entries(run.boardViewers)) {
+          const boardStands = run.boards?.[boardId] !== undefined
+          const kept = boardStands
+            ? viewers.filter((viewer) => vouched(session.id, boardId, viewer))
+            : []
+          if (kept.length === viewers.length) continue
+          touched = true
+          next = setBoardViewersInDocument(next, session.id, boardId, kept)
         }
       }
       forgetBoardsGone(next)

@@ -9,8 +9,9 @@ import { messageOf } from "../../../../packages/protocol/src/errors"
 import type { DaemonLog } from "../runtime/daemon-log"
 import { countLoad } from "../runtime/main-thread-watch"
 import { syncOwnerDirectory, writeOwnerFile } from "./owner-file"
-import { everySession, type SessionRecord, type StateDocument } from "./state-document"
+import type { SessionRecord, StateDocument } from "./state-document"
 import { withoutAnswerDrafts } from "./state-document-version"
+import { everyTendy } from "./tendies"
 
 export const CLOSED_BOARDS_DIRECTORY = "closed-boards"
 const SENT_TURNS_DIRECTORY = "sent-turns"
@@ -81,7 +82,7 @@ const isMissing = (error: unknown): boolean =>
   typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT"
 
 const sessionsOf = (document: StateDocument): ReadonlyMap<string, SessionRecord> =>
-  new Map(everySession(document).map((session) => [session.id, session]))
+  new Map(everyTendy(document).map((session) => [session.id, session]))
 
 const refuse = (detail: string): never => {
   throw new Error(`${detail}.`)

@@ -6,6 +6,7 @@ import type { StationChangeAuthor, Tend } from "../../../../packages/tend/src/in
 import type { DaemonScope } from "../runtime/daemon-runtime"
 import type { MemoryAdmission } from "../machines/memory-admission"
 import type { MemoryListing } from "../../../../packages/tend/src/index"
+import { tendiesOfRole } from "../state/tendies"
 
 /** What a station activation reads and asks of its machine's memory; its
  *  asks leave the line when the activation retires. */
@@ -67,8 +68,8 @@ export const prepareStationActivation = (options: {
     settle: async (input) => { memory.admission.settle(memoryOwner, input.key) },
     withdraw: async (input) => { memory.admission.withdraw(memoryOwner, input.key) },
     ahead: async (input) => {
-      const own = options.writer.current().stations.find((station) => station.id === options.stationId)?.sessions.some((session) => session.id === input.session)
-      if (own !== true) throw new Error(`The session "${input.session}" is not in the station "${options.stationId}"; a station moves only its own starts ahead.`)
+      const own = tendiesOfRole(options.writer.current(), options.stationId).some((session) => session.id === input.session)
+      if (!own) throw new Error(`The session "${input.session}" is not in the station "${options.stationId}"; a station moves only its own starts ahead.`)
       memory.admission.ahead(input.session)
     },
   }

@@ -7,6 +7,7 @@ import type { GrantCall, GrantJournal } from "../sessions/grant-journal"
 import { syncOwnerDirectory, writeOwnerFile } from "../state/owner-file"
 import { readStableRegularFile } from "../state/stable-regular-file"
 import type { StateDocument } from "../state/state-document"
+import { tendyIn } from "../state/tendies"
 import { speakably } from "../../../../packages/protocol/src/errors"
 
 const CALLS_ATTACHED = 5
@@ -83,14 +84,12 @@ const loadReports = async (directory: string): Promise<Report[]> => {
 }
 
 export const reportSessionOf = (document: Pick<StateDocument, "stations">, sessionId: string, versionOf: (stationId: string) => string | null): ReportSession => {
-  for (const station of document.stations) {
-    const session = station.sessions.find((candidate) => candidate.id === sessionId)
-    if (session === undefined) continue
-    const run = session.run?.kind === "conversation" ? session.run : null
-    return { id: session.id, callsign: session.callsign, displayName: session.displayName, stationId: station.id, stationVersion: versionOf(station.id),
-      program: run === null ? null : run.program, model: run?.summary.model ?? null }
-  }
-  return speakably(`No session ${sessionId} is on this daemon.`)
+  const held = tendyIn(document, sessionId)
+  if (held === undefined) return speakably(`No session ${sessionId} is on this daemon.`)
+  const { stationId, session } = held
+  const run = session.run?.kind === "conversation" ? session.run : null
+  return { id: session.id, callsign: session.callsign, displayName: session.displayName, stationId, stationVersion: versionOf(stationId),
+    program: run === null ? null : run.program, model: run?.summary.model ?? null }
 }
 
 export const openReports = async (options: Options) => {

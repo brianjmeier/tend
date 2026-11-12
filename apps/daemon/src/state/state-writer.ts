@@ -7,11 +7,11 @@ import { UNWATCHED, type MainThreadWatch } from "../runtime/main-thread-watch"
 import type { DaemonScope } from "../runtime/daemon-runtime"
 import { NODE_SESSION_DISK, sessionFilesIn, type SessionFileKeep, type SessionFileReads } from "./session-files"
 import { createDurableDocument } from "./durable-document"
+import { tendyIn } from "./tendies"
 
 import {
   emptyStateDocument,
   projectStation,
-  holdingStationOf,
   requestCountsOf,
   sameVisibleStation,
   type RequestRecord,
@@ -77,7 +77,7 @@ const progressedStations = (previous: StateDocument, next: StateDocument): Set<s
   }
   const senderOf = ({ from }: RequestRecord): string | undefined => {
     if (from.kind === "station") return from.stationId
-    if (from.kind === "agent") return holdingStationOf(next, from.sessionId)
+    if (from.kind === "agent") return tendyIn(next, from.sessionId)?.stationId
     return undefined
   }
   return new Set(next.requests.filter(isProgressed).flatMap((request) => [request.to, senderOf(request)].filter((id) => id !== undefined)))
