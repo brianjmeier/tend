@@ -588,7 +588,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-433 — Brian can put Safety's reviewers on Claude Code (Haiku first), and a reviewer there delivers its verdict](upkeep/issues/433-brian-can-put-safety-reviewers-on-claude-code.md) | bug | done |
 | [UPK-434 — A handoff file parses in short slices, and a freeze names the memory garbage collection freed](upkeep/issues/434-a-handoff-file-parses-in-short-slices.md) | bug | done |
 | [UPK-435 — Safety's page and sidebar row show its real reviewers and whether checks are getting verdicts](upkeep/issues/435-safety-counts-its-reviewers-and-says-whether-checks-get-verdicts.md) | bug | done |
-| [UPK-436 — A freeze names the garbage collection of memory the block itself made](upkeep/issues/436-a-freeze-names-garbage-collection-of-what-the-block-made.md) | bug | needs-info |
+| [UPK-436 — A freeze names the garbage collection of memory the block itself made](upkeep/issues/436-a-freeze-names-garbage-collection-of-what-the-block-made.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

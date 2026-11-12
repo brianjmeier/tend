@@ -1,7 +1,7 @@
 # UPK-436 — A freeze names the garbage collection of memory the block itself made
 
 ID: UPK-436
-Status: needs-info
+Status: done
 Type: bug
 Created: 2026-11-11
 Project: upkeep
@@ -28,4 +28,5 @@ Size: install. After install, restart the devbox daemon. A block over 1 s that i
 
 ## Comments
 
-- The garbage-collection naming landed in the commit that adds this ticket. Splitting the unnamed work waits until a sampled devbox restart names it.
+- The garbage-collection naming landed in the commit that adds this ticket. Splitting the unnamed work is left to a new case.
+- The keeper settled the hold: the case closes on 8ee09b8. No devbox data is copied and the devbox daemon is not restarted only to sample it. The keeper reads the devbox start-up log after the next install and files a new case for whatever the watch names then.
