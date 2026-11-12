@@ -18,6 +18,7 @@ import { openStateWriter } from "../../daemon/src/state/state-writer"
 import type { StateDocument } from "../../daemon/src/state/state-document"
 import { startDaemonServer } from "../../daemon/src/transport/daemon-server"
 import { realClock, type Clock } from "../../daemon/src/runtime/timers"
+import { NOT_SAMPLED } from "../../daemon/src/runtime/cpu-sample"
 import { watchMainThread, type MainThreadWatch } from "../../daemon/src/runtime/main-thread-watch"
 import { buildProcedures } from "../../daemon/src/transport/procedures"
 import { createUpdateLine } from "../../daemon/src/transport/update-status"
@@ -650,7 +651,7 @@ describe("tend mcp", () => {
     const clock: Clock = { now: () => now, setTimeout: (callback) => { beat = callback; return callback }, clearTimeout: () => { beat = undefined } }
     let cpu = 0
     const warnings: string[] = []
-    const mainThread = watchMainThread({ clock, warn: (line) => warnings.push(line), hottestFrame: () => null, heapBytes: () => 0, nextTurn: async () => {}, cpuMs: () => cpu })
+    const mainThread = watchMainThread({ clock, warn: (line) => warnings.push(line), sampler: NOT_SAMPLED, heapBytes: () => 0, nextTurn: async () => {}, cpuMs: () => cpu })
     open.push(async () => mainThread.stop())
     const { socketPath } = await daemon({ mainThread })
     const { client, requests } = serve(socketPath, { TEND_SOCKET: socketPath, TEND_SESSION_TOKEN: TOKEN })

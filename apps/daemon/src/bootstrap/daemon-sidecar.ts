@@ -10,7 +10,7 @@ import { fileSystemDirectoryWatch, fileSystemFingerprint, GOOGLE_CLOUD_SIGN_IN_E
 import { startOwnedSubprocess } from "../runtime/disposable-subprocess"
 import { createTraceCapture } from "../runtime/trace-capture"
 import { realClock, realTimers } from "../runtime/timers"
-import { NO_CPU_SAMPLE, sampleMainThread } from "../runtime/cpu-sample"
+import { jscProfiler, sampleWindows } from "../runtime/cpu-sample"
 import { mainThreadCpuMs } from "../runtime/main-thread-cpu"
 import { watchMainThread } from "../runtime/main-thread-watch"
 import { heapSize } from "bun:jsc"
@@ -419,7 +419,11 @@ const boot = bootDaemonWithRollback({
     const mainThread = watchMainThread({
       clock: { now: () => performance.now(), ...realTimers },
       warn: (line) => daemonLog.warn(line),
-      hottestFrame: process.env.TEND_SAMPLE_MAIN_THREAD === "1" ? sampleMainThread() : NO_CPU_SAMPLE,
+      sampler: sampleWindows({
+        clock: { now: () => performance.now() },
+        profiler: jscProfiler((error) => daemonLog.warn(`[tend] the main-thread sampler stopped: ${String(error)}`)),
+        alwaysOn: process.env.TEND_SAMPLE_MAIN_THREAD === "1",
+      }),
       heapBytes: heapSize,
       nextTurn: () => new Promise<void>(resolve => setImmediate(resolve)),
       cpuMs: mainThreadCpuMs(process),

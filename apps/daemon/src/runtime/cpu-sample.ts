@@ -2,6 +2,12 @@ import * as jsc from "bun:jsc"
 
 export type SampledFrame = { name: string; sourceURL?: string | null; line: number }
 export type SampledTrace = { frames: readonly SampledFrame[] }
+export type HotFrame = { frame: string; samples: number }
+
+const HOT_FRAMES = 3
+const START_UP_MS = 5 * 60_000
+const AFTER_BLOCK_MS = 60_000
+const SAMPLE_INTERVAL_US = 1_000
 
 const placeOf = (frame: SampledFrame): string | null => {
   if (!frame.sourceURL || frame.line <= 0 || frame.line >= 4_294_967_295) return null
@@ -18,30 +24,85 @@ const describe = (trace: SampledTrace): string | null => {
   return `${leaf.name} in ${placed}`
 }
 
-export const hottestFrameOf = (traces: readonly SampledTrace[]): string | null => {
+export const hottestFramesOf = (traces: readonly SampledTrace[]): HotFrame[] => {
   const counts = new Map<string, number>()
-  let hottest: string | null = null
-  let most = 0
   for (const trace of traces) {
     const frame = describe(trace)
-    if (frame === null) continue
-    const count = (counts.get(frame) ?? 0) + 1
-    counts.set(frame, count)
-    if (count > most) { most = count; hottest = frame }
+    if (frame !== null) counts.set(frame, (counts.get(frame) ?? 0) + 1)
   }
-  return hottest
+  return [...counts]
+    .sort((left, right) => right[1] - left[1])
+    .slice(0, HOT_FRAMES)
+    .map(([frame, samples]) => ({ frame, samples }))
 }
 
-export const NO_CPU_SAMPLE = (): string | null => null
+export type SamplingProfiler = {
+  start(): void
+  stop(): void
+  traces(): readonly SampledTrace[]
+}
 
-type SamplingProfiler = {
-  startSamplingProfiler(): void
+export type MainThreadSampler = {
+  sampling(): boolean
+  hottestFrames(): readonly HotFrame[]
+  blocked(): void
+}
+
+export const NOT_SAMPLED: MainThreadSampler = {
+  sampling: () => false,
+  hottestFrames: () => [],
+  blocked: () => {},
+}
+
+export const sampleWindows = (options: {
+  clock: { now(): number }
+  profiler: SamplingProfiler
+  alwaysOn: boolean
+}): MainThreadSampler => {
+  const { clock, profiler, alwaysOn } = options
+  let until = alwaysOn ? Infinity : clock.now() + START_UP_MS
+  let running = true
+  profiler.start()
+  return {
+    sampling: () => running,
+    hottestFrames: () => {
+      if (!running) return []
+      const frames = hottestFramesOf(profiler.traces())
+      if (clock.now() >= until) {
+        running = false
+        profiler.stop()
+      }
+      return frames
+    },
+    blocked: () => {
+      until = Math.max(until, clock.now() + AFTER_BLOCK_MS)
+      if (running) return
+      running = true
+      profiler.start()
+    },
+  }
+}
+
+type JscProfiling = {
+  profile(work: () => Promise<void>, sampleIntervalUs: number): Promise<unknown>
   samplingProfilerStackTraces(): { traces: SampledTrace[] }
 }
 
-export const sampleMainThread = (): (() => string | null) => {
-  const profiler = jsc as unknown as SamplingProfiler
-  profiler.startSamplingProfiler()
-  profiler.samplingProfilerStackTraces()
-  return () => hottestFrameOf(profiler.samplingProfilerStackTraces().traces)
+export const jscProfiler = (report: (error: unknown) => void): SamplingProfiler => {
+  const profiling = jsc as unknown as JscProfiling
+  let release: (() => void) | null = null
+  return {
+    start: () => {
+      if (release !== null) return
+      const window = Promise.withResolvers<void>()
+      release = window.resolve
+      profiling.profile(() => window.promise, SAMPLE_INTERVAL_US).catch(report)
+    },
+    stop: () => {
+      profiling.samplingProfilerStackTraces()
+      release?.()
+      release = null
+    },
+    traces: () => profiling.samplingProfilerStackTraces().traces,
+  }
 }

@@ -23,6 +23,7 @@ import { openStateWriter } from "../state/state-writer"
 import { buildProcedures } from "../transport/procedures"
 import { temporaryDirectories } from "../test-support/temporary-directories"
 import { createDaemonRuntime, type DaemonRuntime } from "./daemon-runtime"
+import { NOT_SAMPLED } from "./cpu-sample"
 import { HOLD_BUDGET_MS, watchMainThread, type MainThreadWatch } from "./main-thread-watch"
 import { passStops } from "../stations/pass-handle"
 
@@ -219,7 +220,7 @@ const fixtureLoop = async (tend: Tend): Promise<void> => {
 
 const realWatch = () => {
   const clock = testClock({ startsAt: 0 })
-  return watchMainThread({ clock: { now: () => performance.now(), ...clock.timers }, warn: () => {}, hottestFrame: () => null, heapBytes: () => 0, nextTurn: async () => {}, cpuMs: () => 0 })
+  return watchMainThread({ clock: { now: () => performance.now(), ...clock.timers }, warn: () => {}, sampler: NOT_SAMPLED, heapBytes: () => 0, nextTurn: async () => {}, cpuMs: () => 0 })
 }
 
 describe("the main thread's 50 ms budget", () => {

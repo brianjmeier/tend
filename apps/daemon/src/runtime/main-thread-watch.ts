@@ -1,9 +1,11 @@
 import { AsyncLocalStorage } from "node:async_hooks"
 
+import type { HotFrame, MainThreadSampler } from "./cpu-sample"
 import type { Clock, Timers } from "./timers"
 
 const BEAT_MS = 250
 const BLOCKED_MS = 1_000
+const SAMPLED_BLOCK_MS = 200
 export const HOLD_BUDGET_MS = 50
 const SLICE_MS = 10
 const MB = 1_000_000
@@ -99,15 +101,20 @@ const phasesLine = (phases: ReadonlySet<Phase>, armedAt: number, now: number, bl
   return `, in ${named.map(([name, ms]) => `${name} (${ms} ms)`).join(", ")}`
 }
 
+const framesLine = (frames: readonly HotFrame[]): string => {
+  if (frames.length === 0) return "; no frame was sampled"
+  return `; the hottest frames were ${frames.map(({ frame, samples }) => `${frame} ×${String(samples)}`).join(", ")}`
+}
+
 export const watchMainThread = (options: {
   clock: Clock
   warn: (line: string) => void
-  hottestFrame: () => string | null
+  sampler: MainThreadSampler
   heapBytes: () => number
   nextTurn: () => Promise<void>
   cpuMs: () => number
 }): MainThreadWatch => {
-  const { clock, warn, hottestFrame, heapBytes, nextTurn, cpuMs } = options
+  const { clock, warn, sampler, heapBytes, nextTurn, cpuMs } = options
   let held = new Map<string, number>()
   const phases = new Set<Phase>()
   let tallies = new Map<string, Tally>()
@@ -138,15 +145,16 @@ export const watchMainThread = (options: {
       if (stopped) return
       const now = clock.now()
       const blockedMs = Math.round(now - armedAt - BEAT_MS)
-      const frame = hottestFrame()
+      const reportOverMs = sampler.sampling() ? SAMPLED_BLOCK_MS : BLOCKED_MS
+      const frames = sampler.hottestFrames()
       const heap = heapBytes()
       const freedMb = Math.round((heapPeak - heap) / MB)
       heapPeak = heap
-      if (blockedMs > BLOCKED_MS) {
-        const hottest = frame === null ? "; no frame was sampled" : `; the hottest frame was ${frame}`
+      if (blockedMs > reportOverMs) {
         const freed = freedMb < 1 ? "" : `; garbage collection freed ${String(freedMb)} MB meanwhile`
-        warn(`[tend] the main thread was blocked for ${blockedMs} ms while ${holdersLine(held)} ran${phasesLine(phases, armedAt, now, blockedMs)}${hottest}${freed}.`)
+        warn(`[tend] the main thread was blocked for ${blockedMs} ms while ${holdersLine(held)} ran${phasesLine(phases, armedAt, now, blockedMs)}${framesLine(frames)}${freed}.`)
       }
+      if (blockedMs > BLOCKED_MS) sampler.blocked()
       held = new Map()
       for (const phase of phases) if (phase.endedAt !== null) phases.delete(phase)
       if (now - windowAt >= TALLY_WINDOW_MS) closeWindow(now)

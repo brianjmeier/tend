@@ -599,6 +599,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-444 — A program's long output line is read in linear time, and a start-up freeze names its phase](upkeep/issues/444-an-agent-programs-long-output-line-is-read-in-linear-time.md) | bug | done |
 | [UPK-445 — A refusal on a model the person picked tries the rung's own model first, and switchProgram changes a Worker's model](upkeep/issues/445-a-refusal-on-a-picked-model-tries-the-rung-first.md) | bug | done |
 | [UPK-446 — Agents may request reviewers on their own: requestReview goes through for any login, with no check](upkeep/issues/446-agents-request-reviewers-on-their-own.md) | bug | done |
+| [UPK-447 — Start-up samples the main thread by default, and a block names its three hottest frames](upkeep/issues/447-start-up-samples-frames-by-default.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

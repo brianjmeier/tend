@@ -6,6 +6,7 @@ import { join } from "node:path"
 import { HANDOFF_HISTORY_FILE, HANDOFF_PREFIX_FILE } from "./conversation-handoff"
 import { readHandoffRows, writeHandoffFiles } from "./handoff-file"
 import { mainThreadCpuMs } from "../runtime/main-thread-cpu"
+import { NOT_SAMPLED } from "../runtime/cpu-sample"
 import { HOLD_BUDGET_MS, watchMainThread } from "../runtime/main-thread-watch"
 import type { ConversationPrefixRow } from "../state/state-document"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
@@ -57,7 +58,7 @@ describe("the carried rows' file", () => {
     const watch = watchMainThread({
       clock: { now: mainThreadCpuMs(process), ...testClock({ startsAt: 0 }).timers },
       warn: () => {},
-      hottestFrame: () => null,
+      sampler: NOT_SAMPLED,
       heapBytes: () => 0,
       nextTurn: () => new Promise<void>((resolve) => setImmediate(resolve)),
       cpuMs: () => 0,

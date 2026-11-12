@@ -37,6 +37,7 @@ import {
   NO_ADDED_ACCOUNTS,
 } from "./state-document-version"
 import { temporaryDirectories } from "../test-support/temporary-directories"
+import { NOT_SAMPLED } from "../runtime/cpu-sample"
 import { watchMainThread } from "../runtime/main-thread-watch"
 
 const temporary = temporaryDirectories()
@@ -1001,7 +1002,7 @@ describe("the main-thread names of a state write", () => {
     const watch = watchMainThread({
       clock: { now: () => now, setTimeout: (callback) => { beat = callback; return callback }, clearTimeout: () => { beat = null } },
       warn: (line) => warnings.push(line),
-      hottestFrame: () => null,
+      sampler: NOT_SAMPLED,
       heapBytes: () => 0, nextTurn: async () => {}, cpuMs: () => 0,
     })
     return {

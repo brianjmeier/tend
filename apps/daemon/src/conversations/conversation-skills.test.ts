@@ -3,6 +3,7 @@ import { chmod, mkdir, mkdtemp, rename, rm, symlink, writeFile } from "node:fs/p
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
+import { NOT_SAMPLED } from "../runtime/cpu-sample"
 import { watchMainThread } from "../runtime/main-thread-watch"
 import type { Clock } from "../runtime/timers"
 import { openConversationSkills } from "./conversation-skills"
@@ -30,7 +31,7 @@ const directoryOpensDuring = async (work: () => Promise<void>): Promise<string> 
   const clock: Clock = { now: () => now, setTimeout: (callback) => { beat = callback; return callback }, clearTimeout: () => { beat = undefined } }
   let cpu = 0
   const warnings: string[] = []
-  const watch = watchMainThread({ clock, warn: (line) => warnings.push(line), hottestFrame: () => null, heapBytes: () => 0, nextTurn: async () => {}, cpuMs: () => cpu })
+  const watch = watchMainThread({ clock, warn: (line) => warnings.push(line), sampler: NOT_SAMPLED, heapBytes: () => 0, nextTurn: async () => {}, cpuMs: () => cpu })
   await watch.during("skill reads", work)
   cpu = 60_000
   now = 60_000

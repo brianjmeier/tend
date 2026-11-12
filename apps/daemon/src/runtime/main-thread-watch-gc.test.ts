@@ -1,13 +1,12 @@
 import { expect, test } from "bun:test"
 import { heapSize } from "bun:jsc"
 
+import { NOT_SAMPLED } from "./cpu-sample"
 import { watchMainThread } from "./main-thread-watch"
 import type { Clock } from "./timers"
 
-const garbage = (megabytes: number): number => {
-  const rows = Array.from({ length: megabytes * 1_000 }, (_, at) => ({ at, text: `row ${String(at)} `.repeat(40) }))
-  return rows.length
-}
+const garbage = (megabytes: number): Array<{ at: number; text: string }> =>
+  Array.from({ length: megabytes * 1_000 }, (_, at) => ({ at, text: `row ${String(at)} `.repeat(40) }))
 
 test("a forced garbage collection that frees what a named hold made is named on the blocked beat", () => {
   let now = 0
@@ -25,9 +24,11 @@ test("a forced garbage collection that frees what a named hold made is named on 
   }
   Bun.gc(true)
   const warnings: string[] = []
-  const watch = watchMainThread({ clock, warn: (line) => warnings.push(line), hottestFrame: () => null, heapBytes: heapSize, nextTurn: async () => {}, cpuMs: () => 0 })
+  const watch = watchMainThread({ clock, warn: (line) => warnings.push(line), sampler: NOT_SAMPLED, heapBytes: heapSize, nextTurn: async () => {}, cpuMs: () => 0 })
   fire(250)
-  watch.holding("a handoff file parse", () => { now += 94; return garbage(200) })
+  let rows: unknown[] | null = watch.holding("a handoff file parse", () => { now += 94; return garbage(600) })
+  expect(rows).toHaveLength(600_000)
+  rows = null
   Bun.gc(true)
   fire(1_237)
   watch.stop()

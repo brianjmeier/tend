@@ -1,19 +1,103 @@
 import { describe, expect, test } from "bun:test"
 
-import { hottestFrameOf } from "./cpu-sample"
+import { hottestFramesOf, sampleWindows, type SampledTrace } from "./cpu-sample"
 
 const at = (name: string, file: string, line: number) => ({ name, sourceURL: `/tend/apps/daemon/src/${file}`, line })
 const native = (name: string) => ({ name, sourceURL: null, line: 4_294_967_295 })
 
-describe("the hottest sampled frame", () => {
-  test("names the most sampled place, crediting a native leaf to the code that called it", () => {
+describe("the hottest sampled frames", () => {
+  test("names the most sampled places with their counts, crediting a native leaf to the code that called it", () => {
     const parse = { frames: [native("parse"), at("readPart", "state-parts.ts", 40), at("load", "store.ts", 9)] }
     const present = { frames: [at("presentBoard", "boards.ts", 120)] }
-    expect(hottestFrameOf([present, parse, parse, present, parse])).toBe("parse in readPart (state-parts.ts:40)")
+    const walk = { frames: [at("walk", "carry.ts", 7)] }
+    const idle = { frames: [native("")] }
+    expect(hottestFramesOf([present, parse, walk, parse, present, parse, walk, idle, { frames: [at("list", "tree.ts", 3)] }])).toEqual([
+      { frame: "parse in readPart (state-parts.ts:40)", samples: 3 },
+      { frame: "presentBoard (boards.ts:120)", samples: 2 },
+      { frame: "walk (carry.ts:7)", samples: 2 },
+    ])
   })
 
   test("an empty sample names nothing", () => {
-    expect(hottestFrameOf([])).toBeNull()
-    expect(hottestFrameOf([{ frames: [] }])).toBeNull()
+    expect(hottestFramesOf([])).toEqual([])
+    expect(hottestFramesOf([{ frames: [] }])).toEqual([])
+  })
+})
+
+const MINUTE = 60_000
+
+const world = (alwaysOn = false) => {
+  let now = 0
+  let running = false
+  const calls: string[] = []
+  let pending: SampledTrace[] = []
+  const profiler = {
+    start: () => { running = true; calls.push("start") },
+    stop: () => { running = false; calls.push("stop") },
+    traces: () => { const drained = pending; pending = []; return drained },
+  }
+  const sampler = sampleWindows({ clock: { now: () => now }, profiler, alwaysOn })
+  return {
+    sampler, calls,
+    running: () => running,
+    advance: (ms: number) => { now += ms },
+    sample: (trace: SampledTrace) => { if (running) pending.push(trace) },
+  }
+}
+
+describe("sampling windows", () => {
+  test("sampling runs for the first 5 minutes after start-up with no setting, and stops after", () => {
+    const { sampler, running, advance, sample, calls } = world()
+    expect(running()).toBe(true)
+    expect(sampler.sampling()).toBe(true)
+    sample({ frames: [at("bootReconcile", "conversation-host.ts", 6093)] })
+    advance(4 * MINUTE)
+    expect(sampler.hottestFrames()).toEqual([{ frame: "bootReconcile (conversation-host.ts:6093)", samples: 1 }])
+    advance(MINUTE)
+    expect(sampler.hottestFrames()).toEqual([])
+    expect(running()).toBe(false)
+    expect(sampler.sampling()).toBe(false)
+    sample({ frames: [at("late", "late.ts", 1)] })
+    advance(MINUTE)
+    expect(sampler.hottestFrames()).toEqual([])
+    expect(calls).toEqual(["start", "stop"])
+  })
+
+  test("a block over a second turns sampling on for the next 60 s", () => {
+    const { sampler, running, advance, sample } = world()
+    advance(5 * MINUTE)
+    sampler.hottestFrames()
+    expect(running()).toBe(false)
+    sampler.blocked()
+    expect(running()).toBe(true)
+    advance(30_000)
+    sampler.blocked()
+    sample({ frames: [at("writeState", "state-writer.ts", 80)] })
+    advance(59_000)
+    expect(sampler.hottestFrames()).toEqual([{ frame: "writeState (state-writer.ts:80)", samples: 1 }])
+    expect(running()).toBe(true)
+    advance(1_000)
+    sampler.hottestFrames()
+    expect(running()).toBe(false)
+  })
+
+  test("a block during the start-up window keeps sampling on 60 s past the block when that is later", () => {
+    const { sampler, running, advance } = world()
+    advance(4.5 * MINUTE)
+    sampler.blocked()
+    advance(MINUTE - 1)
+    sampler.hottestFrames()
+    expect(running()).toBe(true)
+    advance(1)
+    sampler.hottestFrames()
+    expect(running()).toBe(false)
+  })
+
+  test("always-on sampling never stops", () => {
+    const { sampler, running, advance } = world(true)
+    advance(60 * MINUTE)
+    sampler.hottestFrames()
+    expect(running()).toBe(true)
+    expect(sampler.sampling()).toBe(true)
   })
 })
