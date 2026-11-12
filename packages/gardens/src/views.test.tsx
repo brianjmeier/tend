@@ -11,8 +11,7 @@ import { STARTER_BOARDS } from "../../protocol/src/garden-starter-boards"
 import type { Shape } from "../../protocol/src/garden-template"
 import { asking, minutesAgo, role, snapshotOf, tendy, working, WORLD_NOW, type Planted, type Role } from "../test-support/world"
 import { GardenBoard } from "./board"
-import { answerOf } from "../../renderer/src/app/GardenApp"
-import { boardsOf, gardenOf } from "./index"
+import { answerOf, boardsOf, gardenOf } from "./index"
 import type { Board, ShapeViews, Tab, TendyRowView } from "./views"
 
 afterEach(cleanup)

@@ -5,6 +5,7 @@ import { useMemo, type ReactNode } from "react"
 import { cleanup, fireEvent, render, within } from "../../renderer/test-support/render"
 
 import { lockedBoard } from "../../protocol/src/garden-board"
+import { HOME_GARDEN_ID } from "../../protocol/src/garden-home"
 import { own } from "../../protocol/src/garden-starter-boards"
 import { sceneOf, STARTER_SCENE, type Scene } from "../test-support/boards"
 import { WORLD_NOW } from "../test-support/world"
@@ -32,12 +33,13 @@ function Shell({ opening, scene, acts, archive }: { readonly opening: Opening; r
   const garden = useMemo(() => gardenOf(sceneOf(scene)), [scene])
   const boardOf = useMemo(() => boardsOf(garden, WORLD_NOW), [garden])
   const held = useTabs(opening, garden.nameOf)
+  const board = boardOf(held.tabs.active)
   const onAct = (act: Act) => {
     if (act.kind === "open") held.open(act.tab)
     else if (act.kind === "close") held.close(act.tab)
     else acts.push(act)
   }
-  return <GardenShell tabs={held.tabs} boardOf={boardOf} onAct={onAct} surfaces={{ conversation: (tendy) => <p>Talking with {tendy}</p>, canvas: (tendy) => <p>Canvas of {tendy}</p> }} archive={archive} />
+  return <GardenShell tabs={held.tabs} board={board} garden={board === null ? HOME_GARDEN_ID : board.garden} onAct={onAct} surfaces={{ conversation: (tendy) => <p>Talking with {tendy}</p>, canvas: (tendy) => <p>Canvas of {tendy}</p> }} archive={archive} />
 }
 
 const shell = (tabs: readonly OpenTab[], active: Tab, scene: Scene) => {

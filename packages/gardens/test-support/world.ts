@@ -1,6 +1,7 @@
 import type { FrameCondition, WireConversationSummary, WireMachinePin, WireSession, WireSnapshot, WireStation } from "../../protocol/src/board-snapshot"
 import type { GardenBoard } from "../../protocol/src/garden-board"
 import type { HomeTendy } from "../../protocol/src/garden-home"
+import { wireSession, wireSnapshot, wireStation } from "../../protocol/test-support/board-snapshots"
 
 export const WORLD_NOW = Date.parse("2026-11-11T11:30:00.000Z")
 
@@ -14,16 +15,10 @@ export const role = (
   id: string,
   title: string,
   { childRoles, agent, frame }: { readonly childRoles: readonly string[]; readonly agent: string | null; readonly frame: FrameCondition | null },
-): Role => ({
-  id,
-  title,
-  updatedRevision: 0,
-  draw: null,
-  view: null,
-  frame,
-  childRoles: [...childRoles],
-  ...(agent === null ? {} : { agent }),
-})
+): Role => {
+  const { sessions: _sessions, ...station } = wireStation(id, { title, frame, childRoles: [...childRoles], ...(agent === null ? {} : { agent }) })
+  return station
+}
 
 export type Planted = { readonly role: string; readonly session: WireSession }
 
@@ -48,22 +43,16 @@ export const tendy = (
   },
 ): Planted => ({
   role,
-  session: {
-    id,
-    callsign: `called-${id}`,
-    identityRevision: 0,
+  session: wireSession(id, {
     displayName: name,
-    alive: true,
     machine,
     terminal: "pi",
-    mail: { revision: 0, count: 0 },
-    card: { station: null, agent: null },
     board,
     createdAt: minutesAgo(minutes),
     lastActiveAt: minutesAgo(minutes),
     ...(parent === null ? {} : { parentId: parent }),
     ...(conversation === null ? {} : { conversation }),
-  },
+  }),
 })
 
 export const idle = (statusLine: string): Conversation => ({ program: "pi", status: "idle", revision: 1, epoch: 1, pendingRequests: 0, asks: { waiting: 0, open: 0 }, statusLine })
@@ -93,9 +82,10 @@ export const snapshotOf = ({
   readonly home: GardenBoard
   readonly homeTendy: HomeTendy
   readonly pins: readonly WireMachinePin[]
-}): WireSnapshot => ({
-  revision,
-  homeGarden: { board: home, tendy: homeTendy },
-  stations: roles.map((each) => ({ ...each, sessions: tendies.filter((planted) => planted.role === each.id).map((planted) => planted.session) })),
-  machinePins: [...pins],
-})
+}): WireSnapshot =>
+  wireSnapshot({
+    revision,
+    homeGarden: { board: home, tendy: homeTendy },
+    stations: roles.map((each) => ({ ...each, sessions: tendies.filter((planted) => planted.role === each.id).map((planted) => planted.session) })),
+    machinePins: [...pins],
+  })

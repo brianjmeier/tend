@@ -1,15 +1,11 @@
 import { describe, expect, test } from "bun:test"
 
-import { addedOneByOne, CATALOGUE, HOME_TEMPLATE } from "../test-support/garden-boards"
+import { addedOneByOne, CATALOGUE, HOME_TEMPLATE, taken } from "../test-support/garden-boards"
 import { addRegion, COMPONENTS, editTemplate, moveRegion, sourceKey, type Region, type Template } from "./garden-template"
 
 type Built = { readonly id: string; readonly regions: readonly unknown[] }
 
-const parsed = (input: Built): Template => {
-  const outcome = addedOneByOne(input, CATALOGUE)
-  if (outcome.kind === "refused") throw new Error(outcome.reasons.join("\n"))
-  return outcome.template
-}
+const parsed = (input: Built): Template => taken(addedOneByOne(input, CATALOGUE))
 
 const refusals = (input: Built): readonly string[] => {
   const outcome = addedOneByOne(input, CATALOGUE)
@@ -113,16 +109,11 @@ describe("a source's key", () => {
 })
 
 describe("editing a template", () => {
-  const roomy = (template: Template): Template => {
-    const outcome = editTemplate(template, { kind: "remove", region: "asks" }, CATALOGUE)
-    if (outcome.kind === "refused") throw new Error(outcome.reasons.join("\n"))
-    return outcome.template
-  }
+  const roomy = (template: Template): Template => taken(editTemplate(template, { kind: "remove", region: "asks" }, CATALOGUE))
 
   test("adding a region returns a new template holding it, and leaves the old one as it was", () => {
-    const outcome = addRegion(HOME_TEMPLATE, { ...sidebar, area: { column: 9, row: 3, columns: 4, rows: 1 } }, CATALOGUE)
-    if (outcome.kind === "refused") throw new Error(outcome.reasons.join("\n"))
-    expect(outcome.template.regions.map((region) => region.id)).toEqual([...HOME_TEMPLATE.regions.map((region) => region.id), "sidebar"])
+    const added = taken(addRegion(HOME_TEMPLATE, { ...sidebar, area: { column: 9, row: 3, columns: 4, rows: 1 } }, CATALOGUE))
+    expect(added.regions.map((region) => region.id)).toEqual([...HOME_TEMPLATE.regions.map((region) => region.id), "sidebar"])
     expect(HOME_TEMPLATE.regions.some((region) => region.id === "sidebar")).toBe(false)
   })
 
@@ -132,11 +123,10 @@ describe("editing a template", () => {
   })
 
   test("moving a region changes its area and nothing else", () => {
-    const outcome = moveRegion(roomy(HOME_TEMPLATE), "tendy", { column: 1, row: 2, columns: 4, rows: 1 })
-    if (outcome.kind === "refused") throw new Error(outcome.reasons.join("\n"))
+    const moved = taken(moveRegion(roomy(HOME_TEMPLATE), "tendy", { column: 1, row: 2, columns: 4, rows: 1 }))
     const before = HOME_TEMPLATE.regions.find((region) => region.id === "tendy")!
-    expect(outcome.template.regions.find((region) => region.id === "tendy")).toEqual({ ...before, area: { column: 1, row: 2, columns: 4, rows: 1 } })
-    expect(outcome.template.regions.filter((region) => region.id !== "tendy")).toEqual(roomy(HOME_TEMPLATE).regions.filter((region) => region.id !== "tendy"))
+    expect(moved.regions.find((region) => region.id === "tendy")).toEqual({ ...before, area: { column: 1, row: 2, columns: 4, rows: 1 } })
+    expect(moved.regions.filter((region) => region.id !== "tendy")).toEqual(roomy(HOME_TEMPLATE).regions.filter((region) => region.id !== "tendy"))
   })
 
   test("moving a region onto another, off the grid, or one that is not there, is refused", () => {
@@ -151,9 +141,8 @@ describe("editing a template", () => {
   })
 
   test("removing a region drops it; removing one that is not there is refused", () => {
-    const outcome = editTemplate(HOME_TEMPLATE, { kind: "remove", region: "running" }, CATALOGUE)
-    if (outcome.kind === "refused") throw new Error(outcome.reasons.join("\n"))
-    expect(outcome.template.regions.map((region) => region.id)).not.toContain("running")
+    const removed = taken(editTemplate(HOME_TEMPLATE, { kind: "remove", region: "running" }, CATALOGUE))
+    expect(removed.regions.map((region) => region.id)).not.toContain("running")
     expect(editTemplate(HOME_TEMPLATE, { kind: "remove", region: "running-twice" }, CATALOGUE).kind).toBe("refused")
   })
 })

@@ -1,7 +1,8 @@
+import type { WireSession, WireSnapshot, WireStation } from "../src/board-snapshot"
 import type { TendBoardSession, TendBoardSnapshot, TendBoardStation } from "../src/client"
 import { starterBoard } from "../src/garden-starter-boards"
 
-export const boardSession = (id: string, overrides?: Partial<TendBoardSession>): TendBoardSession => ({
+export const wireSession = (id: string, overrides: Partial<WireSession>): WireSession => ({
   id,
   callsign: `called-${id}`,
   identityRevision: 0,
@@ -15,7 +16,7 @@ export const boardSession = (id: string, overrides?: Partial<TendBoardSession>):
   ...overrides,
 })
 
-export const boardStation = (id: string, overrides?: Partial<TendBoardStation>): TendBoardStation => ({
+export const wireStation = (id: string, overrides: Partial<WireStation>): WireStation => ({
   id,
   title: id,
   updatedRevision: 0,
@@ -27,9 +28,15 @@ export const boardStation = (id: string, overrides?: Partial<TendBoardStation>):
   ...overrides,
 })
 
-export const boardSnapshot = (overrides?: Partial<TendBoardSnapshot>): TendBoardSnapshot => ({
+export const wireSnapshot = (overrides: Partial<WireSnapshot>): WireSnapshot => ({
   revision: 1,
   homeGarden: { board: starterBoard("home"), tendy: { kind: "none" } },
   stations: [],
   ...overrides,
 })
+
+export const boardSession = (id: string, overrides?: Partial<TendBoardSession>): TendBoardSession => ({ ...wireSession(id, {}), ...overrides })
+
+export const boardStation = (id: string, overrides?: Partial<TendBoardStation>): TendBoardStation => ({ ...wireStation(id, {}), ...overrides })
+
+export const boardSnapshot = (overrides?: Partial<TendBoardSnapshot>): TendBoardSnapshot => ({ ...wireSnapshot({}), ...overrides })

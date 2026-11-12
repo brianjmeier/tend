@@ -4,36 +4,17 @@ import type { WireSession, WireSnapshot, WireStation } from "./board-snapshot"
 import type { GardenBoard } from "./garden-board"
 import type { WireHomeGarden } from "./garden-home"
 import { createSnapshotMerger, type SnapshotSource } from "./snapshot-merge"
+import { wireSession, wireSnapshot, wireStation } from "../test-support/board-snapshots"
 
 const LOCKED: GardenBoard = { template: { id: "garden", regions: [] }, proposals: [] }
 
-const session = (id: string, machine: string, board: GardenBoard): WireSession => ({
-  id,
-  callsign: `called-${id}`,
-  identityRevision: 0,
-  displayName: id,
-  alive: true,
-  machine,
-  terminal: "fake",
-  mail: { revision: 0, count: 0 },
-  card: { station: null, agent: null },
-  board,
-})
+const session = (id: string, machine: string, board: GardenBoard): WireSession => wireSession(id, { machine, terminal: "fake", board })
 
-const station = (id: string, sessions: WireSession[]): WireStation => ({
-  id,
-  title: id,
-  updatedRevision: 0,
-  draw: null,
-  childRoles: [],
-  view: null,
-  sessions,
-  frame: null,
-})
+const station = (id: string, sessions: WireSession[]): WireStation => wireStation(id, { sessions })
 
 const HOME: WireHomeGarden = { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" } }
 
-const snapshot = (revision: number, stations: WireStation[], homeGarden: WireHomeGarden): WireSnapshot => ({ revision, homeGarden, stations })
+const snapshot = (revision: number, stations: WireStation[], homeGarden: WireHomeGarden): WireSnapshot => wireSnapshot({ revision, homeGarden, stations })
 
 const sourceOf = (initial: WireSnapshot) => {
   let current = initial

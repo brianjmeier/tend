@@ -2,7 +2,8 @@ import type { TendBoardSnapshot } from "../../protocol/src/client"
 import { lockedBoard, type GardenBoard } from "../../protocol/src/garden-board"
 import type { HomeTendy } from "../../protocol/src/garden-home"
 import { CORE_SOURCES, own, STARTER_BOARDS } from "../../protocol/src/garden-starter-boards"
-import { addRegion, moveRegion, type GridArea, type Parsed, type Template } from "../../protocol/src/garden-template"
+import { addRegion, moveRegion, type GridArea, type Template } from "../../protocol/src/garden-template"
+import { taken } from "../../protocol/test-support/garden-boards"
 import { gardenOf } from "../src/garden"
 import { boardsOf, type Board, type Tab } from "../src/views"
 import { asking, idle, role, snapshotOf, tendy, working, WORLD_NOW, type Conversation, type Role } from "./world"
@@ -26,11 +27,6 @@ const SEEDS: readonly Seed[] = [
   ["dusk-otter", "dusk-otter", "workers", "billing", idle("Done for today."), 300],
   ["pairing", "Phone pairing", "leads", null, idle("1 of 4 shipped"), 50],
 ]
-
-export const taken = (outcome: Parsed): Template => {
-  if (outcome.kind === "refused") throw new Error(outcome.reasons.join("\n"))
-  return outcome.template
-}
 
 const moved = (template: Template, moves: readonly (readonly [string, GridArea])[]): Template =>
   moves.reduce((current, [id, area]) => taken(moveRegion(current, id, area)), template)

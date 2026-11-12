@@ -5,7 +5,6 @@ import { Icon, type IconName } from "../../kit/src/icons"
 import { PaneTab, type TabKind } from "../../kit/src/panes"
 import { FOCUS_RING, IconButton, Kbd, Press } from "../../kit/src/primitives"
 import { EmptyState } from "../../kit/src/rows"
-import { HOME_GARDEN_ID } from "../../protocol/src/garden-home"
 import { GardenBoard } from "./board"
 import { Surfacing, type Surfaces } from "./regions"
 import type { Tabs } from "./tabs"
@@ -18,13 +17,15 @@ const TAB_KIND: Readonly<Record<Tab["kind"], TabKind>> = { home: "home", tendy: 
 
 export function GardenShell({
   tabs,
-  boardOf,
+  board,
+  garden,
   onAct,
   surfaces,
   archive,
 }: {
   readonly tabs: Tabs
-  readonly boardOf: (tab: Tab) => Board | null
+  readonly board: Board | null
+  readonly garden: string
   readonly onAct: Acts
   readonly surfaces: Surfaces
   readonly archive: ReactNode
@@ -32,8 +33,6 @@ export function GardenShell({
   const all: readonly Tab[] = [HOME, ...tabs.open]
   const shownTab = all.find((tab) => tabKey(tab) === tabKey(tabs.active)) ?? HOME
   const label = tabs.labelOf(shownTab)
-  const board = boardOf(shownTab)
-  const garden = board === null ? HOME_GARDEN_ID : board.garden
   const panel = (): ReactNode => {
     if (shownTab.kind === "archive") {
       return (

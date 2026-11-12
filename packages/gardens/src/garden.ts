@@ -83,3 +83,13 @@ export const gardenOf = (snapshot: TendBoardSnapshot): Garden => {
 export const tendiesWords = (count: number): string => (count === 1 ? "1 Tendy" : `${count} Tendies`)
 
 export const LETTERS = ["A", "B", "C", "D", "E", "F"] as const
+
+type Answer = { readonly session: string; readonly request: string; readonly value: string }
+
+export const answerOf = (garden: Garden, ask: string, key: string): Answer | null => {
+  const session = garden.tendy(ask)?.session
+  const pending = session?.conversation?.ask
+  const option = pending?.options?.[LETTERS.indexOf(key as (typeof LETTERS)[number])]
+  if (session === undefined || pending === undefined || option === undefined) return null
+  return { session: session.id, request: pending.requestId, value: option.value }
+}

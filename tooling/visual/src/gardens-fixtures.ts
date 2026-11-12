@@ -5,8 +5,8 @@ import type { BoardRecord } from "../../../packages/boards/src/board-geometry"
 import { asking, idle, minutesAgo, role, snapshotOf, tendy, working, WORLD_NOW, type Planted, type Role } from "../../../packages/gardens/test-support/world"
 import { lockedBoard, type GardenBoard, type Proposal } from "../../../packages/protocol/src/garden-board"
 import { CORE_SOURCES, own, STARTER_BOARDS } from "../../../packages/protocol/src/garden-starter-boards"
-import { HOME_WITH_SIDEBAR, taken } from "../../../packages/gardens/test-support/boards"
-import { addedOneByOne } from "../../../packages/protocol/test-support/garden-boards"
+import { HOME_WITH_SIDEBAR } from "../../../packages/gardens/test-support/boards"
+import { addedOneByOne, taken } from "../../../packages/protocol/test-support/garden-boards"
 import type { Template } from "../../../packages/protocol/src/garden-template"
 
 export const FIXTURE_NOW = WORLD_NOW

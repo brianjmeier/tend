@@ -62,7 +62,7 @@ export const placementRefusal = (tree: Tree, by: Placer, placement: Placement): 
   return loopRefusal(tree, placement.tendy, parent) ?? offeredRefusal(tree, placement.role, parent)
 }
 
-export type Grown<Node> = { readonly node: Node; readonly parent: string | null }
+type Grown<Node> = { readonly node: Node; readonly parent: string | null }
 
 export const nestTendies = <Node extends { readonly id: string; readonly parentId?: string }>(nodes: readonly Node[]): Grown<Node>[] => {
   const byId = new Map<string, Node>()
@@ -90,7 +90,11 @@ export const nestTendies = <Node extends { readonly id: string; readonly parentI
 type Planted = { readonly id: string; readonly parentId?: string; readonly role: string; readonly offers: readonly string[] }
 
 export const treeOf = (tendies: readonly Planted[], archived: (id: string) => boolean): Tree => {
-  const planted = (id: string): Planted | undefined => tendies.find((tendy) => tendy.id === id)
+  const byId = new Map<string, Planted>()
+  tendies.forEach((tendy) => {
+    if (!byId.has(tendy.id)) byId.set(tendy.id, tendy)
+  })
+  const planted = (id: string): Planted | undefined => byId.get(id)
   return {
     parentOf: (id) => planted(id)?.parentId,
     holderOf: (id) => {

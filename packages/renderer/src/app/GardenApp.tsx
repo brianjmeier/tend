@@ -3,7 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import "../../../kit/src/design-system.css"
 import { TendViewProvider } from "../../../kit/src/index"
 import { EmptyState } from "../../../kit/src/rows"
-import { boardsOf, gardenOf, GardenShell, LETTERS, useTabs, type Act, type Acts, type Garden, type Opening, type Tab } from "../../../gardens/src/index"
+import { answerOf, boardsOf, gardenOf, GardenShell, useTabs, type Act, type Acts, type Opening, type Tab } from "../../../gardens/src/index"
 import { reducedMotionIsRequested } from "../../../kit/src/screen"
 import type { TendBoardSession, TendBoardSnapshot, TendBoardStation, TendClientPort } from "../../../protocol/src/client"
 import { HOME_GARDEN_ID } from "../../../protocol/src/garden-home"
@@ -29,16 +29,6 @@ import { useNow } from "../shell/clock"
 export const HOME_OPENING: Opening = { open: [], active: { kind: "home" } }
 
 const refused = (words: string): Promise<void> => Promise.reject(new Error(words))
-
-type Answer = { readonly session: string; readonly request: string; readonly value: string }
-
-export const answerOf = (garden: Garden, ask: string, key: string): Answer | null => {
-  const session = garden.tendy(ask)?.session
-  const pending = session?.conversation?.ask
-  const option = pending?.options?.[LETTERS.indexOf(key as (typeof LETTERS)[number])]
-  if (session === undefined || pending === undefined || option === undefined) return null
-  return { session: session.id, request: pending.requestId, value: option.value }
-}
 
 type Handlers = { readonly [K in Act["kind"]]: (act: Extract<Act, { readonly kind: K }>) => Promise<void> | void }
 
@@ -174,7 +164,9 @@ export function GardenApp({ client, opening }: { readonly client: TendClientPort
     if (!movesTabs(next)) setRefusal(null)
     return (handlers[next.kind] as (act: Act) => Promise<void> | void)(next)
   }
-  jumping.current = () => void dispatch({ kind: "jump", garden: boardOf(tabs.tabs.active)?.garden ?? HOME_GARDEN_ID })
+  const board = boardOf(tabs.tabs.active)
+  const onScreen = board === null ? HOME_GARDEN_ID : board.garden
+  jumping.current = () => void dispatch({ kind: "jump", garden: onScreen })
   const openTendy = (id: string, name: string) => dispatch({ kind: "open", tab: { kind: "tendy", id, name } })
   const runPalette = (entry: GardenPaletteEntry) => {
     const { run } = entry
@@ -205,7 +197,8 @@ export function GardenApp({ client, opening }: { readonly client: TendClientPort
       <ChecksOffMarker stations={snapshot.stations} pins={garden.pins} client={client} onRefuse={refuse} />
       <GardenShell
         tabs={tabs.tabs}
-        boardOf={boardOf}
+        board={board}
+        garden={onScreen}
         onAct={dispatch}
         surfaces={{ conversation, canvas }}
         archive={<Archive client={client} snapshot={snapshot} onOpen={(tab) => void dispatch({ kind: "open", tab })} />}

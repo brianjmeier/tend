@@ -74,4 +74,9 @@ describe("which role holds a Tendy", () => {
   test("no role holds a Tendy the tree does not know", () => {
     expect(holds(tree, "workers", "unseen")).toBe(false)
   })
+
+  test("of two Tendies sharing an id, the first is the one the tree knows", () => {
+    const twice = treeOf([{ id: "lead", role: "workers", offers: ["workers"] }, { id: "lead", parentId: "other", role: "reviewers", offers: [] }], () => false)
+    expect([twice.holderOf("lead"), twice.parentOf("lead")]).toEqual([{ role: "workers", offers: ["workers"] }, undefined])
+  })
 })

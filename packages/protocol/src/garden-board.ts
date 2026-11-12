@@ -17,11 +17,11 @@ export const cloneGardenBoard = (board: GardenBoard): GardenBoard => structuredC
 
 export type Changed = { readonly kind: "board"; readonly board: GardenBoard } | Refused
 
-export type Pending = { readonly template: Template; readonly stale: readonly string[] }
+type Pending = { readonly template: Template; readonly stale: readonly string[] }
 
 const refused = (reason: string): Refused => ({ kind: "refused", reasons: [reason] })
 
-export const pendingOf = (board: GardenBoard, catalogue: SourceCatalogue): Pending =>
+const pendingOf = (board: GardenBoard, catalogue: SourceCatalogue): Pending =>
   board.proposals.reduce<Pending>((pending, proposal) => {
     const outcome = editTemplate(pending.template, proposal.edit, catalogue)
     if (outcome.kind === "edited") return { ...pending, template: outcome.template }
@@ -56,7 +56,18 @@ export const withoutProposal = (board: GardenBoard, id: string, by: Proposer): C
   return { kind: "board", board: { ...board, proposals: board.proposals.filter((candidate) => candidate.id !== id) } }
 }
 
-export const discarded = (board: GardenBoard): GardenBoard => lockedBoard(board.template)
+export const regionOf = (edit: BoardEdit): string => (edit.kind === "add" ? edit.region.id : edit.region)
+
+const drawn = (regions: readonly Region[], edit: BoardEdit): readonly Region[] => {
+  if (edit.kind === "add") return [...regions.filter((region) => region.id !== edit.region.id), edit.region]
+  if (edit.kind === "move") return regions.map((region) => (region.id === edit.region ? { ...region, area: edit.area } : region))
+  return regions
+}
+
+export const shownRegions = (board: GardenBoard): readonly Region[] =>
+  board.proposals.reduce((regions, proposal) => drawn(regions, proposal.edit), board.template.regions)
+
+export const discarded =(board: GardenBoard): GardenBoard => lockedBoard(board.template)
 
 export const locked = (board: GardenBoard, catalogue: SourceCatalogue): Changed => {
   const pending = pendingOf(board, catalogue)

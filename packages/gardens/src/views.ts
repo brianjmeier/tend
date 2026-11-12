@@ -1,9 +1,9 @@
 import { ageOf } from "../../kit/src/age"
 import { STATE_WORD } from "../../kit/src/primitives"
 import type { TendBoardSession, TendBoardStation } from "../../protocol/src/client"
-import type { GardenBoard, Proposal, Proposer } from "../../protocol/src/garden-board"
+import { regionOf, shownRegions, type GardenBoard, type Proposal, type Proposer } from "../../protocol/src/garden-board"
 import { own } from "../../protocol/src/garden-starter-boards"
-import { SHAPES, sourceKey, type BoardEdit, type Region, type Shape } from "../../protocol/src/garden-template"
+import { SHAPES, sourceKey, type Region, type Shape } from "../../protocol/src/garden-template"
 import { HOME_GARDEN_ID, HOME_MACHINE } from "../../protocol/src/garden-home"
 import { isRecord } from "../../protocol/src/wire-vocabulary"
 import { HOME_NAME, LETTERS, tendiesWords, type Choice, type Garden, type Palette, type Tendy } from "./garden"
@@ -145,19 +145,23 @@ const stateOf = (session: TendBoardSession): TendyState => {
 
 const layoutOf = (board: GardenBoard): Layout => (board.proposals.length === 0 ? { kind: "locked" } : { kind: "changes", count: board.proposals.length })
 
-const editedRegion = (edit: BoardEdit): string => (edit.kind === "add" ? edit.region.id : edit.region)
-
-const drawnRegions = (regions: readonly Region[], edit: BoardEdit): readonly Region[] => {
-  if (edit.kind === "add") return [...regions.filter((region) => region.id !== edit.region.id), edit.region]
-  if (edit.kind === "move") return regions.map((region) => (region.id === edit.region ? { ...region, area: edit.area } : region))
-  return regions
-}
-
 const ROLE_PALETTES: readonly Palette[] = ["station-1", "station-2", "station-3", "station-4", "station-5", "station-6"]
 
 const paletteOf = (role: string): Palette => ROLE_PALETTES[[...role].reduce((sum, letter) => (sum * 31 + letter.charCodeAt(0)) % 7919, 0) % ROLE_PALETTES.length]!
 
 const HOME_CHOICE: Choice = { value: HOME_GARDEN_ID, label: HOME_NAME }
+
+const TENDY_SOURCE = sourceKey(own("garden.tendy"))
+const TENDIES_SOURCE = sourceKey(own("garden.tendies"))
+const ASKS_SOURCE = sourceKey(own("garden.asks"))
+const RUNNING_SOURCE = sourceKey(own("garden.running"))
+const CONVERSATION_SOURCE = sourceKey(own("garden.conversation"))
+const CANVAS_SOURCE = sourceKey(own("garden.canvas"))
+
+const bubbleOf = (asking: number): string | null => {
+  if (asking === 0) return null
+  return asking === 1 ? "1 ask waits on you." : `${asking} asks wait on you.`
+}
 
 const isFed = (value: unknown): value is SourceView => isRecord(value) && (SHAPES as readonly unknown[]).includes(value.shape) && isRecord(value.view)
 
@@ -232,32 +236,31 @@ export const boardsOf = (garden: Garden, now: number): ((tab: Tab) => Board | nu
     if (tendy === undefined) return []
     const view = { tendy: tendy.session.id }
     return [
-      [sourceKey(own("garden.conversation")), () => ({ shape: "conversation", view })],
-      [sourceKey(own("garden.canvas")), () => ({ shape: "canvas", view })],
+      [CONVERSATION_SOURCE, () => ({ shape: "conversation", view })],
+      [CANVAS_SOURCE, () => ({ shape: "canvas", view })],
     ]
   }
 
   const regionsOf = (board: GardenBoard, id: string, header: TendyHeaderView, members: readonly Tendy[], tendy: Tendy | undefined): readonly BoardRegion[] => {
     const core = new Map<string, () => SourceView>([
-      [sourceKey(own("garden.tendy")), () => ({ shape: "tendy", view: header })],
-      [sourceKey(own("garden.tendies")), () => ({ shape: "tendies", view: { tendies: childrenOf(id).map(rowOf) } })],
-      [sourceKey(own("garden.asks")), () => ({ shape: "asks", view: { asks: members.flatMap(askOf) } })],
-      [sourceKey(own("garden.running")), () => ({ shape: "running", view: { items: running } })],
+      [TENDY_SOURCE, () => ({ shape: "tendy", view: header })],
+      [TENDIES_SOURCE, () => ({ shape: "tendies", view: { tendies: childrenOf(id).map(rowOf) } })],
+      [ASKS_SOURCE, () => ({ shape: "asks", view: { asks: members.flatMap(askOf) } })],
+      [RUNNING_SOURCE, () => ({ shape: "running", view: { items: running } })],
       ...surfacesOf(tendy),
     ])
-    const drawn = board.proposals.reduce((regions, proposal) => drawnRegions(regions, proposal.edit), board.template.regions)
-    return [...drawn]
+    return [...shownRegions(board)]
       .sort((left, right) => left.area.row - right.area.row || left.area.column - right.area.column)
       .map((region) => ({
         region,
         view: core.get(sourceKey(region.source))?.() ?? feeds.get(region.source.name) ?? null,
-        proposals: board.proposals.filter((proposal) => editedRegion(proposal.edit) === region.id).map(proposalOf),
+        proposals: board.proposals.filter((proposal) => regionOf(proposal.edit) === region.id).map(proposalOf),
       }))
   }
 
   const floatingOf = (regions: readonly BoardRegion[], name: string, palette: Palette, asking: number, talk: Talk): FloatingTendy | null => {
     if (regions.some(({ view }) => view?.shape === "conversation" || view?.shape === "canvas")) return null
-    return { name, palette, bubble: asking === 0 ? null : `${asking} ${asking === 1 ? "ask waits" : "asks wait"} on you.`, talk }
+    return { name, palette, bubble: bubbleOf(asking), talk }
   }
   const homeTalk: Talk =
     homeTendy === undefined
