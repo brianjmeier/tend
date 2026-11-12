@@ -31,7 +31,7 @@ import { requireExpectedRevision, requireRevisionShape } from "./input-revision"
 import { IdentityRevisionMoved } from "../../../../packages/tend/src/identity-revision"
 import { createStationRequests, type StationRequests } from "../stations/station-requests"
 import { HOME_GARDEN_ID, HOME_MACHINE } from "../../../../packages/protocol/src/garden-home"
-import { createGardens, requirePlaced, starterBoardOf, type Gardens, type TendyParent } from "../gardens/gardens"
+import { createGardens, requirePlaced, withTendyPlanted, type Gardens, type TendyParent } from "../gardens/gardens"
 import { CORE_SOURCES } from "../../../../packages/protocol/src/garden-starter-boards"
 import type { SourceCatalogue } from "../../../../packages/protocol/src/garden-template"
 import { createMailDelivery, MAIL_READY, type HandedMail, type MailDelivery, type MailReadiness } from "./mail-delivery"
@@ -3209,15 +3209,10 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
           if (!document.stations.some((candidate) => candidate.id === stationId)) {
             speakably(`The station "${stationId}" left the board mid-spawn.`)
           }
-          if (parent !== undefined) requirePlaced(document, parent.by, { tendy: null, role: stationId, parent: parent.id })
-          const linked =
-            link === undefined
-              ? document
-              : linkShapeInDocument(document, link, linkCaller, id)
           const spawnedAt = stamp()
-          return withTendyAdded(linked, stationId, {
+          const planted = withTendyPlanted(document, stationId, parent, {
             id,
-            callsign: callsignOf(id, takenCallsigns(linked)),
+            callsign: callsignOf(id, takenCallsigns(document)),
             displayName,
             ...(subtitle === undefined ? {} : { subtitle }),
             ...(refs === undefined ? {} : { refs }),
@@ -3230,15 +3225,14 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
             launch,
             card: { station: null, agent: null },
             asks: [],
-            board: starterBoardOf(document, stationId),
             ...(lifecycleOwner === undefined
               ? {}
               : { lifecycleOwner }),
             createdAt: spawnedAt,
             lastActiveAt: spawnedAt,
-            ...(parent === undefined ? {} : { parentId: parent.id }),
             ...(input.unlisted === undefined ? {} : { unlisted: input.unlisted }),
           })
+          return link === undefined ? planted : linkShapeInDocument(planted, link, linkCaller, id)
         },
         () => {
           owned.accept()

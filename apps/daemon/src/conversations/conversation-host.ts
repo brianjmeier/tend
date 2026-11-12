@@ -1,4 +1,4 @@
-import { requirePlaced, starterBoardOf, type TendyParent } from "../gardens/gardens"
+import { withTendyPlanted, type TendyParent } from "../gardens/gardens"
 
 import { choiceRefusal, type StationModelGate } from "./model-limits"
 import { answerGatedAsk, type ProgramJudgment } from "../permissions/gated-asks"
@@ -107,7 +107,7 @@ import {
 import type { DaemonScope } from "../runtime/daemon-runtime"
 import { Effect } from "effect"
 import type { StateWriter } from "../state/state-writer"
-import { everyTendy, tendiesIn, tendyIn, withEachTendy, withoutTendy, withTendy, withTendyAdded } from "../state/tendies"
+import { everyTendy, tendiesIn, tendyIn, withEachTendy, withoutTendy, withTendy } from "../state/tendies"
 import { OwnerFileCommitUncertainError, syncOwnerDirectory } from "../state/owner-file"
 import {
   EMPTY_PROGRAM_DESCRIPTION,
@@ -2563,15 +2563,10 @@ export const createConversationHost = (options: {
         if (!document.stations.some((candidate) => candidate.id === stationId)) {
           speakably(`The station "${stationId}" is not on the board.`)
         }
-        if (input.parent !== undefined) requirePlaced(document, input.parent.by, { tendy: null, role: stationId, parent: input.parent.id })
-        const linked =
-          input.link === undefined
-            ? document
-            : linkShapeInDocument(document, input.link, { kind: "user" }, id)
         const spawnedAt = new Date(now()).toISOString()
-        return withTendyAdded(linked, stationId, {
+        const planted = withTendyPlanted(document, stationId, input.parent, {
           id,
-          callsign: callsignOf(id, takenCallsigns(linked)),
+          callsign: callsignOf(id, takenCallsigns(document)),
           displayName,
           ...(subtitle === undefined ? {} : { subtitle }),
           ...(refs === undefined ? {} : { refs }),
@@ -2584,13 +2579,11 @@ export const createConversationHost = (options: {
           launch: recordedLaunch,
           card: { station: null, agent: null },
           asks: [],
-          board: starterBoardOf(document, stationId),
           ...(input.lifecycleOwner === undefined
             ? {}
             : { lifecycleOwner: input.lifecycleOwner }),
           createdAt: spawnedAt,
           lastActiveAt: spawnedAt,
-          ...(input.parent === undefined ? {} : { parentId: input.parent.id }),
           ...(input.unlisted === undefined ? {} : { unlisted: input.unlisted }),
           run: {
             kind: "conversation",
@@ -2614,6 +2607,7 @@ export const createConversationHost = (options: {
             ...(routed?.leftFrom === undefined ? {} : { leftFrom: routed.leftFrom }),
           },
         })
+        return input.link === undefined ? planted : linkShapeInDocument(planted, input.link, { kind: "user" }, id)
       })
       if (begins === "resting") {
         inLine.resolve()

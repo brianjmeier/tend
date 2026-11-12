@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { decodeHomeGarden, HOME_GARDEN_ID } from "./garden-home"
-import { placementRefusal, treeOf, type Tree } from "./garden-tree"
+import { holds, placementRefusal, treeOf, type Tree } from "./garden-tree"
 import { decodeGardenBoard } from "./garden-board"
 
 const refuse = (detail: string): never => {
@@ -60,5 +60,18 @@ describe("who may place a Tendy where", () => {
       .toBe('"pong" grows inside the garden of "ping"; a Tendy is never adopted from inside its own garden.')
     expect(placementRefusal(tree, person, { tendy: "pong", role: "workers", parent: "ping" }))
       .toBe('"ping" grows inside the garden of "pong"; a Tendy is never adopted from inside its own garden.')
+  })
+})
+
+describe("which role holds a Tendy", () => {
+  const tree = treeOf([{ id: "lead", role: "workers", offers: [] }], () => false)
+
+  test("a role holds the Tendies it holds, and no other role does", () => {
+    expect(holds(tree, "workers", "lead")).toBe(true)
+    expect(holds(tree, "reviewers", "lead")).toBe(false)
+  })
+
+  test("no role holds a Tendy the tree does not know", () => {
+    expect(holds(tree, "workers", "unseen")).toBe(false)
   })
 })

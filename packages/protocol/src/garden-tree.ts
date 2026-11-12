@@ -27,9 +27,11 @@ export const growsFrom = (parentOf: (id: string) => string | undefined, id: stri
   return false
 }
 
+export const holds = (tree: Tree, role: string, tendy: string): boolean => tree.holderOf(tendy)?.role === role
+
 const scopeRefusal = (tree: Tree, by: Placer, tendy: string | null, parent: string | undefined): string | undefined => {
   if (by.kind !== "role") return undefined
-  const stray = [tendy, parent].find((id): id is string => id !== null && id !== undefined && tree.holderOf(id)?.role !== by.role)
+  const stray = [tendy, parent].find((id): id is string => id !== null && id !== undefined && !holds(tree, by.role, id))
   if (stray === undefined) return undefined
   const holder = tree.holderOf(stray)
   const held = holder === undefined ? "no role on this machine holds it" : `it is held by "${holder.role}"`

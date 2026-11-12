@@ -3,7 +3,7 @@ import type { SourceCatalogue } from "../../../../packages/protocol/src/garden-t
 import { speakably } from "../../../../packages/protocol/src/errors"
 import { cloneGardenBoard, discarded, locked, withoutProposal, withProposal, type Changed, type GardenBoard, type Proposer } from "../../../../packages/protocol/src/garden-board"
 import { decodeHomeTendy, HOME_GARDEN_ID, type HomeTendy } from "../../../../packages/protocol/src/garden-home"
-import { growsFrom, placementRefusal, treeOf, type Placement, type Placer, type Tree } from "../../../../packages/protocol/src/garden-tree"
+import { growsFrom, holds, placementRefusal, treeOf, type Placement, type Placer, type Tree } from "../../../../packages/protocol/src/garden-tree"
 import type {
   GardenBoardDropInput,
   GardenBoardInput,
@@ -15,7 +15,7 @@ import type { DaemonScope } from "../runtime/daemon-runtime"
 import type { Clock } from "../runtime/timers"
 import type { SessionRecord, StateDocument } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
-import { tendiesIn, tendyIn, withTendy, type Held } from "../state/tendies"
+import { tendiesIn, tendyIn, withTendy, withTendyAdded, type Held } from "../state/tendies"
 import { isPerson, type Caller } from "../transport/caller"
 
 export const GARDENS_SHUTDOWN_MESSAGE = "The Tend daemon is stopping; no garden was changed."
@@ -29,7 +29,7 @@ const roleOf = (document: Pick<StateDocument, "stations">, stationId: string): G
   return { starterBoard: station?.starterBoard ?? "blank", childRoles: station?.childRoles ?? [] }
 }
 
-export const starterBoardOf = (document: Pick<StateDocument, "stations">, stationId: string): GardenBoard =>
+const starterBoardOf = (document: Pick<StateDocument, "stations">, stationId: string): GardenBoard =>
   starterBoard(roleOf(document, stationId).starterBoard)
 
 export type GardenBoards = {
@@ -60,6 +60,22 @@ export type TendyParent = { readonly id: string; readonly by: Placer }
 export const requirePlaced = (document: Pick<StateDocument, "stations" | "archived">, by: Placer, placement: Placement): void => {
   const refusal = placementRefusal(treeIn(document), by, placement)
   if (refusal !== undefined) speakably(refusal)
+}
+
+type Unplanted<Tendy> = Tendy extends SessionRecord ? Omit<Tendy, "board" | "parentId"> : never
+
+export const withTendyPlanted = (
+  document: StateDocument,
+  role: string,
+  parent: TendyParent | undefined,
+  tendy: Unplanted<SessionRecord>,
+): StateDocument => {
+  if (parent !== undefined) requirePlaced(document, parent.by, { tendy: null, role, parent: parent.id })
+  return withTendyAdded(document, role, {
+    ...tendy,
+    board: starterBoardOf(document, role),
+    ...(parent === undefined ? {} : { parentId: parent.id }),
+  })
 }
 
 const isHomesTendy = (document: StateDocument, id: string): boolean =>
@@ -113,7 +129,7 @@ const tends = (document: StateDocument, tendy: string, garden: string): boolean 
 const proposerOf = (document: StateDocument, caller: Caller, garden: string): Proposer => {
   const by = proposerFor(caller)
   if (by.kind === "tendy" && !tends(document, by.sessionId, garden)) speakably("A Tendy tends only its own garden and the gardens inside it.")
-  if (by.kind === "role" && (garden === HOME_GARDEN_ID || tendyIn(document, garden)?.stationId !== by.role)) speakably("A role tends only the gardens of the Tendies it holds.")
+  if (by.kind === "role" && (garden === HOME_GARDEN_ID || !holds(treeIn(document), by.role, garden))) speakably("A role tends only the gardens of the Tendies it holds.")
   return by
 }
 
