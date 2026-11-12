@@ -6,9 +6,9 @@ import { cleanup, fireEvent, render, within } from "../../renderer/test-support/
 
 import { lockedBoard } from "../../protocol/src/garden-board"
 import { own } from "../../protocol/src/garden-starter-boards"
-import { gardenIn, sceneOf, STARTER_SCENE, type Scene } from "../test-support/boards"
+import { sceneOf, STARTER_SCENE, type Scene } from "../test-support/boards"
 import { WORLD_NOW } from "../test-support/world"
-import { boardsOf, GardenShell, useTabs, type Act, type OpenTab, type Opening, type Tab } from "./index"
+import { boardsOf, gardenOf, GardenShell, useTabs, type Act, type OpenTab, type Opening, type Tab } from "./index"
 
 afterEach(cleanup)
 
@@ -29,7 +29,7 @@ const CANVAS_BESIDE: Scene = {
 }
 
 function Shell({ opening, scene, acts, archive }: { readonly opening: Opening; readonly scene: Scene; readonly acts: Act[]; readonly archive: ReactNode }) {
-  const garden = useMemo(() => gardenIn(sceneOf(scene)), [scene])
+  const garden = useMemo(() => gardenOf(sceneOf(scene)), [scene])
   const boardOf = useMemo(() => boardsOf(garden, WORLD_NOW), [garden])
   const held = useTabs(opening, garden.nameOf)
   const onAct = (act: Act) => {

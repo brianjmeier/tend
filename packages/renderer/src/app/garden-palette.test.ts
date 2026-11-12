@@ -12,7 +12,7 @@ const MINUTE = 60_000
 
 const worker = (id: string, name: string) => tendy(id, { name, role: "workers", parent: null, conversation: null, board: lockedBoard(STARTER_BOARDS.garden), machine: "local", minutes: 5 })
 
-const grown = gardenOf(
+const GARDEN: Garden = gardenOf(
   snapshotOf({
     revision: 1,
     roles: [role("workers", "Workers", { childRoles: ["workers"], agent: "pi", frame: null })],
@@ -22,8 +22,6 @@ const grown = gardenOf(
     pins: [],
   }),
 )
-if (grown === null) throw new Error("The snapshot carries no gardens.")
-const GARDEN: Garden = grown
 
 const world = (history: PaletteHistory = NO_PALETTE_HISTORY): GardenPaletteWorld => ({
   garden: GARDEN,

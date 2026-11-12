@@ -3,7 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import "../../../kit/src/design-system.css"
 import { TendViewProvider } from "../../../kit/src/index"
 import { EmptyState } from "../../../kit/src/rows"
-import { answerOf, boardsOf, gardenOf, GardenShell, useTabs, type Act, type Acts, type Opening, type Tab } from "../../../gardens/src/index"
+import { boardsOf, gardenOf, GardenShell, LETTERS, useTabs, type Act, type Acts, type Garden, type Opening, type Tab } from "../../../gardens/src/index"
 import { reducedMotionIsRequested } from "../../../kit/src/screen"
 import type { TendBoardSession, TendBoardSnapshot, TendBoardStation, TendClientPort } from "../../../protocol/src/client"
 import { HOME_GARDEN_ID } from "../../../protocol/src/garden-home"
@@ -29,6 +29,16 @@ import { useNow } from "../shell/clock"
 export const HOME_OPENING: Opening = { open: [], active: { kind: "home" } }
 
 const refused = (words: string): Promise<void> => Promise.reject(new Error(words))
+
+type Answer = { readonly session: string; readonly request: string; readonly value: string }
+
+export const answerOf = (garden: Garden, ask: string, key: string): Answer | null => {
+  const session = garden.tendy(ask)?.session
+  const pending = session?.conversation?.ask
+  const option = pending?.options?.[LETTERS.indexOf(key as (typeof LETTERS)[number])]
+  if (session === undefined || pending === undefined || option === undefined) return null
+  return { session: session.id, request: pending.requestId, value: option.value }
+}
 
 type Handlers = { readonly [K in Act["kind"]]: (act: Extract<Act, { readonly kind: K }>) => Promise<void> | void }
 

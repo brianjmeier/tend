@@ -3,7 +3,7 @@ import { lockedBoard, type GardenBoard } from "../../protocol/src/garden-board"
 import type { HomeTendy } from "../../protocol/src/garden-home"
 import { CORE_SOURCES, own, STARTER_BOARDS } from "../../protocol/src/garden-starter-boards"
 import { addRegion, moveRegion, type GridArea, type Parsed, type Template } from "../../protocol/src/garden-template"
-import { gardenOf, type Garden } from "../src/garden"
+import { gardenOf } from "../src/garden"
 import { boardsOf, type Board, type Tab } from "../src/views"
 import { asking, idle, role, snapshotOf, tendy, working, WORLD_NOW, type Conversation, type Role } from "./world"
 
@@ -70,10 +70,8 @@ export const sceneOf = ({ home, homeTendy, boards, names, gone }: Scene): TendBo
     pins: [],
   })
 
-export const gardenIn = (snapshot: TendBoardSnapshot): Garden => gardenOf(snapshot)
-
 export const boardIn = (scene: Scene, tab: Tab): Board => {
-  const board = boardsOf(gardenIn(sceneOf(scene)), WORLD_NOW)(tab)
+  const board = boardsOf(gardenOf(sceneOf(scene)), WORLD_NOW)(tab)
   if (board === null) throw new Error("The scene draws no board for that tab.")
   return board
 }

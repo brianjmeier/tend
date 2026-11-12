@@ -1,6 +1,6 @@
 import type { TendBoardMachinePin, TendBoardSession, TendBoardSnapshot, TendBoardStation } from "../../protocol/src/client"
 import { HOME_GARDEN_ID, HOME_MACHINE, type WireHomeGarden } from "../../protocol/src/garden-home"
-import { nestTendies } from "../../protocol/src/garden-tree"
+import { nestTendies, placementRefusal, treeOf } from "../../protocol/src/garden-tree"
 import { listedSessions } from "../../protocol/src/listed-sessions"
 
 export type Choice = { readonly value: string; readonly label: string }
@@ -18,7 +18,7 @@ export type Garden = {
   readonly nameOf: (garden: string) => string | undefined
   readonly placeOf: (tendy: Tendy) => string
   readonly childrenOf: (garden: string) => readonly Tendy[]
-  readonly offering: (role: string) => readonly Tendy[]
+  readonly parentsFor: (tendy: Tendy) => readonly Tendy[]
   readonly rolesIn: (garden: string) => readonly Choice[]
   readonly rolesOffered: (garden: string) => readonly Choice[]
 }
@@ -34,12 +34,7 @@ const homeMachineFirst = (left: string, right: string): number => {
 
 const choiceOf = (station: TendBoardStation): Choice => ({ value: station.id, label: station.title })
 
-const stationsIn = (stations: readonly TendBoardStation[], tendy: (id: string) => Tendy | undefined, garden: string): readonly TendBoardStation[] => {
-  const roles = stations.filter((station) => station.ownerSessionId === undefined)
-  if (garden === HOME_GARDEN_ID) return roles
-  const offered = tendy(garden)?.station.childRoles ?? []
-  return roles.filter((station) => offered.includes(station.id))
-}
+const PERSON = { kind: "person" } as const
 
 const grouped = <Key>(tendies: readonly Tendy[], keysOf: (tendy: Tendy) => readonly Key[]): ReadonlyMap<Key, readonly Tendy[]> => {
   const groups = new Map<Key, Tendy[]>()
@@ -61,9 +56,15 @@ export const gardenOf = (snapshot: TendBoardSnapshot): Garden => {
   const tendies: readonly Tendy[] = nestTendies(held).map(({ node: { session, station }, parent }) => ({ session, station, parent: parent ?? HOME_GARDEN_ID }))
   const byId = new Map(tendies.map((each) => [each.session.id, each]))
   const children = grouped(tendies, (each) => [each.parent])
-  const offering = grouped(tendies, (each) => each.station.childRoles)
   const tendy = (id: string): Tendy | undefined => byId.get(id)
   const nameOf = (garden: string): string | undefined => (garden === HOME_GARDEN_ID ? HOME_NAME : tendy(garden)?.session.displayName)
+  const tree = treeOf(
+    tendies.map((each) => ({ id: each.session.id, parentId: each.parent === HOME_GARDEN_ID ? undefined : each.parent, role: each.station.id, offers: each.station.childRoles })),
+    () => false,
+  )
+  const maySit = (id: string | null, role: string, parent: string): boolean => placementRefusal(tree, PERSON, { tendy: id, role, parent }) === undefined
+  const rolesIn = (garden: string): readonly TendBoardStation[] =>
+    nameOf(garden) === undefined ? [] : stations.filter((station) => station.ownerSessionId === undefined && maySit(null, station.id, garden))
   return {
     home: homeGarden,
     stations,
@@ -73,26 +74,12 @@ export const gardenOf = (snapshot: TendBoardSnapshot): Garden => {
     nameOf,
     placeOf: (each) => nameOf(each.parent) ?? HOME_NAME,
     childrenOf: (garden) => children.get(garden) ?? [],
-    offering: (role) => offering.get(role) ?? [],
-    rolesIn: (garden) => stationsIn(stations, tendy, garden).map(choiceOf),
-    rolesOffered: (garden) => stationsIn(stations, tendy, garden).filter((station) => station.agent !== undefined).map(choiceOf),
+    parentsFor: (each) => tendies.filter((other) => maySit(each.session.id, each.station.id, other.session.id)),
+    rolesIn: (garden) => rolesIn(garden).map(choiceOf),
+    rolesOffered: (garden) => rolesIn(garden).filter((station) => station.agent !== undefined).map(choiceOf),
   }
 }
-
-const ROLE_PALETTES: readonly Palette[] = ["station-1", "station-2", "station-3", "station-4", "station-5", "station-6"]
-
-export const paletteOf = (role: string): Palette => ROLE_PALETTES[[...role].reduce((sum, letter) => (sum * 31 + letter.charCodeAt(0)) % 7919, 0) % ROLE_PALETTES.length]!
 
 export const tendiesWords = (count: number): string => (count === 1 ? "1 Tendy" : `${count} Tendies`)
 
 export const LETTERS = ["A", "B", "C", "D", "E", "F"] as const
-
-type Answer = { readonly session: string; readonly request: string; readonly value: string }
-
-export const answerOf = (garden: Garden, ask: string, key: string): Answer | null => {
-  const session = garden.tendy(ask)?.session
-  const pending = session?.conversation?.ask
-  const option = pending?.options?.[LETTERS.indexOf(key as (typeof LETTERS)[number])]
-  if (session === undefined || pending === undefined || option === undefined) return null
-  return { session: session.id, request: pending.requestId, value: option.value }
-}

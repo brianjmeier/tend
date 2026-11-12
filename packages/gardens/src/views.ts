@@ -6,7 +6,7 @@ import { own } from "../../protocol/src/garden-starter-boards"
 import { SHAPES, sourceKey, type BoardEdit, type Region, type Shape } from "../../protocol/src/garden-template"
 import { HOME_GARDEN_ID, HOME_MACHINE } from "../../protocol/src/garden-home"
 import { isRecord } from "../../protocol/src/wire-vocabulary"
-import { HOME_NAME, LETTERS, paletteOf, tendiesWords, type Choice, type Garden, type Palette, type Tendy } from "./garden"
+import { HOME_NAME, LETTERS, tendiesWords, type Choice, type Garden, type Palette, type Tendy } from "./garden"
 
 export type Tone = "plain" | "ok" | "warn"
 
@@ -153,6 +153,10 @@ const drawnRegions = (regions: readonly Region[], edit: BoardEdit): readonly Reg
   return regions
 }
 
+const ROLE_PALETTES: readonly Palette[] = ["station-1", "station-2", "station-3", "station-4", "station-5", "station-6"]
+
+const paletteOf = (role: string): Palette => ROLE_PALETTES[[...role].reduce((sum, letter) => (sum * 31 + letter.charCodeAt(0)) % 7919, 0) % ROLE_PALETTES.length]!
+
 const HOME_CHOICE: Choice = { value: HOME_GARDEN_ID, label: HOME_NAME }
 
 const isFed = (value: unknown): value is SourceView => isRecord(value) && (SHAPES as readonly unknown[]).includes(value.shape) && isRecord(value.view)
@@ -172,14 +176,13 @@ export const boardsOf = (garden: Garden, now: number): ((tab: Tab) => Board | nu
 
   const movesOf = (tendy: Tendy): Moves => {
     const parent = tendy.parent
-    const inside = new Set([tendy.session.id, ...descendantsOf(tendy.session.id).map((member) => member.session.id)])
     return {
       role: tendy.station.id,
       roles: garden.rolesIn(parent),
       parent,
       parents: [
         HOME_CHOICE,
-        ...garden.offering(tendy.station.id).filter((other) => !inside.has(other.session.id)).map((other) => ({ value: other.session.id, label: other.session.displayName })),
+        ...garden.parentsFor(tendy).map((other) => ({ value: other.session.id, label: other.session.displayName })),
       ],
     }
   }
