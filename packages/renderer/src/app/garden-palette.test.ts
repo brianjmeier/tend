@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
-import { STARTER_BOARDS, tendiesOf, type GardenSession, type GardenSnapshot, type GardenStation } from "../../../gardens/src/index"
+import { tendiesOf, type GardenSession, type GardenSnapshot, type GardenStation } from "../../../gardens/src/index"
+import { STARTER_BOARDS } from "../../../protocol/src/garden-starter-boards"
 import type { GardenBoard } from "../../../protocol/src/garden-board"
 import { NO_PALETTE_HISTORY, paletteHistoryOf, type PaletteHistory } from "../../../protocol/src/palette-history"
 import { gardenPaletteSections, type GardenPaletteWorld } from "./garden-palette"

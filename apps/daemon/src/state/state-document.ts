@@ -47,7 +47,7 @@ import { askCountsOf, decodeSessionAsks, type SessionAsk } from "../../../../pac
 import type { Said, SentTurn } from "../../../../packages/protocol/src/conversation-pages"
 import { cloneHomeGarden, decodeHomeGarden, decodeRoles, type WireHomeGarden } from "../../../../packages/protocol/src/garden-tree"
 import { cloneGardenBoard, decodeGardenBoard, type GardenBoard } from "../../../../packages/protocol/src/garden-board"
-import { STARTER_BOARDS } from "../../../../packages/gardens/src/starter-boards"
+import { STARTER_BOARDS } from "../../../../packages/protocol/src/garden-starter-boards"
 export { emptyRecord } from "./state-records"
 import {
   cloneBoards,

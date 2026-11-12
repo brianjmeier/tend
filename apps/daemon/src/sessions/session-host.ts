@@ -32,8 +32,8 @@ import { IdentityRevisionMoved } from "../../../../packages/tend/src/identity-re
 import { createStationRequests, type StationRequests } from "../stations/station-requests"
 import { HOME_GARDEN_ID } from "../../../../packages/protocol/src/garden-tree"
 import { boardOfRole, createGardens, requireStartable, UNDECLARED_ROLE, withoutTendy, type GardenRole, type Gardens, type TendyParent } from "../gardens/gardens"
-import { CORE_SOURCES } from "../../../../packages/gardens/src/starter-boards"
-import type { SourceCatalogue } from "../../../../packages/gardens/src/template"
+import { CORE_SOURCES } from "../../../../packages/protocol/src/garden-starter-boards"
+import type { SourceCatalogue } from "../../../../packages/protocol/src/garden-template"
 import { createMailDelivery, MAIL_READY, type HandedMail, type MailDelivery, type MailReadiness } from "./mail-delivery"
 import {
   createSessionBoards,

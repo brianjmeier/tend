@@ -5,8 +5,8 @@ import type { GardenBoard, Proposer } from "../../protocol/src/garden-board"
 import { HOME_GARDEN_ID, HOME_MACHINE, nestTendies, type WireHomeGarden } from "../../protocol/src/garden-tree"
 import { listedSessions } from "../../protocol/src/listed-sessions"
 import { isRecord } from "../../protocol/src/wire-vocabulary"
-import { own } from "./starter-boards"
-import { SHAPES, sourceKey, type BoardEdit, type Region, type Template } from "./template"
+import { own } from "../../protocol/src/garden-starter-boards"
+import { SHAPES, sourceKey, type BoardEdit, type Region, type Template } from "../../protocol/src/garden-template"
 import type {
   Ask,
   Board,

@@ -6,7 +6,7 @@ import { MenuButton } from "../../kit/src/menu-button"
 import { menuGroups, type MenuEntry } from "../../kit/src/overlays"
 import { Press, STATE_WORD, StateDot, type DotState, type LifeState } from "../../kit/src/primitives"
 import { Plate, Row } from "../../kit/src/rows"
-import type { COMPONENTS, ComponentName } from "./template"
+import type { COMPONENTS, ComponentName } from "../../protocol/src/garden-template"
 import { ScarfChip, Sprite } from "./sprite"
 import type {
   Act,

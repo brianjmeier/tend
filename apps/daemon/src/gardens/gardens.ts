@@ -1,5 +1,5 @@
-import { STARTER_BOARDS, type StarterBoardName } from "../../../../packages/gardens/src/starter-boards"
-import { editTemplate, PROPOSALS_PER_BOARD, type SourceCatalogue, type Template } from "../../../../packages/gardens/src/template"
+import { STARTER_BOARDS, type StarterBoardName } from "../../../../packages/protocol/src/garden-starter-boards"
+import { editTemplate, PROPOSALS_PER_BOARD, type SourceCatalogue, type Template } from "../../../../packages/protocol/src/garden-template"
 import { speakably } from "../../../../packages/protocol/src/errors"
 import { cloneGardenBoard, type GardenBoard, type Proposal, type Proposer } from "../../../../packages/protocol/src/garden-board"
 import { adoptionRefusal, decodeHomeTendy, growsFrom, HOME_GARDEN_ID, HOME_MACHINE, parentScopeRefusal, roleRefusal, type HomeTendy, type ParentNamer } from "../../../../packages/protocol/src/garden-tree"

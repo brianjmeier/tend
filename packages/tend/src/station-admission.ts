@@ -34,8 +34,8 @@ import {
   wellFormedName,
 } from "./refusals"
 import { isSettingsSchema } from "./settings"
-import { SHAPES } from "../../gardens/src/template"
-import { isStarterBoardName, STARTER_BOARD_NAMES } from "../../gardens/src/starter-boards"
+import { SHAPES } from "../../protocol/src/garden-template"
+import { isStarterBoardName, STARTER_BOARD_NAMES } from "../../protocol/src/garden-starter-boards"
 import { CHECKER_HOOKS } from "./permissions"
 import { compactOnTarget } from "./handoff"
 import { decodeAgentChoice } from "../../protocol/src/decode"

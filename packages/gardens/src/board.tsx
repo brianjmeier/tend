@@ -6,7 +6,7 @@ import { Icon } from "../../kit/src/icons"
 import { FOCUS_RING, Press } from "../../kit/src/primitives"
 import { Acting, Conversing, EDGE_TO_EDGE, RegionHeading, RENDERS } from "./regions"
 import { Sprite } from "./sprite"
-import { COMPONENTS, GRID_COLUMNS, sourceKey, type Region } from "./template"
+import { COMPONENTS, GRID_COLUMNS, sourceKey, type Region } from "../../protocol/src/garden-template"
 import type { Acts, Board, FloatingTendy, ProposalView, Sources, Talk } from "./views"
 
 type Caught = { readonly error: Error | null }

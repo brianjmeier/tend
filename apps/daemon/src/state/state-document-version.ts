@@ -10,7 +10,7 @@ import { decodeStateDocument, type StateDocument } from "./state-document"
 import { callsignOf } from "./callsign"
 import { renameKey } from "./pre-rename-spelling"
 import { isHomeProgram, OWN_ACCOUNT } from "../../../../packages/tend/src/program-accounts"
-import { STARTER_BOARDS, type StarterBoardName } from "../../../../packages/gardens/src/starter-boards"
+import { STARTER_BOARDS, type StarterBoardName } from "../../../../packages/protocol/src/garden-starter-boards"
 
 export const STATE_DOCUMENT_ENVELOPE_KEYS = Object.freeze(["schemaVersion", "buildId"] as const)
 

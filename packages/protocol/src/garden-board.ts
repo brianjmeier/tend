@@ -1,4 +1,4 @@
-import { COMPONENTS, EDIT_KEYS, GRID_COLUMNS, type BoardEdit, type ComponentName, type GridArea, type Region, type Template } from "../../gardens/src/template"
+import { COMPONENTS, EDIT_KEYS, GRID_COLUMNS, type BoardEdit, type ComponentName, type GridArea, type Region, type Template } from "./garden-template"
 import { expectExactRecord, expectList, expectNonEmptyString, expectNullableString, expectOneOf, expectRecord, expectString, type Refuse } from "./decode"
 import { isIsoStamp } from "./wire-vocabulary"
 
@@ -10,6 +10,8 @@ export type Proposer =
 export type Proposal = { readonly id: string; readonly edit: BoardEdit; readonly by: Proposer; readonly at: string }
 
 export type GardenBoard = { readonly template: Template; readonly proposals: readonly Proposal[] }
+
+export const lockedBoard = (template: Template): GardenBoard => ({ template, proposals: [] })
 
 export const cloneGardenBoard = (board: GardenBoard): GardenBoard => structuredClone(board)
 

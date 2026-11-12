@@ -10,8 +10,8 @@ import type { CallVerdict, CheckedCall, CheckRequest, GatedSession } from "./per
 import type { SettingsSchema } from "./settings"
 import { admitStation } from "./station-admission"
 import type { RouteCredentialKind } from "./program-accounts"
-import type { Shape } from "../../gardens/src/template"
-import type { StarterBoardName } from "../../gardens/src/starter-boards"
+import type { Shape } from "../../protocol/src/garden-template"
+import type { StarterBoardName } from "../../protocol/src/garden-starter-boards"
 
 export type StationConfig<Region = unknown, Card = unknown> = {
   /** Identity is declared, not located (§11): letters, digits, hyphens or

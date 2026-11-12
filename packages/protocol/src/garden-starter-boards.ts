@@ -1,4 +1,4 @@
-import type { SourceBinding, SourceCatalogue, Template } from "./template"
+import type { SourceBinding, SourceCatalogue, Template } from "./garden-template"
 
 export const own = (name: string): SourceBinding => ({ name, params: {} })
 

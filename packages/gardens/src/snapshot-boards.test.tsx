@@ -7,7 +7,9 @@ import type { WireSession, WireSnapshot, WireStation } from "../../protocol/src/
 import type { TendBoardSnapshot } from "../../protocol/src/client"
 import type { GardenBoard as WireBoard } from "../../protocol/src/garden-board"
 import { createSnapshotMerger, type SnapshotSource } from "../../protocol/src/snapshot-merge"
-import { answerOf, boardsOf, gardenSnapshotOf, GardenBoard, rolesOffered, sourceKey, STARTER_BOARDS, tendiesOf, type Board, type Shape, type ShapeViews, type Tab } from "./index"
+import { STARTER_BOARDS } from "../../protocol/src/garden-starter-boards"
+import { sourceKey, type Shape } from "../../protocol/src/garden-template"
+import { answerOf, boardsOf, gardenSnapshotOf, GardenBoard, rolesOffered, tendiesOf, type Board, type ShapeViews, type Tab } from "./index"
 
 afterEach(cleanup)
 

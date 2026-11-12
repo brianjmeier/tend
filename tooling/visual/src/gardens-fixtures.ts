@@ -1,8 +1,10 @@
-import { addRegion, CORE_SOURCES, moveRegion, own, parseTemplate, STARTER_BOARDS, type GridArea, type OpenTab, type Parsed, type Template } from "tend/gardens"
+import type { OpenTab } from "tend/gardens"
 
 import type { TendArchivedSession, TendBoardConversation, TendBoardSession, TendBoardSnapshot, TendBoardStation, TendChatPort } from "../../../packages/protocol/src/client"
 import type { BoardRecord } from "../../../packages/boards/src/board-geometry"
 import type { GardenBoard, Proposal } from "../../../packages/protocol/src/garden-board"
+import { CORE_SOURCES, own, STARTER_BOARDS } from "../../../packages/protocol/src/garden-starter-boards"
+import { addRegion, moveRegion, parseTemplate, type GridArea, type Parsed, type Template } from "../../../packages/protocol/src/garden-template"
 import type { Opening } from "../../../packages/renderer/src/app/GardenApp"
 
 export const FIXTURE_NOW = Date.parse("2026-11-11T11:30:00.000Z")

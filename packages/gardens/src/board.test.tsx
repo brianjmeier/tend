@@ -3,9 +3,11 @@ import { openMenu } from "../../renderer/test-support/test-dom"
 import { afterEach, describe, expect, spyOn, test } from "bun:test"
 import { act, cleanup, fireEvent, render, within } from "../../renderer/test-support/render"
 
-import { BILLING_SOURCES, BILLING_TEMPLATE, boardOf, CATALOGUE, HOME_BOARD, HOME_SOURCES, HOME_TEMPLATE, HOME_TENDY, MOVES } from "../test-support/boards"
+import { CATALOGUE, HOME_TEMPLATE } from "../../protocol/test-support/garden-boards"
+import { BILLING_SOURCES, BILLING_TEMPLATE, boardOf, HOME_BOARD, HOME_SOURCES, HOME_TENDY, MOVES } from "../test-support/boards"
 import { sourcesOf } from "../test-support/sources"
-import { addRegion, GardenBoard, moveRegion, type Act, type Board, type GridArea, type Parsed, type ProposalView, type Template } from "./index"
+import { addRegion, moveRegion, type GridArea, type Parsed, type Template } from "../../protocol/src/garden-template"
+import { GardenBoard, type Act, type Board, type ProposalView } from "./index"
 import { Conversing } from "./regions"
 
 afterEach(cleanup)

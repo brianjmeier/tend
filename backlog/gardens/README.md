@@ -207,7 +207,7 @@ No slice plan. Each goal names the proof that it is met.
 
 | Goal | State |
 |---|---|
-| 1. A board is data | Met. `packages/gardens/src/template.ts` and its tests. |
+| 1. A board is data | Met. `packages/protocol/src/garden-template.ts` and its tests. |
 | 2. The garden screens are React | Met. `gardens.html` in the visual harness; screenshots in `evidence/react/`. |
 | 3. Gardens are in the daemon | Met. A Tendy's garden is its session record: `parentId` is where it grows and `board` its garden's board. Home is the Tendy with no parent, or whose parent no daemon shows; Home's board and Home's Tendy (person-set, `gardens.home.set`) are document-level. `sessions.adopt` moves a Tendy and its garden; a loop is refused. Archiving or deleting a Tendy hands its children on this machine to its parent. `apps/daemon/src/gardens/`, `tests/acceptance/gardens.test.ts`. |
 | 4. Roles come from today's stations | Daemon half met. A station declares `starterBoard` (the board its Tendies start with) and `childRoles` (the roles they may start; empty stands alone); Home offers every role. A spawn or adopt under a parent whose role does not offer the Tendy's role is refused, naming the roles it offers. `sessions.move` changes a Tendy's role, with or without children, and keeps its parent. Role code places a Tendy only under a Tendy its station holds. The acceptance lane shows a Workers Tendy with the Workers tools and a Shells one without them. |
@@ -239,7 +239,7 @@ Left open by the daemon work, for Brian:
 
 - A board takes at most 24 waiting proposals and 48 regions, and a region's
   id, title, source name and parameters each have a length limit
-  (`packages/gardens/src/template.ts`). The limits apply when a proposal is
+  (`packages/protocol/src/garden-template.ts`). The limits apply when a proposal is
   made; a saved board always loads.
 - An edit checks the source of the region it adds and no other, so a station
   that stops does not freeze the boards that bind its source.

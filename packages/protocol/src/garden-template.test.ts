@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
-import { CATALOGUE, HOME_TEMPLATE } from "../test-support/boards"
-import { addRegion, COMPONENTS, editTemplate, moveRegion, parseTemplate, removeRegion, sourceKey, type Region, type Template } from "./template"
+import { CATALOGUE, HOME_TEMPLATE } from "../test-support/garden-boards"
+import { addRegion, COMPONENTS, editTemplate, moveRegion, parseTemplate, removeRegion, sourceKey, type Region, type Template } from "./garden-template"
 
 const parsed = (input: unknown): Template => {
   const outcome = parseTemplate(input, CATALOGUE)

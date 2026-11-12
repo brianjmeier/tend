@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 
 import { gardenSnapshotOf, tendiesOf } from "../../../../packages/gardens/src/snapshot-boards"
-import { CORE_SOURCES, STARTER_BOARDS } from "../../../../packages/gardens/src/starter-boards"
-import type { Region } from "../../../../packages/gardens/src/template"
+import { CORE_SOURCES, STARTER_BOARDS } from "../../../../packages/protocol/src/garden-starter-boards"
+import type { Region } from "../../../../packages/protocol/src/garden-template"
 import type { TendBoardSnapshot } from "../../../../packages/protocol/src/client"
 import { HOME_GARDEN_ID } from "../../../../packages/protocol/src/garden-tree"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
@@ -220,7 +220,7 @@ describe("a garden's board", () => {
   })
 
   test("every starter board is valid against the sources core registers", async () => {
-    const { parseTemplate } = await import("../../../../packages/gardens/src/template")
+    const { parseTemplate } = await import("../../../../packages/protocol/src/garden-template")
     for (const template of Object.values(STARTER_BOARDS)) expect(parseTemplate(template, CORE_SOURCES)).toEqual({ kind: "template", template })
   })
 

@@ -1,4 +1,4 @@
-import type { SourceCatalogue } from "../../../../packages/gardens/src/template"
+import type { SourceCatalogue } from "../../../../packages/protocol/src/garden-template"
 import { UNDECLARED_ROLE, type GardenRole } from "../gardens/gardens"
 import { TEND_DOOR } from "../../../../packages/tend/src/permissions"
 import { askCountsOf } from "../../../../packages/protocol/src/session-ask"

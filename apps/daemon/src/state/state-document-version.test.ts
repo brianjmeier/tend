@@ -22,7 +22,7 @@ import {
   StateDocumentNewerError,
 } from "./state-document-version"
 import { versionsFrom } from "../test-support/state-ladder"
-import { STARTER_BOARDS } from "../../../../packages/gardens/src/starter-boards"
+import { STARTER_BOARDS } from "../../../../packages/protocol/src/garden-starter-boards"
 import { stationLadderOf } from "../conversations/agent-policy"
 import { ALLOW_EVERYTHING, decide, type Ladder, type RoutingEvent, type Standing } from "../conversations/agent-routing"
 

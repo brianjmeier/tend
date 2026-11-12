@@ -1,5 +1,5 @@
 import type { DotState } from "../../kit/src/primitives"
-import type { Shape, Template } from "./template"
+import type { Shape, Template } from "../../protocol/src/garden-template"
 
 export type Palette = "station-1" | "station-2" | "station-3" | "station-4" | "station-5" | "station-6" | "home"
 

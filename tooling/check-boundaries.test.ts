@@ -213,6 +213,22 @@ test("a require whose argument is not a literal is not read as a boundary crossi
   expect(result).toEqual({ violations: [], modules: 2 })
 })
 
+test("the garden views are drawn by the renderer only: the wire, the SDK and the daemon never import them", async () => {
+  const board = `export const board = 1\n`
+  const root = await tree({
+    "packages/gardens/src/board.ts": board,
+    "packages/protocol/src/garden-board.ts": `import { board } from "../../gardens/src/board"\nexport const wire = board\n`,
+    "packages/tend/src/config.ts": `import type { board } from "../../gardens/src/board"\nexport type Config = typeof board\n`,
+    "apps/daemon/src/gardens/gardens.ts": `import { board } from "../../../../packages/gardens/src/board"\nexport const held = board\n`,
+    "packages/renderer/src/app/GardenApp.ts": `import { board } from "../../../gardens/src/board"\nexport const drawn = board\n`,
+  })
+  expect((await check(root)).violations).toEqual([
+    "apps/daemon/src/gardens/gardens.ts: only the renderer draws the garden views, and this imports packages/gardens/src/board.ts",
+    "packages/protocol/src/garden-board.ts: only the renderer draws the garden views, and this imports packages/gardens/src/board.ts",
+    "packages/tend/src/config.ts: only the renderer draws the garden views, and this imports packages/gardens/src/board.ts",
+  ])
+})
+
 test("mermaid is imported only by the renderer's lazy diagram module", async () => {
   const root = await tree({
     "apps/daemon/src/boards/diagram.ts": `import mermaid from "mermaid"\nexport const draw = mermaid.render\n`,

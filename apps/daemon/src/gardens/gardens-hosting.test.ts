@@ -3,7 +3,7 @@ import { mkdir, rm, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 
 import { gardenSnapshotOf, tendiesOf } from "../../../../packages/gardens/src/snapshot-boards"
-import { STARTER_BOARDS } from "../../../../packages/gardens/src/starter-boards"
+import { STARTER_BOARDS } from "../../../../packages/protocol/src/garden-starter-boards"
 import type { TendBoardSnapshot } from "../../../../packages/protocol/src/client"
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
 import { projectSnapshot } from "../state/state-document"

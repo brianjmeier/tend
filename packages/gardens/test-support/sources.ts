@@ -1,4 +1,4 @@
-import { sourceKey, type SourceBinding } from "../src/template"
+import { sourceKey, type SourceBinding } from "../../protocol/src/garden-template"
 import type { SourceView, Sources } from "../src/views"
 
 export const sourcesOf = (entries: readonly (readonly [SourceBinding, SourceView])[]): Sources =>

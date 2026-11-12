@@ -71,6 +71,7 @@ export const checkBoundaries = async (root: string, files: BoundaryFilesystem = 
       if (name.startsWith("packages/") && targetName.startsWith("apps/")) violations.push(`${name}: shared code imports application ${targetName}`)
       if (name.startsWith("packages/kit/") && targetName.startsWith("packages/renderer/")) violations.push(`${name}: public kit imports application renderer ${targetName}`)
       if (name.startsWith("apps/daemon/") && /^apps\/(desktop|mobile|relay)\//.test(targetName)) violations.push(`${name}: daemon imports another runtime ${targetName}`)
+      if (targetName.startsWith("packages/gardens/") && /^(apps\/daemon|packages\/(protocol|tend|kit|boards))\//.test(name)) violations.push(`${name}: only the renderer draws the garden views, and this imports ${targetName}`)
     }
     const visit = (node: ts.Node): void => {
       if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) {
