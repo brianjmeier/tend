@@ -25,7 +25,7 @@ stays the same; `README.md` in this folder is the model.
 | Module | Owns | Lives in | Depends on |
 |---|---|---|---|
 | **Tendies** | Which Tendies exist, the role that holds each, and the tree staying whole when one leaves | `apps/daemon/src/state/tendies.ts` | the saved document's shape, nothing else |
-| **Saved document** | The shape on disk: types, decoder, split parts, ladder, and the projection onto the wire | `apps/daemon/src/state/state-document*.ts` | Tendies (projection only, after the flatten) |
+| **Saved document** | The shape on disk: types, decoder, split parts, ladder, and the projection onto the wire | `apps/daemon/src/state/state-document*.ts` | Tendies (the projection asks it which Tendies a role holds) |
 | **Placement** | Where a Tendy may sit, and which role holds it | `packages/protocol/src/garden-tree.ts` | nothing |
 | **Board** | A board as data and a proposal's life: propose, drop, discard, lock | `packages/protocol/src/garden-board.ts` over `garden-template.ts` | nothing |
 | **Gardens** | The garden verbs and who may use them, and the one write that starts a Tendy in a garden | `apps/daemon/src/gardens/gardens.ts` | Tendies, Placement, Board, a `commit`/`read` port, clock, id source, source catalogue, `elsewhere` |
@@ -55,16 +55,31 @@ found was rules sitting in the wrong file, each fixed in the branch:
 Kept apart on purpose: who places a Tendy and who proposes a board change are
 two types, because only a proposer is saved and only a placer can be a fork.
 
+The closing review found three more of the same kind, fixed the same way:
+
+- Drawing a board with its waiting proposals was the app's; it is Board's
+  (`shownRegions`, `regionOf`), next to the rule that applies them for real.
+- "Is this Tendy held by this role" was written out at thirteen callers; it
+  is one store read, `tendyOfRole`.
+- Which garden is on screen was worked out by the shell and again by the app;
+  the app works it out once and hands it to the shell.
+
+Left for later, with a reason: the merged view on another machine builds its
+tree from the raw parents while the app builds it after strays are moved to
+Home, so the two can differ for a saved loop or a stranded parent. Choosing
+one is a behaviour change.
+
 ## Tendies: the contract
 
-Pure functions over a document. A held Tendy keeps today's field names so the
-callers barely change; naming is a closing pass.
+Pure functions over a document. A held Tendy keeps the field names the callers
+already used.
 
 ```ts
 export type Held = { readonly stationId: string; readonly session: SessionRecord }
 
 tendyIn(document, id): Held | undefined          // on the board, not archived
-tendiesIn(document): readonly Held[]             // every Tendy on the board, in saved order
+tendiesIn(document): readonly Held[]             // every Tendy on the board: role by role in station order, arrival order within a role
+tendyOfRole(document, stationId, id): SessionRecord | undefined   // only if that role holds it
 tendiesOfRole(document, stationId): readonly SessionRecord[]
 everyTendy(document): readonly SessionRecord[]   // on the board, then archived
 
@@ -86,6 +101,26 @@ Laws, each a test in `tendies.test.ts` and each true for any saved layout:
 5. A write to a missing Tendy, or into a role with no station record, changes
    nothing.
 
+## How a Tendy is saved
+
+`StateDocument.tendies` is one list of `{ stationId, session }`, in the order
+Tendies arrived; a Tendy that changes role goes to the end. A station record
+holds no sessions. The wire did not change: the projection still answers
+stations holding their sessions, in the same order, so other machines, the
+station shell and the Dioxus app read what they always read.
+
+- **Older files.** The last rung of the ladder lifts nested sessions into the
+  list. Like every rung it is one-way: an older build refuses a file this
+  build wrote.
+- **Split parts.** The spine is `parts-v3`; `parts-v1` and `parts-v2` spines
+  still open and are re-saved as v3.
+- **What nesting gave for free.** A Tendy could not outlive its station
+  record. Now the decoder refuses a file where one does, and the writer
+  refuses the write that would cause it, because such a file would be set
+  aside at the next boot.
+- **Revisions.** A station is stamped when its role's Tendies change, as it
+  was when they lived inside it.
+
 ## Order of work
 
 | Step | What | Owners in parallel | Tests |
@@ -95,7 +130,7 @@ Laws, each a test in `tendies.test.ts` and each true for any saved layout:
 | 2 | Gardens on Tendies with its board maths moved to Board; Garden split from Board views, never null; ⌘K owned by the app | `K6` gardens daemon; `K7` garden UI | unedited, bar the ones that reached past an interface |
 | 3 | Debate: are the modules separate, and are there too many | two debaters | none |
 | 4 | Daemon tests describe a document through one factory and read through Tendies; a type check with nested sessions removed in memory says when a file is done | `T1`–`T7` by test folder | tests only, same pass counts |
-| 5 | Tendies stored as a flat list, each naming its role: ladder rung, decoder, split parts, projection | `K8` saved document | unedited, bar the raw-shape tests |
+| 5 | Tendies stored as a flat list, each naming its role: ladder rung, decoder, split parts, projection | `K8` saved document | unedited, bar the tests whose subject is the saved format; those build an older file with one helper, `nestedFile` |
 | 6 | Closing passes: simplify, exports only tests use, names | integrator | unedited |
 
 The integrator owns the roots (`session-host.ts` construction of Gardens,
