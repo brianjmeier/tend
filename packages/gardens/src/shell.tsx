@@ -16,8 +16,8 @@ export type GardenShellHandle = { readonly open: (tab: Tab) => void }
 const HOME: Tab = { kind: "home" }
 const HOME_GARDEN = "home"
 
-const TAB_ICON: Readonly<Record<Tab["kind"], IconName>> = { home: "home", garden: "leaf", tendy: "users" }
-const TAB_KIND: Readonly<Record<Tab["kind"], TabKind>> = { home: "home", garden: "home", tendy: "session" }
+const TAB_ICON: Readonly<Record<Tab["kind"], IconName>> = { home: "home", tendy: "users" }
+const TAB_KIND: Readonly<Record<Tab["kind"], TabKind>> = { home: "home", tendy: "session" }
 
 const keyOf = (tab: Tab): string => (tab.kind === "home" ? "home" : `${tab.kind}:${tab.id}`)
 const gardenOf = (tab: Tab): string => (tab.kind === "home" ? HOME_GARDEN : tab.id)

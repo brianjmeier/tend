@@ -4,7 +4,8 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, render, within } from "../../renderer/test-support/render"
 
 import { BILLING_SOURCES, BILLING_TEMPLATE, boardOf, HOME_BOARD } from "../test-support/boards"
-import { GardenShell, sourcesOf, type Act, type Board, type OpenTab, type Tab } from "./index"
+import { sourcesOf } from "../test-support/sources"
+import { GardenShell, type Act, type Board, type OpenTab, type Tab } from "./index"
 
 afterEach(cleanup)
 
@@ -19,7 +20,7 @@ const TIDAL_WREN_BOARD = boardOf(
 
 const boards = (tab: Tab): Board | null => {
   if (tab.kind === "home") return HOME_BOARD
-  if (tab.kind === "garden" && tab.id === "billing") return BILLING_BOARD
+  if (tab.kind === "tendy" && tab.id === "billing") return BILLING_BOARD
   if (tab.kind === "tendy" && tab.id === "tidal-wren") return TIDAL_WREN_BOARD
   return null
 }
@@ -46,7 +47,7 @@ describe("the garden shell", () => {
     expect(document.querySelector("nav, aside")).toBeNull()
   })
 
-  test("pressing a garden card opens its board in a tab; pressing it again goes back to that tab, not a second one", () => {
+  test("pressing a Tendy's row on Home opens its garden in a tab; pressing it again goes back to that tab, not a second one", () => {
     const { view } = shell([], { kind: "home" })
 
     fireEvent.click(view.getByRole("button", { name: /^Billing rewrite/ }))
@@ -62,7 +63,7 @@ describe("the garden shell", () => {
   })
 
   test("pressing a Tendy's row opens that Tendy's garden in a tab", () => {
-    const { view } = shell([{ kind: "garden", id: "billing", name: "Billing rewrite" }], { kind: "garden", id: "billing", name: "Billing rewrite" })
+    const { view } = shell([{ kind: "tendy", id: "billing", name: "Billing rewrite" }], { kind: "tendy", id: "billing", name: "Billing rewrite" })
 
     fireEvent.click(document.querySelector('[data-tendy="calm-moth"]')!)
     expect(tabNames()).toEqual(["Home", "Billing rewrite", "calm-moth"])
@@ -71,7 +72,7 @@ describe("the garden shell", () => {
   })
 
   test("a Tendy's conversation is a region of its board, drawn by the conversation the shell is given", () => {
-    const { view } = shell([{ kind: "garden", id: "billing", name: "Billing rewrite" }], { kind: "garden", id: "billing", name: "Billing rewrite" })
+    const { view } = shell([{ kind: "tendy", id: "billing", name: "Billing rewrite" }], { kind: "tendy", id: "billing", name: "Billing rewrite" })
 
     fireEvent.click(document.querySelector('[data-tendy="tidal-wren"]')!)
     expect(selected()).toBe("tidal-wren")
@@ -80,7 +81,7 @@ describe("the garden shell", () => {
   })
 
   test("closing the open tab goes back to Home", () => {
-    const { view } = shell([{ kind: "garden", id: "billing", name: "Billing rewrite" }], { kind: "garden", id: "billing", name: "Billing rewrite" })
+    const { view } = shell([{ kind: "tendy", id: "billing", name: "Billing rewrite" }], { kind: "tendy", id: "billing", name: "Billing rewrite" })
 
     fireEvent.click(view.getByRole("button", { name: "Close Billing rewrite" }))
     expect(tabNames()).toEqual(["Home"])
@@ -96,7 +97,7 @@ describe("the garden shell", () => {
   })
 
   test("⌘K jumps from the garden on screen, wherever focus is", () => {
-    const { acts } = shell([{ kind: "garden", id: "billing", name: "Billing rewrite" }], { kind: "garden", id: "billing", name: "Billing rewrite" })
+    const { acts } = shell([{ kind: "tendy", id: "billing", name: "Billing rewrite" }], { kind: "tendy", id: "billing", name: "Billing rewrite" })
 
     fireEvent.keyDown(document.body, { key: "k", metaKey: true })
     fireEvent.keyDown(document.body, { key: "k" })
@@ -104,7 +105,7 @@ describe("the garden shell", () => {
   })
 
   test("the tab strip's + starts a Tendy in the garden on screen", () => {
-    const { view, acts } = shell([{ kind: "garden", id: "billing", name: "Billing rewrite" }], { kind: "garden", id: "billing", name: "Billing rewrite" })
+    const { view, acts } = shell([{ kind: "tendy", id: "billing", name: "Billing rewrite" }], { kind: "tendy", id: "billing", name: "Billing rewrite" })
     const plus = () => within(view.getByRole("tablist")).getByRole("button", { name: "New Tendy" })
 
     fireEvent.click(plus())

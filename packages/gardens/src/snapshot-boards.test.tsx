@@ -106,15 +106,12 @@ const opened = (id: string): Tab => ({ kind: "tendy", id, name: id })
 const region = (id: string): HTMLElement => document.querySelector(`[data-region="${id}"]`) as HTMLElement
 
 describe("the boards drawn from a snapshot", () => {
-  test("Home draws its own board with every core source bound: its Tendy, its gardens, the asks under it and what always runs", () => {
+  test("Home draws its own board with every core source bound: its Tendy, the Tendies under it, their asks and what always runs", () => {
     const home = boardsOfSnapshot(SNAPSHOT)(HOME)!
 
     expect(home.garden).toBe("home")
     expect(home.template).toEqual(STARTER_BOARDS.home)
     expect(viewOf(home, "garden.tendy", "tendy")).toMatchObject({ garden: "home", name: "Home", role: null, layout: { kind: "locked" } })
-    expect(viewOf(home, "garden.gardens", "gardens").gardens.map((card) => [card.id, card.name, card.state])).toEqual([
-      ["billing", "Billing rewrite", { state: "needs", word: "1 needs you" }],
-    ])
     expect(viewOf(home, "garden.asks", "asks").asks).toEqual([
       {
         id: "tidal-wren",

@@ -13,7 +13,7 @@ import {
   cloneComposer,
 } from "./board-snapshot"
 import { sameComposer } from "./board-snapshot"
-import { cloneGarden, cloneHomeGarden, HOME_MACHINE, nestGardens, sameGardens, sameHomeGarden, type WireGarden, type WireHomeGarden } from "./garden-tree"
+import { cloneGarden, cloneHomeGarden, nestGardens, sameGardens, sameHomeGarden, type WireGarden } from "./garden-tree"
 import { duplicateStationMessage } from "./board-snapshot"
 import { FRAME_KINDS } from "./wire-vocabulary"
 import { describeBuildSkew, type BuildSkew } from "./build-version"
@@ -411,9 +411,6 @@ export const createSnapshotMerger = (options: {
     return projected
   }
 
-  const homeGarden = (): WireHomeGarden =>
-    (HOME_MACHINE === "local" ? local.homeGarden : machines.get(HOME_MACHINE)?.snapshot?.homeGarden) ?? local.homeGarden
-
   const mergedGardens = (stations: readonly WireStation[]): WireGarden[] => {
     const parents = new Map(stations.flatMap((station) => station.sessions.map((session) => [session.id, session.parentId ?? null] as const)))
     const remote = [...machines.values()]
@@ -556,7 +553,7 @@ export const createSnapshotMerger = (options: {
     const machinePins = projectMachinePins(stations)
     const updates = updatingMachines()
     const reach = JSON.stringify(machinesOutOfReach())
-    const home = homeGarden()
+    const home = local.homeGarden
     const gardens = mergedGardens(stations)
     if (
       sameHomeGarden(home, current.homeGarden) &&

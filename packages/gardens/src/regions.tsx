@@ -14,7 +14,6 @@ import type {
   AsksView,
   ConversationView,
   DrawingView,
-  GardensView,
   Layout,
   ListView,
   RunningView,
@@ -91,11 +90,9 @@ function LayoutState({ garden, layout }: { readonly garden: string; readonly lay
   )
 }
 
-const saidLine = (said: TendyHeaderView["said"]): string => (said.kind === "list" ? said.items.join(" · ") : said.text)
-
 function TendyHeader({ view }: { readonly view: TendyHeaderView }) {
   const act = useAct()
-  const line = saidLine(view.said)
+  const line = view.said
   return (
     <div className="flex h-[38px] min-w-0 items-center gap-3">
       <Sprite palette={view.palette} size="small" />
@@ -112,31 +109,6 @@ function TendyHeader({ view }: { readonly view: TendyHeaderView }) {
         </Press>
       ) : null}
     </div>
-  )
-}
-
-const lifeOf = (state: DotState): LifeState => (state === "idle" || state === "unread" ? "resting" : state)
-
-function Gardens({ title, view }: { readonly title: string | null; readonly view: GardensView }) {
-  const act = useAct()
-  return (
-    <>
-      <RegionHeading title={title} count={view.gardens.length} from={null} />
-      {view.gardens.map((garden) => (
-        <Row
-          key={garden.id}
-          data-garden={garden.id}
-          name={garden.name}
-          state={lifeOf(garden.state.state)}
-          word={garden.state.word}
-          age=""
-          hand={garden.line}
-          actionLayout="visible"
-          onOpen={() => act({ kind: "open", tab: { kind: "garden", id: garden.id, name: garden.name } })}
-        />
-      ))}
-      {view.suggestion === null ? null : <span className="pt-2 text-meta text-muted">{view.suggestion}</span>}
-    </>
   )
 }
 
@@ -266,7 +238,7 @@ function TendyPlate({ label, rows }: { readonly label: string; readonly rows: re
 function Tendies({ title, view }: { readonly title: string | null; readonly view: TendiesView }) {
   return (
     <>
-      <RegionHeading title={title} count={countTendies(view.tendies)} from={view.from} />
+      <RegionHeading title={title} count={countTendies(view.tendies)} from={null} />
       {PLATES.map(({ state, label }) => {
         const rows = view.tendies.filter((row) => plateOf(row) === state)
         return rows.length === 0 ? null : <TendyPlate key={state} label={label} rows={rows} />
@@ -377,7 +349,6 @@ type Renders = {
 
 export const RENDERS: Renders = {
   "tendy-header": ({ view }) => <TendyHeader view={view} />,
-  gardens: Gardens,
   "needs-you": NeedsYou,
   tendies: Tendies,
   "tendies-started": TendiesStarted,

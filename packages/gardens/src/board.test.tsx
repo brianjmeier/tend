@@ -4,7 +4,8 @@ import { afterEach, describe, expect, spyOn, test } from "bun:test"
 import { act, cleanup, fireEvent, render, within } from "../../renderer/test-support/render"
 
 import { BILLING_SOURCES, BILLING_TEMPLATE, boardOf, CATALOGUE, HOME_BOARD, HOME_SOURCES, HOME_TEMPLATE, MOVES } from "../test-support/boards"
-import { addRegion, GardenBoard, moveRegion, sourcesOf, type Act, type Board, type GridArea, type Parsed, type ProposalView, type Template } from "./index"
+import { sourcesOf } from "../test-support/sources"
+import { addRegion, GardenBoard, moveRegion, type Act, type Board, type GridArea, type Parsed, type ProposalView, type Template } from "./index"
 
 afterEach(cleanup)
 
@@ -32,19 +33,19 @@ describe("a garden's board", () => {
   test("places each region where its template says, and reads them top to bottom, left to right, whatever order the template lists them in", () => {
     drawn(boardOf({ ...HOME_TEMPLATE, regions: [...HOME_TEMPLATE.regions].reverse() }, HOME_SOURCES, "Home"))
 
-    expect(regionIds()).toEqual(["tendy", "gardens", "asks", "running"])
-    expect(region("gardens").style.gridColumn).toBe("5 / span 8")
-    expect(region("gardens").style.gridRow).toBe("1 / span 2")
+    expect(regionIds()).toEqual(["tendy", "tendies", "asks", "running"])
+    expect(region("tendies").style.gridColumn).toBe("5 / span 8")
+    expect(region("tendies").style.gridRow).toBe("1 / span 2")
     expect(region("running").style.gridRow).toBe("3 / span 1")
     expect(within(region("tendy")).getByRole("heading", { name: "Home" })).toBeDefined()
-    expect(within(region("gardens")).getByRole("button", { name: /^Billing rewrite/ })).toBeDefined()
+    expect(within(region("tendies")).getByRole("button", { name: /^Billing rewrite/ })).toBeDefined()
     expect(region("asks").textContent).toContain("Fall back to a 6-digit code, or show an error?")
     expect(region("running").textContent).toContain("disk 94%")
   })
 
   test("a full-height sidebar on Home is only an edit to Home's template: the others move right, the sidebar takes the first columns down to the board's foot", () => {
     const roomy = movedRight(HOME_TEMPLATE, [
-      ["gardens", { column: 8, row: 1, columns: 5, rows: 2 }],
+      ["tendies", { column: 8, row: 1, columns: 5, rows: 2 }],
       ["asks", { column: 4, row: 2, columns: 4, rows: 1 }],
       ["tendy", { column: 4, row: 1, columns: 4, rows: 1 }],
       ["running", { column: 4, row: 3, columns: 9, rows: 1 }],
@@ -52,33 +53,31 @@ describe("a garden's board", () => {
     const withSidebar = taken(
       addRegion(
         roomy,
-        { id: "sidebar", title: "Gardens", area: { column: 1, row: 1, columns: 3, rows: 4 }, component: "gardens", source: { name: "garden.gardens", params: { garden: "home" } } },
+        { id: "sidebar", title: "Tendies", area: { column: 1, row: 1, columns: 3, rows: 4 }, component: "tendies-started", source: { name: "garden.tendies", params: { garden: "home" } } },
         CATALOGUE,
       ),
     )
     drawn(boardOf(withSidebar, HOME_SOURCES, "Home"))
 
-    expect(regionIds()).toEqual(["sidebar", "tendy", "gardens", "asks", "running"])
+    expect(regionIds()).toEqual(["sidebar", "tendy", "tendies", "asks", "running"])
     expect(region("sidebar").style.gridColumn).toBe("1 / span 3")
     expect(region("sidebar").style.gridRow).toBe("1 / span 4")
     expect(grid().style.gridTemplateRows).toBe("repeat(2, auto) 1fr")
     expect(within(region("sidebar")).getByRole("button", { name: /^Phone pairing/ })).toBeDefined()
-    expect(within(region("gardens")).getByRole("button", { name: /^Phone pairing/ })).toBeDefined()
+    expect(within(region("tendies")).getByRole("button", { name: /^Phone pairing/ })).toBeDefined()
   })
 
   test("a region whose component throws shows its failure in place, and the rest of the board still draws", () => {
     const quiet = spyOn(console, "error").mockImplementation(() => {})
     const broken = sourcesOf([
       [
-        { name: "garden.gardens", params: { garden: "home" } },
+        { name: "garden.tendies", params: { garden: "home" } },
         {
-          shape: "gardens",
+          shape: "tendies",
           view: {
-            garden: "home",
-            get gardens(): never {
+            get tendies(): never {
               throw new Error("the feed broke")
             },
-            suggestion: null,
           },
         },
       ],
@@ -89,7 +88,7 @@ describe("a garden's board", () => {
       quiet.mockRestore()
     }
 
-    expect(within(region("gardens")).getByRole("alert").textContent).toBe("Gardens could not draw: the feed broke")
+    expect(within(region("tendies")).getByRole("alert").textContent).toBe("Tendies could not draw: the feed broke")
     expect(region("asks").textContent).toContain("Fall back to a 6-digit code")
     expect(within(region("tendy")).getByRole("heading", { name: "Home" })).toBeDefined()
   })
@@ -121,7 +120,6 @@ describe("a garden's board", () => {
         {
           shape: "tendies",
           view: {
-            from: "",
             tendies: [
               { id: "lead", name: "lead", role: { label: "Leads", palette: "station-1" }, line: "", age: "1h", state: "idle", machine: null, moves: MOVES, started: [{ id: "busy", name: "busy", role: { label: "Workers", palette: "station-2" }, line: "", age: "2m", state: "working", machine: null, moves: MOVES, started: [] }] },
               { id: "still", name: "still", role: { label: "Workers", palette: "station-2" }, line: "", age: "3h", state: "idle", machine: null, moves: MOVES, started: [] },
@@ -275,7 +273,7 @@ describe("a garden's board", () => {
     const changed = sourcesOf([
       [
         { name: "garden.tendy", params: { garden: "home" } },
-        { shape: "tendy", view: { garden: "home", name: "Home", palette: "home", role: null, facts: [], said: { kind: "line", text: "" }, layout: { kind: "changes", count: 2 }, canStart: false } },
+        { shape: "tendy", view: { garden: "home", name: "Home", palette: "home", role: null, facts: [], said: "", layout: { kind: "changes", count: 2 }, canStart: false } },
       ],
     ])
     const locked = drawn(HOME_BOARD)

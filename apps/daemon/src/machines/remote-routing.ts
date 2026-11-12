@@ -1,4 +1,4 @@
-import { adoptionRefusal, HOME_GARDEN_ID, HOME_MACHINE, parentInTree, parentScopeRefusal, roleRefusal } from "../../../../packages/protocol/src/garden-tree"
+import { adoptionRefusal, HOME_GARDEN_ID, parentInTree, parentScopeRefusal, roleRefusal } from "../../../../packages/protocol/src/garden-tree"
 import { decodeReportListing } from "../../../../packages/protocol/src/reports-wire"
 import { decodeDeleteArchivedReceipt, unreachableReceipt, type DeleteArchivedReceipt } from "../../../../packages/protocol/src/archive-delete-wire"
 import { decodeLogGroupListing } from "../../../../packages/protocol/src/log-groups-wire"
@@ -646,12 +646,10 @@ export const createRemoteProcedureRouter = (options: {
       return forwardedAdopt(input, execution)
     }
   }
-  const homeTarget = () =>
-    HOME_MACHINE === "local" ? undefined : { machineId: HOME_MACHINE, client: options.remote.clientForMachine(HOME_MACHINE) }
   const gardenTarget = async (input: unknown) => {
     const garden = isRecord(input) && typeof input.garden === "string" ? input.garden : undefined
-    if (garden === undefined) return undefined
-    return garden === HOME_GARDEN_ID ? homeTarget() : clientForSession({ id: garden })
+    if (garden === undefined || garden === HOME_GARDEN_ID) return undefined
+    return clientForSession({ id: garden })
   }
   for (const name of ["gardens.board.read", "gardens.board.propose", "gardens.board.drop", "gardens.board.discard", "gardens.board.lock"]) {
     const local = options.local[name]
@@ -667,8 +665,7 @@ export const createRemoteProcedureRouter = (options: {
     procedures["gardens.home.set"] = async (input, execution) => {
       const tendy = isRecord(input) && isRecord(input.tendy) ? input.tendy : undefined
       if (tendy?.kind === "tendy" && roleOfViewed(tendy.id) === undefined) speakably(`There is no Tendy "${String(tendy.id)}".`)
-      const target = homeTarget()
-      return target === undefined ? localHomeSet(input, execution) : callRemote(target, "gardens.home.set", input, execution)
+      return localHomeSet(input, execution)
     }
   }
 

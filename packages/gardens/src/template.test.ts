@@ -19,8 +19,8 @@ const sidebar: Region = {
   id: "sidebar",
   title: "Gardens",
   area: { column: 1, row: 1, columns: 3, rows: 4 },
-  component: "gardens",
-  source: { name: "garden.gardens", params: { garden: "home" } },
+  component: "tendies-started",
+  source: { name: "garden.tendies", params: { garden: "home" } },
 }
 
 const lone = (region: unknown) => ({ id: "lone", regions: [region] })
@@ -49,13 +49,13 @@ describe("parsing a template", () => {
 
   test("a source the component cannot show is refused with the sources it can show", () => {
     const [reason] = refusals(lone({ ...sidebar, source: { name: "github.pulls", params: { repo: "acme/billing", which: "open" } } }))
-    expect(reason).toBe('Region "sidebar": gardens cannot show github.pulls. Sources it can show: garden.gardens.')
+    expect(reason).toBe('Region "sidebar": tendies-started cannot show github.pulls. Sources it can show: garden.tendies.')
   })
 
   test("a source missing a parameter, or given one it does not take, is refused naming the parameters it takes", () => {
-    expect(refusals(lone({ ...sidebar, source: { name: "garden.gardens", params: {} } }))).toEqual(['Region "sidebar": garden.gardens needs garden. Missing: garden.'])
-    expect(refusals(lone({ ...sidebar, source: { name: "garden.gardens", params: { garden: "home", colour: "red" } } }))).toEqual([
-      'Region "sidebar": garden.gardens needs garden. Not taken: colour.',
+    expect(refusals(lone({ ...sidebar, source: { name: "garden.tendies", params: {} } }))).toEqual(['Region "sidebar": garden.tendies needs garden. Missing: garden.'])
+    expect(refusals(lone({ ...sidebar, source: { name: "garden.tendies", params: { garden: "home", colour: "red" } } }))).toEqual([
+      'Region "sidebar": garden.tendies needs garden. Not taken: colour.',
     ])
   })
 
@@ -142,9 +142,9 @@ describe("editing a template", () => {
 
   test("moving a region onto another, off the grid, or one that is not there, is refused", () => {
     expect(moveRegion(HOME_TEMPLATE, "tendy", { column: 1, row: 2, columns: 4, rows: 1 }, CATALOGUE)).toEqual({ kind: "refused", reasons: ['Regions "tendy" and "asks" overlap.'] })
-    expect(moveRegion(HOME_TEMPLATE, "gardens", { column: 5, row: 1, columns: 9, rows: 1 }, CATALOGUE)).toEqual({ kind: "refused", reasons: ['Region "gardens": from column 5 it may take 1 to 8 columns, not 9.'] })
-    expect(moveRegion(HOME_TEMPLATE, "gardens", { column: 5, row: 1_000_000_000, columns: 8, rows: 1 }, CATALOGUE)).toEqual({ kind: "refused", reasons: ['Region "gardens": row must be a whole number from 1 to 100.'] })
-    expect(moveRegion(HOME_TEMPLATE, "gardens", { column: 5, row: 99, columns: 8, rows: 5 }, CATALOGUE)).toEqual({ kind: "refused", reasons: ['Region "gardens": from row 99 it may take 1 to 2 rows, not 5.'] })
+    expect(moveRegion(HOME_TEMPLATE, "tendies", { column: 5, row: 1, columns: 9, rows: 1 }, CATALOGUE)).toEqual({ kind: "refused", reasons: ['Region "tendies": from column 5 it may take 1 to 8 columns, not 9.'] })
+    expect(moveRegion(HOME_TEMPLATE, "tendies", { column: 5, row: 1_000_000_000, columns: 8, rows: 1 }, CATALOGUE)).toEqual({ kind: "refused", reasons: ['Region "tendies": row must be a whole number from 1 to 100.'] })
+    expect(moveRegion(HOME_TEMPLATE, "tendies", { column: 5, row: 99, columns: 8, rows: 5 }, CATALOGUE)).toEqual({ kind: "refused", reasons: ['Region "tendies": from row 99 it may take 1 to 2 rows, not 5.'] })
     expect(moveRegion(HOME_TEMPLATE, "nowhere", { column: 1, row: 9, columns: 4, rows: 1 }, CATALOGUE)).toEqual({
       kind: "refused",
       reasons: [`There is no region "nowhere". The regions are: ${HOME_TEMPLATE.regions.map((region) => region.id).join(", ")}.`],
@@ -168,7 +168,7 @@ describe("one edit, as a proposal carries it", () => {
     const moved = editTemplate(HOME_TEMPLATE, { kind: "move", region: "running", area: { column: 1, row: 4, columns: 8, rows: 1 } }, CATALOGUE)
     expect(moved.kind === "edited" && moved.edit).toEqual({ kind: "move", region: "running", area: { column: 1, row: 4, columns: 8, rows: 1 } })
     const removed = editTemplate(HOME_TEMPLATE, { kind: "remove", region: "running" }, CATALOGUE)
-    expect(removed.kind === "edited" && removed.template.regions.map((region) => region.id)).toEqual(["tendy", "gardens", "asks"])
+    expect(removed.kind === "edited" && removed.template.regions.map((region) => region.id)).toEqual(["tendy", "tendies", "asks"])
   })
 
   test("an edit that is none of add, move or remove, or carries a field it does not take, is refused by name", () => {

@@ -293,9 +293,9 @@ describe("a garden's board", () => {
   test("an unknown component or source is refused with the list of valid ones, stations' sources among them", async () => {
     const { world, id } = await plantedWorld()
     await expect(world.gardens.boards.propose({ garden: id, edit: add({ ...widget, component: "sidebar" } as unknown as Region) }, PERSON))
-      .rejects.toThrow('"sidebar" is not a component. The components are: always-running, bound-list, conversation, drawn, gardens, needs-you, tendies, tendies-started, tendy-header.')
+      .rejects.toThrow('"sidebar" is not a component. The components are: always-running, bound-list, conversation, drawn, needs-you, tendies, tendies-started, tendy-header.')
     await expect(world.gardens.boards.propose({ garden: id, edit: add({ ...widget, component: "bound-list", source: { name: "github.pulls", params: {} } }) }, PERSON))
-      .rejects.toThrow('"github.pulls" is not a source. The sources are: garden.asks, garden.conversation, garden.drawing, garden.gardens, garden.running, garden.tendies, garden.tendy, pulls.open.')
+      .rejects.toThrow('"github.pulls" is not a source. The sources are: garden.asks, garden.conversation, garden.drawing, garden.running, garden.tendies, garden.tendy, pulls.open.')
     await world.gardens.boards.propose({ garden: id, edit: add({ ...widget, component: "bound-list", source: { name: "pulls.open", params: { repo: "acme/billing" } } }) }, PERSON)
   })
 

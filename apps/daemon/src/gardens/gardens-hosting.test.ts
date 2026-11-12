@@ -301,6 +301,6 @@ describe("the sources a board binds", () => {
     await world.expectOk("gardens.board.lock", { garden })
     expect(world.writer.current().stations.flatMap((station) => station.sessions)[0]!.board.template.regions.map((each) => each.source.name)).toContain("nursery.open")
     expect(await refusalOf(world.rpc("gardens.board.propose", { garden, edit: { kind: "add", region: { ...region("github.pulls", {}), id: "more" } } })))
-      .toBe('The proposal does not apply: Region "more": "github.pulls" is not a source. The sources are: elsewhere.open, garden.asks, garden.conversation, garden.drawing, garden.gardens, garden.running, garden.tendies, garden.tendy, nursery.open.')
+      .toBe('The proposal does not apply: Region "more": "github.pulls" is not a source. The sources are: elsewhere.open, garden.asks, garden.conversation, garden.drawing, garden.running, garden.tendies, garden.tendy, nursery.open.')
   })
 })

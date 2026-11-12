@@ -8,7 +8,6 @@ import type {
   Board,
   Choice,
   FloatingTendy,
-  GardenCard,
   Layout,
   Moves,
   Palette,
@@ -17,7 +16,6 @@ import type {
   Scarf,
   SourceView,
   Sources,
-  StateView,
   Tab,
   Talk,
   TendyHeaderView,
@@ -135,25 +133,6 @@ export const boardsOf = (snapshot: GardenSnapshot, now: number): ((tab: Tab) => 
     started: childrenOf(tendy.garden.id).map(rowOf),
   })
 
-  const summaryOf = (members: readonly Tendy[]): StateView => {
-    const asking = members.filter((member) => isAsking(member.session)).length
-    if (asking > 0) return { state: "needs", word: `${asking} ${asking === 1 ? "needs" : "need"} you` }
-    if (members.some((member) => isWorking(member.session))) return { state: "working", word: "working" }
-    return { state: "resting", word: "resting" }
-  }
-
-  const cardOf = (tendy: Tendy): GardenCard => {
-    const members = [tendy, ...descendantsOf(tendy.garden.id)]
-    const machine = machineOf(tendy.garden.machine)
-    return {
-      id: tendy.garden.id,
-      name: tendy.garden.name,
-      state: summaryOf(members),
-      faces: members.slice(0, 6).map((member) => paletteOf(member.station.id)),
-      line: [lineOf(tendy.session), machine === null ? "" : `on ${machine}`].filter(isWords).join(" · "),
-    }
-  }
-
   const askOf = (tendy: Tendy): readonly Ask[] => {
     const question = tendy.session.conversation?.question
     if (question === undefined) return []
@@ -195,8 +174,7 @@ export const boardsOf = (snapshot: GardenSnapshot, now: number): ((tab: Tab) => 
   const sourcesOf = (id: string, header: TendyHeaderView, members: readonly Tendy[], conversation: Tendy | undefined): Sources => {
     const entries: readonly (readonly [string, SourceView])[] = [
       [own("garden.tendy"), { shape: "tendy", view: header }],
-      [own("garden.tendies"), { shape: "tendies", view: { from: "", tendies: childrenOf(id).map(rowOf) } }],
-      [own("garden.gardens"), { shape: "gardens", view: { garden: id, gardens: childrenOf(id).map(cardOf), suggestion: null } }],
+      [own("garden.tendies"), { shape: "tendies", view: { tendies: childrenOf(id).map(rowOf) } }],
       [own("garden.asks"), { shape: "asks", view: { asks: members.flatMap(askOf) } }],
       [own("garden.running"), { shape: "running", view: { items: running } }],
       ...(conversation === undefined ? [] : [[own("garden.conversation"), { shape: "conversation", view: { tendy: conversation.garden.id } }] as const]),
@@ -209,7 +187,6 @@ export const boardsOf = (snapshot: GardenSnapshot, now: number): ((tab: Tab) => 
     palette,
     bubble: asking === 0 ? null : `${asking} ${asking === 1 ? "ask waits" : "asks wait"} on you.`,
     talk,
-    tray: "closed",
   })
   const homeTalk: Talk =
     homeTendy === undefined ? { kind: "choose", tendies: tendies.map((tendy) => ({ value: tendy.garden.id, label: tendy.garden.name })) } : { kind: "tendy", tendy: homeTendy.garden.id }
@@ -221,7 +198,7 @@ export const boardsOf = (snapshot: GardenSnapshot, now: number): ((tab: Tab) => 
       palette: "home",
       role: null,
       facts: [tendiesWords(tendies.length)],
-      said: { kind: "line", text: homeTendy === undefined ? "" : lineOf(homeTendy.session) },
+      said: homeTendy === undefined ? "" : lineOf(homeTendy.session),
       layout: layoutOf(snapshot.homeGarden.board),
       canStart: true,
     }
@@ -245,7 +222,7 @@ export const boardsOf = (snapshot: GardenSnapshot, now: number): ((tab: Tab) => 
       palette: paletteOf(tendy.station.id),
       role: tendy.station.title,
       facts: [STATE_WORDS[stateOf(tendy.session)], `in ${nameOf(parentOf(tendy.garden))}`, machine === null ? "" : `on ${machine}`, started === 0 ? "" : tendiesWords(started)].filter(isWords),
-      said: { kind: "line", text: lineOf(tendy.session) },
+      said: lineOf(tendy.session),
       layout: layoutOf(tendy.garden.board),
       canStart: tendy.garden.roles.length > 0,
     }

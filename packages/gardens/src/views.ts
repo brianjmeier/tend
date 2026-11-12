@@ -11,8 +11,6 @@ export type Choice = { readonly value: string; readonly label: string }
 
 export type StateView = { readonly state: DotState; readonly word: string }
 
-export type Said = { readonly kind: "list"; readonly items: readonly string[] } | { readonly kind: "line"; readonly text: string }
-
 export type Layout = { readonly kind: "locked" } | { readonly kind: "changes"; readonly count: number }
 
 export type TendyHeaderView = {
@@ -21,23 +19,9 @@ export type TendyHeaderView = {
   readonly palette: Palette
   readonly role: string | null
   readonly facts: readonly string[]
-  readonly said: Said
+  readonly said: string
   readonly layout: Layout
   readonly canStart: boolean
-}
-
-export type GardenCard = {
-  readonly id: string
-  readonly name: string
-  readonly state: StateView
-  readonly faces: readonly Palette[]
-  readonly line: string
-}
-
-export type GardensView = {
-  readonly garden: string
-  readonly gardens: readonly GardenCard[]
-  readonly suggestion: string | null
 }
 
 export type AskOption = { readonly key: string; readonly label: string }
@@ -70,7 +54,7 @@ export type TendyRowView = {
   readonly started: readonly TendyRowView[]
 }
 
-export type TendiesView = { readonly from: string; readonly tendies: readonly TendyRowView[] }
+export type TendiesView = { readonly tendies: readonly TendyRowView[] }
 
 export type RunningItem = { readonly name: string; readonly line: string; readonly tone: Tone }
 
@@ -95,7 +79,6 @@ export type ConversationView = { readonly tendy: string }
 
 export type ShapeViews = {
   readonly tendy: TendyHeaderView
-  readonly gardens: GardensView
   readonly asks: AsksView
   readonly tendies: TendiesView
   readonly list: ListView
@@ -115,7 +98,6 @@ export type FloatingTendy = {
   readonly palette: Palette
   readonly bubble: string | null
   readonly talk: Talk
-  readonly tray: "open" | "closed"
 }
 
 export type ProposalView = { readonly id: string; readonly region: string; readonly change: "add" | "move" | "remove"; readonly by: string }
@@ -130,7 +112,6 @@ export type Board = {
 
 export type Tab =
   | { readonly kind: "home" }
-  | { readonly kind: "garden"; readonly id: string; readonly name: string }
   | { readonly kind: "tendy"; readonly id: string; readonly name: string }
 
 export type Act =

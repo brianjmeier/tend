@@ -12,7 +12,7 @@ afterEach(cleanup)
 
 const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
 
-const NOTE_REGION: Region = { id: "note", title: "Note", area: { column: 1, row: 5, columns: 6, rows: 1 }, component: "gardens", source: { name: "garden.gardens", params: {} } }
+const NOTE_REGION: Region = { id: "note", title: "Note", area: { column: 1, row: 5, columns: 6, rows: 1 }, component: "always-running", source: { name: "garden.running", params: {} } }
 
 const NOTE: Proposal = {
   id: "proposal-1",

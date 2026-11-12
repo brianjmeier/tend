@@ -1,7 +1,7 @@
 export const GRID_COLUMNS = 12
 export const GRID_ROWS = 100
 
-export const SHAPES = ["tendy", "gardens", "asks", "tendies", "list", "running", "drawing", "conversation"] as const
+export const SHAPES = ["tendy", "asks", "tendies", "list", "running", "drawing", "conversation"] as const
 
 export type Shape = (typeof SHAPES)[number]
 
@@ -11,7 +11,6 @@ export type SourceCatalogue = Readonly<Record<string, SourceEntry>>
 
 export const COMPONENTS = {
   "tendy-header": "tendy",
-  gardens: "gardens",
   "needs-you": "asks",
   tendies: "tendies",
   "tendies-started": "tendies",

@@ -1,8 +1,8 @@
-import { sourcesOf, type Board, type Moves, type SourceCatalogue, type Sources, type Template } from "../src/index"
+import type { Board, Moves, SourceCatalogue, Sources, Template } from "../src/index"
+import { sourcesOf } from "./sources"
 
 export const CATALOGUE: SourceCatalogue = {
   "garden.tendy": { shape: "tendy", params: ["garden"] },
-  "garden.gardens": { shape: "gardens", params: ["garden"] },
   "garden.asks": { shape: "asks", params: ["garden"] },
   "garden.running": { shape: "running", params: ["garden"] },
   "garden.tendies": { shape: "tendies", params: ["garden"] },
@@ -14,11 +14,30 @@ export const HOME_TEMPLATE: Template = {
   id: "home",
   regions: [
     { id: "tendy", title: null, area: { column: 1, row: 1, columns: 4, rows: 1 }, component: "tendy-header", source: { name: "garden.tendy", params: { garden: "home" } } },
-    { id: "gardens", title: "Gardens", area: { column: 5, row: 1, columns: 8, rows: 2 }, component: "gardens", source: { name: "garden.gardens", params: { garden: "home" } } },
+    { id: "tendies", title: "Tendies", area: { column: 5, row: 1, columns: 8, rows: 2 }, component: "tendies", source: { name: "garden.tendies", params: { garden: "home" } } },
     { id: "asks", title: "Needs you", area: { column: 1, row: 2, columns: 4, rows: 1 }, component: "needs-you", source: { name: "garden.asks", params: { garden: "home" } } },
     { id: "running", title: "Always running", area: { column: 1, row: 3, columns: 8, rows: 1 }, component: "always-running", source: { name: "garden.running", params: { garden: "home" } } },
   ],
 }
+
+const builder = { label: "builder", palette: "station-2" } as const
+
+export const MOVES: Moves = {
+  role: "builder",
+  roles: [
+    { value: "builder", label: "builder" },
+    { value: "planner", label: "planner" },
+  ],
+  parent: "billing",
+  parents: [
+    { value: "home", label: "Home" },
+    { value: "billing", label: "Billing rewrite" },
+  ],
+}
+
+const lead = { label: "lead", palette: "station-6" } as const
+
+const HOME_MOVES: Moves = { role: "lead", roles: [{ value: "lead", label: "lead" }], parent: "home", parents: [{ value: "home", label: "Home" }] }
 
 export const HOME_SOURCES: Sources = sourcesOf([
   [
@@ -31,23 +50,21 @@ export const HOME_SOURCES: Sources = sourcesOf([
         palette: "home",
         role: null,
         facts: ["2 gardens"],
-        said: { kind: "list", items: ["Answer the pairing question."] },
+        said: "Answer the pairing question.",
         layout: { kind: "locked" },
         canStart: false,
       },
     },
   ],
   [
-    { name: "garden.gardens", params: { garden: "home" } },
+    { name: "garden.tendies", params: { garden: "home" } },
     {
-      shape: "gardens",
+      shape: "tendies",
       view: {
-        garden: "home",
-        gardens: [
-          { id: "billing", name: "Billing rewrite", state: { state: "settled", word: "on track" }, faces: ["station-6", "station-2"], line: "2 of 6 shipped" },
-          { id: "pairing", name: "Phone pairing", state: { state: "needs", word: "1 needs you" }, faces: ["station-6"], line: "1 of 4 shipped" },
+        tendies: [
+          { id: "billing", name: "Billing rewrite", role: lead, line: "2 of 6 shipped", age: "20m", state: "working", machine: null, moves: HOME_MOVES, started: [] },
+          { id: "pairing", name: "Phone pairing", role: lead, line: "1 of 4 shipped", age: "50m", state: "needs", machine: null, moves: HOME_MOVES, started: [] },
         ],
-        suggestion: null,
       },
     },
   ],
@@ -84,28 +101,12 @@ export const BILLING_TEMPLATE: Template = {
   ],
 }
 
-const builder = { label: "builder", palette: "station-2" } as const
-
-export const MOVES: Moves = {
-  role: "builder",
-  roles: [
-    { value: "builder", label: "builder" },
-    { value: "planner", label: "planner" },
-  ],
-  parent: "billing",
-  parents: [
-    { value: "home", label: "Home" },
-    { value: "billing", label: "Billing rewrite" },
-  ],
-}
-
 export const BILLING_SOURCES: Sources = sourcesOf([
   [
     { name: "garden.tendies", params: { garden: "billing" } },
     {
       shape: "tendies",
       view: {
-        from: "tend · live",
         tendies: [
           { id: "tidal-wren", name: "tidal-wren", role: builder, line: "Cap per endpoint, or per plan?", age: "41m", state: "needs", machine: null, moves: MOVES, started: [] },
           {
@@ -130,7 +131,7 @@ export const boardOf = (template: Template, sources: Sources, name: string): Boa
   template,
   proposals: [],
   sources,
-  tendy: { name, palette: "home", bubble: "Three things need you.", talk: { kind: "tendy", tendy: "amber-lion" }, tray: "closed" },
+  tendy: { name, palette: "home", bubble: "Three things need you.", talk: { kind: "tendy", tendy: "amber-lion" } },
 })
 
 export const HOME_BOARD = boardOf(HOME_TEMPLATE, HOME_SOURCES, "Home")

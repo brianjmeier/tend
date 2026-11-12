@@ -186,7 +186,7 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
     const world = await openWorld()
     await writeRole(world, { id: "nursery", machine: "local({ terminal })", starterBoard: "garden", childRoles: [] })
     const { id: garden } = await expectOk(world, "sessions.spawn", { stationId: "nursery", displayName: "Billing", launch: LAUNCH })
-    const sidebar = { id: "sidebar", title: "Gardens", area: { column: 1, row: 5, columns: 3, rows: 2 }, component: "gardens", source: { name: "garden.gardens", params: {} } }
+    const sidebar = { id: "sidebar", title: "Tendies", area: { column: 1, row: 5, columns: 3, rows: 2 }, component: "tendies-started", source: { name: "garden.tendies", params: {} } }
     const { id: proposal } = await expectOk(world, "gardens.board.propose", { garden, edit: { kind: "add", region: sidebar } })
     await expectOk(world, "gardens.board.propose", { garden: "home", edit: { kind: "add", region: sidebar } })
     await expectOk(world, "gardens.home.set", { tendy: { kind: "tendy", id: garden } })
@@ -197,7 +197,7 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
     expect(proposed.homeGarden.tendy).toEqual({ kind: "tendy", id: garden })
 
     const unknown = await rpc(world, "gardens.board.propose", { garden, edit: { kind: "add", region: { ...sidebar, id: "pulls", component: "bound-list", source: { name: "github.pulls", params: {} } } } })
-    expect(unknown.body.error.message).toContain('"github.pulls" is not a source. The sources are: garden.asks, garden.conversation, garden.drawing, garden.gardens, garden.running, garden.tendies, garden.tendy.')
+    expect(unknown.body.error.message).toContain('"github.pulls" is not a source. The sources are: garden.asks, garden.conversation, garden.drawing, garden.running, garden.tendies, garden.tendy.')
 
     await expectOk(world, "gardens.board.lock", { garden })
     await expectOk(world, "gardens.board.lock", { garden: "home" })

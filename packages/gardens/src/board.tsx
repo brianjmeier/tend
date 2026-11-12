@@ -99,10 +99,9 @@ function TrayBody({ talk, act }: { readonly talk: Talk; readonly act: (act: Act)
 }
 
 function Floating({ tendy, act, within }: { readonly tendy: FloatingTendy; readonly act: (act: Act) => void; readonly within: HTMLElement | null }) {
-  const [tray, setTray] = useState(tendy.tray)
-  const open = tray === "open"
+  const [open, setOpen] = useState(false)
   return (
-    <Popover.Root open={open} onOpenChange={(next) => setTray(next ? "open" : "closed")}>
+    <Popover.Root open={open} onOpenChange={(next) => setOpen(next)}>
       <div data-board-tendy="" className="flex h-[72px] flex-none items-end justify-end gap-[6px] px-4 pb-1">
         {tendy.bubble === null || open ? null : (
           <span className="mb-5 rounded-[12px_12px_2px_12px] border border-line-strong bg-paper px-[10px] py-[6px] text-meta text-ink">{tendy.bubble}</span>

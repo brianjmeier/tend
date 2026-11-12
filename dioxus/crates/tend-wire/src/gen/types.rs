@@ -2207,10 +2207,10 @@ pub enum RegionComponent {
     AlwaysRunning,
     #[serde(rename = "bound-list")]
     BoundList,
+    #[serde(rename = "conversation")]
+    Conversation,
     #[serde(rename = "drawn")]
     Drawn,
-    #[serde(rename = "gardens")]
-    Gardens,
     #[serde(rename = "needs-you")]
     NeedsYou,
     #[serde(rename = "tendies")]

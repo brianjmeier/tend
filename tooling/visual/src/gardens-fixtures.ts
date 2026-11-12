@@ -12,7 +12,6 @@ const minutesAgo = (minutes: number): string => new Date(FIXTURE_NOW - minutes *
 const CORE: SourceCatalogue = {
   "garden.tendy": { shape: "tendy", params: [] },
   "garden.tendies": { shape: "tendies", params: [] },
-  "garden.gardens": { shape: "gardens", params: [] },
   "garden.asks": { shape: "asks", params: [] },
   "garden.running": { shape: "running", params: [] },
   "garden.conversation": { shape: "conversation", params: [] },
@@ -51,7 +50,7 @@ export const HOME_WITH_SIDEBAR: Template = taken(
       ["tendy", { column: 4, row: 1, columns: 9, rows: 1 }],
       ["running", { column: 4, row: 3, columns: 9, rows: 1 }],
     ]),
-    { id: "sidebar", title: "Gardens", area: { column: 1, row: 1, columns: 3, rows: 4 }, component: "gardens", source: own("garden.gardens") },
+    { id: "sidebar", title: "Tendies", area: { column: 1, row: 1, columns: 3, rows: 4 }, component: "tendies-started", source: own("garden.tendies") },
     CORE,
   ),
 )
@@ -65,7 +64,7 @@ const PROPOSALS: readonly Proposal[] = [
     by: { kind: "tendy", sessionId: "tidal-wren" },
     at: minutesAgo(3),
   },
-  { id: "proposal-gardens", edit: { kind: "remove", region: "gardens" }, by: { kind: "person" }, at: minutesAgo(1) },
+  { id: "proposal-asks", edit: { kind: "remove", region: "asks" }, by: { kind: "person" }, at: minutesAgo(1) },
 ]
 
 const DEV_BOX = "brian@dev.internal"
@@ -220,7 +219,7 @@ export const fixtureChat = (): TendChatPort => {
   }
 }
 
-const BILLING_TAB: OpenTab = { kind: "garden", id: "billing", name: "Billing rewrite" }
+const BILLING_TAB: OpenTab = { kind: "tendy", id: "billing", name: "Billing rewrite" }
 const TIDAL_WREN_TAB: OpenTab = { kind: "tendy", id: "tidal-wren", name: "tidal-wren" }
 
 export type GardenScreen = "home" | "home-with-sidebar" | "garden" | "proposed" | "tendy"
