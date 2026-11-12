@@ -113,6 +113,20 @@ describe("the main-thread watch", () => {
     ])
   })
 
+  test("garbage a block made and collected before the next beat is named by what it freed from the block's peak", () => {
+    const { clock, beatAfter, hold } = fakeClock()
+    const warnings: string[] = []
+    const heaps = [400_000_000, 400_000_000, 1_100_000_000, 410_000_000]
+    const watch = watchMainThread({ clock, warn: (line) => warnings.push(line), hottestFrame: () => null, heapBytes: () => heaps.shift() ?? 410_000_000, nextTurn: async () => {}, cpuMs: () => 0 })
+    beatAfter(250)
+    watch.holding("a handoff file parse", () => { hold(94) })
+    beatAfter(1_237)
+    expect(warnings).toEqual([
+      "[tend] the main thread was blocked for 1081 ms while a handoff file parse (94 ms) ran; garbage collection freed 690 MB meanwhile.",
+    ])
+    watch.stop()
+  })
+
   test("sliced work holds the thread in steps of at most 10 ms under its one name, yielding a turn between holds", async () => {
     const { clock, hold } = fakeClock()
     const turns: string[] = []

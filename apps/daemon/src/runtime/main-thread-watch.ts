@@ -117,7 +117,7 @@ export const watchMainThread = (options: {
   }
   let handle: unknown
   let stopped = false
-  let heapAtBeat = heapBytes()
+  let heapPeak = heapBytes()
   const arm = (armedAt: number) => {
     handle = clock.setTimeout(() => {
       if (stopped) return
@@ -125,8 +125,8 @@ export const watchMainThread = (options: {
       const blockedMs = Math.round(now - armedAt - BEAT_MS)
       const frame = hottestFrame()
       const heap = heapBytes()
-      const freedMb = Math.round((heapAtBeat - heap) / MB)
-      heapAtBeat = heap
+      const freedMb = Math.round((heapPeak - heap) / MB)
+      heapPeak = heap
       if (blockedMs > BLOCKED_MS) {
         const hottest = frame === null ? "" : `; the hottest frame was ${frame}`
         const freed = freedMb < 1 ? "" : `; garbage collection freed ${String(freedMb)} MB meanwhile`
@@ -148,6 +148,7 @@ export const watchMainThread = (options: {
       const heldMs = clock.now() - started
       held.set(operation, (held.get(operation) ?? 0) + heldMs)
       tally.heldMs += heldMs
+      heapPeak = Math.max(heapPeak, heapBytes())
       if (heldMs > HOLD_BUDGET_MS) overBudget.set(operation, [...overBudget.get(operation) ?? [], heldMs])
     }
   }
