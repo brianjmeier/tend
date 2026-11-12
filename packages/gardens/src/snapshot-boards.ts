@@ -107,7 +107,14 @@ export const boardsOf = (snapshot: GardenSnapshot, now: number): ((tab: Tab) => 
   })
   const byId = new Map(tendies.map((tendy) => [tendy.garden.id, tendy]))
   const parentOf = (garden: WireGarden): string => (garden.parent.kind === "home" ? HOME_GARDEN_ID : garden.parent.id)
-  const childrenOf = (id: string): readonly Tendy[] => tendies.filter((tendy) => parentOf(tendy.garden) === id)
+  const children = new Map<string, Tendy[]>()
+  tendies.forEach((tendy) => {
+    const parent = parentOf(tendy.garden)
+    const siblings = children.get(parent)
+    if (siblings === undefined) children.set(parent, [tendy])
+    else siblings.push(tendy)
+  })
+  const childrenOf = (id: string): readonly Tendy[] => children.get(id) ?? []
   const descendantsOf = (id: string): readonly Tendy[] => childrenOf(id).flatMap((child) => [child, ...descendantsOf(child.garden.id)])
   const nameOf = (id: string): string => (id === HOME_GARDEN_ID ? "Home" : byId.get(id)?.garden.name ?? id)
   const machineOf = (machine: string): string | null =>
@@ -175,15 +182,19 @@ export const boardsOf = (snapshot: GardenSnapshot, now: number): ((tab: Tab) => 
     proposals: board.proposals.map((proposal) => ({ id: proposal.id, region: editedRegion(proposal.edit), change: proposal.edit.kind, by: proposerOf(proposal.by) })),
   })
 
-  const sourcesOf = (id: string, header: TendyHeaderView, members: readonly Tendy[], conversation: Tendy | undefined): Sources => {
-    const entries: readonly (readonly [string, SourceView])[] = [
-      [sourceKey(own("garden.tendy")), { shape: "tendy", view: header }],
-      [sourceKey(own("garden.tendies")), { shape: "tendies", view: { tendies: childrenOf(id).map(rowOf) } }],
-      [sourceKey(own("garden.asks")), { shape: "asks", view: { asks: members.flatMap(askOf) } }],
-      [sourceKey(own("garden.running")), { shape: "running", view: { items: running } }],
-      ...(conversation === undefined ? [] : [[sourceKey(own("garden.conversation")), { shape: "conversation", view: { tendy: conversation.garden.id } }] as const]),
-    ]
-    return Object.fromEntries(entries)
+  const sourcesOf = (template: Template, id: string, header: TendyHeaderView, members: readonly Tendy[], conversation: Tendy | undefined): Sources => {
+    const core = new Map<string, () => SourceView>([
+      [sourceKey(own("garden.tendy")), () => ({ shape: "tendy", view: header })],
+      [sourceKey(own("garden.tendies")), () => ({ shape: "tendies", view: { tendies: childrenOf(id).map(rowOf) } })],
+      [sourceKey(own("garden.asks")), () => ({ shape: "asks", view: { asks: members.flatMap(askOf) } })],
+      [sourceKey(own("garden.running")), () => ({ shape: "running", view: { items: running } })],
+      ...(conversation === undefined ? [] : [[sourceKey(own("garden.conversation")), (): SourceView => ({ shape: "conversation", view: { tendy: conversation.garden.id } })] as const]),
+    ])
+    return Object.fromEntries(template.regions.flatMap((region) => {
+      const key = sourceKey(region.source)
+      const draw = core.get(key)
+      return draw === undefined ? [] : [[key, draw()] as const]
+    }))
   }
 
   const floatingOf = (name: string, palette: Palette, asking: number, talk: Talk): FloatingTendy => ({
@@ -210,7 +221,7 @@ export const boardsOf = (snapshot: GardenSnapshot, now: number): ((tab: Tab) => 
     return {
       garden: HOME_GARDEN_ID,
       ...drawn,
-      sources: { ...fedFor(drawn.template), ...sourcesOf(HOME_GARDEN_ID, header, tendies, homeTendy) },
+      sources: { ...fedFor(drawn.template), ...sourcesOf(drawn.template, HOME_GARDEN_ID, header, tendies, homeTendy) },
       tendy: floatingOf(homeTendy?.garden.name ?? "Home", "home", tendies.filter((tendy) => isAsking(tendy.session)).length, homeTalk),
     }
   }
@@ -232,7 +243,7 @@ export const boardsOf = (snapshot: GardenSnapshot, now: number): ((tab: Tab) => 
     }
     const asking = members.filter((member) => isAsking(member.session)).length
     const drawn = drawnOf(tendy.garden.board)
-    return { garden: id, ...drawn, sources: { ...fedFor(drawn.template), ...sourcesOf(id, header, members, tendy) }, tendy: floatingOf(tendy.garden.name, header.palette, asking, { kind: "tendy", tendy: id }) }
+    return { garden: id, ...drawn, sources: { ...fedFor(drawn.template), ...sourcesOf(drawn.template, id, header, members, tendy) }, tendy: floatingOf(tendy.garden.name, header.palette, asking, { kind: "tendy", tendy: id }) }
   }
 
   return (tab) => {

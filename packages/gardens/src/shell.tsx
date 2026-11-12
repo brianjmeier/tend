@@ -1,4 +1,4 @@
-import { useEffect, useImperativeHandle, useState, type ReactNode, type Ref } from "react"
+import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react"
 
 import { cx } from "../../kit/src/cx"
 import { Icon, type IconName } from "../../kit/src/icons"
@@ -49,15 +49,17 @@ export function GardenShell({
   }
   useImperativeHandle(ref, () => ({ open }))
   const garden = gardenOf(shown)
+  const acting = useRef(onAct)
+  acting.current = onAct
   useEffect(() => {
     const jump = (event: KeyboardEvent) => {
       if (!(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey || event.key.toLowerCase() !== "k") return
       event.preventDefault()
-      onAct({ kind: "jump", garden })
+      acting.current({ kind: "jump", garden })
     }
     window.addEventListener("keydown", jump)
     return () => window.removeEventListener("keydown", jump)
-  }, [garden, onAct])
+  }, [garden])
   const act = (next: Act) => {
     if (next.kind === "open") open(next.tab)
     else onAct(next)

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react"
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 
 import "../../../kit/src/design-system.css"
 import { TendViewProvider } from "../../../kit/src/index"
@@ -65,16 +65,20 @@ export function GardenApp({ client, opening }: { readonly client: TendClientPort
     void readHistory()
     client.sessions.archived().then(setArchived, refuse)
   }
-  const snapshot = state.snapshot === undefined ? null : gardenSnapshotOf(state.snapshot)
-  if (snapshot === null) {
+  const snapshot = useMemo(() => (state.snapshot === undefined ? null : gardenSnapshotOf(state.snapshot)), [state.snapshot])
+  const boardOf = useMemo(() => (snapshot === null ? null : boardsOf(snapshot, now)), [snapshot, now])
+  const held = useMemo(
+    () => new Map((snapshot?.stations ?? []).flatMap((station) => station.sessions.map((session) => [session.id, { session, station }] as const))),
+    [snapshot],
+  )
+  const sessions = useMemo(() => new Map([...held].map(([id, { session }]) => [id, session] as const)), [held])
+  if (snapshot === null || boardOf === null) {
     return (
       <div className="flex h-dvh items-center justify-center bg-paper text-ink" data-app="">
         <EmptyState icon="leaf">Connecting to Tend.</EmptyState>
       </div>
     )
   }
-  const held = new Map(snapshot.stations.flatMap((station) => station.sessions.map((session) => [session.id, { session, station }] as const)))
-  const sessions = new Map([...held].map(([id, { session }]) => [id, session] as const))
   const renamed = renaming === null ? undefined : sessions.get(renaming)
   const act = (next: Act) => {
     setRefusal(null)
@@ -117,7 +121,7 @@ export function GardenApp({ client, opening }: { readonly client: TendClientPort
   }
   return (
     <div className="relative flex h-dvh flex-col" data-app="">
-      <GardenShell ref={shell} initialTabs={opening.tabs} initialActive={opening.active} boardOf={boardsOf(snapshot, now)} onAct={act} conversation={conversation} />
+      <GardenShell ref={shell} initialTabs={opening.tabs} initialActive={opening.active} boardOf={boardOf} onAct={act} conversation={conversation} />
       {palette === null ? null : (
         <CommandPalette
           title="Jump to a garden or a Tendy"
