@@ -27,3 +27,4 @@ Size: reload.
 - Landed in the commit that adds this ticket.
 - `composing` is a state the spec did not name. It marks a record that was handed to a composer, so a restart never mails it twice. If the composer never reports, the record stays `composing` until someone cancels it from the board.
 - Scheduling is refused to the person: the session that schedules a message is the one that writes it. Edit and cancel are open to the person on the board.
+- Hardened after a security review. Only the session a send was handed to, or the person, can mark it sent. The channel must be a Slack channel id and the thread a message ts, and the topic must be one line. The composer's mail quotes the intent as the scheduler's words, never instructions. By the spec's design, any session that holds the verbs may still edit, cancel or update by topic any scheduled send, and the Lead Worker composes when the scheduler has gone; every change shows on the Workers page.

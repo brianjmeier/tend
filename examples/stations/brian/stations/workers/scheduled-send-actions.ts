@@ -92,7 +92,7 @@ export const scheduledSendActions = ({ station, store, now, newId, hours }: {
 			description: "Record that you posted a scheduled send Workers mailed you, with the message's link; it is then sent and never posts again.",
 			access: "all" as const,
 			input: markSentInput,
-			run: (_tend: unknown, input: InferActionInput<typeof markSentInput>) => unchecked.markSent(input),
+			run: (_tend: unknown, input: InferActionInput<typeof markSentInput>, ctx: ActionProps) => unchecked.markSent(ctx.caller.kind === "agent" ? ctx.caller.sessionId : null, input),
 		},
 	};
 	const upcoming = async () => (await unchecked.list()).filter((send) => send.state === "scheduled" || send.state === "composing");
