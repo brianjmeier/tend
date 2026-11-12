@@ -26,10 +26,10 @@ stays the same; `README.md` in this folder is the model.
 |---|---|---|---|
 | **Tendies** | Which Tendies exist, the role that holds each, and the tree staying whole when one leaves | `apps/daemon/src/state/tendies.ts` | the saved document's shape, nothing else |
 | **Saved document** | The shape on disk: types, decoder, split parts, ladder, and the projection onto the wire | `apps/daemon/src/state/state-document*.ts` | Tendies (projection only, after the flatten) |
-| **Placement** | Where a Tendy may sit | `packages/protocol/src/garden-tree.ts` | nothing |
+| **Placement** | Where a Tendy may sit, and which role holds it | `packages/protocol/src/garden-tree.ts` | nothing |
 | **Board** | A board as data and a proposal's life: propose, drop, discard, lock | `packages/protocol/src/garden-board.ts` over `garden-template.ts` | nothing |
-| **Gardens** | The garden verbs and who may use them | `apps/daemon/src/gardens/gardens.ts` | Tendies, Placement, Board, a `commit`/`read` port, clock, id source, source catalogue, `elsewhere` |
-| **Client snapshot** | What the client knows of the wire; garden fields are always there | `packages/protocol/src/client.ts` | the wire types |
+| **Gardens** | The garden verbs and who may use them, and the one write that starts a Tendy in a garden | `apps/daemon/src/gardens/gardens.ts` | Tendies, Placement, Board, a `commit`/`read` port, clock, id source, source catalogue, `elsewhere` |
+| **Client snapshot** | What the client knows of the wire; garden fields are always there | `packages/protocol/src/client.ts`, Home's wire shape in `garden-home.ts` | the wire types |
 | **Garden** | The tree a snapshot holds, as the UI reads it | `packages/gardens/src/garden.ts` | Client snapshot, Placement |
 | **Board views** | What a tab draws, from a Garden and the time | `packages/gardens/src/views.ts` | Garden, Board |
 | **Garden shell** | Drawing tabs, a board and its regions; no listener on the browser of its own | `packages/gardens/src/{shell,board,regions,tabs,sprite}.tsx` | Board views |
@@ -37,6 +37,23 @@ stays the same; `README.md` in this folder is the model.
 
 Only **Tendies** and **Saved document** may know how Tendies are laid out in
 the saved document. Everything else asks Tendies.
+
+Placement and Board are rules both sides ask: the daemon to decide, the app to
+offer only what the daemon would accept. Neither side spells a rule again.
+
+## What the debate settled
+
+Two reviewers argued whether the modules are separate and whether there are
+too many. They agreed the count is right and no two should merge. What they
+found was rules sitting in the wrong file, each fixed in the branch:
+
+- Home's wire shape sat in the placement file; it has its own file now.
+- The app re-spelled where a Tendy may sit; it asks Placement.
+- "Which role holds this Tendy" was spelled twice; it is the tree's answer.
+- Starting a Tendy was written twice in the hosts; it is one Gardens write.
+
+Kept apart on purpose: who places a Tendy and who proposes a board change are
+two types, because only a proposer is saved and only a placer can be a fork.
 
 ## Tendies: the contract
 
@@ -77,7 +94,7 @@ Laws, each a test in `tendies.test.ts` and each true for any saved layout:
 | 1 | Every daemon reader and writer asks Tendies | `K2` session host; `K3` conversations and the rest of sessions; `K4` stations, bootstrap, state, machines | unedited |
 | 2 | Gardens on Tendies with its board maths moved to Board; Garden split from Board views, never null; ⌘K owned by the app | `K6` gardens daemon; `K7` garden UI | unedited, bar the ones that reached past an interface |
 | 3 | Debate: are the modules separate, and are there too many | two debaters | none |
-| 4 | Daemon tests describe a document through one factory and read through Tendies | by test folder | tests only |
+| 4 | Daemon tests describe a document through one factory and read through Tendies; a type check with nested sessions removed in memory says when a file is done | `T1`–`T7` by test folder | tests only, same pass counts |
 | 5 | Tendies stored as a flat list, each naming its role: ladder rung, decoder, split parts, projection | `K8` saved document | unedited, bar the raw-shape tests |
 | 6 | Closing passes: simplify, exports only tests use, names | integrator | unedited |
 
