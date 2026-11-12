@@ -590,6 +590,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-435 — Safety's page and sidebar row show its real reviewers and whether checks are getting verdicts](upkeep/issues/435-safety-counts-its-reviewers-and-says-whether-checks-get-verdicts.md) | bug | done |
 | [UPK-436 — A freeze names the garbage collection of memory the block itself made](upkeep/issues/436-a-freeze-names-garbage-collection-of-what-the-block-made.md) | bug | done |
 | [UPK-437 — Tend schedules Slack messages, not Slack: they can be seen, edited and cancelled, and are written when they go out](upkeep/issues/437-tend-owns-scheduled-slack-sends.md) | bug | done |
+| [UPK-438 — A "Preview live" comment reads as live, and a round moves only on its own head's deploy](upkeep/issues/438-a-live-preview-comment-reads-as-live.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

@@ -4,7 +4,7 @@ import { messageOf } from "../errors";
 import { isRecord } from "../decode";
 import type { Actor, Lease } from "../pr-leases";
 import type { Io } from "./lanes";
-import { deployOf, type Deploy, type PreviewComment } from "./preview-events";
+import { eventOf, type Deploy, type PreviewComment } from "./preview-events";
 
 export type { Deploy, PreviewComment } from "./preview-events";
 
@@ -34,15 +34,18 @@ export const lineOf = (round: Round, head: string): string => `Preview round: ${
 
 export type Advanced = { round: Round; mail: string | null; retry: boolean };
 export const advanced = (round: Round, comments: readonly PreviewComment[], now: number): Advanced => {
-	const events = comments.filter((each) => each.at > round.askedAt && deployOf(each.body) !== null);
-	const fresh = round.seen === null ? events : events.slice(events.findIndex((each) => each.id === round.seen) + 1);
-	const last = fresh.at(-1);
+	const events = comments.flatMap((each) => {
+		const event = eventOf(each.body);
+		const isOwnHead = event !== null && (event.commit === null || round.head.startsWith(event.commit));
+		return each.at > round.askedAt && isOwnHead ? [{ id: each.id, deploy: event.deploy }] : [];
+	});
+	const last = events.at(-1);
 	if (last !== undefined) {
-		const deploy = deployOf(last.body)!;
-		const next = { ...round, deploy, seen: last.id };
-		return { round: next, mail: deploy === round.deploy ? null : `#${round.pr}'s preview ${deploy === "live" ? "is live" : `is ${deploy}`} (round at ${short(round.head)}).`, retry: false };
+		if (last.id === round.seen && last.deploy === round.deploy) return { round, mail: null, retry: false };
+		const next = { ...round, deploy: last.deploy, seen: last.id };
+		return { round: next, mail: last.deploy === round.deploy ? null : `#${round.pr}'s preview ${last.deploy === "live" ? "is live" : `is ${last.deploy}`} (round at ${short(round.head)}).`, retry: false };
 	}
-	if (round.deploy !== "requested" || events.length > 0 || now - round.askedAt < NEVER_ARMED_MS) return { round, mail: null, retry: false };
+	if (round.deploy !== "requested" || now - round.askedAt < NEVER_ARMED_MS) return { round, mail: null, retry: false };
 	if (!round.retried) return { round: { ...round, askedAt: now, retried: true }, mail: null, retry: true };
 	return { round: { ...round, deploy: "never armed" }, mail: `#${round.pr}'s /preview comment never armed: no deploy reply came within 10 minutes, twice. Read the preview workflow's runs on the PR, then start the round again with actions.fixers.startPreview({ pr: ${round.pr} }).`, retry: false };
 };

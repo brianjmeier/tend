@@ -2,7 +2,7 @@
 import { UNTRIAGED, type CommentTriage } from "./comment-triage"
 import { checkStateOf, latestByName, type CheckRead } from "../github"
 import { ciGapOf, type CiGap, type Dispatched } from "./head-checks"
-import { deployOf, type PreviewComment } from "./preview-events"
+import { eventOf, type PreviewComment } from "./preview-events"
 
 export type Head = string
 export const COMMIT_SHA = /^[a-f0-9]{40}$/
@@ -353,7 +353,7 @@ export const factsOf = (node: PullNode, who: Who, dispatched: Dispatched): GitHu
     myLastReviewSubmittedAt: submittedAt == null ? null : Date.parse(submittedAt),
     authoredReviews: node.latestReviews.nodes.filter((review) => review.author?.login === who.me).map((review) => ({ id: review.id, head: review.commit?.oid ?? null, state: review.state, body: review.body ?? null })),
     authoredComments: node.comments.nodes.filter((comment) => comment.author.login === who.me).map((comment) => ({ id: comment.id, body: comment.body })),
-    previewComments: node.comments.nodes.filter((comment) => isBot(comment.author) && deployOf(comment.body) !== null).map((comment) => ({ id: comment.id, body: comment.body, at: Date.parse(comment.createdAt) })),
+    previewComments: node.comments.nodes.filter((comment) => isBot(comment.author) && eventOf(comment.body) !== null).map((comment) => ({ id: comment.id, body: comment.body, at: Date.parse(comment.createdAt) })),
     myLastVerdict: myVerdictOf(node.myVerdicts.nodes[0]),
     isApproved: node.reviewDecision === "APPROVED",
     isAutoMergeOn: node.autoMergeRequest !== null,

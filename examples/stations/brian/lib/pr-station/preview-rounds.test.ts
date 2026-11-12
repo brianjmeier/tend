@@ -2,6 +2,8 @@ import { afterEach, describe, expect, test } from "bun:test";
 import type { SessionAskRequest } from "tend";
 
 import { rulesHoldOf } from "./leases";
+import { advanced, type Round } from "./preview-rounds";
+import { PR_4452_PREVIEW_COMMENTS } from "./testing/preview-comments-4452";
 import { SELF_REVIEW_PREVIEW } from "./briefs";
 import { LEAD_SESSION, tendOf, type Tend } from "./testing/tend";
 import { headOf, ME, type World, type WorldPull } from "./testing/world";
@@ -28,7 +30,7 @@ const STRANGER = { kind: "session", id: "sess-stranger", isLead: false } as cons
 const comment = (id: string, at: number, words: string) => ({ id, at, isBot: true, by: "github-actions[bot]", words });
 const deploying = (at: number) => comment("c-deploying", at, "<!-- theo-preview-environment:status -->\n## 🟡 Preview deploying\n\n**Commit:** `aaaaaaa` · **Stack:** `preview-pr-4310`");
 const live = (at: number) => comment("c-live", at, "<!-- theo-preview-environment -->\n## 🚀 Preview live\n\n| **Dashboard** | https://pr-4310-dashboard.preview.theoai.ai |");
-const tornDown = (at: number) => comment("c-down", at, "## ✅ Preview torn down — all clear\n\n**Stack:** `preview-pr-4310`");
+const tornDown = (at: number) => comment("c-down", at, "<!-- theo-preview-environment:teardown -->\n## ✅ Preview torn down — all clear\n\n**Stack:** `preview-pr-4310`");
 
 const commented = (tend: Tend, body: string) => tend.happened.filter((event) => event.kind === "commented" && event.pr === 4310 && event.body === body);
 const mailsTo = (tend: Tend, sessionId: string) => tend.callerMails().filter((mail) => mail.sessionId === sessionId).map((mail) => mail.body);
@@ -162,4 +164,43 @@ test("(h) the self-review brief says when a round is wanted and runs it with sta
 	expect(brief).toContain("actions.fixers.startPreview");
 	expect(brief).toContain("actions.fixers.finishPreview");
 	expect(brief).toMatch(/upload|fingerprint/);
+});
+
+describe("a round moves only on its own head's deploy", () => {
+	const HEAD_4452 = "b63605f46".padEnd(40, "0");
+	const ASKED_AT = Date.parse("2026-11-12T15:10:00Z");
+	const round4452: Round = { pr: 4452, head: HEAD_4452, runner: "sess-quiet-jackal", deploy: "requested", askedAt: ASKED_AT, retried: false, seen: null, ask: null, result: null };
+	const failedAt054931e = { id: "c-failed", at: ASKED_AT + MINUTE_MS, body: "<!-- theo-preview-environment:status -->\n## ❌ Preview failed\n\n**Commit:** `054931e` · **Stack:** `preview-pr-4452`" };
+	const liveAtB63605f = { id: "6827771227", at: ASKED_AT + 2 * MINUTE_MS, body: PR_4452_PREVIEW_COMMENTS["6827771227"]! };
+
+	test("a round at b63605f stays requested when a failed comment names 054931e", () => {
+		const moved = advanced(round4452, [failedAt054931e], ASKED_AT + 2 * MINUTE_MS);
+		expect(moved.round.deploy).toBe("requested");
+		expect(moved.mail).toBeNull();
+	});
+
+	test("it goes live on the live comment naming b63605f, and mails the runner", () => {
+		const moved = advanced(round4452, [failedAt054931e, liveAtB63605f], ASKED_AT + 3 * MINUTE_MS);
+		expect(moved.round.deploy).toBe("live");
+		expect(moved.mail).toBe("#4452's preview is live (round at b63605f).");
+	});
+
+	test("a round wrongly marked failed on the live comment re-reads as live on the next pass", () => {
+		const moved = advanced({ ...round4452, deploy: "failed", seen: "6827771227" }, [liveAtB63605f], ASKED_AT + 3 * MINUTE_MS);
+		expect(moved.round.deploy).toBe("live");
+	});
+});
+
+test("startPreview at the same head is allowed again after a failed deploy with no result", async () => {
+	const tend = await standing({ prs: [pr4310()] });
+	await tend.press.startPreview(4310, HOLDER);
+	const at = tend.now();
+	tend.github(4310, { comments: [comment("c-failed", at + MINUTE_MS, `<!-- theo-preview-environment:status -->\n## ❌ Preview failed\n\n**Commit:** \`${headOf(4310).slice(0, 7)}\``)] });
+	await tend.tick();
+	expect(await roundOf(tend)).toBe(`Preview round: failed at ${headOf(4310).slice(0, 7)}`);
+
+	tend.wait(2);
+	await tend.press.startPreview(4310, HOLDER);
+	expect(commented(tend, "/preview")).toHaveLength(2);
+	expect(await roundOf(tend)).toBe(`Preview round: requested at ${headOf(4310).slice(0, 7)}`);
 });
