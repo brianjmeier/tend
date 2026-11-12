@@ -30,7 +30,7 @@ const WORKER_BOARD: Template = taken(
 )
 
 const moved = (template: Template, moves: readonly (readonly [string, GridArea])[]): Template =>
-  moves.reduce((current, [id, area]) => taken(moveRegion(current, id, area, CORE_SOURCES)), template)
+  moves.reduce((current, [id, area]) => taken(moveRegion(current, id, area)), template)
 
 export const HOME_WITH_SIDEBAR: Template = taken(
   addRegion(

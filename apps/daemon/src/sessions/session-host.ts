@@ -30,6 +30,7 @@ import { createSessionMail, PreCommitSnapshotStaleError, STATION_CLOSURE, type S
 import { requireExpectedRevision, requireRevisionShape } from "./input-revision"
 import { IdentityRevisionMoved } from "../../../../packages/tend/src/identity-revision"
 import { createStationRequests, type StationRequests } from "../stations/station-requests"
+import { HOME_GARDEN_ID } from "../../../../packages/protocol/src/garden-tree"
 import { boardOfRole, createGardens, requireStartable, UNDECLARED_ROLE, withoutTendy, type GardenRole, type Gardens, type TendyParent } from "../gardens/gardens"
 import { CORE_SOURCES } from "../../../../packages/gardens/src/starter-boards"
 import type { SourceCatalogue } from "../../../../packages/gardens/src/template"
@@ -672,6 +673,7 @@ export type SessionHost = {
   /** The machine's memory line its sessions' heavy shell commands wait in
    *  once the gate allows them. Unwired, they run at once. */
   wireHeavyCommands(heavy: HeavyCommands): void
+  wireTendiesElsewhere(seen: (id: string) => boolean): void
   attachCommandFor(id: string): { argv: string[]; env?: Record<string, string> }
   verbsFor(stationId: string, lease?: MutationLease): SessionVerbs
   userVerbs(): UserSessionVerbs
@@ -927,7 +929,7 @@ export const createSessionHost = (options: {
   })
   const requests = createStationRequests({ scope, writer, clock: options.clock, mintId: () => `req_${randomId()}` })
   const gardenRoleOf = (stationId: string): GardenRole => hostingPort?.gardenRoleOf(stationId) ?? UNDECLARED_ROLE
-  const gardens = createGardens({ scope, writer, clock: options.clock, mintId: () => randomId().slice(0, 13), machineId, sources: () => ({ ...hostingPort?.gardenSources(), ...CORE_SOURCES }), roles: gardenRoleOf })
+  const gardens = createGardens({ scope, writer, clock: options.clock, mintId: () => randomId().slice(0, 13), machineId, sources: () => ({ ...hostingPort?.gardenSources(), ...CORE_SOURCES }), roles: gardenRoleOf, elsewhere: (id) => tendiesElsewhere?.(id) === true })
   const mailReadinessOf = (stationId: string, session: SessionRecord): MailReadiness => {
     if (heldForRemoval.get(session.id) === "archive") return { kind: "archiving" }
     if (session.run?.kind !== "conversation") return MAIL_READY
@@ -973,6 +975,7 @@ export const createSessionHost = (options: {
   let byStation = new Map<string, Terminal>()
   let byTerminalId = new Map<string, Terminal>()
   let hostingPort: HostingPort | undefined
+  let tendiesElsewhere: ((id: string) => boolean) | undefined
   let conversationCustody: ConversationCustody | undefined
   let signInAccounts: SignInAccounts | undefined
   const programAdapterPaths =
@@ -3165,7 +3168,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       validateSpawnLink(writer.current(), input.link, linkCaller)
     }
     const link = input.link
-    const parent: TendyParent | undefined = input.parent === undefined
+    const parent: TendyParent | undefined = input.parent === undefined || input.parent === HOME_GARDEN_ID
       ? undefined
       : { id: input.parent, namedBy: voice === PERSON ? { kind: "person" } : { kind: "role", role: stationId } }
     requireStartable(writer.current(), parent, stationId, gardenRoleOf)
@@ -4752,6 +4755,9 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     },
     wireHosting: (port) => {
       hostingPort = port
+    },
+    wireTendiesElsewhere: (seen) => {
+      tendiesElsewhere = seen
     },
     wireConversations: (custody) => {
       conversationCustody = custody

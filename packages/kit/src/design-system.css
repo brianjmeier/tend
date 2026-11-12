@@ -464,6 +464,11 @@
   :root[data-appearance="dark"] {
     color-scheme: dark;
   }
+  @media (prefers-reduced-motion: reduce) {
+    :root {
+      --animate-working: none;
+    }
+  }
   * {
     box-sizing: border-box;
   }

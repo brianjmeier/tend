@@ -1,5 +1,5 @@
 import type { SourceCatalogue } from "../../../../packages/gardens/src/template"
-import type { GardenRole } from "../gardens/gardens"
+import { UNDECLARED_ROLE, type GardenRole } from "../gardens/gardens"
 import { TEND_DOOR } from "../../../../packages/tend/src/permissions"
 import { askCountsOf } from "../../../../packages/protocol/src/session-ask"
 import { sameJson } from "../../../../packages/protocol/src/board-snapshot"
@@ -1206,7 +1206,9 @@ export const startStationHosting = (options: {
 
   const gardenRoleOf = (stationId: string): GardenRole | undefined => {
     const config = activationOf(stationId)?.config
-    return config === undefined ? undefined : { starterBoard: config.starterBoard, childRoles: [...config.childRoles] }
+    if (config !== undefined) return { starterBoard: config.starterBoard, childRoles: [...config.childRoles] }
+    const saved = writer.current().stations.find((station) => station.id === stationId)
+    return saved === undefined ? undefined : { starterBoard: UNDECLARED_ROLE.starterBoard, childRoles: [...saved.childRoles ?? []] }
   }
 
   const catalogGeneration = (stationId: string): object | undefined => runsOn(stationId)

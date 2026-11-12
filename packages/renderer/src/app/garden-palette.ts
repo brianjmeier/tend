@@ -1,5 +1,5 @@
 import type { IconName, LabelPart } from "../../../kit/src/index"
-import { tendiesOf, tendiesWords, type GardenSnapshot, type Tab, type Tendy } from "../../../gardens/src/index"
+import { tendiesWords, type Tab, type Tendy } from "../../../gardens/src/index"
 import { HOME_GARDEN_ID } from "../../../protocol/src/garden-tree"
 import type { PaletteHistory } from "../../../protocol/src/palette-history"
 import { ACTIONS_ONLY, ARCHIVED_ROWS, compareRanked, rankerOf, RECENT_ROWS, type PaletteArchivedSession } from "../shell/palette-index"
@@ -24,30 +24,27 @@ export type GardenPaletteEntry = {
 export type GardenPaletteSection = { readonly label: string; readonly rows: readonly GardenPaletteEntry[] }
 
 export type GardenPaletteWorld = {
-  readonly snapshot: GardenSnapshot
+  readonly tendies: readonly Tendy[]
   readonly garden: string
   readonly history: PaletteHistory
   readonly archived: readonly PaletteArchivedSession[]
   readonly now: number
 }
 
-const nameIn = (tendies: readonly Tendy[], garden: string): string => tendies.find((each) => each.id === garden)?.name ?? "Home"
+export const gardenName = (tendies: readonly Tendy[], garden: string): string => tendies.find((each) => each.id === garden)?.name ?? "Home"
 
-export const gardenName = (snapshot: GardenSnapshot, garden: string): string => nameIn(tendiesOf(snapshot), garden)
-
-export const gardenPaletteSections = (rawQuery: string, { snapshot, garden, history, archived, now }: GardenPaletteWorld): readonly GardenPaletteSection[] => {
+export const gardenPaletteSections = (rawQuery: string, { tendies: grown, garden, history, archived, now }: GardenPaletteWorld): readonly GardenPaletteSection[] => {
   const trimmed = rawQuery.trim()
   const actionsOnly = trimmed.startsWith(ACTIONS_ONLY)
   const query = actionsOnly ? trimmed.slice(ACTIONS_ONLY.length).trim() : trimmed
   const score = searchScorer(query)
   const isNamed = exactIdentity(query)
   const rank = rankerOf(history, now, query)
-  const grown = tendiesOf(snapshot)
   const actions: readonly GardenPaletteEntry[] = [
-    { id: "new-tendy", icon: "plus", label: "New Tendy", sub: `in ${nameIn(grown, garden)}`, identity: [], keywords: [], run: { kind: "new-tendy", garden } },
+    { id: "new-tendy", icon: "plus", label: "New Tendy", sub: `in ${gardenName(grown, garden)}`, identity: [], keywords: [], run: { kind: "new-tendy", garden } },
     { id: "archive", icon: "archive", label: "Archive", sub: "Restore or delete what was archived", identity: [], keywords: [], run: { kind: "open", tab: { kind: "archive" } } },
   ]
-  const listed: readonly GardenPaletteEntry[] = grown.map(({ id, name, parent, session, station }) => ({ id: `tendy-${id}`, icon: "leaf", label: name, sub: `${station.title} · in ${nameIn(grown, parent)}`, identity: [name, session.callsign, id], keywords: [session.callsign], run: { kind: "open", tab: { kind: "tendy", id, name } } }))
+  const listed: readonly GardenPaletteEntry[] = grown.map(({ id, name, parent, session, station }) => ({ id: `tendy-${id}`, icon: "leaf", label: name, sub: `${station.title} · in ${gardenName(grown, parent)}`, identity: [name, session.callsign, id], keywords: [session.callsign], run: { kind: "open", tab: { kind: "tendy", id, name } } }))
   const home: GardenPaletteEntry = { id: HOME_GARDEN_ID, icon: "home", label: "Home", sub: tendiesWords(listed.length), identity: ["Home"], keywords: [], run: { kind: "open", tab: { kind: "home" } } }
   const shelved: readonly GardenPaletteEntry[] = archived.map((session) => {
     const label = session.displayName.length > 0 ? session.displayName : session.callsign

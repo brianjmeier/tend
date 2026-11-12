@@ -10,6 +10,7 @@ import type { COMPONENTS, ComponentName } from "./template"
 import { ScarfChip, Sprite } from "./sprite"
 import type {
   Act,
+  Acts,
   Ask,
   AsksView,
   CanvasView,
@@ -27,7 +28,7 @@ import type {
   Tone,
 } from "./views"
 
-export const Acting = createContext<(act: Act) => void>(() => {})
+export const Acting = createContext<Acts>(() => {})
 
 const useAct = () => useContext(Acting)
 
@@ -50,7 +51,7 @@ const STATE_TEXT: Readonly<Record<DotState, string>> = {
 
 const FACT = "font-mono text-fact text-muted"
 
-export const DRAWN_POLICY = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">`
+export const DRAWN_POLICY = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:"><base target="_blank">`
 
 function Said({ state }: { readonly state: StateView }) {
   return (
@@ -79,7 +80,7 @@ function LayoutState({ garden, layout }: { readonly garden: string; readonly lay
   const act = useAct()
   if (layout.kind === "locked") return <Said state={LOCKED} />
   return (
-    <span className="flex items-center gap-2" data-layout="changes">
+    <span className="flex flex-none items-center gap-2" data-layout="changes">
       <Said state={{ state: "needs", word: `${layout.count} ${layout.count === 1 ? "change" : "changes"}` }} />
       <Press kind="ghost" size="sm" icon="refresh" onClick={() => act({ kind: "discard", garden })}>
         Discard
@@ -97,7 +98,9 @@ function TendyHeader({ view }: { readonly view: TendyHeaderView }) {
   return (
     <div className="flex h-[38px] min-w-0 items-center gap-3">
       <Sprite palette={view.palette} size="small" />
-      <h1 className="m-0 flex-none truncate text-row-title font-semibold">{view.name}</h1>
+      <h1 className="m-0 min-w-0 truncate text-row-title font-semibold" title={view.name}>
+        {view.name}
+      </h1>
       {view.role === null ? <span className="text-meta text-muted">Tendy</span> : <ScarfChip scarf={{ label: view.role, palette: view.palette }} />}
       {view.facts.length === 0 ? null : <span className="flex-none whitespace-nowrap text-meta text-muted">{view.facts.join(" · ")}</span>}
       <span className="min-w-0 flex-1 truncate text-ui text-ink" title={line}>
@@ -105,9 +108,11 @@ function TendyHeader({ view }: { readonly view: TendyHeaderView }) {
       </span>
       <LayoutState garden={view.garden} layout={view.layout} />
       {view.canStart ? (
-        <Press kind="primary" size="sm" icon="plus" onClick={() => act({ kind: "new-tendy", garden: view.garden })}>
-          New Tendy
-        </Press>
+        <span className="flex-none">
+          <Press kind="primary" size="sm" icon="plus" onClick={() => act({ kind: "new-tendy", garden: view.garden })}>
+            New Tendy
+          </Press>
+        </span>
       ) : null}
     </div>
   )
@@ -115,7 +120,13 @@ function TendyHeader({ view }: { readonly view: TendyHeaderView }) {
 
 function AskCard({ ask }: { readonly ask: Ask }) {
   const act = useAct()
+  const [pressed, setPressed] = useState<string | null>(null)
   const who = ask.who
+  const answer = (option: string) => {
+    if (pressed !== null) return
+    setPressed(option)
+    Promise.resolve(act({ kind: "answer", ask: ask.id, option })).catch(() => setPressed(null))
+  }
   return (
     <div className="border-b border-line py-2" data-ask={ask.id}>
       {who === null ? null : (
@@ -131,7 +142,14 @@ function AskCard({ ask }: { readonly ask: Ask }) {
       <div className="py-1 text-ui">{ask.question}</div>
       <div className="flex flex-wrap gap-1">
         {ask.options.map((option) => (
-          <Press key={option.key} size="sm" icon="check" onClick={() => act({ kind: "answer", ask: ask.id, option: option.key })}>
+          <Press
+            key={option.key}
+            size="sm"
+            icon="check"
+            busy={pressed === option.key}
+            disabled={pressed !== null && pressed !== option.key}
+            onClick={() => answer(option.key)}
+          >
             {option.key} · {option.label}
           </Press>
         ))}

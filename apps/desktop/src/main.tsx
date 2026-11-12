@@ -44,6 +44,7 @@ if (rootElement === null) {
 }
 
 document.documentElement.dataset.shell = "tauri"
+if (OPENS_ON_HOME) document.body.dataset.gardenShell = ""
 installScreenMark()
 
 const detachedSubject = detachedSubjectFromSearch(window.location.search)

@@ -107,6 +107,7 @@ export type ProposalView = { readonly id: string; readonly region: string; reado
 
 export type Board = {
   readonly garden: string
+  readonly name: string
   readonly template: Template
   readonly proposals: readonly ProposalView[]
   readonly sources: Sources
@@ -132,3 +133,5 @@ export type Act =
   | { readonly kind: "drop"; readonly garden: string; readonly proposal: string }
   | { readonly kind: "discard"; readonly garden: string }
   | { readonly kind: "lock"; readonly garden: string }
+
+export type Acts = (act: Act) => Promise<void> | void

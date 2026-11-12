@@ -6,6 +6,7 @@ import { act, cleanup, fireEvent, render, within } from "../../renderer/test-sup
 import { BILLING_SOURCES, BILLING_TEMPLATE, boardOf, CATALOGUE, HOME_BOARD, HOME_SOURCES, HOME_TEMPLATE, HOME_TENDY, MOVES } from "../test-support/boards"
 import { sourcesOf } from "../test-support/sources"
 import { addRegion, GardenBoard, moveRegion, type Act, type Board, type GridArea, type Parsed, type ProposalView, type Template } from "./index"
+import { Conversing } from "./regions"
 
 afterEach(cleanup)
 
@@ -17,7 +18,7 @@ const grid = (): HTMLElement => region(regionIds()[0]!).parentElement as HTMLEle
 
 const drawn = (board: Board) => {
   const acts: Act[] = []
-  const view = render(<GardenBoard board={board} onAct={(act) => acts.push(act)} />)
+  const view = render(<GardenBoard board={board} onAct={(act) => { acts.push(act) }} />)
   return { view, acts }
 }
 
@@ -27,7 +28,7 @@ const taken = (outcome: Parsed): Template => {
 }
 
 const movedRight = (template: Template, moves: readonly (readonly [string, GridArea])[]): Template =>
-  moves.reduce((current, [id, area]) => taken(moveRegion(current, id, area, CATALOGUE)), template)
+  moves.reduce((current, [id, area]) => taken(moveRegion(current, id, area)), template)
 
 describe("a garden's board", () => {
   test("places each region where its template says, and reads them top to bottom, left to right, whatever order the template lists them in", () => {
@@ -212,8 +213,95 @@ describe("a garden's board", () => {
 
     expect(frame.getAttribute("sandbox")).toBe("")
     expect(frame.getAttribute("srcdoc")).toBe(
-      `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:"><p>Retries back off.</p>`,
+      `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:"><base target="_blank"><p>Retries back off.</p>`,
     )
+  })
+
+  test("Escape in the floating Tendy's tray closes the tray and reaches nothing inside it", () => {
+    const heard: string[] = []
+    const view = render(
+      <Conversing.Provider value={(tendy) => <input aria-label="Message" onKeyDown={(event) => { if (event.key === "Escape") heard.push(tendy) }} />}>
+        <GardenBoard board={HOME_BOARD} onAct={() => {}} />
+      </Conversing.Provider>,
+    )
+
+    fireEvent.click(view.getByRole("button", { name: "Talk to Home" }))
+    const message = view.getByRole("textbox", { name: "Message" })
+    message.focus()
+    fireEvent.keyDown(message, { key: "Escape" })
+
+    expect(heard).toEqual([])
+    expect(document.querySelector("[data-chat-tray]")).toBeNull()
+  })
+
+  test("a long name in the header gives way: it shrinks and truncates with the whole name in its title, and the layout state and New Tendy never shrink", () => {
+    const long = "Rewrite the billing service so every endpoint caps its retries per plan and per endpoint alike"
+    const header = sourcesOf([
+      [
+        { name: "garden.tendy", params: { garden: "home" } },
+        { shape: "tendy", view: { garden: "home", name: long, palette: "home", role: null, facts: [], said: "", layout: { kind: "changes", count: 1 }, canStart: true } },
+      ],
+    ])
+    drawn(boardOf(HOME_TEMPLATE, { ...HOME_SOURCES, ...header }, "Home"))
+    const name = within(region("tendy")).getByRole("heading", { name: long })
+
+    expect(name.getAttribute("title")).toBe(long)
+    expect(name.className.split(" ")).toContain("min-w-0")
+    expect(name.className.split(" ")).toContain("truncate")
+    expect(name.className.split(" ")).not.toContain("flex-none")
+    for (const control of ["Lock layout", "New Tendy"]) {
+      const press = within(region("tendy")).getByRole("button", { name: control })
+      expect(press.closest(".flex-none")).not.toBeNull()
+    }
+  })
+
+  test("a region removed and then added again under the same id draws once, as the latest proposal draws it, and lists each waiting proposal with its own Drop", () => {
+    const readded = { ...HOME_TEMPLATE.regions[3]!, area: { column: 9, row: 3, columns: 4, rows: 1 } }
+    const proposals: readonly ProposalView[] = [
+      { id: "proposal-1", region: "running", change: "remove", by: "you" },
+      { id: "proposal-2", region: "running", change: "add", by: "tidal-wren" },
+    ]
+    const { acts } = drawn({ ...HOME_BOARD, template: { ...HOME_TEMPLATE, regions: [...HOME_TEMPLATE.regions.slice(0, 3), readded] }, proposals })
+
+    expect(regionIds().filter((id) => id === "running")).toHaveLength(1)
+    const proposed = region("running")
+    expect(proposed.className).toContain("border-dashed")
+    expect(proposed.textContent).toContain("Proposed by you · removes this")
+    expect(proposed.textContent).toContain("Proposed by tidal-wren · adds this")
+    const drops = within(proposed).getAllByRole("button", { name: "Drop" })
+    expect(drops).toHaveLength(2)
+    fireEvent.click(drops[0]!)
+    expect(acts).toEqual([{ kind: "drop", garden: "home", proposal: "proposal-1" }])
+  })
+
+  test("an option pressed on an ask stays busy and its siblings wait until the answer is refused; a second press sends nothing", async () => {
+    const acts: Act[] = []
+    const refusing: { refuse: (error: Error) => void } = { refuse: () => {} }
+    const view = render(
+      <GardenBoard
+        board={HOME_BOARD}
+        onAct={(act) => {
+          acts.push(act)
+          return new Promise<void>((_, reject) => {
+            refusing.refuse = reject
+          })
+        }}
+      />,
+    )
+    const option = (name: string) => within(region("asks")).getByRole("button", { name }) as HTMLButtonElement
+
+    fireEvent.click(option("A · 6-digit code"))
+    fireEvent.click(option("A · 6-digit code"))
+    expect(option("A · 6-digit code").getAttribute("aria-busy")).toBe("true")
+    expect(option("B · Show an error").disabled).toBe(true)
+    expect(acts).toEqual([{ kind: "answer", ask: "ask-1", option: "A" }])
+
+    await act(async () => {
+      refusing.refuse(new Error("That ask was answered or withdrawn."))
+    })
+    expect(option("A · 6-digit code").getAttribute("aria-busy")).toBeNull()
+    expect(option("B · Show an error").disabled).toBe(false)
+    view.unmount()
   })
 
   test("the board's Tendy floats over the bottom right corner with its bubble, taking no room from the board, and opens the chat tray and closes it again", () => {

@@ -14,7 +14,8 @@ export function NewTendyDialog({
   readonly onStart: (role: string, name: string) => Promise<void>
   readonly onCancel: () => void
 }) {
-  const [role, setRole] = useState<Choice | null>(roles[0] ?? null)
+  const [chosen, setChosen] = useState<string | null>(roles[0]?.value ?? null)
+  const role = roles.find((each) => each.value === chosen) ?? roles[0] ?? null
   const [name, setName] = useState("")
   const [busy, setBusy] = useState(false)
   const [refusal, setRefusal] = useState<string | null>(null)
@@ -68,7 +69,7 @@ export function NewTendyDialog({
             {role === null ? (
               <span className="text-meta text-muted">{garden} offers no role a Tendy can be started in.</span>
             ) : (
-              <IntakeChoice value={role.label} icon="users" options={roles} onChoose={(value) => setRole(roles.find((each) => each.value === value) ?? role)} />
+              <IntakeChoice value={role.label} icon="users" options={roles} onChoose={setChosen} />
             )}
           </IntakeField>
           <IntakeField label="What it is for">

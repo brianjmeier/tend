@@ -99,6 +99,11 @@ describe("the one stylesheet (slice 6 ratchet)", () => {
     }
   })
 
+  test("the working pulse rests for a person who asks for reduced motion", () => {
+    expect(stylesheet.replaceAll(/\s+/g, " ")).toContain("@media (prefers-reduced-motion: reduce) { :root { --animate-working: none; } }")
+    expect(rulesOf(stylesheet).filter((rule) => rule.layer === "base" && rule.selector === ":root").length).toBeGreaterThan(1)
+  })
+
   test("the dark swap redefines tokens only", () => {
     const dark = selectorsOf(stylesheet).filter((selector) => selector.includes('data-appearance="dark"'))
     expect(dark.length).toBeGreaterThanOrEqual(1)

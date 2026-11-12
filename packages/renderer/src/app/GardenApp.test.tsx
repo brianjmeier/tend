@@ -8,6 +8,7 @@ import { createFakeTendClient, type FakeTendClient, type TendBoardSnapshot, type
 import type { GardenBoard, Proposal } from "../../../protocol/src/garden-board"
 import { preloadBoardCanvas } from "../boards/LazyBoardCanvas"
 import { GardenApp, HOME_OPENING } from "./GardenApp"
+import { NewTendyDialog } from "./NewTendyDialog"
 
 afterEach(cleanup)
 
@@ -92,6 +93,17 @@ const answered = (snapshot: TendBoardSnapshot): TendBoardSnapshot => ({
     })),
   })),
 })
+
+const withCanvasDrawn = (): TendBoardSnapshot => {
+  const drawn = snapshotWith(WITH_CANVAS, 1)
+  return {
+    ...drawn,
+    stations: drawn.stations.map((station) => ({
+      ...station,
+      sessions: station.sessions.map((session) => ({ ...session, conversation: { ...session.conversation!, boards: { plan: { name: "Plan", revision: 1, shapes: [{ id: "intake", kind: "rect" as const, x: 0, y: 0, w: 200, h: 60, text: "Intake" }] } } } })),
+    })),
+  }
+}
 
 const ready = (snapshot: TendBoardSnapshot): TendClientState => ({ status: "ready", settings: { appearance: "light", stationsDirectory: "/tmp" }, snapshot })
 
@@ -398,16 +410,7 @@ describe("the garden app on a live snapshot", () => {
 
   test("a canvas region on a Tendy's board draws that Tendy's canvas with what is on it", async () => {
     await preloadBoardCanvas()
-    const drawn = snapshotWith(WITH_CANVAS, 1)
-    const client = createFakeTendClient(
-      ready({
-        ...drawn,
-        stations: drawn.stations.map((station) => ({
-          ...station,
-          sessions: station.sessions.map((session) => ({ ...session, conversation: { ...session.conversation!, boards: { plan: { name: "Plan", revision: 1, shapes: [{ id: "intake", kind: "rect" as const, x: 0, y: 0, w: 200, h: 60, text: "Intake" }] } } } })),
-        })),
-      }),
-    )
+    const client = createFakeTendClient(ready(withCanvasDrawn()))
     const view = render(<GardenApp client={client} opening={{ tabs: [BILLING_TAB], active: BILLING_TAB }} />)
     await act(frame)
 
@@ -458,6 +461,124 @@ describe("the garden app on a live snapshot", () => {
     const talking = document.querySelector('[data-chat-tray] [data-tray-conversation="billing"]')
     expect(talking).not.toBeNull()
     expect(talking!.childElementCount).toBeGreaterThan(0)
+  })
+
+  test("the canvas takes its keys only while focus is in its pane or on nothing: a key pressed on a board button reaches the button alone", async () => {
+    await preloadBoardCanvas()
+    const client = createFakeTendClient(ready(withCanvasDrawn()))
+    const view = render(<GardenApp client={client} opening={{ tabs: [BILLING_TAB], active: BILLING_TAB }} />)
+    await act(frame)
+    const pressedTool = () => region("canvas")!.querySelector('button[aria-pressed="true"]')?.getAttribute("aria-label")
+    expect(pressedTool()).toBe("Select")
+    const newTendy = within(header()).getByRole("button", { name: "New Tendy" })
+
+    await act(async () => {
+      newTendy.focus()
+    })
+    fireEvent.keyDown(newTendy, { key: "r" })
+    await act(frame)
+    expect(pressedTool()).toBe("Select")
+
+    await act(async () => {
+      newTendy.blur()
+    })
+    fireEvent.keyDown(document.body, { key: "r" })
+    await act(frame)
+    expect(pressedTool()).toBe("Rectangle")
+    view.unmount()
+  })
+
+  test("⌘K holds still while the New Tendy dialog is open", () => {
+    const { view } = opened(LOCKED, () => {})
+
+    fireEvent.click(within(header()).getByRole("button", { name: "New Tendy" }))
+    fireEvent.keyDown(document.body, { key: "k", metaKey: true })
+
+    expect(document.querySelector("[data-palette]")).toBeNull()
+    expect(view.getByRole("dialog", { name: "New Tendy in Billing rewrite" })).toBeDefined()
+  })
+
+  test("when Home's Tendy changes under an open tray, the tray's conversation starts afresh for the new Tendy", async () => {
+    const { client } = opened(LOCKED, () => {})
+    fireEvent.click(document.querySelector('[role="tab"]')!)
+    fireEvent.click(document.querySelector('[aria-label="Talk to Billing rewrite"]')!)
+    const before = document.querySelector("[data-chat-tray] [data-session-surface]")
+    expect(before?.getAttribute("data-session-surface")).toBe("billing")
+
+    const sprouted = withSprout(snapshotWith(LOCKED, 2))
+    await act(async () => {
+      client.publish(ready({ ...sprouted, homeGarden: { ...sprouted.homeGarden!, tendy: { kind: "tendy", id: "sprout" } } }))
+    })
+    const after = document.querySelector("[data-chat-tray] [data-session-surface]")
+
+    expect(after?.getAttribute("data-session-surface")).toBe("sprout")
+    expect(after).not.toBe(before)
+  })
+
+  test("Rename keeps the name the person saw: a rename landing while the dialog is open is checked against it, and a Tendy that leaves takes the dialog with it", async () => {
+    const { view, client, calls } = opened(LOCKED, () => {})
+    fireEvent.click(document.querySelector('[role="tab"]')!)
+    const rename = async () => {
+      await act(async () => {
+        openMenu(within(region("tendies")!.querySelector('[data-tendy="billing"]') as HTMLElement).getByRole("button", { name: "More" }))
+        await frame()
+      })
+      await act(async () => {
+        fireEvent.click(view.getByRole("menuitem", { name: "Rename" }))
+        await frame()
+      })
+    }
+    const renamedTo = (snapshot: TendBoardSnapshot, displayName: string): TendBoardSnapshot => ({
+      ...snapshot,
+      stations: snapshot.stations.map((station) => ({ ...station, sessions: station.sessions.map((session) => ({ ...session, displayName, identityRevision: 1 })) })),
+    })
+
+    await rename()
+    await act(async () => {
+      client.publish(ready(renamedTo(snapshotWith(LOCKED, 2), "Billing v2")))
+    })
+    const dialog = view.getByRole("dialog", { name: "Rename session" })
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "Session name" }), { target: { value: "Billing, take two" } })
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole("button", { name: "Save" }))
+    })
+    expect(calls).toEqual([["rename", "billing", "Billing, take two", "0"]])
+
+    await rename()
+    const gone = snapshotWith(LOCKED, 3)
+    await act(async () => {
+      client.publish(ready({ ...gone, stations: gone.stations.map((station) => ({ ...station, sessions: [] })) }))
+    })
+    expect(view.queryByRole("dialog", { name: "Rename session" })).toBeNull()
+    await act(async () => {
+      client.publish(ready(snapshotWith(LOCKED, 4)))
+    })
+    expect(view.queryByRole("dialog", { name: "Rename session" })).toBeNull()
+  })
+
+  test("New Tendy falls back to the first role offered when the role it had leaves the offer", async () => {
+    const roles = (...offered: readonly string[]) => offered.map((value) => ({ value, label: value }))
+    const started: string[] = []
+    const dialog = (offered: readonly { readonly value: string; readonly label: string }[]) => (
+      <NewTendyDialog
+        garden="Home"
+        roles={offered}
+        onStart={async (role) => {
+          started.push(role)
+        }}
+        onCancel={() => {}}
+      />
+    )
+    const view = render(dialog(roles("Reviewers", "Workers")))
+    view.rerender(dialog(roles("Workers")))
+    const shown = view.getByRole("dialog", { name: "New Tendy in Home" })
+
+    expect(within(shown).getByRole("button", { name: "Workers" })).toBeDefined()
+    fireEvent.input(within(shown).getByRole("textbox", { name: "What it is for" }), { target: { value: "Tidy the README" } })
+    await act(async () => {
+      fireEvent.click(within(shown).getByRole("button", { name: /^Start/ }))
+    })
+    expect(started).toEqual(["Workers"])
   })
 
   test("with no Tendy set for Home, Home's floating Tendy offers the Tendies on the board, and the one pressed becomes Home's Tendy", async () => {

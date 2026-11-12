@@ -1,5 +1,5 @@
 import { STARTER_BOARDS, type StarterBoardName } from "../../../../packages/gardens/src/starter-boards"
-import { editTemplate, type SourceCatalogue, type Template } from "../../../../packages/gardens/src/template"
+import { editTemplate, PROPOSALS_PER_BOARD, type SourceCatalogue, type Template } from "../../../../packages/gardens/src/template"
 import { speakably } from "../../../../packages/protocol/src/errors"
 import { cloneGardenBoard, type GardenBoard, type Proposal, type Proposer } from "../../../../packages/protocol/src/garden-board"
 import { adoptionRefusal, decodeHomeTendy, growsFrom, HOME_GARDEN_ID, HOME_MACHINE, parentScopeRefusal, roleRefusal, type HomeTendy, type ParentNamer } from "../../../../packages/protocol/src/garden-tree"
@@ -75,8 +75,13 @@ const requireOffered = (document: Pick<StateDocument, "stations">, parent: strin
   if (refusal !== undefined) speakably(refusal)
 }
 
-export const requireStartable = (document: Pick<StateDocument, "stations">, parent: TendyParent | undefined, role: string, roles: Roles): void => {
+const requireNotArchived = (document: Pick<StateDocument, "archived">, parent: string, otherwise: string): void => {
+  if (document.archived.some((entry) => entry.session.id === parent)) speakably(`The Tendy "${parent}" is archived. Restore it first, or ${otherwise} this one under another Tendy.`)
+}
+
+export const requireStartable = (document: Pick<StateDocument, "stations" | "archived">, parent: TendyParent | undefined, role: string, roles: Roles): void => {
   if (parent === undefined) return
+  requireNotArchived(document, parent.id, "start")
   requireInScope(document, parent.namedBy, { tendy: null, parent: parent.id })
   requireOffered(document, parent.id, role, roles)
 }
@@ -106,6 +111,7 @@ const namerOf = (caller: Caller): ParentNamer => {
 
 const adopted = (input: SessionAdoptInput, caller: Caller, roles: Roles) => (document: StateDocument): StateDocument => {
   const held = heldTendy(document, input.id) ?? speakably(`The session "${input.id}" is not on the board.`)
+  requireNotArchived(document, input.parent, "move")
   requireInScope(document, namerOf(caller), { tendy: input.id, parent: input.parent })
   const refusal = adoptionRefusal(lookupsIn(document).parentOf, input.id, input.parent)
   if (refusal !== undefined) speakably(refusal)
@@ -172,6 +178,7 @@ const proposed = (input: GardenBoardProposeInput, caller: Caller, catalogue: Sou
   (document: StateDocument): StateDocument => {
     const board = boardIn(document, input.garden)
     const by = proposerOf(document, caller, input.garden)
+    if (board.proposals.length >= PROPOSALS_PER_BOARD) speakably(`The board already holds ${PROPOSALS_PER_BOARD} waiting proposals, the most it takes. Drop or lock some first.`)
     const outcome = editTemplate(pendingOf(board, catalogue).template, input.edit, catalogue)
     if (outcome.kind === "refused") speakably(`The proposal does not apply: ${outcome.reasons.join(" ")}`)
     const proposal: Proposal = { id: made.id, edit: outcome.edit, by, at: made.at }
@@ -204,10 +211,10 @@ const locked = (input: GardenBoardInput, catalogue: SourceCatalogue) => (documen
   return withBoard(document, input.garden, { template: pending.template, proposals: [] })
 }
 
-const homeSet = (tendy: HomeTendy) => (document: StateDocument): StateDocument => ({
-  ...document,
-  homeGarden: { ...document.homeGarden, tendy },
-})
+const homeSet = (tendy: HomeTendy, elsewhere: (id: string) => boolean) => (document: StateDocument): StateDocument => {
+  if (tendy.kind === "tendy" && heldTendy(document, tendy.id) === undefined && !elsewhere(tendy.id)) speakably(`There is no Tendy "${tendy.id}".`)
+  return { ...document, homeGarden: { ...document.homeGarden, tendy } }
+}
 
 const requireHomeTendy = (value: unknown): HomeTendy =>
   decodeHomeTendy(value, "tendy", (detail) => speakably(`Home's Tendy is { kind: "tendy", id } or { kind: "none" }: ${detail}.`))
@@ -224,6 +231,7 @@ export const createGardens = (options: {
   readonly machineId: string
   readonly sources: () => SourceCatalogue
   readonly roles: Roles
+  readonly elsewhere: (id: string) => boolean
 }): Gardens => {
   const { scope, writer, clock } = options
   const requireBoardHere = (garden: string): void => {
@@ -244,7 +252,7 @@ export const createGardens = (options: {
     setHome: async (input, caller) => {
       requirePress(caller, "chooses Home's Tendy")
       requireBoardHere(HOME_GARDEN_ID)
-      await commit(homeSet(requireHomeTendy(input.tendy)))
+      await commit(homeSet(requireHomeTendy(input.tendy), options.elsewhere))
     },
     boards: {
       read: (input) => {

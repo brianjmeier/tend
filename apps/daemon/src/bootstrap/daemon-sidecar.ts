@@ -979,6 +979,9 @@ const boot = bootDaemonWithRollback({
             agentDiscovery: { project: agentActionProjection(sessions), clock: realClock },
           })
         : undefined
+    if (routedProcedures !== undefined && mergedSnapshots !== undefined) {
+      sessions.wireTendiesElsewhere((id) => mergedSnapshots.current().stations.some((station) => station.sessions.some((session) => session.id === id)))
+    }
     const homeMail = machineId === "local"
       ? undefined
       : createHomeMailOutbox({ machine: machineId, timers: timersOf("home mail"), randomId: () => crypto.randomUUID() })

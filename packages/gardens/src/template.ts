@@ -1,5 +1,12 @@
 export const GRID_COLUMNS = 12
 export const GRID_ROWS = 100
+export const PROPOSALS_PER_BOARD = 24
+export const REGIONS_PER_TEMPLATE = 48
+export const REGION_ID_LENGTH = 64
+export const TITLE_LENGTH = 120
+export const SOURCE_NAME_LENGTH = 128
+export const PARAMS_PER_SOURCE = 8
+export const PARAM_LENGTH = 256
 
 export const SHAPES = ["tendy", "asks", "tendies", "list", "running", "drawing", "conversation", "canvas"] as const
 
@@ -101,10 +108,38 @@ const sourceReasons = (where: string, component: string, source: unknown, catalo
   ])
 }
 
+const tooLong = (what: string, value: unknown, most: number): string | null =>
+  typeof value === "string" && value.length > most ? `${what} is at most ${most} characters, not ${value.length}. Use a shorter one.` : null
+
+const paramSizeReasons = (where: string, params: Record<string, unknown>): string[] => {
+  const keys = Object.keys(params)
+  if (keys.length > PARAMS_PER_SOURCE) return [`${where}: a source takes at most ${PARAMS_PER_SOURCE} parameters, not ${keys.length}. Remove some.`]
+  return kept(keys.flatMap((key) => {
+    const name = tooLong(`${where}: a parameter's name`, key, PARAM_LENGTH)
+    return name === null ? [tooLong(`${where}: the value of "${key}"`, params[key], PARAM_LENGTH)] : [name]
+  }))
+}
+
+const sizeReasons = (where: string, input: Record<string, unknown>): string[] => {
+  const source = isRecord(input.source) ? input.source : {}
+  return kept([
+    tooLong(`${where}: a title`, input.title, TITLE_LENGTH),
+    tooLong(`${where}: a source's name`, source.name, SOURCE_NAME_LENGTH),
+    ...(isRecord(source.params) ? paramSizeReasons(where, source.params) : []),
+  ])
+}
+
+const regionsReason = (count: number): string | null =>
+  count > REGIONS_PER_TEMPLATE ? `A template holds at most ${REGIONS_PER_TEMPLATE} regions, not ${count}. Remove one first.` : null
+
 const regionReasons = (input: unknown, index: number, catalogue: SourceCatalogue): string[] => {
   if (!isRecord(input)) return [`Region ${index + 1} is not a region.`]
   if (typeof input.id !== "string" || input.id === "") return [`Region ${index + 1} needs an id.`]
+  const longId = tooLong(`Region ${index + 1}: an id`, input.id, REGION_ID_LENGTH)
+  if (longId !== null) return [longId]
   const where = `Region "${input.id}"`
+  const sizes = sizeReasons(where, input)
+  if (sizes.length > 0) return sizes
   const component = typeof input.component === "string" ? input.component : ""
   return kept([
     ...strangers(input, REGION_KEYS, (key) => `${where} has "${key}", which a region does not take. It takes: ${REGION_KEYS.join(", ")}.`),
@@ -140,6 +175,8 @@ export const parseTemplate = (input: unknown, catalogue: SourceCatalogue): Parse
   if (!isRecord(input) || typeof input.id !== "string" || input.id === "") return { kind: "refused", reasons: ["A template needs an id."] }
   if (!Array.isArray(input.regions)) return { kind: "refused", reasons: ["A template needs a list of regions."] }
   const regions: readonly unknown[] = input.regions
+  const crowded = regionsReason(regions.length)
+  if (crowded !== null) return { kind: "refused", reasons: [crowded] }
   const ids = regions.map((region) => (isRecord(region) ? region.id : undefined))
   const repeated = [...new Set(ids.filter((id, index) => typeof id === "string" && ids.indexOf(id) !== index))]
   const reasons = [
@@ -159,12 +196,34 @@ const missingRegion = (template: Template, id: string): Refused => ({
   reasons: [`There is no region "${id}". The regions are: ${template.regions.map((region) => region.id).join(", ")}.`],
 })
 
-export const addRegion = (template: Template, region: Region, catalogue: SourceCatalogue): Parsed =>
-  parseTemplate({ ...template, regions: [...template.regions, region] }, catalogue)
+const laidOut = (template: Template): Parsed => {
+  const reasons = kept([
+    regionsReason(template.regions.length),
+    ...template.regions.flatMap((region) => areaReasons(`Region "${region.id}"`, region.area)),
+  ])
+  if (reasons.length > 0) return { kind: "refused", reasons }
+  const overlaps = overlapReasons(template.regions)
+  if (overlaps.length > 0) return { kind: "refused", reasons: overlaps }
+  return { kind: "template", template }
+}
 
-export const moveRegion = (template: Template, id: string, area: GridArea, catalogue: SourceCatalogue): Parsed => {
+export const addRegion = (template: Template, region: Region, catalogue: SourceCatalogue): Parsed => {
+  const index = template.regions.length
+  const crowded = regionsReason(index + 1)
+  if (crowded !== null) return { kind: "refused", reasons: [crowded] }
+  const reasons = regionReasons(region, index, catalogue)
+  if (reasons.length > 0) return { kind: "refused", reasons }
+  const added = regionOf(region as unknown as Record<string, unknown>, catalogue)
+  if (template.regions.some((each) => each.id === added.id)) return { kind: "refused", reasons: [`Two regions are called "${added.id}".`] }
+  return laidOut({ ...template, regions: [...template.regions, added] })
+}
+
+export const moveRegion = (template: Template, id: string, area: GridArea): Parsed => {
   if (!template.regions.some((region) => region.id === id)) return missingRegion(template, id)
-  return parseTemplate({ ...template, regions: template.regions.map((region) => (region.id === id ? { ...region, area } : region)) }, catalogue)
+  const reasons = areaReasons(`Region "${id}"`, area)
+  if (reasons.length > 0) return { kind: "refused", reasons }
+  const placed: GridArea = { column: area.column, row: area.row, columns: area.columns, rows: area.rows }
+  return laidOut({ ...template, regions: template.regions.map((region) => (region.id === id ? { ...region, area: placed } : region)) })
 }
 
 export const removeRegion = (template: Template, id: string): Parsed => {
@@ -197,7 +256,7 @@ const editOf = (template: Template, kind: EditKind, input: Record<string, unknow
   }
   if (typeof input.region !== "string" || input.region === "") return refusedFor([`The ${kind} edit must name a region.`])
   const id = input.region
-  if (kind === "move") return editedAs(moveRegion(template, id, input.area as GridArea, catalogue), (after) => ({ kind, region: id, area: regionNamed(after, id).area }))
+  if (kind === "move") return editedAs(moveRegion(template, id, input.area as GridArea), (after) => ({ kind, region: id, area: regionNamed(after, id).area }))
   return editedAs(removeRegion(template, id), () => ({ kind, region: id }))
 }
 

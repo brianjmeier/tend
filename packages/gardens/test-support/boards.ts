@@ -132,6 +132,7 @@ export const HOME_TENDY = floating("Home")
 
 export const boardOf = (template: Template, sources: Sources, name: string): Board => ({
   garden: template.id,
+  name,
   template,
   proposals: [],
   sources,

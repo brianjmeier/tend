@@ -133,7 +133,7 @@ describe("editing a template", () => {
   })
 
   test("moving a region changes its area and nothing else", () => {
-    const outcome = moveRegion(roomy(HOME_TEMPLATE), "tendy", { column: 1, row: 2, columns: 4, rows: 1 }, CATALOGUE)
+    const outcome = moveRegion(roomy(HOME_TEMPLATE), "tendy", { column: 1, row: 2, columns: 4, rows: 1 })
     if (outcome.kind === "refused") throw new Error(outcome.reasons.join("\n"))
     const before = HOME_TEMPLATE.regions.find((region) => region.id === "tendy")!
     expect(outcome.template.regions.find((region) => region.id === "tendy")).toEqual({ ...before, area: { column: 1, row: 2, columns: 4, rows: 1 } })
@@ -141,11 +141,11 @@ describe("editing a template", () => {
   })
 
   test("moving a region onto another, off the grid, or one that is not there, is refused", () => {
-    expect(moveRegion(HOME_TEMPLATE, "tendy", { column: 1, row: 2, columns: 4, rows: 1 }, CATALOGUE)).toEqual({ kind: "refused", reasons: ['Regions "tendy" and "asks" overlap.'] })
-    expect(moveRegion(HOME_TEMPLATE, "tendies", { column: 5, row: 1, columns: 9, rows: 1 }, CATALOGUE)).toEqual({ kind: "refused", reasons: ['Region "tendies": from column 5 it may take 1 to 8 columns, not 9.'] })
-    expect(moveRegion(HOME_TEMPLATE, "tendies", { column: 5, row: 1_000_000_000, columns: 8, rows: 1 }, CATALOGUE)).toEqual({ kind: "refused", reasons: ['Region "tendies": row must be a whole number from 1 to 100.'] })
-    expect(moveRegion(HOME_TEMPLATE, "tendies", { column: 5, row: 99, columns: 8, rows: 5 }, CATALOGUE)).toEqual({ kind: "refused", reasons: ['Region "tendies": from row 99 it may take 1 to 2 rows, not 5.'] })
-    expect(moveRegion(HOME_TEMPLATE, "nowhere", { column: 1, row: 9, columns: 4, rows: 1 }, CATALOGUE)).toEqual({
+    expect(moveRegion(HOME_TEMPLATE, "tendy", { column: 1, row: 2, columns: 4, rows: 1 })).toEqual({ kind: "refused", reasons: ['Regions "tendy" and "asks" overlap.'] })
+    expect(moveRegion(HOME_TEMPLATE, "tendies", { column: 5, row: 1, columns: 9, rows: 1 })).toEqual({ kind: "refused", reasons: ['Region "tendies": from column 5 it may take 1 to 8 columns, not 9.'] })
+    expect(moveRegion(HOME_TEMPLATE, "tendies", { column: 5, row: 1_000_000_000, columns: 8, rows: 1 })).toEqual({ kind: "refused", reasons: ['Region "tendies": row must be a whole number from 1 to 100.'] })
+    expect(moveRegion(HOME_TEMPLATE, "tendies", { column: 5, row: 99, columns: 8, rows: 5 })).toEqual({ kind: "refused", reasons: ['Region "tendies": from row 99 it may take 1 to 2 rows, not 5.'] })
+    expect(moveRegion(HOME_TEMPLATE, "nowhere", { column: 1, row: 9, columns: 4, rows: 1 })).toEqual({
       kind: "refused",
       reasons: [`There is no region "nowhere". The regions are: ${HOME_TEMPLATE.regions.map((region) => region.id).join(", ")}.`],
     })
@@ -189,6 +189,96 @@ describe("one edit, as a proposal carries it", () => {
     expect(editTemplate(HOME_TEMPLATE, { kind: "add", region: { ...placed, component: "sidebar" } }, CATALOGUE)).toEqual({
       kind: "refused",
       reasons: [`Region "sidebar": "sidebar" is not a component. The components are: ${Object.keys(COMPONENTS).sort().join(", ")}.`],
+    })
+  })
+})
+
+describe("how much a template takes", () => {
+  const cell = (index: number) => ({
+    id: `cell-${index}`,
+    title: null,
+    area: { column: (index % 12) + 1, row: Math.floor(index / 12) + 1, columns: 1, rows: 1 },
+    component: "tendies",
+    source: { name: "garden.tendies", params: { garden: "home" } },
+  })
+  const cells = (count: number) => ({ id: "cells", regions: Array.from({ length: count }, (_, index) => cell(index)) })
+  const longParams = (count: number) => Array.from({ length: count }, (_, index) => `p${index}`)
+  const wide = (params: readonly string[]) => ({ ...CATALOGUE, "wide.list": { shape: "list" as const, params } })
+  const listing = (params: Record<string, string>) => ({ ...sidebar, component: "bound-list", source: { name: "wide.list", params } })
+  const filled = (names: readonly string[], value: string) => Object.fromEntries(names.map((name) => [name, value]))
+
+  test("a template holds 48 regions, and one more is refused, whether parsed or added", () => {
+    expect(parsed(cells(48)).regions).toHaveLength(48)
+    expect(refusals(cells(49))).toEqual(["A template holds at most 48 regions, not 49. Remove one first."])
+    expect(addRegion(parsed(cells(48)), { ...sidebar, area: { column: 1, row: 9, columns: 1, rows: 1 } }, CATALOGUE)).toEqual({
+      kind: "refused",
+      reasons: ["A template holds at most 48 regions, not 49. Remove one first."],
+    })
+  })
+
+  test("a region's id takes 64 characters and no more", () => {
+    expect(parsed(lone({ ...sidebar, id: "i".repeat(64) })).regions[0]!.id).toHaveLength(64)
+    expect(refusals(lone({ ...sidebar, id: "i".repeat(65) }))).toEqual(["Region 1: an id is at most 64 characters, not 65. Use a shorter one."])
+  })
+
+  test("a title takes 120 characters and no more", () => {
+    expect(parsed(lone({ ...sidebar, title: "t".repeat(120) })).regions[0]!.title).toHaveLength(120)
+    expect(refusals(lone({ ...sidebar, title: "t".repeat(121) }))).toEqual(['Region "sidebar": a title is at most 120 characters, not 121. Use a shorter one.'])
+  })
+
+  test("a source's name takes 128 characters and no more", () => {
+    const named = (name: string) => lone({ ...sidebar, component: "bound-list", source: { name, params: {} } })
+    expect(parseTemplate(named("s".repeat(128)), { ...CATALOGUE, ["s".repeat(128)]: { shape: "list", params: [] } }).kind).toBe("template")
+    expect(refusals(named("s".repeat(129)))).toEqual(['Region "sidebar": a source\'s name is at most 128 characters, not 129. Use a shorter one.'])
+  })
+
+  test("a source is given 8 parameters and no more", () => {
+    expect(parseTemplate(lone(listing(filled(longParams(8), "x"))), wide(longParams(8))).kind).toBe("template")
+    expect(parseTemplate(lone(listing(filled(longParams(9), "x"))), wide(longParams(9)))).toEqual({
+      kind: "refused",
+      reasons: ['Region "sidebar": a source takes at most 8 parameters, not 9. Remove some.'],
+    })
+  })
+
+  test("a parameter's name and its value each take 256 characters and no more", () => {
+    const key = (length: number) => "k".repeat(length)
+    expect(parseTemplate(lone(listing({ [key(256)]: "x" })), wide([key(256)])).kind).toBe("template")
+    expect(parseTemplate(lone(listing({ [key(257)]: "x" })), wide([key(257)]))).toEqual({
+      kind: "refused",
+      reasons: ['Region "sidebar": a parameter\'s name is at most 256 characters, not 257. Use a shorter one.'],
+    })
+    expect(parseTemplate(lone(listing({ repo: "v".repeat(256) })), wide(["repo"])).kind).toBe("template")
+    expect(parseTemplate(lone(listing({ repo: "v".repeat(257) })), wide(["repo"]))).toEqual({
+      kind: "refused",
+      reasons: ['Region "sidebar": the value of "repo" is at most 256 characters, not 257. Use a shorter one.'],
+    })
+  })
+
+  test("an added region is held to the same limits", () => {
+    expect(editTemplate(HOME_TEMPLATE, { kind: "add", region: { ...sidebar, area: { column: 9, row: 3, columns: 4, rows: 1 }, title: "t".repeat(121) } }, CATALOGUE)).toEqual({
+      kind: "refused",
+      reasons: ['Region "sidebar": a title is at most 120 characters, not 121. Use a shorter one.'],
+    })
+  })
+})
+
+describe("an edit to a template holding a region whose source is gone", () => {
+  const stale: Region = { id: "pulls", title: null, area: { column: 1, row: 6, columns: 12, rows: 1 }, component: "bound-list", source: { name: "gone.list", params: {} } }
+  const holding: Template = { ...HOME_TEMPLATE, regions: [...HOME_TEMPLATE.regions, stale] }
+  const placed = { ...sidebar, area: { column: 9, row: 3, columns: 4, rows: 1 } }
+
+  test("adds and moves another region, and removes any", () => {
+    expect(editTemplate(holding, { kind: "add", region: placed }, CATALOGUE)).toEqual({ kind: "edited", edit: { kind: "add", region: placed }, template: { ...holding, regions: [...holding.regions, placed] } })
+    expect(editTemplate(holding, { kind: "move", region: "running", area: { column: 1, row: 4, columns: 8, rows: 1 } }, CATALOGUE).kind).toBe("edited")
+    expect(editTemplate(holding, { kind: "move", region: "pulls", area: { column: 1, row: 7, columns: 12, rows: 1 } }, CATALOGUE).kind).toBe("edited")
+    expect(editTemplate(holding, { kind: "remove", region: "pulls" }, CATALOGUE).kind).toBe("edited")
+  })
+
+  test("still refuses a move onto another region and a new region bound to the gone source", () => {
+    expect(editTemplate(holding, { kind: "move", region: "running", area: { column: 1, row: 6, columns: 8, rows: 1 } }, CATALOGUE)).toEqual({ kind: "refused", reasons: ['Regions "running" and "pulls" overlap.'] })
+    expect(editTemplate(holding, { kind: "add", region: { ...stale, id: "again", area: { column: 1, row: 8, columns: 12, rows: 1 } } }, CATALOGUE)).toEqual({
+      kind: "refused",
+      reasons: [`Region "again": "gone.list" is not a source. The sources are: ${Object.keys(CATALOGUE).sort().join(", ")}.`],
     })
   })
 })

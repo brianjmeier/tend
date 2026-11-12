@@ -172,10 +172,15 @@ describe("the boards drawn from a snapshot", () => {
     const agentless: TendBoardSnapshot = { ...SNAPSHOT, stations: SNAPSHOT.stations.map(({ agent: _agent, ...each }) => each) }
     const header = (snapshot: TendBoardSnapshot, tab: Tab) => viewOf(boardsOfSnapshot(snapshot)(tab)!, "garden.tendy", "tendy")
 
-    expect(rolesOffered(gardenSnapshotOf(SNAPSHOT)!, "billing")).toEqual([{ value: "workers", label: "Workers" }])
+    const offered = (snapshot: TendBoardSnapshot, garden: string) => {
+      const grown = gardenSnapshotOf(snapshot)!
+      return rolesOffered(grown, tendiesOf(grown), garden)
+    }
+
+    expect(offered(SNAPSHOT, "billing")).toEqual([{ value: "workers", label: "Workers" }])
     expect([header(SNAPSHOT, HOME).canStart, header(SNAPSHOT, opened("billing")).canStart]).toEqual([true, true])
-    expect(rolesOffered(gardenSnapshotOf(agentless)!, "billing")).toEqual([])
-    expect(rolesOffered(gardenSnapshotOf(agentless)!, "home")).toEqual([])
+    expect(offered(agentless, "billing")).toEqual([])
+    expect(offered(agentless, "home")).toEqual([])
     expect([header(agentless, HOME).canStart, header(agentless, opened("billing")).canStart]).toEqual([false, false])
     render(<GardenBoard board={boardsOfSnapshot(agentless)(HOME)!} onAct={() => {}} />)
     expect(within(region("tendy")).queryByRole("button", { name: "New Tendy" })).toBeNull()
@@ -260,6 +265,42 @@ describe("the boards drawn from a snapshot", () => {
       { id: "p-3", region: "note", change: "add", by: "Workers" },
     ])
     expect(viewOf(billing, "garden.tendy", "tendy").layout).toEqual({ kind: "changes", count: 3 })
+  })
+
+  test("a region removed and then added again under the same id draws once, where the add puts it, with both proposals waiting on it", () => {
+    const readded = { ...STARTER_BOARDS.garden.regions.find((each) => each.id === "asks")!, area: { column: 1, row: 6, columns: 6, rows: 1 } }
+    const proposed: WireBoard = {
+      template: STARTER_BOARDS.garden,
+      proposals: [
+        { id: "p-1", edit: { kind: "remove", region: "asks" }, by: { kind: "person" }, at: minutesAgo(2) },
+        { id: "p-2", edit: { kind: "add", region: readded }, by: { kind: "tendy", sessionId: "tidal-wren" }, at: minutesAgo(1) },
+      ],
+    }
+    const billing = boardsOfSnapshot(withBillingBoard(SNAPSHOT, proposed))(opened("billing"))!
+
+    expect(billing.template.regions.filter((each) => each.id === "asks")).toEqual([readded])
+    expect(billing.proposals.map((each) => [each.id, each.region, each.change])).toEqual([
+      ["p-1", "asks", "remove"],
+      ["p-2", "asks", "add"],
+    ])
+  })
+
+  test("each board carries its garden's name as the snapshot has it now", () => {
+    const renamed: TendBoardSnapshot = {
+      ...SNAPSHOT,
+      stations: SNAPSHOT.stations.map((each) => ({ ...each, sessions: each.sessions.map((one) => (one.id === "billing" ? { ...one, displayName: "Billing, take two" } : one)) })),
+    }
+
+    expect(boardsOfSnapshot(SNAPSHOT)(HOME)!.name).toBe("Home")
+    expect(boardsOfSnapshot(SNAPSHOT)(opened("billing"))!.name).toBe("Billing rewrite")
+    expect(boardsOfSnapshot(renamed)(opened("billing"))!.name).toBe("Billing, take two")
+  })
+
+  test("asked twice for the same tab, one snapshot's boards hand back the board they built", () => {
+    const boards = boardsOfSnapshot(SNAPSHOT)
+
+    expect(boards(HOME)).toBe(boards(HOME)!)
+    expect(boards(opened("billing"))).toBe(boards({ kind: "tendy", id: "billing", name: "an older name" })!)
   })
 })
 

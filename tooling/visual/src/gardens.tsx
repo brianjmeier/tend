@@ -12,6 +12,7 @@ const params = new URLSearchParams(window.location.search)
 const named = params.get("screen")
 const screen = SCREENS[isGardenScreen(named) ? named : "home"]
 document.documentElement.dataset.appearance = params.get("appearance") === "dark" ? "dark" : "light"
+document.body.dataset.gardenShell = ""
 
 const rootElement = document.querySelector("#root")
 if (rootElement === null) throw new Error("The gardens harness root is missing")

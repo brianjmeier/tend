@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test"
-import { mkdir, writeFile } from "node:fs/promises"
+import { mkdir, rm, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 
 import { gardenSnapshotOf, tendiesOf } from "../../../../packages/gardens/src/snapshot-boards"
@@ -68,6 +68,8 @@ type World = {
   expectOk(name: string, input: object, token?: string): Promise<unknown>
   sessionOf(id: string): { token: string; parentId?: string; stationId: string }
   tree(): (string | readonly string[])[][]
+  stop(id: string): Promise<void>
+  start(id: string): Promise<void>
 }
 
 const runtimes: DaemonRuntime[] = []
@@ -85,10 +87,12 @@ const openWorld = async (): Promise<World> => {
   const runtime = createDaemonRuntime()
   runtimes.push(runtime)
   const stationsRoot = join(root, "stations")
-  for (const [id, role] of Object.entries(ROLES)) {
+  const plant = async (id: string) => {
+    const role = ROLES[id]!
     await mkdir(join(stationsRoot, id), { recursive: true })
     await writeFile(join(stationsRoot, id, "tend.station.ts"), stationSource(id, role.starterBoard, role.childRoles))
   }
+  for (const id of Object.keys(ROLES)) await plant(id)
   const socketPath = join(root, "tend.sock")
   const world = await bootTestHosting({ runtime, stationsRoot, stateDirectory: join(root, "state"), socketPath })
   await serveTestDaemon(runtime, world, socketPath)
@@ -117,7 +121,15 @@ const openWorld = async (): Promise<World> => {
     if (snapshot === null) throw new Error("The snapshot carries no gardens.")
     return tendiesOf(snapshot).map(({ id, parent, roles }) => [id, parent, roles])
   }
-  return { writer: world.writer, rpc, expectOk, sessionOf, tree }
+  const stop = async (id: string) => {
+    await rm(join(stationsRoot, id), { recursive: true })
+    await world.host.tick()
+  }
+  const start = async (id: string) => {
+    await plant(id)
+    await world.host.tick()
+  }
+  return { writer: world.writer, rpc, expectOk, sessionOf, tree, stop, start }
 }
 
 const refusalOf = async (answer: Promise<{ status: number; body: unknown }>): Promise<string> => {
@@ -160,11 +172,50 @@ describe("a Tendy's garden", () => {
     expect(sessionCount(world)).toBe(1)
   })
 
+  test("while the parent's station is not running, its Tendies still offer the roles it saved", async () => {
+    const world = await openWorld()
+    const lead = await spawn(world, {})
+    const loose = await spawn(world, { stationId: "elsewhere" })
+    await world.stop("elsewhere")
+    expect(await refusalOf(world.rpc("sessions.spawn", { stationId: "nursery", displayName: "Stray", launch: { executable: "fixture" }, parent: loose })))
+      .toBe('The role "elsewhere" does not offer the role "nursery". It offers no roles.')
+    await world.start("elsewhere")
+    await world.stop("nursery")
+    expect(world.writer.current().stations.find((station) => station.id === "nursery")?.childRoles).toEqual(["nursery", "elsewhere"])
+    const child = await spawn(world, { stationId: "elsewhere", parent: lead })
+    expect(world.sessionOf(child)).toMatchObject({ parentId: lead, stationId: "elsewhere" })
+  })
+
   test("a parent this machine does not hold is kept, and the Tendy shows in Home until its parent is seen", async () => {
     const world = await openWorld()
     const child = await spawn(world, { parent: "sess-on-another-machine" })
     expect(world.sessionOf(child).parentId).toBe("sess-on-another-machine")
     expect(world.tree()).toEqual([[child, "home", ["nursery", "elsewhere"]]])
+  })
+
+  test("a Tendy started under Home has no parent", async () => {
+    const world = await openWorld()
+    const child = await spawn(world, { parent: "home" })
+    expect(world.sessionOf(child).parentId).toBeUndefined()
+  })
+
+  test("a Tendy is never started under an archived Tendy, and starts nothing", async () => {
+    const world = await openWorld()
+    const lead = await spawn(world, {})
+    await world.expectOk("sessions.archive", { id: lead })
+    expect(await refusalOf(world.rpc("sessions.spawn", { stationId: "nursery", displayName: "Stray", launch: { executable: "fixture" }, parent: lead })))
+      .toBe(`The Tendy "${lead}" is archived. Restore it first, or start this one under another Tendy.`)
+    expect(sessionCount(world)).toBe(0)
+  })
+
+  test("a Tendy is never moved under an archived Tendy, and stays where it was", async () => {
+    const world = await openWorld()
+    const lead = await spawn(world, {})
+    const stray = await spawn(world, {})
+    await world.expectOk("sessions.archive", { id: lead })
+    expect(await refusalOf(world.rpc("sessions.adopt", { id: stray, parent: lead })))
+      .toBe(`The Tendy "${lead}" is archived. Restore it first, or move this one under another Tendy.`)
+    expect(world.sessionOf(stray).parentId).toBeUndefined()
   })
 
   test("moving a Tendy to another role keeps its parent and its children", async () => {

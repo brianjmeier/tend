@@ -7,7 +7,7 @@ import { FOCUS_RING, Press } from "../../kit/src/primitives"
 import { Acting, Conversing, EDGE_TO_EDGE, RegionHeading, RENDERS } from "./regions"
 import { Sprite } from "./sprite"
 import { COMPONENTS, GRID_COLUMNS, sourceKey, type Region } from "./template"
-import type { Act, Board, FloatingTendy, ProposalView, Sources, Talk } from "./views"
+import type { Acts, Board, FloatingTendy, ProposalView, Sources, Talk } from "./views"
 
 type Caught = { readonly error: Error | null }
 
@@ -60,9 +60,9 @@ function RegionBody({ region, sources }: { readonly region: Region; readonly sou
 
 const CHANGE_WORDS: Readonly<Record<ProposalView["change"], string>> = { add: "adds this", move: "moves this here", remove: "removes this" }
 
-function Proposed({ proposal, kept, keep, act }: { readonly proposal: ProposalView; readonly kept: boolean; readonly keep: () => void; readonly act: () => void }) {
+function Proposed({ proposal, kept, keep, drop }: { readonly proposal: ProposalView; readonly kept: boolean; readonly keep: () => void; readonly drop: () => void }) {
   return (
-    <footer className="mt-auto flex flex-wrap items-center gap-2 border-t border-line pt-2">
+    <div className="flex flex-wrap items-center gap-2" data-proposal={proposal.id}>
       <span className="min-w-0 flex-1 text-meta text-muted">
         {kept ? "Kept · " : ""}Proposed by {proposal.by} · {CHANGE_WORDS[proposal.change]}
       </span>
@@ -71,14 +71,14 @@ function Proposed({ proposal, kept, keep, act }: { readonly proposal: ProposalVi
           Keep
         </Press>
       )}
-      <Press kind="ghost" size="sm" icon="x" onClick={act}>
+      <Press kind="ghost" size="sm" icon="x" onClick={drop}>
         Drop
       </Press>
-    </footer>
+    </div>
   )
 }
 
-function TrayBody({ talk, act }: { readonly talk: Talk; readonly act: (act: Act) => void }) {
+function TrayBody({ talk, act }: { readonly talk: Talk; readonly act: Acts }) {
   const conversation = useContext(Conversing)
   if (talk.kind === "tendy") {
     return (
@@ -98,7 +98,7 @@ function TrayBody({ talk, act }: { readonly talk: Talk; readonly act: (act: Act)
   )
 }
 
-function Floating({ tendy, act, within }: { readonly tendy: FloatingTendy; readonly act: (act: Act) => void; readonly within: HTMLElement | null }) {
+function Floating({ tendy, act, within }: { readonly tendy: FloatingTendy; readonly act: Acts; readonly within: HTMLElement | null }) {
   const [open, setOpen] = useState(false)
   return (
     <Popover.Root open={open} onOpenChange={(next) => setOpen(next)}>
@@ -112,7 +112,16 @@ function Floating({ tendy, act, within }: { readonly tendy: FloatingTendy; reado
       </div>
       <Popover.Portal container={within}>
         <Popover.Positioner side="top" align="end" sideOffset={6} className="z-[var(--z-menu)]">
-          <Popover.Popup data-chat-tray="" className="w-[480px] rounded-palette border border-line-strong bg-paper px-3 py-3 shadow-pop outline-none">
+          <Popover.Popup
+            data-chat-tray=""
+            className="w-[480px] rounded-palette border border-line-strong bg-paper px-3 py-3 shadow-pop outline-none"
+            onKeyDownCapture={(event) => {
+              if (event.key !== "Escape") return
+              event.preventDefault()
+              event.stopPropagation()
+              setOpen(false)
+            }}
+          >
             <TrayBody talk={tendy.talk} act={act} />
           </Popover.Popup>
         </Popover.Positioner>
@@ -123,42 +132,47 @@ function Floating({ tendy, act, within }: { readonly tendy: FloatingTendy; reado
 
 const rowsOf = (lastStart: number): string => (lastStart === 1 ? "1fr" : `repeat(${lastStart - 1}, auto) 1fr`)
 
-export function GardenBoard({ board, onAct }: { readonly board: Board; readonly onAct: (act: Act) => void }) {
+export function GardenBoard({ board, onAct }: { readonly board: Board; readonly onAct: Acts }) {
   const [kept, setKept] = useState<ReadonlySet<string>>(new Set())
   const [root, setRoot] = useState<HTMLDivElement | null>(null)
   const regions = [...board.template.regions].sort((a, b) => a.area.row - b.area.row || a.area.column - b.area.column)
   const lastStart = Math.max(1, ...regions.map((region) => region.area.row))
-  const proposalOf = (region: string): ProposalView | undefined => board.proposals.filter((proposal) => proposal.region === region).at(-1)
+  const proposalsOf = (region: string): readonly ProposalView[] => board.proposals.filter((proposal) => proposal.region === region)
   return (
     <Acting.Provider value={onAct}>
       <div ref={setRoot} className="relative flex min-h-0 flex-1 flex-col bg-paper" data-board={board.template.id}>
         <div className="min-h-0 flex-1 overflow-auto">
           <div className="grid min-h-full grid-cols-12" style={{ gridTemplateRows: rowsOf(lastStart) }}>
             {regions.map((region) => {
-              const proposal = proposalOf(region.id)
-              const isKept = proposal !== undefined && kept.has(proposal.id)
+              const proposals = proposalsOf(region.id)
+              const waiting = proposals.some((proposal) => !kept.has(proposal.id))
+              const latest = proposals.at(-1)
               return (
                 <section
                   key={region.id}
                   data-region={region.id}
                   data-component={region.component}
-                  data-proposal={proposal?.id}
                   className={cx(
                     "flex min-w-0 flex-col bg-paper",
                     !EDGE_TO_EDGE.has(region.component) && "px-3 py-2",
-                    proposal !== undefined && !isKept ? "border border-dashed border-accent" : cx("border-b border-line", region.area.column + region.area.columns <= GRID_COLUMNS && "border-r"),
-                    proposal?.change === "remove" && isKept && "opacity-60",
+                    waiting ? "border border-dashed border-accent" : cx("border-b border-line", region.area.column + region.area.columns <= GRID_COLUMNS && "border-r"),
+                    latest?.change === "remove" && !waiting && "opacity-60",
                   )}
                   style={{ gridColumn: `${region.area.column} / span ${region.area.columns}`, gridRow: `${region.area.row} / span ${region.area.rows}` }}
                 >
                   <RegionBody region={region} sources={board.sources} />
-                  {proposal === undefined ? null : (
-                    <Proposed
-                      proposal={proposal}
-                      kept={isKept}
-                      keep={() => setKept(new Set([...kept, proposal.id]))}
-                      act={() => onAct({ kind: "drop", garden: board.garden, proposal: proposal.id })}
-                    />
+                  {proposals.length === 0 ? null : (
+                    <footer className="mt-auto flex flex-col gap-1 border-t border-line pt-2">
+                      {proposals.map((proposal) => (
+                        <Proposed
+                          key={proposal.id}
+                          proposal={proposal}
+                          kept={kept.has(proposal.id)}
+                          keep={() => setKept(new Set([...kept, proposal.id]))}
+                          drop={() => onAct({ kind: "drop", garden: board.garden, proposal: proposal.id })}
+                        />
+                      ))}
+                    </footer>
                   )}
                 </section>
               )

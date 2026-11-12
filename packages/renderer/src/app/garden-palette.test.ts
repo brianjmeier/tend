@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { STARTER_BOARDS, type GardenSession, type GardenSnapshot, type GardenStation } from "../../../gardens/src/index"
+import { STARTER_BOARDS, tendiesOf, type GardenSession, type GardenSnapshot, type GardenStation } from "../../../gardens/src/index"
 import type { GardenBoard } from "../../../protocol/src/garden-board"
 import { NO_PALETTE_HISTORY, paletteHistoryOf, type PaletteHistory } from "../../../protocol/src/palette-history"
 import { gardenPaletteSections, type GardenPaletteWorld } from "./garden-palette"
@@ -41,7 +41,7 @@ const SNAPSHOT: GardenSnapshot = {
 }
 
 const world = (history: PaletteHistory = NO_PALETTE_HISTORY): GardenPaletteWorld => ({
-  snapshot: SNAPSHOT,
+  tendies: tendiesOf(SNAPSHOT),
   garden: "home",
   history,
   archived: [{ id: "old", callsign: "called-old", displayName: "Old migration", subtitle: "the 2025 schema move" }],

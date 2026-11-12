@@ -42,7 +42,7 @@ const boards = (tab: Tab): Board | null => {
 
 const shell = (opening: readonly OpenTab[], active: Tab) => {
   const acts: Act[] = []
-  const view = render(<GardenShell initialTabs={opening} initialActive={active} boardOf={boards} onAct={(act) => acts.push(act)} conversation={(tendy) => <p>Talking with {tendy}</p>} canvas={(tendy) => <p>Canvas of {tendy}</p>} archive={<p>What was archived</p>} />)
+  const view = render(<GardenShell initialTabs={opening} initialActive={active} boardOf={boards} onAct={(act) => { acts.push(act) }}conversation={(tendy) => <p>Talking with {tendy}</p>} canvas={(tendy) => <p>Canvas of {tendy}</p>} archive={<p>What was archived</p>} />)
   return { view, acts }
 }
 
@@ -141,6 +141,70 @@ describe("the garden shell", () => {
     fireEvent.keyDown(document.body, { key: "k", metaKey: true })
     fireEvent.keyDown(document.body, { key: "k" })
     expect(acts).toEqual([{ kind: "jump", garden: "billing" }])
+  })
+
+  test("a tab reads its Tendy's name as the board has it now, not the name it was opened with", () => {
+    const opening: OpenTab = { kind: "tendy", id: "billing", name: "Billing rewrite" }
+    const drawn = (boardOf: (tab: Tab) => Board | null) => (
+      <GardenShell initialTabs={[opening]} initialActive={opening} boardOf={boardOf} onAct={() => {}} conversation={() => null} canvas={() => null} archive={null} />
+    )
+    const view = render(drawn(boards))
+    view.rerender(drawn((tab) => (tab.kind === "tendy" && tab.id === "billing" ? { ...BILLING_BOARD, name: "Billing, take two" } : boards(tab))))
+
+    expect(tabNames()).toEqual(["Home", "Billing, take two"])
+    expect(view.getByRole("tabpanel", { name: "Billing, take two" })).toBeDefined()
+  })
+
+  test("a tab whose Tendy has left says so in plain words and opens the Archive; New Tendy and ⌘K from it act on Home", () => {
+    const opening: OpenTab = { kind: "tendy", id: "billing", name: "Billing rewrite" }
+    const acts: Act[] = []
+    const drawn = (boardOf: (tab: Tab) => Board | null) => (
+      <GardenShell initialTabs={[opening]} initialActive={opening} boardOf={boardOf} onAct={(act) => { acts.push(act) }} conversation={() => null} canvas={() => null} archive={<p>What was archived</p>} />
+    )
+    const view = render(drawn(boards))
+    view.rerender(drawn((tab) => (tab.kind === "tendy" && tab.id === "billing" ? null : boards(tab))))
+    const panel = view.getByRole("tabpanel")
+
+    expect(panel.textContent).toContain("Billing rewrite is no longer here. It may have been archived.")
+    expect(panel.textContent).not.toContain("has no board yet")
+    fireEvent.click(within(view.getByRole("tablist")).getByRole("button", { name: "New Tendy" }))
+    fireEvent.keyDown(document.body, { key: "k", metaKey: true })
+    expect(acts).toEqual([
+      { kind: "new-tendy", garden: "home" },
+      { kind: "jump", garden: "home" },
+    ])
+    const archive = within(panel).getByRole("button", { name: "Open the Archive" })
+    expect(archive.querySelector("svg")).not.toBeNull()
+    fireEvent.click(archive)
+    expect(selected()).toBe("Archive")
+    expect(view.getByText("What was archived")).toBeDefined()
+  })
+
+  test("⌘K holds still while it repeats, once another handler took it, and while a modal dialog is open; the jump palette's own dialog still takes it", () => {
+    const { acts } = shell([], { kind: "home" })
+    const press = (more: Record<string, unknown>) => fireEvent.keyDown(document.body, { key: "k", metaKey: true, ...more })
+    const taken = (event: KeyboardEvent) => event.preventDefault()
+
+    press({ repeat: true })
+    document.body.addEventListener("keydown", taken)
+    press({})
+    document.body.removeEventListener("keydown", taken)
+    const palette = document.createElement("div")
+    const modal = document.body.appendChild(document.createElement("div"))
+    modal.setAttribute("role", "dialog")
+    modal.setAttribute("aria-modal", "true")
+    try {
+      press({})
+      expect(acts).toEqual([])
+
+      palette.setAttribute("data-palette", "")
+      document.body.appendChild(palette).appendChild(modal)
+      press({})
+      expect(acts).toEqual([{ kind: "jump", garden: "home" }])
+    } finally {
+      modal.remove()
+      palette.remove()
+    }
   })
 
   test("the tab strip's + starts a Tendy in the garden on screen", () => {

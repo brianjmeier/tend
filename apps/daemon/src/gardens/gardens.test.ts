@@ -66,8 +66,19 @@ const openWriter = (directory: string) =>
 
 const STATION_SOURCES = { "pulls.open": { shape: "list" as const, params: ["repo"] } }
 
+const GARDEN_OPTIONS = (writer: StateWriter) => ({
+  scope: runtime.scope("services"),
+  writer,
+  clock: testClock({ startsAt: CREATED }),
+  mintId: testIds(0),
+  machineId: "local",
+  sources: () => ({ ...STATION_SOURCES, ...CORE_SOURCES }),
+  roles: roleOf,
+  elsewhere: () => false,
+})
+
 const gardensOver = (writer: StateWriter, scope = runtime.scope("services"), machineId = "local"): Gardens =>
-  createGardens({ scope, writer, clock: testClock({ startsAt: CREATED }), mintId: testIds(0), machineId, sources: () => ({ ...STATION_SOURCES, ...CORE_SOURCES }), roles: roleOf })
+  createGardens({ ...GARDEN_OPTIONS(writer), scope, machineId })
 
 const openWorld = async (stations: StationRecord[]): Promise<World> => {
   const directory = await temporary.create("tend-gardens-")
@@ -180,6 +191,16 @@ describe("Home's Tendy", () => {
     await world.gardens.setHome({ tendy: { kind: "none" } }, PERSON)
     expect(world.writer.current().homeGarden.tendy).toEqual({ kind: "none" })
     await expect(world.gardens.setHome({ tendy: { kind: "someone" } as never }, PERSON)).rejects.toThrow("Home's Tendy is")
+  })
+
+  test("Home's Tendy is one of this machine's Tendies, or one another machine is seen holding", async () => {
+    const world = await openWorld(TREE())
+    await expect(world.gardens.setHome({ tendy: { kind: "tendy", id: "nobody" } }, PERSON)).rejects.toThrow('There is no Tendy "nobody".')
+    expect(world.writer.current().homeGarden.tendy).toEqual({ kind: "none" })
+    const seeing = createGardens({ ...GARDEN_OPTIONS(world.writer), elsewhere: (id) => id === "far" })
+    await expect(seeing.setHome({ tendy: { kind: "tendy", id: "nobody" } }, PERSON)).rejects.toThrow('There is no Tendy "nobody".')
+    await seeing.setHome({ tendy: { kind: "tendy", id: "far" } }, PERSON)
+    expect(world.writer.current().homeGarden.tendy).toEqual({ kind: "tendy", id: "far" })
   })
 })
 
@@ -303,6 +324,51 @@ describe("a garden's board", () => {
     await expect(world.gardens.boards.propose({ garden: id, edit: add({ ...widget, component: "bound-list", source: { name: "github.pulls", params: {} } }) }, PERSON))
       .rejects.toThrow('"github.pulls" is not a source. The sources are: garden.asks, garden.canvas, garden.conversation, garden.drawing, garden.running, garden.tendies, garden.tendy, pulls.open.')
     await world.gardens.boards.propose({ garden: id, edit: add({ ...widget, component: "bound-list", source: { name: "pulls.open", params: { repo: "acme/billing" } } }) }, PERSON)
+  })
+
+  const moveWidget = (column: number) => ({ kind: "move", region: "widget", area: { ...widget.area, column } })
+
+  const fullBoard = async () => {
+    const { world, id } = await plantedWorld()
+    await world.gardens.boards.propose({ garden: id, edit: add(widget) }, agent("lead"))
+    for (const index of Array.from({ length: 23 }, (_, each) => each)) {
+      await world.gardens.boards.propose({ garden: id, edit: moveWidget(index % 2 === 0 ? 7 : 1) }, agent("lead"))
+    }
+    return { world, id }
+  }
+
+  test("a board holds 24 waiting proposals, and the next is refused until some are dropped or locked", async () => {
+    const { world, id } = await fullBoard()
+    expect(world.gardens.boards.read({ garden: id }).proposals).toHaveLength(24)
+    await expect(world.gardens.boards.propose({ garden: id, edit: moveWidget(1) }, agent("lead")))
+      .rejects.toThrow("The board already holds 24 waiting proposals, the most it takes. Drop or lock some first.")
+    expect(world.gardens.boards.read({ garden: id }).proposals).toHaveLength(24)
+  })
+
+  test("a board at the proposal limit still drops, discards and locks", async () => {
+    const { world, id } = await fullBoard()
+    const last = world.gardens.boards.read({ garden: id }).proposals.at(-1)!
+    await world.gardens.boards.drop({ garden: id, proposal: last.id }, agent("lead"))
+    await world.gardens.boards.propose({ garden: id, edit: moveWidget(7) }, agent("lead"))
+    await world.gardens.boards.lock({ garden: id }, PERSON)
+    expect(world.gardens.boards.read({ garden: id }).template.regions.find((region) => region.id === "widget")!.area.column).toBe(7)
+    const again = await fullBoard()
+    await again.world.gardens.boards.discard({ garden: again.id }, PERSON)
+    expect(again.world.gardens.boards.read({ garden: again.id })).toEqual({ template: STARTER_BOARDS.garden!, proposals: [] })
+  })
+
+  test("a locked region whose station's source is gone leaves the rest of the board editable", async () => {
+    const { world, id } = await plantedWorld()
+    const pulls: Region = { ...widget, id: "pulls", area: { ...widget.area, row: 6 }, component: "bound-list", source: { name: "pulls.open", params: { repo: "acme/billing" } } }
+    await world.gardens.boards.propose({ garden: id, edit: add(pulls) }, PERSON)
+    await world.gardens.boards.lock({ garden: id }, PERSON)
+    const stopped = createGardens({ ...GARDEN_OPTIONS(world.writer), mintId: testIds(100), sources: () => CORE_SOURCES })
+    await stopped.boards.propose({ garden: id, edit: add(widget) }, PERSON)
+    await stopped.boards.propose({ garden: id, edit: moveWidget(7) }, PERSON)
+    await stopped.boards.lock({ garden: id }, PERSON)
+    expect(stopped.boards.read({ garden: id }).template.regions.map((region) => [region.id, region.area.column])).toEqual([["tendy", 1], ["asks", 1], ["tendies", 5], ["conversation", 1], ["pulls", 1], ["widget", 7]])
+    await expect(stopped.boards.propose({ garden: id, edit: add({ ...pulls, id: "more", area: { ...widget.area, row: 7 } }) }, PERSON))
+      .rejects.toThrow('The proposal does not apply: Region "more": "pulls.open" is not a source. The sources are: garden.asks, garden.canvas, garden.conversation, garden.drawing, garden.running, garden.tendies, garden.tendy.')
   })
 
   test("a restart keeps the template and the proposals", async () => {

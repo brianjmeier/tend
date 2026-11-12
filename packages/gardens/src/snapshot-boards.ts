@@ -112,7 +112,7 @@ const layoutOf = (board: GardenBoard): Layout => (board.proposals.length === 0 ?
 const editedRegion = (edit: BoardEdit): string => (edit.kind === "add" ? edit.region.id : edit.region)
 
 const drawnRegions = (regions: readonly Region[], edit: BoardEdit): readonly Region[] => {
-  if (edit.kind === "add") return [...regions, edit.region]
+  if (edit.kind === "add") return [...regions.filter((region) => region.id !== edit.region.id), edit.region]
   if (edit.kind === "move") return regions.map((region) => (region.id === edit.region ? { ...region, area: edit.area } : region))
   return regions
 }
@@ -135,7 +135,7 @@ const tendiesById = (tendies: readonly Tendy[]): ReadonlyMap<string, Tendy> => n
 const startable = (snapshot: GardenSnapshot, tendies: ReadonlyMap<string, Tendy>, garden: string): readonly Choice[] =>
   stationsOffered(snapshot, tendies, garden).filter((station) => station.agent !== undefined).map(choiceOf)
 
-export const rolesOffered = (snapshot: GardenSnapshot, garden: string): readonly Choice[] => startable(snapshot, tendiesById(tendiesOf(snapshot)), garden)
+export const rolesOffered = (snapshot: GardenSnapshot, tendies: readonly Tendy[], garden: string): readonly Choice[] => startable(snapshot, tendiesById(tendies), garden)
 
 const feedsOf = (station: TendBoardStation): readonly (readonly [string, SourceView])[] => {
   const draw = station.draw
@@ -275,6 +275,7 @@ export const boardsOf = (snapshot: GardenSnapshot, now: number): ((tab: Tab) => 
     const sources = { ...fedFor(drawn.template), ...sourcesOf(drawn.template, HOME_GARDEN_ID, header, tendies, homeTendy) }
     return {
       garden: HOME_GARDEN_ID,
+      name: "Home",
       ...drawn,
       sources,
       tendy: floatingOf(sources, homeTendy?.name ?? "Home", "home", tendies.filter((tendy) => isAsking(tendy.session)).length, homeTalk),
@@ -299,14 +300,24 @@ export const boardsOf = (snapshot: GardenSnapshot, now: number): ((tab: Tab) => 
     const asking = members.filter((member) => isAsking(member.session)).length
     const drawn = drawnOf(tendy.board)
     const sources = { ...fedFor(drawn.template), ...sourcesOf(drawn.template, id, header, members, tendy) }
-    return { garden: id, ...drawn, sources, tendy: floatingOf(sources, tendy.name, header.palette, asking, { kind: "tendy", tendy: id }) }
+    return { garden: id, name: tendy.name, ...drawn, sources, tendy: floatingOf(sources, tendy.name, header.palette, asking, { kind: "tendy", tendy: id }) }
   }
 
-  return (tab) => {
+  const boardOf = (tab: Tab): Board | null => {
     if (tab.kind === "home") return homeBoard()
     if (tab.kind === "archive") return null
     const tendy = byId.get(tab.id)
     return tendy === undefined ? null : tendyBoard(tendy)
+  }
+
+  const built = new Map<string, Board | null>()
+  return (tab) => {
+    const key = tab.kind === "tendy" ? `tendy:${tab.id}` : tab.kind
+    const held = built.get(key)
+    if (held !== undefined) return held
+    const board = boardOf(tab)
+    built.set(key, board)
+    return board
   }
 }
 

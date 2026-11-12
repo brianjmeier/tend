@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from "react"
 
 import "../../../kit/src/design-system.css"
 import { TendViewProvider } from "../../../kit/src/index"
 import { EmptyState } from "../../../kit/src/rows"
-import { answerOf, boardsOf, GardenShell, gardenSnapshotOf, rolesOffered, type Act, type GardenShellHandle, type GardenSnapshot, type OpenTab, type Tab } from "../../../gardens/src/index"
+import { answerOf, boardsOf, GardenShell, gardenSnapshotOf, rolesOffered, tendiesOf, type Act, type GardenShellHandle, type GardenSnapshot, type OpenTab, type Tab } from "../../../gardens/src/index"
 import { reducedMotionIsRequested } from "../../../kit/src/screen"
 import type { TendBoardSession, TendBoardSnapshot, TendBoardStation, TendClientPort } from "../../../protocol/src/client"
 import { NO_PALETTE_HISTORY, type PaletteHistory } from "../../../protocol/src/palette-history"
@@ -48,13 +48,44 @@ const pressed = (client: TendClientPort, snapshot: GardenSnapshot, act: Act): Pr
   return null
 }
 
+const useFocusWithin = (pane: RefObject<HTMLElement | null>): boolean => {
+  const [within, setWithin] = useState(true)
+  useLayoutEffect(() => {
+    const owns = (target: EventTarget | null) => target === null || target === document.body || (target instanceof Node && pane.current?.contains(target) === true)
+    setWithin(owns(document.activeElement))
+    const moved = (event: FocusEvent) => setWithin(owns(event.target))
+    const left = (event: FocusEvent) => {
+      if (event.relatedTarget === null) setWithin(true)
+    }
+    document.addEventListener("focusin", moved)
+    document.addEventListener("focusout", left)
+    return () => {
+      document.removeEventListener("focusin", moved)
+      document.removeEventListener("focusout", left)
+    }
+  }, [pane])
+  return within
+}
+
 function Canvas({ client, session, stations }: { readonly client: TendClientPort; readonly session: TendBoardSession; readonly stations: readonly TendBoardStation[] }) {
   const { refusal, dismiss } = useFirstBoard(client, session)
+  const pane = useRef<HTMLDivElement | null>(null)
+  const keys = useFocusWithin(pane)
   return (
-    <>
-      <BoardCanvas key={session.id} client={client} session={session} stations={stations} viewer={DESKTOP_HAND} fitting="whole" prefersReducedMotion={reducedMotionIsRequested} />
+    <div ref={pane} className="contents">
+      <BoardCanvas
+        key={session.id}
+        client={client}
+        session={session}
+        stations={stations}
+        viewer={DESKTOP_HAND}
+        fitting="whole"
+        prefersReducedMotion={reducedMotionIsRequested}
+        active={keys}
+        keys={keys}
+      />
       <RefusalToast refusal={refusal} onGone={dismiss} />
-    </>
+    </div>
   )
 }
 
@@ -73,7 +104,7 @@ export function GardenApp({ client, opening }: { readonly client: TendClientPort
   const now = useNow()
   const [refusal, setRefusal] = useState<string | null>(null)
   const [starting, setStarting] = useState<string | null>(null)
-  const [renaming, setRenaming] = useState<string | null>(null)
+  const [renaming, setRenaming] = useState<TendBoardSession | null>(null)
   const [palette, setPalette] = useState<{ readonly query: string; readonly garden: string } | null>(null)
   const [history, setHistory] = useState<PaletteHistory>(NO_PALETTE_HISTORY)
   const [archived, setArchived] = useState<readonly PaletteArchivedSession[]>([])
@@ -93,12 +124,17 @@ export function GardenApp({ client, opening }: { readonly client: TendClientPort
     client.sessions.archived().then(setArchived, refuse)
   }
   const snapshot = useMemo(() => (state.snapshot === undefined ? null : gardenSnapshotOf(state.snapshot)), [state.snapshot])
+  const tendies = useMemo(() => (snapshot === null ? [] : tendiesOf(snapshot)), [snapshot])
   const boardOf = useMemo(() => (snapshot === null ? null : boardsOf(snapshot, now)), [snapshot, now])
   const held = useMemo(
     () => new Map((snapshot?.stations ?? []).flatMap((station) => station.sessions.map((session) => [session.id, { session, station }] as const))),
     [snapshot],
   )
   const sessions = useMemo(() => new Map([...held].map(([id, { session }]) => [id, session] as const)), [held])
+  const renamedGone = renaming !== null && snapshot !== null && !sessions.has(renaming.id)
+  useEffect(() => {
+    if (renamedGone) setRenaming(null)
+  }, [renamedGone])
   if (state.snapshot === undefined || snapshot === null || boardOf === null) {
     return (
       <div className="flex h-dvh items-center justify-center bg-paper text-ink" data-app="">
@@ -106,22 +142,24 @@ export function GardenApp({ client, opening }: { readonly client: TendClientPort
       </div>
     )
   }
-  const renamed = renaming === null ? undefined : sessions.get(renaming)
-  const act = (next: Act) => {
+  const act = (next: Act): Promise<void> | undefined => {
     setRefusal(null)
     if (next.kind === "new-tendy") {
       setStarting(next.garden)
-      return
+      return undefined
     }
     if (next.kind === "jump") {
-      togglePalette(next.garden)
-      return
+      if (starting === null) togglePalette(next.garden)
+      return undefined
     }
     if (next.kind === "rename") {
-      setRenaming(next.tendy)
-      return
+      setRenaming(sessions.get(next.tendy) ?? null)
+      return undefined
     }
-    pressed(client, snapshot, next)?.catch(refuse)
+    const sent = pressed(client, snapshot, next)
+    if (sent === null) return undefined
+    sent.catch(refuse)
+    return sent
   }
   const runPalette = (entry: GardenPaletteEntry) => {
     const { run } = entry
@@ -142,7 +180,7 @@ export function GardenApp({ client, opening }: { readonly client: TendClientPort
     if (found === undefined) return null
     return (
       <TendViewProvider runtime={{ station: found.station, titleId: `conversation-${tendy}`, openExternal: openExternalHref, now }}>
-        <SessionSurface client={client} session={found.session} station={found.station} sessions={sessions} />
+        <SessionSurface key={found.session.id} client={client} session={found.session} station={found.station} sessions={sessions} />
       </TendViewProvider>
     )
   }
@@ -160,7 +198,7 @@ export function GardenApp({ client, opening }: { readonly client: TendClientPort
           title="Jump to a garden or a Tendy"
           placeholder="A Tendy's name, or New Tendy"
           query={palette.query}
-          sections={gardenPaletteSections(palette.query, { snapshot, garden: palette.garden, history, archived, now })}
+          sections={gardenPaletteSections(palette.query, { tendies, garden: palette.garden, history, archived, now })}
           onQuery={(query) => setPalette({ ...palette, query })}
           onRun={runPalette}
           onClose={() => setPalette(null)}
@@ -169,8 +207,9 @@ export function GardenApp({ client, opening }: { readonly client: TendClientPort
       )}
       {starting === null ? null : (
         <NewTendyDialog
-          garden={gardenName(snapshot, starting)}
-          roles={rolesOffered(snapshot, starting)}
+          key={starting}
+          garden={gardenName(tendies, starting)}
+          roles={rolesOffered(snapshot, tendies, starting)}
           onStart={async (role, name) => {
             const { id } = await client.gardens.start({ role, name, parent: starting })
             setStarting(null)
@@ -179,8 +218,8 @@ export function GardenApp({ client, opening }: { readonly client: TendClientPort
           onCancel={() => setStarting(null)}
         />
       )}
-      {renamed === undefined ? null : (
-        <RenameSessionDialog name={renamed.displayName} onSave={(name) => renameAsPerson(client.sessions.rename, renamed, name)} onCancel={() => setRenaming(null)} />
+      {renaming === null || renamedGone ? null : (
+        <RenameSessionDialog name={renaming.displayName} onSave={(name) => renameAsPerson(client.sessions.rename, renaming, name)} onCancel={() => setRenaming(null)} />
       )}
       <RefusalToast refusal={refusal ?? undefined} onGone={() => setRefusal(null)} />
     </div>
