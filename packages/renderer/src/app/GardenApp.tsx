@@ -16,6 +16,7 @@ import { SessionSurface } from "../sessions/SessionSurface"
 import { renameAsPerson } from "../client/person-rename"
 import { RenameSessionDialog } from "../shell/RenameSessionDialog"
 import { ArchivePage } from "../shell/ArchivePage"
+import { ChecksOffMarker } from "../shell/checks-off"
 import { CommandPalette } from "../shell/CommandPalette"
 import { useArchive, type ArchiveRow } from "../shell/use-archive"
 import type { PaletteArchivedSession } from "../shell/palette-index"
@@ -152,6 +153,7 @@ export function GardenApp({ client, opening }: { readonly client: TendClientPort
   }
   return (
     <div className="relative flex h-dvh flex-col" data-app="">
+      <ChecksOffMarker stations={snapshot.stations} pins={snapshot.machinePins} client={client} onRefuse={refuse} />
       <GardenShell ref={shell} initialTabs={opening.tabs} initialActive={opening.active} boardOf={boardOf} onAct={act} conversation={conversation} canvas={canvas} archive={<Archive client={client} snapshot={state.snapshot} onOpen={(tab) => shell.current?.open(tab)} />} />
       {palette === null ? null : (
         <CommandPalette

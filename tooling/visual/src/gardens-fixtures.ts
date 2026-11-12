@@ -259,7 +259,12 @@ const CANVAS_BESIDE: Template = {
 
 const CANVAS_WHOLE: Template = { id: "canvas-whole", regions: [{ id: "canvas", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "canvas", source: own("garden.canvas") }] }
 
-export type GardenScreen = "home" | "home-with-sidebar" | "garden" | "proposed" | "tendy" | "archive" | "canvas" | "canvas-whole"
+const checksOff = (snapshot: TendBoardSnapshot): TendBoardSnapshot => ({
+  ...snapshot,
+  stations: [...snapshot.stations, { id: "safety", title: "Safety", updatedRevision: 0, draw: null, view: null, frame: null, sessions: [], checker: { offSince: minutesAgo(140) } }],
+})
+
+export type GardenScreen = "home" | "home-with-sidebar" | "garden" | "proposed" | "tendy" | "archive" | "canvas" | "canvas-whole" | "checks-off"
 
 export const SCREENS: Readonly<Record<GardenScreen, { readonly opening: Opening; readonly snapshot: TendBoardSnapshot }>> = {
   home: { opening: { tabs: [], active: { kind: "home" } }, snapshot: snapshotOf(STARTER_BOARDS.home, {}) },
@@ -269,6 +274,7 @@ export const SCREENS: Readonly<Record<GardenScreen, { readonly opening: Opening;
   tendy: { opening: { tabs: [BILLING_TAB, TIDAL_WREN_TAB], active: TIDAL_WREN_TAB }, snapshot: snapshotOf(STARTER_BOARDS.home, {}) },
   canvas: { opening: { tabs: [BILLING_TAB, CALM_MOTH_TAB], active: CALM_MOTH_TAB }, snapshot: snapshotOf(STARTER_BOARDS.home, { "calm-moth": locked(CANVAS_BESIDE) }) },
   "canvas-whole": { opening: { tabs: [BILLING_TAB, CALM_MOTH_TAB], active: CALM_MOTH_TAB }, snapshot: snapshotOf(STARTER_BOARDS.home, { "calm-moth": locked(CANVAS_WHOLE) }) },
+  "checks-off": { opening: { tabs: [], active: { kind: "home" } }, snapshot: checksOff(snapshotOf(STARTER_BOARDS.home, {})) },
   archive: { opening: { tabs: [BILLING_TAB, { kind: "archive" }], active: { kind: "archive" } }, snapshot: snapshotOf(STARTER_BOARDS.home, {}) },
 }
 

@@ -239,6 +239,10 @@ Left open by the daemon work, for Brian:
   region. Zoom and pan stay inside it; the header and the rest of the board
   do not move. No starter board has it yet: a role adds it to its own.
 
+- A machine whose checks are off says so in main's own strip above the tabs,
+  with its press to turn them back on, as every other surface does since
+  2026-11-11. It sits outside the board, like the refusal strip.
+
 Left open by the shell, for Brian:
 
 - The floating Tendy sits in a strip under the board, so a canvas given the

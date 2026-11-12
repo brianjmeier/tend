@@ -74,7 +74,7 @@ export function GardenShell({
     if (keyOf(tab) === current) setCurrent(keyOf(HOME))
   }
   return (
-    <div className="flex h-full min-h-0 flex-col bg-paper text-ink" data-garden-shell="">
+    <div className="flex h-full min-h-0 flex-1 flex-col bg-paper text-ink" data-garden-shell="">
       <div className="flex h-10 flex-none items-end gap-2 border-b border-line bg-paper px-[14px]">
         <div role="tablist" aria-label="Gardens and Tendies" className="-mb-px flex min-w-0 flex-1 items-end gap-[2px] overflow-x-auto [scrollbar-width:none]">
           {all.map((tab) => (

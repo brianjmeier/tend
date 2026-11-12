@@ -370,6 +370,32 @@ describe("the garden app on a live snapshot", () => {
     expect(document.querySelector('[role="tab"][aria-selected="true"]')!.textContent).toBe("Retired idea")
   })
 
+  test("a machine whose checks are off says so above the board, and its press turns them back on", async () => {
+    const calls: (readonly [string, string])[] = []
+    const safe = snapshotWith(LOCKED, 1)
+    const client = createFakeTendClient(
+      ready({ ...safe, stations: safe.stations.map((station) => (station.id === "workers" ? { ...station, checker: { offSince: "2026-11-11T09:10:00.000Z" } } : station)) }),
+      {
+        switchChecks: async (stationId, checks) => {
+          calls.push([stationId, checks])
+        },
+      },
+    )
+    const view = render(<GardenApp client={client} opening={HOME_OPENING} />)
+
+    expect(document.querySelector('[data-checks-off="workers"]')!.textContent).toContain("Workers is off")
+    await act(async () => {
+      fireEvent.click(view.getByRole("button", { name: "Turn Workers back on" }))
+    })
+    expect(calls).toEqual([["workers", "on"]])
+
+    await act(async () => {
+      client.publish(ready(safe))
+    })
+    expect(document.querySelector("[data-checks-off]")).toBeNull()
+    view.unmount()
+  })
+
   test("a canvas region on a Tendy's board draws that Tendy's canvas with what is on it", async () => {
     await preloadBoardCanvas()
     const drawn = snapshotWith(WITH_CANVAS, 1)
