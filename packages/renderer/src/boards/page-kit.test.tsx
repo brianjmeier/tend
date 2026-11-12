@@ -123,14 +123,17 @@ describe("the page stylesheet", () => {
     expect(PAGE_KIT_STYLE).toContain("white-space:pre-wrap")
     expect(PAGE_KIT_STYLE).toContain(":where(body *){max-width:100%;min-width:0}")
     expect(PAGE_KIT_STYLE).toContain(":where(table){display:block;overflow-x:auto}")
-    expect(PAGE_KIT_STYLE).toMatch(/:where\(th,td\)\{[^}]*overflow-wrap:anywhere/)
+    expect(PAGE_KIT_STYLE).toMatch(/:where\(th,td\)\{[^}]*overflow-wrap:break-word/)
   })
 
   const rule = (selector: string, pseudo = "") => PAGE_KIT_STYLE.split("}").find((one) => one.startsWith(`:where(${selector})${pseudo}{`)) ?? ""
 
-  test("keeps a plain tend-table as before: automatic layout, wrapping cells, sideways scroll", () => {
+  test("keeps a plain tend-table's columns no narrower than their longest word, headers on one line, scrolling sideways when too wide", () => {
     expect(PAGE_KIT_STYLE).toContain(":where(table){display:block;overflow-x:auto}")
-    expect(rule("th,td")).toContain("overflow-wrap:anywhere")
+    expect(rule("th,td")).toContain("overflow-wrap:break-word")
+    expect(rule("th,td")).not.toContain("anywhere")
+    expect(rule("th")).toContain("white-space:nowrap")
+    expect(rule("td")).toBe("")
     expect(PAGE_KIT_STYLE).not.toMatch(/:where\((table)?\.tend-table\)\{[^}]*table-layout/)
   })
 
@@ -140,7 +143,8 @@ describe("the page stylesheet", () => {
     expect(table).toContain("table-layout:fixed")
     expect(PAGE_KIT_STYLE.indexOf(":where(table.tend-table.is-fixed)")).toBeGreaterThan(PAGE_KIT_STYLE.indexOf(":where(table){display:block"))
     const cells = rule(".tend-table.is-fixed :is(th,td)")
-    for (const part of ["white-space:nowrap", "overflow:hidden", "text-overflow:ellipsis"]) expect(cells).toContain(part)
+    expect(cells).toBe(":where(.tend-table.is-fixed :is(th,td)){white-space:nowrap;overflow:hidden;text-overflow:ellipsis;overflow-wrap:normal")
+    expect(table).toBe(":where(table.tend-table.is-fixed){display:table;table-layout:fixed")
     expect(PAGE_KIT_STYLE.indexOf(":where(.tend-table.is-fixed :is(th,td))")).toBeGreaterThan(PAGE_KIT_STYLE.indexOf(":where(th,td)"))
   })
 
