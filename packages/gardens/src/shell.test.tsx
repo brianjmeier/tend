@@ -1,11 +1,12 @@
 import "../../renderer/test-support/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
+import { useMemo, type ReactNode } from "react"
 import { cleanup, fireEvent, render, within } from "../../renderer/test-support/render"
 
 import { BILLING_SOURCES, BILLING_TEMPLATE, boardOf, HOME_BOARD } from "../test-support/boards"
 import { sourcesOf } from "../test-support/sources"
-import { GardenShell, type Act, type Board, type OpenTab, type Tab } from "./index"
+import { GardenShell, useTabs, type Act, type Board, type OpenTab, type Opening, type Tab } from "./index"
 
 afterEach(cleanup)
 
@@ -40,9 +41,22 @@ const boards = (tab: Tab): Board | null => {
   return null
 }
 
-const shell = (opening: readonly OpenTab[], active: Tab) => {
+const nameIn = (boardOf: (tab: Tab) => Board | null) => (garden: string): string | undefined => boardOf({ kind: "tendy", id: garden, name: garden })?.name
+
+function Shell({ opening, boardOf, acts, archive }: { readonly opening: Opening; readonly boardOf: (tab: Tab) => Board | null; readonly acts: Act[]; readonly archive: ReactNode }) {
+  const nameOf = useMemo(() => nameIn(boardOf), [boardOf])
+  const held = useTabs(opening, nameOf)
+  const onAct = (act: Act) => {
+    if (act.kind === "open") held.open(act.tab)
+    else if (act.kind === "close") held.close(act.tab)
+    else acts.push(act)
+  }
+  return <GardenShell tabs={held.tabs} nameOf={nameOf} boardOf={boardOf} onAct={onAct} conversation={(tendy) => <p>Talking with {tendy}</p>} canvas={(tendy) => <p>Canvas of {tendy}</p>} archive={archive} />
+}
+
+const shell = (tabs: readonly OpenTab[], active: Tab) => {
   const acts: Act[] = []
-  const view = render(<GardenShell initialTabs={opening} initialActive={active} boardOf={boards} onAct={(act) => { acts.push(act) }}conversation={(tendy) => <p>Talking with {tendy}</p>} canvas={(tendy) => <p>Canvas of {tendy}</p>} archive={<p>What was archived</p>} />)
+  const view = render(<Shell opening={{ tabs, active }} boardOf={boards} acts={acts} archive={<p>What was archived</p>} />)
   return { view, acts }
 }
 
@@ -145,9 +159,7 @@ describe("the garden shell", () => {
 
   test("a tab reads its Tendy's name as the board has it now, not the name it was opened with", () => {
     const opening: OpenTab = { kind: "tendy", id: "billing", name: "Billing rewrite" }
-    const drawn = (boardOf: (tab: Tab) => Board | null) => (
-      <GardenShell initialTabs={[opening]} initialActive={opening} boardOf={boardOf} onAct={() => {}} conversation={() => null} canvas={() => null} archive={null} />
-    )
+    const drawn = (boardOf: (tab: Tab) => Board | null) => <Shell opening={{ tabs: [opening], active: opening }} boardOf={boardOf} acts={[]} archive={null} />
     const view = render(drawn(boards))
     view.rerender(drawn((tab) => (tab.kind === "tendy" && tab.id === "billing" ? { ...BILLING_BOARD, name: "Billing, take two" } : boards(tab))))
 
@@ -158,9 +170,7 @@ describe("the garden shell", () => {
   test("a tab whose Tendy has left says so in plain words and opens the Archive; New Tendy and ⌘K from it act on Home", () => {
     const opening: OpenTab = { kind: "tendy", id: "billing", name: "Billing rewrite" }
     const acts: Act[] = []
-    const drawn = (boardOf: (tab: Tab) => Board | null) => (
-      <GardenShell initialTabs={[opening]} initialActive={opening} boardOf={boardOf} onAct={(act) => { acts.push(act) }} conversation={() => null} canvas={() => null} archive={<p>What was archived</p>} />
-    )
+    const drawn = (boardOf: (tab: Tab) => Board | null) => <Shell opening={{ tabs: [opening], active: opening }} boardOf={boardOf} acts={acts} archive={<p>What was archived</p>} />
     const view = render(drawn(boards))
     view.rerender(drawn((tab) => (tab.kind === "tendy" && tab.id === "billing" ? null : boards(tab))))
     const panel = view.getByRole("tabpanel")

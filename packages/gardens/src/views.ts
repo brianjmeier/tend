@@ -119,8 +119,13 @@ export type Tab =
   | { readonly kind: "tendy"; readonly id: string; readonly name: string }
   | { readonly kind: "archive" }
 
+export type OpenTab = Exclude<Tab, { readonly kind: "home" }>
+
+export const tabKey = (tab: Tab): string => (tab.kind === "tendy" ? `tendy:${tab.id}` : tab.kind)
+
 export type Act =
   | { readonly kind: "open"; readonly tab: Tab }
+  | { readonly kind: "close"; readonly tab: OpenTab }
   | { readonly kind: "answer"; readonly ask: string; readonly option: string }
   | { readonly kind: "rename"; readonly tendy: string }
   | { readonly kind: "move"; readonly tendy: string; readonly role: string }

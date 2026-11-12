@@ -7,7 +7,9 @@ import type { OpenTab } from "../../../gardens/src/index"
 import { STARTER_BOARDS } from "../../../protocol/src/garden-starter-boards"
 import type { Region } from "../../../protocol/src/garden-template"
 import { createFakeTendClient, type FakeTendClient, type TendBoardSnapshot, type TendClientState, type TendGardensPort } from "../../../protocol/src/client"
-import type { GardenBoard, Proposal } from "../../../protocol/src/garden-board"
+import { lockedBoard, type GardenBoard, type Proposal } from "../../../protocol/src/garden-board"
+import type { HomeTendy } from "../../../protocol/src/garden-tree"
+import { asking, role, snapshotOf, tendy, working, type Conversation, type Planted } from "../../../gardens/test-support/world"
 import { preloadBoardCanvas } from "../boards/LazyBoardCanvas"
 import { GardenApp, HOME_OPENING } from "./GardenApp"
 import { NewTendyDialog } from "./NewTendyDialog"
@@ -25,87 +27,35 @@ const NOTE: Proposal = {
   at: "2026-11-11T10:00:00.000Z",
 }
 
-const LOCKED: GardenBoard = { template: STARTER_BOARDS.garden, proposals: [] }
+const LOCKED: GardenBoard = lockedBoard(STARTER_BOARDS.garden)
 const PROPOSED: GardenBoard = { ...LOCKED, proposals: [NOTE] }
-const WITH_NOTE: GardenBoard = { template: { ...STARTER_BOARDS.garden, regions: [...STARTER_BOARDS.garden.regions, NOTE_REGION] }, proposals: [] }
+const WITH_NOTE: GardenBoard = lockedBoard({ ...STARTER_BOARDS.garden, regions: [...STARTER_BOARDS.garden.regions, NOTE_REGION] })
 
 const CANVAS_REGION: Region = { id: "canvas", title: null, area: { column: 1, row: 4, columns: 12, rows: 1 }, component: "canvas", source: { name: "garden.canvas", params: {} } }
-const WITH_CANVAS: GardenBoard = { template: { ...STARTER_BOARDS.garden, regions: [...STARTER_BOARDS.garden.regions, CANVAS_REGION] }, proposals: [] }
+const WITH_CANVAS: GardenBoard = lockedBoard({ ...STARTER_BOARDS.garden, regions: [...STARTER_BOARDS.garden.regions, CANVAS_REGION] })
 
-const snapshotWith = (board: GardenBoard, revision: number): TendBoardSnapshot => ({
-  revision,
-  homeGarden: { board: { template: STARTER_BOARDS.home, proposals: [] }, tendy: { kind: "tendy", id: "billing" } },
-  stations: [
-    {
-      id: "leads",
-      title: "Leads",
-      updatedRevision: 0,
-      draw: null,
-      view: null,
-      frame: null,
-      childRoles: ["workers"],
-      sessions: [
-        {
-          id: "billing",
-          callsign: "called-billing",
-          identityRevision: 0,
-          displayName: "Billing rewrite",
-          alive: true,
-          machine: "local",
-          terminal: "fake",
-          mail: { revision: 0, count: 0 },
-          card: { station: null, agent: null },
-          board,
-          conversation: {
-            program: "pi",
-            status: "waiting",
-            revision: 1,
-            epoch: 1,
-            pendingRequests: 1,
-            asks: { waiting: 1, open: 1 },
-            question: "Ship it on Friday?",
-            ask: { requestId: "request-3", kind: "select", options: [{ value: "yes", label: "Yes" }, { value: "monday", label: "Wait for Monday" }] },
-          },
-        },
-      ],
-    },
-    { id: "workers", title: "Workers", agent: "pi", updatedRevision: 0, draw: null, view: null, frame: null, childRoles: ["workers"], sessions: [] },
-  ],
-})
+const SHIP_IT = asking("Ship it on Friday?", [["yes", "Yes"], ["monday", "Wait for Monday"]], "request-3")
 
-const withSprout = (snapshot: TendBoardSnapshot): TendBoardSnapshot => {
-  const { conversation: _asking, ...lead } = snapshot.stations[0]!.sessions[0]!
-  return {
-  ...snapshot,
-  stations: snapshot.stations.map((station) =>
-    station.id === "workers"
-      ? { ...station, sessions: [{ ...lead, id: "sprout", callsign: "called-sprout", displayName: "Add the products test", parentId: "billing", board: LOCKED }] }
-      : station,
-  ),
-  }
-}
+const ROLES = [role("leads", "Leads", { childRoles: ["workers"], agent: null, frame: null }), role("workers", "Workers", { childRoles: ["workers"], agent: "pi", frame: null })]
 
-const answered = (snapshot: TendBoardSnapshot): TendBoardSnapshot => ({
-  ...snapshot,
-  stations: snapshot.stations.map((station) => ({
-    ...station,
-    sessions: station.sessions.map(({ conversation, ...session }) => ({
-      ...session,
-      conversation: { program: conversation!.program, status: "running" as const, revision: 2, epoch: 1, pendingRequests: 0, asks: { waiting: 0, open: 0 } },
-    })),
-  })),
-})
+const billing = (board: GardenBoard, conversation: Conversation | null): Planted =>
+  tendy("billing", { name: "Billing rewrite", role: "leads", parent: null, conversation, board, machine: "local", minutes: 5 })
 
-const withCanvasDrawn = (): TendBoardSnapshot => {
-  const drawn = snapshotWith(WITH_CANVAS, 1)
-  return {
-    ...drawn,
-    stations: drawn.stations.map((station) => ({
-      ...station,
-      sessions: station.sessions.map((session) => ({ ...session, conversation: { ...session.conversation!, boards: { plan: { name: "Plan", revision: 1, shapes: [{ id: "intake", kind: "rect" as const, x: 0, y: 0, w: 200, h: 60, text: "Intake" }] } } } })),
-    })),
-  }
-}
+const SPROUT = tendy("sprout", { name: "Add the products test", role: "workers", parent: "billing", conversation: null, board: LOCKED, machine: "local", minutes: 5 })
+
+const gardenOf = (revision: number, tendies: readonly Planted[], homeTendy: HomeTendy): TendBoardSnapshot =>
+  snapshotOf({ revision, roles: ROLES, tendies, home: lockedBoard(STARTER_BOARDS.home), homeTendy, pins: [] })
+
+const BILLING_IS_HOME: HomeTendy = { kind: "tendy", id: "billing" }
+
+const snapshotWith = (board: GardenBoard, revision: number): TendBoardSnapshot => gardenOf(revision, [billing(board, SHIP_IT)], BILLING_IS_HOME)
+
+const withSprout = (revision: number, homeTendy: HomeTendy): TendBoardSnapshot => gardenOf(revision, [billing(LOCKED, SHIP_IT), SPROUT], homeTendy)
+
+const answered = (revision: number): TendBoardSnapshot => gardenOf(revision, [billing(LOCKED, working(""))], BILLING_IS_HOME)
+
+const withCanvasDrawn = (): TendBoardSnapshot =>
+  gardenOf(1, [billing(WITH_CANVAS, { ...SHIP_IT, boards: { plan: { name: "Plan", revision: 1, shapes: [{ id: "intake", kind: "rect", x: 0, y: 0, w: 200, h: 60, text: "Intake" }] } } })], BILLING_IS_HOME)
 
 const ready = (snapshot: TendBoardSnapshot): TendClientState => ({ status: "ready", settings: { appearance: "light", stationsDirectory: "/tmp" }, snapshot })
 
@@ -234,7 +184,7 @@ describe("the garden app on a live snapshot", () => {
 
   test("New Tendy in a Tendy's garden offers the roles it offers, starts the Tendy under it for what it is for, and opens the new Tendy's tab", async () => {
     const { view, calls } = opened(LOCKED, (client, call) => {
-      if (call[0] === "start") client.publish(ready(withSprout(snapshotWith(LOCKED, 2))))
+      if (call[0] === "start") client.publish(ready(withSprout(2, BILLING_IS_HOME)))
     })
 
     fireEvent.click(within(header()).getByRole("button", { name: "New Tendy" }))
@@ -431,7 +381,7 @@ describe("the garden app on a live snapshot", () => {
     expect(region("asks")!.textContent).toContain("Ship it on Friday?")
 
     await act(async () => {
-      client.publish(ready(answered(snapshotWith(LOCKED, 2))))
+      client.publish(ready(answered(2)))
     })
     expect(region("asks")!.textContent).not.toContain("Ship it on Friday?")
     expect(within(region("tendies")!).queryByRole("button", { name: /^Needs you/ })).toBeNull()
@@ -490,6 +440,39 @@ describe("the garden app on a live snapshot", () => {
     view.unmount()
   })
 
+  test("the New Tendy dialog closes when the garden it was opened for leaves, and stays closed when it comes back", async () => {
+    const { view, client, calls } = opened(LOCKED, () => {})
+
+    fireEvent.click(within(header()).getByRole("button", { name: "New Tendy" }))
+    expect(view.getByRole("dialog", { name: "New Tendy in Billing rewrite" })).toBeDefined()
+    await act(async () => {
+      client.publish(ready(gardenOf(2, [], BILLING_IS_HOME)))
+    })
+    expect(view.queryByRole("dialog")).toBeNull()
+    await act(async () => {
+      client.publish(ready(snapshotWith(LOCKED, 3)))
+    })
+    expect(view.queryByRole("dialog")).toBeNull()
+    expect(calls).toEqual([])
+  })
+
+  test("⌘K's New Tendy clears the refusal strip, as the header's New Tendy does", async () => {
+    const state = ready(snapshotWith(LOCKED, 1))
+    const client = createFakeTendClient(state, { sessions: { ...createFakeTendClient(state).sessions, archived: () => Promise.reject(new Error("The archive could not be read.")) } })
+    const view = render(<GardenApp client={client} opening={{ tabs: [BILLING_TAB], active: BILLING_TAB }} />)
+
+    fireEvent.keyDown(document.body, { key: "k", metaKey: true })
+    await act(frame)
+    expect(document.querySelector("[data-board-refusal]")!.textContent).toContain("The archive could not be read.")
+    fireEvent.input(view.getByRole("combobox"), { target: { value: "> new" } })
+    fireEvent.keyDown(view.getByRole("combobox"), { key: "Enter" })
+    await act(frame)
+
+    expect(view.getByRole("dialog", { name: "New Tendy in Billing rewrite" })).toBeDefined()
+    expect(document.querySelector("[data-board-refusal]")).toBeNull()
+    view.unmount()
+  })
+
   test("⌘K holds still while the New Tendy dialog is open", () => {
     const { view } = opened(LOCKED, () => {})
 
@@ -507,9 +490,8 @@ describe("the garden app on a live snapshot", () => {
     const before = document.querySelector("[data-chat-tray] [data-session-surface]")
     expect(before?.getAttribute("data-session-surface")).toBe("billing")
 
-    const sprouted = withSprout(snapshotWith(LOCKED, 2))
     await act(async () => {
-      client.publish(ready({ ...sprouted, homeGarden: { ...sprouted.homeGarden!, tendy: { kind: "tendy", id: "sprout" } } }))
+      client.publish(ready(withSprout(2, { kind: "tendy", id: "sprout" })))
     })
     const after = document.querySelector("[data-chat-tray] [data-session-surface]")
 
@@ -547,9 +529,8 @@ describe("the garden app on a live snapshot", () => {
     expect(calls).toEqual([["rename", "billing", "Billing, take two", "0"]])
 
     await rename()
-    const gone = snapshotWith(LOCKED, 3)
     await act(async () => {
-      client.publish(ready({ ...gone, stations: gone.stations.map((station) => ({ ...station, sessions: [] })) }))
+      client.publish(ready(gardenOf(3, [], BILLING_IS_HOME)))
     })
     expect(view.queryByRole("dialog", { name: "Rename session" })).toBeNull()
     await act(async () => {
@@ -585,9 +566,8 @@ describe("the garden app on a live snapshot", () => {
 
   test("with no Tendy set for Home, Home's floating Tendy offers the Tendies on the board, and the one pressed becomes Home's Tendy", async () => {
     const { client, calls } = opened(LOCKED, () => {})
-    const unset = snapshotWith(LOCKED, 2)
     await act(async () => {
-      client.publish(ready({ ...unset, homeGarden: { ...unset.homeGarden!, tendy: { kind: "none" } } }))
+      client.publish(ready(gardenOf(2, [billing(LOCKED, SHIP_IT)], { kind: "none" })))
     })
     fireEvent.click(document.querySelector('[role="tab"]')!)
 

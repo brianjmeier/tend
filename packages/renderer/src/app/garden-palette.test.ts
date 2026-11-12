@@ -1,49 +1,33 @@
 import { describe, expect, test } from "bun:test"
 
-import { tendiesOf, type GardenSession, type GardenSnapshot, type GardenStation } from "../../../gardens/src/index"
+import { gardenOf, gardenSnapshotOf, type GardenSnapshot } from "../../../gardens/src/index"
+import { role, snapshotOf, tendy, WORLD_NOW } from "../../../gardens/test-support/world"
+import { lockedBoard } from "../../../protocol/src/garden-board"
 import { STARTER_BOARDS } from "../../../protocol/src/garden-starter-boards"
-import type { GardenBoard } from "../../../protocol/src/garden-board"
 import { NO_PALETTE_HISTORY, paletteHistoryOf, type PaletteHistory } from "../../../protocol/src/palette-history"
 import { gardenPaletteSections, type GardenPaletteWorld } from "./garden-palette"
 
-const NOW = Date.UTC(2026, 10, 11, 12)
+const NOW = WORLD_NOW
 const MINUTE = 60_000
-const BOARD: GardenBoard = { template: STARTER_BOARDS.garden, proposals: [] }
 
-const tendy = (id: string, displayName: string): GardenSession => ({
-  id,
-  callsign: `called-${id}`,
-  identityRevision: 0,
-  displayName,
-  alive: true,
-  machine: "local",
-  terminal: "fake",
-  mail: { revision: 0, count: 0 },
-  card: { station: null, agent: null },
-  board: BOARD,
-})
+const worker = (id: string, name: string) => tendy(id, { name, role: "workers", parent: null, conversation: null, board: lockedBoard(STARTER_BOARDS.garden), machine: "local", minutes: 5 })
 
-const WORKERS: GardenStation = {
-  id: "workers",
-  title: "Workers",
-  agent: "pi",
-  updatedRevision: 0,
-  draw: null,
-  view: null,
-  childRoles: ["workers"],
-  frame: null,
-  sessions: [tendy("rewrite", "Billing rewrite"), tendy("retries", "Billing retries"), tendy("pairing", "Phone pairing")],
-}
-
-const SNAPSHOT: GardenSnapshot = {
-  homeGarden: { board: { template: STARTER_BOARDS.home, proposals: [] }, tendy: { kind: "none" } },
-  stations: [WORKERS],
-  machinePins: [],
-}
+const grown = gardenSnapshotOf(
+  snapshotOf({
+    revision: 1,
+    roles: [role("workers", "Workers", { childRoles: ["workers"], agent: "pi", frame: null })],
+    tendies: [worker("rewrite", "Billing rewrite"), worker("retries", "Billing retries"), worker("pairing", "Phone pairing")],
+    home: lockedBoard(STARTER_BOARDS.home),
+    homeTendy: { kind: "none" },
+    pins: [],
+  }),
+)
+if (grown === null) throw new Error("The snapshot carries no gardens.")
+const SNAPSHOT: GardenSnapshot = grown
 
 const world = (history: PaletteHistory = NO_PALETTE_HISTORY): GardenPaletteWorld => ({
-  tendies: tendiesOf(SNAPSHOT),
-  garden: "home",
+  garden: gardenOf(SNAPSHOT),
+  at: "home",
   history,
   archived: [{ id: "old", callsign: "called-old", displayName: "Old migration", subtitle: "the 2025 schema move" }],
   now: NOW,
@@ -75,7 +59,7 @@ describe("the garden shell's command menu", () => {
   })
 
   test("the section with the closest match leads: a Tendy named by what was typed comes before an action that only mentions it", () => {
-    expect(drawn("retries", { ...world(), garden: "retries" })).toEqual([
+    expect(drawn("retries", { ...world(), at: "retries" })).toEqual([
       ["Tendies", ["Billing retries"]],
       ["Actions", ["New Tendy"]],
     ])
@@ -84,6 +68,12 @@ describe("the garden shell's command menu", () => {
   test("a Tendy's exact name lists only that Tendy", () => {
     expect(drawn("billing rewrite")).toEqual([["Tendies", ["Billing rewrite"]]])
     expect(drawn("called-pairing")).toEqual([["Tendies", ["Phone pairing"]]])
+  })
+
+  test("New Tendy from a garden the snapshot no longer shows reads as in Home, and starts the Tendy there", () => {
+    const [actions] = gardenPaletteSections("> new", { ...world(), at: "long-gone" })
+
+    expect(actions!.rows.map((row) => [row.label, row.sub, row.run])).toEqual([["New Tendy", "in Home", { kind: "new-tendy", garden: "home" }]])
   })
 
   test("'>' lists actions only", () => {

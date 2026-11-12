@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalS
 import "../../../kit/src/design-system.css"
 import { TendViewProvider } from "../../../kit/src/index"
 import { EmptyState } from "../../../kit/src/rows"
-import { answerOf, boardsOf, GardenShell, gardenSnapshotOf, rolesOffered, tendiesOf, type Act, type GardenShellHandle, type GardenSnapshot, type OpenTab, type Tab } from "../../../gardens/src/index"
+import { answerOf, boardsOf, gardenOf, GardenShell, gardenSnapshotOf, useTabs, type Act, type Acts, type Opening, type Tab } from "../../../gardens/src/index"
 import { reducedMotionIsRequested } from "../../../kit/src/screen"
 import type { TendBoardSession, TendBoardSnapshot, TendBoardStation, TendClientPort } from "../../../protocol/src/client"
 import { NO_PALETTE_HISTORY, type PaletteHistory } from "../../../protocol/src/palette-history"
@@ -21,32 +21,19 @@ import { CommandPalette } from "../shell/CommandPalette"
 import { useArchive, type ArchiveRow } from "../shell/use-archive"
 import type { PaletteArchivedSession } from "../shell/palette-index"
 import { restoreAndOpen } from "../shell/restore-session"
-import { gardenName, gardenPaletteSections, type GardenPaletteEntry } from "./garden-palette"
+import { gardenPaletteSections, type GardenPaletteEntry } from "./garden-palette"
 import { NewTendyDialog } from "./NewTendyDialog"
 import { useNow } from "../shell/clock"
-
-export type Opening = { readonly tabs: readonly OpenTab[]; readonly active: Tab }
 
 export const HOME_OPENING: Opening = { tabs: [], active: { kind: "home" } }
 
 const refused = (words: string): Promise<void> => Promise.reject(new Error(words))
 
-const pressed = (client: TendClientPort, snapshot: GardenSnapshot, act: Act): Promise<void> | null => {
-  if (act.kind === "drop") return client.gardens.board.drop(act.garden, act.proposal)
-  if (act.kind === "discard") return client.gardens.board.discard(act.garden)
-  if (act.kind === "lock") return client.gardens.board.lock(act.garden)
-  if (act.kind === "answer") {
-    const answer = answerOf(snapshot, act.ask, act.option)
-    if (answer === null) return refused("That ask was answered or withdrawn.")
-    return client.chat.respond(answer.session, answer.request, { kind: "choice", value: answer.value })
-  }
-  if (act.kind === "move") return client.sessions.move(act.tendy, act.role)
-  if (act.kind === "adopt") return client.gardens.adopt(act.tendy, act.parent)
-  if (act.kind === "restart") return client.sessions.restart(act.tendy)
-  if (act.kind === "archive") return client.sessions.archive(act.tendy)
-  if (act.kind === "home-tendy") return client.gardens.setHomeTendy({ kind: "tendy", id: act.tendy })
-  return null
-}
+type Handlers = { readonly [K in Act["kind"]]: (act: Extract<Act, { readonly kind: K }>) => Promise<void> | void }
+
+const movesTabs = (act: Act): boolean => act.kind === "open" || act.kind === "close"
+
+const NO_NAMES = (): string | undefined => undefined
 
 const useFocusWithin = (pane: RefObject<HTMLElement | null>): boolean => {
   const [within, setWithin] = useState(true)
@@ -108,7 +95,6 @@ export function GardenApp({ client, opening }: { readonly client: TendClientPort
   const [palette, setPalette] = useState<{ readonly query: string; readonly garden: string } | null>(null)
   const [history, setHistory] = useState<PaletteHistory>(NO_PALETTE_HISTORY)
   const [archived, setArchived] = useState<readonly PaletteArchivedSession[]>([])
-  const shell = useRef<GardenShellHandle | null>(null)
   useEffect(() => {
     void client.start()
   }, [client])
@@ -124,59 +110,69 @@ export function GardenApp({ client, opening }: { readonly client: TendClientPort
     client.sessions.archived().then(setArchived, refuse)
   }
   const snapshot = useMemo(() => (state.snapshot === undefined ? null : gardenSnapshotOf(state.snapshot)), [state.snapshot])
-  const tendies = useMemo(() => (snapshot === null ? [] : tendiesOf(snapshot)), [snapshot])
-  const boardOf = useMemo(() => (snapshot === null ? null : boardsOf(snapshot, now)), [snapshot, now])
-  const held = useMemo(
-    () => new Map((snapshot?.stations ?? []).flatMap((station) => station.sessions.map((session) => [session.id, { session, station }] as const))),
-    [snapshot],
-  )
-  const sessions = useMemo(() => new Map([...held].map(([id, { session }]) => [id, session] as const)), [held])
+  const garden = useMemo(() => (snapshot === null ? null : gardenOf(snapshot)), [snapshot])
+  const boardOf = useMemo(() => (snapshot === null || garden === null ? null : boardsOf(garden, snapshot, now)), [garden, snapshot, now])
+  const sessions = useMemo(() => new Map((snapshot?.stations ?? []).flatMap((station) => station.sessions.map((session) => [session.id, session] as const))), [snapshot])
   const renamedGone = renaming !== null && snapshot !== null && !sessions.has(renaming.id)
+  const startingName = starting === null ? undefined : garden?.nameOf(starting)
+  const startingGone = starting !== null && garden !== null && startingName === undefined
   useEffect(() => {
     if (renamedGone) setRenaming(null)
   }, [renamedGone])
-  if (state.snapshot === undefined || snapshot === null || boardOf === null) {
+  useEffect(() => {
+    if (startingGone) setStarting(null)
+  }, [startingGone])
+  const tabs = useTabs(opening, garden === null ? NO_NAMES : garden.nameOf)
+  if (state.snapshot === undefined || snapshot === null || garden === null || boardOf === null) {
     return (
       <div className="flex h-dvh items-center justify-center bg-paper text-ink" data-app="">
         <EmptyState icon="leaf">Connecting to Tend.</EmptyState>
       </div>
     )
   }
-  const act = (next: Act): Promise<void> | undefined => {
-    setRefusal(null)
-    if (next.kind === "new-tendy") {
-      setStarting(next.garden)
-      return undefined
-    }
-    if (next.kind === "jump") {
-      if (starting === null) togglePalette(next.garden)
-      return undefined
-    }
-    if (next.kind === "rename") {
-      setRenaming(sessions.get(next.tendy) ?? null)
-      return undefined
-    }
-    const sent = pressed(client, snapshot, next)
-    if (sent === null) return undefined
+  const send = (sent: Promise<void>): Promise<void> => {
     sent.catch(refuse)
     return sent
   }
+  const handlers: Handlers = {
+    open: ({ tab }) => tabs.open(tab),
+    close: ({ tab }) => tabs.close(tab),
+    "new-tendy": ({ garden: at }) => setStarting(at),
+    jump: ({ garden: at }) => {
+      if (starting === null) togglePalette(at)
+    },
+    rename: ({ tendy }) => setRenaming(garden.tendy(tendy)?.session ?? null),
+    answer: ({ ask, option }) => {
+      const answer = answerOf(garden, ask, option)
+      if (answer === null) return send(refused("That ask was answered or withdrawn."))
+      return send(client.chat.respond(answer.session, answer.request, { kind: "choice", value: answer.value }))
+    },
+    move: ({ tendy, role }) => send(client.sessions.move(tendy, role)),
+    adopt: ({ tendy, parent }) => send(client.gardens.adopt(tendy, parent)),
+    restart: ({ tendy }) => send(client.sessions.restart(tendy)),
+    archive: ({ tendy }) => send(client.sessions.archive(tendy)),
+    "home-tendy": ({ tendy }) => send(client.gardens.setHomeTendy({ kind: "tendy", id: tendy })),
+    drop: ({ garden: at, proposal }) => send(client.gardens.board.drop(at, proposal)),
+    discard: ({ garden: at }) => send(client.gardens.board.discard(at)),
+    lock: ({ garden: at }) => send(client.gardens.board.lock(at)),
+  }
+  const dispatch: Acts = (next) => {
+    if (!movesTabs(next)) setRefusal(null)
+    return (handlers[next.kind] as (act: Act) => Promise<void> | void)(next)
+  }
+  const openTendy = (id: string, name: string) => dispatch({ kind: "open", tab: { kind: "tendy", id, name } })
   const runPalette = (entry: GardenPaletteEntry) => {
     const { run } = entry
     setPalette(null)
     client.paletteHistory.record(entry.id, palette?.query ?? "").then(readHistory, refuse)
-    if (run.kind === "new-tendy") {
-      setStarting(run.garden)
-      return
-    }
     if (run.kind === "restore") {
-      restoreAndOpen(client.sessions, run.tendy, (id) => shell.current?.open({ kind: "tendy", id, name: run.name })).catch(refuse)
+      restoreAndOpen(client.sessions, run.tendy, (id) => openTendy(id, run.name)).catch(refuse)
       return
     }
-    shell.current?.open(run.tab)
+    void dispatch(run)
   }
   const conversation = (tendy: string) => {
-    const found = held.get(tendy)
+    const found = garden.tendy(tendy)
     if (found === undefined) return null
     return (
       <TendViewProvider runtime={{ station: found.station, titleId: `conversation-${tendy}`, openExternal: openExternalHref, now }}>
@@ -185,35 +181,43 @@ export function GardenApp({ client, opening }: { readonly client: TendClientPort
     )
   }
   const canvas = (tendy: string) => {
-    const found = held.get(tendy)
+    const found = garden.tendy(tendy)
     if (found === undefined || found.session.conversation === undefined) return <EmptyState icon="shapes">This Tendy has no canvas.</EmptyState>
     return <Canvas client={client} session={found.session} stations={snapshot.stations} />
   }
   return (
     <div className="relative flex h-dvh flex-col" data-app="">
       <ChecksOffMarker stations={snapshot.stations} pins={snapshot.machinePins} client={client} onRefuse={refuse} />
-      <GardenShell ref={shell} initialTabs={opening.tabs} initialActive={opening.active} boardOf={boardOf} onAct={act} conversation={conversation} canvas={canvas} archive={<Archive client={client} snapshot={state.snapshot} onOpen={(tab) => shell.current?.open(tab)} />} />
+      <GardenShell
+        tabs={tabs.tabs}
+        nameOf={garden.nameOf}
+        boardOf={boardOf}
+        onAct={dispatch}
+        conversation={conversation}
+        canvas={canvas}
+        archive={<Archive client={client} snapshot={state.snapshot} onOpen={(tab) => void dispatch({ kind: "open", tab })} />}
+      />
       {palette === null ? null : (
         <CommandPalette
           title="Jump to a garden or a Tendy"
           placeholder="A Tendy's name, or New Tendy"
           query={palette.query}
-          sections={gardenPaletteSections(palette.query, { tendies, garden: palette.garden, history, archived, now })}
+          sections={gardenPaletteSections(palette.query, { garden, at: palette.garden, history, archived, now })}
           onQuery={(query) => setPalette({ ...palette, query })}
           onRun={runPalette}
           onClose={() => setPalette(null)}
           onBack={null}
         />
       )}
-      {starting === null ? null : (
+      {starting === null || startingName === undefined ? null : (
         <NewTendyDialog
           key={starting}
-          garden={gardenName(tendies, starting)}
-          roles={rolesOffered(snapshot, tendies, starting)}
+          garden={startingName}
+          roles={garden.rolesOffered(starting)}
           onStart={async (role, name) => {
             const { id } = await client.gardens.start({ role, name, parent: starting })
             setStarting(null)
-            shell.current?.open({ kind: "tendy", id, name })
+            void openTendy(id, name)
           }}
           onCancel={() => setStarting(null)}
         />
