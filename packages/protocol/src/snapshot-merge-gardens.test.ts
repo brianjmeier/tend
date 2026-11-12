@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 
 import type { WireSession, WireSnapshot, WireStation } from "./board-snapshot"
 import type { GardenBoard } from "./garden-board"
-import type { WireHomeGarden } from "./garden-tree"
+import type { WireHomeGarden } from "./garden-home"
 import { createSnapshotMerger, type SnapshotSource } from "./snapshot-merge"
 
 const LOCKED: GardenBoard = { template: { id: "garden", regions: [] }, proposals: [] }

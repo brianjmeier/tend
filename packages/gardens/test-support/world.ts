@@ -1,6 +1,6 @@
 import type { FrameCondition, WireConversationSummary, WireMachinePin, WireSession, WireSnapshot, WireStation } from "../../protocol/src/board-snapshot"
 import type { GardenBoard } from "../../protocol/src/garden-board"
-import type { HomeTendy } from "../../protocol/src/garden-tree"
+import type { HomeTendy } from "../../protocol/src/garden-home"
 
 export const WORLD_NOW = Date.parse("2026-11-11T11:30:00.000Z")
 

@@ -1,4 +1,5 @@
-import { HOME_GARDEN_ID, placementRefusal, treeOf, type Placement, type Tree } from "../../../../packages/protocol/src/garden-tree"
+import { HOME_GARDEN_ID } from "../../../../packages/protocol/src/garden-home"
+import { placementRefusal, treeOf, type Placement, type Tree } from "../../../../packages/protocol/src/garden-tree"
 import { decodeReportListing } from "../../../../packages/protocol/src/reports-wire"
 import { decodeDeleteArchivedReceipt, unreachableReceipt, type DeleteArchivedReceipt } from "../../../../packages/protocol/src/archive-delete-wire"
 import { decodeLogGroupListing } from "../../../../packages/protocol/src/log-groups-wire"

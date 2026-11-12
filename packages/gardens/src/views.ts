@@ -4,7 +4,7 @@ import type { TendBoardSession, TendBoardStation } from "../../protocol/src/clie
 import type { GardenBoard, Proposal, Proposer } from "../../protocol/src/garden-board"
 import { own } from "../../protocol/src/garden-starter-boards"
 import { SHAPES, sourceKey, type BoardEdit, type Region, type Shape } from "../../protocol/src/garden-template"
-import { HOME_GARDEN_ID, HOME_MACHINE } from "../../protocol/src/garden-tree"
+import { HOME_GARDEN_ID, HOME_MACHINE } from "../../protocol/src/garden-home"
 import { isRecord } from "../../protocol/src/wire-vocabulary"
 import { HOME_NAME, LETTERS, paletteOf, tendiesWords, type Choice, type Garden, type Palette, type Tendy } from "./garden"
 

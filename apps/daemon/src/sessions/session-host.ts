@@ -30,7 +30,7 @@ import { createSessionMail, PreCommitSnapshotStaleError, STATION_CLOSURE, type S
 import { requireExpectedRevision, requireRevisionShape } from "./input-revision"
 import { IdentityRevisionMoved } from "../../../../packages/tend/src/identity-revision"
 import { createStationRequests, type StationRequests } from "../stations/station-requests"
-import { HOME_GARDEN_ID, HOME_MACHINE } from "../../../../packages/protocol/src/garden-tree"
+import { HOME_GARDEN_ID, HOME_MACHINE } from "../../../../packages/protocol/src/garden-home"
 import { createGardens, requirePlaced, starterBoardOf, type Gardens, type TendyParent } from "../gardens/gardens"
 import { CORE_SOURCES } from "../../../../packages/protocol/src/garden-starter-boards"
 import type { SourceCatalogue } from "../../../../packages/protocol/src/garden-template"

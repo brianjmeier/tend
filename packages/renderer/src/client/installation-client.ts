@@ -1,5 +1,5 @@
 import { lockedBoard } from "../../../protocol/src/garden-board"
-import { cloneHomeGarden, HOME_GARDEN_ID, sameHomeGarden } from "../../../protocol/src/garden-tree"
+import { cloneHomeGarden, HOME_GARDEN_ID, sameHomeGarden } from "../../../protocol/src/garden-home"
 import { decodeDeleteArchivedReceipt, unreachableReceipt } from "../../../protocol/src/archive-delete-wire"
 import { collectInstallationArchiveClaims, createInstallationArchiveCache, createInstallationView, INSTALLATION_READS_WHILE_UPDATING, installationProcedureTarget, installationSessionOwner, mergeInstallationHostListings, mergeInstallationDeleteArchivedAnswers, type InstallationArchiveOwner, type InstallationOwner, type InstallationProcedureTarget } from "../../../protocol/src/installation-view"
 import { isRecord } from "../../../protocol/src/wire-vocabulary"

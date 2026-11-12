@@ -3,7 +3,7 @@ import type { BoardOverlap } from "../../boards/src/board-overlaps"
 
 import type { AskAnswerSource, AskCounts, SessionAsk } from "../../protocol/src/session-ask"
 import type { GardenBoard } from "../../protocol/src/garden-board"
-import type { HomeTendy } from "../../protocol/src/garden-tree"
+import type { HomeTendy } from "../../protocol/src/garden-home"
 import type { Skills } from "./skills"
 import type { AgentModel } from "./agent-model"
 import type { AgentFallback } from "./handoff"

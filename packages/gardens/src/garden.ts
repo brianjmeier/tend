@@ -1,5 +1,6 @@
 import type { TendBoardMachinePin, TendBoardSession, TendBoardSnapshot, TendBoardStation } from "../../protocol/src/client"
-import { HOME_GARDEN_ID, HOME_MACHINE, nestTendies, type WireHomeGarden } from "../../protocol/src/garden-tree"
+import { HOME_GARDEN_ID, HOME_MACHINE, type WireHomeGarden } from "../../protocol/src/garden-home"
+import { nestTendies } from "../../protocol/src/garden-tree"
 import { listedSessions } from "../../protocol/src/listed-sessions"
 
 export type Choice = { readonly value: string; readonly label: string }

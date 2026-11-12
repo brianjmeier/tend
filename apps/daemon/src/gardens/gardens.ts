@@ -2,7 +2,8 @@ import { starterBoard, type StarterBoardName } from "../../../../packages/protoc
 import type { SourceCatalogue } from "../../../../packages/protocol/src/garden-template"
 import { speakably } from "../../../../packages/protocol/src/errors"
 import { cloneGardenBoard, discarded, locked, withoutProposal, withProposal, type Changed, type GardenBoard, type Proposer } from "../../../../packages/protocol/src/garden-board"
-import { decodeHomeTendy, growsFrom, HOME_GARDEN_ID, placementRefusal, treeOf, type HomeTendy, type Placement, type Placer, type Tree } from "../../../../packages/protocol/src/garden-tree"
+import { decodeHomeTendy, HOME_GARDEN_ID, type HomeTendy } from "../../../../packages/protocol/src/garden-home"
+import { growsFrom, placementRefusal, treeOf, type Placement, type Placer, type Tree } from "../../../../packages/protocol/src/garden-tree"
 import type {
   GardenBoardDropInput,
   GardenBoardInput,

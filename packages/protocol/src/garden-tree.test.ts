@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
-import { decodeHomeGarden, HOME_GARDEN_ID, placementRefusal, treeOf, type Tree } from "./garden-tree"
+import { decodeHomeGarden, HOME_GARDEN_ID } from "./garden-home"
+import { placementRefusal, treeOf, type Tree } from "./garden-tree"
 import { decodeGardenBoard } from "./garden-board"
 
 const refuse = (detail: string): never => {

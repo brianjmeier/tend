@@ -1,4 +1,5 @@
-import { decodeHomeGarden, decodeRoles } from "../../../../packages/protocol/src/garden-tree"
+import { decodeHomeGarden } from "../../../../packages/protocol/src/garden-home"
+import { decodeRoles } from "../../../../packages/protocol/src/garden-tree"
 import { decodeGardenBoard } from "../../../../packages/protocol/src/garden-board"
 import { decodeSessionRevealed } from "../../../../packages/protocol/src/session-reveal"
 import { MACHINE_SEAL_BINDING_PATH, MACHINE_SEAL_BINDING_MAX_BYTES, decodeMachineSealBinding, decodeMachineSealBindingRequest, type MachineSealBindingRequest, type MachineSealBinding } from "../machines/machine-endpoint"

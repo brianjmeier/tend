@@ -6,7 +6,7 @@ import { type AgentWait, type MemoryHold, type MovedFor, type TurnEnd, type Conv
 import type { ConnectionFailureReason } from "./connection-state"
 import type { AskCounts } from "./session-ask"
 import type { WireMachineOutOfReach } from "./machine-reach"
-import type { WireHomeGarden } from "./garden-tree"
+import type { WireHomeGarden } from "./garden-home"
 import type { GardenBoard } from "./garden-board"
 
 export type FrameCondition = { kind: FrameKind; detail: string; reason?: ConnectionFailureReason }

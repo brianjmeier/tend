@@ -1,5 +1,5 @@
 import { HOME_NAME, tendiesWords, type Act, type Garden } from "../../../gardens/src/index"
-import { HOME_GARDEN_ID } from "../../../protocol/src/garden-tree"
+import { HOME_GARDEN_ID } from "../../../protocol/src/garden-home"
 import type { PaletteHistory } from "../../../protocol/src/palette-history"
 import { archivedRow, rankedSections, type PaletteArchivedSession, type PaletteEntry } from "../shell/palette-index"
 import { exactIdentity } from "../shell/search-match"

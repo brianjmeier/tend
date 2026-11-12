@@ -13,7 +13,7 @@ import {
   cloneComposer,
 } from "./board-snapshot"
 import { sameComposer } from "./board-snapshot"
-import { cloneHomeGarden, sameHomeGarden } from "./garden-tree"
+import { cloneHomeGarden, sameHomeGarden } from "./garden-home"
 import { duplicateStationMessage } from "./board-snapshot"
 import { cloneGardenBoard } from "./garden-board"
 import { FRAME_KINDS } from "./wire-vocabulary"

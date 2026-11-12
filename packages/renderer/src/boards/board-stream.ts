@@ -21,7 +21,8 @@ import {
 } from "../../../protocol/src/wire-vocabulary"
 import { decodeAskCounts } from "../../../protocol/src/session-ask"
 import { decoderWith, decodeAgentModel, decodeAgentWait, decodeMemoryHold, decodeMovedFor, decodeTurnEnd, decodeDeclaredAgent, decodeLaunchPreview, decodeConversationAsk, decodeProgramFace, decodeRequestCounts, decodeChecker, decodeSessionRefs, expectTrue as expectTrueWith } from "../../../protocol/src/decode"
-import { decodeHomeGarden, decodeRoles } from "../../../protocol/src/garden-tree"
+import { decodeHomeGarden } from "../../../protocol/src/garden-home"
+import { decodeRoles } from "../../../protocol/src/garden-tree"
 import { decodeGardenBoard } from "../../../protocol/src/garden-board"
 import type {
   TendBoardStation,
