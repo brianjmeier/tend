@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react"
+import type { ReactNode } from "react"
 
 import { cx } from "../../kit/src/cx"
 import { Icon, type IconName } from "../../kit/src/icons"
@@ -15,9 +15,6 @@ const HOME: Tab = { kind: "home" }
 
 const TAB_ICON: Readonly<Record<Tab["kind"], IconName>> = { home: "home", tendy: "users", archive: "archive" }
 const TAB_KIND: Readonly<Record<Tab["kind"], TabKind>> = { home: "home", tendy: "session", archive: "archive" }
-
-const isModalOpen = (): boolean =>
-  [...document.querySelectorAll('[role="dialog"][aria-modal="true"]')].some((dialog) => dialog.closest("[data-palette]") === null)
 
 export function GardenShell({
   tabs,
@@ -70,18 +67,6 @@ export function GardenShell({
       </div>
     )
   }
-  const acting = useRef(onAct)
-  acting.current = onAct
-  useEffect(() => {
-    const jump = (event: KeyboardEvent) => {
-      if (!(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey || event.key.toLowerCase() !== "k") return
-      if (event.repeat || event.defaultPrevented || isModalOpen()) return
-      event.preventDefault()
-      void acting.current({ kind: "jump", garden })
-    }
-    window.addEventListener("keydown", jump)
-    return () => window.removeEventListener("keydown", jump)
-  }, [garden])
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col bg-paper text-ink">
       <div className="flex h-10 flex-none items-end gap-2 border-b border-line bg-paper px-[14px]">

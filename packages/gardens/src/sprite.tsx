@@ -1,4 +1,4 @@
-import type { Palette } from "./views"
+import type { Palette } from "./garden"
 
 const SPRITE_ROOT = "/tendy"
 const WIDTH = 60

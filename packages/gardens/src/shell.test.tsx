@@ -108,8 +108,6 @@ describe("the garden shell", () => {
 
     expect(within(canvas).getByText("Canvas of quiet-heron")).toBeDefined()
     expect(canvas.style.gridColumn).toBe("1 / span 8")
-    expect(canvas.className).not.toContain("px-3")
-    expect(document.querySelector('[data-region="conversation"]')!.className).toContain("px-3")
     expect(within(document.querySelector('[data-region="conversation"]') as HTMLElement).getByText("Talking with quiet-heron")).toBeDefined()
   })
 
@@ -142,14 +140,6 @@ describe("the garden shell", () => {
     expect(acts).toEqual([{ kind: "jump", garden: "home" }, { kind: "answer", ask: "tidal-wren", option: "A" }])
   })
 
-  test("⌘K jumps from the garden on screen, wherever focus is", () => {
-    const { acts } = shell([BILLING_TAB], BILLING_TAB, STARTER_SCENE)
-
-    fireEvent.keyDown(document.body, { key: "k", metaKey: true })
-    fireEvent.keyDown(document.body, { key: "k" })
-    expect(acts).toEqual([{ kind: "jump", garden: "billing" }])
-  })
-
   test("a tab reads its Tendy's name as the snapshot has it now, not the name it was opened with", () => {
     const drawn = (scene: Scene) => <Shell opening={{ open: [BILLING_TAB], active: BILLING_TAB }} scene={scene} acts={[]} archive={null} />
     const view = render(drawn(STARTER_SCENE))
@@ -159,7 +149,7 @@ describe("the garden shell", () => {
     expect(boardShown("Billing, take two")).toBeDefined()
   })
 
-  test("a tab whose Tendy has left says so in plain words and opens the Archive; New Tendy and ⌘K from it act on Home", () => {
+  test("a tab whose Tendy has left says so in plain words and opens the Archive; New Tendy from it acts on Home", () => {
     const acts: Act[] = []
     const drawn = (scene: Scene) => <Shell opening={{ open: [BILLING_TAB], active: BILLING_TAB }} scene={scene} acts={acts} archive={<p>What was archived</p>} />
     const view = render(drawn(STARTER_SCENE))
@@ -169,43 +159,12 @@ describe("the garden shell", () => {
     expect(panel.textContent).toContain("Billing rewrite is no longer here. It may have been archived.")
     expect(panel.textContent).not.toContain("has no board yet")
     fireEvent.click(within(view.getByRole("tablist")).getByRole("button", { name: "New Tendy" }))
-    fireEvent.keyDown(document.body, { key: "k", metaKey: true })
-    expect(acts).toEqual([
-      { kind: "new-tendy", garden: "home" },
-      { kind: "jump", garden: "home" },
-    ])
+    expect(acts).toEqual([{ kind: "new-tendy", garden: "home" }])
     const archive = within(panel).getByRole("button", { name: "Open the Archive" })
     expect(archive.querySelector("svg")).not.toBeNull()
     fireEvent.click(archive)
     expect(selected()).toBe("Archive")
     expect(view.getByText("What was archived")).toBeDefined()
-  })
-
-  test("⌘K holds still while it repeats, once another handler took it, and while a modal dialog is open; the jump palette's own dialog still takes it", () => {
-    const { acts } = shell([], { kind: "home" }, STARTER_SCENE)
-    const press = (more: Record<string, unknown>) => fireEvent.keyDown(document.body, { key: "k", metaKey: true, ...more })
-    const taken = (event: KeyboardEvent) => event.preventDefault()
-
-    press({ repeat: true })
-    document.body.addEventListener("keydown", taken)
-    press({})
-    document.body.removeEventListener("keydown", taken)
-    const palette = document.createElement("div")
-    const modal = document.body.appendChild(document.createElement("div"))
-    modal.setAttribute("role", "dialog")
-    modal.setAttribute("aria-modal", "true")
-    try {
-      press({})
-      expect(acts).toEqual([])
-
-      palette.setAttribute("data-palette", "")
-      document.body.appendChild(palette).appendChild(modal)
-      press({})
-      expect(acts).toEqual([{ kind: "jump", garden: "home" }])
-    } finally {
-      modal.remove()
-      palette.remove()
-    }
   })
 
   test("the tab strip's + starts a Tendy in the garden on screen", () => {

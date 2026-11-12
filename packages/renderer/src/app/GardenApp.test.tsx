@@ -142,7 +142,7 @@ describe("the garden app on a live snapshot", () => {
       if (call[0] === "lock") client.publish(ready(snapshotWith(WITH_NOTE, 2)))
     })
 
-    expect(region("note")!.className).toContain("border-dashed")
+    expect(within(region("note")!).getByRole("button", { name: "Keep" })).toBeDefined()
     expect(within(header()).getByText("1 change")).toBeDefined()
     fireEvent.click(within(region("note")!).getByRole("button", { name: "Keep" }))
     expect(calls).toEqual([])
@@ -151,7 +151,7 @@ describe("the garden app on a live snapshot", () => {
     })
 
     expect(calls).toEqual([["lock", "billing"]])
-    expect(region("note")!.className).not.toContain("border-dashed")
+    expect(within(region("note")!).queryByRole("button", { name: "Keep" })).toBeNull()
     expect(within(region("note")!).queryByRole("button", { name: "Drop" })).toBeNull()
     expect(within(header()).getByText("layout locked")).toBeDefined()
   })
@@ -504,6 +504,56 @@ describe("the garden app on a live snapshot", () => {
     expect(document.querySelector("[data-palette]")).not.toBeNull()
     expect(document.querySelector("[data-board-refusal]")).toBeNull()
     view.unmount()
+  })
+
+  test("⌘K jumps from the garden on screen, wherever focus is", () => {
+    opened(LOCKED, () => {})
+    const rows = () => [...document.querySelectorAll('[data-palette] [role="option"]')].map((row) => row.textContent)
+
+    fireEvent.keyDown(document.body, { key: "k" })
+    expect(document.querySelector("[data-palette]")).toBeNull()
+    fireEvent.keyDown(document.body, { key: "k", metaKey: true })
+    expect(rows()[0]).toBe("New Tendyin Billing rewrite")
+  })
+
+  test("⌘K from a tab whose Tendy has left acts on Home", async () => {
+    const { client } = opened(LOCKED, () => {})
+    const rows = () => [...document.querySelectorAll('[data-palette] [role="option"]')].map((row) => row.textContent)
+
+    await act(async () => {
+      client.publish(ready(gardenOf(2, [], BILLING_IS_HOME)))
+    })
+    expect(document.querySelector('[role="tabpanel"]')!.textContent).toContain("Billing rewrite is no longer here.")
+    fireEvent.keyDown(document.body, { key: "k", metaKey: true })
+    expect(rows()[0]).toBe("New Tendyin Home")
+  })
+
+  test("⌘K holds still while it repeats, once another handler took it, and while a modal dialog is open; the jump palette's own dialog still takes it", () => {
+    opened(LOCKED, () => {})
+    const press = (more: Record<string, unknown>) => fireEvent.keyDown(document.body, { key: "k", metaKey: true, ...more })
+    const taken = (event: KeyboardEvent) => event.preventDefault()
+    const jumped = () => document.querySelector('[data-palette] [role="option"]') !== null
+
+    press({ repeat: true })
+    document.body.addEventListener("keydown", taken)
+    press({})
+    document.body.removeEventListener("keydown", taken)
+    const palette = document.createElement("div")
+    const modal = document.body.appendChild(document.createElement("div"))
+    modal.setAttribute("role", "dialog")
+    modal.setAttribute("aria-modal", "true")
+    try {
+      press({})
+      expect(jumped()).toBe(false)
+
+      palette.setAttribute("data-palette", "")
+      document.body.appendChild(palette).appendChild(modal)
+      press({})
+      expect(jumped()).toBe(true)
+    } finally {
+      modal.remove()
+      palette.remove()
+    }
   })
 
   test("⌘K holds still while the New Tendy dialog is open", () => {

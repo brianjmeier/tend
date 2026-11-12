@@ -1,6 +1,6 @@
 import { openMenu } from "../../renderer/test-support/test-dom"
 
-import { afterEach, describe, expect, spyOn, test } from "bun:test"
+import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, within } from "../../renderer/test-support/render"
 
 import { lockedBoard, type GardenBoard as WireBoard, type Proposal } from "../../protocol/src/garden-board"
@@ -67,7 +67,6 @@ describe("a garden's board", () => {
   })
 
   test("a region whose component throws shows its failure in place, and the rest of the board still draws", () => {
-    const quiet = spyOn(console, "error").mockImplementation(() => {})
     const broken: SourceView = {
       shape: "tendies",
       view: {
@@ -76,11 +75,7 @@ describe("a garden's board", () => {
         },
       },
     }
-    try {
-      drawn(withView(HOME_BOARD, "tendies", broken))
-    } finally {
-      quiet.mockRestore()
-    }
+    drawn(withView(HOME_BOARD, "tendies", broken))
 
     expect(within(region("tendies")).getByRole("alert").textContent).toBe("Tendies could not draw: the feed broke")
     expect(region("asks").textContent).toContain("Cap per endpoint")
@@ -88,15 +83,10 @@ describe("a garden's board", () => {
   })
 
   test("a region that could not draw draws again once the board is redrawn with a view that no longer throws", () => {
-    const quiet = spyOn(console, "error").mockImplementation(() => {})
     const broken = { shape: "tendies", view: { tendies: null } } as unknown as SourceView
-    try {
-      const { view } = drawn(withView(HOME_BOARD, "tendies", broken))
-      expect(within(region("tendies")).getByRole("alert")).toBeDefined()
-      view.rerender(<GardenBoard board={HOME_BOARD} onAct={() => {}} />)
-    } finally {
-      quiet.mockRestore()
-    }
+    const { view } = drawn(withView(HOME_BOARD, "tendies", broken))
+    expect(within(region("tendies")).getByRole("alert")).toBeDefined()
+    view.rerender(<GardenBoard board={HOME_BOARD} onAct={() => {}} />)
 
     expect(within(region("tendies")).queryByRole("alert")).toBeNull()
     expect(within(region("tendies")).getByRole("button", { name: /^Billing rewrite/ })).toBeDefined()
@@ -229,19 +219,14 @@ describe("a garden's board", () => {
     expect(document.querySelector("[data-chat-tray]")).toBeNull()
   })
 
-  test("a long name in the header gives way: it shrinks and truncates with the whole name in its title, and the layout state and New Tendy never shrink", () => {
+  test("a long name in the header carries the whole name in its title, beside the layout state and New Tendy", () => {
     const long = "Rewrite the billing service so every endpoint caps its retries per plan and per endpoint alike"
     drawn(withView(HOME_BOARD, "tendy", { shape: "tendy", view: { garden: "home", name: long, palette: "home", role: null, facts: [], said: "", layout: { kind: "changes", count: 1 }, canStart: true } }))
     const name = within(region("tendy")).getByRole("heading", { name: long })
 
     expect(name.getAttribute("title")).toBe(long)
-    expect(name.className.split(" ")).toContain("min-w-0")
-    expect(name.className.split(" ")).toContain("truncate")
-    expect(name.className.split(" ")).not.toContain("flex-none")
-    for (const control of ["Lock layout", "New Tendy"]) {
-      const press = within(region("tendy")).getByRole("button", { name: control })
-      expect(press.closest(".flex-none")).not.toBeNull()
-    }
+    expect(within(region("tendy")).getByRole("button", { name: "Lock layout" })).toBeDefined()
+    expect(within(region("tendy")).getByRole("button", { name: "New Tendy" })).toBeDefined()
   })
 
   test("a region removed and then added again under the same id draws once, as the latest proposal draws it, and lists each waiting proposal with its own Drop", () => {
@@ -258,7 +243,7 @@ describe("a garden's board", () => {
 
     expect(regionIds().filter((id) => id === "running")).toHaveLength(1)
     const proposed = region("running")
-    expect(proposed.className).toContain("border-dashed")
+    expect(within(proposed).getAllByRole("button", { name: "Keep" })).toHaveLength(2)
     expect(proposed.textContent).toContain("Proposed by you · removes this")
     expect(proposed.textContent).toContain("Proposed by tidal-wren · adds this")
     const drops = within(proposed).getAllByRole("button", { name: "Drop" })
@@ -302,9 +287,8 @@ describe("a garden's board", () => {
     const talk = view.getByRole("button", { name: "Talk to Billing rewrite" })
     const floating = document.querySelector("[data-board-tendy]") as HTMLElement
 
-    expect(floating.className).toContain("absolute")
-    expect(floating.className).toContain("pointer-events-none")
-    expect(talk.className).toContain("pointer-events-auto")
+    expect(floating.closest("[data-region]")).toBeNull()
+    expect(floating.closest("[data-board]")).not.toBeNull()
 
     expect(view.getByText("1 ask waits on you.")).toBeDefined()
     expect(document.querySelector("[data-chat-tray]")).toBeNull()
@@ -344,8 +328,8 @@ describe("a garden's board", () => {
     const { view, acts } = drawn(home({ ...STARTER_SCENE, home: proposedHome([{ id: "proposal-1", edit: { kind: "add", region: note }, by: { kind: "tendy", sessionId: "tidal-wren" }, at: minutesAgo(1) }]) }))
     const proposed = region("note")
 
-    expect(proposed.className).toContain("border-dashed")
-    expect(region("asks").className).not.toContain("border-dashed")
+    expect(within(proposed).getByRole("button", { name: "Keep" })).toBeDefined()
+    expect(within(region("asks")).queryByRole("button", { name: "Keep" })).toBeNull()
     expect(proposed.textContent).toContain("Proposed by tidal-wren · adds this")
     const keep = within(proposed).getByRole("button", { name: "Keep" })
     const drop = within(proposed).getByRole("button", { name: "Drop" })

@@ -3,8 +3,8 @@ import { lockedBoard, type GardenBoard } from "../../protocol/src/garden-board"
 import type { HomeTendy } from "../../protocol/src/garden-tree"
 import { CORE_SOURCES, own, STARTER_BOARDS } from "../../protocol/src/garden-starter-boards"
 import { addRegion, moveRegion, type GridArea, type Parsed, type Template } from "../../protocol/src/garden-template"
-import { boardsOf, gardenOf, type Garden } from "../src/snapshot-boards"
-import type { Board, Tab } from "../src/views"
+import { gardenOf, type Garden } from "../src/garden"
+import { boardsOf, type Board, type Tab } from "../src/views"
 import { asking, idle, role, snapshotOf, tendy, working, WORLD_NOW, type Conversation, type Role } from "./world"
 
 const ROLES: readonly Role[] = [
@@ -70,11 +70,7 @@ export const sceneOf = ({ home, homeTendy, boards, names, gone }: Scene): TendBo
     pins: [],
   })
 
-export const gardenIn = (snapshot: TendBoardSnapshot): Garden => {
-  const garden = gardenOf(snapshot)
-  if (garden === null) throw new Error("The snapshot carries no gardens.")
-  return garden
-}
+export const gardenIn = (snapshot: TendBoardSnapshot): Garden => gardenOf(snapshot)
 
 export const boardIn = (scene: Scene, tab: Tab): Board => {
   const board = boardsOf(gardenIn(sceneOf(scene)), WORLD_NOW)(tab)

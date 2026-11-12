@@ -6,6 +6,7 @@ import { EmptyState } from "../../../kit/src/rows"
 import { answerOf, boardsOf, gardenOf, GardenShell, useTabs, type Act, type Acts, type Opening, type Tab } from "../../../gardens/src/index"
 import { reducedMotionIsRequested } from "../../../kit/src/screen"
 import type { TendBoardSession, TendBoardSnapshot, TendBoardStation, TendClientPort } from "../../../protocol/src/client"
+import { HOME_GARDEN_ID } from "../../../protocol/src/garden-tree"
 import { DESKTOP_HAND } from "../boards/hand"
 import { BoardCanvas } from "../boards/LazyBoardCanvas"
 import { RefusalToast } from "../boards/RefusalToast"
@@ -17,6 +18,7 @@ import { RenameSessionDialog } from "../shell/RenameSessionDialog"
 import { ArchivePage } from "../shell/ArchivePage"
 import { ChecksOffMarker } from "../shell/checks-off"
 import { CommandPalette } from "../shell/CommandPalette"
+import { shellCommandOf } from "../shell/keys"
 import { useArchive, type ArchiveRow } from "../shell/use-archive"
 import { usePaletteFeeds } from "../shell/use-palette-feeds"
 import { restoreAndOpen } from "../shell/restore-session"
@@ -33,6 +35,9 @@ type Handlers = { readonly [K in Act["kind"]]: (act: Extract<Act, { readonly kin
 const movesTabs = (act: Act): boolean => act.kind === "open" || act.kind === "close"
 
 const NO_NAMES = (): string | undefined => undefined
+
+const aModalIsOpen = (): boolean =>
+  [...document.querySelectorAll('[role="dialog"][aria-modal="true"]')].some((dialog) => dialog.closest("[data-palette]") === null)
 
 const useFocusWithin = (pane: RefObject<HTMLElement | null>): boolean => {
   const [within, setWithin] = useState(true)
@@ -99,20 +104,30 @@ export function GardenApp({ client, opening }: { readonly client: TendClientPort
   const feeds = usePaletteFeeds(client, palette !== null, refuse)
   const togglePalette = (garden: string) => setPalette(palette === null ? { query: "", garden } : null)
   const snapshot = state.snapshot
-  const garden = useMemo(() => (snapshot === undefined ? null : gardenOf(snapshot)), [snapshot])
-  const boardOf = useMemo(() => (garden === null ? null : boardsOf(garden, now)), [garden, now])
+  const garden = useMemo(() => (snapshot === undefined ? undefined : gardenOf(snapshot)), [snapshot])
+  const boardOf = useMemo(() => (garden === undefined ? undefined : boardsOf(garden, now)), [garden, now])
   const sessions = useMemo(() => new Map((snapshot?.stations ?? []).flatMap((station) => station.sessions.map((session) => [session.id, session] as const))), [snapshot])
-  const renamedGone = renaming !== null && garden !== null && !sessions.has(renaming.id)
+  const renamedGone = renaming !== null && garden !== undefined && !sessions.has(renaming.id)
   const startingName = starting === null ? undefined : garden?.nameOf(starting)
-  const startingGone = starting !== null && garden !== null && startingName === undefined
+  const startingGone = starting !== null && garden !== undefined && startingName === undefined
   useEffect(() => {
     if (renamedGone) setRenaming(null)
   }, [renamedGone])
   useEffect(() => {
     if (startingGone) setStarting(null)
   }, [startingGone])
-  const tabs = useTabs(opening, garden === null ? NO_NAMES : garden.nameOf)
-  if (snapshot === undefined || garden === null || boardOf === null) {
+  const tabs = useTabs(opening, garden === undefined ? NO_NAMES : garden.nameOf)
+  const jumping = useRef<() => void>(() => {})
+  useEffect(() => {
+    const jump = (event: KeyboardEvent) => {
+      if (event.repeat || event.defaultPrevented || shellCommandOf(event, false)?.kind !== "palette" || aModalIsOpen()) return
+      event.preventDefault()
+      jumping.current()
+    }
+    window.addEventListener("keydown", jump)
+    return () => window.removeEventListener("keydown", jump)
+  }, [])
+  if (snapshot === undefined || garden === undefined || boardOf === undefined) {
     return (
       <div className="flex h-dvh items-center justify-center bg-paper text-ink" data-app="">
         <EmptyState icon="leaf">Connecting to Tend.</EmptyState>
@@ -149,6 +164,7 @@ export function GardenApp({ client, opening }: { readonly client: TendClientPort
     if (!movesTabs(next)) setRefusal(null)
     return (handlers[next.kind] as (act: Act) => Promise<void> | void)(next)
   }
+  jumping.current = () => void dispatch({ kind: "jump", garden: boardOf(tabs.tabs.active)?.garden ?? HOME_GARDEN_ID })
   const openTendy = (id: string, name: string) => dispatch({ kind: "open", tab: { kind: "tendy", id, name } })
   const runPalette = (entry: GardenPaletteEntry) => {
     const { run } = entry

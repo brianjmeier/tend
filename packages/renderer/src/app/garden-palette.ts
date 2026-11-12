@@ -1,4 +1,4 @@
-import { tendiesWords, type Act, type Garden } from "../../../gardens/src/index"
+import { HOME_NAME, tendiesWords, type Act, type Garden } from "../../../gardens/src/index"
 import { HOME_GARDEN_ID } from "../../../protocol/src/garden-tree"
 import type { PaletteHistory } from "../../../protocol/src/palette-history"
 import { archivedRow, rankedSections, type PaletteArchivedSession, type PaletteEntry } from "../shell/palette-index"
@@ -21,7 +21,7 @@ export type GardenPaletteWorld = {
 
 const hereOf = (garden: Garden, at: string): { readonly id: string; readonly name: string } => {
   const name = garden.nameOf(at)
-  return name === undefined ? { id: HOME_GARDEN_ID, name: "Home" } : { id: at, name }
+  return name === undefined ? { id: HOME_GARDEN_ID, name: HOME_NAME } : { id: at, name }
 }
 
 export const gardenPaletteSections = (rawQuery: string, { garden, at, history, archived, now }: GardenPaletteWorld): readonly GardenPaletteSection[] =>
@@ -36,7 +36,7 @@ export const gardenPaletteSections = (rawQuery: string, { garden, at, history, a
       const { id, displayName: name, callsign } = tendy.session
       return { id: `tendy-${id}`, icon: "leaf", label: name, sub: `${tendy.station.title} · in ${garden.placeOf(tendy)}`, identity: [name, callsign, id], keywords: [callsign], run: { kind: "open", tab: { kind: "tendy", id, name } } }
     })
-    const home: GardenPaletteEntry = { id: HOME_GARDEN_ID, icon: "home", label: "Home", sub: tendiesWords(listed.length), identity: ["Home"], keywords: [], run: { kind: "open", tab: { kind: "home" } } }
+    const home: GardenPaletteEntry = { id: HOME_GARDEN_ID, icon: "home", label: HOME_NAME, sub: tendiesWords(listed.length), identity: [HOME_NAME], keywords: [], run: { kind: "open", tab: { kind: "home" } } }
     const shelved: readonly GardenPaletteEntry[] = archived.map((session) => {
       const row = archivedRow(session)
       return { ...row, run: { kind: "restore", tendy: session.id, name: row.label } }

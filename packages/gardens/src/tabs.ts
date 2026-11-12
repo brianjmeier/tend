@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react"
 
+import { HOME_NAME } from "./garden"
 import { tabKey, type OpenTab, type Tab } from "./views"
 
 export type Tabs = {
@@ -15,7 +16,7 @@ type HeldTabs = { readonly tabs: Tabs; readonly open: (tab: Tab) => void; readon
 
 const NONE_SEEN: ReadonlyMap<string, string> = new Map()
 
-const TAB_LABEL = { home: "Home", archive: "Archive" } as const
+const TAB_LABEL = { home: HOME_NAME, archive: "Archive" } as const
 
 export const useTabs = (opening: Opening, nameOf: (garden: string) => string | undefined): HeldTabs => {
   const [open, setOpen] = useState<readonly OpenTab[]>(opening.open)
