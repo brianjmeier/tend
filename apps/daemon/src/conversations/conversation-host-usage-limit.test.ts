@@ -184,6 +184,7 @@ describe("a usage limit", () => {
 
   describe("a move from a spent key to a backup key of the same program", () => {
     const ASKED = { modelId: "fake-2" } as const
+    const HOUR = 60 * 60 * 1000
     const RUNG_MODEL = { modelId: "fake-1" } as const
     const KEYS: AgentChoice[] = [
       { program: "fake-a", account: "tend-base", model: RUNG_MODEL, effort: "medium" },
@@ -217,6 +218,36 @@ describe("a usage limit", () => {
       expect(runOf(writer, id).configured).toEqual({ model: RUNG_MODEL, thinkingLevel: "xhigh", account: "tend-backup" })
       const why = "fake-a tend-backup cannot run fake-2 (Pricey costs $10.00 per 1M input tokens; Workers allows at most $0.50), so it runs its rung's fake-1"
       await until(() => notesOf(host.transcript(id)?.items).some(note => note.includes(why)) ? true : undefined, "the note saying why")
+      await host.rest(id, "person")
+    }, 20_000)
+
+    test("a five-hour limit on work moves the person's model and thinking level to personal, and the return when work frees keeps them", async () => {
+      const clock = manualTimers({ startsAt: 0 })
+      const fiveHour: UsageLimit = { window: "five_hour", resetsAt: new Date(STARTED + HOUR).toISOString(), exhausted: true, detail: "rejected" }
+      const source = leveled(limitedAgent("fake-a", fiveHour))
+      const { policy } = policyOf([source])
+      const { host, writer } = await world({ policy, ...turnedBy(clock, STARTED) })
+      await governedBy(writer, [{ ...KEYS[0]!, account: "work" }, { ...KEYS[1]!, account: "personal" }])
+      const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "On fake-2", program: source, model: ASKED, thinkingLevel: "high", account: "work" }, "first attempt")
+      await host.prompt(id, { delivery: "queue", recall: null, message: CUE }, PERSON)
+      await until(() => runOf(writer, id).configured?.account === "personal" && host.transcript(id)?.status === "idle" && runOf(writer, id).handoff?.lifecycle === "sent" ? true : undefined, "the move onto personal")
+      expect(runOf(writer, id).configured).toEqual({ model: ASKED, thinkingLevel: "high", account: "personal" })
+      await clock.whenPending(pending => pending.includes(HOUR))
+      await clock.advance(HOUR)
+      await until(() => runOf(writer, id).configured?.account === "work" ? true : undefined, "the return to work")
+      expect(runOf(writer, id).configured).toEqual({ model: ASKED, thinkingLevel: "high", account: "work" })
+      await host.rest(id, "person")
+    }, 30_000)
+
+    test("a limit that moves to a rung of another program wears that rung's model", async () => {
+      const source = leveled(limitedAgent("fake-a", BUDGET))
+      const { policy } = policyOf([source, leveled(plainAgent("fake-b"))])
+      const { host, writer } = await world({ policy, ...turnedBy(manualTimers({ startsAt: 0, settle: () => {} }), STARTED) })
+      await governedBy(writer, [KEYS[0]!, { program: "fake-b", model: RUNG_MODEL, effort: "medium" }])
+      const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "On fake-2", program: source, model: ASKED, thinkingLevel: "high", account: "tend-base" }, "first attempt")
+      await host.prompt(id, { delivery: "queue", recall: null, message: CUE }, PERSON)
+      await until(() => runOf(writer, id).program === "fake-b" ? true : undefined, "the move onto fake-b")
+      expect(runOf(writer, id).configured).toMatchObject({ model: RUNG_MODEL, thinkingLevel: "medium" })
       await host.rest(id, "person")
     }, 20_000)
 

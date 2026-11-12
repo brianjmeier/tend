@@ -267,3 +267,34 @@ test("a station another daemon hosts is not reached", async () => {
 	expect(invoked).toEqual(["actions.fixers.switchProgram"]);
 	expect(answers.map((answer) => answer.station)).toEqual(["fixers"]);
 });
+
+const wearing = (program: string, model: string) => {
+	const worn = { model, configured: [] as { id: string; setting: string; value: string | null; targetModel?: { value: string } }[] };
+	const sessions = {
+		programs: async () => ({ currentProgram: program, programs: [] }),
+		configure: async (input: { id: string; setting: string; value: string | null; targetModel?: { value: string } }) => {
+			if (input.setting === "program" && input.value === program && input.targetModel !== undefined) {
+				if (input.targetModel.value === worn.model) return;
+				throw new Error("The conversation already runs that program; configure its model directly.");
+			}
+			worn.configured.push(input);
+			if (input.setting === "model" && input.value !== null) worn.model = input.value;
+		},
+	} as unknown as Tend["sessions"];
+	return { worn, sessions };
+};
+
+test("a Worker on the program with another model gets the model, not a skip", async () => {
+	const { worn, sessions } = wearing("claude-code", "opus");
+	const answer = await switchPrograms(sessions, ["claude-code"], { program: "claude-code", model: "fable", scope: "named", ids: ["a"] }, ["a"], memoryPendingPrograms());
+	expect(answer).toEqual({ switched: ["a"], pending: [], skipped: [], failed: [] });
+	expect(worn.configured).toEqual([{ id: "a", setting: "model", value: "fable" }]);
+	expect(worn.model).toBe("fable");
+});
+
+test("a Worker already on the program and the model is skipped", async () => {
+	const { worn, sessions } = wearing("claude-code", "fable");
+	const answer = await switchPrograms(sessions, ["claude-code"], { program: "claude-code", model: "fable", scope: "named", ids: ["a"] }, ["a"], memoryPendingPrograms());
+	expect(answer).toEqual({ switched: [], pending: [], skipped: [{ id: "a", reason: "already on claude-code with fable" }], failed: [] });
+	expect(worn.configured).toEqual([]);
+});

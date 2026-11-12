@@ -5087,16 +5087,23 @@ export const createConversationHost = (options: {
     await moveOnLimit(agentPolicy, entry, limit, isTurnRefused)
   }
 
+  const rungUnderPickOf = (agentPolicy: ConversationPolicy, stationId: string, run: ConversationRunRecord, current: AgentChoice): AgentChoice | undefined => {
+    const rung = ladderOf(agentPolicy, stationId, run)?.rungs.find(candidate => isSameAccount(candidate, current))
+    if (rung?.model === undefined || current.model === undefined || isSameChoice(rung, current)) return undefined
+    return current.effort === undefined ? rung : { ...rung, effort: current.effort }
+  }
+
   const governRefusal = async (agentPolicy: ConversationPolicy, entry: Running, refusal: ProviderRefusal): Promise<void> => {
     const id = entry.sessionId
     if (running.get(id) !== entry || governing.has(id)) return
     const found = requireConversation(id)
     const fallback = fallbackOf(found.stationId, seatOfRun(found.session.run))
-    if (found.session.run?.kind !== "conversation" || fallback?.onRefusal === undefined) return
+    if (found.session.run?.kind !== "conversation" || fallback === undefined) return
     const run = found.session.run
     const current = choiceOfRun(run)
-    const target = refusalRouteOf(fallback.onRefusal, current)
-    if (!isRungAllowed(agentPolicy, found.stationId, target, seatOfRun(found.session.run))) return
+    const target = rungUnderPickOf(agentPolicy, found.stationId, run, current) ??
+      (fallback.onRefusal === undefined ? undefined : refusalRouteOf(fallback.onRefusal, current))
+    if (target === undefined || !isRungAllowed(agentPolicy, found.stationId, target, seatOfRun(found.session.run))) return
     const label = agentLabelOf(programLabelOf(run), current)
     if (isSameChoice(current, target)) {
       noteOn(id, refusedTooNoteOf(label))

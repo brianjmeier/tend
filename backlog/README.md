@@ -597,6 +597,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-442 — Fixers lets the Workers Lead block and unblock: an action's caller carries its station and refs](upkeep/issues/442-fixers-knows-a-lead-from-another-station.md) | bug | done |
 | [UPK-443 — A plain tend-table never squeezes a column below its longest word](upkeep/issues/443-tend-table-columns-keep-their-longest-word.md) | bug | done |
 | [UPK-444 — A program's long output line is read in linear time, and a start-up freeze names its phase](upkeep/issues/444-an-agent-programs-long-output-line-is-read-in-linear-time.md) | bug | done |
+| [UPK-445 — A refusal on a model the person picked tries the rung's own model first, and switchProgram changes a Worker's model](upkeep/issues/445-a-refusal-on-a-picked-model-tries-the-rung-first.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

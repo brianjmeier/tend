@@ -7,7 +7,7 @@ import { SETTLE_REFUSAL, type PendingEntries, type PendingProgram, type PendingP
 export const switchProgramInput = {
 	program: { type: "string", description: "The program id to move the Workers onto, such as claude-code." },
 	model: { type: "string", description: "The exact model value the program should run; an empty string keeps the program's own model." },
-	scope: { type: "string", enum: ["all", "named"] as const, description: "all: every Worker of this station that is not archived and not already on the program; named: only the sessions in ids." },
+	scope: { type: "string", enum: ["all", "named"] as const, description: "all: every Worker of this station that is not archived and not already on the program and model; named: only the sessions in ids." },
 	ids: { type: "array", items: { type: "string" }, description: "The Worker session ids to move when scope is named; ignored for all." },
 } as const;
 
@@ -58,9 +58,23 @@ const configurationOf = (id: string, program: string, model: string) => ({
 	...(model === "" ? {} : { targetModel: { value: model } }),
 });
 
+const MODEL_CHANGE_REFUSAL = "configure its model directly";
+
+const onProgram = async (sessions: Switching, id: string, program: string, model: string): Promise<Switched> => {
+	if (model === "") return { kind: "skipped", reason: `already on ${program}` };
+	try {
+		await sessions.configure(configurationOf(id, program, model));
+		return { kind: "skipped", reason: `already on ${program} with ${model}` };
+	} catch (error) {
+		if (!messageOf(error).includes(MODEL_CHANGE_REFUSAL)) throw error;
+	}
+	await sessions.configure({ id, setting: "model", value: model });
+	return { kind: "switched" };
+};
+
 const attempt = async (sessions: Switching, id: string, program: string, model: string): Promise<Switched> => {
 	try {
-		if ((await sessions.programs({ id })).currentProgram === program) return { kind: "skipped", reason: `already on ${program}` };
+		if ((await sessions.programs({ id })).currentProgram === program) return await onProgram(sessions, id, program, model);
 		await sessions.configure(configurationOf(id, program, model));
 		return { kind: "switched" };
 	} catch (error) {

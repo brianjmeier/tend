@@ -143,6 +143,55 @@ describe("a provider refusal", () => {
     await host.rest(id, "person")
   }, 20_000)
 
+  describe("from a model the person picked over its rung's", () => {
+    const PICKED = { modelId: "fake-2" } as const
+    const RUNG_MODEL = { modelId: "fake-1" } as const
+    const RUNG: AgentChoice = { program: "fake-a", account: "work", model: RUNG_MODEL, effort: "medium" }
+    const leveled = (program: AgentProgram): AgentProgram => ({ ...program, effort: { kind: "relaunch", levels: ["medium", "high"] } })
+
+    const refusingOn = (id: string, isRefusing: () => boolean): AgentProgram => {
+      const base = plainAgent(id)
+      const decode: ChildTransport["decode"] = (frame, memo) => {
+        const fold = base.transport.decode(frame, memo)
+        const isCued = fold.events.some(event => event.kind === "item" && event.item.role === "user" &&
+          event.item.parts.some(part => part.kind === "text" && part.text.endsWith(CUE)))
+        return isCued && isRefusing() ? { ...fold, events: [...fold.events, { kind: "refusal", refusal: CONTENT_FILTERED }] } : fold
+      }
+      return leveled(Object.freeze({ ...base, transport: { ...base.transport, decode } }))
+    }
+
+    const onLadder = async (writer: StateWriter): Promise<void> => {
+      await writer.write(document => ({ ...document, agents: { ladders: { default: { rungs: [RUNG], rules: RULES, onRefusal: { program: "fake-b" }, stations: ["workers"] } } } }))
+    }
+
+    test("moves first to its rung's own model on the same program, account and thinking level, and retries the refused prompt there", async () => {
+      let worn: () => string | undefined = () => undefined
+      const source = refusingOn("fake-a", () => worn() === "fake-2")
+      const { host, writer } = await worldOf([source, plainAgent("fake-b")])
+      await onLadder(writer)
+      const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "Picked", program: source, model: PICKED, thinkingLevel: "high", account: "work" }, "first attempt")
+      worn = () => runOf(writer, id).configured?.model?.modelId
+      await host.prompt(id, { delivery: "queue", recall: null, message: CUE }, PERSON)
+      await until(() => runOf(writer, id).configured?.model?.modelId === "fake-1" ? true : undefined, "the move onto the rung's model")
+      expect(runOf(writer, id)).toMatchObject({ program: "fake-a", configured: { model: RUNG_MODEL, thinkingLevel: "high", account: "work" } })
+      expect(runOf(writer, id).leftFrom).toMatchObject({ choice: { program: "fake-a", model: PICKED, effort: "high" }, refusal: { reason: "content_filter" } })
+      await until(() => said(host, id).includes(`You said: ${CUE}`) ? true : undefined, "the refused prompt retried")
+      expect(notesOf(host.transcript(id)?.items).some(note => note.startsWith("fake-a · fake-2 refused (content filter)"))).toBe(true)
+      await host.rest(id, "person")
+    }, 20_000)
+
+    test("a refusal from the rung's own model goes to the refusal fallback", async () => {
+      const source = refusingOn("fake-a", () => true)
+      const { host, writer } = await worldOf([source, plainAgent("fake-b")])
+      await onLadder(writer)
+      const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "On the rung", program: source, model: RUNG_MODEL, thinkingLevel: "high", account: "work" }, "first attempt")
+      await host.prompt(id, { delivery: "queue", recall: null, message: CUE }, PERSON)
+      await movedTo(host, id, "fake-b")
+      expect(runOf(writer, id)).toMatchObject({ program: "fake-b", leftFrom: { choice: { program: "fake-a", model: RUNG_MODEL } } })
+      await host.rest(id, "person")
+    }, 20_000)
+  })
+
   test("with the rule to stay, the next prompt runs on the fallback", async () => {
     const { host, writer } = await worldOf([refusingAgent("fake-a"), plainAgent("fake-b"), plainAgent("fake-c")])
     await governedBy(writer, { program: "fake-b" }, { ...RULES, returnAfterRefusal: "stay" })
