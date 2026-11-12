@@ -108,27 +108,16 @@ export const encodeStreamObjectFailure = (error: StreamObjectError): Uint8Array 
   streamObjectVersion: STREAM_OBJECT_VERSION, type: "failure", code: error.code, message: error.message.slice(0, 1024) || "The stream object was refused.",
 })
 export type EncodeStreamObjectOptions = { transferId: () => string; maxObjectBytes?: number; gzip?: StreamCodec; signal?: AbortSignal; budget?: StreamObjectBudget; whenBudgetFull?: "refuse" | "wait" }
-const utf8Length = (text: string, limit: number): number => {
-  let bytes = 0
-  for (let index = 0; index < text.length; index++) {
-    const code = text.charCodeAt(index)
-    if (code < 0x80) bytes++
-    else if (code < 0x800) bytes += 2
-    else if (code >= 0xd800 && code <= 0xdbff && index + 1 < text.length && text.charCodeAt(index + 1) >= 0xdc00 && text.charCodeAt(index + 1) <= 0xdfff) { bytes += 4; index++ }
-    else bytes += 3
-    if (bytes > limit) refusal("resource-limit", "Stream object exceeded its decoded byte limit.")
-  }
-  return bytes
-}
 export async function* encodeStreamObject(value: unknown, options: EncodeStreamObjectOptions): AsyncGenerator<Uint8Array> {
   abortCheck(options.signal)
   let json: string | undefined = JSON.stringify(value)
   if (json === undefined) refusal("malformed-transfer", "Stream object is not JSON serializable.")
   const limit = options.maxObjectBytes ?? STREAM_CHAT_MAX_BYTES
   if (json.length > limit) refusal("resource-limit", "Stream object exceeded its decoded byte limit.")
-  const size = utf8Length(json, limit)
-  if (size < STREAM_COMPRESSION_THRESHOLD) { yield utf8.encode(json + "\n"); return }
   const bytes = utf8.encode(json)
+  const size = bytes.length
+  if (size > limit) refusal("resource-limit", "Stream object exceeded its decoded byte limit.")
+  if (size < STREAM_COMPRESSION_THRESHOLD) { yield utf8.encode(json + "\n"); return }
   json = undefined
   const budget = options.budget ?? sharedEncodeBudget
   const release = options.whenBudgetFull === "wait"

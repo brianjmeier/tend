@@ -153,6 +153,7 @@ export const openStateWriter = async (options: {
     log,
     emptyDocument: emptyStateDocument,
     files,
+    mainThread,
   })
   const { opened } = store
   const mailKept = withSettledMailKept(opened.document) ?? opened.document

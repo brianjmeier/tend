@@ -39,6 +39,7 @@ import {
 import { temporaryDirectories } from "../test-support/temporary-directories"
 import { NOT_SAMPLED } from "../runtime/cpu-sample"
 import { watchMainThread } from "../runtime/main-thread-watch"
+import { realClock } from "../runtime/timers"
 
 const temporary = temporaryDirectories()
 
@@ -1023,4 +1024,42 @@ describe("the main-thread names of a state write", () => {
     await writer.close()
     watch.stop()
   })
+})
+
+describe("a devbox-sized state document", () => {
+  const sessionOf = (id: string, alive: boolean) => ({
+    ...bareSession(),
+    id,
+    callsign: `called-${id}`,
+    displayName: `Session ${id}`,
+    alive,
+    terminalSessionId: `fake-${id}`,
+    launch: { executable: "sh", args: Array.from({ length: 40 }, (_, index) => `--setting-${String(index)}=${"x".repeat(80)}`) },
+  })
+
+  test("a write after start-up, with no part written yet this run, holds the main thread under 50 ms", async () => {
+    const stateDirectory = await temporaryStateDirectory()
+    const first = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory })
+    const stations: StationRecord[] = Array.from({ length: 12 }, (_, at) => ({
+      ...bareStation(`station-${String(at)}`),
+      draw: { rows: Array.from({ length: 400 }, (_, row) => ({ row, text: "y".repeat(100) })) },
+      sessions: Array.from({ length: 4 }, (_, index) => sessionOf(`live-${String(at)}-${String(index)}`, true)),
+    }))
+    const archived = Array.from({ length: 1_900 }, (_, index) => ({
+      stationId: "station-0",
+      archivedAt: new Date(1_794_000_000_000 + index * 60_000).toISOString(),
+      session: sessionOf(`archived-${String(index)}`, false),
+    }))
+    await first.write((document) => ({ ...document, stations, archived }))
+    expect(JSON.stringify(first.current()).length).toBeGreaterThan(8_000_000)
+    await first.close()
+
+    const watch = watchMainThread({ clock: realClock, warn: () => {}, sampler: NOT_SAMPLED, heapBytes: () => 0, nextTurn: () => new Promise((resolve) => setImmediate(resolve)), cpuMs: () => 0 })
+    const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory, mainThread: watch })
+    await writer.write((document) => ({ ...document, stations: document.stations.map((station, at) => at === 0 ? { ...station, draw: { rows: [] } } : station) }))
+    await writer.write((document) => ({ ...document, archived: [...document.archived, { ...document.archived[0]!, session: sessionOf("archived-new", false) }] }))
+    expect(watch.overBudget()).toEqual(new Map())
+    await writer.close()
+    watch.stop()
+  }, 30_000)
 })

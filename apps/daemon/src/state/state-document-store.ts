@@ -3,6 +3,7 @@ import { lstat, readdir, readFile, rename, unlink } from "node:fs/promises"
 import { join } from "node:path"
 
 import type { DaemonLog } from "../runtime/daemon-log"
+import type { MainThreadWatch } from "../runtime/main-thread-watch"
 import { keptBoard, type SessionFiles } from "./session-files"
 import { writeOwnerFile } from "./owner-file"
 import type { StateDocument } from "./state-document"
@@ -343,16 +344,25 @@ export const openStateDocumentStore = async (options: {
   log: StateDocumentLog
   emptyDocument: () => StateDocument
   files: SessionFiles
+  mainThread: Pick<MainThreadWatch, "sliced">
 }): Promise<StateDocumentStore> => {
   await sweepTemporaries(options.stateDirectory)
   const parts = await openStatePartShelf(options.stateDirectory)
   const opened = await openStateDocumentFile({ ...options, parts })
-  const split = createStatePartEncoder()
+  const encoder = createStatePartEncoder()
   const spines = createSpineIndex(options.stateDirectory)
   return {
     opened,
     save: async (document) => {
-      const { spine, parts: written } = split(document)
+      const uncached = encoder.uncached(document)
+      let encoded = 0
+      await options.mainThread.sliced("the state document parts", () => {
+        const value = uncached[encoded]
+        if (value !== undefined) encoder.encode(value)
+        encoded += 1
+        return encoded >= uncached.length
+      })
+      const { spine, parts: written } = encoder.split(document)
       const text = encodeStateSpineFile(spine, options.buildId)
       await parts.keep(written)
       await commitStateDocumentText({

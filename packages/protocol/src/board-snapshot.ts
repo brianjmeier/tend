@@ -205,6 +205,8 @@ const sameJsonObject = (left: object, right: object, skippedKey: string | null):
   return leftCount === rightCount
 }
 
+export const sameJson = (left: unknown, right: unknown): boolean => sameJsonValue(left, right)
+
 export const sameVisibleStation = (
   left: WireStation,
   right: WireStation,

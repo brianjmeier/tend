@@ -1,3 +1,4 @@
+import { UNWATCHED } from "../runtime/main-thread-watch"
 import { expect, test } from "bun:test"
 import { lstat, readdir, readFile, stat, unlink, writeFile } from "node:fs/promises"
 import { join } from "node:path"
@@ -36,6 +37,7 @@ const openStore = (directory: string, buildId: string) =>
     log: quietLog,
     emptyDocument: emptyStateDocument,
     files: sessionFilesIn(directory, quietLog, NODE_SESSION_DISK),
+    mainThread: UNWATCHED,
   })
 
 const open = async (directory: string, buildId: string) => (await openStore(directory, buildId)).opened
@@ -248,6 +250,7 @@ test("a before slot another build's spine fills keeps the parts it names", async
     log: quietLog,
     emptyDocument: emptyStateDocument,
     files: sessionFilesIn(directory, quietLog, NODE_SESSION_DISK),
+    mainThread: UNWATCHED,
   })
   const first = documentWith(1, { "sess-a": "from alpha.88" })
   await earlier.save(first)

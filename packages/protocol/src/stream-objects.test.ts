@@ -286,3 +286,10 @@ describe("the budget's two admissions", () => {
     expect(budget.usedBytes).toBe(0)
   })
 })
+
+test("an object is measured in UTF-8 bytes, so multi-byte text past the limit is refused though its characters fit", async () => {
+  const value = "é".repeat(600)
+  const encode = (maxObjectBytes: number) => Array.fromAsync(encodeStreamObject(value, { transferId: () => "fixture-transfer", maxObjectBytes }))
+  await expect(encode(1_000)).rejects.toThrow("Stream object exceeded its decoded byte limit.")
+  expect(await encode(1_202)).toHaveLength(1)
+})

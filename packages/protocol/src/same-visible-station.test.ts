@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test"
 
 import { isRecord } from "./wire-vocabulary"
-import { sameVisibleStation, type WireStation } from "./board-snapshot"
+import { sameJson, sameVisibleStation, type WireStation } from "./board-snapshot"
 
 const canonicalJsonValue = (value: unknown): unknown => {
   if (Array.isArray(value)) return value.map(canonicalJsonValue)
@@ -169,5 +169,16 @@ describe("sameVisibleStation", () => {
       expect(stringify).not.toHaveBeenCalled()
       expect(parse).not.toHaveBeenCalled()
     })
+  })
+})
+
+describe("sameJson", () => {
+  test("compares by JSON meaning and never walks a subtree both sides share", () => {
+    let reads = 0
+    const draw = { get rows() { reads += 1; return [1, 2, 3] } }
+    expect(sameJson([{ id: "pr-station", draw }], [{ id: "pr-station", draw }])).toBe(true)
+    expect(reads).toBe(0)
+    expect(sameJson({ id: "a", skipped: undefined, at: 1 }, { at: 1, id: "a" })).toBe(true)
+    expect(sameJson([{ id: "a", draw: { rows: [1] } }], [{ id: "a", draw: { rows: [2] } }])).toBe(false)
   })
 })

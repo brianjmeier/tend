@@ -12,6 +12,7 @@ import { passBoundTend, type PassStops } from "./pass-handle"
 import { loopFailureBackoff, schedulerRetryBackoff } from "../runtime/backoff-schedules"
 import type { StateWriter } from "../state/state-writer"
 import type { StationProps, Tend } from "../../../../packages/tend/src/index"
+import type { FirstPasses } from "./first-passes"
 
 
 import { MAXIMUM_DETAIL_LENGTH } from "./condition-narration"
@@ -58,6 +59,7 @@ export type LoopHostOptions = {
   stationProps: () => Omit<StationProps, "signal">
   timers: Timers
   stops: PassStops
+  firstPasses: FirstPasses
   mainThread?: MainThreadWatch
   deferFirstRun?: boolean
   report?: Report
@@ -143,14 +145,33 @@ export const startLoopHost = (options: LoopHostOptions): LoopHost => {
       signal.removeEventListener("abort", forward)
     }
   }, runBound)
+  const firstTurn = (): Effect.Effect<() => void, unknown> => Effect.suspend(() => {
+    const abort = new AbortController()
+    let release: (() => void) | undefined
+    let settleLater: ((release: () => void) => void) | undefined
+    options.firstPasses.turn(abort.signal, (given) => {
+      release = given
+      settleLater?.(given)
+    })
+    if (release !== undefined) return Effect.succeed(release)
+    return foreignCallback<() => void>(settle => {
+      if (release !== undefined) settle.succeed(release)
+      else settleLater = settle.succeed
+      return () => { abort.abort() }
+    })
+  })
+  const firstRun = (): Effect.Effect<number, unknown> =>
+    firstTurn().pipe(Effect.flatMap((release) => run().pipe(Effect.ensuring(Effect.sync(release)))))
   const launch = (deferred: boolean) => {
     if (started || !scope.accepting) return
     started = true
     nextTurn()
     scope.runFork(Effect.gen(function*() {
       if (deferred) yield* schedule(0)
+      let pass = firstRun()
       while (scope.accepting) {
-        const delay = yield* run()
+        const delay = yield* pass
+        pass = run()
         if (scope.accepting) yield* schedule(delay)
       }
     }).pipe(Effect.onExit(exit => Effect.sync(() => {

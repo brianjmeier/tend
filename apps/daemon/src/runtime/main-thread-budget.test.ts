@@ -8,6 +8,7 @@ import { initialConversationState, withItems } from "../conversations/conversati
 import type { ConversationCustody } from "../sessions/session-host"
 import { STATION_CLOSURE } from "../sessions/session-mail"
 import { makeTendHandle } from "../sessions/tend-handle"
+import { NOT_STAGGERED } from "../stations/first-passes"
 import { loopPassDeadlineMs, startLoopHost } from "../stations/loop-host"
 import type { ArchivedSessionRecord, RequestRecord, SessionRecord, StationRecord } from "../state/state-document"
 import type { ProcedureCaller } from "../transport/daemon-server"
@@ -172,7 +173,7 @@ const loopPassOf = async (
 ): Promise<void> => {
   const everyMs = 30_000
   const scheduled: Array<() => void> = []
-  const host = startLoopHost({
+  const host = startLoopHost({ firstPasses: NOT_STAGGERED,
     scope: runtime.scope("services"),
     stationId: "station-0",
     stops: passStops(),

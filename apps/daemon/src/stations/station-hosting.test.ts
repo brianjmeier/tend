@@ -56,6 +56,7 @@ import { MINIMUM_ZELLIJ_VERSION } from "../../../../packages/tend/src/terminals"
 import { SHIPPED_AGENT_CATALOG } from "../../../../packages/tend/src/agents"
 import type { Procedure } from "../transport/daemon-server"
 import { startLoopHost } from "./loop-host"
+import { FIRST_PASS_STAGGER_MS } from "./first-passes"
 import { openStationSourceFilesystem, type StationSourceFilesystem } from "./station-source-filesystem"
 import { stationChangeFiles, stationChangeLimits, createStationChangeLog, decodeShippedStationHistory, type StationChangeLog } from "./station-change-log"
 import * as sourceFilesystemModule from "./station-source-filesystem"
@@ -1052,6 +1053,49 @@ const eventually = async (check: () => void): Promise<void> => {
     }
   }
 }
+
+const busyFirstPassSource = (id: string) => `
+import { defineStation, local, type Terminal } from "tend"
+const terminal: Terminal = {
+  id: "fake",
+  spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
+  alive: async () => true,
+  kill: async () => {},
+  attach: () => ({ argv: ["fake"] }),
+}
+export default defineStation({
+  id: ${JSON.stringify(id)},
+  title: ${JSON.stringify(id)},
+  machine: local({ terminal }),
+  loop: {
+    every: "30s",
+    async run(tend) {
+      const startedAt = performance.now()
+      for (let chunk = 0; chunk < 5; chunk += 1) {
+        const until = performance.now() + 100
+        while (performance.now() < until) {}
+        await new Promise((resolve) => setImmediate(resolve))
+      }
+      await tend.draw({ startedAt, endedAt: performance.now() })
+    },
+  },
+})
+`
+
+test("ten stations whose first passes each hold 500 ms of work start them one after another", async () => {
+  const { stationsRoot, writer, host } = await openWorld()
+  const ids = Array.from({ length: 10 }, (_, index) => `busy-${String(index)}`)
+  for (const id of ids) await writeStationDirectory(stationsRoot, id, busyFirstPassSource(id))
+  await host.tick()
+  type Pass = { startedAt: number; endedAt: number }
+  const passes = (): Pass[] => stationsOf(writer).map((station) => station.draw as Pass | null).filter((draw): draw is Pass => draw !== null)
+  await eventually(() => { expect(passes()).toHaveLength(10) })
+  const ordered = passes().sort((left, right) => left.startedAt - right.startedAt)
+  for (const [at, pass] of ordered.entries()) {
+    expect(pass.endedAt - pass.startedAt).toBeLessThan(FIRST_PASS_STAGGER_MS)
+    if (at > 0) expect(pass.startedAt).toBeGreaterThanOrEqual(ordered[at - 1]!.endedAt)
+  }
+}, 30_000)
 
 test.each([
   ["an interrupted pass is a clean shutdown", new Cause.InterruptedException(), undefined],

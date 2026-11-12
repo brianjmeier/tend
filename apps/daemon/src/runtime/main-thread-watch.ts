@@ -146,13 +146,14 @@ export const watchMainThread = (options: {
       const now = clock.now()
       const blockedMs = Math.round(now - armedAt - BEAT_MS)
       const reportOverMs = sampler.sampling() ? SAMPLED_BLOCK_MS : BLOCKED_MS
-      const frames = sampler.hottestFrames()
       const heap = heapBytes()
       const freedMb = Math.round((heapPeak - heap) / MB)
       heapPeak = heap
       if (blockedMs > reportOverMs) {
         const freed = freedMb < 1 ? "" : `; garbage collection freed ${String(freedMb)} MB meanwhile`
-        warn(`[tend] the main thread was blocked for ${blockedMs} ms while ${holdersLine(held)} ran${phasesLine(phases, armedAt, now, blockedMs)}${framesLine(frames)}${freed}.`)
+        warn(`[tend] the main thread was blocked for ${blockedMs} ms while ${holdersLine(held)} ran${phasesLine(phases, armedAt, now, blockedMs)}${framesLine(sampler.hottestFrames())}${freed}.`)
+      } else {
+        sampler.beat()
       }
       if (blockedMs > BLOCKED_MS) sampler.blocked()
       held = new Map()

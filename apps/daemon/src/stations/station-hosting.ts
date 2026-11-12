@@ -1,5 +1,6 @@
 import { TEND_DOOR } from "../../../../packages/tend/src/permissions"
 import { askCountsOf } from "../../../../packages/protocol/src/session-ask"
+import { sameJson } from "../../../../packages/protocol/src/board-snapshot"
 import type { ReplacementRejection, ReplacementRejectionReason } from "./station-source-journal-format"
 import { createHash } from "node:crypto"
 import { shippableStationHistory, type StationChangeLog, type StampedStationChange } from "./station-change-log"
@@ -76,6 +77,7 @@ import {
   type LoopHostOptions,
 } from "./loop-host"
 import { passStops } from "./pass-handle"
+import { staggerFirstPasses } from "./first-passes"
 import type { Timers } from "../runtime/timers"
 import {
   expandToJsonSchema,
@@ -726,6 +728,7 @@ export const startStationHosting = (options: {
     }
   }
   const stops = passStops()
+  const firstPasses = staggerFirstPasses(timers)
   const prepareLoopHost =
     options.prepareLoopHost ??
     ((loopOptions: LoopHostOptions) => {
@@ -898,6 +901,7 @@ export const startStationHosting = (options: {
                 stationProps: stationProps(config),
                 timers,
                 stops,
+                firstPasses,
                 mainThread: options.mainThread ?? UNWATCHED,
                 deferFirstRun: true,
                 report: (message, detail) => {
@@ -2277,8 +2281,7 @@ export const startStationHosting = (options: {
             })
           }
           const stations = withLadderCrossings({ ...document, stations: next }, fenceOfWorld, options.accounts.has, seatsOf).stations
-          const unchanged =
-            JSON.stringify(stations) === JSON.stringify(document.stations)
+          const unchanged = sameJson(stations, document.stations)
           if (
             unchanged &&
             prepared.length === 0 &&

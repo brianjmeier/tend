@@ -5,9 +5,10 @@ export type SampledTrace = { frames: readonly SampledFrame[] }
 export type HotFrame = { frame: string; samples: number }
 
 const HOT_FRAMES = 3
-const START_UP_MS = 5 * 60_000
+const START_UP_MS = 60_000
 const AFTER_BLOCK_MS = 60_000
-const SAMPLE_INTERVAL_US = 1_000
+const SAMPLE_INTERVAL_US = 10_000
+const TRACES_READ = 300
 
 const placeOf = (frame: SampledFrame): string | null => {
   if (!frame.sourceURL || frame.line <= 0 || frame.line >= 4_294_967_295) return null
@@ -44,12 +45,14 @@ export type SamplingProfiler = {
 
 export type MainThreadSampler = {
   sampling(): boolean
+  beat(): void
   hottestFrames(): readonly HotFrame[]
   blocked(): void
 }
 
 export const NOT_SAMPLED: MainThreadSampler = {
   sampling: () => false,
+  beat: () => {},
   hottestFrames: () => [],
   blocked: () => {},
 }
@@ -63,15 +66,18 @@ export const sampleWindows = (options: {
   let until = alwaysOn ? Infinity : clock.now() + START_UP_MS
   let running = true
   profiler.start()
+  const beat = (): void => {
+    if (!running || clock.now() < until) return
+    running = false
+    profiler.stop()
+  }
   return {
     sampling: () => running,
+    beat,
     hottestFrames: () => {
       if (!running) return []
-      const frames = hottestFramesOf(profiler.traces())
-      if (clock.now() >= until) {
-        running = false
-        profiler.stop()
-      }
+      const frames = hottestFramesOf(profiler.traces().slice(-TRACES_READ))
+      beat()
       return frames
     },
     blocked: () => {

@@ -1,3 +1,4 @@
+import { UNWATCHED } from "../runtime/main-thread-watch"
 import { expect, test } from "bun:test"
 import { createHash } from "node:crypto"
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises"
@@ -30,6 +31,7 @@ const openStore = (directory: string, buildId = BUILD) =>
     log: quietLog,
     emptyDocument: emptyStateDocument,
     files: sessionFilesIn(directory, quietLog, NODE_SESSION_DISK),
+    mainThread: UNWATCHED,
   })
 
 const mailOf = (bytes: number) => ({

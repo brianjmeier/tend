@@ -27,7 +27,13 @@ const refuse = (detail: string): never => {
   throw new Error(`The state document parts are invalid: ${detail}.`)
 }
 
-export const createStatePartEncoder = (): ((document: StateDocument) => SplitStateDocument) => {
+export type StatePartEncoder = {
+  uncached(document: StateDocument): readonly object[]
+  encode(value: object): void
+  split(document: StateDocument): SplitStateDocument
+}
+
+export const createStatePartEncoder = (): StatePartEncoder => {
   const cache = new WeakMap<object, Encoded>()
   const encode = (value: unknown): Encoded => {
     const cacheable = typeof value === "object" && value !== null
@@ -39,35 +45,45 @@ export const createStatePartEncoder = (): ((document: StateDocument) => SplitSta
     return encoded
   }
   const indexes = new WeakMap<readonly ArchivedSessionRecord[], readonly object[]>()
-  return (document) => {
-    const parts = new Map<string, string>()
-    const named = (value: unknown): string => {
-      const { hash, text } = encode(value)
-      parts.set(hash, text)
-      return hash
-    }
-    const archiveNamed = (archived: readonly ArchivedSessionRecord[]): string => {
-      const records = archived.map(named)
-      const known = indexes.get(archived)
-      if (known !== undefined) return named(known)
-      const index = archiveIndexOf(archived).entries.map((entry, at) => ({ ...entry, record: records[at]! }))
-      indexes.set(archived, index)
-      return named(index)
-    }
-    const { stations, archived, invocations, ...rest } = document
-    return {
-      spine: {
-        ...rest,
-        stations: stations.map(({ draw, sessions, ...station }) => ({
-          ...station,
-          draw: named(draw),
-          sessions: sessions.map(named),
-        })),
-        archived: archiveNamed(archived),
-        invocations: named(invocations),
-      },
-      parts,
-    }
+  const partValuesOf = (document: StateDocument): unknown[] => [
+    ...document.stations.flatMap((station) => [station.draw, ...station.sessions]),
+    ...document.archived,
+    document.invocations,
+  ]
+  return {
+    uncached: (document) => partValuesOf(document)
+      .filter((value): value is object => typeof value === "object" && value !== null && !cache.has(value)),
+    encode: (value) => { encode(value) },
+    split: (document) => {
+      const parts = new Map<string, string>()
+      const named = (value: unknown): string => {
+        const { hash, text } = encode(value)
+        parts.set(hash, text)
+        return hash
+      }
+      const archiveNamed = (archived: readonly ArchivedSessionRecord[]): string => {
+        const records = archived.map(named)
+        const known = indexes.get(archived)
+        if (known !== undefined) return named(known)
+        const index = archiveIndexOf(archived).entries.map((entry, at) => ({ ...entry, record: records[at]! }))
+        indexes.set(archived, index)
+        return named(index)
+      }
+      const { stations, archived, invocations, ...rest } = document
+      return {
+        spine: {
+          ...rest,
+          stations: stations.map(({ draw, sessions, ...station }) => ({
+            ...station,
+            draw: named(draw),
+            sessions: sessions.map(named),
+          })),
+          archived: archiveNamed(archived),
+          invocations: named(invocations),
+        },
+        parts,
+      }
+    },
   }
 }
 

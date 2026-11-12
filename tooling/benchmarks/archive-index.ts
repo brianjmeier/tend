@@ -47,8 +47,8 @@ const measure = (label: string, archived: ArchivedSessionRecord[]): void => {
   const before = timed(() => createHash("sha256").update(JSON.stringify(archived)).digest("hex"))
   const listedBefore = JSON.stringify({ sessions: archived.map(({ stationId, session }) => ({ stationId, id: session.id, callsign: session.callsign, displayName: session.displayName, subtitle: session.subtitle, refs: session.refs })) })
 
-  const encode = createStatePartEncoder()
-  const first = encode(document)
+  const encoder = createStatePartEncoder()
+  const first = encoder.split(document)
   const indexHash = first.spine.archived as string
   const index = first.parts.get(indexHash)!
   const listed = JSON.stringify({ sessions: archiveIndexOf(archived).entries, revision: archiveIndexOf(archived).revision })
@@ -56,7 +56,7 @@ const measure = (label: string, archived: ArchivedSessionRecord[]): void => {
   const archiveOneMore = Array.from({ length: 9 }, (_, round) => {
     const grown = [...archived, { ...extra!, session: { ...extra!.session, id: `extra-${round}`, callsign: `extra-${round}` } }]
     return timed(() => {
-      encode({ ...document, archived: grown })
+      encoder.split({ ...document, archived: grown })
       archiveIndexOf(grown)
     })
   })

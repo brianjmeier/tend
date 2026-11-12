@@ -1,3 +1,4 @@
+import { UNWATCHED } from "../runtime/main-thread-watch"
 import { expect, test } from "bun:test"
 import { createHash } from "node:crypto"
 import { readdir, readFile, writeFile } from "node:fs/promises"
@@ -176,6 +177,7 @@ test("a document kept as a spine and its parts dry-runs whole, reading the parts
     log: { info: () => {}, warn: () => {}, error: () => {} },
     emptyDocument: emptyStateDocument,
     files: sessionFilesIn(directory, { warn: () => {} }, NODE_SESSION_DISK),
+    mainThread: UNWATCHED,
   })
   await store.save({ ...emptyStateDocument(), revision: 12 })
   const { io, out, err } = await prepareIo()

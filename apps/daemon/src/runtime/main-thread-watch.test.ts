@@ -81,12 +81,12 @@ describe("the main-thread watch", () => {
   test("a block names the hottest sampled frames with their sample counts", async () => {
     const { clock, beatAfter, hold } = fakeClock()
     const warnings: string[] = []
-    const drains: HotFrame[][] = [[], [
+    const drains: HotFrame[][] = [[
       { frame: "readPart (state-parts.ts:40)", samples: 12 },
       { frame: "presentBoard (boards.ts:120)", samples: 5 },
       { frame: "parse in load (store.ts:9)", samples: 2 },
     ]]
-    const sampler = { sampling: () => true, hottestFrames: () => drains.shift() ?? [], blocked: () => {} }
+    const sampler = { sampling: () => true, beat: () => {}, hottestFrames: () => drains.shift() ?? [], blocked: () => {} }
     const watch = watchMainThread({ clock, warn: (line) => warnings.push(line), sampler, heapBytes: () => 0, nextTurn: async () => {}, cpuMs: () => 0 })
     beatAfter(250)
     await watch.during("tools", async () => { hold(1_100.4) })
@@ -95,10 +95,25 @@ describe("the main-thread watch", () => {
     watch.stop()
   })
 
+  test("ordinary beats tell the sampler a beat passed; only a reported block reads its frames", () => {
+    const { clock, beatAfter, hold } = fakeClock()
+    const calls: string[] = []
+    const sampler = { sampling: () => true, beat: () => { calls.push("beat") }, hottestFrames: () => { calls.push("frames"); return [] }, blocked: () => {} }
+    const watch = watchMainThread({ clock, warn: () => {}, sampler, heapBytes: () => 0, nextTurn: async () => {}, cpuMs: () => 0 })
+    beatAfter(250)
+    watch.holding("a short hold", () => { hold(150) })
+    beatAfter(250)
+    watch.holding("a long hold", () => { hold(320) })
+    beatAfter(250)
+    beatAfter(250)
+    expect(calls).toEqual(["beat", "beat", "frames", "beat"])
+    watch.stop()
+  })
+
   test("a block over a second asks the sampler to sample the next minute; a shorter one does not", () => {
     const { clock, beatAfter, hold } = fakeClock()
     let blocked = 0
-    const sampler = { sampling: () => false, hottestFrames: () => [], blocked: () => { blocked += 1 } }
+    const sampler = { sampling: () => false, beat: () => {}, hottestFrames: () => [], blocked: () => { blocked += 1 } }
     const watch = watchMainThread({ clock, warn: () => {}, sampler, heapBytes: () => 0, nextTurn: async () => {}, cpuMs: () => 0 })
     watch.holding("a hold", () => { hold(900) })
     beatAfter(250)
@@ -113,7 +128,7 @@ describe("the main-thread watch", () => {
     const { clock, beatAfter, hold } = fakeClock()
     const warnings: string[] = []
     let sampling = true
-    const sampler = { sampling: () => sampling, hottestFrames: () => sampling ? [{ frame: "walk (carry.ts:7)", samples: 30 }] : [], blocked: () => {} }
+    const sampler = { sampling: () => sampling, beat: () => {}, hottestFrames: () => sampling ? [{ frame: "walk (carry.ts:7)", samples: 30 }] : [], blocked: () => {} }
     const watch = watchMainThread({ clock, warn: (line) => warnings.push(line), sampler, heapBytes: () => 0, nextTurn: async () => {}, cpuMs: () => 0 })
     watch.holding("a carry walk", () => { hold(320) })
     beatAfter(250)
