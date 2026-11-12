@@ -1814,7 +1814,7 @@ export function Shell({
 
   const viewFailures = useViewFailures()
   const sections = sidebarSections({
-    stations: listed,
+    stations,
     machinePins,
     folded: preferences.collapsedStationIds,
     expanded,

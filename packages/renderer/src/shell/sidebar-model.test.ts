@@ -5,7 +5,6 @@ import { presentFixtureStation } from "../../../../tooling/visual/src/presentati
 import { describe, expect, test } from "bun:test"
 
 import type { TendBoardStation, TendBoardSession } from "../../../protocol/src/client"
-import { listedStations } from "../../../protocol/src/listed-sessions"
 import {
   stationIcon,
   insideChildrenOf,
@@ -103,11 +102,11 @@ describe("a machine away reads once in the sidebar", () => {
   })
 })
 
-test("an unlisted session is off the sidebar and its count until it is shown", () => {
-  const draft = session("s2", "New worker", { unlisted: true, conversation: glance("waiting", 1) })
-  const section = sidebarSections({ ...sidebarInputs, stations: listedStations([station("c", "C", [session("s1", "Listed"), draft])]), machinePins: new Map(), folded: new Set(), expanded: new Set() })[0]!
+test("an unlisted session is off the sidebar rows but counts as a session the station holds", () => {
+  const reviewer = session("s2", "Safety reviewer", { unlisted: true, conversation: glance("waiting", 1) })
+  const section = sidebarSections({ ...sidebarInputs, stations: [station("c", "C", [session("s1", "Listed"), reviewer])], machinePins: new Map(), folded: new Set(), expanded: new Set() })[0]!
   expect(section.rows.map((row) => row.sessionId)).toEqual(["s1"])
-  expect(section.count).toBe(1)
+  expect(section.count).toBe(2)
   expect(section.needsYou).toBe(0)
 })
 

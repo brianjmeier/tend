@@ -666,7 +666,7 @@ export const TEND_TOOL_DEFINITIONS = [
   {
     name: "sessions.show",
     kind: "verb",
-    description: "List a session spawned unlisted: it joins the sidebar, palette and counts.",
+    description: "List a session spawned unlisted: it joins the sidebar and palette.",
     input: {
       type: "object",
       additionalProperties: false,

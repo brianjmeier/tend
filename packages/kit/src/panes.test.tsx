@@ -300,14 +300,14 @@ describe("the session header's ref chips", () => {
 })
 
 for (const count of [0, 1, 6]) {
-  test(`sidebar station describes ${count} listed items separately from attention without adding a focus stop`, () => {
+  test(`sidebar station describes ${count} items separately from attention without adding a focus stop`, () => {
     const view = render(<SidebarSection label="Custom station" icon="leaf" count={count} needsYou={2} add={false} />)
     const button = view.getByRole("button", { name: "Custom station" })
     const description = document.getElementById(button.getAttribute("aria-describedby") ?? "")
-    expect(description?.textContent).toBe(`${count} listed ${count === 1 ? "item" : "items"}. 2 need you`)
+    expect(description?.textContent).toBe(`${count} ${count === 1 ? "item" : "items"}. 2 need you`)
     const badge = view.container.querySelector("[data-count]") as HTMLElement
     expect(badge.textContent).toBe(String(count))
-    expect(badge.title).toBe(`${count} listed ${count === 1 ? "item" : "items"}`)
+    expect(badge.title).toBe(`${count} ${count === 1 ? "item" : "items"}`)
     expect(badge.tabIndex).toBe(-1)
   })
 }

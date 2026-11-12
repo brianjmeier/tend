@@ -11,6 +11,7 @@ import type { StationPresentation } from "../../../protocol/src/presentation"
 import { ownerSessionIdOf } from "../stations/owned-station"
 import type { ViewFailureReport } from "../stations/view-failures"
 import { ageOf, childrenIndexOf } from "../sessions/subagents"
+import { listedSessions, listedStations } from "../../../protocol/src/listed-sessions"
 import { applyCardOrder } from "./card-order"
 import { deskTab, pageTab, rowTargetTab, sessionDeskTab } from "./tab-id"
 import { isMachineAway } from "./machine-reach"
@@ -156,16 +157,20 @@ export const sidebarSections = ({
   readonly now: number
   readonly viewFailures: ReadonlyMap<string, ViewFailureReport>
 }): readonly SidebarSectionModel[] => {
-  const homes = stations.filter((station) => ownerSessionIdOf(station) === undefined).map((station) => homeOf(station, now, isInWindow, stations))
+  const held = new Map(stations.map((station) => [station.id, station.sessions.length - listedSessions(station.sessions).length]))
+  const listed = listedStations(stations)
+  const homes = listed.filter((station) => ownerSessionIdOf(station) === undefined).map((station) => homeOf(station, now, isInWindow, listed))
   const landings = landingsOf(homes, now)
   const drawnElsewhere = new Set(landings.keys())
   const placed = new Set(homes.flatMap((home) => home.authoredRows.flatMap((row) => (row.stationId === undefined ? [] : [row.stationId]))))
-  const ownedOf = ownedRowsOf(stations, placed)
+  const ownedOf = ownedRowsOf(listed, placed)
   const arrivalsOf = (tab: string): readonly SidebarRowModel[] =>
     [...landings.values()]
       .filter((landing) => landing.tab === tab)
       .map((landing) => landing.home.nestedRowOf(landing.session, drawnElsewhere, arrivalsOf))
-  const sections = homes.map((home) => sectionOf(home, { folded, expanded, activeTab, budget, machinePins, viewFailures, arrivalsOf, drawnElsewhere, ownedOf }))
+  const sections = homes
+    .map((home) => sectionOf(home, { folded, expanded, activeTab, budget, machinePins, viewFailures, arrivalsOf, drawnElsewhere, ownedOf }))
+    .map((section) => ({ ...section, count: section.count + (held.get(section.stationId) ?? 0) }))
   return oneReachPerMachine(applyCardOrder(sections, (section) => section.stationId, order))
 }
 

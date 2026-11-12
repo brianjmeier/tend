@@ -1399,6 +1399,27 @@ describe("a reviewers' key over budget falls back to Haiku", () => {
 		expect(await probe).toEqual({ allow: true, reason: `ok (${LABEL})` });
 	});
 
+	test("health names the route reviewers run on now, and the stand-in while Safety's own model is out", async () => {
+		const made = overBudget();
+		expect(made.reviewer.health()).toEqual({ lastVerdictAt: null, answered: 0, route: "Safety's own model" });
+		const { first } = await onHaiku(made);
+		made.answer("reviewer-2", "chk-1");
+		await first;
+		expect(made.reviewer.health()).toEqual({ lastVerdictAt: new Date(0).toISOString(), answered: 1, route: "Haiku: Safety's own model is out, the model provider answered 429 (budget exceeded) for key brian-prs-automation-key" });
+	});
+
+	test("health counts the verdicts of the last 10 minutes and keeps the time of the last one", async () => {
+		const made = world({}, { deadlineMs: 30 * MINUTE });
+		const pending = made.review(A);
+		await settle();
+		made.advance(MINUTE);
+		made.answer("reviewer-1", "chk-1");
+		await pending;
+		expect(made.reviewer.health()).toMatchObject({ lastVerdictAt: new Date(MINUTE).toISOString(), answered: 1 });
+		made.advance(10 * MINUTE + 1);
+		expect(made.reviewer.health()).toMatchObject({ lastVerdictAt: new Date(MINUTE).toISOString(), answered: 0 });
+	});
+
 	test("Safety's reviewers run on pi with the tend-prs key, and over its budget on pi with tend-backup; tend-base is never chosen", async () => {
 		const errors = new Map<string, string>();
 		const made = world({

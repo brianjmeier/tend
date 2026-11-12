@@ -934,7 +934,7 @@ export function SidebarSection({
   readonly onContextMenu?: (event: MouseEvent<HTMLElement>) => void
 }) {
   const descriptionId = useId()
-  const countWords = `${count} listed ${count === 1 ? "item" : "items"}`
+  const countWords = `${count} ${count === 1 ? "item" : "items"}`
   const description = needsYou === undefined || needsYou === 0 ? countWords : `${countWords}. ${needsYou} need${needsYou === 1 ? "s" : ""} you`
   return (
     <div

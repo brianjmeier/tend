@@ -150,6 +150,13 @@ function AddRule({ dispatch }: { readonly dispatch: RegionProps<SafetyDraw>["dis
 	);
 }
 
+function HealthLine({ health }: { readonly health: SafetyDraw["health"] }) {
+	const last = health.lastVerdictAt === null ? "No verdict since the daemon started." : `Last verdict at ${timeOf(health.lastVerdictAt)}.`;
+	const counts = `In the last 10 minutes, ${String(health.answered)} checks answered and ${String(health.unavailable)} came back unavailable.`;
+	const route = health.route === null ? "No reviewer route answers now." : `Reviewers run on ${health.route}.`;
+	return <p data-safety-health="" className="m-0 px-3 text-meta text-ink">{[last, counts, route].join(" ")}</p>;
+}
+
 export default function SafetyView({ draw, dispatch }: RegionProps<SafetyDraw>) {
 	const controls = useControls(dispatch);
 	if (draw === null) return null;
@@ -160,6 +167,7 @@ export default function SafetyView({ draw, dispatch }: RegionProps<SafetyDraw>) 
 			<AddRule dispatch={dispatch} />
 			<div data-safety-page="" className="flex flex-col gap-4 px-2 pb-2 pt-[2px] phone:px-0">
 				{draw.alert === null ? null : <Banner tone="lost">{draw.alert}</Banner>}
+				{draw.health === undefined ? null : <HealthLine health={draw.health} />}
 				{draw.back === null ? null : <p data-safety-back="" className="m-0 px-3 text-meta text-muted">{draw.back}</p>}
 				{refused.some((check) => check.verdict === "unavailable") ? <Banner tone="warn">The checker could not answer some calls, so they were refused. Rules still decide the calls they match.</Banner> : null}
 				{draw.decisions === undefined ? null : (

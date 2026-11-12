@@ -23,7 +23,7 @@ import { checksOffSentence, offSinceWords, turnOffLabel, turnOnLabel, useChecksS
 
 export const subtitleOf = (station: TendBoardStation, machine: string | undefined): string => {
   if (station.presentation?.subtitle !== undefined) return station.presentation.subtitle
-  const sessions = listedSessions(station.sessions)
+  const sessions = station.sessions
   const related = childrenIndexOf(station.presentation, sessions)
   const known = new Set(sessions.map((session) => session.id))
   const children = sessions.filter((session) => {

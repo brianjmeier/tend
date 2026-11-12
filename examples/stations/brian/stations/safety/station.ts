@@ -17,7 +17,7 @@ import { FIXERS, PR_SIDES } from "./lib/pr-station/side";
 import { PassStopped, passSteps } from "./lib/pass-step";
 import { createReviewer, REVIEWER_REF, stoppedVerdict, type HeldChecks, type ReviewerChoice, type ReviewerFallback } from "./reviewer";
 import { classify, decodeRules, githubWriteOf, isFastForwardPush, NO_TIERS, pushRefusal, pushTargetsOf, TIERS, type UnreadablePush, withoutRule, withProject, withRule, type ProjectRules, type RulesFile, type TierName } from "./rules";
-import { drawOf, type SafetyDraw } from "./view";
+import { drawOf, healthOf, type SafetyDraw } from "./view";
 import { createWorkingHours, type WorkingHoursConfig } from "./lib/working-hours";
 
 export const SAFETY_STATION = "safety";
@@ -457,7 +457,7 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 
 	const draw = async (tend: SafetyTend, ctx: StationProps): Promise<void> => {
 		const [checks, file, standing] = await Promise.all([tend.permissions.checks({ limit: 200 }), rulesFile(), decisions.draw(ctx.machine), restoreChoice()]);
-		await tend.draw(drawOf(checks.checks, decodeRules(file), settings.rulesPath, reviewer.alert(), reviewer.back(), standing, reviewersDraw()));
+		await tend.draw(drawOf(checks.checks, decodeRules(file), settings.rulesPath, reviewer.alert(), reviewer.back(), standing, reviewersDraw(), healthOf(reviewer.health(), checks.checks, seams.clock.now())));
 	};
 
 	const gated = async (tend: SafetyTend, sessions: readonly GatedSession[], ctx: StationProps): Promise<void> => {

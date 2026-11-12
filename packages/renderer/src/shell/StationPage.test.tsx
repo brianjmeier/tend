@@ -8,7 +8,7 @@ import { cleanup, fireEvent, render, waitFor, within } from "../../test-support/
 import { createFakeTendClient, type TendBoardSession, type TendBoardStation, type TendBoardMachinePin, type TendStationRequest, type TendStationChange } from "../../../protocol/src/client"
 import type { HeaderStateAction, RegionStage } from "../../../kit/src/index"
 import { FRAME_TRAITS, MACHINE_FRAME_TRAITS } from "../../../protocol/src/wire-vocabulary"
-import { frameRecovery, StationPage } from "./StationPage"
+import { frameRecovery, StationPage, subtitleOf } from "./StationPage"
 
 afterEach(cleanup)
 
@@ -670,5 +670,26 @@ describe("the station's model menu", () => {
     expect(again.getByRole("status").textContent).toBe("Refreshing the list…")
     answer(catalog)
     await waitFor(() => expect(again.queryByRole("status")).toBeNull())
+  })
+})
+
+describe("the station header counts every session the station holds", () => {
+  const reviewer = (id: string, alive: boolean): TendBoardStation["sessions"][number] => ({
+    id,
+    callsign: `called-${id}`,
+    identityRevision: 0,
+    displayName: "Safety reviewer",
+    alive,
+    machine: "dev-brian",
+    terminal: "zellij",
+    mail: { revision: 0, count: 0 },
+    card: { station: null, agent: null },
+    unlisted: true,
+    ...(alive ? { conversation: { program: "pi", status: "running", revision: 1, epoch: 1, pendingRequests: 0, asks: { waiting: 0, open: 0 } } } : {}),
+  })
+
+  test("reviewers spawned unlisted, as Safety spawns them, count as sessions and live ones", () => {
+    const safety = station({ id: "safety", title: "Safety", sessions: [reviewer("r1", true), reviewer("r2", true), reviewer("r3", false)] })
+    expect(subtitleOf(safety, "dev-brian")).toBe("dev-brian · 3 sessions · 2 live")
   })
 })

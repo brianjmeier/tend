@@ -1452,8 +1452,8 @@ export interface Tend<Region = unknown, Card = unknown> {
     /** Verb: rest a conversation — its program stops; the session stays on
      *  its board, its words kept, revivable. Resting a resting one is a no-op. */
     rest(id: string): Promise<void>
-    /** Verb: list a session spawned `unlisted` — it joins the sidebar,
-     *  palette and counts. Showing a listed session is a no-op. */
+    /** Verb: list a session spawned `unlisted` — it joins the sidebar
+     *  and palette. Showing a listed session is a no-op. */
     show(id: string): Promise<void>
     /** Verb: `true` keeps a conversation's program running however long it
      *  sits settled; `false` lets the daemon's idle release stop it, its idle

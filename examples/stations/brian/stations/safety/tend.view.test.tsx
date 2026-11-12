@@ -30,6 +30,7 @@ const DRAW: SafetyDraw = {
 	back: null,
 	decisions: { machine: "local", proposed: [], saved: [], unreadable: null },
 	reviewers: { chosen: "pi", options: [{ value: "pi", label: "DeepSeek Flash on pi (tend-prs, then tend-backup)" }, { value: "claude-code-haiku", label: "Haiku on Claude Code · subscription" }, { value: "claude-code-sonnet", label: "Sonnet on Claude Code · subscription" }] },
+	health: { lastVerdictAt: "2026-10-09T12:04:00.000Z", answered: 12, unavailable: 3, route: "DeepSeek Flash on tend-prs" },
 };
 
 const runtime: TendViewRuntime = { station: { id: "safety", title: "Safety", updatedRevision: 0, draw: DRAW, view: null, sessions: [], frame: null } as unknown as TendViewRuntime["station"], titleId: "safety-title", now: Date.parse("2026-10-09T12:05:00.000Z") };
@@ -123,6 +124,18 @@ describe("the Safety page", () => {
 		cleanup();
 		const unreadable = "The decisions in /x could not be read, so none is in force: bad JSON";
 		expect(mount({ ...DRAW, decisions: { machine: "local", proposed: [], saved: [], unreadable } }).view.container.querySelector('[data-plate="decisions"]')!.textContent).toContain(unreadable);
+	});
+
+	test("a health line says when the last verdict came, how many checks were answered and came back unavailable, and the route", () => {
+		const line = mount(DRAW).view.container.querySelector("[data-safety-health]")!;
+		const at = new Date("2026-10-09T12:04:00.000Z").toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+		expect(line.textContent).toBe(`Last verdict at ${at}. In the last 10 minutes, 12 checks answered and 3 came back unavailable. Reviewers run on DeepSeek Flash on tend-prs.`);
+		cleanup();
+		const quiet = mount({ ...DRAW, health: { lastVerdictAt: null, answered: 0, unavailable: 0, route: null } }).view.container.querySelector("[data-safety-health]")!;
+		expect(quiet.textContent).toBe("No verdict since the daemon started. In the last 10 minutes, 0 checks answered and 0 came back unavailable. No reviewer route answers now.");
+		cleanup();
+		const { health: _, ...older } = DRAW;
+		expect(mount(older as SafetyDraw).view.container.querySelector("[data-safety-health]")).toBeNull();
 	});
 
 	test("shows the rules that hold patterns, from the shared file, and a pattern's × takes it out", async () => {

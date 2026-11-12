@@ -72,6 +72,9 @@ type Assigned = { id: string; reviews: number; briefed: boolean };
 type Failure = { why: string; error: Error; refusal: ProviderRefusal | null };
 type Restart = { failures: number; at: number; failure: Failure };
 
+export const HEALTH_WINDOW_MS = 10 * 60_000;
+export type ReviewerHealth = { lastVerdictAt: string | null; answered: number; route: string | null };
+
 const isReviewerRef = (ref: SessionRef): boolean => ref.kind === REVIEWER_REF.kind && ref.id === REVIEWER_REF.id;
 const callerOf = (session: Standing): string | null => (session.refs ?? []).find((ref) => ref.kind === REVIEWS_KIND)?.id ?? null;
 const isReviewerOnBoard = (session: Standing): boolean => (session.refs ?? []).some(isReviewerRef);
@@ -159,6 +162,19 @@ export const createReviewer = (options: ReviewerOptions) => {
 	const nextRung = (after: number): number | null => rungs().find((rung) => rung > after && !isDown(rung)) ?? null;
 	const everyRouteOut = (): string => `every reviewer route is out. ${rungs().map((rung) => `${labelOf(rung)}: ${down.get(rung)?.why ?? "not tried"}`).join("; ")}.`;
 	const isAllOut = (): boolean => routes.standIns.length > 0 && down.has(PRIMARY) && nextRung(PRIMARY) === null;
+	const verdictsAt: number[] = [];
+	const heardVerdict = (): void => {
+		const now = options.clock.now();
+		verdictsAt.push(now);
+		while (verdictsAt.length > 1 && verdictsAt[0]! < now - HEALTH_WINDOW_MS) verdictsAt.shift();
+	};
+	const routeNow = (): string | null => {
+		if (outage.standing() !== null) return null;
+		const primary = down.get(PRIMARY);
+		if (primary === undefined) return labelOf(PRIMARY);
+		const on = nextRung(PRIMARY);
+		return on === null ? null : `${labelOf(on)}: ${labelOf(PRIMARY)} is out, ${primary.why}`;
+	};
 	const allOutNote = (): string | null => (isAllOut() ? `Safety is unavailable: ${everyRouteOut()} Raise or reset the budget.` : null);
 	const runningNote = (): string | null => {
 		const primary = down.get(PRIMARY);
@@ -516,6 +532,11 @@ export const createReviewer = (options: ReviewerOptions) => {
 		flushOutage: (tend: ReviewerTend): Promise<void> => outage.flush(tend),
 		alert: (): string | null => allOutNote() ?? outage.alert() ?? runningNote(),
 		back: (): string | null => outage.back(),
+		health: (): ReviewerHealth => {
+			const since = options.clock.now() - HEALTH_WINDOW_MS;
+			const last = verdictsAt.at(-1);
+			return { lastVerdictAt: last === undefined ? null : new Date(last).toISOString(), answered: verdictsAt.filter((at) => at >= since).length, route: routeNow() };
+		},
 		isReviewer: (sessionId: string): boolean => [...assigned.values()].some((reviewer) => reviewer.id === sessionId),
 		reconcile,
 		/** Brian moved the reviewers: each one now running hands over to a fresh one on the new routes at its caller's next check. */
@@ -603,6 +624,7 @@ export const createReviewer = (options: ReviewerOptions) => {
 			const { reviewing, waiting } = owned(sessionId, input.check, onBoard, "Only the Safety reviewer answers checks.");
 			pending.delete(input.check);
 			heard.add(sessionId);
+			heardVerdict();
 			replaced.delete(sessionId);
 			outage.reviewed(reviewing.caller);
 			if (reviewing.caller !== null) {
