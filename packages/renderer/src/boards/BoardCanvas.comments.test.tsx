@@ -15,6 +15,7 @@ import { PIN_PX } from "./board-comment-layout"
 import { bridgedPages, type PageLayout } from "../../test-support/page-frames"
 import { installPageCapturePort } from "./page-capture"
 import type { TendBoardCapturesPort } from "../../../protocol/src/page-capture-wire"
+import { boardSession, boardStation } from "../../../protocol/test-support/board-snapshots"
 
 afterEach(() => {
   cleanup()
@@ -57,9 +58,10 @@ const drawing = (comments: readonly BoardComment[] = [draft, sent, resolved], se
 const conversation = (board: BoardRecord) =>
   ({ program: "pi", status: "idle", revision: 1, epoch: 1, pendingRequests: 0, boards: { plan: board } }) as unknown as NonNullable<TendBoardSession["conversation"]>
 
-const planner = (board: BoardRecord): TendBoardSession => ({
-  id: "sess-plan", callsign: "called-sess-plan", identityRevision: 0, displayName: "Planner", alive: true, machine: "local", terminal: "rpc",
-  mail: { revision: 0, count: 0 }, card: { station: null, agent: null }, conversation: conversation(board),
+const planner = (board: BoardRecord): TendBoardSession => boardSession("sess-plan", {
+  displayName: "Planner",
+  terminal: "rpc",
+  conversation: conversation(board),
 })
 
 type Calls = { drafts: BoardCommentDraftInput[]; sends: BoardCommentsSendInput[]; replies: BoardCommentReplyInput[]; resolves: BoardCommentResolveInput[]; deletes: BoardCommentDeleteInput[]; clears: BoardCommentsClearResolvedInput[]; patches: BoardPatchInput[] }
@@ -439,11 +441,12 @@ describe("sending the batch", () => {
   test("a station's board chooses among the sessions hosted there and sends to the chosen one", () => {
     const it = world()
     const hosted = (id: string, displayName: string): TendBoardSession => ({ ...planner(drawing([])), id, displayName })
-    const stations: TendBoardStation[] = [{
-      id: "planner", title: "Planning", updatedRevision: 1, draw: null, view: null, frame: null,
+    const stations: TendBoardStation[] = [boardStation("planner", {
+      title: "Planning",
+      updatedRevision: 1,
       sessions: [hosted("s1", "Planner"), hosted("s2", "Builder")],
       boards: { plan: drawing([draft]) },
-    }]
+    })]
     const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} address={{ station: "planner" }} stations={stations} initialCamera={{ x: 0, y: 0, scale: 1 }} />)
     fireEvent.keyDown(window, { key: "n" })
     const send = view.getByRole("button", { name: "Send drafts (1)" }) as HTMLButtonElement

@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test"
 
 import type { TendClientState, TendSettings } from "../../../packages/protocol/src/client"
 import { createVisualTendClient } from "./visual-client"
+import { boardSnapshot, boardStation } from "../../../packages/protocol/test-support/board-snapshots"
 
 const someSettings: TendSettings = {
   appearance: "light",
@@ -26,7 +27,7 @@ describe("the visual client", () => {
     client.publish({
       status: "ready",
       settings: someSettings,
-      snapshot: { revision: 2, stations: [] },
+      snapshot: boardSnapshot({ revision: 2, stations: [] }),
     })
     expect(notifications).toBe(1)
     expect(client.getState().status).toBe("ready")
@@ -38,16 +39,8 @@ describe("the visual client", () => {
 
   test("a published snapshot is a copy, unreachable from the fixture", () => {
     const client = createVisualTendClient({ status: "connecting" })
-    const station = {
-      id: "workers",
-      title: "Workers",
-      updatedRevision: 1,
-      draw: null,
-      view: null,
-      sessions: [],
-      frame: null,
-    }
-    const snapshot = { revision: 1, stations: [station] }
+    const station = { ...boardStation("workers"), title: "Workers", updatedRevision: 1 }
+    const snapshot = { ...boardSnapshot(), revision: 1, stations: [station] }
 
     client.publish({ status: "ready", settings: someSettings, snapshot })
 

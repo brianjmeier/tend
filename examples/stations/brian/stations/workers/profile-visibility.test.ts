@@ -1,3 +1,4 @@
+import { boardSession } from "../../../../../packages/protocol/test-support/board-snapshots"
 
 import { MINUTE, testClock } from "tend/testing";
 import { describe, expect, test } from "bun:test";
@@ -74,20 +75,8 @@ describe("workerSearchRow", () => {
 });
 
 describe("presentProfileWorkers", () => {
-	const session = (id: string, displayName: string) => ({
-		id,
-		callsign: `called-${id}`,
-		identityRevision: 0,
-		displayName,
-		alive: true,
-		machine: "local",
-		terminal: "zellij",
-		mail: { revision: 0, count: 0 },
-		card: { station: null, agent: null }, asks: [],
-		conversation: { program: "pi", status: "running" as const, revision: 1, epoch: 1, pendingRequests: 0, asks: { waiting: 0, open: 0 } },
-		createdAt: ago(14),
-		lastActiveAt: ago(2),
-	});
+	const conversation = { program: "pi", status: "running" as const, revision: 1, epoch: 1, pendingRequests: 0, asks: { waiting: 0, open: 0 } };
+	const session = (id: string, displayName: string) => ({ ...boardSession(id, { displayName, createdAt: ago(14), lastActiveAt: ago(2) }), conversation });
 	const worker = (slot: string, sessionId: string, goal: string): WorkerSummary => ({
 		slot, workerId: slot, sessionId, role: "frontline", origin: { kind: "user" }, supervisor: null, root: slot, depth: 0, goal, state: "running", tickets: [], createdAt: ago(14),
 		workspace: { mode: "isolated", cwd: `/clones/${slot}`, repository: "tend", branch: "feature/brian/the-1" },

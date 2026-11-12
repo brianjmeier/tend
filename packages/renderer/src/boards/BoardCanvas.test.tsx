@@ -29,6 +29,7 @@ import { arrowEnds, BoardCanvas, boundsOf, CAMERA_SETTLE_MS, fitCamera, islandPl
 import { TOOL_KEYS, type Tool } from "./pen"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
+import { boardSession, boardSnapshot, boardStation } from "../../../protocol/test-support/board-snapshots"
 
 afterEach(cleanup)
 
@@ -44,16 +45,9 @@ const conversation = (boards?: Record<string, BoardRecord>, status = "idle") =>
     ...(boards === undefined ? {} : { boards }),
   }) as unknown as NonNullable<TendBoardSession["conversation"]>
 
-const session = (boards?: Record<string, BoardRecord>): TendBoardSession => ({
-  id: "sess-plan",
-  callsign: "called-sess-plan",
-  identityRevision: 0,
+const session = (boards?: Record<string, BoardRecord>): TendBoardSession => boardSession("sess-plan", {
   displayName: "Planner",
-  alive: true,
-  machine: "local",
   terminal: "rpc",
-  mail: { revision: 0, count: 0 },
-  card: { station: null, agent: null },
   conversation: conversation(boards),
 })
 const worker: TendBoardSession = {
@@ -1017,16 +1011,12 @@ describe("the Board", () => {
     expect(view.container.textContent).not.toMatch(/add a board|new board/i)
   })
 
-  const prs: TendBoardStation = {
-    id: "prs",
+  const prs: TendBoardStation = boardStation("prs", {
     title: "Pull requests",
     updatedRevision: 1,
-    draw: null,
-    view: null,
     sessions: [worker],
-    frame: null,
     boards: { "pr:3075": board },
-  }
+  })
 
   test("a station address draws the station's board and patches with the station as owner", async () => {
     const it = world()
@@ -3408,7 +3398,7 @@ test("two shapes with colliding UUID prefixes both remain on the board", async (
   }
   const initial: BoardRecord = { revision: 0, shapes: [] }
   let boards: Record<string, BoardRecord> | undefined = { plan: initial }
-  const client = createFakeTendClient({ status: "ready", snapshot: { revision: 1, stations: [] }, settings: { appearance: "light", stationsDirectory: "/test/stations" } }, {
+  const client = createFakeTendClient({ status: "ready", snapshot: boardSnapshot({ revision: 1, stations: [] }), settings: { appearance: "light", stationsDirectory: "/test/stations" } }, {
     patchBoard: async (input) => {
       boards = applyBoardPatch(boards, input.board, input.ops, () => true, { artifacts: "agent" })
     },

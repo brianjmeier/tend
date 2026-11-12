@@ -2,8 +2,9 @@ import { describe, expect, test } from "bun:test"
 
 import type { TendBoardStation } from "../../../protocol/src/client"
 import { failureOffersFor, sessionToOpen, type LentPress } from "./failure-offers"
+import { boardStation } from "../../../protocol/test-support/board-snapshots"
 
-const station = (id: string, extra: Partial<TendBoardStation> = {}): TendBoardStation => ({ id, title: id, updatedRevision: 0, draw: null, view: null, sessions: [], frame: null, ...extra })
+const station = (id: string, extra: Partial<TendBoardStation> = {}): TendBoardStation => boardStation(id, extra)
 
 const upkeep = station("upkeep", { icon: "wrench", actions: [{ name: "report", title: "Report a problem", takesInput: false }, { name: "fix", title: "Fix in Upkeep", takesInput: true, offers: "station-failure" }] })
 const failing = station("prs", { frame: { kind: "loop-failing", detail: "It threw." } })

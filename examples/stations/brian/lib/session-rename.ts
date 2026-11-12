@@ -1,6 +1,6 @@
 
 import { useState } from "react";
-import { useSessionAffordances, type TendBoardSession } from "tend/kit";
+import { useSessionAffordances, type RegionProps } from "tend/kit";
 
 import { quietly } from "./errors";
 
@@ -11,7 +11,7 @@ export type RowEditing = {
 	readonly onCancel: () => void;
 };
 
-export function useSessionRename(sessions: readonly TendBoardSession[]) {
+export function useSessionRename(sessions: RegionProps["sessions"]) {
 	const affordances = useSessionAffordances();
 	const [renaming, setRenaming] = useState<{ readonly id: string; readonly value: string } | null>(null);
 	const commit = () => {

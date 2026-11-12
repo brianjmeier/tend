@@ -4,11 +4,11 @@ import { afterEach, describe, expect, test } from "bun:test"
 import type { TendBoardStation } from "../../../protocol/src/client"
 import type { StationNotice, StationPresentation } from "../../../protocol/src/presentation"
 import { dismissNotice, readNoticeMemory, settleNotices, writeNoticeMemory, type NoticeState } from "./station-notices"
+import { boardStation } from "../../../protocol/test-support/board-snapshots"
 
 afterEach(() => window.localStorage.clear())
 
-const station = (id: string, presentation?: StationPresentation): TendBoardStation => ({
-  id, title: id, updatedRevision: 0, draw: null, view: null, frame: null, sessions: [],
+const station = (id: string, presentation?: StationPresentation): TendBoardStation => boardStation(id, {
   ...(presentation === undefined ? {} : { presentation }),
 })
 const needs = (id: string, headline = `${id} needs you`): StationNotice => ({ id, headline, severity: "needs" })

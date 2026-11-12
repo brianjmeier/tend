@@ -11,6 +11,7 @@ import { BoardCanvas } from "./BoardCanvas"
 import { bridgedPages } from "../../test-support/page-frames"
 import { installExternalLinkPort } from "../platform/external-links"
 import { installMachineFileLinkPort, type MachineFileLinkTarget } from "../platform/machine-file-links"
+import { boardSession } from "../../../protocol/test-support/board-snapshots"
 
 afterEach(() => {
   cleanup()
@@ -31,9 +32,9 @@ const boardOf = (asks: { html: string; drawnBy: string | undefined }): BoardReco
 
 const board: BoardRecord = boardOf({ html: FORM, drawnBy: "tend" })
 
-const planner = (held: BoardRecord = board): TendBoardSession => ({
-  id: "sess-plan", callsign: "called-sess-plan", identityRevision: 0, displayName: "Planner", alive: true, machine: "local", terminal: "rpc",
-  mail: { revision: 0, count: 0 }, card: { station: null, agent: null },
+const planner = (held: BoardRecord = board): TendBoardSession => boardSession("sess-plan", {
+  displayName: "Planner",
+  terminal: "rpc",
   conversation: { program: "pi", status: "idle", revision: 1, epoch: 1, pendingRequests: 0, boards: { plan: held } } as unknown as NonNullable<TendBoardSession["conversation"]>,
 })
 

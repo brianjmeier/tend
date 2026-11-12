@@ -12,6 +12,7 @@ import { installBoardStorePort, readBoardPreferences, reloadBoardPreferences } f
 import { createFakeTendClient, type TendBoardSession } from "../../../protocol/src/client"
 import { Stage } from "./Stage"
 import { preloadBoardCanvas } from "./LazyBoardCanvas"
+import { boardSession } from "../../../protocol/test-support/board-snapshots"
 
 beforeEach(() => {
   installBoardStorePort()
@@ -30,16 +31,9 @@ const conversation = (boards?: unknown) =>
     ...(boards === undefined ? {} : { boards }),
   }) as unknown as NonNullable<TendBoardSession["conversation"]>
 
-const session = (boards?: unknown): TendBoardSession => ({
-  id: "sess-plan",
-  callsign: "called-sess-plan",
-  identityRevision: 0,
+const session = (boards?: unknown): TendBoardSession => boardSession("sess-plan", {
   displayName: "Planner",
-  alive: true,
-  machine: "local",
   terminal: "rpc",
-  mail: { revision: 0, count: 0 },
-  card: { station: null, agent: null },
   conversation: conversation(boards),
 })
 

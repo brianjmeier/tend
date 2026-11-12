@@ -187,9 +187,8 @@ describe("the boards drawn from a snapshot", () => {
     expect(boardsOfSnapshot(withBillingBoard(lockedBoard(STARTER_BOARDS.blank)))(opened("billing"))!.tendy).toMatchObject({ name: "Billing rewrite", talk: { kind: "tendy", tendy: "billing" } })
   })
 
-  test("a Tendy no snapshot shows has no board, and an old daemon's snapshot without Home's garden draws none", () => {
+  test("a Tendy no snapshot shows has no board", () => {
     expect(boardsOfSnapshot(SNAPSHOT)(opened("gone"))).toBeNull()
-    expect(gardenOf({ revision: 1, stations: [] })).toBeNull()
   })
 
   test("an answer names the ask's request and the exact value of the option pressed", () => {

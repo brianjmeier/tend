@@ -3,17 +3,17 @@ import { afterEach, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor } from "../../test-support/render"
 import { createFakeTendClient } from "../../../protocol/src/client"
 import { TendApp } from "./App"
+import { boardSnapshot, boardStation } from "../../../protocol/test-support/board-snapshots"
 
 afterEach(cleanup)
 
 const disconnected = (reason: "auth-required" | "transport" = "auth-required") => ({
   status: "ready" as const,
   settings: { appearance: "light" as const, stationsDirectory: "/private/tmp/tend-auth-fixture" },
-  snapshot: { revision: 1, stations: [{
-    id: "workers", title: "Workers", updatedRevision: 1, draw: null, view: null,
-    sessions: [],
-    frame: { kind: "reconnecting" as const, detail: 'The machine "brian@dev" needs you to sign in again.', reason },
-  }] },
+  snapshot: boardSnapshot({ revision: 1, stations: [boardStation("workers", {
+    title: "Workers", updatedRevision: 1,
+    frame: { kind: "reconnecting", detail: 'The machine "brian@dev" needs you to sign in again.', reason },
+  })] }),
 })
 
 test("an expired login is a standing Sign in on the machine, with no pop-up, that runs the computer's sign-in", async () => {
@@ -25,7 +25,7 @@ test("an expired login is a standing Sign in on the machine, with no pop-up, tha
   expect(signIn.querySelector("svg.lucide-key-round")).not.toBeNull()
   fireEvent.click(signIn)
   await waitFor(() => expect(steps).toEqual(["login", "redial"]))
-  act(() => client.publish({ ...disconnected(), snapshot: { revision: 2, stations: [] } }))
+  act(() => client.publish({ ...disconnected(), snapshot: boardSnapshot({ revision: 2, stations: [] }) }))
   await waitFor(() => expect(view.queryByRole("button", { name: "Sign in" })).toBeNull())
 })
 

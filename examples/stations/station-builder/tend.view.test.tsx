@@ -3,7 +3,7 @@ import "./test-dom"
 import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, render, waitFor, within } from "@ui/test-support/render"
 import { useState, type ReactNode } from "react"
-import { TendViewProvider, type RegionProps, type TendBoardStation } from "tend/kit"
+import { TendViewProvider, type RegionProps, type TendBoardSession, type TendBoardStation } from "tend/kit"
 
 import StationBuilderView, { DRAFT_STATE, viewWordOf } from "./tend.view"
 import type { BuilderDraw, DraftRow } from "./types"
@@ -18,6 +18,7 @@ const station = (sessions: TendBoardStation["sessions"] = []): TendBoardStation 
   view: null,
   sessions,
   frame: null,
+  childRoles: [],
 })
 
 function Page({ children, sessions = [] }: { readonly children: ReactNode; readonly sessions?: TendBoardStation["sessions"] }) {
@@ -56,7 +57,7 @@ const aDraw = (over: Partial<BuilderDraw> = {}): BuilderDraw => ({
   ...over,
 })
 
-const renderView = (draw: BuilderDraw | null, dispatch: RegionProps["dispatch"] = async () => ({}), sessions: RegionProps["sessions"] = []) =>
+const renderView = (draw: BuilderDraw | null, dispatch: RegionProps["dispatch"] = async () => ({}), sessions: TendBoardSession[] = []) =>
   render(
     <Page sessions={sessions}>
       <StationBuilderView draw={draw} sessions={sessions} frame={null} stage={stage} dispatch={dispatch} />
@@ -167,7 +168,7 @@ describe("the Station builder view", () => {
   })
 
   test("a builder conversation is a session row", () => {
-    const session = { id: "sess-1", callsign: "called-sess-1", identityRevision: 0, displayName: "Station builder", alive: true, machine: "local", terminal: "zellij", mail: { revision: 0, count: 0 }, card: { station: null, agent: null }, asks: [], conversation: { program: "pi", status: "running" as const, revision: 1, epoch: 1, pendingRequests: 0, asks: { waiting: 0, open: 0 } } }
+    const session = { id: "sess-1", callsign: "called-sess-1", identityRevision: 0, displayName: "Station builder", alive: true, machine: "local", terminal: "zellij", mail: { revision: 0, count: 0 }, card: { station: null, agent: null }, board: { template: { id: "blank", regions: [] }, proposals: [] }, asks: [], conversation: { program: "pi", status: "running" as const, revision: 1, epoch: 1, pendingRequests: 0, asks: { waiting: 0, open: 0 } } }
     const view = renderView(aDraw(), async () => ({}), [session])
     expect(view.getByRole("button", { name: /^Station builder/ })).toBeDefined()
     expect(view.queryByText("No builder sessions")).toBeNull()

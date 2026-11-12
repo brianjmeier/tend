@@ -12,6 +12,7 @@ import { BUILDER_STATION_ID, DOCS_HREF } from "./palette-index"
 import { installUpdatesPort, type UpdatesPort } from "../platform/updates"
 import { NEW_STATION_CAPACITY, NEW_STATION_STORE_KEY, readNewStationRecord, unresolvedNewStationAttempts } from "./new-station-request"
 import { BUILDER_INSTALLED, boardStanding, KEYS, machineRows, NEW_STATION_ABSOLUTE, NEW_STATION_AT_CAPACITY, NEW_STATION_PENDING, NEW_STATION_TEMPLATE, NEW_STATION_UNRECORDED, newStationOffer, releaseSentence, SettingsPage, stationStanding, stationTitle } from "./SettingsPage"
+import { boardSession, boardSnapshot, boardStation as fixtureStation } from "../../../protocol/test-support/board-snapshots"
 
 afterEach(() => {
   cleanup()
@@ -44,28 +45,9 @@ test("Updates is the first section, offered only when the desktop update port is
   expect(mobile.view.queryByRole("button", { name: "Updates" })).toBeNull()
 })
 
-const session = (id: string, alive = true): TendBoardSession => ({
-  id,
-  callsign: `called-${id}`,
-  identityRevision: 0,
-  displayName: id,
-  alive,
-  machine: "dev-brian",
-  terminal: "zellij",
-  mail: { revision: 0, count: 0 },
-  card: { station: null, agent: null },
-})
+const session = (id: string, alive = true): TendBoardSession => boardSession(id, { alive, machine: "dev-brian" })
 
-const boardStation = (id: string, title: string, extra: Partial<TendBoardStation> = {}): TendBoardStation => ({
-  id,
-  title,
-  updatedRevision: 0,
-  draw: null,
-  view: null,
-  sessions: [],
-  frame: null,
-  ...extra,
-})
+const boardStation = (id: string, title: string, extra: Partial<TendBoardStation> = {}): TendBoardStation => fixtureStation(id, { title, ...extra })
 
 const boardStations: readonly TendBoardStation[] = [
   boardStation("workers", "Workers", { sessions: [session("w1"), session("w2", false)] }),
@@ -112,7 +94,7 @@ const mount = (
   const calls: Calls = { reloaded: [], released: [], opened: [], loaded: [], customized: [], configured: [], ownSettings: [], listed: 0 }
   const owning = new Set(facts.ownSettings ?? [])
   const client = createFakeTendClient(
-    { status: "ready", settings: { appearance: "light", stationsDirectory: "/Users/sample/.config/tend/stations" }, snapshot: { revision: 1, stations: [] } },
+    { status: "ready", settings: { appearance: "light", stationsDirectory: "/Users/sample/.config/tend/stations" }, snapshot: boardSnapshot({ revision: 1, stations: [] }) },
     {
       ...(facts.loadStation === undefined
         ? {}
@@ -198,7 +180,7 @@ describe("saving (ledger 240 #4)", () => {
     const saved: TendSettings[] = []
     const settings: TendSettings = { appearance: "light", stationsDirectory: "/Users/sample/.config/tend/stations" }
     const client = createFakeTendClient(
-      { status: "ready", settings, snapshot: { revision: 1, stations: [] } },
+      { status: "ready", settings, snapshot: boardSnapshot({ revision: 1, stations: [] }) },
       { updateSettings: (next) => {
           saved.push(next)
           return new Promise<void>(() => {})
@@ -237,7 +219,7 @@ describe("saving (ledger 240 #4)", () => {
   test("the page prints the edit while it is in flight, and the snapshot takes it back over", () => {
     const settings: TendSettings = { appearance: "light", stationsDirectory: "/Users/sample/.config/tend/stations" }
     const client = createFakeTendClient(
-      { status: "ready", settings, snapshot: { revision: 1, stations: [] } },
+      { status: "ready", settings, snapshot: boardSnapshot({ revision: 1, stations: [] }) },
       { updateSettings: () => new Promise<void>(() => {}) },
     )
     const page = (settings: TendSettings) => (
@@ -271,7 +253,7 @@ describe("saving (ledger 240 #4)", () => {
 describe("the stations directory", () => {
   test("names the directory the daemon reads stations from, not the client's own settings", () => {
     const settings: TendSettings = { appearance: "light", stationsDirectory: "~/.config/tend/stations" }
-    const client = createFakeTendClient({ status: "ready", settings, snapshot: { revision: 1, stations: [] } })
+    const client = createFakeTendClient({ status: "ready", settings, snapshot: boardSnapshot({ revision: 1, stations: [] }) })
     const view = render(
       <SettingsPage
         client={client}
@@ -297,7 +279,7 @@ describe("the stations directory", () => {
 
   test("names no directory until the daemon has said where it reads them", () => {
     const settings: TendSettings = { appearance: "light", stationsDirectory: "~/.config/tend/stations" }
-    const client = createFakeTendClient({ status: "ready", settings, snapshot: { revision: 1, stations: [] } })
+    const client = createFakeTendClient({ status: "ready", settings, snapshot: boardSnapshot({ revision: 1, stations: [] }) })
     const view = render(
       <SettingsPage
         client={client}
@@ -1043,7 +1025,7 @@ describe("Configure (S3)", () => {
 
 test("Settings › Credentials lists every host's declared credentials, on the pane and a section deep on the phone", async () => {
   const client = createFakeTendClient(
-    { status: "ready", settings: { appearance: "light", stationsDirectory: "/Users/sample/.config/tend/stations" }, snapshot: { revision: 1, stations: [] } },
+    { status: "ready", settings: { appearance: "light", stationsDirectory: "/Users/sample/.config/tend/stations" }, snapshot: boardSnapshot({ revision: 1, stations: [] }) },
     {
       listCredentials: async () => ({
         hosts: [{ machine: "local", local: true, credentials: [{ name: "JEV_KEY", entered: false, stations: [{ id: "jev", writable: false }] }] }],
@@ -1082,7 +1064,7 @@ test("Settings › Credentials lists every host's declared credentials, on the p
 
 test("Settings › Agents renders the daemon's agent policy view and Credentials holds its sign-ins, on the pane and a section deep on the phone", async () => {
   const client = createFakeTendClient(
-    { status: "ready", settings: { appearance: "light", stationsDirectory: "/Users/sample/.config/tend/stations" }, snapshot: { revision: 1, stations: [] } },
+    { status: "ready", settings: { appearance: "light", stationsDirectory: "/Users/sample/.config/tend/stations" }, snapshot: boardSnapshot({ revision: 1, stations: [] }) },
     {
       listCredentials: async () => ({ hosts: [{ machine: "local", local: true, credentials: [] }], unreachable: [] }),
       agents: {

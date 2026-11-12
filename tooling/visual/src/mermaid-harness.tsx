@@ -13,6 +13,7 @@ import { loadMermaid, mermaidRenderer, SECURED_KEYS } from "../../../packages/re
 import type { TendBoardSession } from "../../../packages/protocol/src/client"
 import { createVisualTendClient } from "./visual-client"
 import { getVisualState } from "./visual-fixtures"
+import { boardSession } from "../../../packages/protocol/test-support/board-snapshots"
 
 installScreenMark()
 ;(window as unknown as { tendDiagrams: typeof mermaidRenderer }).tendDiagrams = mermaidRenderer
@@ -35,16 +36,9 @@ const sourceOf = async (): Promise<string | undefined> => {
   return answer.text()
 }
 
-const session = (board: BoardRecord): TendBoardSession => ({
-  id: "sess-plan",
-  callsign: "called-sess-plan",
-  identityRevision: 0,
+const session = (board: BoardRecord): TendBoardSession => boardSession("sess-plan", {
   displayName: "Planner",
-  alive: true,
-  machine: "local",
   terminal: "rpc",
-  mail: { revision: 0, count: 0 },
-  card: { station: null, agent: null },
   conversation: {
     program: "pi",
     status: "idle",

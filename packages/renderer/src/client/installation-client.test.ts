@@ -6,6 +6,7 @@ import { createInstallationTendClient } from "./installation-client"
 import { createRideOut } from "../../../protocol/src/ride-out"
 import { testClock } from "../../../protocol/src/test-clock"
 import { UNREACHABLE_AFTER_MS } from "../../../protocol/src/connection-state"
+import { boardSession, boardSnapshot, boardStation } from "../../../protocol/test-support/board-snapshots"
 
 const immediate = createRideOut({ clock: testClock({ startsAt: 0 }), mintInvocationId: () => "inv" })
 const ridingOut = () => {
@@ -14,10 +15,10 @@ const ridingOut = () => {
 }
 
 const settings = { appearance: "system" as const, stationsDirectory: "stations" }
-const snapshot = (station: string, session = `${station}-session`): TendBoardSnapshot => ({ revision: 1, stations: [{
-  id: station, title: station, childRoles: [], updatedRevision: 1, draw: { opaque: station }, view: { href: `/v1/views/${station}/abc`, fingerprint: "abc" },
-  frame: null, sessions: [{ id: session, callsign: `called-${session}`, identityRevision: 0, displayName: session, alive: true, machine: "local", terminal: "zellij", mail: { revision: 0, count: 0 }, board: { template: { id: "garden", regions: [] }, proposals: [] }, card: { station: null, agent: null } }],
-}] })
+const snapshot = (station: string, session = `${station}-session`): TendBoardSnapshot => boardSnapshot({ revision: 1, stations: [boardStation(station, {
+  updatedRevision: 1, draw: { opaque: station }, view: { href: `/v1/views/${station}/abc`, fingerprint: "abc" },
+  sessions: [boardSession(session)],
+})] })
 const source = (initial: TendBoardSnapshot) => {
   const calls: string[] = []
   const direct: string[] = []
@@ -59,7 +60,7 @@ test("home and peer stations coexist, and remote actions, reads, views and conve
 })
 
 test("a frame's stations share a machine only when one machine owns both", async () => {
-  const twoStations: TendBoardSnapshot = { revision: 1, stations: [...snapshot("workers").stations, ...snapshot("prs").stations] }
+  const twoStations: TendBoardSnapshot = boardSnapshot({ revision: 1, stations: [...snapshot("workers").stations, ...snapshot("prs").stations] })
   const home = source(snapshot("tunnels")), peer = source(twoStations)
   const client = createInstallationTendClient({ rideOut: immediate, machines: async () => [{ machineId: "local", client: home.client }, { machineId: "brian@peer", client: peer.client }], isolatedViews: { frameUrl: "/isolated-view.html", postFrame: () => {} } })
   await client.start()
@@ -175,7 +176,7 @@ test("a peer HOME says is updating keeps its rows under HOME's words, and a pres
 test("a peer HOME says is settling frames only its stations still building with the desktop's loading words, and a press reaches it", async () => {
   const building = { kind: "building" as const, detail: "Building this station; it goes live when its build finishes." }
   const settling = { ...snapshot("tunnels"), machineUpdates: [{ machineId: "brian@peer", label: "dev-brian", from: "0.0.1-alpha.85", to: "0.0.1-alpha.86", phase: "settling" as const }] }
-  const peerStations = (pantry: typeof building | null): TendBoardSnapshot => ({ revision: 2, stations: [...snapshot("workers").stations, { ...snapshot("pantry").stations[0]!, frame: pantry }] })
+  const peerStations = (pantry: typeof building | null): TendBoardSnapshot => boardSnapshot({ revision: 2, stations: [...snapshot("workers").stations, { ...snapshot("pantry").stations[0]!, frame: pantry }] })
   const home = source(settling), peer = source(peerStations(building))
   const client = createInstallationTendClient({ rideOut: immediate, machines: async () => [{ machineId: "local", client: home.client }, { machineId: "brian@peer", client: peer.client }], isolatedViews: null })
   await client.start()

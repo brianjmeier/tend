@@ -11,6 +11,7 @@ import { resetViewFailures } from "../stations/view-failures"
 import { createFakeTendClient, type TendBoardSession, type TendClientState } from "../../../protocol/src/client"
 import { detachedWindowLabel, installDetachedWindowPort, type DetachedSubject, type DetachedWindowPort } from "../boards/own-window"
 import { type BoardRef } from "../../../boards/src/board-holder"
+import { boardSession, boardSnapshot, boardStation } from "../../../protocol/test-support/board-snapshots"
 
 afterEach(cleanup)
 afterEach(() => {
@@ -20,16 +21,9 @@ afterEach(() => {
   resetViewFailures()
 })
 
-const session = (id: string, displayName: string, boards: Record<string, BoardRecord>): TendBoardSession => ({
-  id,
-  callsign: `called-${id}`,
-  identityRevision: 0,
+const session = (id: string, displayName: string, boards: Record<string, BoardRecord>): TendBoardSession => boardSession(id, {
   displayName,
-  alive: true,
   machine: "dev-brian",
-  terminal: "zellij",
-  mail: { revision: 0, count: 0 },
-  card: { station: null, agent: null },
   conversation: { program: "pi", status: "idle", revision: 1, epoch: 1, pendingRequests: 0, asks: { waiting: 0, open: 0 }, boards } as unknown as NonNullable<TendBoardSession["conversation"]>,
 })
 
@@ -48,22 +42,17 @@ const explainer: BoardRecord = { name: "Explainer", revision: 1, shapes: [{ id: 
 const worldWith = (leadIndex: BoardRecord): TendClientState => ({
   status: "ready",
   settings: { appearance: "light", stationsDirectory: "/Users/sample/.config/tend/stations" },
-  snapshot: {
+  snapshot: boardSnapshot({
     revision: 1,
     stations: [
-      presentFixtureStation({
-        id: "workers",
+      presentFixtureStation(boardStation("workers", {
         title: "Workers",
-        updatedRevision: 0,
-        draw: null,
-        view: null,
-        frame: null,
         boards: { queue },
         sessions: [session("w1", "Lead", { index: leadIndex }), session("w2", "Explainer worker", { other, explainer })],
-      }),
+      })),
     ],
     machinePins: [{ stationId: "workers", machineId: "dev-brian", isThisMachine: false, pinned: "dev-brian", declared: "dev-brian" }],
-  },
+  }),
 })
 
 const world = () => worldWith(index)

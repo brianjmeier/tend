@@ -12,22 +12,16 @@ import { bridgedPages, type PageLayout } from "../../test-support/page-frames"
 import { BoardPlaces, type BoardPlacesPort, type PlaceLanding } from "./board-places-port"
 import type { BoardGoHow } from "../../../kit/src/board"
 import type { BoardPlace } from "./board-places"
+import { boardSession } from "../../../protocol/test-support/board-snapshots"
 
 afterEach(cleanup)
 
 const conversation = (boards: Record<string, BoardRecord>) =>
   ({ program: "pi", status: "idle", revision: 1, epoch: 1, pendingRequests: 0, asks: { waiting: 0, open: 0 }, boards }) as unknown as NonNullable<TendBoardSession["conversation"]>
 
-const sessionOf = (id: string, name: string, boards: Record<string, BoardRecord>): TendBoardSession => ({
-  id,
-  callsign: `called-${id}`,
-  identityRevision: 0,
+const sessionOf = (id: string, name: string, boards: Record<string, BoardRecord>): TendBoardSession => boardSession(id, {
   displayName: name,
-  alive: true,
-  machine: "local",
   terminal: "rpc",
-  mail: { revision: 0, count: 0 },
-  card: { station: null, agent: null },
   conversation: conversation(boards),
 })
 

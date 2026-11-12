@@ -1,3 +1,4 @@
+import { boardStation } from "../../../../../packages/protocol/test-support/board-snapshots"
 import { afterEach, expect, test } from "bun:test";
 import { cleanup, render, within } from "../../../../../packages/renderer/test-support/render";
 import { TendViewProvider, type TendViewRuntime } from "tend/kit";
@@ -10,7 +11,7 @@ afterEach(cleanup);
 const mountDescription = (body: string) => {
 	const draw = drawOf({ now: NOW, tickets: [{ id: "THE-1", title: "Read this ticket", status: "backlog", body }] });
 	const runtime: TendViewRuntime = {
-		station: { id: "backlog", title: "Backlog", updatedRevision: 0, draw, view: null, sessions: [], frame: null } as TendViewRuntime["station"],
+		station: boardStation("backlog", { title: "Backlog", draw }),
 		titleId: "backlog-title", now: Date.parse(NOW),
 	};
 	const view = render(<TendViewProvider runtime={runtime}><TicketDesk draw={draw} sessions={[]} frame={null} dispatch={async () => ({})} stage={{ key: null, open: () => {}, close: () => {} }} staged="THE-1" Conversation={() => null} /></TendViewProvider>);
@@ -48,7 +49,7 @@ test("a spec that landed out of rounds lists its open findings, and a held ticke
 	const row = { ...draw.rows[0]!, loop: { stage: "out-of-rounds" as const, rounds: 3, findings: ["no file is named"], headline: "spec review · out of rounds · 1 finding open" }, questions: [{ text: "Which database?", options: [{ label: "Postgres", consequence: "adds a migration" }, { label: "SQLite", consequence: "" }] }] };
 	const held = { ...draw, rows: [row] };
 	const runtime: TendViewRuntime = {
-		station: { id: "backlog", title: "Backlog", updatedRevision: 0, draw: held, view: null, sessions: [], frame: null } as TendViewRuntime["station"],
+		station: boardStation("backlog", { title: "Backlog", draw: held }),
 		titleId: "backlog-title", now: Date.parse(NOW),
 	};
 	const view = render(<TendViewProvider runtime={runtime}><TicketDesk draw={held} sessions={[]} frame={null} dispatch={async () => ({})} stage={{ key: null, open: () => {}, close: () => {} }} staged="THE-1" Conversation={() => null} /></TendViewProvider>);

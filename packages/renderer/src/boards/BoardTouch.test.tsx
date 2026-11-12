@@ -16,21 +16,15 @@ import { BoardCanvas, fitCamera, pathWidthOf } from "./BoardCanvas"
 import { DOUBLE_TAP_MS } from "./double-tap"
 import { DIAGRAM_EDITOR_LABEL } from "./MermaidEditor"
 import type { DiagramRenderer } from "./mermaid-render"
+import { boardSession } from "../../../protocol/test-support/board-snapshots"
 
 const TEST_HAND = { kind: "tablet", name: "iPad" } as const
 
 afterEach(cleanup)
 
-const session = (): TendBoardSession => ({
-  id: "sess-1",
-  callsign: "called-sess-1",
-  identityRevision: 0,
+const session = (): TendBoardSession => boardSession("sess-1", {
   displayName: "Notifications rollout",
-  alive: true,
-  machine: "local",
   terminal: "pi",
-  mail: { revision: 0, count: 0 },
-  card: { station: null, agent: null },
   conversation: {
     program: "pi",
     status: "idle",

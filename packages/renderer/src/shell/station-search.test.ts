@@ -2,15 +2,16 @@ import { expect, test } from "bun:test"
 import { paletteSections, type PaletteWorld } from "./palette-index"
 import { validPresentation } from "../stations/presentation-validation"
 import { NO_PALETTE_HISTORY } from "../../../protocol/src/palette-history"
+import { boardStation } from "../../../protocol/test-support/board-snapshots"
 
 const catalog = [{ label: "Documents", rows: [
   { id: "one", title: "Registry foundation", subtitle: "@álanpog · In review", keywords: ["Alan", "documents"], target: { desk: "one" }, preview: { fields: [{ label: "Owner", value: "@álanpog" }] } },
   { id: "two", title: "Alan's migration notes", subtitle: "@brian", target: { desk: "two" } },
 ] }]
-const world: PaletteWorld = { stations: [{ id: "arbitrary", title: "Docs", draw: { secret: "not searchable" }, updatedRevision: 1, view: null, frame: null, sessions: [], presentation: {
+const world: PaletteWorld = { stations: [boardStation("arbitrary", { title: "Docs", draw: { secret: "not searchable" }, updatedRevision: 1, presentation: {
   navigation: { label: "Pinned", rows: [{ id: "pin", title: "Pinned item", target: { desk: "pin" } }] },
   search: catalog,
-} }], panes: [], focused: 0, reloadFailing: 0, session: null, tab: null, tabClose: null, homeSaved: false, now: 0, history: NO_PALETTE_HISTORY, archived: [] }
+} })], panes: [], focused: 0, reloadFailing: 0, session: null, tab: null, tabClose: null, homeSaved: false, now: 0, history: NO_PALETTE_HISTORY, archived: [] }
 
 test("a search catalog is independent of sidebar navigation and opaque draws", () => {
   expect(paletteSections("registry", world)[0]?.rows[0]?.run).toEqual({ kind: "open", tab: "d:arbitrary/one" })

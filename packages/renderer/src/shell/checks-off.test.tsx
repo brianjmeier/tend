@@ -3,12 +3,14 @@ import { afterEach, expect, test } from "bun:test"
 import { cleanup, fireEvent, render, waitFor } from "../../test-support/render"
 import type { TendBoardMachinePin, TendBoardStation } from "../../../protocol/src/client"
 import { ChecksOffMarker, ChecksOffRow, ChecksSettings } from "./checks-off"
+import { boardStation } from "../../../protocol/test-support/board-snapshots"
 afterEach(cleanup)
 
 const OFF_SINCE = "2026-11-12T00:25:00.000Z"
 
-const stationOf = (id: string, title: string, checker?: TendBoardStation["checker"]): TendBoardStation => ({
-  id, title, updatedRevision: 1, draw: null, view: null, sessions: [], frame: null,
+const stationOf = (id: string, title: string, checker?: TendBoardStation["checker"]): TendBoardStation => boardStation(id, {
+  title,
+  updatedRevision: 1,
   ...(checker === undefined ? {} : { checker }),
 })
 

@@ -5,7 +5,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor, within } from "../../../../../packages/renderer/test-support/render"
 import type { ReactNode } from "react"
 
-import { IdsContext, askFollowThrough, sessionKey, TendViewProvider, type ConversationToolBodyProps, type DeskProps, type RegionProps, type RegionStage, type TendViewRuntime } from "tend/kit"
+import { IdsContext, askFollowThrough, sessionKey, TendViewProvider, type ConversationToolBodyProps, type DeskProps, type RegionProps, type RegionStage, type TendBoardSession, type TendViewRuntime } from "tend/kit"
 import { standKit } from "../../../../../packages/kit/test-support/render-on-clock"
 
 import WorkersView, { Desk, present, conversation } from "./tend.view"
@@ -14,6 +14,7 @@ import type { WorkerCard, WorkerSummary } from "./controller"
 import { forgetPendingDraft, NEW_WORKER_DESK } from "./new-worker"
 import { codePageKey } from "./code-page"
 import type { MonitorFact } from "./monitors/monitor-facts"
+import { boardSession, boardStation } from "../../../../../packages/protocol/test-support/board-snapshots"
 
 afterEach(() => { cleanup(); window.localStorage.clear() })
 
@@ -22,19 +23,15 @@ const openIdle = (view: ReturnType<typeof render>) => fireEvent.click(view.getBy
 const machine = "brian@dev.internal"
 const AT = Date.parse("2026-10-02T12:00:00.000Z")
 
-type Session = RegionProps<WorkerRegion, WorkerCard>["sessions"][number]
+type Session = RegionProps<WorkerRegion, WorkerCard>["sessions"][number] & TendBoardSession
 const session = (id: string, displayName: string, status: "idle" | "running" = "idle"): Session => ({
-  id,
-  callsign: `called-${id}`,
-  identityRevision: 0,
-  displayName,
-  alive: true,
-  machine,
-  terminal: "zellij",
-  mail: { revision: 0, count: 0 },
+  ...boardSession(id, {
+    displayName,
+    machine,
+    conversation: { program: "pi", status, revision: 1, epoch: 1, pendingRequests: 0, asks: { waiting: 0, open: 0 } },
+    createdAt: new Date(AT - 14 * 60_000).toISOString(),
+  }),
   card: { station: null, agent: null },
-  conversation: { program: "pi", status, revision: 1, epoch: 1, pendingRequests: 0, asks: { waiting: 0, open: 0 } },
-  createdAt: new Date(AT - 14 * 60_000).toISOString(),
 })
 const fix = session("w-fix", "Fix the wheel focus ring", "running")
 const bare = session("w-bare", "Dragged in from elsewhere")
@@ -71,7 +68,7 @@ const stageOf = (
 })
 
 const runtime: TendViewRuntime = {
-  station: { id: "workers", title: "Workers", updatedRevision: 0, draw: null, view: null, sessions: [], frame: null } as unknown as TendViewRuntime["station"],
+  station: boardStation("workers", { title: "Workers" }),
   titleId: "workers-title",
   now: AT,
 }

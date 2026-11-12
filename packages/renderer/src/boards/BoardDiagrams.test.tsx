@@ -17,6 +17,7 @@ import { DiagramCache, renderTokenOf } from "./diagram-cache"
 import { DIAGRAM_EDITOR_LABEL, DIAGRAM_EMPTY_REFUSAL } from "./MermaidEditor"
 import { DIAGRAM_BROKEN_TITLE, DIAGRAM_RETRY_LABEL, MermaidFace } from "./MermaidShape"
 import { MERMAID_LOAD_FAILURE, mermaidRenderer, SOURCE_TOO_LONG, ZENUML_REFUSAL, type DiagramRenderer, type DiagramResult } from "./mermaid-render"
+import { boardSession } from "../../../protocol/test-support/board-snapshots"
 
 afterEach(cleanup)
 afterEach(() => {
@@ -27,16 +28,9 @@ const SOURCE = "sequenceDiagram\n  Agent->>Daemon: board.patch\n"
 const diagram: BoardShape = { id: "flow", kind: "mermaid", x: 0, y: 0, w: 400, h: 300, source: SOURCE }
 const flat = { x: 0, y: 0, scale: 1 }
 
-const session = (board: BoardRecord): TendBoardSession => ({
-  id: "sess-plan",
-  callsign: "called-sess-plan",
-  identityRevision: 0,
+const session = (board: BoardRecord): TendBoardSession => boardSession("sess-plan", {
   displayName: "Planner",
-  alive: true,
-  machine: "local",
   terminal: "rpc",
-  mail: { revision: 0, count: 0 },
-  card: { station: null, agent: null },
   conversation: {
     program: "pi",
     status: "idle",

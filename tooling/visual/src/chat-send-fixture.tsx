@@ -4,6 +4,7 @@ import { createFakeTendClient, type TendBoardSession, type TendChatPort, type Te
 import type { ConversationPromptAnswer } from "../../../packages/tend/src/index"
 import { SessionSurface } from "../../../packages/renderer/src/sessions/SessionSurface"
 import { presentFixtureStation } from "./presentation-fixtures"
+import { boardSession, boardSnapshot, boardStation } from "../../../packages/protocol/test-support/board-snapshots"
 
 function scenario(changed: () => void, resting: boolean) {
   type Handlers = Parameters<TendChatPort["subscribe"]>[1]
@@ -42,13 +43,13 @@ function scenario(changed: () => void, resting: boolean) {
     fork: async () => { throw new Error("Fork is unavailable in this fixture.") },
     abort: async () => {}, withdraw: async () => ({ withdrawn: [] }), recall: async () => ({ stopping: false, withdrawn: [] }), steer: async () => {}, respond: async () => {}, configure: async () => {}, programs: async () => ({ currentProgram: "", programs: [] }),
   }
-  const session: TendBoardSession = {
-    id: "send-fixture", callsign: "called-send-fixture", identityRevision: 0, displayName: "Message delivery", alive: true, machine: "local", terminal: "pi",
-    mail: { revision: 0, count: 0 }, card: { station: null, agent: null },
+  const session: TendBoardSession = boardSession("send-fixture", {
+    displayName: "Message delivery",
+    terminal: "pi",
     conversation: { program: "pi", status: "idle", revision: 1, epoch: 1, pendingRequests: 0, asks: { waiting: 0, open: 0 } },
-  }
-  const station = presentFixtureStation({ id: "send-fixture", title: "Send feedback", updatedRevision: 0, draw: null, view: null, frame: null, sessions: [session] })
-  const client = createFakeTendClient({ status: "ready", settings: { appearance: "light", stationsDirectory: "/tmp" }, snapshot: { revision: 1, stations: [station] } }, { chat, machineFiles: {
+  })
+  const station = presentFixtureStation(boardStation("send-fixture", { title: "Send feedback", sessions: [session] }))
+  const client = createFakeTendClient({ status: "ready", settings: { appearance: "light", stationsDirectory: "/tmp" }, snapshot: boardSnapshot({ revision: 1, stations: [station] }) }, { chat, machineFiles: {
     upload: async (machine, input) => {
       uploads.push({ machine, input }); changed()
       return { type: "file", machine, id: `upload-${uploads.length}`, name: input.name, mimeType: input.mimeType, sizeBytes: input.content.size } satisfies TendUploadedFile

@@ -10,6 +10,7 @@ import { createFakeTendClient, type TendBoardSession } from "../../../protocol/s
 import type { BoardFocus } from "../../../kit/src/index"
 import { BoardCanvas, fitCamera, frameCamera, paddedBox, widthCamera, type DiagramTimers } from "./BoardCanvas"
 import { FOCUS_GLIDE_FRAMES, FOCUS_MARK_MS } from "./use-board-focus"
+import { boardSession } from "../../../protocol/test-support/board-snapshots"
 
 afterEach(cleanup)
 
@@ -21,16 +22,9 @@ const drawing: BoardRecord = {
   shapes: [{ id: "near", kind: "rect", x: 0, y: 0, w: 100, h: 40, text: "near" }, far, page],
 }
 
-const session = (boards: Record<string, BoardRecord>): TendBoardSession => ({
-  id: "sess-plan",
-  callsign: "called-sess-plan",
-  identityRevision: 0,
+const session = (boards: Record<string, BoardRecord>): TendBoardSession => boardSession("sess-plan", {
   displayName: "Planner",
-  alive: true,
-  machine: "local",
   terminal: "rpc",
-  mail: { revision: 0, count: 0 },
-  card: { station: null, agent: null },
   conversation: { program: "pi", status: "idle", revision: 1, epoch: 1, pendingRequests: 0, boards } as unknown as NonNullable<TendBoardSession["conversation"]>,
 })
 

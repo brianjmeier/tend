@@ -3,29 +3,15 @@ import { describe, expect, test } from "bun:test"
 import type { BoardRecord } from "../../../boards/src/board-geometry"
 import type { TendBoardStation, TendBoardSession } from "../../../protocol/src/client"
 import { linkChipOf, linkOpeningOf } from "./link-open"
+import { boardSession, boardStation } from "../../../protocol/test-support/board-snapshots"
 
-const session = (id: string, boards?: Readonly<Record<string, BoardRecord>>): TendBoardSession => ({
-  id,
-  callsign: `called-${id}`,
-  identityRevision: 0,
-  displayName: id,
-  alive: true,
-  machine: "local",
-  terminal: "zellij",
-  mail: { revision: 0, count: 0 },
-  card: { station: null, agent: null },
+const session = (id: string, boards?: Readonly<Record<string, BoardRecord>>): TendBoardSession => boardSession(id, {
   ...(boards === undefined
     ? {}
     : { conversation: { program: "pi", status: "idle", revision: 1, epoch: 1, pendingRequests: 0, asks: { waiting: 0, open: 0 }, boards } }),
 })
-const station = (id: string, sessions: readonly TendBoardSession[]): TendBoardStation => ({
-  id,
-  title: id,
-  updatedRevision: 0,
-  draw: null,
-  view: null,
+const station = (id: string, sessions: readonly TendBoardSession[]): TendBoardStation => boardStation(id, {
   sessions,
-  frame: null,
 })
 
 describe("opening a linked session", () => {

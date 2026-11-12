@@ -13,6 +13,7 @@ import {
 } from "../../../protocol/src/client"
 import { ArchivePage } from "./ArchivePage"
 import { useArchive } from "./use-archive"
+import { boardSnapshot } from "../../../protocol/test-support/board-snapshots"
 
 afterEach(cleanup)
 
@@ -55,7 +56,7 @@ const clientWith = (sessionPort: TendSessionVerbsPort) =>
     {
       status: "ready",
       settings: { appearance: "light", stationsDirectory: "/tmp/stations" },
-      snapshot: { revision: 1, stations: [] },
+      snapshot: boardSnapshot({ revision: 1, stations: [] }),
     },
     { sessions: sessionPort },
   )

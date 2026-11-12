@@ -10,35 +10,20 @@ import type { TendBoardStation, TendBoardSession } from "../../../protocol/src/c
 import { ClockContext, makeMinuteClock, MINUTE_MS } from "./clock"
 import { DefaultStationView } from "./DefaultStationView"
 import { manualTimers } from "./manual-timers.test-support"
+import { boardSession, boardStation } from "../../../protocol/test-support/board-snapshots"
 
 afterEach(cleanup)
 
 const START = Date.parse("2026-09-09T12:00:00Z")
 
-const session = (id: string, displayName: string, extra: Partial<TendBoardSession> = {}): TendBoardSession => ({
-  id,
-  callsign: `called-${id}`,
-  identityRevision: 0,
+const session = (id: string, displayName: string, extra: Partial<TendBoardSession> = {}): TendBoardSession => boardSession(id, {
   displayName,
-  alive: true,
-  machine: "local",
-  terminal: "zellij",
-  mail: { revision: 0, count: 0 },
-  card: { station: null, agent: null },
   conversation: { program: "pi", status: "idle", revision: 1, epoch: 1, pendingRequests: 0, asks: { waiting: 0, open: 0 } },
   ...extra,
 })
 
 const station = (sessions: readonly TendBoardSession[], draw: unknown = null): TendBoardStation =>
-  presentFixtureStation({
-    id: "workers",
-    title: "Workers",
-    updatedRevision: 0,
-    draw,
-    view: null,
-    sessions,
-    frame: null,
-  })
+  presentFixtureStation(boardStation("workers", { title: "Workers", draw, sessions }))
 
 const mount = (station: TendBoardStation, now?: number, stage?: RegionStage) =>
   render(

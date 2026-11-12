@@ -9,6 +9,7 @@ import { ChatToastProvider, ChatWholeTextProvider, Markdown } from "./chat-markd
 import { ClipboardContext } from "../platform/clipboard"
 import { ChatSessionRefsProvider, chatSessionRefsOf } from "./chat-session-refs"
 import type { TendBoardSession } from "../../../protocol/src/client"
+import { boardSession } from "../../../protocol/test-support/board-snapshots"
 
 afterEach(() => {
   cleanup()
@@ -672,17 +673,11 @@ describe("markdown autolinks", () => {
 })
 
 describe("sessions named in the words", () => {
-  const worker: TendBoardSession = {
-    id: "sess-9d17c32c-a5ff",
+  const worker: TendBoardSession = boardSession("sess-9d17c32c-a5ff", {
     callsign: "amber-otter",
-    identityRevision: 0,
     displayName: "Rebase #3822",
-    alive: true,
-    machine: "local",
     terminal: "pi",
-    mail: { revision: 0, count: 0 },
-    card: { station: null, agent: null },
-  }
+  })
   const refsOpening = (opened: Array<[string, string]>) =>
     chatSessionRefsOf(new Map([[worker.id, worker]]), (id, how) => opened.push([id, how]))
 

@@ -44,6 +44,7 @@ import { placed } from "../../../examples/stations/brian/lib/pr-station/view-pre
 import { HELD_SECTION, PR_BOARD } from "../../../examples/stations/brian/lib/pr-station/memory"
 import { drawOf } from "../../../examples/stations/brian/lib/pr-station/testing/board"
 import type { StationRender } from "../../../packages/kit/src/station-view"
+import { boardSession, boardSnapshot, boardStation } from "../../../packages/protocol/test-support/board-snapshots"
 
 const S2_DRAWS_AT = Date.parse("2026-09-03T12:00:00Z")
 const slidTimes = <T,>(value: T, delta: number): T => {
@@ -238,16 +239,10 @@ const session = (
   id: string,
   displayName: string,
   alive = true,
-): TendBoardStation["sessions"][number] => ({
-  id,
+): TendBoardStation["sessions"][number] => boardSession(id, {
   callsign: callsignOf(id, new Set()),
-  identityRevision: 0,
   displayName,
   alive,
-  machine: "local",
-  terminal: "zellij",
-  mail: { revision: 0, count: 0 },
-  card: { station: null, agent: null },
 })
 
 const station = (
@@ -255,12 +250,8 @@ const station = (
   title: string,
   sessions: TendBoardStation["sessions"],
   frame: TendBoardStation["frame"] = null,
-): TendBoardStation => ({
-  id,
+): TendBoardStation => boardStation(id, {
   title,
-  updatedRevision: 0,
-  draw: null,
-  view: null,
   sessions,
   frame,
 })
@@ -1807,7 +1798,7 @@ const ready = (
 ): TendClientState => ({
   status: "ready",
   settings: settings(appearance),
-  snapshot: { revision: 7, stations, machinePins },
+  snapshot: boardSnapshot({ revision: 7, stations, machinePins }),
 })
 
 const ago = (minutes: number): string => new Date(FIXTURE_NOW - minutes * 60_000).toISOString()
@@ -2638,7 +2629,7 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   },
   error: unavailable("light"),
   "error-dark": unavailable("dark"),
-  stale: unavailable("light", { revision: 7, stations: populatedStations }),
+  stale: unavailable("light", boardSnapshot({ revision: 7, stations: populatedStations })),
   kit: ready([]),
   "kit-dark": ready([], "dark"),
   "smart-search": ready([{ ...s2Stations[1]!, draw: s2PrsBoard }]),

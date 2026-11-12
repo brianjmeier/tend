@@ -45,6 +45,7 @@ import DeliveryView, {
   type Worker,
 } from "./tend.view"
 import type { ChildClaim, DeliveryDraw } from "./types"
+import { boardSession, boardStation } from "../../../packages/protocol/test-support/board-snapshots"
 
 afterEach(cleanup)
 
@@ -137,18 +138,15 @@ const propsOf = (over: Partial<RegionProps<DeliveryDraw>> = {}): RegionProps<Del
   ...over,
 })
 
-const boardSessions = (sessions: readonly Worker[]): TendBoardStation["sessions"] => sessions as unknown as TendBoardStation["sessions"]
+const boardSessions = (sessions: readonly Worker[]): TendBoardStation["sessions"] => sessions.map((session) => boardSession(session.id, session))
 
 const TITLE: Readonly<Record<string, string>> = { inspect: "Inspect", spawn: "Spawn child", report: "Report", pause: "Pause", resume: "Resume admission" }
 const declaredFixture = (names: readonly string[]): NonNullable<TendBoardStation["actions"]> =>
   names.map((name) => ({ name, title: TITLE[name] ?? name, takesInput: name === "spawn" || name === "report", ...(name === "inspect" ? { primary: true as const } : {}) }))
 
-const aStation = (props: RegionProps<DeliveryDraw>, actions?: readonly string[]): TendBoardStation => ({
-  id: "delivery",
+const aStation = (props: RegionProps<DeliveryDraw>, actions?: readonly string[]): TendBoardStation => boardStation("delivery", {
   title: "Delivery",
-  updatedRevision: 0,
   draw: props.draw,
-  view: null,
   sessions: boardSessions(props.sessions),
   frame: props.frame === null ? null : { kind: props.frame.kind as never, detail: props.frame.detail },
   ...(actions === undefined ? {} : { actions: declaredFixture(actions) }),

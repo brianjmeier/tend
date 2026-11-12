@@ -7,17 +7,16 @@ import { createFakeTendClient, type TendBoardStation, type TendClientState } fro
 import { TimersContext } from "../../../kit/src/clock"
 import { TransientFailure } from "../../../protocol/src/connection-state"
 import { testClock } from "../../../protocol/src/test-clock"
+import { boardSnapshot, boardStation } from "../../../protocol/test-support/board-snapshots"
 
 afterEach(() => { cleanup(); window.localStorage.clear(); reloadBoardPreferences() })
-const station = (id: string): TendBoardStation => ({
-  id, title: id, updatedRevision: 0, draw: null, view: null, sessions: [], frame: null,
-})
+const station = (id: string): TendBoardStation => boardStation(id)
 const failing = (id: string): TendBoardStation => ({ ...station(id), frame: { kind: "reload-failing", detail: `${id} would not build.` } })
 const panel = (ids = ["alpha", "beta"]): TendBoardStation => ({
   ...station("control"), draw: { ids }, view: { href: "/v1/views/control/reload", fingerprint: "reload" },
 })
 const ready = (stations: TendBoardStation[]): TendClientState => ({
-  status: "ready", settings: { stationsDirectory: "/tmp/stations", appearance: "light" }, snapshot: { revision: 2, stations },
+  status: "ready", settings: { stationsDirectory: "/tmp/stations", appearance: "light" }, snapshot: boardSnapshot({ revision: 2, stations }),
 })
 const source = `
 const React = globalThis[Symbol.for("tend.view.react")];
@@ -165,7 +164,7 @@ test("a disconnection rejects configuration application and releases its admissi
   const client = createFakeTendClient(ready([control, old]), { fetchViewBundle: async () => configurationSource })
   const view = mount(client)
   fireEvent.click(await view.findByRole("button", { name: "Apply configuration" }))
-  act(() => client.publish({ status: "connecting", snapshot: { revision: 3, stations: [control, old] } }))
+  act(() => client.publish({ status: "connecting", snapshot: boardSnapshot({ revision: 3, stations: [control, old] }) }))
   await waitFor(() => expect(view.container.querySelector("[data-result]")?.textContent).toContain("disconnected"))
   act(() => client.publish(ready([control, active])))
   fireEvent.click(view.getByRole("button", { name: "Apply configuration" }))
@@ -229,7 +228,7 @@ test("an authored reload while Tend is disconnected refuses at once and releases
   })
   const view=mount(client)
   const button = await view.findByRole("button",{name:"Apply configuration"})
-  act(()=>client.publish({status:"connecting",snapshot:{revision:2,stations:[panel(["alpha"]),station("alpha")]}}))
+  act(()=>client.publish({status:"connecting",snapshot:boardSnapshot({revision:2,stations:[panel(["alpha"]),station("alpha")]})}))
   fireEvent.click(button)
   await waitFor(()=>expect(view.container.querySelector("[data-result]")?.textContent).toBe("Tend is disconnected."))
   expect(calls).toBe(0)

@@ -446,22 +446,24 @@ export function useSelection(order: readonly string[]): Selection {
  * verbs by the shell. Optional on the runtime so a harness can render a
  * region with no daemon behind it.
  */
+export type HeldSession = Omit<TendBoardSession, "board">
+
 export interface SessionAffordances {
-  readonly takeOver: (session: TendBoardSession) => void
-  readonly revive: (session: TendBoardSession) => void
-  readonly move: (session: TendBoardSession, stationId: string) => void
-  readonly archive: (session: TendBoardSession) => void
+  readonly takeOver: (session: HeldSession) => void
+  readonly revive: (session: HeldSession) => void
+  readonly move: (session: HeldSession, stationId: string) => void
+  readonly archive: (session: HeldSession) => void
   /** A press archiving sessions through the station's own verb: they and
    *  everything under them leave every surface now, and come back if
    *  `answer` refuses. */
   readonly archiving: (sessionIds: readonly string[], answer: Promise<unknown>) => void
-  readonly rename: (session: TendBoardSession, displayName: string) => Promise<void>
-  readonly messages: (session: TendBoardSession, afterRevision: number) => Promise<TendMailboxPage>
-  readonly send: (session: TendBoardSession, body: string, delivery: TendMessageDelivery) => Promise<void>
-  readonly onPointerDown: (event: ReactPointerEvent<HTMLElement>, session: TendBoardSession) => void
-  readonly isDragging: (session: TendBoardSession) => boolean
-  readonly failureFor: (session: TendBoardSession) => string | undefined
-  readonly openBoard?: (session: TendBoardSession, boardId: string) => void
+  readonly rename: (session: HeldSession, displayName: string) => Promise<void>
+  readonly messages: (session: HeldSession, afterRevision: number) => Promise<TendMailboxPage>
+  readonly send: (session: HeldSession, body: string, delivery: TendMessageDelivery) => Promise<void>
+  readonly onPointerDown: (event: ReactPointerEvent<HTMLElement>, session: HeldSession) => void
+  readonly isDragging: (session: HeldSession) => boolean
+  readonly failureFor: (session: HeldSession) => string | undefined
+  readonly openBoard?: (session: HeldSession, boardId: string) => void
 }
 
 export interface TendViewRuntime {
@@ -519,7 +521,7 @@ export const useSessionAffordances = (): SessionAffordances | undefined => useRu
 
 export const useDispatch = (): ((action: string, input: object) => Promise<object>) | undefined => useRuntime().dispatch
 
-export const titleOf = (session: TendBoardSession) => (session.displayName.length > 0 ? session.displayName : session.id)
+export const titleOf = (session: Pick<TendBoardSession, "id" | "displayName">) => (session.displayName.length > 0 ? session.displayName : session.id)
 
 
 export { REFUSED_SILENTLY, refusalOf, useControls, type ControlState, type Controls } from "./intents"

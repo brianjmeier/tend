@@ -6,6 +6,7 @@ import { act, cleanup, fireEvent, render, waitFor, within } from "../../renderer
 import { useState, type ReactNode } from "react"
 
 import type { TendBoardStation } from "../../protocol/src/client"
+import { boardSession, boardStation } from "../../protocol/test-support/board-snapshots"
 import type { ConversationProgram } from "../../tend/src/handle"
 import { IntakeChoice, RegionActions, RegionIntake, Switch, TendViewProvider, useSelection, type RegionStart } from "./index"
 
@@ -16,28 +17,9 @@ afterEach(() => {
   window.matchMedia = realMatchMedia
 })
 
-const aStation = (overrides: Partial<TendBoardStation> = {}): TendBoardStation => ({
-  id: "workers",
-  title: "Workers",
-  updatedRevision: 0,
-  draw: null,
-  view: null,
-  sessions: [],
-  frame: null,
-  ...overrides,
-})
+const aStation = (overrides: Partial<TendBoardStation> = {}): TendBoardStation => boardStation("workers", { title: "Workers", ...overrides })
 
-const aSession = (id: string): TendBoardStation["sessions"][number] => ({
-  id,
-  callsign: `called-${id}`,
-  identityRevision: 0,
-  displayName: id,
-  alive: true,
-  machine: "local",
-  terminal: "zellij",
-  mail: { revision: 0, count: 0 },
-  card: { station: null, agent: null },
-})
+const aSession = (id: string): TendBoardStation["sessions"][number] => boardSession(id)
 
 function WithSlot({ children, addsSessions = true }: { readonly children: ReactNode; readonly addsSessions?: boolean }) {
   const [slot, setSlot] = useState<HTMLElement | null>(null)

@@ -6,17 +6,12 @@ import { cleanup, fireEvent, render } from "../../test-support/render"
 
 import { createFakeTendClient, type TendBoardStation } from "../../../protocol/src/client"
 import { StationPage } from "./StationPage"
+import { boardStation } from "../../../protocol/test-support/board-snapshots"
 
 afterEach(cleanup)
 
-const station = (id: string): TendBoardStation => ({
-  id,
+const station = (id: string): TendBoardStation => boardStation(id, {
   title: "Backlog",
-  updatedRevision: 0,
-  draw: null,
-  view: null,
-  sessions: [],
-  frame: null,
 })
 
 const verbs = { release: () => {}, reload: () => {}, history: () => {}, archiveResting: () => {}, openPage: () => {}, closeTab: () => {} }

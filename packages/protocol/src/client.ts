@@ -182,7 +182,7 @@ export interface TendBoardSession {
   readonly reveal?: SessionRevealed
   /** Kept out of every list the person reads; still opens by key. */
   readonly unlisted?: true
-  readonly board?: GardenBoard
+  readonly board: GardenBoard
 }
 
 /** One titled action a station declares (ledger 177): its route name, the
@@ -259,7 +259,7 @@ export interface TendBoardStation {
   /** Present on the station that judges its machine's gated calls: since
    *  when the person has had checks off there, or null while they are on. */
   readonly checker?: { readonly offSince: string | null }
-  readonly childRoles?: readonly string[]
+  readonly childRoles: readonly string[]
 }
 
 /** Where a board lives: on a conversation, or on a station — the two owners
@@ -283,7 +283,7 @@ export interface TendBoardMachinePin {
 export interface TendBoardSnapshot {
   readonly revision: number
   /** Home's board and Home's Tendy. */
-  readonly homeGarden?: WireHomeGarden
+  readonly homeGarden: WireHomeGarden
   readonly stations: readonly TendBoardStation[]
   readonly machinePins?: readonly TendBoardMachinePin[]
   readonly machineUpdates?: readonly WireMachineUpdate[]

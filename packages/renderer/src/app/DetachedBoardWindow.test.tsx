@@ -11,6 +11,7 @@ import { createFakeTendClient, type TendBoardStation, type TendBoardSession, typ
 import { DetachedBoardWindow } from "./DetachedBoardWindow"
 import { installDetachedWindowPort, type CarryOutIntent, type DetachedWindowPort } from "../boards/own-window"
 import { type BoardRef } from "../../../boards/src/board-holder"
+import { boardSession, boardSnapshot, boardStation } from "../../../protocol/test-support/board-snapshots"
 
 afterEach(cleanup)
 afterEach(() => {
@@ -19,17 +20,7 @@ afterEach(() => {
   installDetachedWindowPort()
 })
 
-const aSession = (id: string, displayName: string): TendBoardSession => ({
-  id,
-  callsign: `called-${id}`,
-  identityRevision: 0,
-  displayName,
-  alive: true,
-  machine: "brian@local",
-  terminal: "zellij",
-  mail: { revision: 0, count: 0 },
-  card: { station: null, agent: null },
-})
+const aSession = (id: string, displayName: string): TendBoardSession => boardSession(id, { displayName, machine: "brian@local" })
 const drawing: { id: string; name: string; revision: number; shapes: readonly BoardShape[] } = {
   id: "b1",
   name: "print layout",
@@ -48,19 +39,11 @@ const other = (): TendBoardSession => ({
   ...aSession("ses_2", "rank worker"),
   conversation: { program: "pi", status: "running", revision: 1, epoch: 1, pendingRequests: 0, asks: { waiting: 0, open: 0 } },
 })
-const aStation = (sessions: readonly TendBoardSession[]): TendBoardStation => ({
-  id: "workers",
-  title: "Workers",
-  updatedRevision: 0,
-  draw: null,
-  view: null,
-  sessions,
-  frame: null,
-})
+const aStation = (sessions: readonly TendBoardSession[]): TendBoardStation => boardStation("workers", { title: "Workers", sessions })
 const ready = (sessions: readonly TendBoardSession[]): TendClientState => ({
   status: "ready",
   settings: { appearance: "light", stationsDirectory: "/tmp/stations" },
-  snapshot: { revision: 1, stations: [aStation(sessions)] },
+  snapshot: boardSnapshot({ revision: 1, stations: [aStation(sessions)] }),
 })
 const remembered = (boards: readonly object[]) => {
   window.localStorage.setItem(
@@ -258,7 +241,7 @@ describe("a station's board in its own window", () => {
     const standing = createFakeTendClient(hosting(queue([queued])))
     render(<DetachedBoardWindow client={standing} windowId="w1" />)
     await waitFor(() => expect(removed.titles).toHaveLength(1))
-    standing.publish({ ...ready([]), snapshot: { revision: 2, stations: [] } })
+    standing.publish({ ...ready([]), snapshot: boardSnapshot({ revision: 2, stations: [] }) })
     await waitFor(() => expect(removed.closedThis()).toBe(1))
     cleanup()
 

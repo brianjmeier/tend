@@ -25,6 +25,7 @@ import {
   type TendClientState,
   type TendSessionVerbsPort,
 } from "../../../protocol/src/client"
+import { boardSession, boardSnapshot, boardStation as fixtureStation } from "../../../protocol/test-support/board-snapshots"
 
 afterEach(cleanup)
 afterEach(() => {
@@ -35,16 +36,10 @@ afterEach(() => {
   installExternalLinkPort()
 })
 
-const session = (id: string, displayName: string, alive = true): TendBoardSession => ({
-  id,
-  callsign: `called-${id}`,
-  identityRevision: 0,
+const session = (id: string, displayName: string, alive = true): TendBoardSession => boardSession(id, {
   displayName,
   alive,
   machine: "dev-brian",
-  terminal: "zellij",
-  mail: { revision: 0, count: 0 },
-  card: { station: null, agent: null },
   conversation: { program: "pi", status: "idle", revision: 1, epoch: 1, pendingRequests: 0, asks: { waiting: 0, open: 0 } },
 })
 
@@ -53,21 +48,12 @@ const boardStation = (
   title: string,
   sessions: readonly TendBoardSession[] = [],
   extra: Partial<TendBoardStation> = {},
-): TendBoardStation => presentFixtureStation({
-  id,
-  title,
-  updatedRevision: 0,
-  draw: null,
-  view: null,
-  sessions,
-  frame: null,
-  ...extra,
-})
+): TendBoardStation => presentFixtureStation(fixtureStation(id, { title, sessions, ...extra }))
 
 const world = (): TendClientState => ({
   status: "ready",
   settings: { appearance: "light", stationsDirectory: "/Users/sample/.config/tend/stations" },
-  snapshot: {
+  snapshot: boardSnapshot({
     revision: 1,
     stations: [
       boardStation("workers", "Workers", [session("w1", "Extract Sprint"), session("w2", "Assess Deadline"), session("w3", "Old one", false)]),
@@ -80,7 +66,7 @@ const world = (): TendClientState => ({
       { stationId: "workers", machineId: "dev-brian", isThisMachine: false, pinned: "dev-brian", declared: "dev-brian" },
       { stationId: "fixers", machineId: "dev-brian", isThisMachine: false, pinned: "dev-brian", declared: "local" },
     ],
-  },
+  }),
 })
 
 const leftAs = (workspace: unknown) => {
@@ -433,14 +419,14 @@ describe("the sidebar and the panes", () => {
     const builder = { ...session("w1", "Extract Sprint"), refs: [onPr] }
     const state: TendClientState = {
       ...world(),
-      snapshot: {
+      snapshot: boardSnapshot({
         revision: 1,
         stations: [
           boardStation("workers", "Workers", [builder, session("w2", "Assess Deadline")]),
           boardStation("fixers", "Pull requests", [], { icon: "git", draw: { yourCall: [{ pr: 3075, title: "workspace document registry" }], reviewing: [], fixing: [], yours: [] } }),
         ],
         machinePins: [],
-      },
+      }),
     }
     leftAs({ active: "d:workers/session:w1", tree: { kind: "tile", tabs: ["d:workers/session:w1"], active: "d:workers/session:w1" } })
     const view = render(<TendApp client={createFakeTendClient(state)} />)
@@ -461,7 +447,7 @@ describe("the sidebar and the panes", () => {
     const builder = { ...session("w1", "Extract Sprint"), refs: [{ kind: "pr", id: "#3075", target: desk }, { kind: "role", id: "#3075", target: desk }, { kind: "pr", id: "#3076", target: { station: "fixers", desk: "3076" } }, { kind: "run", id: "wf-7" }, { kind: "run", id: "wf-8" }] }
     const state: TendClientState = {
       ...world(),
-      snapshot: { revision: 1, stations: [boardStation("workers", "Workers", [builder]), boardStation("fixers", "Pull requests", [], { icon: "git" })], machinePins: [] },
+      snapshot: boardSnapshot({ revision: 1, stations: [boardStation("workers", "Workers", [builder]), boardStation("fixers", "Pull requests", [], { icon: "git" })], machinePins: [] }),
     }
     leftAs({ active: "d:workers/session:w1", tree: { kind: "tile", tabs: ["d:workers/session:w1"], active: "d:workers/session:w1" } })
     const view = render(<TendApp client={createFakeTendClient(state)} />)
@@ -475,7 +461,7 @@ describe("the sidebar and the panes", () => {
     const builder = { ...session("w1", "Extract Sprint"), refs: [{ kind: "ticket", id: "TEN-12", url: "https://linear.app/t/TEN-12" }, { kind: "run", id: "wf-7" }] }
     const state: TendClientState = {
       ...world(),
-      snapshot: { revision: 1, stations: [boardStation("workers", "Workers", [builder])], machinePins: [] },
+      snapshot: boardSnapshot({ revision: 1, stations: [boardStation("workers", "Workers", [builder])], machinePins: [] }),
     }
     leftAs({ active: "d:workers/session:w1", tree: { kind: "tile", tabs: ["d:workers/session:w1"], active: "d:workers/session:w1" } })
     const view = render(<TendApp client={createFakeTendClient(state)} />)
@@ -1611,7 +1597,7 @@ describe("recovering a failed view through the shell", () => {
         fetchViewBundle: async (href) => (href.endsWith("/not-a-component") ? "export default 42" : viewSource("Workers drawn again")),
         reloadStation: async (stationId) => {
           reloads.push(stationId)
-          client.publish({ ...state, snapshot: { revision: 2, stations: [fixed, ...others], machinePins: state.snapshot!.machinePins } })
+          client.publish({ ...state, snapshot: boardSnapshot({ revision: 2, stations: [fixed, ...others], machinePins: state.snapshot!.machinePins }) })
           return { fingerprint: "fixed", revision: 2 }
         },
       },

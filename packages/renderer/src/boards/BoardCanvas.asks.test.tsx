@@ -9,6 +9,7 @@ import type { SessionAnswerAskInput } from "../../../tend/src/index"
 import { createFakeTendClient, type TendBoardSession } from "../../../protocol/src/client"
 import { BoardCanvas } from "./BoardCanvas"
 import { bridgedPages, type BridgedPage } from "../../test-support/page-frames"
+import { boardSession } from "../../../protocol/test-support/board-snapshots"
 
 afterEach(cleanup)
 
@@ -23,9 +24,9 @@ const board: BoardRecord = {
   ],
 }
 
-const planner = (): TendBoardSession => ({
-  id: "sess-plan", callsign: "called-sess-plan", identityRevision: 0, displayName: "Planner", alive: true, machine: "local", terminal: "rpc",
-  mail: { revision: 0, count: 0 }, card: { station: null, agent: null },
+const planner = (): TendBoardSession => boardSession("sess-plan", {
+  displayName: "Planner",
+  terminal: "rpc",
   conversation: { program: "pi", status: "idle", revision: 1, epoch: 1, pendingRequests: 0, boards: { plan: board } } as unknown as NonNullable<TendBoardSession["conversation"]>,
 })
 

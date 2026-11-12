@@ -28,6 +28,7 @@ import { MachineRecoveryProvider, type MachineRecovery } from "../shell/machine-
 import { manualTimers } from "../shell/manual-timers.test-support"
 import { HOUR, MINUTE, testClock } from "../../../protocol/src/test-clock"
 import { STOP_GRACE_MS } from "../../../protocol/src/wire-vocabulary"
+import { boardSession, boardSnapshot, boardStation as fixtureStation } from "../../../protocol/test-support/board-snapshots"
 
 afterEach(() => {
   cleanup()
@@ -39,28 +40,16 @@ const SURFACE_START = surfaceAt(0)
 const surfaceIso = (offset: number) => new Date(surfaceAt(offset)).toISOString()
 const render = (element: ReactNode) => renderWithClock(element, testClock({ startsAt: SURFACE_START })).view
 
-const session = (id: string, alive = true, machine = "dev-brian"): TendBoardSession => ({
-  id,
-  callsign: `called-${id}`,
-  identityRevision: 0,
+const session = (id: string, alive = true, machine = "dev-brian"): TendBoardSession => boardSession(id, {
   displayName: "Extract Sprint",
   alive,
   machine,
   terminal: "pi",
-  mail: { revision: 0, count: 0 },
-  card: { station: null, agent: null },
   conversation: { program: "pi", status: "idle", revision: 1, epoch: 1, pendingRequests: 0, asks: { waiting: 0, open: 0 } },
 })
 
-const boardStation = (draw: unknown = null): TendBoardStation => presentFixtureStation({
-  id: "workers",
-  title: "Workers",
-  updatedRevision: 0,
-  draw,
-  view: null,
-  sessions: [session("s1")],
-  frame: null,
-})
+const boardStation = (draw: unknown = null): TendBoardStation =>
+  presentFixtureStation(fixtureStation("workers", { title: "Workers", draw, sessions: [session("s1")] }))
 
 type Snapshot = Record<string, unknown>
 type StreamHandlers = Parameters<TendChatPort["subscribe"]>[1]
@@ -184,7 +173,7 @@ const mount = (snapshot: Snapshot, options: { presentation?: ConversationPresent
   const home: TendBoardSession = options.boards === undefined && options.interruptedTurn === undefined && options.released === undefined && options.waitingForAgent === undefined ? root : { ...root, conversation: { ...root.conversation!, ...(options.boards === undefined ? {} : { boards: options.boards }), ...(options.interruptedTurn === undefined ? {} : { interruptedTurn: options.interruptedTurn }), ...(options.released === undefined ? {} : { released: options.released }), ...(options.waitingForAgent === undefined ? {} : { waitingForAgent: options.waitingForAgent }) } }
   const station: TendBoardStation = { ...boardStation(options.draw), ...(options.agent === undefined ? {} : { agent: options.agent }), ...(options.stationFrame === undefined ? {} : { frame: options.stationFrame }) }
   const client = createFakeTendClient(
-    { status: "ready", settings: { appearance: "light", stationsDirectory: "/tmp" }, snapshot: { revision: 1, stations: [station] } },
+    { status: "ready", settings: { appearance: "light", stationsDirectory: "/tmp" }, snapshot: boardSnapshot({ revision: 1, stations: [station] }) },
     { ...(options.machineFiles ? { machineFiles: options.machineFiles } : {}), ...(options.configureStationDefaults ? { configureStationDefaults: options.configureStationDefaults } : {}), chat: { ...chatPort(snapshot, spoken, options.byId), ...options.chat, ...(options.transcript ? { transcript: options.transcript } : {}) }, sessions: { ...neverVerbs, send: async (...input) => { spoken.mails.push(input) }, revive: async (_id, then) => { spoken.revives.push(then); await options.revive?.() } } },
   )
   const surfaceProps = {
@@ -2938,7 +2927,7 @@ describe("authored conversation parts", () => {
     const spoken = { prompts: [] as unknown[], responses: [] as unknown[], forks: [] as string[], aborts: 0 }
     const port = chatPort({ revision: 1, status: "running", items: [say("Standing transcript")], draft: "Unsent words", pendingRequests: [{ requestId: "ask-composition", kind: "text", title: "Your answer" }] }, spoken)
     let subscriptions = 0
-    const client = createFakeTendClient({ status: "ready", settings: { appearance: "light", stationsDirectory: "/tmp" }, snapshot: { revision: 1, stations: [boardStation()] } }, { chat: { ...port, subscribe: (...args) => { subscriptions++; return port.subscribe(...args) } } })
+    const client = createFakeTendClient({ status: "ready", settings: { appearance: "light", stationsDirectory: "/tmp" }, snapshot: boardSnapshot({ revision: 1, stations: [boardStation()] }) }, { chat: { ...port, subscribe: (...args) => { subscriptions++; return port.subscribe(...args) } } })
     const props = { client, session: session("composition"), station: boardStation(), sessions: new Map<string, TendBoardSession>() }
     let seen: ConversationFooterProps | undefined
     const CustomFooter = (facts: ConversationFooterProps) => { seen = facts; return <div>Authored footer<DefaultConversationFooter {...facts} /></div> }
@@ -2975,7 +2964,7 @@ describe("authored conversation parts", () => {
 
   test("initial loading remains until the first snapshot, and widgets surround the same editable composer", async () => {
     let handlers: StreamHandlers | undefined
-    const client = createFakeTendClient({ status: "ready", settings: { appearance: "light", stationsDirectory: "/tmp" }, snapshot: { revision: 1, stations: [boardStation()] } }, { chat: { ...chatPort({}, { prompts: [], responses: [], forks: [], aborts: 0 }), subscribe: (_id, next) => { handlers = next; queueMicrotask(() => next.onLine({ kind: "hello", epoch: 1 })); return () => {} } } })
+    const client = createFakeTendClient({ status: "ready", settings: { appearance: "light", stationsDirectory: "/tmp" }, snapshot: boardSnapshot({ revision: 1, stations: [boardStation()] }) }, { chat: { ...chatPort({}, { prompts: [], responses: [], forks: [], aborts: 0 }), subscribe: (_id, next) => { handlers = next; queueMicrotask(() => next.onLine({ kind: "hello", epoch: 1 })); return () => {} } } })
     const view = render(<SessionSurface client={client} session={session("first-page")} station={boardStation()} sessions={new Map()} presentation={{ InitialLoading: () => <p role="status">Authored first page</p> }} />)
     await waitFor(() => expect(view.getByText("Authored first page")).toBeDefined())
     const editor = field(view)
@@ -3545,7 +3534,7 @@ describe("the program's control is its mark (Brian, 2026-09-23)", () => {
     let reads = 0
     const home = glance({ program: "claude-code", programLabel: "Claude Code", model: "anthropic/Opus 5", thinkingLevel: "high" })
     const client = createFakeTendClient(
-      { status: "ready", settings: { appearance: "light", stationsDirectory: "/tmp" }, snapshot: { revision: 1, stations: [boardStation()] } },
+      { status: "ready", settings: { appearance: "light", stationsDirectory: "/tmp" }, snapshot: boardSnapshot({ revision: 1, stations: [boardStation()] }) },
       { chat: { ...chatPort({ status: "idle", items: [], program: { settings: [], commands: [], chips: [] } }, { prompts: [], responses: [], forks: [], aborts: 0 }), programs: async () => { reads += 1; return { currentProgram: "claude-code", programs: [] } } }, sessions: { ...neverVerbs, send: async () => {}, revive: async () => {} } },
     )
     const view = render(<SessionSurface client={client} session={home} station={boardStation()} sessions={new Map([[home.id, home]])} />)
@@ -3558,7 +3547,7 @@ describe("the program's control is its mark (Brian, 2026-09-23)", () => {
     try {
       const home = glance({ program: "claude-code", programLabel: "Claude Code", model: "anthropic/Opus 5", thinkingLevel: "high" })
       const client = createFakeTendClient(
-        { status: "ready", settings: { appearance: "light", stationsDirectory: "/tmp" }, snapshot: { revision: 1, stations: [boardStation()] } },
+        { status: "ready", settings: { appearance: "light", stationsDirectory: "/tmp" }, snapshot: boardSnapshot({ revision: 1, stations: [boardStation()] }) },
         { chat: chatPort({ status: "idle", items: [], program: { settings: [], commands: [], chips: [] } }, { prompts: [], responses: [], forks: [], aborts: 0 }), sessions: { ...neverVerbs, send: async () => {}, revive: async () => {} } },
       )
       const view = render(<SessionSurface client={client} session={home} station={boardStation()} sessions={new Map([[home.id, home]])} />)
@@ -3573,7 +3562,7 @@ describe("the program's control is its mark (Brian, 2026-09-23)", () => {
     const unpinned: string[] = []
     const home = glance({ program: "pi", programLabel: "Pi", pinned: { ladder: "us-only" } })
     const client = createFakeTendClient(
-      { status: "ready", settings: { appearance: "light", stationsDirectory: "/tmp" }, snapshot: { revision: 1, stations: [boardStation()] } },
+      { status: "ready", settings: { appearance: "light", stationsDirectory: "/tmp" }, snapshot: boardSnapshot({ revision: 1, stations: [boardStation()] }) },
       { chat: chatPort({ status: "idle", items: [] }, { prompts: [], responses: [], forks: [], aborts: 0 }), sessions: { ...neverVerbs, send: async () => {}, revive: async () => {}, unpin: async (id) => { unpinned.push(id) } } },
     )
     const view = render(<SessionSurface client={client} session={home} station={boardStation()} sessions={new Map([[home.id, home]])} />)
@@ -3586,7 +3575,7 @@ describe("the program's control is its mark (Brian, 2026-09-23)", () => {
     const d = "M12 2 22 22H2z"
     const home = glance({ program: "acme", programLabel: "Acme agent", programIcon: d })
     const client = createFakeTendClient(
-      { status: "ready", settings: { appearance: "light", stationsDirectory: "/tmp" }, snapshot: { revision: 1, stations: [boardStation()] } },
+      { status: "ready", settings: { appearance: "light", stationsDirectory: "/tmp" }, snapshot: boardSnapshot({ revision: 1, stations: [boardStation()] }) },
       { chat: chatPort({ status: "idle", items: [] }, { prompts: [], responses: [], forks: [], aborts: 0 }), sessions: { ...neverVerbs, send: async () => {}, revive: async () => {} } },
     )
     const view = render(<SessionSurface client={client} session={home} station={boardStation()} sessions={new Map([[home.id, home]])} />)
@@ -3602,7 +3591,7 @@ describe("the program's control is its mark (Brian, 2026-09-23)", () => {
       chips: [],
     }
     const client = createFakeTendClient(
-      { status: "ready", settings: { appearance: "light", stationsDirectory: "/tmp" }, snapshot: { revision: 1, stations: [boardStation()] } },
+      { status: "ready", settings: { appearance: "light", stationsDirectory: "/tmp" }, snapshot: boardSnapshot({ revision: 1, stations: [boardStation()] }) },
       { chat: chatPort({ status: "idle", items: [], program: listing }, { prompts: [], responses: [], forks: [], aborts: 0 }), sessions: { ...neverVerbs, send: async () => {}, revive: async () => {} } },
     )
     const view = render(<SessionSurface client={client} session={home} station={boardStation()} sessions={new Map([[home.id, home]])} />)
@@ -3619,7 +3608,7 @@ describe("the program's control is its mark (Brian, 2026-09-23)", () => {
       const home = glance({ model: "moonshot/Kimi K2", thinkingLevel: "high" })
       const port = chatPort({ status: "idle", items: [] }, { prompts: [], responses: [], forks: [], aborts: 0 })
       const client = createFakeTendClient(
-        { status: "ready", settings: { appearance: "light", stationsDirectory: "/tmp" }, snapshot: { revision: 1, stations: [boardStation()] } },
+        { status: "ready", settings: { appearance: "light", stationsDirectory: "/tmp" }, snapshot: boardSnapshot({ revision: 1, stations: [boardStation()] }) },
         {
           chat: {
             ...port,

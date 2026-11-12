@@ -8,28 +8,18 @@ import {
   liveSessionsOf,
 } from "./board-sizing"
 import type { TendBoardStation, TendBoardSession } from "../../../protocol/src/client"
+import { boardSession, boardStation } from "../../../protocol/test-support/board-snapshots"
 
-const aSession = (id: string, alive: boolean): TendBoardSession => ({
-  id,
-  callsign: `called-${id}`,
-  identityRevision: 0,
-  displayName: id,
+const aSession = (id: string, alive: boolean): TendBoardSession => boardSession(id, {
   alive,
   machine: "dev-brian",
-  terminal: "zellij",
-  mail: { revision: 0, count: 0 },
-  card: { station: null, agent: null },
 })
 
 const aStation = (
   sessions: readonly TendBoardSession[] = [],
   frame: TendBoardStation["frame"] = null,
-): TendBoardStation => ({
-  id: "workers",
+): TendBoardStation => boardStation("workers", {
   title: "Workers",
-  updatedRevision: 0,
-  draw: null,
-  view: null,
   sessions,
   frame,
 })

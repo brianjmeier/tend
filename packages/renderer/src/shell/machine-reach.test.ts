@@ -4,11 +4,12 @@ import type { TendBoardFrame, TendBoardStation } from "../../../protocol/src/cli
 import { UNREACHABLE_AFTER_MS } from "../../../protocol/src/connection-state"
 import { testClock } from "../../../protocol/src/test-clock"
 import { createMachineReach, isMachineAway, machineAwayOf, reconnectingSentence } from "./machine-reach"
+import { boardStation } from "../../../protocol/test-support/board-snapshots"
 
 const AWAY = 'The machine "brian@dev-brian" is unreachable. Reconnecting (the connection went silent past its deadline).'
 
 const station = (id: string, frame: TendBoardFrame | null): TendBoardStation =>
-  ({ id, title: id, updatedRevision: 1, draw: null, view: null, sessions: [], frame })
+  boardStation(id, { updatedRevision: 1, frame })
 
 const away = (id: string, reason: TendBoardFrame["reason"] = "deadline") =>
   station(id, { kind: "reconnecting", detail: AWAY, ...(reason === undefined ? {} : { reason }) })

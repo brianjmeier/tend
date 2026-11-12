@@ -2,18 +2,19 @@ import { createFakeTendClient, type TendBoardStation, type TendBoardSession, typ
 import { encodeBase64 } from "../../../packages/protocol/src/frames"
 import type { ConversationPage, ConversationRead } from "../../../packages/protocol/src/conversation-pages"
 import { presentFixtureStation } from "./presentation-fixtures"
+import { boardSession, boardSnapshot, boardStation } from "../../../packages/protocol/test-support/board-snapshots"
 
 export const createConversationPagesFixture = () => {
-  const session: TendBoardSession = {
-    id: "synthetic-paged-session", callsign: "called-synthetic-paged-session", identityRevision: 0, displayName: "Synthetic paged conversation", alive: true,
-    machine: "local", terminal: "pi", mail: { revision: 0, count: 0 },
-    card: { station: null, agent: null },
+  const session: TendBoardSession = boardSession("synthetic-paged-session", {
+    displayName: "Synthetic paged conversation",
+    terminal: "pi",
     conversation: { program: "pi", status: "idle", revision: 1, epoch: 1, pendingRequests: 0, asks: { waiting: 0, open: 0 } },
-  }
-  const station: TendBoardStation = presentFixtureStation({
-    id: "synthetic-pages", title: "Synthetic pages", updatedRevision: 1,
-    draw: null, view: null, frame: null, sessions: [session],
   })
+  const station: TendBoardStation = presentFixtureStation(boardStation("synthetic-pages", {
+    title: "Synthetic pages",
+    updatedRevision: 1,
+    sessions: [session],
+  }))
   const detailBytes = new TextEncoder().encode(JSON.stringify({
     type: "synthetic-unrecognized-payload",
     description: "Exact original JSON, available in bounded UTF-8 segments.",
@@ -124,7 +125,7 @@ export const createConversationPagesFixture = () => {
   }
   const client = createFakeTendClient({
     status: "ready", settings: { appearance: "light", stationsDirectory: "/synthetic/stations" },
-    snapshot: { revision: 1, stations: [station] },
+    snapshot: boardSnapshot({ revision: 1, stations: [station] }),
   }, { chat })
   return {
     client, chat, session, station, append,

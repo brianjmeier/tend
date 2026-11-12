@@ -18,6 +18,7 @@ const boardStation = (sessions: TendBoardStation["sessions"]): TendBoardStation 
   view: null,
   sessions,
   frame: null,
+  childRoles: [],
 })
 
 const aWorker = (id: string, displayName: string, card: WorkerCard) => ({
@@ -30,6 +31,7 @@ const aWorker = (id: string, displayName: string, card: WorkerCard) => ({
   terminal: "zellij",
   mail: { revision: 0, count: 0 },
   card: { station: card, agent: null },
+  board: { template: { id: "blank", regions: [] }, proposals: [] },
 })
 
 const stage = { key: null, open: () => {}, close: () => {}, openSession: () => {} }

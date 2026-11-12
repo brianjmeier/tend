@@ -1,3 +1,4 @@
+import { boardStation } from "../../../../../packages/protocol/test-support/board-snapshots"
 import { afterEach, expect, test } from "bun:test";
 import { cleanup, fireEvent, render } from "../../../../../packages/renderer/test-support/render";
 import { TendViewProvider, type TendViewRuntime } from "tend/kit";
@@ -19,7 +20,7 @@ const mount = (instances: DrawnInstance[]) => {
 	const calls: { action: string; input: object }[] = [];
 	const draw: PantryDraw = { ...NOT_YET_DRAWN, instances };
 	const runtime: TendViewRuntime = {
-		station: { id: "pantry", title: "Pantry", updatedRevision: 0, draw, view: null, sessions: [], frame: null } as TendViewRuntime["station"],
+		station: boardStation("pantry", { title: "Pantry", draw }),
 		titleId: "pantry-title", now: Date.parse("2026-10-26T15:30:00.000Z"),
 	};
 	const view = render(<TendViewProvider runtime={runtime}><PantryView draw={draw} sessions={[]} frame={null} stage={{ key: null, open: () => {}, close: () => {} }} dispatch={async (action, input) => { calls.push({ action, input }); return {}; }} /></TendViewProvider>);

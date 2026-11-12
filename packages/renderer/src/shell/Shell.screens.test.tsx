@@ -18,6 +18,7 @@ import {
 } from "../../../protocol/src/client"
 import { installMachineFileLinkPort } from "../platform/machine-file-links"
 import { standKit } from "../../../kit/test-support/render-on-clock"
+import { boardSession, boardSnapshot, boardStation } from "../../../protocol/test-support/board-snapshots"
 
 afterEach(cleanup)
 afterEach(() => {
@@ -28,37 +29,22 @@ afterEach(() => {
   delete document.documentElement.dataset.shell
 })
 
-const session = (id: string, displayName: string): TendBoardSession => ({
-  id,
-  callsign: `called-${id}`,
-  identityRevision: 0,
+const session = (id: string, displayName: string): TendBoardSession => boardSession(id, {
   displayName,
-  alive: true,
   machine: "dev-brian",
-  terminal: "zellij",
-  mail: { revision: 0, count: 0 },
-  card: { station: null, agent: null },
   conversation: { program: "pi", status: "idle", revision: 1, epoch: 1, pendingRequests: 0, asks: { waiting: 0, open: 0 } },
 })
 
-const station = (id: string, title: string, sessions: readonly TendBoardSession[] = []): TendBoardStation => ({
-  id,
-  title,
-  updatedRevision: 0,
-  draw: null,
-  view: null,
-  sessions,
-  frame: null,
-})
+const station = (id: string, title: string, sessions: readonly TendBoardSession[] = []): TendBoardStation => boardStation(id, { title, sessions })
 
 const world = (): TendClientState => ({
   status: "ready",
   settings: { appearance: "light", stationsDirectory: "/Users/sample/.config/tend/stations" },
-  snapshot: {
+  snapshot: boardSnapshot({
     revision: 1,
     stations: [station("workers", "Workers", [session("w1", "Extract Sprint"), session("w2", "Assess Deadline")]), station("planner", "Planner")],
     machinePins: [{ stationId: "workers", machineId: "dev-brian", isThisMachine: false, pinned: "dev-brian", declared: "dev-brian" }],
-  },
+  }),
 })
 
 const leftAs = (workspace: unknown) => {

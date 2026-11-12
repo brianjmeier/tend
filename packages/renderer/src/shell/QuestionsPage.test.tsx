@@ -16,6 +16,7 @@ import { DISMISSED_WORDS, QuestionsPage } from "./QuestionsPage"
 import type { BoardPlace } from "./asker-standing"
 import { blankDraftOf, openAskRowsOf, useOpenAsks } from "./use-open-asks"
 import { installMachineFileLinkPort, type MachineFileLinkTarget } from "../platform/machine-file-links"
+import { boardSnapshot } from "../../../protocol/test-support/board-snapshots"
 
 afterEach(() => {
   cleanup()
@@ -98,7 +99,7 @@ const probeOf = (): CommandCenterProbe => ({ registered: null, opened: [] })
 
 function Harness({ port, opened, sessions = [], probe = probeOf(), filters = inMemoryPageFilters(), board = BOTH_ON_BOARD, comments }: { readonly port: TendSessionVerbsPort; readonly opened: string[]; readonly sessions?: string[]; readonly probe?: CommandCenterProbe; readonly filters?: TendPageFiltersPort; readonly board?: readonly BoardPlace[]; readonly comments?: TendBoardCommentsPort }) {
   const client = useMemo(
-    () => createFakeTendClient({ status: "ready", settings: { appearance: "light", stationsDirectory: "/tmp" }, snapshot: { revision: 1, stations: [] } }, { sessions: port, ...(comments === undefined ? {} : { boardComments: comments }) }),
+    () => createFakeTendClient({ status: "ready", settings: { appearance: "light", stationsDirectory: "/tmp" }, snapshot: boardSnapshot({ revision: 1, stations: [] }) }, { sessions: port, ...(comments === undefined ? {} : { boardComments: comments }) }),
     [port, comments],
   )
   const questions = useOpenAsks(client, client.getState().snapshot)
@@ -135,7 +136,7 @@ function Harness({ port, opened, sessions = [], probe = probeOf(), filters = inM
 
 function Reader({ port }: { readonly port: TendSessionVerbsPort }) {
   const client = useMemo(
-    () => createFakeTendClient({ status: "ready", settings: { appearance: "light", stationsDirectory: "/tmp" }, snapshot: { revision: 1, stations: [] } }, { sessions: port }),
+    () => createFakeTendClient({ status: "ready", settings: { appearance: "light", stationsDirectory: "/tmp" }, snapshot: boardSnapshot({ revision: 1, stations: [] }) }, { sessions: port }),
     [port],
   )
   const questions = useOpenAsks(client, client.getState().snapshot)
@@ -649,7 +650,7 @@ test("the Filters button opens the same filter mode Cmd K registers", async () =
 })
 
 test("Cmd K on the Questions tab shows its filters beside the usual commands, and a session chosen there filters the list", async () => {
-  const state: TendClientState = { status: "ready", settings: { appearance: "light", stationsDirectory: "/tmp/stations" }, snapshot: { revision: 1, stations: [], machinePins: [] } }
+  const state: TendClientState = { status: "ready", settings: { appearance: "light", stationsDirectory: "/tmp/stations" }, snapshot: boardSnapshot({ revision: 1, stations: [], machinePins: [] }) }
   const pageFilters = inMemoryPageFilters()
   const client = createFakeTendClient(state, { sessions: sessionsWith({ openAsks: async () => twinLeads() }), pageFilters })
   window.localStorage.setItem("tend.board", JSON.stringify({ workspace: { active: "p:questions", tree: { kind: "tile", tabs: ["p:questions"], active: "p:questions" } } }))

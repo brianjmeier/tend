@@ -17,6 +17,7 @@ import { BoardCanvas } from "./LazyBoardCanvas"
 import { BoardWindows, type BoardInWindow, type BoardWindowsPort } from "./board-windows"
 import { type BoardRef } from "../../../boards/src/board-holder"
 import type { BoardHolder } from "../../../boards/src/board-holder"
+import { boardSession, boardStation } from "../../../protocol/test-support/board-snapshots"
 
 afterEach(cleanup)
 afterEach(() => setScreenWidth(1440))
@@ -27,16 +28,10 @@ const board: BoardRecord = {
   shapes: [{ id: "registry", kind: "rect", x: 0, y: 0, w: 120, h: 40, text: "registry" }],
 }
 
-const hand: TendBoardSession = {
-  id: "sess-hand",
-  callsign: "called-sess-hand",
-  identityRevision: 0,
+const hand: TendBoardSession = boardSession("sess-hand", {
   displayName: "hand on #3075",
-  alive: true,
   machine: "dev-brian",
   terminal: "rpc",
-  mail: { revision: 0, count: 0 },
-  card: { station: null, agent: null },
   conversation: {
     program: "pi",
     status: "idle",
@@ -45,18 +40,14 @@ const hand: TendBoardSession = {
     pendingRequests: 0, asks: { waiting: 0, open: 0 },
     boards: { sketch: { revision: 1, shapes: [] } },
   } as unknown as NonNullable<TendBoardSession["conversation"]>,
-}
+})
 
-const prs: TendBoardStation = {
-  id: "prs",
+const prs: TendBoardStation = boardStation("prs", {
   title: "Pull requests",
   updatedRevision: 1,
-  draw: null,
-  view: null,
   sessions: [hand],
-  frame: null,
   boards: { "pr:3075": board },
-}
+})
 
 const accessibleText = (root: Element): string => {
   const parts: string[] = []

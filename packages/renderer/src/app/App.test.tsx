@@ -36,6 +36,7 @@ import {
   type TendSessionVerbsPort,
   type TendSettings,
 } from "../../../protocol/src/client"
+import { boardSession, boardSnapshot, boardStation } from "../../../protocol/test-support/board-snapshots"
 
 afterEach(cleanup)
 afterEach(() => {
@@ -133,32 +134,14 @@ const aSession = (
   id: string,
   displayName: string,
   alive = true,
-): TendBoardSession => ({
-  id,
-  callsign: `called-${id}`,
-  identityRevision: 0,
-  displayName,
-  alive,
-  machine: "local",
-  terminal: "zellij",
-  mail: { revision: 0, count: 0 },
-  card: { station: null, agent: null },
-})
+): TendBoardSession => boardSession(id, { displayName, alive })
 
 const aStation = (
   id: string,
   title: string,
   sessions: readonly TendBoardSession[] = [],
   frame: TendBoardStation["frame"] = null,
-): TendBoardStation => ({
-  id,
-  title,
-  updatedRevision: 0,
-  draw: null,
-  view: null,
-  sessions,
-  frame,
-})
+): TendBoardStation => boardStation(id, { title, sessions, frame })
 
 const ready = (
   stations: readonly TendBoardStation[],
@@ -166,7 +149,7 @@ const ready = (
 ): TendClientState => ({
   status: "ready",
   settings,
-  snapshot: { revision: 1, stations },
+  snapshot: boardSnapshot({ revision: 1, stations }),
 })
 
 const regionIds = (view: RenderResult) =>
@@ -383,7 +366,7 @@ describe("the board", () => {
             message: "Tend lost its local service connection.",
           },
           settings: someSettings,
-          snapshot: { revision: 7, stations: [aStation("workers", "Workers")] },
+          snapshot: boardSnapshot({ revision: 7, stations: [aStation("workers", "Workers")] }),
       }),
     )
 
@@ -424,7 +407,7 @@ describe("the board", () => {
           message: "Tend could not be reached. Reconnecting…",
         },
         settings: someSettings,
-        snapshot: { revision: 1, stations: [station] },
+        snapshot: boardSnapshot({ revision: 1, stations: [station] }),
       }),
     )
     expect(view.getByText("Ship")).toBeDefined()
@@ -1284,7 +1267,7 @@ describe("explicit reload", () => {
     act(() =>
       client.publish({
         ...ready([newStation]),
-        snapshot: { revision: 2, stations: [newStation] },
+        snapshot: boardSnapshot({ revision: 2, stations: [newStation] }),
       }),
     )
     await act(async () => finishRpc())
@@ -1336,7 +1319,7 @@ describe("explicit reload", () => {
     act(() =>
       client.publish({
         ...ready([newStation]),
-        snapshot: { revision: 2, stations: [newStation] },
+        snapshot: boardSnapshot({ revision: 2, stations: [newStation] }),
       }),
     )
     await waitFor(() => expect(view.getByText("new revision")).toBeDefined())
@@ -1377,7 +1360,7 @@ describe("explicit reload", () => {
       act(() =>
         client.publish({
           ...ready([stalled]),
-          snapshot: { revision, stations: [stalled] },
+          snapshot: boardSnapshot({ revision, stations: [stalled] }),
         }),
       )
       await passBackoff()
@@ -1435,7 +1418,7 @@ describe("explicit reload", () => {
           message: "Tend lost its local service connection. Retry to reconnect.",
         },
         settings: someSettings,
-        snapshot: { revision: 1, stations: [oldStation] },
+        snapshot: boardSnapshot({ revision: 1, stations: [oldStation] }),
       }),
     )
     expect(
@@ -1447,7 +1430,7 @@ describe("explicit reload", () => {
     act(() =>
       client.publish({
         ...ready([newStation]),
-        snapshot: { revision: 2, stations: [newStation] },
+        snapshot: boardSnapshot({ revision: 2, stations: [newStation] }),
       }),
     )
     await waitFor(() => expect(view.getByText("after recovery")).toBeDefined())
@@ -1479,7 +1462,7 @@ describe("explicit reload", () => {
     act(() =>
       client.publish({
         ...ready([]),
-        snapshot: { revision: 2, stations: [] },
+        snapshot: boardSnapshot({ revision: 2, stations: [] }),
       }),
     )
     await act(async () => finishRpc())
@@ -1513,7 +1496,7 @@ describe("explicit reload", () => {
     act(() =>
       client.publish({
         ...ready([newerPending]),
-        snapshot: { revision: 2, stations: [newerPending] },
+        snapshot: boardSnapshot({ revision: 2, stations: [newerPending] }),
       }),
     )
     await act(async () => finishRpc())
@@ -1561,7 +1544,7 @@ describe("explicit reload", () => {
     act(() =>
       client.publish({
         ...ready([newerPending]),
-        snapshot: { revision: 2, stations: [newerPending] },
+        snapshot: boardSnapshot({ revision: 2, stations: [newerPending] }),
       }),
     )
     await waitFor(() =>
@@ -1600,7 +1583,7 @@ describe("explicit reload", () => {
       act(() =>
         client.publish({
           ...ready([newStation]),
-          snapshot: { revision: 2, stations: [newStation] },
+          snapshot: boardSnapshot({ revision: 2, stations: [newStation] }),
         }),
       )
 
@@ -1644,7 +1627,7 @@ describe("explicit reload", () => {
     act(() =>
       client.publish({
         ...ready(newStations),
-        snapshot: { revision: 2, stations: newStations },
+        snapshot: boardSnapshot({ revision: 2, stations: newStations }),
       }),
     )
     await act(async () => releaseHeld())
@@ -1711,7 +1694,7 @@ describe("explicit reload", () => {
     act(() =>
       client.publish({
         ...ready(newStations),
-        snapshot: { revision: 2, stations: newStations },
+        snapshot: boardSnapshot({ revision: 2, stations: newStations }),
       }),
     )
 
@@ -1792,10 +1775,10 @@ describe("explicit reload", () => {
     act(() =>
       client.publish({
         ...ready([mismatchedStation, aStation("planner", "Planner")]),
-        snapshot: {
+        snapshot: boardSnapshot({
           revision: 2,
           stations: [mismatchedStation, aStation("planner", "Planner")],
-        },
+        }),
       }),
     )
     await act(async () => releaseReceipt())
@@ -1804,10 +1787,10 @@ describe("explicit reload", () => {
     await act(async () =>
       client.publish({
         ...ready([newStation, aStation("planner", "Planner")]),
-        snapshot: {
+        snapshot: boardSnapshot({
           revision: 3,
           stations: [newStation, aStation("planner", "Planner")],
-        },
+        }),
       }),
     )
 
@@ -1887,7 +1870,7 @@ describe("explicit reload", () => {
     act(() =>
       client.publish({
         ...ready([newStation]),
-        snapshot: { revision: 2, stations: [newStation] },
+        snapshot: boardSnapshot({ revision: 2, stations: [newStation] }),
       }),
     )
     await act(async () => finishRpc())
@@ -2008,7 +1991,7 @@ describe("explicit reload", () => {
     act(() =>
       client.publish({
         ...ready([newStation]),
-        snapshot: { revision: 2, stations: [newStation] },
+        snapshot: boardSnapshot({ revision: 2, stations: [newStation] }),
       }),
     )
     await act(async () => finishRpc())
@@ -2096,7 +2079,7 @@ describe("explicit reload", () => {
     act(() =>
       client.publish({
         ...ready([newStation]),
-        snapshot: { revision: 2, stations: [newStation] },
+        snapshot: boardSnapshot({ revision: 2, stations: [newStation] }),
       }),
     )
     await act(async () => finishRpc())
@@ -3314,7 +3297,7 @@ describe("the machine pin", () => {
   ): TendClientState => ({
     status: "ready",
     settings: someSettings,
-    snapshot: { revision: 1, stations, machinePins },
+    snapshot: boardSnapshot({ revision: 1, stations, machinePins }),
   })
 
   const openContextMenu = (view: RenderResult) => {

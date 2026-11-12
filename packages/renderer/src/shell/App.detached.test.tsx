@@ -24,6 +24,7 @@ import {
   type WindowFrame,
 } from "../boards/own-window"
 import { type BoardRef } from "../../../boards/src/board-holder"
+import { boardSession, boardSnapshot, boardStation } from "../../../protocol/test-support/board-snapshots"
 
 afterEach(cleanup)
 afterEach(() => {
@@ -32,36 +33,18 @@ afterEach(() => {
   installDetachedWindowPort()
 })
 
-const aSession = (id: string, displayName: string): TendBoardSession => ({
-  id,
-  callsign: `called-${id}`,
-  identityRevision: 0,
-  displayName,
-  alive: true,
-  machine: "local",
-  terminal: "zellij",
-  mail: { revision: 0, count: 0 },
-  card: { station: null, agent: null },
-})
+const aSession = (id: string, displayName: string): TendBoardSession => boardSession(id, { displayName })
 
 const aStation = (
   id: string,
   title: string,
   sessions: readonly TendBoardSession[] = [],
-): TendBoardStation => ({
-  id,
-  title,
-  updatedRevision: 0,
-  draw: null,
-  view: null,
-  sessions,
-  frame: null,
-})
+): TendBoardStation => boardStation(id, { title, sessions })
 
 const ready = (stations: readonly TendBoardStation[]): TendClientState => ({
   status: "ready",
   settings: { appearance: "dark", stationsDirectory: "/tmp/stations" },
-  snapshot: { revision: 1, stations },
+  snapshot: boardSnapshot({ revision: 1, stations }),
 })
 
 const threeStations = () =>

@@ -13,20 +13,12 @@ import { frameRecovery, StationPage, subtitleOf } from "./StationPage"
 afterEach(cleanup)
 
 import { MachineRecoveryProvider, NO_MACHINE_RECOVERY, type MachineRecovery } from "./machine-recovery"
+import { boardSession, boardStation } from "../../../protocol/test-support/board-snapshots"
 const historyDate = (at: string) => new Date(at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })
 
 const pin: TendBoardMachinePin = { stationId: "prs", machineId: "brian@dev-brian", isThisMachine: false, pinned: "brian@dev-brian", declared: "brian@dev-brian" }
 
-const station = (extra: Partial<TendBoardStation>): TendBoardStation => ({
-  id: "prs",
-  title: "Pull requests",
-  updatedRevision: 0,
-  draw: null,
-  view: null,
-  sessions: [],
-  frame: null,
-  ...extra,
-})
+const station = (extra: Partial<TendBoardStation>): TendBoardStation => boardStation("prs", { title: "Pull requests", ...extra })
 
 const verbs = { release: () => {}, reload: () => {}, history: () => {}, archiveResting: () => {}, openPage: () => {}, closeTab: () => {} }
 
@@ -634,11 +626,10 @@ describe("phone station recovery keeps navigation separate", () => {
 })
 
 describe("the station's model menu", () => {
-  const live: TendBoardSession = {
-    id: "s-1", callsign: "called-s-1", identityRevision: 0, displayName: "one", alive: true, machine: "local", terminal: "zellij",
-    mail: { revision: 0, count: 0 }, card: { station: null, agent: null },
+  const live: TendBoardSession = boardSession("s-1", {
+    displayName: "one",
     conversation: { program: "pi", status: "idle", revision: 1, epoch: 1, pendingRequests: 0, asks: { waiting: 0, open: 0 } },
-  }
+  })
   const catalog = { models: [{ provider: "litellm", id: "openai/us/gpt-5.6-luna", name: "GPT 5.6 Luna" }] }
 
   test("reopened while discovery is still out, it shows the last known list at once", async () => {
@@ -674,16 +665,10 @@ describe("the station's model menu", () => {
 })
 
 describe("the station header counts every session the station holds", () => {
-  const reviewer = (id: string, alive: boolean): TendBoardStation["sessions"][number] => ({
-    id,
-    callsign: `called-${id}`,
-    identityRevision: 0,
+  const reviewer = (id: string, alive: boolean): TendBoardStation["sessions"][number] => boardSession(id, {
     displayName: "Safety reviewer",
     alive,
     machine: "dev-brian",
-    terminal: "zellij",
-    mail: { revision: 0, count: 0 },
-    card: { station: null, agent: null },
     unlisted: true,
     ...(alive ? { conversation: { program: "pi", status: "running", revision: 1, epoch: 1, pendingRequests: 0, asks: { waiting: 0, open: 0 } } } : {}),
   })

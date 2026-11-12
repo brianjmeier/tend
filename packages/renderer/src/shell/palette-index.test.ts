@@ -6,17 +6,10 @@ import { describe, expect, test } from "bun:test"
 
 import type { TendBoardStation, TendBoardSession } from "../../../protocol/src/client"
 import { addVerbOf, authoredSub, BUILDER_STATION_ID, builderStationIdOn, DOCS_HREF, homeLayoutSub, paletteSections, type PaletteWorld } from "./palette-index"
+import { boardSession, boardStation } from "../../../protocol/test-support/board-snapshots"
 
-const session = (id: string, displayName: string): TendBoardSession => ({
-  id,
-  callsign: `called-${id}`,
-  identityRevision: 0,
+const session = (id: string, displayName: string): TendBoardSession => boardSession(id, {
   displayName,
-  alive: true,
-  machine: "local",
-  terminal: "zellij",
-  mail: { revision: 0, count: 0 },
-  card: { station: null, agent: null },
 })
 
 const station = (
@@ -24,16 +17,7 @@ const station = (
   title: string,
   sessions: readonly TendBoardSession[] = [],
   extra: Partial<TendBoardStation> = {},
-): TendBoardStation => presentFixtureStation({
-  id,
-  title,
-  updatedRevision: 0,
-  draw: null,
-  view: null,
-  sessions,
-  frame: null,
-  ...extra,
-})
+): TendBoardStation => presentFixtureStation(boardStation(id, { title, sessions, ...extra }))
 
 const world = (extra: Partial<PaletteWorld> = {}): PaletteWorld => ({
   stations: [

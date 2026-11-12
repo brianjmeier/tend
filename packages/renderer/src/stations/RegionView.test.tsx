@@ -14,6 +14,7 @@ import { installExternalLinkPort } from "../platform/external-links"
 import { loadView, RegionView, useConversationPresentation, useRegionStart } from "./RegionView"
 import { readViewFailures, resetViewFailures } from "./view-failures"
 import { TendViewProvider } from "../../../kit/src/index"
+import { boardSession, boardStation } from "../../../protocol/test-support/board-snapshots"
 
 const noSessionOwner = () => null
 
@@ -88,33 +89,18 @@ describe("authored conversation presentation modules", () => {
   })
 })
 
-const aSession = (id: string, displayName: string): TendBoardSession => ({
-  id,
-  callsign: `called-${id}`,
-  identityRevision: 0,
-  displayName,
-  alive: true,
-  machine: "local",
-  terminal: "zellij",
-  mail: { revision: 0, count: 0 },
-  card: { station: { title: "watching" }, agent: { title: "on it" } },
-})
+const aSession = (id: string, displayName: string): TendBoardSession =>
+  boardSession(id, { displayName, card: { station: { title: "watching" }, agent: { title: "on it" } } })
 
 const aStation = (
   id: string,
   fingerprint: string | null,
   overrides: Partial<TendBoardStation> = {},
-): TendBoardStation => ({
-  id,
-  title: id,
-  updatedRevision: 0,
-  draw: null,
+): TendBoardStation => boardStation(id, {
   view:
     fingerprint === null
       ? null
       : { href: `/v1/views/${id}/${fingerprint}`, fingerprint },
-  sessions: [],
-  frame: null,
   ...overrides,
 })
 

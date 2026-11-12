@@ -975,7 +975,7 @@ export function TendApp({
 
   const beginSessionDrag = (
     event: ReactPointerEvent<HTMLElement>,
-    session: TendBoardSession,
+    session: Omit<TendBoardSession, "board">,
     stationId: string,
   ) => {
     if (event.button !== 0 || dragCandidate.current !== null) return

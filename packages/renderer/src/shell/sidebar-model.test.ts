@@ -13,23 +13,13 @@ import {
   sidebarSections,
   stateWord,
 } from "./sidebar-model"
+import { boardSession, boardStation } from "../../../protocol/test-support/board-snapshots"
 
 const session = (
   id: string,
   displayName: string,
   extra: Partial<TendBoardSession> = {},
-): TendBoardSession => ({
-  id,
-  callsign: `called-${id}`,
-  identityRevision: 0,
-  displayName,
-  alive: true,
-  machine: "local",
-  terminal: "zellij",
-  mail: { revision: 0, count: 0 },
-  card: { station: null, agent: null },
-  ...extra,
-})
+): TendBoardSession => boardSession(id, { displayName, ...extra })
 
 const glance = (
   status: "idle" | "running" | "waiting" | "exited" | "compacting" | "stopping",
@@ -48,16 +38,7 @@ const station = (
   title: string,
   sessions: readonly TendBoardSession[],
   extra: Partial<TendBoardStation> = {},
-): TendBoardStation => presentFixtureStation({
-  id,
-  title,
-  updatedRevision: 0,
-  draw: null,
-  view: null,
-  sessions,
-  frame: null,
-  ...extra,
-})
+): TendBoardStation => presentFixtureStation(boardStation(id, { title, sessions, ...extra }))
 
 test("sidebar rows carry subtitles only from verified session targets", () => {
   const held = session("s1", "Literal name", { subtitle: "Wire subtitle" })

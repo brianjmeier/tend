@@ -5,13 +5,13 @@ import { cleanup, fireEvent, render } from "../../packages/renderer/test-support
 import { TendViewProvider, type TendBoardStation } from "tend/kit"
 
 import { nestLive, SessionRows, stateOf } from "./session-rows"
+import { boardSession, boardStation } from "../../packages/protocol/test-support/board-snapshots"
 
 afterEach(cleanup)
 
 type Session = TendBoardStation["sessions"][number]
-const session = (id: string, parentId?: string, alive = true): Session => ({
-  id, callsign: `called-${id}`, identityRevision: 0, displayName: id, alive, machine: "local", terminal: "zellij",
-  mail: { revision: 0, count: 0 }, card: { station: null, agent: null },
+const session = (id: string, parentId?: string, alive = true): Session => boardSession(id, {
+  alive,
   ...(parentId === undefined ? {} : { parentId }),
 })
 
@@ -25,10 +25,10 @@ for (const precomputed of [false, true]) {
   describe(`session rows with ${precomputed ? "precomputed" : "local"} nesting`, () => {
     const mount = (sessions: readonly Session[]) => {
       const opened: string[] = []
-      const station: TendBoardStation = {
-        id: "demo", title: "Demo", updatedRevision: 0, draw: null,
-        view: null, frame: null, sessions,
-      }
+      const station: TendBoardStation = boardStation("demo", {
+        title: "Demo",
+        sessions,
+      })
       const nested = nestLive(sessions)
       const view = render(
         <TendViewProvider runtime={{ station, titleId: "demo-title", now: 0 }}>

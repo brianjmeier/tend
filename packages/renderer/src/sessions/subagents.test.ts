@@ -4,19 +4,14 @@ import { describe, expect, test } from "bun:test"
 import type { TendBoardSession } from "../../../protocol/src/client"
 import { ageOf, childrenOf, glanceOf, relatedChildrenOf, type SubagentFacts } from "./subagents"
 import type { LifeState } from "../../../kit/src/index"
+import { boardSession } from "../../../protocol/test-support/board-snapshots"
 
 const NOW = Date.parse("2026-09-03T12:00:00Z")
 
-const session = (id: string, displayName: string, status: "running" | "waiting" | "idle", statusLine?: string): TendBoardSession => ({
-  id,
-  callsign: `called-${id}`,
-  identityRevision: 0,
+const session = (id: string, displayName: string, status: "running" | "waiting" | "idle", statusLine?: string): TendBoardSession => boardSession(id, {
   displayName,
-  alive: true,
   machine: "dev-brian",
   terminal: "pi",
-  mail: { revision: 0, count: 0 },
-  card: { station: null, agent: null },
   conversation: {
     program: "pi",
     status,

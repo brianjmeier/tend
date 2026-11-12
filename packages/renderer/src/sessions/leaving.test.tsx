@@ -9,35 +9,23 @@ import type { TendBoardSession, TendBoardStation } from "../../../protocol/src/c
 import type { RelatedSession } from "../../../protocol/src/presentation"
 import { sidebarSections } from "../shell/sidebar-model"
 import { useLeaving, withoutLeaving } from "./leaving"
+import { boardSession, boardStation } from "../../../protocol/test-support/board-snapshots"
 
 afterEach(cleanup)
 
-const session = (id: string, parentId?: string): TendBoardSession => ({
-  id,
-  callsign: `called-${id}`,
-  identityRevision: 0,
-  displayName: id,
-  alive: true,
-  machine: "local",
+const session = (id: string, parentId?: string): TendBoardSession => boardSession(id, {
   terminal: "pi",
-  mail: { revision: 0, count: 0 },
-  card: { station: null, agent: null },
   conversation: { program: "pi", status: "running", revision: 1, epoch: 1, pendingRequests: 0, asks: { waiting: 0, open: 0 } },
   ...(parentId === undefined ? {} : { parentId }),
 })
 
 const related = (sessionId: string, parent: string): RelatedSession => ({ id: `slot-${sessionId}`, parent, sessionId, title: sessionId, state: "working", live: true })
 
-const workers = (sessions: readonly TendBoardSession[]): TendBoardStation => presentFixtureStation({
-  id: "crew",
+const workers = (sessions: readonly TendBoardSession[]): TendBoardStation => presentFixtureStation(boardStation("crew", {
   title: "Crew",
-  updatedRevision: 0,
-  draw: null,
-  view: null,
-  frame: null,
   sessions,
   presentation: { relatedSessions: [related("c1", "lead"), related("c2", "lead"), related("c3", "lead"), related("g1", "c1"), related("untethered", "lead")] },
-})
+}))
 
 const board = (): TendBoardStation[] => [
   workers([session("lead"), session("c1", "lead"), session("c2", "lead"), session("c3", "lead"), session("g1", "c1"), session("untethered"), session("peer")]),

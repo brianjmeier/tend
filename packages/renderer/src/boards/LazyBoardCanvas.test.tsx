@@ -7,6 +7,7 @@ import { cleanup, fireEvent, render } from "../../test-support/render"
 import type { BoardRecord } from "../../../boards/src/board-geometry"
 import { createFakeTendClient, type TendBoardSession } from "../../../protocol/src/client"
 import { BoardCanvas } from "./LazyBoardCanvas"
+import { boardSession } from "../../../protocol/test-support/board-snapshots"
 
 afterEach(cleanup)
 
@@ -16,9 +17,9 @@ const drawing = (revision: number): BoardRecord => ({
   shapes: [{ id: "note", kind: "rect", x: 100, y: 200, w: 200, h: 100, text: "Rename it" }],
 })
 
-const planner = (board: BoardRecord): TendBoardSession => ({
-  id: "sess-plan", callsign: "called-sess-plan", identityRevision: 0, displayName: "Planner", alive: true, machine: "local", terminal: "rpc",
-  mail: { revision: 0, count: 0 }, card: { station: null, agent: null },
+const planner = (board: BoardRecord): TendBoardSession => boardSession("sess-plan", {
+  displayName: "Planner",
+  terminal: "rpc",
   conversation: { program: "pi", status: "idle", revision: 1, epoch: 1, pendingRequests: 0, boards: { plan: board } } as unknown as NonNullable<TendBoardSession["conversation"]>,
 })
 

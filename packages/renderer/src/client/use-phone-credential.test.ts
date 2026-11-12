@@ -66,6 +66,7 @@ import { UNREACHABLE_SENTENCE, type FetchLike } from "../shell/pairing"
 import { manualTimers } from "../shell/manual-timers.test-support"
 import { createPageTendClient, OUTDATED_SENTENCE } from "./page-client"
 import { UNPAIRED_SENTENCE, usePhoneCredential } from "./use-phone-credential"
+import { boardSnapshot } from "../../../protocol/test-support/board-snapshots"
 
 const store = (initial: StoredDevice | null = null): DeviceStore & { held: () => StoredDevice | null } => {
   let held = initial
@@ -352,7 +353,7 @@ describe("the phone's credential at boot", () => {
       client.publish({
         status: "ready",
         settings: { appearance: "dark", stationsDirectory: "/stations" },
-        snapshot: { revision: 1, stations: [], machinePins: [] },
+        snapshot: boardSnapshot({ revision: 1, stations: [], machinePins: [] }),
       })
       rerender()
     })
@@ -366,7 +367,7 @@ describe("the phone's credential at boot", () => {
       client.publish({
         status: "ready",
         settings: { appearance: "dark", stationsDirectory: "/stations" },
-        snapshot: { revision: 2, stations: [], machinePins: [] },
+        snapshot: boardSnapshot({ revision: 2, stations: [], machinePins: [] }),
       })
       rerender()
     })
