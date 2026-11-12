@@ -3,7 +3,7 @@ import type { ConversationProgramsAnswer } from "../../../tend/src/index"
 import { cx, faceOfRow, FOCUS_RING, Icon, ProgramMark, ProviderModelMenu, programNameOf, useIntents, useProgramAvailability, type ProgramIdentity, type ProgramMenuTimers } from "../../../kit/src/index"
 import { PROVIDER_REFRESH_MS } from "../../../kit/src/program-menu"
 import { useDismiss } from "../shell/use-dismiss"
-import { ModelMenu } from "./model-menu"
+import { ModelMenu, modelMatches } from "./model-menu"
 import { shortModel } from "./names"
 import type { ModelChoice } from "./use-chat"
 import { useProgramCatalogs } from "./use-program-catalogs"
@@ -34,13 +34,6 @@ export type CombinedModelPickerProps = {
   readonly note?: string
   readonly emptyMessage?: string
   readonly modelLabel?: string
-}
-
-const matches = (choice: ModelChoice, query: string): boolean => {
-  const terms = query.toLocaleLowerCase().trim().split(/\s+/).filter(Boolean)
-  const route = "provider" in choice ? `${choice.provider}/${choice.id}` : choice.id
-  const haystack = `${choice.name} ${choice.value} ${route}`.toLocaleLowerCase()
-  return terms.every(term => haystack.includes(term))
 }
 
 type VisibleFacts = { readonly program: string; readonly modelName: string | null; readonly modelValue: string | null }
@@ -149,7 +142,7 @@ export function CombinedModelPicker(props: CombinedModelPickerProps) {
   const selected = programs.find(row => row.id === tab)
   const liveModels = tab === face.program
   const targetReady = !liveModels && selected?.available === true && target?.program === tab && target.status === "ok"
-  const listed = (liveModels ? rows : targetReady ? target.rows : []).filter(choice => matches(choice, query))
+  const listed = (liveModels ? rows : targetReady ? target.rows : []).filter(choice => modelMatches(choice, query))
   const catalogNote = liveModels
     ? [note, busy ? "Model changes apply to the next turn." : null].filter(Boolean).join(" · ") || undefined
     : target?.note

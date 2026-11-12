@@ -3,9 +3,9 @@ import "../../test-support/test-dom"
 import { setScreenWidth } from "../../test-support/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { cleanup, fireEvent, render, within } from "../../test-support/render"
+import { cleanup, fireEvent, render, waitFor, within } from "../../test-support/render"
 
-import { createFakeTendClient, type TendBoardStation, type TendBoardMachinePin, type TendStationRequest, type TendStationChange } from "../../../protocol/src/client"
+import { createFakeTendClient, type TendBoardSession, type TendBoardStation, type TendBoardMachinePin, type TendStationRequest, type TendStationChange } from "../../../protocol/src/client"
 import type { HeaderStateAction, RegionStage } from "../../../kit/src/index"
 import { FRAME_TRAITS, MACHINE_FRAME_TRAITS } from "../../../protocol/src/wire-vocabulary"
 import { frameRecovery, StationPage } from "./StationPage"
@@ -630,5 +630,45 @@ describe("phone station recovery keeps navigation separate", () => {
     expect(view.queryByRole("group", { name: "Station status and requests" })).toBeNull()
     expect(view.getByRole("button", { name: "Context menu" })).toBeDefined()
     expect(view.getByText("Pull requests")).toBeDefined()
+  })
+})
+
+describe("the station's model menu", () => {
+  const live: TendBoardSession = {
+    id: "s-1", callsign: "called-s-1", identityRevision: 0, displayName: "one", alive: true, machine: "local", terminal: "zellij",
+    mail: { revision: 0, count: 0 }, card: { station: null, agent: null },
+    conversation: { program: "pi", status: "idle", revision: 1, epoch: 1, pendingRequests: 0, asks: { waiting: 0, open: 0 } },
+  }
+  const catalog = { models: [{ provider: "litellm", id: "openai/us/gpt-5.6-luna", name: "GPT 5.6 Luna" }] }
+
+  test("reopened while discovery is still out, it shows the last known list at once", async () => {
+    const fake = createFakeTendClient({ status: "connecting" })
+    let answer: (value: unknown) => void = () => {}
+    let reads = 0
+    const agentInfo = () => {
+      reads += 1
+      return reads === 1 ? Promise.resolve(catalog) : new Promise<unknown>((resolve) => { answer = resolve })
+    }
+    const client = { ...fake, chat: { ...fake.chat, agentInfo } }
+    const open = (view: ReturnType<typeof render>) => {
+      fireEvent.click(view.getByRole("button", { name: "Context menu" }))
+      fireEvent.click(view.getByRole("menuitem", { name: /Default model/ }))
+    }
+    const view = render(
+      <StationPage now={0} station={station({ sessions: [live] })} pin={pin} client={client} verbs={verbs} onRefuse={() => {}} offers={[]} renderBody={() => null} />,
+    )
+    open(view)
+    await view.findByRole("menuitemradio", { name: /GPT 5.6 Luna/ })
+    cleanup()
+
+    const again = render(
+      <StationPage now={0} station={station({ sessions: [live] })} pin={pin} client={client} verbs={verbs} onRefuse={() => {}} offers={[]} renderBody={() => null} />,
+    )
+    open(again)
+    expect(reads).toBe(2)
+    expect(again.getByRole("menuitemradio", { name: /GPT 5.6 Luna/ })).toBeDefined()
+    expect(again.getByRole("status").textContent).toBe("Refreshing the list…")
+    answer(catalog)
+    await waitFor(() => expect(again.queryByRole("status")).toBeNull())
   })
 })

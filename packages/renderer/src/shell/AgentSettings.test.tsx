@@ -719,6 +719,8 @@ test("a capped station's override picker keeps its over-cap rows disabled, while
   fireEvent.click(view.getByRole("button", { name: "Change Workers's agent" }))
   const override = view.getByRole("group", { name: "Workers override" })
   fireEvent.click(within(override).getByRole("button", { name: /^Workers override model/ }))
+  expect(within(view.getByRole("menu", { name: "Workers override model" })).queryByRole("menuitemradio", { name: /Opus 5.5/ })).toBeNull()
+  fireEvent.click(view.getByRole("button", { name: "Show 1 refused" }))
   const opus = within(view.getByRole("menu", { name: "Workers override model" })).getByRole("menuitemradio", { name: /Opus 5.5/ })
   expect(opus.getAttribute("aria-disabled")).toBe("true")
   expect(opus.textContent).toContain(refusal)
@@ -772,4 +774,19 @@ test("a proxied MCP server says whether it is signed in, and its Sign in press t
 
   fireEvent.click(within(view.container.querySelector('[data-proxied-server="honeycomb"]') as HTMLElement).getByRole("button", { name: "Sign out" }))
   await waitFor(() => expect((view.container.querySelector('[data-proxied-server="honeycomb"]') as HTMLElement).dataset.proxiedSignedIn).toBe("no"))
+})
+
+test("Settings > Agents reopened while the daemon is still discovering models shows the last known settings and models at once", async () => {
+  const { client } = daemon({ hosts: [{ ...HERE, ladders: {} }], unreachable: [] })
+  const first = render(<AgentSettings client={client} />)
+  await first.findByRole("group", { name: "Default" })
+  cleanup()
+
+  Object.assign(client.agents, { policy: () => new Promise<AgentPolicyListing>(() => {}) })
+  const reopened = render(<AgentSettings client={client} />)
+  expect(reopened.queryByText(READING_WORDS)).toBeNull()
+  const choice = reopened.getByRole("group", { name: "Default" })
+  fireEvent.click(within(choice).getByRole("button", { name: "Default model: Opus 5.5" }))
+  expect(within(reopened.getByRole("menu", { name: "Default model" })).getByRole("menuitemradio", { name: /Sonnet 5/ })).toBeDefined()
+  expect(reopened.getByRole("searchbox", { name: "Search models" })).toBeDefined()
 })

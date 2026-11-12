@@ -583,6 +583,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-428 — Safety reviewers run only on pi routes, and a silent reviewer is asked again before it is replaced](upkeep/issues/428-safety-reviewers-run-on-pi-and-are-asked-again-before-replaced.md) | bug | done |
 | [UPK-429 — A transcript page holds the main thread in short slices and measures each row once](upkeep/issues/429-a-transcript-page-holds-the-main-thread-in-short-slices.md) | bug | done |
 | [UPK-430 — Fixers requestReview counts Brian's saved Safety decision that names the PR and reviewer](upkeep/issues/430-fixers-request-review-counts-saved-safety-decisions.md) | bug | done |
+| [UPK-431 — One model picker for Settings > Agents and station model menus shows the last known list at once](upkeep/issues/431-one-model-picker-shows-the-last-known-list-at-once.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

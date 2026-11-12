@@ -23,13 +23,14 @@ import type { TendClientPort } from "../../../protocol/src/client"
 import type { AgentChoice, AgentLadder, AgentModel, AgentOverride } from "../../../tend/src/index"
 import { modelNameOf, modelOfValue, modelValueOf } from "../../../tend/src/agent-model"
 import { REFUSAL_RETURNS, REST_OF_STATIONS, WARNING_MOVES, namedStationsOf, refusalReturnOf, type FallbackRules, type LadderStations, type RefusalReturn, type WarningMove } from "../../../tend/src/handoff"
-import { ModelMenu } from "../sessions/model-menu"
+import { ModelPicker } from "../sessions/model-picker"
 import { modelsFromInfo } from "../sessions/use-chat"
 import { accountWordsOf, FIRST_ACCOUNT_WORDS, shownAccountsOf } from "./AccountSettings"
 import { ProxiedServerSettings } from "./ProxiedServerSettings"
 import { isHomeProgram, subscriptionOf } from "../../../tend/src/program-accounts"
 
 const NOTHING_LISTED: AgentPolicyListing = { hosts: [], unreachable: [] }
+const lastListings = new WeakMap<object, AgentPolicyListing>()
 export const READING_WORDS = "Reading the agent settings…"
 const NO_ACCOUNTS: readonly AgentAccountRow[] = Object.freeze([])
 const NO_OVERRIDE: AgentOverride = Object.freeze({})
@@ -200,8 +201,9 @@ function AgentChoiceEditor({
         </Press>
         {open === "model" ? (
           <div className="absolute left-0 top-7 z-[30] w-[320px]">
-            <ModelMenu
+            <ModelPicker
               rows={models}
+              refreshing={false}
               current={model === undefined ? null : modelValueOf(model)}
               defaultKey={null}
               label={`${label} model`}
@@ -251,8 +253,9 @@ export function AgentSettings({
   readonly client: Pick<TendClientPort, "agents" | "configureStationDefaults">
   readonly phone?: boolean
 }) {
-  const [listing, setListing] = useState<AgentPolicyListing>(NOTHING_LISTED)
-  const [hasAnswered, setHasAnswered] = useState(false)
+  const lastListing = lastListings.get(client.agents)
+  const [listing, setListing] = useState<AgentPolicyListing>(lastListing ?? NOTHING_LISTED)
+  const [hasAnswered, setHasAnswered] = useState(lastListing !== undefined)
   const [readFailure, setReadFailure] = useState<string | null>(null)
   const [writeFailure, setWriteFailure] = useState<string | null>(null)
   const [editing, setEditing] = useState<string | null>(null)
@@ -262,6 +265,7 @@ export function AgentSettings({
   const read = () =>
     client.agents.policy().then(
       (answer) => {
+        lastListings.set(client.agents, answer)
         setListing(answer)
         setReadFailure(null)
         setHasAnswered(true)

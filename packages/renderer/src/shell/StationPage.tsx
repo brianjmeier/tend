@@ -9,7 +9,8 @@ import { requestRowsFor, stuckRequests, stuckRequestWords, type RequestNames } f
 import { useTimers } from "../../../kit/src/clock"
 import { StationHistoryMenu } from "./station-history-menu"
 import { modelValueOf } from "../../../tend/src/agent-model"
-import { ModelMenu, stationDefaultChange } from "../sessions/model-menu"
+import { stationDefaultChange } from "../sessions/model-menu"
+import { lastKnownModels, ModelPicker } from "../sessions/model-picker"
 import { shortMachine } from "../sessions/names"
 import { childrenIndexOf } from "../sessions/subagents"
 import { listedSessions } from "../../../protocol/src/listed-sessions"
@@ -156,18 +157,23 @@ export function StationPage({
   useDismiss(menu !== "closed", inside, close)
 
   const [models, setModels] = useState<readonly ModelChoice[]>([])
+  const [modelsRefreshing, setModelsRefreshing] = useState(false)
   const liveSessionId = station.sessions.find((session) => session.alive && session.conversation !== undefined)?.id
   useEffect(() => {
     if (menu !== "model" || liveSessionId === undefined) {
       setModels([])
+      setModelsRefreshing(false)
       return
     }
+    const known = lastKnownModels(client.chat)
+    setModels(known.get(station.id) ?? [])
     let cancelled = false
     let pending = false
     let notified = false
     const refresh = () => {
       if (pending) return
       pending = true
+      setModelsRefreshing(true)
       const read = client.chat.agentInfo === undefined
         ? client.chat.transcript(liveSessionId).then(answer => {
           const program = (answer as { program?: unknown } | null)?.program
@@ -175,11 +181,17 @@ export function StationPage({
         })
         : client.chat.agentInfo(liveSessionId).then(modelsFromInfo)
       void read.then(
-        (rows) => { if (!cancelled) { setModels(rows); notified = false } },
+        (rows) => {
+          if (rows.length > 0) known.set(station.id, rows)
+          if (!cancelled) { setModels(rows); notified = false }
+        },
         (error: unknown) => {
           if (!cancelled && !notified) { notified = true; onRefuse(error) }
         },
-      ).finally(() => { pending = false })
+      ).finally(() => {
+        pending = false
+        if (!cancelled) setModelsRefreshing(false)
+      })
     }
     refresh()
     let timer: unknown
@@ -191,7 +203,7 @@ export function StationPage({
       cancelled = true
       timers.clearTimeout(timer)
     }
-  }, [menu, liveSessionId, client, onRefuse, timers])
+  }, [menu, liveSessionId, station.id, client, onRefuse, timers])
 
   const [requestsOpen, setRequestsOpen] = useState(false)
   const [requests, setRequests] = useState<readonly TendStationRequest[] | null>(null)
@@ -370,9 +382,11 @@ export function StationPage({
               open: <Menu items={items} width={236} title={{ icon: stationIcon(station), label: station.title, ...(pin === undefined ? {} : { fact: shortMachine(pin.pinned) }) }} />,
               history: <StationHistoryMenu changes={history} />,
               model: (
-                <ModelMenu
+                <ModelPicker
                   rows={models}
-                  current={null}
+                  refreshing={modelsRefreshing}
+                  label="Default model"
+                  current={defaultKey}
                   defaultKey={defaultKey}
                   onChoose={setDefault}
                   onDefault={setDefault}
