@@ -4,14 +4,16 @@ import "../../../kit/src/design-system.css"
 import { TendViewProvider } from "../../../kit/src/index"
 import { EmptyState } from "../../../kit/src/rows"
 import { answerOf, boardsOf, GardenShell, gardenSnapshotOf, rolesOffered, type Act, type GardenShellHandle, type GardenSnapshot, type OpenTab, type Tab } from "../../../gardens/src/index"
-import type { TendClientPort } from "../../../protocol/src/client"
+import type { TendBoardSnapshot, TendClientPort } from "../../../protocol/src/client"
 import { NO_PALETTE_HISTORY, type PaletteHistory } from "../../../protocol/src/palette-history"
 import { RefusalToast } from "../boards/RefusalToast"
 import { openExternalHref } from "../platform/external-links"
 import { SessionSurface } from "../sessions/SessionSurface"
 import { renameAsPerson } from "../client/person-rename"
 import { RenameSessionDialog } from "../shell/RenameSessionDialog"
+import { ArchivePage } from "../shell/ArchivePage"
 import { CommandPalette } from "../shell/CommandPalette"
+import { useArchive, type ArchiveRow } from "../shell/use-archive"
 import type { PaletteArchivedSession } from "../shell/palette-index"
 import { restoreAndOpen } from "../shell/restore-session"
 import { gardenName, gardenPaletteSections, type GardenPaletteEntry } from "./garden-palette"
@@ -39,6 +41,16 @@ const pressed = (client: TendClientPort, snapshot: GardenSnapshot, act: Act): Pr
   if (act.kind === "archive") return client.sessions.archive(act.tendy)
   if (act.kind === "home-tendy") return client.gardens.setHomeTendy({ kind: "tendy", id: act.tendy })
   return null
+}
+
+function Archive({ client, snapshot, onOpen }: { readonly client: TendClientPort; readonly snapshot: TendBoardSnapshot; readonly onOpen: (tab: Tab) => void }) {
+  const names = useRef(new Map<string, string>())
+  const archive = useArchive(client, snapshot, (id) => onOpen({ kind: "tendy", id, name: names.current.get(id) ?? id }))
+  const restore = (row: ArchiveRow) => {
+    if (row.kind === "session") names.current.set(row.id, row.title)
+    archive.restore(row)
+  }
+  return <ArchivePage surface={archive.surface} stations={snapshot.stations} onRestore={restore} onRemove={archive.remove} onClear={archive.clear} onRetry={() => void archive.read()} />
 }
 
 export function GardenApp({ client, opening }: { readonly client: TendClientPort; readonly opening: Opening }) {
@@ -72,7 +84,7 @@ export function GardenApp({ client, opening }: { readonly client: TendClientPort
     [snapshot],
   )
   const sessions = useMemo(() => new Map([...held].map(([id, { session }]) => [id, session] as const)), [held])
-  if (snapshot === null || boardOf === null) {
+  if (state.snapshot === undefined || snapshot === null || boardOf === null) {
     return (
       <div className="flex h-dvh items-center justify-center bg-paper text-ink" data-app="">
         <EmptyState icon="leaf">Connecting to Tend.</EmptyState>
@@ -121,7 +133,7 @@ export function GardenApp({ client, opening }: { readonly client: TendClientPort
   }
   return (
     <div className="relative flex h-dvh flex-col" data-app="">
-      <GardenShell ref={shell} initialTabs={opening.tabs} initialActive={opening.active} boardOf={boardOf} onAct={act} conversation={conversation} />
+      <GardenShell ref={shell} initialTabs={opening.tabs} initialActive={opening.active} boardOf={boardOf} onAct={act} conversation={conversation} archive={<Archive client={client} snapshot={state.snapshot} onOpen={(tab) => shell.current?.open(tab)} />} />
       {palette === null ? null : (
         <CommandPalette
           title="Jump to a garden or a Tendy"

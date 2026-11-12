@@ -60,7 +60,7 @@ describe("the garden shell's command menu", () => {
 
     expect(drawn("", world(history))).toEqual([
       ["Recent", ["Billing retries", "Phone pairing"]],
-      ["Actions", ["New Tendy"]],
+      ["Actions", ["New Tendy", "Archive"]],
       ["Tendies", ["Home", "Billing rewrite"]],
     ])
   })
@@ -86,9 +86,15 @@ describe("the garden shell's command menu", () => {
   })
 
   test("'>' lists actions only", () => {
-    expect(drawn(">")).toEqual([["Actions", ["New Tendy"]]])
+    expect(drawn(">")).toEqual([["Actions", ["New Tendy", "Archive"]]])
     expect(drawn("> new")).toEqual([["Actions", ["New Tendy"]]])
     expect(drawn("> billing")).toEqual([])
+  })
+
+  test("Archive is an action that opens the archive in a tab", () => {
+    const [actions] = gardenPaletteSections("> archive", world())
+
+    expect(actions!.rows.map((row) => [row.label, row.run])).toEqual([["Archive", { kind: "open", tab: { kind: "archive" } }]])
   })
 
   test("an archived Tendy is found by what was typed and offered to restore and open; nothing typed lists none", () => {

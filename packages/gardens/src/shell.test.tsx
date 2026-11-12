@@ -27,7 +27,7 @@ const boards = (tab: Tab): Board | null => {
 
 const shell = (opening: readonly OpenTab[], active: Tab) => {
   const acts: Act[] = []
-  const view = render(<GardenShell initialTabs={opening} initialActive={active} boardOf={boards} onAct={(act) => acts.push(act)} conversation={(tendy) => <p>Talking with {tendy}</p>} />)
+  const view = render(<GardenShell initialTabs={opening} initialActive={active} boardOf={boards} onAct={(act) => acts.push(act)} conversation={(tendy) => <p>Talking with {tendy}</p>} archive={<p>What was archived</p>} />)
   return { view, acts }
 }
 
@@ -78,6 +78,19 @@ describe("the garden shell", () => {
     expect(selected()).toBe("tidal-wren")
     expect(within(document.querySelector('[data-region="conversation"]') as HTMLElement).getByText("Talking with tidal-wren")).toBeDefined()
     expect(view.queryByText("Talking with billing")).toBeNull()
+  })
+
+  test("the archive opens in a tab of its own, drawn by what the shell is given, and closes back to Home", () => {
+    const { view } = shell([{ kind: "archive" }], { kind: "archive" })
+
+    expect(tabNames()).toEqual(["Home", "Archive"])
+    expect(selected()).toBe("Archive")
+    expect(within(view.getByRole("tabpanel", { name: "Archive" })).getByText("What was archived")).toBeDefined()
+    expect(shownBoard()).toBeNull()
+
+    fireEvent.click(view.getByRole("button", { name: "Close Archive" }))
+    expect(tabNames()).toEqual(["Home"])
+    expect(view.queryByText("What was archived")).toBeNull()
   })
 
   test("closing the open tab goes back to Home", () => {

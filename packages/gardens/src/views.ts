@@ -113,6 +113,7 @@ export type Board = {
 export type Tab =
   | { readonly kind: "home" }
   | { readonly kind: "tendy"; readonly id: string; readonly name: string }
+  | { readonly kind: "archive" }
 
 export type Act =
   | { readonly kind: "open"; readonly tab: Tab }

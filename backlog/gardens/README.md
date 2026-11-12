@@ -244,8 +244,9 @@ Left open by the shell, for Brian:
   the station shell's menu on 2026-11-11: what was run before leads as
   Recent and lifts the ranking, a Tendy's exact name lists only that Tendy,
   `>` lists actions only, the closest match's section leads, and an archived
-  Tendy is found and restored in place. Restore is the only way back from
-  Archive in the garden shell; there is no archive page.
+  Tendy is found and restored in place. Its Archive action opens main's
+  archive page in a tab of its own, beside ⌘K the second thing that is not
+  a board: search, Restore (which opens the Tendy), Delete and Clear all.
 - A refused press shows in a strip under the board and leaves by itself, the
   same strip the station shell's boards use.
 - Keep is a mark on this screen only. Lock layout applies every proposal on

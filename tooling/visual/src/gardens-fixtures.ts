@@ -1,6 +1,6 @@
 import { addRegion, CORE_SOURCES, moveRegion, own, parseTemplate, STARTER_BOARDS, type GridArea, type OpenTab, type Parsed, type Template } from "tend/gardens"
 
-import type { TendBoardConversation, TendBoardSession, TendBoardSnapshot, TendBoardStation, TendChatPort } from "../../../packages/protocol/src/client"
+import type { TendArchivedSession, TendBoardConversation, TendBoardSession, TendBoardSnapshot, TendBoardStation, TendChatPort } from "../../../packages/protocol/src/client"
 import type { GardenBoard, Proposal } from "../../../packages/protocol/src/garden-board"
 import type { WireGarden } from "../../../packages/protocol/src/garden-tree"
 import type { Opening } from "../../../packages/renderer/src/app/GardenApp"
@@ -213,7 +213,13 @@ export const fixtureChat = (): TendChatPort => {
 const BILLING_TAB: OpenTab = { kind: "tendy", id: "billing", name: "Billing rewrite" }
 const TIDAL_WREN_TAB: OpenTab = { kind: "tendy", id: "tidal-wren", name: "tidal-wren" }
 
-export type GardenScreen = "home" | "home-with-sidebar" | "garden" | "proposed" | "tendy"
+export const FIXTURE_ARCHIVED: readonly TendArchivedSession[] = [
+  { stationId: "workers", id: "retry-spike", callsign: "amber-finch", displayName: "Retry spike on the webhook", subtitle: "Closed after the cap shipped", archivedAt: "2026-11-11T09:10:00.000Z", archivedBy: { kind: "person" } },
+  { stationId: "workers", id: "invoice-pdf", callsign: "quiet-otter", displayName: "Invoice PDF totals", archivedAt: "2026-11-10T16:40:00.000Z", archivedBy: { kind: "itself" } },
+  { stationId: "reviewers", id: "review-418", callsign: "slate-heron", displayName: "Review of #418", archivedAt: "2026-11-09T12:00:00.000Z", archivedBy: { kind: "station", stationId: "reviewers" } },
+]
+
+export type GardenScreen = "home" | "home-with-sidebar" | "garden" | "proposed" | "tendy" | "archive"
 
 export const SCREENS: Readonly<Record<GardenScreen, { readonly opening: Opening; readonly snapshot: TendBoardSnapshot }>> = {
   home: { opening: { tabs: [], active: { kind: "home" } }, snapshot: snapshotOf(STARTER_BOARDS.home, {}) },
@@ -221,6 +227,7 @@ export const SCREENS: Readonly<Record<GardenScreen, { readonly opening: Opening;
   garden: { opening: { tabs: [BILLING_TAB], active: BILLING_TAB }, snapshot: snapshotOf(STARTER_BOARDS.home, {}) },
   proposed: { opening: { tabs: [BILLING_TAB], active: BILLING_TAB }, snapshot: snapshotOf(STARTER_BOARDS.home, { billing: { template: STARTER_BOARDS.garden, proposals: PROPOSALS } }) },
   tendy: { opening: { tabs: [BILLING_TAB, TIDAL_WREN_TAB], active: TIDAL_WREN_TAB }, snapshot: snapshotOf(STARTER_BOARDS.home, {}) },
+  archive: { opening: { tabs: [BILLING_TAB, { kind: "archive" }], active: { kind: "archive" } }, snapshot: snapshotOf(STARTER_BOARDS.home, {}) },
 }
 
 export const isGardenScreen = (name: string | null): name is GardenScreen => name !== null && Object.hasOwn(SCREENS, name)

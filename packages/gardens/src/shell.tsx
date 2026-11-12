@@ -16,12 +16,13 @@ export type GardenShellHandle = { readonly open: (tab: Tab) => void }
 
 const HOME: Tab = { kind: "home" }
 
-const TAB_ICON: Readonly<Record<Tab["kind"], IconName>> = { home: "home", tendy: "users" }
-const TAB_KIND: Readonly<Record<Tab["kind"], TabKind>> = { home: "home", tendy: "session" }
+const TAB_ICON: Readonly<Record<Tab["kind"], IconName>> = { home: "home", tendy: "users", archive: "archive" }
+const TAB_KIND: Readonly<Record<Tab["kind"], TabKind>> = { home: "home", tendy: "session", archive: "archive" }
+const TAB_LABEL = { home: "Home", archive: "Archive" } as const
 
-const keyOf = (tab: Tab): string => (tab.kind === "home" ? "home" : `${tab.kind}:${tab.id}`)
-const gardenOf = (tab: Tab): string => (tab.kind === "home" ? HOME_GARDEN_ID : tab.id)
-const labelOf = (tab: Tab): string => (tab.kind === "home" ? "Home" : tab.name)
+const keyOf = (tab: Tab): string => (tab.kind === "tendy" ? `tendy:${tab.id}` : tab.kind)
+const gardenOf = (tab: Tab): string => (tab.kind === "tendy" ? tab.id : HOME_GARDEN_ID)
+const labelOf = (tab: Tab): string => (tab.kind === "tendy" ? tab.name : TAB_LABEL[tab.kind])
 
 export function GardenShell({
   ref,
@@ -30,6 +31,7 @@ export function GardenShell({
   boardOf,
   onAct,
   conversation,
+  archive,
 }: {
   readonly ref?: Ref<GardenShellHandle>
   readonly initialTabs: readonly OpenTab[]
@@ -37,6 +39,7 @@ export function GardenShell({
   readonly boardOf: (tab: Tab) => Board | null
   readonly onAct: (act: Act) => void
   readonly conversation: (tendy: string) => ReactNode
+  readonly archive: ReactNode
 }) {
   const [tabs, setTabs] = useState<readonly OpenTab[]>(initialTabs)
   const [current, setCurrent] = useState(keyOf(initialActive))
@@ -97,17 +100,34 @@ export function GardenShell({
           <Kbd>⌘K</Kbd>
         </button>
       </div>
-      {board === null ? (
-        <div role="tabpanel" className="flex min-h-0 flex-1 items-center justify-center">
-          <EmptyState icon="leaf">{labelOf(shown)} has no board yet.</EmptyState>
+      {shown.kind === "archive" ? (
+        <div role="tabpanel" aria-label="Archive" className="flex min-h-0 flex-1 flex-col">
+          {archive}
         </div>
       ) : (
-        <div role="tabpanel" aria-label={labelOf(shown)} className="flex min-h-0 flex-1 flex-col">
-          <Conversing.Provider value={conversation}>
-            <GardenBoard key={keyOf(shown)} board={board} onAct={act} />
-          </Conversing.Provider>
-        </div>
+        <BoardPanel label={labelOf(shown)} board={board}>
+          {board === null ? null : (
+            <Conversing.Provider value={conversation}>
+              <GardenBoard key={keyOf(shown)} board={board} onAct={act} />
+            </Conversing.Provider>
+          )}
+        </BoardPanel>
       )}
+    </div>
+  )
+}
+
+function BoardPanel({ label, board, children }: { readonly label: string; readonly board: Board | null; readonly children: ReactNode }) {
+  if (board === null) {
+    return (
+      <div role="tabpanel" className="flex min-h-0 flex-1 items-center justify-center">
+        <EmptyState icon="leaf">{label} has no board yet.</EmptyState>
+      </div>
+    )
+  }
+  return (
+    <div role="tabpanel" aria-label={label} className="flex min-h-0 flex-1 flex-col">
+      {children}
     </div>
   )
 }

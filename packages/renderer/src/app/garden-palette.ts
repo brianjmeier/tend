@@ -42,7 +42,10 @@ export const gardenPaletteSections = (rawQuery: string, { snapshot, garden, hist
   const rank = rankerOf(history, now, query)
   const held = new Map(snapshot.stations.flatMap((station) => station.sessions.filter((session) => session.unlisted !== true).map((session) => [session.id, { role: station.title, callsign: session.callsign }] as const)))
   const parentName = (parent: GardenSnapshot["gardens"][number]["parent"]): string => (parent.kind === "home" ? "Home" : gardenName(snapshot, parent.id))
-  const actions: readonly GardenPaletteEntry[] = [{ id: "new-tendy", icon: "plus", label: "New Tendy", sub: `in ${gardenName(snapshot, garden)}`, identity: [], keywords: [], run: { kind: "new-tendy", garden } }]
+  const actions: readonly GardenPaletteEntry[] = [
+    { id: "new-tendy", icon: "plus", label: "New Tendy", sub: `in ${gardenName(snapshot, garden)}`, identity: [], keywords: [], run: { kind: "new-tendy", garden } },
+    { id: "archive", icon: "archive", label: "Archive", sub: "Restore or delete what was archived", identity: [], keywords: [], run: { kind: "open", tab: { kind: "archive" } } },
+  ]
   const listed: readonly GardenPaletteEntry[] = snapshot.gardens.flatMap((each): readonly GardenPaletteEntry[] => {
     const tendy = held.get(each.id)
     if (tendy === undefined) return []

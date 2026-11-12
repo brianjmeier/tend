@@ -302,7 +302,7 @@ describe("the garden app on a live snapshot", () => {
 
     fireEvent.click(document.querySelector('[role="tab"]')!)
     fireEvent.keyDown(document.body, { key: "k", metaKey: true })
-    expect(rows()).toEqual(["New Tendyin Home", "Home1 Tendy", "Billing rewriteLeads · in Home"])
+    expect(rows()).toEqual(["New Tendyin Home", "ArchiveRestore or delete what was archived", "Home1 Tendy", "Billing rewriteLeads · in Home"])
     fireEvent.input(view.getByRole("combobox"), { target: { value: "billing" } })
     expect(rows()).toEqual(["Billing rewriteLeads · in Home"])
     fireEvent.keyDown(view.getByRole("combobox"), { key: "Enter" })
@@ -334,11 +334,32 @@ describe("the garden app on a live snapshot", () => {
     await act(frame)
 
     await openPalette()
-    expect(rows()).toEqual(["Billing rewriteLeads · in Home", "New Tendyin Billing rewrite", "Home1 Tendy"])
+    expect(rows()).toEqual(["Billing rewriteLeads · in Home", "New Tendyin Billing rewrite", "ArchiveRestore or delete what was archived", "Home1 Tendy"])
 
     fireEvent.input(view.getByRole("combobox"), { target: { value: "retired" } })
     expect(rows()).toEqual(["Retired ideaArchived · restore and open"])
     fireEvent.keyDown(view.getByRole("combobox"), { key: "Enter" })
+    await act(frame)
+
+    expect(calls).toEqual([["restore", "retired"]])
+    expect(document.querySelector('[role="tab"][aria-selected="true"]')!.textContent).toBe("Retired idea")
+  })
+
+  test("⌘K opens the archive in a tab; it lists what was archived, and Restore brings a Tendy back and opens it", async () => {
+    const { view, calls } = opened(LOCKED, () => {})
+
+    fireEvent.keyDown(document.body, { key: "k", metaKey: true })
+    await act(frame)
+    fireEvent.input(view.getByRole("combobox"), { target: { value: "> archive" } })
+    fireEvent.keyDown(view.getByRole("combobox"), { key: "Enter" })
+    await act(frame)
+
+    expect(document.querySelector('[role="tab"][aria-selected="true"]')!.textContent).toBe("Archive")
+    const row = document.querySelector('[data-archive-row="session:retired"]') as HTMLElement
+    expect(row.textContent).toContain("Retired idea")
+    await act(async () => {
+      fireEvent.click(within(row).getByRole("button", { name: "Restore" }))
+    })
     await act(frame)
 
     expect(calls).toEqual([["restore", "retired"]])

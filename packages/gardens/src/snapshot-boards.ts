@@ -256,6 +256,7 @@ export const boardsOf = (snapshot: GardenSnapshot, now: number): ((tab: Tab) => 
 
   return (tab) => {
     if (tab.kind === "home") return homeBoard()
+    if (tab.kind === "archive") return null
     const tendy = byId.get(tab.id)
     return tendy === undefined ? null : tendyBoard(tendy)
   }
