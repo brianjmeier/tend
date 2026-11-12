@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 
 import { type ActionProps, type InferActionInput, type StationAgentsFence, type Tend } from "tend";
 
-import { agentSessionOf, callerOf, handOf, speakerOf } from "../caller";
+import { agentSessionOf, callerOf, callerWears, handOf, speakerOf } from "../caller";
 import { LEASE_VERBS, leaseOf, leaseVerbsOf, type Actor, type WaitsOn } from "../pr-leases";
 import type { Speaker } from "../lanes/lane";
 import { messageOf, quietly } from "../errors";
@@ -65,8 +65,7 @@ import { FIND_STATES, LOG_LINES, PAGE_BYTES, prReads, VIEW_SECTIONS } from "./re
 import { headAtOf } from "./progress";
 import { prWrites, WRITE_ACTIONS, type AskBrian, type DecisionsOf, type GateOf, type HeadPushOf, type ReviewerSourcesOf, type Wrote } from "./writes";
 import { gateRefusal, openGateOf } from "../pr-gates";
-import type { Blocking } from "./leases";
-import { rulesHoldOf } from "./leases";
+import { blockingOf, rulesHoldOf } from "./leases";
 import { RULE_KINDS, type ProofKind } from "../merge-rules";
 import { isLeadSession } from "../lead-ref";
 import type { PreviewCaller, PreviewOutcome } from "./preview-rounds";
@@ -185,12 +184,6 @@ const previewCallerOf = (ctx: ActionProps): PreviewCaller => {
 	const { caller } = ctx;
 	if (caller.kind !== "agent") return { kind: "brian" };
 	return { kind: "session", id: caller.sessionId, isLead: ctx.sessions.some((session) => session.id === caller.sessionId && isLeadSession(session)) };
-};
-const blockingOf = (ctx: ActionProps): Blocking => {
-	const { caller } = ctx;
-	if (caller.kind !== "agent") return { kind: "brian" };
-	const isLead = ctx.sessions.some((session) => session.id === caller.sessionId && isLeadSession(session));
-	return { kind: isLead ? "lead" : "session", id: caller.sessionId, name: caller.callsign };
 };
 const waitsOnOf = (input: { decision?: string; ask?: string }): WaitsOn | null => {
 	if (input.decision !== undefined && input.ask !== undefined) throw new Error("A blocker waits on one thing: a decision or an ask, not both.");
@@ -767,13 +760,13 @@ export const createPrsStation = (side: PrSide, profile: WorkflowProfile, setting
 			releaseLease: {
 				description: "Let go of a pull request's lease you hold, or one a stopped or resting Worker you supervise holds, once you are done with it. The Fixers lead also lets go of one Brian gave to Fixers, handing it to the oldest session asking.",
 				input: prInput, access: "all",
-				run: (tend, input: InferActionInput<typeof prInput>, ctx: ActionProps) => within(activationOf(tend, ctx), async () => (await storeOf()).leases.release(input.pr, agentSessionOf(ctx.caller, "Only the session holding a lease lets it go."), lead.leadOf(ctx.caller, ctx.sessions) !== null)),
+				run: (tend, input: InferActionInput<typeof prInput>, ctx: ActionProps) => within(activationOf(tend, ctx), async () => (await storeOf()).leases.release(input.pr, agentSessionOf(ctx.caller, "Only the session holding a lease lets it go."), callerWears(ctx.caller, ctx.sessions, isLeadSession))),
 			},
 			delegateLease: {
 				description: "Let Fixers make some writes on a pull request whose lease you hold, without asking you first; it tells you after each one.",
 				input: delegateLeaseInput, access: "all",
 				run: (tend, input: InferActionInput<typeof delegateLeaseInput>, ctx: ActionProps) => within(activationOf(tend, ctx), async () => {
-					return (await storeOf()).leases.delegate(input.pr, agentSessionOf(ctx.caller, "Only the session holding a lease delegates its writes."), leaseVerbsOf(input.verbs), lead.leadOf(ctx.caller, ctx.sessions) !== null);
+					return (await storeOf()).leases.delegate(input.pr, agentSessionOf(ctx.caller, "Only the session holding a lease delegates its writes."), leaseVerbsOf(input.verbs), callerWears(ctx.caller, ctx.sessions, isLeadSession));
 				}),
 			},
 			declineLease: {
@@ -821,13 +814,13 @@ export const createPrsStation = (side: PrSide, profile: WorkflowProfile, setting
 				description: "Keep a pull request in draft until a blocker clears: while any blocker is open, Fixers never takes it out of draft or merges it, labels it tend:blocked, and refuses an agent's ready or merge naming the blocker. Give the decision or ask it waits on, and it clears itself once answered; otherwise it clears with unblock. The Lead, the Worker that owns the PR (its lease holder or the Worker on its branch) and Brian may block. Example: actions.fixers.block({ pr: 4451, reason: \"waits on Brian's GC naming decision\", ask: \"ask-12\" }).",
 				input: blockInput, access: "all",
 				run: (tend, input: InferActionInput<typeof blockInput>, ctx: ActionProps) => within(activationOf(tend, ctx), async () => {
-					return (await storeOf()).leases.block(input.pr, blockingOf(ctx), { reason: input.reason, waitsOn: waitsOnOf(input) });
+					return (await storeOf()).leases.block(input.pr, blockingOf(ctx.caller, ctx.sessions), { reason: input.reason, waitsOn: waitsOnOf(input) });
 				}),
 			},
 			unblock: {
 				description: "Clear a blocker on a pull request; its setter hears it. Once the last one clears, Fixers takes the PR out of draft if its self-review approved its head and CI is green there, with no new self-review. The Lead, the Worker that owns the PR and Brian may unblock.",
 				input: unblockInput, access: "all",
-				run: (tend, input: InferActionInput<typeof unblockInput>, ctx: ActionProps) => within(activationOf(tend, ctx), async () => (await storeOf()).leases.unblock(input.pr, blockingOf(ctx), input.id)),
+				run: (tend, input: InferActionInput<typeof unblockInput>, ctx: ActionProps) => within(activationOf(tend, ctx), async () => (await storeOf()).leases.unblock(input.pr, blockingOf(ctx.caller, ctx.sessions), input.id)),
 			},
 			liftGate: {
 				description: "Lift a gate on this pull request of mine before its condition is met.",

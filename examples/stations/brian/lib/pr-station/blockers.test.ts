@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
+import type { ActionCaller } from "tend";
+import { agentCaller } from "tend/testing";
+
 import { BLOCKED_LABEL, gateRefusal } from "../pr-gates";
+import { blockingOf } from "./leases";
 import { tendOf, type Tend } from "./testing/tend";
 import { headOf, ME, type World, type WorldPull } from "./testing/world";
 
@@ -99,6 +103,39 @@ describe("who blocks and unblocks a PR", () => {
 		await tend.press.unblock(4451, LEAD, byOwner.id);
 		await tend.press.unblock(4451, BRIAN, byBrian.id);
 		expect(await blockersIn(tend)).toEqual([]);
+	});
+
+	test("the Workers Lead blocks and unblocks by the refs the daemon says it wears, though it stands in another station", async () => {
+		const tend = await owned({ prs: [draft4451()] });
+		await tend.tick();
+		const fixersOwn = [{ id: "sess-fixers-lead", refs: [{ kind: "fixers-lead", id: "lead" }] }];
+		const wearing = (sessionId: string, callsign: string, refs: readonly { kind: string; id: string }[]): ActionCaller => Object.assign(agentCaller(sessionId), { callsign, refs });
+		const workersLead = blockingOf(wearing("sess-sandy", "sandy-bear", [{ kind: "workers-lead", id: "lead" }]), fixersOwn);
+		const plainWorker = blockingOf(wearing("sess-mink", "quick-mink", [{ kind: "worker", id: "w-9" }]), fixersOwn);
+		const owner = blockingOf(wearing(PUFFIN, "windy-puffin", [{ kind: "worker", id: "w-1" }]), fixersOwn);
+
+		const byLead = await tend.press.block(4451, workersLead, NAMING);
+		await expect(tend.press.block(4451, plainWorker, { reason: "mine", waitsOn: null })).rejects.toThrow("Only the Lead, the Worker that owns #4451");
+		const byOwner = await tend.press.block(4451, owner, { reason: "the migration lands first", waitsOn: null });
+		const byBrian = await tend.press.block(4451, blockingOf({ kind: "user" }, fixersOwn), { reason: "I read it first", waitsOn: null });
+		expect((await blockersIn(tend)).map((gate) => gate.setBy)).toEqual(["sess-sandy", PUFFIN, "brian"]);
+
+		await tend.press.unblock(4451, workersLead, byOwner.id);
+		await expect(tend.press.unblock(4451, plainWorker, byLead.id)).rejects.toThrow("Only the Lead, the Worker that owns #4451");
+		await tend.press.unblock(4451, owner, byLead.id);
+		await tend.press.unblock(4451, blockingOf({ kind: "user" }, fixersOwn), byBrian.id);
+		expect(await blockersIn(tend)).toEqual([]);
+	});
+
+	test("from a daemon that sends no refs, only a lead among Fixers' own sessions counts, and a refused Lead is not told to ask itself", async () => {
+		const tend = await owned({ prs: [draft4451()] });
+		await tend.tick();
+		const bare = (sessionId: string, callsign: string) => ({ kind: "agent", sessionId, callsign }) as ActionCaller;
+		const fixersOwn = [{ id: "sess-fixers-lead", refs: [{ kind: "fixers-lead", id: "lead" }] }];
+		expect(blockingOf(bare("sess-fixers-lead", "calm-heron"), fixersOwn)).toEqual({ kind: "lead", id: "sess-fixers-lead", name: "calm-heron" });
+		const workersLead = blockingOf(bare("sess-sandy", "sandy-bear"), fixersOwn);
+		expect(workersLead).toEqual({ kind: "session", id: "sess-sandy", name: "sandy-bear" });
+		await expect(tend.press.block(4451, workersLead, NAMING)).rejects.toThrow("If #4451 must not leave draft, ask its Lead; if you are the Lead, ask the Worker that owns it.");
 	});
 
 	test("answering the linked ask clears the blocker and mails whoever set it", async () => {

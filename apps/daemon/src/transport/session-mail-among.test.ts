@@ -112,7 +112,7 @@ const openWorld = async (heard: "never" | "at once") => {
   const mailAmong = async (sessionId: string, stationId: string, input: { ref: { kind: string; id: string }; before: string | null; limit: number }) =>
     (await procedures["sessions.mailAmong"]!(input, agent(sessionId, stationId))) as Page
   const actionOf = (stationId: string, action: string, sessionId: string, callerStation: string) =>
-    makeTendHandle({ running: { kind: "action", action, caller: agent(sessionId, callerStation).caller, tags: [] }, stationId, writer, sessionVerbs: sessions.verbsFor(stationId) })
+    makeTendHandle({ running: { kind: "action", action, caller: { kind: "agent", sessionId, callsign: `called-${sessionId}`, stationId: callerStation, refs: [] }, tags: [] }, stationId, writer, sessionVerbs: sessions.verbsFor(stationId) })
   return { procedures, agent, tendOf, actionOf, mailAmong, sessions }
 }
 

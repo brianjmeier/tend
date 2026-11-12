@@ -8,7 +8,8 @@ test("an agent's call always names its callsign; a caller without one does not t
   // @ts-expect-error
   const unnamed: ActionCaller = { kind: "agent", sessionId: "sess-1" }
   expect(unnamed.kind).toBe("agent")
-  expect(agentCaller("sess-1")).toEqual({ kind: "agent", sessionId: "sess-1", callsign: "called-sess-1" })
+  expect(agentCaller("sess-1")).toEqual({ kind: "agent", sessionId: "sess-1", callsign: "called-sess-1", stationId: "workers", refs: [] })
+  expect(agentCaller("sess-2", { stationId: "fixers", refs: [{ kind: "fixers-lead", id: "lead" }] })).toEqual({ kind: "agent", sessionId: "sess-2", callsign: "called-sess-2", stationId: "fixers", refs: [{ kind: "fixers-lead", id: "lead" }] })
 })
 
 describe("the conversation test kit", () => {

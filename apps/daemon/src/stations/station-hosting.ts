@@ -3,7 +3,7 @@ import { askCountsOf } from "../../../../packages/protocol/src/session-ask"
 import type { ReplacementRejection, ReplacementRejectionReason } from "./station-source-journal-format"
 import { createHash } from "node:crypto"
 import { shippableStationHistory, type StationChangeLog, type StampedStationChange } from "./station-change-log"
-import type { ActionCheckAnswer, ActionInvokeInput, HandoffStrategy, StationActionListing, StationChange, StationChangeAuthor, StationHealth, StationHealthListing } from "../../../../packages/tend/src/index"
+import type { ActionCheckAnswer, ActionInvokeInput, HandoffStrategy, SessionPeerRef, StationActionListing, StationChange, StationChangeAuthor, StationHealth, StationHealthListing } from "../../../../packages/tend/src/index"
 import type { DaemonRuntime, DaemonScope } from "../runtime/daemon-runtime"
 
 import { cp, lstat, mkdir, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises"
@@ -1412,6 +1412,12 @@ export const startStationHosting = (options: {
     }
   }
 
+  const callerRefsOf = (route: Exclude<CallerRoute, { kind: "person" }>): readonly SessionPeerRef[] => {
+    if (route.kind === "forwarded") return []
+    const session = writer.current().stations.find((station) => station.id === route.stationId)?.sessions.find((entry) => entry.id === route.sessionId)
+    return (session?.refs ?? []).map((ref) => ({ kind: ref.kind, id: ref.id }))
+  }
+
   const prepareCall = (
     stationId: string,
     actionName: string,
@@ -1421,7 +1427,7 @@ export const startStationHosting = (options: {
     from: { readonly page: string } | undefined,
     signal: AbortSignal | undefined,
   ): PreparedCall => {
-    const caller: ActionCaller = route.kind === "person" ? { kind: "user" } : { kind: "agent", sessionId: route.sessionId, callsign: route.callsign }
+    const caller: ActionCaller = route.kind === "person" ? { kind: "user" } : { kind: "agent", sessionId: route.sessionId, callsign: route.callsign, stationId: route.stationId, refs: callerRefsOf(route) }
     const agentStationId = route.kind === "person" ? undefined : route.stationId
     if (stopped) {
       throw new Error(`The station "${stationId}" is not running.`)

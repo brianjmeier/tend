@@ -418,7 +418,7 @@ test("a Worker's words on Fix ride the brief under the callsign the daemon stamp
     const tend = { sessions: conversationTestKit().sessions, requests: requests.handle("fixers"), board: { read: async () => ({ boards: {} }) }, draw: async () => {} } as unknown as Tend<PrsDraw, WorkerCard>
     const ctx = { id: "fixers", title: "Pull Requests", machine: "local", sessions: [], ...requests.props("fixers"), fallback: null, caller: { kind: "user" }, agentChoice: { kind: "not-requested" }, checked: null, signal: new AbortController().signal } as unknown as StationProps & ActionProps
     await station.loop!.run(tend, ctx)
-    await station.actions!.fix!.run(tend, { pr: 1, instruction: "look at the flake" } as never, { ...ctx, caller: { kind: "agent", sessionId: "sess-worker", callsign: "swift-heron" } })
+    await station.actions!.fix!.run(tend, { pr: 1, instruction: "look at the flake" } as never, { ...ctx, caller: { ...agentCaller("sess-worker"), callsign: "swift-heron" } })
     const instruction = JSON.parse(await readFile(settings.statePath, "utf8")).memories["1"].instruction
     expect(instruction).toEqual({ by: "agent", callsign: "swift-heron", sessionId: "sess-worker", brian: null, text: "look at the flake" })
     const brief = fixBrief({ gh: factsOf(world.prs![0]!, world), memory: { ...EMPTY_MEMORY, instruction }, parent: null, providerWallUntil: 0, secondPass: null, filings: [], droppedAutoMerge: null, workflowScope: null, heldElsewhere: null, lease: null, gates: [], climb: NO_CLIMB, botRounds: NO_BOT_ROUNDS }, settings.me)

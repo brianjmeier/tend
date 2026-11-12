@@ -233,7 +233,7 @@ test("who speaks a prompt: the person's composer, and the person's own action re
   const { host } = await world()
   const station: PromptVoice = { kind: "spoken", by: { kind: "station", stationId: "workers" } }
   const byPerson: StationMailRun = { kind: "action", action: "replyToWorker", caller: { kind: "user" }, tags: [] }
-  const byAgent: StationMailRun = { kind: "action", action: "replyToWorker", caller: { kind: "agent", sessionId: "sess-lead", callsign: "called-lead" }, tags: [] }
+  const byAgent: StationMailRun = { kind: "action", action: "replyToWorker", caller: { kind: "agent", sessionId: "sess-lead", callsign: "called-lead", stationId: "workers", refs: [] }, tags: [] }
   await host.userVerbs().prompt({ id: ID, message: "Ship it.", recall: "Ship it.", delivery: "queue" })
   await host.verbsFor("workers").prompt({ id: ID, message: "Ship it.", recall: "Ship it.", delivery: "queue" }, byPerson)
   await host.verbsFor("workers").prompt({ id: ID, message: "(via Lead Worker) Ship it.", recall: "(via Lead Worker) Ship it.", delivery: "queue" }, STATION_CLOSURE)

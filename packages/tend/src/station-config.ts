@@ -2,7 +2,7 @@
 import type { IconName } from "../../protocol/src/wire-vocabulary"
 import type { AgentLaunchPreview } from "../../protocol/src/agents-wire"
 import type { ActionInputSchema } from "./action-schema"
-import type { AgentChoice, MessageTag, SessionRef, StationHealthListing, StationProps, Tend } from "./handle"
+import type { AgentChoice, MessageTag, SessionPeerRef, SessionRef, StationHealthListing, StationProps, Tend } from "./handle"
 import type { MachineDeclaration } from "./machines"
 import type { CredentialDeclaration } from "./credentials"
 import type { HandoffStrategy } from "./handoff"
@@ -271,8 +271,12 @@ export type ActionEffect = "outside" | "deletes"
 export type ActionAccess = "all" | "station" | "context" | "user"
 
 export type ActionPolicy = { readonly callerRef: string; readonly words: string }
-/** Who invoked an action, from the verified wire credential, never input. */
-export type ActionCaller = { kind: "user" } | { kind: "agent"; sessionId: string; callsign: string }
+/** Who invoked an action, from the verified wire credential, never input:
+ *  an agent's station and the refs its session wears, as Tend holds them
+ *  (none for a session calling from another machine). */
+export type ActionCaller =
+  | { kind: "user" }
+  | { kind: "agent"; sessionId: string; callsign: string; stationId: string; refs: readonly SessionPeerRef[] }
 /** An action's reads: the loop's props, plus the caller it is running for. */
 export type ActionAgentChoice =
   | { readonly kind: "available"; readonly choice: AgentChoice; readonly preview: AgentLaunchPreview }

@@ -43,6 +43,7 @@ import type {
   RequestSettleInput,
   SessionAsk,
   SessionDoubleAnswerInput,
+  SessionPeerRef,
   SessionRef,
   SessionIdentityAt,
   SessionRename,
@@ -69,8 +70,11 @@ import {
 } from "./request-rules"
 
 /** An agent's call as the daemon stamps it, named by the callsign a test session is given. */
-export const agentCaller = (sessionId: string): Extract<ActionCaller, { kind: "agent" }> =>
-  ({ kind: "agent", sessionId, callsign: `called-${sessionId}` })
+export const agentCaller = (
+  sessionId: string,
+  { stationId, refs }: { stationId: string; refs: readonly SessionPeerRef[] } = { stationId: "workers", refs: [] },
+): Extract<ActionCaller, { kind: "agent" }> =>
+  ({ kind: "agent", sessionId, callsign: `called-${sessionId}`, stationId, refs })
 
 const speakably: (message: string) => never = (message) => {
   throw new Error(message)

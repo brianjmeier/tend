@@ -1,4 +1,8 @@
+import type { ActionCaller } from "tend";
+
+import { callerWears } from "../caller";
 import { messageOf } from "../errors";
+import { isLeadSession } from "../lead-ref";
 import { requestIdFrom } from "../request-id";
 import { groupBy } from "../group-by";
 import { BLOCKED_LABEL, blockersOf, blockerWords, gateFixesOf, gateKey, gatePatternRefusal, gateRefusal, gateReplaceRefusal, gateWords, isBlocker, liftedOf, openGateFor, untilWords, withGate, withoutGate, type Blocker } from "../pr-gates";
@@ -298,7 +302,11 @@ export type BlockInput = { reason: string; waitsOn: WaitsOn | null };
 const blockingId = (blocking: Blocking) => (blocking.kind === "brian" ? BRIAN : blocking.id);
 const blockingName = (blocking: Blocking) => (blocking.kind === "brian" ? "Brian" : blocking.name);
 const blockRefusalOf = (pr: number, verb: "block" | "unblock") =>
-	`Only the Lead, the Worker that owns #${pr} (its lease holder, or the Worker on its branch), or Brian may ${verb} it. If #${pr} must not leave draft, ask its Lead.`;
+	`Only the Lead, the Worker that owns #${pr} (its lease holder, or the Worker on its branch), or Brian may ${verb} it. If #${pr} must not leave draft, ask its Lead; if you are the Lead, ask the Worker that owns it.`;
+export const blockingOf = (caller: ActionCaller, sessions: readonly { readonly id: string; readonly refs?: readonly { readonly kind: string; readonly id: string }[] }[]): Blocking => {
+	if (caller.kind !== "agent") return { kind: "brian" };
+	return { kind: callerWears(caller, sessions, isLeadSession) ? "lead" : "session", id: caller.sessionId, name: caller.callsign };
+};
 const blockerIdOf = (lease: Lease, at: string): string => {
 	const base = `blocker-${Date.parse(at).toString(36)}`;
 	const taken = new Set(lease.gates.map((gate) => gate.name));

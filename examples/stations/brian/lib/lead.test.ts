@@ -36,6 +36,11 @@ describe("a lead is one conversation its station owns", () => {
 		expect(lead.leadOf({ kind: "user" }, sessions)).toBeNull();
 	});
 
+	test("the daemon's word on the refs a caller wears marks it the lead even when it is not among the sessions read", () => {
+		expect(lead.leadOf(Object.assign(agentCaller("lead-1"), { refs: lead.refs() }), [])).toBe("lead-1");
+		expect(lead.leadOf(Object.assign(agentCaller("worker"), { refs: [{ kind: "workers-lead", id: "lead" }] }), [])).toBeNull();
+	});
+
 	test("it holds its station's presses and the board helpers, and draws and comments on its own board", () => {
 		expect(lead.grants("lead-1")).toEqual([
 			{ operations: ["poke", "tidy", "watch", "unwatch", "wakeAt", "listMonitors", "removeMonitor", ...BOARD_HELPERS].map((action) => `actions.desk.${action}`).concat(SCHEDULED_SEND_GRANTS), resources: ["@action"] },

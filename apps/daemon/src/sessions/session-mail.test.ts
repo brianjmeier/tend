@@ -277,7 +277,7 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
     const world = await openWorld()
     const id = await spawn(world)
     const input = { id, delivery: "steer" as const, when: "now" as const, body: "A note on THE-1", requestId: "note-1" }
-    const inCall = { kind: "action", action: "ticketNote", caller: { kind: "agent", sessionId: "s-sender", callsign: "called-s-sender" }, tags: [] } as const
+    const inCall = { kind: "action", action: "ticketNote", caller: { kind: "agent", sessionId: "s-sender", callsign: "called-s-sender", stationId: "workers", refs: [] }, tags: [] } as const
     await world.host.mail.send(input, { kind: "station", stationId: "backlog", running: inCall })
     await world.host.mail.send(input, { kind: "station", stationId: "backlog", running: STATION_CLOSURE })
     expect(sessionRecord(world, id)!.mail!.messages).toEqual([expect.objectContaining({ body: input.body, from: { kind: "station", stationId: "backlog" }, meta: { delivery: "steer", via: { stationId: "backlog", action: "ticketNote", pressedBy: { kind: "agent", sessionId: "s-sender" } } } })])
@@ -611,7 +611,7 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
     await becomeConversation(world, id, { status: "idle", revision: 4 })
     world.host.wireConversations({ revive: async () => {}, deliverMail: async () => ({ spoken: Promise.resolve() }) } as never)
     const input = { id, delivery: "queue" as const, when: "now" as const, body: "Your Worker failed to launch.", requestId: "launch-failure-1" }
-    const pressed = { kind: "action", action: "reply", caller: { kind: "agent", sessionId: "sess-a", callsign: "called-a" }, tags: ["answer"] } as const
+    const pressed = { kind: "action", action: "reply", caller: { kind: "agent", sessionId: "sess-a", callsign: "called-a", stationId: "workers", refs: [] }, tags: ["answer"] } as const
     const first = await world.host.verbsFor("workers").send(input, pressed)
     await world.host.mailDelivery.settled()
     for (let index = 1; index <= MAIL_TAIL.messages + 2; index += 1) {
@@ -664,7 +664,7 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
 
     await world.host.verbsFor("workers").send(
       { requestId: nextKey(), id, delivery: "queue", when: "now", body: "Worker delegation failed before it started." },
-      { kind: "action", action: "delegate", caller: { kind: "agent", sessionId: id, callsign: `called-${id}` }, tags: ["launch-failure"] },
+      { kind: "action", action: "delegate", caller: { kind: "agent", sessionId: id, callsign: `called-${id}`, stationId: "workers", refs: [] }, tags: ["launch-failure"] },
     )
     await world.host.mailDelivery.settled()
 
@@ -1943,7 +1943,7 @@ describe("metadata is stamped from the send's path, never its input", () => {
   const userAction = (tags: readonly string[]) =>
     ({ kind: "action", action: "reply", caller: { kind: "user" }, tags }) as const
   const agentAction = (sessionId: string, tags: readonly string[]) =>
-    ({ kind: "action", action: "reply", caller: { kind: "agent", sessionId, callsign: `called-${sessionId}` }, tags }) as const
+    ({ kind: "action", action: "reply", caller: { kind: "agent", sessionId, callsign: `called-${sessionId}`, stationId: "workers", refs: [] }, tags }) as const
 
   test("the person and an agent over the wire name no tags of their own", async () => {
     const world = await openWorld()

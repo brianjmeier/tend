@@ -1428,7 +1428,7 @@ describe("an action over the wire — §7's complete integration", () => {
       },
     })
     expect(await (await call("actions.workers.work", token)).json()).toEqual({
-      caller: { kind: "agent", sessionId: id, callsign },
+      caller: { kind: "agent", sessionId: id, callsign, stationId: "workers", refs: [] },
     })
     const allowed = await call("actions.workers.shut-down")
     expect(allowed.status).toBe(200)
