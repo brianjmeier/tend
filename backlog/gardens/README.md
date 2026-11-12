@@ -212,8 +212,8 @@ No slice plan. Each goal names the proof that it is met.
 | 3. Gardens are in the daemon | Met. A Tendy's garden is its session record: `parentId` is where it grows and `board` its garden's board. Home is the Tendy with no parent, or whose parent no daemon shows; Home's board and Home's Tendy (person-set, `gardens.home.set`) are document-level. `sessions.adopt` moves a Tendy and its garden; a loop is refused. Archiving or deleting a Tendy hands its children on this machine to its parent. `apps/daemon/src/gardens/`, `tests/acceptance/gardens.test.ts`. |
 | 4. Roles come from today's stations | Daemon half met. A station declares `starterBoard` (the board its Tendies start with) and `childRoles` (the roles they may start; empty stands alone); Home offers every role. A spawn or adopt under a parent whose role does not offer the Tendy's role is refused, naming the roles it offers. `sessions.move` changes a Tendy's role, with or without children, and keeps its parent. Role code places a Tendy only under a Tendy its station holds. The acceptance lane shows a Workers Tendy with the Workers tools and a Shells one without them. |
 | 5. A layout can be proposed and locked | Met. Each Tendy's board and Home's live in the state document and the snapshot; `gardens.board.*` proposes, drops, discards and locks, by the person, a Tendy for its own garden and those inside it, or the role holding the Tendy. A proposed region draws dashed with Keep and Drop; the header reads "layout locked" or "N changes" with Discard and Lock layout. `packages/gardens/src/board.test.tsx`, `packages/renderer/src/app/GardenApp.test.tsx`, `evidence/react/react-proposed.png`. |
-| 6. Gardens work across machines | Board half met. Every session carries its own board and every station the roles it offers, so no garden list rides the wire: one join (`tendiesOf`) nests the merged sessions of every machine under their parents; the Tendies region shows a remote one under its parent, "on dev-brian" by its pinned machine label. `packages/gardens/src/snapshot-boards.test.tsx` runs the real merger; `evidence/react/react-garden.png`. The two-daemon lane is not yet photographed. |
-| 7. The app opens on Home | Met behind `TEND_SHELL=gardens` at build time (`TEND_SHELL=gardens bun run dev`, or `tauri:dev`/a build with it set). Unset, the app is the station shell. `boardsOf` in `packages/gardens/src/snapshot-boards.ts` turns the snapshot into every screen, for the harness and the live app alike; a Tendy's conversation is a region of its board. Live proof: `evidence/live/`, from `VERIFY_TEND_BUN=/opt/homebrew/bin/bun TEND_CHROMIUM='/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' .cursor/skills/verify-tend/helpers/verify-tend gardens` (run `run-FqGVthaq`): a real acceptance daemon, five Workers Tendies, three adopted into two gardens, one region proposed. The run answers a real ask from Needs you, starts a Tendy with New Tendy and opens its tab, opens a row's ⋯ menu, jumps to a Tendy with ⌘K, and sets Home's Tendy from the floating Tendy. |
+| 6. Gardens work across machines | Board half met. Every session carries its own board and every station the roles it offers, so no garden list rides the wire: one join (`tendiesOf`) nests the merged sessions of every machine under their parents; the Tendies region shows a remote one under its parent, "on dev-brian" by its pinned machine label. `packages/gardens/src/garden.test.tsx` runs the real merger; `evidence/react/react-garden.png`. The two-daemon lane is not yet photographed. |
+| 7. The app opens on Home | Met behind `TEND_SHELL=gardens` at build time (`TEND_SHELL=gardens bun run dev`, or `tauri:dev`/a build with it set). Unset, the app is the station shell. `gardenOf` in `packages/gardens/src/garden.ts` and `boardsOf` in `packages/gardens/src/views.ts` turn the snapshot into every screen, for the harness and the live app alike; a Tendy's conversation is a region of its board. Live proof: `evidence/live/`, from `VERIFY_TEND_BUN=/opt/homebrew/bin/bun TEND_CHROMIUM='/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' .cursor/skills/verify-tend/helpers/verify-tend gardens` (run `run-FqGVthaq`): a real acceptance daemon, five Workers Tendies, three adopted into two gardens, one region proposed. The run answers a real ask from Needs you, starts a Tendy with New Tendy and opens its tab, opens a row's ⋯ menu, jumps to a Tendy with ⌘K, and sets Home's Tendy from the floating Tendy. |
 
 Left open by the daemon work, for Brian:
 
@@ -307,6 +307,24 @@ Left open by the shell, for Brian:
 - In a narrow column a Tendy row wraps, and its state dot sits below the
   name (`evidence/react/react-home-with-sidebar.png`). The row is the kit's.
 
+## Next for a region an agent draws
+
+Taken from how T3 Code shows agent-made pages (read from its installed build,
+2026-11-12). Brian ruled these three in:
+
+- **A check before it shows.** An agent drawing a region gets back a picture
+  of it, its measured height and the console, at the region's real width and
+  in both appearances, before the person sees it. Tend renders it in its own
+  webview.
+- **Re-theming by message.** A drawn region is handed the app's tokens once
+  and told when they change, so it follows light and dark without being
+  drawn again.
+- **A result that says it is already shown.** What the drawing tool answers
+  tells the agent the person can see the region and not to describe it.
+
+Not taken: tokens with no element defaults. T3 leaves tables, buttons and
+headings at browser defaults; a drawn region here gets the kit's.
+
 ## In this folder
 
 - [`comparison.md`](comparison.md): the cold design held against the real app,
@@ -315,6 +333,8 @@ Left open by the shell, for Brian:
   the real shell, tokens, type and Tendy sprites. Open it from a server at the
   repo root (`python3 -m http.server`), since it loads the app's fonts and the
   sprite atlases by relative path.
+- [`modules.md`](modules.md): the modules of the garden area, what each owns,
+  the Tendy store's contract and the order they were built in.
 - `evidence/`: screenshots of the real app from the visual harness;
   `evidence/live/` is the garden shell on a real daemon.
 
