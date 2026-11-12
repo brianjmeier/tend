@@ -3,6 +3,7 @@ import { cp, mkdir, symlink, writeFile } from "node:fs/promises"
 import { isAbsolute, join } from "node:path"
 import { realClock, realTimers, type Clock, type Timers } from "../../packages/protocol/src/timers"
 import { closeWorlds, expectOk, openWorld, rpc } from "../../tests/acceptance/world"
+import { tendyIn } from "../../apps/daemon/src/state/tendies"
 
 type Observation = {
   type: "tend_fixture_surface"
@@ -141,7 +142,7 @@ export default defineStation({ starterBoard: "blank", childRoles: [], id: '${id}
     }
     await world.host.tick()
     const { id } = await expectOk(world, "sessions.spawn", { stationId: "alpha", displayName: "Pi scope fixture", launch: { executable: "fixture" } })
-    const token = world.writer.current().stations.flatMap(station => station.sessions).find(session => session.id === id)!.token
+    const token = tendyIn(world.writer.current(), id)!.session.token
     probe = await launchProbe(pi, join(world.root, "bound"), io, adapter, { socket: world.socketPath, token })
     const before = await probe.surface(value => value.description.includes("actions.alpha.alpha"))
     const beforeState = await probe.state("before")
@@ -150,7 +151,7 @@ export default defineStation({ starterBoard: "blank", childRoles: [], id: '${id}
     const after = await probe.surface(value => value.description.includes("actions.beta.beta") && !value.description.includes("actions.alpha.alpha"))
     const afterState = await probe.state("after")
     assert.equal(afterState.sessionId, beforeState.sessionId)
-    assert.equal(world.writer.current().stations.find(station => station.id === "beta")?.sessions.some(session => session.id === id), true)
+    assert.equal(tendyIn(world.writer.current(), id)?.stationId === "beta", true)
     assert.deepEqual([...after.active].sort(), [...plain.active, "tend"].sort())
     assert.deepEqual([...before.active].sort(), [...after.active].sort())
     const accepted = await rpc(world, "actions.beta.beta", { invocationId: "pi-scope-beta" }, token)

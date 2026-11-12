@@ -1,5 +1,6 @@
 
 import type { StateDocument, SessionRecord } from "../../apps/daemon/src/state/state-document"
+import { tendyIn } from "../../apps/daemon/src/state/tendies"
 import type { DeferredPiRevive, PiMigrationEntry } from "./pi-program-migration"
 import type { OfflinePiMigrationReceipt } from "./pi-program-migration-offline"
 
@@ -11,8 +12,10 @@ export type ResumeReview = {
   readonly refused: readonly ResumeRefusal[]
 }
 
-const find = (document: StateDocument, stationId: string, id: string): SessionRecord | undefined =>
-  document.stations.find((station) => station.id === stationId)?.sessions.find((session) => session.id === id)
+const find = (document: StateDocument, stationId: string, id: string): SessionRecord | undefined => {
+  const held = tendyIn(document, id)
+  return held?.stationId === stationId ? held.session : undefined
+}
 
 const same = (left: unknown, right: unknown): boolean => JSON.stringify(left) === JSON.stringify(right)
 const homeOf = (session: SessionRecord): string | undefined =>

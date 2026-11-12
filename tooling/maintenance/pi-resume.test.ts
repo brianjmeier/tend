@@ -3,7 +3,9 @@ import { appendFile, lstat, mkdtemp, readFile, rm, writeFile, symlink, unlink, m
 import { createHash, randomUUID } from "node:crypto"
 import { join } from "node:path"
 import { tmpdir } from "node:os"
-import { emptyStateDocument, type SessionRecord, type StateDocument } from "../../apps/daemon/src/state/state-document"
+import type { SessionRecord, StateDocument } from "../../apps/daemon/src/state/state-document"
+import { stateDocumentOf, stationRecordOf } from "../../apps/daemon/src/test-support/documents"
+import { withTendy } from "../../apps/daemon/src/state/tendies"
 import type { OfflinePiMigrationReceipt } from "./pi-program-migration-offline"
 import { reviewDeferredPiRevives, runBoundedPiRevives } from "./pi-resume"
 import { digestFile, prefixDigest, metadataOnlyTail, reviveRpc, provePrivateDirectory, proveSocketCustody, runPiResumeCli } from "./resume-pi-programs"
@@ -17,10 +19,10 @@ const session = (id: string, program: string, epoch: number, alive = false): Ses
 
 const setup = () => {
   const ids = ["sess-one", "sess-two", "sess-three"]
-  const current: StateDocument = { ...emptyStateDocument(), revision: 12, stations: [{ id: "workers", title: "Workers", agent: "pi", updatedRevision: 12,
-    draw: null, view: null, conditions: [], sessions: ids.map((id) => session(id, "pi", 23)) }] }
-  const backup: StateDocument = { ...emptyStateDocument(), revision: 10, stations: [{ ...current.stations[0]!, agent: "shell-pi",
-    sessions: ids.map((id) => ({ ...session(id, "devbox-pi", 23), run: { ...session(id, "devbox-pi", 23).run!, files: undefined, rest: { kind: "released" as const } } } as SessionRecord)) }] }
+  const workers = stationRecordOf("workers", { title: "Workers", agent: "pi", updatedRevision: 12 })
+  const current: StateDocument = stateDocumentOf({ revision: 12, stations: [{ ...workers, sessions: ids.map((id) => session(id, "pi", 23)) }] })
+  const backup: StateDocument = stateDocumentOf({ revision: 10, stations: [{ ...workers, agent: "shell-pi",
+    sessions: ids.map((id) => ({ ...session(id, "devbox-pi", 23), run: { ...session(id, "devbox-pi", 23).run!, files: undefined, rest: { kind: "released" as const } } } as SessionRecord)) }] })
   const receipt = {
     version: 1, buildId: "0.0.1-alpha.48", oldSha256: "a".repeat(64), newSha256: "b".repeat(64), count: 3,
     inventory: [], skipped: [], activeSources: {}, manifests: { workers: { "skill.md": "a".repeat(64) } },
@@ -31,8 +33,8 @@ const setup = () => {
 }
 
 test("the private receipt selects only unchanged resting Pi conversations; an epoch-advanced live one is already complete", () => {
-  const { current, backup, receipt, ids } = setup()
-  current.stations[0]!.sessions[0] = session(ids[0]!, "pi", 24, true)
+  const { current: standing, backup, receipt, ids } = setup()
+  const current = withTendy(standing, ids[0]!, () => session(ids[0]!, "pi", 24, true))
   const review = reviewDeferredPiRevives(receipt, current, backup)
   expect(review.ready.map((entry) => entry.id)).toEqual([ids[1], ids[2]])
   expect(review.already.map((entry) => entry.id)).toEqual([ids[0]])
@@ -50,18 +52,20 @@ test("a saved interrupted turn is held out of the generic no-prompt resume pass"
 })
 
 test("a changed program, epoch, mailbox or transcript locator refuses the pass before a call", () => {
-  const { current, backup, receipt } = setup()
-  current.stations[0]!.sessions[0] = session("sess-one", "shell-pi", 23)
-  current.stations[0]!.sessions[1] = session("sess-two", "pi", 25)
-  current.stations[0]!.sessions[2] = { ...session("sess-three", "pi", 23), mail: { revision: 1, bytes: 0, spoken: 1, messages: [] } } as SessionRecord
+  const { current: standing, backup, receipt } = setup()
+  const current = [
+    session("sess-one", "shell-pi", 23),
+    session("sess-two", "pi", 25),
+    { ...session("sess-three", "pi", 23), mail: { revision: 1, bytes: 0, spoken: 1, messages: [] } } as SessionRecord,
+  ].reduce((document, replacement) => withTendy(document, replacement.id, () => replacement), standing)
   const review = reviewDeferredPiRevives(receipt, current, backup)
   expect(review.ready).toEqual([])
   expect(review.refused.map((item) => item.id)).toEqual(["sess-one", "sess-two", "sess-three"])
 })
 
 test("an already-alive receipt entry is not silently accepted if new mail appeared", () => {
-  const { current, backup, receipt } = setup()
-  current.stations[0]!.sessions[0] = { ...session("sess-one", "pi", 24, true), mail: { revision: 1, bytes: 0, spoken: 1, messages: [] } } as SessionRecord
+  const { current: standing, backup, receipt } = setup()
+  const current = withTendy(standing, "sess-one", () => ({ ...session("sess-one", "pi", 24, true), mail: { revision: 1, bytes: 0, spoken: 1, messages: [] } } as SessionRecord))
   const review = reviewDeferredPiRevives(receipt, current, backup)
   expect(review.already).toEqual([])
   expect(review.refused.map((item) => item.id)).toEqual(["sess-one"])

@@ -4,7 +4,9 @@ import { join } from "node:path"
 import { tmpdir } from "node:os"
 import { createHash, randomUUID } from "node:crypto"
 
-import { emptyStateDocument, type SessionRecord, type StateDocument } from "../../apps/daemon/src/state/state-document"
+import type { SessionRecord, StateDocument } from "../../apps/daemon/src/state/state-document"
+import { stateDocumentOf, stationRecordOf } from "../../apps/daemon/src/test-support/documents"
+import { tendiesOfRole, withTendy } from "../../apps/daemon/src/state/tendies"
 import { encodeStateDocumentFile, NO_ADDED_ACCOUNTS, restoreStateDocument } from "../../apps/daemon/src/state/state-document-version"
 import { digestStationTransferBytes } from "../../apps/daemon/src/stations/station-transfer"
 import { TEND_BUILD_ID } from "../../packages/protocol/src/wire-vocabulary"
@@ -34,14 +36,14 @@ const session = (id: string, program: string, over: Partial<SessionRecord> = {})
   ...over,
 } as SessionRecord)
 
-const fixture = (): StateDocument => ({
-  ...emptyStateDocument(), revision: 9,
+const fixture = (): StateDocument => stateDocumentOf({
+  revision: 9,
   stations: [
-    { id: "workers", title: "Workers", agent: "pi", updatedRevision: 8, draw: null, view: null, conditions: [], sessions: [
+    { ...stationRecordOf("workers", { title: "Workers", agent: "pi", updatedRevision: 8 }), sessions: [
       session("sess-legacy", "devbox-pi", { run: { kind: "conversation", keepAlive: false, program: "devbox-pi", sessionFile: "/state/conversations/sess-legacy.jsonl", summary: { status: "exited", revision: 2, epoch: 7, pendingRequests: 0 }, draft: "unsent words", rest: { kind: "released" as const }, interruptedTurn: { kind: "shutdown", epoch: 7, observedAt: "2026-09-25T18:00:00.000Z" } } }),
       session("sess-current", "pi"),
     ] },
-    { id: "prs", title: "PRs", agent: "pi", updatedRevision: 7, draw: null, view: null, conditions: [], sessions: [] },
+    { ...stationRecordOf("prs", { title: "PRs", agent: "pi", updatedRevision: 7 }), sessions: [] },
   ],
   archived: [{ stationId: "prs", session: session("sess-archived", "shell-pi", { run: { kind: "conversation", keepAlive: false, program: "shell-pi", sessionFile: "/state/conversations/sess-archived.jsonl", summary: { status: "exited", revision: 2, epoch: 7, pendingRequests: 0 }, draft: "unsent words", rest: { kind: "released" as const } } }) }],
 })
@@ -58,17 +60,17 @@ const intent: PiMigrationIntent = {
 test("offline Pi migration rekeys live and archived records only after authored Pi source activation", () => {
   const before = fixture()
   const migrated = planPiProgramMigration(before, intent)
-  const live = migrated.document.stations[0]!.sessions[0]!
+  const live = tendiesOfRole(migrated.document, "workers")[0]!
   const archived = migrated.document.archived[0]!.session
   expect(migrated.count).toBe(2)
   expect(migrated.document.revision).toBe(10)
   expect(live.id).toBe("sess-legacy")
-  expect(live.launch).toEqual(before.stations[0]!.sessions[0]!.launch)
+  expect(live.launch).toEqual(tendiesOfRole(before, "workers")[0]!.launch)
   expect(live.run).toMatchObject({ program: "pi", sessionFile: "/state/conversations/sess-legacy.jsonl", draft: "unsent words", interruptedTurn: { kind: "shutdown", epoch: 7 } })
   expect(live.run).toMatchObject({ rest: { kind: "none" } })
   expect(live.run?.kind === "conversation" ? live.run.files?.["worker.md"] : undefined).toMatch(/^[0-9a-f]{64}$/)
   expect(migrated.deferredRevives).toEqual([{ stationId: "workers", id: "sess-legacy", epoch: 7, interruptedThisCutover: true }])
-  expect(migrated.document.stations[0]!.sessions[1]).toEqual(before.stations[0]!.sessions[1])
+  expect(tendiesOfRole(migrated.document, "workers")[1]).toEqual(tendiesOfRole(before, "workers")[1])
   expect(archived.id).toBe("sess-archived")
   expect(archived.run).toMatchObject({ program: "pi", sessionFile: "/state/conversations/sess-archived.jsonl", draft: "unsent words" })
   expect(archived.run).toMatchObject({ rest: { kind: "released" } })
@@ -78,7 +80,7 @@ test("offline Pi migration rekeys live and archived records only after authored 
 test("offline Pi migration refuses unexpected counts or live children, and retains older auto-revive intent in its receipt", () => {
   const before = fixture()
   expect(() => planPiProgramMigration(before, { ...intent, expected: [] })).toThrow(/inventory/)
-  const active = { ...before, stations: before.stations.map((station) => station.id === "workers" ? { ...station, sessions: station.sessions.map((entry) => entry.id === "sess-legacy" ? { ...entry, alive: true } : entry) } : station) }
+  const active = withTendy(before, "sess-legacy", (entry) => ({ ...entry, alive: true }))
   expect(() => planPiProgramMigration(active, intent)).toThrow(/alive/)
   expect(planPiProgramMigration(before, { ...intent, interrupted: [] }).deferredRevives).toEqual([
     { stationId: "workers", id: "sess-legacy", epoch: 7, interruptedThisCutover: false },
@@ -93,16 +95,15 @@ test("migration refuses a station that still declares the old program", () => {
 
 test("the blocked legacy Worker keeps its exact transcript locator and prior revival intent", () => {
   const before = fixture()
-  const old = before.stations[0]!.sessions[0]!
+  const old = tendiesOfRole(before, "workers")[0]!
   const blocked: SessionRecord = {
     ...old, id: "sess-38d2dea1-7c3c", callsign: "called-sess-38d2dea1-7c3c", launch: { executable: "/bin/sh", args: ["-c", "old devbox-pi", "/state/conversations/sess-38d2dea1-7c3c.jsonl"] },
     run: { kind: "conversation", keepAlive: false, program: "devbox-pi", sessionFile: "/state/conversations/sess-38d2dea1-7c3c.jsonl",
       files: { "brian-worker-boards.md": "a".repeat(64), "brian-worker-monitors.md": "b".repeat(64) },
       summary: { status: "exited", revision: 8, epoch: 23, pendingRequests: 0 }, rest: { kind: "released" as const } },
   }
-  before.stations[0]!.sessions[0] = blocked
-  const migrated = planPiProgramMigration(before, { ...intent, interrupted: [] })
-  const after = migrated.document.stations[0]!.sessions[0]!
+  const migrated = planPiProgramMigration(withTendy(before, old.id, () => blocked), { ...intent, interrupted: [] })
+  const after = tendiesOfRole(migrated.document, "workers")[0]!
   expect(after.id).toBe(blocked.id)
   expect(after.launch).toEqual(blocked.launch)
   expect(after.run).toMatchObject({ program: "pi", sessionFile: "/state/conversations/sess-38d2dea1-7c3c.jsonl", summary: { epoch: 23 } })
@@ -122,10 +123,10 @@ test("a reviewed missing transcript is skipped whole and named in the receipt", 
 
 test("a missing live transcript keeps its old id and locator, but defers futile boot revival in the receipt", () => {
   const before = fixture()
-  const old = before.stations[0]!.sessions[0]!
+  const old = tendiesOfRole(before, "workers")[0]!
   const result = planPiProgramMigration(before, { ...intent, interrupted: [],
     skipMissing: [{ place: "live", stationId: "workers", id: old.id, from: "devbox-pi", epoch: 7, reason: "transcript-missing" }] })
-  const after = result.document.stations[0]!.sessions[0]!
+  const after = tendiesOfRole(result.document, "workers")[0]!
   expect(after.run).toMatchObject({ program: "devbox-pi", sessionFile: "/state/conversations/sess-legacy.jsonl" })
   expect(after.run).toMatchObject({ rest: { kind: "none" } })
   expect(result.skipped).toEqual([{ place: "live", stationId: "workers", id: old.id, from: "devbox-pi", epoch: 7, reason: "transcript-missing", hadRestedByDaemon: true, clearedRestedByDaemon: true }])
@@ -150,7 +151,7 @@ test("stopped migration dry-runs, backs up, stages sources, commits once and pre
       await writeFile(join(stateDirectory, "hosted-stations", stationId, "lib", "shell-agent.ts"), shellAgent, { mode: 0o600 })
     }
     const original = fixture()
-    ;(original.stations[0]!.sessions[0]!.run as { sessionFile: string }).sessionFile = join(conversations, "sess-legacy.jsonl")
+    ;(tendiesOfRole(original, "workers")[0]!.run as { sessionFile: string }).sessionFile = join(conversations, "sess-legacy.jsonl")
     ;(original.archived[0]!.session.run as { sessionFile: string }).sessionFile = join(conversations, "sess-archived.jsonl")
     const absent = session("sess-missing", "devbox-pi")
     const missingHistoricalPath = join(conversations, "legacy", "sess-missing-old.jsonl")
@@ -158,7 +159,7 @@ test("stopped migration dry-runs, backs up, stages sources, commits once and pre
     original.archived.push({ stationId: "prs", session: absent })
     const oldGuidance = "old guidance stays for backup and inspection"
     const oldHash = createHash("sha256").update(oldGuidance).digest("hex")
-    ;(original.stations[0]!.sessions[0]!.run as { files: Record<string, string> }).files = { "brian-worker-boards.md": oldHash }
+    ;(tendiesOfRole(original, "workers")[0]!.run as { files: Record<string, string> }).files = { "brian-worker-boards.md": oldHash }
     const oldSourceDirectory = join(conversations, "sess-legacy.launch-files")
     await mkdir(oldSourceDirectory, { mode: 0o700 })
     const oldSourcePath = join(oldSourceDirectory, `${oldHash}-brian-worker-boards.md`)
@@ -225,7 +226,7 @@ test("stopped migration dry-runs, backs up, stages sources, commits once and pre
     const piNative = join(conversations, "2026-09-16T19-40-38-252Z_01a0abbc-47ec-77ec-8699-0e3f5753f803.jsonl")
     await writeFile(piNative, transcript, { mode: 0o644 })
     const timestamped = structuredClone(original)
-    ;(timestamped.stations[0]!.sessions[0]!.run as { sessionFile: string }).sessionFile = piNative
+    ;(tendiesOfRole(timestamped, "workers")[0]!.run as { sessionFile: string }).sessionFile = piNative
     const timestampedText = encodeStateDocumentFile(timestamped, buildId)
     await writeFile(join(stateDirectory, "state-document.json"), timestampedText, { mode: 0o600 })
     expect((await inspectOfflinePiMigration({ ...input, expectedStateSha256: createHash("sha256").update(timestampedText).digest("hex") })).plan.count).toBe(2)
@@ -235,7 +236,7 @@ test("stopped migration dry-runs, backs up, stages sources, commits once and pre
     await writeFile(join(stateDirectory, "state-document.json"), sharedText, { mode: 0o600 })
     await expect(inspectOfflinePiMigration({ ...input, expectedStateSha256: createHash("sha256").update(sharedText).digest("hex") })).rejects.toThrow(/same transcript/)
     const sharedWithPi = structuredClone(timestamped)
-    ;(sharedWithPi.stations[0]!.sessions[1]!.run as { sessionFile: string }).sessionFile = piNative
+    ;(tendiesOfRole(sharedWithPi, "workers")[1]!.run as { sessionFile: string }).sessionFile = piNative
     const sharedPiText = encodeStateDocumentFile(sharedWithPi, buildId)
     await writeFile(join(stateDirectory, "state-document.json"), sharedPiText, { mode: 0o600 })
     await expect(inspectOfflinePiMigration({ ...input, expectedStateSha256: createHash("sha256").update(sharedPiText).digest("hex") })).rejects.toThrow(/same transcript/)
@@ -261,7 +262,7 @@ test("stopped migration dry-runs, backs up, stages sources, commits once and pre
     expect(await readFile(join(conversations, "sess-legacy.jsonl"), "utf8")).toBe(transcript)
     expect(await readFile(oldSourcePath, "utf8")).toBe(oldGuidance)
     const next = restoreStateDocument(JSON.parse(await readFile(join(stateDirectory, "state-document.json"), "utf8")), { buildId, now: Date.now(), homeAccounts: NO_ADDED_ACCOUNTS }).document
-    expect(next.stations[0]!.sessions[0]!.run).toMatchObject({ program: "pi", sessionFile: join(conversations, "sess-legacy.jsonl") })
+    expect(tendiesOfRole(next, "workers")[0]!.run).toMatchObject({ program: "pi", sessionFile: join(conversations, "sess-legacy.jsonl") })
     expect(next.archived[0]!.session.run).toMatchObject({ program: "pi", sessionFile: join(conversations, "sess-archived.jsonl") })
     expect(next.archived[1]!.session.run).toMatchObject({ program: "devbox-pi", sessionFile: missingHistoricalPath })
     expect((await applyOfflinePiMigration({ ...input, backupDirectory })).status).toBe("already-migrated")

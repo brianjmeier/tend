@@ -2,6 +2,7 @@
 import { createHash } from "node:crypto"
 
 import { decodeStateDocument, type SessionRecord, type StateDocument } from "../../apps/daemon/src/state/state-document"
+import { everyTendy, tendiesIn, tendyIn, withEachTendy } from "../../apps/daemon/src/state/tendies"
 
 const SOURCE = "litellm-models.js"
 const FAIL_CLOSED = "/dev/null/tend-pi-station-required"
@@ -41,7 +42,7 @@ export const planPiCacheFileMigrationAtHash = (
   const targetHash = sha(intent.targetSource)
   if (targetHash !== expectedTargetHash || Buffer.byteLength(intent.targetSource) !== expectedBytes) throw new Error("The cache-only Pi source differs from its reviewed bytes.")
   if (!Number.isSafeInteger(before.revision) || before.revision >= Number.MAX_SAFE_INTEGER) throw new Error("The state revision cannot be advanced.")
-  const all = [...before.stations.flatMap((station) => station.sessions), ...before.archived.map((entry) => entry.session)]
+  const all = everyTendy(before)
   if (new Set(all.map((session) => session.id)).size !== all.length) throw new Error("The state repeats a session identity.")
   const reviewedSkips = new Map(intent.skippedOldIds.map((entry) => [entry.id, entry]))
   if (reviewedSkips.size !== intent.skippedOldIds.length) throw new Error("The skipped old-ID review repeats a session.")
@@ -111,12 +112,12 @@ export const planPiCacheFileMigrationAtHash = (
   }
 
   const revision = before.revision + 1
-  const stations = before.stations.map((station) => {
-    const sessions = station.sessions.map((session) => migrate("live", station.id, session))
-    return sessions.some((session, index) => session !== station.sessions[index])
-      ? { ...station, updatedRevision: revision, sessions }
-      : station
-  })
+  const live = withEachTendy(before, (session, stationId) => migrate("live", stationId, session))
+  const changedRoles = new Set(tendiesIn(live)
+    .filter((held) => held.session !== tendyIn(before, held.session.id)?.session)
+    .map((held) => held.stationId))
+  const stations = live.stations.map((station) =>
+    changedRoles.has(station.id) ? { ...station, updatedRevision: revision } : station)
   const archived = before.archived.map((entry) => {
     const session = migrate("archived", entry.stationId, entry.session)
     return session === entry.session ? entry : { ...entry, session }
@@ -127,7 +128,7 @@ export const planPiCacheFileMigrationAtHash = (
   const rawActual = sorted([...rawInventory].map(([sha256, count]) => ({ sha256, count })), (entry) => entry.sha256)
   const rawExpected = sorted(intent.rawScripts, (entry) => entry.sha256)
   if (JSON.stringify(rawActual) !== JSON.stringify(rawExpected)) throw new Error("The reviewed raw launch script inventory changed.")
-  const document = decodeStateDocument({ ...before, revision, stations, archived })
+  const document = decodeStateDocument({ ...live, revision, stations, archived })
   return { document, count, targetHash, entries, inventory: actual, rawInventory: rawActual }
 }
 

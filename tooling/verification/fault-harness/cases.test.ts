@@ -19,6 +19,8 @@ import { daemonLogPathFor } from "../../../apps/daemon/src/runtime/daemon-log"
 import { stopByLadder } from "../../../apps/daemon/src/runtime/disposable-subprocess"
 import { openStateWriter, STATE_DOCUMENT_FILENAME } from "../../../apps/daemon/src/state/state-writer"
 import { emptyStateDocument, type SessionRecord } from "../../../apps/daemon/src/state/state-document"
+import { tendiesIn } from "../../../apps/daemon/src/state/tendies"
+import { stateDocumentOf, stationRecordOf } from "../../../apps/daemon/src/test-support/documents"
 import { STATE_DOCUMENT_SCHEMA_VERSION } from "../../../apps/daemon/src/state/state-document-version"
 import { startRelay, type Relay } from "../../../apps/relay/relay"
 import { parseBuildVersion } from "../../../packages/protocol/src/build-version"
@@ -167,9 +169,9 @@ test("a conversation's draft survives the writer's restart: it is the document's
   {
     const runtime = runtimeOf()
     const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
-    await writer.write((document) => ({
+    await writer.write((document) => stateDocumentOf({
       ...document,
-      stations: [{ id: "workers", title: "Workers", updatedRevision: 1, draw: null, view: null, conditions: [], sessions: [session] }],
+      stations: [{ ...stationRecordOf("workers", { title: "Workers", updatedRevision: 1 }), sessions: [session] }],
     }))
     await writer.close()
     await runtime.dispose()
@@ -177,7 +179,7 @@ test("a conversation's draft survives the writer's restart: it is the document's
   }
   const runtime = runtimeOf()
   const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
-  const restored = writer.current().stations[0]?.sessions[0]
+  const restored = tendiesIn(writer.current())[0]?.session
   expect(restored?.run).toEqual(session.run)
   await writer.close()
 })

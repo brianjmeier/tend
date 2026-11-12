@@ -14,6 +14,7 @@ import { saveStateDocumentFile } from "../../apps/daemon/src/state/state-documen
 import { syncOwnerDirectory, writeOwnerFile } from "../../apps/daemon/src/state/owner-file"
 import { encodeStateDocumentFile, NO_ADDED_ACCOUNTS, restoreStateDocument, STATE_DOCUMENT_SCHEMA_VERSION } from "../../apps/daemon/src/state/state-document-version"
 import type { SessionRecord, StateDocument } from "../../apps/daemon/src/state/state-document"
+import { everyTendy, tendiesIn } from "../../apps/daemon/src/state/tendies"
 import { planPiProgramMigration, type PiMigrationIntent, type PiMigrationPlan } from "./pi-program-migration"
 
 const sha = (bytes: string | Uint8Array): string => createHash("sha256").update(bytes).digest("hex")
@@ -61,7 +62,7 @@ const sourcesOf = (programs: OfflinePiMigrationInput["programs"]): PiMigrationIn
   }))
 
 const oldRecords = (document: StateDocument): Array<{ stationId: string; session: SessionRecord }> => [
-  ...document.stations.flatMap((station) => station.sessions.map((session) => ({ stationId: station.id, session }))),
+  ...tendiesIn(document),
   ...document.archived.map(({ stationId, session }) => ({ stationId, session })),
 ].filter(({ session }) => session.run?.kind === "conversation" && OLD.has(session.run.program))
 
@@ -231,10 +232,7 @@ export const inspectOfflinePiMigration = async (input: OfflinePiMigrationInput):
   await privateStatus(conversations, "directory", 0o700)
   await proveNoConversationWriter(conversations)
   const transcriptOwners = new Map<string, string>()
-  const everySession = [
-    ...restored.document.stations.flatMap((station) => station.sessions),
-    ...restored.document.archived.map((entry) => entry.session),
-  ]
+  const everySession = everyTendy(restored.document)
   for (const session of everySession) {
     const run = session.run
     if (run?.kind !== "conversation") continue

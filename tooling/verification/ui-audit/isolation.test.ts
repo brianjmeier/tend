@@ -5,6 +5,7 @@ import { join, resolve } from "node:path"
 import { closeWorlds, expectOk, openWorld, until } from "../../../tests/acceptance/world"
 import { seedAuditStations } from "./seed"
 import { readJoinedStateDocument } from "../../../apps/daemon/src/state/state-document-store"
+import { tendiesIn } from "../../../apps/daemon/src/state/tendies"
 
 test("owned copied views activate, local writes persist, and requests survive this world's restart", async () => {
   const repo = resolve(import.meta.dir, "../../..")
@@ -26,7 +27,7 @@ test("owned copied views activate, local writes persist, and requests survive th
     await world.restart()
     const restored = await expectOk(world, "requests.list", { id: "qa-isolation-request" })
     expect(restored.requests[0]).toMatchObject({ to: "backlog", outcome: { state: "pending" } })
-    expect(world.writer.current().stations.flatMap(station => station.sessions)).toEqual([])
+    expect(tendiesIn(world.writer.current())).toEqual([])
     await expectOk(world, "requests.settle", { id: "qa-isolation-request", refusal: "Isolated QA refusal" })
     const settled = await expectOk(world, "requests.list", { id: "qa-isolation-request" })
     expect(settled.requests[0].outcome).toMatchObject({ state: "refused", by: { kind: "user" }, refusal: "Isolated QA refusal" })

@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test"
 import { join } from "node:path"
 import { closeWorlds, expectOk, region, until } from "../../../tests/acceptance/world"
+import { tendiesOfRole } from "../../../apps/daemon/src/state/tendies"
 import { openAuditWorld } from "./audit-world"
 import { prepareSourceFrameFixture } from "./source-frame-fixture"
 
@@ -17,7 +18,7 @@ test("source fixture emits authored preparing/empty DTOs and the real daemon loo
     expect(world.writer.current().stations[0]!.conditions[0]!.detail).toContain("no external service")
     await expectOk(world, "actions.qa-source.qaSourceState", { state: "empty" })
     await until("ordinary loop recovery", () => region(world, "qa-source")?.state === "empty" && world.writer.current().stations[0]!.conditions.length === 0 ? true : undefined)
-    expect(world.writer.current().stations[0]!.sessions).toEqual([])
+    expect(tendiesOfRole(world.writer.current(), world.writer.current().stations[0]!.id)).toEqual([])
     expect((await expectOk(world, "credentials.list", {})).hosts[0].credentials[0].name).toBe("UI_AUDIT_TOKEN")
     await expectOk(world, "actions.qa-source.qaModelCatalog", { mode: "unknown" })
     expect(await Bun.file(join(world.stateDirectory, "qa-model-catalogue.json")).json()).toEqual({ mode: "unknown" })

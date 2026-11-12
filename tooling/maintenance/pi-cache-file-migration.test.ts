@@ -4,7 +4,9 @@ import { mkdtemp, mkdir, lstat, readFile, rm, writeFile, chmod, link } from "nod
 import { join } from "node:path"
 import { tmpdir } from "node:os"
 
-import { emptyStateDocument, type SessionRecord, type StateDocument } from "../../apps/daemon/src/state/state-document"
+import type { SessionRecord, StateDocument } from "../../apps/daemon/src/state/state-document"
+import { stateDocumentOf, stationRecordOf } from "../../apps/daemon/src/test-support/documents"
+import { tendiesOfRole, withTendy, withTendyAdded } from "../../apps/daemon/src/state/tendies"
 import { encodeStateDocumentFile, NO_ADDED_ACCOUNTS, restoreStateDocument } from "../../apps/daemon/src/state/state-document-version"
 import { digestStationTransferBytes } from "../../apps/daemon/src/stations/station-transfer"
 import { applyOfflinePiCacheMigration, inspectOfflinePiCacheMigration, requireBoundedReceipt } from "./pi-cache-file-migration-offline"
@@ -24,12 +26,12 @@ const raw = (id: string, program: string, files?: Record<string, string>): Sessi
     summary: { status: "exited", revision: 3, epoch: 7, pendingRequests: 0 }, draft: "unsent" },
 })
 
-const fixture = (): StateDocument => ({
-  ...emptyStateDocument(), revision: 11,
+const fixture = (): StateDocument => stateDocumentOf({
+  revision: 11,
   stations: [
-    { id: "workers", title: "Workers", agent: "pi", updatedRevision: 11, draw: null, view: null, conditions: [],
+    { ...stationRecordOf("workers", { title: "Workers", agent: "pi", updatedRevision: 11 }),
       sessions: [raw("sess-worker", "pi", { "litellm-models.js": hash(oldSource), "worker.md": other }), raw("sess-missing", "devbox-pi")] },
-    { id: "prs", title: "PRs", agent: "pi", updatedRevision: 10, draw: null, view: null, conditions: [], sessions: [] },
+    { ...stationRecordOf("prs", { title: "PRs", agent: "pi", updatedRevision: 10 }), sessions: [] },
   ],
   archived: [{ stationId: "prs", session: {
     ...raw("sess-archived", "pi", { "litellm-models.js": hash(oldSource) }),
@@ -56,15 +58,15 @@ test("cache-only staging plan changes only the pinned Pi source digest and keeps
   expect(planned.count).toBe(2)
   expect(planned.targetHash).toBe(hash(newSource))
   expect(planned.document.revision).toBe(12)
-  const worker = planned.document.stations[0]!.sessions[0]!
+  const worker = tendiesOfRole(planned.document, "workers")[0]!
   expect(worker.launch).toMatchObject({ executable: "/dev/null/tend-pi-station-required", args: [], cwd: "/work", env: {} })
-  expect(planned.entries[0]!.oldLaunchSha256).toBe(hash(JSON.stringify(before.stations[0]!.sessions[0]!.launch)))
+  expect(planned.entries[0]!.oldLaunchSha256).toBe(hash(JSON.stringify(tendiesOfRole(before, "workers")[0]!.launch)))
   expect(planned.entries[0]!.newLaunchSha256).toBe(hash(JSON.stringify(worker.launch)))
-  expect(planned.entries[0]!.oldLaunch).toEqual(before.stations[0]!.sessions[0]!.launch)
+  expect(planned.entries[0]!.oldLaunch).toEqual(tendiesOfRole(before, "workers")[0]!.launch)
   expect(planned.entries[0]!.newLaunch).toEqual(worker.launch)
   expect(worker.run).toMatchObject({ program: "pi", sessionFile: "/state/conversations/sess-worker.jsonl", draft: "unsent",
     files: { "litellm-models.js": hash(newSource), "worker.md": other }, summary: { epoch: 7 } })
-  expect(planned.document.stations[0]!.sessions[1]).toEqual(before.stations[0]!.sessions[1])
+  expect(tendiesOfRole(planned.document, "workers")[1]).toEqual(tendiesOfRole(before, "workers")[1])
   expect(planned.document.archived[0]!.session.launch).toEqual(before.archived[0]!.session.launch)
   expect(planned.document.archived[0]!.session.run).toMatchObject({ files: { "litellm-models.js": hash(newSource) }, summary: { epoch: 4 } })
   expect(planned.entries.map((entry) => entry.id)).toEqual(["sess-worker", "sess-archived"])
@@ -76,12 +78,10 @@ test("cache migration refuses old digest/count drift, unknown raw launch and Day
   expect(() => plan(before, { ...intent, rawScripts: [] })).toThrow(/raw launch/)
   const day = { ...before, archived: [...before.archived, { stationId: "day", session: raw("sess-day", "pi", { "litellm-models.js": hash(oldSource) }) }] }
   expect(() => plan(day, intent)).toThrow(/Day|unreviewed station/)
-  const poisoned = fixture()
-  poisoned.stations[0]!.sessions[1] = { ...poisoned.stations[0]!.sessions[1]!,
-    launch: { executable: "/bin/sh", args: ["-c", "old shell template", "tend-shell-pi", "litellm-models.js"] } } as SessionRecord
+  const poisoned = withTendy(fixture(), "sess-missing", (session) => ({ ...session,
+    launch: { executable: "/bin/sh", args: ["-c", "old shell template", "tend-shell-pi", "litellm-models.js"] } } as SessionRecord))
   expect(() => plan(poisoned, intent)).toThrow(/skipped|old source/)
-  const alreadyNew = fixture()
-  alreadyNew.stations[0]!.sessions.push({ ...raw("sess-fresh", "pi", { "litellm-models.js": hash(newSource) }),
+  const alreadyNew = withTendyAdded(fixture(), "workers", { ...raw("sess-fresh", "pi", { "litellm-models.js": hash(newSource) }),
     launch: { executable: "/bin/sh", args: ["-c", hash(oldSource), "tend-shell-pi"] } } as SessionRecord)
   expect(() => plan(alreadyNew, intent)).toThrow(/still names the old source/)
   expect(() => planPiCacheFileMigration(before, intent)).toThrow(/reviewed bytes/)
@@ -135,16 +135,16 @@ test("stopped cache migration backs up first, stages new immutable source, and l
     const stateDirectory = join(root, "state"), conversations = join(stateDirectory, "conversations")
     await mkdir(conversations, { recursive: true, mode: 0o700 })
     await mkdir(join(stateDirectory, "hosted-stations"), { mode: 0o700 })
-    const old = fixture()
+    const standing = fixture()
     const workerTranscript = join(conversations, "2026-09-16T19-40-38-252Z_01a0abbc-47ec-77ec-8699-0e3f5753f803.jsonl")
-    ;(old.stations[0]!.sessions[0]!.run as { sessionFile: string }).sessionFile = workerTranscript
+    ;(tendiesOfRole(standing, "workers")[0]!.run as { sessionFile: string }).sessionFile = workerTranscript
     const longScript = "x".repeat(1_100_000)
-    old.stations[0]!.sessions[0] = { ...old.stations[0]!.sessions[0]!,
-      launch: { executable: "/bin/sh", args: ["-c", longScript, "tend-shell-pi", workerTranscript], cwd: "/work", env: {} } } as SessionRecord
+    const relaunched = withTendy(standing, "sess-worker", (session) => ({ ...session,
+      launch: { executable: "/bin/sh", args: ["-c", longScript, "tend-shell-pi", workerTranscript], cwd: "/work", env: {} } } as SessionRecord))
     const longIntent = { ...intent, rawScripts: [{ sha256: hash(longScript), count: 1 }] }
     const fresh = raw("sess-fresh", "pi", { "litellm-models.js": hash(newSource) })
     ;(fresh.run as { sessionFile: string }).sessionFile = join(conversations, "sess-fresh.jsonl")
-    old.stations[0]!.sessions.push(fresh)
+    const old = withTendyAdded(relaunched, "workers", fresh)
     ;(old.archived[0]!.session.run as { stateDir: string }).stateDir = join(conversations, "sess-archived")
     const transcript = "saved user row\nsaved agent row\n"
     await writeFile(workerTranscript, transcript, { mode: 0o600 })
@@ -219,8 +219,8 @@ test("stopped cache migration backs up first, stages new immutable source, and l
     expect((await lstat(join(conversations, "sess-worker.launch-files", `${hash(newSource)}-litellm-models.js`))).nlink).toBe(1)
     expect((await lstat(linkedFinal)).nlink).toBe(1)
     const updated = restoreStateDocument(JSON.parse(await readFile(join(stateDirectory, "state-document.json"), "utf8")), { buildId, now: Date.now(), homeAccounts: NO_ADDED_ACCOUNTS }).document
-    expect(updated.stations[0]!.sessions[0]!.launch).toMatchObject({ executable: "/dev/null/tend-pi-station-required", args: [] })
-    expect(updated.stations[0]!.sessions[0]!.run).toMatchObject({ files: { "litellm-models.js": hash(newSource), "worker.md": other } })
+    expect(tendiesOfRole(updated, "workers")[0]!.launch).toMatchObject({ executable: "/dev/null/tend-pi-station-required", args: [] })
+    expect(tendiesOfRole(updated, "workers")[0]!.run).toMatchObject({ files: { "litellm-models.js": hash(newSource), "worker.md": other } })
     expect((await applyOfflinePiCacheMigration({ ...input, backupDirectory })).status).toBe("already-migrated")
     expect(stopped).toBeGreaterThan(2)
   } finally {

@@ -2,6 +2,7 @@
 import { createHash } from "node:crypto"
 
 import { decodeStateDocument, type SessionRecord, type StateDocument } from "../../apps/daemon/src/state/state-document"
+import { everyTendy, tendiesIn, tendyIn, withEachTendy } from "../../apps/daemon/src/state/tendies"
 
 const OLD = new Set(["devbox-pi", "shell-pi"])
 const NAME = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,95}$/
@@ -78,10 +79,7 @@ export const piSourceManifests = (sources: PiMigrationIntent["targetFiles"]): Pi
 
 export const planPiProgramMigration = (before: StateDocument, intent: PiMigrationIntent): PiMigrationPlan => {
   if (!Number.isSafeInteger(before.revision) || before.revision < 0 || before.revision >= Number.MAX_SAFE_INTEGER) throw new Error("The state revision cannot be migrated.")
-  const allIds = [
-    ...before.stations.flatMap((station) => station.sessions.map((session) => session.id)),
-    ...before.archived.map((entry) => entry.session.id),
-  ]
+  const allIds = everyTendy(before).map((session) => session.id)
   if (new Set(allIds).size !== allIds.length) throw new Error("The state document repeats a session identity.")
   const inventory = new Map<string, PiMigrationCount>()
   const seen = new Set<string>()
@@ -147,12 +145,12 @@ export const planPiProgramMigration = (before: StateDocument, intent: PiMigratio
     } as SessionRecord
   }
 
-  const stations = before.stations.map((station) => {
-    const sessions = station.sessions.map((session) => migrate(station.id, "live", session))
-    return sessions.some((session, index) => session !== station.sessions[index])
-      ? { ...station, updatedRevision: revision, sessions }
-      : station
-  })
+  const live = withEachTendy(before, (session, stationId) => migrate(stationId, "live", session))
+  const changedRoles = new Set(tendiesIn(live)
+    .filter((held) => held.session !== tendyIn(before, held.session.id)?.session)
+    .map((held) => held.stationId))
+  const stations = live.stations.map((station) =>
+    changedRoles.has(station.id) ? { ...station, updatedRevision: revision } : station)
   const archived = before.archived.map((entry) => {
     const session = migrate(entry.stationId, "archived", entry.session)
     return session === entry.session ? entry : { ...entry, session }
@@ -168,6 +166,6 @@ export const planPiProgramMigration = (before: StateDocument, intent: PiMigratio
   if ([...targetStations].some((stationId) => before.stations.find((station) => station.id === stationId)?.agent !== "pi")) {
     throw new Error("The authored Pi source has not been activated for every migrated station.")
   }
-  const document = decodeStateDocument({ ...before, revision, stations, archived })
+  const document = decodeStateDocument({ ...live, revision, stations, archived })
   return { document, count, inventory: actual, deferredRevives, skipped, entries, manifests }
 }

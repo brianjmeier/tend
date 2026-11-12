@@ -12,6 +12,7 @@ import { deriveArtifactGeneration } from "../../apps/daemon/src/machines/artifac
 import { createRemoteDaemonPlan } from "../../apps/daemon/src/machines/remote-daemon-plan"
 import { NO_ADDED_ACCOUNTS, restoreStateDocument, STATE_DOCUMENT_SCHEMA_VERSION } from "../../apps/daemon/src/state/state-document-version"
 import type { SessionRecord, StateDocument } from "../../apps/daemon/src/state/state-document"
+import { tendyIn } from "../../apps/daemon/src/state/tendies"
 import type { OfflinePiMigrationReceipt } from "./pi-program-migration-offline"
 import { reviewDeferredPiRevives, runBoundedPiRevives } from "./pi-resume"
 
@@ -67,8 +68,10 @@ const checkedDocument = async (path: string): Promise<StateDocument> => {
   return restoreStateDocument(raw, { buildId: TEND_BUILD_ID, now: Date.now(), homeAccounts: NO_ADDED_ACCOUNTS }).document
 }
 
-const find = (document: StateDocument, stationId: string, id: string): SessionRecord | undefined =>
-  document.stations.find((station) => station.id === stationId)?.sessions.find((session) => session.id === id)
+const find = (document: StateDocument, stationId: string, id: string): SessionRecord | undefined => {
+  const held = tendyIn(document, id)
+  return held?.stationId === stationId ? held.session : undefined
+}
 
 const selectedTranscript = (session: SessionRecord): string => {
   if (session.run?.kind !== "conversation") throw new Error(`The session ${session.id} is not a conversation.`)

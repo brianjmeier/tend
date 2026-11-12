@@ -13,6 +13,7 @@ import { saveStateDocumentFile } from "../../apps/daemon/src/state/state-documen
 import { syncOwnerDirectory, writeOwnerFile } from "../../apps/daemon/src/state/owner-file"
 import { encodeStateDocumentFile, NO_ADDED_ACCOUNTS, restoreStateDocument, STATE_DOCUMENT_SCHEMA_VERSION } from "../../apps/daemon/src/state/state-document-version"
 import type { SessionRecord, StateDocument } from "../../apps/daemon/src/state/state-document"
+import { tendiesIn, tendyIn } from "../../apps/daemon/src/state/tendies"
 import { planPiCacheFileMigration, planPiCacheFileMigrationAtHash, type PiCacheFileMigrationIntent, type PiCacheFilePlan } from "./pi-cache-file-migration"
 
 const FILE = "state-document.json"
@@ -85,7 +86,7 @@ const privateRead = async (path: string, maxBytes: number): Promise<Buffer> => {
 }
 
 const recordsOf = (document: StateDocument) => [
-  ...document.stations.flatMap((station) => station.sessions.map((session) => ({ stationId: station.id, session }))),
+  ...tendiesIn(document),
   ...document.archived.map(({ stationId, session }) => ({ stationId, session })),
 ]
 
@@ -282,7 +283,7 @@ const stage = async (checked: CacheChecked, input: CacheOfflineInput): Promise<v
     const directory = join(conversations, `${session.id}.launch-files`)
     await privateStatus(directory, "directory", [0o700])
     await stageSourceAt(directory, checked.plan.targetHash, input.intent.targetSource)
-    const migrated = checked.plan.document.stations.flatMap((station) => station.sessions).find((candidate) => candidate.id === entry.id) ??
+    const migrated = tendyIn(checked.plan.document, entry.id)?.session ??
       checked.plan.document.archived.find((candidate) => candidate.session.id === entry.id)?.session
     if (migrated?.run?.kind !== "conversation") throw new Error("The staged cache session changed in the plan.")
     await verifyLaunchFiles(conversations, entry.id, migrated.run.files)
