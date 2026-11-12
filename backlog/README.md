@@ -602,6 +602,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-447 — Start-up samples the main thread by default, and a block names its three hottest frames](upkeep/issues/447-start-up-samples-frames-by-default.md) | bug | done |
 | [UPK-448 — A stopped loop pass no longer strands Worker launches: cached services take the caller's handle per call](upkeep/issues/448-a-stopped-loop-pass-no-longer-strands-cached-services.md) | bug | done |
 | [UPK-449 — Start-up staggers stations' first passes, samples only after a block, slices the first state save, and stops stringifying every station per reconcile](upkeep/issues/449-start-up-staggers-first-passes-and-samples-cheaply.md) | bug | done |
+| [UPK-450 — Read-only git needs no review, and a check says who started a Worker](upkeep/issues/450-read-only-git-needs-no-review.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

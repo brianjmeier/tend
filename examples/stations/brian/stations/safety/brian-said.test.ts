@@ -233,7 +233,7 @@ describe("Brian's word given in another session", () => {
 		await made.gated([gatedAs(ORGANIZER), gatedAs(child)]);
 		await organizerSpoke(made, [said("user", "rebase the stack and push it")]);
 		const call = await made.judge(shellOf(child.sessionId), [said("user", "Goal: rebase the stack.")]);
-		expect(made.lastTo(made.reviewerOf(child.sessionId))).toContain("Delegated by: sandy-bear (sess-d6f9f3d6-248a)");
+		expect(made.lastTo(made.reviewerOf(child.sessionId))).toContain("This session was started by sandy-bear (sess-d6f9f3d6-248a) through Workers' delegate");
 		const asked = made.asAgent(made.reviewerOf(child.sessionId), "askBrianSaid", { check: "chk-2", session: ORGANIZER.sessionId, claim: "push the rebased stack" });
 		await made.settle();
 		await made.asAgent(made.reviewerOf(ORGANIZER.sessionId), "brianSaid", { question: made.questionTo(made.reviewerOf(ORGANIZER.sessionId)), said: true, quote: "rebase the stack and push it" });

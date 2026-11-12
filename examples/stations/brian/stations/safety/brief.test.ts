@@ -60,6 +60,18 @@ describe("the reviewer's brief", () => {
 			"Answer by calling mcp__tend__actions_safety_verdict({ check: \"chk-1\", allow, reason }); a text answer is never read.",
 		].join("\n"));
 	});
+
+	test("a check for a delegated Worker states who started it as a fact from Safety's own record", () => {
+		const prompt = checkPrompt("safety", "chk-2", CALL, "", "zesty-eagle (sess-8d882d45-b763)", [], []);
+		expect(prompt).toContain("This session was started by zesty-eagle (sess-8d882d45-b763) through Workers' delegate: Safety's own record, not the agent's word. Brian speaks there, not here; ask its reviewer what he said.");
+		expect(prompt).not.toContain("Delegated by");
+	});
+
+	test("a decision naming a session and the Workers it starts covers its Workers, and each check is judged on its own", () => {
+		const preamble = reviewerPreamble("safety", "Deny destruction.");
+		expect(preamble).toContain("A decision that names a session \"and the Workers it starts\" covers a session this check says was started by it.");
+		expect(preamble).toContain("Judge each check on its own: a refused earlier call does not make a later, different call a continuation of it.");
+	});
 });
 
 describe("the conversation since the last check", () => {

@@ -165,7 +165,7 @@ policy names it (`permissions.checker: "safety"`) and the doors it judges.
    - **Brian's word in another session.** When a check rests on what Brian
      decided in another session — one the call or its conversation names by
      id or callsign, or, for a delegated child, its parent (the check names
-     it as "Delegated by") — the reviewer calls `actions.safety.askBrianSaid`
+     it as "This session was started by …") — the reviewer calls `actions.safety.askBrianSaid`
      (`{ check, session, claim, quotedWords }`), once per check. When
      `quotedWords` holds eight words or more and they are in one of Brian's
      typed lines there (every page read, spacing and case aside), Safety

@@ -149,6 +149,65 @@ const segmentVerdict = (tiers: Tiers, project: Tiers, segment: string, cwd: stri
 	return verdict.tier === "allow" && UNSAFE.test(segment) ? { tier: "check", reason: UNVOUCHED } : verdict;
 };
 
+const READ_ONLY_GIT: Verdict = { tier: "allow", reason: "Read-only git: no review needed." };
+const PLAIN_REMOTE = /^(?!\.+$)[A-Za-z0-9._-]+$/;
+const NEVER_READ_ONLY: readonly string[] = ["output", "ext-diff", "no-index", "contents", "upload-pack", "receive-pack", "exec", "update-head-ok", "refmap", "prune-tags"];
+const EXACT_READS: readonly string[] = ["prune"];
+const OUTSIDE_THE_TREE = /^(?:\/|~|\.\.(?:\/|$))|\/\.\.(?:\/|$)/;
+const BRANCH_LISTING: ReadonlySet<string> = new Set(["--list", "-l", "-a", "--all", "-r", "--remotes", "--show-current", "-v", "-vv"]);
+const LISTED = (rest: readonly string[]): boolean => rest.includes("--list") || rest.includes("-l");
+
+const isNeverReadOnly = (word: string): boolean => {
+	const name = word.startsWith("--") ? word.slice(2).split("=")[0]! : "";
+	return name !== "" && !EXACT_READS.includes(name) && NEVER_READ_ONLY.some((option) => option.startsWith(name));
+};
+
+const positionalsOf = (rest: readonly string[]): readonly string[] => rest.filter((word) => !word.startsWith("-"));
+
+const readsOnlyFromRemote = (rest: readonly string[], shortWrites: RegExp): boolean => {
+	if (rest.some((word) => shortWrites.test(word))) return false;
+	const [remote] = positionalsOf(rest);
+	return remote === undefined || PLAIN_REMOTE.test(remote);
+};
+
+const fetchesOnly = (rest: readonly string[]): boolean => {
+	if (!readsOnlyFromRemote(rest, /^-[^-]*[uP]/)) return false;
+	return positionalsOf(rest).slice(1).every((refspec) => {
+		const colon = refspec.indexOf(":");
+		return colon < 0 || refspec.slice(colon + 1).startsWith("refs/remotes/");
+	});
+};
+
+const READ_ONLY_SUBCOMMANDS: Readonly<Record<string, (rest: readonly string[]) => boolean>> = {
+	log: () => true,
+	show: () => true,
+	diff: (rest) => positionalsOf(rest).length !== 2 && !rest.some((word) => OUTSIDE_THE_TREE.test(word)),
+	status: () => true,
+	"rev-parse": () => true,
+	"ls-files": () => true,
+	"cat-file": () => true,
+	blame: () => true,
+	"merge-base": () => true,
+	describe: () => true,
+	shortlog: () => true,
+	"ls-remote": (rest) => readsOnlyFromRemote(rest, /^-[^-]*u/),
+	fetch: fetchesOnly,
+	branch: (rest) => rest.every((word) => BRANCH_LISTING.has(word) || (!word.startsWith("-") && LISTED(rest))),
+	tag: (rest) => (rest[0] === "-l" || rest[0] === "--list") && rest.slice(1).every((word) => !word.startsWith("-")),
+	remote: (rest) => rest.length === 0 || (rest.length === 1 && rest[0] === "-v"),
+	worktree: (rest) => rest[0] === "list" && rest.slice(1).every((word) => word === "--porcelain" || word === "-v"),
+	reflog: (rest) => rest[0] === "show",
+};
+
+const isReadOnlyGit = (segment: string): boolean => {
+	if (UNSAFE.test(segment)) return false;
+	const words = wordsOf(segment).map((word) => word.replace(/["']/g, ""));
+	if (words[0] !== "git" || words.some((word) => /[$`\\]/.test(word) || isNeverReadOnly(word))) return false;
+	const [subcommand, ...rest] = words.slice(words[1] === "--no-pager" ? 2 : 1);
+	const reads = subcommand === undefined || !Object.hasOwn(READ_ONLY_SUBCOMMANDS, subcommand) ? null : READ_ONLY_SUBCOMMANDS[subcommand]!;
+	return reads !== null && reads(rest);
+};
+
 const landingOf = (subject: string, cwd: string | null): string =>
 	posix.isAbsolute(subject) ? posix.normalize(subject) : cwd === null ? subject : posix.resolve(cwd, subject);
 
@@ -161,6 +220,7 @@ export const classify = (rules: Rules, project: Tiers, call: Pick<GatedCall, "ki
 	const denied = verdicts.find(({ verdict }) => verdict.tier === "deny");
 	if (denied !== undefined) return segments.length > 1 ? { tier: "deny", reason: `${denied.verdict.reason} (segment: ${denied.segment})` } : denied.verdict;
 	const checked = verdicts.find(({ verdict }) => verdict.tier === "check");
+	if (checked !== undefined && checked.verdict.reason === UNMATCHED && segments.length === 1 && isReadOnlyGit(checked.segment)) return READ_ONLY_GIT;
 	if (checked !== undefined) return checked.verdict;
 	return segments.length > 1 ? { tier: "allow", reason: "Every link of the chain is allowed." } : verdicts[0]!.verdict;
 };
