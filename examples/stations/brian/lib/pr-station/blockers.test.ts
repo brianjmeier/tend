@@ -113,6 +113,8 @@ describe("who blocks and unblocks a PR", () => {
 		const workersLead = blockingOf(wearing("sess-sandy", "sandy-bear", [{ kind: "workers-lead", id: "lead" }]), fixersOwn);
 		const plainWorker = blockingOf(wearing("sess-mink", "quick-mink", [{ kind: "worker", id: "w-9" }]), fixersOwn);
 		const owner = blockingOf(wearing(PUFFIN, "windy-puffin", [{ kind: "worker", id: "w-1" }]), fixersOwn);
+		expect(blockingOf(wearing("sess-mink", "quick-mink", [{ kind: "leads", id: "all" }]), fixersOwn).kind).toBe("session");
+		expect(blockingOf(Object.assign(agentCaller("sess-mink", { stationId: "backlog", refs: [{ kind: "workers-lead", id: "lead" }] }), { callsign: "quick-mink" }), fixersOwn).kind).toBe("session");
 
 		const byLead = await tend.press.block(4451, workersLead, NAMING);
 		await expect(tend.press.block(4451, plainWorker, { reason: "mine", waitsOn: null })).rejects.toThrow("Only the Lead, the Worker that owns #4451");

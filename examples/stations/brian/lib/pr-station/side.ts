@@ -1,6 +1,7 @@
 import type { StationAgentsFence } from "tend"
 import type { GitHubFacts } from "./facts"
 import { FIXERS_LEAD } from "./lease-targets"
+import { REVIEWERS_LEAD_REF } from "../station-leads"
 import { leadSkill, reviewersLeadSkill } from "./lead"
 import type { LeadSkill } from "../lead"
 import { cleanupLane, fixLane, followupsLane, heldReplyLane, nudgeLane, rebaseLane, requeueLane, rerequestLane, reviewLane, reviseLane, selfReviewLane, verdictLane, type Lane } from "./lanes"
@@ -57,7 +58,7 @@ export const REVIEWERS: PrSide = {
   switchName: "reviewing",
   actions: [...BOTH_SIDES_ACTIONS, ...REVIEWERS_ONLY_ACTIONS],
   read: "reads-published",
-  lead: { ref: "reviewers-lead", name: "Reviewers lead", seat: LEAD_SEAT, actions: REVIEWERS_LEAD_ACTIONS, reads: ["actions.fixers.find", "actions.fixers.view", "actions.fixers.diff", "actions.fixers.checkLogs"], skill: reviewersLeadSkill },
+  lead: { ref: REVIEWERS_LEAD_REF, name: "Reviewers lead", seat: LEAD_SEAT, actions: REVIEWERS_LEAD_ACTIONS, reads: ["actions.fixers.find", "actions.fixers.view", "actions.fixers.diff", "actions.fixers.checkLogs"], skill: reviewersLeadSkill },
 }
 
 export const PR_SIDES: readonly PrSide[] = [FIXERS, REVIEWERS]

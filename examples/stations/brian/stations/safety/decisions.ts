@@ -4,13 +4,12 @@ import { isRecord, isString, isStringArray } from "./lib/decode";
 import { inSeries } from "./lib/in-series";
 import { boundedProse } from "./lib/durable-file";
 import { messageOf } from "./lib/errors";
-import { PR_SIDES } from "./lib/pr-station/side";
+import { wearsItsStationsLeadRef } from "./lib/station-leads";
 
 export const LEAD_PROPOSES = "A lead proposes a decision; it grants nothing until Brian saves it.";
 export const ONLY_LEADS = "Only a Lead Worker or the Fixers or Reviewers lead proposes a decision: ask yours to, or ask Brian.";
 export const STORE_IS_SAFETYS = "The decisions store is Safety's own: read it with actions.safety.decisions, and Brian changes it on the Safety page.";
 export const ONLY_BRIAN = "Only Brian's own press on the Safety page saves, discards or revokes a decision.";
-const LEAD_REF_OF_STATION: Readonly<Record<string, string>> = { workers: "workers-lead", ...Object.fromEntries(PR_SIDES.map((side) => [side.name, side.lead.ref])) };
 const MAX_TEXT_CHARS = 2_000;
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
@@ -31,8 +30,7 @@ export type DecisionsOptions = {
 	report: (line: string) => void;
 };
 
-export const isDecisionLead = (caller: GatedCaller): boolean =>
-	caller.refs.some((ref) => ref.id === "lead" && ref.kind === LEAD_REF_OF_STATION[caller.stationId]);
+export const isDecisionLead = (caller: GatedCaller): boolean => wearsItsStationsLeadRef(caller.stationId, caller.refs);
 
 const isScope = (value: unknown): value is DecisionScope => value === "everyone" || isStringArray(value);
 const isStamp = (value: unknown): value is string | null => value === null || (isString(value) && !Number.isNaN(Date.parse(value)));

@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 
 import { type ActionProps, type InferActionInput, type StationAgentsFence, type Tend } from "tend";
 
-import { agentSessionOf, callerOf, callerWears, handOf, speakerOf } from "../caller";
+import { agentSessionOf, callerOf, handOf, speakerOf } from "../caller";
 import { LEASE_VERBS, leaseOf, leaseVerbsOf, type Actor, type WaitsOn } from "../pr-leases";
 import type { Speaker } from "../lanes/lane";
 import { messageOf, quietly } from "../errors";
@@ -65,7 +65,7 @@ import { FIND_STATES, LOG_LINES, PAGE_BYTES, prReads, VIEW_SECTIONS } from "./re
 import { headAtOf } from "./progress";
 import { prWrites, WRITE_ACTIONS, type AskBrian, type DecisionsOf, type GateOf, type HeadPushOf, type ReviewerSourcesOf, type Wrote } from "./writes";
 import { gateRefusal, openGateOf } from "../pr-gates";
-import { blockingOf, rulesHoldOf } from "./leases";
+import { blockingOf, isLeadCaller, rulesHoldOf } from "./leases";
 import { RULE_KINDS, type ProofKind } from "../merge-rules";
 import { isLeadSession } from "../lead-ref";
 import type { PreviewCaller, PreviewOutcome } from "./preview-rounds";
@@ -760,13 +760,13 @@ export const createPrsStation = (side: PrSide, profile: WorkflowProfile, setting
 			releaseLease: {
 				description: "Let go of a pull request's lease you hold, or one a stopped or resting Worker you supervise holds, once you are done with it. The Fixers lead also lets go of one Brian gave to Fixers, handing it to the oldest session asking.",
 				input: prInput, access: "all",
-				run: (tend, input: InferActionInput<typeof prInput>, ctx: ActionProps) => within(activationOf(tend, ctx), async () => (await storeOf()).leases.release(input.pr, agentSessionOf(ctx.caller, "Only the session holding a lease lets it go."), callerWears(ctx.caller, ctx.sessions, isLeadSession))),
+				run: (tend, input: InferActionInput<typeof prInput>, ctx: ActionProps) => within(activationOf(tend, ctx), async () => (await storeOf()).leases.release(input.pr, agentSessionOf(ctx.caller, "Only the session holding a lease lets it go."), isLeadCaller(ctx.caller, ctx.sessions))),
 			},
 			delegateLease: {
 				description: "Let Fixers make some writes on a pull request whose lease you hold, without asking you first; it tells you after each one.",
 				input: delegateLeaseInput, access: "all",
 				run: (tend, input: InferActionInput<typeof delegateLeaseInput>, ctx: ActionProps) => within(activationOf(tend, ctx), async () => {
-					return (await storeOf()).leases.delegate(input.pr, agentSessionOf(ctx.caller, "Only the session holding a lease delegates its writes."), leaseVerbsOf(input.verbs), callerWears(ctx.caller, ctx.sessions, isLeadSession));
+					return (await storeOf()).leases.delegate(input.pr, agentSessionOf(ctx.caller, "Only the session holding a lease delegates its writes."), leaseVerbsOf(input.verbs), isLeadCaller(ctx.caller, ctx.sessions));
 				}),
 			},
 			declineLease: {

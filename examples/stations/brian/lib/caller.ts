@@ -17,14 +17,11 @@ export const agentSessionOf =(caller: ActionCaller, refusal: string): string => 
 };
 
 type Ref = { readonly kind: string; readonly id: string };
-type Worn = { readonly id: string; readonly refs?: readonly Ref[] };
+type Stamped = { readonly stationId?: string; readonly refs?: readonly Ref[] };
 
-export const callerRefsOf = (caller: ActionCaller): readonly Ref[] => (caller as { readonly refs?: readonly Ref[] }).refs ?? [];
+export const callerRefsOf = (caller: ActionCaller): readonly Ref[] => (caller.kind === "agent" ? ((caller as Stamped).refs ?? []) : []);
 
-export const callerWears = (caller: ActionCaller, sessions: readonly Worn[], wears: (session: Worn) => boolean): boolean => {
-	if (caller.kind !== "agent") return false;
-	return wears({ id: caller.sessionId, refs: callerRefsOf(caller) }) || sessions.some((session) => session.id === caller.sessionId && wears(session));
-};
+export const callerStationOf = (caller: ActionCaller): string | null => (caller.kind === "agent" ? ((caller as Stamped).stationId ?? null) : null);
 
 export const handOf = (caller: ActionCaller, sessions: readonly { id: string }[]): Caller =>
 	caller.kind === "agent" && sessions.some((session) => session.id === caller.sessionId) ? { kind: "agent", sessionId: caller.sessionId } : { kind: "user" };

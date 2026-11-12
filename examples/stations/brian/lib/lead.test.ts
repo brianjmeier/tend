@@ -37,8 +37,9 @@ describe("a lead is one conversation its station owns", () => {
 	});
 
 	test("the daemon's word on the refs a caller wears marks it the lead even when it is not among the sessions read", () => {
-		expect(lead.leadOf(Object.assign(agentCaller("lead-1"), { refs: lead.refs() }), [])).toBe("lead-1");
-		expect(lead.leadOf(Object.assign(agentCaller("worker"), { refs: [{ kind: "workers-lead", id: "lead" }] }), [])).toBeNull();
+		expect(lead.leadOf(Object.assign(agentCaller("lead-1"), { stationId: "desk", refs: lead.refs() }), [])).toBe("lead-1");
+		expect(lead.leadOf(Object.assign(agentCaller("elsewhere"), { stationId: "workers", refs: lead.refs() }), [])).toBeNull();
+		expect(lead.leadOf(Object.assign(agentCaller("worker"), { stationId: "desk", refs: [{ kind: "workers-lead", id: "lead" }] }), [])).toBeNull();
 	});
 
 	test("it holds its station's presses and the board helpers, and draws and comments on its own board", () => {

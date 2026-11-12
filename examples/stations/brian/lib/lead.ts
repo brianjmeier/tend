@@ -4,7 +4,7 @@ import { findOrCreateSession } from "./find-or-create-session";
 import { outOfLeads } from "./among-leads";
 import { BOARD_HELPERS } from "./board-helpers";
 import { USAGE_LIMIT_LINE } from "./usage-limit-guidance";
-import { callerRefsOf } from "./caller";
+import { callerRefsOf, callerStationOf } from "./caller";
 import { LEADS_KIND, leadRefOf, RETIRED_STATION_LEADS_KIND, STATION_TROUBLE_TAG } from "./lead-ref";
 import { createLeadTalkBack } from "./lead-talk-back";
 import { rosterUpkeepOf } from "./worker-roster";
@@ -118,7 +118,7 @@ export const createLead = (spec: LeadConfig) => {
 	const skill = leadSkillOf({ ref: spec.ref, station: spec.station, name: spec.name, ...spec.skill, waits: { subject: spec.watch.facts.subject, facts: factLinesOf(spec.watch.facts) } });
 	const isLead = (session: Worn): boolean => session.refs?.some((ref) => ref.kind === spec.ref) ?? false;
 	const leadOf = (caller: ActionCaller, sessions: readonly Worn[]): string | null =>
-		caller.kind === "agent" && (isLead({ id: caller.sessionId, refs: callerRefsOf(caller) }) || sessions.some((session) => session.id === caller.sessionId && isLead(session))) ? caller.sessionId : null;
+		caller.kind === "agent" && ((callerStationOf(caller) === spec.station && isLead({ id: caller.sessionId, refs: callerRefsOf(caller) })) || sessions.some((session) => session.id === caller.sessionId && isLead(session))) ? caller.sessionId : null;
 	const handsOfLead = async (sessions: Reader, lead: string, checked: CheckedCall | null, subjects: readonly Subject[]): Promise<Hand[]> => {
 		if (checked !== null && checked !== undefined) return subjects.map(handFor);
 		const words = wordsOf((await sessions.transcript({ id: lead })).items);
