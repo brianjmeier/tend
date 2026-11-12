@@ -346,6 +346,24 @@ describe("an Ogidoc session on a Worker's own board", () => {
 		await expect(ogidoc.handToAgent(WORKER)).rejects.toThrow("greet is stopped. Call ogidocStart to start it again.");
 	});
 
+	test("a follower stopped with the pass that started it is followed again by a later live tick", async () => {
+		const { board, ogidoc, server, checkout } = await setUp();
+		const teardowns: (() => unknown)[] = [];
+		const pass = { ...board.host, manage: <T>(start: () => { result: Promise<T>; teardown(): unknown }): Promise<T> => {
+			const work = start();
+			teardowns.push(() => work.teardown());
+			return work.result;
+		} };
+		await ogidoc.start(pass, { session: WORKER, checkout, name: "greet" });
+		for (const teardown of teardowns) await teardown();
+		server.change((held) => ({ ...held, lines: [...held.lines, { text: "  wave", kind: null, status: null, by: "h" }] }));
+
+		await until(async () => {
+			await ogidoc.tick(board.host);
+			return board.leaf(WORKER, BOARD, PLAN_PAGE, "line-2") === "  wave";
+		}, "the followed plan line");
+	});
+
 	test("a reload with the server gone marks the board stopped", async () => {
 		const { board, io, server, start, ogidoc } = await setUp();
 		await start();

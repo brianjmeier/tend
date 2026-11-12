@@ -225,7 +225,11 @@ export const createOgidoc = (io: OgidocIo) => {
 				await io.wait(io.retry.firstMs * 2 ** (failures - 1), abort.signal);
 			}
 		};
-		void host.manage(() => ({ result: run(), teardown: () => abort.abort() })).catch(() => undefined);
+		void host.manage(() => ({ result: run(), teardown: () => abort.abort() }))
+			.catch(() => undefined)
+			.finally(() => {
+				if (followers.get(session) === abort) followers.delete(session);
+			});
 	};
 
 	const spawn = async (session: string, checkout: string, name: string | null): Promise<{ readonly name: string; readonly port: number }> => {

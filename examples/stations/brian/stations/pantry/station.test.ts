@@ -109,3 +109,26 @@ test("a pass begun after its stop runs no command, writes no pool.json and draws
 	expect(existsSync(f.poolFile)).toBe(false);
 	expect(f.draws).toEqual([]);
 });
+
+test("each pass runs its commands through its own handle, never the first pass's", async () => {
+	const home = mkdtempSync(join(tmpdir(), "pantry-handles-"));
+	const ranBy: string[] = [];
+	const commands = (handle: { name: string }) => ({
+		run: async () => { ranBy.push(handle.name); return { exitCode: 0, stdout: "", stderr: "" }; },
+	});
+	const station = createPantryStation(pantrySettingsOf(CARRIED), { now: () => Date.parse("2026-10-26T12:00:00.000Z"), newId: () => "a", environment: { XDG_STATE_HOME: home }, commands: commands as never, wait: stationIoFixture().io.wait });
+	const handle = (name: string) => ({
+		name,
+		draw: async () => {},
+		memory: { ask: async () => ({ granted: true }), withdraw: async () => {} },
+		requests: { list: async () => ({ requests: [] }), progress: async () => {}, forget: async () => {} },
+	}) as never;
+	const pass = (tend: never) => Promise.resolve(station.loop!.run(tend, { machine: "local", id: "pantry", title: "Pantry", sessions: [], requests: [], asked: [], fallback: null, signal: new AbortController().signal }));
+
+	await pass(handle("stopped pass"));
+	const first = ranBy.length;
+	await pass(handle("next pass"));
+
+	expect(first).toBeGreaterThan(0);
+	expect(new Set(ranBy.slice(first))).toEqual(new Set(["next pass"]));
+});

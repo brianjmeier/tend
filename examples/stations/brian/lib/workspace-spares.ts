@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { trackingRef } from "./git-branch";
+import { isStoppedPass } from "./errors";
 import type { ManagedCommandHost } from "./managed-command";
 import type { ManagedRepository } from "./managed-repositories";
 import { hasCode, isMissing } from "./private-state";
@@ -24,15 +25,15 @@ export type WorkspaceBackgroundOutcome = { work: WorkspaceBackgroundWork } & (
 class UnusableSpareError extends Error {}
 
 type WarmRequest = { repository: ManagedRepository; origin: string; branch: string };
-export const createWorkspaceSpares = ({ host, report, ownedRoot }: {
-	host: ManagedCommandHost;
-	ownedRoot(): Promise<ManagedRoot>;
+export type SpareCaller = { host: ManagedCommandHost; ownedRoot(): Promise<ManagedRoot> };
+export const createWorkspaceSpares = ({ report }: {
 	report(outcome: WorkspaceBackgroundOutcome): void;
 }) => {
 	let publishing = Promise.resolve();
 	let publicationFailure: AggregateError | undefined;
 	let warming: Promise<void> | undefined;
-	let queued: WarmRequest | undefined;
+	let queued: { caller: SpareCaller; request: WarmRequest } | undefined;
+	let stranded: WarmRequest | undefined;
 	const exclusive = <T>(work: () => Promise<T>): Promise<T> => {
 		const result = publishing.then(() => {
 			if (publicationFailure !== undefined) throw publicationFailure;
@@ -44,10 +45,10 @@ export const createWorkspaceSpares = ({ host, report, ownedRoot }: {
 	const checkActive = (signal: AbortSignal): void => {
 		if (signal.aborted) throw new Error("Workspace background work was cancelled.");
 	};
-	const managed = (work: WorkspaceBackgroundWork, perform: (signal: AbortSignal) => Promise<"ready" | "skipped">): Promise<void> => {
+	const managed = (host: ManagedCommandHost, work: WorkspaceBackgroundWork, perform: (signal: AbortSignal) => Promise<"ready" | "skipped">): Promise<WorkspaceBackgroundOutcome> => {
 		const controller = new AbortController();
 		let cancelled = false;
-		const operation = host.manage(() => {
+		const operation = Promise.resolve().then(() => host.manage(() => {
 			let settled = false;
 			const result = Promise.resolve().then(() => perform(controller.signal)).finally(() => { settled = true; });
 			return {
@@ -57,10 +58,18 @@ export const createWorkspaceSpares = ({ host, report, ownedRoot }: {
 					await Promise.allSettled([result]);
 				},
 			};
-		});
+		}));
 		return operation.then(
-			(status) => report({ work, status }),
-			(error) => report({ work, status: cancelled ? "cancelled" : "failed", error }),
+			(status) => {
+				const outcome: WorkspaceBackgroundOutcome = { work, status };
+				report(outcome);
+				return outcome;
+			},
+			(error: unknown) => {
+				const outcome: WorkspaceBackgroundOutcome = { work, status: cancelled ? "cancelled" : "failed", error };
+				report(outcome);
+				return outcome;
+			},
 		);
 	};
 	const boundedRoot = (root: ManagedRoot, signal: AbortSignal, source: string): ManagedRoot => ({
@@ -94,7 +103,7 @@ export const createWorkspaceSpares = ({ host, report, ownedRoot }: {
 		for (const path of await root.storage.abandoned(root.path, olderThanMs)) await root.storage.remove(inside(root.path, path));
 	});
 
-	const standGeneration = async (request: WarmRequest, signal: AbortSignal): Promise<"ready" | "skipped"> => {
+	const standGeneration = async (ownedRoot: SpareCaller["ownedRoot"], request: WarmRequest, signal: AbortSignal): Promise<"ready" | "skipped"> => {
 		const { repository, origin, branch } = request;
 		checkActive(signal);
 		const owned = await ownedRoot();
@@ -152,16 +161,24 @@ export const createWorkspaceSpares = ({ host, report, ownedRoot }: {
 		return "ready";
 	};
 
-	const warm = (repository: ManagedRepository, origin: string, branch: string): void => {
-		const request = { repository, origin, branch };
-		if (warming !== undefined) { queued = request; return; }
-		warming = managed({ kind: "warm", repository, branch }, signal => standGeneration(request, signal))
+	const warm = (caller: SpareCaller, request: WarmRequest): void => {
+		stranded = undefined;
+		if (warming !== undefined) { queued = { caller, request }; return; }
+		warming = managed(caller.host, { kind: "warm", repository: request.repository, branch: request.branch }, signal => standGeneration(caller.ownedRoot, request, signal))
+			.then((outcome) => {
+				if ("error" in outcome && isStoppedPass(outcome.error)) stranded = request;
+			})
 			.finally(() => {
 				warming = undefined;
 				const next = queued;
 				queued = undefined;
-				if (next !== undefined) warm(next.repository, next.origin, next.branch);
+				if (next !== undefined) warm(next.caller, next.request);
 			});
+	};
+
+	const rearm = (caller: SpareCaller): void => {
+		if (stranded === undefined || warming !== undefined) return;
+		warm(caller, stranded);
 	};
 
 	const claim = async (root: ManagedRoot, expected: SlotIdentity, destination: string, spareBranch: string): Promise<PreparedWorkspace | undefined> => {
@@ -203,12 +220,12 @@ export const createWorkspaceSpares = ({ host, report, ownedRoot }: {
 		}
 	};
 
-	const fetch = (root: ManagedRoot, workspace: PreparedWorkspace): void => {
-		void managed({ kind: "fetch", workspace }, async signal => {
+	const fetch = (host: ManagedCommandHost, root: ManagedRoot, workspace: PreparedWorkspace): void => {
+		void managed(host, { kind: "fetch", workspace }, async signal => {
 			const owned = boundedRoot(root, signal, "workers.clone-fetch");
 			await owned.git(["fetch", "--no-tags", "--no-write-fetch-head", "--no-auto-maintenance", "origin", branchRefspec(workspace.branch)], { cwd: workspace.checkout, timeoutMs: CLONE_TIMEOUT_MS });
 			return "ready";
 		});
 	};
-	return { claim, warm, fetch, trim, sweep };
+	return { claim, warm, rearm, fetch, trim, sweep };
 };

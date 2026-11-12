@@ -1,6 +1,6 @@
 import { modelValueOf, type Skills } from "tend";
 
-import { messageOf, quietly } from "./errors";
+import { isStoppedPass, messageOf, quietly } from "./errors";
 import { boundedDisplayName } from "./display-name";
 import { deterministicSlot, managedDefaultBranch, type ManagedRepository, type ManagedWorkspaces } from "./managed-workspaces";
 import { parseModelRoute } from "./model-route";
@@ -357,6 +357,7 @@ export const createWorkerLaunches = ({
 
 	type LaunchControl = { retired(): boolean };
 	const launchAttempts = new Map<string, Promise<Launched | undefined>>();
+	const stoppedOnce = new Set<string>();
 	const retiredSlots = new Set<string>();
 	const retireSlot = (slot: string): void => {
 		retiredSlots.add(slot);
@@ -405,10 +406,17 @@ export const createWorkerLaunches = ({
 		if (control.retired() || isSlotRetired(slot, standing.accepted)) return undefined;
 		const progress: Progress = {};
 		try {
-			return await launched(tend, ctx, standing.accepted, control, progress);
+			const result = await launched(tend, ctx, standing.accepted, control, progress);
+			stoppedOnce.delete(slot);
+			return result;
 		} catch (error) {
 			if (progress.sessionId !== undefined) return { sessionId: progress.sessionId, slot };
 			if (control.retired() || isSlotRetired(slot, (await roster.entries()).find((candidate) => candidate.slot === slot))) return undefined;
+			if (isStoppedPass(error) && !stoppedOnce.has(slot)) {
+				stoppedOnce.add(slot);
+				throw error;
+			}
+			stoppedOnce.delete(slot);
 			throw await recordedFailure(tend, slot, error, progress.provisioned);
 		}
 	};

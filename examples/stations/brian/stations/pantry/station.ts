@@ -32,15 +32,22 @@ export const createPantryStation = (settings: PantrySettings, io: PantryIo, work
 	const root = stateRoot(io.environment, "pantry");
 	const poolSettings = { ...DEFAULT_POOL_SETTINGS, maxRunning: maxRunningOf(settings), reclaimIdleMs: reclaimIdleMsOf(settings) };
 	let pantry: Pantry | null = null;
-	const { within, current: stopOf } = activationScopeOf<AbortSignal>("Pantry");
-	const commandsOf = (tend: Tend<PantryDraw>): ManagedCommandRunner => {
-		const runner = io.commands(tend);
-		return {
-			run: (argv, options) => {
-				const stop = stopOf();
-				return runner.run(argv, { ...options, signal: options?.signal === undefined ? stop : AbortSignal.any([options.signal, stop]) });
-			},
-		};
+	const { within, current } = activationScopeOf<{ signal: AbortSignal; tend: Tend<PantryDraw> }>("Pantry");
+	const stopOf = () => current().signal;
+	const commands: ManagedCommandRunner = {
+		run: (argv, options) => {
+			const { signal: stop, tend } = current();
+			return io.commands(tend).run(argv, { ...options, signal: options?.signal === undefined ? stop : AbortSignal.any([options.signal, stop]) });
+		},
+	};
+	const memory: Parameters<typeof createPantry>[0]["memory"] = {
+		ask: (input) => current().tend.memory.ask(input),
+		withdraw: (input) => current().tend.memory.withdraw(input),
+		machines: () => current().tend.memory.machines(),
+		settle: async (input) => {
+			const live = current().tend.memory;
+			if (typeof live.settle === "function") await live.settle(input);
+		},
 	};
 	const stoppableStore = (store: PoolStore): PoolStore => ({
 		read: () => store.read(),
@@ -50,12 +57,12 @@ export const createPantryStation = (settings: PantrySettings, io: PantryIo, work
 			await store.write(state);
 		},
 	});
-	const pantryOf = (tend: Tend<PantryDraw>): Pantry => {
+	const pantryOf = (): Pantry => {
 		if (pantry !== null) return pantry;
 		pantry = createPantry({
 			store: stoppableStore(createPoolStore(root)),
-			driver: createSupabaseDriver(commandsOf(tend), { cli: settings.cli, wait: io.wait }),
-			storage: createStorageDriver(commandsOf(tend)),
+			driver: createSupabaseDriver(commands, { cli: settings.cli, wait: io.wait }),
+			storage: createStorageDriver(commands),
 			preflight: preflightOf,
 			digest: supabaseDigest,
 			prepare: prepareWorkdir,
@@ -69,15 +76,15 @@ export const createPantryStation = (settings: PantrySettings, io: PantryIo, work
 			settings: poolSettings,
 			newId: io.newId,
 			now: io.now,
-			memory: tend.memory,
+			memory,
 		});
 		return pantry;
 	};
-	const pass = (tend: Tend<PantryDraw>, ctx: Parameters<Pantry["pass"]>[0]["ctx"]): Promise<void> => within(ctx.signal, async () => {
+	const pass = (tend: Tend<PantryDraw>, ctx: Parameters<Pantry["pass"]>[0]["ctx"]): Promise<void> => within({ signal: ctx.signal, tend }, async () => {
 		if (ctx.signal.aborted) return;
 		const wait = passSteps(ctx.signal);
 		try {
-			const draw = await wait("the pass", pantryOf(tend).pass({ tend, ctx }));
+			const draw = await wait("the pass", pantryOf().pass({ tend, ctx }));
 			await wait("drawing", tend.draw(draw));
 		} catch (error) {
 			if (error instanceof PassStopped || ctx.signal.aborted) return;
@@ -87,7 +94,7 @@ export const createPantryStation = (settings: PantrySettings, io: PantryIo, work
 	const stoppable = (actions: Record<string, ActionSection<PantryDraw, unknown>>): Record<string, ActionSection<PantryDraw, unknown>> =>
 		Object.fromEntries(Object.entries(actions).map(([name, action]) => [name, {
 			...action,
-			run: (tend, input, ctx) => within(ctx.signal, () => passSteps(ctx.signal)(`actions.pantry.${name}`, Promise.resolve(action.run(tend, input, ctx)))),
+			run: (tend, input, ctx) => within({ signal: ctx.signal, tend }, () => passSteps(ctx.signal)(`actions.pantry.${name}`, Promise.resolve(action.run(tend, input, ctx)))),
 		}]));
 	return defineStation<PantryDraw>({
 		id: "pantry",
@@ -104,25 +111,25 @@ export const createPantryStation = (settings: PantrySettings, io: PantryIo, work
 				input: explainInput,
 				access: "all",
 				grantResource: "request",
-				run: (tend, input: InferActionInput<typeof explainInput>, ctx) => pantryOf(tend).explain({ tend, ctx }, input.request),
+				run: (tend, input: InferActionInput<typeof explainInput>, ctx) => pantryOf().explain({ tend, ctx }, input.request),
 			},
 			stopStray: {
 				description: "Stop the running containers of a Supabase stack Pantry did not start. Its data stays.",
 				input: projectInput,
 				access: "user",
-				run: (tend, input: InferActionInput<typeof projectInput>) => pantryOf(tend).stopStray(input.project),
+				run: (tend, input: InferActionInput<typeof projectInput>) => pantryOf().stopStray(input.project),
 			},
 			keepLease: {
 				description: "Keep a paused holder's database, data and all, past the day Pantry otherwise gives it; it is kept until its holder works again.",
 				input: leaseInput,
 				access: "user",
-				run: (tend, input: InferActionInput<typeof leaseInput>) => pantryOf(tend).keep(input.lease),
+				run: (tend, input: InferActionInput<typeof leaseInput>) => pantryOf().keep(input.lease),
 			},
 			releaseLease: {
 				description: "Let a database lease go now; its Worker's next call to `database` asks again.",
 				input: leaseInput,
 				access: "user",
-				run: (tend, input: InferActionInput<typeof leaseInput>) => pantryOf(tend).release(input.lease),
+				run: (tend, input: InferActionInput<typeof leaseInput>) => pantryOf().release(input.lease),
 			},
 		}),
 	});

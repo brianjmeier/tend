@@ -16,3 +16,16 @@ export const githubOutageOf = (text: string): string | null => {
 
 /** Whether the text is a GitHub server error, raw or already said in one line: retried every pass, never a strike. */
 export const isGithubOutage = (text: string): boolean => githubOutageOf(text) !== null || /GitHub answered (?:\d{3}|an error page); retrying/.test(text);
+
+const CAUSES_FOLLOWED = 4;
+
+/** Whether the error, or one of its causes, is a loop pass's handle refusing calls after the pass was stopped. */
+export const isStoppedPass = (error: unknown): boolean => {
+	let current = error;
+	for (let depth = 0; depth <= CAUSES_FOLLOWED && current instanceof Error; depth += 1) {
+		if (current.name === "StoppedPassError") return true;
+		if (current instanceof AggregateError && current.errors.some(isStoppedPass)) return true;
+		current = current.cause;
+	}
+	return false;
+};

@@ -1,3 +1,4 @@
+import { StoppedPassError } from "../../../../apps/daemon/src/stations/pass-handle";
 import { stationIoFixture } from "../testing/station-io";
 import { conversationTestKit } from "tend/testing";
 import { expect, test } from "bun:test";
@@ -228,4 +229,35 @@ test("a New worker draft let go while its session was spawning takes that sessio
 	expect(spawned[0]).toMatchObject({ unlisted: true, conversation: { keepAlive: true } });
 	expect(letGo).toEqual(["delete session-1"]);
 	expect(entries()).toEqual([]);
+});
+
+const stoppedPass = () => new StoppedPassError("The workers loop pass was stopped; its Tend handle refuses every further call.", "workers", new Error("The pass ran long."));
+const stoppingFirst = (stops: number) => {
+	let left = stops;
+	const isolated = persisted({ workspace: { mode: "isolated", repository: "tend" } });
+	return harness([isolated], { prepare: async () => { if (left > 0) { left -= 1; throw stoppedPass(); } } });
+};
+
+test("a launch stopped with its loop pass records no failure, and the next live pass launches it", async () => {
+	const { launches, tend, managed, entries } = stoppingFirst(1);
+	launches.scheduleLaunch(tend, { sessions: [] }, "old-slot");
+	await expect(managed()!).rejects.toThrow("loop pass was stopped");
+	expect(entries()[0]!.launchFailure).toBeUndefined();
+
+	launches.resumeLaunches(tend, { sessions: [] }, entries());
+
+	await expect(managed()!).resolves.toEqual({ sessionId: "session-1", slot: "old-slot" });
+	expect(entries()[0]).toMatchObject({ sessionId: "session-1" });
+	expect(entries()[0]!.launchFailure).toBeUndefined();
+});
+
+test("a launch stopped twice is retried only once: the second stop is its recorded failure", async () => {
+	const { launches, tend, managed, entries } = stoppingFirst(2);
+	launches.scheduleLaunch(tend, { sessions: [] }, "old-slot");
+	await expect(managed()!).rejects.toThrow("loop pass was stopped");
+	launches.resumeLaunches(tend, { sessions: [] }, entries());
+
+	await expect(managed()!).rejects.toThrow("loop pass was stopped");
+
+	expect(entries()[0]!.launchFailure?.message).toContain("loop pass was stopped");
 });

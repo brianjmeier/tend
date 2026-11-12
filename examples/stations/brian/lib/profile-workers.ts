@@ -11,9 +11,10 @@ import { defineStation, type StationConfig, type StationProps, type Tend } from 
 import { type ManagedCommandRunner } from "./managed-command";
 import { stationPrices } from "./cheap-model";
 import {
-	createManagedWorkspaces,
+	createWorkspaceNamespace,
 	type ManagedRepositories,
 	type ManagedWorkspaces,
+	type WorkspaceCaller,
 } from "./managed-workspaces";
 import {
 	createWorkerDelegation,
@@ -123,29 +124,28 @@ export const createProfileWorkers = (
 		entries: await entriesOf(siblingRosterRoots, profile.repositories.catalog, upkeep),
 		namespace: workspaceNamespaceOf(sibling)(ISOLATED_NAMESPACE),
 	}];
-	const managedWorkspaces = new Map<string, ManagedWorkspaces>();
+	const workspaceNamespaces = new Map<string, (caller: WorkspaceCaller) => ManagedWorkspaces>();
+	const namespaceOf = (managedNamespace: string): ((caller: WorkspaceCaller) => ManagedWorkspaces) => {
+		const current = workspaceNamespaces.get(managedNamespace);
+		if (current !== undefined) return current;
+		const bind = createWorkspaceNamespace({
+			namespace: managedNamespace,
+			root: stateRoot(environment, validNamespace(managedNamespace), "workspaces"),
+			home: environment.HOME ?? homedir(),
+			repositories: profile.repositories.catalog,
+			storage: profile.execution.workspaceStorage,
+			report: outcome => {
+				if (!("error" in outcome)) return;
+				const target = outcome.work.kind === "fetch" ? outcome.work.workspace.checkout : `${outcome.work.repository}/${outcome.work.branch} spare`;
+				console.error(`[${namespace}] Background ${outcome.work.kind} ${outcome.status} for ${target}:`, outcome.error);
+			},
+		});
+		workspaceNamespaces.set(managedNamespace, bind);
+		return bind;
+	};
 	const createWorkspaces =
 		options.workspacesFor ??
-		((tend: WorkerTend, managedNamespace: string) => {
-			const current = managedWorkspaces.get(managedNamespace);
-			if (current !== undefined) return current;
-			const workspaces = createManagedWorkspaces({
-				namespace: managedNamespace,
-				root: stateRoot(environment, validNamespace(managedNamespace), "workspaces"),
-				home: environment.HOME ?? homedir(),
-				runner: runnerFor(tend),
-				repositories: profile.repositories.catalog,
-				storage: profile.execution.workspaceStorage,
-				host: tend,
-				report: outcome => {
-					if (!("error" in outcome)) return;
-					const target = outcome.work.kind === "fetch" ? outcome.work.workspace.checkout : `${outcome.work.repository}/${outcome.work.branch} spare`;
-					console.error(`[${namespace}] Background ${outcome.work.kind} ${outcome.status} for ${target}:`, outcome.error);
-				},
-			});
-			managedWorkspaces.set(managedNamespace, workspaces);
-			return workspaces;
-		});
+		((tend: WorkerTend, managedNamespace: string) => namespaceOf(managedNamespace)({ runner: runnerFor(tend), host: tend }));
 
 	const monitors = createMonitorStore({ root: rosterRoot });
 	return {
