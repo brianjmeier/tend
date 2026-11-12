@@ -6,6 +6,7 @@ import {
   tendiesIn,
   tendiesOfRole,
   tendyIn,
+  tendyOfRole,
   withEachTendy,
   withoutTendy,
   withRole,
@@ -152,6 +153,15 @@ describe("law 4: a Tendy is found under exactly one role", () => {
       "workers",
       unchanged,
     )
+
+  test("a Tendy is found by id under the role that holds it and under no other", () => {
+    const document = twoRoles()
+
+    expect(tendyOfRole(document, "workers", "a")?.id).toBe("a")
+    expect(tendyOfRole(document, "reviewers", "a")).toBeUndefined()
+    expect(tendyOfRole(document, "workers", "nobody")).toBeUndefined()
+    expect(tendyOfRole(withRole(document, "a", "reviewers", unchanged), "reviewers", "a")?.id).toBe("a")
+  })
 
   test("every read agrees on where each Tendy is", () => {
     const document = shuffled()

@@ -53,7 +53,7 @@ import type {
   StateDocument,
 } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
-import { everyTendy, tendiesIn, tendiesOfRole, tendyIn, withEachTendy, withRole, withRoleOfAll, withTendy, withTendyAdded, withoutTendy } from "../state/tendies"
+import { everyTendy, tendiesIn, tendiesOfRole, tendyIn, tendyOfRole, withEachTendy, withRole, withRoleOfAll, withTendy, withTendyAdded, withoutTendy } from "../state/tendies"
 import { DECLARED_EPOCH, isDeclaredEpoch, type GrantUse, type SessionGrant, type SessionGrantStore } from "./grant-store"
 import { createCallGate, type CallGate, type GateAnswer } from "../permissions/call-gate"
 import type { ProgramJudgment } from "../permissions/gated-asks"
@@ -1202,7 +1202,7 @@ export const createSessionHost = (options: {
     const generation = port.sessionCapabilityGeneration(issuer)
     if (generation === undefined) speakably(`The station "${issuer}" is not running for session capabilities.`)
     const changed = (): never => speakably(CAPABILITY_OWNER_CHANGED)
-    const ownRecord = () => tendiesOfRole(writer.current(), issuer).find(session => session.id === sessionId)
+    const ownRecord = () => tendyOfRole(writer.current(), issuer, sessionId)
     const ownSummaryNow = () => JSON.stringify(capabilitySummary(sessionId, ownRecord()!))
     const assertOwnerLive = (): void => {
       admission?.assertOwnerLive()
@@ -1312,7 +1312,7 @@ export const createSessionHost = (options: {
 
   const grantRetention = {
     isDeclaredHeld: (grant: { issuer: string; sessionId: string }): boolean =>
-      tendiesOfRole(writer.current(), grant.issuer).some((session) => session.id === grant.sessionId && session.alive),
+      tendyOfRole(writer.current(), grant.issuer, grant.sessionId)?.alive === true,
     isReferenced: (grantId: string): boolean => options.grantJournal?.references(grantId) ?? false,
   }
 
@@ -1431,7 +1431,7 @@ export const createSessionHost = (options: {
     const issuer = holderFor(sessionId, caller)
     const current = requireSession(sessionId)
     const changed = (): never => speakably("The session mail authority changed before admission. Retry the send.")
-    const ownRecord = () => tendiesOfRole(writer.current(), issuer).find(session => session.id === sessionId)
+    const ownRecord = () => tendyOfRole(writer.current(), issuer, sessionId)
     const assertIdentityLive = (): void => {
       const fresh = ownRecord()
       if (!scope.accepting || current.stationId !== issuer || fresh === undefined ||
@@ -1923,7 +1923,7 @@ export const createSessionHost = (options: {
   ): boolean => {
     const owned = document.stations.find((station) => station.id === ownerStationId)
     if (owned?.ownerSessionId === undefined) return owned?.formerOwner?.stationId === withinStationId
-    return tendiesOfRole(document, withinStationId).some((session) => session.id === owned.ownerSessionId)
+    return tendyOfRole(document, withinStationId, owned.ownerSessionId) !== undefined
   }
 
   const requireMoveAuthority = (
@@ -2672,7 +2672,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
         } catch {  }
         if (info !== undefined) {
           const current = requireOwnedConversation(input.id, withinStationId, "a station reads only its own sessions")
-          const liveNow = tendiesOfRole(writer.current(), found.stationId).find(candidate => candidate.id === live.id)
+          const liveNow = tendyOfRole(writer.current(), found.stationId, live.id)
           if (!scope.accepting || current.stationId !== found.stationId || generation === undefined ||
             hostingPort?.catalogGeneration?.(found.stationId) !== generation ||
             (hostingPort?.catalogReadScope !== undefined && hostingPort.catalogReadScope(found.stationId, generation) === undefined) ||
@@ -2807,7 +2807,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     const stationId = input.stationId
     if (typeof stationId !== "string" || stationId.length === 0) speakably("A model catalog read needs a station id.")
     if (withinStationId !== undefined && withinStationId !== stationId) speakably("A station reads only its own station's models.")
-    if (requesterSessionId !== undefined && !tendiesOfRole(writer.current(), stationId).some(session => session.id === requesterSessionId)) {
+    if (requesterSessionId !== undefined && tendyOfRole(writer.current(), stationId, requesterSessionId) === undefined) {
       speakably("A session reads only its own station's models.")
     }
     if (!writer.current().stations.some(station => station.id === stationId)) speakably(`The station "${stationId}" is not on the board.`)
@@ -2816,7 +2816,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     if (program === undefined) speakably(`The station does not offer a program "${input.program}".`)
     const generation = hostingPort?.catalogGeneration?.(stationId)
     const answer = await authoredProgramModels(stationId, program, generation)
-    if (requesterSessionId !== undefined && !tendiesOfRole(writer.current(), stationId).some(session => session.id === requesterSessionId)) {
+    if (requesterSessionId !== undefined && tendyOfRole(writer.current(), stationId, requesterSessionId) === undefined) {
       speakably("A session reads only its own station's models.")
     }
     if (!scope.accepting || !writer.current().stations.some(station => station.id === stationId) || programNamed(stationId, input.program) === undefined ||

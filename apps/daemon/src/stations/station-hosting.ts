@@ -112,7 +112,7 @@ import {
   type StateDocument,
   type StoredInvocationAnswer,
 } from "../state/state-document"
-import { tendiesIn, tendiesOfRole, tendyIn } from "../state/tendies"
+import { tendiesIn, tendiesOfRole, tendyIn, tendyOfRole } from "../state/tendies"
 import type { StateWriter } from "../state/state-writer"
 import { writeOwnerFile } from "../state/owner-file"
 import { makeTendHandle, RetiredActivationError } from "../sessions/tend-handle"
@@ -1313,7 +1313,7 @@ export const startStationHosting = (options: {
 
   const lateRead = (call: import("../../../../packages/tend/src/permissions").GatedCall): (() => Promise<unknown>) | null => {
     if (stopped || call.via !== null || call.door !== TEND_DOOR) return null
-    const caller = tendiesOfRole(writer.current(), call.caller.stationId).find((session) => session.id === call.sessionId)
+    const caller = tendyOfRole(writer.current(), call.caller.stationId, call.sessionId)
     if (caller === undefined) return null
     for (const station of writer.current().stations) {
       const activation = activationOf(station.id)
@@ -3753,7 +3753,7 @@ export const startStationHosting = (options: {
     return admitHosting(async () => {
       assertHostingOpen()
       lease.assertLive()
-      if (!tendiesOfRole(writer.current(), callerStationId).some(session => session.id === owner.session)) {
+      if (tendyOfRole(writer.current(), callerStationId, owner.session) === undefined) {
         refuse(`the session "${owner.session}" is not in "${callerStationId}"`)
       }
       const name = ownedNameOf(expectedStationId)
@@ -3948,7 +3948,7 @@ export const startStationHosting = (options: {
         return
       }
       const owner = state.owner.session
-      if (!tendiesOfRole(document, callerStationId).some(session => session.id === owner)) refuse(`its owner "${owner}" is not in "${callerStationId}"`)
+      if (tendyOfRole(document, callerStationId, owner) === undefined) refuse(`its owner "${owner}" is not in "${callerStationId}"`)
       await retireOwned(state)
       await publishWorld()
     })

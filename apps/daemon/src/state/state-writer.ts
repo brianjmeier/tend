@@ -108,14 +108,16 @@ const stampUpdatedStations = (
   return next.stations.map((station) => {
     const standing = previousById.get(station.id)
     const moved = countsMoved(station.id) || progressed.has(station.id)
-    const roleChanged = tendiesMoved && !sameTendies(tendiesOfRole(previous, station.id), tendiesOfRole(next, station.id))
-    if (standing === station && !moved && !roleChanged) return station
+    if (standing === station && !moved && !tendiesMoved) return station
+    const before = tendiesOfRole(previous, station.id)
+    const after = tendiesOfRole(next, station.id)
+    if (standing === station && !moved && sameTendies(before, after)) return station
     const changed =
       standing === undefined ||
       moved ||
       !sameVisibleStation(
-        projectStation(standing, tendiesOfRole(previous, station.id)),
-        projectStation(station, tendiesOfRole(next, station.id)),
+        projectStation(standing, before),
+        projectStation(station, after),
       )
     return {
       ...station,

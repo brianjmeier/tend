@@ -15,7 +15,7 @@ import type { DaemonScope } from "../runtime/daemon-runtime"
 import type { Clock } from "../runtime/timers"
 import type { SessionRecord, StateDocument } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
-import { tendiesIn, tendyIn, withTendy, withTendyAdded, type Held } from "../state/tendies"
+import { tendiesIn, tendyIn, withParent, withTendy, withTendyAdded, type Held } from "../state/tendies"
 import { isPerson, type Caller } from "../transport/caller"
 
 export const GARDENS_SHUTDOWN_MESSAGE = "The Tend daemon is stopping; no garden was changed."
@@ -32,7 +32,7 @@ const roleOf = (document: Pick<StateDocument, "stations">, stationId: string): G
 const starterBoardOf = (document: Pick<StateDocument, "stations">, stationId: string): GardenBoard =>
   starterBoard(roleOf(document, stationId).starterBoard)
 
-export type GardenBoards = {
+type GardenBoards = {
   read(input: GardenBoardInput): GardenBoard
   propose(input: GardenBoardProposeInput, caller: Caller): Promise<{ id: string }>
   drop(input: GardenBoardDropInput, caller: Caller): Promise<void>
@@ -87,10 +87,8 @@ const placerOf = (caller: Caller): Placer => {
   return speakably("A Tendy is given a new parent by the person or a role.")
 }
 
-const parentedUnder = (parent: string) => (session: SessionRecord): SessionRecord => {
-  const { parentId: _parentId, ...rest } = session
-  return parent === HOME_GARDEN_ID ? rest : { ...rest, parentId: parent }
-}
+const parentedUnder = (parent: string) => (session: SessionRecord): SessionRecord =>
+  withParent(session, parent === HOME_GARDEN_ID ? undefined : parent)
 
 const adopted = (input: SessionAdoptInput, caller: Caller) => (document: StateDocument): StateDocument => {
   const held = tendyIn(document, input.id) ?? speakably(`The session "${input.id}" is not on the board.`)

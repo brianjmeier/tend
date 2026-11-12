@@ -20,6 +20,11 @@ export const tendiesIn = (document: Board): readonly Held[] => {
 export const tendyIn = (document: Board, id: string): Held | undefined =>
   document.tendies.find((held) => held.session.id === id)
 
+export const tendyOfRole = (document: Board, stationId: string, id: string): SessionRecord | undefined => {
+  const held = tendyIn(document, id)
+  return held?.stationId === stationId ? held.session : undefined
+}
+
 export const tendiesOfRole = (document: Board, stationId: string): readonly SessionRecord[] =>
   document.tendies.filter((held) => held.stationId === stationId).map((held) => held.session)
 
@@ -49,21 +54,18 @@ export const withTendy = <Document extends Board>(
 export const withEachTendy = <Document extends Board>(
   document: Document,
   change: (session: SessionRecord, stationId: string) => SessionRecord,
-): Document => {
-  const changed = new Map(tendiesIn(document).map((held) => [held, change(held.session, held.stationId)]))
-  return withTendies(document, document.tendies.map((held) => heldAs(held, changed.get(held) ?? held.session)))
-}
+): Document => withTendies(document, document.tendies.map((held) => heldAs(held, change(held.session, held.stationId))))
 
 export const withTendyAdded = <Document extends Board>(
   document: Document,
   stationId: string,
   session: SessionRecord,
 ): Document => {
-  if (!hasRole(document, stationId) || document.tendies.some((held) => held.session.id === session.id)) return document
+  if (!hasRole(document, stationId) || tendyIn(document, session.id) !== undefined) return document
   return { ...document, tendies: [...document.tendies, { stationId, session }] }
 }
 
-const withParent = (session: SessionRecord, parentId: string | undefined): SessionRecord => {
+export const withParent = (session: SessionRecord, parentId: string | undefined): SessionRecord => {
   const { parentId: _parentId, ...rest } = session
   return parentId === undefined ? rest : { ...rest, parentId }
 }

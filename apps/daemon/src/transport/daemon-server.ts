@@ -52,7 +52,7 @@ import {
   type WireSnapshot,
 } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
-import { tendiesOfRole, tendyIn } from "../state/tendies"
+import { tendyIn, tendyOfRole } from "../state/tendies"
 import type { SnapshotSource } from "../../../../packages/protocol/src/snapshot-merge"
 import { STATION_VIEW_ROUTE_PATTERN } from "../../../../packages/protocol/src/station-view-surface"
 import type { ViewStore } from "../stations/station-view-store"
@@ -895,7 +895,7 @@ export const startDaemonServer = async (options: {
     if (asker === "feed") return "feed reads"
     if (isRecord(input) && input.peek === true) return "bridge peeks"
     if (caller?.kind !== "agent") return "user or machine listings"
-    const run = tendiesOfRole(writer.current(), caller.stationId).find((session) => session.id === caller.sessionId)?.run
+    const run = tendyOfRole(writer.current(), caller.stationId, caller.sessionId)?.run
     return `${run?.kind === "conversation" ? run.program : "terminal"} listings`
   }
   const runProcedure = async (

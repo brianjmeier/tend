@@ -48,7 +48,7 @@ import type {
 } from "../state/state-document"
 import {
   mapConversationRun,
-  withConversationRun,
+  withSessionRun,
 } from "../state/state-document"
 import { tendyIn, withEachTendy, withTendy } from "../state/tendies"
 import type { StateWriter } from "../state/state-writer"
@@ -973,11 +973,11 @@ export const heldBoards = (document: StateDocument, holder: ResolvedHolder, call
         history: holder.run.boardCommentHistory ?? {},
         assertMayUse: (id: string) => assertMayDraw(holder.run, holder.sessionId, id, caller),
         withBoard: (into: StateDocument, boardId: string, board: BoardRecord, aged: readonly BoardComment[]): StateDocument =>
-          withTendy(into, holder.sessionId, (session) => withConversationRun(session, {
+          withSessionRun(into, holder.sessionId, {
             ...holder.run,
             boards: { ...(holder.run.boards ?? {}), [boardId]: board },
             ...withAged(holder.run.boardCommentHistory, boardId, aged),
-          })),
+          }),
       }
   return { ...held, mayUse: (id) => passes(() => held.assertMayUse(id)) }
 }
@@ -1142,7 +1142,7 @@ export const createSessionBoards = (options: {
         return {
           answer,
           keeps: [],
-          document: withTendy(document, sessionId, (session) => withConversationRun(session, { ...withoutClosedBoard(run, boardId), boards })),
+          document: withSessionRun(document, sessionId, { ...withoutClosedBoard(run, boardId), boards }),
         }
       }
       if (
@@ -1189,12 +1189,12 @@ export const createSessionBoards = (options: {
       return {
         answer,
         keeps: closedBoard === undefined ? [] : [keptBoard(sessionId, boardId, closedBoard)],
-        document: withTendy(told, sessionId, (session) => withConversationRun(session, {
+        document: withSessionRun(told, sessionId, {
           ...restRun,
           ...(boards === undefined ? {} : { boards }),
           ...(archivedBoards === undefined ? {} : { archivedBoards }),
           ...(Object.keys(viewers).length === 0 ? {} : { boardViewers: viewers }),
-        })),
+        }),
       }
     }
 
@@ -1310,7 +1310,7 @@ export const createSessionBoards = (options: {
       if (ownClosed(run.archivedBoards, boardId) === undefined) {
         speakably(`The session "${sessionId}" holds no closed board "${boardId}".`)
       }
-      return withTendy(document, sessionId, (session) => withConversationRun(session, withoutCommentHistory(withoutClosedBoard(run, boardId), boardId)))
+      return withSessionRun(document, sessionId, withoutCommentHistory(withoutClosedBoard(run, boardId), boardId))
     })
   }
 

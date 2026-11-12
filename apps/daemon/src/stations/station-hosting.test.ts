@@ -75,8 +75,8 @@ import { openSessionGrantStore } from "../sessions/grant-store"
 import { GRANT_JOURNAL_BOUNDS, openGrantJournal } from "../sessions/grant-journal"
 import { createSessionBoards } from "../sessions/session-boards"
 import { createInstallationView } from "../../../../packages/protocol/src/installation-view"
-import { everySession, projectSnapshot, type FrameCondition, type StationRecord, type SessionRecord } from "../state/state-document"
-import { tendiesOfRole, tendyIn, withEachTendy, withoutTendy, withRole, withTendyAdded } from "../state/tendies"
+import { projectSnapshot, type FrameCondition, type StationRecord, type SessionRecord } from "../state/state-document"
+import { everyTendy, tendiesOfRole, tendyIn, withEachTendy, withoutTendy, withRole, withTendyAdded } from "../state/tendies"
 import { stateDocumentOf, stationRecordOf, withStationAdded } from "../test-support/documents"
 import {
   openStateWriter,
@@ -8466,7 +8466,7 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
     await world.sessions.userVerbs().move(moved, "wf-rest")
     const { id: born } = await world.sessions.userVerbs().spawnInto("wf-rest", { displayName: "Born", launch: { executable: "sh" } })
     await rest(world, moved, born)
-    const before = everySession(world.writer.current()).filter(({ id }) => id === moved || id === born).map(({ id, callsign, displayName }) => ({ id, callsign, displayName }))
+    const before = everyTendy(world.writer.current()).filter(({ id }) => id === moved || id === born).map(({ id, callsign, displayName }) => ({ id, callsign, displayName }))
 
     await world.sessions.userVerbs().archive(world.session)
 
@@ -8475,7 +8475,7 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
       expect(whereIs(world, moved)).toBe("desk")
       expect(whereIs(world, born)).toBe("owner")
     })
-    expect(everySession(world.writer.current()).filter(({ id }) => id === moved || id === born).map(({ id, callsign, displayName }) => ({ id, callsign, displayName }))).toEqual(before)
+    expect(everyTendy(world.writer.current()).filter(({ id }) => id === moved || id === born).map(({ id, callsign, displayName }) => ({ id, callsign, displayName }))).toEqual(before)
   })
 
   test("a running session keeps the shell, shown as outliving its owner, until it rests; then it goes home and the shell goes", async () => {

@@ -49,7 +49,7 @@ import { cloneHomeGarden, decodeHomeGarden, type WireHomeGarden } from "../../..
 import { decodeRoles } from "../../../../packages/protocol/src/garden-tree"
 import { cloneGardenBoard, decodeGardenBoard, type GardenBoard } from "../../../../packages/protocol/src/garden-board"
 import { STARTER_BOARD_NAMES, starterBoard, type StarterBoardName } from "../../../../packages/protocol/src/garden-starter-boards"
-import { tendiesOfRole } from "./tendies"
+import { everyTendy, tendiesOfRole, withTendy } from "./tendies"
 export { emptyRecord } from "./state-records"
 import {
   cloneBoards,
@@ -291,10 +291,11 @@ export const isConfiguredAgentSession = (
 ): session is ConfiguredLaunchSessionRecord =>
   isConfiguredAgentLaunch(session.launch)
 
-export const everySession = (document: Pick<StateDocument, "tendies" | "archived">): SessionRecord[] => [
-  ...document.tendies.map((held) => held.session),
-  ...document.archived.map((entry) => entry.session),
-]
+export const withSessionRun = <Document extends Pick<StateDocument, "stations" | "tendies">>(
+  document: Document,
+  id: string,
+  run: ConversationRunRecord,
+): Document => withTendy(document, id, (session) => withConversationRun(session, run))
 
 export const withConversationRun = (
   session: SessionRecord,
@@ -640,7 +641,7 @@ export const requestCountsOf = (document: Pick<StateDocument, "requests">): Map<
   return counts
 }
 
-export const projectStationWithRequests = (
+const projectStationWithRequests = (
   station: StationRecord,
   sessions: readonly SessionRecord[],
   counts: ReadonlyMap<string, WireRequestCounts>,
@@ -1668,10 +1669,10 @@ export const expectTendiesHeld = (document: Pick<StateDocument, "stations" | "te
   }
 }
 
-const expectSessionsDistinct = (document: Pick<StateDocument, "tendies" | "archived">): void => {
+const expectSessionsDistinct = (document: Pick<StateDocument, "stations" | "tendies" | "archived">): void => {
   const seenSessionIds = new Set<string>()
   const seenCallsigns = new Set<string>()
-  for (const session of everySession(document)) {
+  for (const session of everyTendy(document)) {
     if (seenSessionIds.has(session.id)) {
       refuse(`the session "${session.id}" is recorded twice`)
     }
@@ -1902,7 +1903,7 @@ export const decodeStateDocument = (value: unknown): StateDocument => {
   })
   const homeGarden = decodeHomeGarden(record.homeGarden, "homeGarden", refuse)
   expectTendiesHeld({ stations, tendies })
-  expectSessionsDistinct({ tendies, archived })
+  expectSessionsDistinct({ stations, tendies, archived })
   return {
     revision: record.revision,
     homeGarden,
