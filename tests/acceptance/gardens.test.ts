@@ -4,7 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import { HOME_ELSEWHERE_MESSAGE } from "../../apps/daemon/src/gardens/gardens"
-import { gardenOf } from "../../packages/gardens/src/snapshot-boards"
+import { gardenOf } from "../../packages/gardens/src/garden"
 import type { TendBoardSnapshot } from "../../packages/protocol/src/client"
 import { isSplitStateDocument, joinStateDocument, STATE_PARTS_DIRECTORY } from "../../apps/daemon/src/state/state-document-parts"
 import { STATE_DOCUMENT_FILENAME } from "../../apps/daemon/src/state/state-writer"

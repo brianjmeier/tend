@@ -589,7 +589,11 @@ export const createRemoteProcedureRouter = (options: {
     const local = options.local[name]
     if (local !== undefined) procedures[name] = forwardStation(name, local)
   }
-  const viewedTree = (): Tree => treeOf(options.view.current().stations, () => false)
+  const viewedTree = (): Tree => {
+    const tendies = options.view.current().stations.flatMap((station) =>
+      station.sessions.map((session) => ({ id: session.id, parentId: session.parentId, role: station.id, offers: station.childRoles })))
+    return treeOf(tendies, () => false)
+  }
   const requirePlacedInView = (execution: ProcedureExecutionContext | undefined, tree: Tree, placement: Placement): void => {
     if (!isPerson(callerOf(execution))) return
     const refusal = placementRefusal(tree, { kind: "person" }, placement)

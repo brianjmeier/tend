@@ -3,12 +3,13 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { CORE_SOURCES, STARTER_BOARDS } from "../../../../packages/protocol/src/garden-starter-boards"
 import { addedOneByOne } from "../../../../packages/protocol/test-support/garden-boards"
 import type { Region } from "../../../../packages/protocol/src/garden-template"
-import { lockedBoard } from "../../../../packages/protocol/src/garden-board"
 import { HOME_GARDEN_ID } from "../../../../packages/protocol/src/garden-tree"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
-import { projectSnapshot, type SessionRecord, type StationRecord } from "../state/state-document"
+import { projectSnapshot, type StateDocument } from "../state/state-document"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
+import { tendyIn } from "../state/tendies"
+import { sessionRecordOf, stateDocumentOf, stationRecordOf } from "../test-support/documents"
 import { testIds } from "../test-support/ids"
 import { gardenTendiesOf } from "../test-support/test-daemon"
 import { temporaryDirectories } from "../test-support/temporary-directories"
@@ -27,33 +28,10 @@ const agent = (sessionId: string): Caller => ({ kind: "agent", sessionId })
 
 const CHILD_ROLES: Record<string, string[]> = { workers: ["workers", "reviewers"], reviewers: [] }
 
-const session = (id: string, parentId?: string): SessionRecord => ({
-  id,
-  callsign: `called-${id}`,
-  identityRevision: 0,
-  displayName: id,
-  alive: true,
-  machine: "local",
-  terminal: "fake",
-  terminalSessionId: null,
-  token: `tok-${id}`,
-  launch: { executable: "pi" },
-  card: { station: null, agent: null },
-  asks: [],
-  board: lockedBoard(structuredClone(STARTER_BOARDS.garden)),
-  ...(parentId === undefined ? {} : { parentId }),
-})
+const session = (id: string, parentId?: string) => sessionRecordOf(id, parentId === undefined ? {} : { parentId })
 
-const station = (id: string, sessions: SessionRecord[]): StationRecord => ({
-  id,
-  title: id,
-  updatedRevision: 0,
-  draw: null,
-  view: null,
-  conditions: [],
-  childRoles: CHILD_ROLES[id] ?? [],
-  sessions,
-})
+const station = (id: string, sessions: ReturnType<typeof session>[]) =>
+  ({ ...stationRecordOf(id, { childRoles: CHILD_ROLES[id] ?? [] }), sessions })
 
 const CREATED = Date.UTC(2026, 10, 11, 10, 0)
 
@@ -69,33 +47,33 @@ const GARDEN_OPTIONS = (writer: StateWriter) => ({
   writer,
   clock: testClock({ startsAt: CREATED }),
   mintId: testIds(0),
-  machineId: "local",
+  homeHere: true,
   sources: () => ({ ...STATION_SOURCES, ...CORE_SOURCES }),
   elsewhere: () => false,
 })
 
-const gardensOver = (writer: StateWriter, scope = runtime.scope("services"), machineId = "local"): Gardens =>
-  createGardens({ ...GARDEN_OPTIONS(writer), scope, machineId })
+const gardensOver = (writer: StateWriter, scope = runtime.scope("services"), homeHere = true): Gardens =>
+  createGardens({ ...GARDEN_OPTIONS(writer), scope, homeHere })
 
-const openWorld = async (stations: StationRecord[]): Promise<World> => {
+const openWorld = async (document: StateDocument): Promise<World> => {
   const directory = await temporary.create("tend-gardens-")
   const writer = await openWriter(directory)
-  await writer.write((document) => ({ ...document, stations }))
+  await writer.write(() => document)
   return { directory, writer, gardens: gardensOver(writer) }
 }
 
-const parentOf = (world: World, id: string) =>
-  world.writer.current().stations.flatMap((each) => each.sessions).find((each) => each.id === id)?.parentId
+const parentOf = (world: World, id: string) => tendyIn(world.writer.current(), id)?.session.parentId
 
-const tendiesIn = (world: World) =>
-  gardenTendiesOf(world.writer.current()).map(({ session, parent }) => ({ id: session.id, parent, board: session.board }))
+const tendiesIn = (world: World) => gardenTendiesOf(world.writer.current())
 
 const treeOf = (world: World) => tendiesIn(world).map(({ id, parent }) => [id, parent])
 
-const TREE = () => [
+const TREE_ROLES = () => [
   station("workers", [session("lead"), session("child", "lead"), session("grandchild", "child"), session("other")]),
   station("reviewers", [session("reviewer", "lead"), session("loose")]),
 ]
+
+const TREE = () => stateDocumentOf({ stations: TREE_ROLES() })
 
 describe("adopting a Tendy", () => {
   test("the person gives a Tendy a new parent and its whole garden follows; Home takes it back", async () => {
@@ -144,8 +122,7 @@ describe("adopting a Tendy", () => {
   })
 
   test("when two refusals apply, an archived parent is named before the role's reach, the role's reach before a loop, and a loop before a role not offered", async () => {
-    const world = await openWorld(TREE())
-    await world.writer.write((document) => ({ ...document, archived: [{ stationId: "workers", session: session("gone") }] }))
+    const world = await openWorld(stateDocumentOf({ stations: TREE_ROLES(), archived: [{ stationId: "workers", session: session("gone") }] }))
     await expect(world.gardens.adopt({ id: "child", parent: "gone" }, WORKERS))
       .rejects.toThrow('The Tendy "gone" is archived. Restore it first, or move this one under another Tendy.')
     await expect(world.gardens.adopt({ id: "lead", parent: "reviewer" }, WORKERS))
@@ -165,10 +142,10 @@ describe("adopting a Tendy", () => {
   test("a restart keeps every Tendy's parent and board", async () => {
     const world = await openWorld(TREE())
     await world.gardens.adopt({ id: "child", parent: "other" }, PERSON)
-    const before = world.writer.current()
+    const before = gardenTendiesOf(world.writer.current())
     await world.writer.close()
     const reopened = await openWriter(world.directory)
-    expect(reopened.current().stations).toEqual(before.stations)
+    expect(gardenTendiesOf(reopened.current())).toEqual(before)
     await reopened.close()
   })
 })
@@ -369,18 +346,19 @@ describe("a garden's board", () => {
     await world.gardens.boards.lock({ garden: id }, PERSON)
     await world.gardens.boards.propose({ garden: id, edit: { kind: "remove", region: "widget" } }, agent("lead"))
     await world.gardens.boards.propose({ garden: HOME_GARDEN_ID, edit: { kind: "remove", region: "running" } }, PERSON)
-    const before = world.writer.current()
+    const before = projectSnapshot(world.writer.current()).homeGarden
+    const tendiesBefore = gardenTendiesOf(world.writer.current())
     await world.writer.close()
     const reopened = await openWriter(world.directory)
-    expect(reopened.current().stations).toEqual(before.stations)
-    expect(reopened.current().homeGarden).toEqual(before.homeGarden)
-    expect(reopened.current().stations[0]!.sessions[0]!.board.template.regions.map((region) => region.id)).toContain("widget")
+    expect(gardenTendiesOf(reopened.current())).toEqual(tendiesBefore)
+    expect(projectSnapshot(reopened.current()).homeGarden).toEqual(before)
+    expect(gardensOver(reopened).boards.read({ garden: id }).template.regions.map((region) => region.id)).toContain("widget")
     await reopened.close()
   })
 
   test("a daemon on a remote machine holds no Home board, and tends its own Tendies' boards", async () => {
     const world = await openWorld(TREE())
-    const remote = gardensOver(world.writer, runtime.scope("services"), "brian@devbox")
+    const remote = gardensOver(world.writer, runtime.scope("services"), false)
     await expect(remote.boards.propose({ garden: HOME_GARDEN_ID, edit: add(widget) }, PERSON)).rejects.toThrow(HOME_ELSEWHERE_MESSAGE)
     expect(() => remote.boards.read({ garden: HOME_GARDEN_ID })).toThrow(HOME_ELSEWHERE_MESSAGE)
     await expect(remote.setHome({ tendy: { kind: "none" } }, PERSON)).rejects.toThrow(HOME_ELSEWHERE_MESSAGE)

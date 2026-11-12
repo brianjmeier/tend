@@ -24,8 +24,8 @@ import { openSessionGrantStore } from "../sessions/grant-store"
 import { GRANT_JOURNAL_BOUNDS, openGrantJournal } from "../sessions/grant-journal"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
 import { projectSnapshot, type StateDocument } from "../state/state-document"
-import { gardenOf } from "../../../../packages/gardens/src/snapshot-boards"
-import type { TendBoardSnapshot } from "../../../../packages/protocol/src/client"
+import { HOME_GARDEN_ID, nestTendies } from "../../../../packages/protocol/src/garden-tree"
+import { listedSessions } from "../../../../packages/protocol/src/listed-sessions"
 import { startDaemonServer } from "../transport/daemon-server"
 import { buildProcedures, makeActionProcedureResolver } from "../transport/procedures"
 import { inProcessDiscoveryWorker } from "./in-process-discovery-worker"
@@ -36,9 +36,9 @@ import { hostedAgentToolInputs } from "../sessions/agent-tool-inputs"
 type HostingOptions = Parameters<typeof startStationHosting>[0]
 
 export const gardenTendiesOf = (document: StateDocument) => {
-  const tendies = gardenOf(projectSnapshot(document) as TendBoardSnapshot)?.tendies
-  if (tendies === undefined) throw new Error("The snapshot carries no gardens.")
-  return tendies
+  const held = projectSnapshot(document).stations.flatMap((station) =>
+    listedSessions(station.sessions).map((session) => ({ id: session.id, parentId: session.parentId, board: session.board, roles: station.childRoles })))
+  return nestTendies(held).map(({ node: { id, board, roles }, parent }) => ({ id, parent: parent ?? HOME_GARDEN_ID, board, roles }))
 }
 type LoadOptions = Parameters<typeof createStationLoadService>[0]
 type JournalOptions = Parameters<typeof openStationSourceJournal>[0]

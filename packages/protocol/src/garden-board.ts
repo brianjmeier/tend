@@ -1,4 +1,4 @@
-import { AREA_KEYS, COMPONENTS, EDIT_KEYS, GRID_COLUMNS, REGION_KEYS, SOURCE_KEYS, TEMPLATE_KEYS, type BoardEdit, type ComponentName, type GridArea, type Region, type Template } from "./garden-template"
+import { AREA_KEYS, COMPONENTS, EDIT_KEYS, editTemplate, GRID_COLUMNS, PROPOSALS_PER_BOARD, REGION_KEYS, SOURCE_KEYS, TEMPLATE_KEYS, type BoardEdit, type ComponentName, type GridArea, type Refused, type Region, type SourceCatalogue, type Template } from "./garden-template"
 import { expectExactRecord, expectList, expectNonEmptyString, expectNullableString, expectOneOf, expectRecord, expectString, type Refuse } from "./decode"
 import { isIsoStamp } from "./wire-vocabulary"
 
@@ -14,6 +14,55 @@ export type GardenBoard = { readonly template: Template; readonly proposals: rea
 export const lockedBoard = (template: Template): GardenBoard => ({ template, proposals: [] })
 
 export const cloneGardenBoard = (board: GardenBoard): GardenBoard => structuredClone(board)
+
+export type Changed = { readonly kind: "board"; readonly board: GardenBoard } | Refused
+
+export type Pending = { readonly template: Template; readonly stale: readonly string[] }
+
+const refused = (reason: string): Refused => ({ kind: "refused", reasons: [reason] })
+
+export const pendingOf = (board: GardenBoard, catalogue: SourceCatalogue): Pending =>
+  board.proposals.reduce<Pending>((pending, proposal) => {
+    const outcome = editTemplate(pending.template, proposal.edit, catalogue)
+    if (outcome.kind === "edited") return { ...pending, template: outcome.template }
+    return { ...pending, stale: [...pending.stale, `The proposal "${proposal.id}" no longer applies: ${outcome.reasons.join(" ")}`] }
+  }, { template: board.template, stale: [] })
+
+export const withProposal = (
+  board: GardenBoard,
+  edit: unknown,
+  made: { readonly id: string; readonly by: Proposer; readonly at: string },
+  catalogue: SourceCatalogue,
+): Changed => {
+  if (board.proposals.length >= PROPOSALS_PER_BOARD) return refused(`The board already holds ${PROPOSALS_PER_BOARD} waiting proposals, the most it takes. Drop or lock some first.`)
+  const outcome = editTemplate(pendingOf(board, catalogue).template, edit, catalogue)
+  if (outcome.kind === "refused") return refused(`The proposal does not apply: ${outcome.reasons.join(" ")}`)
+  return { kind: "board", board: { ...board, proposals: [...board.proposals, { id: made.id, edit: outcome.edit, by: made.by, at: made.at }] } }
+}
+
+const sameProposer = (left: Proposer, right: Proposer): boolean => {
+  if (left.kind === "tendy") return right.kind === "tendy" && right.sessionId === left.sessionId
+  if (left.kind === "role") return right.kind === "role" && right.role === left.role
+  return right.kind === "person"
+}
+
+export const withoutProposal = (board: GardenBoard, id: string, by: Proposer): Changed => {
+  const proposal = board.proposals.find((candidate) => candidate.id === id)
+  if (proposal === undefined) {
+    const known = board.proposals.length === 0 ? "The board holds no proposals." : `The proposals are: ${board.proposals.map((each) => each.id).join(", ")}.`
+    return refused(`There is no proposal "${id}". ${known}`)
+  }
+  if (by.kind !== "person" && !sameProposer(by, proposal.by)) return refused("A proposal is dropped by the person or whoever made it.")
+  return { kind: "board", board: { ...board, proposals: board.proposals.filter((candidate) => candidate.id !== id) } }
+}
+
+export const discarded = (board: GardenBoard): GardenBoard => lockedBoard(board.template)
+
+export const locked = (board: GardenBoard, catalogue: SourceCatalogue): Changed => {
+  const pending = pendingOf(board, catalogue)
+  if (pending.stale.length > 0) return refused(`${pending.stale.join(" ")} Drop it, then lock.`)
+  return { kind: "board", board: lockedBoard(pending.template) }
+}
 
 const COMPONENT_NAMES = Object.keys(COMPONENTS) as ComponentName[]
 

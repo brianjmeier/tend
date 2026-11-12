@@ -97,19 +97,15 @@ export const nestTendies = <Node extends { readonly id: string; readonly parentI
   return grown
 }
 
-type RoleHolding = {
-  readonly id: string
-  readonly childRoles: readonly string[]
-  readonly sessions: readonly { readonly id: string; readonly parentId?: string }[]
-}
+type Planted = { readonly id: string; readonly parentId?: string; readonly role: string; readonly offers: readonly string[] }
 
-export const treeOf = (stations: readonly RoleHolding[], archived: (id: string) => boolean): Tree => {
-  const sessions = stations.flatMap((station) => station.sessions)
+export const treeOf = (tendies: readonly Planted[], archived: (id: string) => boolean): Tree => {
+  const planted = (id: string): Planted | undefined => tendies.find((tendy) => tendy.id === id)
   return {
-    parentOf: (id) => sessions.find((session) => session.id === id)?.parentId,
+    parentOf: (id) => planted(id)?.parentId,
     holderOf: (id) => {
-      const station = stations.find((candidate) => candidate.sessions.some((session) => session.id === id))
-      return station === undefined ? undefined : { role: station.id, offers: station.childRoles }
+      const tendy = planted(id)
+      return tendy === undefined ? undefined : { role: tendy.role, offers: tendy.offers }
     },
     archived,
   }

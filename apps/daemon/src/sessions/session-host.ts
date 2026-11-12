@@ -30,7 +30,7 @@ import { createSessionMail, PreCommitSnapshotStaleError, STATION_CLOSURE, type S
 import { requireExpectedRevision, requireRevisionShape } from "./input-revision"
 import { IdentityRevisionMoved } from "../../../../packages/tend/src/identity-revision"
 import { createStationRequests, type StationRequests } from "../stations/station-requests"
-import { HOME_GARDEN_ID } from "../../../../packages/protocol/src/garden-tree"
+import { HOME_GARDEN_ID, HOME_MACHINE } from "../../../../packages/protocol/src/garden-tree"
 import { createGardens, requirePlaced, starterBoardOf, type Gardens, type TendyParent } from "../gardens/gardens"
 import { CORE_SOURCES } from "../../../../packages/protocol/src/garden-starter-boards"
 import type { SourceCatalogue } from "../../../../packages/protocol/src/garden-template"
@@ -925,7 +925,7 @@ export const createSessionHost = (options: {
     report,
   })
   const requests = createStationRequests({ scope, writer, clock: options.clock, mintId: () => `req_${randomId()}` })
-  const gardens = createGardens({ scope, writer, clock: options.clock, mintId: () => randomId().slice(0, 13), machineId, sources: () => ({ ...hostingPort?.gardenSources(), ...CORE_SOURCES }), elsewhere: (id) => tendiesElsewhere?.(id) === true })
+  const gardens = createGardens({ scope, writer, clock: options.clock, mintId: () => randomId().slice(0, 13), homeHere: machineId === HOME_MACHINE, sources: () => ({ ...hostingPort?.gardenSources(), ...CORE_SOURCES }), elsewhere: (id) => tendiesElsewhere?.(id) === true })
   const mailReadinessOf = (stationId: string, session: SessionRecord): MailReadiness => {
     if (heldForRemoval.get(session.id) === "archive") return { kind: "archiving" }
     if (session.run?.kind !== "conversation") return MAIL_READY

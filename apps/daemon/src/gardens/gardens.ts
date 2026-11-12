@@ -1,8 +1,8 @@
 import { starterBoard, type StarterBoardName } from "../../../../packages/protocol/src/garden-starter-boards"
-import { editTemplate, PROPOSALS_PER_BOARD, type SourceCatalogue, type Template } from "../../../../packages/protocol/src/garden-template"
+import type { SourceCatalogue } from "../../../../packages/protocol/src/garden-template"
 import { speakably } from "../../../../packages/protocol/src/errors"
-import { cloneGardenBoard, lockedBoard, type GardenBoard, type Proposal, type Proposer } from "../../../../packages/protocol/src/garden-board"
-import { decodeHomeTendy, growsFrom, HOME_GARDEN_ID, HOME_MACHINE, placementRefusal, treeOf, type HomeTendy, type Placement, type Placer, type Tree } from "../../../../packages/protocol/src/garden-tree"
+import { cloneGardenBoard, discarded, locked, withoutProposal, withProposal, type Changed, type GardenBoard, type Proposer } from "../../../../packages/protocol/src/garden-board"
+import { decodeHomeTendy, growsFrom, HOME_GARDEN_ID, placementRefusal, treeOf, type HomeTendy, type Placement, type Placer, type Tree } from "../../../../packages/protocol/src/garden-tree"
 import type {
   GardenBoardDropInput,
   GardenBoardInput,
@@ -14,6 +14,7 @@ import type { DaemonScope } from "../runtime/daemon-runtime"
 import type { Clock } from "../runtime/timers"
 import type { SessionRecord, StateDocument } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
+import { tendiesIn, tendyIn, withTendy, type Held } from "../state/tendies"
 import { isPerson, type Caller } from "../transport/caller"
 
 export const GARDENS_SHUTDOWN_MESSAGE = "The Tend daemon is stopping; no garden was changed."
@@ -44,25 +45,12 @@ export type Gardens = {
   boards: GardenBoards
 }
 
-type Held = { readonly stationId: string; readonly session: SessionRecord }
-
-const tendyIn = (document: Pick<StateDocument, "stations">, id: string): Held | undefined => {
-  const station = document.stations.find((candidate) => candidate.sessions.some((session) => session.id === id))
-  const session = station?.sessions.find((candidate) => candidate.id === id)
-  return station === undefined || session === undefined ? undefined : { stationId: station.id, session }
-}
-
-const withTendy = (document: StateDocument, id: string, update: (session: SessionRecord) => SessionRecord): StateDocument => ({
-  ...document,
-  stations: document.stations.map((station) => ({ ...station, sessions: station.sessions.map((session) => (session.id === id ? update(session) : session)) })),
-})
-
 const requireTendy = (document: Pick<StateDocument, "stations">, id: string): Held =>
   tendyIn(document, id) ?? speakably(`There is no Tendy "${id}".`)
 
 const treeIn = (document: Pick<StateDocument, "stations" | "archived">): Tree =>
   treeOf(
-    document.stations.map((station) => ({ ...station, childRoles: roleOf(document, station.id).childRoles })),
+    tendiesIn(document).map(({ stationId, session }) => ({ id: session.id, parentId: session.parentId, role: stationId, offers: roleOf(document, stationId).childRoles })),
     (id) => document.archived.some((entry) => entry.session.id === id),
   )
 
@@ -76,32 +64,21 @@ export const requirePlaced = (document: Pick<StateDocument, "stations" | "archiv
 const isHomesTendy = (document: StateDocument, id: string): boolean =>
   document.homeGarden.tendy.kind === "tendy" && document.homeGarden.tendy.id === id
 
-export const withoutTendy = (document: StateDocument, removed: SessionRecord): StateDocument => ({
-  ...document,
-  homeGarden: isHomesTendy(document, removed.id) ? { ...document.homeGarden, tendy: { kind: "none" } } : document.homeGarden,
-  stations: document.stations.map((station) => ({
-    ...station,
-    sessions: station.sessions
-      .filter((session) => session.id !== removed.id)
-      .map((session) => (session.parentId === removed.id ? withParent(session, removed.parentId) : session)),
-  })),
-})
-
-const withParent = (session: SessionRecord, parent: string | undefined): SessionRecord => {
-  const { parentId: _parentId, ...rest } = session
-  return parent === undefined ? rest : { ...rest, parentId: parent }
-}
-
 const placerOf = (caller: Caller): Placer => {
   if (isPerson(caller)) return { kind: "person" }
   if (caller.kind === "station") return { kind: "role", role: caller.stationId }
   return speakably("A Tendy is given a new parent by the person or a role.")
 }
 
+const parentedUnder = (parent: string) => (session: SessionRecord): SessionRecord => {
+  const { parentId: _parentId, ...rest } = session
+  return parent === HOME_GARDEN_ID ? rest : { ...rest, parentId: parent }
+}
+
 const adopted = (input: SessionAdoptInput, caller: Caller) => (document: StateDocument): StateDocument => {
   const held = tendyIn(document, input.id) ?? speakably(`The session "${input.id}" is not on the board.`)
   requirePlaced(document, placerOf(caller), { tendy: input.id, role: held.stationId, parent: input.parent })
-  return withTendy(document, input.id, (session) => withParent(session, input.parent === HOME_GARDEN_ID ? undefined : input.parent))
+  return withTendy(document, input.id, parentedUnder(input.parent))
 }
 
 const boardIn = (document: StateDocument, garden: string): GardenBoard =>
@@ -112,63 +89,48 @@ const withBoard = (document: StateDocument, garden: string, board: GardenBoard):
     ? { ...document, homeGarden: { ...document.homeGarden, board } }
     : withTendy(document, garden, (session) => ({ ...session, board }))
 
-type Pending = { readonly template: Template; readonly stale: readonly string[] }
-
-const pendingOf = (board: GardenBoard, catalogue: SourceCatalogue): Pending =>
-  board.proposals.reduce<Pending>((pending, proposal) => {
-    const outcome = editTemplate(pending.template, proposal.edit, catalogue)
-    if (outcome.kind === "edited") return { ...pending, template: outcome.template }
-    return { ...pending, stale: [...pending.stale, `The proposal "${proposal.id}" no longer applies: ${outcome.reasons.join(" ")}`] }
-  }, { template: board.template, stale: [] })
-
-const proposerOf = (document: StateDocument, caller: Caller, garden: string): Proposer => {
-  if (isPerson(caller)) return { kind: "person" }
-  if (caller.kind === "agent") {
-    const tends = isHomesTendy(document, caller.sessionId) || (garden !== HOME_GARDEN_ID && growsFrom(treeIn(document).parentOf, garden, caller.sessionId))
-    if (!tends) speakably("A Tendy tends only its own garden and the gardens inside it.")
-    return { kind: "tendy", sessionId: caller.sessionId }
-  }
-  if (caller.kind !== "station") return speakably("A board change is proposed by the person, a Tendy or a role.")
-  if (garden === HOME_GARDEN_ID || tendyIn(document, garden)?.stationId !== caller.stationId) speakably("A role tends only the gardens of the Tendies it holds.")
-  return { kind: "role", role: caller.stationId }
+const accepted = (outcome: Changed): GardenBoard => {
+  if (outcome.kind === "refused") return speakably(outcome.reasons.join(" "))
+  return outcome.board
 }
 
-const proposed = (input: GardenBoardProposeInput, caller: Caller, catalogue: SourceCatalogue, made: { readonly id: string; readonly at: string }) =>
+const proposerFor = (caller: Caller): Proposer => {
+  switch (caller.kind) {
+    case "user":
+    case "device":
+      return { kind: "person" }
+    case "agent":
+      return { kind: "tendy", sessionId: caller.sessionId }
+    case "station":
+      return { kind: "role", role: caller.stationId }
+  }
+}
+
+const tends = (document: StateDocument, tendy: string, garden: string): boolean =>
+  isHomesTendy(document, tendy) || (garden !== HOME_GARDEN_ID && growsFrom(treeIn(document).parentOf, garden, tendy))
+
+const proposerOf = (document: StateDocument, caller: Caller, garden: string): Proposer => {
+  const by = proposerFor(caller)
+  if (by.kind === "tendy" && !tends(document, by.sessionId, garden)) speakably("A Tendy tends only its own garden and the gardens inside it.")
+  if (by.kind === "role" && (garden === HOME_GARDEN_ID || tendyIn(document, garden)?.stationId !== by.role)) speakably("A role tends only the gardens of the Tendies it holds.")
+  return by
+}
+
+const proposing = (input: GardenBoardProposeInput, caller: Caller, catalogue: SourceCatalogue, made: { readonly id: string; readonly at: string }) =>
   (document: StateDocument): StateDocument => {
     const board = boardIn(document, input.garden)
     const by = proposerOf(document, caller, input.garden)
-    if (board.proposals.length >= PROPOSALS_PER_BOARD) speakably(`The board already holds ${PROPOSALS_PER_BOARD} waiting proposals, the most it takes. Drop or lock some first.`)
-    const outcome = editTemplate(pendingOf(board, catalogue).template, input.edit, catalogue)
-    if (outcome.kind === "refused") speakably(`The proposal does not apply: ${outcome.reasons.join(" ")}`)
-    const proposal: Proposal = { id: made.id, edit: outcome.edit, by, at: made.at }
-    return withBoard(document, input.garden, { ...board, proposals: [...board.proposals, proposal] })
+    return withBoard(document, input.garden, accepted(withProposal(board, input.edit, { ...made, by }, catalogue)))
   }
 
-const madeBy = (caller: Caller, proposal: Proposal): boolean => {
-  if (isPerson(caller)) return true
-  if (caller.kind === "agent") return proposal.by.kind === "tendy" && proposal.by.sessionId === caller.sessionId
-  return caller.kind === "station" && proposal.by.kind === "role" && proposal.by.role === caller.stationId
-}
+const dropping = (input: GardenBoardDropInput, caller: Caller) => (document: StateDocument): StateDocument =>
+  withBoard(document, input.garden, accepted(withoutProposal(boardIn(document, input.garden), input.proposal, proposerFor(caller))))
 
-const dropped = (input: GardenBoardDropInput, caller: Caller) => (document: StateDocument): StateDocument => {
-  const board = boardIn(document, input.garden)
-  const proposal = board.proposals.find((candidate) => candidate.id === input.proposal)
-  if (proposal === undefined) {
-    const known = board.proposals.length === 0 ? "The board holds no proposals." : `The proposals are: ${board.proposals.map((each) => each.id).join(", ")}.`
-    speakably(`There is no proposal "${input.proposal}". ${known}`)
-  }
-  if (!madeBy(caller, proposal)) speakably("A proposal is dropped by the person or whoever made it.")
-  return withBoard(document, input.garden, { ...board, proposals: board.proposals.filter((candidate) => candidate.id !== input.proposal) })
-}
+const discarding = (input: GardenBoardInput) => (document: StateDocument): StateDocument =>
+  withBoard(document, input.garden, discarded(boardIn(document, input.garden)))
 
-const discarded = (input: GardenBoardInput) => (document: StateDocument): StateDocument =>
-  withBoard(document, input.garden, lockedBoard(boardIn(document, input.garden).template))
-
-const locked = (input: GardenBoardInput, catalogue: SourceCatalogue) => (document: StateDocument): StateDocument => {
-  const pending = pendingOf(boardIn(document, input.garden), catalogue)
-  if (pending.stale.length > 0) speakably(`${pending.stale.join(" ")} Drop it, then lock.`)
-  return withBoard(document, input.garden, lockedBoard(pending.template))
-}
+const locking = (input: GardenBoardInput, catalogue: SourceCatalogue) => (document: StateDocument): StateDocument =>
+  withBoard(document, input.garden, accepted(locked(boardIn(document, input.garden), catalogue)))
 
 const homeSet = (tendy: HomeTendy, elsewhere: (id: string) => boolean) => (document: StateDocument): StateDocument => {
   if (tendy.kind === "tendy" && tendyIn(document, tendy.id) === undefined && !elsewhere(tendy.id)) speakably(`There is no Tendy "${tendy.id}".`)
@@ -184,16 +146,16 @@ const requirePress = (caller: Caller, what: string): void => {
 
 export const createGardens = (options: {
   readonly scope: DaemonScope
-  readonly writer: StateWriter
+  readonly writer: Pick<StateWriter, "current" | "write">
   readonly clock: Pick<Clock, "now">
   readonly mintId: () => string
-  readonly machineId: string
+  readonly homeHere: boolean
   readonly sources: () => SourceCatalogue
   readonly elsewhere: (id: string) => boolean
 }): Gardens => {
   const { scope, writer, clock } = options
   const requireBoardHere = (garden: string): void => {
-    if (garden === HOME_GARDEN_ID && options.machineId !== HOME_MACHINE) speakably(HOME_ELSEWHERE_MESSAGE)
+    if (garden === HOME_GARDEN_ID && !options.homeHere) speakably(HOME_ELSEWHERE_MESSAGE)
   }
   const commit = async (update: (document: StateDocument) => StateDocument): Promise<void> => {
     if (!scope.accepting) speakably(GARDENS_SHUTDOWN_MESSAGE)
@@ -220,22 +182,22 @@ export const createGardens = (options: {
       propose: async (input, caller) => {
         requireBoardHere(input.garden)
         const id = `proposal-${options.mintId()}`
-        await commit(proposed(input, caller, options.sources(), { id, at: stamp() }))
+        await commit(proposing(input, caller, options.sources(), { id, at: stamp() }))
         return { id }
       },
       drop: async (input, caller) => {
         requireBoardHere(input.garden)
-        await commit(dropped(input, caller))
+        await commit(dropping(input, caller))
       },
       discard: async (input, caller) => {
         requirePress(caller, "discards a board's proposals")
         requireBoardHere(input.garden)
-        await commit(discarded(input))
+        await commit(discarding(input))
       },
       lock: async (input, caller) => {
         requirePress(caller, "locks a board")
         requireBoardHere(input.garden)
-        await commit(locked(input, options.sources()))
+        await commit(locking(input, options.sources()))
       },
     },
   }

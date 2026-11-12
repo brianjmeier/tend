@@ -6,6 +6,7 @@ import { STARTER_BOARDS } from "../../../../packages/protocol/src/garden-starter
 import { testClock } from "../../../../packages/protocol/src/test-clock"
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
 import type { StateWriter } from "../state/state-writer"
+import { tendiesIn, tendyIn } from "../state/tendies"
 import { bootTestHosting, gardenTendiesOf, serveTestDaemon } from "../test-support/test-daemon"
 import { temporaryDirectories } from "../test-support/temporary-directories"
 
@@ -109,12 +110,12 @@ const openWorld = async (): Promise<World> => {
     return answer.body
   }
   const sessionOf = (id: string) => {
-    const station = world.writer.current().stations.find((candidate) => candidate.sessions.some((session) => session.id === id))
-    const session = station?.sessions.find((candidate) => candidate.id === id)
-    if (station === undefined || session === undefined) throw new Error(`No session "${id}" stands.`)
-    return { token: session.token, stationId: station.id, ...(session.parentId === undefined ? {} : { parentId: session.parentId }) }
+    const held = tendyIn(world.writer.current(), id)
+    if (held === undefined) throw new Error(`No session "${id}" stands.`)
+    const { session, stationId } = held
+    return { token: session.token, stationId, ...(session.parentId === undefined ? {} : { parentId: session.parentId }) }
   }
-  const tree = () => gardenTendiesOf(world.writer.current()).map(({ session, parent, station }) => [session.id, parent, station.childRoles])
+  const tree = () => gardenTendiesOf(world.writer.current()).map(({ id, parent, roles }) => [id, parent, roles])
   const stop = async (id: string) => {
     await rm(join(stationsRoot, id), { recursive: true })
     await world.host.tick()
@@ -138,7 +139,7 @@ const spawn = async (world: World, input: object): Promise<string> =>
 const act = async (world: World, action: string, input: object, token?: string): Promise<unknown> =>
   world.expectOk(`actions.nursery.${action}`, { ...input, invocationId: `${action}-${JSON.stringify(input)}` }, token)
 
-const sessionCount = (world: World) => world.writer.current().stations.flatMap((station) => station.sessions).length
+const sessionCount = (world: World) => tendiesIn(world.writer.current()).length
 
 describe("a Tendy's garden", () => {
   test("a Tendy started with no parent is in Home, with its role's starter board and the roles it offers", async () => {
@@ -146,7 +147,7 @@ describe("a Tendy's garden", () => {
     const lead = await spawn(world, {})
     const loose = await spawn(world, { stationId: "elsewhere" })
     expect(world.tree()).toEqual([[loose, "home", []], [lead, "home", ["nursery", "elsewhere"]]])
-    expect(world.writer.current().stations.flatMap((station) => station.sessions).map(({ board }) => board.template))
+    expect(gardenTendiesOf(world.writer.current()).map(({ board }) => board.template))
       .toEqual(expect.arrayContaining([STARTER_BOARDS.garden, STARTER_BOARDS.blank]))
   })
 
@@ -175,7 +176,7 @@ describe("a Tendy's garden", () => {
       .toBe('The role "elsewhere" does not offer the role "nursery". It offers no roles.')
     await world.start("elsewhere")
     await world.stop("nursery")
-    expect(world.writer.current().stations.find((station) => station.id === "nursery")?.childRoles).toEqual(["nursery", "elsewhere"])
+    expect(world.tree().find(([id]) => id === lead)?.[2]).toEqual(["nursery", "elsewhere"])
     const child = await spawn(world, { stationId: "elsewhere", parent: lead })
     expect(world.sessionOf(child)).toMatchObject({ parentId: lead, stationId: "elsewhere" })
   })
@@ -237,7 +238,7 @@ describe("a Tendy's garden", () => {
     const world = await openWorld()
     const lead = await spawn(world, {})
     const child = await spawn(world, { parent: lead })
-    const boardOf = (id: string) => world.writer.current().stations.flatMap((station) => station.sessions).find((session) => session.id === id)?.board
+    const boardOf = (id: string) => tendyIn(world.writer.current(), id)?.session.board
     const board = boardOf(child)
     await world.expectOk("sessions.archive", { id: child })
     await world.expectOk("sessions.restore", { id: child })
@@ -303,8 +304,8 @@ describe("a role's board and offers at the moment its station first starts", () 
     const world = await bootTestHosting({ runtime, stationsRoot, stateDirectory: join(root, "state"), hosting: { timers: clock.timers } })
     await world.host.tick()
     await clock.advance(0)
-    const sessions = () => world.writer.current().stations.flatMap((station) => station.sessions)
-    await whenDocument(world.writer, (document) => document.stations.flatMap((station) => station.sessions).length === 2)
+    const sessions = () => tendiesIn(world.writer.current()).map((held) => held.session)
+    await whenDocument(world.writer, (document) => tendiesIn(document).length === 2)
     expect(sessions().map(({ displayName, board }) => [displayName, board.template.id])).toEqual([
       ["First", "garden"],
       ['The role "eager" does not offer the role "eager". It offers: nursery.', "garden"],
@@ -419,7 +420,8 @@ describe("the sources a board binds", () => {
     const garden = await spawn(world, {})
     await world.expectOk("gardens.board.propose", { garden, edit: { kind: "add", region: region("nursery.open", { repo: "acme/billing" }) } })
     await world.expectOk("gardens.board.lock", { garden })
-    expect(world.writer.current().stations.flatMap((station) => station.sessions)[0]!.board.template.regions.map((each) => each.source.name)).toContain("nursery.open")
+    const locked = (await world.expectOk("gardens.board.read", { garden })) as { template: { regions: { source: { name: string } }[] } }
+    expect(locked.template.regions.map((each) => each.source.name)).toContain("nursery.open")
     expect(await refusalOf(world.rpc("gardens.board.propose", { garden, edit: { kind: "add", region: { ...region("github.pulls", {}), id: "more" } } })))
       .toBe('The proposal does not apply: Region "more": "github.pulls" is not a source. The sources are: elsewhere.open, garden.asks, garden.canvas, garden.conversation, garden.drawing, garden.running, garden.tendies, garden.tendy, nursery.open.')
   })
