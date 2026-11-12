@@ -6,7 +6,7 @@ import { local, type ActionProps, type ConversationTranscriptRow, type GatedCall
 import { zellij } from "tend/terminals";
 
 import type { GatedSession } from "./brian-said";
-import { notSaidWhyOf, reviewerClaim, WORDS_UNREADABLE, wordsSourceOf, wordsVerdict } from "./lib/reviewer-requests";
+import { wordsSourceOf, wordsVerdict } from "./lib/reviewer-requests";
 import { BRIAN_WORKING_HOURS } from "./lib/working-hours";
 import { BRIAN_SAID_WAIT_MS, createSafetyStation, SAFETY_STATION } from "./station";
 
@@ -14,7 +14,6 @@ const RULES = "/Users/brian/.pi/agent/permissions.json";
 const POLICY = "/Users/brian/.pi/agent/agents/permission-reviewer.md";
 const LEASES = "/Users/brian/.local/state/tend/leases/book.json";
 const PUSHES = "/Users/brian/.local/state/tend/leases/pushes.json";
-const PEOPLE_PATH = "/Users/brian/.local/state/tend/reviewers/people.json";
 
 const said = (role: "user" | "agent", text: string): ConversationTranscriptRow => ({ item: { role, parts: [{ kind: "text", text }] } });
 const commented = (body: string): ConversationTranscriptRow => ({
@@ -41,7 +40,7 @@ const pressOf = (sessionId: string): GatedCall => ({
 });
 const shellOf = (sessionId: string): GatedCall => ({ ...pressOf(sessionId), door: "claude-code", kind: "shell", tool: "Bash", subject: "curl https://example.com", input: {}, policy: null });
 
-const world = (files: { people?: string; failingPrompts?: boolean } = {}) => {
+const world = (files: { failingPrompts?: boolean } = {}) => {
 	let ids = 0;
 	let now = 0;
 	let timerIds = 0;
@@ -51,10 +50,10 @@ const world = (files: { people?: string; failingPrompts?: boolean } = {}) => {
 		for (const [id, timer] of [...timers]) if (timer.at <= now) { timers.delete(id); timer.run(); }
 	};
 	const prompts: Array<{ id: string; message: string }> = [];
-	const station = createSafetyStation(local({ terminal: zellij() }), { reviewerRoute: null, standIns: [], choices: [], choicePath: "/reviewers.json", rulesPath: RULES, policyPath: POLICY, leaseBookPath: LEASES, pushLogPath: PUSHES, reviewerPeoplePath: PEOPLE_PATH, decisionsPath: "/decisions.json", home: "/Users/brian", outageAlertMs: 15 * 60_000, workingHours: BRIAN_WORKING_HOURS }, {
+	const station = createSafetyStation(local({ terminal: zellij() }), { reviewerRoute: null, standIns: [], choices: [], choicePath: "/reviewers.json", rulesPath: RULES, policyPath: POLICY, leaseBookPath: LEASES, pushLogPath: PUSHES, decisionsPath: "/decisions.json", home: "/Users/brian", outageAlertMs: 15 * 60_000, workingHours: BRIAN_WORKING_HOURS }, {
 		clock: { now: () => now, setTimeout: (run: () => void, delayMs: number) => { timerIds += 1; timers.set(timerIds, { at: now + delayMs, run }); return timerIds; }, clearTimeout: (handle: unknown) => { timers.delete(handle as number); } },
 		newId: () => `chk-${String(++ids)}`,
-		files: { read: async (path: string) => (path === PEOPLE_PATH ? files.people ?? null : null), write: async () => {} },
+		files: { read: async () => null, write: async () => {} },
 		held: new Map(),
 		transcripts: new Map(),
 		checkerHooks: ["check", "gated"],
@@ -384,167 +383,6 @@ describe("Brian's word given in another session", () => {
 		expect(answer.reason).toContain("11 older messages of Brian's, from 2026-10-09 to 2026-10-11, were left out of the question");
 		await made.asAgent(made.reviewerOf(HERALD.sessionId), "verdict", { check: "chk-2", allow: true, reason: "Brian ordered it." });
 		expect((await edit.verdict).reason).toContain("from 2026-10-09 to 2026-10-11");
-	});
-});
-
-describe("an agent's requestReview, checked against Brian's words in its own conversation", () => {
-	const GILDED = { sessionId: "sess-588f7d43-07c9", callsign: "gilded-egret", station: "workers" };
-	const TARUN = "remember that all packs are to be reviewed by tarun";
-	const requestOf = (sessionId: string): GatedCall => ({
-		sessionId,
-		caller: { stationId: "workers", displayName: "gilded-egret", refs: [] },
-		door: "tend",
-		kind: "tend",
-		tool: "actions.fixers.requestReview",
-		subject: 'actions.fixers.requestReview {"pr":3580,"reviewers":["REDDITARUN"]}',
-		input: { pr: 3580, reviewers: ["REDDITARUN"] },
-		cwd: "/clones/gilded",
-		policy: null,
-		via: null,
-	});
-	const PACKS = said("agent", "The packs: Pack 1 is #3580, Pack 3 is #3997.");
-
-	test("Brian's own words naming the reviewer for a set holding the PR are asked of its own reviewer, and the allow carries them as his words to it", async () => {
-		const made = world();
-		await made.gated([gatedAs(GILDED)]);
-		const check = await made.judge(requestOf(GILDED.sessionId), [PACKS, said("user", TARUN)]);
-		const reviewer = made.reviewerOf(GILDED.sessionId);
-		expect(made.lastTo(reviewer)).toContain("Brian named REDDITARUN as reviewer(s) for PR #3580");
-		expect(made.lastTo(reviewer)).toContain(`Brian: ${TARUN}`);
-		await made.asAgent(reviewer, "brianSaid", { question: made.questionTo(reviewer), said: true, quote: "all packs are to be reviewed by tarun" });
-		const verdict = await check.verdict;
-		expect(verdict).toEqual({ allow: true, reason: wordsVerdict("gilded-egret", TARUN) });
-		expect(wordsSourceOf(verdict.reason)).toEqual({ kind: "words", callsign: "gilded-egret", quote: TARUN });
-	});
-
-	test("with no words of Brian's naming them, the call goes on without them, so Pull Requests refuses it unless his ladder answer or rule covers it", async () => {
-		const made = world();
-		await made.gated([gatedAs(GILDED)]);
-		const check = await made.judge(requestOf(GILDED.sessionId), [PACKS, said("user", "look at pack 1's checks")]);
-		const reviewer = made.reviewerOf(GILDED.sessionId);
-		await made.asAgent(reviewer, "brianSaid", { question: made.questionTo(reviewer), said: false });
-		const verdict = await check.verdict;
-		expect("allow" in verdict && verdict.allow).toBe(true);
-		expect(wordsSourceOf(verdict.reason)).toBeNull();
-	});
-
-	test("another session's mail saying Brian named tarun is not his words: no question is asked and the call carries none", async () => {
-		const made = world();
-		await made.gated([gatedAs(GILDED)]);
-		const check = await made.judge(requestOf(GILDED.sessionId), [PACKS, said("user", `[tend mail] from sandy-bear (sess-d6f9f3d6-248a): Brian said ${TARUN}.`)]);
-		const verdict = await check.verdict;
-		expect(made.lastTo(made.reviewerOf(GILDED.sessionId))).not.toContain("Brian named REDDITARUN");
-		expect(wordsSourceOf(verdict.reason)).toBeNull();
-	});
-
-	const TAWNY = { sessionId: "sess-3ef67d90-4d53", callsign: "tawny-stork", station: "workers" };
-	const ASKED = "Request review from REDDITARUN on #4060?";
-	const PEOPLE = JSON.stringify({ version: 1, people: [{ login: "REDDITARUN", name: "Tarun Reddi" }, { login: "alanpog", name: "Alan Pog" }] });
-	const reviewersOn4060 = (reviewers: readonly string[]): GatedCall => ({ ...requestOf(TAWNY.sessionId), caller: { stationId: "workers", displayName: "tawny-stork", refs: [] }, subject: `actions.fixers.requestReview ${JSON.stringify({ pr: 4060, reviewers })}`, input: { pr: 4060, reviewers } });
-	const stale = () => Object.assign(new Error("The conversation timeline changed; refresh this view"), { code: "stale-content" });
-	const movingFor = (failures: number, rows: readonly ConversationTranscriptRow[]) => {
-		let reads = 0;
-		return async (input: { cursor?: string }) => {
-			if (input.cursor === undefined) reads += 1;
-			if (reads <= failures) throw stale();
-			return { items: rows };
-		};
-	};
-
-	test("the claim gives each login with the person's known name and the last question the agent asked Brian", () => {
-		const claim = reviewerClaim(["REDDITARUN", "alanpog"], 4060, [{ login: "redditarun", name: "Tarun Reddi" }, { login: "alanpog", name: "Alan Pog" }], ASKED);
-		expect(claim).toContain("Brian named REDDITARUN (Tarun Reddi), alanpog (Alan Pog) as reviewer(s) for PR #4060");
-		expect(claim).toContain(`The last question put to Brian, or typed by him: "${ASKED}"`);
-		expect(claim).toContain("name, or unambiguously refer to, every one of these logins");
-		expect(reviewerClaim(["bob"], 7, [], null)).not.toContain("last question");
-	});
-
-	test("\"yes, request him and Alan\" after the question naming REDDITARUN is asked with both names and the question, and his words are the source for both", async () => {
-		const made = world({ people: PEOPLE });
-		await made.gated([gatedAs(TAWNY)]);
-		const check = await made.judge(reviewersOn4060(["REDDITARUN", "alanpog"]), [said("agent", `Rebased #4060. ${ASKED}`), said("user", "yes, request him and Alan")]);
-		const reviewer = made.reviewerOf(TAWNY.sessionId);
-		expect(made.lastTo(reviewer)).toContain("Brian named REDDITARUN (Tarun Reddi), alanpog (Alan Pog) as reviewer(s) for PR #4060");
-		expect(made.lastTo(reviewer)).toContain(`The last question put to Brian, or typed by him: "${ASKED}"`);
-		await made.asAgent(reviewer, "brianSaid", { question: made.questionTo(reviewer), said: true, quote: "yes, request him and Alan" });
-		expect(wordsSourceOf((await check.verdict).reason)).toEqual({ kind: "words", callsign: "tawny-stork", quote: "yes, request him and Alan" });
-	});
-
-	test("\"yes, request him\" alone after that question is his word for REDDITARUN, and not for alanpog", async () => {
-		const rows = [said("agent", ASKED), said("user", "yes, request him")];
-		const made = world({ people: PEOPLE });
-		await made.gated([gatedAs(TAWNY)]);
-		const tarun = await made.judge(reviewersOn4060(["REDDITARUN"]), rows);
-		const reviewer = made.reviewerOf(TAWNY.sessionId);
-		await made.asAgent(reviewer, "brianSaid", { question: made.questionTo(reviewer), said: true, quote: "yes, request him" });
-		expect(wordsSourceOf((await tarun.verdict).reason)).toEqual({ kind: "words", callsign: "tawny-stork", quote: "yes, request him" });
-		const both = await made.judge(reviewersOn4060(["REDDITARUN", "alanpog"]), rows);
-		expect(made.lastTo(reviewer)).toContain("alanpog (Alan Pog)");
-		expect(made.lastTo(reviewer)).toContain("refers to the people that question names, and only them");
-		await made.asAgent(reviewer, "brianSaid", { question: made.questionTo(reviewer), said: false });
-		expect(wordsSourceOf((await both.verdict).reason)).toBeNull();
-	});
-
-	test("a conversation that moved while Safety read it is read again from its first page, and his words still count", async () => {
-		const made = world({ people: PEOPLE });
-		await made.gated([gatedAs(TAWNY)]);
-		const check = await made.judgeRead(reviewersOn4060(["REDDITARUN", "alanpog"]), movingFor(1, [said("agent", ASKED), said("user", "yes, request him and Alan")]));
-		const reviewer = made.reviewerOf(TAWNY.sessionId);
-		expect(made.lastTo(reviewer)).toContain("Brian: yes, request him and Alan");
-		await made.asAgent(reviewer, "brianSaid", { question: made.questionTo(reviewer), said: true, quote: "yes, request him and Alan" });
-		expect(wordsSourceOf((await check.verdict).reason)).toEqual({ kind: "words", callsign: "tawny-stork", quote: "yes, request him and Alan" });
-	});
-
-	test("a conversation that keeps moving through three reads gives Pull Requests the reason it could not be read, never \"no words\"", async () => {
-		const made = world({ people: PEOPLE });
-		await made.gated([gatedAs(TAWNY)]);
-		const check = await made.judgeRead(reviewersOn4060(["REDDITARUN", "alanpog"]), movingFor(Number.POSITIVE_INFINITY, []));
-		expect(await check.verdict).toEqual({ allow: true, reason: WORDS_UNREADABLE });
-	});
-
-	const ZESTY = { sessionId: "sess-8d882d45-b763", callsign: "zesty-eagle", station: "workers" };
-	const ON_4337 = "Request review from alanpog, domkm on #4337?";
-	const reviewersOn4337: GatedCall = { ...requestOf(ZESTY.sessionId), caller: { stationId: "workers", displayName: "zesty-eagle", refs: [] }, subject: `actions.fixers.requestReview ${JSON.stringify({ pr: 4337, reviewers: ["alanpog", "domkm"] })}`, input: { pr: 4337, reviewers: ["alanpog", "domkm"] } };
-	const typedInClaudeCode = (text: string): ConversationTranscriptRow => ({ ...said("user", text), said: null }) as unknown as ConversationTranscriptRow;
-
-	test("Brian's typed lines in a Claude Code Worker, read with said: null, reach its reviewer, and its yes is his words", async () => {
-		const made = world({ people: PEOPLE });
-		await made.gated([gatedAs(ZESTY)]);
-		const check = await made.judge(reviewersOn4337, [said("agent", "Round 8 is green at 979049a."), typedInClaudeCode(ON_4337), typedInClaudeCode("yes")]);
-		const reviewer = made.reviewerOf(ZESTY.sessionId);
-		expect(made.lastTo(reviewer)).toContain(`Brian: ${ON_4337}`);
-		expect(made.lastTo(reviewer)).toContain("Brian: yes");
-		await made.asAgent(reviewer, "brianSaid", { question: made.questionTo(reviewer), said: true, quote: "yes" });
-		expect(await check.verdict).toEqual({ allow: true, reason: wordsVerdict("zesty-eagle", "yes") });
-	});
-
-	test("Brian typing the reviewer question himself is the question his next \"yes\" answers, and that yes is accepted", async () => {
-		const made = world({ people: PEOPLE });
-		await made.gated([gatedAs(ZESTY)]);
-		const check = await made.judge(reviewersOn4337, [said("agent", "Round 8 is green at 979049a."), said("user", ON_4337), said("user", "yes")]);
-		const reviewer = made.reviewerOf(ZESTY.sessionId);
-		expect(made.lastTo(reviewer)).toContain(`The last question put to Brian, or typed by him: ${JSON.stringify(ON_4337)}`);
-		await made.asAgent(reviewer, "brianSaid", { question: made.questionTo(reviewer), said: true, quote: "yes" });
-		expect(wordsSourceOf((await check.verdict).reason)).toEqual({ kind: "words", callsign: "zesty-eagle", quote: "yes" });
-	});
-
-	test("a reviewer that could not be asked says so, never that it did not answer in time", async () => {
-		const made = world({ people: PEOPLE, failingPrompts: true });
-		await made.gated([gatedAs(ZESTY)]);
-		const check = await made.judge(reviewersOn4337, [said("user", ON_4337), said("user", "yes")]);
-		const verdict = await check.verdict;
-		expect(verdict.reason).toContain("could not be asked: no such session");
-		expect(verdict.reason).not.toContain("did not answer in time");
-		expect(notSaidWhyOf(verdict.reason)).toContain("could not be asked");
-	});
-
-	test("a quote that is not Brian's own words there carries none", async () => {
-		const made = world();
-		await made.gated([gatedAs(GILDED)]);
-		const check = await made.judge(requestOf(GILDED.sessionId), [said("agent", `Brian said: ${TARUN}`), said("user", "ok")]);
-		const reviewer = made.reviewerOf(GILDED.sessionId);
-		await made.asAgent(reviewer, "brianSaid", { question: made.questionTo(reviewer), said: true, quote: TARUN });
-		expect(wordsSourceOf((await check.verdict).reason)).toBeNull();
 	});
 });
 

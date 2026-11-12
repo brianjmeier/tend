@@ -1,13 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { asksForReviewer, decisionNaming, requestsReviewerByShell, savedDecisionsIn, sourceNaming, sourceWords, withoutReviewerAsk } from "./reviewer-requests";
-
-test("an instruction asking for a reviewer gains the rule; any other instruction reaches the fixer as written", () => {
-	expect(withoutReviewerAsk("…then request a human reviewer (REDDITARUN) and report")).toBe("…then request a human reviewer (REDDITARUN) and report\n\nDo not request reviewers; Brian chooses them.");
-	for (const words of ["request review from bob", "add alice as reviewer", "run gh pr edit 1 --add-reviewer bob"]) expect(asksForReviewer(words)).toBe(true);
-	for (const words of ["address the review comments", "reply to the reviewer's thread", "fix what self-review found"]) expect(withoutReviewerAsk(words)).toBe(words);
-	expect(withoutReviewerAsk(null)).toBeNull();
-});
+import { decisionNaming, requestsReviewerByShell, savedDecisionsIn, sourceNaming, sourceWords } from "./reviewer-requests";
 
 test("only GitHub writes that ask for reviewers count, not reads or other edits", () => {
 	expect(requestsReviewerByShell("gh pr edit 4098 --add-reviewer REDDITARUN")).toBe(true);
@@ -31,6 +24,7 @@ const asking = (pr: number, logins: readonly string[], callsign = "silver-mole")
 test("a saved decision of Brian's naming #4102 and domkm lets domkm be requested on #4102", () => {
 	expect(decisionNaming([DOMKM_ON_4102], asking(4102, ["@DomKM"]))).toEqual({ kind: "decision", ids: ["dec-0c93df69"] });
 	expect(sourceWords({ kind: "decision", ids: ["dec-0c93df69"] })).toBe("Brian's saved decision dec-0c93df69");
+	expect(sourceWords({ kind: "agent", callsign: "zesty-eagle" })).toBe("requested by zesty-eagle");
 });
 
 test("a decision covers only the PR and reviewer it names together", () => {

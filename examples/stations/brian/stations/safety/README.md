@@ -37,22 +37,17 @@ policy names it (`permissions.checker: "safety"`) and the doors it judges.
      session it delegated, down the chain. The station pushes for it.
      `shortcut: the sessions seen wearing the ref are kept in memory, so after a daemon restart a sub-Worker's push passes until its parent next makes a gated call; persist them if that ever matters.`
      `shortcut: a push Safety cannot see as one — a \`gh api\` write to a git ref, or a script in the checkout that pushes — goes to the rules and reviewer like any other call; refuse those for commits-only sessions, or take write credentials from them, once one is seen.`
-   - **Reviewers** — Brian chooses reviewers. A Fixers or Reviewers session's
-     reviewer request by hand is refused before the rules, in his words:
+   - **Reviewers** — a Fixers or Reviewers session's reviewer request by
+     hand is refused before the rules, with "Request reviewers with
+     actions.fixers.requestReview, so the request is recorded.":
      `gh pr edit|create --add-reviewer/--reviewer/-r`, a `gh api` POST to
      `requested_reviewers` or a `requestReviews` mutation, and a GitHub tool
-     that requests reviewers (`lib/reviewer-requests.ts`). Agents use
-     `actions.fixers.requestReview` instead: before it runs, Safety asks the
-     calling session's own reviewer, the way `askBrianSaid` asks another's,
-     whether Brian named those reviewers for that PR or a set holding it in
-     that session's conversation, and checks the quote is his own words
-     there. Found, the allow reads "Brian, in words to <callsign>: “…”" and
-     Fixers takes it as his choice; not found, the call goes on and
-     Fixers takes it only on his ladder answer or reviewer rule. A
-     deny rule still refuses it.
+     that requests reviewers (`lib/reviewer-requests.ts`).
+     `actions.fixers.requestReview` itself is an ordinary tend call the rules
+     decide.
    - **A fix with words** — an agent's `actions.fixers.fix` that carries an
-     `instruction` and no lead policy is checked the same way, from the same
-     table of Brian-said checks, but only after the rules or the reviewer
+     `instruction` and no lead policy is checked against Brian's own words,
+     from the table of Brian-said checks, but only after the rules or the reviewer
      allowed it, so the check never lets through what they refused. The claim
      is "Brian asked for this fix work on PR #<n>: <the words>". Safety asks
      the calling session's own reviewer first, then the reviewers of the

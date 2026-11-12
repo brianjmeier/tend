@@ -44,8 +44,7 @@ import { botFindingsOf, isFixerPaused, isRebaseOnlyDraft, openSelfReviewOf } fro
 import { botRoundsFrom, botRoundsPath, botRoundsText, fixRoundsOn, isSameBotRounds, NO_KEPT_BOT_ROUNDS, readBotRounds, type KeptBotRounds } from "./bot-rounds"
 import { triageComment, UNTRIAGED, type CommentTriage } from "./comment-triage"
 import { climb, readAnswer, type LadderIo } from "./ladder"
-import { sourceWords, withoutReviewerAsk, wordsSourceOf, type ReviewerSource } from "../reviewer-requests"
-import { readReviewerAsks, reviewerAsks, reviewerAsksPath, reviewerAsksText, type ReviewerAsk } from "./reviewer-asks"
+import { sourceWords, wordsSourceOf, type ReviewerSource } from "../reviewer-requests"
 import { readReviewerRule, reviewerRulePath, reviewerRuleText, reviewersByRuleOf, ruleOf, type ReviewerRule } from "./reviewer-rule"
 import { reviewWaitedHoursOf } from "./progress"
 import { callOf, isFixProgress, ProgressRefused, runCommentsOf, type Ending, type ProgressInput, type RunLane } from "./run-comment"
@@ -592,8 +591,6 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
   let ladders = new Map<number, Ladder>()
   const requested = new Map<number, readonly ReviewerSource[]>()
   let reviewerRule: ReviewerRule | null = null
-  const askedOf = (saved: readonly ReviewerAsk[]) => reviewerAsks(saved, (next) => io.file.write(reviewerAsksPath(io.settings.statePath), reviewerAsksText(next)), (line) => console.warn(line), () => io.now())
-  let asked = askedOf([])
   const climbOf = (gh: GitHubFacts): Climb => ({ ladder: ladders.get(gh.number) ?? NO_LADDER, reviewWaitedHours: reviewWaitedHoursOf(gh.headAgeMs, workingHours, outer.now()), reviewWindowHours: given.settings.reviewWindowHours, reviewersByRule: reviewersByRuleOf(reviewerRule, gh.author, projectOfPr(gh)) })
   const botRoundsOf = (gh: GitHubFacts): BotRounds => botRoundsFrom(core.read().engine, policyRouteOf(gh.number, "fix"), gh.head, keptBotRounds.get(gh.number) ?? NO_KEPT_BOT_ROUNDS, given.settings.botRoundLimit)
   let filings = new Map<number, readonly Filing[]>()
@@ -2160,8 +2157,7 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
 
   const actions = {
     choose,
-    fix:       (n: number, asked: string | null, speaker: Speaker, authority: CallerKind, checked: string | null) => {
-      const words = withoutReviewerAsk(asked)
+    fix:       (n: number, words: string | null, speaker: Speaker, authority: CallerKind, checked: string | null) => {
       const pr = core.subjectOf(n)
       if (authority === "agent" && pr?.gh.isAdr) {
         if (pr.memory.landing?.by === "fix" && pr.memory.landing.land === false)
@@ -2304,10 +2300,7 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
     answerOf: asker.answerOf,
     isOpen: asker.isOpen,
     withdraw: asker.withdraw,
-    openAsks: () => {
-      const reviewerAsks = new Set(asked.held())
-      return asker.raised().filter((id) => !reviewerAsks.has(id))
-    },
+    openAsks: () => asker.raised(),
     answered: {
       fixer: (n, words) => actions.fix(n, words, BRIAN, "user", null),
       ready: (n) => setDraft(n, false),
@@ -2341,7 +2334,6 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
       const byRule = gh === undefined ? [] : reviewersByRuleOf(reviewerRule, gh.author, projectOfPr(gh))
       return [...(requested.get(n) ?? []), ...answeredSource(n), ...(byRule.length === 0 ? [] : [{ kind: "rule" as const, logins: byRule }])]
     },
-    asked: () => asked,
     set: async (input: { logins: readonly string[]; project: string | null }, by: string) => ruled(ruleOf(input, filing.index.projects, io.now(), by)),
     clear: () => ruled(null),
   }
@@ -2399,7 +2391,6 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
     ladders = readLadders(await io.file.read(ladderPath(io.settings.statePath)))
     await keptBotRounds.load()
     reviewerRule = readReviewerRule(await io.file.read(reviewerRulePath(io.settings.statePath)))
-    asked = askedOf(readReviewerAsks(await io.file.read(reviewerAsksPath(io.settings.statePath))))
     handbacks = readHandbacks(await io.file.read(handbackPath(io.settings.statePath)))
     filings = readFilings(await io.file.read(filingsPath(io.settings.statePath)), (line) => console.warn(line))
     dropped = readDropped(await io.file.read(droppedPath(io.settings.statePath)))

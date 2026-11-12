@@ -8,7 +8,7 @@ import { reportInput, reportOf } from "./report";
 import { CLOSER_REVIEW, fixBrief, followupsBrief, guidedBrief, HELD_EXPLANATION, reviewBrief, rereviewBrief, reviewForAuthor, reviseBrief, selfReviewBrief, verdictBrief } from "./briefs";
 import { leadSkill } from "./lead";
 import { secondPassBrief } from "./second-pass";
-import { LEAD_NEVER_REQUESTS_REVIEWERS, NEVER_REQUEST_REVIEWERS } from "../reviewer-requests";
+import { REQUEST_REVIEWERS_LINE } from "../reviewer-requests";
 import { LANDING_JUDGMENT } from "../landing-judgment";
 import { saidOf, type Speaker } from "../lanes/lane";
 import { EMPTY_MEMORY, HELD_SECTION, type PullRequest, type Report, type Review } from "./memory";
@@ -331,11 +331,13 @@ describe("no brief names a person", () => {
 	});
 });
 
-test("every PRs worker that touches GitHub, and the lead, is told in one sentence never to request reviewers", () => {
+test("every PRs worker that touches GitHub, and the lead, is told in one sentence to request reviewers with requestReview, and none is told never to", () => {
 	const pr = pull({ number: 7, author: ME, ci: "failing" });
 	const review: Review = { kind: "reviewed", head: pr.gh.head, verdict: "REQUEST_CHANGES", summary: "s", findings: ["f"], land: false, heldFor: [], why: "w" };
 	for (const brief of [fixBrief(pr, ME), guidedBrief(pr, "q", { label: "Do it", consequence: "c", press: "guided", guidance: "steps" }, "steps"), reviseBrief(pr, review)]) {
-		expect(brief).toContain(NEVER_REQUEST_REVIEWERS);
+		expect(brief).toContain(REQUEST_REVIEWERS_LINE);
+		expect(brief).not.toContain("Never request reviewers");
 	}
-	expect(leadSkill("fixers").rules).toContain(LEAD_NEVER_REQUESTS_REVIEWERS);
+	expect(leadSkill("fixers").rules).toContain(REQUEST_REVIEWERS_LINE);
+	expect(JSON.stringify(leadSkill("fixers"))).not.toMatch(/never request(?:s)? reviewers/i);
 });

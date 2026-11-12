@@ -1,7 +1,7 @@
 import { obligations, type Owed } from "../rules-engine"
 import { LANDING_JUDGMENT } from "../landing-judgment"
 import { quietly } from "../errors"
-import { NEVER_REQUEST_REVIEWERS } from "../reviewer-requests"
+import { REQUEST_REVIEWERS_LINE } from "../reviewer-requests"
 import { fresh, othersWords } from "../lanes/lane"
 import { HELD_EXPLANATION, lines, SECOND_PASS_REPORT } from "./briefs"
 import { COMMIT_SHA, short } from "./facts"
@@ -58,7 +58,7 @@ export const secondPassBrief = (pr: PullRequest, pass: Pick<SecondPass, "handoff
   "Start with `git status` and `git log`. Use the `pr-fix-agent` skill for what the PR owes; test and typecheck what you keep or change.",
   isRebaseRound(pr) && `This round is a rebase: read it with \`git range-diff ${short(pr.gh.head)}...HEAD\`, and file.`,
   "Keep the checkout clean and at the commit you file: the station pushes exactly that commit.",
-  NEVER_REQUEST_REVIEWERS,
+  REQUEST_REVIEWERS_LINE,
   LANDING_JUDGMENT,
   SECOND_PASS_LANDING,
   HELD_EXPLANATION,

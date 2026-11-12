@@ -52,11 +52,10 @@ describe("the Fixers lead", () => {
 		expect(prsLead(UNSPLIT, "fixers", WATCH, NO_MONITORS).grants("lead-1")[0]!.operations).not.toContain("actions.fixers.comment");
 	});
 
-	test("its skill shows a new-head watch that asks CodeRabbit to resolve, and says requestReview acts only on reviewers Brian chose", () => {
+	test("its skill shows a new-head watch that asks CodeRabbit to resolve", () => {
 		const skill = prsLead(UNSPLIT, "fixers", WATCH, NO_MONITORS).skill;
 		expect(skill).toContain('{name, prs: ["3580", "3997"], require: ["new-head"], then: {kind: "act", action: "actions.fixers.resolveCodeRabbit", input: {}}}');
 		expect(skill).not.toContain("actions.fixers.comment");
-		expect(skill).toContain("`actions.fixers.requestReview` is a watch's act only when Brian chose those reviewers");
 		expect(skill).toContain("one action per watch");
 	});
 

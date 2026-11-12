@@ -46,7 +46,7 @@ const world = (files: Record<string, string> = {}) => {
 	const drawn: SafetyDraw[] = [];
 	let now = NOW;
 	let ids = 0;
-	const station = createSafetyStation(local({ terminal: zellij() }), { reviewerRoute: null, standIns: [], choices: [], choicePath: "/reviewers.json", rulesPath: RULES, policyPath: `${HOME}/policy.md`, leaseBookPath: `${HOME}/book.json`, pushLogPath: `${HOME}/pushes.json`, reviewerPeoplePath: `${HOME}/people.json`, decisionsPath: STORE, home: HOME, outageAlertMs: 15 * 60_000, workingHours: BRIAN_WORKING_HOURS }, {
+	const station = createSafetyStation(local({ terminal: zellij() }), { reviewerRoute: null, standIns: [], choices: [], choicePath: "/reviewers.json", rulesPath: RULES, policyPath: `${HOME}/policy.md`, leaseBookPath: `${HOME}/book.json`, pushLogPath: `${HOME}/pushes.json`, decisionsPath: STORE, home: HOME, outageAlertMs: 15 * 60_000, workingHours: BRIAN_WORKING_HOURS }, {
 		clock: { now: () => now, setTimeout: () => 0, clearTimeout: () => {} },
 		newId: () => `${String(++ids)}`,
 		files: { read: async (path) => disk.get(path) ?? null, write: async (path, text) => { disk.set(path, text); } },

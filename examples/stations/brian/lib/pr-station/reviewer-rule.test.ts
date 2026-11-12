@@ -70,7 +70,7 @@ test("Brian's reviewer rule naming tarun is the source of its own request, and o
 	expect(sourceNaming(tend.reviewers.sourcesOf(1), ["REDDITARUN"])).toBeNull();
 });
 
-test("each pass withdraws the station's open questions on the lead's board that no PR's ladder stands on, and never a reviewer question it keeps", async () => {
+test("each pass withdraws the station's open questions on the lead's board that no PR's ladder stands on", async () => {
 	const tend = await tendOf({ prs: [mine(1)] });
 	stands.push(tend);
 	const withdrawn: { ask: string; why: string }[] = [];
@@ -82,9 +82,8 @@ test("each pass withdraws the station's open questions on the lead's board that 
 			withdrawn.push({ ask, why });
 			return true;
 		},
-		raised: () => ["ask-reviewers", "ask-orphan"],
+		raised: () => ["ask-orphan"],
 	};
-	await tend.store().reviewers.asked().raise(asker, { repo: "acme/widgets", pr: 1, logins: ["alanpog"], requester: { sessionId: "s-1", callsign: "tawny-stork" } }, { tell: async () => {}, peopleOf: async () => [] });
 	await tend.climb(asker);
 	expect(withdrawn).toEqual([{ ask: "ask-orphan", why: "no longer needed" }]);
 });

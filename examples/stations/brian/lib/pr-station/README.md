@@ -1043,35 +1043,11 @@ Every write goes through Safety as the caller's own tool call.
   your own PR is refused as GitHub would. (`review` stays the press that
   starts the station's reviewer.)
 - `comment`, `dismiss` (a message is required).
-- `requestReview`: Brian chooses reviewers. His own press requests anyone; a
-  session's request goes through when Brian already named exactly those
-  logins on the PR, by his answer to the ladder's "Request review from …"
-  question or by his reviewer rule, or when the session's own Safety reviewer
-  finds his own words in that session's conversation naming them for the PR
-  or a set that clearly holds it ("all packs are to be reviewed by tarun"),
-  or when a decision Brian saved on the Safety page and still in force names,
-  in one clause, the PR, each login and a review request ("#4102: silver-mole
-  may request a review from domkm"); Fixers reads it through
-  `actions.safety.decisions` as the calling session, and a clause that names
-  a session counts only for that session. A mail, another agent's paraphrase or a guess does not count. Otherwise it
-  is refused, and Fixers asks Brian itself on its lead's board:
-  "Request review from X on #N?" with Yes and No, once per PR and set of
-  logins (a repeat joins the open question). A session's refusals for the
-  same logins within ten minutes share one question, re-asked to name every
-  PR ("Request review from X, Y on #4107, #4101 and #4106?"). His answer
-  counts for exactly the logins it names: a Yes for all asked, a name he adds
-  ("and Alan too") when it is one person's login, display name or first name
-  among the asked logins and the PRs' recent reviewers (a first name only
-  when capitalized), less any after "not"; PRs he names narrow it to them,
-  less any after "not". A No, or a refusal anywhere ("don't", "never", "not
-  now", "later"), chooses none. The station messages each requesting session once ("Brian
-  said yes to X on #N: call actions.fixers.requestReview again", or what he said
-  instead, with any name that matched no one or several), and the retry goes
-  through. Every answer, and every request the
-  station makes itself, records whose choice it was ("Brian, in words to
-  gilded-egret: …" with his words). A fix instruction that
-  asks to request a reviewer still starts the fixer, with "Do not request
-  reviewers; Brian chooses them." added.
+- `requestReview`: any session may request any login or team; nothing asks
+  Brian first. Each request lands in the PR's write feed with the session that
+  caused it, so it is easy to see and undo. The answer's source says who
+  asked ("requested by zesty-eagle"), or Brian's own press, his ladder answer,
+  reviewer rule, words or saved decision when one names those reviewers.
 - `merge` (default squash; `auto` turns auto-merge on or off), `closePr` and
   `reopen`, only on your own PRs. A gated PR's merge, or turning auto-merge
   on, is refused with the gate's name. (`close` stays the page's close, which asks

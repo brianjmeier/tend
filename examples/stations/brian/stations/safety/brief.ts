@@ -163,21 +163,6 @@ export const brianLinesOf = (rows: readonly ConversationTranscriptRow[]): BrianL
 	return lines;
 };
 
-const QUESTION = /[^.?!\n]*\?/g;
-const ASK_TOOL = /sessions[._]ask$/;
-
-const askedQuestionsOf = (part: ConversationPart): string[] => {
-	if (part.kind === "text") return [...part.text.matchAll(QUESTION)].map((match) => match[0].trim()).filter((question) => question !== "?");
-	if (part.kind !== "tool" || !ASK_TOOL.test(part.name)) return [];
-	const questions: unknown = typeof part.input === "object" && part.input !== null && "questions" in part.input ? part.input.questions : null;
-	if (!Array.isArray(questions)) return [];
-	return questions.flatMap((entry: unknown) => (typeof entry === "object" && entry !== null && "question" in entry && typeof entry.question === "string" ? [entry.question.trim()] : []));
-};
-
-/** The last question put to Brian, in the agent's own text or asks, or typed by Brian himself, or null when there is none. */
-export const lastQuestionOf = (rows: readonly ConversationTranscriptRow[]): string | null =>
-	rows.filter((row) => row.item.role === "agent" || isTyped(row, textOf(row))).flatMap((row) => row.item.parts.flatMap(askedQuestionsOf)).at(-1) ?? null;
-
 export const personWordsOf =(rows: readonly ConversationTranscriptRow[]): string[] => brianLinesOf(rows).map((line) => line.words);
 
 export const askedEnd = (asked: string, limit: number): string => JSON.stringify(asked.length <= limit ? asked : `…${asked.slice(-limit)}`);

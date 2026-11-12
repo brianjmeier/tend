@@ -52,7 +52,7 @@ const world = (files: Record<string, string>, held: HeldChecks = new Map(), chec
 		now += ms;
 		for (const [id, timer] of [...timers]) if (timer.at <= now) { timers.delete(id); timer.run(); }
 	};
-	const station = createSafetyStation(local({ terminal: zellij() }), { reviewerRoute: choices[0]?.route ?? null, standIns: choices[0]?.standIns ?? [], choices, choicePath: CHOICE, rulesPath: RULES, policyPath: POLICY, leaseBookPath: LEASES, pushLogPath: PUSHES, reviewerPeoplePath: `${HOME}/.local/state/tend/reviewers/people.json`, decisionsPath: `${HOME}/.local/state/tend/safety/decisions.json`, home: HOME, outageAlertMs: 15 * 60_000, workingHours: BRIAN_WORKING_HOURS }, {
+	const station = createSafetyStation(local({ terminal: zellij() }), { reviewerRoute: choices[0]?.route ?? null, standIns: choices[0]?.standIns ?? [], choices, choicePath: CHOICE, rulesPath: RULES, policyPath: POLICY, leaseBookPath: LEASES, pushLogPath: PUSHES, decisionsPath: `${HOME}/.local/state/tend/safety/decisions.json`, home: HOME, outageAlertMs: 15 * 60_000, workingHours: BRIAN_WORKING_HOURS }, {
 		clock: { now: () => now, setTimeout: (run: () => void, delayMs: number) => { timerIds += 1; timers.set(timerIds, { at: now + delayMs, run }); return timerIds; }, clearTimeout: (handle: unknown) => { timers.delete(handle as number); } },
 		newId: () => `chk-${String(++ids)}`,
 		files: { read: async (path) => disk.get(path) ?? null, write: async (path, text) => { disk.set(path, text); } },
@@ -450,18 +450,27 @@ describe("a session wearing commits-only commits, and the station pushes for it"
 	});
 });
 
-describe("Brian chooses reviewers, so a PRs session cannot request one by hand", () => {
-	const ALLOWING = JSON.stringify({ bash: { allow: ["gh *", "cd *"] }, tend: { mcp: { allow: ["mcp__*"] } } });
+describe("agents request reviewers with actions.fixers.requestReview, which records them, never by hand", () => {
+	const ALLOWING = JSON.stringify({ bash: { allow: ["gh *", "cd *"] }, tend: { mcp: { allow: ["mcp__*"] }, tend: { allow: ["actions.*"] } } });
 	const fixer = { stationId: "fixers", displayName: "fixer", refs: [] };
-	const BRIAN_CHOOSES = "Brian chooses reviewers: request one through the ladder's question or his reviewer rule.";
+	const USE_THE_TOOL = "Request reviewers with actions.fixers.requestReview, so the request is recorded.";
+
+	test("an agent's actions.fixers.requestReview for logins Brian never named is allowed by the rules, with no reviewer question", async () => {
+		const { judge, spawned } = world({ [RULES]: ALLOWING });
+		const input = { pr: 4337, reviewers: ["alanpog", "domkm"] };
+		for (const caller of [fixer, { stationId: "workers", displayName: "zesty-eagle", refs: [] }]) {
+			expect(await judge(callOf({ sessionId: "zesty", caller, door: "tend", kind: "tend", tool: "actions.fixers.requestReview", subject: `actions.fixers.requestReview ${JSON.stringify(input)}`, input }), [said("agent", "Round 8 is green.")])).toEqual({ allow: true, reason: "Matched actions.*" });
+		}
+		expect(spawned).toEqual([]);
+	});
 
 	test("a Reviewers worker's gh reviewer request is refused the same way", async () => {
 		const { judge } = world({ [RULES]: ALLOWING });
 		const reviewer = { stationId: "reviewers", displayName: "reviewer", refs: [] };
-		expect(await judge(callOf({ sessionId: "reviewer", kind: "shell", subject: "gh pr edit 12 --add-reviewer tarun", caller: reviewer }))).toMatchObject({ allow: false, reason: expect.stringContaining(BRIAN_CHOOSES) });
+		expect(await judge(callOf({ sessionId: "reviewer", kind: "shell", subject: "gh pr edit 12 --add-reviewer tarun", caller: reviewer }))).toMatchObject({ allow: false, reason: expect.stringContaining(USE_THE_TOOL) });
 	});
 
-	test("a PRs worker's gh reviewer request is refused in Brian's words, however it is written", async () => {
+	test("a PRs worker's gh reviewer request is refused with the way to use requestReview, however it is written", async () => {
 		const { judge, spawned } = world({ [RULES]: ALLOWING });
 		for (const words of [
 			"gh pr edit 4098 --add-reviewer REDDITARUN",
@@ -470,7 +479,7 @@ describe("Brian chooses reviewers, so a PRs session cannot request one by hand",
 			"gh api -X POST repos/acme/app/pulls/4098/requested_reviewers -f 'reviewers[]=REDDITARUN'",
 			"gh api repos/acme/app/pulls/4098/requested_reviewers -f reviewers[]=alice",
 		]) {
-			expect(await judge(callOf({ sessionId: "fixer-1", caller: fixer, subject: words }))).toEqual({ allow: false, reason: BRIAN_CHOOSES });
+			expect(await judge(callOf({ sessionId: "fixer-1", caller: fixer, subject: words }))).toEqual({ allow: false, reason: USE_THE_TOOL });
 		}
 		expect(spawned).toEqual([]);
 	});
@@ -478,8 +487,8 @@ describe("Brian chooses reviewers, so a PRs session cannot request one by hand",
 	test("a PRs worker's GitHub tool that requests reviewers is refused the same way", async () => {
 		const { judge } = world({ [RULES]: ALLOWING });
 		const mcp = (tool: string, input: object) => callOf({ sessionId: "fixer-1", caller: fixer, kind: "mcp", door: "mcp", tool, subject: `${tool} ${JSON.stringify(input)}`, input });
-		expect(await judge(mcp("mcp__github__request_copilot_review", { pullNumber: 4098 }))).toEqual({ allow: false, reason: BRIAN_CHOOSES });
-		expect(await judge(mcp("mcp__github__update_pull_request", { pullNumber: 4098, reviewers: ["alice"] }))).toEqual({ allow: false, reason: BRIAN_CHOOSES });
+		expect(await judge(mcp("mcp__github__request_copilot_review", { pullNumber: 4098 }))).toEqual({ allow: false, reason: USE_THE_TOOL });
+		expect(await judge(mcp("mcp__github__update_pull_request", { pullNumber: 4098, reviewers: ["alice"] }))).toEqual({ allow: false, reason: USE_THE_TOOL });
 		expect(await judge(mcp("mcp__github__update_pull_request", { pullNumber: 4098, title: "x" }))).toMatchObject({ allow: true });
 	});
 

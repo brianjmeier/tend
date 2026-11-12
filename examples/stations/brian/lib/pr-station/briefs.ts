@@ -4,7 +4,7 @@ import { commentedBy, isStacked, short, threadsAwaitingAuthor, type Approval, ty
 import { hasOutsideApproval, isRebaseOnlyDraft, isRebaseRefused, waitingBotFindingsOf, type BotFinding } from "./obligations"
 import { HELD_FOR_NAMES, LANDING_JUDGMENT } from "../landing-judgment"
 import { othersWords, type Said } from "../lanes/lane"
-import { NEVER_REQUEST_REVIEWERS } from "../reviewer-requests"
+import { REQUEST_REVIEWERS_LINE } from "../reviewer-requests"
 import { SEND_LATER_LINE } from "../scheduled-send-words"
 import { clip } from "../text"
 import { earlierRoundWords, needsChangesLine, reviseOrAsk, type LoopNouns } from "../revision-loop"
@@ -142,7 +142,7 @@ const draftRebaseBrief = (pr: PullRequest) => lines([
     ? `- GitHub reports CONFLICTING against ${pr.gh.baseRef} @ ${short(pr.gh.baseHead)}: ${rebaseOnto(pr)}, resolve the conflicts, and run the tests and typechecks the rebase touches.`
     : `- The branch is behind ${pr.gh.baseRef} @ ${short(pr.gh.baseHead)} and needs a rebase without conflicts: ${rebaseOnto(pr)}, and run the tests and typechecks the rebase touches.`,
   "Do not address review threads or CI, and do not mark it ready.",
-  NEVER_REQUEST_REVIEWERS,
+  REQUEST_REVIEWERS_LINE,
   FIRST_LINE,
   FIX_COMMIT,
   HELD_EXPLANATION,
@@ -181,7 +181,7 @@ export const fixBrief = (pr: PullRequest, me: string) => {
     standalone.length > 0 && `- ${standalone.length} standalone PR comment since this head (by ${[...new Set(standalone.map((comment) => `@${comment.by}`))].join(", ")}): read it; if it asks for no change, reply if useful and file \`nothing\`, leaving the head untouched.`,
     `- A review thread you answer without a change gets its reply now, with actions.fixers.reply and outcome \`no-change\` or \`asked\`; the station writes the opening ("No change:", "Asked @${me}:"), so your body says only why nothing changed, or what you asked. A thread your commit fixes gets no reply from you: its reply goes out after the push. Resolve no thread.`,
     `- Report your plan as you go with actions.fixers.progress({ pr: ${pr.gh.number}, step, detail }): one step per plan item, plus one for the tests you ran, each when it starts and again with done: true and its outcome when it ends. The station keeps one comment on the PR current with them.`,
-    NEVER_REQUEST_REVIEWERS,
+    REQUEST_REVIEWERS_LINE,
     SEND_LATER_LINE,
     FIRST_LINE,
     FIX_COMMIT,
@@ -198,7 +198,7 @@ export const guidedBrief = (pr: PullRequest, question: string, option: QuestionO
   "The fixer wrote these steps for you. Follow them as written and do nothing they do not ask:",
   guidance,
   "If a step does not work as written, or leaves a choice open, do not improvise: file `escalate` with what you tried and why you stopped.",
-  NEVER_REQUEST_REVIEWERS,
+  REQUEST_REVIEWERS_LINE,
   FIX_COMMIT,
   ...FIX_REPORT,
 ])
@@ -278,7 +278,7 @@ export const reviseBrief = (pr: PullRequest, review: Review) => lines([
   `Self-review of PR #${pr.gh.number} (${pr.gh.headRef} → ${pr.gh.baseRef}) at head ${short(review.head)} asked for changes. This is the PR you built; work in its checkout and start with \`git status\`.`,
   reviewForAuthor(pr, review),
   "Treat every finding as a hypothesis; address the ones that hold, test and typecheck the touched scope, commit only this PR's branch and push without force. If you disagree with a finding, finish with your reasons instead of a change.",
-  NEVER_REQUEST_REVIEWERS,
+  REQUEST_REVIEWERS_LINE,
   reviseOrAsk("ask the person one concrete question with the choices with `sessions_ask`, waits true, and end your turn; the answer reaches you as mail"),
 ])
 

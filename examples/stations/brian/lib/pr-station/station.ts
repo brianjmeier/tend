@@ -25,7 +25,6 @@ import { refuseUnread } from "../request-pass";
 import { gitHubAnswererOf, GITHUB_REQUEST } from "../github-requests";
 import { activationScopeOf } from "../lane-session";
 import { githubRunnersOf, tendIoOf, writePrsFile, type Activation, type PrsTend } from "./io";
-import type { Tell } from "./reviewer-asks";
 import { keeperWorkdir, leaseIoOf, realLeaseFiles } from "./lease-io";
 import { createForeignRoster, defaultRosterRoot, rosterUpkeepOf } from "../worker-roster";
 import { createRateLimitGate } from "../github-budget";
@@ -38,9 +37,9 @@ import { CHECKS_FIELDS, prMonitor, tickStation } from "./checks";
 import { headChecksOf } from "./head-checks";
 import { prsStatePath, type PrStationSettings } from "../prs-settings";
 import { mailboxFiles, mailboxOf } from "../lanes/mailbox";
-import { leaseBookPath, reviewerPeoplePath } from "../lease-paths";
+import { leaseBookPath } from "../lease-paths";
 import { foldRetiredReports, monitorsRebound, splitFromPrs, splitLine, takeOverRetiredLead, withSetterRebound, type SplitFiles } from "./split-migration";
-import { readReviewerPeople, reviewerPeopleText, savedDecisionsIn } from "../reviewer-requests";
+import { savedDecisionsIn } from "../reviewer-requests";
 import { READ_DECISIONS_ACTION } from "../decisions-guidance";
 import { currentSession, type Mode, type Report } from "./memory";
 import { answeredGone, answeredResting, runningOrUnread } from "../session-gone";
@@ -63,7 +62,7 @@ import { actionFieldsOf, readsMarked, titled } from "../action-titles";
 import { githubNameOf } from "../managed-repositories";
 import { FIND_STATES, LOG_LINES, PAGE_BYTES, prReads, VIEW_SECTIONS } from "./reads";
 import { headAtOf } from "./progress";
-import { prWrites, WRITE_ACTIONS, type AskBrian, type DecisionsOf, type GateOf, type HeadPushOf, type ReviewerSourcesOf, type Wrote } from "./writes";
+import { prWrites, WRITE_ACTIONS, type DecisionsOf, type GateOf, type HeadPushOf, type ReviewerSourcesOf, type Wrote } from "./writes";
 import { gateRefusal, openGateOf } from "../pr-gates";
 import { blockingOf, isLeadCaller, rulesHoldOf } from "./leases";
 import { RULE_KINDS, type ProofKind } from "../merge-rules";
@@ -405,20 +404,7 @@ export const createPrsStation = (side: PrSide, profile: WorkflowProfile, setting
 		return gate === null ? rulesHoldOf(book, pr, "merge", head) : gateRefusal(pr, gate);
 	};
 	const reviewerSourcesOf: ReviewerSourcesOf = async (repo, pr) => {
-		const standing = await storeOf();
-		return [...(repo === repository ? standing.reviewers.sourcesOf(pr) : []), ...standing.reviewers.asked().sourcesOf(repo, pr)];
-	};
-	const peopleOf = async (repo: string, asked: readonly string[]) => reads.people([...asked, ...(repo === repository ? (await storeOf()).listed().flatMap(({ gh }) => [...gh.requestedReviewers, ...gh.approvals.map((approval) => approval.by), ...gh.changesRequestedAtHeadBy, ...gh.changesRequestedAtOlderHeadBy]) : [])]);
-	const keepPeople = async (repo: string, asked: readonly string[]): Promise<void> => {
-		const path = reviewerPeoplePath(environment);
-		const read = await peopleOf(repo, asked);
-		await mailboxFiles.write(path, reviewerPeopleText(readReviewerPeople(await mailboxFiles.read(path)), read));
-	};
-	const tellOf = (tend: PrsTend): Tell => async (to, body, requestId) => { await tend.sessions.send({ id: to, body, delivery: "queue", when: "now", requestId }); };
-	const askBrian: AskBrian = async (repo, pr, reviewers, requester) => {
-		const { tend, ctx } = current();
-		await keepPeople(repo, reviewers).catch((error: unknown) => console.warn(`[${side.name}] the names of ${reviewers.join(", ")} were not kept for Safety: ${messageOf(error)}`));
-		return (await storeOf()).reviewers.asked().raise(askerOf(tend, ctx.sessions), { repo, pr, logins: reviewers, requester }, { tell: tellOf(tend), peopleOf });
+		return repo === repository ? (await storeOf()).reviewers.sourcesOf(pr) : [];
 	};
 	const headPushOf: HeadPushOf = async (repo, pr) => {
 		const listed = repo === repository ? (await storeOf()).listed().find((candidate) => candidate.gh.number === pr) : undefined;
@@ -451,7 +437,7 @@ export const createPrsStation = (side: PrSide, profile: WorkflowProfile, setting
 		const reason = caller?.kind === "agent" ? `actions.${side.name} call by ${caller.callsign}` : "Brian's press";
 		await leases.feed(lease.project, [{ pr, at: new Date(now()).toISOString(), by: session ?? "brian", what, fromHead: lease.head, toHead: lease.head, newWork: false, cause: { session, reason } }]);
 	};
-	const writes = prWrites({ ...github, gateOf, reviewerSourcesOf, askBrian, headPushOf, decisionsOf, now, wrote, bodies: bodyFilesOnDisk, warn: (line) => console.warn(`[${side.name}] ${line}`), droppingAutoMerge: async (repo, pr, by, method) => {
+	const writes = prWrites({ ...github, gateOf, reviewerSourcesOf, headPushOf, decisionsOf, now, wrote, bodies: bodyFilesOnDisk, droppingAutoMerge: async (repo, pr, by, method) => {
 		if (repo === repository) await (await storeOf()).droppingAutoMerge(pr, by, method);
 	} });
 	const repoInput = { repo: { type: "string", optional: true, description: `The repository as owner/name, one of: ${reads.repositories.join(", ")}. Default ${repository}.` } } as const;
@@ -621,7 +607,6 @@ export const createPrsStation = (side: PrSide, profile: WorkflowProfile, setting
 				}
 				await step("the lead's talk-back", quietly(lead.passTalkBack(tend, ctx.sessions)));
 				await step("the unblock ladder", quietly(standing.climb(askerOf(tend, ctx.sessions))));
-				await step("Brian's reviewer answers", quietly(standing.reviewers.asked().take(askerOf(tend, ctx.sessions), tellOf(tend), peopleOf)));
 				await step("archiving finished sessions", quietly(retireSessions(tend as PrsTend, ctx, standing)));
 				const { monitor: reading } = await step(() => standing.where(), tickStation(standing, monitor, now()));
 				void reading.then(async (failures) => {

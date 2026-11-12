@@ -11,7 +11,6 @@ import { EXAMPLE_WORKFLOW_SETTINGS } from "../../example-settings"
 import { FIXERS_LEAD } from "./lease-targets"
 import { leadPolicyOf } from "../lead"
 import { settingsOf } from "../prs-settings"
-import { askBrianForReviewers, wordsVerdict } from "../reviewer-requests"
 import type { WorkerCard } from "../worker-delegation"
 import { createWorkerRoster, defaultRosterRoot } from "../worker-roster"
 import { createWorkflowProfile } from "../workflow-profile"
@@ -173,15 +172,14 @@ test("a live session the PRs roster never knew, holding no PR, is granted only t
   expect((await s.roster.entries()).some((entry) => entry.sessionId === stranger.id)).toBe(false)
 })
 
-test("the Fixers lead's actions.fixers.requestReview naming someone Brian did not is refused with the way to ask him; his own press, or his words Safety found in the session, go on to GitHub", async () => {
+test("the Fixers lead's actions.fixers.requestReview naming someone Brian did not goes on to GitHub, as does his own press", async () => {
   const s = await standing()
   const station = s.open()
   await s.pass(station)
-  const request = (caller: ActionProps["caller"], checked: string | null) => Promise.resolve(station.actions!.requestReview!.run(s.tend, { pr: 1, reviewers: ["REDDITARUN"] } as never, { ...s.ctx(caller), checked: checked === null ? null : { reason: checked } }))
-  await expect(request(agentCaller(s.lead.id), "Matched actions.*")).rejects.toThrow(askBrianForReviewers(["REDDITARUN"], 1))
-  const refusalOf = (caller: ActionProps["caller"], checked: string | null) => request(caller, checked).then(() => "", (error: Error) => error.message)
-  expect(await refusalOf({ kind: "user" }, null)).not.toContain("Brian chooses reviewers")
-  expect(await refusalOf(agentCaller(s.lead.id), wordsVerdict("sage-yak", "all packs are to be reviewed by tarun"))).not.toContain("Brian chooses reviewers")
+  const request = (caller: ActionProps["caller"]) => Promise.resolve(station.actions!.requestReview!.run(s.tend, { pr: 1, reviewers: ["REDDITARUN"] } as never, { ...s.ctx(caller), checked: { reason: "Matched actions.*" } }))
+  const refusalOf = (caller: ActionProps["caller"]) => request(caller).then(() => "", (error: Error) => error.message)
+  expect(await refusalOf(agentCaller(s.lead.id))).not.toContain("Brian chooses reviewers")
+  expect(await refusalOf({ kind: "user" })).not.toContain("Brian chooses reviewers")
 })
 
 test("the Fixers lead's catalogue lists actions.fixers.releaseLease, and its release of a lease Brian gave to Pull Requests hands it to the oldest asker", async () => {

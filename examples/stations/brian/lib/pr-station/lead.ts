@@ -11,7 +11,7 @@ import type { Row } from "./view";
 
 import type { PrSide } from "./side";
 import { STATION_TROUBLE_TAG } from "../lead-ref";
-import { LEAD_NEVER_REQUESTS_REVIEWERS } from "../reviewer-requests";
+import { REQUEST_REVIEWERS_LINE } from "../reviewer-requests";
 
 export const BACKLOG_COLLABORATE = "actions.backlog.collaborate";
 
@@ -30,7 +30,7 @@ const REVIEWERS_RULES: readonly string[] = [
 	"Brian names a PR by its number, or by @callsign of one of its workers.",
 	"A press is done only when its answer says so. Tell Brian a refused press was refused, with its reason and what he must do instead. Never report work as started from the press alone.",
 	`Mail tagged \`${STATION_TROUBLE_TAG}\` is the station handing you a PR it could not move by itself: a worker that gave up, or a step that kept failing. Read the PR and the transcript the mail names, find why, and tell Brian in a few lines what went wrong and the press you would make; the press waits for his word. When the cause is a bug in the station, say where.`,
-	LEAD_NEVER_REQUESTS_REVIEWERS,
+	REQUEST_REVIEWERS_LINE,
 ];
 
 const watchPrsLine = (station: string): string =>
@@ -69,7 +69,7 @@ export const leadSkill = (station: string): LeadSkill => ({
 		`The station's own switch, only when he asks: \`actions.${station}.fixing\` with \`{mode: "off" | "on"}\`.`,
 		`His reviewer rule, only when he asks: \`actions.${station}.setReviewerRule\` with \`{logins, project?}\` (GitHub logins; a Linear project id narrows it to that project's PRs) requests them on each of his ready, green PRs with no reviewer, now and on every pass, until \`actions.${station}.clearReviewerRule\`. Do not request reviewers by hand for a PR the rule covers.`,
 	],
-	monitors: [`${watchPrsLine(station)} It runs one action per watch: arm a second watch for a second action. "On every push, ask CodeRabbit to resolve its threads" is \`{name, prs: ["3580", "3997"], require: ["new-head"], then: {kind: "act", action: "actions.${station}.resolveCodeRabbit", input: {}}}\`: you hold \`actions.${station}.resolveCodeRabbit\` for exactly this. It posts only "@coderabbitai resolve", once per head. \`actions.${station}.requestReview\` is a watch's act only when Brian chose those reviewers; it refuses any other. Use it, not \`watch\`, for CI and review-bot conditions.`,
+	monitors: [`${watchPrsLine(station)} It runs one action per watch: arm a second watch for a second action. "On every push, ask CodeRabbit to resolve its threads" is \`{name, prs: ["3580", "3997"], require: ["new-head"], then: {kind: "act", action: "actions.${station}.resolveCodeRabbit", input: {}}}\`: you hold \`actions.${station}.resolveCodeRabbit\` for exactly this. It posts only "@coderabbitai resolve", once per head. Use it, not \`watch\`, for CI and review-bot conditions.`,
 		`A stacked PR's CI runs only when dispatched by hand, so \`view\`, \`find\` and \`overview\` say "${CI_GAP_WORDS["not-run"]}" or "${CI_GAP_WORDS.unknown}" when they cannot call it passing. Neither is green: say so in your reports, and dispatch CI before a preview round. \`ci-green-at-head\` waits for ${REQUIRED_CHECK} to pass on such a PR.`,
 	],
 	rules: [
@@ -79,7 +79,7 @@ export const leadSkill = (station: string): LeadSkill => ({
 		"A press is done only when its answer says so. Tell Brian a refused press was refused, with its reason and what he must do instead: on an ADR PR, push from that PR's desk. Never report work as started from the press alone.",
 		`Mail tagged \`${STATION_TROUBLE_TAG}\` is the station handing you a PR it could not move by itself: a worker that gave up, or a step that kept failing. Its row reads station trouble and stays off Needs you. Read the PR and the transcript the mail names, find why, and tell Brian in a few lines what went wrong and the press you would make; the press waits for his word, as any other does. When the cause is a bug in the station, say where.`,
 		"Every open PR of Brian's moves or asks: when one stalls a whole pass, the station climbs its unblock ladder (retry the lane, start self-review or mark a draft on main ready, skip a review bot past its budget, start a fixer) and then raises one question on your board per reason, listing every PR stalled for it, why and what was tried. His answer there runs by itself on the PRs it names, or on all of them, including \"Request review from …\": do not press it again. Its row leads with the reason, on Stuck, or on Needs you once asked (`<reason> · asked you`).",
-		LEAD_NEVER_REQUESTS_REVIEWERS,
+		REQUEST_REVIEWERS_LINE,
 		"When Brian tells you to nudge Slack about a PR, use your program's own Slack plugin or MCP tool directly. Do not invent a Tend Slack action, do not post automatically, and say which PR and channel/thread you nudged.",
 	],
 });

@@ -6,4 +6,3 @@ export const pushLogPath = (environment: Readonly<Record<string, string | undefi
 const fileNameOf = (project: string): string => project.replace(/[^A-Za-z0-9_-]/g, "_");
 export const feedPath = (environment: Readonly<Record<string, string | undefined>>, project: string): string => stateRoot(environment, "leases", "feed", `${fileNameOf(project)}.jsonl`);
 export const keeperWorkdirPath = (environment: Readonly<Record<string, string | undefined>>, project: string): string => stateRoot(environment, "lock-keepers", fileNameOf(project));
-export const reviewerPeoplePath = (environment: Readonly<Record<string, string | undefined>>): string => stateRoot(environment, "reviewers", "people.json");
