@@ -6,7 +6,7 @@ import { Icon } from "../../kit/src/icons"
 import { FOCUS_RING, Press } from "../../kit/src/primitives"
 import { Acting, Conversing, RegionHeading, RENDERS } from "./regions"
 import { Sprite } from "./sprite"
-import { COMPONENTS, sourceKey, type Region } from "./template"
+import { COMPONENTS, GRID_COLUMNS, sourceKey, type Region } from "./template"
 import type { Act, Board, FloatingTendy, ProposalView, Sources, Talk } from "./views"
 
 type Caught = { readonly error: Error | null }
@@ -121,8 +121,6 @@ function Floating({ tendy, act, within }: { readonly tendy: FloatingTendy; reado
   )
 }
 
-const LAST_COLUMN = 12
-
 const rowsOf = (lastStart: number): string => (lastStart === 1 ? "1fr" : `repeat(${lastStart - 1}, auto) 1fr`)
 
 export function GardenBoard({ board, onAct }: { readonly board: Board; readonly onAct: (act: Act) => void }) {
@@ -147,7 +145,7 @@ export function GardenBoard({ board, onAct }: { readonly board: Board; readonly 
                   data-proposal={proposal?.id}
                   className={cx(
                     "flex min-w-0 flex-col bg-paper px-3 py-2",
-                    proposal !== undefined && !isKept ? "border border-dashed border-accent" : cx("border-b border-line", region.area.column + region.area.columns <= LAST_COLUMN && "border-r"),
+                    proposal !== undefined && !isKept ? "border border-dashed border-accent" : cx("border-b border-line", region.area.column + region.area.columns <= GRID_COLUMNS && "border-r"),
                     proposal?.change === "remove" && isKept && "opacity-60",
                   )}
                   style={{ gridColumn: `${region.area.column} / span ${region.area.columns}`, gridRow: `${region.area.row} / span ${region.area.rows}` }}

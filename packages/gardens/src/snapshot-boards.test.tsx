@@ -8,7 +8,7 @@ import type { TendBoardSnapshot } from "../../protocol/src/client"
 import type { GardenBoard as WireBoard } from "../../protocol/src/garden-board"
 import type { WireGarden } from "../../protocol/src/garden-tree"
 import { createSnapshotMerger, type SnapshotSource } from "../../protocol/src/snapshot-merge"
-import { answerOf, boardsOf, gardenSnapshotOf, GardenBoard, sourceKey, STARTER_BOARDS, type Board, type Shape, type ShapeViews, type Tab } from "./index"
+import { answerOf, boardsOf, gardenSnapshotOf, GardenBoard, rolesOffered, sourceKey, STARTER_BOARDS, type Board, type Shape, type ShapeViews, type Tab } from "./index"
 
 afterEach(cleanup)
 
@@ -74,16 +74,19 @@ const SNAPSHOT: TendBoardSnapshot = {
   ],
   stations: [
     station("leads", "Leads", [session("billing", "Billing rewrite", { subtitle: "acme/billing" })], null),
-    station(
-      "workers",
-      "Workers",
-      [
-        session("tidal-wren", "tidal-wren", { parentId: "billing", conversation: asking }),
-        session("quiet-heron", "quiet-heron", { parentId: "billing", conversation: working }),
-        session("calm-moth", "calm-moth", { parentId: "quiet-heron", lastActiveAt: minutesAgo(14) }),
-      ],
-      null,
-    ),
+    {
+      ...station(
+        "workers",
+        "Workers",
+        [
+          session("tidal-wren", "tidal-wren", { parentId: "billing", conversation: asking }),
+          session("quiet-heron", "quiet-heron", { parentId: "billing", conversation: working }),
+          session("calm-moth", "calm-moth", { parentId: "quiet-heron", lastActiveAt: minutesAgo(14) }),
+        ],
+        null,
+      ),
+      agent: "pi",
+    },
     station("pantry", "Pantry", [], { kind: "loop-failing", detail: "disk 94%, new leases paused" }),
   ],
   machinePins: [],
@@ -172,6 +175,19 @@ describe("the boards drawn from a snapshot", () => {
         { value: "billing", label: "Billing rewrite" },
       ],
     })
+  })
+
+  test("a header offers New Tendy only where the New Tendy dialog would list a role: a garden whose roles have no agent offers none", () => {
+    const agentless: TendBoardSnapshot = { ...SNAPSHOT, stations: SNAPSHOT.stations.map(({ agent: _agent, ...each }) => each) }
+    const header = (snapshot: TendBoardSnapshot, tab: Tab) => viewOf(boardsOfSnapshot(snapshot)(tab)!, "garden.tendy", "tendy")
+
+    expect(rolesOffered(gardenSnapshotOf(SNAPSHOT)!, "billing")).toEqual([{ value: "workers", label: "Workers" }])
+    expect([header(SNAPSHOT, HOME).canStart, header(SNAPSHOT, opened("billing")).canStart]).toEqual([true, true])
+    expect(rolesOffered(gardenSnapshotOf(agentless)!, "billing")).toEqual([])
+    expect(rolesOffered(gardenSnapshotOf(agentless)!, "home")).toEqual([])
+    expect([header(agentless, HOME).canStart, header(agentless, opened("billing")).canStart]).toEqual([false, false])
+    render(<GardenBoard board={boardsOfSnapshot(agentless)(HOME)!} onAct={() => {}} />)
+    expect(within(region("tendy")).queryByRole("button", { name: "New Tendy" })).toBeNull()
   })
 
   test("a region bound to a station's own source draws what that station's draw feeds under its name, whatever params the region gives; an unfed or unknown shape stays empty", () => {

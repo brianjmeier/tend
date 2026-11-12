@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 
-import { STARTER_BOARDS } from "../../../../packages/gardens/src/starter-boards"
+import { CORE_SOURCES, STARTER_BOARDS } from "../../../../packages/gardens/src/starter-boards"
 import type { Region } from "../../../../packages/gardens/src/template"
 import { HOME_GARDEN_ID } from "../../../../packages/protocol/src/garden-tree"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
@@ -10,7 +10,6 @@ import { openStateWriter, type StateWriter } from "../state/state-writer"
 import { testIds } from "../test-support/ids"
 import { temporaryDirectories } from "../test-support/temporary-directories"
 import type { Caller } from "../transport/caller"
-import { CORE_SOURCES } from "./garden-sources"
 import { boardOfRole, createGardens, GARDENS_SHUTDOWN_MESSAGE, HOME_ELSEWHERE_MESSAGE, type GardenRole, type Gardens } from "./gardens"
 
 const temporary = temporaryDirectories()

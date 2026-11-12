@@ -5,6 +5,7 @@ import { Icon, type IconName } from "../../kit/src/icons"
 import { PaneTab, type TabKind } from "../../kit/src/panes"
 import { FOCUS_RING, IconButton, Kbd } from "../../kit/src/primitives"
 import { EmptyState } from "../../kit/src/rows"
+import { HOME_GARDEN_ID } from "../../protocol/src/garden-tree"
 import { GardenBoard } from "./board"
 import { Conversing } from "./regions"
 import type { Act, Board, Tab } from "./views"
@@ -14,13 +15,12 @@ export type OpenTab = Exclude<Tab, { readonly kind: "home" }>
 export type GardenShellHandle = { readonly open: (tab: Tab) => void }
 
 const HOME: Tab = { kind: "home" }
-const HOME_GARDEN = "home"
 
 const TAB_ICON: Readonly<Record<Tab["kind"], IconName>> = { home: "home", tendy: "users" }
 const TAB_KIND: Readonly<Record<Tab["kind"], TabKind>> = { home: "home", tendy: "session" }
 
 const keyOf = (tab: Tab): string => (tab.kind === "home" ? "home" : `${tab.kind}:${tab.id}`)
-const gardenOf = (tab: Tab): string => (tab.kind === "home" ? HOME_GARDEN : tab.id)
+const gardenOf = (tab: Tab): string => (tab.kind === "home" ? HOME_GARDEN_ID : tab.id)
 const labelOf = (tab: Tab): string => (tab.kind === "home" ? "Home" : tab.name)
 
 export function GardenShell({

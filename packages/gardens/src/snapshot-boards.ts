@@ -1,7 +1,10 @@
 import { ageOf } from "../../kit/src/age"
+import { STATE_WORD } from "../../kit/src/primitives"
 import type { TendBoardMachinePin, TendBoardSession, TendBoardSnapshot, TendBoardStation } from "../../protocol/src/client"
 import type { GardenBoard, Proposer } from "../../protocol/src/garden-board"
 import { HOME_GARDEN_ID, HOME_MACHINE, type WireGarden, type WireHomeGarden } from "../../protocol/src/garden-tree"
+import { isRecord } from "../../protocol/src/wire-vocabulary"
+import { own } from "./starter-boards"
 import { SHAPES, sourceKey, type BoardEdit, type Region, type Template } from "./template"
 import type {
   Ask,
@@ -43,7 +46,7 @@ const paletteOf = (role: string): Palette => ROLE_PALETTES[[...role].reduce((sum
 
 const scarfOf = (station: TendBoardStation): Scarf => ({ label: station.title, palette: paletteOf(station.id) })
 
-const tendiesWords = (count: number): string => (count === 1 ? "1 Tendy" : `${count} Tendies`)
+export const tendiesWords = (count: number): string => (count === 1 ? "1 Tendy" : `${count} Tendies`)
 
 const isWords = (words: string | undefined): words is string => words !== undefined && words !== ""
 
@@ -62,30 +65,33 @@ const stateOf = (session: TendBoardSession): TendyState => {
   return isWorking(session) ? "working" : "idle"
 }
 
-const STATE_WORDS: Readonly<Record<TendyState, string>> = { needs: "needs you", working: "working", idle: "idle" }
-
 const LETTERS = ["A", "B", "C", "D", "E", "F"] as const
 
 const layoutOf = (board: GardenBoard): Layout => (board.proposals.length === 0 ? { kind: "locked" } : { kind: "changes", count: board.proposals.length })
 
 const editedRegion = (edit: BoardEdit): string => (edit.kind === "add" ? edit.region.id : edit.region)
 
-const DRAWN: { readonly [K in BoardEdit["kind"]]: (regions: readonly Region[], edit: Extract<BoardEdit, { readonly kind: K }>) => readonly Region[] } = {
-  add: (regions, edit) => [...regions, edit.region],
-  move: (regions, edit) => regions.map((region) => (region.id === edit.region ? { ...region, area: edit.area } : region)),
-  remove: (regions) => regions,
+const drawnRegions = (regions: readonly Region[], edit: BoardEdit): readonly Region[] => {
+  if (edit.kind === "add") return [...regions, edit.region]
+  if (edit.kind === "move") return regions.map((region) => (region.id === edit.region ? { ...region, area: edit.area } : region))
+  return regions
 }
-
-const drawnRegions = (regions: readonly Region[], edit: BoardEdit): readonly Region[] =>
-  (DRAWN[edit.kind] as (regions: readonly Region[], edit: BoardEdit) => readonly Region[])(regions, edit)
-
-const own = (name: string): string => sourceKey({ name, params: {} })
 
 const HOME_CHOICE: Choice = { value: HOME_GARDEN_ID, label: "Home" }
 
-const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> => typeof value === "object" && value !== null && !Array.isArray(value)
-
 const isFed = (value: unknown): value is SourceView => isRecord(value) && (SHAPES as readonly unknown[]).includes(value.shape) && isRecord(value.view)
+
+const stationsOffered = (snapshot: GardenSnapshot, garden: string): readonly TendBoardStation[] => {
+  const roles = snapshot.stations.filter((station) => station.ownerSessionId === undefined)
+  if (garden === HOME_GARDEN_ID) return roles
+  const offered = snapshot.gardens.find((each) => each.id === garden)?.roles ?? []
+  return roles.filter((station) => offered.includes(station.id))
+}
+
+const choiceOf = (station: TendBoardStation): Choice => ({ value: station.id, label: station.title })
+
+export const rolesOffered = (snapshot: GardenSnapshot, garden: string): readonly Choice[] =>
+  stationsOffered(snapshot, garden).filter((station) => station.agent !== undefined).map(choiceOf)
 
 const feedsOf = (station: TendBoardStation): readonly (readonly [string, SourceView])[] => {
   const draw = station.draw
@@ -107,15 +113,13 @@ export const boardsOf = (snapshot: GardenSnapshot, now: number): ((tab: Tab) => 
   const machineOf = (machine: string): string | null =>
     machine === HOME_MACHINE ? null : snapshot.machinePins.find((pin) => pin.machineId === machine)?.pinned ?? machine
   const homeTendy = snapshot.homeGarden.tendy.kind === "tendy" ? byId.get(snapshot.homeGarden.tendy.id) : undefined
-  const roles = snapshot.stations.filter((station) => station.ownerSessionId === undefined)
-  const offeredBy = (garden: string): readonly string[] => (garden === HOME_GARDEN_ID ? roles.map((station) => station.id) : byId.get(garden)?.garden.roles ?? [])
 
   const movesOf = (tendy: Tendy): Moves => {
     const parent = parentOf(tendy.garden)
     const inside = new Set([tendy.garden.id, ...descendantsOf(tendy.garden.id).map((member) => member.garden.id)])
     return {
       role: tendy.station.id,
-      roles: roles.filter((station) => offeredBy(parent).includes(station.id)).map((station) => ({ value: station.id, label: station.title })),
+      roles: stationsOffered(snapshot, parent).map(choiceOf),
       parent,
       parents: [HOME_CHOICE, ...tendies.filter((other) => !inside.has(other.garden.id) && other.garden.roles.includes(tendy.station.id)).map((other) => ({ value: other.garden.id, label: other.garden.name }))],
     }
@@ -173,11 +177,11 @@ export const boardsOf = (snapshot: GardenSnapshot, now: number): ((tab: Tab) => 
 
   const sourcesOf = (id: string, header: TendyHeaderView, members: readonly Tendy[], conversation: Tendy | undefined): Sources => {
     const entries: readonly (readonly [string, SourceView])[] = [
-      [own("garden.tendy"), { shape: "tendy", view: header }],
-      [own("garden.tendies"), { shape: "tendies", view: { tendies: childrenOf(id).map(rowOf) } }],
-      [own("garden.asks"), { shape: "asks", view: { asks: members.flatMap(askOf) } }],
-      [own("garden.running"), { shape: "running", view: { items: running } }],
-      ...(conversation === undefined ? [] : [[own("garden.conversation"), { shape: "conversation", view: { tendy: conversation.garden.id } }] as const]),
+      [sourceKey(own("garden.tendy")), { shape: "tendy", view: header }],
+      [sourceKey(own("garden.tendies")), { shape: "tendies", view: { tendies: childrenOf(id).map(rowOf) } }],
+      [sourceKey(own("garden.asks")), { shape: "asks", view: { asks: members.flatMap(askOf) } }],
+      [sourceKey(own("garden.running")), { shape: "running", view: { items: running } }],
+      ...(conversation === undefined ? [] : [[sourceKey(own("garden.conversation")), { shape: "conversation", view: { tendy: conversation.garden.id } }] as const]),
     ]
     return Object.fromEntries(entries)
   }
@@ -200,7 +204,7 @@ export const boardsOf = (snapshot: GardenSnapshot, now: number): ((tab: Tab) => 
       facts: [tendiesWords(tendies.length)],
       said: homeTendy === undefined ? "" : lineOf(homeTendy.session),
       layout: layoutOf(snapshot.homeGarden.board),
-      canStart: true,
+      canStart: rolesOffered(snapshot, HOME_GARDEN_ID).length > 0,
     }
     const drawn = drawnOf(snapshot.homeGarden.board)
     return {
@@ -221,10 +225,10 @@ export const boardsOf = (snapshot: GardenSnapshot, now: number): ((tab: Tab) => 
       name: tendy.garden.name,
       palette: paletteOf(tendy.station.id),
       role: tendy.station.title,
-      facts: [STATE_WORDS[stateOf(tendy.session)], `in ${nameOf(parentOf(tendy.garden))}`, machine === null ? "" : `on ${machine}`, started === 0 ? "" : tendiesWords(started)].filter(isWords),
+      facts: [STATE_WORD[stateOf(tendy.session)], `in ${nameOf(parentOf(tendy.garden))}`, machine === null ? "" : `on ${machine}`, started === 0 ? "" : tendiesWords(started)].filter(isWords),
       said: lineOf(tendy.session),
       layout: layoutOf(tendy.garden.board),
-      canStart: tendy.garden.roles.length > 0,
+      canStart: rolesOffered(snapshot, id).length > 0,
     }
     const asking = members.filter((member) => isAsking(member.session)).length
     const drawn = drawnOf(tendy.garden.board)
@@ -246,11 +250,4 @@ export const answerOf = (snapshot: GardenSnapshot, ask: string, key: string): An
   const option = pending?.options?.[LETTERS.indexOf(key as (typeof LETTERS)[number])]
   if (session === undefined || pending === undefined || option === undefined) return null
   return { session: session.id, request: pending.requestId, value: option.value }
-}
-
-export const rolesOffered = (snapshot: GardenSnapshot, garden: string): readonly Choice[] => {
-  const offered = garden === HOME_GARDEN_ID ? snapshot.stations.map((station) => station.id) : snapshot.gardens.find((each) => each.id === garden)?.roles ?? []
-  return snapshot.stations
-    .filter((station) => station.agent !== undefined && station.ownerSessionId === undefined && offered.includes(station.id))
-    .map((station) => ({ value: station.id, label: station.title }))
 }

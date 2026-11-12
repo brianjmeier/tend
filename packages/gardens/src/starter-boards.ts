@@ -1,6 +1,15 @@
-import type { Template } from "./template"
+import type { SourceBinding, SourceCatalogue, Template } from "./template"
 
-const own = (name: string) => ({ name, params: {} })
+export const own = (name: string): SourceBinding => ({ name, params: {} })
+
+export const CORE_SOURCES: SourceCatalogue = {
+  "garden.tendy": { shape: "tendy", params: [] },
+  "garden.tendies": { shape: "tendies", params: [] },
+  "garden.asks": { shape: "asks", params: [] },
+  "garden.running": { shape: "running", params: [] },
+  "garden.drawing": { shape: "drawing", params: ["drawing"] },
+  "garden.conversation": { shape: "conversation", params: [] },
+}
 
 export const STARTER_BOARD_NAMES = ["home", "garden", "blank"] as const
 

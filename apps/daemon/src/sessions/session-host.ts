@@ -31,7 +31,7 @@ import { requireExpectedRevision, requireRevisionShape } from "./input-revision"
 import { IdentityRevisionMoved } from "../../../../packages/tend/src/identity-revision"
 import { createStationRequests, type StationRequests } from "../stations/station-requests"
 import { boardOfRole, createGardens, requireStartable, UNDECLARED_ROLE, withoutTendy, type GardenRole, type Gardens, type TendyParent } from "../gardens/gardens"
-import { CORE_SOURCES } from "../gardens/garden-sources"
+import { CORE_SOURCES } from "../../../../packages/gardens/src/starter-boards"
 import type { SourceCatalogue } from "../../../../packages/gardens/src/template"
 import { createMailDelivery, MAIL_READY, type HandedMail, type MailDelivery, type MailReadiness } from "./mail-delivery"
 import {

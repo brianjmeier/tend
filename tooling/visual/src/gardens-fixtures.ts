@@ -1,4 +1,4 @@
-import { addRegion, moveRegion, parseTemplate, STARTER_BOARDS, type GridArea, type OpenTab, type Parsed, type SourceCatalogue, type Template } from "tend/gardens"
+import { addRegion, CORE_SOURCES, moveRegion, own, parseTemplate, STARTER_BOARDS, type GridArea, type OpenTab, type Parsed, type Template } from "tend/gardens"
 
 import type { TendBoardConversation, TendBoardSession, TendBoardSnapshot, TendBoardStation, TendChatPort } from "../../../packages/protocol/src/client"
 import type { GardenBoard, Proposal } from "../../../packages/protocol/src/garden-board"
@@ -9,20 +9,10 @@ export const FIXTURE_NOW = Date.parse("2026-11-11T11:30:00.000Z")
 
 const minutesAgo = (minutes: number): string => new Date(FIXTURE_NOW - minutes * 60_000).toISOString()
 
-const CORE: SourceCatalogue = {
-  "garden.tendy": { shape: "tendy", params: [] },
-  "garden.tendies": { shape: "tendies", params: [] },
-  "garden.asks": { shape: "asks", params: [] },
-  "garden.running": { shape: "running", params: [] },
-  "garden.conversation": { shape: "conversation", params: [] },
-}
-
 const taken = (outcome: Parsed): Template => {
   if (outcome.kind === "refused") throw new Error(outcome.reasons.join("\n"))
   return outcome.template
 }
-
-const own = (name: string) => ({ name, params: {} })
 
 const WORKER_BOARD: Template = taken(
   parseTemplate(
@@ -35,12 +25,12 @@ const WORKER_BOARD: Template = taken(
         { id: "started", title: "Tendies it started", area: { column: 9, row: 3, columns: 4, rows: 1 }, component: "tendies-started", source: own("garden.tendies") },
       ],
     },
-    CORE,
+    CORE_SOURCES,
   ),
 )
 
 const moved = (template: Template, moves: readonly (readonly [string, GridArea])[]): Template =>
-  moves.reduce((current, [id, area]) => taken(moveRegion(current, id, area, CORE)), template)
+  moves.reduce((current, [id, area]) => taken(moveRegion(current, id, area, CORE_SOURCES)), template)
 
 export const HOME_WITH_SIDEBAR: Template = taken(
   addRegion(
@@ -51,7 +41,7 @@ export const HOME_WITH_SIDEBAR: Template = taken(
       ["running", { column: 4, row: 3, columns: 9, rows: 1 }],
     ]),
     { id: "sidebar", title: "Tendies", area: { column: 1, row: 1, columns: 3, rows: 4 }, component: "tendies-started", source: own("garden.tendies") },
-    CORE,
+    CORE_SOURCES,
   ),
 )
 
@@ -160,6 +150,7 @@ const snapshotOf = (home: Template, boards: Readonly<Record<string, GardenBoard>
   stations: ROLES.map(([id, title, frame]) => ({
     id,
     title,
+    agent: "pi",
     updatedRevision: 0,
     draw: null,
     view: null,

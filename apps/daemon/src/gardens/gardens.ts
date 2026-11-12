@@ -12,7 +12,7 @@ import type {
 } from "../../../../packages/tend/src/index"
 import type { DaemonScope } from "../runtime/daemon-runtime"
 import type { Clock } from "../runtime/timers"
-import type { SessionRecord, StateDocument } from "../state/state-document"
+import { holdingStationOf, type SessionRecord, type StateDocument } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
 import { isPerson, type Caller } from "../transport/caller"
 
@@ -54,7 +54,7 @@ const requireTendy = (document: Pick<StateDocument, "stations">, id: string): He
   heldTendy(document, id) ?? speakably(`There is no Tendy "${id}".`)
 
 const lookupsIn = (document: Pick<StateDocument, "stations">) => ({
-  holderOf: (id: string) => heldTendy(document, id)?.stationId,
+  holderOf: (id: string) => holdingStationOf(document, id),
   parentOf: (id: string) => heldTendy(document, id)?.session.parentId,
 })
 

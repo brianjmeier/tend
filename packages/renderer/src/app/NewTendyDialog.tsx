@@ -1,9 +1,7 @@
 import { useRef, useState } from "react"
 
-import { Intake, IntakeChoice, IntakeField, IntakeText, Press, useOverlayFocus } from "../../../kit/src/index"
+import { Intake, IntakeChoice, IntakeField, IntakeText, Press, refusalOf, useOverlayFocus } from "../../../kit/src/index"
 import type { Choice } from "../../../gardens/src/index"
-
-const refusalOf = (error: unknown): string => (error instanceof Error && error.message.length > 0 ? error.message : "Tend refused, and did not say why.")
 
 export function NewTendyDialog({
   garden,

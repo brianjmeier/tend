@@ -1,5 +1,5 @@
 import type { IconName, LabelPart } from "../../../kit/src/index"
-import type { GardenSnapshot, Tab } from "../../../gardens/src/index"
+import { tendiesWords, type GardenSnapshot, type Tab } from "../../../gardens/src/index"
 import { HOME_GARDEN_ID } from "../../../protocol/src/garden-tree"
 import type { PaletteHistory } from "../../../protocol/src/palette-history"
 import { ACTIONS_ONLY, ARCHIVED_ROWS, compareRanked, rankerOf, RECENT_ROWS, type PaletteArchivedSession } from "../shell/palette-index"
@@ -48,7 +48,7 @@ export const gardenPaletteSections = (rawQuery: string, { snapshot, garden, hist
     if (tendy === undefined) return []
     return [{ id: `tendy-${each.id}`, icon: "leaf", label: each.name, sub: `${tendy.role} · in ${parentName(each.parent)}`, identity: [each.name, tendy.callsign, each.id], keywords: [tendy.callsign], run: { kind: "open", tab: { kind: "tendy", id: each.id, name: each.name } } }]
   })
-  const home: GardenPaletteEntry = { id: HOME_GARDEN_ID, icon: "home", label: "Home", sub: `${listed.length} ${listed.length === 1 ? "Tendy" : "Tendies"}`, identity: ["Home"], keywords: [], run: { kind: "open", tab: { kind: "home" } } }
+  const home: GardenPaletteEntry = { id: HOME_GARDEN_ID, icon: "home", label: "Home", sub: tendiesWords(listed.length), identity: ["Home"], keywords: [], run: { kind: "open", tab: { kind: "home" } } }
   const shelved: readonly GardenPaletteEntry[] = archived.map((session) => {
     const label = session.displayName.length > 0 ? session.displayName : session.callsign
     return {
