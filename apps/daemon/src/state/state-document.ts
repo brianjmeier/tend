@@ -45,7 +45,7 @@ import { decodeSavedCodeShelf, type SavedCodeShelf } from "../../../../packages/
 import { decodeSessionRevealed, type SessionRevealed } from "../../../../packages/protocol/src/session-reveal"
 import { askCountsOf, decodeSessionAsks, type SessionAsk } from "../../../../packages/protocol/src/session-ask"
 import type { Said, SentTurn } from "../../../../packages/protocol/src/conversation-pages"
-import { cloneHomeGarden, decodeHomeGarden, decodeRoles, nestGardens, type WireHomeGarden } from "../../../../packages/protocol/src/garden-tree"
+import { cloneHomeGarden, decodeHomeGarden, decodeRoles, type WireHomeGarden } from "../../../../packages/protocol/src/garden-tree"
 import { cloneGardenBoard, decodeGardenBoard, type GardenBoard } from "../../../../packages/protocol/src/garden-board"
 import { STARTER_BOARDS } from "../../../../packages/gardens/src/starter-boards"
 export { emptyRecord } from "./state-records"
@@ -663,22 +663,11 @@ const withChecker = (station: WireStation, document: Pick<StateDocument, "agents
     ? { ...station, checker: { offSince: document.checksOff?.since ?? null } }
     : station
 
-export const projectGardens = (document: Pick<StateDocument, "stations">) =>
-  nestGardens(document.stations.flatMap((station) => station.sessions.map((session) => ({
-    id: session.id,
-    name: session.displayName,
-    parentId: session.parentId ?? null,
-    machine: session.machine,
-    board: session.board,
-    roles: [...station.childRoles ?? []],
-  }))))
-
 export const projectSnapshot = (document: StateDocument): WireSnapshot => {
   const counts = requestCountsOf(document)
   return {
     revision: document.revision,
     homeGarden: cloneHomeGarden(document.homeGarden),
-    gardens: projectGardens(document),
     stations: document.stations.map((station) => withChecker(projectStationWithRequests(station, counts), document)),
   ...(document.composer === undefined
     ? {}

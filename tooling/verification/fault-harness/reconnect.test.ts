@@ -28,7 +28,7 @@ const nextBuildIdAfter = (buildId: string): string => {
 const NEWER_BUILD_ID = nextBuildIdAfter(TEND_BUILD_ID)
 
 const machineId = "brian@dev.internal"
-const empty: SnapshotSource = { current: () => ({ revision: 0, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [] }), subscribe: () => () => {} }
+const empty: SnapshotSource = { current: () => ({ revision: 0, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, stations: [] }), subscribe: () => () => {} }
 
 let clock: ReturnType<typeof testClock>
 let changed: ReturnType<typeof readinessSignal>
@@ -55,7 +55,7 @@ const until = async (condition: () => boolean, _what: string): Promise<void> => 
 
 const snapshot = (revision: number, output: string[]): WireSnapshot => ({
   revision,
-  homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
+  homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
   stations: [{
     id: "workers",
     title: "Workers",

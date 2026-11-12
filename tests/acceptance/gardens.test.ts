@@ -4,6 +4,8 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import { HOME_ELSEWHERE_MESSAGE } from "../../apps/daemon/src/gardens/gardens"
+import { gardenSnapshotOf, tendiesOf } from "../../packages/gardens/src/snapshot-boards"
+import type { TendBoardSnapshot } from "../../packages/protocol/src/client"
 import { isSplitStateDocument, joinStateDocument, STATE_PARTS_DIRECTORY } from "../../apps/daemon/src/state/state-document-parts"
 import { STATE_DOCUMENT_FILENAME } from "../../apps/daemon/src/state/state-writer"
 import { startPeerDaemon, type Owned } from "./peer-daemon"
@@ -55,15 +57,7 @@ export default defineStation({
   await world.host.tick()
 }
 
-type WireBoard = { readonly template: { id: string; regions: readonly { id: string }[] }; readonly proposals: readonly { id: string }[] }
-
-type WireSnapshot = {
-  readonly homeGarden: { readonly board: WireBoard; readonly tendy: { kind: string; id?: string } }
-  readonly gardens: readonly { id: string; name: string; parent: { kind: string; id?: string }; machine: string; board: WireBoard; roles: readonly string[] }[]
-  readonly stations: readonly { id: string; sessions: readonly { id: string; parentId?: string }[] }[]
-}
-
-const firstSnapshot = async (socketPath: string): Promise<WireSnapshot> => {
+const firstSnapshot = async (socketPath: string): Promise<TendBoardSnapshot> => {
   const response = await fetch("http://tend.local/v1/board/stream", { unix: socketPath })
   if (!response.ok || response.body === null) throw new Error(`board stream refused with ${response.status}`)
   const reader = response.body.getReader()
@@ -85,10 +79,16 @@ const firstSnapshot = async (socketPath: string): Promise<WireSnapshot> => {
   }
 }
 
-const sessionsOf = (snapshot: WireSnapshot) =>
+const sessionsOf = (snapshot: TendBoardSnapshot) =>
   snapshot.stations.flatMap((station) => station.sessions.map((session) => ({ ...session, stationId: station.id })))
 
-const treeOf = (snapshot: WireSnapshot) => snapshot.gardens.map(({ id, parent }) => [id, parent.kind === "home" ? "home" : parent.id])
+const tendiesIn = (snapshot: TendBoardSnapshot) => {
+  const garden = gardenSnapshotOf(snapshot)
+  if (garden === null) throw new Error("The snapshot carries no gardens.")
+  return tendiesOf(garden)
+}
+
+const treeOf = (snapshot: TendBoardSnapshot) => tendiesIn(snapshot).map(({ id, parent }) => [id, parent])
 
 const LAUNCH = { executable: "/bin/sleep", args: ["60"] }
 
@@ -108,10 +108,10 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
     const snapshot = await until("the restarted daemon to show the roles its station offers", async () => {
       await world.host.tick()
       const read = await firstSnapshot(world.socketPath)
-      return read.gardens.every((garden) => garden.roles.length > 0) ? read : undefined
+      return tendiesIn(read).every((tendy) => tendy.roles.length > 0) ? read : undefined
     })
     expect(treeOf(snapshot)).toEqual([[parent, "home"], [child, parent]])
-    expect(snapshot.gardens.map(({ roles, board }) => [roles, board.template.id])).toEqual([[["nursery"], "garden"], [["nursery"], "garden"]])
+    expect(tendiesIn(snapshot).map(({ roles, board }) => [roles, board.template.id])).toEqual([[["nursery"], "garden"], [["nursery"], "garden"]])
     expect(sessionsOf(snapshot).find((session) => session.id === child)).toMatchObject({ stationId: "nursery", parentId: parent })
   }, TEST_TIMEOUT_MS)
 
@@ -142,15 +142,15 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
 
       const merged = await until("the first daemon to nest the second daemon's Tendies", async () => {
         const snapshot = await firstSnapshot(world.socketPath)
-        return [far, farther, stray].every((id) => snapshot.gardens.some((garden) => garden.id === id)) ? snapshot : undefined
+        return [far, farther, stray].every((id) => tendiesIn(snapshot).some((tendy) => tendy.id === id)) ? snapshot : undefined
       })
       expect(treeOf(merged)).toEqual([[lead, "home"], [far, lead], [farther, far], [stray, "home"]])
-      expect(merged.gardens.find((garden) => garden.id === far)).toMatchObject({ machine: PEER.machineId, board: { proposals: [{ id: proposed.body.id }] } })
+      expect(tendiesIn(merged).find((tendy) => tendy.id === far)).toMatchObject({ machine: PEER.machineId, board: { proposals: [{ id: proposed.body.id }] } })
 
       await expectOk(world, "sessions.adopt", { id: farther, parent: "home" })
       const adopted = await until("the adopted Tendy to show in Home", async () => {
         const snapshot = await firstSnapshot(world.socketPath)
-        return snapshot.gardens.find((garden) => garden.id === farther)?.parent.kind === "home" ? snapshot : undefined
+        return tendiesIn(snapshot).find((tendy) => tendy.id === farther)?.parent === "home" ? snapshot : undefined
       })
       expect(treeOf(adopted)).toEqual([[lead, "home"], [far, lead], [farther, "home"], [stray, "home"]])
       const looped = await rpc(world, "sessions.adopt", { id: lead, parent: far })
@@ -192,9 +192,9 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
     await expectOk(world, "gardens.home.set", { tendy: { kind: "tendy", id: garden } })
 
     const proposed = await firstSnapshot(world.socketPath)
-    expect(proposed.gardens[0]!.board.proposals.map((each) => each.id)).toEqual([proposal])
-    expect(proposed.homeGarden.board.proposals).toHaveLength(1)
-    expect(proposed.homeGarden.tendy).toEqual({ kind: "tendy", id: garden })
+    expect(tendiesIn(proposed)[0]!.board.proposals.map((each) => each.id)).toEqual([proposal])
+    expect(proposed.homeGarden!.board.proposals).toHaveLength(1)
+    expect(proposed.homeGarden!.tendy).toEqual({ kind: "tendy", id: garden })
 
     const unknown = await rpc(world, "gardens.board.propose", { garden, edit: { kind: "add", region: { ...sidebar, id: "pulls", component: "bound-list", source: { name: "github.pulls", params: {} } } } })
     expect(unknown.body.error.message).toContain('"github.pulls" is not a source. The sources are: garden.asks, garden.canvas, garden.conversation, garden.drawing, garden.running, garden.tendies, garden.tendy.')
@@ -207,8 +207,8 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
     expect(read.proposals).toEqual([])
     expect(read.template.regions.find((region: { id: string }) => region.id === "sidebar")).toEqual(sidebar)
     const snapshot = await firstSnapshot(world.socketPath)
-    expect(snapshot.homeGarden.board.template.regions.map((region) => region.id)).toContain("sidebar")
-    expect(snapshot.homeGarden.tendy).toEqual({ kind: "tendy", id: garden })
-    expect(snapshot.gardens[0]!.board).toEqual(read)
+    expect(snapshot.homeGarden!.board.template.regions.map((region) => region.id)).toContain("sidebar")
+    expect(snapshot.homeGarden!.tendy).toEqual({ kind: "tendy", id: garden })
+    expect(tendiesIn(snapshot)[0]!.board).toEqual(read)
   }, TEST_TIMEOUT_MS)
 }

@@ -18,7 +18,7 @@ const comment = (id: string, state: "draft" | "sent"): BoardComment => ({
 
 const snapshot = (revision: number, comments: BoardComment[]): WireSnapshot => ({
   revision,
-  homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
+  homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
   stations: [{
     id: "planner", title: "Planner", updatedRevision: 0, draw: null, childRoles: [], view: null, frame: null,
     boards: { notes: { revision: 1, shapes: [], comments } },

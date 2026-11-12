@@ -92,7 +92,7 @@ const wireStation = (overrides: Record<string, unknown> = {}) => ({
 
 const board = (revision: number, stations: unknown[] = [wireStation()]) => ({
   revision,
-  homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
+  homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
   stations,
 })
 

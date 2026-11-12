@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test"
+import { gardenSnapshotOf, tendiesOf } from "../../../gardens/src/index"
 import { createFakeTendClient, type TendBoardSnapshot } from "../../../protocol/src/client"
 import type { PageTendClient } from "./page-client"
 import { createInstallationTendClient } from "./installation-client"
@@ -424,28 +425,28 @@ test("the machines HOME says are out of reach reach the installation's snapshot"
   await client.stop()
 })
 
-const gardenOf = (id: string, machine: string) =>
-  ({ id, name: id, parent: { kind: "home" as const }, machine, board: { template: { id: "blank", regions: [] }, proposals: [] }, roles: ["workers"] })
+const offering = (initial: TendBoardSnapshot): TendBoardSnapshot => ({ ...initial, stations: initial.stations.map(each => ({ ...each, childRoles: ["workers"] })) })
 
 test("the gardens are every machine's Tendies, each nested under the Tendy that started it wherever it runs, or in Home", async () => {
-  const parented = (station: string, sessions: readonly [string, string | null][]): TendBoardSnapshot => ({ ...snapshot(station), stations: snapshot(station).stations.map(each => ({
-    ...each, sessions: sessions.map(([id, parentId]) => ({ ...each.sessions[0]!, id, callsign: `called-${id}`, ...(parentId === null ? {} : { parentId }) })),
+  const parented = (station: string, machine: string, sessions: readonly [string, string | null][]): TendBoardSnapshot => ({ ...snapshot(station), stations: snapshot(station).stations.map(each => ({
+    ...each, sessions: sessions.map(([id, parentId]) => ({ ...each.sessions[0]!, id, callsign: `called-${id}`, machine, ...(parentId === null ? {} : { parentId }) })),
   })) })
-  const home = source({ ...parented("tunnels", [["lead", null]]), gardens: [gardenOf("lead", "local")] })
-  const peer = source({ ...parented("workers", [["child", "lead"], ["stray", "gone"]]), gardens: [gardenOf("child", "brian@peer"), gardenOf("stray", "brian@peer")] })
+  const home = source(offering(parented("tunnels", "local", [["lead", null]])))
+  const peer = source(offering(parented("workers", "brian@peer", [["child", "lead"], ["stray", "gone"]])))
   const client = createInstallationTendClient({ rideOut: immediate, machines: async () => [{ machineId: "local", client: home.client }, { machineId: "brian@peer", client: peer.client }], isolatedViews: null })
   await client.start()
-  expect(client.getState().snapshot!.gardens!.map(({ id, parent }) => [id, parent])).toEqual([
-    ["lead", { kind: "home" }],
-    ["child", { kind: "garden", id: "lead" }],
-    ["stray", { kind: "home" }],
+  const garden = gardenSnapshotOf(client.getState().snapshot!)
+  expect(garden === null ? null : tendiesOf(garden).map(({ id, parent, machine }) => [id, parent, machine])).toEqual([
+    ["lead", "home", "local"],
+    ["child", "lead", "brian@peer"],
+    ["stray", "home", "brian@peer"],
   ])
   await client.stop()
 })
 
 test("a Tendy is adopted on the machine it runs on; boards and Home's Tendy are tended on home", async () => {
-  const home = source({ ...snapshot("tunnels"), gardens: [gardenOf("tunnels-session", "local")] })
-  const peer = source({ ...snapshot("workers"), gardens: [gardenOf("workers-session", "brian@peer")] })
+  const home = source(offering(snapshot("tunnels")))
+  const peer = source(offering(snapshot("workers")))
   const client = createInstallationTendClient({ rideOut: immediate, machines: async () => [{ machineId: "local", client: home.client }, { machineId: "brian@peer", client: peer.client }], isolatedViews: null })
   await client.start()
   await client.gardens.adopt("workers-session", "tunnels-session")

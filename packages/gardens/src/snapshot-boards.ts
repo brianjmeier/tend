@@ -57,10 +57,28 @@ export type Tendy = {
   readonly station: GardenStation
 }
 
-export const tendiesOf = (snapshot: Pick<GardenSnapshot, "stations">): readonly Tendy[] =>
-  nestTendies(snapshot.stations.flatMap((station) => listedSessions(station.sessions).map((session) => ({ id: session.id, parentId: session.parentId, session, station })))).map(
-    ({ node: { session, station }, parent }) => ({ id: session.id, name: session.displayName, parent: parent ?? HOME_GARDEN_ID, machine: session.machine, board: session.board, roles: station.childRoles, session, station }),
-  )
+const homeMachineFirst = (left: string, right: string): number => {
+  if (left === right) return 0
+  if (left === HOME_MACHINE) return -1
+  if (right === HOME_MACHINE) return 1
+  return left.localeCompare(right)
+}
+
+export const tendiesOf = (snapshot: Pick<GardenSnapshot, "stations">): readonly Tendy[] => {
+  const held = snapshot.stations
+    .flatMap((station) => listedSessions(station.sessions).map((session) => ({ id: session.id, parentId: session.parentId, session, station })))
+    .sort((left, right) => homeMachineFirst(left.session.machine, right.session.machine))
+  return nestTendies(held).map(({ node: { session, station }, parent }) => ({
+    id: session.id,
+    name: session.displayName,
+    parent: parent ?? HOME_GARDEN_ID,
+    machine: session.machine,
+    board: session.board,
+    roles: station.childRoles,
+    session,
+    station,
+  }))
+}
 
 const ROLE_PALETTES: readonly Palette[] = ["station-1", "station-2", "station-3", "station-4", "station-5", "station-6"]
 

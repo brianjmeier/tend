@@ -1,37 +1,17 @@
-import { expectExactRecord, expectList, expectNonEmptyString, expectOneOf, expectRecord, expectString, type Refuse } from "./decode"
+import { expectExactRecord, expectList, expectNonEmptyString, expectOneOf, expectRecord, type Refuse } from "./decode"
 import { cloneGardenBoard, decodeGardenBoard, type GardenBoard } from "./garden-board"
 
 export const HOME_GARDEN_ID = "home"
 
 export const HOME_MACHINE: string = "local"
 
-export type GardenParent =
-  | { readonly kind: "home" }
-  | { readonly kind: "garden"; readonly id: string }
-
-export type WireGarden = {
-  readonly id: string
-  readonly name: string
-  readonly parent: GardenParent
-  readonly machine: string
-  readonly board: GardenBoard
-  readonly roles: readonly string[]
-}
-
 export type HomeTendy = { readonly kind: "none" } | { readonly kind: "tendy"; readonly id: string }
 
 export type WireHomeGarden = { readonly board: GardenBoard; readonly tendy: HomeTendy }
 
-export type GardenNode = Omit<WireGarden, "parent"> & { readonly parentId: string | null }
-
-export const cloneGarden = (garden: WireGarden): WireGarden => structuredClone(garden)
-
 export const cloneHomeGarden = (home: WireHomeGarden): WireHomeGarden => ({ board: cloneGardenBoard(home.board), tendy: { ...home.tendy } })
 
 export const sameHomeGarden = (left: WireHomeGarden, right: WireHomeGarden): boolean => JSON.stringify(left) === JSON.stringify(right)
-
-export const sameGardens = (left: readonly WireGarden[], right: readonly WireGarden[]): boolean =>
-  JSON.stringify(left) === JSON.stringify(right)
 
 export const roleRefusal = (parentRole: string, offered: readonly string[], role: string): string | undefined => {
   if (offered.includes(role)) return undefined
@@ -82,11 +62,6 @@ export const parentScopeRefusal = (
   return `A Tendy places Tendies only inside its own garden; "${stray}" is not inside the garden of "${namer.id}".`
 }
 
-export const parentInTree = (gardens: readonly Pick<WireGarden, "id" | "parent">[]) => (id: string): string | undefined => {
-  const parent = gardens.find((garden) => garden.id === id)?.parent
-  return parent?.kind === "garden" ? parent.id : undefined
-}
-
 export type Grown<Node> = { readonly node: Node; readonly parent: string | null }
 
 export const nestTendies = <Node extends { readonly id: string; readonly parentId?: string }>(nodes: readonly Node[]): Grown<Node>[] => {
@@ -112,38 +87,9 @@ export const nestTendies = <Node extends { readonly id: string; readonly parentI
   return grown
 }
 
-export const nestGardens = (nodes: readonly GardenNode[]): WireGarden[] => {
-  const byId = new Map<string, GardenNode>()
-  for (const node of nodes) if (!byId.has(node.id)) byId.set(node.id, node)
-  const parentOf = (node: GardenNode): string | null =>
-    node.parentId !== null && node.parentId !== node.id && byId.has(node.parentId) ? node.parentId : null
-  const children = new Map<string | null, GardenNode[]>()
-  for (const node of byId.values()) {
-    const parent = parentOf(node)
-    children.set(parent, [...children.get(parent) ?? [], node])
-  }
-  const nested: WireGarden[] = []
-  const placed = new Set<string>()
-  const place = (node: GardenNode, parent: GardenParent): void => {
-    if (placed.has(node.id)) return
-    placed.add(node.id)
-    const { parentId: _parentId, ...garden } = node
-    nested.push({ ...structuredClone(garden), parent })
-    for (const child of children.get(node.id) ?? []) place(child, { kind: "garden", id: node.id })
-  }
-  for (const root of children.get(null) ?? []) place(root, { kind: "home" })
-  for (const stranded of byId.values()) place(stranded, { kind: "home" })
-  return nested
-}
-
-const decodeParent = (value: unknown, where: string, refuse: Refuse): GardenParent => {
-  const kind = expectOneOf(expectRecord(value, where, refuse).kind, ["home", "garden"] as const, `${where}.kind`, refuse)
-  if (kind === "home") {
-    expectExactRecord(value, ["kind"], where, refuse)
-    return { kind }
-  }
-  const record = expectExactRecord(value, ["kind", "id"], where, refuse)
-  return { kind, id: expectNonEmptyString(record.id, `${where}.id`, refuse) }
+export const parentInTree = (sessions: readonly { readonly id: string; readonly parentId?: string }[]) => {
+  const parents = new Map(nestTendies(sessions).flatMap(({ node, parent }) => (parent === null ? [] : [[node.id, parent] as const])))
+  return (id: string): string | undefined => parents.get(id)
 }
 
 export const decodeRoles = (value: unknown, where: string, refuse: Refuse): string[] => {
@@ -151,20 +97,6 @@ export const decodeRoles = (value: unknown, where: string, refuse: Refuse): stri
   const repeated = roles.find((role, index) => roles.indexOf(role) !== index)
   if (repeated !== undefined) refuse(`${where} repeats "${repeated}"`)
   return roles
-}
-
-const decodeGarden = (value: unknown, where: string, refuse: Refuse): WireGarden => {
-  const record = expectExactRecord(value, ["id", "name", "parent", "machine", "board", "roles"], where, refuse)
-  const id = expectNonEmptyString(record.id, `${where}.id`, refuse)
-  if (id === HOME_GARDEN_ID) refuse(`${where}.id must not be "${HOME_GARDEN_ID}", Home's own`)
-  return {
-    id,
-    name: expectString(record.name, `${where}.name`, refuse),
-    parent: decodeParent(record.parent, `${where}.parent`, refuse),
-    machine: expectNonEmptyString(record.machine, `${where}.machine`, refuse),
-    board: decodeGardenBoard(record.board, `${where}.board`, refuse),
-    roles: decodeRoles(record.roles, `${where}.roles`, refuse),
-  }
 }
 
 export const decodeHomeTendy = (value: unknown, where: string, refuse: Refuse): HomeTendy => {
@@ -180,17 +112,4 @@ export const decodeHomeTendy = (value: unknown, where: string, refuse: Refuse): 
 export const decodeHomeGarden = (value: unknown, where: string, refuse: Refuse): WireHomeGarden => {
   const record = expectExactRecord(value, ["board", "tendy"], where, refuse)
   return { board: decodeGardenBoard(record.board, `${where}.board`, refuse), tendy: decodeHomeTendy(record.tendy, `${where}.tendy`, refuse) }
-}
-
-export const decodeGardens = (value: unknown, where: string, refuse: Refuse): WireGarden[] => {
-  const gardens = expectList(value, where, refuse, decodeGarden)
-  const seen = new Set<string>()
-  gardens.forEach((garden, index) => {
-    if (seen.has(garden.id)) refuse(`${where}[${index}].id repeats "${garden.id}"`)
-    if (garden.parent.kind === "garden" && !seen.has(garden.parent.id)) {
-      refuse(`${where}[${index}].parent names "${garden.parent.id}", which no garden before it is`)
-    }
-    seen.add(garden.id)
-  })
-  return gardens
 }

@@ -47,9 +47,6 @@ const localSource: SnapshotSource = {
   current: () => ({
     revision: 1,
     homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
-    gardens: [
-      { id: "session-local", name: "Local", parent: { kind: "home" }, machine: "local", board: { template: { id: "garden", regions: [] }, proposals: [] }, roles: ["planner"] },
-    ],
     stations: [
       {
         id: "local",
@@ -134,7 +131,6 @@ const world = (options?: {
   const remoteSnapshot = {
     revision: 4,
     homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
-    gardens: [{ id: options?.remoteSessionId ?? "session-remote", name: "Remote", parent: { kind: "home" as const }, machine: "brian@dev.internal", board: { template: { id: "garden", regions: [] }, proposals: [] }, roles: ["workers"] }],
     stations: [
       {
         id: "workers",
@@ -729,7 +725,7 @@ test("an explicitly suspended remote owner keeps session routing while a local r
   const local: SnapshotSource = {
     current: () => ({
       revision: 1,
-      homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
+      homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
       stations: [{ ...stationForRouting("workers", "Local workers", "local"), sessions: [] }],
     }),
     subscribe: () => () => {},
@@ -740,7 +736,7 @@ test("an explicitly suspended remote owner keeps session routing while a local r
   const stream = remoteMachine.beginStream("daemon", "stream")
   stream.publish({
     revision: 1,
-    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
+    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
     stations: [
       {
         ...stationForRouting("workers", "Remote workers", "brian@dev.internal"),
@@ -900,7 +896,7 @@ const expectLostResponseReplay = async (options: {
   machine.registerStation("workers", "Workers")
   machine.beginStream("daemon", "stream").publish({
     revision: 1,
-    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
+    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
     stations: [
       {
         id: "workers",
@@ -1372,7 +1368,7 @@ test("a forwarded remote action keeps the originating agent identity and callsig
   machine.registerStation("workers", "Workers")
   machine.beginStream("daemon", "stream").publish({
     revision: 1,
-    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
+    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
     stations: [
       {
         id: "workers",
@@ -1484,7 +1480,7 @@ test("an agent's mail crosses to the daemon holding its recipient as a forwarded
   const merger = createInstallationView({ local: localSource })
   const machine = merger.machine(machineId, "dev-brian")
   machine.registerStation("prs", "PRs")
-  machine.beginStream("daemon", "stream").publish({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [{ id: "prs", title: "PRs", updatedRevision: 1, draw: null, childRoles: [], view: null, frame: null,
+  machine.beginStream("daemon", "stream").publish({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, stations: [{ id: "prs", title: "PRs", updatedRevision: 1, draw: null, childRoles: [], view: null, frame: null,
     sessions: [{ id: "sess-b05600b5-e434", callsign: "sage-yak", identityRevision: 0, displayName: "PRs lead", alive: true, machine: machineId, terminal: "zellij", mail: { revision: 0, count: 0 }, card: { station: null, agent: null }, board: { template: { id: "garden", regions: [] }, proposals: [] } }] }] })
   const routed = createRemoteProcedureRouter({
     local: { "sessions.send": async () => { throw new Error('The session "sage-yak" does not exist.') } },
@@ -1569,7 +1565,7 @@ test("a stamped call forwarded to a station the machine is still building stays 
   machine.registerStation("workers", "Workers")
   machine.beginStream("daemon", "stream").publish({
     revision: 1,
-    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
+    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
     stations: [{ id: "workers", title: "Workers", updatedRevision: 1, draw: null, childRoles: [], view: null, sessions: [], frame: null }],
   })
   const routed = createRemoteProcedureRouter({
@@ -1900,7 +1896,7 @@ test("an unreachable retained remote session never falls through to local execut
   machine.registerStation("workers", "Workers")
   machine.beginStream("daemon", "stream").publish({
     revision: 1,
-    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
+    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
     stations: [
       {
         id: "workers",
@@ -2065,7 +2061,7 @@ test("a session live only on an unreachable machine still refuses, never falling
   machine.registerStation("workers", "Workers")
   machine.beginStream("daemon", "stream").publish({
     revision: 1,
-    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
+    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
     stations: [
       {
         id: "workers",
@@ -2566,7 +2562,7 @@ test("a session id present on multiple machines executes nowhere", async () => {
   second.registerStation("reviewers", "Reviewers")
   second.beginStream("daemon-two", "stream-two").publish({
     revision: 1,
-    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
+    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
     stations: [
       {
         id: "reviewers",

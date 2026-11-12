@@ -37,13 +37,13 @@ const station = (
 test("the reading daemon re-mints visible station advances onto one comparable clock", () => {
   const local = mutableSource({
     revision: 9,
-    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
+    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
     stations: [station("local", "Local", "local", 7)],
   })
   const merger = createSnapshotMerger({ local: local.source })
   expect(merger.current()).toMatchObject({
     revision: 9,
-    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
+    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
     stations: [{ id: "local", updatedRevision: 7 }],
   })
 
@@ -52,7 +52,7 @@ test("the reading daemon re-mints visible station advances onto one comparable c
   const stream = machine.beginStream("daemon", "stream")
   stream.publish({
     revision: 400,
-    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
+    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
     stations: [station("remote", "Remote", "remote@host", 399)],
   })
   const firstRemote = merger.current()
@@ -65,7 +65,7 @@ test("the reading daemon re-mints visible station advances onto one comparable c
 
   stream.publish({
     revision: 401,
-    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
+    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
     stations: [
       {
         ...station("remote", "Remote renamed", "remote@host", 400),
@@ -85,7 +85,7 @@ test("the reading daemon re-mints visible station advances onto one comparable c
   })
   stream.publish({
     revision: 402,
-    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
+    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
     stations: [
       {
         ...station("remote", "Remote renamed", "remote@host", 401),
@@ -97,7 +97,7 @@ test("the reading daemon re-mints visible station advances onto one comparable c
 
   local.publish({
     revision: 10,
-    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
+    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
     stations: [station("local", "Local renamed", "local", 10)],
   })
   const localAdvance = merger.current()
@@ -110,7 +110,7 @@ test("the reading daemon re-mints visible station advances onto one comparable c
 test("first remote observations are deterministic baselines, not apparent activity", () => {
   const local = mutableSource({
     revision: 5,
-    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
+    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
     stations: [station("local", "Local", "local", 4)],
   })
   const merger = createSnapshotMerger({ local: local.source })
@@ -132,12 +132,12 @@ test("first remote observations are deterministic baselines, not apparent activi
 
   zed.beginStream("daemon-z", "stream-z").publish({
     revision: 900,
-    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
+    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
     stations: [station("zed-station", "Zed", "zed@host", 899)],
   })
   alpha.beginStream("daemon-a", "stream-a").publish({
     revision: 2,
-    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
+    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
     stations: [station("alpha-station", "Alpha", "alpha@host", 1)],
   })
   expect(
@@ -154,7 +154,7 @@ test("first remote observations are deterministic baselines, not apparent activi
   const stream = alpha.beginStream("daemon-a", "stream-a-2")
   stream.publish({
     revision: 3,
-    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
+    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
     stations: [station("alpha-station", "Alpha updated", "alpha@host", 2)],
   })
   expect(
@@ -185,7 +185,7 @@ const mutableSource = (initial: WireSnapshot) => {
 test("the reading daemon owns revisions and deterministically merges machine snapshots", () => {
   const local = mutableSource({
     revision: 9,
-    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
+    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
     stations: [station("local", "Local")],
   })
   const merger = createSnapshotMerger({ local: local.source })
@@ -197,13 +197,13 @@ test("the reading daemon owns revisions and deterministically merges machine sna
   const zedStream = zed.beginStream("daemon-z", "stream-z")
   zedStream.publish({
     revision: 50,
-    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
+    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
     stations: [station("zed-station", "Zed", "zed@host")],
   })
   const alphaStream = alpha.beginStream("daemon-a", "stream-a")
   alphaStream.publish({
     revision: 2,
-    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
+    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
     stations: [station("alpha-station", "Alpha", "alpha@host")],
   })
 
@@ -218,7 +218,7 @@ test("the reading daemon owns revisions and deterministically merges machine sna
   const before = merger.current().revision
   zedStream.publish({
     revision: 49,
-    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
+    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
     stations: [station("stale", "Stale", "zed@host")],
   })
   expect(merger.current().revision).toBe(before)
@@ -226,7 +226,7 @@ test("the reading daemon owns revisions and deterministically merges machine sna
 })
 
 test("reconnect keeps the last machine snapshot, wears the approved failure, and rejects the retired stream", () => {
-  const local = mutableSource({ revision: 0, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [] })
+  const local = mutableSource({ revision: 0, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, stations: [] })
   const merger = createSnapshotMerger({ local: local.source })
   const machine = merger.machine("brian@dev.internal", "dev-brian")
   machine.registerStation("workers", "Workers")
@@ -238,7 +238,7 @@ test("reconnect keeps the last machine snapshot, wears the approved failure, and
   const oldStream = machine.beginStream("daemon-1", "stream-1")
   oldStream.publish({
     revision: 3,
-    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
+    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
     stations: [station("workers", "Workers", "brian@dev.internal")],
   })
   machine.setState("reconnecting")
@@ -253,7 +253,7 @@ test("reconnect keeps the last machine snapshot, wears the approved failure, and
   const currentStream = machine.beginStream("daemon-2", "stream-2")
   currentStream.publish({
     revision: 1,
-    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
+    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
     stations: [
       {
         ...station("workers", "Current", "brian@dev.internal"),
@@ -264,7 +264,7 @@ test("reconnect keeps the last machine snapshot, wears the approved failure, and
   const acceptedRevision = merger.current().revision
   oldStream.publish({
     revision: 4,
-    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
+    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
     stations: [station("workers", "Late old", "brian@dev.internal")],
   })
 
@@ -274,7 +274,7 @@ test("reconnect keeps the last machine snapshot, wears the approved failure, and
 })
 
 test("a machine joined on a newer build names both versions while it reconnects", () => {
-  const local = mutableSource({ revision: 0, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [] })
+  const local = mutableSource({ revision: 0, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, stations: [] })
   const merger = createSnapshotMerger({ local: local.source })
   const machine = merger.machine("brian@dev.internal", "dev-brian")
   machine.registerStation("workers", "Workers")
@@ -284,7 +284,7 @@ test("a machine joined on a newer build names both versions while it reconnects"
   const stream = machine.beginStream("daemon-1", "stream-1")
   stream.publish({
     revision: 3,
-    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
+    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
     stations: [station("workers", "Workers", "brian@dev.internal")],
   })
   expect(merger.current().stations[0]?.frame).toBeNull()
@@ -315,14 +315,14 @@ test("a machine joined on a newer build names both versions while it reconnects"
 })
 
 test("an unregistered remote station retains machine reconnect and recovery state with its sessions", () => {
-  const local = mutableSource({ revision: 0, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [] })
+  const local = mutableSource({ revision: 0, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, stations: [] })
   const merger = createSnapshotMerger({ local: local.source })
   const machine = merger.machine("brian@dev.internal", "dev-brian")
   machine.registerStation("workers", "Workers")
   const stream = machine.beginStream("daemon", "stream")
   stream.publish({
     revision: 1,
-    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
+    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
     stations: [station("workers", "Workers", "brian@dev.internal")],
   })
 
@@ -342,20 +342,20 @@ test("an unregistered remote station retains machine reconnect and recovery stat
   machine.setState("ready")
   expect(merger.current().stations[0]?.frame).toBeNull()
 
-  stream.publish({ revision: 2, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [] })
+  stream.publish({ revision: 2, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, stations: [] })
   expect(merger.current().stations).toEqual([])
   expect(merger.machineForStation("workers")).toBeUndefined()
 })
 
 test("an ordinarily removed remote station remains a claimant until its retained sessions disappear", () => {
-  const local = mutableSource({ revision: 0, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [] })
+  const local = mutableSource({ revision: 0, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, stations: [] })
   const merger = createSnapshotMerger({ local: local.source })
   const remote = merger.machine("brian@dev.internal", "dev-brian")
   remote.registerStation("workers", "Remote workers")
   const stream = remote.beginStream("daemon", "stream")
   stream.publish({
     revision: 1,
-    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
+    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
     stations: [
       {
         ...station("workers", "Remote workers", "brian@dev.internal"),
@@ -371,7 +371,7 @@ test("an ordinarily removed remote station remains a claimant until its retained
   remote.unregisterStation("workers")
   stream.publish({
     revision: 2,
-    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
+    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
     stations: [
       {
         ...station("workers", "Remote workers", "brian@dev.internal"),
@@ -391,7 +391,7 @@ test("an ordinarily removed remote station remains a claimant until its retained
 
   local.publish({
     revision: 1,
-    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
+    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
     stations: [
       {
         ...station("workers", "Local workers"),
@@ -410,20 +410,20 @@ test("an ordinarily removed remote station remains a claimant until its retained
   expect(merger.current().stations[0]?.frame?.kind).toBe("duplicate-id")
   expect(merger.machineForSession("remote-session")).toBeUndefined()
 
-  stream.publish({ revision: 3, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [] })
+  stream.publish({ revision: 3, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, stations: [] })
   expect(merger.stationIsAmbiguous("workers")).toBe(false)
   expect(merger.machineForStation("workers")).toBe("local")
 })
 
 test("a suspended remote station cannot replace a local profile after stale stream updates", () => {
-  const local = mutableSource({ revision: 0, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [] })
+  const local = mutableSource({ revision: 0, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, stations: [] })
   const merger = createSnapshotMerger({ local: local.source })
   const remote = merger.machine("brian@dev.internal", "dev-brian")
   remote.registerStation("workers", "Remote workers")
   const stream = remote.beginStream("daemon", "stream")
   stream.publish({
     revision: 1,
-    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
+    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
     stations: [{
       ...station("workers", "Remote workers", "brian@dev.internal"),
       draw: { owner: "remote-first" },
@@ -437,7 +437,7 @@ test("a suspended remote station cannot replace a local profile after stale stre
   })
   stream.publish({
     revision: 2,
-    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
+    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
     stations: [{
       ...station("workers", "Stale before local", "brian@dev.internal"),
       draw: { owner: "remote-stale-before-local" },
@@ -446,7 +446,7 @@ test("a suspended remote station cannot replace a local profile after stale stre
   expect(merger.machineForStation("workers")).toBeUndefined()
   local.publish({
     revision: 1,
-    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
+    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
     stations: [{
       ...station("workers", "Local workers"),
       sessions: [],
@@ -455,7 +455,7 @@ test("a suspended remote station cannot replace a local profile after stale stre
   })
   stream.publish({
     revision: 3,
-    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
+    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
     stations: [{
       ...station("workers", "Stale remote", "brian@dev.internal"),
       draw: { owner: "remote-stale" },
@@ -476,7 +476,7 @@ test("a suspended remote station cannot replace a local profile after stale stre
 test("a retired local station keeps its sessions while an ssh declaration owns the station", () => {
   const local = mutableSource({
     revision: 1,
-    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
+    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
     stations: [
       {
         ...station("workers", "Workers local"),
@@ -499,7 +499,7 @@ test("a retired local station keeps its sessions while an ssh declaration owns t
   remote.registerStation("workers", "Workers remote")
   remote.beginStream("daemon", "stream").publish({
     revision: 1,
-    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
+    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
     stations: [
       {
         ...station("workers", "Workers remote", "brian@dev.internal"),
@@ -527,7 +527,7 @@ test("a retired local station keeps its sessions while an ssh declaration owns t
 test("an active local station still collides with an ssh declaration", () => {
   const local = mutableSource({
     revision: 1,
-    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
+    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
     stations: [
       {
         ...station("workers", "Active local"),
@@ -540,7 +540,7 @@ test("an active local station still collides with an ssh declaration", () => {
   remote.registerStation("workers", "Remote workers")
   remote.beginStream("daemon", "stream").publish({
     revision: 1,
-    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
+    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
     stations: [
       {
         ...station("workers", "Remote workers", "brian@dev.internal"),
@@ -556,7 +556,7 @@ test("an active local station still collides with an ssh declaration", () => {
 test("global collision arbitration publishes one labeled record and routes the ambiguous id nowhere", () => {
   const local = mutableSource({
     revision: 1,
-    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
+    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
     stations: [station("shared", "Local")],
   })
   const merger = createSnapshotMerger({ local: local.source })
@@ -564,7 +564,7 @@ test("global collision arbitration publishes one labeled record and routes the a
   remote.registerStation("shared", "Remote")
   remote.beginStream("daemon", "stream").publish({
     revision: 1,
-    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
+    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
     stations: [
       {
         ...station("shared", "Remote last-good", "brian@dev.internal"),
@@ -599,14 +599,14 @@ test("global collision arbitration publishes one labeled record and routes the a
 
 test("a collision freezes the originally active claimant until arbitration resumes", () => {
   const merger = createSnapshotMerger({
-    local: mutableSource({ revision: 0, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [] }).source,
+    local: mutableSource({ revision: 0, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, stations: [] }).source,
   })
   const remote = merger.machine("brian@dev.internal", "dev-brian")
   remote.registerStation("shared", "Remote")
   const stream = remote.beginStream("daemon", "stream")
   stream.publish({
     revision: 1,
-    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
+    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
     stations: [
       {
         ...station("shared", "Original", "brian@dev.internal"),
@@ -623,7 +623,7 @@ test("a collision freezes the originally active claimant until arbitration resum
 
   stream.publish({
     revision: 2,
-    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
+    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
     stations: [
       {
         ...station("shared", "Later", "brian@dev.internal"),
@@ -652,14 +652,14 @@ test("a collision freezes the originally active claimant until arbitration resum
 
 test("a session id observed on two machines is ambiguous and routes nowhere", () => {
   const merger = createSnapshotMerger({
-    local: mutableSource({ revision: 0, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [] }).source,
+    local: mutableSource({ revision: 0, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, stations: [] }).source,
   })
   for (const machineId of ["brian@one.internal", "brian@two.internal"]) {
     const machine = merger.machine(machineId, machineId)
     machine.registerStation(`${machineId}-station`, machineId)
     machine.beginStream(`daemon-${machineId}`, "stream").publish({
       revision: 1,
-      homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
+      homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
       stations: [
         {
           ...station(`${machineId}-station`, machineId, machineId),
@@ -688,7 +688,7 @@ test("a session id observed on two machines is ambiguous and routes nowhere", ()
 test("a unique session claim is ambiguous while its owning station is ambiguous", () => {
   const local = mutableSource({
     revision: 1,
-    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
+    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
     stations: [station("shared", "Local")],
   })
   const merger = createSnapshotMerger({ local: local.source })
@@ -696,7 +696,7 @@ test("a unique session claim is ambiguous while its owning station is ambiguous"
   remote.registerStation("shared", "Remote")
   remote.beginStream("daemon", "stream").publish({
     revision: 1,
-    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
+    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
     stations: [
       {
         ...station("shared", "Remote", "brian@dev.internal"),
@@ -713,7 +713,7 @@ test("a unique session claim is ambiguous while its owning station is ambiguous"
 test("a machine pin names the holder and what the definition declares beside it", () => {
   const local = mutableSource({
     revision: 1,
-    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
+    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
     stations: [station("here", "Here")],
   })
   const merger = createSnapshotMerger({ local: local.source })
@@ -752,7 +752,7 @@ test("a machine pin names the holder and what the definition declares beside it"
 })
 
 test("a peer's pin carries its machine id and is never this machine, whatever its label", () => {
-  const local = mutableSource({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [station("here", "Here")] })
+  const local = mutableSource({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, stations: [station("here", "Here")] })
   const merger = createSnapshotMerger({ local: local.source })
   merger.machine("brian@local.internal", "local").registerStation("spoof", "Spoof")
   merger.machine("brian@dev", "dev").registerStation("first", "First")
@@ -767,7 +767,7 @@ test("a peer's pin carries its machine id and is never this machine, whatever it
 })
 
 test("the first human spelling renames a machine the boot knew only by id", () => {
-  const local = mutableSource({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [] })
+  const local = mutableSource({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, stations: [] })
   const merger = createSnapshotMerger({ local: local.source })
   merger
     .machine("brian@dev.internal", "brian@dev.internal")
@@ -786,7 +786,7 @@ test("the first human spelling renames a machine the boot knew only by id", () =
 })
 
 test("one machine under two spellings is agreement, not drift", () => {
-  const local = mutableSource({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [] })
+  const local = mutableSource({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, stations: [] })
   const merger = createSnapshotMerger({ local: local.source })
   const machine = merger.machine(
     "brian@dev.internal",
@@ -808,7 +808,7 @@ test("one machine under two spellings is agreement, not drift", () => {
 test("a pin change alone publishes, and a station two machines claim takes none", () => {
   const local = mutableSource({
     revision: 1,
-    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
+    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
     stations: [station("shared", "Shared")],
   })
   const merger = createSnapshotMerger({ local: local.source })
@@ -827,7 +827,7 @@ test("a pin change alone publishes, and a station two machines claim takes none"
 })
 
 test("live sessions are counted from the pinned machine's own last-good word", () => {
-  const local = mutableSource({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [] })
+  const local = mutableSource({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, stations: [] })
   const merger = createSnapshotMerger({ local: local.source })
   const machine = merger.machine("brian@dev", "dev-brian")
   machine.registerStation("away", "Away")
@@ -837,7 +837,7 @@ test("live sessions are counted from the pinned machine's own last-good word", (
   const stream = machine.beginStream("daemon", "stream")
   stream.publish({
     revision: 2,
-    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
+    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
     stations: [station("away", "Away", "brian@dev")],
   })
   expect(merger.liveSessions("away", "brian@dev")).toBe(1)
@@ -845,7 +845,7 @@ test("live sessions are counted from the pinned machine's own last-good word", (
   const asleep = station("away", "Away", "brian@dev")
   stream.publish({
     revision: 3,
-    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
+    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
     stations: [
       { ...asleep, sessions: asleep.sessions.map((s) => ({ ...s, alive: false })) },
     ],
@@ -855,11 +855,11 @@ test("live sessions are counted from the pinned machine's own last-good word", (
 
 
 test("ordinary removed remote custody conflicts with a distinct remote declaration", () => {
-  const merger = createSnapshotMerger({ local: mutableSource({ revision: 0, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [] }).source })
+  const merger = createSnapshotMerger({ local: mutableSource({ revision: 0, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, stations: [] }).source })
   const retained = merger.machine("brian@old.internal", "old")
   retained.beginStream("old", "stream").publish({
     revision: 1,
-    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
+    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
     stations: [{
       ...station("workers", "Old workers", "brian@old.internal"),
       frame: { kind: "station-unavailable", detail: "The source was removed." },
@@ -878,13 +878,13 @@ test("ordinary removed remote custody conflicts with a distinct remote declarati
 })
 
 test("a typed connection state names the attempt, the failure and exhaustion in the reconnecting frame", () => {
-  const local = mutableSource({ revision: 0, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [] })
+  const local = mutableSource({ revision: 0, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, stations: [] })
   const merger = createSnapshotMerger({ local: local.source })
   const machine = merger.machine("brian@dev.internal", "dev-brian")
   machine.registerStation("workers", "Workers")
   machine.beginStream("daemon", "stream").publish({
     revision: 1,
-    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
+    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
     stations: [station("workers", "Workers", "brian@dev.internal")],
   })
   const frame = () => merger.current().stations[0]?.frame
@@ -917,7 +917,7 @@ test("a typed connection state names the attempt, the failure and exhaustion in 
 })
 
 test("a remote station nobody declared speaks for itself when a session on the same snapshot owns it", () => {
-  const local = mutableSource({ revision: 0, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [] })
+  const local = mutableSource({ revision: 0, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, stations: [] })
   const merger = createSnapshotMerger({ local: local.source })
   const machine = merger.machine("brian@dev.internal", "dev-brian")
   machine.registerStation("workers", "Workers")
@@ -931,7 +931,7 @@ test("a remote station nobody declared speaks for itself when a session on the s
   const stranger: WireStation = { ...owned, id: "wf-stranger", ownerSessionId: "nobody-session" }
   stream.publish({
     revision: 1,
-    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
+    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
     stations: [station("workers", "Workers", "brian@dev.internal"), owned, stranger],
   })
 
@@ -942,7 +942,7 @@ test("a remote station nobody declared speaks for itself when a session on the s
   expect(machine.referencedViewFingerprints("wf-review")).toEqual(["fp-owned"])
   expect(machine.referencedViewFingerprints("wf-stranger")).toEqual([])
 
-  stream.publish({ revision: 2, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [{ ...station("workers", "Workers", "brian@dev.internal"), sessions: [] }, owned] })
+  stream.publish({ revision: 2, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, stations: [{ ...station("workers", "Workers", "brian@dev.internal"), sessions: [] }, owned] })
   expect(merger.current().stations.map(({ id }) => id)).toEqual(["workers"])
   expect(merger.machineForStation("wf-review")).toBeUndefined()
   expect(machine.referencedViewFingerprints("wf-review")).toEqual([])
@@ -951,13 +951,13 @@ test("a remote station nobody declared speaks for itself when a session on the s
 const updatingTo86 = { kind: "updating", from: "0.0.1-alpha.85", to: "0.0.1-alpha.86", loading: null } as const
 
 test("an updating machine keeps its last rows, frozen under the updating words, until a fresh snapshot replaces them", () => {
-  const local = mutableSource({ revision: 0, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [] })
+  const local = mutableSource({ revision: 0, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, stations: [] })
   const merger = createSnapshotMerger({ local: local.source })
   const machine = merger.machine("brian@dev.internal", "dev-brian")
   machine.registerStation("workers", "Workers")
   machine.beginStream("daemon-1", "stream-1").publish({
     revision: 3,
-    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
+    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
     stations: [station("workers", "Workers", "brian@dev.internal")],
   })
 
@@ -973,7 +973,7 @@ test("an updating machine keeps its last rows, frozen under the updating words, 
   machine.setState({ ...updatingTo86, loading: { activated: 1, of: 2 } })
   machine.beginStream("daemon-2", "stream-1").publish({
     revision: 1,
-    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
+    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
     stations: [{ ...station("workers", "Workers on 86", "brian@dev.internal"), sessions: [] }],
   })
   expect(merger.current().stations).toMatchObject([{
@@ -988,7 +988,7 @@ test("an updating machine keeps its last rows, frozen under the updating words, 
 })
 
 test("a machine settling after its update counts the stations still building, frames only those rows, and reads connected once none is", () => {
-  const local = mutableSource({ revision: 0, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [] })
+  const local = mutableSource({ revision: 0, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, stations: [] })
   const merger = createSnapshotMerger({ local: local.source })
   const machine = merger.machine("brian@dev.internal", "dev-brian")
   for (const id of ["workers", "pantry", "notes"]) machine.registerStation(id, id)
@@ -996,7 +996,7 @@ test("a machine settling after its update counts the stations still building, fr
   const remote = (id: string, frame: WireStation["frame"]) => ({ ...station(id, id, "brian@dev.internal"), sessions: [], frame })
   const stream = machine.beginStream("daemon-2", "stream-1")
   machine.setState(updatingTo86)
-  stream.publish({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [remote("workers", null), remote("pantry", building), remote("notes", building)] })
+  stream.publish({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, stations: [remote("workers", null), remote("pantry", building), remote("notes", building)] })
   machine.setState({ kind: "settling", from: "0.0.1-alpha.85", to: "0.0.1-alpha.86" })
 
   const loading = (count: number) => ({ kind: "provisioning" as const, detail: `dev-brian · alpha.86 · loading ${count} of 3 stations` })
@@ -1004,30 +1004,30 @@ test("a machine settling after its update counts the stations still building, fr
   expect(merger.current().stations.map(({ id, frame }) => [id, frame])).toEqual([["workers", null], ["pantry", loading(1)], ["notes", loading(1)]])
 
   const failed = { kind: "reload-failing", detail: "This station's build failed: The disk is full. Tend keeps retrying it." } as const
-  stream.publish({ revision: 2, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [remote("workers", null), remote("pantry", failed), remote("notes", building)] })
+  stream.publish({ revision: 2, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, stations: [remote("workers", null), remote("pantry", failed), remote("notes", building)] })
   expect(machine.connectionState()).toEqual({ ...updatingTo86, loading: { activated: 2, of: 3 } })
   expect(merger.current().stations.map(({ id, frame }) => [id, frame])).toEqual([["workers", null], ["pantry", failed], ["notes", loading(2)]])
 
-  stream.publish({ revision: 3, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [remote("workers", null), remote("pantry", failed), remote("notes", null)] })
+  stream.publish({ revision: 3, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, stations: [remote("workers", null), remote("pantry", failed), remote("notes", null)] })
   expect(machine.connectionState()).toEqual({ kind: "connected" })
   expect(merger.current().stations.map(({ id, frame }) => [id, frame])).toEqual([["workers", null], ["pantry", failed], ["notes", null]])
 })
 
 test("a machine whose stations are all live when its update answers reads connected at once", () => {
-  const local = mutableSource({ revision: 0, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [] })
+  const local = mutableSource({ revision: 0, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, stations: [] })
   const merger = createSnapshotMerger({ local: local.source })
   const machine = merger.machine("brian@dev.internal", "dev-brian")
   machine.registerStation("workers", "Workers")
   const stream = machine.beginStream("daemon-2", "stream-1")
   machine.setState(updatingTo86)
-  stream.publish({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [{ ...station("workers", "Workers", "brian@dev.internal"), sessions: [] }] })
+  stream.publish({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, stations: [{ ...station("workers", "Workers", "brian@dev.internal"), sessions: [] }] })
   machine.setState({ kind: "settling", from: "0.0.1-alpha.85", to: "0.0.1-alpha.86" })
   expect(machine.connectionState()).toEqual({ kind: "connected" })
   expect(merger.current().stations[0]?.frame).toBeNull()
 })
 
 test("hearing the same settling again neither restarts a settled update nor republishes a settling one", () => {
-  const local = mutableSource({ revision: 0, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [] })
+  const local = mutableSource({ revision: 0, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, stations: [] })
   const merger = createSnapshotMerger({ local: local.source })
   const machine = merger.machine("brian@dev.internal", "dev-brian")
   machine.registerStation("workers", "Workers")
@@ -1035,13 +1035,13 @@ test("hearing the same settling again neither restarts a settled update nor repu
   const settling = { kind: "settling", from: "0.0.1-alpha.85", to: "0.0.1-alpha.86" } as const
   const building = { kind: "building", detail: "Building this station; it goes live when its build finishes." } as const
   machine.setState(updatingTo86)
-  stream.publish({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [{ ...station("workers", "Workers", "brian@dev.internal"), sessions: [], frame: building }] })
+  stream.publish({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, stations: [{ ...station("workers", "Workers", "brian@dev.internal"), sessions: [], frame: building }] })
   machine.setState(settling)
   const published = merger.current()
   machine.setState(settling)
   expect(merger.current()).toBe(published)
   expect(machine.connectionState()).toEqual({ ...updatingTo86, loading: { activated: 0, of: 1 } })
-  stream.publish({ revision: 2, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [{ ...station("workers", "Workers", "brian@dev.internal"), sessions: [] }] })
+  stream.publish({ revision: 2, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, stations: [{ ...station("workers", "Workers", "brian@dev.internal"), sessions: [] }] })
   expect(machine.connectionState()).toEqual({ kind: "connected" })
   machine.setState(settling)
   expect(machine.connectionState()).toEqual({ kind: "connected" })
@@ -1051,11 +1051,11 @@ test("hearing the same settling again neither restarts a settled update nor repu
 })
 
 test("a fresh merger seeded with a machine's retained snapshot shows its rows before any stream opens", () => {
-  const local = mutableSource({ revision: 0, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [] })
+  const local = mutableSource({ revision: 0, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, stations: [] })
   const merger = createSnapshotMerger({ local: local.source })
   const machine = merger.machine("brian@dev.internal", "dev-brian")
   machine.registerStation("workers", "Workers")
-  machine.restore({ revision: 40, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [station("workers", "Workers", "brian@dev.internal")] })
+  machine.restore({ revision: 40, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, stations: [station("workers", "Workers", "brian@dev.internal")] })
 
   expect(merger.current().stations).toMatchObject([{
     id: "workers",
@@ -1066,20 +1066,20 @@ test("a fresh merger seeded with a machine's retained snapshot shows its rows be
 
   machine.beginStream("daemon-1", "stream-1").publish({
     revision: 1,
-    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
+    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
     stations: [{ ...station("workers", "Workers live", "brian@dev.internal"), sessions: [] }],
   })
-  machine.restore({ revision: 41, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [station("workers", "Stale", "brian@dev.internal")] })
+  machine.restore({ revision: 41, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, stations: [station("workers", "Stale", "brian@dev.internal")] })
   expect(merger.current().stations).toMatchObject([{ title: "Workers live", sessions: [], frame: null }])
 })
 
 test("remote board snapshots preserve element anchors and advance when an anchor changes", () => {
-  const local = mutableSource({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [] })
+  const local = mutableSource({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, stations: [] })
   const merger = createSnapshotMerger({ local: local.source })
   const machine = merger.machine("remote@host", "remote")
   machine.registerStation("docs", "Docs")
   const stream = machine.beginStream("daemon", "stream")
-  const publish = (element: string, revision: number) => stream.publish({ revision, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [{
+  const publish = (element: string, revision: number) => stream.publish({ revision, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, stations: [{
     ...station("docs", "Docs", "remote@host", revision),
     boards: { review: { revision, shapes: [
       { id: "doc", kind: "html", x: 10, y: 20, w: 744, h: 700, html: '<p id="row">Finding</p>' },

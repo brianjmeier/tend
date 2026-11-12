@@ -2,7 +2,9 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { mkdir, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 
+import { gardenSnapshotOf, tendiesOf } from "../../../../packages/gardens/src/snapshot-boards"
 import { STARTER_BOARDS } from "../../../../packages/gardens/src/starter-boards"
+import type { TendBoardSnapshot } from "../../../../packages/protocol/src/client"
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
 import { projectSnapshot } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
@@ -110,8 +112,11 @@ const openWorld = async (): Promise<World> => {
     if (station === undefined || session === undefined) throw new Error(`No session "${id}" stands.`)
     return { token: session.token, stationId: station.id, ...(session.parentId === undefined ? {} : { parentId: session.parentId }) }
   }
-  const tree = () => projectSnapshot(world.writer.current()).gardens
-    .map(({ id, parent, roles }) => [id, parent.kind === "home" ? "home" : parent.id, roles])
+  const tree = () => {
+    const snapshot = gardenSnapshotOf(projectSnapshot(world.writer.current()) as TendBoardSnapshot)
+    if (snapshot === null) throw new Error("The snapshot carries no gardens.")
+    return tendiesOf(snapshot).map(({ id, parent, roles }) => [id, parent, roles])
+  }
   return { writer: world.writer, rpc, expectOk, sessionOf, tree }
 }
 

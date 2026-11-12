@@ -207,17 +207,15 @@ describe("projectSnapshot", () => {
     expect(projectSnapshot(emptyStateDocument())).toEqual({
       revision: 0,
       homeGarden: homeGardenAsShipped(),
-      gardens: [],
       stations: [],
     })
   })
 
-  test("the wire sees facts and draws, never launches or tokens; a garden offers the roles its station declares", () => {
+  test("the wire sees facts and draws, never launches or tokens; a station carries the roles it declares and a session its garden's board", () => {
     const document = populatedDocument()
     expect(projectSnapshot({ ...document, stations: document.stations.map((station) => ({ ...station, childRoles: ["workers"] })) })).toEqual({
       revision: 41,
       homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
-      gardens: [{ id: "sess-a1", name: "PR #15", parent: { kind: "home" }, machine: "local", board: { template: { id: "blank", regions: [] }, proposals: [] }, roles: ["workers"] }],
       stations: [
         {
           id: "pr-babysitters",

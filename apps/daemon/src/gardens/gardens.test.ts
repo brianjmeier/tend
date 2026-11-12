@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 
+import { gardenSnapshotOf, tendiesOf } from "../../../../packages/gardens/src/snapshot-boards"
 import { CORE_SOURCES, STARTER_BOARDS } from "../../../../packages/gardens/src/starter-boards"
 import type { Region } from "../../../../packages/gardens/src/template"
+import type { TendBoardSnapshot } from "../../../../packages/protocol/src/client"
 import { HOME_GARDEN_ID } from "../../../../packages/protocol/src/garden-tree"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
@@ -77,8 +79,13 @@ const openWorld = async (stations: StationRecord[]): Promise<World> => {
 const parentOf = (world: World, id: string) =>
   world.writer.current().stations.flatMap((each) => each.sessions).find((each) => each.id === id)?.parentId
 
-const treeOf = (world: World) =>
-  projectSnapshot(world.writer.current()).gardens.map(({ id, parent }) => [id, parent.kind === "home" ? "home" : parent.id])
+const tendiesIn = (world: World) => {
+  const snapshot = gardenSnapshotOf(projectSnapshot(world.writer.current()) as TendBoardSnapshot)
+  if (snapshot === null) throw new Error("The snapshot carries no gardens.")
+  return tendiesOf(snapshot)
+}
+
+const treeOf = (world: World) => tendiesIn(world).map(({ id, parent }) => [id, parent])
 
 const TREE = () => [
   station("workers", [session("lead"), session("child", "lead"), session("grandchild", "child"), session("other")]),
@@ -201,7 +208,7 @@ describe("a garden's board", () => {
     const { id: proposal } = await world.gardens.boards.propose({ garden: id, edit: add(widget) }, PERSON)
     const expected = { template: STARTER_BOARDS.garden!, proposals: [{ id: proposal, edit: add(widget), by: { kind: "person" }, at: AT }] }
     expect(world.gardens.boards.read({ garden: id })).toEqual(expected as never)
-    expect(projectSnapshot(world.writer.current()).gardens[0]!.board).toEqual(expected as never)
+    expect(tendiesIn(world)[0]!.board).toEqual(expected as never)
     await world.gardens.boards.propose({ garden: HOME_GARDEN_ID, edit: { kind: "remove", region: "running" } }, PERSON)
     expect(projectSnapshot(world.writer.current()).homeGarden.board.proposals.map((each) => each.edit)).toEqual([{ kind: "remove", region: "running" }])
   })

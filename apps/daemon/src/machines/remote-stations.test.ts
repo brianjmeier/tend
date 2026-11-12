@@ -256,7 +256,7 @@ test("publication authority gate holds coordinator admission and is joined by sh
 })
 
 const empty: SnapshotSource = {
-  current: () => ({ revision: 0, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [] }),
+  current: () => ({ revision: 0, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, stations: [] }),
   subscribe: () => () => {},
 }
 
@@ -417,7 +417,7 @@ const privatePhoneGatewayFixture = async (phoneState: "existing" | "inert", cloc
         const identity = { protocolVersion: 1, daemonInstanceId: health().daemonInstanceId, streamId: "fixture-stream" }
         return new Response([ { ...identity, sequence: 0, type: "hello", buildId: TEND_BUILD_ID, artifactGeneration: generation },
           { ...identity, sequence: 1, type: "status", status: "ready" },
-          { ...identity, sequence: 2, type: "snapshot", snapshot: { revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [] } },
+          { ...identity, sequence: 2, type: "snapshot", snapshot: { revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, stations: [] } },
         ].map(line => JSON.stringify(line) + "\n").join(""), { headers: { "content-type": "application/x-ndjson" } })
       }
       if (path.startsWith("/v1/rpc/")) {
@@ -2314,7 +2314,7 @@ const uploads = (world: ReturnType<typeof fakeWorld>) =>
 test("each accepted machine snapshot is retained, and the next coordinator shows it before contact", async () => {
   const accepted: WireSnapshot = {
     revision: 5,
-    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
+    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
     stations: [{ ...remoteStation("workers", "Workers seen last", "brian@dev.internal") }],
   }
   let entries: RemoteStationOwnership[] = []
@@ -2366,7 +2366,7 @@ test("each accepted machine snapshot is retained, and the next coordinator shows
 
 const updatedSnapshot: WireSnapshot = {
   revision: 1,
-  homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
+  homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
   stations: [remoteStation("workers", "Workers", "brian@dev.internal"), remoteStation("pantry", "Pantry", "brian@dev.internal")],
 }
 
@@ -2460,7 +2460,7 @@ test("a machine that finished updating reads live while a station moving onto it
   const workersOnB = Promise.withResolvers<void>()
   const world = twoMachineWorld({
     updatingB: landed.promise,
-    bSnapshot: { revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [remoteStation("pantry", "Pantry", "b@dev.internal"), remoteStation("workers", "Workers", "b@dev.internal")] },
+    bSnapshot: { revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, stations: [remoteStation("pantry", "Pantry", "b@dev.internal"), remoteStation("workers", "Workers", "b@dev.internal")] },
   })
   world.gates.set("b\0workers", workersOnB.promise)
   const onA = { ...workersInput, host: "dev-a" }
@@ -2485,7 +2485,7 @@ test("an updating machine whose station's retirement fails still reads live once
   const landed = Promise.withResolvers<void>()
   const world = twoMachineWorld({
     updatingB: landed.promise,
-    bSnapshot: { revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [remoteStation("pantry", "Pantry", "b@dev.internal")] },
+    bSnapshot: { revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, stations: [remoteStation("pantry", "Pantry", "b@dev.internal")] },
     removalOnB: () => new MachineUnavailable({ machineId: "b@dev.internal" }),
   })
   const pantry = { ...workersInput, directoryName: "pantry-home", directory: "/stations/pantry-home", stationId: "pantry", title: "Pantry", host: "dev-b" }
@@ -2689,7 +2689,7 @@ test("a suspended generation fences an in-flight sync before it can restore a st
   await syncEntered
   merger.machine(machine.id, machine.label).beginStream("daemon", "stream").publish({
     revision: 1,
-    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
+    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
     stations: [{ ...remoteStation("workers", "Workers", machine.id), draw: { remote: true } }],
   })
   await coordinator.suspendStation("workers")
@@ -3278,7 +3278,7 @@ test("a delegated station keeps its remote record and overlays a failed local re
         handlers.onOpen({ daemonInstanceId: "daemon", streamId: "stream" })
         void handlers.onSnapshot({
           revision: 1,
-          homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
+          homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
           stations: [
             {
               id: "workers",
@@ -4477,7 +4477,7 @@ test("a version the host refuses to start stays a station outcome: it says why, 
       handlers.onOpen({ daemonInstanceId: "daemon", streamId: "stream" })
       void handlers.onSnapshot({
         revision: 1,
-        homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
+        homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
         stations: [{ id: "workers", title: "Workers", updatedRevision: 1, draw: { lastGood: true }, childRoles: [], view: null, sessions: [], frame: null }],
       })
       await new Promise<void>((resolve) =>
@@ -4556,7 +4556,7 @@ describe("a version a host refused to start", () => {
       ping: async () => true,
       readSnapshots: async ({ signal, onOpen, onSnapshot }) => {
         onOpen({ daemonInstanceId: machine, streamId: "stream" })
-        await onSnapshot({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [{ id: "workers", title: "Workers", updatedRevision: 1, draw: null, childRoles: [], view: null, sessions: [], frame: null }] })
+        await onSnapshot({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, stations: [{ id: "workers", title: "Workers", updatedRevision: 1, draw: null, childRoles: [], view: null, sessions: [], frame: null }] })
         await new Promise<void>((resolve) => signal?.addEventListener("abort", () => resolve(), { once: true }))
       },
     })
@@ -5654,7 +5654,7 @@ test("remote stream recovery keeps the last-good board and narrates provisioning
   }
   const snapshot = (generation: number): WireSnapshot => ({
     revision: 1,
-    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
+    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
     stations: [
       {
         id: "workers",
@@ -6025,7 +6025,7 @@ test("an initially unreachable declaration stays durable, and heals in the backg
       handlers.onOpen({ daemonInstanceId: "daemon", streamId: "stream" })
       await handlers.onSnapshot({
         revision: 1,
-        homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
+        homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
         stations: [
           {
             id: "workers",
@@ -6275,7 +6275,7 @@ test("remote snapshots cache their immutable view before publication", async () 
         handlers.onOpen({ daemonInstanceId: "daemon", streamId: "stream" })
         void handlers.onSnapshot({
           revision: 2,
-          homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
+          homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
           stations: [
             {
               id: "workers",
@@ -6408,7 +6408,7 @@ test("remote view custody retains only semantic references and clears on retirem
     fingerprint: string,
   ): WireSnapshot => ({
     revision: ++revision,
-    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
+    homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
     stations: [
       {
         id: "workers",
@@ -6502,7 +6502,7 @@ test("remote view custody includes machine identity across relocation", async ()
           })
           void handlers.onSnapshot({
             revision: 1,
-            homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
+            homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
             stations: [
               {
                 id: "workers",
@@ -6611,7 +6611,7 @@ test("coordinator stop aborts a view fetch before draining its machine stream", 
       handlers.onOpen({ daemonInstanceId: "daemon", streamId: "stream" })
       await handlers.onSnapshot({
         revision: 1,
-        homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
+        homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
         stations: [
           {
             id: "workers",
@@ -7448,7 +7448,7 @@ test("a release refuses while the pinned machine still reports live sessions", a
     .beginStream("daemon", "stream")
     .publish({
       revision: 1,
-      homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
+      homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
       stations: [
         {
           id: "workers",
@@ -7527,7 +7527,7 @@ test("active ownership restart deploys each machine before any station reload wi
     ping: async () => true,
     readSnapshots: async handlers => {
       handlers.onOpen({ daemonInstanceId: "updated-daemon", streamId: "restored" })
-      await handlers.onSnapshot({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [remoteStation("workers", "Workers", active.machineId)] })
+      await handlers.onSnapshot({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, stations: [remoteStation("workers", "Workers", active.machineId)] })
       await new Promise<void>(resolve => handlers.signal?.aborted ? resolve() : handlers.signal?.addEventListener("abort", () => resolve(), { once: true }))
     },
   }
@@ -7572,7 +7572,7 @@ test("suspended-only restart recovers session routing without awaiting lookup or
     ping: async () => true,
     readSnapshots: async handlers => {
       handlers.onOpen({ daemonInstanceId: "old-daemon", streamId: "retained" })
-      await handlers.onSnapshot({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [remoteStation("workers", "Remote workers", suspendedOwnership.machineId)] })
+      await handlers.onSnapshot({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, stations: [remoteStation("workers", "Remote workers", suspendedOwnership.machineId)] })
       await new Promise<void>(resolve => handlers.signal?.addEventListener("abort", () => resolve(), { once: true }))
     },
   }
@@ -7815,7 +7815,7 @@ describe("carried trees", () => {
         handlers.onOpen({ daemonInstanceId: "daemon", streamId: "stream" })
         void handlers.onSnapshot({
           revision: 1,
-          homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
+          homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
           stations: [{ id: "pantry", title: "Pantry", updatedRevision: 1, draw: { lastGood: true }, childRoles: [], view: null, sessions: [], frame: null }],
         })
         await new Promise<void>(resolve => handlers.signal?.addEventListener("abort", () => resolve(), { once: true }))
@@ -8059,7 +8059,7 @@ test("a declared carry crosses to a real host, lands in its slot, and an edit ma
       ping: async () => true,
       readSnapshots: async (handlers) => {
         handlers.onOpen({ daemonInstanceId: "daemon", streamId: "stream" })
-        void handlers.onSnapshot({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [{ id: "workers", title: "Pantry", updatedRevision: 1, draw: { lastGood: true }, childRoles: [], view: null, sessions: [], frame: null }] })
+        void handlers.onSnapshot({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, stations: [{ id: "workers", title: "Pantry", updatedRevision: 1, draw: { lastGood: true }, childRoles: [], view: null, sessions: [], frame: null }] })
         await new Promise<void>(resolve => handlers.signal?.addEventListener("abort", () => resolve(), { once: true }))
       },
     }
@@ -8207,7 +8207,7 @@ describe("a hosted station sync that cannot finish this pass", () => {
       readSnapshots: async ({ signal, onOpen, onSnapshot, onClosed }) => {
         opens += 1
         onOpen({ daemonInstanceId: `daemon-${opens}`, streamId: `stream-${opens}` })
-        await onSnapshot({ revision: opens, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [] })
+        await onSnapshot({ revision: opens, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, stations: [] })
         const dropped = await new Promise<boolean>((resolve) => {
           dropStream = () => resolve(true)
           signal?.addEventListener("abort", () => resolve(false), { once: true })

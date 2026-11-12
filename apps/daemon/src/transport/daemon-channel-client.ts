@@ -1,4 +1,4 @@
-import { decodeGardens, decodeHomeGarden, decodeRoles } from "../../../../packages/protocol/src/garden-tree"
+import { decodeHomeGarden, decodeRoles } from "../../../../packages/protocol/src/garden-tree"
 import { decodeGardenBoard } from "../../../../packages/protocol/src/garden-board"
 import { decodeSessionRevealed } from "../../../../packages/protocol/src/session-reveal"
 import { MACHINE_SEAL_BINDING_PATH, MACHINE_SEAL_BINDING_MAX_BYTES, decodeMachineSealBinding, decodeMachineSealBindingRequest, type MachineSealBindingRequest, type MachineSealBinding } from "../machines/machine-endpoint"
@@ -384,7 +384,7 @@ const decodeActions = (value: unknown): WireStation["actions"] => {
 export const decodeSnapshot = (value: unknown): WireSnapshot => {
   if (!isRecord(value)) refuse()
   const { inbox: _retiredInbox, composer: _composer, ...envelope } = value
-  const record = exact(envelope, ["revision", "homeGarden", "gardens", "stations"])
+  const record = exact(envelope, ["revision", "homeGarden", "stations"])
   if (
     !Number.isSafeInteger(record.revision) ||
     (record.revision as number) < 0 ||
@@ -395,7 +395,6 @@ export const decodeSnapshot = (value: unknown): WireSnapshot => {
   return {
     revision: record.revision as number,
     homeGarden: decodeHomeGarden(record.homeGarden, "homeGarden", () => refuse()),
-    gardens: decodeGardens(record.gardens, "gardens", () => refuse()),
     stations: record.stations.map(decodeStation),
   }
 }

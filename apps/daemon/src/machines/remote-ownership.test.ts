@@ -311,7 +311,7 @@ test("remote ownership refuses a pathname replacement after validation", async (
 
 const machineSnapshot = (title: string) => ({
   revision: 12,
-  homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
+  homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
   stations: [{
     id: "workers",
     title,

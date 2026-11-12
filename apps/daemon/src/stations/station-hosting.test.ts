@@ -4456,7 +4456,7 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
         handlers.onOpen({ daemonInstanceId: "daemon", streamId: "stream" })
         await handlers.onSnapshot({
           revision: 1,
-          homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
+          homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
           stations: [{ id: "remote", title: "Remote", updatedRevision: 1, draw: null, childRoles: [], view: null, sessions: [], frame: null }],
         })
         await new Promise<void>((resolve) =>
@@ -4558,7 +4558,7 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
         handlers.onOpen({ daemonInstanceId: "daemon", streamId: "stream" })
         await handlers.onSnapshot({
           revision: 1,
-          homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
+          homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
           stations: [
             {
               id: "workers",
@@ -4725,7 +4725,7 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
           remoteMachine.registerStation("workers", "Workers remote")
           remoteMachine.beginStream("daemon", "stream").publish({
             revision: 1,
-            homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
+            homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
             stations: [
               {
                 id: "workers",

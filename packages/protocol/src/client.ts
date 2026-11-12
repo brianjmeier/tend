@@ -10,7 +10,7 @@ import type { ConversationRead } from "./conversation-pages"
 import type { ConnectionFailureReason } from "./connection-state"
 import type { WireMachineUpdate } from "./board-snapshot"
 import type { WireMachineOutOfReach } from "./machine-reach"
-import type { HomeTendy, WireGarden, WireHomeGarden } from "./garden-tree"
+import type { HomeTendy, WireHomeGarden } from "./garden-tree"
 import type { GardenBoard } from "./garden-board"
 import type { AskCounts, AskOpened } from "./session-ask"
 import type { CredentialListing } from "./credentials-wire"
@@ -284,8 +284,6 @@ export interface TendBoardSnapshot {
   readonly revision: number
   /** Home's board and Home's Tendy. */
   readonly homeGarden?: WireHomeGarden
-  /** Every Tendy's garden, each under the Tendy that started it or Home. */
-  readonly gardens?: readonly WireGarden[]
   readonly stations: readonly TendBoardStation[]
   readonly machinePins?: readonly TendBoardMachinePin[]
   readonly machineUpdates?: readonly WireMachineUpdate[]

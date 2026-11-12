@@ -302,7 +302,6 @@ const mergedWithRemoteTendy = (): TendBoardSnapshot => {
     local: mutableSource({
       revision: 1,
       homeGarden: { board: board("home"), tendy: { kind: "none" } },
-      gardens: [],
       stations: [station("leads", "Leads", [session("lead", "Lead", {})], null, ["nursery"])],
     }),
   })
@@ -311,7 +310,6 @@ const mergedWithRemoteTendy = (): TendBoardSnapshot => {
   machine.beginStream("peer", "stream").publish({
     revision: 4,
     homeGarden: { board: board("home"), tendy: { kind: "none" } },
-    gardens: [],
     stations: [station("nursery", "Nursery", [session("far", "Far", { machine: REMOTE.machineId, parentId: "lead", conversation: working })], null, ["workers"])],
   })
   return merger.current() as TendBoardSnapshot
@@ -332,5 +330,67 @@ describe("a Tendy on another machine", () => {
     expect(viewOf(home, "garden.tendies", "tendies").tendies.map((row) => [row.id, row.machine, row.started.map((child) => [child.id, child.machine])])).toEqual([
       ["lead", null, [["far", "dev-brian"]]],
     ])
+  })
+})
+
+const publishing = (initial: WireSnapshot) => {
+  let current = initial
+  const subscribers = new Set<(snapshot: WireSnapshot) => void>()
+  const source: SnapshotSource = {
+    current: () => current,
+    subscribe: (subscriber) => {
+      subscribers.add(subscriber)
+      return () => subscribers.delete(subscriber)
+    },
+  }
+  const publish = (next: WireSnapshot): void => {
+    current = next
+    for (const subscriber of subscribers) subscriber(next)
+  }
+  return { source, publish }
+}
+
+const machineSnapshot = (revision: number, stations: readonly WireStation[]): WireSnapshot => ({ revision, homeGarden: { board: board("home"), tendy: { kind: "none" } }, stations: [...stations] })
+
+const remoteTendy = (id: string, parentId: string): WireSession => started(id, parentId, { machine: REMOTE.machineId })
+
+const mergedTree = (merged: WireSnapshot) => grownIn(merged.stations).map(({ id, parent, machine }) => [id, parent, machine])
+
+describe("the merged snapshot's tree of Tendies", () => {
+  test("a remote Tendy nests under the Tendy that started it on the reading machine, and its own child under it", () => {
+    const local = publishing(machineSnapshot(3, [station("leads", "Leads", [started("lead", undefined, {})], null, [])]))
+    const merger = createSnapshotMerger({ local: local.source })
+    const machine = merger.machine(REMOTE.machineId, REMOTE.label)
+    machine.registerStation("workers", "Workers")
+    machine.beginStream("daemon", "stream").publish(machineSnapshot(9, [station("workers", "Workers", [remoteTendy("far", "lead"), remoteTendy("farther", "far")], null, [])]))
+    expect(mergedTree(merger.current())).toEqual([["lead", "home", "local"], ["far", "lead", REMOTE.machineId], ["farther", "far", REMOTE.machineId]])
+  })
+
+  test("a Tendy whose parent no machine shows is in Home", () => {
+    const merger = createSnapshotMerger({ local: publishing(machineSnapshot(3, [])).source })
+    const machine = merger.machine(REMOTE.machineId, REMOTE.label)
+    machine.registerStation("workers", "Workers")
+    machine.beginStream("daemon", "stream").publish(machineSnapshot(9, [station("workers", "Workers", [remoteTendy("stray", "unreachable")], null, [])]))
+    expect(mergedTree(merger.current())).toEqual([["stray", "home", REMOTE.machineId]])
+  })
+
+  test("a parent that arrives later takes its child in, and the merged snapshot is published again", () => {
+    const local = publishing(machineSnapshot(3, []))
+    const merger = createSnapshotMerger({ local: local.source })
+    const machine = merger.machine(REMOTE.machineId, REMOTE.label)
+    machine.registerStation("workers", "Workers")
+    machine.beginStream("daemon", "stream").publish(machineSnapshot(9, [station("workers", "Workers", [remoteTendy("far", "lead")], null, [])]))
+    const before = merger.current()
+    local.publish(machineSnapshot(4, [station("leads", "Leads", [started("lead", undefined, {})], null, [])]))
+    expect(merger.current().revision).toBeGreaterThan(before.revision)
+    expect(mergedTree(merger.current())).toEqual([["lead", "home", "local"], ["far", "lead", REMOTE.machineId]])
+  })
+
+  test("this machine's Tendies grow first, then each other machine's, whatever order the stations arrive in", () => {
+    const tree = grownIn([
+      station("workers", "Workers", [remoteTendy("far", "gone"), started("near", undefined, {})], null, []),
+      station("reviewers", "Reviewers", [started("other", undefined, { machine: "brian@another" })], null, []),
+    ]).map(({ id }) => id)
+    expect(tree).toEqual(["near", "other", "far"])
   })
 })

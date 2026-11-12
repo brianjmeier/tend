@@ -593,10 +593,9 @@ export const createRemoteProcedureRouter = (options: {
     options.view.current().stations.find((station) => station.sessions.some((session) => session.id === id))?.id
   const requireRoleOffered = (parent: unknown, role: unknown): void => {
     if (typeof parent !== "string" || typeof role !== "string") return
-    const parentRole = roleOfViewed(parent)
-    const garden = options.view.current().gardens.find((candidate) => candidate.id === parent)
-    if (parentRole === undefined || garden === undefined) return
-    const refusal = roleRefusal(parentRole, garden.roles, role)
+    const holder = options.view.current().stations.find((station) => station.sessions.some((session) => session.id === parent))
+    if (holder === undefined) return
+    const refusal = roleRefusal(holder.id, holder.childRoles, role)
     if (refusal !== undefined) speakably(refusal)
   }
   const forwardedSpawn = procedures["sessions.spawn"]
@@ -635,7 +634,7 @@ export const createRemoteProcedureRouter = (options: {
   if (forwardedAdopt !== undefined) {
     procedures["sessions.adopt"] = async (input, execution) => {
       if (isRecord(input) && typeof input.id === "string" && typeof input.parent === "string") {
-        const parentOf = parentInTree(options.view.current().gardens)
+        const parentOf = parentInTree(options.view.current().stations.flatMap((station) => station.sessions))
         const caller = execution?.caller
         const scope = caller?.kind === "agent" ? parentScopeRefusal({ kind: "tendy", id: caller.sessionId }, { holderOf: roleOfViewed, parentOf }, { tendy: input.id, parent: input.parent }) : undefined
         if (scope !== undefined) speakably(scope)

@@ -1,45 +1,16 @@
 import { describe, expect, test } from "bun:test"
 
-import { adoptionRefusal, decodeGardens, decodeHomeGarden, HOME_GARDEN_ID, nestGardens, parentScopeRefusal, roleRefusal, type GardenNode, type WireGarden } from "./garden-tree"
+import { adoptionRefusal, decodeHomeGarden, HOME_GARDEN_ID, parentInTree, parentScopeRefusal, roleRefusal } from "./garden-tree"
+import { decodeGardenBoard } from "./garden-board"
 
 const refuse = (detail: string): never => {
   throw new Error(detail)
 }
 
-const garden = (id: string, parent: WireGarden["parent"]): WireGarden => ({
-  id,
-  name: `The ${id} garden`,
-  parent,
-  machine: "local",
-  board: { template: { id: "garden", regions: [] }, proposals: [] },
-  roles: ["workers"],
-})
-
 const tendies = { id: "tendies", title: "Tendies", area: { column: 1, row: 1, columns: 6, rows: 2 }, component: "tendies", source: { name: "garden.tendies", params: {} } }
 
-describe("a garden tree on the wire", () => {
-  test("decodes gardens that grow in Home or in a garden listed before them", () => {
-    const tree = [garden("g-a", { kind: "home" }), garden("g-b", { kind: "garden", id: "g-a" })]
-    expect(decodeGardens(structuredClone(tree), "gardens", refuse)).toEqual(tree)
-  })
-
-  test.each([
-    ["not a list", {}, "gardens must be an array"],
-    ["an extra key", [{ ...garden("g-a", { kind: "home" }), colour: "green" }], "gardens[0]"],
-    ["a garden named Home's id", [garden(HOME_GARDEN_ID, { kind: "home" })], `gardens[0].id must not be "${HOME_GARDEN_ID}"`],
-    ["a repeated id", [garden("g-a", { kind: "home" }), garden("g-a", { kind: "home" })], 'gardens[1].id repeats "g-a"'],
-    ["a name that is not words", [{ ...garden("g-a", { kind: "home" }), name: 7 }], "gardens[0].name"],
-    ["a parent listed after it", [garden("g-b", { kind: "garden", id: "g-a" }), garden("g-a", { kind: "home" })], 'gardens[0].parent names "g-a", which no garden before it is'],
-    ["a parent kind it does not know", [{ ...garden("g-a", { kind: "home" }), parent: { kind: "station" } }], "gardens[0].parent.kind"],
-    ["a machine left empty", [{ ...garden("g-a", { kind: "home" }), machine: "" }], "gardens[0].machine"],
-    ["a role named twice", [{ ...garden("g-a", { kind: "home" }), roles: ["workers", "workers"] }], 'gardens[0].roles repeats "workers"'],
-    ["a region whose component is not one", [{ ...garden("g-a", { kind: "home" }), board: { template: { id: "garden", regions: [{ ...tendies, component: "sidebar" }] }, proposals: [] } }], "gardens[0].board.template.regions[0].component is unknown"],
-    ["a proposal whose edit is not one", [{ ...garden("g-a", { kind: "home" }), board: { template: { id: "garden", regions: [] }, proposals: [{ id: "p-1", edit: { kind: "paint" }, by: { kind: "person" }, at: "2026-11-11T10:00:00.000Z" }] } }], "gardens[0].board.proposals[0].edit.kind is unknown"],
-  ])("refuses %s", (_, value, words) => {
-    expect(() => decodeGardens(value, "gardens", refuse)).toThrow(words)
-  })
-
-  test("decodes a board's template and the proposals made to it, whoever proposed them", () => {
+describe("a garden's board on the wire", () => {
+  test("decodes a board's template and the proposals made to it, whoever proposed them, and Home's board beside Home's Tendy", () => {
     const board = {
       template: { id: "garden", regions: [tendies] },
       proposals: [
@@ -49,28 +20,17 @@ describe("a garden tree on the wire", () => {
         { id: "p-4", edit: { kind: "remove", region: "tendies" }, by: { kind: "role", role: "workers" }, at: "2026-11-11T10:03:00.000Z" },
       ],
     }
-    const tree = [{ ...garden("g-a", { kind: "home" }), board }]
-    expect(decodeGardens(structuredClone(tree), "gardens", refuse)).toEqual(tree as unknown as WireGarden[])
+    expect(decodeGardenBoard(structuredClone(board), "board", refuse)).toEqual(board as never)
     expect(decodeHomeGarden({ board, tendy: { kind: "tendy", id: "sess-a" } }, "homeGarden", refuse)).toEqual({ board, tendy: { kind: "tendy", id: "sess-a" } } as never)
     expect(() => decodeHomeGarden({ board }, "homeGarden", refuse)).toThrow("homeGarden")
     expect(() => decodeHomeGarden({ board, tendy: { kind: "tendy" } }, "homeGarden", refuse)).toThrow("homeGarden.tendy is missing \"id\"")
   })
-
 })
 
-const node = (id: string, parentId: string | null): GardenNode => ({ ...garden(id, { kind: "home" }), parentId }) as GardenNode
-
-describe("the tree of Tendies", () => {
-  const nested = (nodes: GardenNode[]) => nestGardens(nodes).map(({ id, parent }) => [id, parent.kind === "home" ? "home" : parent.id])
-
-  test("each Tendy grows under the Tendy that started it, parents before children, whatever order they arrive in", () => {
-    expect(nested([node("child", "lead"), node("grandchild", "child"), node("lead", null)]))
-      .toEqual([["lead", "home"], ["child", "lead"], ["grandchild", "child"]])
-  })
-
-  test("a Tendy whose parent is not in the tree is in Home, and so are Tendies caught in a loop", () => {
-    expect(nested([node("stray", "unreachable"), node("a", "b"), node("b", "a"), node("self", "self")]))
-      .toEqual([["stray", "home"], ["self", "home"], ["a", "home"], ["b", "a"]])
+describe("the tree a merged view checks an adoption against", () => {
+  test("a Tendy's parent is the Tendy that started it, unless that one is missing or the chain loops back", () => {
+    const parentOf = parentInTree([{ id: "lead" }, { id: "child", parentId: "lead" }, { id: "stray", parentId: "unreachable" }, { id: "a", parentId: "b" }, { id: "b", parentId: "a" }, { id: "self", parentId: "self" }])
+    expect(["lead", "child", "stray", "a", "b", "self", "unknown"].map(parentOf)).toEqual([undefined, "lead", undefined, undefined, "a", undefined, undefined])
   })
 })
 
