@@ -2626,6 +2626,8 @@ pub enum PermissionVerdict {
 pub enum PermissionDecider {
     #[serde(rename = "checker")]
     Checker,
+    #[serde(rename = "off")]
+    Off,
     #[serde(rename = "once")]
     Once,
     #[serde(rename = "repeat")]
@@ -2698,6 +2700,28 @@ pub struct PermissionsJudgeCommandInput {
     pub session_id: String,
     pub argv: Vec<String>,
     pub cwd: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PermissionsSwitchInputChecks {
+    #[serde(rename = "off")]
+    Off,
+    #[serde(rename = "on")]
+    On,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PermissionsSwitchInput {
+    #[serde(rename = "stationId")]
+    pub station_id: String,
+    pub checks: PermissionsSwitchInputChecks,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChecksSwitchAnswer {
+    #[serde(rename = "offSince")]
+    pub off_since: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

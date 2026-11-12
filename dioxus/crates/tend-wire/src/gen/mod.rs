@@ -109,6 +109,7 @@ pub fn each(visit: &mut impl Visit) {
     visit.visit::<permissions::Checks>();
     visit.visit::<permissions::Judge>();
     visit.visit::<permissions::JudgeCommand>();
+    visit.visit::<permissions::Switch>();
     visit.visit::<reports::File>();
     visit.visit::<reports::List>();
     visit.visit::<requests::Forget>();

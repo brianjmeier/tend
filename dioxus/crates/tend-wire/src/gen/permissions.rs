@@ -13,7 +13,7 @@ impl Procedure for AllowOnce {
     type Output = types::PermissionCheck;
 }
 
-/// Read the calls this daemon's permission gate judged, newest first: each one's door, tool, subject, verdict (allowed, refused, or unavailable: the checker could not answer or did not judge the call, which never counts as a refusal), reason and who decided (the checker, a repeat, the person's allow-once, or no checker, for a saved program's call on a session none gates). `sessionId` narrows to one session. Never available as an agent tool.
+/// Read the calls this daemon's permission gate judged, newest first: each one's door, tool, subject, verdict (allowed, refused, or unavailable: the checker could not answer or did not judge the call, which never counts as a refusal), reason and who decided (the checker, a repeat, the person's allow-once, the person having turned this machine's checks off, or no checker, for a saved program's call on a session none gates). `sessionId` narrows to one session. Never available as an agent tool.
 pub struct Checks;
 
 impl crate::sealed::Sealed for Checks {}
@@ -40,4 +40,13 @@ impl Procedure for JudgeCommand {
     const NAME: &'static str = "permissions.judgeCommand";
     type Input = types::PermissionsJudgeCommandInput;
     type Output = types::Never;
+}
+
+pub struct Switch;
+
+impl crate::sealed::Sealed for Switch {}
+impl Procedure for Switch {
+    const NAME: &'static str = "permissions.switch";
+    type Input = types::PermissionsSwitchInput;
+    type Output = types::ChecksSwitchAnswer;
 }
