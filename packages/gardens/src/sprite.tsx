@@ -1,16 +1,14 @@
 import type { Palette } from "./views"
 
-const ATLAS_ROOT = "/tendy"
-const ATLAS_WIDTH = 480
-const ATLAS_HEIGHT = 1216
-const CELL_WIDTH = 60
-const CELL_HEIGHT = 64
+const SPRITE_ROOT = "/tendy"
+const WIDTH = 60
+const HEIGHT = 64
 
 type SpriteSize = "small" | "big"
 
 const SCALE: Readonly<Record<SpriteSize, number>> = { small: 0.375, big: 1.5 }
 
-const ATLAS: Readonly<Record<Palette, string>> = {
+const SPRITE: Readonly<Record<Palette, string>> = {
   "station-1": "sage",
   "station-2": "lavender",
   "station-3": "ochre",
@@ -28,11 +26,10 @@ export function Sprite({ palette, size }: { readonly palette: Palette; readonly 
       data-sprite={palette}
       className="inline-block flex-none bg-no-repeat"
       style={{
-        width: CELL_WIDTH * scale,
-        height: CELL_HEIGHT * scale,
-        backgroundImage: `url("${ATLAS_ROOT}/tendy-${ATLAS[palette]}.png")`,
-        backgroundSize: `${ATLAS_WIDTH * scale}px ${ATLAS_HEIGHT * scale}px`,
-        backgroundPosition: "0 0",
+        width: WIDTH * scale,
+        height: HEIGHT * scale,
+        backgroundImage: `url("${SPRITE_ROOT}/tendy-${SPRITE[palette]}.png")`,
+        backgroundSize: "100% 100%",
       }}
     />
   )
