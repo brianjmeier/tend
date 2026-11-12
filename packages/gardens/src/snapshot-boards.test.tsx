@@ -209,6 +209,20 @@ describe("the boards drawn from a snapshot", () => {
     expect(region("pulls").textContent).toContain("Cap retries per endpoint")
   })
 
+  test("a region bound to the garden's canvas draws the canvas of that garden's Tendy; Home has one only once it has a Tendy", () => {
+    const canvas = { name: "garden.canvas", params: {} }
+    const drawing: WireBoard = { template: { id: "drawing", regions: [{ id: "canvas", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "canvas", source: canvas }] }, proposals: [] }
+    const drawn: TendBoardSnapshot = {
+      ...SNAPSHOT,
+      homeGarden: { board: drawing, tendy: { kind: "none" } },
+      gardens: SNAPSHOT.gardens!.map((each) => (each.id === "billing" ? { ...each, board: drawing } : each)),
+    }
+
+    expect(viewOf(boardsOfSnapshot(drawn)(opened("billing"))!, "garden.canvas", "canvas")).toEqual({ tendy: "billing" })
+    expect(boardsOfSnapshot(drawn)(HOME)!.sources[sourceKey(canvas)]).toBeUndefined()
+    expect(viewOf(boardsOfSnapshot({ ...drawn, homeGarden: { board: drawing, tendy: { kind: "tendy", id: "billing" } } })(HOME)!, "garden.canvas", "canvas")).toEqual({ tendy: "billing" })
+  })
+
   test("a Tendy no snapshot shows has no board, and an old daemon's snapshot without gardens draws none", () => {
     expect(boardsOfSnapshot(SNAPSHOT)(opened("gone"))).toBeNull()
     expect(gardenSnapshotOf({ revision: 1, stations: [] })).toBeNull()

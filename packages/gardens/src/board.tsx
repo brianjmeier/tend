@@ -4,7 +4,7 @@ import { Component, useContext, useState, type ReactNode } from "react"
 import { cx } from "../../kit/src/cx"
 import { Icon } from "../../kit/src/icons"
 import { FOCUS_RING, Press } from "../../kit/src/primitives"
-import { Acting, Conversing, RegionHeading, RENDERS } from "./regions"
+import { Acting, Conversing, EDGE_TO_EDGE, RegionHeading, RENDERS } from "./regions"
 import { Sprite } from "./sprite"
 import { COMPONENTS, GRID_COLUMNS, sourceKey, type Region } from "./template"
 import type { Act, Board, FloatingTendy, ProposalView, Sources, Talk } from "./views"
@@ -144,7 +144,8 @@ export function GardenBoard({ board, onAct }: { readonly board: Board; readonly 
                   data-component={region.component}
                   data-proposal={proposal?.id}
                   className={cx(
-                    "flex min-w-0 flex-col bg-paper px-3 py-2",
+                    "flex min-w-0 flex-col bg-paper",
+                    !EDGE_TO_EDGE.has(region.component) && "px-3 py-2",
                     proposal !== undefined && !isKept ? "border border-dashed border-accent" : cx("border-b border-line", region.area.column + region.area.columns <= GRID_COLUMNS && "border-r"),
                     proposal?.change === "remove" && isKept && "opacity-60",
                   )}

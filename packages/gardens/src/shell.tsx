@@ -7,7 +7,7 @@ import { FOCUS_RING, IconButton, Kbd } from "../../kit/src/primitives"
 import { EmptyState } from "../../kit/src/rows"
 import { HOME_GARDEN_ID } from "../../protocol/src/garden-tree"
 import { GardenBoard } from "./board"
-import { Conversing } from "./regions"
+import { Canvases, Conversing } from "./regions"
 import type { Act, Board, Tab } from "./views"
 
 export type OpenTab = Exclude<Tab, { readonly kind: "home" }>
@@ -31,6 +31,7 @@ export function GardenShell({
   boardOf,
   onAct,
   conversation,
+  canvas,
   archive,
 }: {
   readonly ref?: Ref<GardenShellHandle>
@@ -39,6 +40,7 @@ export function GardenShell({
   readonly boardOf: (tab: Tab) => Board | null
   readonly onAct: (act: Act) => void
   readonly conversation: (tendy: string) => ReactNode
+  readonly canvas: (tendy: string) => ReactNode
   readonly archive: ReactNode
 }) {
   const [tabs, setTabs] = useState<readonly OpenTab[]>(initialTabs)
@@ -108,7 +110,9 @@ export function GardenShell({
         <BoardPanel label={labelOf(shown)} board={board}>
           {board === null ? null : (
             <Conversing.Provider value={conversation}>
-              <GardenBoard key={keyOf(shown)} board={board} onAct={act} />
+              <Canvases.Provider value={canvas}>
+                <GardenBoard key={keyOf(shown)} board={board} onAct={act} />
+              </Canvases.Provider>
             </Conversing.Provider>
           )}
         </BoardPanel>

@@ -197,7 +197,7 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
     expect(proposed.homeGarden.tendy).toEqual({ kind: "tendy", id: garden })
 
     const unknown = await rpc(world, "gardens.board.propose", { garden, edit: { kind: "add", region: { ...sidebar, id: "pulls", component: "bound-list", source: { name: "github.pulls", params: {} } } } })
-    expect(unknown.body.error.message).toContain('"github.pulls" is not a source. The sources are: garden.asks, garden.conversation, garden.drawing, garden.running, garden.tendies, garden.tendy.')
+    expect(unknown.body.error.message).toContain('"github.pulls" is not a source. The sources are: garden.asks, garden.canvas, garden.conversation, garden.drawing, garden.running, garden.tendies, garden.tendy.')
 
     await expectOk(world, "gardens.board.lock", { garden })
     await expectOk(world, "gardens.board.lock", { garden: "home" })

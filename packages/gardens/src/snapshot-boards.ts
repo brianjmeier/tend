@@ -190,13 +190,22 @@ export const boardsOf = (snapshot: GardenSnapshot, now: number): ((tab: Tab) => 
     proposals: board.proposals.map((proposal) => ({ id: proposal.id, region: editedRegion(proposal.edit), change: proposal.edit.kind, by: proposerOf(proposal.by) })),
   })
 
-  const sourcesOf = (template: Template, id: string, header: TendyHeaderView, members: readonly Tendy[], conversation: Tendy | undefined): Sources => {
+  const surfacesOf = (tendy: Tendy | undefined): readonly (readonly [string, () => SourceView])[] => {
+    if (tendy === undefined) return []
+    const view = { tendy: tendy.garden.id }
+    return [
+      [sourceKey(own("garden.conversation")), () => ({ shape: "conversation", view })],
+      [sourceKey(own("garden.canvas")), () => ({ shape: "canvas", view })],
+    ]
+  }
+
+  const sourcesOf = (template: Template, id: string, header: TendyHeaderView, members: readonly Tendy[], tendy: Tendy | undefined): Sources => {
     const core = new Map<string, () => SourceView>([
       [sourceKey(own("garden.tendy")), () => ({ shape: "tendy", view: header })],
       [sourceKey(own("garden.tendies")), () => ({ shape: "tendies", view: { tendies: childrenOf(id).map(rowOf) } })],
       [sourceKey(own("garden.asks")), () => ({ shape: "asks", view: { asks: members.flatMap(askOf) } })],
       [sourceKey(own("garden.running")), () => ({ shape: "running", view: { items: running } })],
-      ...(conversation === undefined ? [] : [[sourceKey(own("garden.conversation")), (): SourceView => ({ shape: "conversation", view: { tendy: conversation.garden.id } })] as const]),
+      ...surfacesOf(tendy),
     ])
     return Object.fromEntries(template.regions.flatMap((region) => {
       const key = sourceKey(region.source)

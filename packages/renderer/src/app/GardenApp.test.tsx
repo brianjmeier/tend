@@ -6,6 +6,7 @@ import { act, cleanup, fireEvent, render, within } from "../../test-support/rend
 import { STARTER_BOARDS, type OpenTab, type Region } from "../../../gardens/src/index"
 import { createFakeTendClient, type FakeTendClient, type TendBoardSnapshot, type TendClientState, type TendGardensPort } from "../../../protocol/src/client"
 import type { GardenBoard, Proposal } from "../../../protocol/src/garden-board"
+import { preloadBoardCanvas } from "../boards/LazyBoardCanvas"
 import { GardenApp, HOME_OPENING } from "./GardenApp"
 
 afterEach(cleanup)
@@ -24,6 +25,9 @@ const NOTE: Proposal = {
 const LOCKED: GardenBoard = { template: STARTER_BOARDS.garden, proposals: [] }
 const PROPOSED: GardenBoard = { ...LOCKED, proposals: [NOTE] }
 const WITH_NOTE: GardenBoard = { template: { ...STARTER_BOARDS.garden, regions: [...STARTER_BOARDS.garden.regions, NOTE_REGION] }, proposals: [] }
+
+const CANVAS_REGION: Region = { id: "canvas", title: null, area: { column: 1, row: 4, columns: 12, rows: 1 }, component: "canvas", source: { name: "garden.canvas", params: {} } }
+const WITH_CANVAS: GardenBoard = { template: { ...STARTER_BOARDS.garden, regions: [...STARTER_BOARDS.garden.regions, CANVAS_REGION] }, proposals: [] }
 
 const snapshotWith = (board: GardenBoard, revision: number): TendBoardSnapshot => ({
   revision,
@@ -364,6 +368,25 @@ describe("the garden app on a live snapshot", () => {
 
     expect(calls).toEqual([["restore", "retired"]])
     expect(document.querySelector('[role="tab"][aria-selected="true"]')!.textContent).toBe("Retired idea")
+  })
+
+  test("a canvas region on a Tendy's board draws that Tendy's canvas with what is on it", async () => {
+    await preloadBoardCanvas()
+    const drawn = snapshotWith(WITH_CANVAS, 1)
+    const client = createFakeTendClient(
+      ready({
+        ...drawn,
+        stations: drawn.stations.map((station) => ({
+          ...station,
+          sessions: station.sessions.map((session) => ({ ...session, conversation: { ...session.conversation!, boards: { plan: { name: "Plan", revision: 1, shapes: [{ id: "intake", kind: "rect" as const, x: 0, y: 0, w: 200, h: 60, text: "Intake" }] } } } })),
+        })),
+      }),
+    )
+    const view = render(<GardenApp client={client} opening={{ tabs: [BILLING_TAB], active: BILLING_TAB }} />)
+    await act(frame)
+
+    expect(region("canvas")!.querySelector('[data-canvas="billing"] [data-shape="intake"]')).not.toBeNull()
+    view.unmount()
   })
 
   test("an answered ask stays until the snapshot drops it, then leaves Needs you and the Tendy leaves the Needs you plate", async () => {

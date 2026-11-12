@@ -1,7 +1,7 @@
 export const GRID_COLUMNS = 12
 export const GRID_ROWS = 100
 
-export const SHAPES = ["tendy", "asks", "tendies", "list", "running", "drawing", "conversation"] as const
+export const SHAPES = ["tendy", "asks", "tendies", "list", "running", "drawing", "conversation", "canvas"] as const
 
 export type Shape = (typeof SHAPES)[number]
 
@@ -18,6 +18,7 @@ export const COMPONENTS = {
   "always-running": "running",
   drawn: "drawing",
   conversation: "conversation",
+  canvas: "canvas",
 } as const satisfies Record<string, Shape>
 
 export type ComponentName = keyof typeof COMPONENTS

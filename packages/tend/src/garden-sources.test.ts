@@ -23,7 +23,7 @@ describe("a station registering board sources", () => {
   test.each([
     ["not an object", [], "sources must be an object"],
     ["a name that is not a word", { "open pulls": { shape: "list", params: [] } }, 'sources: "open pulls" is not a name'],
-    ["a shape outside the list", { open: { shape: "table", params: [] } }, 'sources.open.shape must be one of: tendy, asks, tendies, list, running, drawing, conversation.'],
+    ["a shape outside the list", { open: { shape: "table", params: [] } }, 'sources.open.shape must be one of: tendy, asks, tendies, list, running, drawing, conversation, canvas.'],
     ["a field a source does not take", { open: { shape: "list", params: [], colour: "red" } }, 'sources.open has "colour"'],
     ["a parameter named twice", { open: { shape: "list", params: ["repo", "repo"] } }, 'sources.open.params names "repo" twice'],
   ])("is refused for %s", (_, sources, words) => {

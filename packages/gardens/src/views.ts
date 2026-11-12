@@ -77,6 +77,8 @@ export type DrawingView = { readonly by: string; readonly drawing: Drawing }
 
 export type ConversationView = { readonly tendy: string }
 
+export type CanvasView = { readonly tendy: string }
+
 export type ShapeViews = {
   readonly tendy: TendyHeaderView
   readonly asks: AsksView
@@ -85,6 +87,7 @@ export type ShapeViews = {
   readonly running: RunningView
   readonly drawing: DrawingView
   readonly conversation: ConversationView
+  readonly canvas: CanvasView
 }
 
 export type SourceView = { readonly [S in Shape]: { readonly shape: S; readonly view: ShapeViews[S] } }[Shape]

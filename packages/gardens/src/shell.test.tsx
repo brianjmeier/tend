@@ -18,7 +18,22 @@ const TIDAL_WREN_BOARD = boardOf(
   "tidal-wren",
 )
 
+const DRAWING = { name: "garden.canvas", params: {} }
+const PALE_LYNX_TAB: OpenTab = { kind: "tendy", id: "pale-lynx", name: "pale-lynx" }
+const PALE_LYNX_BOARD = boardOf(
+  {
+    id: "pale-lynx",
+    regions: [
+      { id: "canvas", title: null, area: { column: 1, row: 1, columns: 8, rows: 1 }, component: "canvas", source: DRAWING },
+      { id: "conversation", title: null, area: { column: 9, row: 1, columns: 4, rows: 1 }, component: "conversation", source: TALKING },
+    ],
+  },
+  sourcesOf([[DRAWING, { shape: "canvas", view: { tendy: "pale-lynx" } }], [TALKING, { shape: "conversation", view: { tendy: "pale-lynx" } }]]),
+  "pale-lynx",
+)
+
 const boards = (tab: Tab): Board | null => {
+  if (tab.kind === "tendy" && tab.id === "pale-lynx") return PALE_LYNX_BOARD
   if (tab.kind === "home") return HOME_BOARD
   if (tab.kind === "tendy" && tab.id === "billing") return BILLING_BOARD
   if (tab.kind === "tendy" && tab.id === "tidal-wren") return TIDAL_WREN_BOARD
@@ -27,7 +42,7 @@ const boards = (tab: Tab): Board | null => {
 
 const shell = (opening: readonly OpenTab[], active: Tab) => {
   const acts: Act[] = []
-  const view = render(<GardenShell initialTabs={opening} initialActive={active} boardOf={boards} onAct={(act) => acts.push(act)} conversation={(tendy) => <p>Talking with {tendy}</p>} archive={<p>What was archived</p>} />)
+  const view = render(<GardenShell initialTabs={opening} initialActive={active} boardOf={boards} onAct={(act) => acts.push(act)} conversation={(tendy) => <p>Talking with {tendy}</p>} canvas={(tendy) => <p>Canvas of {tendy}</p>} archive={<p>What was archived</p>} />)
   return { view, acts }
 }
 
@@ -78,6 +93,17 @@ describe("the garden shell", () => {
     expect(selected()).toBe("tidal-wren")
     expect(within(document.querySelector('[data-region="conversation"]') as HTMLElement).getByText("Talking with tidal-wren")).toBeDefined()
     expect(view.queryByText("Talking with billing")).toBeNull()
+  })
+
+  test("a Tendy's canvas is a region of its board, the size the template gives it, drawn by the canvas the shell is given", () => {
+    shell([PALE_LYNX_TAB], PALE_LYNX_TAB)
+    const canvas = document.querySelector('[data-region="canvas"]') as HTMLElement
+
+    expect(within(canvas).getByText("Canvas of pale-lynx")).toBeDefined()
+    expect(canvas.style.gridColumn).toBe("1 / span 8")
+    expect(canvas.className).not.toContain("px-3")
+    expect(document.querySelector('[data-region="conversation"]')!.className).toContain("px-3")
+    expect(within(document.querySelector('[data-region="conversation"]') as HTMLElement).getByText("Talking with pale-lynx")).toBeDefined()
   })
 
   test("the archive opens in a tab of its own, drawn by what the shell is given, and closes back to Home", () => {

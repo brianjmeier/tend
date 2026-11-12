@@ -4,9 +4,13 @@ import "../../../kit/src/design-system.css"
 import { TendViewProvider } from "../../../kit/src/index"
 import { EmptyState } from "../../../kit/src/rows"
 import { answerOf, boardsOf, GardenShell, gardenSnapshotOf, rolesOffered, type Act, type GardenShellHandle, type GardenSnapshot, type OpenTab, type Tab } from "../../../gardens/src/index"
-import type { TendBoardSnapshot, TendClientPort } from "../../../protocol/src/client"
+import { reducedMotionIsRequested } from "../../../kit/src/screen"
+import type { TendBoardSession, TendBoardSnapshot, TendBoardStation, TendClientPort } from "../../../protocol/src/client"
 import { NO_PALETTE_HISTORY, type PaletteHistory } from "../../../protocol/src/palette-history"
+import { DESKTOP_HAND } from "../boards/hand"
+import { BoardCanvas } from "../boards/LazyBoardCanvas"
 import { RefusalToast } from "../boards/RefusalToast"
+import { useFirstBoard } from "../boards/use-first-board"
 import { openExternalHref } from "../platform/external-links"
 import { SessionSurface } from "../sessions/SessionSurface"
 import { renameAsPerson } from "../client/person-rename"
@@ -41,6 +45,16 @@ const pressed = (client: TendClientPort, snapshot: GardenSnapshot, act: Act): Pr
   if (act.kind === "archive") return client.sessions.archive(act.tendy)
   if (act.kind === "home-tendy") return client.gardens.setHomeTendy({ kind: "tendy", id: act.tendy })
   return null
+}
+
+function Canvas({ client, session, stations }: { readonly client: TendClientPort; readonly session: TendBoardSession; readonly stations: readonly TendBoardStation[] }) {
+  const { refusal, dismiss } = useFirstBoard(client, session)
+  return (
+    <>
+      <BoardCanvas key={session.id} client={client} session={session} stations={stations} viewer={DESKTOP_HAND} fitting="whole" prefersReducedMotion={reducedMotionIsRequested} />
+      <RefusalToast refusal={refusal} onGone={dismiss} />
+    </>
+  )
 }
 
 function Archive({ client, snapshot, onOpen }: { readonly client: TendClientPort; readonly snapshot: TendBoardSnapshot; readonly onOpen: (tab: Tab) => void }) {
@@ -131,9 +145,14 @@ export function GardenApp({ client, opening }: { readonly client: TendClientPort
       </TendViewProvider>
     )
   }
+  const canvas = (tendy: string) => {
+    const found = held.get(tendy)
+    if (found === undefined || found.session.conversation === undefined) return <EmptyState icon="shapes">This Tendy has no canvas.</EmptyState>
+    return <Canvas client={client} session={found.session} stations={snapshot.stations} />
+  }
   return (
     <div className="relative flex h-dvh flex-col" data-app="">
-      <GardenShell ref={shell} initialTabs={opening.tabs} initialActive={opening.active} boardOf={boardOf} onAct={act} conversation={conversation} archive={<Archive client={client} snapshot={state.snapshot} onOpen={(tab) => shell.current?.open(tab)} />} />
+      <GardenShell ref={shell} initialTabs={opening.tabs} initialActive={opening.active} boardOf={boardOf} onAct={act} conversation={conversation} canvas={canvas} archive={<Archive client={client} snapshot={state.snapshot} onOpen={(tab) => shell.current?.open(tab)} />} />
       {palette === null ? null : (
         <CommandPalette
           title="Jump to a garden or a Tendy"

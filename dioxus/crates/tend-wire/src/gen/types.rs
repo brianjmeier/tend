@@ -2207,6 +2207,8 @@ pub enum RegionComponent {
     AlwaysRunning,
     #[serde(rename = "bound-list")]
     BoundList,
+    #[serde(rename = "canvas")]
+    Canvas,
     #[serde(rename = "conversation")]
     Conversation,
     #[serde(rename = "drawn")]

@@ -9,6 +9,7 @@ export const CORE_SOURCES: SourceCatalogue = {
   "garden.running": { shape: "running", params: [] },
   "garden.drawing": { shape: "drawing", params: ["drawing"] },
   "garden.conversation": { shape: "conversation", params: [] },
+  "garden.canvas": { shape: "canvas", params: [] },
 }
 
 export const STARTER_BOARD_NAMES = ["home", "garden", "blank"] as const

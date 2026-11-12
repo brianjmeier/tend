@@ -165,6 +165,10 @@ The daemon is built to this shape: the session record is the Tendy, its
 - No purple. The accent is ink and the tinted surfaces are neutral grey. The
   state colours stay.
 - It must be plain what is board and what is not.
+- The canvas you zoom and pan is one pane of the board, not the whole board.
+  The layout stays fixed and readable; zoom and pan work inside the pane
+  only. A role decides how big the pane is, and a role that gives it the
+  whole board is the station shell's canvas again.
 
 ## Goals, and how each is checked
 
@@ -230,7 +234,15 @@ Left open by the daemon work, for Brian:
   against the shape beyond its name. A source the draw does not feed draws
   empty.
 
+- The `canvas` component bound to `garden.canvas` draws the garden's Tendy's
+  whiteboard, the same canvas the station shell mounts, edge to edge in its
+  region. Zoom and pan stay inside it; the header and the rest of the board
+  do not move. No starter board has it yet: a role adds it to its own.
+
 Left open by the shell, for Brian:
+
+- The floating Tendy sits in a strip under the board, so a canvas given the
+  whole board stops above that strip instead of running under the Tendy.
 
 - New Tendy starts a Tendy under the garden on screen, in a role it offers
   (stations with an agent). What it is for is both its name and its first

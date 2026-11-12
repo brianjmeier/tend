@@ -12,6 +12,7 @@ import type {
   Act,
   Ask,
   AsksView,
+  CanvasView,
   ConversationView,
   DrawingView,
   Layout,
@@ -343,6 +344,19 @@ function Conversation({ view }: { readonly view: ConversationView }) {
   )
 }
 
+export const Canvases = createContext<(tendy: string) => ReactNode>(() => null)
+
+function Canvas({ view }: { readonly view: CanvasView }) {
+  const canvas = useContext(Canvases)
+  return (
+    <div className="relative flex min-h-[420px] flex-1 flex-col" data-canvas={view.tendy}>
+      {canvas(view.tendy)}
+    </div>
+  )
+}
+
+export const EDGE_TO_EDGE: ReadonlySet<ComponentName> = new Set<ComponentName>(["canvas"])
+
 type Renders = {
   readonly [C in ComponentName]: (props: { readonly title: string | null; readonly view: ShapeViews[(typeof COMPONENTS)[C]] }) => ReactNode
 }
@@ -356,4 +370,5 @@ export const RENDERS: Renders = {
   "always-running": AlwaysRunning,
   drawn: Drawn,
   conversation: ({ view }) => <Conversation view={view} />,
+  canvas: ({ view }) => <Canvas view={view} />,
 }

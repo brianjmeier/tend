@@ -1,6 +1,7 @@
 import { addRegion, CORE_SOURCES, moveRegion, own, parseTemplate, STARTER_BOARDS, type GridArea, type OpenTab, type Parsed, type Template } from "tend/gardens"
 
 import type { TendArchivedSession, TendBoardConversation, TendBoardSession, TendBoardSnapshot, TendBoardStation, TendChatPort } from "../../../packages/protocol/src/client"
+import type { BoardRecord } from "../../../packages/boards/src/board-geometry"
 import type { GardenBoard, Proposal } from "../../../packages/protocol/src/garden-board"
 import type { WireGarden } from "../../../packages/protocol/src/garden-tree"
 import type { Opening } from "../../../packages/renderer/src/app/GardenApp"
@@ -118,6 +119,32 @@ const TENDIES: readonly Planted[] = [
   tendy("scratch", "Scratch", "workers", null, idle("Idle since Monday."), 4000, []),
 ]
 
+const DRAWINGS: Readonly<Record<string, BoardRecord>> = {
+  "calm-moth": {
+    name: "Rounding cases",
+    revision: 1,
+    shapes: [
+      { id: "line", kind: "rect", x: 0, y: 0, w: 220, h: 64, text: "Line total" },
+      { id: "tax", kind: "rect", x: 300, y: 0, w: 220, h: 64, text: "Tax per line" },
+      { id: "round", kind: "diamond", x: 600, y: -18, w: 220, h: 100, text: "Round per line or per invoice?" },
+      { id: "jpy", kind: "rect", x: 900, y: -80, w: 220, h: 64, text: "JPY: no minor unit" },
+      { id: "chf", kind: "rect", x: 900, y: 20, w: 220, h: 64, text: "CHF: nearest 0.05" },
+      { id: "usd", kind: "rect", x: 900, y: 120, w: 220, h: 64, text: "USD, EUR: half up" },
+      { id: "a1", kind: "arrow", from: "line", to: "tax" },
+      { id: "a2", kind: "arrow", from: "tax", to: "round" },
+      { id: "a3", kind: "arrow", from: "round", to: "jpy" },
+      { id: "a4", kind: "arrow", from: "round", to: "chf" },
+      { id: "a5", kind: "arrow", from: "round", to: "usd" },
+    ],
+  },
+}
+
+const drawingOn = (planted: Planted): TendBoardConversation | null => {
+  const drawing = DRAWINGS[planted.id]
+  if (planted.conversation === null || drawing === undefined) return planted.conversation
+  return { ...planted.conversation, boards: { cases: drawing } }
+}
+
 const sessionOf = (planted: Planted): TendBoardSession => ({
   id: planted.id,
   callsign: `called-${planted.id}`,
@@ -131,7 +158,7 @@ const sessionOf = (planted: Planted): TendBoardSession => ({
   createdAt: minutesAgo(planted.minutes),
   lastActiveAt: minutesAgo(planted.minutes),
   ...(planted.parent === null ? {} : { parentId: planted.parent }),
-  ...(planted.conversation === null ? {} : { conversation: planted.conversation }),
+  ...(planted.conversation === null ? {} : { conversation: drawingOn(planted) ?? planted.conversation }),
 })
 
 const gardenOf = (planted: Planted, boards: Readonly<Record<string, GardenBoard>>): WireGarden => ({
@@ -219,7 +246,20 @@ export const FIXTURE_ARCHIVED: readonly TendArchivedSession[] = [
   { stationId: "reviewers", id: "review-418", callsign: "slate-heron", displayName: "Review of #418", archivedAt: "2026-11-09T12:00:00.000Z", archivedBy: { kind: "station", stationId: "reviewers" } },
 ]
 
-export type GardenScreen = "home" | "home-with-sidebar" | "garden" | "proposed" | "tendy" | "archive"
+const CALM_MOTH_TAB: OpenTab = { kind: "tendy", id: "calm-moth", name: "calm-moth" }
+
+const CANVAS_BESIDE: Template = {
+  id: "canvas-beside",
+  regions: [
+    { id: "tendy", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "tendy-header", source: own("garden.tendy") },
+    { id: "canvas", title: null, area: { column: 1, row: 2, columns: 8, rows: 1 }, component: "canvas", source: own("garden.canvas") },
+    { id: "conversation", title: null, area: { column: 9, row: 2, columns: 4, rows: 1 }, component: "conversation", source: own("garden.conversation") },
+  ],
+}
+
+const CANVAS_WHOLE: Template = { id: "canvas-whole", regions: [{ id: "canvas", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "canvas", source: own("garden.canvas") }] }
+
+export type GardenScreen = "home" | "home-with-sidebar" | "garden" | "proposed" | "tendy" | "archive" | "canvas" | "canvas-whole"
 
 export const SCREENS: Readonly<Record<GardenScreen, { readonly opening: Opening; readonly snapshot: TendBoardSnapshot }>> = {
   home: { opening: { tabs: [], active: { kind: "home" } }, snapshot: snapshotOf(STARTER_BOARDS.home, {}) },
@@ -227,6 +267,8 @@ export const SCREENS: Readonly<Record<GardenScreen, { readonly opening: Opening;
   garden: { opening: { tabs: [BILLING_TAB], active: BILLING_TAB }, snapshot: snapshotOf(STARTER_BOARDS.home, {}) },
   proposed: { opening: { tabs: [BILLING_TAB], active: BILLING_TAB }, snapshot: snapshotOf(STARTER_BOARDS.home, { billing: { template: STARTER_BOARDS.garden, proposals: PROPOSALS } }) },
   tendy: { opening: { tabs: [BILLING_TAB, TIDAL_WREN_TAB], active: TIDAL_WREN_TAB }, snapshot: snapshotOf(STARTER_BOARDS.home, {}) },
+  canvas: { opening: { tabs: [BILLING_TAB, CALM_MOTH_TAB], active: CALM_MOTH_TAB }, snapshot: snapshotOf(STARTER_BOARDS.home, { "calm-moth": locked(CANVAS_BESIDE) }) },
+  "canvas-whole": { opening: { tabs: [BILLING_TAB, CALM_MOTH_TAB], active: CALM_MOTH_TAB }, snapshot: snapshotOf(STARTER_BOARDS.home, { "calm-moth": locked(CANVAS_WHOLE) }) },
   archive: { opening: { tabs: [BILLING_TAB, { kind: "archive" }], active: { kind: "archive" } }, snapshot: snapshotOf(STARTER_BOARDS.home, {}) },
 }
 
