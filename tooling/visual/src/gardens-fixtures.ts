@@ -3,7 +3,6 @@ import { addRegion, CORE_SOURCES, moveRegion, own, parseTemplate, STARTER_BOARDS
 import type { TendArchivedSession, TendBoardConversation, TendBoardSession, TendBoardSnapshot, TendBoardStation, TendChatPort } from "../../../packages/protocol/src/client"
 import type { BoardRecord } from "../../../packages/boards/src/board-geometry"
 import type { GardenBoard, Proposal } from "../../../packages/protocol/src/garden-board"
-import type { WireGarden } from "../../../packages/protocol/src/garden-tree"
 import type { Opening } from "../../../packages/renderer/src/app/GardenApp"
 
 export const FIXTURE_NOW = Date.parse("2026-11-11T11:30:00.000Z")
@@ -79,44 +78,42 @@ type Planted = {
   readonly conversation: TendBoardConversation | null
   readonly minutes: number
   readonly board: GardenBoard
-  readonly roles: readonly string[]
 }
 
-const tendy = (id: string, name: string, role: string, parent: string | null, conversation: TendBoardConversation | null, minutes: number, roles: readonly string[]): Planted => ({
+const tendy = (id: string, name: string, role: string, parent: string | null, conversation: TendBoardConversation | null, minutes: number, board: Template): Planted => ({
   id,
   name,
   role,
   parent,
   conversation,
   minutes,
-  board: locked(roles.length === 0 ? WORKER_BOARD : STARTER_BOARDS.garden),
-  roles,
+  board: locked(board),
 })
 
-const ROLES: readonly (readonly [string, string, TendBoardStation["frame"], string])[] = [
-  ["leads", "Leads", null, "local"],
-  ["workers", "Workers", null, "local"],
-  ["planners", "Planners", null, "local"],
-  ["reviewers", "Reviewers", null, DEV_BOX],
-  ["fixers", "Fixers", null, "local"],
-  ["pantry", "Pantry", { kind: "loop-failing", detail: "disk 94%, new leases paused" }, "local"],
-  ["tunnels", "Tunnels", null, "local"],
+const ROLES: readonly (readonly [string, string, TendBoardStation["frame"], string, readonly string[]])[] = [
+  ["leads", "Leads", null, "local", ["workers", "fixers", "reviewers", "planners"]],
+  ["workers", "Workers", null, "local", []],
+  ["planners", "Planners", null, "local", []],
+  ["reviewers", "Reviewers", null, DEV_BOX, ["reviewers"]],
+  ["fixers", "Fixers", null, "local", []],
+  ["pantry", "Pantry", { kind: "loop-failing", detail: "disk 94%, new leases paused" }, "local", []],
+  ["tunnels", "Tunnels", null, "local", []],
 ]
 
 const machineOf = (role: string): string => ROLES.find(([id]) => id === role)?.[3] ?? "local"
 
 const TENDIES: readonly Planted[] = [
-  tendy("billing", "Billing rewrite", "leads", null, idle("Two things need you: a cap question and a proration question."), 20, ["workers", "fixers", "reviewers", "planners"]),
-  tendy("tidal-wren", "tidal-wren", "workers", "billing", asking("Make the retry cap a setting per endpoint, or per plan?", [["endpoint", "Per endpoint"], ["plan", "Per plan"]]), 41, []),
-  tendy("pale-lynx", "pale-lynx", "fixers", "billing", working("#421. Answering whether refunds prorate."), 120, []),
-  tendy("quiet-heron", "quiet-heron", "workers", "billing", working("Tax rounding follow-up. Waiting on one Tendy it started."), 130, ["planners"]),
-  tendy("calm-moth", "calm-moth", "planners", "quiet-heron", working("Listing the rounding cases by currency."), 14, []),
-  tendy("dusk-otter", "dusk-otter", "reviewers", "billing", working("#418. Reading the second commit."), 360, []),
-  tendy("pairing", "Phone pairing", "leads", null, idle("1 of 4 shipped · 1 pull request open"), 50, ["workers"]),
-  tendy("amber-lion", "amber-lion", "workers", "pairing", asking("The scan fails on guest wifi. Fall back to a 6-digit code, or show an error?", [["code", "6-digit code"], ["error", "Show an error"]]), 138, []),
-  tendy("reviews", "Reviews", "reviewers", null, idle("#3977 in review · #3961 waits on its author"), 90, ["reviewers"]),
-  tendy("kind-finch", "kind-finch", "reviewers", "reviews", working("#3977. Second pass on the migration."), 22, []),
-  tendy("scratch", "Scratch", "workers", null, idle("Idle since Monday."), 4000, []),
+  tendy("billing", "Billing rewrite", "leads", null, idle("Two things need you: a cap question and a proration question."), 20, STARTER_BOARDS.garden),
+  tendy("tidal-wren", "tidal-wren", "workers", "billing", asking("Make the retry cap a setting per endpoint, or per plan?", [["endpoint", "Per endpoint"], ["plan", "Per plan"]]), 41, WORKER_BOARD),
+  tendy("pale-lynx", "pale-lynx", "fixers", "billing", working("#421. Answering whether refunds prorate."), 120, WORKER_BOARD),
+  tendy("quiet-heron", "quiet-heron", "workers", "billing", working("Tax rounding follow-up. Waiting on one Tendy it started."), 130, STARTER_BOARDS.garden),
+  tendy("calm-moth", "calm-moth", "planners", "quiet-heron", working("Listing the rounding cases by currency."), 14, WORKER_BOARD),
+  tendy("dusk-otter", "dusk-otter", "reviewers", "billing", working("#418. Reading the second commit."), 360, WORKER_BOARD),
+  tendy("pairing", "Phone pairing", "leads", null, idle("1 of 4 shipped · 1 pull request open"), 50, STARTER_BOARDS.garden),
+  tendy("amber-lion", "amber-lion", "workers", "pairing", asking("The scan fails on guest wifi. Fall back to a 6-digit code, or show an error?", [["code", "6-digit code"], ["error", "Show an error"]]), 138, WORKER_BOARD),
+  tendy("reviews", "Reviews", "reviewers", null, idle("#3977 in review · #3961 waits on its author"), 90, STARTER_BOARDS.garden),
+  tendy("kind-finch", "kind-finch", "reviewers", "reviews", working("#3977. Second pass on the migration."), 22, WORKER_BOARD),
+  tendy("scratch", "Scratch", "workers", null, idle("Idle since Monday."), 4000, WORKER_BOARD),
 ]
 
 const DRAWINGS: Readonly<Record<string, BoardRecord>> = {
@@ -145,7 +142,7 @@ const drawingOn = (planted: Planted): TendBoardConversation | null => {
   return { ...planted.conversation, boards: { cases: drawing } }
 }
 
-const sessionOf = (planted: Planted): TendBoardSession => ({
+const sessionOf = (planted: Planted, boards: Readonly<Record<string, GardenBoard>>): TendBoardSession => ({
   id: planted.id,
   callsign: `called-${planted.id}`,
   identityRevision: 0,
@@ -155,26 +152,17 @@ const sessionOf = (planted: Planted): TendBoardSession => ({
   terminal: "pi",
   mail: { revision: 0, count: 0 },
   card: { station: null, agent: null },
+  board: boards[planted.id] ?? planted.board,
   createdAt: minutesAgo(planted.minutes),
   lastActiveAt: minutesAgo(planted.minutes),
   ...(planted.parent === null ? {} : { parentId: planted.parent }),
   ...(planted.conversation === null ? {} : { conversation: drawingOn(planted) ?? planted.conversation }),
 })
 
-const gardenOf = (planted: Planted, boards: Readonly<Record<string, GardenBoard>>): WireGarden => ({
-  id: planted.id,
-  name: planted.name,
-  parent: planted.parent === null ? { kind: "home" } : { kind: "garden", id: planted.parent },
-  machine: machineOf(planted.role),
-  board: boards[planted.id] ?? planted.board,
-  roles: [...planted.roles],
-})
-
 const snapshotOf = (home: Template, boards: Readonly<Record<string, GardenBoard>>): TendBoardSnapshot => ({
   revision: 1,
   homeGarden: { board: locked(home), tendy: { kind: "none" } },
-  gardens: TENDIES.map((planted) => gardenOf(planted, boards)),
-  stations: ROLES.map(([id, title, frame]) => ({
+  stations: ROLES.map(([id, title, frame, , childRoles]) => ({
     id,
     title,
     agent: "pi",
@@ -182,7 +170,8 @@ const snapshotOf = (home: Template, boards: Readonly<Record<string, GardenBoard>
     draw: null,
     view: null,
     frame,
-    sessions: TENDIES.filter((planted) => planted.role === id).map(sessionOf),
+    childRoles,
+    sessions: TENDIES.filter((planted) => planted.role === id).map((planted) => sessionOf(planted, boards)),
   })),
   machinePins: ROLES.filter(([, , , machine]) => machine !== "local").map(([id, , , machine]) => ({ stationId: id, machineId: machine, isThisMachine: false, pinned: "dev-brian", declared: "dev-brian" })),
 })
@@ -261,7 +250,7 @@ const CANVAS_WHOLE: Template = { id: "canvas-whole", regions: [{ id: "canvas", t
 
 const checksOff = (snapshot: TendBoardSnapshot): TendBoardSnapshot => ({
   ...snapshot,
-  stations: [...snapshot.stations, { id: "safety", title: "Safety", updatedRevision: 0, draw: null, view: null, frame: null, sessions: [], checker: { offSince: minutesAgo(140) } }],
+  stations: [...snapshot.stations, { id: "safety", title: "Safety", updatedRevision: 0, draw: null, view: null, frame: null, childRoles: [], sessions: [], checker: { offSince: minutesAgo(140) } }],
 })
 
 export type GardenScreen = "home" | "home-with-sidebar" | "garden" | "proposed" | "tendy" | "archive" | "canvas" | "canvas-whole" | "checks-off"

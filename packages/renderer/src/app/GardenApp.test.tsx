@@ -32,7 +32,6 @@ const WITH_CANVAS: GardenBoard = { template: { ...STARTER_BOARDS.garden, regions
 const snapshotWith = (board: GardenBoard, revision: number): TendBoardSnapshot => ({
   revision,
   homeGarden: { board: { template: STARTER_BOARDS.home, proposals: [] }, tendy: { kind: "tendy", id: "billing" } },
-  gardens: [{ id: "billing", name: "Billing rewrite", parent: { kind: "home" }, machine: "local", board, roles: ["workers"] }],
   stations: [
     {
       id: "leads",
@@ -41,6 +40,7 @@ const snapshotWith = (board: GardenBoard, revision: number): TendBoardSnapshot =
       draw: null,
       view: null,
       frame: null,
+      childRoles: ["workers"],
       sessions: [
         {
           id: "billing",
@@ -52,6 +52,7 @@ const snapshotWith = (board: GardenBoard, revision: number): TendBoardSnapshot =
           terminal: "fake",
           mail: { revision: 0, count: 0 },
           card: { station: null, agent: null },
+          board,
           conversation: {
             program: "pi",
             status: "waiting",
@@ -65,7 +66,7 @@ const snapshotWith = (board: GardenBoard, revision: number): TendBoardSnapshot =
         },
       ],
     },
-    { id: "workers", title: "Workers", agent: "pi", updatedRevision: 0, draw: null, view: null, frame: null, sessions: [] },
+    { id: "workers", title: "Workers", agent: "pi", updatedRevision: 0, draw: null, view: null, frame: null, childRoles: ["workers"], sessions: [] },
   ],
 })
 
@@ -73,10 +74,9 @@ const withSprout = (snapshot: TendBoardSnapshot): TendBoardSnapshot => {
   const { conversation: _asking, ...lead } = snapshot.stations[0]!.sessions[0]!
   return {
   ...snapshot,
-  gardens: [...snapshot.gardens!, { id: "sprout", name: "Add the products test", parent: { kind: "garden", id: "billing" }, machine: "local", board: LOCKED, roles: ["workers"] }],
   stations: snapshot.stations.map((station) =>
     station.id === "workers"
-      ? { ...station, sessions: [{ ...lead, id: "sprout", callsign: "called-sprout", displayName: "Add the products test", parentId: "billing" }] }
+      ? { ...station, sessions: [{ ...lead, id: "sprout", callsign: "called-sprout", displayName: "Add the products test", parentId: "billing", board: LOCKED }] }
       : station,
   ),
   }

@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { STARTER_BOARDS, type GardenSnapshot } from "../../../gardens/src/index"
-import type { TendBoardSession, TendBoardStation } from "../../../protocol/src/client"
+import { STARTER_BOARDS, type GardenSession, type GardenSnapshot, type GardenStation } from "../../../gardens/src/index"
 import type { GardenBoard } from "../../../protocol/src/garden-board"
 import { NO_PALETTE_HISTORY, paletteHistoryOf, type PaletteHistory } from "../../../protocol/src/palette-history"
 import { gardenPaletteSections, type GardenPaletteWorld } from "./garden-palette"
@@ -10,7 +9,7 @@ const NOW = Date.UTC(2026, 10, 11, 12)
 const MINUTE = 60_000
 const BOARD: GardenBoard = { template: STARTER_BOARDS.garden, proposals: [] }
 
-const tendy = (id: string, displayName: string): TendBoardSession => ({
+const tendy = (id: string, displayName: string): GardenSession => ({
   id,
   callsign: `called-${id}`,
   identityRevision: 0,
@@ -20,22 +19,23 @@ const tendy = (id: string, displayName: string): TendBoardSession => ({
   terminal: "fake",
   mail: { revision: 0, count: 0 },
   card: { station: null, agent: null },
+  board: BOARD,
 })
 
-const WORKERS: TendBoardStation = {
+const WORKERS: GardenStation = {
   id: "workers",
   title: "Workers",
   agent: "pi",
   updatedRevision: 0,
   draw: null,
   view: null,
+  childRoles: ["workers"],
   frame: null,
   sessions: [tendy("rewrite", "Billing rewrite"), tendy("retries", "Billing retries"), tendy("pairing", "Phone pairing")],
 }
 
 const SNAPSHOT: GardenSnapshot = {
   homeGarden: { board: { template: STARTER_BOARDS.home, proposals: [] }, tendy: { kind: "none" } },
-  gardens: WORKERS.sessions.map((session) => ({ id: session.id, name: session.displayName, parent: { kind: "home" as const }, machine: "local", board: BOARD, roles: ["workers"] })),
   stations: [WORKERS],
   machinePins: [],
 }

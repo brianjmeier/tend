@@ -6,9 +6,8 @@ import { cleanup, render, within } from "../../renderer/test-support/render"
 import type { WireSession, WireSnapshot, WireStation } from "../../protocol/src/board-snapshot"
 import type { TendBoardSnapshot } from "../../protocol/src/client"
 import type { GardenBoard as WireBoard } from "../../protocol/src/garden-board"
-import type { WireGarden } from "../../protocol/src/garden-tree"
 import { createSnapshotMerger, type SnapshotSource } from "../../protocol/src/snapshot-merge"
-import { answerOf, boardsOf, gardenSnapshotOf, GardenBoard, rolesOffered, sourceKey, STARTER_BOARDS, type Board, type Shape, type ShapeViews, type Tab } from "./index"
+import { answerOf, boardsOf, gardenSnapshotOf, GardenBoard, rolesOffered, sourceKey, STARTER_BOARDS, tendiesOf, type Board, type Shape, type ShapeViews, type Tab } from "./index"
 
 afterEach(cleanup)
 
@@ -27,30 +26,20 @@ const session = (id: string, name: string, more: Partial<WireSession>): WireSess
   terminal: "fake",
   mail: { revision: 0, count: 0 },
   card: { station: null, agent: null },
-  board: { template: { id: "garden", regions: [] }, proposals: [] },
+  board: board("garden"),
   lastActiveAt: minutesAgo(5),
   ...more,
 })
 
-const station = (id: string, title: string, sessions: readonly WireSession[], frame: WireStation["frame"]): WireStation => ({
+const station = (id: string, title: string, sessions: readonly WireSession[], frame: WireStation["frame"], childRoles: readonly string[]): WireStation => ({
   id,
   title,
   updatedRevision: 0,
   draw: null,
-  childRoles: [],
+  childRoles: [...childRoles],
   view: null,
   sessions: [...sessions],
   frame,
-})
-
-const garden = (id: string, name: string, parent: WireGarden["parent"], more: Partial<WireGarden>): WireGarden => ({
-  id,
-  name,
-  parent,
-  machine: "local",
-  board: board("garden"),
-  roles: ["workers"],
-  ...more,
 })
 
 const working = { program: "pi", status: "running" as const, revision: 1, epoch: 1, pendingRequests: 0, asks: { waiting: 0, open: 0 }, statusLine: "Reading the second commit." }
@@ -68,14 +57,8 @@ const asking = {
 const SNAPSHOT: TendBoardSnapshot = {
   revision: 3,
   homeGarden: { board: board("home"), tendy: { kind: "none" } },
-  gardens: [
-    garden("billing", "Billing rewrite", { kind: "home" }, {}),
-    garden("tidal-wren", "tidal-wren", { kind: "garden", id: "billing" }, { roles: [] }),
-    garden("quiet-heron", "quiet-heron", { kind: "garden", id: "billing" }, {}),
-    garden("calm-moth", "calm-moth", { kind: "garden", id: "quiet-heron" }, { roles: [] }),
-  ],
   stations: [
-    station("leads", "Leads", [session("billing", "Billing rewrite", { subtitle: "acme/billing" })], null),
+    station("leads", "Leads", [session("billing", "Billing rewrite", { subtitle: "acme/billing" })], null, ["workers"]),
     {
       ...station(
         "workers",
@@ -86,13 +69,19 @@ const SNAPSHOT: TendBoardSnapshot = {
           session("calm-moth", "calm-moth", { parentId: "quiet-heron", lastActiveAt: minutesAgo(14) }),
         ],
         null,
+        [],
       ),
       agent: "pi",
     },
-    station("pantry", "Pantry", [], { kind: "loop-failing", detail: "disk 94%, new leases paused" }),
+    station("pantry", "Pantry", [], { kind: "loop-failing", detail: "disk 94%, new leases paused" }, []),
   ],
   machinePins: [],
 }
+
+const withBillingBoard = (snapshot: TendBoardSnapshot, drawn: WireBoard): TendBoardSnapshot => ({
+  ...snapshot,
+  stations: snapshot.stations.map((each) => ({ ...each, sessions: each.sessions.map((one) => (one.id === "billing" ? { ...one, board: drawn } : one)) })),
+})
 
 const boardsOfSnapshot = (snapshot: TendBoardSnapshot): ((tab: Tab) => Board | null) => {
   const garden = gardenSnapshotOf(snapshot)
@@ -197,10 +186,10 @@ describe("the boards drawn from a snapshot", () => {
     const quiet = { ...pulls, id: "quiet", source: { name: "prs.closed", params: {} } }
     const odd = { ...pulls, id: "odd", source: { name: "prs.odd", params: {} } }
     const list = { from: "github · 2m", items: [{ id: "#41", title: "Cap retries per endpoint", end: "2h", word: "review", tone: "warn" as const }] }
+    const withPulls = withBillingBoard(SNAPSHOT, { template: { ...STARTER_BOARDS.garden, regions: [...STARTER_BOARDS.garden.regions, pulls, quiet, odd] }, proposals: [] })
     const fed: TendBoardSnapshot = {
-      ...SNAPSHOT,
-      gardens: SNAPSHOT.gardens!.map((each) => (each.id === "billing" ? { ...each, board: { template: { ...STARTER_BOARDS.garden, regions: [...STARTER_BOARDS.garden.regions, pulls, quiet, odd] }, proposals: [] } } : each)),
-      stations: [...SNAPSHOT.stations, { ...station("prs", "PRs", [], null), draw: { rows: [], sources: { open: { shape: "list", view: list }, odd: { shape: "spreadsheet", view: {} } } } }],
+      ...withPulls,
+      stations: [...withPulls.stations, { ...station("prs", "PRs", [], null, []), draw: { rows: [], sources: { open: { shape: "list", view: list }, odd: { shape: "spreadsheet", view: {} } } } }],
     }
     const billing = boardsOfSnapshot(fed)(opened("billing"))!
 
@@ -214,18 +203,14 @@ describe("the boards drawn from a snapshot", () => {
   test("a region bound to the garden's canvas draws the canvas of that garden's Tendy; Home has one only once it has a Tendy", () => {
     const canvas = { name: "garden.canvas", params: {} }
     const drawing: WireBoard = { template: { id: "drawing", regions: [{ id: "canvas", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "canvas", source: canvas }] }, proposals: [] }
-    const drawn: TendBoardSnapshot = {
-      ...SNAPSHOT,
-      homeGarden: { board: drawing, tendy: { kind: "none" } },
-      gardens: SNAPSHOT.gardens!.map((each) => (each.id === "billing" ? { ...each, board: drawing } : each)),
-    }
+    const drawn: TendBoardSnapshot = { ...withBillingBoard(SNAPSHOT, drawing), homeGarden: { board: drawing, tendy: { kind: "none" } } }
 
     expect(viewOf(boardsOfSnapshot(drawn)(opened("billing"))!, "garden.canvas", "canvas")).toEqual({ tendy: "billing" })
     expect(boardsOfSnapshot(drawn)(HOME)!.sources[sourceKey(canvas)]).toBeUndefined()
     expect(viewOf(boardsOfSnapshot({ ...drawn, homeGarden: { board: drawing, tendy: { kind: "tendy", id: "billing" } } })(HOME)!, "garden.canvas", "canvas")).toEqual({ tendy: "billing" })
   })
 
-  test("a Tendy no snapshot shows has no board, and an old daemon's snapshot without gardens draws none", () => {
+  test("a Tendy no snapshot shows has no board, and an old daemon's snapshot without Home's garden draws none", () => {
     expect(boardsOfSnapshot(SNAPSHOT)(opened("gone"))).toBeNull()
     expect(gardenSnapshotOf({ revision: 1, stations: [] })).toBeNull()
   })
@@ -252,7 +237,7 @@ describe("the boards drawn from a snapshot", () => {
         },
       ],
     }
-    const billing = boardsOfSnapshot({ ...SNAPSHOT, gardens: SNAPSHOT.gardens!.map((each) => (each.id === "billing" ? { ...each, board: proposed } : each)) })(opened("billing"))!
+    const billing = boardsOfSnapshot(withBillingBoard(SNAPSHOT, proposed))(opened("billing"))!
 
     expect(billing.template.regions.map((each) => [each.id, each.area.row])).toEqual([
       ["tendy", 1],
@@ -270,17 +255,55 @@ describe("the boards drawn from a snapshot", () => {
   })
 })
 
-const mutableSource = (snapshot: WireSnapshot): SnapshotSource => ({ current: () => snapshot, subscribe: () => () => {} })
-
 const REMOTE = { machineId: "brian@dev.internal", label: "dev-brian" } as const
+
+const grownIn = (stations: readonly WireStation[]) => {
+  const snapshot = gardenSnapshotOf({ revision: 1, homeGarden: { board: board("home"), tendy: { kind: "none" } }, stations })
+  if (snapshot === null) throw new Error("The snapshot carries no gardens.")
+  return tendiesOf(snapshot)
+}
+
+const started = (id: string, parentId: string | undefined, more: Partial<WireSession>): WireSession => session(id, id, { ...(parentId === undefined ? {} : { parentId }), ...more })
+
+const treeOf = (sessions: readonly WireSession[]) => grownIn([station("workers", "Workers", sessions, null, [])]).map(({ id, parent }) => [id, parent])
+
+describe("the tree of Tendies", () => {
+  test("each Tendy grows under the Tendy that started it, parents before children, whatever order they arrive in", () => {
+    expect(treeOf([started("child", "lead", {}), started("grandchild", "child", {}), started("lead", undefined, {})]))
+      .toEqual([["lead", "home"], ["child", "lead"], ["grandchild", "child"]])
+  })
+
+  test("a Tendy whose parent is not in the tree is in Home, and so are Tendies caught in a loop", () => {
+    expect(treeOf([started("stray", "unreachable", {}), started("a", "b", {}), started("b", "a", {}), started("self", "self", {})]))
+      .toEqual([["stray", "home"], ["self", "home"], ["a", "home"], ["b", "a"]])
+  })
+
+  test("an unlisted Tendy is in no tree, and a Tendy it started is in Home", () => {
+    expect(treeOf([started("hidden", undefined, { unlisted: true }), started("seen", "hidden", {})])).toEqual([["seen", "home"]])
+  })
+
+  test("a Tendy carries its own board, its machine, and the roles its station lets it start", () => {
+    const drawn = { template: STARTER_BOARDS.blank, proposals: [] }
+    const [lead, far] = grownIn([
+      station("leads", "Leads", [started("lead", undefined, { board: drawn })], null, ["workers"]),
+      station("workers", "Workers", [started("far", "lead", { machine: REMOTE.machineId })], null, []),
+    ])
+    expect([lead, far].map((tendy) => [tendy!.id, tendy!.name, tendy!.parent, tendy!.machine, tendy!.board, tendy!.roles, tendy!.station.id])).toEqual([
+      ["lead", "lead", "home", "local", drawn, ["workers"], "leads"],
+      ["far", "far", "lead", REMOTE.machineId, board("garden"), [], "workers"],
+    ])
+  })
+})
+
+const mutableSource = (snapshot: WireSnapshot): SnapshotSource => ({ current: () => snapshot, subscribe: () => () => {} })
 
 const mergedWithRemoteTendy = (): TendBoardSnapshot => {
   const merger = createSnapshotMerger({
     local: mutableSource({
       revision: 1,
       homeGarden: { board: board("home"), tendy: { kind: "none" } },
-      gardens: [garden("lead", "Lead", { kind: "home" }, {})],
-      stations: [station("leads", "Leads", [session("lead", "Lead", {})], null)],
+      gardens: [],
+      stations: [station("leads", "Leads", [session("lead", "Lead", {})], null, ["nursery"])],
     }),
   })
   const machine = merger.machine(REMOTE.machineId, REMOTE.label)
@@ -288,8 +311,8 @@ const mergedWithRemoteTendy = (): TendBoardSnapshot => {
   machine.beginStream("peer", "stream").publish({
     revision: 4,
     homeGarden: { board: board("home"), tendy: { kind: "none" } },
-    gardens: [garden("far", "Far", { kind: "home" }, { machine: REMOTE.machineId })],
-    stations: [station("nursery", "Nursery", [session("far", "Far", { machine: REMOTE.machineId, parentId: "lead", conversation: working })], null)],
+    gardens: [],
+    stations: [station("nursery", "Nursery", [session("far", "Far", { machine: REMOTE.machineId, parentId: "lead", conversation: working })], null, ["workers"])],
   })
   return merger.current() as TendBoardSnapshot
 }

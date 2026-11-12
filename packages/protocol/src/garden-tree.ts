@@ -87,6 +87,31 @@ export const parentInTree = (gardens: readonly Pick<WireGarden, "id" | "parent">
   return parent?.kind === "garden" ? parent.id : undefined
 }
 
+export type Grown<Node> = { readonly node: Node; readonly parent: string | null }
+
+export const nestTendies = <Node extends { readonly id: string; readonly parentId?: string }>(nodes: readonly Node[]): Grown<Node>[] => {
+  const byId = new Map<string, Node>()
+  for (const node of nodes) if (!byId.has(node.id)) byId.set(node.id, node)
+  const parentOf = (node: Node): string | null =>
+    node.parentId !== undefined && node.parentId !== node.id && byId.has(node.parentId) ? node.parentId : null
+  const children = new Map<string | null, Node[]>()
+  for (const node of byId.values()) {
+    const parent = parentOf(node)
+    children.set(parent, [...children.get(parent) ?? [], node])
+  }
+  const grown: Grown<Node>[] = []
+  const placed = new Set<string>()
+  const place = (node: Node, parent: string | null): void => {
+    if (placed.has(node.id)) return
+    placed.add(node.id)
+    grown.push({ node, parent })
+    for (const child of children.get(node.id) ?? []) place(child, node.id)
+  }
+  for (const root of children.get(null) ?? []) place(root, null)
+  for (const stranded of byId.values()) place(stranded, null)
+  return grown
+}
+
 export const nestGardens = (nodes: readonly GardenNode[]): WireGarden[] => {
   const byId = new Map<string, GardenNode>()
   for (const node of nodes) if (!byId.has(node.id)) byId.set(node.id, node)

@@ -25,6 +25,6 @@ export {
 export { ScarfChip, Sprite, type SpriteSize } from "./sprite"
 export { GardenBoard } from "./board"
 export { GardenShell, type GardenShellHandle, type OpenTab } from "./shell"
-export { answerOf, boardsOf, gardenSnapshotOf, rolesOffered, tendiesWords, type Answer, type GardenSnapshot } from "./snapshot-boards"
+export { answerOf, boardsOf, gardenSnapshotOf, rolesOffered, tendiesOf, tendiesWords, type Answer, type GardenSession, type GardenSnapshot, type GardenStation, type Tendy } from "./snapshot-boards"
 export { CORE_SOURCES, own, STARTER_BOARDS } from "./starter-boards"
 export type * from "./views"
