@@ -10,6 +10,8 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSy
 import { dirname, join, resolve } from "node:path"
 import { OwnerFileCommitUncertainError } from "../state/owner-file"
 import { mapConversationRun } from "../state/state-document"
+import { tendiesIn, tendyIn, withRole, withTendy } from "../state/tendies"
+import { stationRecordOf, withStationAdded } from "../test-support/documents"
 import { isProgramBusy, type AgentProgram, type ChildTransport, type ConversationItem } from "../../../../packages/tend/src/index"
 import { fakeAgent, fakeSessionFileOf } from "../../../../packages/tend/src/testing"
 import { PERSON, TRANSCRIPT_MAX_ROWS, createConversationHost, type ConversationHost } from "./conversation-host"
@@ -61,7 +63,7 @@ describe("a program switch", () => {
     const before = recordOf(writer, id)!
     const epoch = runOf(writer, id).summary.epoch
     await host.relaunch(id, program, { source: program, rewind: point.cursor! })
-    expect(writer.current().stations.flatMap(station => station.sessions).map(session => session.id)).toEqual([id])
+    expect(tendiesIn(writer.current()).map(held => held.session.id)).toEqual([id])
     expect(recordOf(writer, id)!.displayName).toBe("Editor")
     expect(recordOf(writer, id)!.launch).toEqual(before.launch)
     expect(runOf(writer, id).summary.epoch).toBe(epoch + 1)
@@ -159,7 +161,7 @@ describe("a program switch", () => {
     await host.relaunch(id, program, { source: program, rewind: point.cursor! })
     expect(runOf(writer, id).configured).toEqual(configured)
     expect(host.transcript(id)?.draft).toBe("edit this")
-    expect(writer.current().stations.flatMap(station => station.sessions).map(session => session.id)).toEqual([id])
+    expect(tendiesIn(writer.current()).map(held => held.session.id)).toEqual([id])
     expect(recordOf(writer, id)!.alive).toBe(true)
   })
 
@@ -535,7 +537,7 @@ describe("starting over", () => {
     await host.restart(id, program, "person")
 
     const run = runOf(writer, id)
-    expect(writer.current().stations.flatMap(station => station.sessions).map(session => session.id)).toEqual([id])
+    expect(tendiesIn(writer.current()).map(held => held.session.id)).toEqual([id])
     expect(recordOf(writer, id)!.launch).toEqual(launch)
     expect(recordOf(writer, id)!.alive).toBe(true)
     expect(run.program).toBe("fake-a")
@@ -607,20 +609,14 @@ test("a switch keeps its new credential provisional through target history and d
   const to = namedFakeAgent("fake-b")
   const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "Provisional switch", program: from }, "remember this")
   const refs = [{ kind: "pr", id: "15", url: "https://github.com/o/r/pull/15", target: { station: "prs", desk: "15" } }]
-  await writer.write((document) => ({
-    ...document,
-    stations: document.stations.map((station) => ({
-      ...station,
-      sessions: station.sessions.map((session) => session.id === id ? { ...session, refs } : session),
-    })),
-  }))
+  await writer.write((document) => withTendy(document, id, (session) => ({ ...session, refs })))
   const old = recordOf(writer, id)!
   const entered = Promise.withResolvers<void>()
   const release = Promise.withResolvers<void>()
   const backingWrite = writer.write.bind(writer)
   faults.write = async (update, beforePublish) => {
     const projected = update(writer.current())
-    const next = projected?.stations.flatMap((station) => station.sessions).find((session) => session.id === id)
+    const next = projected === undefined ? undefined : tendyIn(projected, id)?.session
     if (next?.run?.kind === "conversation" && next.run.program === to.id && next.token !== old.token) {
       entered.resolve()
       await release.promise
@@ -703,7 +699,7 @@ const declaredGrantsWorld = async () => {
   }
   const opened = await world({ startingAgentLifecycle })
   const { host, writer, runtime, directory } = opened
-  await writer.write((document) => ({ ...document, stations: [...document.stations, { ...document.stations[0]!, id: "prs", title: "Pull Requests", sessions: [] }] }))
+  await writer.write((document) => withStationAdded(document, { ...document.stations[0]!, id: "prs", title: "Pull Requests", sessions: [] }))
   const grantStore = await openSessionGrantStore({ path: join(directory, "declared-grants.json"), id: TEST_IDS })
   const warnings: string[] = []
   const created = createSessionHost({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, randomId: TEST_IDS, clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath: join(directory, "daemon.sock"), grantStore, warn: (message) => { warnings.push(message) } })
@@ -792,16 +788,9 @@ test("a Pi session held by PRs with no record of its move from Workers lists the
   try {
     await sessions.userVerbs().move(id, "prs")
     await host.switchProgram(id, { ...fakeProgram, id: "pi" })
-    await writer.write((document) => ({
-      ...document,
-      stations: document.stations.map((station) => ({
-        ...station,
-        sessions: station.sessions.map((session) => {
-          if (session.id !== id) return session
-          const { movedFrom: _movedFrom, ...kept } = session
-          return { ...kept, lifecycleOwner: { stationId: "prs" } }
-        }),
-      })),
+    await writer.write((document) => withTendy(document, id, (session) => {
+      const { movedFrom: _movedFrom, ...kept } = session
+      return { ...kept, lifecycleOwner: { stationId: "prs" } }
     }))
     expect(recordOf(writer, id)!.movedFrom).toBeUndefined()
     expect(runOf(writer, id).program).toBe("pi")
@@ -900,18 +889,12 @@ test("a failed target publication settles its token after cleanup and preserves 
   const to = namedFakeAgent("fake-b")
   const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "Rejected switch", program: from }, "keep me")
   const refs = [{ kind: "pr", id: "22", target: { station: "prs", desk: "22" } }]
-  await writer.write((document) => ({
-    ...document,
-    stations: document.stations.map((station) => ({
-      ...station,
-      sessions: station.sessions.map((session) => session.id === id ? { ...session, refs } : session),
-    })),
-  }))
+  await writer.write((document) => withTendy(document, id, (session) => ({ ...session, refs })))
   const old = recordOf(writer, id)!
   const backingWrite = writer.write.bind(writer)
   faults.write = async (update, beforePublish) => {
     const projected = update(writer.current())
-    const next = projected?.stations.flatMap((station) => station.sessions).find((session) => session.id === id)
+    const next = projected === undefined ? undefined : tendyIn(projected, id)?.session
     if (next?.run?.kind === "conversation" && next.run.program === to.id && next.token !== old.token) throw new Error("target publication refused")
     return backingWrite(update, beforePublish)
   }
@@ -997,14 +980,12 @@ test("a switch refuses a running or waiting conversation without cancelling anyt
 
     const rebooted = await rebootedWorld(directory)
     await rebooted.writer.writeIfChanged((document) => {
-      let touched = false
-      const next = { ...document, stations: document.stations.map((station) => ({ ...station, sessions: station.sessions.map((session) => {
-        if (session.id !== id || session.run?.kind !== "conversation" || session.run.handoff === undefined) return session
-        touched = true
+      const next = withTendy(document, id, (session) => {
+        if (session.run?.kind !== "conversation" || session.run.handoff === undefined) return session
         const handoff = { ...session.run.handoff, lifecycle: "sending" as const }
         return mapConversationRun(session, (run) => ({ ...run, handoff }))
-      }) })) }
-      return touched ? next : undefined
+      })
+      return next === document ? undefined : next
     })
     await rebooted.host.bootReconcile()
     await rebooted.host.revive(id, { by: "person", then: "continue", program: b })
@@ -1052,15 +1033,8 @@ test("a switch refuses a running or waiting conversation without cancelling anyt
     const stateDir = runOf(writer, id).stateDir!
     const earlier = Array.from({ length: TRANSCRIPT_MAX_ROWS - 1 }, (_, index) => ({ item: { role: "user" as const, parts: [{ kind: "text" as const, text: `old row ${String(index).padStart(5, "0")}` }] } }))
     const prefix = await writeHandoffFiles(stateDir, earlier)
-    await writer.write((document) => ({
-      ...document,
-      stations: document.stations.map((station) => ({
-        ...station,
-        sessions: station.sessions.map((session) => session.id === id
-          ? mapConversationRun(session, (run) => ({ ...run, handoff: { lifecycle: "sent" as const, from: "fake-z", nonce: handoffNonce(TEST_IDS()), prefix } }))
-          : session),
-      })),
-    }))
+    await writer.write((document) => withTendy(document, id, (session) =>
+      mapConversationRun(session, (run) => ({ ...run, handoff: { lifecycle: "sent" as const, from: "fake-z", nonce: handoffNonce(TEST_IDS()), prefix } }))))
     await host.switchProgram(id, b)
     const run = runOf(writer, id)
     const shown = said(host, id)
@@ -1476,7 +1450,8 @@ test("a switch refuses a running or waiting conversation without cancelling anyt
     const original = writer.write.bind(writer)
     faults.write = async (build) => {
       const candidate = build(writer.current())
-      const isSwitchingToTarget = candidate.stations.some(station => station.sessions.some(session => session.id === id && session.run?.kind === "conversation" && session.run.program === "fake-b"))
+      const switching = tendyIn(candidate, id)?.session
+      const isSwitchingToTarget = switching?.run?.kind === "conversation" && switching.run.program === "fake-b"
       if (isSwitchingToTarget) throw new OwnerFileCommitUncertainError("/state/conversations", new Error("fsync refused"))
       return original(build)
     }
@@ -1494,31 +1469,20 @@ test("a switch refuses a running or waiting conversation without cancelling anyt
     const a = namedFakeAgent("fake-a")
     const b = namedFakeAgent("fake-b")
     const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "Moved", program: a }, "first attempt")
-    await writer.write(document => ({
-      ...document,
-      stations: [...document.stations, { id: "planner", title: "Planner", updatedRevision: 0, draw: null, view: null, conditions: [], sessions: [] }],
-    }))
+    await writer.write(document => withStationAdded(document, { ...stationRecordOf("planner", { title: "Planner" }), sessions: [] }))
     const original = writer.write.bind(writer)
     let hasMoved = false
     faults.write = async (build) => {
       if (!hasMoved) {
         hasMoved = true
         const record = recordOf(writer, id)!
-        await original(document => ({
-          ...document,
-          stations: document.stations.map(station => {
-            if (station.id === "workers") return { ...station, sessions: station.sessions.filter(session => session.id !== id) }
-            if (station.id === "planner") return { ...station, sessions: [...station.sessions, record] }
-            return station
-          }),
-        }))
+        await original(document => withRole(document, id, "planner", () => record))
       }
       return original(build)
     }
     await expect(host.switchProgram(id, b)).rejects.toThrow(/another station|changed mid-switch/)
     delete faults.write
-    const owner = writer.current().stations.find(station => station.sessions.some(session => session.id === id))
-    expect(owner?.id).toBe("planner")
+    expect(tendyIn(writer.current(), id)?.stationId).toBe("planner")
     expect(runOf(writer, id).program).toBe("fake-a")
     expect(host.transcript(id)).toBeDefined()
     await host.rest(id, "person")

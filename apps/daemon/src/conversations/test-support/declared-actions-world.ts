@@ -9,6 +9,7 @@ import { TEST_LAUNCH_ENVIRONMENT } from "../../test-support/launch-environment"
 import type { AgentProgram, FallbackRules, SessionRef } from "../../../../../packages/tend/src/index"
 import type { createConversationHost, ConversationPolicy } from "../conversation-host"
 import type { StateWriter } from "../../state/state-writer"
+import { withTendy } from "../../state/tendies"
 import { manualTimers } from "./manual-timers"
 import { TEST_IDS, world } from "./conversation-host-world"
 
@@ -121,11 +122,5 @@ export const declaredActionsWorld = async (programs: readonly AgentProgram[]) =>
 }
 
 export const stampSpec = async (writer: StateWriter, id: string): Promise<void> => {
-  await writer.write(document => ({
-    ...document,
-    stations: document.stations.map(station => ({
-      ...station,
-      sessions: station.sessions.map(session => session.id === id ? { ...session, refs: [SPEC_REF] } : session),
-    })),
-  }))
+  await writer.write(document => withTendy(document, id, session => ({ ...session, refs: [SPEC_REF] })))
 }

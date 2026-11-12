@@ -8,7 +8,9 @@ import type { TendBoardSession } from "../../../../packages/protocol/src/client"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
 import { SignInStillChecking, type SignInStatus } from "../conversations/agent-accounts"
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
-import { projectStation, type SessionRecord } from "../state/state-document"
+import { projectSnapshot, type SessionRecord } from "../state/state-document"
+import { tendyIn } from "../state/tendies"
+import { stateDocumentOf, stationRecordOf } from "../test-support/documents"
 import { openStateWriter } from "../state/state-writer"
 import { testIds } from "../test-support/ids"
 import { TEST_LAUNCH_ENVIRONMENT } from "../test-support/launch-environment"
@@ -122,9 +124,9 @@ const world = async (ids: readonly string[] = ["s1"], machineId = "local") => {
   directories.push(root)
   const clock = testClock({ startsAt: Date.parse("2026-10-21T14:02:00.000Z") })
   const writer = await openStateWriter({ now: clock.now, scope: runtime.scope("writer"), stateDirectory: join(root, "state") })
-  await writer.write((document) => ({
+  await writer.write((document) => stateDocumentOf({
     ...document,
-    stations: [{ id: "workers", title: "Workers", updatedRevision: 0, draw: null, view: null, conditions: [], sessions: ids.map((id) => sessionOf(id, root)) }],
+    stations: [{ ...stationRecordOf("workers", { title: "Workers" }), sessions: ids.map((id) => sessionOf(id, root)) }],
   }))
   const host = createSessionHost({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, randomId: testIds(0), clock, scope: runtime.scope("services"), writer, socketPath: "/tmp/x.sock", machineId })
   const accounts = fakeAccounts()
@@ -132,8 +134,8 @@ const world = async (ids: readonly string[] = ["s1"], machineId = "local") => {
   const closing: Promise<void>[] = []
   accounts.onSignedIn((program, account) => { closing.push(host.accountSignedIn(program, account)) })
   const closed = async (): Promise<void> => { await Promise.all(closing) }
-  const stored = (id: string) => writer.current().stations[0]!.sessions.find((session) => session.id === id)!
-  const wired = (id: string) => projectStation(writer.current().stations[0]!).sessions.find((session) => session.id === id) as unknown as TendBoardSession
+  const stored = (id: string) => tendyIn(writer.current(), id)!.session
+  const wired = (id: string) => projectSnapshot(writer.current()).stations[0]!.sessions.find((session) => session.id === id) as unknown as TendBoardSession
   const widget = (id: string): string => {
     const run = stored(id).run
     const shapes = run?.kind === "conversation" ? Object.values(run.boards ?? {}).flatMap((board) => board.shapes) : []

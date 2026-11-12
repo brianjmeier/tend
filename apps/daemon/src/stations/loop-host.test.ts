@@ -11,6 +11,7 @@ import { loopPassDeadlineMs, startLoopHost, type LoopHost } from "./loop-host"
 import { OWNER_STOP_BOUND_MS } from "../runtime/shutdown-budget"
 import type { StationRecord, StateDocument } from "../state/state-document"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
+import { stateDocumentOf } from "../test-support/documents"
 import { makeTendHandle } from "../sessions/tend-handle"
 import { passStops, StoppedPassError } from "./pass-handle"
 import type { StationProps, Tend } from "../../../../packages/tend/src/index"
@@ -26,14 +27,13 @@ afterEach(async () => {
   }
 })
 
-const bareStation = (id: string): StationRecord => ({
+const bareStation = (id: string): Omit<StationRecord, "sessions"> => ({
   id,
   title: id,
   updatedRevision: 0,
   draw: null,
   view: null,
   conditions: [],
-  sessions: [],
 })
 
 type Scheduled = { callback: () => void; delayMs: number; cleared: boolean }
@@ -59,9 +59,9 @@ const openLoopWorld = async () => {
   const directory = await mkdtemp(join(tmpdir(), "tend-loop-"))
   temporaryDirectories.push(directory)
   const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
-  await writer.write((document) => ({
+  await writer.write((document) => stateDocumentOf({
     ...document,
-    stations: [bareStation("c")],
+    stations: [{ ...bareStation("c"), sessions: [] }],
   }))
   const handle = makeTendHandle({ running: STATION_CLOSURE, stationId: "c", writer })
   const props = (): Omit<StationProps, "signal"> => ({ machine: "local", id: "c", title: "c", sessions: [], requests: [], asked: [], fallback: null })

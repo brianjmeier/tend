@@ -25,6 +25,8 @@ import {
   type ConversationSummary,
   type StateDocument,
 } from "../state/state-document"
+import { withStationAdded } from "../test-support/documents"
+import { tendiesIn, tendiesOfRole, tendyIn, withTendy, withTendyAdded, withoutTendy } from "../state/tendies"
 import { mailDeliveryText } from "../../../../packages/protocol/src/conversation-pages"
 import {
   type AgentProgram,
@@ -796,7 +798,7 @@ describe("the second program through the same host", () => {
     const { host, writer } = await world()
     await expect(host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Old", program: fakeAgent({ executable: process.execPath, args: ["--old"] }) }))
       .rejects.toThrow(/does not speak the transport Tend requires \("describe" refused: This fake agent predates who\.\)/)
-    expect(writer.current().stations[0]?.sessions).toEqual([])
+    expect(tendiesOfRole(writer.current(), "workers")).toEqual([])
   })
 })
 
@@ -905,7 +907,7 @@ describe("program availability through the host", () => {
       { id: "guided", label: "Guided", state: "installed", available: true },
     ])
     expect(writer.current().revision).toBe(before)
-    expect(writer.current().stations[0]?.sessions).toEqual([])
+    expect(tendiesOfRole(writer.current(), "workers")).toEqual([])
     expect(existsSync(join(directory, "conversations", "sess-unstarted.launch-files"))).toBe(false)
   })
 
@@ -1111,11 +1113,11 @@ describe("conversation scope ownership", () => {
     void pending.catch(() => {})
     const pid = Number(await waitFile(join(control, "pid")))
     await waitFile(join(control, "held"))
-    expect(writer.current().stations[0]?.sessions).toHaveLength(1)
+    expect(tendiesOfRole(writer.current(), "workers")).toHaveLength(1)
     await runtime.dispose()
     await expect(pending).rejects.toThrow(/exit|stopp/i)
     expect(() => process.kill(pid, 0)).toThrow()
-    expect(writer.current().stations[0]?.sessions).toEqual([])
+    expect(tendiesOfRole(writer.current(), "workers")).toEqual([])
     expect(readdirSync(join(directory, "conversations"))).toEqual([])
   })
 
@@ -1177,9 +1179,9 @@ describe("conversation scope ownership", () => {
       runSessionRestore: async () => {},
       mailRelations: () => [], gardenSources: () => ({}),
     })
-    await writer.write(document => ({ ...document, stations: [...document.stations, {
+    await writer.write(document => withStationAdded(document, {
       ...document.stations[0]!, id: "destination", title: "Destination", sessions: [],
-    }] }))
+    }))
     const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Queued configuration", program: agent })
     let revoked = false
     const tend = makeTendHandle({ running: STATION_CLOSURE, stationId: "workers", writer,
@@ -1223,9 +1225,9 @@ describe("conversation scope ownership", () => {
       runSessionRestore: async () => {},
       mailRelations: () => [], gardenSources: () => ({}),
     })
-    await writer.write(document => ({ ...document, stations: [...document.stations, {
+    await writer.write(document => withStationAdded(document, {
       ...document.stations[0]!, id: "destination", title: "Destination", sessions: [],
-    }] }))
+    }))
     const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Admitted configuration", program: agent })
     let revoked = false
     const tend = makeTendHandle({ running: STATION_CLOSURE, stationId: "workers", writer,
@@ -1377,7 +1379,7 @@ describe("the startup window between a transport's probe and the host's first su
     const id = spawnedId!
     expect(host.transcript(id)).toBeUndefined()
     expect(recordOf(writer, id)).toBeUndefined()
-    expect(writer.current().stations[0]?.sessions).toEqual([])
+    expect(tendiesOfRole(writer.current(), "workers")).toEqual([])
     expect(readdirSync(join(directory, "conversations"))).toEqual([])
     expect(child.killed()).toBe(true)
     await host.stop()
@@ -1425,7 +1427,7 @@ describe("the startup window between a transport's probe and the host's first su
     const failures = (rejected as AggregateError).errors
     expect(failures.some((error) => error instanceof ReplayRefusal)).toBe(true)
     expect(failures.some((error) => /fixture exit observation failed/.test((error as Error).message))).toBe(true)
-    expect(writer.current().stations[0]?.sessions).toEqual([])
+    expect(tendiesOfRole(writer.current(), "workers")).toEqual([])
     expect(readdirSync(join(directory, "conversations"))).toEqual([])
     await runtime.dispose().catch(() => {})
     worlds.splice(worlds.findIndex((entry) => entry.runtime === runtime), 1)
@@ -1875,7 +1877,7 @@ describe("a live history read under one overall deadline", () => {
     await until(() => child.history.length >= 1 ? true : undefined, "the seed history request")
     await clock.advance(30_000)
     await expect(attempt).rejects.toThrow(/transcript could not be read/)
-    expect(writer.current().stations.flatMap(station => station.sessions)).toHaveLength(0)
+    expect(tendiesIn(writer.current())).toHaveLength(0)
   })
 })
 
@@ -2173,8 +2175,7 @@ describe("configured agent launch storage", () => {
     })
     const rules = { onWarning: "stay" as const, compactFromPercent: 20, returnOnReset: true, probes: [] }
     await writer.write(document => ({
-      ...document,
-      stations: [...document.stations, { ...document.stations[0]!, id: "prs", title: "PRs", sessions: [] }],
+      ...withStationAdded(document, { ...document.stations[0]!, id: "prs", title: "PRs", sessions: [] }),
       agents: { ladders: {
         workers: { rungs: [{ program: "claude-code", account: "work" }, { program: fakeProgram.id, account: "tend-base" }], rules, stations: ["workers"] },
         prs: { rungs: [{ program: fakeProgram.id, account: "tend-prs" }], rules, stations: ["prs"] },
@@ -2232,7 +2233,7 @@ describe("configured agent launch storage", () => {
     const { host, writer } = await world({ spawnProcess: spawnCapturing((input) => launches.push(input)) })
     await expect(host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Nowhere", program: fakeProgram, account: "work" })).rejects.toThrow(/keeps no agent accounts/)
     expect(launches).toEqual([])
-    expect(writer.current().stations[0]?.sessions).toEqual([])
+    expect(tendiesOfRole(writer.current(), "workers")).toEqual([])
   })
 
   test("a legacy raw record keeps its recorded environment across a revive and never gains a newly derived secret", async () => {
@@ -2242,29 +2243,19 @@ describe("configured agent launch storage", () => {
     const stateDir = join(directory, "conversations", id)
     mkdirSync(stateDir, { recursive: true, mode: 0o700 })
     const sessionFile = join(stateDir, "session.jsonl")
-    await writer.write((document) => ({
-      ...document,
-      stations: document.stations.map((station) =>
-        station.id === "workers"
-          ? {
-              ...station,
-              sessions: [{
-                id,
-                callsign: `called-${id}`,
-                identityRevision: 0,
-                displayName: "Legacy",
-                alive: false,
-                machine: "local",
-                terminal: "fake-pi",
-                terminalSessionId: null,
-                token: "legacy-token",
-                launch: { executable: "bun", args: [FAKE_PI, "--mode", "rpc", "--session", sessionFile], env: { PROGRAM_HOME: "/old/home" } },
-                card: { station: null, agent: null }, asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] },
-                run: { kind: "conversation" as const, keepAlive: false, rest: { kind: "none" as const }, program: "fake-pi", stateDir, summary: { status: "exited" as const, revision: 0, epoch: 1, pendingRequests: 0 } },
-              }],
-            }
-          : station,
-      ),
+    await writer.write((document) => withTendyAdded(document, "workers", {
+      id,
+      callsign: `called-${id}`,
+      identityRevision: 0,
+      displayName: "Legacy",
+      alive: false,
+      machine: "local",
+      terminal: "fake-pi",
+      terminalSessionId: null,
+      token: "legacy-token",
+      launch: { executable: "bun", args: [FAKE_PI, "--mode", "rpc", "--session", sessionFile], env: { PROGRAM_HOME: "/old/home" } },
+      card: { station: null, agent: null }, asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] },
+      run: { kind: "conversation" as const, keepAlive: false, rest: { kind: "none" as const }, program: "fake-pi", stateDir, summary: { status: "exited" as const, revision: 0, epoch: 1, pendingRequests: 0 } },
     }))
     const source = "---\nname: legacy-own\ndescription: Read first.\n---\nFrom the matching program.\n"
     const program: AgentProgram = {
@@ -2388,11 +2379,9 @@ describe("configured agent launch storage", () => {
       const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Archive canary", program })
       await host.rest(id, "person")
       await writer.write((document) => {
-        const station = document.stations.find((candidate) => candidate.id === "workers")!
-        const session = station.sessions.find((candidate) => candidate.id === id)!
+        const session = tendiesOfRole(document, "workers").find((candidate) => candidate.id === id)!
         return {
-          ...document,
-          stations: document.stations.map((candidate) => candidate.id === "workers" ? { ...candidate, sessions: candidate.sessions.filter((candidate) => candidate.id !== id) } : candidate),
+          ...withoutTendy(document, id),
           archived: [...document.archived, { stationId: "workers", session }],
         }
       })
@@ -2400,8 +2389,7 @@ describe("configured agent launch storage", () => {
       await writer.write((document) => {
         const entry = document.archived.find((candidate) => candidate.session.id === id)!
         return {
-          ...document,
-          stations: document.stations.map((candidate) => candidate.id === "workers" ? { ...candidate, sessions: [...candidate.sessions, { ...entry.session, alive: false }] } : candidate),
+          ...withTendyAdded(document, "workers", { ...entry.session, alive: false }),
           archived: document.archived.filter((candidate) => candidate.session.id !== id),
         }
       })
@@ -2442,27 +2430,19 @@ describe("legacy launch storage", () => {
         args: [FAKE_PI, "--mode", "rpc", "--session", join(stateDir, "session.jsonl")],
         env: { HOME: "/stored/home", TEND_LEGACY_CONFIG: "/stored/config" },
       }
-      await writer.write((document) => ({
-        ...document,
-        stations: document.stations.map((station) => station.id === "workers"
-          ? {
-              ...station,
-              sessions: [{
-                id,
-                callsign: `called-${id}`,
-                identityRevision: 0,
-                displayName: "Legacy derived env",
-                alive: false,
-                machine: "local",
-                terminal: "fake-pi",
-                terminalSessionId: null,
-                token: "legacy-token",
-                launch: recorded,
-                card: { station: null, agent: null }, asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] },
-                run: { kind: "conversation" as const, keepAlive: false, rest: { kind: "none" as const }, program: "fake-pi", stateDir, summary: { status: "exited" as const, revision: 0, epoch: 1, pendingRequests: 0 } },
-              }],
-            }
-          : station),
+      await writer.write((document) => withTendyAdded(document, "workers", {
+        id,
+        callsign: `called-${id}`,
+        identityRevision: 0,
+        displayName: "Legacy derived env",
+        alive: false,
+        machine: "local",
+        terminal: "fake-pi",
+        terminalSessionId: null,
+        token: "legacy-token",
+        launch: recorded,
+        card: { station: null, agent: null }, asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] },
+        run: { kind: "conversation" as const, keepAlive: false, rest: { kind: "none" as const }, program: "fake-pi", stateDir, summary: { status: "exited" as const, revision: 0, epoch: 1, pendingRequests: 0 } },
       }))
       const program: AgentProgram = {
         ...fakeProgram,
@@ -2559,10 +2539,7 @@ describe("legacy launch storage", () => {
     const id = "sess-legacy-main-pi"
     const cwd = realpathSync(fixtureDirectory("tend-legacy-cwd-"))
     const { source, sessionFile, record } = await mainPiRecord(directory, id, cwd)
-    await writer.write((document) => ({
-      ...document,
-      stations: document.stations.map((station) => station.id === "workers" ? { ...station, sessions: [record] } : station),
-    }))
+    await writer.write((document) => withTendyAdded(document, "workers", record))
     const target = { ...fakeAgent({ executable: process.execPath }), id: "fake-b" }
     await host.switchProgram(id, target, { source })
 
@@ -2590,10 +2567,7 @@ describe("legacy launch storage", () => {
     const id = "sess-legacy-unmatched"
     const cwd = realpathSync(fixtureDirectory("tend-legacy-cwd-"))
     const { source, record, launch } = await mainPiRecord(directory, id, cwd)
-    await writer.write((document) => ({
-      ...document,
-      stations: document.stations.map((station) => station.id === "workers" ? { ...station, sessions: [record] } : station),
-    }))
+    await writer.write((document) => withTendyAdded(document, "workers", record))
     await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Primer", program: source })
     await host.revive(id, { by: "person", then: "continue" })
     await until(() => host.transcript(id)?.status === "idle" && said(host, id).includes("imported answer") ? true : undefined, "the verbatim revive")
@@ -2615,27 +2589,19 @@ describe("legacy launch storage", () => {
     const stateDir = join(directory, "conversations", id)
     mkdirSync(stateDir, { recursive: true })
     const recorded = { executable: "bun", args: [FAKE_PI, "--mode", "rpc", "--session", join(stateDir, "session.jsonl")], env: { PROGRAM_HOME: "/old/home" } }
-    await writer.write((document) => ({
-      ...document,
-      stations: document.stations.map((station) => station.id === "workers"
-        ? {
-            ...station,
-            sessions: [{
-              id,
-              callsign: `called-${id}`,
-              identityRevision: 0,
-              displayName: "Legacy fallback",
-              alive: false,
-              machine: "local",
-              terminal: "fake-pi",
-              terminalSessionId: null,
-              token: "legacy-token",
-              launch: recorded,
-              card: { station: null, agent: null }, asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] },
-              run: { kind: "conversation" as const, keepAlive: false, rest: { kind: "none" as const }, program: "fake-pi", stateDir, summary: { status: "exited" as const, revision: 0, epoch: 1, pendingRequests: 0 } },
-            }],
-          }
-        : station),
+    await writer.write((document) => withTendyAdded(document, "workers", {
+      id,
+      callsign: `called-${id}`,
+      identityRevision: 0,
+      displayName: "Legacy fallback",
+      alive: false,
+      machine: "local",
+      terminal: "fake-pi",
+      terminalSessionId: null,
+      token: "legacy-token",
+      launch: recorded,
+      card: { station: null, agent: null }, asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] },
+      run: { kind: "conversation" as const, keepAlive: false, rest: { kind: "none" as const }, program: "fake-pi", stateDir, summary: { status: "exited" as const, revision: 0, epoch: 1, pendingRequests: 0 } },
     }))
     await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Primer", program: fakeProgram })
     await host.revive(id, { by: "person", then: "continue" })
@@ -2652,27 +2618,19 @@ describe("legacy launch storage", () => {
     const id = "sess-legacy-gained-files"
     const stateDir = join(directory, "conversations", id)
     mkdirSync(stateDir, { recursive: true })
-    await writer.write((document) => ({
-      ...document,
-      stations: document.stations.map((station) => station.id === "workers"
-        ? {
-            ...station,
-            sessions: [{
-              id,
-              callsign: `called-${id}`,
-              identityRevision: 0,
-              displayName: "Legacy gained files",
-              alive: false,
-              machine: "local",
-              terminal: "fake-pi",
-              terminalSessionId: null,
-              token: "legacy-token",
-              launch: { executable: "bun", args: [FAKE_PI, "--mode", "rpc", "--session", join(stateDir, "session.jsonl")] },
-              card: { station: null, agent: null }, asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] },
-              run: { kind: "conversation" as const, keepAlive: false, rest: { kind: "none" as const }, program: "fake-pi", stateDir, summary: { status: "exited" as const, revision: 0, epoch: 1, pendingRequests: 0 } },
-            }],
-          }
-        : station),
+    await writer.write((document) => withTendyAdded(document, "workers", {
+      id,
+      callsign: `called-${id}`,
+      identityRevision: 0,
+      displayName: "Legacy gained files",
+      alive: false,
+      machine: "local",
+      terminal: "fake-pi",
+      terminalSessionId: null,
+      token: "legacy-token",
+      launch: { executable: "bun", args: [FAKE_PI, "--mode", "rpc", "--session", join(stateDir, "session.jsonl")] },
+      card: { station: null, agent: null }, asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] },
+      run: { kind: "conversation" as const, keepAlive: false, rest: { kind: "none" as const }, program: "fake-pi", stateDir, summary: { status: "exited" as const, revision: 0, epoch: 1, pendingRequests: 0 } },
     }))
     const seen: Array<string | undefined> = []
     const declaring = {
@@ -2698,27 +2656,19 @@ describe("forks through the reserved action", () => {
     const stateDir = join(directory, "conversations", id)
     mkdirSync(stateDir, { recursive: true })
     const recorded = { executable: "bun", args: [FAKE_PI, "--mode", "rpc", "--session", join(stateDir, "session.jsonl")], env: { PROGRAM_HOME: "/old/home" } }
-    await writer.write((document) => ({
-      ...document,
-      stations: document.stations.map((station) => station.id === "workers"
-        ? {
-            ...station,
-            sessions: [{
-              id,
-              callsign: `called-${id}`,
-              identityRevision: 0,
-              displayName: "Legacy fork",
-              alive: false,
-              machine: "local",
-              terminal: "fake-pi",
-              terminalSessionId: null,
-              token: "legacy-token",
-              launch: recorded,
-              card: { station: null, agent: null }, asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] },
-              run: { kind: "conversation" as const, keepAlive: false, rest: { kind: "none" as const }, program: "fake-pi", stateDir, summary: { status: "exited" as const, revision: 0, epoch: 1, pendingRequests: 0 }, resume: { sessionFile: "session.jsonl" } },
-            }],
-          }
-        : station),
+    await writer.write((document) => withTendyAdded(document, "workers", {
+      id,
+      callsign: `called-${id}`,
+      identityRevision: 0,
+      displayName: "Legacy fork",
+      alive: false,
+      machine: "local",
+      terminal: "fake-pi",
+      terminalSessionId: null,
+      token: "legacy-token",
+      launch: recorded,
+      card: { station: null, agent: null }, asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] },
+      run: { kind: "conversation" as const, keepAlive: false, rest: { kind: "none" as const }, program: "fake-pi", stateDir, summary: { status: "exited" as const, revision: 0, epoch: 1, pendingRequests: 0 }, resume: { sessionFile: "session.jsonl" } },
     }))
     const pi = piTransport()
     const program: AgentProgram = {
@@ -2886,27 +2836,16 @@ describe("transcript access", () => {
     await until(() => said(host, id).includes("You said: remember me") ? true : undefined, "the settle")
     await host.rest(id, "person")
     current = rootB
-    await writer.write((document: StateDocument) => ({
-      ...document,
-      stations: document.stations.map((station) => station.id === "workers"
-        ? {
-            ...station,
-            sessions: station.sessions.map((session) => session.id === id
-              ? mapConversationRun(session, (run) => ({
-                  ...run,
-                  configured: { model: { provider: "fake", modelId: "refused" } },
-                }))
-              : session),
-          }
-        : station),
-    }))
+    await writer.write((document: StateDocument) => withTendy(document, id, (session) =>
+      mapConversationRun(session, (run) => ({
+        ...run,
+        configured: { model: { provider: "fake", modelId: "refused" } },
+      }))))
 
     const writeIfChanged = writer.writeIfChanged.bind(writer)
     faults.writeIfChanged = async (change) => {
       const produced = change(writer.current())
-      const resting = produced !== undefined && produced.stations
-        .flatMap((station) => station.sessions)
-        .some((session) => session.id === id && session.alive === false)
+      const resting = produced !== undefined && tendyIn(produced, id)?.session.alive === false
       if (resting) throw new Error("the authority write failed")
       return writeIfChanged(change)
     }
@@ -2929,13 +2868,8 @@ describe("transcript access", () => {
     const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Unstartable", program: fakeProgram, prompt: { message: "remember me", voice: PERSON } })
     await until(() => said(host, id).includes("You said: remember me") ? true : undefined, "the settle")
     await host.rest(id, "person")
-    const configuredAs = (configured: ConversationRunRecord["configured"]) => writer.write((document: StateDocument) => ({
-      ...document,
-      stations: document.stations.map((station) => ({
-        ...station,
-        sessions: station.sessions.map((session) => session.id === id ? mapConversationRun(session, (run) => ({ ...run, configured })) : session),
-      })),
-    }))
+    const configuredAs = (configured: ConversationRunRecord["configured"]) => writer.write((document: StateDocument) =>
+      withTendy(document, id, (session) => mapConversationRun(session, (run) => ({ ...run, configured }))))
     const rowOf = () => projectSnapshot(writer.current()).stations.flatMap(station => station.sessions).find(session => session.id === id)!
 
     await configuredAs({ model: { provider: "fake", modelId: "refused" } })
@@ -2989,7 +2923,7 @@ describe("transcript access", () => {
       const program: AgentProgramSpawn = { ...fakeAgent(), transcriptRoots: roots }
       await expect(host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Refused", program })).rejects.toThrow()
     }
-    expect(writer.current().stations.flatMap((station) => station.sessions)).toEqual([])
+    expect(tendiesIn(writer.current())).toEqual([])
     const conversations = join(directory, "conversations")
     expect(existsSync(conversations) ? readdirSync(conversations) : []).toEqual([])
   })
@@ -3065,35 +2999,27 @@ describe("transcript access", () => {
     const script = join(directory, "fake-agent.mjs")
     writeFileSync(script, fakeAgent().files!["fake-agent.mjs"]!)
     const recorded = { executable: "bun", args: [script, "--session", join(external, "fake-agent.jsonl"), "--incarnation", testIds(0)()] }
-    await writer.write((document: StateDocument) => ({
-      ...document,
-      stations: document.stations.map((station) => station.id === "workers"
-        ? {
-            ...station,
-            sessions: [{
-              id,
-              callsign: `called-${id}`,
-              identityRevision: 0,
-              displayName: "Legacy grant",
-              alive: false,
-              machine: "local",
-              terminal: "fake-agent-ext",
-              terminalSessionId: null,
-              token: "legacy-token",
-              launch: recorded,
-              card: { station: null, agent: null }, asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] },
-              run: {
-                kind: "conversation" as const,
-                keepAlive: false, rest: { kind: "none" as const },
-                program: "fake-agent-ext",
-                stateDir,
-                resume: { session: join(external, "fake-agent.jsonl") },
-                transcriptAccess: access,
-                summary: { status: "exited" as const, revision: 0, epoch: 1, pendingRequests: 0 },
-              },
-            }],
-          }
-        : station),
+    await writer.write((document: StateDocument) => withTendyAdded(withoutTendy(document, primer.id), "workers", {
+      id,
+      callsign: `called-${id}`,
+      identityRevision: 0,
+      displayName: "Legacy grant",
+      alive: false,
+      machine: "local",
+      terminal: "fake-agent-ext",
+      terminalSessionId: null,
+      token: "legacy-token",
+      launch: recorded,
+      card: { station: null, agent: null }, asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] },
+      run: {
+        kind: "conversation" as const,
+        keepAlive: false, rest: { kind: "none" as const },
+        program: "fake-agent-ext",
+        stateDir,
+        resume: { session: join(external, "fake-agent.jsonl") },
+        transcriptAccess: access,
+        summary: { status: "exited" as const, revision: 0, epoch: 1, pendingRequests: 0 },
+      },
     }))
     const prior = runOf(writer, id)
     expect(prior.transcriptAccess?.roots.some((root) => root.kind === "external")).toBe(true)
@@ -3129,27 +3055,19 @@ describe("transcript access", () => {
     const stateDir = join(directory, "conversations", id)
     mkdirSync(stateDir, { recursive: true })
     const recorded = { executable: "bun", args: [FAKE_PI, "--mode", "rpc", "--session", join(stateDir, "session.jsonl")], env: { PROGRAM_HOME: "/old/home" } }
-    await writer.write((document: StateDocument) => ({
-      ...document,
-      stations: document.stations.map((station) => station.id === "workers"
-        ? {
-            ...station,
-            sessions: [{
-              id,
-              callsign: `called-${id}`,
-              identityRevision: 0,
-              displayName: "Legacy no grant",
-              alive: false,
-              machine: "local",
-              terminal: "fake-pi",
-              terminalSessionId: null,
-              token: "legacy-token",
-              launch: recorded,
-              card: { station: null, agent: null }, asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] },
-              run: { kind: "conversation" as const, keepAlive: false, rest: { kind: "none" as const }, program: "fake-pi", stateDir, summary: { status: "exited" as const, revision: 0, epoch: 1, pendingRequests: 0 } },
-            }],
-          }
-        : station),
+    await writer.write((document: StateDocument) => withTendyAdded(document, "workers", {
+      id,
+      callsign: `called-${id}`,
+      identityRevision: 0,
+      displayName: "Legacy no grant",
+      alive: false,
+      machine: "local",
+      terminal: "fake-pi",
+      terminalSessionId: null,
+      token: "legacy-token",
+      launch: recorded,
+      card: { station: null, agent: null }, asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] },
+      run: { kind: "conversation" as const, keepAlive: false, rest: { kind: "none" as const }, program: "fake-pi", stateDir, summary: { status: "exited" as const, revision: 0, epoch: 1, pendingRequests: 0 } },
     }))
     await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Primer", program: fakeProgram })
     await host.revive(id, { by: "person", then: "continue" })
@@ -3187,17 +3105,8 @@ describe("transcript access", () => {
     const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Stale", program, prompt: { message: "remember me", voice: PERSON } })
     await until(() => said(host, id).includes("You said: remember me") ? true : undefined, "the settle")
     await host.rest(id, "person")
-    await writer.write((document: StateDocument) => ({
-      ...document,
-      stations: document.stations.map((station) => station.id === "workers"
-        ? {
-            ...station,
-            sessions: station.sessions.map((session) => session.id === id
-              ? mapConversationRun(session, (run) => ({ ...run, summary: { ...run.summary, epoch: run.summary.epoch + 1 } }))
-              : session),
-          }
-        : station),
-    }))
+    await writer.write((document: StateDocument) => withTendy(document, id, (session) =>
+      mapConversationRun(session, (run) => ({ ...run, summary: { ...run.summary, epoch: run.summary.epoch + 1 } }))))
     const stale = runOf(writer, id)
     expect(stale.transcriptAccess?.epoch).toBe(stale.summary.epoch - 1)
     const spawns = launches.length
@@ -3262,17 +3171,8 @@ describe("transcript access", () => {
     await host.rest(id, "person")
     current = rootB
     provisional = true
-    await writer.write((document: StateDocument) => ({
-      ...document,
-      stations: document.stations.map((station) => station.id === "workers"
-        ? {
-            ...station,
-            sessions: station.sessions.map((session) => session.id === id
-              ? mapConversationRun(session, (run) => ({ ...run, configured: { model: { provider: "fake", modelId: "refused" } } }))
-              : session),
-          }
-        : station),
-    }))
+    await writer.write((document: StateDocument) => withTendy(document, id, (session) =>
+      mapConversationRun(session, (run) => ({ ...run, configured: { model: { provider: "fake", modelId: "refused" } } }))))
     await expect(host.revive(id, { by: "person", then: "continue", program })).rejects.toThrow(/refused its configuration/)
     const after = runOf(writer, id)
     expect(recordOf(writer, id)!.alive).toBe(false)
@@ -3305,28 +3205,18 @@ describe("transcript access", () => {
     const legacyFile = join(directory, "legacy-history.jsonl")
     writeFileSync(legacyFile, readFileSync(piSessionFileOf(original.stateDir!, original.resume)))
     const recorded = { executable: "bun", args: [FAKE_PI, "--mode", "rpc", "--session", legacyFile] }
-    await writer.write((document: StateDocument) => ({
-      ...document,
-      stations: document.stations.map((station) => station.id === "workers"
-        ? {
-            ...station,
-            sessions: station.sessions.map((session) => session.id === id
-              ? {
-                  ...session,
-                  launch: recorded,
-                  run: {
-                    kind: "conversation" as const,
-                    keepAlive: false, rest: { kind: "none" as const },
-                    program: "fake-pi",
-                    sessionFile: legacyFile,
-                    configured: { model: { provider: "fake", modelId: "refused" } },
-                    summary: original.summary,
-                  },
-                }
-              : session),
-          }
-        : station),
-    }))
+    await writer.write((document: StateDocument) => withTendy(document, id, (session) => ({
+      ...session,
+      launch: recorded,
+      run: {
+        kind: "conversation" as const,
+        keepAlive: false, rest: { kind: "none" as const },
+        program: "fake-pi",
+        sessionFile: legacyFile,
+        configured: { model: { provider: "fake", modelId: "refused" } },
+        summary: original.summary,
+      },
+    })))
 
     const pi = piTransport()
     const program: AgentProgramSpawn = {
@@ -3669,7 +3559,7 @@ describe("the third program through the same host: Claude Code", () => {
   const summariesWritten = (current: StateWriter, of: (sessionId: string) => boolean): { readonly seen: ConversationSummary[]; readonly stop: () => void } => {
     const seen: ConversationSummary[] = []
     const stop = current.subscribe((document) => {
-      for (const record of document.stations.flatMap((station) => station.sessions)) {
+      for (const { session: record } of tendiesIn(document)) {
         if (of(record.id) && record.run?.kind === "conversation" && record.run.summary !== seen[seen.length - 1]) seen.push(record.run.summary)
       }
     })
@@ -4414,7 +4304,7 @@ describe("actual child working directory", () => {
     expect(commands).toBe(0)
     expect(received).toEqual([])
     expect(spawns.calls).toEqual([])
-    expect(writer.current().stations.flatMap((station) => station.sessions)).toEqual([])
+    expect(tendiesIn(writer.current())).toEqual([])
   })
 
   test("a configured revive keeps the stored authored cwd while the child and roots capture the current canonical directory", async () => {
@@ -4460,33 +4350,25 @@ describe("actual child working directory", () => {
       command: ({ stateDir: at, resume, newId }) => ({ executable: "bun", args: [script, "--session", fakeSessionFileOf(at, resume), "--incarnation", newId()] }),
     }
     const recordedLaunch = { executable: "bun", args: [script, "--session", fakeSessionFileOf(stateDir), "--incarnation", testIds(0)()], cwd: alias }
-    await writer.write((document: StateDocument) => ({
-      ...document,
-      stations: document.stations.map((station) => station.id === "workers"
-        ? {
-            ...station,
-            sessions: [{
-              id,
-              callsign: `called-${id}`,
-              identityRevision: 0,
-              displayName: "Raw",
-              alive: false,
-              machine: "local",
-              terminal: "cwd-raw",
-              terminalSessionId: null,
-              token: "raw-token",
-              launch: recordedLaunch,
-              card: { station: null, agent: null }, asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] },
-              run: {
-                kind: "conversation" as const,
-                keepAlive: false, rest: { kind: "none" as const },
-                program: "cwd-raw",
-                stateDir,
-                summary: { status: "exited" as const, revision: 0, epoch: 1, pendingRequests: 0 },
-              },
-            }],
-          }
-        : station),
+    await writer.write((document: StateDocument) => withTendyAdded(document, "workers", {
+      id,
+      callsign: `called-${id}`,
+      identityRevision: 0,
+      displayName: "Raw",
+      alive: false,
+      machine: "local",
+      terminal: "cwd-raw",
+      terminalSessionId: null,
+      token: "raw-token",
+      launch: recordedLaunch,
+      card: { station: null, agent: null }, asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] },
+      run: {
+        kind: "conversation" as const,
+        keepAlive: false, rest: { kind: "none" as const },
+        program: "cwd-raw",
+        stateDir,
+        summary: { status: "exited" as const, revision: 0, epoch: 1, pendingRequests: 0 },
+      },
     }))
     await host.revive(id, { by: "person", then: "continue", program })
     const expected = await realpath(alias)
@@ -4508,17 +4390,9 @@ describe("actual child working directory", () => {
     const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Failed", program, cwd: alias })
     await host.rest(id, "person")
     const missing = join(fixtureDirectory("tend-cwd-gone-"), "not-here")
-    await writer.write((document: StateDocument) => ({
-      ...document,
-      stations: document.stations.map((station) => station.id === "workers"
-        ? {
-            ...station,
-            sessions: station.sessions.map((session) => {
-              if (session.id !== id || !isConfiguredAgentSession(session)) return session
-              return { ...session, launch: { ...session.launch, cwd: missing } }
-            }),
-          }
-        : station),
+    await writer.write((document: StateDocument) => withTendy(document, id, (session) => {
+      if (!isConfiguredAgentSession(session)) return session
+      return { ...session, launch: { ...session.launch, cwd: missing } }
     }))
     const beforeRun = runOf(writer, id)
     const beforeLaunch = recordOf(writer, id)!.launch
@@ -4722,7 +4596,7 @@ describe("a program this machine does not have (C2)", () => {
     let spawns = 0
     const { host, writer, directory } = await world({ spawnProcess: () => { spawns += 1; throw new Error("no child should be spawned") } })
     await expect(host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Missing", program: absent() })).rejects.toThrow(SENTENCE)
-    expect(writer.current().stations[0]!.sessions).toEqual([])
+    expect(tendiesOfRole(writer.current(), "workers")).toEqual([])
     expect(conversationDirs(directory)).toEqual([])
     expect(spawns).toBe(0)
   })
@@ -4734,10 +4608,10 @@ describe("a program this machine does not have (C2)", () => {
     const program: AgentProgramSpawn = { ...base, id: "fake-flaky", label: "Absent", install: "install absent from its site", command: (input) => (present ? base.command(input) : { executable: ABSENT, args: [] }) }
     const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Resting", program })
     await host.rest(id, "person")
-    const before = JSON.stringify(writer.current().stations[0]!.sessions.find(session => session.id === id))
+    const before = JSON.stringify(tendyIn(writer.current(), id)?.session)
     present = false
     await expect(host.revive(id, { by: "person", then: "continue", program })).rejects.toThrow(SENTENCE)
-    expect(JSON.stringify(writer.current().stations[0]!.sessions.find(session => session.id === id))).toBe(before)
+    expect(JSON.stringify(tendyIn(writer.current(), id)?.session)).toBe(before)
     expect(host.transcript(id)).toBeUndefined()
   })
 
@@ -4800,16 +4674,16 @@ describe("a conversation moves as it is (Brian 2026-09-23)", () => {
       runSessionRestore: async () => {},
       mailRelations: () => [], gardenSources: () => ({}),
     })
-    await writer.write(document => ({ ...document, stations: [...document.stations, {
+    await writer.write(document => withStationAdded(document, {
       ...document.stations[0]!, id: "destination", title: "Destination", sessions: [],
-    }] }))
+    }))
     const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "Travelling", program: programs["fake-a"] }, "first words")
     await sessions.userVerbs().configure({ id, setting: "program", value: "fake-b" })
     return { host, writer, sessions, launched, id }
   }
 
   const ownerOf = (writer: StateWriter, id: string): string | undefined =>
-    writer.current().stations.find(station => station.sessions.some(session => session.id === id))?.id
+    tendyIn(writer.current(), id)?.stationId
 
   const faceOf = (writer: StateWriter, id: string) => {
     const conversation = projectSnapshot(writer.current()).stations
@@ -5091,7 +4965,7 @@ describe("a stop the person asked for wears stopping until the program has stopp
     const statuses: string[] = []
     let previous = runOf(writer, id).summary.status
     const unsubscribe = writer.subscribe((document) => {
-      const run = document.stations.flatMap(station => station.sessions).find(session => session.id === id)?.run
+      const run = tendyIn(document, id)?.session.run
       const status = run?.kind === "conversation" ? run.summary.status : undefined
       if (status !== undefined && previous !== status) {
         statuses.push(status)
@@ -5160,13 +5034,8 @@ describe("releasing idle conversations", () => {
     const { clock, host, writer, owner } = await releasing(MINUTES)
     const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "Switched", program: fakeProgram }, "first attempt")
     await host.rest(id, "person")
-    const configuredAs = (configured: ConversationRunRecord["configured"]) => writer.write((document: StateDocument) => ({
-      ...document,
-      stations: document.stations.map((station) => ({
-        ...station,
-        sessions: station.sessions.map((session) => session.id === id ? mapConversationRun(session, (run) => ({ ...run, configured })) : session),
-      })),
-    }))
+    const configuredAs = (configured: ConversationRunRecord["configured"]) => writer.write((document: StateDocument) =>
+      withTendy(document, id, (session) => mapConversationRun(session, (run) => ({ ...run, configured }))))
     await configuredAs({ model: { provider: "fake", modelId: "refused" } })
     await expect(host.revive(id, { by: "person", then: "continue", program: fakeProgram })).rejects.toThrow(/refused its configuration/)
     await configuredAs({})
@@ -5193,15 +5062,8 @@ describe("releasing idle conversations", () => {
       },
     })
     delivery.start()
-    await writer.write((document: StateDocument) => ({
-      ...document,
-      stations: document.stations.map((station) => ({
-        ...station,
-        sessions: station.sessions.map((session) => session.id === id
-          ? { ...session, mail: { revision: 1, bytes: 9, spoken: 0, messages: [{ id: "msg-1", revision: 1, from: { kind: "user" as const }, body: "read this", createdAt: new Date(0).toISOString(), when: "now" as const, meta: { delivery: "queue" as const } }] } }
-          : session),
-      })),
-    }))
+    await writer.write((document: StateDocument) => withTendy(document, id, (session) =>
+      ({ ...session, mail: { revision: 1, bytes: 9, spoken: 0, messages: [{ id: "msg-1", revision: 1, from: { kind: "user" as const }, body: "read this", createdAt: new Date(0).toISOString(), when: "now" as const, meta: { delivery: "queue" as const } }] } })))
     await delivery.settled()
     expect(recordOf(writer, id)?.alive).toBe(true)
     await until(() => said(host, id).includes("read this") ? true : undefined, "the mail spoken")
@@ -5377,7 +5239,7 @@ describe("releasing idle conversations", () => {
     await until(() => recordOf(writer, id)?.alive === false ? true : undefined, "the release")
     unsubscribe()
     const unmarked = documents.filter(document => {
-      const session = document.stations.flatMap(station => station.sessions).find(candidate => candidate.id === id)
+      const session = tendyIn(document, id)?.session
       return session !== undefined && session.alive === false &&
         (session.run?.kind !== "conversation" || session.run.rest.kind !== "released")
     })

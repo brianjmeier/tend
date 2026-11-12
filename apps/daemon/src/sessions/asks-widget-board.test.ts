@@ -7,6 +7,8 @@ import type { BoardShape, BoardsRecord } from "../../../../packages/boards/src/b
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
 import type { SessionRecord } from "../state/state-document"
 import { openStateWriter } from "../state/state-writer"
+import { tendyIn, withEachTendy } from "../state/tendies"
+import { stateDocumentOf, stationRecordOf } from "../test-support/documents"
 import { testIds } from "../test-support/ids"
 import { TEST_LAUNCH_ENVIRONMENT } from "../test-support/launch-environment"
 import { createSessionHost } from "./session-host"
@@ -58,12 +60,12 @@ const world = async (boards: BoardsRecord | undefined) => {
   }
   const clock = testClock({ startsAt: Date.parse("2026-10-21T14:02:00.000Z") })
   const writer = await openStateWriter({ now: clock.now, scope: runtime.scope("writer"), stateDirectory: join(root, "state") })
-  await writer.write((document) => ({
+  await writer.write((document) => stateDocumentOf({
     ...document,
-    stations: [{ id: "workers", title: "Workers", updatedRevision: 0, draw: null, view: null, conditions: [], sessions: [session] }],
+    stations: [{ ...stationRecordOf("workers", { title: "Workers" }), sessions: [session] }],
   }))
   const host = createSessionHost({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, randomId: testIds(0), clock, scope: runtime.scope("services"), writer, socketPath: "/tmp/x.sock" })
-  const stored = () => writer.current().stations[0]!.sessions[0]!
+  const stored = () => tendyIn(writer.current(), "s1")!.session
   const held = () => boardsHeld(stored())
   const widgetOf = () => Object.values(held()).flatMap((board) => board.shapes).filter((shape) => shape.id === "tend-asks")
   const html = () => {
@@ -71,13 +73,9 @@ const world = async (boards: BoardsRecord | undefined) => {
     return shape?.kind === "html" ? shape.html : undefined
   }
   const rewrite = (change: (boards: BoardsRecord) => BoardsRecord) =>
-    writer.write((document) => ({
-      ...document,
-      stations: document.stations.map((station) => ({
-        ...station,
-        sessions: station.sessions.map((candidate) => ({ ...candidate, run: { ...candidate.run, boards: change(boardsHeld(candidate)) } }) as SessionRecord),
-      })),
-    }))
+    writer.write((document) =>
+      withEachTendy(document, (candidate) => ({ ...candidate, run: { ...candidate.run, boards: change(boardsHeld(candidate)) } }) as SessionRecord),
+    )
   const tampered = (change: (shape: BoardShape) => BoardShape) =>
     rewrite((boards) => Object.fromEntries(Object.entries(boards).map(([id, board]) => [id, { ...board, shapes: board.shapes.map((shape) => (shape.id === "tend-asks" ? change(shape) : shape)) }])))
   const until = (done: () => boolean): Promise<void> =>
@@ -431,7 +429,7 @@ test("a sign-in question keeps its form, and a comment on it is never taken as t
     id: "ask:s1", askedAt: "2026-10-21T14:02:00.000Z", raisedBy: { kind: "tend", purpose: { kind: "sign-in", machine: "local", program: "claude-code", account: "own" } },
     context: "Claude Code is signed out.", questions: [{ question: "Paste the code.", options: [], answer: { kind: "secret" } }], wait: { waits: true }, answer: null,
   }
-  await writer.write((document) => ({ ...document, stations: document.stations.map((station) => ({ ...station, sessions: station.sessions.map((session) => ({ ...session, asks: [...session.asks, signIn] })) })) }))
+  await writer.write((document) => withEachTendy(document, (session) => ({ ...session, asks: [...session.asks, signIn] })))
   await host.boards.patch({ session: "s1", board: Object.keys(held())[0]!, ops: [{ op: "add", shape: { id: "box", kind: "rect", x: 0, y: 900, w: 10, h: 10 } }] }, PERSON)
   const [boardId] = Object.keys(held())
   expect(html()).toContain('<form id="ask:s1"')

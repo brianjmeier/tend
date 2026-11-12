@@ -6,6 +6,7 @@ import { join } from "node:path"
 import { createBoardStreamConsumer } from "../../../../packages/renderer/src/boards/board-stream"
 import type { TendBoardSnapshot } from "../../../../packages/protocol/src/client"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
+import { tendyIn } from "../state/tendies"
 import { HOUR, testClock } from "../../../../packages/protocol/src/test-clock"
 import { sameBuild } from "../../../../packages/protocol/src/build-version"
 import { temporaryDirectories } from "./temporary-directories"
@@ -94,7 +95,7 @@ async function openProof(withDestination = false) {
     })
     return { status: response.status, body: await response.json() as unknown }
   }
-  const session = (id: string) => writer.current().stations.flatMap((station) => station.sessions).find((record) => record.id === id)!
+  const session = (id: string) => tendyIn(writer.current(), id)!.session
   const spawn = async (stationId = "human-request-settlement") => {
     const result = await rpc("sessions.spawn", {
       stationId, displayName: "Requesting agent", launch: { executable: "fixture" },

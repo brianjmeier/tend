@@ -9,7 +9,7 @@ import {
 
 type StationFields = Omit<StationRecord, "sessions">
 
-type RoleDescription = StationFields & { readonly sessions: readonly SessionRecord[] }
+export type RoleDescription = StationFields & { readonly sessions: readonly SessionRecord[] }
 
 type DocumentDescription = Partial<Omit<StateDocument, "stations">> & {
   readonly stations: readonly RoleDescription[]
@@ -46,4 +46,9 @@ export const stateDocumentOf = (description: DocumentDescription): StateDocument
   ...emptyStateDocument(),
   ...description,
   stations: description.stations.map((role) => ({ ...role, sessions: [...role.sessions] })),
+})
+
+export const withStationAdded = (document: StateDocument, role: RoleDescription): StateDocument => ({
+  ...document,
+  stations: [...document.stations, { ...role, sessions: [...role.sessions] }],
 })

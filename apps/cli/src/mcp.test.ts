@@ -15,7 +15,9 @@ import { createSessionHost } from "../../daemon/src/sessions/session-host"
 import { openSessionGrantStore } from "../../daemon/src/sessions/grant-store"
 import { GRANT_JOURNAL_BOUNDS, openGrantJournal } from "../../daemon/src/sessions/grant-journal"
 import { openStateWriter } from "../../daemon/src/state/state-writer"
-import type { StateDocument } from "../../daemon/src/state/state-document"
+import type { SessionRecord } from "../../daemon/src/state/state-document"
+import { tendiesIn, withEachTendy, withRole, withTendy } from "../../daemon/src/state/tendies"
+import { stateDocumentOf, stationRecordOf } from "../../daemon/src/test-support/documents"
 import { startDaemonServer } from "../../daemon/src/transport/daemon-server"
 import { realClock, type Clock } from "../../daemon/src/runtime/timers"
 import { NOT_SAMPLED } from "../../daemon/src/runtime/cpu-sample"
@@ -65,15 +67,15 @@ const manualTimers = () => {
 
 const unsettled = () => Promise.resolve(Response.json({ error: { code: "capabilities-unsettled", message: new CapabilitiesUnsettled().message } }, { status: 400 }))
 
-const station = (id: string, sessions: StateDocument["stations"][number]["sessions"]) => ({
-  id, title: id, updatedRevision: 0, draw: null, view: null, conditions: [], sessions,
+const station = (id: string, sessions: SessionRecord[]) => ({
+  ...stationRecordOf(id), sessions,
 })
 
 const planSession = (token: string) => ({
   id: "sess-plan", callsign: "called-sess-plan", displayName: "Plan", alive: true, machine: "local", terminal: "fake", terminalSessionId: null,
   token, launch: { executable: "sh" }, card: { station: null, agent: null }, asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] },
   run: { kind: "conversation", program: "pi", rest: { kind: "none" }, sessionFile: "/state/sess-plan.jsonl", summary: { status: "idle", revision: 0, epoch: 1, pendingRequests: 0 } },
-}) as unknown as StateDocument["stations"][number]["sessions"][number]
+}) as unknown as SessionRecord
 
 
 const mcpClient = (transport: InMemoryTransport) => {
@@ -152,7 +154,7 @@ describe("tend mcp", () => {
     const socketPath = join(directory, "tend.sock")
     const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory, now: () => Date.now() })
     open.push(() => writer.close())
-    await writer.write((document) => ({
+    await writer.write((document) => stateDocumentOf({
       ...document,
       stations: [station("workers", [planSession(TOKEN)]), station("prs", [])],
     }))
@@ -217,22 +219,9 @@ describe("tend mcp", () => {
       resolveStartingAgent: (token) => sessions.resolveStartingAgent(token),
     })
     open.push(() => server.stop())
-    const moveTo = (stationId: string) => writer.write((document) => ({
-      ...document,
-      stations: document.stations.map((candidate) => ({
-        ...candidate,
-        sessions: candidate.id === stationId
-          ? [...candidate.sessions, ...document.stations.flatMap((other) => other.sessions)]
-          : [],
-      })),
-    }))
-    const rotate = () => writer.write((document) => ({
-      ...document,
-      stations: document.stations.map((candidate) => ({
-        ...candidate,
-        sessions: candidate.sessions.map((session) => ({ ...session, token: ROTATED })),
-      })),
-    }))
+    const moveTo = (stationId: string) => writer.write((document) =>
+      tendiesIn(document).reduce((moved, held) => withRole(moved, held.session.id, stationId, (session) => session), document))
+    const rotate = () => writer.write((document) => withEachTendy(document, (session) => ({ ...session, token: ROTATED })))
     const reloadWorkers = () => writer.write((document) => ({
       ...document,
       stations: document.stations.map((candidate) => ({ ...candidate, updatedRevision: candidate.updatedRevision + 1 })),
@@ -765,13 +754,7 @@ describe("tend mcp", () => {
   test.each([true, false])("a switching credential bootstraps with no authority from a %s source and refreshes after commit", async (sourceAlive) => {
     const { socketPath, sessions, writer, grantStore } = await daemon()
     if (!sourceAlive) {
-      await writer.write((document) => ({
-        ...document,
-        stations: document.stations.map((station) => ({
-          ...station,
-          sessions: station.sessions.map((session) => session.id === "sess-plan" ? { ...session, alive: false } : session),
-        })),
-      }))
+      await writer.write((document) => withTendy(document, "sess-plan", (session) => ({ ...session, alive: false })))
     }
     const grantBaseline = await grantStore.list()
     const switchedToken = "abcdef0123456789abcdef0123456789"
@@ -786,15 +769,7 @@ describe("tend mcp", () => {
     await client.notice("notifications/subscriptions/acknowledged")
 
     publication.beginCommit(switchedToken)
-    await writer.write((document) => ({
-      ...document,
-      stations: document.stations.map((station) => ({
-        ...station,
-        sessions: station.sessions.map((session) => session.id === "sess-plan"
-          ? { ...session, alive: true, token: switchedToken }
-          : session),
-      })),
-    }))
+    await writer.write((document) => withTendy(document, "sess-plan", (session) => ({ ...session, alive: true, token: switchedToken })))
     expect(sessions.resolveAgent(switchedToken)).toEqual({ ...identity, callsign: "called-sess-plan" })
     await client.notice("notifications/tools/list_changed")
     expect((await client.request("tools/list", { ...modernMeta })).result?.tools).toEqual([])
@@ -843,13 +818,8 @@ describe("tend mcp", () => {
     const namesOf = async () => ((await client.request("tools/list", {})).result?.tools as { name: string }[]).map(({ name }) => name)
     expect(await namesOf()).toContain("actions.workers.delegate")
     let revision = 0
-    const compacted = () => writer.write((document) => ({
-      ...document,
-      stations: document.stations.map((candidate) => ({
-        ...candidate,
-        sessions: candidate.sessions.map((session) => ({ ...session, run: { ...session.run, summary: { ...(session.run as { summary: object }).summary, revision: ++revision } } }) as typeof session),
-      })),
-    }))
+    const compacted = () => writer.write((document) =>
+      withEachTendy(document, (session) => ({ ...session, run: { ...session.run, summary: { ...(session.run as { summary: object }).summary, revision: ++revision } } }) as typeof session))
     await moveTo("prs")
     await client.notice("notifications/tools/list_changed")
     timers.runOut()

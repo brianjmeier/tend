@@ -1,4 +1,6 @@
 import { testIds } from "../test-support/ids"
+import { stateDocumentOf, stationRecordOf } from "../test-support/documents"
+import { tendyIn } from "../state/tendies"
 const TEST_IDS = testIds(0)
 import { afterEach, expect, test } from "bun:test"
 import { STATION_CLOSURE } from "./session-mail"
@@ -30,11 +32,11 @@ const world = async () => {
     await rm(directory, { recursive: true, force: true })
   })
   const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
-  await writer.write((document) => ({
+  await writer.write((document) => stateDocumentOf({
     ...document,
     stations: [{
-      id: "workers", title: "Workers", updatedRevision: 0, draw: null, view: null,
-      conditions: [], sessions: [{
+      ...stationRecordOf("workers", { title: "Workers" }),
+      sessions: [{
         id: "sess-conversation", callsign: "called-sess-conversation", identityRevision: 0, displayName: "Conversation", alive: true, machine: "local",
         terminal: "conversation", terminalSessionId: null, token: "test-token",
         launch: { kind: "configured-agent" }, card: { station: null, agent: null }, asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] },
@@ -71,7 +73,7 @@ test("a dialog answer advances input revision before crossing the program bounda
   let observed = -1
   host.wireConversations({
     respond: async () => {
-      observed = writer.current().stations[0]!.sessions[0]!.inputRevision ?? 0
+      observed = tendyIn(writer.current(), "sess-conversation")?.session.inputRevision ?? 0
       await expect(host.mail.send({ requestId: nextKey(),
         id: "sess-conversation", delivery: "queue", when: "now", body: "stale fallback", expectedInputRevision: 0,
       }, { kind: "station", stationId: "workers", running: STATION_CLOSURE })).rejects.toThrow("input revision changed")
@@ -88,7 +90,7 @@ test("a prompt advances input revision before crossing the program boundary", as
   let observed = -1
   host.wireConversations({
     prompt: async () => {
-      observed = writer.current().stations[0]!.sessions[0]!.inputRevision ?? 0
+      observed = tendyIn(writer.current(), "sess-conversation")?.session.inputRevision ?? 0
     },
   } as unknown as ConversationCustody)
   await host.userVerbs().prompt({ id: "sess-conversation", message: "Human input", delivery: "queue", recall: "Human input" })

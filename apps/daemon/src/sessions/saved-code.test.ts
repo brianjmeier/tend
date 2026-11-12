@@ -19,6 +19,8 @@ import {
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import type { SessionRecord, StateDocument } from "../state/state-document"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
+import { withoutTendy } from "../state/tendies"
+import { stateDocumentOf, stationRecordOf } from "../test-support/documents"
 import { createSessionCode, heldCodeOf, heldListingOf, type SessionCode } from "./saved-code"
 
 const directories: string[] = []
@@ -57,15 +59,10 @@ const world = async (): Promise<{ writer: StateWriter; code: SessionCode; clock:
   directories.push(directory)
   const clock = testClock({ startsAt: Date.parse("2026-10-25T09:00:00.000Z") })
   const writer = await openStateWriter({ now: clock.now, scope: runtime.scope("writer"), stateDirectory: directory })
-  await writer.write((document: StateDocument) => ({
+  await writer.write((document: StateDocument) => stateDocumentOf({
     ...document,
     stations: [{
-      id: "workers",
-      title: "Workers",
-      updatedRevision: 0,
-      draw: null,
-      view: null,
-      conditions: [],
+      ...stationRecordOf("workers", { title: "Workers" }),
       sessions: [conversation("sess-a"), conversation("sess-b")],
     }],
   }))
@@ -177,10 +174,7 @@ describe("saved code", () => {
   test("a session that left the board has no saved code to reach", async () => {
     const { code, writer } = await world()
     await code.save({ name: "gather", kind: "program", source: "return 1" }, a)
-    await writer.write((document: StateDocument) => ({
-      ...document,
-      stations: document.stations.map((station) => ({ ...station, sessions: station.sessions.filter((session) => session.id !== "sess-a") })),
-    }))
+    await writer.write((document: StateDocument) => withoutTendy(document, "sess-a"))
     await expect(code.list(a)).rejects.toThrow(/sess-a/)
     await writer.close()
   })
@@ -280,10 +274,7 @@ describe("a saved program's run ledger", () => {
   test("a run that ends after its session left the board is not noted, and says nothing", async () => {
     const { code, writer } = await world()
     const gather = await saved(code, "gather", "return 1")
-    await writer.write((document: StateDocument) => ({
-      ...document,
-      stations: document.stations.map((station) => ({ ...station, sessions: station.sessions.filter((session) => session.id !== "sess-a") })),
-    }))
+    await writer.write((document: StateDocument) => withoutTendy(document, "sess-a"))
     await code.noteRun(noteOf(gather, ok("2026-10-25T09:01:00.000Z", 5)), a)
     await writer.close()
   })

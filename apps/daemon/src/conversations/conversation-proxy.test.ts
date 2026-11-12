@@ -23,6 +23,8 @@ import { createDaemonChannelClient } from "../transport/daemon-channel-client"
 import { startDaemonServer, type DaemonServer } from "../transport/daemon-server"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
 import type { StateDocument } from "../state/state-document"
+import { tendyIn } from "../state/tendies"
+import { stationRecordOf, withStationAdded } from "../test-support/documents"
 import { createMachineFileStore } from "../machines/machine-files"
 import {
   PERSON,
@@ -60,20 +62,9 @@ const hostingWorld = async (): Promise<{
   const runtime = createDaemonRuntime()
   const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
   cleanups.push({ label: "hosting writer", run: () => writer.close() })
-  await writer.write((document: StateDocument) => ({
-    ...document,
-    stations: [
-      {
-        id: "workers",
-        title: "Workers",
-        updatedRevision: 0,
-        draw: null,
-        view: null,
-        conditions: [],
-        sessions: [],
-      },
-    ],
-  }))
+  await writer.write((document: StateDocument) =>
+    withStationAdded(document, { ...stationRecordOf("workers", { title: "Workers" }), sessions: [] }),
+  )
   const socketPath = join(directory, "hosting.sock")
   cleanups.push({ label: "hosting runtime", run: () => runtime.dispose() })
   const host = createConversationHost({ memory: plentyOfMemory, turnBegan: () => {}, personPrompted: () => {}, toolsListed: async () => {}, reprovisionLaunch: async () => {}, startFailed: async () => {}, gated: () => false, judgeCall: async () => ({ verdict: "allowed", reason: "ungated", text: "", stopsTurn: false }), randomId: TEST_IDS, launchEnvironment: TEST_LAUNCH_ENVIRONMENT,
@@ -191,7 +182,7 @@ describe("the conversation stream relay (S10)", () => {
       await hosting.host.rest(hosting.sessionId, "person")
       await hosting.host.revive(hosting.sessionId, { by: "person", then: "continue", program: hosting.program })
       await readUntil(() => nextBytes.includes('"type":"hello","epoch":2'))
-      const run = hosting.writer.current().stations.flatMap(station => station.sessions).find(session => session.id === hosting.sessionId)?.run
+      const run = tendyIn(hosting.writer.current(), hosting.sessionId)?.session.run
       if (run?.kind !== "conversation") throw new Error("unreachable")
       await hosting.host.rest(hosting.sessionId, "person")
       await hosting.host.deleteArchived(hosting.sessionId, run)

@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { interruptedIds, reviveRestedByDaemon, standsIn } from "./boot-revive"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
 import type { SessionRecord, StateDocument } from "../state/state-document"
+import { stateDocumentOf, stationRecordOf, withStationAdded } from "../test-support/documents"
 
 const conversation = (
   id: string,
@@ -28,24 +29,14 @@ const conversation = (
   },
 })
 
-const documentWith = (sessions: SessionRecord[]): StateDocument => ({
+const documentWith = (sessions: SessionRecord[]): StateDocument => stateDocumentOf({
   revision: 3,
   homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
   archived: [],
   invocations: {},
   retainedInvocations: [],
   requests: [],
-  stations: [
-    {
-      id: "workers",
-      title: "Workers",
-      updatedRevision: 0,
-      draw: null,
-      view: null,
-      conditions: [],
-      sessions,
-    },
-  ],
+  stations: [{ ...stationRecordOf("workers", { title: "Workers" }), sessions }],
 })
 
 describe("the boot revive sweep", () => {
@@ -229,14 +220,11 @@ describe("the boot revive sweep", () => {
   })
 
   test("each daemon revives only its own sessions across stations", async () => {
-    const document = documentWith([
+    const document = withStationAdded(documentWith([
       conversation("local-a", { released: true, interrupted: 1 }),
       conversation("remote-a", { released: true, interrupted: 1, machine: "devbox" }),
-    ])
-    document.stations.push({
-      ...document.stations[0]!,
-      id: "prs",
-      title: "PRs",
+    ]), {
+      ...stationRecordOf("prs", { title: "PRs" }),
       sessions: [
         conversation("remote-b", { released: true, interrupted: 1, machine: "devbox" }),
         conversation("local-b", { released: true, interrupted: 1 }),

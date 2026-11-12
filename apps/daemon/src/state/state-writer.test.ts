@@ -38,6 +38,8 @@ import {
 } from "./state-document-version"
 import { temporaryDirectories } from "../test-support/temporary-directories"
 import { NOT_SAMPLED } from "../runtime/cpu-sample"
+import { stateDocumentOf, stationRecordOf, withStationAdded, type RoleDescription } from "../test-support/documents"
+import { tendiesIn, withRole, withTendy } from "./tendies"
 import { watchMainThread } from "../runtime/main-thread-watch"
 import { realClock } from "../runtime/timers"
 
@@ -49,15 +51,7 @@ afterRuntimeTest(async () => { await runtime.dispose() })
 
 const temporaryStateDirectory = () => temporary.create("tend-state-")
 
-const bareStation = (id: string): StationRecord => ({
-  id,
-  title: id,
-  updatedRevision: 0,
-  draw: null,
-  view: null,
-  conditions: [],
-  sessions: [],
-})
+const bareStation = (id: string): RoleDescription => ({ ...stationRecordOf(id), sessions: [] })
 
 const bareSession = () => ({
   id: "sess-1",
@@ -75,8 +69,8 @@ const bareSession = () => ({
 
 const withStations = (
   document: StateDocument,
-  stations: StationRecord[],
-): StateDocument => ({ ...document, stations })
+  stations: readonly RoleDescription[],
+): StateDocument => stateDocumentOf({ ...document, stations })
 
 describe("openStateWriter", () => {
   test("an empty directory opens to the empty document", async () => {
@@ -319,7 +313,7 @@ describe("the kept generations", () => {
     try {
       await writer.write((document) => withStations(document, [bareStation("c1")]))
       await writer.write((document) => withStations(document, [bareStation("c2")]))
-      await expect(writer.write((document) => ({ ...document, stations: [{ ...bareStation("c3"), draw: { big: 1n } as unknown as null }] }))).rejects.toThrow()
+      await expect(writer.write((document) => withStations(document, [{ ...bareStation("c3"), draw: { big: 1n } as unknown as null }]))).rejects.toThrow()
       expect((await readGeneration(directory, 0)).document.stations[0]?.id).toBe("c2")
       expect((await readGeneration(directory, 1)).document.stations[0]?.id).toBe("c1")
       expect(await documentFiles(directory)).toEqual([STATE_DOCUMENT_FILENAME, `${STATE_DOCUMENT_FILENAME}.1`])
@@ -442,7 +436,7 @@ describe("migration at open", () => {
     const log = recordingLog()
     const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory, log, now: () => NOW, buildId: "0.0.5" })
     try {
-      const session = writer.current().stations[0]!.sessions[0]!
+      const session = tendiesIn(writer.current())[0]!.session
       expect(session).toMatchObject({ createdAt: new Date(NOW).toISOString(), lastActiveAt: new Date(NOW).toISOString() })
       expect(writer.current().stations[0]!.updatedRevision).toBe(0)
       expect(writer.current()).not.toHaveProperty("inbox")
@@ -461,7 +455,7 @@ describe("migration at open", () => {
     const later = recordingLog()
     const reopened = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory, log: later, now: () => NOW + 60_000, buildId: "0.0.5" })
     try {
-      expect(reopened.current().stations[0]!.sessions[0]!.createdAt).toBe(new Date(NOW).toISOString())
+      expect(tendiesIn(reopened.current())[0]!.session.createdAt).toBe(new Date(NOW).toISOString())
       expect(reopened.current().revision).toBe(10)
       expect(later.lines).toEqual([])
     } finally {
@@ -481,7 +475,7 @@ describe("a document the writerBuild build wrote (#101)", () => {
     const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory, log, now: () => NOW, buildId: "0.0.1-alpha.17" })
     try {
       expect(writer.current().revision).toBe(43)
-      expect(writer.current().stations[0]!.sessions[0]!.id).toBe("sess-1")
+      expect(tendiesIn(writer.current())[0]!.session.id).toBe("sess-1")
       expect(writer.current()).not.toHaveProperty("writerBuild")
       expect(log.lines).toEqual([
         {
@@ -646,22 +640,14 @@ describe("write", () => {
       1, 1,
     ])
 
-    await writer.write((document) => ({
-      ...document,
-      stations: document.stations.map((station) =>
-        station.id === "a"
-          ? {
-              ...station,
-              sessions: station.sessions.map((session) => ({
-                ...session,
-                token: "private-two",
-                terminalSessionId: "fake-sess-1-replaced",
-                launch: { executable: "zsh" },
-              })),
-            }
-          : station,
-      ),
-    }))
+    await writer.write((document) =>
+      withTendy(document, "sess-1", (session) => ({
+        ...session,
+        token: "private-two",
+        terminalSessionId: "fake-sess-1-replaced",
+        launch: { executable: "zsh" },
+      })),
+    )
     expect(writer.current().stations.map((station) => station.updatedRevision)).toEqual([
       1, 1,
     ])
@@ -676,17 +662,7 @@ describe("write", () => {
       1, 3,
     ])
 
-    await writer.write((document) => {
-      const session = document.stations[0]!.sessions[0]!
-      return {
-        ...document,
-        stations: document.stations.map((station) =>
-          station.id === "a"
-            ? { ...station, sessions: [] }
-            : { ...station, sessions: [session] },
-        ),
-      }
-    })
+    await writer.write((document) => withRole(document, "sess-1", "b", (session) => session))
     expect(writer.current().stations.map((station) => station.updatedRevision)).toEqual([
       4, 4,
     ])
@@ -811,12 +787,7 @@ describe("write", () => {
     const directory = await temporaryStateDirectory()
     const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
     const writes = Array.from({ length: 10 }, (_, index) =>
-      writer.write((document) =>
-        withStations(document, [
-          ...document.stations,
-          bareStation(`c${index}`),
-        ]),
-      ),
+      writer.write((document) => withStationAdded(document, bareStation(`c${index}`))),
     )
     const results = await Promise.all(writes)
     expect(results.map((document) => document.revision)).toEqual([
@@ -856,7 +827,7 @@ describe("write", () => {
     await writer.write((document) => withStations(document, [bareStation("c")]))
     const document = writer.current()
     expect(() => {
-      ;(document.stations as StationRecord[]).push(bareStation("d"))
+      ;(document.stations as StationRecord[]).push(document.stations[0]!)
     }).toThrow(TypeError)
     expect(() => {
       ;(document.stations[0] as { title: string }).title = "mutated"

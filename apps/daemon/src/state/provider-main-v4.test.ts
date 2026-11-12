@@ -4,6 +4,7 @@ import { join } from "node:path"
 
 import { encodeStateDocumentFile, NO_ADDED_ACCOUNTS, restoreStateDocument, STATE_DOCUMENT_SCHEMA_VERSION } from "./state-document-version"
 import { versionsFrom } from "../test-support/state-ladder"
+import { tendiesIn } from "./tendies"
 
 const stationSpelled = (value: unknown): ReturnType<typeof JSON.parse> =>
   JSON.parse(JSON.stringify(value).replaceAll('"kind":"context"', '"kind":"station"').replaceAll('"contextId":', '"stationId":'))
@@ -20,14 +21,15 @@ describe("the provider migration from a main schema-v4 file", () => {
     expect(restored.schemaVersion).toBe(4)
     expect(restored.migrations.map((step) => step.from)).toEqual(versionsFrom(4))
     expect(restored.document.requests).toEqual(stationSpelled(raw.requests))
-    expect(restored.document.stations[0]!.sessions[0]!.run).toMatchObject({
+    const first = tendiesIn(restored.document)[0]!.session
+    expect(first.run).toMatchObject({
       kind: "conversation",
       program: "pi",
       sessionFile: "/state/conversations/conv-1/session.jsonl",
       summary: { status: "waiting", ask: { requestId: "ask-1", kind: "select" } },
     })
-    expect(restored.document.stations[0]!.sessions[0]!.run?.kind === "conversation"
-      ? restored.document.stations[0]!.sessions[0]!.run.summary.ask
+    expect(first.run?.kind === "conversation"
+      ? first.run.summary.ask
       : undefined).not.toHaveProperty("options")
 
     const written = JSON.parse(encodeStateDocumentFile(restored.document, "0.0.1-alpha.46"))

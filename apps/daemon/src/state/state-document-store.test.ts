@@ -4,7 +4,7 @@ import { lstat, readdir, readFile, stat, unlink, writeFile } from "node:fs/promi
 import { join } from "node:path"
 
 import { testClock } from "../../../../packages/protocol/src/test-clock"
-import { decodeStateDocument, emptyStateDocument, type StateDocument } from "./state-document"
+import { emptyStateDocument, type SessionRecord, type StateDocument } from "./state-document"
 import {
   openStateDocumentStore,
   readJoinedStateDocument,
@@ -18,6 +18,8 @@ import { encodeStateDocumentFile } from "./state-document-version"
 import { STATE_PARTS_DIRECTORY } from "./state-document-parts"
 import { NODE_SESSION_DISK, sessionFilesIn } from "./session-files"
 import { temporaryDirectories } from "../test-support/temporary-directories"
+import { tendyIn, withTendy } from "./tendies"
+import { stateDocumentOf, stationRecordOf } from "../test-support/documents"
 
 const temporary = temporaryDirectories()
 
@@ -118,7 +120,7 @@ const BUILD = "0.0.1-alpha.89"
 
 const KEPT_GENERATIONS = [0, 1, 2, 3] as const
 
-const sessionNamed = (id: string, displayName: string) => ({
+const sessionNamed = (id: string, displayName: string): SessionRecord => ({
   id,
   callsign: `called-${id}`,
   identityRevision: 0,
@@ -134,16 +136,10 @@ const sessionNamed = (id: string, displayName: string) => ({
 })
 
 const documentWith = (revision: number, names: Readonly<Record<string, string>>): StateDocument =>
-  decodeStateDocument({
-    ...emptyStateDocument(),
+  stateDocumentOf({
     revision,
     stations: [{
-      id: "workers",
-      title: "Workers",
-      updatedRevision: 0,
-      draw: { groups: ["one", "two"], tall: "x".repeat(4096) },
-      view: null,
-      conditions: [],
+      ...stationRecordOf("workers", { title: "Workers", draw: { groups: ["one", "two"], tall: "x".repeat(4096) } }),
       sessions: Object.entries(names).map(([id, name]) => sessionNamed(id, name)),
     }],
     invocations: { "call-1": { outcome: "result", result: { ok: true } } },
@@ -154,12 +150,8 @@ const partsIn = async (directory: string): Promise<string[]> =>
   (await readdir(join(directory, STATE_PARTS_DIRECTORY))).sort()
 
 const withDisplayName = (document: StateDocument, id: string, displayName: string, revision: number): StateDocument => ({
-  ...document,
+  ...withTendy(document, id, (session) => ({ ...session, displayName })),
   revision,
-  stations: document.stations.map((station) => ({
-    ...station,
-    sessions: station.sessions.map((session) => session.id === id ? { ...session, displayName } : session),
-  })),
 })
 
 test("a save keeps a small spine and one part per session, draw, archive and invocations, and opens back whole", async () => {
@@ -189,7 +181,7 @@ test("a change to one session writes that session's part and the spine, nothing 
   const written = (await partsIn(directory)).filter((name) => !before.includes(name))
   expect(written).toHaveLength(1)
   expect(await readFile(join(directory, STATE_PARTS_DIRECTORY, written[0]!), "utf8")).toContain("Beta, renamed")
-  expect((await open(directory, BUILD)).document.stations[0]!.sessions[1]!.displayName).toBe("Beta, renamed")
+  expect(tendyIn((await open(directory, BUILD)).document, "sess-b")!.session.displayName).toBe("Beta, renamed")
 })
 
 test("a document written whole by an earlier build opens, and stays openable as the generation the next save keeps", async () => {

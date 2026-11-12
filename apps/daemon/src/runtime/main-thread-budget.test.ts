@@ -10,7 +10,8 @@ import { STATION_CLOSURE } from "../sessions/session-mail"
 import { makeTendHandle } from "../sessions/tend-handle"
 import { NOT_STAGGERED } from "../stations/first-passes"
 import { loopPassDeadlineMs, startLoopHost } from "../stations/loop-host"
-import type { ArchivedSessionRecord, RequestRecord, SessionRecord, StationRecord } from "../state/state-document"
+import type { ArchivedSessionRecord, RequestRecord, SessionRecord } from "../state/state-document"
+import { stateDocumentOf, stationRecordOf } from "../test-support/documents"
 import type { ProcedureCaller } from "../transport/daemon-server"
 import { testIds } from "../test-support/ids"
 import { TEST_LAUNCH_ENVIRONMENT } from "../test-support/launch-environment"
@@ -63,13 +64,8 @@ const conversation = (id: string): SessionRecord => ({
   },
 })
 
-const stationOf = (index: number): StationRecord => ({
-  id: `station-${String(index)}`,
-  title: `Station ${String(index)}`,
-  updatedRevision: 0,
-  draw: null,
-  view: null,
-  conditions: [],
+const stationOf = (index: number) => ({
+  ...stationRecordOf(`station-${String(index)}`, { title: `Station ${String(index)}` }),
   sessions: Array.from({ length: SESSIONS_PER_STATION }, (_, at) => conversation(`sess-${String(index)}-${String(at)}`)),
 })
 
@@ -128,7 +124,7 @@ const actionsOf = (stationId: string): ActionTool[] => ACTIONS.map((action) => (
 const openWorld = async () => {
   const directory = await temporary.create("tend-budget-")
   const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
-  await writer.write((document) => ({
+  await writer.write((document) => stateDocumentOf({
     ...document,
     stations: Array.from({ length: STATIONS }, (_, index) => stationOf(index)),
     archived: Array.from({ length: ARCHIVED }, (_, index) => archivedOf(index)),

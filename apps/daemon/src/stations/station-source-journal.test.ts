@@ -15,6 +15,7 @@ import type { prepareCapturedStationSource } from "./station-source-build"
 import type { StationHost, RemoteStationDelegate } from "./station-hosting"
 import { MachineUnavailable } from "../machines/machine-failures"
 import { openStateWriter } from "../state/state-writer"
+import { tendiesOfRole, withTendyAdded } from "../state/tendies"
 import { reconcileDaemonBeforeServing } from "../bootstrap/daemon-boot"
 import { openTestSourceJournal, prepareTestSource, startTestHosting } from "../test-support/test-daemon"
 
@@ -808,16 +809,16 @@ test("ID-changing replacement recovery preserves historical session identity", a
   const world = await replacementWorld({ write: interruptOnce("replacement-completed", "before", "completion crash") }, capture("Successor", "successor"))
   const session = { id: "survivor", callsign: "called-survivor", identityRevision: 0, displayName: "Survivor", alive: true, machine: "local", terminal: "historical-terminal",
     terminalSessionId: "historical-session", token: "historical-token", launch: { executable: "sh" }, card: { station: null, agent: null }, asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] } }
-  await world.owner.writer.write(document => ({ ...document, stations: document.stations.map(station => ({ ...station, sessions: [session] })) }))
+  await world.owner.writer.write(document => withTendyAdded(document, "captured", session))
   expect((await world.owner.journal.replace(world.owner.journal.scope, "replacement", world.input, world.replacement)).status).toBe("pending")
   await world.owner.runtime.dispose()
   const next = await world.setup.open()
   await bootCanonical(next)
   expect((await next.journal.resumeReplace(next.journal.scope, "replacement")).status).toBe("completed")
   const prior = next.writer.current().stations.find(station => station.id === "captured")
-  expect(prior?.sessions).toEqual([session])
+  expect(tendiesOfRole(next.writer.current(), "captured")).toEqual([session])
   expect(prior?.conditions.map(condition => condition.kind)).toContain("station-unavailable")
-  expect(next.writer.current().stations.find(station => station.id === "successor")?.sessions).toEqual([])
+  expect(tendiesOfRole(next.writer.current(), "successor")).toEqual([])
 }, 30_000)
 
 test("an accepted no-op replacement resumes without exchanging its identical trees", async () => {

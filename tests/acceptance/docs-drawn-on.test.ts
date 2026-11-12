@@ -2,6 +2,7 @@ import { afterEach, expect, test } from "bun:test"
 import { mkdir, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import type { SessionRecord } from "../../apps/daemon/src/state/state-document"
+import { tendyIn, withTendyAdded } from "../../apps/daemon/src/state/tendies"
 import { testClock } from "../../packages/protocol/src/test-clock"
 import { TEST_TIMEOUT_MS, closeWorlds, expectOk, openWorld, rpc, installTerminal } from "./world"
 
@@ -19,7 +20,7 @@ test("the person revises a doc label, marks its row, and sends one durable batch
   await writeFile(join(directory, "tend.station.ts"), `import { defineStation, local } from "tend"
 ${fixture.import}export default defineStation({ starterBoard: "blank", childRoles: [], id: "docs", title: "Docs", machine: local({ terminal: ${fixture.terminal} }), actions: {} })`)
   await world.host.tick()
-  await world.writer.write(document => ({ ...document, stations: document.stations.map(station => station.id === "docs" ? { ...station, sessions: [...station.sessions, session] } : station) }))
+  await world.writer.write(document => withTendyAdded(document, "docs", session))
   await world.sessions.verbsFor("docs").mintGrant!({ sessionId: session.id, for: "session", resources: [session.id], operations: ["board.read", "board.comments.list"], epoch: "docs" })
   const on = { session: session.id, board: "review" }
   await expectOk(world, "board.patch", { ...on, create: true, ops: [
@@ -35,12 +36,12 @@ ${fixture.import}export default defineStation({ starterBoard: "blank", childRole
   await expectOk(world, "board.comments.send", { ...on, to: session.id })
   const sent = await expectOk(world, "board.comments.list", on, session.token)
   expect(sent.boards.review.comments.map((comment: { state: string }) => comment.state)).toEqual(["sent", "sent"])
-  const heard = world.writer.current().stations.flatMap(station => station.sessions).find(held => held.id === session.id)!.mail!.messages[0]!.body
+  const heard = tendyIn(world.writer.current(), session.id)!.session.mail!.messages[0]!.body
   expect(heard).toContain('[tend board comments] 2 comments')
   expect(heard).toContain('edited: {"selector":"#title","before":"Before","after":"<After> & true"}')
   expect(heard).toContain('marked: {"shape":"ink","selector":"#row","text":"Row 3806"}')
   await world.restart()
   const read = await expectOk(world, "board.read", on)
   expect(read.boards.review.shapes.find((shape: { id: string }) => shape.id === "doc").html).toBe('<h1 id="title">&lt;After&gt; &amp; true</h1><p id="row">Row 3806</p>')
-  expect(world.writer.current().stations.flatMap(station => station.sessions).find(held => held.id === session.id)!.mail!.messages[0]!.body).toBe(heard)
+  expect(tendyIn(world.writer.current(), session.id)!.session.mail!.messages[0]!.body).toBe(heard)
 }, TEST_TIMEOUT_MS)

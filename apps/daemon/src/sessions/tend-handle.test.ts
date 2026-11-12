@@ -17,7 +17,8 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { runInNewContext } from "node:vm"
 
-import type { StationRecord } from "../state/state-document"
+import { stateDocumentOf, stationRecordOf } from "../test-support/documents"
+import { withTendyAdded } from "../state/tendies"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
 import { createManagedWorkScope } from "../stations/managed-work"
@@ -100,23 +101,12 @@ const sessionVerbsRefusing = (): SessionVerbs => {
   }
 }
 
-const bareStation = (id: string): StationRecord => ({
-  id,
-  title: id,
-  updatedRevision: 0,
-  draw: null,
-  view: null,
-  conditions: [],
-  sessions: [],
-})
-
 const openSeededWriter = async (): Promise<StateWriter> => {
   const directory = await mkdtemp(join(tmpdir(), "tend-handle-"))
   const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
-  await writer.write((document) => ({
-    ...document,
-    stations: [bareStation("pr-babysitters")],
-  }))
+  await writer.write((document) =>
+    stateDocumentOf({ ...document, stations: [{ ...stationRecordOf("pr-babysitters"), sessions: [] }] }),
+  )
   return writer
 }
 
@@ -153,21 +143,17 @@ describe("tend.code", () => {
   test("station code reads the saved code of a session it holds and is refused another station's", async () => {
     const writer = await openSeededWriter()
     const record = "(data) => data.title"
-    await writer.write((document) => ({
-      ...document,
-      stations: document.stations.map((station) => ({
-        ...station,
-        sessions: [{
-          id: "sess-a", callsign: "called-a", identityRevision: 0, displayName: "a", alive: true, machine: "local", terminal: "fake", terminalSessionId: null,
-          token: "tok-a", launch: { executable: "sh" }, card: { station: null, agent: null }, asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] },
-          run: {
-            kind: "conversation", keepAlive: false, rest: { kind: "none" }, program: "pi", sessionFile: "/state/a.jsonl",
-            summary: { status: "idle", revision: 0, epoch: 1, pendingRequests: 0 },
-            savedCode: { card: { name: "card", kind: "render", source: record, sha256: "a".repeat(64), revision: 2, savedBy: { session: "sess-a", callsign: "called-a" }, savedAt: "2026-10-25T09:00:00.000Z" } },
-          },
-        }],
-      })),
-    }))
+    await writer.write((document) =>
+      withTendyAdded(document, "pr-babysitters", {
+        id: "sess-a", callsign: "called-a", identityRevision: 0, displayName: "a", alive: true, machine: "local", terminal: "fake", terminalSessionId: null,
+        token: "tok-a", launch: { executable: "sh" }, card: { station: null, agent: null }, asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] },
+        run: {
+          kind: "conversation", keepAlive: false, rest: { kind: "none" }, program: "pi", sessionFile: "/state/a.jsonl",
+          summary: { status: "idle", revision: 0, epoch: 1, pendingRequests: 0 },
+          savedCode: { card: { name: "card", kind: "render", source: record, sha256: "a".repeat(64), revision: 2, savedBy: { session: "sess-a", callsign: "called-a" }, savedAt: "2026-10-25T09:00:00.000Z" } },
+        },
+      }),
+    )
     const tend = makeTendHandle({ running: STATION_CLOSURE, stationId: "pr-babysitters", writer })
     const other = makeTendHandle({ running: STATION_CLOSURE, stationId: "elsewhere", writer })
     expect(await tend.code.held({ session: "sess-a" })).toEqual({

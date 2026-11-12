@@ -25,7 +25,9 @@ import { createSessionHost, type HostingPort } from "../sessions/session-host"
 import { PreCommitSnapshotStaleError } from "../sessions/session-mail"
 import { openSessionGrantStore } from "../sessions/grant-store"
 import { GRANT_JOURNAL_BOUNDS, openGrantJournal } from "../sessions/grant-journal"
-import type { StationRecord } from "../state/state-document"
+import type { SessionRecord } from "../state/state-document"
+import { tendiesIn, tendiesOfRole, tendyIn, withRole, withTendy, withTendyAdded } from "../state/tendies"
+import { stateDocumentOf, stationRecordOf, withStationAdded } from "../test-support/documents"
 import { openStateWriter } from "../state/state-writer"
 import { nodePageFiltersFiles, openPageFilters } from "../state/page-filters"
 import { nodePaletteHistoryFiles, openPaletteHistory } from "../state/palette-history"
@@ -50,15 +52,7 @@ import { CODE_RUN_ANSWER_MAX_BYTES } from "../../../../packages/tend/src/saved-c
 let sentKeys = 0
 const nextKey = (): string => `send-${++sentKeys}`
 
-const bareStation = (id: string): StationRecord => ({
-  id,
-  title: id,
-  updatedRevision: 0,
-  draw: null,
-  view: null,
-  conditions: [],
-  sessions: [],
-})
+const bareStation = (id: string) => ({ ...stationRecordOf(id), sessions: [] })
 
 const quietTerminal: Terminal = {
   id: "fake",
@@ -73,7 +67,7 @@ const directories = temporaryDirectories()
 const openWorld = async (extra: Partial<Parameters<typeof buildProcedures>[0]> = {}, grants = false) => {
   const directory = await directories.create("tend-procedures-")
   const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
-  await writer.write((document) => ({
+  await writer.write((document) => stateDocumentOf({
     ...document,
     stations: [bareStation("workers")],
   }))
@@ -482,7 +476,7 @@ describe("the user's session procedures", () => {
 
   test("only the person in the app turns this machine's checks off: a session credential, even granted, and a phone are refused", async () => {
     const { writer, procedures, sessions } = await openWorld({}, true)
-    await writer.write((document) => ({ ...document, stations: [...document.stations, { id: "safety", title: "Safety", updatedRevision: 0, draw: null, view: null, conditions: [], sessions: [] }], agents: { permissions: { checker: "safety", gated: ["tend"], warnAfter: 3, stopAfter: 5 } } }))
+    await writer.write((document) => ({ ...withStationAdded(document, { ...stationRecordOf("safety", { title: "Safety" }), sessions: [] }), agents: { permissions: { checker: "safety", gated: ["tend"], warnAfter: 3, stopAfter: 5 } } }))
     const sessionId = ((await procedures["sessions.spawn"]!({ stationId: "workers", displayName: "Worker", launch: { executable: "sh" } })) as { id: string }).id
     const agent = { caller: { kind: "agent" as const, sessionId, callsign: `called-${sessionId}`, stationId: "workers", token: "0123456789abcdef0123456789abcdef" } }
     await sessions.verbsFor("workers").mintGrant!({ sessionId, for: "user", resources: ["@tool"], operations: ["permissions.switch"], epoch: "worker-reach" }).catch(() => undefined)
@@ -568,10 +562,7 @@ describe("the user's session procedures", () => {
     surfaceOf = sessions.toolSurfaceOf
     const sessionId = ((await procedures["sessions.spawn"]!({ stationId: "workers", displayName: "Lister", launch: { executable: "sh" } })) as { id: string }).id
     const agent = { caller: { kind: "agent" as const, sessionId, callsign: `called-${sessionId}`, stationId: "workers", token: "0123456789abcdef0123456789abcdef" } }
-    const reSession = (change: (session: StationRecord["sessions"][number]) => StationRecord["sessions"][number]) => writer.write((document) => ({
-      ...document,
-      stations: document.stations.map((held) => ({ ...held, sessions: held.sessions.map((session) => session.id === sessionId ? change(session) : session) })),
-    }))
+    const reSession = (change: (session: SessionRecord) => SessionRecord) => writer.write((document) => withTendy(document, sessionId, change))
     await procedures.tools!({}, agent)
     await procedures.tools!({}, agent)
     expect(builds).toBe(1)
@@ -616,15 +607,8 @@ describe("the user's session procedures", () => {
   test("a session keeps its own saved code without a grant; the person and a forwarded call do not reach it", async () => {
     const { writer, procedures } = await openWorld({}, true)
     const sessionId = ((await procedures["sessions.spawn"]!({ stationId: "workers", displayName: "Sprout", launch: { executable: "sh" } })) as { id: string }).id
-    await writer.write((document) => ({
-      ...document,
-      stations: document.stations.map((station) => ({
-        ...station,
-        sessions: station.sessions.map((session) => session.id === sessionId
-          ? { ...session, run: { kind: "conversation", keepAlive: false, rest: { kind: "none" }, program: "pi", sessionFile: `/state/${sessionId}.jsonl`, summary: { status: "idle", revision: 0, epoch: 1, pendingRequests: 0 } } } as never
-          : session),
-      })),
-    }))
+    await writer.write((document) => withTendy(document, sessionId, (session) =>
+      ({ ...session, run: { kind: "conversation", keepAlive: false, rest: { kind: "none" }, program: "pi", sessionFile: `/state/${sessionId}.jsonl`, summary: { status: "idle", revision: 0, epoch: 1, pendingRequests: 0 } } } as never)))
     const agent = { caller: { kind: "agent" as const, sessionId, callsign: `called-${sessionId}`, stationId: "workers", token: "0123456789abcdef0123456789abcdef" } }
     expect(await procedures["code.save"]!({ name: "gather", kind: "program", source: "return 1" }, agent)).toMatchObject({ name: "gather", revision: 1 })
     expect(await procedures["code.list"]!({}, agent)).toMatchObject({ code: [{ name: "gather" }] })
@@ -677,30 +661,30 @@ describe("the user's session procedures", () => {
       subtitle: "Initial subtitle",
       launch: { executable: "sh" },
     })) as { id: string }
-    expect(writer.current().stations[0].sessions[0].id).toBe(spawned.id)
-    await procedures["sessions.rename"]({ id: spawned.id, displayName: "Preserved", expectedIdentityRevision: writer.current().stations[0].sessions[0].identityRevision })
-    expect(writer.current().stations[0].sessions[0]).toMatchObject({ displayName: "Preserved", subtitle: "Initial subtitle" })
-    await procedures["sessions.rename"]({ id: spawned.id, displayName: "Set", subtitle: "Replacement", expectedIdentityRevision: writer.current().stations[0].sessions[0].identityRevision })
-    expect(writer.current().stations[0].sessions[0]).toMatchObject({ displayName: "Set", subtitle: "Replacement" })
-    await procedures["sessions.rename"]({ id: spawned.id, displayName: "Cleared", subtitle: null, expectedIdentityRevision: writer.current().stations[0].sessions[0].identityRevision })
-    expect(writer.current().stations[0].sessions[0]).not.toHaveProperty("subtitle")
+    expect(tendiesOfRole(writer.current(), "workers")[0].id).toBe(spawned.id)
+    await procedures["sessions.rename"]({ id: spawned.id, displayName: "Preserved", expectedIdentityRevision: tendiesOfRole(writer.current(), "workers")[0].identityRevision })
+    expect(tendiesOfRole(writer.current(), "workers")[0]).toMatchObject({ displayName: "Preserved", subtitle: "Initial subtitle" })
+    await procedures["sessions.rename"]({ id: spawned.id, displayName: "Set", subtitle: "Replacement", expectedIdentityRevision: tendiesOfRole(writer.current(), "workers")[0].identityRevision })
+    expect(tendiesOfRole(writer.current(), "workers")[0]).toMatchObject({ displayName: "Set", subtitle: "Replacement" })
+    await procedures["sessions.rename"]({ id: spawned.id, displayName: "Cleared", subtitle: null, expectedIdentityRevision: tendiesOfRole(writer.current(), "workers")[0].identityRevision })
+    expect(tendiesOfRole(writer.current(), "workers")[0]).not.toHaveProperty("subtitle")
     const onPr = { kind: "pr", id: "41", url: "https://github.com/o/r/pull/41", target: { station: "prs", desk: "41" } }
-    await procedures["sessions.rename"]({ id: spawned.id, displayName: "On a PR", refs: [onPr], expectedIdentityRevision: writer.current().stations[0].sessions[0].identityRevision })
-    expect(writer.current().stations[0].sessions[0]).toMatchObject({ displayName: "On a PR", refs: [onPr] })
-    await procedures["sessions.rename"]({ id: spawned.id, displayName: "Still on it", expectedIdentityRevision: writer.current().stations[0].sessions[0].identityRevision })
-    expect(writer.current().stations[0].sessions[0]).toMatchObject({ refs: [onPr] })
-    await procedures["sessions.rename"]({ id: spawned.id, displayName: "Off it", refs: null, expectedIdentityRevision: writer.current().stations[0].sessions[0].identityRevision })
-    expect(writer.current().stations[0].sessions[0]).not.toHaveProperty("refs")
+    await procedures["sessions.rename"]({ id: spawned.id, displayName: "On a PR", refs: [onPr], expectedIdentityRevision: tendiesOfRole(writer.current(), "workers")[0].identityRevision })
+    expect(tendiesOfRole(writer.current(), "workers")[0]).toMatchObject({ displayName: "On a PR", refs: [onPr] })
+    await procedures["sessions.rename"]({ id: spawned.id, displayName: "Still on it", expectedIdentityRevision: tendiesOfRole(writer.current(), "workers")[0].identityRevision })
+    expect(tendiesOfRole(writer.current(), "workers")[0]).toMatchObject({ refs: [onPr] })
+    await procedures["sessions.rename"]({ id: spawned.id, displayName: "Off it", refs: null, expectedIdentityRevision: tendiesOfRole(writer.current(), "workers")[0].identityRevision })
+    expect(tendiesOfRole(writer.current(), "workers")[0]).not.toHaveProperty("refs")
     const born = (await procedures["sessions.spawn"]({
       stationId: "workers",
       displayName: "Born on it",
       refs: [onPr],
       launch: { executable: "sh" },
     })) as { id: string }
-    expect(writer.current().stations[0].sessions.find((session) => session.id === born.id)).toMatchObject({ refs: [onPr] })
+    expect(tendiesOfRole(writer.current(), "workers").find((session) => session.id === born.id)).toMatchObject({ refs: [onPr] })
     await procedures["sessions.archive"]({ id: born.id })
     await procedures["sessions.archive"]({ id: spawned.id })
-    expect(writer.current().stations[0].sessions).toEqual([])
+    expect(tendiesOfRole(writer.current(), "workers")).toEqual([])
     await runtime.dispose(); await writer.close()
   })
 
@@ -737,11 +721,7 @@ describe("the user's session procedures", () => {
 
   test("sessions.draft carries the exact replacement to conversation custody", async () => {
     const { writer, procedures, drafts } = await openWorld()
-    await writer.write((document) => ({
-      ...document,
-      stations: document.stations.map((station) => ({
-        ...station,
-        sessions: [
+    await writer.write((document) => withTendyAdded(document, "workers",
           {
             id: "sess-draft",
             callsign: "called-sess-draft",
@@ -767,9 +747,7 @@ describe("the user's session procedures", () => {
               },
             },
           },
-        ],
-      })),
-    }))
+    ))
 
     await procedures["sessions.draft"]({
       id: "sess-draft",
@@ -789,17 +767,11 @@ describe("the user's session procedures", () => {
 
   test("the person pins and unpins a conversation; an agent's own call is refused, and a station's pin action pins as that station", async () => {
     const { writer, sessions, procedures, pins } = await openWorld()
-    await writer.write((document) => ({
-      ...document,
-      stations: document.stations.map((station) => ({
-        ...station,
-        sessions: [{
+    await writer.write((document) => withTendyAdded(document, "workers", {
           id: "sess-pin", callsign: "called-sess-pin", identityRevision: 0, displayName: "Sensitive", alive: false, machine: "local", terminal: "pi",
           terminalSessionId: null, token: "pin-token", launch: { executable: "pi" }, card: { station: null, agent: null }, asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] },
           run: { kind: "conversation" as const, keepAlive: false, rest: { kind: "none" as const }, program: "pi", sessionFile: "/state/sess-pin.jsonl", summary: { status: "exited" as const, revision: 0, epoch: 1, pendingRequests: 0 } },
-        }],
-      })),
-    }))
+        }))
     const agent = { caller: { kind: "agent" as const, sessionId: "sess-pin", callsign: "called-sess-pin", stationId: "workers", token: "t" } }
 
     await procedures["sessions.pin"]!({ id: "sess-pin", ladder: "us-only" })
@@ -845,7 +817,7 @@ describe("the user's session procedures", () => {
         launch: { executable: "sh", env: ["array-value"] },
       }),
     ).rejects.toThrow(/env/)
-    expect(writer.current().stations[0]!.sessions).toEqual([])
+    expect(tendiesOfRole(writer.current(), "workers")).toEqual([])
     await runtime.dispose(); await writer.close()
   })
 
@@ -866,7 +838,7 @@ describe("the user's session procedures", () => {
     await expect(
       procedures["sessions.spawn"]({ stationId: "workers", ...spawn }),
     ).rejects.toThrow(message)
-    expect(writer.current().stations[0]!.sessions).toEqual([])
+    expect(tendiesOfRole(writer.current(), "workers")).toEqual([])
     await runtime.dispose(); await writer.close()
   })
 
@@ -881,7 +853,7 @@ describe("the user's session procedures", () => {
       launch: { executable: "sh", env },
     })
 
-    const stored = writer.current().stations[0]!.sessions[0]!.launch.env!
+    const stored = tendiesOfRole(writer.current(), "workers")[0]!.launch.env!
     expect(Object.keys(stored)).toEqual(["__proto__", "constructor", "toString"])
     expect(Object.getPrototypeOf(stored)).toBeNull()
     expect({}.constructor).toBe(Object)
@@ -918,7 +890,7 @@ describe("the user's session procedures", () => {
     await expect(
       procedures["sessions.draw"]({ id: spawned.id, card: null }),
     ).resolves.toBeUndefined()
-    expect(writer.current().stations[0].sessions[0].card.station).toBeNull()
+    expect(tendiesOfRole(writer.current(), "workers")[0].card.station).toBeNull()
     await runtime.dispose(); await writer.close()
   })
 })
@@ -1032,7 +1004,7 @@ describe("the mail procedures", () => {
 
   test("an agent steers another station's session through mail and still cannot prompt it", async () => {
     const { writer, procedures, sessions } = await openWorld({}, true)
-    await writer.write((document) => ({ ...document, stations: [...document.stations, bareStation("prs")] }))
+    await writer.write((document) => withStationAdded(document, bareStation("prs")))
     sessions.registerAdapter("prs", quietTerminal)
     sessions.wireConversations({ canSteer: () => true } as never)
     const sender = await spawned(procedures, "Sender")
@@ -1055,7 +1027,7 @@ describe("the mail procedures", () => {
     const id = await spawned(procedures, "Worker")
     await procedures["sessions.send"]({ id, body: "first", delivery: "queue", when: "now", requestId: "wire-first", expectedInputRevision: 0 })
     await procedures["sessions.send"]({ id, body: "first", delivery: "queue", when: "now", requestId: "wire-first", expectedInputRevision: 0 })
-    expect(writer.current().stations[0]!.sessions[0]!.mail!.revision).toBe(1)
+    expect(tendiesOfRole(writer.current(), "workers")[0]!.mail!.revision).toBe(1)
     await expect(procedures["sessions.send"]({ requestId: nextKey(), id, body: "answer", delivery: "queue", when: "now", advanceInputRevision: true }))
       .rejects.toThrow("Only trusted station code")
     await expect(procedures["sessions.send"]({ requestId: nextKey(), id, body: "answer", delivery: "queue", when: "now", advanceInputRevision: true }, agentCaller(id)))
@@ -1064,7 +1036,7 @@ describe("the mail procedures", () => {
       .rejects.toThrow("Message tags come from a station's configuration; a send over the wire names none.")
     await expect(procedures["sessions.send"]({ requestId: nextKey(), id, body: "a report", delivery: "queue", when: "now", tags: ["report"] }, agentCaller(id)))
       .rejects.toThrow('does not know the key "tags"')
-    expect(writer.current().stations[0]!.sessions[0]!.mail!.revision).toBe(1)
+    expect(tendiesOfRole(writer.current(), "workers")[0]!.mail!.revision).toBe(1)
     await runtime.dispose(); await writer.close()
   })
 
@@ -1151,15 +1123,12 @@ test("agents are served only request tools granted to their session", async () =
   test("the person opens, a session of the receiving station settles, and a session of another station may not", async () => {
     const { writer, procedures, sessions } = await openWorld({}, true)
     const planner = "sess-planner"
-    await writer.write((document) => ({
-      ...document,
-      stations: [...document.stations, {
+    await writer.write((document) => withStationAdded(document, {
         ...bareStation("backlog"),
         sessions: [{
           id: planner, callsign: `called-${planner}`, identityRevision: 0, displayName: "Planner", alive: true, machine: "local", terminal: "fake", terminalSessionId: null,
           token: "tok-planner", launch: { executable: "sh" }, card: { station: null, agent: null }, asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] },
         }],
-      }],
     }))
     const worker = ((await procedures["sessions.spawn"]!({ stationId: "workers", displayName: "Worker", launch: { executable: "sh" } })) as { id: string }).id
 
@@ -1197,7 +1166,7 @@ test("agents are served only request tools granted to their session", async () =
 
   test("Refuse by hand (Brian, 2026-09-24): the person, from the desk or a paired phone, refuses a pending request addressed to any station; a session on another station may not", async () => {
     const { writer, procedures, sessions } = await openWorld({}, true)
-    await writer.write((document) => ({ ...document, stations: [...document.stations, bareStation("backlog"), bareStation("prs")] }))
+    await writer.write((document) => withStationAdded(withStationAdded(document, bareStation("backlog")), bareStation("prs")))
     const planner = ((await procedures["sessions.spawn"]!({ stationId: "workers", displayName: "Planner", launch: { executable: "sh" } })) as { id: string }).id
     await sessions.verbsFor("workers").mintGrant!({ sessionId: planner, for: "session", resources: ["backlog", "prs", "to-backlog", "to-prs"],
       operations: ["requests.open", "requests.settle"], epoch: "planner-requests" })
@@ -1220,7 +1189,7 @@ test("agents are served only request tools granted to their session", async () =
 
   test("a session's request is stamped as its session, and it reads only its own station's", async () => {
     const { writer, procedures, sessions } = await openWorld({}, true)
-    await writer.write((document) => ({ ...document, stations: [...document.stations, bareStation("backlog")] }))
+    await writer.write((document) => withStationAdded(document, bareStation("backlog")))
     const worker = ((await procedures["sessions.spawn"]!({ stationId: "workers", displayName: "Worker", launch: { executable: "sh" } })) as { id: string }).id
     await sessions.verbsFor("workers").mintGrant!({ sessionId: worker, for: "session", resources: ["backlog", "@tool"],
       operations: ["requests.open", "requests.list"], epoch: "worker-requests" })
@@ -1241,12 +1210,12 @@ test("agents are served only request tools granted to their session", async () =
     const { writer, procedures } = await openWorld()
     const worn = [{ kind: "commits-only", id: "41" }]
     const fixer = ((await procedures["sessions.spawn"]!({ stationId: "workers", displayName: "Fixer", refs: worn, launch: { executable: "sh" } })) as { id: string }).id
-    const revision = writer.current().stations[0].sessions[0].identityRevision
+    const revision = tendiesOfRole(writer.current(), "workers")[0].identityRevision
     for (const refs of [null, []]) {
       await expect(procedures["sessions.rename"]!({ id: fixer, displayName: "Fixer", refs, expectedIdentityRevision: revision }, agentIn(fixer))).rejects.toThrow(CREDENTIAL_CANNOT_REACH)
     }
     await expect(procedures["sessions.identity"]!({ id: fixer }, agentIn(fixer))).rejects.toThrow()
-    expect(writer.current().stations[0].sessions[0]).toMatchObject({ id: fixer, refs: worn })
+    expect(tendiesOfRole(writer.current(), "workers")[0]).toMatchObject({ id: fixer, refs: worn })
     await procedures["sessions.archive"]!({ id: fixer })
     await runtime.dispose(); await writer.close()
   })
@@ -1274,7 +1243,7 @@ test("a peer daemon's forwarded send is delivered on its admission alone, and me
   const send = (id: string) => procedures["sessions.send"]!({ requestId: nextKey(), id, body: "correction", delivery: "queue", when: "now" }, forwarded)
 
   expect(await send(recipient)).toEqual({ delivery: "queue" })
-  const message = writer.current().stations.flatMap((station) => station.sessions).find((session) => session.id === recipient)!.mail!.messages[0]!
+  const message = tendyIn(writer.current(), recipient)!.session.mail!.messages[0]!
   expect(message.from).toEqual({ kind: "agent", sessionId: "sess-on-the-mac", callsign: "steady-whale" })
   expect(message.meta).toEqual({ delivery: "queue", via: { stationId: "upkeep" } })
   expect(await grantJournal!.list()).toEqual([])
@@ -1284,7 +1253,7 @@ test("a peer daemon's forwarded send is delivered on its admission alone, and me
   for (const name of ["sessions.archive", "sessions.messages", "sessions.peers", "board.read"]) {
     await expect(procedures[name]!({ id: recipient }, forwarded)).rejects.toThrow("The Tend session credential cannot reach that procedure.")
   }
-  expect(writer.current().stations.flatMap((station) => station.sessions).some((session) => session.id === recipient)).toBe(true)
+  expect(tendyIn(writer.current(), recipient) !== undefined).toBe(true)
   await runtime.dispose(); await writer.close()
 })
 
@@ -1297,19 +1266,12 @@ test("sessions.send is in every agent's base reach: any session on its daemon, n
   expect(await menu(caller)).toContain("sessions.send")
   expect(await procedures["sessions.send"]!({ requestId: nextKey(), id: recipient, body: "hello", delivery: "queue", when: "now" }, caller)).toEqual({ delivery: "queue" })
   expect(await grantJournal!.list()).toEqual([])
-  await writer.write((document) => {
-    const source = document.stations.find((station) => station.id === "workers")!
-    const moved = source.sessions.find((session) => session.id === sender)!
-    return { ...document, stations: [
-      { ...source, sessions: source.sessions.filter((session) => session.id !== sender) },
-      { ...bareStation("day"), sessions: [moved] },
-    ] }
-  })
+  await writer.write((document) => withRole(withStationAdded(document, bareStation("day")), sender, "day", (session) => session))
   const movedCaller = { caller: { ...caller.caller, stationId: "day" } }
   expect(await menu(movedCaller)).toContain("sessions.send")
   await procedures["sessions.send"]!({ requestId: nextKey(), id: recipient, body: "after move", delivery: "queue", when: "now" }, movedCaller)
   await expect(procedures["sessions.messages"]!({ id: recipient }, movedCaller)).rejects.toThrow("no current grant")
-  expect(writer.current().stations.flatMap((station) => station.sessions).find((session) => session.id === recipient)!.mail!.messages
+  expect(tendyIn(writer.current(), recipient)!.session.mail!.messages
     .map(({ body, from }) => [body, from])).toEqual([
     ["hello", { kind: "agent", sessionId: sender }],
     ["after move", { kind: "agent", sessionId: sender }],
@@ -1321,13 +1283,13 @@ test("a session is reached by its callsign as by its id, and an agent is told it
   const { writer, procedures } = await openWorld({}, true)
   const sender = ((await procedures["sessions.spawn"]!({ stationId: "workers", displayName: "Sender", launch: { executable: "sh" } })) as { id: string }).id
   const recipient = ((await procedures["sessions.spawn"]!({ stationId: "workers", displayName: "Recipient", launch: { executable: "sh" } })) as { id: string }).id
-  const callsignOf = (id: string) => writer.current().stations.flatMap((station) => station.sessions).find((session) => session.id === id)!.callsign
+  const callsignOf = (id: string) => tendyIn(writer.current(), id)!.session.callsign
   const caller = { caller: { kind: "agent" as const, sessionId: sender, callsign: `called-${sender}`, stationId: "workers", token: "0123456789abcdef0123456789abcdef" } }
 
   await procedures["sessions.send"]!({ requestId: nextKey(), id: callsignOf(recipient), body: "by name", delivery: "queue", when: "now" }, caller)
   await procedures["sessions.send"]!({ requestId: nextKey(), id: callsignOf(sender), body: "from the app", delivery: "queue", when: "now" })
 
-  const mailOf = (id: string) => writer.current().stations.flatMap((station) => station.sessions).find((session) => session.id === id)!.mail!.messages.map(({ body }) => body)
+  const mailOf = (id: string) => tendyIn(writer.current(), id)!.session.mail!.messages.map(({ body }) => body)
   expect(mailOf(recipient)).toEqual(["by name"])
   expect(mailOf(sender)).toEqual(["from the app"])
   const tools = (await procedures.tools!({}, caller) as { tools: Array<{ name: string; description: string }> }).tools
@@ -1347,7 +1309,7 @@ test("an agent reaches a session by the first eight hex characters of its id, an
 
   await send(recipient.slice(0, "sess-".length + 8), "by short id")
 
-  const mailOf = (id: string) => writer.current().stations.flatMap((station) => station.sessions).find((session) => session.id === id)!.mail!.messages.map(({ body }) => body)
+  const mailOf = (id: string) => tendyIn(writer.current(), id)!.session.mail!.messages.map(({ body }) => body)
   expect(mailOf(recipient)).toEqual(["by short id"])
   await expect(send("sess-ffffffff", "missed")).rejects.toThrow(`No session's id starts with "sess-ffffffff"`)
   await runtime.dispose(); await writer.close()
@@ -1359,7 +1321,7 @@ test("grant-only mail follows current exact grants and never regains base send a
   const sender = await spawn("Scoped sender")
   const recipient = await spawn("Recipient")
   const other = await spawn("Other")
-  const callsignOf = (id: string) => writer.current().stations.flatMap((station) => station.sessions).find((session) => session.id === id)!.callsign
+  const callsignOf = (id: string) => tendyIn(writer.current(), id)!.session.callsign
   let policy: unknown = "granted"
   sessions.wireHosting({
     sessionCapabilityGeneration: () => `activation-${String(policy)}`,
@@ -1388,7 +1350,7 @@ test("grant-only mail follows current exact grants and never regains base send a
   policy = "base"
   expect(await menu()).toBeDefined()
   await send(other)
-  expect(writer.current().stations[0]!.sessions.find(session => session.id === recipient)!.mail!.messages).toHaveLength(2)
+  expect(tendiesOfRole(writer.current(), "workers").find(session => session.id === recipient)!.mail!.messages).toHaveLength(2)
   await runtime.dispose(); await writer.close()
 })
 
@@ -1397,7 +1359,7 @@ test("granted mail names who may be mailed and takes their callsigns", async () 
   const spawn = async (displayName: string) => ((await procedures["sessions.spawn"]!({ stationId: "workers", displayName, launch: { executable: "sh" } })) as { id: string }).id
   const sender = await spawn("Scoped sender")
   const recipient = await spawn("Recipient")
-  const callsignOf = (id: string) => writer.current().stations.flatMap((station) => station.sessions).find((session) => session.id === id)!.callsign
+  const callsignOf = (id: string) => tendyIn(writer.current(), id)!.session.callsign
   sessions.wireHosting({
     sessionCapabilityGeneration: () => "activation-one",
     runSessionCapabilities: async () => [],
@@ -1414,7 +1376,7 @@ test("granted mail names who may be mailed and takes their callsigns", async () 
   expect(tool.description).not.toContain("any session on this daemon")
   expect(tool.description).toContain(`You may mail only: ${callsignOf(recipient)} (${recipient}); others through the station that holds them.`)
   await procedures["sessions.send"]!({ requestId: nextKey(), id: callsignOf(recipient), body: "by callsign", delivery: "queue", when: "now" }, caller)
-  expect(writer.current().stations[0]!.sessions.find((session) => session.id === recipient)!.mail!.messages.map(({ body }) => body)).toEqual(["by callsign"])
+  expect(tendiesOfRole(writer.current(), "workers").find((session) => session.id === recipient)!.mail!.messages.map(({ body }) => body)).toEqual(["by callsign"])
   await runtime.dispose(); await writer.close()
 })
 
@@ -1424,7 +1386,7 @@ test("a grant on every session of the installation mails any session by callsign
   const keeper = await spawn("Keeper")
   const scoped = await spawn("Scoped")
   const recipient = await spawn("Recipient")
-  const callsignOf = (id: string) => writer.current().stations.flatMap((station) => station.sessions).find((session) => session.id === id)!.callsign
+  const callsignOf = (id: string) => tendyIn(writer.current(), id)!.session.callsign
   const reach = { resources: [INSTALLATION_SESSIONS_RESOURCE], operations: ["sessions.send", "sessions.transcript"] }
   sessions.wireHosting({
     sessionCapabilityGeneration: () => "activation-one",
@@ -1440,7 +1402,7 @@ test("a grant on every session of the installation mails any session by callsign
   expect((await sessions.agentGrants(keeper, "workers")).map(({ for: principal, resources, operations }) => ({ for: principal, resources, operations }))).toEqual([{ for: "session", ...reach }])
   expect(await sessions.agentGrants(scoped, "workers")).toEqual([])
   await expect(send(scoped, callsignOf(recipient))).rejects.toThrow("no current grant")
-  expect(writer.current().stations[0]!.sessions.find((session) => session.id === recipient)!.mail!.messages.map(({ body, from }) => ({ body, from }))).toEqual([
+  expect(tendiesOfRole(writer.current(), "workers").find((session) => session.id === recipient)!.mail!.messages.map(({ body, from }) => ({ body, from }))).toEqual([
     { body: `from ${keeper}`, from: { kind: "agent", sessionId: keeper } },
   ])
   const tool = (await menu(keeper))!
@@ -1467,9 +1429,7 @@ test.each(["during-policy", "before-mail-commit"] as const)("base mail refuses a
     },
     mailRelations: () => [], gardenSources: () => ({}),
   } as never)
-  const restrict = () => writer.write(document => ({ ...document, stations: document.stations.map(station => ({ ...station,
-    sessions: station.sessions.map(session => session.id === sender ? { ...session, refs: [{ kind: "restricted", id: "role" }] } : session),
-  })) }))
+  const restrict = () => writer.write(document => withTendy(document, sender, session => ({ ...session, refs: [{ kind: "restricted", id: "role" }] })))
   if (when === "before-mail-commit") {
     const send = sessions.mail.send
     sessions.mail.send = async (...args) => { await restrict(); return send(...args) }
@@ -1479,7 +1439,7 @@ test.each(["during-policy", "before-mail-commit"] as const)("base mail refuses a
   void pending.catch(() => undefined)
   if (when === "during-policy") { await entered.promise; await restrict(); released.resolve() }
   await expect(pending).rejects.toThrow(/changed|no longer|no current grant/)
-  expect(writer.current().stations[0]!.sessions.find(session => session.id === recipient)!.mail?.messages ?? []).toEqual([])
+  expect(tendiesOfRole(writer.current(), "workers").find(session => session.id === recipient)!.mail?.messages ?? []).toEqual([])
   await runtime.dispose(); await writer.close()
 })
 
@@ -1497,7 +1457,7 @@ const retryMailWorld = async (overrides: Partial<HostingPort> = {}) => {
   })
   const caller = { caller: { kind: "agent" as const, sessionId: sender, callsign: `called-${sender}`, stationId: "workers", token: "0123456789abcdef0123456789abcdef" } }
   const send = () => world.procedures["sessions.send"]!({ requestId: nextKey(), id: recipient, body: "One report", delivery: "queue", when: "now" }, caller)
-  const mailbox = () => world.writer.current().stations[0]!.sessions.find(session => session.id === recipient)!.mail?.messages ?? []
+  const mailbox = () => tendiesOfRole(world.writer.current(), "workers").find(session => session.id === recipient)!.mail?.messages ?? []
   const churn = () => world.writer.write(document => ({ ...document, stations: document.stations.map(station => ({ ...station, draw: { changed: document.revision } })) }))
   return { ...world, sender, recipient, send, mailbox, churn }
 }
@@ -1515,7 +1475,7 @@ test("base mail retries only a receipt-owned precommit snapshot change and commi
   expect(attempts).toBe(2)
   expect(calls).toBe(2)
   expect(world.mailbox()).toHaveLength(1)
-  expect(world.writer.current().stations[0]!.sessions.find(session => session.id === world.recipient)!.inputRevision).toBe(1)
+  expect(tendiesOfRole(world.writer.current(), "workers").find(session => session.id === world.recipient)!.inputRevision).toBe(1)
 })
 
 test("base mail commits once through perpetual board churn that leaves its policy unchanged", async () => {
@@ -1537,9 +1497,7 @@ test("base mail shares a four-round snapshot budget and never writes through per
   let attempts = 0
   world.sessions.mail.send = async (...args) => {
     attempts++
-    await world.writer.write(document => ({ ...document, stations: document.stations.map(station => ({ ...station,
-      sessions: station.sessions.map(session => session.id === world.sender ? { ...session, subtitle: `attempt ${attempts}` } : session),
-    })) }))
+    await world.writer.write(document => withTendy(document, world.sender, session => ({ ...session, subtitle: `attempt ${attempts}` })))
     return send(...args)
   }
   await expect(world.send()).rejects.toThrow("mail authority changed")
@@ -1571,9 +1529,7 @@ test("a role change between precommit retries is judged by the refreshed policy"
     await world.churn()
     try { return await send(...args) }
     catch (error) {
-      await world.writer.write(document => ({ ...document, stations: document.stations.map(station => ({ ...station,
-        sessions: station.sessions.map(session => session.id === world.sender ? { ...session, refs: [{ kind: "opaque", id: "new-role" }] } : session),
-      })) }))
+      await world.writer.write(document => withTendy(document, world.sender, session => ({ ...session, refs: [{ kind: "opaque", id: "new-role" }] })))
       throw error
     }
   }
@@ -1661,7 +1617,7 @@ test("a Tend tool the catalogue lists as a read meets the checker like a verb", 
   const { writer, sessions, procedures } = await openWorld({}, true)
   const sessionId = ((await procedures["sessions.spawn"]!({ stationId: "workers", displayName: "Requester", launch: { executable: "sh" } })) as { id: string }).id
   const asked: string[] = []
-  await writer.write((document) => ({ ...document, stations: [...document.stations, bareStation("safety")], agents: { ...document.agents, permissions: { checker: "safety", gated: ["tend"], warnAfter: 3, stopAfter: 5 } } }))
+  await writer.write((document) => ({ ...withStationAdded(document, bareStation("safety")), agents: { ...document.agents, permissions: { checker: "safety", gated: ["tend"], warnAfter: 3, stopAfter: 5 } } }))
   sessions.wireHosting({ runChecker: async (_checker: string, call: { tool: string }) => { asked.push(call.tool); return { allow: false, reason: "Nothing gets through." } }, mailRelations: () => [] } as never)
   const as = { caller: { kind: "agent" as const, sessionId, callsign: `called-${sessionId}`, stationId: "workers", token: "0123456789abcdef0123456789abcdef" } }
   await sessions.verbsFor("workers").mintGrant!({ sessionId, for: "session", resources: ["workers"], operations: ["requests.list"], epoch: "requests" })
@@ -1761,7 +1717,7 @@ test("a reviewed grant is invisible to its grantee until a refusal, and base mai
     .rejects.toThrow("CALL_REFUSED\nOperation: sessions.send\nReason: Not while the person is away.")
   expect(reviewed).toMatchObject([{ grant: { resources: [target] }, call: { sessionId: double, operation: "sessions.send", resource: target, input: { id: target, body: "merge it", delivery: "queue", when: "now" } } }])
   expect(((await procedures["sessions.messages"]!({ id: target })) as { messages: unknown[] }).messages).toEqual([])
-  expect(writer.current().stations[0]!.sessions.find((session) => session.id === target)?.alive).toBe(true)
+  expect(tendiesOfRole(writer.current(), "workers").find((session) => session.id === target)?.alive).toBe(true)
   await runtime.dispose(); await writer.close()
 })
 
@@ -2421,10 +2377,10 @@ describe("the hosting procedures", () => {
     const input = { stationId: "workers", program: "claude-code" }
     expect(await procedures["stations.models"]!(input)).toMatchObject({ status: "ok", models: { models: [{ value: "sonnet" }] } })
     expect(reads).toBe(1)
-    await writer.write(document => ({ ...document, stations: document.stations.map(station => ({ ...station, sessions: [{
+    await writer.write(document => withTendyAdded(document, "workers", {
       id: "sess-worker", callsign: "called-sess-worker", identityRevision: 0, displayName: "Worker", alive: true, machine: "local", terminal: "fake", terminalSessionId: null,
       token: "test-token", launch: { executable: "sh" }, card: { station: null, agent: null }, asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] },
-    }] })) }))
+    }))
     const agent = { caller: { kind: "agent" as const, sessionId: "sess-worker", callsign: "called-sess-worker", stationId: "workers", token: "test-token" } }
     expect(await procedures["stations.models"]!(input, agent)).toMatchObject({ status: "ok" })
     const menu = (await procedures.tools!({}, agent) as { tools: Array<{ name: string; input: unknown }> }).tools
@@ -2456,19 +2412,14 @@ describe("the hosting procedures", () => {
         summary: { status: "idle" as const, revision: 0, epoch: 1, pendingRequests: 0 },
       },
     })
-    await writer.write((document) => ({
-      ...document,
-      stations: document.stations.map((station) => ({
-        ...station,
-        sessions: [conversation("sess-plan"), conversation("sess-worker")],
-      })),
-    }))
+    await writer.write((document) =>
+      [conversation("sess-plan"), conversation("sess-worker")].reduce((next, session) => withTendyAdded(next, "workers", session), document))
     await sessions.verbsFor("workers").mintGrant!({ sessionId: "sess-plan", for: "session", resources: ["@tool", "sess-plan"],
       operations: ["board.patch"], epoch: "plan-board" })
     await sessions.verbsFor("workers").mintGrant!({ sessionId: "sess-worker", for: "session", resources: ["sess-plan"],
       operations: ["board.patch"], epoch: "worker-board" })
     const boardsOf = (id: string) => {
-      const session = writer.current().stations[0]!.sessions.find((held) => held.id === id)
+      const session = tendiesOfRole(writer.current(), "workers").find((held) => held.id === id)
       return session?.run?.kind === "conversation" ? session.run.boards : undefined
     }
     const agent = (sessionId: string) => ({
@@ -2649,13 +2600,8 @@ describe("the board read", () => {
         summary: { status: "idle" as const, revision: 0, epoch: 1, pendingRequests: 0 },
       },
     })
-    await writer.write((document) => ({
-      ...document,
-      stations: document.stations.map((station) => ({
-        ...station,
-        sessions: [conversation("sess-plan"), conversation("sess-worker"), conversation("sess-default")],
-      })),
-    }))
+    await writer.write((document) =>
+      [conversation("sess-plan"), conversation("sess-worker"), conversation("sess-default")].reduce((next, session) => withTendyAdded(next, "workers", session), document))
     await sessions.verbsFor("workers").mintGrant!({ sessionId: "sess-plan", for: "session", resources: ["@tool"],
       operations: ["board.read"], epoch: "plan-read" })
     await sessions.verbsFor("workers").mintGrant!({ sessionId: "sess-worker", for: "session", resources: ["sess-plan"],
@@ -2897,13 +2843,10 @@ describe("Settings › Agents procedures", () => {
 
   test("agents.configure writes the policy and agents.policy reads it back with what each station resolves to", async () => {
     const { writer, procedures } = await openAgentsWorld()
-    await writer.write((document) => ({
+    await writer.write((document) => withStationAdded({
       ...document,
-      stations: [
-        ...document.stations.map((station) => (station.id === "workers" ? { ...station, defaults: { agent: { effort: "low" } } } : station)),
-        bareStation("shells"),
-      ],
-    }))
+      stations: document.stations.map((station) => (station.id === "workers" ? { ...station, defaults: { agent: { effort: "low" } } } : station)),
+    }, bareStation("shells")))
 
     expect(await procedures["agents.configure"]!({ machine: "brian@dev-brian",
       default: { program: "codex", effort: "high" },
@@ -3201,7 +3144,7 @@ describe("Settings › Agents procedures", () => {
 test("sessions.askOpen is the person's: an agent is refused, and a question with no page to open is refused in words", async () => {
   const { writer, procedures } = await openWorld()
   const first = ((await procedures["sessions.spawn"]!({ stationId: "workers", displayName: "First", launch: { executable: "sh" } })) as { id: string }).id
-  const sessionOf = (id: string) => writer.current().stations[0]!.sessions.find((session) => session.id === id)!
+  const sessionOf = (id: string) => tendiesOfRole(writer.current(), "workers").find((session) => session.id === id)!
   const as = (id: string) => ({ caller: { kind: "agent" as const, sessionId: id, callsign: `called-${id}`, stationId: "workers", token: sessionOf(id).token } })
   const asked = await procedures["sessions.ask"]!({ context: "c", questions: [{ question: "Q?", options: [] }], waits: true }, as(first)) as { ask: string }
   await expect(procedures["sessions.askOpen"]!({ id: first, ask: asked.ask }, as(first))).rejects.toThrow("The Tend session credential cannot reach that procedure.")
@@ -3213,7 +3156,7 @@ test("sessions.ask is the agent's own: its id input is ignored, and the person a
   const spawn = async (displayName: string) => ((await procedures["sessions.spawn"]!({ stationId: "workers", displayName, launch: { executable: "sh" } })) as { id: string }).id
   const first = await spawn("First")
   const other = await spawn("Other")
-  const sessionOf = (id: string) => writer.current().stations[0]!.sessions.find((session) => session.id === id)!
+  const sessionOf = (id: string) => tendiesOfRole(writer.current(), "workers").find((session) => session.id === id)!
   const as = (id: string) => ({ caller: { kind: "agent" as const, sessionId: id, callsign: `called-${id}`, stationId: "workers", token: sessionOf(id).token } })
   await expect(procedures["sessions.ask"]!({ id: other, context: "c", questions: [{ question: "Q?", options: [] }], waits: true }, as(first))).rejects.toThrow('does not know the key "id"')
   expect(sessionOf(other).asks).toEqual([])
@@ -3236,7 +3179,7 @@ test("sessions.withdrawAsk closes the calling agent's own ask or another session
   const spawn = async (displayName: string) => ((await procedures["sessions.spawn"]!({ stationId: "workers", displayName, launch: { executable: "sh" } })) as { id: string }).id
   const first = await spawn("First")
   const other = await spawn("Other")
-  const sessionOf = (id: string) => writer.current().stations[0]!.sessions.find((session) => session.id === id)!
+  const sessionOf = (id: string) => tendiesOfRole(writer.current(), "workers").find((session) => session.id === id)!
   const as = (id: string) => ({ caller: { kind: "agent" as const, sessionId: id, callsign: `called-${id}`, stationId: "workers", token: sessionOf(id).token } })
   const ask = async () => (await procedures["sessions.ask"]!({ context: "c", questions: [{ question: "Q?", options: [] }], waits: true }, as(first)) as { ask: string }).ask
   const own = await ask()
@@ -3258,7 +3201,7 @@ test("sessions.compact compacts the calling agent's own conversation with its ke
   const spawn = async (displayName: string) => ((await procedures["sessions.spawn"]!({ stationId: "workers", displayName, launch: { executable: "sh" } })) as { id: string }).id
   const first = await spawn("First")
   const other = await spawn("Other")
-  const sessionOf = (id: string) => writer.current().stations[0]!.sessions.find((session) => session.id === id)!
+  const sessionOf = (id: string) => tendiesOfRole(writer.current(), "workers").find((session) => session.id === id)!
   const as = (id: string) => ({ caller: { kind: "agent" as const, sessionId: id, callsign: `called-${id}`, stationId: "workers", token: sessionOf(id).token } })
   await procedures["sessions.compact"]!({ keep: "THE-1 is committed; next is THE-2" }, as(first))
   await expect(procedures["sessions.compact"]!({ id: other, keep: "theirs" }, as(first))).rejects.toThrow(/does not know the key "id"/)
@@ -3275,7 +3218,7 @@ test("sessions.openAsks lists this daemon's open questions by session for the pe
   const spawn = async (displayName: string) => ((await procedures["sessions.spawn"]!({ stationId: "workers", displayName, launch: { executable: "sh" } })) as { id: string }).id
   const first = await spawn("First")
   await spawn("Quiet")
-  const sessionOf = (id: string) => writer.current().stations[0]!.sessions.find((session) => session.id === id)!
+  const sessionOf = (id: string) => tendiesOfRole(writer.current(), "workers").find((session) => session.id === id)!
   const as = (id: string) => ({ caller: { kind: "agent" as const, sessionId: id, callsign: `called-${id}`, stationId: "workers", token: sessionOf(id).token } })
   const ask = (question: string) => procedures["sessions.ask"]!({ context: "c", questions: [{ question, options: [] }], waits: true }, as(first)) as Promise<{ ask: string }>
   const settled = await ask("Settled?")
@@ -3303,13 +3246,8 @@ describe("code.run runs a session's saved program on Tend's side, as the session
     const world = await openWorld({ savedPrograms: { isolate, clock: testClock({ startsAt: 5_000 }), report: () => {} } }, true)
     const sessionId = ((await world.procedures["sessions.spawn"]!({ stationId: "workers", displayName: "Sprout", launch: { executable: "sh" } })) as { id: string }).id
     await world.writer.write((document) => ({
-      ...document,
-      stations: [...document.stations.map((station) => ({
-        ...station,
-        sessions: station.sessions.map((session) => session.id === sessionId
-          ? { ...session, run: { kind: "conversation", keepAlive: false, rest: { kind: "none" }, program, sessionFile: `/state/${sessionId}.jsonl`, summary: { status: "idle", revision: 0, epoch: 1, pendingRequests: 0 } } } as never
-          : session),
-      })), bareStation("safety")],
+      ...withStationAdded(withTendy(document, sessionId, (session) =>
+        ({ ...session, run: { kind: "conversation", keepAlive: false, rest: { kind: "none" }, program, sessionFile: `/state/${sessionId}.jsonl`, summary: { status: "idle", revision: 0, epoch: 1, pendingRequests: 0 } } } as never)), bareStation("safety")),
       agents: { ...document.agents, permissions: { checker: "safety", gated: [program], warnAfter: 50, stopAfter } },
     }))
     const checked: Checked[] = []
@@ -3493,7 +3431,7 @@ describe("code.run runs a session's saved program on Tend's side, as the session
   test("an archived session's run is refused", async () => {
     const world = await programWorld("pi")
     await world.save("gather", GATHER)
-    await world.writer.write((document) => ({ ...document, stations: document.stations.map((station) => ({ ...station, sessions: station.sessions.map((session) => session.id === world.sessionId ? { ...session, alive: false } : session) })) }))
+    await world.writer.write((document) => withTendy(document, world.sessionId, (session) => ({ ...session, alive: false })))
     await world.procedures["sessions.archive"]!({ id: world.sessionId })
     await expect(world.run("gather", { n: 1 })).rejects.toThrow(/archived|not on the board|does not exist/)
     expect(world.checked).toEqual([])
@@ -3529,8 +3467,7 @@ test("permissions.judge stops waiting for the checker when its call is cancelled
   const world = await openWorld({}, true)
   const sessionId = ((await world.procedures["sessions.spawn"]!({ stationId: "workers", displayName: "Sprout", launch: { executable: "sh" } })) as { id: string }).id
   await world.writer.write((document) => ({
-    ...document,
-    stations: [...document.stations, bareStation("safety")],
+    ...withStationAdded(document, bareStation("safety")),
     agents: { ...document.agents, permissions: { checker: "safety", gated: ["claude-code"], warnAfter: 50, stopAfter: 100 } },
   }))
   const checked: string[] = []

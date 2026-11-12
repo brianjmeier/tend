@@ -25,6 +25,8 @@ import { FRAME_KINDS } from "../../../../packages/protocol/src/wire-vocabulary"
 import { decodeProgramFace } from "../../../../packages/protocol/src/decode"
 import { CONVERSATION_DRAFT_MAX_BYTES } from "../../../../packages/tend/src/index"
 import { SAVED_CODE_ARGS_MAX_BYTES, SAVED_CODE_SOURCE_MAX_BYTES } from "../../../../packages/tend/src/saved-code"
+import { tendiesOfRole, tendyIn, withEachTendy, withTendy, withTendyAdded } from "./tendies"
+import { stateDocumentOf, withStationAdded } from "../test-support/documents"
 
 const rawSession = (session: SessionRecord): RawLaunchSessionRecord => {
   if (isConfiguredAgentSession(session)) {
@@ -33,7 +35,7 @@ const rawSession = (session: SessionRecord): RawLaunchSessionRecord => {
   return session
 }
 
-const populatedDocument = (): StateDocument => ({
+const populatedDocument = (): StateDocument => stateDocumentOf({
   revision: 41,
   homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
   stations: [
@@ -275,9 +277,9 @@ describe("decodeStateDocument", () => {
   test("an old session has revision zero; a stored input revision is a nonnegative integer", () => {
     const raw = JSON.parse(JSON.stringify(populatedDocument()))
     const session = raw.stations[0].sessions[0]
-    expect(decodeStateDocument(raw).stations[0]!.sessions[0]!.inputRevision ?? 0).toBe(0)
+    expect(tendyIn(decodeStateDocument(raw), "sess-a1")!.session.inputRevision ?? 0).toBe(0)
     session.inputRevision = 3
-    expect(decodeStateDocument(raw).stations[0]!.sessions[0]!.inputRevision).toBe(3)
+    expect(tendyIn(decodeStateDocument(raw), "sess-a1")!.session.inputRevision).toBe(3)
     session.inputRevision = -1
     expect(() => decodeStateDocument(raw)).toThrow(/inputRevision/)
     session.inputRevision = 1.5
@@ -287,7 +289,7 @@ describe("decodeStateDocument", () => {
     const raw = JSON.parse(JSON.stringify(populatedDocument()))
     const session = raw.stations[0].sessions[0]
     session.promptRequests = [{ key: "k", digest: "d" }]
-    expect(decodeStateDocument(raw).stations[0]!.sessions[0]!.promptRequests).toEqual([{ key: "k", digest: "d" }])
+    expect(tendyIn(decodeStateDocument(raw), "sess-a1")!.session.promptRequests).toEqual([{ key: "k", digest: "d" }])
     session.promptRequests = [{ key: "k", digest: "d", message: "words" }]
     expect(() => decodeStateDocument(raw)).toThrow(/promptRequests/)
     session.promptRequests = "k"
@@ -317,13 +319,13 @@ describe("decodeStateDocument", () => {
     raw.stations[0].sessions[0].subtitle = null
     expect(() => decodeStateDocument(raw)).toThrow(/subtitle/)
     delete raw.stations[0].sessions[0].subtitle
-    expect(decodeStateDocument(raw).stations[0]!.sessions[0]).not.toHaveProperty("subtitle")
+    expect(tendyIn(decodeStateDocument(raw), "sess-a1")!.session).not.toHaveProperty("subtitle")
   })
 
   test("a document from before refs reads unchanged, and a session's refs are read exactly or refused by name", () => {
     const raw = JSON.parse(JSON.stringify(populatedDocument()))
     delete raw.stations[0].sessions[0].refs
-    expect(decodeStateDocument(raw).stations[0]!.sessions[0]).not.toHaveProperty("refs")
+    expect(tendyIn(decodeStateDocument(raw), "sess-a1")!.session).not.toHaveProperty("refs")
     raw.stations[0].sessions[0].refs = [{ kind: "pr" }]
     expect(() => decodeStateDocument(raw)).toThrow(/stations\[0\]\.sessions\[0\]\.refs\[0\] is missing "id"/)
     raw.stations[0].sessions[0].refs = [{ kind: "pr", id: "15", target: { station: "prs", desk: "15", tab: "x" } }]
@@ -336,9 +338,10 @@ describe("decodeStateDocument", () => {
     const document = populatedDocument()
     const wire = projectSnapshot(document)
     const projected = wire.stations[0]!.sessions[0]!.refs![0]!
-    expect(projected).toEqual(document.stations[0]!.sessions[0]!.refs![0]!)
-    expect(projected).not.toBe(document.stations[0]!.sessions[0]!.refs![0]!)
-    expect(projected.target).not.toBe(document.stations[0]!.sessions[0]!.refs![0]!.target)
+    const stored = tendyIn(document, "sess-a1")!.session.refs![0]!
+    expect(projected).toEqual(stored)
+    expect(projected).not.toBe(stored)
+    expect(projected.target).not.toBe(stored.target)
   })
 
   test("a station without its recency stamp is refused: the ladder supplies it, the decoder never does", () => {
@@ -355,9 +358,7 @@ describe("decodeStateDocument", () => {
   })
 
   test("a draw is opaque — any JSON shape rides through untouched", () => {
-    const document = emptyStateDocument()
-    const withDraw: StateDocument = {
-      ...document,
+    const withDraw = stateDocumentOf({
       revision: 1,
       homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
       stations: [
@@ -371,7 +372,7 @@ describe("decodeStateDocument", () => {
           sessions: [],
         },
       ],
-    }
+    })
     expect(decodeStateDocument(JSON.parse(JSON.stringify(withDraw)))).toEqual(
       withDraw,
     )
@@ -413,7 +414,7 @@ describe("decodeStateDocument", () => {
 
     const restored = decodeStateDocument(raw)
 
-    expect(restored.stations[0]?.sessions[0]?.mail).toBeUndefined()
+    expect(tendyIn(restored, "sess-a1")?.session.mail).toBeUndefined()
     expect(projectSnapshot(restored).stations[0]?.sessions[0]?.mail).toEqual({
       revision: 0,
       count: 0,
@@ -422,16 +423,10 @@ describe("decodeStateDocument", () => {
 
   test("a lifecycle owner rides the record and never the wire", () => {
     const document = populatedDocument()
-    const owned: StateDocument = {
-      ...document,
-      stations: document.stations.map((station) => ({
-        ...station,
-        sessions: station.sessions.map((session) => ({
-          ...session,
-          lifecycleOwner: { stationId: "workers" },
-        })),
-      })),
-    }
+    const owned = withEachTendy(document, (session) => ({
+      ...session,
+      lifecycleOwner: { stationId: "workers" },
+    }))
 
     expect(decodeStateDocument(JSON.parse(JSON.stringify(owned)))).toEqual(owned)
     expect(
@@ -445,7 +440,7 @@ describe("decodeStateDocument", () => {
       Object.hasOwn(raw.stations[0].sessions[0], "lifecycleOwner"),
     ).toBe(false)
     expect(
-      decodeStateDocument(raw).stations[0]?.sessions[0]?.lifecycleOwner,
+      tendyIn(decodeStateDocument(raw), "sess-a1")?.session.lifecycleOwner,
     ).toBeUndefined()
   })
 
@@ -466,11 +461,7 @@ describe("decodeStateDocument", () => {
 
   test("a mailbox round-trips whole, authors and all", () => {
     const document = populatedDocument()
-    const withMail: StateDocument = {
-      ...document,
-      stations: document.stations.map((station) => ({
-        ...station,
-        sessions: station.sessions.map((session) => ({
+    const withMail = withEachTendy(document, (session) => ({
           ...session,
           mail: {
             revision: 3,
@@ -504,9 +495,7 @@ describe("decodeStateDocument", () => {
               },
             ],
           },
-        })),
-      })),
-    }
+        }))
 
     expect(decodeStateDocument(JSON.parse(JSON.stringify(withMail)))).toEqual(
       withMail,
@@ -578,14 +567,12 @@ describe("decodeStateDocument", () => {
 
   test("a run record round-trips, both kinds", () => {
     const document = populatedDocument()
-    const withRuns: StateDocument = {
-      ...document,
-      stations: document.stations.map((station) => ({
-        ...station,
-        sessions: [
-          { ...rawSession(station.sessions[0]!), run: { kind: "terminal" as const } },
-          {
-            ...rawSession(station.sessions[0]!),
+    const first = rawSession(tendyIn(document, "sess-a1")!.session)
+    const withRuns = withTendyAdded(
+      withTendy(document, "sess-a1", () => ({ ...first, run: { kind: "terminal" as const } })),
+      "pr-babysitters",
+      {
+            ...first,
             id: "sess-c9",
             callsign: "called-sess-c9",
             identityRevision: 0,
@@ -604,9 +591,7 @@ describe("decodeStateDocument", () => {
               },
             },
           },
-        ],
-      })),
-    }
+    )
 
     expect(decodeStateDocument(JSON.parse(JSON.stringify(withRuns)))).toEqual(
       withRuns,
@@ -620,7 +605,7 @@ describe("decodeStateDocument", () => {
       stations: document.stations.map((station) => ({
         ...station,
         sessions: [{
-          ...rawSession(station.sessions[0]!),
+          ...rawSession(tendiesOfRole(document, station.id)[0]!),
           run: {
             kind: "conversation" as const,
             keepAlive: false, rest: { kind: "none" as const },
@@ -642,12 +627,9 @@ describe("decodeStateDocument", () => {
 
   test("a conversation's worn configuration round-trips in both shapes: the record's first, and the settings a program declared worn", () => {
     const document = populatedDocument()
-    const conversation = (configured: unknown): StateDocument => ({
-      ...document,
-      stations: document.stations.map((station) => ({
-        ...station,
-        sessions: [{
-          ...rawSession(station.sessions[0]!),
+    const conversation = (configured: unknown): StateDocument =>
+      withTendy(document, "sess-a1", (session) => ({
+          ...rawSession(session),
           run: {
             kind: "conversation" as const,
             keepAlive: false, rest: { kind: "none" as const },
@@ -656,9 +638,7 @@ describe("decodeStateDocument", () => {
             summary: { status: "idle" as const, revision: 1, epoch: 1, pendingRequests: 0 },
             configured: configured as never,
           },
-        }],
-      })),
-    })
+        }))
     const legacy = conversation({ model: { provider: "fake", modelId: "fake-1" }, thinkingLevel: "high" })
     expect(decodeStateDocument(JSON.parse(JSON.stringify(legacy)))).toEqual(legacy)
     const worn = conversation({ model: { modelId: "fake-2" }, settings: { permissionMode: "careful", voice: "terse" } })
@@ -680,12 +660,9 @@ describe("decodeStateDocument", () => {
       savedBy: { session: "sess-c9", callsign: "called-c9" },
       savedAt: "2026-10-25T09:00:00.000Z",
     }
-    const holding = (savedCode: unknown): StateDocument => ({
-      ...document,
-      stations: document.stations.map((station) => ({
-        ...station,
-        sessions: [{
-          ...rawSession(station.sessions[0]!),
+    const holding = (savedCode: unknown): StateDocument =>
+      withTendy(document, "sess-a1", (session) => ({
+          ...rawSession(session),
           run: {
             kind: "conversation" as const,
             keepAlive: false, rest: { kind: "none" as const },
@@ -694,9 +671,7 @@ describe("decodeStateDocument", () => {
             summary: { status: "idle" as const, revision: 1, epoch: 1, pendingRequests: 0 },
             savedCode: savedCode as never,
           },
-        }],
-      })),
-    })
+        }))
     const decoded = (savedCode: unknown) => decodeStateDocument(JSON.parse(JSON.stringify(holding(savedCode))))
     expect(decoded({ gather: record })).toEqual(holding({ gather: record }))
     expect(() => decoded({ other: record })).toThrow(/savedCode\.other\.name must match its key/)
@@ -708,11 +683,8 @@ describe("decodeStateDocument", () => {
 
   test("a run records why it rests, a run that names none is refused, and the reason never reaches the wire", () => {
     const document = populatedDocument()
-    const restingAs = (rest: ConversationRunRecord["rest"]): StateDocument => ({
-      ...document,
-      stations: document.stations.map((station) => ({
-        ...station,
-        sessions: station.sessions.map((session) => ({
+    const restingAs = (rest: ConversationRunRecord["rest"]): StateDocument =>
+      withEachTendy(document, (session) => ({
           ...rawSession(session),
           alive: false,
           run: {
@@ -723,9 +695,7 @@ describe("decodeStateDocument", () => {
             sessionFile: "/state/conversations/sess-a1.jsonl",
             summary: { status: "exited" as const, revision: 0, epoch: 1, pendingRequests: 0 },
           },
-        })),
-      })),
-    })
+        }))
     for (const rest of [{ kind: "none" }, { kind: "released" }, { kind: "failed-start", reason: "The transcript could not be read." }] as const) {
       const marked = restingAs(rest)
       expect(decodeStateDocument(JSON.parse(JSON.stringify(marked)))).toEqual(marked)
@@ -743,11 +713,7 @@ describe("decodeStateDocument", () => {
 
   test("an interrupted turn record survives decoding and idle sessions have no interruption", () => {
     const document = populatedDocument()
-    const marked: StateDocument = {
-      ...document,
-      stations: document.stations.map(station => ({
-        ...station,
-        sessions: station.sessions.map(session => ({
+    const marked = withEachTendy(document, (session) => ({
           ...rawSession(session),
           run: {
             kind: "conversation" as const,
@@ -757,9 +723,7 @@ describe("decodeStateDocument", () => {
             summary: { status: "exited" as const, revision: 0, epoch: 1, pendingRequests: 0 },
             interruptedTurn: { kind: "shutdown" as const, epoch: 1, observedAt: "2026-09-25T12:00:00.000Z" },
           },
-        })),
-      })),
-    }
+        }))
     expect(decodeStateDocument(JSON.parse(JSON.stringify(marked)))).toEqual(marked)
     expect(projectSnapshot(marked).stations[0]!.sessions[0]!.conversation?.interruptedTurn).toEqual({ kind: "shutdown", epoch: 1, observedAt: "2026-09-25T12:00:00.000Z" })
     const invalid = JSON.parse(JSON.stringify(marked))
@@ -769,11 +733,7 @@ describe("decodeStateDocument", () => {
 
   test("a conversation waiting for an agent says so on its glance, and a malformed wait is refused", () => {
     const document = populatedDocument()
-    const waiting: StateDocument = {
-      ...document,
-      stations: document.stations.map(station => ({
-        ...station,
-        sessions: station.sessions.map(session => ({
+    const waiting = withEachTendy(document, (session) => ({
           ...rawSession(session),
           run: {
             kind: "conversation" as const,
@@ -782,9 +742,7 @@ describe("decodeStateDocument", () => {
             sessionFile: "/state/conversations/sess-a1.jsonl",
             summary: { status: "idle" as const, revision: 0, epoch: 1, pendingRequests: 0, waitingForAgent: { until: null } },
           },
-        })),
-      })),
-    }
+        }))
     expect(decodeStateDocument(JSON.parse(JSON.stringify(waiting)))).toEqual(waiting)
     expect(projectSnapshot(waiting).stations[0]!.sessions[0]!.conversation?.waitingForAgent).toEqual({ until: null })
     const invalid = JSON.parse(JSON.stringify(waiting))
@@ -804,11 +762,7 @@ describe("decodeStateDocument", () => {
       selection: ["a"],
     }
     const document = populatedDocument()
-    const withBoards: StateDocument = {
-      ...document,
-      stations: document.stations.map((station) => ({
-        ...station,
-        sessions: station.sessions.map((session) => ({
+    const withBoards = withEachTendy(document, (session) => ({
           ...rawSession(session),
           run: {
             kind: "conversation" as const,
@@ -819,9 +773,7 @@ describe("decodeStateDocument", () => {
             boards: { plan: board },
             archivedBoards: { closed: { name: "closed plan", closedAt: "2026-10-01T09:00:00.000Z" } },
           },
-        })),
-      })),
-    }
+        }))
     const raw = JSON.parse(JSON.stringify(withBoards))
     expect(decodeStateDocument(raw)).toEqual(withBoards)
 
@@ -863,17 +815,13 @@ describe("decodeStateDocument", () => {
     expect(Object.hasOwn(raw.stations[0].sessions[0], "run")).toBe(false)
 
     expect(
-      decodeStateDocument(raw).stations[0]?.sessions[0]?.run,
+      tendyIn(decodeStateDocument(raw), "sess-a1")?.session.run,
     ).toBeUndefined()
   })
 
   test("the wire glances at a conversation; the session file stays home", () => {
     const document = populatedDocument()
-    const withConversation: StateDocument = {
-      ...document,
-      stations: document.stations.map((station) => ({
-        ...station,
-        sessions: station.sessions.map((session) => ({
+    const withConversation = withEachTendy(document, (session) => ({
           ...rawSession(session),
           run: {
             kind: "conversation" as const,
@@ -888,9 +836,7 @@ describe("decodeStateDocument", () => {
               pendingRequests: 0,
             },
           },
-        })),
-      })),
-    }
+        }))
 
     const projected = projectSnapshot(withConversation).stations[0]!.sessions[0]!
     expect(
@@ -908,16 +854,10 @@ describe("decodeStateDocument", () => {
     expect(JSON.stringify(projected)).not.toContain("sessionFile")
     expect(JSON.stringify(projected)).not.toContain("unfinished daemon-owned words")
 
-    const terminal = projectSnapshot({
-      ...withConversation,
-      stations: withConversation.stations.map((station) => ({
-        ...station,
-        sessions: station.sessions.map((session) => ({
-          ...rawSession(session),
-          run: { kind: "terminal" as const },
-        })),
-      })),
-    }).stations[0]!.sessions[0]!
+    const terminal = projectSnapshot(withEachTendy(withConversation, (session) => ({
+      ...rawSession(session),
+      run: { kind: "terminal" as const },
+    }))).stations[0]!.sessions[0]!
     expect(Object.hasOwn(terminal, "conversation")).toBe(false)
     expect(
       Object.hasOwn(
@@ -929,11 +869,8 @@ describe("decodeStateDocument", () => {
 
   test("the glance names every conversation's program by its catalog id and its name, and an authored program's mark rides beside them", () => {
     const document = populatedDocument()
-    const conversationOn = (run: Partial<ConversationRunRecord>): StateDocument => ({
-      ...document,
-      stations: document.stations.map((station) => ({
-        ...station,
-        sessions: station.sessions.map((session) => ({
+    const conversationOn = (run: Partial<ConversationRunRecord>): StateDocument =>
+      withEachTendy(document, (session) => ({
           ...rawSession(session),
           run: {
             kind: "conversation" as const,
@@ -943,9 +880,7 @@ describe("decodeStateDocument", () => {
             summary: { status: "idle" as const, revision: 4, epoch: 1, pendingRequests: 0, model: "Opus 5", thinkingLevel: "High" },
             ...run,
           },
-        })),
-      })),
-    })
+        }))
     const glanceOf = (stored: StateDocument) => {
       const restored = decodeStateDocument(JSON.parse(JSON.stringify(stored)))
       expect(restored).toEqual(stored)
@@ -992,11 +927,8 @@ describe("decodeStateDocument", () => {
 
   test("the glance carries the child's effort and its question (ledger 223, 127)", () => {
     const document = populatedDocument()
-    const asking = (summary: Record<string, unknown>): StateDocument => ({
-      ...document,
-      stations: document.stations.map((station) => ({
-        ...station,
-        sessions: station.sessions.map((session) => ({
+    const asking = (summary: Record<string, unknown>): StateDocument =>
+      withEachTendy(document, (session) => ({
           ...rawSession(session),
           run: {
             kind: "conversation" as const,
@@ -1005,9 +937,7 @@ describe("decodeStateDocument", () => {
             sessionFile: "/state/conversations/sess-a1.jsonl",
             summary: summary as never,
           },
-        })),
-      })),
-    })
+        }))
     const waiting = asking({
       status: "waiting",
       revision: 4,
@@ -1053,7 +983,7 @@ describe("decodeStateDocument", () => {
         ...document,
         stations: document.stations.map((station) => ({
           ...station,
-          sessions: station.sessions.map((session) => ({
+          sessions: tendiesOfRole(document, station.id).map((session) => ({
             ...rawSession(session),
             run: { kind: "conversation", keepAlive: false, rest: { kind: "none" as const }, program: "pi", sessionFile: "/state/conversations/sess-a1.jsonl", summary: { status: "waiting", revision: 4, epoch: 1, pendingRequests: 1, ...summary } },
           })),
@@ -1061,14 +991,14 @@ describe("decodeStateDocument", () => {
       }))
     const select = { requestId: "r1", kind: "select" as const, options: [{ value: "dashboard-only", label: "dashboard-only" }, { value: "shared", label: "shared" }] }
     const decoded = decodeStateDocument(asking({ question: "Which scope?", ask: select }))
-    expect(decoded.stations[0]!.sessions[0]!.run).toMatchObject({ kind: "conversation", summary: { question: "Which scope?", ask: select } })
+    expect(tendyIn(decoded, "sess-a1")!.session.run).toMatchObject({ kind: "conversation", summary: { question: "Which scope?", ask: select } })
     expect(projectSnapshot(decoded).stations[0]!.sessions[0]!.conversation?.ask).toEqual(select)
     const long = { requestId: "r3", kind: "permission" as const, options: [
       { value: "v".repeat(200), label: `${"y".repeat(139)}…` },
       { value: "v".repeat(200) + "-other", label: `${"y".repeat(139)}…` },
     ] }
     expect(projectSnapshot(decodeStateDocument(asking({ ask: long }))).stations[0]!.sessions[0]!.conversation?.ask).toEqual(long)
-    expect(decodeStateDocument(asking({ ask: { requestId: "r2", kind: "permission" } })).stations[0]!.sessions[0]!.run).toMatchObject({ summary: { ask: { requestId: "r2", kind: "permission" } } })
+    expect(tendyIn(decodeStateDocument(asking({ ask: { requestId: "r2", kind: "permission" } })), "sess-a1")!.session.run).toMatchObject({ summary: { ask: { requestId: "r2", kind: "permission" } } })
     expect(Object.hasOwn(projectSnapshot(decodeStateDocument(asking({}))).stations[0]!.sessions[0]!.conversation!, "ask")).toBe(false)
     expect(() => decodeStateDocument(asking({ ask: { requestId: "r1", kind: "editor" } }))).toThrow(/ask\.kind/)
     expect(() => decodeStateDocument(asking({ ask: { requestId: "r1", kind: "text", options: [{ value: "a", label: "a" }] } }))).toThrow(/options ride a select/)
@@ -1101,7 +1031,7 @@ describe("decodeStateDocument", () => {
     }
     const sources = { "guide.md": "a".repeat(64) }
     const decodedSources = decodeStateDocument(withRun({ ...conversation, files: sources }))
-    expect(decodedSources.stations[0]?.sessions[0]?.run).toMatchObject({ files: sources })
+    expect(tendyIn(decodedSources, "sess-a1")?.session.run).toMatchObject({ files: sources })
     expect(() => decodeStateDocument(withRun({ ...conversation, files: {} }))).not.toThrow()
     expect(() => decodeStateDocument(withRun({ ...conversation, files: { "../guide": "a".repeat(64) } }))).toThrow(/files/)
     expect(() => decodeStateDocument(withRun({ ...conversation, files: { "guide.md": "not a digest" } }))).toThrow(/files/)
@@ -1167,11 +1097,11 @@ describe("decodeStateDocument", () => {
       })
 
     const decoded = decodeStateDocument(configured({ kind: "configured-agent", cwd: "/work", env: { HOME: "/custom" } }))
-    expect(decoded.stations[0]!.sessions[0]!.launch).toEqual({ kind: "configured-agent", cwd: "/work", env: { HOME: "/custom" } })
-    expect(decodeStateDocument(configured({ kind: "configured-agent" })).stations[0]!.sessions[0]!.launch).toEqual({ kind: "configured-agent" })
+    expect(tendyIn(decoded, "sess-a1")!.session.launch).toEqual({ kind: "configured-agent", cwd: "/work", env: { HOME: "/custom" } })
+    expect(tendyIn(decodeStateDocument(configured({ kind: "configured-agent" })), "sess-a1")!.session.launch).toEqual({ kind: "configured-agent" })
     const digest = "a".repeat(64)
-    expect(decodeStateDocument(configured({ kind: "configured-agent", skills: ["day-assistant"] })).stations[0]!.sessions[0]!.launch).toEqual({ kind: "configured-agent", skills: ["day-assistant"] })
-    expect(decodeStateDocument(configured({ kind: "configured-agent", skills: { "day-assistant": digest } })).stations[0]!.sessions[0]!.launch).toEqual({ kind: "configured-agent", skills: { "day-assistant": digest } })
+    expect(tendyIn(decodeStateDocument(configured({ kind: "configured-agent", skills: ["day-assistant"] })), "sess-a1")!.session.launch).toEqual({ kind: "configured-agent", skills: ["day-assistant"] })
+    expect(tendyIn(decodeStateDocument(configured({ kind: "configured-agent", skills: { "day-assistant": digest } })), "sess-a1")!.session.launch).toEqual({ kind: "configured-agent", skills: { "day-assistant": digest } })
     expect(() => decodeStateDocument(configured({ kind: "configured-agent", skills: "day-assistant" }))).toThrow(/skills/)
     expect(() => decodeStateDocument(configured({ kind: "configured-agent", skills: [7] }))).toThrow(/\[0\]/)
     for (const names of [["../escape"], [""], ["nested/skill"], ["duplicate", "duplicate"], Array.from({ length: 33 }, (_, at) => `skill-${at}`)]) {
@@ -1212,14 +1142,14 @@ describe("decodeStateDocument", () => {
       session.run = { kind: "conversation", keepAlive: false, rest: { kind: "none" as const }, program: "pi", sessionFile: "/state/sess-a1.jsonl", summary }
     }))).toThrow(/configured agent launch, which needs a state directory/)
 
-    expect(decodeStateDocument(withSession((session) => {
+    expect(tendyIn(decodeStateDocument(withSession((session) => {
       session.launch = { executable: "pi", args: ["--session", "/state/sess-a1.jsonl"] }
       session.run = { kind: "conversation", keepAlive: false, rest: { kind: "none" as const }, program: "pi", sessionFile: "/state/sess-a1.jsonl", summary }
-    })).stations[0]!.sessions[0]!.launch).toEqual({ executable: "pi", args: ["--session", "/state/sess-a1.jsonl"] })
+    })), "sess-a1")!.session.launch).toEqual({ executable: "pi", args: ["--session", "/state/sess-a1.jsonl"] })
   })
 
   test("the coupled type refuses a configured launch on a terminal and without its run", () => {
-    const base = rawSession(populatedDocument().stations[0]!.sessions[0]!)
+    const base = rawSession(tendyIn(populatedDocument(), "sess-a1")!.session)
     const summary = { status: "idle" as const, revision: 0, epoch: 1, pendingRequests: 0 }
     const terminalConfigured = { ...base, launch: { kind: "configured-agent" as const }, run: { kind: "terminal" as const } }
     const missingRun = { ...base, launch: { kind: "configured-agent" as const } }
@@ -1350,11 +1280,11 @@ describe("decodeStateDocument", () => {
     const decoded = decodeStateDocument(raw)
 
     expect(Object.getPrototypeOf(decoded.invocations)).toBeNull()
-    expect(Object.getPrototypeOf(decoded.stations[0].sessions[0].launch.env)).toBeNull()
+    expect(Object.getPrototypeOf(tendyIn(decoded, "sess-a1")!.session.launch.env)).toBeNull()
     expect(JSON.parse(JSON.stringify(decoded.invocations))).toEqual(
       raw.invocations,
     )
-    expect(JSON.parse(JSON.stringify(decoded.stations[0].sessions[0].launch.env))).toEqual(
+    expect(JSON.parse(JSON.stringify(tendyIn(decoded, "sess-a1")!.session.launch.env))).toEqual(
       raw.stations[0].sessions[0].launch.env,
     )
   })
@@ -1477,7 +1407,7 @@ describe("the run helpers", () => {
   })
 
   test("a terminal or runless session passes through the map untouched", () => {
-    const runless = rawSession(populatedDocument().stations[0]!.sessions[0]!)
+    const runless = rawSession(tendyIn(populatedDocument(), "sess-a1")!.session)
     const terminal: SessionRecord = { ...runless, run: { kind: "terminal" } }
     let called = false
     const change = (): ConversationRunRecord => {
@@ -1491,7 +1421,7 @@ describe("the run helpers", () => {
 
   test("a raw legacy record keeps its verbatim launch and environment through the map", () => {
     const raw: RawLaunchSessionRecord = {
-      ...rawSession(populatedDocument().stations[0]!.sessions[0]!),
+      ...rawSession(tendyIn(populatedDocument(), "sess-a1")!.session),
       launch: {
         executable: "/bin/zsh",
         args: ["-lc", "pi --session /state/c.jsonl"],
@@ -1517,7 +1447,8 @@ describe("the wire additions (ledger 18 a · 59 · 177 · 190; rulings 2)", () =
   test("session clocks and parent, a station's icon and actions, the composer, mail's addressee and a failed action round-trip", () => {
     const document = populatedDocument()
     const workers = document.stations[0]!
-    const extended: StateDocument = {
+    const first = tendyIn(document, "sess-a1")!.session
+    const extended = stateDocumentOf({
       ...document,
       stations: [
         {
@@ -1530,7 +1461,7 @@ describe("the wire additions (ledger 18 a · 59 · 177 · 190; rulings 2)", () =
           launchPreview: { program: { id: "codex", label: "Codex" }, model: { kind: "named", value: "gpt-policy", name: "GPT Policy" }, effort: { kind: "named", name: "high" } },
           sessions: [
             {
-              ...workers.sessions[0]!,
+              ...first,
               createdAt: "2026-09-03T10:00:00.000Z",
               lastActiveAt: "2026-09-03T11:00:00.000Z",
               lastPromptAt: "2026-09-03T11:05:00.000Z",
@@ -1541,7 +1472,7 @@ describe("the wire additions (ledger 18 a · 59 · 177 · 190; rulings 2)", () =
                 messages: [{ id: "m1", revision: 1, from: { kind: "agent", sessionId: "child" }, body: "hello", createdAt: "2026-09-03T10:30:00Z", to: { kind: "user" }, when: "now", meta: { delivery: "queue" } }],
               },
             },
-            { ...workers.sessions[0]!, id: "child", callsign: "called-child", identityRevision: 0, parentId: workers.sessions[0]!.id, createdAt: "2026-09-03T10:05:00.000Z" },
+            { ...first, id: "child", callsign: "called-child", identityRevision: 0, parentId: first.id, createdAt: "2026-09-03T10:05:00.000Z" },
           ],
         },
       ],
@@ -1551,7 +1482,7 @@ describe("the wire additions (ledger 18 a · 59 · 177 · 190; rulings 2)", () =
         "inv-4": { outcome: "error", message: '"alpha" is loaded on dev-box. Unload it there (Settings › Machines › Release) before loading it here.', code: "station-held-elsewhere" },
       },
       composer: { recents: [{ provider: "litellm", modelId: "kimi" }] },
-    }
+    })
     expect(decodeStateDocument(JSON.parse(JSON.stringify(extended)))).toEqual(extended)
     const wire = projectStation(extended.stations[0]!)
     expect(wire.icon).toBe("users")
@@ -1571,19 +1502,17 @@ describe("the wire additions (ledger 18 a · 59 · 177 · 190; rulings 2)", () =
     expect(declaredAgentOf({ id: "acme-agent", label: "  Acme   agent  ", icon: "M12 3 L22 20 L2 20 Z" })).toEqual({ agent: "acme-agent", agentLabel: "Acme agent", agentIcon: "M12 3 L22 20 L2 20 Z" })
     expect(declaredAgentOf({ id: "pi" })).toEqual({ agent: "pi" })
     expect(wire.sessions[0]).toMatchObject({ createdAt: "2026-09-03T10:00:00.000Z", lastActiveAt: "2026-09-03T11:00:00.000Z", lastPromptAt: "2026-09-03T11:05:00.000Z" })
-    expect(wire.sessions[1]?.parentId).toBe(workers.sessions[0]!.id)
+    expect(wire.sessions[1]?.parentId).toBe(first.id)
     expect(projectSnapshot(extended).composer).toEqual({ recents: [{ provider: "litellm", modelId: "kimi" }] })
   })
 
   test("a session-owned station's owner rides the document and the wire, and refuses as anything but a string", () => {
     const document = populatedDocument()
     const workers = document.stations[0]!
-    const owned: StateDocument = {
-      ...document,
-      stations: [workers, { ...workers, id: "wf-review", title: "Review", sessions: [], ownerSessionId: workers.sessions[0]!.id }],
-    }
+    const ownerSessionId = tendyIn(document, "sess-a1")!.session.id
+    const owned = withStationAdded(document, { ...workers, id: "wf-review", title: "Review", sessions: [], ownerSessionId })
     expect(decodeStateDocument(JSON.parse(JSON.stringify(owned)))).toEqual(owned)
-    expect(projectStation(owned.stations[1]!).ownerSessionId).toBe(workers.sessions[0]!.id)
+    expect(projectStation(owned.stations[1]!).ownerSessionId).toBe(ownerSessionId)
     expect(projectStation(workers)).not.toHaveProperty("ownerSessionId")
     expect(() =>
       decodeStateDocument(JSON.parse(JSON.stringify({ ...document, stations: [{ ...workers, ownerSessionId: 7 }] }))),
@@ -1601,7 +1530,7 @@ describe("the wire additions (ledger 18 a · 59 · 177 · 190; rulings 2)", () =
   test("a clock that is not a date, an action without its title and a stranger's addressee refuse", () => {
     const document = populatedDocument()
     const withSession = (extra: object) =>
-      JSON.parse(JSON.stringify({ ...document, stations: [{ ...document.stations[0]!, sessions: [{ ...document.stations[0]!.sessions[0]!, ...extra }] }] }))
+      JSON.parse(JSON.stringify({ ...document, stations: [{ ...document.stations[0]!, sessions: [{ ...tendyIn(document, "sess-a1")!.session, ...extra }] }] }))
     expect(() => decodeStateDocument(withSession({ createdAt: "yesterday" }))).toThrow(/createdAt must be a date/)
     expect(() => decodeStateDocument(withSession({ lastPromptAt: "yesterday" }))).toThrow(/lastPromptAt must be a date/)
     expect(() => decodeStateDocument(JSON.parse(JSON.stringify({ ...document, stations: [{ ...document.stations[0]!, actions: [{ name: "x", takesInput: false }] }] })))).toThrow(/title/)
@@ -1623,17 +1552,17 @@ test("a session's remembered desk restores as the bytes it was, and a desk bigge
         stations: [
           {
             ...document.stations[0]!,
-            sessions: [{ ...document.stations[0]!.sessions[0]!, desk }],
+            sessions: [{ ...tendyIn(document, "sess-a1")!.session, desk }],
           },
         ],
       }),
     )
   const bytes = 'not json { "opened": \u27e8desk\u27e9'
   const restored = decodeStateDocument(withDesk(bytes))
-  expect(restored.stations[0]?.sessions[0]?.desk).toBe(bytes)
+  expect(tendyIn(restored, "sess-a1")?.session.desk).toBe(bytes)
   expect(projectSnapshot(restored).stations[0]?.sessions[0]?.desk).toBe(bytes)
 
-  expect(decodeStateDocument(JSON.parse(JSON.stringify(document))).stations[0]?.sessions[0]).not.toHaveProperty("desk")
+  expect(tendyIn(decodeStateDocument(JSON.parse(JSON.stringify(document))), "sess-a1")?.session).not.toHaveProperty("desk")
 
   expect(() => decodeStateDocument(withDesk({ opened: ["chat"] }))).toThrow(/desk must be a string/)
   expect(() => decodeStateDocument(withDesk("x".repeat(SESSION_DESK_MAX_BYTES + 1)))).toThrow(/at most 4096/)
@@ -1643,8 +1572,8 @@ test("a session's remembered desk restores as the bytes it was, and a desk bigge
 test("an unlisted session restores unlisted; the key is true or absent, never false", () => {
   const document = populatedDocument()
   const withUnlisted = (unlisted: unknown): unknown =>
-    JSON.parse(JSON.stringify({ ...document, stations: [{ ...document.stations[0]!, sessions: [{ ...document.stations[0]!.sessions[0]!, unlisted }] }] }))
-  expect(decodeStateDocument(withUnlisted(true)).stations[0]?.sessions[0]?.unlisted).toBe(true)
+    JSON.parse(JSON.stringify({ ...document, stations: [{ ...document.stations[0]!, sessions: [{ ...tendyIn(document, "sess-a1")!.session, unlisted }] }] }))
+  expect(tendyIn(decodeStateDocument(withUnlisted(true)), "sess-a1")?.session.unlisted).toBe(true)
   expect(() => decodeStateDocument(withUnlisted(false))).toThrow(/unlisted must be true when present/)
 })
 
@@ -1792,7 +1721,7 @@ describe("a conversation's captured transcript authority", () => {
   }
 
   test("both arms of the closed union round-trip, and an absent grant stays absent", () => {
-    const runOf = (raw: Record<string, unknown>) => decodeStateDocument(raw).stations[0]!.sessions[0]!.run
+    const runOf = (raw: Record<string, unknown>) => tendyIn(decodeStateDocument(raw), "sess-a1")!.session.run
     expect(runOf(withAccess(undefined))).not.toHaveProperty("transcriptAccess")
     expect(runOf(withAccess(owned))).toMatchObject({ transcriptAccess: owned })
     expect(runOf(withAccess(external))).toMatchObject({ transcriptAccess: external })

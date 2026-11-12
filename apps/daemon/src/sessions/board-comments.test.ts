@@ -13,8 +13,10 @@ import type { BoardRecord } from "../../../../packages/boards/src/board-geometry
 import { TEND_BOARD_COMMENTS_HEADER } from "../../../../packages/tend/src/agent-guidance"
 import { withoutDraftCommentsInSnapshot } from "../boards/draft-privacy"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
-import { projectSnapshot, type StationRecord, type SessionRecord, type StateDocument } from "../state/state-document"
+import { projectSnapshot, type SessionRecord, type StateDocument } from "../state/state-document"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
+import { tendyIn, withoutTendy, withTendy } from "../state/tendies"
+import { stateDocumentOf, stationRecordOf } from "../test-support/documents"
 import { createBoardComments, PERSON_ONLY_COMMENT_MESSAGE, type BoardComments } from "./board-comments"
 import { commentBatchMessage } from "../../../../packages/protocol/src/board-comment-letters"
 import { createSessionBoards, type SessionBoards } from "./session-boards"
@@ -51,17 +53,9 @@ const conversation = (id: string): SessionRecord =>
     summary: { status: "idle", revision: 0, epoch: 1, pendingRequests: 0 },
   })
 
-const planner = (): StationRecord => ({
-  id: "planner",
-  title: "Planner",
-  updatedRevision: 0,
-  draw: null,
-  view: null,
-  conditions: [],
-  sessions: [conversation("sess-plan"), conversation("sess-worker"), session("sess-shell", { kind: "terminal" })],
-})
+const planner = () => stationRecordOf("planner", { title: "Planner" })
 
-const elsewhere = (): StationRecord => ({ ...planner(), id: "elsewhere", title: "Elsewhere", sessions: [conversation("sess-away")] })
+const elsewhere = () => ({ ...planner(), id: "elsewhere", title: "Elsewhere" })
 
 const person = { kind: "user" } as const
 const phone = { kind: "device", deviceId: "ipad-1", name: "Brian's iPad" } as const
@@ -113,16 +107,19 @@ const openWorld = async (directory?: string): Promise<World> => {
     draft: (input, caller, options) => daemonComments.draft(clientChosenId(input, mintId), caller, options),
   }
   if (fresh) {
-    await writer.write((document: StateDocument) => ({
+    await writer.write((document: StateDocument) => stateDocumentOf({
       ...document,
-      stations: [planner(), elsewhere()],
+      stations: [
+        { ...planner(), sessions: [conversation("sess-plan"), conversation("sess-worker"), session("sess-shell", { kind: "terminal" })] },
+        { ...elsewhere(), sessions: [conversation("sess-away")] },
+      ],
       archived: [{ stationId: "planner", session: conversation("sess-old") }],
     }))
     await boards.patch({ session: "sess-plan", board: "review", create: true, ops: [
       { op: "add", shape: note }, { op: "add", shape: page }, { op: "add", shape: pointer },
     ] }, own)
   }
-  const find = (id: string) => writer.current().stations.flatMap((station) => station.sessions).find((candidate) => candidate.id === id)
+  const find = (id: string) => tendyIn(writer.current(), id)?.session
   return {
     daemonComments,
     warned,
@@ -145,23 +142,19 @@ const onNote = { shape: "note", at: { x: 100, y: 10 } }
 const review = { session: "sess-plan", board: "review" }
 
 const fillMailbox = (world: World, id: string) =>
-  world.writer.write((document: StateDocument) => ({
-    ...document,
-    stations: document.stations.map((station) => ({
-      ...station,
-      sessions: station.sessions.map((candidate) => candidate.id !== id ? candidate : {
-        ...candidate,
-        mail: {
-          revision: MAIL_MAX_MESSAGES,
-          bytes: MAIL_MAX_MESSAGES,
-          spoken: MAIL_MAX_MESSAGES,
-          messages: Array.from({ length: MAIL_MAX_MESSAGES }, (_, index) => ({
-            id: `msg-full-${index}`, revision: index + 1, from: { kind: "user" as const }, body: "x", createdAt: "2026-09-23T09:00:00.000Z", when: "now", meta: { delivery: "queue" as const },
-          })),
-        },
-      }),
+  world.writer.write((document: StateDocument) =>
+    withTendy(document, id, (candidate) => ({
+      ...candidate,
+      mail: {
+        revision: MAIL_MAX_MESSAGES,
+        bytes: MAIL_MAX_MESSAGES,
+        spoken: MAIL_MAX_MESSAGES,
+        messages: Array.from({ length: MAIL_MAX_MESSAGES }, (_, index) => ({
+          id: `msg-full-${index}`, revision: index + 1, from: { kind: "user" as const }, body: "x", createdAt: "2026-09-23T09:00:00.000Z", when: "now", meta: { delivery: "queue" as const },
+        })),
+      },
     })),
-  }))
+  )
 
 const refusal = async (attempt: Promise<unknown>): Promise<string> => {
   try {
@@ -486,8 +479,7 @@ describe("the thread", () => {
     await world.comments.draft({ ...notes, target: onNote, body: "Who owns this?" }, person)
     await world.comments.send({ ...notes, to: "sess-worker" }, person)
     await world.writer.write((document: StateDocument) => ({
-      ...document,
-      stations: document.stations.map((station) => ({ ...station, sessions: station.sessions.filter((held) => held.id !== "sess-worker") })),
+      ...withoutTendy(document, "sess-worker"),
       archived: [...document.archived, { stationId: "planner", session: conversation("sess-worker") }],
     }))
     await world.comments.reply({ ...notes, comment: "bc-2", body: "Never mind." }, person)
@@ -630,15 +622,11 @@ describe("closing a board the person is commenting on", () => {
       ...document,
       stations: document.stations.map((station) => station.id !== "planner" ? station : { ...station, boardCommentHistory: { notes: [old] } }),
     }))
-    await world.writer.write((document: StateDocument) => ({
-      ...document,
-      stations: document.stations.map((station) => ({
-        ...station,
-        sessions: station.sessions.map((candidate) => candidate.id !== "sess-plan" || candidate.run?.kind !== "conversation"
-          ? candidate
-          : { ...candidate, run: { ...candidate.run, boardCommentHistory: { review: [old] } } } as SessionRecord),
-      })),
-    }))
+    await world.writer.write((document: StateDocument) =>
+      withTendy(document, "sess-plan", (candidate) => candidate.run?.kind !== "conversation"
+        ? candidate
+        : { ...candidate, run: { ...candidate.run, boardCommentHistory: { review: [old] } } } as SessionRecord),
+    )
     expect((await world.comments.list({ ...notes, state: "resolved" }, worker)).boards.notes!.comments).toHaveLength(1)
     await world.boards.patch({ ...notes, ops: [{ op: "drop" }] }, worker)
     await world.boards.patch({ ...notes, create: true, ops: [{ op: "add", shape: note }] }, person)
@@ -657,17 +645,13 @@ describe("closing a board the person is commenting on", () => {
 
 describe("the bounds", () => {
   const seed = (world: World, comments: (board: BoardRecord) => BoardComment[]) =>
-    world.writer.write((document: StateDocument) => ({
-      ...document,
-      stations: document.stations.map((station) => ({
-        ...station,
-        sessions: station.sessions.map((candidate) => {
-          if (candidate.id !== "sess-plan" || candidate.run?.kind !== "conversation") return candidate
-          const board = candidate.run.boards!.review!
-          return { ...candidate, run: { ...candidate.run, boards: { review: { ...board, comments: comments(board) } } } } as SessionRecord
-        }),
-      })),
-    }))
+    world.writer.write((document: StateDocument) =>
+      withTendy(document, "sess-plan", (candidate) => {
+        if (candidate.run?.kind !== "conversation") return candidate
+        const board = candidate.run.boards!.review!
+        return { ...candidate, run: { ...candidate.run, boards: { review: { ...board, comments: comments(board) } } } } as SessionRecord
+      }),
+    )
   const long = "y".repeat(1_300)
   const resolvedOne = (board: BoardRecord, index: number): BoardComment => ({
     id: `bc-old-${index}`, target: { shape: "note", at: { x: 1, y: 1 } }, author: "user", body: long,
@@ -769,21 +753,17 @@ describe("the bounds", () => {
   test("a full comment list still lets an anchored drawing move, and the person's mark lands", async () => {
     const world = await openWorld()
     await world.boards.patch({ ...review, ops: [{ op: "add", shape: { id: "ink", kind: "path", points: [{ x: 4, y: 5 }, { x: 40, y: 5 }], anchor: { page: "page", element: "title" }, placement: { x: 24, y: 12, scale: 1 } } }] }, person)
-    await world.writer.write((document: StateDocument) => ({
-      ...document,
-      stations: document.stations.map((station) => ({
-        ...station,
-        sessions: station.sessions.map((candidate) => {
-          if (candidate.id !== "sess-plan" || candidate.run?.kind !== "conversation") return candidate
-          const board = candidate.run.boards!.review!
-          const comments = Array.from({ length: 70 }, (_, index): BoardComment => ({
-            id: `bc-full-${index}`, target: { shape: "note", at: { x: 1, y: 1 } }, author: "user", body: "y".repeat(BOARD_COMMENT_MAX_CHARS),
-            state: "draft", revision: board.revision, createdAt: "2026-09-23T09:00:00.000Z",
-          }))
-          return { ...candidate, run: { ...candidate.run, boards: { review: { ...board, comments } } } } as SessionRecord
-        }),
-      })),
-    }))
+    await world.writer.write((document: StateDocument) =>
+      withTendy(document, "sess-plan", (candidate) => {
+        if (candidate.run?.kind !== "conversation") return candidate
+        const board = candidate.run.boards!.review!
+        const comments = Array.from({ length: 70 }, (_, index): BoardComment => ({
+          id: `bc-full-${index}`, target: { shape: "note", at: { x: 1, y: 1 } }, author: "user", body: "y".repeat(BOARD_COMMENT_MAX_CHARS),
+          state: "draft", revision: board.revision, createdAt: "2026-09-23T09:00:00.000Z",
+        }))
+        return { ...candidate, run: { ...candidate.run, boards: { review: { ...board, comments } } } } as SessionRecord
+      }),
+    )
     const held = world.board().comments!.length
     await world.boards.patch({ ...review, ops: [
       { op: "set", id: "ink", fields: { points: [{ x: 8, y: 5 }, { x: 44, y: 5 }] } },

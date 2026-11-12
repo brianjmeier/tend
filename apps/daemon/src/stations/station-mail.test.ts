@@ -8,6 +8,7 @@ import { join } from "node:path"
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
 import { createSessionHost } from "../sessions/session-host"
 import { openStateWriter } from "../state/state-writer"
+import { tendyIn, withTendy } from "../state/tendies"
 import { startTestHosting } from "../test-support/test-daemon"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
 import { temporaryDirectories } from "../test-support/temporary-directories"
@@ -76,18 +77,12 @@ const bootDaemon = async () => {
   const seat = async (displayName: string, parentId?: string) => {
     const { id } = await sessions.verbsFor("courier").spawn({ displayName, launch: { executable: "pi" } })
     if (parentId !== undefined) {
-      await writer.write((document) => ({
-        ...document,
-        stations: document.stations.map((station) => ({
-          ...station,
-          sessions: station.sessions.map((session) => (session.id === id ? { ...session, parentId } : session)),
-        })),
-      }))
+      await writer.write((document) => withTendy(document, id, (session) => ({ ...session, parentId })))
     }
     return id
   }
   const mailOf = (id: string) =>
-    writer.current().stations.flatMap((station) => station.sessions).find((session) => session.id === id)!.mail!.messages
+    tendyIn(writer.current(), id)!.session.mail!.messages
   return { sessions, host, seat, mailOf }
 }
 

@@ -8,7 +8,7 @@ import { join } from "node:path"
 import { NOT_STAGGERED } from "../../apps/daemon/src/stations/first-passes"
 import { startLoopHost } from "../../apps/daemon/src/stations/loop-host"
 import { passStops } from "../../apps/daemon/src/stations/pass-handle"
-import type { StationRecord } from "../../apps/daemon/src/state/state-document"
+import { stateDocumentOf, stationRecordOf } from "../../apps/daemon/src/test-support/documents"
 import { openStateWriter } from "../../apps/daemon/src/state/state-writer"
 import { makeTendHandle } from "../../apps/daemon/src/sessions/tend-handle"
 import { STATION_CLOSURE } from "../../apps/daemon/src/sessions/session-mail"
@@ -26,23 +26,15 @@ afterEach(async () => {
   await Promise.all(temporary.splice(0).map((path) => rm(path, { recursive: true, force: true })))
 })
 
-const stationRecord = (): StationRecord => ({
-  id: "bounded",
-  title: "Bounded",
-  updatedRevision: 0,
-  draw: null,
-  view: null,
-  conditions: [],
-  sessions: [],
-})
+const stationRecord = () => stationRecordOf("bounded", { title: "Bounded" })
 
 const loopWorld = async () => {
   const directory = await mkdtemp(join(tmpdir(), "tend-command-loop-"))
   temporary.push(directory)
   const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
-  await writer.write((document) => ({
+  await writer.write((document) => stateDocumentOf({
     ...document,
-    stations: [stationRecord()],
+    stations: [{ ...stationRecord(), sessions: [] }],
   }))
   const managedWork = createManagedWorkScope({ scope: runtime.scope("hosting") })
   const clock = testClock({ startsAt: 0 })

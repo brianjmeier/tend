@@ -1,8 +1,10 @@
 import { expect, test } from "bun:test"
 
 import type { SessionMessage } from "../../../../packages/tend/src/index"
-import { emptyStateDocument, type MailboxRecord, type SessionRecord, type StateDocument } from "./state-document"
+import { stateDocumentOf, stationRecordOf } from "../test-support/documents"
+import type { MailboxRecord, SessionRecord, StateDocument } from "./state-document"
 import { MAIL_TAIL, MAIL_TAIL_WITH_REFS, settledMailKept, withSettledMailKept } from "./mail-tail"
+import { tendiesOfRole } from "./tendies"
 
 const message = (revision: number, body = `message ${revision}`): SessionMessage => ({
   id: `msg-${revision}`,
@@ -67,30 +69,30 @@ const session = (id: string, mail: MailboxRecord | undefined, run: "conversation
 }) as SessionRecord
 
 test("a document keeps every conversation's spoken tail, leaves mail a terminal session reads for itself, and answers nothing when none was over it", () => {
-  const document: StateDocument = {
-    ...emptyStateDocument(),
+  const document: StateDocument = stateDocumentOf({
     stations: [{
-      id: "workers", title: "Workers", updatedRevision: 0, draw: null, view: null, conditions: [],
+      ...stationRecordOf("workers", { title: "Workers" }),
       sessions: [session("a", mailbox(30, 30)), session("b", mailbox(2, 2)), session("c", undefined), session("e", mailbox(30, 30), "terminal")],
     }],
     archived: [{ stationId: "workers", session: session("d", mailbox(20, 20)) }],
-  }
+  })
   const kept = withSettledMailKept(document)
   expect(kept).toBeDefined()
-  expect(kept!.stations[0]!.sessions[0]!.mail!.messages).toHaveLength(MAIL_TAIL.messages)
-  expect(kept!.stations[0]!.sessions[1]).toBe(document.stations[0]!.sessions[1])
-  expect(kept!.stations[0]!.sessions[2]).toBe(document.stations[0]!.sessions[2])
-  expect(kept!.stations[0]!.sessions[3]).toBe(document.stations[0]!.sessions[3])
+  const before = tendiesOfRole(document, "workers")
+  const after = tendiesOfRole(kept!, "workers")
+  expect(after[0]!.mail!.messages).toHaveLength(MAIL_TAIL.messages)
+  expect(after[1]).toBe(before[1])
+  expect(after[2]).toBe(before[2])
+  expect(after[3]).toBe(before[3])
   expect(kept!.archived[0]!.session.mail!.messages).toHaveLength(MAIL_TAIL.messages)
   expect(withSettledMailKept(kept!)).toBeUndefined()
 })
 
 test("a session that carries a ref keeps a deeper tail of spoken mail, still bounded by count and by bytes", () => {
   const ref = [{ kind: "epic", id: "atlas" }]
-  const document: StateDocument = {
-    ...emptyStateDocument(),
+  const document: StateDocument = stateDocumentOf({
     stations: [{
-      id: "workers", title: "Workers", updatedRevision: 0, draw: null, view: null, conditions: [],
+      ...stationRecordOf("workers", { title: "Workers" }),
       sessions: [
         session("shared", mailbox(MAIL_TAIL_WITH_REFS.messages + 10, MAIL_TAIL_WITH_REFS.messages + 10), "conversation", ref),
         session("alone", mailbox(MAIL_TAIL_WITH_REFS.messages + 10, MAIL_TAIL_WITH_REFS.messages + 10), "conversation", []),
@@ -98,9 +100,9 @@ test("a session that carries a ref keeps a deeper tail of spoken mail, still bou
       ],
     }],
     archived: [{ stationId: "workers", session: session("finished", mailbox(MAIL_TAIL_WITH_REFS.messages + 3, MAIL_TAIL_WITH_REFS.messages + 3), "conversation", ref) }],
-  }
+  })
   const kept = withSettledMailKept(document)!
-  const [shared, alone, large] = kept.stations[0]!.sessions
+  const [shared, alone, large] = tendiesOfRole(kept, "workers")
   expect(shared!.mail!.messages.map((entry) => entry.revision)).toEqual(
     Array.from({ length: MAIL_TAIL_WITH_REFS.messages }, (_, index) => 11 + index),
   )

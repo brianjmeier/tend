@@ -4,8 +4,10 @@ import { join } from "node:path"
 
 import { testClock } from "../../../../packages/protocol/src/test-clock"
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
-import { projectStation, type SessionRecord } from "../state/state-document"
+import { projectSnapshot, type SessionRecord } from "../state/state-document"
 import { openStateWriter } from "../state/state-writer"
+import { tendyIn, withEachTendy, withoutTendy } from "../state/tendies"
+import { stateDocumentOf, stationRecordOf } from "../test-support/documents"
 import { testIds } from "../test-support/ids"
 import { createSessionHost } from "./session-host"
 import { openSessionGrantStore } from "./grant-store"
@@ -58,11 +60,11 @@ const world = async () => {
   const session = sessionOf("s1", "quiet-otter", "Worker")
   const clock = testClock({ startsAt: Date.parse("2026-10-21T14:02:00.000Z") })
   const writer = await openStateWriter({ now: clock.now, scope: runtime.scope("writer"), stateDirectory: join(root, "state") })
-  await writer.write((document) => ({
+  await writer.write((document) => stateDocumentOf({
     ...document,
     stations: [
-      { id: "workers", title: "Workers", updatedRevision: 0, draw: null, view: null, conditions: [], sessions: [session, sessionOf("lead", "calm-heron", "Lead")] },
-      { id: "elsewhere", title: "Elsewhere", updatedRevision: 0, draw: null, view: null, conditions: [], sessions: [sessionOf("away", "far-crane", "Away")] },
+      { ...stationRecordOf("workers", { title: "Workers" }), sessions: [session, sessionOf("lead", "calm-heron", "Lead")] },
+      { ...stationRecordOf("elsewhere", { title: "Elsewhere" }), sessions: [sessionOf("away", "far-crane", "Away")] },
     ],
   }))
   const grantStore = await openSessionGrantStore({ id: testIds(0), path: join(root, "grants.json") })
@@ -74,8 +76,8 @@ const world = async () => {
   host.wireMachineFiles(files)
   const fileText = async (file: { readonly type: "file"; readonly machine: string; readonly id: string; readonly name: string; readonly mimeType: string; readonly sizeBytes: number }) =>
     readFile(await files.resolve(file), "utf8")
-  const stored = () => writer.current().stations[0]!.sessions[0]!
-  const wired = (): TendBoardSession => projectStation(writer.current().stations[0]!).sessions[0] as unknown as TendBoardSession
+  const stored = () => tendyIn(writer.current(), "s1")!.session
+  const wired = (): TendBoardSession => projectSnapshot(writer.current()).stations[0]!.sessions[0] as unknown as TendBoardSession
   const mailed = () => (stored().mail?.messages ?? []).map((message) => message.body)
   return { root, writer, host, grantStore, stored, wired, mailed, fileText, workers: host.verbsFor("workers"), elsewhere: host.verbsFor("elsewhere") }
 }
@@ -319,7 +321,7 @@ test("the person's double answers an agent's ask: the agent hears who answered, 
   ])
   expect(stored().asks[0]!.answer!.by).toEqual({ ...double, name: "Lead" })
   expect(asksWidgetHtmlOf(stored().asks)).toContain("answered by Lead")
-  await writer.write((document) => ({ ...document, stations: document.stations.map((station) => ({ ...station, sessions: station.sessions.filter((session) => session.id !== "lead") })) }))
+  await writer.write((document) => withoutTendy(document, "lead"))
   const later = await host.agentVerbs("s1", TOKEN).ask(askRequest)
   expect(stored().asks.map((ask) => ask.id)).toContain(later.ask)
   expect(asksWidgetHtmlOf(stored().asks)).toContain("answered by Lead")
@@ -459,7 +461,7 @@ test("archiving a session closes its open asks: its session was archived", async
   const { host, writer, workers } = await world()
   await workers.ask("s1", askRequest)
   await host.agentVerbs("s1", TOKEN).ask(askRequest)
-  await writer.write((document) => ({ ...document, stations: document.stations.map((station) => ({ ...station, sessions: station.sessions.map((session) => ({ ...session, alive: false })) })) }))
+  await writer.write((document) => withEachTendy(document, (session) => ({ ...session, alive: false })))
   await host.userVerbs().archive("s1")
   const archived = writer.current().archived.find((entry) => entry.session.id === "s1")!.session
   expect(archived.asks.map((ask) => ask.answer?.by)).toEqual([
@@ -473,8 +475,8 @@ test("a load with an archived session holding open asks closes them", async () =
   const { writer, root } = await world()
   const open: SessionAsk = { id: "ask:old", askedAt: "2026-10-20T09:00:00.000Z", raisedBy: { kind: "agent" }, context: "c", questions: [{ question: "How?", options: [], answer: { kind: "words" } }], wait: { waits: true }, answer: null }
   await writer.write((document) => {
-    const [first, ...rest] = document.stations[0]!.sessions
-    return { ...document, stations: [{ ...document.stations[0]!, sessions: rest }, ...document.stations.slice(1)], archived: [{ stationId: "workers", session: { ...first!, alive: false, asks: [open] } }] }
+    const first = tendyIn(document, "s1")!.session
+    return { ...withoutTendy(document, "s1"), archived: [{ stationId: "workers", session: { ...first, alive: false, asks: [open] } }] }
   })
   await writer.close()
   const reopened = await openStateWriter({ now: testClock({ startsAt: Date.parse("2026-10-22T08:00:00.000Z") }).now, scope: runtime.scope("writer"), stateDirectory: join(root, "state") })

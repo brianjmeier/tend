@@ -33,7 +33,9 @@ import {
   STATION_CLOSURE,
   type StationMailRun,
 } from "./session-mail"
-import { mapConversationRun, projectSnapshot, withConversationRun, type ConversationRunRecord, type StationRecord } from "../state/state-document"
+import { mapConversationRun, projectSnapshot, withConversationRun, type ConversationRunRecord } from "../state/state-document"
+import { tendiesIn, tendiesOfRole, tendyIn, withoutTendy, withTendy, withTendyAdded } from "../state/tendies"
+import { stateDocumentOf, stationRecordOf } from "../test-support/documents"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
 import { MAIL_TAIL } from "../state/mail-tail"
 import { RIDE_OUT_LADDER_MS } from "../../../../packages/protocol/src/ride-out"
@@ -73,16 +75,6 @@ const fakeTimers = () => {
     },
   }
 }
-
-const bareStation = (id: string): StationRecord => ({
-  id,
-  title: id,
-  updatedRevision: 0,
-  draw: null,
-  view: null,
-  conditions: [],
-  sessions: [],
-})
 
 const fakeTerminal = (): { terminal: Terminal; living: Set<string> } => {
   const living = new Set<string>()
@@ -136,9 +128,9 @@ const openWorld = async (reported: string[] = []): Promise<World> => {
   const directory = await mkdtemp(join(tmpdir(), "tend-mail-"))
   const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
 
-  await writer.write((document) => ({
+  await writer.write((document) => stateDocumentOf({
     ...document,
-    stations: [bareStation("workers"), bareStation("planner")],
+    stations: [{ ...stationRecordOf("workers"), sessions: [] }, { ...stationRecordOf("planner"), sessions: [] }],
   }))
   const fake = fakeTerminal()
   const { timers, scheduled } = fakeTimers()
@@ -167,11 +159,7 @@ const spawn = async (world: World, displayName = "Worker") => {
   return id
 }
 
-const sessionRecord = (world: World, id: string) =>
-  world.writer
-    .current()
-    .stations.flatMap((station) => station.sessions)
-    .find((session) => session.id === id)
+const sessionRecord = (world: World, id: string) => tendyIn(world.writer.current(), id)?.session
 
 const wireSession = (world: World, id: string) =>
   projectSnapshot(world.writer.current())
@@ -186,30 +174,24 @@ const becomeConversation = async (
   summary: { status: ConversationStatus; revision: number },
   alive = true,
 ) =>
-  world.writer.write((document) => ({
-    ...document,
-    stations: document.stations.map((station) => ({
-      ...station,
-      sessions: station.sessions.map((session) =>
-        session.id === id
-          ? withConversationRun(
-              {
-                ...session,
-                alive,
-                terminal: "conversation",
-                ...(alive ? {} : { terminalSessionId: null }),
-              },
-              {
-                kind: "conversation", keepAlive: false, rest: { kind: "none" as const },
-                program: "pi",
-                sessionFile: `/state/conversations/${id}.jsonl`,
-                summary: { ...summary, epoch: 1, pendingRequests: summary.status === "waiting" ? 1 : 0 },
-              },
-            )
-          : session,
+  world.writer.write((document) =>
+    withTendy(document, id, (session) =>
+      withConversationRun(
+        {
+          ...session,
+          alive,
+          terminal: "conversation",
+          ...(alive ? {} : { terminalSessionId: null }),
+        },
+        {
+          kind: "conversation", keepAlive: false, rest: { kind: "none" as const },
+          program: "pi",
+          sessionFile: `/state/conversations/${id}.jsonl`,
+          summary: { ...summary, epoch: 1, pendingRequests: summary.status === "waiting" ? 1 : 0 },
+        },
       ),
-    })),
-  }))
+    ),
+  )
 
 describe("send", () => {
   test("mail reports committed state only after its guarded mailbox write succeeds", async () => {
@@ -440,17 +422,13 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
     world.living.clear()
     await world.host.pollOnce()
     await becomeConversation(world, id, { status: "exited", revision: 0 }, false)
-    await world.writer.write((document) => ({
-      ...document,
-      stations: document.stations.map((station) => ({
-        ...station,
-        sessions: station.sessions.map((session) => {
-          if (session.id !== id || session.run?.kind !== "conversation") return session
-          const { sessionFile: _file, ...run } = session.run
-          return { ...session, launch: { kind: "configured-agent" as const }, run: { ...run, stateDir: `/state/conversations/${id}`, rest: { kind: "released" as const } } }
-        }),
-      })),
-    }))
+    await world.writer.write((document) =>
+      withTendy(document, id, (session) => {
+        if (session.run?.kind !== "conversation") return session
+        const { sessionFile: _file, ...run } = session.run
+        return { ...session, launch: { kind: "configured-agent" as const }, run: { ...run, stateDir: `/state/conversations/${id}`, rest: { kind: "released" as const } } }
+      }),
+    )
     let hosted: readonly { id: string }[] = []
     world.host.wireHosting({ ...hostingWith(() => []), agentPrograms: () => hosted as never })
     const wakes: string[] = []
@@ -949,13 +927,9 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
     world.living.clear()
     await world.host.pollOnce()
     await becomeConversation(world, id, { status: "exited", revision: 0 }, false)
-    const mapRun = (map: (run: ConversationRunRecord) => ConversationRunRecord, alive: boolean) => world.writer.write((document) => ({
-      ...document,
-      stations: document.stations.map((station) => ({
-        ...station,
-        sessions: station.sessions.map((session) => session.id === id ? mapConversationRun({ ...session, alive }, map) : session),
-      })),
-    }))
+    const mapRun = (map: (run: ConversationRunRecord) => ConversationRunRecord, alive: boolean) => world.writer.write((document) =>
+      withTendy(document, id, (session) => mapConversationRun({ ...session, alive }, map)),
+    )
     const reason = "The conversation's transcript could not be read; the session did not start."
     const wakes: string[] = []
     const spoken: string[] = []
@@ -999,22 +973,13 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
     }
     const touch = async () => {
       for (const subtitle of ["one", "two", "three"]) {
-        await world.writer.write((document) => ({
-          ...document,
-          stations: document.stations.map((station) => ({
-            ...station,
-            sessions: station.sessions.map((session) => session.id === id ? { ...session, subtitle } : session),
-          })),
-        }))
+        await world.writer.write((document) => withTendy(document, id, (session) => ({ ...session, subtitle })))
         await world.host.mailDelivery.settled()
       }
     }
     const failOutside = () => mapRun((run) => ({ ...run, rest: { kind: "failed-start", reason }, summary: { ...run.summary, status: "exited" } }), false)
     const remove = async () => {
-      await world.writer.write((document) => ({
-        ...document,
-        stations: document.stations.map((station) => ({ ...station, sessions: station.sessions.filter((session) => session.id !== id) })),
-      }))
+      await world.writer.write((document) => withoutTendy(document, id))
       await world.host.mailDelivery.settled()
     }
     return { wakes, spoken, stand, fireNextWake, wakeTimers, slowWakes, fireNextSlow, touch, failOutside, remove, reason }
@@ -1192,13 +1157,9 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
     const world = await openWorld()
     const id = await spawn(world)
     const starts = await failingStarts(world, id, { stands: () => true, failsBeforeWriting: false, onHearing: "stays" })
-    const mapRun = (map: (run: ConversationRunRecord) => ConversationRunRecord, alive: boolean) => world.writer.write((document) => ({
-      ...document,
-      stations: document.stations.map((station) => ({
-        ...station,
-        sessions: station.sessions.map((session) => session.id === id ? mapConversationRun({ ...session, alive }, map) : session),
-      })),
-    }))
+    const mapRun = (map: (run: ConversationRunRecord) => ConversationRunRecord, alive: boolean) => world.writer.write((document) =>
+      withTendy(document, id, (session) => mapConversationRun({ ...session, alive }, map)),
+    )
     const wakes: string[] = []
     let programUp = false
     let rejectSpoken: ((error: Error) => void) | undefined
@@ -1224,13 +1185,7 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
         await Promise.resolve()
         await Promise.resolve()
         if (unrelatedWriteInWindow) {
-          await world.writer.write((document) => ({
-            ...document,
-            stations: document.stations.map((station) => ({
-              ...station,
-              sessions: station.sessions.map((session) => session.id === id ? { ...session, subtitle: `round ${String(round)}` } : session),
-            })),
-          }))
+          await world.writer.write((document) => withTendy(document, id, (session) => ({ ...session, subtitle: `round ${String(round)}` })))
           await world.host.mailDelivery.settled()
         }
         await mapRun((run) => ({ ...run, rest: { kind: "released" }, summary: { ...run.summary, status: "exited" } }), false)
@@ -1464,16 +1419,14 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
     expect(handed).toHaveLength(2)
     const record = sessionRecord(world, id)!
     await world.writer.write((document) => ({
-      ...document,
-      stations: document.stations.map((station) => ({ ...station, sessions: station.sessions.filter((session) => session.id !== id) })),
+      ...withoutTendy(document, id),
       archived: [...document.archived, { stationId: "workers", session: { ...record, alive: false } }],
     }))
     letGo!()
     await Promise.resolve()
     await world.host.mailDelivery.settled()
     await world.writer.write((document) => ({
-      ...document,
-      stations: document.stations.map((station) => station.id === "workers" ? { ...station, sessions: [...station.sessions, document.archived.find((entry) => entry.session.id === id)!.session] } : station),
+      ...withTendyAdded(document, "workers", document.archived.find((entry) => entry.session.id === id)!.session),
       archived: document.archived.filter((entry) => entry.session.id !== id),
     }))
     await world.host.mailDelivery.settled()
@@ -1507,35 +1460,27 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
   test("a full mailbox refuses further speech rather than dropping it", async () => {
     const world = await openWorld()
     const id = await spawn(world)
-    await world.writer.write((document) => ({
-      ...document,
-      stations: document.stations.map((station) => ({
-        ...station,
-        sessions: station.sessions.map((session) =>
-          session.id === id
-            ? {
-                ...session,
-                mail: {
-                  revision: MAIL_MAX_MESSAGES,
-                  bytes: MAIL_MAX_MESSAGES,
-                  spoken: MAIL_MAX_MESSAGES,
-                  messages: Array.from(
-                    { length: MAIL_MAX_MESSAGES },
-                    (_unused, index) => ({
-                      id: `msg-${index}`,
-                      revision: index + 1,
-                      from: { kind: "user" } as const,
-                      body: "x",
-                      createdAt: "2026-08-12T00:00:00.000Z",
-                      when: "now", meta: { delivery: "queue" as const },
-                    }),
-                  ),
-                },
-              }
-            : session,
-        ),
+    await world.writer.write((document) =>
+      withTendy(document, id, (session) => ({
+        ...session,
+        mail: {
+          revision: MAIL_MAX_MESSAGES,
+          bytes: MAIL_MAX_MESSAGES,
+          spoken: MAIL_MAX_MESSAGES,
+          messages: Array.from(
+            { length: MAIL_MAX_MESSAGES },
+            (_unused, index) => ({
+              id: `msg-${index}`,
+              revision: index + 1,
+              from: { kind: "user" } as const,
+              body: "x",
+              createdAt: "2026-08-12T00:00:00.000Z",
+              when: "now", meta: { delivery: "queue" as const },
+            }),
+          ),
+        },
       })),
-    }))
+    )
 
     await expect(
       world.host.mail.send({ requestId: nextKey(), id, delivery: "queue", when: "now", body: "one too many" }, asUser),
@@ -1550,20 +1495,12 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
   test("a mailbox at its byte bound refuses too", async () => {
     const world = await openWorld()
     const id = await spawn(world)
-    await world.writer.write((document) => ({
-      ...document,
-      stations: document.stations.map((station) => ({
-        ...station,
-        sessions: station.sessions.map((session) =>
-          session.id === id
-            ? {
-                ...session,
-                mail: { revision: 1, bytes: 1024 * 1024, spoken: 1, messages: [] },
-              }
-            : session,
-        ),
+    await world.writer.write((document) =>
+      withTendy(document, id, (session) => ({
+        ...session,
+        mail: { revision: 1, bytes: 1024 * 1024, spoken: 1, messages: [] },
       })),
-    }))
+    )
 
     await expect(
       world.host.mail.send({ requestId: nextKey(), id, delivery: "queue", when: "now", body: "x" }, asUser),
@@ -2515,10 +2452,7 @@ describe("the mailbox rides its session's life", () => {
 
     await world.host.userVerbs().move(id, "planner")
 
-    const moved = world.writer
-      .current()
-      .stations.find((station) => station.id === "planner")!
-      .sessions.find((session) => session.id === id)!
+    const moved = tendiesOfRole(world.writer.current(), "planner").find((session) => session.id === id)!
     expect(moved.mail!.revision).toBe(1)
     expect(moved.mail!.messages[0]!.body).toBe("before the move")
     expect(wireSession(world, id)!.mail).toEqual({ revision: 1, count: 1 })
@@ -2546,9 +2480,9 @@ describe("the mailbox rides its session's life", () => {
     const directory = await mkdtemp(join(tmpdir(), "tend-mail-restart-"))
     const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
 
-    await writer.write((document) => ({
+    await writer.write((document) => stateDocumentOf({
       ...document,
-      stations: [bareStation("workers")],
+      stations: [{ ...stationRecordOf("workers"), sessions: [] }],
     }))
     const fake = fakeTerminal()
     const host = createSessionHost({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"),
@@ -2567,16 +2501,13 @@ describe("the mailbox rides its session's life", () => {
     await writer.close()
 
     const restored = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
-    const session = restored
-      .current()
-      .stations.flatMap((station) => station.sessions)
-      .find((candidate) => candidate.id === id)!
+    const session = tendyIn(restored.current(), id)!.session
 
     expect(session.mail!.messages.map((message) => message.body)).toEqual(["durable", "answer"])
     expect(session.inputRevision).toBe(2)
     const restoredMail = createSessionMail({ scope: runtime.scope("services"), writer: restored, relations: () => [], heard: () => {}, refusesMail: () => undefined, clock: testClock({ startsAt: 0 }) })
     await restoredMail.send(input, author)
-    expect(restored.current().stations[0]!.sessions[0]!.mail!.revision).toBe(2)
+    expect(tendyIn(restored.current(), id)!.session.mail!.revision).toBe(2)
     await expect(restoredMail.send({ ...input, expectedInputRevision: 1 }, author)).rejects.toThrow("changed on retry")
     await restored.close()
   })
@@ -2735,7 +2666,7 @@ describe("mail to a session whose checkout is gone", () => {
     const delivery = createMailDelivery({
       scope: runtime.scope("services"),
       writer: world.writer,
-      machineId: world.writer.current().stations.flatMap((station) => station.sessions)[0]!.machine,
+      machineId: tendiesIn(world.writer.current())[0]!.session.machine,
       timers: fake.timers,
       now: () => MAIL_CLOCK_AT,
       report: (message) => { reported.push(message) },
@@ -2835,12 +2766,10 @@ describe("mail to a session whose checkout is gone", () => {
 
   const archiveFinishes = async (world: World, id: string) => {
     await world.writer.write((document) => {
-      const station = document.stations.find((candidate) => candidate.sessions.some((session) => session.id === id))!
-      const session = station.sessions.find((candidate) => candidate.id === id)!
+      const { stationId, session } = tendyIn(document, id)!
       return {
-        ...document,
-        stations: document.stations.map((candidate) => ({ ...candidate, sessions: candidate.sessions.filter((kept) => kept.id !== id) })),
-        archived: [...document.archived, { stationId: station.id, session }],
+        ...withoutTendy(document, id),
+        archived: [...document.archived, { stationId, session }],
       }
     })
   }
@@ -2920,7 +2849,7 @@ describe("mail to a session whose checkout is gone", () => {
     const reported: string[] = []
     const directory = await mkdtemp(join(tmpdir(), "tend-mail-gone-"))
     const writer = await openStateWriter({ now: testClock({ startsAt: MAIL_CLOCK_AT }).now, scope: runtime.scope("writer"), stateDirectory: directory })
-    await writer.write((document) => ({ ...document, stations: [bareStation("workers")] }))
+    await writer.write((document) => stateDocumentOf({ ...document, stations: [{ ...stationRecordOf("workers"), sessions: [] }] }))
     const fake = fakeTerminal()
     const { timers, scheduled } = fakeTimers()
     const host = createSessionHost({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, randomId: TEST_IDS, scope: runtime.scope("services"),
@@ -2935,19 +2864,15 @@ describe("mail to a session whose checkout is gone", () => {
     const world: World = { writer, host, terminal: fake.terminal, living: fake.living, scheduled }
     const sender = await spawn(world, "Sender")
     const recipient = await spawn(world, "Recipient")
-    await writer.write((document) => ({
-      ...document,
-      stations: document.stations.map((station) => ({
-        ...station,
-        sessions: station.sessions.map((session) => session.id === recipient
-          ? withConversationRun({ ...session, alive: false, terminal: "conversation", terminalSessionId: null, launch: { executable: "pi", cwd: goneCwd } }, {
-              kind: "conversation", keepAlive: false, rest: { kind: "none" as const }, program: "pi",
-              sessionFile: `/state/conversations/${recipient}.jsonl`,
-              summary: { status: "exited", revision: 0, epoch: 1, pendingRequests: 0 },
-            })
-          : session),
-      })),
-    }))
+    await writer.write((document) =>
+      withTendy(document, recipient, (session) =>
+        withConversationRun({ ...session, alive: false, terminal: "conversation", terminalSessionId: null, launch: { executable: "pi", cwd: goneCwd } }, {
+          kind: "conversation", keepAlive: false, rest: { kind: "none" as const }, program: "pi",
+          sessionFile: `/state/conversations/${recipient}.jsonl`,
+          summary: { status: "exited", revision: 0, epoch: 1, pendingRequests: 0 },
+        }),
+      ),
+    )
     await host.mail.send({ requestId: nextKey(), id: recipient, delivery: "queue", when: "now", body: "queued before it went" }, { kind: "agent", sessionId: sender })
     checkoutFreed = true
     const revived: string[] = []
@@ -3009,13 +2934,9 @@ describe("mail to a session that is compacting or switching its program (R-260, 
       },
     })
     const setStatus = async (status: ConversationStatus) => {
-      await world.writer.write((document) => ({
-        ...document,
-        stations: document.stations.map((station) => ({
-          ...station,
-          sessions: station.sessions.map((session) => session.id === recipient ? mapConversationRun(session, (run) => ({ ...run, summary: { ...run.summary, status } })) : session),
-        })),
-      }))
+      await world.writer.write((document) =>
+        withTendy(document, recipient, (session) => mapConversationRun(session, (run) => ({ ...run, summary: { ...run.summary, status } }))),
+      )
       await delivery.settled()
     }
     const endCompaction = async () => {
@@ -3024,23 +2945,13 @@ describe("mail to a session that is compacting or switching its program (R-260, 
     }
     const settleSwitch = async () => {
       program.isBusy = false
-      await world.writer.write((document) => ({
-        ...document,
-        stations: document.stations.map((station) => ({
-          ...station,
-          sessions: station.sessions.map((session) => session.id === recipient ? mapConversationRun(session, (run) => ({ ...run, program: "pi-next", summary: { ...run.summary, revision: run.summary.revision + 1 } })) : session),
-        })),
-      }))
+      await world.writer.write((document) =>
+        withTendy(document, recipient, (session) => mapConversationRun(session, (run) => ({ ...run, program: "pi-next", summary: { ...run.summary, revision: run.summary.revision + 1 } }))),
+      )
       await delivery.settled()
     }
     const nudge = async (subtitle: string) => {
-      await world.writer.write((document) => ({
-        ...document,
-        stations: document.stations.map((station) => ({
-          ...station,
-          sessions: station.sessions.map((session) => session.id === recipient ? { ...session, subtitle } : session),
-        })),
-      }))
+      await world.writer.write((document) => withTendy(document, recipient, (session) => ({ ...session, subtitle })))
       await delivery.settled()
     }
     const live = () => fake.scheduled.filter((entry) => !entry.cleared)
@@ -3176,13 +3087,7 @@ describe("mail to a session whose program rests while its record says it runs (R
       },
     })
     const nudge = async (subtitle: string) => {
-      await world.writer.write((document) => ({
-        ...document,
-        stations: document.stations.map((station) => ({
-          ...station,
-          sessions: station.sessions.map((session) => session.id === recipient ? { ...session, subtitle } : session),
-        })),
-      }))
+      await world.writer.write((document) => withTendy(document, recipient, (session) => ({ ...session, subtitle })))
       await delivery.settled()
     }
     const live = () => fake.scheduled.filter((entry) => !entry.cleared)
@@ -3249,7 +3154,7 @@ describe("a conversation moved to another station lists that station's actions b
   }
 
   const holderOf = (world: World, id: string): string =>
-    world.writer.current().stations.find((station) => station.sessions.some((session) => session.id === id))!.id
+    tendyIn(world.writer.current(), id)!.stationId
 
   const settle = async (): Promise<void> => {
     for (let round = 0; round < 50; round += 1) await new Promise<void>((resolve) => setImmediate(resolve))

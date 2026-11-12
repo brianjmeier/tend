@@ -8,7 +8,8 @@ import { sentTurnKey, type SentTurn } from "../../../../packages/protocol/src/co
 import type { BoardRecord } from "../../../../packages/boards/src/board-geometry"
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
 import { temporaryDirectories } from "../test-support/temporary-directories"
-import type { SessionRecord, StateDocument, StationRecord } from "./state-document"
+import { stateDocumentOf, stationRecordOf } from "../test-support/documents"
+import type { SessionRecord, StateDocument } from "./state-document"
 import { openStateWriter, type StateWriter } from "./state-writer"
 
 const temporary = temporaryDirectories()
@@ -38,15 +39,7 @@ const conversation = (id: string, closed: readonly string[] = []): SessionRecord
   },
 })
 
-const station = (sessions: readonly SessionRecord[]): StationRecord => ({
-  id: "planner",
-  title: "Planner",
-  updatedRevision: 0,
-  draw: null,
-  view: null,
-  conditions: [],
-  sessions: [...sessions],
-})
+const station = stationRecordOf("planner", { title: "Planner" })
 
 const board: BoardRecord = { revision: 3, shapes: [] }
 
@@ -63,7 +56,8 @@ const filesIn = async (directory: string): Promise<string[]> => {
     .sort()
 }
 
-const holding = (sessions: readonly SessionRecord[]) => (document: StateDocument): StateDocument => ({ ...document, stations: [station(sessions)] })
+const holding = (sessions: readonly SessionRecord[]) => (document: StateDocument): StateDocument =>
+  stateDocumentOf({ ...document, stations: [{ ...station, sessions: [...sessions] }] })
 
 describe("a session's files live while the state document names them", () => {
   test("a kept turn and a kept board land with the commit and read back", async () => {

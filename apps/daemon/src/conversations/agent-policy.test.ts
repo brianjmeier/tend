@@ -2,7 +2,8 @@ import { describe, expect, test } from "bun:test"
 
 import type { AgentChoice, AgentProgram, ProgramEffort } from "../../../../packages/tend/src/index"
 import { claudeCode, codex } from "../../../../packages/tend/src/agents"
-import { emptyStateDocument, type StateDocument } from "../state/state-document"
+import type { StateDocument } from "../state/state-document"
+import { stateDocumentOf, stationRecordOf } from "../test-support/documents"
 import { createAgentSettings, type AgentAccountsPort } from "./agent-settings"
 import { ALLOW_EVERYTHING, decide } from "./agent-routing"
 import { NO_AGENT_OVERRIDE, isExhausted, probeOf, resolveAgentChoice, resolveLaunchPreview as resolvePreview, resolveStationChoice, stationAgentsOf, stationLadderNamed, stationLadderOf, walkOf, type AgentLayers, type ExhaustionLedger, type StationAgents } from "./agent-policy"
@@ -162,11 +163,10 @@ test("Settings reports the station's and machine default's actual policy choice 
   const configured = codex({ model: "gpt-configured", effort: "medium" })
   const claude = claudeCode({ model: "sonnet", effort: "low" })
   const programs: readonly AgentProgram[] = [configured, claude]
-  let document: StateDocument = {
-    ...emptyStateDocument(),
+  let document: StateDocument = stateDocumentOf({
     agents: { default: { program: "codex", model: { modelId: "gpt-policy" }, effort: "high" } },
-    stations: [{ id: "workers", title: "Workers", updatedRevision: 0, agent: "claude-code", draw: null, view: null, conditions: [], sessions: [] }],
-  }
+    stations: [{ ...stationRecordOf("workers", { title: "Workers", agent: "claude-code" }), sessions: [] }],
+  })
   const unavailable = async (): Promise<never> => { throw new Error("unused") }
   const accounts: AgentAccountsPort = {
     list: async () => [], add: unavailable, remove: unavailable, schedule: unavailable, beginSignIn: unavailable, completeSignIn: unavailable,
@@ -207,9 +207,9 @@ test("Settings reports the station's and machine default's actual policy choice 
 
 test("two machines preview their own configured program variants, not a shared shipped default", async () => {
   const policyOn = async (machine: string, configured: AgentProgram) => {
-    const document: StateDocument = { ...emptyStateDocument(), stations: [
-      { id: "workers", title: "Workers", updatedRevision: 0, agent: "claude-code", draw: null, view: null, conditions: [], sessions: [] },
-    ] }
+    const document: StateDocument = stateDocumentOf({ stations: [
+      { ...stationRecordOf("workers", { title: "Workers", agent: "claude-code" }), sessions: [] },
+    ] })
     const unavailable = async (): Promise<never> => { throw new Error("unused") }
     return createAgentSettings({
       machine,
@@ -234,9 +234,9 @@ test("two machines preview their own configured program variants, not a shared s
 })
 
 test("a machine with different station variants does not pretend its global default has one model", async () => {
-  const document: StateDocument = { ...emptyStateDocument(), agents: { default: { program: "claude-code" } }, stations: ["workers", "prs"].map(id => ({
-    id, title: id, updatedRevision: 0, agent: "claude-code", draw: null, view: null, conditions: [], sessions: [],
-  })) }
+  const document: StateDocument = stateDocumentOf({ agents: { default: { program: "claude-code" } }, stations: ["workers", "prs"].map(id => ({
+    ...stationRecordOf(id, { agent: "claude-code" }), sessions: [],
+  })) })
   const unavailable = async (): Promise<never> => { throw new Error("unused") }
   const programs = { workers: claudeCode({ model: "opus", effort: "high" }), prs: claudeCode({ model: "sonnet", effort: "low" }) }
   const settings = createAgentSettings({
@@ -383,9 +383,8 @@ describe("a spawn resolves at the boundary", () => {
   const WORK: AgentChoice = { program: "claude-code", account: "work", model: { modelId: "claude-opus-5-5" }, effort: "medium" }
   const TEND_PRS: AgentChoice = { program: "pi", account: "tend-prs", model: { provider: "litellm", modelId: "anthropic/us/claude-opus-5-5" }, effort: "medium" }
   const TEND_BASE: AgentChoice = { ...TEND_PRS, account: "tend-base" }
-  const document: StateDocument = {
-    ...emptyStateDocument(),
-    stations: ["workers", "prs", "shells"].map((id) => ({ id, title: id === "prs" ? "PRs" : id, updatedRevision: 1, draw: null, view: null, conditions: [], sessions: [] })),
+  const document: StateDocument = stateDocumentOf({
+    stations: ["workers", "prs", "shells"].map((id) => ({ ...stationRecordOf(id, { title: id === "prs" ? "PRs" : id, updatedRevision: 1 }), sessions: [] })),
     agents: {
       default: WORK,
       ladders: {
@@ -393,7 +392,7 @@ describe("a spawn resolves at the boundary", () => {
         prs: { rungs: [TEND_PRS], rules, stations: ["prs"] },
       },
     },
-  }
+  })
   const station = (stationId: string, fence: StationAgents["fence"] = ALLOW_EVERYTHING): StationAgents =>
     stationAgentsOf(stationId, { id: "pi" }, [{ id: "pi" }, { id: "claude-code" }], undefined, fence, null)
 

@@ -15,6 +15,8 @@ import { openStateWriter, type StateWriter } from "../state/state-writer"
 import { createDurableDocument } from "../state/durable-document"
 import { OwnerFileCommitUncertainError, writeOwnerFile } from "../state/owner-file"
 import { isConfiguredAgentSession, mapConversationRun, type SessionRecord, type StateDocument } from "../state/state-document"
+import { tendiesIn, tendiesOfRole, tendyIn, withRole, withTendy, withTendyAdded, withoutTendy } from "../state/tendies"
+import { stationRecordOf, withStationAdded } from "../test-support/documents"
 import { MAIL_DELIVERY_HEADER, spokenTurnKey } from "../../../../packages/protocol/src/conversation-pages"
 import { CONVERSATION_DRAFT_MAX_BYTES, type AgentProgram } from "../../../../packages/tend/src/index"
 import { piTransport } from "../../../../packages/tend/src/agents"
@@ -236,7 +238,7 @@ describe("the conversation host", () => {
     const { host, writer, directory } = await world()
     const { transport: _none, ...bare } = fakeProgram
     await expect(host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Wordless", program: bare as never })).rejects.toThrow(/ChildTransport/)
-    expect(writer.current().stations[0]?.sessions).toEqual([])
+    expect(tendiesOfRole(writer.current(), "workers")).toEqual([])
     expect(existsSync(join(directory, "conversations"))).toBe(false)
   })
 
@@ -453,10 +455,10 @@ describe("the conversation host", () => {
         return fakeProgram.command(input)
       } },
     })).rejects.toBeInstanceOf(OwnerFileCommitUncertainError)
-    expect(uncertainWriter.current().stations[0]?.sessions).toEqual([])
+    expect(tendiesOfRole(uncertainWriter.current(), "workers")).toEqual([])
     expect(await Bun.file(source).text()).toBe("preserved")
     const restored = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
-    expect(restored.current().stations[0]?.sessions[0]?.run).toMatchObject({ files: { "source.md": expect.any(String) } })
+    expect(tendiesOfRole(restored.current(), "workers")[0]?.run).toMatchObject({ files: { "source.md": expect.any(String) } })
     await restored.close()
     const stopFailure = await host.stop().catch(error => error)
     expect(stopFailure).toBeInstanceOf(OwnerFileCommitUncertainError)
@@ -483,8 +485,7 @@ describe("the conversation host", () => {
     expect(await Bun.file(active).text()).toBe("keep")
     await host.rest(id, "person")
     const record = recordOf(writer, id)!
-    await writer.write(document => ({ ...document,
-      stations: document.stations.map(station => ({ ...station, sessions: station.sessions.filter(session => session.id !== id) })),
+    await writer.write(document => ({ ...withoutTendy(document, id),
       archived: [{ stationId: "workers", session: record }],
     }))
     await host.bootReconcile()
@@ -530,7 +531,7 @@ describe("the conversation host", () => {
       program: { id: "refused", effort: { kind: "none" }, files: { "source.md": "authored" }, transport: piTransport(), command: () => { throw new Error("command refused") } },
     })).rejects.toThrow("command refused")
     expect(readdirSync(join(directory, "conversations"))).toEqual([])
-    expect(writer.current().stations[0]?.sessions).toEqual([])
+    expect(tendiesOfRole(writer.current(), "workers")).toEqual([])
   })
 
   test("a revive expecting an input revision is admitted only while that revision stands, so a revive by anyone else in between refuses it", async () => {
@@ -648,7 +649,7 @@ describe("the conversation host", () => {
     let discover: ((token: string) => Promise<unknown>) | undefined
     const { host, writer, runtime, directory } = await world({ spawnProcess: input => {
       const token = input.env?.TEND_SESSION_TOKEN
-      const record = writerAtStart?.current().stations.flatMap(station => station.sessions).find(session => session.token === token)
+      const record = writerAtStart === undefined ? undefined : tendiesIn(writerAtStart.current()).find(held => held.session.token === token)?.session
       observed.push({ token, published: record?.token, alive: record?.alive })
       if (token !== undefined && discover !== undefined) catalogues.push(discover(token))
       return children[starts++]!.process
@@ -742,7 +743,7 @@ describe("the conversation host", () => {
     const write = writer.write.bind(writer)
     let armed = true
     faults.write = async (update, beforePublish) => {
-      const next = update(writer.current()).stations.flatMap(station => station.sessions).find(session => session.id === id)
+      const next = tendyIn(update(writer.current()), id)?.session
       const reservation = armed && next?.alive === false && recordOf(writer, id)?.alive === true
       if (reservation) {
         armed = false
@@ -1043,7 +1044,7 @@ describe("the conversation host", () => {
     const { host, writer, directory } = await world()
     const release = join(directory, "start-release")
     const spawning = host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Early", program: piProgram("fake-pi-held-start", "--start-release", release) })
-    const id = await until(() => writer.current().stations.flatMap((station) => station.sessions).find((session) => session.displayName === "Early")?.id, "the record")
+    const id = await until(() => tendiesIn(writer.current()).find((held) => held.session.displayName === "Early")?.session.id, "the record")
     const lines: ConversationStreamLine[] = []
     const unsubscribe = host.subscribe(id, (line) => lines.push(line))
     expect(lines.slice(0, 2)).toMatchObject([{ type: "hello", epoch: 1 }, { type: "snapshot", state: { epoch: 1, items: [] } }])
@@ -1092,11 +1093,11 @@ describe("the conversation host", () => {
     const unsubscribe = writer.subscribe(document => documents.push(document))
     try {
       const spawning = host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Prompted", program: fakeProgram, prompt: { message: "first words", voice: PERSON } })
-      const id = await until(() => writer.current().stations.flatMap(station => station.sessions).find(session => session.displayName === "Prompted")?.id, "the record")
+      const id = await until(() => tendiesIn(writer.current()).find(held => held.session.displayName === "Prompted")?.session.id, "the record")
       await until(() => child.written.some(frame => frame.type === "prompt") ? true : undefined, "the held first prompt")
       expect(host.transcript(id)?.status).toBe("running")
       const summaries = documents.flatMap(document => {
-        const session = document.stations.flatMap(station => station.sessions).find(candidate => candidate.id === id)
+        const session = tendyIn(document, id)?.session
         return session?.run?.kind === "conversation" ? [session.run.summary] : []
       })
       const firstWritten = summaries.filter(summary => summary.revision > 0).sort((a, b) => a.revision - b.revision)[0]
@@ -1193,11 +1194,9 @@ describe("the conversation host", () => {
     const carried = "---\nname: carried\ndescription: Conversation rule.\n---\nOriginal conversation.\n"
     const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Older names", program: { ...fakeProgram, skills: { own } }, skills: { carried } })
     await host.rest(id, "person")
-    await writer.write(document => ({ ...document, stations: document.stations.map(station => ({
-      ...station, sessions: station.sessions.map(session => session.id === id && isConfiguredAgentSession(session)
-        ? { ...session, launch: { ...session.launch, skills: ["carried"] }, run: { ...session.run, skills: ["own"] } }
-        : session),
-    })) }))
+    await writer.write(document => withTendy(document, id, session => isConfiguredAgentSession(session)
+      ? { ...session, launch: { ...session.launch, skills: ["carried"] }, run: { ...session.run, skills: ["own"] } }
+      : session))
     const changed = "---\nname: own\ndescription: Program rule.\n---\nChanged program.\n"
     await host.revive(id, { by: "person", then: "continue", program: { ...fakeProgram, skills: { own: changed } } })
     expect(runOf(writer, id).skills).toEqual({ own: createHash("sha256").update(own).digest("hex") })
@@ -1210,13 +1209,11 @@ describe("the conversation host", () => {
     const carried = "---\nname: shared\ndescription: Conversation rule.\n---\nKeep this.\n"
     const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Old carry", program: fakeProgram, skills: { shared: carried } })
     await host.rest(id, "person")
-    await writer.write(document => ({ ...document, stations: document.stations.map(station => ({
-      ...station, sessions: station.sessions.map(session => {
-        if (session.id !== id || !isConfiguredAgentSession(session)) return session
-        const { skills: _pin, ...oldRun } = session.run
-        return { ...session, launch: { ...session.launch, skills: ["shared"] }, run: oldRun }
-      }),
-    })) }))
+    await writer.write(document => withTendy(document, id, session => {
+      if (!isConfiguredAgentSession(session)) return session
+      const { skills: _pin, ...oldRun } = session.run
+      return { ...session, launch: { ...session.launch, skills: ["shared"] }, run: oldRun }
+    }))
     const own = "---\nname: shared\ndescription: Program rule.\n---\nDo not overwrite.\n"
     await expect(host.revive(id, { by: "person", then: "continue", program: { ...fakeProgram, skills: { shared: own } } })).rejects.toThrow(/program's own/)
     expect(recordOf(writer, id)?.alive).toBe(false)
@@ -1297,14 +1294,12 @@ describe("the conversation host", () => {
     const { host, writer } = await world()
     const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Older", program: fakeProgram })
     await host.rest(id, "person")
-    await writer.write((document) => ({ ...document, stations: document.stations.map(station => ({
-      ...station, sessions: station.sessions.map(session => {
-        if (session.id !== id || !isConfiguredAgentSession(session)) return session
-        const { skills: _pin, ...oldRun } = session.run
-        const { skills: _ownPin, ...oldLaunch } = session.launch
-        return { ...session, launch: oldLaunch, run: oldRun }
-      }),
-    })) }))
+    await writer.write((document) => withTendy(document, id, session => {
+      if (!isConfiguredAgentSession(session)) return session
+      const { skills: _pin, ...oldRun } = session.run
+      const { skills: _ownPin, ...oldLaunch } = session.launch
+      return { ...session, launch: oldLaunch, run: oldRun }
+    }))
     expect(runOf(writer, id).skills).toBeUndefined()
     let handed: unknown
     const source = "---\nname: later-own\ndescription: Read first.\n---\nLater.\n"
@@ -1322,13 +1317,11 @@ describe("the conversation host", () => {
     const corrected = "---\nname: own\ndescription: Program rule.\n---\nCorrected default.\n"
     const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Legacy retry", program: fakeProgram, skills: { carried } })
     await host.rest(id, "person")
-    await writer.write(document => ({ ...document, stations: document.stations.map(station => ({
-      ...station, sessions: station.sessions.map(session => {
-        if (session.id !== id || !isConfiguredAgentSession(session)) return session
-        const { skills: _pin, ...oldRun } = session.run
-        return { ...session, run: oldRun }
-      }),
-    })) }))
+    await writer.write(document => withTendy(document, id, session => {
+      if (!isConfiguredAgentSession(session)) return session
+      const { skills: _pin, ...oldRun } = session.run
+      return { ...session, run: oldRun }
+    }))
     const recordedLaunch = recordOf(writer, id)!.launch
     await expect(host.revive(id, { by: "person", then: "continue", program: {
       ...fakeProgram, skills: { own: older }, command: () => { throw new Error("the old default prevented launch") },
@@ -1351,14 +1344,12 @@ describe("the conversation host", () => {
     const { host, writer } = await world()
     const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Old empty", program: fakeProgram })
     await host.rest(id, "person")
-    await writer.write(document => ({ ...document, stations: document.stations.map(station => ({
-      ...station, sessions: station.sessions.map(session => {
-        if (session.id !== id || !isConfiguredAgentSession(session)) return session
-        const { skills: _program, ...oldRun } = session.run
-        const { skills: _conversation, ...oldLaunch } = session.launch
-        return { ...session, launch: oldLaunch, run: oldRun }
-      }),
-    })) }))
+    await writer.write(document => withTendy(document, id, session => {
+      if (!isConfiguredAgentSession(session)) return session
+      const { skills: _program, ...oldRun } = session.run
+      const { skills: _conversation, ...oldLaunch } = session.launch
+      return { ...session, launch: oldLaunch, run: oldRun }
+    }))
     await host.revive(id, { by: "person", then: "continue", program: fakeProgram })
     expect(runOf(writer, id).skills).toEqual({})
     expect(recordOf(writer, id)?.launch).toEqual({ kind: "configured-agent", skills: {} })
@@ -1430,11 +1421,9 @@ describe("the conversation host", () => {
     const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Bounded", program: { ...fakeProgram, skills: { own: source } } })
     await host.rest(id, "person")
     const external = fixtureDirectory("tend-skill-untrusted-")
-    await writer.write(document => ({ ...document, stations: document.stations.map(station => ({
-      ...station, sessions: station.sessions.map(session => session.id === id && isConfiguredAgentSession(session)
-        ? { ...session, run: { ...session.run, stateDir: external } }
-        : session),
-    })) }))
+    await writer.write(document => withTendy(document, id, session => isConfiguredAgentSession(session)
+      ? { ...session, run: { ...session.run, stateDir: external } }
+      : session))
     const before = recordOf(writer, id)
     await expect(host.revive(id, { by: "person", then: "continue", program: fakeProgram })).rejects.toThrow(/outside Tend's conversation store/)
     expect(recordOf(writer, id)).toEqual(before)
@@ -1465,7 +1454,7 @@ describe("the conversation host", () => {
       displayName: "Too many", program: { ...fakeProgram, skills },
       skills: { carried: "---\nname: carried\ndescription: Conversation rule.\n---\nRule.\n" },
     })).rejects.toThrow(/at most 32/)
-    expect(writer.current().stations[0]?.sessions).toEqual([])
+    expect(tendiesOfRole(writer.current(), "workers")).toEqual([])
   })
 
   test("a fork carries the source's skills into its own state", async () => {
@@ -1669,42 +1658,30 @@ describe("the conversation host", () => {
   test("a resting draft survives daemon restart and clears without a tombstone", async () => {
     const { host, writer, directory } = await world()
     const id = "sess-draft"
-    await writer.write((document) => ({
-      ...document,
-      stations: document.stations.map((station) =>
-        station.id === "workers"
-          ? {
-              ...station,
-              sessions: [
-                {
-                  id,
-                  callsign: `called-${id}`,
-                  identityRevision: 0,
-                  displayName: "Draft keeper",
-                  alive: false,
-                  machine: "local",
-                  terminal: "fake-pi",
-                  terminalSessionId: null,
-                  token: "draft-token",
-                  launch: { executable: "bun" },
-                  card: { station: null, agent: null }, asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] },
-                  run: {
-                    kind: "conversation" as const,
-                    keepAlive: false, rest: { kind: "none" as const },
-                    program: "fake-pi",
-                    stateDir: join(directory, "conversations", id),
-                    summary: {
-                      status: "exited" as const,
-                      revision: 0,
-                      epoch: 1,
-                      pendingRequests: 0,
-                    },
-                  },
-                },
-              ],
-            }
-          : station,
-      ),
+    await writer.write((document) => withTendyAdded(document, "workers", {
+      id,
+      callsign: `called-${id}`,
+      identityRevision: 0,
+      displayName: "Draft keeper",
+      alive: false,
+      machine: "local",
+      terminal: "fake-pi",
+      terminalSessionId: null,
+      token: "draft-token",
+      launch: { executable: "bun" },
+      card: { station: null, agent: null }, asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] },
+      run: {
+        kind: "conversation" as const,
+        keepAlive: false, rest: { kind: "none" as const },
+        program: "fake-pi",
+        stateDir: join(directory, "conversations", id),
+        summary: {
+          status: "exited" as const,
+          revision: 0,
+          epoch: 1,
+          pendingRequests: 0,
+        },
+      },
     }))
 
     await host.draft(id, "keep this thought")
@@ -1789,7 +1766,7 @@ describe("the conversation host", () => {
   })
 
   describe("a fork grows beside its original", () => {
-    const leadRecord = (document: StateDocument): SessionRecord => ({ ...document.stations[0]!.sessions[0]!, id: "sess-lead", callsign: "lead-call", token: "tok-lead", displayName: "Lead" })
+    const leadRecord = (document: StateDocument): SessionRecord => ({ ...tendiesOfRole(document, "workers")[0]!, id: "sess-lead", callsign: "lead-call", token: "tok-lead", displayName: "Lead" })
     const forkable = async (leads: { childRoles: string[] }) => {
       const { host, writer } = await world()
       const program = fakeAgent({ executable: process.execPath })
@@ -1799,13 +1776,10 @@ describe("the conversation host", () => {
         () => host.transcript(id)?.items.find(row => row.item.role === "user" && row.cursor !== undefined && JSON.stringify(row.item).includes("second attempt")),
         "the fork point",
       )
-      await writer.write((document) => ({
-        ...document,
-        stations: [
-          ...document.stations.map((station) => ({ ...station, sessions: station.sessions.map((session) => (session.id === id ? { ...session, parentId: "sess-lead" } : session)) })),
-          { id: "leads", title: "Leads", updatedRevision: 0, draw: null, view: null, conditions: [], childRoles: leads.childRoles, sessions: [leadRecord(document)] },
-        ],
-      }))
+      await writer.write((document) => withStationAdded(
+        withTendy(document, id, (session) => ({ ...session, parentId: "sess-lead" })),
+        { ...stationRecordOf("leads", { title: "Leads", childRoles: leads.childRoles }), sessions: [leadRecord(document)] },
+      ))
       return { host, writer, id, program, cursor: point.cursor! }
     }
 
@@ -1819,20 +1793,19 @@ describe("the conversation host", () => {
     test("a fork is refused when its original's parent is archived", async () => {
       const { host, writer, id, program, cursor } = await forkable({ childRoles: ["workers"] })
       await writer.write((document) => ({
-        ...document,
-        stations: document.stations.map((station) => (station.id === "leads" ? { ...station, sessions: [] } : station)),
+        ...withTendy(withoutTendy(document, "sess-lead"), id, (session) => ({ ...session, parentId: "sess-lead" })),
         archived: [{ stationId: "leads", session: leadRecord(document) }],
       }))
-      const before = writer.current().stations.flatMap((station) => station.sessions).length
+      const before = tendiesIn(writer.current()).length
       await expect(host.fork(id, cursor, { program })).rejects.toThrow('The Tendy "sess-lead" is archived. Restore it first, or start this one under another Tendy.')
-      expect(writer.current().stations.flatMap((station) => station.sessions)).toHaveLength(before)
+      expect(tendiesIn(writer.current())).toHaveLength(before)
     })
 
     test("a fork is refused when its original's parent's role no longer offers its role", async () => {
       const { host, writer, id, program, cursor } = await forkable({ childRoles: ["shells"] })
-      const before = writer.current().stations.flatMap((station) => station.sessions).length
+      const before = tendiesIn(writer.current()).length
       await expect(host.fork(id, cursor, { program })).rejects.toThrow('The role "leads" does not offer the role "workers". It offers: shells.')
-      expect(writer.current().stations.flatMap((station) => station.sessions)).toHaveLength(before)
+      expect(tendiesIn(writer.current())).toHaveLength(before)
     })
   })
 
@@ -1896,25 +1869,19 @@ describe("the conversation host", () => {
       displayName: "Planner",
       program: fakeProgram,
     })
-    await writer.write((document: StateDocument) => ({
-      ...document,
-      stations: document.stations.map((station) => ({
-        ...station,
-        sessions: station.sessions.map((session) =>
-          session.id === planner && session.run?.kind === "conversation"
-            ? mapConversationRun(session, (run) => ({
-                ...run,
-                boards: {
-                  plan: {
-                    revision: 1,
-                    shapes: [{ id: "w", kind: "rect" as const, x: 0, y: 0, w: 100, h: 40 }],
-                  },
-                },
-              }))
-            : session,
-        ),
-      })),
-    }))
+    await writer.write((document: StateDocument) => withTendy(document, planner, (session) =>
+      session.run?.kind === "conversation"
+        ? mapConversationRun(session, (run) => ({
+            ...run,
+            boards: {
+              plan: {
+                revision: 1,
+                shapes: [{ id: "w", kind: "rect" as const, x: 0, y: 0, w: 100, h: 40 }],
+              },
+            },
+          }))
+        : session,
+    ))
     const boardOf = () => {
       const run = recordOf(writer, planner)?.run
       if (run?.kind !== "conversation") throw new Error("unreachable")
@@ -1942,7 +1909,7 @@ describe("the conversation host", () => {
       }),
     ).rejects.toThrow()
     expect(
-      writer.current().stations[0]!.sessions.map((session) => session.displayName),
+      tendiesOfRole(writer.current(), "workers").map((session) => session.displayName),
     ).toEqual(["Planner", "Worker"])
     expect("link" in (boardOf()?.shapes[0] ?? {})).toBe(false)
   })
@@ -2114,7 +2081,7 @@ describe("the conversation host", () => {
       card: { station: null, agent: null }, asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] },
       run: { kind: "conversation", keepAlive: false, rest: { kind: "none" as const }, program: "fake-pi", sessionFile, summary: { status: "exited", revision: 0, epoch: 1, pendingRequests: 0 } },
     }
-    await writer.write((document) => ({ ...document, stations: document.stations.map((station) => station.id === "workers" ? { ...station, sessions: [older] } : station) }))
+    await writer.write((document) => withTendyAdded(document, "workers", older))
 
     expect(JSON.stringify(await host.readRestingTranscript(runOf(writer, id), piTransport()))).toContain("written by the old daemon")
 
@@ -2151,7 +2118,7 @@ describe("the conversation host", () => {
       launch: { executable: "/dev/null/tend-pi-station-required", args: [] }, card: { station: null, agent: null }, asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] },
       run: { kind: "conversation", keepAlive: false, rest: { kind: "none" as const }, program: "pi", sessionFile, summary: { status: "exited", revision: 0, epoch: 7, pendingRequests: 0 } },
     }
-    await writer.write((document) => ({ ...document, stations: document.stations.map((station) => station.id === "workers" ? { ...station, sessions: [old] } : station) }))
+    await writer.write((document) => withTendyAdded(document, "workers", old))
     const program = piProgram("pi")
     await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Transport primer", program })
     await expect(host.revive(id, { by: "person", then: "continue" })).rejects.toThrow(/not installed|not found|requires/)
@@ -2200,13 +2167,7 @@ describe("the conversation host", () => {
 
   test("a graceful restart brings idle agents back released, waking none of them, and leaves a person's rest alone", async () => {
     const { host, writer, directory } = await world()
-    await writer.write(document => ({
-      ...document,
-      stations: [...document.stations, {
-        id: "prs", title: "PRs", updatedRevision: 0, draw: null, view: null,
-        conditions: [], sessions: [],
-      }],
-    }))
+    await writer.write(document => withStationAdded(document, { ...stationRecordOf("prs", { title: "PRs" }), sessions: [] }))
     const { id: worker } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Worker", program: fakeProgram })
     const { id: reviewer } = await host.spawnInto("prs", { keepAlive: false, by: "person", displayName: "Reviewer", program: fakeProgram })
     const { id: resting } = await host.spawnInto("prs", { keepAlive: false, by: "person", displayName: "Resting", program: fakeProgram })
@@ -2325,13 +2286,7 @@ describe("the conversation host", () => {
     const { host, writer } = await world()
     const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Local", program: fakeProgram })
     const local = recordOf(writer, id)!
-    await writer.write(document => ({
-      ...document,
-      stations: document.stations.map(station => ({
-        ...station,
-        sessions: [...station.sessions, { ...local, id: "remote-session", machine: "devbox" }],
-      })),
-    }))
+    await writer.write(document => withTendyAdded(document, "workers", { ...local, id: "remote-session", machine: "devbox" }))
     await host.bootReconcile()
     const remote = recordOf(writer, "remote-session")!
     expect(remote.alive).toBe(true)
@@ -2494,7 +2449,7 @@ describe("the conversation host", () => {
       }),
     ).rejects.toThrow(/refused its configuration: no such model: refused/)
     expect(
-      writer.current().stations.flatMap((station) => station.sessions),
+      tendiesIn(writer.current()),
     ).toHaveLength(0)
   })
 
@@ -2721,36 +2676,26 @@ describe("the conversation host", () => {
         : undefined,
       "the fork point",
     )
-    await writer.write(document => ({
-      ...document,
-      stations: [...document.stations, { id: "planner", title: "Planner", updatedRevision: 0, draw: null, view: null, conditions: [], sessions: [] }],
-    }))
+    await writer.write(document => withStationAdded(document, { ...stationRecordOf("planner", { title: "Planner" }), sessions: [] }))
     const sourceBefore = JSON.stringify(runOf(writer, id))
     const original = writer.write.bind(writer)
     let hasMoved = false
     faults.write = async (build) => {
       const candidate = build(writer.current())
-      const standsFork = candidate.stations.some(station => station.sessions.some(session => session.displayName.endsWith("(fork)")))
+      const standsFork = tendiesIn(candidate).some(held => held.session.displayName.endsWith("(fork)"))
       if (standsFork && !hasMoved) {
         hasMoved = true
         const record = recordOf(writer, id)!
-        await original(document => ({
-          ...document,
-          stations: document.stations.map(station => {
-            if (station.id === "workers") return { ...station, sessions: station.sessions.filter(session => session.id !== id) }
-            if (station.id === "planner") return { ...station, sessions: [...station.sessions, record] }
-            return station
-          }),
-        }))
+        await original(document => withRole(document, id, "planner", () => record))
       }
       return original(build)
     }
     await expect(host.fork(id, point.cursor!, { program: fakeProgram })).rejects.toThrow(/changed while it was being forked/)
     delete faults.write
-    const sessions = writer.current().stations.flatMap(station => station.sessions)
+    const sessions = tendiesIn(writer.current()).map(held => held.session)
     expect(sessions.map(session => session.id)).toEqual([id])
     expect(sessions.some(session => session.displayName.endsWith("(fork)"))).toBe(false)
-    expect(writer.current().stations.find(station => station.sessions.some(session => session.id === id))?.id).toBe("planner")
+    expect(tendyIn(writer.current(), id)?.stationId).toBe("planner")
     expect(JSON.stringify(runOf(writer, id))).toBe(sourceBefore)
     expect(spawned).toHaveLength(1)
     expect(host.transcript(id)).toBeDefined()
@@ -2761,6 +2706,6 @@ describe("the conversation host", () => {
     const { host, writer } = await world()
     await expect(host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Old", program: piProgram("fake-pi-old", "--old") }))
       .rejects.toThrow(/^This agent program does not speak the transport Tend requires \("history" refused: unknown command: get_entries\)\.$/)
-    expect(writer.current().stations.flatMap(station => station.sessions)).toEqual([])
+    expect(tendiesIn(writer.current())).toEqual([])
   })
 })

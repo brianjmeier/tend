@@ -1,4 +1,6 @@
 import { testIds } from "../test-support/ids"
+import { stateDocumentOf, stationRecordOf } from "../test-support/documents"
+import { tendyIn, withEachTendy, withTendy } from "../state/tendies"
 const TEST_IDS = testIds(0)
 import { afterEach, expect, test } from "bun:test"
 import { rm } from "node:fs/promises"
@@ -32,11 +34,11 @@ const voices: PromptVoice[] = []
 type Resting = "awake" | "released" | "rested"
 
 const seed = (writer: StateWriter, directory: string, resting: Resting = "awake") =>
-  writer.write((document) => ({
+  writer.write((document) => stateDocumentOf({
     ...document,
     stations: [{
-      id: "workers", title: "Workers", updatedRevision: 0, draw: null, view: null,
-      conditions: [], sessions: [{
+      ...stationRecordOf("workers", { title: "Workers" }),
+      sessions: [{
         id: ID, callsign: `called-${ID}`, identityRevision: 0, displayName: "Conversation", alive: resting === "awake", machine: "local",
         terminal: "conversation", terminalSessionId: null, token: "test-token",
         launch: { kind: "configured-agent" }, card: { station: null, agent: null }, asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] },
@@ -65,10 +67,10 @@ const daemonOver = async (directory: string, delivered: Delivered[], refuse: { n
       revived.push({ id, then: options.then })
       steps.push(`revive then ${options.then}`)
       await held.revive
-      await writer.write((document) => ({ ...document, stations: document.stations.map((station) => ({ ...station, sessions: station.sessions.map((session) => (session.id === id ? { ...session, alive: true } : session)) })) }))
+      await writer.write((document) => withTendy(document, id, (session) => ({ ...session, alive: true })))
     },
     configure: async (_id: string, change: { setting: string }) => {
-      if (writer.current().stations[0]!.sessions[0]!.alive !== true) throw new Error("The session is resting — revive it first.")
+      if (tendyIn(writer.current(), ID)?.session.alive !== true) throw new Error("The session is resting — revive it first.")
       const refusal = refuse.next
       refuse.next = undefined
       if (refusal !== undefined) throw new Error(refusal)
@@ -76,7 +78,7 @@ const daemonOver = async (directory: string, delivered: Delivered[], refuse: { n
     },
     continueInterruptedTurn: async () => { steps.push("continue the interrupted turn") },
   } as unknown as ConversationCustody)
-  const revision = () => writer.current().stations[0]!.sessions[0]!.inputRevision ?? 0
+  const revision = () => tendyIn(writer.current(), ID)?.session.inputRevision ?? 0
   return { host, writer, revision, dispose: () => runtime.dispose() }
 }
 
@@ -250,12 +252,12 @@ test("the person's words to a session with open questions of its own carry one l
     questions: [{ question, options: [], answer: { kind: "words" } }, { question: "And then?", options: [], answer: { kind: "words" } }],
   })
   const closed: SessionAsk["answer"] = { at: "2026-10-30T16:01:00.000Z", by: { kind: "asker" }, values: ["x", "y"], delivery: { kind: "delivered", at: "2026-10-30T16:01:00.000Z" } }
-  await writer.write((document) => ({ ...document, stations: document.stations.map((station) => ({ ...station, sessions: station.sessions.map((session) => ({ ...session, asks: [
+  await writer.write((document) => withEachTendy(document, (session) => ({ ...session, asks: [
     asked("ask:gcs", "May I start\nfake GCS?", { kind: "agent" }),
     asked("ask:done", "Already settled?", { kind: "agent" }, closed),
     asked("ask:station", "Stage it?", { kind: "station", stationId: "workers" }),
     asked("ask:restack", "Restack lane A?", { kind: "agent" }),
-  ] })) })) }))
+  ] })))
   await prompt(host, { message: "Yes, start it." })
   expect(delivered.map((each) => each.message)).toEqual([
     "Go ahead.",

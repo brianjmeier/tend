@@ -10,8 +10,8 @@ import { createSessionFiles, launchedFolderOf, nodeSessionFilesIo } from "../ses
 import { GRANT_JOURNAL_BOUNDS, openGrantJournal } from "../sessions/grant-journal"
 import { openSessionGrantStore } from "../sessions/grant-store"
 import { createSessionHost } from "../sessions/session-host"
-import type { StationRecord } from "../state/state-document"
 import { openStateWriter } from "../state/state-writer"
+import { stateDocumentOf, stationRecordOf, withStationAdded } from "../test-support/documents"
 import { fakeOAuthMcpServer, memorySecrets, type FakeTool } from "../test-support/fake-oauth-mcp-server"
 import { testIds } from "../test-support/ids"
 import { TEST_LAUNCH_ENVIRONMENT } from "../test-support/launch-environment"
@@ -37,7 +37,7 @@ const quietTerminal: Terminal = {
   attach: () => ({ argv: ["fake"] }),
 }
 
-const station = (id: string): StationRecord => ({ id, title: id, updatedRevision: 0, draw: null, view: null, conditions: [], sessions: [] })
+const station = (id: string) => ({ ...stationRecordOf(id), sessions: [] })
 
 const runQuery: FakeTool = {
   name: "run_query",
@@ -55,7 +55,7 @@ const listBoards: FakeTool = {
 const openWorld = async () => {
   const directory = await directories.create("tend-proxied-")
   const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
-  await writer.write((document) => ({ ...document, stations: [station("workers")] }))
+  await writer.write((document) => stateDocumentOf({ ...document, stations: [station("workers")] }))
   const grantStore = await openSessionGrantStore({ id: testIds(0), path: join(directory, "grants.json") })
   const grantJournal = await openGrantJournal({ ...GRANT_JOURNAL_BOUNDS, id: testIds(0), path: join(directory, "grant-calls.json") })
   const sessions = createSessionHost({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, randomId: testIds(0), clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath: "/tmp/x.sock", grantStore, grantJournal })
@@ -184,7 +184,7 @@ test("a gated session's proxied call goes through Safety with the session and th
   await world.signIn()
   const sessionId = await world.spawn("Gated")
   await world.grant(sessionId, PROXIED_TOOLS_GRANT, "proxied")
-  await world.writer.write((document) => ({ ...document, stations: [...document.stations, station("safety")], agents: { ...document.agents, permissions: { checker: "safety", gated: ["tend"], warnAfter: 3, stopAfter: 5 } } }))
+  await world.writer.write((document) => ({ ...withStationAdded(document, station("safety")), agents: { ...document.agents, permissions: { checker: "safety", gated: ["tend"], warnAfter: 3, stopAfter: 5 } } }))
   const asked: { sessionId: string; tool: string; subject: string }[] = []
   world.sessions.wireHosting({ runChecker: async (_checker: string, call: { sessionId: string; tool: string; subject: string }) => { asked.push(call); return { allow: false, reason: "Not the production dataset." } }, mailRelations: () => [] } as never)
   await expect(world.proxied.resolve("honeycomb.run_query")!({ dataset: "prod" }, world.as(sessionId))).rejects.toThrow("PERMISSION_DENIED")

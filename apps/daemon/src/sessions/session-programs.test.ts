@@ -6,6 +6,8 @@ import { join } from "node:path"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { openStateWriter } from "../state/state-writer"
 import { mapConversationRun } from "../state/state-document"
+import { tendiesOfRole, tendyIn, withRole, withRoleOfAll, withTendy, withTendyAdded } from "../state/tendies"
+import { sessionRecordOf, stateDocumentOf, stationRecordOf, withStationAdded } from "../test-support/documents"
 import type { AgentProgram, ConversationAgentInfoAnswer } from "../../../../packages/tend/src/index"
 import { catalogUnavailable } from "../../../../packages/tend/src/transport-helpers"
 import type { Timers } from "../runtime/timers"
@@ -70,19 +72,19 @@ const world = async (options: { resting?: boolean; empty?: boolean; timers?: Tim
     await rm(directory, { recursive: true, force: true })
   })
   const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
-  await writer.write((document) => ({
+  await writer.write((document) => stateDocumentOf({
     ...document,
     stations: [{
-      id: "workers", title: "Workers", updatedRevision: 0, draw: null, view: null,
-      conditions: [], sessions: options.empty ? [] : [{
-        id: "sess-conversation", callsign: "called-sess-conversation", identityRevision: 0, displayName: "Conversation", alive: options.resting !== true, machine: "local",
-        terminal: "conversation", terminalSessionId: null, token: "test-token",
-        launch: { executable: "test" }, card: { station: null, agent: null }, asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] },
+      ...stationRecordOf("workers", { title: "Workers" }),
+      sessions: options.empty ? [] : [sessionRecordOf("sess-conversation", {
+        displayName: "Conversation", alive: options.resting !== true,
+        terminal: "conversation", token: "test-token",
+        launch: { executable: "test" }, board: { template: { id: "blank", regions: [] }, proposals: [] },
         run: {
           kind: "conversation", keepAlive: false, rest: { kind: "none" as const }, program: "pi", sessionFile: join(directory, "history.jsonl"),
           summary: { status: options.resting === true ? "exited" : "idle", revision: 7, epoch: 1, pendingRequests: 0 },
         },
-      }],
+      })],
     }],
   }))
   const host = createSessionHost({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, randomId: TEST_IDS,  scope: runtime.scope("services"), writer, socketPath: "/unused", clock: { now: () => 0, ...options.timers ?? testClock({ startsAt: 0 }).timers }, report: options.report })
@@ -200,13 +202,8 @@ test("an agent cannot receive a pending catalog after its session moves", async 
   host.wireHosting(hostingPort({ agentPrograms: () => [claude], catalogGeneration: () => generation }))
   const reading = host.userVerbs().models({ stationId: "workers", program: "claude-code" }, "sess-conversation")
   await Promise.resolve()
-  await writer.write(document => {
-    const workers = document.stations[0]!
-    return { ...document, stations: [
-      { ...workers, sessions: [] },
-      { ...workers, id: "other", sessions: workers.sessions },
-    ] }
-  })
+  await writer.write(document =>
+    withRoleOfAll(withStationAdded(document, { ...document.stations[0]!, id: "other", sessions: [] }), "workers", "other", session => session))
   held.resolve({ rows: [{ value: "sonnet", name: "Sonnet" }], updatedAt: "2026-09-25T18:00:00.000Z", stale: false })
   await expect(reading).rejects.toThrow(/own station/)
 })
@@ -414,11 +411,11 @@ test("a target with no authored or same-program live catalog reports unavailable
 
 test("a target read may use an existing live conversation only when its recorded program matches", async () => {
   const { host, writer } = await world()
-  await writer.write(document => ({ ...document, stations: document.stations.map(station => {
-    const existing = station.sessions[0]!
+  await writer.write(document => {
+    const existing = tendyIn(document, "sess-conversation")!.session
     if (existing.run?.kind !== "conversation") throw new Error("The fixture needs a conversation")
-    return { ...station, sessions: [...station.sessions, { ...mapConversationRun(existing, run => ({ ...run, program: "opencode" })), id: "sess-open" }] }
-  }) }))
+    return withTendyAdded(document, "workers", { ...mapConversationRun(existing, run => ({ ...run, program: "opencode" })), id: "sess-open" })
+  })
   const seen: string[] = []
   host.wireHosting(hostingPort({ agentPrograms: () => [program("pi"), program("opencode")] }))
   host.wireConversations({ agentInfo: async (id: string) => {
@@ -433,11 +430,11 @@ test("a target read may use an existing live conversation only when its recorded
 
 test.each(["requester", "source"] as const)("a deferred live catalog cannot follow its %s session into another station", async (moved) => {
   const { host, writer } = await world()
-  await writer.write(document => ({ ...document, stations: document.stations.map(station => {
-    const existing = station.sessions[0]!
+  await writer.write(document => {
+    const existing = tendyIn(document, "sess-conversation")!.session
     if (existing.run?.kind !== "conversation") throw new Error("The fixture needs a conversation")
-    return { ...station, sessions: [...station.sessions, { ...mapConversationRun(existing, run => ({ ...run, program: "opencode" })), id: "sess-open" }] }
-  }) }))
+    return withTendyAdded(document, "workers", { ...mapConversationRun(existing, run => ({ ...run, program: "opencode" })), id: "sess-open" })
+  })
   const held = Promise.withResolvers<ConversationAgentInfoAnswer>()
   const started = Promise.withResolvers<void>()
   const generation = {}
@@ -448,14 +445,8 @@ test.each(["requester", "source"] as const)("a deferred live catalog cannot foll
   const reading = host.userVerbs().agentInfo({ id: "sess-conversation", program: "opencode" })
   await started.promise
   const movingId = moved === "requester" ? "sess-conversation" : "sess-open"
-  await writer.write(document => {
-    const workers = document.stations[0]!
-    const moving = workers.sessions.find(session => session.id === movingId)!
-    return { ...document, stations: [
-      { ...workers, sessions: workers.sessions.filter(session => session.id !== movingId) },
-      { ...workers, id: "other", sessions: [moving] },
-    ] }
-  })
+  await writer.write(document =>
+    withRole(withStationAdded(document, { ...document.stations[0]!, id: "other", sessions: [] }), movingId, "other", session => session))
   held.resolve({ commands: {}, models: { models: [{ value: "opencode-go/gpt-5.6-luna" }] }, thinkingLevels: {}, stats: null })
   await expect(reading).rejects.toThrow(/changed while reading/)
 })
@@ -481,11 +472,11 @@ test.each([
   { programId: "codex", value: "gpt-5.3-codex", label: "Codex 5.3" },
 ])("a live $programId catalog returns its exact bare model setting values, not a guessed route", async ({ programId, value, label }) => {
   const { host, writer } = await world()
-  await writer.write(document => ({ ...document, stations: document.stations.map(station => {
-    const existing = station.sessions[0]!
+  await writer.write(document => {
+    const existing = tendyIn(document, "sess-conversation")!.session
     if (existing.run?.kind !== "conversation") throw new Error("The fixture needs a conversation")
-    return { ...station, sessions: [...station.sessions, { ...mapConversationRun(existing, run => ({ ...run, program: programId })), id: "sess-target" }] }
-  }) }))
+    return withTendyAdded(document, "workers", { ...mapConversationRun(existing, run => ({ ...run, program: programId })), id: "sess-target" })
+  })
   host.wireHosting(hostingPort({ agentPrograms: () => [program("pi"), program(programId)] }))
   host.wireConversations({
     agentInfo: async () => ({ commands: {}, models: { models: [{ value, label: "Provider label", apiKey: "private" }, { value: "unoffered", label: "Ghost" }] }, thinkingLevels: {}, stats: null }),
@@ -523,11 +514,9 @@ test("a live Pi catalog returns separate exact LiteLLM options with bounded publ
 test("a qualified read cannot borrow a live target session from another station", async () => {
   const { host, writer } = await world()
   await writer.write(document => {
-    const workers = document.stations[0]!
-    const existing = workers.sessions[0]!
+    const existing = tendyIn(document, "sess-conversation")!.session
     if (existing.run?.kind !== "conversation") throw new Error("The fixture needs a conversation")
-    const other = { ...workers, id: "other", sessions: [{ ...mapConversationRun(existing, run => ({ ...run, program: "claude-code" })), id: "sess-other" }] }
-    return { ...document, stations: [...document.stations, other] }
+    return withStationAdded(document, { ...document.stations[0]!, id: "other", sessions: [{ ...mapConversationRun(existing, run => ({ ...run, program: "claude-code" })), id: "sess-other" }] })
   })
   const seen: string[] = []
   host.wireHosting(hostingPort({ agentPrograms: () => [program("pi"), program("claude-code")] }))
@@ -600,18 +589,16 @@ test("a resting catalog refusal names why the managed discovery has no catalog, 
 
 test.each(["pi", "claude-code", "codex", "opencode"])("editing on %s relaunches the recorded program through the same generic rewind", async id => {
   const { host, writer } = await world()
-  await writer.write(document => ({ ...document, stations: document.stations.map(station => ({ ...station,
-    sessions: station.sessions.map(session => session.id === "sess-conversation" ? mapConversationRun(session, run => ({ ...run, program: id })) : session),
-  })) }))
+  await writer.write(document => withTendy(document, "sess-conversation", session => mapConversationRun(session, run => ({ ...run, program: id }))))
   const edited: unknown[] = []
   host.wireHosting(hostingPort({ agentPrograms: () => [program(id)] }))
   host.wireConversations({ relaunch: async (sessionId, target, options) => {
     edited.push({ sessionId, program: target.id, source: options?.source?.id, rewind: options?.rewind })
-    options?.guard?.(writer.current().stations[0]!.sessions[0]!, "workers")
+    options?.guard?.(tendyIn(writer.current(), "sess-conversation")!.session, "workers")
   } } as ConversationCustody)
   await host.userVerbs().configure({ id: "sess-conversation", setting: "fork", value: "message-1" })
   expect(edited).toEqual([{ sessionId: "sess-conversation", program: id, source: id, rewind: "message-1" }])
-  expect(writer.current().stations[0]!.sessions).toHaveLength(1)
+  expect(tendiesOfRole(writer.current(), "workers")).toHaveLength(1)
 })
 
 test("a program switch on a resting session reaches the conversation host with the record's own program as its source", async () => {
@@ -645,7 +632,7 @@ test("starting over hands the conversation's own program to the conversation hos
   await host.userVerbs().restart("sess-conversation")
   await host.verbsFor("workers").restart("sess-conversation")
   expect(restarts).toEqual([{ id: "sess-conversation", program: "pi" }, { id: "sess-conversation", program: "pi" }])
-  expect(writer.current().stations[0]!.sessions[0]!.inputRevision).toBe(2)
+  expect(tendyIn(writer.current(), "sess-conversation")?.session.inputRevision).toBe(2)
 })
 
 test("a station starts over only its own sessions, and a program not at hand is named, before anything moves", async () => {
@@ -656,5 +643,5 @@ test("a station starts over only its own sessions, and a program not at hand is 
   await expect(host.verbsFor("planner").restart("sess-conversation")).rejects.toThrow("a station starts over only its own sessions")
   await expect(host.userVerbs().restart("sess-conversation")).rejects.toThrow('The program "pi" is not at hand')
   expect(restarts).toEqual([])
-  expect(writer.current().stations[0]!.sessions[0]!.inputRevision ?? 0).toBe(0)
+  expect(tendyIn(writer.current(), "sess-conversation")?.session.inputRevision ?? 0).toBe(0)
 })

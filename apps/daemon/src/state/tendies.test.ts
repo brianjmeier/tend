@@ -20,13 +20,12 @@ const idsOf = (sessions: readonly SessionRecord[]): string[] => sessions.map((se
 const unchanged = (session: SessionRecord): SessionRecord => session
 const renamed = (session: SessionRecord): SessionRecord => ({ ...session, displayName: `${session.displayName} again` })
 
-const twoRoles = () =>
-  stateDocumentOf({
-    stations: [
-      { ...stationRecordOf("workers"), sessions: [sessionRecordOf("a"), sessionRecordOf("b")] },
-      { ...stationRecordOf("reviewers"), sessions: [sessionRecordOf("c")] },
-    ],
-  })
+const twoRoleStations = () => [
+  { ...stationRecordOf("workers"), sessions: [sessionRecordOf("a"), sessionRecordOf("b")] },
+  { ...stationRecordOf("reviewers"), sessions: [sessionRecordOf("c")] },
+]
+
+const twoRoles = () => stateDocumentOf({ stations: twoRoleStations() })
 
 const family = () =>
   stateDocumentOf({
@@ -139,7 +138,7 @@ describe("law 3: removing a Tendy never leaves a child naming it, nor Home namin
 
   test("removing a Tendy leaves the archive to its caller", () => {
     const archived = { stationId: "workers", session: sessionRecordOf("gone", { parentId: "a" }) }
-    const before = stateDocumentOf({ ...twoRoles(), archived: [archived] })
+    const before = stateDocumentOf({ stations: twoRoleStations(), archived: [archived] })
 
     expect(withoutTendy(before, "a").archived).toEqual([archived])
   })
@@ -204,7 +203,7 @@ describe("law 5: a write to a missing Tendy, or into a role with no station reco
   })
 
   test("an archived Tendy is not on the board, so a write to it changes nothing", () => {
-    const document = stateDocumentOf({ ...twoRoles(), archived: [{ stationId: "workers", session: sessionRecordOf("gone") }] })
+    const document = stateDocumentOf({ stations: twoRoleStations(), archived: [{ stationId: "workers", session: sessionRecordOf("gone") }] })
 
     expect(withTendy(document, "gone", renamed)).toBe(document)
     expect(withoutTendy(document, "gone")).toBe(document)
@@ -217,7 +216,7 @@ describe("reads", () => {
   })
 
   test("an archived Tendy is not on the board", () => {
-    const document = stateDocumentOf({ ...twoRoles(), archived: [{ stationId: "workers", session: sessionRecordOf("gone") }] })
+    const document = stateDocumentOf({ stations: twoRoleStations(), archived: [{ stationId: "workers", session: sessionRecordOf("gone") }] })
 
     expect(tendyIn(document, "gone")).toBeUndefined()
     expect(idsOf(tendiesIn(document).map(({ session }) => session))).toEqual(["a", "b", "c"])
@@ -228,7 +227,7 @@ describe("reads", () => {
   })
 
   test("every Tendy lists the board's, then the archive's", () => {
-    const document = stateDocumentOf({ ...twoRoles(), archived: [{ stationId: "reviewers", session: sessionRecordOf("gone") }] })
+    const document = stateDocumentOf({ stations: twoRoleStations(), archived: [{ stationId: "reviewers", session: sessionRecordOf("gone") }] })
 
     expect(idsOf(everyTendy(document))).toEqual(["a", "b", "c", "gone"])
   })
@@ -244,7 +243,7 @@ describe("writes", () => {
 
   test("changing each Tendy hands it its role and changes only those on the board", () => {
     const archived = { stationId: "workers", session: sessionRecordOf("gone") }
-    const before = stateDocumentOf({ ...twoRoles(), archived: [archived] })
+    const before = stateDocumentOf({ stations: twoRoleStations(), archived: [archived] })
     const document = withEachTendy(before, (session, stationId) => ({ ...session, subtitle: stationId }))
 
     expect(tendiesIn(document).map(({ session }) => [session.id, session.subtitle])).toEqual([

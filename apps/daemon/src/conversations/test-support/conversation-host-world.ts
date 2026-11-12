@@ -6,6 +6,8 @@ import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { openStateWriter, type StateWriter } from "../../state/state-writer"
 import { type StateDocument } from "../../state/state-document"
+import { tendyIn } from "../../state/tendies"
+import { stationRecordOf, withStationAdded } from "../../test-support/documents"
 import { createMachineFileStore, type MachineFileStore } from "../../machines/machine-files"
 import { type ConversationTransport } from "../../../../../packages/tend/src/index"
 import { pi, piSessionFileOf, piTransport } from "../../../../../packages/tend/src/agents"
@@ -268,20 +270,9 @@ export const world = async (fileOptions: {
   const directory = fixtureDirectory("tend-conversation-")
   const runtime = createDaemonRuntime()
   const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
-  await writer.write((document: StateDocument) => ({
-    ...document,
-    stations: [
-      {
-        id: "workers",
-        title: "Workers",
-        updatedRevision: 0,
-        draw: null,
-        view: null,
-        conditions: [],
-        sessions: [],
-      },
-    ],
-  }))
+  await writer.write((document: StateDocument) =>
+    withStationAdded(document, { ...stationRecordOf("workers", { title: "Workers" }), sessions: [] }),
+  )
   const files = createMachineFileStore({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now, randomId: testIds(0), availableBytes: PLENTY_OF_FREE_STORAGE,
     scope: runtime.scope("services"),
     machineId: "local",
@@ -355,11 +346,7 @@ export const rebootedWorld = async (
   return { host, writer }
 }
 
-export const recordOf = (writer: StateWriter, id: string) =>
-  writer
-    .current()
-    .stations.flatMap((station) => station.sessions)
-    .find((session) => session.id === id)
+export const recordOf = (writer: StateWriter, id: string) => tendyIn(writer.current(), id)?.session
 
 export const runOf = (writer: StateWriter, id: string) => {
   const record = recordOf(writer, id)

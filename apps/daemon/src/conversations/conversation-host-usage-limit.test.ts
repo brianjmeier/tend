@@ -8,6 +8,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { type StateWriter } from "../state/state-writer"
 import { mapConversationRun, projectSnapshot, type StateDocument } from "../state/state-document"
+import { tendiesIn, tendyIn, withTendy } from "../state/tendies"
 import {
   HANDOFF_FROM_SOURCE,
   HANDOFF_REQUEST,
@@ -407,15 +408,8 @@ describe("a usage limit", () => {
     const { host, writer } = await world({ policy, ...turnedBy(manualTimers({ startsAt: 0, settle: () => {} }), STARTED) })
     await governedBy(writer, [{ program: "fake-b" }])
     const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "Provider limited", program: source }, "first attempt")
-    await writer.write((document: StateDocument) => ({
-      ...document,
-      stations: document.stations.map((station) => ({
-        ...station,
-        sessions: station.sessions.map((session) => session.id === id
-          ? mapConversationRun(session, (run) => ({ ...run, configured: { model: { provider: "fireworks", modelId: "deepseek-v4-1-flash" }, account: "tend-base" } }))
-          : session),
-      })),
-    }))
+    await writer.write((document: StateDocument) => withTendy(document, id, (session) =>
+      mapConversationRun(session, (run) => ({ ...run, configured: { model: { provider: "fireworks", modelId: "deepseek-v4-1-flash" }, account: "tend-base" } }))))
     await host.prompt(id, { delivery: "queue", recall: null, message: CUE }, PERSON)
     await until(() => marks.length > 0 ? true : undefined, "the spent mark")
     expect(marks).toEqual([{ program: "fake-a", account: "tend-base", window: "seven_day", until: RESETS }])
@@ -839,7 +833,7 @@ describe("a usage limit", () => {
     await host.switchProgram(id, b)
     let followUp: Promise<unknown> | undefined
     const unsubscribe = writer.subscribe((document) => {
-      const session = document.stations.flatMap(station => station.sessions).find(each => each.id === id)
+      const session = tendyIn(document, id)?.session
       if (followUp !== undefined || session?.run?.kind !== "conversation" || session.run.handoff?.lifecycle !== "sending") return
       followUp = new Promise(resolve => setTimeout(resolve, 0)).then(() => host.prompt(id, { delivery: "queue", recall: null, message: "during the handing" }, PERSON))
     })
@@ -1265,10 +1259,7 @@ describe("a usage limit", () => {
     test("a moved conversation says so wherever peers look until it goes home: its summary, the sessions list and sessions.peers carry movedFor, and the glance says where it is and when it goes back", async () => {
       const { host, writer, id, passReset } = await movedBeforeReset()
       const ref = { kind: "ticket", id: "R-92" }
-      await writer.write((document: StateDocument) => ({
-        ...document,
-        stations: document.stations.map((station) => ({ ...station, sessions: station.sessions.map((session) => session.id === id ? { ...session, refs: [ref] } : session) })),
-      }))
+      await writer.write((document: StateDocument) => withTendy(document, id, (session) => ({ ...session, refs: [ref] })))
       const glances = () => {
         const listed = projectSnapshot(writer.current()).stations.flatMap(station => station.sessions).find(session => session.id === id)!.conversation!
         const peers = peersOf(writer.current(), ref, { kind: "station", stationId: "workers", own: [recordOf(writer, id)!] }).sessions.find(peer => peer.id === id)!.glance!
@@ -1662,13 +1653,7 @@ describe("a usage limit", () => {
 
       test("a released conversation whose hold is no longer recorded stops saying it waits once the daemon boots", async () => {
         const { host, writer, directory, id } = await heldThenReleased()
-        await writer.write((document: StateDocument) => ({
-          ...document,
-          stations: document.stations.map(station => ({
-            ...station,
-            sessions: station.sessions.map(session => session.id === id ? mapConversationRun(session, ({ held: _held, ...run }) => run) : session),
-          })),
-        }))
+        await writer.write((document: StateDocument) => withTendy(document, id, session => mapConversationRun(session, ({ held: _held, ...run }) => run)))
         await host.stop()
         for (const entry of worlds.splice(0)) {
           await disposeWithClock(entry.runtime, entry.cleanupClock!)
@@ -1965,7 +1950,7 @@ describe("a usage limit", () => {
       expect(host.landing("workers", { program: source })).toEqual({ program: "fake-a" })
       await governedBy(writer, [{ program: "fake-a" }, { program: "fake-b" }])
       expect(host.landing("workers", { program: source })).toEqual({ program: "fake-b", fallbackFrom: { program: "fake-a", window: "seven_day", resetsAt: RESETS, skipped: [{ program: "fake-a", account: "own", model: null, window: "seven_day", until: RESETS }] } })
-      expect(writer.current().stations.flatMap(station => station.sessions)).toEqual([])
+      expect(tendiesIn(writer.current())).toEqual([])
     })
 
     test("reads the station's ladder with the mark keeping each spent rung out", async () => {

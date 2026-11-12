@@ -33,6 +33,7 @@ import { openSessionGrantStore } from "../../apps/daemon/src/sessions/grant-stor
 import { GRANT_JOURNAL_BOUNDS, openGrantJournal } from "../../apps/daemon/src/sessions/grant-journal"
 import type { SessionRecord } from "../../apps/daemon/src/state/state-document"
 import { openStateWriter, type StateWriter } from "../../apps/daemon/src/state/state-writer"
+import { tendiesIn } from "../../apps/daemon/src/state/tendies"
 import { readEvents, type AcceptanceEvent } from "./fixtures/events"
 import { stopEveryProcess } from "./terminal"
 import { startPrivateProcessOwner, type PrivateProcessOwner } from "./private-process"
@@ -387,11 +388,7 @@ export const region = (world: World, stationId: string): any =>
     ?.draw ?? null
 
 export const liveSessions = (world: World): LiveSession[] =>
-  world.writer
-    .current()
-    .stations.flatMap((station) =>
-      station.sessions.map((session) => ({ ...session, stationId: station.id })),
-    )
+  tendiesIn(world.writer.current()).map(({ stationId, session }) => ({ ...session, stationId }))
 
 export const findSession = (world: World, id: string): LiveSession | undefined =>
   liveSessions(world).find((session) => session.id === id)

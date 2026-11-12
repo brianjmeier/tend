@@ -38,8 +38,10 @@ import {
   type StartingAgentIdentity,
 } from "./session-host"
 import { isConfiguredAgentSession, mapConversationRun, projectSnapshot, SESSION_DESK_MAX_BYTES } from "../state/state-document"
-import type { StationRecord, RawLaunchSessionRecord, SessionRecord, StateDocument } from "../state/state-document"
+import type { RawLaunchSessionRecord, SessionRecord, StateDocument } from "../state/state-document"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
+import { stateDocumentOf, stationRecordOf, withStationAdded } from "../test-support/documents"
+import { tendiesIn, tendiesOfRole, tendyIn, withEachTendy, withoutTendy, withTendy, withTendyAdded } from "../state/tendies"
 import type { OwnerClock, Timers } from "../runtime/timers"
 import { testClock, type TestClock } from "../../../../packages/protocol/src/test-clock"
 import { CHECK_DEADLINE_MS } from "../permissions/call-gate"
@@ -82,15 +84,7 @@ const rawSession = (session: SessionRecord): RawLaunchSessionRecord => {
   return session
 }
 
-const bareStation = (id: string): StationRecord => ({
-  id,
-  title: id,
-  updatedRevision: 0,
-  draw: null,
-  view: null,
-  conditions: [],
-  sessions: [],
-})
+const bareStation = (id: string) => stationRecordOf(id)
 
 const fakeTerminal = (id = "fake") => {
   const spawns: Launch[] = []
@@ -160,9 +154,9 @@ const openWorld = async (
   const directory = await mkdtemp(join(tmpdir(), "tend-sessions-"))
   const reports = recorder()
   const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory, report: reports.report })
-  await writer.write((document) => ({
+  await writer.write((document) => stateDocumentOf({
     ...document,
-    stations: [bareStation("workers"), bareStation("planner")],
+    stations: [{ ...bareStation("workers"), sessions: [] }, { ...bareStation("planner"), sessions: [] }],
   }))
   const fake = fakeTerminal()
   const grantStore = options.grants ? await openSessionGrantStore({ id: testIds(0), path: join(directory, "grants.json"), ...(options.grantWrite === undefined ? {} : { write: options.grantWrite(writer) }) }) : undefined
@@ -683,12 +677,10 @@ test.each(["displayName", "subtitle", "refs"] as const)("an async %s change reev
   }))
   const checking = host.ensureAgentCapabilities(session.id, "workers")
   await entered.promise
-  await writer.write(document => ({ ...document, stations: document.stations.map(station => ({
-    ...station, sessions: station.sessions.map(current => current.id !== session.id ? current
-      : change === "displayName" ? { ...current, displayName: "Changed" }
+  await writer.write(document => withTendy(document, session.id, current =>
+    change === "displayName" ? { ...current, displayName: "Changed" }
       : change === "subtitle" ? { ...current, subtitle: "Changed" }
-      : { ...current, refs: [{ kind: "opaque", id: "changed" }] }),
-  })) }))
+      : { ...current, refs: [{ kind: "opaque", id: "changed" }] }))
   release.resolve()
   expect(await checking).toBe("base")
   expect(seen).toHaveLength(2)
@@ -707,9 +699,7 @@ test("capability reevaluation hard-refuses an async alive change", async () => {
   }))
   const checking = host.ensureAgentCapabilities(session.id, "workers")
   await entered.promise
-  await writer.write(document => ({ ...document, stations: document.stations.map(station => ({
-    ...station, sessions: station.sessions.map(current => current.id === session.id ? { ...current, alive: false } : current),
-  })) }))
+  await writer.write(document => withTendy(document, session.id, current => ({ ...current, alive: false })))
   release.resolve()
   await expect(checking).rejects.toThrow("changed during declaration")
   expect(calls).toBe(1)
@@ -732,13 +722,7 @@ test("session mail policy follows the current owner and is re-evaluated after re
   expect(await host.ensureAgentCapabilities(session.id, "workers")).toBe("granted")
   await host.userVerbs().move(session.id, "planner")
   expect(await host.ensureAgentCapabilities(session.id, "planner")).toBe("base")
-  await writer.write((document) => ({
-    ...document,
-    stations: document.stations.map((station) => ({
-      ...station,
-      sessions: station.sessions.map((current) => current.id === session.id ? { ...current, alive: false } : current),
-    })),
-  }))
+  await writer.write((document) => withTendy(document, session.id, (current) => ({ ...current, alive: false })))
   const restingToken = sessionsOf(writer, "planner")[0]!.token
   await host.userVerbs().revive(session.id, { then: "continue" })
   const revived = sessionsOf(writer, "planner")[0]!
@@ -953,8 +937,7 @@ test("a session's tool surface moves with its own grants and record, not with an
   await host.verbsFor("workers").mintGrant!({ sessionId: own.id, for: "user", resources: ["ticket"], operations: ["answer"], epoch: "own" })
   const granted = host.toolSurfaceOf(own.id)
   expect(granted).not.toBe(before)
-  await writer.write((document) => ({ ...document, stations: document.stations.map((station) => ({ ...station,
-    sessions: station.sessions.map((session) => session.id === own.id ? { ...session, refs: [{ kind: "role", id: "lead" }] } : session) })) }))
+  await writer.write((document) => withTendy(document, own.id, (session) => ({ ...session, refs: [{ kind: "role", id: "lead" }] })))
   expect(host.toolSurfaceOf(own.id)).not.toBe(granted)
   expect(host.toolSurfaceOf("sess-missing")).toBeUndefined()
 })
@@ -974,13 +957,7 @@ test("a token or activation change while mail policy is evaluated fails closed",
   const checking = host.ensureAgentCapabilities(session.id, "workers")
   await entered.promise
   generation = "workers-two"
-  await writer.write((document) => ({
-    ...document,
-    stations: document.stations.map((station) => ({
-      ...station,
-      sessions: station.sessions.map((current) => current.id === session.id ? { ...current, token: "0123456789abcdef0123456789abcdef" } : current),
-    })),
-  }))
+  await writer.write((document) => withTendy(document, session.id, (current) => ({ ...current, token: "0123456789abcdef0123456789abcdef" })))
   release.resolve()
   await expect(checking).rejects.toThrow("session capability owner changed during declaration")
 })
@@ -1002,10 +979,7 @@ test("an async mail policy cannot retain base reach after the session's role ref
   }))
   const preparing = host.ensureAgentCapabilities(session.id, "workers")
   await entered.promise
-  await writer.write(document => ({ ...document, stations: document.stations.map(station => ({
-    ...station, sessions: station.sessions.map(current => current.id === session.id
-      ? { ...current, refs: [{ kind: "restricted", id: "role" }] } : current),
-  })) }))
+  await writer.write(document => withTendy(document, session.id, current => ({ ...current, refs: [{ kind: "restricted", id: "role" }] })))
   released.resolve()
   expect(await preparing).toBe("granted")
   expect((await grantStore!.list()).filter(grant => grant.state === "active").map(grant => grant.resources)).toEqual([["target"]])
@@ -1019,10 +993,7 @@ test("prepared base mail is fenced at the mailbox commit when the policy snapsho
   const admission = await host.prepareAgentMail(sender.id, "workers")
   expect(admission.policy).toBe("base")
   expect(admission.assertBaseLive).not.toThrow()
-  await writer.write(document => ({ ...document, stations: document.stations.map(station => ({
-    ...station, sessions: station.sessions.map(current => current.id === sender.id
-      ? { ...current, refs: [{ kind: "restricted", id: "role" }] } : current),
-  })) }))
+  await writer.write(document => withTendy(document, sender.id, current => ({ ...current, refs: [{ kind: "restricted", id: "role" }] })))
   await expect(host.mail.send({ requestId: nextKey(), id: recipient.id, body: "Stale base send", delivery: "queue", when: "now" },
     { kind: "agent", sessionId: sender.id }, { assertLive: admission.assertBaseLive })).rejects.toThrow("mail authority changed")
   expect(sessionsOf(writer, "workers").find(current => current.id === recipient.id)!.mail).toBeUndefined()
@@ -1072,10 +1043,7 @@ test.each(["token", "owner", "activation"] as const)("prepared mail refuses a ch
   const admission = await host.prepareAgentMail(sender.id, "workers")
   if (change === "activation") generation = "activation-two"
   else if (change === "owner") await host.userVerbs().move(sender.id, "planner")
-  else await writer.write(document => ({ ...document, stations: document.stations.map(station => ({
-    ...station, sessions: station.sessions.map(current => current.id === sender.id
-      ? { ...current, token: "0123456789abcdef0123456789abcdef" } : current),
-  })) }))
+  else await writer.write(document => withTendy(document, sender.id, current => ({ ...current, token: "0123456789abcdef0123456789abcdef" })))
   expect(admission.assertBaseLive).toThrow("mail authority changed")
   if (change === "activation") expect(admission.assertIdentityLive).not.toThrow()
   else expect(admission.assertIdentityLive).toThrow("mail authority changed")
@@ -1335,9 +1303,7 @@ const hostingPort = (
   ...port,
 })
 
-const sessionsOf = (writer: StateWriter, stationId: string) =>
-  writer.current().stations.find((station) => station.id === stationId)
-    ?.sessions ?? []
+const sessionsOf = (writer: StateWriter, stationId: string) => tendiesOfRole(writer.current(), stationId)
 
 const conditionsOf = (writer: StateWriter, stationId: string) =>
   writer.current().stations.find((station) => station.id === stationId)
@@ -1415,7 +1381,7 @@ describe("the call gate on Tend calls", () => {
   const gatedWorld = async (runChecker: HostingPort["runChecker"], permissions: typeof PERMISSIONS | null = PERMISSIONS, clock: TestClock = testClock({ startsAt: 0 })) => {
     const world = await openWorld({ grants: true, clock })
     const safety = { id: "safety", title: "Safety", updatedRevision: 0, draw: null, view: null, conditions: [], sessions: [] }
-    await world.writer.write((document) => ({ ...document, stations: [...document.stations, safety], ...(permissions === null ? {} : { agents: { permissions } }) }))
+    await world.writer.write((document) => ({ ...withStationAdded(document, safety), ...(permissions === null ? {} : { agents: { permissions } }) }))
     world.host.wireHosting(hostingPort({ declaredFacts: () => ({ machine: "local", terminal: "fake" }), ...(runChecker === undefined ? {} : { runChecker }) }))
     const lead = await world.host.verbsFor("workers").spawn({ displayName: "PRs lead", refs: [{ kind: "prs-lead", id: "lead" }], launch: { executable: "sh", cwd: "/work/tend" } })
     await world.host.verbsFor("workers").mintGrant!({ sessionId: lead.id, for: "user", resources: ["@action"], operations: ["actions.prs.review"], epoch: "lead" })
@@ -1459,7 +1425,7 @@ describe("the call gate on Tend calls", () => {
     await clock.advance(CHECK_DEADLINE_MS)
     expect(await admission).toStartWith("PERMISSION_PENDING\nCall: actions.prs.review")
     expect(ran).toBe(false)
-    const bodiesOf = (document: StateDocument): string[] => (document.stations.flatMap((station) => station.sessions).find((session) => session.id === lead.id)?.mail?.messages ?? []).map((message) => message.body)
+    const bodiesOf = (document: StateDocument): string[] => (tendyIn(document, lead.id)?.session.mail?.messages ?? []).map((message) => message.body)
     const mailed = new Promise<string[]>((resolve) => {
       const stop = writer.subscribe((document) => {
         if (bodiesOf(document).length === 0) return
@@ -1484,7 +1450,7 @@ describe("the call gate on Tend calls", () => {
     await clock.whenPending((pending) => pending.includes(CHECK_DEADLINE_MS))
     await clock.advance(CHECK_DEADLINE_MS)
     expect(await admission).toContain("if it allows this read you'll get the answer by mail")
-    const bodiesOf = (document: StateDocument): string[] => (document.stations.flatMap((station) => station.sessions).find((session) => session.id === lead.id)?.mail?.messages ?? []).map((message) => message.body)
+    const bodiesOf = (document: StateDocument): string[] => (tendyIn(document, lead.id)?.session.mail?.messages ?? []).map((message) => message.body)
     const mailed = new Promise<string[]>((resolve) => {
       const stop = writer.subscribe((document) => {
         if (bodiesOf(document).length === 0) return
@@ -1523,15 +1489,14 @@ describe("the call gate on Tend calls", () => {
   test("a station judges a command for its own session as that session's own shell call at its program's door; another station may not, and an ungated program runs it", async () => {
     const heard: GatedCall[] = []
     const { host, lead, writer } = await gatedWorld(async (_checker, call) => { heard.push(call); return { allow: false, reason: "Workers ask PRs for GitHub reads." } }, { ...PERMISSIONS, gated: ["tend", "pi"] })
-    const asProgram = (program: string) => writer.write((document) => ({ ...document, stations: document.stations.map((station) => ({ ...station, sessions: station.sessions.map((session) => session.id === lead.id
-      ? { ...session, run: { kind: "conversation", keepAlive: false, rest: { kind: "none" }, program, sessionFile: "/tmp/history.jsonl", summary: { status: "idle", revision: 0, epoch: 1, pendingRequests: 0 } } } as typeof session
-      : session) })) }))
+    const asProgram = (program: string) => writer.write((document) => withTendy(document, lead.id, (session) =>
+      ({ ...session, run: { kind: "conversation", keepAlive: false, rest: { kind: "none" }, program, sessionFile: "/tmp/history.jsonl", summary: { status: "idle", revision: 0, epoch: 1, pendingRequests: 0 } } } as typeof session)))
     await asProgram("pi")
     const command = { sessionId: lead.id, argv: ["gh", "pr", "list", "--search", "is:open"], cwd: null }
     expect(await host.verbsFor("workers").judgeCommand!(command)).toEqual({ verdict: "refused", reason: "Workers ask PRs for GitHub reads." })
     expect(heard).toEqual([expect.objectContaining({ sessionId: lead.id, door: "pi", kind: "shell", tool: "bash", subject: "gh pr list --search is:open", cwd: "/work/tend" })])
     expect(host.gate.checks({ sessionId: lead.id })).toMatchObject([{ verdict: "refused", tool: "bash", subject: "gh pr list --search is:open" }])
-    await writer.write((document) => ({ ...document, stations: [...document.stations, { id: "backlog", title: "Backlog", updatedRevision: 0, draw: null, view: null, conditions: [], sessions: [] }] }))
+    await writer.write((document) => withStationAdded(document, { id: "backlog", title: "Backlog", updatedRevision: 0, draw: null, view: null, conditions: [], sessions: [] }))
     await expect(host.verbsFor("backlog").judgeCommand!(command)).rejects.toThrow("a station judges only its own sessions' commands")
     await asProgram("claude-code")
     expect(await host.verbsFor("workers").judgeCommand!(command)).toEqual({ verdict: "allowed", reason: "No checker gates this session's program.", standing: false })
@@ -1541,9 +1506,8 @@ describe("the call gate on Tend calls", () => {
   test("a command for a gated session whose program has no shell reading is refused with the reason, and the checker never hears it", async () => {
     const heard: GatedCall[] = []
     const { host, lead, writer } = await gatedWorld(async (_checker, call) => { heard.push(call); return { allow: true, reason: "Fine." } }, { ...PERMISSIONS, gated: ["tend", "codex"] })
-    await writer.write((document) => ({ ...document, stations: document.stations.map((station) => ({ ...station, sessions: station.sessions.map((session) => session.id === lead.id
-      ? { ...session, run: { kind: "conversation", keepAlive: false, rest: { kind: "none" }, program: "codex", sessionFile: "/tmp/history.jsonl", summary: { status: "idle", revision: 0, epoch: 1, pendingRequests: 0 } } } as typeof session
-      : session) })) }))
+    await writer.write((document) => withTendy(document, lead.id, (session) =>
+      ({ ...session, run: { kind: "conversation", keepAlive: false, rest: { kind: "none" }, program: "codex", sessionFile: "/tmp/history.jsonl", summary: { status: "idle", revision: 0, epoch: 1, pendingRequests: 0 } } } as typeof session)))
     expect(await host.verbsFor("workers").judgeCommand!({ sessionId: lead.id, argv: ["gh", "pr", "list"], cwd: null }))
       .toEqual({ verdict: "refused", reason: 'Tend cannot read the shell calls of "codex", so it cannot judge a command run for it.' })
     expect(heard).toEqual([])
@@ -1552,9 +1516,8 @@ describe("the call gate on Tend calls", () => {
   test("a command a station judges for its session is judged where it runs, journalled with the station's hand, never stops the session's turn, and its allow-once mails the session nothing", async () => {
     const heard: GatedCall[] = []
     const { host, lead, writer } = await gatedWorld(async (_checker, call) => { heard.push(call); return { allow: false, reason: "Workers ask PRs for GitHub reads." } }, { ...PERMISSIONS, gated: ["tend", "pi"] })
-    await writer.write((document) => ({ ...document, stations: document.stations.map((station) => ({ ...station, sessions: station.sessions.map((session) => session.id === lead.id
-      ? { ...session, run: { kind: "conversation", keepAlive: false, rest: { kind: "none" }, program: "pi", sessionFile: "/tmp/history.jsonl", summary: { status: "idle", revision: 0, epoch: 1, pendingRequests: 0 } } } as typeof session
-      : session) })) }))
+    await writer.write((document) => withTendy(document, lead.id, (session) =>
+      ({ ...session, run: { kind: "conversation", keepAlive: false, rest: { kind: "none" }, program: "pi", sessionFile: "/tmp/history.jsonl", summary: { status: "idle", revision: 0, epoch: 1, pendingRequests: 0 } } } as typeof session)))
     for (const _ of [1, 2, 3, 4, 5, 6]) await host.verbsFor("workers").judgeCommand!({ sessionId: lead.id, argv: ["gh", "pr", "list"], cwd: "/work/other" })
     expect(heard.map((call) => [call.cwd, call.via])).toEqual(Array.from({ length: 6 }, () => ["/work/other", { kind: "on-behalf", stationId: "workers" }]))
     const own = await host.judgeProgramCall(lead.id, { door: "pi", tool: "bash", input: { command: "gh pr view 1" }, cwd: "/work/tend" }, null)
@@ -1562,7 +1525,7 @@ describe("the call gate on Tend calls", () => {
     const checks = host.gate.checks({ sessionId: lead.id })
     expect(checks.at(-1)).toMatchObject({ subject: "gh pr list", via: { kind: "on-behalf", stationId: "workers" } })
     await host.verbsFor("safety").allowOnce!({ checkId: checks.at(-1)!.id })
-    const bodies = (writer.current().stations.flatMap((station) => station.sessions).find((session) => session.id === lead.id)?.mail?.messages ?? []).map((message) => message.body)
+    const bodies = (tendyIn(writer.current(), lead.id)?.session.mail?.messages ?? []).map((message) => message.body)
     expect(bodies.filter((body) => body.includes("The person allowed"))).toEqual([])
     expect(await host.verbsFor("workers").judgeCommand!({ sessionId: lead.id, argv: ["gh", "pr", "list"], cwd: "/work/other" })).toEqual({ verdict: "allowed", reason: "The person allowed this call once.", standing: false })
   })
@@ -1571,7 +1534,7 @@ describe("the call gate on Tend calls", () => {
     const { host, writer, use } = await gatedWorld(async () => ({ allow: false, reason: "Not asked." }))
     await host.admitGrantedCall(use, async () => {}).catch(() => undefined)
     const other = { id: "backlog", title: "Backlog", updatedRevision: 0, draw: null, view: null, conditions: [], sessions: [] }
-    await writer.write((document) => ({ ...document, stations: [...document.stations, other] }))
+    await writer.write((document) => withStationAdded(document, other))
     const [refused] = (await host.verbsFor("workers").permissionChecks!({})).checks
     expect(refused).toMatchObject({ verdict: "refused", caller: { stationId: "workers" } })
     expect((await host.verbsFor("backlog").permissionChecks!({})).checks).toEqual([])
@@ -1599,7 +1562,7 @@ describe("the call gate on Tend calls", () => {
     const push = { door: "claude-code", tool: "Bash", input: { command: "git push origin main" }, cwd: "/work/tend" }
     await host.judgeProgramCall(lead.id, push, null)
     await host.verbsFor("safety").allowOnce!({ checkId: host.gate.checks({ sessionId: lead.id })[0]!.id })
-    const living = (alive: boolean) => writer.write((document) => ({ ...document, stations: document.stations.map((station) => ({ ...station, sessions: station.sessions.map((session) => session.id === lead.id ? { ...session, alive } : session) })) }))
+    const living = (alive: boolean) => writer.write((document) => withTendy(document, lead.id, (session) => ({ ...session, alive })))
     await living(false)
     await living(true)
     expect(await host.judgeProgramCall(lead.id, push, null)).toMatchObject({ verdict: "allowed", reason: "The person allowed this call once." })
@@ -1788,9 +1751,9 @@ describe("spawn", () => {
   test("a refused durable publication invalidates startup before retiring the orphan", async () => {
     const directory = await mkdtemp(join(tmpdir(), "tend-starting-write-"))
     const backingWriter = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
-    await backingWriter.write((document) => ({
+    await backingWriter.write((document) => stateDocumentOf({
       ...document,
-      stations: [bareStation("workers")],
+      stations: [{ ...bareStation("workers"), sessions: [] }],
     }))
     const writer: StateWriter = {
       ...backingWriter,
@@ -1972,9 +1935,9 @@ describe("spawn", () => {
   test("a hosting daemon records its assigned canonical machine identity", async () => {
     const directory = await mkdtemp(join(tmpdir(), "tend-remote-sessions-"))
     const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
-    await writer.write((document) => ({
+    await writer.write((document) => stateDocumentOf({
       ...document,
-      stations: [bareStation("workers")],
+      stations: [{ ...bareStation("workers"), sessions: [] }],
     }))
     const fake = fakeTerminal()
     const host = sessionHost({
@@ -2078,9 +2041,9 @@ describe("spawn", () => {
   test("an adapter call that does not answer fails after 5 seconds", async () => {
     const directory = await mkdtemp(join(tmpdir(), "tend-sessions-"))
     const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
-    await writer.write((document) => ({
+    await writer.write((document) => stateDocumentOf({
       ...document,
-      stations: [bareStation("workers")],
+      stations: [{ ...bareStation("workers"), sessions: [] }],
     }))
     const scheduled: Array<{ callback: () => void; delayMs: number }> = []
     const host = sessionHost({
@@ -2123,9 +2086,9 @@ describe("spawn", () => {
   test("a spawn that answers after its timeout is killed instead of orphaned", async () => {
     const directory = await mkdtemp(join(tmpdir(), "tend-sessions-"))
     const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
-    await writer.write((document) => ({
+    await writer.write((document) => stateDocumentOf({
       ...document,
-      stations: [bareStation("workers")],
+      stations: [{ ...bareStation("workers"), sessions: [] }],
     }))
     const scheduled = new Map<unknown, () => void>()
     const killed: string[] = []
@@ -2201,9 +2164,9 @@ describe("archive's walls", () => {
   test("an archive whose kill answers after its timeout records the irreversible death", async () => {
     const directory = await mkdtemp(join(tmpdir(), "tend-sessions-"))
     const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
-    await writer.write((document) => ({
+    await writer.write((document) => stateDocumentOf({
       ...document,
-      stations: [bareStation("workers")],
+      stations: [{ ...bareStation("workers"), sessions: [] }],
     }))
     const scheduled = new Map<unknown, () => void>()
     let blockKill = false
@@ -2437,7 +2400,7 @@ describe("the alive poll", () => {
         },
       ],
     }))
-    await writer.write((document) => ({ ...document, stations }))
+    await writer.write((document) => stateDocumentOf({ ...document, stations }))
     type Scheduled = {
       callback: () => void
       delayMs: number
@@ -2559,17 +2522,7 @@ describe("the alive poll", () => {
       }
     const polling = host.pollOnce()
     await started
-    await writer.write((document) => ({
-      ...document,
-      stations: document.stations.map((station) => ({
-        ...station,
-        sessions: station.sessions.map((session) =>
-          session.id === id
-            ? { ...session, terminalSessionId: "new-incarnation", alive: true }
-            : session,
-        ),
-      })),
-    }))
+    await writer.write((document) => withTendy(document, id, (session) => ({ ...session, terminalSessionId: "new-incarnation", alive: true })))
     release()
     await polling
 
@@ -2683,16 +2636,10 @@ describe("move", () => {
       displayName: "X",
       launch: { executable: "sh" },
     })
-    await writer.write((document) => ({
-      ...document,
-      stations: document.stations.map((station) => ({
-        ...station,
-        sessions: station.sessions.map((session) => ({
-          ...session,
-          card: { station: { note: "from workers" }, agent: { hand: "mine" } },
-        })),
-      })),
-    }))
+    await writer.write((document) => withEachTendy(document, (session) => ({
+      ...session,
+      card: { station: { note: "from workers" }, agent: { hand: "mine" } },
+    })))
     await host.verbsFor("workers").move(id, "planner")
     expect(sessionsOf(writer, "workers")).toEqual([])
     const [moved] = sessionsOf(writer, "planner")
@@ -2762,11 +2709,7 @@ describe("move", () => {
     })
     await host.moveAll("workers", "declared-id")
     expect(sessionsOf(writer, "workers")).toEqual([])
-    expect(
-      writer.current().stations
-        .find((station) => station.id === "declared-id")
-        ?.sessions.map((session) => session.id),
-    ).toEqual([id])
+    expect(tendiesOfRole(writer.current(), "declared-id").map((session) => session.id)).toEqual([id])
     await runtime.dispose(); await writer.close()
   })
 
@@ -2897,9 +2840,7 @@ describe("the agent's direct self reach", () => {
     await host.userVerbs().move(id, "planner")
     release()
     const [outcome] = await Promise.allSettled([archive])
-    const remaining = writer.current().stations.flatMap(
-      (station) => station.sessions,
-    )
+    const remaining = tendiesIn(writer.current())
     const archived = writer.current().archived
     await runtime.dispose(); await writer.close()
 
@@ -3020,15 +2961,8 @@ describe("archive, restore, rename — amendment 01", () => {
       displayName: "Sprout",
       launch: { executable: "sh" },
     })
-    await writer.write((document) => ({
-      ...document,
-      stations: document.stations.map((station) => ({
-        ...station,
-        sessions: station.sessions.map((session) => session.id === id
-          ? { ...rawSession(session), alive: false, run: { kind: "conversation" as const, keepAlive: false, rest: { kind: "none" as const }, program: "pi", sessionFile: `/state/${id}.jsonl`, summary: { status: "idle" as const, revision: 0, epoch: 1, pendingRequests: 0 } } }
-          : session),
-      })),
-    }))
+    await writer.write((document) => withTendy(document, id, (session) =>
+      ({ ...rawSession(session), alive: false, run: { kind: "conversation" as const, keepAlive: false, rest: { kind: "none" as const }, program: "pi", sessionFile: `/state/${id}.jsonl`, summary: { status: "idle" as const, revision: 0, epoch: 1, pendingRequests: 0 } } })))
     const self = { kind: "agent", sessionId: id } as const
     await host.code.save({ name: "gather", kind: "program", source: "return 1" }, self)
     expect((await host.code.list(self)).code.map((entry) => entry.name)).toEqual(["gather"])
@@ -3231,11 +3165,10 @@ describe("archive, restore, rename — amendment 01", () => {
 
   test("two successors of one removed station can each restore its sessions", async () => {
     const { writer, host, id } = await archivedUnderRemovedStation({ planner: ["workers"], reviewers: ["workers"] })
-    await writer.write((document) => ({ ...document, stations: [...document.stations, bareStation("reviewers")] }))
+    await writer.write((document) => withStationAdded(document, { ...bareStation("reviewers"), sessions: [] }))
     const second = await host.verbsFor("planner").spawn({ displayName: "Second", launch: { executable: "sh" } })
     await writer.write((document) => ({
-      ...document,
-      stations: document.stations.map((station) => station.id === "planner" ? { ...station, sessions: station.sessions.filter((session) => session.id !== second.id) } : station),
+      ...withoutTendy(document, second.id),
       archived: [...document.archived, { stationId: "workers", session: { ...sessionsOf(writer, "planner").find((session) => session.id === second.id)!, alive: false } }],
     }))
     await host.verbsFor("planner").restore(id)
@@ -3629,9 +3562,9 @@ describe("archive, restore, rename — amendment 01", () => {
   test("deleteArchived includes an archive committed before its serialized update", async () => {
     const directory = await mkdtemp(join(tmpdir(), "tend-delete-archived-race-"))
     const backingWriter = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
-    await backingWriter.write((document) => ({
+    await backingWriter.write((document) => stateDocumentOf({
       ...document,
-      stations: [bareStation("workers"), bareStation("planner")],
+      stations: [{ ...bareStation("workers"), sessions: [] }, { ...bareStation("planner"), sessions: [] }],
     }))
     let interleaveNextWrite = false
     let lateId = ""
@@ -3641,18 +3574,10 @@ describe("archive, restore, rename — amendment 01", () => {
         if (interleaveNextWrite) {
           interleaveNextWrite = false
           await backingWriter.write((document) => {
-            const late = document.stations
-              .flatMap((station) => station.sessions)
-              .find((session) => session.id === lateId)
+            const late = tendyIn(document, lateId)?.session
             if (late === undefined) throw new Error("The late session was not live.")
             return {
-              ...document,
-              stations: document.stations.map((station) => ({
-                ...station,
-                sessions: station.sessions.filter(
-                  (session) => session.id !== lateId,
-                ),
-              })),
+              ...withoutTendy(document, lateId),
               archived: [
                 ...document.archived,
                 {
@@ -4014,15 +3939,7 @@ describe("the arc-B review pins", () => {
 
 describe("the arc-C review pins — CAS width", () => {
   const queueDeathOf = (writer: StateWriter, id: string) =>
-    writer.write((document) => ({
-      ...document,
-      stations: document.stations.map((station) => ({
-        ...station,
-        sessions: station.sessions.map((session) =>
-          session.id === id ? { ...session, alive: false } : session,
-        ),
-      })),
-    }))
+    writer.write((document) => withTendy(document, id, (session) => ({ ...session, alive: false })))
 
   test("an archive racing its own adapter kill against the alive-poll commits the converged death (F1)", async () => {
     const { writer, host, fake } = await openWorld()
@@ -4146,9 +4063,9 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
   test("a rejected late-spawn compensation is surfaced instead of swallowed", async () => {
     const directory = await mkdtemp(join(tmpdir(), "tend-sessions-cleanup-"))
     const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
-    await writer.write((document) => ({
+    await writer.write((document) => stateDocumentOf({
       ...document,
-      stations: [bareStation("workers")],
+      stations: [{ ...bareStation("workers"), sessions: [] }],
     }))
     const scheduled = new Map<unknown, () => void>()
     let finishSpawn!: (id: string) => void
@@ -4209,9 +4126,9 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
   test("a hanging late-spawn compensation gets its own five-second bound", async () => {
     const directory = await mkdtemp(join(tmpdir(), "tend-sessions-cleanup-"))
     const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
-    await writer.write((document) => ({
+    await writer.write((document) => stateDocumentOf({
       ...document,
-      stations: [bareStation("workers")],
+      stations: [{ ...bareStation("workers"), sessions: [] }],
     }))
     const scheduled = new Map<unknown, { callback: () => void; delayMs: number }>()
     let finishSpawn!: (id: string) => void
@@ -4274,9 +4191,9 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
   test("a hanging refused-spawn cleanup gets its own five-second bound", async () => {
     const directory = await mkdtemp(join(tmpdir(), "tend-sessions-cleanup-"))
     const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
-    await writer.write((document) => ({
+    await writer.write((document) => stateDocumentOf({
       ...document,
-      stations: [bareStation("workers")],
+      stations: [{ ...bareStation("workers"), sessions: [] }],
     }))
     const scheduled = new Map<unknown, { callback: () => void; delayMs: number }>()
     let releaseKill!: () => void
@@ -4298,7 +4215,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
       id: "refused-cleanup",
       spawn: () =>
         fakeTerminalSpawn((async () => {
-          await writer.write((document) => ({ ...document, stations: [] }))
+          await writer.write((document) => stateDocumentOf({ ...document, stations: [] }))
           return "orphan-2"
         })(), () =>
           new Promise<void>((resolve) => {
@@ -4335,9 +4252,9 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     async (outcome) => {
       const directory = await mkdtemp(join(tmpdir(), "tend-sessions-cleanup-"))
       const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
-      await writer.write((document) => ({
+      await writer.write((document) => stateDocumentOf({
         ...document,
-        stations: [bareStation("workers")],
+        stations: [{ ...bareStation("workers"), sessions: [] }],
       }))
       const killed: string[] = []
       const errors = recorder()
@@ -4349,7 +4266,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
         id: "refused-cleanup-result",
         spawn: () =>
           fakeTerminalSpawn((async () => {
-            await writer.write((document) => ({ ...document, stations: [] }))
+            await writer.write((document) => stateDocumentOf({ ...document, stations: [] }))
             return "orphan-result"
           })(), async (id) => {
             killed.push(id)
@@ -4386,9 +4303,9 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     async (outcome) => {
       const directory = await mkdtemp(join(tmpdir(), "tend-sessions-cleanup-"))
       const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
-      await writer.write((document) => ({
+      await writer.write((document) => stateDocumentOf({
         ...document,
-        stations: [bareStation("workers")],
+        stations: [{ ...bareStation("workers"), sessions: [] }],
       }))
       const scheduled = new Map<
         unknown,
@@ -4419,13 +4336,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
           const result = spawnCount === 1
             ? Promise.resolve("old-terminal")
             : (async () => {
-                await writer.write((document) => ({
-                  ...document,
-                  stations: document.stations.map((station) => ({
-                    ...station,
-                    sessions: [],
-                  })),
-                }))
+                await writer.write((document) => tendiesIn(document).reduce((next, held) => withoutTendy(next, held.session.id), document))
                 return "new-orphan"
               })()
           return fakeTerminalSpawn(result, async (id) => {
@@ -4495,9 +4406,9 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
   ])("cleanup identity is lossless for $name", async (example) => {
     const directory = await mkdtemp(join(tmpdir(), "tend-sessions-cleanup-"))
     const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
-    await writer.write((document) => ({
+    await writer.write((document) => stateDocumentOf({
       ...document,
-      stations: [bareStation("first"), bareStation("second")],
+      stations: [{ ...bareStation("first"), sessions: [] }, { ...bareStation("second"), sessions: [] }],
     }))
     const firstKills: string[] = []
     const secondKills: string[] = []
@@ -4582,9 +4493,9 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
   test("routine cleanup retries back off, exhaust finitely, and remain for one final stop reconciliation", async () => {
     const directory = await mkdtemp(join(tmpdir(), "tend-sessions-cleanup-"))
     const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
-    await writer.write((document) => ({
+    await writer.write((document) => stateDocumentOf({
       ...document,
-      stations: [bareStation("workers")],
+      stations: [{ ...bareStation("workers"), sessions: [] }],
     }))
     let kills = 0
     let stopCanResolve = false
@@ -4598,7 +4509,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
       id: "retry-policy",
       spawn: () =>
         fakeTerminalSpawn((async () => {
-          await writer.write((document) => ({ ...document, stations: [] }))
+          await writer.write((document) => stateDocumentOf({ ...document, stations: [] }))
           return "orphan"
         })(), async () => {
           kills += 1
@@ -4641,9 +4552,9 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
   test("cleanup capacity backpressures before another external process starts", async () => {
     const directory = await mkdtemp(join(tmpdir(), "tend-sessions-cleanup-"))
     const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
-    await writer.write((document) => ({
+    await writer.write((document) => stateDocumentOf({
       ...document,
-      stations: [bareStation("workers")],
+      stations: [{ ...bareStation("workers"), sessions: [] }],
     }))
     let spawnCalls = 0
     let refuseCommit = true
@@ -4659,7 +4570,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
         fakeTerminalSpawn((async () => {
           spawnCalls += 1
           if (refuseCommit) {
-            await writer.write((document) => ({ ...document, stations: [] }))
+            await writer.write((document) => stateDocumentOf({ ...document, stations: [] }))
           }
           return `orphan-${spawnCalls}`
         })(), async () => {
@@ -4678,9 +4589,9 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
           launch: { executable: "sh" },
         }),
       ).rejects.toThrow(/left the board mid-spawn/)
-      await writer.write((document) => ({
+      await writer.write((document) => stateDocumentOf({
         ...document,
-        stations: [bareStation("workers")],
+        stations: [{ ...bareStation("workers"), sessions: [] }],
       }))
       refuseCommit = false
 
@@ -4699,9 +4610,9 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
   test("concurrent polls dedupe one retained cleanup and use its retired adapter", async () => {
     const directory = await mkdtemp(join(tmpdir(), "tend-sessions-cleanup-"))
     const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
-    await writer.write((document) => ({
+    await writer.write((document) => stateDocumentOf({
       ...document,
-      stations: [bareStation("workers")],
+      stations: [{ ...bareStation("workers"), sessions: [] }],
     }))
     let kills = 0
     let hang = false
@@ -4715,7 +4626,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
       id: "retired-exact-instance",
       spawn: () =>
         fakeTerminalSpawn((async () => {
-          await writer.write((document) => ({ ...document, stations: [] }))
+          await writer.write((document) => stateDocumentOf({ ...document, stations: [] }))
           return "orphan"
         })(), async () => {
           kills += 1
@@ -4759,9 +4670,9 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
   test("a shutdown owns a timed-out spawn through late rejection, final cleanup, and closed admission", async () => {
     const directory = await mkdtemp(join(tmpdir(), "tend-sessions-cleanup-"))
     const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
-    await writer.write((document) => ({
+    await writer.write((document) => stateDocumentOf({
       ...document,
-      stations: [bareStation("workers")],
+      stations: [{ ...bareStation("workers"), sessions: [] }],
     }))
     const scheduled = new Map<
       unknown,
@@ -4889,9 +4800,9 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
   test("stop cannot accept a result-phase operation it already retired", async () => {
     const directory = await mkdtemp(join(tmpdir(), "tend-sessions-stop-race-"))
     const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
-    await writer.write((document) => ({
+    await writer.write((document) => stateDocumentOf({
       ...document,
-      stations: [bareStation("workers")],
+      stations: [{ ...bareStation("workers"), sessions: [] }],
     }))
     let revealResult!: (id: string) => void
     let noteSpawnStarted!: () => void
@@ -4956,9 +4867,9 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
   test("stop cannot publish a result between credential settlement and retirement", async () => {
     const directory = await mkdtemp(join(tmpdir(), "tend-sessions-stop-settle-"))
     const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
-    await writer.write((document) => ({
+    await writer.write((document) => stateDocumentOf({
       ...document,
-      stations: [bareStation("workers")],
+      stations: [{ ...bareStation("workers"), sessions: [] }],
     }))
     const scheduled = new Map<unknown, { callback: () => void }>()
     let notePollStarted!: () => void
@@ -5090,9 +5001,9 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
   test("a shutdown owns a timed-out revive through a hanging late cleanup, cut at the owner stop bound, and its final pass", async () => {
     const directory = await mkdtemp(join(tmpdir(), "tend-sessions-cleanup-"))
     const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
-    await writer.write((document) => ({
+    await writer.write((document) => stateDocumentOf({
       ...document,
-      stations: [bareStation("workers")],
+      stations: [{ ...bareStation("workers"), sessions: [] }],
     }))
     const scheduled = new Map<
       unknown,
@@ -5182,9 +5093,9 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
   test("a shutdown bounds and diagnoses a contract-violating spawn whose result and retirement never settle", async () => {
     const directory = await mkdtemp(join(tmpdir(), "tend-sessions-cleanup-"))
     const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
-    await writer.write((document) => ({
+    await writer.write((document) => stateDocumentOf({
       ...document,
-      stations: [bareStation("workers")],
+      stations: [{ ...bareStation("workers"), sessions: [] }],
     }))
     const scheduled = new Map<
       unknown,
@@ -5267,9 +5178,9 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
   test("a shutdown cuts an in-flight cleanup attempt at the owner stop bound, still asks once more, and diagnoses what remains", async () => {
     const directory = await mkdtemp(join(tmpdir(), "tend-sessions-cleanup-"))
     const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
-    await writer.write((document) => ({
+    await writer.write((document) => stateDocumentOf({
       ...document,
-      stations: [bareStation("workers")],
+      stations: [{ ...bareStation("workers"), sessions: [] }],
     }))
     const scheduled = new Map<unknown, { callback: () => void; delayMs: number }>()
     let kills = 0
@@ -5291,7 +5202,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
       id: "stop-cleanup",
       spawn: () =>
         fakeTerminalSpawn((async () => {
-          await writer.write((document) => ({ ...document, stations: [] }))
+          await writer.write((document) => stateDocumentOf({ ...document, stations: [] }))
           return "orphan"
         })(), async () => {
           kills += 1
@@ -5350,14 +5261,7 @@ describe("the user's procedures", () => {
 
     await writer.write(
       (document) => {
-        const next = {
-          ...document,
-          stations: document.stations.map((station) =>
-            station.id === "workers"
-              ? {
-                  ...station,
-                  sessions: [
-                    {
+        const next = withTendyAdded(document, "workers", {
                       id: "survivor",
                       callsign: "called-survivor",
                       identityRevision: 0,
@@ -5369,12 +5273,7 @@ describe("the user's procedures", () => {
                       token: "token",
                       launch: { executable: "sh" },
                       card: { station: null, agent: null }, asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] },
-                    },
-                  ],
-                }
-              : station,
-          ),
-        }
+                    })
         const prepared = host.prepareAdapterRegistry(
           { removeStationIds: ["workers"], replacements: [] },
           next,
@@ -5396,14 +5295,7 @@ describe("the user's procedures", () => {
     const old = fakeTerminal("old")
     host.registerAdapter("workers", old.terminal)
     host.unregisterAdapter("workers")
-    await writer.write((document) => ({
-      ...document,
-      stations: document.stations.map((station) =>
-        station.id === "workers"
-          ? {
-              ...station,
-              sessions: [
-                {
+    await writer.write((document) => withTendyAdded(document, "workers", {
                   id: "orphan",
                   callsign: "called-orphan",
                   identityRevision: 0,
@@ -5415,12 +5307,7 @@ describe("the user's procedures", () => {
                   token: "token",
                   launch: { executable: "sh" },
                   card: { station: null, agent: null }, asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] },
-                },
-              ],
-            }
-          : station,
-      ),
-    }))
+                }))
 
     await host.userVerbs().archive("orphan")
 
@@ -5624,7 +5511,7 @@ describe("the user's procedures", () => {
       { displayName: "Default", program: "pi" },
       { displayName: "Picked", program: "claude-code" },
     ])
-    expect(writer.current().stations.find((station) => station.id === "planner")?.sessions).toEqual([])
+    expect(tendiesOfRole(writer.current(), "planner")).toEqual([])
     await runtime.dispose(); await writer.close()
   })
 
@@ -5897,14 +5784,7 @@ describe("the user's procedures", () => {
 
   test("a spawn with a link writes the session and the shape's link in one accept; a bad link launches nothing", async () => {
     const { writer, host, fake } = await openWorld()
-    await writer.write((document) => ({
-      ...document,
-      stations: document.stations.map((station) =>
-        station.id === "planner"
-          ? {
-              ...station,
-              sessions: [
-                {
+    await writer.write((document) => withTendyAdded(document, "planner", {
                   id: "sess-plan",
                   callsign: "called-sess-plan",
                   identityRevision: 0,
@@ -5932,12 +5812,7 @@ describe("the user's procedures", () => {
                       },
                     },
                   },
-                },
-              ],
-            }
-          : station,
-      ),
-    }))
+                }))
     const before = writer.current().revision
     const { id } = await host.userVerbs().spawnInto("workers", {
       displayName: "Worker",
@@ -5947,7 +5822,7 @@ describe("the user's procedures", () => {
     const after = writer.current()
     expect(after.revision).toBe(before + 1)
     expect(sessionsOf(writer, "workers").map((session) => session.id)).toEqual([id])
-    const planner = after.stations.find((station) => station.id === "planner")!.sessions[0]!.run
+    const planner = tendiesOfRole(after, "planner")[0]!.run
     if (planner?.kind !== "conversation") throw new Error("unreachable")
     expect(planner.boards?.plan?.shapes[0]?.link).toEqual({ session: id })
     expect(planner.boards?.plan?.revision).toBe(2)
@@ -6014,14 +5889,7 @@ describe("the user's procedures", () => {
         return { currentProgram: "peer", programs: programs.map((program) => ({ id: program.id, label: program.id, state: "installed" as const, available: true })) }
       },
     } as never)
-    await writer.write((document) => ({
-      ...document,
-      stations: document.stations.map((station) =>
-        station.id === "workers"
-          ? {
-              ...station,
-              sessions: [
-                {
+    await writer.write((document) => withTendyAdded(document, "workers", {
                   id: "sess-chooser",
                   callsign: "called-sess-chooser",
                   identityRevision: 0,
@@ -6040,12 +5908,7 @@ describe("the user's procedures", () => {
                     sessionFile: "/state/sess-chooser.jsonl",
                     summary: { status: "idle" as const, revision: 0, epoch: 1, pendingRequests: 0 },
                   },
-                },
-              ],
-            }
-          : station,
-      ),
-    }))
+                }))
     const answer = await host.userVerbs().programs({ id: "sess-chooser" })
     expect(answer.currentProgram).toBe("peer")
     expect(answer.programs.map((row) => row.id)).toEqual(["peer"])
@@ -6108,11 +5971,7 @@ describe("session lifecycle hooks (§6)", () => {
             stationId,
             reason: event.reason,
             session: event.session,
-            onBoard: world.writer
-              .current()
-              .stations.flatMap((station) =>
-                station.sessions.map((session) => session.id),
-              ),
+            onBoard: tendiesIn(world.writer.current()).map((held) => held.session.id),
             killedTerminals: [...world.fake.kills],
           }
           removals.push(call)
@@ -6674,7 +6533,7 @@ describe("session lifecycle hooks (§6)", () => {
     const world = await lifecycleWorld()
     const sender = await spawnOwned(world, "Sender")
     const id = await spawnOwned(world, "Archiving")
-    const callsign = world.writer.current().stations.flatMap((station) => station.sessions).find((session) => session.id === id)!.callsign
+    const callsign = tendyIn(world.writer.current(), id)!.session.callsign
     let entered!: () => void
     const running = new Promise<void>((resolve) => { entered = resolve })
     let release!: () => void
@@ -6812,7 +6671,7 @@ describe("daemon-owned session polling", () => {
     const owner = createDaemonRuntime()
     const directory = await mkdtemp(join(tmpdir(), "tend-poll-owner-"))
     const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: owner.scope("writer"), stateDirectory: directory })
-    await writer.write(document => ({ ...document, stations: [{ ...bareStation("workers"), sessions: [{
+    await writer.write(document => stateDocumentOf({ ...document, stations: [{ ...bareStation("workers"), sessions: [{
       id: "worker", callsign: "called-worker", identityRevision: 0, displayName: "Worker", alive: true, machine: "local", terminal: "held",
       terminalSessionId: "live", token: "worker-token", launch: { executable: "sh" },
       card: { station: null, agent: null }, asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] },
@@ -6857,7 +6716,7 @@ describe("daemon-owned session polling", () => {
     const owner = createDaemonRuntime()
     const directory = await mkdtemp(join(tmpdir(), "tend-poll-commit-"))
     const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: owner.scope("writer"), stateDirectory: directory })
-    await writer.write(document => ({ ...document, stations: [bareStation("workers")] }))
+    await writer.write(document => stateDocumentOf({ ...document, stations: [{ ...bareStation("workers"), sessions: [] }] }))
     const alive = Promise.withResolvers<boolean>()
     const enteredAlive = Promise.withResolvers<void>()
     const enteredCommit = Promise.withResolvers<void>()
@@ -6892,7 +6751,7 @@ describe("daemon-owned session polling", () => {
       alive: () => { if (!holdWrites) return Promise.resolve(true); enteredAlive.resolve(); return alive.promise },
     })
     try {
-      await writer.write(document => ({ ...document, stations: [{ ...bareStation("workers"), sessions: [{
+      await writer.write(document => stateDocumentOf({ ...document, stations: [{ ...bareStation("workers"), sessions: [{
         id: "worker", callsign: "called-worker", identityRevision: 0, displayName: "Worker", alive: true, machine: "local", terminal: "held",
         terminalSessionId: "live", token: "worker-token", launch: { executable: "sh" },
         card: { station: null, agent: null }, asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] },
@@ -6925,7 +6784,7 @@ describe("daemon-owned session polling", () => {
     const owner = createDaemonRuntime()
     const directory = await mkdtemp(join(tmpdir(), "tend-spawn-commit-"))
     const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: owner.scope("writer"), stateDirectory: directory })
-    await writer.write(document => ({ ...document, stations: [bareStation("workers")] }))
+    await writer.write(document => stateDocumentOf({ ...document, stations: [{ ...bareStation("workers"), sessions: [] }] }))
     const entered = Promise.withResolvers<void>()
     const publication = Promise.withResolvers<void>()
     const fake = fakeTerminal("held-publication")
@@ -6952,7 +6811,7 @@ describe("daemon-owned session polling", () => {
       expect(fake.living.size).toBe(1)
       expect(host.resolveStartingAgent(token)).toBeDefined()
       expect(host.resolveAgent(token)).toBeUndefined()
-      if (decision === "refuse") await writer.write(document => ({ ...document, stations: [] }))
+      if (decision === "refuse") await writer.write(document => stateDocumentOf({ ...document, stations: [] }))
       publication.resolve()
       const result = await outcome
       await disposing
@@ -7009,16 +6868,11 @@ describe("a program switch through sessions.configure", () => {
     host.wireConversations({
       switchProgram: async (id: string, program: { id: string }, options: { guard?: (record: unknown, ownerStationId: string) => void; targetModel?: { value: string } }) => {
         switched.push({ id, program: program.id, ...(options.targetModel === undefined ? {} : { targetModel: options.targetModel.value }) })
-        const record = writer.current().stations.find((station) => station.id === "planner")!.sessions.find((session) => session.id === id)
+        const record = tendiesOfRole(writer.current(), "planner").find((session) => session.id === id)
         options.guard?.(record, "planner")
       },
     } as never)
-    await writer.write((document) => ({
-      ...document,
-      stations: document.stations.map((station) =>
-        station.id === "planner" ? { ...station, sessions: [conversationSession("sess-switch")] } : station,
-      ),
-    }))
+    await writer.write((document) => withTendyAdded(document, "planner", conversationSession("sess-switch")))
     return { writer, host, switched }
   }
 
@@ -7048,7 +6902,7 @@ describe("a program switch through sessions.configure", () => {
     const { writer, host } = await switchWorld()
     const changes: unknown[] = []
     host.wireConversations({ configure: async (id: string, change: unknown) => { changes.push({ id, change }) } } as never)
-    const record = () => writer.current().stations.find(station => station.id === "planner")!.sessions[0]!
+    const record = () => tendiesOfRole(writer.current(), "planner")[0]!
     await expect(host.verbsFor("another").configure({ id: "sess-switch", setting: "continue", value: null })).rejects.toThrow(/own sessions/)
     expect(record().inputRevision ?? 0).toBe(0)
     await host.userVerbs().configure({ id: "sess-switch", setting: "continue", value: null })
@@ -7068,9 +6922,8 @@ describe("a program switch through sessions.configure", () => {
     expect(switched).toEqual([])
     await host.userVerbs().configure({ id: "sess-switch", setting: "program", value: "fake-b", targetModel: { value: "fake-2" } })
     expect(switched).toEqual([{ id: "sess-switch", program: "fake-b", targetModel: "fake-2" }])
-    await writer.write(document => ({ ...document, stations: document.stations.map(station => ({ ...station, sessions: station.sessions.map(session => session.id === "sess-switch"
-      ? mapConversationRun(session, run => ({ ...run, program: "fake-b", configured: { model: { modelId: "fake-2" } } }))
-      : session) })) }))
+    await writer.write(document => withTendy(document, "sess-switch", session =>
+      mapConversationRun(session, run => ({ ...run, program: "fake-b", configured: { model: { modelId: "fake-2" } } }))))
     await host.userVerbs().configure({ id: "sess-switch", setting: "program", value: "fake-b", targetModel: { value: "fake-2" } })
     expect(switched).toHaveLength(1)
     await runtime.dispose(); await writer.close()
@@ -7102,12 +6955,7 @@ describe("a program switch through sessions.configure", () => {
     host.wireConversations({
       switchProgram: async (_id: string, program: { id: string }) => { switched.push(program.id) },
     } as never)
-    await writer.write((document) => ({
-      ...document,
-      stations: document.stations.map((station) =>
-        station.id === "planner" ? { ...station, sessions: [conversationSession("sess-switch")] } : station,
-      ),
-    }))
+    await writer.write((document) => withTendyAdded(document, "planner", conversationSession("sess-switch")))
     await expect(
       host.userVerbs().configure({ id: "sess-switch", setting: "program", value: "fake-b" }),
     ).rejects.toThrow(/does not offer a program/)
@@ -7128,8 +6976,7 @@ const capabilityHosting = () => hostingPort({
   runSessionMailPolicy: async () => "base",
 })
 
-const markStopped = (writer: StateWriter, id: string) => writer.write(document => ({ ...document, stations: document.stations.map(station =>
-  ({ ...station, sessions: station.sessions.map(session => session.id === id ? { ...session, alive: false } : session) })) }))
+const markStopped = (writer: StateWriter, id: string) => writer.write(document => withTendy(document, id, session => ({ ...session, alive: false })))
 
 test("a session whose record says stopped while its terminal still runs is re-observed and declared", async () => {
   const { host, writer } = await openWorld({ grants: true })
@@ -7306,13 +7153,10 @@ describe("a station's model price cap", () => {
         switched.push({ id, program: program.id, targetModel: options.targetModel?.value })
       },
     } as never)
-    await writer.write((document) => ({
+    await writer.write((document) => withTendyAdded(withTendyAdded({
       ...document,
-      stations: document.stations.map((station) => {
-        const session = conversationSessionFor(station.id)
-        return station.id === "planner" || station.id === "workers" ? { ...station, agent: "pi", sessions: [session] } : station
-      }),
-    }))
+      stations: document.stations.map((station) => station.id === "planner" || station.id === "workers" ? { ...station, agent: "pi" } : station),
+    }, "workers", conversationSessionFor("workers")), "planner", conversationSessionFor("planner")))
     return { writer, host, spawns, configured, switched }
   }
 
@@ -7362,10 +7206,8 @@ describe("a station's model price cap", () => {
   test("a program switch in a capped station names an in-cap model: an over-cap target is refused, and one naming none takes the declared default for that program or is refused", async () => {
     const { writer, host, switched } = await cappedWorld()
     const user = host.userVerbs()
-    const runningOn = (program: string, stationIds: readonly string[]) => writer.write((document) => ({
-      ...document,
-      stations: document.stations.map((station) => stationIds.includes(station.id) ? { ...station, sessions: [conversationSessionFor(station.id, program)] } : station),
-    }))
+    const runningOn = (program: string, stationIds: readonly string[]) => writer.write((document) =>
+      stationIds.reduce((next, stationId) => withTendy(next, `sess-${stationId}`, () => conversationSessionFor(stationId, program)), document))
     await runningOn("claude-code", ["planner", "workers"])
     await expect(user.configure({ id: "sess-planner", setting: "program", value: "pi", targetModel: { value: "litellm/anthropic/us/claude-fable-5" } })).rejects.toThrow(FABLE_REFUSAL)
     await user.configure({ id: "sess-planner", setting: "program", value: "pi" })
@@ -7399,13 +7241,9 @@ describe("a station's model price cap", () => {
       configure: async (id: string, change: unknown) => { configured.push({ id, change }) },
       agentInfo: async () => ({ status: "ok", models: { models: rows } }),
     } as never)
-    await writer.write((document) => ({
-      ...document,
-      stations: document.stations.map((station) => {
-        if (station.id !== "workers") return station
-        const session = conversationSessionFor("workers")
-        return { ...station, sessions: [{ ...session, run: { ...session.run, configured: { account: "chatgpt", model: { provider: "openai-codex", modelId: "gpt-6-luna" } } } }] }
-      }),
+    await writer.write((document) => withTendy(document, "sess-workers", () => {
+      const session = conversationSessionFor("workers")
+      return { ...session, run: { ...session.run, configured: { account: "chatgpt", model: { provider: "openai-codex", modelId: "gpt-6-luna" } } } }
     }))
     const user = host.userVerbs()
 

@@ -7,6 +7,8 @@ import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runti
 import type { SessionRecord } from "../state/state-document"
 import { openStateWriter } from "../state/state-writer"
 import { testIds } from "../test-support/ids"
+import { stateDocumentOf, stationRecordOf } from "../test-support/documents"
+import { tendyIn } from "../state/tendies"
 import { createSessionFiles, launchedFolderOf, nodeSessionFilesIo } from "./session-files"
 import { createSessionHost } from "./session-host"
 import { TEST_LAUNCH_ENVIRONMENT } from "../test-support/launch-environment"
@@ -49,13 +51,12 @@ const world = async () => {
     },
   }
   const writer = await openStateWriter({ now: testClock({ startsAt: 0 }).now, scope: runtime.scope("writer"), stateDirectory: join(root, "state") })
-  await writer.write((document) => ({
-    ...document,
-    stations: [{ id: "workers", title: "Workers", updatedRevision: 0, draw: null, view: null, conditions: [], sessions: [session] }],
-  }))
+  await writer.write((document) =>
+    stateDocumentOf({ ...document, stations: [{ ...stationRecordOf("workers", { title: "Workers" }), sessions: [session] }] }),
+  )
   const host = createSessionHost({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, randomId: testIds(0), clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath: "/tmp/x.sock" })
   host.wireFiles(createSessionFiles({ io: nodeSessionFilesIo, folderOf: launchedFolderOf(host, root) }))
-  const revealed = () => writer.current().stations[0]!.sessions[0]!.reveal
+  const revealed = () => tendyIn(writer.current(), "s1")?.session.reveal
   return { host, writer, revealed }
 }
 

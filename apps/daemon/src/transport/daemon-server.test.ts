@@ -52,6 +52,8 @@ import {
   type StoredInvocationAnswer,
 } from "../state/state-document"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
+import { tendiesOfRole } from "../state/tendies"
+import { stateDocumentOf, stationRecordOf } from "../test-support/documents"
 import { NODE_SESSION_DISK, sessionFilesIn } from "../state/session-files"
 import {
   TEND_BUILD_ID,
@@ -446,19 +448,9 @@ const startSessionDaemon = async (
   const directory = await mkdtemp(join(tmpdir(), "tend-starting-agent-"))
   const socketPath = join(directory, "tend.sock")
   const backingWriter = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
-  await backingWriter.write((document) => ({
+  await backingWriter.write((document) => stateDocumentOf({
     ...document,
-    stations: [
-      {
-        id: "workers",
-        title: "Workers",
-        updatedRevision: 0,
-        draw: null,
-        view: null,
-        conditions: [],
-        sessions: [],
-      },
-    ],
+    stations: [{ ...stationRecordOf("workers", { title: "Workers" }), sessions: [] }],
   }))
   const writer: StateWriter =
     beforeSessionWrite === undefined
@@ -840,19 +832,9 @@ describe("/v1/board/stream", () => {
     const { socketPath, writer } = await startTestDaemon()
     const response = await call(socketPath, "/v1/board/stream")
     const opening = await readStreamLinesKeepOpen(response, 3)
-    await writer.write((document) => ({
+    await writer.write((document) => stateDocumentOf({
       ...document,
-      stations: [
-        {
-          id: "c",
-          title: "C",
-          updatedRevision: 0,
-          draw: { hello: true },
-          view: null,
-          conditions: [],
-          sessions: [],
-        },
-      ],
+      stations: [{ ...stationRecordOf("c", { title: "C", draw: { hello: true } }), sessions: [] }],
     }))
     const [live] = await opening.read(1)
     expect(live).toMatchObject({
@@ -867,16 +849,11 @@ describe("/v1/board/stream", () => {
 
   test("the wire snapshot carries no launches or tokens", async () => {
     const { socketPath, writer } = await startTestDaemon()
-    await writer.write((document) => ({
+    await writer.write((document) => stateDocumentOf({
       ...document,
       stations: [
         {
-          id: "c",
-          title: "C",
-          updatedRevision: 0,
-          draw: null,
-          view: null,
-          conditions: [],
+          ...stationRecordOf("c", { title: "C" }),
           sessions: [
             {
               id: "s",
@@ -1202,8 +1179,8 @@ describe("POST /v1/rpc/<name>", () => {
     const clock = testClock({ startsAt: 0 })
     const directory = await mkdtemp(join(tmpdir(), "tend-transcript-stop-"))
     const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
-    await writer.write(document => ({ ...document, stations: [{
-      id: "c", title: "C", updatedRevision: 0, draw: null, view: null, conditions: [], sessions: [{
+    await writer.write(document => stateDocumentOf({ ...document, stations: [{
+      ...stationRecordOf("c", { title: "C" }), sessions: [{
         id: "conversation", callsign: "called-conversation", identityRevision: 0, displayName: "Conversation", alive: true, machine: "local",
         terminal: "conversation", terminalSessionId: null, token: "test-token",
         launch: { executable: "test" }, card: { station: null, agent: null }, asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] },
@@ -1243,8 +1220,8 @@ describe("POST /v1/rpc/<name>", () => {
     const directory = await mkdtemp(join(tmpdir(), "tend-tools-stop-"))
     const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
     const token = "a".repeat(32)
-    await writer.write(document => ({ ...document, stations: [{
-      id: "c", title: "C", updatedRevision: 0, draw: null, view: null, conditions: [], sessions: [{
+    await writer.write(document => stateDocumentOf({ ...document, stations: [{
+      ...stationRecordOf("c", { title: "C" }), sessions: [{
         id: "lister", callsign: "called-lister", identityRevision: 0, displayName: "Lister", alive: true, machine: "local",
         terminal: "fake", terminalSessionId: null, token,
         launch: { executable: "test" }, card: { station: null, agent: null }, asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] },
@@ -1532,7 +1509,7 @@ describe("starting agent authorization", () => {
       { tools: directReach },
     ])
     expect(
-      world.writer.current().stations[0]!.sessions[0]!.terminalSessionId,
+      tendiesOfRole(world.writer.current(), "workers")[0]!.terminalSessionId,
     ).toBe("terminal-2")
   })
 
@@ -1788,7 +1765,7 @@ describe("starting agent authorization", () => {
     expect(await spawning).toEqual(expect.objectContaining({
       message: "retired during stop",
     }))
-    expect(world.writer.current().stations[0]!.sessions).toEqual([])
+    expect(tendiesOfRole(world.writer.current(), "workers")).toEqual([])
     expect(world.sessions.resolveStartingAgent(token)).toBeUndefined()
   })
 
@@ -1851,10 +1828,10 @@ describe("starting agent authorization", () => {
     expect(world.sessions.resolveAgent(token)).toEqual({
       sessionId: spawned.id,
       stationId: "workers",
-      callsign: world.writer.current().stations[0]!.sessions[0]!.callsign,
+      callsign: tendiesOfRole(world.writer.current(), "workers")[0]!.callsign,
     })
     expect(
-      world.writer.current().stations[0]!.sessions[0]!.card.agent,
+      tendiesOfRole(world.writer.current(), "workers")[0]!.card.agent,
     ).toEqual({ title: "after commit" })
   })
 })
@@ -2412,19 +2389,9 @@ describe("when the answer cannot be stored", () => {
       procedures: {
         fine: async () => {
           runs += 1
-          await backingWriter.write((document) => ({
+          await backingWriter.write((document) => stateDocumentOf({
             ...document,
-            stations: [
-              {
-                id: "committed-reload",
-                title: "Committed reload",
-                updatedRevision: 0,
-                draw: null,
-                view: null,
-                conditions: [],
-                sessions: [],
-              },
-            ],
+            stations: [{ ...stationRecordOf("committed-reload", { title: "Committed reload" }), sessions: [] }],
           }))
           return { ok: true }
         },
@@ -3399,9 +3366,8 @@ test("a paused local conversation keeps its hello and snapshot ahead of heartbea
       transcript: () => state,
     },
   })
-  await writer.write((document) => ({ ...document, stations: [{
-    id: "c", title: "C", updatedRevision: 0, draw: null, view: null,
-    conditions: [], sessions: [{
+  await writer.write((document) => stateDocumentOf({ ...document, stations: [{
+    ...stationRecordOf("c", { title: "C" }), sessions: [{
       id: "local-conversation", callsign: "called-local-conversation", identityRevision: 0, displayName: "Local", alive: true, machine: "local",
       terminal: "conversation", terminalSessionId: null, token: "test-token",
       launch: { executable: "test" }, card: { station: null, agent: null }, asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] },
@@ -4107,10 +4073,10 @@ describe("board comments over the wire", () => {
     const directory = await mkdtemp(join(tmpdir(), "tend-comments-wire-"))
     const socketPath = join(directory, "tend.sock")
     const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
-    await writer.write((document) => ({
+    await writer.write((document) => stateDocumentOf({
       ...document,
       stations: [{
-        id: "workers", title: "Workers", updatedRevision: 0, draw: null, view: null, conditions: [],
+        ...stationRecordOf("workers", { title: "Workers" }),
         sessions: [conversation("sess-plan", TOKEN)],
       }],
     }))

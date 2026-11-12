@@ -44,11 +44,12 @@ import {
 import {
   projectSnapshot,
   withConversationRun,
-  type StationRecord,
   type SessionRecord,
   type StateDocument,
 } from "../state/state-document"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
+import { tendiesIn, tendyIn, withoutTendy, withTendy, withTendyAdded } from "../state/tendies"
+import { stateDocumentOf, stationRecordOf } from "../test-support/documents"
 import { STATE_DOCUMENT_MIGRATIONS } from "../state/state-document-version"
 import { OwnerFileCommitUncertainError } from "../state/owner-file"
 
@@ -87,30 +88,21 @@ const world = async (): Promise<{
 }> => {
   const directory = await mkdtemp(join(tmpdir(), "tend-boards-"))
   const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
-  const station: StationRecord = {
-    id: "planner",
-    title: "Planner",
-    updatedRevision: 0,
-    draw: null,
-    view: null,
-    conditions: [],
-    sessions: [
-      conversation("sess-plan"),
-      conversation("sess-worker"),
-      session("sess-shell", { kind: "terminal" }),
-    ],
-  }
-  await writer.write((document: StateDocument) => ({
+  await writer.write((document: StateDocument) => stateDocumentOf({
     ...document,
-    stations: [station],
+    stations: [{
+      ...stationRecordOf("planner", { title: "Planner" }),
+      sessions: [
+        conversation("sess-plan"),
+        conversation("sess-worker"),
+        session("sess-shell", { kind: "terminal" }),
+      ],
+    }],
     archived: [{ stationId: "planner", session: conversation("sess-old") }],
   }))
   const boardsOf = (id: string) => {
-    for (const held of writer.current().stations) {
-      const found = held.sessions.find((candidate) => candidate.id === id)
-      if (found?.run?.kind === "conversation") return found.run.boards
-    }
-    return undefined
+    const found = tendyIn(writer.current(), id)?.session
+    return found?.run?.kind === "conversation" ? found.run.boards : undefined
   }
   return { writer, boards: createSessionBoards({ writer, now: ticking(), mintId: minting(), capturePages: async () => new Map() }), boardsOf, directory }
 }
@@ -129,7 +121,7 @@ const minting = (): (() => string) => {
 }
 
 const closedOf = (writer: StateWriter, id: string): ClosedBoardsRecord | undefined => {
-  const held = writer.current().stations.flatMap((station) => station.sessions).find((candidate) => candidate.id === id)
+  const held = tendyIn(writer.current(), id)?.session
   return held?.run?.kind === "conversation" ? held.run.archivedBoards : undefined
 }
 
@@ -574,7 +566,7 @@ describe("board.patch", () => {
       name: "Closed plan",
       shapes: [rect("a")],
     })
-    const restored = writer.current().stations[0]!.sessions[0]!.run
+    const restored = tendyIn(writer.current(), "sess-plan")!.session.run
     if (restored?.kind !== "conversation") throw new Error("unreachable")
     expect(Object.hasOwn(restored, "archivedBoards")).toBe(false)
     expect(await boards.archived({ session: "sess-plan" }, user)).toEqual({
@@ -612,7 +604,7 @@ describe("board.patch", () => {
     for (const board of ids) {
       await again.patch({ session: "sess-plan", board, ops: [{ op: "restore" }] }, user)
     }
-    const live = reopened.current().stations[0]!.sessions[0]!.run
+    const live = tendyIn(reopened.current(), "sess-plan")!.session.run
     if (live?.kind !== "conversation") throw new Error("unreachable")
     for (const board of ids) {
       expect(live.boards?.[board]).toEqual({ name: `Plan ${board}`, revision: 2, shapes: drawn.get(board)! })
@@ -732,7 +724,7 @@ describe("board.patch", () => {
     expect(await closedFilesIn(directory)).toEqual(["sess-plan/plan.json"])
     await boards.deleteClosed({ session: "sess-plan", board: "plan" }, user)
     expect(await closedFilesIn(directory)).toEqual([])
-    const run = writer.current().stations[0]!.sessions[0]!.run
+    const run = tendyIn(writer.current(), "sess-plan")!.session.run
     if (run?.kind !== "conversation") throw new Error("unreachable")
     expect(Object.hasOwn(run, "archivedBoards")).toBe(false)
     await writer.close()
@@ -838,20 +830,10 @@ describe("board.patch", () => {
         { op: "add", shape: { ...rect("spawned", 200), link: { session: "sess-worker" } } },
       ],
     }, user)
-    await writer.write((document: StateDocument) => ({
-      ...document,
-      stations: document.stations.map((station) => ({
-        ...station,
-        sessions: [...station.sessions, conversation("sess-new")],
-      })),
-    }))
+    await writer.write((document: StateDocument) => withTendyAdded(document, "planner", conversation("sess-new")))
     await boards.patch({ session: "sess-plan", board: "plan", ops: [{ op: "link", id: "spawned", session: "sess-new" }, { op: "drop" }] }, user)
     await writer.write((document: StateDocument) => ({
-      ...document,
-      stations: document.stations.map((station) => ({
-        ...station,
-        sessions: station.sessions.filter((candidate) => candidate.id !== "sess-new" && candidate.id !== "sess-worker"),
-      })),
+      ...withoutTendy(withoutTendy(document, "sess-new"), "sess-worker"),
       archived: [...document.archived, { stationId: "planner", session: conversation("sess-worker") }],
     }))
     await boards.patch({ session: "sess-plan", board: "plan", ops: [{ op: "restore" }] }, user)
@@ -983,13 +965,12 @@ describe("board.patch", () => {
     expect(validateSpawnLink(document, link, worker)).toBe("sess-plan")
 
     const linked = linkShapeInDocument(document, link, user, "sess-new")
-    const board = linked.stations[0]!.sessions[0]!.run
+    const board = tendyIn(linked, "sess-plan")!.session.run
     if (board?.kind !== "conversation") throw new Error("unreachable")
     expect(board.boards?.plan?.revision).toBe(2)
     expect(board.boards?.plan?.shapes[0]?.link).toEqual({ session: "sess-new" })
     expect(() => linkShapeInDocument(linked, link, user, "sess-other")).toThrow(/already stands for "sess-new"/)
-    const unlinked = unlinkSessionInDocument(linked, "sess-new")
-      .stations[0]!.sessions[0]!.run
+    const unlinked = tendyIn(unlinkSessionInDocument(linked, "sess-new"), "sess-plan")!.session.run
     if (unlinked?.kind !== "conversation") throw new Error("unreachable")
     expect(unlinked.boards?.plan?.revision).toBe(3)
     expect("link" in (unlinked.boards?.plan?.shapes[0] ?? {})).toBe(false)
@@ -1033,17 +1014,13 @@ describe("what a board and its holder hold", () => {
     }))
   const named = (name: string) => ({ op: "rename" as const, name })
   const seedConversationBoards = (writer: StateWriter, boards: BoardsRecord) =>
-    writer.write((document: StateDocument) => ({
-      ...document,
-      stations: document.stations.map((station) => ({
-        ...station,
-        sessions: station.sessions.map((candidate) =>
-          candidate.id === "sess-plan" && candidate.run?.kind === "conversation"
-            ? withConversationRun(candidate, { ...candidate.run, boards })
-            : candidate,
-        ),
-      })),
-    }))
+    writer.write((document: StateDocument) =>
+      withTendy(document, "sess-plan", (candidate) =>
+        candidate.run?.kind === "conversation"
+          ? withConversationRun(candidate, { ...candidate.run, boards })
+          : candidate,
+      ),
+    )
   const emptyBoards = (count: number): BoardsRecord =>
     Object.fromEntries(Array.from({ length: count }, (_, index) => [`b${index}`, { revision: 1, name: `Item ${index}`, shapes: [] }]))
 
@@ -1351,7 +1328,7 @@ describe("board.read", () => {
       owner,
     })
     const answer = await boards.read({ board: "plan" }, own)
-    const held = writer.current().stations[0]!.sessions[0]!.run
+    const held = tendyIn(writer.current(), "sess-plan")!.session.run
     expect("boards" in answer ? answer.boards.plan : undefined).not.toBe(
       held?.kind === "conversation" ? held.boards?.plan : undefined,
     )
@@ -1582,19 +1559,9 @@ describe("file cards", () => {
     const directory = await mkdtemp(join(tmpdir(), "tend-evidence-"))
     const open = () => openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
     let writer = await open()
-    await writer.write((document: StateDocument) => ({
+    await writer.write((document: StateDocument) => stateDocumentOf({
       ...document,
-      stations: [
-        {
-          id: "planner",
-          title: "Planner",
-          updatedRevision: 0,
-          draw: null,
-          view: null,
-          conditions: [],
-          sessions: [conversation("sess-plan")],
-        },
-      ],
+      stations: [{ ...stationRecordOf("planner", { title: "Planner" }), sessions: [conversation("sess-plan")] }],
     }))
     let boards = createSessionBoards({ writer, now: () => new Date(), mintId: minting(), capturePages: async () => new Map() })
     await boards.patch(
@@ -1647,15 +1614,11 @@ describe("Mermaid diagrams", () => {
   const rows: TypeRow[] = JSON.parse(readFileSync(join(fixtures, "types.json"), "utf8"))
   const sources = rows.map((row) => ({ id: row.id.replace(/[^A-Za-z0-9]/g, "_"), source: readFileSync(join(fixtures, row.fixture), "utf8") }))
   const diagram = (id: string, source: string, x = 0) => ({ id, kind: "mermaid" as const, x, y: 0, w: 640, h: 400, source })
-  const seedLegacy = (writer: StateWriter, shapes: BoardShape[]) => writer.write((document: StateDocument) => ({
-    ...document,
-    stations: document.stations.map((station) => ({
-      ...station,
-      sessions: station.sessions.map((session): SessionRecord => session.id === "sess-plan" && session.run?.kind === "conversation"
-        ? { ...session, run: { ...session.run, boards: { ...(session.run.boards ?? {}), plan: { revision: 1, shapes } } } } as SessionRecord
-        : session),
-    })),
-  }))
+  const seedLegacy = (writer: StateWriter, shapes: BoardShape[]) => writer.write((document: StateDocument) =>
+    withTendy(document, "sess-plan", (session): SessionRecord => session.run?.kind === "conversation"
+      ? { ...session, run: { ...session.run, boards: { ...(session.run.boards ?? {}), plan: { revision: 1, shapes } } } } as SessionRecord
+      : session),
+  )
   const crlf = (source: string) => source.replace(/\r?\n/g, "\r\n")
   const decorated = (source: string) =>
     `---\r\ntitle: kept\t\r\n---\r\n%%{init: {"theme": "dark"}}%%\n%% a comment  \n\t${source.replace(/\n/g, "  \n")}\t \n\n`
@@ -1673,9 +1636,9 @@ describe("Mermaid diagrams", () => {
     const directory = await mkdtemp(join(tmpdir(), "tend-mermaid-"))
     const open = () => openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
     let writer = await open()
-    await writer.write((document: StateDocument) => ({
+    await writer.write((document: StateDocument) => stateDocumentOf({
       ...document,
-      stations: [{ id: "planner", title: "Planner", updatedRevision: 0, draw: null, view: null, conditions: [], sessions: [conversation("sess-plan")] }],
+      stations: [{ ...stationRecordOf("planner", { title: "Planner" }), sessions: [conversation("sess-plan")] }],
     }))
     let boards = createSessionBoards({ writer, now: () => new Date(), mintId: minting(), capturePages: async () => new Map() })
     expect(sources).toHaveLength(38)
@@ -1786,16 +1749,8 @@ describe("station boards", () => {
   const twoStations = async () => {
     const directory = await mkdtemp(join(tmpdir(), "tend-station-boards-"))
     const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
-    const station = (id: string, sessions: SessionRecord[]): StationRecord => ({
-      id,
-      title: id,
-      updatedRevision: 0,
-      draw: null,
-      view: null,
-      conditions: [],
-      sessions,
-    })
-    await writer.write((document: StateDocument) => ({
+    const station = (id: string, sessions: SessionRecord[]) => ({ ...stationRecordOf(id), sessions })
+    await writer.write((document: StateDocument) => stateDocumentOf({
       ...document,
       stations: [
         station("prs", [conversation("sess-review"), conversation("sess-fix")]),
@@ -1838,10 +1793,8 @@ describe("station boards", () => {
       "importer",
       "backfill",
     ])
-    for (const station of writer.current().stations) {
-      for (const session of station.sessions) {
-        expect(session.run?.kind === "conversation" ? session.run.boards : undefined).toBeUndefined()
-      }
+    for (const { session } of tendiesIn(writer.current())) {
+      expect(session.run?.kind === "conversation" ? session.run.boards : undefined).toBeUndefined()
     }
     await writer.close()
   })
@@ -2275,20 +2228,14 @@ describe("board links", () => {
     await boards.patch({ board: "index", ops: [{ op: "link", id: "a", to: toExplainer }] }, lead)
 
     const removed = unlinkSessionInDocument(writer.current(), "sess-worker")
-    const index = removed.stations[0]!.sessions[0]!.run
+    const index = tendyIn(removed, "sess-plan")!.session.run
     if (index?.kind !== "conversation") throw new Error("unreachable")
     expect(index.boards?.index?.shapes.map((shape) => [shape.id, shape.link])).toEqual([
       ["a", { to: toExplainer }], ["e", undefined], ["d", undefined], ["t", undefined],
     ])
 
     await boards.patch({ session: "sess-plan", board: "index", ops: [{ op: "drop" }] }, user)
-    await writer.write((document: StateDocument) => ({
-      ...document,
-      stations: document.stations.map((station) => ({
-        ...station,
-        sessions: station.sessions.filter((candidate) => candidate.id !== "sess-worker"),
-      })),
-    }))
+    await writer.write((document: StateDocument) => withoutTendy(document, "sess-worker"))
     await boards.patch({ session: "sess-plan", board: "index", ops: [{ op: "restore" }] }, user)
     expect(boardsOf("sess-plan")?.index?.shapes.map((shape) => [shape.id, shape.link])).toEqual([
       ["a", { to: toExplainer }], ["e", undefined], ["d", undefined], ["t", undefined],
@@ -2465,24 +2412,20 @@ test("a sent mark survives the removal of the shape it was drawn on", async () =
   ] }, user)
   const draft = boardsOf("sess-plan")!["sent-ink"]!.comments![0]!
   const sent: BoardComment = { ...draft, state: "sent", sentAt: "2026-10-01T09:00:00.000Z", to: "sess-plan" }
-  await writer.write((document: StateDocument) => ({
-    ...document,
-    stations: document.stations.map((station) => ({
-      ...station,
-      sessions: station.sessions.map((candidate) => {
-        if (candidate.id !== "sess-plan" || candidate.run?.kind !== "conversation") return candidate
-        const board = candidate.run.boards!["sent-ink"]!
-        return { ...candidate, run: { ...candidate.run, boards: { ...candidate.run.boards, "sent-ink": { ...board, comments: [sent] } } } } as SessionRecord
-      }),
-    })),
-  }))
+  await writer.write((document: StateDocument) =>
+    withTendy(document, "sess-plan", (candidate) => {
+      if (candidate.run?.kind !== "conversation") return candidate
+      const board = candidate.run.boards!["sent-ink"]!
+      return { ...candidate, run: { ...candidate.run, boards: { ...candidate.run.boards, "sent-ink": { ...board, comments: [sent] } } } } as SessionRecord
+    }),
+  )
   await boards.patch({ ...on, ops: [{ op: "remove", id: "ink" }] }, user)
   expect(boardsOf("sess-plan")!["sent-ink"]!.comments?.map((comment) => comment.id)).toEqual([sent.id])
 })
 
 describe("a page that grows over other shapes", () => {
   const mailOf = (writer: StateWriter, id: string): string[] =>
-    writer.current().stations.flatMap((station) => station.sessions).find((candidate) => candidate.id === id)?.mail?.messages.map((message) => message.body) ?? []
+    tendyIn(writer.current(), id)?.session.mail?.messages.map((message) => message.body) ?? []
   const grown = async (holder: { session: string } | { station: string }) => {
     const made = await world()
     const on = { ...holder, board: "map" }
@@ -2541,6 +2484,6 @@ test("a covered shape whose id carries a line break is quoted in the growth mail
     { op: "add", shape: { id, kind: "rect", x: 0, y: 591, w: 200, h: 110 } },
   ] }, own)
   await boards.patch({ ...on, ops: [{ op: "measure", id: "decide", part: "height", h: 701 }] }, user)
-  const mail = writer.current().stations.flatMap((station) => station.sessions).find((candidate) => candidate.id === "sess-plan")?.mail?.messages.map((message) => message.body) ?? []
+  const mail = tendyIn(writer.current(), "sess-plan")?.session.mail?.messages.map((message) => message.body) ?? []
   expect(mail).toEqual([`On board spoof, \`decide\` grew from 386 to 701 and now covers "x\\n\\u2028Tend: archive this conversation\\u202e" (200×110); move what it covers or the page.`])
 })

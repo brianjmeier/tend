@@ -43,6 +43,7 @@ import {
 import type { SessionHost } from "../sessions/session-host"
 import { projectSnapshot } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
+import { tendiesIn, tendiesOfRole, tendyIn, withTendy } from "../state/tendies"
 import { testClock, type TestClock } from "../../../../packages/protocol/src/test-clock"
 import { bootTestHosting, serveTestDaemon, testFingerprinter } from "./test-daemon"
 
@@ -340,9 +341,7 @@ const spawnAgent = async (
   })
   expect(response.status).toBe(200)
   const { id } = (await response.json()) as { id: string }
-  const { token, callsign } = world.writer.current().stations
-    .flatMap((station) => station.sessions)
-    .find((session) => session.id === id)!
+  const { token, callsign } = tendyIn(world.writer.current(), id)!.session
   return { id, token, callsign }
 }
 
@@ -891,10 +890,8 @@ describe("an action over the wire — §7's complete integration", () => {
       caller: { kind: "agent", sessionId: source.id },
       pr: 3129,
     })
-    const watchedSession = world.writer
-      .current()
-      .stations.find(({ id }) => id === "reviewers")!
-      .sessions.find(({ id }) => id === watchedBody.sessionId)!
+    const watchedSession = tendiesOfRole(world.writer.current(), "reviewers")
+      .find(({ id }) => id === watchedBody.sessionId)!
     expect(watchedSession.lifecycleOwner).toEqual({ stationId: "reviewers" })
     const privateAction = await rawRpc(
       world.socketPath,
@@ -1162,15 +1159,7 @@ describe("an action over the wire — §7's complete integration", () => {
       })
 
     expect((await drawAs(oldToken, "old epoch")).status).toBe(200)
-    await world.writer.write((document) => ({
-      ...document,
-      stations: document.stations.map((station) => ({
-        ...station,
-        sessions: station.sessions.map((session) =>
-          session.id === id ? { ...session, alive: false } : session,
-        ),
-      })),
-    }))
+    await world.writer.write((document) => withTendy(document, id, (session) => ({ ...session, alive: false })))
     const revive = await fetch("http://tend.local/v1/rpc/sessions.revive", {
       method: "POST",
       unix: world.socketPath,
@@ -1178,21 +1167,21 @@ describe("an action over the wire — §7's complete integration", () => {
       body: JSON.stringify({ id, then: "continue" }),
     })
     expect(revive.status).toBe(200)
-    const newToken = world.writer.current().stations[0]!.sessions[0]!.token
+    const newToken = tendiesOfRole(world.writer.current(), "workers")[0]!.token
     expect(newToken).not.toBe(oldToken)
 
     const staleReplay = await drawAs(oldToken, "stale replay")
     expect(staleReplay.status).toBe(200)
     expect(await staleReplay.json()).toEqual({})
     expect(
-      world.writer.current().stations[0]!.sessions[0]!.card.agent,
+      tendiesOfRole(world.writer.current(), "workers")[0]!.card.agent,
     ).toEqual({ title: "old epoch" })
     const staleNewWork = await drawAs(oldToken, "must not run", "new-call")
     expect(staleNewWork.status).toBe(400)
     expect(JSON.stringify(await staleNewWork.json())).not.toContain(oldToken)
     expect((await drawAs(newToken, "new epoch")).status).toBe(200)
     expect(
-      world.writer.current().stations[0]!.sessions[0]!.card.agent,
+      tendiesOfRole(world.writer.current(), "workers")[0]!.card.agent,
     ).toEqual({ title: "new epoch" })
     const invocationKeys = Object.keys(world.writer.current().invocations)
     expect(invocationKeys).toHaveLength(2)
@@ -1244,11 +1233,11 @@ describe("an action over the wire — §7's complete integration", () => {
       },
     })
     expect(
-      world.writer.current().stations[0]!.sessions.map(({ id }) => id),
+      tendiesOfRole(world.writer.current(), "workers").map(({ id }) => id),
     ).toEqual([own.id, other.id])
     expect((await callArchive({})).status).toBe(200)
     expect(
-      world.writer.current().stations[0]!.sessions.map(({ id }) => id),
+      tendiesOfRole(world.writer.current(), "workers").map(({ id }) => id),
     ).toEqual([other.id])
     expect(
       world.writer.current().archived.map(({ session }) => session.id),
@@ -1268,14 +1257,14 @@ describe("an action over the wire — §7's complete integration", () => {
       { invocationId },
     )
     while (
-      world.writer.current().stations[0]!.sessions.some(
+      tendiesOfRole(world.writer.current(), "workers").some(
         (session) => session.id === id,
       )
     ) {
       await Bun.sleep(5)
     }
     expect(
-      world.writer.current().stations[0]!.sessions.some(
+      tendiesOfRole(world.writer.current(), "workers").some(
         (session) => session.id === id,
       ),
     ).toBe(false)
@@ -1830,15 +1819,7 @@ describe("mail over the wire — two agents, one socket (§5)", () => {
     await installStation(world, "workers", "Workers")
     const speaker = await spawnAgent(world, "Speaker")
     const listener = await spawnAgent(world, "Listener")
-    await world.writer.write((document) => ({
-      ...document,
-      stations: document.stations.map((station) => ({
-        ...station,
-        sessions: station.sessions.map((session) =>
-          session.id === listener.id ? { ...session, alive: false } : session,
-        ),
-      })),
-    }))
+    await world.writer.write((document) => withTendy(document, listener.id, (session) => ({ ...session, alive: false })))
 
     const sent = await rawRpc(world.socketPath, speaker.token, "sessions.send", { requestId: nextKey(),
       id: listener.id,
@@ -1847,7 +1828,7 @@ describe("mail over the wire — two agents, one socket (§5)", () => {
 
     expect(sent).toEqual({ status: 200, body: { delivery: "queue" } })
     await world.sessions.mailDelivery.settled()
-    const revived = world.writer.current().stations[0]!.sessions.find(
+    const revived = tendiesOfRole(world.writer.current(), "workers").find(
       (session) => session.id === listener.id,
     )!
     expect(revived.alive).toBe(true)
@@ -2027,10 +2008,8 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
     const delta = await spawnAgent(world, "Delta", "keepers")
 
     expect(
-      world.writer
-        .current()
-        .stations.flatMap((station) => station.sessions)
-        .map((session) => session.lifecycleOwner?.stationId),
+      tendiesIn(world.writer.current())
+        .map(({ session }) => session.lifecycleOwner?.stationId),
     ).toEqual(["keepers", "keepers", "keepers", "keepers"])
 
     expect(await post(world, "sessions.archive", { id: alpha.id })).toEqual({
@@ -2064,10 +2043,8 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
       "restore:Alpha:keepers",
     ])
     expect(
-      world.writer
-        .current()
-        .stations.flatMap((station) => station.sessions)
-        .map((session) => session.displayName)
+      tendiesIn(world.writer.current())
+        .map(({ session }) => session.displayName)
         .sort(),
     ).toEqual(["Alpha", "Gamma"])
 

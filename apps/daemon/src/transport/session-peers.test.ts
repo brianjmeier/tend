@@ -8,8 +8,9 @@ import { makeTendHandle } from "../sessions/tend-handle"
 import { STATION_CLOSURE } from "../sessions/session-mail"
 import { createSessionFiles, launchedFolderOf, nodeSessionFilesIo } from "../sessions/session-files"
 import { initialConversationState } from "../conversations/conversation-state"
-import type { SessionRecord, StationRecord } from "../state/state-document"
+import type { SessionRecord } from "../state/state-document"
 import { openStateWriter } from "../state/state-writer"
+import { stateDocumentOf, stationRecordOf } from "../test-support/documents"
 import { testIds } from "../test-support/ids"
 import { openSessionGrantStore } from "../sessions/grant-store"
 import { GRANT_JOURNAL_BOUNDS, openGrantJournal } from "../sessions/grant-journal"
@@ -44,14 +45,14 @@ const conversation = (id: string, refs: SessionRef[] | null, extra: Partial<Sess
   ...extra,
 } as SessionRecord)
 
-const station = (id: string, title: string, sessions: SessionRecord[]): StationRecord => ({
-  id, title, updatedRevision: 0, draw: null, view: null, conditions: [], sessions,
+const station = (id: string, title: string, sessions: SessionRecord[]) => ({
+  ...stationRecordOf(id, { title }), sessions,
 })
 
 const openWorld = async () => {
   const directory = await directories.create("tend-session-peers-")
   const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
-  await writer.write((document) => ({
+  await writer.write((document) => stateDocumentOf({
     ...document,
     stations: [
       station("backlog", "Backlog", [

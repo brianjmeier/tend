@@ -11,6 +11,8 @@ import type { StationRecord, RequestRecord, SessionRecord } from "../state/state
 import { openStateWriter, type StateWriter } from "../state/state-writer"
 import type { Caller } from "../transport/caller"
 import { startTestHosting } from "../test-support/test-daemon"
+import { stateDocumentOf, withStationAdded } from "../test-support/documents"
+import { withoutTendy } from "../state/tendies"
 import {
   createStationRequests,
   pendingRequestsFor,
@@ -42,14 +44,13 @@ const BACKLOG: Caller = { kind: "station", stationId: "backlog" }
 const WORKERS: Caller = { kind: "station", stationId: "workers" }
 const USER: Caller = { kind: "user" }
 
-const bareStation = (id: string, sessions: SessionRecord[] = []): StationRecord => ({
+const bareStation = (id: string): Omit<StationRecord, "sessions"> => ({
   id,
   title: id,
   updatedRevision: 0,
   draw: null,
   view: null,
   conditions: [],
-  sessions,
 })
 
 const session = (id: string): SessionRecord => ({
@@ -76,11 +77,11 @@ type World = { writer: StateWriter; requests: StationRequests; close(): Promise<
 const openWorld = async (clock: Pick<Clock, "now"> = steppingClock()): Promise<World> => {
   const directory = await temporary.create("tend-requests-")
   const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
-  await writer.write((document) => ({
+  await writer.write((document) => stateDocumentOf({
     ...document,
     stations: [
-      bareStation("backlog", [session("sess-planner")]),
-      bareStation("workers", [session("sess-worker")]),
+      { ...bareStation("backlog"), sessions: [session("sess-planner")] },
+      { ...bareStation("workers"), sessions: [session("sess-worker")] },
     ],
   }))
   const scope = runtime.scope("services")
@@ -425,8 +426,7 @@ describe("stations coming and going", () => {
     await world.requests.open({ to: "workers", kind: "flood", input: {}, id: "from-planner" }, { kind: "agent", sessionId: "sess-planner" })
     await world.requests.open({ to: "workers", kind: "delegate", input: {}, id: "from-backlog" }, BACKLOG)
     await world.writer.write((document) => ({
-      ...document,
-      stations: document.stations.map((station) => station.id === "backlog" ? { ...station, sessions: [] } : station),
+      ...withoutTendy(document, "sess-planner"),
       archived: [{ stationId: "backlog", session: session("sess-planner") }],
     }))
     await settledWrites(world.writer)
@@ -439,10 +439,10 @@ describe("stations coming and going", () => {
   test("a daemon that stopped between a departure and its sweep finishes the sweep as it starts", async () => {
     const directory = await temporary.create("tend-requests-boot-")
     const first = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
-    await first.write((document) => ({ ...document, stations: [bareStation("backlog")] }))
+    await first.write((document) => stateDocumentOf({ ...document, stations: [{ ...bareStation("backlog"), sessions: [] }] }))
     const scope = runtime.scope("services")
     const requests = createStationRequests({mintId: () => `req_${TEST_IDS()}`,  scope, writer: first, clock: steppingClock() })
-    await first.write((document) => ({ ...document, stations: [...document.stations, bareStation("workers")] }))
+    await first.write((document) => withStationAdded(document, { ...bareStation("workers"), sessions: [] }))
     await requests.open({ to: "workers", kind: "delegate", input: {}, id: "left-behind" }, BACKLOG)
     await scope.close()
     await first.write((document) => ({ ...document, stations: document.stations.filter((station) => station.id !== "workers") }))

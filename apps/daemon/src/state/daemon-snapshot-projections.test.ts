@@ -1,33 +1,18 @@
 import { expect, test } from "bun:test"
 
 import { createDaemonSnapshotProjections } from "./daemon-snapshot-projections"
-import {
-  emptyStateDocument,
-  type StationRecord,
-  type StateDocument,
-  type WireStation,
-} from "./state-document"
-
-const station = (id: string): StationRecord => ({
-  id,
-  title: id,
-  updatedRevision: 0,
-  draw: null,
-  view: null,
-  conditions: [],
-  sessions: [],
-})
+import { stateDocumentOf, stationRecordOf } from "../test-support/documents"
+import type { StateDocument, WireStation } from "./state-document"
 
 const wireStation = (id: string): WireStation => {
-  const { defaults: _stored, ...record } = station(id)
+  const { defaults: _stored, ...record } = stationRecordOf(id)
   return { ...record, childRoles: [], sessions: [], frame: null }
 }
 
 const projectionsFor = (machineId: string, ...stationIds: string[]) => {
-  const document: StateDocument = {
-    ...emptyStateDocument(),
-    stations: stationIds.map(station),
-  }
+  const document: StateDocument = stateDocumentOf({
+    stations: stationIds.map((id) => ({ ...stationRecordOf(id), sessions: [] })),
+  })
   return createDaemonSnapshotProjections({
     machineId,
     documents: {

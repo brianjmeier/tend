@@ -19,24 +19,24 @@ import { join } from "node:path"
 import { narrateCondition } from "./condition-narration"
 import type { StationRecord } from "../state/state-document"
 import { openStateWriter } from "../state/state-writer"
+import { stateDocumentOf } from "../test-support/documents"
 
-const station = (conditions: StationRecord["conditions"]): StationRecord => ({
+const station = (conditions: StationRecord["conditions"]): Omit<StationRecord, "sessions"> => ({
   id: "c",
   title: "c",
   updatedRevision: 0,
   draw: null,
   view: null,
   conditions,
-  sessions: [],
 })
 
 test("condition order is decided inside the writer: clear then same failure leaves the failure standing", async () => {
   const directory = await mkdtemp(join(tmpdir(), "tend-narration-"))
   const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
-  await writer.write((document) => ({
+  await writer.write((document) => stateDocumentOf({
     ...document,
     stations: [
-      station([{ kind: "adapter-failing", detail: "same failure" }]),
+      { ...station([{ kind: "adapter-failing", detail: "same failure" }]), sessions: [] },
     ],
   }))
 
@@ -58,10 +58,10 @@ test("condition order is decided inside the writer: clear then same failure leav
 test("a true narration no-op does not advance the board revision", async () => {
   const directory = await mkdtemp(join(tmpdir(), "tend-narration-"))
   const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
-  await writer.write((document) => ({
+  await writer.write((document) => stateDocumentOf({
     ...document,
     stations: [
-      station([{ kind: "adapter-failing", detail: "same failure" }]),
+      { ...station([{ kind: "adapter-failing", detail: "same failure" }]), sessions: [] },
     ],
   }))
   const revision = writer.current().revision

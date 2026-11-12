@@ -9,6 +9,7 @@ import { buildStationViewModule } from "./station-view"
 import { readStationPin, writeStationPin, type StationPinView } from "./station-pin"
 import { type StationHost, type RemoteStationDelegate, type PreparedStationReplacement } from "./station-hosting"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
+import { tendiesOfRole, withTendyAdded } from "../state/tendies"
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 import { StationHeldElsewhere } from "../../../../packages/protocol/src/station-refusals"
 import { MachineUnavailable } from "../machines/machine-failures"
@@ -893,7 +894,7 @@ test("prepared replacement rejects adapter preparation against the latest docume
     verbsFor: () => new Proxy({} as import("../sessions/tend-handle").SessionVerbs, { get: () => () => { throw new Error("unused session verb") } }),
     prepareAdapterRegistry: (_update, document) => {
       if (reject) {
-        latestSessions = document.stations.find(station => station.id === "generation")?.sessions
+        latestSessions = tendiesOfRole(document, "generation")
         throw new Error("registry refused")
       }
       return { commit() {} }
@@ -902,8 +903,7 @@ test("prepared replacement rejects adapter preparation against the latest docume
   const gate = setup.holdNextWrite()
   const pending = setup.host.installPreparedReplacement(setup.replacement)
   await gate.entered.promise
-  await setup.writer.write(document => ({ ...document, stations: document.stations.map(station =>
-    station.id === "generation" ? { ...station, sessions: [historicalSession] } : station) }))
+  await setup.writer.write(document => withTendyAdded(document, "generation", historicalSession))
   reject = true; gate.released.resolve()
   await expect(pending).rejects.toThrow("registry refused")
   expect(latestSessions).toEqual([historicalSession])
@@ -944,13 +944,13 @@ const historicalSession = { id: "survivor", callsign: "called-survivor", identit
 
 test("prepared replacement changing ID preserves historical sessions and the old unavailable region", async () => {
   const setup = await replacementWorld({ ...sourceFiles, "tend.station.ts": controller.replace('id: "generation"', 'id: "successor"'), "tend.view.tsx": view })
-  await setup.writer.write(document => ({ ...document, stations: document.stations.map(station => ({ ...station,
-    sessions: [historicalSession], draw: { retained: true }, defaults: { agent: { model: { provider: "test", modelId: "old" } } } })) }))
+  await setup.writer.write(document => withTendyAdded({ ...document, stations: document.stations.map(station => ({ ...station,
+    draw: { retained: true }, defaults: { agent: { model: { provider: "test", modelId: "old" } } } })) }, "generation", historicalSession))
   await setup.host.installPreparedReplacement(setup.replacement)
-  expect(stationRecord(setup.writer)?.sessions).toEqual([historicalSession])
+  expect(tendiesOfRole(setup.writer.current(), "generation")).toEqual([historicalSession])
   expect(stationRecord(setup.writer)?.draw).toEqual({ retained: true })
   expect(stationRecord(setup.writer)?.conditions.map(condition => condition.kind)).toContain("station-unavailable")
-  expect(stationRecord(setup.writer, "successor")?.sessions).toEqual([])
+  expect(tendiesOfRole(setup.writer.current(), "successor")).toEqual([])
   await expect(setup.host.invokeAction("generation", "version", {})).rejects.toThrow()
   expect(await activeTitle(setup.host, "successor")).toBe("Captured")
 }, 30_000)

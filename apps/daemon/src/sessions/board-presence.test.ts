@@ -27,11 +27,12 @@ import type { Timers } from "../runtime/timers"
 import {
   mapConversationRun,
   projectSnapshot,
-  type StationRecord,
   type SessionRecord,
   type StateDocument,
 } from "../state/state-document"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
+import { tendyIn, withTendy } from "../state/tendies"
+import { stateDocumentOf, stationRecordOf } from "../test-support/documents"
 
 let runtime: DaemonRuntime
 beforeEach(() => { runtime = createDaemonRuntime() })
@@ -76,26 +77,18 @@ const fakeTimers = () => {
 const world = async (options?: { seedViewers?: boolean }) => {
   const directory = await mkdtemp(join(tmpdir(), "tend-presence-"))
   const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
-  const station: StationRecord = {
-    id: "planner",
-    title: "Planner",
-    updatedRevision: 0,
-    draw: null,
-    view: null,
-    conditions: [],
-    sessions: [conversation("sess-plan", plan), conversation("sess-bare")],
-  }
+  const sessions = [conversation("sess-plan", plan), conversation("sess-bare")]
   if (options?.seedViewers === true) {
-    const run = station.sessions[0]!.run
+    const run = sessions[0]!.run
     if (run?.kind === "conversation") {
       run.boardViewers = withBoardViewers(undefined, "plan", [
         { kind: "phone", name: "Old phone", since: "2026-08-28T00:00:00.000Z" },
       ])
     }
   }
-  await writer.write((document: StateDocument) => ({
+  await writer.write((document: StateDocument) => stateDocumentOf({
     ...document,
-    stations: [station],
+    stations: [{ ...stationRecordOf("planner", { title: "Planner" }), sessions }],
   }))
   let clock = 1_000_000
   const { timers, pending } = fakeTimers()
@@ -107,11 +100,8 @@ const world = async (options?: { seedViewers?: boolean }) => {
     sweepMs: 5_000,
   })
   const viewersOf = (id: string) => {
-    for (const held of writer.current().stations) {
-      const found = held.sessions.find((candidate) => candidate.id === id)
-      if (found?.run?.kind === "conversation") return found.run.boardViewers
-    }
-    return undefined
+    const found = tendyIn(writer.current(), id)?.session
+    return found?.run?.kind === "conversation" ? found.run.boardViewers : undefined
   }
   const handsGone = (id: string) => new Promise<void>((resolve) => {
     if (viewersOf(id) === undefined) { resolve(); return }
@@ -230,19 +220,15 @@ describe("a hand leaves", () => {
   test("a board that was dropped sheds its hands", async () => {
     const w = await world()
     await w.presence.present(look(), user)
-    await w.writer.write((document) => ({
-      ...document,
-      stations: document.stations.map((station) => ({
-        ...station,
-        sessions: station.sessions.map((session) => {
-          if (session.id !== "sess-plan" || session.run?.kind !== "conversation") return session
-          return mapConversationRun(session, (run) => {
-            const { boards: _gone, ...rest } = run
-            return rest
-          })
-        }),
-      })),
-    }))
+    await w.writer.write((document) =>
+      withTendy(document, "sess-plan", (session) => {
+        if (session.run?.kind !== "conversation") return session
+        return mapConversationRun(session, (run) => {
+          const { boards: _gone, ...rest } = run
+          return rest
+        })
+      }),
+    )
     await w.presence.sweep()
     expect(w.viewersOf("sess-plan")).toBeUndefined()
   })
@@ -331,7 +317,7 @@ describe("the document remembers, exactly", () => {
     const w = await world()
     await w.presence.present(look(), user)
     const reopened: StateWriter = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: w.directory })
-    const session = reopened.current().stations[0]!.sessions[0]!
+    const session = tendyIn(reopened.current(), "sess-plan")!.session
     expect(session.run?.kind === "conversation" ? session.run.boardViewers : undefined).toEqual(
       w.viewersOf("sess-plan"),
     )

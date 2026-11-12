@@ -1,4 +1,6 @@
 import { testIds } from "../test-support/ids"
+import { sessionRecordOf, stateDocumentOf, stationRecordOf } from "../test-support/documents"
+import { withEachTendy, withoutTendy } from "../state/tendies"
 const TEST_IDS = testIds(0)
 import { keptTurn } from "../state/session-files"
 import { afterEach, expect, test } from "bun:test"
@@ -26,15 +28,15 @@ const world = async (warnings: string[] = [], fileStamp?: (path: string) => Prom
   cleanup.push(async () => { await runtime.dispose(); await rm(directory, { recursive: true, force: true }) })
   const log = { info: () => {}, warn: (message: string) => { warnings.push(message) }, error: () => {} }
   const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory, log })
-  await writer.write(document => ({ ...document, stations: [{
-    id: "c", title: "C", updatedRevision: 0, draw: null, view: null,
-    conditions: [], sessions: [{
-      id: "conversation", callsign: "called-conversation", identityRevision: 0, displayName: "Conversation", alive: true, machine: "local",
-      terminal: "conversation", terminalSessionId: null, token: "test-token",
-      launch: { executable: "test" }, card: { station: null, agent: null }, asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] },
+  await writer.write(document => stateDocumentOf({ ...document, stations: [{
+    ...stationRecordOf("c", { title: "C" }),
+    sessions: [sessionRecordOf("conversation", {
+      displayName: "Conversation",
+      terminal: "conversation", token: "test-token",
+      launch: { executable: "test" }, board: { template: { id: "blank", regions: [] }, proposals: [] },
       run: { kind: "conversation", keepAlive: false, rest: { kind: "none" as const }, program: "pi", sessionFile: join(directory, "history.jsonl"),
         summary: { status: "idle", revision: 7, epoch: 1, pendingRequests: 0 } },
-    }],
+    })],
   }] }))
   const rows = Array.from({ length: 260 }, (_, n) => {
     const message = { role: "user", content: `${n}: ${"x".repeat(21_000)}` }
@@ -52,9 +54,9 @@ const world = async (warnings: string[] = [], fileStamp?: (path: string) => Prom
 }
 
 const restedAgain = (writer: Awaited<ReturnType<typeof world>>["writer"]) =>
-  writer.write(document => ({ ...document, stations: document.stations.map(station => ({ ...station, sessions: station.sessions.map(session => session.run?.kind !== "conversation" ? session : {
+  writer.write(document => withEachTendy(document, session => session.run?.kind !== "conversation" ? session : {
     ...session, run: { ...session.run, summary: { ...session.run.summary, revision: session.run.summary.revision + 1 } },
-  } as typeof session) })) }))
+  } as typeof session))
 
 test("catalogued session reads share stream cursors and keep a 5.3MB history bounded", async () => {
   const { host, snapshot, pager, rows } = await world()
@@ -77,7 +79,7 @@ test("history/detail reads retain station ownership and fail after removal", asy
   const recent = await host.userVerbs().transcript({ id: "conversation" })
   const input = { id: "conversation", read: "content" as const, contentId: recent.page!.entries[0]!.content!.id }
   await expect(host.verbsFor("another-station").transcript(input)).rejects.toThrow(/own sessions/)
-  await writer.write(document => ({ ...document, stations: document.stations.map(station => ({ ...station, sessions: [] })) }))
+  await writer.write(document => withoutTendy(document, "conversation"))
   await expect(host.userVerbs().transcript(input)).rejects.toThrow()
 })
 

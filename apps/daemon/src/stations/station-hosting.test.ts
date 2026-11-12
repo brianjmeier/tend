@@ -76,6 +76,8 @@ import { GRANT_JOURNAL_BOUNDS, openGrantJournal } from "../sessions/grant-journa
 import { createSessionBoards } from "../sessions/session-boards"
 import { createInstallationView } from "../../../../packages/protocol/src/installation-view"
 import { everySession, projectSnapshot, type FrameCondition, type StationRecord, type SessionRecord } from "../state/state-document"
+import { tendiesOfRole, tendyIn, withEachTendy, withoutTendy, withRole, withTendyAdded } from "../state/tendies"
+import { stateDocumentOf, stationRecordOf, withStationAdded } from "../test-support/documents"
 import {
   openStateWriter,
   STATE_DOCUMENT_FILENAME,
@@ -456,7 +458,7 @@ const quietly = async (host: StationHost, elapsedMs: number): Promise<void> => {
 const boardRect = (id: string) => ({ id, kind: "rect" as const, x: 0, y: 0, w: 100, h: 40, text: id })
 
 const sessionsOf = (writer: StateWriter, stationId: string) =>
-  stationsOf(writer).find((station) => station.id === stationId)?.sessions ?? []
+  tendiesOfRole(writer.current(), stationId)
 
 const boardsOf = (writer: StateWriter, stationId: string) =>
   stationsOf(writer).find((station) => station.id === stationId)?.boards
@@ -550,7 +552,7 @@ test("a refused transfer graph is isolated at boot and after activation, then re
   await writeFile(join(directory, "tend.station.ts"), 'import "../outside"\n' + source)
   await host.tick()
   const failed = stationsOf(writer).find(c => c.id === "broken")!
-  expect(failed.sessions.map(s => s.id)).toContain(session.id)
+  expect(tendiesOfRole(writer.current(), "broken").map(s => s.id)).toContain(session.id)
   expect(failed.view).toEqual(active.view)
   expect(host.declaredFacts("broken")).toEqual({ machine: "local", terminal: "fake" })
   expect(failed.conditions).toContainEqual({ kind: "reload-failing", detail: expect.stringContaining("outside that station") })
@@ -803,7 +805,7 @@ test("boot restores the last-good controller, view and session when current sour
   await restarted.host.tick()
   const station = stationsOf(restarted.writer).find(c => c.id === "retained")!
   expect(station.view).toEqual(view)
-  expect(station.sessions.map(s => s.id)).toEqual([session.id])
+  expect(tendiesOfRole(restarted.writer.current(), "retained").map(s => s.id)).toEqual([session.id])
   expect(station.conditions).toEqual([{ kind: "reload-failing", detail: expect.stringContaining("outside that station") }])
   expect(await restarted.host.invokeAction("retained", "version", {})).toEqual({ answer: "pinned" })
   expect(restarted.host.views.get("retained", view.fingerprint)).toContain("last good view")
@@ -2100,8 +2102,9 @@ describe("the walking skeleton", () => {
     await writeStationDirectory(stationsRoot, "competitor", staticStationSource("shared", "Competitor"))
     await host.tick()
     expect(stationsOf(writer).find(station => station.id === "shared")).toMatchObject({
-      title: "Last good", sessions: [], conditions: [expect.objectContaining({ kind: "duplicate-id" })],
+      title: "Last good", conditions: [expect.objectContaining({ kind: "duplicate-id" })],
     })
+    expect(tendiesOfRole(writer.current(), "shared")).toEqual([])
     await expect(host.reload("shared")).rejects.toThrow('The station "shared" has duplicate declarations.')
   })
 
@@ -2114,7 +2117,7 @@ describe("the walking skeleton", () => {
     await host.tick()
     const shared = stationsOf(writer).find(station => station.id === "shared")!
     expect(shared.title).toBe("Last good")
-    expect(shared.sessions).toEqual([])
+    expect(tendiesOfRole(writer.current(), "shared")).toEqual([])
     expect(shared.conditions.map(condition => condition.kind)).toEqual(["duplicate-id", "reload-failing"])
   })
 
@@ -3237,14 +3240,7 @@ describe("the walking skeleton", () => {
       conditions: [expect.objectContaining({ kind: "reload-failing" })],
     })
 
-    await writer.write((document) => ({
-      ...document,
-      stations: document.stations.map((station) =>
-        station.id === "dir:fresh-typo"
-          ? { ...station, sessions: [...station.sessions, repairSession("repair-1")] }
-          : station,
-      ),
-    }))
+    await writer.write((document) => withTendyAdded(document, "dir:fresh-typo", repairSession("repair-1")))
     expect(sessionsOf(writer, "dir:fresh-typo").map((session) => session.id)).toEqual(["repair-1"])
 
     await writeFile(
@@ -3319,26 +3315,18 @@ describe("the walking skeleton", () => {
     await eventually(() => {
       expect(stationsOf(writer)[0].draw).toEqual({ mark: "real" })
     })
-    await writer.write((document) => ({
-      ...document,
-      stations: document.stations.map((station) => ({
-        ...station,
-        sessions: [
-          {
-            id: "sess-1",
-            callsign: "called-sess-1",
-            identityRevision: 0,
-            displayName: "PR #15",
-            alive: true,
-            machine: "local",
-            terminal: "fake",
-            terminalSessionId: "t-1",
-            token: "tok",
-            launch: { executable: "sh" },
-            card: { station: null, agent: null }, asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] },
-          },
-        ],
-      })),
+    await writer.write((document) => withTendyAdded(document, "shared", {
+        id: "sess-1",
+        callsign: "called-sess-1",
+        identityRevision: 0,
+        displayName: "PR #15",
+        alive: true,
+        machine: "local",
+        terminal: "fake",
+        terminalSessionId: "t-1",
+        token: "tok",
+        launch: { executable: "sh" },
+        card: { station: null, agent: null }, asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] },
     }))
     await writeStationDirectory(
       stationsRoot,
@@ -3350,7 +3338,7 @@ describe("the walking skeleton", () => {
     expect(stationsOf(writer).length).toBe(1)
     expect(station.title).toBe("The Real One")
     expect(station.draw).toEqual({ mark: "real" })
-    expect(station.sessions.length).toBe(1)
+    expect(tendiesOfRole(writer.current(), "shared").length).toBe(1)
     expect(station.conditions[0].kind).toBe("duplicate-id")
   })
 
@@ -3719,32 +3707,24 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
     )
     await host.tick()
     expect(stationsOf(writer)[0].view).not.toBeNull()
-    await writer.write((document) => ({
-      ...document,
-      stations: document.stations.map((station) => ({
-        ...station,
-        sessions: [
-          {
-            id: "sess-1",
-            callsign: "called-sess-1",
-            identityRevision: 0,
-            displayName: "PR #15",
-            alive: true,
-            machine: "local",
-            terminal: "fake",
-            terminalSessionId: "t-1",
-            token: "tok",
-            launch: { executable: "sh" },
-            card: { station: null, agent: null }, asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] },
-          },
-        ],
-      })),
+    await writer.write((document) => withTendyAdded(document, "pr-babysitters", {
+        id: "sess-1",
+        callsign: "called-sess-1",
+        identityRevision: 0,
+        displayName: "PR #15",
+        alive: true,
+        machine: "local",
+        terminal: "fake",
+        terminalSessionId: "t-1",
+        token: "tok",
+        launch: { executable: "sh" },
+        card: { station: null, agent: null }, asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] },
     }))
     await rm(directory, { recursive: true })
     await host.tick()
     const [station] = stationsOf(writer)
     expect(station.id).toBe("pr-babysitters")
-    expect(station.sessions.length).toBe(1)
+    expect(tendiesOfRole(writer.current(), "pr-babysitters").length).toBe(1)
     expect(station.conditions).toEqual([
       expect.objectContaining({ kind: "station-unavailable" }),
     ])
@@ -4710,7 +4690,8 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
             .stations.find(({ id }) => id === "workers")
           observations.push({
             documentSessionOnly:
-              record?.sessions.length === 1 &&
+              record !== undefined &&
+              tendiesOfRole(writer.current(), "workers").length === 1 &&
               record.view === null &&
               record.conditions.some(
                 ({ kind }) => kind === "station-unavailable",
@@ -5345,10 +5326,9 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
     )
     await host.tick()
     await eventually(() => {
-      const [station] = stationsOf(writer)
-      expect(station.sessions.length).toBe(1)
+      expect(tendiesOfRole(writer.current(), "workers").length).toBe(1)
     })
-    const [session] = stationsOf(writer)[0].sessions
+    const [session] = tendiesOfRole(writer.current(), "workers")
     expect(session.displayName).toBe("Worker 1")
     expect(session.terminal).toBe("fake")
     expect(session.machine).toBe("local")
@@ -5508,8 +5488,8 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
       refs: [{ kind: "workers-lead", id: "lead" }],
       launch: { executable: "sh" },
     })
-    const token = stationsOf(writer)[0].sessions[0]!.token
-    const callsign = stationsOf(writer)[0].sessions[0]!.callsign
+    const token = tendiesOfRole(writer.current(), "workers")[0]!.token
+    const callsign = tendiesOfRole(writer.current(), "workers")[0]!.callsign
     expect(callsign).toMatch(/^[a-z]+-[a-z]+$/)
     expect(await host.invokeAction("workers", "machines", {})).toEqual({ machine: "local", sessions: [{ id, callsign, machine: "local" }] })
     await expect(host.invokeAction("workers", "who", {}, token)).rejects.toThrow("no current grant")
@@ -5580,7 +5560,7 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
     )
     await host.tick()
     const { id } = await sessions.userVerbs().spawnInto("workers", { displayName: "Agent", launch: { executable: "sh" } })
-    const callsign = stationsOf(writer)[0].sessions[0]!.callsign
+    const callsign = tendiesOfRole(writer.current(), "workers")[0]!.callsign
     await sessions.verbsFor("workers").mintGrant!({ sessionId: id, for: "session", resources: ["@action"], operations: ["actions.workers.inspect"], epoch: "inspect" })
     const callOf = (tool: string) => ({ sessionId: id, caller: { stationId: "workers", displayName: "Agent", refs: [] }, door: "tend", kind: "tend" as const, tool, subject: tool, input: { workerId: "w-1" }, cwd: null, policy: null, via: null })
     expect(await host.lateRead(callOf("actions.workers.inspect"))!()).toEqual({ workerId: "w-1", caller: { kind: "agent", sessionId: id, callsign, stationId: "workers", refs: [] } })
@@ -5662,12 +5642,12 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
     await host.tick()
     const asker = await sessions.userVerbs().spawnInto("workers", { displayName: "Asker", launch: { executable: "sh" } })
     const lead = await sessions.userVerbs().spawnInto("workers", { displayName: "Lead", launch: { executable: "sh" } })
-    const tokenOf = (id: string) => stationsOf(writer)[0].sessions.find((session: SessionRecord) => session.id === id)!.token
+    const tokenOf = (id: string) => tendiesOfRole(writer.current(), "workers").find((session: SessionRecord) => session.id === id)!.token
     const raised = await sessions.agentVerbs(asker.id, tokenOf(asker.id)).ask({ context: "c", questions: [{ question: "Which?", options: [] }], waits: true })
     await expect(host.invokeAction("workers", "answer", { sessionId: asker.id, ask: raised.ask }, tokenOf(lead.id))).rejects.toThrow("no current grant")
     await sessions.verbsFor("workers").mintGrant!({ sessionId: lead.id, for: "user", resources: ["@action"], operations: ["actions.workers.answer"], epoch: "lead-answers" })
     await host.invokeAction("workers", "answer", { sessionId: asker.id, ask: raised.ask }, tokenOf(lead.id))
-    const answered = stationsOf(writer)[0].sessions.find((session: SessionRecord) => session.id === asker.id)!.asks[0]
+    const answered = tendiesOfRole(writer.current(), "workers").find((session: SessionRecord) => session.id === asker.id)!.asks[0]
     expect(answered.answer).toMatchObject({ by: { kind: "session", sessionId: lead.id, name: "Lead" }, values: ["A"] })
   })
 
@@ -5727,9 +5707,7 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
       displayName: "Agent",
       launch: { executable: "sh" },
     })
-    const { token, callsign } = stationsOf(writer)
-      .find(({ id: stationId }) => stationId === "workers")!
-      .sessions[0]!
+    const { token, callsign } = tendiesOfRole(writer.current(), "workers")[0]!
 
     expect(
       host
@@ -5781,8 +5759,8 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
     `)
     await host.tick()
     const session = await sessions.userVerbs().spawnInto("workers", { displayName: "Existing", launch: { executable: "sh" } })
-    const token = writer.current().stations.find((station) => station.id === "workers")!.sessions.find((entry) => entry.id === session.id)!.token
-    expect(await host.invokeAction("workers", "review", {}, token)).toEqual({ caller: { kind: "agent", sessionId: session.id, callsign: writer.current().stations.flatMap((station) => station.sessions).find((entry) => entry.id === session.id)!.callsign, stationId: "workers", refs: [] } })
+    const token = tendiesOfRole(writer.current(), "workers").find((entry) => entry.id === session.id)!.token
+    expect(await host.invokeAction("workers", "review", {}, token)).toEqual({ caller: { kind: "agent", sessionId: session.id, callsign: tendyIn(writer.current(), session.id)!.session.callsign, stationId: "workers", refs: [] } })
     expect(await grantJournal!.list()).toMatchObject([{ operation: "actions.workers.review", resource: "@action", outcome: "succeeded" }])
   })
 
@@ -5884,12 +5862,12 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
           actionTools: (audience) => { builds += 1; return world.host.actionTools(audience) },
           releaseMachinePin: async () => {}, restartStation: async () => {}, sendStationHome: async () => {}, reloadStation: async () => ({ fingerprint: "unused", revision: 0 }) })
         const reviewer = await world.sessions.userVerbs().spawnInto("workers", { displayName: "Reviewer", refs: [{ kind: "safety-reviewer", id: "1" }], launch: { executable: "sh" } })
-        const callsign = world.writer.current().stations.flatMap((station) => station.sessions).find((entry) => entry.id === reviewer.id)!.callsign
+        const callsign = tendyIn(world.writer.current(), reviewer.id)!.session.callsign
         const agent = { caller: { kind: "agent" as const, sessionId: reviewer.id, callsign, stationId: "workers", token: "0123456789abcdef0123456789abcdef" } }
-        const churn = (call: number) => world.writer.write((document) => ({ ...document, stations: [...document.stations.filter((station) => station.id !== "churn"),
+        const churn = (call: number) => world.writer.write((document) => withStationAdded({ ...document, stations: document.stations.filter((station) => station.id !== "churn") },
           { ...document.stations.find((station) => station.id === "workers")!, id: "churn", title: "Churn", sessions: [],
             view: { href: `/v1/views/churn/${String(call)}`, fingerprint: `churn-${String(call)}` },
-            conditions: [{ kind: call % 2 === 0 ? "reload-failing" : "stopped", detail: "churn" }] }] } as never))
+            conditions: [{ kind: call % 2 === 0 ? "reload-failing" : "stopped", detail: "churn" }] } as never))
         await churn(-1)
         await world.host.invokeAction("workers", "judge", {}, { sessionId: reviewer.id, stationId: "workers", callsign })
         await procedures.tools!({}, agent)
@@ -5980,13 +5958,13 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
     const double = await sessions.userVerbs().spawnInto("day", { displayName: "Double", launch: { executable: "sh" } })
     const worker = await sessions.userVerbs().spawnInto("workers", { displayName: "Worker", launch: { executable: "sh" } })
     const other = await sessions.userVerbs().spawnInto("workers", { displayName: "Other worker", launch: { executable: "sh" } })
-    const token = writer.current().stations.find((station) => station.id === "day")!.sessions.find((session) => session.id === double.id)!.token
+    const token = tendiesOfRole(writer.current(), "day").find((session) => session.id === double.id)!.token
     expect(token).toBeDefined()
     const discovered = host.actionTools({ kind: "agent", stationId: "day" }).find((tool) => tool.name === "actions.workers.answer")
     expect(discovered).toMatchObject({ grantFor: "user", grantResource: "workerId" })
     await expect(host.invokeAction("workers", "answer", { workerId: worker.id }, token)).rejects.toThrow("no current grant")
     const grant = await sessions.verbsFor("day").mintGrant!({ sessionId: double.id, for: "user", resources: [worker.id], operations: ["actions.workers.answer", "actions.workers.refuse"], epoch: "afk-one" })
-    expect(await host.invokeAction("workers", "answer", { workerId: worker.id }, token)).toEqual({ workerId: worker.id, caller: { kind: "agent", sessionId: double.id, callsign: writer.current().stations.flatMap((station) => station.sessions).find((entry) => entry.id === double.id)!.callsign, stationId: "day", refs: [] } })
+    expect(await host.invokeAction("workers", "answer", { workerId: worker.id }, token)).toEqual({ workerId: worker.id, caller: { kind: "agent", sessionId: double.id, callsign: tendyIn(writer.current(), double.id)!.session.callsign, stationId: "day", refs: [] } })
     expect(await grantJournal!.list()).toMatchObject([{ grantId: grant.id, sessionId: double.id, operation: "actions.workers.answer", resource: worker.id, outcome: "succeeded" }])
     await expect(host.invokeAction("workers", "refuse", { workerId: worker.id }, token)).rejects.toThrow("The answer was held.")
     expect(await grantJournal!.list()).toMatchObject([{ outcome: "succeeded" }, { operation: "actions.workers.refuse", outcome: "unknown" }])
@@ -5994,12 +5972,7 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
     await sessions.verbsFor("day").revokeGrant!({ id: grant.id })
     await expect(host.invokeAction("workers", "answer", { workerId: worker.id }, token)).rejects.toThrow("no current grant")
     await sessions.verbsFor("day").mintGrant!({ sessionId: double.id, for: "user", resources: [worker.id], operations: ["actions.workers.answer"], epoch: "afk-two" })
-    await writer.write((document) => {
-      const moved = document.stations.find((station) => station.id === "day")!.sessions.find((session) => session.id === double.id)!
-      return { ...document, stations: document.stations.map((station) => station.id === "day"
-        ? { ...station, sessions: station.sessions.filter((session) => session.id !== double.id) }
-        : station.id === "workers" ? { ...station, sessions: [...station.sessions, moved] } : station) }
-    })
+    await writer.write((document) => withRole(document, double.id, "workers", (session) => session))
     await expect(host.invokeAction("workers", "answer", { workerId: worker.id }, token)).rejects.toThrow("no current grant")
     expect(await grantJournal!.list()).toHaveLength(2)
   })
@@ -6120,7 +6093,7 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
     `)
     await host.tick()
     const planned = await sessions.userVerbs().spawnInto("planner", { displayName: "Planner", launch: { executable: "sh" } })
-    const token = writer.current().stations.find((station) => station.id === "planner")!.sessions.find((session) => session.id === planned.id)!.token
+    const token = tendiesOfRole(writer.current(), "planner").find((session) => session.id === planned.id)!.token
     await expect(host.invokeAction("workers", "mute", {}, token)).rejects.toThrow("no current grant")
   })
 
@@ -6145,7 +6118,7 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
     await host.tick()
     const assistant = await sessions.userVerbs().spawnInto("day", { displayName: "Assistant", launch: { executable: "sh" } })
     const double = await sessions.userVerbs().spawnInto("day", { displayName: "Double", launch: { executable: "sh" } })
-    const tokenOf = (id: string) => writer.current().stations.find((station) => station.id === "day")!.sessions.find((session) => session.id === id)!.token
+    const tokenOf = (id: string) => tendiesOfRole(writer.current(), "day").find((session) => session.id === id)!.token
     const scope = { for: "user" as const, resources: ["@action"], operations: ["actions.prs.close"] }
     await sessions.verbsFor("day").mintGrant!({ ...scope, sessionId: assistant.id, epoch: "picked" })
     await sessions.verbsFor("day").mintGrant!({ ...scope, sessionId: double.id, epoch: "afk", review: "issuer" })
@@ -6216,7 +6189,7 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
     test("an action runs as the held session when its station's grants admit it, and is journaled on its behalf", async () => {
       const { spawn, act, host, agentCalls, writer } = await openActing()
       const granted = await spawn("holder", "Granted")
-      expect(await act(granted.id, "actions.target.note")).toEqual({ text: "hi", caller: { kind: "agent", sessionId: granted.id, callsign: writer.current().stations.flatMap((station) => station.sessions).find((entry) => entry.id === granted.id)!.callsign, stationId: "holder", refs: [] } })
+      expect(await act(granted.id, "actions.target.note")).toEqual({ text: "hi", caller: { kind: "agent", sessionId: granted.id, callsign: tendyIn(writer.current(), granted.id)!.session.callsign, stationId: "holder", refs: [] } })
       expect(await agentCalls()).toMatchObject([
         { sessionId: granted.id, operation: "actions.target.note", outcome: "succeeded", via: { kind: "on-behalf", stationId: "holder" } },
       ])
@@ -6317,7 +6290,7 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
     `)
     await host.tick()
     const assistant = await sessions.userVerbs().spawnInto("day", { displayName: "Assistant", launch: { executable: "sh" } })
-    const token = writer.current().stations.find((station) => station.id === "day")!.sessions.find((session) => session.id === assistant.id)!.token
+    const token = tendiesOfRole(writer.current(), "day").find((session) => session.id === assistant.id)!.token
     await sessions.verbsFor("day").mintGrant!({ sessionId: assistant.id, for: "user", resources: ["@action"], operations: ["actions.prs.mute"], epoch: "picked" })
     await host.invokeAction("prs", "mute", { pr: 1 })
     await host.invokeAction("prs", "mute", { pr: 2 }, token)
@@ -6357,7 +6330,7 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
     expect(host.actionTools({ kind: "agent", stationId: "day" }).find((tool) => tool.name === "actions.workers.archive")?.grantFor).toBe("user")
     const own = await sessions.userVerbs().spawnInto("workers", { displayName: "Worker", launch: { executable: "sh" } })
     const foreign = await sessions.userVerbs().spawnInto("day", { displayName: "Assistant", launch: { executable: "sh" } })
-    const tokenOf = (stationId: string, id: string) => writer.current().stations.find((station) => station.id === stationId)!.sessions.find((session) => session.id === id)!.token
+    const tokenOf = (stationId: string, id: string) => tendiesOfRole(writer.current(), stationId).find((session) => session.id === id)!.token
     expect(await host.invokeAction("workers", "archive", {}, tokenOf("workers", own.id))).toEqual({ caller: "agent" })
     await expect(host.invokeAction("workers", "archive", {}, tokenOf("day", foreign.id))).rejects.toThrow("no current grant")
     await sessions.verbsFor("day").mintGrant!({ sessionId: foreign.id, for: "session", resources: ["@action"], operations: ["actions.workers.archive"], epoch: "session" })
@@ -6396,7 +6369,7 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
     await host.tick()
     const double = await sessions.userVerbs().spawnInto("day", { displayName: "Double", launch: { executable: "sh" } })
     const worker = await sessions.userVerbs().spawnInto("workers", { displayName: "Worker", launch: { executable: "sh" } })
-    const token = writer.current().stations.find((station) => station.id === "day")!.sessions.find((session) => session.id === double.id)!.token
+    const token = tendiesOfRole(writer.current(), "day").find((session) => session.id === double.id)!.token
     const toolsBefore = host.actionTools({ kind: "agent", stationId: "day" })
     await sessions.verbsFor("day").mintGrant!({ sessionId: double.id, for: "user", resources: [worker.id],
       operations: ["actions.workers.answer"], epoch: "afk-one", review: "issuer" })
@@ -6434,7 +6407,7 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
     `)
     await host.tick()
     const session = await sessions.userVerbs().spawnInto("workers", { displayName: "Reviewer", launch: { executable: "sh" } })
-    const token = writer.current().stations.find((station) => station.id === "workers")!.sessions.find((entry) => entry.id === session.id)!.token
+    const token = tendiesOfRole(writer.current(), "workers").find((entry) => entry.id === session.id)!.token
     await sessions.verbsFor("workers").mintGrant!({ sessionId: session.id, for: "session", resources: ["@action"],
       operations: ["actions.workers.verdict"], epoch: "reviewed", review: "issuer" })
     const stop = new AbortController()
@@ -6486,7 +6459,7 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
     `)
     await host.tick()
     const session = await sessions.userVerbs().spawnInto("workers", { displayName: "Agent", launch: { executable: "sh" } })
-    const token = writer.current().stations.find((station) => station.id === "workers")!.sessions.find((entry) => entry.id === session.id)!.token
+    const token = tendiesOfRole(writer.current(), "workers").find((entry) => entry.id === session.id)!.token
     await sessions.verbsFor("workers").mintGrant!({ sessionId: session.id, for: "session", resources: ["@action"],
       operations: ["actions.workers.tidy"], epoch: "reviewed", review: "issuer" })
     await expect(host.invokeAction("workers", "tidy", {}, token)).rejects.toThrow('CALL_REVIEW_UNAVAILABLE\nOperation: actions.workers.tidy\nDiagnostics: The station "workers" declares no grantReview.')
@@ -6756,7 +6729,7 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
     await sessions.verbsFor("source").move(spawn.id, "greeting")
     await eventually(() => {
       const greeting = stationsOf(writer).find((c) => c.id === "greeting")!
-      expect(greeting.sessions.length).toBe(1)
+      expect(tendiesOfRole(writer.current(), "greeting").length).toBe(1)
       expect(greeting.draw).toEqual({ greeted: "Welcome" })
     })
 
@@ -6941,19 +6914,18 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
 
   test("a duplicate standoff over a dormant record keeps its sessions (§11)", async () => {
     const { stationsRoot, writer, host } = await openWorld()
-    await writer.write((document) => ({
+    await writer.write((document) => stateDocumentOf({
       ...document,
       stations: [
         {
-          id: "shared",
-          title: "The Real Title",
-          updatedRevision: 0,
-          draw: { standing: true },
-          view: {
-            href: "/v1/views/shared/stale",
-            fingerprint: "stale",
-          },
-          conditions: [],
+          ...stationRecordOf("shared", {
+            title: "The Real Title",
+            draw: { standing: true },
+            view: {
+              href: "/v1/views/shared/stale",
+              fingerprint: "stale",
+            },
+          }),
           sessions: [
             {
               id: "sess-1",
@@ -6987,7 +6959,7 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
     expect(station.id).toBe("shared")
     expect(station.title).toBe("The Real Title")
     expect(station.draw).toEqual({ standing: true })
-    expect(station.sessions.length).toBe(1)
+    expect(tendiesOfRole(writer.current(), "shared").length).toBe(1)
     expect(station.conditions[0].kind).toBe("duplicate-id")
     expect(station.view).toBeNull()
   })
@@ -8104,7 +8076,7 @@ export default defineStation({ starterBoard: "blank", childRoles: [], id: "safet
     await world.host.tick()
     await eventually(() => { expect(world.drawn()).toEqual({ tried: 1 }) })
     const started = await world.spawn("elsewhere")
-    expect(world.writer.current().stations.flatMap((station) => station.sessions).some((session) => session.id === started)).toBe(true)
+    expect(tendyIn(world.writer.current(), started) !== undefined).toBe(true)
     await eventually(() => { expect(world.drawn()).toEqual({ tried: 2 }) })
     expect(lines).toContainEqual({ level: "error", message: '[tend] the station "safety" failed hearing gated sessions:' })
   })
@@ -8389,7 +8361,7 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
     await world.activate(await writeTree("wf-node", "x"), "wf-node")
     const { id: inside } = await world.sessions.userVerbs().spawnInto("wf-node", { displayName: "Inside", launch: { executable: "sh" } })
     expect(await world.host.invokeAction("owner", "sessions", {})).toEqual([[world.session, null], [inside, "wf-node"]])
-    expect(world.stationOf("wf-node")?.sessions.map(({ id }) => id)).toEqual([inside])
+    expect(tendiesOfRole(world.writer.current(), "wf-node").map(({ id }) => id)).toEqual([inside])
   })
 
   test("refusals: a loop, a tree under the root, a symlink inside, another id, a wrong owner, a stranger's session, a missing directory", async () => {
@@ -8440,7 +8412,7 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
       expect(world.stationOf("wf-gone")?.conditions).toMatchObject([{ kind: "owner-gone" }])
     })
     expect(world.stationOf("wf-gone")?.ownerSessionId).toBeUndefined()
-    expect(world.stationOf("wf-gone")?.sessions.map(({ id }) => id)).toEqual([inside])
+    expect(tendiesOfRole(world.writer.current(), "wf-gone").map(({ id }) => id)).toEqual([inside])
     expect(await world.records()).toEqual([])
     await expect(world.host.invokeAction("wf-gone", "ping", {})).rejects.toThrow('The station "wf-gone" is not running.')
     await world.host.tick()
@@ -8465,13 +8437,13 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
     expect(world.writer.current().revision).toBeGreaterThan(before)
     expect(world.stationOf("wf-done")?.conditions).toMatchObject([{ kind: "owner-gone" }])
     expect(world.stationOf("wf-done")?.ownerSessionId).toBeUndefined()
-    expect(world.stationOf("wf-done")?.sessions.map(({ id }) => id)).toEqual([inside])
+    expect(tendiesOfRole(world.writer.current(), "wf-done").map(({ id }) => id)).toEqual([inside])
     expect(await world.records()).toEqual([])
     await expect(world.host.invokeAction("wf-done", "ping", {})).rejects.toThrow('The station "wf-done" is not running.')
 
     expect(await world.release("wf-done")).toEqual({})
     expect(world.stationOf("wf-done")).toBeUndefined()
-    expect(stationsOf(world.writer).find(station => station.id === "owner")?.sessions.map(({ id }) => id)).toContain(inside)
+    expect(tendiesOfRole(world.writer.current(), "owner").map(({ id }) => id)).toContain(inside)
     expect(await world.release("wf-never")).toEqual({})
     await world.host.tick()
     expect(await Bun.file(join(directory, "tend.station.ts")).exists()).toBe(true)
@@ -8481,11 +8453,9 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
     expect(world.stationOf("wf-done")?.conditions).toEqual([])
   })
 
-  const rest = (world: { writer: StateWriter }, ...ids: string[]) => world.writer.write(document => ({
-    ...document,
-    stations: document.stations.map(station => ({ ...station, sessions: station.sessions.map(session => ids.includes(session.id) ? { ...session, alive: false } : session) })),
-  }))
-  const whereIs = (world: { writer: StateWriter }, id: string) => stationsOf(world.writer).find(station => station.sessions.some(session => session.id === id))?.id
+  const rest = (world: { writer: StateWriter }, ...ids: string[]) => world.writer.write(document =>
+    withEachTendy(document, session => ids.includes(session.id) ? { ...session, alive: false } : session))
+  const whereIs = (world: { writer: StateWriter }, id: string) => tendyIn(world.writer.current(), id)?.stationId
 
   test("an owner leaving with resting sessions in its station leaves no shell: each goes home, to where it was moved from or else to the owner's station, keeping its record", async () => {
     const world = await openOwnerWorld()
@@ -8519,7 +8489,7 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
       expect(world.stationOf("wf-busy")?.conditions).toEqual([{ kind: "owner-gone", detail: 'The session that owned "wf-busy" is gone. Inside stays here while it runs, then goes home.' }])
     })
     expect(world.stationOf("wf-busy")?.formerOwner).toEqual({ stationId: "owner" })
-    expect(world.stationOf("wf-busy")?.sessions.map(({ id }) => id)).toEqual([inside])
+    expect(tendiesOfRole(world.writer.current(), "wf-busy").map(({ id }) => id)).toEqual([inside])
     await world.host.tick()
     expect(whereIs(world, inside)).toBe("wf-busy")
 
@@ -8573,12 +8543,8 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
     await closeWorld(world.host, world.writer)
     const editor = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: world.stateDirectory })
     await editor.write(document => {
-      const owner = document.stations.find(({ id }) => id === "owner")!
-      const left = { ...owner.sessions[0]!, id: "sess-left", callsign: "left-over", token: "tok-left", alive: false, movedFrom: ["owner"] }
-      return {
-        ...document,
-        stations: [...document.stations, { id: "wf-old", title: "Old", updatedRevision: 1, draw: null, view: null, conditions: [{ kind: "station-unavailable", detail: 'No directory declares "wf-old" anymore.' }], sessions: [left], formerOwner: { stationId: null } }],
-      }
+      const left = { ...tendiesOfRole(document, "owner")[0]!, id: "sess-left", callsign: "left-over", token: "tok-left", alive: false, movedFrom: ["owner"] }
+      return withStationAdded(document, { ...stationRecordOf("wf-old", { title: "Old", updatedRevision: 1, conditions: [{ kind: "station-unavailable", detail: 'No directory declares "wf-old" anymore.' }], formerOwner: { stationId: null } }), sessions: [left] })
     })
     await editor.close()
 
@@ -8630,10 +8596,7 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
 
     await closeWorld(failing.host, failing.writer)
     const editor = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: world.stateDirectory })
-    await editor.write(document => ({
-      ...document,
-      stations: document.stations.map(station => ({ ...station, sessions: station.sessions.filter(({ id }) => id !== world.session) })),
-    }))
+    await editor.write(document => withoutTendy(document, world.session))
     await editor.close()
     const orphaned = await restartWorld(world)
     await orphaned.host.reconcileBeforeServing()
@@ -8690,13 +8653,7 @@ test("station code never holds the person's draft: not in its props' glance, not
     `,
   )
   await host.tick()
-  await writer.write(document => ({
-    ...document,
-    stations: document.stations.map(station => station.id !== "workers" ? station : {
-      ...station,
-      sessions: [...station.sessions, { ...repairSession("sess-plan"), token: "tok-plan" }],
-    }),
-  }))
+  await writer.write(document => withTendyAdded(document, "workers", { ...repairSession("sess-plan"), token: "tok-plan" }))
   const person = { kind: "user" } as const
   sessions.wireConversations({ deliverMail: async () => {} } as never)
   await sessions.boards.patch({ session: "sess-plan", board: "review", create: true, ops: [{ op: "add", shape: { id: "note", kind: "rect", x: 0, y: 0, w: 100, h: 40 } }] }, person)
@@ -8966,14 +8923,14 @@ export default defineStation({ starterBoard: "blank", childRoles: [], id: "inven
   await host.reconcileBeforeServing()
   const catalog = host.agentPrograms("inventory").find(program => program.id === "catalog-fixture")?.modelCatalog
   expect(catalog).toBeDefined()
-  expect(stationsOf(writer).find(station => station.id === "inventory")?.sessions).toEqual([])
+  expect(tendiesOfRole(writer.current(), "inventory")).toEqual([])
   let rows: readonly unknown[] | undefined
   for (let attempt = 0; attempt < 100; attempt++) {
     try { rows = (await catalog!({ signal: new AbortController().signal })).rows; break }
     catch { await Bun.sleep(15) }
   }
   expect(rows).toEqual([{ value: "exact-value", name: "Exact value" }])
-  expect(stationsOf(writer).find(station => station.id === "inventory")?.sessions).toEqual([])
+  expect(tendiesOfRole(writer.current(), "inventory")).toEqual([])
 })
 
 test("an action receives its spawning machine's resolved choice once, while an unavailable agent does not block unrelated actions", async () => {
@@ -9029,8 +8986,7 @@ test("a station publishes the spawning machine's policy choice before any Worker
   const beforeReady = previewNamed("Sonnet 5.5")
   await host.reconcileBeforeServing()
   const initial = await beforeReady
-  const before = stationsOf(writer).find(station => station.id === "workers")!
-  expect(before.sessions).toEqual([])
+  expect(tendiesOfRole(writer.current(), "workers")).toEqual([])
   expect(initial).toMatchObject({ program: { id: "claude-code", label: "Claude Code" }, model: { kind: "named", name: "Sonnet 5.5" }, effort: { kind: "named", name: "low" } })
   const afterReady = previewNamed("GPT Policy")
   await writer.write(document => ({ ...document, agents: { default: { program: "codex", model: { modelId: "gpt-policy" }, effort: "high" } } }))
