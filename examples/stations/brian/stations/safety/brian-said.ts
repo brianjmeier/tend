@@ -18,6 +18,7 @@ export type BrianSaidAnswer = { said: boolean; quote: string | null; replyingTo:
 type Standing = Parameters<Reviewer["ask"]>[1][number];
 type Known = { id: string; callsign: string | null; parentId: string | null };
 type Question = { about: string; finish: (answer: AnswerInput) => void };
+type Put = { kind: "answered"; answer: AnswerInput } | { kind: "late" } | { kind: "unasked"; why: string };
 type Heard = { kind: "said"; quote: string; replyingTo: string | null; serves: string | null; at: string | null } | { kind: "refused"; why: string } | { kind: "unreadable"; why: string };
 export type Confirmed = { said: true; quote: string; callsign: string } | { said: false; unreadable: boolean; why: string };
 /** The claim put to a session's reviewer, written from that session's conversation as Safety read it. */
@@ -129,13 +130,20 @@ export const createBrianSaid = (options: BrianSaidOptions) => {
 	};
 
 
-	const putToReviewer = async (tend: ReviewerTend, onBoard: readonly Standing[], about: string, promptOf: (questionId: string) => string): Promise<AnswerInput | null> => {
+	const putToReviewer = async (tend: ReviewerTend, onBoard: readonly Standing[], about: string, promptOf: (questionId: string) => string): Promise<Put> => {
 		const questionId = `q-${options.newId()}`;
-		const answered = new Promise<AnswerInput | null>((finish) => {
-			const timer = options.clock.setTimeout(() => { questions.delete(questionId); finish(null); }, options.waitMs);
-			questions.set(questionId, { about, finish: (answer) => { options.clock.clearTimeout(timer); questions.delete(questionId); finish(answer); } });
+		let timer: unknown = null;
+		const answered = new Promise<Put>((finish) => {
+			timer = options.clock.setTimeout(() => { questions.delete(questionId); finish({ kind: "late" }); }, options.waitMs);
+			questions.set(questionId, { about, finish: (answer) => { options.clock.clearTimeout(timer); questions.delete(questionId); finish({ kind: "answered", answer }); } });
 		});
-		await options.reviewer.ask(tend, onBoard, about, promptOf(questionId)).catch(() => undefined);
+		try {
+			await options.reviewer.ask(tend, onBoard, about, promptOf(questionId));
+		} catch (error) {
+			options.clock.clearTimeout(timer);
+			questions.delete(questionId);
+			return { kind: "unasked", why: error instanceof Error ? error.message : String(error) };
+		}
 		return answered;
 	};
 
@@ -157,10 +165,12 @@ export const createBrianSaid = (options: BrianSaidOptions) => {
 		if (lines.length === 0) return { kind: "refused", why: `Brian wrote nothing in ${labelOf(about)}.` };
 		const older = lines.slice(0, shownLines(lines).left);
 		const first = await putToReviewer(tend, onBoard, about, (id) => questionPrompt(options.stationId, id, claim, lines));
-		const reAsks = first !== null && !first.said && first.notShown !== true && older.length > 0;
-		const answer = reAsks ? await putToReviewer(tend, onBoard, about, (id) => olderQuestionPrompt(options.stationId, id, claim, older)) : first;
+		const reAsks = first.kind === "answered" && !first.answer.said && first.answer.notShown !== true && older.length > 0;
+		const put = reAsks ? await putToReviewer(tend, onBoard, about, (id) => olderQuestionPrompt(options.stationId, id, claim, older)) : first;
 		const shown = reAsks ? older : lines;
-		if (answer === null) return { kind: "refused", why: `The Safety reviewer of ${labelOf(about)} did not answer in time.` };
+		if (put.kind === "unasked") return { kind: "refused", why: `The Safety reviewer of ${labelOf(about)} could not be asked: ${clip(oneLine(put.why), REASON_CHARS)}.` };
+		if (put.kind === "late") return { kind: "refused", why: `The Safety reviewer of ${labelOf(about)} did not answer in time.` };
+		const { answer } = put;
 		const gap = leftOutOf(shown);
 		if (!answer.said && answer.notShown === true && gap !== null) return { kind: "refused", why: `The Safety reviewer of ${labelOf(about)} could not see Brian's order: ${gap} were left out of the question${stated(claim, [])}` };
 		if (!answer.said) return { kind: "refused", why: `The reviewer of ${labelOf(about)} said not covered: ${clip(oneLine(answer.reason ?? ""), REASON_CHARS) || "no reason given"}${stated(claim, shown)}` };

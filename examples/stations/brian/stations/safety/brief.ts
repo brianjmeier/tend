@@ -145,7 +145,7 @@ export const prNamed = (input: unknown, words: readonly string[]): number | null
 const textOf = (row: ConversationTranscriptRow): string => row.item.parts.map((part) => (part.kind === "text" ? part.text : "")).join("\n").trim();
 
 const isTyped = (row: ConversationTranscriptRow, text: string): boolean =>
-	row.item.role === "user" && row.said === undefined && text !== "" && !text.startsWith(MAIL) && !text.startsWith(TASK_NOTIFICATION);
+	row.item.role === "user" && row.said == null && text !== "" && !text.startsWith(MAIL) && !text.startsWith(TASK_NOTIFICATION);
 
 export type BrianLine = { asked: string | null; words: string; at: string | null };
 
@@ -174,9 +174,9 @@ const askedQuestionsOf = (part: ConversationPart): string[] => {
 	return questions.flatMap((entry: unknown) => (typeof entry === "object" && entry !== null && "question" in entry && typeof entry.question === "string" ? [entry.question.trim()] : []));
 };
 
-/** The last question the agent put to Brian, in its own text or its own asks, or null when there is none. */
+/** The last question put to Brian, in the agent's own text or asks, or typed by Brian himself, or null when there is none. */
 export const lastQuestionOf = (rows: readonly ConversationTranscriptRow[]): string | null =>
-	rows.filter((row) => row.item.role === "agent").flatMap((row) => row.item.parts.flatMap(askedQuestionsOf)).at(-1) ?? null;
+	rows.filter((row) => row.item.role === "agent" || isTyped(row, textOf(row))).flatMap((row) => row.item.parts.flatMap(askedQuestionsOf)).at(-1) ?? null;
 
 export const personWordsOf =(rows: readonly ConversationTranscriptRow[]): string[] => brianLinesOf(rows).map((line) => line.words);
 

@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import { budgetedRunner, createRateLimitGate } from "../github-budget";
 import { cautiousGitHubRunner, createGitHubCommandService, GITHUB_CONCURRENCY } from "../github-service";
 import type { ManagedCommandResult } from "../managed-command";
-import { askBrianForReviewers, NO_ONE_TO_ASK_FOR_REVIEWERS, brianDeclinedReviewers, WORDS_UNREADABLE, wordsVerdict, type ReviewerSource, type SavedDecision } from "../reviewer-requests";
+import { askBrianForReviewers, NO_ONE_TO_ASK_FOR_REVIEWERS, notSaidVerdict, brianDeclinedReviewers, WORDS_UNREADABLE, wordsVerdict, type ReviewerSource, type SavedDecision } from "../reviewer-requests";
 import { reviewerAsks, type Person, type ReviewerAsk } from "./reviewer-asks";
 import { prReads } from "./reads";
 import station from "../../stations/fixers/tend.station";
@@ -53,7 +53,7 @@ const askedWorld = (people: readonly Person[] = []) => {
 };
 type Brian = ReturnType<typeof askedWorld>;
 
-const world = (answer: (argv: readonly string[]) => Answer | undefined, facts: { author?: string; pending?: number[]; autoMerge?: string; gated?: string; sources?: readonly ReviewerSource[]; decisions?: readonly SavedDecision[]; brian?: Brian; pushed?: () => HeadPush | null; body?: () => string } = {}) => {
+const world = (answer: (argv: readonly string[]) => Answer | undefined, facts: { author?: string; pending?: number[]; autoMerge?: string; gated?: string; sources?: readonly ReviewerSource[]; decisions?: readonly SavedDecision[]; brian?: Brian; pushed?: () => HeadPush | null; body?: () => string; warned?: string[] } = {}) => {
 	const calls: (readonly string[])[] = [];
 	const dropped: { repo: string; pr: number; by: string; method: string; callsBefore: number }[] = [];
 	const at = 1_000_000;
@@ -80,7 +80,7 @@ const world = (answer: (argv: readonly string[]) => Answer | undefined, facts: {
 	const shape = { runner, repository: "acme/widgets", managed: ["acme/widgets"] };
 	const brian = facts.brian ?? askedWorld();
 	const droppingAutoMerge = async (repo: string, pr: number, by: string, method: string) => { dropped.push({ repo, pr, by, method, callsBefore: writesTo(calls).length }); };
-	return { calls, dropped, writes: prWrites({ ...shape, droppingAutoMerge, gateOf: async () => facts.gated ?? null, reviewerSourcesOf: async (repo, pr) => [...(facts.sources ?? []), ...brian.asks.sourcesOf(repo, pr)], askBrian: async (repo, pr, reviewers, requester) => brian.asks.raise(brian.asker, { repo, pr, logins: reviewers, requester }, brian.reply), headPushOf: async () => facts.pushed?.() ?? null, decisionsOf: async () => facts.decisions ?? [], now: () => at, bodies: bodyFilesOnDisk }), reads: prReads({ ...shape, headChecks: async () => ({ kind: "not-asked" }) }) };
+	return { calls, dropped, writes: prWrites({ ...shape, droppingAutoMerge, gateOf: async () => facts.gated ?? null, reviewerSourcesOf: async (repo, pr) => [...(facts.sources ?? []), ...brian.asks.sourcesOf(repo, pr)], askBrian: async (repo, pr, reviewers, requester) => brian.asks.raise(brian.asker, { repo, pr, logins: reviewers, requester }, brian.reply), headPushOf: async () => facts.pushed?.() ?? null, decisionsOf: async () => facts.decisions ?? [], now: () => at, bodies: bodyFilesOnDisk, warn: (line) => { facts.warned?.push(line); } }), reads: prReads({ ...shape, headChecks: async () => ({ kind: "not-asked" }) }) };
 };
 
 const refusal = async (promise: Promise<unknown>): Promise<string> => {
@@ -392,6 +392,16 @@ test("the refusal when Brian's words don't name them says so, and says only his 
 	expect(words).toContain("his words in your conversation don't name REDDITARUN, alanpog");
 	expect(words).toContain("Only his answer there or his own words typed in your conversation count; his answer to a question you asked him yourself does not.");
 	expect(words).not.toBe(WORDS_UNREADABLE);
+});
+
+test("when Safety heard no words of Brian's, the refusal ends with Safety's reason, logged once, so a wrong no explains itself", async () => {
+	const warned: string[] = [];
+	const { writes, calls } = world(() => undefined, { warned });
+	const why = "Brian wrote nothing in zesty-eagle (sess-8d882d45-b763).";
+	const said = await refusal(writes.requestReview({ pr: 4337, reviewers: ["alanpog", "domkm"] }, AGENT, notSaidVerdict(why)));
+	expect(said).toBe(`${askBrianForReviewers(["alanpog", "domkm"], 4337)} Safety: ${why}`);
+	expect(warned).toEqual([`requestReview for alanpog, domkm on #4337 by tawny-stork: Safety: ${why}`]);
+	expect(reviewerPosts(calls)).toEqual([]);
 });
 
 test("a checker's allow that only looks like Brian's words, with more around it, is not his choice", async () => {

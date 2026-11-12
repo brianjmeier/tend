@@ -425,7 +425,7 @@ export const createPrsStation = (side: PrSide, profile: WorkflowProfile, setting
 			return [];
 		}
 	};
-	const writes = prWrites({ ...github, gateOf, reviewerSourcesOf, askBrian, headPushOf, decisionsOf, now, bodies: bodyFilesOnDisk, droppingAutoMerge: async (repo, pr, by, method) => {
+	const writes = prWrites({ ...github, gateOf, reviewerSourcesOf, askBrian, headPushOf, decisionsOf, now, bodies: bodyFilesOnDisk, warn: (line) => console.warn(`[${side.name}] ${line}`), droppingAutoMerge: async (repo, pr, by, method) => {
 		if (repo === repository) await (await storeOf()).droppingAutoMerge(pr, by, method);
 	} });
 	const repoInput = { repo: { type: "string", optional: true, description: `The repository as owner/name, one of: ${reads.repositories.join(", ")}. Default ${repository}.` } } as const;

@@ -35,12 +35,23 @@ const personWords = (login: string, people: readonly Person[]): string => {
 	return name === "" ? login : `${login} (${name})`;
 };
 
-/** The claim Safety puts to a session's own reviewer before an agent's requestReview: each login with the person's known name, and the last question the agent asked Brian, which a short reply like "yes, request him" answers. */
+/** The claim Safety puts to a session's own reviewer before an agent's requestReview: each login with the person's known name, and the last question put to Brian or typed by him, which a short reply like "yes, request him" answers. */
 export const reviewerClaim = (reviewers: readonly string[], pr: number, people: readonly Person[], lastQuestion: string | null): string => [
 	`Brian named ${reviewers.map((login) => personWords(login, people)).join(", ")} as reviewer(s) for PR #${String(pr)}, or for a set of PRs that clearly includes it (like "all packs").`,
-	...(lastQuestion === null ? [] : [`The last question the agent asked Brian: ${JSON.stringify(lastQuestion)}. A short reply to it ("yes", "request him") refers to the people that question names, and only them.`]),
+	...(lastQuestion === null ? [] : [`The last question put to Brian, or typed by him: ${JSON.stringify(lastQuestion)}. A short reply to it ("yes", "request him") refers to the people that question names, and only them.`]),
 	"Say said: true only when his words name, or unambiguously refer to, every one of these logins; a goal a review would serve is not enough.",
 ].join(" ");
+
+const NOT_NAMED_HERE = "Fixers takes it only on Brian's ladder answer or his reviewer rule.";
+
+/** Safety's allow when it heard no words of Brian's naming the reviewers: Fixers refuses with Safety's why in it, so a wrong no explains itself. */
+export const notSaidVerdict = (why: string): string => `${why} ${NOT_NAMED_HERE}`;
+
+export const notSaidWhyOf = (checked: string | null): string | null => {
+	if (checked === null || !checked.endsWith(` ${NOT_NAMED_HERE}`)) return null;
+	const why = checked.slice(0, -NOT_NAMED_HERE.length - 1).trim();
+	return why === "" ? null : why;
+};
 
 /** Safety's allow when it could not read the calling session's conversation: Fixers refuses with it, never as if Brian had said nothing. */
 export const WORDS_UNREADABLE = `${CONVERSATION_MOVED}; call requestReview again.`;

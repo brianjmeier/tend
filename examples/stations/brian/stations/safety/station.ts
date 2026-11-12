@@ -11,7 +11,7 @@ import { agentSessionOf } from "./lib/caller";
 import { CONVERSATION_MOVED } from "./lib/fresh-read";
 import { COMMITS_ONLY_REFUSAL, isCommitsOnly, isDelegatedByCommitsOnly } from "./lib/commits-only";
 import { wordsOf } from "./lib/lead";
-import { BRIAN_CHOOSES_REVIEWERS, readReviewerPeople, requestsReviewerByShell, requestsReviewerByTool, reviewerClaim, WORDS_UNREADABLE, wordsVerdict, type Person } from "./lib/reviewer-requests";
+import { BRIAN_CHOOSES_REVIEWERS, notSaidVerdict, readReviewerPeople, requestsReviewerByShell, requestsReviewerByTool, reviewerClaim, WORDS_UNREADABLE, wordsVerdict, type Person } from "./lib/reviewer-requests";
 import { decodeLeaseBook, decodePushLog, isGrantedPush, leasePushRefusal, unreadablePushRefusal, withPush } from "./lib/pr-leases";
 import { FIXERS, PR_SIDES } from "./lib/pr-station/side";
 import { PassStopped, passSteps } from "./lib/pass-step";
@@ -154,7 +154,6 @@ const prsReviewerRequest = (call: GatedCall): boolean =>
 	PR_STATIONS.includes(call.caller.stationId) && ((call.kind === "shell" && requestsReviewerByShell(call.subject)) || (call.kind === "mcp" && requestsReviewerByTool(call.tool, call.input)));
 
 const REQUEST_REVIEW = "actions.fixers.requestReview";
-const NOT_NAMED_HERE = "Fixers takes it only on Brian's ladder answer or his reviewer rule.";
 type ReviewerAsk = { pr: number; reviewers: string[] };
 const reviewerAskOf = (call: GatedCall): ReviewerAsk | null => {
 	if (call.door !== "tend" || call.tool !== REQUEST_REVIEW || typeof call.input !== "object" || call.input === null) return null;
@@ -389,7 +388,7 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 			const ask = reviewerAskOf(call);
 			if (ask === null) return null;
 			const people = await reviewerPeople();
-			return { decides: true, claimOf: (rows) => reviewerClaim(ask.reviewers, ask.pr, people, lastQuestionOf(rows)), words: null, unreadable: WORDS_UNREADABLE, notSaid: (why) => `${why} ${NOT_NAMED_HERE}` };
+			return { decides: true, claimOf: (rows) => reviewerClaim(ask.reviewers, ask.pr, people, lastQuestionOf(rows)), words: null, unreadable: WORDS_UNREADABLE, notSaid: notSaidVerdict };
 		},
 		[FIX]: async (call) => {
 			const ask = fixAskOf(call);

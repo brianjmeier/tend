@@ -3,7 +3,7 @@ import { isAbsolute, join, normalize } from "node:path";
 
 import type { DroppedBy } from "./auto-merge-drops";
 import type { ManagedCommandRunner } from "../managed-command";
-import { decisionNaming, sourceNaming, sourceWords, WORDS_UNREADABLE, wordsSourceOf, type ReviewerSource, type SavedDecision } from "../reviewer-requests";
+import { decisionNaming, notSaidWhyOf, sourceNaming, sourceWords, WORDS_UNREADABLE, wordsSourceOf, type ReviewerSource, type SavedDecision } from "../reviewer-requests";
 import type { Requester } from "./reviewer-asks";
 import { isResolveAsk } from "./facts";
 import { BODY_FOLDER, type BodyFiles } from "./pr-body-files";
@@ -116,7 +116,7 @@ export type AskBrian = (repo: string, pr: number, reviewers: readonly string[], 
 /** The head the station last read for a PR and when it was pushed; null when the station has not read it. */
 export type HeadPush = { head: string; pushedAt: number };
 export type HeadPushOf = (repo: string, pr: number) => Promise<HeadPush | null>;
-export const prWrites = ({ runner, repository, managed, droppingAutoMerge, gateOf, reviewerSourcesOf, askBrian, headPushOf, decisionsOf, now, bodies }: { runner: ManagedCommandRunner; repository: string; managed: readonly string[]; droppingAutoMerge: DroppingAutoMerge; gateOf: GateOf; reviewerSourcesOf: ReviewerSourcesOf; askBrian: AskBrian; headPushOf: HeadPushOf; decisionsOf: DecisionsOf; now: () => number; bodies: BodyFiles }) => {
+export const prWrites = ({ runner, repository, managed, droppingAutoMerge, gateOf, reviewerSourcesOf, askBrian, headPushOf, decisionsOf, now, bodies, warn }: { runner: ManagedCommandRunner; repository: string; managed: readonly string[]; droppingAutoMerge: DroppingAutoMerge; gateOf: GateOf; reviewerSourcesOf: ReviewerSourcesOf; askBrian: AskBrian; headPushOf: HeadPushOf; decisionsOf: DecisionsOf; now: () => number; bodies: BodyFiles; warn: (line: string) => void }) => {
 	const reading = githubCalls({ runner, repository, managed, source: SOURCE, kind: "read" });
 	const writing = githubCalls({ runner, repository, managed, source: SOURCE, kind: "write" });
 	const { repositoryOf } = writing;
@@ -415,8 +415,11 @@ export const prWrites = ({ runner, repository, managed, droppingAutoMerge, gateO
 		if (source === null && checked === WORDS_UNREADABLE) throw new Refused(WORDS_UNREADABLE);
 		if (source !== null) return source;
 		const asked = await askBrian(repo.full, pr, reviewers, { sessionId: by.sessionId, callsign: by.callsign });
-		if (typeof asked === "string") throw new Refused(asked);
-		return asked;
+		if (typeof asked !== "string") return asked;
+		const why = notSaidWhyOf(checked);
+		if (why === null) throw new Refused(asked);
+		warn(`requestReview for ${reviewers.join(", ")} on #${String(pr)} by ${by.callsign}: Safety: ${why}`);
+		throw new Refused(`${asked} Safety: ${why}`);
 	};
 
 	const requestReview = async (input: RequestReviewInput, by: RequestedBy, checked: string | null) => {

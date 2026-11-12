@@ -6,7 +6,7 @@ import { local, type ActionProps, type ConversationTranscriptRow, type GatedCall
 import { zellij } from "tend/terminals";
 
 import type { GatedSession } from "./brian-said";
-import { reviewerClaim, WORDS_UNREADABLE, wordsSourceOf, wordsVerdict } from "./lib/reviewer-requests";
+import { notSaidWhyOf, reviewerClaim, WORDS_UNREADABLE, wordsSourceOf, wordsVerdict } from "./lib/reviewer-requests";
 import { BRIAN_WORKING_HOURS } from "./lib/working-hours";
 import { BRIAN_SAID_WAIT_MS, createSafetyStation, SAFETY_STATION } from "./station";
 
@@ -41,7 +41,7 @@ const pressOf = (sessionId: string): GatedCall => ({
 });
 const shellOf = (sessionId: string): GatedCall => ({ ...pressOf(sessionId), door: "claude-code", kind: "shell", tool: "Bash", subject: "curl https://example.com", input: {}, policy: null });
 
-const world = (files: { people?: string } = {}) => {
+const world = (files: { people?: string; failingPrompts?: boolean } = {}) => {
 	let ids = 0;
 	let now = 0;
 	let timerIds = 0;
@@ -71,7 +71,10 @@ const world = (files: { people?: string } = {}) => {
 				prompts.push({ id, message: input.conversation.prompt });
 				return { id };
 			},
-			prompt: async (input: { id: string; message: string }) => { prompts.push({ id: input.id, message: input.message }); },
+			prompt: async (input: { id: string; message: string }) => {
+				if (files.failingPrompts === true) throw new Error("no such session");
+				prompts.push({ id: input.id, message: input.message });
+			},
 			delete: async () => {},
 			revive: async () => {},
 			peers: async () => ({ sessions: [] }),
@@ -451,7 +454,7 @@ describe("an agent's requestReview, checked against Brian's words in its own con
 	test("the claim gives each login with the person's known name and the last question the agent asked Brian", () => {
 		const claim = reviewerClaim(["REDDITARUN", "alanpog"], 4060, [{ login: "redditarun", name: "Tarun Reddi" }, { login: "alanpog", name: "Alan Pog" }], ASKED);
 		expect(claim).toContain("Brian named REDDITARUN (Tarun Reddi), alanpog (Alan Pog) as reviewer(s) for PR #4060");
-		expect(claim).toContain(`The last question the agent asked Brian: "${ASKED}"`);
+		expect(claim).toContain(`The last question put to Brian, or typed by him: "${ASKED}"`);
 		expect(claim).toContain("name, or unambiguously refer to, every one of these logins");
 		expect(reviewerClaim(["bob"], 7, [], null)).not.toContain("last question");
 	});
@@ -462,7 +465,7 @@ describe("an agent's requestReview, checked against Brian's words in its own con
 		const check = await made.judge(reviewersOn4060(["REDDITARUN", "alanpog"]), [said("agent", `Rebased #4060. ${ASKED}`), said("user", "yes, request him and Alan")]);
 		const reviewer = made.reviewerOf(TAWNY.sessionId);
 		expect(made.lastTo(reviewer)).toContain("Brian named REDDITARUN (Tarun Reddi), alanpog (Alan Pog) as reviewer(s) for PR #4060");
-		expect(made.lastTo(reviewer)).toContain(`The last question the agent asked Brian: "${ASKED}"`);
+		expect(made.lastTo(reviewer)).toContain(`The last question put to Brian, or typed by him: "${ASKED}"`);
 		await made.asAgent(reviewer, "brianSaid", { question: made.questionTo(reviewer), said: true, quote: "yes, request him and Alan" });
 		expect(wordsSourceOf((await check.verdict).reason)).toEqual({ kind: "words", callsign: "tawny-stork", quote: "yes, request him and Alan" });
 	});
@@ -497,6 +500,42 @@ describe("an agent's requestReview, checked against Brian's words in its own con
 		await made.gated([gatedAs(TAWNY)]);
 		const check = await made.judgeRead(reviewersOn4060(["REDDITARUN", "alanpog"]), movingFor(Number.POSITIVE_INFINITY, []));
 		expect(await check.verdict).toEqual({ allow: true, reason: WORDS_UNREADABLE });
+	});
+
+	const ZESTY = { sessionId: "sess-8d882d45-b763", callsign: "zesty-eagle", station: "workers" };
+	const ON_4337 = "Request review from alanpog, domkm on #4337?";
+	const reviewersOn4337: GatedCall = { ...requestOf(ZESTY.sessionId), caller: { stationId: "workers", displayName: "zesty-eagle", refs: [] }, subject: `actions.fixers.requestReview ${JSON.stringify({ pr: 4337, reviewers: ["alanpog", "domkm"] })}`, input: { pr: 4337, reviewers: ["alanpog", "domkm"] } };
+	const typedInClaudeCode = (text: string): ConversationTranscriptRow => ({ ...said("user", text), said: null }) as unknown as ConversationTranscriptRow;
+
+	test("Brian's typed lines in a Claude Code Worker, read with said: null, reach its reviewer, and its yes is his words", async () => {
+		const made = world({ people: PEOPLE });
+		await made.gated([gatedAs(ZESTY)]);
+		const check = await made.judge(reviewersOn4337, [said("agent", "Round 8 is green at 979049a."), typedInClaudeCode(ON_4337), typedInClaudeCode("yes")]);
+		const reviewer = made.reviewerOf(ZESTY.sessionId);
+		expect(made.lastTo(reviewer)).toContain(`Brian: ${ON_4337}`);
+		expect(made.lastTo(reviewer)).toContain("Brian: yes");
+		await made.asAgent(reviewer, "brianSaid", { question: made.questionTo(reviewer), said: true, quote: "yes" });
+		expect(await check.verdict).toEqual({ allow: true, reason: wordsVerdict("zesty-eagle", "yes") });
+	});
+
+	test("Brian typing the reviewer question himself is the question his next \"yes\" answers, and that yes is accepted", async () => {
+		const made = world({ people: PEOPLE });
+		await made.gated([gatedAs(ZESTY)]);
+		const check = await made.judge(reviewersOn4337, [said("agent", "Round 8 is green at 979049a."), said("user", ON_4337), said("user", "yes")]);
+		const reviewer = made.reviewerOf(ZESTY.sessionId);
+		expect(made.lastTo(reviewer)).toContain(`The last question put to Brian, or typed by him: ${JSON.stringify(ON_4337)}`);
+		await made.asAgent(reviewer, "brianSaid", { question: made.questionTo(reviewer), said: true, quote: "yes" });
+		expect(wordsSourceOf((await check.verdict).reason)).toEqual({ kind: "words", callsign: "zesty-eagle", quote: "yes" });
+	});
+
+	test("a reviewer that could not be asked says so, never that it did not answer in time", async () => {
+		const made = world({ people: PEOPLE, failingPrompts: true });
+		await made.gated([gatedAs(ZESTY)]);
+		const check = await made.judge(reviewersOn4337, [said("user", ON_4337), said("user", "yes")]);
+		const verdict = await check.verdict;
+		expect(verdict.reason).toContain("could not be asked: no such session");
+		expect(verdict.reason).not.toContain("did not answer in time");
+		expect(notSaidWhyOf(verdict.reason)).toContain("could not be asked");
 	});
 
 	test("a quote that is not Brian's own words there carries none", async () => {
