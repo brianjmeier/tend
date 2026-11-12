@@ -20,7 +20,7 @@ import {
   TEND_BUILD_ID,
 } from "../../../protocol/src/wire-vocabulary"
 import { decodeAskCounts } from "../../../protocol/src/session-ask"
-import { decoderWith, decodeAgentModel, decodeAgentWait, decodeMemoryHold, decodeMovedFor, decodeTurnEnd, decodeDeclaredAgent, decodeLaunchPreview, decodeConversationAsk, decodeProgramFace, decodeRequestCounts, decodeSessionRefs, expectTrue as expectTrueWith } from "../../../protocol/src/decode"
+import { decoderWith, decodeAgentModel, decodeAgentWait, decodeMemoryHold, decodeMovedFor, decodeTurnEnd, decodeDeclaredAgent, decodeLaunchPreview, decodeConversationAsk, decodeProgramFace, decodeRequestCounts, decodeChecker, decodeSessionRefs, expectTrue as expectTrueWith } from "../../../protocol/src/decode"
 import type {
   TendBoardStation,
   TendBoardConversation,
@@ -302,7 +302,7 @@ const decodeStation = (value: unknown, where: string): TendBoardStation => {
       "sessions",
       "frame",
     ],
-    ["defaults", "boards", "icon", "actions", "actionsFingerprint", "agent", ...STATION_AGENT_FACE_KEYS, "launchPreview", "ownerSessionId", "requests"],
+    ["defaults", "boards", "icon", "actions", "actionsFingerprint", "agent", ...STATION_AGENT_FACE_KEYS, "launchPreview", "ownerSessionId", "requests", "checker"],
     where,
   )
   let defaults: TendBoardStation["defaults"]
@@ -367,6 +367,7 @@ const decodeStation = (value: unknown, where: string): TendBoardStation => {
     ...(Object.hasOwn(record, "icon") ? { icon: expectString(record.icon, `${where}.icon`) } : {}),
     ...(Object.hasOwn(record, "ownerSessionId") ? { ownerSessionId: expectString(record.ownerSessionId, `${where}.ownerSessionId`) } : {}),
     ...(Object.hasOwn(record, "requests") ? { requests: decodeRequestCounts(record.requests, `${where}.requests`, refuse) } : {}),
+    ...(Object.hasOwn(record, "checker") ? { checker: decodeChecker(record.checker, `${where}.checker`, refuse) } : {}),
     ...(Object.hasOwn(record, "actions") ? { actions: decodeStationActions(record.actions, `${where}.actions`) } : {}),
     ...(Object.hasOwn(record, "actionsFingerprint") ? { actionsFingerprint: expectString(record.actionsFingerprint, `${where}.actionsFingerprint`) } : {}),
     ...decodeDeclaredAgent(record, where, refuse),

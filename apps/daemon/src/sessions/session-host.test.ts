@@ -1604,6 +1604,46 @@ describe("the call gate on Tend calls", () => {
     expect(await host.admitGrantedCall(use, async (checked) => checked)).toBeNull()
     expect(asked).toBe(false)
   })
+
+  describe("the person's switch for this machine's checks", () => {
+    const push = { door: "claude-code", tool: "Bash", input: { command: "git push origin main" }, cwd: null }
+
+    test("off: a call the checker would judge runs without it, is journaled, and the checker station shows since when", async () => {
+      const heard: GatedCall[] = []
+      const { host, lead, writer } = await gatedWorld(async (_checker, call) => { heard.push(call); return { allow: false, reason: "Brian asked for a branch." } }, { ...PERMISSIONS, gated: ["tend", "claude-code"] })
+      const { offSince } = await host.userVerbs().switchChecks({ stationId: "safety", checks: "off" })
+      expect(offSince).toBe(new Date(0).toISOString())
+      expect(await host.judgeProgramCall(lead.id, push, null)).toMatchObject({ verdict: "allowed", reason: "Safety is off on this machine." })
+      expect(heard).toEqual([])
+      expect(host.gate.checks({ sessionId: lead.id })).toMatchObject([{ verdict: "allowed", by: "off", subject: "git push origin main" }])
+      expect(projectSnapshot(writer.current()).stations.find((station) => station.id === "safety")?.checker).toEqual({ offSince })
+      expect(projectSnapshot(writer.current()).stations.find((station) => station.id === "workers")?.checker).toBeUndefined()
+      expect((await host.userVerbs().switchChecks({ stationId: "safety", checks: "off" })).offSince).toBe(offSince)
+    })
+
+    test("on again: the checker judges the very next call", async () => {
+      const heard: GatedCall[] = []
+      const { host, lead, writer } = await gatedWorld(async (_checker, call) => { heard.push(call); return { allow: false, reason: "Brian asked for a branch." } }, { ...PERMISSIONS, gated: ["tend", "claude-code"] })
+      await host.userVerbs().switchChecks({ stationId: "safety", checks: "off" })
+      expect(await host.userVerbs().switchChecks({ stationId: "safety", checks: "on" })).toEqual({ offSince: null })
+      expect(await host.judgeProgramCall(lead.id, push, null)).toMatchObject({ verdict: "refused", reason: "Brian asked for a branch." })
+      expect(heard).toHaveLength(1)
+      expect(projectSnapshot(writer.current()).stations.find((station) => station.id === "safety")?.checker).toEqual({ offSince: null })
+    })
+
+    test("only the station that judges this machine's calls carries the switch", async () => {
+      const { host, writer } = await gatedWorld(async () => ({ allow: true, reason: "Fine." }))
+      await expect(host.userVerbs().switchChecks({ stationId: "workers", checks: "off" })).rejects.toThrow('"workers" does not judge this machine\'s calls.')
+      expect(writer.current().checksOff).toBeUndefined()
+    })
+
+    test("a checker outage refuses calls as unavailable and leaves checks on", async () => {
+      const { host, lead, writer } = await gatedWorld(undefined, { ...PERMISSIONS, gated: ["tend", "claude-code"] })
+      for (const _ of [1, 2, 3]) expect((await host.judgeProgramCall(lead.id, push, null)).verdict).toBe("unavailable")
+      expect(writer.current().checksOff).toBeUndefined()
+      expect(projectSnapshot(writer.current()).stations.find((station) => station.id === "safety")?.checker).toEqual({ offSince: null })
+    })
+  })
 })
 
 describe("spawn", () => {

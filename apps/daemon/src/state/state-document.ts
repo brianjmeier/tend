@@ -414,6 +414,19 @@ export type StateDocument = {
   composer?: ComposerRecord
   agents?: AgentPolicyRecord
   memory?: MemoryRecord
+  checksOff?: ChecksOffRecord
+}
+
+/** The person turned this machine's checks off at `since`: gated calls run
+ *  without asking the checker until they turn them back on. */
+export type ChecksOffRecord = { since: string }
+
+export const decodeChecksOffRecord = (value: unknown, where: string): ChecksOffRecord => {
+  if (!isRecord(value)) refuse(`${where} must be an object`)
+  expectExactKeys(value, ["since"], where)
+  const since = expectString(value.since, `${where}.since`)
+  if (Number.isNaN(Date.parse(since))) refuse(`${where}.since must be a time`)
+  return { since }
 }
 
 /** This machine's memory floor, when the person set one: a start waits
@@ -620,11 +633,16 @@ export const projectStationWithRequests = (
   return requests === undefined ? projected : { ...projected, requests }
 }
 
+const withChecker = (station: WireStation, document: Pick<StateDocument, "agents" | "checksOff">): WireStation =>
+  station.id === document.agents?.permissions?.checker
+    ? { ...station, checker: { offSince: document.checksOff?.since ?? null } }
+    : station
+
 export const projectSnapshot = (document: StateDocument): WireSnapshot => {
   const counts = requestCountsOf(document)
   return {
     revision: document.revision,
-    stations: document.stations.map((station) => projectStationWithRequests(station, counts)),
+    stations: document.stations.map((station) => withChecker(projectStationWithRequests(station, counts), document)),
   ...(document.composer === undefined
     ? {}
     : { composer: cloneComposer(document.composer) }),
@@ -1774,7 +1792,7 @@ export const decodeStateDocument = (value: unknown): StateDocument => {
   expectKeys(
     record,
     ["revision", "stations", "archived", "invocations", "retainedInvocations", "requests"],
-    ["composer", "agents", "memory"],
+    ["composer", "agents", "memory", "checksOff"],
     "the state document",
   )
   if (
@@ -1850,6 +1868,9 @@ export const decodeStateDocument = (value: unknown): StateDocument => {
       : {}),
     ...(Object.hasOwn(record, "memory")
       ? { memory: decodeMemoryRecord(record.memory, "memory") }
+      : {}),
+    ...(Object.hasOwn(record, "checksOff")
+      ? { checksOff: decodeChecksOffRecord(record.checksOff, "checksOff") }
       : {}),
   }
 }

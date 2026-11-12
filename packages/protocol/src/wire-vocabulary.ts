@@ -320,6 +320,12 @@ export type ConversationInterruption = {
   readonly observedAt: string
 }
 
+/** On the station that judges this machine's gated calls: since when the
+ *  person has had checks off, or null while every gated call is checked. */
+export interface WireChecker {
+  readonly offSince: string | null
+}
+
 export interface WireRequestCounts {
   readonly waiting: number
   readonly asked: number

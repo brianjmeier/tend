@@ -35,7 +35,7 @@ import {
   TEND_BUILD_ID,
   isIsoStamp,
 } from "../../../../packages/protocol/src/wire-vocabulary"
-import { decodeAgentModel, decodeAgentWait, decodeMemoryHold, decodeMovedFor, decodeTurnEnd, decodeDeclaredAgent, decodeLaunchPreview, decodeConversationAsk, decodeProgramFace, decodeRequestCounts, decodeSessionRefs, decoderWith } from "../../../../packages/protocol/src/decode"
+import { decodeAgentModel, decodeAgentWait, decodeMemoryHold, decodeMovedFor, decodeTurnEnd, decodeDeclaredAgent, decodeLaunchPreview, decodeConversationAsk, decodeProgramFace, decodeRequestCounts, decodeChecker, decodeSessionRefs, decoderWith } from "../../../../packages/protocol/src/decode"
 import { createStreamEnvelopeReader, STREAM_ENVELOPE_KEYS } from "../../../../packages/protocol/src/stream-envelope"
 import { createStreamObjectConsumer, decodeStreamObjectText, STREAM_BOARD_MAX_BYTES, STREAM_OBJECT_CONTENT_TYPE, StreamObjectError, type StreamObjectBudget } from "../../../../packages/protocol/src/stream-objects"
 import { decodeConversationReadFailure } from "../../../../packages/protocol/src/conversation-pages"
@@ -315,7 +315,8 @@ const decodeStation = (value: unknown): WireStation => {
       !(STATION_AGENT_FACE_KEYS as readonly string[]).includes(key) &&
       key !== "launchPreview" &&
       key !== "ownerSessionId" &&
-      key !== "requests"
+      key !== "requests" &&
+      key !== "checker"
     ) {
       refuse()
     }
@@ -355,6 +356,7 @@ const decodeStation = (value: unknown): WireStation => {
     ...(Object.hasOwn(record, "launchPreview") ? { launchPreview: decodeLaunchPreview(record.launchPreview, "station.launchPreview", refuse) } : {}),
     ...(Object.hasOwn(record, "ownerSessionId") ? { ownerSessionId: expectString(record.ownerSessionId) } : {}),
     ...(Object.hasOwn(record, "requests") ? { requests: decodeRequestCounts(record.requests, "station.requests", () => refuse()) } : {}),
+    ...(Object.hasOwn(record, "checker") ? { checker: decodeChecker(record.checker, "station.checker", () => refuse()) } : {}),
     id: expectString(record.id),
     title: expectString(record.title),
     updatedRevision: expectRevision(record.updatedRevision),

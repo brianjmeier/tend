@@ -56,6 +56,7 @@ export type SidebarSectionModel = {
   readonly add: boolean
   readonly frame: TendBoardStation["frame"]
   readonly reach: MachineReachModel | null
+  readonly checksOffSince: string | null
   readonly cue?: { readonly state: "broken"; readonly word: string; readonly sentence: string }
   readonly open: boolean
   readonly expanded: boolean
@@ -506,6 +507,7 @@ const sectionOf = (
       add: primaryActionOf(station) !== undefined,
       frame: station.frame,
       reach: null,
+      checksOffSince: station.checker?.offSince ?? null,
       ...cueOf(station, viewFailures.get(station.id)),
       open: isOpen,
       expanded: isExpanded,

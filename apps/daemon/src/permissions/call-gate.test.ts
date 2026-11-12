@@ -41,7 +41,7 @@ const callOf = (subject: string, over: Partial<GatedCall> = {}): GatedCall => ({
 
 const forSession = (subject: string): GatedCall => callOf(subject, { via: { kind: "on-behalf", stationId: "workers" } })
 
-const world = (options: { permissions?: AgentPermissions; hosted?: readonly string[]; check?: (call: GatedCall) => Promise<unknown>; checkerGeneration?: () => object | undefined; lateRead?: (call: GatedCall) => (() => Promise<unknown>) | null } = {}) => {
+const world = (options: { permissions?: AgentPermissions; hosted?: readonly string[]; check?: (call: GatedCall) => Promise<unknown>; checkerGeneration?: () => object | undefined; lateRead?: (call: GatedCall) => (() => Promise<unknown>) | null; checksOff?: () => string | null } = {}) => {
   const { clock, advance } = manualClock()
   const asked: GatedCall[] = []
   const stopped: string[] = []
@@ -63,6 +63,7 @@ const world = (options: { permissions?: AgentPermissions; hosted?: readonly stri
     tell: async (checker, sessionId, text) => { expect(checker).toBe("safety"); told.push({ sessionId, text }) },
     report: (message, error) => { throw new Error(`${message} ${String(error)}`) },
     lateRead: (call) => options.lateRead?.(call) ?? null,
+    checksOff: () => options.checksOff?.() ?? null,
     clock,
     newId: () => `check-${String(++ids)}`,
   })
@@ -71,6 +72,36 @@ const world = (options: { permissions?: AgentPermissions; hosted?: readonly stri
 }
 
 const refusing = async (call: GatedCall) => ({ allow: false, reason: `No: ${call.subject}` })
+
+describe("while the person has turned checks off on this machine", () => {
+  const OFF = "Safety is off on this machine."
+
+  test("a call the checker would judge runs without asking it, and is still journaled", async () => {
+    const { gate, asked } = world({ check: refusing, checksOff: () => OFF })
+    expect(await gate.judge(callOf("git push origin main"), null)).toEqual({ verdict: "allowed", reason: OFF, standing: false })
+    expect(await gate.judge(forSession("bun run deploy"), null)).toEqual({ verdict: "allowed", reason: OFF, standing: false })
+    expect(asked).toEqual([])
+    expect(gate.checks({}).map(({ subject, verdict, reason, by }) => ({ subject, verdict, reason, by }))).toEqual([
+      { subject: "bun run deploy", verdict: "allowed", reason: OFF, by: "off" },
+      { subject: "git push origin main", verdict: "allowed", reason: OFF, by: "off" },
+    ])
+  })
+
+  test("turning them back on asks the checker again at once", async () => {
+    let off: string | null = OFF
+    const { gate, asked } = world({ check: refusing, checksOff: () => off })
+    expect((await gate.judge(callOf("git push origin main"), null)).verdict).toBe("allowed")
+    off = null
+    expect((await gate.judge(callOf("git push origin main"), null)).verdict).toBe("refused")
+    expect(asked.map((call) => call.subject)).toEqual(["git push origin main"])
+  })
+
+  test("a checker that cannot answer refuses as unavailable; it never turns checks off", async () => {
+    const { gate } = world({ check: async () => { throw new Error("DeepSeek Flash timed out") } })
+    expect((await gate.judge(callOf("bun test"), null)).verdict).toBe("unavailable")
+    expect((await gate.judge(callOf("bun test"), null)).verdict).toBe("unavailable")
+  })
+})
 
 describe("which calls the gate asks the checker about", () => {
   test("a door the policy gates, on a daemon that hosts the checker", () => {
@@ -93,7 +124,7 @@ describe("which calls the gate asks the checker about", () => {
 
 const createGateWithout = () => {
   const { clock } = manualClock()
-  return { gate: createCallGate({ permissions: () => undefined, hosts: () => true, checkerGeneration: () => undefined, check: async () => ({ allow: true, reason: "x" }), stopTurn: async () => {}, tell: async () => {}, report: () => {}, lateRead: () => null, clock, newId: () => "x" }) }
+  return { gate: createCallGate({ permissions: () => undefined, hosts: () => true, checkerGeneration: () => undefined, check: async () => ({ allow: true, reason: "x" }), stopTurn: async () => {}, tell: async () => {}, report: () => {}, lateRead: () => null, checksOff: () => null, clock, newId: () => "x" }) }
 }
 
 describe("a checker's answer", () => {

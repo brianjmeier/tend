@@ -79,7 +79,7 @@ export type CheckRequest = {
 }
 
 export type PermissionVerdict = "allowed" | "refused" | "unavailable"
-export type PermissionDecider = "checker" | "repeat" | "once" | "ungated"
+export type PermissionDecider = "checker" | "repeat" | "once" | "ungated" | "off"
 
 /** One call the gate judged: newest first in `permissions.checks`. */
 export type PermissionCheck = {
@@ -100,6 +100,10 @@ export type PermissionCheck = {
 export type PermissionChecksInput = { sessionId?: string; limit?: number }
 export type PermissionChecksAnswer = { checks: PermissionCheck[] }
 export type PermissionAllowOnceInput = { checkId: string }
+/** The person's switch for the checks on the machine that holds `stationId`,
+ *  its checker: "off" lets gated calls run unchecked until "on". */
+export type ChecksSwitchInput = { stationId: string; checks: "on" | "off" }
+export type ChecksSwitchAnswer = { offSince: string | null }
 export type PermissionJudgeCommandInput = { sessionId: string; argv: string[]; cwd: string | null }
 export type PermissionJudgment =
   | { verdict: "allowed"; reason: string; standing: boolean }

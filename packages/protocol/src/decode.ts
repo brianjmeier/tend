@@ -18,6 +18,7 @@ import {
   type TurnEnd,
   TURN_STOPPERS,
   type ConversationAsk,
+  type WireChecker,
   type WireRequestCounts,
   type ConversationAskOption,
   type ConversationQuestion,
@@ -565,6 +566,13 @@ export const decodeSessionRefs = (value: unknown, where: string, refuse: Refuse)
       },
     }
   })
+}
+
+export const decodeChecker = (value: unknown, where: string, refuse: Refuse): WireChecker => {
+  const record = expectExactRecord(value, ["offSince"], where, refuse)
+  if (record.offSince === null) return { offSince: null }
+  if (typeof record.offSince !== "string" || Number.isNaN(Date.parse(record.offSince))) refuse(`${where}.offSince must be a time or null`)
+  return { offSince: record.offSince }
 }
 
 export const decodeRequestCounts = (value: unknown, where: string, refuse: Refuse): WireRequestCounts => {

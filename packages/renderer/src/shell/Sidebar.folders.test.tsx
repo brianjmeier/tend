@@ -29,7 +29,7 @@ const section = (groups?: SidebarSectionModel["groups"]): SidebarSectionModel =>
   ...(groups === undefined ? {} : { groups }),
   hidden: 0,
   add: true,
-  frame: null, reach: null,
+  frame: null, reach: null, checksOffSince: null,
   open: true,
   expanded: false,
 })

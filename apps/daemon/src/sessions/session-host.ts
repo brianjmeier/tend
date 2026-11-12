@@ -67,7 +67,7 @@ export type ArchivedAnswer =
 
 export type ProgramCallRequest = { readonly door: string; readonly tool: string; readonly input: unknown; readonly cwd: string | null }
 export type ProgramCallAnswer = ProgramJudgment
-import { TEND_DOOR, type CheckedCall, type GatedCall, type PermissionAllowOnceInput, type PermissionCheck, type PermissionChecksAnswer, type PermissionChecksInput, type PermissionJudgeCommandInput, type PermissionJudgment } from "../../../../packages/tend/src/permissions"
+import { TEND_DOOR, type CheckedCall, type ChecksSwitchAnswer, type ChecksSwitchInput, type GatedCall, type PermissionAllowOnceInput, type PermissionCheck, type PermissionChecksAnswer, type PermissionChecksInput, type PermissionJudgeCommandInput, type PermissionJudgment } from "../../../../packages/tend/src/permissions"
 import type { ConversationRead, KeptTurn } from "../../../../packages/protocol/src/conversation-pages"
 import { MAX_REVIEW_REASON_LENGTH, type CallVia, type GrantCall, type GrantCallReview, type GrantJournal } from "./grant-journal"
 import { grantCallPageSize, projectGrantCallPage, stationCallSummaryOf } from "./grant-call-projection"
@@ -385,9 +385,17 @@ const modelOverrideOf = (model: AgentModel | null): OverrideChange => (station) 
   return isEmptyOverride(next) || isBareDeclaredPin ? undefined : next
 }
 
+export const checksOffReason = (document: Pick<StateDocument, "agents" | "checksOff" | "stations">): string | null => {
+  if (document.checksOff === undefined) return null
+  const checker = document.agents?.permissions?.checker
+  const title = document.stations.find((station) => station.id === checker)?.title ?? checker ?? "The checker"
+  return `${title} is off on this machine.`
+}
+
 export type UserSessionVerbs = {
   permissionChecks(input?: PermissionChecksInput): Promise<PermissionChecksAnswer>
   allowOnce(input: PermissionAllowOnceInput): Promise<PermissionCheck>
+  switchChecks(input: ChecksSwitchInput): Promise<ChecksSwitchAnswer>
   spawnInto(
     stationId: string,
     input:
@@ -1495,6 +1503,7 @@ export const createSessionHost = (options: {
     },
     report: (message, error) => { report(message, messageOf(error)) },
     lateRead: (call) => hostingPort?.lateRead?.(call) ?? null,
+    checksOff: () => checksOffReason(writer.current()),
     clock: options.clock,
     newId: () => `chk-${randomId().replaceAll("-", "").slice(0, 16)}`,
   })
@@ -1747,6 +1756,19 @@ export const createSessionHost = (options: {
     const sessionId = decoded.sessionId as string | undefined
     const limit = decoded.limit === undefined ? PERMISSION_CHECKS_PAGE : Math.max(1, Math.min(500, Math.floor(decoded.limit as number)))
     return { checks: gate.checks(sessionId === undefined ? {} : { sessionId }).slice(0, limit).map((check) => ({ ...check })) }
+  }
+
+  const switchChecks = async (input: ChecksSwitchInput): Promise<ChecksSwitchAnswer> => {
+    const checker = writer.current().agents?.permissions?.checker
+    if (checker !== input.stationId || !writer.current().stations.some((station) => station.id === checker)) {
+      speakably(`"${input.stationId}" does not judge this machine's calls.`)
+    }
+    const written = await writer.write((document: StateDocument) => {
+      const { checksOff: standing, ...rest } = document
+      if (input.checks === "on") return rest
+      return { ...rest, checksOff: standing ?? { since: stamp() } }
+    })
+    return { offSince: written.checksOff?.since ?? null }
   }
 
   const allowOnce = async (input: PermissionAllowOnceInput): Promise<PermissionCheck> => {
@@ -4514,6 +4536,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     userVerbs: (): UserSessionVerbs => ({
       permissionChecks,
       allowOnce,
+      switchChecks,
       spawnInto: (stationId, input) => spawnInto(stationId, input, PERSON),
       landing: (input) => stationLanding(input),
       revive: (id, options) => reviveSession(id, undefined, undefined, options, "person"),

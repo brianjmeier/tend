@@ -19,6 +19,7 @@ import { PhoneSettings } from "./PhoneSettings"
 import { stationOf } from "./station-of"
 import { getUpdatesPort } from "../platform/updates"
 import { UpdateSettings } from "./UpdateSettings"
+import { ChecksSettings } from "./checks-off"
 
 export type SettingsSection = "appearance" | "stations" | "agents" | "credentials" | "phone" | "machines" | "keyboard" | "updates"
 
@@ -808,7 +809,12 @@ export function SettingsPage({
           </div>
         )
       case "agents":
-        return <AgentSettings client={client} phone={phone} />
+        return (
+          <>
+            <ChecksSettings stations={boardStations} pins={pins} client={client} onRefuse={(error) => setFailure(stationRefusal(error))} phone={phone === true} />
+            <AgentSettings client={client} phone={phone} />
+          </>
+        )
       case "credentials":
         return <CredentialSettings client={client} phone={phone} />
       case "phone":

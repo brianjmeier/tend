@@ -158,6 +158,7 @@ import { SessionPane } from "./SessionPane"
 import { RenameSessionDialog } from "./RenameSessionDialog"
 import { getUpdatesPort } from "../platform/updates"
 import { UpdateSlot, type DaemonStanding } from "./UpdateSettings"
+import { ChecksOffMarker } from "./checks-off"
 import { SettingsPage, isSettingsSection, machineNames, settingsSectionLabel, type SettingsSection } from "./SettingsPage"
 import { Sidebar, SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_WIDTH } from "./Sidebar"
 import { stationOf } from "./station-of"
@@ -2155,6 +2156,7 @@ export function Shell({
         {slideOver && (snapshot === undefined || tree === null) ? <div className="flex h-10 flex-none items-center border-b border-line px-2">{sidebarToggle}</div> : null}
         {banner}
         {updates === undefined ? null : <UpdateSlot port={updates} daemon={daemonStandingOf(state)} />}
+        <ChecksOffMarker stations={stations} pins={[...machinePins.values()]} client={client} onRefuse={refuse} />
         <div
           className="contents"
           inert={lost ? true : undefined}

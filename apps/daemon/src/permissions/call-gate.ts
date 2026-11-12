@@ -48,6 +48,7 @@ export type CallGateOptions = {
   readonly tell: (checker: string, sessionId: string, text: string) => Promise<void>
   readonly report: (message: string, error: unknown) => void
   readonly lateRead: (call: GatedCall) => (() => Promise<unknown>) | null
+  readonly checksOff: () => string | null
   readonly clock: Clock
   readonly newId: () => string
 }
@@ -404,6 +405,11 @@ export const createCallGate = (options: CallGateOptions): CallGate => {
     judge: (call, stop) => {
       const permissions = options.permissions()
       if (permissions === undefined) return Promise.resolve(unavailable(call, "This daemon names no checker.", false))
+      const off = options.checksOff()
+      if (off !== null) {
+        record(call, "allowed", off, "off")
+        return Promise.resolve({ verdict: "allowed", reason: off, standing: false })
+      }
       const until = options.clock.now() + CHECK_DEADLINE_MS
       if (call.via !== null) {
         const grounds = groundsOf(call.sessionId, permissions)

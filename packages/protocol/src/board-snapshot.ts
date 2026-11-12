@@ -2,7 +2,7 @@ import type { SessionRevealed } from "./session-reveal"
 import { modelValueOf, type AgentModel } from "../../tend/src/agent-model"
 import type { BoardsRecord } from "../../boards/src/board-geometry"
 import type { BoardViewersRecord } from "../../boards/src/board-hands"
-import { type AgentWait, type MemoryHold, type MovedFor, type TurnEnd, type ConversationAsk, type ConversationInterruption, type ConversationStatus, type FrameKind, type WireRequestCounts, type WireSessionRef } from "./wire-vocabulary"
+import { type AgentWait, type MemoryHold, type MovedFor, type TurnEnd, type ConversationAsk, type ConversationInterruption, type ConversationStatus, type FrameKind, type WireChecker, type WireRequestCounts, type WireSessionRef } from "./wire-vocabulary"
 import type { ConnectionFailureReason } from "./connection-state"
 import type { AskCounts } from "./session-ask"
 
@@ -97,6 +97,7 @@ export type WireStation = {
   boards?: BoardsRecord
   ownerSessionId?: string
   requests?: WireRequestCounts
+  checker?: WireChecker
 }
 
 export type WireMachinePin = {

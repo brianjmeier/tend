@@ -584,6 +584,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-429 — A transcript page holds the main thread in short slices and measures each row once](upkeep/issues/429-a-transcript-page-holds-the-main-thread-in-short-slices.md) | bug | done |
 | [UPK-430 — Fixers requestReview counts Brian's saved Safety decision that names the PR and reviewer](upkeep/issues/430-fixers-request-review-counts-saved-safety-decisions.md) | bug | done |
 | [UPK-431 — One model picker for Settings > Agents and station model menus shows the last known list at once](upkeep/issues/431-one-model-picker-shows-the-last-known-list-at-once.md) | bug | done |
+| [UPK-432 — The person can turn a machine's checks off, and every surface says so](upkeep/issues/432-the-person-can-turn-a-machines-checks-off.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

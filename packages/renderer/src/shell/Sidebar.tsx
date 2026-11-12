@@ -1,5 +1,6 @@
 
 import { Fragment, useEffect, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from "react"
+import { ChecksOffRow } from "./checks-off"
 
 import {
   cx,
@@ -391,6 +392,7 @@ export function Sidebar({
               {section.frame === null ? null : (
                 <FrameRow frame={section.frame} phone={phone} onRetry={() => h.onRetryFrame(section.stationId)} />
               )}
+              {section.checksOffSince === null ? null : <ChecksOffRow offSince={section.checksOffSince} phone={phone} />}
               {section.groups === undefined
                 ? section.rows.map(row => branchOf(row))
                 : section.groups.map((group) => (

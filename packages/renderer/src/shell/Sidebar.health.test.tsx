@@ -20,7 +20,7 @@ for (const kind of ["arrival-failing", "reload-failing"] as const) {
     }
     const section: SidebarSectionModel = {
       stationId: "custom", title: "Custom", icon: "leaf", count: 0, needsYou: 0, hidden: 0,
-      add: false, frame: { kind, detail: "The arrival was refused." }, reach: null,
+      add: false, frame: { kind, detail: "The arrival was refused." }, reach: null, checksOffSince: null,
       open: true, expanded: false, rows: [],
     }
     const view = render(desktop(<Sidebar sections={[section]} activeTab={null} machines={1} signIn={null} questions={{ open: 0, waiting: 0 }} openMenu={null} handlers={handlers} />))
@@ -49,7 +49,7 @@ for (const [kind, word] of [
     }
     const section: SidebarSectionModel = {
       stationId: "pantry", title: "Pantry", icon: "leaf", count: 0, needsYou: 0, hidden: 0,
-      add: false, frame: { kind, detail: "../setup → setup, 2,950 files" }, reach: null,
+      add: false, frame: { kind, detail: "../setup → setup, 2,950 files" }, reach: null, checksOffSince: null,
       open: true, expanded: false, rows: [],
     }
     const view = render(desktop(<Sidebar sections={[section]} activeTab={null} machines={1} signIn={null} questions={{ open: 0, waiting: 0 }} openMenu={null} handlers={handlers} />))
@@ -69,7 +69,7 @@ test("a machine away reads once, named by the machine, with Retry only past the 
   }
   const section = (stationId: string, reach: SidebarSectionModel["reach"]): SidebarSectionModel => ({
     stationId, title: stationId, icon: "leaf", machine: "dev-brian", count: 0, needsYou: 0, hidden: 0,
-    add: false, frame: null, reach, open: true, expanded: false, rows: [],
+    add: false, frame: null, reach, checksOffSince: null, open: true, expanded: false, rows: [],
   })
   const calm = render(desktop(<Sidebar sections={[section("prs", { machine: "dev-brian", frame: { kind: "reconnecting", detail: "Reconnecting to dev-brian." } }), section("backlog", null)]} activeTab={null} machines={2} signIn={null} questions={{ open: 0, waiting: 0 }} openMenu={null} handlers={handlers} />))
   expect(calm.getAllByRole("status").map(status => status.textContent)).toEqual(["dev-brianReconnecting"])

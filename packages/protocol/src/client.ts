@@ -251,6 +251,9 @@ export interface TendBoardStation {
    *  counts only; the rows are read through `listRequests`. Absent when
    *  both are zero. */
   readonly requests?: { readonly waiting: number; readonly asked: number }
+  /** Present on the station that judges its machine's gated calls: since
+   *  when the person has had checks off there, or null while they are on. */
+  readonly checker?: { readonly offSince: string | null }
 }
 
 /** Where a board lives: on a conversation, or on a station — the two owners
@@ -701,6 +704,9 @@ export interface TendClientPort {
   readonly boardCaptures: TendBoardCapturesPort
   readonly releaseStation: (stationId: string) => Promise<void>
   readonly restartStation: (stationId: string) => Promise<void>
+  /** The person's own switch for the checks on the machine that holds this
+   *  checker station: "off" lets its gated calls run unchecked until "on". */
+  readonly switchChecks: (stationId: string, checks: "on" | "off") => Promise<void>
   readonly sendStationHome: (stationId: string) => Promise<void>
   readonly listStations: () => Promise<TendStationCatalog>
   readonly customizeStation: (name: string) => Promise<void>
@@ -756,6 +762,7 @@ export interface FakeTendClientOptions {
   ) => Promise<TendReloadReceipt>
   readonly releaseStation?: (stationId: string) => Promise<void>
   readonly restartStation?: (stationId: string) => Promise<void>
+  readonly switchChecks?: (stationId: string, checks: "on" | "off") => Promise<void>
   readonly sendStationHome?: (stationId: string) => Promise<void>
   readonly listStations?: () => Promise<TendStationCatalog>
   readonly customizeStation?: (name: string) => Promise<void>
@@ -998,6 +1005,7 @@ export const createFakeTendClient = (
     reloadStation: options.reloadStation ?? noDaemon,
     releaseStation: options.releaseStation ?? noDaemon,
     restartStation: options.restartStation ?? noDaemon,
+    switchChecks: options.switchChecks ?? noDaemon,
     sendStationHome: options.sendStationHome ?? noDaemon,
     listStations: options.listStations ?? noDaemon,
     customizeStation: options.customizeStation ?? noDaemon,

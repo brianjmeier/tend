@@ -994,6 +994,7 @@ export const createTauriTendClient = (
     },
     releaseStation: ports.releaseStation,
     restartStation: ports.restartStation,
+    switchChecks: ports.switchChecks,
     sendStationHome: ports.sendStationHome,
     listStations: ports.listStations,
     customizeStation: ports.customizeStation,

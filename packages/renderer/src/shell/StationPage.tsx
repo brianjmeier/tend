@@ -2,7 +2,7 @@ import { usePresentationMenu } from "./presentation-menu"
 
 import { useCallback, useId, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type UIEvent } from "react"
 
-import { cx, FOCUS_RING, HeaderState, IconButton, Menu, PageHeader, RequestList, type HeaderStateAction, type HeaderStateProps, type IconName, type PaneNav } from "../../../kit/src/index"
+import { cx, FOCUS_RING, HeaderState, IconButton, Menu, PageHeader, Press, RequestList, type HeaderStateAction, type HeaderStateProps, type IconName, type PaneNav } from "../../../kit/src/index"
 import { frameTraitOf, type FrameRecoveryVerb } from "../../../protocol/src/wire-vocabulary"
 import type { TendBoardStation, TendBoardMachinePin, TendBoardSession, TendClientPort, TendStationRequest, TendStationChange } from "../../../protocol/src/client"
 import { requestRowsFor, stuckRequests, stuckRequestWords, type RequestNames } from "./request-rows"
@@ -19,6 +19,7 @@ import { closingVerbs, contextMenuItems, type ContextMenuVerbs } from "./menus"
 import { stationIcon, sessionState } from "./sidebar-model"
 import { focusIsDropped, useDismiss } from "./use-dismiss"
 import { useMachineRecovery, type MachineRecovery } from "./machine-recovery"
+import { checksOffSentence, offSinceWords, turnOffLabel, turnOnLabel, useChecksSwitch } from "./checks-off"
 
 export const subtitleOf = (station: TendBoardStation, machine: string | undefined): string => {
   if (station.presentation?.subtitle !== undefined) return station.presentation.subtitle
@@ -134,7 +135,7 @@ export function StationPage({
   readonly nav?: PaneNav
   readonly phone?: boolean
   readonly inset?: boolean
-  readonly client: Pick<TendClientPort, "chat" | "configureStationDefaults" | "dispatchAction" | "stationHistory" | "listRequests" | "refuseRequest">
+  readonly client: Pick<TendClientPort, "chat" | "configureStationDefaults" | "dispatchAction" | "stationHistory" | "listRequests" | "refuseRequest" | "switchChecks">
   readonly verbs: Omit<ContextMenuVerbs, "defaultModel" | "history">
   readonly onRefuse: (error: unknown) => void
   readonly onRetry?: () => void
@@ -332,6 +333,20 @@ export function StationPage({
                 ...(onRetry === undefined || recovery === null ? [] : [{ label: recovery.label, icon: recovery.icon, onPress: onRetry }]),
               ],
         }
+  const checks = useChecksSwitch(client, onRefuse)
+  const offSince = station.checker?.offSince ?? null
+  const checksOffState: HeaderStateProps | undefined = offSince === null ? undefined : {
+    state: "broken",
+    word: offSinceWords(offSince),
+    sentence: checksOffSentence({ stationId: station.id, title: station.title, machine: pin?.pinned, offSince }),
+    actions: [{ label: turnOnLabel(station.title), icon: "check", busy: checks.busy.has(station.id), onPress: () => checks.flip(station.id, "on") }],
+  }
+  const headerState = frameState ?? checksOffState
+  const checksOffPress = station.checker === undefined || offSince !== null ? null : (
+    <Press kind="quiet" size={phone ? "touch" : "sm"} busy={checks.busy.has(station.id)} onClick={() => checks.flip(station.id, "off")}>
+      {turnOffLabel(station.title)}
+    </Press>
+  )
   const requestControl = requestWords.length === 0 ? null : (
     <span ref={requestsRef} className={phone ? "contents" : "relative inline-flex"}>
       <button
@@ -365,7 +380,7 @@ export function StationPage({
   )
   return (
     <>
-      <PageHeader title={station.title} sub={subtitle} nav={nav} phone={phone} inset={inset} {...(phone ? { titleSlot: <span id={phoneTitleId} tabIndex={-1}>{station.title}</span> } : {})} {...(phone || frameState === undefined ? {} : { state: frameState })}>
+      <PageHeader title={station.title} sub={subtitle} nav={nav} phone={phone} inset={inset} {...(phone ? { titleSlot: <span id={phoneTitleId} tabIndex={-1}>{station.title}</span> } : {})} {...(phone || headerState === undefined ? {} : { state: headerState })}>
         {phone ? null : (
           <span
             ref={setHost}
@@ -375,6 +390,7 @@ export function StationPage({
           />
         )}
         {phone ? null : requestControl}
+        {checksOffPress}
         <IconButton name="dots" label="Context menu" size={phone ? 20 : 15} box={phone ? 44 : 28} active={menu !== "closed"} onClick={() => setMenu((held) => (held === "closed" ? "open" : "closed"))} />
         {menu === "closed" ? null : (
           <div ref={menuRef} className="absolute right-2 top-11 z-[3]">
@@ -396,9 +412,9 @@ export function StationPage({
           </div>
         )}
       </PageHeader>
-      {phone && (frameState !== undefined || requestControl !== null) ? (
+      {phone && (headerState !== undefined || requestControl !== null) ? (
         <div role="group" aria-label="Station status and requests" className="relative flex flex-none flex-wrap items-center gap-x-3 gap-y-1 border-b border-line px-4 py-2">
-          {frameState === undefined ? null : <HeaderState {...frameState} phone homeId={phoneTitleId} className="max-w-full flex-wrap" />}
+          {headerState === undefined ? null : <HeaderState {...headerState} phone homeId={phoneTitleId} className="max-w-full flex-wrap" />}
           {requestControl}
         </div>
       ) : null}

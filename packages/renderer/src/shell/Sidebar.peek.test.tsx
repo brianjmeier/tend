@@ -28,7 +28,7 @@ const section = (): SidebarSectionModel => ({
   rows: [row("s:1", "Ship worker folders")],
   hidden: 0,
   add: true,
-  frame: null, reach: null,
+  frame: null, reach: null, checksOffSince: null,
   open: true,
   expanded: false,
 })

@@ -539,7 +539,7 @@ test("the code.run description says a program's calls are judged as the session'
   expect(run).toContain("`tools.board_read(input)`, `tools.mcp__tend__board_read(input)` or `tool(\"board.read\", input)`")
   expect(run).toContain("judged exactly as your own call: by your checker where one gates your program, and always by your Tend grants, so a program adds no reach")
   const checks = TEND_TOOL_DEFINITIONS.find((candidate) => candidate.name === "permissions.checks")!.description
-  expect(checks).toContain("the checker, a repeat, the person's allow-once, or no checker, for a saved program's call on a session none gates")
+  expect(checks).toContain("the checker, a repeat, the person's allow-once, the person having turned this machine's checks off, or no checker, for a saved program's call on a session none gates")
 })
 
 test("the code.run description names the limits a run meets: 128 api calls, and a minute that includes the checker's up to 45 s per verdict", () => {

@@ -480,6 +480,25 @@ describe("the user's session procedures", () => {
     await runtime.dispose(); await remote.writer.close(); await absent.writer.close(); await nothing.writer.close()
   })
 
+  test("only the person in the app turns this machine's checks off: a session credential, even granted, and a phone are refused", async () => {
+    const { writer, procedures, sessions } = await openWorld({}, true)
+    await writer.write((document) => ({ ...document, stations: [...document.stations, { id: "safety", title: "Safety", updatedRevision: 0, draw: null, view: null, conditions: [], sessions: [] }], agents: { permissions: { checker: "safety", gated: ["tend"], warnAfter: 3, stopAfter: 5 } } }))
+    const sessionId = ((await procedures["sessions.spawn"]!({ stationId: "workers", displayName: "Worker", launch: { executable: "sh" } })) as { id: string }).id
+    const agent = { caller: { kind: "agent" as const, sessionId, callsign: `called-${sessionId}`, stationId: "workers", token: "0123456789abcdef0123456789abcdef" } }
+    await sessions.verbsFor("workers").mintGrant!({ sessionId, for: "user", resources: ["@tool"], operations: ["permissions.switch"], epoch: "worker-reach" }).catch(() => undefined)
+    const off = { stationId: "safety", checks: "off" }
+    await expect(procedures["permissions.switch"]!(off, agent)).rejects.toThrow(CREDENTIAL_CANNOT_REACH)
+    await expect(procedures["permissions.switch"]!(off, { caller: { kind: "agent" as const, sessionId, callsign: `called-${sessionId}`, stationId: "workers", token: "0123456789abcdef0123456789abcdef", forwarded: true } as never })).rejects.toThrow(CREDENTIAL_CANNOT_REACH)
+    await expect(procedures["permissions.switch"]!(off, { caller: { kind: "device", id: "phone-1", label: "phone" } as never })).rejects.toThrow("is the desktop's alone")
+    expect(writer.current().checksOff).toBeUndefined()
+    expect(await procedures["permissions.switch"]!(off)).toEqual({ offSince: expect.any(String) })
+    await expect(procedures["permissions.switch"]!({ stationId: "safety", checks: "on" }, agent)).rejects.toThrow(CREDENTIAL_CANNOT_REACH)
+    expect(writer.current().checksOff).toBeDefined()
+    expect(await procedures["permissions.switch"]!({ stationId: "safety", checks: "on" })).toEqual({ offSince: null })
+    await expect(procedures["permissions.switch"]!({ stationId: "safety", checks: "maybe" })).rejects.toThrow('permissions.switch takes checks: "on" or "off".')
+    await runtime.dispose(); await writer.close()
+  })
+
   test("a session reaches updates.install and updates.switch only with a grant", async () => {
     const { asked, app } = attachedApp(STAGED)
     const { writer, procedures, sessions } = await openWorld({ updateLine: createUpdateLine(app) }, true)

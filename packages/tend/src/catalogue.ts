@@ -1460,7 +1460,7 @@ export const TEND_TOOL_DEFINITIONS = [
   {
     name: "permissions.checks",
     kind: "read",
-    description: "Read the calls this daemon's permission gate judged, newest first: each one's door, tool, subject, verdict (allowed, refused, or unavailable: the checker could not answer or did not judge the call, which never counts as a refusal), reason and who decided (the checker, a repeat, the person's allow-once, or no checker, for a saved program's call on a session none gates). `sessionId` narrows to one session. Never available as an agent tool.",
+    description: "Read the calls this daemon's permission gate judged, newest first: each one's door, tool, subject, verdict (allowed, refused, or unavailable: the checker could not answer or did not judge the call, which never counts as a refusal), reason and who decided (the checker, a repeat, the person's allow-once, the person having turned this machine's checks off, or no checker, for a saved program's call on a session none gates). `sessionId` narrows to one session. Never available as an agent tool.",
     input: {
       type: "object",
       additionalProperties: false,
