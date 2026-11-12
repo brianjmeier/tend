@@ -2,6 +2,8 @@ import type { Dispatched } from "./head-checks"
 import type { CheapModel } from "../cheap-model"
 import type { GitHubLine } from "../github-service"
 import { LeaseRefusal, type LeaseIo } from "./leases"
+import { leaseOf, type Cause } from "../pr-leases"
+import { blockersOf, blockerWords, gateWords, isBlocker } from "../pr-gates"
 
 import type { Onto, Prepared } from "./push"
 import type { ReplyItem } from "./writes"
@@ -85,6 +87,8 @@ export type Io = Omit<LaneIo<Report>, "roster"> & {
     /** Has GitHub rebase the PR's branch onto its base. */
     updateBranch: (number: number) => Promise<Rebased>
     setDraft?: (number: number, draft: boolean) => Promise<void>
+    /** Adds a label to the PR, or removes it. */
+    label: (number: number, name: string, on: boolean) => Promise<void>
     /** The PR's description, read and replaced. */
     body?: { read: (number: number) => Promise<string>; set: (number: number, body: string) => Promise<void> }
     close?: (number: number) => Promise<void>
@@ -298,10 +302,29 @@ const markedReady = async (pr: PullRequest, head: Head, io: Io): Promise<void> =
   }
   if (after.isDraft) throw new SettlementNotApplied("GitHub has not confirmed the pull request is ready. Retry this self-review settlement.")
 }
-export const readied = async (pr: PullRequest, io: Io): Promise<LeaseRefusal | null> => {
+const HELD = "held: "
+export class ReadyHeld extends LeaseRefusal {
+  constructor(readonly why: string) { super(`${HELD}${why}`) }
+}
+export const isHeldReady = (actionError: string | null | undefined): boolean => actionError?.startsWith(HELD) === true
+/** What lets a draft go ready: a self-review approval of one head, or the author's answer to its findings, which stands for the head GitHub shows. */
+export type ReadyBy = { kind: "approval"; head: Head } | { kind: "answer" }
+const heldWhyOf = async (pr: PullRequest, io: Io, current: Current, by: ReadyBy): Promise<string | null> => {
+  const blocker = blockersOf(leaseOf(await io.leases.book(), pr.gh.number)?.gates ?? [])[0]
+  if (blocker !== undefined) return blockerWords(blocker)
+  const gate = pr.gates.find((each) => !isBlocker(each))
+  if (gate !== undefined) return `gate ${gateWords(gate)}`
+  if (by.kind === "approval" && by.head !== current.head) return `the self-review approved ${short(by.head)}, not the head ${short(current.head)}`
+  if (pr.gh.head !== current.head || !pr.gh.isCiGreen) return `required CI is not green at ${short(current.head)}`
+  return null
+}
+/** Takes a draft on main out of draft once it is approved at the current head, its CI is green there, and no blocker or gate is open; otherwise answers which of them held it. */
+export const readied = async (pr: PullRequest, io: Io, by: ReadyBy, cause: Cause): Promise<LeaseRefusal | null> => {
   const current = await currentOf(pr, io)
-  if (isStacked(pr.gh) || current.baseRef !== "main" || !current.isDraft || pr.gates.length > 0) return null
-  try { await markedReady(pr, current.head, io) }
+  if (isStacked(pr.gh) || current.baseRef !== "main" || !current.isDraft) return null
+  const held = await heldWhyOf(pr, io, current, by)
+  if (held !== null) return new ReadyHeld(held)
+  try { await io.leases.causedBy(cause, () => markedReady(pr, current.head, io)) }
   catch (error) {
     if (error instanceof LeaseRefusal) return error
     throw error
@@ -575,10 +598,17 @@ const heldForAuthor = (pr: PullRequest, report: Review, io: Io): Review => {
 
 const isApproved = (report: Review) => report.land || report.verdict === "APPROVE"
 
+const feedHeld = async (pr: PullRequest, io: Io, session: Session, held: ReadyHeld): Promise<void> => {
+  const lease = leaseOf(await io.leases.book(), pr.gh.number)
+  if (lease === null) return
+  await quietly(io.leases.feed(lease.project, [{ pr: pr.gh.number, at: new Date(io.now()).toISOString(), by: io.leases.station, what: `kept a draft after its self-review approved: ${held.message}`, fromHead: lease.head, toHead: lease.head, newWork: false, cause: { session: session.id, reason: held.why } }]))
+}
+
 const settleSelfReview = async (pr: PullRequest, report: Review, session: Session, io: Io, round: number): Promise<Outcome> => {
   if (!isApproved(report)) return { kind: "handled", session, stamp: report.head, by: inTend.lane, kept: { ...report, round } }
   const landing = { ...report, land: true, round }
-  const refused = await readied(pr, io)
+  const refused = await readied(pr, io, { kind: "approval", head: report.head }, { session: session.id, reason: `self-review approved head ${short(report.head)}` })
+  if (refused instanceof ReadyHeld) await feedHeld(pr, io, session, refused)
   return { kind: "handled", session, stamp: report.head, by: inTend.lane, landing: landingOf(landing), kept: landing, ...(refused === null ? {} : { flag: refused.message }) }
 }
 

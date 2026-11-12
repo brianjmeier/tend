@@ -593,6 +593,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-438 — A "Preview live" comment reads as live, and a round moves only on its own head's deploy](upkeep/issues/438-a-live-preview-comment-reads-as-live.md) | bug | done |
 | [UPK-439 — Brian's typed "yes" in a Worker's own conversation names its reviewers, and a refusal carries Safety's reason](upkeep/issues/439-brians-typed-yes-in-a-workers-conversation-names-reviewers.md) | bug | done |
 | [UPK-440 — Claude Code's own subagents are refused in Tend and sent to Workers' delegate](upkeep/issues/440-claude-code-subagents-go-to-workers-delegate.md) | bug | done |
+| [UPK-441 — Fixers takes a PR out of draft on its own only when self-review passed, required CI is green and no blocker is open](upkeep/issues/441-fixers-undrafts-only-when-approved-green-and-unblocked.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

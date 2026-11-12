@@ -20,5 +20,6 @@ export const memoryLeases = (): LeaseIo => {
     wakeKeeper: async (project) => `sess-keeper-${project}`,
     git: async () => ({ exitCode: 0, stdout: "0\n" }),
     warn: () => {},
+    answered: () => false,
   })
 }

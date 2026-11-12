@@ -28,6 +28,7 @@ const judged = (life: WorkerLife) => {
 		wakeKeeper: async (project) => `sess-keeper-${project}`,
 		git: async () => ({ exitCode: 0, stdout: "0\n" }),
 		warn: () => {},
+		answered: () => false,
 	});
 	return { leases, wait: (ms: number) => { nowMs += ms; } };
 };
@@ -73,6 +74,7 @@ describe("whose state decides a holder's lease", () => {
 			wakeKeeper: async (project) => `sess-keeper-${project}`,
 			git: async () => ({ exitCode: 0, stdout: "0\n" }),
 			warn: () => {},
+			answered: () => false,
 		});
 		return leases;
 	};
@@ -192,6 +194,7 @@ describe("a lease file that is not JSON", () => {
 		wakeKeeper: async (project) => `sess-keeper-${project}`,
 		git: async () => ({ exitCode: 0, stdout: "0\n" }),
 		warn: () => {},
+		answered: () => false,
 	});
 
 	test("a NUL-filled lease book is refused naming the file, never a raw parse error", async () => {
@@ -222,6 +225,7 @@ describe("a lease feed or push log damaged by a cut-off write", () => {
 			wakeKeeper: async (project) => `sess-keeper-${project}`,
 			git: async () => ({ exitCode: 0, stdout: "0\n" }),
 			warn: (line) => { warnings.push(line); },
+			answered: () => false,
 		});
 		const feed = feedPath(environment, "packs");
 		mkdirSync(dirname(feed), { recursive: true });
@@ -291,6 +295,7 @@ describe("the sessions a lease may be given to", () => {
 			wakeKeeper: async (project) => `sess-keeper-${project}`,
 			git: async () => ({ exitCode: 0, stdout: "0\n" }),
 			warn: () => {},
+			answered: () => false,
 		});
 		return (await leases.sessions([])).candidates;
 	};

@@ -106,6 +106,8 @@ const whole = (value: number | undefined, name: string): void => {
 export type DroppingAutoMerge = (repo: string, pr: number, by: DroppedBy, method: MergeMethod) => Promise<void>;
 
 export type GateOf = (repo: string, pr: number, head: string) => Promise<string | null>;
+/** Records a write that took a PR out of draft or merged it, for the feed that names who caused it. */
+export type Wrote = (repo: string, pr: number, what: string) => Promise<void>;
 /** Brian's standing sources of reviewers on a PR: his ladder answer naming them, and his reviewer rule. */
 export type ReviewerSourcesOf = (repo: string, pr: number) => Promise<readonly ReviewerSource[]>;
 export type RequestedBy = { kind: "user" } | { kind: "agent"; sessionId: string; callsign: string };
@@ -116,7 +118,7 @@ export type AskBrian = (repo: string, pr: number, reviewers: readonly string[], 
 /** The head the station last read for a PR and when it was pushed; null when the station has not read it. */
 export type HeadPush = { head: string; pushedAt: number };
 export type HeadPushOf = (repo: string, pr: number) => Promise<HeadPush | null>;
-export const prWrites = ({ runner, repository, managed, droppingAutoMerge, gateOf, reviewerSourcesOf, askBrian, headPushOf, decisionsOf, now, bodies, warn }: { runner: ManagedCommandRunner; repository: string; managed: readonly string[]; droppingAutoMerge: DroppingAutoMerge; gateOf: GateOf; reviewerSourcesOf: ReviewerSourcesOf; askBrian: AskBrian; headPushOf: HeadPushOf; decisionsOf: DecisionsOf; now: () => number; bodies: BodyFiles; warn: (line: string) => void }) => {
+export const prWrites = ({ runner, repository, managed, droppingAutoMerge, gateOf, reviewerSourcesOf, askBrian, headPushOf, decisionsOf, now, bodies, warn, wrote }: { runner: ManagedCommandRunner; repository: string; managed: readonly string[]; droppingAutoMerge: DroppingAutoMerge; gateOf: GateOf; reviewerSourcesOf: ReviewerSourcesOf; askBrian: AskBrian; headPushOf: HeadPushOf; decisionsOf: DecisionsOf; now: () => number; bodies: BodyFiles; warn: (line: string) => void; wrote: Wrote }) => {
 	const reading = githubCalls({ runner, repository, managed, source: SOURCE, kind: "read" });
 	const writing = githubCalls({ runner, repository, managed, source: SOURCE, kind: "write" });
 	const { repositoryOf } = writing;
@@ -152,11 +154,14 @@ export const prWrites = ({ runner, repository, managed, droppingAutoMerge, gateO
 		if (input.body?.includes(TRUNCATION_NOTICE) === true) throw new Refused(`edit refused this body: it holds the notice "${TRUNCATION_NOTICE} …" that marks a cut read, so writing it would delete the rest of #${input.pr}'s description. Nothing was changed. To change a description, ${BODY_TOOLS(input.pr)}.`);
 		const facts = await factsOf(repo, input.pr);
 		ownOnly(facts, input.pr, "edit");
+		const gated = input.draft === false ? await gateOf(repo.full, input.pr, facts.headSha) : null;
+		if (gated !== null) throw new Refused(gated);
 		const drops: DroppedBy[] = [...(input.draft === true && !facts.now.draft ? ["draft" as const] : []), ...(input.base !== undefined && input.base !== facts.now.base ? ["base" as const] : [])];
 		const [by] = drops;
 		if (by !== undefined && facts.autoMergeMethod !== null) await droppingAutoMerge(repo.full, input.pr, by, facts.autoMergeMethod);
 		if (fields.length > 0) await writing.call(["gh", "api", "-X", "PATCH", `repos/${repo.full}/pulls/${input.pr}`, ...fields.flatMap((name) => ["-f", `${name}=${input[name]}`])], about(repo, input.pr));
 		if (input.draft !== undefined) await writing.call(["gh", "pr", "ready", String(input.pr), "--repo", repo.full, ...(input.draft ? ["--undo"] : [])], about(repo, input.pr));
+		if (input.draft !== undefined) await wrote(repo.full, input.pr, input.draft ? "draft" : "ready");
 		const changed = [...fields, ...(input.draft === undefined ? [] : ["draft"])];
 		return { repo: repo.full, pr: input.pr, done: `Changed ${changed.join(", ")} on #${input.pr}.`, changed, now: await settled(repo, input.pr) };
 	};
@@ -379,6 +384,10 @@ export const prWrites = ({ runner, repository, managed, droppingAutoMerge, gateO
 		}
 	};
 
+	const mergeWhatOf = (auto: boolean | undefined, method: MergeMethod): string => {
+		if (auto === undefined) return `merged (${method})`;
+		return auto ? `auto-merge on (${method})` : "auto-merge off";
+	};
 	const merge = async (input: MergeInput) => {
 		const repo = repositoryOf(input.repo);
 		const method: MergeMethod = oneOf(MERGE_METHODS, input.method ?? "squash", "method");
@@ -389,6 +398,7 @@ export const prWrites = ({ runner, repository, managed, droppingAutoMerge, gateO
 		const mode = input.auto === undefined ? [] : [input.auto ? "--auto" : "--disable-auto"];
 		const argv = input.auto === false ? ["gh", "pr", "merge", String(input.pr), "--repo", repo.full, "--disable-auto"] : ["gh", "pr", "merge", String(input.pr), "--repo", repo.full, `--${method}`, ...mode];
 		await writing.call(argv, about(repo, input.pr));
+		await wrote(repo.full, input.pr, mergeWhatOf(input.auto, method));
 		const done = input.auto === undefined ? `Merged #${input.pr} (${method}).` : input.auto ? `#${input.pr}: auto-merge is on (${method}); GitHub merges it once its checks and reviews pass.` : `#${input.pr}: auto-merge is off.`;
 		return { repo: repo.full, pr: input.pr, done, now: await settled(repo, input.pr) };
 	};

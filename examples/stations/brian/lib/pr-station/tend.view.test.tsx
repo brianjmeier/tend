@@ -1656,13 +1656,21 @@ describe("the desk sends the fixer to Workers, and holds the PR's own presses", 
 		expect(opened).toEqual([["sess-1", "replace"]]);
 	});
 
-	const leasedAs = (lease: Omit<NonNullable<Row["lease"]>, "targets"> | null): PrsDraw => {
+	const leasedAs = (lease: Omit<NonNullable<Row["lease"]>, "targets" | "blockers"> & Partial<Pick<NonNullable<Row["lease"]>, "blockers">> | null): PrsDraw => {
 		const drawn = resting();
-		return { ...drawn, leaseSessions: [{ id: "sess-2", name: "plucky-vole", title: null }], rows: drawn.rows.map((row) => ({ ...row, lease: lease === null ? null : { targets: [], ...lease } })) };
+		return { ...drawn, leaseSessions: [{ id: "sess-2", name: "plucky-vole", title: null }], rows: drawn.rows.map((row) => ({ ...row, lease: lease === null ? null : { targets: [], blockers: [], ...lease } })) };
 	};
 	const station = { kind: "station" as const, name: "Pull Requests" };
 	const asking = { id: "sess-2", name: "plucky-vole", why: "push Pack 3" };
 	const leaseLine = (view: ReturnType<typeof deskWith>) => view.container.querySelector("[data-lease]")?.textContent;
+
+	test("an open blocker shows on the lease line with an Unblock press that clears it", async () => {
+		const calls: Array<{ action: string; input: object }> = [];
+		const view = deskWith(leasedAs({ holder: station, asks: [], idleSince: null, blockers: [{ id: "blocker-1", words: "blocker 'waits on Brian's GC naming decision' set by sandy-bear" }] }), async (action, input) => { calls.push({ action, input }); return {}; });
+		expect(view.container.querySelector("[data-blocker]")?.textContent).toContain("Held by blocker 'waits on Brian's GC naming decision' set by sandy-bear");
+		fireEvent.click(view.getByRole("button", { name: "Unblock" }));
+		await waitFor(() => expect(calls.filter((call) => call.action === "unblock")).toEqual([{ action: "unblock", input: { pr: 3260, id: "blocker-1" } }]));
+	});
 
 	test("the lease line names the station, a session, or a free lease, and an open ask", () => {
 		expect(leaseLine(deskWith(leasedAs({ holder: station, asks: [], idleSince: null }), async () => ({})))).toBe("Lease: Pull Requests");
@@ -1703,7 +1711,7 @@ describe("the desk sends the fixer to Workers, and holds the PR's own presses", 
 		const unrelated = Array.from({ length: 80 }, (_, index) => ({ id: `sess-other-${index}`, name: `other-${index}`, title: null }));
 		const offered = (targets: NonNullable<Row["lease"]>["targets"]): PrsDraw => {
 			const drawn = resting();
-			return { ...drawn, leaseSessions: [...unrelated.slice(0, 40), { id: "sess-wren", name: "dusky-wren", title: "Pack 4 schema" }, ...targets.map((target) => ({ id: target.id, name: target.name, title: null })), ...unrelated.slice(40)], rows: drawn.rows.map((row) => ({ ...row, lease: { holder: station, asks: [asking], idleSince: null, targets } })) };
+			return { ...drawn, leaseSessions: [...unrelated.slice(0, 40), { id: "sess-wren", name: "dusky-wren", title: "Pack 4 schema" }, ...targets.map((target) => ({ id: target.id, name: target.name, title: null })), ...unrelated.slice(40)], rows: drawn.rows.map((row) => ({ ...row, lease: { holder: station, asks: [asking], idleSince: null, targets, blockers: [] } })) };
 		};
 		const menuOf = (view: ReturnType<typeof deskWith>) => {
 			openMenu(view.getByRole("button", { name: "Give lease to…" }));

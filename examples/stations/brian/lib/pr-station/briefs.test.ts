@@ -133,8 +133,10 @@ describe("the self-review brief", () => {
 		expect(brief).toContain("This review stays inside Tend: never post, comment or review on GitHub.");
 		expect(brief).not.toContain(LANDING_JUDGMENT);
 		expect(brief).toContain("A self-review is never held");
-		expect(brief).toContain("a draft is marked ready for review, unless it is stacked on another PR's branch, where it waits for its base; an already ready PR stays ready. Auto merge is the person's switch; never turn it on. An approval always lands, and a draft stays a draft only when it is stacked.");
-		expect(brief).toContain("your findings go back to the PR's author, and its answer marks the PR ready; no second self-review follows. Do not fix them yourself.");
+		expect(brief).toContain("Fixers itself takes a draft out of draft only when required CI is green at the head you approved and no blocker is open on the PR");
+		expect(brief).toContain("Fixers undrafts it on its own once CI turns green or the last blocker clears, with no second self-review");
+		expect(brief).not.toContain("An approval always lands");
+		expect(brief).toContain("your findings go back to the PR's author, and its answer lets Fixers mark the PR ready on the same conditions; no second self-review follows. Do not fix them yourself.");
 		expect(brief).not.toContain("The last self-review");
 		expect(brief).not.toContain("heldFor");
 		expect(brief).toContain("- kind `reviewed` with `head` (the full 40-hex SHA you reviewed), `verdict` (APPROVE | REQUEST_CHANGES), `summary` (the review body), `findings` (one line each), `land` and `why`;");

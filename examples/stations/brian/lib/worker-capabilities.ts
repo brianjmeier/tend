@@ -26,7 +26,7 @@ const COLLABORATION_ACTIONS = ["actions.backlog.collaborate", READ_DECISIONS_ACT
 export const PR_SESSION_ACTIONS = [
 	"find", "view", "diff", "checkLogs",
 	"edit", "openBody", "saveBody", "reply", "resolve", "reviewPr", "comment", "merge", "closePr", "reopen", "requestReview", "dismiss", "attach", "resolveCodeRabbit",
-	"leases", "askLease", "releaseLease", "delegateLease", "declineLease",
+	"leases", "askLease", "releaseLease", "delegateLease", "declineLease", "block", "unblock",
 ] as const;
 
 export const prSessionActions = (prsStationId: string): string[] => PR_SESSION_ACTIONS.map((action) => `actions.${prsStationId}.${action}`);

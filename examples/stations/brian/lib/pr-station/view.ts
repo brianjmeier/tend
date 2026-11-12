@@ -30,6 +30,7 @@ import type { ReviewerRule } from "./reviewer-rule"
 import { findingsOpenWord } from "../revision-loop"
 import { botFindingsOf, findingsAtHeadOf, isFixerPaused, type BotFinding } from "./obligations"
 import { leaseTargetsOf, type LeaseTarget } from "./lease-targets"
+import { blockersOf, blockerWords } from "../pr-gates"
 import { GATE_LABEL, VERB, isOnlyWaiting, placed, VERDICT_WORD, WAIT_ID, type Plate, type Press } from "./view-presentation"
 export type { Plate, Press } from "./view-presentation"
 export { GATE_LABEL, VERB, isOnlyWaiting, placed, PLATE, PLATES, PRESS, VERDICT_WORD, WAIT_ID } from "./view-presentation"
@@ -62,7 +63,7 @@ const workOf = (evaluation: ObligationEvaluation): WorkEvidence => ({
 export type LeaseSession = { id: string; name: string }
 export type OtherSession = LeaseSession & { title: string | null }
 export type { LeaseTarget }
-export type RowLease = { holder: { kind: "station"; name: string } | { kind: "session"; id: string; name: string } | null; asks: { id: string; name: string; why: string }[]; idleSince: string | null; targets: LeaseTarget[] }
+export type RowLease = { holder: { kind: "station"; name: string } | { kind: "session"; id: string; name: string } | null; asks: { id: string; name: string; why: string }[]; idleSince: string | null; targets: LeaseTarget[]; blockers: { id: string; words: string }[] }
 export type Row = {
   number: number; title: string; url: string; author: string; head: Head; branch: string; base: string
   ticket: TicketKey | null; project: Project | null
@@ -282,7 +283,8 @@ const leaseOfRow = (pr: PullRequest, ticket: TicketKey | null): RowLease | null 
   if (pr.lease === null) return null
   const asks = pr.lease.asks.map((ask) => ({ id: ask.by.id, name: ask.by.name, why: ask.why }))
   const holder = pr.lease.holder?.kind === "session" ? pr.lease.holder.id : null
-  return { holder: pr.lease.holder === null ? null : leaseHolderOf(pr.lease.holder), asks, idleSince: pr.lease.idleSince, targets: leaseTargetsOf(pr.lease.sessions, { number: pr.gh.number, ticket, holder, asks }) }
+  const blockers = blockersOf(pr.gates).map((blocker) => ({ id: blocker.name, words: blockerWords(blocker) }))
+  return { holder: pr.lease.holder === null ? null : leaseHolderOf(pr.lease.holder), asks, idleSince: pr.lease.idleSince, targets: leaseTargetsOf(pr.lease.sessions, { number: pr.gh.number, ticket, holder, asks }), blockers }
 }
 const leaseSessionOf = (pr: PullRequest): LeaseSession | null => (pr.heldElsewhere?.holder.kind === "session" ? { id: pr.heldElsewhere.holder.id, name: pr.heldElsewhere.holder.name } : null)
 const pendingHeadline = (pr: PullRequest, me: string) => [`Pending ${pr.memory.pending}`, ...waitsOf(pr, me)].join(" · ")

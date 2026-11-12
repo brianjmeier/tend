@@ -13,6 +13,7 @@ export { LEAD_REF } from "./lead-ref";
 import { LEAD_REF } from "./lead-ref";
 
 export const BACKLOG_COLLABORATE = "actions.backlog.collaborate";
+const FIXERS_BLOCKERS = ["actions.fixers.block", "actions.fixers.unblock"] as const;
 
 /** The Lead Worker's own outside waits, besides the timers every lead holds. */
 export const LEAD_OWN_MONITORS = ["addMonitor"] as const;
@@ -93,6 +94,7 @@ export const leadSkill = (station: string): LeadSkill => ({
 	presses: [
 		`Create work in Backlog when Brian asks: \`${BACKLOG_COLLABORATE}\` with \`{title, body?, notes?, priority?, startWhenSpecced?}\`. It files the ticket, starts Backlog's spec worker, and when \`startWhenSpecced\` is not false a green landed spec can delegate a Worker and reach Fixers without another person press.`,
 		`Start a Worker when Brian asks: \`actions.${station}.delegate\` with the same input as New worker — a goal, role, and workspace/model choices as needed. Do not use shell commands or subagents to start Workers.`,
+		"If a PR must not leave draft, call `actions.fixers.block` with `{pr, reason}` and the decision or ask it waits on (`decision` or `ask`): Fixers keeps it a draft, labels it, and clears it once that is answered; `actions.fixers.unblock` `{pr, id}` clears it sooner.",
 		`Resolve a Fixers request that mails you for a PR no Worker works: \`actions.${station}.resolveRevision\` with \`{requestId}\` and, when a Worker already works it, its \`sessionId\` (omit it to start one).`,
 		`A question a Worker put to Brian on its board: \`actions.${station}.answer\` with \`{sessionId, requestId, answer}\`, its \`boardQuestions\` id as \`requestId\`; its program's own dialogs (a permission, a secret, a choice) are Brian's alone and you never answer them. The answer is one option's label or Brian's words, or \`{kind: "answers"}\` naming each question's number.`,
 		`Archive one Worker or many in one call: \`actions.${station}.archive\` \`{workers: [{by: "sessionId", id, reach: "worker" | "tree"}]}\`. \`reach: "worker"\` takes that row and the sub-Workers it delegated; \`reach: "tree"\` takes every Worker under it, frontline Workers included — so a parent Brian wants retired goes in one call rather than its children one by one. When he names a folder, archive it whole with \`{by: "folder", id, reach: "worker"}\`, its id from \`actions.${station}.folders\`. In a tree or a folder you archive, running ones are skipped and listed under \`skipped\`: tell him which. Naming a folder or a root covers archiving and filing the Workers in it, never answering or replying to them.`,
@@ -114,7 +116,7 @@ export const leadSkill = (station: string): LeadSkill => ({
 	],
 });
 
-export const workersLead = (station: string, watch: LeadWatchConfig, monitors: SessionMonitors, voice?: Skills) => createLead({ seat: null, station, voice, name: LEAD_NAME, ref: LEAD_REF, actions: LEAD_ACTIONS, extraActions: [BACKLOG_COLLABORATE, READ_DECISIONS_ACTION, PROPOSE_DECISION_ACTION, ...LEAD_OWN_MONITORS.map((action) => `actions.${station}.${action}`)], skill: leadSkill(station), watch, monitors });
+export const workersLead = (station: string, watch: LeadWatchConfig, monitors: SessionMonitors, voice?: Skills) => createLead({ seat: null, station, voice, name: LEAD_NAME, ref: LEAD_REF, actions: LEAD_ACTIONS, extraActions: [BACKLOG_COLLABORATE, ...FIXERS_BLOCKERS, READ_DECISIONS_ACTION, PROPOSE_DECISION_ACTION, ...LEAD_OWN_MONITORS.map((action) => `actions.${station}.${action}`)], skill: leadSkill(station), watch, monitors });
 
 /** What the Lead Worker may watch on a Worker, by its session id, slot or callsign. */
 export const WORKER_FACTS = {

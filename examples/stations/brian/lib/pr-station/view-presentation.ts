@@ -93,6 +93,7 @@ export const VERB = {
   dismissFindings: (pr: number): Verb => ({ id: "dismiss-findings", label: "Dismiss", title: "Record that the bots' findings at this head get no change. Nothing is posted to GitHub.", icon: "x", action: "dismissFindings", input: { pr } }),
   giveLease: (pr: number, to: string): Verb => ({ id: "give-lease", label: "Give lease", icon: "users", action: "reassignLease", input: { pr, to } }),
   grantLease: (pr: number, to: string): Verb => ({ id: "grant-lease", label: `Grant to ${to}`, icon: "check", action: "decideLease", input: { pr, verdict: "grant", to, reason: "Brian granted it from the Fixers page." } }),
+  unblock: (pr: number, id: string): Verb => ({ id: `unblock-${id}`, label: "Unblock", title: "Clear this blocker; its setter hears it.", icon: "check", action: "unblock", input: { pr, id } }),
   denyLease: (pr: number, to: string): Verb => ({ id: "deny-lease", label: "Deny", icon: "x", action: "decideLease", input: { pr, verdict: "deny", to, reason: "Brian denied it from the Fixers page." } }),
 }
 

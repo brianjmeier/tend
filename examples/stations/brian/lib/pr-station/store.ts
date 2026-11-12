@@ -17,7 +17,7 @@ import { COMMIT_SHA, factsOf, IN_HOURS, LIST_QUERY, mergedFactsOf, NESTED_QUERY,
 import { createWorkingHours, type WorkingHours } from "../working-hours"
 import { guidedBrief, reviewForAuthor } from "./briefs"
 import { ALL_LANES, isRebaseRound, readSecondPasses, SECOND_PASS_WHY, secondPassPath, secondPassText } from "./second-pass"
-import { AGENT, noteMarker, postOnce as postNoteOnce, retireUnlessGone, draftedReviewOutcomeOf, postReview, ejectionEventOfRun, fixLane, readied, reminderOf, flakeTicketOf, followupTicketsOf, heldComment, giveUpComment, postedReviewOutcomeOf, postingOf, reviewBodyOf, reviewEffectOf, routeOf, settle, stackOrder, type LaneReport, startReviewer, startWorker, type HandedFindings, type HandoffSent, type Io, type LaneWorld } from "./lanes"
+import { AGENT, noteMarker, postOnce as postNoteOnce, retireUnlessGone, draftedReviewOutcomeOf, isHeldReady, postReview, ReadyHeld, ejectionEventOfRun, fixLane, readied, reminderOf, flakeTicketOf, followupTicketsOf, heldComment, giveUpComment, postedReviewOutcomeOf, postingOf, reviewBodyOf, reviewEffectOf, routeOf, settle, stackOrder, type LaneReport, startReviewer, startWorker, type HandedFindings, type HandoffSent, type Io, type LaneWorld } from "./lanes"
 import type { PrSide, SideName } from "./side"
 import { siblingStatePath } from "../prs-state-path"
 import { droppedPath, droppedText, readDropped, type DroppedAutoMerge, type DroppedBy } from "./auto-merge-drops"
@@ -32,7 +32,7 @@ import { CannotRetry, makeLaneStore, settleWordsOf, type SettleTarget, NotOwed, 
 import { mergeWatch, waitingWordOf, type WaitsOn } from "../lanes/parking"
 import { isUnresolvedEffect, without, manualEffectId, manualEffectKey, NO_URL, troubleOf, type EffectIntent, type Ref } from "../lanes/memory"
 import { stationFailed, stuckToLead, wallToLead, type StuckSubject } from "../lanes/station-trouble"
-import { currentSession, EMPTY_MEMORY, FRESH_FIXER, SIDE_OF_LANE, isOptionPress, isReleasedAt, presses, remember, STATE, SWITCHES, type HeldFor, type LaneName, type Memory, type Outcome, type PullRequest, type PrLease, type Report, type Review, type Session, type Departure, type SecondPass, type SecondPassFiled, type Committed, type Escalated, type BotRounds, type Ladder, type HolderAsk, type SwitchName, NO_LADDER, type Climb, underMode, type OptionPress, type QuestionOption, type Verdict } from "./memory"
+import { currentSession, EMPTY_MEMORY, FRESH_FIXER, hasLandedAt, SIDE_OF_LANE, isOptionPress, isReleasedAt, presses, remember, STATE, SWITCHES, type HeldFor, type LaneName, type Memory, type Outcome, type PullRequest, type PrLease, type Report, type Review, type Session, type Departure, type SecondPass, type SecondPassFiled, type Committed, type Escalated, type BotRounds, type Ladder, type HolderAsk, type SwitchName, NO_LADDER, type Climb, underMode, type OptionPress, type QuestionOption, type Verdict } from "./memory"
 import { assignmentOf, explainPr, routeOf as policyRouteOf, SELF_REVIEW_APPROVED, standingOf, wasDraftWhenAssigned } from "./policy"
 import { repeatsHeld, reportIdentityOf, reportRefusalOf } from "./report"
 import { admitReport, bindExecution, type Execution } from "../lanes/bridge"
@@ -561,6 +561,7 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
   let filing: PrFiling = NO_FILING
   let stackWatches = new Map<number, StackWatch>()
   const rebasedOff = new Map<number, Head>()
+  const heldReady = new Map<number, Head>()
   const fixRounds = new Map<number, FixRound>()
   const tellFixCaller = async (n: number, outcome: Outcome): Promise<void> => {
     const round = fixRounds.get(n)
@@ -1115,7 +1116,7 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
     const facts = await readAllPages()
     await watch.step("the preview rounds", () => passPreviews(facts))
     const mine = facts.filter((gh) => !gh.isMerged && gh.author === io.settings.me)
-    const reconciled = await watch.step("the lease reconcile", () => reconcileOn(io, unguarded.github, mine.map((gh) => ({ number: gh.number, branch: gh.headRef, base: gh.baseRef, head: gh.head, isDraft: gh.isDraft, isAutoMergeOn: gh.isAutoMergeOn, passedChecks: gh.passedChecks, project: projectOfPr(gh), handedTo: handedTo(gh.number), settled: settledOf(gh.number) })), (sessionId) => subjectOfSession(sessionId)?.lane ?? null))
+    const reconciled = await watch.step("the lease reconcile", () => reconcileOn(io, unguarded.github, mine.map((gh) => ({ number: gh.number, branch: gh.headRef, base: gh.baseRef, head: gh.head, isDraft: gh.isDraft, isAutoMergeOn: gh.isAutoMergeOn, passedChecks: gh.passedChecks, isBlockedLabel: gh.isBlockedLabel, project: projectOfPr(gh), handedTo: handedTo(gh.number), settled: settledOf(gh.number) })), (sessionId) => subjectOfSession(sessionId)?.lane ?? null))
     const ruled = await watch.step("the merge rules", () => keepRules(io, unguarded.github, facts.filter((gh) => !gh.isMerged), predecessorOf, null, sessionNameOf(reconciled.lives)))
     const wrote = facts.map((gh) => withWrote(gh, ruled.wrote))
     const chained = await watch.step("the merge-rule chains", () => armChains(io, wrote, isLandedAtHead, (n) => autoMergeWrite(n, true)))
@@ -1394,6 +1395,7 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
     keepsConversations: true,
     watch,
     afterSettle: async (n, lane, outcome) => {
+      if (lane === "self-review" && outcome.kind === "handled" && isHeldReady(outcome.flag)) heldReady.set(n, outcome.stamp)
       if (lane === "fix" || lane === "second-pass") await tellFixCaller(n, outcome)
       if (lane === "fix" && outcome.kind === "handled" && outcome.acted === true && outcome.session !== null) await finishedFixer(n, outcome.session)
       const pushWord = pushWordOf(outcome)
@@ -1491,10 +1493,23 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
   const readyAnswered = async (): Promise<void> => {
     for (const pr of openPrs().filter((each) => openSelfReviewOf(each)?.workerReply !== undefined)) {
       await core.step(pr.gh.number, "self-review", async () => {
-        const refused = await readied(pr, io)
-        await core.update(pr.gh.number, (memory) => ({ ...memory, kept: null, actionError: refused?.message ?? memory.actionError }))
+        const answered = openSelfReviewOf(pr)!
+        const refused = await readied(pr, io, { kind: "answer" }, { session: null, reason: `the Worker answered the self-review's findings at ${answered.head.slice(0, 7)}` })
+        await core.update(pr.gh.number, (memory) => ({ ...memory, kept: refused instanceof ReadyHeld ? memory.kept : null, actionError: refused?.message ?? memory.actionError }))
         quickened()
       }, "clears")
+    }
+  }
+  const readyHeld = async (): Promise<void> => {
+    for (const [n, head] of [...heldReady]) {
+      const pr = core.subjectOf(n)
+      if (pr === undefined || !pr.gh.isDraft || !hasLandedAt(pr.memory, head, "self-review")) { heldReady.delete(n); continue }
+      if (pr.gh.head !== head) continue
+      const refused = await readied(pr, io, { kind: "approval", head }, { session: null, reason: `its self-review approved ${head.slice(0, 7)} and what held it cleared` })
+      await core.update(n, (memory) => ({ ...memory, actionError: refused?.message ?? null }))
+      if (refused instanceof ReadyHeld) continue
+      heldReady.delete(n)
+      quickened()
     }
   }
   const readyRebasedOff = async (): Promise<void> => {
@@ -1572,6 +1587,7 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
     await phase("settling handbacks", settleHandbacks)
     await phase("settling revisions", settleRevisions)
     await phase("readying answered PRs", readyAnswered)
+    await phase("readying held PRs", readyHeld)
     await phase("syncing filings", syncFilings)
     refreshBotRounds()
     await phase("latching paused fixers", latchBotRounds)
@@ -2278,7 +2294,7 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
     },
     selfReview: (n) => core.actions.press(n, "self-review"),
     markReady: async (pr) => {
-      await readied(pr, outer)
+      await readied(pr, outer, { kind: "approval", head: pr.gh.head }, { session: null, reason: "the unblock ladder: its self-review landed at this head" })
       quickened()
     },
     skipBot: (n) => io.github.comment(n, `@${reviewBotLoginOf(io.settings.reviewBot)} resolve`),

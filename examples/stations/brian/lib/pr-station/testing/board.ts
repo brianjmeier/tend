@@ -73,6 +73,7 @@ export const factsOf = (pull: WorldPull, world: World): GitHubFacts => {
     isDraft: pull.isDraft ?? false,
     isMerged: pull.isMerged ?? false,
     isAdr: pull.isAdr ?? false,
+    isBlockedLabel: false,
     isCrossRepository: pull.isCrossRepository ?? false,
     promoteFrom: null,
     promoteOccurrence: null,

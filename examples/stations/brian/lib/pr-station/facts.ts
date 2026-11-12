@@ -3,6 +3,7 @@ import { UNTRIAGED, type CommentTriage } from "./comment-triage"
 import { checkStateOf, latestByName, type CheckRead } from "../github"
 import { ciGapOf, type CiGap, type Dispatched } from "./head-checks"
 import { eventOf, type PreviewComment } from "./preview-events"
+import { BLOCKED_LABEL } from "../pr-gates"
 
 export type Head = string
 export const COMMIT_SHA = /^[a-f0-9]{40}$/
@@ -32,7 +33,7 @@ export type GitHubFacts = {
   baseHead: Head
   openedAt: number
   openedAgeMs: number
-  isDraft: boolean; isMerged: boolean; isAdr: boolean; isCrossRepository: boolean
+  isDraft: boolean; isMerged: boolean; isAdr: boolean; isBlockedLabel: boolean; isCrossRepository: boolean
   promoteFrom: number | null
   promoteOccurrence: string | null
   hasConflicts: boolean; isCiFailing: boolean; isCiGreen: boolean
@@ -332,6 +333,7 @@ export const factsOf = (node: PullNode, who: Who, dispatched: Dispatched): GitHu
     openedAgeMs: who.now - Date.parse(node.createdAt),
     isDraft: node.isDraft, isMerged: false, isCrossRepository: node.isCrossRepository,
     isAdr: node.labels.nodes.some((label) => label.name === "adr"),
+    isBlockedLabel: node.labels.nodes.some((label) => label.name === BLOCKED_LABEL),
     promoteFrom: null, promoteOccurrence: null,
     hasConflicts: node.mergeable === "CONFLICTING",
     ...ciFactsOf(commit?.statusCheckRollup ?? null, dispatched),
@@ -502,7 +504,7 @@ export const mergedFactsOf = (previous: GitHubFacts | undefined, number: number)
   ...(previous ?? NO_FACTS), number, isMerged: true,
 })
 export const NO_REVIEW_BOT_NUDGE: ReviewBotNudge = { failures: 0, sinceLastFailureMs: null, isRateLimited: false, isResolved: false }
-const NO_FACTS: GitHubFacts = { number: 0, title: "", url: "", author: "", head: "", headRef: "", baseRef: "", baseHead: "", openedAt: 0, openedAgeMs: 0, isDraft: false, isMerged: false, isAdr: false, isCrossRepository: false, promoteFrom: null, promoteOccurrence: null, hasConflicts: false, isCiFailing: false, isCiGreen: false, hasChangesRequested: false, changesRequestedAtHeadBy: [], changeRequestsAtHead: [], standaloneReviewCommentsAtHead: [], commentedReviewsAtHead: [], approvals: [], changesRequestedAtOlderHeadBy: [], reviewAsks: [], heldReplyAsks: [], approvalsShort: 0, requestedReviewers: [], rereviewOwedBy: [], offHoursDismissals: [], threads: [], lastCommitBy: "", myLastReviewAt: null, myLastReviewSubmittedAt: null, authoredReviews: [], authoredComments: [], previewComments: [], myLastVerdict: null, isApproved: false, isAutoMergeOn: false, autoMergeMethod: null, isQueued: false, dequeued: null, queue: NOT_QUEUED, headAgeMs: 0, reviewBotReviewedAt: null, reviewBotVerdictAtHead: null, hasNudgedThisHead: false, reviewBotNudge: NO_REVIEW_BOT_NUDGE, isReviewBotRunning: false, isCiDoneAndGreen: false, ciGap: "none", passedChecks: [], reviewClaim: null, isRereviewAsked: false, isRereviewAskedSinceHeld: false }
+const NO_FACTS: GitHubFacts = { number: 0, title: "", url: "", author: "", head: "", headRef: "", baseRef: "", baseHead: "", openedAt: 0, openedAgeMs: 0, isDraft: false, isMerged: false, isAdr: false, isBlockedLabel: false, isCrossRepository: false, promoteFrom: null, promoteOccurrence: null, hasConflicts: false, isCiFailing: false, isCiGreen: false, hasChangesRequested: false, changesRequestedAtHeadBy: [], changeRequestsAtHead: [], standaloneReviewCommentsAtHead: [], commentedReviewsAtHead: [], approvals: [], changesRequestedAtOlderHeadBy: [], reviewAsks: [], heldReplyAsks: [], approvalsShort: 0, requestedReviewers: [], rereviewOwedBy: [], offHoursDismissals: [], threads: [], lastCommitBy: "", myLastReviewAt: null, myLastReviewSubmittedAt: null, authoredReviews: [], authoredComments: [], previewComments: [], myLastVerdict: null, isApproved: false, isAutoMergeOn: false, autoMergeMethod: null, isQueued: false, dequeued: null, queue: NOT_QUEUED, headAgeMs: 0, reviewBotReviewedAt: null, reviewBotVerdictAtHead: null, hasNudgedThisHead: false, reviewBotNudge: NO_REVIEW_BOT_NUDGE, isReviewBotRunning: false, isCiDoneAndGreen: false, ciGap: "none", passedChecks: [], reviewClaim: null, isRereviewAsked: false, isRereviewAskedSinceHeld: false }
 
 export const isAwaitingAuthor = (thread: Thread, me: string) =>
   !thread.isResolved && thread.lastBy !== me && !isSideNote(thread) && (!thread.openedByBot || isBlockingBotThread(thread))

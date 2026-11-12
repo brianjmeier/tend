@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { type ActionProps, type InferActionInput, type StationAgentsFence, type Tend } from "tend";
 
 import { agentSessionOf, callerOf, handOf, speakerOf } from "../caller";
-import { LEASE_VERBS, leaseVerbsOf, type Actor } from "../pr-leases";
+import { LEASE_VERBS, leaseOf, leaseVerbsOf, type Actor, type WaitsOn } from "../pr-leases";
 import type { Speaker } from "../lanes/lane";
 import { messageOf, quietly } from "../errors";
 import { createSessionRetirement } from "../session-retirement";
@@ -63,8 +63,9 @@ import { actionFieldsOf, readsMarked, titled } from "../action-titles";
 import { githubNameOf } from "../managed-repositories";
 import { FIND_STATES, LOG_LINES, PAGE_BYTES, prReads, VIEW_SECTIONS } from "./reads";
 import { headAtOf } from "./progress";
-import { prWrites, WRITE_ACTIONS, type AskBrian, type DecisionsOf, type GateOf, type HeadPushOf, type ReviewerSourcesOf } from "./writes";
+import { prWrites, WRITE_ACTIONS, type AskBrian, type DecisionsOf, type GateOf, type HeadPushOf, type ReviewerSourcesOf, type Wrote } from "./writes";
 import { gateRefusal, openGateOf } from "../pr-gates";
+import type { Blocking } from "./leases";
 import { rulesHoldOf } from "./leases";
 import { RULE_KINDS, type ProofKind } from "../merge-rules";
 import { isLeadSession } from "../lead-ref";
@@ -122,6 +123,8 @@ const PRS_TITLES: Readonly<Record<string, string>> = {
 	declineLease: "Decline a write Fixers asked of you",
 	setGate: "Hold a pull request as a draft until something is done",
 	liftGate: "Lift a gate on a pull request",
+	block: "Keep a pull request in draft until a blocker clears",
+	unblock: "Clear a blocker on a pull request",
 	mergeRules: "Set what must hold before a pull request merges",
 	ruleMet: "Record that a merge rule is met at this head",
 	startPreview: "Start a preview round that holds a pull request's merge",
@@ -183,6 +186,18 @@ const previewCallerOf = (ctx: ActionProps): PreviewCaller => {
 	if (caller.kind !== "agent") return { kind: "brian" };
 	return { kind: "session", id: caller.sessionId, isLead: ctx.sessions.some((session) => session.id === caller.sessionId && isLeadSession(session)) };
 };
+const blockingOf = (ctx: ActionProps): Blocking => {
+	const { caller } = ctx;
+	if (caller.kind !== "agent") return { kind: "brian" };
+	const isLead = ctx.sessions.some((session) => session.id === caller.sessionId && isLeadSession(session));
+	return { kind: isLead ? "lead" : "session", id: caller.sessionId, name: caller.callsign };
+};
+const waitsOnOf = (input: { decision?: string; ask?: string }): WaitsOn | null => {
+	if (input.decision !== undefined && input.ask !== undefined) throw new Error("A blocker waits on one thing: a decision or an ask, not both.");
+	if (input.decision !== undefined) return { kind: "decision", id: input.decision };
+	if (input.ask !== undefined) return { kind: "ask", id: input.ask };
+	return null;
+};
 const callerActor = (ctx: ActionProps): Actor => (ctx.caller.kind === "agent" ? { kind: "session", id: ctx.caller.sessionId } : { kind: "brian" });
 export const LOCK_KEEPER_REF = "prs-lock-keeper";
 const LOCK_KEEPER_GRANTS = [{ operations: ["actions.fixers.decideLease"], resources: ["@action"] }];
@@ -236,6 +251,7 @@ export const createPrsStation = (side: PrSide, profile: WorkflowProfile, setting
 		},
 		git: (argv, cwd, timeoutMs) => profile.execution.commands(current().tend).run(["git", ...argv], { cwd, source: "prs.leases", timeoutMs }),
 		warn: (line) => console.warn(`[${side.name}] ${line}`),
+		answered: (waitsOn) => askerOf(current().tend, current().ctx.sessions).answerOf(waitsOn.id) !== null,
 	});
 
 	const splitFiles: SplitFiles = { read: mailboxFiles.read, write: async (path, text) => { await mkdir(dirname(path), { recursive: true, mode: 0o700 }); await writePrsFile(path, text); } };
@@ -331,6 +347,13 @@ export const createPrsStation = (side: PrSide, profile: WorkflowProfile, setting
 		tested: { type: "array", items: { type: "object", properties: { check: "string", result: "string", evidence: "string" } }, description: "Every check of the round, in order: result is PASS, FINDING or NOT RUN, and evidence names run IDs, traces or the reason it was not run." },
 	} as const;
 	const liftGateInput = { ...prInput, name: { type: "string", description: "The name of the gate to lift." } } as const;
+	const blockInput = {
+		...prInput,
+		reason: { type: "string", description: "Why the PR must not leave draft, in a sentence shown on its row, its label and the Lead's feed, like: waits on Brian's GC naming decision." },
+		decision: { type: "string", optional: true, description: "The id of the decision the blocker waits on: when it is answered, the blocker clears itself and you hear it." },
+		ask: { type: "string", optional: true, description: "The id of the ask the blocker waits on: when it is answered, the blocker clears itself and you hear it. Give decision or ask, not both, or neither for a blocker only someone clears." },
+	} as const;
+	const unblockInput = { ...prInput, id: { type: "string", description: "The blocker's id, as block answered it or leases lists it among the PR's gates." } } as const;
 	const decideLeaseInput = {
 		...prInput,
 		verdict: { type: "string", enum: [...VERDICTS], description: "grant gives the lease to an asker named in to; transfer gives it to another live session named in to; deny leaves it with its holder." },
@@ -425,7 +448,17 @@ export const createPrsStation = (side: PrSide, profile: WorkflowProfile, setting
 			return [];
 		}
 	};
-	const writes = prWrites({ ...github, gateOf, reviewerSourcesOf, askBrian, headPushOf, decisionsOf, now, bodies: bodyFilesOnDisk, warn: (line) => console.warn(`[${side.name}] ${line}`), droppingAutoMerge: async (repo, pr, by, method) => {
+	const wrote: Wrote = async (repo, pr, what) => {
+		if (repo !== repository) return;
+		const { ctx } = current();
+		const caller = "caller" in ctx ? (ctx as ActionProps).caller : null;
+		const lease = leaseOf(await leases.book(), pr);
+		if (lease === null) return;
+		const session = caller?.kind === "agent" ? caller.sessionId : null;
+		const reason = caller?.kind === "agent" ? `actions.${side.name} call by ${caller.callsign}` : "Brian's press";
+		await leases.feed(lease.project, [{ pr, at: new Date(now()).toISOString(), by: session ?? "brian", what, fromHead: lease.head, toHead: lease.head, newWork: false, cause: { session, reason } }]);
+	};
+	const writes = prWrites({ ...github, gateOf, reviewerSourcesOf, askBrian, headPushOf, decisionsOf, now, wrote, bodies: bodyFilesOnDisk, warn: (line) => console.warn(`[${side.name}] ${line}`), droppingAutoMerge: async (repo, pr, by, method) => {
 		if (repo === repository) await (await storeOf()).droppingAutoMerge(pr, by, method);
 	} });
 	const repoInput = { repo: { type: "string", optional: true, description: `The repository as owner/name, one of: ${reads.repositories.join(", ")}. Default ${repository}.` } } as const;
@@ -783,6 +816,18 @@ export const createPrsStation = (side: PrSide, profile: WorkflowProfile, setting
 				description: "Record how a pull request's preview round ended, at the round's head. A pass at the current head posts the \"How this PR was tested\" comment built from tested and meets the preview merge rule with it; any outcome then comments /preview down. A new head makes a pass stale, so the rule needs a round at the new head. Example: actions.fixers.finishPreview({ pr: 4310, outcome: \"passed\", report: \"7 checks passed on real storage and mail; 0 findings.\", tested: [{ check: \"(a) fresh bytes, once\", result: \"PASS\", evidence: \"run 01J…\" }] }).",
 				input: finishPreviewInput, access: "all",
 				run: (tend, input: InferActionInput<typeof finishPreviewInput>, ctx: ActionProps) => within(activationOf(tend, ctx), async () => (await storeOf()).previews.finish(input.pr, previewCallerOf(ctx), { outcome: input.outcome as PreviewOutcome, report: input.report, tested: input.tested })),
+			},
+			block: {
+				description: "Keep a pull request in draft until a blocker clears: while any blocker is open, Fixers never takes it out of draft or merges it, labels it tend:blocked, and refuses an agent's ready or merge naming the blocker. Give the decision or ask it waits on, and it clears itself once answered; otherwise it clears with unblock. The Lead, the Worker that owns the PR (its lease holder or the Worker on its branch) and Brian may block. Example: actions.fixers.block({ pr: 4451, reason: \"waits on Brian's GC naming decision\", ask: \"ask-12\" }).",
+				input: blockInput, access: "all",
+				run: (tend, input: InferActionInput<typeof blockInput>, ctx: ActionProps) => within(activationOf(tend, ctx), async () => {
+					return (await storeOf()).leases.block(input.pr, blockingOf(ctx), { reason: input.reason, waitsOn: waitsOnOf(input) });
+				}),
+			},
+			unblock: {
+				description: "Clear a blocker on a pull request; its setter hears it. Once the last one clears, Fixers takes the PR out of draft if its self-review approved its head and CI is green there, with no new self-review. The Lead, the Worker that owns the PR and Brian may unblock.",
+				input: unblockInput, access: "all",
+				run: (tend, input: InferActionInput<typeof unblockInput>, ctx: ActionProps) => within(activationOf(tend, ctx), async () => (await storeOf()).leases.unblock(input.pr, blockingOf(ctx), input.id)),
 			},
 			liftGate: {
 				description: "Lift a gate on this pull request of mine before its condition is met.",

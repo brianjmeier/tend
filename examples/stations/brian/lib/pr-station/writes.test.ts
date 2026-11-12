@@ -80,7 +80,7 @@ const world = (answer: (argv: readonly string[]) => Answer | undefined, facts: {
 	const shape = { runner, repository: "acme/widgets", managed: ["acme/widgets"] };
 	const brian = facts.brian ?? askedWorld();
 	const droppingAutoMerge = async (repo: string, pr: number, by: string, method: string) => { dropped.push({ repo, pr, by, method, callsBefore: writesTo(calls).length }); };
-	return { calls, dropped, writes: prWrites({ ...shape, droppingAutoMerge, gateOf: async () => facts.gated ?? null, reviewerSourcesOf: async (repo, pr) => [...(facts.sources ?? []), ...brian.asks.sourcesOf(repo, pr)], askBrian: async (repo, pr, reviewers, requester) => brian.asks.raise(brian.asker, { repo, pr, logins: reviewers, requester }, brian.reply), headPushOf: async () => facts.pushed?.() ?? null, decisionsOf: async () => facts.decisions ?? [], now: () => at, bodies: bodyFilesOnDisk, warn: (line) => { facts.warned?.push(line); } }), reads: prReads({ ...shape, headChecks: async () => ({ kind: "not-asked" }) }) };
+	return { calls, dropped, writes: prWrites({ ...shape, droppingAutoMerge, gateOf: async () => facts.gated ?? null, reviewerSourcesOf: async (repo, pr) => [...(facts.sources ?? []), ...brian.asks.sourcesOf(repo, pr)], askBrian: async (repo, pr, reviewers, requester) => brian.asks.raise(brian.asker, { repo, pr, logins: reviewers, requester }, brian.reply), headPushOf: async () => facts.pushed?.() ?? null, decisionsOf: async () => facts.decisions ?? [], now: () => at, bodies: bodyFilesOnDisk, warn: (line) => { facts.warned?.push(line); }, wrote: async () => {} }), reads: prReads({ ...shape, headChecks: async () => ({ kind: "not-asked" }) }) };
 };
 
 const refusal = async (promise: Promise<unknown>): Promise<string> => {

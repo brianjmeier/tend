@@ -415,6 +415,12 @@ function LeaseLine({ row, lease, sessions, controls, stage }: { readonly row: Ro
 	return (
 		<div className="mt-4 flex flex-wrap items-center gap-2 text-note text-muted">
 			<span data-lease>Lease: <LeaseHolder lease={lease} stage={stage} />{asks.map((ask) => ` · ${ask.name} asks: ${ask.why}`).join("")}</span>
+			{lease.blockers.map((blocker) => (
+				<span key={blocker.id} data-blocker={blocker.id} className="inline-flex items-center gap-2">
+					<span>Held by {blocker.words}</span>
+					<VerbPress verb={VERB.unblock(row.number, blocker.id)} pr={row.number} controls={controls} />
+				</span>
+			))}
 			{asks.map((ask) => <VerbPress key={ask.id} verb={VERB.grantLease(row.number, ask.name)} pr={row.number} controls={controls} />)}
 			{asks.length === 0 ? null : <VerbPress verb={VERB.denyLease(row.number, asks[0]!.name)} pr={row.number} controls={controls} />}
 			<MenuButton label="Give lease to…" press={{ word: "Give lease to…", kind: "quiet", size: "comfortable" }} items={items} />

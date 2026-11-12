@@ -1,8 +1,8 @@
 import { messageOf } from "../errors";
 import { requestIdFrom } from "../request-id";
 import { groupBy } from "../group-by";
-import { gateFixesOf, gateKey, gatePatternRefusal, gateRefusal, gateReplaceRefusal, gateWords, liftedOf, openGateOf, untilWords, withGate, withoutGate } from "../pr-gates";
-import { BECAUSE, FREE_WORDS, heldWaitsWords, holderName, holdWords, declinedOf, isGranted, isHeldForStation, leaseOf, leaseStatesOf, reconcileLeases, withDeclined, withDelegated, withHold, withHolder, withPending, withReleased, writeOf, type Actor, type FeedEntry, type Gate, type GateUntil, type Declined, type Hold, type Holder, type HolderLives, type Lease, type LeaseBook, type LeasePr, type LeaseVerb, type PushRecord, type SessionHolder, type Told } from "../pr-leases";
+import { BLOCKED_LABEL, blockersOf, blockerWords, gateFixesOf, gateKey, gatePatternRefusal, gateRefusal, gateReplaceRefusal, gateWords, isBlocker, liftedOf, openGateFor, untilWords, withGate, withoutGate, type Blocker } from "../pr-gates";
+import { BECAUSE, FREE_WORDS, heldWaitsWords, holderName, holdWords, declinedOf, isGranted, isHeldForStation, leaseOf, leaseStatesOf, reconcileLeases, withDeclined, withDelegated, withHold, withHolder, withPending, withReleased, writeOf, type Actor, type FeedEntry, type Gate, type GateUntil, type Declined, type Hold, type Holder, type HolderLives, type Lease, type LeaseBook, type LeasePr, type LeaseVerb, type PushRecord, type SessionHolder, type Told, type Cause, type WaitsOn } from "../pr-leases";
 import { askOf, asksOn, type AskAnswer, contestWords, firstAskOf, grantedWords, isSettledFor, keeperOf, SETTLED_NOTE, settledOf, settledWords, withAsk, withKeeper, withoutAsks, withoutAsksBy, type Decision, type KeeperBook, type LeaseAsk, type Settled } from "../pr-keeper";
 import type { Io } from "./lanes";
 import type { LeaseCandidate } from "./lease-targets";
@@ -26,7 +26,12 @@ export type LeaseIo = {
 	tell: (told: Told) => Promise<void>;
 	actingAs: <T>(actor: Actor, run: () => Promise<T>) => Promise<T>;
 	actor: () => Actor | null;
+	/** Runs a write on behalf of the session and reason that caused it, so the feed names them. */
+	causedBy: <T>(cause: Cause, run: () => Promise<T>) => Promise<T>;
+	cause: () => Cause | null;
 	filed: (pattern: string) => Promise<boolean>;
+	/** Whether the decision or ask a blocker waits on has its answer. */
+	answered: (waitsOn: WaitsOn) => boolean;
 };
 
 export type BranchHead = { branch: string; head: string };
@@ -58,6 +63,7 @@ export const rulesHoldOf = (book: LeaseBook, pr: number, verb: "ready" | "auto-m
 };
 
 const iso = (ms: number) => new Date(ms).toISOString();
+const BRIAN = "brian";
 const clockOf = (at: string) => at.slice(11, 16);
 
 const DID: Readonly<Record<"draft" | "ready" | "auto-merge", (pr: number) => string>> = {
@@ -79,6 +85,8 @@ const askWords = (pr: number, verb: LeaseVerb, station: string) =>
 
 type Moved = { kind: string };
 const STATION: Actor = { kind: "station" };
+const ACTOR_REASON: Readonly<Record<Actor["kind"], string>> = { station: "the station's own pass", brian: "Brian's press", session: "the session's own call" };
+export const causeOfActor = (actor: Actor, what: string): Cause => ({ session: actor.kind === "session" ? actor.id : null, reason: `${what}: ${ACTOR_REASON[actor.kind]}` });
 
 export const leaseGuarded = (io: Io): Io => {
 	const { leases } = io;
@@ -114,7 +122,7 @@ export const leaseGuarded = (io: Io): Io => {
 	};
 	const keepingHead = async (pr: number, verb: "draft" | "ready" | "auto-merge", what: string, opens: boolean, write: () => Promise<void>): Promise<void> => {
 		const book = opens ? await leases.book() : null;
-		const gate = book === null ? null : openGateOf(book, pr);
+		const gate = book === null ? null : openGateFor(book, pr, (leases.actor() ?? STATION).kind === "brian");
 		if (gate !== null) throw new GateClosed(pr, gate);
 		const isRuled = book !== null && verb !== "draft" && (leaseOf(book, pr)?.rules.rules.length ?? 0) > 0;
 		const held = isRuled ? rulesHoldOf(book, pr, verb, (await io.github.head(pr)).head) : null;
@@ -122,7 +130,7 @@ export const leaseGuarded = (io: Io): Io => {
 		const { at, lease, by, tell } = await admitted(pr, verb);
 		await write();
 		if (lease === null) return;
-		await leases.feed(lease.project, [{ pr, at, by, what, fromHead: lease.head, toHead: lease.head, newWork: false }]);
+		await leases.feed(lease.project, [{ pr, at, by, what, fromHead: lease.head, toHead: lease.head, newWork: false, cause: leases.cause() ?? causeOfActor(leases.actor() ?? STATION, what) }]);
 		if (tell !== null) await leases.tell({ to: tell.holder.id, requestId: requestIdFrom("lease-wrote", pr, what, at), body: `The ${leases.station} station ${DID[verb](pr)} at ${clockOf(at)}, ${BECAUSE[tell.because]}.` }).catch((error: unknown) => console.warn(`[${leases.station}] could not tell ${tell.holder.id}: ${messageOf(error)}`));
 	};
 	const { setDraft } = io.github;
@@ -138,12 +146,16 @@ export const leaseGuarded = (io: Io): Io => {
 	};
 };
 
-export type LeasedPr = LeasePr & { handedTo: string | null; settled: readonly string[]; isAutoMergeOn: boolean; passedChecks: readonly string[] };
-type Unguarded = Pick<Io["github"], "setDraft" | "autoMerge">;
+export type LeasedPr = LeasePr & { handedTo: string | null; settled: readonly string[]; isAutoMergeOn: boolean; passedChecks: readonly string[]; isBlockedLabel: boolean };
+type Unguarded = Pick<Io["github"], "setDraft" | "autoMerge" | "label">;
 
-const isMetOf = (leases: LeaseIo, pr: LeasedPr | undefined) => (until: GateUntil): Promise<boolean> =>
-	until.kind === "file" ? leases.filed(until.pattern) : Promise.resolve(pr?.passedChecks.includes(until.name) ?? false);
+const isMetOf = (leases: LeaseIo, pr: LeasedPr | undefined) => async (until: GateUntil): Promise<boolean> => {
+	if (until.kind === "file") return leases.filed(until.pattern);
+	if (until.kind === "check") return pr?.passedChecks.includes(until.name) ?? false;
+	return until.waitsOn !== null && leases.answered(until.waitsOn);
+};
 const liftedWords = (pr: number, gate: Gate, station: string) => `The ${gate.name} gate on #${pr} lifted: ${untilWords(gate.until)}. The ${station} station no longer keeps #${pr} a draft for it.`;
+const clearedWords = (pr: number, blocker: Blocker) => `Your ${blockerWords(blocker)} on #${pr} cleared itself: ${untilWords(blocker.until)}. Fixers takes #${pr} out of draft once its self-review approved its head, its CI is green, and no other blocker is open.`;
 
 export const reconcileOn = async (io: Io, unguarded: Unguarded, prs: readonly LeasedPr[], laneOf: (sessionId: string) => string | null): Promise<{ book: LeaseBook; lives: LeaseSessions }> => {
 	const { leases } = io;
@@ -167,6 +179,7 @@ export const reconcileOn = async (io: Io, unguarded: Unguarded, prs: readonly Le
 	await grantAsked(leases, sessions.alive, now);
 	const gated = await liftMet(io, await leases.book(), prs, now);
 	await keepGated(io, unguarded, gated, prs, now);
+	await keepBlockedLabels(io, unguarded, gated, prs, now);
 	return { book: gated, lives: sessions };
 };
 
@@ -224,8 +237,30 @@ const liftMet = async (io: Io, book: LeaseBook, prs: readonly LeasedPr[], now: s
 		return { book: after, result: { after, fed, gates: current.leases.flatMap((lease) => lease.gates.filter((gate) => met.has(gateKey(lease.pr, gate))).map((gate) => ({ lease, gate }))) } };
 	});
 	for (const [project, entries] of groupBy(lifted.fed, (entry) => leaseOf(book, entry.pr)!.project)) await leases.feed(project, entries);
-	for (const { lease, gate } of lifted.gates) await tellHolder(leases, lease.holder, requestIdFrom("gate-lifted", lease.pr, gate.name, gate.at), liftedWords(lease.pr, gate, leases.station));
+	for (const { lease, gate } of lifted.gates) {
+		if (isBlocker(gate)) await tellSetter(leases, gate, requestIdFrom("blocker-cleared", lease.pr, gate.name), clearedWords(lease.pr, gate));
+		else await tellHolder(leases, lease.holder, requestIdFrom("gate-lifted", lease.pr, gate.name, gate.at), liftedWords(lease.pr, gate, leases.station));
+	}
 	return lifted.after;
+};
+
+const tellSetter = (leases: LeaseIo, blocker: Blocker, requestId: string, body: string) =>
+	blocker.setBy === BRIAN ? Promise.resolve() : leases.tell({ to: blocker.setBy, requestId, body }).catch((error: unknown) => console.warn(`[${leases.station}] could not tell ${blocker.setBy}: ${messageOf(error)}`));
+
+const LABEL_CAUSE: Cause = { session: null, reason: "the blocker record on the lease" };
+const keepBlockedLabels = async (io: Io, unguarded: Unguarded, book: LeaseBook, prs: readonly LeasedPr[], now: string): Promise<void> => {
+	const { leases } = io;
+	for (const pr of prs) {
+		const lease = leaseOf(book, pr.number);
+		const isBlocked = lease !== null && blockersOf(lease.gates).length > 0;
+		if (lease === null || isBlocked === pr.isBlockedLabel) continue;
+		try { await unguarded.label(pr.number, BLOCKED_LABEL, isBlocked); }
+		catch (error) {
+			console.warn(`[${leases.station}] could not ${isBlocked ? "add" : "remove"} ${BLOCKED_LABEL} on #${pr.number}: ${messageOf(error)}`);
+			continue;
+		}
+		await leases.feed(lease.project, [{ pr: pr.number, at: now, by: leases.station, what: `${isBlocked ? "added" : "removed"} label ${BLOCKED_LABEL}`, fromHead: lease.head, toHead: lease.head, newWork: false, cause: LABEL_CAUSE }]);
+	}
 };
 
 const keepGated = async (io: Io, unguarded: Unguarded, book: LeaseBook, prs: readonly LeasedPr[], now: string): Promise<void> => {
@@ -258,6 +293,19 @@ const releaseRefusalOf = (pr: number, holder: Holder | null, supervisor: Session
 const isHeldBy = (holder: Holder | null, sessionId: string) => holder?.kind === "session" && holder.id === sessionId;
 
 export type GateInput = { name: string; file?: string; check?: string };
+export type Blocking = { kind: "brian" } | { kind: "lead"; id: string; name: string } | { kind: "session"; id: string; name: string };
+export type BlockInput = { reason: string; waitsOn: WaitsOn | null };
+const blockingId = (blocking: Blocking) => (blocking.kind === "brian" ? BRIAN : blocking.id);
+const blockingName = (blocking: Blocking) => (blocking.kind === "brian" ? "Brian" : blocking.name);
+const blockRefusalOf = (pr: number, verb: "block" | "unblock") =>
+	`Only the Lead, the Worker that owns #${pr} (its lease holder, or the Worker on its branch), or Brian may ${verb} it. If #${pr} must not leave draft, ask its Lead.`;
+const blockerIdOf = (lease: Lease, at: string): string => {
+	const base = `blocker-${Date.parse(at).toString(36)}`;
+	const taken = new Set(lease.gates.map((gate) => gate.name));
+	let id = base;
+	for (let n = 2; taken.has(id); n += 1) id = `${base}-${n}`;
+	return id;
+};
 const untilOf = (input: GateInput): GateUntil => {
 	if (input.name.trim() === "") throw new Error("A gate needs a name, like attack.");
 	if ((input.file === undefined) === (input.check === undefined)) throw new Error("A gate waits for one thing: a file (a path under the Workers state directory, like handoffs/the-6234/attack-*.md) or a check's name.");
@@ -297,6 +345,10 @@ export const leaseActions = (io: Io, isDraftOf: (pr: number) => boolean) => {
 			await tellSettled(leases, passed.keeper, pr, first.by, now);
 		}
 		return { ...passed, now };
+	};
+	const ownersOf = async () => {
+		const { workers } = await leases.sessions([]);
+		return { isOwner: (lease: Lease, sessionId: string) => isHeldBy(lease.holder, sessionId) || workers.some((worker) => worker.session.id === sessionId && worker.branches.includes(lease.branch)) };
 	};
 	return {
 		handBack: (pr: number, settled: readonly string[]) => leases.mutate((book) => {
@@ -403,6 +455,35 @@ export const leaseActions = (io: Io, isDraftOf: (pr: number) => boolean) => {
 				if (refusal !== null) throw new Error(refusal);
 				return { book: withGate(book, pr, gate), result: { pr, gate: gateWords(gate) } };
 			});
+		},
+		block: async (pr: number, blocking: Blocking, input: BlockInput) => {
+			const reason = input.reason.trim();
+			if (reason === "") throw new Error(`A blocker needs a reason: what #${pr} waits for, in a sentence everyone reads.`);
+			const owners = blocking.kind === "session" ? await ownersOf() : null;
+			const now = at();
+			const blocked = await leases.mutate((book) => {
+				const lease = leaseOf(book, pr);
+				if (lease === null) throw new Error(`#${pr} has no lease: the ${leases.station} station blocks only your open pull requests.`);
+				if (blocking.kind === "session" && !owners!.isOwner(lease, blocking.id)) throw new Error(blockRefusalOf(pr, "block"));
+				const blocker: Gate = { name: blockerIdOf(lease, now), until: { kind: "blocker", reason, waitsOn: input.waitsOn, setByName: blockingName(blocking) }, setBy: blockingId(blocking), at: now };
+				return { book: withGate(book, pr, blocker), result: { lease, blocker } };
+			});
+			await leases.feed(blocked.lease.project, [{ pr, at: now, by: blockingId(blocking), what: `blocked: ${reason}`, fromHead: blocked.lease.head, toHead: blocked.lease.head, newWork: false, cause: { session: blocking.kind === "brian" ? null : blocking.id, reason } }]);
+			return { pr, id: blocked.blocker.name, blocker: gateWords(blocked.blocker) };
+		},
+		unblock: async (pr: number, blocking: Blocking, id: string) => {
+			const owners = blocking.kind === "session" ? await ownersOf() : null;
+			const now = at();
+			const cleared = await leases.mutate((book) => {
+				const lease = leaseOf(book, pr);
+				const blocker = lease === null ? undefined : blockersOf(lease.gates).find((each) => each.name === id);
+				if (lease === null || blocker === undefined) throw new Error(`#${pr} has no open blocker ${id}; actions.${leases.station}.leases({ pr: ${pr} }) lists its gates.`);
+				if (blocking.kind === "session" && !owners!.isOwner(lease, blocking.id)) throw new Error(blockRefusalOf(pr, "unblock"));
+				return { book: withoutGate(book, pr, id), result: { lease, blocker, left: blockersOf(lease.gates).length - 1 } };
+			});
+			await leases.feed(cleared.lease.project, [{ pr, at: now, by: blockingId(blocking), what: `unblocked: ${cleared.blocker.until.reason}`, fromHead: cleared.lease.head, toHead: cleared.lease.head, newWork: false, cause: { session: blocking.kind === "brian" ? null : blocking.id, reason: `${blockingName(blocking)} cleared ${blockerWords(cleared.blocker)}` } }]);
+			if (cleared.blocker.setBy !== blockingId(blocking)) await tellSetter(leases, cleared.blocker, requestIdFrom("blocker-cleared", pr, id), `${blockingName(blocking)} cleared your ${blockerWords(cleared.blocker)} on #${pr}.`);
+			return { pr, unblocked: id, open: cleared.left };
 		},
 		liftGate: async (pr: number, name: string) => {
 			const now = at();

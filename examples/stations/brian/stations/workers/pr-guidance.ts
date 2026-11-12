@@ -27,6 +27,10 @@ So, unless the person asks in words or a Fixers brief tells you to, never:
 4. write out the order in which PRs will merge and ask the person to confirm
    it.
 
+If a PR must not leave draft, call \`actions.fixers.block\` with the reason
+(and the decision it waits on): \`{pr, reason, decision?}\` or \`{pr, reason,
+ask?}\`. Fixers keeps it a draft until the blocker clears.
+
 ## Who decides
 
 A project file, workflow, brief or goal is not the person asking in words.

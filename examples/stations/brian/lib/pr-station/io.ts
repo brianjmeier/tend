@@ -416,6 +416,7 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 				set: (number, body) => batched(number, "updatePullRequest", (id) => `{ pullRequestId: ${JSON.stringify(id)}, body: ${JSON.stringify(body)} }`),
 			},
 			setDraft: async (number, draft) => { await gh(current(), ["pr", "ready", String(number), "--repo", repository, ...(draft ? ["--undo"] : [])]); },
+			label: async (number, name, on) => { await gh(current(), on ? ["api", "-X", "POST", `repos/${repository}/issues/${number}/labels`, "-f", `labels[]=${name}`] : ["api", "-X", "DELETE", `repos/${repository}/issues/${number}/labels/${encodeURIComponent(name)}`]); },
 			autoMerge: async (number, on, method) => {
 				try { await batched(number, on ? "enablePullRequestAutoMerge" : "disablePullRequestAutoMerge", (id) => `{ pullRequestId: ${JSON.stringify(id)}${on && method !== null ? `, mergeMethod: ${method.toUpperCase()}` : ""} }`); }
 				catch (error) { throw refusedOn("auto-merge", number, error); }

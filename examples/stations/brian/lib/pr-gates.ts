@@ -1,12 +1,26 @@
-import { leaseOf, type FeedEntry, type Gate, type GateUntil, type LeaseBook } from "./pr-leases";
+import { leaseOf, type BlockerUntil, type FeedEntry, type Gate, type GateUntil, type LeaseBook } from "./pr-leases";
 
-export const untilWords = (until: GateUntil): string => (until.kind === "file" ? `${until.pattern} is filed` : `its ${until.name} check passes`);
-export const gateWords = (gate: Gate): string => `${gate.name} (until ${untilWords(gate.until)})`;
+export const BLOCKED_LABEL = "tend:blocked";
+export type Blocker = Gate & { until: BlockerUntil };
+export const isBlocker = (gate: Gate): gate is Blocker => gate.until.kind === "blocker";
+export const blockersOf = (gates: readonly Gate[]): Blocker[] => gates.filter(isBlocker);
+const waitsOnWords = (blocker: BlockerUntil): string => (blocker.waitsOn === null ? "someone unblocks it" : `${blocker.waitsOn.kind} ${blocker.waitsOn.id} is answered`);
+export const blockerWords = (blocker: Blocker): string => `blocker '${blocker.until.reason}' set by ${blocker.until.setByName}`;
+export const untilWords = (until: GateUntil): string => {
+	if (until.kind === "file") return `${until.pattern} is filed`;
+	if (until.kind === "check") return `its ${until.name} check passes`;
+	return waitsOnWords(until);
+};
+export const gateWords = (gate: Gate): string => (isBlocker(gate) ? `${blockerWords(gate)} (until ${untilWords(gate.until)})` : `${gate.name} (until ${untilWords(gate.until)})`);
+export const unblockCall = (pr: number, id: string): string => `actions.fixers.unblock({ pr: ${pr}, id: ${JSON.stringify(id)} })`;
+export const blockerRefusal = (pr: number, blocker: Blocker): string =>
+	`#${pr} is held by ${blockerWords(blocker)}: it stays a draft and does not merge until it clears. Its setter, the Lead or Brian clears it with ${unblockCall(pr, blocker.name)}.`;
 export const liftGateCall = (pr: number, name: string): string => `actions.fixers.liftGate({ pr: ${pr}, name: ${JSON.stringify(name)} })`;
 export const gateRefusal = (pr: number, gate: Gate): string =>
-	`#${pr} is gated by ${gateWords(gate)}: it stays a draft with auto-merge off, and it does not merge, until then. Brian can lift the gate with ${liftGateCall(pr, gate.name)}.`;
+	isBlocker(gate) ? blockerRefusal(pr, gate) : `#${pr} is gated by ${gateWords(gate)}: it stays a draft with auto-merge off, and it does not merge, until then. Brian can lift the gate with ${liftGateCall(pr, gate.name)}.`;
 
 export const openGateOf = (book: LeaseBook, pr: number): Gate | null => leaseOf(book, pr)?.gates[0] ?? null;
+export const openGateFor = (book: LeaseBook, pr: number, isBrian: boolean): Gate | null => leaseOf(book, pr)?.gates.find((gate) => !isBrian || !isBlocker(gate)) ?? null;
 
 export const gatePatternRefusal = (pattern: string): string | null => {
 	const segments = pattern.split("/");
@@ -36,12 +50,12 @@ const DRIFT_ROWS: readonly DriftRow[] = [
 ];
 export const gateFixesOf = (book: LeaseBook, prs: readonly GatedPr[]): GateFix[] =>
 	prs.flatMap((pr) => {
-		const gate = openGateOf(book, pr.number);
+		const gate = leaseOf(book, pr.number)?.gates.find((each) => !isBlocker(each)) ?? null;
 		return gate === null ? [] : DRIFT_ROWS.filter((row) => row.holds(pr)).map((row) => ({ pr: pr.number, write: row.write, gate }));
 	});
 
 export const gateKey = (pr: number, gate: Gate): string => JSON.stringify([pr, gate.name, gate.at, gate.until]);
 export const liftedOf = (book: LeaseBook, met: ReadonlySet<string>, at: string, by: string): { book: LeaseBook; fed: FeedEntry[] } => {
-	const fed = book.leases.flatMap((lease) => lease.gates.filter((gate) => met.has(gateKey(lease.pr, gate))).map((gate): FeedEntry => ({ pr: lease.pr, at, by, what: `gate ${gate.name} lifted`, fromHead: lease.head, toHead: lease.head, newWork: false })));
+	const fed = book.leases.flatMap((lease) => lease.gates.filter((gate) => met.has(gateKey(lease.pr, gate))).map((gate): FeedEntry => ({ pr: lease.pr, at, by, what: isBlocker(gate) ? `${blockerWords(gate)} cleared: ${untilWords(gate.until)}` : `gate ${gate.name} lifted`, fromHead: lease.head, toHead: lease.head, newWork: false })));
 	return { book: { version: 1, leases: book.leases.map((lease) => ({ ...lease, gates: lease.gates.filter((gate) => !met.has(gateKey(lease.pr, gate))) })) }, fed };
 };

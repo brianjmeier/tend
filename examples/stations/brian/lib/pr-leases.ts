@@ -15,7 +15,9 @@ export const leaseVerbsOf = (verbs: readonly string[]): LeaseVerb[] => {
 	if (unknown.length > 0) throw new Error(`${unknown.join(", ")} is not a write Fixers makes; choose from ${LEASE_VERBS.join(", ")}.`);
 	return verbs.filter(isLeaseVerb);
 };
-export type GateUntil = { kind: "file"; pattern: string } | { kind: "check"; name: string };
+export type WaitsOn = { kind: "decision" | "ask"; id: string };
+export type BlockerUntil = { kind: "blocker"; reason: string; waitsOn: WaitsOn | null; setByName: string };
+export type GateUntil = { kind: "file"; pattern: string } | { kind: "check"; name: string } | BlockerUntil;
 export type Gate = { name: string; until: GateUntil; setBy: string; at: string };
 export type PendingWrite = { by: string; what: "rebase" | "squash"; tell: string | null; because: Because; at: string };
 export type Released = { sessionId: string; at: string };
@@ -24,7 +26,8 @@ export type Hold = { by: "brian" | "lead"; at: string };
 export type Declined = { verb: LeaseVerb; why: string; by: string; at: string; head: string };
 export type Lease = { pr: number; branch: string; project: string; holder: Holder | null; since: string; head: string; headAt: string; delegated: LeaseVerb[]; gates: Gate[]; rules: RuleBook; pending: PendingWrite | null; released: Released[]; woke: string | null; kept: Kept | null; hold: Hold | null; declined: Declined[] };
 export type LeaseBook = { version: 1; leases: Lease[] };
-export type FeedEntry = { pr: number; at: string; by: string; what: string; fromHead: string; toHead: string; newWork: boolean };
+export type Cause = { session: string | null; reason: string };
+export type FeedEntry = { pr: number; at: string; by: string; what: string; fromHead: string; toHead: string; newWork: boolean; cause?: Cause };
 export type Told = { to: string; requestId: string; body: string };
 export type PushRecord = { at: string; sessionId: string; branches: string[] };
 
@@ -35,8 +38,9 @@ export const UNATTRIBUTED = "unattributed";
 const isWord = (value: unknown): value is string => typeof value === "string" && value !== "";
 const isHolder = (value: unknown): value is Holder =>
 	isRecord(value) && isWord(value.id) && ((value.kind === "session" && isWord(value.name)) || value.kind === "station");
+const isWaitsOn = (value: unknown): value is WaitsOn => isRecord(value) && (value.kind === "decision" || value.kind === "ask") && isWord(value.id);
 const isUntil = (value: unknown): value is GateUntil =>
-	isRecord(value) && ((value.kind === "file" && isWord(value.pattern)) || (value.kind === "check" && isWord(value.name)));
+	isRecord(value) && ((value.kind === "file" && isWord(value.pattern)) || (value.kind === "check" && isWord(value.name)) || (value.kind === "blocker" && isWord(value.reason) && isWord(value.setByName) && (value.waitsOn === null || isWaitsOn(value.waitsOn))));
 const isGate = (value: unknown): value is Gate => isRecord(value) && isWord(value.name) && isUntil(value.until) && isWord(value.setBy) && isWord(value.at);
 const isPending = (value: unknown): value is PendingWrite =>
 	isRecord(value) && isWord(value.by) && (value.what === "rebase" || value.what === "squash") && (value.tell === null || isWord(value.tell)) && (value.because === "delegated" || value.because === "pressed") && isWord(value.at);
@@ -67,7 +71,8 @@ export const leaseBookText = (book: LeaseBook): string => `${JSON.stringify(book
 
 export const isFeedEntry = (value: unknown): value is FeedEntry =>
 	isRecord(value) && Number.isInteger(value.pr) && isWord(value.at) && typeof value.by === "string" && typeof value.what === "string" &&
-	typeof value.fromHead === "string" && typeof value.toHead === "string" && typeof value.newWork === "boolean";
+	typeof value.fromHead === "string" && typeof value.toHead === "string" && typeof value.newWork === "boolean" &&
+	(value.cause === undefined || (isRecord(value.cause) && (value.cause.session === null || isWord(value.cause.session)) && typeof value.cause.reason === "string"));
 const isPushList = (value: unknown): value is unknown[] => Array.isArray(value);
 export const readPushLog = (text: string | null): { records: PushRecord[]; damaged: number } => {
 	const { entries, damaged } = readJsonLines((text ?? "").replace(/\s*\n\s*/g, ""), isPushList);

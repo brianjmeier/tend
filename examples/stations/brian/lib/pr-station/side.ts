@@ -23,7 +23,7 @@ export type PrSide = {
 }
 
 export const BOTH_SIDES_ACTIONS = ["review", "discard", "explain", "send", "answer", "choose", "stop", "mute", "unmute", "settleEffect", "refresh", "watch", "unwatch", "watchPrs", "lead", "resetLead", "overview", "inspectPr", "report", "progress"] as const
-export const FIXERS_ONLY_ACTIONS = ["fix", "verdict", "followups", "refile", "to-workers", "push", "set-draft", "auto-merge", "rebase", "squash", "close", "fixing", "leases", "askLease", "releaseLease", "delegateLease", "declineLease", "setGate", "liftGate", "mergeRules", "ruleMet", "startPreview", "previewAsk", "finishPreview", "decideLease", "reassignLease", "setReviewerRule", "clearReviewerRule", "dismissFindings", "setRulings", "babysit", "find", "view", "diff", "checkLogs", ...WRITE_ACTIONS] as const
+export const FIXERS_ONLY_ACTIONS = ["fix", "verdict", "followups", "refile", "to-workers", "push", "set-draft", "auto-merge", "rebase", "squash", "close", "fixing", "leases", "askLease", "releaseLease", "delegateLease", "declineLease", "setGate", "liftGate", "block", "unblock", "mergeRules", "ruleMet", "startPreview", "previewAsk", "finishPreview", "decideLease", "reassignLease", "setReviewerRule", "clearReviewerRule", "dismissFindings", "setRulings", "babysit", "find", "view", "diff", "checkLogs", ...WRITE_ACTIONS] as const
 export const REVIEWERS_ONLY_ACTIONS = ["post", "reviewing"] as const
 
 const BOTH_LEADS_ACTIONS = ["overview", "inspectPr", "explain", "refresh", "review", "send", "answer", "choose", "stop", "mute", "unmute", "discard", "settleEffect", "watchPrs"] as const

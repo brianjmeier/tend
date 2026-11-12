@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { appendFile, mkdir, readdir, readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
-import { decodeLeaseBook, isFeedEntry, leaseBookText, readPushLog, type Actor, type ArchivedHolder, type Holder, type IdleHolder, type LeaseBook, type SessionHolder, type SupervisedHolder, type CheckoutGap } from "../pr-leases";
+import { decodeLeaseBook, isFeedEntry, leaseBookText, readPushLog, type Actor, type Cause, type ArchivedHolder, type Holder, type IdleHolder, type LeaseBook, type SessionHolder, type SupervisedHolder, type CheckoutGap } from "../pr-leases";
 import { feedPath, keeperBookPath, keeperWorkdirPath, leaseBookPath, pushLogPath } from "../lease-paths";
 import { decodeKeeperBook, keeperBookText, type KeeperBook } from "../pr-keeper";
 import { branchOf, launchOf, type RosterEntry } from "../roster-entry";
@@ -192,6 +192,7 @@ export const leaseIoOf = (seams: {
 	wakeKeeper: LeaseIo["wakeKeeper"];
 	git: LeaseGit;
 	warn: (line: string) => void;
+	answered: LeaseIo["answered"];
 }): LeaseIo => {
 	const path = leaseBookPath(seams.environment);
 	let tail: Promise<unknown> = Promise.resolve();
@@ -223,6 +224,7 @@ export const leaseIoOf = (seams: {
 	const book = (): Promise<LeaseBook> => parsedIn(path, decodeLeaseBook);
 	const keepers = (): Promise<KeeperBook> => parsedIn(keepersPath, decodeKeeperBook);
 	const acting = new AsyncLocalStorage<Actor>();
+	const causing = new AsyncLocalStorage<Cause>();
 	const exitedSince = new Map<string, number>();
 	const idleSeen = new Map<string, string>();
 	const standingOf = async (sessionId: string): Promise<WorkerStanding> => {
@@ -293,6 +295,9 @@ export const leaseIoOf = (seams: {
 		tell: ({ to, body, requestId }) => seams.send(to, body, requestId),
 		actingAs: (actor, run) => acting.run(actor, run),
 		actor: () => acting.getStore() ?? null,
+		causedBy: (cause, run) => causing.run(cause, run),
+		cause: () => causing.getStore() ?? null,
+		answered: seams.answered,
 		filed: (pattern) => filedIn(seams.files, stateRoot(seams.environment, "workers"), pattern),
 	};
 };

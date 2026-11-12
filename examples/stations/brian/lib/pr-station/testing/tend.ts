@@ -9,7 +9,7 @@ const BRIAN: Actor = { kind: "brian" }
 import { feedPath, pushLogPath } from "../../lease-paths"
 import { keeperOf, type Decision } from "../../pr-keeper"
 import { stateRoot } from "../../private-state"
-import type { GateInput } from "../leases"
+import type { BlockInput, Blocking, GateInput } from "../leases"
 import type { RosterEntry } from "../../roster-entry"
 import { pullAlias, type HistoryReview, type PullNode } from "../facts"
 import type { Io } from "../lanes"
@@ -528,6 +528,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
   const told: Told[] = []
   let tellRefusal: string | null = null
   const keeperWakes: { project: string; body: string }[] = []
+  const answeredAsks = new Set<string>()
   const unpushedIn = new Map<string, number>()
   const gitCalls: { argv: readonly string[]; cwd: string }[] = []
   for (const worker of options.workers ?? []) {
@@ -564,6 +565,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
       return { exitCode: 0, stdout: `${branch === null ? 0 : (unpushedIn.get(`${cwd}\0${branch}`) ?? 0)}\n` }
     },
     warn: (line) => { warnings.push(line) },
+    answered: (waitsOn) => answeredAsks.has(waitsOn.id),
   })
   const io: Io = {
     pause,
@@ -739,6 +741,11 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
         }
         happened.push({ kind: "closed", pr: number })
         pulls.set(number, { ...pull(number), isClosed: true })
+      },
+      label: async (number, name, on) => {
+        happened.push({ kind: "label", pr: number, name, on })
+        const labels = (pull(number).labels ?? []).filter((each) => each !== name)
+        pulls.set(number, { ...pull(number), labels: on ? [...labels, name] : labels })
       },
       setDraft: async (number, draft) => {
         if (draftRefusal !== null) {
@@ -1067,6 +1074,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
         files.set(path, JSON.stringify(withPush(decodePushLog(files.get(path) ?? null), { at: iso(nowMs), sessionId, branches })))
       },
       file: (path: string) => { files.set(`${stateRoot(leaseEnvironment, "workers")}/${path}`, "filed") },
+      answer: (askId: string) => { answeredAsks.add(askId) },
       unpushed: (sessionId: string, branch: string, ahead: number) => {
         const workspace = workerEntries.get(sessionId)?.workspace
         if (workspace !== undefined && "cwd" in workspace) unpushedIn.set(`${workspace.cwd}\0${branch}`, ahead)
@@ -1269,6 +1277,8 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
       declineLease: (pr: number, session: string, verb: LeaseVerb, why: string) => store.leases.decline(pr, session, verb, why),
       setGate: (pr: number, by: Actor, gate: GateInput) => store.leases.setGate(pr, by, gate),
       liftGate: (pr: number, name: string) => store.leases.liftGate(pr, name),
+      block: (pr: number, by: Blocking, input: BlockInput) => store.leases.block(pr, by, input),
+      unblock: (pr: number, by: Blocking, id: string) => store.leases.unblock(pr, by, id),
       mergeRules: (pr: number, rules: string[], by: Actor = BRIAN) => store.mergeRules.set(pr, by, rules),
       ruleMet: (pr: number, rule: "preview" | "testRecord", link: string, by: Actor = BRIAN) => store.mergeRules.met(pr, by, rule, link),
       startPreview: (pr: number, by: PreviewCaller) => store.previews.start(pr, by),

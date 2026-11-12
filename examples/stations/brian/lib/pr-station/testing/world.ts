@@ -191,6 +191,7 @@ export type Happened =
 	| { kind: "reviewRequested"; pr: number; reviewers: string[] }
 	| { kind: "reviewDismissed"; pr: number; review: string; message: string }
 	| { kind: "setDraft"; pr: number; draft: boolean }
+	| { kind: "label"; pr: number; name: string; on: boolean }
 	| { kind: "autoMerge"; pr: number; on: boolean; method: "squash" | "merge" | "rebase" | null }
 	| { kind: "ticketFiled"; id: string; input: FileAndSpec }
 	| { kind: "revisionUnmoved"; id: string }
