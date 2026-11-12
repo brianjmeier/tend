@@ -596,6 +596,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-441 — Fixers takes a PR out of draft on its own only when self-review passed, required CI is green and no blocker is open](upkeep/issues/441-fixers-undrafts-only-when-approved-green-and-unblocked.md) | bug | done |
 | [UPK-442 — Fixers lets the Workers Lead block and unblock: an action's caller carries its station and refs](upkeep/issues/442-fixers-knows-a-lead-from-another-station.md) | bug | done |
 | [UPK-443 — A plain tend-table never squeezes a column below its longest word](upkeep/issues/443-tend-table-columns-keep-their-longest-word.md) | bug | done |
+| [UPK-444 — A program's long output line is read in linear time, and a start-up freeze names its phase](upkeep/issues/444-an-agent-programs-long-output-line-is-read-in-linear-time.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

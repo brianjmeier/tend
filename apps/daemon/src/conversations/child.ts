@@ -281,30 +281,42 @@ export const spawnChild = async (spawn: ChildSpawn, options: ChildOptions): Prom
 
   const stdout = pump("stdout", async reader => {
     const decoder = new TextDecoder()
-    let buffered = "", corrupt = false
+    let pieces: string[] = [], pendingBytes = 0, corrupt = false
     const corrupted = () => {
       corrupt = true
       stderrChunks.push("[tend] a stream line exceeded 32 MiB; killing the agent program")
       kill(CHILD_STOP_BOUNDS.ordinary)
     }
+    const hold = (piece: string): void => {
+      pieces.push(piece)
+      pendingBytes += Buffer.byteLength(piece)
+    }
+    const takeLine = (): string => {
+      const line = pieces.join("")
+      pieces = []
+      pendingBytes = 0
+      return line
+    }
     read: for (;;) {
       const { done, value } = await reader.read()
       if (done) break
-      buffered += decoder.decode(value, { stream: true })
-      let newline = buffered.indexOf("\n")
+      let text = decoder.decode(value, { stream: true })
+      let newline = text.indexOf("\n")
       while (newline !== -1) {
-        let line = buffered.slice(0, newline)
-        buffered = buffered.slice(newline + 1)
+        hold(text.slice(0, newline))
+        text = text.slice(newline + 1)
+        if (pendingBytes > MAX_STREAM_LINE_BYTES) { corrupted(); break read }
+        let line = takeLine()
         if (line.endsWith("\r")) line = line.slice(0, -1)
-        if (Buffer.byteLength(line) > MAX_STREAM_LINE_BYTES) { corrupted(); break read }
         if (line !== "") receive(line)
-        newline = buffered.indexOf("\n")
+        newline = text.indexOf("\n")
       }
-      if (Buffer.byteLength(buffered) > MAX_STREAM_LINE_BYTES) { corrupted(); break }
+      hold(text)
+      if (pendingBytes > MAX_STREAM_LINE_BYTES) { corrupted(); break }
     }
     if (!corrupt) {
-      buffered += decoder.decode()
-      if (buffered !== "" && Buffer.byteLength(buffered) <= MAX_STREAM_LINE_BYTES) receive(buffered)
+      hold(decoder.decode())
+      if (pendingBytes > 0 && pendingBytes <= MAX_STREAM_LINE_BYTES) receive(takeLine())
     }
   })
   const stderr = pump("stderr", async reader => {

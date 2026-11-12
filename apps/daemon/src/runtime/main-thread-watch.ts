@@ -54,6 +54,7 @@ const tallyLine = (busy: number, windowMs: number, tallies: ReadonlyMap<string, 
 export type MainThreadWatch = {
   during<T>(operation: string, work: () => Promise<T>): Promise<T>
   holding<T>(operation: string, work: () => T): T
+  phase<T>(name: string, work: () => Promise<T>): Promise<T>
   sliced(operation: string, step: () => boolean): Promise<void>
   timers(owner: string, timers: Timers): Timers
   overBudget(): ReadonlyMap<string, readonly number[]>
@@ -63,6 +64,7 @@ export type MainThreadWatch = {
 export const UNWATCHED: MainThreadWatch = {
   during: (_operation, work) => work(),
   holding: (_operation, work) => work(),
+  phase: (_name, work) => work(),
   sliced: async (_operation, step) => { while (!step()) {} },
   timers: (_owner, timers) => timers,
   overBudget: () => new Map(),
@@ -85,6 +87,18 @@ const holdersLine = (held: ReadonlyMap<string, number>): string => {
   return named.map(([operation, ms]) => `${operation} (${ms} ms)`).join(", ")
 }
 
+type Phase = { readonly name: string; readonly startedAt: number; endedAt: number | null }
+
+const phasesLine = (phases: ReadonlySet<Phase>, armedAt: number, now: number, blockedMs: number): string => {
+  const named = [...phases]
+    .map((phase) => [phase.name, Math.min(blockedMs, Math.round((phase.endedAt ?? now) - Math.max(armedAt, phase.startedAt)))] as const)
+    .filter(([, ms]) => ms >= 1)
+    .sort((left, right) => right[1] - left[1])
+    .slice(0, NAMED_HOLDERS)
+  if (named.length === 0) return ""
+  return `, in ${named.map(([name, ms]) => `${name} (${ms} ms)`).join(", ")}`
+}
+
 export const watchMainThread = (options: {
   clock: Clock
   warn: (line: string) => void
@@ -95,6 +109,7 @@ export const watchMainThread = (options: {
 }): MainThreadWatch => {
   const { clock, warn, hottestFrame, heapBytes, nextTurn, cpuMs } = options
   let held = new Map<string, number>()
+  const phases = new Set<Phase>()
   let tallies = new Map<string, Tally>()
   let outside: Loads = new Map()
   let overBudget = new Map<string, number[]>()
@@ -128,11 +143,12 @@ export const watchMainThread = (options: {
       const freedMb = Math.round((heapPeak - heap) / MB)
       heapPeak = heap
       if (blockedMs > BLOCKED_MS) {
-        const hottest = frame === null ? "" : `; the hottest frame was ${frame}`
+        const hottest = frame === null ? "; no frame was sampled" : `; the hottest frame was ${frame}`
         const freed = freedMb < 1 ? "" : `; garbage collection freed ${String(freedMb)} MB meanwhile`
-        warn(`[tend] the main thread was blocked for ${blockedMs} ms while ${holdersLine(held)} ran${hottest}${freed}.`)
+        warn(`[tend] the main thread was blocked for ${blockedMs} ms while ${holdersLine(held)} ran${phasesLine(phases, armedAt, now, blockedMs)}${hottest}${freed}.`)
       }
       held = new Map()
+      for (const phase of phases) if (phase.endedAt !== null) phases.delete(phase)
       if (now - windowAt >= TALLY_WINDOW_MS) closeWindow(now)
       arm(now)
     }, BEAT_MS)
@@ -161,9 +177,16 @@ export const watchMainThread = (options: {
     }
     while (!holding(operation, slice)) await nextTurn()
   }
+  const phase = async <T>(name: string, work: () => Promise<T>): Promise<T> => {
+    const running: Phase = { name, startedAt: clock.now(), endedAt: null }
+    phases.add(running)
+    try { return await work() }
+    finally { running.endedAt = clock.now() }
+  }
   return {
     during: async (operation, work) => holding(operation, work),
     holding,
+    phase,
     sliced,
     timers: (owner, timers) => ({
       setTimeout: (callback, delayMs) => timers.setTimeout(() => { holding(owner, callback) }, delayMs),

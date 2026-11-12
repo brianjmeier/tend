@@ -1018,7 +1018,7 @@ describe("the main-thread names of a state write", () => {
     writer.subscribe(() => { hold(1_300) })
     await writer.write((document) => { hold(1_100); return document })
     beatAfter(250)
-    expect(warnings).toEqual(["[tend] the main thread was blocked for 2400 ms while the state document subscribers (1300 ms), the state document write (1100 ms) ran."])
+    expect(warnings).toEqual(["[tend] the main thread was blocked for 2400 ms while the state document subscribers (1300 ms), the state document write (1100 ms) ran; no frame was sampled."])
     await writer.close()
     watch.stop()
   })

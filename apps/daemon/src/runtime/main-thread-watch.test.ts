@@ -34,10 +34,10 @@ describe("the main-thread watch", () => {
     await watch.during("boards.present", async () => { hold(1_000) })
     await watch.during("the prs loop pass", async () => { hold(50) })
     beatAfter(250)
-    expect(warnings).toEqual(["[tend] the main thread was blocked for 1450 ms while boards.present (1000 ms), the prs loop pass (450 ms) ran."])
+    expect(warnings).toEqual(["[tend] the main thread was blocked for 1450 ms while boards.present (1000 ms), the prs loop pass (450 ms) ran; no frame was sampled."])
     await watch.during("sessions.archived", async () => { hold(2_000) })
     beatAfter(250)
-    expect(warnings.slice(1)).toEqual(["[tend] the main thread was blocked for 2000 ms while sessions.archived (2000 ms) ran."])
+    expect(warnings.slice(1)).toEqual(["[tend] the main thread was blocked for 2000 ms while sessions.archived (2000 ms) ran; no frame was sampled."])
   })
 
   test("a timer callback that holds the thread past a second is named by the owner its timers were given to", () => {
@@ -49,7 +49,7 @@ describe("the main-thread watch", () => {
     timers.setTimeout(() => { hold(1_200) }, 30_000)
     armed.shift()?.()
     beatAfter(250)
-    expect(warnings).toEqual(["[tend] the main thread was blocked for 1200 ms while the sessions timers (1200 ms) ran."])
+    expect(warnings).toEqual(["[tend] the main thread was blocked for 1200 ms while the sessions timers (1200 ms) ran; no frame was sampled."])
     watch.stop()
   })
 
@@ -60,7 +60,7 @@ describe("the main-thread watch", () => {
     expect(watch.holding("the state document write", () => { hold(1_100); return 7 })).toBe(7)
     expect(() => watch.holding("the state document write", () => { throw new Error("no") })).toThrow("no")
     beatAfter(250)
-    expect(warnings).toEqual(["[tend] the main thread was blocked for 1100 ms while the state document write (1100 ms) ran."])
+    expect(warnings).toEqual(["[tend] the main thread was blocked for 1100 ms while the state document write (1100 ms) ran; no frame was sampled."])
     watch.stop()
   })
 
@@ -73,7 +73,7 @@ describe("the main-thread watch", () => {
     await watch.during("boards.present", async () => { hold(1_300) })
     await watch.during("sessions.agentInfo", async () => { hold(3) })
     beatAfter(250)
-    expect(warnings).toEqual(["[tend] the main thread was blocked for 1303 ms while boards.present (1300 ms), sessions.agentInfo (3 ms) ran."])
+    expect(warnings).toEqual(["[tend] the main thread was blocked for 1303 ms while boards.present (1300 ms), sessions.agentInfo (3 ms) ran; no frame was sampled."])
     void listen
   })
 
@@ -88,6 +88,29 @@ describe("the main-thread watch", () => {
     expect(warnings).toEqual(["[tend] the main thread was blocked for 1100 ms while tools (1100 ms) ran; the hottest frame was readPart (state-parts.ts:40)."])
   })
 
+  test("a block during a named start-up phase names the phase and how long it ran within the block", async () => {
+    const { clock, beatAfter, hold } = fakeClock()
+    const warnings: string[] = []
+    const watch = watchMainThread({ clock, warn: (line) => warnings.push(line), hottestFrame: () => null, heapBytes: () => 0, nextTurn: async () => {}, cpuMs: () => 0 })
+    beatAfter(250)
+    const loaded = Promise.withResolvers<void>()
+    const load = watch.phase("the station load of \"backlog\"", () => loaded.promise)
+    const revive = watch.phase("the boot revive of \"sess-a\"", async () => { hold(900) })
+    await revive
+    watch.holding("a handoff file parse", () => { hold(46) })
+    hold(422)
+    beatAfter(250)
+    loaded.resolve()
+    await load
+    expect(warnings).toEqual([
+      "[tend] the main thread was blocked for 1368 ms while a handoff file parse (46 ms) ran, in the station load of \"backlog\" (1368 ms), the boot revive of \"sess-a\" (900 ms); no frame was sampled.",
+    ])
+    hold(1_200)
+    beatAfter(250)
+    expect(warnings.slice(1)).toEqual(["[tend] the main thread was blocked for 1200 ms while no named operation ran; no frame was sampled."])
+    watch.stop()
+  })
+
   test("beats on time and a late beat with nothing running stay quiet or say so", () => {
     const { clock, beatAfter } = fakeClock()
     const warnings: string[] = []
@@ -96,7 +119,7 @@ describe("the main-thread watch", () => {
     beatAfter(1_200)
     expect(warnings).toEqual([])
     beatAfter(1_400)
-    expect(warnings).toEqual(["[tend] the main thread was blocked for 1150 ms while no named operation ran."])
+    expect(warnings).toEqual(["[tend] the main thread was blocked for 1150 ms while no named operation ran; no frame was sampled."])
   })
 
   test("a block during which the heap shrank names the memory garbage collection freed", () => {
@@ -108,8 +131,8 @@ describe("the main-thread watch", () => {
     beatAfter(1_672)
     beatAfter(1_400)
     expect(warnings).toEqual([
-      "[tend] the main thread was blocked for 1422 ms while no named operation ran; garbage collection freed 690 MB meanwhile.",
-      "[tend] the main thread was blocked for 1150 ms while no named operation ran.",
+      "[tend] the main thread was blocked for 1422 ms while no named operation ran; no frame was sampled; garbage collection freed 690 MB meanwhile.",
+      "[tend] the main thread was blocked for 1150 ms while no named operation ran; no frame was sampled.",
     ])
   })
 
@@ -122,7 +145,7 @@ describe("the main-thread watch", () => {
     watch.holding("a handoff file parse", () => { hold(94) })
     beatAfter(1_237)
     expect(warnings).toEqual([
-      "[tend] the main thread was blocked for 1081 ms while a handoff file parse (94 ms) ran; garbage collection freed 690 MB meanwhile.",
+      "[tend] the main thread was blocked for 1081 ms while a handoff file parse (94 ms) ran; no frame was sampled; garbage collection freed 690 MB meanwhile.",
     ])
     watch.stop()
   })
@@ -158,7 +181,7 @@ describe("the main-thread watch", () => {
     await expect(watch.during("sessions.draft", () => { throw new Error("no") })).rejects.toThrow("no")
     beatAfter(250)
     beatAfter(1_500)
-    expect(warnings).toEqual(["[tend] the main thread was blocked for 1250 ms while no named operation ran."])
+    expect(warnings).toEqual(["[tend] the main thread was blocked for 1250 ms while no named operation ran; no frame was sampled."])
     watch.stop()
     expect(cleared()).toBe(1)
   })
@@ -212,7 +235,7 @@ describe("the main-thread watch", () => {
     await watch.during("boards.present", async () => { hold(60) })
     expect([...watch.overBudget()]).toEqual([["boards.present", [80, 60]], ["the backlog loop pass", [1_200]]])
     beatAfter(250)
-    expect(warnings).toEqual(["[tend] the main thread was blocked for 1360 ms while the backlog loop pass (1200 ms), boards.present (140 ms), sessions.archived (20 ms) ran."])
+    expect(warnings).toEqual(["[tend] the main thread was blocked for 1360 ms while the backlog loop pass (1200 ms), boards.present (140 ms), sessions.archived (20 ms) ran; no frame was sampled."])
     watch.stop()
   })
 

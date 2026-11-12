@@ -3020,7 +3020,7 @@ export const startStationHosting = (options: {
           }
         }
       }
-      const readyEntry = await readyEntryFor(state, activationFingerprint, fingerprint.whole)
+      const readyEntry = await (options.mainThread ?? UNWATCHED).phase(`the station build of "${name}"`, () => readyEntryFor(state, activationFingerprint, fingerprint.whole))
       if (
         readyEntry !== undefined &&
         viewEntry(state, fingerprint.whole, activationFingerprint) !== undefined
@@ -3096,7 +3096,7 @@ export const startStationHosting = (options: {
     )
     for (const state of [...directories.values()]) {
       if (stopped) return
-      await activateWhenQuiet(state)
+      await (options.mainThread ?? UNWATCHED).phase(`the station load of "${state.name}"`, () => activateWhenQuiet(state))
     }
     for (const state of directories.values()) {
       if (!sourceReservations.has(state.name)) pruneViewHistory(state)

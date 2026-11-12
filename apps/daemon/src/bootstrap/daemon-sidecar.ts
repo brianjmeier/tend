@@ -13,6 +13,8 @@ import { realClock, realTimers } from "../runtime/timers"
 import { NO_CPU_SAMPLE, sampleMainThread } from "../runtime/cpu-sample"
 import { mainThreadCpuMs } from "../runtime/main-thread-cpu"
 import { watchMainThread } from "../runtime/main-thread-watch"
+import { heapSize } from "bun:jsc"
+import { openRemoteOwnershipLedger } from "../machines/remote-ownership"
 import { schedulerRetryBackoff } from "../runtime/backoff-schedules"
 import { SHUTDOWN_GRACE_MS } from "../runtime/shutdown-budget"
 import { discoverModelInventory } from "../conversations/managed-model-discovery"
@@ -418,20 +420,20 @@ const boot = bootDaemonWithRollback({
       clock: { now: () => performance.now(), ...realTimers },
       warn: (line) => daemonLog.warn(line),
       hottestFrame: process.env.TEND_SAMPLE_MAIN_THREAD === "1" ? sampleMainThread() : NO_CPU_SAMPLE,
-      heapBytes: () => process.memoryUsage().heapUsed,
+      heapBytes: heapSize,
       nextTurn: () => new Promise<void>(resolve => setImmediate(resolve)),
       cpuMs: mainThreadCpuMs(process),
     })
     runtime.own(() => mainThread.stop(), "services")
     const timersOf = (owner: string) => mainThread.timers(`the ${owner} timers`, realTimers)
     const clockOf = (owner: string) => ({ now: realClock.now, ...timersOf(owner) })
-    const writer = await openStateWriter({
+    const writer = await mainThread.phase("the state document load", () => openStateWriter({
       mainThread,
       now: realClock.now,
       scope: runtime.scope("writer"),
       stateDirectory,
       onPublicationFailure: (error) => fatal(error, "state publication defect"),
-    })
+    }))
     stamp("state writer opened")
     runtime.checkpoint()
 
@@ -557,7 +559,7 @@ const boot = bootDaemonWithRollback({
       },
     })
     for (const unbind of bindAccounts({ accounts: agentAccounts, sessions, conversations, report: daemonReport })) runtime.own(unbind, "services")
-    await conversations.bootReconcile()
+    await mainThread.phase("the conversation restore", () => conversations.bootReconcile())
     stamp("conversations reconciled")
     sessions.wireConversations(conversations)
 
@@ -573,7 +575,7 @@ const boot = bootDaemonWithRollback({
     const endpointLedgers = machineId === "local" ? createMachineEndpointLedgerOwner({ stateDirectory }) : undefined
 
     const publicationStateDirectory = await realpath(stateDirectory)
-    const publicationAuthority = await openSourcePublicationAuthority({ runtime, stateDirectory: publicationStateDirectory, machineId })
+    const publicationAuthority = await mainThread.phase("the source publication authority open", () => openSourcePublicationAuthority({ runtime, stateDirectory: publicationStateDirectory, machineId }))
     const publicationOrigin = machineId === "local" ? undefined : await openSourcePublicationOrigin({ runtime, stateDirectory: publicationStateDirectory, machineId, authority: publicationAuthority })
     stamp("publication authority opened")
     let canActivateOwnMachinePhone = (): boolean => false
@@ -603,6 +605,7 @@ const boot = bootDaemonWithRollback({
           merger: mergedSnapshots, stateDirectory,
           issuePublication: publicationAuthority.issue,
           collectSnapshot: directory => collectStationTransferSnapshot(directory, runtime),
+          openOwnershipLedger: ledger => mainThread.phase("the remote machine snapshot read", () => openRemoteOwnershipLedger(ledger)),
           onLinkUp: () => publicationRelay?.rearm(),
         })
     if (remoteStations !== undefined) runtime.own(() => remoteStations.stop())
@@ -701,10 +704,10 @@ const boot = bootDaemonWithRollback({
 
     sessions.wireHosting(hosting)
 
-    await restoreDaemonBeforeServing({
+    await mainThread.phase("the source reservation restore", () => restoreDaemonBeforeServing({
       sourcePublications: stationLoads,
       remoteHosting,
-    })
+    }))
     stamp("source reservations restored")
     await hosting.markStationsBuilding()
     runtime.checkpoint()
@@ -1118,7 +1121,7 @@ const boot = bootDaemonWithRollback({
         document: writer.current(),
         machineId,
         stands: standsIn(() => writer.current(), machineId),
-        revive: (id) => sessions.userVerbs().reviveForTend(id, { then: "continue" }),
+        revive: (id) => mainThread.phase(`the boot revive of "${id}"`, () => sessions.userVerbs().reviveForTend(id, { then: "continue" })),
       })
     })().catch((error: unknown) => daemonLog.error("The boot revive sweep failed.", error))
     runtime.own(() => bootRevive.then(() => undefined), "services")

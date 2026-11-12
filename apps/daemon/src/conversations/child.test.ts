@@ -11,6 +11,7 @@ import { ForeignWorkUnjoinedError } from "../runtime/foreign-work"
 import { OWNER_STOP_BOUND_MS } from "../runtime/shutdown-budget"
 import { driven, manualTimers } from "./test-support/manual-timers"
 import { collector } from "./test-support/waits"
+import { watchLongestStretch } from "./test-support/main-thread-stretch"
 import { alive } from "./test-support/detached-group"
 import { temporaryDirectories } from "../test-support/temporary-directories"
 
@@ -170,6 +171,28 @@ describe("the ndjson child owner", () => {
     await child.closed
     expect(processChild.stdout.locked).toBe(false)
     expect(processChild.stderr.locked).toBe(false)
+  })
+
+  test("a 24 MB line read in 64 KB chunks never holds the main thread for 200 ms", async () => {
+    const chunk = 64 * 1024
+    const text = JSON.stringify({ history: "x".repeat(24 * 1024 * 1024) }) + "\n"
+    const bytes = new TextEncoder().encode(text)
+    const child = await spawnChild(commandFor(fixtureDirectory("tend-child-long-line-")), { timers: defaultClock.timers, now: defaultClock.now, scope: runtime.scope("services"), spawn: input => {
+      const processChild = actualChild(input)
+      const stdout = new ReadableStream<Uint8Array>({
+        start(controller) {
+          for (let at = 0; at < bytes.length; at += chunk) controller.enqueue(bytes.subarray(at, at + chunk))
+        },
+      })
+      return { stdout, stderr: processChild.stderr, stdin: processChild.stdin, exited: processChild.exited, kill: signal => processChild.kill(signal) }
+    } })
+    children.push(child)
+    const stretch = watchLongestStretch()
+    const frame = await new Promise<unknown>(resolve => { const stop = child.frames(received => { stop(); resolve(received) }) })
+    await Bun.sleep(20)
+    const longest = stretch.stop()
+    expect((frame as { history: string }).history).toHaveLength(24 * 1024 * 1024)
+    expect(longest).toBeLessThan(200)
   })
 
   test("death settles everything: the exit carries its code, and `ended` the last of stderr", async () => {

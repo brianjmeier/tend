@@ -822,7 +822,7 @@ test("source reservations gate serving and the local station pass runs after the
   const source = await Bun.file(
     new URL("./daemon-sidecar.ts", import.meta.url),
   ).text()
-  const reservations = source.indexOf("await restoreDaemonBeforeServing({")
+  const reservations = source.indexOf('await mainThread.phase("the source reservation restore", () => restoreDaemonBeforeServing({')
   const building = source.indexOf("await hosting.markStationsBuilding()")
   const serverStart = source.indexOf("await startDaemonServer(")
   const afterServing = source.indexOf("reconcileStationsAfterServing(")
