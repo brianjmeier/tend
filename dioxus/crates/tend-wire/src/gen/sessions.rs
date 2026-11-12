@@ -388,7 +388,7 @@ impl Procedure for Send {
     type Output = types::SessionSendAnswer;
 }
 
-/// List a session spawned unlisted: it joins the sidebar, palette and counts.
+/// List a session spawned unlisted: it joins the sidebar and palette.
 pub struct Show;
 
 impl crate::sealed::Sealed for Show {}
