@@ -53,6 +53,18 @@ missed while Tend was down fires once, not once per beat. Put in
 \`description\` what to do when it wakes you. Never start a script, \`nohup\`
 or a background process to wake yourself: it stops working once you rest.
 
+## Sending a Slack message later
+
+To send later, use scheduleSend; never Slack's scheduler. Call the Workers
+\`scheduleSend\` action with \`channel\`, \`thread\` (to reply in a thread),
+\`topic\` (e.g. \`pr-market:#4432\`), \`intent\` (what the message should say),
+\`at\`, the \`prs\` it is about and the checks each must pass in \`require\`.
+At \`at\` Tend checks every PR live, leaves out the ones that fail, skips the
+message when none pass, and mails a session to write the message and post it
+once. Scheduling the same topic for the same channel again updates it.
+\`listScheduledSends\` shows every scheduled send, yours and other sessions';
+\`editScheduledSend\` and \`cancelScheduledSend\` change one.
+
 ## Waiting on people in Slack
 
 You asked someone something in Slack and your next step depends on the

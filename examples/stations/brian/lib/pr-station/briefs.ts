@@ -5,6 +5,7 @@ import { hasOutsideApproval, isRebaseOnlyDraft, isRebaseRefused, waitingBotFindi
 import { HELD_FOR_NAMES, LANDING_JUDGMENT } from "../landing-judgment"
 import { othersWords, type Said } from "../lanes/lane"
 import { NEVER_REQUEST_REVIEWERS } from "../reviewer-requests"
+import { SEND_LATER_LINE } from "../scheduled-send-words"
 import { clip } from "../text"
 import { earlierRoundWords, needsChangesLine, reviseOrAsk, type LoopNouns } from "../revision-loop"
 import { HELD_SECTION, PR_BOARD, type PullRequest, type QuestionOption, type Review } from "./memory"
@@ -181,6 +182,7 @@ export const fixBrief = (pr: PullRequest, me: string) => {
     `- A review thread you answer without a change gets its reply now, with actions.fixers.reply and outcome \`no-change\` or \`asked\`; the station writes the opening ("No change:", "Asked @${me}:"), so your body says only why nothing changed, or what you asked. A thread your commit fixes gets no reply from you: its reply goes out after the push. Resolve no thread.`,
     `- Report your plan as you go with actions.fixers.progress({ pr: ${pr.gh.number}, step, detail }): one step per plan item, plus one for the tests you ran, each when it starts and again with done: true and its outcome when it ends. The station keeps one comment on the PR current with them.`,
     NEVER_REQUEST_REVIEWERS,
+    SEND_LATER_LINE,
     FIRST_LINE,
     FIX_COMMIT,
     HELD_EXPLANATION,
@@ -220,6 +222,7 @@ export const reviewBrief = (pr: PullRequest, me: string, closer = false) => line
   `Review PR #${pr.gh.number} (${pr.gh.headRef} → ${pr.gh.baseRef}) at head ${short(pr.gh.head)}.`,
   "Use the `review-pr` skill in Tend PR-station mode. Do not post to GitHub yourself; Reviewers posts.",
   REVIEW_PROGRESS,
+  SEND_LATER_LINE,
   pr.gh.myLastReviewAt !== null && `You reviewed ${short(pr.gh.myLastReviewAt)} before; review the diff since then.`,
   closer && CLOSER_REVIEW,
   LANDING_JUDGMENT,

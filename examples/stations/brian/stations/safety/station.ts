@@ -45,6 +45,7 @@ const PI_CODE_MODE_TOOLS: readonly string[] = ["codemode", "tool_code"];
 const CLAUDE_TOOL_SEARCH = "ToolSearch";
 const SLACK_SCHEDULES: readonly string[] = ["slack_schedule_message", "schedule_message", "chat.scheduleMessage", "chat_scheduleMessage"];
 const SLACK_SENDS: readonly string[] = ["slack_send_message", "slack_post_message", "slack_reply_to_thread", "send_message", "post_message", "reply_to_thread", "chat_postMessage", ...SLACK_SCHEDULES];
+const SLACK_SCHEDULER_REPLACED = "Slack's scheduler is replaced: use scheduleSend (Tend lists, edits, dedupes and composes it at send time)";
 const OVERRIDE_HINT = "Brian can override this in this session by saying so, e.g. 'I override working hours for this Slack message'.";
 const OVERRIDE_CLAIM = "Brian explicitly overrode the working-hours rule for this Slack message in this session.";
 const OVERRIDE_CALL_CHARS = 400;
@@ -190,13 +191,6 @@ const slackSendName = (call: GatedCall): string | null => {
 	return server.toLowerCase().includes("slack") && SLACK_SENDS.includes(name) ? name : null;
 };
 
-const postAtOf = (input: unknown): number | null => {
-	if (typeof input !== "object" || input === null) return null;
-	const raw = (input as { post_at?: unknown }).post_at;
-	const seconds = typeof raw === "string" && raw.trim() !== "" ? Number(raw) : raw;
-	return typeof seconds === "number" && Number.isFinite(seconds) ? seconds : null;
-};
-
 type HoursGate = { kind: "open" } | { kind: "refused"; reason: string } | { kind: "hours"; reason: string };
 
 const stripFrontmatter = (text: string): string => text.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, "").trim();
@@ -206,16 +200,14 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 	const hours = createWorkingHours(settings.workingHours);
 	const scheduleInstead = (from: number): string => {
 		const start = hours.nextWorkingStart(from);
-		return `Outside Brian's working hours (${hours.hoursLine()}). Schedule it instead: slack_schedule_message with post_at ${String(Math.ceil(start / 1000))} (${hours.describe(start)}). That is the allowed form of this message, not a variant.`;
+		return `Outside Brian's working hours (${hours.hoursLine()}). Schedule it instead: scheduleSend with at ${new Date(start).toISOString()} (${hours.describe(start)}). That is the allowed form of this message, not a variant.`;
 	};
 	const hoursGate = (call: GatedCall): HoursGate => {
 		const name = slackSendName(call);
-		const now = seams.clock.now();
 		if (name === null) return { kind: "open" };
-		if (!SLACK_SCHEDULES.includes(name)) return hours.isWorking(now) ? { kind: "open" } : { kind: "hours", reason: scheduleInstead(now) };
-		const postAt = postAtOf(call.input);
-		if (postAt === null) return { kind: "refused", reason: `A scheduled Slack message needs post_at in unix seconds, so Safety can check it posts inside Brian's working hours (${hours.hoursLine()}).` };
-		return hours.isWorking(postAt * 1000) ? { kind: "open" } : { kind: "hours", reason: scheduleInstead(Math.max(now, postAt * 1000)) };
+		if (SLACK_SCHEDULES.includes(name)) return { kind: "refused", reason: SLACK_SCHEDULER_REPLACED };
+		const now = seams.clock.now();
+		return hours.isWorking(now) ? { kind: "open" } : { kind: "hours", reason: scheduleInstead(now) };
 	};
 	const offHoursSlack = async (tend: SafetyTend, call: GatedCall, ctx: StationProps): Promise<{ refused: CallVerdict } | { overridden: string | null }> => {
 		const gate = hoursGate(call);

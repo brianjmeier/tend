@@ -36,6 +36,7 @@ import type { WorkerCard, WorkerRegion } from "./controller";
 import { beginNewWorker, NEW_WORKER_DESK, type DraftOpening } from "./new-worker";
 import { codePageKey } from "./code-page";
 import { KeptClonesPlate } from "./kept-clones";
+import { ScheduledMessagesPlate } from "./scheduled-messages";
 import { AskAnswer, useAskSettlementDraw } from "./lib/ask-answer";
 import { ASKS_SHAPE } from "./lib/asks";
 import { messageOf } from "./lib/errors";
@@ -661,6 +662,7 @@ function WorkersPage({ draw, sessions: everySession, dispatch, stage, filtering 
 				</div>
 			)}
 			{draw === null || draw.keptClones === undefined ? null : <KeptClonesPlate kept={draw.keptClones} sessionIds={new Set(sessions.map((session) => session.id))} dispatch={dispatch} stage={stage} />}
+			<ScheduledMessagesPlate sends={draw?.scheduledSends ?? []} dispatch={dispatch} />
 		</>
 	);
 }

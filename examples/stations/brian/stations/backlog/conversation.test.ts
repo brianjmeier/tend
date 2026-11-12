@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { heldSpecConversations } from "./conversation"
+import { conversationGrants, heldSpecConversations } from "./conversation"
 import { createSessionRetirement, RETIREMENT_IDLE_MS } from "./lib/session-retirement"
 
 const NOW = Date.parse("2026-10-30T12:00:00.000Z")
@@ -35,4 +35,9 @@ test("a stopped spec conversation nobody came back to within the idle limit is a
 test("only spec conversations are held: another session, and a new-ticket conversation still fresh, stay", async () => {
   const worker = { id: "worker", callsign: "called-worker", alive: false, refs: [{ kind: "ticket", id: "THE-1" }], lastActiveAt: at(RETIREMENT_IDLE_MS) }
   expect(await archivedOf([worker, spec("fresh-new", "new:18")], finished(["THE-1"]))).toEqual([])
+})
+
+test("a Backlog conversation holds the scheduled-send verbs on Workers", () => {
+  const operations = conversationGrants("sess-spec", "backlog")[0]!.operations
+  for (const verb of ["scheduleSend", "listScheduledSends", "editScheduledSend", "cancelScheduledSend", "markScheduledSent"]) expect(operations).toContain(`actions.workers.${verb}`)
 })

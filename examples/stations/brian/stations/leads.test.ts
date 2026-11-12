@@ -11,6 +11,7 @@ import { PR_FACTS, prsLead, prSubject } from "../lib/pr-station/lead"
 import { WORKER_FACTS, workersLead, workerSubject } from "./workers/lead"
 import { backlogLead, TICKET_FACTS, ticketSubject } from "./backlog/station-lead"
 import { NO_MONITORS } from "../testing/monitors"
+import { SCHEDULED_SEND_GRANTS } from "../lib/scheduled-send-words"
 
 const watchOf = (subject: string, facts: Readonly<Record<string, { means: string; values: readonly string[] }>>) => ({ root: "/no-watches", facts: { subject, facts, held: async (ids: readonly string[]) => ids, read: async () => new Map() }, now: () => "2026-10-15T12:00:00.000Z", newId: () => "watch-1" })
 
@@ -96,7 +97,7 @@ describe("the Backlog lead diagnoses and presses nothing", () => {
 
   test("it holds only Backlog's reads and its own monitors, so station mail can never press for Brian", () => {
     expect(lead.grants("sess-lead")[0]!.operations.filter((operation) => !operation.includes(".board"))).toEqual(
-      ["read", "explain", "search", "inspectTicket", "watch", "unwatch", "wakeAt", "listMonitors", "removeMonitor"].map((action) => `actions.backlog.${action}`),
+      ["read", "explain", "search", "inspectTicket", "watch", "unwatch", "wakeAt", "listMonitors", "removeMonitor"].map((action) => `actions.backlog.${action}`).concat(SCHEDULED_SEND_GRANTS),
     )
     expect(lead.skill).toContain("You press nothing on Backlog")
   })
@@ -105,4 +106,11 @@ describe("the Backlog lead diagnoses and presses nothing", () => {
     expect(lead.skill).toContain("Mail tagged `station-trouble`")
     expect(lead.skill).toContain("Station mail is not his word")
   })
+})
+
+test("every lead, the Lead Worker included, holds the scheduled-send verbs on Workers and is told to use them, never Slack's scheduler", () => {
+  for (const { lead } of CONFIGURED) {
+    for (const verb of ["scheduleSend", "listScheduledSends", "editScheduledSend", "cancelScheduledSend", "markScheduledSent"]) expect(lead.grants("sess-lead")[0]!.operations).toContain(`actions.workers.${verb}`)
+    expect(lead.skill).toContain("Never use Slack's scheduler.")
+  }
 })

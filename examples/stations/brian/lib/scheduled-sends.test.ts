@@ -1,0 +1,175 @@
+import { describe, expect, test } from "bun:test";
+
+import { createScheduledSends, sendCheckResultOf, type ScheduledSend, type SendCheckResult, type SendReach } from "./scheduled-sends";
+import { BRIAN_WORKING_HOURS, createWorkingHours } from "./working-hours";
+
+const WEDNESDAY_8_PT = Date.parse("2026-11-11T08:00:00-08:00");
+const WEDNESDAY_9_PT = "2026-11-11T09:00:00-08:00";
+const LEAD = "lead-session";
+
+const memoryStore = () => {
+	let items: ScheduledSend[] = [];
+	return {
+		read: async () => [...items],
+		mutate: async <R>(change: (held: ScheduledSend[]) => { items: ScheduledSend[]; result: R }): Promise<R> => {
+			const { items: next, result } = change([...items]);
+			items = next;
+			return result;
+		},
+	};
+};
+
+const world = (results: readonly SendCheckResult[] = []) => {
+	const store = memoryStore();
+	let now = WEDNESDAY_8_PT;
+	let ids = 0;
+	const sent: { id: string; body: string; requestId: string }[] = [];
+	const gone = new Set<string>();
+	const read: number[][] = [];
+	const make = () => createScheduledSends({
+		station: "workers",
+		store,
+		now: () => now,
+		newId: () => `send-${String(++ids)}`,
+		hours: createWorkingHours(BRIAN_WORKING_HOURS),
+		check: async (prs) => {
+			read.push([...prs]);
+			return results.filter((result) => prs.includes(result.pr));
+		},
+	});
+	const reach: SendReach = {
+		isGone: async (sessionId) => gone.has(sessionId),
+		fallback: async () => LEAD,
+		send: async (mail) => { sent.push(mail); },
+	};
+	return { make, sends: make(), reach, sent, gone, read, advance: (to: number) => { now = to; } };
+};
+
+const ALICE = { sessionId: "alice", callsign: "sandy-bear" };
+const BOB = { sessionId: "bob", callsign: "quiet-owl" };
+const NUDGE = { channel: "C0BHS7JUP1B", topic: "pr-market:#4432", intent: "Ask for a review of #4432", at: WEDNESDAY_9_PT, prs: [4432], require: ["ci-green", "coderabbit-approved-at-head"] };
+
+describe("scheduled sends", () => {
+	test("scheduling the same channel and topic twice leaves one record, and the second call updates it", async () => {
+		const { sends } = world();
+		const first = await sends.schedule(ALICE, NUDGE);
+		const second = await sends.schedule(BOB, { ...NUDGE, intent: "Ask again for #4432, now with the new head" });
+		const held = await sends.list();
+		expect(held).toHaveLength(1);
+		expect(second.id).toBe(first.id);
+		expect(held[0]).toMatchObject({ id: first.id, intent: "Ask again for #4432, now with the new head", createdBy: BOB, state: "scheduled" });
+	});
+
+	test("the same topic in another channel is its own record", async () => {
+		const { sends } = world();
+		await sends.schedule(ALICE, NUDGE);
+		await sends.schedule(ALICE, { ...NUDGE, channel: "C0OTHER" });
+		expect(await sends.list()).toHaveLength(2);
+	});
+
+	test("listing from another session sees records it did not create", async () => {
+		const { sends } = world();
+		await sends.schedule(ALICE, NUDGE);
+		const listed = await sends.list();
+		expect(listed.map((record) => record.createdBy.sessionId)).toEqual(["alice"]);
+	});
+
+	test("an off-hours time moves to the next working start", async () => {
+		const { sends } = world();
+		const saturday = await sends.schedule(ALICE, { ...NUDGE, at: "2026-11-14T10:00:00-08:00" });
+		expect(saturday.at).toBe(new Date(Date.parse("2026-11-16T09:00:00-08:00")).toISOString());
+	});
+
+	test("edit changes what a scheduled record says and when, and cancel ends it", async () => {
+		const { sends } = world();
+		const record = await sends.schedule(ALICE, NUDGE);
+		const edited = await sends.edit({ id: record.id, intent: "Only #4432", at: "2026-11-11T10:00:00-08:00" });
+		expect(edited).toMatchObject({ intent: "Only #4432", at: new Date(Date.parse("2026-11-11T10:00:00-08:00")).toISOString(), state: "scheduled" });
+		const cancelled = await sends.cancel(record.id);
+		expect(cancelled.state).toBe("cancelled");
+		await expect(sends.edit({ id: record.id, intent: "again" })).rejects.toThrow(/cancelled/);
+	});
+
+	test("at its time, a record whose checks all fail becomes skipped with the reason and wakes nobody", async () => {
+		const { sends, reach, sent, advance } = world([{ pr: 4432, failed: ["coderabbit-approved-at-head"] }]);
+		const record = await sends.schedule(ALICE, NUDGE);
+		await sends.pass(reach);
+		expect(sent).toEqual([]);
+		advance(Date.parse(WEDNESDAY_9_PT));
+		await sends.pass(reach);
+		expect(sent).toEqual([]);
+		const [skipped] = await sends.list();
+		expect(skipped).toMatchObject({ id: record.id, state: "skipped" });
+		expect(skipped!.reason).toContain("#4432 failed coderabbit-approved-at-head");
+	});
+
+	test("a partly passing record wakes its scheduler with only the passing items", async () => {
+		const { sends, reach, sent, advance } = world([{ pr: 4102, failed: ["ci-green"] }, { pr: 4432, failed: [] }]);
+		const record = await sends.schedule(ALICE, { ...NUDGE, prs: [4102, 4432] });
+		advance(Date.parse(WEDNESDAY_9_PT));
+		await sends.pass(reach);
+		expect(sent).toHaveLength(1);
+		expect(sent[0]!.id).toBe("alice");
+		expect(sent[0]!.body).toContain("Ask for a review of #4432");
+		expect(sent[0]!.body).toContain("Include: #4432");
+		expect(sent[0]!.body).toContain("Leave out: #4102 (failed ci-green)");
+		expect(sent[0]!.body).toContain(`actions.workers.markScheduledSent {"id":"${record.id}"`);
+		expect((await sends.list())[0]).toMatchObject({ state: "composing", composer: "alice", lastCheck: { passed: [4432], failed: [{ pr: 4102, failed: ["ci-green"] }] } });
+	});
+
+	test("a scheduler that has gone hands the composing to the session the station picks", async () => {
+		const { sends, reach, sent, gone, advance } = world([{ pr: 4432, failed: [] }]);
+		await sends.schedule(ALICE, NUDGE);
+		gone.add("alice");
+		advance(Date.parse(WEDNESDAY_9_PT));
+		await sends.pass(reach);
+		expect(sent.map((mail) => mail.id)).toEqual([LEAD]);
+	});
+
+	test("a sent record never posts twice across a restart", async () => {
+		const { make, sends, reach, sent, advance } = world([{ pr: 4432, failed: [] }]);
+		const record = await sends.schedule(ALICE, NUDGE);
+		advance(Date.parse(WEDNESDAY_9_PT));
+		await sends.pass(reach);
+		await make().pass(reach);
+		expect(sent).toHaveLength(1);
+		const posted = await make().markSent({ id: record.id, link: "https://theoai.slack.com/archives/C0BHS7JUP1B/p1" });
+		expect(posted).toMatchObject({ state: "sent", link: "https://theoai.slack.com/archives/C0BHS7JUP1B/p1" });
+		advance(Date.parse(WEDNESDAY_9_PT) + 3_600_000);
+		await make().pass(reach);
+		expect(sent).toHaveLength(1);
+		await expect(make().markSent({ id: record.id, link: "https://theoai.slack.com/archives/C0BHS7JUP1B/p2" })).rejects.toThrow(/already sent/);
+	});
+
+	test("a record with no items to check wakes its scheduler with the intent alone", async () => {
+		const { sends, reach, sent, read, advance } = world();
+		await sends.schedule(ALICE, { ...NUDGE, prs: [], require: [] });
+		advance(Date.parse(WEDNESDAY_9_PT));
+		await sends.pass(reach);
+		expect(read).toEqual([]);
+		expect(sent).toHaveLength(1);
+	});
+
+	test("unknown checks and past times are refused", async () => {
+		const { sends } = world();
+		await expect(sends.schedule(ALICE, { ...NUDGE, require: ["looks-good"] })).rejects.toThrow(/require lists/);
+		await expect(sends.schedule(ALICE, { ...NUDGE, at: "2026-11-10T09:00:00-08:00" })).rejects.toThrow(/has passed/);
+	});
+});
+
+describe("a PR's live checks", () => {
+	const HEAD = "abc1234";
+	const green = [{ __typename: "CheckRun", name: "required-ci", status: "COMPLETED", conclusion: "SUCCESS", startedAt: "2026-11-11T08:00:00Z" }];
+	const read = (over: object = {}) => ({ state: "OPEN", isDraft: false, mergeable: "MERGEABLE", headRefOid: HEAD, statusCheckRollup: green, reviews: [{ author: { login: "coderabbitai" }, state: "APPROVED", commit: { oid: HEAD } }], ...over });
+	const ALL = ["open", "not-draft", "mergeable", "ci-green", "coderabbit-approved-at-head"] as const;
+
+	test("a ready PR passes every check", () => {
+		expect(sendCheckResultOf(4432, read(), ALL, "coderabbitai")).toEqual({ pr: 4432, failed: [] });
+	});
+
+	test("an approval at an older head, a later request for changes, a draft and red CI each fail their check", () => {
+		expect(sendCheckResultOf(4102, read({ reviews: [{ author: { login: "coderabbitai" }, state: "APPROVED", commit: { oid: "old" } }] }), ALL, "coderabbitai").failed).toEqual(["coderabbit-approved-at-head"]);
+		expect(sendCheckResultOf(4102, read({ reviews: [{ author: { login: "coderabbitai" }, state: "APPROVED", commit: { oid: HEAD } }, { author: { login: "coderabbitai" }, state: "CHANGES_REQUESTED", commit: { oid: HEAD } }] }), ALL, "coderabbitai").failed).toEqual(["coderabbit-approved-at-head"]);
+		expect(sendCheckResultOf(4102, read({ isDraft: true, mergeable: "CONFLICTING", statusCheckRollup: [{ ...green[0], conclusion: "FAILURE" }] }), ALL, "coderabbitai").failed).toEqual(["not-draft", "mergeable", "ci-green"]);
+	});
+});

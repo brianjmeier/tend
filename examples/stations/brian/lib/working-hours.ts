@@ -21,7 +21,7 @@ export const BRIAN_WORKING_HOURS: WorkingHoursConfig = {
 	],
 };
 
-export const OFF_HOURS_SLACK_LINE = "Outside the person's working hours Safety refuses Slack posts. That is not a failure: schedule the message with slack_schedule_message for the time the refusal names, then go on with your work. The scheduled post is the allowed form of the message, not a variant; never post it another way.";
+export const OFF_HOURS_SLACK_LINE = "Outside the person's working hours Safety refuses Slack posts. That is not a failure: schedule the message with the Workers scheduleSend action for the time the refusal names, then go on with your work. Tend composes it from live state at that time and posts it once; anyone can list, edit or cancel it before then. The scheduled send is the allowed form of the message, not a variant; never post it another way, and never use Slack's scheduler.";
 
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;

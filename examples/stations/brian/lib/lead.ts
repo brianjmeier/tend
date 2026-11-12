@@ -12,6 +12,7 @@ import { leadMonitorActions } from "./lead-monitors";
 import type { PrHead } from "./monitor-kinds";
 import type { SessionMonitors } from "./session-monitors";
 import { renameSession } from "./session-identity";
+import { SCHEDULED_SEND_GRANTS } from "./scheduled-send-words";
 import type { WorkerSession, WorkerTend } from "./worker-tend";
 
 export type { LeadWatchConfig };
@@ -179,7 +180,7 @@ export const createLead = (spec: LeadConfig) => {
 			Object.fromEntries(Object.entries(actions).map(([name, action]) => [name, spec.actions.includes(name) ? { ...action, policy: { callerRef: spec.ref, words: leadPolicyOf(spec.name) } } : action])),
 		refs,
 		grants: (sessionId: string) => [
-			{ operations: [...new Set([...spec.actions, ...WATCH_ACTIONS, ...LEAD_MONITOR_ACTIONS, ...BOARD_HELPERS])].map((action) => `actions.${spec.station}.${action}`).concat([...spec.extraActions]), resources: ["@action"] },
+			{ operations: [...new Set([...spec.actions, ...WATCH_ACTIONS, ...LEAD_MONITOR_ACTIONS, ...BOARD_HELPERS])].map((action) => `actions.${spec.station}.${action}`).concat([...spec.extraActions, ...SCHEDULED_SEND_GRANTS]), resources: ["@action"] },
 			{ operations: ["sessions.draw", "sessions.messages", "sessions.await"], resources: [sessionId] },
 			{ operations: ["sessions.await"], resources: ["@tool"] },
 			{ operations: [...BOARD_TOOLS], resources: ["@tool", sessionId] },
@@ -292,6 +293,7 @@ export const leadSkillOf = (parts: SkillParts): string => [
 	"",
 	"## Wake yourself at a time",
 	`Nothing else wakes you while you rest, so when Brian wants something done at a time or on a schedule ("post the update at 09:00 every weekday", "check back in an hour"), arm a timer: \`actions.${parts.station}.wakeAt\` with \`{name, at?, everyMinutes?, description?}\` — \`at\` a time with its offset, \`everyMinutes\` how often after. It mails you \`[monitor <name>] it is <time>: <description>\` and revives you; a beat missed while Tend was down fires once. Say in \`description\` what to do when it fires. List yours with \`actions.${parts.station}.listMonitors\` and drop one with \`actions.${parts.station}.removeMonitor\` \`{monitorId}\`; you hold at most five monitors. Never start a script or a background process to wake yourself.`,
+	`To send a Slack message later, use the Workers \`scheduleSend\` action with \`{channel, thread?, topic, intent, at, prs, require}\`: Tend checks each PR live at \`at\`, leaves out the ones that fail, and wakes a session to write and post what remains. One topic per channel stays one message: scheduling it again updates it. \`listScheduledSends\` shows every scheduled send, \`editScheduledSend\` and \`cancelScheduledSend\` change one. Never use Slack's scheduler.`,
 	...parts.monitors,
 	"",
 	"## Act only on his word",

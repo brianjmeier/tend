@@ -5,6 +5,7 @@ import type { Subject } from "./memory"
 import { refsOnTicket, type Project } from "./lib/projects"
 import type { IdentityChange } from "tend"
 import { isSameRef } from "./lib/same-ref"
+import { SCHEDULED_SEND_GRANTS } from "./lib/scheduled-send-words"
 import type { Held, RetiringSession } from "./lib/session-retirement"
 
 export const SPEC_CONVERSATION = "spec-conversation"
@@ -103,5 +104,7 @@ export const backlogSessionGrants = (sessionId: string, station: string, actions
   { operations: ["sessions.await"], resources: ["@tool"] },
 ]
 
-export const conversationGrants = (sessionId: string, station: string) =>
-  backlogSessionGrants(sessionId, station, ["read", "search", "writeSpec", "update", "ticketNote"])
+export const conversationGrants = (sessionId: string, station: string) => {
+  const [own, ...rest] = backlogSessionGrants(sessionId, station, ["read", "search", "writeSpec", "update", "ticketNote"])
+  return [{ ...own!, operations: [...own!.operations, ...SCHEDULED_SEND_GRANTS] }, ...rest]
+}

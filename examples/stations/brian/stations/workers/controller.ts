@@ -1,4 +1,5 @@
 import type { Ask } from "./lib/asks";
+import type { ScheduledSend } from "./lib/scheduled-sends";
 import type { SavedCodeFacts } from "./code-facts";
 import type { MonitorFacts } from "./monitors/monitor-facts";
 import type { WorkersProjection } from "./lib/worker-delegation";
@@ -28,5 +29,6 @@ export type WorkerRegion = WorkersDraw & Partial<WorkersFiled> & {
 	repositories?: readonly string[];
 	defaultRepository?: string;
 	machine?: string;
+	scheduledSends?: readonly ScheduledSend[];
 	backlog: string;
 };

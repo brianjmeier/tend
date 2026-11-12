@@ -234,6 +234,22 @@ describe("a station's own setup", () => {
 })
 
 describe("the Workers page", () => {
+  test("the Scheduled messages view lists upcoming sends from any station with Edit and Cancel, and Cancel cancels", async () => {
+    const d = daemon()
+    const send = { id: "send-1", channel: "C0BHS7JUP1B", thread: null, topic: "pr-market:#4432", intent: "Ask for a review of #4432", checks: { prs: [4432], require: ["ci-green" as const] }, at: "2026-11-13T17:00:00.000Z", createdBy: { sessionId: "sess-fixer", callsign: "quiet-owl" }, state: "scheduled" as const, composer: null, lastCheck: null, reason: null, link: null, createdAt: "2026-11-12T14:00:00.000Z", updatedAt: "2026-11-12T14:00:00.000Z" }
+    const view = render(
+      <TendViewProvider runtime={runtime}>
+        <WorkersView draw={draw({ scheduledSends: [send] })} sessions={[fix, bare]} frame={null} dispatch={d.dispatch} stage={stageOf([], [])} />
+      </TendViewProvider>,
+    )
+    const plate = within(view.getByRole("region", { name: "Scheduled messages" }))
+    expect(plate.getByText("Ask for a review of #4432")).toBeDefined()
+    expect(plate.getByText("by quiet-owl")).toBeDefined()
+    expect(plate.getByRole("button", { name: "Edit" })).toBeDefined()
+    fireEvent.click(plate.getByRole("button", { name: "Cancel" }))
+    await waitFor(() => expect(d.of("cancelScheduledSend")).toEqual([{ action: "cancelScheduledSend", input: { id: "send-1" } }]))
+  })
+
   test("a row has one destination, the Worker's desk, in three placements; no verb says 'pair'", () => {
     const opened: Array<{ key: string; how: string | undefined }> = []
     const sessions: Array<{ id: string; how: string }> = []

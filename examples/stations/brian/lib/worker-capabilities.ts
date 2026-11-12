@@ -1,5 +1,6 @@
 import { BOARD_HELPERS } from "./board-helpers";
 import { READ_DECISIONS_ACTION } from "./decisions-guidance";
+import { SCHEDULED_SEND_ACTIONS } from "./scheduled-send-words";
 import type { RosterEntry } from "./worker-roster";
 
 const BOARD_TOOLS = ["board.patch", "board.read", "board.comments.list", "board.comments.reply", "board.comments.resolve"] as const;
@@ -16,9 +17,10 @@ const WORKERS_ACTIONS = [
 	"removeFolder", "orderFolders", "sortFolder",
 	"ogidocStart", "ogidocStop", "ogidocReply", "ogidocHand", "ogidocUndo", "ogidocFinish", "ogidocChoose", "ogidocSettle",
 	"ogimapStart", "ogimapReply", "ogimapHand", "ogimapStop",
+	...SCHEDULED_SEND_ACTIONS,
 ] as const;
 
-const PUBLISHED_WORKERS_ACTIONS = ["delegate", "inspect", "logs", "wait", "archive", "ask", "requestTunnel", "releaseTunnel", "database", "releaseDatabase"] as const;
+const PUBLISHED_WORKERS_ACTIONS = ["delegate", "inspect", "logs", "wait", "archive", "ask", "requestTunnel", "releaseTunnel", "database", "releaseDatabase", ...SCHEDULED_SEND_ACTIONS] as const;
 const COLLABORATION_ACTIONS = ["actions.backlog.collaborate", READ_DECISIONS_ACTION] as const;
 
 export const PR_SESSION_ACTIONS = [

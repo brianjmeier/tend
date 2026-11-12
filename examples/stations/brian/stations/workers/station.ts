@@ -118,6 +118,10 @@ import { readProjectIndex } from "./lib/published-items";
 import { workersFiled, workerWornTicketOf } from "./worker-filing";
 import { OGIDOC_EFFECTS, OGIDOC_TITLES, ogidocActions } from "./ogidoc/actions";
 import { OGIMAP_EFFECTS, OGIMAP_TITLES, ogimapActions } from "./ogimap/actions";
+import { liveSendChecks, scheduledSendActions } from "./scheduled-send-actions";
+import { createScheduledSendStore } from "./lib/scheduled-sends";
+import { answeredGone } from "./lib/session-gone";
+import { createWorkingHours } from "./lib/working-hours";
 
 const WORKERS_EFFECTS: Readonly<Record<string, ActionEffect>> = {
 	archive: "deletes",
@@ -128,13 +132,18 @@ const WORKERS_EFFECTS: Readonly<Record<string, ActionEffect>> = {
 	...OGIMAP_EFFECTS,
 };
 
-const WORKERS_READS = ["inspect", "logs", "models", "overview", "keptClones", "readWorkerTranscript", "readWorkerBoards", "listMonitors"];
+const WORKERS_READS = ["inspect", "logs", "models", "overview", "keptClones", "readWorkerTranscript", "readWorkerBoards", "listMonitors", "listScheduledSends"];
 
 const WORKERS_TITLES: Readonly<Record<string, string>> = {
 	lead: "Open the Lead Worker",
 	resetLead: "Start the Lead Worker afresh",
 	overview: "Read every Worker",
 	keptClones: "Read the clones kept for archived Workers",
+	scheduleSend: "Schedule a Slack message",
+	listScheduledSends: "Read the scheduled Slack messages",
+	editScheduledSend: "Change a scheduled Slack message",
+	cancelScheduledSend: "Cancel a scheduled Slack message",
+	markScheduledSent: "Record a scheduled Slack message as sent",
 	readWorkerBoards: "Read a Worker's boards",
 	rename: "Rename a Worker",
 	switchProgram: "Move Workers to another program",
@@ -396,6 +405,7 @@ export const createWorkersStation = (
 		createId: profile.execution.newId,
 	});
 	const monitorBoxes = createMonitorBoxes({ drawnBy: id });
+	const scheduledSends = scheduledSendActions({ station: id, store: createScheduledSendStore({ root: workersRoot, warn: (line) => console.warn(`[${id}] ${line}`) }), now, newId: profile.execution.newId, hours: createWorkingHours(prsSettings.workingHours) });
 	let standingMonitors: MonitorFacts = {};
 	let standingSaved: SavedCodeFacts = {};
 	let standingHandoffs: Readonly<Record<string, string>> = {};
@@ -539,6 +549,7 @@ export const createWorkersStation = (
 			repositories: profile.repositories.allowed,
 			...(defaultRepository === undefined ? {} : { defaultRepository }),
 			machine: machine.transport === "local" ? "local" : machine.host,
+			scheduledSends: await scheduledSends.upcoming(),
 		};
 	};
 	const publishWith = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: StationProps, projection: WorkersProjection, index: ProjectIndex) => {
@@ -833,6 +844,15 @@ export const createWorkersStation = (
 					standingMonitors = ticked ?? {};
 					if (ticked !== undefined) await step("keeping monitor boxes", () => monitorBoxes.keep(tend, ticked, ctx.sessions.map((session) => session.id)));
 					await step("passing lead monitors", () => quietly(lead.passMonitors(tend, ctx.sessions)));
+					const failures = await step("passing scheduled sends", () => quietly(scheduledSends.pass(
+						liveSendChecks(profile.execution.commands(tend, { githubRequests: { to: prsId } }), `${prsSettings.owner}/${prsSettings.repo}`, prsSettings.reviewBot),
+						{
+							isGone: (sessionId) => answeredGone(tend.sessions.await, sessionId),
+							fallback: async () => ctx.sessions.find((session) => lead.isLead(session))?.id ?? (await lead.open(tend, ctx.sessions, leadClone(tend))).sessionId,
+							send: async (mail) => { await tend.sessions.send({ ...mail, delivery: "steer", when: "now" }); },
+						},
+					)));
+					for (const failure of failures ?? []) console.warn(`[${id}] scheduled send ${failure.id} could not go out: ${failure.message}`);
 				};
 				try {
 					await step("recovering GitHub requests", () => quietly(recoverGitHubRequests(tend.requests, prsId)));
@@ -1177,6 +1197,11 @@ export const createWorkersStation = (
 				run: (tend: Tend<WorkerRegion, WorkerCard>, input: InferActionInput<typeof addMonitorInput>, ctx: ActionProps) =>
 					monitorActions.addAny(tend, input, monitorCallerOf(ctx), ctx.signal),
 			},
+			scheduleSend: redrawing(scheduledSends.actions.scheduleSend),
+			listScheduledSends: scheduledSends.actions.listScheduledSends,
+			editScheduledSend: redrawing(scheduledSends.actions.editScheduledSend),
+			cancelScheduledSend: redrawing(scheduledSends.actions.cancelScheduledSend),
+			markScheduledSent: redrawing(scheduledSends.actions.markScheduledSent),
 			wakeAt: {
 				description:
 					"Wake yourself at a time, on a schedule, or both, without polling or a helper script: a mail \"[monitor <name>] it is <time>: <description>\" reaches you at `at` (a time with its offset) and then every `everyMinutes`, reviving you if you rest. A beat missed while Tend was down fires once, not once per beat. It counts toward your 5 monitors; remove it with removeMonitor.",

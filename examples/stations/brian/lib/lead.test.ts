@@ -8,6 +8,7 @@ import { BOARD_HELPERS } from "./board-helpers";
 import { createLead, handOn, leadPolicyOf, namesSubject, readSession, speakable, wordsOf } from "./lead";
 import { NO_MONITORS } from "../testing/monitors";
 import { USAGE_LIMIT_LINE } from "./usage-limit-guidance";
+import { SCHEDULED_SEND_GRANTS } from "./scheduled-send-words";
 
 const said = (role: "user" | "agent", text: string) => ({ item: { role, parts: [{ kind: "text" as const, text }] } });
 const mail = (text: string) => said("user", `[tend mail]\nfrom station prs · message 3\n\n${text}`);
@@ -37,7 +38,7 @@ describe("a lead is one conversation its station owns", () => {
 
 	test("it holds its station's presses and the board helpers, and draws and comments on its own board", () => {
 		expect(lead.grants("lead-1")).toEqual([
-			{ operations: ["poke", "tidy", "watch", "unwatch", "wakeAt", "listMonitors", "removeMonitor", ...BOARD_HELPERS].map((action) => `actions.desk.${action}`), resources: ["@action"] },
+			{ operations: ["poke", "tidy", "watch", "unwatch", "wakeAt", "listMonitors", "removeMonitor", ...BOARD_HELPERS].map((action) => `actions.desk.${action}`).concat(SCHEDULED_SEND_GRANTS), resources: ["@action"] },
 			{ operations: ["sessions.draw", "sessions.messages", "sessions.await"], resources: ["lead-1"] },
 			{ operations: ["sessions.await"], resources: ["@tool"] },
 			{ operations: ["board.patch", "board.read", "board.comments.list", "board.comments.reply", "board.comments.resolve"], resources: ["@tool", "lead-1"] },

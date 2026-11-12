@@ -63,6 +63,16 @@ already archived answers it under `alreadyArchived`; when its clone was kept and
 caller is the person or the Worker's supervisor, it re-checks the clone and answers
 whether it was reclaimed or is still kept, and why.
 
+Workers keeps every station's scheduled Slack messages; Safety refuses Slack's own
+scheduler. Any Worker, lead or Backlog conversation calls `scheduleSend` with a channel,
+a topic, what the message should say, when, and the PRs it covers with the checks each must
+pass. The same topic in the same channel stays one message. When the time comes, inside
+working hours, Workers checks each PR live and leaves out the ones that fail. If none pass,
+the message is skipped. Otherwise Workers mails the session that scheduled it (or the Lead
+Worker, if that session has gone) to write and post it once, and that session records it
+with `markScheduledSent`. The page's Scheduled messages plate lists the messages still to
+go out, with Edit and Cancel.
+
 A Worker whose program stopped and that waits on no answer leaves the board by itself
 when its start was refused, when its PR merged or closed or its clone was
 reclaimed, or when it has not moved for three days; the Lead Worker never

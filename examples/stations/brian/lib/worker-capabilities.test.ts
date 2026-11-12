@@ -174,3 +174,9 @@ test("no session is granted an archive its own station does not publish", () => 
 		}
 	}
 });
+
+test("Workers, Fixers and Reviewers Workers all hold the scheduled-send verbs on Workers", () => {
+	for (const owner of ["workers", "fixers", "reviewers"]) {
+		for (const verb of ["scheduleSend", "listScheduledSends", "editScheduledSend", "cancelScheduledSend", "markScheduledSent"]) expect(actionsOf(owner)).toContain(`actions.workers.${verb}`);
+	}
+});

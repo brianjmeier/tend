@@ -30,6 +30,7 @@ import { APPLY_REPORT } from "./report-apply"
 import { TICKET_NOTE } from "./ticket-note"
 import { prsPath, publishPrs } from "./lib/published-prs"
 import { specBodyOf } from "./rules"
+import { SCHEDULED_SEND_GRANTS } from "./lib/scheduled-send-words"
 import { DEFAULT_FILTER, TicketNotFound, type Draft, type Filter, type Patch, type Ticket, type TicketComment } from "./sources/contract"
 
 const garbage: string[] = []
@@ -1154,7 +1155,7 @@ test("a spec conversation reaches Backlog's reads, its spec, the ticket's fields
   const glance = (id: string) => ({ ...f.kit.props().find((session) => session.id === id)!, machine: "m" })
   const ctx = { machine: "m", id: "backlog", title: "Backlog", sessions: [], requests: [], asked: [], fallback: null, signal: new AbortController().signal }
   expect(await f.station.sessionCapabilities!.forSession(glance(sessionId), ctx)).toEqual([
-    { operations: ["actions.backlog.read", "actions.backlog.search", "actions.backlog.writeSpec", "actions.backlog.update", "actions.backlog.ticketNote"], resources: ["@action"] },
+    { operations: ["actions.backlog.read", "actions.backlog.search", "actions.backlog.writeSpec", "actions.backlog.update", "actions.backlog.ticketNote", ...SCHEDULED_SEND_GRANTS], resources: ["@action"] },
     { operations: ["sessions.draw", "sessions.messages", "sessions.await"], resources: [sessionId] },
     { operations: ["sessions.await"], resources: ["@tool"] },
   ])
