@@ -1481,3 +1481,39 @@ describe("a reviewers' key over budget falls back to Haiku", () => {
 		expect(made.spawned).toHaveLength(1);
 	});
 });
+
+describe("Brian moves the reviewers to another route", () => {
+	const HAIKU_WORK: ReviewerFallback = { program: "claude-code", account: "work", model: { modelId: "haiku" }, label: "Haiku on Claude Code (work)" };
+
+	test("the next check goes to a fresh reviewer on the route he picked, and the one on the old route is deleted", async () => {
+		const made = world({}, { deadlineMs: 30 * MINUTE, maxReviews: 50, route: SAFETY_REVIEWER_ROUTE, standIns: SAFETY_STAND_INS });
+		const first = made.review(A, "ls");
+		await settle();
+		made.answer("reviewer-1", "chk-1");
+		await first;
+		made.reviewer.reroute({ route: HAIKU_WORK, standIns: SAFETY_STAND_INS });
+		const second = made.review(A, "ls");
+		await settle();
+		expect(made.spawned.map(({ id, program, model, account }) => ({ id, program, model, account }))).toEqual([
+			{ id: "reviewer-1", program: "pi", model: "fireworks/global/deepseek-v4-1-flash", account: "tend-prs" },
+			{ id: "reviewer-2", program: "claude-code", model: "haiku", account: "work" },
+		]);
+		expect(made.deleted).toContain("reviewer-1");
+		made.answer("reviewer-2", "chk-2");
+		expect(await second).toEqual({ allow: true, reason: "ok" });
+	});
+
+	test("switching back puts the next check on pi again", async () => {
+		const made = world({}, { deadlineMs: 30 * MINUTE, maxReviews: 50, route: HAIKU_WORK, standIns: SAFETY_STAND_INS });
+		const first = made.review(A, "ls");
+		await settle();
+		made.answer("reviewer-1", "chk-1");
+		await first;
+		made.reviewer.reroute({ route: SAFETY_REVIEWER_ROUTE, standIns: SAFETY_STAND_INS });
+		const second = made.review(A, "ls");
+		await settle();
+		expect(made.spawned.map(({ program, account }) => ({ program, account }))).toEqual([{ program: "claude-code", account: "work" }, { program: "pi", account: "tend-prs" }]);
+		made.answer("reviewer-2", "chk-2");
+		expect(await second).toEqual({ allow: true, reason: "ok" });
+	});
+});

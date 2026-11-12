@@ -2116,11 +2116,11 @@ export const createSessionHost = (options: {
     return { ...answer, models: { ...models, models: marked } }
   }
 
-  const withRefusedModels = (stationId: string, answer: ConversationAgentInfoAnswer): ConversationAgentInfoAnswer => {
+  const withRefusedModels = (stationId: string, program: string, answer: ConversationAgentInfoAnswer): ConversationAgentInfoAnswer => {
     const gate = hostingPort?.modelGate?.(stationId)
     const models = answer.models
     if (gate === undefined || !isRecord(models) || !Array.isArray(models.models)) return answer
-    return { ...answer, models: { ...models, models: markRefusedModels(gate, models.models.filter(isRecord)) } }
+    return { ...answer, models: { ...models, models: markRefusedModels(gate, program, models.models.filter(isRecord)) } }
   }
 
   const programNamed = (stationId: string, programId: string): AgentProgram | undefined => {
@@ -2656,7 +2656,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     const answer = await unmarkedAgentInfo(input, withinStationId)
     const found = requireOwnedConversation(input.id, withinStationId, "a station reads only its own sessions")
     const fenced = input.program === undefined || input.program === found.run.program ? withAccountFence(found.run, answer) : answer
-    return withRefusedModels(found.stationId, fenced)
+    return withRefusedModels(found.stationId, input.program ?? found.run.program, fenced)
   }
 
   const unmarkedAgentInfo = async (
@@ -2828,7 +2828,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       (generation !== undefined && hostingPort?.catalogReadScope !== undefined && hostingPort.catalogReadScope(stationId, generation) === undefined)) {
       speakably("The model catalog changed while reading; retry shortly.")
     }
-    return withRefusedModels(stationId, answer)
+    return withRefusedModels(stationId, program.id, answer)
   }
 
   const conversationPrograms = async (

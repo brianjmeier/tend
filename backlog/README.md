@@ -585,6 +585,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-430 — Fixers requestReview counts Brian's saved Safety decision that names the PR and reviewer](upkeep/issues/430-fixers-request-review-counts-saved-safety-decisions.md) | bug | done |
 | [UPK-431 — One model picker for Settings > Agents and station model menus shows the last known list at once](upkeep/issues/431-one-model-picker-shows-the-last-known-list-at-once.md) | bug | done |
 | [UPK-432 — The person can turn a machine's checks off, and every surface says so](upkeep/issues/432-the-person-can-turn-a-machines-checks-off.md) | bug | done |
+| [UPK-433 — Brian can put Safety's reviewers on Claude Code (Haiku first), and a reviewer there delivers its verdict](upkeep/issues/433-brian-can-put-safety-reviewers-on-claude-code.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

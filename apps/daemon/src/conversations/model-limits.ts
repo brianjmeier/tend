@@ -71,9 +71,10 @@ type WireModelRow = { readonly value?: string; readonly provider?: string; reado
 
 export const markRefusedModels = <Row extends WireModelRow>(
   gate: Pick<StationModelGate, "title" | "maxInputPerMillion" | "prices"> | undefined,
+  program: string,
   rows: readonly Row[],
 ): readonly (Row | Row & { readonly refusal: string })[] => {
-  if (gate === undefined) return rows
+  if (gate === undefined || isHomeProgram(program)) return rows
   return rows.map(row => {
     const value = row.value ?? `${row.provider}/${row.id}`
     const verdict = modelAllowedFor(gate, value, { ...row, name: row.label ?? row.name ?? value })

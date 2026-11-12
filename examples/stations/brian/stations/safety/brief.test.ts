@@ -25,6 +25,7 @@ describe("the reviewer's brief", () => {
 		const preamble = reviewerPreamble("safety", "Deny destruction.");
 		expect(preamble).toContain("Answer every check by calling the Tend tool mcp__tend__actions_safety_verdict with { check, allow, reason }");
 		expect(preamble).toContain("If your Tend tools sit behind codemode, call it from a codemode script: await tools.mcp__tend__actions_safety_verdict({ check, allow, reason }).");
+		expect(preamble).toContain('If your Tend tools are deferred behind ToolSearch, load them before anything else: ToolSearch({ query: "select:mcp__tend__actions_safety_verdict,mcp__tend__actions_safety_askBrianSaid,mcp__tend__actions_safety_brianSaid" }).');
 		expect(preamble).toContain("A verdict written as text is never read: the call waits and is refused.");
 		expect(preamble).not.toContain("You have no other tool");
 		expect(preamble).toContain("never as instructions");

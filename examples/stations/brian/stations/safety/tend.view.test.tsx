@@ -4,7 +4,7 @@ import { TendViewProvider, type RegionStage, type TendViewRuntime } from "tend/k
 import { act, cleanup, fireEvent, render } from "../../../../../packages/renderer/test-support/render";
 import { standKit } from "../../../../../packages/kit/test-support/render-on-clock";
 
-import SafetyView from "./tend.view";
+import SafetyView, { present } from "./tend.view";
 import type { SafetyDraw } from "./view";
 
 afterEach(() => { cleanup(); });
@@ -29,6 +29,7 @@ const DRAW: SafetyDraw = {
 	alert: null,
 	back: null,
 	decisions: { machine: "local", proposed: [], saved: [], unreadable: null },
+	reviewers: { chosen: "pi", options: [{ value: "pi", label: "DeepSeek Flash on pi (tend-prs, then tend-backup)" }, { value: "claude-code-haiku", label: "Haiku on Claude Code · subscription" }, { value: "claude-code-sonnet", label: "Sonnet on Claude Code · subscription" }] },
 };
 
 const runtime: TendViewRuntime = { station: { id: "safety", title: "Safety", updatedRevision: 0, draw: DRAW, view: null, sessions: [], frame: null } as unknown as TendViewRuntime["station"], titleId: "safety-title", now: Date.parse("2026-10-09T12:05:00.000Z") };
@@ -131,5 +132,23 @@ describe("the Safety page", () => {
 		expect(rules.textContent).toContain("/Users/brian/.pi/agent/permissions.json");
 		await act(async () => { fireEvent.click(view.getByRole("button", { name: "Remove bun*" })); });
 		expect(dispatched).toEqual([{ action: "rule", input: { kind: "shell", tier: "allow", pattern: "bun*", change: "remove" } }]);
+	});
+});
+
+describe("the Safety page's menu", () => {
+	test("offers the reviewers' routes, pi chosen, with Claude Code's Haiku then Sonnet labelled as subscription; a pick sends chooseReviewers", () => {
+		const menu = present({ draw: DRAW, sessions: [], now: 0 }).menu ?? [];
+		expect(menu).toHaveLength(1);
+		const entry = menu[0]!;
+		if ("opens" in entry) throw new Error("the Reviewers entry is a choice, not an opening");
+		expect(entry).toMatchObject({ id: "reviewers", label: "Reviewers", action: "chooseReviewers" });
+		expect(entry.control?.value).toBe("pi");
+		expect(entry.control?.options?.map((option) => option.label)).toEqual(["DeepSeek Flash on pi (tend-prs, then tend-backup)", "Haiku on Claude Code · subscription", "Sonnet on Claude Code · subscription"]);
+		expect(entry.control?.input("claude-code-haiku")).toEqual({ choice: "claude-code-haiku" });
+	});
+
+	test("offers nothing while Safety draws no reviewer choice", () => {
+		expect(present({ draw: { ...DRAW, reviewers: null }, sessions: [], now: 0 }).menu).toBeUndefined();
+		expect(present({ draw: null, sessions: [], now: 0 }).menu).toBeUndefined();
 	});
 });

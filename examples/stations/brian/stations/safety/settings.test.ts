@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import type { ReviewerFallback } from "./reviewer";
-import { checkedRoutes, SAFETY_REVIEWER_ROUTE, SAFETY_STAND_INS, settingsOf, standInRefusal } from "./settings";
+import { checkedRoutes, SAFETY_REVIEWER_CHOICES, SAFETY_REVIEWER_ROUTE, SAFETY_STAND_INS, settingsOf, standInRefusal } from "./settings";
 
 const FLASH = { provider: "litellm", modelId: "fireworks/global/deepseek-v4-1-flash" };
 
@@ -13,9 +13,28 @@ describe("Safety's reviewer routes", () => {
 		expect(routes.every((route) => standInRefusal(route) === null)).toBe(true);
 	});
 
-	test("the settings check refuses a stand-in off pi and says why", () => {
-		const haiku: ReviewerFallback = { program: "claude-code", account: null, model: { modelId: "claude-haiku-5-5" }, label: "Haiku" };
-		expect(() => checkedRoutes(SAFETY_REVIEWER_ROUTE, [...SAFETY_STAND_INS, haiku])).toThrow("Haiku runs on claude-code: Safety's verdict tool reaches its reviewers through pi only");
+	test("the settings check refuses Claude Code off Brian's subscription accounts, and a program that is neither pi nor Claude Code", () => {
+		const haiku: ReviewerFallback = { program: "claude-code", account: null, model: { modelId: "haiku" }, label: "Haiku" };
+		expect(() => checkedRoutes(SAFETY_REVIEWER_ROUTE, [...SAFETY_STAND_INS, haiku])).toThrow("Haiku runs on Claude Code off Brian's subscription accounts (work, personal)");
+		expect(standInRefusal({ ...haiku, account: "automations" })).toContain("off Brian's subscription accounts");
+		expect(standInRefusal({ program: "codex", account: null, model: { modelId: "gpt-6" }, label: "Codex" })).toBe("Codex runs on codex: Safety runs its reviewers on pi, or on Claude Code with Brian's subscription.");
+	});
+
+	test("Brian can pick Claude Code on his subscription, Haiku first then Sonnet; pi on tend-prs stays the default, and LiteLLM Opus is still refused on price", () => {
+		const settings = settingsOf({ HOME: "/home/brian" });
+		expect(settings.choices.map(({ id, label }) => ({ id, label }))).toEqual([
+			{ id: "pi", label: "DeepSeek Flash on pi (tend-prs, then tend-backup)" },
+			{ id: "claude-code-haiku", label: "Haiku on Claude Code · subscription" },
+			{ id: "claude-code-sonnet", label: "Sonnet on Claude Code · subscription" },
+		]);
+		expect(settings.choices[0]).toMatchObject({ route: settings.reviewerRoute, standIns: settings.standIns });
+		const haiku = SAFETY_REVIEWER_CHOICES[1]!;
+		expect([haiku.route, ...haiku.standIns].map(({ program, account, model }) => `${program}/${String(account)}/${model.modelId}`)).toEqual([
+			"claude-code/work/haiku", "claude-code/personal/haiku", "pi/tend-prs/fireworks/global/deepseek-v4-1-flash", "pi/tend-backup/fireworks/global/deepseek-v4-1-flash",
+		]);
+		expect(SAFETY_REVIEWER_CHOICES.flatMap((choice) => [choice.route, ...choice.standIns]).every((route) => standInRefusal(route) === null && route.account !== "tend-base")).toBe(true);
+		expect(standInRefusal({ program: "pi", account: "tend-prs", model: { provider: "litellm", modelId: "anthropic/us/claude-opus-5-5" }, label: "Opus 5.5" })).toBe("Opus 5.5 has no price, and Safety runs only on priced models.");
+		expect(settings.choicePath).toBe("/home/brian/.local/state/tend/safety/reviewers.json");
 	});
 
 	test("the settings check refuses tend-base, an unpriced model and one above the price ceiling", () => {

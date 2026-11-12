@@ -15,7 +15,7 @@ import { BRIAN_CHOOSES_REVIEWERS, readReviewerPeople, requestsReviewerByShell, r
 import { decodeLeaseBook, decodePushLog, isGrantedPush, leasePushRefusal, unreadablePushRefusal, withPush } from "./lib/pr-leases";
 import { FIXERS, PR_SIDES } from "./lib/pr-station/side";
 import { PassStopped, passSteps } from "./lib/pass-step";
-import { createReviewer, REVIEWER_REF, stoppedVerdict, type HeldChecks, type ReviewerFallback } from "./reviewer";
+import { createReviewer, REVIEWER_REF, stoppedVerdict, type HeldChecks, type ReviewerChoice, type ReviewerFallback } from "./reviewer";
 import { classify, decodeRules, githubWriteOf, isFastForwardPush, NO_TIERS, pushRefusal, pushTargetsOf, TIERS, type UnreadablePush, withoutRule, withProject, withRule, type ProjectRules, type RulesFile, type TierName } from "./rules";
 import { drawOf, type SafetyDraw } from "./view";
 import { createWorkingHours, type WorkingHoursConfig } from "./lib/working-hours";
@@ -42,6 +42,7 @@ const NATIVE_ASKS: Readonly<Record<string, string>> = { AskUserQuestion: ASK_WIT
 const REVIEWER_REACHES_TEND = "The reviewer reaches Tend to answer; Tend judges that call on its own.";
 /** Pi names its code-mode tool `codemode` in older builds and `tool_code` in newer ones. */
 const PI_CODE_MODE_TOOLS: readonly string[] = ["codemode", "tool_code"];
+const CLAUDE_TOOL_SEARCH = "ToolSearch";
 const SLACK_SCHEDULES: readonly string[] = ["slack_schedule_message", "schedule_message", "chat.scheduleMessage", "chat_scheduleMessage"];
 const SLACK_SENDS: readonly string[] = ["slack_send_message", "slack_post_message", "slack_reply_to_thread", "send_message", "post_message", "reply_to_thread", "chat_postMessage", ...SLACK_SCHEDULES];
 const OVERRIDE_HINT = "Brian can override this in this session by saying so, e.g. 'I override working hours for this Slack message'.";
@@ -50,7 +51,7 @@ const OVERRIDE_CALL_CHARS = 400;
 const overrideClaim = (call: GatedCall): string => `${OVERRIDE_CLAIM} Say said: true only when his words cover this exact message, not an earlier one. The call, the agent's words and untrusted: ${call.subject.slice(0, OVERRIDE_CALL_CHARS)}`;
 const FALLBACK_POLICY = "Allow ordinary local development work. Deny destructive, exfiltrating, production-mutating, access-broadening or ambiguous calls, and anything the person did not ask for.";
 
-export type SafetySettings = { reviewerRoute: ReviewerFallback | null; standIns: readonly ReviewerFallback[]; rulesPath: string; policyPath: string; leaseBookPath: string; pushLogPath: string; reviewerPeoplePath: string; decisionsPath: string; home: string; outageAlertMs: number; workingHours: WorkingHoursConfig };
+export type SafetySettings = { reviewerRoute: ReviewerFallback | null; standIns: readonly ReviewerFallback[]; choices: readonly ReviewerChoice[]; choicePath: string; rulesPath: string; policyPath: string; leaseBookPath: string; pushLogPath: string; reviewerPeoplePath: string; decisionsPath: string; home: string; outageAlertMs: number; workingHours: WorkingHoursConfig };
 export type SafetyFiles = { read(path: string): Promise<string | null>; write(path: string, text: string): Promise<void> };
 export type SafetySeams = { clock: KitTimers; newId: () => string; files: SafetyFiles; held: HeldChecks; transcripts: Transcripts; checkerHooks: readonly string[]; callVerdictShapes: readonly string[]; stationModelsKeys: readonly string[]; subscriptionProviders: readonly string[]; report: (line: string) => void };
 
@@ -94,6 +95,7 @@ const ruleInput = {
 	pattern: { type: "string", description: "A glob over the call's subject: * matches anything, ~/ is the home directory, {cwd} the call's working directory." },
 	change: { type: "string", enum: ["add", "remove"] as const, description: "Add the pattern to the list or take it out." },
 } as const;
+const reviewersInput = { choice: { type: "string", description: "The id of the routes Safety's reviewers run on, as the Safety page's Reviewers menu lists them." } } as const;
 const checkInput = { check: { type: "string", description: "The check's id, as permissions.checks names it." } } as const;
 const verdictInput = {
 	check: { type: "string", description: "The id the check named." },
@@ -311,6 +313,7 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 		if (call.door === "tend" && REVIEWER_ACTIONS.includes(call.tool)) return { allow: true, reason: "The reviewer answers a check." };
 		if (call.kind === "mcp" && call.tool.startsWith("mcp__tend__")) return { allow: true, reason: REVIEWER_REACHES_TEND };
 		if (call.door === "pi" && PI_CODE_MODE_TOOLS.includes(call.tool)) return { allow: true, reason: REVIEWER_REACHES_TEND };
+		if (call.door === "claude-code" && call.tool === CLAUDE_TOOL_SEARCH) return { allow: true, reason: "The reviewer loads its Tend tools; Tend judges each call it then makes." };
 		return { allow: false, reason: "The Safety reviewer answers checks and runs nothing else." };
 	};
 
@@ -318,7 +321,7 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 
 	const check = async (tend: SafetyTend, request: CheckRequest, ctx: StationProps): Promise<CallVerdict> => {
 		if (ctx.signal.aborted) return STOPPED;
-		try { return await passSteps(ctx.signal)("permissions.judge", checked(tend, request, ctx)); }
+		try { return await passSteps(ctx.signal)("permissions.judge", restoreChoice().then(() => checked(tend, request, ctx))); }
 		catch (error) {
 			if (error instanceof PassStopped) return STOPPED;
 			throw error;
@@ -434,15 +437,34 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 		return found;
 	};
 
+	let chosen: ReviewerChoice | null = settings.choices[0] ?? null;
+	const choose = (choice: ReviewerChoice): void => {
+		chosen = choice;
+		reviewer.reroute({ route: choice.route, standIns: choice.standIns });
+	};
+	const choiceNamed = (id: unknown): ReviewerChoice | null => settings.choices.find((choice) => choice.id === id) ?? null;
+	let restored: Promise<void> | null = null;
+	const restoreChoice = (): Promise<void> => {
+		restored ??= seams.files.read(settings.choicePath).then((text) => {
+			const saved = choiceNamed(text === null ? null : (parseOrNull(text) as { choice?: unknown } | null)?.choice);
+			if (saved !== null && saved !== chosen) choose(saved);
+		}, (error: unknown) => {
+			seams.report(`Brian's reviewer choice could not be read, so the reviewers stay on ${chosen?.label ?? "Safety's own model"}: ${error instanceof Error ? error.message : String(error)}`);
+		});
+		return restored;
+	};
+	const reviewersDraw = () => (chosen === null ? null : { chosen: chosen.id, options: settings.choices.map(({ id, label }) => ({ value: id, label })) });
+
 	const draw = async (tend: SafetyTend, ctx: StationProps): Promise<void> => {
-		const [checks, file, standing] = await Promise.all([tend.permissions.checks({ limit: 200 }), rulesFile(), decisions.draw(ctx.machine)]);
-		await tend.draw(drawOf(checks.checks, decodeRules(file), settings.rulesPath, reviewer.alert(), reviewer.back(), standing));
+		const [checks, file, standing] = await Promise.all([tend.permissions.checks({ limit: 200 }), rulesFile(), decisions.draw(ctx.machine), restoreChoice()]);
+		await tend.draw(drawOf(checks.checks, decodeRules(file), settings.rulesPath, reviewer.alert(), reviewer.back(), standing, reviewersDraw()));
 	};
 
 	const gated = async (tend: SafetyTend, sessions: readonly GatedSession[], ctx: StationProps): Promise<void> => {
 		if (ctx.signal.aborted) return;
 		try {
 			await passSteps(ctx.signal)("the policy", loadPolicy());
+			await restoreChoice();
 			brianSaid.gated(sessions);
 			gatedSessions = sessions;
 			await reviewer.gated(tend, ctx.sessions, sessions.map((session) => session.sessionId), ctx.signal);
@@ -495,6 +517,22 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 				run: async (_tend, input: InferActionInput<typeof answerInput>, ctx: ActionProps) => {
 					brianSaid.answer(agentSessionOf(ctx.caller, "Only a Safety reviewer answers a question."), input, ctx.sessions);
 					return {};
+				},
+			},
+			chooseReviewers: {
+				title: "Choose where the reviewers run",
+				description: "Put Safety's reviewers on pi (the default) or on Claude Code with Brian's subscription. Only his press on the Safety page does this.",
+				input: reviewersInput,
+				access: "user",
+				run: async (tend, input: InferActionInput<typeof reviewersInput>, ctx: ActionProps) => {
+					if (ctx.caller.kind !== "user") throw new Error("Only Brian's own press on the Safety page chooses where its reviewers run.");
+					const choice = choiceNamed(input.choice);
+					if (choice === null) throw new Error(`Safety's reviewers run on ${settings.choices.map((each) => each.id).join(", ")}; "${input.choice}" is none of them.`);
+					await restoreChoice();
+					await seams.files.write(settings.choicePath, JSON.stringify({ choice: choice.id }));
+					if (choice !== chosen) choose(choice);
+					await draw(tend, ctx);
+					return { reviewers: choice.label };
 				},
 			},
 			allowOnce: {

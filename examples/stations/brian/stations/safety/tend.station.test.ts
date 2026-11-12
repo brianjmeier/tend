@@ -6,7 +6,8 @@ import { CHECK_PATIENCE_MS, local, type ActionProps, type ConversationTranscript
 import { zellij } from "tend/terminals";
 
 import { programCallOf } from "../../../../../packages/tend/src/program-calls";
-import { REVIEWER_REF, reviewsRef, type HeldChecks } from "./reviewer";
+import { REVIEWER_REF, reviewsRef, type HeldChecks, type ReviewerChoice } from "./reviewer";
+import { SAFETY_REVIEWER_CHOICES } from "./settings";
 import { BRIAN_WORKING_HOURS } from "./lib/working-hours";
 import { COMMITS_ONLY_REFUSAL, commitsOnlyRefOf } from "./lib/commits-only";
 import { createSafetyStation, RESTART_WAIT_MS, REVIEW_GIVE_UP_MS, SAFETY_MODELS, SAFETY_PRICES, SAFETY_STATION, SAFETY_SUBSCRIPTION_DEFAULT } from "./station";
@@ -16,6 +17,7 @@ const RULES = "/Users/brian/.pi/agent/permissions.json";
 const POLICY = "/Users/brian/.pi/agent/agents/permission-reviewer.md";
 const LEASES = "/Users/brian/.local/state/tend/leases/book.json";
 const PUSHES = "/Users/brian/.local/state/tend/leases/pushes.json";
+const CHOICE = "/Users/brian/.local/state/tend/safety/reviewers.json";
 
 const said = (role: "user" | "agent", text: string): ConversationTranscriptRow => ({ item: { role, parts: [{ kind: "text", text }] } });
 
@@ -33,10 +35,11 @@ const callOf = (over: Partial<GatedCall>): GatedCall => ({
 	...over,
 });
 
-const world = (files: Record<string, string>, held: HeldChecks = new Map(), checkerHooks: readonly string[] = ["check", "gated"], stationModelsKeys: readonly string[] = ["maxInputPerMillion", "defaults", "prices"], subscriptionProviders: readonly string[] = ["openai-codex"], callVerdictShapes: readonly string[] = ["allow", "unjudged"]) => {
+const world = (files: Record<string, string>, held: HeldChecks = new Map(), checkerHooks: readonly string[] = ["check", "gated"], stationModelsKeys: readonly string[] = ["maxInputPerMillion", "defaults", "prices"], subscriptionProviders: readonly string[] = ["openai-codex"], callVerdictShapes: readonly string[] = ["allow", "unjudged"], choices: readonly ReviewerChoice[] = []) => {
 	const disk = new Map(Object.entries(files));
 	const prompts: string[] = [];
 	const spawned: string[] = [];
+	const launches: { program?: string; account?: string; model?: { modelId: string } }[] = [];
 	const allowed: string[] = [];
 	const drawn: unknown[] = [];
 	let ids = 0;
@@ -49,7 +52,7 @@ const world = (files: Record<string, string>, held: HeldChecks = new Map(), chec
 		now += ms;
 		for (const [id, timer] of [...timers]) if (timer.at <= now) { timers.delete(id); timer.run(); }
 	};
-	const station = createSafetyStation(local({ terminal: zellij() }), { reviewerRoute: null, standIns: [], rulesPath: RULES, policyPath: POLICY, leaseBookPath: LEASES, pushLogPath: PUSHES, reviewerPeoplePath: `${HOME}/.local/state/tend/reviewers/people.json`, decisionsPath: `${HOME}/.local/state/tend/safety/decisions.json`, home: HOME, outageAlertMs: 15 * 60_000, workingHours: BRIAN_WORKING_HOURS }, {
+	const station = createSafetyStation(local({ terminal: zellij() }), { reviewerRoute: choices[0]?.route ?? null, standIns: choices[0]?.standIns ?? [], choices, choicePath: CHOICE, rulesPath: RULES, policyPath: POLICY, leaseBookPath: LEASES, pushLogPath: PUSHES, reviewerPeoplePath: `${HOME}/.local/state/tend/reviewers/people.json`, decisionsPath: `${HOME}/.local/state/tend/safety/decisions.json`, home: HOME, outageAlertMs: 15 * 60_000, workingHours: BRIAN_WORKING_HOURS }, {
 		clock: { now: () => now, setTimeout: (run: () => void, delayMs: number) => { timerIds += 1; timers.set(timerIds, { at: now + delayMs, run }); return timerIds; }, clearTimeout: (handle: unknown) => { timers.delete(handle as number); } },
 		newId: () => `chk-${String(++ids)}`,
 		files: { read: async (path) => disk.get(path) ?? null, write: async (path, text) => { disk.set(path, text); } },
@@ -68,7 +71,7 @@ const world = (files: Record<string, string>, held: HeldChecks = new Map(), chec
 			allowOnce: async ({ checkId }: { checkId: string }) => { allowed.push(checkId); return checks.find((check) => check.id === checkId)!; },
 		},
 		sessions: {
-			spawn: async (input: { conversation: { prompt: string } }) => { spawned.push(input.conversation.prompt); return { id: "reviewer-1" }; },
+			spawn: async (input: { conversation: { prompt: string; program?: string; account?: string; model?: { modelId: string } } }) => { const { prompt, ...launch } = input.conversation; spawned.push(prompt); launches.push(launch); return { id: "reviewer-1" }; },
 			prompt: async (input: { message: string }) => { prompts.push(input.message); },
 			delete: async () => {},
 			revive: async () => {},
@@ -80,7 +83,8 @@ const world = (files: Record<string, string>, held: HeldChecks = new Map(), chec
 		Promise.resolve(station.checker!.check(tend, { call, transcript: async () => ({ items: rows }) as never }, ctx));
 	const act = (name: string, input: object) => station.actions![name]!.run(tend, input as never, { ...ctx, caller: { kind: "user" }, agentChoice: { kind: "not-requested" }, checked: null } as ActionProps);
 	const answer = (check: string, allow: boolean, reason: string) => station.actions!.verdict!.run(tend, { check, allow, reason } as never, { ...ctx, caller: agentCaller("reviewer-1"), agentChoice: { kind: "not-requested" }, checked: null });
-	return { station, judge, act, disk, prompts, spawned, allowed, checks, drawn, tend, ctx, advance, answer, reported };
+	const actAs = (name: string, input: object, caller: ActionProps["caller"]) => station.actions![name]!.run(tend, input as never, { ...ctx, caller, agentChoice: { kind: "not-requested" }, checked: null } as ActionProps);
+	return { station, judge, act, actAs, launches, disk, prompts, spawned, allowed, checks, drawn, tend, ctx, advance, answer, reported };
 };
 
 const PI_FILE = JSON.stringify({
@@ -766,6 +770,16 @@ describe("the reviewer's own calls", () => {
 		expect(await judgeAsReviewer(callOf({ door: "pi", kind: "shell", tool: "bash", subject: "git status" }))).toEqual({ allow: false, reason: "The Safety reviewer answers checks and runs nothing else." });
 		expect(await judgeAsReviewer(callOf({ kind: "mcp", tool: "mcp__tendrils__run", subject: "mcp__tendrils__run {}" }))).toMatchObject({ allow: false });
 	});
+
+	test("on Claude Code it may load its deferred Tend tools with ToolSearch and then call its verdict; every other tool stays refused", async () => {
+		const { station, tend, ctx } = world({ [RULES]: PI_FILE });
+		const onBoard: StationProps = { ...ctx, sessions: [{ id: "reviewer-9", callsign: "safe-owl", identityRevision: 0, asks: [], machine: "local", displayName: "Safety reviewer", alive: true, refs: [REVIEWER_REF] }] };
+		const judgeAsReviewer = (tool: string, input: object) => Promise.resolve(station.checker!.check(tend, { call: callOf({ sessionId: "reviewer-9", door: "claude-code", ...programCallOf("claude-code", tool, input) }), transcript: async () => ({ items: [] }) as never }, onBoard));
+		expect(await judgeAsReviewer("ToolSearch", { query: "select:mcp__tend__actions_safety_verdict", max_results: 3 })).toEqual({ allow: true, reason: "The reviewer loads its Tend tools; Tend judges each call it then makes." });
+		expect(await judgeAsReviewer("mcp__tend__actions_safety_verdict", { check: "c", allow: true, reason: "r" })).toMatchObject({ allow: true });
+		expect(await judgeAsReviewer("Bash", { command: "git status" })).toEqual({ allow: false, reason: "The Safety reviewer answers checks and runs nothing else." });
+		expect(await judgeAsReviewer("mcp__plugin_slack_slack__slack_send_message", { channel_id: "C1", message: "hi" })).toMatchObject({ allow: false });
+	});
 });
 
 describe("Brian's overrides and rule edits", () => {
@@ -920,5 +934,42 @@ describe("a board comment the asker cites", () => {
 		const made = world({ [RULES]: PI_FILE });
 		const packet = await reviewed(made, [said("agent", `Per ${COMMENT_ID}.`)]);
 		expect(packet).toContain(`- ${COMMENT_ID}: Safety could not read board comments here, so it is not shown.`);
+	});
+});
+
+describe("Brian chooses where Safety's reviewers run", () => {
+	const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+	const routeOf = ({ program, account, model }: { program?: string; account?: string; model?: { modelId: string } }) => `${String(program)}/${String(account)}/${String(model?.modelId)}`;
+	const lastDraw = (made: ReturnType<typeof world>) => made.drawn.at(-1) as { reviewers: { chosen: string } | null };
+	const choosing = (files: Record<string, string>) => world({ [RULES]: "{}", ...files }, new Map(), undefined, undefined, undefined, undefined, SAFETY_REVIEWER_CHOICES);
+
+	test("reviewers start on pi with tend-prs; after his press on Haiku the next reviewer runs on Claude Code with his work subscription, and the page shows his pick", async () => {
+		const made = choosing({});
+		const first = made.judge(callOf({ subject: "git push origin main" }));
+		await settle();
+		expect(made.launches.map(routeOf)).toEqual(["pi/tend-prs/fireworks/global/deepseek-v4-1-flash"]);
+		const checkId = /Check (chk-\d+)/.exec([...made.spawned, ...made.prompts].join("\n"))![1]!;
+		await made.answer(checkId, true, "fine");
+		await first;
+		expect(await made.act("chooseReviewers", { choice: "claude-code-haiku" })).toEqual({ reviewers: "Haiku on Claude Code · subscription" });
+		expect(JSON.parse(made.disk.get(CHOICE)!)).toEqual({ choice: "claude-code-haiku" });
+		expect(lastDraw(made).reviewers?.chosen).toBe("claude-code-haiku");
+		void made.judge(callOf({ subject: "git push origin release" }));
+		await settle();
+		expect(made.launches.map(routeOf)).toEqual(["pi/tend-prs/fireworks/global/deepseek-v4-1-flash", "claude-code/work/haiku"]);
+	});
+
+	test("his pick outlives a reload: a fresh Safety reads it and starts reviewers on it", async () => {
+		const made = choosing({ [CHOICE]: JSON.stringify({ choice: "claude-code-sonnet" }) });
+		void made.judge(callOf({ subject: "git push origin main" }));
+		await settle();
+		expect(made.launches.map(routeOf)).toEqual(["claude-code/work/sonnet"]);
+	});
+
+	test("only his own press chooses: an agent is refused, and so is a route Safety does not offer", async () => {
+		const made = choosing({});
+		await expect(made.actAs("chooseReviewers", { choice: "claude-code-haiku" }, agentCaller("worker-1"))).rejects.toThrow("Only Brian's own press on the Safety page chooses where its reviewers run.");
+		await expect(made.act("chooseReviewers", { choice: "claude-code-opus" })).rejects.toThrow(`Safety's reviewers run on pi, claude-code-haiku, claude-code-sonnet; "claude-code-opus" is none of them.`);
+		expect(made.disk.has(CHOICE)).toBe(false);
 	});
 });

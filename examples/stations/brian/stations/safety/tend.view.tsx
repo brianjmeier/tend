@@ -15,6 +15,7 @@ import {
 	Press,
 	RegionIntake,
 	type RegionProps,
+	type StationPresenter,
 	Tip,
 	useControls,
 } from "tend/kit";
@@ -187,3 +188,9 @@ export default function SafetyView({ draw, dispatch }: RegionProps<SafetyDraw>) 
 		</>
 	);
 }
+
+export const present: StationPresenter<SafetyDraw | null> = ({ draw }) => {
+	const reviewers = draw?.reviewers ?? null;
+	if (reviewers === null) return {};
+	return { menu: [{ id: "reviewers", label: "Reviewers", action: "chooseReviewers", control: { value: reviewers.chosen, options: reviewers.options, input: (choice) => ({ choice }) } }] };
+};

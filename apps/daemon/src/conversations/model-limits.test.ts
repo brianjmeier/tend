@@ -157,12 +157,12 @@ describe("a capped station's fallback", () => {
 describe("markRefusedModels", () => {
   test("each refused row carries its refusal; allowed rows carry none", () => {
     const rows = [{ value: "litellm/openai/us/gpt-5.6-luna", name: "GPT 5.6 Luna", cost: { input: 0.2, output: 0.8 } }, { value: "litellm/anthropic/us/claude-fable-5", name: "Claude Fable 5", cost: { input: 10, output: 50 } }, { provider: "litellm", id: "mystery", name: "Mystery" }]
-    expect(markRefusedModels(gate(), rows)).toEqual([
+    expect(markRefusedModels(gate(), "pi", rows)).toEqual([
       rows[0],
       { ...rows[1], refusal: "Claude Fable 5 costs $10.00 per 1M input tokens; Safety allows at most $0.50." },
       { ...rows[2], refusal: "Mystery reports no price per 1M input tokens; Safety allows only priced models up to $0.50." },
     ])
-    expect(markRefusedModels(undefined, rows)).toEqual(rows)
+    expect(markRefusedModels(undefined, "pi", rows)).toEqual(rows)
   })
 })
 
@@ -177,7 +177,7 @@ describe("a subscription model costs no per-token spend", () => {
   })
 
   test("the picker offers openai-codex rows unrefused beside refused litellm ones", () => {
-    const rows = markRefusedModels(gate(), [{ value: "openai-codex/gpt-6-luna", name: "GPT 6 Luna" }, { value: "litellm/mystery", name: "Mystery" }])
+    const rows = markRefusedModels(gate(), "pi", [{ value: "openai-codex/gpt-6-luna", name: "GPT 6 Luna" }, { value: "litellm/mystery", name: "Mystery" }])
     expect(rows.map((row) => "refusal" in row)).toEqual([false, true])
   })
 })
@@ -195,5 +195,15 @@ describe("a sign-in program's model costs no per-token spend", () => {
 
   test("a pi model on a LiteLLM key is still held to the ceiling", () => {
     expect(choiceRefusal(signedIn, { program: "pi", account: "automations", model: MYSTERY })).toBe("Mystery reports no price per 1M input tokens; Safety allows only priced models up to $0.50.")
+  })
+})
+
+describe("Claude Code runs on a person's subscription, never a per-token key", () => {
+  test("Safety offers Claude Code's Haiku and Sonnet unrefused, while LiteLLM's Opus on pi is still refused on price", () => {
+    const claude = [{ value: "haiku", resolves: "claude-haiku-4-5-20251001", name: "Haiku" }, { value: "sonnet", resolves: "claude-sonnet-5", name: "Sonnet" }]
+    expect(markRefusedModels(gate(), "claude-code", claude)).toEqual(claude)
+    const opus = [{ value: "litellm/anthropic/us/claude-opus-5-5", name: "Opus 5.5", cost: { input: 5, output: 25 } }]
+    expect(markRefusedModels(gate(), "pi", opus)).toEqual([{ ...opus[0]!, refusal: "Opus 5.5 costs $5.00 per 1M input tokens; Safety allows at most $0.50." }])
+    expect(choiceRefusal(gate(), { program: "claude-code", account: "work", model: { modelId: "haiku" } })).toBeUndefined()
   })
 })
