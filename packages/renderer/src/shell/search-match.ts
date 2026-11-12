@@ -35,8 +35,10 @@ const indexed = (original: string): Indexed => {
   const cased: string[] = []
   let at = 0
   for (const char of original) {
-    for (const piece of searchText(char)) {
-      text += piece
+    // Per UTF-16 unit, not per code point: `text` is indexed by units, and from/to/cased must stay in step with it.
+    const pieces = searchText(char)
+    for (let unit = 0; unit < pieces.length; unit += 1) {
+      text += pieces[unit]
       from.push(at)
       to.push(at + char.length)
       cased.push(char)

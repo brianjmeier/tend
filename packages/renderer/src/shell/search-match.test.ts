@@ -65,3 +65,13 @@ describe("matched ranges", () => {
     expect(searchScorer("fix")("Fix it", "fix")).toMatchObject({ fields: [] })
   })
 })
+
+describe("titles with characters outside the basic plane", () => {
+  test("an emoji before a word neither throws nor shifts the bold letters", () => {
+    const match = searchScorer("x")("😀 Xylo")
+    expect(match).toMatchObject({ ranges: [[3, 4]] })
+  })
+  test("every query letter typed against an emoji title answers without throwing", () => {
+    for (const query of ["s", "sa", "saf", "x", ">", "#4", "zz"]) expect(() => searchScorer(query)("🐻 sandy-bear · 😀 x")).not.toThrow()
+  })
+})
