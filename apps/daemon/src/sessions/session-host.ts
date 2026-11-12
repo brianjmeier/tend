@@ -3383,7 +3383,8 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       speakably(`The station "${targetStationId}" is not running.`)
     }
     requireLikeHomes(id, found.session, targetStationId, destination)
-    if (found.stationId !== targetStationId && options.grantStore !== undefined) {
+    if (found.stationId === targetStationId) return
+    if (options.grantStore !== undefined) {
       await options.grantStore.revokeSession({ issuer: found.stationId, sessionId: id })
     }
     await writer.write((document: StateDocument) => {
@@ -3419,26 +3420,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
         ? { ...unseated, lifecycleOwner: { stationId: targetStationId } }
         : unseated
       const arrived = { ...movedAway(arriving, current.stationId, targetStationId), card: { ...moving.card, station: null } }
-      if (current.stationId !== targetStationId) return withRole(document, id, targetStationId, () => arrived)
-      return {
-        ...document,
-        stations: document.stations.map((station) =>
-          station.id === targetStationId
-            ? {
-                ...station,
-                sessions: [
-                  ...station.sessions,
-                  arrived,
-                ],
-              }
-            : {
-                ...station,
-                sessions: station.sessions.filter(
-                  (session) => session.id !== id,
-                ),
-              },
-        ),
-      }
+      return withRole(document, id, targetStationId, () => arrived)
     })
     void hostingPort?.runArrival(targetStationId, {
       id,

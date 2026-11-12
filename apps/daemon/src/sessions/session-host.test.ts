@@ -220,6 +220,22 @@ test("a forged issuer cannot survive a mint or a move", async () => {
   expect((await grantStore!.list()).filter((entry) => entry.state === "active")).toEqual([])
 })
 
+test("a session moved to the station that already holds it stays there once, and no arrival runs", async () => {
+  const { host, writer } = await openWorld()
+  const arrivals: string[] = []
+  host.wireHosting(hostingPort({
+    declaredFacts: () => ({ machine: "local", terminal: "fake" }),
+    runArrival: async (stationId) => { arrivals.push(stationId) },
+  }))
+  const session = await host.verbsFor("workers").spawn({ displayName: "Worker", launch: { executable: "sh" } })
+  const before = projectSnapshot(writer.current())
+  await host.userVerbs().move(session.id, "workers")
+  const held = projectSnapshot(writer.current()).stations.map((station) => [station.id, station.sessions.map((each) => each.id)])
+  expect(held).toEqual([["workers", [session.id]], ["planner", []]])
+  expect(writer.current().revision).toBe(before.revision)
+  expect(arrivals).toEqual([])
+})
+
 test("a paused admission serializes journal commit with revocation and move", async () => {
   const { host, grantStore, grantJournal } = await openWorld({ grants: true })
   host.wireHosting(hostingPort({ declaredFacts: () => ({ machine: "local", terminal: "fake" }) }))
