@@ -112,6 +112,21 @@ describe("the rules decide first", () => {
 		expect(spawned).toEqual([]);
 	});
 
+	test("Claude Code's own subagents are refused with Workers' delegate, without a review; ToolSearch and pi's tools are untouched", async () => {
+		const { judge, spawned } = world({ [RULES]: JSON.stringify({ tend: { other: { allow: ["Agent *", "Task *", "ToolSearch *"] } } }) });
+		const delegate =
+			"Subagents run as Tend Workers so they show on the board: call actions.workers.delegate with the task (it answers a worker id), then actions.workers.wait for it or carry on until its completion mail. Brief it fully: it starts knowing nothing of your work.";
+		expect(await judge(callOf({ kind: "other", tool: "Agent", subject: 'Agent {"subagent_type":"Explore"}' }))).toEqual({ allow: false, reason: delegate });
+		expect(await judge(callOf({ kind: "other", tool: "Task", subject: "Task {}" }))).toEqual({ allow: false, reason: delegate });
+		expect(await judge(callOf({ kind: "other", tool: "AskUserQuestion", subject: "AskUserQuestion {}" }))).toEqual({
+			allow: false,
+			reason: "Ask with mcp__tend__sessions_ask: it puts your question on your board and you keep working.",
+		});
+		expect(await judge(callOf({ kind: "other", tool: "ToolSearch", subject: "ToolSearch {}" }))).toEqual({ allow: true, reason: "Matched ToolSearch *" });
+		expect(await judge(callOf({ door: "pi", kind: "other", tool: "Agent", subject: "Agent {}" }))).toEqual({ allow: true, reason: "Matched Agent *" });
+		expect(spawned).toEqual([]);
+	});
+
 	test("a rules file that cannot be read whole fails the check, so the gate refuses it as unavailable", async () => {
 		const { judge } = world({ [RULES]: "{ not json" });
 		await expect(judge(callOf({}))).rejects.toThrow();

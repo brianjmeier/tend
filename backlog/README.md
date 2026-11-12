@@ -592,6 +592,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-437 — Tend schedules Slack messages, not Slack: they can be seen, edited and cancelled, and are written when they go out](upkeep/issues/437-tend-owns-scheduled-slack-sends.md) | bug | done |
 | [UPK-438 — A "Preview live" comment reads as live, and a round moves only on its own head's deploy](upkeep/issues/438-a-live-preview-comment-reads-as-live.md) | bug | done |
 | [UPK-439 — Brian's typed "yes" in a Worker's own conversation names its reviewers, and a refusal carries Safety's reason](upkeep/issues/439-brians-typed-yes-in-a-workers-conversation-names-reviewers.md) | bug | done |
+| [UPK-440 — Claude Code's own subagents are refused in Tend and sent to Workers' delegate](upkeep/issues/440-claude-code-subagents-go-to-workers-delegate.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

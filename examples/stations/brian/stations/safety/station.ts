@@ -39,6 +39,9 @@ export const BRIAN_SAID_WAIT_MS = 120_000;
 const BRIAN_SAID_MAX_PAGES = 200;
 const ASK_WITH_TEND = "Ask with mcp__tend__sessions_ask: it puts your question on your board and you keep working.";
 const NATIVE_ASKS: Readonly<Record<string, string>> = { AskUserQuestion: ASK_WITH_TEND, ask_user: ASK_WITH_TEND };
+const DELEGATE_WITH_WORKERS =
+	"Subagents run as Tend Workers so they show on the board: call actions.workers.delegate with the task (it answers a worker id), then actions.workers.wait for it or carry on until its completion mail. Brief it fully: it starts knowing nothing of your work.";
+const NATIVE_SUBAGENTS: Readonly<Record<string, string>> = { Agent: DELEGATE_WITH_WORKERS, Task: DELEGATE_WITH_WORKERS };
 const REVIEWER_REACHES_TEND = "The reviewer reaches Tend to answer; Tend judges that call on its own.";
 /** Pi names its code-mode tool `codemode` in older builds and `tool_code` in newer ones. */
 const PI_CODE_MODE_TOOLS: readonly string[] = ["codemode", "tool_code"];
@@ -343,6 +346,7 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 		const { call } = request;
 		brianSaid.remember(call.sessionId, request.transcript);
 		if (call.kind === "other" && Object.hasOwn(NATIVE_ASKS, call.tool)) return { allow: false, reason: NATIVE_ASKS[call.tool]! };
+		if (call.door === "claude-code" && call.kind === "other" && Object.hasOwn(NATIVE_SUBAGENTS, call.tool)) return { allow: false, reason: NATIVE_SUBAGENTS[call.tool]! };
 		const offHours = await offHoursSlack(tend, call, ctx);
 		if ("refused" in offHours) return offHours.refused;
 		const verdict = await withBrianSaid(tend, call, await ruled(tend, request, ctx), ctx);

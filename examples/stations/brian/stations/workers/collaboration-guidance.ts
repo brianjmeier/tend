@@ -13,6 +13,7 @@ description: Use when delegating or supervising Workers, reporting to a supervis
 
 Use Workers' authored actions to delegate and coordinate sessions. Do not use
 your program's own subagents for work that should appear as a Worker.
+Claude Code's Agent tool is refused in Tend; use actions.workers.delegate.
 
 ## Delegating and reporting
 
