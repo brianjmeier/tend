@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { decodeHomeGarden, HOME_GARDEN_ID, parentInTree, placementRefusal, type Tree } from "./garden-tree"
+import { decodeHomeGarden, HOME_GARDEN_ID, placementRefusal, type Tree } from "./garden-tree"
 import { decodeGardenBoard } from "./garden-board"
 
 const refuse = (detail: string): never => {
@@ -24,13 +24,6 @@ describe("a garden's board on the wire", () => {
     expect(decodeHomeGarden({ board, tendy: { kind: "tendy", id: "sess-a" } }, "homeGarden", refuse)).toEqual({ board, tendy: { kind: "tendy", id: "sess-a" } } as never)
     expect(() => decodeHomeGarden({ board }, "homeGarden", refuse)).toThrow("homeGarden")
     expect(() => decodeHomeGarden({ board, tendy: { kind: "tendy" } }, "homeGarden", refuse)).toThrow("homeGarden.tendy is missing \"id\"")
-  })
-})
-
-describe("the tree a merged view checks an adoption against", () => {
-  test("a Tendy's parent is the Tendy that started it, unless that one is missing or the chain loops back", () => {
-    const parentOf = parentInTree([{ id: "lead" }, { id: "child", parentId: "lead" }, { id: "stray", parentId: "unreachable" }, { id: "a", parentId: "b" }, { id: "b", parentId: "a" }, { id: "self", parentId: "self" }])
-    expect(["lead", "child", "stray", "a", "b", "self", "unknown"].map(parentOf)).toEqual([undefined, "lead", undefined, undefined, "a", undefined, undefined])
   })
 })
 

@@ -1,16 +1,18 @@
 import { describe, expect, test } from "bun:test"
 
-import { CATALOGUE, HOME_TEMPLATE } from "../test-support/garden-boards"
-import { addRegion, COMPONENTS, editTemplate, moveRegion, parseTemplate, removeRegion, sourceKey, type Region, type Template } from "./garden-template"
+import { addedOneByOne, CATALOGUE, HOME_TEMPLATE } from "../test-support/garden-boards"
+import { addRegion, COMPONENTS, editTemplate, moveRegion, sourceKey, type Region, type Template } from "./garden-template"
 
-const parsed = (input: unknown): Template => {
-  const outcome = parseTemplate(input, CATALOGUE)
+type Built = { readonly id: string; readonly regions: readonly unknown[] }
+
+const parsed = (input: Built): Template => {
+  const outcome = addedOneByOne(input, CATALOGUE)
   if (outcome.kind === "refused") throw new Error(outcome.reasons.join("\n"))
   return outcome.template
 }
 
-const refusals = (input: unknown): readonly string[] => {
-  const outcome = parseTemplate(input, CATALOGUE)
+const refusals = (input: Built): readonly string[] => {
+  const outcome = addedOneByOne(input, CATALOGUE)
   if (outcome.kind === "template") throw new Error("the template was taken")
   return outcome.reasons
 }
@@ -24,9 +26,8 @@ const sidebar: Region = {
 }
 
 const lone = (region: unknown) => ({ id: "lone", regions: [region] })
-const addTo = (template: Template, region: unknown) => ({ ...template, regions: [...template.regions, region] })
 
-describe("parsing a template", () => {
+describe("a template built one added region at a time", () => {
   test("Home's template survives a trip through JSON unchanged", () => {
     expect(parsed(JSON.parse(JSON.stringify(HOME_TEMPLATE)))).toEqual(HOME_TEMPLATE)
   })
@@ -43,8 +44,8 @@ describe("parsing a template", () => {
 
   test("the sources are whatever the caller registers: a name the catalogue lacks is refused, one it adds is taken", () => {
     const pulls = { ...sidebar, component: "bound-list", source: { name: "gitlab.merges", params: { project: "acme" } } }
-    expect(parseTemplate(lone(pulls), CATALOGUE).kind).toBe("refused")
-    expect(parseTemplate(lone(pulls), { ...CATALOGUE, "gitlab.merges": { shape: "list", params: ["project"] } }).kind).toBe("template")
+    expect(addedOneByOne(lone(pulls), CATALOGUE).kind).toBe("refused")
+    expect(addedOneByOne(lone(pulls), { ...CATALOGUE, "gitlab.merges": { shape: "list", params: ["project"] } }).kind).toBe("template")
   })
 
   test("a source the component cannot show is refused with the sources it can show", () => {
@@ -76,16 +77,15 @@ describe("parsing a template", () => {
     expect(at({ column: 10, columns: 4 })).toEqual(['Region "sidebar": from column 10 it may take 1 to 3 columns, not 4.'])
   })
 
-  test("rows are not capped", () => {
+  test("a region takes any rows below its own, up to the grid's last row", () => {
     expect(parsed(lone({ ...sidebar, area: { column: 1, row: 40, columns: 12, rows: 30 } })).regions[0]!.area).toEqual({ column: 1, row: 40, columns: 12, rows: 30 })
   })
 
   test("two regions that cover one cell are refused, naming both", () => {
-    expect(refusals(addTo(HOME_TEMPLATE, sidebar))).toEqual(['Regions "tendy" and "sidebar" overlap.', 'Regions "asks" and "sidebar" overlap.', 'Regions "running" and "sidebar" overlap.'])
+    expect(addRegion(HOME_TEMPLATE, sidebar, CATALOGUE)).toEqual({ kind: "refused", reasons: ['Regions "tendy" and "sidebar" overlap.', 'Regions "asks" and "sidebar" overlap.', 'Regions "running" and "sidebar" overlap.'] })
   })
 
-  test("a field nobody reads is refused by name, on the template, a region, its area and its source", () => {
-    expect(refusals({ ...lone(sidebar), layout: "wide" })).toEqual(['The template has "layout", which a template does not take. It takes: id, regions.'])
+  test("a field nobody reads is refused by name, on a region, its area and its source", () => {
     expect(refusals(lone({ ...sidebar, colour: "red" }))).toEqual(['Region "sidebar" has "colour", which a region does not take. It takes: id, title, area, component, source.'])
     expect(refusals(lone({ ...sidebar, area: { ...sidebar.area, order: 2 } }))).toEqual(['Region "sidebar": the area has "order", which it does not take. It takes: column, row, columns, rows.'])
     expect(refusals(lone({ ...sidebar, source: { ...sidebar.source, cache: true } }))).toEqual(['Region "sidebar": the source has "cache", which it does not take. It takes: name, params.'])
@@ -94,7 +94,6 @@ describe("parsing a template", () => {
   test("a missing field is refused by name, never filled in", () => {
     const { title: _title, ...untitled } = sidebar
     expect(refusals(lone(untitled))).toEqual(['Region "sidebar": title must be words or null.'])
-    expect(refusals({ regions: [] })).toEqual(["A template needs an id."])
   })
 
   test("two regions with one id are refused", () => {
@@ -115,7 +114,7 @@ describe("a source's key", () => {
 
 describe("editing a template", () => {
   const roomy = (template: Template): Template => {
-    const outcome = removeRegion(template, "asks")
+    const outcome = editTemplate(template, { kind: "remove", region: "asks" }, CATALOGUE)
     if (outcome.kind === "refused") throw new Error(outcome.reasons.join("\n"))
     return outcome.template
   }
@@ -152,10 +151,10 @@ describe("editing a template", () => {
   })
 
   test("removing a region drops it; removing one that is not there is refused", () => {
-    const outcome = removeRegion(HOME_TEMPLATE, "running")
+    const outcome = editTemplate(HOME_TEMPLATE, { kind: "remove", region: "running" }, CATALOGUE)
     if (outcome.kind === "refused") throw new Error(outcome.reasons.join("\n"))
     expect(outcome.template.regions.map((region) => region.id)).not.toContain("running")
-    expect(removeRegion(HOME_TEMPLATE, "running-twice").kind).toBe("refused")
+    expect(editTemplate(HOME_TEMPLATE, { kind: "remove", region: "running-twice" }, CATALOGUE).kind).toBe("refused")
   })
 })
 
@@ -207,7 +206,7 @@ describe("how much a template takes", () => {
   const listing = (params: Record<string, string>) => ({ ...sidebar, component: "bound-list", source: { name: "wide.list", params } })
   const filled = (names: readonly string[], value: string) => Object.fromEntries(names.map((name) => [name, value]))
 
-  test("a template holds 48 regions, and one more is refused, whether parsed or added", () => {
+  test("a template holds 48 regions, and one more is refused", () => {
     expect(parsed(cells(48)).regions).toHaveLength(48)
     expect(refusals(cells(49))).toEqual(["A template holds at most 48 regions, not 49. Remove one first."])
     expect(addRegion(parsed(cells(48)), { ...sidebar, area: { column: 1, row: 9, columns: 1, rows: 1 } }, CATALOGUE)).toEqual({
@@ -228,13 +227,13 @@ describe("how much a template takes", () => {
 
   test("a source's name takes 128 characters and no more", () => {
     const named = (name: string) => lone({ ...sidebar, component: "bound-list", source: { name, params: {} } })
-    expect(parseTemplate(named("s".repeat(128)), { ...CATALOGUE, ["s".repeat(128)]: { shape: "list", params: [] } }).kind).toBe("template")
+    expect(addedOneByOne(named("s".repeat(128)), { ...CATALOGUE, ["s".repeat(128)]: { shape: "list", params: [] } }).kind).toBe("template")
     expect(refusals(named("s".repeat(129)))).toEqual(['Region "sidebar": a source\'s name is at most 128 characters, not 129. Use a shorter one.'])
   })
 
   test("a source is given 8 parameters and no more", () => {
-    expect(parseTemplate(lone(listing(filled(longParams(8), "x"))), wide(longParams(8))).kind).toBe("template")
-    expect(parseTemplate(lone(listing(filled(longParams(9), "x"))), wide(longParams(9)))).toEqual({
+    expect(addedOneByOne(lone(listing(filled(longParams(8), "x"))), wide(longParams(8))).kind).toBe("template")
+    expect(addedOneByOne(lone(listing(filled(longParams(9), "x"))), wide(longParams(9)))).toEqual({
       kind: "refused",
       reasons: ['Region "sidebar": a source takes at most 8 parameters, not 9. Remove some.'],
     })
@@ -242,13 +241,13 @@ describe("how much a template takes", () => {
 
   test("a parameter's name and its value each take 256 characters and no more", () => {
     const key = (length: number) => "k".repeat(length)
-    expect(parseTemplate(lone(listing({ [key(256)]: "x" })), wide([key(256)])).kind).toBe("template")
-    expect(parseTemplate(lone(listing({ [key(257)]: "x" })), wide([key(257)]))).toEqual({
+    expect(addedOneByOne(lone(listing({ [key(256)]: "x" })), wide([key(256)])).kind).toBe("template")
+    expect(addedOneByOne(lone(listing({ [key(257)]: "x" })), wide([key(257)]))).toEqual({
       kind: "refused",
       reasons: ['Region "sidebar": a parameter\'s name is at most 256 characters, not 257. Use a shorter one.'],
     })
-    expect(parseTemplate(lone(listing({ repo: "v".repeat(256) })), wide(["repo"])).kind).toBe("template")
-    expect(parseTemplate(lone(listing({ repo: "v".repeat(257) })), wide(["repo"]))).toEqual({
+    expect(addedOneByOne(lone(listing({ repo: "v".repeat(256) })), wide(["repo"])).kind).toBe("template")
+    expect(addedOneByOne(lone(listing({ repo: "v".repeat(257) })), wide(["repo"]))).toEqual({
       kind: "refused",
       reasons: ['Region "sidebar": the value of "repo" is at most 256 characters, not 257. Use a shorter one.'],
     })
@@ -288,8 +287,8 @@ describe("a source that takes no parameters", () => {
   const tendies = { id: "tendies", title: null, area: { column: 1, row: 1, columns: 4, rows: 1 }, component: "tendies", source: { name: "garden.tendies", params: {} } }
 
   test("is bound with no parameters, and one given a parameter is told it takes none", () => {
-    expect(parseTemplate(lone(tendies), bare).kind).toBe("template")
-    expect(parseTemplate(lone({ ...tendies, source: { name: "garden.tendies", params: { garden: "home" } } }), bare)).toEqual({
+    expect(addedOneByOne(lone(tendies), bare).kind).toBe("template")
+    expect(addedOneByOne(lone({ ...tendies, source: { name: "garden.tendies", params: { garden: "home" } } }), bare)).toEqual({
       kind: "refused",
       reasons: ['Region "tendies": garden.tendies takes no parameters. Not taken: garden.'],
     })

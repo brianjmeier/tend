@@ -1,4 +1,4 @@
-import { COMPONENTS, EDIT_KEYS, GRID_COLUMNS, type BoardEdit, type ComponentName, type GridArea, type Region, type Template } from "./garden-template"
+import { AREA_KEYS, COMPONENTS, EDIT_KEYS, GRID_COLUMNS, REGION_KEYS, SOURCE_KEYS, TEMPLATE_KEYS, type BoardEdit, type ComponentName, type GridArea, type Region, type Template } from "./garden-template"
 import { expectExactRecord, expectList, expectNonEmptyString, expectNullableString, expectOneOf, expectRecord, expectString, type Refuse } from "./decode"
 import { isIsoStamp } from "./wire-vocabulary"
 
@@ -23,7 +23,7 @@ const expectWhole = (value: unknown, least: number, most: number, where: string,
 }
 
 const decodeArea = (value: unknown, where: string, refuse: Refuse): GridArea => {
-  const record = expectExactRecord(value, ["column", "row", "columns", "rows"], where, refuse)
+  const record = expectExactRecord(value, AREA_KEYS, where, refuse)
   return {
     column: expectWhole(record.column, 1, GRID_COLUMNS, `${where}.column`, refuse),
     row: expectWhole(record.row, 1, Number.MAX_SAFE_INTEGER, `${where}.row`, refuse),
@@ -36,8 +36,8 @@ const decodeParams = (value: unknown, where: string, refuse: Refuse): Record<str
   Object.fromEntries(Object.entries(expectRecord(value, where, refuse)).map(([key, param]) => [key, expectString(param, `${where}.${key}`, refuse)]))
 
 const decodeRegion = (value: unknown, where: string, refuse: Refuse): Region => {
-  const record = expectExactRecord(value, ["id", "title", "area", "component", "source"], where, refuse)
-  const source = expectExactRecord(record.source, ["name", "params"], `${where}.source`, refuse)
+  const record = expectExactRecord(value, REGION_KEYS, where, refuse)
+  const source = expectExactRecord(record.source, SOURCE_KEYS, `${where}.source`, refuse)
   return {
     id: expectNonEmptyString(record.id, `${where}.id`, refuse),
     title: expectNullableString(record.title, `${where}.title`, refuse),
@@ -48,7 +48,7 @@ const decodeRegion = (value: unknown, where: string, refuse: Refuse): Region => 
 }
 
 const decodeTemplate = (value: unknown, where: string, refuse: Refuse): Template => {
-  const record = expectExactRecord(value, ["id", "regions"], where, refuse)
+  const record = expectExactRecord(value, TEMPLATE_KEYS, where, refuse)
   return { id: expectNonEmptyString(record.id, `${where}.id`, refuse), regions: expectList(record.regions, `${where}.regions`, refuse, decodeRegion) }
 }
 

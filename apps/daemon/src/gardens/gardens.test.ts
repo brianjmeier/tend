@@ -1,16 +1,16 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 
-import { gardenOf } from "../../../../packages/gardens/src/snapshot-boards"
 import { CORE_SOURCES, STARTER_BOARDS } from "../../../../packages/protocol/src/garden-starter-boards"
+import { addedOneByOne } from "../../../../packages/protocol/test-support/garden-boards"
 import type { Region } from "../../../../packages/protocol/src/garden-template"
 import { lockedBoard } from "../../../../packages/protocol/src/garden-board"
-import type { TendBoardSnapshot } from "../../../../packages/protocol/src/client"
 import { HOME_GARDEN_ID } from "../../../../packages/protocol/src/garden-tree"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
 import { projectSnapshot, type SessionRecord, type StationRecord } from "../state/state-document"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
 import { testIds } from "../test-support/ids"
+import { gardenTendiesOf } from "../test-support/test-daemon"
 import { temporaryDirectories } from "../test-support/temporary-directories"
 import type { Caller } from "../transport/caller"
 import { createGardens, GARDENS_SHUTDOWN_MESSAGE, HOME_ELSEWHERE_MESSAGE, type Gardens } from "./gardens"
@@ -87,11 +87,8 @@ const openWorld = async (stations: StationRecord[]): Promise<World> => {
 const parentOf = (world: World, id: string) =>
   world.writer.current().stations.flatMap((each) => each.sessions).find((each) => each.id === id)?.parentId
 
-const tendiesIn = (world: World) => {
-  const tendies = gardenOf(projectSnapshot(world.writer.current()) as TendBoardSnapshot)?.tendies
-  if (tendies === undefined) throw new Error("The snapshot carries no gardens.")
-  return tendies.map(({ session, parent }) => ({ id: session.id, parent, board: session.board }))
-}
+const tendiesIn = (world: World) =>
+  gardenTendiesOf(world.writer.current()).map(({ session, parent }) => ({ id: session.id, parent, board: session.board }))
 
 const treeOf = (world: World) => tendiesIn(world).map(({ id, parent }) => [id, parent])
 
@@ -216,8 +213,7 @@ describe("a garden's board", () => {
   })
 
   test("every starter board is valid against the sources core registers", async () => {
-    const { parseTemplate } = await import("../../../../packages/protocol/src/garden-template")
-    for (const template of Object.values(STARTER_BOARDS)) expect(parseTemplate(template, CORE_SOURCES)).toEqual({ kind: "template", template })
+    for (const template of Object.values(STARTER_BOARDS)) expect(addedOneByOne(template, CORE_SOURCES)).toEqual({ kind: "template", template })
   })
 
   test("a proposal shows in the read and in the snapshot, beside the template it would change", async () => {

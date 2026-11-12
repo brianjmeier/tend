@@ -1,3 +1,4 @@
+import { lockedBoard, type GardenBoard } from "./garden-board"
 import type { SourceBinding, SourceCatalogue, Template } from "./garden-template"
 
 export const own = (name: string): SourceBinding => ({ name, params: {} })
@@ -37,6 +38,8 @@ export const STARTER_BOARDS: Readonly<Record<StarterBoardName, Template>> = {
   },
   blank: { id: "blank", regions: [] },
 }
+
+export const starterBoard = (name: StarterBoardName): GardenBoard => lockedBoard(structuredClone(STARTER_BOARDS[name]))
 
 export const isStarterBoardName = (name: unknown): name is StarterBoardName =>
   (STARTER_BOARD_NAMES as readonly unknown[]).includes(name)

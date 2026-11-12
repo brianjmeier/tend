@@ -9,15 +9,9 @@ import type { TendBoardSnapshot } from "../../packages/protocol/src/client"
 import { isSplitStateDocument, joinStateDocument, STATE_PARTS_DIRECTORY } from "../../apps/daemon/src/state/state-document-parts"
 import { STATE_DOCUMENT_FILENAME } from "../../apps/daemon/src/state/state-writer"
 import { startPeerDaemon, type Owned } from "./peer-daemon"
-import { closeWorlds, delegateWorker, expectOk, installStation, installTerminal, openWorld, rpc, sessionById, streamFrames, TEST_TIMEOUT_MS, until, type World, type WorldPeer } from "./world"
+import { closeWorlds, delegateWorker, expectOk, installStation, installTerminal, openWorld, rpc, sessionById, snapshotStream, TEST_TIMEOUT_MS, until, type World, type WorldPeer } from "./world"
 
 const PEER = { machineId: "brian@dev.internal", host: "dev-brian" } as const
-
-const peerRpc = async (socket: string, name: string, input: Record<string, unknown>, token?: string): Promise<{ status: number; body: any }> => {
-  const response = await fetch(`http://tend.local/v1/rpc/${name}`, { unix: socket, method: "POST",
-    headers: { "content-type": "application/json", ...(token === undefined ? {} : { authorization: `Bearer ${token}` }) }, body: JSON.stringify(input) })
-  return { status: response.status, body: await response.json() }
-}
 
 const peerToken = (stateDirectory: string, sessionId: string): Promise<string> =>
   until("the peer daemon to persist the session credential", async () => {
@@ -57,25 +51,12 @@ export default defineStation({
   await world.host.tick()
 }
 
-const firstSnapshot = async (socketPath: string): Promise<TendBoardSnapshot> => {
-  const response = await fetch("http://tend.local/v1/board/stream", { unix: socketPath })
-  if (!response.ok || response.body === null) throw new Error(`board stream refused with ${response.status}`)
-  const reader = response.body.getReader()
-  const decoder = new TextDecoder()
-  const unpacked = streamFrames()
-  let buffered = ""
+const firstSnapshot = async (world: World): Promise<TendBoardSnapshot> => {
+  const snapshots = snapshotStream(world)
   try {
-    for (;;) {
-      const { value, done } = await reader.read()
-      if (done) throw new Error("The board stream ended before a snapshot.")
-      buffered += decoder.decode(value, { stream: true })
-      const lines = buffered.split("\n")
-      buffered = lines.pop()!
-      const snapshot = lines.map((line) => line.trim()).filter((line) => line.length > 0).map((line) => unpacked(JSON.parse(line))).find((frame) => frame.type === "snapshot")
-      if (snapshot !== undefined) return snapshot.snapshot
-    }
+    return await snapshots.next()
   } finally {
-    await reader.cancel().catch(() => undefined)
+    await snapshots.close()
   }
 }
 
@@ -107,7 +88,7 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
 
     const snapshot = await until("the restarted daemon to show the roles its station offers", async () => {
       await world.host.tick()
-      const read = await firstSnapshot(world.socketPath)
+      const read = await firstSnapshot(world)
       return tendiesIn(read).every((tendy) => tendy.roles.length > 0) ? read : undefined
     })
     expect(treeOf(snapshot)).toEqual([[parent, "home"], [child, parent]])
@@ -131,17 +112,17 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
         return answer.status === 200 ? answer.body.id as string : undefined
       })
       const farToken = await peerToken(join(peerRoot, "state"), far)
-      const { id: farther } = (await peerRpc(peerSocket, "actions.nursery.sprout", { displayName: "Farther", invocationId: "sprout-farther" }, farToken)).body
-      const { id: stray } = (await peerRpc(peerSocket, "sessions.spawn", { stationId: "nursery", displayName: "Stray", parent: "sess-no-daemon-shows", launch: LAUNCH })).body
-      const proposed = await peerRpc(peerSocket, "gardens.board.propose", { garden: far, edit: { kind: "remove", region: "asks" } }, farToken)
+      const { id: farther } = (await rpc(peer, "actions.nursery.sprout", { displayName: "Farther", invocationId: "sprout-farther" }, farToken)).body
+      const { id: stray } = (await rpc(peer, "sessions.spawn", { stationId: "nursery", displayName: "Stray", parent: "sess-no-daemon-shows", launch: LAUNCH })).body
+      const proposed = await rpc(peer, "gardens.board.propose", { garden: far, edit: { kind: "remove", region: "asks" } }, farToken)
       expect(proposed.status).toBe(200)
-      expect((await peerRpc(peerSocket, "gardens.board.read", { garden: "home" })).body.error.message).toBe(HOME_ELSEWHERE_MESSAGE)
+      expect((await rpc(peer, "gardens.board.read", { garden: "home" })).body.error.message).toBe(HOME_ELSEWHERE_MESSAGE)
 
       const unoffered = await rpc(world, "sessions.spawn", { stationId: "leads", displayName: "Upside down", parent: far, launch: LAUNCH })
       expect(unoffered.body.error.message).toBe('The role "nursery" does not offer the role "leads". It offers: nursery.')
 
       const merged = await until("the first daemon to nest the second daemon's Tendies", async () => {
-        const snapshot = await firstSnapshot(world.socketPath)
+        const snapshot = await firstSnapshot(world)
         return [far, farther, stray].every((id) => tendiesIn(snapshot).some((tendy) => tendy.id === id)) ? snapshot : undefined
       })
       expect(treeOf(merged)).toEqual([[lead, "home"], [far, lead], [farther, far], [stray, "home"]])
@@ -149,7 +130,7 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
 
       await expectOk(world, "sessions.adopt", { id: farther, parent: "home" })
       const adopted = await until("the adopted Tendy to show in Home", async () => {
-        const snapshot = await firstSnapshot(world.socketPath)
+        const snapshot = await firstSnapshot(world)
         return tendiesIn(snapshot).find((tendy) => tendy.id === farther)?.parent === "home" ? snapshot : undefined
       })
       expect(treeOf(adopted)).toEqual([[lead, "home"], [far, lead], [farther, "home"], [stray, "home"]])
@@ -191,7 +172,7 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
     await expectOk(world, "gardens.board.propose", { garden: "home", edit: { kind: "add", region: sidebar } })
     await expectOk(world, "gardens.home.set", { tendy: { kind: "tendy", id: garden } })
 
-    const proposed = await firstSnapshot(world.socketPath)
+    const proposed = await firstSnapshot(world)
     expect(tendiesIn(proposed)[0]!.board.proposals.map((each) => each.id)).toEqual([proposal])
     expect(proposed.homeGarden!.board.proposals).toHaveLength(1)
     expect(proposed.homeGarden!.tendy).toEqual({ kind: "tendy", id: garden })
@@ -206,7 +187,7 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
     const read = await expectOk(world, "gardens.board.read", { garden })
     expect(read.proposals).toEqual([])
     expect(read.template.regions.find((region: { id: string }) => region.id === "sidebar")).toEqual(sidebar)
-    const snapshot = await firstSnapshot(world.socketPath)
+    const snapshot = await firstSnapshot(world)
     expect(snapshot.homeGarden!.board.template.regions.map((region) => region.id)).toContain("sidebar")
     expect(snapshot.homeGarden!.tendy).toEqual({ kind: "tendy", id: garden })
     expect(tendiesIn(snapshot)[0]!.board).toEqual(read)

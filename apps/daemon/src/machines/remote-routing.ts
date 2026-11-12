@@ -1,4 +1,4 @@
-import { HOME_GARDEN_ID, parentInTree, placementRefusal, type Placement, type Tree } from "../../../../packages/protocol/src/garden-tree"
+import { HOME_GARDEN_ID, placementRefusal, treeOf, type Placement, type Tree } from "../../../../packages/protocol/src/garden-tree"
 import { decodeReportListing } from "../../../../packages/protocol/src/reports-wire"
 import { decodeDeleteArchivedReceipt, unreachableReceipt, type DeleteArchivedReceipt } from "../../../../packages/protocol/src/archive-delete-wire"
 import { decodeLogGroupListing } from "../../../../packages/protocol/src/log-groups-wire"
@@ -589,17 +589,7 @@ export const createRemoteProcedureRouter = (options: {
     const local = options.local[name]
     if (local !== undefined) procedures[name] = forwardStation(name, local)
   }
-  const viewedTree = (): Tree => {
-    const stations = options.view.current().stations
-    return {
-      parentOf: parentInTree(stations.flatMap((station) => station.sessions)),
-      holderOf: (id) => {
-        const station = stations.find((candidate) => candidate.sessions.some((session) => session.id === id))
-        return station === undefined ? undefined : { role: station.id, offers: station.childRoles }
-      },
-      archived: () => false,
-    }
-  }
+  const viewedTree = (): Tree => treeOf(options.view.current().stations, () => false)
   const requirePlacedInView = (execution: ProcedureExecutionContext | undefined, tree: Tree, placement: Placement): void => {
     if (!isPerson(callerOf(execution))) return
     const refusal = placementRefusal(tree, { kind: "person" }, placement)

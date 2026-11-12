@@ -13,7 +13,7 @@ export const cloneHomeGarden = (home: WireHomeGarden): WireHomeGarden => ({ boar
 
 export const sameHomeGarden = (left: WireHomeGarden, right: WireHomeGarden): boolean => JSON.stringify(left) === JSON.stringify(right)
 
-export type Holder = { readonly role: string; readonly offers: readonly string[] }
+type Holder = { readonly role: string; readonly offers: readonly string[] }
 
 export type Tree = {
   readonly parentOf: (id: string) => string | undefined
@@ -97,9 +97,22 @@ export const nestTendies = <Node extends { readonly id: string; readonly parentI
   return grown
 }
 
-export const parentInTree = (sessions: readonly { readonly id: string; readonly parentId?: string }[]) => {
-  const parents = new Map(nestTendies(sessions).flatMap(({ node, parent }) => (parent === null ? [] : [[node.id, parent] as const])))
-  return (id: string): string | undefined => parents.get(id)
+type RoleHolding = {
+  readonly id: string
+  readonly childRoles: readonly string[]
+  readonly sessions: readonly { readonly id: string; readonly parentId?: string }[]
+}
+
+export const treeOf = (stations: readonly RoleHolding[], archived: (id: string) => boolean): Tree => {
+  const sessions = stations.flatMap((station) => station.sessions)
+  return {
+    parentOf: (id) => sessions.find((session) => session.id === id)?.parentId,
+    holderOf: (id) => {
+      const station = stations.find((candidate) => candidate.sessions.some((session) => session.id === id))
+      return station === undefined ? undefined : { role: station.id, offers: station.childRoles }
+    },
+    archived,
+  }
 }
 
 export const decodeRoles = (value: unknown, where: string, refuse: Refuse): string[] => {

@@ -5,7 +5,8 @@ import type { BoardRecord } from "../../../packages/boards/src/board-geometry"
 import { asking, idle, minutesAgo, role, snapshotOf, tendy, working, WORLD_NOW, type Conversation, type Planted, type Role } from "../../../packages/gardens/test-support/world"
 import { lockedBoard, type GardenBoard, type Proposal } from "../../../packages/protocol/src/garden-board"
 import { CORE_SOURCES, own, STARTER_BOARDS } from "../../../packages/protocol/src/garden-starter-boards"
-import { addRegion, moveRegion, parseTemplate, type GridArea, type Parsed, type Template } from "../../../packages/protocol/src/garden-template"
+import { addedOneByOne } from "../../../packages/protocol/test-support/garden-boards"
+import { addRegion, moveRegion, type GridArea, type Parsed, type Template } from "../../../packages/protocol/src/garden-template"
 
 export const FIXTURE_NOW = WORLD_NOW
 
@@ -15,7 +16,7 @@ const taken = (outcome: Parsed): Template => {
 }
 
 const WORKER_BOARD: Template = taken(
-  parseTemplate(
+  addedOneByOne(
     {
       id: "worker",
       regions: [

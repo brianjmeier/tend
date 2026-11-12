@@ -1,4 +1,4 @@
-import type { SourceCatalogue, Template } from "../src/garden-template"
+import { editTemplate, type Parsed, type SourceCatalogue, type Template } from "../src/garden-template"
 
 export const CATALOGUE: SourceCatalogue = {
   "garden.tendy": { shape: "tendy", params: ["garden"] },
@@ -18,3 +18,10 @@ export const HOME_TEMPLATE: Template = {
     { id: "running", title: "Always running", area: { column: 1, row: 3, columns: 8, rows: 1 }, component: "always-running", source: { name: "garden.running", params: { garden: "home" } } },
   ],
 }
+
+export const addedOneByOne = (template: { readonly id: string; readonly regions: readonly unknown[] }, catalogue: SourceCatalogue): Parsed =>
+  template.regions.reduce<Parsed>((built, region) => {
+    if (built.kind === "refused") return built
+    const outcome = editTemplate(built.template, { kind: "add", region }, catalogue)
+    return outcome.kind === "refused" ? outcome : { kind: "template", template: outcome.template }
+  }, { kind: "template", template: { id: template.id, regions: [] } })

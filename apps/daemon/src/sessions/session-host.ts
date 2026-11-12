@@ -3679,16 +3679,9 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
           closedAsks = current.session.asks
           removed = withoutSavedCode({ ...current.session, alive: false, asks: reason === "archive" ? asksClosedOnArchive(current.session.asks, stamp()) : current.session.asks })
           const remaining = withoutTendy(document, current.session)
-          const stations = remaining.stations.map((candidate) => ({
-            ...candidate,
-            sessions: candidate.sessions.filter(
-              (session) => session.id !== id,
-            ),
-          }))
-          if (reason === "delete") return { ...remaining, stations }
+          if (reason === "delete") return remaining
           return {
             ...remaining,
-            stations,
             archived: [
               ...document.archived,
               { stationId: current.stationId, session: removed, archivedAt: stamp(), archivedBy: archivedByOf(withinStationId, credentialToken) },

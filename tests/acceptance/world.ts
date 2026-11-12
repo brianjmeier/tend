@@ -21,6 +21,7 @@ import { startDaemonServer, type DaemonServer } from "../../apps/daemon/src/tran
 import { buildProcedures, installationReadAdmission, makeActionProcedureResolver, remoteAgentMailAdmission } from "../../apps/daemon/src/transport/procedures"
 import { createDaemonChannelClient } from "../../apps/daemon/src/transport/daemon-channel-client"
 import { createInstallationView } from "../../packages/protocol/src/installation-view"
+import type { TendBoardSnapshot } from "../../packages/protocol/src/client"
 import { collectTestTransferSnapshot, createTestStationLoads, startTestHosting } from "../../apps/daemon/src/test-support/test-daemon"
 import { createMachineFileStore } from "../../apps/daemon/src/machines/machine-files"
 import { createRemoteStationCoordinator } from "../../apps/daemon/src/machines/remote-stations"
@@ -223,7 +224,7 @@ export const openWorld = async (overrides: Partial<WorldDependencies> = {}): Pro
   }
 }
 export const rpc = async (
-  world: World,
+  world: Pick<World, "socketPath">,
   name: string,
   input: Record<string, unknown> = {},
   token?: string,
@@ -450,7 +451,7 @@ export const streamFrames = () => {
   }
 }
 
-export const boardSnapshots = (world: World) => {
+export const snapshotStream = (world: Pick<World, "socketPath">) => {
   const reading = fetch("http://tend.local/v1/board/stream", { unix: world.socketPath }).then((response) => {
     if (!response.ok || response.body === null) throw new Error(`board stream refused with ${response.status}`)
     return response.body.getReader()
@@ -459,7 +460,7 @@ export const boardSnapshots = (world: World) => {
   const unpacked = streamFrames()
   const frames: string[] = []
   let buffered = ""
-  const next = async (): Promise<BoardSnapshot> => {
+  const next = async (): Promise<TendBoardSnapshot> => {
     const reader = await reading
     while (frames.length === 0) {
       const { value, done } = await reader.read()
@@ -471,9 +472,18 @@ export const boardSnapshots = (world: World) => {
     }
     const frame = unpacked(JSON.parse(frames.shift()!))
     if (frame.type !== "snapshot") return next()
-    return { revision: frame.snapshot.revision, sessions: frame.snapshot.stations.flatMap((station: { sessions: BoardSnapshot["sessions"] }) => station.sessions) }
+    return frame.snapshot
   }
   return { next, close: async () => { await (await reading).cancel().catch(() => undefined) } }
+}
+
+export const boardSnapshots = (world: World) => {
+  const snapshots = snapshotStream(world)
+  const next = async (): Promise<BoardSnapshot> => {
+    const snapshot = await snapshots.next()
+    return { revision: snapshot.revision, sessions: snapshot.stations.flatMap((station) => station.sessions) }
+  }
+  return { next, close: snapshots.close }
 }
 
 export const agentLog = (world: World, tag?: string): AcceptanceEvent[] =>

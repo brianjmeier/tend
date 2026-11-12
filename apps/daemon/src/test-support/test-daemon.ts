@@ -23,6 +23,9 @@ import { createSessionHost, type SessionHost } from "../sessions/session-host"
 import { openSessionGrantStore } from "../sessions/grant-store"
 import { GRANT_JOURNAL_BOUNDS, openGrantJournal } from "../sessions/grant-journal"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
+import { projectSnapshot, type StateDocument } from "../state/state-document"
+import { gardenOf } from "../../../../packages/gardens/src/snapshot-boards"
+import type { TendBoardSnapshot } from "../../../../packages/protocol/src/client"
 import { startDaemonServer } from "../transport/daemon-server"
 import { buildProcedures, makeActionProcedureResolver } from "../transport/procedures"
 import { inProcessDiscoveryWorker } from "./in-process-discovery-worker"
@@ -31,6 +34,12 @@ import { NO_ATTACHMENTS, TEST_LAUNCH_ENVIRONMENT } from "./launch-environment"
 import { hostedAgentToolInputs } from "../sessions/agent-tool-inputs"
 
 type HostingOptions = Parameters<typeof startStationHosting>[0]
+
+export const gardenTendiesOf = (document: StateDocument) => {
+  const tendies = gardenOf(projectSnapshot(document) as TendBoardSnapshot)?.tendies
+  if (tendies === undefined) throw new Error("The snapshot carries no gardens.")
+  return tendies
+}
 type LoadOptions = Parameters<typeof createStationLoadService>[0]
 type JournalOptions = Parameters<typeof openStationSourceJournal>[0]
 type SessionHostOptions = Parameters<typeof createSessionHost>[0]

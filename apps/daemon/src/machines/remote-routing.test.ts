@@ -123,8 +123,20 @@ const world = (options?: {
   readonly stream?: boolean
   readonly remoteSessionId?: string
   readonly remoteSessionParent?: string
+  readonly localStation?: { readonly childRoles: string[]; readonly sessionParent: string }
 }) => {
-  const merger = createInstallationView({ local: localSource })
+  const localStation = options?.localStation
+  const merger = createInstallationView({ local: localStation === undefined ? localSource : {
+    ...localSource,
+    current: () => {
+      const snapshot = localSource.current()
+      return { ...snapshot, stations: snapshot.stations.map((station) => ({
+        ...station,
+        childRoles: localStation.childRoles,
+        sessions: station.sessions.map((session) => ({ ...session, parentId: localStation.sessionParent })),
+      })) }
+    },
+  } })
   const remoteMachine = merger.machine("brian@dev.internal", "dev-brian")
   remoteMachine.registerStation("workers", "Workers")
   const remoteStream = remoteMachine.beginStream("daemon", "stream")
@@ -1042,6 +1054,21 @@ test("an adopt goes to the machine holding the Tendy, once the host has refused 
   await routed.procedures["sessions.adopt"]!({ id: "session-remote", parent: "home" }, user)
   expect(remoteCalls.filter(({ name }) => name === "sessions.adopt").map(({ input }) => input)).toEqual([{ id: "session-remote", parent: "home" }])
   expect(localCalls.filter(({ name }) => name === "sessions.adopt")).toEqual([])
+})
+
+test("a routed adopt walks the parents as they are saved: a Tendy no machine shows still closes a loop, and a saved loop is refused from either side", async () => {
+  const user = { caller: { kind: "user" as const } }
+  const unseen = world({ remoteSessionParent: "sess-no-machine-shows" })
+  await expect(unseen.routed.procedures["sessions.adopt"]!({ id: "sess-no-machine-shows", parent: "session-remote" }, user))
+    .rejects.toThrow('"session-remote" grows inside the garden of "sess-no-machine-shows"; a Tendy is never adopted from inside its own garden.')
+  const looped = world({ remoteSessionParent: "session-local", localStation: { childRoles: ["workers"], sessionParent: "session-remote" } })
+  await expect(looped.routed.procedures["sessions.adopt"]!({ id: "session-remote", parent: "session-local" }, user))
+    .rejects.toThrow('"session-local" grows inside the garden of "session-remote"; a Tendy is never adopted from inside its own garden.')
+  await expect(looped.routed.procedures["sessions.adopt"]!({ id: "session-local", parent: "session-remote" }, user))
+    .rejects.toThrow('"session-remote" grows inside the garden of "session-local"; a Tendy is never adopted from inside its own garden.')
+  expect([...unseen.remoteCalls, ...unseen.localCalls, ...looped.remoteCalls, ...looped.localCalls].filter(({ name }) => name === "sessions.adopt")).toEqual([])
+  unseen.merger.stop()
+  looped.merger.stop()
 })
 
 test("a board is tended on the machine holding its Tendy, Home's on the home machine, and Home's Tendy is chosen on the home machine", async () => {

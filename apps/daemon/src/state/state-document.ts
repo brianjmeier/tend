@@ -46,8 +46,8 @@ import { decodeSessionRevealed, type SessionRevealed } from "../../../../package
 import { askCountsOf, decodeSessionAsks, type SessionAsk } from "../../../../packages/protocol/src/session-ask"
 import type { Said, SentTurn } from "../../../../packages/protocol/src/conversation-pages"
 import { cloneHomeGarden, decodeHomeGarden, decodeRoles, type WireHomeGarden } from "../../../../packages/protocol/src/garden-tree"
-import { cloneGardenBoard, decodeGardenBoard, lockedBoard, type GardenBoard } from "../../../../packages/protocol/src/garden-board"
-import { STARTER_BOARD_NAMES, STARTER_BOARDS, type StarterBoardName } from "../../../../packages/protocol/src/garden-starter-boards"
+import { cloneGardenBoard, decodeGardenBoard, type GardenBoard } from "../../../../packages/protocol/src/garden-board"
+import { STARTER_BOARD_NAMES, starterBoard, type StarterBoardName } from "../../../../packages/protocol/src/garden-starter-boards"
 export { emptyRecord } from "./state-records"
 import {
   cloneBoards,
@@ -413,7 +413,7 @@ export type RequestRecord = {
   outcome: StationRequestOutcome
 }
 
-export const homeGardenAsShipped = (): WireHomeGarden => ({ board: lockedBoard(structuredClone(STARTER_BOARDS.home)), tendy: { kind: "none" } })
+export const homeGardenAsShipped = (): WireHomeGarden => ({ board: starterBoard("home"), tendy: { kind: "none" } })
 
 export type StateDocument = {
   revision: number

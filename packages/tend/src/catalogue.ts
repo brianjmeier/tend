@@ -128,7 +128,6 @@ export const agentToolResourcePaths = (name: TendToolName): readonly (readonly s
   if (name === "requests.list") return [["id"], ["stationId"]]
   if (name === "sessions.await") return [["session", "id"]]
   if (name.startsWith("board.")) return [["session"], ["station"]]
-  if (name.startsWith("gardens.")) return []
   const definition = TEND_TOOL_DEFINITIONS.find((candidate) => candidate.name === name)
   const properties = definition?.input.properties as Readonly<Record<string, ToolJsonSchema>> | undefined
   return properties?.id === undefined ? [] : [["id"]]

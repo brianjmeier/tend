@@ -2,14 +2,11 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { mkdir, rm, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 
-import { gardenOf } from "../../../../packages/gardens/src/snapshot-boards"
 import { STARTER_BOARDS } from "../../../../packages/protocol/src/garden-starter-boards"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
-import type { TendBoardSnapshot } from "../../../../packages/protocol/src/client"
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
-import { projectSnapshot } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
-import { bootTestHosting, serveTestDaemon } from "../test-support/test-daemon"
+import { bootTestHosting, gardenTendiesOf, serveTestDaemon } from "../test-support/test-daemon"
 import { temporaryDirectories } from "../test-support/temporary-directories"
 
 const temporary = temporaryDirectories()
@@ -117,11 +114,7 @@ const openWorld = async (): Promise<World> => {
     if (station === undefined || session === undefined) throw new Error(`No session "${id}" stands.`)
     return { token: session.token, stationId: station.id, ...(session.parentId === undefined ? {} : { parentId: session.parentId }) }
   }
-  const tree = () => {
-    const tendies = gardenOf(projectSnapshot(world.writer.current()) as TendBoardSnapshot)?.tendies
-    if (tendies === undefined) throw new Error("The snapshot carries no gardens.")
-    return tendies.map(({ session, parent, station }) => [session.id, parent, station.childRoles])
-  }
+  const tree = () => gardenTendiesOf(world.writer.current()).map(({ session, parent, station }) => [session.id, parent, station.childRoles])
   const stop = async (id: string) => {
     await rm(join(stationsRoot, id), { recursive: true })
     await world.host.tick()

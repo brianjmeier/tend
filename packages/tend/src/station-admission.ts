@@ -413,7 +413,7 @@ export const admitStation = (config: unknown): void => {
   if (config.agents !== undefined) expectAgentsFence(config.agents)
   if (config.sources !== undefined) expectBoardSources(config.sources)
   expectStarterBoard(config.starterBoard)
-  expectChildRoles(config.childRoles)
+  expectNames(config.childRoles, "childRoles", "childRoles is required: the station ids a Tendy in this role may start Tendies in, [] when it stands alone.")
 }
 
 const expectStarterBoard = (starter: unknown): void => {
@@ -422,12 +422,10 @@ const expectStarterBoard = (starter: unknown): void => {
   }
 }
 
-const expectChildRoles = (roles: unknown): void => {
-  if (!Array.isArray(roles) || !roles.every((role) => typeof role === "string" && wellFormedName.test(role))) {
-    speakably("childRoles is required: the station ids a Tendy in this role may start Tendies in, [] when it stands alone.")
-  }
-  const repeated = roles.find((role, index) => roles.indexOf(role) !== index)
-  if (repeated !== undefined) speakably(`childRoles names "${repeated}" twice.`)
+const expectNames = (names: unknown, field: string, malformed: string): void => {
+  if (!Array.isArray(names) || !names.every((name) => typeof name === "string" && wellFormedName.test(name))) speakably(malformed)
+  const repeated = names.find((name, index) => names.indexOf(name) !== index)
+  if (repeated !== undefined) speakably(`${field} names "${repeated}" twice.`)
 }
 
 const BOARD_SOURCE_KEYS = ["shape", "params"]
@@ -438,12 +436,7 @@ const expectBoardSource = (name: string, source: unknown): void => {
   const stranger = Object.keys(source).find((key) => !BOARD_SOURCE_KEYS.includes(key))
   if (stranger !== undefined) speakably(`${where} has "${stranger}", which a source does not take. It takes: ${BOARD_SOURCE_KEYS.join(", ")}.`)
   if (!(SHAPES as readonly unknown[]).includes(source.shape)) speakably(`${where}.shape must be one of: ${SHAPES.join(", ")}.`)
-  const params = source.params
-  if (!Array.isArray(params) || !params.every((param) => typeof param === "string" && wellFormedName.test(param))) {
-    speakably(`${where}.params must be a list of parameter names.`)
-  }
-  const repeated = params.find((param, index) => params.indexOf(param) !== index)
-  if (repeated !== undefined) speakably(`${where}.params names "${repeated}" twice.`)
+  expectNames(source.params, `${where}.params`, `${where}.params must be a list of parameter names.`)
 }
 
 const expectBoardSources = (sources: unknown): void => {

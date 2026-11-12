@@ -1,18 +1,18 @@
 export const GRID_COLUMNS = 12
-export const GRID_ROWS = 100
+const GRID_ROWS = 100
 export const PROPOSALS_PER_BOARD = 24
-export const REGIONS_PER_TEMPLATE = 48
-export const REGION_ID_LENGTH = 64
-export const TITLE_LENGTH = 120
-export const SOURCE_NAME_LENGTH = 128
-export const PARAMS_PER_SOURCE = 8
-export const PARAM_LENGTH = 256
+const REGIONS_PER_TEMPLATE = 48
+const REGION_ID_LENGTH = 64
+const TITLE_LENGTH = 120
+const SOURCE_NAME_LENGTH = 128
+const PARAMS_PER_SOURCE = 8
+const PARAM_LENGTH = 256
 
 export const SHAPES = ["tendy", "asks", "tendies", "list", "running", "drawing", "conversation", "canvas"] as const
 
 export type Shape = (typeof SHAPES)[number]
 
-export type SourceEntry = { readonly shape: Shape; readonly params: readonly string[] }
+type SourceEntry = { readonly shape: Shape; readonly params: readonly string[] }
 
 export type SourceCatalogue = Readonly<Record<string, SourceEntry>>
 
@@ -47,10 +47,10 @@ export type Template = { readonly id: string; readonly regions: readonly Region[
 export type Refused = { readonly kind: "refused"; readonly reasons: readonly string[] }
 export type Parsed = { readonly kind: "template"; readonly template: Template } | Refused
 
-const TEMPLATE_KEYS = ["id", "regions"]
-const REGION_KEYS = ["id", "title", "area", "component", "source"]
-const AREA_KEYS = ["column", "row", "columns", "rows"]
-const SOURCE_KEYS = ["name", "params"]
+export const TEMPLATE_KEYS = ["id", "regions"]
+export const REGION_KEYS = ["id", "title", "area", "component", "source"]
+export const AREA_KEYS = ["column", "row", "columns", "rows"]
+export const SOURCE_KEYS = ["name", "params"]
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value)
 const isComponent = (name: string): name is ComponentName => Object.hasOwn(COMPONENTS, name)
@@ -171,26 +171,6 @@ const regionOf = (input: Record<string, unknown>, catalogue: SourceCatalogue): R
   }
 }
 
-export const parseTemplate = (input: unknown, catalogue: SourceCatalogue): Parsed => {
-  if (!isRecord(input) || typeof input.id !== "string" || input.id === "") return { kind: "refused", reasons: ["A template needs an id."] }
-  if (!Array.isArray(input.regions)) return { kind: "refused", reasons: ["A template needs a list of regions."] }
-  const regions: readonly unknown[] = input.regions
-  const crowded = regionsReason(regions.length)
-  if (crowded !== null) return { kind: "refused", reasons: [crowded] }
-  const ids = regions.map((region) => (isRecord(region) ? region.id : undefined))
-  const repeated = [...new Set(ids.filter((id, index) => typeof id === "string" && ids.indexOf(id) !== index))]
-  const reasons = [
-    ...strangers(input, TEMPLATE_KEYS, (key) => `The template has "${key}", which a template does not take. It takes: ${TEMPLATE_KEYS.join(", ")}.`),
-    ...regions.flatMap((region, index) => regionReasons(region, index, catalogue)),
-    ...repeated.map((id) => `Two regions are called "${String(id)}".`),
-  ]
-  if (reasons.length > 0) return { kind: "refused", reasons }
-  const taken = regions.map((region) => regionOf(region as Record<string, unknown>, catalogue))
-  const overlaps = overlapReasons(taken)
-  if (overlaps.length > 0) return { kind: "refused", reasons: overlaps }
-  return { kind: "template", template: { id: input.id, regions: taken } }
-}
-
 const missingRegion = (template: Template, id: string): Refused => ({
   kind: "refused",
   reasons: [`There is no region "${id}". The regions are: ${template.regions.map((region) => region.id).join(", ")}.`],
@@ -226,7 +206,7 @@ export const moveRegion = (template: Template, id: string, area: GridArea): Pars
   return laidOut({ ...template, regions: template.regions.map((region) => (region.id === id ? { ...region, area: placed } : region)) })
 }
 
-export const removeRegion = (template: Template, id: string): Parsed => {
+const removeRegion = (template: Template, id: string): Parsed => {
   if (!template.regions.some((region) => region.id === id)) return missingRegion(template, id)
   return { kind: "template", template: { ...template, regions: template.regions.filter((region) => region.id !== id) } }
 }
