@@ -253,7 +253,6 @@ Left open by the shell, for Brian:
 - The layout state sits in the header region, so a board without a header
   cannot be locked from the screen.
 - Only the `garden` starter has a conversation region; `blank` has none.
-- A garden's Gardens region and Tendies region list the same children.
 - A role's colour is a hash of its station id over the six station palettes.
 - Always running lists every station.
 - The floating Tendy shows its garden's Tendy's conversation. On a Tendy's

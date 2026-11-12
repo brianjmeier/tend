@@ -114,6 +114,14 @@ export const boardsOf = (snapshot: GardenSnapshot, now: number): ((tab: Tab) => 
     if (siblings === undefined) children.set(parent, [tendy])
     else siblings.push(tendy)
   })
+  const offering = new Map<string, Tendy[]>()
+  tendies.forEach((tendy) =>
+    tendy.garden.roles.forEach((role) => {
+      const offerers = offering.get(role)
+      if (offerers === undefined) offering.set(role, [tendy])
+      else offerers.push(tendy)
+    }),
+  )
   const childrenOf = (id: string): readonly Tendy[] => children.get(id) ?? []
   const descendantsOf = (id: string): readonly Tendy[] => childrenOf(id).flatMap((child) => [child, ...descendantsOf(child.garden.id)])
   const nameOf = (id: string): string => (id === HOME_GARDEN_ID ? "Home" : byId.get(id)?.garden.name ?? id)
@@ -128,7 +136,7 @@ export const boardsOf = (snapshot: GardenSnapshot, now: number): ((tab: Tab) => 
       role: tendy.station.id,
       roles: stationsOffered(snapshot, parent).map(choiceOf),
       parent,
-      parents: [HOME_CHOICE, ...tendies.filter((other) => !inside.has(other.garden.id) && other.garden.roles.includes(tendy.station.id)).map((other) => ({ value: other.garden.id, label: other.garden.name }))],
+      parents: [HOME_CHOICE, ...(offering.get(tendy.station.id) ?? []).filter((other) => !inside.has(other.garden.id)).map((other) => ({ value: other.garden.id, label: other.garden.name }))],
     }
   }
 
