@@ -210,6 +210,14 @@ describe("the boards drawn from a snapshot", () => {
     expect(viewOf(boardsOfSnapshot({ ...drawn, homeGarden: { board: drawing, tendy: { kind: "tendy", id: "billing" } } })(HOME)!, "garden.canvas", "canvas")).toEqual({ tendy: "billing" })
   })
 
+  test("the Tendy floats over a board that draws neither its conversation nor its canvas, and stays off one that does", () => {
+    const boards = boardsOfSnapshot(SNAPSHOT)
+
+    expect(boards(HOME)!.tendy).toEqual({ name: "Home", palette: "home", bubble: "1 ask waits on you.", talk: expect.objectContaining({ kind: "choose" }) })
+    expect(boards(opened("billing"))!.tendy).toBeNull()
+    expect(boardsOfSnapshot(withBillingBoard(SNAPSHOT, { template: STARTER_BOARDS.blank, proposals: [] }))(opened("billing"))!.tendy).toMatchObject({ name: "Billing rewrite", talk: { kind: "tendy", tendy: "billing" } })
+  })
+
   test("a Tendy no snapshot shows has no board, and an old daemon's snapshot without Home's garden draws none", () => {
     expect(boardsOfSnapshot(SNAPSHOT)(opened("gone"))).toBeNull()
     expect(gardenSnapshotOf({ revision: 1, stations: [] })).toBeNull()

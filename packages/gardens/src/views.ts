@@ -110,7 +110,7 @@ export type Board = {
   readonly template: Template
   readonly proposals: readonly ProposalView[]
   readonly sources: Sources
-  readonly tendy: FloatingTendy
+  readonly tendy: FloatingTendy | null
 }
 
 export type Tab =

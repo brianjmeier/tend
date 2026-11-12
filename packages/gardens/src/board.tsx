@@ -102,11 +102,11 @@ function Floating({ tendy, act, within }: { readonly tendy: FloatingTendy; reado
   const [open, setOpen] = useState(false)
   return (
     <Popover.Root open={open} onOpenChange={(next) => setOpen(next)}>
-      <div data-board-tendy="" className="flex h-[72px] flex-none items-end justify-end gap-[6px] px-4 pb-1">
+      <div data-board-tendy="" className="pointer-events-none absolute bottom-2 right-4 flex items-end gap-[6px]">
         {tendy.bubble === null || open ? null : (
-          <span className="mb-5 rounded-[12px_12px_2px_12px] border border-line-strong bg-paper px-[10px] py-[6px] text-meta text-ink">{tendy.bubble}</span>
+          <span className="pointer-events-auto mb-8 rounded-[12px_12px_2px_12px] border border-line-strong bg-paper px-[10px] py-[6px] text-meta text-ink shadow-pop">{tendy.bubble}</span>
         )}
-        <Popover.Trigger aria-label={`Talk to ${tendy.name}`} className={cx("cursor-pointer rounded-card border-0 bg-transparent p-0", FOCUS_RING)}>
+        <Popover.Trigger aria-label={`Talk to ${tendy.name}`} className={cx("pointer-events-auto cursor-pointer rounded-card border-0 bg-transparent p-0", FOCUS_RING)}>
           <Sprite palette={tendy.palette} size="big" />
         </Popover.Trigger>
       </div>
@@ -131,7 +131,7 @@ export function GardenBoard({ board, onAct }: { readonly board: Board; readonly 
   const proposalOf = (region: string): ProposalView | undefined => board.proposals.filter((proposal) => proposal.region === region).at(-1)
   return (
     <Acting.Provider value={onAct}>
-      <div ref={setRoot} className="flex min-h-0 flex-1 flex-col bg-paper" data-board={board.template.id}>
+      <div ref={setRoot} className="relative flex min-h-0 flex-1 flex-col bg-paper" data-board={board.template.id}>
         <div className="min-h-0 flex-1 overflow-auto">
           <div className="grid min-h-full grid-cols-12" style={{ gridTemplateRows: rowsOf(lastStart) }}>
             {regions.map((region) => {
@@ -165,7 +165,7 @@ export function GardenBoard({ board, onAct }: { readonly board: Board; readonly 
             })}
           </div>
         </div>
-        <Floating key={board.template.id} tendy={board.tendy} act={onAct} within={root} />
+        {board.tendy === null ? null : <Floating key={board.template.id} tendy={board.tendy} act={onAct} within={root} />}
       </div>
     </Acting.Provider>
   )

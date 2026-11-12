@@ -1,4 +1,4 @@
-import type { Board, Moves, SourceCatalogue, Sources, Template } from "../src/index"
+import type { Board, FloatingTendy, Moves, SourceCatalogue, Sources, Template } from "../src/index"
 import { sourcesOf } from "./sources"
 
 export const CATALOGUE: SourceCatalogue = {
@@ -126,12 +126,16 @@ export const BILLING_SOURCES: Sources = sourcesOf([
   ],
 ])
 
+const floating = (name: string): FloatingTendy => ({ name, palette: "home", bubble: "Three things need you.", talk: { kind: "tendy", tendy: "amber-lion" } })
+
+export const HOME_TENDY = floating("Home")
+
 export const boardOf = (template: Template, sources: Sources, name: string): Board => ({
   garden: template.id,
   template,
   proposals: [],
   sources,
-  tendy: { name, palette: "home", bubble: "Three things need you.", talk: { kind: "tendy", tendy: "amber-lion" } },
+  tendy: floating(name),
 })
 
 export const HOME_BOARD = boardOf(HOME_TEMPLATE, HOME_SOURCES, "Home")

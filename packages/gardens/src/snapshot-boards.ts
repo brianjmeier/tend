@@ -253,12 +253,10 @@ export const boardsOf = (snapshot: GardenSnapshot, now: number): ((tab: Tab) => 
     }))
   }
 
-  const floatingOf = (name: string, palette: Palette, asking: number, talk: Talk): FloatingTendy => ({
-    name,
-    palette,
-    bubble: asking === 0 ? null : `${asking} ${asking === 1 ? "ask waits" : "asks wait"} on you.`,
-    talk,
-  })
+  const floatingOf = (sources: Sources, name: string, palette: Palette, asking: number, talk: Talk): FloatingTendy | null => {
+    if (Object.values(sources).some((source) => source.shape === "conversation" || source.shape === "canvas")) return null
+    return { name, palette, bubble: asking === 0 ? null : `${asking} ${asking === 1 ? "ask waits" : "asks wait"} on you.`, talk }
+  }
   const homeTalk: Talk =
     homeTendy === undefined ? { kind: "choose", tendies: tendies.map((tendy) => ({ value: tendy.id, label: tendy.name })) } : { kind: "tendy", tendy: homeTendy.id }
 
@@ -274,11 +272,12 @@ export const boardsOf = (snapshot: GardenSnapshot, now: number): ((tab: Tab) => 
       canStart: startable(snapshot, byId, HOME_GARDEN_ID).length > 0,
     }
     const drawn = drawnOf(snapshot.homeGarden.board)
+    const sources = { ...fedFor(drawn.template), ...sourcesOf(drawn.template, HOME_GARDEN_ID, header, tendies, homeTendy) }
     return {
       garden: HOME_GARDEN_ID,
       ...drawn,
-      sources: { ...fedFor(drawn.template), ...sourcesOf(drawn.template, HOME_GARDEN_ID, header, tendies, homeTendy) },
-      tendy: floatingOf(homeTendy?.name ?? "Home", "home", tendies.filter((tendy) => isAsking(tendy.session)).length, homeTalk),
+      sources,
+      tendy: floatingOf(sources, homeTendy?.name ?? "Home", "home", tendies.filter((tendy) => isAsking(tendy.session)).length, homeTalk),
     }
   }
 
@@ -299,7 +298,8 @@ export const boardsOf = (snapshot: GardenSnapshot, now: number): ((tab: Tab) => 
     }
     const asking = members.filter((member) => isAsking(member.session)).length
     const drawn = drawnOf(tendy.board)
-    return { garden: id, ...drawn, sources: { ...fedFor(drawn.template), ...sourcesOf(drawn.template, id, header, members, tendy) }, tendy: floatingOf(tendy.name, header.palette, asking, { kind: "tendy", tendy: id }) }
+    const sources = { ...fedFor(drawn.template), ...sourcesOf(drawn.template, id, header, members, tendy) }
+    return { garden: id, ...drawn, sources, tendy: floatingOf(sources, tendy.name, header.palette, asking, { kind: "tendy", tendy: id }) }
   }
 
   return (tab) => {

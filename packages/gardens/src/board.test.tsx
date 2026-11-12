@@ -3,7 +3,7 @@ import { openMenu } from "../../renderer/test-support/test-dom"
 import { afterEach, describe, expect, spyOn, test } from "bun:test"
 import { act, cleanup, fireEvent, render, within } from "../../renderer/test-support/render"
 
-import { BILLING_SOURCES, BILLING_TEMPLATE, boardOf, CATALOGUE, HOME_BOARD, HOME_SOURCES, HOME_TEMPLATE, MOVES } from "../test-support/boards"
+import { BILLING_SOURCES, BILLING_TEMPLATE, boardOf, CATALOGUE, HOME_BOARD, HOME_SOURCES, HOME_TEMPLATE, HOME_TENDY, MOVES } from "../test-support/boards"
 import { sourcesOf } from "../test-support/sources"
 import { addRegion, GardenBoard, moveRegion, type Act, type Board, type GridArea, type Parsed, type ProposalView, type Template } from "./index"
 
@@ -216,9 +216,14 @@ describe("a garden's board", () => {
     )
   })
 
-  test("the board's Tendy stands at the bottom right with its bubble, and opens the chat tray and closes it again", () => {
+  test("the board's Tendy floats over the bottom right corner with its bubble, taking no room from the board, and opens the chat tray and closes it again", () => {
     const { view, acts } = drawn(HOME_BOARD)
     const talk = view.getByRole("button", { name: "Talk to Home" })
+    const floating = document.querySelector("[data-board-tendy]") as HTMLElement
+
+    expect(floating.className).toContain("absolute")
+    expect(floating.className).toContain("pointer-events-none")
+    expect(talk.className).toContain("pointer-events-auto")
 
     expect(view.getByText("Three things need you.")).toBeDefined()
     expect(document.querySelector("[data-chat-tray]")).toBeNull()
@@ -234,8 +239,15 @@ describe("a garden's board", () => {
     expect(document.querySelector("[data-chat-tray]")).toBeNull()
   })
 
+  test("a board with no floating Tendy draws none", () => {
+    const { view } = drawn({ ...HOME_BOARD, tendy: null })
+
+    expect(view.queryByRole("button", { name: /^Talk to/ })).toBeNull()
+    expect(document.querySelector("[data-board-tendy]")).toBeNull()
+  })
+
   test("when the board's Tendy is not set, its tray offers the Tendies to set, each a press with a glyph", () => {
-    const { view, acts } = drawn({ ...HOME_BOARD, tendy: { ...HOME_BOARD.tendy, talk: { kind: "choose", tendies: [{ value: "amber-lion", label: "amber-lion" }, { value: "calm-moth", label: "calm-moth" }] } } })
+    const { view, acts } = drawn({ ...HOME_BOARD, tendy: { ...HOME_TENDY, talk: { kind: "choose", tendies: [{ value: "amber-lion", label: "amber-lion" }, { value: "calm-moth", label: "calm-moth" }] } } })
 
     fireEvent.click(view.getByRole("button", { name: "Talk to Home" }))
     const tray = document.querySelector("[data-chat-tray]") as HTMLElement

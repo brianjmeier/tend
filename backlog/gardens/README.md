@@ -165,6 +165,9 @@ The daemon is built to this shape: the session record is the Tendy, its
 - No purple. The accent is ink and the tinted surfaces are neutral grey. The
   state colours stay.
 - It must be plain what is board and what is not.
+- The Tendy floats over the board's bottom right corner, bigger, and never
+  takes a strip of its own. A board that already shows the canvas does not
+  show the Tendy.
 - The canvas you zoom and pan is one pane of the board, not the whole board.
   The layout stays fixed and readable; zoom and pan work inside the pane
   only. A role decides how big the pane is, and a role that gives it the
@@ -245,8 +248,6 @@ Left open by the daemon work, for Brian:
 
 Left open by the shell, for Brian:
 
-- The floating Tendy sits in a strip under the board, so a canvas given the
-  whole board stops above that strip instead of running under the Tendy.
 
 - New Tendy starts a Tendy under the garden on screen, in a role it offers
   (stations with an agent). What it is for is both its name and its first
@@ -272,9 +273,16 @@ Left open by the shell, for Brian:
 - Only the `garden` starter has a conversation region; `blank` has none.
 - A role's colour is a hash of its station id over the six station palettes.
 - Always running lists every station.
-- The floating Tendy shows its garden's Tendy's conversation. On a Tendy's
-  own garden that is the conversation the board already shows. On Home with
-  no Tendy set it lists the Tendies to choose one.
+- The floating Tendy shows its garden's Tendy's conversation, and on Home
+  with no Tendy set it lists the Tendies to choose one. It is drawn only on
+  a board that shows neither that Tendy's conversation nor its canvas, so a
+  board with a canvas and no conversation region has no way to type to its
+  Tendy except comments on the canvas.
+- The floating Tendy covers what is under it in the corner, a row's ⋯ menu
+  included, until the board is scrolled.
+- The floating Tendy is the 60-pixel sprite drawn at one and a half times
+  its size. The sharper set under `backlog/tendy-companion/animation-sprites`
+  is 4.7 MB a colour and is not in the app.
 - In a narrow column a Tendy row wraps, and its state dot sits below the
   name (`evidence/react/react-home-with-sidebar.png`). The row is the kit's.
 

@@ -136,8 +136,22 @@ const DRAWINGS: Readonly<Record<string, BoardRecord>> = {
   },
 }
 
+const PLAN: BoardRecord = {
+  name: "Rewrite plan",
+  revision: 1,
+  shapes: [
+    { id: "cap", kind: "rect", x: 0, y: 0, w: 220, h: 64, text: "Retry cap" },
+    { id: "prorate", kind: "rect", x: 0, y: 110, w: 220, h: 64, text: "Refund proration" },
+    { id: "rounding", kind: "rect", x: 0, y: 220, w: 220, h: 64, text: "Tax rounding" },
+    { id: "ship", kind: "ellipse", x: 340, y: 100, w: 200, h: 84, text: "Ship billing v2" },
+    { id: "p1", kind: "arrow", from: "cap", to: "ship" },
+    { id: "p2", kind: "arrow", from: "prorate", to: "ship" },
+    { id: "p3", kind: "arrow", from: "rounding", to: "ship" },
+  ],
+}
+
 const drawingOn = (planted: Planted): TendBoardConversation | null => {
-  const drawing = DRAWINGS[planted.id]
+  const drawing = planted.id === "billing" ? PLAN : DRAWINGS[planted.id]
   if (planted.conversation === null || drawing === undefined) return planted.conversation
   return { ...planted.conversation, boards: { cases: drawing } }
 }
@@ -246,6 +260,17 @@ const CANVAS_BESIDE: Template = {
   ],
 }
 
+const CANVAS_UNDER_TENDIES: Template = {
+  id: "canvas-under-tendies",
+  regions: [
+    { id: "tendy", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "tendy-header", source: own("garden.tendy") },
+    { id: "asks", title: "Needs you", area: { column: 1, row: 2, columns: 4, rows: 1 }, component: "needs-you", source: own("garden.asks") },
+    { id: "tendies", title: "Tendies", area: { column: 5, row: 2, columns: 8, rows: 1 }, component: "tendies", source: own("garden.tendies") },
+    { id: "canvas", title: null, area: { column: 1, row: 3, columns: 8, rows: 1 }, component: "canvas", source: own("garden.canvas") },
+    { id: "conversation", title: null, area: { column: 9, row: 3, columns: 4, rows: 1 }, component: "conversation", source: own("garden.conversation") },
+  ],
+}
+
 const CANVAS_WHOLE: Template = { id: "canvas-whole", regions: [{ id: "canvas", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "canvas", source: own("garden.canvas") }] }
 
 const checksOff = (snapshot: TendBoardSnapshot): TendBoardSnapshot => ({
@@ -253,7 +278,7 @@ const checksOff = (snapshot: TendBoardSnapshot): TendBoardSnapshot => ({
   stations: [...snapshot.stations, { id: "safety", title: "Safety", updatedRevision: 0, draw: null, view: null, frame: null, childRoles: [], sessions: [], checker: { offSince: minutesAgo(140) } }],
 })
 
-export type GardenScreen = "home" | "home-with-sidebar" | "garden" | "proposed" | "tendy" | "archive" | "canvas" | "canvas-whole" | "checks-off"
+export type GardenScreen = "home" | "home-with-sidebar" | "garden" | "proposed" | "tendy" | "archive" | "canvas" | "canvas-whole" | "canvas-lead" | "checks-off"
 
 export const SCREENS: Readonly<Record<GardenScreen, { readonly opening: Opening; readonly snapshot: TendBoardSnapshot }>> = {
   home: { opening: { tabs: [], active: { kind: "home" } }, snapshot: snapshotOf(STARTER_BOARDS.home, {}) },
@@ -262,6 +287,7 @@ export const SCREENS: Readonly<Record<GardenScreen, { readonly opening: Opening;
   proposed: { opening: { tabs: [BILLING_TAB], active: BILLING_TAB }, snapshot: snapshotOf(STARTER_BOARDS.home, { billing: { template: STARTER_BOARDS.garden, proposals: PROPOSALS } }) },
   tendy: { opening: { tabs: [BILLING_TAB, TIDAL_WREN_TAB], active: TIDAL_WREN_TAB }, snapshot: snapshotOf(STARTER_BOARDS.home, {}) },
   canvas: { opening: { tabs: [BILLING_TAB, CALM_MOTH_TAB], active: CALM_MOTH_TAB }, snapshot: snapshotOf(STARTER_BOARDS.home, { "calm-moth": locked(CANVAS_BESIDE) }) },
+  "canvas-lead": { opening: { tabs: [BILLING_TAB], active: BILLING_TAB }, snapshot: snapshotOf(STARTER_BOARDS.home, { billing: locked(CANVAS_UNDER_TENDIES) }) },
   "canvas-whole": { opening: { tabs: [BILLING_TAB, CALM_MOTH_TAB], active: CALM_MOTH_TAB }, snapshot: snapshotOf(STARTER_BOARDS.home, { "calm-moth": locked(CANVAS_WHOLE) }) },
   "checks-off": { opening: { tabs: [], active: { kind: "home" } }, snapshot: checksOff(snapshotOf(STARTER_BOARDS.home, {})) },
   archive: { opening: { tabs: [BILLING_TAB, { kind: "archive" }], active: { kind: "archive" } }, snapshot: snapshotOf(STARTER_BOARDS.home, {}) },
