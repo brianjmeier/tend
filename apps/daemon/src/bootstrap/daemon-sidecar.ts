@@ -418,6 +418,8 @@ const boot = bootDaemonWithRollback({
       clock: { now: () => performance.now(), ...realTimers },
       warn: (line) => daemonLog.warn(line),
       hottestFrame: process.env.TEND_SAMPLE_MAIN_THREAD === "1" ? sampleMainThread() : NO_CPU_SAMPLE,
+      heapBytes: () => process.memoryUsage().heapUsed,
+      nextTurn: () => new Promise<void>(resolve => setImmediate(resolve)),
       cpuMs: mainThreadCpuMs(process),
     })
     runtime.own(() => mainThread.stop(), "services")

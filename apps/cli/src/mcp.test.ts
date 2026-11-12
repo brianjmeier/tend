@@ -650,7 +650,7 @@ describe("tend mcp", () => {
     const clock: Clock = { now: () => now, setTimeout: (callback) => { beat = callback; return callback }, clearTimeout: () => { beat = undefined } }
     let cpu = 0
     const warnings: string[] = []
-    const mainThread = watchMainThread({ clock, warn: (line) => warnings.push(line), hottestFrame: () => null, cpuMs: () => cpu })
+    const mainThread = watchMainThread({ clock, warn: (line) => warnings.push(line), hottestFrame: () => null, heapBytes: () => 0, nextTurn: async () => {}, cpuMs: () => cpu })
     open.push(async () => mainThread.stop())
     const { socketPath } = await daemon({ mainThread })
     const { client, requests } = serve(socketPath, { TEND_SOCKET: socketPath, TEND_SESSION_TOKEN: TOKEN })

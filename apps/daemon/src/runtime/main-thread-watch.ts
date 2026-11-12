@@ -5,6 +5,8 @@ import type { Clock, Timers } from "./timers"
 const BEAT_MS = 250
 const BLOCKED_MS = 1_000
 export const HOLD_BUDGET_MS = 50
+const SLICE_MS = 10
+const MB = 1_000_000
 const NAMED_HOLDERS = 5
 const TALLY_WINDOW_MS = 60_000
 const BUSY_SHARE = 0.5
@@ -52,6 +54,7 @@ const tallyLine = (busy: number, windowMs: number, tallies: ReadonlyMap<string, 
 export type MainThreadWatch = {
   during<T>(operation: string, work: () => Promise<T>): Promise<T>
   holding<T>(operation: string, work: () => T): T
+  sliced(operation: string, step: () => boolean): Promise<void>
   timers(owner: string, timers: Timers): Timers
   overBudget(): ReadonlyMap<string, readonly number[]>
   stop(): void
@@ -60,6 +63,7 @@ export type MainThreadWatch = {
 export const UNWATCHED: MainThreadWatch = {
   during: (_operation, work) => work(),
   holding: (_operation, work) => work(),
+  sliced: async (_operation, step) => { while (!step()) {} },
   timers: (_owner, timers) => timers,
   overBudget: () => new Map(),
   stop: () => {},
@@ -85,9 +89,11 @@ export const watchMainThread = (options: {
   clock: Clock
   warn: (line: string) => void
   hottestFrame: () => string | null
+  heapBytes: () => number
+  nextTurn: () => Promise<void>
   cpuMs: () => number
 }): MainThreadWatch => {
-  const { clock, warn, hottestFrame, cpuMs } = options
+  const { clock, warn, hottestFrame, heapBytes, nextTurn, cpuMs } = options
   let held = new Map<string, number>()
   let tallies = new Map<string, Tally>()
   let outside: Loads = new Map()
@@ -111,15 +117,20 @@ export const watchMainThread = (options: {
   }
   let handle: unknown
   let stopped = false
+  let heapAtBeat = heapBytes()
   const arm = (armedAt: number) => {
     handle = clock.setTimeout(() => {
       if (stopped) return
       const now = clock.now()
       const blockedMs = Math.round(now - armedAt - BEAT_MS)
       const frame = hottestFrame()
+      const heap = heapBytes()
+      const freedMb = Math.round((heapAtBeat - heap) / MB)
+      heapAtBeat = heap
       if (blockedMs > BLOCKED_MS) {
         const hottest = frame === null ? "" : `; the hottest frame was ${frame}`
-        warn(`[tend] the main thread was blocked for ${blockedMs} ms while ${holdersLine(held)} ran${hottest}.`)
+        const freed = freedMb < 1 ? "" : `; garbage collection freed ${String(freedMb)} MB meanwhile`
+        warn(`[tend] the main thread was blocked for ${blockedMs} ms while ${holdersLine(held)} ran${hottest}${freed}.`)
       }
       held = new Map()
       if (now - windowAt >= TALLY_WINDOW_MS) closeWindow(now)
@@ -140,9 +151,19 @@ export const watchMainThread = (options: {
       if (heldMs > HOLD_BUDGET_MS) overBudget.set(operation, [...overBudget.get(operation) ?? [], heldMs])
     }
   }
+  const sliced = async (operation: string, step: () => boolean): Promise<void> => {
+    const slice = (): boolean => {
+      const until = clock.now() + SLICE_MS
+      let done = step()
+      while (!done && clock.now() < until) done = step()
+      return done
+    }
+    while (!holding(operation, slice)) await nextTurn()
+  }
   return {
     during: async (operation, work) => holding(operation, work),
     holding,
+    sliced,
     timers: (owner, timers) => ({
       setTimeout: (callback, delayMs) => timers.setTimeout(() => { holding(owner, callback) }, delayMs),
       clearTimeout: (handle) => { timers.clearTimeout(handle) },

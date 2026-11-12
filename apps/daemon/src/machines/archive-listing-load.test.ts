@@ -63,7 +63,7 @@ test("forty sessions.archived calls at one revision build the archive listing on
   const { clock, minute } = steppedClock()
   let cpu = 0
   const warnings: string[] = []
-  const watch = watchMainThread({ clock, warn: (line) => warnings.push(line), hottestFrame: () => null, cpuMs: () => cpu })
+  const watch = watchMainThread({ clock, warn: (line) => warnings.push(line), hottestFrame: () => null, heapBytes: () => 0, nextTurn: async () => {}, cpuMs: () => cpu })
   const first = await watch.during("sessions.archived", () => routed.procedures["sessions.archived"]!({}, undefined)) as { sessions: unknown[]; revision: string }
   expect(first.sessions).toHaveLength(ARCHIVED)
   for (let call = 1; call < CALLS; call++) {

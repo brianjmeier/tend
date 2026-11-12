@@ -219,7 +219,7 @@ const fixtureLoop = async (tend: Tend): Promise<void> => {
 
 const realWatch = () => {
   const clock = testClock({ startsAt: 0 })
-  return watchMainThread({ clock: { now: () => performance.now(), ...clock.timers }, warn: () => {}, hottestFrame: () => null, cpuMs: () => 0 })
+  return watchMainThread({ clock: { now: () => performance.now(), ...clock.timers }, warn: () => {}, hottestFrame: () => null, heapBytes: () => 0, nextTurn: async () => {}, cpuMs: () => 0 })
 }
 
 describe("the main thread's 50 ms budget", () => {

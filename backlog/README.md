@@ -586,6 +586,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-431 — One model picker for Settings > Agents and station model menus shows the last known list at once](upkeep/issues/431-one-model-picker-shows-the-last-known-list-at-once.md) | bug | done |
 | [UPK-432 — The person can turn a machine's checks off, and every surface says so](upkeep/issues/432-the-person-can-turn-a-machines-checks-off.md) | bug | done |
 | [UPK-433 — Brian can put Safety's reviewers on Claude Code (Haiku first), and a reviewer there delivers its verdict](upkeep/issues/433-brian-can-put-safety-reviewers-on-claude-code.md) | bug | done |
+| [UPK-434 — A handoff file parses in short slices, and a freeze names the memory garbage collection freed](upkeep/issues/434-a-handoff-file-parses-in-short-slices.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

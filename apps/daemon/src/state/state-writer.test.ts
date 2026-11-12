@@ -1002,7 +1002,7 @@ describe("the main-thread names of a state write", () => {
       clock: { now: () => now, setTimeout: (callback) => { beat = callback; return callback }, clearTimeout: () => { beat = null } },
       warn: (line) => warnings.push(line),
       hottestFrame: () => null,
-      cpuMs: () => 0,
+      heapBytes: () => 0, nextTurn: async () => {}, cpuMs: () => 0,
     })
     return {
       watch,

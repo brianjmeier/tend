@@ -29,7 +29,7 @@ describe("the main-thread watch", () => {
   test("a beat that comes more than a second late warns, naming each operation by the time its own step held the thread", async () => {
     const { clock, beatAfter, hold } = fakeClock()
     const warnings: string[] = []
-    const watch = watchMainThread({ clock, warn: (line) => warnings.push(line), hottestFrame: () => null, cpuMs: () => 0 })
+    const watch = watchMainThread({ clock, warn: (line) => warnings.push(line), hottestFrame: () => null, heapBytes: () => 0, nextTurn: async () => {}, cpuMs: () => 0 })
     await watch.during("the prs loop pass", async () => { hold(400) })
     await watch.during("boards.present", async () => { hold(1_000) })
     await watch.during("the prs loop pass", async () => { hold(50) })
@@ -43,7 +43,7 @@ describe("the main-thread watch", () => {
   test("a timer callback that holds the thread past a second is named by the owner its timers were given to", () => {
     const { clock, beatAfter, hold } = fakeClock()
     const warnings: string[] = []
-    const watch = watchMainThread({ clock, warn: (line) => warnings.push(line), hottestFrame: () => null, cpuMs: () => 0 })
+    const watch = watchMainThread({ clock, warn: (line) => warnings.push(line), hottestFrame: () => null, heapBytes: () => 0, nextTurn: async () => {}, cpuMs: () => 0 })
     const armed: Array<() => void> = []
     const timers = watch.timers("the sessions timers", { setTimeout: (callback) => { armed.push(callback); return callback }, clearTimeout: () => {} })
     timers.setTimeout(() => { hold(1_200) }, 30_000)
@@ -56,7 +56,7 @@ describe("the main-thread watch", () => {
   test("a synchronous hold is named, returns its value, and a throw still reaches the caller", () => {
     const { clock, beatAfter, hold } = fakeClock()
     const warnings: string[] = []
-    const watch = watchMainThread({ clock, warn: (line) => warnings.push(line), hottestFrame: () => null, cpuMs: () => 0 })
+    const watch = watchMainThread({ clock, warn: (line) => warnings.push(line), hottestFrame: () => null, heapBytes: () => 0, nextTurn: async () => {}, cpuMs: () => 0 })
     expect(watch.holding("the state document write", () => { hold(1_100); return 7 })).toBe(7)
     expect(() => watch.holding("the state document write", () => { throw new Error("no") })).toThrow("no")
     beatAfter(250)
@@ -67,7 +67,7 @@ describe("the main-thread watch", () => {
   test("a block names only the operation that held the thread, never a long poll left pending", async () => {
     const { clock, beatAfter, hold } = fakeClock()
     const warnings: string[] = []
-    const watch = watchMainThread({ clock, warn: (line) => warnings.push(line), hottestFrame: () => null, cpuMs: () => 0 })
+    const watch = watchMainThread({ clock, warn: (line) => warnings.push(line), hottestFrame: () => null, heapBytes: () => 0, nextTurn: async () => {}, cpuMs: () => 0 })
     const listen = watch.during("boards.capture.listen", () => new Promise<void>(() => {}))
     beatAfter(250)
     await watch.during("boards.present", async () => { hold(1_300) })
@@ -81,7 +81,7 @@ describe("the main-thread watch", () => {
     const { clock, beatAfter, hold } = fakeClock()
     const warnings: string[] = []
     const frames = [null, "readPart (state-parts.ts:40)"]
-    const watch = watchMainThread({ clock, warn: (line) => warnings.push(line), hottestFrame: () => frames.shift() ?? null, cpuMs: () => 0 })
+    const watch = watchMainThread({ clock, warn: (line) => warnings.push(line), hottestFrame: () => frames.shift() ?? null, heapBytes: () => 0, nextTurn: async () => {}, cpuMs: () => 0 })
     beatAfter(250)
     await watch.during("tools", async () => { hold(1_100.4) })
     beatAfter(250)
@@ -91,7 +91,7 @@ describe("the main-thread watch", () => {
   test("beats on time and a late beat with nothing running stay quiet or say so", () => {
     const { clock, beatAfter } = fakeClock()
     const warnings: string[] = []
-    watchMainThread({ clock, warn: (line) => warnings.push(line), hottestFrame: () => null, cpuMs: () => 0 })
+    watchMainThread({ clock, warn: (line) => warnings.push(line), hottestFrame: () => null, heapBytes: () => 0, nextTurn: async () => {}, cpuMs: () => 0 })
     beatAfter(250)
     beatAfter(1_200)
     expect(warnings).toEqual([])
@@ -99,10 +99,48 @@ describe("the main-thread watch", () => {
     expect(warnings).toEqual(["[tend] the main thread was blocked for 1150 ms while no named operation ran."])
   })
 
+  test("a block during which the heap shrank names the memory garbage collection freed", () => {
+    const { clock, beatAfter } = fakeClock()
+    const warnings: string[] = []
+    const heaps = [1_900_000_000, 1_900_000_000, 1_210_000_000, 1_300_000_000]
+    watchMainThread({ clock, warn: (line) => warnings.push(line), hottestFrame: () => null, heapBytes: () => heaps.shift() ?? 1_300_000_000, nextTurn: async () => {}, cpuMs: () => 0 })
+    beatAfter(250)
+    beatAfter(1_672)
+    beatAfter(1_400)
+    expect(warnings).toEqual([
+      "[tend] the main thread was blocked for 1422 ms while no named operation ran; garbage collection freed 690 MB meanwhile.",
+      "[tend] the main thread was blocked for 1150 ms while no named operation ran.",
+    ])
+  })
+
+  test("sliced work holds the thread in steps of at most 10 ms under its one name, yielding a turn between holds", async () => {
+    const { clock, hold } = fakeClock()
+    const turns: string[] = []
+    const watch = watchMainThread({ clock, warn: () => {}, hottestFrame: () => null, heapBytes: () => 0, nextTurn: async () => { turns.push("yield") }, cpuMs: () => 0 })
+    let left = 25
+    await watch.sliced("a handoff file parse", () => {
+      hold(3)
+      left -= 1
+      return left === 0
+    })
+    expect(left).toBe(0)
+    expect(turns).toHaveLength(6)
+    expect(watch.overBudget().size).toBe(0)
+    watch.stop()
+  })
+
+  test("a single slow step is still one hold, tallied over budget by its name", async () => {
+    const { clock, hold } = fakeClock()
+    const watch = watchMainThread({ clock, warn: () => {}, hottestFrame: () => null, heapBytes: () => 0, nextTurn: async () => {}, cpuMs: () => 0 })
+    await watch.sliced("a handoff file parse", () => { hold(70); return true })
+    expect([...watch.overBudget()]).toEqual([["a handoff file parse", [70]]])
+    watch.stop()
+  })
+
   test("an operation that throws at once still rejects, and stop clears the beat", async () => {
     const { clock, beatAfter, cleared } = fakeClock()
     const warnings: string[] = []
-    const watch = watchMainThread({ clock, warn: (line) => warnings.push(line), hottestFrame: () => null, cpuMs: () => 0 })
+    const watch = watchMainThread({ clock, warn: (line) => warnings.push(line), hottestFrame: () => null, heapBytes: () => 0, nextTurn: async () => {}, cpuMs: () => 0 })
     await expect(watch.during("sessions.draft", () => { throw new Error("no") })).rejects.toThrow("no")
     beatAfter(250)
     beatAfter(1_500)
@@ -115,7 +153,7 @@ describe("the main-thread watch", () => {
     const { clock, beatAfter } = fakeClock()
     let cpu = 0
     const warnings: string[] = []
-    const watch = watchMainThread({ clock, warn: (line) => warnings.push(line), hottestFrame: () => null, cpuMs: () => cpu })
+    const watch = watchMainThread({ clock, warn: (line) => warnings.push(line), hottestFrame: () => null, heapBytes: () => 0, nextTurn: async () => {}, cpuMs: () => cpu })
     for (let call = 0; call < 40; call++) {
       await watch.during('sessions.transcript from station "workers"', async () => {
         await Promise.resolve()
@@ -138,7 +176,7 @@ describe("the main-thread watch", () => {
     const { clock, beatAfter } = fakeClock()
     let cpu = 0
     const warnings: string[] = []
-    const watch = watchMainThread({ clock, warn: (line) => warnings.push(line), hottestFrame: () => null, cpuMs: () => cpu })
+    const watch = watchMainThread({ clock, warn: (line) => warnings.push(line), hottestFrame: () => null, heapBytes: () => 0, nextTurn: async () => {}, cpuMs: () => cpu })
     await watch.during("sessions.transcript", async () => { countLoad("sent-turn reads") })
     cpu = 6_000
     for (let beat = 0; beat < 240; beat++) beatAfter(250)
@@ -153,7 +191,7 @@ describe("the main-thread watch", () => {
   test("a hold over the 50 ms budget is tallied by its operation's name and time; a 20 ms hold is not, and the 1 s warning still fires", async () => {
     const { clock, beatAfter, hold } = fakeClock()
     const warnings: string[] = []
-    const watch = watchMainThread({ clock, warn: (line) => warnings.push(line), hottestFrame: () => null, cpuMs: () => 0 })
+    const watch = watchMainThread({ clock, warn: (line) => warnings.push(line), hottestFrame: () => null, heapBytes: () => 0, nextTurn: async () => {}, cpuMs: () => 0 })
     await watch.during("boards.present", async () => { hold(80) })
     await watch.during("sessions.archived", async () => { hold(20) })
     await watch.during("the backlog loop pass", async () => { hold(1_200) })
@@ -167,7 +205,7 @@ describe("the main-thread watch", () => {
   test("each minute with a hold over budget logs one line naming the operations and their longest holds, even when the thread was not busy, and starts a fresh tally", async () => {
     const { clock, beatAfter, hold } = fakeClock()
     const warnings: string[] = []
-    const watch = watchMainThread({ clock, warn: (line) => warnings.push(line), hottestFrame: () => null, cpuMs: () => 0 })
+    const watch = watchMainThread({ clock, warn: (line) => warnings.push(line), hottestFrame: () => null, heapBytes: () => 0, nextTurn: async () => {}, cpuMs: () => 0 })
     await watch.during("boards.present", async () => { hold(80) })
     await watch.during("boards.present", async () => { hold(120) })
     await watch.during("requests.list", async () => { hold(51) })
@@ -183,7 +221,7 @@ describe("the main-thread watch", () => {
     const { clock, beatAfter, hold } = fakeClock()
     let cpu = 0
     const warnings: string[] = []
-    const watch = watchMainThread({ clock, warn: (line) => warnings.push(line), hottestFrame: () => null, cpuMs: () => cpu })
+    const watch = watchMainThread({ clock, warn: (line) => warnings.push(line), hottestFrame: () => null, heapBytes: () => 0, nextTurn: async () => {}, cpuMs: () => cpu })
     for (let call = 0; call < 30; call++) await watch.during('permissions.judge from station "safety"', async () => { hold(200) })
     for (let call = 0; call < 50; call++) await watch.during("sessions.archived", async () => { hold(12) })
     cpu = 54_000

@@ -5,7 +5,10 @@ import { join } from "node:path"
 
 import { HANDOFF_HISTORY_FILE, HANDOFF_PREFIX_FILE } from "./conversation-handoff"
 import { readHandoffRows, writeHandoffFiles } from "./handoff-file"
+import { mainThreadCpuMs } from "../runtime/main-thread-cpu"
+import { HOLD_BUDGET_MS, watchMainThread } from "../runtime/main-thread-watch"
 import type { ConversationPrefixRow } from "../state/state-document"
+import { testClock } from "../../../../packages/protocol/src/test-clock"
 import { temporaryDirectories } from "../test-support/temporary-directories"
 
 const temporary = temporaryDirectories()
@@ -42,13 +45,33 @@ describe("the carried rows' file", () => {
     expect(existsSync(join(directory, HANDOFF_HISTORY_FILE))).toBe(false)
   })
 
-  test("the digest, parse and decode of a carried file run as one named hold on the main thread", async () => {
+  test("a real-size set of carried files read together holds the main thread under its budget in every slice", async () => {
+    const realSize = Array.from({ length: 6_236 }, (_, index): ConversationPrefixRow => {
+      const output = `line ${String(index)} — “quoted” é ✓\n\t{"key": "value"}\\ `.repeat(index % 1_559 === 7 ? 25_000 : 140)
+      return index % 3 === 0
+        ? { item: { role: "user", parts: [{ kind: "text", text: output }] }, cursor: String(index) }
+        : { item: { role: "agent", parts: [{ kind: "thinking", text: output.slice(0, 600) }, { kind: "tool", callId: `call-${String(index)}`, name: "Bash", state: "done", input: { command: `ls ${String(index)}`, cwd: "/work" }, output }], detail: { model: "opus", usage: { input: index, output: 3 } } }, cursor: String(index) }
+    })
+    const set = await Promise.all([stateDir(), stateDir()].map(async (directory) => ({ directory, reference: await writeHandoffFiles(directory, realSize) })))
+    expect(set[0]!.reference.bytes).toBeGreaterThan(50_000_000)
+    const watch = watchMainThread({
+      clock: { now: mainThreadCpuMs(process), ...testClock({ startsAt: 0 }).timers },
+      warn: () => {},
+      hottestFrame: () => null,
+      heapBytes: () => 0,
+      nextTurn: () => new Promise<void>((resolve) => setImmediate(resolve)),
+      cpuMs: () => 0,
+    })
+    const read = await Promise.all(set.map(({ directory, reference }) => readHandoffRows(directory, reference, watch)))
+    watch.stop()
+    expect(read.map((rows) => rows.length)).toEqual([6_236, 6_236])
+    expect(read[0]![7]).toEqual(realSize[7]!)
+    expect(Math.max(0, ...watch.overBudget().get("a handoff file parse") ?? [])).toBeLessThanOrEqual(HOLD_BUDGET_MS)
+  }, 60_000)
+
+  test("an empty carried history reads back as no rows", async () => {
     const directory = stateDir()
-    const reference = await writeHandoffFiles(directory, rows)
-    const held: string[] = []
-    const read = await readHandoffRows(directory, reference, { holding: (name, work) => { held.push(name); return work() } })
-    expect(read).toEqual(rows)
-    expect(held).toEqual(["a handoff file parse"])
+    expect(await readHandoffRows(directory, await writeHandoffFiles(directory, []))).toEqual([])
   })
 
   test("a letter carried before presses were stamped reads back as sent on no press", async () => {

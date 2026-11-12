@@ -1344,7 +1344,7 @@ export const createConversationHost = (options: {
   spawnProcess?: TransportClientOptions["spawn"]
   replayBudget?: TransportClientOptions["replayBudget"]
   timers: Timers
-  mainThread?: Pick<MainThreadWatch, "holding">
+  mainThread?: Pick<MainThreadWatch, "sliced">
   clock: Pick<Clock, "now">
   boot: number
   statusRun?: ProgramStatusRun
