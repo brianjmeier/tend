@@ -228,6 +228,7 @@ describe("projectSnapshot", () => {
             href: "/v1/views/pr-babysitters/abc123",
             fingerprint: "abc123",
           },
+          childRoles: ["workers"],
           sessions: [
             {
               id: "sess-a1",
@@ -245,6 +246,7 @@ describe("projectSnapshot", () => {
                 station: { title: "PR #15", tone: "active" },
                 agent: null,
               },
+              board: { template: { id: "blank", regions: [] }, proposals: [] },
             },
           ],
           frame: { kind: "loop-failing", detail: "poll: gh timeout" },

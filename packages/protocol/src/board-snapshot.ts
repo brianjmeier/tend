@@ -7,6 +7,7 @@ import type { ConnectionFailureReason } from "./connection-state"
 import type { AskCounts } from "./session-ask"
 import type { WireMachineOutOfReach } from "./machine-reach"
 import type { WireGarden, WireHomeGarden } from "./garden-tree"
+import type { GardenBoard } from "./garden-board"
 
 export type FrameCondition = { kind: FrameKind; detail: string; reason?: ConnectionFailureReason }
 
@@ -78,6 +79,7 @@ export type WireSession = {
   desk?: string
   reveal?: SessionRevealed
   unlisted?: true
+  board: GardenBoard
 }
 
 export type WireStation = {
@@ -100,6 +102,7 @@ export type WireStation = {
   ownerSessionId?: string
   requests?: WireRequestCounts
   checker?: WireChecker
+  childRoles: string[]
 }
 
 export type WireMachinePin = {

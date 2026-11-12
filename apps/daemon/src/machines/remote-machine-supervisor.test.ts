@@ -71,6 +71,7 @@ const snapshot = (revision = 1): WireSnapshot => ({
       title: "Workers",
       updatedRevision: revision,
       draw: { revision },
+      childRoles: [],
       view: null,
       sessions: [],
       frame: null,
@@ -1351,7 +1352,7 @@ test("a deploy judged converge reads updating while it deploys and live once the
 test("an updated machine counts the stations it is still building while its live stations and calls go through, and reads connected once all are built", async () => {
   const built = Promise.withResolvers<void>()
   const building = { kind: "building", detail: "Building this station; it goes live when its build finishes." } as const
-  const row = (id: string, frame: WireSnapshot["stations"][number]["frame"]) => ({ id, title: id, updatedRevision: 1, draw: null, view: null, sessions: [], frame })
+  const row = (id: string, frame: WireSnapshot["stations"][number]["frame"]) => ({ id, title: id, updatedRevision: 1, draw: null, childRoles: [], view: null, sessions: [], frame })
   const client: DaemonChannelClient = {
     ...streamingClient(),
     ping: async () => true,

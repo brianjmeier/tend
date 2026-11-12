@@ -27,6 +27,7 @@ const session = (id: string, name: string, more: Partial<WireSession>): WireSess
   terminal: "fake",
   mail: { revision: 0, count: 0 },
   card: { station: null, agent: null },
+  board: { template: { id: "garden", regions: [] }, proposals: [] },
   lastActiveAt: minutesAgo(5),
   ...more,
 })
@@ -36,6 +37,7 @@ const station = (id: string, title: string, sessions: readonly WireSession[], fr
   title,
   updatedRevision: 0,
   draw: null,
+  childRoles: [],
   view: null,
   sessions: [...sessions],
   frame,

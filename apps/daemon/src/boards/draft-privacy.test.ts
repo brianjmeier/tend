@@ -20,10 +20,10 @@ const snapshot = (revision: number, comments: BoardComment[]): WireSnapshot => (
   revision,
   homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
   stations: [{
-    id: "planner", title: "Planner", updatedRevision: 0, draw: null, view: null, frame: null,
+    id: "planner", title: "Planner", updatedRevision: 0, draw: null, childRoles: [], view: null, frame: null,
     boards: { notes: { revision: 1, shapes: [], comments } },
     sessions: [{       id: "sess-plan", callsign: "called-sess-plan", identityRevision: 0, displayName: "Plan", alive: true, machine: "local", terminal: "fake",
-      mail: { revision: 0, count: 0 }, card: { station: null, agent: null },
+      mail: { revision: 0, count: 0 }, card: { station: null, agent: null }, board: { template: { id: "garden", regions: [] }, proposals: [] },
       conversation: {
         program: "pi", status: "idle", revision: 0, epoch: 1, pendingRequests: 0, asks: { waiting: 0, open: 0 },
         boards: { review: { revision: 3, shapes: [], comments } },

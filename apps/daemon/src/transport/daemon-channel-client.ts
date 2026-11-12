@@ -1,4 +1,5 @@
-import { decodeGardens, decodeHomeGarden } from "../../../../packages/protocol/src/garden-tree"
+import { decodeGardens, decodeHomeGarden, decodeRoles } from "../../../../packages/protocol/src/garden-tree"
+import { decodeGardenBoard } from "../../../../packages/protocol/src/garden-board"
 import { decodeSessionRevealed } from "../../../../packages/protocol/src/session-reveal"
 import { MACHINE_SEAL_BINDING_PATH, MACHINE_SEAL_BINDING_MAX_BYTES, decodeMachineSealBinding, decodeMachineSealBindingRequest, type MachineSealBindingRequest, type MachineSealBinding } from "../machines/machine-endpoint"
 import { MACHINE_GRANT_PATH, decodeMachineGrantProjection, machineGrantDigest, type MachineGrantProjection, type MachineGrantReceipt } from "../machines/machine-device-grants"
@@ -231,6 +232,7 @@ const SESSION_KEYS = [
   "terminal",
   "mail",
   "card",
+  "board",
 ] as const
 
 const decodeSession = (value: unknown): WireSession => {
@@ -267,6 +269,7 @@ const decodeSession = (value: unknown): WireSession => {
     ...(Object.hasOwn(record, "desk") ? { desk: expectRemoteDesk(record.desk) } : {}),
     ...(Object.hasOwn(record, "reveal") ? { reveal: decodeSessionRevealed(record.reveal, "reveal", refuse) } : {}),
     ...(Object.hasOwn(record, "unlisted") ? { unlisted: decode.expectTrue(record.unlisted, "unlisted") } : {}),
+    board: decodeGardenBoard(record.board, "board", () => refuse()),
   }
 }
 
@@ -299,6 +302,7 @@ const STATION_REQUIRED_KEYS = [
   "view",
   "sessions",
   "frame",
+  "childRoles",
 ] as const
 
 const decodeStation = (value: unknown): WireStation => {
@@ -363,6 +367,7 @@ const decodeStation = (value: unknown): WireStation => {
     updatedRevision: expectRevision(record.updatedRevision),
     draw: record.draw,
     view,
+    childRoles: decodeRoles(record.childRoles, "childRoles", () => refuse()),
     sessions: record.sessions.map(decodeSession),
     frame,
   }

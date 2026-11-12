@@ -95,6 +95,7 @@ test("a station's request counts ride the snapshot as two counts; anything else 
 const wireStation = (overrides: Record<string, unknown> = {}) => ({
   id: "pr-babysitters",
   title: "PR Babysitters",
+  childRoles: [],
   updatedRevision: 12,
   draw: { anything: ["opaque"] },
   view: null,
@@ -108,6 +109,7 @@ const wireStation = (overrides: Record<string, unknown> = {}) => ({
       machine: "local",
       terminal: "zellij",
       mail: { revision: 0, count: 0 },
+      board: { template: { id: "garden", regions: [] }, proposals: [] },
       card: { station: { title: "PR #15" }, agent: null },
     },
   ],
@@ -250,6 +252,7 @@ describe("createBoardStreamConsumer", () => {
                   machine: "local",
                   terminal: "zellij",
                   mail: { revision: 0, count: 0 },
+                  board: { template: { id: "garden", regions: [] }, proposals: [] },
                   card: { station: null, agent: null },
                   conversation,
                 },
@@ -288,6 +291,7 @@ describe("createBoardStreamConsumer", () => {
               machine: "local",
               terminal: "zellij",
               mail: { revision: 0, count: 0 },
+              board: { template: { id: "garden", regions: [] }, proposals: [] },
               card: { station: null, agent: null },
               desk,
             },
@@ -318,7 +322,7 @@ describe("createBoardStreamConsumer", () => {
     const world = collect()
     const consumer = createBoardStreamConsumer(world.handlers)
     opening(consumer)
-    const stamped = { id: "sess-a1", callsign: "called-sess-a1", identityRevision: 0, displayName: "PR #15", alive: true, machine: "local", terminal: "zellij", mail: { revision: 0, count: 0 }, card: { station: null, agent: null }, lastPromptAt: "2026-09-03T11:05:00.000Z" }
+    const stamped = { id: "sess-a1", callsign: "called-sess-a1", identityRevision: 0, displayName: "PR #15", alive: true, machine: "local", terminal: "zellij", mail: { revision: 0, count: 0 }, board: { template: { id: "garden", regions: [] }, proposals: [] }, card: { station: null, agent: null }, lastPromptAt: "2026-09-03T11:05:00.000Z" }
     consumer.receive(snapshotLine({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [wireStation({ sessions: [stamped] })] }, 2))
     expect(world.failures).toEqual([])
     expect(world.snapshots[0].stations[0].sessions[0].lastPromptAt).toBe("2026-09-03T11:05:00.000Z")
@@ -331,7 +335,7 @@ describe("createBoardStreamConsumer", () => {
     const world = collect()
     const consumer = createBoardStreamConsumer(world.handlers)
     opening(consumer)
-    const unlisted = { id: "sess-d", callsign: "called-sess-d", identityRevision: 0, displayName: "New worker", alive: true, machine: "local", terminal: "zellij", mail: { revision: 0, count: 0 }, card: { station: null, agent: null }, unlisted: true }
+    const unlisted = { id: "sess-d", callsign: "called-sess-d", identityRevision: 0, displayName: "New worker", alive: true, machine: "local", terminal: "zellij", mail: { revision: 0, count: 0 }, board: { template: { id: "garden", regions: [] }, proposals: [] }, card: { station: null, agent: null }, unlisted: true }
     consumer.receive(snapshotLine({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [wireStation({ sessions: [unlisted] })] }, 2))
     expect(world.failures).toEqual([])
     expect(world.snapshots[0].stations[0].sessions[0].unlisted).toBe(true)
@@ -359,6 +363,7 @@ describe("createBoardStreamConsumer", () => {
                     machine: "local",
                     terminal: "zellij",
                     mail: { revision: 0, count: 0 },
+                    board: { template: { id: "garden", regions: [] }, proposals: [] },
                     card: { station: null, agent: null },
                     conversation,
                   },
@@ -449,6 +454,7 @@ describe("createBoardStreamConsumer", () => {
                     machine: "local",
                     terminal: "zellij",
                     mail: { revision: 0, count: 0 },
+                    board: { template: { id: "garden", regions: [] }, proposals: [] },
                     card: { station: null, agent: null },
                     conversation,
                   },
@@ -737,6 +743,7 @@ describe("createBoardStreamConsumer", () => {
                   machine: "local",
                   terminal: "zellij",
                   mail: { revision: 4, count: 3 },
+                  board: { template: { id: "garden", regions: [] }, proposals: [] },
                   card: { station: null, agent: null },
                 },
               ],
@@ -849,6 +856,7 @@ describe("createBoardStreamConsumer", () => {
                   machine: "local",
                   terminal: "tmux",
                   mail: { revision: 0, count: 0 },
+                  board: { template: { id: "garden", regions: [] }, proposals: [] },
                   card: { station: oddDraw, agent: oddDraw },
                 },
               ],
@@ -969,6 +977,7 @@ describe("createBoardStreamConsumer", () => {
                   displayName: "S",
                   alive: true,
                   machine: "local",
+                  board: { template: { id: "garden", regions: [] }, proposals: [] },
                   card: { station: null, agent: null },
                 },
               ],

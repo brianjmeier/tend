@@ -3898,7 +3898,7 @@ test("a board larger than the former 4MiB line ceiling arrives atomically with i
   const { createStreamObjectConsumer, STREAM_BOARD_MAX_BYTES, STREAM_RECORD_MAX_BYTES } = await import("../../../../packages/protocol/src/stream-objects")
   const draw = { whiteboard: "full authored content ".repeat(260_000) }
   const snapshot = { revision: 12, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [{ id: "large", title: "Large", updatedRevision: 12,
-    draw, view: null, sessions: [], frame: null }] }
+    draw, childRoles: [], view: null, sessions: [], frame: null }] }
   expect(Buffer.byteLength(JSON.stringify(snapshot))).toBeGreaterThan(4 * 1024 * 1024)
   const { server } = await startTestDaemon({}, { current: () => snapshot, subscribe: () => () => {} })
   const path = "/v1/board/stream"

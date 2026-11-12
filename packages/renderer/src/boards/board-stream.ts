@@ -21,7 +21,8 @@ import {
 } from "../../../protocol/src/wire-vocabulary"
 import { decodeAskCounts } from "../../../protocol/src/session-ask"
 import { decoderWith, decodeAgentModel, decodeAgentWait, decodeMemoryHold, decodeMovedFor, decodeTurnEnd, decodeDeclaredAgent, decodeLaunchPreview, decodeConversationAsk, decodeProgramFace, decodeRequestCounts, decodeChecker, decodeSessionRefs, expectTrue as expectTrueWith } from "../../../protocol/src/decode"
-import { decodeGardens, decodeHomeGarden } from "../../../protocol/src/garden-tree"
+import { decodeGardens, decodeHomeGarden, decodeRoles } from "../../../protocol/src/garden-tree"
+import { decodeGardenBoard } from "../../../protocol/src/garden-board"
 import type {
   TendBoardStation,
   TendBoardConversation,
@@ -222,7 +223,7 @@ const decodeSession = (value: unknown, where: string): TendBoardSession => {
   const record = value
   expectKeys(
     record,
-    ["id", "callsign", "identityRevision", "displayName", "alive", "machine", "terminal", "mail", "card"],
+    ["id", "callsign", "identityRevision", "displayName", "alive", "machine", "terminal", "mail", "card", "board"],
     ["conversation", "createdAt", "lastActiveAt", "lastPromptAt", "inputRevision", "parentId", "desk", "reveal", "subtitle", "refs", "unlisted"],
     where,
   )
@@ -263,6 +264,7 @@ const decodeSession = (value: unknown, where: string): TendBoardSession => {
     ...(Object.hasOwn(record, "desk") ? { desk: expectString(record.desk, `${where}.desk`) } : {}),
     ...(Object.hasOwn(record, "reveal") ? { reveal: decodeSessionRevealed(record.reveal, `${where}.reveal`, refuse) } : {}),
     ...(Object.hasOwn(record, "unlisted") ? { unlisted: expectTrueWith(record.unlisted, `${where}.unlisted`, refuse) } : {}),
+    board: decodeGardenBoard(record.board, `${where}.board`, refuse),
   }
 }
 
@@ -303,6 +305,7 @@ const decodeStation = (value: unknown, where: string): TendBoardStation => {
       "view",
       "sessions",
       "frame",
+      "childRoles",
     ],
     ["defaults", "boards", "icon", "actions", "actionsFingerprint", "agent", ...STATION_AGENT_FACE_KEYS, "launchPreview", "ownerSessionId", "requests", "checker"],
     where,
@@ -362,6 +365,7 @@ const decodeStation = (value: unknown, where: string): TendBoardStation => {
     ),
     draw: record.draw,
     view,
+    childRoles: decodeRoles(record.childRoles, `${where}.childRoles`, refuse),
     sessions: record.sessions.map((session: unknown, index: number) =>
       decodeSession(session, `${where}.sessions[${index}]`),
     ),

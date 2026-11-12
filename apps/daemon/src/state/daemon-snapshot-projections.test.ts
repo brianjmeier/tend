@@ -20,7 +20,7 @@ const station = (id: string): StationRecord => ({
 
 const wireStation = (id: string): WireStation => {
   const { defaults: _stored, ...record } = station(id)
-  return { ...record, sessions: [], frame: null }
+  return { ...record, childRoles: [], sessions: [], frame: null }
 }
 
 const projectionsFor = (machineId: string, ...stationIds: string[]) => {

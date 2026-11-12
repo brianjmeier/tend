@@ -68,6 +68,7 @@ const snapshotLine = (snapshot: unknown, sequence = 2, streamId = "s-1") => ({
 const wireStation = (overrides: Record<string, unknown> = {}) => ({
   id: "pr-babysitters",
   title: "PR Babysitters",
+  childRoles: [],
   updatedRevision: 1,
   draw: { anything: ["opaque"] },
   view: null,
@@ -81,6 +82,7 @@ const wireStation = (overrides: Record<string, unknown> = {}) => ({
       machine: "local",
       terminal: "zellij",
       mail: { revision: 0, count: 0 },
+      board: { template: { id: "garden", regions: [] }, proposals: [] },
       card: { station: { title: "PR #15" }, agent: null },
     },
   ],

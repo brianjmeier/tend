@@ -46,7 +46,7 @@ import { decodeSessionRevealed, type SessionRevealed } from "../../../../package
 import { askCountsOf, decodeSessionAsks, type SessionAsk } from "../../../../packages/protocol/src/session-ask"
 import type { Said, SentTurn } from "../../../../packages/protocol/src/conversation-pages"
 import { cloneHomeGarden, decodeHomeGarden, decodeRoles, nestGardens, type WireHomeGarden } from "../../../../packages/protocol/src/garden-tree"
-import { decodeGardenBoard, type GardenBoard } from "../../../../packages/protocol/src/garden-board"
+import { cloneGardenBoard, decodeGardenBoard, type GardenBoard } from "../../../../packages/protocol/src/garden-board"
 import { STARTER_BOARDS } from "../../../../packages/gardens/src/starter-boards"
 export { emptyRecord } from "./state-records"
 import {
@@ -577,6 +577,7 @@ export const projectStation = (station: StationRecord): WireStation => ({
   view: station.view === null ? null : { ...station.view },
   ...(station.boards === undefined ? {} : { boards: cloneBoards(station.boards) }),
   ...(station.ownerSessionId === undefined ? {} : { ownerSessionId: station.ownerSessionId }),
+  childRoles: [...station.childRoles ?? []],
   sessions: station.sessions.map((session) => ({
     id: session.id,
     callsign: session.callsign,
@@ -604,6 +605,7 @@ export const projectStation = (station: StationRecord): WireStation => ({
     ...(session.desk === undefined ? {} : { desk: session.desk }),
     ...(session.reveal === undefined ? {} : { reveal: session.reveal }),
     ...(session.unlisted === true ? { unlisted: true as const } : {}),
+    board: cloneGardenBoard(session.board),
     ...(session.run?.kind === "conversation"
       ? {
           conversation: {

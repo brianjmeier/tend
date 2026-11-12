@@ -56,6 +56,7 @@ const localSource: SnapshotSource = {
         title: "Local",
         updatedRevision: 1,
         draw: null,
+        childRoles: ["planner"],
         view: null,
         sessions: [
           {             id: "session-local",
@@ -67,6 +68,7 @@ const localSource: SnapshotSource = {
             terminal: "fake",
             mail: { revision: 0, count: 0 },
             card: { station: null, agent: null },
+            board: { template: { id: "garden", regions: [] }, proposals: [] },
           },
         ],
         frame: null,
@@ -139,6 +141,7 @@ const world = (options?: {
         title: "Workers",
         updatedRevision: 4,
         draw: null,
+        childRoles: ["workers"],
         view: null,
         sessions: [
           {
@@ -151,6 +154,7 @@ const world = (options?: {
             terminal: "zellij",
             mail: { revision: 0, count: 0 },
             card: { station: null, agent: null },
+            board: { template: { id: "garden", regions: [] }, proposals: [] },
             ...(options?.remoteSessionParent === undefined ? {} : { parentId: options.remoteSessionParent }),
           },
         ],
@@ -821,6 +825,7 @@ const stationForRouting = (
   title,
   updatedRevision: 1,
   draw: null,
+  childRoles: [],
   view: null,
   sessions: [
     {
@@ -833,6 +838,7 @@ const stationForRouting = (
       terminal: "fake",
       mail: { revision: 0, count: 0 },
       card: { station: null, agent: null },
+      board: { template: { id: "garden", regions: [] }, proposals: [] },
     },
   ],
   frame: null,
@@ -901,6 +907,7 @@ const expectLostResponseReplay = async (options: {
         title: "Workers",
         updatedRevision: 1,
         draw: null,
+        childRoles: [],
         view: null,
         sessions: [
           {             id: "session-remote",
@@ -912,6 +919,7 @@ const expectLostResponseReplay = async (options: {
             terminal: "zellij",
             mail: { revision: 0, count: 0 },
             card: { station: null, agent: null },
+            board: { template: { id: "garden", regions: [] }, proposals: [] },
           },
         ],
         frame: null,
@@ -1371,6 +1379,7 @@ test("a forwarded remote action keeps the originating agent identity and callsig
         title: "Workers",
         updatedRevision: 1,
         draw: null,
+        childRoles: [],
         view: null,
         sessions: [],
         frame: null,
@@ -1475,8 +1484,8 @@ test("an agent's mail crosses to the daemon holding its recipient as a forwarded
   const merger = createInstallationView({ local: localSource })
   const machine = merger.machine(machineId, "dev-brian")
   machine.registerStation("prs", "PRs")
-  machine.beginStream("daemon", "stream").publish({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [{ id: "prs", title: "PRs", updatedRevision: 1, draw: null, view: null, frame: null,
-    sessions: [{ id: "sess-b05600b5-e434", callsign: "sage-yak", identityRevision: 0, displayName: "PRs lead", alive: true, machine: machineId, terminal: "zellij", mail: { revision: 0, count: 0 }, card: { station: null, agent: null } }] }] })
+  machine.beginStream("daemon", "stream").publish({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [], stations: [{ id: "prs", title: "PRs", updatedRevision: 1, draw: null, childRoles: [], view: null, frame: null,
+    sessions: [{ id: "sess-b05600b5-e434", callsign: "sage-yak", identityRevision: 0, displayName: "PRs lead", alive: true, machine: machineId, terminal: "zellij", mail: { revision: 0, count: 0 }, card: { station: null, agent: null }, board: { template: { id: "garden", regions: [] }, proposals: [] } }] }] })
   const routed = createRemoteProcedureRouter({
     local: { "sessions.send": async () => { throw new Error('The session "sage-yak" does not exist.') } },
     localAction: () => undefined,
@@ -1561,7 +1570,7 @@ test("a stamped call forwarded to a station the machine is still building stays 
   machine.beginStream("daemon", "stream").publish({
     revision: 1,
     homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, gardens: [],
-    stations: [{ id: "workers", title: "Workers", updatedRevision: 1, draw: null, view: null, sessions: [], frame: null }],
+    stations: [{ id: "workers", title: "Workers", updatedRevision: 1, draw: null, childRoles: [], view: null, sessions: [], frame: null }],
   })
   const routed = createRemoteProcedureRouter({
     local: {},
@@ -1898,6 +1907,7 @@ test("an unreachable retained remote session never falls through to local execut
         title: "Workers",
         updatedRevision: 1,
         draw: null,
+        childRoles: [],
         view: null,
         sessions: [
           {             id: "session-remote",
@@ -1909,6 +1919,7 @@ test("an unreachable retained remote session never falls through to local execut
             terminal: "zellij",
             mail: { revision: 0, count: 0 },
             card: { station: null, agent: null },
+            board: { template: { id: "garden", regions: [] }, proposals: [] },
           },
         ],
         frame: null,
@@ -2061,6 +2072,7 @@ test("a session live only on an unreachable machine still refuses, never falling
         title: "Workers",
         updatedRevision: 1,
         draw: null,
+        childRoles: [],
         view: null,
         sessions: [
           {             id: "session-remote",
@@ -2072,6 +2084,7 @@ test("a session live only on an unreachable machine still refuses, never falling
             terminal: "zellij",
             mail: { revision: 0, count: 0 },
             card: { station: null, agent: null },
+            board: { template: { id: "garden", regions: [] }, proposals: [] },
           },
         ],
         frame: null,
@@ -2560,6 +2573,7 @@ test("a session id present on multiple machines executes nowhere", async () => {
         title: "Reviewers",
         updatedRevision: 1,
         draw: null,
+        childRoles: [],
         view: null,
         sessions: [
           {             id: "session-remote",
@@ -2571,6 +2585,7 @@ test("a session id present on multiple machines executes nowhere", async () => {
             terminal: "zellij",
             mail: { revision: 0, count: 0 },
             card: { station: null, agent: null },
+            board: { template: { id: "garden", regions: [] }, proposals: [] },
           },
         ],
         frame: null,

@@ -15,6 +15,7 @@ import {
 import { sameComposer } from "./board-snapshot"
 import { cloneGarden, cloneHomeGarden, nestGardens, sameGardens, sameHomeGarden, type WireGarden } from "./garden-tree"
 import { duplicateStationMessage } from "./board-snapshot"
+import { cloneGardenBoard } from "./garden-board"
 import { FRAME_KINDS } from "./wire-vocabulary"
 import { describeBuildSkew, type BuildSkew } from "./build-version"
 import type { CarryApplyFrameKind, CarryFrameKind, FrameKind } from "./wire-vocabulary"
@@ -109,6 +110,16 @@ const cloneConversation = (
     : { boardViewers: cloneBoardViewers(conversation.boardViewers) }),
 })
 
+const cloneSession = (session: WireSession): WireSession => ({
+  ...session,
+  mail: { ...session.mail },
+  card: { ...session.card },
+  board: cloneGardenBoard(session.board),
+  ...(session.conversation === undefined
+    ? {}
+    : { conversation: cloneConversation(session.conversation) }),
+})
+
 const cloneStation = (station: WireStation): WireStation => ({
   ...station,
   ...(station.defaults === undefined
@@ -116,14 +127,8 @@ const cloneStation = (station: WireStation): WireStation => ({
     : { defaults: cloneStationDefaults(station.defaults) }),
   view: station.view === null ? null : { ...station.view },
   ...(station.boards === undefined ? {} : { boards: cloneBoards(station.boards) }),
-  sessions: station.sessions.map((session) => ({
-    ...session,
-    mail: { ...session.mail },
-    card: { ...session.card },
-    ...(session.conversation === undefined
-      ? {}
-      : { conversation: cloneConversation(session.conversation) }),
-  })),
+  childRoles: [...station.childRoles],
+  sessions: station.sessions.map(cloneSession),
   frame: station.frame === null ? null : { ...station.frame },
 })
 
@@ -282,6 +287,7 @@ export const createSnapshotMerger = (options: {
               updatedRevision: 0,
               draw: null,
               view: null,
+              childRoles: [],
               sessions: [],
               frame: null,
             }
@@ -382,14 +388,7 @@ export const createSnapshotMerger = (options: {
           for (const session of retained.station.sessions) {
             if (!sessionIds.has(session.id)) {
               sessionIds.add(session.id)
-              claimant.sessions.push({
-                ...session,
-                mail: { ...session.mail },
-                card: { ...session.card },
-                ...(session.conversation === undefined
-                  ? {}
-                  : { conversation: cloneConversation(session.conversation) }),
-              })
+              claimant.sessions.push(cloneSession(session))
             }
           }
         }

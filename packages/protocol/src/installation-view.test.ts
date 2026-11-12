@@ -17,6 +17,7 @@ const session = (id: string, machine: string): WireSession => ({   id,
   terminal: "fake",
   mail: { revision: 0, count: 0 },
   card: { station: null, agent: null },
+  board: { template: { id: "garden", regions: [] }, proposals: [] },
 })
 
 const station = (
@@ -27,6 +28,7 @@ const station = (
   title: id,
   updatedRevision: 0,
   draw: null,
+  childRoles: [],
   view: null,
   sessions: [...sessions],
   frame: null,

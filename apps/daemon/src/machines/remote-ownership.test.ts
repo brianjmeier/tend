@@ -317,6 +317,7 @@ const machineSnapshot = (title: string) => ({
     title,
     updatedRevision: 12,
     draw: { rows: [title] },
+    childRoles: [],
     view: null,
     sessions: [],
     frame: null,

@@ -16,6 +16,7 @@ const station = (
   title,
   updatedRevision,
   draw: null,
+  childRoles: [],
   view: null,
   sessions: [
     {       id: `${id}-session`,
@@ -27,6 +28,7 @@ const station = (
       terminal: "fake",
       mail: { revision: 0, count: 0 },
       card: { station: null, agent: null },
+      board: { template: { id: "garden", regions: [] }, proposals: [] },
     },
   ],
   frame: null,
@@ -671,6 +673,7 @@ test("a session id observed on two machines is ambiguous and routes nowhere", ()
               terminal: "fake",
               mail: { revision: 0, count: 0 },
               card: { station: null, agent: null },
+              board: { template: { id: "garden", regions: [] }, proposals: [] },
             },
           ],
         },
