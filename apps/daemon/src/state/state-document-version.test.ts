@@ -25,8 +25,9 @@ import { versionsFrom } from "../test-support/state-ladder"
 import { STARTER_BOARDS } from "../../../../packages/protocol/src/garden-starter-boards"
 import { stationLadderOf } from "../conversations/agent-policy"
 import { ALLOW_EVERYTHING, decide, type Ladder, type RoutingEvent, type Standing } from "../conversations/agent-routing"
-import { tendiesOfRole } from "./tendies"
-import { stateDocumentOf, stationRecordOf, withStationAdded } from "../test-support/documents"
+import { tendiesIn, tendiesOfRole } from "./tendies"
+import { sessionRecordOf, stateDocumentOf, stationRecordOf, withStationAdded } from "../test-support/documents"
+import { nestedFile } from "../test-support/nested-state-raw"
 
 const NOW = Date.parse("2026-09-03T12:00:00Z")
 const BUILD = "0.0.1-alpha.16"
@@ -68,7 +69,7 @@ const configuredSession = (
  *  revision and Tendy-garden rungs are asserted on their own, so the fixture need not predict them. */
 const uncalled = (document: StateDocument): unknown => {
   const strip = ({ callsign: _callsign, identityRevision: _identityRevision, asks: _asks, board: _board, ...rest }: SessionRecord) => rest
-  const { homeGarden: _homeGarden, ...rest } = document
+  const { homeGarden: _homeGarden, tendies: _tendies, ...rest } = document
   return {
     ...rest,
     stations: document.stations.map((station) => ({ ...station, sessions: tendiesOfRole(document, station.id).map(strip) })),
@@ -107,7 +108,11 @@ const stationSpelled = (document: unknown): Record<string, unknown> =>
       .replaceAll('"context-unavailable"', '"station-unavailable"'),
   )
 
-const unversioned = (document: StateDocument): Record<string, unknown> => preRename(document)
+const unversioned = (document: StateDocument): Record<string, unknown> => preRename(JSON.parse(nestedFile(JSON.stringify(document))))
+
+const flatRung = STATE_DOCUMENT_MIGRATIONS.find((step) => step.summary.startsWith("a Tendy is saved once, in one list"))!
+const flattened = (raw: Record<string, unknown>): Record<string, unknown> =>
+  flatRung.apply(raw, { now: NOW, homeAccounts: NO_ADDED_ACCOUNTS, liftClosedBoard: () => {} })
 
 describe("the ladder", () => {
   test("the boot note names the file, both versions, the writing build and each rung it climbed", () => {
@@ -200,7 +205,7 @@ describe("version 0 → 1: the oldest supported document", () => {
 describe("version 1 → 2: a failed launch names its hand (PR-03)", () => {
   const failed = { verb: "actions.prs.post", input: { pr: 3462 }, at: "2026-09-10T20:00:56.000Z" }
   const versioned = (invocations: Record<string, unknown>): Record<string, unknown> => ({
-    ...JSON.parse(encodeStateDocumentFile(documentOf([]), BUILD)),
+    ...JSON.parse(nestedFile(encodeStateDocumentFile(documentOf([]), BUILD))),
     schemaVersion: 1,
     invocations,
   })
@@ -245,7 +250,7 @@ describe("version 2 → 3: the retired Inbox feed leaves the document", () => {
   const stamp = "2026-09-13T11:00:00.000Z"
   const row = { id: "ask", kind: "needs", title: "Question", what: "Choose", at: stamp }
   const withFeed = (): Record<string, unknown> => {
-    const file = preRename(JSON.parse(encodeStateDocumentFile(documentOf([]), BUILD)))
+    const file = preRename(JSON.parse(nestedFile(encodeStateDocumentFile(documentOf([]), BUILD))))
     const [context] = file.contexts as Record<string, unknown>[]
     return {
       ...file,
@@ -268,7 +273,7 @@ describe("version 2 → 3: the retired Inbox feed leaves the document", () => {
   })
 
   test("a document that never carried the feed passes the rung unchanged", () => {
-    const raw = { ...preRename(JSON.parse(encodeStateDocumentFile(documentOf([]), BUILD))), schemaVersion: 2 }
+    const raw = { ...preRename(JSON.parse(nestedFile(encodeStateDocumentFile(documentOf([]), BUILD)))), schemaVersion: 2 }
     expect(restore(raw).document).toEqual(documentOf([]))
   })
 
@@ -280,8 +285,8 @@ describe("version 2 → 3: the retired Inbox feed leaves the document", () => {
   })
 
   test("a current file that still carries the feed is refused for what it is, never silently dropped", () => {
-    expect(() => restore({ ...stationSpelled(withFeed()), schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION })).toThrow(/"inbox"/)
-    const { inbox: _inbox, ...rowsOnly } = stationSpelled(withFeed())
+    expect(() => restore({ ...flattened(stationSpelled(withFeed())), schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION })).toThrow(/"inbox"/)
+    const { inbox: _inbox, ...rowsOnly } = flattened(stationSpelled(withFeed()))
     expect(() => restore({ ...rowsOnly, schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION })).toThrow(/"inboxItems"/)
   })
 
@@ -416,7 +421,7 @@ describe("version 4 → 5: an ask's options carry the program's exact value (R10
       ...extra,
     })
   const atVersion4 = (document: StateDocument): Record<string, unknown> => ({
-    ...preRename(JSON.parse(encodeStateDocumentFile(document, "0.0.1-alpha.16"))),
+    ...preRename(JSON.parse(nestedFile(encodeStateDocumentFile(document, "0.0.1-alpha.16")))),
     schemaVersion: 4,
   })
   const askOf = (record: SessionRecord | undefined): unknown => {
@@ -521,7 +526,7 @@ describe("version 4 → 5: an ask's options carry the program's exact value (R10
 
 describe("version 5 → 6: conversations record only authored launch overrides", () => {
   const atVersion5 = (document: StateDocument): Record<string, unknown> => ({
-    ...JSON.parse(encodeStateDocumentFile(document, "0.0.1-alpha.16")),
+    ...JSON.parse(nestedFile(encodeStateDocumentFile(document, "0.0.1-alpha.16"))),
     schemaVersion: 5,
   })
   const legacy = session("talk", {
@@ -582,7 +587,7 @@ describe("version 6 → 7: conversations record the read roots captured at spawn
       launch: { kind: "configured-agent", cwd: "/work", env: { HOME: "/custom" } },
     })
     const raw = {
-      ...JSON.parse(encodeStateDocumentFile(documentOf([legacy]), BUILD)),
+      ...JSON.parse(nestedFile(encodeStateDocumentFile(documentOf([legacy]), BUILD))),
       schemaVersion: 6,
     }
     const restored = restore(raw)
@@ -909,7 +914,7 @@ describe("the agent-policy rung", () => {
   test("a document written before it has no policy and no worn account; its default model becomes the override on the declared agent", () => {
     const legacy = documentOf([worn()])
     legacy.stations[0]!.agent = "claude-code"
-    const raw = JSON.parse(encodeStateDocumentFile(legacy, BUILD))
+    const raw = JSON.parse(nestedFile(encodeStateDocumentFile(legacy, BUILD)))
     raw.schemaVersion = policyRung
     raw.stations[0].defaults = { model: { provider: "anthropic", modelId: "claude-opus-5-5" } }
     const restored = restore(raw)
@@ -926,7 +931,7 @@ describe("the agent-policy rung", () => {
     const worker = documentOf([worn()])
     worker.stations[0]!.agent = "claude-code"
     const legacy = withStationAdded(worker, { id: "shells", title: "Shells", updatedRevision: 1, draw: null, view: null, conditions: [], sessions: [] })
-    const current = JSON.parse(encodeStateDocumentFile(legacy, BUILD))
+    const current = JSON.parse(nestedFile(encodeStateDocumentFile(legacy, BUILD)))
     current.stations[0].defaults = { model: { provider: "anthropic", modelId: "claude-opus-5-5" } }
     const restored = restore({ ...preRename(current), schemaVersion: 7 })
     expect(restored.migrations.map((step) => step.from)).toEqual(versionsFrom(7))
@@ -972,7 +977,7 @@ describe("the agent-policy rung", () => {
     expect(tendiesOfRole(restore(raw).document, "workers")[0]!.run).toMatchObject({ seat: "lead" })
     const seatless = JSON.parse(encodeStateDocumentFile(documentOf([configuredSession("talk", { run: run as ConfiguredLaunchSessionRecord["run"] })]), BUILD))
     expect(tendiesOfRole(restore(seatless).document, "workers")[0]!.run).not.toHaveProperty("seat")
-    raw.stations[0].sessions[0].run.seat = 3
+    raw.tendies[0].session.run.seat = 3
     expect(() => restore(raw)).toThrow(/seat/)
   })
 
@@ -993,7 +998,7 @@ describe("the agent-policy rung", () => {
     expect(tendiesOfRole(again.document, "workers")[0]!.run).toMatchObject({ home: { kind: "ladder" }, leftFrom })
     const bad = (key: string, value: unknown) => {
       const raw = JSON.parse(encodeStateDocumentFile(documentOf([moved]), BUILD))
-      raw.stations[0].sessions[0].run[key] = value
+      raw.tendies[0].session.run[key] = value
       return () => restore(raw)
     }
     expect(bad("leftFrom", { ...leftFrom, resetsAt: "soon" })).toThrow(/leftFrom\.resetsAt must be a time/)
@@ -1037,12 +1042,12 @@ describe("the named-ladders rung", () => {
   }
 
   test("is followed by the rungs that have default serve the rest and shells go home", () => {
-    expect(laddersRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 7)
+    expect(laddersRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 8)
   })
 
   test("the one fallback becomes ladders.default serving every station, and every station walks it as it walked the fallback", () => {
     const legacy = withStationAdded(documentOf([configuredSession("talk")]), { id: "prs", title: "PRs", updatedRevision: 1, draw: null, view: null, conditions: [], sessions: [] })
-    const raw = JSON.parse(encodeStateDocumentFile(legacy, BUILD))
+    const raw = JSON.parse(nestedFile(encodeStateDocumentFile(legacy, BUILD)))
     raw.schemaVersion = laddersRung
     raw.agents = { default: WORK, fallback, release: { afterIdleMinutes: 15 } }
     const restored = restore(raw)
@@ -1058,7 +1063,7 @@ describe("the named-ladders rung", () => {
   })
 
   test("a document with no fallback names no ladder", () => {
-    const raw = JSON.parse(encodeStateDocumentFile(documentOf([]), BUILD))
+    const raw = JSON.parse(nestedFile(encodeStateDocumentFile(documentOf([]), BUILD)))
     raw.schemaVersion = laddersRung
     raw.agents = { default: WORK }
     expect(restore(raw).document.agents).toEqual({ default: WORK })
@@ -1075,14 +1080,14 @@ describe("the default-serves-the-rest rung", () => {
       (document, id) => withStationAdded(document, { id, title: id, updatedRevision: 1, draw: null, view: null, conditions: [], sessions: [] }),
       documentOf([]),
     )
-    const raw = JSON.parse(encodeStateDocumentFile(legacy, BUILD))
+    const raw = JSON.parse(nestedFile(encodeStateDocumentFile(legacy, BUILD)))
     raw.schemaVersion = restRung
     raw.agents = { ladders }
     return restore(raw)
   }
 
   test("comes just before the shells-go-home rung", () => {
-    expect(restRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 6)
+    expect(restRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 7)
   })
 
   test("a default listing station ids serves the rest, the ids another ladder names drop from it, and every station walks the ladder it walked before", () => {
@@ -1106,7 +1111,7 @@ describe("the closed-board recency rung", () => {
 
   test("a document written before it stamps its closed boards in the order it held them, the newest at the migration's instant", () => {
     const legacy = { ...documentOf([configuredSession("talk")]), archived: [{ stationId: "workers", session: configuredSession("shelved") }] }
-    const raw = JSON.parse(encodeStateDocumentFile(legacy, BUILD))
+    const raw = JSON.parse(nestedFile(encodeStateDocumentFile(legacy, BUILD)))
     const history = { "plan-a": board("a"), "7": board("seven"), "plan-b": board("b") }
     raw.stations[0].sessions[0].run.archivedBoards = history
     raw.archived[0].session.run.archivedBoards = { only: board("only") }
@@ -1130,7 +1135,7 @@ describe("the closed-board recency rung", () => {
 
   test("a conversation that closed no board climbs unchanged", () => {
     const legacy = documentOf([configuredSession("talk")])
-    const raw = JSON.parse(encodeStateDocumentFile(legacy, BUILD))
+    const raw = JSON.parse(nestedFile(encodeStateDocumentFile(legacy, BUILD)))
     raw.schemaVersion = recencyRung
     const restored = restore(raw)
     expect(restored.migrations.map((step) => step.from)).toEqual(versionsFrom(recencyRung))
@@ -1153,7 +1158,7 @@ describe("the closed-board files rung", () => {
 
   test("whole closed boards leave the document as files to write, and the document keeps each one's id, name and closing time", () => {
     const legacy = { ...documentOf([configuredSession("talk")]), archived: [{ stationId: "workers", session: configuredSession("shelved") }] }
-    const raw = JSON.parse(encodeStateDocumentFile(legacy, BUILD))
+    const raw = JSON.parse(nestedFile(encodeStateDocumentFile(legacy, BUILD)))
     raw.stations[0].sessions[0].run.archivedBoards = {
       plan: { board: board("Plan", "first"), closedAt: "2026-09-01T00:00:00.000Z" },
       "7": { board: board(undefined, "second"), closedAt: "2026-09-01T00:00:01.000Z" },
@@ -1186,7 +1191,7 @@ describe("the closed-board files rung", () => {
   })
 
   test("a closed board that does not decode refuses the document by name", () => {
-    const raw = JSON.parse(encodeStateDocumentFile(documentOf([configuredSession("talk")]), BUILD))
+    const raw = JSON.parse(nestedFile(encodeStateDocumentFile(documentOf([configuredSession("talk")]), BUILD)))
     raw.stations[0].sessions[0].run.archivedBoards = { plan: { board: { revision: 1 }, closedAt: "2026-09-01T00:00:00.000Z" } }
     raw.schemaVersion = filesRung
     expect(() => restore(raw)).toThrow(/closed board "plan" of "talk" is missing "shapes"/)
@@ -1199,7 +1204,7 @@ describe("the bare-model rung", () => {
   const kimi = { program: "pi", model: { provider: "litellm", modelId: "modal/us/kimi-k3" }, effort: "xhigh" }
   const legacyRaw = () => {
     const legacy = { ...documentOf([configuredSession("talk")]), archived: [{ stationId: "workers", session: configuredSession("shelved") }] }
-    const raw = JSON.parse(encodeStateDocumentFile(legacy, BUILD))
+    const raw = JSON.parse(nestedFile(encodeStateDocumentFile(legacy, BUILD)))
     raw.stations[0].defaults = { agent: { program: "claude-code", model: { provider: "", modelId: "sonnet" } } }
     raw.stations[0].sessions[0].run.configured = { model: { provider: "", modelId: "opus" }, account: "work" }
     raw.stations[0].sessions[0].run.fallbackFrom = { choice: opus, window: "seven_day", resetsAt: "2026-10-01T14:10:00.000Z" }
@@ -1238,7 +1243,7 @@ describe("the bare-model rung", () => {
   })
 
   test("a current document that still carries an empty provider is refused for it", () => {
-    const raw = legacyRaw()
+    const raw = flattened(legacyRaw())
     raw.schemaVersion = STATE_DOCUMENT_SCHEMA_VERSION
     raw.agents = { default: opus }
     expect(() => restore(raw)).toThrow(/provider must be a non-empty string/)
@@ -1257,7 +1262,7 @@ describe("the stopping rung", () => {
   })
 
   test("a document written before it climbs it unchanged", () => {
-    const raw = JSON.parse(encodeStateDocumentFile(documentOf([configuredSession("talk")]), BUILD))
+    const raw = JSON.parse(nestedFile(encodeStateDocumentFile(documentOf([configuredSession("talk")]), BUILD)))
     raw.schemaVersion = stoppingRung
     const restored = restore(raw)
     expect(restored.migrations.map((step) => step.from)).toEqual(versionsFrom(stoppingRung))
@@ -1270,9 +1275,9 @@ describe("the stopping rung", () => {
       expect(tendiesOfRole(again.document, "workers")[0]!.run).toMatchObject({ summary: { status: "stopping", pendingRequests: pending } })
     }
     const raw = JSON.parse(encodeStateDocumentFile(documentOf([stopping(0)]), BUILD))
-    raw.stations[0].sessions[0].run.summary.status = "waiting"
+    raw.tendies[0].session.run.summary.status = "waiting"
     expect(() => restore(raw)).toThrow(/says "waiting" with 0 pending requests/)
-    raw.stations[0].sessions[0].run.summary = { status: "running", revision: 4, epoch: 1, pendingRequests: 1 }
+    raw.tendies[0].session.run.summary = { status: "running", revision: 4, epoch: 1, pendingRequests: 1 }
     expect(() => restore(raw)).toThrow(/says "running" with 1 pending requests/)
   })
 })
@@ -1289,7 +1294,7 @@ describe("the mail-metadata rung", () => {
 
   test("a message's delivery moves into meta, a missing one reads queue, live and archived alike", () => {
     const legacy = { ...documentOf([session("lane")]), archived: [{ stationId: "workers", session: session("shelved") }] }
-    const raw = JSON.parse(encodeStateDocumentFile(legacy, BUILD))
+    const raw = JSON.parse(nestedFile(encodeStateDocumentFile(legacy, BUILD)))
     raw.stations[0].sessions[0].mail = mailbox([legacyMessage(1, {}), legacyMessage(2, { delivery: "steer" })])
     raw.archived[0].session.mail = mailbox([legacyMessage(1, { to: { kind: "user" } })])
     raw.schemaVersion = metaRung
@@ -1308,9 +1313,9 @@ describe("the mail-metadata rung", () => {
 
   test("at the current schema a message without meta, or with the old key, is refused", () => {
     const raw = JSON.parse(encodeStateDocumentFile(documentOf([session("lane")]), BUILD))
-    raw.stations[0].sessions[0].mail = { ...mailbox([legacyMessage(1, {})]), spoken: 1 }
+    raw.tendies[0].session.mail = { ...mailbox([legacyMessage(1, {})]), spoken: 1 }
     expect(() => restore(raw)).toThrow(/"meta"/)
-    raw.stations[0].sessions[0].mail = { ...mailbox([legacyMessage(1, { meta: { delivery: "queue" }, delivery: "steer" })]), spoken: 1 }
+    raw.tendies[0].session.mail = { ...mailbox([legacyMessage(1, { meta: { delivery: "queue" }, delivery: "steer" })]), spoken: 1 }
     expect(() => restore(raw)).toThrow(/"delivery"/)
   })
 })
@@ -1321,8 +1326,8 @@ describe("the callsign rung", () => {
     const { callsign: _callsign, ...rest } = record
     return rest
   }
-  const atVersionBefore = (document: Record<string, unknown>): Record<string, unknown> => ({
-    ...JSON.parse(encodeStateDocumentFile(emptyStateDocument(), BUILD)),
+  const atVersionBefore = ({ tendies: _tendies, ...document }: Record<string, unknown>): Record<string, unknown> => ({
+    ...JSON.parse(nestedFile(encodeStateDocumentFile(emptyStateDocument(), BUILD))),
     ...document,
     schemaVersion: callsignRung,
   })
@@ -1362,14 +1367,14 @@ describe("the identity revision rung", () => {
   }
 
   test("comes just before the mail-when rung", () => {
-    expect(identityRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 15)
+    expect(identityRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 16)
   })
 
   test("every session written before it, live and archived, starts at identity revision zero", () => {
     const document = documentOf([session("sess-a", { refs: [{ kind: "pr", id: "41" }] })])
     const restored = restore({
-      ...JSON.parse(encodeStateDocumentFile(emptyStateDocument(), BUILD)),
-      ...document,
+      ...JSON.parse(nestedFile(encodeStateDocumentFile(emptyStateDocument(), BUILD))),
+      ...JSON.parse(nestedFile(JSON.stringify(document))),
       stations: document.stations.map((station) => ({ ...station, sessions: tendiesOfRole(document, station.id).map(unrevised) })),
       archived: [{ stationId: "workers", session: unrevised(session("sess-c")) }],
       schemaVersion: identityRung,
@@ -1381,7 +1386,7 @@ describe("the identity revision rung", () => {
 
   test("a current session without one is refused for what it lacks", () => {
     const raw = JSON.parse(encodeStateDocumentFile(documentOf([session("lane")]), BUILD))
-    delete raw.stations[0].sessions[0].identityRevision
+    delete raw.tendies[0].session.identityRevision
     expect(() => restore(raw)).toThrow(/identityRevision/)
   })
 })
@@ -1390,7 +1395,7 @@ describe("the probes rung", () => {
   const probesRung = STATE_DOCUMENT_MIGRATIONS.findIndex((step) => step.summary.startsWith("a ladder's rules name the probes"))
   const rules = { onWarning: "stay", compactFromPercent: 20, returnOnReset: true }
   const atVersionBefore = (agents: unknown): Record<string, unknown> => ({
-    ...JSON.parse(encodeStateDocumentFile(emptyStateDocument(), BUILD)),
+    ...JSON.parse(nestedFile(encodeStateDocumentFile(emptyStateDocument(), BUILD))),
     agents,
     schemaVersion: probesRung,
   })
@@ -1420,7 +1425,7 @@ describe("the refusal-fallback rung", () => {
   const rules = { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [] }
   const kimi = { program: "pi", model: { provider: "litellm", modelId: "modal/us/kimi-k3" } }
   const atVersionBefore = (agents: unknown): Record<string, unknown> => ({
-    ...JSON.parse(encodeStateDocumentFile(emptyStateDocument(), BUILD)),
+    ...JSON.parse(nestedFile(encodeStateDocumentFile(emptyStateDocument(), BUILD))),
     agents,
     schemaVersion: refusalRung,
   })
@@ -1447,13 +1452,13 @@ describe("the Pi credential rung", () => {
   const rules = { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [] }
   const plan = { program: "pi", model: { provider: "openai-codex", modelId: "gpt-5.5" } }
   const atVersionBefore = (agents: unknown, defaults?: unknown): Record<string, unknown> => {
-    const raw = JSON.parse(encodeStateDocumentFile(documentOf([configuredSession("talk")]), BUILD))
+    const raw = JSON.parse(nestedFile(encodeStateDocumentFile(documentOf([configuredSession("talk")]), BUILD)))
     if (defaults !== undefined) raw.stations[0].defaults = defaults
     return { ...raw, agents, schemaVersion: credentialRung }
   }
 
   test("comes just before the conversation-home rung", () => {
-    expect(credentialRung).toBe(STATE_DOCUMENT_MIGRATIONS.length - 9)
+    expect(credentialRung).toBe(STATE_DOCUMENT_MIGRATIONS.length - 10)
   })
 
   test("a Pi rung or choice with no account runs on credential own; one with an account and other programs are kept", () => {
@@ -1485,7 +1490,7 @@ describe("the ready-versions rung", () => {
 
   test("a station written with a pending version, or with none, climbs without it", () => {
     const legacy = documentOf([configuredSession("talk")])
-    const raw = JSON.parse(encodeStateDocumentFile(legacy, BUILD))
+    const raw = JSON.parse(nestedFile(encodeStateDocumentFile(legacy, BUILD)))
     raw.stations[0].pendingVersion = { fingerprint: "ready456" }
     raw.stations.push({ ...raw.stations[0], id: "planners", sessions: [], pendingVersion: null })
     raw.schemaVersion = readyRung
@@ -1506,12 +1511,12 @@ describe("the mail-spoken rung", () => {
   })
 
   test("comes just before the session-reveals rung", () => {
-    expect(spokenRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 19)
+    expect(spokenRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 20)
   })
 
   test("mail written before it counts as spoken, live and archived alike, so a restart never repeats it", () => {
     const legacy = { ...documentOf([session("lane"), session("quiet")]), archived: [{ stationId: "workers", session: session("shelved") }] }
-    const raw = JSON.parse(encodeStateDocumentFile(legacy, BUILD))
+    const raw = JSON.parse(nestedFile(encodeStateDocumentFile(legacy, BUILD)))
     raw.stations[0].sessions[0].mail = mailbox(3)
     raw.archived[0].session.mail = mailbox(1)
     raw.schemaVersion = spokenRung
@@ -1524,7 +1529,7 @@ describe("the mail-spoken rung", () => {
 
   test("at the current schema a mailbox that does not say how far it was spoken is refused", () => {
     const raw = JSON.parse(encodeStateDocumentFile(documentOf([session("lane")]), BUILD))
-    raw.stations[0].sessions[0].mail = mailbox(1)
+    raw.tendies[0].session.mail = mailbox(1)
     expect(() => restore(raw)).toThrow(/"spoken"|spoken/)
   })
 })
@@ -1533,9 +1538,9 @@ describe("the session-reveals rung", () => {
   const revealRung = STATE_DOCUMENT_MIGRATIONS.findIndex((step) => step.summary.startsWith("a session remembers the last thing it revealed"))
 
   test("comes just before the mail-pressed-by rung, and a document from before it climbs unchanged", () => {
-    expect(revealRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 18)
+    expect(revealRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 19)
     const legacy = documentOf([configuredSession("talk")])
-    const raw = JSON.parse(encodeStateDocumentFile(legacy, BUILD))
+    const raw = JSON.parse(nestedFile(encodeStateDocumentFile(legacy, BUILD)))
     raw.schemaVersion = revealRung
     const restored = restore(raw)
     expect(restored.migrations.map((step) => step.from)).toEqual(versionsFrom(revealRung))
@@ -1550,12 +1555,12 @@ describe("the mail-pressed-by rung", () => {
   const mailbox = (messages: readonly unknown[]) => ({ revision: messages.length, bytes: messages.length, spoken: messages.length, messages })
 
   test("comes just before the conversation-keepAlive rung", () => {
-    expect(pressedRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 17)
+    expect(pressedRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 18)
   })
 
   test("an action's mail from before it was signed by whoever pressed, so that hand becomes the press, live and archived alike", () => {
     const legacy = { ...documentOf([session("lane")]), archived: [{ stationId: "workers", session: session("shelved") }] }
-    const raw = JSON.parse(encodeStateDocumentFile(legacy, BUILD))
+    const raw = JSON.parse(nestedFile(encodeStateDocumentFile(legacy, BUILD)))
     raw.stations[0].sessions[0].mail = mailbox([
       message(1, { kind: "user" }, { stationId: "prs", action: "squash" }),
       message(2, { kind: "station", stationId: "prs" }, { stationId: "prs" }),
@@ -1575,7 +1580,7 @@ describe("the mail-pressed-by rung", () => {
 
   test("at the current schema an action's mail that names no presser is refused", () => {
     const raw = JSON.parse(encodeStateDocumentFile(documentOf([session("lane")]), BUILD))
-    raw.stations[0].sessions[0].mail = mailbox([{ ...message(1, { kind: "user" }, { stationId: "prs", action: "squash" }), when: "now" }])
+    raw.tendies[0].session.mail = mailbox([{ ...message(1, { kind: "user" }, { stationId: "prs", action: "squash" }), when: "now" }])
     expect(() => restore(raw)).toThrow(/pressedBy/)
   })
 })
@@ -1589,12 +1594,12 @@ describe("the conversation-keepAlive rung", () => {
   }
 
   test("comes just before the identity revision rung", () => {
-    expect(keepAliveRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 16)
+    expect(keepAliveRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 17)
   })
 
   test("no conversation written before it is kept alive, live and archived alike; a terminal run stays as it was", () => {
     const legacy = { ...documentOf([configuredSession("talk"), session("shell", { run: { kind: "terminal" } })]), archived: [{ stationId: "workers", session: configuredSession("shelved") }] }
-    const raw = JSON.parse(encodeStateDocumentFile(legacy, BUILD))
+    const raw = JSON.parse(nestedFile(encodeStateDocumentFile(legacy, BUILD)))
     raw.stations[0].sessions = tendiesOfRole(legacy, "workers").map(unsaid)
     raw.archived[0].session = unsaid(legacy.archived[0]!.session)
     raw.schemaVersion = keepAliveRung
@@ -1607,11 +1612,11 @@ describe("the conversation-keepAlive rung", () => {
 
   test("at the current schema a conversation that does not say whether it is kept alive, or says it as anything but a boolean, is refused, and one kept alive stays so", () => {
     const raw = JSON.parse(encodeStateDocumentFile(documentOf([configuredSession("talk")]), BUILD))
-    raw.stations[0].sessions[0].run.keepAlive = true
+    raw.tendies[0].session.run.keepAlive = true
     expect(tendiesOfRole(restore(raw).document, "workers")[0]!.run).toMatchObject({ keepAlive: true })
-    raw.stations[0].sessions[0].run.keepAlive = "never"
+    raw.tendies[0].session.run.keepAlive = "never"
     expect(() => restore(raw)).toThrow(/keepAlive/)
-    delete raw.stations[0].sessions[0].run.keepAlive
+    delete raw.tendies[0].session.run.keepAlive
     expect(() => restore(raw)).toThrow(/keepAlive/)
   })
 })
@@ -1623,12 +1628,12 @@ describe("the mail-when rung", () => {
   const mailbox = (...messages: Record<string, unknown>[]) => ({ revision: messages.length, bytes: messages.length, spoken: 0, messages })
 
   test("comes just before the conversation-rest rung", () => {
-    expect(whenRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 14)
+    expect(whenRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 15)
   })
 
   test("mail written before it that names no when is sent now, live and archived alike, and mail sent only into a running turn keeps it", () => {
     const legacy = { ...documentOf([session("lane")]), archived: [{ stationId: "workers", session: session("shelved") }] }
-    const raw = JSON.parse(encodeStateDocumentFile(legacy, BUILD))
+    const raw = JSON.parse(nestedFile(encodeStateDocumentFile(legacy, BUILD)))
     raw.stations[0].sessions[0].mail = mailbox(letter(1), letter(2, { when: "running" }))
     raw.archived[0].session.mail = mailbox(letter(1))
     raw.schemaVersion = whenRung
@@ -1640,7 +1645,7 @@ describe("the mail-when rung", () => {
 
   test("at the current schema a message that names no when is refused", () => {
     const raw = JSON.parse(encodeStateDocumentFile(documentOf([session("lane")]), BUILD))
-    raw.stations[0].sessions[0].mail = mailbox(letter(1))
+    raw.tendies[0].session.mail = mailbox(letter(1))
     expect(() => restore(raw)).toThrow(/when/)
   })
 })
@@ -1656,7 +1661,7 @@ describe("the conversation-rest rung", () => {
   }
 
   test("is the newest rung", () => {
-    expect(restRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 13)
+    expect(restRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 14)
   })
 
   test("a document written before it loads unchanged: the daemon's release flag becomes a released rest and silence becomes none, live and archived alike", () => {
@@ -1664,7 +1669,7 @@ describe("the conversation-rest rung", () => {
       ...documentOf([configuredSession("released"), configuredSession("quiet"), session("shell", { run: { kind: "terminal" } })]),
       archived: [{ stationId: "workers", session: configuredSession("shelved") }],
     }
-    const raw = JSON.parse(encodeStateDocumentFile(legacy, BUILD))
+    const raw = JSON.parse(nestedFile(encodeStateDocumentFile(legacy, BUILD)))
     raw.stations[0].sessions = [
       unnamed(tendiesOfRole(legacy, "workers")[0]!, true),
       unnamed(tendiesOfRole(legacy, "workers")[1]!, false),
@@ -1683,7 +1688,7 @@ describe("the conversation-rest rung", () => {
   })
 
   test("a flag that says anything but true, or beside a named rest, is refused", () => {
-    const raw = JSON.parse(encodeStateDocumentFile(documentOf([configuredSession("talk")]), BUILD))
+    const raw = JSON.parse(nestedFile(encodeStateDocumentFile(documentOf([configuredSession("talk")]), BUILD)))
     raw.schemaVersion = restRung
     raw.stations[0].sessions[0].run.restedByDaemon = true
     expect(() => restore(raw)).toThrow(/restedByDaemon/)
@@ -1694,9 +1699,9 @@ describe("the conversation-rest rung", () => {
 
   test("at the current schema a conversation that does not name its rest, or names it by the old flag, is refused", () => {
     const raw = JSON.parse(encodeStateDocumentFile(documentOf([configuredSession("talk")]), BUILD))
-    delete raw.stations[0].sessions[0].run.rest
+    delete raw.tendies[0].session.run.rest
     expect(() => restore(raw)).toThrow(/rest/)
-    raw.stations[0].sessions[0].run.restedByDaemon = true
+    raw.tendies[0].session.run.restedByDaemon = true
     expect(() => restore(raw)).toThrow(/restedByDaemon/)
   })
 })
@@ -1732,22 +1737,22 @@ describe("the questions a session asked the person", () => {
   })
 
   test("a question stored before questions named how they are answered is answered in words", () => {
-    const written = JSON.parse(encodeStateDocumentFile(documentOf([session("a", { asks: [asked] })]), BUILD)) as { stations: { sessions: { asks: { questions: Record<string, unknown>[] }[] }[] }[] }
-    for (const question of written.stations[0]!.sessions[0]!.asks[0]!.questions) delete question.answer
+    const written = JSON.parse(encodeStateDocumentFile(documentOf([session("a", { asks: [asked] })]), BUILD)) as { tendies: { session: { asks: { questions: Record<string, unknown>[] }[] } }[] }
+    for (const question of written.tendies[0]!.session.asks[0]!.questions) delete question.answer
     const restored = restoreStateDocument(written, { now: NOW, buildId: BUILD, homeAccounts: NO_ADDED_ACCOUNTS })
     expect(tendiesOfRole(restored.document, "workers")[0]!.asks[0]!.questions[0]!.answer).toEqual({ kind: "words" })
   })
 
   test("an answer stored before answers named who gave them was the person's", () => {
-    const written = JSON.parse(encodeStateDocumentFile(documentOf([session("a", { asks: [asked] })]), BUILD)) as { stations: { sessions: { asks: { answer: Record<string, unknown> }[] }[] }[] }
-    delete written.stations[0]!.sessions[0]!.asks[0]!.answer.by
+    const written = JSON.parse(encodeStateDocumentFile(documentOf([session("a", { asks: [asked] })]), BUILD)) as { tendies: { session: { asks: { answer: Record<string, unknown> }[] } }[] }
+    delete written.tendies[0]!.session.asks[0]!.answer.by
     const restored = restoreStateDocument(written, { now: NOW, buildId: BUILD, homeAccounts: NO_ADDED_ACCOUNTS })
     expect(tendiesOfRole(restored.document, "workers")[0]!.asks[0]!.answer!.by).toEqual({ kind: "person" })
   })
 
   test("are none in a document written before sessions kept them", () => {
-    const written = JSON.parse(encodeStateDocumentFile(documentOf([session("a")]), BUILD)) as { stations: { sessions: Record<string, unknown>[] }[]; schemaVersion: number }
-    const older = { ...written, schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION - 12, stations: written.stations.map((station) => ({ ...station, sessions: station.sessions.map(({ asks: _asks, ...rest }) => rest) })) }
+    const written = JSON.parse(nestedFile(encodeStateDocumentFile(documentOf([session("a")]), BUILD))) as { stations: { sessions: Record<string, unknown>[] }[]; schemaVersion: number }
+    const older = { ...written, schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION - 13, stations: written.stations.map((station) => ({ ...station, sessions: station.sessions.map(({ asks: _asks, ...rest }) => rest) })) }
     expect(tendiesOfRole(restoreStateDocument(older, { now: NOW, buildId: BUILD, homeAccounts: NO_ADDED_ACCOUNTS }).document, "workers")[0]!.asks).toEqual([])
   })
 })
@@ -1756,9 +1761,9 @@ describe("the session-moves rung", () => {
   const movesRung = STATE_DOCUMENT_MIGRATIONS.findIndex((step) => step.summary.startsWith("a session remembers the stations it moved away from"))
 
   test("comes just before the refusal-fallback rung, and a document from before it climbs with its sessions unmoved", () => {
-    expect(movesRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 11)
-    const written = JSON.parse(encodeStateDocumentFile(documentOf([session("a")]), BUILD)) as { schemaVersion: number }
-    const restored = restoreStateDocument({ ...written, schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION - 11 }, { now: NOW, buildId: BUILD, homeAccounts: NO_ADDED_ACCOUNTS })
+    expect(movesRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 12)
+    const written = JSON.parse(nestedFile(encodeStateDocumentFile(documentOf([session("a")]), BUILD))) as { schemaVersion: number }
+    const restored = restoreStateDocument({ ...written, schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION - 12 }, { now: NOW, buildId: BUILD, homeAccounts: NO_ADDED_ACCOUNTS })
     expect(tendiesOfRole(restored.document, "workers")[0]!.movedFrom).toBeUndefined()
   })
 
@@ -1777,14 +1782,14 @@ describe("the conversation-home rung", () => {
   const homeRung = STATE_DOCUMENT_MIGRATIONS.findIndex((step) => step.summary.startsWith("a conversation a limit moved walks its ladder back up"))
   const fallbackFrom = { choice: { program: "claude-code", account: "work" }, window: "seven_day", resetsAt: "2026-10-01T14:10:00.000Z" }
   const olderWith = (from: unknown) => {
-    const written = JSON.parse(encodeStateDocumentFile({ ...documentOf([configuredSession("talk")]), archived: [{ stationId: "workers", session: configuredSession("shelved") }] }, BUILD))
+    const written = JSON.parse(nestedFile(encodeStateDocumentFile({ ...documentOf([configuredSession("talk")]), archived: [{ stationId: "workers", session: configuredSession("shelved") }] }, BUILD)))
     written.stations[0].sessions[0].run.fallbackFrom = from
     written.archived[0].session.run.fallbackFrom = from
     return { ...written, schemaVersion: homeRung }
   }
 
   test("comes just before the named-ladders rung", () => {
-    expect(homeRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 8)
+    expect(homeRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 9)
   })
 
   test("turns where a limit moved a conversation from into its home ladder, keeping where it left from for the lane", () => {
@@ -1803,7 +1808,7 @@ describe("the conversation-home rung", () => {
   })
 
   test("a conversation nothing moved climbs unchanged", () => {
-    const written = JSON.parse(encodeStateDocumentFile(documentOf([configuredSession("talk")]), BUILD))
+    const written = JSON.parse(nestedFile(encodeStateDocumentFile(documentOf([configuredSession("talk")]), BUILD)))
     const run = tendiesOfRole(restoreStateDocument({ ...written, schemaVersion: homeRung }, { now: NOW, buildId: BUILD, homeAccounts: NO_ADDED_ACCOUNTS }).document, "workers")[0]!.run
     expect(run).not.toHaveProperty("home")
     expect(run).not.toHaveProperty("leftFrom")
@@ -1814,19 +1819,19 @@ describe("the shells-go-home rung", () => {
   const shellsRung = STATE_DOCUMENT_MIGRATIONS.findIndex((step) => step.summary.startsWith("a station left standing only for the sessions in it"))
   const unavailable = { kind: "station-unavailable" as const, detail: 'No directory declares "wf-gone" anymore.' }
   const older = () => {
-    const written = JSON.parse(encodeStateDocumentFile(stateDocumentOf({
+    const written = JSON.parse(nestedFile(encodeStateDocumentFile(stateDocumentOf({
       ...documentOf([session("a")]),
       stations: [
         { id: "workers", title: "Workers", updatedRevision: 3, draw: null, view: null, conditions: [], sessions: [session("a")] },
         { id: "wf-gone", title: "Gone", updatedRevision: 3, draw: null, view: null, conditions: [unavailable], sessions: [session("b", { movedFrom: ["workers"] })] },
         { id: "wf-empty", title: "Empty", updatedRevision: 3, draw: null, view: null, conditions: [unavailable], sessions: [] },
       ],
-    }), BUILD))
+    }), BUILD)))
     return { ...written, schemaVersion: shellsRung }
   }
 
   test("comes just before the answer-drafts rung", () => {
-    expect(shellsRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 5)
+    expect(shellsRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 6)
   })
 
   test("marks a station an older build left standing for its sessions as outliving an owner it does not name, and nothing else", () => {
@@ -1847,12 +1852,12 @@ describe("the added-accounts rung", () => {
   const pi = { program: "pi", model: { provider: "openai-codex", modelId: "gpt-5.5" }, account: "own" }
   const onMachine = { "claude-code": ["work"] }
   const older = () => {
-    const raw = JSON.parse(encodeStateDocumentFile(documentOf([
+    const raw = JSON.parse(nestedFile(encodeStateDocumentFile(documentOf([
       configuredSession("unset", { run: { ...configuredSession("unset").run, program: "claude-code" } }),
       configuredSession("own", { run: { ...configuredSession("own").run, program: "claude-code", configured: { account: "own" } } }),
       configuredSession("spare", { run: { ...configuredSession("spare").run, program: "claude-code", configured: { account: "spare" } } }),
       configuredSession("pi", { run: { ...configuredSession("pi").run, configured: { account: "own" } } }),
-    ]), BUILD))
+    ]), BUILD)))
     raw.stations[0].defaults = { agent: { ...opus, account: "own" } }
     return {
       ...raw,
@@ -1862,7 +1867,7 @@ describe("the added-accounts rung", () => {
   }
 
   test("comes just before the one-by-one mail rung", () => {
-    expect(accountsRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 3)
+    expect(accountsRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 4)
   })
 
   test("a stored Claude Code choice on own or on no account names the machine's added account; Pi's own, a named account and a program with none added are kept", () => {
@@ -1910,13 +1915,13 @@ describe("the answer-drafts rung", () => {
   const comment = (id: string, extra: Record<string, unknown> = {}) =>
     ({ id, target: { shape: "tend-asks", at: { x: 10, y: 10 } }, author: "user", body: "Which database? → SQLite", state: "draft", revision: 1, createdAt: "2026-10-28T16:00:00.000Z", ...extra })
   const older = (comments: unknown[]) => {
-    const written = JSON.parse(encodeStateDocumentFile(documentOf([configuredSession("talk")]), BUILD))
+    const written = JSON.parse(nestedFile(encodeStateDocumentFile(documentOf([configuredSession("talk")]), BUILD)))
     written.stations[0].sessions[0].run.boards = { plan: { revision: 1, shapes: [], comments } }
     return { ...written, schemaVersion: draftsRung }
   }
 
   test("comes just before the added-accounts rung", () => {
-    expect(draftsRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 4)
+    expect(draftsRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 5)
   })
 
   test("a board holding a drafted answer and a drafted comment loads with the answer gone and the comment kept", () => {
@@ -1933,7 +1938,7 @@ describe("the answer-drafts rung", () => {
 
   test("at the current schema a comment carrying an answer is refused", () => {
     const raw = older([comment("ask-answer-ask-1", { answer: { ask: "ask:1", values: ["SQLite"] } })])
-    expect(() => restore({ ...raw, schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION })).toThrow(/answer/)
+    expect(() => restore({ ...flattened(raw), schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION })).toThrow(/answer/)
   })
 })
 
@@ -1952,7 +1957,7 @@ describe("the one-by-one mail rung", () => {
   }
 
   test("comes just before the first gardens rung", () => {
-    expect(oneByOneRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 2)
+    expect(oneByOneRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 3)
   })
 
   test("mail stored before it keeps its queue delivery, which reads as combined", () => {
@@ -1970,7 +1975,7 @@ describe("the one-by-one mail rung", () => {
 describe("the Tendy-garden rung", () => {
   const rung = STATE_DOCUMENT_MIGRATIONS.findIndex((step) => step.summary.startsWith("every Tendy has a garden"))
   const older = () => {
-    const raw = JSON.parse(encodeStateDocumentFile({ ...documentOf([session("a", { parentId: "b" }), configuredSession("b")]), archived: [{ stationId: "workers", session: session("c") }] }, BUILD))
+    const raw = JSON.parse(nestedFile(encodeStateDocumentFile({ ...documentOf([session("a", { parentId: "b" }), configuredSession("b")]), archived: [{ stationId: "workers", session: session("c") }] }, BUILD)))
     const { homeGarden: _homeGarden, ...rest } = raw
     const withoutBoard = ({ board: _board, ...kept }: Record<string, unknown>) => kept
     return {
@@ -1982,7 +1987,7 @@ describe("the Tendy-garden rung", () => {
   }
 
   test("is the last rung", () => {
-    expect(rung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 1)
+    expect(rung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 2)
   })
 
   test("every session, archived ones too, gains the garden starter with nothing proposed and keeps its parent; Home gains the board Tend ships and no Tendy", () => {
@@ -1998,7 +2003,7 @@ describe("the Tendy-garden rung", () => {
 
   test("at the current schema a session with no board, or a document with no Home, is refused", () => {
     const home = { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }
-    expect(() => restore({ ...older(), homeGarden: home, schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION })).toThrow(/board/)
+    expect(() => restore({ ...flattened(older()), homeGarden: home, schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION })).toThrow(/board/)
     const current = JSON.parse(encodeStateDocumentFile(documentOf([session("a")]), BUILD))
     const { homeGarden: _homeGarden, ...homeless } = current
     expect(() => restore(homeless)).toThrow(/homeGarden/)
@@ -2015,5 +2020,47 @@ describe("the Tendy-garden rung", () => {
     const { document } = restore(written)
     expect(tendiesOfRole(document, "workers")[0]).toMatchObject({ parentId: "far-away", board })
     expect(document.homeGarden.tendy).toEqual({ kind: "tendy", id: "a" })
+  })
+})
+
+describe("the flat-Tendies rung", () => {
+  const rung = STATE_DOCUMENT_MIGRATIONS.findIndex((step) => step.summary.startsWith("a Tendy is saved once, in one list"))
+  const station = (id: string, sessions: unknown[]) => ({ id, title: id, updatedRevision: 3, draw: null, view: null, conditions: [], sessions })
+  const nested = (stations: unknown[]): Record<string, unknown> => ({
+    ...JSON.parse(nestedFile(encodeStateDocumentFile(emptyStateDocument(), BUILD))),
+    stations,
+    schemaVersion: rung,
+  })
+
+  test("is the last rung", () => {
+    expect(rung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 1)
+  })
+
+  test("lifts every station's sessions into one list, station by station and in each station's order, and the stations keep the rest", () => {
+    const raw = nested([station("workers", [session("a"), session("b")]), station("empty", []), station("reviewers", [session("c")])])
+    const lifted = STATE_DOCUMENT_MIGRATIONS[rung]!.apply(raw, { now: NOW, homeAccounts: NO_ADDED_ACCOUNTS, liftClosedBoard: () => {} })
+    expect(lifted.tendies).toEqual([
+      { stationId: "workers", session: session("a") },
+      { stationId: "workers", session: session("b") },
+      { stationId: "reviewers", session: session("c") },
+    ])
+    expect(lifted.stations).toEqual([station("workers", []), station("empty", []), station("reviewers", [])].map(({ sessions: _sessions, ...rest }) => rest))
+  })
+
+  test("a file from before it restores to the document it always did, and every read finds each Tendy under its role", () => {
+    const { document } = restore(nested([station("workers", [session("a"), session("b")]), station("reviewers", [session("c")])]))
+    expect(tendiesIn(document).map(({ stationId, session: { id } }) => [stationId, id])).toEqual([["workers", "a"], ["workers", "b"], ["reviewers", "c"]])
+    expect(document.stations.map((each) => each.id)).toEqual(["workers", "reviewers"])
+    expect(document.stations[0]).not.toHaveProperty("sessions")
+  })
+
+  test("an unversioned file already saved flat keeps its Tendies", () => {
+    const { document } = restore(JSON.parse(JSON.stringify(withStationAdded(emptyStateDocument(), { ...stationRecordOf("workers"), sessions: [sessionRecordOf("a")] }))))
+    expect(tendiesIn(document).map(({ stationId, session: { id } }) => [stationId, id])).toEqual([["workers", "a"]])
+  })
+
+  test("at the current schema a station that still nests its sessions is refused", () => {
+    const raw = nested([station("workers", [session("a")])])
+    expect(() => restore({ ...raw, tendies: [], schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION })).toThrow(/stations\[0\] carries an unknown key "sessions"/)
   })
 })

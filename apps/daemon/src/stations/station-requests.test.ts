@@ -7,12 +7,12 @@ import { join } from "node:path"
 
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
 import { createSessionHost } from "../sessions/session-host"
-import type { StationRecord, RequestRecord, SessionRecord } from "../state/state-document"
+import type { StationRecord, RequestRecord, SessionRecord, StateDocument } from "../state/state-document"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
 import type { Caller } from "../transport/caller"
 import { startTestHosting } from "../test-support/test-daemon"
 import { stateDocumentOf, withStationAdded } from "../test-support/documents"
-import { withoutTendy } from "../state/tendies"
+import { tendiesOfRole, withoutTendy } from "../state/tendies"
 import {
   createStationRequests,
   pendingRequestsFor,
@@ -90,6 +90,11 @@ const openWorld = async (clock: Pick<Clock, "now"> = steppingClock()): Promise<W
 }
 
 const recordsOf = (world: World): readonly RequestRecord[] => world.writer.current().requests
+
+const withoutStation = (document: StateDocument, id: string): StateDocument => ({
+  ...tendiesOfRole(document, id).reduce((remaining, session) => withoutTendy(remaining, session.id), document),
+  stations: document.stations.filter((station) => station.id !== id),
+})
 
 const settledWrites = async (writer: StateWriter): Promise<void> => {
   await writer.write((document) => document)
@@ -380,10 +385,7 @@ describe("stations coming and going", () => {
   test("a receiver leaving the document refuses what waits for it, in its name, and the sender reads that", async () => {
     const world = await openWorld()
     const { id } = await world.requests.open({ to: "workers", kind: "delegate", input: {} }, BACKLOG)
-    await world.writer.write((document) => ({
-      ...document,
-      stations: document.stations.filter((station) => station.id !== "workers"),
-    }))
+    await world.writer.write((document) => withoutStation(document, "workers"))
     await settledWrites(world.writer)
     expect(requestsAskedBy(world.writer.current(), "backlog")).toEqual([
       expect.objectContaining({
@@ -411,10 +413,7 @@ describe("stations coming and going", () => {
   test("a request from a sender that has gone is kept while pending and dropped once it is answered", async () => {
     const world = await openWorld()
     const { id } = await world.requests.open({ to: "workers", kind: "delegate", input: {} }, BACKLOG)
-    await world.writer.write((document) => ({
-      ...document,
-      stations: document.stations.filter((station) => station.id !== "backlog"),
-    }))
+    await world.writer.write((document) => withoutStation(document, "backlog"))
     await settledWrites(world.writer)
     expect(pendingRequestsFor(world.writer.current(), "workers").map((request) => request.id)).toEqual([id])
     await world.requests.settle({ id, result: { slot: "a" } }, WORKERS)
@@ -461,10 +460,7 @@ describe("stations coming and going", () => {
     const world = await openWorld()
     const { id } = await world.requests.open({ to: "workers", kind: "delegate", input: {} }, BACKLOG)
     await world.requests.settle({ id, result: 1 }, WORKERS)
-    await world.writer.write((document) => ({
-      ...document,
-      stations: document.stations.filter((station) => station.id !== "backlog"),
-    }))
+    await world.writer.write((document) => withoutStation(document, "backlog"))
     await settledWrites(world.writer)
     expect(recordsOf(world)).toEqual([])
   })

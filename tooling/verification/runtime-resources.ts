@@ -122,13 +122,13 @@ type Observer = ReturnType<typeof observer>
 type Modules = Awaited<ReturnType<typeof loadModules>>
 async function loadModules(root: string) {
   const load = (path: string) => import(pathToFileURL(join(root, "apps/daemon/src", path)).href)
-  const [runtime, ssh, frames, door, seal, client, writer, presence, projections, files] = await Promise.all([
+  const [runtime, ssh, frames, door, seal, client, writer, presence, projections, files, tendies] = await Promise.all([
     load("runtime/daemon-runtime.ts"), load("machines/machine-ssh.ts"), load("transport/answer-frames.ts"),
     load("phone/sealed-door.ts"), load("phone/seal.ts"), load("phone/seal-client.ts"),
     load("state/state-writer.ts"), load("sessions/board-presence.ts"),
-    load("state/daemon-snapshot-projections.ts"), load("machines/machine-files.ts"),
+    load("state/daemon-snapshot-projections.ts"), load("machines/machine-files.ts"), load("state/tendies.ts"),
   ])
-  return { runtime, ssh, frames, door, seal, client, writer, presence, projections, files }
+  return { runtime, ssh, frames, door, seal, client, writer, presence, projections, files, tendies }
 }
 
 async function closeServer(server: Server) {
@@ -328,14 +328,15 @@ async function streamCycle(modules: Modules, directory: string, observe: Observe
   return { stopMs: performance.now() - stopping, nativeCloseEventAllowanceMs: 40 }
 }
 
-function stationRecord(cycle: number) {
-  return {
-    id: "resource-station", title: "Resource station", updatedRevision: 0, draw: null, view: null,
-    conditions: [],
-    sessions: [{ id: "resource-session", displayName: "Resource session", alive: true, machine: "local", terminal: "fixture", terminalSessionId: null,
-      token: "fixture-only", launch: { executable: "fixture" }, card: { station: null, agent: null }, asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] },
-      run: { kind: "conversation", keepAlive: false, rest: { kind: "none" }, program: "fixture", sessionFile: `/fixture/${cycle}.jsonl`, summary: { status: "idle", revision: 0, epoch: 1, pendingRequests: 0 }, boards: { board: { revision: 1, shapes: [] } } },
-    }],
+const stationRecord = {
+  id: "resource-station", title: "Resource station", updatedRevision: 0, draw: null, view: null,
+  conditions: [],
+}
+
+function sessionRecord(cycle: number) {
+  return { id: "resource-session", displayName: "Resource session", alive: true, machine: "local", terminal: "fixture", terminalSessionId: null,
+    token: "fixture-only", launch: { executable: "fixture" }, card: { station: null, agent: null }, asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] },
+    run: { kind: "conversation", keepAlive: false, rest: { kind: "none" }, program: "fixture", sessionFile: `/fixture/${cycle}.jsonl`, summary: { status: "idle", revision: 0, epoch: 1, pendingRequests: 0 }, boards: { board: { revision: 1, shapes: [] } } },
   }
 }
 
@@ -364,7 +365,8 @@ async function publicationCycle(modules: Modules, directory: string, observe: Ob
   const files = modules.files.createMachineFileStore({ now: Date.now, randomId: () => crypto.randomUUID(), scope: fileScope, machineId: "local", directory: join(directory, "files"), timers: observe.timers,
     availableBytes: async () => 2 ** 40, sessionIds: () => new Set(["resource-session"]) })
   try {
-    await trackedWriter.write((document: StateDocument) => ({ ...document, stations: [stationRecord(cycle)] }))
+    await trackedWriter.write((document: StateDocument) =>
+      modules.tendies.withTendyAdded({ ...document, stations: [stationRecord] }, stationRecord.id, sessionRecord(cycle)))
     await files.start()
     await presence.present({ session: "resource-session", board: "board", viewer: { kind: "phone", name: "Fixture" } }, { kind: "user" })
     await trackedWriter.writeIfChanged(() => undefined)

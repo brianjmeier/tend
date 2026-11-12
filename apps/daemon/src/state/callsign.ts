@@ -1,4 +1,6 @@
 import { sessionIdOfReference as resolvedIdOf, type ReferableSession } from "./session-reference"
+import type { StateDocument } from "./state-document"
+import { everyTendy, tendiesIn } from "./tendies"
 
 const ADJECTIVES = [
   "amber", "ashen", "autumn", "bold", "brave", "brisk", "bronze", "calm", "cedar", "clever",
@@ -51,26 +53,20 @@ export const callsignOf = (sessionId: string, taken: ReadonlySet<string>): strin
   }
 }
 
-type CallsignBearer = { readonly id: string; readonly callsign: string }
+type Sessions = Pick<StateDocument, "stations" | "tendies" | "archived">
 
-export const takenCallsigns = (document: {
-  readonly stations: readonly { readonly sessions: readonly CallsignBearer[] }[]
-  readonly archived: readonly { readonly session: CallsignBearer }[]
-}): Set<string> =>
-  new Set([
-    ...document.stations.flatMap((station) => station.sessions.map((session) => session.callsign)),
-    ...document.archived.map((entry) => entry.session.callsign),
-  ])
+export const takenCallsigns = (document: Sessions): Set<string> =>
+  new Set(everyTendy(document).map((session) => session.callsign))
 
 /** Every session a document holds, as a reference may name it. */
-export const referableSessions = (document: Parameters<typeof takenCallsigns>[0]): ReferableSession[] => [
-  ...document.stations.flatMap((station) => station.sessions.map(({ id, callsign }) => ({ id, callsign, archived: false }))),
+export const referableSessions = (document: Sessions): ReferableSession[] => [
+  ...tendiesIn(document).map(({ session: { id, callsign } }) => ({ id, callsign, archived: false })),
   ...document.archived.map(({ session: { id, callsign } }) => ({ id, callsign, archived: true })),
 ]
 
 /** The session id a reference names: an id, a callsign or an id prefix
  *  becomes the id of the session it names; anything else stays as it was. */
 export const sessionIdOfReference = (
-  document: Parameters<typeof takenCallsigns>[0],
+  document: Sessions,
   reference: string,
 ): string => resolvedIdOf(referableSessions(document), reference, "on this machine")

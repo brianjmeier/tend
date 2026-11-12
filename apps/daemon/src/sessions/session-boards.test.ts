@@ -50,6 +50,7 @@ import {
 import { openStateWriter, type StateWriter } from "../state/state-writer"
 import { tendiesIn, tendyIn, withoutTendy, withTendy, withTendyAdded } from "../state/tendies"
 import { stateDocumentOf, stationRecordOf } from "../test-support/documents"
+import { nestedFile } from "../test-support/nested-state-raw"
 import { STATE_DOCUMENT_MIGRATIONS } from "../state/state-document-version"
 import { OwnerFileCommitUncertainError } from "../state/owner-file"
 
@@ -734,7 +735,7 @@ describe("board.patch", () => {
     const { writer, directory } = await world()
     await writer.close()
     const path = join(directory, "state-document.json")
-    const raw = JSON.parse(JSON.stringify(await readJoinedStateDocument(directory, 0)))
+    const raw = JSON.parse(nestedFile(JSON.stringify(await readJoinedStateDocument(directory, 0))))
     raw.schemaVersion = STATE_DOCUMENT_MIGRATIONS.findIndex((step) => step.summary.startsWith("closed boards leave the document"))
     const ids = Array.from({ length: 8 }, (_, index) => `old-${index}`)
     const shapesOf = (board: string) => [rect(`kept-${board}`), { id: `page-${board}`, kind: "html", x: 200, y: 0, w: 400, h: 300, html: `<p>${board}</p>` }]

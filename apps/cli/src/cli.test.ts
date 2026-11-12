@@ -1,5 +1,6 @@
 import { createSessionFiles, launchedFolderOf, nodeSessionFilesIo } from "../../daemon/src/sessions/session-files"
 import { testIds } from "../../daemon/src/test-support/ids"
+import { withStationAdded } from "../../daemon/src/test-support/documents"
 const TEST_IDS = testIds(0)
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { mkdir, mkdtemp, readdir, readFile, rm, utimes, writeFile } from "node:fs/promises"
@@ -797,15 +798,12 @@ describe("the person's drafts, from a session's shell", () => {
     const socketPath = join(directory, "tend.sock")
     const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
     open.push(() => writer.close())
-    await writer.write((document) => ({
-      ...document,
-      stations: [{
-        id: "workers", title: "Workers", updatedRevision: 0, draw: null, view: null, conditions: [],
-        sessions: [{
-          id: "sess-plan", callsign: "called-sess-plan", identityRevision: 0, displayName: "Plan", alive: true, machine: "local", terminal: "fake", terminalSessionId: null,
-          token: TOKEN, launch: { executable: "sh" }, card: { station: null, agent: null }, asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] },
-          run: { kind: "conversation", keepAlive: false, rest: { kind: "none" as const }, program: "pi", sessionFile: "/state/sess-plan.jsonl", summary: { status: "idle", revision: 0, epoch: 1, pendingRequests: 0 } },
-        }],
+    await writer.write((document) => withStationAdded(document, {
+      id: "workers", title: "Workers", updatedRevision: 0, draw: null, view: null, conditions: [],
+      sessions: [{
+        id: "sess-plan", callsign: "called-sess-plan", identityRevision: 0, displayName: "Plan", alive: true, machine: "local", terminal: "fake", terminalSessionId: null,
+        token: TOKEN, launch: { executable: "sh" }, card: { station: null, agent: null }, asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] },
+        run: { kind: "conversation", keepAlive: false, rest: { kind: "none" as const }, program: "pi", sessionFile: "/state/sess-plan.jsonl", summary: { status: "idle", revision: 0, epoch: 1, pendingRequests: 0 } },
       }],
     }))
     const grantStore = await openSessionGrantStore({ id: testIds(0), path: join(directory, "session-grants.json") })

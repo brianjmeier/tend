@@ -46,10 +46,10 @@ export type Gardens = {
   boards: GardenBoards
 }
 
-const requireTendy = (document: Pick<StateDocument, "stations">, id: string): Held =>
+const requireTendy = (document: Pick<StateDocument, "stations" | "tendies">, id: string): Held =>
   tendyIn(document, id) ?? speakably(`There is no Tendy "${id}".`)
 
-const treeIn = (document: Pick<StateDocument, "stations" | "archived">): Tree =>
+const treeIn = (document: Pick<StateDocument, "stations" | "tendies" | "archived">): Tree =>
   treeOf(
     tendiesIn(document).map(({ stationId, session }) => ({ id: session.id, parentId: session.parentId, role: stationId, offers: roleOf(document, stationId).childRoles })),
     (id) => document.archived.some((entry) => entry.session.id === id),
@@ -57,7 +57,7 @@ const treeIn = (document: Pick<StateDocument, "stations" | "archived">): Tree =>
 
 export type TendyParent = { readonly id: string; readonly by: Placer }
 
-export const requirePlaced = (document: Pick<StateDocument, "stations" | "archived">, by: Placer, placement: Placement): void => {
+export const requirePlaced = (document: Pick<StateDocument, "stations" | "tendies" | "archived">, by: Placer, placement: Placement): void => {
   const refusal = placementRefusal(treeIn(document), by, placement)
   if (refusal !== undefined) speakably(refusal)
 }

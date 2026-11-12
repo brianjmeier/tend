@@ -1,15 +1,19 @@
 import { describe, expect, test } from "bun:test"
 
-import type { StateDocument } from "../state/state-document"
+import type { RawLaunchSessionRecord, StateDocument } from "../state/state-document"
+import { sessionRecordOf, stateDocumentOf, stationRecordOf } from "../test-support/documents"
 import { gatedSessionChanges, gatedSessionsOf } from "./gated-sessions"
 
-type Board = Pick<StateDocument, "stations" | "agents">
+type Board = Pick<StateDocument, "stations" | "tendies" | "agents">
 
 const session = (id: string, program: string | null, alive = true) => ({ id, callsign: `${id}-owl`, alive, ...(program === null ? {} : { run: { kind: "conversation", program } }) })
-const board = (gated: readonly string[], stations: Record<string, (ReturnType<typeof session> & { parentId?: string })[]>, checker = "safety"): Board => ({
-  agents: { permissions: { checker, gated: [...gated], warnAfter: 3, stopAfter: 5 } },
-  stations: Object.entries(stations).map(([id, sessions]) => ({ id, sessions })),
-} as never)
+const board = (gated: readonly string[], stations: Record<string, (ReturnType<typeof session> & { parentId?: string })[]>, checker = "safety"): Board => stateDocumentOf({
+  agents: { permissions: { checker, gated: [...gated], warnAfter: 3, stopAfter: 5 } } as never,
+  stations: Object.entries(stations).map(([id, sessions]) => ({
+    ...stationRecordOf(id),
+    sessions: sessions.map((each) => sessionRecordOf(each.id, each as Partial<RawLaunchSessionRecord>)),
+  })),
+})
 
 describe("the sessions a checker judges", () => {
   test("a conversation whose program's door is gated is listed with its station; one on an open door, a terminal and the checker's own are not", () => {

@@ -18,6 +18,7 @@ import { STATE_PARTS_DIRECTORY } from "./state-document-parts"
 import { encodeStateDocumentFile } from "./state-document-version"
 import { NODE_SESSION_DISK, sessionFilesIn } from "./session-files"
 import { temporaryDirectories } from "../test-support/temporary-directories"
+import { nestedFile } from "../test-support/nested-state-raw"
 
 const temporary = temporaryDirectories()
 const quietLog: StateDocumentLog = { info: () => {}, warn: () => {}, error: () => {} }
@@ -74,7 +75,7 @@ const documentArchiving = (revision: number, archived: readonly ReturnType<typeo
   decodeStateDocument({
     ...emptyStateDocument(),
     revision,
-    stations: [{ id: "workers", title: "Workers", updatedRevision: 0, draw: null, view: null, conditions: [], sessions: [] }],
+    stations: [{ id: "workers", title: "Workers", updatedRevision: 0, draw: null, view: null, conditions: [] }],
     archived,
   })
 
@@ -132,7 +133,7 @@ test("the archive index answers lookups by id and keeps one revision until the a
 const hashOf = (text: string): string => createHash("sha256").update(text).digest("hex")
 
 const writeLayoutOneSpine = async (directory: string, document: StateDocument, buildId: string): Promise<void> => {
-  const whole = JSON.parse(encodeStateDocumentFile(document, buildId)) as Record<string, unknown> & { stations: Record<string, unknown>[] }
+  const whole = JSON.parse(nestedFile(encodeStateDocumentFile(document, buildId))) as Record<string, unknown> & { stations: Record<string, unknown>[] }
   const parts = new Map<string, string>()
   const named = (value: unknown): string => {
     const text = JSON.stringify(value)
@@ -167,7 +168,7 @@ test("an archive the earlier layout kept whole becomes one cold record per sessi
   await store.save(store.opened.document)
 
   const spine = await spineOf(directory)
-  expect(spine.layout).toBe("parts-v2")
+  expect(spine.layout).toBe("parts-v3")
   const entries = JSON.parse(await partText(directory, spine.archived as string)) as { id: string; record: string }[]
   expect(entries.map((entry) => entry.id)).toEqual(["sess-a", "sess-b", "sess-c"])
   for (const entry of entries) {

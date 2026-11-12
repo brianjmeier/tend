@@ -3,7 +3,7 @@ import type { SessionRecord, StateDocument } from "../state/state-document"
 import { tendiesIn } from "../state/tendies"
 import type { StationHealthSignal } from "../stations/station-health-watch"
 
-type Board = Pick<StateDocument, "stations" | "agents">
+type Board = Pick<StateDocument, "stations" | "tendies" | "agents">
 
 const gates = (gated: readonly string[], session: SessionRecord): boolean =>
   gated.includes(TEND_DOOR) || (session.run?.kind === "conversation" && gated.includes(session.run.program))

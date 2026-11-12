@@ -806,6 +806,28 @@ const tendiesHaveGardens: StateDocumentRung = {
   }),
 }
 
+const liftedSessions = (station: unknown): readonly Record<string, unknown>[] =>
+  isRecord(station) && Array.isArray(station.sessions)
+    ? station.sessions.map((session: unknown) => ({ stationId: station.id, session }))
+    : []
+
+const flatTendies: StateDocumentRung = {
+  summary: "a Tendy is saved once, in one list, naming the role that holds it; a station no longer nests its sessions",
+  apply: (raw) => {
+    const stations: readonly unknown[] = Array.isArray(raw.stations) ? raw.stations : []
+    const listed: readonly unknown[] = Array.isArray(raw.tendies) ? raw.tendies : []
+    return {
+      ...raw,
+      ...mapped(raw, "stations", (value) => mapArray(value, ifRecord((station) => {
+        if (!Array.isArray(station.sessions)) return station
+        const { sessions: _sessions, ...rest } = station
+        return rest
+      }))),
+      tendies: [...listed, ...stations.flatMap(liftedSessions)],
+    }
+  },
+}
+
 const LADDER: readonly StateDocumentRung[] = [
   recencyAndEnvelope,
   failedLaunchHands,
@@ -846,6 +868,7 @@ const LADDER: readonly StateDocumentRung[] = [
   addedAccounts,
   oneByOneMail,
   tendiesHaveGardens,
+  flatTendies,
 ]
 
 export const STATE_DOCUMENT_MIGRATIONS: readonly StateDocumentMigration[] = Object.freeze(

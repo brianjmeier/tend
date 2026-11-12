@@ -8,7 +8,8 @@ import type { ArchivedSessionRecord, StateDocument } from "./state-document"
 import { syncOwnerDirectory, writeOwnerFile } from "./owner-file"
 
 export const STATE_PARTS_DIRECTORY = "state-parts"
-export const STATE_PARTS_LAYOUT = "parts-v2"
+export const STATE_PARTS_LAYOUT = "parts-v3"
+const NESTED_SESSIONS_LAYOUT = "parts-v2"
 const WHOLE_ARCHIVE_LAYOUT = "parts-v1"
 
 const PART_FILE = /^([0-9a-f]{64})\.json$/
@@ -46,7 +47,8 @@ export const createStatePartEncoder = (): StatePartEncoder => {
   }
   const indexes = new WeakMap<readonly ArchivedSessionRecord[], readonly object[]>()
   const partValuesOf = (document: StateDocument): unknown[] => [
-    ...document.stations.flatMap((station) => [station.draw, ...station.sessions]),
+    ...document.stations.map((station) => station.draw),
+    ...document.tendies.map((held) => held.session),
     ...document.archived,
     document.invocations,
   ]
@@ -69,15 +71,12 @@ export const createStatePartEncoder = (): StatePartEncoder => {
         indexes.set(archived, index)
         return named(index)
       }
-      const { stations, archived, invocations, ...rest } = document
+      const { stations, tendies, archived, invocations, ...rest } = document
       return {
         spine: {
           ...rest,
-          stations: stations.map(({ draw, sessions, ...station }) => ({
-            ...station,
-            draw: named(draw),
-            sessions: sessions.map(named),
-          })),
+          stations: stations.map(({ draw, ...station }) => ({ ...station, draw: named(draw) })),
+          tendies: tendies.map(({ stationId, session }) => ({ stationId, session: named(session) })),
           archived: archiveNamed(archived),
           invocations: named(invocations),
         },
@@ -98,10 +97,17 @@ const stationsAt = (raw: Record<string, unknown>): readonly Record<string, unkno
 const sessionsAt = (station: Record<string, unknown>, index: number): readonly unknown[] =>
   Array.isArray(station.sessions) ? station.sessions : refuse(`stations[${index}].sessions must be an array`)
 
-export const isSplitStateDocument = (raw: unknown): raw is Record<string, unknown> =>
-  isRecord(raw) && (raw.layout === STATE_PARTS_LAYOUT || raw.layout === WHOLE_ARCHIVE_LAYOUT)
+const tendiesAt = (raw: Record<string, unknown>): readonly Record<string, unknown>[] => {
+  if (!Array.isArray(raw.tendies)) refuse("tendies must be an array")
+  return (raw.tendies as unknown[]).map((tendy, index) => isRecord(tendy) ? tendy : refuse(`tendies[${index}] must be an object`))
+}
 
-const keepsArchiveIndex = (raw: Record<string, unknown>): boolean => raw.layout === STATE_PARTS_LAYOUT
+export const isSplitStateDocument = (raw: unknown): raw is Record<string, unknown> =>
+  isRecord(raw) && (raw.layout === STATE_PARTS_LAYOUT || raw.layout === NESTED_SESSIONS_LAYOUT || raw.layout === WHOLE_ARCHIVE_LAYOUT)
+
+const keepsArchiveIndex = (raw: Record<string, unknown>): boolean => raw.layout !== WHOLE_ARCHIVE_LAYOUT
+
+const nestsSessions = (raw: Record<string, unknown>): boolean => raw.layout !== STATE_PARTS_LAYOUT
 
 const recordsIn = (index: unknown): readonly string[] => {
   if (!Array.isArray(index)) refuse("the archive index must be an array")
@@ -118,8 +124,9 @@ export const partsNamedBy = (raw: Record<string, unknown>, archiveRecords: reado
   const named = new Set<string>([hashAt(raw.archived, "archived"), hashAt(raw.invocations, "invocations"), ...archiveRecords])
   stationsAt(raw).forEach((station, index) => {
     named.add(hashAt(station.draw, `stations[${index}].draw`))
-    sessionsAt(station, index).forEach((session, at) => named.add(hashAt(session, `stations[${index}].sessions[${at}]`)))
+    if (nestsSessions(raw)) sessionsAt(station, index).forEach((session, at) => named.add(hashAt(session, `stations[${index}].sessions[${at}]`)))
   })
+  if (!nestsSessions(raw)) tendiesAt(raw).forEach((tendy, index) => named.add(hashAt(tendy.session, `tendies[${index}].session`)))
   return named
 }
 
@@ -139,15 +146,29 @@ export const joinStateDocument = async (
     return reading
   }
   const { layout: _layout, ...rest } = raw
+  const nested = nestsSessions(raw)
   const stations = await Promise.all(stationsAt(raw).map(async (station, index) => ({
     ...station,
     draw: await part(hashAt(station.draw, `stations[${index}].draw`)),
-    sessions: await Promise.all(sessionsAt(station, index).map((session, at) =>
-      part(hashAt(session, `stations[${index}].sessions[${at}]`)))),
+    ...(nested
+      ? {
+          sessions: await Promise.all(sessionsAt(station, index).map((session, at) =>
+            part(hashAt(session, `stations[${index}].sessions[${at}]`)))),
+        }
+      : {}),
   })))
+  const tendies = nested
+    ? {}
+    : {
+        tendies: await Promise.all(tendiesAt(raw).map(async (tendy, index) => ({
+          ...tendy,
+          session: await part(hashAt(tendy.session, `tendies[${index}].session`)),
+        }))),
+      }
   return {
     ...rest,
     stations,
+    ...tendies,
     archived: keepsArchiveIndex(raw)
       ? await Promise.all(recordsIn(await part(hashAt(raw.archived, "archived"))).map(part))
       : await part(hashAt(raw.archived, "archived")),

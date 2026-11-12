@@ -36,10 +36,11 @@ import { gatewayDocumentAt, type GatewayDocument } from "../phone/phone-gateway"
 import type { StationHost } from "../stations/station-hosting"
 import { digestEncodedStationTransferFiles } from "../stations/station-transfer"
 import { startRemoteHostingController } from "./remote-hosting"
-import { homeGardenAsShipped, type ConfiguredAgentLaunchRecord, type LaunchRecord, type RawLaunchSessionRecord, type SessionRecord, type StateDocument } from "../state/state-document"
+import { emptyStateDocument, type ConfiguredAgentLaunchRecord, type LaunchRecord, type RawLaunchSessionRecord, type SessionRecord, type StateDocument } from "../state/state-document"
 import { openStateWriter, STATE_DOCUMENT_FILENAME } from "../state/state-writer"
 import { tendiesOfRole, tendyIn, withTendyAdded } from "../state/tendies"
 import { stateDocumentOf, stationRecordOf } from "../test-support/documents"
+import { nestedFile } from "../test-support/nested-state-raw"
 import {
   restoreStateDocument,
   STATE_DOCUMENT_SCHEMA_VERSION,
@@ -98,8 +99,8 @@ const conversation = (id: string): RawLaunchSessionRecord => {
 const respelled = (value: unknown, pairs: readonly (readonly [string, string])[]): any =>
   JSON.parse(pairs.reduce((text, [from, to]) => text.replaceAll(from, to), JSON.stringify(value)))
 const PRE_RENAME = [['"stations":', '"contexts":'], ['"stationId":', '"contextId":'], ['"station":', '"context":']] as const
-const preRename = (value: unknown) => respelled(value, PRE_RENAME)
-const stationSpelled = (value: unknown) => respelled(value, PRE_RENAME.map(([to, from]) => [from, to] as const))
+const legacyFile = (document: StateDocument): unknown => JSON.parse(nestedFile(JSON.stringify(document)))
+const preRename = (document: StateDocument) => respelled(legacyFile(document), PRE_RENAME)
 
 const workers = () => stationRecordOf("workers", { title: "Workers", updatedRevision: 18, draw: { opaque: `${sourceRoot}/opaque-draw` } })
 
@@ -323,7 +324,7 @@ describe("remote durable-state migration", () => {
       remoteUid: "1000",
       legacyStateDirectory: sourceRoot,
       persistentStateDirectory: targetState,
-      document: source,
+      document: legacyFile(source),
     })
 
     const active = tendiesOfRole(migrated, "workers")[0]!
@@ -434,7 +435,7 @@ describe("remote durable-state migration", () => {
       remoteUid: "1000",
       legacyStateDirectory: sourceRoot,
       persistentStateDirectory: targetState,
-      document: source,
+      document: legacyFile(source),
     })
     const moved = tendiesOfRole(migrated, "workers")[1]!
     const targetDir = `${targetState}/conversations/branchy`
@@ -463,11 +464,11 @@ describe("remote durable-state migration", () => {
       remoteUid: "1000",
       legacyStateDirectory: sourceRoot,
       persistentStateDirectory: targetState,
-      document: configured({
+      document: legacyFile(configured({
         kind: "configured-agent",
         cwd: `${sourceDir}/work`,
         env: { PROGRAM_HOME: `${sourceDir}/home`, CALLER_HOME: "/home/brian" },
-      }),
+      })),
     })
     const moved = tendiesOfRole(migrated, "workers")[1]!
     const targetDir = `${targetState}/conversations/branchy`
@@ -485,7 +486,7 @@ describe("remote durable-state migration", () => {
         remoteUid: "1000",
         legacyStateDirectory: sourceRoot,
         persistentStateDirectory: targetState,
-        document: configured({ kind: "configured-agent", env: { OTHER: `${sourceRoot}/conversations/active` } }),
+        document: legacyFile(configured({ kind: "configured-agent", env: { OTHER: `${sourceRoot}/conversations/active` } })),
       }),
     ).toThrow("The remote state migration was refused.")
   })
@@ -506,7 +507,7 @@ describe("remote durable-state migration", () => {
       remoteUid: "1000",
       legacyStateDirectory: sourceRoot,
       persistentStateDirectory: targetState,
-      document: switched([`${sourceRoot}/conversations/branchy`, `${sourceRoot}/conversations/branchy-a`]),
+      document: legacyFile(switched([`${sourceRoot}/conversations/branchy`, `${sourceRoot}/conversations/branchy-a`])),
     })
     const moved = tendiesOfRole(migrated, "workers")[1]!
     if (moved.run?.kind !== "conversation") throw new Error("the record lost its run")
@@ -518,7 +519,7 @@ describe("remote durable-state migration", () => {
         remoteUid: "1000",
         legacyStateDirectory: sourceRoot,
         persistentStateDirectory: targetState,
-        document: switched(outside),
+        document: legacyFile(switched(outside)),
       })).toThrow("The remote state migration was refused.")
     }
   })
@@ -548,7 +549,7 @@ describe("remote durable-state migration", () => {
       remoteUid: "1000",
       legacyStateDirectory: sourceRoot,
       persistentStateDirectory: targetState,
-      document: source,
+      document: legacyFile(source),
     })
     const moved = tendiesOfRole(migrated, "workers")[1]!
     if (moved.run?.kind !== "conversation") throw new Error("the record lost its run")
@@ -582,12 +583,12 @@ describe("remote durable-state migration", () => {
           remoteUid: "1000",
           legacyStateDirectory: sourceRoot,
           persistentStateDirectory: targetState,
-          document: refused,
+          document: legacyFile(refused),
         }),
       ).toThrow("The remote state migration was refused.")
     }
     const elsewhere = stateDirRecord({ executable: "/usr/bin/pi", args: ["--resume", "abc"] })
-    expect(rawLaunchOf(tendiesOfRole(rewriteRemoteStateDocumentV1({ now: MIGRATED_AT, remoteUid: "1000", legacyStateDirectory: sourceRoot, persistentStateDirectory: targetState, document: elsewhere })
+    expect(rawLaunchOf(tendiesOfRole(rewriteRemoteStateDocumentV1({ now: MIGRATED_AT, remoteUid: "1000", legacyStateDirectory: sourceRoot, persistentStateDirectory: targetState, document: legacyFile(elsewhere) })
       .document, "workers")[1]!).args).toEqual(["--resume", "abc"])
   })
 
@@ -611,7 +612,7 @@ describe("remote durable-state migration", () => {
           remoteUid: "1000",
           legacyStateDirectory: sourceRoot,
           persistentStateDirectory: targetState,
-          document: refused,
+          document: legacyFile(refused),
         }),
       ).toThrow("The remote state migration was refused.")
     }
@@ -810,8 +811,7 @@ describe("remote durable-state migration", () => {
       await writeFile(join(home, "session.jsonl"), "first\n", { mode: 0o644 })
       await writeFile(join(home, "session-fork-1.jsonl"), "branch\n", { mode: 0o600 })
       await writeFile(join(home, "home/settings.json"), "{}\n", { mode: 0o600 })
-      const standing = stationSpelled(JSON.parse(await readFile(join(world.legacy, STATE_DOCUMENT_FILENAME), "utf8"))) as StateDocument
-      const standingWithBranchy = withTendyAdded(standing, "workers", {
+      const standingWithBranchy = withTendyAdded(filesystemDocument(world.legacy), "workers", {
         ...conversation("branchy"),
         launch: { executable: "/usr/bin/pi", args: ["--mode", "rpc", "--session", join(home, "session-fork-1.jsonl")], env: { PROGRAM_HOME: join(home, "home") } },
         run: { kind: "conversation", keepAlive: false, rest: { kind: "none" as const }, program: "pi", stateDir: home, resume: { sessionFile: join(home, "session-fork-1.jsonl") }, summary: { status: "exited", revision: 3, epoch: 2, pendingRequests: 0 } },
@@ -1314,15 +1314,7 @@ describe("remote durable-state migration", () => {
 
       const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: target })
       try {
-        expect(writer.current()).toEqual({
-          revision: 0,
-          homeGarden: homeGardenAsShipped(),
-          stations: [],
-          archived: [],
-          invocations: {},
-          retainedInvocations: [],
-          requests: [],
-        })
+        expect(writer.current()).toEqual(emptyStateDocument())
       } finally {
         await writer.close()
       }

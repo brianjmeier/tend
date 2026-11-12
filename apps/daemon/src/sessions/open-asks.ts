@@ -2,7 +2,7 @@ import type { OpenAskSession } from "../../../../packages/protocol/src/open-asks
 import type { StateDocument } from "../state/state-document"
 import { tendiesOfRole } from "../state/tendies"
 
-export const openAskSessionsOf = (document: Pick<StateDocument, "stations">): OpenAskSession[] =>
+export const openAskSessionsOf = (document: Pick<StateDocument, "stations" | "tendies">): OpenAskSession[] =>
   document.stations.flatMap((station) =>
     tendiesOfRole(document, station.id).flatMap((session) => {
       const asks = session.asks.filter((ask) => ask.answer === null)

@@ -7,14 +7,16 @@ import { UNWATCHED, type MainThreadWatch } from "../runtime/main-thread-watch"
 import type { DaemonScope } from "../runtime/daemon-runtime"
 import { NODE_SESSION_DISK, sessionFilesIn, type SessionFileKeep, type SessionFileReads } from "./session-files"
 import { createDurableDocument } from "./durable-document"
-import { tendyIn } from "./tendies"
+import { tendiesOfRole, tendyIn } from "./tendies"
 
 import {
   emptyStateDocument,
+  expectTendiesHeld,
   projectStation,
   requestCountsOf,
   sameVisibleStation,
   type RequestRecord,
+  type SessionRecord,
   type StationRecord,
   type StateDocument,
 } from "./state-document"
@@ -83,6 +85,9 @@ const progressedStations = (previous: StateDocument, next: StateDocument): Set<s
   return new Set(next.requests.filter(isProgressed).flatMap((request) => [request.to, senderOf(request)].filter((id) => id !== undefined)))
 }
 
+const sameTendies = (left: readonly SessionRecord[], right: readonly SessionRecord[]): boolean =>
+  left.length === right.length && left.every((session, index) => session === right[index])
+
 const stampUpdatedStations = (
   previous: StateDocument,
   next: StateDocument,
@@ -99,14 +104,19 @@ const stampUpdatedStations = (
     const after = nextCounts.get(stationId)
     return before?.waiting !== after?.waiting || before?.asked !== after?.asked
   }
+  const tendiesMoved = previous.tendies !== next.tendies
   return next.stations.map((station) => {
     const standing = previousById.get(station.id)
     const moved = countsMoved(station.id) || progressed.has(station.id)
-    if (standing === station && !moved) return station
+    const roleChanged = tendiesMoved && !sameTendies(tendiesOfRole(previous, station.id), tendiesOfRole(next, station.id))
+    if (standing === station && !moved && !roleChanged) return station
     const changed =
       standing === undefined ||
       moved ||
-      !sameVisibleStation(projectStation(standing), projectStation(station))
+      !sameVisibleStation(
+        projectStation(standing, tendiesOfRole(previous, station.id)),
+        projectStation(station, tendiesOfRole(next, station.id)),
+      )
     return {
       ...station,
       updatedRevision: changed ? nextRevision : standing.updatedRevision,
@@ -216,6 +226,7 @@ export const openStateWriter = async (options: {
       const changed = update(current)
       if (changed === undefined) return undefined
       const updated = changed.document
+      expectTendiesHeld(updated)
       const nextRevision = current.revision + 1
       return {
         document: deepFreeze({

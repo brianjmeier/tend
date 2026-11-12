@@ -5,6 +5,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { createDaemonRuntime } from "../../../apps/daemon/src/runtime/daemon-runtime"
 import { openStateWriter } from "../../../apps/daemon/src/state/state-writer"
+import { withTendyAdded } from "../../../apps/daemon/src/state/tendies"
 import { createSessionHost, type ConversationCustody } from "../../../apps/daemon/src/sessions/session-host"
 import { createConversationPager } from "../../../apps/daemon/src/conversations/conversation-pages"
 import { initialConversationState, withItems, type ConversationRow } from "../../../apps/daemon/src/conversations/conversation-state"
@@ -25,8 +26,8 @@ export const createMobileStreamingWorld = async (turns: number, link: MobileLink
   const session = { id: "chat", callsign: "called-chat", identityRevision: 0, displayName: "Performance conversation", alive: true, machine: "local", terminal: "conversation" as const,
     terminalSessionId: null, token: "synthetic", launch: { executable: "unused" }, card: { station: null, agent: null }, asks: [], board: { template: { id: "blank", regions: [] }, proposals: [] },
     run: { kind: "conversation" as const, keepAlive: false, rest: { kind: "none" as const }, program: "pi", sessionFile: "/unused", summary: { status: "idle" as const, revision: 1, epoch: 1, pendingRequests: 0 } } }
-  await writer.write(document => ({ ...document, stations: [{ id: "station", title: "Synthetic", updatedRevision: 1,
-    draw: null, view: null, conditions: [], sessions: [session] }] }))
+  await writer.write(document => withTendyAdded({ ...document, stations: [{ id: "station", title: "Synthetic", updatedRevision: 1,
+    draw: null, view: null, conditions: [] }] }, "station", session))
   const messages = Array.from({ length: turns * 2 }, (_, n) => ({ role: n % 2 ? "assistant" : "user", content: `${n}: ${"Synthetic conversation output. ".repeat(n % 2 ? 450 : 15)}` }))
   if (lastOutputBytes) messages.at(-1)!.content = "Large synthetic result. ".repeat(Math.ceil(lastOutputBytes / 24))
   const rows: ConversationRow[] = messages.map((message) => ({

@@ -5,6 +5,7 @@ import type { ReportInput, ReportSession } from "../../../../packages/tend/src/i
 import { GRANT_JOURNAL_BOUNDS, openGrantJournal } from "../sessions/grant-journal"
 import { openReports, reportSessionOf } from "./reports"
 import { temporaryDirectories } from "../test-support/temporary-directories"
+import { sessionRecordOf, stateDocumentOf, stationRecordOf } from "../test-support/documents"
 
 const temporary = temporaryDirectories()
 
@@ -120,9 +121,9 @@ test("a report from a session the daemon does not know is refused", async () => 
 })
 
 test("a session's report facts come from the state document and the station's running version", () => {
-  const conversation = { id: "s-1", callsign: "lucky-otter", displayName: "#3820 fixer", run: { kind: "conversation", program: "claude-code", summary: { status: "idle", revision: 0, epoch: 0, pendingRequests: 0, model: "claude-opus-5-5" } } }
-  const terminal = { id: "s-2", callsign: "calm-finch", displayName: "Shell" }
-  const document = { stations: [{ id: "prs", sessions: [conversation] }, { id: "shells", sessions: [terminal] }] } as never
+  const conversation = sessionRecordOf("s-1", { callsign: "lucky-otter", displayName: "#3820 fixer", run: { kind: "conversation", program: "claude-code", summary: { status: "idle", revision: 0, epoch: 0, pendingRequests: 0, model: "claude-opus-5-5" } } as never })
+  const terminal = sessionRecordOf("s-2", { callsign: "calm-finch", displayName: "Shell" })
+  const document = stateDocumentOf({ stations: [{ ...stationRecordOf("prs"), sessions: [conversation] }, { ...stationRecordOf("shells"), sessions: [terminal] }] })
   const versionOf = (stationId: string) => stationId === "prs" ? "7621" : null
   expect(reportSessionOf(document, "s-1", versionOf)).toEqual({ id: "s-1", callsign: "lucky-otter", displayName: "#3820 fixer", stationId: "prs", stationVersion: "7621", program: "claude-code", model: "claude-opus-5-5" })
   expect(reportSessionOf(document, "s-2", versionOf)).toEqual({ id: "s-2", callsign: "calm-finch", displayName: "Shell", stationId: "shells", stationVersion: null, program: null, model: null })

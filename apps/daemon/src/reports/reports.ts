@@ -83,7 +83,7 @@ const loadReports = async (directory: string): Promise<Report[]> => {
   return reports
 }
 
-export const reportSessionOf = (document: Pick<StateDocument, "stations">, sessionId: string, versionOf: (stationId: string) => string | null): ReportSession => {
+export const reportSessionOf = (document: Pick<StateDocument, "stations" | "tendies">, sessionId: string, versionOf: (stationId: string) => string | null): ReportSession => {
   const held = tendyIn(document, sessionId)
   if (held === undefined) return speakably(`No session ${sessionId} is on this daemon.`)
   const { stationId, session } = held

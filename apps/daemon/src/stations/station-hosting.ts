@@ -1431,8 +1431,9 @@ export const startStationHosting = (options: {
 
   const callerRefsOf = (route: Exclude<CallerRoute, { kind: "person" }>): readonly SessionPeerRef[] => {
     if (route.kind === "forwarded") return []
-    const session = writer.current().stations.find((station) => station.id === route.stationId)?.sessions.find((entry) => entry.id === route.sessionId)
-    return (session?.refs ?? []).map((ref) => ({ kind: ref.kind, id: ref.id }))
+    const held = tendyIn(writer.current(), route.sessionId)
+    const refs = held?.stationId === route.stationId ? held.session.refs ?? [] : []
+    return refs.map((ref) => ({ kind: ref.kind, id: ref.id }))
   }
 
   const prepareCall = (
@@ -2271,7 +2272,6 @@ export const startStationHosting = (options: {
               draw: record?.draw ?? null,
               view: entry.real ? entry.view : null,
               conditions: [...preserved, ...entry.conditions],
-              sessions: record?.sessions ?? [],
               ...(entry.ownerSessionId === undefined ? {} : { ownerSessionId: entry.ownerSessionId }),
               ...(record?.boards === undefined ? {} : { boards: record.boards }),
             }

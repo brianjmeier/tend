@@ -18,7 +18,7 @@ const peerToken = (stateDirectory: string, sessionId: string): Promise<string> =
     const raw: unknown = JSON.parse(await readFile(join(stateDirectory, STATE_DOCUMENT_FILENAME), "utf8").catch(() => "null"))
     if (!isSplitStateDocument(raw)) return undefined
     const document: any = await joinStateDocument(raw, (hash) => readFile(join(stateDirectory, STATE_PARTS_DIRECTORY, `${hash}.json`), "utf8"))
-    const record = document.stations.flatMap((station: any) => station.sessions).find((each: any) => each.id === sessionId)
+    const record = document.tendies.map((held: any) => held.session).find((each: any) => each.id === sessionId)
     return typeof record?.token === "string" ? record.token as string : undefined
   })
 

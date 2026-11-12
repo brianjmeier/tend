@@ -49,6 +49,7 @@ import { cloneHomeGarden, decodeHomeGarden, type WireHomeGarden } from "../../..
 import { decodeRoles } from "../../../../packages/protocol/src/garden-tree"
 import { cloneGardenBoard, decodeGardenBoard, type GardenBoard } from "../../../../packages/protocol/src/garden-board"
 import { STARTER_BOARD_NAMES, starterBoard, type StarterBoardName } from "../../../../packages/protocol/src/garden-starter-boards"
+import { tendiesOfRole } from "./tendies"
 export { emptyRecord } from "./state-records"
 import {
   cloneBoards,
@@ -290,8 +291,8 @@ export const isConfiguredAgentSession = (
 ): session is ConfiguredLaunchSessionRecord =>
   isConfiguredAgentLaunch(session.launch)
 
-export const everySession = (document: Pick<StateDocument, "stations" | "archived">): SessionRecord[] => [
-  ...document.stations.flatMap((station) => station.sessions),
+export const everySession = (document: Pick<StateDocument, "tendies" | "archived">): SessionRecord[] => [
+  ...document.tendies.map((held) => held.session),
   ...document.archived.map((entry) => entry.session),
 ]
 
@@ -355,7 +356,6 @@ export type StationRecord = {
   draw: unknown
   view: { href: string; fingerprint: string } | null
   conditions: FrameCondition[]
-  sessions: SessionRecord[]
   boards?: BoardsRecord
   boardCommentHistory?: BoardCommentHistory
   ownerSessionId?: string
@@ -386,9 +386,12 @@ export type ArchivedBy =
   | { readonly kind: "itself" }
   | { readonly kind: "station"; readonly stationId: string }
 
-export type ArchivedSessionRecord = {
+export type HeldSessionRecord = {
   stationId: string
   session: SessionRecord
+}
+
+export type ArchivedSessionRecord = HeldSessionRecord & {
   archivedAt?: string
   archivedBy?: ArchivedBy
 }
@@ -410,6 +413,7 @@ export type StateDocument = {
   revision: number
   homeGarden: WireHomeGarden
   stations: StationRecord[]
+  tendies: HeldSessionRecord[]
   archived: ArchivedSessionRecord[]
   invocations: Record<string, StoredInvocationAnswer>
   retainedInvocations: string[]
@@ -460,6 +464,7 @@ export const emptyStateDocument = (): StateDocument => ({
   revision: 0,
   homeGarden: homeGardenAsShipped(),
   stations: [],
+  tendies: [],
   archived: [],
   invocations: emptyRecord(),
   retainedInvocations: [],
@@ -551,7 +556,7 @@ const wireDefaultsOf = (station: StationRecord): Pick<WireStation, "defaults"> =
   return agent?.model === undefined || !isOnDeclared ? {} : { defaults: { model: { ...agent.model } } }
 }
 
-export const projectStation = (station: StationRecord): WireStation => ({
+export const projectStation = (station: StationRecord, sessions: readonly SessionRecord[]): WireStation => ({
   id: station.id,
   title: station.title,
   updatedRevision: station.updatedRevision,
@@ -568,7 +573,7 @@ export const projectStation = (station: StationRecord): WireStation => ({
   ...(station.boards === undefined ? {} : { boards: cloneBoards(station.boards) }),
   ...(station.ownerSessionId === undefined ? {} : { ownerSessionId: station.ownerSessionId }),
   childRoles: [...station.childRoles ?? []],
-  sessions: station.sessions.map((session) => ({
+  sessions: sessions.map((session) => ({
     id: session.id,
     callsign: session.callsign,
     inputRevision: session.inputRevision ?? 0,
@@ -637,9 +642,10 @@ export const requestCountsOf = (document: Pick<StateDocument, "requests">): Map<
 
 export const projectStationWithRequests = (
   station: StationRecord,
+  sessions: readonly SessionRecord[],
   counts: ReadonlyMap<string, WireRequestCounts>,
 ): WireStation => {
-  const projected = projectStation(station)
+  const projected = projectStation(station, sessions)
   const requests = counts.get(station.id)
   return requests === undefined ? projected : { ...projected, requests }
 }
@@ -654,7 +660,8 @@ export const projectSnapshot = (document: StateDocument): WireSnapshot => {
   return {
     revision: document.revision,
     homeGarden: cloneHomeGarden(document.homeGarden),
-    stations: document.stations.map((station) => withChecker(projectStationWithRequests(station, counts), document)),
+    stations: document.stations.map((station) =>
+      withChecker(projectStationWithRequests(station, tendiesOfRole(document, station.id), counts), document)),
   ...(document.composer === undefined
     ? {}
     : { composer: cloneComposer(document.composer) }),
@@ -1653,6 +1660,29 @@ export const decodeStationDefaults = (
   return Object.hasOwn(value, "agent") ? { agent: decodeAgentOverride(value.agent, `${where}.agent`, refuse) } : {}
 }
 
+export const expectTendiesHeld = (document: Pick<StateDocument, "stations" | "tendies">): void => {
+  const roles = new Set(document.stations.map((station) => station.id))
+  const homeless = document.tendies.find((held) => !roles.has(held.stationId))
+  if (homeless !== undefined) {
+    refuse(`the Tendy "${homeless.session.id}" is held by "${homeless.stationId}", which has no station`)
+  }
+}
+
+const expectSessionsDistinct = (document: Pick<StateDocument, "tendies" | "archived">): void => {
+  const seenSessionIds = new Set<string>()
+  const seenCallsigns = new Set<string>()
+  for (const session of everySession(document)) {
+    if (seenSessionIds.has(session.id)) {
+      refuse(`the session "${session.id}" is recorded twice`)
+    }
+    if (seenCallsigns.has(session.callsign)) {
+      refuse(`the callsign "${session.callsign}" names two sessions`)
+    }
+    seenSessionIds.add(session.id)
+    seenCallsigns.add(session.callsign)
+  }
+}
+
 const decodeStation = (value: unknown, where: string): StationRecord => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
   const record = value
@@ -1664,16 +1694,12 @@ const decodeStation = (value: unknown, where: string): StationRecord => {
       "draw",
       "view",
       "conditions",
-      "sessions",
     ],
     ["updatedRevision", "defaults", "boards", "boardCommentHistory", "icon", "actions", "actionsFingerprint", "childRoles", "starterBoard", "agent", ...STATION_AGENT_FACE_KEYS, "launchPreview", "ownerSessionId", "formerOwner"],
     where,
   )
   if (!Array.isArray(record.conditions)) {
     refuse(`${where}.conditions must be an array`)
-  }
-  if (!Array.isArray(record.sessions)) {
-    refuse(`${where}.sessions must be an array`)
   }
   return {
     id: expectString(record.id, `${where}.id`),
@@ -1715,9 +1741,6 @@ const decodeStation = (value: unknown, where: string): StationRecord => {
     view: decodeView(record.view, `${where}.view`),
     conditions: record.conditions.map((condition: unknown, index: number) =>
       decodeCondition(condition, `${where}.conditions[${index}]`),
-    ),
-    sessions: record.sessions.map((session: unknown, index: number) =>
-      decodeSession(session, `${where}.sessions[${index}]`),
     ),
   }
 }
@@ -1818,7 +1841,7 @@ export const decodeStateDocument = (value: unknown): StateDocument => {
   const record = value
   expectKeys(
     record,
-    ["revision", "stations", "archived", "invocations", "retainedInvocations", "requests", "homeGarden"],
+    ["revision", "stations", "archived", "invocations", "retainedInvocations", "requests", "homeGarden", "tendies"],
     ["composer", "agents", "memory", "checksOff"],
     "the state document",
   )
@@ -1830,6 +1853,7 @@ export const decodeStateDocument = (value: unknown): StateDocument => {
     refuse("revision must be a non-negative integer")
   }
   if (!Array.isArray(record.stations)) refuse("stations must be an array")
+  if (!Array.isArray(record.tendies)) refuse("tendies must be an array")
   if (!Array.isArray(record.archived)) refuse("archived must be an array")
   if (!isRecord(record.invocations)) {
     refuse("invocations must be an object")
@@ -1858,6 +1882,14 @@ export const decodeStateDocument = (value: unknown): StateDocument => {
   const stations = record.stations.map((station: unknown, index: number) =>
     decodeStation(station, `stations[${index}]`),
   )
+  const tendies = record.tendies.map((entry: unknown, index: number) => {
+    if (!isRecord(entry)) refuse(`tendies[${index}] must be an object`)
+    expectExactKeys(entry, ["stationId", "session"], `tendies[${index}]`)
+    return {
+      stationId: expectString(entry.stationId, `tendies[${index}].stationId`),
+      session: decodeSession(entry.session, `tendies[${index}].session`),
+    }
+  })
   const archived = record.archived.map((entry: unknown, index: number) => {
     if (!isRecord(entry)) refuse(`archived[${index}] must be an object`)
     expectKeys(entry, ["stationId", "session"], ["archivedAt", "archivedBy"], `archived[${index}]`)
@@ -1869,22 +1901,13 @@ export const decodeStateDocument = (value: unknown): StateDocument => {
     }
   })
   const homeGarden = decodeHomeGarden(record.homeGarden, "homeGarden", refuse)
-  const seenSessionIds = new Set<string>()
-  const seenCallsigns = new Set<string>()
-  for (const session of everySession({ stations, archived })) {
-    if (seenSessionIds.has(session.id)) {
-      refuse(`the session "${session.id}" is recorded twice`)
-    }
-    if (seenCallsigns.has(session.callsign)) {
-      refuse(`the callsign "${session.callsign}" names two sessions`)
-    }
-    seenSessionIds.add(session.id)
-    seenCallsigns.add(session.callsign)
-  }
+  expectTendiesHeld({ stations, tendies })
+  expectSessionsDistinct({ tendies, archived })
   return {
     revision: record.revision,
     homeGarden,
     stations,
+    tendies,
     archived,
     invocations,
     retainedInvocations,

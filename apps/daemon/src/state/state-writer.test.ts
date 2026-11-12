@@ -39,7 +39,7 @@ import {
 import { temporaryDirectories } from "../test-support/temporary-directories"
 import { NOT_SAMPLED } from "../runtime/cpu-sample"
 import { stateDocumentOf, stationRecordOf, withStationAdded, type RoleDescription } from "../test-support/documents"
-import { tendiesIn, withRole, withTendy } from "./tendies"
+import { tendiesIn, withoutTendy, withRole, withTendy, withTendyAdded } from "./tendies"
 import { watchMainThread } from "../runtime/main-thread-watch"
 import { realClock } from "../runtime/timers"
 
@@ -666,6 +666,49 @@ describe("write", () => {
     expect(writer.current().stations.map((station) => station.updatedRevision)).toEqual([
       4, 4,
     ])
+    await writer.close()
+  })
+
+  test("a change to a role's Tendies moves that role's recency alone, and its station comes out anew", async () => {
+    const directory = await temporaryStateDirectory()
+    const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
+    await writer.write((document) => withStations(document, [{ ...bareStation("a"), sessions: [bareSession()] }, bareStation("b")]))
+    const first = writer.current()
+
+    await writer.write((document) => withTendy(document, "sess-1", (session) => ({ ...session, displayName: "Worker renamed" })))
+    const renamed = writer.current()
+    expect(renamed.stations.map((station) => station.updatedRevision)).toEqual([2, 1])
+    expect(renamed.stations[0]).not.toBe(first.stations[0])
+    expect(renamed.stations[1]).toBe(first.stations[1])
+
+    await writer.write((document) => withTendy(document, "sess-1", (session) => ({ ...session, token: "private-two" })))
+    const unseen = writer.current()
+    expect(unseen.stations.map((station) => station.updatedRevision)).toEqual([2, 1])
+    expect(unseen.stations[0]).not.toBe(renamed.stations[0])
+    expect(unseen.stations[1]).toBe(renamed.stations[1])
+
+    await writer.write((document) => withTendyAdded(document, "b", { ...bareSession(), id: "sess-2", callsign: "called-sess-2" }))
+    expect(writer.current().stations.map((station) => station.updatedRevision)).toEqual([2, 4])
+    expect(writer.current().stations[0]).toBe(unseen.stations[0])
+
+    await writer.write((document) => withoutTendy(document, "sess-2"))
+    expect(writer.current().stations.map((station) => station.updatedRevision)).toEqual([2, 5])
+    await writer.close()
+  })
+
+  test("a write that would leave a Tendy held by a role with no station is refused and applies nothing", async () => {
+    const directory = await temporaryStateDirectory()
+    const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
+    await writer.write((document) => withStations(document, [{ ...bareStation("a"), sessions: [bareSession()] }, bareStation("b")]))
+    const standing = writer.current()
+    const onDisk = await readFile(join(directory, STATE_DOCUMENT_FILENAME), "utf8")
+
+    await expect(writer.write((document) => ({ ...document, stations: document.stations.filter((station) => station.id !== "a") })))
+      .rejects.toThrow(/the Tendy "sess-1" is held by "a", which has no station/)
+
+    expect(writer.current()).toBe(standing)
+    expect(await readFile(join(directory, STATE_DOCUMENT_FILENAME), "utf8")).toBe(onDisk)
+    expect((await writer.write((document) => withRole(document, "sess-1", "b", (session) => session))).revision).toBe(standing.revision + 1)
     await writer.close()
   })
 

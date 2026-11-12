@@ -1,59 +1,66 @@
-import type { SessionRecord, StateDocument, StationRecord } from "./state-document"
+import type { HeldSessionRecord, SessionRecord, StateDocument } from "./state-document"
 
-export type Held = { readonly stationId: string; readonly session: SessionRecord }
+export type Held = Readonly<HeldSessionRecord>
 
-type Board = Pick<StateDocument, "stations">
+type Board = Pick<StateDocument, "stations" | "tendies">
 
 const hasRole = (document: Board, stationId: string): boolean =>
   document.stations.some((station) => station.id === stationId)
 
-export const tendiesIn = (document: Board): readonly Held[] =>
-  document.stations.flatMap((station) => station.sessions.map((session) => ({ stationId: station.id, session })))
+export const tendiesIn = (document: Board): readonly Held[] => {
+  const byRole = new Map<string, Held[]>()
+  for (const held of document.tendies) {
+    const role = byRole.get(held.stationId)
+    if (role === undefined) byRole.set(held.stationId, [held])
+    else role.push(held)
+  }
+  return document.stations.flatMap((station) => byRole.get(station.id) ?? [])
+}
 
 export const tendyIn = (document: Board, id: string): Held | undefined =>
-  tendiesIn(document).find((held) => held.session.id === id)
+  document.tendies.find((held) => held.session.id === id)
 
 export const tendiesOfRole = (document: Board, stationId: string): readonly SessionRecord[] =>
-  document.stations.find((station) => station.id === stationId)?.sessions ?? []
+  document.tendies.filter((held) => held.stationId === stationId).map((held) => held.session)
 
-export const everyTendy = (document: Pick<StateDocument, "stations" | "archived">): readonly SessionRecord[] => [
+export const everyTendy = (document: Pick<StateDocument, "stations" | "tendies" | "archived">): readonly SessionRecord[] => [
   ...tendiesIn(document).map((held) => held.session),
   ...document.archived.map((entry) => entry.session),
 ]
 
-const sameSessions = (left: readonly SessionRecord[], right: readonly SessionRecord[]): boolean =>
-  left.length === right.length && left.every((session, index) => session === right[index])
+const withTendies = <Document extends Board>(document: Document, tendies: HeldSessionRecord[]): Document =>
+  tendies.length === document.tendies.length && tendies.every((held, index) => held === document.tendies[index])
+    ? document
+    : { ...document, tendies }
 
-const withRoles = <Document extends Board>(
-  document: Document,
-  sessionsOf: (station: StationRecord) => SessionRecord[],
-): Document => {
-  const stations = document.stations.map((station) => {
-    const sessions = sessionsOf(station)
-    return sameSessions(sessions, station.sessions) ? station : { ...station, sessions }
-  })
-  return stations.every((station, index) => station === document.stations[index]) ? document : { ...document, stations }
-}
+const heldAs = (held: HeldSessionRecord, session: SessionRecord): HeldSessionRecord =>
+  session === held.session ? held : { ...held, session }
 
 export const withTendy = <Document extends Board>(
   document: Document,
   id: string,
   change: (session: SessionRecord) => SessionRecord,
-): Document =>
-  withRoles(document, (station) => station.sessions.map((session) => (session.id === id ? change(session) : session)))
+): Document => {
+  const changing = tendyIn(document, id)
+  if (changing === undefined) return document
+  return withTendies(document, document.tendies.map((held) => (held === changing ? heldAs(held, change(held.session)) : held)))
+}
 
 export const withEachTendy = <Document extends Board>(
   document: Document,
   change: (session: SessionRecord, stationId: string) => SessionRecord,
-): Document => withRoles(document, (station) => station.sessions.map((session) => change(session, station.id)))
+): Document => {
+  const changed = new Map(tendiesIn(document).map((held) => [held, change(held.session, held.stationId)]))
+  return withTendies(document, document.tendies.map((held) => heldAs(held, changed.get(held) ?? held.session)))
+}
 
 export const withTendyAdded = <Document extends Board>(
   document: Document,
   stationId: string,
   session: SessionRecord,
 ): Document => {
-  if (!hasRole(document, stationId) || tendyIn(document, session.id) !== undefined) return document
-  return withRoles(document, (station) => (station.id === stationId ? [...station.sessions, session] : station.sessions))
+  if (!hasRole(document, stationId) || document.tendies.some((held) => held.session.id === session.id)) return document
+  return { ...document, tendies: [...document.tendies, { stationId, session }] }
 }
 
 const withParent = (session: SessionRecord, parentId: string | undefined): SessionRecord => {
@@ -61,21 +68,25 @@ const withParent = (session: SessionRecord, parentId: string | undefined): Sessi
   return parentId === undefined ? rest : { ...rest, parentId }
 }
 
-export const withoutTendy = <Document extends Pick<StateDocument, "stations" | "homeGarden">>(
+export const withoutTendy = <Document extends Board & Pick<StateDocument, "homeGarden">>(
   document: Document,
   id: string,
 ): Document => {
   const removed = tendyIn(document, id)
   if (removed === undefined) return document
   const home = document.homeGarden
-  const remaining = withRoles(document, (station) =>
-    station.sessions
-      .filter((session) => session.id !== id)
-      .map((session) => (session.parentId === id ? withParent(session, removed.session.parentId) : session)),
+  const remaining = withTendies(
+    document,
+    document.tendies
+      .filter((held) => held !== removed)
+      .map((held) => (held.session.parentId === id ? heldAs(held, withParent(held.session, removed.session.parentId)) : held)),
   )
   if (home.tendy.kind === "none" || home.tendy.id !== id) return remaining
   return { ...remaining, homeGarden: { ...home, tendy: { kind: "none" } } }
 }
+
+const isLastOfRole = (document: Board, held: Held): boolean =>
+  tendiesOfRole(document, held.stationId).at(-1) === held.session
 
 export const withRole = <Document extends Board>(
   document: Document,
@@ -86,10 +97,10 @@ export const withRole = <Document extends Board>(
   const moving = tendyIn(document, id)
   if (moving === undefined || !hasRole(document, stationId)) return document
   const arrived = arriving(moving.session)
-  return withRoles(document, (station) => {
-    const staying = station.sessions.filter((session) => session.id !== id)
-    return station.id === stationId ? [...staying, arrived] : staying
-  })
+  if (moving.stationId === stationId && isLastOfRole(document, moving)) {
+    return withTendies(document, document.tendies.map((held) => (held === moving ? heldAs(held, arrived) : held)))
+  }
+  return { ...document, tendies: [...document.tendies.filter((held) => held !== moving), { stationId, session: arrived }] }
 }
 
 export const withRoleOfAll = <Document extends Board>(
@@ -100,10 +111,11 @@ export const withRoleOfAll = <Document extends Board>(
 ): Document => {
   const moving = tendiesOfRole(document, from)
   if (moving.length === 0 || !hasRole(document, to)) return document
-  const arrived = moving.map(arriving)
-  return withRoles(document, (station) => {
-    const staying = station.id === from ? [] : station.sessions
-    if (station.id === to) return [...staying, ...arrived]
-    return staying
-  })
+  return {
+    ...document,
+    tendies: [
+      ...document.tendies.filter((held) => held.stationId !== from),
+      ...moving.map((session) => ({ stationId: to, session: arriving(session) })),
+    ],
+  }
 }

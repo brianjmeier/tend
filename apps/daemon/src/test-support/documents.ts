@@ -1,17 +1,16 @@
 import { starterBoard } from "../../../../packages/protocol/src/garden-starter-boards"
 import {
   emptyStateDocument,
+  type HeldSessionRecord,
   type RawLaunchSessionRecord,
   type SessionRecord,
   type StateDocument,
   type StationRecord,
 } from "../state/state-document"
 
-type StationFields = Omit<StationRecord, "sessions">
+export type RoleDescription = StationRecord & { readonly sessions: readonly SessionRecord[] }
 
-export type RoleDescription = StationFields & { readonly sessions: readonly SessionRecord[] }
-
-type DocumentDescription = Partial<Omit<StateDocument, "stations">> & {
+type DocumentDescription = Partial<Omit<StateDocument, "stations" | "tendies">> & {
   readonly stations: readonly RoleDescription[]
 }
 
@@ -32,7 +31,7 @@ export const sessionRecordOf = (id: string, overrides?: Partial<RawLaunchSession
   ...overrides,
 })
 
-export const stationRecordOf = (id: string, overrides?: Partial<StationFields>): StationFields => ({
+export const stationRecordOf = (id: string, overrides?: Partial<StationRecord>): StationRecord => ({
   id,
   title: id,
   updatedRevision: 0,
@@ -42,13 +41,20 @@ export const stationRecordOf = (id: string, overrides?: Partial<StationFields>):
   ...overrides,
 })
 
+const stationOf = ({ sessions: _sessions, ...station }: RoleDescription): StationRecord => station
+
+const tendiesOf = (role: RoleDescription): HeldSessionRecord[] =>
+  role.sessions.map((session) => ({ stationId: role.id, session }))
+
 export const stateDocumentOf = (description: DocumentDescription): StateDocument => ({
   ...emptyStateDocument(),
   ...description,
-  stations: description.stations.map((role) => ({ ...role, sessions: [...role.sessions] })),
+  stations: description.stations.map(stationOf),
+  tendies: description.stations.flatMap(tendiesOf),
 })
 
 export const withStationAdded = (document: StateDocument, role: RoleDescription): StateDocument => ({
   ...document,
-  stations: [...document.stations, { ...role, sessions: [...role.sessions] }],
+  stations: [...document.stations, stationOf(role)],
+  tendies: [...document.tendies, ...tendiesOf(role)],
 })

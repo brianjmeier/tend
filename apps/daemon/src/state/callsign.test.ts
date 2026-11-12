@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { callsignOf, sessionIdOfReference } from "./callsign"
+import { sessionRecordOf, stateDocumentOf, stationRecordOf } from "../test-support/documents"
 
 describe("callsignOf", () => {
   test("a session id is always called by the same word pair", () => {
@@ -17,10 +18,10 @@ describe("callsignOf", () => {
 })
 
 describe("sessionIdOfReference", () => {
-  const document = {
-    stations: [{ sessions: [{ id: "sess-live", callsign: "amber-otter" }] }],
-    archived: [{ session: { id: "sess-shelved", callsign: "calm-lynx" } }],
-  }
+  const document = stateDocumentOf({
+    stations: [{ ...stationRecordOf("workers"), sessions: [sessionRecordOf("sess-live", { callsign: "amber-otter" })] }],
+    archived: [{ stationId: "workers", session: sessionRecordOf("sess-shelved", { callsign: "calm-lynx" }) }],
+  })
 
   test("a callsign names its session's id, live or archived", () => {
     expect(sessionIdOfReference(document, "amber-otter")).toBe("sess-live")
@@ -34,10 +35,10 @@ describe("sessionIdOfReference", () => {
 })
 
 describe("sessionIdOfReference by id prefix", () => {
-  const document = {
-    stations: [{ sessions: [{ id: "sess-b05600b5-7d21", callsign: "sage-yak" }] }],
-    archived: [{ session: { id: "sess-9ec59e8b-7292", callsign: "humble-heron" } }],
-  }
+  const document = stateDocumentOf({
+    stations: [{ ...stationRecordOf("workers"), sessions: [sessionRecordOf("sess-b05600b5-7d21", { callsign: "sage-yak" })] }],
+    archived: [{ stationId: "workers", session: sessionRecordOf("sess-9ec59e8b-7292", { callsign: "humble-heron" }) }],
+  })
 
   test("a prefix of sess- and eight hex characters names the live or archived session it starts", () => {
     expect(sessionIdOfReference(document, "sess-b05600b5")).toBe("sess-b05600b5-7d21")

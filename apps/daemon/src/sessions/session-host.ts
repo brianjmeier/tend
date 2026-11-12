@@ -3455,7 +3455,6 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
                 draw: null,
                 view: null,
                 conditions: [],
-                sessions: [],
               },
             ],
           }
