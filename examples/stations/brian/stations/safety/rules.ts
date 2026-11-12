@@ -19,6 +19,9 @@ const UNVOUCHED = "Substitution or redirection: a pattern cannot vouch for it.";
 const HARMLESS_REDIRECTIONS = /\s*(?:\d*>&\d+|&?\d*>\s*\/dev\/null)/g;
 const UNSAFE = /\$\(|`|<\(|>\(|>/;
 const PATH_KINDS: readonly GatedCallKind[] = ["edit", "read"];
+const GIT_FILES: Verdict = { tier: "check", reason: "Git's own files: a pattern cannot vouch for a change to them." };
+const GIT_DIRECTORY = /(?:^|[\s/'"=])\.git(?:\/|$|[\s'"])/;
+const allowedOutsideGit = (verdict: Verdict, subject: string): Verdict => verdict.tier === "allow" && GIT_DIRECTORY.test(subject) ? GIT_FILES : verdict;
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -146,7 +149,7 @@ const segmentsOf = (command: string): readonly string[] => {
 
 const segmentVerdict = (tiers: Tiers, project: Tiers, segment: string, cwd: string | null, home: string): Verdict => {
 	const verdict = stricter(matchOf(tiers, segment, cwd, home), matchOf(project, segment, cwd, home)) ?? { tier: "check" as const, reason: UNMATCHED };
-	return verdict.tier === "allow" && UNSAFE.test(segment) ? { tier: "check", reason: UNVOUCHED } : verdict;
+	return verdict.tier === "allow" && UNSAFE.test(segment) ? { tier: "check", reason: UNVOUCHED } : allowedOutsideGit(verdict, segment);
 };
 
 const READ_ONLY_GIT: Verdict = { tier: "allow", reason: "Read-only git: no review needed." };
@@ -162,7 +165,14 @@ const isNeverReadOnly = (word: string): boolean => {
 	return name !== "" && !EXACT_READS.includes(name) && NEVER_READ_ONLY.some((option) => option.startsWith(name));
 };
 
-const positionalsOf = (rest: readonly string[]): readonly string[] => rest.filter((word) => !word.startsWith("-"));
+const positionalsOf = (rest: readonly string[]): readonly string[] => {
+	const end = rest.indexOf("--");
+	const options = end < 0 ? rest : rest.slice(0, end);
+	return [...options.filter((word) => !word.startsWith("-")), ...(end < 0 ? [] : rest.slice(end + 1))];
+};
+
+const EXPANDS = /[{}*?[\]]|^~/;
+const expandsInShell = (word: string): boolean => EXPANDS.test(word.replace(/'[^']*'|"[^"]*"/g, ""));
 
 const readsOnlyFromRemote = (rest: readonly string[], shortWrites: RegExp): boolean => {
 	if (rest.some((word) => shortWrites.test(word))) return false;
@@ -200,7 +210,7 @@ const READ_ONLY_SUBCOMMANDS: Readonly<Record<string, (rest: readonly string[]) =
 };
 
 const isReadOnlyGit = (segment: string): boolean => {
-	if (UNSAFE.test(segment)) return false;
+	if (UNSAFE.test(segment) || wordsOf(segment).some(expandsInShell)) return false;
 	const words = wordsOf(segment).map((word) => word.replace(/["']/g, ""));
 	if (words[0] !== "git" || words.some((word) => /[$`\\]/.test(word) || isNeverReadOnly(word))) return false;
 	const [subcommand, ...rest] = words.slice(words[1] === "--no-pager" ? 2 : 1);
@@ -213,6 +223,10 @@ const landingOf = (subject: string, cwd: string | null): string =>
 
 export const classify = (rules: Rules, project: Tiers, call: Pick<GatedCall, "kind" | "subject" | "cwd">, home: string): Verdict => {
 	const tiers = rules[call.kind];
+	if (call.kind === "edit") {
+		const landing = landingOf(call.subject, call.cwd);
+		return allowedOutsideGit(classifyOne(tiers, landing, call.cwd, home), landing);
+	}
 	if (PATH_KINDS.includes(call.kind)) return classifyOne(tiers, landingOf(call.subject, call.cwd), call.cwd, home);
 	if (call.kind !== "shell") return classifyOne(tiers, call.subject, call.cwd, home);
 	const segments = segmentsOf(call.subject);

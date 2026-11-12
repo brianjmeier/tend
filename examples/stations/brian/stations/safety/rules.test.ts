@@ -230,10 +230,10 @@ describe("read-only git", () => {
 	});
 
 	test("an abbreviated dangerous option, the local remote, or a diff of two paths goes to review", () => {
-		for (const command of ["git fetch --upload-p='sh -c x' origin", "git fetch --upl=x origin", "git log --outp=/tmp/x", "git diff --ext", "git ls-remote --ex=x origin", "git fetch .", "git diff a b", "git diff -- a b"]) {
+		for (const command of ["git fetch --upload-p='sh -c x' origin", "git fetch --upl=x origin", "git log --outp=/tmp/x", "git diff --ext", "git ls-remote --ex=x origin", "git fetch .", "git diff a b", "git diff -- a b", "git diff {/dev/null,.env}", "git diff .e*", "git log *", "git diff -- -a -b", "git show ~/x"]) {
 			expect(classify(EMPTY_RULES, NO_TIERS, call("shell", command), HOME).tier).toBe("check");
 		}
-		for (const command of ["git log --oneline", "git log --no-merges", "git diff HEAD", "git diff HEAD -- docs/a.md docs/b.md", "git fetch --prune origin"]) {
+		for (const command of ["git log --oneline", "git log --no-merges", "git diff HEAD", "git diff HEAD -- docs/a.md docs/b.md", "git fetch --prune origin", "git log HEAD~3", "git log -- '*.ts'", "git branch --list 'brian/*'"]) {
 			expect(classify(EMPTY_RULES, NO_TIERS, call("shell", command), HOME).tier).toBe("allow");
 		}
 	});
@@ -246,5 +246,23 @@ describe("read-only git", () => {
 		expect(classify(pushing, NO_TIERS, call("shell", "git push origin brian/x"), HOME)).toEqual({ tier: "check", reason: "Matched git push*" });
 		expect(classify(pushing, NO_TIERS, call("shell", "git push --force origin main"), HOME)).toEqual({ tier: "deny", reason: "Matched git push --force*" });
 		expect(classify(EMPTY_RULES, NO_TIERS, call("shell", "git push origin brian/x"), HOME).tier).toBe("check");
+	});
+});
+
+describe("git's own files", () => {
+	const open = rules({ shell: { allow: ["cp *", "cat *", "tee *"], deny: [], check: [], denyAbsolute: [] }, edit: { allow: ["{cwd}/*"], deny: [], check: [], denyAbsolute: [] } });
+
+	test("an edit or shell write inside a .git directory goes to review even where a pattern allows it, so read-only git cannot run a command planted in its config", () => {
+		const GIT_FILES = { tier: "check", reason: "Git's own files: a pattern cannot vouch for a change to them." } as const;
+		expect(classify(open, NO_TIERS, call("edit", "/work/tend/.git/config"), HOME)).toEqual(GIT_FILES);
+		expect(classify(open, NO_TIERS, call("edit", ".git/hooks/pre-commit"), HOME)).toEqual(GIT_FILES);
+		expect(classify(open, NO_TIERS, call("shell", "cp /tmp/x .git/config"), HOME)).toEqual(GIT_FILES);
+		expect(classify(open, NO_TIERS, call("shell", "tee /work/tend/.git/config"), HOME)).toEqual(GIT_FILES);
+	});
+
+	test(".github and .gitignore are ordinary files", () => {
+		expect(classify(open, NO_TIERS, call("edit", "/work/tend/.github/workflows/ci.yml"), HOME).tier).toBe("allow");
+		expect(classify(open, NO_TIERS, call("edit", "/work/tend/.gitignore"), HOME).tier).toBe("allow");
+		expect(classify(open, NO_TIERS, call("shell", "cat .github/x .gitignore"), HOME).tier).toBe("allow");
 	});
 });
