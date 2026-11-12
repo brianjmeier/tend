@@ -466,6 +466,11 @@ describe("⌘K remembers what was run (R-560)", () => {
     expect(labels(sections).Sessions ?? []).not.toContain("Assess Deadline")
   })
 
+  test("with nothing typed, rows outside Recent keep the order they are listed in, however often one was run", () => {
+    const history = paletteHistoryOf(runs(["settings", "", 0], ["settings", "", 0], ["settings", "", 1], ["docs", "", 0]))
+    expect(labels(paletteSections("", world({ history }))).Actions).toEqual(labels(paletteSections("", world())).Actions)
+  })
+
   test("with no history there is no Recent section", () => {
     expect(paletteSections("", world()).map((section) => section.label)).not.toContain("Recent")
   })
@@ -521,6 +526,11 @@ describe("⌘K's archived sessions", () => {
 
   test("an empty query shows no Archived section", () => {
     expect(paletteSections("", world({ archived })).map((section) => section.label)).not.toContain("Archived")
+  })
+
+  test("an archived session with no name is listed by its id", () => {
+    const nameless = [{ stationId: "workers", id: "sess-dd55e666-0003", callsign: "amber-wren", displayName: "" }]
+    expect(labels(paletteSections("amber", world({ archived: nameless }))).Archived).toEqual(["sess-dd55e666-0003"])
   })
 
   test("lists at most five", () => {

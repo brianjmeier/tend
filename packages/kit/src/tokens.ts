@@ -129,20 +129,6 @@ export const GARDEN_LIGHT: Readonly<Partial<Record<S2ColourName, string>>> = {
   control_ink: "#292430",
   focus: "#292430",
   input_line: "#8c8781",
-  station_1_wash: "#f1f0ef",
-  station_1_text: "#57525c",
-  station_2_wash: "#f1f0ef",
-  station_2_text: "#57525c",
-  station_3_wash: "#f1f0ef",
-  station_3_text: "#57525c",
-  station_4_wash: "#f1f0ef",
-  station_4_text: "#57525c",
-  station_5_wash: "#f1f0ef",
-  station_5_text: "#57525c",
-  station_6_wash: "#f1f0ef",
-  station_6_text: "#57525c",
-  home_wash: "#f1f0ef",
-  home_text: "#57525c",
 }
 
 export const GARDEN_DARK: Readonly<Partial<Record<S2ColourName, string>>> = {
@@ -160,20 +146,6 @@ export const GARDEN_DARK: Readonly<Partial<Record<S2ColourName, string>>> = {
   control_ink: "#f0ebf2",
   focus: "#f0ebf2",
   input_line: "#85817d",
-  station_1_wash: "#353331",
-  station_1_text: "#d6d3d0",
-  station_2_wash: "#353331",
-  station_2_text: "#d6d3d0",
-  station_3_wash: "#353331",
-  station_3_text: "#d6d3d0",
-  station_4_wash: "#353331",
-  station_4_text: "#d6d3d0",
-  station_5_wash: "#353331",
-  station_5_text: "#d6d3d0",
-  station_6_wash: "#353331",
-  station_6_text: "#d6d3d0",
-  home_wash: "#353331",
-  home_text: "#d6d3d0",
 }
 
 /** design reference name → the custom property design-system.css declares. */

@@ -246,9 +246,9 @@ const checksOff = (snapshot: TendBoardSnapshot): TendBoardSnapshot => ({
   stations: [...snapshot.stations, { ...role("safety", "Safety", { childRoles: [], agent: null, frame: null }), sessions: [], checker: { offSince: minutesAgo(140) } }],
 })
 
-export type GardenScreen = "home" | "home-with-sidebar" | "garden" | "proposed" | "tendy" | "archive" | "canvas" | "canvas-whole" | "canvas-lead" | "checks-off"
+type Screen = { readonly opening: Opening; readonly snapshot: TendBoardSnapshot }
 
-export const SCREENS: Readonly<Record<GardenScreen, { readonly opening: Opening; readonly snapshot: TendBoardSnapshot }>> = {
+export const SCREENS = {
   home: { opening: { tabs: [], active: { kind: "home" } }, snapshot: gardenOn(STARTER_BOARDS.home, {}) },
   "home-with-sidebar": { opening: { tabs: [], active: { kind: "home" } }, snapshot: gardenOn(HOME_WITH_SIDEBAR, {}) },
   garden: { opening: { tabs: [BILLING_TAB], active: BILLING_TAB }, snapshot: gardenOn(STARTER_BOARDS.home, {}) },
@@ -259,6 +259,8 @@ export const SCREENS: Readonly<Record<GardenScreen, { readonly opening: Opening;
   "canvas-whole": { opening: { tabs: [BILLING_TAB, CALM_MOTH_TAB], active: CALM_MOTH_TAB }, snapshot: gardenOn(STARTER_BOARDS.home, { "calm-moth": lockedBoard(CANVAS_WHOLE) }) },
   "checks-off": { opening: { tabs: [], active: { kind: "home" } }, snapshot: checksOff(gardenOn(STARTER_BOARDS.home, {})) },
   archive: { opening: { tabs: [BILLING_TAB, { kind: "archive" }], active: { kind: "archive" } }, snapshot: gardenOn(STARTER_BOARDS.home, {}) },
-}
+} satisfies Readonly<Record<string, Screen>>
+
+export type GardenScreen = keyof typeof SCREENS
 
 export const isGardenScreen = (name: string | null): name is GardenScreen => name !== null && Object.hasOwn(SCREENS, name)

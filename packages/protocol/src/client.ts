@@ -523,8 +523,6 @@ export interface TendGardensPort {
 }
 
 export interface TendGardenBoardPort {
-  readonly read: (garden: string) => Promise<GardenBoard>
-  readonly propose: (garden: string, edit: Readonly<Record<string, unknown>>) => Promise<{ readonly id: string }>
   readonly drop: (garden: string, proposal: string) => Promise<void>
   readonly discard: (garden: string) => Promise<void>
   readonly lock: (garden: string) => Promise<void>
@@ -947,7 +945,7 @@ const gardensUnavailable: TendGardensPort = {
   start: noDaemon,
   adopt: noDaemon,
   setHomeTendy: noDaemon,
-  board: { read: noDaemon, propose: noDaemon, drop: noDaemon, discard: noDaemon, lock: noDaemon },
+  board: { drop: noDaemon, discard: noDaemon, lock: noDaemon },
 }
 
 const agentsUnavailable: TendAgentsPort = {

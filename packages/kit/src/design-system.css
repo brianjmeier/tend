@@ -364,20 +364,6 @@
     --color-control-ink: #292430;
     --color-focus: #292430;
     --color-input-line: #8c8781;
-    --color-station-1-wash: #f1f0ef;
-    --color-station-1-text: #57525c;
-    --color-station-2-wash: #f1f0ef;
-    --color-station-2-text: #57525c;
-    --color-station-3-wash: #f1f0ef;
-    --color-station-3-text: #57525c;
-    --color-station-4-wash: #f1f0ef;
-    --color-station-4-text: #57525c;
-    --color-station-5-wash: #f1f0ef;
-    --color-station-5-text: #57525c;
-    --color-station-6-wash: #f1f0ef;
-    --color-station-6-text: #57525c;
-    --color-home-wash: #f1f0ef;
-    --color-home-text: #57525c;
   }
 
   :root[data-appearance="dark"] [data-garden-shell] {
@@ -395,20 +381,6 @@
     --color-control-ink: #f0ebf2;
     --color-focus: #f0ebf2;
     --color-input-line: #85817d;
-    --color-station-1-wash: #353331;
-    --color-station-1-text: #d6d3d0;
-    --color-station-2-wash: #353331;
-    --color-station-2-text: #d6d3d0;
-    --color-station-3-wash: #353331;
-    --color-station-3-text: #d6d3d0;
-    --color-station-4-wash: #353331;
-    --color-station-4-text: #d6d3d0;
-    --color-station-5-wash: #353331;
-    --color-station-5-text: #d6d3d0;
-    --color-station-6-wash: #353331;
-    --color-station-6-text: #d6d3d0;
-    --color-home-wash: #353331;
-    --color-home-text: #d6d3d0;
   }
 }
 

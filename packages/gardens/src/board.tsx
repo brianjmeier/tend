@@ -4,10 +4,10 @@ import { Component, useContext, useState, type ReactNode } from "react"
 import { cx } from "../../kit/src/cx"
 import { Icon } from "../../kit/src/icons"
 import { FOCUS_RING, Press } from "../../kit/src/primitives"
-import { Acting, Conversing, EDGE_TO_EDGE, RegionHeading, RENDERS } from "./regions"
+import { Acting, EDGE_TO_EDGE, RegionHeading, RENDERS, Surfacing } from "./regions"
 import { Sprite } from "./sprite"
-import { COMPONENTS, GRID_COLUMNS, sourceKey, type Region } from "../../protocol/src/garden-template"
-import type { Acts, Board, FloatingTendy, ProposalView, Sources, Talk } from "./views"
+import { COMPONENTS, GRID_COLUMNS, type Region } from "../../protocol/src/garden-template"
+import type { Acts, Board, FloatingTendy, ProposalView, SourceView, Talk } from "./views"
 
 type Caught = { readonly error: Error | null }
 
@@ -33,10 +33,9 @@ function RegionTrouble({ words }: { readonly words: string }) {
   )
 }
 
-function RegionBody({ region, sources }: { readonly region: Region; readonly sources: Sources }) {
-  const found = sources[sourceKey(region.source)]
+function RegionBody({ region, view }: { readonly region: Region; readonly view: SourceView | null }) {
   const name = region.title ?? region.id
-  if (found === undefined) {
+  if (view === null) {
     return (
       <>
         <RegionHeading title={region.title} count={null} from={null} />
@@ -47,13 +46,13 @@ function RegionBody({ region, sources }: { readonly region: Region; readonly sou
       </>
     )
   }
-  if (found.shape !== COMPONENTS[region.component]) {
-    return <RegionTrouble words={`${name} could not draw: ${region.source.name} sent ${found.shape}, and ${region.component} shows ${COMPONENTS[region.component]}.`} />
+  if (view.shape !== COMPONENTS[region.component]) {
+    return <RegionTrouble words={`${name} could not draw: ${region.source.name} sent ${view.shape}, and ${region.component} shows ${COMPONENTS[region.component]}.`} />
   }
   const Render = RENDERS[region.component] as (props: { readonly title: string | null; readonly view: unknown }) => ReactNode
   return (
     <RegionBoundary name={name}>
-      <Render title={region.title} view={found.view} />
+      <Render title={region.title} view={view.view} />
     </RegionBoundary>
   )
 }
@@ -79,7 +78,7 @@ function Proposed({ proposal, kept, keep, drop }: { readonly proposal: ProposalV
 }
 
 function TrayBody({ talk, act }: { readonly talk: Talk; readonly act: Acts }) {
-  const conversation = useContext(Conversing)
+  const { conversation } = useContext(Surfacing)
   if (talk.kind === "tendy") {
     return (
       <div className="flex h-[min(560px,70vh)] min-h-0 flex-col" data-tray-conversation={talk.tendy}>
@@ -135,16 +134,13 @@ const rowsOf = (lastStart: number): string => (lastStart === 1 ? "1fr" : `repeat
 export function GardenBoard({ board, onAct }: { readonly board: Board; readonly onAct: Acts }) {
   const [kept, setKept] = useState<ReadonlySet<string>>(new Set())
   const [root, setRoot] = useState<HTMLDivElement | null>(null)
-  const regions = [...board.template.regions].sort((a, b) => a.area.row - b.area.row || a.area.column - b.area.column)
-  const lastStart = Math.max(1, ...regions.map((region) => region.area.row))
-  const proposalsOf = (region: string): readonly ProposalView[] => board.proposals.filter((proposal) => proposal.region === region)
+  const lastStart = Math.max(1, ...board.regions.map(({ region }) => region.area.row))
   return (
     <Acting.Provider value={onAct}>
-      <div ref={setRoot} className="relative flex min-h-0 flex-1 flex-col bg-paper" data-board={board.template.id}>
+      <div ref={setRoot} className="relative flex min-h-0 flex-1 flex-col bg-paper" data-board={board.id}>
         <div className="min-h-0 flex-1 overflow-auto">
           <div className="grid min-h-full grid-cols-12" style={{ gridTemplateRows: rowsOf(lastStart) }}>
-            {regions.map((region) => {
-              const proposals = proposalsOf(region.id)
+            {board.regions.map(({ region, view, proposals }) => {
               const waiting = proposals.some((proposal) => !kept.has(proposal.id))
               const latest = proposals.at(-1)
               return (
@@ -160,7 +156,7 @@ export function GardenBoard({ board, onAct }: { readonly board: Board; readonly 
                   )}
                   style={{ gridColumn: `${region.area.column} / span ${region.area.columns}`, gridRow: `${region.area.row} / span ${region.area.rows}` }}
                 >
-                  <RegionBody region={region} sources={board.sources} />
+                  <RegionBody region={region} view={view} />
                   {proposals.length === 0 ? null : (
                     <footer className="mt-auto flex flex-col gap-1 border-t border-line pt-2">
                       {proposals.map((proposal) => (
@@ -179,7 +175,7 @@ export function GardenBoard({ board, onAct }: { readonly board: Board; readonly 
             })}
           </div>
         </div>
-        {board.tendy === null ? null : <Floating key={board.template.id} tendy={board.tendy} act={onAct} within={root} />}
+        {board.tendy === null ? null : <Floating key={board.id} tendy={board.tendy} act={onAct} within={root} />}
       </div>
     </Acting.Provider>
   )

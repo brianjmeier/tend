@@ -21,8 +21,7 @@ import { isSettingsSchema } from "../../../tend/src/settings"
 import { decodeGatewayStatus } from "../../../protocol/src/phone-gateway-wire"
 import { SustainedAway, type RideOut } from "../../../protocol/src/ride-out"
 import { isCommentAlreadySent } from "../../../protocol/src/board-comment-letters"
-import { decodeSessionRefs } from "../../../protocol/src/decode"
-import { decodeGardenBoard, type GardenBoard } from "../../../protocol/src/garden-board"
+import { decodeSessionRefs, expectNonEmptyString, expectRecord } from "../../../protocol/src/decode"
 import { HOME_GARDEN_ID } from "../../../protocol/src/garden-tree"
 import { decodeSessionFileReading, decodeSessionFolderListing } from "../../../protocol/src/session-files"
 import { decodeConversationProgramsAnswer, decodeConversationRecallAnswer, decodeConversationWithdrawAnswer } from "../../../protocol/src/conversation-wire"
@@ -449,21 +448,13 @@ const decodeConversationPromptAnswer = (value: unknown): ConversationPromptAnswe
   return { turn: value.turn }
 }
 
-const decodeMinted = (name: string) => (value: unknown): { readonly id: string } => {
-  if (typeof value !== "object" || value === null || typeof (value as { id?: unknown }).id !== "string") {
-    throw new Error(`The daemon answered ${name} with an unknown shape.`)
-  }
-  return { id: (value as { id: string }).id }
+const refuseSpawned = (): never => {
+  throw new Error("The daemon answered sessions.spawn with an unknown shape.")
 }
 
-const decodeProposed = decodeMinted("gardens.board.propose")
-
-const decodeStarted = decodeMinted("sessions.spawn")
-
-const decodeBoardAnswer = (value: unknown): GardenBoard =>
-  decodeGardenBoard(value, "gardens.board.read", (detail) => {
-    throw new Error(`The daemon answered gardens.board.read with an unknown shape: ${detail}.`)
-  })
+const decodeStarted = (value: unknown): { readonly id: string } => ({
+  id: expectNonEmptyString(expectRecord(value, "sessions.spawn", refuseSpawned).id, "sessions.spawn.id", refuseSpawned),
+})
 
 export type ChatVerbs = Omit<TendChatPort, "subscribe">
 
@@ -612,8 +603,6 @@ export const wireVerbs = (call: ProcedureCall, rideOut: RideOut): ProcedurePorts
         await act("gardens.home.set", { tendy })
       },
       board: {
-        read: async (garden) => decodeBoardAnswer(await call("gardens.board.read", { garden })),
-        propose: async (garden, edit) => decodeProposed(await act("gardens.board.propose", { garden, edit })),
         drop: async (garden, proposal) => {
           await act("gardens.board.drop", { garden, proposal })
         },

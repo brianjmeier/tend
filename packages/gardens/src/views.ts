@@ -1,15 +1,10 @@
-import type { DotState } from "../../kit/src/primitives"
-import type { Shape, Template } from "../../protocol/src/garden-template"
+import type { Region, Shape } from "../../protocol/src/garden-template"
 
 export type Palette = "station-1" | "station-2" | "station-3" | "station-4" | "station-5" | "station-6" | "home"
-
-export type Scarf = { readonly label: string; readonly palette: Palette }
 
 export type Tone = "plain" | "ok" | "warn"
 
 export type Choice = { readonly value: string; readonly label: string }
-
-export type StateView = { readonly state: DotState; readonly word: string }
 
 export type Layout = { readonly kind: "locked" } | { readonly kind: "changes"; readonly count: number }
 
@@ -24,13 +19,13 @@ export type TendyHeaderView = {
   readonly canStart: boolean
 }
 
-export type AskOption = { readonly key: string; readonly label: string }
+type AskOption = { readonly key: string; readonly label: string }
 
-export type AskWho = { readonly id: string; readonly name: string; readonly role: Scarf; readonly garden: string }
+type AskWho = { readonly id: string; readonly name: string; readonly role: string; readonly garden: string }
 
 export type Ask = {
   readonly id: string
-  readonly who: AskWho | null
+  readonly who: AskWho
   readonly at: string
   readonly question: string
   readonly options: readonly AskOption[]
@@ -45,7 +40,7 @@ export type Moves = { readonly role: string; readonly roles: readonly Choice[]; 
 export type TendyRowView = {
   readonly id: string
   readonly name: string
-  readonly role: Scarf
+  readonly role: string
   readonly line: string
   readonly age: string
   readonly state: TendyState
@@ -60,24 +55,22 @@ export type RunningItem = { readonly name: string; readonly line: string; readon
 
 export type RunningView = { readonly items: readonly RunningItem[] }
 
-export type ListItem = { readonly id: string; readonly title: string; readonly end: string; readonly word: string | null; readonly tone: Tone }
+type ListItem = { readonly id: string; readonly title: string; readonly end: string; readonly word: string | null; readonly tone: Tone }
 
 export type ListView = { readonly from: string; readonly items: readonly ListItem[] }
 
-export type FlowStep = { readonly lines: readonly string[]; readonly tone: Tone }
+type FlowStep = { readonly lines: readonly string[]; readonly tone: Tone }
 
-export type CheckItem = { readonly done: boolean; readonly text: string }
+type CheckItem = { readonly done: boolean; readonly text: string }
 
-export type Drawing =
+type Drawing =
   | { readonly kind: "flow"; readonly steps: readonly FlowStep[] }
   | { readonly kind: "checklist"; readonly items: readonly CheckItem[] }
   | { readonly kind: "html"; readonly html: string }
 
 export type DrawingView = { readonly by: string; readonly drawing: Drawing }
 
-export type ConversationView = { readonly tendy: string }
-
-export type CanvasView = { readonly tendy: string }
+export type SurfaceView = { readonly tendy: string }
 
 export type ShapeViews = {
   readonly tendy: TendyHeaderView
@@ -86,13 +79,11 @@ export type ShapeViews = {
   readonly list: ListView
   readonly running: RunningView
   readonly drawing: DrawingView
-  readonly conversation: ConversationView
-  readonly canvas: CanvasView
+  readonly conversation: SurfaceView
+  readonly canvas: SurfaceView
 }
 
 export type SourceView = { readonly [S in Shape]: { readonly shape: S; readonly view: ShapeViews[S] } }[Shape]
-
-export type Sources = Readonly<Record<string, SourceView>>
 
 export type Talk = { readonly kind: "tendy"; readonly tendy: string } | { readonly kind: "choose"; readonly tendies: readonly Choice[] }
 
@@ -105,12 +96,13 @@ export type FloatingTendy = {
 
 export type ProposalView = { readonly id: string; readonly region: string; readonly change: "add" | "move" | "remove"; readonly by: string }
 
+export type BoardRegion = { readonly region: Region; readonly view: SourceView | null; readonly proposals: readonly ProposalView[] }
+
 export type Board = {
   readonly garden: string
   readonly name: string
-  readonly template: Template
-  readonly proposals: readonly ProposalView[]
-  readonly sources: Sources
+  readonly id: string
+  readonly regions: readonly BoardRegion[]
   readonly tendy: FloatingTendy | null
 }
 

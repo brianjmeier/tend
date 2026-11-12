@@ -6,7 +6,7 @@ export type Opening = { readonly tabs: readonly OpenTab[]; readonly active: Tab 
 
 export type Tabs = { readonly open: readonly OpenTab[]; readonly active: Tab; readonly seen: ReadonlyMap<string, string> }
 
-export type HeldTabs = { readonly tabs: Tabs; readonly open: (tab: Tab) => void; readonly close: (tab: OpenTab) => void }
+type HeldTabs = { readonly tabs: Tabs; readonly open: (tab: Tab) => void; readonly close: (tab: OpenTab) => void }
 
 const NONE_SEEN: ReadonlyMap<string, string> = new Map()
 

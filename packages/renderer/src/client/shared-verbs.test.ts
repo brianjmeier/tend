@@ -644,6 +644,15 @@ describe("the user's hand on stations", () => {
     await expect(ports.listStations()).rejects.toThrow("The daemon answered stations.list with an unknown shape.")
   })
 
+  test("starting a Tendy reads the id the daemon minted, and refuses an answer that names none", async () => {
+    const started = (answer: unknown) => wireVerbs(async () => answer).gardens.start({ role: "workers", name: "Tidy the README", parent: "home" })
+
+    await expect(started({ id: "sprout" })).resolves.toEqual({ id: "sprout" })
+    await expect(started({})).rejects.toThrow("The daemon answered sessions.spawn with an unknown shape.")
+    await expect(started({ id: 7 })).rejects.toThrow("The daemon answered sessions.spawn with an unknown shape.")
+    await expect(started(null)).rejects.toThrow("The daemon answered sessions.spawn with an unknown shape.")
+  })
+
   test("refuses an unknown station shape", async () => {
     const ports = wireVerbs(async () => ({
       directory: "/stations",

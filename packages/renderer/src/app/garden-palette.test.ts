@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { gardenOf, gardenSnapshotOf, type GardenSnapshot } from "../../../gardens/src/index"
+import { gardenOf, type Garden } from "../../../gardens/src/index"
 import { role, snapshotOf, tendy, WORLD_NOW } from "../../../gardens/test-support/world"
 import { lockedBoard } from "../../../protocol/src/garden-board"
 import { STARTER_BOARDS } from "../../../protocol/src/garden-starter-boards"
@@ -12,7 +12,7 @@ const MINUTE = 60_000
 
 const worker = (id: string, name: string) => tendy(id, { name, role: "workers", parent: null, conversation: null, board: lockedBoard(STARTER_BOARDS.garden), machine: "local", minutes: 5 })
 
-const grown = gardenSnapshotOf(
+const grown = gardenOf(
   snapshotOf({
     revision: 1,
     roles: [role("workers", "Workers", { childRoles: ["workers"], agent: "pi", frame: null })],
@@ -23,10 +23,10 @@ const grown = gardenSnapshotOf(
   }),
 )
 if (grown === null) throw new Error("The snapshot carries no gardens.")
-const SNAPSHOT: GardenSnapshot = grown
+const GARDEN: Garden = grown
 
 const world = (history: PaletteHistory = NO_PALETTE_HISTORY): GardenPaletteWorld => ({
-  garden: gardenOf(SNAPSHOT),
+  garden: GARDEN,
   at: "home",
   history,
   archived: [{ id: "old", callsign: "called-old", displayName: "Old migration", subtitle: "the 2025 schema move" }],
@@ -82,6 +82,12 @@ describe("the garden shell's command menu", () => {
     expect(drawn("> billing")).toEqual([])
   })
 
+  test("'>' lists actions alone, even when something was run before", () => {
+    const history = paletteHistoryOf([{ row: "tendy-pairing", query: "", at: NOW - MINUTE }])
+
+    expect(drawn(">", world(history))).toEqual([["Actions", ["New Tendy", "Archive"]]])
+  })
+
   test("Archive is an action that opens the archive in a tab", () => {
     const [actions] = gardenPaletteSections("> archive", world())
 
@@ -97,5 +103,32 @@ describe("the garden shell's command menu", () => {
     })
     expect(drawn("schema")).toEqual([["Archived", ["Old migration"]]])
     expect(drawn("").some(([label]) => label === "Archived")).toBe(false)
+  })
+
+  test("with nothing typed, rows keep the order they are listed in, however often one was run", () => {
+    const history = paletteHistoryOf(Array.from({ length: 4 }, (_, at) => ({ row: "archive", query: "", at: NOW - at * MINUTE })))
+
+    expect(drawn("", world(history))).toEqual([
+      ["Actions", ["New Tendy", "Archive"]],
+      ["Tendies", ["Home", "Billing rewrite", "Billing retries", "Phone pairing"]],
+    ])
+  })
+
+  test("an archived Tendy with no name is listed by its id, as the station shell lists it", () => {
+    const [archived] = gardenPaletteSections("nameless", { ...world(), archived: [{ id: "nameless-id", callsign: "called-nameless", displayName: "" }] })
+
+    expect(archived!.rows.map((row) => [row.label, row.run])).toEqual([["nameless-id", { kind: "restore", tendy: "nameless-id", name: "nameless-id" }]])
+  })
+
+  test("a row found by something other than its name says on its sub line where it matched", () => {
+    expect(gardenPaletteSections("schema", world())[0]!.rows.map((row) => row.sub)).toEqual(["Archived · restore and open · matched in keywords"])
+    expect(gardenPaletteSections("called-pairing", world())[0]!.rows.map((row) => row.sub)).toEqual(["Workers · in Home · matched in keywords"])
+  })
+
+  test("the Archived section comes last, however well it matched", () => {
+    expect(drawn("called", { ...world(), archived: [{ id: "off", callsign: "quiet-otter", displayName: "Called off" }] })).toEqual([
+      ["Tendies", ["Billing rewrite", "Billing retries", "Phone pairing"]],
+      ["Archived", ["Called off"]],
+    ])
   })
 })

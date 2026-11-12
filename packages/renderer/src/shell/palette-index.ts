@@ -72,15 +72,15 @@ export type PaletteArchivedSession = Pick<TendArchivedSession, "id" | "callsign"
 
 const ROWS_PER_SECTION = 12
 const ROWS_BESIDE_A_MATCH = 3
-export const RECENT_ROWS = 8
+const RECENT_ROWS = 8
 const DAY = 24 * 60 * 60 * 1000
 const RECENCY_WEIGHT = 0.75
 const FREQUENCY_WEIGHT = 0.25
 const USE_HALF_LIFE = 14 * DAY
 const PICK_MEMORY = 21 * DAY
 const MOST_LIFT = 2.5
-export const ARCHIVED_ROWS = 5
-export const ACTIONS_ONLY = ">"
+const ARCHIVED_ROWS = 5
+const ACTIONS_ONLY = ">"
 
 export const DOCS_HREF = "https://github.com/brianjmeier/tend/tree/main/docs"
 
@@ -140,10 +140,7 @@ const authoredRowOfTab = (
 export const paletteSections = (
   rawQuery: string,
   world: PaletteWorld,
-): readonly PaletteSectionModel[] => {
-  const trimmed = rawQuery.trim()
-  const actionsOnly = trimmed.startsWith(ACTIONS_ONLY)
-  const query = actionsOnly ? trimmed.slice(ACTIONS_ONLY.length).trim() : trimmed
+): readonly PaletteSectionModel[] => rankedSections(rawQuery, world.history, world.now, (query, actionsOnly) => {
   const score = searchScorer(query)
   const isNamed = exactIdentity(query)
   const worlds = world.stations.map((station) => ({ station, navigation: station.presentation?.navigation }))
@@ -282,18 +279,7 @@ export const paletteSections = (
         })
       }),
     }))))
-  const allArchived: PaletteEntry[] = world.archived.map((session) => {
-    const label = session.displayName.length > 0 ? session.displayName : session.id
-    return {
-      id: `archived-${session.id}`,
-      icon: "archive",
-      label,
-      sub: "Archived · restore and open",
-      keywords: [session.callsign, session.id, ...(session.subtitle === undefined ? [] : [session.subtitle])],
-      identity: [label, session.callsign, session.id],
-      run: { kind: "restore-session", sessionId: session.id },
-    }
-  })
+  const allArchived: PaletteEntry[] = world.archived.map((session) => ({ ...archivedRow(session), run: { kind: "restore-session", sessionId: session.id } }))
   const named = [...allSessions, ...allAuthored.flatMap((list) => list.rows), ...allArchived].some((row) => isNamed(row.identity ?? []))
   const keepNamed = (rows: readonly PaletteEntry[]): PaletteEntry[] => named ? rows.filter((row) => isNamed(row.identity ?? [])) : [...rows]
   const sessions = keepNamed(allSessions)
@@ -302,15 +288,6 @@ export const paletteSections = (
     ...sessions.filter(isNeedsYou),
     ...authored.flatMap((list) => list.rows.filter(isNeedsYou)),
   ]
-  const drawnAsNeedsYou = new Set(needsYou.map((row) => row.id))
-  const recentCandidates = new Map([...sessions, ...authored.flatMap((list) => list.rows)].filter((row) => !drawnAsNeedsYou.has(row.id)).map((row) => [row.id, row]))
-  const recent = query.length > 0 ? [] : world.history.rows.flatMap((use) => {
-    const row = recentCandidates.get(use.row)
-    return row === undefined ? [] : [row]
-  }).slice(0, RECENT_ROWS)
-  const drawnAbove = new Set([...drawnAsNeedsYou, ...recent.map((row) => row.id)])
-  const isDrawnAtHome = (row: PaletteEntry): boolean => !drawnAbove.has(row.id)
-  const ranker = rankerOf(world.history, world.now, query)
   const pages: PaletteEntry[] = world.stations.flatMap((station) => {
     const label = stationLabel(station, world.stations)
     return label === undefined ? [] : [{
@@ -321,35 +298,101 @@ export const paletteSections = (
       run: { kind: "open" as const, tab: pageTab(station.id) },
     }]
   })
+  if (actionsOnly) {
+    return { leading: [], recent: [], actions: [group("Verbs", verbsOf()), group("Actions", actions)], rest: [], archived: [] }
+  }
   const matched = (row: PaletteEntry): SearchMatch | null => score(row.label, row.subjectSub === true ? undefined : row.sub, row.keywords)
-  const section = (label: string, rows: readonly PaletteEntry[], limit = ROWS_PER_SECTION): RankedSection => {
+  const besideAMatch = query.length > 0 && [...sessions, ...authored.flatMap((list) => list.rows)].some((row) => matched(row) !== null)
+  const otherLimit = besideAMatch ? ROWS_BESIDE_A_MATCH : ROWS_PER_SECTION
+  return {
+    leading: [group("Needs you", needsYou)],
+    recent: [...sessions, ...authored.flatMap((list) => list.rows)],
+    actions: [...(query.length === 0 ? [] : [group("Verbs", verbsOf())]), { label: "Actions", rows: actions, limit: otherLimit }],
+    rest: [
+      group("Sessions", sessions),
+      ...authored.map(({ label, rows }) => group(label, rows)),
+      { label: "Stations", rows: pages, limit: otherLimit },
+    ],
+    archived: keepNamed(allArchived),
+  }
+})
+
+const group = <Row>(label: string, rows: readonly Row[]): PaletteGroup<Row> => ({ label, rows, limit: ROWS_PER_SECTION })
+
+export const archivedRow = (session: PaletteArchivedSession) => {
+  const label = session.displayName.length > 0 ? session.displayName : session.id
+  return {
+    id: `archived-${session.id}`,
+    icon: "archive" as const,
+    label,
+    sub: "Archived · restore and open",
+    keywords: [session.callsign, session.id, ...(session.subtitle === undefined ? [] : [session.subtitle])],
+    identity: [label, session.callsign, session.id],
+  }
+}
+
+type RankableRow = {
+  readonly id: string
+  readonly label: string
+  readonly labelParts?: readonly LabelPart[]
+  readonly sub?: string
+  readonly keywords?: readonly string[]
+  readonly subjectSub?: true
+}
+
+type PaletteGroup<Row> = { readonly label: string; readonly rows: readonly Row[]; readonly limit: number }
+
+type PaletteGroups<Row> = {
+  readonly leading: readonly PaletteGroup<Row>[]
+  readonly recent: readonly Row[]
+  readonly actions: readonly PaletteGroup<Row>[]
+  readonly rest: readonly PaletteGroup<Row>[]
+  readonly archived: readonly Row[]
+}
+
+type Section<Row> = { readonly label: string; readonly rows: readonly Row[] }
+
+export const rankedSections = <Row extends RankableRow>(
+  rawQuery: string,
+  history: PaletteHistory,
+  now: number,
+  groupsOf: (query: string, actionsOnly: boolean) => PaletteGroups<Row>,
+): Section<Row>[] => {
+  const trimmed = rawQuery.trim()
+  const actionsOnly = trimmed.startsWith(ACTIONS_ONLY)
+  const query = actionsOnly ? trimmed.slice(ACTIONS_ONLY.length).trim() : trimmed
+  const score = searchScorer(query)
+  const ranker = rankerOf(history, now, query)
+  const { leading, recent: candidates, actions, rest, archived } = groupsOf(query, actionsOnly)
+  const section = ({ label, rows, limit }: PaletteGroup<Row>): Section<Row> & { readonly best: Ranked | undefined } => {
     if (query.length === 0) return { label, rows: rows.slice(0, limit), best: undefined }
     const scored = rows.flatMap((row) => {
-      const match = matched(row)
+      const match = score(row.label, row.subjectSub === true ? undefined : row.sub, row.keywords)
       return match === null ? [] : [{ row: shownMatch(row, match), ranked: ranker(row.id, match) }]
     }).sort((a, b) => compareRanked(a.ranked, b.ranked))
     return { label, rows: scored.slice(0, limit).map(({ row }) => row), best: scored[0]?.ranked }
   }
-  const byBest = (sections: readonly RankedSection[]): PaletteSectionModel[] =>
-    sections
+  const byBest = (groups: readonly PaletteGroup<Row>[]): Section<Row>[] =>
+    groups
+      .map(section)
       .filter((entry) => entry.rows.length > 0)
       .sort((a, b) => a.best === undefined || b.best === undefined ? 0 : compareRanked(a.best, b.best))
       .map(({ label, rows }) => ({ label, rows }))
-  if (actionsOnly) return byBest([section("Verbs", verbsOf()), section("Actions", actions)])
-  const besideAMatch = query.length > 0 && [...sessions, ...authored.flatMap((list) => list.rows)].some((row) => matched(row) !== null)
-  const otherLimit = besideAMatch ? ROWS_BESIDE_A_MATCH : ROWS_PER_SECTION
-  const ranked = byBest([
-    ...(query.length === 0 ? [] : [section("Verbs", verbsOf())]),
-    section("Actions", actions, otherLimit),
-    section("Sessions", sessions.filter(isDrawnAtHome)),
-    ...authored.map(({ label, rows }) => section(label, rows.filter(isDrawnAtHome))),
-    section("Stations", pages, otherLimit),
-  ])
-  const leading = [section("Needs you", needsYou), section("Recent", recent)]
-    .filter((entry) => entry.rows.length > 0)
-    .map(({ label, rows }) => ({ label, rows }))
-  const shelf = query.length === 0 ? [] : byBest([section("Archived", keepNamed(allArchived), ARCHIVED_ROWS)])
-  return [...leading, ...ranked, ...shelf]
+  if (actionsOnly) return byBest(actions)
+  const drawnLeading = new Set(leading.flatMap((each) => each.rows.map((row) => row.id)))
+  const recentCandidates = new Map(candidates.filter((row) => !drawnLeading.has(row.id)).map((row) => [row.id, row]))
+  const recent = query.length > 0 ? [] : history.rows.flatMap((use) => {
+    const row = recentCandidates.get(use.row)
+    return row === undefined ? [] : [row]
+  }).slice(0, RECENT_ROWS)
+  const drawnAbove = new Set([...drawnLeading, ...recent.map((row) => row.id)])
+  const below = rest.map((each) => ({ ...each, rows: each.rows.filter((row) => !drawnAbove.has(row.id)) }))
+  const shelf = query.length === 0 ? [] : byBest([{ label: "Archived", rows: archived, limit: ARCHIVED_ROWS }])
+  return [
+    ...[...leading, { label: "Recent", rows: recent, limit: ROWS_PER_SECTION }].flatMap((each) => byBest([each])),
+    ...byBest([...actions, ...below]),
+    ...shelf,
+  ]
 }
 
 type AuthoredSection = { readonly station: string; readonly label: string; readonly rows: readonly PaletteEntry[] }
@@ -369,16 +412,14 @@ const onceByLabel = (sections: readonly AuthoredSection[]): { readonly label: st
   return [...merged.values()].map(({ label, rows }) => ({ label, rows }))
 }
 
-export type Ranked = { readonly match: SearchMatch; readonly picked: boolean; readonly lift: number }
+type Ranked = { readonly match: SearchMatch; readonly picked: boolean; readonly lift: number }
 
-type RankedSection = PaletteSectionModel & { readonly best: Ranked | undefined }
-
-export const compareRanked = (a: Ranked, b: Ranked): number =>
+const compareRanked = (a: Ranked, b: Ranked): number =>
   a.match.rank - b.match.rank
   || Number(b.picked) - Number(a.picked)
   || compareMatches({ ...a.match, score: a.match.score * a.lift }, { ...b.match, score: b.match.score * b.lift })
 
-export const rankerOf = (history: PaletteHistory, now: number, query: string) => {
+const rankerOf = (history: PaletteHistory, now: number, query: string) => {
   const fade = (at: number): number => 0.5 ** (Math.max(0, now - at) / USE_HALF_LIFE)
   const lifts = new Map(history.rows.map((use) => {
     const recency = use.uses.length === 0 ? 0 : fade(Math.max(...use.uses))
@@ -390,7 +431,7 @@ export const rankerOf = (history: PaletteHistory, now: number, query: string) =>
   return (row: string, match: SearchMatch): Ranked => ({ match, picked: row === pick, lift: lifts.get(row) ?? 1 })
 }
 
-const shownMatch = (row: PaletteEntry, match: SearchMatch): PaletteEntry => {
+const shownMatch = <Row extends RankableRow>(row: Row, match: SearchMatch): Row => {
   const parts = match.ranges.length === 0 ? {} : { labelParts: labelParts(row.label, match.ranges) }
   if (match.fields.length === 0) return { ...row, ...parts }
   const note = `matched in ${match.fields.join(" and ")}`

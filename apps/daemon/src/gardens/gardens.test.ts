@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 
-import { gardenSnapshotOf, tendiesOf } from "../../../../packages/gardens/src/snapshot-boards"
+import { gardenOf } from "../../../../packages/gardens/src/snapshot-boards"
 import { CORE_SOURCES, STARTER_BOARDS } from "../../../../packages/protocol/src/garden-starter-boards"
 import type { Region } from "../../../../packages/protocol/src/garden-template"
 import { lockedBoard } from "../../../../packages/protocol/src/garden-board"
@@ -88,9 +88,9 @@ const parentOf = (world: World, id: string) =>
   world.writer.current().stations.flatMap((each) => each.sessions).find((each) => each.id === id)?.parentId
 
 const tendiesIn = (world: World) => {
-  const snapshot = gardenSnapshotOf(projectSnapshot(world.writer.current()) as TendBoardSnapshot)
-  if (snapshot === null) throw new Error("The snapshot carries no gardens.")
-  return tendiesOf(snapshot)
+  const tendies = gardenOf(projectSnapshot(world.writer.current()) as TendBoardSnapshot)?.tendies
+  if (tendies === undefined) throw new Error("The snapshot carries no gardens.")
+  return tendies.map(({ session, parent }) => ({ id: session.id, parent, board: session.board }))
 }
 
 const treeOf = (world: World) => tendiesIn(world).map(({ id, parent }) => [id, parent])

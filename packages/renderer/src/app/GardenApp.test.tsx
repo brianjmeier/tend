@@ -81,8 +81,6 @@ const opened = (board: GardenBoard, answers: (client: FakeTendClient, call: Call
     adopt: (tendy, parent) => record(["adopt", tendy, parent]),
     setHomeTendy: (tendy) => record(["home-tendy", tendy.kind === "tendy" ? tendy.id : "none"]),
     board: {
-      read: () => Promise.reject(new Error("not in this test")),
-      propose: () => Promise.reject(new Error("not in this test")),
       drop: (garden, proposal) => record(["drop", garden, proposal]),
       discard: (garden) => record(["discard", garden]),
       lock: (garden) => record(["lock", garden]),

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import { HOME_ELSEWHERE_MESSAGE } from "../../apps/daemon/src/gardens/gardens"
-import { gardenSnapshotOf, tendiesOf } from "../../packages/gardens/src/snapshot-boards"
+import { gardenOf } from "../../packages/gardens/src/snapshot-boards"
 import type { TendBoardSnapshot } from "../../packages/protocol/src/client"
 import { isSplitStateDocument, joinStateDocument, STATE_PARTS_DIRECTORY } from "../../apps/daemon/src/state/state-document-parts"
 import { STATE_DOCUMENT_FILENAME } from "../../apps/daemon/src/state/state-writer"
@@ -83,9 +83,9 @@ const sessionsOf = (snapshot: TendBoardSnapshot) =>
   snapshot.stations.flatMap((station) => station.sessions.map((session) => ({ ...session, stationId: station.id })))
 
 const tendiesIn = (snapshot: TendBoardSnapshot) => {
-  const garden = gardenSnapshotOf(snapshot)
-  if (garden === null) throw new Error("The snapshot carries no gardens.")
-  return tendiesOf(garden)
+  const tendies = gardenOf(snapshot)?.tendies
+  if (tendies === undefined) throw new Error("The snapshot carries no gardens.")
+  return tendies.map(({ session, station, parent }) => ({ id: session.id, parent, machine: session.machine, roles: station.childRoles, board: session.board }))
 }
 
 const treeOf = (snapshot: TendBoardSnapshot) => tendiesIn(snapshot).map(({ id, parent }) => [id, parent])

@@ -1,125 +1,61 @@
-import { HOME_TEMPLATE } from "../../protocol/test-support/garden-boards"
-import type { Template } from "../../protocol/src/garden-template"
-import type { Board, FloatingTendy, Moves, Sources } from "../src/index"
-import { sourcesOf } from "./sources"
+import type { TendBoardSnapshot } from "../../protocol/src/client"
+import { lockedBoard, type GardenBoard } from "../../protocol/src/garden-board"
+import type { HomeTendy } from "../../protocol/src/garden-tree"
+import { STARTER_BOARDS } from "../../protocol/src/garden-starter-boards"
+import { boardsOf, gardenOf, type Garden } from "../src/snapshot-boards"
+import type { Board, Tab } from "../src/views"
+import { asking, idle, role, snapshotOf, tendy, working, WORLD_NOW, type Conversation, type Role } from "./world"
 
-const builder = { label: "builder", palette: "station-2" } as const
+const ROLES: readonly Role[] = [
+  role("leads", "Leads", { childRoles: ["workers", "planners"], agent: "pi", frame: null }),
+  role("workers", "Workers", { childRoles: ["planners"], agent: "pi", frame: null }),
+  role("planners", "Planners", { childRoles: [], agent: "pi", frame: null }),
+  role("pantry", "Pantry", { childRoles: [], agent: null, frame: { kind: "loop-failing", detail: "disk 94%" } }),
+]
 
-export const MOVES: Moves = {
-  role: "builder",
-  roles: [
-    { value: "builder", label: "builder" },
-    { value: "planner", label: "planner" },
-  ],
-  parent: "billing",
-  parents: [
-    { value: "home", label: "Home" },
-    { value: "billing", label: "Billing rewrite" },
-  ],
+const CAP = asking("Cap per endpoint, or per plan?", [["endpoint", "Per endpoint"], ["plan", "Per plan"]], "request-cap")
+
+type Seed = readonly [id: string, name: string, role: string, parent: string | null, conversation: Conversation, minutes: number]
+
+const SEEDS: readonly Seed[] = [
+  ["billing", "Billing rewrite", "leads", null, idle("2 of 6 shipped"), 20],
+  ["tidal-wren", "tidal-wren", "workers", "billing", CAP, 41],
+  ["quiet-heron", "quiet-heron", "workers", "billing", idle("Waiting on one Tendy it started."), 120],
+  ["calm-moth", "calm-moth", "planners", "quiet-heron", working("Listing the rounding cases."), 14],
+  ["dusk-otter", "dusk-otter", "workers", "billing", idle("Done for today."), 300],
+  ["pairing", "Phone pairing", "leads", null, idle("1 of 4 shipped"), 50],
+]
+
+export type Scene = {
+  readonly home: GardenBoard
+  readonly homeTendy: HomeTendy
+  readonly boards: Readonly<Record<string, GardenBoard>>
+  readonly names: Readonly<Record<string, string>>
+  readonly gone: readonly string[]
 }
 
-const lead = { label: "lead", palette: "station-6" } as const
+export const STARTER_SCENE: Scene = { home: lockedBoard(STARTER_BOARDS.home), homeTendy: { kind: "none" }, boards: {}, names: {}, gone: [] }
 
-const HOME_MOVES: Moves = { role: "lead", roles: [{ value: "lead", label: "lead" }], parent: "home", parents: [{ value: "home", label: "Home" }] }
+export const sceneOf = ({ home, homeTendy, boards, names, gone }: Scene): TendBoardSnapshot =>
+  snapshotOf({
+    revision: 1,
+    roles: ROLES,
+    tendies: SEEDS.filter(([id]) => !gone.includes(id)).map(([id, name, held, parent, conversation, minutes]) =>
+      tendy(id, { name: names[id] ?? name, role: held, parent, conversation, board: boards[id] ?? lockedBoard(STARTER_BOARDS.garden), machine: "local", minutes }),
+    ),
+    home,
+    homeTendy,
+    pins: [],
+  })
 
-export const HOME_SOURCES: Sources = sourcesOf([
-  [
-    { name: "garden.tendy", params: { garden: "home" } },
-    {
-      shape: "tendy",
-      view: {
-        garden: "home",
-        name: "Home",
-        palette: "home",
-        role: null,
-        facts: ["2 gardens"],
-        said: "Answer the pairing question.",
-        layout: { kind: "locked" },
-        canStart: false,
-      },
-    },
-  ],
-  [
-    { name: "garden.tendies", params: { garden: "home" } },
-    {
-      shape: "tendies",
-      view: {
-        tendies: [
-          { id: "billing", name: "Billing rewrite", role: lead, line: "2 of 6 shipped", age: "20m", state: "working", machine: null, moves: HOME_MOVES, started: [] },
-          { id: "pairing", name: "Phone pairing", role: lead, line: "1 of 4 shipped", age: "50m", state: "needs", machine: null, moves: HOME_MOVES, started: [] },
-        ],
-      },
-    },
-  ],
-  [
-    { name: "garden.asks", params: { garden: "home" } },
-    {
-      shape: "asks",
-      view: {
-        asks: [
-          {
-            id: "ask-1",
-            who: { id: "amber-lion", name: "amber-lion", role: { label: "builder", palette: "station-2" }, garden: "Phone pairing" },
-            at: "09:12",
-            question: "Fall back to a 6-digit code, or show an error?",
-            options: [
-              { key: "A", label: "6-digit code" },
-              { key: "B", label: "Show an error" },
-            ],
-          },
-        ],
-      },
-    },
-  ],
-  [
-    { name: "garden.running", params: { garden: "home" } },
-    { shape: "running", view: { items: [{ name: "Pantry", line: "disk 94%", tone: "warn" }] } },
-  ],
-])
-
-export const BILLING_TEMPLATE: Template = {
-  id: "billing",
-  regions: [
-    { id: "tendies", title: "Tendies", area: { column: 1, row: 1, columns: 7, rows: 2 }, component: "tendies", source: { name: "garden.tendies", params: { garden: "billing" } } },
-  ],
+export const gardenIn = (snapshot: TendBoardSnapshot): Garden => {
+  const garden = gardenOf(snapshot)
+  if (garden === null) throw new Error("The snapshot carries no gardens.")
+  return garden
 }
 
-export const BILLING_SOURCES: Sources = sourcesOf([
-  [
-    { name: "garden.tendies", params: { garden: "billing" } },
-    {
-      shape: "tendies",
-      view: {
-        tendies: [
-          { id: "tidal-wren", name: "tidal-wren", role: builder, line: "Cap per endpoint, or per plan?", age: "41m", state: "needs", machine: null, moves: MOVES, started: [] },
-          {
-            id: "quiet-heron",
-            name: "quiet-heron",
-            role: builder,
-            line: "Waiting on one Tendy it started.",
-            age: "2h",
-            state: "working",
-            machine: null,
-            moves: MOVES,
-            started: [{ id: "calm-moth", name: "calm-moth", role: { label: "planner", palette: "station-1" }, line: "Listing the rounding cases.", age: "14m", state: "working", machine: null, moves: MOVES, started: [] }],
-          },
-        ],
-      },
-    },
-  ],
-])
-
-const floating = (name: string): FloatingTendy => ({ name, palette: "home", bubble: "Three things need you.", talk: { kind: "tendy", tendy: "amber-lion" } })
-
-export const HOME_TENDY = floating("Home")
-
-export const boardOf = (template: Template, sources: Sources, name: string): Board => ({
-  garden: template.id,
-  name,
-  template,
-  proposals: [],
-  sources,
-  tendy: floating(name),
-})
-
-export const HOME_BOARD = boardOf(HOME_TEMPLATE, HOME_SOURCES, "Home")
+export const boardIn = (scene: Scene, tab: Tab): Board => {
+  const board = boardsOf(gardenIn(sceneOf(scene)), WORLD_NOW)(tab)
+  if (board === null) throw new Error("The scene draws no board for that tab.")
+  return board
+}

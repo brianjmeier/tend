@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalS
 import "../../../kit/src/design-system.css"
 import { TendViewProvider } from "../../../kit/src/index"
 import { EmptyState } from "../../../kit/src/rows"
-import { answerOf, boardsOf, gardenOf, GardenShell, gardenSnapshotOf, useTabs, type Act, type Acts, type Opening, type Tab } from "../../../gardens/src/index"
+import { answerOf, boardsOf, gardenOf, GardenShell, useTabs, type Act, type Acts, type Opening, type Tab } from "../../../gardens/src/index"
 import { reducedMotionIsRequested } from "../../../kit/src/screen"
 import type { TendBoardSession, TendBoardSnapshot, TendBoardStation, TendClientPort } from "../../../protocol/src/client"
 import { NO_PALETTE_HISTORY, type PaletteHistory } from "../../../protocol/src/palette-history"
@@ -109,11 +109,11 @@ export function GardenApp({ client, opening }: { readonly client: TendClientPort
     void readHistory()
     client.sessions.archived().then(setArchived, refuse)
   }
-  const snapshot = useMemo(() => (state.snapshot === undefined ? null : gardenSnapshotOf(state.snapshot)), [state.snapshot])
-  const garden = useMemo(() => (snapshot === null ? null : gardenOf(snapshot)), [snapshot])
-  const boardOf = useMemo(() => (snapshot === null || garden === null ? null : boardsOf(garden, snapshot, now)), [garden, snapshot, now])
+  const snapshot = state.snapshot
+  const garden = useMemo(() => (snapshot === undefined ? null : gardenOf(snapshot)), [snapshot])
+  const boardOf = useMemo(() => (garden === null ? null : boardsOf(garden, now)), [garden, now])
   const sessions = useMemo(() => new Map((snapshot?.stations ?? []).flatMap((station) => station.sessions.map((session) => [session.id, session] as const))), [snapshot])
-  const renamedGone = renaming !== null && snapshot !== null && !sessions.has(renaming.id)
+  const renamedGone = renaming !== null && garden !== null && !sessions.has(renaming.id)
   const startingName = starting === null ? undefined : garden?.nameOf(starting)
   const startingGone = starting !== null && garden !== null && startingName === undefined
   useEffect(() => {
@@ -123,7 +123,7 @@ export function GardenApp({ client, opening }: { readonly client: TendClientPort
     if (startingGone) setStarting(null)
   }, [startingGone])
   const tabs = useTabs(opening, garden === null ? NO_NAMES : garden.nameOf)
-  if (state.snapshot === undefined || snapshot === null || garden === null || boardOf === null) {
+  if (snapshot === undefined || garden === null || boardOf === null) {
     return (
       <div className="flex h-dvh items-center justify-center bg-paper text-ink" data-app="">
         <EmptyState icon="leaf">Connecting to Tend.</EmptyState>
@@ -187,15 +187,14 @@ export function GardenApp({ client, opening }: { readonly client: TendClientPort
   }
   return (
     <div className="relative flex h-dvh flex-col" data-app="">
-      <ChecksOffMarker stations={snapshot.stations} pins={snapshot.machinePins} client={client} onRefuse={refuse} />
+      <ChecksOffMarker stations={snapshot.stations} pins={garden.pins} client={client} onRefuse={refuse} />
       <GardenShell
         tabs={tabs.tabs}
         nameOf={garden.nameOf}
         boardOf={boardOf}
         onAct={dispatch}
-        conversation={conversation}
-        canvas={canvas}
-        archive={<Archive client={client} snapshot={state.snapshot} onOpen={(tab) => void dispatch({ kind: "open", tab })} />}
+        surfaces={{ conversation, canvas }}
+        archive={<Archive client={client} snapshot={snapshot} onOpen={(tab) => void dispatch({ kind: "open", tab })} />}
       />
       {palette === null ? null : (
         <CommandPalette

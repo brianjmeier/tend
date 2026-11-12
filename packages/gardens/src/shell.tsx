@@ -7,7 +7,7 @@ import { FOCUS_RING, IconButton, Kbd, Press } from "../../kit/src/primitives"
 import { EmptyState } from "../../kit/src/rows"
 import { HOME_GARDEN_ID } from "../../protocol/src/garden-tree"
 import { GardenBoard } from "./board"
-import { Canvases, Conversing } from "./regions"
+import { Surfacing, type Surfaces } from "./regions"
 import type { Tabs } from "./tabs"
 import { tabKey, type Acts, type Board, type Tab } from "./views"
 
@@ -27,16 +27,14 @@ export function GardenShell({
   nameOf,
   boardOf,
   onAct,
-  conversation,
-  canvas,
+  surfaces,
   archive,
 }: {
   readonly tabs: Tabs
   readonly nameOf: (garden: string) => string | undefined
   readonly boardOf: (tab: Tab) => Board | null
   readonly onAct: Acts
-  readonly conversation: (tendy: string) => ReactNode
-  readonly canvas: (tendy: string) => ReactNode
+  readonly surfaces: Surfaces
   readonly archive: ReactNode
 }) {
   const all: readonly Tab[] = [HOME, ...tabs.open]
@@ -66,7 +64,7 @@ export function GardenShell({
     return () => window.removeEventListener("keydown", jump)
   }, [garden])
   return (
-    <div className="flex h-full min-h-0 flex-1 flex-col bg-paper text-ink" data-garden-shell="">
+    <div className="flex h-full min-h-0 flex-1 flex-col bg-paper text-ink">
       <div className="flex h-10 flex-none items-end gap-2 border-b border-line bg-paper px-[14px]">
         <div role="tablist" aria-label="Gardens and Tendies" className="-mb-px flex min-w-0 flex-1 items-end gap-[2px] overflow-x-auto [scrollbar-width:none]">
           {all.map((tab) => (
@@ -96,11 +94,9 @@ export function GardenShell({
       </div>
       <Panel label={labelOf(shownTab)} shown={shown} archive={archive} openArchive={() => onAct({ kind: "open", tab: { kind: "archive" } })}>
         {shown.kind === "board" ? (
-          <Conversing.Provider value={conversation}>
-            <Canvases.Provider value={canvas}>
-              <GardenBoard key={tabKey(shownTab)} board={shown.board} onAct={onAct} />
-            </Canvases.Provider>
-          </Conversing.Provider>
+          <Surfacing.Provider value={surfaces}>
+            <GardenBoard key={tabKey(shownTab)} board={shown.board} onAct={onAct} />
+          </Surfacing.Provider>
         ) : null}
       </Panel>
     </div>

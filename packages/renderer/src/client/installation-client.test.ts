@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { gardenSnapshotOf, tendiesOf } from "../../../gardens/src/index"
+import { gardenOf } from "../../../gardens/src/index"
 import { createFakeTendClient, type TendBoardSnapshot } from "../../../protocol/src/client"
 import type { PageTendClient } from "./page-client"
 import { createInstallationTendClient } from "./installation-client"
@@ -435,8 +435,7 @@ test("the gardens are every machine's Tendies, each nested under the Tendy that 
   const peer = source(offering(parented("workers", "brian@peer", [["child", "lead"], ["stray", "gone"]])))
   const client = createInstallationTendClient({ rideOut: immediate, machines: async () => [{ machineId: "local", client: home.client }, { machineId: "brian@peer", client: peer.client }], isolatedViews: null })
   await client.start()
-  const garden = gardenSnapshotOf(client.getState().snapshot!)
-  expect(garden === null ? null : tendiesOf(garden).map(({ id, parent, machine }) => [id, parent, machine])).toEqual([
+  expect(gardenOf(client.getState().snapshot!)?.tendies.map(({ session, parent }) => [session.id, parent, session.machine])).toEqual([
     ["lead", "home", "local"],
     ["child", "lead", "brian@peer"],
     ["stray", "home", "brian@peer"],
@@ -451,13 +450,12 @@ test("a Tendy is adopted on the machine it runs on; boards and Home's Tendy are 
   await client.start()
   await client.gardens.adopt("workers-session", "tunnels-session")
   await client.gardens.setHomeTendy({ kind: "tendy", id: "tunnels-session" })
-  await client.gardens.board.propose("workers-session", { kind: "remove", region: "tendies" }).catch(() => undefined)
   await client.gardens.board.drop("workers-session", "proposal-1")
   await client.gardens.board.discard("home")
   await client.gardens.board.lock("home")
   expect(peer.calls.filter(call => call.startsWith("sessions.adopt"))).toEqual(['sessions.adopt:{"id":"workers-session","parent":"tunnels-session","invocationId":"inv"}'])
   expect(home.calls.filter(call => call.startsWith("gardens.")).map(call => call.split(":")[0])).toEqual([
-    "gardens.home.set", "gardens.board.propose", "gardens.board.drop", "gardens.board.discard", "gardens.board.lock",
+    "gardens.home.set", "gardens.board.drop", "gardens.board.discard", "gardens.board.lock",
   ])
   expect(peer.calls.filter(call => call.startsWith("gardens."))).toEqual([])
   await client.stop()

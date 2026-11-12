@@ -4,23 +4,21 @@ import { cx } from "../../kit/src/cx"
 import { Icon } from "../../kit/src/icons"
 import { MenuButton } from "../../kit/src/menu-button"
 import { menuGroups, type MenuEntry } from "../../kit/src/overlays"
-import { Press, STATE_WORD, StateDot, type DotState, type LifeState } from "../../kit/src/primitives"
+import { Chip, Press, STATE_WORD, StateDot, StateWord, type LifeState } from "../../kit/src/primitives"
 import { Plate, Row } from "../../kit/src/rows"
 import type { COMPONENTS, ComponentName } from "../../protocol/src/garden-template"
-import { ScarfChip, Sprite } from "./sprite"
+import { Sprite } from "./sprite"
 import type {
   Act,
   Acts,
   Ask,
   AsksView,
-  CanvasView,
-  ConversationView,
   DrawingView,
   Layout,
   ListView,
   RunningView,
   ShapeViews,
-  StateView,
+  SurfaceView,
   TendiesView,
   TendyHeaderView,
   TendyRowView,
@@ -34,33 +32,9 @@ const useAct = () => useContext(Acting)
 
 const TONE_TEXT: Readonly<Record<Tone, string>> = { plain: "", ok: "text-green", warn: "text-amber" }
 
-const STATE_TEXT: Readonly<Record<DotState, string>> = {
-  working: "text-green",
-  stopping: "text-muted",
-  settled: "text-green",
-  queued: "text-green",
-  needs: "text-amber",
-  returned: "text-muted",
-  resting: "text-muted",
-  gone: "text-muted",
-  broken: "text-red",
-  lost: "text-red",
-  unread: "text-accent-text",
-  idle: "text-muted",
-}
-
 const FACT = "font-mono text-fact text-muted"
 
-export const DRAWN_POLICY = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:"><base target="_blank">`
-
-function Said({ state }: { readonly state: StateView }) {
-  return (
-    <span className={cx("inline-flex items-center gap-[6px] whitespace-nowrap text-meta", STATE_TEXT[state.state])}>
-      <StateDot state={state.state} size={6} />
-      {state.word}
-    </span>
-  )
-}
+const DRAWN_POLICY = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:"><base target="_blank">`
 
 export function RegionHeading({ title, count, from }: { readonly title: string | null; readonly count: number | null; readonly from: string | null }) {
   if (title === null) return null
@@ -74,14 +48,20 @@ export function RegionHeading({ title, count, from }: { readonly title: string |
   )
 }
 
-const LOCKED: StateView = { state: "resting", word: "layout locked" }
-
 function LayoutState({ garden, layout }: { readonly garden: string; readonly layout: Layout }) {
   const act = useAct()
-  if (layout.kind === "locked") return <Said state={LOCKED} />
+  if (layout.kind === "locked") {
+    return (
+      <StateWord state="resting" size={6}>
+        layout locked
+      </StateWord>
+    )
+  }
   return (
     <span className="flex flex-none items-center gap-2" data-layout="changes">
-      <Said state={{ state: "needs", word: `${layout.count} ${layout.count === 1 ? "change" : "changes"}` }} />
+      <StateWord state="needs" size={6} className="!text-amber">
+        {`${layout.count} ${layout.count === 1 ? "change" : "changes"}`}
+      </StateWord>
       <Press kind="ghost" size="sm" icon="refresh" onClick={() => act({ kind: "discard", garden })}>
         Discard
       </Press>
@@ -101,7 +81,7 @@ function TendyHeader({ view }: { readonly view: TendyHeaderView }) {
       <h1 className="m-0 min-w-0 truncate text-row-title font-semibold" title={view.name}>
         {view.name}
       </h1>
-      {view.role === null ? <span className="text-meta text-muted">Tendy</span> : <ScarfChip scarf={{ label: view.role, palette: view.palette }} />}
+      {view.role === null ? <span className="text-meta text-muted">Tendy</span> : <Chip tone="accent">{view.role}</Chip>}
       {view.facts.length === 0 ? null : <span className="flex-none whitespace-nowrap text-meta text-muted">{view.facts.join(" · ")}</span>}
       <span className="min-w-0 flex-1 truncate text-ui text-ink" title={line}>
         {line}
@@ -129,16 +109,14 @@ function AskCard({ ask }: { readonly ask: Ask }) {
   }
   return (
     <div className="border-b border-line py-2" data-ask={ask.id}>
-      {who === null ? null : (
-        <div className="flex items-center gap-2 text-meta text-muted">
-          <StateDot state="needs" />
-          <span className="font-medium text-ink">{who.name}</span>
-          <ScarfChip scarf={who.role} />
-          <span className="truncate">{who.garden}</span>
-          <span className="flex-1" />
-          <span className={FACT}>{ask.at}</span>
-        </div>
-      )}
+      <div className="flex items-center gap-2 text-meta text-muted">
+        <StateDot state="needs" />
+        <span className="font-medium text-ink">{who.name}</span>
+        <Chip tone="accent">{who.role}</Chip>
+        <span className="truncate">{who.garden}</span>
+        <span className="flex-1" />
+        <span className={FACT}>{ask.at}</span>
+      </div>
       <div className="py-1 text-ui">{ask.question}</div>
       <div className="flex flex-wrap gap-1">
         {ask.options.map((option) => (
@@ -153,11 +131,9 @@ function AskCard({ ask }: { readonly ask: Ask }) {
             {option.key} · {option.label}
           </Press>
         ))}
-        {who === null ? null : (
-          <Press kind="ghost" size="sm" icon="external" onClick={() => act({ kind: "open", tab: { kind: "tendy", id: who.id, name: who.name } })}>
-            Open {who.name}
-          </Press>
-        )}
+        <Press kind="ghost" size="sm" icon="external" onClick={() => act({ kind: "open", tab: { kind: "tendy", id: who.id, name: who.name } })}>
+          Open {who.name}
+        </Press>
       </div>
     </div>
   )
@@ -202,7 +178,7 @@ function TendyRow({ row, depth }: { readonly row: TendyRowView; readonly depth: 
         state={ROW_STATE[row.state]}
         word={STATE_WORD[row.state]}
         age={row.age}
-        chips={[row.role.label]}
+        chips={[row.role]}
         hand={row.line}
         depth={depth}
         actionLayout="visible"
@@ -351,10 +327,12 @@ function Drawn({ title, view }: { readonly title: string | null; readonly view: 
   )
 }
 
-export const Conversing = createContext<(tendy: string) => ReactNode>(() => null)
+export type Surfaces = { readonly conversation: (tendy: string) => ReactNode; readonly canvas: (tendy: string) => ReactNode }
 
-function Conversation({ view }: { readonly view: ConversationView }) {
-  const conversation = useContext(Conversing)
+export const Surfacing = createContext<Surfaces>({ conversation: () => null, canvas: () => null })
+
+function Conversation({ view }: { readonly view: SurfaceView }) {
+  const { conversation } = useContext(Surfacing)
   return (
     <div className="flex min-h-[420px] flex-1 flex-col" data-conversation={view.tendy}>
       {conversation(view.tendy)}
@@ -362,10 +340,8 @@ function Conversation({ view }: { readonly view: ConversationView }) {
   )
 }
 
-export const Canvases = createContext<(tendy: string) => ReactNode>(() => null)
-
-function Canvas({ view }: { readonly view: CanvasView }) {
-  const canvas = useContext(Canvases)
+function Canvas({ view }: { readonly view: SurfaceView }) {
+  const { canvas } = useContext(Surfacing)
   return (
     <div className="relative flex min-h-[420px] flex-1 flex-col" data-canvas={view.tendy}>
       {canvas(view.tendy)}
@@ -380,13 +356,13 @@ type Renders = {
 }
 
 export const RENDERS: Renders = {
-  "tendy-header": ({ view }) => <TendyHeader view={view} />,
+  "tendy-header": TendyHeader,
   "needs-you": NeedsYou,
   tendies: Tendies,
   "tendies-started": TendiesStarted,
   "bound-list": BoundList,
   "always-running": AlwaysRunning,
   drawn: Drawn,
-  conversation: ({ view }) => <Conversation view={view} />,
-  canvas: ({ view }) => <Canvas view={view} />,
+  conversation: Conversation,
+  canvas: Canvas,
 }
