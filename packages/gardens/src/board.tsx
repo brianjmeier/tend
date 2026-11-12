@@ -4,17 +4,23 @@ import { Component, useContext, useState, type ReactNode } from "react"
 import { cx } from "../../kit/src/cx"
 import { Icon } from "../../kit/src/icons"
 import { FOCUS_RING, Press } from "../../kit/src/primitives"
-import { Acting, EDGE_TO_EDGE, RegionHeading, RENDERS, Surfacing } from "./regions"
+import { Acting, RegionHeading, RENDERS, Surfacing } from "./regions"
 import { Sprite } from "./sprite"
 import { COMPONENTS, GRID_COLUMNS, type Region } from "../../protocol/src/garden-template"
 import type { Acts, Board, FloatingTendy, ProposalView, SourceView, Talk } from "./views"
 
-type Caught = { readonly error: Error | null }
+type Guarded = { readonly name: string; readonly children: ReactNode }
 
-class RegionBoundary extends Component<{ readonly name: string; readonly children: ReactNode }, Caught> {
-  override state: Caught = { error: null }
+type Caught = { readonly error: Error | null; readonly drawing: ReactNode }
 
-  static getDerivedStateFromError(error: unknown): Caught {
+class RegionBoundary extends Component<Guarded, Caught> {
+  override state: Caught = { error: null, drawing: this.props.children }
+
+  static getDerivedStateFromProps(props: Guarded, state: Caught): Caught | null {
+    return props.children === state.drawing ? null : { error: null, drawing: props.children }
+  }
+
+  static getDerivedStateFromError(error: unknown): Pick<Caught, "error"> {
     return { error: error instanceof Error ? error : new Error(String(error)) }
   }
 
@@ -150,7 +156,7 @@ export function GardenBoard({ board, onAct }: { readonly board: Board; readonly 
                   data-component={region.component}
                   className={cx(
                     "flex min-w-0 flex-col bg-paper",
-                    !EDGE_TO_EDGE.has(region.component) && "px-3 py-2",
+                    region.component !== "canvas" && "px-3 py-2",
                     waiting ? "border border-dashed border-accent" : cx("border-b border-line", region.area.column + region.area.columns <= GRID_COLUMNS && "border-r"),
                     latest?.change === "remove" && !waiting && "opacity-60",
                   )}

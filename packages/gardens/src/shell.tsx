@@ -15,42 +15,61 @@ const HOME: Tab = { kind: "home" }
 
 const TAB_ICON: Readonly<Record<Tab["kind"], IconName>> = { home: "home", tendy: "users", archive: "archive" }
 const TAB_KIND: Readonly<Record<Tab["kind"], TabKind>> = { home: "home", tendy: "session", archive: "archive" }
-const TAB_LABEL = { home: "Home", archive: "Archive" } as const
 
 const isModalOpen = (): boolean =>
   [...document.querySelectorAll('[role="dialog"][aria-modal="true"]')].some((dialog) => dialog.closest("[data-palette]") === null)
 
-type Shown = { readonly kind: "board"; readonly board: Board } | { readonly kind: "none" } | { readonly kind: "gone" } | { readonly kind: "archive" }
-
 export function GardenShell({
   tabs,
-  nameOf,
   boardOf,
   onAct,
   surfaces,
   archive,
 }: {
   readonly tabs: Tabs
-  readonly nameOf: (garden: string) => string | undefined
   readonly boardOf: (tab: Tab) => Board | null
   readonly onAct: Acts
   readonly surfaces: Surfaces
   readonly archive: ReactNode
 }) {
   const all: readonly Tab[] = [HOME, ...tabs.open]
-  const labelOf = (tab: Tab): string => {
-    if (tab.kind !== "tendy") return TAB_LABEL[tab.kind]
-    return nameOf(tab.id) ?? tabs.seen.get(tab.id) ?? tab.name
-  }
   const shownTab = all.find((tab) => tabKey(tab) === tabKey(tabs.active)) ?? HOME
+  const label = tabs.labelOf(shownTab)
   const board = boardOf(shownTab)
-  const shownOf = (): Shown => {
-    if (shownTab.kind === "archive") return { kind: "archive" }
-    if (board !== null) return { kind: "board", board }
-    return shownTab.kind === "tendy" && tabs.seen.has(shownTab.id) ? { kind: "gone" } : { kind: "none" }
-  }
-  const shown = shownOf()
   const garden = board === null ? HOME_GARDEN_ID : board.garden
+  const panel = (): ReactNode => {
+    if (shownTab.kind === "archive") {
+      return (
+        <div role="tabpanel" aria-label="Archive" className="flex min-h-0 flex-1 flex-col">
+          {archive}
+        </div>
+      )
+    }
+    if (board !== null) {
+      return (
+        <div role="tabpanel" aria-label={label} className="flex min-h-0 flex-1 flex-col">
+          <Surfacing.Provider value={surfaces}>
+            <GardenBoard key={tabKey(shownTab)} board={board} onAct={onAct} />
+          </Surfacing.Provider>
+        </div>
+      )
+    }
+    if (shownTab.kind === "tendy" && tabs.seen.has(shownTab.id)) {
+      return (
+        <div role="tabpanel" className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3">
+          <EmptyState icon="leaf">{label} is no longer here. It may have been archived.</EmptyState>
+          <Press size="sm" icon="archive" onClick={() => onAct({ kind: "open", tab: { kind: "archive" } })}>
+            Open the Archive
+          </Press>
+        </div>
+      )
+    }
+    return (
+      <div role="tabpanel" className="flex min-h-0 flex-1 items-center justify-center">
+        <EmptyState icon="leaf">{label} has no board yet.</EmptyState>
+      </div>
+    )
+  }
   const acting = useRef(onAct)
   acting.current = onAct
   useEffect(() => {
@@ -71,7 +90,7 @@ export function GardenShell({
             <PaneTab
               key={tabKey(tab)}
               tabId={tabKey(tab)}
-              label={labelOf(tab)}
+              label={tabs.labelOf(tab)}
               kind={TAB_KIND[tab.kind]}
               icon={TAB_ICON[tab.kind]}
               active={tabKey(tab) === tabKey(shownTab)}
@@ -92,57 +111,7 @@ export function GardenShell({
           <Kbd>⌘K</Kbd>
         </button>
       </div>
-      <Panel label={labelOf(shownTab)} shown={shown} archive={archive} openArchive={() => onAct({ kind: "open", tab: { kind: "archive" } })}>
-        {shown.kind === "board" ? (
-          <Surfacing.Provider value={surfaces}>
-            <GardenBoard key={tabKey(shownTab)} board={shown.board} onAct={onAct} />
-          </Surfacing.Provider>
-        ) : null}
-      </Panel>
-    </div>
-  )
-}
-
-function Panel({
-  label,
-  shown,
-  archive,
-  openArchive,
-  children,
-}: {
-  readonly label: string
-  readonly shown: Shown
-  readonly archive: ReactNode
-  readonly openArchive: () => void
-  readonly children: ReactNode
-}) {
-  if (shown.kind === "archive") {
-    return (
-      <div role="tabpanel" aria-label="Archive" className="flex min-h-0 flex-1 flex-col">
-        {archive}
-      </div>
-    )
-  }
-  if (shown.kind === "none") {
-    return (
-      <div role="tabpanel" className="flex min-h-0 flex-1 items-center justify-center">
-        <EmptyState icon="leaf">{label} has no board yet.</EmptyState>
-      </div>
-    )
-  }
-  if (shown.kind === "gone") {
-    return (
-      <div role="tabpanel" className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3">
-        <EmptyState icon="leaf">{label} is no longer here. It may have been archived.</EmptyState>
-        <Press size="sm" icon="archive" onClick={openArchive}>
-          Open the Archive
-        </Press>
-      </div>
-    )
-  }
-  return (
-    <div role="tabpanel" aria-label={label} className="flex min-h-0 flex-1 flex-col">
-      {children}
+      {panel()}
     </div>
   )
 }

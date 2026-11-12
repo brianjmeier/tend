@@ -24,7 +24,6 @@ type AskOption = { readonly key: string; readonly label: string }
 type AskWho = { readonly id: string; readonly name: string; readonly role: string; readonly garden: string }
 
 export type Ask = {
-  readonly id: string
   readonly who: AskWho
   readonly at: string
   readonly question: string
@@ -59,16 +58,7 @@ type ListItem = { readonly id: string; readonly title: string; readonly end: str
 
 export type ListView = { readonly from: string; readonly items: readonly ListItem[] }
 
-type FlowStep = { readonly lines: readonly string[]; readonly tone: Tone }
-
-type CheckItem = { readonly done: boolean; readonly text: string }
-
-type Drawing =
-  | { readonly kind: "flow"; readonly steps: readonly FlowStep[] }
-  | { readonly kind: "checklist"; readonly items: readonly CheckItem[] }
-  | { readonly kind: "html"; readonly html: string }
-
-export type DrawingView = { readonly by: string; readonly drawing: Drawing }
+export type DrawingView = { readonly by: string; readonly html: string }
 
 export type SurfaceView = { readonly tendy: string }
 
@@ -94,13 +84,12 @@ export type FloatingTendy = {
   readonly talk: Talk
 }
 
-export type ProposalView = { readonly id: string; readonly region: string; readonly change: "add" | "move" | "remove"; readonly by: string }
+export type ProposalView = { readonly id: string; readonly change: "add" | "move" | "remove"; readonly by: string }
 
 export type BoardRegion = { readonly region: Region; readonly view: SourceView | null; readonly proposals: readonly ProposalView[] }
 
 export type Board = {
   readonly garden: string
-  readonly name: string
   readonly id: string
   readonly regions: readonly BoardRegion[]
   readonly tendy: FloatingTendy | null

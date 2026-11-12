@@ -1,14 +1,13 @@
 import { ageOf } from "../../kit/src/age"
 import { STATE_WORD } from "../../kit/src/primitives"
 import type { TendBoardMachinePin, TendBoardSession, TendBoardSnapshot, TendBoardStation } from "../../protocol/src/client"
-import type { GardenBoard, Proposer } from "../../protocol/src/garden-board"
+import type { GardenBoard, Proposal, Proposer } from "../../protocol/src/garden-board"
 import { HOME_GARDEN_ID, HOME_MACHINE, nestTendies, type WireHomeGarden } from "../../protocol/src/garden-tree"
 import { listedSessions } from "../../protocol/src/listed-sessions"
 import { isRecord } from "../../protocol/src/wire-vocabulary"
 import { own } from "../../protocol/src/garden-starter-boards"
 import { SHAPES, sourceKey, type BoardEdit, type Region } from "../../protocol/src/garden-template"
 import {
-  tabKey,
   type Ask,
   type Board,
   type BoardRegion,
@@ -188,7 +187,6 @@ export const boardsOf = (garden: Garden, now: number): ((tab: Tab) => Board | nu
     if (question === undefined) return []
     return [
       {
-        id: tendy.session.id,
         who: { id: tendy.session.id, name: tendy.session.displayName, role: tendy.station.title, garden: garden.placeOf(tendy) },
         at: ageOf(tendy.session.lastActiveAt ?? tendy.session.createdAt, now),
         question,
@@ -209,6 +207,8 @@ export const boardsOf = (garden: Garden, now: number): ((tab: Tab) => Board | nu
     return stations.find((station) => station.id === by.role)?.title ?? by.role
   }
 
+  const proposalOf = (proposal: Proposal): ProposalView => ({ id: proposal.id, change: proposal.edit.kind, by: proposerOf(proposal.by) })
+
   const feeds = new Map(stations.flatMap(feedsOf))
 
   const surfacesOf = (tendy: Tendy | undefined): readonly (readonly [string, () => SourceView])[] => {
@@ -228,14 +228,13 @@ export const boardsOf = (garden: Garden, now: number): ((tab: Tab) => Board | nu
       [sourceKey(own("garden.running")), () => ({ shape: "running", view: { items: running } })],
       ...surfacesOf(tendy),
     ])
-    const proposals: readonly ProposalView[] = board.proposals.map((proposal) => ({ id: proposal.id, region: editedRegion(proposal.edit), change: proposal.edit.kind, by: proposerOf(proposal.by) }))
     const drawn = board.proposals.reduce((regions, proposal) => drawnRegions(regions, proposal.edit), board.template.regions)
     return [...drawn]
       .sort((left, right) => left.area.row - right.area.row || left.area.column - right.area.column)
       .map((region) => ({
         region,
         view: core.get(sourceKey(region.source))?.() ?? feeds.get(region.source.name) ?? null,
-        proposals: proposals.filter((proposal) => proposal.region === region.id),
+        proposals: board.proposals.filter((proposal) => editedRegion(proposal.edit) === region.id).map(proposalOf),
       }))
   }
 
@@ -262,7 +261,6 @@ export const boardsOf = (garden: Garden, now: number): ((tab: Tab) => Board | nu
     const regions = regionsOf(garden.home.board, HOME_GARDEN_ID, header, tendies, homeTendy)
     return {
       garden: HOME_GARDEN_ID,
-      name: HOME_NAME,
       id: garden.home.board.template.id,
       regions,
       tendy: floatingOf(regions, homeTendy?.session.displayName ?? HOME_NAME, "home", tendies.filter((tendy) => isAsking(tendy.session)).length, homeTalk),
@@ -287,24 +285,14 @@ export const boardsOf = (garden: Garden, now: number): ((tab: Tab) => Board | nu
     }
     const asking = members.filter((member) => isAsking(member.session)).length
     const regions = regionsOf(tendy.session.board, id, header, members, tendy)
-    return { garden: id, name, id: tendy.session.board.template.id, regions, tendy: floatingOf(regions, name, header.palette, asking, { kind: "tendy", tendy: id }) }
+    return { garden: id, id: tendy.session.board.template.id, regions, tendy: floatingOf(regions, name, header.palette, asking, { kind: "tendy", tendy: id }) }
   }
 
-  const boardOf = (tab: Tab): Board | null => {
+  return (tab) => {
     if (tab.kind === "home") return homeBoard()
     if (tab.kind === "archive") return null
     const tendy = tendyOf(tab.id)
     return tendy === undefined ? null : tendyBoard(tendy)
-  }
-
-  const built = new Map<string, Board | null>()
-  return (tab) => {
-    const key = tabKey(tab)
-    const held = built.get(key)
-    if (held !== undefined) return held
-    const board = boardOf(tab)
-    built.set(key, board)
-    return board
   }
 }
 

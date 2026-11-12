@@ -1,24 +1,15 @@
-import type { IconName, LabelPart } from "../../../kit/src/index"
 import { tendiesWords, type Act, type Garden } from "../../../gardens/src/index"
 import { HOME_GARDEN_ID } from "../../../protocol/src/garden-tree"
 import type { PaletteHistory } from "../../../protocol/src/palette-history"
-import { archivedRow, rankedSections, type PaletteArchivedSession } from "../shell/palette-index"
+import { archivedRow, rankedSections, type PaletteArchivedSession, type PaletteEntry } from "../shell/palette-index"
 import { exactIdentity } from "../shell/search-match"
 
 export type GardenPaletteRun = Extract<Act, { readonly kind: "open" | "new-tendy" }> | { readonly kind: "restore"; readonly tendy: string; readonly name: string }
 
-export type GardenPaletteEntry = {
-  readonly id: string
-  readonly icon: IconName
-  readonly label: string
-  readonly labelParts?: readonly LabelPart[]
-  readonly sub: string
-  readonly identity: readonly string[]
-  readonly keywords: readonly string[]
-  readonly run: GardenPaletteRun
-}
+export type GardenPaletteEntry = Pick<PaletteEntry, "id" | "icon" | "label" | "labelParts"> &
+  Required<Pick<PaletteEntry, "sub" | "identity" | "keywords">> & { readonly run: GardenPaletteRun }
 
-export type GardenPaletteSection = { readonly label: string; readonly rows: readonly GardenPaletteEntry[] }
+type GardenPaletteSection = { readonly label: string; readonly rows: readonly GardenPaletteEntry[] }
 
 export type GardenPaletteWorld = {
   readonly garden: Garden

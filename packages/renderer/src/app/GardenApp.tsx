@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from "react"
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from "react"
 
 import "../../../kit/src/design-system.css"
 import { TendViewProvider } from "../../../kit/src/index"
@@ -6,7 +6,6 @@ import { EmptyState } from "../../../kit/src/rows"
 import { answerOf, boardsOf, gardenOf, GardenShell, useTabs, type Act, type Acts, type Opening, type Tab } from "../../../gardens/src/index"
 import { reducedMotionIsRequested } from "../../../kit/src/screen"
 import type { TendBoardSession, TendBoardSnapshot, TendBoardStation, TendClientPort } from "../../../protocol/src/client"
-import { NO_PALETTE_HISTORY, type PaletteHistory } from "../../../protocol/src/palette-history"
 import { DESKTOP_HAND } from "../boards/hand"
 import { BoardCanvas } from "../boards/LazyBoardCanvas"
 import { RefusalToast } from "../boards/RefusalToast"
@@ -19,13 +18,13 @@ import { ArchivePage } from "../shell/ArchivePage"
 import { ChecksOffMarker } from "../shell/checks-off"
 import { CommandPalette } from "../shell/CommandPalette"
 import { useArchive, type ArchiveRow } from "../shell/use-archive"
-import type { PaletteArchivedSession } from "../shell/palette-index"
+import { usePaletteFeeds } from "../shell/use-palette-feeds"
 import { restoreAndOpen } from "../shell/restore-session"
 import { gardenPaletteSections, type GardenPaletteEntry } from "./garden-palette"
 import { NewTendyDialog } from "./NewTendyDialog"
 import { useNow } from "../shell/clock"
 
-export const HOME_OPENING: Opening = { tabs: [], active: { kind: "home" } }
+export const HOME_OPENING: Opening = { open: [], active: { kind: "home" } }
 
 const refused = (words: string): Promise<void> => Promise.reject(new Error(words))
 
@@ -93,22 +92,12 @@ export function GardenApp({ client, opening }: { readonly client: TendClientPort
   const [starting, setStarting] = useState<string | null>(null)
   const [renaming, setRenaming] = useState<TendBoardSession | null>(null)
   const [palette, setPalette] = useState<{ readonly query: string; readonly garden: string } | null>(null)
-  const [history, setHistory] = useState<PaletteHistory>(NO_PALETTE_HISTORY)
-  const [archived, setArchived] = useState<readonly PaletteArchivedSession[]>([])
   useEffect(() => {
     void client.start()
   }, [client])
-  const refuse = (error: unknown) => setRefusal(error instanceof Error ? error.message : String(error))
-  const readHistory = () => client.paletteHistory.read().then(setHistory, refuse)
-  const togglePalette = (garden: string) => {
-    if (palette !== null) {
-      setPalette(null)
-      return
-    }
-    setPalette({ query: "", garden })
-    void readHistory()
-    client.sessions.archived().then(setArchived, refuse)
-  }
+  const refuse = useCallback((error: unknown) => setRefusal(error instanceof Error ? error.message : String(error)), [])
+  const feeds = usePaletteFeeds(client, palette !== null, refuse)
+  const togglePalette = (garden: string) => setPalette(palette === null ? { query: "", garden } : null)
   const snapshot = state.snapshot
   const garden = useMemo(() => (snapshot === undefined ? null : gardenOf(snapshot)), [snapshot])
   const boardOf = useMemo(() => (garden === null ? null : boardsOf(garden, now)), [garden, now])
@@ -164,7 +153,7 @@ export function GardenApp({ client, opening }: { readonly client: TendClientPort
   const runPalette = (entry: GardenPaletteEntry) => {
     const { run } = entry
     setPalette(null)
-    client.paletteHistory.record(entry.id, palette?.query ?? "").then(readHistory, refuse)
+    feeds.record(entry.id, palette?.query ?? "")
     if (run.kind === "restore") {
       restoreAndOpen(client.sessions, run.tendy, (id) => openTendy(id, run.name)).catch(refuse)
       return
@@ -190,7 +179,6 @@ export function GardenApp({ client, opening }: { readonly client: TendClientPort
       <ChecksOffMarker stations={snapshot.stations} pins={garden.pins} client={client} onRefuse={refuse} />
       <GardenShell
         tabs={tabs.tabs}
-        nameOf={garden.nameOf}
         boardOf={boardOf}
         onAct={dispatch}
         surfaces={{ conversation, canvas }}
@@ -201,7 +189,7 @@ export function GardenApp({ client, opening }: { readonly client: TendClientPort
           title="Jump to a garden or a Tendy"
           placeholder="A Tendy's name, or New Tendy"
           query={palette.query}
-          sections={gardenPaletteSections(palette.query, { garden, at: palette.garden, history, archived, now })}
+          sections={gardenPaletteSections(palette.query, { garden, at: palette.garden, history: feeds.history, archived: feeds.archived, now })}
           onQuery={(query) => setPalette({ ...palette, query })}
           onRun={runPalette}
           onClose={() => setPalette(null)}

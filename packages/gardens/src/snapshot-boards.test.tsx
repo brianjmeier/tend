@@ -54,7 +54,7 @@ const boardsOfSnapshot = (snapshot: TendBoardSnapshot): ((tab: Tab) => Board | n
 
 const pairedOf = (board: Board, region: string) => {
   const found = board.regions.find((each) => each.region.id === region)
-  if (found === undefined) throw new Error(`${board.name} draws no ${region}.`)
+  if (found === undefined) throw new Error(`${board.garden} draws no ${region}.`)
   return found
 }
 
@@ -78,7 +78,6 @@ describe("the boards drawn from a snapshot", () => {
     expect(viewOf(home, "tendy", "tendy")).toMatchObject({ garden: "home", name: "Home", role: null, layout: { kind: "locked" } })
     expect(viewOf(home, "asks", "asks").asks).toEqual([
       {
-        id: "tidal-wren",
         who: { id: "tidal-wren", name: "tidal-wren", role: "Workers", garden: "Billing rewrite" },
         at: "5m",
         question: "Make the cap a setting per endpoint, or per plan?",
@@ -220,9 +219,9 @@ describe("the boards drawn from a snapshot", () => {
     expect(billing.regions.map(({ region, proposals }) => [region.id, region.area.row, proposals])).toEqual([
       ["tendy", 1, []],
       ["tendies", 2, []],
-      ["conversation", 3, [{ id: "p-2", region: "conversation", change: "remove", by: "you" }]],
-      ["asks", 5, [{ id: "p-1", region: "asks", change: "move", by: "tidal-wren" }]],
-      ["note", 5, [{ id: "p-3", region: "note", change: "add", by: "Workers" }]],
+      ["conversation", 3, [{ id: "p-2", change: "remove", by: "you" }]],
+      ["asks", 5, [{ id: "p-1", change: "move", by: "tidal-wren" }]],
+      ["note", 5, [{ id: "p-3", change: "add", by: "Workers" }]],
     ])
     expect(viewOf(billing, "tendy", "tendy").layout).toEqual({ kind: "changes", count: 3 })
   })
@@ -240,24 +239,16 @@ describe("the boards drawn from a snapshot", () => {
 
     const asks = billing.regions.filter(({ region }) => region.id === "asks")
     expect(asks.map(({ region }) => region)).toEqual([readded])
-    expect(asks[0]!.proposals.map((each) => [each.id, each.region, each.change])).toEqual([
-      ["p-1", "asks", "remove"],
-      ["p-2", "asks", "add"],
+    expect(asks[0]!.proposals.map((each) => [each.id, each.change])).toEqual([
+      ["p-1", "remove"],
+      ["p-2", "add"],
     ])
-  })
-
-  test("each board carries its garden's name as the snapshot has it now", () => {
-    const renamed = gardenWith({ billing: GARDEN, name: "Billing, take two", roles: ROLES, home: HOME_BOARD })
-
-    expect(boardsOfSnapshot(SNAPSHOT)(HOME)!.name).toBe("Home")
-    expect(boardsOfSnapshot(SNAPSHOT)(opened("billing"))!.name).toBe("Billing rewrite")
-    expect(boardsOfSnapshot(renamed)(opened("billing"))!.name).toBe("Billing, take two")
   })
 
   test("a proposal by a Tendy no snapshot shows any more reads as the id it was made by", () => {
     const proposed: WireBoard = { ...GARDEN, proposals: [{ id: "p-1", edit: { kind: "remove", region: "asks" }, by: { kind: "tendy", sessionId: "long-gone" }, at: minutesAgo(1) }] }
 
-    expect(pairedOf(boardsOfSnapshot(withBillingBoard(proposed))(opened("billing"))!, "asks").proposals).toEqual([{ id: "p-1", region: "asks", change: "remove", by: "long-gone" }])
+    expect(pairedOf(boardsOfSnapshot(withBillingBoard(proposed))(opened("billing"))!, "asks").proposals).toEqual([{ id: "p-1", change: "remove", by: "long-gone" }])
   })
 
   test("Home's Tendy that is unlisted reads as not set: Home's floating Tendy offers the Tendies to choose one, and says nothing", () => {
@@ -274,13 +265,6 @@ describe("the boards drawn from a snapshot", () => {
 
     expect(home.tendy).toMatchObject({ name: "Home", talk: { kind: "choose" } })
     expect(viewOf(home, "tendy", "tendy").said).toBe("")
-  })
-
-  test("asked twice for the same tab, one snapshot's boards hand back the board they built", () => {
-    const boards = boardsOfSnapshot(SNAPSHOT)
-
-    expect(boards(HOME)).toBe(boards(HOME)!)
-    expect(boards(opened("billing"))).toBe(boards({ kind: "tendy", id: "billing", name: "an older name" })!)
   })
 })
 

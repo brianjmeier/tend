@@ -37,12 +37,12 @@ function Shell({ opening, scene, acts, archive }: { readonly opening: Opening; r
     else if (act.kind === "close") held.close(act.tab)
     else acts.push(act)
   }
-  return <GardenShell tabs={held.tabs} nameOf={garden.nameOf} boardOf={boardOf} onAct={onAct} surfaces={{ conversation: (tendy) => <p>Talking with {tendy}</p>, canvas: (tendy) => <p>Canvas of {tendy}</p> }} archive={archive} />
+  return <GardenShell tabs={held.tabs} boardOf={boardOf} onAct={onAct} surfaces={{ conversation: (tendy) => <p>Talking with {tendy}</p>, canvas: (tendy) => <p>Canvas of {tendy}</p> }} archive={archive} />
 }
 
 const shell = (tabs: readonly OpenTab[], active: Tab, scene: Scene) => {
   const acts: Act[] = []
-  const view = render(<Shell opening={{ tabs, active }} scene={scene} acts={acts} archive={<p>What was archived</p>} />)
+  const view = render(<Shell opening={{ open: tabs, active }} scene={scene} acts={acts} archive={<p>What was archived</p>} />)
   return { view, acts }
 }
 
@@ -151,7 +151,7 @@ describe("the garden shell", () => {
   })
 
   test("a tab reads its Tendy's name as the snapshot has it now, not the name it was opened with", () => {
-    const drawn = (scene: Scene) => <Shell opening={{ tabs: [BILLING_TAB], active: BILLING_TAB }} scene={scene} acts={[]} archive={null} />
+    const drawn = (scene: Scene) => <Shell opening={{ open: [BILLING_TAB], active: BILLING_TAB }} scene={scene} acts={[]} archive={null} />
     const view = render(drawn(STARTER_SCENE))
     view.rerender(drawn({ ...STARTER_SCENE, names: { billing: "Billing, take two" } }))
 
@@ -161,7 +161,7 @@ describe("the garden shell", () => {
 
   test("a tab whose Tendy has left says so in plain words and opens the Archive; New Tendy and ⌘K from it act on Home", () => {
     const acts: Act[] = []
-    const drawn = (scene: Scene) => <Shell opening={{ tabs: [BILLING_TAB], active: BILLING_TAB }} scene={scene} acts={acts} archive={<p>What was archived</p>} />
+    const drawn = (scene: Scene) => <Shell opening={{ open: [BILLING_TAB], active: BILLING_TAB }} scene={scene} acts={acts} archive={<p>What was archived</p>} />
     const view = render(drawn(STARTER_SCENE))
     view.rerender(drawn({ ...STARTER_SCENE, gone: ["billing"] }))
     const panel = view.getByRole("tabpanel")

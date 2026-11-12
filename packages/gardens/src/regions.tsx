@@ -1,7 +1,6 @@
 import { createContext, useContext, useState, type ReactNode } from "react"
 
 import { cx } from "../../kit/src/cx"
-import { Icon } from "../../kit/src/icons"
 import { MenuButton } from "../../kit/src/menu-button"
 import { menuGroups, type MenuEntry } from "../../kit/src/overlays"
 import { Chip, Press, STATE_WORD, StateDot, StateWord, type LifeState } from "../../kit/src/primitives"
@@ -105,10 +104,10 @@ function AskCard({ ask }: { readonly ask: Ask }) {
   const answer = (option: string) => {
     if (pressed !== null) return
     setPressed(option)
-    Promise.resolve(act({ kind: "answer", ask: ask.id, option })).catch(() => setPressed(null))
+    Promise.resolve(act({ kind: "answer", ask: who.id, option })).catch(() => setPressed(null))
   }
   return (
-    <div className="border-b border-line py-2" data-ask={ask.id}>
+    <div className="border-b border-line py-2" data-ask={who.id}>
       <div className="flex items-center gap-2 text-meta text-muted">
         <StateDot state="needs" />
         <span className="font-medium text-ink">{who.name}</span>
@@ -144,7 +143,7 @@ function NeedsYou({ title, view }: { readonly title: string | null; readonly vie
     <>
       <RegionHeading title={title} count={view.asks.length} from={null} />
       {view.asks.map((ask) => (
-        <AskCard key={ask.id} ask={ask} />
+        <AskCard key={ask.who.id} ask={ask} />
       ))}
     </>
   )
@@ -208,8 +207,6 @@ function TendyRow({ row, depth }: { readonly row: TendyRowView; readonly depth: 
   )
 }
 
-const countTendies = (rows: readonly TendyRowView[]): number => rows.reduce((sum, row) => sum + 1 + countTendies(row.started), 0)
-
 const PLATES: readonly { readonly state: TendyState; readonly label: string }[] = [
   { state: "needs", label: "Needs you" },
   { state: "working", label: "Working" },
@@ -217,6 +214,8 @@ const PLATES: readonly { readonly state: TendyState; readonly label: string }[] 
 ]
 
 const membersOf = (row: TendyRowView): readonly TendyRowView[] => [row, ...row.started.flatMap(membersOf)]
+
+const countTendies = (rows: readonly TendyRowView[]): number => rows.flatMap(membersOf).length
 
 const plateOf = (row: TendyRowView): TendyState => PLATES.find(({ state }) => membersOf(row).some((member) => member.state === state))!.state
 
@@ -285,44 +284,11 @@ function AlwaysRunning({ title, view }: { readonly title: string | null; readonl
   )
 }
 
-const drawingCount = (view: DrawingView): number | null => (view.drawing.kind === "checklist" ? view.drawing.items.length : null)
-
-function DrawingBody({ view }: { readonly view: DrawingView }) {
-  const drawing = view.drawing
-  if (drawing.kind === "flow") {
-    return (
-      <div className="flex flex-wrap items-center gap-[10px]">
-        {drawing.steps.map((step, index) => (
-          <span key={step.lines.join(" ")} className="flex items-center gap-[10px]">
-            {index === 0 ? null : <Icon name="forward" size={14} className="text-muted" />}
-            <span className={cx("rounded-press border-[1.5px] bg-paper px-3 py-[10px] text-center text-meta", step.tone === "warn" ? "border-amber text-amber" : "border-ink")}>
-              {step.lines.map((line) => (
-                <span key={line} className="block">
-                  {line}
-                </span>
-              ))}
-            </span>
-          </span>
-        ))}
-      </div>
-    )
-  }
-  if (drawing.kind === "checklist") {
-    return drawing.items.map((item) => (
-      <div key={item.text} className="grid grid-cols-[20px_minmax(0,1fr)] items-center border-t border-line py-2 text-ui">
-        {item.done ? <Icon name="check" size={13} className="text-green" /> : <StateDot state="needs" size={8} />}
-        <span>{item.text}</span>
-      </div>
-    ))
-  }
-  return <iframe title={`Drawn by ${view.by}`} sandbox="" srcDoc={`${DRAWN_POLICY}${drawing.html}`} className="h-full min-h-[160px] w-full border-0" />
-}
-
 function Drawn({ title, view }: { readonly title: string | null; readonly view: DrawingView }) {
   return (
     <>
-      <RegionHeading title={title} count={drawingCount(view)} from={`drawn by ${view.by}`} />
-      <DrawingBody view={view} />
+      <RegionHeading title={title} count={null} from={`drawn by ${view.by}`} />
+      <iframe title={`Drawn by ${view.by}`} sandbox="" srcDoc={`${DRAWN_POLICY}${view.html}`} className="h-full min-h-[160px] w-full border-0" />
     </>
   )
 }
@@ -331,25 +297,15 @@ export type Surfaces = { readonly conversation: (tendy: string) => ReactNode; re
 
 export const Surfacing = createContext<Surfaces>({ conversation: () => null, canvas: () => null })
 
-function Conversation({ view }: { readonly view: SurfaceView }) {
-  const { conversation } = useContext(Surfacing)
-  return (
-    <div className="flex min-h-[420px] flex-1 flex-col" data-conversation={view.tendy}>
-      {conversation(view.tendy)}
-    </div>
-  )
-}
-
-function Canvas({ view }: { readonly view: SurfaceView }) {
-  const { canvas } = useContext(Surfacing)
-  return (
-    <div className="relative flex min-h-[420px] flex-1 flex-col" data-canvas={view.tendy}>
-      {canvas(view.tendy)}
-    </div>
-  )
-}
-
-export const EDGE_TO_EDGE: ReadonlySet<ComponentName> = new Set<ComponentName>(["canvas"])
+const surface = (kind: keyof Surfaces, className: string) =>
+  function Surface({ view }: { readonly view: SurfaceView }) {
+    const draw = useContext(Surfacing)[kind]
+    return (
+      <div className={className} {...{ [`data-${kind}`]: view.tendy }}>
+        {draw(view.tendy)}
+      </div>
+    )
+  }
 
 type Renders = {
   readonly [C in ComponentName]: (props: { readonly title: string | null; readonly view: ShapeViews[(typeof COMPONENTS)[C]] }) => ReactNode
@@ -363,6 +319,6 @@ export const RENDERS: Renders = {
   "bound-list": BoundList,
   "always-running": AlwaysRunning,
   drawn: Drawn,
-  conversation: Conversation,
-  canvas: Canvas,
+  conversation: surface("conversation", "flex min-h-[420px] flex-1 flex-col"),
+  canvas: surface("canvas", "relative flex min-h-[420px] flex-1 flex-col"),
 }

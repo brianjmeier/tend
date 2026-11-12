@@ -4,10 +4,10 @@ import { afterEach, describe, expect, spyOn, test } from "bun:test"
 import { act, cleanup, fireEvent, render, within } from "../../renderer/test-support/render"
 
 import { lockedBoard, type GardenBoard as WireBoard, type Proposal } from "../../protocol/src/garden-board"
-import { CORE_SOURCES, own, STARTER_BOARDS } from "../../protocol/src/garden-starter-boards"
-import { addRegion, moveRegion, type GridArea, type Parsed, type Region, type Template } from "../../protocol/src/garden-template"
+import { own, STARTER_BOARDS } from "../../protocol/src/garden-starter-boards"
+import type { Region } from "../../protocol/src/garden-template"
 import { minutesAgo } from "../test-support/world"
-import { boardIn, STARTER_SCENE, type Scene } from "../test-support/boards"
+import { boardIn, HOME_WITH_SIDEBAR, STARTER_SCENE, type Scene } from "../test-support/boards"
 import { GardenBoard } from "./board"
 import type { Act, Board, SourceView, Tab } from "./views"
 import { Surfacing } from "./regions"
@@ -37,14 +37,6 @@ const HOME_BOARD = home({ ...STARTER_SCENE, homeTendy: { kind: "tendy", id: "bil
 
 const withView = (board: Board, id: string, view: SourceView): Board => ({ ...board, regions: board.regions.map((each) => (each.region.id === id ? { ...each, view } : each)) })
 
-const taken = (outcome: Parsed): Template => {
-  if (outcome.kind === "refused") throw new Error(outcome.reasons.join("\n"))
-  return outcome.template
-}
-
-const movedRight = (template: Template, moves: readonly (readonly [string, GridArea])[]): Template =>
-  moves.reduce((current, [id, area]) => taken(moveRegion(current, id, area)), template)
-
 const proposedHome = (proposals: readonly Proposal[]): WireBoard => ({ template: STARTER_BOARDS.home, proposals })
 
 const RUNNING = STARTER_BOARDS.home.regions.find((each) => each.id === "running")!
@@ -64,16 +56,7 @@ describe("a garden's board", () => {
   })
 
   test("a full-height sidebar on Home is only an edit to Home's template: the others move right, the sidebar takes the first columns down to the board's foot", () => {
-    const roomy = movedRight(STARTER_BOARDS.home, [
-      ["tendies", { column: 8, row: 2, columns: 5, rows: 1 }],
-      ["asks", { column: 4, row: 2, columns: 4, rows: 1 }],
-      ["tendy", { column: 4, row: 1, columns: 9, rows: 1 }],
-      ["running", { column: 4, row: 3, columns: 9, rows: 1 }],
-    ])
-    const withSidebar = taken(
-      addRegion(roomy, { id: "sidebar", title: "Tendies", area: { column: 1, row: 1, columns: 3, rows: 4 }, component: "tendies-started", source: own("garden.tendies") }, CORE_SOURCES),
-    )
-    drawn(home({ ...STARTER_SCENE, home: lockedBoard(withSidebar) }))
+    drawn(home({ ...STARTER_SCENE, home: lockedBoard(HOME_WITH_SIDEBAR) }))
 
     expect(regionIds()).toEqual(["sidebar", "tendy", "asks", "tendies", "running"])
     expect(region("sidebar").style.gridColumn).toBe("1 / span 3")
@@ -102,6 +85,21 @@ describe("a garden's board", () => {
     expect(within(region("tendies")).getByRole("alert").textContent).toBe("Tendies could not draw: the feed broke")
     expect(region("asks").textContent).toContain("Cap per endpoint")
     expect(within(region("tendy")).getByRole("heading", { name: "Home" })).toBeDefined()
+  })
+
+  test("a region that could not draw draws again once the board is redrawn with a view that no longer throws", () => {
+    const quiet = spyOn(console, "error").mockImplementation(() => {})
+    const broken = { shape: "tendies", view: { tendies: null } } as unknown as SourceView
+    try {
+      const { view } = drawn(withView(HOME_BOARD, "tendies", broken))
+      expect(within(region("tendies")).getByRole("alert")).toBeDefined()
+      view.rerender(<GardenBoard board={HOME_BOARD} onAct={() => {}} />)
+    } finally {
+      quiet.mockRestore()
+    }
+
+    expect(within(region("tendies")).queryByRole("alert")).toBeNull()
+    expect(within(region("tendies")).getByRole("button", { name: /^Billing rewrite/ })).toBeDefined()
   })
 
   test("a region whose source has sent nothing says so, inside the region", () => {
@@ -202,9 +200,8 @@ describe("a garden's board", () => {
     const note: Region = { id: "note", title: "Note", area: { column: 1, row: 1, columns: 6, rows: 1 }, component: "drawn", source: { name: "tendy.drawing", params: { tendy: "tidal-wren", drawing: "note" } } }
     drawn({
       garden: "tidal-wren",
-      name: "tidal-wren",
       id: "page",
-      regions: [{ region: note, view: { shape: "drawing", view: { by: "tidal-wren", drawing: { kind: "html", html: "<p>Retries back off.</p>" } } }, proposals: [] }],
+      regions: [{ region: note, view: { shape: "drawing", view: { by: "tidal-wren", html: "<p>Retries back off.</p>" } }, proposals: [] }],
       tendy: null,
     })
     const frame = within(region("note")).getByTitle("Drawn by tidal-wren") as HTMLIFrameElement

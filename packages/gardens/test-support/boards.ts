@@ -1,7 +1,8 @@
 import type { TendBoardSnapshot } from "../../protocol/src/client"
 import { lockedBoard, type GardenBoard } from "../../protocol/src/garden-board"
 import type { HomeTendy } from "../../protocol/src/garden-tree"
-import { STARTER_BOARDS } from "../../protocol/src/garden-starter-boards"
+import { CORE_SOURCES, own, STARTER_BOARDS } from "../../protocol/src/garden-starter-boards"
+import { addRegion, moveRegion, type GridArea, type Parsed, type Template } from "../../protocol/src/garden-template"
 import { boardsOf, gardenOf, type Garden } from "../src/snapshot-boards"
 import type { Board, Tab } from "../src/views"
 import { asking, idle, role, snapshotOf, tendy, working, WORLD_NOW, type Conversation, type Role } from "./world"
@@ -25,6 +26,27 @@ const SEEDS: readonly Seed[] = [
   ["dusk-otter", "dusk-otter", "workers", "billing", idle("Done for today."), 300],
   ["pairing", "Phone pairing", "leads", null, idle("1 of 4 shipped"), 50],
 ]
+
+export const taken = (outcome: Parsed): Template => {
+  if (outcome.kind === "refused") throw new Error(outcome.reasons.join("\n"))
+  return outcome.template
+}
+
+const moved = (template: Template, moves: readonly (readonly [string, GridArea])[]): Template =>
+  moves.reduce((current, [id, area]) => taken(moveRegion(current, id, area)), template)
+
+export const HOME_WITH_SIDEBAR: Template = taken(
+  addRegion(
+    moved(STARTER_BOARDS.home, [
+      ["tendies", { column: 8, row: 2, columns: 5, rows: 1 }],
+      ["asks", { column: 4, row: 2, columns: 4, rows: 1 }],
+      ["tendy", { column: 4, row: 1, columns: 9, rows: 1 }],
+      ["running", { column: 4, row: 3, columns: 9, rows: 1 }],
+    ]),
+    { id: "sidebar", title: "Tendies", area: { column: 1, row: 1, columns: 3, rows: 4 }, component: "tendies-started", source: own("garden.tendies") },
+    CORE_SOURCES,
+  ),
+)
 
 export type Scene = {
   readonly home: GardenBoard

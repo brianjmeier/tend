@@ -8,6 +8,7 @@ import { STARTER_BOARDS } from "../../../protocol/src/garden-starter-boards"
 import type { Region } from "../../../protocol/src/garden-template"
 import { createFakeTendClient, type FakeTendClient, type TendBoardSnapshot, type TendClientState, type TendGardensPort } from "../../../protocol/src/client"
 import { lockedBoard, type GardenBoard, type Proposal } from "../../../protocol/src/garden-board"
+import { NO_PALETTE_HISTORY } from "../../../protocol/src/palette-history"
 import type { HomeTendy } from "../../../protocol/src/garden-tree"
 import { asking, role, snapshotOf, tendy, working, type Conversation, type Planted } from "../../../gardens/test-support/world"
 import { preloadBoardCanvas } from "../boards/LazyBoardCanvas"
@@ -114,7 +115,7 @@ const opened = (board: GardenBoard, answers: (client: FakeTendClient, call: Call
     } as never,
   })
   held.client = client
-  const view = render(<GardenApp client={client} opening={{ tabs: [BILLING_TAB], active: BILLING_TAB }} />)
+  const view = render(<GardenApp client={client} opening={{ open: [BILLING_TAB], active: BILLING_TAB }} />)
   return { view, client, calls, responses }
 }
 
@@ -361,7 +362,7 @@ describe("the garden app on a live snapshot", () => {
   test("a canvas region on a Tendy's board draws that Tendy's canvas with what is on it", async () => {
     await preloadBoardCanvas()
     const client = createFakeTendClient(ready(withCanvasDrawn()))
-    const view = render(<GardenApp client={client} opening={{ tabs: [BILLING_TAB], active: BILLING_TAB }} />)
+    const view = render(<GardenApp client={client} opening={{ open: [BILLING_TAB], active: BILLING_TAB }} />)
     await act(frame)
 
     expect(region("canvas")!.querySelector('[data-canvas="billing"] [data-shape="intake"]')).not.toBeNull()
@@ -416,7 +417,7 @@ describe("the garden app on a live snapshot", () => {
   test("the canvas takes its keys only while focus is in its pane or on nothing: a key pressed on a board button reaches the button alone", async () => {
     await preloadBoardCanvas()
     const client = createFakeTendClient(ready(withCanvasDrawn()))
-    const view = render(<GardenApp client={client} opening={{ tabs: [BILLING_TAB], active: BILLING_TAB }} />)
+    const view = render(<GardenApp client={client} opening={{ open: [BILLING_TAB], active: BILLING_TAB }} />)
     await act(frame)
     const pressedTool = () => region("canvas")!.querySelector('button[aria-pressed="true"]')?.getAttribute("aria-label")
     expect(pressedTool()).toBe("Select")
@@ -456,17 +457,51 @@ describe("the garden app on a live snapshot", () => {
 
   test("⌘K's New Tendy clears the refusal strip, as the header's New Tendy does", async () => {
     const state = ready(snapshotWith(LOCKED, 1))
-    const client = createFakeTendClient(state, { sessions: { ...createFakeTendClient(state).sessions, archived: () => Promise.reject(new Error("The archive could not be read.")) } })
-    const view = render(<GardenApp client={client} opening={{ tabs: [BILLING_TAB], active: BILLING_TAB }} />)
+    const reads: string[] = []
+    const read = async () => {
+      reads.push("read")
+      if (reads.length === 1) throw new Error("What was run before could not be read.")
+      return NO_PALETTE_HISTORY
+    }
+    const client = createFakeTendClient(state, { paletteHistory: { read, record: async () => {} } })
+    const view = render(<GardenApp client={client} opening={{ open: [BILLING_TAB], active: BILLING_TAB }} />)
 
     fireEvent.keyDown(document.body, { key: "k", metaKey: true })
     await act(frame)
-    expect(document.querySelector("[data-board-refusal]")!.textContent).toContain("The archive could not be read.")
+    expect(document.querySelector("[data-board-refusal]")!.textContent).toContain("What was run before could not be read.")
     fireEvent.input(view.getByRole("combobox"), { target: { value: "> new" } })
     fireEvent.keyDown(view.getByRole("combobox"), { key: "Enter" })
     await act(frame)
 
     expect(view.getByRole("dialog", { name: "New Tendy in Billing rewrite" })).toBeDefined()
+    expect(document.querySelector("[data-board-refusal]")).toBeNull()
+    view.unmount()
+  })
+
+  test("⌘K lists what every machine archived", async () => {
+    const state = ready(snapshotWith(LOCKED, 1))
+    const here = { stationId: "workers", id: "retired", callsign: "called-retired", displayName: "Retired idea" }
+    const far = { stationId: "workers", id: "far-retired", callsign: "called-far", displayName: "Retired far away" }
+    const client = createFakeTendClient(state, {
+      sessions: { ...createFakeTendClient(state).sessions, archived: async () => [here], archiveListing: async () => ({ sessions: [here, far], unreachable: [] }) },
+    })
+    const view = render(<GardenApp client={client} opening={{ open: [BILLING_TAB], active: BILLING_TAB }} />)
+
+    fireEvent.keyDown(document.body, { key: "k", metaKey: true })
+    await act(frame)
+    fireEvent.input(view.getByRole("combobox"), { target: { value: "retir" } })
+    expect([...document.querySelectorAll('[data-palette] [role="option"]')].map((row) => row.textContent)).toEqual(["Retired ideaArchived · restore and open", "Retired far awayArchived · restore and open"])
+    view.unmount()
+  })
+
+  test("⌘K stays quiet when what was archived cannot be read", async () => {
+    const state = ready(snapshotWith(LOCKED, 1))
+    const client = createFakeTendClient(state, { sessions: { ...createFakeTendClient(state).sessions, archived: () => Promise.reject(new Error("The archive could not be read.")) } })
+    const view = render(<GardenApp client={client} opening={{ open: [BILLING_TAB], active: BILLING_TAB }} />)
+
+    fireEvent.keyDown(document.body, { key: "k", metaKey: true })
+    await act(frame)
+    expect(document.querySelector("[data-palette]")).not.toBeNull()
     expect(document.querySelector("[data-board-refusal]")).toBeNull()
     view.unmount()
   })

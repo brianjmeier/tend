@@ -2,18 +2,14 @@ import type { OpenTab, Opening } from "tend/gardens"
 
 import type { TendArchivedSession, TendBoardSnapshot, TendChatPort } from "../../../packages/protocol/src/client"
 import type { BoardRecord } from "../../../packages/boards/src/board-geometry"
-import { asking, idle, minutesAgo, role, snapshotOf, tendy, working, WORLD_NOW, type Conversation, type Planted, type Role } from "../../../packages/gardens/test-support/world"
+import { asking, idle, minutesAgo, role, snapshotOf, tendy, working, WORLD_NOW, type Planted, type Role } from "../../../packages/gardens/test-support/world"
 import { lockedBoard, type GardenBoard, type Proposal } from "../../../packages/protocol/src/garden-board"
 import { CORE_SOURCES, own, STARTER_BOARDS } from "../../../packages/protocol/src/garden-starter-boards"
+import { HOME_WITH_SIDEBAR, taken } from "../../../packages/gardens/test-support/boards"
 import { addedOneByOne } from "../../../packages/protocol/test-support/garden-boards"
-import { addRegion, moveRegion, type GridArea, type Parsed, type Template } from "../../../packages/protocol/src/garden-template"
+import type { Template } from "../../../packages/protocol/src/garden-template"
 
 export const FIXTURE_NOW = WORLD_NOW
-
-const taken = (outcome: Parsed): Template => {
-  if (outcome.kind === "refused") throw new Error(outcome.reasons.join("\n"))
-  return outcome.template
-}
 
 const WORKER_BOARD: Template = taken(
   addedOneByOne(
@@ -26,22 +22,6 @@ const WORKER_BOARD: Template = taken(
         { id: "started", title: "Tendies it started", area: { column: 9, row: 3, columns: 4, rows: 1 }, component: "tendies-started", source: own("garden.tendies") },
       ],
     },
-    CORE_SOURCES,
-  ),
-)
-
-const moved = (template: Template, moves: readonly (readonly [string, GridArea])[]): Template =>
-  moves.reduce((current, [id, area]) => taken(moveRegion(current, id, area)), template)
-
-export const HOME_WITH_SIDEBAR: Template = taken(
-  addRegion(
-    moved(STARTER_BOARDS.home, [
-      ["tendies", { column: 8, row: 2, columns: 5, rows: 1 }],
-      ["asks", { column: 4, row: 2, columns: 4, rows: 1 }],
-      ["tendy", { column: 4, row: 1, columns: 9, rows: 1 }],
-      ["running", { column: 4, row: 3, columns: 9, rows: 1 }],
-    ]),
-    { id: "sidebar", title: "Tendies", area: { column: 1, row: 1, columns: 3, rows: 4 }, component: "tendies-started", source: own("garden.tendies") },
     CORE_SOURCES,
   ),
 )
@@ -70,52 +50,22 @@ const ROLES: readonly Role[] = [
 
 const REMOTE_ROLES: readonly string[] = ["reviewers"]
 
-const machineOf = (held: string): string => (REMOTE_ROLES.includes(held) ? DEV_BOX : "local")
-
-type Seed = { readonly id: string; readonly name: string; readonly role: string; readonly parent: string | null; readonly conversation: Conversation | null; readonly minutes: number; readonly board: Template }
-
-const seed = (id: string, name: string, held: string, parent: string | null, conversation: Conversation | null, minutes: number, board: Template): Seed => ({
-  id,
-  name,
-  role: held,
-  parent,
-  conversation,
-  minutes,
-  board,
-})
-
-const SEEDS: readonly Seed[] = [
-  seed("billing", "Billing rewrite", "leads", null, idle("Two things need you: a cap question and a proration question."), 20, STARTER_BOARDS.garden),
-  seed("tidal-wren", "tidal-wren", "workers", "billing", asking("Make the retry cap a setting per endpoint, or per plan?", [["endpoint", "Per endpoint"], ["plan", "Per plan"]], "request-ask-tidal-wren"), 41, WORKER_BOARD),
-  seed("pale-lynx", "pale-lynx", "fixers", "billing", working("#421. Answering whether refunds prorate."), 120, WORKER_BOARD),
-  seed("quiet-heron", "quiet-heron", "workers", "billing", working("Tax rounding follow-up. Waiting on one Tendy it started."), 130, STARTER_BOARDS.garden),
-  seed("calm-moth", "calm-moth", "planners", "quiet-heron", working("Listing the rounding cases by currency."), 14, WORKER_BOARD),
-  seed("dusk-otter", "dusk-otter", "reviewers", "billing", working("#418. Reading the second commit."), 360, WORKER_BOARD),
-  seed("pairing", "Phone pairing", "leads", null, idle("1 of 4 shipped · 1 pull request open"), 50, STARTER_BOARDS.garden),
-  seed("amber-lion", "amber-lion", "workers", "pairing", asking("The scan fails on guest wifi. Fall back to a 6-digit code, or show an error?", [["code", "6-digit code"], ["error", "Show an error"]], "request-ask-amber-lion"), 138, WORKER_BOARD),
-  seed("reviews", "Reviews", "reviewers", null, idle("#3977 in review · #3961 waits on its author"), 90, STARTER_BOARDS.garden),
-  seed("kind-finch", "kind-finch", "reviewers", "reviews", working("#3977. Second pass on the migration."), 22, WORKER_BOARD),
-  seed("scratch", "Scratch", "workers", null, idle("Idle since Monday."), 4000, WORKER_BOARD),
-]
-
-const DRAWINGS: Readonly<Record<string, BoardRecord>> = {
-  "calm-moth": {
-    name: "Rounding cases",
-    revision: 1,
-    shapes: [
-      { id: "line", kind: "rect", x: 0, y: 0, w: 220, h: 64, text: "Line total" },
-      { id: "tax", kind: "rect", x: 300, y: 0, w: 220, h: 64, text: "Tax per line" },
-      { id: "round", kind: "diamond", x: 600, y: -18, w: 220, h: 100, text: "Round per line or per invoice?" },
-      { id: "jpy", kind: "rect", x: 900, y: -80, w: 220, h: 64, text: "JPY: no minor unit" },
-      { id: "chf", kind: "rect", x: 900, y: 20, w: 220, h: 64, text: "CHF: nearest 0.05" },
-      { id: "usd", kind: "rect", x: 900, y: 120, w: 220, h: 64, text: "USD, EUR: half up" },
-      { id: "a1", kind: "arrow", from: "line", to: "tax" },
-      { id: "a2", kind: "arrow", from: "tax", to: "round" },
-      { id: "a3", kind: "arrow", from: "round", to: "jpy" },
-      { id: "a4", kind: "arrow", from: "round", to: "chf" },
-      { id: "a5", kind: "arrow", from: "round", to: "usd" },
-    ],
-  },
+const ROUNDING: BoardRecord = {
+  name: "Rounding cases",
+  revision: 1,
+  shapes: [
+    { id: "line", kind: "rect", x: 0, y: 0, w: 220, h: 64, text: "Line total" },
+    { id: "tax", kind: "rect", x: 300, y: 0, w: 220, h: 64, text: "Tax per line" },
+    { id: "round", kind: "diamond", x: 600, y: -18, w: 220, h: 100, text: "Round per line or per invoice?" },
+    { id: "jpy", kind: "rect", x: 900, y: -80, w: 220, h: 64, text: "JPY: no minor unit" },
+    { id: "chf", kind: "rect", x: 900, y: 20, w: 220, h: 64, text: "CHF: nearest 0.05" },
+    { id: "usd", kind: "rect", x: 900, y: 120, w: 220, h: 64, text: "USD, EUR: half up" },
+    { id: "a1", kind: "arrow", from: "line", to: "tax" },
+    { id: "a2", kind: "arrow", from: "tax", to: "round" },
+    { id: "a3", kind: "arrow", from: "round", to: "jpy" },
+    { id: "a4", kind: "arrow", from: "round", to: "chf" },
+    { id: "a5", kind: "arrow", from: "round", to: "usd" },
+  ],
 }
 
 const PLAN: BoardRecord = {
@@ -132,28 +82,30 @@ const PLAN: BoardRecord = {
   ],
 }
 
-const drawingOn = (planted: Seed): Conversation | null => {
-  const drawing = planted.id === "billing" ? PLAN : DRAWINGS[planted.id]
-  if (planted.conversation === null || drawing === undefined) return planted.conversation
-  return { ...planted.conversation, boards: { cases: drawing } }
-}
+const WORKER = lockedBoard(WORKER_BOARD)
+const GARDEN = lockedBoard(STARTER_BOARDS.garden)
 
-const plantedOf = (planted: Seed, boards: Readonly<Record<string, GardenBoard>>): Planted =>
-  tendy(planted.id, {
-    name: planted.name,
-    role: planted.role,
-    parent: planted.parent,
-    conversation: drawingOn(planted),
-    board: boards[planted.id] ?? lockedBoard(planted.board),
-    machine: machineOf(planted.role),
-    minutes: planted.minutes,
-  })
+const TENDIES: readonly Planted[] = [
+  tendy("billing", { name: "Billing rewrite", role: "leads", parent: null, conversation: { ...idle("Two things need you: a cap question and a proration question."), boards: { cases: PLAN } }, board: GARDEN, machine: "local", minutes: 20 }),
+  tendy("tidal-wren", { name: "tidal-wren", role: "workers", parent: "billing", conversation: asking("Make the retry cap a setting per endpoint, or per plan?", [["endpoint", "Per endpoint"], ["plan", "Per plan"]], "request-ask-tidal-wren"), board: WORKER, machine: "local", minutes: 41 }),
+  tendy("pale-lynx", { name: "pale-lynx", role: "fixers", parent: "billing", conversation: working("#421. Answering whether refunds prorate."), board: WORKER, machine: "local", minutes: 120 }),
+  tendy("quiet-heron", { name: "quiet-heron", role: "workers", parent: "billing", conversation: working("Tax rounding follow-up. Waiting on one Tendy it started."), board: GARDEN, machine: "local", minutes: 130 }),
+  tendy("calm-moth", { name: "calm-moth", role: "planners", parent: "quiet-heron", conversation: { ...working("Listing the rounding cases by currency."), boards: { cases: ROUNDING } }, board: WORKER, machine: "local", minutes: 14 }),
+  tendy("dusk-otter", { name: "dusk-otter", role: "reviewers", parent: "billing", conversation: working("#418. Reading the second commit."), board: WORKER, machine: DEV_BOX, minutes: 360 }),
+  tendy("pairing", { name: "Phone pairing", role: "leads", parent: null, conversation: idle("1 of 4 shipped · 1 pull request open"), board: GARDEN, machine: "local", minutes: 50 }),
+  tendy("amber-lion", { name: "amber-lion", role: "workers", parent: "pairing", conversation: asking("The scan fails on guest wifi. Fall back to a 6-digit code, or show an error?", [["code", "6-digit code"], ["error", "Show an error"]], "request-ask-amber-lion"), board: WORKER, machine: "local", minutes: 138 }),
+  tendy("reviews", { name: "Reviews", role: "reviewers", parent: null, conversation: idle("#3977 in review · #3961 waits on its author"), board: GARDEN, machine: DEV_BOX, minutes: 90 }),
+  tendy("kind-finch", { name: "kind-finch", role: "reviewers", parent: "reviews", conversation: working("#3977. Second pass on the migration."), board: WORKER, machine: DEV_BOX, minutes: 22 }),
+  tendy("scratch", { name: "Scratch", role: "workers", parent: null, conversation: idle("Idle since Monday."), board: WORKER, machine: "local", minutes: 4000 }),
+]
+
+const withBoard = (planted: Planted, board: GardenBoard | undefined): Planted => (board === undefined ? planted : { ...planted, session: { ...planted.session, board } })
 
 const gardenOn = (home: Template, boards: Readonly<Record<string, GardenBoard>>): TendBoardSnapshot =>
   snapshotOf({
     revision: 1,
     roles: ROLES,
-    tendies: SEEDS.map((planted) => plantedOf(planted, boards)),
+    tendies: TENDIES.map((planted) => withBoard(planted, boards[planted.session.id])),
     home: lockedBoard(home),
     homeTendy: { kind: "none" },
     pins: ROLES.filter((each) => REMOTE_ROLES.includes(each.id)).map((each) => ({ stationId: each.id, machineId: DEV_BOX, isThisMachine: false, pinned: "dev-brian", declared: "dev-brian" })),
@@ -250,16 +202,16 @@ const checksOff = (snapshot: TendBoardSnapshot): TendBoardSnapshot => ({
 type Screen = { readonly opening: Opening; readonly snapshot: TendBoardSnapshot }
 
 export const SCREENS = {
-  home: { opening: { tabs: [], active: { kind: "home" } }, snapshot: gardenOn(STARTER_BOARDS.home, {}) },
-  "home-with-sidebar": { opening: { tabs: [], active: { kind: "home" } }, snapshot: gardenOn(HOME_WITH_SIDEBAR, {}) },
-  garden: { opening: { tabs: [BILLING_TAB], active: BILLING_TAB }, snapshot: gardenOn(STARTER_BOARDS.home, {}) },
-  proposed: { opening: { tabs: [BILLING_TAB], active: BILLING_TAB }, snapshot: gardenOn(STARTER_BOARDS.home, { billing: { template: STARTER_BOARDS.garden, proposals: PROPOSALS } }) },
-  tendy: { opening: { tabs: [BILLING_TAB, TIDAL_WREN_TAB], active: TIDAL_WREN_TAB }, snapshot: gardenOn(STARTER_BOARDS.home, {}) },
-  canvas: { opening: { tabs: [BILLING_TAB, CALM_MOTH_TAB], active: CALM_MOTH_TAB }, snapshot: gardenOn(STARTER_BOARDS.home, { "calm-moth": lockedBoard(CANVAS_BESIDE) }) },
-  "canvas-lead": { opening: { tabs: [BILLING_TAB], active: BILLING_TAB }, snapshot: gardenOn(STARTER_BOARDS.home, { billing: lockedBoard(CANVAS_UNDER_TENDIES) }) },
-  "canvas-whole": { opening: { tabs: [BILLING_TAB, CALM_MOTH_TAB], active: CALM_MOTH_TAB }, snapshot: gardenOn(STARTER_BOARDS.home, { "calm-moth": lockedBoard(CANVAS_WHOLE) }) },
-  "checks-off": { opening: { tabs: [], active: { kind: "home" } }, snapshot: checksOff(gardenOn(STARTER_BOARDS.home, {})) },
-  archive: { opening: { tabs: [BILLING_TAB, { kind: "archive" }], active: { kind: "archive" } }, snapshot: gardenOn(STARTER_BOARDS.home, {}) },
+  home: { opening: { open: [], active: { kind: "home" } }, snapshot: gardenOn(STARTER_BOARDS.home, {}) },
+  "home-with-sidebar": { opening: { open: [], active: { kind: "home" } }, snapshot: gardenOn(HOME_WITH_SIDEBAR, {}) },
+  garden: { opening: { open: [BILLING_TAB], active: BILLING_TAB }, snapshot: gardenOn(STARTER_BOARDS.home, {}) },
+  proposed: { opening: { open: [BILLING_TAB], active: BILLING_TAB }, snapshot: gardenOn(STARTER_BOARDS.home, { billing: { template: STARTER_BOARDS.garden, proposals: PROPOSALS } }) },
+  tendy: { opening: { open: [BILLING_TAB, TIDAL_WREN_TAB], active: TIDAL_WREN_TAB }, snapshot: gardenOn(STARTER_BOARDS.home, {}) },
+  canvas: { opening: { open: [BILLING_TAB, CALM_MOTH_TAB], active: CALM_MOTH_TAB }, snapshot: gardenOn(STARTER_BOARDS.home, { "calm-moth": lockedBoard(CANVAS_BESIDE) }) },
+  "canvas-lead": { opening: { open: [BILLING_TAB], active: BILLING_TAB }, snapshot: gardenOn(STARTER_BOARDS.home, { billing: lockedBoard(CANVAS_UNDER_TENDIES) }) },
+  "canvas-whole": { opening: { open: [BILLING_TAB, CALM_MOTH_TAB], active: CALM_MOTH_TAB }, snapshot: gardenOn(STARTER_BOARDS.home, { "calm-moth": lockedBoard(CANVAS_WHOLE) }) },
+  "checks-off": { opening: { open: [], active: { kind: "home" } }, snapshot: checksOff(gardenOn(STARTER_BOARDS.home, {})) },
+  archive: { opening: { open: [BILLING_TAB, { kind: "archive" }], active: { kind: "archive" } }, snapshot: gardenOn(STARTER_BOARDS.home, {}) },
 } satisfies Readonly<Record<string, Screen>>
 
 export type GardenScreen = keyof typeof SCREENS

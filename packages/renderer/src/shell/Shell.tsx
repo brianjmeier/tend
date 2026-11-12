@@ -38,7 +38,6 @@ import type {
   TendClientState,
   TendStation,
 } from "../../../protocol/src/client"
-import { NO_PALETTE_HISTORY, type PaletteHistory } from "../../../protocol/src/palette-history"
 import type { WireSessionRef } from "../../../protocol/src/wire-vocabulary"
 import type { DirectorySuggestionsPort } from "../platform/directory-suggestions"
 import type { LifeState } from "../../../kit/src/index"
@@ -132,7 +131,7 @@ import {
   type TabCloseFacts,
   type TabCloseVerbId,
 } from "./menus"
-import { builderStationIdOn, DOCS_HREF, paletteSections, type PaletteEntry, type PaletteWorld } from "./palette-index"
+import { builderStationIdOn, DOCS_HREF, paletteSections, type PaletteEntry } from "./palette-index"
 import { PaneTree, type PaneTreeHandlers, type TabFacts } from "./PaneTree"
 import { shortMachine } from "../sessions/names"
 import { childrenIndexOf } from "../sessions/subagents"
@@ -195,6 +194,7 @@ import {
 } from "./tab-id"
 import { sessionOfKey } from "../../../kit/src/session-key"
 import { useArchive } from "./use-archive"
+import { usePaletteFeeds } from "./use-palette-feeds"
 import { restoreAndOpen } from "./restore-session"
 import { asksKeyOf, openAskCountsOf, useOpenAsks } from "./use-open-asks"
 import { AskNotices } from "./AskNotices"
@@ -590,25 +590,8 @@ export function Shell({
   const [palette, setPalette] = useState<{ readonly query: string; readonly here?: readonly number[]; readonly opens?: "tab"; readonly mode?: CommandCenterMode; readonly page?: CommandCenterMode; readonly opening?: number; readonly session?: string | null } | null>(
     initial?.palette === undefined ? null : { query: initial.palette },
   )
-  const [paletteHistory, setPaletteHistory] = useState<PaletteHistory>(NO_PALETTE_HISTORY)
-  const readPaletteHistory = useCallback(() => {
-    client.paletteHistory.read().then(setPaletteHistory, refuse)
-  }, [client, refuse])
   const paletteOpen = palette !== null && palette.mode === undefined
-  useEffect(() => {
-    if (paletteOpen) readPaletteHistory()
-  }, [paletteOpen, readPaletteHistory])
-  const [paletteArchived, setPaletteArchived] = useState<PaletteWorld["archived"]>([])
-  useEffect(() => {
-    if (!paletteOpen) {
-      setPaletteArchived([])
-      return
-    }
-    let live = true
-    const listing = client.sessions.archiveListing?.().then((answer) => answer.sessions) ?? client.sessions.archived()
-    void listing.then((sessions) => { if (live) setPaletteArchived(sessions) }, () => {})
-    return () => { live = false }
-  }, [paletteOpen, client])
+  const { history: paletteHistory, archived: paletteArchived, record: recordPaletteRun } = usePaletteFeeds(client, paletteOpen, refuse)
   const openCommandCenter = useCallback((mode: CommandCenterMode) => {
     const opening = ++commandCenterOpening.current
     setPalette({ query: "", mode, opening })
@@ -1214,7 +1197,7 @@ export function Shell({
     const at = here ?? focusedPathRef.current
     const how: OpenHow = beside ? "beside" : (palette?.opens ?? "replace")
     setPalette(null)
-    client.paletteHistory.record(entry.id, palette?.query ?? "").then(readPaletteHistory, refuse)
+    recordPaletteRun(entry.id, palette?.query ?? "")
     switch (entry.run.kind) {
       case "split":
         split(entry.run.edge, at ?? undefined)
