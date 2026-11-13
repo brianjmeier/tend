@@ -37,9 +37,12 @@ const fakeOgidoc = (lines: readonly string[]) => {
 	let agentCommand = "";
 	let cwd = "";
 	const commits: string[] = [];
+	const children: Bun.Subprocess[] = [];
+	let stopped = false;
 	const turnPrompt = (turn: number) => `Ogidoc turn ${turn} on greet.plan:\n${state.lines.map((line) => line.text).join("\n")}\nReply with the plan as JSON.`;
 	const runTurn = async () => {
 		const child = Bun.spawn(["sh", "-c", agentCommand], { cwd, stdin: new TextEncoder().encode(turnPrompt(state.turn)), stdout: "pipe", stderr: "pipe" });
+		children.push(child);
 		const [out, code] = await Promise.all([new Response(child.stdout).text(), child.exited]);
 		if (code === 0 && out.trim() !== "") {
 			commits.push(out);
@@ -51,6 +54,7 @@ const fakeOgidoc = (lines: readonly string[]) => {
 	const clients = new Set<ReadableStreamDefaultController<Uint8Array>>();
 	const refusals = new Map<string, { status: number; error: string }>();
 	const push = () => {
+		if (stopped) return;
 		for (const client of clients) client.enqueue(encoder.encode(`data: ${JSON.stringify({ state })}\n\n`));
 	};
 	const server = Bun.serve({
@@ -100,7 +104,17 @@ const fakeOgidoc = (lines: readonly string[]) => {
 			state = next(state);
 			push();
 		},
-		stop: () => server.stop(true),
+		children,
+		stop: async () => {
+			stopped = true;
+			await server.stop(true);
+			for (const child of children) child.kill("SIGTERM");
+			for (const child of children) {
+				const ended = await Promise.race([child.exited.then(() => true), Bun.sleep(1000).then(() => false)]);
+				if (!ended) child.kill("SIGKILL");
+				await child.exited;
+			}
+		},
 	};
 };
 
@@ -144,7 +158,7 @@ const setUp = async (options: { installed?: boolean; lines?: readonly string[] }
 	};
 	const board = testHost();
 	const ogidoc = createOgidoc(io);
-	cleanups.push(() => rm(dir, { recursive: true, force: true }), () => server.stop(), () => ogidoc.release());
+	cleanups.push(() => rm(dir, { recursive: true, force: true }), () => ogidoc.release(), () => server.stop());
 	const start = () => ogidoc.start(board.host, { session: WORKER, checkout, name: "greet" });
 	return { server, board, ogidoc, io, ran, checkout, start };
 };
@@ -374,5 +388,17 @@ describe("an Ogidoc session on a Worker's own board", () => {
 		await reloaded.tick(board.host);
 		expect(board.page(WORKER, BOARD, TURN_PAGE)!.html).toContain("Ogidoc stopped");
 		expect(board.leaf(WORKER, BOARD, PLAN_PAGE, "line-1")).toBe("  say hello to name");
+	});
+
+	test("after a turn is handed to the Worker and the test cleans up, no process the fake Ogidoc started is still running", async () => {
+		const { ogidoc, server, io, start } = await setUp();
+		await start();
+		await ogidoc.handToAgent(WORKER);
+		await until(() => turnWaits(io), "the bridge's turn file");
+		expect(server.children).toHaveLength(1);
+		expect(server.children[0]!.exitCode).toBeNull();
+		for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
+		expect(server.children.every((child) => child.exitCode !== null || child.signalCode !== null)).toBe(true);
+		expect(() => process.kill(server.children[0]!.pid, 0)).toThrow();
 	});
 });

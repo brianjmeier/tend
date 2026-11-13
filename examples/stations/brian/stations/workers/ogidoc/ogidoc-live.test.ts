@@ -78,11 +78,30 @@ const setUp = async () => {
 	};
 	const board = testHost();
 	const ogidoc = createOgidoc(io);
-	cleanups.push(() => rm(dir, { recursive: true, force: true }), () => run(["stop", "greet"], checkout), () => ogidoc.release());
+	let pid: number | null = null;
+	const end = async () => {
+		const stopped = await run(["stop", "greet"], checkout);
+		if (stopped.exitCode === 0 || pid === null || !alive(pid)) return;
+		process.kill(pid, "SIGTERM");
+		await until(() => !alive(pid!), "the Ogidoc server to end", 3000).catch(() => process.kill(pid!, "SIGKILL"));
+		await until(() => !alive(pid!), "the Ogidoc server to end after SIGKILL", 3000);
+	};
+	cleanups.push(() => rm(dir, { recursive: true, force: true }), () => ogidoc.release(), end);
 	await ogidoc.start(board.host, { session: WORKER, checkout, name: "greet", plan: "greet(name):\n  say hello to name" });
+	const listed = JSON.parse((await run(["list", "--json"], checkout)).output) as { name: string; pid: number }[];
+	pid = listed.find((session) => session.name === "greet")!.pid;
 	await until(() => board.page(WORKER, BOARD, PLAN_PAGE) !== undefined, "the plan page");
 	const commits = async () => Number(await git(checkout, "rev-list", "--count", "HEAD"));
-	return { board, ogidoc, io, checkout, commits };
+	return { board, ogidoc, io, checkout, commits, pid: pid as number };
+};
+
+const alive = (pid: number): boolean => {
+	try {
+		process.kill(pid, 0);
+		return true;
+	} catch {
+		return false;
+	}
 };
 
 const turnBar = (board: ReturnType<typeof testHost>): string => board.page(WORKER, BOARD, TURN_PAGE)?.html ?? "";
@@ -133,5 +152,14 @@ describe.skipIf(!INSTALLED)(`Ogidoc's own server on a Worker's board, the Worker
 		await expect(ogidoc.reply(WORKER, REPLY)).rejects.toThrow("was withdrawn");
 		expect(turnBar(board)).toContain("Ogidoc stopped");
 		expect(await commits()).toBe(before);
+	}, 30000);
+
+	test("after cleanup during the Worker's turn, the session's Ogidoc server is gone", async () => {
+		const { ogidoc, io, pid } = await setUp();
+		await ogidoc.handToAgent(WORKER);
+		await until(async () => (await io.turns.latest(WORKER)) !== null, "the bridge's turn file");
+		expect(alive(pid)).toBe(true);
+		for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
+		expect(alive(pid)).toBe(false);
 	}, 30000);
 });

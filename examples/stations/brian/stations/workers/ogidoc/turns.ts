@@ -9,6 +9,7 @@ turn="$dir/turn-$n"
 cat > "$turn.prompt.part" && mv "$turn.prompt.part" "$turn.prompt" || exit 1
 trap 'touch "$turn.withdrawn"; exit 1' TERM INT HUP
 while :; do
+  [ -d "$dir" ] || exit 1
   if [ -f "$turn.withdrawn" ]; then exit 1; fi
   if [ -f "$turn.reply" ]; then cat "$turn.reply"; exit 0; fi
   sleep 0.2
