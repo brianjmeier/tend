@@ -18,20 +18,55 @@ export const passSteps = (signal: AbortSignal) => <A>(step: StepName, work: Prom
 	});
 };
 
+export const SLOW_STEP_MS = 30_000;
+
+export type NamedStepsIo = {
+	readonly pass: string;
+	readonly now: () => number;
+	readonly report: (line: string) => void;
+};
+
+export const durationText = (ms: number): string => {
+	const seconds = Math.floor(ms / 1_000);
+	const minutes = Math.floor(seconds / 60);
+	return minutes === 0 ? `${seconds}s` : `${minutes}m${seconds % 60}s`;
+};
+
 /** A pass run as named steps: once `signal` aborts no further step starts,
- *  and the abort reports the step in progress. */
-export const namedSteps = (signal: AbortSignal, report: (step: string) => void) => {
-	let current: string | null = null;
+ *  and the abort reports the step in progress with each step's time so far.
+ *  A pass that ends with a step over SLOW_STEP_MS reports its steps' times too. */
+export const namedSteps = (signal: AbortSignal, io: NamedStepsIo) => {
+	const began = io.now();
+	const took = new Map<string, number>();
+	let current: { readonly name: string; readonly at: number } | null = null;
+	const timesText = (): string => {
+		const times = [...took].filter(([, ms]) => ms >= 1_000).sort(([, left], [, right]) => right - left);
+		return times.length === 0 ? "." : `; its steps took: ${times.map(([name, ms]) => `${name} ${durationText(ms)}`).join(", ")}.`;
+	};
+	const settle = () => {
+		if (current === null) return;
+		took.set(current.name, (took.get(current.name) ?? 0) + io.now() - current.at);
+		current = null;
+	};
 	const tell = () => {
-		if (current !== null) report(current);
+		if (current === null) return;
+		const name = current.name;
+		settle();
+		io.report(`the ${io.pass} pass was stopped after ${durationText(io.now() - began)} in ${name}${timesText()}`);
 	};
 	signal.addEventListener("abort", tell, { once: true });
 	return {
-		step: <A>(name: string, work: () => Promise<A>): Promise<A> => {
-			if (signal.aborted) return Promise.reject(new PassStopped(name, signal.reason));
-			current = name;
-			return work();
+		step: async <A>(name: string, work: () => Promise<A>): Promise<A> => {
+			if (signal.aborted) throw new PassStopped(name, signal.reason);
+			const running = { name, at: io.now() };
+			current = running;
+			try { return await work(); }
+			finally { if (current === running) settle(); }
 		},
-		end: () => signal.removeEventListener("abort", tell),
+		end: () => {
+			signal.removeEventListener("abort", tell);
+			if (signal.aborted) return;
+			if ([...took.values()].some((ms) => ms > SLOW_STEP_MS)) io.report(`the ${io.pass} pass took ${durationText(io.now() - began)}${timesText()}`);
+		},
 	};
 };

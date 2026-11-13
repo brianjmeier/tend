@@ -50,6 +50,7 @@ import { agentSessionOf, callerOf, handOf, originOf, type Caller } from "./lib/c
 import { opt } from "./lib/decode";
 import { quietly } from "./lib/errors";
 import { namedSteps, PassStopped } from "./lib/pass-step";
+import { createChipWearing } from "./chip-wearing";
 
 import { recoverGitHubRequests } from "./lib/github-requests";
 import { createMonitorActions, type MonitorCaller } from "./monitors/monitor-actions";
@@ -414,18 +415,16 @@ export const createWorkersStation = (
 	let standingMonitors: MonitorFacts = {};
 	let standingSaved: SavedCodeFacts = {};
 	let standingHandoffs: Readonly<Record<string, string>> = {};
-	const wornChips = new Map<string, string>();
+	const chipWearing = createChipWearing({ wait: io.wait, warn: (line) => console.warn(`[${id}] ${line}`) });
 	const wearChips = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: StationProps, projection: WorkersProjection, code: CodeFacts, waiting: ReadonlyMap<string, string>) => {
 		const onBoard = new Set(ctx.sessions.map((session) => session.id));
 		const isOnBoard = (worker: WorkerSummary): worker is WorkerSummary & { sessionId: string } => worker.sessionId !== null && onBoard.has(worker.sessionId);
 		const chipsOf = (sessionId: string): string[] => [codeChipOf(sessionId, code)?.text ?? "", waiting.get(sessionId) ?? ""].filter((chip) => chip !== "");
-		const wearing = projection.workers.filter(isOnBoard).map((worker) => ({ worker, worn: chipsOf(worker.sessionId) }));
-		const hasChanged = ({ worker, worn }: (typeof wearing)[number]): boolean => wornChips.get(worker.sessionId) !== worn.join("\n");
-		for (const { worker, worn } of wearing.filter(hasChanged)) {
-			wornChips.set(worker.sessionId, worn.join("\n"));
+		await chipWearing.wear(projection.workers.filter(isOnBoard).map((worker) => {
+			const worn = chipsOf(worker.sessionId);
 			const card = workerCard(worker);
-			await quietly(tend.sessions.draw(worker.sessionId, { ...card, chips: [...(card.chips ?? []), ...worn] }));
-		}
+			return { sessionId: worker.sessionId, chips: worn.join("\n"), draw: () => tend.sessions.draw(worker.sessionId, { ...card, chips: [...(card.chips ?? []), ...worn] }) };
+		}));
 	};
 
 	const prsRoster = createForeignRoster({ root: defaultRosterRoot(environment, profile.state.namespace("fixers")), catalog: profile.repositories.catalog, warn: rosterUpkeepOf(now, "workers").warn });
@@ -844,7 +843,7 @@ export const createWorkersStation = (
 		loop: {
 			every: `${MONITOR_EVERY_MS / 1_000}s`,
 			run: async (tend, ctx) => {
-				const { step, end } = namedSteps(ctx.signal, (name) => console.error(`[${id}] the Workers pass was in ${name} when its signal was aborted.`));
+				const { step, end } = namedSteps(ctx.signal, { pass: "Workers", now, report: (line) => console.error(`[${id}] ${line}`) });
 				let monitorsPassed = false;
 				const passMonitors = async (): Promise<void> => {
 					monitorsPassed = true;
@@ -966,7 +965,7 @@ export const createWorkersStation = (
 				const projection = await workerController.settle(tend, ctx);
 				const worker = projection.workers.find((candidate) => candidate.sessionId === session.id);
 				await tend.sessions.draw(session.id, workerCard(worker));
-				wornChips.delete(session.id);
+				chipWearing.forget(session.id);
 				await publish(tend, ctx, projection);
 			},
 		},

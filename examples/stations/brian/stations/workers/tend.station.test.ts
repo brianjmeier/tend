@@ -2896,7 +2896,7 @@ test("an aborted Workers pass ends promptly though a resting Worker's checkout r
   expect(stalled.reads).toHaveLength(1)
   expect(stalled.reads[0]!.argv).toContain(f.clone)
   expect(stalled.reads[0]!.signal?.aborted).toBe(true)
-  expect(lines).toContain("[workers] the Workers pass was in reconciling Workers and reading resting Workers' checkouts when its signal was aborted.")
+  expect(lines).toContain("[workers] the Workers pass was stopped after 0s in reconciling Workers and reading resting Workers' checkouts.")
 })
 
 test("a Workers pass that is not aborted runs every step through to its board and logs no stop", async () => {

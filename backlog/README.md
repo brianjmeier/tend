@@ -613,6 +613,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-458 — A switch keeps only the conversation folder it just left](upkeep/issues/458-a-switch-keeps-only-the-folder-it-just-left.md) | bug | done |
 | [UPK-459 — A Fixers or Reviewers session in a shared checkout gets a database of its own](upkeep/issues/459-a-fixers-or-reviewers-session-gets-a-database-of-its-own.md) | bug | done |
 | [UPK-460 — A review round pressed with writes: false makes no commits, pushes or GitHub writes](upkeep/issues/460-a-review-round-pressed-with-writes-false-makes-no-writes.md) | bug | done |
+| [UPK-461 — A Workers pass bounds its card redraws and names the steps that took its time](upkeep/issues/461-workers-pass-bounds-chip-redraws-and-names-slow-steps.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 
