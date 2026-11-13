@@ -258,6 +258,18 @@ describe("git's own files", () => {
 		expect(classify(open, NO_TIERS, call("edit", ".git/hooks/pre-commit"), HOME)).toEqual(GIT_FILES);
 		expect(classify(open, NO_TIERS, call("shell", "cp /tmp/x .git/config"), HOME)).toEqual(GIT_FILES);
 		expect(classify(open, NO_TIERS, call("shell", "tee /work/tend/.git/config"), HOME)).toEqual(GIT_FILES);
+		expect(classify(open, NO_TIERS, call("edit", "/work/tend/.GIT/config"), HOME)).toEqual(GIT_FILES);
+		expect(classify(open, NO_TIERS, call("shell", "cp /tmp/x .Git/config"), HOME)).toEqual(GIT_FILES);
+		const anywhere = rules({ shell: { allow: ["tee *"], deny: [], check: [], denyAbsolute: [] }, edit: { allow: ["*"], deny: [], check: [], denyAbsolute: [] } });
+		expect(classify(anywhere, NO_TIERS, call("edit", "/Users/brian/.gitconfig"), HOME)).toEqual(GIT_FILES);
+		expect(classify(anywhere, NO_TIERS, call("edit", "/Users/brian/.config/git/config"), HOME)).toEqual(GIT_FILES);
+		expect(classify(anywhere, NO_TIERS, call("shell", "tee ~/.gitconfig"), HOME)).toEqual(GIT_FILES);
+		expect(classify(anywhere, NO_TIERS, call("shell", "tee ~/.config/git/config"), HOME)).toEqual(GIT_FILES);
+		for (const command of ['cp /tmp/x .gi""t/config', "cp /tmp/x .gi\\t/config", "cp /tmp/x '.git'/config", "cp /tmp/x .g?t/config", "cp /tmp/x .g*/config", "cp /tmp/x {.git,y}/config", "cp /tmp/x .g{i,}t/config", "tee /etc/gitconfig"]) {
+			expect(classify(open, NO_TIERS, call("shell", command), HOME)).toEqual(GIT_FILES);
+		}
+		expect(classify(open, NO_TIERS, call("shell", "cp /tmp/x config", "/work/tend/.git"), HOME)).toEqual(GIT_FILES);
+		expect(classify(open, NO_TIERS, call("shell", "cp /tmp/x config", "/work/tend/.git/hooks"), HOME)).toEqual(GIT_FILES);
 	});
 
 	test(".github and .gitignore are ordinary files", () => {

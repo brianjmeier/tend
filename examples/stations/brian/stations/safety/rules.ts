@@ -20,8 +20,13 @@ const HARMLESS_REDIRECTIONS = /\s*(?:\d*>&\d+|&?\d*>\s*\/dev\/null)/g;
 const UNSAFE = /\$\(|`|<\(|>\(|>/;
 const PATH_KINDS: readonly GatedCallKind[] = ["edit", "read"];
 const GIT_FILES: Verdict = { tier: "check", reason: "Git's own files: a pattern cannot vouch for a change to them." };
-const GIT_DIRECTORY = /(?:^|[\s/'"=])\.git(?:\/|$|[\s'"])/;
-const allowedOutsideGit = (verdict: Verdict, subject: string): Verdict => verdict.tier === "allow" && GIT_DIRECTORY.test(subject) ? GIT_FILES : verdict;
+const GIT_DIRECTORY = /(?:^|[\s/=~{,])(?:\.git(?:\/|$|[\s,}])|\.?gitconfig(?:$|[\s,}])|git\/config(?:$|[\s,}]))/i;
+const GLOBBED_DOTFILE = /(?:^|[\s/=~{,])\.[^\s/]*[*?[{]/;
+const namesGitFiles = (text: string): boolean => {
+	const shell = text.replace(/["'\\]/g, "");
+	return GIT_DIRECTORY.test(shell) || GLOBBED_DOTFILE.test(shell);
+};
+const allowedOutsideGit = (verdict: Verdict, ...texts: readonly string[]): Verdict => verdict.tier === "allow" && texts.some(namesGitFiles) ? GIT_FILES : verdict;
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -149,7 +154,7 @@ const segmentsOf = (command: string): readonly string[] => {
 
 const segmentVerdict = (tiers: Tiers, project: Tiers, segment: string, cwd: string | null, home: string): Verdict => {
 	const verdict = stricter(matchOf(tiers, segment, cwd, home), matchOf(project, segment, cwd, home)) ?? { tier: "check" as const, reason: UNMATCHED };
-	return verdict.tier === "allow" && UNSAFE.test(segment) ? { tier: "check", reason: UNVOUCHED } : allowedOutsideGit(verdict, segment);
+	return verdict.tier === "allow" && UNSAFE.test(segment) ? { tier: "check", reason: UNVOUCHED } : allowedOutsideGit(verdict, segment, cwd ?? "");
 };
 
 const READ_ONLY_GIT: Verdict = { tier: "allow", reason: "Read-only git: no review needed." };
