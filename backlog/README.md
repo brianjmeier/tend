@@ -620,6 +620,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-465 — A Safety decision replaces the ones it names, and checks carry the Linear project of the call's ticket](upkeep/issues/465-safety-decisions-replace-and-linear-projects.md) | bug | done |
 | [UPK-466 — Safety's reviewers are a ladder of steps Brian sets on the Safety page, each showing whether it is up](upkeep/issues/466-safety-reviewers-are-a-ladder-brian-sets.md) | bug | done |
 | [UPK-467 — A message Tend tells the agent about its open questions shows once in the chat](upkeep/issues/467-a-message-with-tends-open-questions-line-shows-once.md) | bug | done |
+| [UPK-468 — Asking again for a fresh database after a migration changed builds it again from the current migrations](upkeep/issues/468-a-fresh-re-ask-after-a-migration-change-builds-again.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

@@ -7,6 +7,7 @@ import { adapterFor, type DatabaseAdapter } from "./lib/database-adapters";
 import { cloneStateOf, databaseConfigDrift, removeLeaseEnv, restoreDatabaseConfig, writeLeaseEnv } from "./lib/database-config";
 import { addCloneHolder, canonicalClone, configureClone, databaseRestoreChips, withoutCloneHolder, type CloneRecord, type DatabaseWritesStore } from "./lib/database-writes";
 import { messageOf } from "./lib/errors";
+import { driftOf, migrationsIn } from "./lib/migrations-fingerprint";
 import { ordinal } from "./lib/text";
 import { runChecked, type ManagedCommandRunner } from "./lib/managed-command";
 import type { WorkerTend } from "./lib/worker-delegation";
@@ -77,6 +78,17 @@ export const MAIN_LEASE: LeaseChoice = { slot: MAIN_SLOT, fresh: false, storage:
 const STILL_WAITING = "Still waiting for Pantry; you will get a message when your database is ready.";
 const ANSWERED_BY_MAIL = "Pantry answered while you waited; its answer came to you as a message.";
 const SEEDING = "Workers is seeding your database, which can take minutes.";
+const REBUILDING = "Your migrations changed since the database started building, so Workers is building it again from the current ones.";
+const staleLine = (files: readonly string[]): string =>
+	`This database was built from older migrations: ${files.join(", ")} changed in your checkout after it started building, so it does not hold those changes. Ask again with fresh: true to build it from the current ones.`;
+const warnedOf = async (input: unknown, text: string): Promise<string> => {
+	const drift = await driftOf(input);
+	return drift.length === 0 ? text : `${staleLine(drift)} ${text}`;
+};
+const readyOpening = async (input: unknown): Promise<string> => {
+	const drift = await driftOf(input);
+	return drift.length === 0 ? "Pantry: your database is ready." : `Pantry: ${staleLine(drift)}`;
+};
 
 const waitingText = (request: StationRequest | undefined, note: string | undefined): string => {
 	const progress = request === undefined ? null : progressOf(request.outcome);
@@ -161,8 +173,11 @@ export const createDatabases = (deps: {
 	const { adapters, sleep, now, waitMs, report } = deps;
 	const answeredInCall = new Set<string>();
 	const answerKey = (request: StationRequest): string => `${request.id}@${request.openedAt}`;
-	const seeding = new Map<string, { sessionId: string; slot: string }>();
-	const isSeedingFor = (sessionId: string, slot: string): boolean => [...seeding.values()].some((held) => held.sessionId === sessionId && held.slot === slot);
+	const seeding = new Map<string, { sessionId: string; slot: string; input: unknown }>();
+	const seedingOf = (sessionId: string, slot: string) => [...seeding.values()].find((held) => held.sessionId === sessionId && held.slot === slot);
+	const isSeedingFor = (sessionId: string, slot: string): boolean => seedingOf(sessionId, slot) !== undefined;
+	const rebuilds = new Map<string, { sessionId: string; slot: string; input: unknown; release: string | null }>();
+	const slotKey = (sessionId: string, slot: string): string => `${sessionId}/${slot}`;
 	let renewedAt = Number.NEGATIVE_INFINITY;
 	let renewedFor = "";
 	const restingSince = new Map<string, number>();
@@ -189,12 +204,12 @@ export const createDatabases = (deps: {
 		return others;
 	};
 
-	const isFreshAsk = async (requests: Requests, mode: LeaseMode, sessionId: string): Promise<boolean> => {
+	const freshAskOf = async (requests: Requests, mode: LeaseMode, sessionId: string): Promise<StationRequest | null> => {
 		const [asked] = (await requests.list({ id: leaseRequestId(mode, sessionId) })).requests;
 		try {
-			return asked !== undefined && leaseAskOf(asked.input).fresh;
+			return asked !== undefined && leaseAskOf(asked.input).fresh ? asked : null;
 		} catch {
-			return false;
+			return null;
 		}
 	};
 
@@ -214,7 +229,7 @@ export const createDatabases = (deps: {
 		}
 	};
 
-	const seedInBackground = (tend: WorkerTend, request: StationRequest, sessionId: string, seed: Seed, cwd: string, env: Readonly<Record<string, string>>, configure: () => Promise<Configured>): void => {
+	const seedInBackground = (tend: WorkerTend, request: StationRequest, leaseInput: unknown, sessionId: string, seed: Seed, cwd: string, env: Readonly<Record<string, string>>, configure: () => Promise<Configured>): void => {
 		const key = answerKey(request);
 		const seededThenAnswered = async (): Promise<void> => {
 			let answer: { result: Configured } | { refusal: string };
@@ -227,7 +242,7 @@ export const createDatabases = (deps: {
 			await settleOnce(tend.requests, request.id, answer);
 		};
 		const start = () => {
-			seeding.set(key, { sessionId, slot: MAIN_SLOT });
+			seeding.set(key, { sessionId, slot: MAIN_SLOT, input: leaseInput });
 			return { result: seededThenAnswered().finally(() => seeding.delete(key)), teardown: () => {} };
 		};
 		void tend.manage(start).catch((error) => report(`could not finish seeding ${cwd} for ${request.id}: ${messageOf(error)}`));
@@ -241,15 +256,16 @@ export const createDatabases = (deps: {
 			let body: string;
 			try {
 				await seeded(tend, seed, cwd, env);
-				body = `Pantry: your database is ready. ${await written()}${seededLine(seed)}`;
+				body = `${await readyOpening(request.input)} ${await written()}${seededLine(seed)}`;
 			} catch (error) {
 				await release(tend.requests, sessionId, slot);
 				body = `Pantry could not give you a database: ${messageOf(error)}`;
 			}
+			if (rebuilds.has(slotKey(sessionId, slot))) return;
 			await tend.sessions.send({ id: sessionId, body, delivery: "steer", when: "now", requestId: mailOf(request, "seeded") });
 		};
 		const start = () => {
-			seeding.set(key, { sessionId, slot });
+			seeding.set(key, { sessionId, slot, input: request.input });
 			return { result: seededThenTold().finally(() => seeding.delete(key)), teardown: () => {} };
 		};
 		void tend.manage(start).catch((error) => report(`could not finish seeding database ${slot} in ${cwd} for ${sessionId}: ${messageOf(error)}`));
@@ -284,8 +300,9 @@ export const createDatabases = (deps: {
 			if (others.length === 0) {
 				const adapter = adapterOf(holder);
 				const configured = () => configureClone(deps.writes, holder.sessionId, holder.cwd, adapter, ask.lease, ask.connect, ask.mode, now, deps.newId);
-				if (adapter.seed !== undefined && await isFreshAsk(requests, ask.mode, holder.sessionId)) {
-					seedInBackground(tend, request, holder.sessionId, adapter.seed, holder.cwd, Object.fromEntries(adapter.values(ask.connect)), configured);
+				const fresh = adapter.seed === undefined ? null : await freshAskOf(requests, ask.mode, holder.sessionId);
+				if (adapter.seed !== undefined && fresh !== null) {
+					seedInBackground(tend, request, fresh.input, holder.sessionId, adapter.seed, holder.cwd, Object.fromEntries(adapter.values(ask.connect)), configured);
 					return;
 				}
 				answer = { result: await configured() };
@@ -321,6 +338,12 @@ export const createDatabases = (deps: {
 		const standingAsk = await asksOf(mode);
 		const otherAsk = await asksOf(mode === "shared" ? "isolated" : "shared");
 		const pending = [standingAsk, otherAsk].find((request) => request?.outcome.state === "pending");
+		if (rebuilds.has(slotKey(sessionId, lease.slot))) return { state: "waiting", text: REBUILDING };
+		const building = pending?.input ?? seedingOf(sessionId, lease.slot)?.input;
+		if (lease.fresh && building !== undefined && (await driftOf(building)).length > 0) {
+			await rebuild(requests, sessionId, lease.slot, building, pending);
+			return { state: "waiting", text: REBUILDING };
+		}
 		if (pending !== undefined) return { state: "waiting", text: waitingText(pending, isSeedingFor(sessionId, lease.slot) ? SEEDING : undefined) };
 		if (isSeedingFor(sessionId, lease.slot)) return { state: "waiting", text: waitingText(undefined, SEEDING) };
 		const clone = await canonicalClone(holder.cwd);
@@ -344,7 +367,9 @@ export const createDatabases = (deps: {
 		const storage = companion === undefined ? {} : { storage: { compose: join(served.cwd, companion.compose), service: companion.service, port: companion.port, ...(companion.advertise === undefined ? {} : { advertise: companion.advertise }) } };
 		const id = leaseRequestId(mode, sessionId, lease.slot);
 		if (standingAsk !== undefined) await requests.forget({ id });
-		await requests.open({ id, to: deps.pantry, kind: PANTRY_LEASE, input: { kind: "supabase", source: join(served.cwd, "supabase"), mode, needs: sharedNeeds ?? needs, slot: lease.slot, fresh: lease.fresh, holder: { station: served.station, sessionId, name }, ...storage } });
+		const source = join(served.cwd, "supabase");
+		const migrations = lease.fresh ? { migrations: await migrationsIn(source) } : {};
+		await requests.open({ id, to: deps.pantry, kind: PANTRY_LEASE, input: { kind: "supabase", source, mode, needs: sharedNeeds ?? needs, slot: lease.slot, fresh: lease.fresh, holder: { station: served.station, sessionId, name }, ...storage, ...migrations } });
 		for (;;) {
 			const [request] = (await requests.list({ id })).requests;
 			if (request === undefined) return { state: "waiting", text: note === undefined ? ANSWERED_BY_MAIL : `${note} ${ANSWERED_BY_MAIL}` };
@@ -360,12 +385,12 @@ export const createDatabases = (deps: {
 				if (!isMain) {
 					const ready = await namedReady(tend, request, sessionId, lease, leased);
 					if (ready === null) return { state: "waiting", text: waitingText(undefined, SEEDING) };
-					return { state: "ready", ...leased, slot: lease.slot, text: ready };
+					return { state: "ready", ...leased, slot: lease.slot, text: await warnedOf(request.input, ready) };
 				}
 				const text = sharing
 					? `Database ready (shared, ${leased.connect.needs}): ${adapterOf(served).file} already points at ${pointedAt(leased)} — the database every Worker standing in this checkout uses. ${gcsRouteOf(adapterOf(served), leased.connect, adapterOf(served).file)} ${SHARED_NOTE}`
 					: `${note === undefined ? "" : `${note} `}${readyLine(leased, lease.slot, adapterOf(served))}${seededLine(seed)}`;
-				return { state: "ready", ...leased, slot: lease.slot, text };
+				return { state: "ready", ...leased, slot: lease.slot, text: await warnedOf(request.input, text) };
 			}
 			if (now() >= deadline) return { state: "waiting", text: waitingText(request, note) };
 			await configure(tend, (await requests.list()).requests, sessionId);
@@ -403,16 +428,56 @@ export const createDatabases = (deps: {
 
 	const restore = (sessionId: string): Promise<void> => deps.writes.serial(async () => ended(await recordsOf(sessionId), sessionId));
 
-	const release = (requests: Requests, sessionId: string, slot?: string): Promise<{ requested: true }> => deps.writes.serial(async () => {
+	const releasing = (requests: Requests, sessionId: string, slot?: string): Promise<string> => deps.writes.serial(async () => {
+		const id = `release-${deps.newId()}`;
 		try {
-			await requests.open({ id: `release-${deps.newId()}`, to: deps.pantry, kind: PANTRY_RELEASE, input: slot === undefined ? { holder: sessionId } : { holder: sessionId, slot } });
+			await requests.open({ id, to: deps.pantry, kind: PANTRY_RELEASE, input: slot === undefined ? { holder: sessionId } : { holder: sessionId, slot } });
 		} finally {
 			if (slot === undefined || slot === MAIN_SLOT) await ended(await recordsOf(sessionId), sessionId);
 			const holder = slot === MAIN_SLOT ? null : await deps.holderOf(sessionId);
 			if (holder !== null) await removeLeaseEnv(holder.cwd, slot);
 		}
-		return { requested: true };
+		return id;
 	});
+
+	const release = async (requests: Requests, sessionId: string, slot?: string): Promise<{ requested: true }> => {
+		await releasing(requests, sessionId, slot);
+		return { requested: true };
+	};
+
+	const rebuild = async (requests: Requests, sessionId: string, slot: string, input: unknown, pending: StationRequest | undefined): Promise<void> => {
+		if (pending !== undefined) answeredInCall.add(answerKey(pending));
+		const release = isSeedingFor(sessionId, slot) ? null : await releasing(requests, sessionId, slot);
+		rebuilds.set(slotKey(sessionId, slot), { sessionId, slot, input, release });
+	};
+
+	const rebuildOne = async (requests: Requests, key: string, building: { sessionId: string; slot: string; input: unknown; release: string | null }): Promise<void> => {
+		if (building.release === null) {
+			if (!isSeedingFor(building.sessionId, building.slot)) rebuilds.set(key, { ...building, release: await releasing(requests, building.sessionId, building.slot) });
+			return;
+		}
+		const [released] = (await requests.list({ id: building.release })).requests;
+		if (released?.outcome.state === "pending") return;
+		const ask = leaseAskOf(building.input);
+		const id = leaseRequestId(ask.mode, building.sessionId, building.slot);
+		const [old] = (await requests.list({ id })).requests;
+		if (old?.outcome.state === "pending") return;
+		if (old !== undefined) await requests.forget({ id });
+		if (released !== undefined) await requests.forget({ id: building.release });
+		await requests.open({ id, to: deps.pantry, kind: PANTRY_LEASE, input: { ...(building.input as object), migrations: await migrationsIn(ask.source) } });
+		rebuilds.delete(key);
+	};
+
+	const rebuilt = async (requests: Requests): Promise<void> => {
+		for (const [key, building] of [...rebuilds]) {
+			try {
+				await rebuildOne(requests, key, building);
+			} catch (error) {
+				rebuilds.delete(key);
+				report(`could not build ${building.sessionId}'s database ${building.slot} again from its current migrations: ${messageOf(error)}`);
+			}
+		}
+	};
 
 	const endUnrenewed = async (renew: StationRequest): Promise<void> => {
 		if (renew.outcome.state !== "settled") return;
@@ -463,9 +528,9 @@ export const createDatabases = (deps: {
 	const settledBody = async (tend: WorkerTend & { sessions: Mail }, request: StationRequest, holder: string, result: unknown): Promise<string | null> => {
 		const leased = leasedOf(result);
 		const choice = choiceOf(request);
-		if (choice.slot === MAIN_SLOT) return `Pantry: your database is ready. ${readyLine(leased, choice.slot, await adapterOfHolder(holder))}${seededLine(await freshSeedOf(holder, choice))}`;
+		if (choice.slot === MAIN_SLOT) return `${await readyOpening(request.input)} ${readyLine(leased, choice.slot, await adapterOfHolder(holder))}${seededLine(await freshSeedOf(holder, choice))}`;
 		const ready = await namedReady(tend, request, holder, choice, leased);
-		return ready === null ? null : `Pantry: your database is ready. ${ready}`;
+		return ready === null ? null : `${await readyOpening(request.input)} ${ready}`;
 	};
 
 	const tell = async (tend: WorkerTend & { sessions: Mail }, asked: readonly StationRequest[]): Promise<void> => {
@@ -551,6 +616,7 @@ export const createDatabases = (deps: {
 
 	const tick = async (tend: WorkerTend & { sessions: Mail }, ctx: { requests: readonly StationRequest[]; asked: readonly StationRequest[]; sessions: readonly BoardSession[] }): Promise<void> => {
 		await tell(tend, ctx.asked);
+		await rebuilt(tend.requests);
 		await configure(tend, ctx.requests);
 		await lostTold(tend, ctx.requests);
 		await sweep(tend.requests).catch((error) => report(`could not go through the clones Pantry configured: ${messageOf(error)}`));

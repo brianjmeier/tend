@@ -13,6 +13,7 @@ import { configureClone, createDatabaseWrites, putClonesBack, type DatabaseWrite
 import { createManagedWorkspaces } from "./lib/managed-workspaces";
 import { DEFAULT_TIMEOUT_MS, type ManagedCommandRunner } from "./lib/managed-command";
 import { leaseRequestId, type DatabaseConnect, type LeaseMode } from "./lib/pantry-protocol";
+import { changedMigrations, migrationsIn } from "./lib/migrations-fingerprint";
 import type { WorkerTend } from "./lib/worker-delegation";
 import { testClock } from "../../../../../packages/protocol/src/test-clock";
 import { writePrivateJson } from "./lib/private-state";
@@ -326,6 +327,107 @@ describe("seeding a fresh database", () => {
 			expect.stringContaining("your database is ready"),
 		]);
 		expect(s.reported.filter((line) => line.startsWith("could not"))).toEqual([]);
+	});
+});
+
+describe("a fresh build whose migrations change under it (R-667)", () => {
+	const MIGRATION = "20261113143959_org_admins.sql";
+	const REBUILDING = "Your migrations changed since the database started building, so Workers is building it again from the current ones.";
+	const leaseAsks = (s: Setup) => s.kit.standing.filter((request) => request.kind === "lease");
+	const releases = (s: Setup) => s.kit.standing.filter((request) => request.kind === "release");
+	const migrate = async (s: Setup, name: string, sql: string) => {
+		await mkdir(join(s.clone, "supabase", "migrations"), { recursive: true });
+		await writeFile(join(s.clone, "supabase", "migrations", name), sql);
+	};
+	const pantryReleases = async (kit: RequestTestKit) => {
+		const pantry = kit.handle("pantry");
+		const pending = kit.props("pantry").requests.filter((request) => request.outcome.state === "pending");
+		for (const release of pending.filter((request) => request.kind === "release")) {
+			for (const lease of pending.filter((request) => request.kind === "lease")) await pantry.settle({ id: lease.id, refusal: "Its holder released its databases before one was ready." });
+			await pantry.settle({ id: release.id, result: { released: [] } });
+		}
+	};
+	const releasingThen = (serve: (kit: RequestTestKit) => Promise<void>) => async (kit: RequestTestKit) => {
+		await pantryReleases(kit);
+		await serve(kit);
+	};
+
+	test("the fingerprint changes when one file's content changes under the same name, and not when nothing does", async () => {
+		const s = await setup();
+		await migrate(s, MIGRATION, "create table a();");
+		await migrate(s, "20261101000000_base.sql", "create schema private;");
+		const supabase = join(s.clone, "supabase");
+		const first = await migrationsIn(supabase);
+		expect(await migrationsIn(supabase)).toEqual(first);
+		expect(changedMigrations(first, await migrationsIn(supabase))).toEqual([]);
+		await migrate(s, MIGRATION, "create table a(); create function public.mutate_processing_unit_ownership();");
+		const second = await migrationsIn(supabase);
+		expect(Object.keys(second).sort()).toEqual(Object.keys(first).sort());
+		expect(changedMigrations(first, second)).toEqual([MIGRATION]);
+	});
+
+	test("a fresh re-ask after a migration changed while the request was pending withdraws it and opens a new one from the current migrations", async () => {
+		const s = await setup();
+		await migrate(s, MIGRATION, "create table a();");
+		expect(await askFresh(s)).toMatchObject({ state: "waiting" });
+		const [first] = leaseAsks(s);
+		await migrate(s, MIGRATION, "create table a(); create function public.mutate_processing_unit_ownership();");
+		expect(await askFresh(s)).toEqual({ state: "waiting", text: expect.stringContaining(REBUILDING) });
+		expect(releases(s).map((request) => request.input)).toEqual([{ holder: "worker-a", slot: "main" }]);
+		s.playPantry(pantryReleases);
+		await s.later(1_000);
+		await s.pantryPass();
+		await s.tick();
+		const asks = leaseAsks(s);
+		expect(asks).toHaveLength(1);
+		expect(asks[0]!.outcome.state).toBe("pending");
+		expect(asks[0]!.openedAt).not.toBe(first!.openedAt);
+		expect(asks[0]!.input).toMatchObject({ fresh: true, migrations: await migrationsIn(join(s.clone, "supabase")) });
+		expect((asks[0]!.input as { migrations: unknown }).migrations).not.toEqual((first!.input as { migrations: unknown }).migrations);
+		expect(s.mail).toEqual([]);
+	});
+
+	test("the same fresh re-ask with no migration changed joins the request already standing", async () => {
+		const s = await setup();
+		await migrate(s, MIGRATION, "create table a();");
+		const first = await askFresh(s);
+		const again = await askFresh(s);
+		expect(again).toEqual(first);
+		expect(leaseAsks(s)).toHaveLength(1);
+		expect(releases(s)).toEqual([]);
+	});
+
+	test("a re-ask after a migration changed while the database seeds waits for the seed, then builds again and mails ready once, from the current migrations", async () => {
+		const s = await setup();
+		await migrate(s, MIGRATION, "create table a();");
+		const release = s.holdRuns();
+		s.playPantry(releasingThen(pantryServesFresh()));
+		expect(await askFresh(s)).toEqual({ state: "waiting", text: expect.stringContaining("Workers is seeding your database") });
+		await migrate(s, MIGRATION, "create table a(); create function public.mutate_processing_unit_ownership();");
+		expect(await askFresh(s)).toEqual({ state: "waiting", text: expect.stringContaining(REBUILDING) });
+		expect(releases(s)).toEqual([]);
+		release();
+		await answered(s);
+		await s.later(1_000);
+		await answered(s);
+		await answered(s);
+		await answered(s);
+		expect(s.ran).toHaveLength(2);
+		expect(s.mail.map((message) => message.body)).toEqual([expect.stringMatching(/^Pantry: your database is ready\. Database ready /)]);
+	});
+
+	test("a fresh lease that settles after its migrations changed underneath it names the changed file instead of a plain ready", async () => {
+		const s = await setup();
+		await migrate(s, MIGRATION, "create table a();");
+		const release = s.holdRuns();
+		s.playPantry(pantryServesFresh());
+		await askFresh(s);
+		await migrate(s, MIGRATION, "create table a(); create function public.mutate_processing_unit_ownership();");
+		release();
+		await answered(s);
+		await s.tick();
+		expect(s.mail.map((message) => message.body)).toEqual([expect.stringContaining(MIGRATION)]);
+		expect(s.mail[0]!.body).not.toMatch(/^Pantry: your database is ready\. Database ready/);
 	});
 });
 
