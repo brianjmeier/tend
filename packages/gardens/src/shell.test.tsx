@@ -6,7 +6,7 @@ import { cleanup, fireEvent, render, within } from "../../renderer/test-support/
 
 import { lockedBoard } from "../../protocol/src/garden-board"
 import { HOME_GARDEN_ID } from "../../protocol/src/garden-home"
-import { own } from "../../protocol/src/garden-starter-boards"
+import { own, starterBoard } from "../../protocol/src/garden-starter-boards"
 import { sceneOf, SAMPLE_SCENE, type Scene } from "../test-support/boards"
 import { WORLD_NOW } from "../test-support/world"
 import { boardsOf, gardenOf, GardenShell, useTabs, type Act, type OpenTab, type Opening, type Tab } from "./index"
@@ -77,6 +77,27 @@ describe("the garden shell", () => {
     fireEvent.click(view.getByRole("button", { name: "Open Billing rewrite" }))
     expect(tabNames()).toEqual(["Home", "Billing rewrite"])
     expect(selected()).toBe("Billing rewrite")
+  })
+
+  test("the gardens list keeps its place across tabs: a garden folded stays folded, and the garden you were last in is marked until its tab closes, on its own line or on the folded garden that holds it", () => {
+    const { view } = shell([], { kind: "home" }, { ...SAMPLE_SCENE, home: starterBoard("home") })
+    const line = (id: string) => document.querySelector(`[data-region="gardens"] [data-garden="${id}"]`) as HTMLElement | null
+    const marked = () => [...document.querySelectorAll('[data-region="gardens"] [aria-current="true"]')].map((each) => each.getAttribute("data-garden"))
+
+    expect(marked()).toEqual([])
+    fireEvent.click(within(line("quiet-heron")!).getByRole("button", { name: "Fold" }))
+    fireEvent.click(line("dusk-otter")!)
+    expect(selected()).toBe("dusk-otter")
+
+    fireEvent.click(view.getByRole("tab", { name: /Home/ }))
+    expect(line("calm-moth")).toBeNull()
+    expect(marked()).toEqual(["dusk-otter"])
+
+    fireEvent.click(within(line("billing")!).getByRole("button", { name: "Fold" }))
+    expect(marked()).toEqual(["billing"])
+
+    fireEvent.click(view.getByRole("button", { name: "Close dusk-otter" }))
+    expect(marked()).toEqual([])
   })
 
   test("pressing a Tendy's row opens that Tendy's garden in a tab", () => {

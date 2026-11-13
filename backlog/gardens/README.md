@@ -307,9 +307,9 @@ Left open by the daemon work, for Brian:
 - The dark appearance of the garden shell is near black and warm (paper
   `#0f0f0e`), and a hovered row reads stronger in both appearances
   (`evidence/react/react-home-dark.png`).
-- The sidebar is the `gardens` component over `garden.tendies`: one line a
-  garden, the Tendies it started under it, a fold on a garden that started
-  any, and a press opens the garden. The row is the kit's sidebar row.
+- The sidebar is the `gardens` component over `garden.tendies`: a tree, one
+  line a Tendy, each led by its face. How it reads is under "The gardens
+  list, 2026-11-13" (`evidence/react/react-home-many.png`).
 
 - A machine whose checks are off says so in main's own strip above the tabs,
   with its press to turn them back on, as every other surface does since
@@ -461,7 +461,8 @@ ruled or something outside the garden shell:
    station shell's canvas too.
 7. **The composer as one raised surface** with Send turning into Stop while
    a turn runs (T3 Code). It is the shared conversation's.
-8. **Times in the row's own face with tabular figures**, not in mono.
+8. **Times in the row's own face with tabular figures**, not in mono. Taken
+   since in the gardens list only.
 
 ### Who switches a Tendy's program on a change of role
 
@@ -476,6 +477,46 @@ should own it, as it owned the refusal: compare the Tendy's program with
 what a new Tendy in that role would start on, and switch at the move or
 when the turn ends. That needs a pending switch in the daemon and is for
 Brian to rule.
+
+### The gardens list, 2026-11-13
+
+Brian doubted the list's hierarchy and how it showed the Tendies a garden
+started, and asked whether mini Tendies would fix it or turn it into a
+cartoon. Two designers argued a text tree against strips of faces; both
+ended on the same third shape, Brian picked it, and it is built.
+
+- **Every line is a Tendy, led by its face**, still, in its role's colour
+  and its state's pose. A garden's own Tendy has a face like the ones it
+  started, so no line is a different kind of thing. A garden's name is
+  larger and always dark; a Tendy inside one is grey when it rests.
+- **State is a dot on the face**: amber when it needs you, green and
+  pulsing when it works, none when it rests. The pose says the same, but
+  at this size reading and sitting are hard to tell apart, so the dot
+  carries it. A resting face is faded in light and not in dark, where a
+  faded face turns to a smudge.
+- **Depth is a rule down from the fold**, 16 pixels a level. The fold is
+  on the left. The age is in the row's own face with tabular figures, amber
+  when the Tendy waits on you.
+- **A garden starts open only when something inside works or waits.** A
+  folded one plays the most pressing state inside it and says how many
+  wait on you and how many it holds. What the person folds or unfolds
+  stays so across redraws and tabs, until the app restarts.
+- **The garden you were last in is marked** while its tab is open, on its
+  line or on the folded garden that holds it.
+- **The list is one stop for the Tab key.** Up and Down walk the lines,
+  Right unfolds then steps in, Left folds then steps out, Home and End
+  jump, Enter opens.
+- **The heading counts gardens**, not every Tendy.
+- A line's tip says which machine a Tendy runs on. Below 168 pixels a line
+  drops its count and its age and keeps the name.
+
+Measured on twelve gardens with 36 Tendies inside them: the list is taller
+than a 900 pixel window and scrolls. That was weighed and taken, because
+Needs you lists every question whether or not the list scrolls.
+
+Not built: folds do not survive a restart, a finished Tendy has no look of
+its own because a row has only three states, and the kit's sidebar row
+keeps its old shape for the station shell.
 
 ## Next for a region an agent draws
 

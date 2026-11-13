@@ -6,7 +6,7 @@ import { PaneTab, type TabKind } from "../../kit/src/panes"
 import { FOCUS_RING, IconButton, Kbd, Press } from "../../kit/src/primitives"
 import { EmptyState } from "../../kit/src/rows"
 import { GardenBoard, type Seat } from "./board"
-import { Surfacing, type Surfaces } from "./regions"
+import { ListingKept, Surfacing, type Surfaces } from "./regions"
 import type { Tabs } from "./tabs"
 import { tabKey, type Acts, type Board, type Tab } from "./views"
 
@@ -35,6 +35,9 @@ export function GardenShell({
   const label = tabs.labelOf(shownTab)
   const [seats, setSeats] = useState<ReadonlyMap<string, Seat>>(new Map())
   const seatKey = tabKey(shownTab)
+  const [last, setLast] = useState<string | null>(null)
+  if (shownTab.kind === "tendy" && shownTab.id !== last) setLast(shownTab.id)
+  const lastIn = tabs.open.some((tab) => tab.kind === "tendy" && tab.id === last) ? last : null
   const panel = (): ReactNode => {
     if (shownTab.kind === "archive") {
       return (
@@ -97,7 +100,7 @@ export function GardenShell({
           <Kbd>⌘K</Kbd>
         </button>
       </div>
-      {panel()}
+      <ListingKept current={lastIn}>{panel()}</ListingKept>
     </div>
   )
 }

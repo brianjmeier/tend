@@ -121,11 +121,54 @@ const UNTENDED: HomeTendy = { kind: "none" }
 
 const withBoard = (planted: Planted, board: GardenBoard | undefined): Planted => (board === undefined ? planted : { ...planted, session: { ...planted.session, board } })
 
-const worldOn = (home: Template, boards: Readonly<Record<string, GardenBoard>>, homeTendy: HomeTendy): TendBoardSnapshot =>
+const quiet = (id: string, role: string, parent: string | null, minutes: number): Planted =>
+  tendy(id, { name: id, role, parent, conversation: idle("Done for now."), board: WORKER, machine: "local", minutes })
+
+const busy = (id: string, role: string, parent: string | null, minutes: number): Planted =>
+  tendy(id, { name: id, role, parent, conversation: working("At work."), board: WORKER, machine: "local", minutes })
+
+const named = (planted: Planted, name: string): Planted => ({ ...planted, session: { ...planted.session, displayName: name } })
+
+const MORE_GARDENS: readonly Planted[] = [
+  named(quiet("onboarding", "leads", null, 1440), "Onboarding flow"),
+  quiet("soft-newt", "workers", "onboarding", 1440),
+  quiet("grey-seal", "workers", "onboarding", 1500),
+  quiet("warm-kite", "reviewers", "onboarding", 2880),
+  quiet("tall-reed", "planners", "onboarding", 2900),
+  named(busy("search", "leads", null, 12), "Search index"),
+  busy("keen-swift", "workers", "search", 12),
+  busy("shy-marten", "reviewers", "keen-swift", 8),
+  busy("wild-plover", "workers", "search", 40),
+  busy("faint-wolf", "fixers", "search", 25),
+  quiet("pale-tern", "workers", "search", 180),
+  quiet("old-badger", "planners", "search", 300),
+  named(quiet("pricing", "leads", null, 2880), "Pricing page"),
+  quiet("low-gull", "workers", "pricing", 2880),
+  quiet("mute-swan", "workers", "pricing", 2900),
+  quiet("dim-lark", "reviewers", "pricing", 4320),
+  named(busy("mobile", "leads", null, 4), "Mobile sync"),
+  busy("brisk-eel", "workers", "mobile", 4),
+  busy("warm-ox", "workers", "mobile", 18),
+  busy("fair-wren", "reviewers", "mobile", 9),
+  quiet("still-carp", "fixers", "mobile", 120),
+  named(quiet("docs", "leads", null, 7200), "Docs sweep"),
+  quiet("plain-dove", "workers", "docs", 7200),
+  quiet("mild-shrew", "reviewers", "docs", 7200),
+  named(busy("flaky", "leads", null, 60), "Flaky tests"),
+  busy("quick-stoat", "fixers", "flaky", 60),
+  quiet("dry-finch", "reviewers", "quick-stoat", 120),
+  busy("blue-crab", "fixers", "flaky", 30),
+  quiet("thin-hare", "workers", "flaky", 240),
+  named(quiet("tokens", "leads", null, 5760), "Design tokens"),
+  quiet("cold-jay", "workers", "tokens", 5760),
+  quiet("late-moth", "planners", "tokens", 5800),
+]
+
+const worldOn = (home: Template, boards: Readonly<Record<string, GardenBoard>>, homeTendy: HomeTendy, more: readonly Planted[]): TendBoardSnapshot =>
   snapshotOf({
     revision: 1,
     roles: ROLES,
-    tendies: [...(homeTendy.kind === "tendy" ? [HOME_TENDY] : []), ...TENDIES].map((planted) => withBoard(planted, boards[planted.session.id])),
+    tendies: [...(homeTendy.kind === "tendy" ? [HOME_TENDY] : []), ...TENDIES, ...more].map((planted) => withBoard(planted, boards[planted.session.id])),
     home: lockedBoard(home),
     homeTendy,
     pins: ROLES.filter((each) => REMOTE_ROLES.includes(each.id)).map((each) => ({ stationId: each.id, machineId: DEV_BOX, isThisMachine: false, pinned: "dev-brian", declared: "dev-brian" })),
@@ -246,12 +289,13 @@ const ROUNDING_ASK: OpenAsksListing = {
   unreachable: [],
 }
 
-const gardenOn = (boards: Readonly<Record<string, GardenBoard>>): TendBoardSnapshot => worldOn(STARTER_BOARDS.home, boards, UNTENDED)
+const gardenOn = (boards: Readonly<Record<string, GardenBoard>>): TendBoardSnapshot => worldOn(STARTER_BOARDS.home, boards, UNTENDED, [])
 
 export const SCREENS = {
-  home: { opening: { open: [], active: { kind: "home" } }, snapshot: worldOn(STARTER_BOARDS.home, {}, TENDED), asks: NO_ASKS },
+  home: { opening: { open: [], active: { kind: "home" } }, snapshot: worldOn(STARTER_BOARDS.home, {}, TENDED, []), asks: NO_ASKS },
+  "home-many": { opening: { open: [BILLING_TAB], active: { kind: "home" } }, snapshot: worldOn(STARTER_BOARDS.home, {}, TENDED, MORE_GARDENS), asks: NO_ASKS },
   "home-unchosen": { opening: { open: [], active: { kind: "home" } }, snapshot: gardenOn({}), asks: NO_ASKS },
-  "home-lists": { opening: { open: [], active: { kind: "home" } }, snapshot: worldOn(SAMPLE_BOARDS.home, {}, UNTENDED), asks: NO_ASKS },
+  "home-lists": { opening: { open: [], active: { kind: "home" } }, snapshot: worldOn(SAMPLE_BOARDS.home, {}, UNTENDED, []), asks: NO_ASKS },
   garden: { opening: { open: [BILLING_TAB], active: BILLING_TAB }, snapshot: gardenOn({}), asks: NO_ASKS },
   proposed: { opening: { open: [BILLING_TAB], active: BILLING_TAB }, snapshot: gardenOn({ billing: { template: SAMPLE_BOARDS.garden, proposals: PROPOSALS } }), asks: NO_ASKS },
   tendy: { opening: { open: [BILLING_TAB, TIDAL_WREN_TAB], active: TIDAL_WREN_TAB }, snapshot: gardenOn({}), asks: NO_ASKS },
