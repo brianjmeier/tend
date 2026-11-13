@@ -64,6 +64,7 @@ export type PagerState = Omit<ConversationSnapshot, "page"> | ConversationState
 export type PagedState = Omit<ConversationSnapshot, "page"> & { page: ConversationPage }
 export type PageSlicing = {
   readonly now: () => number
+  readonly read: () => void
   readonly hold: <T>(part: string, work: () => T) => T
   readonly pause: () => Promise<void>
 }
@@ -511,6 +512,7 @@ export const createConversationPager = (
   const readSliced = async (
     sessionId: string, state: PagerState, query: ConversationRead, slicing: PageSlicing,
   ): Promise<PagedState | ConversationContentAnswer> => {
+    slicing.read()
     const work = steps(sessionId, state, query)
     let part = INDEX_PART
     let began = slicing.now()

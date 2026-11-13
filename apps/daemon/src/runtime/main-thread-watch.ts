@@ -13,10 +13,13 @@ const NAMED_HOLDERS = 5
 const TALLY_WINDOW_MS = 60_000
 const BUSY_SHARE = 0.5
 const NAMED_CALLERS = 5
+const NAMED_READS = 3
 
 export type LoadKind = "sent-turn reads" | "skill-directory opens" | "carry walks" | "catalogue builds" | "capability declarations" | "remote catalogue reads"
   | "feed reads" | "bridge peeks" | `${string} listings`
   | "transcript index builds" | `transcript index restarts (${string})` | "transcript row measures" | "transcript row carries"
+
+export type PageReader = "app" | "MCP" | "station" | "relay"
 
 type Loads = Map<LoadKind, number>
 type Tally = { calls: number; heldMs: number; readonly loads: Loads }
@@ -41,8 +44,29 @@ const holderLine = (tallies: ReadonlyMap<string, Tally>, windowMs: number): stri
   return `; ${top[0]} held it ${percentOf(top[1].heldMs / windowMs)} of the minute, and named calls ${percentOf(named / windowMs)} in all`
 }
 
-const tallyLine = (busy: number, windowMs: number, tallies: ReadonlyMap<string, Tally>, outside: Loads): string => {
+type PageReads = Map<string, { sessionId: string; by: PageReader; reads: number }>
+
+const pageReadsLine = (pageReads: PageReads): string => {
+  if (pageReads.size === 0) return ""
+  const readers = [...pageReads.values()].sort((left, right) => right.reads - left.reads)
+  const total = readers.reduce((sum, reader) => sum + reader.reads, 0)
+  const most = readers.slice(0, NAMED_READS).map(({ sessionId, by, reads }) => `${sessionId} ×${String(reads)} by ${by}`)
+  return `; transcript page reads ×${String(total)} (${most.join(", ")})`
+}
+
+const slicesLine = (tallies: ReadonlyMap<string, Tally>): string => {
+  const sliced = [...tallies]
+    .filter(([, tally]) => tally.calls === 0 && Math.round(tally.heldMs) >= 1)
+    .map(([operation, tally]) => {
+      const held = `${operation} ${String(Math.round(tally.heldMs))} ms`
+      return tally.loads.size === 0 ? held : `${held} (${loadsLine(tally.loads)})`
+    })
+  return sliced.length === 0 ? "" : `; held in slices: ${sliced.join(", ")}`
+}
+
+const tallyLine = (busy: number, windowMs: number, tallies: ReadonlyMap<string, Tally>, outside: Loads, pageReads: PageReads, frames: readonly HotFrame[]): string => {
   const callers = [...tallies]
+    .filter(([, tally]) => tally.calls > 0)
     .sort((left, right) => right[1].calls - left[1].calls)
     .slice(0, NAMED_CALLERS)
     .map(([operation, tally]) => tally.loads.size === 0
@@ -50,12 +74,14 @@ const tallyLine = (busy: number, windowMs: number, tallies: ReadonlyMap<string, 
       : `${operation} ×${String(tally.calls)} (${loadsLine(tally.loads)})`)
   const most = callers.length === 0 ? " No call ran" : ` Most called: ${callers.join(", ")}`
   const rest = outside.size === 0 ? "" : `; outside any call: ${loadsLine(outside)}`
-  return `[tend] the main thread was busy ${percentOf(busy)} of the last ${String(TALLY_WINDOW_MS / 1_000)} s${holderLine(tallies, windowMs)}.${most}${rest}.`
+  return `[tend] the main thread was busy ${percentOf(busy)} of the last ${String(TALLY_WINDOW_MS / 1_000)} s${holderLine(tallies, windowMs)}.${most}${pageReadsLine(pageReads)}${slicesLine(tallies)}${rest}${framesLine(frames)}.`
 }
 
 export type MainThreadWatch = {
   during<T>(operation: string, work: () => Promise<T>): Promise<T>
   holding<T>(operation: string, work: () => T): T
+  slice<T>(operation: string, work: () => T): T
+  pageRead(sessionId: string, by: PageReader): void
   phase<T>(name: string, work: () => Promise<T>): Promise<T>
   sliced(operation: string, step: () => boolean): Promise<void>
   timers(owner: string, timers: Timers): Timers
@@ -66,6 +92,8 @@ export type MainThreadWatch = {
 export const UNWATCHED: MainThreadWatch = {
   during: (_operation, work) => work(),
   holding: (_operation, work) => work(),
+  slice: (_operation, work) => work(),
+  pageRead: () => {},
   phase: (_name, work) => work(),
   sliced: async (_operation, step) => { while (!step()) {} },
   timers: (_owner, timers) => timers,
@@ -118,6 +146,7 @@ export const watchMainThread = (options: {
   let held = new Map<string, number>()
   const phases = new Set<Phase>()
   let tallies = new Map<string, Tally>()
+  let pageReads: PageReads = new Map()
   let outside: Loads = new Map()
   let overBudget = new Map<string, number[]>()
   outsideSinks.push(outside)
@@ -127,11 +156,13 @@ export const watchMainThread = (options: {
     const cpu = cpuMs()
     const windowMs = now - windowAt
     const busy = (cpu - windowCpu) / windowMs
-    if (busy > BUSY_SHARE) warn(tallyLine(busy, windowMs, tallies, outside))
+    if (busy > BUSY_SHARE) warn(tallyLine(busy, windowMs, tallies, outside, pageReads, sampler.hottestFrames()))
+    sampler.closedMinute(busy > BUSY_SHARE)
     if (overBudget.size > 0) warn(overBudgetLine(overBudget))
     overBudget = new Map()
     outsideSinks.splice(outsideSinks.indexOf(outside), 1)
     tallies = new Map()
+    pageReads = new Map()
     outside = new Map()
     outsideSinks.push(outside)
     windowAt = now
@@ -163,11 +194,11 @@ export const watchMainThread = (options: {
     }, BEAT_MS)
   }
   arm(clock.now())
-  const holding = <T>(operation: string, work: () => T): T => {
+  const tallied = <T>(operation: string, counted: number, work: () => T): T => {
     const started = clock.now()
     const tally = tallies.get(operation) ?? { calls: 0, heldMs: 0, loads: new Map() }
     tallies.set(operation, tally)
-    tally.calls += 1
+    tally.calls += counted
     try { return operating.run(tally.loads, work) }
     finally {
       const heldMs = clock.now() - started
@@ -177,6 +208,7 @@ export const watchMainThread = (options: {
       if (heldMs > HOLD_BUDGET_MS) overBudget.set(operation, [...overBudget.get(operation) ?? [], heldMs])
     }
   }
+  const holding = <T>(operation: string, work: () => T): T => tallied(operation, 1, work)
   const sliced = async (operation: string, step: () => boolean): Promise<void> => {
     const slice = (): boolean => {
       const until = clock.now() + SLICE_MS
@@ -195,6 +227,13 @@ export const watchMainThread = (options: {
   return {
     during: async (operation, work) => holding(operation, work),
     holding,
+    slice: (operation, work) => tallied(operation, 0, work),
+    pageRead: (sessionId, by) => {
+      const key = `${by} ${sessionId}`
+      const reader = pageReads.get(key) ?? { sessionId, by, reads: 0 }
+      reader.reads += 1
+      pageReads.set(key, reader)
+    },
     phase,
     sliced,
     timers: (owner, timers) => ({

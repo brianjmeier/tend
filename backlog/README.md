@@ -605,6 +605,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-450 — Read-only git needs no review, and a check says who started a Worker](upkeep/issues/450-read-only-git-needs-no-review.md) | bug | done |
 | [UPK-451 — View sheets scan in linear time, outlive a restart on disk, and rebuild in named slices](upkeep/issues/451-view-sheets-scan-linearly-and-outlive-a-restart.md) | bug | done |
 | [UPK-452 — Read-only git checks the repo's git config and hooks before skipping review, and a pattern no longer vouches for a shell expansion](upkeep/issues/452-read-only-git-reads-the-repos-git-config-first.md) | bug | done |
+| [UPK-453 — A busy minute names its hottest frames, and transcript page reads are counted per read by who asked](upkeep/issues/453-busy-minutes-name-their-frames-and-transcript-readers.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

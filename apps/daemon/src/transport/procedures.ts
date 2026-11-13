@@ -974,8 +974,8 @@ export const buildProcedures = (options: {
       }),
     "sessions.transcript": objectProcedure(async (input, execution) => {
       const caller = execution?.caller
-      if (caller?.kind === "agent") return options.sessions.peers.transcript(input as ConversationTranscriptInput, caller.sessionId, execution?.signal)
-      return user.transcript(input as ConversationTranscriptInput, execution?.signal)
+      if (caller?.kind === "agent") return options.sessions.peers.transcript(input as ConversationTranscriptInput, caller.sessionId, "MCP", execution?.signal)
+      return user.transcript(input as ConversationTranscriptInput, execution?.signal, caller?.kind === "device" ? "relay" : "app")
     }),
     "sessions.peers": async (input, execution) => {
       const caller = execution?.caller
@@ -1107,7 +1107,7 @@ export const buildProcedures = (options: {
       }
       if (definition.name === "sessions.transcript") {
         return admitInstallationRead({ sessionId: caller.sessionId, stationId: caller.stationId, operation: definition.name, input: decoded, signal: execution?.signal },
-          () => user.transcript(decoded as ConversationTranscriptInput, execution?.signal),
+          () => user.transcript(decoded as ConversationTranscriptInput, execution?.signal, "MCP"),
           () => implementation(decoded, execution))
       }
       const resource = agentToolResource(definition.name, decoded)

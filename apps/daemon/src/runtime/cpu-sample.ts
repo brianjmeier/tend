@@ -48,6 +48,7 @@ export type MainThreadSampler = {
   beat(): void
   hottestFrames(): readonly HotFrame[]
   blocked(): void
+  closedMinute(busy: boolean): void
 }
 
 export const NOT_SAMPLED: MainThreadSampler = {
@@ -55,6 +56,7 @@ export const NOT_SAMPLED: MainThreadSampler = {
   beat: () => {},
   hottestFrames: () => [],
   blocked: () => {},
+  closedMinute: () => {},
 }
 
 export const sampleWindows = (options: {
@@ -65,11 +67,17 @@ export const sampleWindows = (options: {
   const { clock, profiler, alwaysOn } = options
   let until = alwaysOn ? Infinity : clock.now() + START_UP_MS
   let running = true
+  let busy = false
   profiler.start()
   const beat = (): void => {
-    if (!running || clock.now() < until) return
+    if (!running || busy || clock.now() < until) return
     running = false
     profiler.stop()
+  }
+  const start = (): void => {
+    if (running) return
+    running = true
+    profiler.start()
   }
   return {
     sampling: () => running,
@@ -82,9 +90,12 @@ export const sampleWindows = (options: {
     },
     blocked: () => {
       until = Math.max(until, clock.now() + AFTER_BLOCK_MS)
-      if (running) return
-      running = true
-      profiler.start()
+      start()
+    },
+    closedMinute: (closedBusy) => {
+      busy = closedBusy
+      if (busy) start()
+      else beat()
     },
   }
 }

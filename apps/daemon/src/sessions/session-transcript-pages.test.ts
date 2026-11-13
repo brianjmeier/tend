@@ -13,13 +13,14 @@ import { testClock } from "../../../../packages/protocol/src/test-clock"
 import { sentTurnKey } from "../../../../packages/protocol/src/conversation-pages"
 import { NO_ATTACHMENTS, TEST_LAUNCH_ENVIRONMENT } from "../test-support/launch-environment"
 import { temporaryDirectories } from "../test-support/temporary-directories"
+import { UNWATCHED, type MainThreadWatch, type PageReader } from "../runtime/main-thread-watch"
 
 const temporary = temporaryDirectories()
 
 const cleanup: Array<() => Promise<void>> = []
 afterEach(async () => { for (const close of cleanup.splice(0).reverse()) await close() })
 
-const world = async (warnings: string[] = [], fileStamp?: (path: string) => Promise<string>) => {
+const world = async (warnings: string[] = [], fileStamp?: (path: string) => Promise<string>, mainThread: MainThreadWatch = UNWATCHED) => {
   const directory = await temporary.create("tend-paged-read-")
   const runtime = createDaemonRuntime()
   cleanup.push(async () => { await runtime.dispose(); await rm(directory, { recursive: true, force: true }) })
@@ -44,7 +45,7 @@ const world = async (warnings: string[] = [], fileStamp?: (path: string) => Prom
   const pager = createConversationPager({ incarnation: "test-daemon" })
   const paged: unknown[] = []
   const watchedPager: typeof pager = { ...pager, readSliced: (sessionId, pagerState, query, slicing) => { paged.push(pagerState.items); return pager.readSliced(sessionId, pagerState, query, slicing) } }
-  const host = createSessionHost({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath: "/unused", conversationPager: watchedPager,
+  const host = createSessionHost({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath: "/unused", conversationPager: watchedPager, mainThread,
     ...(fileStamp === undefined ? {} : { fileStamp }) })
   host.wireConversations({ transcript: () => state } as unknown as ConversationCustody)
   return { host, state, snapshot, rows, pager, paged, writer, runtime, directory }
@@ -272,4 +273,21 @@ test("a resting read is read afresh once its run, its sent turns or its transcri
   expect(started).toBe(4)
   await host.userVerbs().transcript({ id: "conversation" })
   expect(started).toBe(4)
+})
+
+test("each page read is counted once, by the session read and who asked for it, however many rows it carries", async () => {
+  const reads: Array<[string, PageReader]> = []
+  const holds: string[] = []
+  const mainThread: MainThreadWatch = {
+    ...UNWATCHED,
+    pageRead: (sessionId, by) => { reads.push([sessionId, by]) },
+    slice: (operation, work) => { holds.push(operation); return work() },
+  }
+  const { host } = await world([], undefined, mainThread)
+  const recent = await host.userVerbs().transcript({ id: "conversation" })
+  await host.verbsFor("c").transcript({ id: "conversation" })
+  await host.userVerbs().transcript({ id: "conversation" }, undefined, "relay")
+  expect(recent.items.length).toBeGreaterThan(1)
+  expect(holds.filter(part => part === "a transcript page").length).toBeGreaterThan(3)
+  expect(reads).toEqual([["conversation", "app"], ["conversation", "station"], ["conversation", "relay"]])
 })

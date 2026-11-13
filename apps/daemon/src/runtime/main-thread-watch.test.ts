@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { NOT_SAMPLED, type HotFrame } from "./cpu-sample"
+import { NOT_SAMPLED, sampleWindows, type HotFrame } from "./cpu-sample"
 import { countLoad, watchMainThread } from "./main-thread-watch"
 import type { Clock } from "./timers"
 
@@ -86,7 +86,7 @@ describe("the main-thread watch", () => {
       { frame: "presentBoard (boards.ts:120)", samples: 5 },
       { frame: "parse in load (store.ts:9)", samples: 2 },
     ]]
-    const sampler = { sampling: () => true, beat: () => {}, hottestFrames: () => drains.shift() ?? [], blocked: () => {} }
+    const sampler = { sampling: () => true, beat: () => {}, hottestFrames: () => drains.shift() ?? [], blocked: () => {}, closedMinute: () => {} }
     const watch = watchMainThread({ clock, warn: (line) => warnings.push(line), sampler, heapBytes: () => 0, nextTurn: async () => {}, cpuMs: () => 0 })
     beatAfter(250)
     await watch.during("tools", async () => { hold(1_100.4) })
@@ -98,7 +98,7 @@ describe("the main-thread watch", () => {
   test("ordinary beats tell the sampler a beat passed; only a reported block reads its frames", () => {
     const { clock, beatAfter, hold } = fakeClock()
     const calls: string[] = []
-    const sampler = { sampling: () => true, beat: () => { calls.push("beat") }, hottestFrames: () => { calls.push("frames"); return [] }, blocked: () => {} }
+    const sampler = { sampling: () => true, beat: () => { calls.push("beat") }, hottestFrames: () => { calls.push("frames"); return [] }, blocked: () => {}, closedMinute: () => {} }
     const watch = watchMainThread({ clock, warn: () => {}, sampler, heapBytes: () => 0, nextTurn: async () => {}, cpuMs: () => 0 })
     beatAfter(250)
     watch.holding("a short hold", () => { hold(150) })
@@ -113,7 +113,7 @@ describe("the main-thread watch", () => {
   test("a block over a second asks the sampler to sample the next minute; a shorter one does not", () => {
     const { clock, beatAfter, hold } = fakeClock()
     let blocked = 0
-    const sampler = { sampling: () => false, beat: () => {}, hottestFrames: () => [], blocked: () => { blocked += 1 } }
+    const sampler = { sampling: () => false, beat: () => {}, hottestFrames: () => [], blocked: () => { blocked += 1 }, closedMinute: () => {} }
     const watch = watchMainThread({ clock, warn: () => {}, sampler, heapBytes: () => 0, nextTurn: async () => {}, cpuMs: () => 0 })
     watch.holding("a hold", () => { hold(900) })
     beatAfter(250)
@@ -128,7 +128,7 @@ describe("the main-thread watch", () => {
     const { clock, beatAfter, hold } = fakeClock()
     const warnings: string[] = []
     let sampling = true
-    const sampler = { sampling: () => sampling, beat: () => {}, hottestFrames: () => sampling ? [{ frame: "walk (carry.ts:7)", samples: 30 }] : [], blocked: () => {} }
+    const sampler = { sampling: () => sampling, beat: () => {}, hottestFrames: () => sampling ? [{ frame: "walk (carry.ts:7)", samples: 30 }] : [], blocked: () => {}, closedMinute: () => {} }
     const watch = watchMainThread({ clock, warn: (line) => warnings.push(line), sampler, heapBytes: () => 0, nextTurn: async () => {}, cpuMs: () => 0 })
     watch.holding("a carry walk", () => { hold(320) })
     beatAfter(250)
@@ -257,7 +257,7 @@ describe("the main-thread watch", () => {
     cpu = 45_000
     for (let beat = 0; beat < 240; beat++) beatAfter(250)
     expect(warnings).toEqual([
-      '[tend] the main thread was busy 75% of the last 60 s; no named call held it. Most called: sessions.transcript from station "workers" ×40 (40 sent-turn reads, 80 skill-directory opens), boards.present ×1; outside any call: 1 carry walks.',
+      '[tend] the main thread was busy 75% of the last 60 s; no named call held it. Most called: sessions.transcript from station "workers" ×40 (40 sent-turn reads, 80 skill-directory opens), boards.present ×1; outside any call: 1 carry walks; no frame was sampled.',
     ])
     watch.stop()
   })
@@ -274,7 +274,7 @@ describe("the main-thread watch", () => {
     await watch.during("boards.present", async () => {})
     cpu = 66_000
     for (let beat = 0; beat < 240; beat++) beatAfter(250)
-    expect(warnings).toEqual(["[tend] the main thread was busy 100% of the last 60 s; no named call held it. Most called: boards.present ×1."])
+    expect(warnings).toEqual(["[tend] the main thread was busy 100% of the last 60 s; no named call held it. Most called: boards.present ×1; no frame was sampled."])
     watch.stop()
   })
 
@@ -317,7 +317,54 @@ describe("the main-thread watch", () => {
     cpu = 54_000
     for (let beat = 0; beat < 240; beat++) beatAfter(250)
     const busy = warnings.find((line) => line.includes("busy"))
-    expect(busy).toBe('[tend] the main thread was busy 90% of the last 60 s; permissions.judge from station "safety" held it 10% of the minute, and named calls 11% in all. Most called: sessions.archived ×50, permissions.judge from station "safety" ×30.')
+    expect(busy).toBe('[tend] the main thread was busy 90% of the last 60 s; permissions.judge from station "safety" held it 10% of the minute, and named calls 11% in all. Most called: sessions.archived ×50, permissions.judge from station "safety" ×30; no frame was sampled.')
+    watch.stop()
+  })
+
+  test("a busy minute with no block samples the next one, whose busy line ends with its hottest frames; a calm minute stops the sampling", () => {
+    const { clock, beatAfter } = fakeClock()
+    let cpu = 0
+    let running = false
+    const profiler = {
+      start: () => { running = true },
+      stop: () => { running = false },
+      traces: () => running ? [{ frames: [{ name: "measureRow", sourceURL: "/tend/conversation-pages.ts", line: 303 }] }] : [],
+    }
+    const warnings: string[] = []
+    const watch = watchMainThread({ clock, warn: (line) => warnings.push(line), sampler: sampleWindows({ clock, profiler, alwaysOn: false }), heapBytes: () => 0, nextTurn: async () => {}, cpuMs: () => cpu })
+    const minute = () => { for (let beat = 0; beat < 240; beat++) beatAfter(250) }
+    minute()
+    expect(running).toBe(false)
+    cpu += 45_000
+    minute()
+    expect(warnings).toEqual(["[tend] the main thread was busy 75% of the last 60 s; no named call held it. No call ran; no frame was sampled."])
+    expect(running).toBe(true)
+    cpu += 45_000
+    minute()
+    expect(warnings.at(-1)).toBe("[tend] the main thread was busy 75% of the last 60 s; no named call held it. No call ran; the hottest frames were measureRow (conversation-pages.ts:303) ×1.")
+    expect(running).toBe(true)
+    cpu += 6_000
+    minute()
+    expect(running).toBe(false)
+    expect(warnings).toHaveLength(2)
+    watch.stop()
+  })
+
+  test("a busy minute counts transcript page reads by who asked, naming the three most read sessions, and keeps slices to their held time", async () => {
+    const { clock, beatAfter, hold } = fakeClock()
+    let cpu = 0
+    const warnings: string[] = []
+    const watch = watchMainThread({ clock, warn: (line) => warnings.push(line), sampler: NOT_SAMPLED, heapBytes: () => 0, nextTurn: async () => {}, cpuMs: () => cpu })
+    for (let read = 0; read < 3; read++) watch.pageRead("sess-x", "relay")
+    for (let read = 0; read < 2; read++) watch.pageRead("sess-y", "app")
+    watch.pageRead("sess-z", "station")
+    watch.pageRead("sess-w", "MCP")
+    for (let slice = 0; slice < 40; slice++) watch.slice("a transcript page", () => { hold(10); countLoad("transcript row measures") })
+    cpu = 45_000
+    for (let beat = 0; beat < 240; beat++) beatAfter(250)
+    expect(warnings).toEqual([
+      "[tend] the main thread was busy 75% of the last 60 s; a transcript page held it 1% of the minute, and named calls 1% in all. No call ran; transcript page reads ×7 (sess-x ×3 by relay, sess-y ×2 by app, sess-z ×1 by station); held in slices: a transcript page 400 ms (40 transcript row measures); no frame was sampled.",
+    ])
     watch.stop()
   })
 })

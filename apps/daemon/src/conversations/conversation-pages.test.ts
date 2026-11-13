@@ -302,10 +302,12 @@ describe("a transcript page holds the main thread in short slices and measures e
   const slicer = () => {
     const slices: number[] = [0]
     const parts = new Set<string>()
+    const reads = { count: 0 }
     return {
-      slices, parts,
+      slices, parts, reads,
       slicing: {
         now: () => performance.now(),
+        read: () => { reads.count += 1 },
         hold: <T>(part: string, work: () => T): T => {
           parts.add(part)
           const began = performance.now()
@@ -327,6 +329,21 @@ describe("a transcript page holds the main thread in short slices and measures e
     expect(Math.max(...slices)).toBeLessThan(50)
     expect([...parts].sort()).toEqual(["a transcript index", "a transcript page"])
   }, 60_000)
+
+  test("one page read of many rows counts as one read, however many slices hold it", async () => {
+    const source = withItems(initialConversationState(1), Array.from({ length: 40 }, (_, n): ConversationRow => ({
+      item: { role: "tool", parts: [{ kind: "text", text: `row ${n}` }] }, cursor: `entry-${n}`,
+    })))
+    const { reads, slicing } = slicer()
+    let pageHolds = 0
+    const answer = await createConversationPager({ incarnation: "fixture-incarnation" }).readSliced("s", source, {}, {
+      ...slicing,
+      hold: (part, work) => { if (part === "a transcript page") pageHolds += 1; return slicing.hold(part, work) },
+    }) as ReturnType<ReturnType<typeof createConversationPager>["snapshot"]>
+    expect(answer.page.entries.length).toBeGreaterThan(1)
+    expect(pageHolds).toBeGreaterThan(1)
+    expect(reads.count).toBe(1)
+  })
 
   test("a read paused between slices answers for the rows it was given while another read appends", async () => {
     const pager = createConversationPager({ incarnation: "fixture-incarnation" })

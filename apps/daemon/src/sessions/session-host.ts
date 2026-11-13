@@ -4,7 +4,7 @@ import { isAbsolute } from "node:path"
 import { Effect } from "effect"
 import { callsignOf, sessionIdOfReference, takenCallsigns } from "../state/callsign"
 import type { DaemonScope } from "../runtime/daemon-runtime"
-import { UNWATCHED, type MainThreadWatch } from "../runtime/main-thread-watch"
+import { UNWATCHED, type MainThreadWatch, type PageReader } from "../runtime/main-thread-watch"
 import { createTerminalRuntime, type TerminalSpawn } from "./terminal-runtime"
 import { mapConcurrent } from "../runtime/map-concurrent"
 
@@ -169,7 +169,7 @@ const stopperOf = (withinStationId: string | undefined): TurnStopper => withinSt
 const LOCAL_MACHINE_ID = "local"
 
 type SignalledTranscriptReader = ConversationTranscriptReader
-  & ((input: ConversationTranscriptInput, signal?: AbortSignal) => Promise<ConversationTranscriptAnswer | ConversationContentAnswer>)
+  & ((input: ConversationTranscriptInput, signal?: AbortSignal, by?: PageReader) => Promise<ConversationTranscriptAnswer | ConversationContentAnswer>)
 
 const untilAborted = <Value>(work: Promise<Value>, signal: AbortSignal | undefined): Promise<Value> => {
   if (signal === undefined) return work
@@ -628,7 +628,7 @@ export type PreparedAgentMail = {
 export type SessionPeers = {
   list(ref: SessionPeerRef, readerId: string): SessionPeersAnswer
   mailAmong(input: SessionMailAmongInput, readerId: string): SessionMailAmongAnswer
-  transcript(input: ConversationTranscriptInput, readerId: string, signal?: AbortSignal): Promise<ConversationTranscriptAnswer | ConversationContentAnswer>
+  transcript(input: ConversationTranscriptInput, readerId: string, by: PageReader, signal?: AbortSignal): Promise<ConversationTranscriptAnswer | ConversationContentAnswer>
   refsOf(sessionId: string): readonly SessionRef[]
 }
 
@@ -1493,7 +1493,7 @@ export const createSessionHost = (options: {
       const port = hostingPort
       if (port?.runChecker === undefined) throw new Error(`The checker "${checker}" cannot judge calls on this daemon.`)
       return await port.runChecker(checker, call, (read) =>
-        conversationTranscript({ id: call.sessionId, ...read }, anyOwnedConversation, undefined) as Promise<ConversationTranscriptAnswer>)
+        conversationTranscript({ id: call.sessionId, ...read }, anyOwnedConversation, undefined, "station") as Promise<ConversationTranscriptAnswer>)
     },
     stopTurn: async (sessionId) => {
       try { await conversationsOr().abort(sessionId, "tend") } catch (error) { report("[tend] a turn the checker stopped could not be aborted:", messageOf(error)) }
@@ -2539,6 +2539,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     input: ConversationTranscriptInput,
     locate: (id: string) => FoundConversation,
     signal: AbortSignal | undefined,
+    by: PageReader,
   ): Promise<ConversationTranscriptAnswer | ConversationContentAnswer> => {
     if (!scope.accepting) return Promise.reject(new Error("The session host is closed."))
     if (signal?.aborted === true) return Promise.reject(signal.reason)
@@ -2631,7 +2632,8 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
         input,
         {
           now: () => options.clock.now(),
-          hold: (part, work) => mainThread.holding(part, work),
+          read: () => { mainThread.pageRead(input.id, by) },
+          hold: (part, work) => mainThread.slice(part, work),
           pause: () => new Promise<void>(resolve => { options.clock.setTimeout(resolve, 0) }),
         },
       )
@@ -4406,7 +4408,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
   const peers: SessionPeers = {
     list: (ref, readerId) => peersOf(writer.current(), ref, { kind: "agent", sessionId: readerId }),
     mailAmong: (input, readerId) => mailAmongOf(writer.current(), input, { kind: "agent", sessionId: readerId }),
-    transcript: (input, readerId, signal) => conversationTranscript(input, peerConversationOf(readerId), signal),
+    transcript: (input, readerId, by, signal) => conversationTranscript(input, peerConversationOf(readerId), signal, by),
     refsOf: (sessionId) => everySession(writer.current()).find((session) => session.id === sessionId)?.refs ?? [],
   }
 
@@ -4527,7 +4529,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       steer: (input) => conversationSteer(input, stationId),
       respond: (input) => conversationRespond(input, stationId),
       configure: (input) => conversationConfigure(input, stationId, lease),
-      transcript: ((input: ConversationTranscriptInput) => conversationTranscript(input, ownedConversationWithin(stationId), undefined)) as ConversationTranscriptReader,
+      transcript: ((input: ConversationTranscriptInput) => conversationTranscript(input, ownedConversationWithin(stationId), undefined, "station")) as ConversationTranscriptReader,
       agentInfo: (input) => conversationAgentInfo(input, stationId),
       programs: (input) => conversationPrograms(input, stationId),
       models: (input) => stationModels(input, stationId),
@@ -4576,7 +4578,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       configure: (input) => conversationConfigure(input),
       configureStationDefaults: (stationId, change) =>
         configureStationDefaults(stationId, change),
-      transcript: ((input: ConversationTranscriptInput, signal?: AbortSignal) => conversationTranscript(input, anyOwnedConversation, signal)) as SignalledTranscriptReader,
+      transcript: ((input: ConversationTranscriptInput, signal?: AbortSignal, by: PageReader = "app") => conversationTranscript(input, anyOwnedConversation, signal, by)) as SignalledTranscriptReader,
       agentInfo: (input) => conversationAgentInfo(input),
       programs: (input) => conversationPrograms(input),
       models: (input, requesterSessionId) => stationModels(input, undefined, requesterSessionId),
