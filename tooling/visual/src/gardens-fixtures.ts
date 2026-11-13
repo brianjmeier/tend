@@ -129,39 +129,42 @@ const quiet = (id: string, role: string, parent: string | null, minutes: number)
 const busy = (id: string, role: string, parent: string | null, minutes: number): Planted =>
   tendy(id, { name: nameOf(id), role, parent, conversation: working("At work."), board: WORKER, machine: "local", minutes })
 
-const named = (planted: Planted, name: string): Planted => ({ ...planted, session: { ...planted.session, displayName: name } })
+const named = (planted: Planted, name: string, says: string): Planted => ({
+  ...planted,
+  session: { ...planted.session, displayName: name, conversation: { ...planted.session.conversation!, statusLine: says } },
+})
 
 const MORE_GARDENS: readonly Planted[] = [
-  named(quiet("onboarding", "leads", null, 1440), "Onboarding flow"),
+  named(quiet("onboarding", "leads", null, 1440), "Onboarding flow", "Shipped. Waiting on copy."),
   quiet("aster", "workers", "onboarding", 1440),
   quiet("birch", "workers", "onboarding", 1500),
   quiet("chive", "reviewers", "onboarding", 2880),
   quiet("dill", "planners", "onboarding", 2900),
-  named(busy("search", "leads", null, 12), "Search index"),
+  named(busy("search", "leads", null, 12), "Search index", "Refactoring the ranking pass."),
   busy("maple", "workers", "search", 12),
   busy("tulip", "reviewers", "maple", 8),
   busy("poppy", "workers", "search", 40),
   busy("ginger", "fixers", "search", 25),
   quiet("lilac", "workers", "search", 180),
   quiet("walnut", "planners", "search", 300),
-  named(quiet("pricing", "leads", null, 2880), "Pricing page"),
+  named(quiet("pricing", "leads", null, 2880), "Pricing page", "3 of 3 shipped."),
   quiet("basil", "workers", "pricing", 2880),
   quiet("crocus", "workers", "pricing", 2900),
   quiet("holly", "reviewers", "pricing", 4320),
-  named(busy("mobile", "leads", null, 4), "Mobile sync"),
+  named(busy("mobile", "leads", null, 4), "Mobile sync", "Conflict resolution, second pass."),
   busy("willow", "workers", "mobile", 4),
   busy("peony", "workers", "mobile", 18),
   busy("rowan", "reviewers", "mobile", 9),
   quiet("kelp", "fixers", "mobile", 120),
-  named(quiet("docs", "leads", null, 7200), "Docs sweep"),
+  named(quiet("docs", "leads", null, 7200), "Docs sweep", "Idle since Friday."),
   quiet("moss", "workers", "docs", 7200),
   quiet("nettle", "reviewers", "docs", 7200),
-  named(busy("flaky", "leads", null, 60), "Flaky tests"),
+  named(busy("flaky", "leads", null, 60), "Flaky tests", "Bisecting the upload timeout."),
   busy("quince", "fixers", "flaky", 60),
   quiet("lotus", "reviewers", "quince", 120),
   busy("daisy", "fixers", "flaky", 30),
   quiet("fern", "workers", "flaky", 240),
-  named(quiet("tokens", "leads", null, 5760), "Design tokens"),
+  named(quiet("tokens", "leads", null, 5760), "Design tokens", "Waiting on the palette review."),
   quiet("laurel", "workers", "tokens", 5760),
   quiet("thyme", "planners", "tokens", 5800),
 ]

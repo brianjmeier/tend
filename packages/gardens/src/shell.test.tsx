@@ -85,15 +85,17 @@ describe("the garden shell", () => {
     const marked = () => [...document.querySelectorAll('[data-region="gardens"] [aria-current="true"]')].map((each) => each.getAttribute("data-garden"))
 
     expect(marked()).toEqual([])
-    fireEvent.click(within(line("quiet-heron")!).getByRole("button", { name: "Fold" }))
     fireEvent.click(line("dusk-otter")!)
     expect(selected()).toBe("dusk-otter")
 
     fireEvent.click(view.getByRole("tab", { name: /Home/ }))
-    expect(line("calm-moth")).toBeNull()
     expect(marked()).toEqual(["dusk-otter"])
 
     fireEvent.click(within(line("billing")!).getByRole("button", { name: "Fold" }))
+    expect(marked()).toEqual(["billing"])
+    fireEvent.click(view.getByRole("tab", { name: /dusk-otter/ }))
+    fireEvent.click(view.getByRole("tab", { name: /Home/ }))
+    expect(line("dusk-otter")).toBeNull()
     expect(marked()).toEqual(["billing"])
 
     fireEvent.click(view.getByRole("button", { name: "Close dusk-otter" }))

@@ -11,7 +11,7 @@ import type { Region } from "../../protocol/src/garden-template"
 import { minutesAgo } from "../test-support/world"
 import { boardIn, HOME_WITH_SIDEBAR, SAMPLE_SCENE, type Scene } from "../test-support/boards"
 import { GardenBoard, type Seat } from "./board"
-import type { Act, Board, FloatingTendy, SourceView, Tab } from "./views"
+import type { Act, Board, FloatingTendy, SourceView, Tab, TendyRowView } from "./views"
 import { ListingKept, Surfacing } from "./regions"
 
 afterEach(cleanup)
@@ -27,14 +27,26 @@ const BILLING: Tab = { kind: "tendy", id: "billing", name: "Billing rewrite" }
 
 const NO_SEAT = () => {}
 
-const drawn = (board: Board) => {
+const drawnFrom = (board: Board, last: string | null) => {
   const acts: Act[] = []
   const view = render(
-    <ListingKept current={null}>
+    <ListingKept current={last}>
       <GardenBoard board={board} onAct={(act) => { acts.push(act) }} seat={null} onSeat={NO_SEAT} />
     </ListingKept>,
   )
   return { view, acts }
+}
+
+const drawn = (board: Board) => drawnFrom(board, null)
+
+const listing = (board: Board, change: (rows: readonly TendyRowView[]) => readonly TendyRowView[]): Board => ({
+  ...board,
+  regions: board.regions.map((each) => (each.region.id === "gardens" && each.view?.shape === "tendies" ? { ...each, view: { shape: "tendies", view: { tendies: change(each.view.view.tendies) } } } : each)),
+})
+
+const said = (id: string): (string | null)[] => {
+  const words = gardenLine(id).querySelector("[data-said]")!
+  return [words.textContent, words.getAttribute("data-said")]
 }
 
 const gardenLine = (id: string): HTMLElement => document.querySelector(`[data-region="gardens"] [data-garden="${id}"]`) as HTMLElement
@@ -115,76 +127,100 @@ describe("a garden's board", () => {
     expect(floating().getAttribute("data-corner")).toBe("bottom-right")
   })
 
-  test("the gardens list is a tree: each garden one line with the Tendies it started under it, each line its Tendy's face in its role's colour and its state's pose beside its name; a press opens that garden", () => {
+  test("the gardens list is one line per garden, its face and name over its own words; inside a garden that stands open, one line per Tendy it started in that Tendy's words, coloured by its state, with no face and nothing deeper; a press opens that garden", () => {
     const { acts } = drawn(home({ ...SAMPLE_SCENE, home: starterBoard("home") }))
     const list = region("gardens")
     const tree = within(list).getByRole("tree", { name: "Gardens" })
-    const face = (id: string) => gardenLine(id).querySelector("[data-sprite]") as HTMLElement
 
     expect(within(tree).getAllByRole("treeitem").map((line) => [line.getAttribute("data-garden"), line.getAttribute("aria-level")])).toEqual([
       ["billing", "1"],
       ["tidal-wren", "2"],
       ["quiet-heron", "2"],
-      ["calm-moth", "3"],
       ["dusk-otter", "2"],
       ["pairing", "1"],
     ])
     expect(list.querySelector("header")!.textContent).toBe("Gardens2")
-    expect(face("tidal-wren").getAttribute("data-sprite")).toBe(face("dusk-otter").getAttribute("data-sprite"))
-    expect(new Set(["billing", "tidal-wren", "calm-moth"].map((id) => face(id).getAttribute("data-sprite"))).size).toBe(3)
-    expect(["tidal-wren", "calm-moth", "dusk-otter", "billing"].map((id) => face(id).getAttribute("data-pose"))).toEqual(["attentive", "working", "quiet", "quiet"])
+    expect(["billing", "pairing"].map((id) => gardenLine(id).querySelector("[data-sprite]")!.getAttribute("data-pose"))).toEqual(["attentive", "quiet"])
+    expect(["tidal-wren", "quiet-heron", "dusk-otter"].map((id) => gardenLine(id).querySelector("[data-sprite]"))).toEqual([null, null, null])
+    expect(["billing", "pairing"].map(said)).toEqual([["2 of 6 shipped", "idle"], ["1 of 4 shipped", "idle"]])
+    expect(["tidal-wren", "quiet-heron", "dusk-otter"].map(said)).toEqual([
+      ["Cap per endpoint, or per plan?", "needs"],
+      ["Waiting on one Tendy it started.", "working"],
+      ["Done for today.", "idle"],
+    ])
     expect(gardenLine("tidal-wren").textContent).toContain("needs you")
-    expect(gardenLine("tidal-wren").querySelector("[data-state]")!.getAttribute("data-state")).toBe("needs")
-    expect(gardenLine("dusk-otter").querySelector("[data-state]")).toBeNull()
+    expect(gardenLine("tidal-wren").getAttribute("title")).toContain("tidal-wren")
     expect(list.querySelector("[data-plays]")).toBeNull()
-    expect(list.textContent).not.toContain("Cap per endpoint")
+    expect(list.textContent).not.toContain("Workers")
 
     fireEvent.click(gardenLine("pairing"))
     expect(acts).toEqual([{ kind: "open", tab: { kind: "tendy", id: "pairing", name: "Phone pairing" } }])
   })
 
-  test("a garden with nothing working or waiting inside starts folded and says how many it holds; one with work or a question inside starts open; either is the person's to change", () => {
-    drawn(home({ ...SAMPLE_SCENE, home: starterBoard("home"), gone: ["tidal-wren", "calm-moth"] }))
+  test("the gardens list puts what waits on you first, then what is working, then what rests, among gardens and inside each", () => {
+    const board = home({ ...SAMPLE_SCENE, home: starterBoard("home") })
+    drawn(listing(board, (rows) => [...rows].reverse().map((row) => ({ ...row, started: [...row.started].reverse() }))))
+
+    expect(gardenLines()).toEqual(["billing", "tidal-wren", "quiet-heron", "dusk-otter", "pairing"])
+  })
+
+  test("a Tendy with no words of its own is listed by its name", () => {
+    const board = home({ ...SAMPLE_SCENE, home: starterBoard("home") })
+    drawn(listing(board, (rows) => rows.map((row) => ({ ...row, line: "", started: row.started.map((kid) => ({ ...kid, line: "", started: [] })) }))))
+
+    expect(said("dusk-otter")).toEqual(["dusk-otter", "idle"])
+    expect(gardenLine("pairing").querySelector("[data-said]")).toBeNull()
+    expect(gardenLine("pairing").textContent).toContain("Phone pairing")
+  })
+
+  test("a garden stands open unasked only where something inside waits on you or where you were last; either is the person's to change", () => {
+    const working = home({ ...SAMPLE_SCENE, home: starterBoard("home"), gone: ["tidal-wren"] })
+    drawn(working)
 
     expect(gardenLines()).toEqual(["billing", "pairing"])
     expect(gardenLine("billing").getAttribute("aria-expanded")).toBe("false")
-    expect(gardenLine("billing").querySelector("[data-inside]")!.textContent).toBe("2")
     expect(gardenLine("pairing").getAttribute("aria-expanded")).toBeNull()
 
     fireEvent.click(within(gardenLine("billing")).getByRole("button", { name: "Unfold" }))
     expect(gardenLines()).toEqual(["billing", "quiet-heron", "dusk-otter", "pairing"])
     expect(gardenLine("billing").getAttribute("aria-expanded")).toBe("true")
-    expect(gardenLine("billing").querySelector("[data-inside]")).toBeNull()
+
+    cleanup()
+    drawnFrom(working, "calm-moth")
+    expect(gardenLines()).toEqual(["billing", "quiet-heron", "dusk-otter", "pairing"])
+    expect([...region("gardens").querySelectorAll('[aria-current="true"]')].map((line) => line.getAttribute("data-garden"))).toEqual(["quiet-heron"])
 
     cleanup()
     const { acts } = drawn(home({ ...SAMPLE_SCENE, home: starterBoard("home") }))
     expect(gardenLine("billing").getAttribute("aria-expanded")).toBe("true")
-    expect(gardenLine("quiet-heron").getAttribute("aria-expanded")).toBe("true")
-    fireEvent.click(within(gardenLine("quiet-heron")).getByRole("button", { name: "Fold" }))
-    expect(gardenLines()).toEqual(["billing", "tidal-wren", "quiet-heron", "dusk-otter", "pairing"])
+    fireEvent.click(within(gardenLine("billing")).getByRole("button", { name: "Fold" }))
+    expect(gardenLines()).toEqual(["billing", "pairing"])
     expect(acts).toEqual([])
   })
 
-  test("a folded garden shows the most pressing state among the Tendies it puts away, and how many of them wait on you", () => {
-    drawn(home({ ...SAMPLE_SCENE, home: starterBoard("home") }))
+  test("a folded garden says its own words in the colour of the most pressing thing inside it, and the question itself once something inside waits on you, counting them when more than one does", () => {
+    const board = home({ ...SAMPLE_SCENE, home: starterBoard("home") })
+    drawn(board)
     const fold = (id: string) => fireEvent.click(within(gardenLine(id)).getByRole("button", { name: "Fold" }))
     const pose = (id: string) => gardenLine(id).querySelector("[data-sprite]")!.getAttribute("data-pose")
 
-    expect(gardenLine("quiet-heron").textContent).not.toContain("working")
-    fold("quiet-heron")
-    expect(gardenLine("quiet-heron").textContent).toContain("working")
-    expect(pose("quiet-heron")).toBe("working")
-    expect(gardenLine("quiet-heron").querySelector("[data-waiting]")).toBeNull()
-
-    expect(gardenLine("billing").textContent).not.toContain("needs you")
+    expect([said("billing"), pose("billing")]).toEqual([["2 of 6 shipped", "idle"], "attentive"])
     fold("billing")
+    expect([said("billing"), pose("billing")]).toEqual([["Cap per endpoint, or per plan?", "needs"], "attentive"])
     expect(gardenLine("billing").textContent).toContain("needs you")
-    expect(pose("billing")).toBe("attentive")
-    expect(gardenLine("billing").querySelector("[data-waiting]")!.textContent).toBe("1")
-    expect(gardenLine("billing").querySelector("[data-inside]")!.textContent).toBe("4")
+    expect(gardenLine("billing").querySelector("[data-waiting]")).toBeNull()
+
+    cleanup()
+    drawn(home({ ...SAMPLE_SCENE, home: starterBoard("home"), gone: ["tidal-wren"] }))
+    expect([said("billing"), pose("billing")]).toEqual([["2 of 6 shipped", "working"], "working"])
+
+    cleanup()
+    drawn(listing(board, (rows) => rows.map((row) => ({ ...row, started: row.started.map((kid) => ({ ...kid, state: "needs" as const })) }))))
+    fold("billing")
+    expect(gardenLine("billing").querySelector("[data-waiting]")!.textContent).toBe("3")
   })
 
-  test("the gardens list is one stop for the Tab key: the arrow keys walk its lines, Right unfolds then steps in, Left folds then steps out, and Enter opens the line", () => {
+  test("the gardens list is one stop for the Tab key: the arrow keys walk its lines, Right unfolds then steps in, Left steps out then folds, and Enter opens the line", () => {
     const { acts } = drawn(home({ ...SAMPLE_SCENE, home: starterBoard("home") }))
     const stops = () => [...region("gardens").querySelectorAll('[role="treeitem"]')].filter((line) => (line as HTMLElement).tabIndex === 0).map((line) => line.getAttribute("data-garden"))
     const at = () => document.activeElement!.getAttribute("data-garden")
@@ -197,20 +233,17 @@ describe("a garden's board", () => {
     expect(at()).toBe("quiet-heron")
     expect(stops()).toEqual(["quiet-heron"])
 
+    key("ArrowRight")
+    expect(at()).toBe("quiet-heron")
     key("ArrowLeft")
+    expect(at()).toBe("billing")
+    key("ArrowLeft")
+    expect(gardenLines()).toEqual(["billing", "pairing"])
+    key("ArrowRight")
     expect(gardenLines()).toEqual(["billing", "tidal-wren", "quiet-heron", "dusk-otter", "pairing"])
-    expect(at()).toBe("quiet-heron")
     key("ArrowRight")
-    expect(gardenLines()).toContain("calm-moth")
-    key("ArrowRight")
-    expect(at()).toBe("calm-moth")
-    key("ArrowLeft")
-    expect(at()).toBe("quiet-heron")
-    key("ArrowUp")
     expect(at()).toBe("tidal-wren")
     key("End")
-    expect(at()).toBe("pairing")
-    key("ArrowDown")
     expect(at()).toBe("pairing")
     key("Home")
     expect(at()).toBe("billing")

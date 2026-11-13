@@ -481,42 +481,56 @@ Brian to rule.
 ### The gardens list, 2026-11-13
 
 Brian doubted the list's hierarchy and how it showed the Tendies a garden
-started, and asked whether mini Tendies would fix it or turn it into a
-cartoon. Two designers argued a text tree against strips of faces; both
-ended on the same third shape, Brian picked it, and it is built.
+started. A first build put a face on every line; on twelve gardens with 36
+Tendies he found it "too many Tendies" and "visually overwhelming". His
+ruling after that: "The sidebar is just for navigation, not for
+information. It should show you an overview so you know just enough to
+know where to go next." One face per garden, no role pill, one level deep,
+state in the colour of the words.
 
-- **Every line is a Tendy, led by its face**, still, in its role's colour
-  and its state's pose. A garden's own Tendy has a face like the ones it
-  started, so no line is a different kind of thing. A garden's name is
-  larger and always dark; a Tendy inside one is grey when it rests.
-- **State is a dot on the face**: amber when it needs you, green and
-  pulsing when it works, none when it rests. The pose says the same, but
-  at this size reading and sitting are hard to tell apart, so the dot
-  carries it. A resting face is faded in light and not in dark, where a
-  faded face turns to a smudge.
-- **Depth is a rule down from the fold**, 16 pixels a level. The fold is
-  on the left. The age is in the row's own face with tabular figures, amber
-  when the Tendy waits on you.
-- **A garden starts open only when something inside works or waits.** A
-  folded one plays the most pressing state inside it and says how many
-  wait on you and how many it holds. What the person folds or unfolds
-  stays so across redraws and tabs, until the app restarts.
+- **A line per garden: its face, its name, and under the name its own
+  words**, the last thing its Tendy said about the work. The face is in
+  the pose of the most pressing thing in the garden, with a dot: amber
+  when something waits on you, green and pulsing when something works,
+  none and faded when all rests.
+- **What waits on you comes first, then what works, then what rests**,
+  among gardens and inside each. A garden with a question inside says the
+  question itself in amber while it is folded, and counts them when more
+  than one waits.
+- **Inside an open garden, one line per Tendy it started, and nothing
+  deeper.** The line is that Tendy's own words, not its name: amber when
+  it or something it started waits on you, dark when working, grey when
+  resting. A Tendy that has said nothing is listed by its name. The name
+  and the role are in the line's tip.
+- **A garden stands open unasked only where something inside waits on you
+  or where you were last.** What the person folds or unfolds stays so
+  across redraws and tabs, until the app restarts.
 - **The garden you were last in is marked** while its tab is open, on its
-  line or on the folded garden that holds it.
+  line or on the line that holds it.
 - **The list is one stop for the Tab key.** Up and Down walk the lines,
-  Right unfolds then steps in, Left folds then steps out, Home and End
+  Right unfolds then steps in, Left steps out then folds, Home and End
   jump, Enter opens.
-- **The heading counts gardens**, not every Tendy.
-- A line's tip says which machine a Tendy runs on. Below 168 pixels a line
-  drops its count and its age and keeps the name.
+- **The heading counts gardens.** Below 168 pixels a line drops its age.
 
-Measured on twelve gardens with 36 Tendies inside them: the list is taller
-than a 900 pixel window and scrolls. That was weighed and taken, because
-Needs you lists every question whether or not the list scrolls.
+Measured on the same twelve gardens: twelve faces, one a garden, and the
+list fits a 900 pixel window where the first build scrolled.
+
+**Who says what stands under a garden** was debated on 13 November: Home's
+list handing part of each line to its garden, against Home reading what it
+already holds. Both sides ended on the same ground. What is built is the
+part they agree on: Home draws every line from each Tendy's own words and
+state, and owns the type, the order and the colour. What is not built is
+the one door they still dispute, a short list a garden's role writes for
+things that are not Tendies (Reviews: the pull request that was approved
+has no reviewer running, so no Tendy holds its line). Open for that door:
+whether its items replace the garden's Tendies or join them, what a press
+on one opens, whether a garden may claim amber without a real ask, and
+who writes a lead's items.
 
 Not built: folds do not survive a restart, a finished Tendy has no look of
-its own because a row has only three states, and the kit's sidebar row
-keeps its old shape for the station shell.
+its own because a row has only three states, a status line written for
+this purpose is prompt work, and the kit's sidebar row keeps its old shape
+for the station shell.
 
 ### What a Tendy is called, 2026-11-13
 
