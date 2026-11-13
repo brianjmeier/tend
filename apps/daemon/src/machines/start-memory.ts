@@ -2,7 +2,7 @@ import { messageOf } from "../../../../packages/protocol/src/errors"
 import type { DaemonScope } from "../runtime/daemon-runtime"
 import type { Report } from "../runtime/report"
 import type { OwnerClock } from "../runtime/timers"
-import { CONVERSATION_START_BYTES, type MemoryAdmission, type StartedBy } from "./memory-admission"
+import { CONVERSATION_START_BYTES, type MemoryAdmission, type StartedBy, type WaitReason } from "./memory-admission"
 
 export const MIB = 1024 ** 2
 export const START_FLOOR_BYTES = 256 * MIB
@@ -18,7 +18,7 @@ export type AgentStart = {
   readonly program: string
   readonly by: StartedBy
   readonly signal?: AbortSignal
-  readonly onWaiting: () => void
+  readonly onWaiting: (reason: WaitReason) => void
 }
 
 /** An admitted agent start. `running` ends its reservation once the agent
@@ -78,6 +78,7 @@ export const createStartMemory = (options: {
       key: start.key,
       bytes: bytesOf(start.program),
       by: start.by,
+      waitsForCpu: true,
       ...(start.signal === undefined ? {} : { signal: start.signal }),
       onWaiting: start.onWaiting,
     })

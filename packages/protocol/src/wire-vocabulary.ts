@@ -311,8 +311,10 @@ export type TurnEnd =
   | { readonly kind: "exited"; readonly code: number | null }
 
 /** A conversation whose program waits to start until its machine has the
- *  memory: since when it has waited. */
-export type MemoryHold = { readonly since: string }
+ *  memory, or, for an automatic start, until its CPU is no longer saturated:
+ *  since when it has waited, and for which (absent from an older daemon,
+ *  which holds starts only for memory). */
+export type MemoryHold = { readonly since: string; readonly for?: "memory" | "cpu" }
 
 export type ConversationInterruption = {
   readonly kind: "shutdown" | "lost-host"

@@ -2,7 +2,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { requestTestKit } from "tend/testing";
-import { progressOf, REQUEST_PROGRESS_MAX_LENGTH } from "tend";
+import { progressOf, REQUEST_PROGRESS_MAX_LENGTH, type Tend } from "tend";
 
 import { leaseRequestId, leasedOf, type LeaseMode, type Need } from "./lib/pantry-protocol";
 import type { DatabaseConnect } from "./lib/pantry-protocol";
@@ -115,11 +115,12 @@ const world = (settings: Partial<PoolSettings> = {}, strays: Stray[] = [], tend:
 	let state: PoolState = EMPTY_POOL;
 	let minted = 0;
 	let memoryFree = true;
+	let memoryFor: "memory" | "cpu" | "an older tend" = "an older tend";
 	const memoryLine: string[] = [];
 	const memoryFailures = new Set<string>();
 	const memoryAsks: { key: string; bytes: number }[] = [];
 	const memorySettled: string[] = [];
-	const devboxMemory = { totalBytes: 64e9, availableBytes: 19e9, floorBytes: 16e9, floor: "derived" as const, waiting: 0, reservedBytes: 0 };
+	const devboxMemory = { totalBytes: 64e9, availableBytes: 19e9, floorBytes: 16e9, floor: "derived" as const, waiting: 0, reservedBytes: 0, cpuPressurePercent: null, cpuLimitPercent: 60 };
 	const memory: Parameters<typeof createPantry>[0]["memory"] = {
 		...(tend.settles ? { settle: async ({ key }: { key: string }) => { memorySettled.push(key); } } : {}),
 		ask: async ({ key, bytes }) => {
@@ -127,7 +128,9 @@ const world = (settings: Partial<PoolSettings> = {}, strays: Stray[] = [], tend:
 			if (memoryFailures.delete(key)) throw new Error("The memory line is unreachable.");
 			if (memoryFree) return { state: "admitted" };
 			if (!memoryLine.includes(key)) memoryLine.push(key);
-			return { state: "waiting", ahead: memoryLine.indexOf(key) };
+			const ahead = memoryLine.indexOf(key);
+			const answer = memoryFor === "an older tend" ? { state: "waiting", ahead } : { state: "waiting", ahead, for: memoryFor };
+			return answer as Awaited<ReturnType<Tend["memory"]["ask"]>>;
 		},
 		withdraw: async ({ key }) => { memoryLine.splice(0, memoryLine.length, ...memoryLine.filter((waiting) => waiting !== key)); },
 		machines: async () => ({ hosts: [{ machine: "devbox", local: true, memory: devboxMemory }], unreachable: [] }),
@@ -241,7 +244,7 @@ const world = (settings: Partial<PoolSettings> = {}, strays: Stray[] = [], tend:
 		});
 		state = { ...state, goldens: [...state.goldens, ...ready] };
 	};
-	const memoryRuns = (free: boolean) => { memoryFree = free; if (free) memoryLine.length = 0; };
+	const memoryRuns = (free: boolean, waitsFor: "memory" | "cpu" | "an older tend" = "an older tend") => { memoryFree = free; memoryFor = waitsFor; if (free) memoryLine.length = 0; };
 	return { kit, calls, storageCalls, schemas, volumes, freeDisk: (bytes: number) => { free = bytes; }, diskFree: () => free, unreadableDisk: (message: string | null) => { diskUnreadable = message; }, goldenCalls, recordedAtGolden, goldenDisk, upgradeCli: (version: string) => { cli = version; }, failGolden: (error: Error | null) => { goldenFailure = error; }, memoryAsks, memorySettled, pass, ask, configure, outcomeOf, granted, release, renew, renewIdle, useDatabase, connectTo, pantry, reload, explain, memoryRuns, memoryLine, state: () => state, later: (ms: number) => { at += ms; }, fail: (message: string | null) => { failing = message; }, failStop: (message: string | null) => { stopFailure = message; }, interruptAfterRemoval: () => { interruptAfterRemoval = true; }, leaveFolders: (ids: string[], changedAt = at) => { for (const id of ids) disk.set(id, changedAt); }, leaveVolumes: (projects: string[], changedAt = at) => { for (const project of projects) { volumes.set(`supabase_db_${project}`, 1e8); volumesAt.set(`supabase_db_${project}`, changedAt); } }, failPrepare: (message: string | null) => { prepareFailure = message; }, recordedAtPrepare, seed: (next: PoolState) => { state = structuredClone(next); }, failMemoryOnce: (key: string) => { memoryFailures.add(key); }, failListing: (message: string | null) => { unlistable = message; }, bindPorts: (ports: number[]) => { bound = new Set(ports); }, failGoldenOnce: (...errors: Error[]) => { goldenFailuresQueued.push(...errors); }, failUpOnce: (...messages: string[]) => { upFailuresQueued.push(...messages); }, holdUp: () => { const held = Promise.withResolvers<void>(); upHeld = held.promise; return () => { upHeld = null; held.resolve(); }; }, stopWrites: (reason: unknown) => { writesStopped = reason; } };
 };
 
@@ -1531,6 +1534,22 @@ describe("a database waits for its machine's memory", () => {
 		const started = await pantry.pass();
 		expect(pantry.calls.filter((call) => call.startsWith("up "))).toEqual(["up pantry-1"]);
 		expect(started.instances[0]?.waitingForMemory).toBeUndefined();
+	});
+
+	test("a database held back while the machine's CPU is saturated says it waits for CPU, and starts when it frees", async () => {
+		const pantry = world();
+		pantry.schemas("monorepo");
+		pantry.memoryRuns(false, "cpu");
+		await pantry.ask("sess-a", "monorepo");
+		const waiting = await pantry.pass();
+		expect(pantry.calls.filter((call) => call.startsWith("up "))).toEqual([]);
+		expect(waiting.instances.map((instance) => ({ waitingForMemory: instance.waitingForMemory, waitingForCpu: instance.waitingForCpu }))).toEqual([{ waitingForMemory: true, waitingForCpu: true }]);
+		expect(subtitleOf(waiting)).toBe("1 database running · 1 waiting for CPU · 99.9 GB free");
+		expect(pantry.outcomeOf("sess-a")).toEqual({ state: "pending", progress: "waiting for CPU" });
+		pantry.memoryRuns(true);
+		const started = await pantry.pass();
+		expect(pantry.calls.filter((call) => call.startsWith("up "))).toEqual(["up pantry-1"]);
+		expect(started.instances[0]?.waitingForCpu).toBeUndefined();
 	});
 
 	test("a database no longer due leaves the memory line", async () => {

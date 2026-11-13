@@ -205,9 +205,9 @@ import {
 } from "./transcript-access"
 import { inform, report as defaultReport, type Report } from "../runtime/report"
 import { foreignCallback } from "../runtime/foreign-work"
-import type { StartedBy } from "../machines/memory-admission"
+import type { StartedBy, WaitReason } from "../machines/memory-admission"
 import type { AgentAdmitted, StartMemory } from "../machines/start-memory"
-import type { SessionMemory } from "../machines/session-memory"
+import type { ScopedLaunch, SessionMemory } from "../machines/session-memory"
 import type { Clock, Timers } from "../runtime/timers"
 import { UNWATCHED, type MainThreadWatch } from "../runtime/main-thread-watch"
 import type { LaunchEnvironment } from "../runtime/launch-environment"
@@ -1521,13 +1521,13 @@ export const createConversationHost = (options: {
 
   const memoryWaiting = new Set<string>()
 
-  const markWaitingForMemory = (id: string, epoch: number): Promise<void> =>
+  const markWaitingForMemory = (id: string, epoch: number, reason: WaitReason): Promise<void> =>
     writer.writeIfChanged((document) => {
       const since = new Date(now()).toISOString()
       const { document: next, changed } = mapRecord(document, id, (session) =>
         session.run?.kind !== "conversation" || session.run.summary.epoch !== epoch
           ? session
-          : mapConversationRun(session, (run) => ({ ...run, summary: { ...run.summary, waitingForMemory: { since } } })))
+          : mapConversationRun(session, (run) => ({ ...run, summary: { ...run.summary, waitingForMemory: { since, for: reason } } })))
       return changed ? next : undefined
     }).then(() => undefined)
 
@@ -1539,9 +1539,9 @@ export const createConversationHost = (options: {
         key: id,
         program,
         by,
-        onWaiting: () => {
+        onWaiting: (reason) => {
           memoryWaiting.add(id)
-          marked = markWaitingForMemory(id, epoch)
+          marked = markWaitingForMemory(id, epoch, reason)
           inLine()
         },
       })
@@ -1796,7 +1796,7 @@ export const createConversationHost = (options: {
 
   const memoryOver = (entry: Running, summary: ConversationSummary): ConversationSummary => {
     const since = heldForMemory.get(entry.sessionId)
-    return since === undefined ? summary : { ...summary, waitingForMemory: { since } }
+    return since === undefined ? summary : { ...summary, waitingForMemory: { since, for: "memory" } }
   }
 
   const writeSummary = async (
@@ -2328,9 +2328,9 @@ export const createConversationHost = (options: {
     childScope.own(() => abandon.abort())
     const toolsListed = options.toolsListed({ sessionId: input.sessionId, token: input.token }, abandon.signal)
     let client: TransportClient
+    let launch: ScopedLaunch | undefined
     try {
-      const launch = await options.memory.launch(input.sessionId, { executable: input.executable, args: input.args, env: input.env })
-      childScope.own(() => { launch.ended() })
+      launch = await options.memory.launch(input.sessionId, { executable: input.executable, args: input.args, env: input.env })
       client = await spawnTransport({
         executable: launch.executable,
         args: launch.args,
@@ -2348,10 +2348,16 @@ export const createConversationHost = (options: {
         processGroup: { ledger: processGroupLedger(conversationsDirectory, ledgerId, options.boot) },
         ...(options.replayBudget === undefined ? {} : { replayBudget: options.replayBudget }),
       })
+      const [spawned, scoped] = [client, launch]
+      childScope.own(async () => {
+        await spawned.closed.catch(() => {})
+        scoped.ended()
+      })
       launch.running(client.pid())
     } catch (error) {
       try { await childScope.close() }
       catch (cleanup) { throw new AggregateError([error, cleanup], "Conversation startup and cleanup failed.") }
+      finally { launch?.ended() }
       if (error instanceof ProgramRefusal) speakably(error.message)
       throw error
     }

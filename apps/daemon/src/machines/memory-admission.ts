@@ -9,9 +9,14 @@ export const ADMITTED_SETTLE_MS = 60_000
 export const HEAD_PATIENCE_MS = 120_000
 export const WAITING_RECHECK_MS = 5_000
 export const DERIVED_FLOOR_SHARE = 0.25
+export const DEFAULT_CPU_LIMIT_PERCENT = 60
 
 export type MemoryReading = { readonly totalBytes: number; readonly availableBytes: number }
 export type MemoryProbe = { read(): Promise<MemoryReading> }
+/** The share of the last minute some task waited for a CPU, in percent, or
+ *  `null` on a machine that does not say. */
+export type CpuProbe = { read(): Promise<number | null> }
+export type WaitReason = "memory" | "cpu"
 export type StartedBy = "blocking" | "person" | "automatic"
 export type FloorSource = "set" | "derived"
 
@@ -22,17 +27,23 @@ export type MemoryFacts = {
   readonly floor: FloorSource
   readonly waiting: number
   readonly reservedBytes: number
+  readonly cpuPressurePercent: number | null
+  readonly cpuLimitPercent: number
 }
 
 export type MemoryAsk = { readonly key: string; readonly owner: string; readonly bytes: number; readonly by: StartedBy }
-export type MemoryAnswer = { readonly state: "admitted" } | { readonly state: "waiting"; readonly ahead: number }
+export type MemoryAnswer = { readonly state: "admitted" } | { readonly state: "waiting"; readonly ahead: number; readonly for: WaitReason }
 
+/** A start in the machine's line. `waitsForCpu` holds an automatic start
+ *  while the CPU is saturated; a person's or a blocking start never waits
+ *  for CPU. */
 export type MemoryWait = {
   readonly key: string
   readonly bytes: number
   readonly by: StartedBy
+  readonly waitsForCpu: boolean
   readonly signal?: AbortSignal
-  readonly onWaiting: () => void
+  readonly onWaiting: (reason: WaitReason) => void
 }
 
 /** An admitted start's hold on memory the machine does not show yet:
@@ -54,6 +65,7 @@ type Waiter = {
   readonly start: string | null
   readonly bytes: number
   readonly by: StartedBy
+  readonly waitsForCpu: boolean
   readonly admit: () => void
 }
 
@@ -75,6 +87,8 @@ const ticketId = (owner: string, key: string): string => JSON.stringify([owner, 
 export const createMemoryAdmission = (options: {
   readonly scope: DaemonScope
   readonly probe: MemoryProbe
+  readonly cpu: CpuProbe
+  readonly cpuLimitSetting: () => number
   readonly clock: OwnerClock
   readonly floorSetting: () => number | null
   readonly report: Report
@@ -85,11 +99,13 @@ export const createMemoryAdmission = (options: {
   const ticketOwners = new Map<string, string>()
   const markedAhead = new Set<string>()
   let reservations: Reservation[] = []
+  const reasons = new Map<string, WaitReason>()
   let headSkippedSince: { readonly id: string; readonly at: number } | undefined
   let recheck: unknown
   let pumping: Promise<void> | undefined
   let again = false
   let probeFailing = false
+  let cpuFailing = false
   let stopped = false
 
   const floorOf = (totalBytes: number): { floorBytes: number; floor: FloorSource } => {
@@ -106,6 +122,19 @@ export const createMemoryAdmission = (options: {
     } catch (error) {
       if (!probeFailing) options.report(`[tend] the machine's memory could not be read, so starts are not waiting for memory: ${messageOf(error)}`)
       probeFailing = true
+      return null
+    }
+  }
+
+  const readCpu = async (): Promise<number | null> => {
+    try {
+      const percent = await options.cpu.read()
+      if (cpuFailing) options.report("[tend] the machine's CPU pressure reads again; starts wait for CPU again.")
+      cpuFailing = false
+      return percent
+    } catch (error) {
+      if (!cpuFailing) options.report(`[tend] the machine's CPU pressure could not be read, so starts are not waiting for CPU: ${messageOf(error)}`)
+      cpuFailing = true
       return null
     }
   }
@@ -139,6 +168,7 @@ export const createMemoryAdmission = (options: {
 
   const admitAt = (at: number): void => {
     const [waiter] = line.splice(at, 1)
+    reasons.delete(waiter!.id)
     reservations.push({ id: waiter!.id, bytes: waiter!.bytes, until: clock.now() + ADMITTED_SETTLE_MS })
     waiter!.admit()
   }
@@ -148,9 +178,15 @@ export const createMemoryAdmission = (options: {
     return clock.now() - headSkippedSince.at >= HEAD_PATIENCE_MS
   }
 
-  const admitHeads = (reading: MemoryReading | null): void => {
-    const fits = (waiter: Waiter): boolean =>
-      reading === null || reading.availableBytes - reservedNow() - waiter.bytes >= floorOf(reading.totalBytes).floorBytes
+  const admitHeads = (reading: MemoryReading | null, cpu: number | null): void => {
+    const cpuBusy = cpu !== null && cpu > options.cpuLimitSetting()
+    const fits = (waiter: Waiter): boolean => {
+      const memoryFits = reading === null || reading.availableBytes - reservedNow() - waiter.bytes >= floorOf(reading.totalBytes).floorBytes
+      const cpuHolds = cpuBusy && waiter.waitsForCpu && waiter.by === "automatic"
+      if (memoryFits && !cpuHolds) return true
+      reasons.set(waiter.id, memoryFits ? "cpu" : "memory")
+      return false
+    }
     while (line.length > 0) {
       const head = line[0]!
       if (fits(head)) {
@@ -169,9 +205,9 @@ export const createMemoryAdmission = (options: {
   const pass = async (): Promise<void> => {
     do {
       again = false
-      const reading = line.length === 0 ? null : await read()
+      const [reading, cpu] = line.length === 0 ? [null, null] : await Promise.all([read(), readCpu()])
       if (stopped) return
-      admitHeads(reading)
+      admitHeads(reading, cpu)
     } while (again)
     arm()
   }
@@ -195,6 +231,7 @@ export const createMemoryAdmission = (options: {
     const at = line.findIndex((waiter) => waiter.id === id)
     if (at === -1) return false
     line.splice(at, 1)
+    reasons.delete(id)
     return true
   }
 
@@ -207,6 +244,7 @@ export const createMemoryAdmission = (options: {
     stopped = true
     disarm()
     line.length = 0
+    reasons.clear()
     granted.clear()
     ticketOwners.clear()
     markedAhead.clear()
@@ -227,10 +265,10 @@ export const createMemoryAdmission = (options: {
     stops.add(stop)
     start.signal?.addEventListener("abort", aborted, { once: true })
     const by = markedAhead.delete(start.key) ? "blocking" : start.by
-    enqueue({ id, start: start.key, bytes: start.bytes, by, admit: resolve })
+    enqueue({ id, start: start.key, bytes: start.bytes, by, waitsForCpu: start.waitsForCpu, admit: resolve })
     try {
       await pump()
-      if (line.some((waiter) => waiter.id === id)) start.onWaiting()
+      if (line.some((waiter) => waiter.id === id)) start.onWaiting(reasons.get(id) ?? "memory")
       await promise
       return { settled: () => { settleReservation(id) } }
     } finally {
@@ -247,14 +285,14 @@ export const createMemoryAdmission = (options: {
     const queued = (): boolean => line.some((waiter) => waiter.id === id)
     if (!granted.has(id) && !queued()) {
       ticketOwners.set(id, ask.owner)
-      enqueue({ id, start: null, bytes: ask.bytes, by: ask.by, admit: () => { granted.add(id) } })
+      enqueue({ id, start: null, bytes: ask.bytes, by: ask.by, waitsForCpu: true, admit: () => { granted.add(id) } })
     }
     await pump()
     if (granted.delete(id)) {
       ticketOwners.delete(id)
       return { state: "admitted" }
     }
-    return { state: "waiting", ahead: line.findIndex((waiter) => waiter.id === id) }
+    return { state: "waiting", ahead: line.findIndex((waiter) => waiter.id === id), for: reasons.get(id) ?? "memory" }
   }
 
   const forget = (id: string): void => {
@@ -283,13 +321,15 @@ export const createMemoryAdmission = (options: {
   }
 
   const facts = async (): Promise<MemoryFacts> => {
-    const reading = await probe.read()
+    const [reading, cpu] = await Promise.all([probe.read(), readCpu()])
     return {
       totalBytes: reading.totalBytes,
       availableBytes: reading.availableBytes,
       ...floorOf(reading.totalBytes),
       waiting: line.length,
       reservedBytes: reservedNow(),
+      cpuPressurePercent: cpu,
+      cpuLimitPercent: options.cpuLimitSetting(),
     }
   }
 

@@ -71,6 +71,7 @@ export const createHeavyCommands = (options: {
         key: `heavy:${heavy.sessionId}:${String(++asked)}`,
         bytes: HEAVY_COMMAND_BYTES,
         by: "automatic",
+        waitsForCpu: false,
         signal: patience.signal,
         onWaiting: () => {
           waited = true

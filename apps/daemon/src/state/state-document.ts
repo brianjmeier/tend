@@ -429,17 +429,26 @@ export const decodeChecksOffRecord = (value: unknown, where: string): ChecksOffR
   return { since }
 }
 
-/** This machine's memory floor, when the person set one: a start waits
- *  rather than leave less than this free. Absent, the floor is derived. */
-export type MemoryRecord = { floorBytes: number }
+/** This machine's memory floor and CPU pressure limit, each when the person
+ *  set one: a start waits rather than leave less than the floor free, and an
+ *  automatic start waits while CPU pressure is over the limit. Absent, the
+ *  floor is derived and the limit is the default. */
+export type MemoryRecord = { floorBytes?: number; cpuLimitPercent?: number }
 
 export const decodeMemoryRecord = (value: unknown, where: string): MemoryRecord => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
-  expectExactKeys(value, ["floorBytes"], where)
-  if (typeof value.floorBytes !== "number" || !Number.isSafeInteger(value.floorBytes) || value.floorBytes < 0) {
+  expectKeys(value, [], ["floorBytes", "cpuLimitPercent"], where)
+  const { floorBytes, cpuLimitPercent } = value
+  if (floorBytes !== undefined && (typeof floorBytes !== "number" || !Number.isSafeInteger(floorBytes) || floorBytes < 0)) {
     refuse(`${where}.floorBytes must be a whole number of bytes`)
   }
-  return { floorBytes: value.floorBytes }
+  if (cpuLimitPercent !== undefined && (typeof cpuLimitPercent !== "number" || !Number.isSafeInteger(cpuLimitPercent) || cpuLimitPercent < 1 || cpuLimitPercent > 100)) {
+    refuse(`${where}.cpuLimitPercent must be a whole percentage from 1 to 100`)
+  }
+  return {
+    ...(floorBytes === undefined ? {} : { floorBytes: floorBytes as number }),
+    ...(cpuLimitPercent === undefined ? {} : { cpuLimitPercent: cpuLimitPercent as number }),
+  }
 }
 
 export const COMPOSER_RECENTS_MAX = 5

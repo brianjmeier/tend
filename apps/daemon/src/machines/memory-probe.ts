@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises"
 import { totalmem } from "node:os"
 
-import type { MemoryProbe, MemoryReading } from "./memory-admission"
+import type { CpuProbe, MemoryProbe, MemoryReading } from "./memory-admission"
 import type { MachineProcess, ProcessLister, ScopeEvents, SystemdUser } from "./session-memory"
 import type { ResidentReader } from "./start-memory"
 
@@ -38,6 +38,32 @@ export const realMemoryProbe = (platform: NodeJS.Platform): MemoryProbe => ({
     ? readingOfMemoryLevel(await memoryLevel(), totalmem())
     : readingOfMeminfo(await readFile("/proc/meminfo", "utf8")),
 })
+
+export const cpuPressureOf = (text: string): number => {
+  const match = /^some .*\bavg60=(\d+(?:\.\d+)?)/m.exec(text)
+  if (match === null) throw new Error("/proc/pressure/cpu has no some avg60.")
+  return Number(match[1])
+}
+
+/** Linux: `/proc/pressure/cpu`'s `some avg60`, or `null` on a kernel without
+ *  pressure stall information. macOS does not say. */
+export const realCpuProbe = (platform: NodeJS.Platform): CpuProbe => ({
+  read: async () => {
+    if (platform === "darwin") return null
+    const text = await readIfThere("/proc/pressure/cpu")
+    return text === null ? null : cpuPressureOf(text)
+  },
+})
+
+export const usageOfCpuStat = (text: string): number | null => {
+  const match = /^usage_usec (\d+)$/m.exec(text)
+  return match === null ? null : Number(match[1])
+}
+
+export const scopeUnitsOf = (text: string): string[] =>
+  text.split("\n").flatMap((line) => /^(tend-sess-\S+\.scope)\s/.exec(line.trim() + " ")?.[1] ?? [])
+
+export const procsOf = (text: string): number => text.split("\n").filter((line) => /^\d+$/.test(line.trim())).length
 
 export const residentOfStatus = (text: string): number | null => {
   const match = /^VmRSS:\s+(\d+)\s+kB$/m.exec(text)
@@ -119,11 +145,11 @@ export const realSystemdUser = (platform: NodeJS.Platform, environment: Readonly
     if (proof.code !== 0) return { off: `systemd --user did not start a scope (${proof.stderr.trim() || `exit ${String(proof.code)}`})` }
     return { runner, environment: Object.fromEntries(SYSTEMD_ENVIRONMENT.flatMap((name) => environment[name] === undefined ? [] : [[name, environment[name]!]])) }
   },
-  reserve: async (bytes) => {
+  reserve: async (daemon) => {
     const own = await readIfThere("/proc/self/cgroup")
     const service = own === null ? null : serviceOfCgroup(cgroupOfProc(own))
     if (service === null) return null
-    const set = await run(["systemctl", "--user", "set-property", "--runtime", service, `MemoryMin=${String(Math.floor(bytes / KIB / KIB))}M`])
+    const set = await run(["systemctl", "--user", "set-property", "--runtime", service, `MemoryMin=${String(Math.floor(daemon.memoryBytes / KIB / KIB))}M`, `CPUWeight=${String(daemon.cpuWeight)}`])
     if (set.code !== 0) throw new Error(`systemctl set-property ${service} exited ${String(set.code)}: ${set.stderr.trim()}`)
     return service
   },
@@ -134,6 +160,26 @@ export const realSystemdUser = (platform: NodeJS.Platform, environment: Readonly
   events: async (cgroup) => {
     const text = await readIfThere(`/sys/fs/cgroup${cgroup}/memory.events`)
     return text === null ? null : eventsOfMemoryEvents(text)
+  },
+  cpuUsage: async (cgroup) => {
+    const text = await readIfThere(`/sys/fs/cgroup${cgroup}/cpu.stat`)
+    return text === null ? null : usageOfCpuStat(text)
+  },
+  scopes: async () => {
+    const listed = await run(["systemctl", "--user", "list-units", "--type=scope", "--all", "--plain", "--no-legend", "--no-pager", "tend-sess-*.scope"])
+    if (listed.code !== 0) throw new Error(`systemctl list-units exited ${String(listed.code)}: ${listed.stderr.trim()}`)
+    return scopeUnitsOf(listed.stdout)
+  },
+  stop: async (unit) => {
+    const shown = await run(["systemctl", "--user", "show", "--property=ControlGroup", "--value", unit])
+    const cgroup = shown.stdout.trim()
+    if (shown.code !== 0 || cgroup === "") return 0
+    const procs = await readIfThere(`/sys/fs/cgroup${cgroup}/cgroup.procs`)
+    const left = procs === null ? 0 : procsOf(procs)
+    if (left === 0) return 0
+    const stopped = await run(["systemctl", "--user", "stop", unit])
+    if (stopped.code !== 0) throw new Error(`systemctl stop ${unit} exited ${String(stopped.code)}: ${stopped.stderr.trim()}`)
+    return left
   },
 })
 

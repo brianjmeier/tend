@@ -488,6 +488,13 @@ describe("topRowsOf", () => {
 		const rows = topRowsOf(screenOf(workers, sessions), workers, sessions, NO_CODE, NOW, "brian");
 		expect(rows.map((each) => [each.life, each.word])).toEqual([["queued", "waiting for memory"]]);
 	});
+	test("a Worker whose automatic start waits while its machine's CPU is saturated reads waiting for CPU, queued", () => {
+		const forCpu = { since: ago(1), for: "cpu" as const };
+		const sessions = [session("held", { lastActiveAt: ago(1), conversation: { status: "idle", pendingRequests: 0, asks: { waiting: 0, open: 0 }, waitingForMemory: forCpu } })];
+		const workers = [worker("w-held", "held")];
+		const rows = topRowsOf(screenOf(workers, sessions), workers, sessions, NO_CODE, NOW, "brian");
+		expect(rows.map((each) => [each.life, each.word])).toEqual([["queued", "waiting for CPU"]]);
+	});
 	test("a Worker whose handoff to Pull Requests is waiting carries the reason as its chip", () => {
 		const sessions = [session("handing")];
 		const workers = [worker("w-handing", "handing")];

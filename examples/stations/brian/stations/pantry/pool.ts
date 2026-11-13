@@ -37,7 +37,7 @@ import { blockOfPort, databasePortOf, isPortTaken, NEED_OF, projectOf, troubleOf
 import { goldenKeyOf, goldenProjectOf, goldenRemoving, recordOf, shortKeyOf, type Golden, type ReadyGolden } from "./golden";
 import { configurationOf, diskOf, admitsStorage, changesStorage, freeableOf, isRunning, isUsable, leaseAdmissionOf, placementOf, readinessOf, roomOf, schemaOf, startOf, type Freeable } from "./lease-policy";
 import type { Shown } from "./lib/rules-engine";
-import { gigabytes, WAITING_WORDS, type Figures, type PantryDraw, type PantryEvent, type Stray, type WaitingFor } from "./view";
+import { gigabytes, WAITING_WORDS, type Figures, type MachineWait, type PantryDraw, type PantryEvent, type Stray, type WaitingFor } from "./view";
 
 export type { PantryDraw } from "./view";
 
@@ -130,6 +130,17 @@ export type PoolStore = { read(): Promise<PoolState>; write(state: PoolState): P
 /** A waiting note names this many running holders, then counts the rest. */
 const HOLDERS_NAMED = 3;
 
+type MemoryAnswer = Awaited<ReturnType<Tend["memory"]["ask"]>>;
+
+/** What a start waits for: CPU when the machine says so; a tend too old to say holds starts only for memory. */
+const machineWaitOf = (answer: MemoryAnswer | null): MachineWait =>
+	answer !== null && answer.state === "waiting" && "for" in answer && answer.for === "cpu" ? "cpu" : "memory";
+
+const heldOf = (wait: MachineWait | undefined): { waitingForMemory?: true; waitingForCpu?: true } => {
+	if (wait === undefined) return {};
+	return wait === "cpu" ? { waitingForMemory: true, waitingForCpu: true } : { waitingForMemory: true };
+};
+
 export type PoolDeps = {
 	store: PoolStore;
 	driver: SupabaseDriver;
@@ -180,7 +191,7 @@ export const createPantry = (deps: PoolDeps) => {
 	const { now } = deps;
 	const iso = (at: number) => new Date(at).toISOString();
 	const jobs = new Map<string, Promise<void>>();
-	const waitingForMemory = new Set<string>();
+	const waitingForMemory = new Map<string, MachineWait>();
 	const waitingForRoom = new Set<string>();
 	const unremovable = new Set<string>();
 	const toldOnce = new Map<string, string>();
@@ -393,12 +404,12 @@ export const createPantry = (deps: PoolDeps) => {
 				running += 1;
 				start.run();
 			} else if (decision === "wait for memory") {
-				waitingForMemory.add(start.key);
+				waitingForMemory.set(start.key, machineWaitOf(memory));
 			} else {
 				waitingForRoom.add(start.key);
 			}
 		}
-		for (const key of [...waitingForMemory].filter((held) => !due.some((start) => start.key === held) || waitingForRoom.has(held))) {
+		for (const key of [...waitingForMemory.keys()].filter((held) => !due.some((start) => start.key === held) || waitingForRoom.has(held))) {
 			waitingForMemory.delete(key);
 			await deps.memory.withdraw({ key });
 		}
@@ -1059,7 +1070,7 @@ export const createPantry = (deps: PoolDeps) => {
 			key: shortKeyOf(golden.key), digest: golden.digest.slice(0, 12), state: golden.state, lastUsedAt: golden.lastUsedAt,
 			databases: state.instances.filter((instance) => instance.golden === golden.key).length,
 			...(golden.state === "failed" ? { error: golden.error } : {}),
-			...(waitingForMemory.has(goldenJobOf(golden.key)) ? { waitingForMemory: true as const } : {}),
+			...heldOf(waitingForMemory.get(goldenJobOf(golden.key))),
 		})),
 		instances: state.instances.map((instance) => ({
 			id: instance.id, mode: instance.mode, needs: instance.needs, state: instance.state, block: instance.block, dirty: instance.dirty,
@@ -1069,7 +1080,7 @@ export const createPantry = (deps: PoolDeps) => {
 			...(instance.idleSince === undefined ? {} : { idleSince: instance.idleSince }),
 			...(instance.stoppedAt === undefined ? {} : { stoppedAt: instance.stoppedAt }),
 			...(instance.state !== "failed" || instance.error === undefined ? {} : { error: instance.error }),
-			...(waitingForMemory.has(memoryKeyOf(instance.id)) ? { waitingForMemory: true as const } : {}),
+			...heldOf(waitingForMemory.get(memoryKeyOf(instance.id))),
 			...(instance.reclaimed === undefined ? {} : { reclaimed: { name: instance.reclaimed.name, why: instance.reclaimed.why } }),
 			leases: leasesOn(state, instance.id).map((lease) => ({ id: lease.id, holder: lease.holder.sessionId, name: lease.holder.name, station: lease.holder.station, since: lease.pausedAt ?? lease.grantedAt, configured: lease.configured !== undefined, paused: lease.pausedAt !== null, kept: lease.kept, lastUsedAt: lease.lastUsedAt })),
 		})),
@@ -1096,7 +1107,7 @@ export const createPantry = (deps: PoolDeps) => {
 		if (lease.request === undefined || instance === undefined || (instance.state !== "preparing" && instance.state !== "starting")) return [];
 		const key = memoryKeyOf(instance.id);
 		if (waitingForRoom.has(key)) return [[lease.request, "room"]];
-		return [[lease.request, waitingForMemory.has(key) ? "memory" : "starting"]];
+		return [[lease.request, waitingForMemory.get(key) ?? "starting"]];
 	};
 
 	const minuteOf = (at: string): string => `${at.slice(0, 16).replace("T", " ")}Z`;

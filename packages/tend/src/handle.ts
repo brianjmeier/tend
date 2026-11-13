@@ -1036,6 +1036,12 @@ export type MachineMemory = {
   /** Memory held for admitted starts the machine does not show yet;
    *  `null` from a daemon too old to say. */
   reservedBytes: number | null
+  /** The share of the last minute some task waited for a CPU, in percent;
+   *  `null` where the machine does not say, or from an older daemon. */
+  cpuPressurePercent: number | null
+  /** Automatic starts wait while CPU pressure is over this percentage;
+   *  `null` from a daemon too old to say. */
+  cpuLimitPercent: number | null
 }
 
 export type MemoryListing = {
@@ -1050,7 +1056,9 @@ export type MemoryAskInput = { key: string; bytes: number }
 
 /** `admitted`: start it now. `waiting`: not yet — `ahead` starts go first;
  *  ask again with the same key. */
-export type MemoryAskAnswer = { state: "admitted" } | { state: "waiting"; ahead: number }
+/** `for`: what the start waits for, memory or, for an automatic start, a
+ *  saturated CPU. */
+export type MemoryAskAnswer = { state: "admitted" } | { state: "waiting"; ahead: number; for: "memory" | "cpu" }
 
 /** `newest`: the machine's newest report revision, answered only to a
  *  listing asked with `since`; a host without it is an older daemon that

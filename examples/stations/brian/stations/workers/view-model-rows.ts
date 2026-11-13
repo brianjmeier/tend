@@ -12,7 +12,7 @@ import { branchOf } from "./lib/roster-entry";
 import { slotFromDisplayName } from "./lib/worker-identity";
 import { groupBy } from "./lib/group-by";
 import { ageOf, clip } from "./lib/text";
-import { isWaitingForMemory, ROW_WORD, sessionLife, WAITING_FOR_MEMORY, type RowLife } from "./lib/session-life";
+import { isWaitingForMemory, machineWaitWord, ROW_WORD, sessionLife, type RowLife } from "./lib/session-life";
 import type { Ask } from "./lib/asks";
 import { rowAskOf, type RowAsk } from "./lib/asks-rows";
 import type { ConversationAsk } from "tend/kit";
@@ -219,7 +219,7 @@ export const codeChipOf = (sessionId: string, { monitors, saved }: CodeFacts): C
 const codeOf = (sessionId: string | null, code: CodeFacts): CodeChip | null => (sessionId === null ? null : codeChipOf(sessionId, code));
 
 const wordOf = (life: RowLife, worker: WorkerSummary | undefined, session: ScreenSession | undefined): string => {
-	if (isWaitingForMemory(session)) return WAITING_FOR_MEMORY;
+	if (isWaitingForMemory(session)) return machineWaitWord(session);
 	if (worker?.state === "returned" && worker.result?.status === "failed") return "failed";
 	if (worker?.state === "returned" && worker.result?.status === "cancelled") return "cancelled";
 	if (worker?.state === "failed" && worker.failure !== undefined) return "launch failed";
@@ -280,7 +280,7 @@ const looseRowOf = (session: ScreenSession, { now, asks, filed, handoffs }: RowF
 	const displayName = session.displayName ?? session.id;
 	const life = sessionLife(session);
 	const work = workOf({ life, lastActiveAt: session.lastActiveAt ?? session.createdAt ?? null, now });
-	const word = isWaitingForMemory(session) ? WAITING_FOR_MEMORY : ROW_WORD[life];
+	const word = isWaitingForMemory(session) ? machineWaitWord(session) : ROW_WORD[life];
 	return withRecordAsk({
 		slot: looseSlot(session.id),
 		sessionId: session.id,

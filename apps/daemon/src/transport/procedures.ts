@@ -97,7 +97,8 @@ import type { Reports } from "../reports/reports"
 import type { Report } from "../runtime/report"
 import type { LogGroups } from "../diagnostics/log-groups"
 import { OPEN_ASKS_PROCEDURE, type OpenAskSession } from "../../../../packages/protocol/src/open-asks-wire"
-import type { MachineMemoryOwner } from "../machines/machine-memory"
+import { isCpuLimit, type MachineMemoryOwner } from "../machines/machine-memory"
+import { DEFAULT_CPU_LIMIT_PERCENT } from "../machines/memory-admission"
 import type { IsolateRunner } from "../isolate/isolate-runner"
 import type { Clock } from "../../../../packages/protocol/src/clock"
 import type { SavedCodeRunInput } from "../../../../packages/tend/src/saved-code"
@@ -1662,15 +1663,24 @@ export const buildProcedures = (options: {
     },
     "memory.configure": async (input, execution) => {
       requireUser(execution)
-      const body = expectOnly(input, "memory.configure", ["machine", "floorBytes"])
+      const body = expectOnly(input, "memory.configure", ["machine", "floorBytes", "cpuLimitPercent"])
       const machine = expectString(body.machine, "memory.configure machine")
       const memory = requireMemory()
       if (machine !== memory.machine) speakably(`This daemon keeps the memory floor of ${memory.machine}, not ${machine}.`)
-      const floorBytes = body.floorBytes === null ? null : body.floorBytes
-      if (floorBytes !== null && (typeof floorBytes !== "number" || !Number.isSafeInteger(floorBytes) || floorBytes < 0)) {
+      const { floorBytes, cpuLimitPercent } = body
+      if (floorBytes === undefined && cpuLimitPercent === undefined) {
+        speakably("memory.configure takes floorBytes, cpuLimitPercent, or both.")
+      }
+      if (floorBytes !== undefined && floorBytes !== null && (typeof floorBytes !== "number" || !Number.isSafeInteger(floorBytes) || floorBytes < 0)) {
         speakably("memory.configure takes floorBytes: a whole number of bytes, or null for a quarter of the machine.")
       }
-      await memory.configure(floorBytes)
+      if (cpuLimitPercent !== undefined && cpuLimitPercent !== null && (typeof cpuLimitPercent !== "number" || !isCpuLimit(cpuLimitPercent))) {
+        speakably(`memory.configure takes cpuLimitPercent: a whole percentage from 1 to 100, or null for ${String(DEFAULT_CPU_LIMIT_PERCENT)}%.`)
+      }
+      await memory.configure({
+        ...(floorBytes === undefined ? {} : { floorBytes: floorBytes as number | null }),
+        ...(cpuLimitPercent === undefined ? {} : { cpuLimitPercent: cpuLimitPercent as number | null }),
+      })
       return { hosts: [{ machine: memory.machine, local: true }], unreachable: [] }
     },
     "accounts.list": async (input, execution) => {

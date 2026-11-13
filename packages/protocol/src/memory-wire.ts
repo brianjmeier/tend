@@ -5,6 +5,7 @@ const refused = (): never => { throw new Error("The memory listing was refused."
 const text = (value: unknown): string => typeof value === "string" ? value : refused()
 const record = (value: unknown): Record<string, unknown> => isRecord(value) ? value : refused()
 const list = (value: unknown): readonly unknown[] => Array.isArray(value) ? value : refused()
+const percent = (value: unknown): number => typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 100 ? value : refused()
 const count = (value: unknown): number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : refused()
 
 export const decodeMachineMemory = (value: unknown): MachineMemory => {
@@ -17,6 +18,8 @@ export const decodeMachineMemory = (value: unknown): MachineMemory => {
     floor,
     waiting: count(memory.waiting),
     reservedBytes: memory.reservedBytes === undefined || memory.reservedBytes === null ? null : count(memory.reservedBytes),
+    cpuPressurePercent: memory.cpuPressurePercent === undefined || memory.cpuPressurePercent === null ? null : percent(memory.cpuPressurePercent),
+    cpuLimitPercent: memory.cpuLimitPercent === undefined || memory.cpuLimitPercent === null ? null : percent(memory.cpuLimitPercent),
   }
 }
 
@@ -38,6 +41,6 @@ export const decodeMemoryListing = (value: unknown): MemoryListing => {
 export const decodeMemoryAskAnswer = (value: unknown): MemoryAskAnswer => {
   const answer = record(value)
   if (answer.state === "admitted") return { state: "admitted" }
-  if (answer.state === "waiting") return { state: "waiting", ahead: count(answer.ahead) }
+  if (answer.state === "waiting") return { state: "waiting", ahead: count(answer.ahead), for: answer.for === "cpu" ? "cpu" : "memory" }
   return refused()
 }

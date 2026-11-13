@@ -1635,7 +1635,7 @@ export const TEND_TOOL_DEFINITIONS = [
   {
     name: "memory.machines",
     kind: "read",
-    description: "Read the memory of this machine and each machine it reaches: {hosts: [{machine, local, memory: {totalBytes, availableBytes, floorBytes, floor, waiting, reservedBytes}}], unreachable}. An agent or a database waits to start while starting it would leave less than floorBytes available after reservedBytes, the memory held for admitted starts that are not running yet (null from an older daemon).",
+    description: "Read the memory of this machine and each machine it reaches: {hosts: [{machine, local, memory: {totalBytes, availableBytes, floorBytes, floor, waiting, reservedBytes, cpuPressurePercent, cpuLimitPercent}}], unreachable}. An agent or a database waits to start while starting it would leave less than floorBytes available after reservedBytes, the memory held for admitted starts that are not running yet (null from an older daemon). An automatic start also waits while cpuPressurePercent, the share of the last minute some task waited for a CPU, is over cpuLimitPercent (each null where the machine does not say or from an older daemon).",
     input: { type: "object", additionalProperties: false, required: [], properties: {} },
   },
 ] as const satisfies readonly TendToolDefinition[]

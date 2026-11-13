@@ -129,7 +129,7 @@ import { decodeStationHealthListing } from "../../../../packages/protocol/src/st
 import { decodeLogGroupListing } from "../../../../packages/protocol/src/log-groups-wire"
 import { decodeMemoryListing } from "../../../../packages/protocol/src/memory-wire"
 import { createMachineMemory } from "../machines/machine-memory"
-import { realMemoryProbe, realProcessLister, realResidentReader, realSystemdUser } from "../machines/memory-probe"
+import { realCpuProbe, realMemoryProbe, realProcessLister, realResidentReader, realSystemdUser } from "../machines/memory-probe"
 import { bindAccounts } from "./account-bindings"
 import { inform, report as daemonReport } from "../runtime/report"
 import { createHomeMailOutbox, homeMailDelivery, rosterSender, rosterSessions, routeMailHome, startHomeMailCourier } from "../machines/home-mail"
@@ -516,6 +516,7 @@ const boot = bootDaemonWithRollback({
       machine: machineId,
       scope: runtime.scope("services"),
       probe: realMemoryProbe(process.platform),
+      cpu: realCpuProbe(process.platform),
       resident: realResidentReader(process.platform),
       systemd: realSystemdUser(process.platform, process.env),
       processes: realProcessLister(process.platform),

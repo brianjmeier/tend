@@ -197,10 +197,12 @@ export const decodeMovedFor = (value: unknown, where: string, refuse: Refuse): M
 }
 
 export const decodeMemoryHold = (value: unknown, where: string, refuse: Refuse): MemoryHold => {
-  const hold = expectExactRecord(value, ["since"], where, refuse)
+  const hold = expectRecord(value, where, refuse)
+  expectKeys(hold, ["since"], ["for"], where, refuse)
   const since = expectNullableString(hold.since, `${where}.since`, refuse)
   if (since === null || Number.isNaN(Date.parse(since))) refuse(`${where}.since must be a time`)
-  return { since: since as string }
+  if (hold.for !== undefined && hold.for !== "memory" && hold.for !== "cpu") refuse(`${where}.for must be "memory" or "cpu"`)
+  return { since: since as string, for: hold.for === "cpu" ? "cpu" : "memory" }
 }
 
 export const decodeFallbackProbe = (value: unknown, where: string, refuse: Refuse): FallbackProbe => {

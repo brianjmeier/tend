@@ -5615,14 +5615,44 @@ describe("mail held behind a turn is never lost", () => {
   })
 })
 
+describe("a conversation's session scope ends with its program", () => {
+  test("resting a conversation ends its scope once, only after its program is gone, and a turn in between keeps it", async () => {
+    const ends: { pid: number | null; alive: boolean }[] = []
+    let pid: number | null = null
+    const memory = {
+      wait: plentyOfMemory.wait,
+      launch: async (_sessionId: string, program: Parameters<typeof plentyOfMemory.launch>[1]) => ({
+        ...program,
+        running: (running: number | null) => { pid = running },
+        ended: () => { ends.push({ pid, alive: pid !== null && isRunning(pid) }) },
+      }),
+    }
+    const { host } = await world({ memory })
+    const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Leaves things", program: fakeProgram, prompt: { message: "hello", voice: PERSON } })
+    await until(() => said(host, id).includes("You said: hello") ? true : undefined, "the first turn")
+    expect(ends).toEqual([])
+    await host.rest(id, "person")
+    await until(() => ends.length > 0 ? true : undefined, "the scope ended")
+    expect(ends).toEqual([{ pid, alive: false }])
+  })
+})
+
+const isRunning = (pid: number): boolean => {
+  try { process.kill(pid, 0); return true }
+  catch { return false }
+}
+
 describe("a conversation waits for its machine's memory", () => {
-  const scarceMemory = () => {
+  const scarceMemory = (options: { readonly cpuPercent: number | null } = { cpuPercent: null }) => {
     const runtime = createDaemonRuntime()
     const clock = testClock({ startsAt: 1_000_000_000_000 })
-    let availableBytes = 4.5 * GIB
+    let availableBytes = options.cpuPercent === null ? 4.5 * GIB : 16 * GIB
+    let cpuPercent = options.cpuPercent
     const admission = createMemoryAdmission({
       scope: runtime.scope("services"),
       probe: { read: async () => ({ totalBytes: 32 * GIB, availableBytes }) },
+      cpu: { read: async () => cpuPercent },
+      cpuLimitSetting: () => 60,
       clock,
       floorSetting: () => 4 * GIB,
       report: () => {},
@@ -5631,7 +5661,7 @@ describe("a conversation waits for its machine's memory", () => {
     return {
       memory: { wait: memory.wait, launch: plentyOfMemory.launch },
       admission,
-      frees: async () => { availableBytes = 16 * GIB; await clock.advance(WAITING_RECHECK_MS) },
+      frees: async () => { availableBytes = 16 * GIB; cpuPercent = null; await clock.advance(WAITING_RECHECK_MS) },
       dispose: () => runtime.dispose(),
     }
   }
@@ -5645,6 +5675,18 @@ describe("a conversation waits for its machine's memory", () => {
     expect(said(host, id)).not.toContain("You said: hello")
     await machine.frees()
     await until(() => said(host, id).includes("You said: hello") ? true : undefined, "the first turn after memory freed")
+    expect(runOf(writer, id).summary.waitingForMemory).toBeUndefined()
+    await machine.dispose()
+  })
+
+  test("an automatic start held by CPU pressure is on the board waiting for CPU, and starts when it drops", async () => {
+    const machine = scarceMemory({ cpuPercent: 80 })
+    const { host, writer } = await world({ memory: machine.memory })
+    const { id } = await host.spawnInto("workers", { keepAlive: false, by: "automatic", displayName: "Waits for CPU", program: fakeProgram, prompt: { message: "hello", voice: PERSON } })
+    await until(() => runOf(writer, id).summary.waitingForMemory !== undefined ? true : undefined, "the conversation waiting for CPU")
+    expect(runOf(writer, id).summary.waitingForMemory?.for).toBe("cpu")
+    await machine.frees()
+    await until(() => said(host, id).includes("You said: hello") ? true : undefined, "the first turn after CPU freed")
     expect(runOf(writer, id).summary.waitingForMemory).toBeUndefined()
     await machine.dispose()
   })

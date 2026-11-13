@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { ageOf, Banner, controlKey, type DotState, EmptyState, Plate, Press, type Projection, type RegionProps, StateDot, Tip, useIntents, useNow } from "tend/kit";
 
-import { gigabytes, NOT_YET_DRAWN, unusedWords, WAITING_WORDS, type DrawnInstance, type DrawnLease, type DrawnSchema, type PantryDraw, type Stray } from "./view";
+import { gigabytes, heldWords, NOT_YET_DRAWN, unusedWords, WAITING_WORDS, type DrawnInstance, type DrawnLease, type DrawnSchema, type PantryDraw, type Stray } from "./view";
 import { countWord } from "./lib/text";
 
 export { present } from "./presentation";
@@ -33,11 +33,13 @@ const UNHELD: Record<DrawnInstance["state"], string> = { preparing: "Preparing",
 const SCHEMA_DOT: Record<DrawnSchema["state"], DotState> = { building: "working", ready: "settled", failed: "broken", removing: "stopping" };
 const SCHEMA_WORD: Record<DrawnSchema["state"], string> = { building: "preparing", ready: "prepared", failed: "failed to prepare", removing: "removing" };
 
+const capitalized = (words: string): string => `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
+
 const leaseWord = (lease: LeaseRow, instance: DrawnInstance): string => {
 	if (lease.isReleasing) return "releasing";
 	if (lease.paused && lease.kept) return "paused · kept";
 	if (lease.paused) return "paused";
-	if (instance.waitingForMemory === true) return "waiting for memory";
+	if (instance.waitingForMemory === true) return heldWords(instance);
 	if (instance.state === "starting") return "starting";
 	if (instance.state === "stopped") return "stopped";
 	return lease.configured ? instance.mode : "configuring";
@@ -95,7 +97,7 @@ export default function PantryView({ draw, dispatch, stage }: RegionProps<Pantry
 		);
 		if (instance.leases.length === 0) {
 			return [
-				<Line key={instance.id} dot={instance.waitingForMemory === true ? "queued" : DOT[instance.state]} age="" main={<><span className="min-w-0 flex-1 truncate text-muted">{instance.waitingForMemory === true ? "Waiting for memory" : UNHELD[instance.state]} {instance.id}</span><Quiet>{instance.mode}</Quiet><Quiet>{instance.needs}</Quiet><Address address={instance.address} /></>} />,
+				<Line key={instance.id} dot={instance.waitingForMemory === true ? "queued" : DOT[instance.state]} age="" main={<><span className="min-w-0 flex-1 truncate text-muted">{instance.waitingForMemory === true ? capitalized(heldWords(instance)) : UNHELD[instance.state]} {instance.id}</span><Quiet>{instance.mode}</Quiet><Quiet>{instance.needs}</Quiet><Address address={instance.address} /></>} />,
 				failed,
 			];
 		}
@@ -182,7 +184,7 @@ export default function PantryView({ draw, dispatch, stage }: RegionProps<Pantry
 								<Line
 									dot={schema.waitingForMemory === true ? "queued" : SCHEMA_DOT[schema.state]}
 									age={ageOf(schema.lastUsedAt, now)}
-									main={<><span className="font-mono">{schema.key}</span><Quiet>{schema.waitingForMemory === true ? "waiting for memory" : SCHEMA_WORD[schema.state]}</Quiet><Quiet>{countWord(schema.databases, "database")}</Quiet></>}
+									main={<><span className="font-mono">{schema.key}</span><Quiet>{schema.waitingForMemory === true ? heldWords(schema) : SCHEMA_WORD[schema.state]}</Quiet><Quiet>{countWord(schema.databases, "database")}</Quiet></>}
 								/>
 							</div>
 						</Tip>,

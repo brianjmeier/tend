@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 
 import { testClock, SECOND } from "../../../../packages/protocol/src/test-clock"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
-import { ADMITTED_SETTLE_MS, createMemoryAdmission, GIB, HEAD_PATIENCE_MS, WAITING_RECHECK_MS, type MemoryHold, type MemoryReading } from "./memory-admission"
+import { ADMITTED_SETTLE_MS, createMemoryAdmission, DEFAULT_CPU_LIMIT_PERCENT, GIB, HEAD_PATIENCE_MS, WAITING_RECHECK_MS, type MemoryHold, type MemoryReading } from "./memory-admission"
 import { createStartMemory, START_FLOOR_BYTES, START_SAMPLE_MS, MIB } from "./start-memory"
 
 const DATABASE = 100 * MIB
@@ -17,18 +17,22 @@ const machine = (options: { availableGiB: number; floorGiB?: number | null; tota
   let reading: MemoryReading | Error = { totalBytes: (options.totalGiB ?? 32) * GIB, availableBytes: options.availableGiB * GIB }
   let floor = options.floorGiB === undefined ? 4 * GIB : options.floorGiB === null ? null : options.floorGiB * GIB
   const said: string[] = []
+  let cpu: number | null = null
   const gate = createMemoryAdmission({
     scope: runtime.scope("services"),
     probe: { read: async () => { if (reading instanceof Error) throw reading; return reading } },
+    cpu: { read: async () => cpu },
+    cpuLimitSetting: () => DEFAULT_CPU_LIMIT_PERCENT,
     clock,
     floorSetting: () => floor,
     report: (line) => { said.push(line) },
   })
   const started: string[] = []
   const waited: string[] = []
+  const waitedFor: string[] = []
   const holds = new Map<string, MemoryHold>()
-  const start = (key: string, by: "person" | "automatic" | "blocking", bytes = GIB) =>
-    gate.wait({ key, bytes, by, onWaiting: () => { waited.push(key) } }).then((hold) => { holds.set(key, hold); started.push(key) }, (error: unknown) => { started.push(`${key} refused: ${(error as Error).message}`) })
+  const start = (key: string, by: "person" | "automatic" | "blocking", bytes = GIB, waitsForCpu = true) =>
+    gate.wait({ key, bytes, by, waitsForCpu, onWaiting: (reason) => { waited.push(key); waitedFor.push(`${key}: ${reason}`) } }).then((hold) => { holds.set(key, hold); started.push(key) }, (error: unknown) => { started.push(`${key} refused: ${(error as Error).message}`) })
   return {
     runtime,
     gate,
@@ -36,7 +40,9 @@ const machine = (options: { availableGiB: number; floorGiB?: number | null; tota
     said,
     started,
     waited,
+    waitedFor,
     start,
+    pressure: (percent: number | null) => { cpu = percent },
     holds,
     free: (availableGiB: number) => { reading = { totalBytes: (options.totalGiB ?? 32) * GIB, availableBytes: availableGiB * GIB } },
     breakProbe: () => { reading = new Error("no /proc") },
@@ -205,7 +211,7 @@ describe("starting work against the machine's memory", () => {
     void m.start("b", "automatic")
     await m.settle()
     expect(m.started).toEqual(["a"])
-    expect(await m.gate.facts()).toEqual({ totalBytes: 32 * GIB, availableBytes: 9.5 * GIB, floorBytes: 8 * GIB, floor: "derived", waiting: 1, reservedBytes: GIB })
+    expect(await m.gate.facts()).toEqual({ totalBytes: 32 * GIB, availableBytes: 9.5 * GIB, floorBytes: 8 * GIB, floor: "derived", waiting: 1, reservedBytes: GIB, cpuPressurePercent: null, cpuLimitPercent: DEFAULT_CPU_LIMIT_PERCENT })
     m.setFloor(2)
     expect(await m.gate.facts()).toMatchObject({ floorBytes: 2 * GIB, floor: "set" })
   })
@@ -213,12 +219,12 @@ describe("starting work against the machine's memory", () => {
   test("a station asks without waiting, and its next ask takes the start", async () => {
     const m = machine({ availableGiB: 4.5 })
     const ask = { key: "database pantry-1", owner: "pantry", bytes: 2 * GIB, by: "automatic" } as const
-    expect(await m.gate.ask(ask)).toEqual({ state: "waiting", ahead: 0 })
-    expect(await m.gate.ask({ ...ask, key: "database pantry-2" })).toEqual({ state: "waiting", ahead: 1 })
+    expect(await m.gate.ask(ask)).toEqual({ state: "waiting", ahead: 0, for: "memory" })
+    expect(await m.gate.ask({ ...ask, key: "database pantry-2" })).toEqual({ state: "waiting", ahead: 1, for: "memory" })
     m.free(7)
     await m.clock.advance(WAITING_RECHECK_MS)
     expect(await m.gate.ask(ask)).toEqual({ state: "admitted" })
-    expect(await m.gate.ask({ ...ask, key: "database pantry-2" })).toEqual({ state: "waiting", ahead: 0 })
+    expect(await m.gate.ask({ ...ask, key: "database pantry-2" })).toEqual({ state: "waiting", ahead: 0, for: "memory" })
   })
 
   test("a station's admitted start stops counting once the station says it runs", async () => {
@@ -232,7 +238,7 @@ describe("starting work against the machine's memory", () => {
 
   test("a station that stops leaves the line, and the next in line goes", async () => {
     const m = machine({ availableGiB: 5.5 })
-    expect(await m.gate.ask({ key: "big", owner: "pantry", bytes: 3 * GIB, by: "automatic" })).toEqual({ state: "waiting", ahead: 0 })
+    expect(await m.gate.ask({ key: "big", owner: "pantry", bytes: 3 * GIB, by: "automatic" })).toEqual({ state: "waiting", ahead: 0, for: "memory" })
     await m.start("backfilled", "automatic")
     await m.clock.advance(HEAD_PATIENCE_MS)
     m.started.length = 0
@@ -256,7 +262,7 @@ describe("starting work against the machine's memory", () => {
   test("a start withdrawn by its signal leaves the line", async () => {
     const m = machine({ availableGiB: 1 })
     const controller = new AbortController()
-    const going = m.gate.wait({ key: "a", bytes: GIB, by: "automatic", signal: controller.signal, onWaiting: () => {} })
+    const going = m.gate.wait({ key: "a", bytes: GIB, by: "automatic", waitsForCpu: true, signal: controller.signal, onWaiting: () => {} })
     await m.settle()
     controller.abort(new Error("archived"))
     await expect(going).rejects.toThrow("archived")
@@ -273,6 +279,47 @@ describe("starting work against the machine's memory", () => {
     expect(m.started).toEqual(["a refused: The daemon is stopping."])
     expect(m.clock.armed()).toBe(0)
     await m.clock.advance(10 * SECOND)
+  })
+})
+
+describe("starting work against the machine's CPU", () => {
+  test("while CPU pressure is over the limit an automatic start waits for CPU, a person's goes first, and the waiters go in order once it drops", async () => {
+    const m = machine({ availableGiB: 20 })
+    m.pressure(80)
+    void m.start("mail wakes a worker", "automatic")
+    void m.start("the lead starts a worker", "automatic")
+    void m.start("the person revives a conversation", "person")
+    await m.settle()
+    expect(m.started).toEqual(["the person revives a conversation"])
+    expect(m.waitedFor).toEqual(["mail wakes a worker: cpu", "the lead starts a worker: cpu"])
+    expect(await m.gate.facts()).toMatchObject({ cpuPressurePercent: 80, cpuLimitPercent: 60, waiting: 2 })
+    m.pressure(40)
+    await m.clock.advance(WAITING_RECHECK_MS)
+    expect(m.started).toEqual(["the person revives a conversation", "mail wakes a worker", "the lead starts a worker"])
+  })
+
+  test("a station's database start waits for CPU and is told so", async () => {
+    const m = machine({ availableGiB: 20 })
+    m.pressure(80)
+    const ask = { key: "database pantry-1", owner: "pantry", bytes: GIB, by: "automatic" } as const
+    expect(await m.gate.ask(ask)).toEqual({ state: "waiting", ahead: 0, for: "cpu" })
+    m.pressure(10)
+    await m.clock.advance(WAITING_RECHECK_MS)
+    expect(await m.gate.ask(ask)).toEqual({ state: "admitted" })
+  })
+
+  test("work that does not wait for CPU, like a heavy command, goes under CPU pressure", async () => {
+    const m = machine({ availableGiB: 20 })
+    m.pressure(95)
+    await m.start("tsc", "automatic", GIB, false)
+    expect(m.started).toEqual(["tsc"])
+  })
+
+  test("a machine with no CPU pressure to read never holds a start for CPU", async () => {
+    const m = machine({ availableGiB: 20 })
+    m.pressure(null)
+    await m.start("a", "automatic")
+    expect(m.started).toEqual(["a"])
   })
 })
 

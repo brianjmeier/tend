@@ -16,6 +16,8 @@ const machine = (availableGiB: number) => {
   const admission = createMemoryAdmission({
     scope: runtime.scope("services"),
     probe: { read: async () => reading },
+    cpu: { read: async () => 95 },
+    cpuLimitSetting: () => 60,
     clock,
     floorSetting: () => null,
     report: () => {},

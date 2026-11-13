@@ -17,7 +17,7 @@ export const ROW_WORD: Readonly<Record<RowLife, string>> = {
 
 export type LifeSession = {
 	alive?: boolean;
-	conversation?: { status?: string; pendingRequests?: number; asks: { waiting: number; open: number }; waitingForMemory?: { since: string } };
+	conversation?: { status?: string; pendingRequests?: number; asks: { waiting: number; open: number }; waitingForMemory?: { since: string; for?: string } };
 };
 
 /** A session whose program has ended: its terminal is gone or its conversation exited. */
@@ -31,11 +31,13 @@ export const hasStopped = (session: { conversation?: { status?: string; turnEnd?
 /** How long a session may rest before what it holds is taken back: long enough to restart or revive it. */
 export const EXITED_GRACE_MS = 30 * 60_000;
 
-/** A worker whose program waits to start until its machine has the memory. */
+/** A worker whose program waits to start until its machine has the memory, or its CPU is no longer saturated. */
 export const isWaitingForMemory = (session: LifeSession | undefined): boolean =>
 	session?.alive !== false && session?.conversation?.waitingForMemory !== undefined;
 
-export const WAITING_FOR_MEMORY = "waiting for memory";
+/** What a waiting worker waits for, in words; a tend too old to say waits only for memory. */
+export const machineWaitWord = (session: LifeSession | undefined): string =>
+	session?.conversation?.waitingForMemory?.for === "cpu" ? "waiting for CPU" : "waiting for memory";
 
 export const sessionLife = (session: LifeSession | undefined): RowLife => {
 	if (session === undefined) return "working";
@@ -56,5 +58,5 @@ export type Standing = { readonly dot: DotState; readonly word: string };
 /** A session's dot and word, read the same wherever a station shows it. */
 export const sessionStanding = (session: LifeSession): Standing => {
 	const life = sessionLife(session);
-	return { dot: life, word: isWaitingForMemory(session) ? WAITING_FOR_MEMORY : ROW_WORD[life] };
+	return { dot: life, word: isWaitingForMemory(session) ? machineWaitWord(session) : ROW_WORD[life] };
 };

@@ -616,6 +616,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-461 — A Workers pass bounds its card redraws and names the steps that took its time](upkeep/issues/461-workers-pass-bounds-chip-redraws-and-names-slow-steps.md) | bug | done |
 | [UPK-462 — Safety moves to the next rung when a route is rate-limited, refused or its model is missing](upkeep/issues/462-safety-moves-to-the-next-rung-on-any-route-refusal.md) | bug | done |
 | [UPK-463 — A Safety reviewer that hits its usage limit moves its check to the next route instead of failing it](upkeep/issues/463-a-limit-ended-safety-reviewer-moves-its-check-to-the-next-route.md) | bug | done |
+| [UPK-464 — A session's processes end with it, and the machine's CPU is shared out and admitted like its memory](upkeep/issues/464-a-sessions-processes-end-with-it-and-cpu-is-shared-and-admitted.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 
