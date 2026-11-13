@@ -113,18 +113,37 @@ describe("a garden's board", () => {
     expect(floating().getAttribute("data-corner")).toBe("bottom-left")
   })
 
-  test("the board Home starts with is components: its gardens down the left, what always runs across the top, and what needs you beside every Tendy; its Tendy rests bottom right", () => {
+  test("the board Home starts with is two components: its gardens down the left and what needs you beside them, a role in trouble first; its Tendy rests bottom right", () => {
     drawn(home({ ...SAMPLE_SCENE, home: starterBoard("home"), homeTendy: { kind: "tendy", id: "billing" } }))
 
-    expect(regionIds()).toEqual(["gardens", "running", "asks", "tendies"])
-    expect([region("gardens").style.gridColumn, region("gardens").style.gridRow]).toEqual(["1 / span 2", "1 / span 2"])
-    expect(region("running").style.gridColumn).toBe("3 / span 10")
-    expect(region("asks").style.gridColumn).toBe("3 / span 5")
-    expect(region("tendies").style.gridColumn).toBe("8 / span 5")
-    expect(grid().style.gridTemplateRows).toBe("repeat(1, auto) 1fr")
+    expect(regionIds()).toEqual(["gardens", "asks"])
+    expect([region("gardens").style.gridColumn, region("gardens").style.gridRow]).toEqual(["1 / span 3", "1 / span 1"])
+    expect(region("asks").style.gridColumn).toBe("4 / span 9")
+    expect(grid().style.gridTemplateRows).toBe("1fr")
+    expect(region("asks").querySelector("header")!.textContent).toBe("Needs you2")
     expect(region("asks").textContent).toContain("Cap per endpoint, or per plan?")
-    expect(region("running").textContent).toContain("disk 94%")
+    expect(region("asks").querySelector('[data-trouble="Pantry"]')!.textContent).toBe("Pantrydisk 94%")
+    expect(region("asks").querySelector("[data-trouble]")!.compareDocumentPosition(region("asks").querySelector("[data-ask]")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(floating().getAttribute("data-corner")).toBe("bottom-right")
+  })
+
+  test("a line in the gardens list offers what can be done to its Tendy, and using it does not open the garden", async () => {
+    const { view, acts } = drawn(home({ ...SAMPLE_SCENE, home: starterBoard("home") }))
+    const chosen = async (id: string, verb: string) => {
+      await act(async () => {
+        openMenu(within(gardenLine(id)).getByRole("button", { name: "More" }))
+        await frame()
+      })
+      await act(async () => {
+        fireEvent.click(view.getByRole("menuitem", { name: verb }))
+        await frame()
+      })
+    }
+
+    await chosen("billing", "Archive")
+    await chosen("dusk-otter", "Rename")
+
+    expect(acts).toEqual([{ kind: "archive", tendy: "billing" }, { kind: "rename", tendy: "dusk-otter" }])
   })
 
   test("the gardens list is one line per garden, its face and name over its own words; inside a garden that stands open, one line per Tendy it started in that Tendy's words, coloured by its state, with no face and nothing deeper; a press opens that garden", () => {

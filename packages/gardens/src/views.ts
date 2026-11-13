@@ -50,7 +50,9 @@ export type TendAsks =
 
 export type AsksRead = { readonly phase: "ready" } | { readonly phase: "loading" } | { readonly phase: "failed"; readonly message: string; readonly retry: Act }
 
-export type AsksView = { readonly asks: readonly Ask[]; readonly read: AsksRead }
+export type Trouble = { readonly role: string; readonly words: string }
+
+export type AsksView = { readonly asks: readonly Ask[]; readonly troubles: readonly Trouble[]; readonly read: AsksRead }
 
 export type TendyState = "needs" | "working" | "idle"
 
@@ -312,6 +314,8 @@ export const boardsOf = (garden: Garden, now: number, tendAsksIn: TendAsks): ((t
     tone: station.frame === null ? "plain" : "warn",
   }))
 
+  const troubles: readonly Trouble[] = stations.flatMap((station) => (station.frame === null ? [] : [{ role: station.title, words: station.frame.detail }]))
+
   const proposerOf = (by: Proposer): string => {
     if (by.kind === "person") return "you"
     if (by.kind === "tendy") return tendyOf(by.sessionId)?.session.displayName ?? by.sessionId
@@ -331,11 +335,11 @@ export const boardsOf = (garden: Garden, now: number, tendAsksIn: TendAsks): ((t
     ]
   }
 
-  const regionsOf = (board: GardenBoard, id: string, header: TendyHeaderView, members: readonly Tendy[], tendy: Tendy | undefined): readonly BoardRegion[] => {
+  const regionsOf = (board: GardenBoard, id: string, header: TendyHeaderView, members: readonly Tendy[], troubled: readonly Trouble[], tendy: Tendy | undefined): readonly BoardRegion[] => {
     const core = new Map<string, () => SourceView>([
       [TENDY_SOURCE, () => ({ shape: "tendy", view: header })],
       [TENDIES_SOURCE, () => ({ shape: "tendies", view: { tendies: childrenOf(id).map(rowOf) } })],
-      [ASKS_SOURCE, () => ({ shape: "asks", view: { asks: members.flatMap(askOf), read: asksRead } })],
+      [ASKS_SOURCE, () => ({ shape: "asks", view: { asks: members.flatMap(askOf), troubles: troubled, read: asksRead } })],
       [RUNNING_SOURCE, () => ({ shape: "running", view: { items: running } })],
       ...surfacesOf(tendy),
     ])
@@ -363,7 +367,7 @@ export const boardsOf = (garden: Garden, now: number, tendAsksIn: TendAsks): ((t
       facts: [tendiesWords(tendies.length)],
       said: homeTendy === undefined ? "" : lineOf(homeTendy.session),
     }
-    const regions = regionsOf(garden.home.board, HOME_GARDEN_ID, header, tendies, homeTendy)
+    const regions = regionsOf(garden.home.board, HOME_GARDEN_ID, header, tendies, troubles, homeTendy)
     return {
       garden: HOME_GARDEN_ID,
       id: garden.home.board.template.id,
@@ -396,7 +400,7 @@ export const boardsOf = (garden: Garden, now: number, tendAsksIn: TendAsks): ((t
       said: lineOf(tendy.session),
     }
     const asking = members.filter((member) => isAsking(member.session)).length
-    const regions = regionsOf(tendy.session.board, id, header, members, tendy)
+    const regions = regionsOf(tendy.session.board, id, header, members, [], tendy)
     return {
       garden: id,
       id: tendy.session.board.template.id,

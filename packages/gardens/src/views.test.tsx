@@ -452,7 +452,7 @@ describe("Tend asks in Needs you", () => {
 
   test("while Tend's questions are still being read, Needs you does not say nothing waits", () => {
     const asks = viewOf(boardsWithAsks(SNAPSHOT, { phase: "loading" })(opened("quiet-heron"))!, "asks", "asks")
-    expect(asks).toEqual({ asks: [], read: { phase: "loading" } })
+    expect(asks).toEqual({ asks: [], troubles: [], read: { phase: "loading" } })
     render(<GardenBoard board={boardsWithAsks(SNAPSHOT, { phase: "loading" })(opened("quiet-heron"))!} onAct={() => {}} seat={null} onSeat={() => {}} />)
     expect(within(region("asks")).queryByText("Nothing waits on you.")).toBeNull()
   })

@@ -28,6 +28,7 @@ import type {
   TendyRowView,
   TendyState,
   Tone,
+  Trouble,
 } from "./views"
 
 export const Acting = createContext<Acts>(() => {})
@@ -188,13 +189,29 @@ function AsksUnread({ read }: { readonly read: AsksView["read"] }) {
   return null
 }
 
+function TroubleLine({ trouble }: { readonly trouble: Trouble }) {
+  return (
+    <div data-trouble={trouble.role} className="flex h-8 min-w-0 items-center gap-2 text-ui">
+      <span className="flex w-[30px] flex-none justify-center text-amber">
+        <Icon name="wrench" size={14} />
+      </span>
+      <b className="ml-1 flex-none font-medium text-ink">{trouble.role}</b>
+      <span className="min-w-0 truncate text-amber">{trouble.words}</span>
+    </div>
+  )
+}
+
 function NeedsYou({ title, view }: { readonly title: string | null; readonly view: AsksView }) {
   const settled = view.read.phase === "ready"
+  const waiting = view.asks.length + view.troubles.length
   return (
     <>
-      <RegionHeading title={title} count={settled || view.asks.length > 0 ? view.asks.length : null} voice={view.asks.length === 0 ? "quiet" : "loud"} end={null} />
+      <RegionHeading title={title} count={settled || waiting > 0 ? waiting : null} voice={waiting === 0 ? "quiet" : "loud"} end={null} />
       <AsksUnread read={view.read} />
-      {settled && view.asks.length === 0 ? <Quiet words="Nothing waits on you." /> : null}
+      {settled && waiting === 0 ? <Quiet words="Nothing waits on you." /> : null}
+      {view.troubles.map((trouble) => (
+        <TroubleLine key={trouble.role} trouble={trouble} />
+      ))}
       <div className="divide-y divide-line">
         {view.asks.map((ask) => (
           <AskCard key={ask.key} ask={ask} />
@@ -499,13 +516,22 @@ const useItem = ({ line, stop, current, onStop }: LineProps) => {
     onClick: () => act(tabOf(line.row)),
     onFocus: () => onStop(line.row.id),
   } as const
-  return { ...shown, item, ground: cx("relative min-w-0 cursor-pointer select-none rounded-press pr-[6px] text-meta", shown.marked ? "bg-selected" : "hover:bg-hover", FOCUS_RING) }
+  return { ...shown, item, ground: cx("group/line relative min-w-0 cursor-pointer select-none rounded-press pr-[6px] text-meta", shown.marked ? "bg-selected" : "hover:bg-hover", FOCUS_RING) }
 }
 
-function Age({ row, waits }: { readonly row: TendyRowView; readonly waits: boolean }) {
+const REACHED = "group-hover/line:opacity-100 group-focus-within/line:opacity-100 group-has-[[data-popup-open]]/line:opacity-100 [@media(hover:none)]:opacity-100"
+const GIVEN_WAY = "group-hover/line:opacity-0 group-focus-within/line:opacity-0 group-has-[[data-popup-open]]/line:opacity-0 [@media(hover:none)]:opacity-0"
+
+function LineEnd({ row, waits }: { readonly row: TendyRowView; readonly waits: boolean }) {
+  const act = useAct()
   return (
-    <span data-age="" className={cx("ml-[6px] hidden w-[30px] flex-none text-right tabular-nums @[168px]:inline", waits ? "text-amber" : "text-muted")}>
-      {row.age}
+    <span className="relative ml-[6px] flex h-5 w-[30px] flex-none items-center justify-end">
+      <span data-age="" className={cx("hidden tabular-nums @[168px]:inline", GIVEN_WAY, waits ? "text-amber" : "text-muted")}>
+        {row.age}
+      </span>
+      <span className={cx("absolute inset-y-0 right-0 flex items-center opacity-0", REACHED)} onClick={keep} onKeyDown={keep}>
+        <MenuButton items={rowMenu(row, act)} label="More" size={13} box={20} width={280} />
+      </span>
     </span>
   )
 }
@@ -544,7 +570,7 @@ function GardenLine(props: LineProps & { readonly onFold: Listing["fold"] }) {
             {waiting}
           </span>
         )}
-        <Age row={row} waits={state === "needs"} />
+        <LineEnd row={row} waits={state === "needs"} />
       </div>
       {words === "" ? null : (
         <div data-said={state} className={cx("truncate", state === "needs" ? "text-amber" : "text-muted")} style={{ marginLeft: WORDS_INSET }}>
@@ -566,7 +592,7 @@ function InsideLine(props: LineProps) {
         {words === "" ? row.name : words}
       </span>
       <span className="sr-only">{STATE_WORD[ROW_STATE[state]]}</span>
-      <Age row={row} waits={state === "needs"} />
+      <LineEnd row={row} waits={state === "needs"} />
     </div>
   )
 }

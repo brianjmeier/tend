@@ -21,10 +21,8 @@ export const STARTER_BOARDS: Readonly<Record<StarterBoardName, Template>> = {
   home: {
     id: "home",
     regions: [
-      { id: "gardens", title: "Gardens", area: { column: 1, row: 1, columns: 2, rows: 2 }, component: "gardens", source: own("garden.tendies") },
-      { id: "running", title: "Always running", area: { column: 3, row: 1, columns: 10, rows: 1 }, component: "always-running", source: own("garden.running") },
-      { id: "asks", title: "Needs you", area: { column: 3, row: 2, columns: 5, rows: 1 }, component: "needs-you", source: own("garden.asks") },
-      { id: "tendies", title: "Tendies", area: { column: 8, row: 2, columns: 5, rows: 1 }, component: "tendies", source: own("garden.tendies") },
+      { id: "gardens", title: "Gardens", area: { column: 1, row: 1, columns: 3, rows: 1 }, component: "gardens", source: own("garden.tendies") },
+      { id: "asks", title: "Needs you", area: { column: 4, row: 1, columns: 9, rows: 1 }, component: "needs-you", source: own("garden.asks") },
     ],
   },
   garden: {

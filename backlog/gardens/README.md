@@ -267,9 +267,12 @@ Left open by the daemon work, for Brian:
   starter has a header: "the header does not add more than it takes". A
   Tendy starts on its canvas, two thirds wide, beside what needs you over
   its conversation (`evidence/react/react-garden.png`). Home leans on
-  components, not on drawing: its gardens in a sidebar down the left, what
-  always runs across the top, and what needs you beside every Tendy
-  (`evidence/react/react-home.png`). The `tendy-header` component stays in
+  components, not on drawing: its gardens in a sidebar down the left and
+  what needs you beside them (`evidence/react/react-home.png`). On the same
+  day Brian took two more off it: "I dont think that top bar with the
+  counts is that useful. Same with the "Tendies" widget that just shows
+  characters". Both components stay in the catalogue for a board that
+  places them. The `tendy-header` component stays in
   the catalogue for a board that adds it; it no longer carries the layout
   state or a press.
 - The board's Tendy is on every board. It rests in a corner the
@@ -347,7 +350,8 @@ Left open by the shell, for Brian:
   today except the Tendy that started them.
 - A role's colour is its place in the list of roles over the six station
   palettes, so a seventh role repeats the first colour.
-- Always running lists every station.
+- Always running lists every station, on a board that places it. Home no
+  longer does; a role in trouble is a line in Home's Needs you instead.
 - Where the board's Tendy was carried is kept while the app is open, not
   across restarts.
 - The board's Tendy still covers what is under its corner. Carrying it or
@@ -511,6 +515,15 @@ state in the colour of the words.
   Right unfolds then steps in, Left steps out then folds, Home and End
   jump, Enter opens.
 - **The heading counts gardens.** Below 168 pixels a line drops its age.
+- **A line offers what can be done to its Tendy** where its age stands,
+  when the line is hovered or holds the focus: Rename, Role, Grows in,
+  Start over, Archive. This was only in the Tendies widget, which Home no
+  longer places.
+- **A role in trouble is the first line of Home's Needs you**, with the
+  role's name and its words in amber, and is counted in the heading. This
+  is the one thing the Always running bar said that was worth reading
+  (Pantry: disk 94%, new leases paused). A Tendy's own board does not list
+  it. The line has no press: nothing opens a role yet.
 
 Measured on the same twelve gardens: twelve faces, one a garden, and the
 list fits a 900 pixel window where the first build scrolled.
