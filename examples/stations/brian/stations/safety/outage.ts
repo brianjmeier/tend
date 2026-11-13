@@ -25,7 +25,8 @@ const ALERT_AT_FAILED = 2;
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 const remedyOf = (refusal: ProviderRefusal): string => {
-	if (refusal.upstream) return "Safety tries the provider again on its own.";
+	if (refusal.modelMissing) return "Pick another reviewer choice on the Safety page.";
+	if (refusal.upstream || !refusal.lasting) return "Safety tries the provider again on its own.";
 	return refusal.status === 429 ? "Raise or reset the budget." : "Fix or replace the key.";
 };
 const alertOf = (refusal: ProviderRefusal): string => `Safety, the namer and Fixers' comment triage are blocked: ${refusal.line}. ${remedyOf(refusal)}`;

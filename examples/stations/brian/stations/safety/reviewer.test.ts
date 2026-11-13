@@ -4,7 +4,7 @@ import { CHECK_PATIENCE_MS, type GatedCall, type ReportInput, type SessionRef, t
 
 import piBudgetRefusal from "./fixtures/pi-budget-refusal.json";
 import { createReviewer, OUTAGE_COOL_DOWN_MS, REVIEWER_REF, reviewsRef, type HeldChecks, type ReviewerFallback, type ReviewerSessions, type ReviewerTend } from "./reviewer";
-import { SAFETY_REVIEWER_ROUTE, SAFETY_STAND_INS } from "./settings";
+import { SAFETY_REVIEWER_CHOICES, SAFETY_REVIEWER_ROUTE, SAFETY_STAND_INS } from "./settings";
 
 const callOf = (sessionId: string, subject = "git push origin main"): GatedCall => ({
 	sessionId,
@@ -1362,12 +1362,12 @@ describe("a reviewers' key over budget falls back to Haiku", () => {
 		const { first } = await onHaiku(made);
 		first.catch(() => undefined);
 		await made.turnFails("reviewer-2", `API Error: 429 {"type":"error","error":{"type":"rate_limit_error","message":"usage limit reached"}}`);
-		await expect(first).rejects.toThrow("The Safety reviewer could not run");
+		await expect(first).rejects.toThrow("Safety is unavailable: every reviewer route is out. Safety's own model: the model provider answered 429 (budget exceeded) for key brian-prs-automation-key; Haiku: the model provider answered 429 (rate limited): usage limit reached.");
 		const next = made.review(B, SUBJECT);
 		next.catch(() => undefined);
 		await settle();
-		await made.turnFails("reviewer-3", BUDGET);
 		await expect(next).rejects.toThrow();
+		expect(made.spawned).toHaveLength(2);
 	});
 
 	test("after the probe wait a fresh reviewer tries the key again; once it answers, reviewers run on the key and the label is gone", async () => {
@@ -1616,10 +1616,10 @@ describe("a provider outage moves the reviewers off that provider", () => {
 		expect(made.reviewer.alert()).toBeNull();
 	});
 
-	test("a 401 and a 400 still retire the reviewer and start no other", async () => {
+	test("a 400 and a 422 still retire the reviewer and start no other", async () => {
 		for (const [text, reason] of [
-			[`401 {"error":{"message":"Authentication Error, Invalid proxy server token passed. key_alias=old-key"}}`, "Safety is unavailable: the model provider answered 401 (unauthorized) for key old-key."],
 			[`400 {"error":{"message":"Invalid request: prompt too long"}}`, "The Safety reviewer could not run: the model provider answered 400: Invalid request: prompt too long"],
+			[`422 {"error":{"message":"Unprocessable entity"}}`, "The Safety reviewer could not run: the model provider answered 422: Unprocessable entity"],
 		] as const) {
 			const made = onTheLadder();
 			const first = made.review(A);
@@ -1652,5 +1652,125 @@ describe("a provider outage moves the reviewers off that provider", () => {
 		expect(routesOf(made)).toEqual([`${FLASH} on tend-prs`, `${FLASH} on tend-backup`]);
 		made.answer("reviewer-2", "chk-1");
 		expect(await first).toEqual({ allow: true, reason: "ok (reviewed by DeepSeek Flash on tend-backup while Safety's model key is over its budget)" });
+	});
+});
+
+describe("a Claude Code reviewer refused for its route moves to the next rung", () => {
+	const HAIKU = SAFETY_REVIEWER_CHOICES.find((choice) => choice.id === "claude-code-haiku")!;
+	const RATE_LIMITED = `API Error: 429 {"type":"error","error":{"type":"rate_limit_error","message":"This request would exceed your account's rate limit. Please try again later."}}`;
+	const RATE_LINE = "the model provider answered 429 (rate limited): This request would exceed your account's rate limit. Please try again later.";
+	const NOT_FOUND = `API Error: 404 {"type":"error","error":{"type":"not_found_error","message":"model: haiku"}}`;
+	const FIREWORKS_502 = `502 {"error":{"message":"litellm.BadGatewayError: Fireworks_aiException - BAD_GATEWAY","type":null,"param":null,"code":"502"}}`;
+	const FIREWORKS_LINE = "the model provider answered 502: litellm.BadGatewayError: Fireworks_aiException - BAD_GATEWAY";
+	const UNAUTHORIZED = `401 {"error":{"message":"Authentication Error, Invalid proxy server token passed. key_alias=tend-backup"}}`;
+	const failedWith = (text: string) => piBudgetRefusal.transcript.map((row, at) => at === 0 ? { item: { ...row.item, parts: [{ ...row.item.parts[0]!, text }] } } : row);
+
+	const onHaikuChoice = () => {
+		const errors = new Map<string, string>();
+		const made = world({
+			transcript: async ({ id }: { id: string }) => ({ items: errors.has(id) ? failedWith(errors.get(id)!) : [] }),
+		} as Partial<ReviewerSessions>, { deadlineMs: 30 * MINUTE, maxReviews: 50, route: HAIKU.route, standIns: HAIKU.standIns });
+		const turnFails = async (id: string, text: string) => {
+			errors.set(id, text);
+			made.fail(id, piBudgetRefusal.glance as Glance);
+			await made.reconcile();
+		};
+		const routes = () => made.spawned.map(({ program, model, account }) => `${String(program)} ${String(model)} on ${String(account)}`);
+		return { ...made, turnFails, routes };
+	};
+
+	test("a 429 rate limit with no budget wording is not answered unavailable: Haiku on Claude Code (personal) takes the check", async () => {
+		const made = onHaikuChoice();
+		const first = made.review(A);
+		await settle();
+		await made.turnFails("reviewer-1", RATE_LIMITED);
+		expect(made.routes()).toEqual(["claude-code haiku on work", "claude-code haiku on personal"]);
+		expect(made.deleted).toContain("reviewer-1");
+		made.answer("reviewer-2", "chk-1");
+		expect(await first).toEqual({ allow: true, reason: "ok (reviewed by Haiku on Claude Code (personal) while Safety's own model is out)" });
+		expect(made.reviewer.alert()).toBe(`Safety's reviewers run on Haiku on Claude Code (personal): ${RATE_LINE}. Safety tries Haiku on Claude Code (work) again on its own.`);
+	});
+
+	test("a 401 on one account moves to the next rung instead of retiring", async () => {
+		const made = onHaikuChoice();
+		const first = made.review(A);
+		await settle();
+		await made.turnFails("reviewer-1", "401 Unauthorized");
+		expect(made.routes()).toEqual(["claude-code haiku on work", "claude-code haiku on personal"]);
+		made.answer("reviewer-2", "chk-1");
+		expect(await first).toMatchObject({ allow: true });
+	});
+
+	test("a 404 model-not-found on Haiku (work) skips both Haiku rungs and starts on DeepSeek Flash on tend-prs, and the page names them", async () => {
+		const made = onHaikuChoice();
+		const first = made.review(A);
+		await settle();
+		await made.turnFails("reviewer-1", NOT_FOUND);
+		expect(made.routes()).toEqual(["claude-code haiku on work", "pi fireworks/global/deepseek-v4-1-flash on tend-prs"]);
+		made.answer("reviewer-2", "chk-1");
+		expect(await first).toMatchObject({ allow: true });
+		expect(made.reviewer.alert()).toBe("Safety's reviewers run on DeepSeek Flash on tend-prs: Haiku on Claude Code (work), Haiku on Claude Code (personal): model not found. Pick another reviewer choice on the Safety page.");
+		made.advance(24 * 60 * MINUTE);
+		const later = made.review(B);
+		await settle();
+		expect(made.routes().at(-1)).toBe("pi fireworks/global/deepseek-v4-1-flash on tend-prs");
+		made.reviewer.reroute({ route: HAIKU.route, standIns: HAIKU.standIns });
+		const moved = made.review(A);
+		await settle();
+		expect(made.routes().at(-1)).toBe("claude-code haiku on work");
+		later.catch(() => undefined);
+		moved.catch(() => undefined);
+	});
+
+	test("after the cool-down the next check tries the primary rung again", async () => {
+		const made = onHaikuChoice();
+		const first = made.review(A);
+		await settle();
+		await made.turnFails("reviewer-1", RATE_LIMITED);
+		made.answer("reviewer-2", "chk-1");
+		await first;
+		made.advance(OUTAGE_COOL_DOWN_MS);
+		const after = made.review(A);
+		await settle();
+		expect(made.routes()).toEqual(["claude-code haiku on work", "claude-code haiku on personal", "claude-code haiku on work"]);
+		made.answer("reviewer-3", "chk-2");
+		expect(await after).toEqual({ allow: true, reason: "ok" });
+		expect(made.reviewer.alert()).toBeNull();
+	});
+
+	test("a rate limit's retry-after sets its cool-down", async () => {
+		const made = onHaikuChoice();
+		const first = made.review(A);
+		await settle();
+		await made.turnFails("reviewer-1", `429 Too Many Requests retry-after: 30 {"error":{"message":"Rate limited"}}`);
+		made.answer("reviewer-2", "chk-1");
+		await first;
+		made.advance(30_000);
+		const after = made.review(A);
+		await settle();
+		expect(made.routes().at(-1)).toBe("claude-code haiku on work");
+		after.catch(() => undefined);
+	});
+
+	test("with every rung refused, the check is answered unavailable naming each rung and its cause", async () => {
+		const made = onHaikuChoice();
+		const first = made.review(A);
+		first.catch(() => undefined);
+		await settle();
+		await made.turnFails("reviewer-1", NOT_FOUND);
+		await made.turnFails("reviewer-2", FIREWORKS_502);
+		await made.turnFails("reviewer-3", RATE_LIMITED);
+		await made.turnFails("reviewer-4", UNAUTHORIZED);
+		const every = [
+			"Haiku on Claude Code (work): model not found",
+			"Haiku on Claude Code (personal): model not found",
+			`DeepSeek Flash on tend-prs: ${FIREWORKS_LINE}`,
+			`DeepSeek Flash on tend-backup: ${FIREWORKS_LINE}`,
+			`GPT-5.6 Luna on tend-prs: ${RATE_LINE}`,
+			"GPT-5.6 Luna on tend-backup: the model provider answered 401 (unauthorized) for key tend-backup",
+		].join("; ");
+		await expect(first).rejects.toThrow(`Safety is unavailable: every reviewer route is out. ${every}.`);
+		expect(made.reviewer.alert()).toBe(`Safety is unavailable: every reviewer route is out. ${every}. Pick another reviewer choice on the Safety page. Fix or replace the key.`);
+		expect(made.spawned).toHaveLength(4);
 	});
 });

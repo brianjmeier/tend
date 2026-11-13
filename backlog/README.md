@@ -614,6 +614,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-459 — A Fixers or Reviewers session in a shared checkout gets a database of its own](upkeep/issues/459-a-fixers-or-reviewers-session-gets-a-database-of-its-own.md) | bug | done |
 | [UPK-460 — A review round pressed with writes: false makes no commits, pushes or GitHub writes](upkeep/issues/460-a-review-round-pressed-with-writes-false-makes-no-writes.md) | bug | done |
 | [UPK-461 — A Workers pass bounds its card redraws and names the steps that took its time](upkeep/issues/461-workers-pass-bounds-chip-redraws-and-names-slow-steps.md) | bug | done |
+| [UPK-462 — Safety moves to the next rung when a route is rate-limited, refused or its model is missing](upkeep/issues/462-safety-moves-to-the-next-rung-on-any-route-refusal.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 
