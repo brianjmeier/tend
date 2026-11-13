@@ -15,7 +15,6 @@ import {
 	Press,
 	RegionIntake,
 	type RegionProps,
-	type StationPresenter,
 	Tip,
 	useControls,
 } from "tend/kit";
@@ -27,6 +26,8 @@ type Check = SafetyDraw["checks"][number];
 type RuleList = SafetyDraw["rules"][number];
 type Proposed = SafetyDraw["decisions"]["proposed"][number];
 type Saved = SafetyDraw["decisions"]["saved"][number];
+type Reviewers = NonNullable<SafetyDraw["reviewers"]>;
+type Step = Pick<Reviewers["steps"][number], "program" | "account" | "model">;
 
 const LINE = "grid min-h-[36px] items-center gap-x-[10px] border-b border-line px-3 py-1 [grid-template-columns:52px_minmax(0,120px)_minmax(0,2fr)_minmax(0,2fr)_auto]";
 const KINDS = ["shell", "edit", "read", "mcp", "tend", "web", "other"] as const;
@@ -165,6 +166,96 @@ function HealthLine({ health }: { readonly health: SafetyDraw["health"] }) {
 	return <p data-safety-health="" className="m-0 px-3 text-meta text-ink">{[last, counts, route].join(" ")}</p>;
 }
 
+const plainStep = ({ program, account, model }: Step): Step => ({ program, account, model });
+const sameStep = (one: Step | undefined, other: Step): boolean => one !== undefined && one.program === other.program && one.account === other.account && one.model === other.model;
+const labelIn = (options: Reviewers["offers"][number]["accounts"], value: string): string => options.find((option) => option.value === value)?.label ?? value;
+const moved = (steps: readonly Step[], from: number, to: number): Step[] => {
+	const next = [...steps];
+	const [step] = next.splice(from, 1);
+	next.splice(to, 0, step!);
+	return next;
+};
+
+function StepState({ drawn, edited }: { readonly drawn: Reviewers["steps"][number] | undefined; readonly edited: Step }) {
+	if (drawn === undefined || !sameStep(drawn, edited)) return <span data-step-state="" className="text-meta text-muted">Not saved yet.</span>;
+	if (drawn.state === "in use") return <span data-step-state="" className="text-meta text-ink">In use now.</span>;
+	if (drawn.state === "standing by") return <span data-step-state="" className="text-meta text-muted">Standing by.</span>;
+	return <span data-step-state="" className="text-meta text-red">{drawn.retryAt === null ? `Down: ${drawn.why ?? "no reason given"}. Out until the steps change.` : `Down: ${drawn.why ?? "no reason given"}. Tried again ${expiryWords(drawn.retryAt)}.`}</span>;
+}
+
+function StepRow({ step, at, count, drawn, offers, onChange, onMove, onRemove }: {
+	readonly step: Step;
+	readonly at: number;
+	readonly count: number;
+	readonly drawn: Reviewers["steps"][number] | undefined;
+	readonly offers: Reviewers["offers"];
+	readonly onChange: (step: Step) => void;
+	readonly onMove: (to: number) => void;
+	readonly onRemove: () => void;
+}) {
+	const offer = offers.find((each) => each.program.value === step.program) ?? offers[0]!;
+	const modelName = labelIn(offer.models, step.model);
+	return (
+		<div data-reviewer-step={String(at)} className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-[6px]">
+			<span className="w-5 flex-none font-mono text-fact text-muted">{String(at + 1)}.</span>
+			<IntakeChoice
+				value={offer.program.label}
+				options={offers.map(({ program }) => program)}
+				onChoose={(program) => {
+					const next = offers.find((each) => each.program.value === program)!;
+					onChange({ program, account: next.accounts[0]!.value, model: next.models[0]!.value });
+				}}
+			/>
+			<span className="text-meta text-muted">on</span>
+			<IntakeChoice value={labelIn(offer.accounts, step.account)} options={offer.accounts} onChoose={(account) => onChange({ ...step, account })} />
+			<span className="text-meta text-muted">with</span>
+			<IntakeChoice value={modelName} options={offer.models} onChoose={(model) => onChange({ ...step, model })} />
+			<span className="min-w-0 flex-1"><StepState drawn={drawn} edited={step} /></span>
+			<span className="flex items-center gap-1">
+				<Press kind="quiet" size="sm" disabled={at === 0} label={`Move ${modelName} up`} onClick={() => onMove(at - 1)}>Up</Press>
+				<Press kind="quiet" size="sm" disabled={at === count - 1} label={`Move ${modelName} down`} onClick={() => onMove(at + 1)}>Down</Press>
+				<IconButton name="x" label={`Remove ${modelName}`} disabled={count === 1} onClick={onRemove} />
+			</span>
+		</div>
+	);
+}
+
+function ReviewersPlate({ reviewers, controls }: { readonly reviewers: Reviewers; readonly controls: Controls }) {
+	const [steps, setSteps] = useState<readonly Step[]>(() => reviewers.steps.map(plainStep));
+	const save = controls.state(controlKey("setReviewers", "ladder"));
+	const changed = steps.length !== reviewers.steps.length || steps.some((step, at) => !sameStep(reviewers.steps[at], step));
+	const first = reviewers.offers[0]!;
+	return (
+		<div data-plate="reviewers">
+			<Plate label="Reviewers" count={steps.length} />
+			{steps.map((step, at) => (
+				<StepRow
+					key={`${String(at)}:${step.program}:${step.account}:${step.model}`}
+					step={step}
+					at={at}
+					count={steps.length}
+					drawn={reviewers.steps[at]}
+					offers={reviewers.offers}
+					onChange={(next) => setSteps(steps.map((each, index) => (index === at ? next : each)))}
+					onMove={(to) => setSteps(moved(steps, at, to))}
+					onRemove={() => setSteps(steps.filter((_, index) => index !== at))}
+				/>
+			))}
+			<span className="flex flex-wrap items-center gap-1 px-3 py-[6px]">
+				<Press kind="quiet" size="sm" icon="plus" onClick={() => setSteps([...steps, { program: first.program.value, account: first.accounts[0]!.value, model: first.models[0]!.value }])}>Add step</Press>
+				<Press kind="quiet" size="sm" icon="check" disabled={!changed || steps.length === 0} busy={save.busy === true} onClick={() => controls.run(controlKey("setReviewers", "ladder"), "setReviewers", { steps })}>Save</Press>
+				{save.failure === undefined ? null : <Tip text={save.failure}><Chip tone="red">Failed</Chip></Tip>}
+			</span>
+			<span className="flex flex-wrap items-center gap-1 px-3 pb-[6px]">
+				<span className="text-meta text-muted">Fill in from</span>
+				{reviewers.presets.map((preset) => <Press key={preset.id} kind="quiet" size="sm" onClick={() => setSteps(preset.steps.map(plainStep))}>{preset.label}</Press>)}
+			</span>
+		</div>
+	);
+}
+
+const drawnKey = (reviewers: Reviewers): string => reviewers.steps.map(({ program, account, model }) => `${program}/${account}/${model}`).join(",");
+
 export default function SafetyView({ draw, dispatch }: RegionProps<SafetyDraw>) {
 	const controls = useControls(dispatch);
 	if (draw === null) return null;
@@ -178,6 +269,7 @@ export default function SafetyView({ draw, dispatch }: RegionProps<SafetyDraw>) 
 				{draw.health === undefined ? null : <HealthLine health={draw.health} />}
 				{draw.back === null ? null : <p data-safety-back="" className="m-0 px-3 text-meta text-muted">{draw.back}</p>}
 				{refused.some((check) => check.verdict === "unavailable") ? <Banner tone="warn">The checker could not answer some calls, so they were refused. Rules still decide the calls they match.</Banner> : null}
+				{draw.reviewers === null ? null : <ReviewersPlate key={drawnKey(draw.reviewers)} reviewers={draw.reviewers} controls={controls} />}
 				{draw.decisions === undefined ? null : (
 					<div data-plate="decisions">
 						<Plate label="Decisions" count={draw.decisions.proposed.length + draw.decisions.saved.length} />
@@ -204,9 +296,3 @@ export default function SafetyView({ draw, dispatch }: RegionProps<SafetyDraw>) 
 		</>
 	);
 }
-
-export const present: StationPresenter<SafetyDraw | null> = ({ draw }) => {
-	const reviewers = draw?.reviewers ?? null;
-	if (reviewers === null) return {};
-	return { menu: [{ id: "reviewers", label: "Reviewers", action: "chooseReviewers", control: { value: reviewers.chosen, options: reviewers.options, input: (choice) => ({ choice }) } }] };
-};

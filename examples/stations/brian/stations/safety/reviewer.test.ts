@@ -4,7 +4,7 @@ import { CHECK_PATIENCE_MS, limitKindOf, type GatedCall, type ReportInput, type 
 
 import piBudgetRefusal from "./fixtures/pi-budget-refusal.json";
 import { createReviewer, OUTAGE_COOL_DOWN_MS, REVIEWER_REF, reviewsRef, type HeldChecks, type ReviewerFallback, type ReviewerSessions, type ReviewerTend } from "./reviewer";
-import { SAFETY_REVIEWER_CHOICES, SAFETY_REVIEWER_ROUTE, SAFETY_STAND_INS } from "./settings";
+import { SAFETY_LADDER, SAFETY_REVIEWER_PRESETS, SAFETY_REVIEWER_ROUTE, SAFETY_STAND_INS } from "./settings";
 
 const callOf = (sessionId: string, subject = "git push origin main"): GatedCall => ({
 	sessionId,
@@ -1644,6 +1644,22 @@ describe("a provider outage moves the reviewers off that provider", () => {
 		expect(made.spawned).toHaveLength(2);
 	});
 
+	test("after a step hits a lasting 429, the per-step read shows that step down with its why and when it is retried, the next in use and the rest standing by", async () => {
+		const made = onTheLadder();
+		expect(made.reviewer.steps().map(({ state }) => state)).toEqual(["in use", "standing by", "standing by", "standing by"]);
+		const first = made.review(A);
+		await settle();
+		await made.turnFails("reviewer-1", piBudgetRefusal.transcript[0]!.item.parts[0]!.text);
+		expect(made.reviewer.steps()).toEqual([
+			{ state: "down", why: "the model provider answered 429 (budget exceeded) for key brian-prs-automation-key", retryAt: new Date(300).toISOString() },
+			{ state: "in use", why: null, retryAt: null },
+			{ state: "standing by", why: null, retryAt: null },
+			{ state: "standing by", why: null, retryAt: null },
+		]);
+		made.answer("reviewer-2", "chk-1");
+		await first;
+	});
+
 	test("an over-budget 429 still falls back to the same model on tend-backup, as before", async () => {
 		const made = onTheLadder();
 		const first = made.review(A);
@@ -1656,7 +1672,7 @@ describe("a provider outage moves the reviewers off that provider", () => {
 });
 
 describe("a Claude Code reviewer refused for its route moves to the next rung", () => {
-	const HAIKU = SAFETY_REVIEWER_CHOICES.find((choice) => choice.id === "claude-code-haiku")!;
+	const HAIKU = SAFETY_LADDER.routesOf(SAFETY_REVIEWER_PRESETS.find((preset) => preset.id === "claude-code-haiku")!.steps);
 	const RATE_LIMITED = `API Error: 429 {"type":"error","error":{"type":"rate_limit_error","message":"This request would exceed your account's rate limit. Please try again later."}}`;
 	const RATE_LINE = "the model provider answered 429 (rate limited): This request would exceed your account's rate limit. Please try again later.";
 	const NOT_FOUND = `API Error: 404 {"type":"error","error":{"type":"not_found_error","message":"model: haiku"}}`;
@@ -1709,7 +1725,12 @@ describe("a Claude Code reviewer refused for its route moves to the next rung", 
 		expect(made.routes()).toEqual(["claude-code haiku on work", "pi fireworks/global/deepseek-v4-1-flash on tend-prs"]);
 		made.answer("reviewer-2", "chk-1");
 		expect(await first).toMatchObject({ allow: true });
-		expect(made.reviewer.alert()).toBe("Safety's reviewers run on DeepSeek Flash on tend-prs: Haiku on Claude Code (work), Haiku on Claude Code (personal): model not found. Pick another reviewer choice on the Safety page.");
+		expect(made.reviewer.alert()).toBe("Safety's reviewers run on DeepSeek Flash on tend-prs: Haiku on Claude Code (work), Haiku on Claude Code (personal): model not found. Change the reviewer steps on the Safety page.");
+		expect(made.reviewer.steps().slice(0, 3)).toEqual([
+			{ state: "down", why: "model not found", retryAt: null },
+			{ state: "down", why: "model not found", retryAt: null },
+			{ state: "in use", why: null, retryAt: null },
+		]);
 		made.advance(24 * 60 * MINUTE);
 		const later = made.review(B);
 		await settle();
@@ -1770,13 +1791,13 @@ describe("a Claude Code reviewer refused for its route moves to the next rung", 
 			"GPT-5.6 Luna on tend-backup: the model provider answered 401 (unauthorized) for key tend-backup",
 		].join("; ");
 		await expect(first).rejects.toThrow(`Safety is unavailable: every reviewer route is out. ${every}.`);
-		expect(made.reviewer.alert()).toBe(`Safety is unavailable: every reviewer route is out. ${every}. Pick another reviewer choice on the Safety page. Fix or replace the key.`);
+		expect(made.reviewer.alert()).toBe(`Safety is unavailable: every reviewer route is out. ${every}. Change the reviewer steps on the Safety page. Fix or replace the key.`);
 		expect(made.spawned).toHaveLength(4);
 	});
 });
 
 describe("a Claude Code reviewer whose turn ends on its usage limit", () => {
-	const HAIKU = SAFETY_REVIEWER_CHOICES.find((choice) => choice.id === "claude-code-haiku")!;
+	const HAIKU = SAFETY_LADDER.routesOf(SAFETY_REVIEWER_PRESETS.find((preset) => preset.id === "claude-code-haiku")!.steps);
 	const NOV_13 = Date.parse("2026-11-13T19:43:00Z");
 	const SPEND = "You've hit your individual spend limit · run /usage-credits to ask your admin for a higher limit · your weekly limit resets Nov 15, 11am (UTC)";
 	const SPEND_NO_RESET = "You've hit your individual spend limit · run /usage-credits to ask your admin for a higher limit";

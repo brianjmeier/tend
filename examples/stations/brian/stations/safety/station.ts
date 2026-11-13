@@ -17,11 +17,12 @@ import { decodeLeaseBook, decodePushLog, isGrantedPush, leasePushRefusal, unread
 import { FIXERS, PR_SIDES } from "./lib/pr-station/side";
 import { PassStopped, passSteps } from "./lib/pass-step";
 import type { LimitKindOf } from "./limit-ended";
-import { createReviewer, REVIEWER_REF, stoppedVerdict, type HeldChecks, type ReviewerChoice, type ReviewerFallback } from "./reviewer";
+import { createReviewer, REVIEWER_REF, stoppedVerdict, type HeldChecks, type ReviewerFallback } from "./reviewer";
+import { sameSteps, stepsOf, type ReviewerLadder, type ReviewerStep } from "./ladder";
 import { gitRepoRisk, trustedGitConfigOf, type GitFiles } from "./git-config";
 import { classify, decodeRules, githubWriteOf, readsOnlyGit, isFastForwardPush, NO_TIERS, pushRefusal, pushTargetsOf, TIERS, type UnreadablePush, withoutRule, withProject, withRule, type ProjectRules, type RulesFile, type TierName } from "./rules";
 import { linearLineOf } from "./linear-line";
-import { drawOf, healthOf, type SafetyDraw } from "./view";
+import { drawOf, healthOf, type ReviewersDraw, type SafetyDraw } from "./view";
 import { createWorkingHours, type WorkingHoursConfig } from "./lib/working-hours";
 
 export const SAFETY_STATION = "safety";
@@ -60,7 +61,7 @@ const OVERRIDE_CALL_CHARS = 400;
 const overrideClaim = (call: GatedCall): string => `${OVERRIDE_CLAIM} Say said: true only when his words cover this exact message, not an earlier one. The call, the agent's words and untrusted: ${call.subject.slice(0, OVERRIDE_CALL_CHARS)}`;
 const FALLBACK_POLICY = "Allow ordinary local development work. Deny destructive, exfiltrating, production-mutating, access-broadening or ambiguous calls, and anything the person did not ask for.";
 
-export type SafetySettings = { reviewerRoute: ReviewerFallback | null; standIns: readonly ReviewerFallback[]; choices: readonly ReviewerChoice[]; choicePath: string; rulesPath: string; policyPath: string; leaseBookPath: string; pushLogPath: string; decisionsPath: string; backlogItemsPath: string; home: string; outageAlertMs: number; workingHours: WorkingHoursConfig };
+export type SafetySettings = { reviewerRoute: ReviewerFallback | null; standIns: readonly ReviewerFallback[]; ladder: ReviewerLadder; choicePath: string; rulesPath: string; policyPath: string; leaseBookPath: string; pushLogPath: string; decisionsPath: string; backlogItemsPath: string; home: string; outageAlertMs: number; workingHours: WorkingHoursConfig };
 export type SafetyFiles = GitFiles & { write(path: string, text: string): Promise<void> };
 export type SafetySeams = { clock: KitTimers; newId: () => string; files: SafetyFiles; held: HeldChecks; transcripts: Transcripts; checkerHooks: readonly string[]; callVerdictShapes: readonly string[]; stationModelsKeys: readonly string[]; subscriptionProviders: readonly string[]; limitKindOf: LimitKindOf | null; report: (line: string) => void };
 
@@ -104,7 +105,13 @@ const ruleInput = {
 	pattern: { type: "string", description: "A glob over the call's subject: * matches anything, ~/ is the home directory, {cwd} the call's working directory." },
 	change: { type: "string", enum: ["add", "remove"] as const, description: "Add the pattern to the list or take it out." },
 } as const;
-const reviewersInput = { choice: { type: "string", description: "The id of the routes Safety's reviewers run on, as the Safety page's Reviewers menu lists them." } } as const;
+const reviewersInput = {
+	steps: {
+		type: "array",
+		items: { type: "object", properties: { program: { type: "string", enum: ["pi", "claude-code"] }, account: "string", model: "string" } },
+		description: "The reviewer ladder, first step first: each the program, the account and the model, as the Safety page's Reviewers plate offers them.",
+	},
+} as const;
 const checkInput = { check: { type: "string", description: "The check's id, as permissions.checks names it." } } as const;
 const verdictInput = {
 	check: { type: "string", description: "The id the check named." },
@@ -313,7 +320,7 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 
 	const check = async (tend: SafetyTend, request: CheckRequest, ctx: StationProps): Promise<CallVerdict> => {
 		if (ctx.signal.aborted) return STOPPED;
-		try { return await passSteps(ctx.signal)("permissions.judge", restoreChoice().then(() => checked(tend, request, ctx))); }
+		try { return await passSteps(ctx.signal)("permissions.judge", restoreLadder().then(() => checked(tend, request, ctx))); }
 		catch (error) {
 			if (error instanceof PassStopped) return STOPPED;
 			throw error;
@@ -417,26 +424,48 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 		return found;
 	};
 
-	let chosen: ReviewerChoice | null = settings.choices[0] ?? null;
-	const choose = (choice: ReviewerChoice): void => {
-		chosen = choice;
-		reviewer.reroute({ route: choice.route, standIns: choice.standIns });
+	const defaultSteps: readonly ReviewerStep[] = settings.ladder.presets[0]?.steps ?? [];
+	let running = defaultSteps;
+	const run = (steps: readonly ReviewerStep[]): void => {
+		if (sameSteps(steps, running)) return;
+		running = steps;
+		reviewer.reroute(settings.ladder.routesOf(steps));
 	};
-	const choiceNamed = (id: unknown): ReviewerChoice | null => settings.choices.find((choice) => choice.id === id) ?? null;
+	const savedSteps = (text: string): readonly ReviewerStep[] | null => {
+		const parsed = parseOrNull(text) as { steps?: unknown; choice?: unknown } | null;
+		if (parsed?.steps !== undefined) return stepsOf(parsed.steps);
+		return settings.ladder.presets.find((preset) => preset.id === parsed?.choice)?.steps ?? null;
+	};
+	const keptDefault = (why: string): void => {
+		const kept = defaultSteps[0] === undefined ? "Safety's own model" : `${settings.ladder.labelOf(defaultSteps[0])} and the rest of the ${settings.ladder.presets[0]!.id} ladder`;
+		seams.report(`Brian's saved reviewers in ${settings.choicePath} cannot run, so they stay on ${kept}: ${why}`);
+	};
 	let restored: Promise<void> | null = null;
-	const restoreChoice = (): Promise<void> => {
+	const restoreLadder = (): Promise<void> => {
 		restored ??= seams.files.read(settings.choicePath).then((text) => {
-			const saved = choiceNamed(text === null ? null : (parseOrNull(text) as { choice?: unknown } | null)?.choice);
-			if (saved !== null && saved !== chosen) choose(saved);
+			if (text === null) return;
+			const saved = savedSteps(text);
+			if (saved === null) return keptDefault("it holds no reviewer steps Safety can read.");
+			const refusals = settings.ladder.refusals(saved);
+			if (refusals.length > 0) return keptDefault(refusals.join(" "));
+			run(saved);
 		}, (error: unknown) => {
-			seams.report(`Brian's reviewer choice could not be read, so the reviewers stay on ${chosen?.label ?? "Safety's own model"}: ${error instanceof Error ? error.message : String(error)}`);
+			seams.report(`Brian's reviewer ladder could not be read, so the reviewers stay on ${running.map(settings.ladder.labelOf).join(", then ") || "Safety's own model"}: ${error instanceof Error ? error.message : String(error)}`);
 		});
 		return restored;
 	};
-	const reviewersDraw = () => (chosen === null ? null : { chosen: chosen.id, options: settings.choices.map(({ id, label }) => ({ value: id, label })) });
+	const reviewersDraw = (): ReviewersDraw | null => {
+		if (running.length === 0) return null;
+		const states = reviewer.steps();
+		return {
+			steps: running.map((step, at) => ({ ...step, label: settings.ladder.labelOf(step), ...(states[at] ?? { state: "standing by", why: null, retryAt: null }) })),
+			presets: settings.ladder.presets,
+			offers: settings.ladder.offers,
+		};
+	};
 
 	const draw = async (tend: SafetyTend, ctx: StationProps): Promise<void> => {
-		const [checks, file, standing] = await Promise.all([tend.permissions.checks({ limit: 200 }), rulesFile(), decisions.draw(ctx.machine), restoreChoice()]);
+		const [checks, file, standing] = await Promise.all([tend.permissions.checks({ limit: 200 }), rulesFile(), decisions.draw(ctx.machine), restoreLadder()]);
 		await tend.draw(drawOf(checks.checks, decodeRules(file), settings.rulesPath, reviewer.alert(), reviewer.back(), standing, reviewersDraw(), healthOf(reviewer.health(), checks.checks, seams.clock.now())));
 	};
 
@@ -444,7 +473,7 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 		if (ctx.signal.aborted) return;
 		try {
 			await passSteps(ctx.signal)("the policy", loadPolicy());
-			await restoreChoice();
+			await restoreLadder();
 			brianSaid.gated(sessions);
 			gatedSessions = sessions;
 			await reviewer.gated(tend, ctx.sessions, sessions.map((session) => session.sessionId), ctx.signal);
@@ -499,20 +528,22 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 					return {};
 				},
 			},
-			chooseReviewers: {
-				title: "Choose where the reviewers run",
-				description: "Put Safety's reviewers on pi (the default) or on Claude Code with Brian's subscription. Only his press on the Safety page does this.",
+			setReviewers: {
+				title: "Set where the reviewers run",
+				description: "Put Safety's reviewers on a ladder of steps, each a program, account and model, tried in order while the ones before are down. Only Brian's press on the Safety page does this.",
 				input: reviewersInput,
 				access: "user",
 				run: async (tend, input: InferActionInput<typeof reviewersInput>, ctx: ActionProps) => {
-					if (ctx.caller.kind !== "user") throw new Error("Only Brian's own press on the Safety page chooses where its reviewers run.");
-					const choice = choiceNamed(input.choice);
-					if (choice === null) throw new Error(`Safety's reviewers run on ${settings.choices.map((each) => each.id).join(", ")}; "${input.choice}" is none of them.`);
-					await restoreChoice();
-					await seams.files.write(settings.choicePath, JSON.stringify({ choice: choice.id }));
-					if (choice !== chosen) choose(choice);
+					if (ctx.caller.kind !== "user") throw new Error("Only Brian's own press on the Safety page sets where its reviewers run.");
+					const steps = stepsOf(input.steps);
+					if (steps === null) throw new Error("Each reviewer step names its program, account and model.");
+					const refusals = settings.ladder.refusals(steps);
+					if (refusals.length > 0) throw new Error(`Safety keeps its reviewers as they were: ${refusals.join(" ")}`);
+					await restoreLadder();
+					await seams.files.write(settings.choicePath, JSON.stringify({ steps }));
+					run(steps);
 					await draw(tend, ctx);
-					return { reviewers: choice.label };
+					return { reviewers: steps.map(settings.ladder.labelOf).join(", then ") };
 				},
 			},
 			allowOnce: {

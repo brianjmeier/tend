@@ -25,7 +25,7 @@ const ALERT_AT_FAILED = 2;
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 const remedyOf = (refusal: ProviderRefusal): string => {
-	if (refusal.modelMissing) return "Pick another reviewer choice on the Safety page.";
+	if (refusal.modelMissing) return "Change the reviewer steps on the Safety page.";
 	if (refusal.upstream || !refusal.lasting) return "Safety tries the provider again on its own.";
 	return refusal.status === 429 ? "Raise or reset the budget." : "Fix or replace the key.";
 };

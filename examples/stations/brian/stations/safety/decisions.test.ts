@@ -8,6 +8,7 @@ import { FIXERS_LEAD } from "../../lib/pr-station/lease-targets";
 import { LEAD_REF as WORKERS_LEAD_REF } from "../workers/lead-ref";
 import { BRIAN_WORKING_HOURS } from "./lib/working-hours";
 import { LEAD_PROPOSES } from "./decisions";
+import { SAFETY_LADDER } from "./settings";
 import { createSafetyStation, SAFETY_STATION } from "./station";
 import type { SafetyDraw } from "./view";
 
@@ -48,7 +49,7 @@ const world = (files: Record<string, string> = {}) => {
 	const writes: string[] = [];
 	let now = NOW;
 	let ids = 0;
-	const station = createSafetyStation(local({ terminal: zellij() }), { reviewerRoute: null, standIns: [], choices: [], choicePath: "/reviewers.json", rulesPath: RULES, policyPath: `${HOME}/policy.md`, leaseBookPath: `${HOME}/book.json`, pushLogPath: `${HOME}/pushes.json`, decisionsPath: STORE, backlogItemsPath: BACKLOG_ITEMS, home: HOME, outageAlertMs: 15 * 60_000, workingHours: BRIAN_WORKING_HOURS }, {
+	const station = createSafetyStation(local({ terminal: zellij() }), { reviewerRoute: null, standIns: [], ladder: { ...SAFETY_LADDER, presets: [] }, choicePath: "/reviewers.json", rulesPath: RULES, policyPath: `${HOME}/policy.md`, leaseBookPath: `${HOME}/book.json`, pushLogPath: `${HOME}/pushes.json`, decisionsPath: STORE, backlogItemsPath: BACKLOG_ITEMS, home: HOME, outageAlertMs: 15 * 60_000, workingHours: BRIAN_WORKING_HOURS }, {
 		clock: { now: () => now, setTimeout: () => 0, clearTimeout: () => {} },
 		newId: () => `${String(++ids)}`,
 		files: { read: async (path) => disk.get(path) ?? null, write: async (path, text) => { writes.push(path); disk.set(path, text); }, list: async () => null },

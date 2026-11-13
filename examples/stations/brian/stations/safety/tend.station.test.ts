@@ -6,8 +6,9 @@ import { CHECK_PATIENCE_MS, local, type ActionProps, type ConversationTranscript
 import { zellij } from "tend/terminals";
 
 import { programCallOf } from "../../../../../packages/tend/src/program-calls";
-import { REVIEWER_REF, reviewsRef, type HeldChecks, type ReviewerChoice } from "./reviewer";
-import { SAFETY_REVIEWER_CHOICES } from "./settings";
+import type { ReviewerPreset, ReviewerStep } from "./ladder";
+import { REVIEWER_REF, reviewsRef, type HeldChecks } from "./reviewer";
+import { SAFETY_LADDER, SAFETY_REVIEWER_PRESETS } from "./settings";
 import { BRIAN_WORKING_HOURS } from "./lib/working-hours";
 import { COMMITS_ONLY_REFUSAL, commitsOnlyRefOf } from "./lib/commits-only";
 import { noWritesRefOf, noWritesRefusal } from "./lib/no-writes";
@@ -37,7 +38,8 @@ const callOf = (over: Partial<GatedCall>): GatedCall => ({
 	...over,
 });
 
-const world = (files: Record<string, string>, held: HeldChecks = new Map(), checkerHooks: readonly string[] = ["check", "gated"], stationModelsKeys: readonly string[] = ["maxInputPerMillion", "defaults", "prices"], subscriptionProviders: readonly string[] = ["openai-codex"], callVerdictShapes: readonly string[] = ["allow", "unjudged"], choices: readonly ReviewerChoice[] = []) => {
+const world = (files: Record<string, string>, held: HeldChecks = new Map(), checkerHooks: readonly string[] = ["check", "gated"], stationModelsKeys: readonly string[] = ["maxInputPerMillion", "defaults", "prices"], subscriptionProviders: readonly string[] = ["openai-codex"], callVerdictShapes: readonly string[] = ["allow", "unjudged"], presets: readonly ReviewerPreset[] = []) => {
+	const first = presets[0] === undefined ? null : SAFETY_LADDER.routesOf(presets[0].steps);
 	const disk = new Map(Object.entries(files));
 	const prompts: string[] = [];
 	const spawned: string[] = [];
@@ -54,7 +56,7 @@ const world = (files: Record<string, string>, held: HeldChecks = new Map(), chec
 		now += ms;
 		for (const [id, timer] of [...timers]) if (timer.at <= now) { timers.delete(id); timer.run(); }
 	};
-	const station = createSafetyStation(local({ terminal: zellij() }), { reviewerRoute: choices[0]?.route ?? null, standIns: choices[0]?.standIns ?? [], choices, choicePath: CHOICE, rulesPath: RULES, policyPath: POLICY, leaseBookPath: LEASES, pushLogPath: PUSHES, decisionsPath: `${HOME}/.local/state/tend/safety/decisions.json`, backlogItemsPath: BACKLOG_ITEMS, home: HOME, outageAlertMs: 15 * 60_000, workingHours: BRIAN_WORKING_HOURS }, {
+	const station = createSafetyStation(local({ terminal: zellij() }), { reviewerRoute: first?.route ?? null, standIns: first?.standIns ?? [], ladder: { ...SAFETY_LADDER, presets }, choicePath: CHOICE, rulesPath: RULES, policyPath: POLICY, leaseBookPath: LEASES, pushLogPath: PUSHES, decisionsPath: `${HOME}/.local/state/tend/safety/decisions.json`, backlogItemsPath: BACKLOG_ITEMS, home: HOME, outageAlertMs: 15 * 60_000, workingHours: BRIAN_WORKING_HOURS }, {
 		clock: { now: () => now, setTimeout: (run: () => void, delayMs: number) => { timerIds += 1; timers.set(timerIds, { at: now + delayMs, run }); return timerIds; }, clearTimeout: (handle: unknown) => { timers.delete(handle as number); } },
 		newId: () => `chk-${String(++ids)}`,
 		files: {
@@ -1024,13 +1026,17 @@ describe("a board comment the asker cites", () => {
 	});
 });
 
-describe("Brian chooses where Safety's reviewers run", () => {
+describe("Brian sets the ladder Safety's reviewers run on", () => {
 	const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 	const routeOf = ({ program, account, model }: { program?: string; account?: string; model?: { modelId: string } }) => `${String(program)}/${String(account)}/${String(model?.modelId)}`;
-	const lastDraw = (made: ReturnType<typeof world>) => made.drawn.at(-1) as { reviewers: { chosen: string } | null };
-	const choosing = (files: Record<string, string>) => world({ [RULES]: "{}", ...files }, new Map(), undefined, undefined, undefined, undefined, SAFETY_REVIEWER_CHOICES);
+	type Drawn = { reviewers: { steps: readonly (ReviewerStep & { label: string; state: string })[] } | null };
+	const lastDraw = (made: ReturnType<typeof world>) => made.drawn.at(-1) as Drawn;
+	const choosing = (files: Record<string, string>) => world({ [RULES]: "{}", ...files }, new Map(), undefined, undefined, undefined, undefined, SAFETY_REVIEWER_PRESETS);
+	const HAIKU_PERSONAL: ReviewerStep = { program: "claude-code", account: "personal", model: "haiku" };
+	const LUNA_PRS: ReviewerStep = { program: "pi", account: "tend-prs", model: "litellm/openai/us/gpt-5.6-luna" };
+	const PI_STEPS = SAFETY_REVIEWER_PRESETS[0]!.steps;
 
-	test("reviewers start on pi with tend-prs; after his press on Haiku the next reviewer runs on Claude Code with his work subscription, and the page shows his pick", async () => {
+	test("reviewers start on the pi ladder; after he saves Haiku on Claude Code personal then Luna on tend-prs, the file holds those steps and the next reviewer runs on the first, with Luna standing by", async () => {
 		const made = choosing({});
 		const first = made.judge(callOf({ subject: "git push origin main" }));
 		await settle();
@@ -1038,26 +1044,57 @@ describe("Brian chooses where Safety's reviewers run", () => {
 		const checkId = /Check (chk-\d+)/.exec([...made.spawned, ...made.prompts].join("\n"))![1]!;
 		await made.answer(checkId, true, "fine");
 		await first;
-		expect(await made.act("chooseReviewers", { choice: "claude-code-haiku" })).toEqual({ reviewers: "Haiku on Claude Code · subscription, then DeepSeek Flash and GPT-5.6 Luna on pi" });
-		expect(JSON.parse(made.disk.get(CHOICE)!)).toEqual({ choice: "claude-code-haiku" });
-		expect(lastDraw(made).reviewers?.chosen).toBe("claude-code-haiku");
+		expect(await made.act("setReviewers", { steps: [HAIKU_PERSONAL, LUNA_PRS] })).toEqual({ reviewers: "Haiku on Claude Code (personal), then GPT-5.6 Luna on tend-prs" });
+		expect(JSON.parse(made.disk.get(CHOICE)!)).toEqual({ steps: [HAIKU_PERSONAL, LUNA_PRS] });
+		expect(lastDraw(made).reviewers?.steps.map(({ label, state }) => `${label}: ${state}`)).toEqual(["Haiku on Claude Code (personal): in use", "GPT-5.6 Luna on tend-prs: standing by"]);
 		void made.judge(callOf({ subject: "git push origin release" }));
 		await settle();
-		expect(made.launches.map(routeOf)).toEqual(["pi/tend-prs/fireworks/global/deepseek-v4-1-flash", "claude-code/work/haiku"]);
+		expect(made.launches.map(routeOf)).toEqual(["pi/tend-prs/fireworks/global/deepseek-v4-1-flash", "claude-code/personal/haiku"]);
 	});
 
-	test("his pick outlives a reload: a fresh Safety reads it and starts reviewers on it", async () => {
-		const made = choosing({ [CHOICE]: JSON.stringify({ choice: "claude-code-sonnet" }) });
+	test("his ladder outlives a reload: a fresh Safety reads the steps and starts reviewers on the first", async () => {
+		const made = choosing({ [CHOICE]: JSON.stringify({ steps: [HAIKU_PERSONAL, LUNA_PRS] }) });
 		void made.judge(callOf({ subject: "git push origin main" }));
 		await settle();
-		expect(made.launches.map(routeOf)).toEqual(["claude-code/work/sonnet"]);
+		expect(made.launches.map(routeOf)).toEqual(["claude-code/personal/haiku"]);
 	});
 
-	test("only his own press chooses: an agent is refused, and so is a route Safety does not offer", async () => {
+	test("a file still holding a preset's id restores that preset's steps", async () => {
+		const pi = choosing({ [CHOICE]: JSON.stringify({ choice: "pi" }) });
+		await pi.station.loop!.run(pi.tend, pi.ctx);
+		expect(lastDraw(pi).reviewers?.steps.map(({ program, account, model }) => ({ program, account, model }))).toEqual([...PI_STEPS]);
+		const sonnet = choosing({ [CHOICE]: JSON.stringify({ choice: "claude-code-sonnet" }) });
+		void sonnet.judge(callOf({ subject: "git push origin main" }));
+		await settle();
+		expect(sonnet.launches.map(routeOf)).toEqual(["claude-code/work/sonnet"]);
+	});
+
+	test("a saved ladder that no longer passes keeps the pi ladder and says why", async () => {
+		const made = choosing({ [CHOICE]: JSON.stringify({ steps: [{ program: "pi", account: "tend-base", model: "litellm/fireworks/global/deepseek-v4-1-flash" }] }) });
+		void made.judge(callOf({ subject: "git push origin main" }));
+		await settle();
+		expect(made.launches.map(routeOf)).toEqual(["pi/tend-prs/fireworks/global/deepseek-v4-1-flash"]);
+		expect(made.reported).toContain(`Brian's saved reviewers in ${CHOICE} cannot run, so they stay on DeepSeek Flash on tend-prs and the rest of the pi ladder: DeepSeek Flash on tend-base runs on tend-base, which Brian keeps for other work: never run Safety on it.`);
+	});
+
+	test("only his own press sets the ladder: an agent is refused, and nothing is saved", async () => {
 		const made = choosing({});
-		await expect(made.actAs("chooseReviewers", { choice: "claude-code-haiku" }, agentCaller("worker-1"))).rejects.toThrow("Only Brian's own press on the Safety page chooses where its reviewers run.");
-		await expect(made.act("chooseReviewers", { choice: "claude-code-opus" })).rejects.toThrow(`Safety's reviewers run on pi, claude-code-haiku, claude-code-sonnet; "claude-code-opus" is none of them.`);
+		await expect(made.actAs("setReviewers", { steps: [HAIKU_PERSONAL] }, agentCaller("worker-1"))).rejects.toThrow("Only Brian's own press on the Safety page sets where its reviewers run.");
 		expect(made.disk.has(CHOICE)).toBe(false);
+	});
+
+	test("a ladder with a refused step is refused whole, with every sentence, and the running ladder and the file stay as they were", async () => {
+		const made = choosing({ [CHOICE]: JSON.stringify({ steps: [LUNA_PRS] }) });
+		await made.station.loop!.run(made.tend, made.ctx);
+		const before = made.disk.get(CHOICE);
+		await expect(made.act("setReviewers", { steps: [HAIKU_PERSONAL, { program: "pi", account: "tend-base", model: "litellm/openai/us/gpt-5.6-luna" }, { program: "claude-code", account: "automations", model: "haiku" }] })).rejects.toThrow(
+			"Safety keeps its reviewers as they were: GPT-5.6 Luna on tend-base runs on tend-base, which Brian keeps for other work: never run Safety on it. Haiku on Claude Code (automations) runs on Claude Code off Brian's subscription accounts (work, personal): Safety runs it only on those.",
+		);
+		await expect(made.act("setReviewers", { steps: [] })).rejects.toThrow("Safety needs at least one reviewer step");
+		expect(made.disk.get(CHOICE)).toBe(before);
+		void made.judge(callOf({ subject: "git push origin main" }));
+		await settle();
+		expect(made.launches.map(routeOf)).toEqual(["pi/tend-prs/openai/us/gpt-5.6-luna"]);
 	});
 });
 

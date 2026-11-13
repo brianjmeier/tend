@@ -44,7 +44,7 @@ const PERSON_ONLY: Readonly<Record<Station, Reasons>> = {
 	tunnels: {},
 	shells: {},
 	safety: {
-		chooseReviewers: "an agent must never choose who judges its calls; Claude Code is a choice Brian makes (R-604)",
+		setReviewers: "an agent must never choose who judges its calls; the reviewer ladder is Brian's to set (R-604, R-663)",
 		allowOnce: "an agent must never let through a call the checker refused it",
 		alwaysAllow: "an agent must never widen the rules that judge it",
 		rule: "an agent must never edit the rules that judge it",

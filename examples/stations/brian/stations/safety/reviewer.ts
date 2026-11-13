@@ -40,9 +40,6 @@ export type ReviewerFallback = { program: string; account: string | null; model:
 
 export type ReviewerRoutes = { route: ReviewerFallback | null; standIns: readonly ReviewerFallback[] };
 
-/** One set of routes Brian can put Safety's reviewers on, and the words his menu shows for it. */
-export type ReviewerChoice = { id: string; label: string; route: ReviewerFallback; standIns: readonly ReviewerFallback[] };
-
 export type ReviewerOptions = {
 	stationId: string;
 	preamble: () => string;
@@ -83,12 +80,13 @@ type GoingDown = { cause: DownCause; waitMs: number };
 const REMEDIES: Readonly<Record<DownCause, string | null>> = {
 	budget: "Raise or reset the budget.",
 	key: "Fix or replace the key.",
-	missing: "Pick another reviewer choice on the Safety page.",
+	missing: "Change the reviewer steps on the Safety page.",
 	outage: null,
 	limit: null,
 };
 const MODEL_NOT_FOUND = "model not found";
 const RETURNING: readonly DownCause[] = ["outage", "limit"];
+export type StepState = { state: "in use" | "standing by" | "down"; why: string | null; retryAt: string | null };
 export type ReviewerHealth = { lastVerdictAt: string | null; answered: number; route: string | null };
 
 const isReviewerRef = (ref: SessionRef): boolean => ref.kind === REVIEWER_REF.kind && ref.id === REVIEWER_REF.id;
@@ -610,6 +608,15 @@ export const createReviewer = (options: ReviewerOptions) => {
 			const since = options.clock.now() - HEALTH_WINDOW_MS;
 			const last = verdictsAt.at(-1);
 			return { lastVerdictAt: last === undefined ? null : new Date(last).toISOString(), answered: verdictsAt.filter((at) => at >= since).length, route: routeNow() };
+		},
+		/** Each route, in order: down with why and when it is tried again, the one a fresh reviewer starts on, or standing by. */
+		steps: (): StepState[] => {
+			const inUse = outage.standing() === null ? nextRung(PRIMARY - 1) : null;
+			return rungs().map((rung) => {
+				const out = down.get(rung);
+				if (out !== undefined && isDown(rung)) return { state: "down", why: out.why, retryAt: Number.isFinite(out.retryAt) ? new Date(out.retryAt).toISOString() : null };
+				return { state: rung === inUse ? "in use" : "standing by", why: null, retryAt: null };
+			});
 		},
 		isReviewer: (sessionId: string): boolean => [...assigned.values()].some((reviewer) => reviewer.id === sessionId),
 		reconcile,

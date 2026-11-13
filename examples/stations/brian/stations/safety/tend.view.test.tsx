@@ -4,7 +4,7 @@ import { TendViewProvider, type RegionStage, type TendViewRuntime } from "tend/k
 import { act, cleanup, fireEvent, render } from "../../../../../packages/renderer/test-support/render";
 import { standKit } from "../../../../../packages/kit/test-support/render-on-clock";
 
-import SafetyView, { present } from "./tend.view";
+import SafetyView from "./tend.view";
 import type { SafetyDraw } from "./view";
 
 afterEach(() => { cleanup(); });
@@ -29,7 +29,20 @@ const DRAW: SafetyDraw = {
 	alert: null,
 	back: null,
 	decisions: { machine: "local", proposed: [], saved: [], unreadable: null },
-	reviewers: { chosen: "pi", options: [{ value: "pi", label: "DeepSeek Flash on pi (tend-prs, then tend-backup)" }, { value: "claude-code-haiku", label: "Haiku on Claude Code · subscription" }, { value: "claude-code-sonnet", label: "Sonnet on Claude Code · subscription" }] },
+	reviewers: {
+		steps: [
+			{ program: "claude-code", account: "work", model: "haiku", label: "Haiku on Claude Code (work)", state: "down", why: "spend limit reached", retryAt: "2026-11-15T11:00:00.000Z" },
+			{ program: "pi", account: "tend-prs", model: "litellm/fireworks/global/deepseek-v4-1-flash", label: "DeepSeek Flash on tend-prs", state: "in use", why: null, retryAt: null },
+			{ program: "pi", account: "tend-prs", model: "litellm/openai/us/gpt-5.6-luna", label: "GPT-5.6 Luna on tend-prs", state: "standing by", why: null, retryAt: null },
+		],
+		presets: [
+			{ id: "pi", label: "DeepSeek Flash, then GPT-5.6 Luna, on pi", steps: [{ program: "pi", account: "tend-prs", model: "litellm/fireworks/global/deepseek-v4-1-flash" }, { program: "pi", account: "tend-backup", model: "litellm/fireworks/global/deepseek-v4-1-flash" }] },
+		],
+		offers: [
+			{ program: { value: "pi", label: "pi" }, accounts: [{ value: "tend-prs", label: "tend-prs" }, { value: "tend-backup", label: "tend-backup" }], models: [{ value: "litellm/openai/us/gpt-5.6-luna", label: "GPT-5.6 Luna" }, { value: "litellm/fireworks/global/deepseek-v4-1-flash", label: "DeepSeek Flash" }] },
+			{ program: { value: "claude-code", label: "Claude Code" }, accounts: [{ value: "work", label: "work" }, { value: "personal", label: "personal" }], models: [{ value: "haiku", label: "Haiku" }, { value: "sonnet", label: "Sonnet" }, { value: "opus", label: "Opus" }] },
+		],
+	},
 	health: { lastVerdictAt: "2026-10-09T12:04:00.000Z", answered: 12, unavailable: 3, route: "DeepSeek Flash on tend-prs" },
 };
 
@@ -157,20 +170,57 @@ describe("the Safety page", () => {
 	});
 });
 
-describe("the Safety page's menu", () => {
-	test("offers the reviewers' routes, pi chosen, with Claude Code's Haiku then Sonnet labelled as subscription; a pick sends chooseReviewers", () => {
-		const menu = present({ draw: DRAW, sessions: [], now: 0 }).menu ?? [];
-		expect(menu).toHaveLength(1);
-		const entry = menu[0]!;
-		if ("opens" in entry) throw new Error("the Reviewers entry is a choice, not an opening");
-		expect(entry).toMatchObject({ id: "reviewers", label: "Reviewers", action: "chooseReviewers" });
-		expect(entry.control?.value).toBe("pi");
-		expect(entry.control?.options?.map((option) => option.label)).toEqual(["DeepSeek Flash on pi (tend-prs, then tend-backup)", "Haiku on Claude Code · subscription", "Sonnet on Claude Code · subscription"]);
-		expect(entry.control?.input("claude-code-haiku")).toEqual({ choice: "claude-code-haiku" });
+describe("the Safety page's Reviewers plate", () => {
+	const plateOf = (view: ReturnType<typeof mount>["view"]) => view.container.querySelector('[data-plate="reviewers"]')!;
+	const rowsOf = (view: ReturnType<typeof mount>["view"]) => [...plateOf(view).querySelectorAll("[data-reviewer-step]")];
+	const steps = (draw: SafetyDraw) => draw.reviewers!.steps.map(({ program, account, model }) => ({ program, account, model }));
+
+	test("lists one row per step, in order, each saying whether it is in use, standing by, or down with why and when it is tried again", () => {
+		const { view } = mount(DRAW);
+		const rows = rowsOf(view);
+		expect(rows).toHaveLength(3);
+		expect(rows[0]!.textContent).toContain("Claude Code");
+		expect(rows[0]!.textContent).toContain("Haiku");
+		expect(rows[0]!.querySelector("[data-step-state]")!.textContent).toStartWith("Down: spend limit reached. Tried again ");
+		expect(rows[1]!.querySelector("[data-step-state]")!.textContent).toBe("In use now.");
+		expect(rows[2]!.querySelector("[data-step-state]")!.textContent).toBe("Standing by.");
 	});
 
-	test("offers nothing while Safety draws no reviewer choice", () => {
-		expect(present({ draw: { ...DRAW, reviewers: null }, sessions: [], now: 0 }).menu).toBeUndefined();
-		expect(present({ draw: null, sessions: [], now: 0 }).menu).toBeUndefined();
+	test("a step whose model is missing says it stays out until the steps change", () => {
+		const [haiku, ...rest] = DRAW.reviewers!.steps;
+		const { view } = mount({ ...DRAW, reviewers: { ...DRAW.reviewers!, steps: [{ ...haiku!, why: "model not found", retryAt: null }, ...rest] } });
+		expect(rowsOf(view)[0]!.querySelector("[data-step-state]")!.textContent).toBe("Down: model not found. Out until the steps change.");
+	});
+
+	test("moving a step up and saving sends setReviewers with the new order", async () => {
+		const { view, dispatched } = mount(DRAW);
+		await act(async () => { fireEvent.click(view.getByRole("button", { name: "Move GPT-5.6 Luna up" })); });
+		expect(rowsOf(view)[1]!.querySelector("[data-step-state]")!.textContent).toBe("Not saved yet.");
+		await act(async () => { fireEvent.click(pressIn(plateOf(view), "Save")); });
+		const [haiku, flash, luna] = steps(DRAW);
+		expect(dispatched).toEqual([{ action: "setReviewers", input: { steps: [haiku, luna, flash] } }]);
+	});
+
+	test("removing a step and adding one change the rows; Save waits for a change", async () => {
+		const { view, dispatched } = mount(DRAW);
+		expect(pressIn(plateOf(view), "Save").disabled).toBe(true);
+		await act(async () => { fireEvent.click(view.getByRole("button", { name: "Remove Haiku" })); });
+		await act(async () => { fireEvent.click(pressIn(plateOf(view), "Add step")); });
+		expect(rowsOf(view)).toHaveLength(3);
+		await act(async () => { fireEvent.click(pressIn(plateOf(view), "Save")); });
+		const [, flash, luna] = steps(DRAW);
+		expect(dispatched).toEqual([{ action: "setReviewers", input: { steps: [flash, luna, { program: "pi", account: "tend-prs", model: "litellm/openai/us/gpt-5.6-luna" }] } }]);
+	});
+
+	test("a preset's press fills the rows with its steps", async () => {
+		const { view, dispatched } = mount(DRAW);
+		await act(async () => { fireEvent.click(pressIn(plateOf(view), "DeepSeek Flash, then GPT-5.6 Luna, on pi")); });
+		expect(rowsOf(view)).toHaveLength(2);
+		await act(async () => { fireEvent.click(pressIn(plateOf(view), "Save")); });
+		expect(dispatched).toEqual([{ action: "setReviewers", input: { steps: DRAW.reviewers!.presets[0]!.steps } }]);
+	});
+
+	test("no plate while Safety draws no ladder", () => {
+		expect(mount({ ...DRAW, reviewers: null }).view.container.querySelector('[data-plate="reviewers"]')).toBeNull();
 	});
 });

@@ -618,6 +618,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-463 — A Safety reviewer that hits its usage limit moves its check to the next route instead of failing it](upkeep/issues/463-a-limit-ended-safety-reviewer-moves-its-check-to-the-next-route.md) | bug | done |
 | [UPK-464 — A session's processes end with it, and the machine's CPU is shared out and admitted like its memory](upkeep/issues/464-a-sessions-processes-end-with-it-and-cpu-is-shared-and-admitted.md) | bug | done |
 | [UPK-465 — A Safety decision replaces the ones it names, and checks carry the Linear project of the call's ticket](upkeep/issues/465-safety-decisions-replace-and-linear-projects.md) | bug | done |
+| [UPK-466 — Safety's reviewers are a ladder of steps Brian sets on the Safety page, each showing whether it is up](upkeep/issues/466-safety-reviewers-are-a-ladder-brian-sets.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 
