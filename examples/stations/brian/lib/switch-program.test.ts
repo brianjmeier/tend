@@ -8,7 +8,7 @@ import { conversationTestKit } from "tend/testing";
 import type { ActionProps, Tend } from "tend";
 
 import { EXAMPLE_WORKFLOW_SETTINGS } from "../example-settings";
-import { createProfileWorkers } from "./profile-workers";
+import { createProfileWorkers, defineWorkerStation } from "./profile-workers";
 import { memoryPendingPrograms, SETTLE_REFUSAL, type PendingPrograms } from "./pending-programs";
 import { switchOnOtherStations, switchPrograms, type Reach, type SwitchProgramInput } from "./switch-program";
 import { createWorkflowProfile } from "./workflow-profile";
@@ -297,4 +297,107 @@ test("a Worker already on the program and the model is skipped", async () => {
 	const answer = await switchPrograms(sessions, ["claude-code"], { program: "claude-code", model: "fable", scope: "named", ids: ["a"] }, ["a"], memoryPendingPrograms());
 	expect(answer).toEqual({ switched: [], pending: [], skipped: [{ id: "a", reason: "already on claude-code with fable" }], failed: [] });
 	expect(worn.configured).toEqual([]);
+});
+
+type Configured = { id: string; setting: string; value: string | null; targetModel?: { value: string } };
+
+const arrivalWorld = async (fence: readonly string[] | null) => {
+	const kit = conversationTestKit();
+	const { delegation } = createProfileWorkers(profile(), { namespace: "fixers", environment: { XDG_STATE_HOME: join(scratch, "state") }, now: () => 0, idleClones: "leave", finishedPrs: "archive", checksRestedWork: false });
+	const arrived = await kit.sessions.spawn({ displayName: "Changed role", conversation: { keepAlive: false, prompt: "Fix it" } });
+	kit.settle(arrived.id);
+	const lead = await kit.sessions.spawn({ displayName: "Lead", refs: [{ kind: "fixers-lead", id: "lead" }], conversation: { keepAlive: false } });
+	const world = { busy: false, failure: null as string | null, unreadable: false, onProgram: "claude-code", configured: [] as Configured[], mail: [] as { id: string; body: string }[], ownArrivals: [] as number[], present: true };
+	const tend = { sessions: { ...kit.sessions,
+		send: async (input: { id: string; body: string }) => { world.mail.push({ id: input.id, body: input.body }); },
+		programs: async () => {
+			if (world.unreadable) throw new Error("The record could not be read.");
+			return { currentProgram: world.onProgram, programs: [] };
+		},
+		configure: async (input: Configured) => {
+			if (world.failure !== null) throw new Error(world.failure);
+			if (world.busy) throw new Error(SETTLE_REFUSAL);
+			world.configured.push(input);
+			if (input.setting === "program" && input.value !== null) world.onProgram = input.value;
+		},
+	} } as unknown as Tend<unknown, unknown>;
+	const station = defineWorkerStation<unknown, unknown>(delegation, {
+		id: "fixers",
+		title: "Fixers",
+		machine: profile().execution.machine(),
+		...(fence === null ? {} : { agents: { programs: fence } }),
+		arrival: { run: () => { world.ownArrivals.push(world.configured.length); } },
+	});
+	const ctx = () => ({ sessions: kit.props().filter((session) => world.present || session.id !== arrived.id) }) as unknown as ActionProps;
+	const arrive = () => station.arrival!.run(tend, { id: arrived.id, displayName: "Changed role", alive: true }, ctx());
+	const pass = () => delegation.applyPending(tend, ctx());
+	return { arrived, lead, world, arrive, pass };
+};
+
+test("a Tendy that changes role on a program the role runs keeps it", async () => {
+	const { world, arrive } = await arrivalWorld(["pi", "claude-code"]);
+	await arrive();
+	expect(world.configured).toEqual([]);
+	expect(world.ownArrivals).toEqual([0]);
+});
+
+test("a Tendy that changes role outside the role's fence takes the role's first program, then the role's own arrival runs", async () => {
+	const { arrived, world, arrive } = await arrivalWorld(["pi"]);
+	await arrive();
+	expect(world.configured).toEqual([{ id: arrived.id, setting: "program", value: "pi" }]);
+	expect(world.ownArrivals).toEqual([1]);
+});
+
+test("a role with no fence switches an arriving Tendy to the first program its machine offers, and leaves one already on any of them", async () => {
+	const outside = await arrivalWorld(null);
+	outside.world.onProgram = "elsewhere";
+	await outside.arrive();
+	expect(outside.world.configured).toEqual([{ id: outside.arrived.id, setting: "program", value: "pi" }]);
+	const inside = await arrivalWorld(null);
+	inside.world.onProgram = "codex";
+	await inside.arrive();
+	expect(inside.world.configured).toEqual([]);
+});
+
+test("a busy Tendy the roster does not know switches on the first pass after its turn ends", async () => {
+	const { arrived, world, arrive, pass } = await arrivalWorld(["pi"]);
+	world.busy = true;
+	await arrive();
+	expect(world.ownArrivals).toEqual([0]);
+	await pass();
+	expect(world.configured).toEqual([]);
+	world.busy = false;
+	await pass();
+	expect(world.configured).toEqual([{ id: arrived.id, setting: "program", value: "pi" }]);
+	await pass();
+	expect(world.configured).toHaveLength(1);
+});
+
+test("a pending switch for a Tendy that left the role is dropped", async () => {
+	const { world, arrive, pass } = await arrivalWorld(["pi"]);
+	world.busy = true;
+	await arrive();
+	world.present = false;
+	await pass();
+	world.present = true;
+	world.busy = false;
+	await pass();
+	expect(world.configured).toEqual([]);
+});
+
+test("a switch that fails at arrival is told to the role's lead once", async () => {
+	const { lead, world, arrive, pass } = await arrivalWorld(["pi"]);
+	world.failure = "The program is not installed.";
+	await arrive();
+	expect(world.ownArrivals).toEqual([0]);
+	await pass();
+	await pass();
+	expect(world.mail).toEqual([{ id: lead.id, body: "Changed role could not move to pi: The program is not installed." }]);
+});
+
+test("the role's own arrival still runs when the switch throws", async () => {
+	const { world, arrive } = await arrivalWorld(["pi"]);
+	world.unreadable = true;
+	await arrive();
+	expect(world.ownArrivals).toEqual([0]);
 });

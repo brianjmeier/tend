@@ -111,7 +111,7 @@ describe("the boards drawn from a snapshot", () => {
     expect(viewOf(boardsOfSnapshot(SNAPSHOT)(opened("tidal-wren"))!, "tendy", "tendy")).toMatchObject({ role: "Workers", facts: ["needs you", "in Billing rewrite"] })
   })
 
-  test("a row's moves offer every role no Tendy owns, and every garden it may grow in, never one inside its own", () => {
+  test("a row's moves offer every role no Tendy owns, only those that run an agent for a conversation, and every garden it may grow in, never one inside its own", () => {
     const home = boardsOfSnapshot(SNAPSHOT)(HOME)!
     const [billing] = viewOf(home, "tendies", "tendies").tendies
     const heron = billing!.started.find((row) => row.id === "quiet-heron")!
@@ -128,11 +128,7 @@ describe("the boards drawn from a snapshot", () => {
     })
     expect(heron.moves).toEqual({
       role: "workers",
-      roles: [
-        { value: "leads", label: "Leads" },
-        { value: "workers", label: "Workers" },
-        { value: "pantry", label: "Pantry" },
-      ],
+      roles: [{ value: "workers", label: "Workers" }],
       parent: "billing",
       parents: [
         { value: "home", label: "Home" },

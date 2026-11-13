@@ -110,11 +110,13 @@ effort and history. The destination's `agent` is only the program *new*
 conversations there start on (Brian's ruling, 2026-09-23). Everything after
 the move, revive, a relaunch after a restart and the program's guidance
 files, follows the conversation's own program, found by its id in the
-destination machine's catalogue. The move is refused only where the
-conversation could not run: a station on another machine, or one whose
-machine offers no program by that id (a custom program declared only in
-the station it came from). The refusal says so and suggests switching the
-program first.
+destination machine's catalogue. The move is refused only for a station on
+another machine. It is never refused for the program: a destination that
+does not offer the conversation's program still takes it, and the role
+switches its program with the existing program switch (Brian's ruling,
+2026-11-13). A role made with `defineWorkerStation` switches an arriving
+conversation outside its programs to its first program, at once when the
+conversation is idle or when its turn ends.
 
 ## What each row says
 

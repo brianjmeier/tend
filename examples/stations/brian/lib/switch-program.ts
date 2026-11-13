@@ -39,9 +39,6 @@ export const heldWorkersOf = (workers: readonly { sessionId: string | null; stat
 	return workers.flatMap((worker) => (worker.sessionId === null || isGoneState(worker.state) || leads.has(worker.sessionId) ? [] : [worker.sessionId]));
 };
 
-export const idleWorkersOf = (workers: readonly { sessionId: string | null; state: string }[], sessions: readonly Wearing[]): string[] =>
-	heldWorkersOf(workers.filter((worker) => worker.state !== "running"), sessions);
-
 export const stationLeadOf = (sessions: readonly Wearing[], leadRef: string): string | null =>
 	sessions.find((session) => (session.refs ?? []).some((ref) => ref.kind === leadRef))?.id ?? null;
 
@@ -80,6 +77,28 @@ const attempt = async (sessions: Switching, id: string, program: string, model: 
 	} catch (error) {
 		return messageOf(error).includes(SETTLE_REFUSAL) ? { kind: "pending" } : { kind: "failed", message: messageOf(error) };
 	}
+};
+
+export const switchArrived = async (sessions: Switching, id: string, runs: readonly string[], pending: PendingPrograms, warn: (line: string) => void): Promise<void> => {
+	const program = runs[0];
+	if (program === undefined) return;
+	if (runs.includes((await sessions.programs({ id })).currentProgram)) return;
+	const outcome = await attempt(sessions, id, program, "");
+	if (outcome.kind !== "pending" && outcome.kind !== "failed") return;
+	const failure = outcome.kind === "failed" ? outcome.message : null;
+	if (failure !== null) warn(`The switch of ${id} to ${program} on arrival failed: ${failure}`);
+	await pending.change((all) => ({ ...all, [id]: { program, model: "", failure } }));
+};
+
+export const pendingStandingOf = (
+	workers: readonly { sessionId: string | null; state: string }[],
+	sessions: readonly Wearing[],
+): { held: string[]; idle: string[] } => {
+	const standing = sessions.filter((session) => !isLeadSession(session)).flatMap((session) => {
+		const worker = workers.find((candidate) => candidate.sessionId === session.id);
+		return worker !== undefined && isGoneState(worker.state) ? [] : [{ id: session.id, running: worker?.state === "running" }];
+	});
+	return { held: standing.map((one) => one.id), idle: standing.filter((one) => !one.running).map((one) => one.id) };
 };
 
 export const switchPrograms = async (

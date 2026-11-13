@@ -5,7 +5,7 @@ import { messageOf, quietly } from "./errors";
 import { createFinishedPrArchive, type FinishedPrs } from "./finished-pr-archive";
 import { signalled, type ManagedCommandRunner } from "./managed-command";
 import type { PendingPrograms } from "./pending-programs";
-import { applyPendingPrograms, heldWorkersOf, idleWorkersOf, stationLeadOf, switchProgramInput, switchPrograms, type SwitchProgramInput, type Telling } from "./switch-program";
+import { applyPendingPrograms, heldWorkersOf, pendingStandingOf, stationLeadOf, switchArrived, switchProgramInput, switchPrograms, type SwitchProgramInput, type Telling } from "./switch-program";
 import { createLaneNaming } from "./lane-naming";
 import type { ManagedRepository, ManagedWorkspaces } from "./managed-workspaces";
 import { createModelCatalog } from "./model-catalog";
@@ -331,12 +331,15 @@ export const createWorkerDelegation = ({
 	const applyPending = async <Region, Card>(tend: Tend<Region, Card>, ctx: StationProps): Promise<void> =>
 		{
 		const { workers } = await standingProjection(ctx);
-		return applyPendingPrograms(tend.sessions, pending, { held: heldWorkersOf(workers, ctx.sessions), idle: idleWorkersOf(workers, ctx.sessions) }, tellingOf(tend, ctx), warn);
+		return applyPendingPrograms(tend.sessions, pending, pendingStandingOf(workers, ctx.sessions), tellingOf(tend, ctx), warn);
 	};
+	const switchOnArrival = <Region, Card>(tend: Tend<Region, Card>, id: string, fence: readonly string[] | null): Promise<void> =>
+		switchArrived(tend.sessions, id, fence ?? policy.offeredPrograms, pending, warn);
 
 	return {
 		delegate: launches.delegate,
 		applyPending,
+		switchOnArrival,
 		switchProgram,
 		switchOwn,
 		validateSelection: launches.validateSelection,

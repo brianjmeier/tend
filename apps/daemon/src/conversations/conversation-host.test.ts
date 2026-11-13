@@ -4752,14 +4752,14 @@ describe("a conversation moves as it is (Brian 2026-09-23)", () => {
     await host.rest(id, "person")
   })
 
-  test("a station whose machine offers no program by the conversation's id refuses the move in words, and the conversation stays", async () => {
+  test("a station whose machine offers no program by the conversation's id still takes the move, and the conversation keeps its program for the role to switch", async () => {
     const { host, writer, sessions, id } = await stations(["fake-a", "fake-c"])
-    const before = JSON.stringify(recordOf(writer, id))
-    await expect(sessions.userVerbs().move(id, "destination")).rejects.toThrow(
-      `The session "${id}" is a conversation on Fake B; "destination" offers no program "fake-b", so it could not run there. Switch its program first, or move it to a station that offers it.`,
-    )
-    expect(ownerOf(writer, id)).toBe("workers")
-    expect(JSON.stringify(recordOf(writer, id))).toBe(before)
+    const resume = runOf(writer, id).resume
+    await sessions.userVerbs().move(id, "destination")
+    expect(ownerOf(writer, id)).toBe("destination")
+    expect(runOf(writer, id).program).toBe("fake-b")
+    expect(runOf(writer, id).resume).toEqual(resume)
+    expect(faceOf(writer, id)).toEqual({ program: "fake-b", programLabel: "Fake B" })
     await host.rest(id, "person")
   })
 })

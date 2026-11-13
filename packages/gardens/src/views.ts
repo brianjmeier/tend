@@ -189,7 +189,7 @@ export const boardsOf = (garden: Garden, now: number): ((tab: Tab) => Board | nu
     const parent = tendy.parent
     return {
       role: tendy.station.id,
-      roles: garden.rolesIn(parent),
+      roles: tendy.session.conversation === undefined ? garden.rolesIn(parent) : garden.rolesOffered(parent),
       parent,
       parents: [
         HOME_CHOICE,

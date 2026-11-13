@@ -521,21 +521,18 @@ export default base`
 },30_000)
 
 
-for (const destination of ["absent","incompatible"] as const) test(`authored move to ${destination} destination preserves identity and custody`, async()=>{
+test("authored move to an absent destination preserves identity and custody", async()=>{
   const world=await openWorld()
   const template=join(world.root,"template")
   await install(world,template,"review")
-  if(destination==="incompatible") {
-    const entry=join(template,"tend.station.ts")
-    await writeFile(entry,(await readFile(entry,"utf8")).replace('id:"delivery-peer"','id:"different-program"'))
-  }
   await install(world,join(world.stationsRoot,"delivery"),"delivery",true)
   await world.host.tick()
-  const worker=await expectOk(world,"actions.delivery.spawn",{key:destination,brief:"Keep this original worker"})
+  const worker=await expectOk(world,"actions.delivery.spawn",{key:"absent",brief:"Keep this original worker"})
   const before=sessionById(world,worker.id)
-  const [created]=await drive(world,worker.id,"route-create",[{name:"actions.delivery.create",input:{requestId:destination}}])
+  const [created]=await drive(world,worker.id,"route-create",[{name:"actions.delivery.create",input:{requestId:"absent"}}])
   expect(created.status).toBe(200)
-  if(destination==="absent") {await rm(join(world.stationsRoot,"review"),{recursive:true});await world.host.tick()}
+  await rm(join(world.stationsRoot,"review"),{recursive:true})
+  await world.host.tick()
   const [refused]=await drive(world,worker.id,"route-refusal",[{name:"actions.delivery.move"}])
   expect(refused.status).not.toBe(200)
   const after=sessionById(world,worker.id)

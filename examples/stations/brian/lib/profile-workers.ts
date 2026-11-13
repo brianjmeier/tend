@@ -6,7 +6,7 @@ import { fileLeaseBook, releaseLeaseOperation, releaseLeasesOf } from "./lease-r
 import type { IdleClones } from "./worker-lifecycle";
 import type { FinishedPrs } from "./finished-pr-archive";
 import { filePendingPrograms } from "./pending-programs";
-import { defineStation, type StationConfig, type StationProps, type Tend } from "tend";
+import { defineStation, type SessionSummary, type StationConfig, type StationProps, type Tend } from "tend";
 
 import { type ManagedCommandRunner } from "./managed-command";
 import { stationPrices } from "./cheap-model";
@@ -63,11 +63,15 @@ export const defineWorkerStation = <Region, Card>(
 	delegation: WorkerDelegation,
 	config: Omit<StationConfig<Region, Card>, "starterBoard">,
 ): StationConfig<Region, Card> => {
-	const { loop } = config;
+	const { loop, arrival } = config;
 	return defineStation({
 		...config,
 		starterBoard: "garden",
 		actions: { switchProgram: delegation.switchProgram<Region, Card>(), ...config.actions },
+		arrival: { run: async (tend: Tend<Region, Card>, session: SessionSummary, ctx: StationProps) => {
+			await delegation.switchOnArrival(tend, session.id, config.agents?.programs ?? null).catch((error: unknown) => console.warn(`[${config.id}] the arriving session's program could not be switched: ${messageOf(error)}`));
+			await arrival?.run(tend, session, ctx);
+		} },
 		...(loop === undefined ? {} : { loop: { ...loop, run: async (tend: Tend<Region, Card>, ctx: StationProps) => {
 			await delegation.applyPending(tend, ctx).catch((error: unknown) => console.warn(`[${config.id}] pending program switches could not be applied: ${messageOf(error)}`));
 			await loop.run(tend, ctx);

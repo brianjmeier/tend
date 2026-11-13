@@ -10,7 +10,7 @@ import { mapConcurrent } from "../runtime/map-concurrent"
 
 import { narrateCondition } from "../stations/condition-narration"
 import { archivedEntryOf, archiveIndexOf, type ArchiveIndexEntry } from "../state/archive-index"
-import { PROMPT_REQUESTS_KEPT, SESSION_DESK_MAX_BYTES, cloneRefs, isConfiguredAgentLaunch, movedAway, programLabelOf } from "../state/state-document"
+import { PROMPT_REQUESTS_KEPT, SESSION_DESK_MAX_BYTES, cloneRefs, isConfiguredAgentLaunch, movedAway } from "../state/state-document"
 import type { ArchivedBy, ConversationPinnedBy, ConversationRunRecord, PromptRequestRecord, StationRecord } from "../state/state-document"
 import { decodeAgentModel, decodeAgentOverride } from "../../../../packages/protocol/src/decode"
 import { declaredSeatOf, NO_AGENT_OVERRIDE, offeredProgramsOf, resolveStationLaunch, stationAgentsOf, type StationAgents } from "../conversations/agent-policy"
@@ -1974,20 +1974,11 @@ export const createSessionHost = (options: {
     destination: { machine: string; terminal: string; agent?: string },
   ): void => {
     if (session.run?.kind === "conversation") {
-      const run = session.run
       if (destination.machine !== session.machine) {
         speakably(
           `The session "${id}" is a conversation on ${session.machine}; ` +
             `"${targetStationId}" declares ${destination.machine} — ` +
             `a conversation moves only between stations declaring the same machine.`,
-        )
-      }
-      const offered = hostingPort?.agentPrograms(targetStationId) ?? []
-      if (!offered.some((program) => program.id === run.program)) {
-        speakably(
-          `The session "${id}" is a conversation on ${programLabelOf(run)}; ` +
-            `"${targetStationId}" offers no program "${run.program}", so it could not run there. ` +
-            `Switch its program first, or move it to a station that offers it.`,
         )
       }
       return
