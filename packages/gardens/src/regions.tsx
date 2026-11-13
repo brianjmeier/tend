@@ -5,6 +5,7 @@ import { MenuButton } from "../../kit/src/menu-button"
 import { menuGroups, type MenuEntry } from "../../kit/src/overlays"
 import { FOCUS_RING, Press, STATE_WORD, StateDot, type LifeState } from "../../kit/src/primitives"
 import { Plate, SidebarRow } from "../../kit/src/rows"
+import { Tip } from "../../kit/src/tip"
 import type { COMPONENTS, ComponentName } from "../../protocol/src/garden-template"
 import { Sprite } from "./sprite"
 import type { Palette } from "./garden"
@@ -60,14 +61,6 @@ export function RoleChip({ role, palette }: { readonly role: string; readonly pa
   )
 }
 
-export function MiniTendy({ palette }: { readonly palette: Palette }) {
-  return (
-    <span data-mini-tendy={palette} className="inline-flex h-[22px] w-[22px] flex-none items-end justify-center rounded-chip" style={{ background: `var(--color-${palette}-wash)` }}>
-      <Sprite palette={palette} size="mini" />
-    </span>
-  )
-}
-
 function TendyHeader({ view }: { readonly view: TendyHeaderView }) {
   const line = view.said
   return (
@@ -98,7 +91,7 @@ function AskCard({ ask }: { readonly ask: Ask }) {
     <div className="border-b border-line py-2" data-ask={who.id}>
       <div className="flex items-center gap-2 text-meta text-muted">
         <StateDot state="needs" />
-        <MiniTendy palette={who.palette} />
+        <Sprite palette={who.palette} size="mini" />
         <span className="font-medium text-ink">{who.name}</span>
         <RoleChip role={who.role} palette={who.palette} />
         <span className="truncate">{who.garden}</span>
@@ -169,7 +162,7 @@ function TendyLine({ row, depth, placed }: { readonly row: TendyRowView; readonl
       data-tendy={row.id}
       data-depth={depth}
       title={row.line}
-      className={cx("flex h-[30px] min-w-0 cursor-pointer select-none items-center gap-2 rounded-press pr-1 text-ui hover:bg-hover", FOCUS_RING)}
+      className={cx("flex h-9 min-w-0 cursor-pointer select-none items-center gap-2 rounded-press pr-1 text-ui hover:bg-hover", FOCUS_RING)}
       style={{ paddingLeft: 6 + depth * LINE_STEP }}
       onClick={open}
       onKeyDown={(event) => {
@@ -179,7 +172,7 @@ function TendyLine({ row, depth, placed }: { readonly row: TendyRowView; readonl
       }}
     >
       <StateDot state={ROW_STATE[row.state]} size={6} />
-      <MiniTendy palette={row.palette} />
+      <Sprite palette={row.palette} size="mini" />
       <span className="w-[92px] flex-none truncate font-medium text-ink @[560px]:w-[128px]">{row.name}</span>
       <span className="sr-only">{STATE_WORD[ROW_STATE[row.state]]}</span>
       <RoleChip role={row.role} palette={row.palette} />
@@ -207,32 +200,65 @@ const PLATES: readonly { readonly state: TendyState; readonly label: string }[] 
 
 const placedOf = (rows: readonly TendyRowView[], depth: number): readonly Placed[] => rows.flatMap((row) => [{ row, depth }, ...placedOf(row.started, depth + 1)])
 
-function TendyPlate({ label, rows }: { readonly label: string; readonly rows: readonly Placed[] }) {
-  const [open, setOpen] = useState(true)
+const countTendies = (rows: readonly TendyRowView[]): number => placedOf(rows, 0).length
+
+const MARK_MOTION: Readonly<Record<TendyState, string>> = {
+  needs: "motion-safe:animate-tendy-asking",
+  working: "motion-safe:animate-tendy-working",
+  idle: "opacity-60",
+}
+
+const STAGGER_MS = 180
+
+const saidOf = (row: TendyRowView): string => (row.line === "" ? `${row.role} · ${STATE_WORD[ROW_STATE[row.state]]}` : `${row.role} · ${row.line}`)
+
+function TendyMark({ row, order }: { readonly row: TendyRowView; readonly order: number }) {
+  const act = useAct()
   return (
-    <>
-      <Plate label={label} count={rows.length} open={open} onToggle={() => setOpen(!open)} />
-      {open ? rows.map(({ row, depth }) => <TendyLine key={row.id} row={row} depth={0} placed={depth > 0} />) : null}
-    </>
+    <Tip text={saidOf(row)}>
+      <button
+        type="button"
+        data-tendy-mark={row.id}
+        data-state={row.state}
+        aria-label={`Open ${row.name}`}
+        className={cx("relative flex flex-none cursor-pointer rounded-press border-0 bg-transparent p-[2px] hover:bg-hover", FOCUS_RING)}
+        onClick={() => act({ kind: "open", tab: { kind: "tendy", id: row.id, name: row.name } })}
+      >
+        <span className={cx("flex", MARK_MOTION[row.state])} style={{ animationDelay: `${(order % 5) * STAGGER_MS}ms` }}>
+          <Sprite palette={row.palette} size="mini" />
+        </span>
+        {row.state === "needs" ? <span aria-hidden="true" className="absolute right-0 top-0 h-[7px] w-[7px] rounded-full bg-amber" /> : null}
+      </button>
+    </Tip>
   )
 }
 
-function Tendies({ title, view }: { readonly title: string | null; readonly view: TendiesView }) {
-  const all = placedOf(view.tendies, 0)
+function TendyGroup({ row, order }: { readonly row: TendyRowView; readonly order: number }) {
   return (
-    <>
-      <RegionHeading title={title} count={all.length} from={null} />
-      <div className="@container">
-        {PLATES.map(({ state, label }) => {
-          const rows = all.filter(({ row }) => row.state === state)
-          return rows.length === 0 ? null : <TendyPlate key={state} label={label} rows={rows} />
-        })}
-      </div>
-    </>
+    <span className="inline-flex items-center" data-tendy-group={row.id}>
+      <TendyMark row={row} order={order} />
+      {row.started.length === 0 ? null : (
+        <span className="ml-[2px] inline-flex items-center rounded-full border border-line-strong px-[3px]" data-started-by={row.id}>
+          {row.started.map((child, index) => (
+            <TendyGroup key={child.id} row={child} order={order + index + 1} />
+          ))}
+        </span>
+      )}
+    </span>
   )
 }
 
-export function StartedLines({ rows }: { readonly rows: readonly TendyRowView[] }) {
+function TendyCluster({ rows }: { readonly rows: readonly TendyRowView[] }) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-[6px] py-1" data-tendy-cluster="">
+      {rows.map((row, index) => (
+        <TendyGroup key={row.id} row={row} order={index} />
+      ))}
+    </div>
+  )
+}
+
+function TendyLines({ rows }: { readonly rows: readonly TendyRowView[] }) {
   return (
     <div className="@container">
       {placedOf(rows, 0).map(({ row, depth }) => (
@@ -242,15 +268,45 @@ export function StartedLines({ rows }: { readonly rows: readonly TendyRowView[] 
   )
 }
 
-const countTendies = (rows: readonly TendyRowView[]): number => placedOf(rows, 0).length
+function TendiesByState({ rows }: { readonly rows: readonly TendyRowView[] }) {
+  const all = placedOf(rows, 0)
+  return (
+    <div className="@container">
+      {PLATES.map(({ state, label }) => {
+        const filed = all.filter(({ row }) => row.state === state)
+        if (filed.length === 0) return null
+        return (
+          <div key={state} data-plate={state}>
+            <div className="flex h-7 items-center gap-2 px-[10px] text-meta font-medium text-muted">
+              {label}
+              <span className={FACT}>{filed.length}</span>
+            </div>
+            {filed.map(({ row, depth }) => (
+              <TendyLine key={row.id} row={row} depth={0} placed={depth > 0} />
+            ))}
+          </div>
+        )
+      })}
+    </div>
+  )
+}
 
-function TendiesStarted({ title, view }: { readonly title: string | null; readonly view: TendiesView }) {
+function Folding({ label, rows, lines }: { readonly label: string; readonly rows: readonly TendyRowView[]; readonly lines: ReactNode }) {
+  const [open, setOpen] = useState(false)
   return (
     <>
-      <RegionHeading title={title} count={countTendies(view.tendies)} from={null} />
-      <StartedLines rows={view.tendies} />
+      <Plate label={label} count={countTendies(rows)} open={open} onToggle={() => setOpen(!open)} />
+      {open ? lines : <TendyCluster rows={rows} />}
     </>
   )
+}
+
+function Tendies({ title, view }: { readonly title: string | null; readonly view: TendiesView }) {
+  return <Folding label={title ?? "Tendies"} rows={view.tendies} lines={<TendiesByState rows={view.tendies} />} />
+}
+
+function TendiesStarted({ title, view }: { readonly title: string | null; readonly view: TendiesView }) {
+  return <Folding label={title ?? "Tendies it started"} rows={view.tendies} lines={<TendyLines rows={view.tendies} />} />
 }
 
 const GARDEN_STEP = 14
@@ -336,17 +392,10 @@ export type Surfaces = { readonly conversation: (tendy: string, started: ReactNo
 export const Surfacing = createContext<Surfaces>({ conversation: () => null, canvas: () => null })
 
 function Started({ rows }: { readonly rows: readonly TendyRowView[] }) {
-  const [open, setOpen] = useState(true)
-  const count = countTendies(rows)
-  if (count === 0) return null
+  if (rows.length === 0) return null
   return (
-    <section data-started="">
-      <Plate label="Tendies it started" count={count} open={open} onToggle={() => setOpen(!open)} />
-      {open ? (
-        <div className="max-h-[40vh] overflow-y-auto">
-          <StartedLines rows={rows} />
-        </div>
-      ) : null}
+    <section data-started="" className="max-h-[40vh] overflow-y-auto">
+      <Folding label="Tendies it started" rows={rows} lines={<TendyLines rows={rows} />} />
     </section>
   )
 }

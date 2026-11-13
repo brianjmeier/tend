@@ -120,6 +120,7 @@ const opened = (board: GardenBoard, answers: (client: FakeTendClient, call: Call
 }
 
 const region = (id: string): HTMLElement | null => document.querySelector(`[data-region="${id}"]`)
+const unfold = (within: Element) => fireEvent.click(within.querySelector('button[aria-expanded="false"]')!)
 const strip = (): HTMLElement => document.querySelector('[data-layout="changes"]') as HTMLElement
 const boardTendy = (): HTMLElement => document.querySelector("[data-board-tendy] button") as HTMLElement
 const spawnFromTendy = () => {
@@ -133,10 +134,10 @@ describe("the garden app on a live snapshot", () => {
     const view = render(<GardenApp client={client} opening={HOME_OPENING} />)
 
     expect(document.querySelector('[role="tab"][aria-selected="true"]')!.textContent).toBe("Home")
-    expect(within(region("tendies")!).getByRole("button", { name: /^Billing rewrite/ })).toBeDefined()
+    expect(within(region("tendies")!).getByRole("button", { name: "Open Billing rewrite" })).toBeDefined()
     expect(region("asks")!.textContent).toContain("Ship it on Friday?")
     expect(document.querySelector("[data-station-id], nav, aside")).toBeNull()
-    fireEvent.click(within(region("tendies")!).getByRole("button", { name: /^Billing rewrite/ }))
+    fireEvent.click(within(region("tendies")!).getByRole("button", { name: "Open Billing rewrite" }))
     expect(document.querySelector('[role="tab"][aria-selected="true"]')!.textContent).toBe("Billing rewrite")
     expect(document.querySelector('[data-conversation="billing"]')).not.toBeNull()
     view.unmount()
@@ -225,6 +226,7 @@ describe("the garden app on a live snapshot", () => {
   test("a row's menu acts on the Tendy through the daemon's own verbs, and Rename asks for the new name first", async () => {
     const { view, calls } = opened(LOCKED, () => {})
     fireEvent.click(document.querySelector('[role="tab"]')!)
+    unfold(region("tendies")!)
     const row = () => region("tendies")!.querySelector('[data-tendy="billing"]') as HTMLElement
     const pressed = async (verb: string) => {
       await act(async () => {
@@ -395,7 +397,7 @@ describe("the garden app on a live snapshot", () => {
     const client = createFakeTendClient(ready(snapshotWith(LOCKED, 1)))
     render(<GardenApp client={client} opening={HOME_OPENING} />)
 
-    fireEvent.click(region("tendies")!.querySelector('[data-tendy="billing"]')!)
+    fireEvent.click(region("tendies")!.querySelector('[data-tendy-mark="billing"]')!)
     expect(document.querySelector('[role="tab"][aria-selected="true"]')!.textContent).toBe("Billing rewrite")
     expect(document.querySelector('[data-conversation="billing"]')).not.toBeNull()
   })
@@ -590,6 +592,7 @@ describe("the garden app on a live snapshot", () => {
   test("Rename keeps the name the person saw: a rename landing while the dialog is open is checked against it, and a Tendy that leaves takes the dialog with it", async () => {
     const { view, client, calls } = opened(LOCKED, () => {})
     fireEvent.click(document.querySelector('[role="tab"]')!)
+    unfold(region("tendies")!)
     const rename = async () => {
       await act(async () => {
         openMenu(within(region("tendies")!.querySelector('[data-tendy="billing"]') as HTMLElement).getByRole("button", { name: "More" }))

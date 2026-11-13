@@ -358,6 +358,8 @@ describe("a Tendy on another machine", () => {
 
     expect(viewOf(lead, "tendies", "tendies").tendies).toEqual([expect.objectContaining({ id: "far", name: "Far", machine: "dev-brian", state: "working" })])
     render(<GardenBoard board={lead} onAct={() => {}} seat={null} onSeat={() => {}} />)
+    expect(region("tendies").querySelector('[data-tendy-mark="far"]')!.getAttribute("data-state")).toBe("working")
+    fireEvent.click(region("tendies").querySelector('button[aria-expanded="false"]')!)
     const far = region("tendies").querySelector('[data-tendy="far"]') as HTMLElement
     expect(within(far).getByText("on dev-brian")).toBeDefined()
     expect(within(far).getByText("Nursery")).toBeDefined()

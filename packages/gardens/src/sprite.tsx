@@ -6,7 +6,7 @@ const HEIGHT = 64
 
 type SpriteSize = "mini" | "small" | "big"
 
-const SCALE: Readonly<Record<SpriteSize, number>> = { mini: 0.3, small: 0.375, big: 1.5 }
+const SCALE: Readonly<Record<SpriteSize, number>> = { mini: 0.5, small: 0.375, big: 1.5 }
 
 const SPRITE: Readonly<Record<Palette, string>> = {
   "station-1": "sage",
