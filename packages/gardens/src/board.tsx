@@ -5,8 +5,8 @@ import { cx } from "../../kit/src/cx"
 import { Icon } from "../../kit/src/icons"
 import { FOCUS_RING, Press, StateWord } from "../../kit/src/primitives"
 import { Acting, RegionHeading, RENDERS, RoleChip, Surfacing } from "./regions"
-import { Sprite } from "./sprite"
-import { COMPONENTS, GRID_COLUMNS, type Region } from "../../protocol/src/garden-template"
+import { PlayingSprite, Sprite } from "./sprite"
+import { COMPONENTS, GRID_COLUMNS, type ComponentName, type Region } from "../../protocol/src/garden-template"
 import type { Acts, Board, BoardRegion, FloatingTendy, ProposalView, SourceView, Talk } from "./views"
 
 type Guarded = { readonly name: string; readonly children: ReactNode }
@@ -44,7 +44,7 @@ function RegionBody({ region, view }: { readonly region: Region; readonly view: 
   if (view === null) {
     return (
       <>
-        <RegionHeading title={region.title} count={null} from={null} />
+        <RegionHeading title={region.title} count={null} voice="quiet" end={null} />
         <p className="m-0 flex items-center gap-2 text-meta text-muted">
           <Icon name="clock" size={13} />
           Nothing from {region.source.name} yet.
@@ -68,7 +68,7 @@ const CHANGE_WORDS: Readonly<Record<ProposalView["change"], string>> = { add: "a
 function Proposed({ proposal, kept, keep, drop }: { readonly proposal: ProposalView; readonly kept: boolean; readonly keep: () => void; readonly drop: () => void }) {
   return (
     <div className="flex flex-wrap items-center gap-2" data-proposal={proposal.id}>
-      <span className="min-w-0 flex-1 text-meta text-muted">
+      <span className="mr-2 min-w-0 text-meta text-muted">
         {kept ? "Kept · " : ""}Proposed by {proposal.by} · {CHANGE_WORDS[proposal.change]}
       </span>
       {kept ? null : (
@@ -133,10 +133,10 @@ const cornerAt = (box: Box, x: number, y: number): Corner => {
 const CARRY_SLOP = 8
 
 const SEAT_PLACE: Readonly<Record<Corner, string>> = {
-  "bottom-right": "bottom-2 right-4 flex-col items-end",
-  "bottom-left": "bottom-2 left-4 flex-col items-start",
-  "top-right": "top-2 right-4 flex-col-reverse items-end",
-  "top-left": "top-2 left-4 flex-col-reverse items-start",
+  "bottom-right": "bottom-4 right-5 flex-col items-end",
+  "bottom-left": "bottom-4 left-5 flex-col items-start",
+  "top-right": "top-4 right-5 flex-col-reverse items-end",
+  "top-left": "top-4 left-5 flex-col-reverse items-start",
 }
 
 function Floating({
@@ -196,7 +196,7 @@ function Floating({
           onPointerDown={lift}
           onClick={() => pressed(() => onSeat({ corner: seat.corner, tucked: false }))}
         >
-          <Sprite palette={tendy.palette} size="small" />
+          <Sprite palette={tendy.palette} size="small" pose="quiet" />
           {tendy.bubble === null ? null : <span data-waiting="" className="absolute -right-[3px] -top-[3px] h-2 w-2 rounded-full bg-amber" title={tendy.bubble} />}
         </button>
       </div>
@@ -213,7 +213,7 @@ function Floating({
           className={cx("pointer-events-auto cursor-pointer touch-none rounded-card border-0 bg-transparent p-0", FOCUS_RING)}
           onPointerDown={lift}
         >
-          <Sprite palette={tendy.palette} size="big" />
+          <PlayingSprite palette={tendy.palette} size="big" pose={tendy.bubble === null ? "quiet" : "presenting"} ahead={0} />
         </Popover.Trigger>
       </div>
       <Popover.Portal container={within}>
@@ -271,7 +271,7 @@ function Floating({
 
 function LayoutChanges({ garden, count, act }: { readonly garden: string; readonly count: number; readonly act: Acts }) {
   return (
-    <div className="flex h-9 flex-none items-center gap-2 border-b border-line px-3" data-layout="changes">
+    <div className="mx-2 mt-2 flex h-10 flex-none items-center gap-2 rounded-pane bg-amber-wash pl-4 pr-[6px]" data-layout="changes">
       <StateWord state="needs" size={6} className="!text-amber">
         {`${count} ${count === 1 ? "change" : "changes"} to this layout`}
       </StateWord>
@@ -285,6 +285,10 @@ function LayoutChanges({ garden, count, act }: { readonly garden: string; readon
     </div>
   )
 }
+
+const FILLS: ReadonlySet<ComponentName> = new Set(["canvas", "conversation", "gardens", "drawn"])
+
+const PADDING: Readonly<Partial<Record<ComponentName, string>>> = { "tendy-header": "px-4 py-1", conversation: "px-2 py-2" }
 
 const rowsOf = (lastStart: number): string => (lastStart === 1 ? "1fr" : `repeat(${lastStart - 1}, auto) 1fr`)
 
@@ -304,29 +308,28 @@ export function GardenBoard({
   const lastStart = Math.max(1, ...board.regions.map(({ region }) => region.area.row))
   return (
     <Acting.Provider value={onAct}>
-      <div ref={setRoot} className="relative flex min-h-0 flex-1 flex-col bg-paper" data-board={board.id}>
+      <div ref={setRoot} className="relative flex min-h-0 flex-1 flex-col bg-paper-deep" data-board={board.id}>
         {board.layout.kind === "changes" ? <LayoutChanges garden={board.garden} count={board.layout.count} act={onAct} /> : null}
-        <div className="min-h-0 flex-1 overflow-auto">
-          <div className="grid min-h-full grid-cols-12" style={{ gridTemplateRows: rowsOf(lastStart) }}>
+        <div className="min-h-0 flex-1 overflow-auto p-2">
+          <div className="grid min-h-full grid-cols-12 gap-2" style={{ gridTemplateRows: rowsOf(lastStart) }}>
             {board.regions.map(({ region, view, proposals }) => {
               const waiting = proposals.some((proposal) => !kept.has(proposal.id))
-              const latest = proposals.at(-1)
+              const leaving = proposals.at(-1)?.change === "remove" && !waiting
+              const bare = region.component === "canvas" && view !== null
               return (
                 <section
                   key={region.id}
                   data-region={region.id}
                   data-component={region.component}
                   className={cx(
-                    "flex min-w-0 flex-col bg-paper",
-                    (region.component !== "canvas" || view === null) && "px-3 py-2",
-                    waiting ? "border border-dashed border-accent" : cx("border-b border-line", region.area.column + region.area.columns <= GRID_COLUMNS && "border-r"),
-                    latest?.change === "remove" && !waiting && "opacity-60",
+                    "flex min-w-0 flex-col overflow-hidden rounded-pane border bg-card",
+                    waiting ? "border-dashed border-line-strong" : "border-line",
+                    FILLS.has(region.component) ? "" : "self-start",
                   )}
                   style={{ gridColumn: `${region.area.column} / span ${region.area.columns}`, gridRow: `${region.area.row} / span ${region.area.rows}` }}
                 >
-                  <RegionBody region={region} view={view} />
                   {proposals.length === 0 ? null : (
-                    <footer className="mt-auto flex flex-col gap-1 border-t border-line pt-2">
+                    <div className="flex flex-none flex-col gap-1 border-b border-line bg-accent-wash py-[6px] pl-4 pr-[6px]" data-proposals="">
                       {proposals.map((proposal) => (
                         <Proposed
                           key={proposal.id}
@@ -336,8 +339,11 @@ export function GardenBoard({
                           drop={() => onAct({ kind: "drop", garden: board.garden, proposal: proposal.id })}
                         />
                       ))}
-                    </footer>
+                    </div>
                   )}
+                  <div className={cx("flex min-h-0 min-w-0 flex-1 flex-col", bare ? "" : PADDING[region.component] ?? "px-4 py-3", leaving && "opacity-60")}>
+                    <RegionBody region={region} view={view} />
+                  </div>
                 </section>
               )
             })}

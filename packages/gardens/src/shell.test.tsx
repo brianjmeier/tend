@@ -82,10 +82,10 @@ describe("the garden shell", () => {
   test("pressing a Tendy's row opens that Tendy's garden in a tab", () => {
     shell([BILLING_TAB], BILLING_TAB, SAMPLE_SCENE)
 
-    fireEvent.click(document.querySelector('[data-region="tendies"] [data-tendy-mark="calm-moth"]')!)
-    expect(tabNames()).toEqual(["Home", "Billing rewrite", "calm-moth"])
-    expect(selected()).toBe("calm-moth")
-    expect(within(boardShown("calm-moth")).getByRole("heading", { name: "calm-moth" })).toBeDefined()
+    fireEvent.click(document.querySelector('[data-region="tendies"] [data-tendy-mark="dusk-otter"]')!)
+    expect(tabNames()).toEqual(["Home", "Billing rewrite", "dusk-otter"])
+    expect(selected()).toBe("dusk-otter")
+    expect(within(boardShown("dusk-otter")).getByRole("heading", { name: "dusk-otter" })).toBeDefined()
   })
 
   test("a tab for a Tendy the snapshot does not show yet says it has no board yet", () => {

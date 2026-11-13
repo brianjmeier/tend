@@ -3,11 +3,13 @@ import { createContext, useContext, useState, type ReactNode } from "react"
 import { cx } from "../../kit/src/cx"
 import { MenuButton } from "../../kit/src/menu-button"
 import { menuGroups, type MenuEntry } from "../../kit/src/overlays"
-import { FOCUS_RING, Press, STATE_WORD, StateDot, type LifeState } from "../../kit/src/primitives"
-import { Plate, SidebarRow } from "../../kit/src/rows"
+import { Icon } from "../../kit/src/icons"
+import { FOCUS_RING, Press, pressClass, STATE_WORD, StateDot, type LifeState } from "../../kit/src/primitives"
+import { SidebarRow } from "../../kit/src/rows"
 import { Tip } from "../../kit/src/tip"
 import type { COMPONENTS, ComponentName } from "../../protocol/src/garden-template"
-import { Sprite } from "./sprite"
+import { PlayingSprite, Sprite } from "./sprite"
+import type { Pose } from "./sprite-poses"
 import type { Palette } from "./garden"
 import type {
   Act,
@@ -37,23 +39,37 @@ const FACT = "font-mono text-fact text-muted"
 
 const DRAWN_POLICY = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:"><base target="_blank">`
 
-export function RegionHeading({ title, count, from }: { readonly title: string | null; readonly count: number | null; readonly from: string | null }) {
+const COUNT_VOICE = { quiet: "font-mono text-fact text-faint", loud: "rounded-full bg-amber-wash px-[7px] py-px font-mono text-fact font-medium text-amber" } as const
+
+export function RegionHeading({
+  title,
+  count,
+  voice,
+  end,
+}: {
+  readonly title: string | null
+  readonly count: number | null
+  readonly voice: keyof typeof COUNT_VOICE
+  readonly end: ReactNode
+}) {
   if (title === null) return null
   return (
-    <header className="flex h-7 flex-none items-center gap-2">
+    <header className="mb-1 flex h-7 flex-none items-center gap-2">
       <h3 className="m-0 truncate text-meta font-semibold text-ink">{title}</h3>
-      {count === null ? null : <span className={FACT}>{count}</span>}
+      {count === null ? null : <span className={COUNT_VOICE[voice]}>{count}</span>}
       <span className="flex-1" />
-      {from === null ? null : <span className={cx(FACT, "truncate")}>{from}</span>}
+      {end}
     </header>
   )
 }
+
+const Quiet = ({ words }: { readonly words: string }) => <p className="m-0 py-1 text-meta text-muted">{words}</p>
 
 export function RoleChip({ role, palette }: { readonly role: string; readonly palette: Palette }) {
   return (
     <span
       data-role-chip={palette}
-      className="inline-flex h-[18px] flex-none items-center whitespace-nowrap rounded-chip px-[6px] font-mono text-fact"
+      className="inline-flex h-[18px] flex-none items-center whitespace-nowrap rounded-chip px-[6px] text-fact font-medium"
       style={{ color: `var(--color-${palette}-text)`, background: `var(--color-${palette}-wash)` }}
     >
       {role}
@@ -65,7 +81,7 @@ function TendyHeader({ view }: { readonly view: TendyHeaderView }) {
   const line = view.said
   return (
     <div className="flex h-[38px] min-w-0 items-center gap-3">
-      <Sprite palette={view.palette} size="small" />
+      <Sprite palette={view.palette} size="small" pose="quiet" />
       <h1 className="m-0 min-w-0 truncate text-row-title font-semibold" title={view.name}>
         {view.name}
       </h1>
@@ -88,50 +104,62 @@ function AskCard({ ask }: { readonly ask: Ask }) {
     Promise.resolve(act({ kind: "answer", ask: who.id, option })).catch(() => setPressed(null))
   }
   return (
-    <div className="border-b border-line py-2" data-ask={who.id}>
-      <div className="flex items-center gap-2 text-meta text-muted">
-        <StateDot state="needs" />
-        <Sprite palette={who.palette} size="mini" />
-        <span className="font-medium text-ink">{who.name}</span>
-        <RoleChip role={who.role} palette={who.palette} />
-        <span className="truncate">{who.garden}</span>
-        <span className="flex-1" />
-        <span className={FACT}>{ask.at}</span>
-      </div>
-      <div className="py-1 text-ui">{ask.question}</div>
-      <div className="flex flex-wrap gap-1">
-        {ask.options.map((option) => (
+    <article className="grid grid-cols-[30px_minmax(0,1fr)] gap-x-3 py-3 first:pt-1 last:pb-1" data-ask={who.id}>
+      <Sprite palette={who.palette} size="mini" pose="attentive" />
+      <div className="min-w-0">
+        <div className="flex h-[18px] min-w-0 items-center gap-2 text-meta text-muted">
+          <span className="truncate font-medium text-ink">{who.name}</span>
+          <RoleChip role={who.role} palette={who.palette} />
+          <span className="min-w-0 flex-1 truncate">{who.garden}</span>
+          <span className={cx(FACT, "flex-none")}>{ask.at}</span>
+        </div>
+        <p className="m-0 mt-1 text-ui font-medium text-ink">{ask.question}</p>
+        <div className="mt-2 flex flex-wrap items-center gap-1">
+          {ask.options.map((option) => (
+            <Press
+              key={option.key}
+              size="sm"
+              icon="check"
+              busy={pressed === option.key}
+              disabled={pressed !== null && pressed !== option.key}
+              onClick={() => answer(option.key)}
+            >
+              {option.key} · {option.label}
+            </Press>
+          ))}
           <Press
-            key={option.key}
+            kind="ghost"
             size="sm"
-            icon="check"
-            busy={pressed === option.key}
-            disabled={pressed !== null && pressed !== option.key}
-            onClick={() => answer(option.key)}
+            icon="external"
+            label={`Open ${who.name}`}
+            className="ml-auto"
+            onClick={() => act({ kind: "open", tab: { kind: "tendy", id: who.id, name: who.name } })}
           >
-            {option.key} · {option.label}
+            Open
           </Press>
-        ))}
-        <Press kind="ghost" size="sm" icon="external" onClick={() => act({ kind: "open", tab: { kind: "tendy", id: who.id, name: who.name } })}>
-          Open {who.name}
-        </Press>
+        </div>
       </div>
-    </div>
+    </article>
   )
 }
 
 function NeedsYou({ title, view }: { readonly title: string | null; readonly view: AsksView }) {
   return (
     <>
-      <RegionHeading title={title} count={view.asks.length} from={null} />
-      {view.asks.map((ask) => (
-        <AskCard key={ask.who.id} ask={ask} />
-      ))}
+      <RegionHeading title={title} count={view.asks.length} voice={view.asks.length === 0 ? "quiet" : "loud"} end={null} />
+      {view.asks.length === 0 ? <Quiet words="Nothing waits on you." /> : null}
+      <div className="divide-y divide-line">
+        {view.asks.map((ask) => (
+          <AskCard key={ask.who.id} ask={ask} />
+        ))}
+      </div>
     </>
   )
 }
 
 const ROW_STATE: Readonly<Record<TendyState, LifeState>> = { needs: "needs", working: "working", idle: "resting" }
+
+const POSE_OF: Readonly<Record<TendyState, Pose>> = { needs: "attentive", working: "working", idle: "quiet" }
 
 const rowMenu = (row: TendyRowView, act: (act: Act) => void): readonly MenuEntry[] =>
   menuGroups(
@@ -172,7 +200,7 @@ function TendyLine({ row, depth, placed }: { readonly row: TendyRowView; readonl
       }}
     >
       <StateDot state={ROW_STATE[row.state]} size={6} />
-      <Sprite palette={row.palette} size="mini" />
+      <Sprite palette={row.palette} size="mini" pose={POSE_OF[row.state]} />
       <span className="w-[92px] flex-none truncate font-medium text-ink @[560px]:w-[128px]">{row.name}</span>
       <span className="sr-only">{STATE_WORD[ROW_STATE[row.state]]}</span>
       <RoleChip role={row.role} palette={row.palette} />
@@ -202,15 +230,11 @@ const placedOf = (rows: readonly TendyRowView[], depth: number): readonly Placed
 
 const countTendies = (rows: readonly TendyRowView[]): number => placedOf(rows, 0).length
 
-const MARK_MOTION: Readonly<Record<TendyState, string>> = {
-  needs: "motion-safe:animate-tendy-asking",
-  working: "motion-safe:animate-tendy-working",
-  idle: "opacity-60",
-}
+const STAGGER_MS = 400
 
-const STAGGER_MS = 180
+const startedWords = (count: number): string => (count === 0 ? "" : ` · started ${count}`)
 
-const saidOf = (row: TendyRowView): string => (row.line === "" ? `${row.role} · ${STATE_WORD[ROW_STATE[row.state]]}` : `${row.role} · ${row.line}`)
+const saidOf = (row: TendyRowView): string => `${row.role} · ${row.line === "" ? STATE_WORD[ROW_STATE[row.state]] : row.line}${startedWords(countTendies(row.started))}`
 
 function TendyMark({ row, order }: { readonly row: TendyRowView; readonly order: number }) {
   const act = useAct()
@@ -221,38 +245,21 @@ function TendyMark({ row, order }: { readonly row: TendyRowView; readonly order:
         data-tendy-mark={row.id}
         data-state={row.state}
         aria-label={`Open ${row.name}`}
-        className={cx("relative flex flex-none cursor-pointer rounded-press border-0 bg-transparent p-[2px] hover:bg-hover", FOCUS_RING)}
+        className={cx("relative flex flex-none cursor-pointer rounded-press border-0 bg-transparent p-[3px] hover:bg-hover", FOCUS_RING)}
         onClick={() => act({ kind: "open", tab: { kind: "tendy", id: row.id, name: row.name } })}
       >
-        <span className={cx("flex", MARK_MOTION[row.state])} style={{ animationDelay: `${(order % 5) * STAGGER_MS}ms` }}>
-          <Sprite palette={row.palette} size="mini" />
-        </span>
+        <PlayingSprite palette={row.palette} size="mark" pose={POSE_OF[row.state]} ahead={order * STAGGER_MS} />
         {row.state === "needs" ? <span aria-hidden="true" className="absolute right-0 top-0 h-[7px] w-[7px] rounded-full bg-amber" /> : null}
       </button>
     </Tip>
   )
 }
 
-function TendyGroup({ row, order }: { readonly row: TendyRowView; readonly order: number }) {
-  return (
-    <span className="inline-flex items-center" data-tendy-group={row.id}>
-      <TendyMark row={row} order={order} />
-      {row.started.length === 0 ? null : (
-        <span className="ml-[2px] inline-flex items-center rounded-full border border-line-strong px-[3px]" data-started-by={row.id}>
-          {row.started.map((child, index) => (
-            <TendyGroup key={child.id} row={child} order={order + index + 1} />
-          ))}
-        </span>
-      )}
-    </span>
-  )
-}
-
 function TendyCluster({ rows }: { readonly rows: readonly TendyRowView[] }) {
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-[6px] py-1" data-tendy-cluster="">
+    <div className="flex flex-wrap items-end gap-x-2 gap-y-2 py-1" data-tendy-cluster="">
       {rows.map((row, index) => (
-        <TendyGroup key={row.id} row={row} order={index} />
+        <TendyMark key={row.id} row={row} order={index} />
       ))}
     </div>
   )
@@ -295,7 +302,20 @@ function Folding({ label, rows, lines }: { readonly label: string; readonly rows
   const [open, setOpen] = useState(false)
   return (
     <>
-      <Plate label={label} count={countTendies(rows)} open={open} onToggle={() => setOpen(!open)} />
+      <RegionHeading
+        title={label}
+        count={open ? countTendies(rows) : rows.length}
+        voice="quiet"
+        end={
+          rows.length === 0 ? null : (
+            <button type="button" aria-expanded={open} className={pressClass("ghost", "sm")} onClick={() => setOpen(!open)}>
+              <Icon name="list" size={14} />
+              {open ? "Hide details" : "Details"}
+            </button>
+          )
+        }
+      />
+      {rows.length === 0 ? <Quiet words="None yet." /> : null}
       {open ? lines : <TendyCluster rows={rows} />}
     </>
   )
@@ -338,7 +358,7 @@ function GardenLine({ row, depth }: { readonly row: TendyRowView; readonly depth
 function Gardens({ title, view }: { readonly title: string | null; readonly view: TendiesView }) {
   return (
     <>
-      <RegionHeading title={title} count={countTendies(view.tendies)} from={null} />
+      <RegionHeading title={title} count={countTendies(view.tendies)} voice="quiet" end={null} />
       {view.tendies.map((row) => (
         <GardenLine key={row.id} row={row} depth={0} />
       ))}
@@ -349,7 +369,7 @@ function Gardens({ title, view }: { readonly title: string | null; readonly view
 function BoundList({ title, view }: { readonly title: string | null; readonly view: ListView }) {
   return (
     <>
-      <RegionHeading title={title} count={view.items.length} from={view.from} />
+      <RegionHeading title={title} count={view.items.length} voice="quiet" end={<span className={cx(FACT, "truncate")}>{view.from}</span>} />
       {view.items.map((item) => (
         <div key={item.id} className="grid grid-cols-[70px_minmax(0,1fr)_auto] items-baseline gap-x-2 border-t border-line py-2 text-ui">
           <span className={FACT}>{item.id}</span>
@@ -365,12 +385,12 @@ function BoundList({ title, view }: { readonly title: string | null; readonly vi
 function AlwaysRunning({ title, view }: { readonly title: string | null; readonly view: RunningView }) {
   return (
     <>
-      <RegionHeading title={title} count={view.items.length} from={null} />
+      <RegionHeading title={title} count={view.items.length} voice="quiet" end={null} />
       <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-x-6">
         {view.items.map((item) => (
-          <div key={item.name} className="flex h-7 items-center gap-[6px] text-ui">
-            <b className="font-semibold">{item.name}</b>
-            <span className={TONE_TEXT[item.tone]}>{item.line}</span>
+          <div key={item.name} className="flex h-7 min-w-0 items-center gap-2 text-ui">
+            <b className="flex-none font-medium text-ink">{item.name}</b>
+            <span className={cx("truncate", item.tone === "plain" ? "text-muted" : TONE_TEXT[item.tone])}>{item.line}</span>
           </div>
         ))}
       </div>
@@ -381,7 +401,7 @@ function AlwaysRunning({ title, view }: { readonly title: string | null; readonl
 function Drawn({ title, view }: { readonly title: string | null; readonly view: DrawingView }) {
   return (
     <>
-      <RegionHeading title={title} count={null} from={`drawn by ${view.by}`} />
+      <RegionHeading title={title} count={null} voice="quiet" end={<span className={cx(FACT, "truncate")}>drawn by {view.by}</span>} />
       <iframe title={`Drawn by ${view.by}`} sandbox="" srcDoc={`${DRAWN_POLICY}${view.html}`} className="h-full min-h-[160px] w-full border-0" />
     </>
   )
