@@ -20,7 +20,6 @@ export const nodeTreeSource = (node: NodeTree, machine: NodeMachineSource): stri
 		`\ttitle: ${JSON.stringify(node.title)},`,
 		'\ticon: "shapes",',
 		'\tstarterBoard: "blank",',
-		'\tchildRoles: [],',
 		`\tmachine: ${machine.expression},`,
 		"\tsessionCapabilities: {",
 		`\t\tforSession: () => [{ resources: ["@action"], operations: ${JSON.stringify(operations)} }],`,

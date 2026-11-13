@@ -191,8 +191,9 @@ No slice plan. Each goal names the proof that it is met.
    Proof: daemon tests and one acceptance scenario that starts a Tendy in a
    role, has it start another, restarts the daemon, and finds all of it.
 4. **Roles come from today's stations.** Each station's tools and rules are
-   a role; a role names the roles its Tendies may start. Proof: a Tendy in the
-   Workers role gets the Workers tools, and one in the Shells role does not.
+   a role; any role may be started or placed in any garden (ruled 13 Nov
+   2026). Proof: a Tendy in the Workers role gets the Workers tools, and one
+   in the Shells role does not.
 5. **A layout can be proposed and locked.** Tendy or the person proposes a
    change; a press locks it. Proof: a test where a proposal shows dashed, Keep
    then Lock writes the template, Discard leaves it as it was.
@@ -210,9 +211,9 @@ No slice plan. Each goal names the proof that it is met.
 | 1. A board is data | Met. `packages/protocol/src/garden-template.ts` and its tests. |
 | 2. The garden screens are React | Met. `gardens.html` in the visual harness; screenshots in `evidence/react/`. |
 | 3. Gardens are in the daemon | Met. A Tendy's garden is its session record: `parentId` is where it grows and `board` its garden's board. Home is the Tendy with no parent, or whose parent no daemon shows; Home's board and Home's Tendy (person-set, `gardens.home.set`) are document-level. `sessions.adopt` moves a Tendy and its garden; a loop is refused. Archiving or deleting a Tendy hands its children on this machine to its parent. A Tendy is saved once, in one list, naming the role that holds it (`apps/daemon/src/state/tendies.ts` is the only reader of that list); a station record no longer holds sessions. `apps/daemon/src/gardens/`, `tests/acceptance/gardens.test.ts`. |
-| 4. Roles come from today's stations | Daemon half met. A station declares `starterBoard` (the board its Tendies start with) and `childRoles` (the roles they may start; empty stands alone); Home offers every role. A spawn or adopt under a parent whose role does not offer the Tendy's role is refused, naming the roles it offers. `sessions.move` changes a Tendy's role, with or without children, and keeps its parent. Role code places a Tendy only under a Tendy its station holds. The acceptance lane shows a Workers Tendy with the Workers tools and a Shells one without them. |
+| 4. Roles come from today's stations | Daemon half met. A station declares `starterBoard` (the board its Tendies start with). Any role may be started or placed in any garden (ruled 13 Nov 2026): a spawn or adopt never asks the parent's role. `sessions.move` changes a Tendy's role, with or without children, and keeps its parent. Role code places a Tendy only under a Tendy its station holds. The acceptance lane shows a Workers Tendy with the Workers tools and a Shells one without them, and the Shells one moved under the Workers one. |
 | 5. A layout can be proposed and locked | Met. Each Tendy's board and Home's live in the state document and the snapshot; `gardens.board.*` proposes, drops, discards and locks, by the person, a Tendy for its own garden and those inside it, or the role holding the Tendy. A proposed region draws dashed with Keep and Drop; while there are changes a strip over the board counts them beside Discard and Lock layout. `packages/gardens/src/board.test.tsx`, `packages/renderer/src/app/GardenApp.test.tsx`, `evidence/react/react-proposed.png`. |
-| 6. Gardens work across machines | Board half met. Every session carries its own board and every station the roles it offers, so no garden list rides the wire: one join (`nestTendies` in `packages/protocol/src/garden-tree.ts`) nests the merged sessions of every machine under their parents; the Tendies region shows a remote one under its parent, "on dev-brian" by its pinned machine label. `packages/gardens/src/garden.test.tsx` runs the real merger; `evidence/react/react-garden.png`. The two-daemon lane is not yet photographed. |
+| 6. Gardens work across machines | Board half met. Every session carries its own board, so no garden list rides the wire: one join (`nestTendies` in `packages/protocol/src/garden-tree.ts`) nests the merged sessions of every machine under their parents; the Tendies region shows a remote one under its parent, "on dev-brian" by its pinned machine label. `packages/gardens/src/garden.test.tsx` runs the real merger; `evidence/react/react-garden.png`. The two-daemon lane is not yet photographed. |
 | 7. The app opens on Home | Met behind `TEND_SHELL=gardens` at build time (`TEND_SHELL=gardens bun run dev`, or `tauri:dev`/a build with it set). Unset, the app is the station shell. `gardenOf` in `packages/gardens/src/garden.ts` and `boardsOf` in `packages/gardens/src/views.ts` turn the snapshot into every screen, for the harness and the live app alike; a Tendy's conversation is a region of its board. Live proof: `evidence/live/`, from `VERIFY_TEND_BUN=/opt/homebrew/bin/bun TEND_CHROMIUM='/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' .cursor/skills/verify-tend/helpers/verify-tend gardens` (run `run-FqGVthaq`): a real acceptance daemon, five Workers Tendies, three adopted into two gardens, one region proposed. The run answers a real ask from Needs you, starts a Tendy and opens its tab, opens a row's ⋯ menu, jumps to a Tendy with ⌘K, and sets Home's Tendy from the floating Tendy. |
 
 Left open by the daemon work, for Brian:
@@ -243,20 +244,19 @@ Left open by the daemon work, for Brian:
   made; a saved board always loads.
 - An edit checks the source of the region it adds and no other, so a station
   that stops does not freeze the boards that bind its source.
-- What a role offers and the board its Tendies start with are read from one
-  place, the saved station record, whether the station is running or not.
+- The board a role's Tendies start with is read from one place, the saved
+  station record, whether the station is running or not.
 - Where a Tendy may sit is one rule, `placementRefusal` in
   `packages/protocol/src/garden-tree.ts`, called by every door that chooses
   a parent: start, adopt, fork, and both routed forms. It checks, in order,
-  an archived parent, the reach of the role that asks, a loop, and whether
-  the parent's role offers the Tendy's. A fork grows beside its original and
-  chooses no parent, so it is never checked for reach.
+  an archived parent, the reach of the role that asks, and a loop. It never
+  asks the parent's role: any role may be started or placed in any garden
+  (ruled 13 Nov 2026). A fork grows beside its original and chooses no
+  parent, so it is never checked for reach.
 - Changing a role, restoring from the archive and handing children on at
   archive do not ask that rule; each keeps the place a Tendy already had.
 - Two machines can still make a loop by adopting into each other at the same
   moment; each checks only the tree it sees.
-- Changing a Tendy's role keeps its children even when the new role offers
-  none; forking one of those children is then refused.
 
 - The `canvas` component bound to `garden.canvas` draws the garden's Tendy's
   whiteboard, the same canvas the station shell mounts, edge to edge in its
@@ -318,8 +318,8 @@ Left open by the daemon work, for Brian:
 Left open by the shell, for Brian:
 
 
-- Spawn a Tendy starts a Tendy under the garden on screen, in a role it
-  offers (stations with an agent). What it is for is both its name and its
+- Spawn a Tendy starts a Tendy under the garden on screen, in any role with
+  an agent that no Tendy owns. What it is for is both its name and its
   first prompt.
 - A press on a Tendy opens its tab; the choices in Needs you answer in
   place.

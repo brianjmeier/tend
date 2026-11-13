@@ -26,12 +26,10 @@ const PERSON: Caller = { kind: "user" }
 const WORKERS: Caller = { kind: "station", stationId: "workers" }
 const agent = (sessionId: string): Caller => ({ kind: "agent", sessionId })
 
-const CHILD_ROLES: Record<string, string[]> = { workers: ["workers", "reviewers"], reviewers: [] }
-
 const session = (id: string, parentId?: string) => sessionRecordOf(id, parentId === undefined ? {} : { parentId })
 
 const station = (id: string, sessions: ReturnType<typeof session>[]) =>
-  ({ ...stationRecordOf(id, { childRoles: CHILD_ROLES[id] ?? [] }), sessions })
+  ({ ...stationRecordOf(id), sessions })
 
 const CREATED = Date.UTC(2026, 10, 11, 10, 0)
 
@@ -94,12 +92,11 @@ describe("adopting a Tendy", () => {
     expect(parentOf(world, "lead")).toBeUndefined()
   })
 
-  test("a parent whose role does not offer the Tendy's role is refused, naming the roles it offers", async () => {
+  test("a Tendy of any role is adopted by a Tendy of any role", async () => {
     const world = await openWorld(TREE())
-    await expect(world.gardens.adopt({ id: "other", parent: "reviewer" }, PERSON))
-      .rejects.toThrow('The role "reviewers" does not offer the role "workers". It offers no roles.')
+    await world.gardens.adopt({ id: "other", parent: "reviewer" }, PERSON)
     await world.gardens.adopt({ id: "loose", parent: "lead" }, PERSON)
-    expect(parentOf(world, "loose")).toBe("lead")
+    expect([parentOf(world, "other"), parentOf(world, "loose")]).toEqual(["reviewer", "lead"])
   })
 
   test("an unknown Tendy is refused", async () => {
@@ -121,7 +118,7 @@ describe("adopting a Tendy", () => {
     expect(parentOf(world, "child")).toBeUndefined()
   })
 
-  test("when two refusals apply, an archived parent is named before the role's reach, the role's reach before a loop, and a loop before a role not offered", async () => {
+  test("when two refusals apply, an archived parent is named before the role's reach, and the role's reach before a loop", async () => {
     const world = await openWorld(stateDocumentOf({ stations: TREE_ROLES(), archived: [{ stationId: "workers", session: session("gone") }] }))
     await expect(world.gardens.adopt({ id: "child", parent: "gone" }, WORKERS))
       .rejects.toThrow('The Tendy "gone" is archived. Restore it first, or move this one under another Tendy.')

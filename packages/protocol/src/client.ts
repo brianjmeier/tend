@@ -259,7 +259,6 @@ export interface TendBoardStation {
   /** Present on the station that judges its machine's gated calls: since
    *  when the person has had checks off there, or null while they are on. */
   readonly checker?: { readonly offSince: string | null }
-  readonly childRoles: readonly string[]
 }
 
 /** Where a board lives: on a conversation, or on a station — the two owners

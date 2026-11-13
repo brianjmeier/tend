@@ -1821,7 +1821,7 @@ describe("station transfer files", () => {
         `import { defineStation, local } from "tend"`,
         `import { zellij } from "tend/terminals"`,
         `import { pi } from "tend/agents"`,
-        `export default defineStation({ starterBoard: "blank", childRoles: [], id: "toolish", title: "Toolish",`,
+        `export default defineStation({ starterBoard: "blank", id: "toolish", title: "Toolish",`,
         `  machine: local({ terminal: zellij(), agent: pi() }) })`,
       ].join("\n"),
     )

@@ -22,7 +22,6 @@ import {
 import { decodeAskCounts } from "../../../protocol/src/session-ask"
 import { decoderWith, decodeAgentModel, decodeAgentWait, decodeMemoryHold, decodeMovedFor, decodeTurnEnd, decodeDeclaredAgent, decodeLaunchPreview, decodeConversationAsk, decodeProgramFace, decodeRequestCounts, decodeChecker, decodeSessionRefs, expectTrue as expectTrueWith } from "../../../protocol/src/decode"
 import { decodeHomeGarden } from "../../../protocol/src/garden-home"
-import { decodeRoles } from "../../../protocol/src/garden-tree"
 import { decodeGardenBoard } from "../../../protocol/src/garden-board"
 import type {
   TendBoardStation,
@@ -306,7 +305,6 @@ const decodeStation = (value: unknown, where: string): TendBoardStation => {
       "view",
       "sessions",
       "frame",
-      "childRoles",
     ],
     ["defaults", "boards", "icon", "actions", "actionsFingerprint", "agent", ...STATION_AGENT_FACE_KEYS, "launchPreview", "ownerSessionId", "requests", "checker"],
     where,
@@ -366,7 +364,6 @@ const decodeStation = (value: unknown, where: string): TendBoardStation => {
     ),
     draw: record.draw,
     view,
-    childRoles: decodeRoles(record.childRoles, `${where}.childRoles`, refuse),
     sessions: record.sessions.map((session: unknown, index: number) =>
       decodeSession(session, `${where}.sessions[${index}]`),
     ),

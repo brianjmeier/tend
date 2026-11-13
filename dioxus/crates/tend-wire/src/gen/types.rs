@@ -2213,6 +2213,8 @@ pub enum RegionComponent {
     Conversation,
     #[serde(rename = "drawn")]
     Drawn,
+    #[serde(rename = "gardens")]
+    Gardens,
     #[serde(rename = "needs-you")]
     NeedsYou,
     #[serde(rename = "tendies")]

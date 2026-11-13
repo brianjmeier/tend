@@ -67,7 +67,6 @@ const CONFIG_KEYS = Object.keys({
   agents: true,
   sources: true,
   starterBoard: true,
-  childRoles: true,
 } satisfies Record<keyof StationConfig, true>)
 /** The fields `defineStation` admits on this Tend: a station reads it to
  *  know whether a field it would declare is heard. */
@@ -413,7 +412,6 @@ export const admitStation = (config: unknown): void => {
   if (config.agents !== undefined) expectAgentsFence(config.agents)
   if (config.sources !== undefined) expectBoardSources(config.sources)
   expectStarterBoard(config.starterBoard)
-  expectNames(config.childRoles, "childRoles", "childRoles is required: the station ids a Tendy in this role may start Tendies in, [] when it stands alone.")
 }
 
 const expectStarterBoard = (starter: unknown): void => {

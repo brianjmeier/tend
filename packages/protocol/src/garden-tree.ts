@@ -1,7 +1,6 @@
-import { expectList, expectNonEmptyString, type Refuse } from "./decode"
 import { HOME_GARDEN_ID } from "./garden-home"
 
-type Holder = { readonly role: string; readonly offers: readonly string[] }
+type Holder = { readonly role: string }
 
 export type Tree = {
   readonly parentOf: (id: string) => string | undefined
@@ -14,7 +13,7 @@ export type Placer =
   | { readonly kind: "role"; readonly role: string }
   | { readonly kind: "fork" }
 
-export type Placement = { readonly tendy: string | null; readonly role: string | null; readonly parent: string }
+export type Placement = { readonly tendy: string | null; readonly parent: string }
 
 export const growsFrom = (parentOf: (id: string) => string | undefined, id: string, ancestor: string): boolean => {
   const seen = new Set<string>()
@@ -45,13 +44,6 @@ const loopRefusal = (tree: Tree, tendy: string | null, parent: string): string |
   return undefined
 }
 
-const offeredRefusal = (tree: Tree, role: string | null, parent: string): string | undefined => {
-  const holder = tree.holderOf(parent)
-  if (holder === undefined || role === null || holder.offers.includes(role)) return undefined
-  const offers = holder.offers.length === 0 ? "It offers no roles." : `It offers: ${holder.offers.join(", ")}.`
-  return `The role "${holder.role}" does not offer the role "${role}". ${offers}`
-}
-
 export const placementRefusal = (tree: Tree, by: Placer, placement: Placement): string | undefined => {
   const parent = placement.parent === HOME_GARDEN_ID ? undefined : placement.parent
   if (parent !== undefined && tree.archived(parent)) {
@@ -59,7 +51,7 @@ export const placementRefusal = (tree: Tree, by: Placer, placement: Placement): 
   }
   const scope = scopeRefusal(tree, by, placement.tendy, parent)
   if (scope !== undefined || parent === undefined) return scope
-  return loopRefusal(tree, placement.tendy, parent) ?? offeredRefusal(tree, placement.role, parent)
+  return loopRefusal(tree, placement.tendy, parent)
 }
 
 type Grown<Node> = { readonly node: Node; readonly parent: string | null }
@@ -87,7 +79,7 @@ export const nestTendies = <Node extends { readonly id: string; readonly parentI
   return grown
 }
 
-type Planted = { readonly id: string; readonly parentId?: string; readonly role: string; readonly offers: readonly string[] }
+type Planted = { readonly id: string; readonly parentId?: string; readonly role: string }
 
 export const treeOf = (tendies: readonly Planted[], archived: (id: string) => boolean): Tree => {
   const byId = new Map<string, Planted>()
@@ -99,15 +91,8 @@ export const treeOf = (tendies: readonly Planted[], archived: (id: string) => bo
     parentOf: (id) => planted(id)?.parentId,
     holderOf: (id) => {
       const tendy = planted(id)
-      return tendy === undefined ? undefined : { role: tendy.role, offers: tendy.offers }
+      return tendy === undefined ? undefined : { role: tendy.role }
     },
     archived,
   }
-}
-
-export const decodeRoles = (value: unknown, where: string, refuse: Refuse): string[] => {
-  const roles = expectList(value, where, refuse, expectNonEmptyString)
-  const repeated = roles.find((role, index) => roles.indexOf(role) !== index)
-  if (repeated !== undefined) refuse(`${where} repeats "${repeated}"`)
-  return roles
 }

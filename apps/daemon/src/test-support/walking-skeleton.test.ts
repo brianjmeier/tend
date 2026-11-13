@@ -258,7 +258,7 @@ const terminal: Terminal = {
   kill: async () => {},
   attach: () => ({ argv: ["fake"] }),
 }
-export default defineStation({ starterBoard: "blank", childRoles: [],
+export default defineStation({ starterBoard: "blank",
   id: ${JSON.stringify(id)},
   title: ${JSON.stringify(title)},
   machine: local({ terminal }),
@@ -303,7 +303,7 @@ const installMovePair = async (world: World) => {
         kill: async () => {},
         attach: () => ({ argv: ["fake"] }),
       }
-      export default defineStation({ starterBoard: "blank", childRoles: [],
+      export default defineStation({ starterBoard: "blank",
         id: ${JSON.stringify(id)},
         title: ${JSON.stringify(id)},
         machine: local({ terminal }),
@@ -405,7 +405,7 @@ describe("an action over the wire — §7's complete integration", () => {
         kill: async () => {},
         attach: () => ({ argv: ["fake"] }),
       }
-      export default defineStation({ starterBoard: "blank", childRoles: [],
+      export default defineStation({ starterBoard: "blank",
         id: "workers",
         title: "Workers",
         machine: local({ terminal }),
@@ -473,7 +473,7 @@ describe("an action over the wire — §7's complete integration", () => {
         kill: async () => {},
         attach: () => ({ argv: ["fake"] }),
       }
-      export default defineStation({ starterBoard: "blank", childRoles: [],
+      export default defineStation({ starterBoard: "blank",
         id: "workers",
         title: "Workers",
         machine: local({ terminal }),
@@ -553,7 +553,7 @@ describe("an action over the wire — §7's complete integration", () => {
         kill: async () => {},
         attach: () => ({ argv: ["fake"] }),
       }
-      export default defineStation({ starterBoard: "blank", childRoles: [],
+      export default defineStation({ starterBoard: "blank",
         id: "workers",
         title: "Workers",
         machine: local({ terminal }),
@@ -635,7 +635,7 @@ describe("an action over the wire — §7's complete integration", () => {
         kill: async () => {},
         attach: () => ({ argv: ["fake"] }),
       }
-      export default defineStation({ starterBoard: "blank", childRoles: [],
+      export default defineStation({ starterBoard: "blank",
         id: "workers",
         title: "Workers",
         machine: local({ terminal }),
@@ -812,7 +812,7 @@ describe("an action over the wire — §7's complete integration", () => {
         kill: async () => {},
         attach: () => ({ argv: ["fake"] }),
       }
-      export default defineStation({ starterBoard: "blank", childRoles: [],
+      export default defineStation({ starterBoard: "blank",
         id: ${JSON.stringify(id)},
         title: ${JSON.stringify(id)},
         machine: local({ terminal }),
@@ -1370,7 +1370,7 @@ describe("an action over the wire — §7's complete integration", () => {
         kill: async () => {},
         attach: () => ({ argv: ["fake"] }),
       }
-      export default defineStation({ starterBoard: "blank", childRoles: [],
+      export default defineStation({ starterBoard: "blank",
         id: "workers",
         title: "Workers",
         machine: local({ terminal }),
@@ -1527,7 +1527,7 @@ describe("an action over the wire — §7's complete integration", () => {
         kill: async () => {},
         attach: () => ({ argv: ["fake"] }),
       }
-      export default defineStation({ starterBoard: "blank", childRoles: [],
+      export default defineStation({ starterBoard: "blank",
         id: "prs",
         title: "Pull Requests",
         machine: local({ terminal }),
@@ -1605,7 +1605,7 @@ describe("views over the wire — §8", () => {
         kill: async () => {},
         attach: () => ({ argv: ["fake"] }),
       }
-      export default defineStation({ starterBoard: "blank", childRoles: [],
+      export default defineStation({ starterBoard: "blank",
         id: "workers",
         title: "Workers",
         machine: local({ terminal }),
@@ -1724,7 +1724,7 @@ describe("cards over the wire — §9's slots", () => {
         kill: async () => {},
         attach: () => ({ argv: ["fake"] }),
       }
-      export default defineStation({ starterBoard: "blank", childRoles: [],
+      export default defineStation({ starterBoard: "blank",
         id: "workers",
         title: "Workers",
         machine: local({ terminal }),
@@ -1941,7 +1941,7 @@ const terminal: Terminal = {
   attach: () => ({ argv: ["fake"] }),
 }
 const note = (line: string) => appendFile(${JSON.stringify(log)}, line + "\\n")
-export default defineStation({ starterBoard: "blank", childRoles: [],
+export default defineStation({ starterBoard: "blank",
   id: "keepers",
   title: "Keepers",
   machine: local({ terminal }),

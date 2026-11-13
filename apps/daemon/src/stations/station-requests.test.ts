@@ -598,7 +598,7 @@ const terminal: Terminal = {
 const ASKER = `
 import { defineStation, local, type Terminal } from "tend"
 ${TERMINAL}
-export default defineStation({ starterBoard: "blank", childRoles: [],
+export default defineStation({ starterBoard: "blank",
   id: "asker",
   title: "Asker",
   machine: local({ terminal }),
@@ -627,7 +627,7 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
 const ANSWERER = `
 import { defineStation, local, type Terminal } from "tend"
 ${TERMINAL}
-export default defineStation({ starterBoard: "blank", childRoles: [],
+export default defineStation({ starterBoard: "blank",
   id: "answerer",
   title: "Answerer",
   machine: local({ terminal }),

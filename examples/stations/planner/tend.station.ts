@@ -120,7 +120,7 @@ const commandIo = {
   signal: process.kill,
 }
 
-export default defineStation<PlannerRegion>({ starterBoard: "blank", childRoles: [],
+export default defineStation<PlannerRegion>({ starterBoard: "blank",
   id: "planner",
   title: "Planner",
   machine: local({ terminal: zellij() }),

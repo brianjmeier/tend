@@ -56,7 +56,6 @@ const fakeTerminal = (): Terminal => ({
 
 const minimalConfig = () => ({
   starterBoard: "blank" as const,
-  childRoles: [],
   id: "pr-babysitters",
   title: "PR Babysitters",
   machine: local({ terminal: fakeTerminal() }),

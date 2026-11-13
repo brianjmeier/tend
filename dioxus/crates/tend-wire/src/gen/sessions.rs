@@ -13,7 +13,7 @@ impl Procedure for Abort {
     type Output = types::Empty;
 }
 
-/// Give a Tendy a new parent: another Tendy's id, on any machine, or "home". The Tendies it started come with it. Refused for a parent inside its own garden, and for a parent whose role does not offer its role.
+/// Give a Tendy a new parent: another Tendy's id, on any machine, or "home". The Tendies it started come with it. A Tendy of any role may move under a Tendy of any role; refused for a parent inside its own garden.
 pub struct Adopt;
 
 impl crate::sealed::Sealed for Adopt {}

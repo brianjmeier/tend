@@ -62,7 +62,7 @@ const terminal: Terminal = {
   kill: async () => {},
   attach: () => ({ argv: ["fake", "attach"] }),
 }
-export default defineStation({ starterBoard: "blank", childRoles: [],
+export default defineStation({ starterBoard: "blank",
   id: "workers",
   title: ${JSON.stringify(title)},
   machine: ssh({ host: "dev-brian", terminal }),

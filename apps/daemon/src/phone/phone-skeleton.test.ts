@@ -109,7 +109,7 @@ const terminal: Terminal = {
   kill: async () => {},
   attach: () => ({ argv: ["fake"] }),
 }
-export default defineStation({ starterBoard: "blank", childRoles: [],
+export default defineStation({ starterBoard: "blank",
   id: ${JSON.stringify(id)},
   title: ${JSON.stringify(title)},
   machine: local({ terminal }),

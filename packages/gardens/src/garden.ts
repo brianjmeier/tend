@@ -59,12 +59,12 @@ export const gardenOf = (snapshot: TendBoardSnapshot): Garden => {
   const tendy = (id: string): Tendy | undefined => byId.get(id)
   const nameOf = (garden: string): string | undefined => (garden === HOME_GARDEN_ID ? HOME_NAME : tendy(garden)?.session.displayName)
   const tree = treeOf(
-    tendies.map((each) => ({ id: each.session.id, parentId: each.parent === HOME_GARDEN_ID ? undefined : each.parent, role: each.station.id, offers: each.station.childRoles })),
+    tendies.map((each) => ({ id: each.session.id, parentId: each.parent === HOME_GARDEN_ID ? undefined : each.parent, role: each.station.id })),
     () => false,
   )
-  const maySit = (id: string | null, role: string, parent: string): boolean => placementRefusal(tree, PERSON, { tendy: id, role, parent }) === undefined
+  const maySit = (id: string, parent: string): boolean => placementRefusal(tree, PERSON, { tendy: id, parent }) === undefined
   const rolesIn = (garden: string): readonly TendBoardStation[] =>
-    nameOf(garden) === undefined ? [] : stations.filter((station) => station.ownerSessionId === undefined && maySit(null, station.id, garden))
+    nameOf(garden) === undefined ? [] : stations.filter((station) => station.ownerSessionId === undefined)
   return {
     home: homeGarden,
     stations,
@@ -74,7 +74,7 @@ export const gardenOf = (snapshot: TendBoardSnapshot): Garden => {
     nameOf,
     placeOf: (each) => nameOf(each.parent) ?? HOME_NAME,
     childrenOf: (garden) => children.get(garden) ?? [],
-    parentsFor: (each) => tendies.filter((other) => maySit(each.session.id, each.station.id, other.session.id)),
+    parentsFor: (each) => tendies.filter((other) => maySit(each.session.id, other.session.id)),
     rolesIn: (garden) => rolesIn(garden).map(choiceOf),
     rolesOffered: (garden) => rolesIn(garden).filter((station) => station.agent !== undefined).map(choiceOf),
   }

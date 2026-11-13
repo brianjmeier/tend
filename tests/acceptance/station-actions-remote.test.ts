@@ -18,7 +18,7 @@ const peerRpc = async (socket: string, name: string, input: Record<string, unkno
 
 const stationSource = (prelude: string, terminal: string, id: string, machine: string, actions: string) => `${prelude}import { defineStation, local, ssh } from "tend"
 const terminal = ${terminal}
-export default defineStation({ starterBoard: "blank", childRoles: [], id: ${JSON.stringify(id)}, title: ${JSON.stringify(id.toUpperCase())}, machine: ${machine}, actions: { ${actions} } })
+export default defineStation({ starterBoard: "blank", id: ${JSON.stringify(id)}, title: ${JSON.stringify(id.toUpperCase())}, machine: ${machine}, actions: { ${actions} } })
 `
 
 const LISTER = `

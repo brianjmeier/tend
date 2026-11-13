@@ -15,7 +15,7 @@ const worker = (id: string, name: string) => tendy(id, { name, role: "workers", 
 const GARDEN: Garden = gardenOf(
   snapshotOf({
     revision: 1,
-    roles: [role("workers", "Workers", { childRoles: ["workers"], agent: "pi", frame: null })],
+    roles: [role("workers", "Workers", { agent: "pi", frame: null })],
     tendies: [worker("rewrite", "Billing rewrite"), worker("retries", "Billing retries"), worker("pairing", "Phone pairing")],
     home: lockedBoard(SAMPLE_BOARDS.home),
     homeTendy: { kind: "none" },

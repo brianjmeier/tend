@@ -1740,7 +1740,6 @@ export const startStationHosting = (options: {
     icon?: string
     actions?: StationActionFacts[]
     actionsFingerprint?: string
-    childRoles?: string[]
     starterBoard?: StarterBoardName
     agent?: string
     agentLabel?: string
@@ -2064,7 +2063,6 @@ export const startStationHosting = (options: {
             ...(running.icon === undefined ? {} : { icon: running.icon }),
             actions: stationActionFacts(running),
             actionsFingerprint: actionSchemasFingerprint(running),
-            childRoles: [...running.childRoles],
             starterBoard: running.starterBoard,
             ...publishedAgentOf(state, running),
             conditions,
@@ -2099,7 +2097,6 @@ export const startStationHosting = (options: {
           ...(willRun.icon === undefined ? {} : { icon: willRun.icon }),
           actions: stationActionFacts(willRun),
           actionsFingerprint: actionSchemasFingerprint(willRun),
-          childRoles: [...willRun.childRoles],
           starterBoard: willRun.starterBoard,
           ...publishedAgentOf(state, willRun),
           conditions,
@@ -2252,7 +2249,6 @@ export const startStationHosting = (options: {
             const icon = entry.real ? entry.icon : record?.icon
             const actions = entry.real ? entry.actions : record?.actions
             const actionsFingerprint = entry.real ? entry.actionsFingerprint : record?.actionsFingerprint
-            const childRoles = entry.real ? entry.childRoles : record?.childRoles
             const starterBoard = entry.real ? entry.starterBoard : record?.starterBoard
             const launchPreview = entry.real ? entry.launchPreview : record?.launchPreview
             return {
@@ -2261,7 +2257,6 @@ export const startStationHosting = (options: {
               ...(icon === undefined ? {} : { icon }),
               ...(actions === undefined ? {} : { actions }),
               ...(actionsFingerprint === undefined ? {} : { actionsFingerprint }),
-              ...(childRoles === undefined ? {} : { childRoles }),
               ...(starterBoard === undefined ? {} : { starterBoard }),
               ...declaredAgentFieldsOf(entry.real ? entry : record),
               ...(launchPreview === undefined ? {} : { launchPreview }),

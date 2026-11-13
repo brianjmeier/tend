@@ -87,7 +87,6 @@ const stationWith = (draw: unknown, updatedRevision: number, extra: Record<strin
   title: "PRs",
   updatedRevision,
   draw,
-  childRoles: [],
   view: null,
   sessions: [],
   frame: null,

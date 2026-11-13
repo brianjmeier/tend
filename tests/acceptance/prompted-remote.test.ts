@@ -26,7 +26,7 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
       await writeFile(join(directory, "tend.station.ts"), `import { defineStation, ssh } from "tend"
 import { piSessionFileOf, piTransport } from "tend/agents"
 ${terminal.import}
-export default defineStation({ starterBoard: "blank", childRoles: [], id: "listener", title: "Listener",
+export default defineStation({ starterBoard: "blank", id: "listener", title: "Listener",
   machine: ssh({ host: ${JSON.stringify(PEER.host)}, terminal: ${terminal.terminal}, agent: { id: "listener-peer", effort: { kind: "none" }, transport: piTransport(),
     command: ({ stateDir, resume }) => ({ executable: ${JSON.stringify(process.execPath)}, args: [${JSON.stringify(WORKER_PEER)}, "--session", piSessionFileOf(stateDir, resume)], env: { DELIVERY_TEST_HOME: ${JSON.stringify(world.home)} } }) } }),
   prompted: { async run(tend, { session, words }) { await tend.sessions.rename(session.id, { displayName: \`Heard: \${words}\` }) } },

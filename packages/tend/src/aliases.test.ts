@@ -26,7 +26,6 @@ const fakeTerminal = (): Terminal => ({
 
 const minimalConfig = () => ({
   starterBoard: "blank" as const,
-  childRoles: [],
   id: "alias-pin",
   title: "Alias Pin",
   machine: local({ terminal: fakeTerminal() }),

@@ -68,7 +68,6 @@ const snapshotLine = (snapshot: unknown, sequence = 2, streamId = "s-1") => ({
 const wireStation = (overrides: Record<string, unknown> = {}) => ({
   id: "pr-babysitters",
   title: "PR Babysitters",
-  childRoles: [],
   updatedRevision: 1,
   draw: { anything: ["opaque"] },
   view: null,

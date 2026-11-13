@@ -61,13 +61,12 @@ export type ProfileWorkers = {
 
 export const defineWorkerStation = <Region, Card>(
 	delegation: WorkerDelegation,
-	config: Omit<StationConfig<Region, Card>, "starterBoard" | "childRoles">,
+	config: Omit<StationConfig<Region, Card>, "starterBoard">,
 ): StationConfig<Region, Card> => {
 	const { loop } = config;
 	return defineStation({
 		...config,
 		starterBoard: "garden",
-		childRoles: [config.id],
 		actions: { switchProgram: delegation.switchProgram<Region, Card>(), ...config.actions },
 		...(loop === undefined ? {} : { loop: { ...loop, run: async (tend: Tend<Region, Card>, ctx: StationProps) => {
 			await delegation.applyPending(tend, ctx).catch((error: unknown) => console.warn(`[${config.id}] pending program switches could not be applied: ${messageOf(error)}`));

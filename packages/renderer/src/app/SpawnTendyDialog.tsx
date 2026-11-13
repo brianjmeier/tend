@@ -67,7 +67,7 @@ export function SpawnTendyDialog({
         >
           <IntakeField label="Role">
             {role === null ? (
-              <span className="text-meta text-muted">{garden} offers no role a Tendy can be started in.</span>
+              <span className="text-meta text-muted">No role has an agent to start a Tendy with.</span>
             ) : (
               <IntakeChoice value={role.label} icon="users" options={roles} onChoose={setChosen} />
             )}

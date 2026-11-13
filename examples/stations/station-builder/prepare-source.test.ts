@@ -16,7 +16,7 @@ const fixture = async () => {
   const files = [
     { path: "station-builder/prepare-source.ts", utf8: await readFile(new URL("./prepare-source.ts", import.meta.url), "utf8") },
     { path: "station-builder/configuration.ts", utf8: await readFile(new URL("./configuration.ts", import.meta.url), "utf8") },
-    { path: "station-builder/tend.station.ts", utf8: 'export default defineStation({ starterBoard: "blank", childRoles: [], id: "station-builder", title: "Station builder" })\n' },
+    { path: "station-builder/tend.station.ts", utf8: 'export default defineStation({ starterBoard: "blank", id: "station-builder", title: "Station builder" })\n' },
     { path: "shells/tend.station.ts", utf8: 'export default { id: "shells", title: "Shells" }\n' },
     { path: "shells/README.md", utf8: "# Shells\n\nOne action and one button open the same plain login shell.\n" },
     { path: "pr-babysitters/tend.station.ts", utf8: 'export default { id: "pr-babysitters", title: "PR Babysitters" }\n' },

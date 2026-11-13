@@ -135,7 +135,7 @@ try {
     await writeFile(join(directory, "tend.station.ts"), [
       `import { defineStation, ssh } from "tend"`,
       `import { tmux } from "tend/terminals"`,
-      `export default defineStation({ starterBoard: "blank", childRoles: [], id: ${JSON.stringify(STATION_ID)}, title: "Rehearsal devbox", machine: ssh({ host: ${JSON.stringify(DEVBOX_HOST_ALIAS)}, terminal: tmux() }) })`,
+      `export default defineStation({ starterBoard: "blank", id: ${JSON.stringify(STATION_ID)}, title: "Rehearsal devbox", machine: ssh({ host: ${JSON.stringify(DEVBOX_HOST_ALIAS)}, terminal: tmux() }) })`,
       "",
     ].join("\n"))
   })

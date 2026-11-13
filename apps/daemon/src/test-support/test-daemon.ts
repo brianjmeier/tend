@@ -38,8 +38,8 @@ type HostingOptions = Parameters<typeof startStationHosting>[0]
 
 export const gardenTendiesOf = (document: StateDocument) => {
   const held = projectSnapshot(document).stations.flatMap((station) =>
-    listedSessions(station.sessions).map((session) => ({ id: session.id, parentId: session.parentId, board: session.board, roles: station.childRoles })))
-  return nestTendies(held).map(({ node: { id, board, roles }, parent }) => ({ id, parent: parent ?? HOME_GARDEN_ID, board, roles }))
+    listedSessions(station.sessions).map((session) => ({ id: session.id, parentId: session.parentId, board: session.board })))
+  return nestTendies(held).map(({ node: { id, board }, parent }) => ({ id, parent: parent ?? HOME_GARDEN_ID, board }))
 }
 type LoadOptions = Parameters<typeof createStationLoadService>[0]
 type JournalOptions = Parameters<typeof openStationSourceJournal>[0]

@@ -99,8 +99,8 @@ beforeAll(() => {
       `void readFile(process.env.HOME ?? "/", "utf8")`,
       `void Bun.spawn(["true"], { stdout: "pipe" }).exited`,
       `// @ts-expect-error A station needs a title.`,
-      `void defineStation({ starterBoard: "blank", childRoles: [], id: "untitled" })`,
-      `export default defineStation({ starterBoard: "blank", childRoles: [], id: "sample", title: \`Sample on \${tmux.id}\` })`,
+      `void defineStation({ starterBoard: "blank", id: "untitled" })`,
+      `export default defineStation({ starterBoard: "blank", id: "sample", title: \`Sample on \${tmux.id}\` })`,
     ].join("\n"),
   )
   writeFileSync(

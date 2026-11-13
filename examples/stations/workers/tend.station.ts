@@ -144,7 +144,7 @@ const commandIo = {
   signal: process.kill,
 }
 
-export default defineStation<unknown, WorkerCard>({ starterBoard: "blank", childRoles: [],
+export default defineStation<unknown, WorkerCard>({ starterBoard: "blank",
   id: "workers",
   title: "Workers",
   machine: local({ terminal: zellij(), agent: pi() }),

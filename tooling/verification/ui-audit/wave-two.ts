@@ -24,7 +24,7 @@ import initial from "./seed.json";
 ${terminal}
 let draw = initial;
 const publish = async tend => { await tend.draw(draw); return {}; };
-export default defineStation({ starterBoard: "blank", childRoles: [], id: "backlog", title: "Backlog", machine: local({ terminal }), loop: { every: "60s", run: publish }, actions: {
+export default defineStation({ starterBoard: "blank", id: "backlog", title: "Backlog", machine: local({ terminal }), loop: { every: "60s", run: publish }, actions: {
   refresh: { description: "Restate the deterministic local fixture.", access: "all", input: {}, run: publish },
   filters: { description: "Select fixture filter clauses; no tracker is contacted.", access: "user", delegable: true, input: filtersInput, async run(tend, input) { draw = { ...draw, filter: { ...draw.filter, current: input.clauses } }; return publish(tend); } },
   setSwitch: { description: "Set a fixture lane word; starts no program.", access: "user", delegable: true, input: modeInput, async run(tend, input) { draw = { ...draw, switches: { ...draw.switches, [input.name]: input.mode } }; return publish(tend); } },
@@ -37,7 +37,7 @@ export default defineStation({ starterBoard: "blank", childRoles: [], id: "backl
 import initial from "./seed.json";
 ${terminal}
 let draw = initial;
-export default defineStation({ starterBoard: "blank", childRoles: [], id: "tunnels", title: "Tunnels", machine: local({ terminal }), loop: { every: "60s", async run(tend) { await tend.draw(draw) } }, actions: {
+export default defineStation({ starterBoard: "blank", id: "tunnels", title: "Tunnels", machine: local({ terminal }), loop: { every: "60s", async run(tend) { await tend.draw(draw) } }, actions: {
   list: { description: "Restate the local fixture tunnel draw.", access: "all", input: {}, async run(tend) { await tend.draw(draw); return {}; } },
   open: { description: "Acknowledge a private fixture intent; port 4321 refuses; no SSH is run.", access: "all", input: { port: "number" }, async run(tend, input) {
     if (!Number.isInteger(input.port) || input.port < 1024 || input.port > 65535) throw new Error("Use a whole port from 1024 to 65535.");

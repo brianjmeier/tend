@@ -57,7 +57,7 @@ const envelope = (sequence: number) => ({ protocolVersion: 1, daemonInstanceId: 
 const snapshotOf = (stations: readonly { id: string; title: string }[], revision: number) => ({
   revision,
   homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
-  stations: stations.map((station) => ({ id: station.id, title: station.title, childRoles: [], updatedRevision: revision, draw: null, view: null, sessions: [], frame: null })),
+  stations: stations.map((station) => ({ id: station.id, title: station.title, updatedRevision: revision, draw: null, view: null, sessions: [], frame: null })),
   machinePins: [],
 })
 

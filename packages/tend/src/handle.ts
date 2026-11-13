@@ -1457,8 +1457,8 @@ export interface Tend<Region = unknown, Card = unknown> {
             resting?: never
             link?: SpawnLink
             /** The Tendy that starts this one: it grows in that Tendy's
-             *  garden, on whatever machine either runs. The parent's role
-             *  must offer this station's role. The wire carries it as
+             *  garden, on whatever machine either runs. A Tendy of any role
+             *  may start under a Tendy of any role. The wire carries it as
              *  `parentId`. Absent = it grows in Home. */
             parent?: string
             /** Kept out of every list the person reads — sidebar, palette,
@@ -1483,8 +1483,8 @@ export interface Tend<Region = unknown, Card = unknown> {
     move(id: string, stationId: string): Promise<void>
     /** Verb: give a Tendy this station holds a new parent — another Tendy,
      *  on any machine, or Home (`"home"`). The Tendies it started come with
-     *  it. Refused for a parent inside its own garden, and for a parent
-     *  whose role does not offer its role. */
+     *  it, whatever their roles. Refused for a parent inside its own
+     *  garden. */
     adopt(input: SessionAdoptInput): Promise<void>
     /** Verb: update a session's card UI — the caller's slot on that card. */
     draw(id: string, card: Card): Promise<void>

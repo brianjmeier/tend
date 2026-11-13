@@ -1767,7 +1767,7 @@ describe("the conversation host", () => {
 
   describe("a fork grows beside its original", () => {
     const leadRecord = (document: StateDocument): SessionRecord => ({ ...tendiesOfRole(document, "workers")[0]!, id: "sess-lead", callsign: "lead-call", token: "tok-lead", displayName: "Lead" })
-    const forkable = async (leads: { childRoles: string[] }) => {
+    const forkable = async () => {
       const { host, writer } = await world()
       const program = fakeAgent({ executable: process.execPath })
       const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "Under the lead", program }, "first attempt")
@@ -1778,33 +1778,26 @@ describe("the conversation host", () => {
       )
       await writer.write((document) => withStationAdded(
         withTendy(document, id, (session) => ({ ...session, parentId: "sess-lead" })),
-        { ...stationRecordOf("leads", { title: "Leads", childRoles: leads.childRoles }), sessions: [leadRecord(document)] },
+        { ...stationRecordOf("leads", { title: "Leads" }), sessions: [leadRecord(document)] },
       ))
       return { host, writer, id, program, cursor: point.cursor! }
     }
 
     test("a fork keeps its original's parent", async () => {
-      const { host, writer, id, program, cursor } = await forkable({ childRoles: ["workers"] })
+      const { host, writer, id, program, cursor } = await forkable()
       const forked = await host.fork(id, cursor, { program })
       expect(recordOf(writer, forked.id!)?.parentId).toBe("sess-lead")
       await host.rest(forked.id!, "person")
     })
 
     test("a fork is refused when its original's parent is archived", async () => {
-      const { host, writer, id, program, cursor } = await forkable({ childRoles: ["workers"] })
+      const { host, writer, id, program, cursor } = await forkable()
       await writer.write((document) => ({
         ...withTendy(withoutTendy(document, "sess-lead"), id, (session) => ({ ...session, parentId: "sess-lead" })),
         archived: [{ stationId: "leads", session: leadRecord(document) }],
       }))
       const before = tendiesIn(writer.current()).length
       await expect(host.fork(id, cursor, { program })).rejects.toThrow('The Tendy "sess-lead" is archived. Restore it first, or start this one under another Tendy.')
-      expect(tendiesIn(writer.current())).toHaveLength(before)
-    })
-
-    test("a fork is refused when its original's parent's role no longer offers its role", async () => {
-      const { host, writer, id, program, cursor } = await forkable({ childRoles: ["shells"] })
-      const before = tendiesIn(writer.current()).length
-      await expect(host.fork(id, cursor, { program })).rejects.toThrow('The role "leads" does not offer the role "workers". It offers: shells.')
       expect(tendiesIn(writer.current())).toHaveLength(before)
     })
   })

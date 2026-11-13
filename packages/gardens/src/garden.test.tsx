@@ -12,8 +12,8 @@ import { gardenOf } from "./index"
 const GARDEN = lockedBoard(SAMPLE_BOARDS.garden)
 const HOME_BOARD = lockedBoard(SAMPLE_BOARDS.home)
 
-const LEADS = role("leads", "Leads", { childRoles: ["workers"], agent: null, frame: null })
-const WORKERS = role("workers", "Workers", { childRoles: [], agent: "pi", frame: null })
+const LEADS = role("leads", "Leads", { agent: null, frame: null })
+const WORKERS = role("workers", "Workers", { agent: "pi", frame: null })
 
 const REMOTE = { machineId: "brian@dev.internal", label: "dev-brian" } as const
 
@@ -45,7 +45,7 @@ describe("the tree of Tendies", () => {
     expect(treeOf([{ ...hidden, session: { ...hidden.session, unlisted: true } }, near("seen", "hidden")])).toEqual([["seen", "home"]])
   })
 
-  test("a Tendy carries its own board, its machine, and the roles its station lets it start", () => {
+  test("a Tendy carries its own board, its machine, and its station", () => {
     const drawn = lockedBoard(STARTER_BOARDS.blank)
     const [lead, far] = grownIn(
       machineSnapshot(1, [LEADS, WORKERS], [
@@ -53,9 +53,9 @@ describe("the tree of Tendies", () => {
         started("far", "lead", REMOTE.machineId),
       ]),
     )
-    expect([lead, far].map((grown) => [grown!.session.id, grown!.session.displayName, grown!.parent, grown!.session.machine, grown!.session.board, grown!.station.childRoles, grown!.station.id])).toEqual([
-      ["lead", "lead", "home", "local", drawn, ["workers"], "leads"],
-      ["far", "far", "lead", REMOTE.machineId, GARDEN, [], "workers"],
+    expect([lead, far].map((grown) => [grown!.session.id, grown!.session.displayName, grown!.parent, grown!.session.machine, grown!.session.board, grown!.station.id])).toEqual([
+      ["lead", "lead", "home", "local", drawn, "leads"],
+      ["far", "far", "lead", REMOTE.machineId, GARDEN, "workers"],
     ])
   })
 })
@@ -79,13 +79,11 @@ const publishing = (initial: WireSnapshot) => {
 
 const remoteTendy = (id: string, parent: string): Planted => started(id, parent, REMOTE.machineId)
 
-const LEADS_ALONE = role("leads", "Leads", { childRoles: [], agent: null, frame: null })
-
 const mergedTree = (merged: WireSnapshot) => grownIn(merged).map(({ session, parent }) => [session.id, parent, session.machine])
 
 describe("the merged snapshot's tree of Tendies", () => {
   test("a remote Tendy nests under the Tendy that started it on the reading machine, and its own child under it", () => {
-    const local = publishing(machineSnapshot(3, [LEADS_ALONE], [{ ...near("lead", null), role: "leads" }]))
+    const local = publishing(machineSnapshot(3, [LEADS], [{ ...near("lead", null), role: "leads" }]))
     const merger = createSnapshotMerger({ local: local.source })
     const machine = merger.machine(REMOTE.machineId, REMOTE.label)
     machine.registerStation("workers", "Workers")
@@ -108,13 +106,13 @@ describe("the merged snapshot's tree of Tendies", () => {
     machine.registerStation("workers", "Workers")
     machine.beginStream("daemon", "stream").publish(machineSnapshot(9, [WORKERS], [remoteTendy("far", "lead")]))
     const before = merger.current()
-    local.publish(machineSnapshot(4, [LEADS_ALONE], [{ ...near("lead", null), role: "leads" }]))
+    local.publish(machineSnapshot(4, [LEADS], [{ ...near("lead", null), role: "leads" }]))
     expect(merger.current().revision).toBeGreaterThan(before.revision)
     expect(mergedTree(merger.current())).toEqual([["lead", "home", "local"], ["far", "lead", REMOTE.machineId]])
   })
 
   test("this machine's Tendies grow first, then each other machine's, whatever order the stations arrive in", () => {
-    const reviewers = role("reviewers", "Reviewers", { childRoles: [], agent: null, frame: null })
+    const reviewers = role("reviewers", "Reviewers", { agent: null, frame: null })
     const tree = grownIn(machineSnapshot(1, [WORKERS, reviewers], [remoteTendy("far", "gone"), near("near", null), { ...started("other", null, "brian@another"), role: "reviewers" }])).map(({ session }) => session.id)
     expect(tree).toEqual(["near", "other", "far"])
   })

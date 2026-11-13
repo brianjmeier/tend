@@ -2432,7 +2432,7 @@ describe("when the answer cannot be stored", () => {
         kill: async () => {},
         attach: () => ({ argv: ["fake"] }),
       }
-      export default defineStation({ starterBoard: "blank", childRoles: [],
+      export default defineStation({ starterBoard: "blank",
         id: "workers",
         title: ${JSON.stringify(title)},
         machine: local({ terminal }),
@@ -3864,7 +3864,7 @@ test("a board larger than the former 4MiB line ceiling arrives atomically with i
   const { createStreamObjectConsumer, STREAM_BOARD_MAX_BYTES, STREAM_RECORD_MAX_BYTES } = await import("../../../../packages/protocol/src/stream-objects")
   const draw = { whiteboard: "full authored content ".repeat(260_000) }
   const snapshot = { revision: 12, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, stations: [{ id: "large", title: "Large", updatedRevision: 12,
-    draw, childRoles: [], view: null, sessions: [], frame: null }] }
+    draw, view: null, sessions: [], frame: null }] }
   expect(Buffer.byteLength(JSON.stringify(snapshot))).toBeGreaterThan(4 * 1024 * 1024)
   const { server } = await startTestDaemon({}, { current: () => snapshot, subscribe: () => () => {} })
   const path = "/v1/board/stream"

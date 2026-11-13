@@ -131,7 +131,7 @@ test("moving a supervisor detaches its whole remaining subtree under the new roo
     await installStation(stationsRoot, "shells", ["terminal.ts", "scenario-program.ts"], `import { defineStation, local } from "tend"
 import { processTerminal } from "./terminal"
 import { scenarioProgram } from "./scenario-program"
-export default defineStation({ starterBoard: "blank", childRoles: [], id: "shells", title: "Shells", machine: local({ terminal: processTerminal(),
+export default defineStation({ starterBoard: "blank", id: "shells", title: "Shells", machine: local({ terminal: processTerminal(),
   agent: scenarioProgram(${JSON.stringify(process.execPath)}, ${JSON.stringify(runnerPath)}, ${JSON.stringify(fixture.root)}) }) })`)
     await host.tick()
     const admitted = await rpc("actions.workers.delegate", { role: "frontline", goal: "Root", scenario: JSON.stringify({

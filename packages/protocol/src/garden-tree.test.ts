@@ -31,8 +31,8 @@ describe("a garden's board on the wire", () => {
 describe("who may place a Tendy where", () => {
   const parents: Record<string, string> = { child: "lead", grandchild: "child", reviewer: "lead" }
   const holders: Record<string, string> = { lead: "workers", child: "workers", grandchild: "workers", reviewer: "reviewers" }
-  const workers = { role: "workers", offers: ["workers", "reviewers"] }
-  const reviewers = { role: "reviewers", offers: [] }
+  const workers = { role: "workers" }
+  const reviewers = { role: "reviewers" }
   const planted = [
     { id: "lead", ...workers },
     { id: "child", parentId: "lead", ...workers },
@@ -47,24 +47,34 @@ describe("who may place a Tendy where", () => {
     expect(["lead", "child", "reviewer", "stray", "ping", "pong", "nobody"].map(tree.parentOf)).toEqual([undefined, "lead", "lead", "unseen", "pong", "ping", undefined])
   })
 
-  test("each Tendy is held by its role, offering what that role offers", () => {
-    expect(tree.holderOf("child")).toEqual({ role: "workers", offers: ["workers", "reviewers"] })
-    expect(tree.holderOf("reviewer")).toEqual({ role: "reviewers", offers: [] })
+  test("each Tendy is held by its role", () => {
+    expect(tree.holderOf("child")).toEqual({ role: "workers" })
+    expect(tree.holderOf("reviewer")).toEqual({ role: "reviewers" })
     expect(tree.holderOf("nobody")).toBeUndefined()
     expect([tree.archived("gone"), tree.archived("lead")]).toEqual([true, false])
   })
 
   test("a saved loop is refused from either side", () => {
     const person = { kind: "person" } as const
-    expect(placementRefusal(tree, person, { tendy: "ping", role: "workers", parent: "pong" }))
+    expect(placementRefusal(tree, person, { tendy: "ping", parent: "pong" }))
       .toBe('"pong" grows inside the garden of "ping"; a Tendy is never adopted from inside its own garden.')
-    expect(placementRefusal(tree, person, { tendy: "pong", role: "workers", parent: "ping" }))
+    expect(placementRefusal(tree, person, { tendy: "pong", parent: "ping" }))
       .toBe('"ping" grows inside the garden of "pong"; a Tendy is never adopted from inside its own garden.')
+  })
+
+  test("a Tendy of any role starts under, and is moved under, a Tendy of any role", () => {
+    const person = { kind: "person" } as const
+    expect([
+      placementRefusal(tree, person, { tendy: null, parent: "reviewer" }),
+      placementRefusal(tree, person, { tendy: "lead", parent: "reviewer" }),
+      placementRefusal(tree, person, { tendy: "reviewer", parent: "stray" }),
+      placementRefusal(tree, { kind: "role", role: "reviewers" }, { tendy: "stray", parent: "reviewer" }),
+    ]).toEqual([undefined, '"reviewer" grows inside the garden of "lead"; a Tendy is never adopted from inside its own garden.', undefined, undefined])
   })
 })
 
 describe("which role holds a Tendy", () => {
-  const tree = treeOf([{ id: "lead", role: "workers", offers: [] }], () => false)
+  const tree = treeOf([{ id: "lead", role: "workers" }], () => false)
 
   test("a role holds the Tendies it holds, and no other role does", () => {
     expect(holds(tree, "workers", "lead")).toBe(true)
@@ -76,7 +86,7 @@ describe("which role holds a Tendy", () => {
   })
 
   test("of two Tendies sharing an id, the first is the one the tree knows", () => {
-    const twice = treeOf([{ id: "lead", role: "workers", offers: ["workers"] }, { id: "lead", parentId: "other", role: "reviewers", offers: [] }], () => false)
-    expect([twice.holderOf("lead"), twice.parentOf("lead")]).toEqual([{ role: "workers", offers: ["workers"] }, undefined])
+    const twice = treeOf([{ id: "lead", role: "workers" }, { id: "lead", parentId: "other", role: "reviewers" }], () => false)
+    expect([twice.holderOf("lead"), twice.parentOf("lead")]).toEqual([{ role: "workers" }, undefined])
   })
 })

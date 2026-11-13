@@ -37,7 +37,7 @@ const terminal: Terminal = {
   alive: async () => false, kill: async () => {}, attach: () => ({ argv: ['unused'] }),
 }
 const agent = pi(${JSON.stringify(programOptions(executable))})
-export default defineStation({ starterBoard: "blank", childRoles: [], id: 'live-pi', title: 'Live Pi verification', machine: local({ terminal, agent }) })
+export default defineStation({ starterBoard: "blank", id: 'live-pi', title: 'Live Pi verification', machine: local({ terminal, agent }) })
 `)
     await world.host.tick()
     const agentDirectory = join(world.root, "pi-agent")

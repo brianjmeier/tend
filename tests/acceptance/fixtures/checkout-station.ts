@@ -25,7 +25,7 @@ export const checkoutStation = (ports: {
     await succeed(tend, ["gh", "pr", "checkout", String(number), "--detach"], { cwd: checkout })
     return checkout
   }
-  return defineStation({ starterBoard: "blank", childRoles: [],
+  return defineStation({ starterBoard: "blank",
     id: "checkouts",
     title: "Checkouts",
     machine: local({ terminal: ports.terminal }),

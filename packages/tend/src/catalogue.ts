@@ -459,7 +459,7 @@ export const TEND_TOOL_DEFINITIONS = [
   {
     name: "sessions.adopt",
     kind: "verb",
-    description: "Give a Tendy a new parent: another Tendy's id, on any machine, or \"home\". The Tendies it started come with it. Refused for a parent inside its own garden, and for a parent whose role does not offer its role.",
+    description: "Give a Tendy a new parent: another Tendy's id, on any machine, or \"home\". The Tendies it started come with it. A Tendy of any role may move under a Tendy of any role; refused for a parent inside its own garden.",
     input: {
       type: "object",
       additionalProperties: false,

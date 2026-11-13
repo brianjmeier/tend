@@ -6,7 +6,7 @@ import type { StateDocument, WireStation } from "./state-document"
 
 const wireStation = (id: string): WireStation => {
   const { defaults: _stored, ...record } = stationRecordOf(id)
-  return { ...record, childRoles: [], sessions: [], frame: null }
+  return { ...record, sessions: [], frame: null }
 }
 
 const projectionsFor = (machineId: string, ...stationIds: string[]) => {

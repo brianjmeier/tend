@@ -13,12 +13,12 @@ const publicationRoundTripBudgetMs = process.env.TEND_TEST_PUBLICATION_GENERATIO
 const peer = "brian@dev.internal"
 const terminal = 'const terminal={id:"fake",spawn:()=>({result:Promise.resolve("one"),retire:async()=>{}}),alive:async()=>true,kill:async()=>{},attach:()=>({argv:["fake"]})};'
 const childSource = `import {defineStation,ssh} from "tend"; ${terminal} let calls=0;
-export default defineStation({ starterBoard: "blank", childRoles: [], id:"published-child",title:"Published Child",machine:ssh({host:"dev-brian",terminal}),actions:{version:{description:"Read active generation",input:{},async run(){return {version:"captured-before-offline",calls:++calls}}}}})`
+export default defineStation({ starterBoard: "blank", id:"published-child",title:"Published Child",machine:ssh({host:"dev-brian",terminal}),actions:{version:{description:"Read active generation",input:{},async run(){return {version:"captured-before-offline",calls:++calls}}}}})`
 const authorSource = (directory: string) => `import {defineStation,ssh} from "tend";
 import {mkdir,writeFile} from "node:fs/promises"; import {join} from "node:path"; import {createHash} from "node:crypto";
 ${terminal}
 const directory=${JSON.stringify(directory)}, originalSource=${JSON.stringify(childSource)};
-export default defineStation({ starterBoard: "blank", childRoles: [], id:"author",title:"Author",machine:ssh({host:"dev-brian",terminal}),actions:{publish:{description:"Publish authored source",input:{requestId:{type:"string"},write:{type:"boolean"},destinationName:{type:"string"},version:{type:"string",optional:true},local:{type:"boolean",optional:true},replacement:{type:"object",optional:true,properties:{expectedStationId:{type:"string"},expectedSourceDigest:{type:"string"}}}},async run(tend,input){
+export default defineStation({ starterBoard: "blank", id:"author",title:"Author",machine:ssh({host:"dev-brian",terminal}),actions:{publish:{description:"Publish authored source",input:{requestId:{type:"string"},write:{type:"boolean"},destinationName:{type:"string"},version:{type:"string",optional:true},local:{type:"boolean",optional:true},replacement:{type:"object",optional:true,properties:{expectedStationId:{type:"string"},expectedSourceDigest:{type:"string"}}}},async run(tend,input){
 let source=originalSource.replace("captured-before-offline",input.version??"captured-before-offline");
 if(input.local)source=source.replace("defineStation,ssh","defineStation,local").replace('ssh({host:"dev-brian",terminal})','local({terminal})');
 const expectedManifest={version:1,files:[{path:"tend.station.ts",byteLength:Buffer.byteLength(source),sha256:createHash("sha256").update(source).digest("hex")}]};
@@ -98,7 +98,7 @@ test("offline authored publication survives two daemon restarts and a lost ackno
   const holdRelay = join(root, "hold-relay"), relayHeld = join(root, "relay-held")
   for (const path of [macState, macStations, remoteState, remoteStations, join(macStations, "author"), join(macStations, "session-holder")]) await mkdir(path, { mode: 0o700 })
   await writeFile(join(macStations, "author", "tend.station.ts"), authorSource(authoring))
-  await writeFile(join(macStations, "session-holder", "tend.station.ts"), `import {defineStation,local} from "tend"; ${terminal} export default defineStation({ starterBoard: "blank", childRoles: [], id:"session-holder",title:"Session Holder",machine:local({terminal})})`)
+  await writeFile(join(macStations, "session-holder", "tend.station.ts"), `import {defineStation,local} from "tend"; ${terminal} export default defineStation({ starterBoard: "blank", id:"session-holder",title:"Session Holder",machine:local({terminal})})`)
   await writeFile(worker, configurationDaemonSource({ state: macState, stations: macStations, socket: macSocket, remoteSocket, loseAck, lostAck, interruptRetirement, retired, holdRelay, relayHeld }))
   const manifest = join(root, "artifact-manifest"); await writeFile(manifest, `runtime ${"a".repeat(64)}\ndaemon ${"b".repeat(64)}\n`, { mode: 0o600 })
   type Owned = { name: string; child: ReturnType<typeof Bun.spawn>; output: Promise<string>; errors: Promise<string>; stop(): Promise<void> }

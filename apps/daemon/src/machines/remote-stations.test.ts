@@ -313,7 +313,7 @@ for (const restarted of [false, true]) test(`a confirmed station receives newly 
 })
 
 const remoteStation = (id: string, title: string, machine: string): WireStation => ({
-  id, title, updatedRevision: 0, draw: null, childRoles: [], view: null, frame: null,
+  id, title, updatedRevision: 0, draw: null, view: null, frame: null,
   sessions: [{     id: `${id}-session`, callsign: `called-${id}`, identityRevision: 0, displayName: title, alive: true, machine, terminal: "fake",
     mail: { revision: 0, count: 0 }, card: { station: null, agent: null }, board: { template: { id: "garden", regions: [] }, proposals: [] },
   }],
@@ -3285,7 +3285,6 @@ test("a delegated station keeps its remote record and overlays a failed local re
               title: "Workers",
               updatedRevision: 1,
               draw: { lastGood: true },
-              childRoles: [],
               view: null,
               sessions: [],
               frame: null,
@@ -4478,7 +4477,7 @@ test("a version the host refuses to start stays a station outcome: it says why, 
       void handlers.onSnapshot({
         revision: 1,
         homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
-        stations: [{ id: "workers", title: "Workers", updatedRevision: 1, draw: { lastGood: true }, childRoles: [], view: null, sessions: [], frame: null }],
+        stations: [{ id: "workers", title: "Workers", updatedRevision: 1, draw: { lastGood: true }, view: null, sessions: [], frame: null }],
       })
       await new Promise<void>((resolve) =>
         handlers.signal?.addEventListener("abort", () => resolve(), { once: true }),
@@ -4556,7 +4555,7 @@ describe("a version a host refused to start", () => {
       ping: async () => true,
       readSnapshots: async ({ signal, onOpen, onSnapshot }) => {
         onOpen({ daemonInstanceId: machine, streamId: "stream" })
-        await onSnapshot({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, stations: [{ id: "workers", title: "Workers", updatedRevision: 1, draw: null, childRoles: [], view: null, sessions: [], frame: null }] })
+        await onSnapshot({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, stations: [{ id: "workers", title: "Workers", updatedRevision: 1, draw: null, view: null, sessions: [], frame: null }] })
         await new Promise<void>((resolve) => signal?.addEventListener("abort", () => resolve(), { once: true }))
       },
     })
@@ -5661,7 +5660,6 @@ test("remote stream recovery keeps the last-good board and narrates provisioning
         title: "Workers",
         updatedRevision: generation,
         draw: { generation },
-        childRoles: [],
         view: {
           href: `/v1/views/workers/view-${generation}`,
           fingerprint: `view-${generation}`,
@@ -6032,7 +6030,6 @@ test("an initially unreachable declaration stays durable, and heals in the backg
             title: "Workers",
             updatedRevision: 1,
             draw: { healed: true },
-            childRoles: [],
             view: null,
             sessions: [],
             frame: null,
@@ -6099,7 +6096,6 @@ test("an initially unreachable declaration stays durable, and heals in the backg
       title: "Workers",
       updatedRevision: unreachable.revision,
       draw: null,
-      childRoles: [],
       view: null,
       sessions: [],
       frame: {
@@ -6282,7 +6278,6 @@ test("remote snapshots cache their immutable view before publication", async () 
               title: "Workers",
               updatedRevision: 2,
               draw: null,
-              childRoles: [],
               view: {
                 href: "/v1/views/workers/fp-view",
                 fingerprint: "fp-view",
@@ -6415,7 +6410,6 @@ test("remote view custody retains only semantic references and clears on retirem
         title: "Workers",
         updatedRevision: revision,
         draw: null,
-        childRoles: [],
         view: {
           href: `/v1/views/workers/${fingerprint}`,
           fingerprint,
@@ -6509,7 +6503,6 @@ test("remote view custody includes machine identity across relocation", async ()
                 title: "Workers",
                 updatedRevision: 1,
                 draw: null,
-                childRoles: [],
                 view: {
                   href: "/v1/views/workers/shared-view",
                   fingerprint: "shared-view",
@@ -6618,7 +6611,6 @@ test("coordinator stop aborts a view fetch before draining its machine stream", 
             title: "Workers",
             updatedRevision: 1,
             draw: null,
-            childRoles: [],
             view: {
               href: "/v1/views/workers/fp-view",
               fingerprint: "fp-view",
@@ -7455,7 +7447,6 @@ test("a release refuses while the pinned machine still reports live sessions", a
           title: "Workers",
           updatedRevision: 1,
           draw: null,
-          childRoles: [],
           view: null,
           sessions: [
             {               id: "worker-1",
@@ -7816,7 +7807,7 @@ describe("carried trees", () => {
         void handlers.onSnapshot({
           revision: 1,
           homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
-          stations: [{ id: "pantry", title: "Pantry", updatedRevision: 1, draw: { lastGood: true }, childRoles: [], view: null, sessions: [], frame: null }],
+          stations: [{ id: "pantry", title: "Pantry", updatedRevision: 1, draw: { lastGood: true }, view: null, sessions: [], frame: null }],
         })
         await new Promise<void>(resolve => handlers.signal?.addEventListener("abort", () => resolve(), { once: true }))
       },
@@ -8059,7 +8050,7 @@ test("a declared carry crosses to a real host, lands in its slot, and an edit ma
       ping: async () => true,
       readSnapshots: async (handlers) => {
         handlers.onOpen({ daemonInstanceId: "daemon", streamId: "stream" })
-        void handlers.onSnapshot({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, stations: [{ id: "workers", title: "Pantry", updatedRevision: 1, draw: { lastGood: true }, childRoles: [], view: null, sessions: [], frame: null }] })
+        void handlers.onSnapshot({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, stations: [{ id: "workers", title: "Pantry", updatedRevision: 1, draw: { lastGood: true }, view: null, sessions: [], frame: null }] })
         await new Promise<void>(resolve => handlers.signal?.addEventListener("abort", () => resolve(), { once: true }))
       },
     }
@@ -8082,7 +8073,7 @@ const terminal: Terminal = {
   kill: async () => {},
   attach: () => ({ argv: ["fake", "attach"] }),
 }
-export default defineStation({ starterBoard: "blank", childRoles: [], id: "workers", title: "Pantry", machine: ssh({ host: "dev-brian", terminal }) })
+export default defineStation({ starterBoard: "blank", id: "workers", title: "Pantry", machine: ssh({ host: "dev-brian", terminal }) })
 `).toString("base64") }],
     })
     const sync = async () => {

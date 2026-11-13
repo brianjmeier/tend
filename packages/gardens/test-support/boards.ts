@@ -9,10 +9,10 @@ import { boardsOf, type Board, type Tab } from "../src/views"
 import { asking, idle, role, snapshotOf, tendy, working, WORLD_NOW, type Conversation, type Role } from "./world"
 
 const ROLES: readonly Role[] = [
-  role("leads", "Leads", { childRoles: ["workers", "planners"], agent: "pi", frame: null }),
-  role("workers", "Workers", { childRoles: ["planners"], agent: "pi", frame: null }),
-  role("planners", "Planners", { childRoles: [], agent: "pi", frame: null }),
-  role("pantry", "Pantry", { childRoles: [], agent: null, frame: { kind: "loop-failing", detail: "disk 94%" } }),
+  role("leads", "Leads", { agent: "pi", frame: null }),
+  role("workers", "Workers", { agent: "pi", frame: null }),
+  role("planners", "Planners", { agent: "pi", frame: null }),
+  role("pantry", "Pantry", { agent: null, frame: { kind: "loop-failing", detail: "disk 94%" } }),
 ]
 
 const CAP = asking("Cap per endpoint, or per plan?", [["endpoint", "Per endpoint"], ["plan", "Per plan"]], "request-cap")

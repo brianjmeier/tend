@@ -592,7 +592,7 @@ export const createRemoteProcedureRouter = (options: {
   }
   const viewedTree = (): Tree => {
     const tendies = options.view.current().stations.flatMap((station) =>
-      station.sessions.map((session) => ({ id: session.id, parentId: session.parentId, role: station.id, offers: station.childRoles })))
+      station.sessions.map((session) => ({ id: session.id, parentId: session.parentId, role: station.id })))
     return treeOf(tendies, () => false)
   }
   const requirePlacedInView = (execution: ProcedureExecutionContext | undefined, tree: Tree, placement: Placement): void => {
@@ -604,7 +604,7 @@ export const createRemoteProcedureRouter = (options: {
   if (forwardedSpawn !== undefined) {
     procedures["sessions.spawn"] = async (input, execution) => {
       if (isRecord(input) && typeof input.parent === "string" && typeof input.stationId === "string") {
-        requirePlacedInView(execution, viewedTree(), { tendy: null, role: input.stationId, parent: input.parent })
+        requirePlacedInView(execution, viewedTree(), { tendy: null, parent: input.parent })
       }
       const link = isRecord(input) && isRecord(input.link) ? input.link : undefined
       const stationId = stationIdOf(input)
@@ -638,8 +638,7 @@ export const createRemoteProcedureRouter = (options: {
   if (forwardedAdopt !== undefined) {
     procedures["sessions.adopt"] = async (input, execution) => {
       if (isRecord(input) && typeof input.id === "string" && typeof input.parent === "string") {
-        const tree = viewedTree()
-        requirePlacedInView(execution, tree, { tendy: input.id, role: tree.holderOf(input.id)?.role ?? null, parent: input.parent })
+        requirePlacedInView(execution, viewedTree(), { tendy: input.id, parent: input.parent })
       }
       return forwardedAdopt(input, execution)
     }

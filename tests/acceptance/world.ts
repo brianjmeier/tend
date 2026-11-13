@@ -298,7 +298,7 @@ const launch = (item, prepared) => ({ executable: ${JSON.stringify(world.depende
   const recipes: Record<Exclude<StationName, "asker" | "answerer">, { copy: () => Promise<unknown>; body: string }> = {
     shells: { copy: () => Promise.all(lifecycleFiles(["scenario-program.ts"])), body: `
 import { scenarioProgram } from "./scenario-program"
-export default defineStation({ starterBoard: "blank", childRoles: [], id: "shells", title: "Shells", machine: local({ terminal: ${terminal}, agent: ${program} }) })
+export default defineStation({ starterBoard: "blank", id: "shells", title: "Shells", machine: local({ terminal: ${terminal}, agent: ${program} }) })
 ` },
     workers: {
       copy: () => Promise.all([
@@ -341,7 +341,7 @@ export default defineStation({ ...real, machine: local({ terminal: ${terminal} }
   }
   const requestRecipes: Partial<Record<StationName, { copy: () => Promise<unknown>; body: string }>> = {
     asker: { copy: async () => {}, body: `
-export default defineStation({ starterBoard: "blank", childRoles: [],
+export default defineStation({ starterBoard: "blank",
   id: "asker", title: "Asker", machine: local({ terminal: ${terminal} }),
   loop: { every: "1s", async run(tend, ctx) {
     await tend.draw({ asked: ctx.asked.map((request) => ({ id: request.id, kind: request.kind, outcome: request.outcome })) })
@@ -356,7 +356,7 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
 ` },
     answerer: { copy: async () => {}, body: `
 import { existsSync } from "node:fs"
-export default defineStation({ starterBoard: "blank", childRoles: [],
+export default defineStation({ starterBoard: "blank",
   id: "answerer", title: "Answerer", machine: local({ terminal: ${terminal} }),
   loop: { every: "1s", async run(tend, ctx) {
     await tend.draw({ waiting: ctx.requests.map((request) => request.id) })

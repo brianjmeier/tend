@@ -61,7 +61,6 @@ const snapshot = (revision: number, output: string[]): WireSnapshot => ({
     title: "Workers",
     updatedRevision: revision,
     draw: { rows: ["PR #15"] },
-    childRoles: [],
     view: null,
     sessions: [{       id: "sess-a1",
       callsign: "called-sess-a1",

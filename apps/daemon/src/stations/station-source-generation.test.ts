@@ -60,7 +60,7 @@ const controller = `
 import { defineStation, local } from "tend"
 import { title } from "./lib"
 const terminal = { id: "test", spawn: () => ({ result: Promise.resolve("one"), retire: async () => {} }), alive: async () => true, kill: async () => {}, attach: () => ({ argv: ["test"] }) }
-export default defineStation({ starterBoard: "blank", childRoles: [], id: "generation", title, machine: local({ terminal }), actions: {
+export default defineStation({ starterBoard: "blank", id: "generation", title, machine: local({ terminal }), actions: {
   version: { description: "Read the loaded bundle", input: {}, async run() { return { title, loadedFrom: import.meta.url } } }
 } })
 `

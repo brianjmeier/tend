@@ -31,7 +31,7 @@ const controller = `
 import { defineStation, local } from "tend"
 import { title } from "./lib"
 const terminal = { id: "fake", spawn: () => ({ result: Promise.resolve("one"), retire: async () => {} }), alive: async () => true, kill: async () => {}, attach: () => ({ argv: ["fake"] }) }
-export default defineStation({ starterBoard: "blank", childRoles: [], id: "captured", title, machine: local({ terminal }) })
+export default defineStation({ starterBoard: "blank", id: "captured", title, machine: local({ terminal }) })
 `
 const valid = (extra: Record<string, string> = {}) => captured({ "tend.station.ts": controller, "lib.ts": `export const title = "Captured"`, ...extra })
 const build = (source: CapturedStationSource) => buildCapturedStationSource({ runtime, source })
@@ -123,7 +123,7 @@ test("a captured settings.json reaches tend/settings", async () => {
 import { defineStation, local } from "tend"
 import values from "tend/settings"
 const terminal = { id: "fake", spawn: () => ({ result: Promise.resolve("one"), retire: async () => {} }), alive: async () => true, kill: async () => {}, attach: () => ({ argv: ["fake"] }) }
-export default defineStation({ starterBoard: "blank", childRoles: [], id: "captured", title: JSON.stringify(values), machine: local({ terminal }) })
+export default defineStation({ starterBoard: "blank", id: "captured", title: JSON.stringify(values), machine: local({ terminal }) })
 `,
     "settings.json": '{"login":"brian","repositories":["me/app"]}',
   })

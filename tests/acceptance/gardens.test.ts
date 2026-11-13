@@ -32,7 +32,7 @@ const ROLE_ACTIONS = (id: string) => `
     },
   },`
 
-const writeRole = async (world: World, role: { id: string; machine: string; starterBoard: string; childRoles: readonly string[] }): Promise<void> => {
+const writeRole = async (world: World, role: { id: string; machine: string; starterBoard: string }): Promise<void> => {
   const directory = join(world.stationsRoot, role.id)
   await mkdir(directory, { recursive: true })
   const terminal = await installTerminal(world, directory)
@@ -42,7 +42,6 @@ export default defineStation({
   id: ${JSON.stringify(role.id)},
   title: ${JSON.stringify(role.id)},
   starterBoard: ${JSON.stringify(role.starterBoard)},
-  childRoles: ${JSON.stringify(role.childRoles)},
   machine: ${role.machine},
   sessionCapabilities: { forSession: () => [{ resources: ["@action"], operations: ["actions.${role.id}.sprout"] }] },
   actions: { ${ROLE_ACTIONS(role.id)} },
@@ -66,7 +65,7 @@ const sessionsOf = (snapshot: TendBoardSnapshot) =>
 const tendiesIn = (snapshot: TendBoardSnapshot) => {
   const tendies = gardenOf(snapshot)?.tendies
   if (tendies === undefined) throw new Error("The snapshot carries no gardens.")
-  return tendies.map(({ session, station, parent }) => ({ id: session.id, parent, machine: session.machine, roles: station.childRoles, board: session.board }))
+  return tendies.map(({ session, parent }) => ({ id: session.id, parent, machine: session.machine, board: session.board }))
 }
 
 const treeOf = (snapshot: TendBoardSnapshot) => tendiesIn(snapshot).map(({ id, parent }) => [id, parent])
@@ -80,19 +79,19 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
 
   test("a Tendy in Home starts a child through its role, each with its role's board, and the tree survives a restart", async () => {
     const world = await openWorld()
-    await writeRole(world, { id: "nursery", machine: "local({ terminal })", starterBoard: "garden", childRoles: ["nursery"] })
+    await writeRole(world, { id: "nursery", machine: "local({ terminal })", starterBoard: "garden" })
     const { id: parent } = await expectOk(world, "sessions.spawn", { stationId: "nursery", displayName: "Tendy", launch: LAUNCH })
     const { id: child } = await expectOk(world, "actions.nursery.sprout", { displayName: "Sprout" }, sessionById(world, parent).token)
 
     await world.restart()
 
-    const snapshot = await until("the restarted daemon to show the roles its station offers", async () => {
+    const snapshot = await until("the restarted daemon to show both Tendies", async () => {
       await world.host.tick()
       const read = await firstSnapshot(world)
-      return tendiesIn(read).every((tendy) => tendy.roles.length > 0) ? read : undefined
+      return tendiesIn(read).length === 2 ? read : undefined
     })
     expect(treeOf(snapshot)).toEqual([[parent, "home"], [child, parent]])
-    expect(tendiesIn(snapshot).map(({ roles, board }) => [roles, board.template.id])).toEqual([[["nursery"], "garden"], [["nursery"], "garden"]])
+    expect(tendiesIn(snapshot).map(({ board }) => board.template.id)).toEqual(["garden", "garden"])
     expect(sessionsOf(snapshot).find((session) => session.id === child)).toMatchObject({ stationId: "nursery", parentId: parent })
   }, TEST_TIMEOUT_MS)
 
@@ -103,8 +102,8 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
     try {
       daemon = await startPeerDaemon(peerRoot, peerSocket, PEER.machineId)
       const world = await openWorld({ peer })
-      await writeRole(world, { id: "leads", machine: "local({ terminal })", starterBoard: "garden", childRoles: ["nursery"] })
-      await writeRole(world, { id: "nursery", machine: `ssh({ host: ${JSON.stringify(PEER.host)}, terminal })`, starterBoard: "garden", childRoles: ["nursery"] })
+      await writeRole(world, { id: "leads", machine: "local({ terminal })", starterBoard: "garden" })
+      await writeRole(world, { id: "nursery", machine: `ssh({ host: ${JSON.stringify(PEER.host)}, terminal })`, starterBoard: "garden" })
       const { id: lead } = await expectOk(world, "sessions.spawn", { stationId: "leads", displayName: "Lead", launch: LAUNCH })
       const far = await until("the nursery on the peer daemon to start a Tendy under the lead", async () => {
         await world.host.tick()
@@ -117,9 +116,6 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
       const proposed = await rpc(peer, "gardens.board.propose", { garden: far, edit: { kind: "remove", region: "asks" } }, farToken)
       expect(proposed.status).toBe(200)
       expect((await rpc(peer, "gardens.board.read", { garden: "home" })).body.error.message).toBe(HOME_ELSEWHERE_MESSAGE)
-
-      const unoffered = await rpc(world, "sessions.spawn", { stationId: "leads", displayName: "Upside down", parent: far, launch: LAUNCH })
-      expect(unoffered.body.error.message).toBe('The role "nursery" does not offer the role "leads". It offers: nursery.')
 
       const merged = await until("the first daemon to nest the second daemon's Tendies", async () => {
         const snapshot = await firstSnapshot(world)
@@ -136,13 +132,16 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
       expect(treeOf(adopted)).toEqual([[lead, "home"], [far, lead], [farther, "home"], [stray, "home"]])
       const looped = await rpc(world, "sessions.adopt", { id: lead, parent: far })
       expect(looped.body.error.message).toBe(`"${far}" grows inside the garden of "${lead}"; a Tendy is never adopted from inside its own garden.`)
+
+      const { id: upsideDown } = await expectOk(world, "sessions.spawn", { stationId: "leads", displayName: "Upside down", parent: far, launch: LAUNCH })
+      expect(sessionById(world, upsideDown)).toMatchObject({ stationId: "leads", parentId: far })
     } finally {
       await daemon?.stop()
       await rm(peerRoot, { recursive: true, force: true })
     }
   }, TEST_TIMEOUT_MS)
 
-  test("a Workers Tendy has the Workers tools and a Shells Tendy does not; Workers offers only Workers as children", async () => {
+  test("a Workers Tendy has the Workers tools and a Shells Tendy does not; a Shells Tendy moves under a Workers Tendy", async () => {
     const world = await openWorld()
     await installStation(world, "workers")
     await installStation(world, "shells")
@@ -159,13 +158,13 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
     expect(await toolsOf(other.sessionId)).not.toContain("actions.workers.delegate")
     expect((await rpc(world, "actions.workers.inspect", {}, sessionById(world, other.sessionId).token)).status).toBe(400)
 
-    const refused = await rpc(world, "sessions.adopt", { id: other.sessionId, parent: builder.sessionId })
-    expect(refused.body.error.message).toBe('The role "workers" does not offer the role "shells". It offers: workers.')
+    await expectOk(world, "sessions.adopt", { id: other.sessionId, parent: builder.sessionId })
+    expect(sessionById(world, other.sessionId)).toMatchObject({ stationId: "shells", parentId: builder.sessionId })
   }, TEST_TIMEOUT_MS)
 
   test("the person proposes a region on a Tendy's board and on Home's, locks them, and reads both back after a restart", async () => {
     const world = await openWorld()
-    await writeRole(world, { id: "nursery", machine: "local({ terminal })", starterBoard: "garden", childRoles: [] })
+    await writeRole(world, { id: "nursery", machine: "local({ terminal })", starterBoard: "garden" })
     const { id: garden } = await expectOk(world, "sessions.spawn", { stationId: "nursery", displayName: "Billing", launch: LAUNCH })
     const sidebar = { id: "sidebar", title: "Tendies", area: { column: 1, row: 5, columns: 3, rows: 2 }, component: "tendies-started", source: { name: "garden.tendies", params: {} } }
     const { id: proposal } = await expectOk(world, "gardens.board.propose", { garden, edit: { kind: "add", region: sidebar } })

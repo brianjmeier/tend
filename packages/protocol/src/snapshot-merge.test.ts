@@ -16,7 +16,6 @@ const station = (
   title,
   updatedRevision,
   draw: null,
-  childRoles: [],
   view: null,
   sessions: [
     {       id: `${id}-session`,

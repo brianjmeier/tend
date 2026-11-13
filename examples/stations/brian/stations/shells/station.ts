@@ -12,7 +12,6 @@ export const createShellsStation = (profile: WorkflowProfile) => defineStation({
 	title: "Shells",
 	icon: "terminal",
 	starterBoard: "blank",
-	childRoles: [],
 	machine: profile.execution.machine(false),
 	actions: {
 		"open-shell": {

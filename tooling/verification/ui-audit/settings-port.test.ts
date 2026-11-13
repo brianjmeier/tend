@@ -11,7 +11,7 @@ test("the QA settings routes use the real host schema and persist through its co
   try {
     const directory = join(world.stationsRoot, "settings-proof")
     await mkdir(directory)
-    await writeFile(join(directory, "tend.station.ts"), `import { defineStation, local, setting } from "tend"; const terminal = { id:"qa", spawn(){throw new Error("No process")},async alive(){return false},async kill(){},attach(){throw new Error("No attach")} }; export default defineStation({ starterBoard: "blank", childRoles: [], id:"settings-proof",title:"Settings proof",machine:local({terminal}),settings:{hours:setting.text({title:"Working hours",default:"09:00–17:00"})}});`)
+    await writeFile(join(directory, "tend.station.ts"), `import { defineStation, local, setting } from "tend"; const terminal = { id:"qa", spawn(){throw new Error("No process")},async alive(){return false},async kill(){},attach(){throw new Error("No attach")} }; export default defineStation({ starterBoard: "blank", id:"settings-proof",title:"Settings proof",machine:local({terminal}),settings:{hours:setting.text({title:"Working hours",default:"09:00–17:00"})}});`)
     await world.host.tick()
     const catalog = await expectOk(world, "stations.list", {})
     expect(catalog.directory).toBe(world.stationsRoot)
@@ -28,7 +28,7 @@ test("an owned restart re-admits real file settings after an SDK source replacem
   try {
     const directory = join(world.stationsRoot, "settings-proof")
     await mkdir(directory)
-    const source = `import { defineStation, local, setting } from "tend"; const terminal = { id:"qa", spawn(){throw new Error("No process")},async alive(){return false},async kill(){},attach(){throw new Error("No attach")} }; export default defineStation({ starterBoard: "blank", childRoles: [], id:"settings-proof",title:"Settings proof",machine:local({terminal}),settings:{zone:setting.text({title:"Zone"}),hours:setting.text({title:"Working hours",default:"09:00–17:00"}),wrapUp:setting.text({title:"Wrap up",default:""}),repository:setting.text({title:"Repository",default:""})}});`
+    const source = `import { defineStation, local, setting } from "tend"; const terminal = { id:"qa", spawn(){throw new Error("No process")},async alive(){return false},async kill(){},attach(){throw new Error("No attach")} }; export default defineStation({ starterBoard: "blank", id:"settings-proof",title:"Settings proof",machine:local({terminal}),settings:{zone:setting.text({title:"Zone"}),hours:setting.text({title:"Working hours",default:"09:00–17:00"}),wrapUp:setting.text({title:"Wrap up",default:""}),repository:setting.text({title:"Repository",default:""})}});`
     const values = { zone: "America/Argentina/Buenos_Aires", hours: "09:00–17:00", wrapUp: "16:00", repository: "tend" }
     await writeFile(join(directory, "tend.station.ts"), source)
     await writeFile(join(directory, "settings.json"), JSON.stringify(values))

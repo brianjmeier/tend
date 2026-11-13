@@ -80,7 +80,6 @@ const retainedSnapshot = (title: string): WireSnapshot => ({
     title,
     updatedRevision: 30,
     draw: null,
-    childRoles: [],
     view: null,
     sessions: [{       id: "session-1",
       callsign: "called-session-1",

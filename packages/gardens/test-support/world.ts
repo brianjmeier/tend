@@ -14,9 +14,9 @@ export type Role = Omit<WireStation, "sessions">
 export const role = (
   id: string,
   title: string,
-  { childRoles, agent, frame }: { readonly childRoles: readonly string[]; readonly agent: string | null; readonly frame: FrameCondition | null },
+  { agent, frame }: { readonly agent: string | null; readonly frame: FrameCondition | null },
 ): Role => {
-  const { sessions: _sessions, ...station } = wireStation(id, { title, frame, childRoles: [...childRoles], ...(agent === null ? {} : { agent }) })
+  const { sessions: _sessions, ...station } = wireStation(id, { title, frame, ...(agent === null ? {} : { agent }) })
   return station
 }
 

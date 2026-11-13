@@ -46,7 +46,6 @@ import { decodeSessionRevealed, type SessionRevealed } from "../../../../package
 import { askCountsOf, decodeSessionAsks, type SessionAsk } from "../../../../packages/protocol/src/session-ask"
 import type { Said, SentTurn } from "../../../../packages/protocol/src/conversation-pages"
 import { cloneHomeGarden, decodeHomeGarden, type WireHomeGarden } from "../../../../packages/protocol/src/garden-home"
-import { decodeRoles } from "../../../../packages/protocol/src/garden-tree"
 import { cloneGardenBoard, decodeGardenBoard, type GardenBoard } from "../../../../packages/protocol/src/garden-board"
 import { STARTER_BOARD_NAMES, starterBoard, type StarterBoardName } from "../../../../packages/protocol/src/garden-starter-boards"
 import { everyTendy, tendiesOfRole, withTendy } from "./tendies"
@@ -348,7 +347,6 @@ export type StationRecord = {
   icon?: string
   actions?: StationActionFacts[]
   actionsFingerprint?: string
-  childRoles?: string[]
   starterBoard?: StarterBoardName
   agent?: string
   agentLabel?: string
@@ -573,7 +571,6 @@ export const projectStation = (station: StationRecord, sessions: readonly Sessio
   view: station.view === null ? null : { ...station.view },
   ...(station.boards === undefined ? {} : { boards: cloneBoards(station.boards) }),
   ...(station.ownerSessionId === undefined ? {} : { ownerSessionId: station.ownerSessionId }),
-  childRoles: [...station.childRoles ?? []],
   sessions: sessions.map((session) => ({
     id: session.id,
     callsign: session.callsign,
@@ -1696,7 +1693,7 @@ const decodeStation = (value: unknown, where: string): StationRecord => {
       "view",
       "conditions",
     ],
-    ["updatedRevision", "defaults", "boards", "boardCommentHistory", "icon", "actions", "actionsFingerprint", "childRoles", "starterBoard", "agent", ...STATION_AGENT_FACE_KEYS, "launchPreview", "ownerSessionId", "formerOwner"],
+    ["updatedRevision", "defaults", "boards", "boardCommentHistory", "icon", "actions", "actionsFingerprint", "starterBoard", "agent", ...STATION_AGENT_FACE_KEYS, "launchPreview", "ownerSessionId", "formerOwner"],
     where,
   )
   if (!Array.isArray(record.conditions)) {
@@ -1723,9 +1720,6 @@ const decodeStation = (value: unknown, where: string): StationRecord => {
       : {}),
     ...(Object.hasOwn(record, "actionsFingerprint")
       ? { actionsFingerprint: expectString(record.actionsFingerprint, `${where}.actionsFingerprint`) }
-      : {}),
-    ...(Object.hasOwn(record, "childRoles")
-      ? { childRoles: decodeRoles(record.childRoles, `${where}.childRoles`, refuse) }
       : {}),
     ...(Object.hasOwn(record, "starterBoard")
       ? { starterBoard: decoderWith(refuse).expectOneOf(record.starterBoard, STARTER_BOARD_NAMES, `${where}.starterBoard`) }

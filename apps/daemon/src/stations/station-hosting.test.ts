@@ -330,7 +330,7 @@ const terminal: Terminal = {
   kill: async () => {},
   attach: () => ({ argv: ["fake"] }),
 }
-export default defineStation({ starterBoard: "blank", childRoles: [],
+export default defineStation({ starterBoard: "blank",
   id: ${JSON.stringify(id)},
   title: ${JSON.stringify(title)},
   machine: local({ terminal }),
@@ -352,7 +352,7 @@ const terminal: Terminal = {
   kill: async () => {},
   attach: () => ({ argv: ["fake"] }),
 }
-export default defineStation({ starterBoard: "blank", childRoles: [],
+export default defineStation({ starterBoard: "blank",
   id: ${JSON.stringify(id)},
   title: ${JSON.stringify(title)},
   machine: local({ terminal }),
@@ -368,7 +368,7 @@ const terminal: Terminal = {
   kill: async () => {},
   attach: () => ({ argv: ["fake"] }),
 }
-export default defineStation({ starterBoard: "blank", childRoles: [],
+export default defineStation({ starterBoard: "blank",
   id: ${JSON.stringify(id)},
   title: ${JSON.stringify(title)},
   machine: ssh({ host: ${JSON.stringify(host)}, terminal }),
@@ -389,7 +389,7 @@ const terminal: Terminal = {
   kill: async () => {},
   attach: () => ({ argv: ["fake"] }),
 }
-export default defineStation({ starterBoard: "blank", childRoles: [],
+export default defineStation({ starterBoard: "blank",
   id: ${JSON.stringify(id)},
   title: ${JSON.stringify(title)},
   machine: local({ terminal }),
@@ -417,7 +417,7 @@ const terminal: Terminal = {
   kill: async () => {},
   attach: () => ({ argv: ["fake"] }),
 }
-export default defineStation({ starterBoard: "blank", childRoles: [],
+export default defineStation({ starterBoard: "blank",
   id: ${JSON.stringify(id)},
   title: ${JSON.stringify(title)},
   machine: local({ terminal }),
@@ -492,7 +492,7 @@ const terminal: Terminal = {
   kill: async () => {},
   attach: () => ({ argv: ["fake"] }),
 }
-export default defineStation({ starterBoard: "blank", childRoles: [],
+export default defineStation({ starterBoard: "blank",
   id: "schemas",
   title: "Schemas",
   machine: local({ terminal }),
@@ -1065,7 +1065,7 @@ const terminal: Terminal = {
   kill: async () => {},
   attach: () => ({ argv: ["fake"] }),
 }
-export default defineStation({ starterBoard: "blank", childRoles: [],
+export default defineStation({ starterBoard: "blank",
   id: ${JSON.stringify(id)},
   title: ${JSON.stringify(id)},
   machine: local({ terminal }),
@@ -2716,7 +2716,7 @@ describe("the walking skeleton", () => {
           kill: async () => {}, attach: () => ({ argv: ["fake"] }),
         }
         const acme = { ...pi(), id: "acme-agent", label: "Acme agent", icon: "M12 3 L22 20 L2 20 Z" }
-        export default defineStation({ starterBoard: "blank", childRoles: [],
+        export default defineStation({ starterBoard: "blank",
           id: "chats", title: "Chats", machine: local({ terminal, agent: acme }),
           actions: {
             chat: {
@@ -2764,7 +2764,7 @@ describe("the walking skeleton", () => {
           id: "fake", spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }), alive: async () => true,
           kill: async () => {}, attach: () => ({ argv: ["fake"] }),
         }
-        export default defineStation({ starterBoard: "blank", childRoles: [],
+        export default defineStation({ starterBoard: "blank",
           id: "reader", title: "Reader", machine: local({ terminal }),
           actions: { hold: { description: "Keeps its signal", input: {}, async run(_tend, _input, ctx) {
             Reflect.set(globalThis, Symbol.for("tend.test.activation-signal"), ctx.signal)
@@ -2792,7 +2792,7 @@ describe("the walking skeleton", () => {
         id: "fake", spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }), alive: async () => true,
         kill: async () => {}, attach: () => ({ argv: ["fake"] }),
       }
-      export default defineStation({ starterBoard: "blank", childRoles: [],
+      export default defineStation({ starterBoard: "blank",
         id: "reader", title: "Reader", machine: local({ terminal }),
         actions: { floor: { description: "The policy's fallback", input: {}, async run(_tend, _input, ctx) { return { fallback: ctx.fallback } } } },
       })
@@ -2816,7 +2816,7 @@ describe("the walking skeleton", () => {
         id: "fake", spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }), alive: async () => true,
         kill: async () => {}, attach: () => ({ argv: ["fake"] }),
       }
-      export default defineStation({ starterBoard: "blank", childRoles: [],
+      export default defineStation({ starterBoard: "blank",
         id: "guarded", title: "Guarded", machine: local({ terminal }), agents: { programs: ["pi"], credentials: { pi: ["tag"] } },
       })
     `)
@@ -2837,7 +2837,7 @@ describe("the walking skeleton", () => {
         id: "fake", spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }), alive: async () => true,
         kill: async () => {}, attach: () => ({ argv: ["fake"] }),
       }
-      export default defineStation({ starterBoard: "blank", childRoles: [],
+      export default defineStation({ starterBoard: "blank",
         id: "guarded", title: ${JSON.stringify(title)}, machine: local({ terminal }),
         ${fenced ? `agents: { programs: ["pi"], credentials: { pi: ["tag"] } },` : ""}
       })
@@ -2878,7 +2878,7 @@ describe("the walking skeleton", () => {
         id: "fake", spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }), alive: async () => true,
         kill: async () => {}, attach: () => ({ argv: ["fake"] }),
       }
-      export default defineStation({ starterBoard: "blank", childRoles: [],
+      export default defineStation({ starterBoard: "blank",
         id: "workers", title: "Workers", machine: local({ terminal }),
         actions: {
           version: {
@@ -3006,7 +3006,7 @@ describe("the walking skeleton", () => {
         kill: async () => {},
         attach: () => ({ argv: ["fake"] }),
       }
-      export default defineStation({ starterBoard: "blank", childRoles: [], id: "workers", title, machine: local({ terminal }) })
+      export default defineStation({ starterBoard: "blank", id: "workers", title, machine: local({ terminal }) })
       `,
     )
     await writeFile(
@@ -3078,7 +3078,7 @@ describe("the walking skeleton", () => {
         id: "fake", spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }), alive: async () => true,
         kill: async () => {}, attach: () => ({ argv: ["fake"] }),
       }
-      export default defineStation({ starterBoard: "blank", childRoles: [], id: "workers", title: "Workers", machine: local({ terminal }) })
+      export default defineStation({ starterBoard: "blank", id: "workers", title: "Workers", machine: local({ terminal }) })
       `,
     )
     await writeFile(
@@ -3120,7 +3120,7 @@ describe("the walking skeleton", () => {
         id: "fake", spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }), alive: async () => true,
         kill: async () => {}, attach: () => ({ argv: ["fake"] }),
       }
-      export default defineStation({ starterBoard: "blank", childRoles: [], id: "workers", title, machine: local({ terminal }) })
+      export default defineStation({ starterBoard: "blank", id: "workers", title, machine: local({ terminal }) })
       `,
     )
     const externalTitle = join(stationsRoot, "shared-title.ts")
@@ -3356,7 +3356,7 @@ describe("the walking skeleton", () => {
         kill: async () => {},
         attach: () => ({ argv: ["fake"] }),
       }
-      export default defineStation({ starterBoard: "blank", childRoles: [],
+      export default defineStation({ starterBoard: "blank",
         id: "pr-babysitters",
         title: "V1",
         machine: local({ terminal }),
@@ -3394,7 +3394,7 @@ describe("the walking skeleton", () => {
         kill: async () => {},
         attach: () => ({ argv: ["fake"] }),
       }
-      export default defineStation({ starterBoard: "blank", childRoles: [],
+      export default defineStation({ starterBoard: "blank",
         id: ${JSON.stringify(id)},
         title: ${JSON.stringify(title)},
         machine: local({ terminal }),
@@ -3416,7 +3416,7 @@ const terminal: Terminal = {
   kill: async () => {},
   attach: () => ({ argv: ["fake"] }),
 }
-export default defineStation({ starterBoard: "blank", childRoles: [],
+export default defineStation({ starterBoard: "blank",
   id: ${JSON.stringify(id)},
   title: ${JSON.stringify(title)},
   machine: local({ terminal }),
@@ -3611,7 +3611,7 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
       `  if (queue.length === 0) throw new Error("the queue is empty")`,
       `  return queue[0]!`,
       `}`,
-      `export default defineStation({ starterBoard: "blank", childRoles: [], id: "queue", title: "Queue", machine: local({ terminal }), loop: { every: "30s", async run() { head([]) } } })`,
+      `export default defineStation({ starterBoard: "blank", id: "queue", title: "Queue", machine: local({ terminal }), loop: { every: "30s", async run() { head([]) } } })`,
     ].join("\n")
     await writeStationDirectory(stationsRoot, "queue", source)
     await host.tick()
@@ -3635,7 +3635,7 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
         kill: async () => {},
         attach: () => ({ argv: ["fake"] }),
       }
-      export default defineStation({ starterBoard: "blank", childRoles: [],
+      export default defineStation({ starterBoard: "blank",
         id: "pr-babysitters",
         title: "Failing",
         machine: local({ terminal }),
@@ -3667,7 +3667,7 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
         kill: async () => {},
         attach: () => ({ argv: ["fake"] }),
       }
-      export default defineStation({ starterBoard: "blank", childRoles: [],
+      export default defineStation({ starterBoard: "blank",
         id: "pr-babysitters",
         title: "Loopless",
         machine: local({ terminal }),
@@ -3763,7 +3763,7 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
         kill: async () => {},
         attach: () => ({ argv: ["fake"] }),
       }
-      export default defineStation({ starterBoard: "blank", childRoles: [],
+      export default defineStation({ starterBoard: "blank",
         id: "remote",
         title: "Remote",
         machine: ssh({ host: "dev-brian", terminal }),
@@ -3838,7 +3838,7 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
         kill: async () => {},
         attach: () => ({ argv: ["fake"] }),
       }
-      export default defineStation({ starterBoard: "blank", childRoles: [],
+      export default defineStation({ starterBoard: "blank",
         id: "remote",
         title: "Remote",
         machine: ssh({ host: "dev-brian", terminal }),
@@ -3882,7 +3882,7 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
         kill: async () => {},
         attach: () => ({ argv: ["fake"] }),
       }
-      export default defineStation({ starterBoard: "blank", childRoles: [],
+      export default defineStation({ starterBoard: "blank",
         id: "remote",
         title: "Recovered",
         machine: ssh({ host: "dev-brian", terminal }),
@@ -4437,7 +4437,7 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
         await handlers.onSnapshot({
           revision: 1,
           homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } },
-          stations: [{ id: "remote", title: "Remote", updatedRevision: 1, draw: null, childRoles: [], view: null, sessions: [], frame: null }],
+          stations: [{ id: "remote", title: "Remote", updatedRevision: 1, draw: null, view: null, sessions: [], frame: null }],
         })
         await new Promise<void>((resolve) =>
           handlers.signal?.addEventListener("abort", () => resolve(), { once: true }),
@@ -4545,7 +4545,6 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
               title: "Workers",
               updatedRevision: 1,
               draw: null,
-              childRoles: [],
               view: null,
               sessions: [],
               frame: null,
@@ -4713,7 +4712,6 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
                 title: "Workers remote",
                 updatedRevision: 1,
                 draw: { owner: "remote" },
-                childRoles: [],
                 view: null,
                 sessions: [],
                 frame: null,
@@ -5271,7 +5269,7 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
         kill: async () => {},
         attach: () => ({ argv: ["fake"] }),
       }
-      export default defineStation({ starterBoard: "blank", childRoles: [],
+      export default defineStation({ starterBoard: "blank",
         id: "remote",
         title: "Remote",
         machine: ssh({ host: "dev-brian", terminal }),
@@ -5306,7 +5304,7 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
         kill: async () => {},
         attach: () => ({ argv: ["fake"] }),
       }
-      export default defineStation({ starterBoard: "blank", childRoles: [],
+      export default defineStation({ starterBoard: "blank",
         id: "workers",
         title: "Workers",
         machine: local({ terminal }),
@@ -5350,7 +5348,7 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
         kill: async () => {},
         attach: () => ({ argv: ["fake"] }),
       }
-      export default defineStation({ starterBoard: "blank", childRoles: [],
+      export default defineStation({ starterBoard: "blank",
         id: "workers",
         title: "Workers",
         machine: local({ terminal }),
@@ -5407,7 +5405,7 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
         kill: async () => {},
         attach: () => ({ argv: ["fake"] }),
       }
-      export default defineStation({ starterBoard: "blank", childRoles: [],
+      export default defineStation({ starterBoard: "blank",
         id: "workers",
         title: "Workers",
         machine: local({ terminal }),
@@ -5446,7 +5444,7 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
         kill: async () => {},
         attach: () => ({ argv: ["fake"] }),
       }
-      export default defineStation({ starterBoard: "blank", childRoles: [],
+      export default defineStation({ starterBoard: "blank",
         id: "workers",
         title: "Workers",
         machine: local({ terminal }),
@@ -5547,7 +5545,7 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
         kill: async () => {},
         attach: () => ({ argv: ["fake"] }),
       }
-      export default defineStation({ starterBoard: "blank", childRoles: [],
+      export default defineStation({ starterBoard: "blank",
         id: "workers",
         title: "Workers",
         machine: local({ terminal }),
@@ -5584,7 +5582,7 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
         kill: async () => {},
         attach: () => ({ argv: ["fake"] }),
       }
-      export default defineStation({ starterBoard: "blank", childRoles: [],
+      export default defineStation({ starterBoard: "blank",
         id: "workers",
         title: "Workers",
         machine: local({ terminal }),
@@ -5620,7 +5618,7 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
         kill: async () => {},
         attach: () => ({ argv: ["fake"] }),
       }
-      export default defineStation({ starterBoard: "blank", childRoles: [],
+      export default defineStation({ starterBoard: "blank",
         id: "workers",
         title: "Workers",
         machine: local({ terminal }),
@@ -5662,7 +5660,7 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
         kill: async () => {},
         attach: () => ({ argv: ["fake"] }),
       }
-      export default defineStation({ starterBoard: "blank", childRoles: [],
+      export default defineStation({ starterBoard: "blank",
         id: ${JSON.stringify(id)},
         title: ${JSON.stringify(id)},
         machine: local({ terminal }),
@@ -5752,7 +5750,7 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
       import { defineStation, local, type Terminal } from "tend"
       const terminal: Terminal = { id: "fake", spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
         alive: async () => true, kill: async () => {}, attach: () => ({ argv: ["fake"] }) }
-      export default defineStation({ starterBoard: "blank", childRoles: [], id: "workers", title: "Workers", machine: local({ terminal }),
+      export default defineStation({ starterBoard: "blank", id: "workers", title: "Workers", machine: local({ terminal }),
         sessionCapabilities: { forSession() { return [{ resources: ["@action"], operations: ["actions.workers.review"] }] } },
         actions: { review: { description: "Review.", input: {}, run(_tend, _input, ctx) { return { caller: ctx.caller } } } },
       })
@@ -5775,7 +5773,7 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
         const terminal: Terminal = { id: "fake", spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
           alive: async () => true, kill: async () => {}, attach: () => ({ argv: ["fake"] }) }
         const counted = (kind: string) => (globalThis as any)[Symbol.for(${JSON.stringify(symbol)})](kind)
-        export default defineStation({ starterBoard: "blank", childRoles: [], id: "workers", title: ${JSON.stringify(version)}, machine: local({ terminal }),
+        export default defineStation({ starterBoard: "blank", id: "workers", title: ${JSON.stringify(version)}, machine: local({ terminal }),
           sessionCapabilities: {
             forSession(session, ctx) { counted("forSession"); ${forSession} },
             mail(session, ctx) { counted("mail"); ${mail} },
@@ -5844,7 +5842,7 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
           const terminal: Terminal = { id: "fake", spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
             alive: async () => true, kill: async () => {}, attach: () => ({ argv: ["fake"] }) }
           const counted = (kind: string) => (globalThis as any)[Symbol.for(${JSON.stringify(world.symbol)})](kind)
-          export default defineStation({ starterBoard: "blank", childRoles: [], id: "workers", title: "Safety", machine: local({ terminal }),
+          export default defineStation({ starterBoard: "blank", id: "workers", title: "Safety", machine: local({ terminal }),
             sessionCapabilities: {
               forSession(session) { counted("forSession"); return session.refs?.some((ref) => ref.kind === "safety-reviewer") ? [{ resources: ["@action"], operations: ["actions.workers.judge"] }] : [] },
               mail() { counted("mail"); return "base" },
@@ -5906,7 +5904,7 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
       import { defineStation, local, type Terminal } from "tend"
       const terminal: Terminal = { id: "fake", spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
         alive: async () => true, kill: async () => {}, attach: () => ({ argv: ["fake"] }) }
-      export default defineStation({ starterBoard: "blank", childRoles: [], id: "workers", title: "Workers", machine: local({ terminal }),
+      export default defineStation({ starterBoard: "blank", id: "workers", title: "Workers", machine: local({ terminal }),
         sessionCapabilities: {
           forSession() { return [] },
           mail(session) { return session.refs?.some((ref) => ref.kind === "pr") ? "granted" : "base" },
@@ -5922,7 +5920,7 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
       import { defineStation, local, type Terminal } from "tend"
       const terminal: Terminal = { id: "fake", spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
         alive: async () => true, kill: async () => {}, attach: () => ({ argv: ["fake"] }) }
-      export default defineStation({ starterBoard: "blank", childRoles: [], id: "workers", title: "Workers", machine: local({ terminal }),
+      export default defineStation({ starterBoard: "blank", id: "workers", title: "Workers", machine: local({ terminal }),
         sessionCapabilities: { forSession() { return [] }, mail(session) {
           return (session.id === "undefined" ? undefined : session.id === "null" ? null : "other") as any
         } },
@@ -5944,7 +5942,7 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
       import { defineStation, local, type Terminal } from "tend"
       const terminal: Terminal = { id: "fake", spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
         alive: async () => true, kill: async () => {}, attach: () => ({ argv: ["fake"] }) }
-      export default defineStation({ starterBoard: "blank", childRoles: [], id: ${JSON.stringify(id)}, title: ${JSON.stringify(id)}, machine: local({ terminal }), actions: { ${actions} } })
+      export default defineStation({ starterBoard: "blank", id: ${JSON.stringify(id)}, title: ${JSON.stringify(id)}, machine: local({ terminal }), actions: { ${actions} } })
     `
     await writeStationDirectory(stationsRoot, "day", source("day", ""))
     await writeStationDirectory(stationsRoot, "workers", source("workers", `answer: {
@@ -5983,7 +5981,7 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
       import { defineStation, local, type Terminal } from "tend"
       const terminal: Terminal = { id: "fake", spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
         alive: async () => true, kill: async () => {}, attach: () => ({ argv: ["fake"] }) }
-      export default defineStation({ starterBoard: "blank", childRoles: [], id: ${JSON.stringify(id)}, title: ${JSON.stringify(id.toUpperCase())}, machine: local({ terminal }), actions: { ${actions} } })
+      export default defineStation({ starterBoard: "blank", id: ${JSON.stringify(id)}, title: ${JSON.stringify(id.toUpperCase())}, machine: local({ terminal }), actions: { ${actions} } })
     `
     await writeStationDirectory(stationsRoot, "day", source("day", `pick: { description: "List what may be picked.", input: {}, access: "user", run: (tend) => tend.stations.actions() }`))
     await writeStationDirectory(stationsRoot, "prs", source("prs", `close: {
@@ -6012,12 +6010,12 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
     await writeStationDirectory(stationsRoot, "day", `
       import { defineStation, local, type Terminal } from "tend"
       ${terminal}
-      export default defineStation({ starterBoard: "blank", childRoles: [], id: "day", title: "Day", machine: local({ terminal }), actions: { pick: { description: "List.", input: {}, access: "user", run: (tend) => tend.stations.actions() } } })
+      export default defineStation({ starterBoard: "blank", id: "day", title: "Day", machine: local({ terminal }), actions: { pick: { description: "List.", input: {}, access: "user", run: (tend) => tend.stations.actions() } } })
     `)
     await writeStationDirectory(stationsRoot, "prs", `
       import { defineStation, local, type Terminal } from "tend"
       ${terminal}
-      export default defineStation({ starterBoard: "blank", childRoles: [], id: "prs", title: "PRs", machine: local({ terminal }), actions: { fix: { description: "Fix here.", input: {}, access: "all", run() { return {} } } } })
+      export default defineStation({ starterBoard: "blank", id: "prs", title: "PRs", machine: local({ terminal }), actions: { fix: { description: "Fix here.", input: {}, access: "all", run() { return {} } } } })
     `)
     await host.tick()
     const here = { station: "prs", stationTitle: "PRs", action: "fix", operation: "actions.prs.fix", description: "Fix here.", access: "all", delegable: false, runsOn: "here" }
@@ -6038,7 +6036,7 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
       import { defineStation, local, type Terminal } from "tend"
       const terminal: Terminal = { id: "fake", spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
         alive: async () => true, kill: async () => {}, attach: () => ({ argv: ["fake"] }) }
-      export default defineStation({ starterBoard: "blank", childRoles: [], id: "day", title: "Day", machine: local({ terminal }),
+      export default defineStation({ starterBoard: "blank", id: "day", title: "Day", machine: local({ terminal }),
         grantReview: { review: (_tend, { call }) => call.input.why === "no" ? { allow: false, reason: "Not that." } : { allow: true } } })
     `)
     await host.tick()
@@ -6072,7 +6070,7 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
       import { defineStation, local, type Terminal } from "tend"
       const terminal: Terminal = { id: "fake", spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
         alive: async () => true, kill: async () => {}, attach: () => ({ argv: ["fake"] }) }
-      export default defineStation({ starterBoard: "blank", childRoles: [], id: "workers", title: "Workers", machine: local({ terminal }), actions: {
+      export default defineStation({ starterBoard: "blank", id: "workers", title: "Workers", machine: local({ terminal }), actions: {
         mute: { description: "Mute.", input: {}, access: "user", delegable: true, run(_tend, _input, ctx) { return { caller: ctx.caller } } },
         close: { description: "Close.", input: { confirmed: { type: "boolean", optional: true } }, access: "user", delegable: true, confirm: "confirmed", run() { return {} } },
         own: { description: "Its own agents only.", input: {}, run() { return {} } },
@@ -6089,7 +6087,7 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
       import { defineStation, local, type Terminal } from "tend"
       const terminal: Terminal = { id: "fake", spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
         alive: async () => true, kill: async () => {}, attach: () => ({ argv: ["fake"] }) }
-      export default defineStation({ starterBoard: "blank", childRoles: [], id: "planner", title: "Planner", machine: local({ terminal }) })
+      export default defineStation({ starterBoard: "blank", id: "planner", title: "Planner", machine: local({ terminal }) })
     `)
     await host.tick()
     const planned = await sessions.userVerbs().spawnInto("planner", { displayName: "Planner", launch: { executable: "sh" } })
@@ -6104,13 +6102,13 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
     await writeStationDirectory(stationsRoot, "day", `
       import { defineStation, local, type Terminal } from "tend"
       ${terminal}
-      export default defineStation({ starterBoard: "blank", childRoles: [], id: "day", title: "Day", machine: local({ terminal }),
+      export default defineStation({ starterBoard: "blank", id: "day", title: "Day", machine: local({ terminal }),
         grantReview: { review: (_tend, { call }) => call.input.pr === 13 ? { allow: false, reason: "Not that one." } : { allow: true } } })
     `)
     await writeStationDirectory(stationsRoot, "prs", `
       import { defineStation, local, type Terminal } from "tend"
       ${terminal}
-      export default defineStation({ starterBoard: "blank", childRoles: [], id: "prs", title: "PRs", machine: local({ terminal }), actions: { close: {
+      export default defineStation({ starterBoard: "blank", id: "prs", title: "PRs", machine: local({ terminal }), actions: { close: {
         description: "Close a pull request.", input: { pr: "number", confirmed: { type: "boolean", optional: true } }, access: "user", delegable: true, confirm: "confirmed",
         run(_tend, input, ctx) { return { closed: input.pr, by: ctx.caller.kind } },
       } } })
@@ -6152,7 +6150,7 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
       await writeStationDirectory(world.stationsRoot, "holder", `
         import { defineStation, local, type Terminal } from "tend"
         ${terminal}
-        export default defineStation({ starterBoard: "blank", childRoles: [], id: "holder", title: "Holder", machine: local({ terminal }),
+        export default defineStation({ starterBoard: "blank", id: "holder", title: "Holder", machine: local({ terminal }),
           sessionCapabilities: { forSession(session) {
             return session.displayName === "Granted" ? [{ resources: ["@action"], operations: ["actions.target.note", "actions.target.keep", "actions.target.close"] }] : []
           } },
@@ -6166,7 +6164,7 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
         import { defineStation, local, type Terminal } from "tend"
         ${terminal}
         const text = { text: "string", confirmed: { type: "boolean", optional: true } } as const
-        export default defineStation({ starterBoard: "blank", childRoles: [], id: "target", title: "Target", machine: local({ terminal }), actions: {
+        export default defineStation({ starterBoard: "blank", id: "target", title: "Target", machine: local({ terminal }), actions: {
           note: { description: "Note.", input: text, access: "all", policy: { callerRef: "holder-lead", words: "Only notes Brian asked for." }, run(_tend, input, ctx) { return { text: input.text, caller: ctx.caller } } },
           keep: { description: "The person's.", input: text, access: "user", run() { return { kept: true } } },
           close: { description: "Close.", input: text, access: "all", confirm: "confirmed", run() { return { closed: true } } },
@@ -6176,7 +6174,7 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
       await writeStationDirectory(world.stationsRoot, "elsewhere", `
         import { defineStation, local, type Terminal } from "tend"
         ${terminal}
-        export default defineStation({ starterBoard: "blank", childRoles: [], id: "elsewhere", title: "Elsewhere", machine: local({ terminal }) })
+        export default defineStation({ starterBoard: "blank", id: "elsewhere", title: "Elsewhere", machine: local({ terminal }) })
       `)
       await world.host.tick()
       const spawn = (stationId: string, displayName: string) => world.sessions.userVerbs().spawnInto(stationId, { displayName, launch: { executable: "sh" } })
@@ -6205,7 +6203,7 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
       await writeStationDirectory(world.stationsRoot, "safety", `
         import { defineStation, local, type Terminal } from "tend"
         ${terminal}
-        export default defineStation({ starterBoard: "blank", childRoles: [], id: "safety", title: "Safety", machine: local({ terminal }),
+        export default defineStation({ starterBoard: "blank", id: "safety", title: "Safety", machine: local({ terminal }),
           checker: { check: (_tend, request) => request.call.tool === "actions.target.note"
             ? { allow: false, reason: request.call.sessionId + " under " + request.call.policy }
             : { allow: true, reason: "fine" } } })
@@ -6278,12 +6276,12 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
     await writeStationDirectory(stationsRoot, "day", `
       import { defineStation, local, type Terminal } from "tend"
       ${terminal}
-      export default defineStation({ starterBoard: "blank", childRoles: [], id: "day", title: "Day", machine: local({ terminal }), actions: { calls: { description: "Read.", input: {}, access: "user", run: (tend) => tend.stations.calls() } } })
+      export default defineStation({ starterBoard: "blank", id: "day", title: "Day", machine: local({ terminal }), actions: { calls: { description: "Read.", input: {}, access: "user", run: (tend) => tend.stations.calls() } } })
     `)
     await writeStationDirectory(stationsRoot, "prs", `
       import { defineStation, local, type Terminal } from "tend"
       ${terminal}
-      export default defineStation({ starterBoard: "blank", childRoles: [], id: "prs", title: "PRs", machine: local({ terminal }), actions: {
+      export default defineStation({ starterBoard: "blank", id: "prs", title: "PRs", machine: local({ terminal }), actions: {
         mute: { description: "Mute.", input: { pr: "number" }, access: "user", delegable: true, run(_tend, input) { return { muted: input.pr } } },
         calls: { description: "Read.", input: {}, access: "user", run: (tend) => tend.stations.calls({ limit: 10 }) },
       } })
@@ -6313,12 +6311,12 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
     await writeStationDirectory(stationsRoot, "day", `
       import { defineStation, local, type Terminal } from "tend"
       ${terminal}
-      export default defineStation({ starterBoard: "blank", childRoles: [], id: "day", title: "Day", machine: local({ terminal }), actions: { pick: { description: "List.", input: {}, access: "user", run: (tend) => tend.stations.actions() } } })
+      export default defineStation({ starterBoard: "blank", id: "day", title: "Day", machine: local({ terminal }), actions: { pick: { description: "List.", input: {}, access: "user", run: (tend) => tend.stations.actions() } } })
     `)
     await writeStationDirectory(stationsRoot, "workers", `
       import { defineStation, local, type Terminal } from "tend"
       ${terminal}
-      export default defineStation({ starterBoard: "blank", childRoles: [], id: "workers", title: "Workers", machine: local({ terminal }),
+      export default defineStation({ starterBoard: "blank", id: "workers", title: "Workers", machine: local({ terminal }),
         sessionCapabilities: { forSession() { return [{ resources: ["@action"], operations: ["actions.workers.archive"] }] } },
         actions: { archive: { description: "Archive a worker.", input: {}, access: "station", delegable: true, run(_tend, _input, ctx) { return { caller: ctx.caller.kind } } } } })
     `)
@@ -6346,7 +6344,7 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
       import { defineStation, local, type Terminal } from "tend"
       const terminal: Terminal = { id: "fake", spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
         alive: async () => true, kill: async () => {}, attach: () => ({ argv: ["fake"] }) }
-      export default defineStation({ starterBoard: "blank", childRoles: [], id: "day", title: "Day", machine: local({ terminal }),
+      export default defineStation({ starterBoard: "blank", id: "day", title: "Day", machine: local({ terminal }),
         grantReview: { async review(tend, { grant, call }) {
           const read = (id) => tend.sessions.transcript({ id }).then(() => "read", (error) => error.message)
           const caller = await read(call.sessionId)
@@ -6361,7 +6359,7 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
       import { defineStation, local, type Terminal } from "tend"
       const terminal: Terminal = { id: "fake", spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
         alive: async () => true, kill: async () => {}, attach: () => ({ argv: ["fake"] }) }
-      export default defineStation({ starterBoard: "blank", childRoles: [], id: "workers", title: "Workers", machine: local({ terminal }), actions: { answer: {
+      export default defineStation({ starterBoard: "blank", id: "workers", title: "Workers", machine: local({ terminal }), actions: { answer: {
         description: "Answer for one worker.", input: { workerId: "string", answer: "string" }, access: "user", delegable: true, grantResource: "workerId",
         run(_tend, input) { return { answered: input.answer } },
       } } })
@@ -6391,7 +6389,7 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
         alive: async () => true, kill: async () => {}, attach: () => ({ argv: ["fake"] }) }
       const ran: string[] = []
       let releaseFirst = () => {}
-      export default defineStation({ starterBoard: "blank", childRoles: [], id: "workers", title: "Workers", machine: local({ terminal }),
+      export default defineStation({ starterBoard: "blank", id: "workers", title: "Workers", machine: local({ terminal }),
         grantReview: { async review(tend, { call }) {
           if (call.input.answer === "first") {
             await tend.draw({ reviewing: "first" })
@@ -6428,7 +6426,7 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
       import { defineStation, local, type Terminal } from "tend"
       const terminal: Terminal = { id: "fake", spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
         alive: async () => true, kill: async () => {}, attach: () => ({ argv: ["fake"] }) }
-      export default defineStation({ starterBoard: "blank", childRoles: [], id: "workers", title: "Workers", machine: local({ terminal }),
+      export default defineStation({ starterBoard: "blank", id: "workers", title: "Workers", machine: local({ terminal }),
         actions: {
           busy: { description: "Wait until stopped.", input: {}, async run(tend, _input, ctx) {
             await tend.draw({ busy: true })
@@ -6454,7 +6452,7 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
       import { defineStation, local, type Terminal } from "tend"
       const terminal: Terminal = { id: "fake", spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
         alive: async () => true, kill: async () => {}, attach: () => ({ argv: ["fake"] }) }
-      export default defineStation({ starterBoard: "blank", childRoles: [], id: "workers", title: "Workers", machine: local({ terminal }),
+      export default defineStation({ starterBoard: "blank", id: "workers", title: "Workers", machine: local({ terminal }),
         actions: { tidy: { description: "Tidy.", input: {}, run() { return { tidied: true } } } } })
     `)
     await host.tick()
@@ -6485,7 +6483,7 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
         constructor: "string",
         toString: "string",
       }
-      export default defineStation({ starterBoard: "blank", childRoles: [],
+      export default defineStation({ starterBoard: "blank",
         id: "workers",
         title: "Workers",
         machine: local({ terminal }),
@@ -6574,7 +6572,7 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
         kill: async () => {},
         attach: () => ({ argv: ["fake"] }),
       }
-      export default defineStation({ starterBoard: "blank", childRoles: [],
+      export default defineStation({ starterBoard: "blank",
         id: "workers",
         title: "Workers",
         machine: local({ terminal }),
@@ -6643,7 +6641,7 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
         kill: async () => {},
         attach: () => ({ argv: ["fake"] }),
       }
-      export default defineStation({ starterBoard: "blank", childRoles: [],
+      export default defineStation({ starterBoard: "blank",
         id: "workers",
         title: "Workers",
         machine: local({ terminal }),
@@ -6707,7 +6705,7 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
         kill: async () => {},
         attach: () => ({ argv: ["fake"] }),
       }
-      export default defineStation({ starterBoard: "blank", childRoles: [],
+      export default defineStation({ starterBoard: "blank",
         id: "greeting",
         title: "Greeting",
         machine: local({ terminal }),
@@ -6871,7 +6869,7 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
         kill: async () => {},
         attach: () => ({ argv: ["fake"] }),
       }
-      export default defineStation({ starterBoard: "blank", childRoles: [],
+      export default defineStation({ starterBoard: "blank",
         id: "greeting",
         title: "Old greeting",
         machine: local({ terminal }),
@@ -7069,7 +7067,7 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
         kill: async () => {},
         attach: () => ({ argv: ["fake"] }),
       }
-      export default defineStation({ starterBoard: "blank", childRoles: [],
+      export default defineStation({ starterBoard: "blank",
         id: "roamer",
         title: "Roamer",
         machine: ${machine},
@@ -7331,7 +7329,7 @@ const terminal: Terminal = {
   kill: async () => {},
   attach: () => ({ argv: ["fake"] }),
 }
-export default defineStation({ starterBoard: "blank", childRoles: [],
+export default defineStation({ starterBoard: "blank",
   id: ${JSON.stringify(id)},
   title: ${JSON.stringify(id)},
   machine: local({ terminal }),
@@ -7424,7 +7422,7 @@ const terminal: Terminal = {
   kill: async () => {},
   attach: () => ({ argv: ["fake"] }),
 }
-export default defineStation({ starterBoard: "blank", childRoles: [],
+export default defineStation({ starterBoard: "blank",
   id: ${JSON.stringify(id)},
   title: ${JSON.stringify(title)},
   machine: local({ terminal }),
@@ -7450,7 +7448,7 @@ const terminal: Terminal = {
   kill: async () => {},
   attach: () => ({ argv: ["fake"] }),
 }
-export default defineStation({ starterBoard: "blank", childRoles: [],
+export default defineStation({ starterBoard: "blank",
   id: "alpha",
   title: "Alpha",
   machine: local({ terminal, agent: pi({ executable: ${JSON.stringify(executable)} }) }),
@@ -7507,7 +7505,7 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
   const topLevelSettingsSource = (settings: string, check: string) =>
     settingsSource("alpha", "Alpha", settings)
       .replace('import { defineStation, local, setting, type Terminal } from "tend"', `import { defineStation, local, setting, settingsOf, SettingsRefusal, type Terminal } from "tend"\nimport values from "tend/settings"\nconst SETTINGS = { ${settings} }`)
-      .replace("export default defineStation({ starterBoard: \"blank\", childRoles: [],", `const admitted = settingsOf(SETTINGS, values, "alpha")\n${check}\nexport default defineStation({ starterBoard: \"blank\", childRoles: [],`)
+      .replace("export default defineStation({ starterBoard: \"blank\",", `const admitted = settingsOf(SETTINGS, values, "alpha")\n${check}\nexport default defineStation({ starterBoard: \"blank\",`)
   const checkedSettingsSource = (refusal: string) =>
     topLevelSettingsSource('cap: setting.text({ title: "Cap", default: "5" })', `const cap = Number(admitted.cap)\nif (!Number.isSafeInteger(cap) || cap < 1 || cap > 9) throw ${refusal}`)
 
@@ -7661,7 +7659,7 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
         kill: async () => {},
         attach: () => ({ argv: ["fake"] }),
       }
-      export default defineStation({ starterBoard: "blank", childRoles: [],
+      export default defineStation({ starterBoard: "blank",
         id: "alpha",
         title: "Alpha",
         machine: local({ terminal }),
@@ -7706,7 +7704,7 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
         id: "fake", spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
         alive: async () => true, kill: async () => {}, attach: () => ({ argv: ["fake"] }),
       }
-      export default defineStation({ starterBoard: "blank", childRoles: [],
+      export default defineStation({ starterBoard: "blank",
         id: "alpha", title: "Alpha", machine: local({ terminal }),
         settings: { login: setting.text({ title: "Login", default: "me" }) },
         actions: { read: { description: "Read the imported value", input: {},
@@ -7745,7 +7743,7 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
         id: "fake", spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
         alive: async () => true, kill: async () => {}, attach: () => ({ argv: ["fake"] }),
       }
-      export default defineStation({ starterBoard: "blank", childRoles: [],
+      export default defineStation({ starterBoard: "blank",
         id: "alpha", title: "Alpha",
         machine: values.machine === "local" ? local({ terminal }) : ssh({ host: values.machine, terminal }),
         settings: { machine: setting.machine({ title: "Where" }) },
@@ -7921,7 +7919,7 @@ const terminal: Terminal = {
   kill: async () => {},
   attach: () => ({ argv: ["fake"] }),
 }
-export default defineStation({ starterBoard: "blank", childRoles: [],
+export default defineStation({ starterBoard: "blank",
   id: "keepers",
   title: "Keepers",
   machine: local({ terminal }),
@@ -7999,7 +7997,7 @@ const terminal: Terminal = {
   kill: async () => {},
   attach: () => ({ argv: ["fake"] }),
 }
-export default defineStation({ starterBoard: "blank", childRoles: [],
+export default defineStation({ starterBoard: "blank",
   id: "parkers",
   title: "Parkers",
   machine: local({ terminal }),
@@ -8029,7 +8027,7 @@ import { defineStation, local, type Terminal } from "tend"
 ${fakeTerminal}
 const heard: string[][] = []
 let tried = 0
-export default defineStation({ starterBoard: "blank", childRoles: [], id: "safety", title: "Safety", machine: local({ terminal }),
+export default defineStation({ starterBoard: "blank", id: "safety", title: "Safety", machine: local({ terminal }),
   checker: { check: () => ({ allow: true, reason: "fine" }), gated: ${gated} } })
 `
   const hearing = "async (tend, sessions) => { heard.push(sessions.map((session) => session.sessionId + \"@\" + session.station)); await tend.draw({ heard }) }"
@@ -8038,7 +8036,7 @@ export default defineStation({ starterBoard: "blank", childRoles: [], id: "safet
     await writeStationDirectory(world.stationsRoot, "elsewhere", `
       import { defineStation, local, type Terminal } from "tend"
       ${fakeTerminal}
-      export default defineStation({ starterBoard: "blank", childRoles: [], id: "elsewhere", title: "Elsewhere", machine: local({ terminal }) })
+      export default defineStation({ starterBoard: "blank", id: "elsewhere", title: "Elsewhere", machine: local({ terminal }) })
     `)
     await world.host.tick()
     await world.writer.write((document) => ({ ...document, agents: { ...document.agents, permissions: { checker: "safety", gated: [...gated], warnAfter: 3, stopAfter: 5 } } }))
@@ -8094,7 +8092,7 @@ const terminal: Terminal = {
   const ownerSource = (id: string) => `
 import { defineStation, local, type Terminal } from "tend"
 ${fakeTerminalSource}
-export default defineStation({ starterBoard: "blank", childRoles: [],
+export default defineStation({ starterBoard: "blank",
   id: ${JSON.stringify(id)},
   title: "Owner",
   machine: local({ terminal }),
@@ -8130,7 +8128,7 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
   const nodeSource = (id: string, mark: string, extra = "") => `
 import { defineStation, local, type Terminal } from "tend"
 ${fakeTerminalSource}
-export default defineStation({ starterBoard: "blank", childRoles: [],
+export default defineStation({ starterBoard: "blank",
   id: ${JSON.stringify(id)},
   title: "Node " + ${JSON.stringify(id)},
   machine: local({ terminal }),
@@ -8189,7 +8187,7 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
 import { defineStation, local, type Terminal } from "tend"
 import { pi } from "tend/agents"
 ${fakeTerminalSource}
-export default defineStation({ starterBoard: "blank", childRoles: [],
+export default defineStation({ starterBoard: "blank",
   id: "teacher",
   title: "Teacher",
   succeeds: ["gone"],
@@ -8218,7 +8216,7 @@ const terminal: Terminal = {
   kill: async () => {},
   attach: () => ({ argv: ["fake"] }),
 }
-export default defineStation({ starterBoard: "blank", childRoles: [], id: ${JSON.stringify(id)}, title: "Taught node", succeeds: ["gone"], machine: local({ terminal }) })
+export default defineStation({ starterBoard: "blank", id: ${JSON.stringify(id)}, title: "Taught node", succeeds: ["gone"], machine: local({ terminal }) })
 `)
       return directory
     }
@@ -8244,7 +8242,7 @@ export default defineStation({ starterBoard: "blank", childRoles: [], id: ${JSON
     await writeFile(join(directory, "tend.station.ts"), `
 import { defineStation, local, type Terminal } from "tend"
 ${fakeTerminalSource}
-export default defineStation({ starterBoard: "blank", childRoles: [],
+export default defineStation({ starterBoard: "blank",
   id: "wf-installing",
   title: "Installing node",
   machine: local({ terminal }),
@@ -8266,7 +8264,7 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
     await writeFile(join(directory, "tend.station.ts"), `
 import { defineStation, local, type Terminal } from "tend"
 ${fakeTerminalSource}
-export default defineStation({ starterBoard: "blank", childRoles: [],
+export default defineStation({ starterBoard: "blank",
   id: "wf-acting",
   title: "Acting node",
   machine: local({ terminal }),
@@ -8620,7 +8618,7 @@ test("station code never holds the person's draft: not in its props' glance, not
       kill: async () => {},
       attach: () => ({ argv: ["fake"] }),
     }
-    export default defineStation({ starterBoard: "blank", childRoles: [],
+    export default defineStation({ starterBoard: "blank",
       id: "workers",
       title: "Workers",
       machine: local({ terminal }),
@@ -8684,7 +8682,7 @@ describe("the first-run check on a station's programs (LD-02)", () => {
 import { defineStation, local } from "tend"
 import { zellij } from "tend/terminals"
 import { pi } from "tend/agents"
-export default defineStation({ starterBoard: "blank", childRoles: [],
+export default defineStation({ starterBoard: "blank",
   id: "first-run",
   title: ${JSON.stringify(title)},
   machine: local({ terminal: zellij(), agent: pi() }),
@@ -8693,7 +8691,7 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
   const terminalOnlySource = (title: string) => `
 import { defineStation, local } from "tend"
 import { zellij } from "tend/terminals"
-export default defineStation({ starterBoard: "blank", childRoles: [],
+export default defineStation({ starterBoard: "blank",
   id: "first-run",
   title: ${JSON.stringify(title)},
   machine: local({ terminal: zellij() }),
@@ -8888,7 +8886,7 @@ const terminal: Terminal = {
   attach: () => ({ argv: ["fake"] }),
 }
 const custom = { id: "custom", label: "Custom", effort: { kind: "none" as const }, transport: pi().transport, command: () => ({ executable: "custom", args: [] }) }
-export default defineStation({ starterBoard: "blank", childRoles: [],
+export default defineStation({ starterBoard: "blank",
   id: "agents",
   title: "Agents",
   machine: local({ terminal, agents: [custom] }),
@@ -8917,7 +8915,7 @@ import { defineStation, local, type Terminal } from "tend"
 import { pi } from "tend/agents"
 const terminal: Terminal = { id: "fake", spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }), alive: async () => true, kill: async () => {}, attach: () => ({ argv: ["fake"] }) }
 const agent = { id: "catalog-fixture", effort: { kind: "none" as const }, transport: pi().transport, command: () => ({ executable: "unused", args: [] }), modelDiscovery: { protocol: "codex-app-server" as const, command: () => ({ executable: ${JSON.stringify(process.execPath)}, args: ["-e", ${JSON.stringify(fake)}] }) } }
-export default defineStation({ starterBoard: "blank", childRoles: [], id: "inventory", title: "Inventory", machine: local({ terminal, agent }) })
+export default defineStation({ starterBoard: "blank", id: "inventory", title: "Inventory", machine: local({ terminal, agent }) })
 `
   await writeStationDirectory(stationsRoot, "inventory", source)
   await host.reconcileBeforeServing()
@@ -8939,7 +8937,7 @@ test("an action receives its spawning machine's resolved choice once, while an u
     import { defineStation, local, type Terminal } from "tend"
     import { claudeCode } from "tend/agents"
     const terminal: Terminal = { id: "fake", spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }), alive: async () => true, kill: async () => {}, attach: () => ({ argv: ["fake"] }) }
-    export default defineStation({ starterBoard: "blank", childRoles: [], id: "workers", title: "Workers", machine: local({ terminal, agent: claudeCode() }), actions: {
+    export default defineStation({ starterBoard: "blank", id: "workers", title: "Workers", machine: local({ terminal, agent: claudeCode() }), actions: {
       choice: { description: "Read launch choice.", access: "user", input: {}, run(_tend, _input, ctx) { return ctx.agentChoice } },
     } })`
   await writeStationDirectory(stationsRoot, "workers", source)
@@ -8969,7 +8967,7 @@ test("a station publishes the spawning machine's policy choice before any Worker
     import { defineStation, local, type Terminal } from "tend"
     import { claudeCode } from "tend/agents"
     const terminal: Terminal = { id: "fake", spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }), alive: async () => true, kill: async () => {}, attach: () => ({ argv: ["fake"] }) }
-    export default defineStation({ starterBoard: "blank", childRoles: [], id: "workers", title: "Workers", machine: local({ terminal, agent: claudeCode({ model: "sonnet", effort: "low" }) }) })`
+    export default defineStation({ starterBoard: "blank", id: "workers", title: "Workers", machine: local({ terminal, agent: claudeCode({ model: "sonnet", effort: "low" }) }) })`
   await writeStationDirectory(stationsRoot, "workers", source)
   const previewNamed = (name: string): Promise<NonNullable<ReturnType<typeof stationsOf>[number]["launchPreview"]>> => {
     const current = stationsOf(writer).find(station => station.id === "workers")?.launchPreview
@@ -9012,7 +9010,7 @@ test("Claude Code is known at rest where no station declares it, asked once howe
 import { defineStation, local, type Terminal } from "tend"
 import { pi } from "tend/agents"
 const terminal: Terminal = { id: "fake", spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }), alive: async () => true, kill: async () => {}, attach: () => ({ argv: ["fake"] }) }
-export default defineStation({ starterBoard: "blank", childRoles: [], id: ${JSON.stringify(id)}, title: ${JSON.stringify(id)}, machine: local({ terminal, agent: pi() }) })
+export default defineStation({ starterBoard: "blank", id: ${JSON.stringify(id)}, title: ${JSON.stringify(id)}, machine: local({ terminal, agent: pi() }) })
 `
   await writeStationDirectory(stationsRoot, "first", source("first"))
   await writeStationDirectory(stationsRoot, "second", source("second"))
@@ -9213,7 +9211,7 @@ const terminal: Terminal = {
   kill: async () => {},
   attach: () => ({ argv: ["fake"] }),
 }
-export default defineStation({ starterBoard: "blank", childRoles: [],
+export default defineStation({ starterBoard: "blank",
   id: "chooser",
   title: "Chooser",
   machine: ssh({ host: "devbox", terminal }),
@@ -9239,7 +9237,7 @@ const terminal: Terminal = {
   attach: () => ({ argv: ["fake"] }),
 }
 const seam = (globalThis as any)[Symbol.for(${JSON.stringify(SEAM)})]
-export default defineStation({ starterBoard: "blank", childRoles: [],
+export default defineStation({ starterBoard: "blank",
   id: "leaky",
   title: "Leaky",
   machine: local({ terminal }),
@@ -9288,7 +9286,7 @@ export default defineStation({ starterBoard: "blank", childRoles: [],
       `import { defineStation, local, type Terminal } from "tend"`,
       `const terminal: Terminal = { id: "fake", spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }), alive: async () => true, kill: async () => {}, attach: () => ({ argv: ["fake"] }) }`,
       `const heard = (globalThis as any)[Symbol.for("tend.test.health-heard")]`,
-      `export default defineStation({ starterBoard: "blank", childRoles: [], id: "listener", title: "Listener", machine: local({ terminal }), stationHealth: { run: (_tend, health) => { heard(health.hosts.flatMap((h) => h.stations.map((s) => s.stationId))) } } })`,
+      `export default defineStation({ starterBoard: "blank", id: "listener", title: "Listener", machine: local({ terminal }), stationHealth: { run: (_tend, health) => { heard(health.hosts.flatMap((h) => h.stations.map((s) => s.stationId))) } } })`,
     ].join("\n"))
     await host.tick()
     await eventually(() => { expect(heard[0]).toEqual(["read-1"]) })
@@ -9362,7 +9360,7 @@ const terminal: Terminal = {
   attach: () => ({ argv: ["fake"] }),
 }
 const seam = (globalThis as any)[Symbol.for(${JSON.stringify(SEAM)})]
-export default defineStation({ starterBoard: "blank", childRoles: [],
+export default defineStation({ starterBoard: "blank",
   id: "lingering",
   title: ${JSON.stringify(title)},
   machine: local({ terminal }),
@@ -9424,7 +9422,7 @@ const terminal: Terminal = {
   kill: async () => {}, attach: () => ({ argv: ["fake"] }),
 }
 ${body}
-export default defineStation({ starterBoard: "blank", childRoles: [],
+export default defineStation({ starterBoard: "blank",
   id: "crew", title: "Crew", machine: local({ terminal, agent: pi() }),
   agents: { programs: ["pi", "codex"], seats: { lead: { fence: { programs: ["pi"] }, ladder: "attended" } } },
   actions: {

@@ -1,4 +1,4 @@
-import { starterBoard, type StarterBoardName } from "../../../../packages/protocol/src/garden-starter-boards"
+import { starterBoard } from "../../../../packages/protocol/src/garden-starter-boards"
 import type { SourceCatalogue } from "../../../../packages/protocol/src/garden-template"
 import { speakably } from "../../../../packages/protocol/src/errors"
 import { cloneGardenBoard, discarded, locked, withoutProposal, withProposal, type Changed, type GardenBoard, type Proposer } from "../../../../packages/protocol/src/garden-board"
@@ -22,15 +22,8 @@ export const GARDENS_SHUTDOWN_MESSAGE = "The Tend daemon is stopping; no garden 
 
 export const HOME_ELSEWHERE_MESSAGE = "Home's board and Home's Tendy live on the machine Tend is read from."
 
-type GardenRole = { readonly starterBoard: StarterBoardName; readonly childRoles: readonly string[] }
-
-const roleOf = (document: Pick<StateDocument, "stations">, stationId: string): GardenRole => {
-  const station = document.stations.find((candidate) => candidate.id === stationId)
-  return { starterBoard: station?.starterBoard ?? "blank", childRoles: station?.childRoles ?? [] }
-}
-
 const starterBoardOf = (document: Pick<StateDocument, "stations">, stationId: string): GardenBoard =>
-  starterBoard(roleOf(document, stationId).starterBoard)
+  starterBoard(document.stations.find((candidate) => candidate.id === stationId)?.starterBoard ?? "blank")
 
 type GardenBoards = {
   read(input: GardenBoardInput): GardenBoard
@@ -51,7 +44,7 @@ const requireTendy = (document: Pick<StateDocument, "stations" | "tendies">, id:
 
 const treeIn = (document: Pick<StateDocument, "stations" | "tendies" | "archived">): Tree =>
   treeOf(
-    tendiesIn(document).map(({ stationId, session }) => ({ id: session.id, parentId: session.parentId, role: stationId, offers: roleOf(document, stationId).childRoles })),
+    tendiesIn(document).map(({ stationId, session }) => ({ id: session.id, parentId: session.parentId, role: stationId })),
     (id) => document.archived.some((entry) => entry.session.id === id),
   )
 
@@ -70,7 +63,7 @@ export const withTendyPlanted = (
   parent: TendyParent | undefined,
   tendy: Unplanted<SessionRecord>,
 ): StateDocument => {
-  if (parent !== undefined) requirePlaced(document, parent.by, { tendy: null, role, parent: parent.id })
+  if (parent !== undefined) requirePlaced(document, parent.by, { tendy: null, parent: parent.id })
   return withTendyAdded(document, role, {
     ...tendy,
     board: starterBoardOf(document, role),
@@ -91,8 +84,8 @@ const parentedUnder = (parent: string) => (session: SessionRecord): SessionRecor
   withParent(session, parent === HOME_GARDEN_ID ? undefined : parent)
 
 const adopted = (input: SessionAdoptInput, caller: Caller) => (document: StateDocument): StateDocument => {
-  const held = tendyIn(document, input.id) ?? speakably(`The session "${input.id}" is not on the board.`)
-  requirePlaced(document, placerOf(caller), { tendy: input.id, role: held.stationId, parent: input.parent })
+  if (tendyIn(document, input.id) === undefined) speakably(`The session "${input.id}" is not on the board.`)
+  requirePlaced(document, placerOf(caller), { tendy: input.id, parent: input.parent })
   return withTendy(document, input.id, parentedUnder(input.parent))
 }
 

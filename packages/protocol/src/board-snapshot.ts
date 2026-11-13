@@ -102,7 +102,6 @@ export type WireStation = {
   ownerSessionId?: string
   requests?: WireRequestCounts
   checker?: WireChecker
-  childRoles: string[]
 }
 
 export type WireMachinePin = {

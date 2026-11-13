@@ -37,7 +37,7 @@ const WITH_CANVAS: GardenBoard = lockedBoard({ ...SAMPLE_BOARDS.garden, regions:
 
 const SHIP_IT = asking("Ship it on Friday?", [["yes", "Yes"], ["monday", "Wait for Monday"]], "request-3")
 
-const ROLES = [role("leads", "Leads", { childRoles: ["workers"], agent: null, frame: null }), role("workers", "Workers", { childRoles: ["workers"], agent: "pi", frame: null })]
+const ROLES = [role("leads", "Leads", { agent: null, frame: null }), role("workers", "Workers", { agent: "pi", frame: null })]
 
 const billing = (board: GardenBoard, conversation: Conversation | null): Planted =>
   tendy("billing", { name: "Billing rewrite", role: "leads", parent: null, conversation, board, machine: "local", minutes: 5 })
@@ -187,7 +187,7 @@ describe("the garden app on a live snapshot", () => {
     expect(calls).toEqual([["drop", "billing", "proposal-1"]])
   })
 
-  test("Spawn a Tendy in a Tendy's garden offers the roles it offers, starts the Tendy under it for what it is for, and opens the new Tendy's tab", async () => {
+  test("Spawn a Tendy in a Tendy's garden offers every role with an agent, starts the Tendy under it for what it is for, and opens the new Tendy's tab", async () => {
     const { view, calls } = opened(LOCKED, (client, call) => {
       if (call[0] === "start") client.publish(ready(withSprout(2, BILLING_IS_HOME)))
     })

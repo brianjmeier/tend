@@ -31,7 +31,6 @@ const workersSchema = {
 
 const minimalConfig = () => ({
   starterBoard: "blank" as const,
-  childRoles: [],
   id: "workers",
   title: "Workers",
   machine: local({ terminal: fakeTerminal() }),

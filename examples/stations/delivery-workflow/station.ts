@@ -89,7 +89,7 @@ export const deliveryStation = (options: DeliveryOptions, files: DeliveryFiles) 
     const source = destinationDirectory === null ? null : { directory: destinationDirectory, retained: await exists(destinationDirectory) }
     return { ...(options.setup ? { arrivals: state.arrivals ?? [], setups: state.setups ?? [] } : {}), stationId: ctx.id, sessions: ctx.sessions, children: state.children, admission, activationReceipt: state.ready ?? null, source }
   }
-  return defineStation<DeliveryDraw>({ starterBoard: "blank", childRoles: [options.id],
+  return defineStation<DeliveryDraw>({ starterBoard: "blank",
     id: options.id, title: options.id, machine: options.machine,
     loop: { every: "2s", run: async (tend, ctx) => { await settleHandovers(tend, ctx); await tend.draw(await inspect(ctx)) } },
     ...(options.setup ? { arrival: {

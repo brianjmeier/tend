@@ -3115,7 +3115,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     const parent: TendyParent | undefined = input.parent === undefined || input.parent === HOME_GARDEN_ID
       ? undefined
       : { id: input.parent, by: voice === PERSON ? { kind: "person" } : { kind: "role", role: stationId } }
-    if (parent !== undefined) requirePlaced(writer.current(), parent.by, { tendy: null, role: stationId, parent: parent.id })
+    if (parent !== undefined) requirePlaced(writer.current(), parent.by, { tendy: null, parent: parent.id })
     if (input.kind === "conversation") {
       const seat = admittedSeatOf(stationId, input.conversation.seat, voice.kind !== "person")
       const offered = offeredPrograms(stationId)

@@ -1,5 +1,4 @@
 import { decodeHomeGarden } from "../../../../packages/protocol/src/garden-home"
-import { decodeRoles } from "../../../../packages/protocol/src/garden-tree"
 import { decodeGardenBoard } from "../../../../packages/protocol/src/garden-board"
 import { decodeSessionRevealed } from "../../../../packages/protocol/src/session-reveal"
 import { MACHINE_SEAL_BINDING_PATH, MACHINE_SEAL_BINDING_MAX_BYTES, decodeMachineSealBinding, decodeMachineSealBindingRequest, type MachineSealBindingRequest, type MachineSealBinding } from "../machines/machine-endpoint"
@@ -303,7 +302,6 @@ const STATION_REQUIRED_KEYS = [
   "view",
   "sessions",
   "frame",
-  "childRoles",
 ] as const
 
 const decodeStation = (value: unknown): WireStation => {
@@ -368,7 +366,6 @@ const decodeStation = (value: unknown): WireStation => {
     updatedRevision: expectRevision(record.updatedRevision),
     draw: record.draw,
     view,
-    childRoles: decodeRoles(record.childRoles, "childRoles", () => refuse()),
     sessions: record.sessions.map(decodeSession),
     frame,
   }

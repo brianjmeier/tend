@@ -31,7 +31,6 @@ const config = (extra: Partial<StationConfig> = {}): StationConfig => ({
   title: "Alpha",
   machine: local({ terminal }),
   starterBoard: "blank",
-  childRoles: [],
   ...extra,
 })
 

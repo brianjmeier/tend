@@ -95,7 +95,6 @@ test("a station's request counts ride the snapshot as two counts; anything else 
 const wireStation = (overrides: Record<string, unknown> = {}) => ({
   id: "pr-babysitters",
   title: "PR Babysitters",
-  childRoles: [],
   updatedRevision: 12,
   draw: { anything: ["opaque"] },
   view: null,
@@ -179,7 +178,7 @@ const snapshotLine = (
 })
 
 describe("createBoardStreamConsumer", () => {
-  test("Home's Tendy, each session's garden board and each station's roles ride the snapshot; a frame missing one or carrying a bad one is refused, named", () => {
+  test("Home's Tendy and each session's garden board ride the snapshot; a frame missing one or carrying a bad one is refused, named", () => {
     const decode = (snapshot: unknown) => {
       const world = collect()
       const consumer = createBoardStreamConsumer(world.handlers)
@@ -191,15 +190,11 @@ describe("createBoardStreamConsumer", () => {
     const tendies = { id: "tendies", title: "Tendies", area: { column: 1, row: 1, columns: 6, rows: 2 }, component: "tendies", source: { name: "garden.tendies", params: {} } }
     const proposed = { template: { id: "garden", regions: [tendies] }, proposals: [{ id: "p-1", edit: { kind: "remove", region: "tendies" }, by: { kind: "role", role: "workers" }, at: "2026-11-11T10:00:00.000Z" }] }
     const withBoard = (board: unknown) => wireStation({ sessions: [{ ...wireStation().sessions[0]!, board }] })
-    const read = decode({ revision: 1, homeGarden: home, stations: [{ ...withBoard(proposed), childRoles: ["workers", "reviewers"] }] })
+    const read = decode({ revision: 1, homeGarden: home, stations: [withBoard(proposed)] })
     expect(read.snapshots[0]?.homeGarden).toEqual(home)
-    expect(read.snapshots[0]?.stations[0]?.childRoles).toEqual(["workers", "reviewers"])
     expect(read.snapshots[0]?.stations[0]?.sessions[0]?.board).toEqual(proposed as never)
     expect(decode({ revision: 1, stations: [wireStation()] }).failures.join("\n")).toContain("homeGarden")
     expect(decode({ revision: 1, homeGarden: { board: home.board }, stations: [wireStation()] }).failures.join("\n")).toContain("homeGarden")
-    const { childRoles: _roles, ...roleless } = wireStation()
-    expect(decode({ revision: 1, homeGarden: home, stations: [roleless] }).failures.join("\n")).toContain("childRoles")
-    expect(decode({ revision: 1, homeGarden: home, stations: [{ ...wireStation(), childRoles: ["workers", "workers"] }] }).failures.join("\n")).toContain('stations[0].childRoles repeats "workers"')
     const { board: _board, ...boardless } = wireStation().sessions[0]!
     expect(decode({ revision: 1, homeGarden: home, stations: [wireStation({ sessions: [boardless] })] }).failures.join("\n")).toContain("board")
     expect(decode({ revision: 1, homeGarden: home, stations: [withBoard({ template: { id: "garden", regions: [{ ...tendies, component: "sidebar" }] }, proposals: [] })] }).failures.join("\n"))

@@ -39,13 +39,13 @@ const PROPOSALS: readonly Proposal[] = [
 const DEV_BOX = "brian@dev.internal"
 
 const ROLES: readonly Role[] = [
-  role("leads", "Leads", { childRoles: ["workers", "fixers", "reviewers", "planners"], agent: "pi", frame: null }),
-  role("workers", "Workers", { childRoles: [], agent: "pi", frame: null }),
-  role("planners", "Planners", { childRoles: [], agent: "pi", frame: null }),
-  role("reviewers", "Reviewers", { childRoles: ["reviewers"], agent: "pi", frame: null }),
-  role("fixers", "Fixers", { childRoles: [], agent: "pi", frame: null }),
-  role("pantry", "Pantry", { childRoles: [], agent: "pi", frame: { kind: "loop-failing", detail: "disk 94%, new leases paused" } }),
-  role("tunnels", "Tunnels", { childRoles: [], agent: "pi", frame: null }),
+  role("leads", "Leads", { agent: "pi", frame: null }),
+  role("workers", "Workers", { agent: "pi", frame: null }),
+  role("planners", "Planners", { agent: "pi", frame: null }),
+  role("reviewers", "Reviewers", { agent: "pi", frame: null }),
+  role("fixers", "Fixers", { agent: "pi", frame: null }),
+  role("pantry", "Pantry", { agent: "pi", frame: { kind: "loop-failing", detail: "disk 94%, new leases paused" } }),
+  role("tunnels", "Tunnels", { agent: "pi", frame: null }),
 ]
 
 const REMOTE_ROLES: readonly string[] = ["reviewers"]
@@ -210,7 +210,7 @@ const CANVAS_WHOLE: Template = { id: "canvas-whole", regions: [{ id: "canvas", t
 
 const checksOff = (snapshot: TendBoardSnapshot): TendBoardSnapshot => ({
   ...snapshot,
-  stations: [...snapshot.stations, { ...role("safety", "Safety", { childRoles: [], agent: null, frame: null }), sessions: [], checker: { offSince: minutesAgo(140) } }],
+  stations: [...snapshot.stations, { ...role("safety", "Safety", { agent: null, frame: null }), sessions: [], checker: { offSince: minutesAgo(140) } }],
 })
 
 type Screen = { readonly opening: Opening; readonly snapshot: TendBoardSnapshot }

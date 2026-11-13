@@ -24,7 +24,6 @@ export const wireStation = (id: string, overrides: Partial<WireStation>): WireSt
   view: null,
   sessions: [],
   frame: null,
-  childRoles: [],
   ...overrides,
 })
 

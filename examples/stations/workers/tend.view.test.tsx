@@ -18,7 +18,6 @@ const boardStation = (sessions: TendBoardStation["sessions"]): TendBoardStation 
   view: null,
   sessions,
   frame: null,
-  childRoles: [],
 })
 
 const aWorker = (id: string, displayName: string, card: WorkerCard) => ({

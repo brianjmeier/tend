@@ -18,7 +18,7 @@ test("the person revises a doc label, marks its row, and sends one durable batch
   await mkdir(directory)
   const fixture = await installTerminal(world, directory)
   await writeFile(join(directory, "tend.station.ts"), `import { defineStation, local } from "tend"
-${fixture.import}export default defineStation({ starterBoard: "blank", childRoles: [], id: "docs", title: "Docs", machine: local({ terminal: ${fixture.terminal} }), actions: {} })`)
+${fixture.import}export default defineStation({ starterBoard: "blank", id: "docs", title: "Docs", machine: local({ terminal: ${fixture.terminal} }), actions: {} })`)
   await world.host.tick()
   await world.writer.write(document => withTendyAdded(document, "docs", session))
   await world.sessions.verbsFor("docs").mintGrant!({ sessionId: session.id, for: "session", resources: [session.id], operations: ["board.read", "board.comments.list"], epoch: "docs" })

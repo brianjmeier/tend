@@ -27,7 +27,7 @@ afterEach(async () => {
   for (const key of globalKeys.splice(0)) delete globals[key]
 })
 const capture = (title = "Original", id = "captured") => {
-  const source = `import {defineStation,local} from "tend"; const terminal={id:"fake",spawn:()=>({result:Promise.resolve("one"),retire:async()=>{}}),alive:async()=>true,kill:async()=>{},attach:()=>({argv:["fake"]})}; export default defineStation({ starterBoard: "blank", childRoles: [], id:${JSON.stringify(id)},title:${JSON.stringify(title)},machine:local({terminal})})`
+  const source = `import {defineStation,local} from "tend"; const terminal={id:"fake",spawn:()=>({result:Promise.resolve("one"),retire:async()=>{}}),alive:async()=>true,kill:async()=>{},attach:()=>({argv:["fake"]})}; export default defineStation({ starterBoard: "blank", id:${JSON.stringify(id)},title:${JSON.stringify(title)},machine:local({terminal})})`
   const raw = [{ path: "tend.station.ts", bytes: Buffer.from(source) }], files = raw.map(file => ({ path: file.path, contents: file.bytes.toString("base64") }))
   return { manifest: createStationSourceManifest(raw), files, sourceDigest: digestEncodedStationTransferFiles(files) }
 }
@@ -39,7 +39,7 @@ const remoteCapture = (title: string) => {
   const files = raw.map(file => ({ path: file.path, contents: file.bytes.toString("base64") }))
   return { manifest: createStationSourceManifest(raw), files, sourceDigest: digestEncodedStationTransferFiles(files) }
 }
-const fakePrepare: typeof prepareCapturedStationSource = async ({ source }) => ({ sourceDigest: source.sourceDigest, controllerSource: "", view: { status: "absent" }, config: defineStation({ starterBoard: "blank", childRoles: [], id: "captured", title: "Original", machine: local({ terminal: { id: "fake", spawn: () => ({ result: Promise.resolve("one"), retire: async () => {} }), alive: async () => true, kill: async () => {}, attach: () => ({ argv: ["fake"] }) } }) }) })
+const fakePrepare: typeof prepareCapturedStationSource = async ({ source }) => ({ sourceDigest: source.sourceDigest, controllerSource: "", view: { status: "absent" }, config: defineStation({ starterBoard: "blank", id: "captured", title: "Original", machine: local({ terminal: { id: "fake", spawn: () => ({ result: Promise.resolve("one"), retire: async () => {} }), alive: async () => true, kill: async () => {}, attach: () => ({ argv: ["fake"] }) } }) }) })
 const world = async () => {
   const root = await mkdtemp(join(realpathSync(tmpdir()), "tend-source-journal-")); roots.push(root)
   const filesystem = openStationSourceFilesystem(), directory = filesystem.openRoot(root), identity = filesystem.identity(directory); filesystem.close()

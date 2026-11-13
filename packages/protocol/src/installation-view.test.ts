@@ -28,7 +28,6 @@ const station = (
   title: id,
   updatedRevision: 0,
   draw: null,
-  childRoles: [],
   view: null,
   sessions: [...sessions],
   frame: null,

@@ -112,9 +112,6 @@ export type StationConfig<Region = unknown, Card = unknown> = {
   /** The board a Tendy in this role starts with: one Tend ships, from
    *  `STARTER_BOARD_NAMES`. */
   starterBoard: StarterBoardName
-  /** The roles (station ids) a Tendy in this role may start Tendies in.
-   *  Empty when a Tendy in it stands alone. */
-  childRoles: readonly string[]
 }
 
 export type StationBoardSource = { readonly shape: Shape; readonly params: readonly string[] }

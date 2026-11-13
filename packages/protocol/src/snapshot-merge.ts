@@ -127,7 +127,6 @@ const cloneStation = (station: WireStation): WireStation => ({
     : { defaults: cloneStationDefaults(station.defaults) }),
   view: station.view === null ? null : { ...station.view },
   ...(station.boards === undefined ? {} : { boards: cloneBoards(station.boards) }),
-  childRoles: [...station.childRoles],
   sessions: station.sessions.map(cloneSession),
   frame: station.frame === null ? null : { ...station.frame },
 })
@@ -286,7 +285,6 @@ export const createSnapshotMerger = (options: {
               updatedRevision: 0,
               draw: null,
               view: null,
-              childRoles: [],
               sessions: [],
               frame: null,
             }

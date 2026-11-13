@@ -426,14 +426,12 @@ test("the machines HOME says are out of reach reach the installation's snapshot"
   await client.stop()
 })
 
-const offering = (initial: TendBoardSnapshot): TendBoardSnapshot => ({ ...initial, stations: initial.stations.map(each => ({ ...each, childRoles: ["workers"] })) })
-
 test("the gardens are every machine's Tendies, each nested under the Tendy that started it wherever it runs, or in Home", async () => {
   const parented = (station: string, machine: string, sessions: readonly [string, string | null][]): TendBoardSnapshot => ({ ...snapshot(station), stations: snapshot(station).stations.map(each => ({
     ...each, sessions: sessions.map(([id, parentId]) => ({ ...each.sessions[0]!, id, callsign: `called-${id}`, machine, ...(parentId === null ? {} : { parentId }) })),
   })) })
-  const home = source(offering(parented("tunnels", "local", [["lead", null]])))
-  const peer = source(offering(parented("workers", "brian@peer", [["child", "lead"], ["stray", "gone"]])))
+  const home = source(parented("tunnels", "local", [["lead", null]]))
+  const peer = source(parented("workers", "brian@peer", [["child", "lead"], ["stray", "gone"]]))
   const client = createInstallationTendClient({ rideOut: immediate, machines: async () => [{ machineId: "local", client: home.client }, { machineId: "brian@peer", client: peer.client }], isolatedViews: null })
   await client.start()
   expect(gardenOf(client.getState().snapshot!)?.tendies.map(({ session, parent }) => [session.id, parent, session.machine])).toEqual([
@@ -445,8 +443,8 @@ test("the gardens are every machine's Tendies, each nested under the Tendy that 
 })
 
 test("a Tendy is adopted on the machine it runs on; boards and Home's Tendy are tended on home", async () => {
-  const home = source(offering(snapshot("tunnels")))
-  const peer = source(offering(snapshot("workers")))
+  const home = source(snapshot("tunnels"))
+  const peer = source(snapshot("workers"))
   const client = createInstallationTendClient({ rideOut: immediate, machines: async () => [{ machineId: "local", client: home.client }, { machineId: "brian@peer", client: peer.client }], isolatedViews: null })
   await client.start()
   await client.gardens.adopt("workers-session", "tunnels-session")

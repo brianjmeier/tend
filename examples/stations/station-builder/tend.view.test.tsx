@@ -18,7 +18,6 @@ const station = (sessions: TendBoardStation["sessions"] = []): TendBoardStation 
   view: null,
   sessions,
   frame: null,
-  childRoles: [],
 })
 
 function Page({ children, sessions = [] }: { readonly children: ReactNode; readonly sessions?: TendBoardStation["sessions"] }) {
