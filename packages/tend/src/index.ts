@@ -65,5 +65,6 @@ export {
   type CredentialDeclaration,
   type DeclaredCredential,
 } from "./credentials"
+export { limitKindOf } from "./limit-words"
 export { Refusal } from "./refusals"
 export { setting, settingsOf, SettingsRefusal, type SettingField, type SettingsOf, type SettingsSchema } from "./settings"

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { CHECK_PATIENCE_MS, type GatedCall, type ReportInput, type SessionRef, type TurnEnd } from "tend";
+import { CHECK_PATIENCE_MS, limitKindOf, type GatedCall, type ReportInput, type SessionRef, type TurnEnd } from "tend";
 
 import piBudgetRefusal from "./fixtures/pi-budget-refusal.json";
 import { createReviewer, OUTAGE_COOL_DOWN_MS, REVIEWER_REF, reviewsRef, type HeldChecks, type ReviewerFallback, type ReviewerSessions, type ReviewerTend } from "./reviewer";
@@ -22,8 +22,8 @@ const A = "worker-a";
 const MINUTE = 60_000;
 const B = "worker-b";
 
-const manualClock = () => {
-	let now = 0;
+const manualClock = (startAt: number) => {
+	let now = startAt;
 	const timers = new Map<number, { at: number; run: () => void }>();
 	let next = 0;
 	return {
@@ -36,14 +36,14 @@ const manualClock = () => {
 	};
 };
 
-type Standing = { id: string; alive: boolean; refs?: readonly SessionRef[]; conversation?: { status: string; revision: number; turnEnd?: TurnEnd } };
-type Glance = { status: string; revision?: number; turnEnd?: TurnEnd };
+type Standing = { id: string; alive: boolean; refs?: readonly SessionRef[]; conversation?: { status: string; revision: number; turnEnd?: TurnEnd; waitingForAgent?: { until: string | null } } };
+type Glance = { status: string; revision?: number; turnEnd?: TurnEnd; waitingForAgent?: { until: string | null } };
 const reviewerOn = (id: string, caller: string | null, alive = true): Standing => ({ id, alive, refs: caller === null ? [REVIEWER_REF] : [REVIEWER_REF, reviewsRef(caller)] });
 
 type Peer = { id: string; refs: SessionRef[]; station: { id: string; name: string }; archived: boolean };
 const peerOf = (id: string, archived: boolean, station = "safety"): Peer => ({ id, refs: [REVIEWER_REF], station: { id: station, name: station }, archived });
 
-const world = (overrides: Partial<ReviewerSessions> = {}, store: { held?: HeldChecks; deadlineMs?: number; board?: Standing[]; maxReviews?: number; peers?: Peer[] | Error; standing?: Map<string, string>; ahead?: boolean; unjudged?: boolean; route?: ReviewerFallback; standIns?: readonly ReviewerFallback[] } = {}) => {
+const world = (overrides: Partial<ReviewerSessions> = {}, store: { held?: HeldChecks; deadlineMs?: number; board?: Standing[]; maxReviews?: number; peers?: Peer[] | Error; standing?: Map<string, string>; ahead?: boolean; unjudged?: boolean; route?: ReviewerFallback; standIns?: readonly ReviewerFallback[]; startAt?: number; limitKindOf?: ((text: string) => string | undefined) | null } = {}) => {
 	const mailed: { id: string; to?: "user"; body: string }[] = [];
 	const spawned: { id: string; refs: readonly SessionRef[]; prompt: string; program?: string; model?: string; account?: string }[] = [];
 	const prompts: { id: string; message: string }[] = [];
@@ -77,9 +77,9 @@ const world = (overrides: Partial<ReviewerSessions> = {}, store: { held?: HeldCh
 	const filed: ReportInput[] = [];
 	const aheads: string[] = [];
 	const tend: ReviewerTend = { sessions, reports: { file: async (input) => { filed.push(input); return { machine: "local", number: filed.length, title: input.title, joined: 0 }; } }, ...(store.ahead === true ? { memory: { ahead: async ({ session }: { session: string }) => { aheads.push(session); } } } : {}) };
-	const { clock, advance } = manualClock();
+	const { clock, advance } = manualClock(store.startAt ?? 0);
 	let checks = 0;
-	const reviewer = createReviewer({ stationId: "safety", preamble: () => "PREAMBLE", clock, newCheckId: () => `chk-${String(++checks)}`, held: store.held ?? new Map(), maxReviews: store.maxReviews ?? 2, deadlineMs: store.deadlineMs ?? 1_000, promptGraceMs: 300, restartWaitMs: 100, restartWaitMostMs: 300, settleMs: 50, outageAlertMs: 15 * MINUTE, standing: async (caller) => store.standing?.get(caller) ?? "", onFresh: (caller) => { fresh.push(caller); }, report: (line) => { reports.push(line); }, unjudged: store.unjudged === true ? (reason) => ({ unjudged: true, reason }) : null, route: store.route ?? null, standIns: store.standIns ?? [] });
+	const reviewer = createReviewer({ stationId: "safety", preamble: () => "PREAMBLE", clock, newCheckId: () => `chk-${String(++checks)}`, held: store.held ?? new Map(), maxReviews: store.maxReviews ?? 2, deadlineMs: store.deadlineMs ?? 1_000, promptGraceMs: 300, restartWaitMs: 100, restartWaitMostMs: 300, settleMs: 50, outageAlertMs: 15 * MINUTE, standing: async (caller) => store.standing?.get(caller) ?? "", onFresh: (caller) => { fresh.push(caller); }, report: (line) => { reports.push(line); }, unjudged: store.unjudged === true ? (reason) => ({ unjudged: true, reason }) : null, route: store.route ?? null, standIns: store.standIns ?? [], limitKindOf: store.limitKindOf === undefined ? limitKindOf : store.limitKindOf });
 	const review = (caller: string, subject?: string, signal = new AbortController().signal) => reviewer.review(tend, board, callOf(caller, subject), "delta", null, [], [], signal);
 	const answer = (sessionId: string, check: string, allow = true, reason = "ok") => reviewer.verdict(sessionId, { check, allow, reason }, board);
 	const fail = (id: string, conversation: Glance = { status: "failed" }) => { board.find((session) => session.id === id)!.conversation = { revision: 0, ...conversation }; };
@@ -712,7 +712,7 @@ describe("Brian's standing words", () => {
 
 	test("a check still reaches the reviewer when they cannot be read", async () => {
 		const made = world({}, {});
-		const reviewer = createReviewer({ stationId: "safety", preamble: () => "PREAMBLE", unjudged: null, route: null, standIns: [], clock: manualClock().clock, newCheckId: () => "chk-1", held: new Map(), maxReviews: 2, deadlineMs: 1_000, promptGraceMs: 300, restartWaitMs: 100, restartWaitMostMs: 300, settleMs: 50, outageAlertMs: MINUTE, standing: async () => { throw new Error("transcript gone"); }, onFresh: () => {}, report: (line) => { made.reports.push(line); } });
+		const reviewer = createReviewer({ stationId: "safety", preamble: () => "PREAMBLE", unjudged: null, route: null, standIns: [], limitKindOf: null, clock: manualClock(0).clock, newCheckId: () => "chk-1", held: new Map(), maxReviews: 2, deadlineMs: 1_000, promptGraceMs: 300, restartWaitMs: 100, restartWaitMostMs: 300, settleMs: 50, outageAlertMs: MINUTE, standing: async () => { throw new Error("transcript gone"); }, onFresh: () => {}, report: (line) => { made.reports.push(line); } });
 		const pending = reviewer.review(made.tend, made.board, callOf(A), "delta", null, [], [], new AbortController().signal);
 		await settle();
 		expect(made.spawned[0]!.prompt).toStartWith("PREAMBLE\n\nCheck chk-1");
@@ -724,7 +724,7 @@ describe("Brian's standing words", () => {
 	const staleAfter = (failures: number) => {
 		let reads = 0;
 		const made = world({}, {});
-		const reviewer = createReviewer({ stationId: "safety", preamble: () => "PREAMBLE", unjudged: null, route: null, standIns: [], clock: manualClock().clock, newCheckId: () => "chk-1", held: new Map(), maxReviews: 2, deadlineMs: 1_000, promptGraceMs: 300, restartWaitMs: 100, restartWaitMostMs: 300, settleMs: 50, outageAlertMs: MINUTE, standing: async () => {
+		const reviewer = createReviewer({ stationId: "safety", preamble: () => "PREAMBLE", unjudged: null, route: null, standIns: [], limitKindOf: null, clock: manualClock(0).clock, newCheckId: () => "chk-1", held: new Map(), maxReviews: 2, deadlineMs: 1_000, promptGraceMs: 300, restartWaitMs: 100, restartWaitMostMs: 300, settleMs: 50, outageAlertMs: MINUTE, standing: async () => {
 			reads += 1;
 			if (reads <= failures) throw Object.assign(new Error("The conversation timeline changed; refresh this view"), { code: "stale-content" });
 			return "STANDING: yes, request him and Alan";
@@ -1772,5 +1772,123 @@ describe("a Claude Code reviewer refused for its route moves to the next rung", 
 		await expect(first).rejects.toThrow(`Safety is unavailable: every reviewer route is out. ${every}.`);
 		expect(made.reviewer.alert()).toBe(`Safety is unavailable: every reviewer route is out. ${every}. Pick another reviewer choice on the Safety page. Fix or replace the key.`);
 		expect(made.spawned).toHaveLength(4);
+	});
+});
+
+describe("a Claude Code reviewer whose turn ends on its usage limit", () => {
+	const HAIKU = SAFETY_REVIEWER_CHOICES.find((choice) => choice.id === "claude-code-haiku")!;
+	const NOV_13 = Date.parse("2026-11-13T19:43:00Z");
+	const SPEND = "You've hit your individual spend limit · run /usage-credits to ask your admin for a higher limit · your weekly limit resets Nov 15, 11am (UTC)";
+	const SPEND_NO_RESET = "You've hit your individual spend limit · run /usage-credits to ask your admin for a higher limit";
+	const HOUR = 60 * MINUTE;
+
+	const limited = (store: { limitKindOf?: null; standIns?: readonly ReviewerFallback[] } = {}) => {
+		const said = new Map<string, string>();
+		const made = world({
+			transcript: async ({ id }: { id: string }) => ({ items: said.has(id) ? [
+				{ item: { role: "user", parts: [{ kind: "text", text: "Check chk-1" }] } },
+				{ item: { role: "note", parts: [{ kind: "note", text: said.get(id)!, note: "system" }] } },
+			] : [] }),
+		} as Partial<ReviewerSessions>, { deadlineMs: 7 * 24 * HOUR, maxReviews: 50, route: HAIKU.route, standIns: store.standIns ?? HAIKU.standIns, startAt: NOV_13, ...store });
+		const endsWith = async (id: string, text: string) => {
+			said.set(id, text);
+			made.settled(id);
+			await made.reconcile();
+			made.advance(50);
+			await made.reconcile();
+			await settle();
+		};
+		const accountOf = (id: string) => made.spawned.find((entry) => entry.id === id)?.account;
+		const answered = async (caller: string) => {
+			const pending = made.review(caller);
+			await settle();
+			const { id, prompt } = made.spawned.at(-1)!;
+			made.answer(id, /Check (chk-\d+)/.exec(prompt)![1]!);
+			await pending.catch(() => undefined);
+			return accountOf(id);
+		};
+		return { ...made, endsWith, accountOf, answered };
+	};
+
+	test("its check is not answered unavailable: it goes at once to a fresh reviewer on Haiku on Claude Code (personal), and the work route stays down until its reset", async () => {
+		const made = limited();
+		const first = made.review(A);
+		await settle();
+		expect(made.accountOf("reviewer-1")).toBe("work");
+		await made.endsWith("reviewer-1", SPEND);
+		expect(made.prompts.filter((entry) => entry.message.startsWith("Call actions.safety.verdict"))).toEqual([]);
+		expect(made.deleted).toContain("reviewer-1");
+		expect(made.accountOf("reviewer-2")).toBe("personal");
+		expect(made.spawned[1]!.prompt).toContain("Check chk-1");
+		expect(made.reviewer.alert()).toContain("Haiku on Claude Code (work): individual spend limit, back Nov 15 11:00 UTC");
+		made.answer("reviewer-2", "chk-1");
+		expect(await first).toMatchObject({ allow: true });
+		expect(await made.answered(B)).toBe("personal");
+		made.advance(Date.parse("2026-11-15T10:59:00Z") - NOV_13);
+		expect(await made.answered("worker-c")).toBe("personal");
+		made.advance(2 * MINUTE);
+		expect(await made.answered("worker-d")).toBe("work");
+	});
+
+	test("limit words without a reset time keep the route down for an hour, then it is tried again", async () => {
+		const made = limited();
+		const first = made.review(A);
+		await settle();
+		await made.endsWith("reviewer-1", SPEND_NO_RESET);
+		expect(made.accountOf("reviewer-2")).toBe("personal");
+		expect(made.reviewer.alert()).toContain("Haiku on Claude Code (work): individual spend limit, tried again at 20:43 UTC");
+		made.answer("reviewer-2", "chk-1");
+		await first;
+		made.advance(HOUR - MINUTE);
+		expect(await made.answered(B)).toBe("personal");
+		made.advance(2 * MINUTE);
+		expect(await made.answered("worker-c")).toBe("work");
+	});
+
+	test("a reviewer that ends without a verdict and without limit words is still asked again, then replaced on the same route", async () => {
+		const made = limited();
+		const first = made.review(A);
+		await settle();
+		await made.endsWith("reviewer-1", "The command looks fine to me.");
+		expect(made.prompts.at(-1)).toEqual({ id: "reviewer-1", message: "Call actions.safety.verdict for check chk-1 now, allow or deny with your reason." });
+		await made.endsWith("reviewer-1", "The command looks fine to me.");
+		expect(made.accountOf("reviewer-2")).toBe("work");
+		made.answer("reviewer-2", "chk-1");
+		await first;
+	});
+
+	test("a reviewer the host holds for its usage limit moves its check on the same way", async () => {
+		const made = limited();
+		const first = made.review(A);
+		await settle();
+		made.fail("reviewer-1", { status: "idle", revision: 1, waitingForAgent: { until: "2026-11-15T11:00:00.000Z" } });
+		await made.reconcile();
+		await settle();
+		expect(made.accountOf("reviewer-2")).toBe("personal");
+		expect(made.reviewer.alert()).toContain("Haiku on Claude Code (work): usage limit, back Nov 15 11:00 UTC");
+		made.answer("reviewer-2", "chk-1");
+		await first;
+	});
+
+	test("when every route ends on its limit, the check is answered unavailable naming each", async () => {
+		const made = limited({ standIns: [HAIKU.standIns[0]!] });
+		const first = made.review(A);
+		first.catch(() => undefined);
+		await settle();
+		await made.endsWith("reviewer-1", SPEND);
+		await made.endsWith("reviewer-2", "You've hit your weekly limit · resets Nov 16, 9am (UTC)");
+		const every = "Haiku on Claude Code (work): individual spend limit, back Nov 15 11:00 UTC; Haiku on Claude Code (personal): weekly limit, back Nov 16 09:00 UTC";
+		await expect(first).rejects.toThrow(`Safety is unavailable: every reviewer route is out. ${every}.`);
+		expect(made.reviewer.alert()).toContain(every);
+	});
+
+	test("on a Tend that cannot recognise limit words, the reviewer is asked again as before", async () => {
+		const made = limited({ limitKindOf: null });
+		const first = made.review(A);
+		await settle();
+		await made.endsWith("reviewer-1", SPEND);
+		expect(made.prompts.at(-1)).toEqual({ id: "reviewer-1", message: "Call actions.safety.verdict for check chk-1 now, allow or deny with your reason." });
+		made.answer("reviewer-1", "chk-1");
+		await first;
 	});
 });

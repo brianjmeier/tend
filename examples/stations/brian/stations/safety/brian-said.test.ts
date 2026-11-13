@@ -60,6 +60,7 @@ const world = (files: { failingPrompts?: boolean } = {}) => {
 		callVerdictShapes: ["allow", "unjudged"],
 		stationModelsKeys: [],
 		subscriptionProviders: [],
+		limitKindOf: null,
 		report: () => {},
 	});
 	const tend = {

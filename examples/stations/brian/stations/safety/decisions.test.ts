@@ -56,6 +56,7 @@ const world = (files: Record<string, string> = {}) => {
 		callVerdictShapes: ["allow", "unjudged"],
 		stationModelsKeys: [],
 		subscriptionProviders: [],
+		limitKindOf: null,
 		report: () => {},
 	});
 	const tend = {

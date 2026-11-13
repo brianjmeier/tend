@@ -70,6 +70,7 @@ const world = (files: Record<string, string>, held: HeldChecks = new Map(), chec
 		callVerdictShapes,
 		stationModelsKeys,
 		subscriptionProviders,
+		limitKindOf: null,
 		report: (line) => { reported.push(line); },
 	});
 	const tend = {

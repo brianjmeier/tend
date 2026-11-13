@@ -4,6 +4,7 @@ import type { KitTimers } from "tend/kit";
 import { checkPrompt, readyCheck } from "./brief";
 import type { CitedComment } from "./cited-comments";
 import type { DecisionInForce } from "./decisions";
+import { LIMIT_DEFAULT_WAIT_MS, limitEndOf, limitWordsOf, type LimitEnd, type LimitKindOf } from "./limit-ended";
 import { CONVERSATION_MOVED, isStaleRead, readFresh } from "./lib/fresh-read";
 import { PassStopped, passSteps } from "./lib/pass-step";
 import { providerRefusalOf, type ProviderRefusal } from "./lib/provider-refusal";
@@ -19,7 +20,7 @@ export type ReviewerSessions = Pick<Tend["sessions"], "spawn" | "prompt" | "dele
 export type ReviewerTend = { sessions: ReviewerSessions; reports: Pick<Tend["reports"], "file">; memory?: object };
 type Ahead = (session: string) => Promise<void>;
 const NOT_AHEAD: Ahead = async () => {};
-type Standing = { id: string; alive: boolean; refs?: readonly SessionRef[]; conversation?: { status: string; revision: number; turnEnd?: TurnEnd } };
+type Standing = { id: string; alive: boolean; refs?: readonly SessionRef[]; conversation?: { status: string; revision: number; turnEnd?: TurnEnd; waitingForAgent?: { until: string | null; waitsFor?: string } } };
 export type HeldCheck = {
 	resolve: (verdict: CallVerdict) => void;
 	reject: (error: Error) => void;
@@ -66,6 +67,8 @@ export type ReviewerOptions = {
 	route: ReviewerFallback | null;
 	/** Walked in order while the routes before them are over budget or cannot start; empty: an over-budget key opens the outage at once. */
 	standIns: readonly ReviewerFallback[];
+	/** Tend's recognizer for a provider's limit words; null on a Tend that does not export it, where a limit-ended turn reads as a reviewer without a verdict. */
+	limitKindOf: LimitKindOf | null;
 };
 
 type Assigned = { id: string; reviews: number; briefed: boolean };
@@ -74,15 +77,18 @@ type Restart = { failures: number; at: number; failure: Failure };
 
 export const HEALTH_WINDOW_MS = 10 * 60_000;
 export const OUTAGE_COOL_DOWN_MS = 10 * 60_000;
-type DownCause = "budget" | "key" | "missing" | "outage";
+type DownCause = "budget" | "key" | "missing" | "outage" | "limit";
 type Down = { why: string; retryAt: number; waitMs: number; cause: DownCause };
+type GoingDown = { cause: DownCause; waitMs: number };
 const REMEDIES: Readonly<Record<DownCause, string | null>> = {
 	budget: "Raise or reset the budget.",
 	key: "Fix or replace the key.",
 	missing: "Pick another reviewer choice on the Safety page.",
 	outage: null,
+	limit: null,
 };
 const MODEL_NOT_FOUND = "model not found";
+const RETURNING: readonly DownCause[] = ["outage", "limit"];
 export type ReviewerHealth = { lastVerdictAt: string | null; answered: number; route: string | null };
 
 const isReviewerRef = (ref: SessionRef): boolean => ref.kind === REVIEWER_REF.kind && ref.id === REVIEWER_REF.id;
@@ -198,13 +204,17 @@ export const createReviewer = (options: ReviewerOptions) => {
 		return remedies.length === 0 ? "Safety tries them again on its own." : remedies.join(" ");
 	};
 	const allOutNote = (): string | null => (isAllOut() ? `Safety is unavailable: ${everyRouteOut()} ${allOutRemedy()}` : null);
+	const namedDown = (cause: DownCause): string => {
+		if (cause === "limit") return `${labelOf(PRIMARY)}: `;
+		if (cause !== "missing") return "";
+		return `${rungs().filter((rung) => down.get(rung)?.cause === "missing").map(labelOf).join(", ")}: `;
+	};
 	const runningNote = (): string | null => {
 		const primary = down.get(PRIMARY);
 		const on = nextRung(PRIMARY);
 		if (primary === undefined || on === null) return null;
 		const remedy = REMEDIES[primary.cause] ?? `Safety tries ${labelOf(PRIMARY)} again on its own.`;
-		const missing = primary.cause === "missing" ? `${rungs().filter((rung) => down.get(rung)?.cause === "missing").map(labelOf).join(", ")}: ` : "";
-		return `Safety's reviewers run on ${labelOf(on)}: ${missing}${primary.why}. ${remedy}`;
+		return `Safety's reviewers run on ${labelOf(on)}: ${namedDown(primary.cause)}${primary.why}. ${remedy}`;
 	};
 	/** The route a fresh reviewer starts on: the first not over budget, and a route whose wait has passed once each probe wait. */
 	const rungForStart = (): number => {
@@ -219,7 +229,7 @@ export const createReviewer = (options: ReviewerOptions) => {
 		return PRIMARY;
 	};
 	const routeAt = (rung: number): ReviewerFallback | null => (rung === PRIMARY ? routes.route : routes.standIns[rung]!);
-	const isBehind = (sessionId: string): boolean => rungs().some((rung) => rung < rungOf(sessionId) && !isDown(rung) && (down.get(rung)?.cause ?? "outage") === "outage");
+	const isBehind = (sessionId: string): boolean => rungs().some((rung) => rung < rungOf(sessionId) && !isDown(rung) && RETURNING.includes(down.get(rung)?.cause ?? "outage"));
 	const whyOnStandIn = (): string => (down.get(PRIMARY)?.cause === "budget" ? "Safety's model key is over its budget" : "Safety's own model is out");
 	const labelled = (sessionId: string, reason: string): string =>
 		rungOf(sessionId) === PRIMARY ? reason : `${reason} (reviewed by ${labelOf(rungOf(sessionId))} while ${whyOnStandIn()})`;
@@ -304,16 +314,20 @@ export const createReviewer = (options: ReviewerOptions) => {
 		return refusal.retryAfterMs === null ? OUTAGE_COOL_DOWN_MS : Math.min(refusal.retryAfterMs, OUTAGE_COOL_DOWN_MS);
 	};
 
+	const goingDownOf = (refusal: ProviderRefusal): GoingDown => {
+		const cause = causeOf(refusal);
+		return { cause, waitMs: coolDownOf(refusal, cause) };
+	};
+
 	/** A reviewer whose route refused it (over budget, rate limited, refused key, missing model, provider out) hands what it holds to a fresh reviewer on the next route that is up. */
-	const fallBack = async (tend: ReviewerTend, caller: string, id: string, refusal: ProviderRefusal): Promise<void> => {
+	const fallBack = async (tend: ReviewerTend, caller: string, id: string, refusal: ProviderRefusal, going: GoingDown): Promise<void> => {
 		retired.add(id);
 		quiet.delete(id);
 		shown.delete(id);
 		const owed = heldBy(caller, id);
 		const wasPrimaryUp = !down.has(PRIMARY);
 		const failed = rungOf(id);
-		const cause = causeOf(refusal);
-		const waitMs = coolDownOf(refusal, cause);
+		const { cause, waitMs } = going;
 		const out = refusal.upstream || refusal.modelMissing ? rungs().filter((rung) => rung === failed || isSameModel(routeAt(rung), routeAt(failed))) : [failed];
 		const why = refusal.modelMissing ? MODEL_NOT_FOUND : refusal.line;
 		for (const rung of out) down.set(rung, { why, retryAt: options.clock.now() + waitMs, waitMs, cause });
@@ -376,6 +390,25 @@ export const createReviewer = (options: ReviewerOptions) => {
 		if (seen !== undefined && seen.revision === glance.revision) return options.clock.now() - seen.at >= options.settleMs;
 		quiet.set(session.id, { revision: glance.revision, at: options.clock.now() });
 		return false;
+	};
+
+	const isHeldForLimit = (session: Standing): boolean => session.conversation?.waitingForAgent !== undefined && owedBy(session.id).length > 0;
+
+	const limitOf = async (sessions: ReviewerSessions, session: Standing): Promise<LimitEnd | null> => {
+		const held = session.conversation?.waitingForAgent;
+		if (held !== undefined) return { kind: held.waitsFor === "sign-in" ? "signed out" : "usage limit", until: held.until === null ? null : Date.parse(held.until) };
+		if (options.limitKindOf === null || typeof sessions.transcript !== "function") return null;
+		const page = await sessions.transcript({ id: session.id }).catch(() => null);
+		return page === null ? null : limitEndOf(page.items, options.limitKindOf, options.clock.now());
+	};
+
+	/** A reviewer whose turn its usage limit ended: its route is down until the limit resets, and its checks move on to the next route at once. */
+	const limitEnded = async (tend: ReviewerTend, caller: string, id: string, limit: LimitEnd): Promise<void> => {
+		const now = options.clock.now();
+		const retryAt = limit.until ?? now + LIMIT_DEFAULT_WAIT_MS;
+		const why = limitWordsOf(limit, retryAt);
+		if (routes.standIns.length === 0) return retire(tend.sessions, caller, id, plainFailure(`${labelOf(rungOf(id))}: ${why}.`));
+		await fallBack(tend, caller, id, { status: null, key: null, lasting: false, upstream: false, routeDown: true, modelMissing: false, retryAfterMs: null, line: why }, { cause: "limit", waitMs: Math.max(retryAt - now, options.restartWaitMostMs) });
 	};
 
 	const giveUp = async (tend: ReviewerTend, caller: string, id: string, first: { id: string; label: string }): Promise<void> => {
@@ -444,9 +477,13 @@ export const createReviewer = (options: ReviewerOptions) => {
 			const caller = reviewsFor(session.id, onBoard)?.caller ?? null;
 			if (caller === null) continue;
 			const failure = await failureOf(sessions, session);
-			if (failure !== null && routes.standIns.length > 0 && movesOn(failure.refusal)) await fallBack(tend, caller, session.id, failure.refusal);
+			if (failure !== null && routes.standIns.length > 0 && movesOn(failure.refusal)) await fallBack(tend, caller, session.id, failure.refusal, goingDownOf(failure.refusal));
 			else if (failure !== null) await retire(sessions, caller, session.id, failure);
-			else if (isQuietWithoutVerdict(session)) await unanswered(tend, caller, session.id);
+			else if (isHeldForLimit(session) || isQuietWithoutVerdict(session)) {
+				const limit = await limitOf(sessions, session);
+				if (limit === null) await unanswered(tend, caller, session.id);
+				else await limitEnded(tend, caller, session.id, limit);
+			}
 			else if (!session.alive && !revived.has(session.id) && !waking.has(caller) && heldWordsOf(session.id).length > 0) {
 				const standing = standingFor(caller, onBoard);
 				if (standing?.id !== session.id) continue;
