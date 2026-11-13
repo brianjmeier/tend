@@ -24,6 +24,7 @@ export type ScheduledSend = {
 	state: ScheduledSendState;
 	composer: string | null;
 	lastCheck: LastCheck | null;
+	unreadTries: number;
 	reason: string | null;
 	link: string | null;
 	createdAt: string;
@@ -108,7 +109,11 @@ const checksOf = (prs: readonly number[], require: readonly string[]): Scheduled
 	return checks;
 };
 
-const failedLine = (result: SendCheckResult): string => `#${String(result.pr)} (failed ${result.failed.join(", ")})`;
+export const UNREAD_TRIES = 3;
+const isUnread = (result: SendCheckResult): boolean => result.failed.some((failure) => failure.startsWith("unread"));
+
+const failedLine = (result: SendCheckResult): string =>
+	isUnread(result) ? `#${String(result.pr)} (could not be read: ${result.failed.join(", ")})` : `#${String(result.pr)} (failed ${result.failed.join(", ")})`;
 
 const lastReviewBy = (reviews: unknown, bot: string): Record<string, unknown> | undefined =>
 	(Array.isArray(reviews) ? reviews : []).filter((review): review is Record<string, unknown> => isRecord(review) && isRecord(review.author) && review.author.login === bot && review.state !== "COMMENTED").at(-1);
@@ -124,8 +129,16 @@ const PASSES: Readonly<Record<SendCheck, (read: Record<string, unknown>, bot: st
 	},
 };
 
-/** The fields `gh pr view --json` reads for the checks. */
-export const SEND_CHECK_FIELDS = "state,isDraft,mergeable,headRefOid,statusCheckRollup,reviews";
+const FIELDS_OF: Readonly<Record<SendCheck, readonly string[]>> = {
+	open: ["state"],
+	"not-draft": ["isDraft"],
+	mergeable: ["mergeable"],
+	"ci-green": ["statusCheckRollup"],
+	"coderabbit-approved-at-head": ["headRefOid", "reviews"],
+};
+
+/** The fields `gh pr view --json` reads for these checks, and no others. */
+export const sendCheckFieldsOf = (require: readonly SendCheck[]): string => [...new Set(require.flatMap((check) => FIELDS_OF[check]))].join(",");
 
 /** Which of the checks a PR as GitHub answers it fails. */
 export const sendCheckResultOf = (pr: number, read: unknown, require: readonly SendCheck[], reviewBot: string): SendCheckResult => {
@@ -171,6 +184,7 @@ export const createScheduledSends = ({ station, store, now, newId, hours, check 
 			checks: checksOf(input.prs, input.require),
 			at: atOf(input.at),
 			createdBy: by,
+			unreadTries: 0,
 		};
 		return store.mutate((items) => {
 			const held = items.find((record) => record.state === "scheduled" && record.channel === fields.channel && record.topic === fields.topic);
@@ -247,13 +261,37 @@ export const createScheduledSends = ({ station, store, now, newId, hours, check 
 			return { items: items.map((candidate) => (candidate.id === id ? next : candidate)), result: next };
 		});
 
+	const scheduler = async (reach: SendReach, record: ScheduledSend): Promise<string> =>
+		(await reach.isGone(record.createdBy.sessionId)) ? reach.fallback() : record.createdBy.sessionId;
+
+	const skip = async (reach: SendReach, record: ScheduledSend, last: LastCheck, reason: string): Promise<void> => {
+		const to = await scheduler(reach, record);
+		const skipped = await claim(record.id, (held) => ({ ...held, state: "skipped", lastCheck: last, reason }));
+		if (skipped === null) return;
+		const body = [
+			`[scheduled send ${skipped.id}] "${skipped.topic}" for channel ${skipped.channel}, scheduled by ${skipped.createdBy.callsign} for ${skipped.at}, did not go out: ${reason}`,
+			`Checks at ${last.at} (${skipped.checks.require.join(", ")}): ${last.failed.map(failedLine).join(", ")}`,
+			`To send it anyway, schedule it again: actions.${station}.scheduleSend ${JSON.stringify({ channel: skipped.channel, ...(skipped.thread === null ? {} : { thread: skipped.thread }), topic: skipped.topic, intent: "<what it should say>", at: "<a time ahead>", prs: skipped.checks.prs, require: skipped.checks.require })}`,
+		].join("\n");
+		await reach.send({ id: to, body, requestId: `scheduled-send-${skipped.id}-skipped` });
+	};
+
 	const fire = async (reach: SendReach, record: ScheduledSend): Promise<void> => {
 		const last = await lastCheckOf(record);
-		if (record.checks.prs.length > 0 && last.passed.length === 0) {
-			await claim(record.id, (held) => ({ ...held, state: "skipped", lastCheck: last, reason: `Every item failed its checks at ${last.at}: ${last.failed.map((result) => `#${String(result.pr)} failed ${result.failed.join(", ")}`).join("; ")}.` }));
+		const unread = last.failed.filter(isUnread);
+		if (unread.length > 0 && record.unreadTries + 1 < UNREAD_TRIES) {
+			await claim(record.id, (held) => ({ ...held, lastCheck: last, unreadTries: held.unreadTries + 1 }));
 			return;
 		}
-		const composer = (await reach.isGone(record.createdBy.sessionId)) ? await reach.fallback() : record.createdBy.sessionId;
+		if (unread.length > 0) {
+			await skip(reach, record, last, `Could not read ${unread.map((result) => `#${String(result.pr)}`).join(", ")} after ${String(UNREAD_TRIES)} tries at ${last.at}: ${unread.map((result) => result.failed.join(", ")).join("; ")}.`);
+			return;
+		}
+		if (record.checks.prs.length > 0 && last.passed.length === 0) {
+			await skip(reach, record, last, `Every item failed its checks at ${last.at}: ${last.failed.map((result) => `#${String(result.pr)} failed ${result.failed.join(", ")}`).join("; ")}.`);
+			return;
+		}
+		const composer = await scheduler(reach, record);
 		const claimed = await claim(record.id, (held) => ({ ...held, state: "composing", composer, lastCheck: last }));
 		if (claimed === null) return;
 		await reach.send({ id: composer, body: composeMail(claimed, last), requestId: `scheduled-send-${claimed.id}` });
@@ -291,16 +329,18 @@ const isResult = (value: unknown): value is SendCheckResult => isRecord(value) &
 const isLastCheck = (value: unknown): value is LastCheck | null =>
 	value === null || (isRecord(value) && exactKeys(value, ["at", "passed", "failed"]) && isTimestamp(value.at) && isNumbers(value.passed) && Array.isArray(value.failed) && value.failed.every(isResult));
 
-const FIELDS = ["id", "channel", "thread", "topic", "intent", "checks", "at", "createdBy", "state", "composer", "lastCheck", "reason", "link", "createdAt", "updatedAt"] as const;
+const WRITTEN_BEFORE_TRIES = ["id", "channel", "thread", "topic", "intent", "checks", "at", "createdBy", "state", "composer", "lastCheck", "reason", "link", "createdAt", "updatedAt"] as const;
+const FIELDS = [...WRITTEN_BEFORE_TRIES, "unreadTries"] as const;
 
-export const decodeScheduledSend = (value: unknown): ScheduledSend => {
+export const decodeScheduledSend = (held: unknown): ScheduledSend => {
+	const value = isRecord(held) && exactKeys(held, WRITTEN_BEFORE_TRIES) ? { ...held, unreadTries: 0 } : held;
 	if (!isRecord(value) || !exactKeys(value, FIELDS)) throw new Error(SHAPE_ERROR);
 	const { checks, createdBy } = value;
 	const isChecks = isRecord(checks) && exactKeys(checks, ["prs", "require"]) && isNumbers(checks.prs) && isStrings(checks.require) && checks.require.every(isCheck);
 	const isCreator = isRecord(createdBy) && exactKeys(createdBy, ["sessionId", "callsign"]) && isLine(createdBy.sessionId) && isLine(createdBy.callsign);
 	const isShaped = isLine(value.id) && isLine(value.channel) && lineOrNull(value.thread) && isLine(value.topic) && isLine(value.intent) && isTimestamp(value.at)
 		&& isState(value.state) && lineOrNull(value.composer) && isLastCheck(value.lastCheck) && lineOrNull(value.reason) && lineOrNull(value.link)
-		&& isTimestamp(value.createdAt) && isTimestamp(value.updatedAt);
+		&& isTimestamp(value.createdAt) && isTimestamp(value.updatedAt) && Number.isSafeInteger(value.unreadTries) && (value.unreadTries as number) >= 0;
 	if (!isChecks || !isCreator || !isShaped) throw new Error(SHAPE_ERROR);
 	return value as ScheduledSend;
 };

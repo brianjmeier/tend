@@ -1,12 +1,13 @@
 import type { ActionCaller, ActionProps, InferActionInput } from "tend";
 
 import { messageOf } from "./lib/errors";
+import { prCheckJqOf } from "./lib/github-requests";
 import type { ManagedCommandRunner } from "./lib/managed-command";
 import { runChecked } from "./lib/managed-command";
 import {
 	createScheduledSends,
 	scheduledSendsInput,
-	SEND_CHECK_FIELDS,
+	sendCheckFieldsOf,
 	sendCheckResultOf,
 	type ScheduledSendStore,
 	type SendCheck,
@@ -37,13 +38,13 @@ const creatorOf = (caller: ActionCaller): SendCreator => {
 	return { sessionId: caller.sessionId, callsign: caller.callsign };
 };
 
-/** A PR's live checks, read from GitHub one PR at a time; a PR that cannot be read fails as unread. */
+/** A PR's live checks, read from GitHub one PR at a time with only the fields they need, already reduced; a PR that cannot be read is unread. */
 export const liveSendChecks = (runner: ManagedCommandRunner, repository: string, reviewBot: string) =>
 	async (prs: readonly number[], require: readonly SendCheck[]): Promise<SendCheckResult[]> => {
 		const results: SendCheckResult[] = [];
 		for (const pr of prs) {
 			try {
-				const read: unknown = JSON.parse(await runChecked(runner, ["gh", "pr", "view", String(pr), "--repo", repository, "--json", SEND_CHECK_FIELDS]));
+				const read: unknown = JSON.parse(await runChecked(runner, ["gh", "pr", "view", String(pr), "--repo", repository, "--json", sendCheckFieldsOf(require), "--jq", prCheckJqOf(reviewBot)]));
 				results.push(sendCheckResultOf(pr, read, require, reviewBot));
 			} catch (error) {
 				results.push({ pr, failed: [`unread (${messageOf(error)})`] });
@@ -65,7 +66,7 @@ export const scheduledSendActions = ({ station, store, now, newId, hours }: {
 	const unchecked = sendsWith(async () => { throw new Error("Only a pass checks PRs."); });
 	const actions = {
 		scheduleSend: {
-			description: "Schedule a Slack message to go out later, instead of Slack's scheduler. Give what it should say as intent and the PRs it is about with the checks each must pass; at `at` Tend checks each PR live, leaves out the ones that fail (skipping the message when none pass) and mails you, or a session Workers picks if you have gone, to write it and post it once. Scheduling the same topic for the same channel again updates that send.",
+			description: "Schedule a Slack message to go out later, instead of Slack's scheduler. Give what it should say as intent and the PRs it is about with the checks each must pass; at `at` Tend checks each PR live, leaves out the ones that fail (skipping the message and mailing you when none pass; a PR it cannot read is re-checked on the next passes first) and mails you, or a session Workers picks if you have gone, to write it and post it once. Scheduling the same topic for the same channel again updates that send.",
 			access: "all" as const,
 			input: scheduledSendsInput,
 			run: (_tend: unknown, input: InferActionInput<typeof scheduledSendsInput>, ctx: ActionProps) => unchecked.schedule(creatorOf(ctx.caller), input),

@@ -17,7 +17,7 @@ export type GitHubRequestPolicy = { workers: string; repository: string; reposit
 
 export const GITHUB_READS: readonly string[] = [
 	"gh pr list [-R <repo>] [--state open|closed|merged|all] [--head|--base|--author|--label <value>] [--json <fields>] [--limit <1-100>]",
-	"gh pr view <number> [-R <repo>] [--json <fields>]",
+	"gh pr view <number> [-R <repo>] [--json <fields>] [--jq <the PR check reduction>]",
 	"gh pr checks <number> [-R <repo>] [--json <fields>]",
 	"gh api [-X GET] repos/<repo>/<path>",
 ];
@@ -33,7 +33,26 @@ const isValue: FlagRule = (value) => value.length > 0 && !value.startsWith("-") 
 const isFields: FlagRule = (value) => /^[A-Za-z]+(,[A-Za-z]+)*$/.test(value);
 const isLimit: FlagRule = (value) => /^[1-9][0-9]*$/.test(value) && Number(value) <= MAX_LIMIT;
 const isPrNumber = (value: string | undefined): boolean => value !== undefined && /^[1-9][0-9]*$/.test(value);
+const BOT_LOGIN = /^[A-Za-z0-9-]+(\[bot\])?$/;
+const BOT_SLOT = "__BOT__";
+const PR_CHECK_JQ = [
+	`(if has("reviews") then .reviews |= ([.[] | select(.author.login == ${BOT_SLOT} and .state != "COMMENTED") | {author: {login: .author.login}, state, commit: {oid: .commit.oid}}] | .[-1:]) else . end)`,
+	`(if has("statusCheckRollup") then .statusCheckRollup |= (map(if .__typename == "CheckRun" then {__typename, name, status, conclusion, startedAt} else {__typename, context, state, startedAt} end) | group_by(.name // .context) | map(sort_by(if (.status // "COMPLETED") != "COMPLETED" then "~" else (.startedAt // "") end) | last | del(.startedAt))) else . end)`,
+].join(" | ");
+const [JQ_BEFORE, JQ_AFTER] = PR_CHECK_JQ.split(BOT_SLOT) as [string, string];
+
+/** The one --jq PRs answers on `gh pr view`: a PR's check fields cut to the review bot's last verdict and each check's latest state. */
+export const prCheckJqOf = (bot: string): string => {
+	if (!BOT_LOGIN.test(bot)) throw new Error(`${JSON.stringify(bot)} is not a GitHub login.`);
+	return `${JQ_BEFORE}${JSON.stringify(bot)}${JQ_AFTER}`;
+};
+
+const isPrCheckJq: FlagRule = (value) => {
+	const bot = /^"([^"]*)"$/.exec(value.slice(JQ_BEFORE.length, value.length - JQ_AFTER.length))?.[1];
+	return bot !== undefined && BOT_LOGIN.test(bot) && prCheckJqOf(bot) === value;
+};
 const VIEW_FLAGS: Readonly<Record<string, FlagRule>> = { "--json": isFields };
+const PR_VIEW_FLAGS: Readonly<Record<string, FlagRule>> = { ...VIEW_FLAGS, "--jq": isPrCheckJq };
 const LIST_FLAGS: Readonly<Record<string, FlagRule>> = {
 	"--json": isFields,
 	"--limit": isLimit,
@@ -50,7 +69,7 @@ const prReadOf = (argv: readonly string[], repository: string, isRepository: IsR
 	const positional = sub === "list" ? 3 : 4;
 	if (sub !== "list" && sub !== "view" && sub !== "checks") return null;
 	if (sub !== "list" && !isPrNumber(argv[3])) return null;
-	const rules = sub === "list" ? LIST_FLAGS : VIEW_FLAGS;
+	const rules = { list: LIST_FLAGS, view: PR_VIEW_FLAGS, checks: VIEW_FLAGS }[sub];
 	const rest = argv.slice(positional);
 	if (rest.length % 2 !== 0) return null;
 	const seen = new Set<string>();

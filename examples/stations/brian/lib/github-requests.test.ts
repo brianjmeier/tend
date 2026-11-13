@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import type { StationRequest, Tend } from "tend";
 import { requestTestKit } from "tend/testing";
 
-import { answerGitHubRequests, gitHubAnswererOf, GITHUB_READS, recoverGitHubRequests, routedGitHubRunner } from "./github-requests";
+import { answerGitHubRequests, gitHubAnswererOf, GITHUB_READS, prCheckJqOf, recoverGitHubRequests, routedGitHubRunner } from "./github-requests";
 import { type ManagedCommandRunner } from "./managed-command";
 
 const requestIo = () => {
@@ -193,6 +193,9 @@ describe("Workers' GitHub request to PRs", () => {
 			[...view.slice(0, 5), "somebody/private", ...view.slice(6)],
 			["gh", "pr", "checks", "42", "--repo", "somebody/private", "--json", "name,state"],
 			[...view, "--jq", "."],
+			[...view, "--jq", prCheckJqOf("coderabbitai").replace("coderabbitai", "x\") | $ENV | (\"")],
+			[...view, "--jq", `${prCheckJqOf("coderabbitai")} | $ENV`],
+			[...checks, "--jq", prCheckJqOf("coderabbitai")],
 			["gh", "pr", "view", "42", "--repo", "brian/tend", "--json", "number", "--json", "state"],
 			["gh", "pr", "merge", "42", "--repo", "brian/tend"],
 			["gh", "api", "-X", "POST", "repos/brian/tend/issues/42/comments", "-f", "body=x"],
@@ -233,6 +236,16 @@ describe("Workers' GitHub request to PRs", () => {
 			["gh", "api", "-X", "GET", "repos/brian/tend/commits/abc123/check-runs?per_page=10"],
 		]);
 		expect(kit.standing.map((request) => request.outcome.state)).toEqual(asked.map(() => "settled"));
+	});
+
+	test("PRs answers a PR view reduced by the check read's own --jq, for a bot login", async () => {
+		const kit = requestTestKit({ stations: ["workers", "fixers"] });
+		const argv = ["gh", "pr", "view", "42", "--repo", "get-theo-ai/monorepo", "--json", "state,headRefOid,reviews", "--jq", prCheckJqOf("coderabbitai[bot]")];
+		await kit.handle("workers").open({ to: "fixers", kind: "github", input: { argv } });
+		const executed: string[][] = [];
+		await answerGitHubRequests(kit.handle("fixers"), kit.props("fixers").requests, { run: async (ran) => { executed.push([...ran]); return { exitCode: 0, stdout: "{}", stderr: "" }; } }, policy);
+		expect(executed).toEqual([argv]);
+		expect(() => prCheckJqOf("x\" | $ENV")).toThrow(/login/);
 	});
 
 	test("a write is refused at once, before any request opens, naming the reads PRs answers", async () => {

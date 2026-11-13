@@ -20,6 +20,7 @@ const record = (id: string, over: Partial<ScheduledSend> = {}): ScheduledSend =>
 	state: "scheduled",
 	composer: null,
 	lastCheck: null,
+	unreadTries: 0,
 	reason: null,
 	link: null,
 	createdAt: "2026-11-12T14:00:00.000Z",

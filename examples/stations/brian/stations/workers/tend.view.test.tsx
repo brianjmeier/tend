@@ -236,7 +236,7 @@ describe("a station's own setup", () => {
 describe("the Workers page", () => {
   test("the Scheduled messages view lists upcoming sends from any station with Edit and Cancel, and Cancel cancels", async () => {
     const d = daemon()
-    const send = { id: "send-1", channel: "C0BHS7JUP1B", thread: null, topic: "pr-market:#4432", intent: "Ask for a review of #4432", checks: { prs: [4432], require: ["ci-green" as const] }, at: "2026-11-13T17:00:00.000Z", createdBy: { sessionId: "sess-fixer", callsign: "quiet-owl" }, state: "scheduled" as const, composer: null, lastCheck: null, reason: null, link: null, createdAt: "2026-11-12T14:00:00.000Z", updatedAt: "2026-11-12T14:00:00.000Z" }
+    const send = { id: "send-1", channel: "C0BHS7JUP1B", thread: null, topic: "pr-market:#4432", intent: "Ask for a review of #4432", checks: { prs: [4432], require: ["ci-green" as const] }, at: "2026-11-13T17:00:00.000Z", createdBy: { sessionId: "sess-fixer", callsign: "quiet-owl" }, state: "scheduled" as const, composer: null, lastCheck: null, unreadTries: 0, reason: null, link: null, createdAt: "2026-11-12T14:00:00.000Z", updatedAt: "2026-11-12T14:00:00.000Z" }
     const view = render(
       <TendViewProvider runtime={runtime}>
         <WorkersView draw={draw({ scheduledSends: [send] })} sessions={[fix, bare]} frame={null} dispatch={d.dispatch} stage={stageOf([], [])} />

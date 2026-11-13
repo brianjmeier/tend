@@ -609,6 +609,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-454 — A stuck babysit hand-off never rewrites a PR description, and gives up instead of looping](upkeep/issues/454-a-stuck-babysit-handoff-never-rewrites-a-pr-description.md) | bug | done |
 | [UPK-455 — The main-thread watch reads the heap only at its beats, and cheaply](upkeep/issues/455-the-main-thread-watch-reads-the-heap-only-at-its-beats.md) | bug | done |
 | [UPK-456 — A provider outage moves Safety's reviewers to another upstream](upkeep/issues/456-a-provider-outage-moves-safety-reviewers-to-another-upstream.md) | bug | done |
+| [UPK-457 — A scheduled send reads its PRs small, re-checks a PR it cannot read, and never skips silently](upkeep/issues/457-a-scheduled-send-reads-prs-small-and-never-skips-silently.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

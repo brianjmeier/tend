@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { createScheduledSends, sendCheckResultOf, type ScheduledSend, type SendCheckResult, type SendReach } from "./scheduled-sends";
+import { createScheduledSends, decodeScheduledSend, sendCheckResultOf, type ScheduledSend, type SendCheckResult, type SendReach } from "./scheduled-sends";
 import { BRIAN_WORKING_HOURS, createWorkingHours } from "./working-hours";
 
 const WEDNESDAY_8_PT = Date.parse("2026-11-11T08:00:00-08:00");
@@ -26,7 +26,7 @@ const world = (results: readonly SendCheckResult[] = []) => {
 	const sent: { id: string; body: string; requestId: string }[] = [];
 	const gone = new Set<string>();
 	const read: number[][] = [];
-	const make = () => createScheduledSends({
+	const make = (answer: (prs: readonly number[]) => SendCheckResult[] = (prs) => results.filter((result) => prs.includes(result.pr))) => createScheduledSends({
 		station: "workers",
 		store,
 		now: () => now,
@@ -34,7 +34,7 @@ const world = (results: readonly SendCheckResult[] = []) => {
 		hours: createWorkingHours(BRIAN_WORKING_HOURS),
 		check: async (prs) => {
 			read.push([...prs]);
-			return results.filter((result) => prs.includes(result.pr));
+			return answer(prs);
 		},
 	});
 	const reach: SendReach = {
@@ -90,17 +90,60 @@ describe("scheduled sends", () => {
 		await expect(sends.edit({ id: record.id, intent: "again" })).rejects.toThrow(/cancelled/);
 	});
 
-	test("at its time, a record whose checks all fail becomes skipped with the reason and wakes nobody", async () => {
+	test("at its time, a record whose checks all fail becomes skipped with the reason and mails its scheduler once", async () => {
 		const { sends, reach, sent, advance } = world([{ pr: 4432, failed: ["coderabbit-approved-at-head"] }]);
 		const record = await sends.schedule(ALICE, NUDGE);
 		await sends.pass(reach);
 		expect(sent).toEqual([]);
 		advance(Date.parse(WEDNESDAY_9_PT));
 		await sends.pass(reach);
-		expect(sent).toEqual([]);
+		await sends.pass(reach);
 		const [skipped] = await sends.list();
 		expect(skipped).toMatchObject({ id: record.id, state: "skipped" });
 		expect(skipped!.reason).toContain("#4432 failed coderabbit-approved-at-head");
+		expect(sent).toHaveLength(1);
+		expect(sent[0]!.id).toBe("alice");
+		expect(sent[0]!.body).toContain("#4432 (failed coderabbit-approved-at-head)");
+		expect(sent[0]!.body).toContain("actions.workers.scheduleSend");
+	});
+
+	test("a skip whose scheduler has gone mails the session the station picks", async () => {
+		const { sends, reach, sent, gone, advance } = world([{ pr: 4432, failed: ["open"] }]);
+		await sends.schedule(ALICE, NUDGE);
+		gone.add("alice");
+		advance(Date.parse(WEDNESDAY_9_PT));
+		await sends.pass(reach);
+		expect(sent.map((mail) => mail.id)).toEqual([LEAD]);
+	});
+
+	test("a PR that cannot be read keeps the send scheduled, and the next pass sends it once the read succeeds", async () => {
+		const answers: SendCheckResult[][] = [[{ pr: 4432, failed: ["unread (GitHub command ran, but its result exceeds the request's 16 KiB limit.)"] }], [{ pr: 4432, failed: [] }]];
+		const { make, reach, sent, advance } = world();
+		const sends = make((prs) => answers.shift()!.filter((result) => prs.includes(result.pr)));
+		await sends.schedule(ALICE, NUDGE);
+		advance(Date.parse(WEDNESDAY_9_PT));
+		await sends.pass(reach);
+		expect(sent).toEqual([]);
+		expect((await sends.list())[0]).toMatchObject({ state: "scheduled", unreadTries: 1 });
+		await sends.pass(reach);
+		expect(sent).toHaveLength(1);
+		expect(sent[0]!.body).toContain("Include: #4432");
+		expect((await sends.list())[0]).toMatchObject({ state: "composing" });
+	});
+
+	test("after three unread passes the send is skipped with the read error and its scheduler is mailed once", async () => {
+		const unread = "unread (GitHub command ran, but its result exceeds the request's 16 KiB limit.)";
+		const { sends, reach, sent, read, advance } = world([{ pr: 4432, failed: [unread] }]);
+		await sends.schedule(ALICE, NUDGE);
+		advance(Date.parse(WEDNESDAY_9_PT));
+		for (let pass = 0; pass < 4; pass++) await sends.pass(reach);
+		expect(read).toHaveLength(3);
+		const [skipped] = await sends.list();
+		expect(skipped).toMatchObject({ state: "skipped" });
+		expect(skipped!.reason).toContain(unread);
+		expect(sent).toHaveLength(1);
+		expect(sent[0]!.id).toBe("alice");
+		expect(sent[0]!.body).toContain(`#4432 (could not be read: ${unread})`);
 	});
 
 	test("a partly passing record wakes its scheduler with only the passing items", async () => {
@@ -182,6 +225,13 @@ describe("scheduled sends", () => {
 		await sends.pass(reach);
 		expect(read).toEqual([]);
 		expect(sent).toHaveLength(1);
+	});
+
+	test("a send stored before unread tries were counted reads as having none", async () => {
+		const { sends } = world();
+		const { unreadTries: _counted, ...stored } = await sends.schedule(ALICE, NUDGE);
+		expect(decodeScheduledSend(stored).unreadTries).toBe(0);
+		expect(() => decodeScheduledSend({ ...stored, unreadTries: -1 })).toThrow(/not the shape/);
 	});
 
 	test("unknown checks and past times are refused", async () => {
