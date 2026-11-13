@@ -6088,8 +6088,7 @@ export const createConversationHost = (options: {
     }
     if (removed.size === 0) return
     await writer.write(document => ({
-      ...document,
-      stations: document.stations.map(station => ({ ...station, sessions: station.sessions.map(session => withoutRemoved(session, removed)) })),
+      ...withEachTendy(document, session => withoutRemoved(session, removed)),
       archived: document.archived.map(entry => ({ ...entry, session: withoutRemoved(entry.session, removed) })),
     }))
   }
@@ -6138,7 +6137,7 @@ export const createConversationHost = (options: {
       return next === document ? undefined : next
     })
     const before = writer.current()
-    await pruneRetired([...before.stations.flatMap(station => station.sessions), ...before.archived.map(entry => entry.session)].filter(session => session.machine === machineId)).catch((error: unknown) => {
+    await pruneRetired(everyTendy(before).filter(session => session.machine === machineId)).catch((error: unknown) => {
       diagnose("[tend] the folders conversations left could not be pruned; the next boot tries again:", error)
     })
     const document = writer.current()

@@ -421,10 +421,7 @@ describe("a program switch", () => {
       mkdirSync(path)
       writeFileSync(join(path, "tend-handoff.json"), "{}")
     }
-    await writer.write(document => ({
-      ...document,
-      stations: document.stations.map(station => ({ ...station, sessions: station.sessions.map(session => session.id === id ? mapConversationRun(session, run => ({ ...run, retired: old })) : session) })),
-    }))
+    await writer.write(document => withTendy(document, id, session => mapConversationRun(session, run => ({ ...run, retired: old }))))
     const current = runOf(writer, id).stateDir!
     await host.stop()
     await writer.close()
