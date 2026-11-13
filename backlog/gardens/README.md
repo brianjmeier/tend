@@ -284,12 +284,23 @@ Left open by the daemon work, for Brian:
 - Tendies stand side by side, with no names and no frame, wherever they are
   listed: in the `tendies` and `tendies-started` components and inside a
   Tendy's conversation, where the station shell drew cards. Each wears its
-  role's colour. The Tendies one started stand in a ring right beside it,
-  rings inside rings, so a Tendy's Tendy's Tendy shows at the top level. A
-  working Tendy bobs, an asking one hops and carries an amber dot, an idle
-  one is dimmed; motion stops for a person who asked for less of it.
-  Hovering one says its role and what it last said, and a press opens it.
-- Unfolded, the same list is one line a Tendy: state, Tendy, name, role in
+  role's colour. Only the first level stands there: Brian ruled on
+  2026-11-13 that "children of children dont matter on the top view", after
+  rings and then shrinking sizes both read badly. Hovering one says its
+  role, what it last said and how many it started, and a press opens it.
+- A Tendy says its state by its pose, from the drawn animation set: Quiet
+  when idle, Working with its card, Attentive with an amber dot when it
+  asks, and the board's Tendy Presenting while it has something to say.
+  The poses play side by side, each a few beats ahead of the last, and
+  hold their resting frame for a person who asked for less motion and
+  wherever a Tendy is drawn in a line or a card.
+- Every region is a tile on a deeper paper, with one heading voice, and
+  takes the height of what it holds; the canvas, a conversation, the
+  sidebar and a drawing fill their cell. The count beside Needs you is the
+  one amber mark on a board. An ask leads with its question, under who
+  asks, over its choices. A proposed region says so in a band at its top,
+  with Keep and Drop beside the words.
+- Details beside the heading turns the same list into one line a Tendy: state, Tendy, name, role in
   the role's colour, what it last said, age and ⋯. In `tendies` the lines
   sort each Tendy by its own state, so Needs you counts who asks, and a
   Tendy another started says where it sits.
@@ -347,12 +358,22 @@ Left open by the shell, for Brian:
 - What a Tendy says on hover is its last status line as its program wrote
   it. A short sentence written for this ("Scouting for missing tests") is
   prompt work, not done.
-- A Tendy's state shows as a two-frame hop of the still sprite. The drawn
-  animations under `backlog/tendy-companion/animation-sprites` are not in
-  the app.
-- The floating Tendy is the 60-pixel sprite drawn at one and a half times
-  its size. The sharper set under `backlog/tendy-companion/animation-sprites`
-  is 4.7 MB a colour and is not in the app.
+- The sprite sheets are the quarter-size ones the Rust app already ships
+  (`dioxus/crates/tend-app/assets`, 60 by 64 a frame, about 480 KB a
+  colour), copied to `packages/gardens/assets` and loaded as module assets.
+  They stay out of `packages/renderer/public`, which the phone app and so
+  the Linux daemon bundle copy whole. `sprite-poses.ts` holds the frames
+  and timings of `bundle/manifest.json`; nothing fails yet when the two
+  drift.
+- The floating Tendy is a 60-pixel frame drawn at one and a half times its
+  size, so it is soft. The full-size set is 4.7 MB a colour.
+- Frame timing was measured on the running page in Chromium and WebKit:
+  every moving frame lands 31 to 36 ms after the last. Shimmer on the
+  displayed pixels was not measured, and no person has watched it yet.
+- The set's README says colour "is an association, not a role". Here a
+  Tendy wears its role's colour, as ruled on 2026-11-13.
+- A Tendy in the faces view shows its own state. One that is idle while a
+  Tendy it started asks shows Quiet; the ask is in Needs you.
 - In a narrow column a Tendy's line drops its machine and shortens its name.
   below the name. The row is the kit's. A sidebar uses `gardens` instead.
 
