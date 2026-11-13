@@ -16,6 +16,7 @@ import {
   buildStationViewStyles,
   buildStationViewStylesFromCandidates,
   stationViewStylesSnippet,
+  type ViewSheets,
   withReachedLibrary,
   type StyleCandidateFile,
 } from "./station-view-styles"
@@ -218,6 +219,7 @@ const reachedPathsOf = (inputs: readonly string[], stationDirectory: string, nam
 export const buildStationViewModule = async (
   viewPath: string,
   captured?: CapturedView,
+  sheets?: ViewSheets,
 ): Promise<string> => {
   let build: Bun.BuildOutput & ReachedMetafile
   try {
@@ -252,8 +254,8 @@ export const buildStationViewModule = async (
     const stationInputs = captured?.stationInputs ?? await stationInputsOf(stationDirectory)
     const reached = reachedPathsOf([...Object.keys(build.metafile.inputs), ...stationInputs], stationDirectory, captured?.namespace)
     const { css, hash } = await (captured === undefined
-      ? buildStationViewStyles(stationDirectory, reached)
-      : buildStationViewStylesFromCandidates(await withReachedLibrary(captured.styleCandidates, stationDirectory, reached)))
+      ? buildStationViewStyles(stationDirectory, reached, sheets)
+      : buildStationViewStylesFromCandidates(await withReachedLibrary(captured.styleCandidates, stationDirectory, reached), sheets))
     source = `${stationViewStylesSnippet(css, hash)}\n${bundledSource}`
   } catch (error) {
     throw new Error(describeViewBuildFailure(error))

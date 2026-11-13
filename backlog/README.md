@@ -603,6 +603,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-448 — A stopped loop pass no longer strands Worker launches: cached services take the caller's handle per call](upkeep/issues/448-a-stopped-loop-pass-no-longer-strands-cached-services.md) | bug | done |
 | [UPK-449 — Start-up staggers stations' first passes, samples only after a block, slices the first state save, and stops stringifying every station per reconcile](upkeep/issues/449-start-up-staggers-first-passes-and-samples-cheaply.md) | bug | done |
 | [UPK-450 — Read-only git needs no review, and a check says who started a Worker](upkeep/issues/450-read-only-git-needs-no-review.md) | bug | done |
+| [UPK-451 — View sheets scan in linear time, outlive a restart on disk, and rebuild in named slices](upkeep/issues/451-view-sheets-scan-linearly-and-outlive-a-restart.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

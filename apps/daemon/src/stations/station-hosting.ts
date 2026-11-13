@@ -66,6 +66,7 @@ import { gatedSessionChanges, gatedSessionsOf } from "../permissions/gated-sessi
 import { openStationSourceFilesystem, type StationSourceFilesystem, type RecordedSourceTree, type SourceDirectoryIdentity } from "./station-source-filesystem"
 import { decodeCapturedStationSource, type CapturedStationSource } from "./station-source-snapshot"
 import { buildStationViewModule } from "./station-view"
+import { openStationViewSheets } from "./station-view-styles"
 import { keepRecentStationViews } from "./station-view-history"
 import { STATION_ENTRY_FILENAME, STATION_VIEW_FILENAME, stationEntryNameInDirectory } from "./station-discovery"
 import type { StationDiscoveryWorker } from "./station-discovery-worker-protocol"
@@ -677,6 +678,7 @@ export const startStationHosting = (options: {
   const hostingScope = options.runtime.scope("hosting")
   const discovery = { runtime: options.runtime, worker: options.discoveryWorker }
   const composedStationsRoot = join(stateDirectory, "stations")
+  const viewSheets = openStationViewSheets(stateDirectory, options.mainThread ?? UNWATCHED)
   const machineId = options.machineId ?? "local"
   const credentialBackend = options.credentials ?? openCredentialFiles(credentialsDirectoryOf(stateDirectory))
   const timers = options.timers
@@ -2998,7 +3000,7 @@ export const startStationHosting = (options: {
           state.viewFailed?.fingerprint !== fingerprint.whole
         ) {
           try {
-            const source = await buildStationViewModule(viewPath)
+            const source = await buildStationViewModule(viewPath, undefined, viewSheets)
             recordView(state, {
               fingerprint: fingerprint.whole,
               activationFingerprint,
@@ -3110,6 +3112,7 @@ export const startStationHosting = (options: {
   let live = false
   const markLive = (): void => {
     if (!admitting()) return
+    if (!live) void viewSheets.prune().catch(reportReconciliationFailureSafely)
     live = true
     firstLive.resolve()
     queueSendingHome(writer.current())

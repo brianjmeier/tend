@@ -2,8 +2,8 @@
 
 import { createHash } from "node:crypto"
 import { CARRIED_UI_DIRECTORY } from "../../../../packages/protocol/src/station-view-surface"
-import { readdir, readFile, realpath, stat } from "node:fs/promises"
-import { extname, join, relative, resolve, sep } from "node:path"
+import { mkdir, readdir, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises"
+import { basename, extname, join, relative, resolve, sep } from "node:path"
 import { compile } from "tailwindcss"
 import themeCss from "tailwindcss/theme.css" with { type: "text" }
 import utilitiesCss from "tailwindcss/utilities.css" with { type: "text" }
@@ -11,6 +11,8 @@ import utilitiesCss from "tailwindcss/utilities.css" with { type: "text" }
 import designSystemCss from "../../../../packages/kit/src/design-system.css" with { type: "text" }
 
 import { sharedUiRootFor } from "./station-view-resolution"
+import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
+import { UNWATCHED, type MainThreadWatch } from "../runtime/main-thread-watch"
 import { compareSpecificity, rulesOf, specificityOf, type Specificity } from "./css-specificity"
 
 const themeText = themeCss as unknown as string
@@ -134,18 +136,18 @@ const fingerprintFor = (files: readonly StyleCandidateFile[]): string => {
   return fingerprint.digest("hex")
 }
 
-const stylesheetCache = new Map<
-  string,
-  { readonly css: string; readonly hash: string }
->()
-
 type CompileStyles = typeof compile
 
 const QUOTE_BEFORE_PROPERTY_COLON = /^\[[^:\]]*["'][^:\]]*:/
 const isMisnamedArbitraryProperty = (token: string): boolean =>
   QUOTE_BEFORE_PROPERTY_COLON.test(token)
 
-const carriesDeclarationDelimiter = (token: string): boolean => {
+const isUrlFunctionAt = (token: string, open: number): boolean => {
+  if (open < 3 || token.slice(open - 3, open).toLowerCase() !== "url") return false
+  return open === 3 || !/[\w-]/.test(token[open - 4]!)
+}
+
+export const carriesDeclarationDelimiter = (token: string): boolean => {
   let quote: string | null = null
   let inUrl = false
   for (let index = 0; index < token.length; index += 1) {
@@ -156,7 +158,7 @@ const carriesDeclarationDelimiter = (token: string): boolean => {
       if (character === quote) quote = null
     } else if (character === '"' || character === "'") {
       quote = character
-    } else if (character === "(" && /(?:^|[^\w-])url$/i.test(token.slice(0, index))) {
+    } else if (character === "(" && isUrlFunctionAt(token, index)) {
       inUrl = true
     } else if (character === ")") {
       inUrl = false
@@ -167,50 +169,50 @@ const carriesDeclarationDelimiter = (token: string): boolean => {
   return false
 }
 
+type CandidateScan = {
+  readonly candidates: Map<string, StyleCandidateFile>
+  readonly refused: Set<string>
+}
+
+const openCandidateScan = (): CandidateScan => ({ candidates: new Map(), refused: new Set() })
+
+const isTokenBoundary = (character: string): boolean =>
+  character === '"' || character === "'" || character === "`" || /\s/.test(character)
+
+const scanCandidatesOf = (scan: CandidateScan, file: StyleCandidateFile): void => {
+  const { candidates, refused } = scan
+  let token = ""
+  let brackets = 0
+  const flush = () => {
+    if (token.length > 0 && !candidates.has(token) && !refused.has(token)) {
+      if (carriesDeclarationDelimiter(token) || isMisnamedArbitraryProperty(token)) refused.add(token)
+      else candidates.set(token, file)
+    }
+    token = ""
+  }
+  for (const character of file.content) {
+    if (character === "\n") {
+      flush()
+      brackets = 0
+      continue
+    }
+    if (character === "[") brackets += 1
+    if (character === "]" && brackets > 0) brackets -= 1
+    if (brackets === 0 && isTokenBoundary(character)) flush()
+    else token += character
+  }
+  flush()
+}
+
+const sortedCandidatesOf = (scan: CandidateScan): ReadonlyMap<string, StyleCandidateFile> =>
+  new Map([...scan.candidates].sort(([left], [right]) => compareText(left, right)))
+
 export const tailwindCandidatesFrom = (
   files: readonly StyleCandidateFile[],
 ): ReadonlyMap<string, StyleCandidateFile> => {
-  const candidates = new Map<string, StyleCandidateFile>()
-  for (const file of files) {
-    const { content } = file
-    let token = ""
-    let brackets = 0
-    const flush = () => {
-      if (
-        token.length > 0 &&
-        !carriesDeclarationDelimiter(token) &&
-        !isMisnamedArbitraryProperty(token) &&
-        !candidates.has(token)
-      ) {
-        candidates.set(token, file)
-      }
-      token = ""
-    }
-    for (const character of content) {
-      if (character === "\n") {
-        flush()
-        brackets = 0
-        continue
-      }
-      if (character === "[") brackets += 1
-      if (character === "]" && brackets > 0) brackets -= 1
-      if (
-        brackets === 0 &&
-        (character === '"' ||
-          character === "'" ||
-          character === "`" ||
-          /\s/.test(character))
-      ) {
-        flush()
-      } else {
-        token += character
-      }
-    }
-    flush()
-  }
-  return new Map(
-    [...candidates].sort(([left], [right]) => compareText(left, right)),
-  )
+  const scan = openCandidateScan()
+  for (const file of files) scanCandidatesOf(scan, file)
+  return sortedCandidatesOf(scan)
 }
 
 const reachedLibraryOf = async (stationDirectory: string, reached: ReadonlySet<string>): Promise<(path: string) => boolean> => {
@@ -231,11 +233,152 @@ export const withReachedLibrary = async (
   return files.filter((file) => admits(file.path))
 }
 
+export type ViewSheet = { readonly css: string; readonly hash: string }
+
+export type ViewSheets = {
+  readonly build: (files: readonly StyleCandidateFile[], owner: string | undefined) => Promise<ViewSheet>
+  readonly prune: () => Promise<void>
+}
+
+const SHEET_FILE_SUFFIX = ".json"
+
+const diskKeyOf = (hash: string): string =>
+  createHash("sha256").update(TEND_BUILD_ID).update("\0").update(hash).digest("hex")
+
+const sheetFrom = (text: string, hash: string): ViewSheet | undefined => {
+  const parsed: unknown = JSON.parse(text)
+  if (typeof parsed !== "object" || parsed === null) return undefined
+  const { css, hash: stored } = parsed as Record<string, unknown>
+  return typeof css === "string" && stored === hash ? { css, hash } : undefined
+}
+
+const openSheetShelf = (directory: string | undefined) => {
+  const used = new Set<string>()
+  let staging = 0
+  const pathOf = (key: string): string => join(directory ?? "", `${key}${SHEET_FILE_SUFFIX}`)
+  return {
+    read: async (hash: string): Promise<ViewSheet | undefined> => {
+      if (directory === undefined) return undefined
+      const key = diskKeyOf(hash)
+      used.add(key)
+      try {
+        return sheetFrom(await readFile(pathOf(key), "utf8"), hash)
+      } catch {
+        return undefined
+      }
+    },
+    write: async (sheet: ViewSheet): Promise<void> => {
+      if (directory === undefined) return
+      const key = diskKeyOf(sheet.hash)
+      used.add(key)
+      const path = pathOf(key)
+      staging += 1
+      const staged = `${path}.${String(staging)}.partial`
+      try {
+        await mkdir(directory, { recursive: true })
+        await writeFile(staged, JSON.stringify(sheet), { mode: 0o600 })
+        await rename(staged, path)
+      } catch {
+        await rm(staged, { force: true })
+      }
+    },
+    prune: async (): Promise<void> => {
+      if (directory === undefined) return
+      const names = await readdir(directory).catch(() => [])
+      await Promise.all(names
+        .filter((name) => !used.has(name.slice(0, name.indexOf("."))))
+        .map((name) => rm(join(directory, name), { force: true })))
+    },
+  }
+}
+
+const sheetLabelOf = (owner: string | undefined): string =>
+  owner === undefined ? "the view sheet" : `the view sheet of "${basename(owner)}"`
+
+export const openViewSheets = (options: {
+  readonly directory: string | undefined
+  readonly mainThread: MainThreadWatch
+  readonly compileStyles: CompileStyles
+}): ViewSheets => {
+  const { mainThread, compileStyles } = options
+  const remembered = new Map<string, ViewSheet>()
+  const shelf = openSheetShelf(options.directory)
+  const remember = (key: string, sheet: ViewSheet): void => {
+    remembered.delete(key)
+    if (remembered.size >= MAXIMUM_CACHED_STYLESHEETS) {
+      const oldest = remembered.keys().next().value
+      if (oldest !== undefined) remembered.delete(oldest)
+    }
+    remembered.set(key, sheet)
+  }
+
+  const rebuild = async (files: readonly StyleCandidateFile[], hash: string, label: string): Promise<ViewSheet> => {
+    const compiler = await compileStyles(designSystemText, {
+      base: ".",
+      loadStylesheet: async (id: string, base: string) => {
+        if (id === "tailwindcss/theme.css") return { path: id, content: themeText, base }
+        if (id === "tailwindcss/utilities.css") return { path: id, content: utilitiesText, base }
+        throw new Error(`A view sheet may import only Tailwind's theme and utilities; "${id}" is neither.`)
+      },
+    })
+    const scan = openCandidateScan()
+    let origins: ReadonlyMap<string, StyleCandidateFile> = new Map()
+    let built = ""
+    let fault: SheetFault | null = null
+    const steps: Array<() => void> = [
+      ...files.map((file) => () => { scanCandidatesOf(scan, file) }),
+      () => { origins = sortedCandidatesOf(scan) },
+      () => { built = compiler.build([...origins.keys()]) },
+      () => { built = withoutRootTokens(built) },
+      () => { fault = sheetFaultOf(built) },
+    ]
+    let next = 0
+    await mainThread.sliced(label, () => {
+      steps[next]!()
+      next += 1
+      return next >= steps.length
+    })
+    const found = fault as SheetFault | null
+    if (found !== null) throw new Error(`the view's sheet ${describeSheetFault(found, origins)}`)
+    return { css: built, hash }
+  }
+
+  return {
+    build: async (files, owner) => {
+      const hash = fingerprintFor(files)
+      const key = owner ?? hash
+      const cached = remembered.get(key)
+      if (cached !== undefined && cached.hash === hash) {
+        remember(key, cached)
+        return cached
+      }
+      const label = sheetLabelOf(owner)
+      return mainThread.phase(label, async () => {
+        const stored = await shelf.read(hash)
+        if (stored !== undefined) {
+          remember(key, stored)
+          return stored
+        }
+        const sheet = await rebuild(files, hash, label)
+        remember(key, sheet)
+        await shelf.write(sheet)
+        return sheet
+      })
+    },
+    prune: shelf.prune,
+  }
+}
+
+export const openStationViewSheets = (stateDirectory: string, mainThread: MainThreadWatch): ViewSheets =>
+  openViewSheets({ directory: join(stateDirectory, "view-sheets"), mainThread, compileStyles: compile })
+
+const memoryViewSheets = openViewSheets({ directory: undefined, mainThread: UNWATCHED, compileStyles: compile })
+
 export const buildStationViewStyles = async (
   stationDirectory: string,
   reached: ReadonlySet<string>,
-  compileStyles: CompileStyles = compile,
-): Promise<{ readonly css: string; readonly hash: string }> => {
+  sheets: ViewSheets = memoryViewSheets,
+): Promise<ViewSheet> => {
   const stationsRoot = resolve(stationDirectory, "..")
   const files = await scanStyleCandidates([
     { base: stationsRoot, directory: stationDirectory },
@@ -245,51 +388,13 @@ export const buildStationViewStyles = async (
       directory: sharedUiRootFor(stationDirectory),
     },
   ], await reachedLibraryOf(stationDirectory, reached))
-  return buildStationViewStylesFromCandidates(
-    files,
-    compileStyles,
-    stationDirectory,
-  )
+  return sheets.build(files, stationDirectory)
 }
 
-export const buildStationViewStylesFromCandidates = async (
+export const buildStationViewStylesFromCandidates = (
   files: readonly StyleCandidateFile[],
-  compileStyles: CompileStyles = compile,
-  owner?: string,
-): Promise<{ readonly css: string; readonly hash: string }> => {
-  const hash = fingerprintFor(files)
-  const key = owner ?? hash
-  const cached = stylesheetCache.get(key)
-  if (cached !== undefined && cached.hash === hash) {
-    stylesheetCache.delete(key)
-    stylesheetCache.set(key, cached)
-    return { css: cached.css, hash }
-  }
-
-  const input = designSystemText
-  const compiler = await compileStyles(input, {
-    base: ".",
-    loadStylesheet: async (id: string, base: string) => {
-      if (id === "tailwindcss/theme.css") return { path: id, content: themeText, base }
-      if (id === "tailwindcss/utilities.css") return { path: id, content: utilitiesText, base }
-      throw new Error(`A view sheet may import only Tailwind's theme and utilities; "${id}" is neither.`)
-    },
-  })
-  const origins = tailwindCandidatesFrom(files)
-  const css = withoutRootTokens(compiler.build([...origins.keys()]))
-  const fault = sheetFaultOf(css)
-  if (fault !== null) {
-    throw new Error(`the view's sheet ${describeSheetFault(fault, origins)}`)
-  }
-
-  stylesheetCache.delete(key)
-  if (stylesheetCache.size >= MAXIMUM_CACHED_STYLESHEETS) {
-    const oldest = stylesheetCache.keys().next().value
-    if (oldest !== undefined) stylesheetCache.delete(oldest)
-  }
-  stylesheetCache.set(key, { css, hash })
-  return { css, hash }
-}
+  sheets: ViewSheets = memoryViewSheets,
+): Promise<ViewSheet> => sheets.build(files, undefined)
 
 const bracesBalance = (css: string): boolean => {
   let depth = 0
