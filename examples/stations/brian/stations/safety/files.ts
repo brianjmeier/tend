@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 
-import { isMissing } from "./lib/private-state";
+import { hasCode, isMissing } from "./lib/private-state";
 import type { Transcripts } from "./brian-said";
 import type { HeldChecks } from "./reviewer";
 import type { SafetyFiles } from "./station";
@@ -13,6 +13,14 @@ export const realSafetyFiles: SafetyFiles = {
 			return await readFile(path, "utf8");
 		} catch (error) {
 			if (isMissing(error)) return null;
+			throw error;
+		}
+	},
+	list: async (path) => {
+		try {
+			return await readdir(path);
+		} catch (error) {
+			if (isMissing(error) || hasCode(error, "ENOTDIR")) return null;
 			throw error;
 		}
 	},

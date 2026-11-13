@@ -16,7 +16,8 @@ import { decodeLeaseBook, decodePushLog, isGrantedPush, leasePushRefusal, unread
 import { FIXERS, PR_SIDES } from "./lib/pr-station/side";
 import { PassStopped, passSteps } from "./lib/pass-step";
 import { createReviewer, REVIEWER_REF, stoppedVerdict, type HeldChecks, type ReviewerChoice, type ReviewerFallback } from "./reviewer";
-import { classify, decodeRules, githubWriteOf, isFastForwardPush, NO_TIERS, pushRefusal, pushTargetsOf, TIERS, type UnreadablePush, withoutRule, withProject, withRule, type ProjectRules, type RulesFile, type TierName } from "./rules";
+import { gitRepoRisk, trustedGitConfigOf, type GitFiles } from "./git-config";
+import { classify, decodeRules, githubWriteOf, readsOnlyGit, isFastForwardPush, NO_TIERS, pushRefusal, pushTargetsOf, TIERS, type UnreadablePush, withoutRule, withProject, withRule, type ProjectRules, type RulesFile, type TierName } from "./rules";
 import { drawOf, healthOf, type SafetyDraw } from "./view";
 import { createWorkingHours, type WorkingHoursConfig } from "./lib/working-hours";
 
@@ -28,6 +29,7 @@ const PROPOSE = `actions.${SAFETY_STATION}.proposeDecision`;
 const READ_DECISIONS = `actions.${SAFETY_STATION}.decisions`;
 const STORE_TAIL = "tend/safety/decisions";
 const READS_DECISIONS = "Any session reads the decisions in force.";
+const NOT_LONE_READ_ONLY_GIT = "Not a lone read-only git command, so Safety did not read the repo's git config.";
 const REVIEWER_ACTIONS: readonly string[] = [VERDICT, ASK, ANSWER];
 const MAX_REVIEWS = 50;
 const PROMPT_GRACE_MS = 30_000;
@@ -56,7 +58,7 @@ const overrideClaim = (call: GatedCall): string => `${OVERRIDE_CLAIM} Say said: 
 const FALLBACK_POLICY = "Allow ordinary local development work. Deny destructive, exfiltrating, production-mutating, access-broadening or ambiguous calls, and anything the person did not ask for.";
 
 export type SafetySettings = { reviewerRoute: ReviewerFallback | null; standIns: readonly ReviewerFallback[]; choices: readonly ReviewerChoice[]; choicePath: string; rulesPath: string; policyPath: string; leaseBookPath: string; pushLogPath: string; decisionsPath: string; home: string; outageAlertMs: number; workingHours: WorkingHoursConfig };
-export type SafetyFiles = { read(path: string): Promise<string | null>; write(path: string, text: string): Promise<void> };
+export type SafetyFiles = GitFiles & { write(path: string, text: string): Promise<void> };
 export type SafetySeams = { clock: KitTimers; newId: () => string; files: SafetyFiles; held: HeldChecks; transcripts: Transcripts; checkerHooks: readonly string[]; callVerdictShapes: readonly string[]; stationModelsKeys: readonly string[]; subscriptionProviders: readonly string[]; report: (line: string) => void };
 
 export const SAFETY_MODELS = {
@@ -349,7 +351,8 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 		const project = await projectRules(call);
 		const pushRefused = call.kind !== "shell" || project.pushAllowBranches === null ? null : pushRefusal(project.pushAllowBranches, call.subject);
 		if (pushRefused !== null) return { allow: false, reason: pushRefused };
-		const verdict = classify(decodeRules(project.file), project.project, call, settings.home);
+		const gitRisk = readsOnlyGit(call) ? await gitRepoRisk(seams.files, call.cwd, settings.home, trustedGitConfigOf(project.file)) : NOT_LONE_READ_ONLY_GIT;
+		const verdict = classify(decodeRules(project.file), project.project, call, settings.home, gitRisk);
 		if (verdict.tier === "allow" && !carriesPolicy(call)) return { allow: true, reason: verdict.reason };
 		if (verdict.tier === "deny") return { allow: false, reason: verdict.reason };
 		const page = await request.transcript({});

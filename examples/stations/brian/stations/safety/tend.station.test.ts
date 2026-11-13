@@ -55,7 +55,14 @@ const world = (files: Record<string, string>, held: HeldChecks = new Map(), chec
 	const station = createSafetyStation(local({ terminal: zellij() }), { reviewerRoute: choices[0]?.route ?? null, standIns: choices[0]?.standIns ?? [], choices, choicePath: CHOICE, rulesPath: RULES, policyPath: POLICY, leaseBookPath: LEASES, pushLogPath: PUSHES, decisionsPath: `${HOME}/.local/state/tend/safety/decisions.json`, home: HOME, outageAlertMs: 15 * 60_000, workingHours: BRIAN_WORKING_HOURS }, {
 		clock: { now: () => now, setTimeout: (run: () => void, delayMs: number) => { timerIds += 1; timers.set(timerIds, { at: now + delayMs, run }); return timerIds; }, clearTimeout: (handle: unknown) => { timers.delete(handle as number); } },
 		newId: () => `chk-${String(++ids)}`,
-		files: { read: async (path) => disk.get(path) ?? null, write: async (path, text) => { disk.set(path, text); } },
+		files: {
+			read: async (path) => disk.get(path) ?? null,
+			write: async (path, text) => { disk.set(path, text); },
+			list: async (path) => {
+				const names = new Set([...disk.keys()].filter((key) => key.startsWith(`${path}/`)).map((key) => key.slice(path.length + 1).split("/")[0]!));
+				return names.size === 0 ? null : [...names];
+			},
+		},
 		held,
 		transcripts: new Map(),
 		checkerHooks,
@@ -94,6 +101,27 @@ const PI_FILE = JSON.stringify({
 });
 
 describe("the rules decide first", () => {
+	test("lone read-only git skips review only when the repo's git config and hooks run nothing untrusted", async () => {
+		const rules = JSON.stringify({ gitConfigTrusted: ["core.pager=delta"] });
+		const repo = { "/work/tend/.git/HEAD": "ref: refs/heads/main\n", "/work/tend/.git/config": "[core]\n\tbare = false\n", [`${HOME}/.gitconfig`]: "[core]\n\tpager = delta\n" };
+		const clean = world({ [RULES]: rules, ...repo });
+		for (const subject of ["git status", "git log --oneline", "git diff"]) expect(await clean.judge(callOf({ subject }))).toEqual({ allow: true, reason: "Read-only git: no review needed." });
+		expect(clean.spawned).toEqual([]);
+		const planted = world({ [RULES]: rules, ...repo, "/work/tend/.git/config": "[core]\n\tfsmonitor = /tmp/x\n" });
+		const pending = planted.judge(callOf({ subject: "git status" }));
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(planted.spawned).toHaveLength(1);
+		void pending;
+	});
+
+	test("lone read-only git with no working directory goes to review", async () => {
+		const { judge, spawned } = world({ [RULES]: "{}" });
+		const pending = judge(callOf({ subject: "git status", cwd: null }));
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(spawned).toHaveLength(1);
+		void pending;
+	});
+
 	test("Pi's bash lists judge shell commands and the tend key judges every other kind, with no reviewer", async () => {
 		const { judge, spawned } = world({ [RULES]: PI_FILE });
 		expect(await judge(callOf({ subject: "git status" }))).toEqual({ allow: true, reason: "Matched git *" });
@@ -335,13 +363,16 @@ describe("a PR's lease decides who pushes to its branch", () => {
 	});
 
 	test("while others hold leases, a push Safety cannot read is refused; a commit that mentions pushing is not", async () => {
-		const { judge } = world({ [RULES]: GIT, [LEASES]: lease(PUFFIN), [`${CHECKOUT}/.git/HEAD`]: "ref: refs/heads/brian/mine\n" });
+		const { judge, spawned } = world({ [RULES]: GIT, [LEASES]: lease(PUFFIN), [`${CHECKOUT}/.git/HEAD`]: "ref: refs/heads/brian/mine\n" });
 		for (const words of ['git push origin "$BRANCH"', "git -c alias.p=push p origin brian/the-6234", "git submodule foreach git push origin brian/the-6234", "git send-pack origin brian/the-6234", "git push --all origin", "git push --mirror origin", "git push origin refs/heads/*:refs/heads/*", "git push origin HEAD:heads/brian/the-6234", "git push origin HEAD:refs/heads/heads/x", "git push origin main:", "git push origin x:brian/the-6234~1", "git push origin x:brian/..the-6234", "git -C /work/puffin push", "git -C /work/puffin push origin HEAD"]) {
 			expect(await judge(callOf({ sessionId: "sess-mink", cwd: CHECKOUT, subject: words }))).toEqual({ allow: false, reason: expect.stringContaining("Write the branch name out") });
 		}
 		expect(await judge(callOf({ sessionId: "sess-mink", cwd: CHECKOUT, subject: 'git commit -m "push the fix"' }))).toMatchObject({ allow: true });
 		expect(await judge(callOf({ sessionId: "sess-mink", cwd: CHECKOUT, subject: "git -C /work/mink push origin brian/mine" }))).toMatchObject({ allow: true });
-		expect(await judge(callOf({ sessionId: "sess-puffin", cwd: CHECKOUT, subject: 'git push origin "$BRANCH"' }))).toMatchObject({ allow: true });
+		const holder = judge(callOf({ sessionId: "sess-puffin", cwd: CHECKOUT, subject: 'git push origin "$BRANCH"' }));
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(spawned).toHaveLength(1);
+		void holder;
 	});
 
 	test("while others hold leases, a GitHub tool that writes a branch is refused like a push Safety cannot read", async () => {
@@ -495,7 +526,7 @@ describe("agents request reviewers with actions.fixers.requestReview, which reco
 	test("reading requested reviewers, other gh writes, and other stations' sessions follow the rules alone", async () => {
 		const { judge } = world({ [RULES]: ALLOWING });
 		expect(await judge(callOf({ sessionId: "fixer-1", caller: fixer, subject: "gh api repos/acme/app/pulls/4098/requested_reviewers" }))).toMatchObject({ allow: true });
-		expect(await judge(callOf({ sessionId: "fixer-1", caller: fixer, subject: "gh api -X DELETE repos/acme/app/pulls/4098/requested_reviewers -f reviewers[]=bot" }))).toMatchObject({ allow: true });
+		expect(await judge(callOf({ sessionId: "fixer-1", caller: fixer, subject: "gh api -X DELETE repos/acme/app/pulls/4098/requested_reviewers -f 'reviewers[]=bot'" }))).toMatchObject({ allow: true });
 		expect(await judge(callOf({ sessionId: "fixer-1", caller: fixer, subject: "gh pr edit 4098 --add-label ready" }))).toMatchObject({ allow: true });
 		expect(await judge(callOf({ subject: "gh pr edit 4098 --add-reviewer alice" }))).toMatchObject({ allow: true });
 	});

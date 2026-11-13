@@ -53,7 +53,7 @@ const world = (files: { failingPrompts?: boolean } = {}) => {
 	const station = createSafetyStation(local({ terminal: zellij() }), { reviewerRoute: null, standIns: [], choices: [], choicePath: "/reviewers.json", rulesPath: RULES, policyPath: POLICY, leaseBookPath: LEASES, pushLogPath: PUSHES, decisionsPath: "/decisions.json", home: "/Users/brian", outageAlertMs: 15 * 60_000, workingHours: BRIAN_WORKING_HOURS }, {
 		clock: { now: () => now, setTimeout: (run: () => void, delayMs: number) => { timerIds += 1; timers.set(timerIds, { at: now + delayMs, run }); return timerIds; }, clearTimeout: (handle: unknown) => { timers.delete(handle as number); } },
 		newId: () => `chk-${String(++ids)}`,
-		files: { read: async () => null, write: async () => {} },
+		files: { read: async () => null, write: async () => {}, list: async () => null },
 		held: new Map(),
 		transcripts: new Map(),
 		checkerHooks: ["check", "gated"],

@@ -15,7 +15,7 @@ const TEND_KINDS = KINDS.filter((kind) => kind !== "shell");
 export const NO_TIERS: Tiers = { allow: [], deny: [], check: [], denyAbsolute: [] };
 export const EMPTY_RULES: Rules = Object.fromEntries(KINDS.map((kind) => [kind, NO_TIERS])) as Rules;
 const UNMATCHED = "No allow, deny or check rule matched.";
-const UNVOUCHED = "Substitution or redirection: a pattern cannot vouch for it.";
+const UNVOUCHED = "Substitution, expansion or redirection: a pattern cannot vouch for it.";
 const HARMLESS_REDIRECTIONS = /\s*(?:\d*>&\d+|&?\d*>\s*\/dev\/null)/g;
 const UNSAFE = /\$\(|`|<\(|>\(|>/;
 const PATH_KINDS: readonly GatedCallKind[] = ["edit", "read"];
@@ -152,13 +152,38 @@ const segmentsOf = (command: string): readonly string[] => {
 	return segments.length === 0 ? [""] : segments;
 };
 
+const GLOBS = "{}*?[]";
+
+const startsOtherHome = (segment: string, at: number): boolean =>
+	segment[at] === "~" && (at === 0 || segment[at - 1] === " ") && at + 1 < segment.length && !"/ ".includes(segment[at + 1]!);
+
+const expandsAnywhere = (segment: string): boolean => {
+	let quote: "'" | '"' | null = null;
+	for (let at = 0; at < segment.length; at += 1) {
+		const char = segment[at]!;
+		if (quote === "'") {
+			if (char === "'") quote = null;
+			continue;
+		}
+		if (char === "\\") {
+			at += 1;
+			continue;
+		}
+		if (char === "$") return true;
+		if (char === '"') quote = quote === null ? '"' : null;
+		else if (quote === null && char === "'") quote = "'";
+		else if (quote === null && (GLOBS.includes(char) || startsOtherHome(segment, at))) return true;
+	}
+	return false;
+};
+
 const segmentVerdict = (tiers: Tiers, project: Tiers, segment: string, cwd: string | null, home: string): Verdict => {
 	const verdict = stricter(matchOf(tiers, segment, cwd, home), matchOf(project, segment, cwd, home)) ?? { tier: "check" as const, reason: UNMATCHED };
-	return verdict.tier === "allow" && UNSAFE.test(segment) ? { tier: "check", reason: UNVOUCHED } : allowedOutsideGit(verdict, segment, cwd ?? "");
+	const guarded = allowedOutsideGit(verdict, segment, cwd ?? "");
+	return guarded.tier === "allow" && (UNSAFE.test(segment) || expandsAnywhere(segment)) ? { tier: "check", reason: UNVOUCHED } : guarded;
 };
 
 const READ_ONLY_GIT: Verdict = { tier: "allow", reason: "Read-only git: no review needed." };
-const PLAIN_REMOTE = /^(?!\.+$)[A-Za-z0-9._-]+$/;
 const NEVER_READ_ONLY: readonly string[] = ["output", "ext-diff", "no-index", "contents", "upload-pack", "receive-pack", "exec", "update-head-ok", "refmap", "prune-tags"];
 const EXACT_READS: readonly string[] = ["prune"];
 const OUTSIDE_THE_TREE = /^(?:\/|~|\.\.(?:\/|$))|\/\.\.(?:\/|$)/;
@@ -179,20 +204,6 @@ const positionalsOf = (rest: readonly string[]): readonly string[] => {
 const EXPANDS = /[{}*?[\]]|^~/;
 const expandsInShell = (word: string): boolean => EXPANDS.test(word.replace(/'[^']*'|"[^"]*"/g, ""));
 
-const readsOnlyFromRemote = (rest: readonly string[], shortWrites: RegExp): boolean => {
-	if (rest.some((word) => shortWrites.test(word))) return false;
-	const [remote] = positionalsOf(rest);
-	return remote === undefined || PLAIN_REMOTE.test(remote);
-};
-
-const fetchesOnly = (rest: readonly string[]): boolean => {
-	if (!readsOnlyFromRemote(rest, /^-[^-]*[uP]/)) return false;
-	return positionalsOf(rest).slice(1).every((refspec) => {
-		const colon = refspec.indexOf(":");
-		return colon < 0 || refspec.slice(colon + 1).startsWith("refs/remotes/");
-	});
-};
-
 const READ_ONLY_SUBCOMMANDS: Readonly<Record<string, (rest: readonly string[]) => boolean>> = {
 	log: () => true,
 	show: () => true,
@@ -205,8 +216,6 @@ const READ_ONLY_SUBCOMMANDS: Readonly<Record<string, (rest: readonly string[]) =
 	"merge-base": () => true,
 	describe: () => true,
 	shortlog: () => true,
-	"ls-remote": (rest) => readsOnlyFromRemote(rest, /^-[^-]*u/),
-	fetch: fetchesOnly,
 	branch: (rest) => rest.every((word) => BRANCH_LISTING.has(word) || (!word.startsWith("-") && LISTED(rest))),
 	tag: (rest) => (rest[0] === "-l" || rest[0] === "--list") && rest.slice(1).every((word) => !word.startsWith("-")),
 	remote: (rest) => rest.length === 0 || (rest.length === 1 && rest[0] === "-v"),
@@ -226,7 +235,13 @@ const isReadOnlyGit = (segment: string): boolean => {
 const landingOf = (subject: string, cwd: string | null): string =>
 	posix.isAbsolute(subject) ? posix.normalize(subject) : cwd === null ? subject : posix.resolve(cwd, subject);
 
-export const classify = (rules: Rules, project: Tiers, call: Pick<GatedCall, "kind" | "subject" | "cwd">, home: string): Verdict => {
+export const readsOnlyGit = (call: Pick<GatedCall, "kind" | "subject">): boolean => {
+	if (call.kind !== "shell") return false;
+	const segments = segmentsOf(call.subject);
+	return segments.length === 1 && isReadOnlyGit(segments[0]!);
+};
+
+export const classify = (rules: Rules, project: Tiers, call: Pick<GatedCall, "kind" | "subject" | "cwd">, home: string, gitRisk: string | null): Verdict => {
 	const tiers = rules[call.kind];
 	if (call.kind === "edit") {
 		const landing = landingOf(call.subject, call.cwd);
@@ -239,7 +254,7 @@ export const classify = (rules: Rules, project: Tiers, call: Pick<GatedCall, "ki
 	const denied = verdicts.find(({ verdict }) => verdict.tier === "deny");
 	if (denied !== undefined) return segments.length > 1 ? { tier: "deny", reason: `${denied.verdict.reason} (segment: ${denied.segment})` } : denied.verdict;
 	const checked = verdicts.find(({ verdict }) => verdict.tier === "check");
-	if (checked !== undefined && checked.verdict.reason === UNMATCHED && segments.length === 1 && isReadOnlyGit(checked.segment)) return READ_ONLY_GIT;
+	if (checked !== undefined && checked.verdict.reason === UNMATCHED && segments.length === 1 && isReadOnlyGit(checked.segment)) return gitRisk === null ? READ_ONLY_GIT : { tier: "check", reason: gitRisk };
 	if (checked !== undefined) return checked.verdict;
 	return segments.length > 1 ? { tier: "allow", reason: "Every link of the chain is allowed." } : verdicts[0]!.verdict;
 };
