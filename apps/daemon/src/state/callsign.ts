@@ -1,32 +1,11 @@
+import { CALLSIGN_WORDS } from "../../../../packages/protocol/src/callsign-words"
 import { sessionIdOfReference as resolvedIdOf, type ReferableSession } from "./session-reference"
 import type { StateDocument } from "./state-document"
 import { everyTendy, tendiesIn } from "./tendies"
 
-const ADJECTIVES = [
-  "amber", "ashen", "autumn", "bold", "brave", "brisk", "bronze", "calm", "cedar", "clever",
-  "coral", "cosmic", "crisp", "dapper", "dawn", "deft", "dusky", "eager", "early", "elder",
-  "fair", "fern", "fleet", "foggy", "frosty", "gentle", "gilded", "glad", "golden", "grand",
-  "hardy", "hazel", "humble", "icy", "ivory", "jade", "jolly", "keen", "kind", "lively",
-  "lucky", "lunar", "maple", "merry", "misty", "mossy", "nimble", "noble", "oaken", "olive",
-  "pale", "plucky", "polar", "proud", "quick", "quiet", "rapid", "rosy", "ruby", "rustic",
-  "sage", "sandy", "scarlet", "silent", "silver", "sleek", "snowy", "solar", "spry", "steady",
-  "stormy", "sunny", "swift", "tawny", "tidal", "tidy", "topaz", "tranquil", "true", "velvet",
-  "vivid", "warm", "wild", "windy", "wise", "witty", "woolly", "young", "zesty", "zinc",
-] as const
+const WORDS = CALLSIGN_WORDS
 
-const NOUNS = [
-  "badger", "bear", "beaver", "bison", "crane", "cricket", "crow", "deer", "dingo", "dolphin",
-  "eagle", "egret", "elk", "falcon", "ferret", "finch", "fox", "gecko", "gopher", "grouse",
-  "hare", "hawk", "heron", "ibex", "ibis", "jackal", "jaguar", "jay", "kestrel", "kite",
-  "koala", "lark", "lemur", "lion", "llama", "lynx", "magpie", "marmot", "marten", "mink",
-  "mole", "moose", "moth", "newt", "ocelot", "orca", "oriole", "osprey", "otter", "owl",
-  "panda", "panther", "parrot", "pelican", "petrel", "pika", "plover", "puffin", "puma", "quail",
-  "rabbit", "raven", "robin", "salmon", "seal", "shrike", "skunk", "sparrow", "stoat", "stork",
-  "swallow", "swan", "tapir", "tern", "thrush", "tiger", "toucan", "trout", "turtle", "vole",
-  "walrus", "warbler", "weasel", "whale", "wolf", "wombat", "wren", "yak", "zebra", "zorilla",
-] as const
-
-const PAIRS = ADJECTIVES.length * NOUNS.length
+const PAIRS = WORDS.length * WORDS.length
 
 const fnv1a = (text: string): number => {
   let hash = 0x811c9dc5
@@ -37,19 +16,35 @@ const fnv1a = (text: string): number => {
   return hash
 }
 
-const pairAt = (index: number): string =>
-  `${ADJECTIVES[Math.floor(index / NOUNS.length)]}-${NOUNS[index % NOUNS.length]}`
+const firstFree = (count: number, from: number, nameAt: (index: number) => string | null, taken: ReadonlySet<string>): string | null => {
+  for (let step = 0; step < count; step++) {
+    const name = nameAt((from + step) % count)
+    if (name !== null && !taken.has(name)) return name
+  }
+  return null
+}
 
-/** The word pair a session is called by, derived from its id so a spawn and a
- *  backfill agree; the first free pair after the id's own wins a collision. */
+const pairAt = (index: number): string | null => {
+  const first = WORDS[Math.floor(index / WORDS.length)]!
+  const second = WORDS[index % WORDS.length]!
+  return first === second ? null : `${first}-${second}`
+}
+
+const lapped = (lap: number) => (index: number): string | null => {
+  const pair = pairAt(index)
+  return pair === null || lap === 1 ? pair : `${pair}-${lap}`
+}
+
+/** The name a session is called by, derived from its id so a spawn and a
+ *  backfill agree: one plant word, the first free one after the id's own;
+ *  two plant words once every single one is taken. */
 export const callsignOf = (sessionId: string, taken: ReadonlySet<string>): string => {
-  const start = fnv1a(sessionId) % PAIRS
+  const hash = fnv1a(sessionId)
+  const single = firstFree(WORDS.length, hash % WORDS.length, (index) => WORDS[index]!, taken)
+  if (single !== null) return single
   for (let lap = 1; ; lap++) {
-    for (let step = 0; step < PAIRS; step++) {
-      const pair = pairAt((start + step) % PAIRS)
-      const callsign = lap === 1 ? pair : `${pair}-${lap}`
-      if (!taken.has(callsign)) return callsign
-    }
+    const pair = firstFree(PAIRS, hash % PAIRS, lapped(lap), taken)
+    if (pair !== null) return pair
   }
 }
 

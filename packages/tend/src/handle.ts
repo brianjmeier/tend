@@ -2000,7 +2000,7 @@ export type StationProps = {
    *  owns: a station reaches both alike. */
   sessions: Array<{
     id: string
-    /** The session's word-pair name, the one people and agents call it by. */
+    /** The session's name, the one people and agents call it by. */
     callsign: string
     inputRevision?: number
     /** Advanced by every rename that lands; a rename names the one it read. */

@@ -465,7 +465,7 @@ export function PageHeader({
   readonly title: string
   readonly titleSlot?: ReactNode
   readonly sub?: string
-  /** The word pair the session this page shows is called by. */
+  /** The name the session this page shows is called by. */
   readonly callsign?: string
   readonly phone?: boolean
   readonly nav?: PaneNav

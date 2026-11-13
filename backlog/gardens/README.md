@@ -518,6 +518,38 @@ Not built: folds do not survive a restart, a finished Tendy has no look of
 its own because a row has only three states, and the kit's sidebar row
 keeps its old shape for the station shell.
 
+### What a Tendy is called, 2026-11-13
+
+Brian found the word pairs (tidal-wren) hard to tell apart and wrong for
+the character. Ruled: one plant word, and a second plant word once every
+single one is taken.
+
+- The daemon calls a new Tendy by **one plant word** (clover, sorrel,
+  yarrow) from a list of 264, picked from its id so every machine agrees.
+  The list leaves out the role colours (sage, rose, teal) and words that
+  mean something in code (elm, mint, squash, root).
+- A name is still never given twice, the archive included. When all 264
+  are taken a new Tendy gets **two different plant words** (moss-tayberry),
+  and a number only after every pair is taken too.
+- Tendies that already have a word pair keep it.
+- A one-word name has no hyphen to find it by, so the two places that
+  found names in text by their shape changed. The chat's chips look each
+  plain word up among the sessions the board knows. The PR station's
+  check of a saved decision reads any word from the list as a session's
+  name, whoever holds that session, so a decision that names clover never
+  covers sorrel's request. The cost: a decision that uses a plant word
+  for something else (ginger, garlic) reads as naming a session and
+  covers no one but a session of that name.
+- The list has one owner, `packages/protocol/src/callsign-words.ts`,
+  which the daemon mints from and the SDK exports as `CALLSIGN_WORDS`.
+- The Rust copy of the name maker is changed with it and its contract
+  test pins the same names for the same ids.
+
+The garden list shows a Tendy's display name, which its station or the
+person gives it; the screenshots use plant words for those. In the running
+app a Worker's display name is still "worker:slot · goal". Brian ruled
+that out of this change.
+
 ## Next for a region an agent draws
 
 Taken from how T3 Code shows agent-made pages (read from its installed build,

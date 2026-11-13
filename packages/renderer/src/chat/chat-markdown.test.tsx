@@ -696,6 +696,17 @@ describe("sessions named in the words", () => {
     expect(opened).toEqual([["sess-9d17c32c-a5ff", "beside"], ["sess-9d17c32c-a5ff", "tab"]])
   })
 
+  test("a session called by one word reads as its name where the word stands alone, and not inside a longer word", () => {
+    const clover: TendBoardSession = boardSession("sess-1b2c3d4e-0001", { callsign: "clover", displayName: "Retry cap", terminal: "pi" })
+    const view = render(
+      <ChatSessionRefsProvider value={chatSessionRefsOf(new Map([[clover.id, clover]]), () => {})}>
+        <Markdown text="Ask clover, not clover-leaf or Clover the tool." />
+      </ChatSessionRefsProvider>,
+    )
+    expect(view.getAllByRole("button", { name: "Retry cap" })).toHaveLength(1)
+    expect(view.container.textContent).toContain("not clover-leaf or Clover the tool.")
+  })
+
   test("a word pair nobody is called by stays words", () => {
     const view = render(
       <ChatSessionRefsProvider value={refsOpening([])}>

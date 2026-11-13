@@ -39,7 +39,7 @@ import { prsStatePath, type PrStationSettings } from "../prs-settings";
 import { mailboxFiles, mailboxOf } from "../lanes/mailbox";
 import { leaseBookPath } from "../lease-paths";
 import { foldRetiredReports, monitorsRebound, splitFromPrs, splitLine, takeOverRetiredLead, withSetterRebound, type SplitFiles } from "./split-migration";
-import { savedDecisionsIn } from "../reviewer-requests";
+import { savedDecisionsIn } from "../reviewer-decisions";
 import { READ_DECISIONS_ACTION } from "../decisions-guidance";
 import { currentSession, type Mode, type Report } from "./memory";
 import { answeredGone, answeredResting, runningOrUnread } from "../session-gone";

@@ -4,16 +4,44 @@ import { callsignOf, sessionIdOfReference } from "./callsign"
 import { sessionRecordOf, stateDocumentOf, stationRecordOf } from "../test-support/documents"
 
 describe("callsignOf", () => {
-  test("a session id is always called by the same word pair", () => {
+  test("a session id is always called by the same one plant word", () => {
     expect(callsignOf("sess-9d17c32c-a5ff", new Set())).toBe(callsignOf("sess-9d17c32c-a5ff", new Set()))
-    expect(callsignOf("sess-9d17c32c-a5ff", new Set())).toMatch(/^[a-z]+-[a-z]+$/)
+    expect(callsignOf("sess-9d17c32c-a5ff", new Set())).toMatch(/^[a-z]+$/)
   })
 
-  test("a pair already taken passes to the next free one", () => {
+  test("a word already taken passes to the next free one", () => {
     const own = callsignOf("sess-a", new Set())
     const next = callsignOf("sess-a", new Set([own]))
     expect(next).not.toBe(own)
-    expect(next).toMatch(/^[a-z]+-[a-z]+$/)
+    expect(next).toMatch(/^[a-z]+$/)
+  })
+
+  test("different ids start on different words, so names do not open alike", () => {
+    const names = Array.from({ length: 40 }, (_, index) => callsignOf(`sess-${index.toString(16).padStart(8, "0")}-0000`, new Set()))
+    expect(new Set(names).size).toBeGreaterThan(30)
+  })
+
+  test("once every single word is taken, a session is called by two different plant words, and no name is given twice", () => {
+    const taken = new Set<string>()
+    const mint = () => {
+      const name = callsignOf("sess-a", taken)
+      taken.add(name)
+      return name
+    }
+    const singles: string[] = []
+    let name = mint()
+    while (!name.includes("-")) {
+      singles.push(name)
+      name = mint()
+    }
+    const second = mint()
+
+    expect(singles.length).toBeGreaterThan(250)
+    expect(new Set(singles).size).toBe(singles.length)
+    expect([name, second].every((pair) => /^[a-z]+-[a-z]+$/.test(pair))).toBe(true)
+    expect(name.split("-")[0]).not.toBe(name.split("-")[1])
+    expect(second).not.toBe(name)
+    expect(singles).toContain(name.split("-")[0]!)
   })
 })
 

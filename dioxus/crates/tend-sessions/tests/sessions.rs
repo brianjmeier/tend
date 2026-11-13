@@ -583,23 +583,23 @@ async fn end_frees_every_holding_in_one_pass_and_a_worktree_it_cannot_archive_ye
     assert_eq!(bench.worktrees.held().await.unwrap(), Vec::new());
 }
 
-// A contract pin: callsign.ts mints a session's word pair from its id, and a session ported from it
-// keeps the name people know it by; the pairs it mints for these ids are the contract.
+// A contract pin: callsign.ts mints a session's plant word from its id, and a session ported from it
+// keeps the name people know it by; the words it mints for these ids are the contract.
 #[tokio::test]
-async fn a_callsign_is_the_word_pair_callsign_ts_mints_for_the_same_id() {
+async fn a_callsign_is_the_plant_word_callsign_ts_mints_for_the_same_id() {
     let bench = Bench::new().await;
     let mut minted = Vec::new();
     for _ in 0..3 {
         let id = bench.spawn(coder("work")).await;
         minted.push((id.to_string(), bench.view(&id).callsign));
     }
-    // s-id-4's own pair is sunny-grouse; taken, it gives way to the next one.
-    bench.sessions.rename(&SessionId::parse("s-id-1").unwrap(), "sunny-grouse").await.unwrap();
+    // s-id-4's own word is poppy; taken, it gives way to the next one.
+    bench.sessions.rename(&SessionId::parse("s-id-1").unwrap(), "poppy").await.unwrap();
     let fourth = bench.spawn(coder("work")).await;
 
-    let as_ts_mints = [("s-id-1", "sleek-fox"), ("s-id-2", "keen-gecko"), ("s-id-3", "clever-gopher")];
+    let as_ts_mints = [("s-id-1", "juniper"), ("s-id-2", "thyme"), ("s-id-3", "daikon")];
     assert_eq!(minted, as_ts_mints.map(|(id, callsign)| (id.to_owned(), callsign.to_owned())));
-    assert_eq!((fourth.as_str(), bench.view(&fourth).callsign.as_str()), ("s-id-4", "sunny-hare"));
+    assert_eq!((fourth.as_str(), bench.view(&fourth).callsign.as_str()), ("s-id-4", "primrose"));
 }
 
 #[tokio::test]

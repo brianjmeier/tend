@@ -57,7 +57,7 @@ export type RegionProps<Region = unknown, Card = unknown> = {
   draw: Region | null
   sessions: Array<{
     id: string
-    /** The word pair people and agents call the session by. */
+    /** The name people and agents call the session by. */
     callsign: string
     inputRevision?: number
     identityRevision: number

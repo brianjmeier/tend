@@ -6,6 +6,7 @@ export type {
   ConversationTranscriptInput,
 } from "../../protocol/src/conversation-pages"
 export { MAIL_DELIVERY_HEADER } from "../../protocol/src/conversation-pages"
+export { CALLSIGN_WORDS } from "../../protocol/src/callsign-words"
 export type { AgentLaunchPreview } from "../../protocol/src/agents-wire"
 export { decodeLaunchPreview } from "../../protocol/src/decode"
 export {

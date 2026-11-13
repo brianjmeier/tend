@@ -3,7 +3,8 @@ import { extname, isAbsolute, join, normalize } from "node:path";
 
 import type { DroppedBy } from "./auto-merge-drops";
 import type { ManagedCommandRunner } from "../managed-command";
-import { decisionNaming, sourceNaming, sourceWords, wordsSourceOf, type ReviewerSource, type SavedDecision } from "../reviewer-requests";
+import { decisionNaming, type SavedDecision } from "../reviewer-decisions";
+import { sourceNaming, sourceWords, wordsSourceOf, type ReviewerSource } from "../reviewer-requests";
 import { isResolveAsk } from "./facts";
 import { BODY_FOLDER, type BodyFiles } from "./pr-body-files";
 import { shellCommandRefusal } from "../shell-command-text";

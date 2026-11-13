@@ -146,7 +146,7 @@ export interface TendBoardPresencePort {
 
 export interface TendBoardSession {
   readonly id: string
-  /** The word pair people and agents call the session by. */
+  /** The name people and agents call the session by. */
   readonly callsign: string
   readonly inputRevision?: number
   /** Advanced by every rename that lands; a rename names the one it read. */
