@@ -351,20 +351,25 @@ type HandbackWrite = "summary" | "body"
 const HANDBACK_WRITES: readonly HandbackWrite[] = ["summary", "body"]
 const WRITE_TRIES = 2
 const handbackPath = (statePath: string) => `${statePath}.handbacks.json`
-const handbackText = (handbacks: Map<string, OwedHandback>) => JSON.stringify({ version: 1, handbacks: Object.fromEntries(handbacks) })
+const SPENT_KEPT = 500
+type HandbackBook = { owed: Map<string, OwedHandback>; spent: Set<string> }
+const handbackText = (book: HandbackBook) => JSON.stringify({ version: 1, handbacks: Object.fromEntries(book.owed), spent: [...book.spent].slice(-SPENT_KEPT) })
+const isSpentList = (value: unknown): value is string[] => Array.isArray(value) && value.every((id) => typeof id === "string")
 const isOwing = (value: unknown): boolean => value === null || (isRecord(value) && typeof value.text === "string" && typeof value.failures === "number")
 const isBase = (value: unknown): boolean => value === undefined || value === null || typeof value === "string"
 const keptBody = (body: (Owing & { base?: string | null }) | null): OwedBody | null => (body === null ? null : { text: body.text, failures: body.failures, base: body.base ?? null })
-const readHandbacks = (text: string | null): Map<string, OwedHandback> => {
-  if (text === null) return new Map()
-  const value = JSON.parse(text) as { version?: number; handbacks?: Record<string, OwedHandback> }
+const readHandbacks = (text: string | null): HandbackBook => {
+  if (text === null) return { owed: new Map(), spent: new Set() }
+  const value = JSON.parse(text) as { version?: number; handbacks?: Record<string, OwedHandback>; spent?: unknown }
   if (value.version !== 1 || !isRecord(value.handbacks)) throw new Error("Invalid PR handbacks file.")
+  const spent = value.spent === undefined ? [] : value.spent
+  if (!isSpentList(spent)) throw new Error("Invalid PR handbacks file.")
   const handbacks = new Map<string, OwedHandback>()
   for (const [id, owed] of Object.entries(value.handbacks)) {
     if (!isRecord(owed) || !Number.isSafeInteger(owed.pr) || typeof owed.sessionId !== "string" || !isOwing(owed.summary) || !isOwing(owed.body) || !isBase(owed.body?.base)) throw new Error("Invalid PR handbacks file.")
     handbacks.set(id, { ...owed, body: keptBody(owed.body) })
   }
-  return handbacks
+  return { owed: handbacks, spent: new Set(spent) }
 }
 
 const MOVED = "Moved to draft for further work"
@@ -597,6 +602,7 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
   let dropped = new Map<number, DroppedAutoMerge>()
   let scope: WorkflowScope = NO_SCOPE_BLOCKS
   let handbacks = new Map<string, OwedHandback>()
+  let spentHandbacks = new Set<string>()
   let approvalTail: Promise<unknown> = Promise.resolve()
   const serially = (work: () => Promise<void>): Promise<void> => {
     const task = approvalTail.then(work)
@@ -780,17 +786,22 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
     await Promise.all([...filings].flatMap(([n, each]) => each.filter((filing) => filing.state === "pending" && !answerOf.has(filingRequestIdOf(n, filing))).map((filing) => openFiling(n, filing))))
     await Promise.all(standing.filter((each) => isFilingRequest(each.id) && each.outcome.state !== "pending").map((request) => quietly(io.tickets.forget(request.id))))
   }
-  const changeHandbacks = (edit: (handbacks: Map<string, OwedHandback>) => void): Promise<void> => serially(async () => {
+  const changeHandbacks = (edit: (handbacks: Map<string, OwedHandback>, spent: Set<string>) => void): Promise<void> => serially(async () => {
     const next = new Map(handbacks)
-    edit(next)
-    await io.file.write(handbackPath(io.settings.statePath), handbackText(next))
+    const spent = new Set(spentHandbacks)
+    edit(next, spent)
+    await io.file.write(handbackPath(io.settings.statePath), handbackText({ owed: next, spent }))
     handbacks = next
+    spentHandbacks = spent
   })
-  const owe = (id: string, write: HandbackWrite, owing: Owing | OwedBody | null) => changeHandbacks((next) => {
+  const owe = (id: string, write: HandbackWrite, owing: Owing | OwedBody | null) => changeHandbacks((next, spent) => {
     const owed = next.get(id)
     if (owed === undefined) return
     const after = { ...owed, [write]: owing }
-    if (after.summary === null && after.body === null) next.delete(id)
+    if (after.summary === null && after.body === null) {
+      next.delete(id)
+      spent.add(id)
+    }
     else next.set(id, after)
   })
   const postOnce = (n: number, marker: string, body: string) => postNoteOnce(io.github, n, marker, body)
@@ -2077,7 +2088,7 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
   }
 
   const adopt = async (n: number, session: Session, handback: Handback | null) => {
-    if (handback !== null && (handback.summary !== null || handback.body !== null) && !handbacks.has(handback.id)) {
+    if (handback !== null && (handback.summary !== null || handback.body !== null) && !handbacks.has(handback.id) && !spentHandbacks.has(handback.id)) {
       const base = handback.body === null || io.github.body === undefined ? null : await io.github.body.read(n).catch(() => null)
       const body = handback.body === null ? null : { text: handback.body, failures: 0, base }
       const summary = handback.summary === null ? null : { text: handback.summary, failures: 0 }
@@ -2391,7 +2402,9 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
     ladders = readLadders(await io.file.read(ladderPath(io.settings.statePath)))
     await keptBotRounds.load()
     reviewerRule = readReviewerRule(await io.file.read(reviewerRulePath(io.settings.statePath)))
-    handbacks = readHandbacks(await io.file.read(handbackPath(io.settings.statePath)))
+    const book = readHandbacks(await io.file.read(handbackPath(io.settings.statePath)))
+    handbacks = book.owed
+    spentHandbacks = book.spent
     filings = readFilings(await io.file.read(filingsPath(io.settings.statePath)), (line) => console.warn(line))
     dropped = readDropped(await io.file.read(droppedPath(io.settings.statePath)))
     scope = readScope(await io.file.read(scopePath(io.settings.statePath)))

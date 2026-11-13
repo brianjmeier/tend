@@ -6,6 +6,7 @@ import type { ManagedCommandRunner } from "../managed-command";
 import { decisionNaming, sourceNaming, sourceWords, wordsSourceOf, type ReviewerSource, type SavedDecision } from "../reviewer-requests";
 import { isResolveAsk } from "./facts";
 import { BODY_FOLDER, type BodyFiles } from "./pr-body-files";
+import { shellCommandRefusal } from "../shell-command-text";
 import { count, field, githubCalls, graphqlArgv, isUnanswered, list, Refused, text, type Repository } from "./github-calls";
 
 const SOURCE = "prs.writes";
@@ -149,6 +150,8 @@ export const prWrites = ({ runner, repository, managed, droppingAutoMerge, gateO
 		const fields = (["title", "body", "base"] as const).filter((name) => input[name] !== undefined);
 		if (fields.length === 0 && input.draft === undefined) throw new Refused("edit needs at least one of title, body, base or draft; it was given none.");
 		if (input.body?.includes(TRUNCATION_NOTICE) === true) throw new Refused(`edit refused this body: it holds the notice "${TRUNCATION_NOTICE} …" that marks a cut read, so writing it would delete the rest of #${input.pr}'s description. Nothing was changed. To change a description, ${BODY_TOOLS(input.pr)}.`);
+		const unexpanded = input.body === undefined ? null : shellCommandRefusal(`edit refused this body for #${input.pr}: it`, input.body);
+		if (unexpanded !== null) throw new Refused(`${unexpanded} Nothing was changed.`);
 		const facts = await factsOf(repo, input.pr);
 		ownOnly(facts, input.pr, "edit");
 		const gated = input.draft === false ? await gateOf(repo.full, input.pr, facts.headSha) : null;
@@ -188,6 +191,8 @@ export const prWrites = ({ runner, repository, managed, droppingAutoMerge, gateO
 		if (opened === null || edited === null) throw new Refused(`saveBody found no description opened for #${input.pr} at ${paths.body}. ${again}`);
 		if (edited.trim() === "") throw new Refused(`saveBody refused ${paths.body}: it is empty, and saving it would erase #${input.pr}'s description. Nothing was changed. ${again}`);
 		if (edited.includes(TRUNCATION_NOTICE)) throw new Refused(`saveBody refused ${paths.body}: it holds the notice "${TRUNCATION_NOTICE} …" that marks a cut read, so saving it would delete the rest of #${input.pr}'s description. Nothing was changed. ${again}`);
+		const unexpanded = shellCommandRefusal(`saveBody refused ${paths.body}: it`, edited);
+		if (unexpanded !== null) throw new Refused(`${unexpanded} Nothing was changed.`);
 		const facts = await factsOf(repo, input.pr);
 		ownOnly(facts, input.pr, "saveBody");
 		if (sha256(facts.body) !== opened.sha256) {

@@ -2,6 +2,7 @@ import type { StationIo } from "./station-io";
 
 import { clonesOwnedBy, frontlineIn, takingOver, type HandedClone } from "./clone-transfer";
 import { messageOf } from "./errors";
+import { shellCommandRefusal } from "./shell-command-text";
 import { currentBranch } from "./git-branch";
 import { runChecked, type ManagedCommandHost } from "./managed-command";
 import type { ManagedRepositories } from "./managed-workspaces";
@@ -26,6 +27,8 @@ export const BABYSIT = "babysit";
 export const BABYSITTING = "babysitting";
 export const BABYSIT_WITHDRAWN = "babysit-withdrawn";
 export const BABYSIT_KINDS: readonly string[] = [BABYSIT, BABYSITTING, BABYSIT_WITHDRAWN];
+export const ADOPT_TRIES = 5;
+const unexpandedBody = (words: HandbackWords): string | null => (words.body === null ? null : shellCommandRefusal("The handoff's body", words.body));
 const isPr = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 1;
 const isWord = (value: unknown): value is string => typeof value === "string" && value !== "";
 
@@ -96,7 +99,7 @@ export type Advance = {
 	legacy?: LegacyQueue;
 };
 
-export const createPrBabysitting = (to: string) => {
+export const createPrBabysitting = (to: string, failures: Map<string, number>) => {
 	let tail: Promise<unknown> = Promise.resolve();
 	const serial = <T>(run: () => Promise<T>): Promise<T> => {
 		const next = tail.then(run, run); tail = next.catch(() => {}); return next;
@@ -120,11 +123,23 @@ export const createPrBabysitting = (to: string) => {
 	const revive: Act = (item, { input }) => input.revive(item.input.sessionId);
 	const move: Act = (item, { input }) => input.move(item.input.sessionId);
 	const refuseLeft: Act = async (item, { input }) => { await settleOnce(input.pass.tend.requests, item.id, { refusal: LEFT }); };
-	const adopt: Act = async (item, { input, holding }) => {
+	const takeIn: Act = async (item, { input, holding }) => {
 		await input.watch(item.input, item.id);
 		const standing = holding.some((request) => request.kind === BABYSITTING && request.input.pr === item.input.pr && request.input.sessionId === item.input.sessionId);
 		if (!standing) await input.pass.tend.requests.open({ to, kind: BABYSITTING, input: item.input });
 		await settleOnce(input.pass.tend.requests, item.id, { result: { sessionId: item.input.sessionId } });
+	};
+	const adopt: Act = async (item, step) => {
+		try {
+			await takeIn(item, step);
+			failures.delete(item.id);
+		} catch (error) {
+			const tries = (failures.get(item.id) ?? 0) + 1;
+			if (tries < ADOPT_TRIES) { failures.set(item.id, tries); throw error; }
+			failures.delete(item.id);
+			await settleOnce(step.input.pass.tend.requests, item.id, { refusal: `Fixers could not take the session in after ${ADOPT_TRIES} tries: ${messageOf(error)}` });
+			throw error;
+		}
 	};
 	const compactThen = (next: Act): Act => async (item, step) => {
 		try { await step.input.compact(item.input.sessionId); } catch (error) { step.report(`The session goes on uncompacted: ${messageOf(error)}`); }
@@ -176,7 +191,9 @@ export const createPrBabysitting = (to: string) => {
 		}
 		for (const request of waiting.filter((candidate) => (candidate.kind === BABYSIT || candidate.kind === BABYSITTING) && !refused.has(candidate.id))) {
 			const [decoded] = handoffsOf([request]);
+			const unexpanded = decoded === undefined || request.kind !== BABYSIT ? null : unexpandedBody(decoded.input);
 			if (decoded === undefined) await refuse(request, `Fixers cannot read this ${request.kind} request.`, 0);
+			else if (unexpanded !== null) await refuse(request, unexpanded, decoded.input.pr);
 			else if (!vouched(decoded, to)) {
 				await refuse(request, request.kind === BABYSIT
 					? `A babysit handoff is opened by the station its session leaves (${decoded.input.source}), not by its sender.`
@@ -192,6 +209,8 @@ export const createPrBabysitting = (to: string) => {
 	return {
 		request: async (input: { pass: RequestPass; pr: number; sessionId: string; source: string; words: HandbackWords; prepare(): Promise<Babysitter> }) => {
 			if (!isPr(input.pr)) throw new Error("Supply a positive PR number.");
+			const unexpanded = unexpandedBody(input.words);
+			if (unexpanded !== null) throw new Error(unexpanded);
 			const held = heldBy(await holdingNow(input.pass), input.pr, input.sessionId);
 			if (held !== null) return answerOf(held);
 			const worker = await input.prepare();
@@ -299,7 +318,7 @@ const ownPrOf = (settings: Settings) => (item: unknown): number[] => {
 };
 
 export const babysittingOf = (settings: Settings, stations: Stations, catalog: ManagedRepositories, cloneNamespace: string, environment: Readonly<Record<string, string | undefined>>, commands: StationIo["commands"], upkeep: RosterUpkeep) => {
-	const handoff = createPrBabysitting(stations.prs);
+	const handoff = createPrBabysitting(stations.prs, new Map());
 	let lastReported = new Map<number, string>();
 	return {
 		request: (tend: ManagedCommandHost & RequestPass["tend"], ctx: Station & RequestPass["ctx"], prNumber: number, babysitter: string, words: HandbackWords) => {

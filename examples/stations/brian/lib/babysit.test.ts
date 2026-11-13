@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { createPrBabysitting, NO_HANDBACK, reasonsBySession, registerBabysitter, type Advance, type Babysitter, type Handoff, type HandbackWords } from "./babysit";
+import { ADOPT_TRIES, createPrBabysitting, NO_HANDBACK, reasonsBySession, registerBabysitter, type Advance, type Babysitter, type Handoff, type HandbackWords } from "./babysit";
 import type { HandedClone } from "./clone-transfer";
 import { repositoriesOf } from "./managed-repositories";
 import { createWorkerRoster } from "./worker-roster";
@@ -35,8 +35,9 @@ const world = () => {
 		pending: (_kind: "babysit") => seen(stationId).filter((request) => request.outcome.state === "pending"),
 		status: (pr: number) => seen(stationId).find((request) => (request.input as Handoff).pr === pr) ?? null,
 	});
+	const failures = new Map<string, number>();
 	const during = <T>(stationId: string, run: (babysitting: ReturnType<typeof createPrBabysitting>, pass: RequestPass) => Promise<T>): Promise<T> =>
-		run(createPrBabysitting("fixers"), pass(stationId));
+		run(createPrBabysitting("fixers", failures), pass(stationId));
 	const spoken: string[] = [];
 	const watched: Handoff[] = [];
 	const watchedUnder: string[] = [];
@@ -165,6 +166,34 @@ describe("a Worker hands its session to PRs", () => {
 		w.failWatch(false);
 		expect(await w.prsTick([idle("s-own")])).toEqual([]);
 		expect(w.watched.map((item) => item.pr)).toEqual([7]);
+	});
+
+	test("a watch that keeps failing is refused with its reason within a bounded number of passes, and nothing stays pending", async () => {
+		const w = world();
+		await w.ask("fixers", 7, "s-own");
+		w.failWatch(true);
+		for (let pass = 0; pass < ADOPT_TRIES; pass += 1) await w.prsTick([idle("s-own")]);
+		expect(w.inbox("fixers").pending("babysit")).toEqual([]);
+		expect(w.inbox("fixers").status(7)?.outcome).toMatchObject({ state: "refused", refusal: expect.stringContaining("the roster would not take it") });
+		await w.prsTick([idle("s-own")]);
+		expect(w.watched).toEqual([]);
+	});
+
+	test("a handoff body that is only an unexpanded shell command is refused at intake, and nothing is opened", async () => {
+		const w = world();
+		await expect(w.ask("workers", 42, "s-fix", undefined, { summary: null, body: "$(cat /tmp/x.md)" })).rejects.toThrow("pass the file's contents, not a shell command; tool arguments are not run through a shell.");
+		expect(w.inbox().pending("babysit")).toEqual([]);
+		await w.ask("workers", 42, "s-fix", undefined, { summary: null, body: "use `$(pwd)` here\nmore of the description." });
+		expect(w.inbox().pending("babysit")).toHaveLength(1);
+	});
+
+	test("a pending handoff already holding a shell-command body is refused on the next pass, and nothing is watched", async () => {
+		const w = world();
+		const input: Handoff = { ...w.babysitter("s-fix"), pr: 42, source: "workers", summary: null, body: "$(cat /tmp/pr-A-body.md)" };
+		await w.kit.handle("workers").open({ to: "fixers", kind: "babysit", input });
+		await w.prsTick([idle("s-fix")]);
+		expect(w.inbox().status(42)?.outcome).toMatchObject({ state: "refused", refusal: expect.stringContaining("tool arguments are not run through a shell") });
+		expect(w.watched).toEqual([]);
 	});
 
 	test("a compaction pi refuses does not hold the handoff: the session moves and is watched uncompacted, and the refusal is reported", async () => {

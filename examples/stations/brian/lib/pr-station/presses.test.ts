@@ -1167,6 +1167,54 @@ describe("the PR says on GitHub why it went to Workers and what came back", () =
 		expect(bodiesSet(tend)).toEqual([{ kind: "bodySet", pr: 3462, body: handback.body }]);
 	});
 
+	test("a handback whose body was set is spent: adopting under the same handoff again never writes over a newer description", async () => {
+		const tend = await standing({ prs: [mine({ isDraft: true })] });
+		await tend.tick();
+		await tend.adopt(3462, "author-3462", handback);
+		await tend.tick();
+		tend.writeBody(3462, "a newer description the author saved");
+		for (let pass = 0; pass < 3; pass += 1) {
+			await tend.adopt(3462, "author-3462", handback);
+			await tend.tick();
+		}
+		expect(tend.body(3462)).toBe("a newer description the author saved");
+		expect(bodiesSet(tend)).toEqual([{ kind: "bodySet", pr: 3462, body: handback.body }]);
+	});
+
+	test("a spent handback stays spent across a reboot", async () => {
+		const tend = await standing({ prs: [mine({ isDraft: true })] });
+		await tend.tick();
+		await tend.adopt(3462, "author-3462", handback);
+		await tend.tick();
+		tend.writeBody(3462, "a newer description the author saved");
+		await tend.reboot();
+		await tend.adopt(3462, "author-3462", handback);
+		await tend.tick();
+		await tend.reboot();
+		await tend.adopt(3462, "author-3462", handback);
+		await tend.tick();
+		expect(tend.body(3462)).toBe("a newer description the author saved");
+		expect(bodiesSet(tend)).toEqual([{ kind: "bodySet", pr: 3462, body: handback.body }]);
+	});
+
+	test("a handback whose body was refused as stale is spent too", async () => {
+		const tend = await standing({ prs: [resting()] });
+		await tend.tick();
+		await tend.press.toWorkers(3462);
+		tend.writeBody(3462, "the description when the worker handed back");
+		tend.githubRefusesBody("HTTP 502 from GitHub");
+		await tend.adopt(3462, "sess-fix", handback);
+		await tend.tick();
+		tend.githubRefusesBody(null);
+		tend.writeBody(3462, "a newer description a person wrote");
+		await tend.tick();
+		await tend.adopt(3462, "sess-fix", handback);
+		await tend.tick();
+		await tend.tick();
+		expect(bodiesSet(tend)).toEqual([]);
+		expect(tend.body(3462)).toBe("a newer description a person wrote");
+	});
+
 	test("a restart in the middle of the writes neither repeats nor drops them", async () => {
 		const tend = await standing({ prs: [mine({ isDraft: true })] });
 		await tend.tick();

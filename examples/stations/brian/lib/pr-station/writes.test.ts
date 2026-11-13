@@ -520,6 +520,29 @@ test("edit refuses a body holding the truncation notice and points at openBody a
 	expect(patches(calls)).toEqual([]);
 });
 
+test("edit and saveBody refuse a description that is only an unexpanded shell command, and send no PATCH", async () => {
+	for (const text of ["$(cat /tmp/x.md)", "  `cat /tmp/x.md`\n"]) {
+		const { writes, calls } = world(() => undefined, { body: () => LONG_BODY });
+		expect(await refusal(writes.edit({ pr: 7, body: text }))).toContain("pass the file's contents, not a shell command; tool arguments are not run through a shell");
+		const root = await checkout();
+		await writes.openBody({ pr: 7 }, root);
+		await writeFile(bodyPath(root), text);
+		expect(await refusal(writes.saveBody({ pr: 7 }, root))).toContain("tool arguments are not run through a shell");
+		expect(patches(calls)).toEqual([]);
+	}
+});
+
+test("a description that only mentions a shell command among other text is still saved", async () => {
+	const text = "use `$(pwd)` here\nmore of the description.";
+	const root = await checkout();
+	const { writes, calls } = world(() => undefined, { body: () => LONG_BODY });
+	await writes.openBody({ pr: 7 }, root);
+	await writeFile(bodyPath(root), text);
+	await writes.saveBody({ pr: 7 }, root);
+	await writes.edit({ pr: 7, body: text });
+	expect(patches(calls).filter((argv) => argv.includes(`body=${text}`))).toHaveLength(2);
+});
+
 test("a caller standing in no checkout is refused plainly by openBody and saveBody", async () => {
 	const { writes, calls } = world(() => undefined, { body: () => LONG_BODY });
 	for (const said of [await refusal(writes.openBody({ pr: 7 }, null)), await refusal(writes.saveBody({ pr: 7 }, null))]) expect(said).toContain("no checkout");
