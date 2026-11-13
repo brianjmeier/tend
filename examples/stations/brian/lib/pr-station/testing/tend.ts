@@ -1251,7 +1251,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
       roster.set(session, child === null ? { ...live, heldBy: null } : { ...live, running: true, heldBy: child })
     },
     press: {
-      review: (pr: number, words?: string, caller: Presser = "user") => store.actions.review(pr, words ?? null, speakerOf(caller)),
+      review: (pr: number, words?: string, caller: Presser = "user", writes = true) => store.actions.review(pr, words ?? null, speakerOf(caller), writes),
       fix: (pr: number, words?: string, caller: Presser = "user", checked: string | null = null) => store.actions.fix(pr, words ?? null, speakerOf(caller), AUTHORITY[caller], checked),
       verdict: (pr: number) => store.actions.verdict(pr),
       followups: (pr: number) => store.actions.followups(pr),

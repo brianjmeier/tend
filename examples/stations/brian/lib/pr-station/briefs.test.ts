@@ -341,3 +341,29 @@ test("every PRs worker that touches GitHub, and the lead, is told in one sentenc
 	expect(leadSkill("fixers").rules).toContain(REQUEST_REVIEWERS_LINE);
 	expect(JSON.stringify(leadSkill("fixers"))).not.toMatch(/never request(?:s)? reviewers/i);
 });
+
+describe("a self-review round pressed with writes: false", () => {
+  const noWrites = (): PullRequest => ({ ...pull({ number: 7, author: ME }), memory: { ...EMPTY_MEMORY, writes: false } });
+
+  test("has no commit or push step, runs simplify report-only and says the round makes no commits or pushes", () => {
+    const brief = selfReviewBrief(noWrites(), DEV, null);
+    expect(brief).toContain("This round makes no commits and no pushes");
+    expect(brief).not.toContain("push the branch");
+    expect(brief).not.toContain("commit it on this PR's branch");
+    expect(brief).not.toContain("Test what you keep, commit it");
+    expect(brief).not.toContain("run it in write mode");
+    expect(brief).toContain("run it in report-only mode");
+    expect(brief).toContain("commit nothing");
+    expect(brief).toContain("actions.fixers.startPreview");
+    expect(brief).toContain("actions.fixers.finishPreview");
+    expect(brief).not.toContain("Fixers undrafts it on its own");
+  });
+
+  test("with writes left out, the brief is the one every self-review gets", () => {
+    const brief = selfReviewBrief(pull({ number: 7, author: ME }), DEV, null);
+    expect(EMPTY_MEMORY.writes).toBe(true);
+    expect(brief).not.toContain("This round makes no commits");
+    expect(brief).toContain("Test what you keep, commit it, and push the branch without force");
+    expect(brief).toContain("run it in write mode");
+  });
+});

@@ -10,6 +10,7 @@ import { deltaOf, prNamed, reviewerPreamble } from "./brief";
 import { agentSessionOf } from "./lib/caller";
 import { CONVERSATION_MOVED } from "./lib/fresh-read";
 import { COMMITS_ONLY_REFUSAL, isCommitsOnly, isDelegatedByCommitsOnly } from "./lib/commits-only";
+import { noWritesRefusal, noWritesRoundOf } from "./lib/no-writes";
 import { wordsOf } from "./lib/lead";
 import { REQUEST_REVIEWERS_BY_TOOL, requestsReviewerByShell, requestsReviewerByTool, wordsVerdict } from "./lib/reviewer-requests";
 import { decodeLeaseBook, decodePushLog, isGrantedPush, leasePushRefusal, unreadablePushRefusal, withPush } from "./lib/pr-leases";
@@ -327,6 +328,8 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 		if (call.door === "tend" && call.tool === READ_DECISIONS) return { allow: true, reason: READS_DECISIONS };
 		const pushes = pushTargets(call);
 		const writesGitHub = pushes.targets.length > 0 || pushes.unreadable !== null || (call.kind === "shell" && githubWriteOf(call.subject) !== null);
+		const noWritesRound = writesGitHub ? noWritesRoundOf(ctx.sessions, call.sessionId, call.caller.refs) : null;
+		if (noWritesRound !== null) return { allow: false, reason: noWritesRefusal(noWritesRound) };
 		if (writesGitHub && isCallerCommitsOnly(call, ctx) && !(await isGrantedFastForward(call, pushes))) return { allow: false, reason: COMMITS_ONLY_REFUSAL };
 		const leaseRefused = await leaseRefusalOf(call, pushes);
 		if (leaseRefused !== null) return { allow: false, reason: leaseRefused };

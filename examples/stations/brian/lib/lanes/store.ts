@@ -885,6 +885,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
         pressedFor: previous.pressedFor,
         asked: previous.asked,
         instruction: previous.instruction,
+        writes: previous.writes,
         question: previous.question,
         handled: { ...previous.handled, ...standing.handled },
         handledSources: { ...previous.handledSources, ...standing.handledSources },
@@ -1391,7 +1392,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     return lane
   }
 
-  type PressHow = { undoes?: boolean; asks?: boolean; reopen?: { route: string; relay: (session: Session, said: Said, assignment: Assignment, io: Io) => Promise<void> } }
+  type PressHow = { undoes?: boolean; asks?: boolean; writes?: boolean; reopen?: { route: string; relay: (session: Session, said: Said, assignment: Assignment, io: Io) => Promise<void> } }
   const press = (key: K, laneName: L, said: Said | null = null, how: PressHow = {}): Promise<Pressed> => exclusive(key, async () => {
     requireRead()
     return onceMore(key, laneName, (gone) => pressOnce(key, laneName, said, how, gone))
@@ -1411,7 +1412,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
       const undoes = how.undoes === true ? laneName : null
       const wake = subject === undefined || !doesOwnSessions(lane) ? null : sessionToWake(subject, laneName, handoff)
       const toWake = wake?.session ?? null
-      const pressOf = (standing: Memory<D, L, C>, words: Said | null) => how.asks === true && words !== null ? presses.ask(standing, laneName, words, undoes) : presses.press(standing, laneName, words, undoes)
+      const pressOf = (standing: Memory<D, L, C>, words: Said | null) => how.asks === true && words !== null ? presses.ask(standing, laneName, words, undoes, how.writes) : presses.press(standing, laneName, words, undoes, how.writes)
       const beginReopened = (nextMemory: Memory<D, L, C>, session: Session | null) => {
         if (subject === undefined || spec.accounting.kind !== "obligations" || how.reopen === undefined) throw new Error("Reopen needs an accounted subject")
         const retired = retireHeldAt(nextMemory, current.engine, how.reopen.route)

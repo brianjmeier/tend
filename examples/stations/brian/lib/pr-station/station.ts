@@ -56,6 +56,8 @@ import { knownOfPrWorker } from "./retirement";
 import type { PrsDraw } from "./view";
 import { prAgentsOf, type PrSide } from "./side";
 import { wearsCommitsOnly } from "../commits-only";
+import { noWritesRefusal, noWritesRoundOf } from "../no-writes";
+import { Refusal } from "../refusal";
 import type { ActionEffect } from "tend";
 import * as tendSdk from "tend";
 import { actionFieldsOf, readsMarked, titled } from "../action-titles";
@@ -308,6 +310,7 @@ export const createPrsStation = (side: PrSide, profile: WorkflowProfile, setting
 
 	const prInput = { pr: { type: "number", description: "The pull request number." } } as const;
 	const wordsInput = { ...prInput, instruction: { type: "string", optional: true, description: "Your words for the worker, from the desk composer." } } as const;
+	const reviewInput = { ...wordsInput, writes: { type: "boolean", optional: true, description: "false opens a round that makes no commits, pushes or GitHub writes; previews still run. Default true." } } as const;
 	const toWorkersInput = { ...prInput, reason: { type: "string", optional: true, description: "What needs further work, posted on the PR for its reviewers. Required when the fixer sends itself; a person may leave it out." } } as const;
 	const chooseInput = { ...prInput, option: { type: "number", description: "Which of the question's options, counted from 0." } } as const;
 	const textInput = { ...prInput, text: { type: "string", description: "What you typed." } } as const;
@@ -471,7 +474,21 @@ export const createPrsStation = (side: PrSide, profile: WorkflowProfile, setting
 		page: { type: "number", optional: true, description: "Page 1 is the end of the log; page 2 the lines before it, and so on. Default 1." },
 	} as const;
 	const reading = <I,>(read: (input: I) => Promise<unknown>) => (tend: Tend<PrsDraw, WorkerCard>, input: I, ctx: ActionProps) => within(activationOf(tend, ctx), () => read(input));
-	const writeActions = writeActionsOf(writes, repository, reads.repositories, reading, (tend, input, ctx) => within(activationOf(tend, ctx), () => writes.requestReview(input, ctx.caller, ctx.checked?.reason ?? null)), (act) => (tend, input, ctx) => within(activationOf(tend, ctx), async () => act(input, await checkoutOf(ctx.caller))));
+	const refuseNoWrites = (ctx: ActionProps) => {
+		const round = ctx.caller.kind === "agent" ? noWritesRoundOf(ctx.sessions, ctx.caller.sessionId) : null;
+		if (round !== null) throw new Refusal(noWritesRefusal(round));
+	};
+	const writing = <I,>(write: (input: I) => Promise<unknown>) => async (tend: Tend<PrsDraw, WorkerCard>, input: I, ctx: ActionProps) => {
+		refuseNoWrites(ctx);
+		return reading(write)(tend, input, ctx);
+	};
+	const writeActions = writeActionsOf(writes, repository, reads.repositories, writing, async (tend, input, ctx) => {
+		refuseNoWrites(ctx);
+		return within(activationOf(tend, ctx), () => writes.requestReview(input, ctx.caller, ctx.checked?.reason ?? null));
+	}, (act) => async (tend, input, ctx) => {
+		refuseNoWrites(ctx);
+		return within(activationOf(tend, ctx), async () => act(input, await checkoutOf(ctx.caller)));
+	});
 	const prFacts = async (ids: readonly string[]) => {
 		const standing = await storeOf();
 		const subjects = new Map(standing.listed().map((pr) => [`${pr.gh.number}`, pr]));
@@ -644,8 +661,8 @@ export const createPrsStation = (side: PrSide, profile: WorkflowProfile, setting
 			},
 			review: {
 				description: "Review this pull request. Answers `pending` when a reviewer starts on the next tick, `relayed` when the words reached the reviewer already on it, `started` when a reviewer woke for them, or `waiting` with `why` when nothing can start yet and the words wait, and `posting` says up front what reaches GitHub without a Post: an approval of an author whose approvals are held waits for your Post; a request-changes review posts to GitHub directly; the reviewer holds only what it judges you should read first. Refused while a worker runs or a press is pending.",
-				input: wordsInput, access: "user", delegable: true,
-				run: handed(asCalled, (standing, input: InferActionInput<typeof wordsInput>, hand, speaker) => standing.actions.review(input.pr, wordsOf(hand, input.instruction), speaker)),
+				input: reviewInput, access: "user", delegable: true,
+				run: handed(asCalled, (standing, input: InferActionInput<typeof reviewInput>, hand, speaker) => standing.actions.review(input.pr, wordsOf(hand, input.instruction), speaker, input.writes ?? true)),
 			},
 			explain: {
 				description: "Read the pull request's current work, checks and receipts, plus the smallest sets of switch changes or presses that would start each lane.",
@@ -843,12 +860,18 @@ export const createPrsStation = (side: PrSide, profile: WorkflowProfile, setting
 			},
 			"set-draft": {
 				description: "Convert your PR to draft or mark it ready for review.", input: draftInput, access: "user", delegable: true,
-				run: leased((standing, input: InferActionInput<typeof draftInput>) => standing.actions.setDraft(input.pr, input.draft)),
+				run: async (tend: Tend<PrsDraw, WorkerCard>, input: InferActionInput<typeof draftInput>, ctx: ActionProps) => {
+					refuseNoWrites(ctx);
+					return leased((standing, input: InferActionInput<typeof draftInput>) => standing.actions.setDraft(input.pr, input.draft))(tend, input, ctx);
+				},
 			},
 			"auto-merge": {
 				description: "Switch GitHub's auto merge on or off for this pull request of mine.",
 				input: autoMergeInput, access: "user", delegable: true,
-				run: leased((standing, input: InferActionInput<typeof autoMergeInput>) => standing.actions.autoMerge(input.pr, input.on)),
+				run: async (tend: Tend<PrsDraw, WorkerCard>, input: InferActionInput<typeof autoMergeInput>, ctx: ActionProps) => {
+					refuseNoWrites(ctx);
+					return leased((standing, input: InferActionInput<typeof autoMergeInput>) => standing.actions.autoMerge(input.pr, input.on))(tend, input, ctx);
+				},
 			},
 			rebase: {
 				description: "Rebase this pull request of mine onto its base on GitHub. When it conflicts, a fixer starts to rebase it by hand.",
@@ -957,6 +980,7 @@ export const createPrsStation = (side: PrSide, profile: WorkflowProfile, setting
 			reply: {
 				...writeActions.reply,
 				run: (tend: Tend<PrsDraw, WorkerCard>, input: InferActionInput<typeof writeActions.reply.input>, ctx: ActionProps) => within(activationOf(tend, ctx), async () => {
+					refuseNoWrites(ctx);
 					const caller = callerOf(ctx.caller);
 					const isFixer = caller.kind === "agent" && (input.repo ?? repository) === repository && (await storeOf()).subjectOfSession(caller.sessionId)?.lane === "fix";
 					const isCommitsOnly = caller.kind === "agent" && wearsCommitsOnly(ctx.sessions, caller.sessionId);

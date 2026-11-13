@@ -202,3 +202,21 @@ test("the Fixers lead's lease and reviewer calls carry its Brian's-word policy, 
     expect(station.actions![action]!.policy).toEqual({ callerRef: "fixers-lead", words: leadPolicyOf(LEAD_NAME) })
   }
 })
+
+test("a session in a no-writes review round, and the sub-Worker it delegated, are refused Fixers' GitHub writes, and the lead is not", async () => {
+  const s = await standing()
+  const station = s.open()
+  await s.pass(station)
+  const reviewer = await s.kit.sessions.spawn({ displayName: "quiet-heron", refs: [{ kind: "no-writes", id: "1" }], conversation: { keepAlive: false } })
+  const asReviewer = s.ctx(agentCaller(reviewer.id))
+  const asChild = { ...s.ctx(agentCaller("sess-simplifier")), sessions: [...asReviewer.sessions, { ...asReviewer.sessions.find((session) => session.id === reviewer.id)!, id: "sess-simplifier", refs: [], parentId: reviewer.id }] }
+  const refusalOf = (action: string, input: Record<string, unknown>, ctx: StationProps & ActionProps) => Promise.resolve(station.actions![action]!.run(s.tend, input as never, ctx)).then(() => "", (error: Error) => error.message)
+  const ROUND = "#1's review round makes no commits, no pushes and no GitHub writes"
+  expect(await refusalOf("requestReview", { pr: 1, reviewers: ["REDDITARUN"] }, asReviewer)).toContain(ROUND)
+  expect(await refusalOf("comment", { pr: 1, body: "@coderabbitai review" }, asReviewer)).toContain(ROUND)
+  expect(await refusalOf("edit", { pr: 1, draft: false }, asReviewer)).toContain(ROUND)
+  expect(await refusalOf("set-draft", { pr: 1, draft: false }, asReviewer)).toContain(ROUND)
+  expect(await refusalOf("reply", { pr: 1, replies: [{ threadId: "PRRT_1", body: "done" }] }, asReviewer)).toContain(ROUND)
+  expect(await refusalOf("comment", { pr: 1, body: "simplified" }, asChild)).toContain(ROUND)
+  expect(await refusalOf("comment", { pr: 1, body: "from the lead" }, s.ctx(agentCaller(s.lead.id)))).not.toContain(ROUND)
+})

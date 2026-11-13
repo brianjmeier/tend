@@ -60,6 +60,7 @@ export type Memory<D, L extends string = string, C extends string = string> = {
   uncertainEffects: Record<string, UncertainEffect<L>>
   question: Question | null
   instruction: Said | null
+  writes: boolean
   heardWords: HeardWords | null
   draft: D | null
   kept: D | null
@@ -120,7 +121,7 @@ export const routedTrouble = <D, L extends string, C extends string>(memory: Mem
 const NO_FAILURE = { failures: {} } as const
 
 export const emptyMemory = <D, L extends string = string, C extends string = string>(): Memory<D, L, C> =>
-  ({ sessions: {}, bindings: {}, heldBindings: {}, lastAssignments: {}, reserved: {}, uncertainEffects: {}, question: null, instruction: null, heardWords: null, draft: null, kept: null, handled: {}, handledSources: {}, refs: [], acted: {}, actedAt: 0, landing: null, released: null, refusal: null, parked: null, ...NO_FAILURE, mutedAt: null, troubles: [], unledgered: [], unstopped: [], pending: null, actionError: null, pressed: false, pressedFor: null, asked: false, mode: "off" })
+  ({ sessions: {}, bindings: {}, heldBindings: {}, lastAssignments: {}, reserved: {}, uncertainEffects: {}, question: null, instruction: null, writes: true, heardWords: null, draft: null, kept: null, handled: {}, handledSources: {}, refs: [], acted: {}, actedAt: 0, landing: null, released: null, refusal: null, parked: null, ...NO_FAILURE, mutedAt: null, troubles: [], unledgered: [], unstopped: [], pending: null, actionError: null, pressed: false, pressedFor: null, asked: false, mode: "off" })
 
 export type Remembered<D, L extends string = string, C extends string = string> = { memory: Memory<D, L, C>; readAt?: number }
 
@@ -193,7 +194,7 @@ export const remember = <D, L extends string, C extends string>(memory: Memory<D
   if (outcome.kind === "retired") return retired(memory)
   if (outcome.kind === "noted") return { ...memory, released: releaseAfter(memory.released, lane), sessions: withReportedFailure(memory.sessions, lane, outcome.why) }
   const sessions = withSession(memory.sessions, lane, outcome.session)
-  const settled: Memory<D, L, C> = { ...memory, mode: "off", pending: null, actionError: null, pressed: false, asked: false, sessions, draft: null, question: null, instruction: null, heardWords: null, released: releaseAfter(memory.released, lane), parked: unparked(memory.parked, lane), ...NO_FAILURE }
+  const settled: Memory<D, L, C> = { ...memory, mode: "off", pending: null, actionError: null, pressed: false, asked: false, sessions, draft: null, question: null, instruction: null, writes: true, heardWords: null, released: releaseAfter(memory.released, lane), parked: unparked(memory.parked, lane), ...NO_FAILURE }
   switch (outcome.kind) {
     case "started":  return { ...heardBy(memory, outcome.session.id, outcome.relayed), mode: "off", pending: null, actionError: null, parked: unparked(memory.parked, lane), sessions: outcome.from === undefined ? sessions : without(sessions, outcome.from) }
     case "failed": {
@@ -202,10 +203,10 @@ export const remember = <D, L extends string, C extends string>(memory: Memory<D
       const retryable = outcome.error?.retryable !== false
       const failure: Failure = { at: outcome.stamp, count, why: failedWhyOfOutcome(outcome), retryable, by: outcome.error?.category === "station" ? "station" : "worker", limitsKnown: true }
       const session = outcome.session === null ? null : { ...outcome.session, running: false }
-      return { ...settled, sessions: withSession(memory.sessions, lane, session), pressed: memory.pressed && retryable && count < attemptsOf(memory, failure), asked: memory.asked, failures: { ...memory.failures, [lane]: failure }, draft: memory.draft, question: memory.question, instruction: memory.instruction, heardWords: memory.heardWords }
+      return { ...settled, sessions: withSession(memory.sessions, lane, session), pressed: memory.pressed && retryable && count < attemptsOf(memory, failure), asked: memory.asked, failures: { ...memory.failures, [lane]: failure }, draft: memory.draft, question: memory.question, instruction: memory.instruction, writes: memory.writes, heardWords: memory.heardWords }
     }
     case "parked":   return { ...settled, draft: memory.draft, parked: { lane, assignmentId: outcome.assignmentId, waitsOn: outcome.waitsOn, stamp: outcome.stamp, reason: outcome.reason, met: false, pressed: memory.pressed && (memory.pressedFor === null || memory.pressedFor === lane) } }
-    case "question": return { ...settled, question: outcome.question, draft: outcome.draft, instruction: memory.instruction, heardWords: memory.heardWords }
+    case "question": return { ...settled, question: outcome.question, draft: outcome.draft, instruction: memory.instruction, writes: memory.writes, heardWords: memory.heardWords }
     case "drafted":  return { ...settled, draft: outcome.draft, kept: outcome.kept ?? memory.kept, landing: withLanding(memory.landing, outcome.landing, lane, outcome.stamp) }
     case "handled":  return { ...settled, actionError: outcome.flag ?? null, draft: outcome.keepDraft === true ? memory.draft : null, kept: outcome.kept ?? memory.kept, handled: { ...memory.handled, [outcome.by]: outcome.stamp }, handledSources: outcome.sourceVersion === undefined ? without(memory.handledSources, outcome.by) : { ...memory.handledSources, [outcome.by]: outcome.sourceVersion }, refs: withRefs(memory.refs, outcome.refs), landing: outcome.keepDraft === true && memory.draft !== null ? memory.landing : withLanding(memory.landing, outcome.landing, outcome.by, outcome.stamp) }
     case "cleared":  return { ...settled, sessions: without(memory.sessions, lane), handled: without(memory.handled, outcome.clears), handledSources: without(memory.handledSources, outcome.clears), pressedFor: outcome.clears, instruction: outcome.instruction, landing: null }
@@ -250,10 +251,10 @@ export const heard = <D, L extends string, C extends string>(memory: Memory<D, L
 export const refusalOf = <D, L extends string, C extends string>(memory: Memory<D, L, C>): Refusal => memory.refusal ?? NO_REFUSAL
 
 export const presses = {
-  press:    <D, L extends string, C extends string>(m: Memory<D, L, C>, lane: L, words: Said | null, undoes: L | null = null): Memory<D, L, C> =>
-    ({ ...m, pressed: true, pressedFor: lane, asked: false, instruction: words ?? m.instruction, question: null, handled: undoes === null ? m.handled : without(m.handled, undoes), handledSources: undoes === null ? m.handledSources : without(m.handledSources, undoes) }),
-  ask:      <D, L extends string, C extends string>(m: Memory<D, L, C>, lane: L, words: Said, undoes: L | null): Memory<D, L, C> =>
-    ({ ...presses.press(m, lane, words, undoes), asked: true }),
+  press:    <D, L extends string, C extends string>(m: Memory<D, L, C>, lane: L, words: Said | null, undoes: L | null = null, writes = true): Memory<D, L, C> =>
+    ({ ...m, pressed: true, pressedFor: lane, asked: false, instruction: words ?? m.instruction, writes, question: null, handled: undoes === null ? m.handled : without(m.handled, undoes), handledSources: undoes === null ? m.handledSources : without(m.handledSources, undoes) }),
+  ask:      <D, L extends string, C extends string>(m: Memory<D, L, C>, lane: L, words: Said, undoes: L | null, writes = true): Memory<D, L, C> =>
+    ({ ...presses.press(m, lane, words, undoes, writes), asked: true }),
   undo:     <D, L extends string, C extends string>(m: Memory<D, L, C>, lane: L): Memory<D, L, C> => ({ ...m, handled: without(m.handled, lane), handledSources: without(m.handledSources, lane) }),
   answer:   <D, L extends string, C extends string>(m: Memory<D, L, C>, said: Said): Memory<D, L, C> => ({ ...m, pressed: true, pressedFor: null, asked: false, instruction: said, question: null }),
   mute:     <D, L extends string, C extends string>(m: Memory<D, L, C>, at: Stamp | "*"): Memory<D, L, C> => ({ ...m, mutedAt: at }),
@@ -399,7 +400,7 @@ const known = <D, L extends string, C extends string>(raw: Record<string, unknow
   if (!Array.isArray(memory.unledgered) || !memory.unledgered.every((record) => isRecord(record) && typeof record.lane === "string" && typeof record.stamp === "string")) throw new Error("Invalid unledgered landings")
   if (!isRecord(memory.lastAssignments) || !Object.values(memory.lastAssignments).every((last) => isRecord(last) && typeof last.lane === "string" && typeof last.assignmentId === "string" && typeof last.head === "string")) throw new Error("Invalid last assignments")
   if (!Array.isArray(memory.unstopped) || !memory.unstopped.every((session) => isRecord(session) && typeof session.id === "string")) throw new Error("Invalid sessions still to stop")
-  return { ...memory, actionError: standingActionError(memory), instruction: instructionIn(memory.instruction), heardWords: heardIn(memory.heardWords), troubles: troublesIn<L>(memory.troubles), question: questionIn(memory.question), failures: failuresIn<L>(memory.failures), parked: parkedIn<L>(memory.parked) }
+  return { ...memory, actionError: standingActionError(memory), instruction: instructionIn(memory.instruction), writes: memory.writes !== false, heardWords: heardIn(memory.heardWords), troubles: troublesIn<L>(memory.troubles), question: questionIn(memory.question), failures: failuresIn<L>(memory.failures), parked: parkedIn<L>(memory.parked) }
 }
 
 const standingActionError = <D, L extends string, C extends string>(memory: Memory<D, L, C>): string | null => {

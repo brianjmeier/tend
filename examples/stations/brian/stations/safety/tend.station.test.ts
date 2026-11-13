@@ -10,6 +10,7 @@ import { REVIEWER_REF, reviewsRef, type HeldChecks, type ReviewerChoice } from "
 import { SAFETY_REVIEWER_CHOICES } from "./settings";
 import { BRIAN_WORKING_HOURS } from "./lib/working-hours";
 import { COMMITS_ONLY_REFUSAL, commitsOnlyRefOf } from "./lib/commits-only";
+import { noWritesRefOf, noWritesRefusal } from "./lib/no-writes";
 import { createSafetyStation, RESTART_WAIT_MS, REVIEW_GIVE_UP_MS, SAFETY_MODELS, SAFETY_PRICES, SAFETY_STATION, SAFETY_SUBSCRIPTION_DEFAULT } from "./station";
 
 const HOME = "/Users/brian";
@@ -387,6 +388,37 @@ describe("a PR's lease decides who pushes to its branch", () => {
 		const { judge, disk } = world({ [RULES]: GIT });
 		expect(await judge(callOf({ subject: "git push origin main" }))).toEqual({ allow: true, reason: "Matched git *" });
 		expect(JSON.parse(disk.get(PUSHES)!)).toEqual([expect.objectContaining({ branches: ["main"] })]);
+	});
+});
+
+describe("a self-review round pressed with writes: false", () => {
+	const ALLOWING = JSON.stringify({ bash: { allow: ["git *", "gh *"] } });
+	const BRANCH = "brian/the-4455";
+	const stationHeld = JSON.stringify({ version: 1, leases: [{ pr: 4455, branch: BRANCH, project: "insights", holder: { kind: "station", id: "fixers" }, since: "2026-11-13T00:00:00.000Z", head: "a".repeat(40), headAt: "2026-11-13T00:00:00.000Z", delegated: [], gates: [], pending: null }] });
+	const reviewer = { stationId: "fixers", displayName: "self-review", refs: [{ kind: "pr", id: "#4455" }, noWritesRefOf(4455)] };
+	const sub = { stationId: "fixers", displayName: "simplifier", refs: [] };
+	const refused = { allow: false, reason: noWritesRefusal("4455") };
+
+	test("its push through the station's lease is refused naming the round, and no push is logged", async () => {
+		const { judge, disk } = world({ [RULES]: ALLOWING, [LEASES]: stationHeld });
+		expect(await judge(callOf({ sessionId: "sess-f3f62f74-5157", caller: reviewer, subject: `git push origin ${BRANCH}` }))).toEqual(refused);
+		expect(refused.reason).toContain("Put the change in your report instead");
+		expect(disk.get(PUSHES)).toBeUndefined();
+	});
+
+	test("its branch writes around git push are refused, its commits are not, and its sub-Worker is refused too", async () => {
+		const { judge, ctx } = world({ [RULES]: ALLOWING, [LEASES]: stationHeld });
+		ctx.sessions.push({ id: "sess-reviewer", callsign: "sess-reviewer", identityRevision: 0, machine: "local", displayName: "self-review", refs: [...reviewer.refs], alive: true, asks: [] }, { id: "sess-sub", callsign: "sess-sub", identityRevision: 0, machine: "local", displayName: "simplifier", refs: [], alive: true, asks: [], parentId: "sess-reviewer" });
+		for (const subject of ["gh pr merge 4455 --squash", "gh pr update-branch 4455 --rebase", "gh repo sync acme/repo --branch b"]) expect(await judge(callOf({ sessionId: "sess-reviewer", caller: reviewer, subject }))).toEqual(refused);
+		expect(await judge(callOf({ sessionId: "sess-sub", caller: sub, subject: `git push origin ${BRANCH}` }))).toEqual(refused);
+		expect(await judge(callOf({ sessionId: "sess-reviewer", caller: reviewer, subject: 'git commit -m "local only"' }))).toMatchObject({ allow: true });
+	});
+
+	test("a self-review in a round that may write still pushes through the station's lease", async () => {
+		const { judge, disk } = world({ [RULES]: ALLOWING, [LEASES]: stationHeld });
+		const writing = { ...reviewer, refs: [{ kind: "pr", id: "#4455" }] };
+		expect(await judge(callOf({ sessionId: "sess-reviewer", caller: writing, subject: `git push origin ${BRANCH}` }))).toMatchObject({ allow: true });
+		expect(JSON.parse(disk.get(PUSHES)!)).toEqual([expect.objectContaining({ sessionId: "sess-reviewer", branches: [BRANCH] })]);
 	});
 });
 

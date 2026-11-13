@@ -30,7 +30,7 @@ import type { RevisionRequest } from "../revise-requests"
 import { fresh, saidOf, type CallerKind, type Handoff, type Said, type Speaker } from "../lanes/lane"
 import { CannotRetry, makeLaneStore, settleWordsOf, type SettleTarget, NotOwed, Resting, seededRefusal, type Acting, type Settling, type Effect, type Filed, type Pace, type Pressed, type Source, type StoreState as LaneStoreState, type Uncertain, type Verified } from "../lanes/store"
 import { mergeWatch, waitingWordOf, type WaitsOn } from "../lanes/parking"
-import { isUnresolvedEffect, without, manualEffectId, manualEffectKey, NO_URL, troubleOf, type EffectIntent, type Ref } from "../lanes/memory"
+import { isRunning, isUnresolvedEffect, without, manualEffectId, manualEffectKey, NO_URL, troubleOf, type EffectIntent, type Ref } from "../lanes/memory"
 import { stationFailed, stuckToLead, wallToLead, type StuckSubject } from "../lanes/station-trouble"
 import { currentSession, EMPTY_MEMORY, FRESH_FIXER, hasLandedAt, SIDE_OF_LANE, isOptionPress, isReleasedAt, presses, remember, STATE, SWITCHES, type HeldFor, type LaneName, type Memory, type Outcome, type PullRequest, type PrLease, type Report, type Review, type Session, type Departure, type SecondPass, type SecondPassFiled, type Committed, type Escalated, type BotRounds, type Ladder, type HolderAsk, type SwitchName, NO_LADDER, type Climb, underMode, type OptionPress, type QuestionOption, type Verdict } from "./memory"
 import { assignmentOf, explainPr, routeOf as policyRouteOf, SELF_REVIEW_APPROVED, standingOf, wasDraftWhenAssigned } from "./policy"
@@ -2192,9 +2192,12 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
     verdict:   (n: number) => core.actions.press(n, "verdict"),
     followups: (n: number) => core.actions.press(n, "followups"),
     refile,
-    review:    async (n: number, words: string | null, speaker: Speaker) => {
+    review:    async (n: number, words: string | null, speaker: Speaker, writes = true) => {
       const pr = core.subjectOf(n)
-      const answer = await pressAnswer(n, core.actions.press(n, pr === undefined ? "review" : routeOf(pr, io.settings.me).lane, saidOf(words, speaker)))
+      const lane = pr === undefined ? "review" : routeOf(pr, io.settings.me).lane
+      if (!writes && lane !== "self-review") throw new Error(`writes: false is for a self-review of your own PR; #${n}'s review posts on GitHub.`)
+      if (!writes && isRunning(pr?.memory.sessions["self-review"])) throw new Error(`#${n}'s self-review is already running and was briefed to write; stop it first, then press a round with writes: false.`)
+      const answer = await pressAnswer(n, core.actions.press(n, lane, saidOf(words, speaker), { writes }))
       return { ...answer, posting: postingOf(pr, io.settings) }
     },
     send:      async (n: number, words: string, speaker: Speaker) => {

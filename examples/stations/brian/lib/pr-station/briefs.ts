@@ -27,6 +27,17 @@ const SELF_REVIEW_PREPARATION = [
   "Review the final pushed head, not the head in the original brief. In the `simplification` field of your `reviewed` report tell the author what changed, what you kept or discarded, and each leanness candidate you took or left with its reason, or why the pass did not run. Fixers delivers that review to the authoring worker.",
 ].join("\n")
 
+const NO_WRITES_ROUND = "This round makes no commits and no pushes: it was pressed with `writes: false`. Fixers refuses a push, an undraft, a reviewer request or a GitHub post from it; previews stay yours to run."
+
+const NO_WRITES_PREPARATION = [
+  "Combine the remote PR files from `actions.fixers.diff({ pr: <PR number>, nameOnly: true })` with the files your checkout changes against `origin/<PR head branch>`; a fresh reviewer clone is shallow, but its own origin/head ref exists.",
+  "Delegate the simplification to a background sub-Worker with `actions.fixers.delegate`: `program: \"pi\"`, which starts it on the Fixers ladder's key, and `model` the Claude Opus model `actions.fixers.models` lists for `{program: \"pi\"}`. Its `goal` names your checkout's absolute path, your head's full SHA and those files, and asks it to `git fetch <your checkout path> <your head SHA>` and `git checkout FETCH_HEAD`; load the `simplify` skill and run it in report-only mode over those files, proposing each change without making it; then run the `leanness-review` skill over the same files; commit nothing; and report each proposed change and every leanness candidate as the skill returned it.",
+  "Its report wakes you. Keep nothing in the branch: weigh each proposal and leanness candidate, and pass the ones worth making to the author. If the delegate is refused or the sub-Worker fails, continue the review.",
+  "Review the head in this brief. In the `simplification` field of your `reviewed` report list each proposed change and each leanness candidate for the author, with your reason to take or leave it, or why the pass did not run. Fixers delivers that review to the authoring worker.",
+].join("\n")
+
+const NO_WRITES_LANDING = "A self-review is never held, and nothing is posted to GitHub. When the current head is ready, file `reviewed` with `verdict: APPROVE` and `land: true`; in this round Fixers records the approval and leaves the PR's draft state and reviewers as they are. When it must not go ready as it stands, file `reviewed` with `land: false`, `verdict: REQUEST_CHANGES` and the findings: your findings go back to the PR's author. Do not fix them yourself. Nothing waits for a person."
+
 export const HELD_EXPLANATION = [
   `When you hold or ask a question, draw it on your own conversation's board \`${PR_BOARD}\` before you file, so the person decides beside it. Four sections, top to bottom, each named by the id before it: every shape of a section carries that id as its \`group\`, and its caption — a short text shape at its top-left — has that id as its own. Group in the same patch as the caption, a \`set {id, fields: {group: "<id>"}}\` for each id a board action returned. No box around a section. Drawing again at a later head, remove a section's old shapes before you draw it.`,
   `1. \`${HELD_SECTION.where}\` Where it sits — the part of the system this PR touches, as a \`boardFlowchart\`; this caption also names the head you explain: \`at <short head>\`.`,
@@ -265,10 +276,11 @@ export const selfReviewBrief = (pr: PullRequest, me: string, earlier: Review | n
   `Review PR #${pr.gh.number} (${pr.gh.headRef} → ${pr.gh.baseRef}) at head ${short(pr.gh.head)} — ${standingOf(pr, me)}.`,
   "Use the `review-pr` skill in Tend PR-station mode. This review stays inside Tend: never post, comment or review on GitHub.",
   "Do not call actions.fixers.progress; a self-review keeps no comment. File the outcome with actions.fixers.report.",
+  !pr.memory.writes && NO_WRITES_ROUND,
   earlier !== null && earlierRound(earlier, pr.gh.head),
-  SELF_REVIEW_PREPARATION,
+  pr.memory.writes ? SELF_REVIEW_PREPARATION : NO_WRITES_PREPARATION,
   SELF_REVIEW_PREVIEW,
-  SELF_REVIEW_LANDING,
+  pr.memory.writes ? SELF_REVIEW_LANDING : NO_WRITES_LANDING,
   ...SELF_REVIEW_REPORT,
   "- A self-review's `reviewed` report also requires `simplification`; the author sees this field separately from the review body.",
   saidBy(pr.memory.instruction),

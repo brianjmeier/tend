@@ -17,7 +17,7 @@ import type { IdentityChange, SessionRef } from "tend"
 import type { Revision, RevisionRequest } from "../revise-requests"
 import type { Settings } from "../prs-settings"
 import type { PassWatch } from "../tick-watch"
-import { fresh, othersWords, startWorker as startLaneWorker, type Handoff, type Lane as LaneOf, type LaneIo, type Said } from "../lanes/lane"
+import { fresh, othersWords, sessionToWake, startWorker as startLaneWorker, type Handoff, type Lane as LaneOf, type LaneIo, type Said } from "../lanes/lane"
 import type { Assignment } from "../rules-engine"
 import type { Failure, Ref } from "../lanes/memory"
 import { messageOf, quietly } from "../errors"
@@ -27,6 +27,7 @@ import type { ProjectIndex, TicketKey } from "../projects"
 import { withProjectPeers } from "../projects/peer-guidance"
 import { reviewLaunchOf } from "./review-model"
 import { commitsOnlyRefOf } from "../commits-only"
+import { noWritesRefOf, shedNoWrites, wearingNoWrites } from "../no-writes"
 import { APPROVAL, approvalIdOf, approverOf, EJECTION, MANUAL_FOLLOWUPS, ejectionEventOf as eventOfEjection, FLAKY, findingsAtHeadOf, openSelfReviewOf, REAL, refusedRebaseAt, roundAtOf } from "./obligations"
 import type { Execution } from "../lanes/bridge"
 import { SettlementNotApplied, type Filed } from "../lanes/store"
@@ -177,10 +178,20 @@ const rebriefOf = (pr: PullRequest, said: Said | null, _assignment: unknown, io:
 ])
 
 const COMMITS_ONLY_LANES: readonly LaneName[] = ["fix", "second-pass"]
-const refsFor = (pr: PullRequest, lane: LaneName, io: LaneWorld): Ref[] => COMMITS_ONLY_LANES.includes(lane) ? [...io.refsOf(pr), commitsOnlyRefOf(pr.gh.number)] : io.refsOf(pr)
+const refsFor = (pr: PullRequest, lane: LaneName, io: LaneWorld): Ref[] => {
+  if (COMMITS_ONLY_LANES.includes(lane)) return [...io.refsOf(pr), commitsOnlyRefOf(pr.gh.number)]
+  return lane === "self-review" && !pr.memory.writes ? [...io.refsOf(pr), noWritesRefOf(pr.gh.number)] : io.refsOf(pr)
+}
+const wakesForRound = async (pr: PullRequest, lane: LaneName, io: LaneWorld, handoff: Handoff<PullRequest, LaneName>) => {
+  const woken = lane === "self-review" ? sessionToWake<PullRequest, Review, LaneName>(pr, lane, handoff).session : null
+  if (woken === null) return
+  if (pr.memory.writes) await quietly(io.sessions.rename(woken.id, shedNoWrites))
+  else await io.sessions.rename(woken.id, wearingNoWrites(pr.gh.number))
+}
 const firstLineLaunchOf = (firstLine: Settings["firstLine"]): { model?: string; thinkingLevel?: string } => (firstLine === null ? {} : { model: firstLine.model, thinkingLevel: firstLine.thinkingLevel })
 const isKnownTo = (pr: PullRequest, session: Session) => Object.values(pr.memory.sessions).some((known) => known?.id === session.id)
 export const startWorker = async (pr: PullRequest, lane: LaneName, io: LaneWorld, brief: string, instruction: Said | null, handoff: Handoff<PullRequest, LaneName>, execution: Execution, launch: { model?: string; thinkingLevel?: string; checkout?: string } = {}): Promise<Outcome> => {
+  await wakesForRound(pr, lane, io, handoff)
   const outcome = await startLaneWorker(pr, lane, io, { brief: assignmentBrief(pr, io.station, brief), instruction, stamp: pr.gh.head, branch: pr.gh.headRef, handoff, refs: refsFor(pr, lane, io), launch, compactAfterIdleMs: PROMPT_CACHE_LIFE_MS })
   if (outcome.kind === "started" && !isKnownTo(pr, outcome.session)) io.workerStarted(pr, lane, outcome.session)
   return outcome
@@ -607,6 +618,7 @@ const feedHeld = async (pr: PullRequest, io: Io, session: Session, held: ReadyHe
 const settleSelfReview = async (pr: PullRequest, report: Review, session: Session, io: Io, round: number): Promise<Outcome> => {
   if (!isApproved(report)) return { kind: "handled", session, stamp: report.head, by: inTend.lane, kept: { ...report, round } }
   const landing = { ...report, land: true, round }
+  if (!pr.memory.writes) return { kind: "handled", session, stamp: report.head, by: inTend.lane, landing: landingOf(landing), kept: landing }
   const refused = await readied(pr, io, { kind: "approval", head: report.head }, { session: session.id, reason: `self-review approved head ${short(report.head)}` })
   if (refused instanceof ReadyHeld) await feedHeld(pr, io, session, refused)
   return { kind: "handled", session, stamp: report.head, by: inTend.lane, landing: landingOf(landing), kept: landing, ...(refused === null ? {} : { flag: refused.message }) }

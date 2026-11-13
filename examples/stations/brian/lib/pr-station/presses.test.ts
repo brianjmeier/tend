@@ -1302,3 +1302,84 @@ describe("the PR says on GitHub why it went to Workers and what came back", () =
 		expect(tend.handbacksFile()).not.toContain("pr-A-body");
 	});
 });
+
+describe("a review pressed with writes: false", () => {
+	const draft = (over: Partial<WorldPull> = {}): WorldPull => mine({ isDraft: true, ...over });
+	const REVIEWER = "sess-reviewer";
+	const broughtBack = (): WorldPull => draft({ remembered: { selfReviewedAtHead: true, session: { id: REVIEWER, state: "resting", role: "review" }, landing: { by: "self-review", land: true, why: "approved earlier" } } });
+	const stationBriefs = (tend: Tend, session: string) => spoken(tend).filter((event) => event.session === session && event.from === "station").map((event) => event.words);
+	const noWritesRefs = (refs: readonly { kind: string; id: string }[] | undefined) => (refs ?? []).filter((ref) => ref.kind === "no-writes");
+
+	test("briefs a self-review with no commit or push step, and its session wears the round's no-writes ref", async () => {
+		const tend = await standing({ prs: [draft()] });
+		await tend.tick();
+		await tend.press.review(3462, "preview round only", "user", false);
+		await tend.tick();
+		const [brief] = started(tend);
+		expect(brief!.goal).toContain("This round makes no commits and no pushes");
+		expect(brief!.goal).not.toContain("push the branch");
+		expect(noWritesRefs(tend.spawnedRefs(brief!.session))).toEqual([{ kind: "no-writes", id: "3462" }]);
+	});
+
+	test("a self-review session brought back for the round wears the ref, and sheds it for the next round that may write", async () => {
+		const tend = await standing({ prs: [broughtBack()] });
+		await tend.tick();
+		await tend.press.review(3462, "preview round only", "user", false);
+		await tend.tick();
+		expect(stationBriefs(tend, REVIEWER).at(-1)).toContain("This round makes no commits and no pushes");
+		expect(noWritesRefs(tend.wornRefs(REVIEWER))).toEqual([{ kind: "no-writes", id: "3462" }]);
+		await tend.reports.review(REVIEWER, { pr: 3462, event: "APPROVE", why: "clean" });
+		tend.worker(REVIEWER, "resting");
+		await tend.tick();
+
+		await tend.press.review(3462);
+		await tend.tick();
+		expect(noWritesRefs(tend.wornRefs(REVIEWER))).toEqual([]);
+		expect(stationBriefs(tend, REVIEWER).at(-1)).toContain("push the branch without force");
+	});
+
+	test("an approval in the round leaves the draft a draft and requests no reviewers", async () => {
+		const tend = await standing({ prs: [draft()] });
+		await tend.tick();
+		await tend.press.review(3462, "preview round only", "user", false);
+		await tend.tick();
+		const reviewer = started(tend)[0]!.session;
+		await tend.reports.review(reviewer, { pr: 3462, event: "APPROVE", why: "clean" });
+		tend.worker(reviewer, "resting");
+		await tend.tick();
+		expect(tend.happened.filter((event) => event.kind === "setDraft")).toEqual([]);
+		expect(tend.happened.filter((event) => event.kind === "reviewRequested")).toEqual([]);
+	});
+
+	test("its session still starts and finishes the preview round it was pressed for", async () => {
+		const tend = await standing({ prs: [draft()] });
+		await tend.tick();
+		await tend.press.review(3462, "preview round only", "user", false);
+		await tend.tick();
+		const reviewer = { kind: "session", id: started(tend)[0]!.session, isLead: false } as const;
+		await tend.press.startPreview(3462, reviewer);
+		expect(tend.happened.filter((event) => event.kind === "commented" && event.body === "/preview")).toHaveLength(1);
+		const finished = await tend.press.finishPreview(3462, reviewer, { outcome: "failed", report: "The upload check failed on real storage.", tested: [{ check: "upload", result: "FINDING", evidence: "run 01J" }] });
+		expect(finished).toMatchObject({ pr: 3462 });
+	});
+
+	test("is refused on someone else's PR, whose review posts on GitHub", async () => {
+		const tend = await standing({ prs: [theirs()] });
+		await tend.tick();
+		await expect(tend.press.review(3462, undefined, "user", false)).rejects.toThrow("writes: false is for a self-review of your own PR");
+	});
+});
+
+describe("a default self-review", () => {
+	test("still commits and pushes its kept simplify edits, and an approval undrafts the PR", async () => {
+		const tend = await standing({ prs: [mine({ isDraft: true, remembered: { selfReviewedAtHead: false } })] });
+		await tend.tick();
+		const [brief] = started(tend);
+		expect(brief!.goal).toContain("Test what you keep, commit it, and push the branch without force");
+		expect((tend.spawnedRefs(brief!.session) ?? []).filter((ref) => ref.kind === "no-writes")).toEqual([]);
+		await tend.reports.review(brief!.session, { pr: 3462, event: "APPROVE", why: "clean" });
+		tend.worker(brief!.session, "resting");
+		await tend.tick();
+		expect(tend.happened.filter((event) => event.kind === "setDraft")).toEqual([{ kind: "setDraft", pr: 3462, draft: false }]);
+	});
+});
