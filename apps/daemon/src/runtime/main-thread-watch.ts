@@ -170,7 +170,7 @@ export const watchMainThread = (options: {
   }
   let handle: unknown
   let stopped = false
-  let heapPeak = heapBytes()
+  let heapBefore = heapBytes()
   const arm = (armedAt: number) => {
     handle = clock.setTimeout(() => {
       if (stopped) return
@@ -178,8 +178,8 @@ export const watchMainThread = (options: {
       const blockedMs = Math.round(now - armedAt - BEAT_MS)
       const reportOverMs = sampler.sampling() ? SAMPLED_BLOCK_MS : BLOCKED_MS
       const heap = heapBytes()
-      const freedMb = Math.round((heapPeak - heap) / MB)
-      heapPeak = heap
+      const freedMb = Math.round((heapBefore - heap) / MB)
+      heapBefore = heap
       if (blockedMs > reportOverMs) {
         const freed = freedMb < 1 ? "" : `; garbage collection freed ${String(freedMb)} MB meanwhile`
         warn(`[tend] the main thread was blocked for ${blockedMs} ms while ${holdersLine(held)} ran${phasesLine(phases, armedAt, now, blockedMs)}${framesLine(sampler.hottestFrames())}${freed}.`)
@@ -204,7 +204,6 @@ export const watchMainThread = (options: {
       const heldMs = clock.now() - started
       held.set(operation, (held.get(operation) ?? 0) + heldMs)
       tally.heldMs += heldMs
-      heapPeak = Math.max(heapPeak, heapBytes())
       if (heldMs > HOLD_BUDGET_MS) overBudget.set(operation, [...overBudget.get(operation) ?? [], heldMs])
     }
   }

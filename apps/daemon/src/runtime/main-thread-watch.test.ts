@@ -189,10 +189,21 @@ describe("the main-thread watch", () => {
     ])
   })
 
-  test("garbage a block made and collected before the next beat is named by what it freed from the block's peak", () => {
+  test("a thousand timed operations inside one beat read the heap only at the beats", () => {
+    const { clock, beatAfter, hold } = fakeClock()
+    let reads = 0
+    const watch = watchMainThread({ clock, warn: () => {}, sampler: NOT_SAMPLED, heapBytes: () => { reads += 1; return 0 }, nextTurn: async () => {}, cpuMs: () => 0 })
+    const atStart = reads
+    for (let at = 0; at < 1_000; at += 1) watch.holding("a sessions timer", () => { hold(0) })
+    beatAfter(250)
+    expect(reads - atStart).toBe(1)
+    watch.stop()
+  })
+
+  test("a block is named by what the heap lost between the beat before it and the beat after it", () => {
     const { clock, beatAfter, hold } = fakeClock()
     const warnings: string[] = []
-    const heaps = [400_000_000, 400_000_000, 1_100_000_000, 410_000_000]
+    const heaps = [400_000_000, 1_100_000_000, 410_000_000]
     const watch = watchMainThread({ clock, warn: (line) => warnings.push(line), sampler: NOT_SAMPLED, heapBytes: () => heaps.shift() ?? 410_000_000, nextTurn: async () => {}, cpuMs: () => 0 })
     beatAfter(250)
     watch.holding("a handoff file parse", () => { hold(94) })

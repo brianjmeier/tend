@@ -13,7 +13,6 @@ import { realClock, realTimers } from "../runtime/timers"
 import { jscProfiler, sampleWindows } from "../runtime/cpu-sample"
 import { mainThreadCpuMs } from "../runtime/main-thread-cpu"
 import { watchMainThread } from "../runtime/main-thread-watch"
-import { heapSize } from "bun:jsc"
 import { openRemoteOwnershipLedger } from "../machines/remote-ownership"
 import { schedulerRetryBackoff } from "../runtime/backoff-schedules"
 import { SHUTDOWN_GRACE_MS } from "../runtime/shutdown-budget"
@@ -424,7 +423,7 @@ const boot = bootDaemonWithRollback({
         profiler: jscProfiler((error) => daemonLog.warn(`[tend] the main-thread sampler stopped: ${String(error)}`)),
         alwaysOn: process.env.TEND_SAMPLE_MAIN_THREAD === "1",
       }),
-      heapBytes: heapSize,
+      heapBytes: () => process.memoryUsage().heapUsed,
       nextTurn: () => new Promise<void>(resolve => setImmediate(resolve)),
       cpuMs: mainThreadCpuMs(process),
     })
