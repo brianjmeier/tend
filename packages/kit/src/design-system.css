@@ -144,29 +144,6 @@
       opacity: 0.35;
     }
   }
-  --animate-tendy-working: tend-tendy-working 1.4s steps(1) infinite;
-  --animate-tendy-asking: tend-tendy-asking 1s steps(1) infinite;
-  @keyframes tend-tendy-working {
-    0%,
-    100% {
-      transform: translateY(0);
-    }
-    50% {
-      transform: translateY(-2px);
-    }
-  }
-  @keyframes tend-tendy-asking {
-    0%,
-    30%,
-    60%,
-    100% {
-      transform: translateY(0);
-    }
-    15%,
-    45% {
-      transform: translateY(-4px);
-    }
-  }
   --animate-suggestion-in: tend-suggestion-in 200ms ease;
   --animate-suggestion-out: tend-suggestion-out 160ms ease forwards;
   --animate-time-left: tend-time-left 1s linear forwards;
@@ -373,6 +350,7 @@
 /* shortcut: scoped to the garden shell, move to :root when the garden shell replaces the station shell */
 @layer base {
   [data-garden-shell] {
+    --color-paper-deep: #f6f5f3;
     --color-turn: #f1f0ef;
     --color-line: #e8e6e4;
     --color-line-strong: #c9c5c1;

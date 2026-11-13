@@ -115,6 +115,7 @@ export type S2ColourName = keyof typeof S2_LIGHT
 
 // shortcut: scoped to the garden shell, move to :root when the garden shell replaces the station shell
 export const GARDEN_LIGHT: Readonly<Partial<Record<S2ColourName, string>>> = {
+  paper_deep: "#f6f5f3",
   turn: "#f1f0ef",
   line: "#e8e6e4",
   line_strong: "#c9c5c1",
