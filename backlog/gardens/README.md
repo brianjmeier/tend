@@ -130,6 +130,35 @@ Neither side had an answer for these:
   renders it) and [bb](https://github.com/get-bb/bb), an app that controls and
   customises itself.
 
+## Ruling on stations in the code, 2026-11-13
+
+Brian asked for roles to be named in the singular and more exactly: Builder,
+not Workers; Reviewer, not Reviewers. Told that a role's name is still a
+station's title, he ruled: "that's kinda that whole point...there are no
+more stations...if we still have that term on the code we have work todo",
+and "is not just a rename is the rebuild I expected when I said we should
+start from scratch with the new modules and laguange".
+
+Where the code stands against that, measured the same day:
+
+- The word is gone from what the garden shell shows. It is not gone from
+  the code: about 29,000 lines and 1,517 file paths say "station", 13,600
+  of those lines in the daemon and 5,600 in the roles under
+  `examples/stations/brian`.
+- A role is a station record. A Tendy holds a `stationId`, a role is
+  authored with `defineStation`, crosses the wire as `TendBoardStation`,
+  and its name is the station's `title`.
+- What was built new is the garden shell and the garden model: about 2,250
+  lines in `packages/gardens` and `apps/daemon/src/gardens`, over a daemon
+  of 91,000.
+- This differs from "Where it gets built" below, which decided the daemon
+  is changed in place and put the Rust port's module structure after the
+  inversion. That decision is reopened by this ruling.
+
+Not decided yet: where the rebuild is written, what the builders that push
+station fixes to main do while it runs, and what Pantry, Safety, Shells and
+Tunnels become, since no Tendy takes them as a role.
+
 ## Rulings on what a Tendy is, 2026-11-11
 
 - The Tendy is the unit. A person or a Tendy starts more Tendies; nobody
