@@ -55,6 +55,7 @@ import { linkOpeningOf } from "../sheet/link-open"
 import { sheetCommandOf, TOOL_GLYPH, type SheetFocus } from "../sheet/sheet-keys"
 import type { BoardFocus, SessionOpening } from "../../../kit/src/index"
 import { paddedBox, useBoardFocus } from "./use-board-focus"
+import { BoardNotes, NOTE_GAP_PX, type BoardNote, type PlacedNote } from "./BoardNotes"
 import { useBoardPlaces } from "./board-places-port"
 import { placeOfTarget, type BoardPlace } from "./board-places"
 import { boardRefKey, boardRefOf, holderKey, holderOfTarget, sameHolder } from "../../../boards/src/board-holder"
@@ -1773,6 +1774,7 @@ export function BoardCanvas({
   toolStripBottom,
   onCarryOut,
   initialBoardId,
+  notes,
   viewer,
   chips = true,
   onOwnFace,
@@ -1806,6 +1808,7 @@ export function BoardCanvas({
   readonly viewer?: TendBoardViewerIdentity
   readonly chips?: boolean
   readonly initialBoardId?: string
+  readonly notes?: readonly BoardNote[]
   readonly onCarryOut?: (
     screen: { readonly x: number; readonly y: number },
     boardId: string,
@@ -3458,6 +3461,15 @@ export function BoardCanvas({
   const svgTop = board === undefined || sheet.current === null || surface.current === null
     ? 0
     : surface.current.getBoundingClientRect().top - sheet.current.getBoundingClientRect().top
+  const placedNotes: readonly PlacedNote[] = board === undefined || notes === undefined ? [] : notes.flatMap((note) => {
+    if (note.board !== activeId) return []
+    const box = extentOf({ ...world, shapes: livePainted.shapes, ends: (line) => arrowEnds(line, livePainted.byId) }, new Set([note.shape]))
+    if (box === undefined) return []
+    const framed = note.element === null ? box : elementBoxIn(box, htmlFrames.current.get(note.shape), boardElementSelector(note.element))
+    if (framed === undefined) return []
+    const corner = toScreen({ x: framed.x + framed.w, y: framed.y })
+    return [{ key: note.key, left: corner.left + NOTE_GAP_PX, top: corner.top + svgTop, content: note.content }]
+  })
   const pinEdge = board === undefined ? 0 : sheetRoom().width - reserve
   void htmlTick
   const pinPlace = (target: BoardCommentTarget) => {
@@ -3951,6 +3963,7 @@ export function BoardCanvas({
         {board === undefined ? null : (
           <CommentPins pins={pins} reserve={reserve} touch={touchUi} {...(composer?.kind === "open" ? { open: composer.id } : {})} onOpen={openPin} />
         )}
+        <BoardNotes notes={placedNotes} reserve={reserve} />
         {composer === undefined || composerView === undefined ? null : (
           <CommentComposer
             key={composerView.key}

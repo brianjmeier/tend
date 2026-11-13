@@ -3,7 +3,9 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import "../../../kit/src/design-system.css"
 import { TendViewProvider } from "../../../kit/src/index"
 import { EmptyState } from "../../../kit/src/rows"
-import { answerOf, boardsOf, gardenOf, GardenShell, useTabs, type Act, type Acts, type Opening, type Tab } from "../../../gardens/src/index"
+import { answerOf, boardsOf, gardenOf, GardenShell, useTabs, type Act, type Acts, type CanvasNote, type Opening, type Tab, type TendAsks } from "../../../gardens/src/index"
+import { boardElementSelector } from "../../../boards/src/board-geometry"
+import type { AskAbout, SessionAsk } from "../../../protocol/src/session-ask"
 import { reducedMotionIsRequested } from "../../../kit/src/screen"
 import type { TendBoardSession, TendBoardSnapshot, TendBoardStation, TendClientPort } from "../../../protocol/src/client"
 import { HOME_GARDEN_ID } from "../../../protocol/src/garden-home"
@@ -25,6 +27,7 @@ import { restoreAndOpen } from "../shell/restore-session"
 import { gardenPaletteSections, type GardenPaletteEntry } from "./garden-palette"
 import { SpawnTendyDialog } from "./SpawnTendyDialog"
 import { useNow } from "../shell/clock"
+import { useOpenAsks, type OpenAsksSurface } from "../shell/use-open-asks"
 
 export const HOME_OPENING: Opening = { open: [], active: { kind: "home" } }
 
@@ -32,7 +35,16 @@ const refused = (words: string): Promise<void> => Promise.reject(new Error(words
 
 type Handlers = { readonly [K in Act["kind"]]: (act: Extract<Act, { readonly kind: K }>) => Promise<void> | void }
 
-const movesTabs = (act: Act): boolean => act.kind === "open" || act.kind === "close"
+const movesTabs = (act: Act): boolean => act.kind === "open" || act.kind === "open-at" || act.kind === "close"
+
+type Jump = AskAbout & { readonly session: string; readonly nonce: number }
+
+const tendAsksOf = (surface: OpenAsksSurface): TendAsks => {
+  const asks = new Map<string, SessionAsk[]>()
+  if (surface.phase !== "ready") return asks
+  surface.rows.forEach((row) => asks.set(row.sessionId, [...(asks.get(row.sessionId) ?? []), row.ask]))
+  return asks
+}
 
 const NO_NAMES = (): string | undefined => undefined
 
@@ -58,14 +70,25 @@ const useFocusWithin = (pane: RefObject<HTMLElement | null>): boolean => {
   return within
 }
 
-function Canvas({ client, session, stations }: { readonly client: TendClientPort; readonly session: TendBoardSession; readonly stations: readonly TendBoardStation[] }) {
+function Canvas({ client, session, stations, notes, jump }: {
+  readonly client: TendClientPort
+  readonly session: TendBoardSession
+  readonly stations: readonly TendBoardStation[]
+  readonly notes: readonly CanvasNote[]
+  readonly jump: Jump | null
+}) {
   const { refusal, dismiss } = useFirstBoard(client, session)
   const pane = useRef<HTMLDivElement | null>(null)
   const keys = useFocusWithin(pane)
+  const aim = jump === null
+    ? {}
+    : { initialBoardId: jump.board, focus: { shape: jump.shape, element: jump.element === null ? null : { selector: boardElementSelector(jump.element) }, nonce: jump.nonce } }
   return (
     <div ref={pane} className="contents">
       <BoardCanvas
-        key={session.id}
+        key={jump === null ? session.id : `${session.id}:jump-${jump.nonce}`}
+        {...aim}
+        notes={notes}
         client={client}
         session={session}
         stations={stations}
@@ -97,6 +120,7 @@ export function GardenApp({ client, opening }: { readonly client: TendClientPort
   const [starting, setStarting] = useState<string | null>(null)
   const [renaming, setRenaming] = useState<TendBoardSession | null>(null)
   const [palette, setPalette] = useState<{ readonly query: string; readonly garden: string } | null>(null)
+  const [jump, setJump] = useState<Jump | null>(null)
   useEffect(() => {
     void client.start()
   }, [client])
@@ -104,8 +128,10 @@ export function GardenApp({ client, opening }: { readonly client: TendClientPort
   const feeds = usePaletteFeeds(client, palette !== null, refuse)
   const togglePalette = (garden: string) => setPalette(palette === null ? { query: "", garden } : null)
   const snapshot = state.snapshot
+  const questions = useOpenAsks(client, snapshot)
+  const tendAsks = useMemo(() => tendAsksOf(questions.surface), [questions.surface])
   const garden = useMemo(() => (snapshot === undefined ? undefined : gardenOf(snapshot)), [snapshot])
-  const boardOf = useMemo(() => (garden === undefined ? undefined : boardsOf(garden, now)), [garden, now])
+  const boardOf = useMemo(() => (garden === undefined ? undefined : boardsOf(garden, now, tendAsks)), [garden, now, tendAsks])
   const sessions = useMemo(() => new Map((snapshot?.stations ?? []).flatMap((station) => station.sessions.map((session) => [session.id, session] as const))), [snapshot])
   const renamedGone = renaming !== null && garden !== undefined && !sessions.has(renaming.id)
   const startingName = starting === null ? undefined : garden?.nameOf(starting)
@@ -140,6 +166,10 @@ export function GardenApp({ client, opening }: { readonly client: TendClientPort
   }
   const handlers: Handlers = {
     open: ({ tab }) => tabs.open(tab),
+    "open-at": ({ tab, about }) => {
+      setJump({ ...about, session: tab.id, nonce: (jump?.nonce ?? 0) + 1 })
+      tabs.open(tab)
+    },
     close: ({ tab }) => tabs.close(tab),
     "spawn": ({ garden: at }) => setStarting(at),
     jump: ({ garden: at }) => {
@@ -151,6 +181,7 @@ export function GardenApp({ client, opening }: { readonly client: TendClientPort
       if (answer === null) return send(refused("That ask was answered or withdrawn."))
       return send(client.chat.respond(answer.session, answer.request, { kind: "choice", value: answer.value }))
     },
+    "answer-ask": ({ tendy, ask, value }) => send(client.sessions.answerAsk(tendy, { ask, values: [value], source: { kind: "verb" } }).then(questions.read)),
     move: ({ tendy, role }) => send(client.sessions.move(tendy, role)),
     adopt: ({ tendy, parent }) => send(client.gardens.adopt(tendy, parent)),
     restart: ({ tendy }) => send(client.sessions.restart(tendy)),
@@ -187,10 +218,10 @@ export function GardenApp({ client, opening }: { readonly client: TendClientPort
       </TendViewProvider>
     )
   }
-  const canvas = (tendy: string) => {
+  const canvas = (tendy: string, notes: readonly CanvasNote[]) => {
     const found = garden.tendy(tendy)
     if (found === undefined || found.session.conversation === undefined) return <EmptyState icon="shapes">This Tendy has no canvas.</EmptyState>
-    return <Canvas client={client} session={found.session} stations={snapshot.stations} />
+    return <Canvas client={client} session={found.session} stations={snapshot.stations} notes={notes} jump={jump?.session === tendy ? jump : null} />
   }
   return (
     <div className="relative flex h-dvh flex-col" data-app="">

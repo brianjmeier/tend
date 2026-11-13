@@ -484,7 +484,7 @@ describe("a garden's board", () => {
     expect(acts).toEqual([{ kind: "home-tendy", tendy: "calm-moth" }])
   })
 
-  test("a proposed region draws dashed with who proposed it, and Keep and Drop each carry a glyph: Keep settles it in place, Drop asks the daemon to drop it", () => {
+  test("a proposed region says who proposed it, and Keep and Drop each carry a glyph: Keep settles it in place, Drop asks the daemon to drop it", () => {
     const note: Region = { id: "note", title: "Always running", area: { column: 1, row: 4, columns: 12, rows: 1 }, component: "always-running", source: own("garden.running") }
     const { view, acts } = drawn(home({ ...SAMPLE_SCENE, home: proposedHome([{ id: "proposal-1", edit: { kind: "add", region: note }, by: { kind: "tendy", sessionId: "tidal-wren" }, at: minutesAgo(1) }]) }))
     const proposed = region("note")

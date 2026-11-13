@@ -64,7 +64,7 @@ const UNGATED_PROGRAM = "No checker gates this session's program; Tend's grants 
 
 import type { SessionFiles } from "./session-files"
 import { revealTargetOf } from "../../../../packages/protocol/src/session-reveal"
-import { pageIds } from "../../../../packages/boards/src/board-anchors"
+import { requireBoardTarget } from "./board-target"
 import type { DeleteArchivedAnswer, SessionAnswerAskInput, SessionAskAnswer, SessionWithdrawAskInput, SessionLanding, SessionLandingInput, SessionRevealInput, SpawnAnswer, StationLadder } from "../../../../packages/tend/src/handle"
 
 export type ArchivedAnswer =
@@ -4030,26 +4030,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       clause: "a station reveals only on its own sessions' desks",
       departed: `The session "${id}" left the board before it revealed anything.`,
     }, (session) => {
-      if (target.kind === "board") {
-        const boards = session.run?.kind === "conversation" ? session.run.boards ?? {} : {}
-        const board = boards[target.board]
-        if (board === undefined) {
-          const held = Object.keys(boards)
-          speakably(`This session has no board "${target.board}"${held.length === 0 ? "" : `; its boards are ${held.join(", ")}`}.`)
-        }
-        if (target.shape !== null && !board.shapes.some((shape) => shape.id === target.shape)) {
-          speakably(`The board "${target.board}" has no shape "${target.shape}".`)
-        }
-        if (target.element !== null) {
-          const shape = board.shapes.find((candidate) => candidate.id === target.shape)
-          if (shape?.kind !== "html") {
-            speakably(`The shape "${target.shape}" is not a doc; an element is named inside an html shape.`)
-          }
-          if (!pageIds(shape.html).has(target.element)) {
-            speakably(`The doc "${target.shape}" has no element "${target.element}".`)
-          }
-        }
-      }
+      if (target.kind === "board") requireBoardTarget(session, target)
       return { ...session, reveal: { nonce: (session.reveal?.nonce ?? 0) + 1, target } }
     })
   }

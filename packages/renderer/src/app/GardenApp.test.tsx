@@ -12,6 +12,8 @@ import { NO_PALETTE_HISTORY } from "../../../protocol/src/palette-history"
 import type { HomeTendy } from "../../../protocol/src/garden-home"
 import { asking, role, snapshotOf, tendy, working, type Conversation, type Planted } from "../../../gardens/test-support/world"
 import { preloadBoardCanvas } from "../boards/LazyBoardCanvas"
+import type { SessionAsk } from "../../../protocol/src/session-ask"
+import type { BoardsRecord } from "../../../boards/src/board-geometry"
 import { GardenApp, HOME_OPENING } from "./GardenApp"
 import { SpawnTendyDialog } from "./SpawnTendyDialog"
 
@@ -143,7 +145,7 @@ describe("the garden app on a live snapshot", () => {
     view.unmount()
   })
 
-  test("a proposal shows dashed; Keep then Lock layout sends the lock, and the board redraws from the snapshot that follows", async () => {
+  test("a proposal shows on its region; Keep then Lock layout sends the lock, and the board redraws from the snapshot that follows", async () => {
     const { calls } = opened(PROPOSED, (client, call) => {
       if (call[0] === "lock") client.publish(ready(snapshotWith(WITH_NOTE, 2)))
     })
@@ -391,6 +393,55 @@ describe("the garden app on a live snapshot", () => {
     })
     expect(region("asks")!.textContent).not.toContain("Ship it on Friday?")
     expect(within(region("tendies")!).queryByRole("button", { name: /^Needs you/ })).toBeNull()
+  })
+
+  test("a Tend ask is listed in Needs you; its option answers it through answerAsk, and Open on an ask about a thing opens its Tendy's canvas on that board, focused there, with the ask beside it", async () => {
+    await preloadBoardCanvas()
+    const boards = {
+      notes: { name: "Notes", revision: 1, shapes: [{ id: "scratch", kind: "rect", x: 0, y: 0, w: 200, h: 60, text: "Scratch" }] },
+      plan: { name: "Plan", revision: 1, shapes: [{ id: "intake", kind: "rect", x: 0, y: 0, w: 200, h: 60, text: "Intake" }] },
+    } satisfies BoardsRecord
+    const snapshot = gardenOf(1, [billing(WITH_CANVAS, { ...working("Planning"), boards })], BILLING_IS_HOME)
+    const ask: SessionAsk = {
+      id: "ask:intake",
+      askedAt: "2026-11-11T10:00:00.000Z",
+      raisedBy: { kind: "agent" },
+      context: "Planning intake",
+      questions: [{ question: "Split intake in two?", options: [{ label: "Split", consequence: "" }, { label: "Keep one", consequence: "" }], answer: { kind: "words" } }],
+      wait: { waits: true },
+      answer: null,
+      about: { board: "plan", shape: "intake", element: null },
+    }
+    const answered: unknown[] = []
+    const base = createFakeTendClient(ready(snapshot))
+    const client = createFakeTendClient(ready(snapshot), {
+      sessions: {
+        ...base.sessions,
+        openAsks: async () => ({ hosts: [{ machine: "local", local: true, sessions: [{ id: "billing", displayName: "Billing rewrite", stationId: "leads", stationTitle: "Leads", asks: [ask] }] }], unreachable: [] }),
+        answerAsk: async (id, input) => {
+          answered.push([id, input])
+        },
+      },
+    })
+    render(<GardenApp client={client} opening={HOME_OPENING} />)
+    await act(frame)
+
+    const card = region("asks")!.querySelector('[data-ask="ask:intake"]') as HTMLElement
+    expect(card.textContent).toContain("Split intake in two?")
+    await act(async () => {
+      fireEvent.click(within(card).getByRole("button", { name: "A · Split" }))
+    })
+    expect(answered).toEqual([["billing", { ask: "ask:intake", values: ["Split"], source: { kind: "verb" } }]])
+
+    await act(async () => {
+      fireEvent.click(within(card).getByRole("button", { name: "Open Billing rewrite" }))
+    })
+    await act(frame)
+    expect(document.querySelector('[role="tab"][aria-selected="true"]')!.textContent).toBe("Billing rewrite")
+    const canvas = region("canvas")!
+    expect(within(canvas).getByRole("img", { name: "Plan" })).toBeDefined()
+    expect(canvas.querySelector('[data-board-focus="shape"]')).not.toBeNull()
+    expect(canvas.querySelector('[data-board-note="ask:intake"]')!.textContent).toContain("Split intake in two?")
   })
 
   test("a press on an asking Tendy's row opens its garden, where its conversation holds the question", () => {

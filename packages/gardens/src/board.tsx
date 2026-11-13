@@ -322,8 +322,7 @@ export function GardenBoard({
                   data-region={region.id}
                   data-component={region.component}
                   className={cx(
-                    "flex min-w-0 flex-col overflow-hidden rounded-pane border bg-card",
-                    waiting ? "border-dashed border-line-strong" : "border-line",
+                    "flex min-w-0 flex-col overflow-hidden rounded-pane border border-line bg-card",
                     FILLS.has(region.component) ? "" : "self-start",
                   )}
                   style={{ gridColumn: `${region.area.column} / span ${region.area.columns}`, gridRow: `${region.area.row} / span ${region.area.rows}` }}

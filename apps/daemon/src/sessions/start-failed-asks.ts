@@ -21,6 +21,7 @@ export const createStartFailedAsks = (options: {
       }],
       wait: { waits: true },
       reliesOn: [],
+      about: null,
     })
   },
 })

@@ -67,7 +67,7 @@ export const sceneOf = ({ home, homeTendy, boards, names, gone }: Scene): TendBo
   })
 
 export const boardIn = (scene: Scene, tab: Tab): Board => {
-  const board = boardsOf(gardenOf(sceneOf(scene)), WORLD_NOW)(tab)
+  const board = boardsOf(gardenOf(sceneOf(scene)), WORLD_NOW, new Map())(tab)
   if (board === null) throw new Error("The scene draws no board for that tab.")
   return board
 }

@@ -16,12 +16,12 @@ import type {
   Acts,
   Ask,
   AsksView,
+  CanvasView,
   ConversationView,
   DrawingView,
   ListView,
   RunningView,
   ShapeViews,
-  SurfaceView,
   TendiesView,
   TendyHeaderView,
   TendyRowView,
@@ -94,51 +94,79 @@ function TendyHeader({ view }: { readonly view: TendyHeaderView }) {
   )
 }
 
-function AskCard({ ask }: { readonly ask: Ask }) {
+const answerAct = (ask: Ask, option: { readonly key: string; readonly label: string }): Act =>
+  ask.reply.kind === "program"
+    ? { kind: "answer", ask: ask.who.id, option: option.key }
+    : { kind: "answer-ask", tendy: ask.who.id, ask: ask.reply.ask, value: option.label }
+
+const openAct = (ask: Ask): Act => {
+  const tab = { kind: "tendy", id: ask.who.id, name: ask.who.name } as const
+  return ask.about === null ? { kind: "open", tab } : { kind: "open-at", tab, about: ask.about }
+}
+
+function AskPresses({ ask, open }: { readonly ask: Ask; readonly open: boolean }) {
   const act = useAct()
   const [pressed, setPressed] = useState<string | null>(null)
-  const who = ask.who
-  const answer = (option: string) => {
+  const answer = (option: { readonly key: string; readonly label: string }) => {
     if (pressed !== null) return
-    setPressed(option)
-    Promise.resolve(act({ kind: "answer", ask: who.id, option })).catch(() => setPressed(null))
+    setPressed(option.key)
+    Promise.resolve(act(answerAct(ask, option))).catch(() => setPressed(null))
   }
   return (
-    <article className="grid grid-cols-[30px_minmax(0,1fr)] gap-x-3 py-3 first:pt-1 last:pb-1" data-ask={who.id}>
+    <div className="mt-2 flex flex-wrap items-center gap-1">
+      {ask.options.map((option) => (
+        <Press
+          key={option.key}
+          size="sm"
+          icon="check"
+          busy={pressed === option.key}
+          disabled={pressed !== null && pressed !== option.key}
+          onClick={() => answer(option)}
+        >
+          {option.key} · {option.label}
+        </Press>
+      ))}
+      {open ? (
+        <Press kind="ghost" size="sm" icon="external" label={`Open ${ask.who.name}`} className="ml-auto" onClick={() => act(openAct(ask))}>
+          Open
+        </Press>
+      ) : null}
+    </div>
+  )
+}
+
+function AskCard({ ask }: { readonly ask: Ask }) {
+  const who = ask.who
+  return (
+    <article className="grid grid-cols-[30px_minmax(0,1fr)] gap-x-3 py-3 first:pt-1 last:pb-1" data-ask={ask.key}>
       <Sprite palette={who.palette} size="mini" pose="attentive" />
       <div className="min-w-0">
         <div className="flex h-[18px] min-w-0 items-center gap-2 text-meta text-muted">
           <span className="truncate font-medium text-ink">{who.name}</span>
           <RoleChip role={who.role} palette={who.palette} />
           <span className="min-w-0 flex-1 truncate">{who.garden}</span>
+          {ask.about === null ? null : (
+            <span className="inline-flex flex-none items-center gap-1">
+              <Icon name="shapes" size={12} />
+              on the canvas
+            </span>
+          )}
           <span className={cx(FACT, "flex-none")}>{ask.at}</span>
         </div>
         <p className="m-0 mt-1 text-ui font-medium text-ink">{ask.question}</p>
-        <div className="mt-2 flex flex-wrap items-center gap-1">
-          {ask.options.map((option) => (
-            <Press
-              key={option.key}
-              size="sm"
-              icon="check"
-              busy={pressed === option.key}
-              disabled={pressed !== null && pressed !== option.key}
-              onClick={() => answer(option.key)}
-            >
-              {option.key} · {option.label}
-            </Press>
-          ))}
-          <Press
-            kind="ghost"
-            size="sm"
-            icon="external"
-            label={`Open ${who.name}`}
-            className="ml-auto"
-            onClick={() => act({ kind: "open", tab: { kind: "tendy", id: who.id, name: who.name } })}
-          >
-            Open
-          </Press>
-        </div>
+        {ask.questions === 1 ? null : <p className="m-0 mt-1 text-meta text-muted">{ask.questions} questions</p>}
+        <AskPresses ask={ask} open />
       </div>
+    </article>
+  )
+}
+
+function AskNote({ ask }: { readonly ask: Ask }) {
+  return (
+    <article className="w-[280px] rounded-pane border border-line bg-card p-3 shadow-card" data-ask-note={ask.key}>
+      <p className="m-0 text-ui font-medium text-ink">{ask.question}</p>
+      {ask.questions === 1 ? null : <p className="m-0 mt-1 text-meta text-muted">{ask.questions} questions</p>}
+      <AskPresses ask={ask} open={false} />
     </article>
   )
 }
@@ -150,7 +178,7 @@ function NeedsYou({ title, view }: { readonly title: string | null; readonly vie
       {view.asks.length === 0 ? <Quiet words="Nothing waits on you." /> : null}
       <div className="divide-y divide-line">
         {view.asks.map((ask) => (
-          <AskCard key={ask.who.id} ask={ask} />
+          <AskCard key={ask.key} ask={ask} />
         ))}
       </div>
     </>
@@ -407,7 +435,9 @@ function Drawn({ title, view }: { readonly title: string | null; readonly view: 
   )
 }
 
-export type Surfaces = { readonly conversation: (tendy: string, started: ReactNode) => ReactNode; readonly canvas: (tendy: string) => ReactNode }
+export type CanvasNote = { readonly key: string; readonly board: string; readonly shape: string; readonly element: string | null; readonly content: ReactNode }
+
+export type Surfaces = { readonly conversation: (tendy: string, started: ReactNode) => ReactNode; readonly canvas: (tendy: string, notes: readonly CanvasNote[]) => ReactNode }
 
 export const Surfacing = createContext<Surfaces>({ conversation: () => null, canvas: () => null })
 
@@ -429,11 +459,13 @@ function Conversation({ view }: { readonly view: ConversationView }) {
   )
 }
 
-function Canvas({ view }: { readonly view: SurfaceView }) {
+const noteOf = (ask: Ask): readonly CanvasNote[] => (ask.about === null ? [] : [{ key: ask.key, ...ask.about, content: <AskNote ask={ask} /> }])
+
+function Canvas({ view }: { readonly view: CanvasView }) {
   const { canvas } = useContext(Surfacing)
   return (
     <div className="relative flex min-h-[420px] flex-1 flex-col" data-canvas={view.tendy}>
-      {canvas(view.tendy)}
+      {canvas(view.tendy, view.asks.flatMap(noteOf))}
     </div>
   )
 }

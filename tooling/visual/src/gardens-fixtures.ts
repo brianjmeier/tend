@@ -8,6 +8,7 @@ import { CORE_SOURCES, own, STARTER_BOARDS } from "../../../packages/protocol/sr
 import type { HomeTendy } from "../../../packages/protocol/src/garden-home"
 import { addedOneByOne, SAMPLE_BOARDS, taken } from "../../../packages/protocol/test-support/garden-boards"
 import type { Template } from "../../../packages/protocol/src/garden-template"
+import type { OpenAsksListing } from "../../../packages/protocol/src/open-asks-wire"
 
 export const FIXTURE_NOW = WORLD_NOW
 
@@ -213,22 +214,53 @@ const checksOff = (snapshot: TendBoardSnapshot): TendBoardSnapshot => ({
   stations: [...snapshot.stations, { ...role("safety", "Safety", { agent: null, frame: null }), sessions: [], checker: { offSince: minutesAgo(140) } }],
 })
 
-type Screen = { readonly opening: Opening; readonly snapshot: TendBoardSnapshot }
+type Screen = { readonly opening: Opening; readonly snapshot: TendBoardSnapshot; readonly asks: OpenAsksListing }
+
+const NO_ASKS: OpenAsksListing = { hosts: [], unreachable: [] }
+
+const ROUNDING_ASK: OpenAsksListing = {
+  hosts: [{
+    machine: "local",
+    local: true,
+    sessions: [{
+      id: "calm-moth",
+      displayName: "calm-moth",
+      stationId: "planners",
+      stationTitle: "Planners",
+      asks: [{
+        id: "ask:rounding",
+        askedAt: minutesAgo(4),
+        raisedBy: { kind: "agent" },
+        context: "Listing the rounding cases by currency.",
+        questions: [{
+          question: "Round tax per line or once per invoice?",
+          options: [{ label: "Per line", consequence: "Matches the receipts." }, { label: "Per invoice", consequence: "Matches the ledger." }],
+          answer: { kind: "words" },
+        }],
+        wait: { waits: false, assumption: "Per line" },
+        answer: null,
+        about: { board: "cases", shape: "round", element: null },
+      }],
+    }],
+  }],
+  unreachable: [],
+}
 
 const gardenOn = (boards: Readonly<Record<string, GardenBoard>>): TendBoardSnapshot => worldOn(STARTER_BOARDS.home, boards, UNTENDED)
 
 export const SCREENS = {
-  home: { opening: { open: [], active: { kind: "home" } }, snapshot: worldOn(STARTER_BOARDS.home, {}, TENDED) },
-  "home-unchosen": { opening: { open: [], active: { kind: "home" } }, snapshot: gardenOn({}) },
-  "home-lists": { opening: { open: [], active: { kind: "home" } }, snapshot: worldOn(SAMPLE_BOARDS.home, {}, UNTENDED) },
-  garden: { opening: { open: [BILLING_TAB], active: BILLING_TAB }, snapshot: gardenOn({}) },
-  proposed: { opening: { open: [BILLING_TAB], active: BILLING_TAB }, snapshot: gardenOn({ billing: { template: SAMPLE_BOARDS.garden, proposals: PROPOSALS } }) },
-  tendy: { opening: { open: [BILLING_TAB, TIDAL_WREN_TAB], active: TIDAL_WREN_TAB }, snapshot: gardenOn({}) },
-  canvas: { opening: { open: [BILLING_TAB, CALM_MOTH_TAB], active: CALM_MOTH_TAB }, snapshot: gardenOn({ "calm-moth": GARDEN }) },
-  "canvas-lead": { opening: { open: [BILLING_TAB], active: BILLING_TAB }, snapshot: gardenOn({ billing: lockedBoard(CANVAS_UNDER_TENDIES) }) },
-  "canvas-whole": { opening: { open: [BILLING_TAB, CALM_MOTH_TAB], active: CALM_MOTH_TAB }, snapshot: gardenOn({ "calm-moth": lockedBoard(CANVAS_WHOLE) }) },
-  "checks-off": { opening: { open: [], active: { kind: "home" } }, snapshot: checksOff(gardenOn({})) },
-  archive: { opening: { open: [BILLING_TAB, { kind: "archive" }], active: { kind: "archive" } }, snapshot: gardenOn({}) },
+  home: { opening: { open: [], active: { kind: "home" } }, snapshot: worldOn(STARTER_BOARDS.home, {}, TENDED), asks: NO_ASKS },
+  "home-unchosen": { opening: { open: [], active: { kind: "home" } }, snapshot: gardenOn({}), asks: NO_ASKS },
+  "home-lists": { opening: { open: [], active: { kind: "home" } }, snapshot: worldOn(SAMPLE_BOARDS.home, {}, UNTENDED), asks: NO_ASKS },
+  garden: { opening: { open: [BILLING_TAB], active: BILLING_TAB }, snapshot: gardenOn({}), asks: NO_ASKS },
+  proposed: { opening: { open: [BILLING_TAB], active: BILLING_TAB }, snapshot: gardenOn({ billing: { template: SAMPLE_BOARDS.garden, proposals: PROPOSALS } }), asks: NO_ASKS },
+  tendy: { opening: { open: [BILLING_TAB, TIDAL_WREN_TAB], active: TIDAL_WREN_TAB }, snapshot: gardenOn({}), asks: NO_ASKS },
+  canvas: { opening: { open: [BILLING_TAB, CALM_MOTH_TAB], active: CALM_MOTH_TAB }, snapshot: gardenOn({ "calm-moth": GARDEN }), asks: NO_ASKS },
+  "canvas-lead": { opening: { open: [BILLING_TAB], active: BILLING_TAB }, snapshot: gardenOn({ billing: lockedBoard(CANVAS_UNDER_TENDIES) }), asks: NO_ASKS },
+  "canvas-ask": { opening: { open: [BILLING_TAB, CALM_MOTH_TAB], active: CALM_MOTH_TAB }, snapshot: gardenOn({ "calm-moth": GARDEN }), asks: ROUNDING_ASK },
+  "canvas-whole": { opening: { open: [BILLING_TAB, CALM_MOTH_TAB], active: CALM_MOTH_TAB }, snapshot: gardenOn({ "calm-moth": lockedBoard(CANVAS_WHOLE) }), asks: NO_ASKS },
+  "checks-off": { opening: { open: [], active: { kind: "home" } }, snapshot: checksOff(gardenOn({})), asks: NO_ASKS },
+  archive: { opening: { open: [BILLING_TAB, { kind: "archive" }], active: { kind: "archive" } }, snapshot: gardenOn({}), asks: NO_ASKS },
 } satisfies Readonly<Record<string, Screen>>
 
 export type GardenScreen = keyof typeof SCREENS

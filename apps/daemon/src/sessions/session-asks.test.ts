@@ -14,10 +14,12 @@ import { openSessionGrantStore } from "./grant-store"
 import { readFile } from "node:fs/promises"
 import { ASK_TEXTS_INLINE, askAnswerBody, askUnhandled, createSessionAsks } from "./session-asks"
 import { asksWidgetHtmlOf } from "./asks-widget"
+import { openAskSessionsOf } from "./open-asks"
 import { createMachineFileStore } from "../machines/machine-files"
 import { PLENTY_OF_FREE_STORAGE } from "../conversations/test-support/conversation-host-world"
 import { longPreviewOf } from "../../../../packages/protocol/src/long-message"
 import type { SessionAsk } from "../../../../packages/protocol/src/session-ask"
+import type { BoardsRecord } from "../../../../packages/boards/src/board-geometry"
 import { TEST_LAUNCH_ENVIRONMENT } from "../test-support/launch-environment"
 import type { TendBoardSession } from "../../../../packages/protocol/src/client"
 import { temporaryDirectories } from "../test-support/temporary-directories"
@@ -202,6 +204,35 @@ test("asks that break the limits refuse in words and store nothing", async () =>
   await expect(agent.ask({ context: "c", questions: [{ ...question, options: Array.from({ length: 7 }, () => question.options[0]!) }], waits: true })).rejects.toThrow("at most 6.")
   await expect(agent.ask({ context: "c", questions: [question], waits: false, assumption: "a", reliesOn: Array.from({ length: 11 }, () => "slice") })).rejects.toThrow("reliesOn names at most 10 pieces of work.")
   await expect(agent.ask({ context: "c", questions: [question], waits: false, assumption: "a", reliesOn: "slice 2" })).rejects.toThrow("reliesOn lists the work that relies on the assumption")
+  expect(stored().asks).toEqual([])
+})
+
+const PLAN_BOARD = { plan: { revision: 1, shapes: [{ id: "parse", kind: "rect", x: 0, y: 0, w: 100, h: 40 }, { id: "doc", kind: "html", x: 0, y: 100, w: 600, h: 400, html: "<h1 id='intro'>Hi</h1>" }] } } satisfies BoardsRecord
+
+const withPlanBoard = (session: SessionRecord): SessionRecord => session.id !== "s1" || session.run?.kind !== "conversation" ? session : {
+  ...session,
+  run: { ...session.run, boards: PLAN_BOARD },
+} as SessionRecord
+
+test("an ask about a thing on one of the session's boards is kept with it and listed open", async () => {
+  const { host, writer, stored } = await world()
+  await writer.write((document) => withEachTendy(document, withPlanBoard))
+  const agent = host.agentVerbs("s1", TOKEN)
+  await agent.ask({ context: "c", questions: [question], waits: true, about: { board: "plan", shape: "doc", element: "intro" } })
+  await agent.ask({ context: "c", questions: [question], waits: true, about: { board: "plan", shape: "parse" } })
+  expect(stored().asks.map((ask) => ask.about)).toEqual([{ board: "plan", shape: "doc", element: "intro" }, { board: "plan", shape: "parse", element: null }])
+  expect(openAskSessionsOf(writer.current()).find((session) => session.id === "s1")!.asks.map((ask) => ask.about)).toEqual(stored().asks.map((ask) => ask.about))
+})
+
+test("an ask about a board, shape or element the session does not have refuses in words and keeps nothing", async () => {
+  const { host, writer, stored } = await world()
+  await writer.write((document) => withEachTendy(document, withPlanBoard))
+  const agent = host.agentVerbs("s1", TOKEN)
+  const asked = { context: "c", questions: [question], waits: true }
+  await expect(agent.ask({ ...asked, about: { board: "nope", shape: "doc" } })).rejects.toThrow('This session has no board "nope"; its boards are plan.')
+  await expect(agent.ask({ ...asked, about: { board: "plan", shape: "nope" } })).rejects.toThrow('The board "plan" has no shape "nope".')
+  await expect(agent.ask({ ...asked, about: { board: "plan", shape: "parse", element: "intro" } })).rejects.toThrow('The shape "parse" is not a doc; an element is named inside an html shape.')
+  await expect(agent.ask({ ...asked, about: { board: "plan", shape: "doc", element: "gone" } })).rejects.toThrow('The doc "doc" has no element "gone".')
   expect(stored().asks).toEqual([])
 })
 

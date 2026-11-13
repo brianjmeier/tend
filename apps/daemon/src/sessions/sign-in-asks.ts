@@ -80,6 +80,7 @@ export const createSignInAsks = (options: {
       }],
       wait: notice.wait,
       reliesOn: [],
+      about: null,
     })
   }
 

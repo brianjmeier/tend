@@ -20,7 +20,7 @@ if (rootElement === null) throw new Error("The gardens harness root is missing")
 const state = { status: "ready", settings: { appearance: "light", stationsDirectory: "/tmp" }, snapshot: screen.snapshot } as const
 const client = createFakeTendClient(state, {
   chat: fixtureChat(),
-  sessions: { ...createFakeTendClient(state).sessions, archived: async () => FIXTURE_ARCHIVED },
+  sessions: { ...createFakeTendClient(state).sessions, archived: async () => FIXTURE_ARCHIVED, openAsks: async () => screen.asks },
 })
 
 createRendererRoot(rootElement, { ...browserRendererIO(), clock: { now: () => FIXTURE_NOW, subscribe: () => () => {} } }).render(

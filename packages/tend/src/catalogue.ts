@@ -625,6 +625,13 @@ export const TEND_TOOL_DEFINITIONS = [
           description: "The work that relies on the assumption, one short entry each: files, PRs, slices, spec ids. The answer lists them to recheck.",
           items: { type: "string" },
         },
+        about: {
+          type: "object",
+          additionalProperties: false,
+          required: ["board", "shape"],
+          description: "The thing on one of your boards the question is about: a shape, or an element inside a doc (an id, without #). Tend shows the question beside it and takes the person there.",
+          properties: { board: nonEmptyStringToolSchema, shape: nonEmptyStringToolSchema, element: nonEmptyStringToolSchema },
+        },
       },
     },
     agent: { omit: ["id"] },

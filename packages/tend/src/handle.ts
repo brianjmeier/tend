@@ -456,6 +456,7 @@ export type SessionAskRequest = {
   waits: boolean
   assumption?: string
   reliesOn?: string[]
+  about?: { board: string; shape: string; element?: string }
 }
 
 export type SessionAskAnswer = { ask: string; message: string }

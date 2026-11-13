@@ -6,6 +6,7 @@ import { own } from "../../protocol/src/garden-starter-boards"
 import { SHAPES, sourceKey, type Region, type Shape } from "../../protocol/src/garden-template"
 import { HOME_GARDEN_ID, HOME_MACHINE } from "../../protocol/src/garden-home"
 import { isRecord } from "../../protocol/src/wire-vocabulary"
+import { askHoldsSecret, type AskAbout, type SessionAsk } from "../../protocol/src/session-ask"
 import { HOME_NAME, LETTERS, tendiesWords, type Choice, type Garden, type Palette, type Tendy } from "./garden"
 
 export type Tone = "plain" | "ok" | "warn"
@@ -23,14 +24,22 @@ export type TendyHeaderView = {
 
 type AskOption = { readonly key: string; readonly label: string }
 
+type AskReply = { readonly kind: "program" } | { readonly kind: "tend"; readonly ask: string }
+
 type AskWho = { readonly id: string; readonly name: string; readonly role: string; readonly palette: Palette; readonly garden: string }
 
 export type Ask = {
+  readonly key: string
   readonly who: AskWho
   readonly at: string
   readonly question: string
+  readonly questions: number
   readonly options: readonly AskOption[]
+  readonly reply: AskReply
+  readonly about: AskAbout | null
 }
+
+export type TendAsks = ReadonlyMap<string, readonly SessionAsk[]>
 
 export type AsksView = { readonly asks: readonly Ask[] }
 
@@ -68,6 +77,8 @@ export type SurfaceView = { readonly tendy: string }
 
 export type ConversationView = SurfaceView & { readonly started: readonly TendyRowView[] }
 
+export type CanvasView = SurfaceView & { readonly asks: readonly Ask[] }
+
 export type ShapeViews = {
   readonly tendy: TendyHeaderView
   readonly asks: AsksView
@@ -76,7 +87,7 @@ export type ShapeViews = {
   readonly running: RunningView
   readonly drawing: DrawingView
   readonly conversation: ConversationView
-  readonly canvas: SurfaceView
+  readonly canvas: CanvasView
 }
 
 export type SourceView = { readonly [S in Shape]: { readonly shape: S; readonly view: ShapeViews[S] } }[Shape]
@@ -112,12 +123,16 @@ export type Tab =
 
 export type OpenTab = Exclude<Tab, { readonly kind: "home" }>
 
+export type TendyTab = Extract<Tab, { readonly kind: "tendy" }>
+
 export const tabKey = (tab: Tab): string => (tab.kind === "tendy" ? `tendy:${tab.id}` : tab.kind)
 
 export type Act =
   | { readonly kind: "open"; readonly tab: Tab }
   | { readonly kind: "close"; readonly tab: OpenTab }
   | { readonly kind: "answer"; readonly ask: string; readonly option: string }
+  | { readonly kind: "answer-ask"; readonly tendy: string; readonly ask: string; readonly value: string }
+  | { readonly kind: "open-at"; readonly tab: TendyTab; readonly about: AskAbout }
   | { readonly kind: "rename"; readonly tendy: string }
   | { readonly kind: "move"; readonly tendy: string; readonly role: string }
   | { readonly kind: "adopt"; readonly tendy: string; readonly parent: string }
@@ -176,7 +191,7 @@ const feedsOf = (station: TendBoardStation): readonly (readonly [string, SourceV
   return Object.entries(draw.sources).flatMap(([name, fed]) => (isFed(fed) ? [[`${station.id}.${name}`, fed] as const] : []))
 }
 
-export const boardsOf = (garden: Garden, now: number): ((tab: Tab) => Board | null) => {
+export const boardsOf = (garden: Garden, now: number, tendAsks: TendAsks): ((tab: Tab) => Board | null) => {
   const { tendies, tendy: tendyOf, childrenOf, stations } = garden
   const descendantsOf = (id: string): readonly Tendy[] => childrenOf(id).flatMap((child) => [child, ...descendantsOf(child.session.id)])
   const machineOf = (machine: string): string | null =>
@@ -212,18 +227,45 @@ export const boardsOf = (garden: Garden, now: number): ((tab: Tab) => Board | nu
     started: childrenOf(tendy.session.id).map(rowOf),
   })
 
-  const askOf = (tendy: Tendy): readonly Ask[] => {
+  const whoOf = (tendy: Tendy): AskWho => ({ id: tendy.session.id, name: tendy.session.displayName, role: tendy.station.title, palette: paletteOf(tendy.station.id), garden: garden.placeOf(tendy) })
+
+  const lettered = (labels: readonly string[]): readonly AskOption[] => labels.slice(0, LETTERS.length).map((label, index) => ({ key: LETTERS[index]!, label }))
+
+  const programAskOf = (tendy: Tendy): readonly Ask[] => {
     const question = tendy.session.conversation?.question
     if (question === undefined) return []
     return [
       {
-        who: { id: tendy.session.id, name: tendy.session.displayName, role: tendy.station.title, palette: paletteOf(tendy.station.id), garden: garden.placeOf(tendy) },
+        key: tendy.session.id,
+        who: whoOf(tendy),
         at: ageOf(tendy.session.lastActiveAt ?? tendy.session.createdAt, now),
         question,
-        options: (tendy.session.conversation?.ask?.options ?? []).slice(0, LETTERS.length).map((option, index) => ({ key: LETTERS[index]!, label: option.label })),
+        questions: 1,
+        options: lettered((tendy.session.conversation?.ask?.options ?? []).map((option) => option.label)),
+        reply: { kind: "program" },
+        about: null,
       },
     ]
   }
+
+  const tendAskOf = (tendy: Tendy, ask: SessionAsk): Ask => {
+    const pressable = ask.questions.length === 1 && !askHoldsSecret(ask)
+    return {
+      key: ask.id,
+      who: whoOf(tendy),
+      at: ageOf(ask.askedAt, now),
+      question: ask.questions[0]?.question ?? "",
+      questions: ask.questions.length,
+      options: pressable ? lettered(ask.questions[0]!.options.map((option) => option.label)) : [],
+      reply: { kind: "tend", ask: ask.id },
+      about: ask.about ?? null,
+    }
+  }
+
+  const askOf = (tendy: Tendy): readonly Ask[] => [
+    ...programAskOf(tendy),
+    ...(tendAsks.get(tendy.session.id) ?? []).map((ask) => tendAskOf(tendy, ask)),
+  ]
 
   const running: readonly RunningItem[] = stations.map((station) => ({
     name: station.title,
@@ -246,7 +288,7 @@ export const boardsOf = (garden: Garden, now: number): ((tab: Tab) => Board | nu
     const id = tendy.session.id
     return [
       [CONVERSATION_SOURCE, () => ({ shape: "conversation", view: { tendy: id, started: childrenOf(id).map(rowOf) } })],
-      [CANVAS_SOURCE, () => ({ shape: "canvas", view: { tendy: id } })],
+      [CANVAS_SOURCE, () => ({ shape: "canvas", view: { tendy: id, asks: askOf(tendy).filter((ask) => ask.about !== null) } })],
     ]
   }
 

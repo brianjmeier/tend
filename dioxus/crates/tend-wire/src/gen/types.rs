@@ -3119,6 +3119,8 @@ pub struct SessionsAskInput {
     pub assumption: Option<String>,
     #[serde(rename = "reliesOn", default, skip_serializing_if = "Option::is_none")]
     pub relies_on: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub about: Option<SessionsAskInputAbout>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -3133,6 +3135,15 @@ pub struct SessionsAskInputQuestionsItem {
 pub struct SessionsAskInputQuestionsItemOptionsItem {
     pub label: String,
     pub consequence: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SessionsAskInputAbout {
+    pub board: String,
+    pub shape: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub element: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -3615,6 +3626,8 @@ pub struct SessionAsk {
     pub answer: Option<AskAnswer>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub files: Option<std::collections::BTreeMap<String, TendUploadedFile>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub about: Option<AskAbout>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -3727,6 +3740,13 @@ pub struct TendUploadedFile {
     pub mime_type: String,
     #[serde(rename = "sizeBytes")]
     pub size_bytes: serde_json::Number,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AskAbout {
+    pub board: String,
+    pub shape: String,
+    pub element: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

@@ -195,7 +195,7 @@ No slice plan. Each goal names the proof that it is met.
    2026). Proof: a Tendy in the Workers role gets the Workers tools, and one
    in the Shells role does not.
 5. **A layout can be proposed and locked.** Tendy or the person proposes a
-   change; a press locks it. Proof: a test where a proposal shows dashed, Keep
+   change; a press locks it. Proof: a test where a proposal shows on its region, Keep
    then Lock writes the template, Discard leaves it as it was.
 6. **Gardens work across machines.** A garden's Tendies can run on a remote
    machine. Proof: the two-daemon lane shows a remote Tendy on its garden's
@@ -376,6 +376,30 @@ Left open by the shell, for Brian:
   Tendy it started asks shows Quiet; the ask is in Needs you.
 - In a narrow column a Tendy's line drops its machine and shortens its name.
   below the name. The row is the kit's. A sidebar uses `gardens` instead.
+
+### A question about a thing on the canvas
+
+Built:
+
+- An ask raised with `sessions.ask` can name what it is about:
+  `about: { board, shape, element? }` on one of the asking Tendy's boards.
+  The daemon refuses one that names a board, shape or element the Tendy does
+  not have, with the same words `sessions.reveal` uses, and keeps nothing.
+  Asks saved before this have no `about` and still load.
+- The canvas draws the question as a card to the right of that shape or
+  element, top-aligned, and keeps it there as the camera moves. Its options
+  answer it in place. A card whose thing is not on the board on show is not
+  drawn.
+- Needs you, on Home and on any board, lists Tend asks beside the program's
+  own questions, under the same scope. A card offers its options only when
+  the ask holds one question that is no secret; otherwise it says how many
+  questions it holds and offers Open. Open on an ask about a thing opens the
+  Tendy's tab with its canvas on that board, framed on the thing. The jump is
+  the app's own state; nothing is written to the daemon.
+- The visual harness has a `canvas-ask` screen.
+
+Not built: the Rust app does not draw these cards or list Tend asks in Needs
+you, and none of it has run on the devbox.
 
 ## Next for a region an agent draws
 

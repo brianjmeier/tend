@@ -13,7 +13,8 @@ import type { Shape } from "../../protocol/src/garden-template"
 import { asking, minutesAgo, role, snapshotOf, tendy, working, WORLD_NOW, type Planted, type Role } from "../test-support/world"
 import { GardenBoard } from "./board"
 import { answerOf, boardsOf, gardenOf } from "./index"
-import type { Board, ShapeViews, Tab, TendyRowView } from "./views"
+import type { Board, ShapeViews, Tab, TendAsks, TendyRowView } from "./views"
+import type { AskQuestion, SessionAsk } from "../../protocol/src/session-ask"
 
 afterEach(cleanup)
 
@@ -47,7 +48,9 @@ const SNAPSHOT: TendBoardSnapshot = gardenWith({ billing: GARDEN, name: "Billing
 
 const withBillingBoard = (drawn: WireBoard): TendBoardSnapshot => gardenWith({ billing: drawn, name: "Billing rewrite", roles: ROLES, home: HOME_BOARD })
 
-const boardsOfSnapshot = (snapshot: TendBoardSnapshot): ((tab: Tab) => Board | null) => boardsOf(gardenOf(snapshot), NOW)
+const boardsWithAsks = (snapshot: TendBoardSnapshot, tendAsks: TendAsks): ((tab: Tab) => Board | null) => boardsOf(gardenOf(snapshot), NOW, tendAsks)
+
+const boardsOfSnapshot = (snapshot: TendBoardSnapshot): ((tab: Tab) => Board | null) => boardsWithAsks(snapshot, new Map())
 
 const pairedOf = (board: Board, region: string) => {
   const found = board.regions.find((each) => each.region.id === region)
@@ -76,13 +79,17 @@ describe("the boards drawn from a snapshot", () => {
     expect(home.layout).toEqual({ kind: "locked" })
     expect(viewOf(home, "asks", "asks").asks).toEqual([
       {
+        key: "tidal-wren",
         who: { id: "tidal-wren", name: "tidal-wren", role: "Workers", palette: WORKERS_PALETTE, garden: "Billing rewrite" },
         at: "5m",
         question: "Make the cap a setting per endpoint, or per plan?",
+        questions: 1,
         options: [
           { key: "A", label: "Per endpoint" },
           { key: "B", label: "Per plan" },
         ],
+        reply: { kind: "program" },
+        about: null,
       },
     ])
     expect(viewOf(home, "running", "running").items).toEqual([
@@ -176,9 +183,9 @@ describe("the boards drawn from a snapshot", () => {
     const drawing = lockedBoard({ id: "drawing", regions: [{ id: "canvas", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "canvas", source: canvas }] })
     const drawn = gardenWith({ billing: drawing, name: "Billing rewrite", roles: ROLES, home: drawing })
 
-    expect(viewOf(boardsOfSnapshot(drawn)(opened("billing"))!, "canvas", "canvas")).toEqual({ tendy: "billing" })
+    expect(viewOf(boardsOfSnapshot(drawn)(opened("billing"))!, "canvas", "canvas")).toEqual({ tendy: "billing", asks: [] })
     expect(pairedOf(boardsOfSnapshot(drawn)(HOME)!, "canvas").view).toBeNull()
-    expect(viewOf(boardsOfSnapshot({ ...drawn, homeGarden: { board: drawing, tendy: { kind: "tendy", id: "billing" } } })(HOME)!, "canvas", "canvas")).toEqual({ tendy: "billing" })
+    expect(viewOf(boardsOfSnapshot({ ...drawn, homeGarden: { board: drawing, tendy: { kind: "tendy", id: "billing" } } })(HOME)!, "canvas", "canvas")).toEqual({ tendy: "billing", asks: [] })
   })
 
   test("every board keeps its Tendy: it offers to talk where the board does not draw its conversation, and carries who it is", () => {
@@ -368,6 +375,72 @@ describe("a Tendy on another machine", () => {
     const home = boardsOfSnapshot(merged)(HOME)!
     expect(viewOf(home, "tendies", "tendies").tendies.map((row) => [row.id, row.machine, row.started.map((child) => [child.id, child.machine])])).toEqual([
       ["lead", null, [["far", "dev-brian"]]],
+    ])
+  })
+})
+
+const questionOf = (question: string, labels: readonly string[]): AskQuestion => ({ question, options: labels.map((label) => ({ label, consequence: "" })), answer: { kind: "words" } })
+
+const tendAsk = (id: string, questions: readonly AskQuestion[], about: SessionAsk["about"]): SessionAsk => ({
+  id,
+  askedAt: minutesAgo(3),
+  raisedBy: { kind: "agent" },
+  context: "Choosing storage",
+  questions,
+  wait: { waits: true },
+  answer: null,
+  ...(about === undefined ? {} : { about }),
+})
+
+const ON_PLAN = { board: "plan", shape: "doc", element: "intro" } as const
+
+const TEND_ASKS: TendAsks = new Map([
+  ["quiet-heron", [tendAsk("ask:db", [questionOf("Which database?", ["Postgres", "SQLite"])], ON_PLAN)]],
+  ["calm-moth", [
+    tendAsk("ask:two", [questionOf("Which region?", ["us"]), questionOf("Which size?", ["small"])], undefined),
+    tendAsk("ask:secret", [{ question: "Paste the token", options: [], answer: { kind: "secret" } }], undefined),
+  ]],
+])
+
+describe("Tend asks in Needs you", () => {
+  test("Home lists every Tendy's open Tend asks beside the program questions, keyed by ask, with options only for one question that is no secret", () => {
+    const asks = viewOf(boardsWithAsks(SNAPSHOT, TEND_ASKS)(HOME)!, "asks", "asks").asks
+
+    expect(asks.map((ask) => [ask.key, ask.who.id, ask.question, ask.questions, ask.options.map((option) => option.label), ask.reply, ask.about])).toEqual([
+      ["tidal-wren", "tidal-wren", "Make the cap a setting per endpoint, or per plan?", 1, ["Per endpoint", "Per plan"], { kind: "program" }, null],
+      ["ask:db", "quiet-heron", "Which database?", 1, ["Postgres", "SQLite"], { kind: "tend", ask: "ask:db" }, ON_PLAN],
+      ["ask:two", "calm-moth", "Which region?", 2, [], { kind: "tend", ask: "ask:two" }, null],
+      ["ask:secret", "calm-moth", "Paste the token", 1, [], { kind: "tend", ask: "ask:secret" }, null],
+    ])
+    expect(asks[1]!.at).toBe("3m")
+  })
+
+  test("a Tendy's board lists the Tend asks of that Tendy and the Tendies it started, and its canvas carries the asks about a thing on it", () => {
+    const heron = boardsWithAsks(SNAPSHOT, TEND_ASKS)(opened("quiet-heron"))!
+    expect(viewOf(heron, "asks", "asks").asks.map((ask) => ask.key)).toEqual(["ask:db", "ask:two", "ask:secret"])
+    expect(viewOf(boardsWithAsks(SNAPSHOT, TEND_ASKS)(opened("calm-moth"))!, "asks", "asks").asks.map((ask) => ask.key)).toEqual(["ask:two", "ask:secret"])
+
+    const canvas: WireBoard = lockedBoard({ id: "canvas", regions: [{ id: "canvas", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "canvas", source: { name: "garden.canvas", params: {} } }] })
+    const drawn = snapshotOf({ revision: 3, roles: ROLES, tendies: [billingOn(GARDEN, "Billing rewrite"), ...WORKING_TENDIES.map((planted) => planted.session.id === "quiet-heron" ? { ...planted, session: { ...planted.session, board: canvas } } : planted)], home: HOME_BOARD, homeTendy: { kind: "none" }, pins: [] })
+    expect(viewOf(boardsWithAsks(drawn, TEND_ASKS)(opened("quiet-heron"))!, "canvas", "canvas").asks.map((ask) => ask.key)).toEqual(["ask:db"])
+  })
+
+  test("a pressed option answers the Tend ask with the option's words; a card of several questions says how many and offers only Open; Open on an ask about a thing goes there", () => {
+    const acts: unknown[] = []
+    render(<GardenBoard board={boardsWithAsks(SNAPSHOT, TEND_ASKS)(HOME)!} onAct={(act) => void acts.push(act)} seat={null} onSeat={() => {}} />)
+    const db = region("asks").querySelector('[data-ask="ask:db"]') as HTMLElement
+    const two = region("asks").querySelector('[data-ask="ask:two"]') as HTMLElement
+
+    fireEvent.click(within(db).getByRole("button", { name: "B · SQLite" }))
+    expect(within(db).getByText("on the canvas")).toBeDefined()
+    fireEvent.click(within(db).getByRole("button", { name: "Open quiet-heron" }))
+    expect(within(two).getByText("2 questions")).toBeDefined()
+    expect(within(two).getAllByRole("button").map((button) => button.textContent)).toEqual(["Open"])
+    fireEvent.click(within(two).getByRole("button", { name: "Open calm-moth" }))
+    expect(acts).toEqual([
+      { kind: "answer-ask", tendy: "quiet-heron", ask: "ask:db", value: "SQLite" },
+      { kind: "open-at", tab: { kind: "tendy", id: "quiet-heron", name: "quiet-heron" }, about: ON_PLAN },
+      { kind: "open", tab: { kind: "tendy", id: "calm-moth", name: "calm-moth" } },
     ])
   })
 })

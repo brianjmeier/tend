@@ -20,6 +20,7 @@ import type { TendUploadedFile } from "../../../../packages/protocol/src/client"
 import { speakably } from "../../../../packages/protocol/src/errors"
 import { withOpenQuestions } from "../../../../packages/protocol/src/conversation-pages"
 import type { SessionRecord } from "../state/state-document"
+import { requireBoardTarget } from "./board-target"
 import type { SessionAskAnswer } from "../../../../packages/tend/src/index"
 
 export type AskAnswerHandler = {
@@ -179,7 +180,8 @@ export const createSessionAsks = (options: SessionAsksOptions): SessionAsks => {
   }
 
   const raise = async (sessionId: string, raisedBy: AskRaiser, input: SessionAskInput): Promise<SessionAsk> => {
-    options.read(sessionId)
+    const asker = options.read(sessionId)
+    if (input.about !== null) requireBoardTarget(asker, input.about)
     const ask = await fold(sessionId, {
       id: `ask:${options.mintId()}`,
       askedAt: options.now(),
@@ -188,6 +190,7 @@ export const createSessionAsks = (options: SessionAsksOptions): SessionAsks => {
       questions: input.questions,
       wait: input.wait,
       ...(input.reliesOn.length === 0 ? {} : { reliesOn: input.reliesOn }),
+      ...(input.about === null ? {} : { about: input.about }),
       answer: null,
     })
     await options.patch(sessionId, (session) => ({ ...session, asks: keptAsks([...session.asks, ask]) }))

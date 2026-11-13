@@ -82,6 +82,7 @@ fn shown(ask: Ask) -> SessionAsk {
         relies_on: None,
         answer: None,
         files: None,
+        about: None,
     }
 }
 

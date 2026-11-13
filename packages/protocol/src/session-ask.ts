@@ -64,7 +64,10 @@ export type SessionAsk = {
   readonly reliesOn?: readonly string[]
   readonly answer: AskAnswer | null
   readonly files?: AskFiles
+  readonly about?: AskAbout
 }
+
+export type AskAbout = { readonly board: string; readonly shape: string; readonly element: string | null }
 
 /** The full text of a field kept as a preview, by the field it fills:
  *  `context`, `assumption`, `q1.question`, `q1.o2.consequence`, `answer.1`. */
@@ -335,6 +338,16 @@ const decodeAskFiles = (value: unknown, where: string, refuse: Refuse): AskFiles
   return Object.fromEntries(Object.entries(record).map(([field, file]) => [field, decodeAskFile(file, `${where}.${field}`, refuse)]))
 }
 
+const decodeAbout = (value: unknown, where: string, refuse: Refuse): AskAbout => {
+  const d = decoderWith(refuse)
+  const record = d.expectExactRecord(value, ["board", "shape", "element"], where)
+  return {
+    board: d.expectNonEmptyString(record.board, `${where}.board`),
+    shape: d.expectNonEmptyString(record.shape, `${where}.shape`),
+    element: record.element === null ? null : d.expectNonEmptyString(record.element, `${where}.element`),
+  }
+}
+
 const decodeReliesOn = (value: unknown, where: string, refuse: Refuse): readonly string[] => {
   const d = decoderWith(refuse)
   if (!Array.isArray(value)) refuse(`${where} must be an array`)
@@ -348,11 +361,12 @@ export const decodeSessionAsks = (value: unknown, where: string, refuse: Refuse)
     const at = `${where}[${index}]`
     const record = d.expectRecord(entry, at)
     const keys = ["id", "askedAt", "raisedBy", "context", "questions", "wait", "answer"]
-    d.expectExactKeys(record, [...keys, ...("reliesOn" in record ? ["reliesOn"] : []), ...("files" in record ? ["files"] : [])], at)
+    d.expectExactKeys(record, [...keys, ...("reliesOn" in record ? ["reliesOn"] : []), ...("files" in record ? ["files"] : []), ...("about" in record ? ["about"] : [])], at)
     if (!Array.isArray(record.questions)) refuse(`${at}.questions must be an array`)
     return {
       ...("reliesOn" in record ? { reliesOn: decodeReliesOn(record.reliesOn, `${at}.reliesOn`, refuse) } : {}),
       ...("files" in record ? { files: decodeAskFiles(record.files, `${at}.files`, refuse) } : {}),
+      ...("about" in record ? { about: decodeAbout(record.about, `${at}.about`, refuse) } : {}),
       id: d.expectNonEmptyString(record.id, `${at}.id`),
       askedAt: d.expectNonEmptyString(record.askedAt, `${at}.askedAt`),
       raisedBy: decodeRaiser(record.raisedBy, `${at}.raisedBy`, refuse),
@@ -369,6 +383,7 @@ export type SessionAskInput = {
   readonly questions: readonly AskQuestion[]
   readonly wait: AskWait
   readonly reliesOn: readonly string[]
+  readonly about: AskAbout | null
 }
 
 const wordsOf = (value: unknown, name: string, refuse: Refuse): string => {
@@ -404,11 +419,25 @@ export const askInputOf = (input: Record<string, unknown>, refuse: Refuse): Sess
   })
   if (typeof input.waits !== "boolean") refuse("waits must say whether you cannot go on without the answer.")
   const reliesOn = reliesOnOf(input.reliesOn, refuse)
+  const about = aboutOf(input.about, refuse)
   if (input.waits) {
     if (input.assumption !== undefined) refuse("An ask that waits names no assumption; give one only when waits is false.")
-    return { context, questions, wait: { waits: true }, reliesOn }
+    return { context, questions, wait: { waits: true }, reliesOn, about }
   }
-  return { context, questions, wait: { waits: false, assumption: wordsOf(input.assumption, "assumption", refuse) }, reliesOn }
+  return { context, questions, wait: { waits: false, assumption: wordsOf(input.assumption, "assumption", refuse) }, reliesOn, about }
+}
+
+const ABOUT_NAMES = "about names one of your boards and a shape on it: {board, shape, element?}."
+
+const aboutOf = (input: unknown, refuse: Refuse): AskAbout | null => {
+  if (input === undefined) return null
+  if (typeof input !== "object" || input === null || Array.isArray(input)) refuse(ABOUT_NAMES)
+  const record = input as Record<string, unknown>
+  if (Object.keys(record).some((key) => key !== "board" && key !== "shape" && key !== "element")) refuse(ABOUT_NAMES)
+  if (typeof record.board !== "string" || record.board === "" || typeof record.shape !== "string" || record.shape === "") refuse(ABOUT_NAMES)
+  if (record.element === undefined) return { board: record.board, shape: record.shape, element: null }
+  if (typeof record.element !== "string" || record.element === "" || record.element.includes("#")) refuse("about element is an element id inside the shape's doc, without #.")
+  return { board: record.board, shape: record.shape, element: record.element }
 }
 
 const reliesOnOf = (input: unknown, refuse: Refuse): readonly string[] => {
