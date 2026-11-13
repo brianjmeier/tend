@@ -155,8 +155,49 @@ Where the code stands against that, measured the same day:
   is changed in place and put the Rust port's module structure after the
   inversion. That decision is reopened by this ruling.
 
-Not decided yet: where the rebuild is written, what the builders that push
-station fixes to main do while it runs, and what Pantry, Safety, Shells and
+Ruled the same day:
+
+- **Role code still hot-reloads.** "yes, they do. Main reason to keep TS."
+  The Rust port compiles its registry; this build keeps a loader.
+- **Upkeep's builders stop on station code.** What is already being built
+  finishes and lands; nothing new starts, also when a Worker reports
+  something. The cases Upkeep has not got to are considered in the rewrite.
+  Before the rebuild starts, this branch is rebased and each fix that
+  landed is considered. The keeper was told on 13 November and writes the
+  last commit, the landed cases and the unstarted ones to
+  `.local/upkeep-keeper-status.md`.
+- **The target is the Rust port's module map** (`backlog/rust-rewrite/
+  modules.md`): contracts, core, tools, roles, program adapters, app. Its
+  core crates have no line that says station, and its roles are already
+  named in the singular (builder, fixer, reviewer).
+
+**Where the rebuild is written** was debated on 13 November: beside the
+station code, importing what still fits, against a fresh folder that
+imports nothing and copies each kept thing in on purpose.
+
+- Both ended agreeing that the old objections to a copy are gone (no
+  migration, the builders stopped, nothing usable halfway); that "import
+  what fits" means editing kept modules in place, since the modules worth
+  sharing carry station types (`session-host.ts` cannot be imported as it
+  is, and the garden modules built beside carried `stationId`); that a
+  verbatim copy of a station-free file teaches nothing; and that a fresh
+  folder starts outside every gate (boundaries, runtime ownership, test
+  shards, the type check) and has to be wired in on its first day.
+- Measured by both: 4,657 daemon lines say station, 19 files hold 3,558 of
+  them, and three hubs carry the word into the rest: the wire vocabulary,
+  the SDK's index and the saved document. Followed through imports, about
+  a tenth of the daemon is station-free.
+- Still disputed: whether "no file says station" in a new folder measures
+  anything (it passes while the folder is empty), and whether a list of
+  kept things checked on every run gives more awareness than a copy
+  considered once.
+- Covered by neither: where the 73,000 lines of roles are rewritten, the
+  acceptance run that says the new tree runs end to end, what the wire to
+  remote daemons and the Rust port's generator read once the wire changes,
+  the Tauri shell's own station lines, and a bug found later in code both
+  trees hold.
+
+Not decided yet: which of the two it is, and what Pantry, Safety, Shells and
 Tunnels become, since no Tendy takes them as a role.
 
 ## Rulings on what a Tendy is, 2026-11-11
