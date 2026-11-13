@@ -4,7 +4,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, within } from "../../test-support/render"
 
 import type { OpenTab } from "../../../gardens/src/index"
-import { STARTER_BOARDS } from "../../../protocol/src/garden-starter-boards"
+import { SAMPLE_BOARDS } from "../../../protocol/test-support/garden-boards"
 import type { Region } from "../../../protocol/src/garden-template"
 import { createFakeTendClient, type FakeTendClient, type TendBoardSnapshot, type TendClientState, type TendGardensPort } from "../../../protocol/src/client"
 import { lockedBoard, type GardenBoard, type Proposal } from "../../../protocol/src/garden-board"
@@ -28,12 +28,12 @@ const NOTE: Proposal = {
   at: "2026-11-11T10:00:00.000Z",
 }
 
-const LOCKED: GardenBoard = lockedBoard(STARTER_BOARDS.garden)
+const LOCKED: GardenBoard = lockedBoard(SAMPLE_BOARDS.garden)
 const PROPOSED: GardenBoard = { ...LOCKED, proposals: [NOTE] }
-const WITH_NOTE: GardenBoard = lockedBoard({ ...STARTER_BOARDS.garden, regions: [...STARTER_BOARDS.garden.regions, NOTE_REGION] })
+const WITH_NOTE: GardenBoard = lockedBoard({ ...SAMPLE_BOARDS.garden, regions: [...SAMPLE_BOARDS.garden.regions, NOTE_REGION] })
 
 const CANVAS_REGION: Region = { id: "canvas", title: null, area: { column: 1, row: 4, columns: 12, rows: 1 }, component: "canvas", source: { name: "garden.canvas", params: {} } }
-const WITH_CANVAS: GardenBoard = lockedBoard({ ...STARTER_BOARDS.garden, regions: [...STARTER_BOARDS.garden.regions, CANVAS_REGION] })
+const WITH_CANVAS: GardenBoard = lockedBoard({ ...SAMPLE_BOARDS.garden, regions: [...SAMPLE_BOARDS.garden.regions, CANVAS_REGION] })
 
 const SHIP_IT = asking("Ship it on Friday?", [["yes", "Yes"], ["monday", "Wait for Monday"]], "request-3")
 
@@ -45,7 +45,7 @@ const billing = (board: GardenBoard, conversation: Conversation | null): Planted
 const SPROUT = tendy("sprout", { name: "Add the products test", role: "workers", parent: "billing", conversation: null, board: LOCKED, machine: "local", minutes: 5 })
 
 const gardenOf = (revision: number, tendies: readonly Planted[], homeTendy: HomeTendy): TendBoardSnapshot =>
-  snapshotOf({ revision, roles: ROLES, tendies, home: lockedBoard(STARTER_BOARDS.home), homeTendy, pins: [] })
+  snapshotOf({ revision, roles: ROLES, tendies, home: lockedBoard(SAMPLE_BOARDS.home), homeTendy, pins: [] })
 
 const BILLING_IS_HOME: HomeTendy = { kind: "tendy", id: "billing" }
 
@@ -167,7 +167,7 @@ describe("the garden app on a live snapshot", () => {
 
     expect(calls).toEqual([["discard", "billing"]])
     expect(region("note")).toBeNull()
-    expect([...document.querySelectorAll("[data-region]")].map((each) => each.getAttribute("data-region"))).toEqual(STARTER_BOARDS.garden.regions.map((each) => each.id))
+    expect([...document.querySelectorAll("[data-region]")].map((each) => each.getAttribute("data-region"))).toEqual(SAMPLE_BOARDS.garden.regions.map((each) => each.id))
     expect(within(header()).getByText("layout locked")).toBeDefined()
   })
 

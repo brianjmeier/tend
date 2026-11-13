@@ -4,7 +4,7 @@ import { cx } from "../../kit/src/cx"
 import { MenuButton } from "../../kit/src/menu-button"
 import { menuGroups, type MenuEntry } from "../../kit/src/overlays"
 import { Chip, Press, STATE_WORD, StateDot, StateWord, type LifeState } from "../../kit/src/primitives"
-import { Plate, Row } from "../../kit/src/rows"
+import { Plate, Row, SidebarRow } from "../../kit/src/rows"
 import type { COMPONENTS, ComponentName } from "../../protocol/src/garden-template"
 import { Sprite } from "./sprite"
 import type {
@@ -252,6 +252,43 @@ function TendiesStarted({ title, view }: { readonly title: string | null; readon
   )
 }
 
+const GARDEN_STEP = 14
+
+function GardenLine({ row, depth }: { readonly row: TendyRowView; readonly depth: number }) {
+  const act = useAct()
+  const [folded, setFolded] = useState(false)
+  return (
+    <>
+      <div data-garden={row.id} data-depth={depth} style={{ paddingLeft: Math.max(0, depth - 1) * GARDEN_STEP }}>
+        <SidebarRow
+          name={row.name}
+          state={ROW_STATE[row.state]}
+          age={row.age}
+          title={row.line}
+          indent={false}
+          child={depth > 0}
+          folds={row.started.length > 0}
+          folded={folded}
+          onFold={() => setFolded(!folded)}
+          onOpen={() => act({ kind: "open", tab: { kind: "tendy", id: row.id, name: row.name } })}
+        />
+      </div>
+      {folded ? null : row.started.map((child) => <GardenLine key={child.id} row={child} depth={depth + 1} />)}
+    </>
+  )
+}
+
+function Gardens({ title, view }: { readonly title: string | null; readonly view: TendiesView }) {
+  return (
+    <>
+      <RegionHeading title={title} count={countTendies(view.tendies)} from={null} />
+      {view.tendies.map((row) => (
+        <GardenLine key={row.id} row={row} depth={0} />
+      ))}
+    </>
+  )
+}
+
 function BoundList({ title, view }: { readonly title: string | null; readonly view: ListView }) {
   return (
     <>
@@ -316,6 +353,7 @@ export const RENDERS: Renders = {
   "needs-you": NeedsYou,
   tendies: Tendies,
   "tendies-started": TendiesStarted,
+  gardens: Gardens,
   "bound-list": BoundList,
   "always-running": AlwaysRunning,
   drawn: Drawn,

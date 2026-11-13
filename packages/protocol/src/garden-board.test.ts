@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test"
 
-import { CORE_SOURCES, starterBoard } from "./garden-starter-boards"
+import { SAMPLE_BOARDS } from "../test-support/garden-boards"
+import { CORE_SOURCES } from "./garden-starter-boards"
 import type { BoardEdit, Region } from "./garden-template"
-import { discarded, locked, regionOf, shownRegions, withoutProposal, withProposal, type Changed, type GardenBoard, type Proposer } from "./garden-board"
+import { discarded, locked, lockedBoard, regionOf, shownRegions, withoutProposal, withProposal, type Changed, type GardenBoard, type Proposer } from "./garden-board"
 
 const PERSON: Proposer = { kind: "person" }
 const LEAD: Proposer = { kind: "tendy", sessionId: "lead" }
@@ -13,6 +14,8 @@ const widget: Region = { id: "widget", title: "Widget", area: { column: 1, row: 
 const ADD: BoardEdit = { kind: "add", region: widget }
 const moveTo = (column: number): BoardEdit => ({ kind: "move", region: "widget", area: { ...widget.area, column } })
 const REMOVE_CONVERSATION: BoardEdit = { kind: "remove", region: "conversation" }
+
+const GARDEN = lockedBoard(SAMPLE_BOARDS.garden)
 
 const boardOf = (outcome: Changed): GardenBoard => {
   if (outcome.kind === "refused") throw new Error(outcome.reasons.join(" "))
@@ -25,12 +28,12 @@ const refusalOf = (outcome: Changed): string => {
 }
 
 const proposedAll = (edits: readonly (readonly [string, BoardEdit, Proposer])[]): GardenBoard =>
-  edits.reduce((board, [id, edit, by]) => boardOf(withProposal(board, edit, { id, by, at: AT }, CORE_SOURCES)), starterBoard("garden"))
+  edits.reduce((board, [id, edit, by]) => boardOf(withProposal(board, edit, { id, by, at: AT }, CORE_SOURCES)), GARDEN)
 
 describe("proposing", () => {
   test("a proposal waits beside the template, with who made it and when", () => {
     const board = proposedAll([["p1", ADD, LEAD]])
-    expect(board).toEqual({ template: starterBoard("garden").template, proposals: [{ id: "p1", edit: ADD, by: LEAD, at: AT }] })
+    expect(board).toEqual({ template: GARDEN.template, proposals: [{ id: "p1", edit: ADD, by: LEAD, at: AT }] })
   })
 
   test("a proposal applies on top of the ones already waiting", () => {
@@ -74,7 +77,7 @@ describe("dropping", () => {
   })
 
   test.each([
-    ["the board holds none", starterBoard("garden"), 'There is no proposal "gone". The board holds no proposals.'],
+    ["the board holds none", GARDEN, 'There is no proposal "gone". The board holds no proposals.'],
     ["the board holds some", proposedAll([["mine", ADD, LEAD], ["theirs", REMOVE_CONVERSATION, WORKERS]]), 'There is no proposal "gone". The proposals are: mine, theirs.'],
   ] as const)("an unknown proposal is refused when %s, before who may drop it", (_name, from, refusal) => {
     expect(refusalOf(withoutProposal(from, "gone", LEAD))).toBe(refusal)
@@ -92,7 +95,7 @@ describe("what is waiting", () => {
     const inConversationsPlace: BoardEdit = { kind: "add", region: { ...widget, area: { column: 1, row: 3, columns: 12, rows: 1 } } }
     expect(refusalOf(locked(board, CORE_SOURCES)))
       .toBe('The proposal "p2" no longer applies: There is no region "widget". The regions are: tendy, asks, tendies, conversation. Drop it, then lock.')
-    expect(refusalOf(withProposal(starterBoard("garden"), inConversationsPlace, { id: "p4", by: PERSON, at: AT }, CORE_SOURCES)))
+    expect(refusalOf(withProposal(GARDEN, inConversationsPlace, { id: "p4", by: PERSON, at: AT }, CORE_SOURCES)))
       .toBe('The proposal does not apply: Regions "conversation" and "widget" overlap.')
     expect(boardOf(withProposal(board, inConversationsPlace, { id: "p4", by: PERSON, at: AT }, CORE_SOURCES)).proposals.map((each) => each.id)).toEqual(["p2", "p3", "p4"])
   })
@@ -100,7 +103,7 @@ describe("what is waiting", () => {
 
 describe("showing a board with its waiting proposals", () => {
   test("a board with nothing waiting shows its template's regions", () => {
-    expect(shownRegions(starterBoard("garden"))).toEqual(starterBoard("garden").template.regions)
+    expect(shownRegions(GARDEN)).toEqual(GARDEN.template.regions)
   })
 
   test("a waiting add is drawn in, a waiting move draws the region where it would go, and a waiting removal leaves the region in place", () => {
@@ -132,6 +135,6 @@ describe("locking and discarding", () => {
   })
 
   test("discarding drops every proposal and keeps the template", () => {
-    expect(discarded(proposedAll([["p1", ADD, PERSON], ["p2", REMOVE_CONVERSATION, LEAD]]))).toEqual(starterBoard("garden"))
+    expect(discarded(proposedAll([["p1", ADD, PERSON], ["p2", REMOVE_CONVERSATION, LEAD]]))).toEqual(GARDEN)
   })
 })

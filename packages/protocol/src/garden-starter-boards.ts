@@ -21,19 +21,19 @@ export const STARTER_BOARDS: Readonly<Record<StarterBoardName, Template>> = {
   home: {
     id: "home",
     regions: [
-      { id: "tendy", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "tendy-header", source: own("garden.tendy") },
-      { id: "asks", title: "Needs you", area: { column: 1, row: 2, columns: 4, rows: 1 }, component: "needs-you", source: own("garden.asks") },
-      { id: "tendies", title: "Tendies", area: { column: 5, row: 2, columns: 8, rows: 1 }, component: "tendies", source: own("garden.tendies") },
-      { id: "running", title: "Always running", area: { column: 1, row: 3, columns: 12, rows: 1 }, component: "always-running", source: own("garden.running") },
+      { id: "gardens", title: "Gardens", area: { column: 1, row: 1, columns: 2, rows: 3 }, component: "gardens", source: own("garden.tendies") },
+      { id: "tendy", title: null, area: { column: 3, row: 1, columns: 10, rows: 1 }, component: "tendy-header", source: own("garden.tendy") },
+      { id: "canvas", title: null, area: { column: 3, row: 2, columns: 6, rows: 2 }, component: "canvas", source: own("garden.canvas") },
+      { id: "asks", title: "Needs you", area: { column: 9, row: 2, columns: 4, rows: 1 }, component: "needs-you", source: own("garden.asks") },
+      { id: "conversation", title: null, area: { column: 9, row: 3, columns: 4, rows: 1 }, component: "conversation", source: own("garden.conversation") },
     ],
   },
   garden: {
     id: "garden",
     regions: [
       { id: "tendy", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "tendy-header", source: own("garden.tendy") },
-      { id: "asks", title: "Needs you", area: { column: 1, row: 2, columns: 4, rows: 1 }, component: "needs-you", source: own("garden.asks") },
-      { id: "tendies", title: "Tendies", area: { column: 5, row: 2, columns: 8, rows: 1 }, component: "tendies", source: own("garden.tendies") },
-      { id: "conversation", title: null, area: { column: 1, row: 3, columns: 12, rows: 1 }, component: "conversation", source: own("garden.conversation") },
+      { id: "canvas", title: null, area: { column: 1, row: 2, columns: 8, rows: 1 }, component: "canvas", source: own("garden.canvas") },
+      { id: "conversation", title: null, area: { column: 9, row: 2, columns: 4, rows: 1 }, component: "conversation", source: own("garden.conversation") },
     ],
   },
   blank: { id: "blank", regions: [] },

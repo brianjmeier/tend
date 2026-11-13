@@ -3,21 +3,21 @@ import { describe, expect, test } from "bun:test"
 import { gardenOf, type Garden } from "../../../gardens/src/index"
 import { role, snapshotOf, tendy, WORLD_NOW } from "../../../gardens/test-support/world"
 import { lockedBoard } from "../../../protocol/src/garden-board"
-import { STARTER_BOARDS } from "../../../protocol/src/garden-starter-boards"
+import { SAMPLE_BOARDS } from "../../../protocol/test-support/garden-boards"
 import { NO_PALETTE_HISTORY, paletteHistoryOf, type PaletteHistory } from "../../../protocol/src/palette-history"
 import { gardenPaletteSections, type GardenPaletteWorld } from "./garden-palette"
 
 const NOW = WORLD_NOW
 const MINUTE = 60_000
 
-const worker = (id: string, name: string) => tendy(id, { name, role: "workers", parent: null, conversation: null, board: lockedBoard(STARTER_BOARDS.garden), machine: "local", minutes: 5 })
+const worker = (id: string, name: string) => tendy(id, { name, role: "workers", parent: null, conversation: null, board: lockedBoard(SAMPLE_BOARDS.garden), machine: "local", minutes: 5 })
 
 const GARDEN: Garden = gardenOf(
   snapshotOf({
     revision: 1,
     roles: [role("workers", "Workers", { childRoles: ["workers"], agent: "pi", frame: null })],
     tendies: [worker("rewrite", "Billing rewrite"), worker("retries", "Billing retries"), worker("pairing", "Phone pairing")],
-    home: lockedBoard(STARTER_BOARDS.home),
+    home: lockedBoard(SAMPLE_BOARDS.home),
     homeTendy: { kind: "none" },
     pins: [],
   }),

@@ -114,7 +114,7 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
       const farToken = await peerToken(join(peerRoot, "state"), far)
       const { id: farther } = (await rpc(peer, "actions.nursery.sprout", { displayName: "Farther", invocationId: "sprout-farther" }, farToken)).body
       const { id: stray } = (await rpc(peer, "sessions.spawn", { stationId: "nursery", displayName: "Stray", parent: "sess-no-daemon-shows", launch: LAUNCH })).body
-      const proposed = await rpc(peer, "gardens.board.propose", { garden: far, edit: { kind: "remove", region: "asks" } }, farToken)
+      const proposed = await rpc(peer, "gardens.board.propose", { garden: far, edit: { kind: "remove", region: "conversation" } }, farToken)
       expect(proposed.status).toBe(200)
       expect((await rpc(peer, "gardens.board.read", { garden: "home" })).body.error.message).toBe(HOME_ELSEWHERE_MESSAGE)
 

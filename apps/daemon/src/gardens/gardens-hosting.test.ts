@@ -55,7 +55,7 @@ export default defineStation({
     propose: {
       description: "Propose taking the asks off a Tendy's board.",
       input: { garden: "string" },
-      run: async (tend, input: { garden: string }) => tend.gardens.board.propose({ garden: input.garden, edit: { kind: "remove", region: "asks" } }),
+      run: async (tend, input: { garden: string }) => tend.gardens.board.propose({ garden: input.garden, edit: { kind: "remove", region: "conversation" } }),
     },
   },
 })

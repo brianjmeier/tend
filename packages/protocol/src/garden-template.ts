@@ -21,6 +21,7 @@ export const COMPONENTS = {
   "needs-you": "asks",
   tendies: "tendies",
   "tendies-started": "tendies",
+  gardens: "tendies",
   "bound-list": "list",
   "always-running": "running",
   drawn: "drawing",

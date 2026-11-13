@@ -1,9 +1,9 @@
 import type { TendBoardSnapshot } from "../../protocol/src/client"
 import { lockedBoard, type GardenBoard } from "../../protocol/src/garden-board"
 import type { HomeTendy } from "../../protocol/src/garden-home"
-import { CORE_SOURCES, own, STARTER_BOARDS } from "../../protocol/src/garden-starter-boards"
+import { CORE_SOURCES, own } from "../../protocol/src/garden-starter-boards"
 import { addRegion, moveRegion, type GridArea, type Template } from "../../protocol/src/garden-template"
-import { taken } from "../../protocol/test-support/garden-boards"
+import { SAMPLE_BOARDS, taken } from "../../protocol/test-support/garden-boards"
 import { gardenOf } from "../src/garden"
 import { boardsOf, type Board, type Tab } from "../src/views"
 import { asking, idle, role, snapshotOf, tendy, working, WORLD_NOW, type Conversation, type Role } from "./world"
@@ -33,7 +33,7 @@ const moved = (template: Template, moves: readonly (readonly [string, GridArea])
 
 export const HOME_WITH_SIDEBAR: Template = taken(
   addRegion(
-    moved(STARTER_BOARDS.home, [
+    moved(SAMPLE_BOARDS.home, [
       ["tendies", { column: 8, row: 2, columns: 5, rows: 1 }],
       ["asks", { column: 4, row: 2, columns: 4, rows: 1 }],
       ["tendy", { column: 4, row: 1, columns: 9, rows: 1 }],
@@ -52,14 +52,14 @@ export type Scene = {
   readonly gone: readonly string[]
 }
 
-export const STARTER_SCENE: Scene = { home: lockedBoard(STARTER_BOARDS.home), homeTendy: { kind: "none" }, boards: {}, names: {}, gone: [] }
+export const SAMPLE_SCENE: Scene = { home: lockedBoard(SAMPLE_BOARDS.home), homeTendy: { kind: "none" }, boards: {}, names: {}, gone: [] }
 
 export const sceneOf = ({ home, homeTendy, boards, names, gone }: Scene): TendBoardSnapshot =>
   snapshotOf({
     revision: 1,
     roles: ROLES,
     tendies: SEEDS.filter(([id]) => !gone.includes(id)).map(([id, name, held, parent, conversation, minutes]) =>
-      tendy(id, { name: names[id] ?? name, role: held, parent, conversation, board: boards[id] ?? lockedBoard(STARTER_BOARDS.garden), machine: "local", minutes }),
+      tendy(id, { name: names[id] ?? name, role: held, parent, conversation, board: boards[id] ?? lockedBoard(SAMPLE_BOARDS.garden), machine: "local", minutes }),
     ),
     home,
     homeTendy,

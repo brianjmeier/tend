@@ -8,6 +8,7 @@ import type { TendBoardSnapshot } from "../../protocol/src/client"
 import { lockedBoard, type GardenBoard as WireBoard } from "../../protocol/src/garden-board"
 import { createSnapshotMerger, type SnapshotSource } from "../../protocol/src/snapshot-merge"
 import { STARTER_BOARDS } from "../../protocol/src/garden-starter-boards"
+import { SAMPLE_BOARDS } from "../../protocol/test-support/garden-boards"
 import type { Shape } from "../../protocol/src/garden-template"
 import { asking, minutesAgo, role, snapshotOf, tendy, working, WORLD_NOW, type Planted, type Role } from "../test-support/world"
 import { GardenBoard } from "./board"
@@ -18,8 +19,8 @@ afterEach(cleanup)
 
 const NOW = WORLD_NOW
 
-const GARDEN = lockedBoard(STARTER_BOARDS.garden)
-const HOME_BOARD = lockedBoard(STARTER_BOARDS.home)
+const GARDEN = lockedBoard(SAMPLE_BOARDS.garden)
+const HOME_BOARD = lockedBoard(SAMPLE_BOARDS.home)
 
 const ASKING = asking("Make the cap a setting per endpoint, or per plan?", [["endpoint", "Per endpoint"], ["plan", "Per plan"]], "request-7")
 
@@ -68,7 +69,7 @@ describe("the boards drawn from a snapshot", () => {
 
     expect(home.garden).toBe("home")
     expect(home.id).toBe("home")
-    expect(home.regions.map(({ region }) => region)).toEqual([...STARTER_BOARDS.home.regions])
+    expect(home.regions.map(({ region }) => region)).toEqual([...SAMPLE_BOARDS.home.regions])
     expect(viewOf(home, "tendy", "tendy")).toMatchObject({ garden: "home", name: "Home", role: null, layout: { kind: "locked" } })
     expect(viewOf(home, "asks", "asks").asks).toEqual([
       {
@@ -95,7 +96,7 @@ describe("the boards drawn from a snapshot", () => {
 
     expect(billing.garden).toBe("billing")
     expect(billing.id).toBe("garden")
-    expect(billing.regions.map(({ region }) => region)).toEqual([...STARTER_BOARDS.garden.regions])
+    expect(billing.regions.map(({ region }) => region)).toEqual([...SAMPLE_BOARDS.garden.regions])
     expect(rows.map((row) => [row.id, row.state, row.line, row.age, row.started.map((child) => child.id)])).toEqual([
       ["tidal-wren", "needs", "Make the cap a setting per endpoint, or per plan?", "5m", []],
       ["quiet-heron", "working", "Reading the second commit.", "5m", ["calm-moth"]],
@@ -153,7 +154,7 @@ describe("the boards drawn from a snapshot", () => {
     const odd = { ...pulls, id: "odd", source: { name: "prs.odd", params: {} } }
     const list = { from: "github · 2m", items: [{ id: "#41", title: "Cap retries per endpoint", end: "2h", word: "review", tone: "warn" as const }] }
     const prs = { ...role("prs", "PRs", { childRoles: [], agent: null, frame: null }), draw: { rows: [], sources: { open: { shape: "list", view: list }, odd: { shape: "spreadsheet", view: {} } } } }
-    const fed = gardenWith({ billing: lockedBoard({ ...STARTER_BOARDS.garden, regions: [...STARTER_BOARDS.garden.regions, pulls, quiet, odd] }), name: "Billing rewrite", roles: [...ROLES, prs], home: HOME_BOARD })
+    const fed = gardenWith({ billing: lockedBoard({ ...SAMPLE_BOARDS.garden, regions: [...SAMPLE_BOARDS.garden.regions, pulls, quiet, odd] }), name: "Billing rewrite", roles: [...ROLES, prs], home: HOME_BOARD })
     const billing = boardsOfSnapshot(fed)(opened("billing"))!
 
     expect(pairedOf(billing, "pulls").view).toEqual({ shape: "list", view: list })
@@ -195,7 +196,7 @@ describe("the boards drawn from a snapshot", () => {
 
   test("a proposal draws in place: an added region joins the board, a moved one stands where it would go, a removed one stays until the lock, and the header counts the changes", () => {
     const proposed: WireBoard = {
-      template: STARTER_BOARDS.garden,
+      template: SAMPLE_BOARDS.garden,
       proposals: [
         { id: "p-1", edit: { kind: "move", region: "asks", area: { column: 1, row: 5, columns: 4, rows: 1 } }, by: { kind: "tendy", sessionId: "tidal-wren" }, at: minutesAgo(2) },
         { id: "p-2", edit: { kind: "remove", region: "conversation" }, by: { kind: "person" }, at: minutesAgo(1) },
@@ -220,9 +221,9 @@ describe("the boards drawn from a snapshot", () => {
   })
 
   test("a region removed and then added again under the same id draws once, where the add puts it, with both proposals waiting on it", () => {
-    const readded = { ...STARTER_BOARDS.garden.regions.find((each) => each.id === "asks")!, area: { column: 1, row: 6, columns: 6, rows: 1 } }
+    const readded = { ...SAMPLE_BOARDS.garden.regions.find((each) => each.id === "asks")!, area: { column: 1, row: 6, columns: 6, rows: 1 } }
     const proposed: WireBoard = {
-      template: STARTER_BOARDS.garden,
+      template: SAMPLE_BOARDS.garden,
       proposals: [
         { id: "p-1", edit: { kind: "remove", region: "asks" }, by: { kind: "person" }, at: minutesAgo(2) },
         { id: "p-2", edit: { kind: "add", region: readded }, by: { kind: "tendy", sessionId: "tidal-wren" }, at: minutesAgo(1) },

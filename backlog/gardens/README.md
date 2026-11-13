@@ -261,7 +261,19 @@ Left open by the daemon work, for Brian:
 - The `canvas` component bound to `garden.canvas` draws the garden's Tendy's
   whiteboard, the same canvas the station shell mounts, edge to edge in its
   region. Zoom and pan stay inside it; the header and the rest of the board
-  do not move. No starter board has it yet: a role adds it to its own.
+  do not move.
+
+- The boards Tend ships, ruled by Brian on 2026-11-13. A Tendy starts on its
+  header over its canvas, two thirds wide, beside its conversation. Home
+  starts with its gardens in a sidebar down the left, Home's canvas in the
+  middle, and what needs you over Home's conversation
+  (`evidence/react/react-home.png`). Needs you, Tendies and Always running
+  left the `garden` starter, and Tendies and Always running left Home's;
+  the components stay in the catalogue for a board that wants them
+  (`evidence/react/react-home-lists.png`).
+- The sidebar is the `gardens` component over `garden.tendies`: one line a
+  garden, the Tendies it started under it, a fold on a garden that started
+  any, and a press opens the garden. The row is the kit's sidebar row.
 
 - A machine whose checks are off says so in main's own strip above the tabs,
   with its press to turn them back on, as every other surface does since
@@ -291,7 +303,16 @@ Left open by the shell, for Brian:
   the board, kept or not; Drop is the way to refuse one.
 - The layout state sits in the header region, so a board without a header
   cannot be locked from the screen.
-- Only the `garden` starter has a conversation region; `blank` has none.
+- The `home` and `garden` starters have a conversation region; `blank` has
+  none.
+- Until the person picks Home's Tendy, Home's canvas and conversation
+  regions have nothing to draw and say so
+  (`evidence/react/react-home-unchosen.png`). The floating Tendy is where
+  one is picked.
+- Home's Tendy is a Tendy with no parent, so it is also a line in Home's
+  own sidebar.
+- Folders in the sidebar are an idea, not built. Nothing groups gardens
+  today except the Tendy that started them.
 - A role's colour is a hash of its station id over the six station palettes.
 - Always running lists every station.
 - The floating Tendy shows its garden's Tendy's conversation, and on Home
@@ -304,8 +325,8 @@ Left open by the shell, for Brian:
 - The floating Tendy is the 60-pixel sprite drawn at one and a half times
   its size. The sharper set under `backlog/tendy-companion/animation-sprites`
   is 4.7 MB a colour and is not in the app.
-- In a narrow column a Tendy row wraps, and its state dot sits below the
-  name (`evidence/react/react-home-with-sidebar.png`). The row is the kit's.
+- In a narrow column a `tendies-started` row wraps, and its state dot sits
+  below the name. The row is the kit's. A sidebar uses `gardens` instead.
 
 ## Next for a region an agent draws
 

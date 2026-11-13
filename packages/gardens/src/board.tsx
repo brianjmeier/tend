@@ -156,7 +156,7 @@ export function GardenBoard({ board, onAct }: { readonly board: Board; readonly 
                   data-component={region.component}
                   className={cx(
                     "flex min-w-0 flex-col bg-paper",
-                    region.component !== "canvas" && "px-3 py-2",
+                    (region.component !== "canvas" || view === null) && "px-3 py-2",
                     waiting ? "border border-dashed border-accent" : cx("border-b border-line", region.area.column + region.area.columns <= GRID_COLUMNS && "border-r"),
                     latest?.change === "remove" && !waiting && "opacity-60",
                   )}

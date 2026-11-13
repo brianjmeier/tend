@@ -5,11 +5,12 @@ import type { TendBoardSnapshot } from "../../protocol/src/client"
 import { lockedBoard } from "../../protocol/src/garden-board"
 import { createSnapshotMerger, type SnapshotSource } from "../../protocol/src/snapshot-merge"
 import { STARTER_BOARDS } from "../../protocol/src/garden-starter-boards"
+import { SAMPLE_BOARDS } from "../../protocol/test-support/garden-boards"
 import { role, snapshotOf, tendy, type Planted, type Role } from "../test-support/world"
 import { gardenOf } from "./index"
 
-const GARDEN = lockedBoard(STARTER_BOARDS.garden)
-const HOME_BOARD = lockedBoard(STARTER_BOARDS.home)
+const GARDEN = lockedBoard(SAMPLE_BOARDS.garden)
+const HOME_BOARD = lockedBoard(SAMPLE_BOARDS.home)
 
 const LEADS = role("leads", "Leads", { childRoles: ["workers"], agent: null, frame: null })
 const WORKERS = role("workers", "Workers", { childRoles: [], agent: "pi", frame: null })

@@ -7,7 +7,7 @@ import { cleanup, fireEvent, render, within } from "../../renderer/test-support/
 import { lockedBoard } from "../../protocol/src/garden-board"
 import { HOME_GARDEN_ID } from "../../protocol/src/garden-home"
 import { own } from "../../protocol/src/garden-starter-boards"
-import { sceneOf, STARTER_SCENE, type Scene } from "../test-support/boards"
+import { sceneOf, SAMPLE_SCENE, type Scene } from "../test-support/boards"
 import { WORLD_NOW } from "../test-support/world"
 import { boardsOf, gardenOf, GardenShell, useTabs, type Act, type OpenTab, type Opening, type Tab } from "./index"
 
@@ -17,7 +17,7 @@ const BILLING_TAB: OpenTab = { kind: "tendy", id: "billing", name: "Billing rewr
 
 const QUIET_HERON_TAB: OpenTab = { kind: "tendy", id: "quiet-heron", name: "quiet-heron" }
 const CANVAS_BESIDE: Scene = {
-  ...STARTER_SCENE,
+  ...SAMPLE_SCENE,
   boards: {
     "quiet-heron": lockedBoard({
       id: "canvas-beside",
@@ -54,7 +54,7 @@ const boardShown = (name: string): HTMLElement => within(document.body).getByRol
 
 describe("the garden shell", () => {
   test("opens on Home, the one tab that cannot close, beside the jump box and nothing else", () => {
-    const { view } = shell([], { kind: "home" }, STARTER_SCENE)
+    const { view } = shell([], { kind: "home" }, SAMPLE_SCENE)
 
     expect(tabNames()).toEqual(["Home"])
     expect(selected()).toBe("Home")
@@ -65,7 +65,7 @@ describe("the garden shell", () => {
   })
 
   test("pressing a Tendy's row on Home opens its garden in a tab; pressing it again goes back to that tab, not a second one", () => {
-    const { view } = shell([], { kind: "home" }, STARTER_SCENE)
+    const { view } = shell([], { kind: "home" }, SAMPLE_SCENE)
 
     fireEvent.click(view.getByRole("button", { name: /^Billing rewrite/ }))
     expect(tabNames()).toEqual(["Home", "Billing rewrite"])
@@ -80,7 +80,7 @@ describe("the garden shell", () => {
   })
 
   test("pressing a Tendy's row opens that Tendy's garden in a tab", () => {
-    shell([BILLING_TAB], BILLING_TAB, STARTER_SCENE)
+    shell([BILLING_TAB], BILLING_TAB, SAMPLE_SCENE)
 
     fireEvent.click(document.querySelector('[data-tendy="calm-moth"]')!)
     expect(tabNames()).toEqual(["Home", "Billing rewrite", "calm-moth"])
@@ -89,14 +89,14 @@ describe("the garden shell", () => {
   })
 
   test("a tab for a Tendy the snapshot does not show yet says it has no board yet", () => {
-    const { view } = shell([{ kind: "tendy", id: "sprout", name: "sprout" }], { kind: "tendy", id: "sprout", name: "sprout" }, STARTER_SCENE)
+    const { view } = shell([{ kind: "tendy", id: "sprout", name: "sprout" }], { kind: "tendy", id: "sprout", name: "sprout" }, SAMPLE_SCENE)
 
     expect(selected()).toBe("sprout")
     expect(within(view.getByRole("tabpanel")).getByText("sprout has no board yet.")).toBeDefined()
   })
 
   test("a Tendy's conversation is a region of its board, drawn by the conversation the shell is given", () => {
-    const { view } = shell([BILLING_TAB], BILLING_TAB, STARTER_SCENE)
+    const { view } = shell([BILLING_TAB], BILLING_TAB, SAMPLE_SCENE)
 
     fireEvent.click(document.querySelector('[data-tendy="tidal-wren"]')!)
     expect(selected()).toBe("tidal-wren")
@@ -114,7 +114,7 @@ describe("the garden shell", () => {
   })
 
   test("the archive opens in a tab of its own, drawn by what the shell is given, and closes back to Home", () => {
-    const { view } = shell([{ kind: "archive" }], { kind: "archive" }, STARTER_SCENE)
+    const { view } = shell([{ kind: "archive" }], { kind: "archive" }, SAMPLE_SCENE)
 
     expect(tabNames()).toEqual(["Home", "Archive"])
     expect(selected()).toBe("Archive")
@@ -127,7 +127,7 @@ describe("the garden shell", () => {
   })
 
   test("closing the open tab goes back to Home", () => {
-    const { view } = shell([BILLING_TAB], BILLING_TAB, STARTER_SCENE)
+    const { view } = shell([BILLING_TAB], BILLING_TAB, SAMPLE_SCENE)
 
     fireEvent.click(view.getByRole("button", { name: "Close Billing rewrite" }))
     expect(tabNames()).toEqual(["Home"])
@@ -135,7 +135,7 @@ describe("the garden shell", () => {
   })
 
   test("presses the shell does not own reach the caller", () => {
-    const { view, acts } = shell([], { kind: "home" }, STARTER_SCENE)
+    const { view, acts } = shell([], { kind: "home" }, SAMPLE_SCENE)
 
     fireEvent.click(view.getByRole("button", { name: /Jump to a garden or a Tendy/ }))
     fireEvent.click(within(document.querySelector('[data-region="asks"]') as HTMLElement).getByRole("button", { name: /Per endpoint/ }))
@@ -144,8 +144,8 @@ describe("the garden shell", () => {
 
   test("a tab reads its Tendy's name as the snapshot has it now, not the name it was opened with", () => {
     const drawn = (scene: Scene) => <Shell opening={{ open: [BILLING_TAB], active: BILLING_TAB }} scene={scene} acts={[]} archive={null} />
-    const view = render(drawn(STARTER_SCENE))
-    view.rerender(drawn({ ...STARTER_SCENE, names: { billing: "Billing, take two" } }))
+    const view = render(drawn(SAMPLE_SCENE))
+    view.rerender(drawn({ ...SAMPLE_SCENE, names: { billing: "Billing, take two" } }))
 
     expect(tabNames()).toEqual(["Home", "Billing, take two"])
     expect(boardShown("Billing, take two")).toBeDefined()
@@ -154,8 +154,8 @@ describe("the garden shell", () => {
   test("a tab whose Tendy has left says so in plain words and opens the Archive; New Tendy from it acts on Home", () => {
     const acts: Act[] = []
     const drawn = (scene: Scene) => <Shell opening={{ open: [BILLING_TAB], active: BILLING_TAB }} scene={scene} acts={acts} archive={<p>What was archived</p>} />
-    const view = render(drawn(STARTER_SCENE))
-    view.rerender(drawn({ ...STARTER_SCENE, gone: ["billing"] }))
+    const view = render(drawn(SAMPLE_SCENE))
+    view.rerender(drawn({ ...SAMPLE_SCENE, gone: ["billing"] }))
     const panel = view.getByRole("tabpanel")
 
     expect(panel.textContent).toContain("Billing rewrite is no longer here. It may have been archived.")
@@ -170,7 +170,7 @@ describe("the garden shell", () => {
   })
 
   test("the tab strip's + starts a Tendy in the garden on screen", () => {
-    const { view, acts } = shell([BILLING_TAB], BILLING_TAB, STARTER_SCENE)
+    const { view, acts } = shell([BILLING_TAB], BILLING_TAB, SAMPLE_SCENE)
     const plus = () => within(view.getByRole("tablist")).getByRole("button", { name: "New Tendy" })
 
     fireEvent.click(plus())
