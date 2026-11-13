@@ -1004,7 +1004,7 @@ describe("Brian chooses where Safety's reviewers run", () => {
 		const checkId = /Check (chk-\d+)/.exec([...made.spawned, ...made.prompts].join("\n"))![1]!;
 		await made.answer(checkId, true, "fine");
 		await first;
-		expect(await made.act("chooseReviewers", { choice: "claude-code-haiku" })).toEqual({ reviewers: "Haiku on Claude Code · subscription" });
+		expect(await made.act("chooseReviewers", { choice: "claude-code-haiku" })).toEqual({ reviewers: "Haiku on Claude Code · subscription, then DeepSeek Flash and GPT-5.6 Luna on pi" });
 		expect(JSON.parse(made.disk.get(CHOICE)!)).toEqual({ choice: "claude-code-haiku" });
 		expect(lastDraw(made).reviewers?.chosen).toBe("claude-code-haiku");
 		void made.judge(callOf({ subject: "git push origin release" }));

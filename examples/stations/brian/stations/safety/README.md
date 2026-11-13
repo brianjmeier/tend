@@ -101,13 +101,19 @@ policy names it (`permissions.checker: "safety"`) and the doors it judges.
      `litellm/fireworks/global/deepseek-v4-1-flash`.
    - Reviewers run on pi with `litellm/fireworks/global/deepseek-v4-1-flash`
      on the `tend-prs` key. Safety's settings hold an ordered list of
-     stand-ins, today pi on `tend-backup` with the same model. When a route
-     answers 429 budget exceeded, or a stand-in cannot start (its account is
-     absent), the reviewer's held checks go to a fresh reviewer on the next
-     route in the list, and new reviewers start there too. Its verdicts say
-     which route reviewed them, and the board and the daemon log say where
-     Safety runs. After the probe wait (4 minutes) the next fresh reviewer
-     tries the earlier route again; a verdict from it moves reviews back up.
+     stand-ins, today pi on `tend-backup` with the same model, then
+     `litellm/openai/us/gpt-5.6-luna` on `tend-prs` and `tend-backup`. When a
+     route answers 429 budget exceeded, its provider is out (5xx, bad gateway,
+     unavailable, overloaded, a timeout, a refused or reset connection), or a
+     stand-in cannot start (its account is absent), the reviewer's held
+     checks go to a fresh reviewer on the next route in the list, and new
+     reviewers start there too. An outage takes down every route on the same
+     model at once, so a Fireworks outage moves straight to GPT-5.6 Luna. Its
+     verdicts say which route reviewed them, and the board and the daemon log
+     say where Safety runs. After the probe wait (4 minutes over budget, 10
+     minutes for an outage) the next fresh reviewer tries the earlier route
+     again; a verdict from it moves reviews back up, and after an outage each
+     caller goes back to the best route up at its next check.
      When every route is out, checks are refused as unavailable naming each
      route and why, the board says the same, and the outage below opens:
      Safety never allows a call it could not judge.
@@ -158,8 +164,8 @@ policy names it (`permissions.checker: "safety"`) and the doors it judges.
      the key and the remedy, refuses checks at once with that reason, starts
      no reviewers, and lets one check at a time (at most every 4 minutes)
      probe the key with a reviewer. The first verdict clears the banner and
-     sends one "Safety is reviewing again" mail. Any other provider error
-     fails only that reviewer's checks.
+     sends one "Safety is reviewing again" mail. With no stand-ins, any other
+     provider error fails only that reviewer's checks.
    - After 50 checks it is replaced, but only while its session holds no other
      check. The new reviewer starts before the old one is deleted.
    - **Brian's word in another session.** When a check rests on what Brian

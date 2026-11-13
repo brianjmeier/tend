@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { CHECK_PATIENCE_MS, type GatedCall, type ReportInput, type SessionRef, type TurnEnd } from "tend";
 
 import piBudgetRefusal from "./fixtures/pi-budget-refusal.json";
-import { createReviewer, REVIEWER_REF, reviewsRef, type HeldChecks, type ReviewerFallback, type ReviewerSessions, type ReviewerTend } from "./reviewer";
+import { createReviewer, OUTAGE_COOL_DOWN_MS, REVIEWER_REF, reviewsRef, type HeldChecks, type ReviewerFallback, type ReviewerSessions, type ReviewerTend } from "./reviewer";
 import { SAFETY_REVIEWER_ROUTE, SAFETY_STAND_INS } from "./settings";
 
 const callOf = (sessionId: string, subject = "git push origin main"): GatedCall => ({
@@ -1275,7 +1275,7 @@ describe("a model provider that refuses the reviewers' key", () => {
 
 	for (const [name, text, reason] of [
 		["a 500", `500 {"error":{"message":"Internal server error"}}`, "The Safety reviewer could not run: the model provider answered 500: Internal server error"],
-		["a timeout", "Request timed out.", "The Safety reviewer could not run: its last turn ended in an error: Request timed out."],
+		["a timeout", "Request timed out.", "The Safety reviewer could not run: the model provider's call failed: Request timed out."],
 	] as const) {
 		test(`${name} fails only that call: no alert, and another caller's check still spawns its reviewer`, async () => {
 			const made = refusing();
@@ -1448,7 +1448,7 @@ describe("a reviewers' key over budget falls back to Haiku", () => {
 
 	test("the stand-ins are walked in order: over-budget tend-backup hands its check to the next one", async () => {
 		const NEXT: ReviewerFallback = { program: "pi", account: "tend-spare", model: { provider: "litellm", modelId: "fireworks/global/deepseek-v4-1-flash" }, label: "DeepSeek Flash on tend-spare" };
-		const made = overBudget([...SAFETY_STAND_INS, NEXT]);
+		const made = overBudget([SAFETY_STAND_INS[0]!, NEXT]);
 		const { first } = await onHaiku(made);
 		await made.turnFails("reviewer-2");
 		expect(made.spawned.map(({ account }) => account)).toEqual([undefined, "tend-backup", "tend-spare"]);
@@ -1470,7 +1470,7 @@ describe("a reviewers' key over budget falls back to Haiku", () => {
 				made.board.push({ id, alive: true, refs: input.refs ?? [] });
 				return { id };
 			},
-		} as Partial<ReviewerSessions>, { deadlineMs: 30 * MINUTE, maxReviews: 50, standIns: [...SAFETY_STAND_INS, NEXT] });
+		} as Partial<ReviewerSessions>, { deadlineMs: 30 * MINUTE, maxReviews: 50, standIns: [SAFETY_STAND_INS[0]!, NEXT] });
 		const first = made.review(A, SUBJECT);
 		await settle();
 		errors.set("reviewer-1", BUDGET);
@@ -1482,7 +1482,7 @@ describe("a reviewers' key over budget falls back to Haiku", () => {
 	});
 
 	test("when every route is out, the unavailable answer and the page name each one and why", async () => {
-		const made = overBudget(SAFETY_STAND_INS);
+		const made = overBudget([SAFETY_STAND_INS[0]!]);
 		const { first } = await onHaiku(made);
 		first.catch(() => undefined);
 		await made.turnFails("reviewer-2");
@@ -1536,5 +1536,121 @@ describe("Brian moves the reviewers to another route", () => {
 		expect(made.spawned.map(({ program, account }) => ({ program, account }))).toEqual([{ program: "claude-code", account: "work" }, { program: "pi", account: "tend-prs" }]);
 		made.answer("reviewer-2", "chk-2");
 		expect(await second).toEqual({ allow: true, reason: "ok" });
+	});
+});
+
+describe("a provider outage moves the reviewers off that provider", () => {
+	const FIREWORKS_502 = `502 {"error":{"message":"litellm.BadGatewayError: Fireworks_aiException - BAD_GATEWAY","type":null,"param":null,"code":"502"}}`;
+	const FIREWORKS_LINE = "the model provider answered 502: litellm.BadGatewayError: Fireworks_aiException - BAD_GATEWAY";
+	const OPENAI_502 = `502 {"error":{"message":"litellm.BadGatewayError: OpenAIException - BAD_GATEWAY","type":null,"param":null,"code":"502"}}`;
+	const OPENAI_LINE = "the model provider answered 502: litellm.BadGatewayError: OpenAIException - BAD_GATEWAY";
+	const FLASH = "fireworks/global/deepseek-v4-1-flash";
+	const LUNA = "openai/us/gpt-5.6-luna";
+	const ON_LUNA = "reviewed by GPT-5.6 Luna on tend-prs while Safety's own model is out";
+	const failedWith = (text: string) => piBudgetRefusal.transcript.map((row, at) => at === 0 ? { item: { ...row.item, parts: [{ ...row.item.parts[0]!, text }] } } : row);
+
+	const onTheLadder = () => {
+		const errors = new Map<string, string>();
+		const made = world({
+			transcript: async ({ id }: { id: string }) => ({ items: errors.has(id) ? failedWith(errors.get(id)!) : [] }),
+		} as Partial<ReviewerSessions>, { deadlineMs: 30 * MINUTE, maxReviews: 50, route: SAFETY_REVIEWER_ROUTE, standIns: SAFETY_STAND_INS });
+		const turnFails = async (id: string, text: string) => {
+			errors.set(id, text);
+			made.fail(id, piBudgetRefusal.glance as Glance);
+			await made.reconcile();
+		};
+		return { ...made, turnFails };
+	};
+	const routesOf = (made: ReturnType<typeof onTheLadder>) => made.spawned.map(({ model, account }) => `${String(model)} on ${String(account)}`);
+
+	for (const [name, text] of [
+		["a 502 bad gateway from litellm/Fireworks", FIREWORKS_502],
+		["a 503", "503 Service Unavailable"],
+		["an overloaded error", `{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}`],
+		["a connection reset", "Connection error: read ECONNRESET"],
+	] as const) {
+		test(`${name} is not answered unavailable: a fresh reviewer off Fireworks takes the check`, async () => {
+			const made = onTheLadder();
+			const first = made.review(A);
+			await settle();
+			await made.turnFails("reviewer-1", text);
+			expect(routesOf(made)).toEqual([`${FLASH} on tend-prs`, `${LUNA} on tend-prs`]);
+			expect(made.deleted).toContain("reviewer-1");
+			made.answer("reviewer-2", "chk-1");
+			expect(await first).toEqual({ allow: true, reason: `ok (${ON_LUNA})` });
+			await made.reviewer.flushOutage(made.tend);
+			expect(made.mailed).toEqual([]);
+		});
+	}
+
+	test("the board says the reviewers moved because the provider is out, not over budget", async () => {
+		const made = onTheLadder();
+		const first = made.review(A);
+		await settle();
+		await made.turnFails("reviewer-1", FIREWORKS_502);
+		made.answer("reviewer-2", "chk-1");
+		await first;
+		expect(made.reviewer.alert()).toBe(`Safety's reviewers run on GPT-5.6 Luna on tend-prs: ${FIREWORKS_LINE}. Safety tries DeepSeek Flash on tend-prs again on its own.`);
+	});
+
+	test("after the cool-down the caller's next check goes back to DeepSeek on tend-prs", async () => {
+		const made = onTheLadder();
+		const first = made.review(A);
+		await settle();
+		await made.turnFails("reviewer-1", FIREWORKS_502);
+		made.answer("reviewer-2", "chk-1");
+		await first;
+		made.advance(OUTAGE_COOL_DOWN_MS - 1);
+		const during = made.review(A);
+		await settle();
+		expect(made.spawned).toHaveLength(2);
+		made.answer("reviewer-2", "chk-2");
+		expect(await during).toEqual({ allow: true, reason: `ok (${ON_LUNA})` });
+		made.advance(1);
+		const after = made.review(A);
+		await settle();
+		expect(routesOf(made)).toEqual([`${FLASH} on tend-prs`, `${LUNA} on tend-prs`, `${FLASH} on tend-prs`]);
+		expect(made.deleted).toContain("reviewer-2");
+		made.answer("reviewer-3", "chk-3");
+		expect(await after).toEqual({ allow: true, reason: "ok" });
+		expect(made.reviewer.alert()).toBeNull();
+	});
+
+	test("a 401 and a 400 still retire the reviewer and start no other", async () => {
+		for (const [text, reason] of [
+			[`401 {"error":{"message":"Authentication Error, Invalid proxy server token passed. key_alias=old-key"}}`, "Safety is unavailable: the model provider answered 401 (unauthorized) for key old-key."],
+			[`400 {"error":{"message":"Invalid request: prompt too long"}}`, "The Safety reviewer could not run: the model provider answered 400: Invalid request: prompt too long"],
+		] as const) {
+			const made = onTheLadder();
+			const first = made.review(A);
+			first.catch(() => undefined);
+			await settle();
+			await made.turnFails("reviewer-1", text);
+			await expect(first).rejects.toThrow(reason);
+			expect(made.spawned).toHaveLength(1);
+		}
+	});
+
+	test("with every rung down on 502, the check is answered unavailable and the note names each rung", async () => {
+		const made = onTheLadder();
+		const first = made.review(A);
+		first.catch(() => undefined);
+		await settle();
+		await made.turnFails("reviewer-1", FIREWORKS_502);
+		await made.turnFails("reviewer-2", OPENAI_502);
+		const every = `DeepSeek Flash on tend-prs: ${FIREWORKS_LINE}; DeepSeek Flash on tend-backup: ${FIREWORKS_LINE}; GPT-5.6 Luna on tend-prs: ${OPENAI_LINE}; GPT-5.6 Luna on tend-backup: ${OPENAI_LINE}`;
+		await expect(first).rejects.toThrow(`Safety is unavailable: every reviewer route is out. ${every}.`);
+		expect(made.reviewer.alert()).toBe(`Safety is unavailable: every reviewer route is out. ${every}. Safety tries them again on its own.`);
+		expect(made.spawned).toHaveLength(2);
+	});
+
+	test("an over-budget 429 still falls back to the same model on tend-backup, as before", async () => {
+		const made = onTheLadder();
+		const first = made.review(A);
+		await settle();
+		await made.turnFails("reviewer-1", piBudgetRefusal.transcript[0]!.item.parts[0]!.text);
+		expect(routesOf(made)).toEqual([`${FLASH} on tend-prs`, `${FLASH} on tend-backup`]);
+		made.answer("reviewer-2", "chk-1");
+		expect(await first).toEqual({ allow: true, reason: "ok (reviewed by DeepSeek Flash on tend-backup while Safety's model key is over its budget)" });
 	});
 });

@@ -608,6 +608,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-453 — A busy minute names its hottest frames, and transcript page reads are counted per read by who asked](upkeep/issues/453-busy-minutes-name-their-frames-and-transcript-readers.md) | bug | done |
 | [UPK-454 — A stuck babysit hand-off never rewrites a PR description, and gives up instead of looping](upkeep/issues/454-a-stuck-babysit-handoff-never-rewrites-a-pr-description.md) | bug | done |
 | [UPK-455 — The main-thread watch reads the heap only at its beats, and cheaply](upkeep/issues/455-the-main-thread-watch-reads-the-heap-only-at-its-beats.md) | bug | done |
+| [UPK-456 — A provider outage moves Safety's reviewers to another upstream](upkeep/issues/456-a-provider-outage-moves-safety-reviewers-to-another-upstream.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

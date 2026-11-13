@@ -5,7 +5,7 @@ import type { ProviderRefusal } from "./lib/provider-refusal";
 
 const MINUTE = 60_000;
 const DOWN_AT = Date.parse("2026-10-29T21:48:00.000Z");
-const BUDGET: ProviderRefusal = { status: 429, key: "brian-prs-automation-key", lasting: true, line: "the model provider answered 429 (budget exceeded) for key brian-prs-automation-key" };
+const BUDGET: ProviderRefusal = { status: 429, key: "brian-prs-automation-key", lasting: true, upstream: false, line: "the model provider answered 429 (budget exceeded) for key brian-prs-automation-key" };
 const ALERT = "Safety, the namer and Fixers' comment triage are blocked: the model provider answered 429 (budget exceeded) for key brian-prs-automation-key. Raise or reset the budget.";
 const BACK = "Model key brian-prs-automation-key answers again (down 21:48Z–00:00Z, 132 min). Safety is reviewing again; Fixers and Reviewers are resuming.";
 

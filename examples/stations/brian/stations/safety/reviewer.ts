@@ -73,6 +73,8 @@ type Failure = { why: string; error: Error; refusal: ProviderRefusal | null };
 type Restart = { failures: number; at: number; failure: Failure };
 
 export const HEALTH_WINDOW_MS = 10 * 60_000;
+export const OUTAGE_COOL_DOWN_MS = 10 * 60_000;
+type Down = { why: string; retryAt: number; waitMs: number; budget: boolean };
 export type ReviewerHealth = { lastVerdictAt: string | null; answered: number; route: string | null };
 
 const isReviewerRef = (ref: SessionRef): boolean => ref.kind === REVIEWER_REF.kind && ref.id === REVIEWER_REF.id;
@@ -97,7 +99,10 @@ const routeOf = (route: ReviewerFallback | null) => {
 };
 
 const plainFailure = (why: string): Failure => ({ why, error: cannotRun(why), refusal: null });
-const isOverBudget = (refusal: ProviderRefusal | null): refusal is ProviderRefusal => refusal !== null && refusal.status === 429 && refusal.lasting;
+const movesOn = (refusal: ProviderRefusal | null): refusal is ProviderRefusal => refusal !== null && (refusal.upstream || (refusal.status === 429 && refusal.lasting));
+const providerOf = (route: ReviewerFallback): string => ("provider" in route.model ? route.model.provider : "");
+const isSameModel = (one: ReviewerFallback | null, other: ReviewerFallback | null): boolean =>
+	one !== null && other !== null && one.program === other.program && providerOf(one) === providerOf(other) && one.model.modelId === other.model.modelId;
 
 const lastTurnErrorOf = (rows: readonly ConversationTranscriptRow[]): string | null => {
 	for (const { item } of [...rows].reverse()) {
@@ -154,7 +159,7 @@ export const createReviewer = (options: ReviewerOptions) => {
 	const onOldRoute = new Set<string>();
 	const rungOn = new Map<string, number>();
 	const followedUp = new Set<string>();
-	const down = new Map<number, { why: string; retryAt: number }>();
+	const down = new Map<number, Down>();
 	const labelOf = (rung: number): string => (rung === PRIMARY ? routes.route?.label ?? "Safety's own model" : routes.standIns[rung]!.label);
 	const rungOf = (sessionId: string): number => rungOn.get(sessionId) ?? PRIMARY;
 	const isDown = (rung: number): boolean => down.has(rung) && options.clock.now() < down.get(rung)!.retryAt;
@@ -175,12 +180,14 @@ export const createReviewer = (options: ReviewerOptions) => {
 		const on = nextRung(PRIMARY);
 		return on === null ? null : `${labelOf(on)}: ${labelOf(PRIMARY)} is out, ${primary.why}`;
 	};
-	const allOutNote = (): string | null => (isAllOut() ? `Safety is unavailable: ${everyRouteOut()} Raise or reset the budget.` : null);
+	const allOutRemedy = (): string => ([...down.values()].some((out) => out.budget) ? "Raise or reset the budget." : "Safety tries them again on its own.");
+	const allOutNote = (): string | null => (isAllOut() ? `Safety is unavailable: ${everyRouteOut()} ${allOutRemedy()}` : null);
 	const runningNote = (): string | null => {
 		const primary = down.get(PRIMARY);
 		const on = nextRung(PRIMARY);
 		if (primary === undefined || on === null) return null;
-		return `Safety's reviewers run on ${labelOf(on)}: ${primary.why}. Raise or reset the budget.`;
+		const remedy = primary.budget ? "Raise or reset the budget." : `Safety tries ${labelOf(PRIMARY)} again on its own.`;
+		return `Safety's reviewers run on ${labelOf(on)}: ${primary.why}. ${remedy}`;
 	};
 	/** The route a fresh reviewer starts on: the first not over budget, and a route whose wait has passed once each probe wait. */
 	const rungForStart = (): number => {
@@ -188,15 +195,17 @@ export const createReviewer = (options: ReviewerOptions) => {
 			const out = down.get(rung);
 			if (out === undefined) return rung;
 			if (options.clock.now() >= out.retryAt) {
-				out.retryAt = options.clock.now() + options.restartWaitMostMs;
+				out.retryAt = options.clock.now() + out.waitMs;
 				return rung;
 			}
 		}
 		return PRIMARY;
 	};
 	const routeAt = (rung: number): ReviewerFallback | null => (rung === PRIMARY ? routes.route : routes.standIns[rung]!);
+	const isBehind = (sessionId: string): boolean => rungs().some((rung) => rung < rungOf(sessionId) && !isDown(rung) && down.get(rung)?.budget !== true);
+	const whyOnStandIn = (): string => (down.get(PRIMARY)?.budget === false ? "Safety's own model is out" : "Safety's model key is over its budget");
 	const labelled = (sessionId: string, reason: string): string =>
-		rungOf(sessionId) === PRIMARY ? reason : `${reason} (reviewed by ${labelOf(rungOf(sessionId))} while Safety's model key is over its budget)`;
+		rungOf(sessionId) === PRIMARY ? reason : `${reason} (reviewed by ${labelOf(rungOf(sessionId))} while ${whyOnStandIn()})`;
 	const outage = createOutage({ stationId: options.stationId, clock: options.clock, alertAfterMs: options.outageAlertMs, probeEveryMs: options.restartWaitMostMs, report: options.report });
 
 	const aheadOf = (tend: ReviewerTend): Ahead => {
@@ -272,14 +281,17 @@ export const createReviewer = (options: ReviewerOptions) => {
 		await deleteReporting(sessions, id);
 	};
 
-	/** A reviewer whose key is over budget hands what it holds to a fresh reviewer on the fallback. */
+	/** A reviewer whose key is over budget, or whose provider is out, hands what it holds to a fresh reviewer on the next route that is up. */
 	const fallBack = async (tend: ReviewerTend, caller: string, id: string, refusal: ProviderRefusal): Promise<void> => {
 		retired.add(id);
 		quiet.delete(id);
 		shown.delete(id);
 		const owed = heldBy(caller, id);
 		const wasPrimaryUp = !down.has(PRIMARY);
-		down.set(rungOf(id), { why: refusal.line, retryAt: options.clock.now() + options.restartWaitMostMs });
+		const failed = rungOf(id);
+		const waitMs = refusal.upstream ? OUTAGE_COOL_DOWN_MS : options.restartWaitMostMs;
+		const out = refusal.upstream ? rungs().filter((rung) => rung === failed || isSameModel(routeAt(rung), routeAt(failed))) : [failed];
+		for (const rung of out) down.set(rung, { why: refusal.line, retryAt: options.clock.now() + waitMs, waitMs, budget: !refusal.upstream });
 		const words = owed.map(([, check]) => check.words).filter((each) => each !== "").join("\n\n");
 		const note = wasPrimaryUp ? runningNote() : null;
 		if (note !== null) options.report(note);
@@ -290,7 +302,7 @@ export const createReviewer = (options: ReviewerOptions) => {
 				await deleteReporting(tend.sessions, id);
 				return;
 			} catch (error) {
-				down.set(rung, { why: messageOf(error), retryAt: options.clock.now() + options.restartWaitMostMs });
+				down.set(rung, { why: messageOf(error), retryAt: options.clock.now() + options.restartWaitMostMs, waitMs: options.restartWaitMostMs, budget: false });
 			}
 		}
 		if (owed.length > 0 || nextRung(PRIMARY) === null) {
@@ -407,7 +419,7 @@ export const createReviewer = (options: ReviewerOptions) => {
 			const caller = reviewsFor(session.id, onBoard)?.caller ?? null;
 			if (caller === null) continue;
 			const failure = await failureOf(sessions, session);
-			if (failure !== null && routes.standIns.length > 0 && isOverBudget(failure.refusal)) await fallBack(tend, caller, session.id, failure.refusal);
+			if (failure !== null && routes.standIns.length > 0 && movesOn(failure.refusal)) await fallBack(tend, caller, session.id, failure.refusal);
 			else if (failure !== null) await retire(sessions, caller, session.id, failure);
 			else if (isQuietWithoutVerdict(session)) await unanswered(tend, caller, session.id);
 			else if (!session.alive && !revived.has(session.id) && !waking.has(caller) && heldWordsOf(session.id).length > 0) {
@@ -475,7 +487,7 @@ export const createReviewer = (options: ReviewerOptions) => {
 		for (let waiting = starting.get(caller) ?? waking.get(caller); waiting !== undefined; waiting = starting.get(caller) ?? waking.get(caller)) await waiting.catch(() => undefined);
 		const standing = standingFor(caller, onBoard);
 		const isAnswering = heldFor(caller) > 1;
-		if (standing !== null && !onOldRoute.has(standing.id) && (standing.reviews < options.maxReviews || isAnswering)) {
+		if (standing !== null && !onOldRoute.has(standing.id) && (isAnswering || (standing.reviews < options.maxReviews && !isBehind(standing.id)))) {
 			assigned.set(caller, { id: standing.id, reviews: standing.reviews + 1, briefed: true });
 			if (standing.resting) return wake(sessions, ahead, caller, standing, [words]);
 			await promptWith(sessions, caller, standing.id, !standing.briefed, words);

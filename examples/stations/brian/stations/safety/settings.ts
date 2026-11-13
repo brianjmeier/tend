@@ -7,23 +7,28 @@ import { stateRoot } from "./lib/private-state";
 import { BRIAN_WORKING_HOURS } from "./lib/working-hours";
 
 const SAFETY_REVIEWER_MODEL = { provider: "litellm", modelId: "fireworks/global/deepseek-v4-1-flash" } as const;
+const SAFETY_OTHER_UPSTREAM_MODEL = { provider: "litellm", modelId: "openai/us/gpt-5.6-luna" } as const;
 
 /** Where Safety's reviewers run: pi on the tend-prs key. */
 export const SAFETY_REVIEWER_ROUTE: ReviewerFallback = { program: "pi", account: "tend-prs", model: SAFETY_REVIEWER_MODEL, label: "DeepSeek Flash on tend-prs" };
 
-/** Where they run, in order, while the routes before them are over budget or cannot start. */
-export const SAFETY_STAND_INS: readonly ReviewerFallback[] = [{ program: "pi", account: "tend-backup", model: SAFETY_REVIEWER_MODEL, label: "DeepSeek Flash on tend-backup" }];
+/** Where they run, in order, while the routes before them are over budget, their provider is out, or they cannot start. */
+export const SAFETY_STAND_INS: readonly ReviewerFallback[] = [
+	{ program: "pi", account: "tend-backup", model: SAFETY_REVIEWER_MODEL, label: "DeepSeek Flash on tend-backup" },
+	{ program: "pi", account: "tend-prs", model: SAFETY_OTHER_UPSTREAM_MODEL, label: "GPT-5.6 Luna on tend-prs" },
+	{ program: "pi", account: "tend-backup", model: SAFETY_OTHER_UPSTREAM_MODEL, label: "GPT-5.6 Luna on tend-backup" },
+];
 
 const claudeCodeChoice = (modelId: string, name: string): ReviewerChoice => ({
 	id: `claude-code-${modelId}`,
-	label: `${name} on Claude Code · subscription`,
+	label: `${name} on Claude Code · subscription, then DeepSeek Flash and GPT-5.6 Luna on pi`,
 	route: { program: "claude-code", account: "work", model: { modelId }, label: `${name} on Claude Code (work)` },
 	standIns: [{ program: "claude-code", account: "personal", model: { modelId }, label: `${name} on Claude Code (personal)` }, SAFETY_REVIEWER_ROUTE, ...SAFETY_STAND_INS],
 });
 
 /** What Brian picks from on the Safety page: pi first, as the default; Claude Code only when he picks it. */
 export const SAFETY_REVIEWER_CHOICES: readonly ReviewerChoice[] = [
-	{ id: "pi", label: "DeepSeek Flash on pi (tend-prs, then tend-backup)", route: SAFETY_REVIEWER_ROUTE, standIns: SAFETY_STAND_INS },
+	{ id: "pi", label: "DeepSeek Flash, then GPT-5.6 Luna, on pi (tend-prs, then tend-backup)", route: SAFETY_REVIEWER_ROUTE, standIns: SAFETY_STAND_INS },
 	claudeCodeChoice("haiku", "Haiku"),
 	claudeCodeChoice("sonnet", "Sonnet"),
 ];

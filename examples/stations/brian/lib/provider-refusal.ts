@@ -1,14 +1,16 @@
 import { isRecord } from "./decode";
 import { clip } from "./text";
 
-/** A model provider's HTTP answer to one model call. `lasting` refusals (over budget, unauthorized, forbidden) fail every call on the same key until someone changes the key. */
-export type ProviderRefusal = { status: number; key: string | null; lasting: boolean; line: string };
+/** A model provider's answer to one model call. `lasting` refusals (over budget, unauthorized, forbidden) fail every call on the same key until someone changes the key; `upstream` ones (5xx, overloaded, unreachable) fail every call to that provider until it recovers. */
+export type ProviderRefusal = { status: number | null; key: string | null; lasting: boolean; upstream: boolean; line: string };
 
 const STATUS = /\b([45]\d\d)\b/;
 const KEY_ALIAS = /\bkey(?:_alias)?\s*[=:]\s*['"]?([\w.*-]+)/i;
 const MASKED_KEY = /\b(sk-[\w.*]+)/;
 const BUDGET = /budget/i;
 const MESSAGE_MAX = 300;
+const UPSTREAM = /bad[ _-]?gateway|unavailable|overloaded|timed out|timeout|ECONNREFUSED|ECONNRESET|connection (?:refused|reset)|socket hang up/i;
+const CALLER_FAULTS: readonly number[] = [400, 401, 403, 429];
 
 const collapse = (text: string): string => text.replace(/\s+/g, " ").trim();
 
@@ -30,10 +32,15 @@ const kindOf = (status: number, budget: boolean): string | null => {
 	return null;
 };
 
+const isUpstream = (status: number | null, flat: string): boolean => {
+	if (status !== null && status >= 500) return true;
+	return (status === null || !CALLER_FAULTS.includes(status)) && UPSTREAM.test(flat);
+};
+
 export const providerRefusalOf = (text: string): ProviderRefusal | null => {
 	const flat = collapse(text);
 	const found = STATUS.exec(flat);
-	if (found === null) return null;
+	if (found === null) return UPSTREAM.test(flat) ? { status: null, key: null, lasting: false, upstream: true, line: `the model provider's call failed: ${clip(flat, MESSAGE_MAX)}` } : null;
 	const status = Number(found[1]);
 	const body = bodyOf(flat);
 	const detail = body !== null && isRecord(body.error) ? body.error : body;
@@ -45,5 +52,5 @@ export const providerRefusalOf = (text: string): ProviderRefusal | null => {
 	const kind = kindOf(status, budget);
 	const named = `the model provider answered ${String(status)}${kind === null ? "" : ` (${kind})`}${key === null ? "" : ` for key ${key}`}`;
 	const line = lasting || message === "" ? named : `${named}: ${clip(message, MESSAGE_MAX)}`;
-	return { status, key, lasting, line };
+	return { status, key, lasting, upstream: !lasting && isUpstream(status, flat), line };
 };

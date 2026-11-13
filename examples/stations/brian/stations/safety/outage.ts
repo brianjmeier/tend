@@ -24,7 +24,10 @@ const BACK_SHOWN_MS = 60 * MINUTE_MS;
 const ALERT_AT_FAILED = 2;
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-const remedyOf = (refusal: ProviderRefusal): string => (refusal.status === 429 ? "Raise or reset the budget." : "Fix or replace the key.");
+const remedyOf = (refusal: ProviderRefusal): string => {
+	if (refusal.upstream) return "Safety tries the provider again on its own.";
+	return refusal.status === 429 ? "Raise or reset the budget." : "Fix or replace the key.";
+};
 const alertOf = (refusal: ProviderRefusal): string => `Safety, the namer and Fixers' comment triage are blocked: ${refusal.line}. ${remedyOf(refusal)}`;
 const clockOf = (at: number): string => `${new Date(at).toISOString().slice(11, 16)}Z`;
 const backOf = (down: Down, at: number): string => {
