@@ -353,8 +353,9 @@ Left open by the shell, for Brian:
 - The board's Tendy still covers what is under its corner. Carrying it or
   tucking it away is the way out; it does not move by itself.
 - An ask stands in Needs you on the asking Tendy's board and on every board
-  above it. It is not yet placed beside the thing it asks about on the
-  canvas, and the question is still also written in the conversation.
+  above it, and beside the thing it asks about when it names one (see "A
+  question about a thing on the canvas"). The program's own question is
+  still also written in the conversation.
 - What a Tendy says on hover is its last status line as its program wrote
   it. A short sentence written for this ("Scouting for missing tests") is
   prompt work, not done.
@@ -363,7 +364,7 @@ Left open by the shell, for Brian:
   colour), copied to `packages/gardens/assets` and loaded as module assets.
   They stay out of `packages/renderer/public`, which the phone app and so
   the Linux daemon bundle copy whole. `sprite-poses.ts` holds the frames
-  and timings of `bundle/manifest.json`; nothing fails yet when the two
+  and timings of `bundle/manifest.json`, and a test fails when the two
   drift.
 - The floating Tendy is a 60-pixel frame drawn at one and a half times its
   size, so it is soft. The full-size set is 4.7 MB a colour.
@@ -386,10 +387,15 @@ Built:
   The daemon refuses one that names a board, shape or element the Tendy does
   not have, with the same words `sessions.reveal` uses, and keeps nothing.
   Asks saved before this have no `about` and still load.
-- The canvas draws the question as a card to the right of that shape or
-  element, top-aligned, and keeps it there as the camera moves. Its options
-  answer it in place. A card whose thing is not on the board on show is not
-  drawn.
+- The canvas draws the question as a card beside that shape or element and
+  keeps it there as the camera moves. The card takes the first of six
+  places (right, left, below from either edge, above from either edge) that
+  fits inside the canvas with a 16-pixel margin and covers the least of the
+  other shapes, 8 pixels from its thing, which wears a thin outline. Its
+  options answer it in place. A card whose thing is not on the board on show
+  is not drawn, and one whose thing has left the canvas is put away.
+- The canvas knows nothing of asks. It takes notes, each a place on a board
+  and something to draw there; the garden hands it the ask cards.
 - Needs you, on Home and on any board, lists Tend asks beside the program's
   own questions, under the same scope. A card offers its options only when
   the ask holds one question that is no secret; otherwise it says how many
@@ -398,8 +404,78 @@ Built:
   the app's own state; nothing is written to the daemon.
 - The visual harness has a `canvas-ask` screen.
 
+- While Tend's questions are still being read, Needs you does not say
+  nothing waits. When the read fails it says so, with the reason and Retry.
+
 Not built: the Rust app does not draw these cards or list Tend asks in Needs
-you, and none of it has run on the devbox.
+you; an agent's `sessions.reveal` does not yet aim the garden's canvas; Fit
+does not frame the cards; none of it has run on the devbox.
+
+### What other tools taught, 2026-11-13
+
+Brian asked for the dashed borders to go and for lessons from Linear,
+Cursor, Excalidraw, T3 Code and Grok Bot, as general practice and not as a
+look to copy. Three read-only studies read their code and public writing
+(Linear's and Cursor's sites measured in a browser, Excalidraw's, tldraw's
+and T3 Code's source). "t3Dots" could not be identified.
+
+Taken, because it was a defect by any of their rules:
+
+- No dashed border anywhere on a panel. A proposed region is said by its
+  band alone.
+- A card anchored to a shape is placed by rule and kept on screen (tldraw
+  keeps its toolbar 8 pixels from the shape and 16 from the edge, and hides
+  it when the anchor leaves). Ours was clipped and covered two shapes.
+- A folded group shows the most pressing state inside it (T3 Code's folder
+  dot), so a fold cannot hide a Tendy that needs the person.
+- A strip of short facts reads as one line, not as columns spread across
+  the window (Linear: content uses its space).
+- One place per fact, in part: Needs you no longer claims "nothing waits"
+  while it cannot know.
+
+Found and not taken, each for Brian to rule because it changes something he
+ruled or something outside the garden shell:
+
+1. **One ink at three strengths, colour only for one accent and for
+   alerts** (Linear has four text colours; Cursor one ink at 100, 60 and 40
+   per cent). Role chips in six colours are the main thing against it, and
+   role colour is a ruling.
+2. **Only working moves; waiting and idle hold still** (T3 Code pulses only
+   working, in six steps over two seconds, and pauses what is off screen).
+   The poses for every state are a ruling. A middle way: keep the poses and
+   pause any that is off screen or in a background window.
+3. **Tendies as lines grouped by state** (Cursor: "In progress 1", "Ready
+   for review 4", each a glyph, a title, one line of its last result and
+   the time). The faces are a ruling; Details already gives the lines.
+4. **Answers by digit key, the key as the button's glyph** (T3 Code), in
+   place of a tick on every answer and the letters A and B.
+5. **The floating Tendy's bubble repeats the Needs you count.** It could
+   say only what nothing else on the board says, or be the press that jumps
+   to the oldest ask (Grok Bot: one character answers for all).
+6. **The canvas chrome is the station product's**: shortcut letters under
+   each tool (Excalidraw puts them 10 pixels in a corner, tldraw in the
+   tooltip), a dot grid that does not fade with zoom, pure white ink on
+   near black in dark (Excalidraw derives about `#ededed` on `#121212`),
+   four floating panels with slightly different radius and shadow, and shape
+   text at about 9 pixels at 77 per cent zoom. Changing it changes the
+   station shell's canvas too.
+7. **The composer as one raised surface** with Send turning into Stop while
+   a turn runs (T3 Code). It is the shared conversation's.
+8. **Times in the row's own face with tabular figures**, not in mono.
+
+### Who switches a Tendy's program on a change of role
+
+Built as ruled: the move is never refused for the program, and the role
+switches it with the program switch that exists. What that leaves: only a
+role made with `defineWorkerStation` switches (all of Brian's that run
+agents are), it takes the role's first program and no model, and a role
+made any other way takes a conversation whose program its machine may not
+have (only a custom program id can be missing; every running role offers
+the programs Tend ships). The closing review's view is that the daemon
+should own it, as it owned the refusal: compare the Tendy's program with
+what a new Tendy in that role would start on, and switch at the move or
+when the turn ends. That needs a pending switch in the daemon and is for
+Brian to rule.
 
 ## Next for a region an agent draws
 
