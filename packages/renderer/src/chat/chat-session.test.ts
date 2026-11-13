@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 
 import type { TendChatPort, TendChatStreamLine } from "../../../protocol/src/client"
 import type { ConversationPreview, ConversationProgressEvent } from "../../../protocol/src/conversation-wire"
-import { CONVERSATION_MAX_PARALLEL_READS, ConversationReadFailure, type Said, type SentTurn } from "../../../protocol/src/conversation-pages"
+import { CONVERSATION_MAX_PARALLEL_READS, ConversationReadFailure, spokenFingerprint, withOpenQuestions, type Said, type SentTurn } from "../../../protocol/src/conversation-pages"
 import type { ConversationAskRequest, ConversationItem, ConversationPart, ConversationProgramsAnswer, ConversationPromptAnswer, ProgramDescription, UsageLimit } from "../../../tend/src/index"
 import { createChatController, type ChatController } from "./chat-session"
 import { testClock, type TestClock } from "../../../protocol/src/test-clock"
@@ -2067,6 +2067,62 @@ describe("the chat controller", () => {
     expect(userRows().map((row) => (row.kind === "user" ? row.text : ""))).toEqual([
       "also check the tests",
     ])
+  })
+
+  const OPEN_ASK = 'ask:cac90d4e "Can the reviewer read Linear?"'
+  const steeredWhileRunning = async (words: string, told: string, times = 1) => {
+    const w = world()
+    w.emit({ kind: "hello", epoch: 1 })
+    w.emit(snapshotOf(1, [], 1, { status: "running" }))
+    w.flush()
+    for (let sent = 0; sent < times; sent++) await w.controller.prompt(words, null)
+    w.flush()
+    const queue = Array.from({ length: times }, () => ({ delivery: "steer" as const, message: told }))
+    w.emit(snapshotOf(2, [], 1, { status: "running", queue }))
+    w.flush()
+    w.emit(snapshotOf(3, [], 1, { status: "running", queue: [] }))
+    w.flush()
+    return w
+  }
+  const wordsOfRows = (w: { controller: ChatController }) => userRows(w).map((row) => (row.kind === "user" ? row.turn.words : ""))
+
+  test("a steer Tend told the agent about its open questions is one bubble of the person's words once the program records it", async () => {
+    const words = "Anyone should be allowed to read linear"
+    const told = withOpenQuestions(words, OPEN_ASK)
+    const w = await steeredWhileRunning(words, told)
+    w.progress(4, { kind: "item", item: user(told) })
+    w.flush()
+    expect(w.controller.getModel().queued).toEqual([])
+    expect(wordsOfRows(w)).toEqual([words])
+  })
+
+  test("the program's settled row of a steer Tend told about open questions claims the send through the daemon's witness", async () => {
+    const words = "Anyone should be allowed to read linear"
+    const told = withOpenQuestions(words, OPEN_ASK)
+    const w = await steeredWhileRunning(words, told)
+    w.emit(snapshotOf(4, [{ item: user(told), cursor: "a", preview: { fingerprint: spokenFingerprint(told) } }], 1, { status: "running" }))
+    w.flush()
+    expect(w.controller.getModel().queued).toEqual([])
+    expect(wordsOfRows(w)).toEqual([words])
+  })
+
+  test("the same words steered twice with the open-questions line are two bubbles", async () => {
+    const words = "again"
+    const told = withOpenQuestions(words, OPEN_ASK)
+    const w = await steeredWhileRunning(words, told, 2)
+    w.progress(4, { kind: "item", item: user(told) })
+    w.progress(5, { kind: "item", item: user(told) })
+    w.flush()
+    expect(w.controller.getModel().queued).toEqual([])
+    expect(wordsOfRows(w)).toEqual([words, words])
+  })
+
+  test("a steer with no open question is one bubble", async () => {
+    const w = await steeredWhileRunning("plain words", "plain words")
+    w.progress(4, { kind: "item", item: user("plain words") })
+    w.flush()
+    expect(w.controller.getModel().queued).toEqual([])
+    expect(wordsOfRows(w)).toEqual(["plain words"])
   })
 
   test("a follow-up queues behind the steers; an unconfirmed error retains its words", async () => {

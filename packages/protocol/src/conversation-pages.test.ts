@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { attachedFileLine, BOARD_FILE_NAME, boardFileNote, heldBatchText, mailDeliveryText, readHeld, recordedTurnKey, recordedTurnOf, sentTurnKey, sentTurnOf, submittedWords, withAttachmentManifest } from "./conversation-pages"
+import { attachedFileLine, BOARD_FILE_NAME, boardFileNote, heldBatchText, mailDeliveryText, readHeld, recordedTurnKey, recordedTurnOf, sentTurnKey, sentTurnOf, spokenFingerprint, submittedWords, textFingerprint, withAttachmentManifest, withOpenQuestions } from "./conversation-pages"
 
 const notes = { name: "notes.txt", mimeType: "text/plain", sizeBytes: 3, path: "/files/notes.txt", note: null }
 const board = {
@@ -121,6 +121,25 @@ describe("a turn recorded only as the agent's text comes apart the same way", ()
 })
 
 describe("a sent turn's key names the message both when it is sent and when the agent records it", () => {
+  test("the open-questions line Tend appends to the person's words is Tend's own: the turn keys and reads as the words alone", () => {
+    const words = "Anyone should be allowed to read linear"
+    const told = withOpenQuestions(words, 'ask:cac90d4e "Can the reviewer read Linear?"')
+    expect(told).toBe(`${words}\n\n[tend] Your open questions: ask:cac90d4e "Can the reviewer read Linear?". If this answers it, close it with sessions.withdrawAsk({ ask, why, answeredElsewhere }).`)
+    expect(recordedTurnKey(told)).toBe(recordedTurnKey(words))
+    expect(recordedTurnKey(withAttachmentManifest(told, [attachedFileLine(notes)]))).toBe(recordedTurnKey(words))
+    expect(recordedTurnOf(told)).toEqual({ words, blocks: [], board: null, files: [] })
+    expect(recordedTurnOf(withAttachmentManifest(told, [attachedFileLine(notes)]))).toEqual({ words, blocks: [], board: null, files: [{ name: "notes.txt" }] })
+    expect(submittedWords(withAttachmentManifest(told, [attachedFileLine(notes)]))).toBe(words)
+    expect(spokenFingerprint(told)).toBe(textFingerprint(words))
+    expect(spokenFingerprint(withAttachmentManifest(told, [attachedFileLine(notes)]))).toBe(textFingerprint(withAttachmentManifest(words, [attachedFileLine(notes)])))
+  })
+
+  test("words that only mention Tend's open-questions line keep it", () => {
+    const quoted = "[tend] Your open questions: are words like these"
+    expect(recordedTurnKey(quoted)).toBe(textFingerprint(quoted))
+    expect(recordedTurnKey(`see\n\n${quoted}\nand more`)).toBe(textFingerprint(`see\n\n${quoted}\nand more`))
+  })
+
   test("the recorded text keys like the message sent, with or without the manifest the transport appended", () => {
     const message = "soften 2\n\n[tend selection]\nrow 3"
     expect(recordedTurnKey(message)).toBe(sentTurnKey(message))

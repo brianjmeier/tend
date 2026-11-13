@@ -17,6 +17,7 @@ import {
 } from "../../../../packages/protocol/src/session-ask"
 import type { TendUploadedFile } from "../../../../packages/protocol/src/client"
 import { speakably } from "../../../../packages/protocol/src/errors"
+import { withOpenQuestions } from "../../../../packages/protocol/src/conversation-pages"
 import type { SessionRecord } from "../state/state-document"
 import type { SessionAskAnswer } from "../../../../packages/tend/src/index"
 
@@ -66,7 +67,7 @@ export const withOpenAsksLine = (message: string, asks: readonly SessionAsk[]): 
   const open = asks.filter((ask) => ask.answer === null && ask.raisedBy.kind === "agent")
   if (open.length === 0) return message
   const named = open.map((ask) => `${ask.id} "${(ask.questions[0]?.question ?? "").replace(/\s+/g, " ")}"`).join("; ")
-  return `${message}\n\n[tend] Your open questions: ${named}. If this answers it, close it with sessions.withdrawAsk({ ask, why, answeredElsewhere }).`
+  return withOpenQuestions(message, named)
 }
 
 export const ASK_SIGN_IN_ANSWERED_HERE = "A sign-in question is answered with its own Answer, never closed as answered elsewhere."

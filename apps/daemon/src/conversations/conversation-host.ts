@@ -61,7 +61,7 @@ import {
 } from "../../../../packages/tend/src/index"
 import { CONVERSATION_DRAFT_MAX_BYTES, STOP_GRACE_MS, isRecord, type AgentWait, type TurnEnd, type TurnStopper } from "../../../../packages/protocol/src/wire-vocabulary"
 import { chmod, lstat, mkdir, open, readdir, readFile, realpath, rename, rm, stat, unlink } from "node:fs/promises"
-import { BOARD_FILE_NAME, ConversationReadFailure, heldBatchText, isMail, readMail, recordedTurnKey, sentTurnKey, sentTurnOf, spokenBy, spokenTurnKey, submittedWords, type ConversationReadFailureCode, type HeldMessage, type Prompter, type Said, type StationTitles, type TurnSpeaker } from "../../../../packages/protocol/src/conversation-pages"
+import { BOARD_FILE_NAME, ConversationReadFailure, heldBatchText, isMail, readMail, recordedTurnKey, sentTurnOf, spokenBy, spokenTurnKey, submittedWords, type ConversationReadFailureCode, type HeldMessage, type Prompter, type Said, type StationTitles, type TurnSpeaker } from "../../../../packages/protocol/src/conversation-pages"
 import { constants } from "node:fs"
 import { createInterface } from "node:readline"
 import { Transform, type Readable } from "node:stream"
@@ -3958,7 +3958,7 @@ export const createConversationHost = (options: {
 
   const keepTurn = async (entry: Running, input: { readonly message: string; readonly recall: string; readonly attachments?: readonly UploadedFile[] }): Promise<void> => {
     const sent = sentAfter(entry.state.sent, input.recall)
-    const key = sentTurnKey(input.message)
+    const key = recordedTurnKey(input.message)
     const turn = sentTurnOf(input.recall, input.message, input.attachments ?? [])
     await writer.change(
       (document) => {

@@ -299,7 +299,25 @@ const manifestAt = (text: string): { readonly words: string; readonly lines: rea
   return at < 0 ? undefined : { words: text.slice(0, at), lines: text.slice(at + 2 + header.length).split("\n") }
 }
 
-export const submittedWords = (text: string): string | undefined => manifestAt(text)?.words
+const OPEN_QUESTIONS_LEAD = "\n\n[tend] Your open questions: "
+
+export const withOpenQuestions = (message: string, named: string): string =>
+  `${message}${OPEN_QUESTIONS_LEAD}${named}. If this answers it, close it with sessions.withdrawAsk({ ask, why, answeredElsewhere }).`
+
+const withoutOpenQuestions = (text: string): string => {
+  const at = text.lastIndexOf(OPEN_QUESTIONS_LEAD)
+  if (at < 0) return text
+  const end = text.indexOf("\n", at + OPEN_QUESTIONS_LEAD.length)
+  if (end < 0) return text.slice(0, at)
+  return text.startsWith("\n\n", end) ? `${text.slice(0, at)}${text.slice(end)}` : text
+}
+
+export const submittedWords = (text: string): string | undefined => {
+  const manifest = manifestAt(text)
+  return manifest === undefined ? undefined : withoutOpenQuestions(manifest.words)
+}
+
+export const spokenFingerprint = (text: string): string => textFingerprint(withoutOpenQuestions(text))
 
 /** Who spoke one turn Tend sent. The person's own record stands only where
  *  it replaces a station's record that never became a row. */
@@ -393,7 +411,7 @@ export const sentTurnOf = (words: string, message: string, attachments: readonly
 
 export const sentTurnKey = (message: string): string => textFingerprint(message)
 
-export const recordedTurnKey = (text: string): string => sentTurnKey(submittedWords(text) ?? text)
+export const recordedTurnKey = (text: string): string => spokenFingerprint(submittedWords(text) ?? text)
 
 /** One turn: the `occurrence`-th time (from 0) these words reached this
  *  history of the conversation. Every program's echo keeps the words and
@@ -413,10 +431,10 @@ const withoutLegacyBoardSentence = (words: string): string => {
 export const recordedTurnOf = (text: string): SentTurn => {
   const manifest = manifestAt(text)
   if (manifest === undefined) {
-    const read = blocksOf(text)
+    const read = blocksOf(withoutOpenQuestions(text))
     return turnOf(read.words, read.blocks, [])
   }
-  const read = blocksOf(withoutLegacyBoardSentence(manifest.words))
+  const read = blocksOf(withoutLegacyBoardSentence(withoutOpenQuestions(manifest.words)))
   const files = manifest.lines.flatMap((line) => {
     const named = ATTACHED_FILE.exec(line)
     return named === null ? [] : [{ name: named[1]! }]

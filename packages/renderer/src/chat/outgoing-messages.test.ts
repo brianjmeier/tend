@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { textFingerprint } from "../../../protocol/src/conversation-pages"
+import { textFingerprint, withOpenQuestions } from "../../../protocol/src/conversation-pages"
 import { OutgoingMessages, type SendFacts } from "./outgoing-messages"
 
 const SENT: SendFacts = { held: false, anchor: { kind: "unseen" }, at: "2026-10-14T12:00:00.000Z", wakes: false }
@@ -121,4 +121,12 @@ test("a failed queued message can be deleted without dropping a confirmed queue 
   outgoing.observeQueue([{ delivery: "queue", message: "already queued" }])
   expect(outgoing.deleteFailed("failed")).toBe(true)
   expect(outgoing.queue().map(row => row.text)).toEqual(["already queued"])
+})
+
+test("a queued send Tend told about open questions is claimed by the daemon's queue and steers by the daemon's words", () => {
+  const outgoing = new OutgoingMessages(counted())
+  const told = withOpenQuestions("read linear", 'ask:a "Can it?"')
+  outgoing.add("k1", "read linear", null, [], "steer", true, SENT)
+  outgoing.observeQueue([{ delivery: "steer", message: told }])
+  expect(outgoing.queue().map(row => ({ key: row.key, text: row.text, words: row.turn.words }))).toEqual([{ key: "k1", text: told, words: "read linear" }])
 })

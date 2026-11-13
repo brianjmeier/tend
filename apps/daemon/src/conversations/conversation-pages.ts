@@ -7,6 +7,7 @@ import {
   CONVERSATION_MESSAGE_PREVIEW_HEAD_BYTES,
   CONVERSATION_OLDER_TURNS,
   CONVERSATION_PAGE_BYTES,
+  spokenFingerprint,
   submittedWords,
   textFingerprint,
   ConversationReadFailure,
@@ -181,7 +182,7 @@ const previewFacts = (
   const submitted = submittedWords(whole)
   return {
     ...(omittedBytes > 0 || omittedLines > 0 ? { omitted: { bytes: omittedBytes, lines: omittedLines } } : {}),
-    ...(whole === "" ? {} : { fingerprint: textFingerprint(whole) }),
+    ...(whole === "" ? {} : { fingerprint: spokenFingerprint(whole) }),
     ...(submitted === undefined ? {} : { submittedFingerprint: textFingerprint(submitted) }),
   }
 }

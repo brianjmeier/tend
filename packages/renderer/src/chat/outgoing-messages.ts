@@ -1,9 +1,9 @@
 import type { TendChatPort, TendMessageDelivery, TendUploadedFile } from "../../../protocol/src/client"
-import { ATTACHMENT_MANIFEST_HEADER, recordedTurnOf, sentTurnOf, textFingerprint, type Said, type SentTurn } from "../../../protocol/src/conversation-pages"
+import { recordedTurnOf, sentTurnOf, spokenFingerprint, submittedWords, type Said, type SentTurn } from "../../../protocol/src/conversation-pages"
 import type { ChatEntry, QueuedMessage } from "./chat-session"
 import { isLongMessageNotice } from "../../../protocol/src/long-message"
 
-export const witnessOf = (text: string): string => textFingerprint(text)
+export const witnessOf = (text: string): string => spokenFingerprint(text)
 
 const reasonOf = (error: unknown): string =>
   error instanceof Error ? error.message : "The send could not be confirmed."
@@ -91,10 +91,9 @@ export class OutgoingMessages {
         && witness.submitted !== undefined
         && witnessOf(prompt) === witness.submitted
     }
-    if (textOf(message) === text) return true
+    if (witnessOf(textOf(message)) === witnessOf(text)) return true
     if (attachmentsOf(message).length === 0) return false
-    const manifest = `${prompt === "" ? "" : `${prompt}\n\n`}${ATTACHMENT_MANIFEST_HEADER}\n`
-    return text === prompt || text.startsWith(manifest)
+    return witnessOf(text) === witnessOf(prompt) || submittedWords(text) === prompt
   }
 
   private isPartOf(message: OutgoingMessage, text: string): boolean {
@@ -279,7 +278,7 @@ export class OutgoingMessages {
       message.observed = true
       message.isQueued = true
       message.delivery = "accepted"
-      return { key: message.key, text: textOf(message), queued: entry.delivery, turn: turnOfMessage(message) }
+      return { key: message.key, text: entry.message, queued: entry.delivery, turn: turnOfMessage(message) }
     })
     const after = new Set(this.remoteQueue.map(row => row.key))
     for (const key of before) {
