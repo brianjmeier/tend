@@ -19,29 +19,37 @@ const placeOf = (cell: number): string => `${-(cell % SHEET.columns) * SHEET.cel
 
 const POSE_NAMES = Object.keys(POSES) as readonly Pose[]
 
-const cycleOf = (pose: Pose): number => POSES[pose].durationsMs.reduce((total, duration) => total + duration, 0)
+type Timing = { readonly pose: Pose; readonly starts: readonly number[]; readonly cycle: number }
 
-const keyframesOf = (pose: Pose): string => {
-  const { cells, durationsMs, playback } = POSES[pose]
-  const cycle = cycleOf(pose)
-  const starts = durationsMs.map((_, frame) => durationsMs.slice(0, frame).reduce((total, duration) => total + duration, 0))
+const timingOf = (pose: Pose): Timing => {
+  const starts: number[] = []
+  const cycle = POSES[pose].durationsMs.reduce((at, duration) => {
+    starts.push(at)
+    return at + duration
+  }, 0)
+  return { pose, starts, cycle }
+}
+
+const keyframesOf = ({ pose, starts, cycle }: Timing): string => {
+  const { cells, playback } = POSES[pose]
   const steps = cells.map((cell, frame) => `${((starts[frame]! / cycle) * 100).toFixed(4)}% { background-position: ${placeOf(cell)}; }`)
   const held = playback === "once" ? [`100% { background-position: ${placeOf(cells.at(-1)!)}; }`] : []
   return `@keyframes tendy-${pose} { ${[...steps, ...held].join(" ")} }`
 }
 
-const playOf = (pose: Pose): string =>
-  `[data-plays="${pose}"] { animation: tendy-${pose} ${cycleOf(pose)}ms step-end ${POSES[pose].playback === "once" ? "1 forwards" : "infinite"}; }`
+const playOf = ({ pose, cycle }: Timing): string =>
+  `[data-plays="${pose}"] { animation: tendy-${pose} ${cycle}ms step-end ${POSES[pose].playback === "once" ? "1 forwards" : "infinite"}; }`
+
+const TIMINGS = POSE_NAMES.map(timingOf)
 
 export const POSE_SHEET = [
-  ...POSE_NAMES.map(keyframesOf),
-  ...POSE_NAMES.map(playOf),
+  ...TIMINGS.map(keyframesOf),
+  ...TIMINGS.map(playOf),
   `@media (prefers-reduced-motion: reduce) { [data-plays] { animation: none; } }`,
 ].join("\n")
 
-type Drawn = { readonly palette: Palette; readonly size: SpriteSize; readonly pose: Pose }
-
-function Cells({ palette, size, pose, ahead }: Drawn & { readonly ahead: number | null }) {
+export function Sprite({ palette, size, pose, ahead }: { readonly palette: Palette; readonly size: SpriteSize; readonly pose: Pose; readonly ahead: number | null }) {
+  const plays = ahead !== null
   const scale = SCALE[size]
   return (
     <span
@@ -52,7 +60,7 @@ function Cells({ palette, size, pose, ahead }: Drawn & { readonly ahead: number 
       style={{ width: SHEET.cellWidth * scale, height: SHEET.cellHeight * scale }}
     >
       <span
-        data-plays={ahead === null ? undefined : pose}
+        data-plays={plays ? pose : undefined}
         className="block bg-no-repeat"
         style={{
           width: SHEET.cellWidth,
@@ -62,18 +70,14 @@ function Cells({ palette, size, pose, ahead }: Drawn & { readonly ahead: number 
           backgroundImage: `url("${SHEETS[palette]}")`,
           backgroundSize: `${SHEET.columns * SHEET.cellWidth}px ${SHEET.rows * SHEET.cellHeight}px`,
           backgroundPosition: placeOf(POSES[pose].cells[POSES[pose].still]!),
-          animationDelay: ahead === null ? undefined : `${-ahead}ms`,
+          animationDelay: plays ? `${-ahead}ms` : undefined,
         }}
       />
-      {ahead === null ? null : (
+      {plays ? (
         <style href="tendy-poses" precedence="default">
           {POSE_SHEET}
         </style>
-      )}
+      ) : null}
     </span>
   )
 }
-
-export const Sprite = (drawn: Drawn) => <Cells {...drawn} ahead={null} />
-
-export const PlayingSprite = (drawn: Drawn & { readonly ahead: number }) => <Cells {...drawn} />

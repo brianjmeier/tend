@@ -5,7 +5,7 @@ import { cx } from "../../kit/src/cx"
 import { Icon } from "../../kit/src/icons"
 import { FOCUS_RING, Press, StateWord } from "../../kit/src/primitives"
 import { Acting, RegionHeading, RENDERS, RoleChip, Surfacing } from "./regions"
-import { PlayingSprite, Sprite } from "./sprite"
+import { Sprite } from "./sprite"
 import { COMPONENTS, GRID_COLUMNS, type ComponentName, type Region } from "../../protocol/src/garden-template"
 import type { Acts, Board, BoardRegion, FloatingTendy, ProposalView, SourceView, Talk } from "./views"
 
@@ -196,7 +196,7 @@ function Floating({
           onPointerDown={lift}
           onClick={() => pressed(() => onSeat({ corner: seat.corner, tucked: false }))}
         >
-          <Sprite palette={tendy.palette} size="small" pose="quiet" />
+          <Sprite palette={tendy.palette} size="small" pose="quiet" ahead={null} />
           {tendy.bubble === null ? null : <span data-waiting="" className="absolute -right-[3px] -top-[3px] h-2 w-2 rounded-full bg-amber" title={tendy.bubble} />}
         </button>
       </div>
@@ -213,7 +213,7 @@ function Floating({
           className={cx("pointer-events-auto cursor-pointer touch-none rounded-card border-0 bg-transparent p-0", FOCUS_RING)}
           onPointerDown={lift}
         >
-          <PlayingSprite palette={tendy.palette} size="big" pose={tendy.bubble === null ? "quiet" : "presenting"} ahead={0} />
+          <Sprite palette={tendy.palette} size="big" pose={tendy.bubble === null ? "quiet" : "presenting"} ahead={0} />
         </Popover.Trigger>
       </div>
       <Popover.Portal container={within}>

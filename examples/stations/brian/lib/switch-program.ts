@@ -34,11 +34,6 @@ export const isGoneState = (state: string): boolean => GONE_WORKER_STATES.includ
 
 type Wearing = { id: string; refs?: readonly { kind: string; id: string }[] };
 
-export const heldWorkersOf = (workers: readonly { sessionId: string | null; state: string }[], sessions: readonly Wearing[]): string[] => {
-	const leads = new Set(sessions.filter(isLeadSession).map((session) => session.id));
-	return workers.flatMap((worker) => (worker.sessionId === null || isGoneState(worker.state) || leads.has(worker.sessionId) ? [] : [worker.sessionId]));
-};
-
 export const stationLeadOf = (sessions: readonly Wearing[], leadRef: string): string | null =>
 	sessions.find((session) => (session.refs ?? []).some((ref) => ref.kind === leadRef))?.id ?? null;
 
@@ -69,28 +64,35 @@ const onProgram = async (sessions: Switching, id: string, program: string, model
 	return { kind: "switched" };
 };
 
-const attempt = async (sessions: Switching, id: string, program: string, model: string): Promise<Switched> => {
+const refusedOutcome = (error: unknown): Switched =>
+	messageOf(error).includes(SETTLE_REFUSAL) ? { kind: "pending" } : { kind: "failed", message: messageOf(error) };
+
+const switchFrom = async (sessions: Switching, id: string, current: string, program: string, model: string): Promise<Switched> => {
 	try {
-		if ((await sessions.programs({ id })).currentProgram === program) return await onProgram(sessions, id, program, model);
+		if (current === program) return await onProgram(sessions, id, program, model);
 		await sessions.configure(configurationOf(id, program, model));
 		return { kind: "switched" };
 	} catch (error) {
-		return messageOf(error).includes(SETTLE_REFUSAL) ? { kind: "pending" } : { kind: "failed", message: messageOf(error) };
+		return refusedOutcome(error);
 	}
 };
+
+const attempt = (sessions: Switching, id: string, program: string, model: string): Promise<Switched> =>
+	sessions.programs({ id }).then((listed) => switchFrom(sessions, id, listed.currentProgram, program, model), refusedOutcome);
 
 export const switchArrived = async (sessions: Switching, id: string, runs: readonly string[], pending: PendingPrograms, warn: (line: string) => void): Promise<void> => {
 	const program = runs[0];
 	if (program === undefined) return;
-	if (runs.includes((await sessions.programs({ id })).currentProgram)) return;
-	const outcome = await attempt(sessions, id, program, "");
+	const current = (await sessions.programs({ id })).currentProgram;
+	if (runs.includes(current)) return;
+	const outcome = await switchFrom(sessions, id, current, program, "");
 	if (outcome.kind !== "pending" && outcome.kind !== "failed") return;
 	const failure = outcome.kind === "failed" ? outcome.message : null;
 	if (failure !== null) warn(`The switch of ${id} to ${program} on arrival failed: ${failure}`);
 	await pending.change((all) => ({ ...all, [id]: { program, model: "", failure } }));
 };
 
-export const pendingStandingOf = (
+export const standingWorkersOf = (
 	workers: readonly { sessionId: string | null; state: string }[],
 	sessions: readonly Wearing[],
 ): { held: string[]; idle: string[] } => {

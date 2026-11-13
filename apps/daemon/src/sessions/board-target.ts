@@ -2,9 +2,9 @@ import { pageIds } from "../../../../packages/boards/src/board-anchors"
 import { speakably } from "../../../../packages/protocol/src/errors"
 import type { SessionRecord } from "../state/state-document"
 
-export type BoardTarget = { readonly board: string; readonly shape: string | null; readonly element: string | null }
+export type SessionBoardPlace = { readonly board: string; readonly shape: string | null; readonly element: string | null }
 
-export const requireBoardTarget = (session: SessionRecord, target: BoardTarget): void => {
+export const requireBoardTarget = (session: SessionRecord, target: SessionBoardPlace): void => {
   const boards = session.run?.kind === "conversation" ? session.run.boards ?? {} : {}
   const board = boards[target.board]
   if (board === undefined) {

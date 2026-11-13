@@ -48,9 +48,9 @@ describe("who may place a Tendy where", () => {
   })
 
   test("each Tendy is held by its role", () => {
-    expect(tree.holderOf("child")).toEqual({ role: "workers" })
-    expect(tree.holderOf("reviewer")).toEqual({ role: "reviewers" })
-    expect(tree.holderOf("nobody")).toBeUndefined()
+    expect(tree.roleOf("child")).toBe("workers")
+    expect(tree.roleOf("reviewer")).toBe("reviewers")
+    expect(tree.roleOf("nobody")).toBeUndefined()
     expect([tree.archived("gone"), tree.archived("lead")]).toEqual([true, false])
   })
 
@@ -87,6 +87,6 @@ describe("which role holds a Tendy", () => {
 
   test("of two Tendies sharing an id, the first is the one the tree knows", () => {
     const twice = treeOf([{ id: "lead", role: "workers" }, { id: "lead", parentId: "other", role: "reviewers" }], () => false)
-    expect([twice.holderOf("lead"), twice.parentOf("lead")]).toEqual([{ role: "workers" }, undefined])
+    expect([twice.roleOf("lead"), twice.parentOf("lead")]).toEqual(["workers", undefined])
   })
 })

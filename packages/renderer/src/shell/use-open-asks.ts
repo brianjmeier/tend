@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 
 import type { TendBoardSnapshot, TendClientPort } from "../../../protocol/src/client"
 import type { OpenAsksListing } from "../../../protocol/src/open-asks-wire"
@@ -203,10 +203,10 @@ export const useOpenAsks = (client: TendClientPort, snapshot: TendBoardSnapshot 
       (error: unknown) => refuse(row, messageOf(error)),
     )
   }
-  const unsent = (rows: readonly OpenAskRow[]) => rows.filter((row) => !sent.has(row.key))
-  const shown: OpenAsksSurface =
-    surface.phase === "ready"
-      ? { ...surface, rows: unsent(surface.rows), unreachable: surface.unreachable.map((machine) => ({ ...machine, rows: unsent(machine.rows) })) }
-      : surface
+  const shown = useMemo((): OpenAsksSurface => {
+    if (surface.phase !== "ready") return surface
+    const unsent = (rows: readonly OpenAskRow[]) => rows.filter((row) => !sent.has(row.key))
+    return { ...surface, rows: unsent(surface.rows), unreachable: surface.unreachable.map((machine) => ({ ...machine, rows: unsent(machine.rows) })) }
+  }, [surface, sent])
   return { surface: shown, refusals, read, answer, openPage, openText, refuse, draftOf, setDraft }
 }

@@ -48,9 +48,11 @@ const SNAPSHOT: TendBoardSnapshot = gardenWith({ billing: GARDEN, name: "Billing
 
 const withBillingBoard = (drawn: WireBoard): TendBoardSnapshot => gardenWith({ billing: drawn, name: "Billing rewrite", roles: ROLES, home: HOME_BOARD })
 
+const NO_TEND_ASKS: TendAsks = { phase: "ready", bySession: new Map() }
+
 const boardsWithAsks = (snapshot: TendBoardSnapshot, tendAsks: TendAsks): ((tab: Tab) => Board | null) => boardsOf(gardenOf(snapshot), NOW, tendAsks)
 
-const boardsOfSnapshot = (snapshot: TendBoardSnapshot): ((tab: Tab) => Board | null) => boardsWithAsks(snapshot, new Map())
+const boardsOfSnapshot = (snapshot: TendBoardSnapshot): ((tab: Tab) => Board | null) => boardsWithAsks(snapshot, NO_TEND_ASKS)
 
 const pairedOf = (board: Board, region: string) => {
   const found = board.regions.find((each) => each.region.id === region)
@@ -85,10 +87,10 @@ describe("the boards drawn from a snapshot", () => {
         question: "Make the cap a setting per endpoint, or per plan?",
         questions: 1,
         options: [
-          { key: "A", label: "Per endpoint" },
-          { key: "B", label: "Per plan" },
+          { key: "A", label: "Per endpoint", act: { kind: "answer", ask: "tidal-wren", option: "A" } },
+          { key: "B", label: "Per plan", act: { kind: "answer", ask: "tidal-wren", option: "B" } },
         ],
-        reply: { kind: "program" },
+        open: { kind: "open", tab: { kind: "tendy", id: "tidal-wren", name: "tidal-wren" } },
         about: null,
       },
     ])
@@ -394,42 +396,46 @@ const tendAsk = (id: string, questions: readonly AskQuestion[], about: SessionAs
 
 const ON_PLAN = { board: "plan", shape: "doc", element: "intro" } as const
 
-const TEND_ASKS: TendAsks = new Map([
-  ["quiet-heron", [tendAsk("ask:db", [questionOf("Which database?", ["Postgres", "SQLite"])], ON_PLAN)]],
+const keyed = (session: string, ask: SessionAsk) => ({ key: `${session}/${ask.id}`, ask })
+
+const BY_SESSION = new Map([
+  ["quiet-heron", [keyed("quiet-heron", tendAsk("ask:db", [questionOf("Which database?", ["Postgres", "SQLite"])], ON_PLAN))]],
   ["calm-moth", [
-    tendAsk("ask:two", [questionOf("Which region?", ["us"]), questionOf("Which size?", ["small"])], undefined),
-    tendAsk("ask:secret", [{ question: "Paste the token", options: [], answer: { kind: "secret" } }], undefined),
+    keyed("calm-moth", tendAsk("ask:two", [questionOf("Which region?", ["us"]), questionOf("Which size?", ["small"])], undefined)),
+    keyed("calm-moth", tendAsk("ask:secret", [{ question: "Paste the token", options: [], answer: { kind: "secret" } }], undefined)),
   ]],
 ])
+
+const TEND_ASKS: TendAsks = { phase: "ready", bySession: BY_SESSION }
 
 describe("Tend asks in Needs you", () => {
   test("Home lists every Tendy's open Tend asks beside the program questions, keyed by ask, with options only for one question that is no secret", () => {
     const asks = viewOf(boardsWithAsks(SNAPSHOT, TEND_ASKS)(HOME)!, "asks", "asks").asks
 
-    expect(asks.map((ask) => [ask.key, ask.who.id, ask.question, ask.questions, ask.options.map((option) => option.label), ask.reply, ask.about])).toEqual([
-      ["tidal-wren", "tidal-wren", "Make the cap a setting per endpoint, or per plan?", 1, ["Per endpoint", "Per plan"], { kind: "program" }, null],
-      ["ask:db", "quiet-heron", "Which database?", 1, ["Postgres", "SQLite"], { kind: "tend", ask: "ask:db" }, ON_PLAN],
-      ["ask:two", "calm-moth", "Which region?", 2, [], { kind: "tend", ask: "ask:two" }, null],
-      ["ask:secret", "calm-moth", "Paste the token", 1, [], { kind: "tend", ask: "ask:secret" }, null],
+    expect(asks.map((ask) => [ask.key, ask.who.id, ask.question, ask.questions, ask.options.map((option) => option.label), ask.about])).toEqual([
+      ["tidal-wren", "tidal-wren", "Make the cap a setting per endpoint, or per plan?", 1, ["Per endpoint", "Per plan"], null],
+      ["quiet-heron/ask:db", "quiet-heron", "Which database?", 1, ["Postgres", "SQLite"], ON_PLAN],
+      ["calm-moth/ask:two", "calm-moth", "Which region?", 2, [], null],
+      ["calm-moth/ask:secret", "calm-moth", "Paste the token", 1, [], null],
     ])
     expect(asks[1]!.at).toBe("3m")
   })
 
   test("a Tendy's board lists the Tend asks of that Tendy and the Tendies it started, and its canvas carries the asks about a thing on it", () => {
     const heron = boardsWithAsks(SNAPSHOT, TEND_ASKS)(opened("quiet-heron"))!
-    expect(viewOf(heron, "asks", "asks").asks.map((ask) => ask.key)).toEqual(["ask:db", "ask:two", "ask:secret"])
-    expect(viewOf(boardsWithAsks(SNAPSHOT, TEND_ASKS)(opened("calm-moth"))!, "asks", "asks").asks.map((ask) => ask.key)).toEqual(["ask:two", "ask:secret"])
+    expect(viewOf(heron, "asks", "asks").asks.map((ask) => ask.key)).toEqual(["quiet-heron/ask:db", "calm-moth/ask:two", "calm-moth/ask:secret"])
+    expect(viewOf(boardsWithAsks(SNAPSHOT, TEND_ASKS)(opened("calm-moth"))!, "asks", "asks").asks.map((ask) => ask.key)).toEqual(["calm-moth/ask:two", "calm-moth/ask:secret"])
 
     const canvas: WireBoard = lockedBoard({ id: "canvas", regions: [{ id: "canvas", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "canvas", source: { name: "garden.canvas", params: {} } }] })
     const drawn = snapshotOf({ revision: 3, roles: ROLES, tendies: [billingOn(GARDEN, "Billing rewrite"), ...WORKING_TENDIES.map((planted) => planted.session.id === "quiet-heron" ? { ...planted, session: { ...planted.session, board: canvas } } : planted)], home: HOME_BOARD, homeTendy: { kind: "none" }, pins: [] })
-    expect(viewOf(boardsWithAsks(drawn, TEND_ASKS)(opened("quiet-heron"))!, "canvas", "canvas").asks.map((ask) => ask.key)).toEqual(["ask:db"])
+    expect(viewOf(boardsWithAsks(drawn, TEND_ASKS)(opened("quiet-heron"))!, "canvas", "canvas").asks.map((ask) => ask.key)).toEqual(["quiet-heron/ask:db"])
   })
 
   test("a pressed option answers the Tend ask with the option's words; a card of several questions says how many and offers only Open; Open on an ask about a thing goes there", () => {
     const acts: unknown[] = []
     render(<GardenBoard board={boardsWithAsks(SNAPSHOT, TEND_ASKS)(HOME)!} onAct={(act) => void acts.push(act)} seat={null} onSeat={() => {}} />)
-    const db = region("asks").querySelector('[data-ask="ask:db"]') as HTMLElement
-    const two = region("asks").querySelector('[data-ask="ask:two"]') as HTMLElement
+    const db = region("asks").querySelector('[data-ask="quiet-heron/ask:db"]') as HTMLElement
+    const two = region("asks").querySelector('[data-ask="calm-moth/ask:two"]') as HTMLElement
 
     fireEvent.click(within(db).getByRole("button", { name: "B · SQLite" }))
     expect(within(db).getByText("on the canvas")).toBeDefined()
@@ -442,5 +448,22 @@ describe("Tend asks in Needs you", () => {
       { kind: "open-at", tab: { kind: "tendy", id: "quiet-heron", name: "quiet-heron" }, about: ON_PLAN },
       { kind: "open", tab: { kind: "tendy", id: "calm-moth", name: "calm-moth" } },
     ])
+  })
+
+  test("while Tend's questions are still being read, Needs you does not say nothing waits", () => {
+    const asks = viewOf(boardsWithAsks(SNAPSHOT, { phase: "loading" })(opened("quiet-heron"))!, "asks", "asks")
+    expect(asks).toEqual({ asks: [], read: { phase: "loading" } })
+    render(<GardenBoard board={boardsWithAsks(SNAPSHOT, { phase: "loading" })(opened("quiet-heron"))!} onAct={() => {}} seat={null} onSeat={() => {}} />)
+    expect(within(region("asks")).queryByText("Nothing waits on you.")).toBeNull()
+  })
+
+  test("when Tend's questions could not be read, Needs you says so with the reason and Retry reads them again", () => {
+    const acts: unknown[] = []
+    render(<GardenBoard board={boardsWithAsks(SNAPSHOT, { phase: "failed", message: "the daemon did not answer" })(opened("quiet-heron"))!} onAct={(act) => void acts.push(act)} seat={null} onSeat={() => {}} />)
+    const asks = within(region("asks"))
+    expect(asks.getByText("Tend's questions could not be read: the daemon did not answer")).toBeDefined()
+    expect(asks.queryByText("Nothing waits on you.")).toBeNull()
+    fireEvent.click(asks.getByRole("button", { name: "Retry" }))
+    expect(acts).toEqual([{ kind: "read-asks" }])
   })
 })

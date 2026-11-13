@@ -5,7 +5,7 @@ import { messageOf, quietly } from "./errors";
 import { createFinishedPrArchive, type FinishedPrs } from "./finished-pr-archive";
 import { signalled, type ManagedCommandRunner } from "./managed-command";
 import type { PendingPrograms } from "./pending-programs";
-import { applyPendingPrograms, heldWorkersOf, pendingStandingOf, stationLeadOf, switchArrived, switchProgramInput, switchPrograms, type SwitchProgramInput, type Telling } from "./switch-program";
+import { applyPendingPrograms, stationLeadOf, standingWorkersOf, switchArrived, switchProgramInput, switchPrograms, type SwitchProgramInput, type Telling } from "./switch-program";
 import { createLaneNaming } from "./lane-naming";
 import type { ManagedRepository, ManagedWorkspaces } from "./managed-workspaces";
 import { createModelCatalog } from "./model-catalog";
@@ -311,7 +311,7 @@ export const createWorkerDelegation = ({
 	const retirement = createWorkerRetirement({ roster, now, end, releaseLeases, recheckKept: lifecycle.recheckKept, projectionFor, recovery });
 
 	const switchOwn = async <Region, Card>(tend: Tend<Region, Card>, input: SwitchProgramInput, ctx: StationProps) =>
-		switchPrograms(tend.sessions, policy.offeredPrograms, input, heldWorkersOf((await standingProjection(ctx)).workers, ctx.sessions), pending);
+		switchPrograms(tend.sessions, policy.offeredPrograms, input, standingWorkersOf((await standingProjection(ctx)).workers, ctx.sessions).held, pending);
 	const switchProgram = <Region, Card>(): ActionSection<Region, Card> => ({
 		title: "Move Workers to another program",
 		description: "Move this station's Workers onto another program, such as claude-code, one after another: each conversation is handed over to the new program. scope all moves every Worker here that is not archived and not already there; scope named moves the sessions in ids. Answers which switched, which were skipped and why, and which failed, so one refusal never stops the rest. A Worker whose turn is busy switches when its turn ends and is listed as pending until then. Lead sessions are never moved.",
@@ -331,7 +331,7 @@ export const createWorkerDelegation = ({
 	const applyPending = async <Region, Card>(tend: Tend<Region, Card>, ctx: StationProps): Promise<void> =>
 		{
 		const { workers } = await standingProjection(ctx);
-		return applyPendingPrograms(tend.sessions, pending, pendingStandingOf(workers, ctx.sessions), tellingOf(tend, ctx), warn);
+		return applyPendingPrograms(tend.sessions, pending, standingWorkersOf(workers, ctx.sessions), tellingOf(tend, ctx), warn);
 	};
 	const switchOnArrival = <Region, Card>(tend: Tend<Region, Card>, id: string, fence: readonly string[] | null): Promise<void> =>
 		switchArrived(tend.sessions, id, fence ?? policy.offeredPrograms, pending, warn);

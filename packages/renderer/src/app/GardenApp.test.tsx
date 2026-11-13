@@ -426,22 +426,55 @@ describe("the garden app on a live snapshot", () => {
     render(<GardenApp client={client} opening={HOME_OPENING} />)
     await act(frame)
 
-    const card = region("asks")!.querySelector('[data-ask="ask:intake"]') as HTMLElement
-    expect(card.textContent).toContain("Split intake in two?")
+    const card = () => region("asks")!.querySelector("[data-ask]") as HTMLElement
+    expect(card().textContent).toContain("Split intake in two?")
     await act(async () => {
-      fireEvent.click(within(card).getByRole("button", { name: "A · Split" }))
+      fireEvent.click(within(card()).getByRole("button", { name: "A · Split" }))
     })
     expect(answered).toEqual([["billing", { ask: "ask:intake", values: ["Split"], source: { kind: "verb" } }]])
 
     await act(async () => {
-      fireEvent.click(within(card).getByRole("button", { name: "Open Billing rewrite" }))
+      fireEvent.click(within(card()).getByRole("button", { name: "Open Billing rewrite" }))
     })
     await act(frame)
     expect(document.querySelector('[role="tab"][aria-selected="true"]')!.textContent).toBe("Billing rewrite")
     const canvas = region("canvas")!
     expect(within(canvas).getByRole("img", { name: "Plan" })).toBeDefined()
     expect(canvas.querySelector('[data-board-focus="shape"]')).not.toBeNull()
-    expect(canvas.querySelector('[data-board-note="ask:intake"]')!.textContent).toContain("Split intake in two?")
+    expect(canvas.querySelector("[data-board-note]")!.textContent).toContain("Split intake in two?")
+  })
+
+  test("Needs you waits for Tend's questions before it says nothing waits, says when they could not be read, and Retry reads them again", async () => {
+    const reads: string[] = []
+    const base = createFakeTendClient(ready(answered(1)))
+    const pending: { release: () => void } = { release: () => {} }
+    const client = createFakeTendClient(ready(answered(1)), {
+      sessions: {
+        ...base.sessions,
+        openAsks: async () => {
+          reads.push("read")
+          if (reads.length > 1) return { hosts: [], unreachable: [] }
+          await new Promise<void>((resolve) => { pending.release = resolve })
+          throw new Error("the daemon did not answer")
+        },
+      },
+    })
+    render(<GardenApp client={client} opening={HOME_OPENING} />)
+    await act(frame)
+    expect(region("asks")!.textContent).not.toContain("Nothing waits on you.")
+
+    await act(async () => pending.release())
+    await act(frame)
+    expect(region("asks")!.textContent).toContain("Tend's questions could not be read: the daemon did not answer")
+    expect(region("asks")!.textContent).not.toContain("Nothing waits on you.")
+
+    await act(async () => {
+      fireEvent.click(within(region("asks")!).getByRole("button", { name: "Retry" }))
+    })
+    await act(frame)
+    expect(reads).toEqual(["read", "read"])
+    expect(region("asks")!.textContent).toContain("Nothing waits on you.")
+    expect(region("asks")!.textContent).not.toContain("could not be read")
   })
 
   test("a press on an asking Tendy's row opens its garden, where its conversation holds the question", () => {

@@ -69,6 +69,8 @@ export type SessionAsk = {
 
 export type AskAbout = { readonly board: string; readonly shape: string; readonly element: string | null }
 
+export type BoardPlace = AskAbout
+
 /** The full text of a field kept as a preview, by the field it fills:
  *  `context`, `assumption`, `q1.question`, `q1.o2.consequence`, `answer.1`. */
 export type AskFiles = { readonly [field: string]: TendUploadedFile }
@@ -341,10 +343,11 @@ const decodeAskFiles = (value: unknown, where: string, refuse: Refuse): AskFiles
 const decodeAbout = (value: unknown, where: string, refuse: Refuse): AskAbout => {
   const d = decoderWith(refuse)
   const record = d.expectExactRecord(value, ["board", "shape", "element"], where)
+  const element = d.expectNullableString(record.element, `${where}.element`)
   return {
     board: d.expectNonEmptyString(record.board, `${where}.board`),
     shape: d.expectNonEmptyString(record.shape, `${where}.shape`),
-    element: record.element === null ? null : d.expectNonEmptyString(record.element, `${where}.element`),
+    element: element === null ? null : d.expectNonEmptyString(element, `${where}.element`),
   }
 }
 
@@ -429,15 +432,16 @@ export const askInputOf = (input: Record<string, unknown>, refuse: Refuse): Sess
 
 const ABOUT_NAMES = "about names one of your boards and a shape on it: {board, shape, element?}."
 
+const ABOUT_ELEMENT = "about element is an element id inside the shape's doc, without #."
+
 const aboutOf = (input: unknown, refuse: Refuse): AskAbout | null => {
   if (input === undefined) return null
-  if (typeof input !== "object" || input === null || Array.isArray(input)) refuse(ABOUT_NAMES)
-  const record = input as Record<string, unknown>
-  if (Object.keys(record).some((key) => key !== "board" && key !== "shape" && key !== "element")) refuse(ABOUT_NAMES)
-  if (typeof record.board !== "string" || record.board === "" || typeof record.shape !== "string" || record.shape === "") refuse(ABOUT_NAMES)
-  if (record.element === undefined) return { board: record.board, shape: record.shape, element: null }
-  if (typeof record.element !== "string" || record.element === "" || record.element.includes("#")) refuse("about element is an element id inside the shape's doc, without #.")
-  return { board: record.board, shape: record.shape, element: record.element }
+  const plainly: Refuse = () => refuse(ABOUT_NAMES)
+  const record = decoderWith(plainly).expectRecord(input, "about")
+  const about = decodeAbout({ ...record, element: null }, "about", plainly)
+  if (record.element === undefined) return about
+  if (typeof record.element !== "string" || record.element === "" || record.element.includes("#")) refuse(ABOUT_ELEMENT)
+  return { ...about, element: record.element }
 }
 
 const reliesOnOf = (input: unknown, refuse: Refuse): readonly string[] => {

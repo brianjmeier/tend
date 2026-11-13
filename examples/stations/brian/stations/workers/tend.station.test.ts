@@ -1094,15 +1094,24 @@ const runSwitch = (f: Awaited<ReturnType<typeof fixture>>, tend: Tend<WorkerRegi
 
 const offeredProgram = (f: Awaited<ReturnType<typeof fixture>>): string => f.station.machine.agent!.id
 
-test("switchProgram all moves only the Workers that are not archived and not already on the program", async () => {
+test("switchProgram all moves only the sessions standing here that are not archived and not already on the program, a Tendy the roster does not know among them", async () => {
   const f = await fixture()
   await f.roster.mutate((entries) => ({ entries: entries.map((entry) => (entry.slot === "frn" ? { ...entry, archived: true } : entry)), result: undefined }))
   await f.kit.sessions.archive(f.foreign.id)
   const program = offeredProgram(f)
   const { configured, tend } = switching(f, new Map([[f.shared.id, program]]))
   const answer = await runSwitch(f, tend, { program, model: "", scope: "all", ids: [] })
-  expect(answer).toEqual({ stations: [{ station: "workers", switched: [f.isolated.id], pending: [], skipped: [{ id: f.shared.id, reason: `already on ${program}` }], failed: [] }, ...OTHERS.map((station) => ({ station, switched: [], pending: [], skipped: [], failed: [{ id: station, message: "No Lead Worker stands to reach this station: open it first." }] }))] })
-  expect(configured).toEqual([{ id: f.isolated.id, setting: "program", value: program }])
+  expect(answer).toEqual({ stations: [{ station: "workers", switched: [f.isolated.id, f.unrostered.id], pending: [], skipped: [{ id: f.shared.id, reason: `already on ${program}` }], failed: [] }, ...OTHERS.map((station) => ({ station, switched: [], pending: [], skipped: [], failed: [{ id: station, message: "No Lead Worker stands to reach this station: open it first." }] }))] })
+  expect(configured).toEqual([{ id: f.isolated.id, setting: "program", value: program }, { id: f.unrostered.id, setting: "program", value: program }])
+})
+
+test("switchProgram named reaches a Tendy that changed role into Workers though the roster does not know it", async () => {
+  const f = await fixture()
+  const program = offeredProgram(f)
+  const { configured, tend } = switching(f, new Map())
+  const answer = await runSwitch(f, tend, { program, model: "", scope: "named", ids: [f.unrostered.id] })
+  expect(answer).toEqual({ stations: [{ station: "workers", switched: [f.unrostered.id], pending: [], skipped: [], failed: [] }] })
+  expect(configured).toEqual([{ id: f.unrostered.id, setting: "program", value: program }])
 })
 
 test("switchProgram carries the chosen model with the program change", async () => {
@@ -1118,8 +1127,8 @@ test("switchProgram reports a session whose change throws and still moves the re
   const program = offeredProgram(f)
   const { configured, tend } = switching(f, new Map(), [f.isolated.id])
   const answer = await runSwitch(f, tend, { program, model: "", scope: "all", ids: [] })
-  expect(answer).toMatchObject({ stations: [{ station: "workers", switched: [f.shared.id, f.foreign.id], pending: [], skipped: [], failed: [{ id: f.isolated.id, message: "That conversation cannot change program." }] }, expect.anything(), expect.anything(), expect.anything(), expect.anything()] })
-  expect(configured.map((call) => call.id)).toEqual([f.shared.id, f.foreign.id])
+  expect(answer).toMatchObject({ stations: [{ station: "workers", switched: [f.shared.id, f.foreign.id, f.unrostered.id], pending: [], skipped: [], failed: [{ id: f.isolated.id, message: "That conversation cannot change program." }] }, expect.anything(), expect.anything(), expect.anything(), expect.anything()] })
+  expect(configured.map((call) => call.id)).toEqual([f.shared.id, f.foreign.id, f.unrostered.id])
 })
 
 test("switchProgram refuses a program Workers does not offer and lists the ones it does", async () => {

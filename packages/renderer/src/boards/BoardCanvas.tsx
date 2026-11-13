@@ -55,7 +55,7 @@ import { linkOpeningOf } from "../sheet/link-open"
 import { sheetCommandOf, TOOL_GLYPH, type SheetFocus } from "../sheet/sheet-keys"
 import type { BoardFocus, SessionOpening } from "../../../kit/src/index"
 import { paddedBox, useBoardFocus } from "./use-board-focus"
-import { BoardNotes, type AnchoredNote, type BoardNote, type Rect } from "./BoardNotes"
+import { BoardNotes, type AnchoredNote, type BoardNote } from "./BoardNotes"
 import { useBoardPlaces } from "./board-places-port"
 import { placeOfTarget, type BoardPlace } from "./board-places"
 import { boardRefKey, boardRefOf, holderKey, holderOfTarget, sameHolder } from "../../../boards/src/board-holder"
@@ -294,6 +294,26 @@ const GLANCE_GAP = 5
 
 
 type Box = { x: number; y: number; w: number; h: number }
+
+const standsAlone = (shape: BoardShape): boolean => !isLineKind(shape.kind) && shape.kind !== "path"
+
+type RingMark = { readonly "data-board-focus": string } | { readonly "data-board-noted": string }
+
+function PaddedRing({ box, scale, stroke, mark }: { readonly box: Box; readonly scale: number; readonly stroke: number; readonly mark: RingMark }) {
+  return (
+    <rect
+      {...mark}
+      x={box.x - 4 / scale}
+      y={box.y - 4 / scale}
+      width={box.w + 8 / scale}
+      height={box.h + 8 / scale}
+      rx={4 / scale}
+      strokeWidth={stroke / scale}
+      className="pointer-events-none fill-none stroke-board-selection"
+    />
+  )
+}
+
 type Place = { center: BoardPoint; box?: Box; kind?: "rect" | "ellipse" | "diamond" | "file" | "html" | "mermaid" }
 
 const centroid = (points: readonly BoardPoint[]): BoardPoint => {
@@ -3441,13 +3461,25 @@ export function BoardCanvas({
     const room = sheetRoom()
     return { width: Math.max(0, room.width - reserve), height: room.height }
   }
-  const composerAvoid = (target: BoardCommentTarget): { left: number; right: number; top: number; bottom: number } | undefined => {
-    const box = extentOf({ ...world, shapes: livePainted.shapes, ends: (line) => arrowEnds(line, livePainted.byId) }, new Set([target.shape]))
-    if (box === undefined) return undefined
-    const framed = (target.element === undefined ? undefined : elementBoxIn(box, htmlFrames.current.get(target.shape), target.element.selector)) ?? box
-    const corner = toScreen(framed)
-    const far = toScreen({ x: framed.x + framed.w, y: framed.y + framed.h })
+  const worldBoxOf = (id: string, selector: string | null): Box | undefined => {
+    const shape = livePainted.byId.get(id)
+    if (shape === undefined) return undefined
+    const box = extentOf({ ...world, shapes: [shape], ends: (line) => arrowEnds(line, livePainted.byId) }, new Set([id]))
+    if (box === undefined || selector === null) return box
+    return elementBoxIn(box, htmlFrames.current.get(id), selector)
+  }
+  const onSheet = (box: Box): { left: number; right: number; top: number; bottom: number } => {
+    const corner = toScreen(box)
+    const far = toScreen({ x: box.x + box.w, y: box.y + box.h })
     return { left: corner.left, right: far.left, top: corner.top + svgTop, bottom: far.top + svgTop }
+  }
+  const sheetBoxOf = (box: Box): Box => {
+    const edges = onSheet(box)
+    return { x: edges.left, y: edges.top, w: edges.right - edges.left, h: edges.bottom - edges.top }
+  }
+  const composerAvoid = (target: BoardCommentTarget): { left: number; right: number; top: number; bottom: number } | undefined => {
+    const framed = worldBoxOf(target.shape, target.element === undefined ? null : target.element.selector) ?? worldBoxOf(target.shape, null)
+    return framed === undefined ? undefined : onSheet(framed)
   }
   const sessionName = (id: string): string =>
     resolveSession?.(id)?.displayName ??
@@ -3461,27 +3493,22 @@ export function BoardCanvas({
   const svgTop = board === undefined || sheet.current === null || surface.current === null
     ? 0
     : surface.current.getBoundingClientRect().top - sheet.current.getBoundingClientRect().top
-  const onSheet = (box: Box): Rect => {
-    const corner = toScreen({ x: box.x, y: box.y })
-    return { left: corner.left, top: corner.top + svgTop, width: box.w * camera.scale, height: box.h * camera.scale }
-  }
   const notedBoxes = board === undefined || notes === undefined ? [] : notes.flatMap((note) => {
-    if (note.board !== activeId) return []
-    const box = extentOf({ ...world, shapes: livePainted.shapes, ends: (line) => arrowEnds(line, livePainted.byId) }, new Set([note.shape]))
-    if (box === undefined) return []
-    const framed = note.element === null ? box : elementBoxIn(box, htmlFrames.current.get(note.shape), boardElementSelector(note.element))
-    return framed === undefined ? [] : [{ note, box: framed }]
+    const box = note.board === activeId ? worldBoxOf(note.shape, note.element === null ? null : boardElementSelector(note.element)) : undefined
+    return box === undefined ? [] : [{ note, box }]
   })
-  const standing = (shape: BoardShape): boolean => shape.kind !== "arrow" && shape.kind !== "line" && shape.kind !== "path"
-  const anchoredNotes: readonly AnchoredNote[] = notedBoxes.map(({ note, box }) => ({
-    key: note.key,
-    anchor: onSheet(box),
-    others: livePainted.shapes.flatMap((shape) => {
-      const other = shape.id === note.shape || !standing(shape) ? undefined : boxOf(shape)
-      return other === undefined ? [] : [onSheet(other)]
-    }),
-    content: note.content,
-  }))
+  const anchoredOf = (noted: typeof notedBoxes): readonly AnchoredNote[] => {
+    const standing = livePainted.shapes.flatMap((shape) => {
+      const box = standsAlone(shape) ? boxOf(shape) : undefined
+      return box === undefined ? [] : [{ id: shape.id, box: sheetBoxOf(box) }]
+    })
+    return noted.map(({ note, box }) => ({
+      key: note.key,
+      anchor: sheetBoxOf(box),
+      others: standing.filter((other) => other.id !== note.shape).map((other) => other.box),
+      content: note.content,
+    }))
+  }
   const pinEdge = board === undefined ? 0 : sheetRoom().width - reserve
   void htmlTick
   const pinPlace = (target: BoardCommentTarget) => {
@@ -3946,29 +3973,10 @@ export function BoardCanvas({
                   />
                 ))}
             {focusMark === undefined ? null : (
-              <rect
-                data-board-focus={focusMark.isElement ? "element" : "shape"}
-                x={focusMark.box.x - 4 / camera.scale}
-                y={focusMark.box.y - 4 / camera.scale}
-                width={focusMark.box.w + 8 / camera.scale}
-                height={focusMark.box.h + 8 / camera.scale}
-                rx={4 / camera.scale}
-                strokeWidth={2 / camera.scale}
-                className="pointer-events-none fill-none stroke-board-selection"
-              />
+              <PaddedRing box={focusMark.box} scale={camera.scale} stroke={2} mark={{ "data-board-focus": focusMark.isElement ? "element" : "shape" }} />
             )}
             {notedBoxes.map(({ note, box }) => (
-              <rect
-                key={note.key}
-                data-board-noted={note.key}
-                x={box.x - 4 / camera.scale}
-                y={box.y - 4 / camera.scale}
-                width={box.w + 8 / camera.scale}
-                height={box.h + 8 / camera.scale}
-                rx={4 / camera.scale}
-                strokeWidth={1 / camera.scale}
-                className="pointer-events-none fill-none stroke-board-selection"
-              />
+              <PaddedRing key={note.key} box={box} scale={camera.scale} stroke={1} mark={{ "data-board-noted": note.key }} />
             ))}
             { }
             {bindTarget === undefined ? null : <BindTarget shape={bindTarget} extent={bindTargetExtent} route={bindTargetRoute} label={bindTargetLabel} scale={camera.scale} />}
@@ -3988,7 +3996,7 @@ export function BoardCanvas({
         {board === undefined ? null : (
           <CommentPins pins={pins} reserve={reserve} touch={touchUi} {...(composer?.kind === "open" ? { open: composer.id } : {})} onOpen={openPin} />
         )}
-        <BoardNotes notes={anchoredNotes} room={{ width: sheetRoom().width - reserve, height: sheetRoom().height }} reserve={reserve} />
+        {notedBoxes.length === 0 ? null : <BoardNotes notes={anchoredOf(notedBoxes)} room={composerRoom()} />}
         {composer === undefined || composerView === undefined ? null : (
           <CommentComposer
             key={composerView.key}

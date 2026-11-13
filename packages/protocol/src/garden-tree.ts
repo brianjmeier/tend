@@ -1,10 +1,8 @@
 import { HOME_GARDEN_ID } from "./garden-home"
 
-type Holder = { readonly role: string }
-
 export type Tree = {
   readonly parentOf: (id: string) => string | undefined
-  readonly holderOf: (id: string) => Holder | undefined
+  readonly roleOf: (id: string) => string | undefined
   readonly archived: (id: string) => boolean
 }
 
@@ -26,14 +24,14 @@ export const growsFrom = (parentOf: (id: string) => string | undefined, id: stri
   return false
 }
 
-export const holds = (tree: Tree, role: string, tendy: string): boolean => tree.holderOf(tendy)?.role === role
+export const holds = (tree: Tree, role: string, tendy: string): boolean => tree.roleOf(tendy) === role
 
 const scopeRefusal = (tree: Tree, by: Placer, tendy: string | null, parent: string | undefined): string | undefined => {
   if (by.kind !== "role") return undefined
   const stray = [tendy, parent].find((id): id is string => id !== null && id !== undefined && !holds(tree, by.role, id))
   if (stray === undefined) return undefined
-  const holder = tree.holderOf(stray)
-  const held = holder === undefined ? "no role on this machine holds it" : `it is held by "${holder.role}"`
+  const role = tree.roleOf(stray)
+  const held = role === undefined ? "no role on this machine holds it" : `it is held by "${role}"`
   return `The role "${by.role}" places a Tendy only under a Tendy it holds; "${stray}" is not one: ${held}.`
 }
 
@@ -86,13 +84,9 @@ export const treeOf = (tendies: readonly Planted[], archived: (id: string) => bo
   tendies.forEach((tendy) => {
     if (!byId.has(tendy.id)) byId.set(tendy.id, tendy)
   })
-  const planted = (id: string): Planted | undefined => byId.get(id)
   return {
-    parentOf: (id) => planted(id)?.parentId,
-    holderOf: (id) => {
-      const tendy = planted(id)
-      return tendy === undefined ? undefined : { role: tendy.role }
-    },
+    parentOf: (id) => byId.get(id)?.parentId,
+    roleOf: (id) => byId.get(id)?.role,
     archived,
   }
 }

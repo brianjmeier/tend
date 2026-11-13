@@ -1,5 +1,5 @@
 
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 
 import { BOARD_COMMENT_MAX_CHARS, type BoardComment, type BoardCommentState } from "../../../boards/src/board-comments"
 import { Icon } from "../../../kit/src/icons"
@@ -9,6 +9,7 @@ import { Switch } from "../../../kit/src/view"
 import { ageWord, authorWord, PIN_PX, placeBeside } from "./board-comment-layout"
 import type { FailedMark, OutgoingMark } from "./comment-outbox"
 import { toSendWords } from "./draft-counts"
+import { useMeasuredSize } from "./use-measured-size"
 
 export type CommentNames = { session: (id: string) => string; station: (id: string) => string }
 
@@ -188,7 +189,7 @@ export function CommentComposer({ place, number, label, detail, comment, names, 
   const root = useRef<HTMLElement | null>(null)
   const editor = useRef<HTMLTextAreaElement | null>(null)
   const [body, setBody] = useState(comment?.state === "draft" ? comment.body : comment?.state === "sent" ? unsent ?? "" : "")
-  const [size, setSize] = useState(COMPOSER_GUESS)
+  const size = useMeasuredSize(root, COMPOSER_GUESS)
   const editing = comment === undefined || comment.state === "draft"
   const answering = comment?.state === "sent"
   const handedOut = useRef<string | undefined>(undefined)
@@ -221,18 +222,6 @@ export function CommentComposer({ place, number, label, detail, comment, names, 
   useEffect(() => {
     if (editing) editor.current?.focus({ preventScroll: true })
   }, [editing, comment?.id])
-  const measure = () => {
-    const rect = root.current?.getBoundingClientRect()
-    if (rect === undefined || rect.width === 0 || rect.height === 0) return
-    setSize((held) => (rect.width !== held.width || rect.height !== held.height ? { width: rect.width, height: rect.height } : held))
-  }
-  useLayoutEffect(measure)
-  useEffect(() => {
-    if (typeof ResizeObserver === "undefined" || root.current === null) return
-    const observer = new ResizeObserver(measure)
-    observer.observe(root.current)
-    return () => observer.disconnect()
-  }, [])
   useDismiss(
     true,
     (target) => target instanceof Node && ((root.current?.contains(target) ?? false) || (target instanceof Element && target.closest("[data-comment-pin]") !== null)),

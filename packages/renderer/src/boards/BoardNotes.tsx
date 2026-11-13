@@ -1,20 +1,14 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react"
+import { useRef, type ReactNode } from "react"
 
-export type BoardNote = {
-  readonly key: string
-  readonly board: string
-  readonly shape: string
-  readonly element: string | null
-  readonly content: ReactNode
-}
+import type { BoardPlace } from "../../../protocol/src/session-ask"
+import { clamp, type Box } from "./board-comment-layout"
+import { useMeasuredSize, type Size } from "./use-measured-size"
 
-export type Rect = { readonly left: number; readonly top: number; readonly width: number; readonly height: number }
-
-type Size = { readonly width: number; readonly height: number }
+export type BoardNote = BoardPlace & { readonly key: string; readonly content: ReactNode }
 
 type Place = { readonly left: number; readonly top: number }
 
-export type AnchoredNote = { readonly key: string; readonly anchor: Rect; readonly others: readonly Rect[]; readonly content: ReactNode }
+export type AnchoredNote = { readonly key: string; readonly anchor: Box; readonly others: readonly Box[]; readonly content: ReactNode }
 
 export const NOTE_GAP_PX = 8
 
@@ -22,56 +16,44 @@ export const NOTE_MARGIN_PX = 16
 
 const UNMEASURED: Size = { width: 0, height: 0 }
 
-const covered = (one: Rect, other: Rect): number =>
-  Math.max(0, Math.min(one.left + one.width, other.left + other.width) - Math.max(one.left, other.left)) *
-  Math.max(0, Math.min(one.top + one.height, other.top + other.height) - Math.max(one.top, other.top))
+const covered = (one: Box, other: Box): number =>
+  Math.max(0, Math.min(one.x + one.w, other.x + other.w) - Math.max(one.x, other.x)) *
+  Math.max(0, Math.min(one.y + one.h, other.y + other.h) - Math.max(one.y, other.y))
 
-const within = (value: number, size: number, room: number): number =>
-  Math.min(Math.max(value, NOTE_MARGIN_PX), Math.max(NOTE_MARGIN_PX, room - size - NOTE_MARGIN_PX))
+const within = (value: number, size: number, room: number): number => clamp(value, NOTE_MARGIN_PX, Math.max(NOTE_MARGIN_PX, room - size - NOTE_MARGIN_PX))
 
-const inside = (rect: Rect, room: Size): boolean =>
-  rect.left >= NOTE_MARGIN_PX && rect.top >= NOTE_MARGIN_PX && rect.left + rect.width <= room.width - NOTE_MARGIN_PX && rect.top + rect.height <= room.height - NOTE_MARGIN_PX
+const inside = (box: Box, room: Size): boolean =>
+  box.x >= NOTE_MARGIN_PX && box.y >= NOTE_MARGIN_PX && box.x + box.w <= room.width - NOTE_MARGIN_PX && box.y + box.h <= room.height - NOTE_MARGIN_PX
 
-export const placeBeside = (anchor: Rect, size: Size, room: Size, others: readonly Rect[]): Place | null => {
-  if (anchor.left > room.width || anchor.top > room.height || anchor.left + anchor.width < 0 || anchor.top + anchor.height < 0) return null
-  const level = within(anchor.top, size.height, room.height)
-  const fromLeft = within(anchor.left, size.width, room.width)
-  const fromRight = within(anchor.left + anchor.width - size.width, size.width, room.width)
-  const below = anchor.top + anchor.height + NOTE_GAP_PX
-  const above = anchor.top - NOTE_GAP_PX - size.height
-  const sides: readonly Rect[] = [
-    { left: anchor.left + anchor.width + NOTE_GAP_PX, top: level, ...size },
-    { left: anchor.left - NOTE_GAP_PX - size.width, top: level, ...size },
-    { left: fromLeft, top: below, ...size },
-    { left: fromRight, top: below, ...size },
-    { left: fromLeft, top: above, ...size },
-    { left: fromRight, top: above, ...size },
+export const placeNoteBeside = (anchor: Box, size: Size, room: Size, others: readonly Box[]): Place | null => {
+  if (anchor.x > room.width || anchor.y > room.height || anchor.x + anchor.w < 0 || anchor.y + anchor.h < 0) return null
+  const sized = { w: size.width, h: size.height }
+  const level = within(anchor.y, size.height, room.height)
+  const fromLeft = within(anchor.x, size.width, room.width)
+  const fromRight = within(anchor.x + anchor.w - size.width, size.width, room.width)
+  const below = anchor.y + anchor.h + NOTE_GAP_PX
+  const above = anchor.y - NOTE_GAP_PX - size.height
+  const sides: readonly Box[] = [
+    { x: anchor.x + anchor.w + NOTE_GAP_PX, y: level, ...sized },
+    { x: anchor.x - NOTE_GAP_PX - size.width, y: level, ...sized },
+    { x: fromLeft, y: below, ...sized },
+    { x: fromRight, y: below, ...sized },
+    { x: fromLeft, y: above, ...sized },
+    { x: fromRight, y: above, ...sized },
   ]
-  const hidden = (side: Rect): number => others.reduce((total, other) => total + covered(side, other), 0)
+  const hidden = (side: Box): number => others.reduce((total, other) => total + covered(side, other), 0)
   const chosen = sides
     .filter((side) => inside(side, room))
     .map((side) => ({ side, hidden: hidden(side) }))
-    .reduce<{ readonly side: Rect; readonly hidden: number } | null>((best, next) => (best === null || next.hidden < best.hidden ? next : best), null)
-  if (chosen !== null) return { left: chosen.side.left, top: chosen.side.top }
-  return { left: within(sides[0]!.left, size.width, room.width), top: level }
+    .reduce<{ readonly side: Box; readonly hidden: number } | null>((best, next) => (best === null || next.hidden < best.hidden ? next : best), null)
+  if (chosen !== null) return { left: chosen.side.x, top: chosen.side.y }
+  return { left: within(sides[0]!.x, size.width, room.width), top: level }
 }
 
 function Note({ note, room }: { readonly note: AnchoredNote; readonly room: Size }) {
   const drawn = useRef<HTMLDivElement | null>(null)
-  const [size, setSize] = useState<Size>(UNMEASURED)
-  useLayoutEffect(() => {
-    const element = drawn.current
-    if (element === null) return
-    const measure = () => {
-      const next = { width: element.offsetWidth, height: element.offsetHeight }
-      setSize((held) => (held.width === next.width && held.height === next.height ? held : next))
-    }
-    measure()
-    const watching = new ResizeObserver(measure)
-    watching.observe(element)
-    return () => watching.disconnect()
-  }, [])
-  const place = placeBeside(note.anchor, size, room, note.others)
+  const size = useMeasuredSize(drawn, UNMEASURED)
+  const place = placeNoteBeside(note.anchor, size, room, note.others)
   return (
     <div
       ref={drawn}
@@ -86,10 +68,9 @@ function Note({ note, room }: { readonly note: AnchoredNote; readonly room: Size
   )
 }
 
-export function BoardNotes({ notes, room, reserve }: { readonly notes: readonly AnchoredNote[]; readonly room: Size; readonly reserve: number }) {
-  if (notes.length === 0) return null
+export function BoardNotes({ notes, room }: { readonly notes: readonly AnchoredNote[]; readonly room: Size }) {
   return (
-    <div data-board-notes="" className="pointer-events-none absolute inset-y-0 left-0 z-[3] overflow-clip" style={{ right: reserve }}>
+    <div data-board-notes="" className="pointer-events-none absolute inset-y-0 left-0 z-[3] overflow-clip" style={{ width: room.width }}>
       {notes.map((note) => (
         <Note key={note.key} note={note} room={room} />
       ))}

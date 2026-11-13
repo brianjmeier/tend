@@ -11,6 +11,7 @@ import { DESKTOP_HAND, handFor } from "./hand"
 import { companionOf, reducedMotionIsRequested, useScreen, type BoardCompanion } from "../../../kit/src/screen"
 import { Banner, Desk, EmptyState, Press, type SessionOpening } from "../../../kit/src/index"
 import type { BoardAim } from "../../../kit/src/desk"
+import { aimedCanvasOf } from "./board-aim"
 import { Wait } from "../../../kit/src/loader"
 import { rememberDeskFor } from "./desk-memory"
 import { deskFilesFor } from "./desk-files-port"
@@ -118,7 +119,7 @@ export function Stage({
         <BoardCanvas
           key={`board-${holderKey(holder)}${aim === null ? "" : `-${aim.board}`}`}
           client={client}
-          {...(aim === null ? {} : { initialBoardId: aim.board, ...(aim.shape === null ? {} : { focus: { shape: aim.shape, element: aim.selector === null ? null : { selector: aim.selector }, nonce: aim.nonce } }) })}
+          {...aimedCanvasOf(aim)}
           {...(over ? { address: holder } : { session })}
           viewer={viewer}
           fitting="whole"

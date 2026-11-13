@@ -22,9 +22,9 @@ export type TendyHeaderView = {
   readonly said: string
 }
 
-type AskOption = { readonly key: string; readonly label: string }
+type Lettered = { readonly key: string; readonly label: string }
 
-type AskReply = { readonly kind: "program" } | { readonly kind: "tend"; readonly ask: string }
+type AskOption = Lettered & { readonly act: Act }
 
 type AskWho = { readonly id: string; readonly name: string; readonly role: string; readonly palette: Palette; readonly garden: string }
 
@@ -35,13 +35,22 @@ export type Ask = {
   readonly question: string
   readonly questions: number
   readonly options: readonly AskOption[]
-  readonly reply: AskReply
+  readonly open: Act
   readonly about: AskAbout | null
 }
 
-export type TendAsks = ReadonlyMap<string, readonly SessionAsk[]>
+export type PlacedAsk = Ask & { readonly about: AskAbout }
 
-export type AsksView = { readonly asks: readonly Ask[] }
+export type TendAsk = { readonly key: string; readonly ask: SessionAsk }
+
+export type TendAsks =
+  | { readonly phase: "loading" }
+  | { readonly phase: "failed"; readonly message: string }
+  | { readonly phase: "ready"; readonly bySession: ReadonlyMap<string, readonly TendAsk[]> }
+
+export type AsksRead = { readonly phase: "ready" } | { readonly phase: "loading" } | { readonly phase: "failed"; readonly message: string; readonly retry: Act }
+
+export type AsksView = { readonly asks: readonly Ask[]; readonly read: AsksRead }
 
 export type TendyState = "needs" | "working" | "idle"
 
@@ -77,7 +86,7 @@ export type SurfaceView = { readonly tendy: string }
 
 export type ConversationView = SurfaceView & { readonly started: readonly TendyRowView[] }
 
-export type CanvasView = SurfaceView & { readonly asks: readonly Ask[] }
+export type CanvasView = SurfaceView & { readonly asks: readonly PlacedAsk[] }
 
 export type ShapeViews = {
   readonly tendy: TendyHeaderView
@@ -133,6 +142,7 @@ export type Act =
   | { readonly kind: "answer"; readonly ask: string; readonly option: string }
   | { readonly kind: "answer-ask"; readonly tendy: string; readonly ask: string; readonly value: string }
   | { readonly kind: "open-at"; readonly tab: TendyTab; readonly about: AskAbout }
+  | { readonly kind: "read-asks" }
   | { readonly kind: "rename"; readonly tendy: string }
   | { readonly kind: "move"; readonly tendy: string; readonly role: string }
   | { readonly kind: "adopt"; readonly tendy: string; readonly parent: string }
@@ -183,6 +193,17 @@ const bubbleOf = (asking: number): string | null => {
   return asking === 1 ? "1 ask waits on you." : `${asking} asks wait on you.`
 }
 
+const isPlaced = (ask: Ask): ask is PlacedAsk => ask.about !== null
+
+const READ_ASKS: Act = { kind: "read-asks" }
+
+const asksReadOf = (tendAsks: TendAsks): AsksRead => {
+  if (tendAsks.phase === "failed") return { phase: "failed", message: tendAsks.message, retry: READ_ASKS }
+  return { phase: tendAsks.phase }
+}
+
+const NO_TEND_ASKS: ReadonlyMap<string, readonly TendAsk[]> = new Map()
+
 const isFed = (value: unknown): value is SourceView => isRecord(value) && (SHAPES as readonly unknown[]).includes(value.shape) && isRecord(value.view)
 
 const feedsOf = (station: TendBoardStation): readonly (readonly [string, SourceView])[] => {
@@ -191,7 +212,7 @@ const feedsOf = (station: TendBoardStation): readonly (readonly [string, SourceV
   return Object.entries(draw.sources).flatMap(([name, fed]) => (isFed(fed) ? [[`${station.id}.${name}`, fed] as const] : []))
 }
 
-export const boardsOf = (garden: Garden, now: number, tendAsks: TendAsks): ((tab: Tab) => Board | null) => {
+export const boardsOf = (garden: Garden, now: number, tendAsksIn: TendAsks): ((tab: Tab) => Board | null) => {
   const { tendies, tendy: tendyOf, childrenOf, stations } = garden
   const descendantsOf = (id: string): readonly Tendy[] => childrenOf(id).flatMap((child) => [child, ...descendantsOf(child.session.id)])
   const machineOf = (machine: string): string | null =>
@@ -229,7 +250,19 @@ export const boardsOf = (garden: Garden, now: number, tendAsks: TendAsks): ((tab
 
   const whoOf = (tendy: Tendy): AskWho => ({ id: tendy.session.id, name: tendy.session.displayName, role: tendy.station.title, palette: paletteOf(tendy.station.id), garden: garden.placeOf(tendy) })
 
-  const lettered = (labels: readonly string[]): readonly AskOption[] => labels.slice(0, LETTERS.length).map((label, index) => ({ key: LETTERS[index]!, label }))
+  const lettered = (labels: readonly string[], actOf: (option: Lettered) => Act): readonly AskOption[] =>
+    labels.slice(0, LETTERS.length).map((label, index) => {
+      const option = { key: LETTERS[index]!, label }
+      return { ...option, act: actOf(option) }
+    })
+
+  const openOf = (tendy: Tendy, about: AskAbout | null): Act => {
+    const tab: TendyTab = { kind: "tendy", id: tendy.session.id, name: tendy.session.displayName }
+    return about === null ? { kind: "open", tab } : { kind: "open-at", tab, about }
+  }
+
+  const tendAsks = tendAsksIn.phase === "ready" ? tendAsksIn.bySession : NO_TEND_ASKS
+  const asksRead = asksReadOf(tendAsksIn)
 
   const programAskOf = (tendy: Tendy): readonly Ask[] => {
     const question = tendy.session.conversation?.question
@@ -241,24 +274,30 @@ export const boardsOf = (garden: Garden, now: number, tendAsks: TendAsks): ((tab
         at: ageOf(tendy.session.lastActiveAt ?? tendy.session.createdAt, now),
         question,
         questions: 1,
-        options: lettered((tendy.session.conversation?.ask?.options ?? []).map((option) => option.label)),
-        reply: { kind: "program" },
+        options: lettered(
+          (tendy.session.conversation?.ask?.options ?? []).map((option) => option.label),
+          ({ key }) => ({ kind: "answer", ask: tendy.session.id, option: key }),
+        ),
+        open: openOf(tendy, null),
         about: null,
       },
     ]
   }
 
-  const tendAskOf = (tendy: Tendy, ask: SessionAsk): Ask => {
+  const tendAskOf = (tendy: Tendy, { key, ask }: TendAsk): Ask => {
     const pressable = ask.questions.length === 1 && !askHoldsSecret(ask)
+    const about = ask.about ?? null
     return {
-      key: ask.id,
+      key,
       who: whoOf(tendy),
       at: ageOf(ask.askedAt, now),
       question: ask.questions[0]?.question ?? "",
       questions: ask.questions.length,
-      options: pressable ? lettered(ask.questions[0]!.options.map((option) => option.label)) : [],
-      reply: { kind: "tend", ask: ask.id },
-      about: ask.about ?? null,
+      options: pressable
+        ? lettered(ask.questions[0]!.options.map((option) => option.label), ({ label }) => ({ kind: "answer-ask", tendy: tendy.session.id, ask: ask.id, value: label }))
+        : [],
+      open: openOf(tendy, about),
+      about,
     }
   }
 
@@ -288,7 +327,7 @@ export const boardsOf = (garden: Garden, now: number, tendAsks: TendAsks): ((tab
     const id = tendy.session.id
     return [
       [CONVERSATION_SOURCE, () => ({ shape: "conversation", view: { tendy: id, started: childrenOf(id).map(rowOf) } })],
-      [CANVAS_SOURCE, () => ({ shape: "canvas", view: { tendy: id, asks: askOf(tendy).filter((ask) => ask.about !== null) } })],
+      [CANVAS_SOURCE, () => ({ shape: "canvas", view: { tendy: id, asks: askOf(tendy).filter(isPlaced) } })],
     ]
   }
 
@@ -296,7 +335,7 @@ export const boardsOf = (garden: Garden, now: number, tendAsks: TendAsks): ((tab
     const core = new Map<string, () => SourceView>([
       [TENDY_SOURCE, () => ({ shape: "tendy", view: header })],
       [TENDIES_SOURCE, () => ({ shape: "tendies", view: { tendies: childrenOf(id).map(rowOf) } })],
-      [ASKS_SOURCE, () => ({ shape: "asks", view: { asks: members.flatMap(askOf) } })],
+      [ASKS_SOURCE, () => ({ shape: "asks", view: { asks: members.flatMap(askOf), read: asksRead } })],
       [RUNNING_SOURCE, () => ({ shape: "running", view: { items: running } })],
       ...surfacesOf(tendy),
     ])

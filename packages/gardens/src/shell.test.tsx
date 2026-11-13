@@ -31,7 +31,7 @@ const CANVAS_BESIDE: Scene = {
 
 function Shell({ opening, scene, acts, archive }: { readonly opening: Opening; readonly scene: Scene; readonly acts: Act[]; readonly archive: ReactNode }) {
   const garden = useMemo(() => gardenOf(sceneOf(scene)), [scene])
-  const boardOf = useMemo(() => boardsOf(garden, WORLD_NOW, new Map()), [garden])
+  const boardOf = useMemo(() => boardsOf(garden, WORLD_NOW, { phase: "ready", bySession: new Map() }), [garden])
   const held = useTabs(opening, garden.nameOf)
   const board = boardOf(held.tabs.active)
   const onAct = (act: Act) => {

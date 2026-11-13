@@ -15,7 +15,7 @@ export const PIN_PX = 24
 export const PIN_COLLIDE_PX = 18
 export const PIN_STEP_PX = 22
 
-const clamp = (value: number, low: number, high: number): number => Math.min(Math.max(value, low), high)
+export const clamp = (value: number, low: number, high: number): number => Math.min(Math.max(value, low), high)
 
 export const boxOf = (shape: BoardShape | undefined): Box | undefined =>
   shape === undefined ? undefined : boardShapeBox(shape)

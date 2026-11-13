@@ -3,7 +3,7 @@ import "../../renderer/test-support/test-dom"
 import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, render } from "../../renderer/test-support/render"
 
-import { PlayingSprite, POSE_SHEET, Sprite } from "./sprite"
+import { POSE_SHEET, Sprite } from "./sprite"
 import { POSES, type Pose } from "./sprite-poses"
 
 afterEach(cleanup)
@@ -19,7 +19,7 @@ const keyframes = (pose: Pose): readonly string[] => {
 
 describe("a Tendy's sprite", () => {
   test("held still, it shows its pose's resting frame from its role's sheet and plays nothing", () => {
-    const { container } = render(<Sprite palette="station-1" size="mini" pose="presenting" />)
+    const { container } = render(<Sprite palette="station-1" size="mini" pose="presenting" ahead={null} />)
     const sprite = container.querySelector("[data-sprite]") as HTMLElement
 
     expect(sprite.getAttribute("data-pose")).toBe("presenting")
@@ -31,7 +31,7 @@ describe("a Tendy's sprite", () => {
   })
 
   test("playing, it names the pose it plays and starts as far into the cycle as it is told, so a row of Tendies does not move as one", () => {
-    const { container } = render(<PlayingSprite palette="home" size="mark" pose="working" ahead={740} />)
+    const { container } = render(<Sprite palette="home" size="mark" pose="working" ahead={740} />)
 
     expect(cell(container).getAttribute("data-plays")).toBe("working")
     expect(cell(container).style.animationDelay).toBe("-740ms")
