@@ -147,8 +147,8 @@ export const createDatabases = (deps: {
 	finishedHolders(): Promise<string[]>;
 	monitorHolders(): Promise<ReadonlySet<string>>;
 	commandsOf(tend: WorkerTend): ManagedCommandRunner;
-	/** Stands the Worker in a checkout of its own; the answer's sentence says where it stands and why. */
-	ownCheckout(tend: WorkerTend, sessionId: string): Promise<{ note: string }>;
+	/** Stands the holder in a checkout of its own, in the station it stands in; the answer's sentence says where it stands and why. */
+	ownCheckout(tend: WorkerTend, holder: DatabaseHolder): Promise<{ note: string }>;
 	writes: DatabaseWritesStore;
 	adapters: readonly DatabaseAdapter[];
 	agentShell: string | null;
@@ -333,7 +333,7 @@ export const createDatabases = (deps: {
 		let served = holder;
 		let note: string | undefined;
 		if (others.length > 0 && !sharing) {
-			note = (await deps.ownCheckout(tend, sessionId)).note;
+			note = (await deps.ownCheckout(tend, holder)).note;
 			const moved = await deps.holderOf(sessionId);
 			if (moved === null) throw new Error("The Worker stood in a clone of its own is not standing there.");
 			served = moved;

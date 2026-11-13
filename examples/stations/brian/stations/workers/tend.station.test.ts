@@ -658,6 +658,39 @@ test("a Worker whose shared checkout cannot share its database is stood in its o
   expect(answer.text.startsWith("You now stand in your own clone at /clones/own (monorepo on feat/x): ")).toBe(true)
 })
 
+for (const side of ["fixers", "reviewers"] as const) test(`a ${side} session whose shared checkout cannot share its database is moved into its own clone by ${side}, and served there`, async () => {
+  const base = work()
+  const profile: WorkflowProfile = { ...base, providers: { ...base.providers, pantry: true } }
+  const git: ManagedCommandRunner = { run: async () => ({ exitCode: 0, stdout: "", stderr: "" }) }
+  const f = await fixture(profile, undefined, undefined, { commands: () => git })
+  const station = profile.state.stationId(side)
+  const theirs = createWorkerRoster({ root: defaultRosterRoot(environment, profile.state.namespace(side)), catalog: profile.repositories.catalog, upkeep: { now: () => 0, warn: () => {} } })
+  await theirs.mutate(() => ({ entries: [f.entry("pr", f.unrostered.id, { mode: "shared", cwd: f.checkout })], result: undefined }))
+  const write = databaseWritesOf(profile, environment)
+  await configureClone(write, f.shared.id, f.checkout, monorepo, "l-1", { needs: "full", apiUrl: "http://a", dbUrl: "postgresql://a", anonKey: "a", serviceRoleKey: "a" }, "isolated", f.stationIo.clock.now, f.stationIo.newId)
+  const note = "You now stand in your own clone at /clones/own (monorepo on feat/x): shared."
+  const invoked: { as: string; operation: string; input: Record<string, unknown> }[] = []
+  Object.assign(f.tend.actions, { invoke: async (call: { as: string; operation: string; input: Record<string, unknown> }) => {
+    invoked.push(call)
+    await theirs.patch("pr", (entry) => ({ ...entry, workspace: { mode: "isolated", cwd: "/clones/own", repository: "monorepo", branch: "feat/x" } }))
+    return { note }
+  } })
+  const requests = requestTestKit({ stations: ["workers", "pantry"], now: () => new Date(START).toISOString() })
+  const boundary = requests.handle("workers")
+  let arrived: () => void = () => {}
+  const asked = new Promise<void>((resolve) => { arrived = resolve })
+  f.tend.requests = { ...boundary, open: async (input) => { const opened = await boundary.open(input); if (input.kind === "lease") arrived(); return opened } }
+  const outcome = f.invoke("database", { needs: "auth" }, agentCaller(f.unrostered.id))
+  await asked
+  expect(invoked).toEqual([{ as: f.unrostered.id, operation: `actions.${station}.ownClone`, input: {} }])
+  expect(requests.props("pantry").requests.filter((request) => request.kind === "lease")).toMatchObject([{ input: { source: "/clones/own/supabase", holder: { station, sessionId: f.unrostered.id } } }])
+  expect((await f.roster.entries()).some((entry) => entry.sessionId === f.unrostered.id)).toBe(false)
+  await f.stationIo.clock.whenPending((pending) => pending.length > 0)
+  await f.stationIo.clock.advance(DATABASE_WAIT_MS + 2_000)
+  const answer = (await outcome) as { text: string }
+  expect(answer.text.startsWith(note)).toBe(true)
+})
+
 test("an unreadable PRs roster on a fresh Workers activation preserves its active lease and env until authority recovers", async () => {
   const base = work()
   const profile: WorkflowProfile = { ...base, providers: { ...base.providers, pantry: true } }

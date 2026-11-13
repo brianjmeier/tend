@@ -89,7 +89,7 @@ const setup = async (holders: DatabaseHolder[] = [], cwd?: string, wrap: (store:
 		liveHolders: async () => { const holders = standing.map((holder) => holder.sessionId); await whileReadingHolders(); return holders; },
 		finishedHolders: async () => [...finished],
 		monitorHolders: async () => new Set(monitoring),
-		ownCheckout: async (_tend, sessionId) => { ownCheckoutAsk = sessionId; return ownCheckoutStep(sessionId); },
+		ownCheckout: async (_tend, { sessionId }) => { ownCheckoutAsk = sessionId; return ownCheckoutStep(sessionId); },
 		sleep: async (ms) => { await clock.advance(ms); await pantryStep(kit); },
 		now: clock.now,
 		newId: () => String(++minted),

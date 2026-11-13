@@ -199,7 +199,7 @@ const isLockKeeper = (session: { refs?: readonly { kind: string }[] }): boolean 
 export const createPrsStation = (side: PrSide, profile: WorkflowProfile, settings: PrStationSettings, { now, environment, sleep, random, checkoutExists, actionFields, succeeds, ...seams }: PrsSeams) => {
 	const gate = createRateLimitGate({ now, random });
 	const githubRunnerOf = githubRunnersOf({ gate, now, sleep, warn: (line) => console.warn(line), runnerFor: profile.execution.commands });
-	const { delegation, roster, stateRoot, cloneNamespace, cloneFor, monitors: monitorStore } = createProfileWorkers(profile, { namespace: side.name, environment, now, idleClones: "reclaim", finishedPrs: "station", checksRestedWork: false, ...seams });
+	const { delegation, roster, stateRoot, cloneNamespace, cloneFor, ownCheckout, monitors: monitorStore } = createProfileWorkers(profile, { namespace: side.name, environment, now, idleClones: "reclaim", finishedPrs: "station", checksRestedWork: false, ...seams });
 	const databaseWrites: DatabaseWritesStore = databaseWritesOf(profile, environment);
 	const stationId = profile.state.stationId(side.name);
 	const backlogStationId = profile.state.stationId("backlog");
@@ -552,7 +552,12 @@ export const createPrsStation = (side: PrSide, profile: WorkflowProfile, setting
 	const wordsOf = (hand: Hand, words: string | undefined): string | null => (words === undefined ? null : speakable(hand, words));
 	const overviewOn = (standing: Store, rows = standing.rows()) => overviewOf(rows, (pr) => standing.read().memories.get(pr));
 
-	const everyStationActions = { ...subWorkerActions<PrsDraw, WorkerCard>(profile, delegation, { now, pause: sleep }), ...lead.monitors, ...boardActions };
+	const ownClone = {
+		description: `Move out of a checkout you share with another session into a clone of your own, kept in ${side.title}: your branch must be on origin, and the work you have not committed comes with you. Workers' database does this for you when a database of your own needs it.`,
+		input: {}, access: "station" as const,
+		run: (tend: Tend<PrsDraw, WorkerCard>, _input: Record<string, never>, ctx: ActionProps) => ownCheckout(tend, agentSessionOf(ctx.caller, `A session of ${side.title} moves into a clone of its own.`)),
+	};
+	const everyStationActions = { ...subWorkerActions<PrsDraw, WorkerCard>(profile, delegation, { now, pause: sleep }), ...lead.monitors, ...boardActions, ownClone };
 
 	return defineWorkerStation<PrsDraw, WorkerCard>(delegation, {
 		id: stationId,

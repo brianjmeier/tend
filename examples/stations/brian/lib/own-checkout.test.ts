@@ -50,6 +50,7 @@ const harness = async (
 	const asked: { slot: string; repository: string; branch: string }[] = [];
 	const carried: { from: string; to: string }[] = [];
 	const own = createOwnCheckouts({
+		station: "fixers",
 		roster,
 		commands: runner(git),
 		storage: createWorkspaceStorage(() => "temporary", () => 0),
@@ -115,8 +116,8 @@ test("a checkout with no managed metadata and no repository in its workspace thr
 	expect(h.asked).toEqual([]);
 });
 
-test("a session standing nowhere is refused", async () => {
+test("a session standing nowhere is refused, naming the session and the roster read", async () => {
 	const h = await harness();
-	await expect(h.own.give("stranger")).rejects.toThrow("Only a Worker standing in a checkout here is stood in one of its own.");
+	await expect(h.own.give("stranger")).rejects.toThrow("Session stranger stands in no checkout on the fixers roster, so it cannot be moved into a clone of its own.");
 	expect(h.asked).toEqual([]);
 });

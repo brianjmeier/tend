@@ -23,6 +23,8 @@ import {
 	type WorkerTend,
 } from "./worker-delegation";
 import { settleHandovers, type HandoverPeer } from "./clone-transfer";
+import { createWorkCarrier } from "./carry-work";
+import { createOwnCheckouts } from "./own-checkout";
 import { ISOLATED_NAMESPACE } from "./worker-launch";
 import type { ManagedRepository } from "./managed-repositories";
 import { stateRoot, validNamespace } from "./private-state";
@@ -50,6 +52,8 @@ export type ProfileWorkers = {
 	/** The sibling station's records, for a session that moves in from it. */
 	peers(): Promise<HandoverPeer[]>;
 	cloneFor(tend: WorkerTend, slot: string, repository: ManagedRepository, branch?: string): Promise<string>;
+	/** Moves one of this station's sessions out of a checkout it shares into a clone of its own, in this station's roster and clones. */
+	ownCheckout(tend: WorkerTend, sessionId: string): Promise<{ note: string }>;
 	/** This profile's isolated clones, and the directory they stand in. */
 	clones(tend: WorkerTend): ManagedWorkspaces;
 	clonesRoot: string;
@@ -148,6 +152,7 @@ export const createProfileWorkers = (
 		((tend: WorkerTend, managedNamespace: string) => namespaceOf(managedNamespace)({ runner: runnerFor(tend), host: tend }));
 
 	const monitors = createMonitorStore({ root: rosterRoot });
+	const cloneFor: ProfileWorkers["cloneFor"] = async (tend, slot, repository, branch) => (await createWorkspaces(tend, cloneNamespace).prepare({ slot, repository, ...(branch === undefined ? {} : { branch }), warmSpare: true })).checkout;
 	return {
 		roster,
 		stateRoot: rosterRoot,
@@ -156,7 +161,20 @@ export const createProfileWorkers = (
 		peers: peersOf,
 		clones: (tend) => createWorkspaces(tend, cloneNamespace),
 		clonesRoot: stateRoot(environment, validNamespace(cloneNamespace), "workspaces"),
-		cloneFor: async (tend, slot, repository, branch) => (await createWorkspaces(tend, cloneNamespace).prepare({ slot, repository, ...(branch === undefined ? {} : { branch }), warmSpare: true })).checkout,
+		cloneFor,
+		ownCheckout: (tend, sessionId) => {
+			const commands = runnerFor(tend);
+			const carrier = createWorkCarrier({ runner: commands });
+			return createOwnCheckouts({
+				station: namespace,
+				roster,
+				commands,
+				storage: profile.execution.workspaceStorage,
+				catalog: profile.repositories.catalog,
+				ownClone: (slot, repository, branch) => cloneFor(tend, slot, repository, branch),
+				carry: (from, to) => carrier.into(from, to),
+			}).give(sessionId);
+		},
 		delegation: createWorkerDelegation({
 			pending: filePendingPrograms(join(rosterRoot, "pending-programs.json")),
 			peerRosters,

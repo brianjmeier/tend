@@ -13,12 +13,12 @@ export type OwnCheckout = {
 	give(sessionId: string): Promise<{ note: string }>;
 };
 
-const NOT_STANDING = "Only a Worker standing in a checkout here is stood in one of its own.";
 const UNNAMEABLE = "That checkout is not one of Tend's managed clones, so Workers cannot prepare a clone of it. Delegate a Worker into a clone of its own and run this there.";
 const NO_BRANCH = "That checkout is not on a branch, and a clone of your own is cloned from one. Check out a branch and push it, then call database again.";
 const STANDING_NOWHERE = "The Worker that was stood in a clone of its own is not standing anywhere.";
 
 export const createOwnCheckouts = (deps: {
+	station: string;
 	roster: Pick<WorkerRoster, "entries" | "mutate">;
 	commands: ManagedCommandRunner;
 	storage: WorkspaceStorage;
@@ -43,7 +43,7 @@ export const createOwnCheckouts = (deps: {
 	return {
 		give: async (sessionId) => {
 			const entry = (await deps.roster.entries()).find((candidate) => candidate.archived !== true && candidate.sessionId === sessionId);
-			if (entry === undefined) throw new Error(NOT_STANDING);
+			if (entry === undefined) throw new Error(`Session ${sessionId} stands in no checkout on the ${deps.station} roster, so it cannot be moved into a clone of its own.`);
 			const workspace = entry.workspace;
 			const cwd = workspace !== undefined && "cwd" in workspace ? workspace.cwd : undefined;
 			const repository = cwd === undefined ? undefined : await repositoryOf(entry, cwd);

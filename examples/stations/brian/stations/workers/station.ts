@@ -214,6 +214,11 @@ const tunnelActions = (profile: WorkflowProfile): Record<string, ActionSection<W
 			}
 		: {};
 
+const noteOf = (answer: unknown, station: string): { note: string } => {
+	if (typeof answer === "object" && answer !== null && "note" in answer && typeof answer.note === "string") return { note: answer.note };
+	throw new Error(`${station} moved this session into a clone of its own but did not say where.`);
+};
+
 const SCHEMA_PATHS = ["supabase/migrations/", "supabase/seed"];
 
 const needOf = (needs: unknown): Need => {
@@ -441,7 +446,8 @@ export const createWorkersStation = (
 		}
 		return [...holders.values()];
 	};
-	const standingIn = async (): Promise<DatabaseHolder[]> => holdersIn(await Promise.all(([[id, roster], [prsId, prsRoster], [reviewersId, reviewersRoster]] as const).map(async ([station, each]) => [station, await each.entries()] as const)));
+	const standingRosters = [[id, roster], [prsId, prsRoster], [reviewersId, reviewersRoster]] as const;
+	const standingIn = async (): Promise<DatabaseHolder[]> => holdersIn(await Promise.all(standingRosters.map(async ([station, each]) => [station, await each.entries()] as const)));
 	const holderOf = async (sessionId: string): Promise<DatabaseHolder | null> => {
 		const own = holdersIn([[id, await roster.entries()]]).find((candidate) => candidate.sessionId === sessionId);
 		const everywhere = await standingIn().catch((error: unknown) => {
@@ -476,14 +482,16 @@ export const createWorkersStation = (
 		holderOf,
 		liveHolders: async () => [...new Set((await standingIn()).map((holder) => holder.sessionId))],
 		finishedHolders: async () => {
-			const entries = (await Promise.all([roster, prsRoster, reviewersRoster].map((each) => each.entries()))).flat();
+			const entries = (await Promise.all(standingRosters.map(([, each]) => each.entries()))).flat();
 			return entries.flatMap((entry) => (entry.sessionId !== undefined && (entry.done !== undefined || entry.leaving !== undefined || entry.departed === true) ? [entry.sessionId] : []));
 		},
 		monitorHolders: async () => new Set((await monitorStore.list()).map((record) => record.sessionId)),
-		ownCheckout: async (tend, sessionId) => {
+		ownCheckout: async (tend, { station, sessionId }) => {
+			if (station !== id) return noteOf(await tend.actions.invoke({ as: sessionId, operation: `actions.${station}.ownClone`, input: {} }), station);
 			const commands = seams.commands?.(tend) ?? profile.execution.commands(tend);
 			const carrier = createWorkCarrier({ runner: commands });
 			return createOwnCheckouts({
+				station: "workers",
 				roster,
 				commands,
 				storage: profile.execution.workspaceStorage,
