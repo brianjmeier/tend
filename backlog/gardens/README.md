@@ -197,8 +197,14 @@ imports nothing and copies each kept thing in on purpose.
   the Tauri shell's own station lines, and a bug found later in code both
   trees hold.
 
-Not decided yet: which of the two it is, and what Pantry, Safety, Shells and
-Tunnels become, since no Tendy takes them as a role.
+Brian chose the fresh folder, with three things the debate added: its
+checks are wired on the first day (nothing imports out of it, no file says
+station, and it is in the type check and the test run), one commit per kept
+thing with its tests, and the acceptance run in garden terms written first.
+The plan is `rebuild.md`.
+
+Not decided yet: what Retrospective becomes, and whether Pantry, Tunnels and
+the Safety gate are Tendies in Home that run code, as in the Rust port.
 
 ## Rulings on what a Tendy is, 2026-11-11
 
@@ -691,6 +697,9 @@ headings at browser defaults; a drawn region here gets the kit's.
   sprite atlases by relative path.
 - [`modules.md`](modules.md): the modules of the garden area, what each owns,
   the Tendy store's contract and the order they were built in.
+- [`rebuild.md`](rebuild.md): the plan for Tend with no station in it: the
+  fresh folder, its acceptance run, what is kept and from where, and the
+  order of work.
 - `evidence/`: screenshots of the real app from the visual harness;
   `evidence/live/` is the garden shell on a real daemon.
 

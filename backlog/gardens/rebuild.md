@@ -1,0 +1,137 @@
+# The rebuild: Tend with no station in it
+
+Brian ruled this on 2026-11-13 (`README.md`, "Ruling on stations in the
+code"). This file is the plan for it. It is a first version: the module
+cards are written in step 0, and Brian reviews the SDK before anything is
+built on it.
+
+## What is fixed
+
+- **A fresh folder, `next/`.** It starts empty and imports nothing from the
+  rest of the repository. Anything kept is copied in on purpose, trimmed and
+  owned. The old tree is not edited and stays green, so there is working
+  behaviour to compare against. When `next/` passes its acceptance run the
+  old tree is deleted and `next/` moves to the root.
+- **Checks from the first commit.** Nothing in `next/` imports out of it, no
+  file in it says "station", and it is in the type check, the dependency
+  check, the runtime-ownership check and the test run.
+- **One commit per kept thing**, with its tests, saying where it came from.
+  The history of `next/` is the list of what was kept.
+- **The finish line is written first**: the acceptance run below, in garden
+  terms.
+- **TypeScript, and role code hot-reloads.** That is the reason to keep
+  TypeScript.
+- **The module map is the Rust port's** (`../rust-rewrite/modules.md`,
+  "Module map"), in the garden vocabulary: a role where Rust says scarf.
+- **Upkeep starts nothing new on the old tree.** What it landed since 11
+  November is carried in (see "Fixes to carry"); what it has not got to is
+  built here or after.
+- **Nothing has to stay usable halfway, and there is no migration.**
+
+## The acceptance run
+
+`next/` is done when these pass against two real daemons. Each is a scenario
+in `next/tests/acceptance`, written in step 0 against fakes and armed as the
+modules it needs land.
+
+1. From Home, the person spawns a Builder Tendy in a garden. It runs a
+   program and its rows come back to the board.
+2. The Builder spawns a Reviewer in the same garden. They mail each other,
+   and Home's list shows the garden in its Tendy's words.
+3. The same on a second machine. The Tendy runs there; calls reach it by
+   Tendy, with no other address.
+4. A tool call goes admit, gate, call. One the gate refuses becomes a line
+   in Needs you; the answer lets it through.
+5. A role's code is edited on disk. The running daemon serves the new code
+   without restarting and without losing a Tendy.
+6. A Builder becomes a Fixer. It keeps its conversation, its garden and the
+   Tendies it started, and takes the Fixer's tools and rules.
+7. A Tendy in Home that runs code, not a program (Pantry), runs on its
+   schedule and feeds a region of Home's board.
+8. Home's board is changed by proposing a region and keeping it; no code
+   changes.
+
+## How it differs from the Rust map
+
+The cards of the Rust map stand for the same module here, with these
+differences. Step 0 writes a card only where one of these applies.
+
+| Rust | Here | Why |
+|---|---|---|
+| D4 `registry`, compiled | `registry` plus a `loader`: find role and tool code, build it, load it, swap it while running | Hot reload stays |
+| C1 `wire-gen`, generated from the TypeScript daemon | The wire is written here, in `next/packages/protocol` | This is the TypeScript daemon |
+| App track in Dioxus (A1 to A25) | The same modules in React | The garden shell exists in React |
+| N1 to N3 native crates | The Tauri shell in `native/tend-shell` is kept, pointed at the new wire at the end | It is not rebuilt |
+| Scarves S2 to S22 | Roles, from what the stations do today (below) | Only what exists is carried |
+| No old data | No ladder, no layout migration, no cutover tooling | No migration |
+
+## What is kept, and from where
+
+By cluster, as the Rust plan groups its owners. "From" is where the code to
+copy lives today; a cluster copies only what its cards name.
+
+| Cluster | Modules | From |
+|---|---|---|
+| Contracts | wire shapes, world (clock, ids, files, processes, network), SDK (`defineRole`, `defineTool`), program ports, machine ports, view contract, acceptance | `packages/protocol` (the `garden-*` files whole; `client.ts` and `board-snapshot.ts` rewritten), `packages/tend/src` (`station-config`, `station-admission`, `handle`, `catalogue`, `testing`: rewritten as roles and tools) |
+| State, boot, handover | state, diagnostics, boot, handover | `apps/daemon/src/state` (`tendies.ts` and the split-parts writer; no ladder), `bootstrap/` |
+| Runtime, registry, loader, admission, gate | runtime (admit, gate, call), registry, loader, admission, gate | `apps/daemon/src/stations` (hosting, discovery, build, load, source journal, loop host, health), `sessions/grant-journal.ts`, Safety's checker |
+| Sessions and worktrees | sessions, worktrees, code Tendies, files | `apps/daemon/src/sessions` (`session-host.ts` is rewritten, not copied), `gardens/` |
+| Conversations | turns, monitors, mail, asks | `apps/daemon/src/conversations`, `sessions/session-mail.ts`, the asks |
+| Programs and models | pi, claude-code, codex, opencode, models | `apps/daemon/src/conversations` (program transports, policy, ladders) |
+| Link, serve, machines | serve, helper, link, machines, phone gateway | `apps/daemon/src/transport`, `machines/` (ssh and the sealed line copied; routing rewritten to reach a Tendy) |
+| Gardens, boards, templates | gardens, boards, settings, templates, comments, workflows | `apps/daemon/src/gardens`, `sessions/session-boards.ts`, `packages/protocol/src/garden-*.ts` |
+| App | tokens, view model, catalogue, board, face, shell, regions, asks, transcript, composer, palette, settings | `packages/gardens` (whole), `packages/kit`, `packages/renderer/src` (chat, composer, client; the station shell is not copied) |
+| Tools | github, pr, tickets, databases, tunnels, push, safety rules, verdicts, messages, board, session | `examples/stations/brian/lib` (`pr-station`, the Pantry pool, tunnels, Safety's rules and decisions) |
+| Roles | Builder, Fixer, Reviewer, Plan, Spec writer, Pantry, Tunnels, Safety gate, Safety reviewer, Upkeep, Home | `examples/stations/brian/stations` |
+
+Roles, from what exists today:
+
+| Today | Becomes |
+|---|---|
+| Workers | **Builder**. Its lead is the garden's Tendy. |
+| Fixers, Reviewers (one PR station, two sides) | **Fixer** and **Reviewer**, both picking the `pr` tool |
+| Backlog | **Plan** and **Spec writer**, picking `tickets` |
+| Safety | **Safety gate** (the core's gate names it) and **Safety reviewer** |
+| Pantry, Tunnels | A Tendy in Home that runs code, with the `databases` or `tunnels` tool |
+| Upkeep | **Upkeep**: a garden with a keeper and the builders it starts |
+| Shells | A kind of session with no program, not a role |
+| Retrospective | Open: a garden's Tendy, or dropped |
+
+## Order of work
+
+As the Rust build ran, one step at a time, owners building in parallel and
+neighbours reviewing.
+
+| Step | What | Brian |
+|---|---|---|
+| 0 | `next/` with its checks wired; the contracts with a fake and a contract suite each; the acceptance scenarios; the cards this file leaves to step 0 | Reviews the SDK (`defineRole`, `defineTool`) before step 1 |
+| Tracer | One thin slice with real processes: the person types in the garden shell, the daemon starts a Builder in a garden, its rows come back, and one tool call goes through the runtime | Sees it run |
+| 1 | What needs only contracts: state, runtime, registry and loader, admission, gate, turns, programs, link, worktrees, most tools | |
+| 2 | Sessions, mail, settings, templates, machines, the shell and its regions, the first roles | |
+| 3 | Gardens, boards, code Tendies, monitors, asks, the PR roles | |
+| 4 | Comments, boot | The acceptance run on the Mac and the devbox |
+
+## Fixes to carry
+
+The keeper's list of cases landed since 11 November is in
+`.local/upkeep-keeper-status.md`. In step 0 each case is put on the card of
+the module that carries it, as a test that module must pass. A case whose
+subject does not exist here (the state ladder, the station shell) is listed
+as dropped, with the reason. The keeper named two rules to keep whatever the
+shape: the fallback ladder is the core's and every role uses it (R-670), and
+Safety's reviewers never fail open.
+
+Not got to, and built here or after, not on the old tree: R-530 monitors
+that keep a board page current, R-538 board components from data, R-547
+board-only mode, R-611 worktrees Tend handles, R-552 a hosting test flake,
+R-543 held for evidence.
+
+## Open
+
+- Retrospective: a garden's Tendy, or dropped.
+- Whether Pantry, Tunnels and the Safety gate are Tendies in Home that run
+  code, as in Rust. This plan assumes yes.
+- The Rust port's generator reads the old wire. Whether it follows `next/`
+  during the build or after.
+- A bug found later in code both trees hold: fixed in `next/` only, unless
+  it blocks Brian's daily app.
