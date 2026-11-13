@@ -31,6 +31,7 @@ import type {
 } from "../../../protocol/src/client"
 import type { BuildRule } from "../../../protocol/src/build-version"
 import { MACHINE_UPDATE_PHASES, type WireMachineUpdate } from "../../../protocol/src/board-snapshot"
+import { decodeMachinesOutOfReach } from "../../../protocol/src/machine-reach"
 
 const PROTOCOL_VERSION = 1
 
@@ -410,7 +411,7 @@ const decodeMachineUpdate = (value: unknown, where: string): WireMachineUpdate =
 const decodeBoardSnapshot = (value: unknown): TendBoardSnapshot => {
   if (!isRecord(value)) refuse("the snapshot must be an object")
   const { inbox: _retiredInbox, ...record } = value
-  expectKeys(record, ["revision", "stations"], ["machinePins", "machineUpdates", "composer"], "the snapshot")
+  expectKeys(record, ["revision", "stations"], ["machinePins", "machineUpdates", "machinesOutOfReach", "composer"], "the snapshot")
   if (
     typeof record.revision !== "number" ||
     !Number.isSafeInteger(record.revision) ||
@@ -442,6 +443,7 @@ const decodeBoardSnapshot = (value: unknown): TendBoardSnapshot => {
     ...(record.machineUpdates === undefined ? {} : { machineUpdates: record.machineUpdates.map(
       (update: unknown, index: number) => decodeMachineUpdate(update, `machineUpdates[${index}]`),
     ) }),
+    ...(record.machinesOutOfReach === undefined ? {} : { machinesOutOfReach: decodeMachinesOutOfReach(record.machinesOutOfReach, "machinesOutOfReach", refuse) }),
     ...(record.composer === undefined ? {} : { composer: decodeComposer(record.composer, "composer") }),
   }
 }

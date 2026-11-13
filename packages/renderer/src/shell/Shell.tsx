@@ -159,6 +159,7 @@ import { RenameSessionDialog } from "./RenameSessionDialog"
 import { getUpdatesPort } from "../platform/updates"
 import { UpdateSlot, type DaemonStanding } from "./UpdateSettings"
 import { ChecksOffMarker } from "./checks-off"
+import { OutOfReachMarker, useOutOfReachNotes } from "./machine-out-of-reach"
 import { SettingsPage, isSettingsSection, machineNames, settingsSectionLabel, type SettingsSection } from "./SettingsPage"
 import { Sidebar, SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_WIDTH } from "./Sidebar"
 import { stationOf } from "./station-of"
@@ -411,6 +412,8 @@ export function Shell({
 }: ShellProps) {
   const preferences = useSyncExternalStore(subscribeBoardPreferences, readBoardPreferences, readBoardPreferences)
   const snapshot = state.snapshot
+  const machinesOutOfReach = snapshot === undefined ? null : snapshot.machinesOutOfReach ?? []
+  useOutOfReachNotes(machinesOutOfReach, getAskNotifierPort())
   const ownRoot = useRef<HTMLDivElement | null>(null)
   const root = rootRef ?? ownRoot
   const shellKind = shellKindOf()
@@ -2157,6 +2160,7 @@ export function Shell({
         {banner}
         {updates === undefined ? null : <UpdateSlot port={updates} daemon={daemonStandingOf(state)} />}
         <ChecksOffMarker stations={stations} pins={[...machinePins.values()]} client={client} onRefuse={refuse} />
+        <OutOfReachMarker machines={machinesOutOfReach ?? []} client={client} onRefuse={refuse} />
         <div
           className="contents"
           inert={lost ? true : undefined}

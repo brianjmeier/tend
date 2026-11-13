@@ -22,6 +22,7 @@ import {
   isDisconnectedState,
   type ConnectionState,
 } from "./connection-state"
+import { sameOutOfReach, type MachineOutOfReach, type WireMachineOutOfReach } from "./machine-reach"
 
 export type SnapshotSource = {
   current(): WireSnapshot
@@ -49,6 +50,7 @@ export type RemoteSnapshotMachine = {
   setState(state: "provisioning" | "ready" | "reconnecting" | ConnectionState | MachineSettling): void
   connectionState(): ConnectionState
   setSkew(skew: BuildSkew | null): void
+  setOutOfReach(standing: MachineOutOfReach | null): void
   referencedViewFingerprints(stationId: string): readonly string[]
   beginStream(daemonInstanceId: string, streamId: string): RemoteSnapshotStream
   restore(snapshot: WireSnapshot): void
@@ -68,6 +70,7 @@ export type SnapshotMerger = SnapshotSource & MachinePinSink & {
   ): void
   stationIsAmbiguous(stationId: string): boolean
   updatingMachines(): WireMachineUpdate[]
+  machinesOutOfReach(): WireMachineOutOfReach[]
   sessionIsAmbiguous(sessionId: string): boolean
   machineForStation(stationId: string): string | undefined
   machineForSession(sessionId: string): string | undefined
@@ -82,6 +85,7 @@ type MachineState = {
   state: "provisioning" | "ready" | "reconnecting" | "updating" | "settling"
   connection: ConnectionState
   skew: BuildSkew | null
+  outOfReach: MachineOutOfReach | null
   readonly declarations: Map<string, string>
   readonly conditions: Map<string, Map<FrameKind, string>>
   readonly suspended: Set<string>
@@ -206,6 +210,9 @@ export const createSnapshotMerger = (options: {
     return [{ machineId: machine.id, label: machine.label, from, to, phase: machine.state === "settling" ? "settling" : "updating" }]
   })
   let publishedUpdates: readonly WireMachineUpdate[] = []
+  const machinesOutOfReach = (): WireMachineOutOfReach[] => [...machines.values()].flatMap((machine): WireMachineOutOfReach[] =>
+    machine.outOfReach === null ? [] : [{ machineId: machine.id, label: machine.label, ...machine.outOfReach }])
+  let publishedReach = "[]"
   const sameUpdate = (left: WireMachineUpdate, right: WireMachineUpdate): boolean =>
     left.machineId === right.machineId && left.label === right.label && left.from === right.from &&
     left.to === right.to && left.phase === right.phase
@@ -531,20 +538,25 @@ export const createSnapshotMerger = (options: {
     )
     const machinePins = projectMachinePins(stations)
     const updates = updatingMachines()
+    const reach = JSON.stringify(machinesOutOfReach())
     if (
       sameStations(stations, current.stations) &&
       samePins(machinePins, current.machinePins ?? []) &&
       sameComposer(local.composer, current.composer) &&
-      sameUpdates(updates, publishedUpdates)
+      sameUpdates(updates, publishedUpdates) &&
+      reach === publishedReach
     ) {
       return
     }
     publishedUpdates = updates
+    publishedReach = reach
     revision = nextRevision
+    const outOfReach = machinesOutOfReach()
     current = {
       revision,
       stations,
       machinePins,
+      ...(outOfReach.length === 0 ? {} : { machinesOutOfReach: outOfReach }),
       ...(local.composer === undefined ? {} : { composer: cloneComposer(local.composer) }),
     }
     for (const subscriber of subscribers) subscriber(current)
@@ -572,6 +584,7 @@ export const createSnapshotMerger = (options: {
           state: "provisioning",
           connection: { kind: "reconnecting", attempt: 1 },
           skew: null,
+          outOfReach: null,
           declarations: new Map(),
           conditions: new Map(),
           suspended: new Set(),
@@ -657,6 +670,11 @@ export const createSnapshotMerger = (options: {
             return
           }
           state.skew = skew
+          publishIfChanged()
+        },
+        setOutOfReach: (standing) => {
+          if (sameOutOfReach(state.outOfReach, standing)) return
+          state.outOfReach = standing === null ? null : { ...standing }
           publishIfChanged()
         },
         referencedViewFingerprints: (stationId) => {
@@ -759,6 +777,7 @@ export const createSnapshotMerger = (options: {
     },
     stationIsAmbiguous,
     updatingMachines,
+    machinesOutOfReach,
     sessionIsAmbiguous,
     machineForStation: (stationId) => {
       if (stationCollisions.has(stationId)) return undefined

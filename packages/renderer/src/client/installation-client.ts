@@ -75,6 +75,7 @@ export const createInstallationTendClient = (options: {
   let archiveAnswer: Awaited<ReturnType<typeof collectArchives>> | undefined
   let prefetchQueued = false
   let homeUpdates: ReadonlyMap<string, WireMachineUpdate> = new Map()
+  let homeOutOfReach: TendBoardSnapshot["machinesOutOfReach"]
   const standingOf = (source: Source): "ready" | "reconnecting" | ConnectionState | MachineSettling => {
     const update = homeUpdates.get(source.machineId)
     if (update !== undefined) return standingOfUpdate(update)
@@ -114,7 +115,8 @@ export const createInstallationTendClient = (options: {
       return
     }
     const ready = [...sources.values()].some(source => source.client.getState().status === "ready" && source.client.connected())
-    const snapshot = view.current()
+    const merged = view.current()
+    const snapshot = homeOutOfReach === undefined ? merged : { ...merged, machinesOutOfReach: homeOutOfReach }
     state = ready ? { status: "ready", snapshot, settings }
       : sources.size === 0 || [...sources.values()].some(source => source.client.getState().status === "connecting")
         ? { status: "connecting", settings, ...(snapshot.stations.length === 0 ? {} : { snapshot }) }
@@ -152,6 +154,7 @@ export const createInstallationTendClient = (options: {
     if (homeChanged) {
       const said = available ? source.snapshot?.machineUpdates ?? [] : []
       homeUpdates = new Map(said.filter(update => update.machineId !== OWN_MACHINE).map(update => [update.machineId, update]))
+      homeOutOfReach = available ? source.snapshot?.machinesOutOfReach : undefined
       for (const peer of sources.values()) if (peer !== source) stand(peer)
     }
     stand(source)

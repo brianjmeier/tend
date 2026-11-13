@@ -157,3 +157,15 @@ test("the first phone snapshot identifies local ownership before discovery publi
   ])
   projections.mergedSnapshots!.stop()
 })
+
+test("HOME's page snapshot carries each machine out of reach, and drops it once it is back", () => {
+  const projections = projectionsFor("local", "on-the-mac")
+  const devbox = projections.mergedSnapshots!.machine("brian@dev.internal", "dev-brian")
+  expect(projections.phone.current().machinesOutOfReach).toBeUndefined()
+  const standing = { since: "2026-11-13T21:56:00.000Z", cause: "the connection dropped", alerting: true }
+  devbox.setOutOfReach(standing)
+  expect(projections.phone.current().machinesOutOfReach).toEqual([{ machineId: "brian@dev.internal", label: "dev-brian", ...standing }])
+  devbox.setOutOfReach(null)
+  expect(projections.phone.current().machinesOutOfReach).toBeUndefined()
+  projections.mergedSnapshots!.stop()
+})

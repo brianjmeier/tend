@@ -9,6 +9,7 @@ import type { TendBoardCapturesPort } from "./page-capture-wire"
 import type { ConversationRead } from "./conversation-pages"
 import type { ConnectionFailureReason } from "./connection-state"
 import type { WireMachineUpdate } from "./board-snapshot"
+import type { WireMachineOutOfReach } from "./machine-reach"
 import type { AskCounts, AskOpened } from "./session-ask"
 import type { CredentialListing } from "./credentials-wire"
 import type { CredentialAvailability } from "../../tend/src/program-accounts"
@@ -279,6 +280,7 @@ export interface TendBoardSnapshot {
   readonly stations: readonly TendBoardStation[]
   readonly machinePins?: readonly TendBoardMachinePin[]
   readonly machineUpdates?: readonly WireMachineUpdate[]
+  readonly machinesOutOfReach?: readonly WireMachineOutOfReach[]
   readonly composer?: { readonly recents: readonly TendModelRef[] }
 }
 

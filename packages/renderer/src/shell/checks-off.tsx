@@ -19,7 +19,7 @@ export const checkersOf = (stations: readonly TendBoardStation[], pins: readonly
     offSince: station.checker.offSince,
   }])
 
-const clockTimeOf = (at: string): string => new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
+export const clockTimeOf = (at: string): string => new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
 
 export const offSinceWords = (offSince: string): string => `Off since ${clockTimeOf(offSince)}`
 

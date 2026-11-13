@@ -36,6 +36,7 @@ const TRY_AGAIN_LEDGER: Readonly<Record<string, number>> = {
   "examples/stations/brian/lib/gcloud-auth.ts": 1,
   "packages/renderer/src/platform/terminal-attachment.ts": 1,
   "packages/renderer/src/sessions/SessionSurface.tsx": 1,
+  "packages/renderer/src/shell/machine-out-of-reach.tsx": 1,
   "packages/renderer/src/shell/PhoneSettings.tsx": 1,
   "packages/tend/src/codex-transport.fixtures.ts": 1,
   "packages/tend/src/pi-transport.fixtures.ts": 1,

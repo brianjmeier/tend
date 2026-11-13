@@ -15,6 +15,7 @@ import type { MachineSettling, RemoteSnapshotMachine } from "../../../../package
 import type { WireSnapshot } from "../state/state-document"
 import type { Convergence } from "./machine-provisioner"
 import { createMachineUpdate } from "./machine-update"
+import { MACHINE_ALERT_AFTER_MS, outOfReachCauseOf, outOfReachStanding } from "./machine-reach"
 
 type AttemptResult =
   | { readonly client: DaemonChannelClient | undefined }
@@ -207,6 +208,35 @@ export const createRemoteMachineSupervisor = (options: {
   const publishUpdate = (state: ConnectionState | MachineSettling | null): void => {
     if (!stopped && state !== null) options.snapshots.setState(state)
   }
+  let outOfReach: { readonly since: number; cause: string } | undefined
+  let alertWatch: AbortController | undefined
+  const publishReach = (): void => {
+    if (stopped) return
+    options.snapshots.setOutOfReach(outOfReach === undefined ? null : outOfReachStanding(outOfReach.since, outOfReach.cause, now()))
+  }
+  const unreached = (failure: unknown): void => {
+    if (stopped) return
+    const cause = outOfReachCauseOf(failure)
+    if (outOfReach === undefined) {
+      outOfReach = { since: now(), cause }
+      const watch = new AbortController()
+      alertWatch = watch
+      void attemptWait(MACHINE_ALERT_AFTER_MS, watch.signal).then(
+        () => { if (!watch.signal.aborted) publishReach() },
+        (error: unknown) => { if (!watch.signal.aborted) report(`[tend] the out-of-reach watch of machine ${options.machine.id} failed:`, error) },
+      )
+    } else {
+      outOfReach.cause = cause
+    }
+    publishReach()
+  }
+  const reached = (): void => {
+    alertWatch?.abort()
+    alertWatch = undefined
+    if (outOfReach === undefined) return
+    outOfReach = undefined
+    publishReach()
+  }
   const reasonOf = (error: unknown): ConnectionFailureReason =>
     error instanceof MachineUnavailable && error.reason !== undefined ? error.reason : "transport"
   const failed = (error?: unknown): void => {
@@ -220,6 +250,7 @@ export const createRemoteMachineSupervisor = (options: {
     }
     rearmOutstanding = false
     report(`[tend] machine ${options.machine.id} attempt ${attempts} failed while ${attemptPhase}:`, failureDetail(error ?? lastReason ?? "transport"))
+    unreached(error ?? lastReason ?? "transport")
     if (lastReason === "daemon-not-running") {
       setState({ kind: "daemon-not-running" })
     } else if (now() - disconnectedSince >= graceMs) {
@@ -243,6 +274,7 @@ export const createRemoteMachineSupervisor = (options: {
     disconnectedSince = undefined
     lastReason = undefined
     lastCause = undefined
+    reached()
   }
   const reconnecting = (reason: ConnectionFailureReason = "transport"): void => {
     if (stopped) return
@@ -295,6 +327,7 @@ export const createRemoteMachineSupervisor = (options: {
 
   const park = (error: unknown): void => {
     report(`[tend] machine ${options.machine.id} attempt stopped while ${attemptPhase}:`, failureDetail(error))
+    unreached(error)
     adoptedClient = undefined
     reconnecting()
     const cleanup = error instanceof DaemonStreamCleanupError
@@ -409,6 +442,7 @@ export const createRemoteMachineSupervisor = (options: {
   }
 
   const closeAdmission = () => {
+    reached()
     stopped = true
     probing?.abort()
     abortStream?.()

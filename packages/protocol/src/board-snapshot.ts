@@ -5,6 +5,7 @@ import type { BoardViewersRecord } from "../../boards/src/board-hands"
 import { type AgentWait, type MemoryHold, type MovedFor, type TurnEnd, type ConversationAsk, type ConversationInterruption, type ConversationStatus, type FrameKind, type WireChecker, type WireRequestCounts, type WireSessionRef } from "./wire-vocabulary"
 import type { ConnectionFailureReason } from "./connection-state"
 import type { AskCounts } from "./session-ask"
+import type { WireMachineOutOfReach } from "./machine-reach"
 
 export type FrameCondition = { kind: FrameKind; detail: string; reason?: ConnectionFailureReason }
 
@@ -124,6 +125,7 @@ export type WireSnapshot = {
   stations: WireStation[]
   machinePins?: WireMachinePin[]
   machineUpdates?: WireMachineUpdate[]
+  machinesOutOfReach?: WireMachineOutOfReach[]
   composer?: ComposerRecord
 }
 

@@ -1045,3 +1045,24 @@ test("remote board snapshots preserve element anchors and advance when an anchor
   expect(merger.current().revision).toBeGreaterThan(first.revision)
   expect(merger.current().stations[0]!.boards!.review!.shapes[1]).toMatchObject({ anchor: { page: "doc", element: "title" } })
 })
+
+test("a machine out of reach is listed with its standing, republishes when it changes, and leaves the list when it clears", () => {
+  const merger = createSnapshotMerger({ local: { current: () => ({ revision: 0, stations: [] }), subscribe: () => () => {} } })
+  const published: WireSnapshot[] = []
+  merger.subscribe((snapshot) => published.push(snapshot))
+  const machine = merger.machine("brian_theoai_ai@dev-brian", "dev-brian")
+  const quiet = { since: "2026-11-13T21:56:00.000Z", cause: "the connection dropped", alerting: false }
+  machine.setOutOfReach(quiet)
+  expect(merger.machinesOutOfReach()).toEqual([{ machineId: "brian_theoai_ai@dev-brian", label: "dev-brian", ...quiet }])
+  const afterQuiet = published.length
+  machine.setOutOfReach({ ...quiet })
+  expect(published.length).toBe(afterQuiet)
+  machine.setOutOfReach({ ...quiet, alerting: true })
+  expect(published.length).toBe(afterQuiet + 1)
+  expect(merger.machinesOutOfReach()[0]?.alerting).toBe(true)
+  expect(merger.current().machinesOutOfReach).toEqual(merger.machinesOutOfReach())
+  machine.setOutOfReach(null)
+  expect(merger.machinesOutOfReach()).toEqual([])
+  expect(merger.current().machinesOutOfReach).toBeUndefined()
+  expect(published.length).toBe(afterQuiet + 2)
+})

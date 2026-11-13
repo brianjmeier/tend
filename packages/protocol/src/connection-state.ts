@@ -168,7 +168,7 @@ export const spokenBuild = (buildId: string): string => {
     : version.prerelease.join(".")
 }
 
-const reasonClause = (reason: ConnectionFailureReason): string => {
+export const failureReasonWords = (reason: ConnectionFailureReason): string => {
   switch (reason) {
     case "transport": return "the connection dropped"
     case "backpressure": return "the stream is busy; retrying"
@@ -183,7 +183,7 @@ const reasonClause = (reason: ConnectionFailureReason): string => {
 }
 
 const clauseOf = (state: { readonly reason?: ConnectionFailureReason; readonly cause?: string }): string | undefined =>
-  state.cause ?? (state.reason === undefined ? undefined : reasonClause(state.reason))
+  state.cause ?? (state.reason === undefined ? undefined : failureReasonWords(state.reason))
 
 const lastFailure = (state: { readonly reason?: ConnectionFailureReason; readonly cause?: string }): string => {
   const clause = clauseOf(state)
@@ -208,7 +208,7 @@ export const describeConnectionState = (state: ConnectionState, subject: string)
       return `${subject} is unreachable.${tail}`
     }
     case "reconnect-failed":
-      return `${subject} is unreachable. Reconnect attempt ${state.attempt} failed: ${state.cause ?? reasonClause(state.reason)}.`
+      return `${subject} is unreachable. Reconnect attempt ${state.attempt} failed: ${state.cause ?? failureReasonWords(state.reason)}.`
     case "exhausted":
       return `${subject} is still unreachable after ${state.attempts} reconnect attempts; Tend keeps trying.${lastFailure(state)}`
     case "daemon-not-running":

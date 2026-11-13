@@ -412,3 +412,14 @@ test("home plus two peers survive a cold reopen with home off and no peer falls 
   expect(q.calls.filter(call => call.includes("p-station"))).toEqual([])
   await client.stop()
 })
+
+test("the machines HOME says are out of reach reach the installation's snapshot", async () => {
+  const outOfReach = [{ machineId: "brian@peer", label: "dev-brian", since: "2026-11-13T21:56:00.000Z", cause: "the connection dropped", alerting: true }]
+  const home = source({ ...snapshot("tunnels"), machinesOutOfReach: outOfReach }), peer = source(snapshot("workers"))
+  const client = createInstallationTendClient({ rideOut: immediate, machines: async () => [{ machineId: "local", client: home.client }, { machineId: "brian@peer", client: peer.client }], isolatedViews: null })
+  await client.start()
+  expect(client.getState().snapshot?.machinesOutOfReach).toEqual(outOfReach)
+  home.publish({ status: "ready", settings, snapshot: { ...snapshot("tunnels"), revision: 2 } })
+  expect(client.getState().snapshot?.machinesOutOfReach).toBeUndefined()
+  await client.stop()
+})

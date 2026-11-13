@@ -543,6 +543,19 @@ describe("createBoardStreamConsumer", () => {
     expect(world.failures[1]).toContain("machineUpdates[0].phase")
   })
 
+  test("HOME's word that a machine is out of reach rides the snapshot, and a malformed one is a protocol failure", () => {
+    const world = collect()
+    const consumer = createBoardStreamConsumer(world.handlers)
+    opening(consumer)
+    const away = { machineId: "brian@dev.internal", label: "dev-brian", since: "2026-11-13T21:56:00.000Z", cause: "the connection dropped", alerting: true }
+    consumer.receive(snapshotLine({ revision: 1, stations: [wireStation()], machinesOutOfReach: [away] }, 2))
+    expect(world.failures).toEqual([])
+    expect(world.snapshots[0].machinesOutOfReach).toEqual([away])
+    consumer.receive(snapshotLine({ revision: 2, stations: [wireStation()], machinesOutOfReach: [{ ...away, alerting: "yes" }] }, 3))
+    expect(world.snapshots).toHaveLength(1)
+    expect(world.failures[0]).toContain("machinesOutOfReach[0].alerting")
+  })
+
   test("an older daemon's retired Inbox feed is dropped unread, never a refused snapshot", () => {
     const world = collect()
     const consumer = createBoardStreamConsumer(world.handlers)
