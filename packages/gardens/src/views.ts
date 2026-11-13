@@ -19,13 +19,11 @@ export type TendyHeaderView = {
   readonly role: string | null
   readonly facts: readonly string[]
   readonly said: string
-  readonly layout: Layout
-  readonly canStart: boolean
 }
 
 type AskOption = { readonly key: string; readonly label: string }
 
-type AskWho = { readonly id: string; readonly name: string; readonly role: string; readonly garden: string }
+type AskWho = { readonly id: string; readonly name: string; readonly role: string; readonly palette: Palette; readonly garden: string }
 
 export type Ask = {
   readonly who: AskWho
@@ -44,6 +42,8 @@ export type TendyRowView = {
   readonly id: string
   readonly name: string
   readonly role: string
+  readonly palette: Palette
+  readonly place: string
   readonly line: string
   readonly age: string
   readonly state: TendyState
@@ -66,6 +66,8 @@ export type DrawingView = { readonly by: string; readonly html: string }
 
 export type SurfaceView = { readonly tendy: string }
 
+export type ConversationView = SurfaceView & { readonly started: readonly TendyRowView[] }
+
 export type ShapeViews = {
   readonly tendy: TendyHeaderView
   readonly asks: AsksView
@@ -73,7 +75,7 @@ export type ShapeViews = {
   readonly list: ListView
   readonly running: RunningView
   readonly drawing: DrawingView
-  readonly conversation: SurfaceView
+  readonly conversation: ConversationView
   readonly canvas: SurfaceView
 }
 
@@ -84,19 +86,23 @@ export type Talk = { readonly kind: "tendy"; readonly tendy: string } | { readon
 export type FloatingTendy = {
   readonly name: string
   readonly palette: Palette
+  readonly role: string | null
+  readonly facts: readonly string[]
   readonly bubble: string | null
-  readonly talk: Talk
+  readonly talk: Talk | null
+  readonly canSpawn: boolean
 }
 
 export type ProposalView = { readonly id: string; readonly change: "add" | "move" | "remove"; readonly by: string }
 
-type BoardRegion = { readonly region: Region; readonly view: SourceView | null; readonly proposals: readonly ProposalView[] }
+export type BoardRegion = { readonly region: Region; readonly view: SourceView | null; readonly proposals: readonly ProposalView[] }
 
 export type Board = {
   readonly garden: string
   readonly id: string
   readonly regions: readonly BoardRegion[]
-  readonly tendy: FloatingTendy | null
+  readonly layout: Layout
+  readonly tendy: FloatingTendy
 }
 
 export type Tab =
@@ -117,7 +123,7 @@ export type Act =
   | { readonly kind: "adopt"; readonly tendy: string; readonly parent: string }
   | { readonly kind: "restart"; readonly tendy: string }
   | { readonly kind: "archive"; readonly tendy: string }
-  | { readonly kind: "new-tendy"; readonly garden: string }
+  | { readonly kind: "spawn"; readonly garden: string }
   | { readonly kind: "jump"; readonly garden: string }
   | { readonly kind: "home-tendy"; readonly tendy: string }
   | { readonly kind: "drop"; readonly garden: string; readonly proposal: string }
@@ -147,7 +153,6 @@ const layoutOf = (board: GardenBoard): Layout => (board.proposals.length === 0 ?
 
 const ROLE_PALETTES: readonly Palette[] = ["station-1", "station-2", "station-3", "station-4", "station-5", "station-6"]
 
-const paletteOf = (role: string): Palette => ROLE_PALETTES[[...role].reduce((sum, letter) => (sum * 31 + letter.charCodeAt(0)) % 7919, 0) % ROLE_PALETTES.length]!
 
 const HOME_CHOICE: Choice = { value: HOME_GARDEN_ID, label: HOME_NAME }
 
@@ -177,6 +182,8 @@ export const boardsOf = (garden: Garden, now: number): ((tab: Tab) => Board | nu
   const machineOf = (machine: string): string | null =>
     machine === HOME_MACHINE ? null : garden.pins.find((pin) => pin.machineId === machine)?.pinned ?? machine
   const homeTendy = garden.home.tendy.kind === "tendy" ? tendyOf(garden.home.tendy.id) : undefined
+  const palettes = new Map(stations.map((station, index) => [station.id, ROLE_PALETTES[index % ROLE_PALETTES.length]!]))
+  const paletteOf = (role: string): Palette => palettes.get(role)!
 
   const movesOf = (tendy: Tendy): Moves => {
     const parent = tendy.parent
@@ -195,6 +202,8 @@ export const boardsOf = (garden: Garden, now: number): ((tab: Tab) => Board | nu
     id: tendy.session.id,
     name: tendy.session.displayName,
     role: tendy.station.title,
+    palette: paletteOf(tendy.station.id),
+    place: garden.placeOf(tendy),
     line: lineOf(tendy.session),
     age: ageOf(tendy.session.lastActiveAt ?? tendy.session.createdAt, now),
     state: stateOf(tendy.session),
@@ -208,7 +217,7 @@ export const boardsOf = (garden: Garden, now: number): ((tab: Tab) => Board | nu
     if (question === undefined) return []
     return [
       {
-        who: { id: tendy.session.id, name: tendy.session.displayName, role: tendy.station.title, garden: garden.placeOf(tendy) },
+        who: { id: tendy.session.id, name: tendy.session.displayName, role: tendy.station.title, palette: paletteOf(tendy.station.id), garden: garden.placeOf(tendy) },
         at: ageOf(tendy.session.lastActiveAt ?? tendy.session.createdAt, now),
         question,
         options: (tendy.session.conversation?.ask?.options ?? []).slice(0, LETTERS.length).map((option, index) => ({ key: LETTERS[index]!, label: option.label })),
@@ -234,10 +243,10 @@ export const boardsOf = (garden: Garden, now: number): ((tab: Tab) => Board | nu
 
   const surfacesOf = (tendy: Tendy | undefined): readonly (readonly [string, () => SourceView])[] => {
     if (tendy === undefined) return []
-    const view = { tendy: tendy.session.id }
+    const id = tendy.session.id
     return [
-      [CONVERSATION_SOURCE, () => ({ shape: "conversation", view })],
-      [CANVAS_SOURCE, () => ({ shape: "canvas", view })],
+      [CONVERSATION_SOURCE, () => ({ shape: "conversation", view: { tendy: id, started: childrenOf(id).map(rowOf) } })],
+      [CANVAS_SOURCE, () => ({ shape: "canvas", view: { tendy: id } })],
     ]
   }
 
@@ -258,10 +267,7 @@ export const boardsOf = (garden: Garden, now: number): ((tab: Tab) => Board | nu
       }))
   }
 
-  const floatingOf = (regions: readonly BoardRegion[], name: string, palette: Palette, asking: number, talk: Talk): FloatingTendy | null => {
-    if (regions.some(({ view }) => view?.shape === "conversation" || view?.shape === "canvas")) return null
-    return { name, palette, bubble: bubbleOf(asking), talk }
-  }
+  const talkOn = (regions: readonly BoardRegion[], talk: Talk): Talk | null => (regions.some(({ view }) => view?.shape === "conversation") ? null : talk)
   const homeTalk: Talk =
     homeTendy === undefined
       ? { kind: "choose", tendies: tendies.map((each) => ({ value: each.session.id, label: each.session.displayName })) }
@@ -275,15 +281,22 @@ export const boardsOf = (garden: Garden, now: number): ((tab: Tab) => Board | nu
       role: null,
       facts: [tendiesWords(tendies.length)],
       said: homeTendy === undefined ? "" : lineOf(homeTendy.session),
-      layout: layoutOf(garden.home.board),
-      canStart: garden.rolesOffered(HOME_GARDEN_ID).length > 0,
     }
     const regions = regionsOf(garden.home.board, HOME_GARDEN_ID, header, tendies, homeTendy)
     return {
       garden: HOME_GARDEN_ID,
       id: garden.home.board.template.id,
       regions,
-      tendy: floatingOf(regions, homeTendy?.session.displayName ?? HOME_NAME, "home", tendies.filter((tendy) => isAsking(tendy.session)).length, homeTalk),
+      layout: layoutOf(garden.home.board),
+      tendy: {
+        name: homeTendy?.session.displayName ?? HOME_NAME,
+        palette: "home",
+        role: null,
+        facts: header.facts,
+        bubble: bubbleOf(tendies.filter((tendy) => isAsking(tendy.session)).length),
+        talk: talkOn(regions, homeTalk),
+        canSpawn: garden.rolesOffered(HOME_GARDEN_ID).length > 0,
+      },
     }
   }
 
@@ -300,12 +313,24 @@ export const boardsOf = (garden: Garden, now: number): ((tab: Tab) => Board | nu
       role: tendy.station.title,
       facts: [STATE_WORD[stateOf(tendy.session)], `in ${garden.placeOf(tendy)}`, machine === null ? "" : `on ${machine}`, started === 0 ? "" : tendiesWords(started)].filter(isWords),
       said: lineOf(tendy.session),
-      layout: layoutOf(tendy.session.board),
-      canStart: garden.rolesOffered(id).length > 0,
     }
     const asking = members.filter((member) => isAsking(member.session)).length
     const regions = regionsOf(tendy.session.board, id, header, members, tendy)
-    return { garden: id, id: tendy.session.board.template.id, regions, tendy: floatingOf(regions, name, header.palette, asking, { kind: "tendy", tendy: id }) }
+    return {
+      garden: id,
+      id: tendy.session.board.template.id,
+      regions,
+      layout: layoutOf(tendy.session.board),
+      tendy: {
+        name,
+        palette: header.palette,
+        role: header.role,
+        facts: header.facts,
+        bubble: bubbleOf(asking),
+        talk: talkOn(regions, { kind: "tendy", tendy: id }),
+        canSpawn: garden.rolesOffered(id).length > 0,
+      },
+    }
   }
 
   return (tab) => {

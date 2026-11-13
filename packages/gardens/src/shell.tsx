@@ -1,11 +1,11 @@
-import type { ReactNode } from "react"
+import { useState, type ReactNode } from "react"
 
 import { cx } from "../../kit/src/cx"
 import { Icon, type IconName } from "../../kit/src/icons"
 import { PaneTab, type TabKind } from "../../kit/src/panes"
 import { FOCUS_RING, IconButton, Kbd, Press } from "../../kit/src/primitives"
 import { EmptyState } from "../../kit/src/rows"
-import { GardenBoard } from "./board"
+import { GardenBoard, type Seat } from "./board"
 import { Surfacing, type Surfaces } from "./regions"
 import type { Tabs } from "./tabs"
 import { tabKey, type Acts, type Board, type Tab } from "./views"
@@ -33,6 +33,8 @@ export function GardenShell({
   const all: readonly Tab[] = [HOME, ...tabs.open]
   const shownTab = all.find((tab) => tabKey(tab) === tabKey(tabs.active)) ?? HOME
   const label = tabs.labelOf(shownTab)
+  const [seats, setSeats] = useState<ReadonlyMap<string, Seat>>(new Map())
+  const seatKey = tabKey(shownTab)
   const panel = (): ReactNode => {
     if (shownTab.kind === "archive") {
       return (
@@ -45,7 +47,7 @@ export function GardenShell({
       return (
         <div role="tabpanel" aria-label={label} className="flex min-h-0 flex-1 flex-col">
           <Surfacing.Provider value={surfaces}>
-            <GardenBoard key={tabKey(shownTab)} board={board} onAct={onAct} />
+            <GardenBoard key={seatKey} board={board} onAct={onAct} seat={seats.get(seatKey) ?? null} onSeat={(seat) => setSeats(new Map([...seats, [seatKey, seat]]))} />
           </Surfacing.Provider>
         </div>
       )
@@ -83,7 +85,7 @@ export function GardenShell({
               onClose={tab.kind === "home" ? undefined : () => onAct({ kind: "close", tab })}
             />
           ))}
-          <IconButton name="plus" label="New Tendy" size={13} box={26} className="mb-[3px]" onClick={() => onAct({ kind: "new-tendy", garden })} />
+          <IconButton name="plus" label="Spawn a Tendy" size={13} box={26} className="mb-[3px]" onClick={() => onAct({ kind: "spawn", garden })} />
         </div>
         <button
           type="button"

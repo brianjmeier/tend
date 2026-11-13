@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from "react"
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react"
 
 import "../../../kit/src/design-system.css"
 import { TendViewProvider } from "../../../kit/src/index"
@@ -23,7 +23,7 @@ import { useArchive, type ArchiveRow } from "../shell/use-archive"
 import { usePaletteFeeds } from "../shell/use-palette-feeds"
 import { restoreAndOpen } from "../shell/restore-session"
 import { gardenPaletteSections, type GardenPaletteEntry } from "./garden-palette"
-import { NewTendyDialog } from "./NewTendyDialog"
+import { SpawnTendyDialog } from "./SpawnTendyDialog"
 import { useNow } from "../shell/clock"
 
 export const HOME_OPENING: Opening = { open: [], active: { kind: "home" } }
@@ -141,7 +141,7 @@ export function GardenApp({ client, opening }: { readonly client: TendClientPort
   const handlers: Handlers = {
     open: ({ tab }) => tabs.open(tab),
     close: ({ tab }) => tabs.close(tab),
-    "new-tendy": ({ garden: at }) => setStarting(at),
+    "spawn": ({ garden: at }) => setStarting(at),
     jump: ({ garden: at }) => {
       if (starting === null) togglePalette(at)
     },
@@ -178,12 +178,12 @@ export function GardenApp({ client, opening }: { readonly client: TendClientPort
     }
     void dispatch(run)
   }
-  const conversation = (tendy: string) => {
+  const conversation = (tendy: string, started: ReactNode) => {
     const found = garden.tendy(tendy)
     if (found === undefined) return null
     return (
       <TendViewProvider runtime={{ station: found.station, titleId: `conversation-${tendy}`, openExternal: openExternalHref, now }}>
-        <SessionSurface key={found.session.id} client={client} session={found.session} station={found.station} sessions={sessions} />
+        <SessionSurface key={found.session.id} client={client} session={found.session} station={found.station} sessions={sessions} deck={started} />
       </TendViewProvider>
     )
   }
@@ -206,7 +206,7 @@ export function GardenApp({ client, opening }: { readonly client: TendClientPort
       {palette === null ? null : (
         <CommandPalette
           title="Jump to a garden or a Tendy"
-          placeholder="A Tendy's name, or New Tendy"
+          placeholder="A Tendy's name, or Spawn a Tendy"
           query={palette.query}
           sections={gardenPaletteSections(palette.query, { garden, at: palette.garden, history: feeds.history, archived: feeds.archived, now })}
           onQuery={(query) => setPalette({ ...palette, query })}
@@ -216,7 +216,7 @@ export function GardenApp({ client, opening }: { readonly client: TendClientPort
         />
       )}
       {starting === null || startingName === undefined ? null : (
-        <NewTendyDialog
+        <SpawnTendyDialog
           key={starting}
           garden={startingName}
           roles={garden.rolesOffered(starting)}

@@ -3,7 +3,7 @@ import { useRef, useState } from "react"
 import { Intake, IntakeChoice, IntakeField, IntakeText, Press, refusalOf, useOverlayFocus } from "../../../kit/src/index"
 import type { Choice } from "../../../gardens/src/index"
 
-export function NewTendyDialog({
+export function SpawnTendyDialog({
   garden,
   roles,
   onStart,
@@ -51,8 +51,8 @@ export function NewTendyDialog({
     >
       <div onClick={(event) => event.stopPropagation()}>
         <Intake
-          title={`New Tendy in ${garden}`}
-          submitLabel="Start"
+          title={`Spawn a Tendy in ${garden}`}
+          submitLabel="Spawn"
           submitIcon="plus"
           hint="start"
           canSubmit={role !== null && purpose !== ""}

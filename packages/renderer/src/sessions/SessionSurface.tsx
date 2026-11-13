@@ -294,6 +294,7 @@ export type SessionSurfaceProps = {
   readonly attach?: () => string | null
   readonly head?: ReactNode
   readonly composerLead?: ReactNode
+  readonly deck?: ReactNode
   readonly onPrompt?: (input: Parameters<TendChatPort["prompt"]>[1]) => Promise<void>
   readonly sshHost?: string
   readonly onOpenSession?: (id: string, how: SessionOpening) => void
@@ -335,6 +336,7 @@ function Connected({
   attach,
   head,
   composerLead,
+  deck,
   sshHost,
   onOpenSession,
   onDragSession,
@@ -1237,6 +1239,10 @@ function Connected({
   }
 
   const deckStands = children.length > 0 && !chatHidden
+  const deckNodes = (): readonly ReactNode[] => {
+    if (deck === undefined) return deckStands ? [workersDeck()] : []
+    return deck === null ? [] : [deck]
+  }
   const workersDeck = (): ReactNode => (
     <SubagentDeck
       count={children.length}
@@ -1495,7 +1501,7 @@ function Connected({
   />
   const upperNodes = [
     ...(hasConversationWidgets(model.widgets ?? [], "aboveEditor", deferredWidgets) ? [widgets("aboveEditor")] : []),
-    ...(deckStands ? [workersDeck()] : []),
+    ...deckNodes(),
   ]
   const upperStrip = upperNodes.length === 0 ? null : strip(...upperNodes)
 

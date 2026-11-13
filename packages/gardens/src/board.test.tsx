@@ -1,6 +1,7 @@
 import { openMenu } from "../../renderer/test-support/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
+import { useState } from "react"
 import { act, cleanup, fireEvent, render, within } from "../../renderer/test-support/render"
 
 import { lockedBoard, type GardenBoard as WireBoard, type Proposal } from "../../protocol/src/garden-board"
@@ -9,8 +10,8 @@ import { SAMPLE_BOARDS } from "../../protocol/test-support/garden-boards"
 import type { Region } from "../../protocol/src/garden-template"
 import { minutesAgo } from "../test-support/world"
 import { boardIn, HOME_WITH_SIDEBAR, SAMPLE_SCENE, type Scene } from "../test-support/boards"
-import { GardenBoard } from "./board"
-import type { Act, Board, SourceView, Tab } from "./views"
+import { GardenBoard, type Seat } from "./board"
+import type { Act, Board, FloatingTendy, SourceView, Tab } from "./views"
 import { Surfacing } from "./regions"
 
 afterEach(cleanup)
@@ -24,11 +25,22 @@ const grid = (): HTMLElement => region(regionIds()[0]!).parentElement as HTMLEle
 const HOME: Tab = { kind: "home" }
 const BILLING: Tab = { kind: "tendy", id: "billing", name: "Billing rewrite" }
 
+const NO_SEAT = () => {}
+
 const drawn = (board: Board) => {
   const acts: Act[] = []
-  const view = render(<GardenBoard board={board} onAct={(act) => { acts.push(act) }} />)
+  const view = render(<GardenBoard board={board} onAct={(act) => { acts.push(act) }} seat={null} onSeat={NO_SEAT} />)
   return { view, acts }
 }
+
+function Seated({ board, onAct }: { readonly board: Board; readonly onAct: (act: Act) => void }) {
+  const [seat, setSeat] = useState<Seat | null>(null)
+  return <GardenBoard board={board} onAct={onAct} seat={seat} onSeat={setSeat} />
+}
+
+const floating = (): HTMLElement => document.querySelector("[data-board-tendy]") as HTMLElement
+
+const QUIET_TENDY: FloatingTendy = { name: "tidal-wren", palette: "station-1", role: "Workers", facts: [], bubble: null, talk: null, canSpawn: false }
 
 const home = (scene: Scene): Board => boardIn(scene, HOME)
 
@@ -67,29 +79,31 @@ describe("a garden's board", () => {
     expect(within(region("tendies")).getByRole("button", { name: /^Phone pairing/ })).toBeDefined()
   })
 
-  test("the board a Tendy starts with is its header over its canvas, two thirds wide, beside its conversation, and no Tendy floats over it", () => {
+  test("the board a Tendy starts with is its canvas, two thirds wide, beside what needs you over its conversation; its Tendy rests in the corner the conversation does not take", () => {
     drawn(boardIn({ ...SAMPLE_SCENE, boards: { billing: starterBoard("garden") } }, BILLING))
 
-    expect(regionIds()).toEqual(["tendy", "canvas", "conversation"])
-    expect(region("tendy").style.gridColumn).toBe("1 / span 12")
-    expect(region("canvas").style.gridColumn).toBe("1 / span 8")
-    expect(region("conversation").style.gridColumn).toBe("9 / span 4")
-    expect(region("canvas").querySelector('[data-canvas="billing"]')).not.toBeNull()
-    expect(document.querySelector("[data-board-tendy]")).toBeNull()
-  })
-
-  test("the board Home starts with has its gardens down the left, Home's canvas in the middle, and what needs you over Home's conversation", () => {
-    drawn(home({ ...SAMPLE_SCENE, home: starterBoard("home"), homeTendy: { kind: "tendy", id: "billing" } }))
-
-    expect(regionIds()).toEqual(["gardens", "tendy", "canvas", "asks", "conversation"])
-    expect([region("gardens").style.gridColumn, region("gardens").style.gridRow]).toEqual(["1 / span 2", "1 / span 3"])
-    expect(region("tendy").style.gridColumn).toBe("3 / span 10")
-    expect([region("canvas").style.gridColumn, region("canvas").style.gridRow]).toEqual(["3 / span 6", "2 / span 2"])
+    expect(regionIds()).toEqual(["canvas", "asks", "conversation"])
+    expect([region("canvas").style.gridColumn, region("canvas").style.gridRow]).toEqual(["1 / span 8", "1 / span 2"])
     expect(region("asks").style.gridColumn).toBe("9 / span 4")
     expect(region("conversation").style.gridColumn).toBe("9 / span 4")
-    expect(grid().style.gridTemplateRows).toBe("repeat(2, auto) 1fr")
+    expect(region("canvas").querySelector('[data-canvas="billing"]')).not.toBeNull()
     expect(region("asks").textContent).toContain("Cap per endpoint, or per plan?")
-    expect(region("conversation").querySelector('[data-conversation="billing"]')).not.toBeNull()
+    expect(document.querySelector('[data-region="tendy"]')).toBeNull()
+    expect(floating().getAttribute("data-corner")).toBe("bottom-left")
+  })
+
+  test("the board Home starts with is components: its gardens down the left, what always runs across the top, and what needs you beside every Tendy; its Tendy rests bottom right", () => {
+    drawn(home({ ...SAMPLE_SCENE, home: starterBoard("home"), homeTendy: { kind: "tendy", id: "billing" } }))
+
+    expect(regionIds()).toEqual(["gardens", "running", "asks", "tendies"])
+    expect([region("gardens").style.gridColumn, region("gardens").style.gridRow]).toEqual(["1 / span 2", "1 / span 2"])
+    expect(region("running").style.gridColumn).toBe("3 / span 10")
+    expect(region("asks").style.gridColumn).toBe("3 / span 5")
+    expect(region("tendies").style.gridColumn).toBe("8 / span 5")
+    expect(grid().style.gridTemplateRows).toBe("repeat(1, auto) 1fr")
+    expect(region("asks").textContent).toContain("Cap per endpoint, or per plan?")
+    expect(region("running").textContent).toContain("disk 94%")
+    expect(floating().getAttribute("data-corner")).toBe("bottom-right")
   })
 
   test("the gardens sidebar gives each garden one line with the Tendies it started under it; folding a garden puts its Tendies away, and a press opens that garden", () => {
@@ -130,7 +144,7 @@ describe("a garden's board", () => {
     const broken = { shape: "tendies", view: { tendies: null } } as unknown as SourceView
     const { view } = drawn(withView(HOME_BOARD, "tendies", broken))
     expect(within(region("tendies")).getByRole("alert")).toBeDefined()
-    view.rerender(<GardenBoard board={HOME_BOARD} onAct={() => {}} />)
+    view.rerender(<GardenBoard board={HOME_BOARD} onAct={() => {}} seat={null} onSeat={NO_SEAT} />)
 
     expect(within(region("tendies")).queryByRole("alert")).toBeNull()
     expect(within(region("tendies")).getByRole("button", { name: /^Billing rewrite/ })).toBeDefined()
@@ -143,29 +157,43 @@ describe("a garden's board", () => {
     expect(region("pulls").textContent).toBe("Pull requestsNothing from prs.open yet.")
   })
 
-  test("Tendies sort into Needs you and Working, a Tendy another started sits under it, and Answer opens the asking Tendy's garden where its question stands", () => {
+  test("Tendies sort into Needs you, Working and Idle each by its own state, one line each with its mini Tendy and its role's colour; a Tendy another started says where it sits, and a press opens it", () => {
     const { acts } = drawn(BILLING_BOARD)
     const tendies = region("tendies")
+    const line = (id: string) => tendies.querySelector(`[data-tendy="${id}"]`) as HTMLElement
 
-    expect(within(tendies).getAllByRole("button", { expanded: true }).map((plate) => plate.textContent)).toEqual(["Needs you1", "Working2", "Idle1"])
-    const rows = [...tendies.querySelectorAll("[data-tendy]")].map((row) => [row.getAttribute("data-tendy"), row.getAttribute("data-depth")])
-    expect(rows).toEqual([["tidal-wren", "0"], ["quiet-heron", "0"], ["calm-moth", "1"], ["dusk-otter", "0"]])
-    expect(within(tendies).getByText("Planners")).toBeDefined()
+    expect(within(tendies).getAllByRole("button", { expanded: true }).map((plate) => plate.textContent)).toEqual(["Needs you1", "Working1", "Idle2"])
+    expect([...tendies.querySelectorAll("[data-tendy]")].map((row) => row.getAttribute("data-tendy"))).toEqual(["tidal-wren", "calm-moth", "quiet-heron", "dusk-otter"])
+    expect(line("calm-moth").textContent).toContain("in quiet-heron · Listing the rounding cases.")
+    expect(line("tidal-wren").textContent).not.toContain("in Billing rewrite")
+    expect(line("calm-moth").querySelector("[data-mini-tendy]")!.getAttribute("data-mini-tendy")).toBe(line("calm-moth").querySelector("[data-role-chip]")!.getAttribute("data-role-chip"))
+    expect(line("calm-moth").querySelector("[data-mini-tendy]")!.getAttribute("data-mini-tendy")).not.toBe(line("tidal-wren").querySelector("[data-mini-tendy]")!.getAttribute("data-mini-tendy"))
+    expect(line("tidal-wren").querySelector("[data-state]")!.getAttribute("data-state")).toBe("needs")
+    expect(within(tendies).queryByRole("button", { name: "Answer" })).toBeNull()
 
-    fireEvent.click(within(tendies).getByRole("button", { name: "Answer" }))
+    fireEvent.click(line("tidal-wren"))
     expect(acts).toEqual([{ kind: "open", tab: { kind: "tendy", id: "tidal-wren", name: "tidal-wren" } }])
   })
 
-  test("a Tendy files whole under its most urgent member: an idle Tendy whose child works stands under Working, its child nested under it, and each dot keeps its own state", () => {
-    drawn(BILLING_BOARD)
-    const tendies = region("tendies")
+  test("a Tendy's conversation is handed the Tendies it started as one line each, a Tendy another started under it, folding as one list; a Tendy that started none hands none", () => {
+    const shown = (board: Board) =>
+      render(
+        <Surfacing.Provider value={{ conversation: (_tendy, started) => <div data-handed="">{started}</div>, canvas: () => null }}>
+          <GardenBoard board={board} onAct={() => {}} seat={null} onSeat={NO_SEAT} />
+        </Surfacing.Provider>,
+      )
+    const view = shown(BILLING_BOARD)
+    const handed = document.querySelector("[data-handed]") as HTMLElement
+    const lines = () => [...handed.querySelectorAll("[data-tendy]")].map((line) => [line.getAttribute("data-tendy"), line.getAttribute("data-depth")])
 
-    expect(within(tendies).getAllByRole("button", { expanded: true }).map((plate) => plate.textContent).slice(1)).toEqual(["Working2", "Idle1"])
-    expect([...tendies.querySelectorAll("[data-tendy]")].map((row) => [row.getAttribute("data-tendy"), row.getAttribute("data-depth"), row.querySelector("[data-state]")?.getAttribute("data-state")]).slice(1)).toEqual([
-      ["quiet-heron", "0", "resting"],
-      ["calm-moth", "1", "working"],
-      ["dusk-otter", "0", "resting"],
-    ])
+    expect(within(handed).getByRole("button", { expanded: true }).textContent).toBe("Tendies it started4")
+    expect(lines()).toEqual([["tidal-wren", "0"], ["quiet-heron", "0"], ["calm-moth", "1"], ["dusk-otter", "0"]])
+    fireEvent.click(within(handed).getByRole("button", { expanded: true }))
+    expect(lines()).toEqual([])
+    view.unmount()
+
+    shown(boardIn(SAMPLE_SCENE, { kind: "tendy", id: "dusk-otter", name: "dusk-otter" }))
+    expect((document.querySelector("[data-handed]") as HTMLElement).textContent).toBe("")
   })
 
   test("a row's ⋯ is a menu that renames, changes role, gives a new parent, starts over and archives, without opening the row", async () => {
@@ -236,7 +264,8 @@ describe("a garden's board", () => {
       garden: "tidal-wren",
       id: "page",
       regions: [{ region: note, view: { shape: "drawing", view: { by: "tidal-wren", html: "<p>Retries back off.</p>" } }, proposals: [] }],
-      tendy: null,
+      layout: { kind: "locked" },
+      tendy: QUIET_TENDY,
     })
     const frame = within(region("note")).getByTitle("Drawn by tidal-wren") as HTMLIFrameElement
 
@@ -250,7 +279,7 @@ describe("a garden's board", () => {
     const heard: string[] = []
     const view = render(
       <Surfacing.Provider value={{ conversation: (tendy) => <input aria-label="Message" onKeyDown={(event) => { if (event.key === "Escape") heard.push(tendy) }} />, canvas: () => null }}>
-        <GardenBoard board={HOME_BOARD} onAct={() => {}} />
+        <GardenBoard board={HOME_BOARD} onAct={() => {}} seat={null} onSeat={NO_SEAT} />
       </Surfacing.Provider>,
     )
 
@@ -263,14 +292,12 @@ describe("a garden's board", () => {
     expect(document.querySelector("[data-chat-tray]")).toBeNull()
   })
 
-  test("a long name in the header carries the whole name in its title, beside the layout state and New Tendy", () => {
+  test("a long name in a header a board draws carries the whole name in its title", () => {
     const long = "Rewrite the billing service so every endpoint caps its retries per plan and per endpoint alike"
-    drawn(withView(HOME_BOARD, "tendy", { shape: "tendy", view: { garden: "home", name: long, palette: "home", role: null, facts: [], said: "", layout: { kind: "changes", count: 1 }, canStart: true } }))
-    const name = within(region("tendy")).getByRole("heading", { name: long })
+    drawn(withView(HOME_BOARD, "tendy", { shape: "tendy", view: { garden: "home", name: long, palette: "home", role: null, facts: [], said: "" } }))
 
-    expect(name.getAttribute("title")).toBe(long)
-    expect(within(region("tendy")).getByRole("button", { name: "Lock layout" })).toBeDefined()
-    expect(within(region("tendy")).getByRole("button", { name: "New Tendy" })).toBeDefined()
+    expect(within(region("tendy")).getByRole("heading", { name: long }).getAttribute("title")).toBe(long)
+    expect(within(region("tendy")).queryByRole("button")).toBeNull()
   })
 
   test("a region removed and then added again under the same id draws once, as the latest proposal draws it, and lists each waiting proposal with its own Drop", () => {
@@ -308,6 +335,8 @@ describe("a garden's board", () => {
             refusing.refuse = reject
           })
         }}
+        seat={null}
+        onSeat={NO_SEAT}
       />,
     )
     const option = (name: string) => within(region("asks")).getByRole("button", { name }) as HTMLButtonElement
@@ -326,14 +355,12 @@ describe("a garden's board", () => {
     view.unmount()
   })
 
-  test("the board's Tendy floats over the bottom right corner with its bubble, taking no room from the board, and opens the chat tray and closes it again", () => {
+  test("the board's Tendy floats over a corner with its bubble, taking no room from the board; a press opens who it is, Spawn a Tendy and its chat, and closes again", () => {
     const { view, acts } = drawn(HOME_BOARD)
     const talk = view.getByRole("button", { name: "Talk to Billing rewrite" })
-    const floating = document.querySelector("[data-board-tendy]") as HTMLElement
 
-    expect(floating.closest("[data-region]")).toBeNull()
-    expect(floating.closest("[data-board]")).not.toBeNull()
-
+    expect(floating().closest("[data-region]")).toBeNull()
+    expect(floating().closest("[data-board]")).not.toBeNull()
     expect(view.getByText("1 ask waits on you.")).toBeDefined()
     expect(document.querySelector("[data-chat-tray]")).toBeNull()
 
@@ -341,18 +368,67 @@ describe("a garden's board", () => {
     expect(talk.getAttribute("aria-expanded")).toBe("true")
     expect(document.querySelector("[data-board] [data-chat-tray]")).not.toBeNull()
     expect(view.queryByText("1 ask waits on you.")).toBeNull()
+    expect(document.querySelector("[data-tendy-card]")!.textContent).toContain("Billing rewrite")
     expect(document.querySelector('[data-chat-tray] [data-tray-conversation="billing"]')).not.toBeNull()
     expect(acts).toEqual([])
 
     fireEvent.click(talk)
     expect(document.querySelector("[data-chat-tray]")).toBeNull()
+
+    fireEvent.click(talk)
+    fireEvent.click(view.getByRole("button", { name: "Spawn a Tendy" }))
+    expect(acts).toEqual([{ kind: "spawn", garden: "home" }])
+    expect(document.querySelector("[data-chat-tray]")).toBeNull()
   })
 
-  test("a board that draws its Tendy's conversation has no floating Tendy", () => {
-    const { view } = drawn(BILLING_BOARD)
+  test("a board that draws its Tendy's conversation still has its Tendy, in a corner the conversation leaves free, with its presses and no second conversation", () => {
+    const { view, acts } = drawn(BILLING_BOARD)
+    const tendy = view.getByRole("button", { name: "Billing rewrite" })
 
-    expect(view.queryByRole("button", { name: /^Talk to/ })).toBeNull()
-    expect(document.querySelector("[data-board-tendy]")).toBeNull()
+    expect(floating().getAttribute("data-corner")).toBe("top-right")
+    fireEvent.click(tendy)
+    expect(document.querySelector("[data-chat-tray] [data-tray-conversation]")).toBeNull()
+    expect(document.querySelector("[data-tendy-card]")!.textContent).toBe("Billing rewriteLeadsidle · in Home · 4 Tendies")
+    fireEvent.click(view.getByRole("button", { name: "Spawn a Tendy" }))
+    expect(acts).toEqual([{ kind: "spawn", garden: "billing" }])
+  })
+
+  test("the Tendy is carried to the corner it is dropped nearest and stays there; a carry opens nothing, and a short slip of the pointer is still a press", () => {
+    const view = render(<Seated board={HOME_BOARD} onAct={() => {}} />)
+    const board = document.querySelector("[data-board]") as HTMLElement
+    board.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1000, height: 800, right: 1000, bottom: 800, x: 0, y: 0, toJSON: () => ({}) })
+    const tendy = () => view.getByRole("button", { name: "Talk to Billing rewrite" })
+    const carry = (to: { readonly clientX: number; readonly clientY: number }) => {
+      fireEvent.pointerDown(tendy(), { button: 0, clientX: 950, clientY: 760 })
+      act(() => {
+        window.dispatchEvent(new PointerEvent("pointermove", to))
+        window.dispatchEvent(new PointerEvent("pointerup", to))
+      })
+      fireEvent.click(tendy())
+    }
+
+    carry({ clientX: 120, clientY: 90 })
+    expect(floating().getAttribute("data-corner")).toBe("top-left")
+    expect(document.querySelector("[data-chat-tray]")).toBeNull()
+
+    carry({ clientX: 953, clientY: 762 })
+    expect(floating().getAttribute("data-corner")).toBe("top-left")
+    expect(document.querySelector("[data-chat-tray]")).not.toBeNull()
+  })
+
+  test("Tuck away shrinks the Tendy to a small mark that keeps saying an ask waits, and a press on it brings the Tendy back", () => {
+    const view = render(<Seated board={HOME_BOARD} onAct={() => {}} />)
+
+    fireEvent.click(view.getByRole("button", { name: "Talk to Billing rewrite" }))
+    fireEvent.click(view.getByRole("button", { name: "Tuck away" }))
+    expect(floating().getAttribute("data-board-tendy")).toBe("tucked")
+    expect(document.querySelector("[data-chat-tray]")).toBeNull()
+    expect(view.queryByText("1 ask waits on you.")).toBeNull()
+    expect(floating().querySelector("[data-waiting]")!.getAttribute("title")).toBe("1 ask waits on you.")
+
+    fireEvent.click(view.getByRole("button", { name: "Bring Billing rewrite back" }))
+    expect(floating().getAttribute("data-board-tendy")).toBe("")
+    expect(view.getByText("1 ask waits on you.")).toBeDefined()
   })
 
   test("when the board's Tendy is not set, its tray offers the Tendies to set, each a press with a glyph", () => {
@@ -361,9 +437,9 @@ describe("a garden's board", () => {
     fireEvent.click(view.getByRole("button", { name: "Talk to Home" }))
     const tray = document.querySelector("[data-chat-tray]") as HTMLElement
     const presses = within(tray).getAllByRole("button")
-    expect(presses.map((press) => press.textContent)).toEqual(["Billing rewrite", "tidal-wren", "quiet-heron", "calm-moth", "dusk-otter", "Phone pairing"])
+    expect(presses.map((press) => press.textContent)).toEqual(["Spawn a Tendy", "Tuck away", "Billing rewrite", "tidal-wren", "quiet-heron", "calm-moth", "dusk-otter", "Phone pairing"])
     expect(presses.every((press) => press.querySelector("svg") !== null)).toBe(true)
-    fireEvent.click(presses[3]!)
+    fireEvent.click(presses[5]!)
     expect(acts).toEqual([{ kind: "home-tendy", tendy: "calm-moth" }])
   })
 
@@ -389,10 +465,10 @@ describe("a garden's board", () => {
     expect(view.getByRole("heading", { name: "Home" })).toBeDefined()
   })
 
-  test("the header's state slot reads layout locked, or counts the changes beside Discard and Lock layout, each with a glyph", () => {
+  test("a locked board says nothing about its layout; one with changes counts them in a strip over the board, beside Discard and Lock layout, each with a glyph", () => {
     const locked = drawn(HOME_BOARD)
-    expect(within(region("tendy")).getByText("layout locked")).toBeDefined()
-    expect(within(region("tendy")).queryByRole("button", { name: "Lock layout" })).toBeNull()
+    expect(document.querySelector("[data-layout]")).toBeNull()
+    expect(locked.view.queryByText(/layout/)).toBeNull()
     locked.view.unmount()
 
     const { acts } = drawn(
@@ -404,10 +480,11 @@ describe("a garden's board", () => {
         ]),
       }),
     )
-    const header = region("tendy")
-    expect(within(header).getByText("2 changes")).toBeDefined()
-    const discard = within(header).getByRole("button", { name: "Discard" })
-    const lock = within(header).getByRole("button", { name: "Lock layout" })
+    const strip = document.querySelector('[data-layout="changes"]') as HTMLElement
+    expect(strip.closest("[data-region]")).toBeNull()
+    expect(within(strip).getByText("2 changes to this layout")).toBeDefined()
+    const discard = within(strip).getByRole("button", { name: "Discard" })
+    const lock = within(strip).getByRole("button", { name: "Lock layout" })
     expect([discard, lock].every((press) => press.querySelector("svg") !== null)).toBe(true)
 
     fireEvent.click(lock)

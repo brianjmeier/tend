@@ -13,7 +13,7 @@ import type { HomeTendy } from "../../../protocol/src/garden-home"
 import { asking, role, snapshotOf, tendy, working, type Conversation, type Planted } from "../../../gardens/test-support/world"
 import { preloadBoardCanvas } from "../boards/LazyBoardCanvas"
 import { GardenApp, HOME_OPENING } from "./GardenApp"
-import { NewTendyDialog } from "./NewTendyDialog"
+import { SpawnTendyDialog } from "./SpawnTendyDialog"
 
 afterEach(cleanup)
 
@@ -120,7 +120,12 @@ const opened = (board: GardenBoard, answers: (client: FakeTendClient, call: Call
 }
 
 const region = (id: string): HTMLElement | null => document.querySelector(`[data-region="${id}"]`)
-const header = (): HTMLElement => region("tendy")!
+const strip = (): HTMLElement => document.querySelector('[data-layout="changes"]') as HTMLElement
+const boardTendy = (): HTMLElement => document.querySelector("[data-board-tendy] button") as HTMLElement
+const spawnFromTendy = () => {
+  fireEvent.click(boardTendy())
+  fireEvent.click(within(document.querySelector("[data-chat-tray]") as HTMLElement).getByRole("button", { name: "Spawn a Tendy" }))
+}
 
 describe("the garden app on a live snapshot", () => {
   test("opens on Home, drawn from the snapshot, with no station shell", () => {
@@ -143,17 +148,17 @@ describe("the garden app on a live snapshot", () => {
     })
 
     expect(within(region("note")!).getByRole("button", { name: "Keep" })).toBeDefined()
-    expect(within(header()).getByText("1 change")).toBeDefined()
+    expect(within(strip()).getByText("1 change to this layout")).toBeDefined()
     fireEvent.click(within(region("note")!).getByRole("button", { name: "Keep" }))
     expect(calls).toEqual([])
     await act(async () => {
-      fireEvent.click(within(header()).getByRole("button", { name: "Lock layout" }))
+      fireEvent.click(within(strip()).getByRole("button", { name: "Lock layout" }))
     })
 
     expect(calls).toEqual([["lock", "billing"]])
     expect(within(region("note")!).queryByRole("button", { name: "Keep" })).toBeNull()
     expect(within(region("note")!).queryByRole("button", { name: "Drop" })).toBeNull()
-    expect(within(header()).getByText("layout locked")).toBeDefined()
+    expect(document.querySelector("[data-layout]")).toBeNull()
   })
 
   test("Discard sends the discard, and the board is as it was before the proposal", async () => {
@@ -162,13 +167,13 @@ describe("the garden app on a live snapshot", () => {
     })
 
     await act(async () => {
-      fireEvent.click(within(header()).getByRole("button", { name: "Discard" }))
+      fireEvent.click(within(strip()).getByRole("button", { name: "Discard" }))
     })
 
     expect(calls).toEqual([["discard", "billing"]])
     expect(region("note")).toBeNull()
     expect([...document.querySelectorAll("[data-region]")].map((each) => each.getAttribute("data-region"))).toEqual(SAMPLE_BOARDS.garden.regions.map((each) => each.id))
-    expect(within(header()).getByText("layout locked")).toBeDefined()
+    expect(document.querySelector("[data-layout]")).toBeNull()
   })
 
   test("Drop sends the drop for that proposal alone", async () => {
@@ -181,19 +186,19 @@ describe("the garden app on a live snapshot", () => {
     expect(calls).toEqual([["drop", "billing", "proposal-1"]])
   })
 
-  test("New Tendy in a Tendy's garden offers the roles it offers, starts the Tendy under it for what it is for, and opens the new Tendy's tab", async () => {
+  test("Spawn a Tendy in a Tendy's garden offers the roles it offers, starts the Tendy under it for what it is for, and opens the new Tendy's tab", async () => {
     const { view, calls } = opened(LOCKED, (client, call) => {
       if (call[0] === "start") client.publish(ready(withSprout(2, BILLING_IS_HOME)))
     })
 
-    fireEvent.click(within(header()).getByRole("button", { name: "New Tendy" }))
-    const dialog = view.getByRole("dialog", { name: "New Tendy in Billing rewrite" })
+    spawnFromTendy()
+    const dialog = view.getByRole("dialog", { name: "Spawn a Tendy in Billing rewrite" })
     expect(within(dialog).getByRole("button", { name: "Workers" })).toBeDefined()
-    expect((within(dialog).getByRole("button", { name: /^Start/ }) as HTMLButtonElement).disabled).toBe(true)
+    expect((within(dialog).getByRole("button", { name: /^Spawn/ }) as HTMLButtonElement).disabled).toBe(true)
     fireEvent.input(within(dialog).getByRole("textbox", { name: "What it is for" }), { target: { value: "Add the products test" } })
     expect(within(dialog).getAllByRole("button").every((press) => press.querySelector("svg") !== null)).toBe(true)
     await act(async () => {
-      fireEvent.click(within(dialog).getByRole("button", { name: /^Start/ }))
+      fireEvent.click(within(dialog).getByRole("button", { name: /^Spawn/ }))
     })
 
     expect(calls).toEqual([["start", "workers", "Add the products test", "billing"]])
@@ -206,8 +211,8 @@ describe("the garden app on a live snapshot", () => {
     const { view, calls } = opened(LOCKED, () => {})
     fireEvent.click(document.querySelector('[role="tab"]')!)
 
-    fireEvent.click(within(view.getByRole("tablist")).getByRole("button", { name: "New Tendy" }))
-    const dialog = view.getByRole("dialog", { name: "New Tendy in Home" })
+    fireEvent.click(within(view.getByRole("tablist")).getByRole("button", { name: "Spawn a Tendy" }))
+    const dialog = view.getByRole("dialog", { name: "Spawn a Tendy in Home" })
     fireEvent.click(within(dialog).getByRole("button", { name: "Workers" }))
     expect(view.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Workers"])
     fireEvent.input(within(dialog).getByRole("textbox", { name: "What it is for" }), { target: { value: "Tidy the README" } })
@@ -269,7 +274,7 @@ describe("the garden app on a live snapshot", () => {
 
     fireEvent.click(document.querySelector('[role="tab"]')!)
     fireEvent.keyDown(document.body, { key: "k", metaKey: true })
-    expect(rows()).toEqual(["New Tendyin Home", "ArchiveRestore or delete what was archived", "Home1 Tendy", "Billing rewriteLeads · in Home"])
+    expect(rows()).toEqual(["Spawn a Tendyin Home", "ArchiveRestore or delete what was archived", "Home1 Tendy", "Billing rewriteLeads · in Home"])
     fireEvent.input(view.getByRole("combobox"), { target: { value: "billing" } })
     expect(rows()).toEqual(["Billing rewriteLeads · in Home"])
     fireEvent.keyDown(view.getByRole("combobox"), { key: "Enter" })
@@ -284,7 +289,7 @@ describe("the garden app on a live snapshot", () => {
     fireEvent.click(view.getByRole("button", { name: /Jump to a garden or a Tendy/ }))
     fireEvent.click(document.querySelector('[data-palette] [role="option"]')!)
     expect(document.querySelector("[data-palette]")).toBeNull()
-    expect(view.getByRole("dialog", { name: "New Tendy in Billing rewrite" })).toBeDefined()
+    expect(view.getByRole("dialog", { name: "Spawn a Tendy in Billing rewrite" })).toBeDefined()
   })
 
   test("⌘K puts what was run before first, and restores an archived Tendy and opens it", async () => {
@@ -301,7 +306,7 @@ describe("the garden app on a live snapshot", () => {
     await act(frame)
 
     await openPalette()
-    expect(rows()).toEqual(["Billing rewriteLeads · in Home", "New Tendyin Billing rewrite", "ArchiveRestore or delete what was archived", "Home1 Tendy"])
+    expect(rows()).toEqual(["Billing rewriteLeads · in Home", "Spawn a Tendyin Billing rewrite", "ArchiveRestore or delete what was archived", "Home1 Tendy"])
 
     fireEvent.input(view.getByRole("combobox"), { target: { value: "retired" } })
     expect(rows()).toEqual(["Retired ideaArchived · restore and open"])
@@ -386,11 +391,11 @@ describe("the garden app on a live snapshot", () => {
     expect(within(region("tendies")!).queryByRole("button", { name: /^Needs you/ })).toBeNull()
   })
 
-  test("Answer on an asking Tendy's row opens its garden, where its conversation holds the question", () => {
+  test("a press on an asking Tendy's row opens its garden, where its conversation holds the question", () => {
     const client = createFakeTendClient(ready(snapshotWith(LOCKED, 1)))
     render(<GardenApp client={client} opening={HOME_OPENING} />)
 
-    fireEvent.click(within(region("tendies")!).getByRole("button", { name: "Answer" }))
+    fireEvent.click(region("tendies")!.querySelector('[data-tendy="billing"]')!)
     expect(document.querySelector('[role="tab"][aria-selected="true"]')!.textContent).toBe("Billing rewrite")
     expect(document.querySelector('[data-conversation="billing"]')).not.toBeNull()
   })
@@ -421,7 +426,7 @@ describe("the garden app on a live snapshot", () => {
     await act(frame)
     const pressedTool = () => region("canvas")!.querySelector('button[aria-pressed="true"]')?.getAttribute("aria-label")
     expect(pressedTool()).toBe("Select")
-    const newTendy = within(header()).getByRole("button", { name: "New Tendy" })
+    const newTendy = boardTendy()
 
     await act(async () => {
       newTendy.focus()
@@ -439,11 +444,11 @@ describe("the garden app on a live snapshot", () => {
     view.unmount()
   })
 
-  test("the New Tendy dialog closes when the garden it was opened for leaves, and stays closed when it comes back", async () => {
+  test("the Spawn a Tendy dialog closes when the garden it was opened for leaves, and stays closed when it comes back", async () => {
     const { view, client, calls } = opened(LOCKED, () => {})
 
-    fireEvent.click(within(header()).getByRole("button", { name: "New Tendy" }))
-    expect(view.getByRole("dialog", { name: "New Tendy in Billing rewrite" })).toBeDefined()
+    spawnFromTendy()
+    expect(view.getByRole("dialog", { name: "Spawn a Tendy in Billing rewrite" })).toBeDefined()
     await act(async () => {
       client.publish(ready(gardenOf(2, [], BILLING_IS_HOME)))
     })
@@ -455,7 +460,7 @@ describe("the garden app on a live snapshot", () => {
     expect(calls).toEqual([])
   })
 
-  test("⌘K's New Tendy clears the refusal strip, as the header's New Tendy does", async () => {
+  test("⌘K's Spawn a Tendy clears the refusal strip, as the Tendy's Spawn a Tendy does", async () => {
     const state = ready(snapshotWith(LOCKED, 1))
     const reads: string[] = []
     const read = async () => {
@@ -473,7 +478,7 @@ describe("the garden app on a live snapshot", () => {
     fireEvent.keyDown(view.getByRole("combobox"), { key: "Enter" })
     await act(frame)
 
-    expect(view.getByRole("dialog", { name: "New Tendy in Billing rewrite" })).toBeDefined()
+    expect(view.getByRole("dialog", { name: "Spawn a Tendy in Billing rewrite" })).toBeDefined()
     expect(document.querySelector("[data-board-refusal]")).toBeNull()
     view.unmount()
   })
@@ -513,7 +518,7 @@ describe("the garden app on a live snapshot", () => {
     fireEvent.keyDown(document.body, { key: "k" })
     expect(document.querySelector("[data-palette]")).toBeNull()
     fireEvent.keyDown(document.body, { key: "k", metaKey: true })
-    expect(rows()[0]).toBe("New Tendyin Billing rewrite")
+    expect(rows()[0]).toBe("Spawn a Tendyin Billing rewrite")
   })
 
   test("⌘K from a tab whose Tendy has left acts on Home", async () => {
@@ -525,7 +530,7 @@ describe("the garden app on a live snapshot", () => {
     })
     expect(document.querySelector('[role="tabpanel"]')!.textContent).toContain("Billing rewrite is no longer here.")
     fireEvent.keyDown(document.body, { key: "k", metaKey: true })
-    expect(rows()[0]).toBe("New Tendyin Home")
+    expect(rows()[0]).toBe("Spawn a Tendyin Home")
   })
 
   test("⌘K holds still while it repeats, once another handler took it, and while a modal dialog is open; the jump palette's own dialog still takes it", () => {
@@ -556,14 +561,14 @@ describe("the garden app on a live snapshot", () => {
     }
   })
 
-  test("⌘K holds still while the New Tendy dialog is open", () => {
+  test("⌘K holds still while the Spawn a Tendy dialog is open", () => {
     const { view } = opened(LOCKED, () => {})
 
-    fireEvent.click(within(header()).getByRole("button", { name: "New Tendy" }))
+    spawnFromTendy()
     fireEvent.keyDown(document.body, { key: "k", metaKey: true })
 
     expect(document.querySelector("[data-palette]")).toBeNull()
-    expect(view.getByRole("dialog", { name: "New Tendy in Billing rewrite" })).toBeDefined()
+    expect(view.getByRole("dialog", { name: "Spawn a Tendy in Billing rewrite" })).toBeDefined()
   })
 
   test("when Home's Tendy changes under an open tray, the tray's conversation starts afresh for the new Tendy", async () => {
@@ -622,11 +627,11 @@ describe("the garden app on a live snapshot", () => {
     expect(view.queryByRole("dialog", { name: "Rename session" })).toBeNull()
   })
 
-  test("New Tendy falls back to the first role offered when the role it had leaves the offer", async () => {
+  test("Spawn a Tendy falls back to the first role offered when the role it had leaves the offer", async () => {
     const roles = (...offered: readonly string[]) => offered.map((value) => ({ value, label: value }))
     const started: string[] = []
     const dialog = (offered: readonly { readonly value: string; readonly label: string }[]) => (
-      <NewTendyDialog
+      <SpawnTendyDialog
         garden="Home"
         roles={offered}
         onStart={async (role) => {
@@ -637,12 +642,12 @@ describe("the garden app on a live snapshot", () => {
     )
     const view = render(dialog(roles("Reviewers", "Workers")))
     view.rerender(dialog(roles("Workers")))
-    const shown = view.getByRole("dialog", { name: "New Tendy in Home" })
+    const shown = view.getByRole("dialog", { name: "Spawn a Tendy in Home" })
 
     expect(within(shown).getByRole("button", { name: "Workers" })).toBeDefined()
     fireEvent.input(within(shown).getByRole("textbox", { name: "What it is for" }), { target: { value: "Tidy the README" } })
     await act(async () => {
-      fireEvent.click(within(shown).getByRole("button", { name: /^Start/ }))
+      fireEvent.click(within(shown).getByRole("button", { name: /^Spawn/ }))
     })
     expect(started).toEqual(["Workers"])
   })

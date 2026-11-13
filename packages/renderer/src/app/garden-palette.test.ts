@@ -43,7 +43,7 @@ describe("the garden shell's command menu", () => {
 
     expect(drawn("", world(history))).toEqual([
       ["Recent", ["Billing retries", "Phone pairing"]],
-      ["Actions", ["New Tendy", "Archive"]],
+      ["Actions", ["Spawn a Tendy", "Archive"]],
       ["Tendies", ["Home", "Billing rewrite"]],
     ])
   })
@@ -59,7 +59,7 @@ describe("the garden shell's command menu", () => {
   test("the section with the closest match leads: a Tendy named by what was typed comes before an action that only mentions it", () => {
     expect(drawn("retries", { ...world(), at: "retries" })).toEqual([
       ["Tendies", ["Billing retries"]],
-      ["Actions", ["New Tendy"]],
+      ["Actions", ["Spawn a Tendy"]],
     ])
   })
 
@@ -68,22 +68,22 @@ describe("the garden shell's command menu", () => {
     expect(drawn("called-pairing")).toEqual([["Tendies", ["Phone pairing"]]])
   })
 
-  test("New Tendy from a garden the snapshot no longer shows reads as in Home, and starts the Tendy there", () => {
-    const [actions] = gardenPaletteSections("> new", { ...world(), at: "long-gone" })
+  test("Spawn a Tendy from a garden the snapshot no longer shows reads as in Home, and starts the Tendy there", () => {
+    const [actions] = gardenPaletteSections("> spawn", { ...world(), at: "long-gone" })
 
-    expect(actions!.rows.map((row) => [row.label, row.sub, row.run])).toEqual([["New Tendy", "in Home", { kind: "new-tendy", garden: "home" }]])
+    expect(actions!.rows.map((row) => [row.label, row.sub, row.run])).toEqual([["Spawn a Tendy", "in Home", { kind: "spawn", garden: "home" }]])
   })
 
   test("'>' lists actions only", () => {
-    expect(drawn(">")).toEqual([["Actions", ["New Tendy", "Archive"]]])
-    expect(drawn("> new")).toEqual([["Actions", ["New Tendy"]]])
+    expect(drawn(">")).toEqual([["Actions", ["Spawn a Tendy", "Archive"]]])
+    expect(drawn("> new")).toEqual([["Actions", ["Spawn a Tendy"]]])
     expect(drawn("> billing")).toEqual([])
   })
 
   test("'>' lists actions alone, even when something was run before", () => {
     const history = paletteHistoryOf([{ row: "tendy-pairing", query: "", at: NOW - MINUTE }])
 
-    expect(drawn(">", world(history))).toEqual([["Actions", ["New Tendy", "Archive"]]])
+    expect(drawn(">", world(history))).toEqual([["Actions", ["Spawn a Tendy", "Archive"]]])
   })
 
   test("Archive is an action that opens the archive in a tab", () => {
@@ -107,7 +107,7 @@ describe("the garden shell's command menu", () => {
     const history = paletteHistoryOf(Array.from({ length: 4 }, (_, at) => ({ row: "archive", query: "", at: NOW - at * MINUTE })))
 
     expect(drawn("", world(history))).toEqual([
-      ["Actions", ["New Tendy", "Archive"]],
+      ["Actions", ["Spawn a Tendy", "Archive"]],
       ["Tendies", ["Home", "Billing rewrite", "Billing retries", "Phone pairing"]],
     ])
   })

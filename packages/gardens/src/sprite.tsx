@@ -4,9 +4,9 @@ const SPRITE_ROOT = "/tendy"
 const WIDTH = 60
 const HEIGHT = 64
 
-type SpriteSize = "small" | "big"
+type SpriteSize = "mini" | "small" | "big"
 
-const SCALE: Readonly<Record<SpriteSize, number>> = { small: 0.375, big: 1.5 }
+const SCALE: Readonly<Record<SpriteSize, number>> = { mini: 0.3, small: 0.375, big: 1.5 }
 
 const SPRITE: Readonly<Record<Palette, string>> = {
   "station-1": "sage",

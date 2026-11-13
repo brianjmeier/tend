@@ -166,7 +166,7 @@ const chatPort = (snapshot: Snapshot, spoken: { prompts: unknown[]; responses: u
   }
 }
 
-const mount = (snapshot: Snapshot, options: { presentation?: ConversationPresentation; machineFiles?: TendMachineFilesPort; transcript?: TendChatPort["transcript"]; chat?: Partial<TendChatPort>; onPrompt?: (input: Parameters<TendChatPort["prompt"]>[1]) => Promise<void>; alive?: boolean; aliveToggle?: boolean; released?: true; draw?: unknown; agent?: string; stationFrame?: TendBoardStation["frame"]; sessionProgram?: string; byId?: Readonly<Record<string, Snapshot>>; also?: readonly TendBoardSession[]; boards?: Readonly<Record<string, BoardRecord>>; interruptedTurn?: NonNullable<TendBoardSession["conversation"]>["interruptedTurn"]; waitingForAgent?: NonNullable<TendBoardSession["conversation"]>["waitingForAgent"]; zone?: string; onOpenSession?: (id: string, how: string) => void; drawer?: { readonly open: boolean; readonly onToggle: () => void; readonly onHide?: () => void }; machine?: string; sshHost?: string; clock?: Clock; clipboard?: Clipboard; head?: ReactNode; composerLead?: ReactNode; revive?: () => Promise<void>; configureStationDefaults?: TendClientPort["configureStationDefaults"]; recovery?: MachineRecovery; aims?: MailAims } = {}) => {
+const mount = (snapshot: Snapshot, options: { presentation?: ConversationPresentation; machineFiles?: TendMachineFilesPort; transcript?: TendChatPort["transcript"]; chat?: Partial<TendChatPort>; onPrompt?: (input: Parameters<TendChatPort["prompt"]>[1]) => Promise<void>; alive?: boolean; aliveToggle?: boolean; released?: true; draw?: unknown; agent?: string; stationFrame?: TendBoardStation["frame"]; sessionProgram?: string; byId?: Readonly<Record<string, Snapshot>>; also?: readonly TendBoardSession[]; boards?: Readonly<Record<string, BoardRecord>>; interruptedTurn?: NonNullable<TendBoardSession["conversation"]>["interruptedTurn"]; waitingForAgent?: NonNullable<TendBoardSession["conversation"]>["waitingForAgent"]; zone?: string; onOpenSession?: (id: string, how: string) => void; drawer?: { readonly open: boolean; readonly onToggle: () => void; readonly onHide?: () => void }; machine?: string; sshHost?: string; clock?: Clock; clipboard?: Clipboard; head?: ReactNode; composerLead?: ReactNode; deck?: ReactNode; revive?: () => Promise<void>; configureStationDefaults?: TendClientPort["configureStationDefaults"]; recovery?: MachineRecovery; aims?: MailAims } = {}) => {
   const spoken = { prompts: [] as unknown[], responses: [] as unknown[], forks: [] as string[], aborts: 0, revives: [] as string[], mails: [] as unknown[] }
   const base = session("s1", options.alive, options.machine)
   const root: TendBoardSession = options.sessionProgram === undefined ? base : { ...base, conversation: { ...base.conversation!, program: options.sessionProgram } }
@@ -186,6 +186,7 @@ const mount = (snapshot: Snapshot, options: { presentation?: ConversationPresent
     ...(options.sshHost === undefined ? {} : { sshHost: options.sshHost }),
     ...(options.head === undefined ? {} : { head: options.head }),
     ...(options.composerLead === undefined ? {} : { composerLead: options.composerLead }),
+    ...(options.deck === undefined ? {} : { deck: options.deck }),
   }
   let setAlive: (alive: boolean) => void = () => {}
   const surfaceFor = (live: TendBoardSession) => <SessionSurface {...surfaceProps} session={live} sessions={new Map([live, ...(options.also ?? [])].map((entry) => [entry.id, entry]))} />
@@ -2090,6 +2091,23 @@ describe("the transcript", () => {
     const soloWidget = await widgetOf(alone.view.container)
     expect(alone.view.container.querySelector("[data-subagent-deck]")).toBeNull()
     expect(soloWidget).toBeDefined()
+  })
+
+  test("a deck handed in stands where the workers deck would, in place of it; handed nothing to show, no deck stands at all", async () => {
+    const draw = { workers: [
+      { slot: "p", sessionId: "s1", supervisor: null, goal: "Extract", state: "running" },
+      { slot: "c", sessionId: "c1", supervisor: "s1", goal: "rank the boxes", state: "running", createdAt: surfaceIso(-14 * MINUTE) },
+    ] }
+    const also = [{ ...session("c1"), displayName: "rank the boxes", conversation: { ...session("c1").conversation!, status: "running" as const } }]
+    const { view } = mount({ status: "running", items: [user("split the work")] }, { draw, also, deck: <div data-own-deck="">Tendies it started</div> })
+    const own = await waitFor(() => view.container.querySelector("[data-own-deck]") as HTMLElement)
+    expect(view.container.querySelector("[data-subagent-deck]")).toBeNull()
+    expect((view.container.querySelector("[data-transcript]") as HTMLElement).contains(own)).toBe(false)
+    expect(own.compareDocumentPosition(view.container.querySelector("[data-composer]") as HTMLElement) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+
+    const none = mount({ status: "running", items: [user("split the work")] }, { draw, also, deck: null })
+    await waitFor(() => expect(none.view.container.querySelector("[data-composer]")).not.toBeNull())
+    expect(none.view.container.querySelector("[data-subagent-deck]")).toBeNull()
   })
 
   test("the deck is PINNED over the composer, out of the scroll, leaving the live leaf anchored directly over the composer", async () => {

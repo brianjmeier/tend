@@ -1,13 +1,13 @@
 import { Popover } from "@base-ui/react/popover"
-import { Component, useContext, useState, type ReactNode } from "react"
+import { Component, useContext, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react"
 
 import { cx } from "../../kit/src/cx"
 import { Icon } from "../../kit/src/icons"
-import { FOCUS_RING, Press } from "../../kit/src/primitives"
-import { Acting, RegionHeading, RENDERS, Surfacing } from "./regions"
+import { FOCUS_RING, Press, StateWord } from "../../kit/src/primitives"
+import { Acting, RegionHeading, RENDERS, RoleChip, Surfacing } from "./regions"
 import { Sprite } from "./sprite"
 import { COMPONENTS, GRID_COLUMNS, type Region } from "../../protocol/src/garden-template"
-import type { Acts, Board, FloatingTendy, ProposalView, SourceView, Talk } from "./views"
+import type { Acts, Board, BoardRegion, FloatingTendy, ProposalView, SourceView, Talk } from "./views"
 
 type Guarded = { readonly name: string; readonly children: ReactNode }
 
@@ -88,7 +88,7 @@ function TrayBody({ talk, act }: { readonly talk: Talk; readonly act: Acts }) {
   if (talk.kind === "tendy") {
     return (
       <div className="flex h-[min(560px,70vh)] min-h-0 flex-col" data-tray-conversation={talk.tendy}>
-        {conversation(talk.tendy)}
+        {conversation(talk.tendy, null)}
       </div>
     )
   }
@@ -103,23 +103,124 @@ function TrayBody({ talk, act }: { readonly talk: Talk; readonly act: Acts }) {
   )
 }
 
-function Floating({ tendy, act, within }: { readonly tendy: FloatingTendy; readonly act: Acts; readonly within: HTMLElement | null }) {
+export const CORNERS = ["bottom-right", "bottom-left", "top-right", "top-left"] as const
+
+export type Corner = (typeof CORNERS)[number]
+
+export type Seat = { readonly corner: Corner; readonly tucked: boolean }
+
+const isRight = (corner: Corner): boolean => corner.endsWith("right")
+const isBottom = (corner: Corner): boolean => corner.startsWith("bottom")
+
+const regionAt = (regions: readonly BoardRegion[], corner: Corner): BoardRegion | undefined => {
+  const onEdge = regions.filter(({ region }) => (isRight(corner) ? region.area.column + region.area.columns - 1 === GRID_COLUMNS : region.area.column === 1))
+  const reach = ({ region }: BoardRegion): number => (isBottom(corner) ? -(region.area.row + region.area.rows) : region.area.row)
+  return [...onEdge].sort((left, right) => reach(left) - reach(right))[0]
+}
+
+export const restingSeat = (regions: readonly BoardRegion[]): Seat => ({
+  corner: CORNERS.find((corner) => regionAt(regions, corner)?.view?.shape !== "conversation") ?? "bottom-right",
+  tucked: false,
+})
+
+type Box = { readonly left: number; readonly top: number; readonly width: number; readonly height: number }
+
+const cornerAt = (box: Box, x: number, y: number): Corner => {
+  const side = x < box.left + box.width / 2 ? "left" : "right"
+  return y < box.top + box.height / 2 ? `top-${side}` : `bottom-${side}`
+}
+
+const CARRY_SLOP = 8
+
+const SEAT_PLACE: Readonly<Record<Corner, string>> = {
+  "bottom-right": "bottom-2 right-4 flex-col items-end",
+  "bottom-left": "bottom-2 left-4 flex-col items-start",
+  "top-right": "top-2 right-4 flex-col-reverse items-end",
+  "top-left": "top-2 left-4 flex-col-reverse items-start",
+}
+
+function Floating({
+  tendy,
+  garden,
+  act,
+  within,
+  seat,
+  onSeat,
+}: {
+  readonly tendy: FloatingTendy
+  readonly garden: string
+  readonly act: Acts
+  readonly within: HTMLElement | null
+  readonly seat: Seat
+  readonly onSeat: (seat: Seat) => void
+}) {
   const [open, setOpen] = useState(false)
+  const [carry, setCarry] = useState<{ readonly dx: number; readonly dy: number } | null>(null)
+  const carried = useRef(false)
+  const lift = (event: ReactPointerEvent<HTMLElement>) => {
+    if (event.button !== 0 || within === null) return
+    const from = { x: event.clientX, y: event.clientY }
+    carried.current = false
+    const move = (moved: PointerEvent) => {
+      const dx = moved.clientX - from.x
+      const dy = moved.clientY - from.y
+      if (!carried.current && Math.hypot(dx, dy) < CARRY_SLOP) return
+      carried.current = true
+      setCarry({ dx, dy })
+    }
+    const land = (landed: PointerEvent) => {
+      window.removeEventListener("pointermove", move)
+      window.removeEventListener("pointerup", land)
+      setCarry(null)
+      if (carried.current) onSeat({ corner: cornerAt(within.getBoundingClientRect(), landed.clientX, landed.clientY), tucked: seat.tucked })
+    }
+    window.addEventListener("pointermove", move)
+    window.addEventListener("pointerup", land)
+  }
+  const pressed = (press: () => void) => {
+    if (carried.current) {
+      carried.current = false
+      return
+    }
+    press()
+  }
+  const place = cx("absolute flex gap-[6px]", SEAT_PLACE[seat.corner], carry !== null && "cursor-grabbing")
+  const offset = carry === null ? undefined : { transform: `translate(${carry.dx}px, ${carry.dy}px)` }
+  if (seat.tucked) {
+    return (
+      <div data-board-tendy="tucked" data-corner={seat.corner} className={cx(place, "pointer-events-none")} style={offset}>
+        <button
+          type="button"
+          aria-label={`Bring ${tendy.name} back`}
+          className={cx("pointer-events-auto relative flex cursor-pointer rounded-press border border-line bg-paper p-[3px] shadow-pop", FOCUS_RING)}
+          onPointerDown={lift}
+          onClick={() => pressed(() => onSeat({ corner: seat.corner, tucked: false }))}
+        >
+          <Sprite palette={tendy.palette} size="small" />
+          {tendy.bubble === null ? null : <span data-waiting="" className="absolute -right-[3px] -top-[3px] h-2 w-2 rounded-full bg-amber" title={tendy.bubble} />}
+        </button>
+      </div>
+    )
+  }
   return (
-    <Popover.Root open={open} onOpenChange={(next) => setOpen(next)}>
-      <div data-board-tendy="" className="pointer-events-none absolute bottom-2 right-4 flex items-end gap-[6px]">
+    <Popover.Root open={open} onOpenChange={(next) => pressed(() => setOpen(next))}>
+      <div data-board-tendy="" data-corner={seat.corner} className={cx(place, "pointer-events-none")} style={offset}>
         {tendy.bubble === null || open ? null : (
-          <span className="pointer-events-auto mb-8 rounded-[12px_12px_2px_12px] border border-line-strong bg-paper px-[10px] py-[6px] text-meta text-ink shadow-pop">{tendy.bubble}</span>
+          <span className="pointer-events-auto whitespace-nowrap rounded-[12px] border border-line-strong bg-card px-[10px] py-[6px] text-meta text-ink shadow-pop">{tendy.bubble}</span>
         )}
-        <Popover.Trigger aria-label={`Talk to ${tendy.name}`} className={cx("pointer-events-auto cursor-pointer rounded-card border-0 bg-transparent p-0", FOCUS_RING)}>
+        <Popover.Trigger
+          aria-label={tendy.talk === null ? tendy.name : `Talk to ${tendy.name}`}
+          className={cx("pointer-events-auto cursor-pointer touch-none rounded-card border-0 bg-transparent p-0", FOCUS_RING)}
+          onPointerDown={lift}
+        >
           <Sprite palette={tendy.palette} size="big" />
         </Popover.Trigger>
       </div>
       <Popover.Portal container={within}>
-        <Popover.Positioner side="top" align="end" sideOffset={6} className="z-[var(--z-menu)]">
+        <Popover.Positioner side={isBottom(seat.corner) ? "top" : "bottom"} align={isRight(seat.corner) ? "end" : "start"} sideOffset={6} className="z-[var(--z-menu)]">
           <Popover.Popup
             data-chat-tray=""
-            className="w-[480px] rounded-palette border border-line-strong bg-paper px-3 py-3 shadow-pop outline-none"
+            className={cx("flex flex-col gap-3 rounded-palette border border-line-strong bg-card px-3 py-3 shadow-pop outline-none", tendy.talk === null ? "w-[300px]" : "w-[480px]")}
             onKeyDownCapture={(event) => {
               if (event.key !== "Escape") return
               event.preventDefault()
@@ -127,7 +228,40 @@ function Floating({ tendy, act, within }: { readonly tendy: FloatingTendy; reado
               setOpen(false)
             }}
           >
-            <TrayBody talk={tendy.talk} act={act} />
+            <div className="flex min-w-0 items-center gap-2" data-tendy-card="">
+              <span className="min-w-0 truncate text-row-title font-semibold text-ink" title={tendy.name}>
+                {tendy.name}
+              </span>
+              {tendy.role === null ? null : <RoleChip role={tendy.role} palette={tendy.palette} />}
+              <span className="min-w-0 flex-1 truncate text-meta text-muted">{tendy.facts.join(" · ")}</span>
+            </div>
+            <div className="flex flex-wrap gap-1">
+              {tendy.canSpawn ? (
+                <Press
+                  kind="primary"
+                  size="sm"
+                  icon="plus"
+                  onClick={() => {
+                    setOpen(false)
+                    return act({ kind: "spawn", garden })
+                  }}
+                >
+                  Spawn a Tendy
+                </Press>
+              ) : null}
+              <Press
+                kind="ghost"
+                size="sm"
+                icon="chevron_d"
+                onClick={() => {
+                  setOpen(false)
+                  onSeat({ corner: seat.corner, tucked: true })
+                }}
+              >
+                Tuck away
+              </Press>
+            </div>
+            {tendy.talk === null ? null : <TrayBody talk={tendy.talk} act={act} />}
           </Popover.Popup>
         </Popover.Positioner>
       </Popover.Portal>
@@ -135,15 +269,43 @@ function Floating({ tendy, act, within }: { readonly tendy: FloatingTendy; reado
   )
 }
 
+function LayoutChanges({ garden, count, act }: { readonly garden: string; readonly count: number; readonly act: Acts }) {
+  return (
+    <div className="flex h-9 flex-none items-center gap-2 border-b border-line px-3" data-layout="changes">
+      <StateWord state="needs" size={6} className="!text-amber">
+        {`${count} ${count === 1 ? "change" : "changes"} to this layout`}
+      </StateWord>
+      <span className="flex-1" />
+      <Press kind="ghost" size="sm" icon="refresh" onClick={() => act({ kind: "discard", garden })}>
+        Discard
+      </Press>
+      <Press kind="primary" size="sm" icon="check" onClick={() => act({ kind: "lock", garden })}>
+        Lock layout
+      </Press>
+    </div>
+  )
+}
+
 const rowsOf = (lastStart: number): string => (lastStart === 1 ? "1fr" : `repeat(${lastStart - 1}, auto) 1fr`)
 
-export function GardenBoard({ board, onAct }: { readonly board: Board; readonly onAct: Acts }) {
+export function GardenBoard({
+  board,
+  onAct,
+  seat,
+  onSeat,
+}: {
+  readonly board: Board
+  readonly onAct: Acts
+  readonly seat: Seat | null
+  readonly onSeat: (seat: Seat) => void
+}) {
   const [kept, setKept] = useState<ReadonlySet<string>>(new Set())
   const [root, setRoot] = useState<HTMLDivElement | null>(null)
   const lastStart = Math.max(1, ...board.regions.map(({ region }) => region.area.row))
   return (
     <Acting.Provider value={onAct}>
       <div ref={setRoot} className="relative flex min-h-0 flex-1 flex-col bg-paper" data-board={board.id}>
+        {board.layout.kind === "changes" ? <LayoutChanges garden={board.garden} count={board.layout.count} act={onAct} /> : null}
         <div className="min-h-0 flex-1 overflow-auto">
           <div className="grid min-h-full grid-cols-12" style={{ gridTemplateRows: rowsOf(lastStart) }}>
             {board.regions.map(({ region, view, proposals }) => {
@@ -181,7 +343,7 @@ export function GardenBoard({ board, onAct }: { readonly board: Board; readonly 
             })}
           </div>
         </div>
-        {board.tendy === null ? null : <Floating key={board.id} tendy={board.tendy} act={onAct} within={root} />}
+        <Floating key={board.id} tendy={board.tendy} garden={board.garden} act={onAct} within={root} seat={seat ?? restingSeat(board.regions)} onSeat={onSeat} />
       </div>
     </Acting.Provider>
   )

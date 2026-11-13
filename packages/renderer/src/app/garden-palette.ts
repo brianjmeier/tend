@@ -4,7 +4,7 @@ import type { PaletteHistory } from "../../../protocol/src/palette-history"
 import { archivedRow, rankedSections, type PaletteArchivedSession, type PaletteEntry } from "../shell/palette-index"
 import { exactIdentity } from "../shell/search-match"
 
-export type GardenPaletteRun = Extract<Act, { readonly kind: "open" | "new-tendy" }> | { readonly kind: "restore"; readonly tendy: string; readonly name: string }
+export type GardenPaletteRun = Extract<Act, { readonly kind: "open" | "spawn" }> | { readonly kind: "restore"; readonly tendy: string; readonly name: string }
 
 export type GardenPaletteEntry = Pick<PaletteEntry, "id" | "icon" | "label" | "labelParts"> &
   Required<Pick<PaletteEntry, "sub" | "identity" | "keywords">> & { readonly run: GardenPaletteRun }
@@ -29,7 +29,7 @@ export const gardenPaletteSections = (rawQuery: string, { garden, at, history, a
     const isNamed = exactIdentity(query)
     const here = hereOf(garden, at)
     const actions: readonly GardenPaletteEntry[] = [
-      { id: "new-tendy", icon: "plus", label: "New Tendy", sub: `in ${here.name}`, identity: [], keywords: [], run: { kind: "new-tendy", garden: here.id } },
+      { id: "spawn", icon: "plus", label: "Spawn a Tendy", sub: `in ${here.name}`, identity: [], keywords: ["new"], run: { kind: "spawn", garden: here.id } },
       { id: "archive", icon: "archive", label: "Archive", sub: "Restore or delete what was archived", identity: [], keywords: [], run: { kind: "open", tab: { kind: "archive" } } },
     ]
     const listed: readonly GardenPaletteEntry[] = garden.tendies.map((tendy) => {

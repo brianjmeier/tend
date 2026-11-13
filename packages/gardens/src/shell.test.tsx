@@ -151,7 +151,7 @@ describe("the garden shell", () => {
     expect(boardShown("Billing, take two")).toBeDefined()
   })
 
-  test("a tab whose Tendy has left says so in plain words and opens the Archive; New Tendy from it acts on Home", () => {
+  test("a tab whose Tendy has left says so in plain words and opens the Archive; Spawn a Tendy from it acts on Home", () => {
     const acts: Act[] = []
     const drawn = (scene: Scene) => <Shell opening={{ open: [BILLING_TAB], active: BILLING_TAB }} scene={scene} acts={acts} archive={<p>What was archived</p>} />
     const view = render(drawn(SAMPLE_SCENE))
@@ -160,8 +160,8 @@ describe("the garden shell", () => {
 
     expect(panel.textContent).toContain("Billing rewrite is no longer here. It may have been archived.")
     expect(panel.textContent).not.toContain("has no board yet")
-    fireEvent.click(within(view.getByRole("tablist")).getByRole("button", { name: "New Tendy" }))
-    expect(acts).toEqual([{ kind: "new-tendy", garden: "home" }])
+    fireEvent.click(within(view.getByRole("tablist")).getByRole("button", { name: "Spawn a Tendy" }))
+    expect(acts).toEqual([{ kind: "spawn", garden: "home" }])
     const archive = within(panel).getByRole("button", { name: "Open the Archive" })
     expect(archive.querySelector("svg")).not.toBeNull()
     fireEvent.click(archive)
@@ -171,14 +171,14 @@ describe("the garden shell", () => {
 
   test("the tab strip's + starts a Tendy in the garden on screen", () => {
     const { view, acts } = shell([BILLING_TAB], BILLING_TAB, SAMPLE_SCENE)
-    const plus = () => within(view.getByRole("tablist")).getByRole("button", { name: "New Tendy" })
+    const plus = () => within(view.getByRole("tablist")).getByRole("button", { name: "Spawn a Tendy" })
 
     fireEvent.click(plus())
     fireEvent.click(view.getByRole("tab", { name: /Home/ }))
     fireEvent.click(plus())
     expect(acts).toEqual([
-      { kind: "new-tendy", garden: "billing" },
-      { kind: "new-tendy", garden: "home" },
+      { kind: "spawn", garden: "billing" },
+      { kind: "spawn", garden: "home" },
     ])
   })
 })

@@ -202,8 +202,8 @@ describe("a garden's board", () => {
     const expected = { template: STARTER_BOARDS.garden!, proposals: [{ id: proposal, edit: add(widget), by: { kind: "person" }, at: AT }] }
     expect(world.gardens.boards.read({ garden: id })).toEqual(expected as never)
     expect(tendiesIn(world)[0]!.board).toEqual(expected as never)
-    await world.gardens.boards.propose({ garden: HOME_GARDEN_ID, edit: { kind: "remove", region: "conversation" } }, PERSON)
-    expect(projectSnapshot(world.writer.current()).homeGarden.board.proposals.map((each) => each.edit)).toEqual([{ kind: "remove", region: "conversation" }])
+    await world.gardens.boards.propose({ garden: HOME_GARDEN_ID, edit: { kind: "remove", region: "asks" } }, PERSON)
+    expect(projectSnapshot(world.writer.current()).homeGarden.board.proposals.map((each) => each.edit)).toEqual([{ kind: "remove", region: "asks" }])
   })
 
   test("a Tendy proposes for its own garden and the gardens inside it, never for another; Home's Tendy proposes for Home", async () => {
@@ -212,9 +212,9 @@ describe("a garden's board", () => {
     await world.gardens.boards.propose({ garden: "grandchild", edit: add(widget) }, agent("lead"))
     expect(world.gardens.boards.read({ garden: id }).proposals.map((each) => each.by)).toEqual([tendy("lead")] as never)
     await expect(world.gardens.boards.propose({ garden: "other", edit: add(widget) }, agent("lead"))).rejects.toThrow("A Tendy tends only its own garden and the gardens inside it.")
-    await expect(world.gardens.boards.propose({ garden: HOME_GARDEN_ID, edit: { kind: "remove", region: "conversation" } }, agent("lead"))).rejects.toThrow("A Tendy tends only its own garden and the gardens inside it.")
+    await expect(world.gardens.boards.propose({ garden: HOME_GARDEN_ID, edit: { kind: "remove", region: "asks" } }, agent("lead"))).rejects.toThrow("A Tendy tends only its own garden and the gardens inside it.")
     await world.gardens.setHome({ tendy: { kind: "tendy", id: "lead" } }, PERSON)
-    await world.gardens.boards.propose({ garden: HOME_GARDEN_ID, edit: { kind: "remove", region: "conversation" } }, agent("lead"))
+    await world.gardens.boards.propose({ garden: HOME_GARDEN_ID, edit: { kind: "remove", region: "asks" } }, agent("lead"))
     expect(world.gardens.boards.read({ garden: HOME_GARDEN_ID }).proposals.map((each) => each.by)).toEqual([tendy("lead")] as never)
   })
 
@@ -229,7 +229,7 @@ describe("a garden's board", () => {
   test("dropping takes one proposal away: the person drops any, a Tendy or a role only its own", async () => {
     const { world, id } = await plantedWorld()
     const mine = await world.gardens.boards.propose({ garden: id, edit: add(widget) }, agent("lead"))
-    const theirs = await world.gardens.boards.propose({ garden: id, edit: { kind: "remove", region: "conversation" } }, WORKERS)
+    const theirs = await world.gardens.boards.propose({ garden: id, edit: { kind: "remove", region: "asks" } }, WORKERS)
     await expect(world.gardens.boards.drop({ garden: id, proposal: theirs.id }, agent("lead"))).rejects.toThrow("A proposal is dropped by the person or whoever made it.")
     await expect(world.gardens.boards.drop({ garden: id, proposal: mine.id }, WORKERS)).rejects.toThrow("A proposal is dropped by the person or whoever made it.")
     await world.gardens.boards.drop({ garden: id, proposal: mine.id }, agent("lead"))
@@ -242,7 +242,7 @@ describe("a garden's board", () => {
   test("discarding drops every proposal and leaves the template as it was", async () => {
     const { world, id } = await plantedWorld()
     await world.gardens.boards.propose({ garden: id, edit: add(widget) }, PERSON)
-    await world.gardens.boards.propose({ garden: id, edit: { kind: "remove", region: "conversation" } }, agent("lead"))
+    await world.gardens.boards.propose({ garden: id, edit: { kind: "remove", region: "asks" } }, agent("lead"))
     await world.gardens.boards.discard({ garden: id }, PERSON)
     expect(world.gardens.boards.read({ garden: id })).toEqual({ template: STARTER_BOARDS.garden!, proposals: [] })
   })
@@ -251,11 +251,11 @@ describe("a garden's board", () => {
     const { world, id } = await plantedWorld()
     await world.gardens.boards.propose({ garden: id, edit: add(widget) }, PERSON)
     await world.gardens.boards.propose({ garden: id, edit: { kind: "move", region: "widget", area: { column: 7, row: 5, columns: 6, rows: 1 } } }, agent("lead"))
-    await world.gardens.boards.propose({ garden: id, edit: { kind: "remove", region: "conversation" } }, PERSON)
+    await world.gardens.boards.propose({ garden: id, edit: { kind: "remove", region: "asks" } }, PERSON)
     await world.gardens.boards.lock({ garden: id }, PERSON)
     const board = world.gardens.boards.read({ garden: id })
     expect(board.proposals).toEqual([])
-    expect(board.template.regions.map((region) => [region.id, region.area.column])).toEqual([...placed(STARTS_WITH.filter((region) => region.id !== "conversation")), ["widget", 7]])
+    expect(board.template.regions.map((region) => [region.id, region.area.column])).toEqual([...placed(STARTS_WITH.filter((region) => region.id !== "asks")), ["widget", 7]])
   })
 
   test("only the person locks or discards: locking is a press", async () => {
@@ -272,10 +272,10 @@ describe("a garden's board", () => {
     await expect(world.gardens.boards.propose({ garden: id, edit: { kind: "remove", region: "sidebar" } }, PERSON))
       .rejects.toThrow(`The proposal does not apply: There is no region "sidebar". The regions are: ${NAMED}.`)
     await expect(world.gardens.boards.propose({ garden: id, edit: add({ ...widget, area: { column: 1, row: 1, columns: 2, rows: 1 } }) }, PERSON))
-      .rejects.toThrow('The proposal does not apply: Regions "tendy" and "widget" overlap.')
-    await world.gardens.boards.propose({ garden: id, edit: { kind: "remove", region: "conversation" } }, PERSON)
-    await expect(world.gardens.boards.propose({ garden: id, edit: { kind: "remove", region: "conversation" } }, PERSON))
-      .rejects.toThrow('The proposal does not apply: There is no region "conversation".')
+      .rejects.toThrow('The proposal does not apply: Regions "canvas" and "widget" overlap.')
+    await world.gardens.boards.propose({ garden: id, edit: { kind: "remove", region: "asks" } }, PERSON)
+    await expect(world.gardens.boards.propose({ garden: id, edit: { kind: "remove", region: "asks" } }, PERSON))
+      .rejects.toThrow('The proposal does not apply: There is no region "asks".')
     expect(world.gardens.boards.read({ garden: id }).proposals).toHaveLength(1)
   })
 
@@ -348,7 +348,7 @@ describe("a garden's board", () => {
     await world.gardens.boards.propose({ garden: id, edit: add(widget) }, PERSON)
     await world.gardens.boards.lock({ garden: id }, PERSON)
     await world.gardens.boards.propose({ garden: id, edit: { kind: "remove", region: "widget" } }, agent("lead"))
-    await world.gardens.boards.propose({ garden: HOME_GARDEN_ID, edit: { kind: "remove", region: "conversation" } }, PERSON)
+    await world.gardens.boards.propose({ garden: HOME_GARDEN_ID, edit: { kind: "remove", region: "asks" } }, PERSON)
     const before = projectSnapshot(world.writer.current()).homeGarden
     const tendiesBefore = gardenTendiesOf(world.writer.current())
     await world.writer.close()

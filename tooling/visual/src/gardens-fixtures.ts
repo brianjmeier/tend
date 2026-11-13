@@ -206,17 +206,6 @@ const CANVAS_UNDER_TENDIES: Template = {
   ],
 }
 
-const LISTS_BESIDE_GARDENS: Template = {
-  id: "home",
-  regions: [
-    { id: "gardens", title: "Gardens", area: { column: 1, row: 1, columns: 2, rows: 4 }, component: "gardens", source: own("garden.tendies") },
-    { id: "tendy", title: null, area: { column: 3, row: 1, columns: 10, rows: 1 }, component: "tendy-header", source: own("garden.tendy") },
-    { id: "asks", title: "Needs you", area: { column: 3, row: 2, columns: 4, rows: 1 }, component: "needs-you", source: own("garden.asks") },
-    { id: "tendies", title: "Tendies", area: { column: 7, row: 2, columns: 6, rows: 1 }, component: "tendies", source: own("garden.tendies") },
-    { id: "running", title: "Always running", area: { column: 3, row: 3, columns: 10, rows: 1 }, component: "always-running", source: own("garden.running") },
-  ],
-}
-
 const CANVAS_WHOLE: Template = { id: "canvas-whole", regions: [{ id: "canvas", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "canvas", source: own("garden.canvas") }] }
 
 const checksOff = (snapshot: TendBoardSnapshot): TendBoardSnapshot => ({
@@ -231,7 +220,6 @@ const gardenOn = (boards: Readonly<Record<string, GardenBoard>>): TendBoardSnaps
 export const SCREENS = {
   home: { opening: { open: [], active: { kind: "home" } }, snapshot: worldOn(STARTER_BOARDS.home, {}, TENDED) },
   "home-unchosen": { opening: { open: [], active: { kind: "home" } }, snapshot: gardenOn({}) },
-  "home-sidebar-lists": { opening: { open: [], active: { kind: "home" } }, snapshot: worldOn(LISTS_BESIDE_GARDENS, {}, UNTENDED) },
   "home-lists": { opening: { open: [], active: { kind: "home" } }, snapshot: worldOn(SAMPLE_BOARDS.home, {}, UNTENDED) },
   garden: { opening: { open: [BILLING_TAB], active: BILLING_TAB }, snapshot: gardenOn({}) },
   proposed: { opening: { open: [BILLING_TAB], active: BILLING_TAB }, snapshot: gardenOn({ billing: { template: SAMPLE_BOARDS.garden, proposals: PROPOSALS } }) },
