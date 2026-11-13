@@ -361,20 +361,92 @@ describe("a program switch", () => {
     expect(existsSync(goneOwner)).toBe(true)
   })
 
-  test("every program directory a switch retires is kept, however many switches there are", async () => {
+  test("a conversation switched back and forth keeps only the folder it just left; the older ones are gone from disk", async () => {
     const { host, writer } = await world()
     const programs = [namedFakeAgent("fake-a"), namedFakeAgent("fake-b")]
     const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "Many", program: programs[0]! }, "first attempt")
     const dirs = [runOf(writer, id).stateDir!]
-    for (let index = 1; index <= 17; index += 1) {
+    for (let index = 1; index <= 5; index += 1) {
       await host.switchProgram(id, programs[index % 2]!)
       dirs.push(runOf(writer, id).stateDir!)
-      if (index === 1) await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "on b" }, PERSON), "on b")
     }
     const run = runOf(writer, id)
-    expect(run.retired).toEqual(dirs.slice(0, -1))
-    expect(dirs.every(path => existsSync(path))).toBe(true)
+    expect(run.retired).toEqual([dirs[4]!])
+    expect(dirs.slice(0, 4).filter(path => existsSync(path))).toEqual([])
+    expect(existsSync(dirs[4]!)).toBe(true)
+    expect(existsSync(dirs[5]!)).toBe(true)
     await host.rest(id, "person")
+  }, 60_000)
+
+  test("switching back to the program it last left still carries the whole conversation", async () => {
+    const { host, writer } = await world()
+    const a = namedFakeAgent("fake-a")
+    const b = namedFakeAgent("fake-b")
+    const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "Returner", program: a }, "first attempt")
+    await host.switchProgram(id, b)
+    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "on b" }, PERSON), "on b")
+    await host.switchProgram(id, a)
+    await host.switchProgram(id, b)
+    expect(runOf(writer, id).program).toBe("fake-b")
+    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "back on b" }, PERSON), "back on b")
+    const handed = readFileSync(fakeSessionFileOf(runOf(writer, id).stateDir!), "utf8")
+    expect(handed).toContain("first attempt")
+    expect(handed).toContain("on b")
+    expect(handed).toContain("back on b")
+    await host.rest(id, "person")
+  }, 60_000)
+
+  test("a switch that fails before it commits leaves every earlier folder in place", async () => {
+    const { host, writer } = await world()
+    const a = namedFakeAgent("fake-a")
+    const b = namedFakeAgent("fake-b")
+    const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "Failing", program: a }, "first attempt")
+    await host.switchProgram(id, b)
+    const before = runOf(writer, id)
+    const standing = [before.stateDir!, ...before.retired!]
+    await expect(host.switchProgram(id, a, { targetModel: { value: "unknown" } })).rejects.toThrow('does not offer model "unknown"')
+    expect(runOf(writer, id).retired).toEqual(before.retired!)
+    expect(standing.every(path => existsSync(path))).toBe(true)
+    await host.rest(id, "person")
+  }, 30_000)
+
+  test("the first boot prunes a long retired list to the folder last left, and the boot sweep keeps that one", async () => {
+    const { host, writer, directory } = await world()
+    const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "Lead", program: namedFakeAgent("fake-a") }, "first attempt")
+    await host.rest(id, "person")
+    const old = Array.from({ length: 10 }, (_, index) => join(directory, "conversations", `${id}-${index.toString(16).padStart(12, "0")}`))
+    for (const path of old) {
+      mkdirSync(path)
+      writeFileSync(join(path, "tend-handoff.json"), "{}")
+    }
+    await writer.write(document => ({
+      ...document,
+      stations: document.stations.map(station => ({ ...station, sessions: station.sessions.map(session => session.id === id ? mapConversationRun(session, run => ({ ...run, retired: old })) : session) })),
+    }))
+    const current = runOf(writer, id).stateDir!
+    await host.stop()
+    await writer.close()
+    for (const entry of worlds.splice(0)) await entry.runtime.dispose()
+    const rebooted = await rebootedWorld(directory)
+    await rebooted.host.bootReconcile()
+    expect(runOf(rebooted.writer, id).retired).toEqual([old[9]!])
+    expect(old.slice(0, 9).filter(path => existsSync(path))).toEqual([])
+    expect(existsSync(old[9]!)).toBe(true)
+    expect(existsSync(current)).toBe(true)
+    await rebooted.host.bootReconcile()
+    expect(runOf(rebooted.writer, id).retired).toEqual([old[9]!])
+    expect(existsSync(old[9]!)).toBe(true)
+  }, 30_000)
+
+  test("archiving after many switches still removes every folder the conversation left", async () => {
+    const { host, writer, directory } = await world()
+    const programs = [namedFakeAgent("fake-a"), namedFakeAgent("fake-b")]
+    const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "Archived many", program: programs[0]! }, "first attempt")
+    for (let index = 1; index <= 3; index += 1) await host.switchProgram(id, programs[index % 2]!)
+    const run = runOf(writer, id)
+    await host.rest(id, "person")
+    await host.deleteArchived(id, { stateDir: run.stateDir!, retired: run.retired! })
+    expect(readdirSync(join(directory, "conversations")).filter(name => name.startsWith(id) && !name.endsWith(".process-group"))).toEqual([])
   }, 60_000)
 
 test("an idle switch retains the whole history and hands it to the next explicit prompt exactly once", async () => {

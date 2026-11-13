@@ -4823,6 +4823,9 @@ export const createConversationHost = (options: {
       broadcast(id, { type: "hello", epoch })
       broadcast(id, { type: "snapshot", state: adopted.state })
       if (standing !== undefined) report(operations, () => takeChild(standing), `[tend] the retired program child for "${id}" did not close cleanly after the switch:`)
+      await pruneRetired([requireConversation(id).session]).catch((error: unknown) => {
+        diagnose(`[tend] the folders "${id}" left could not be pruned; the next boot tries again:`, error)
+      })
       return true
       })
     } finally {
@@ -6064,6 +6067,37 @@ export const createConversationHost = (options: {
     return unsubscribe
   }
 
+  const reportedRetired = new Set<string>()
+  const withoutRemoved = (session: SessionRecord, removed: ReadonlySet<string>): SessionRecord =>
+    mapConversationRun(session, (run) => {
+      const { retired: earlier, ...rest } = run
+      const retired = (earlier ?? []).filter(path => !removed.has(path))
+      return retired.length === 0 ? rest : { ...rest, retired }
+    })
+
+  const pruneRetired = async (sessions: readonly SessionRecord[]): Promise<void> => {
+    const removed = new Set<string>()
+    for (const session of sessions) {
+      if (session.run?.kind !== "conversation") continue
+      for (const path of (session.run.retired ?? []).slice(0, -1)) {
+        try {
+          await removeRetired(path, conversationsDirectory)
+          removed.add(path)
+        } catch (error) {
+          if (reportedRetired.has(path)) continue
+          reportedRetired.add(path)
+          diagnose(`[tend] a folder "${session.id}" left could not be removed; the next boot tries again:`, error)
+        }
+      }
+    }
+    if (removed.size === 0) return
+    await writer.write(document => ({
+      ...document,
+      stations: document.stations.map(station => ({ ...station, sessions: station.sessions.map(session => withoutRemoved(session, removed)) })),
+      archived: document.archived.map(entry => ({ ...entry, session: withoutRemoved(entry.session, removed) })),
+    }))
+  }
+
   const sweepAbandonedSwitchTargets = async (document: StateDocument): Promise<void> => {
     const records = [
       ...document.stations.flatMap(station => station.sessions),
@@ -6118,6 +6152,10 @@ export const createConversationHost = (options: {
         })),
       }
       return changed ? next : undefined
+    })
+    const before = writer.current()
+    await pruneRetired([...before.stations.flatMap(station => station.sessions), ...before.archived.map(entry => entry.session)].filter(session => session.machine === machineId)).catch((error: unknown) => {
+      diagnose("[tend] the folders conversations left could not be pruned; the next boot tries again:", error)
     })
     const document = writer.current()
     await reconcileLaunchFiles(conversationsDirectory, new Set([
