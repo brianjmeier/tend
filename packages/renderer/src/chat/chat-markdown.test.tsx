@@ -707,6 +707,19 @@ describe("sessions named in the words", () => {
     expect(view.container.textContent).toContain("not Clover-leaf or a field of clover.")
   })
 
+  test("a session called by two words reads as its name, and two names in a row are two sessions", () => {
+    const moss: TendBoardSession = boardSession("sess-1b2c3d4e-0002", { callsign: "Moss Tayberry", displayName: "Refund proration", terminal: "pi" })
+    const clover: TendBoardSession = boardSession("sess-1b2c3d4e-0001", { callsign: "Clover", displayName: "Retry cap", terminal: "pi" })
+    const view = render(
+      <ChatSessionRefsProvider value={chatSessionRefsOf(new Map([[moss.id, moss], [clover.id, clover]]), () => {})}>
+        <Markdown text="Moss Tayberry answered. Clover Then Clover Moss Tayberry spoke; Moss alone did not." />
+      </ChatSessionRefsProvider>,
+    )
+    expect(view.getAllByRole("button", { name: "Refund proration" })).toHaveLength(2)
+    expect(view.getAllByRole("button", { name: "Retry cap" })).toHaveLength(2)
+    expect(view.container.textContent).toContain("; Moss alone did not.")
+  })
+
   test("a word pair nobody is called by stays words", () => {
     const view = render(
       <ChatSessionRefsProvider value={refsOpening([])}>

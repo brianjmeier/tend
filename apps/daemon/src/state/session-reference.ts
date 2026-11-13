@@ -1,3 +1,4 @@
+import { callsignKey } from "../../../../packages/protocol/src/callsign-words"
 import { speakably } from "../../../../packages/protocol/src/errors"
 
 export type ReferableSession = { readonly id: string; readonly callsign: string; readonly archived: boolean }
@@ -34,8 +35,8 @@ const chosen = (matches: readonly ReferableSession[]): ResolvedReference => {
   return { kind: "ambiguous", matches }
 }
 
-/** Whether a reference is this callsign, in whatever case it is written. */
-export const isCalled = (callsign: string, reference: string): boolean => callsign.toLowerCase() === reference.toLowerCase()
+/** Whether a reference is this callsign, in whatever case it is written and whether a space or a hyphen joins its words. */
+export const isCalled = (callsign: string, reference: string): boolean => callsignKey(callsign) === callsignKey(reference)
 
 /** The session a reference names across the sessions it may reach: an exact
  *  id, a callsign in any case, or an id prefix of sess- and eight hex
@@ -59,7 +60,7 @@ const sharedHead = (left: string, right: string): number => {
   return length
 }
 
-const wordsOf = (callsign: string): Set<string> => new Set(callsign.toLowerCase().split("-"))
+const wordsOf = (callsign: string): Set<string> => new Set(callsignKey(callsign).split(" "))
 
 const closestIds = (sessions: readonly ReferableSession[], reference: string): ReferableSession[] => {
   const scored = sessions.map((session) => ({ session, shared: sharedHead(session.id, reference) }))

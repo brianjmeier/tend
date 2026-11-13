@@ -27,3 +27,6 @@ export const CALLSIGN_WORDS = [
   "vetch", "violet", "walnut", "wasabi", "willow", "wisteria", "woodruff", "yam", "yarrow", "yew",
   "yucca", "yuzu", "zinnia", "zucchini",
 ] as const
+
+/** A callsign as it is compared: the same name whatever its case, and whether a space or a hyphen joins its words. */
+export const callsignKey = (callsign: string): string => callsign.toLowerCase().replace(/[\s-]+/g, " ")

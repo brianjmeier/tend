@@ -198,6 +198,18 @@ describe("Brian's word given in another session", () => {
 		}
 	});
 
+	test("a session called by two words is found by its name", async () => {
+		const moss = { ...ORGANIZER, callsign: "Moss Tayberry" };
+		const made = world();
+		await made.gated([gatedAs(moss), gatedAs(LEAD)]);
+		await organizerSpoke(made, [said("user", BRIAN)]);
+		await made.judge(pressOf(LEAD.sessionId), [said("user", MAIL)]);
+		const asked = made.asAgent(made.reviewerOf(LEAD.sessionId), "askBrianSaid", { check: "chk-2", session: "moss tayberry", claim: BRIAN });
+		await made.settle();
+		await made.asAgent(made.reviewerOf(moss.sessionId), "brianSaid", { question: made.questionTo(made.reviewerOf(moss.sessionId)), said: true, quote: BRIAN });
+		expect(await asked).toMatchObject({ said: true, quote: BRIAN, session: "Moss Tayberry (sess-d6f9f3d6-248a)" });
+	});
+
 	test("a station named instead of a session is refused with the forms to name it by", async () => {
 		const made = world();
 		await made.gated([gatedAs(ORGANIZER), gatedAs(LEAD)]);

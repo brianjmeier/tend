@@ -105,15 +105,22 @@ impl Roster {
 /// The fewest characters after an id's `s-` that may name a session by the id's head alone.
 const HEAD_AT_LEAST: usize = 8;
 
+/// A callsign as it is compared: the same name whatever its case, and whether a space or a hyphen
+/// joins its words.
+pub fn callsign_key(callsign: &str) -> String {
+    callsign.to_lowercase().split([' ', '-']).filter(|word| !word.is_empty()).collect::<Vec<_>>().join(" ")
+}
+
 /// The ids among `known` (each id with its callsign) that `r` names, each once: the session whose
-/// id it is or whose callsign it is in any case, else, when it is `s-` and eight characters or more, every one whose id
+/// id it is or whose callsign it is however it is written, else, when it is `s-` and eight characters or more, every one whose id
 /// starts with it.
 pub fn sessions_named<'a>(r: &SessionRef, known: impl IntoIterator<Item = (&'a SessionId, &'a str)>) -> Vec<&'a SessionId> {
     let r = r.as_str();
+    let called = callsign_key(r);
     let is_head = r.strip_prefix("s-").is_some_and(|rest| rest.chars().count() >= HEAD_AT_LEAST);
     let (mut exact, mut heads) = (Vec::new(), Vec::new());
     for (id, callsign) in known {
-        if id.as_str() == r || callsign.eq_ignore_ascii_case(r) {
+        if id.as_str() == r || callsign_key(callsign) == called {
             exact.push(id);
         } else if is_head && id.as_str().starts_with(r) {
             heads.push(id);

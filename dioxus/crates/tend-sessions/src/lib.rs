@@ -22,7 +22,7 @@ use futures::stream::FuturesUnordered;
 use tend_models::{Account, Decision, Models, Pinned, Retry, RoutingEvent, Standing, Why};
 use tend_programs::{Credential, ModelId, ModelRefusal, ProgramName, ResumeToken, Route, Skill, TurnEvent, TurnEvents};
 use tend_repo::{Branch, Remote};
-use tend_sdk::{Brief, Held, OwnerState, Roster, RosterEntry, SessionLookup, SessionRef, sessions_named};
+use tend_sdk::{Brief, Held, OwnerState, Roster, RosterEntry, SessionLookup, SessionRef, callsign_key, sessions_named};
 use tend_state::{CommitFault, Doc, Key, KeyError, Writer};
 use tend_wire::next::{GardenId, Hand, Refusal, RefusalKind, RoleName, ScarfId, SessionId, WorkState, closest};
 use tend_worktrees::{CheckoutRefusal, CheckoutSpec, Released, Worktree, Worktrees};
@@ -398,15 +398,16 @@ impl Sessions {
         live.chain(all::<Row>(doc, kept::ENDED).into_iter().map(|row| row.callsign.clone())).collect()
     }
 
-    /// The id `r` names: a session's own id, else the live or ended session it is the callsign of in any case,
+    /// The id `r` names: a session's own id, else the live or ended session it is the callsign of however it is written,
     /// else the one live or ended session whose id starts with it (`sessions_named`).
     fn resolve(doc: &Doc, r: &SessionRef) -> Option<SessionId> {
         let known = |id: &SessionId| matches!(kept::live(id).map(|key| doc.get::<Record>(&key)), Ok(Ok(Some(_)))) || has_ended(doc, id);
         let by_id = SessionId::parse(r.as_str()).ok().filter(known);
         let (live, ended) = (all::<Record>(doc, kept::LIVE), all::<Row>(doc, kept::ENDED));
+        let called = callsign_key(r.as_str());
         by_id
-            .or_else(|| live.iter().find(|record| record.callsign.eq_ignore_ascii_case(r.as_str())).map(|record| record.id.clone()))
-            .or_else(|| ended.iter().find(|row| row.callsign.eq_ignore_ascii_case(r.as_str())).map(|row| row.id.clone()))
+            .or_else(|| live.iter().find(|record| callsign_key(&record.callsign) == called).map(|record| record.id.clone()))
+            .or_else(|| ended.iter().find(|row| callsign_key(&row.callsign) == called).map(|row| row.id.clone()))
             .or_else(|| {
                 let every = live.iter().map(|record| (&record.id, record.callsign.as_str())).chain(ended.iter().map(|row| (&row.id, row.callsign.as_str())));
                 match sessions_named(r, every)[..] {
@@ -565,7 +566,7 @@ impl Sessions {
         }
         self.write(|doc| {
             let mut record = live(doc, id)?.ok_or_else(|| Refused::NoSession(SessionRef::from(id)))?;
-            if !record.callsign.eq_ignore_ascii_case(to) && callsign::held(&Self::taken(doc), to) {
+            if callsign_key(&record.callsign) != callsign_key(to) && callsign::held(&Self::taken(doc), to) {
                 return Err(Refused::Invalid(format!("another session is called {to}")));
             }
             record.callsign = to.to_owned();

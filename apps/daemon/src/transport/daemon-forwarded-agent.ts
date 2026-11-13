@@ -9,6 +9,7 @@ export type ForwardedAgent = {
 }
 
 const SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/
+const CALLSIGN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}(?: [A-Za-z0-9][A-Za-z0-9_-]{0,63}(?: \d{1,6})?)?$/
 const CREDENTIAL_EPOCH = /^[0-9a-f]{64}$/
 const AUTHORIZATION = /^Tend-Forwarded ([A-Za-z0-9_-]{1,512})$/
 
@@ -25,7 +26,7 @@ const valid = (value: unknown): value is ForwardedAgent => {
     typeof value.stationId === "string" &&
     STATION_ID.test(value.stationId) &&
     typeof value.callsign === "string" &&
-    SESSION_ID.test(value.callsign) &&
+    CALLSIGN.test(value.callsign) &&
     (value.credentialEpoch === undefined ||
       (typeof value.credentialEpoch === "string" &&
         CREDENTIAL_EPOCH.test(value.credentialEpoch)))

@@ -76,8 +76,9 @@ describe("missedReferenceWords", () => {
   })
 
   test("a missed callsign finds the names near it whatever case either is written in", () => {
-    const moss: ReferableSession = { id: "sess-aaaa0000-0001", callsign: "Moss-Tayberry", archived: false }
-    expect(missedReferenceWords([moss], "moss-thyme", "on this Mac")).toBe(`No session called "moss-thyme" on this Mac. Live peers: Moss-Tayberry.`)
+    const moss: ReferableSession = { id: "sess-aaaa0000-0001", callsign: "Moss Tayberry", archived: false }
+    expect(missedReferenceWords([moss], "moss thyme", "on this Mac")).toBe(`No session called "moss thyme" on this Mac. Live peers: Moss Tayberry.`)
+    expect(missedReferenceWords([moss], "thyme-tayberry", "on this Mac")).toBe(`No session called "thyme-tayberry" on this Mac. Live peers: Moss Tayberry.`)
   })
 
   test("a missed callsign near no live session never falls back to an unrelated list", () => {

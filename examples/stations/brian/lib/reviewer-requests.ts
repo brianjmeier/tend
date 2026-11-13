@@ -9,7 +9,7 @@ export type ReviewerSource =
 
 export const REQUEST_REVIEWERS_BY_TOOL = "Request reviewers with actions.fixers.requestReview, so the request is recorded.";
 
-const WORDS_VERDICT = /^Brian, in words to (\S+): “([\s\S]*)”$/;
+const WORDS_VERDICT = /^Brian, in words to (.+?): “([\s\S]*)”$/;
 
 /** Safety's allow when Brian's own words in the calling session say it; Fixers reads it back as his. */
 export const wordsVerdict = (callsign: string, quote: string): string => sourceWords({ kind: "words", callsign, quote });

@@ -3,6 +3,7 @@
 
 use std::collections::BTreeSet;
 
+use tend_sdk::callsign_key;
 use tend_wire::next::SessionId;
 
 const WORDS: [&str; 264] = [
@@ -287,13 +288,13 @@ fn pair_at(at: usize, lap: usize) -> Option<String> {
     let (first, second) = (named(WORDS[at / WORDS.len()]), named(WORDS[at % WORDS.len()]));
     match (first == second, lap) {
         (true, _) => None,
-        (false, 1) => Some(format!("{first}-{second}")),
-        (false, _) => Some(format!("{first}-{second}-{lap}")),
+        (false, 1) => Some(format!("{first} {second}")),
+        (false, _) => Some(format!("{first} {second} {lap}")),
     }
 }
 
-/// One plant word written as a name, the first from the id's own that `taken` does not hold in any
-/// case; once every single word is, two different words; once every pair is, `-2`, `-3`, …
+/// One plant word written as a name, the first from the id's own that `taken` does not hold however
+/// it is written; once every single word is, two different words; once every pair is, `-2`, `-3`, …
 pub(crate) fn mint(id: &SessionId, taken: &BTreeSet<String>) -> String {
     let hash = fnv1a(id.as_str()) as usize;
     let single = (0..WORDS.len()).map(|step| named(WORDS[(hash % WORDS.len() + step) % WORDS.len()]));
@@ -301,9 +302,10 @@ pub(crate) fn mint(id: &SessionId, taken: &BTreeSet<String>) -> String {
     single.chain(pairs).find(|callsign| !held(taken, callsign)).unwrap_or_default()
 }
 
-/// Whether one of `taken` is `callsign`, in whatever case either is written.
+/// Whether one of `taken` is `callsign`, however either is written.
 pub(crate) fn held(taken: &BTreeSet<String>, callsign: &str) -> bool {
-    taken.iter().any(|name| name.eq_ignore_ascii_case(callsign))
+    let called = callsign_key(callsign);
+    taken.iter().any(|name| callsign_key(name) == called)
 }
 
 /// Why `callsign` cannot be a session's name, if it cannot.
@@ -313,5 +315,23 @@ pub(crate) fn refused(callsign: &str) -> Option<&'static str> {
         _ if callsign.starts_with("s-") => Some("a callsign never starts with s-, which only a session id does"),
         _ if callsign.chars().any(|c| c.is_whitespace() || c.is_control()) => Some("a callsign holds no spaces or control characters"),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn once_every_single_word_is_taken_a_name_is_two_words_with_a_space_as_callsign_ts_joins_them() {
+        let id = SessionId::parse("s-id-1").unwrap();
+        let singles: BTreeSet<String> = WORDS.iter().map(|word| named(word)).collect();
+        let pair = mint(&id, &singles);
+        let words: Vec<&str> = pair.split(' ').collect();
+
+        assert_eq!(words.len(), 2, "{pair}");
+        assert!(words.iter().all(|word| singles.contains(*word)) && words[0] != words[1], "{pair}");
+        let hyphened: BTreeSet<String> = singles.iter().cloned().chain([pair.replace(' ', "-").to_lowercase()]).collect();
+        assert_ne!(mint(&id, &hyphened), pair);
     }
 }

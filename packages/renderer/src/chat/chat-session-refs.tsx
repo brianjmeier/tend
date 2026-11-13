@@ -27,6 +27,19 @@ export const chatSessionRefsOf = (
 }
 
 const REFERENCE = /(?<![\w-])(?:sess-[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*|[A-Za-z][a-z]*(?:-[A-Za-z][a-z]*)?(?:-\d+)?)(?![\w-])/g
+const SECOND_WORD = / [A-Z][a-z]+(?![\w-])/y
+const LAP = / \d+(?![\w-])/y
+
+const tailAt = (text: string, from: number, shape: RegExp): string => {
+  shape.lastIndex = from
+  return shape.exec(text)?.[0] ?? ""
+}
+
+const namesAt = (text: string, word: string, from: number): readonly string[] => {
+  const second = tailAt(text, from + word.length, SECOND_WORD)
+  const lap = second === "" ? "" : tailAt(text, from + word.length + second.length, LAP)
+  return [...new Set([`${word}${second}${lap}`, `${word}${second}`, word])]
+}
 
 export const SessionChip = ({ session, refs }: { readonly session: TendBoardSession; readonly refs: ChatSessionRefs }): ReactNode => (
   <button
@@ -42,18 +55,20 @@ export const SessionChip = ({ session, refs }: { readonly session: TendBoardSess
 )
 
 /** Plain words with every callsign or session id the board knows drawn as
- *  the session it names; a word nobody is called by stays a word. */
+ *  the session it names, the longest name that starts at a word first; a
+ *  word nobody is called by stays a word. */
 export const withSessionChips = (text: string, keyPrefix: string, refs: ChatSessionRefs | undefined): ReactNode[] => {
   if (refs === undefined) return [text]
   const nodes: ReactNode[] = []
   let last = 0
   let count = 0
   for (const match of text.matchAll(REFERENCE)) {
-    const session = refs.find(match[0])
-    if (session === undefined) continue
-    if (match.index > last) nodes.push(text.slice(last, match.index))
-    nodes.push(<SessionChip key={`${keyPrefix}-s${(count += 1)}`} session={session} refs={refs} />)
-    last = match.index + match[0].length
+    const name = match.index < last ? undefined : namesAt(text, match[0], match.index).find((each) => refs.find(each) !== undefined)
+    if (name !== undefined) {
+      if (match.index > last) nodes.push(text.slice(last, match.index))
+      nodes.push(<SessionChip key={`${keyPrefix}-s${(count += 1)}`} session={refs.find(name)!} refs={refs} />)
+      last = match.index + name.length
+    }
   }
   if (last < text.length) nodes.push(text.slice(last))
   return nodes

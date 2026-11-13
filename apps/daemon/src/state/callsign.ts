@@ -1,4 +1,4 @@
-import { CALLSIGN_WORDS } from "../../../../packages/protocol/src/callsign-words"
+import { CALLSIGN_WORDS, callsignKey } from "../../../../packages/protocol/src/callsign-words"
 import { sessionIdOfReference as resolvedIdOf, type ReferableSession } from "./session-reference"
 import type { StateDocument } from "./state-document"
 import { everyTendy, tendiesIn } from "./tendies"
@@ -19,7 +19,7 @@ const fnv1a = (text: string): number => {
 const firstFree = (count: number, from: number, nameAt: (index: number) => string | null, held: ReadonlySet<string>): string | null => {
   for (let step = 0; step < count; step++) {
     const name = nameAt((from + step) % count)
-    if (name !== null && !held.has(name.toLowerCase())) return name
+    if (name !== null && !held.has(callsignKey(name))) return name
   }
   return null
 }
@@ -27,21 +27,22 @@ const firstFree = (count: number, from: number, nameAt: (index: number) => strin
 const pairAt = (index: number): string | null => {
   const first = WORDS[Math.floor(index / WORDS.length)]!
   const second = WORDS[index % WORDS.length]!
-  return first === second ? null : `${first}-${second}`
+  return first === second ? null : `${first} ${second}`
 }
 
 const lapped = (lap: number) => (index: number): string | null => {
   const pair = pairAt(index)
-  return pair === null || lap === 1 ? pair : `${pair}-${lap}`
+  return pair === null || lap === 1 ? pair : `${pair} ${lap}`
 }
 
 /** The name a session is called by, derived from its id so a spawn and a
  *  backfill agree: one plant word written as a name, the first free one
  *  after the id's own; two plant words once every single one is taken. A
- *  word is taken whatever case it is held in. */
+ *  name is taken whatever case it is held in, and whether a space or a
+ *  hyphen joins its words. */
 export const callsignOf = (sessionId: string, taken: ReadonlySet<string>): string => {
   const hash = fnv1a(sessionId)
-  const held = new Set([...taken].map((name) => name.toLowerCase()))
+  const held = new Set([...taken].map(callsignKey))
   const single = firstFree(WORDS.length, hash % WORDS.length, (index) => WORDS[index]!, held)
   if (single !== null) return single
   for (let lap = 1; ; lap++) {

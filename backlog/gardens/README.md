@@ -530,15 +530,24 @@ single one is taken. Later the same day: names are capitalised.
   The list leaves out the role colours (sage, rose, teal) and words that
   mean something in code (elm, mint, squash, root).
 - A name is still never given twice, the archive included. When all 264
-  are taken a new Tendy gets **two different plant words** (Moss-Tayberry),
-  and a number only after every pair is taken too. A word is taken
-  whatever case it is held in.
+  are taken a new Tendy gets **two different plant words with a space
+  between them** (Moss Tayberry; Brian: the hyphen "makes it feel
+  internal"), and a number only after every pair is taken too. A name is
+  taken whatever case it is held in, and whether a space or a hyphen joins
+  its words.
 - Tendies that already have a word pair keep it, in lowercase.
-- A name is **found in any case** wherever someone types it: a tool
-  reference, `@` in the composer, a relay's `said`, the Rust lookups. A
+- A name is **found however it is typed**, in any case and with a space
+  or a hyphen between two words: a tool reference, `@` in the composer, a
+  relay's `said`, the Rust lookups. `callsignKey` in
+  `packages/protocol/src/callsign-words.ts` is the one comparison. A
   chat chip is the exception: it is drawn only where the name is written
   as the name, so "Clover" is the Tendy and "a field of clover" stays
-  words.
+  words. Where two capitalised words stand together the chip takes the
+  longest name a Tendy holds.
+- A name with a space is one name to everything that reads names in text:
+  an agent forwarded from another machine keeps it, Safety finds a session
+  by it, and a saved decision that names Moss Tayberry covers neither a
+  Tendy called Moss nor one called Tayberry.
 - A one-word name has no hyphen to find it by, so the two places that
   found names in text by their shape changed. The chat's chips look each
   word up among the sessions the board knows. The PR station's

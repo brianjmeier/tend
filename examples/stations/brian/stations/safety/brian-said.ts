@@ -93,9 +93,8 @@ export const createBrianSaid = (options: BrianSaidOptions) => {
 	};
 	const namesOf = (id: string): string[] => [id, ...(known.get(id)?.callsign ? [known.get(id)!.callsign!] : [])];
 	const resolve = (named: string): string[] => {
-		const words = new Set(named.toLowerCase().split(/[^\w-]+/));
 		const ids = new Set([...known.keys(), ...options.transcripts.keys()]);
-		return [...ids].filter((id) => namesOf(id).some((name) => words.has(name.toLowerCase())));
+		return [...ids].filter((id) => namesSubject(named, namesOf(id)));
 	};
 	const howToName = async (caller: string, words: string): Promise<string> => {
 		const others = [...known.keys()].filter((id) => id !== caller);
