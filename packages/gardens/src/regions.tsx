@@ -359,6 +359,13 @@ function TendiesStarted({ title, view }: { readonly title: string | null; readon
 
 const GARDEN_STEP = 14
 
+const URGENCY: readonly TendyState[] = ["needs", "working", "idle"]
+
+const urgentIn = (row: TendyRowView): TendyState => {
+  const held = placedOf([row], 0).map((placed) => placed.row.state)
+  return URGENCY.find((state) => held.includes(state)) ?? row.state
+}
+
 function GardenLine({ row, depth }: { readonly row: TendyRowView; readonly depth: number }) {
   const act = useAct()
   const [folded, setFolded] = useState(false)
@@ -367,7 +374,7 @@ function GardenLine({ row, depth }: { readonly row: TendyRowView; readonly depth
       <div data-garden={row.id} data-depth={depth} style={{ paddingLeft: Math.max(0, depth - 1) * GARDEN_STEP }}>
         <SidebarRow
           name={row.name}
-          state={ROW_STATE[row.state]}
+          state={ROW_STATE[folded ? urgentIn(row) : row.state]}
           age={row.age}
           title={row.line}
           indent={false}
@@ -414,7 +421,7 @@ function AlwaysRunning({ title, view }: { readonly title: string | null; readonl
   return (
     <>
       <RegionHeading title={title} count={view.items.length} voice="quiet" end={null} />
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-x-6">
+      <div className="flex flex-wrap gap-x-8">
         {view.items.map((item) => (
           <div key={item.name} className="flex h-7 min-w-0 items-center gap-2 text-ui">
             <b className="flex-none font-medium text-ink">{item.name}</b>

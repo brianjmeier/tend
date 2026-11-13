@@ -55,7 +55,7 @@ import { linkOpeningOf } from "../sheet/link-open"
 import { sheetCommandOf, TOOL_GLYPH, type SheetFocus } from "../sheet/sheet-keys"
 import type { BoardFocus, SessionOpening } from "../../../kit/src/index"
 import { paddedBox, useBoardFocus } from "./use-board-focus"
-import { BoardNotes, NOTE_GAP_PX, type BoardNote, type PlacedNote } from "./BoardNotes"
+import { BoardNotes, type AnchoredNote, type BoardNote, type Rect } from "./BoardNotes"
 import { useBoardPlaces } from "./board-places-port"
 import { placeOfTarget, type BoardPlace } from "./board-places"
 import { boardRefKey, boardRefOf, holderKey, holderOfTarget, sameHolder } from "../../../boards/src/board-holder"
@@ -3461,15 +3461,27 @@ export function BoardCanvas({
   const svgTop = board === undefined || sheet.current === null || surface.current === null
     ? 0
     : surface.current.getBoundingClientRect().top - sheet.current.getBoundingClientRect().top
-  const placedNotes: readonly PlacedNote[] = board === undefined || notes === undefined ? [] : notes.flatMap((note) => {
+  const onSheet = (box: Box): Rect => {
+    const corner = toScreen({ x: box.x, y: box.y })
+    return { left: corner.left, top: corner.top + svgTop, width: box.w * camera.scale, height: box.h * camera.scale }
+  }
+  const notedBoxes = board === undefined || notes === undefined ? [] : notes.flatMap((note) => {
     if (note.board !== activeId) return []
     const box = extentOf({ ...world, shapes: livePainted.shapes, ends: (line) => arrowEnds(line, livePainted.byId) }, new Set([note.shape]))
     if (box === undefined) return []
     const framed = note.element === null ? box : elementBoxIn(box, htmlFrames.current.get(note.shape), boardElementSelector(note.element))
-    if (framed === undefined) return []
-    const corner = toScreen({ x: framed.x + framed.w, y: framed.y })
-    return [{ key: note.key, left: corner.left + NOTE_GAP_PX, top: corner.top + svgTop, content: note.content }]
+    return framed === undefined ? [] : [{ note, box: framed }]
   })
+  const standing = (shape: BoardShape): boolean => shape.kind !== "arrow" && shape.kind !== "line" && shape.kind !== "path"
+  const anchoredNotes: readonly AnchoredNote[] = notedBoxes.map(({ note, box }) => ({
+    key: note.key,
+    anchor: onSheet(box),
+    others: livePainted.shapes.flatMap((shape) => {
+      const other = shape.id === note.shape || !standing(shape) ? undefined : boxOf(shape)
+      return other === undefined ? [] : [onSheet(other)]
+    }),
+    content: note.content,
+  }))
   const pinEdge = board === undefined ? 0 : sheetRoom().width - reserve
   void htmlTick
   const pinPlace = (target: BoardCommentTarget) => {
@@ -3945,6 +3957,19 @@ export function BoardCanvas({
                 className="pointer-events-none fill-none stroke-board-selection"
               />
             )}
+            {notedBoxes.map(({ note, box }) => (
+              <rect
+                key={note.key}
+                data-board-noted={note.key}
+                x={box.x - 4 / camera.scale}
+                y={box.y - 4 / camera.scale}
+                width={box.w + 8 / camera.scale}
+                height={box.h + 8 / camera.scale}
+                rx={4 / camera.scale}
+                strokeWidth={1 / camera.scale}
+                className="pointer-events-none fill-none stroke-board-selection"
+              />
+            ))}
             { }
             {bindTarget === undefined ? null : <BindTarget shape={bindTarget} extent={bindTargetExtent} route={bindTargetRoute} label={bindTargetLabel} scale={camera.scale} />}
             </InkLayer>
@@ -3963,7 +3988,7 @@ export function BoardCanvas({
         {board === undefined ? null : (
           <CommentPins pins={pins} reserve={reserve} touch={touchUi} {...(composer?.kind === "open" ? { open: composer.id } : {})} onOpen={openPin} />
         )}
-        <BoardNotes notes={placedNotes} reserve={reserve} />
+        <BoardNotes notes={anchoredNotes} room={{ width: sheetRoom().width - reserve, height: sheetRoom().height }} reserve={reserve} />
         {composer === undefined || composerView === undefined ? null : (
           <CommentComposer
             key={composerView.key}

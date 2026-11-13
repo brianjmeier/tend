@@ -126,6 +126,21 @@ describe("a garden's board", () => {
     expect(acts).toHaveLength(1)
   })
 
+  test("a folded garden shows the most pressing state among the Tendies it puts away", () => {
+    drawn(home({ ...SAMPLE_SCENE, home: starterBoard("home") }))
+    const sidebar = region("gardens")
+    const line = (id: string) => sidebar.querySelector(`[data-garden="${id}"]`) as HTMLElement
+    const fold = (id: string) => fireEvent.click(within(line(id)).getByRole("button", { name: "Fold" }))
+
+    expect(line("quiet-heron").textContent).not.toContain("working")
+    fold("quiet-heron")
+    expect(line("quiet-heron").textContent).toContain("working")
+
+    expect(line("billing").textContent).not.toContain("needs you")
+    fold("billing")
+    expect(line("billing").textContent).toContain("needs you")
+  })
+
   test("a region whose component throws shows its failure in place, and the rest of the board still draws", () => {
     const broken: SourceView = {
       shape: "tendies",
