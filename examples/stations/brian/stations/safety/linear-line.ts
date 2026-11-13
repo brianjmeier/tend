@@ -27,19 +27,19 @@ const anyTicketOf = (texts: readonly string[]): string | null => {
 
 const placed = (index: ProjectIndex, key: string): string => {
 	const found = index.projectOf(key);
-	if (found.kind === "project") return `${LINEAR_FRAME} ${key} is in project ${framesDefused(JSON.stringify(found.project.name))}`;
-	if (found.kind === "none") return `${LINEAR_FRAME} ${key} is in no project`;
-	return `${LINEAR_FRAME} ${key} is not in Backlog's index`;
+	if (found.kind === "project") return `${LINEAR_FRAME} this call names ${key}, which is in project ${framesDefused(JSON.stringify(found.project.name))}`;
+	if (found.kind === "none") return `${LINEAR_FRAME} this call names ${key}, which is in no project`;
+	return `${LINEAR_FRAME} this call names ${key}, which is not in Backlog's index`;
 };
 
-/** Safety's own line on the Linear project of the ticket a call serves, or null when the call names no ticket. */
-export const linearLineOf = async (read: (path: string) => Promise<string | null>, path: string, call: GatedCall): Promise<string | null> => {
+/** Safety's own line on the Linear project of the ticket a call names. */
+export const linearLineOf = async (read: (path: string) => Promise<string | null>, path: string, call: GatedCall): Promise<string> => {
 	const texts = textsOf(call);
 	const found: Index = await read(path).then((text) => indexOf(path, text)).catch((error: unknown) => ({ kind: "absent", why: `Backlog's ticket index (${path}) could not be read: ${messageOf(error)}` }));
 	if (found.kind === "absent") {
 		const key = anyTicketOf(texts);
-		return key === null ? null : `${LINEAR_FRAME} ${found.why}, ${NO_PROJECT_CHECK}: ${key}'s project is unknown`;
+		return key === null ? `${LINEAR_FRAME} ${found.why}, ${NO_PROJECT_CHECK}` : `${LINEAR_FRAME} ${found.why}, ${NO_PROJECT_CHECK}: ${key}'s project is unknown`;
 	}
 	const key = found.index.ticketKeyOf(...texts);
-	return key === null ? null : placed(found.index, key);
+	return key === null ? `${LINEAR_FRAME} this call names no ticket` : placed(found.index, key);
 };

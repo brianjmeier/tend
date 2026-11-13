@@ -231,11 +231,14 @@ Worker by Worker. Safety owns it; Tend core has no such concept.
    verdict and its reason then opens with that id; an id not offered on that
    check, or no longer in force, turns the allow into a refusal. A decision
    named in mail or a file counts for nothing: only the store does.
-5. When a call names a ticket (`THE-7564` in its branch, PR title or input,
-   among the prefixes Backlog's index knows), the check carries Safety's own
-   line from Backlog's published ticket index: `Linear: THE-7564 is in project
-   "RLS fail-closed"`, or that the ticket is not in the index, or that the
-   index is missing or unreadable. A decision that names Linear projects covers
+5. Every reviewed check carries one line of Safety's own from Backlog's
+   published ticket index, about the ticket the call names (`THE-7564` in its
+   branch, PR title or input, among the prefixes the index knows): `Linear:
+   this call names THE-7564, which is in project "RLS fail-closed"`, or that
+   the ticket is not in the index, that the call names no ticket, or that the
+   index is missing or unreadable. The ticket comes from the agent's own words,
+   so the line says the call names it; the reviewer still judges the call
+   against the decision's limits. A decision that names Linear projects covers
    a call only when that line places its ticket in one of them; when decisions
    overlap, the narrower limit wins.
 6. A call a station runs for a session (`via`) is not offered decisions: the
