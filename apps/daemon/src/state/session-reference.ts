@@ -34,12 +34,15 @@ const chosen = (matches: readonly ReferableSession[]): ResolvedReference => {
   return { kind: "ambiguous", matches }
 }
 
+/** Whether a reference is this callsign, in whatever case it is written. */
+export const isCalled = (callsign: string, reference: string): boolean => callsign.toLowerCase() === reference.toLowerCase()
+
 /** The session a reference names across the sessions it may reach: an exact
- *  id, an exact callsign, or an id prefix of sess- and eight hex characters
- *  that starts exactly one id. */
+ *  id, a callsign in any case, or an id prefix of sess- and eight hex
+ *  characters that starts exactly one id. */
 export const resolveSessionReference = (sessions: readonly ReferableSession[], reference: string): ResolvedReference => {
   const known = distinct(sessions)
-  const exact = known.filter((session) => session.id === reference || session.callsign === reference)
+  const exact = known.filter((session) => session.id === reference || isCalled(session.callsign, reference))
   if (exact.length > 0 || !isIdPrefix(reference)) return chosen(exact)
   return chosen(known.filter((session) => session.id.startsWith(reference)))
 }
@@ -56,7 +59,7 @@ const sharedHead = (left: string, right: string): number => {
   return length
 }
 
-const wordsOf = (callsign: string): Set<string> => new Set(callsign.split("-"))
+const wordsOf = (callsign: string): Set<string> => new Set(callsign.toLowerCase().split("-"))
 
 const closestIds = (sessions: readonly ReferableSession[], reference: string): ReferableSession[] => {
   const scored = sessions.map((session) => ({ session, shared: sharedHead(session.id, reference) }))

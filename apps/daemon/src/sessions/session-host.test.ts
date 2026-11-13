@@ -2985,7 +2985,7 @@ describe("archive, restore, rename — amendment 01", () => {
     expect(sessionsOf(writer, "workers")[0].refs).toEqual([onTicket])
     await host.verbsFor("workers").archive(id)
     expect(writer.current().archived[0].session.refs).toEqual([onTicket])
-    expect(host.userVerbs().archived()).toEqual({ revision: expect.any(String), sessions: [expect.objectContaining({ stationId: "workers", id, callsign: expect.stringMatching(/^[a-z]+$/), displayName: "Builder", refs: [onTicket] })] })
+    expect(host.userVerbs().archived()).toEqual({ revision: expect.any(String), sessions: [expect.objectContaining({ stationId: "workers", id, callsign: expect.stringMatching(/^[A-Z][a-z]+$/), displayName: "Builder", refs: [onTicket] })] })
     await host.userVerbs().restore(id)
     expect(sessionsOf(writer, "workers")[0].refs).toEqual([onTicket])
     await runtime.dispose(); await writer.close()
@@ -3288,7 +3288,7 @@ describe("archive, restore, rename — amendment 01", () => {
     const first = host.userVerbs().archived()
     expect(first).toEqual({
       revision: expect.any(String),
-      sessions: [expect.objectContaining({ stationId: "workers", id, callsign: expect.stringMatching(/^[a-z]+$/), displayName: "Shelved one", subtitle: "Archived subtitle", machine: "local" })],
+      sessions: [expect.objectContaining({ stationId: "workers", id, callsign: expect.stringMatching(/^[A-Z][a-z]+$/), displayName: "Shelved one", subtitle: "Archived subtitle", machine: "local" })],
     })
     const listed = "sessions" in first ? first.sessions : []
     expect(Object.keys(listed[0]!)).not.toContain("mail")

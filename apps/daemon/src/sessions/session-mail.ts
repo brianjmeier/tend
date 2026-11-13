@@ -8,6 +8,7 @@ import type {
 } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
 import { sendFingerprintOf } from "../state/mail-tail"
+import { isCalled } from "../state/session-reference"
 import { everyTendy, tendyIn, withTendy } from "../state/tendies"
 import { hasExactKeys, isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
 import { preRenameDigest } from "../state/pre-rename-spelling"
@@ -330,7 +331,7 @@ export const createSessionMail = (options: {
       speakably(RELAY_SAID_MESSAGE)
     }
     const named = said.session
-    const speaker = everyTendy(writer.current()).find((session) => session.id === named || session.callsign === named)
+    const speaker = everyTendy(writer.current()).find((session) => session.id === named || isCalled(session.callsign, named))
     if (speaker === undefined) {
       speakably(`A relay passes on a session's words; "${named}" is no session on this daemon.`)
     }

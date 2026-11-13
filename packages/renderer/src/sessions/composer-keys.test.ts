@@ -75,6 +75,12 @@ describe("@ names a session", () => {
     expect(mentionRowsOf(sessions, "", "me")).toHaveLength(3)
   })
 
+  test("a name written with a capital is found by what is typed in any case", () => {
+    const named = [{ id: "a", callsign: "Clover", displayName: "" }, { id: "b", callsign: "Moss-Clover", displayName: "" }, { id: "c", callsign: "Sorrel", displayName: "" }]
+    expect(mentionRowsOf(named, "clo", "me").map((session) => session.callsign)).toEqual(["Clover", "Moss-Clover"])
+    expect(mentionRowsOf(named, "CLO", "me").map((session) => session.callsign)).toEqual(["Clover", "Moss-Clover"])
+  })
+
   test("completing puts @callsign and a space where the query stood, the caret after it", () => {
     expect(completeMention("tell @am to push", { start: 5, query: "am" }, "amber-otter")).toEqual({ draft: "tell @amber-otter  to push", caret: 18 })
     expect(completeMention("@", { start: 0, query: "" }, "quiet-heron")).toEqual({ draft: "@quiet-heron ", caret: 13 })

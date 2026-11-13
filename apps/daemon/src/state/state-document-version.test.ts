@@ -1340,7 +1340,7 @@ describe("the callsign rung", () => {
       archived: [{ stationId: "workers", session: withoutCallsign(session("sess-c")) }],
     })).document
     const callsigns = [...tendiesOfRole(restored, "workers"), restored.archived[0]!.session].map((record) => record.callsign)
-    for (const callsign of callsigns) expect(callsign).toMatch(/^[a-z]+$/)
+    for (const callsign of callsigns) expect(callsign).toMatch(/^[A-Z][a-z]+$/)
     expect(new Set(callsigns).size).toBe(3)
   })
 
@@ -1355,7 +1355,7 @@ describe("the callsign rung", () => {
     const [made, kept] = tendiesOfRole(restored, "workers")
     expect(kept!.callsign).toBe(wanted)
     expect(made!.callsign).not.toBe(wanted)
-    expect(made!.callsign).toMatch(/^[a-z]+$/)
+    expect(made!.callsign).toMatch(/^[A-Z][a-z]+$/)
   })
 })
 

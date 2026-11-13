@@ -583,8 +583,8 @@ async fn end_frees_every_holding_in_one_pass_and_a_worktree_it_cannot_archive_ye
     assert_eq!(bench.worktrees.held().await.unwrap(), Vec::new());
 }
 
-// A contract pin: callsign.ts mints a session's plant word from its id, and a session ported from it
-// keeps the name people know it by; the words it mints for these ids are the contract.
+// A contract pin: callsign.ts mints a session's plant word from its id, written as a name, and a session
+// ported from it keeps the name people know it by; the words it mints for these ids are the contract.
 #[tokio::test]
 async fn a_callsign_is_the_plant_word_callsign_ts_mints_for_the_same_id() {
     let bench = Bench::new().await;
@@ -593,13 +593,17 @@ async fn a_callsign_is_the_plant_word_callsign_ts_mints_for_the_same_id() {
         let id = bench.spawn(coder("work")).await;
         minted.push((id.to_string(), bench.view(&id).callsign));
     }
-    // s-id-4's own word is poppy; taken, it gives way to the next one.
+    // s-id-4's own word is Poppy; taken in any case, it gives way to the next one.
     bench.sessions.rename(&SessionId::parse("s-id-1").unwrap(), "poppy").await.unwrap();
     let fourth = bench.spawn(coder("work")).await;
 
-    let as_ts_mints = [("s-id-1", "juniper"), ("s-id-2", "thyme"), ("s-id-3", "daikon")];
+    let as_ts_mints = [("s-id-1", "Juniper"), ("s-id-2", "Thyme"), ("s-id-3", "Daikon")];
     assert_eq!(minted, as_ts_mints.map(|(id, callsign)| (id.to_owned(), callsign.to_owned())));
-    assert_eq!((fourth.as_str(), bench.view(&fourth).callsign.as_str()), ("s-id-4", "primrose"));
+    assert_eq!((fourth.as_str(), bench.view(&fourth).callsign.as_str()), ("s-id-4", "Primrose"));
+    assert_eq!(bench.sessions.find(&SessionRef::new("thyme")).map(|entry| entry.id.to_string()), Some("s-id-2".to_owned()));
+    let taken = bench.sessions.rename(&SessionId::parse("s-id-3").unwrap(), "THYME").await;
+    assert_eq!(taken, Err(Refused::Invalid("another session is called THYME".to_owned())));
+    bench.sessions.rename(&SessionId::parse("s-id-3").unwrap(), "daikon").await.unwrap();
 }
 
 #[tokio::test]

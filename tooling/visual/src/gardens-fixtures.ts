@@ -102,15 +102,15 @@ const GARDEN = lockedBoard(STARTER_BOARDS.garden)
 
 const TENDIES: readonly Planted[] = [
   tendy("billing", { name: "Billing rewrite", role: "leads", parent: null, conversation: { ...idle("Two things need you: a cap question and a proration question."), boards: { cases: PLAN } }, board: GARDEN, machine: "local", minutes: 20 }),
-  tendy("tidal-wren", { name: "clover", role: "workers", parent: "billing", conversation: asking("Make the retry cap a setting per endpoint, or per plan?", [["endpoint", "Per endpoint"], ["plan", "Per plan"]], "request-ask-tidal-wren"), board: WORKER, machine: "local", minutes: 41 }),
-  tendy("pale-lynx", { name: "bramble", role: "fixers", parent: "billing", conversation: working("#421. Answering whether refunds prorate."), board: WORKER, machine: "local", minutes: 120 }),
-  tendy("quiet-heron", { name: "sorrel", role: "workers", parent: "billing", conversation: working("Tax rounding follow-up. Waiting on one Tendy it started."), board: GARDEN, machine: "local", minutes: 130 }),
-  tendy("calm-moth", { name: "yarrow", role: "planners", parent: "quiet-heron", conversation: { ...working("Listing the rounding cases by currency."), boards: { cases: ROUNDING } }, board: WORKER, machine: "local", minutes: 14 }),
-  tendy("dusk-otter", { name: "juniper", role: "reviewers", parent: "billing", conversation: working("#418. Reading the second commit."), board: WORKER, machine: DEV_BOX, minutes: 360 }),
+  tendy("tidal-wren", { name: "Clover", role: "workers", parent: "billing", conversation: asking("Make the retry cap a setting per endpoint, or per plan?", [["endpoint", "Per endpoint"], ["plan", "Per plan"]], "request-ask-tidal-wren"), board: WORKER, machine: "local", minutes: 41 }),
+  tendy("pale-lynx", { name: "Bramble", role: "fixers", parent: "billing", conversation: working("#421. Answering whether refunds prorate."), board: WORKER, machine: "local", minutes: 120 }),
+  tendy("quiet-heron", { name: "Sorrel", role: "workers", parent: "billing", conversation: working("Tax rounding follow-up. Waiting on one Tendy it started."), board: GARDEN, machine: "local", minutes: 130 }),
+  tendy("calm-moth", { name: "Yarrow", role: "planners", parent: "quiet-heron", conversation: { ...working("Listing the rounding cases by currency."), boards: { cases: ROUNDING } }, board: WORKER, machine: "local", minutes: 14 }),
+  tendy("dusk-otter", { name: "Juniper", role: "reviewers", parent: "billing", conversation: working("#418. Reading the second commit."), board: WORKER, machine: DEV_BOX, minutes: 360 }),
   tendy("pairing", { name: "Phone pairing", role: "leads", parent: null, conversation: idle("1 of 4 shipped · 1 pull request open"), board: GARDEN, machine: "local", minutes: 50 }),
-  tendy("amber-lion", { name: "thistle", role: "workers", parent: "pairing", conversation: asking("The scan fails on guest wifi. Fall back to a 6-digit code, or show an error?", [["code", "6-digit code"], ["error", "Show an error"]], "request-ask-amber-lion"), board: WORKER, machine: "local", minutes: 138 }),
+  tendy("amber-lion", { name: "Thistle", role: "workers", parent: "pairing", conversation: asking("The scan fails on guest wifi. Fall back to a 6-digit code, or show an error?", [["code", "6-digit code"], ["error", "Show an error"]], "request-ask-amber-lion"), board: WORKER, machine: "local", minutes: 138 }),
   tendy("reviews", { name: "Reviews", role: "reviewers", parent: null, conversation: idle("#3977 in review · #3961 waits on its author"), board: GARDEN, machine: DEV_BOX, minutes: 90 }),
-  tendy("kind-finch", { name: "fennel", role: "reviewers", parent: "reviews", conversation: working("#3977. Second pass on the migration."), board: WORKER, machine: DEV_BOX, minutes: 22 }),
+  tendy("kind-finch", { name: "Fennel", role: "reviewers", parent: "reviews", conversation: working("#3977. Second pass on the migration."), board: WORKER, machine: DEV_BOX, minutes: 22 }),
   tendy("scratch", { name: "Scratch", role: "workers", parent: null, conversation: idle("Idle since Monday."), board: WORKER, machine: "local", minutes: 4000 }),
 ]
 
@@ -121,11 +121,13 @@ const UNTENDED: HomeTendy = { kind: "none" }
 
 const withBoard = (planted: Planted, board: GardenBoard | undefined): Planted => (board === undefined ? planted : { ...planted, session: { ...planted.session, board } })
 
+const nameOf = (id: string): string => `${id[0]!.toUpperCase()}${id.slice(1)}`
+
 const quiet = (id: string, role: string, parent: string | null, minutes: number): Planted =>
-  tendy(id, { name: id, role, parent, conversation: idle("Done for now."), board: WORKER, machine: "local", minutes })
+  tendy(id, { name: nameOf(id), role, parent, conversation: idle("Done for now."), board: WORKER, machine: "local", minutes })
 
 const busy = (id: string, role: string, parent: string | null, minutes: number): Planted =>
-  tendy(id, { name: id, role, parent, conversation: working("At work."), board: WORKER, machine: "local", minutes })
+  tendy(id, { name: nameOf(id), role, parent, conversation: working("At work."), board: WORKER, machine: "local", minutes })
 
 const named = (planted: Planted, name: string): Planted => ({ ...planted, session: { ...planted.session, displayName: name } })
 
@@ -229,15 +231,15 @@ export const fixtureChat = (): TendChatPort => {
 }
 
 const BILLING_TAB: OpenTab = { kind: "tendy", id: "billing", name: "Billing rewrite" }
-const TIDAL_WREN_TAB: OpenTab = { kind: "tendy", id: "tidal-wren", name: "clover" }
+const TIDAL_WREN_TAB: OpenTab = { kind: "tendy", id: "tidal-wren", name: "Clover" }
 
 export const FIXTURE_ARCHIVED: readonly TendArchivedSession[] = [
-  { stationId: "workers", id: "retry-spike", callsign: "alder", displayName: "Retry spike on the webhook", subtitle: "Closed after the cap shipped", archivedAt: "2026-11-11T09:10:00.000Z", archivedBy: { kind: "person" } },
-  { stationId: "workers", id: "invoice-pdf", callsign: "mallow", displayName: "Invoice PDF totals", archivedAt: "2026-11-10T16:40:00.000Z", archivedBy: { kind: "itself" } },
-  { stationId: "reviewers", id: "review-418", callsign: "larch", displayName: "Review of #418", archivedAt: "2026-11-09T12:00:00.000Z", archivedBy: { kind: "station", stationId: "reviewers" } },
+  { stationId: "workers", id: "retry-spike", callsign: "Alder", displayName: "Retry spike on the webhook", subtitle: "Closed after the cap shipped", archivedAt: "2026-11-11T09:10:00.000Z", archivedBy: { kind: "person" } },
+  { stationId: "workers", id: "invoice-pdf", callsign: "Mallow", displayName: "Invoice PDF totals", archivedAt: "2026-11-10T16:40:00.000Z", archivedBy: { kind: "itself" } },
+  { stationId: "reviewers", id: "review-418", callsign: "Larch", displayName: "Review of #418", archivedAt: "2026-11-09T12:00:00.000Z", archivedBy: { kind: "station", stationId: "reviewers" } },
 ]
 
-const CALM_MOTH_TAB: OpenTab = { kind: "tendy", id: "calm-moth", name: "yarrow" }
+const CALM_MOTH_TAB: OpenTab = { kind: "tendy", id: "calm-moth", name: "Yarrow" }
 
 const CANVAS_UNDER_TENDIES: Template = {
   id: "canvas-under-tendies",
@@ -267,7 +269,7 @@ const ROUNDING_ASK: OpenAsksListing = {
     local: true,
     sessions: [{
       id: "calm-moth",
-      displayName: "yarrow",
+      displayName: "Yarrow",
       stationId: "planners",
       stationTitle: "Planners",
       asks: [{

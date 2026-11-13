@@ -3,7 +3,7 @@ import { sessionIdOfReference as resolvedIdOf, type ReferableSession } from "./s
 import type { StateDocument } from "./state-document"
 import { everyTendy, tendiesIn } from "./tendies"
 
-const WORDS = CALLSIGN_WORDS
+const WORDS = CALLSIGN_WORDS.map((word) => `${word[0]!.toUpperCase()}${word.slice(1)}`)
 
 const PAIRS = WORDS.length * WORDS.length
 
@@ -16,10 +16,10 @@ const fnv1a = (text: string): number => {
   return hash
 }
 
-const firstFree = (count: number, from: number, nameAt: (index: number) => string | null, taken: ReadonlySet<string>): string | null => {
+const firstFree = (count: number, from: number, nameAt: (index: number) => string | null, held: ReadonlySet<string>): string | null => {
   for (let step = 0; step < count; step++) {
     const name = nameAt((from + step) % count)
-    if (name !== null && !taken.has(name)) return name
+    if (name !== null && !held.has(name.toLowerCase())) return name
   }
   return null
 }
@@ -36,14 +36,16 @@ const lapped = (lap: number) => (index: number): string | null => {
 }
 
 /** The name a session is called by, derived from its id so a spawn and a
- *  backfill agree: one plant word, the first free one after the id's own;
- *  two plant words once every single one is taken. */
+ *  backfill agree: one plant word written as a name, the first free one
+ *  after the id's own; two plant words once every single one is taken. A
+ *  word is taken whatever case it is held in. */
 export const callsignOf = (sessionId: string, taken: ReadonlySet<string>): string => {
   const hash = fnv1a(sessionId)
-  const single = firstFree(WORDS.length, hash % WORDS.length, (index) => WORDS[index]!, taken)
+  const held = new Set([...taken].map((name) => name.toLowerCase()))
+  const single = firstFree(WORDS.length, hash % WORDS.length, (index) => WORDS[index]!, held)
   if (single !== null) return single
   for (let lap = 1; ; lap++) {
-    const pair = firstFree(PAIRS, hash % PAIRS, lapped(lap), taken)
+    const pair = firstFree(PAIRS, hash % PAIRS, lapped(lap), held)
     if (pair !== null) return pair
   }
 }

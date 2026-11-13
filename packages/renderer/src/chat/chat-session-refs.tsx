@@ -26,7 +26,7 @@ export const chatSessionRefsOf = (
   return { find: (word) => byWord.get(word), open }
 }
 
-const REFERENCE = /(?<![\w-])(?:sess-[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*|[a-z]+(?:-[a-z]+)?(?:-\d+)?)(?![\w-])/g
+const REFERENCE = /(?<![\w-])(?:sess-[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*|[A-Za-z][a-z]*(?:-[A-Za-z][a-z]*)?(?:-\d+)?)(?![\w-])/g
 
 export const SessionChip = ({ session, refs }: { readonly session: TendBoardSession; readonly refs: ChatSessionRefs }): ReactNode => (
   <button

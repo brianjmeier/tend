@@ -74,9 +74,10 @@ export const MENTION_ROWS = 8
 export const mentionRowsOf = <S extends Mentionable>(sessions: Iterable<S>, query: string, own: string): S[] => {
   const lower = query.toLowerCase()
   const others = [...sessions].filter((session) => session.id !== own)
-  const starts = others.filter((session) => session.callsign.startsWith(lower))
-  const holds = others.filter((session) => !session.callsign.startsWith(lower) && session.callsign.includes(lower))
-  const named = others.filter((session) => !session.callsign.includes(lower) && session.displayName.toLowerCase().includes(lower))
+  const called = (session: S): string => session.callsign.toLowerCase()
+  const starts = others.filter((session) => called(session).startsWith(lower))
+  const holds = others.filter((session) => !called(session).startsWith(lower) && called(session).includes(lower))
+  const named = others.filter((session) => !called(session).includes(lower) && session.displayName.toLowerCase().includes(lower))
   return [...starts, ...holds, ...named].slice(0, MENTION_ROWS)
 }
 

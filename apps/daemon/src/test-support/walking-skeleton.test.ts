@@ -1071,7 +1071,7 @@ describe("an action over the wire — §7's complete integration", () => {
             expect.objectContaining({
               stationId: "workers",
               id: archived.id,
-              callsign: expect.stringMatching(/^[a-z]+$/),
+              callsign: expect.stringMatching(/^[A-Z][a-z]+$/),
               displayName: "Archived",
             }),
           ],

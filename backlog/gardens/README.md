@@ -522,22 +522,29 @@ keeps its old shape for the station shell.
 
 Brian found the word pairs (tidal-wren) hard to tell apart and wrong for
 the character. Ruled: one plant word, and a second plant word once every
-single one is taken.
+single one is taken. Later the same day: names are capitalised.
 
-- The daemon calls a new Tendy by **one plant word** (clover, sorrel,
-  yarrow) from a list of 264, picked from its id so every machine agrees.
+- The daemon calls a new Tendy by **one plant word, written as a name**
+  (Clover, Sorrel, Yarrow) from a list of 264, picked from its id so every
+  machine agrees.
   The list leaves out the role colours (sage, rose, teal) and words that
   mean something in code (elm, mint, squash, root).
 - A name is still never given twice, the archive included. When all 264
-  are taken a new Tendy gets **two different plant words** (moss-tayberry),
-  and a number only after every pair is taken too.
-- Tendies that already have a word pair keep it.
+  are taken a new Tendy gets **two different plant words** (Moss-Tayberry),
+  and a number only after every pair is taken too. A word is taken
+  whatever case it is held in.
+- Tendies that already have a word pair keep it, in lowercase.
+- A name is **found in any case** wherever someone types it: a tool
+  reference, `@` in the composer, a relay's `said`, the Rust lookups. A
+  chat chip is the exception: it is drawn only where the name is written
+  as the name, so "Clover" is the Tendy and "a field of clover" stays
+  words.
 - A one-word name has no hyphen to find it by, so the two places that
   found names in text by their shape changed. The chat's chips look each
-  plain word up among the sessions the board knows. The PR station's
+  word up among the sessions the board knows. The PR station's
   check of a saved decision reads any word from the list as a session's
-  name, whoever holds that session, so a decision that names clover never
-  covers sorrel's request. The cost: a decision that uses a plant word
+  name, whoever holds that session, in any case, so a decision that names Clover never
+  covers Sorrel's request. The cost: a decision that uses a plant word
   for something else (ginger, garlic) reads as naming a session and
   covers no one but a session of that name.
 - The list has one owner, `packages/protocol/src/callsign-words.ts`,

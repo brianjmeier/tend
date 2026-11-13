@@ -4,16 +4,21 @@ import { callsignOf, sessionIdOfReference } from "./callsign"
 import { sessionRecordOf, stateDocumentOf, stationRecordOf } from "../test-support/documents"
 
 describe("callsignOf", () => {
-  test("a session id is always called by the same one plant word", () => {
+  test("a session id is always called by the same one plant word, written as a name", () => {
     expect(callsignOf("sess-9d17c32c-a5ff", new Set())).toBe(callsignOf("sess-9d17c32c-a5ff", new Set()))
-    expect(callsignOf("sess-9d17c32c-a5ff", new Set())).toMatch(/^[a-z]+$/)
+    expect(callsignOf("sess-9d17c32c-a5ff", new Set())).toMatch(/^[A-Z][a-z]+$/)
   })
 
   test("a word already taken passes to the next free one", () => {
     const own = callsignOf("sess-a", new Set())
     const next = callsignOf("sess-a", new Set([own]))
     expect(next).not.toBe(own)
-    expect(next).toMatch(/^[a-z]+$/)
+    expect(next).toMatch(/^[A-Z][a-z]+$/)
+  })
+
+  test("a word held in another case is taken too", () => {
+    const own = callsignOf("sess-a", new Set())
+    expect(callsignOf("sess-a", new Set([own.toLowerCase()]))).not.toBe(own)
   })
 
   test("different ids start on different words, so names do not open alike", () => {
@@ -38,7 +43,7 @@ describe("callsignOf", () => {
 
     expect(singles.length).toBeGreaterThan(250)
     expect(new Set(singles).size).toBe(singles.length)
-    expect([name, second].every((pair) => /^[a-z]+-[a-z]+$/.test(pair))).toBe(true)
+    expect([name, second].every((pair) => /^[A-Z][a-z]+-[A-Z][a-z]+$/.test(pair))).toBe(true)
     expect(name.split("-")[0]).not.toBe(name.split("-")[1])
     expect(second).not.toBe(name)
     expect(singles).toContain(name.split("-")[0]!)
@@ -54,6 +59,13 @@ describe("sessionIdOfReference", () => {
   test("a callsign names its session's id, live or archived", () => {
     expect(sessionIdOfReference(document, "amber-otter")).toBe("sess-live")
     expect(sessionIdOfReference(document, "calm-lynx")).toBe("sess-shelved")
+  })
+
+  test("a callsign names its session whatever case it is written in", () => {
+    const named = stateDocumentOf({ stations: [{ ...stationRecordOf("workers"), sessions: [sessionRecordOf("sess-live", { callsign: "Clover" })] }] })
+    expect(sessionIdOfReference(named, "clover")).toBe("sess-live")
+    expect(sessionIdOfReference(named, "CLOVER")).toBe("sess-live")
+    expect(sessionIdOfReference(document, "Amber-Otter")).toBe("sess-live")
   })
 
   test("an id, or a word nobody is called by, stays as it was", () => {

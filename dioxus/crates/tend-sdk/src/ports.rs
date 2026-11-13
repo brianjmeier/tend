@@ -106,14 +106,14 @@ impl Roster {
 const HEAD_AT_LEAST: usize = 8;
 
 /// The ids among `known` (each id with its callsign) that `r` names, each once: the session whose
-/// id or callsign it is, else, when it is `s-` and eight characters or more, every one whose id
+/// id it is or whose callsign it is in any case, else, when it is `s-` and eight characters or more, every one whose id
 /// starts with it.
 pub fn sessions_named<'a>(r: &SessionRef, known: impl IntoIterator<Item = (&'a SessionId, &'a str)>) -> Vec<&'a SessionId> {
     let r = r.as_str();
     let is_head = r.strip_prefix("s-").is_some_and(|rest| rest.chars().count() >= HEAD_AT_LEAST);
     let (mut exact, mut heads) = (Vec::new(), Vec::new());
     for (id, callsign) in known {
-        if id.as_str() == r || callsign == r {
+        if id.as_str() == r || callsign.eq_ignore_ascii_case(r) {
             exact.push(id);
         } else if is_head && id.as_str().starts_with(r) {
             heads.push(id);

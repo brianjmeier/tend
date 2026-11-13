@@ -5488,7 +5488,7 @@ export default defineStation({ starterBoard: "blank",
     })
     const token = tendiesOfRole(writer.current(), "workers")[0]!.token
     const callsign = tendiesOfRole(writer.current(), "workers")[0]!.callsign
-    expect(callsign).toMatch(/^[a-z]+$/)
+    expect(callsign).toMatch(/^[A-Z][a-z]+$/)
     expect(await host.invokeAction("workers", "machines", {})).toEqual({ machine: "local", sessions: [{ id, callsign, machine: "local" }] })
     await expect(host.invokeAction("workers", "who", {}, token)).rejects.toThrow("no current grant")
     await sessions.verbsFor("workers").mintGrant!({ sessionId: id, for: "session", resources: ["@action"],

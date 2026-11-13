@@ -8,10 +8,11 @@ export type SavedDecision = { id: string; text: string; expiresAt: string; saved
 export type DecisionAsk = { pr: number; logins: readonly string[]; callsign: string; now: number };
 
 const CLAUSE_BREAK = /\n|;|\(\d+\)|(?<=[.!?])\s+/;
-const CALLSIGN = /(?<![\w@#/-])[a-z]+-[a-z]+(?![\w-])/g;
+const PAIR = /(?<![\w@#/-])[a-z]+-[a-z]+(?![\w-])/gi;
 const WORD = /(?<![\w@#/-])[a-z]+(?![\w-])/gi;
 const ONE_WORD_CALLSIGNS: ReadonlySet<string> = new Set(CALLSIGN_WORDS);
-const oneWordCallsignsIn = (clause: string): string[] => (clause.match(WORD) ?? []).map((word) => word.toLowerCase()).filter((word) => ONE_WORD_CALLSIGNS.has(word));
+const lowered = (clause: string, shape: RegExp): string[] => (clause.match(shape) ?? []).map((word) => word.toLowerCase());
+const callsignsIn = (clause: string): string[] => [...lowered(clause, PAIR), ...lowered(clause, WORD).filter((word) => ONE_WORD_CALLSIGNS.has(word))];
 const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const namesWord = (text: string, word: string): boolean => new RegExp(`(?<![\\w-])@?${escaped(word)}(?![\\w-])`, "i").test(text);
 const namesPr = (text: string, pr: number): boolean => new RegExp(`#${String(pr)}(?!\\d)`).test(text);
@@ -19,7 +20,7 @@ const isLive = (decision: SavedDecision, now: number): boolean => decision.saved
 
 const clauseNaming = (clause: string, ask: DecisionAsk, login: string): boolean => {
 	if (!namesPr(clause, ask.pr) || !namesWord(clause, login) || !/\brequest/i.test(clause) || !/\breview/i.test(clause)) return false;
-	const sessions = [...(clause.match(CALLSIGN) ?? []), ...oneWordCallsignsIn(clause)].filter((word) => !ask.logins.some((asked) => loginKey(asked) === word));
+	const sessions = callsignsIn(clause).filter((word) => !ask.logins.some((asked) => loginKey(asked) === word));
 	return sessions.length === 0 || sessions.includes(ask.callsign.toLowerCase());
 };
 

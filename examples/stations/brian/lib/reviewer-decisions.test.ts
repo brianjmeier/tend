@@ -38,6 +38,10 @@ test("a decision that names a session by a one-word name covers only that sessio
 	expect(decisionNaming([forClover], asking(4102, ["domkm"], "sorrel"))).toBeNull();
 	const capital = { ...DOMKM_ON_4102, text: "#4102: Clover may request a review from domkm." };
 	expect(decisionNaming([capital], asking(4102, ["domkm"], "sorrel"))).toBeNull();
+	expect(decisionNaming([capital], asking(4102, ["domkm"], "Clover"))).toEqual({ kind: "decision", ids: ["dec-0c93df69"] });
+	const pair = { ...DOMKM_ON_4102, text: "#4102: Moss-Tayberry may request a review from domkm." };
+	expect(decisionNaming([pair], asking(4102, ["domkm"], "Moss-Tayberry"))).toEqual({ kind: "decision", ids: ["dec-0c93df69"] });
+	expect(decisionNaming([pair], asking(4102, ["domkm"], "Sorrel"))).toBeNull();
 	const anyone = { ...DOMKM_ON_4102, text: "#4102: request a review from domkm." };
 	expect(decisionNaming([anyone], asking(4102, ["domkm"], "sorrel"))).toEqual({ kind: "decision", ids: ["dec-0c93df69"] });
 	const loginIsAName = { ...DOMKM_ON_4102, text: "#4102: request a review from clover." };

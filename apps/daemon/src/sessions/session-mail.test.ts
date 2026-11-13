@@ -1980,7 +1980,7 @@ describe("metadata is stamped from the send's path, never its input", () => {
     const supervisor = await spawn(world, "Supervisor")
     const worker = await spawn(world, "Worker")
 
-    await world.host.verbsFor("workers").relay({ requestId: nextKey(), id: supervisor, delivery: "queue", when: "now", body: "Look at the flake", said: { kind: "agent", session: sessionRecord(world, worker)!.callsign } }, STATION_CLOSURE)
+    await world.host.verbsFor("workers").relay({ requestId: nextKey(), id: supervisor, delivery: "queue", when: "now", body: "Look at the flake", said: { kind: "agent", session: sessionRecord(world, worker)!.callsign.toLowerCase() } }, STATION_CLOSURE)
 
     expect(sessionRecord(world, supervisor)!.mail!.messages[0]!.from).toEqual({ kind: "agent", sessionId: worker })
   })

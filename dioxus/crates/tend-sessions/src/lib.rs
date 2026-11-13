@@ -398,15 +398,15 @@ impl Sessions {
         live.chain(all::<Row>(doc, kept::ENDED).into_iter().map(|row| row.callsign.clone())).collect()
     }
 
-    /// The id `r` names: a session's own id, else the live or ended session it is the callsign of,
+    /// The id `r` names: a session's own id, else the live or ended session it is the callsign of in any case,
     /// else the one live or ended session whose id starts with it (`sessions_named`).
     fn resolve(doc: &Doc, r: &SessionRef) -> Option<SessionId> {
         let known = |id: &SessionId| matches!(kept::live(id).map(|key| doc.get::<Record>(&key)), Ok(Ok(Some(_)))) || has_ended(doc, id);
         let by_id = SessionId::parse(r.as_str()).ok().filter(known);
         let (live, ended) = (all::<Record>(doc, kept::LIVE), all::<Row>(doc, kept::ENDED));
         by_id
-            .or_else(|| live.iter().find(|record| record.callsign == r.as_str()).map(|record| record.id.clone()))
-            .or_else(|| ended.iter().find(|row| row.callsign == r.as_str()).map(|row| row.id.clone()))
+            .or_else(|| live.iter().find(|record| record.callsign.eq_ignore_ascii_case(r.as_str())).map(|record| record.id.clone()))
+            .or_else(|| ended.iter().find(|row| row.callsign.eq_ignore_ascii_case(r.as_str())).map(|row| row.id.clone()))
             .or_else(|| {
                 let every = live.iter().map(|record| (&record.id, record.callsign.as_str())).chain(ended.iter().map(|row| (&row.id, row.callsign.as_str())));
                 match sessions_named(r, every)[..] {
@@ -565,7 +565,7 @@ impl Sessions {
         }
         self.write(|doc| {
             let mut record = live(doc, id)?.ok_or_else(|| Refused::NoSession(SessionRef::from(id)))?;
-            if record.callsign != to && Self::taken(doc).contains(to) {
+            if !record.callsign.eq_ignore_ascii_case(to) && callsign::held(&Self::taken(doc), to) {
                 return Err(Refused::Invalid(format!("another session is called {to}")));
             }
             record.callsign = to.to_owned();
