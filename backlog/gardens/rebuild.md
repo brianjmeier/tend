@@ -59,7 +59,7 @@ differences. Step 0 writes a card only where one of these applies.
 | Rust | Here | Why |
 |---|---|---|
 | D4 `registry`, compiled | `registry` plus a `loader`: find role and tool code, build it, load it, swap it while running | Hot reload stays |
-| C1 `wire-gen`, generated from the TypeScript daemon | The wire is written here, in `next/packages/protocol` | This is the TypeScript daemon |
+| C1 `wire-gen`, generated from the TypeScript daemon | The wire is written here, in `next/packages/protocol`, and nothing is generated from it | This is the TypeScript daemon, and the Rust port is deleted |
 | App track in Dioxus (A1 to A25) | The same modules in React | The garden shell exists in React |
 | N1 to N3 native crates | The Tauri shell in `native/tend-shell` is kept, pointed at the new wire at the end | It is not rebuilt |
 | Scarves S2 to S22 | Roles, from what the stations do today (below) | Only what exists is carried |
@@ -95,7 +95,7 @@ Roles, from what exists today:
 | Pantry, Tunnels | A Tendy in Home that runs code, with the `databases` or `tunnels` tool |
 | Upkeep | **Upkeep**: a garden with a keeper and the builders it starts |
 | Shells | A kind of session with no program, not a role |
-| Retrospective | Open: a garden's Tendy, or dropped |
+| Retrospective | Dropped |
 
 ## Order of work
 
@@ -126,12 +126,17 @@ that keep a board page current, R-538 board components from data, R-547
 board-only mode, R-611 worktrees Tend handles, R-552 a hosting test flake,
 R-543 held for evidence.
 
+## Ruled on 2026-11-13, after the first version of this file
+
+- **Retrospective is dropped.** Nothing of it is copied.
+- **Pantry, Tunnels and the Safety gate are Tendies in Home that run code**,
+  as in the Rust port.
+- **The Rust port is deleted.** `dioxus/` goes with the old tree and nothing
+  in `next/` keeps it in step: no generated wire, no drift test, no second
+  copy of a rule. Its module map and cards in `../rust-rewrite/` stay as the
+  reference until this build's own cards replace them.
+
 ## Open
 
-- Retrospective: a garden's Tendy, or dropped.
-- Whether Pantry, Tunnels and the Safety gate are Tendies in Home that run
-  code, as in Rust. This plan assumes yes.
-- The Rust port's generator reads the old wire. Whether it follows `next/`
-  during the build or after.
 - A bug found later in code both trees hold: fixed in `next/` only, unless
   it blocks Brian's daily app.

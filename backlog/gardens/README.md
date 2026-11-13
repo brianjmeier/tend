@@ -203,8 +203,10 @@ station, and it is in the type check and the test run), one commit per kept
 thing with its tests, and the acceptance run in garden terms written first.
 The plan is `rebuild.md`.
 
-Not decided yet: what Retrospective becomes, and whether Pantry, Tunnels and
-the Safety gate are Tendies in Home that run code, as in the Rust port.
+Ruled after the plan's first version: Retrospective is dropped; Pantry,
+Tunnels and the Safety gate are Tendies in Home that run code, "like on
+rust"; and "the rust port is deleted", so `dioxus/` goes with the old tree
+and the new one does not keep it in step.
 
 ## Rulings on what a Tendy is, 2026-11-11
 
