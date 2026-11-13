@@ -14,6 +14,7 @@ import type { SafetyDraw } from "./view";
 const PRS_LEAD_REF = FIXERS_LEAD.ref;
 
 const HOME = "/Users/brian";
+const BACKLOG_ITEMS = `${HOME}/.local/state/tend/backlog/items.json`;
 const RULES = `${HOME}/.pi/agent/permissions.json`;
 const STORE = `${HOME}/.local/state/tend/safety/decisions.json`;
 const NOW = Date.parse("2026-11-03T12:00:00.000Z");
@@ -44,12 +45,13 @@ const world = (files: Record<string, string> = {}) => {
 	const prompts: string[] = [];
 	const mailed: { id: string; to?: string; body: string }[] = [];
 	const drawn: SafetyDraw[] = [];
+	const writes: string[] = [];
 	let now = NOW;
 	let ids = 0;
-	const station = createSafetyStation(local({ terminal: zellij() }), { reviewerRoute: null, standIns: [], choices: [], choicePath: "/reviewers.json", rulesPath: RULES, policyPath: `${HOME}/policy.md`, leaseBookPath: `${HOME}/book.json`, pushLogPath: `${HOME}/pushes.json`, decisionsPath: STORE, home: HOME, outageAlertMs: 15 * 60_000, workingHours: BRIAN_WORKING_HOURS }, {
+	const station = createSafetyStation(local({ terminal: zellij() }), { reviewerRoute: null, standIns: [], choices: [], choicePath: "/reviewers.json", rulesPath: RULES, policyPath: `${HOME}/policy.md`, leaseBookPath: `${HOME}/book.json`, pushLogPath: `${HOME}/pushes.json`, decisionsPath: STORE, backlogItemsPath: BACKLOG_ITEMS, home: HOME, outageAlertMs: 15 * 60_000, workingHours: BRIAN_WORKING_HOURS }, {
 		clock: { now: () => now, setTimeout: () => 0, clearTimeout: () => {} },
 		newId: () => `${String(++ids)}`,
-		files: { read: async (path) => disk.get(path) ?? null, write: async (path, text) => { disk.set(path, text); }, list: async () => null },
+		files: { read: async (path) => disk.get(path) ?? null, write: async (path, text) => { writes.push(path); disk.set(path, text); }, list: async () => null },
 		held: new Map(),
 		transcripts: new Map(),
 		checkerHooks: ["check", "gated"],
@@ -85,7 +87,7 @@ const world = (files: Record<string, string> = {}) => {
 	};
 	const lastPrompt = () => prompts.at(-1) ?? "";
 	const checkIdOf = (prompt: string) => /Check (\S+)/.exec(prompt)![1]!;
-	return { disk, prompts, mailed, drawn, run, judge, verdict, propose, saved, person, agent, lastPrompt, checkIdOf, advance: (ms: number) => { now += ms; } };
+	return { disk, writes, prompts, mailed, drawn, run, judge, verdict, propose, saved, person, agent, lastPrompt, checkIdOf, advance: (ms: number) => { now += ms; } };
 };
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -115,7 +117,7 @@ describe("who may propose a decision", () => {
 	test("a lead's proposal is stored pending, and Brian hears where to read it", async () => {
 		const { propose, disk, mailed, drawn } = world();
 		const { id } = await propose();
-		expect(JSON.parse(disk.get(STORE)!)).toEqual({ decisions: [{ id, text: PUSH_OVERNIGHT, expiresAt: IN_A_DAY, scope: "everyone", proposedBy: "called-lead-1", savedAt: null, revokedAt: null }] });
+		expect(JSON.parse(disk.get(STORE)!)).toEqual({ decisions: [{ id, text: PUSH_OVERNIGHT, expiresAt: IN_A_DAY, scope: "everyone", proposedBy: "called-lead-1", savedAt: null, revokedAt: null, replaces: [] }] });
 		expect(mailed).toEqual([expect.objectContaining({ id: "lead-1", to: "user" })]);
 		expect(mailed[0]!.body).toContain("Safety");
 		expect(drawn.at(-1)!.decisions.proposed.map((one) => one.id)).toEqual([id]);
@@ -332,7 +334,55 @@ describe("the store", () => {
 		const other = await propose({ text: "One commit per PR.", scope: ["fixers"] });
 		const { decisions } = drawn.at(-1)!;
 		expect(decisions.machine).toBe("local");
-		expect(decisions.proposed).toEqual([{ id: other.id, text: "One commit per PR.", expiresAt: IN_A_DAY, scope: ["fixers"], proposedBy: "called-lead-1" }]);
+		expect(decisions.proposed).toEqual([{ id: other.id, text: "One commit per PR.", expiresAt: IN_A_DAY, scope: ["fixers"], proposedBy: "called-lead-1", replaces: [] }]);
 		expect(decisions.saved).toEqual([{ id, text: PUSH_OVERNIGHT, expiresAt: IN_A_DAY, scope: "everyone", timeLeft: "24 hours left" }]);
+	});
+});
+
+describe("a proposal that replaces others", () => {
+	test("may name only decisions in force or waiting: an unknown, revoked or expired id is refused by name", async () => {
+		const { saved, propose, run, person, advance } = world();
+		await expect(propose({ replaces: ["dec-nope"] })).rejects.toThrow("dec-nope");
+		const revoked = await saved();
+		await run("revokeDecision", { id: revoked }, person);
+		await expect(propose({ replaces: [revoked] })).rejects.toThrow(revoked);
+		const expiring = await saved({ expiresAt: new Date(NOW + HOUR).toISOString() });
+		advance(2 * HOUR);
+		await expect(propose({ replaces: [expiring] })).rejects.toThrow(expiring);
+	});
+
+	test("Brian's Save ends what it replaces in the same write: saved ones revoked, waiting ones dropped", async () => {
+		const { saved, propose, run, person, agent, disk, writes } = world();
+		const a = await saved();
+		const b = await saved({ text: "Agents may open drafts for THE-7564." });
+		const waiting = await propose({ text: "May push brian/the-7600." });
+		const kept = await saved({ text: "Slack nudges stay in working hours." });
+		const { id } = await propose({ text: "Agents may push and open drafts for the projects Brian is building.", replaces: [a, b, waiting.id] });
+		const before = writes.length;
+		await run("saveDecision", { id, text: "Agents may push and open drafts for the projects Brian is building.", expiresAt: IN_A_DAY }, person);
+		expect(writes.length - before).toBe(1);
+		const listed = (await run("decisions", {}, agent(null, "worker-1"))) as { decisions: { id: string }[] };
+		expect(listed.decisions.map((one) => one.id)).toEqual([kept, id]);
+		const stored = (JSON.parse(disk.get(STORE)!) as { decisions: { id: string; revokedAt: string | null; replaces: string[] }[] }).decisions;
+		expect(stored.find((one) => one.id === a)!.revokedAt).toBe(new Date(NOW).toISOString());
+		expect(stored.find((one) => one.id === b)!.revokedAt).toBe(new Date(NOW).toISOString());
+		expect(stored.some((one) => one.id === waiting.id)).toBe(false);
+		expect(stored.find((one) => one.id === id)!.replaces).toEqual([a, b, waiting.id]);
+	});
+
+	test("the page lists what a proposal would end, by id and its first line", async () => {
+		const { saved, propose, drawn } = world();
+		const a = await saved({ text: "May push brian/the-7564.\nAnd open a draft." });
+		const { id } = await propose({ replaces: [a] });
+		expect(drawn.at(-1)!.decisions.proposed.find((one) => one.id === id)!.replaces).toEqual([{ id: a, firstLine: "May push brian/the-7564." }]);
+	});
+
+	test("a store written before replaces existed still reads, and its decisions can be replaced", async () => {
+		const old = { decisions: [{ id: "dec-old", text: PUSH_OVERNIGHT, expiresAt: IN_A_DAY, scope: "everyone", proposedBy: "sandy-bear", savedAt: new Date(NOW - HOUR).toISOString(), revokedAt: null }] };
+		const { run, agent, propose, person } = world({ [STORE]: JSON.stringify(old) });
+		expect(await run("decisions", {}, agent(null, "worker-1"))).toEqual({ decisions: [{ id: "dec-old", text: PUSH_OVERNIGHT, expiresAt: IN_A_DAY, scope: "everyone", savedAt: new Date(NOW - HOUR).toISOString() }] });
+		const { id } = await propose({ replaces: ["dec-old"] });
+		await run("saveDecision", { id, text: PUSH_OVERNIGHT, expiresAt: IN_A_DAY }, person);
+		expect(((await run("decisions", {}, agent(null, "worker-1"))) as { decisions: { id: string }[] }).decisions.map((one) => one.id)).toEqual([id]);
 	});
 });

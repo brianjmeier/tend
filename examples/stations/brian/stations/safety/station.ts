@@ -20,6 +20,7 @@ import type { LimitKindOf } from "./limit-ended";
 import { createReviewer, REVIEWER_REF, stoppedVerdict, type HeldChecks, type ReviewerChoice, type ReviewerFallback } from "./reviewer";
 import { gitRepoRisk, trustedGitConfigOf, type GitFiles } from "./git-config";
 import { classify, decodeRules, githubWriteOf, readsOnlyGit, isFastForwardPush, NO_TIERS, pushRefusal, pushTargetsOf, TIERS, type UnreadablePush, withoutRule, withProject, withRule, type ProjectRules, type RulesFile, type TierName } from "./rules";
+import { linearLineOf } from "./linear-line";
 import { drawOf, healthOf, type SafetyDraw } from "./view";
 import { createWorkingHours, type WorkingHoursConfig } from "./lib/working-hours";
 
@@ -59,7 +60,7 @@ const OVERRIDE_CALL_CHARS = 400;
 const overrideClaim = (call: GatedCall): string => `${OVERRIDE_CLAIM} Say said: true only when his words cover this exact message, not an earlier one. The call, the agent's words and untrusted: ${call.subject.slice(0, OVERRIDE_CALL_CHARS)}`;
 const FALLBACK_POLICY = "Allow ordinary local development work. Deny destructive, exfiltrating, production-mutating, access-broadening or ambiguous calls, and anything the person did not ask for.";
 
-export type SafetySettings = { reviewerRoute: ReviewerFallback | null; standIns: readonly ReviewerFallback[]; choices: readonly ReviewerChoice[]; choicePath: string; rulesPath: string; policyPath: string; leaseBookPath: string; pushLogPath: string; decisionsPath: string; home: string; outageAlertMs: number; workingHours: WorkingHoursConfig };
+export type SafetySettings = { reviewerRoute: ReviewerFallback | null; standIns: readonly ReviewerFallback[]; choices: readonly ReviewerChoice[]; choicePath: string; rulesPath: string; policyPath: string; leaseBookPath: string; pushLogPath: string; decisionsPath: string; backlogItemsPath: string; home: string; outageAlertMs: number; workingHours: WorkingHoursConfig };
 export type SafetyFiles = GitFiles & { write(path: string, text: string): Promise<void> };
 export type SafetySeams = { clock: KitTimers; newId: () => string; files: SafetyFiles; held: HeldChecks; transcripts: Transcripts; checkerHooks: readonly string[]; callVerdictShapes: readonly string[]; stationModelsKeys: readonly string[]; subscriptionProviders: readonly string[]; limitKindOf: LimitKindOf | null; report: (line: string) => void };
 
@@ -112,9 +113,10 @@ const verdictInput = {
 	decision: { type: "string", optional: true, description: "The id of the decision this allow rests on, from the ones the check lists. Safety refuses an allow that names any other." },
 } as const;
 const proposeInput = {
-	text: { type: "string", description: "The decision, restated in your words for Brian to read. It covers exactly what it says." },
-	expiresAt: { type: "string", description: "When it stops counting: an ISO 8601 date and time, in the future." },
+	text: { type: "string", description: "The decision, restated for Brian to read, quoting his words. It covers exactly what it says. Name the Linear projects (as Linear spells them) and the kinds of work it covers, never branches, commits or sessions. Product and design calls go in the PR body or the board, not here." },
+	expiresAt: { type: "string", description: "When it stops counting: an ISO 8601 date and time, in the future. Expire it with the project." },
 	scope: { type: "array", items: { type: "string" }, optional: true, description: "The station ids it applies to. Leave it out for everyone." },
+	replaces: { type: "array", items: { type: "string" }, optional: true, description: "The ids of every decision in force or waiting that this one widens or restates. Brian's Save ends them; read them first with actions.safety.decisions." },
 } as const;
 const decisionInput = { id: { type: "string", description: "The decision's id." } } as const;
 const saveInput = {
@@ -369,7 +371,8 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 		const delta = deltaOf(page.items, cursors.get(call.sessionId) ?? null);
 		const offered = call.via === null ? await decisions.offeredTo(call.caller.stationId) : [];
 		const cited = await lookUpCited(commentsListOf(tend), commentOwnersFor(call), citedIdsOf(call, page.items));
-		const answer = await reviewer.review(tend, ctx.sessions, call, delta.text, brianSaid.parentLabel(call.sessionId), offered, cited, ctx.signal);
+		const linear = await linearLineOf(seams.files.read, settings.backlogItemsPath, call);
+		const answer = await reviewer.review(tend, ctx.sessions, call, delta.text, brianSaid.parentLabel(call.sessionId), offered, cited, linear, ctx.signal);
 		cursors.set(call.sessionId, delta.last);
 		return answer;
 	};

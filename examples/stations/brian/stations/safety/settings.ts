@@ -4,6 +4,7 @@ import { leaseBookPath, pushLogPath } from "./lib/lease-paths";
 import type { ReviewerChoice, ReviewerFallback } from "./reviewer";
 import { SAFETY_MODELS, SAFETY_PRICES, type SafetySettings } from "./station";
 import { stateRoot } from "./lib/private-state";
+import { itemsPath } from "./lib/published-items";
 import { BRIAN_WORKING_HOURS } from "./lib/working-hours";
 
 const SAFETY_REVIEWER_MODEL = { provider: "litellm", modelId: "fireworks/global/deepseek-v4-1-flash" } as const;
@@ -70,6 +71,7 @@ export const settingsOf = (environment: Readonly<Record<string, string | undefin
 		leaseBookPath: leaseBookPath(environment),
 		pushLogPath: pushLogPath(environment),
 		decisionsPath: stateRoot(environment, "safety", "decisions.json"),
+		backlogItemsPath: itemsPath(environment, "backlog"),
 		outageAlertMs: 15 * 60_000,
 		workingHours: BRIAN_WORKING_HOURS,
 	};

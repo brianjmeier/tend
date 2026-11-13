@@ -15,9 +15,10 @@ const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
 
 export type DecisionScope = "everyone" | readonly string[];
-export type Decision = { id: string; text: string; expiresAt: string; scope: DecisionScope; proposedBy: string; savedAt: string | null; revokedAt: string | null };
+export type Decision = { id: string; text: string; expiresAt: string; scope: DecisionScope; proposedBy: string; savedAt: string | null; revokedAt: string | null; replaces: readonly string[] };
 export type DecisionInForce = Pick<Decision, "id" | "text" | "expiresAt" | "scope"> & { savedAt: string };
-export type ProposedLine = Pick<Decision, "id" | "text" | "expiresAt" | "scope" | "proposedBy">;
+export type ReplacedLine = { id: string; firstLine: string };
+export type ProposedLine = Pick<Decision, "id" | "text" | "expiresAt" | "scope" | "proposedBy"> & { replaces: readonly ReplacedLine[] };
 export type SavedLine = Pick<Decision, "id" | "text" | "expiresAt" | "scope"> & { timeLeft: string };
 export type DecisionsDraw = { machine: string; proposed: readonly ProposedLine[]; saved: readonly SavedLine[]; unreadable: string | null };
 export type DecisionVerdict = { check: string; allow: boolean; reason: string; decision?: string };
@@ -34,14 +35,15 @@ export const isDecisionLead = (caller: GatedCaller): boolean => wearsItsStations
 
 const isScope = (value: unknown): value is DecisionScope => value === "everyone" || isStringArray(value);
 const isStamp = (value: unknown): value is string | null => value === null || (isString(value) && !Number.isNaN(Date.parse(value)));
-const isDecision = (value: unknown): value is Decision =>
-	isRecord(value) && isString(value.id) && isString(value.text) && isString(value.expiresAt) && !Number.isNaN(Date.parse(value.expiresAt)) && isScope(value.scope) && isString(value.proposedBy) && isStamp(value.savedAt) && isStamp(value.revokedAt);
+type StoredDecision = Omit<Decision, "replaces"> & { replaces?: readonly string[] };
+const isDecision = (value: unknown): value is StoredDecision =>
+	isRecord(value) && isString(value.id) && isString(value.text) && isString(value.expiresAt) && !Number.isNaN(Date.parse(value.expiresAt)) && isScope(value.scope) && isString(value.proposedBy) && isStamp(value.savedAt) && isStamp(value.revokedAt) && (value.replaces === undefined || isStringArray(value.replaces));
 
 const decoded = (path: string, text: string | null): Decision[] => {
 	if (text === null) return [];
 	const parsed = JSON.parse(text) as unknown;
 	if (!isRecord(parsed) || !Array.isArray(parsed.decisions) || !parsed.decisions.every(isDecision)) throw new Error(`${path} does not hold decisions.`);
-	return parsed.decisions;
+	return parsed.decisions.map((decision) => ({ ...decision, replaces: decision.replaces ?? [] }));
 };
 
 const textOf = (value: string): string => boundedProse(value, "decision's text", MAX_TEXT_CHARS);
@@ -61,6 +63,20 @@ const scopeOf = (scope: readonly string[] | undefined): DecisionScope => {
 
 const inForce = (decision: Decision, now: number): boolean =>
 	decision.savedAt !== null && decision.revokedAt === null && Date.parse(decision.expiresAt) > now;
+
+const isWaiting = (decision: Decision): boolean => decision.savedAt === null;
+
+const replacesOf = (ids: readonly string[] | undefined, decisions: readonly Decision[], now: number): readonly string[] => {
+	const named = [...new Set(ids ?? [])];
+	const bad = named.find((id) => !decisions.some((decision) => decision.id === id && (inForce(decision, now) || isWaiting(decision))));
+	if (bad !== undefined) throw new Error(`A proposal replaces only decisions in force or waiting: ${bad} is neither. Read them with actions.safety.decisions.`);
+	return named;
+};
+
+const firstLineOf = (text: string): string => text.split("\n")[0]!.trim();
+
+const replacedLinesOf = (decision: Decision, decisions: readonly Decision[]): readonly ReplacedLine[] =>
+	decision.replaces.map((id) => ({ id, firstLine: firstLineOf(decisions.find((one) => one.id === id)?.text ?? "no longer held") }));
 
 const covers = (scope: DecisionScope, station: string): boolean => scope === "everyone" || scope.includes(station);
 
@@ -98,14 +114,22 @@ export const createDecisions = (options: DecisionsOptions) => {
 				return [];
 			}
 		},
-		propose: (input: { text: string; expiresAt: string; scope?: readonly string[] }, proposedBy: string): Promise<Decision> => change((decisions, now) => {
-			const proposal: Decision = { id: `dec-${options.newId()}`, text: textOf(input.text), expiresAt: futureExpiry(input.expiresAt, now), scope: scopeOf(input.scope), proposedBy, savedAt: null, revokedAt: null };
+		propose: (input: { text: string; expiresAt: string; scope?: readonly string[]; replaces?: readonly string[] }, proposedBy: string): Promise<Decision> => change((decisions, now) => {
+			const proposal: Decision = { id: `dec-${options.newId()}`, text: textOf(input.text), expiresAt: futureExpiry(input.expiresAt, now), scope: scopeOf(input.scope), proposedBy, savedAt: null, revokedAt: null, replaces: replacesOf(input.replaces, decisions, now) };
 			return { next: [...decisions, proposal], value: proposal };
 		}),
 		save: (input: { id: string; text: string; expiresAt: string }): Promise<void> => change((decisions, now) => {
 			const proposal = pendingNamed(decisions, input.id);
-			const saved: Decision = { ...proposal, text: textOf(input.text), expiresAt: futureExpiry(input.expiresAt, now), savedAt: new Date(now).toISOString() };
-			return { next: decisions.map((decision) => (decision === proposal ? saved : decision)), value: undefined };
+			const at = new Date(now).toISOString();
+			const saved: Decision = { ...proposal, text: textOf(input.text), expiresAt: futureExpiry(input.expiresAt, now), savedAt: at };
+			const replaced = (decision: Decision): boolean => proposal.replaces.includes(decision.id);
+			const next = decisions
+				.filter((decision) => !(replaced(decision) && isWaiting(decision)))
+				.map((decision) => {
+					if (decision === proposal) return saved;
+					return replaced(decision) && inForce(decision, now) ? { ...decision, revokedAt: at } : decision;
+				});
+			return { next, value: undefined };
 		}),
 		discard: (id: string): Promise<void> => change((decisions) => {
 			const proposal = pendingNamed(decisions, id);
@@ -130,7 +154,7 @@ export const createDecisions = (options: DecisionsOptions) => {
 			return {
 				machine,
 				unreadable: null,
-				proposed: decisions.filter((decision) => decision.savedAt === null).map(({ id, text, expiresAt, scope, proposedBy }) => ({ id, text, expiresAt, scope, proposedBy })),
+				proposed: decisions.filter(isWaiting).map((decision) => ({ id: decision.id, text: decision.text, expiresAt: decision.expiresAt, scope: decision.scope, proposedBy: decision.proposedBy, replaces: replacedLinesOf(decision, decisions) })),
 				saved: decisions.filter((decision) => inForce(decision, now)).map(({ id, text, expiresAt, scope }) => ({ id, text, expiresAt, scope, timeLeft: timeLeftOf(expiresAt, now) })),
 			};
 		},

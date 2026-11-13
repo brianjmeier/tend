@@ -209,12 +209,18 @@ Safety to check against until it expires, so a lead does not relay his words
 Worker by Worker. Safety owns it; Tend core has no such concept.
 
 1. A Lead Worker or the Fixers or Reviewers lead restates it with `actions.safety.proposeDecision`
-   (`{ text, expiresAt, scope }`; scope is station ids, everyone when left out).
-   Safety's gate refuses any other session, and the action refuses a call the
-   gate did not admit as a lead's. A proposal grants nothing: it waits on the
-   page, and Brian is mailed where to read it.
+   (`{ text, expiresAt, scope, replaces }`; scope is station ids, everyone when
+   left out). Safety's gate refuses any other session, and the action refuses a
+   call the gate did not admit as a lead's. A proposal grants nothing: it waits
+   on the page, and Brian is mailed where to read it. `replaces` names every
+   decision in force or waiting that this one widens or restates; an id that is
+   neither refuses the proposal, naming it. The text names Linear projects and
+   kinds of work, never branches, commits or sessions; product calls belong in
+   the PR body or the board. The `safety-decisions` skill teaches the shapes.
 2. Brian reads and may edit the text and expiry, then presses **Save** or
-   **Discard**. Those and **Revoke** are `access: "user"` and not delegable, so
+   **Discard**. The proposal's row lists what Save ends, by id and first line;
+   Save revokes each replaced decision in force and drops each replaced
+   proposal, in the same write. The saved decision keeps `replaces` as record. Those and **Revoke** are `access: "user"` and not delegable, so
    no grant, relay or saved code reaches them. His press is what makes it his word.
 3. `actions.safety.decisions` lists those in force for any session.
 4. Each reviewer check lists the decisions in force for the caller's station,
@@ -225,11 +231,18 @@ Worker by Worker. Safety owns it; Tend core has no such concept.
    verdict and its reason then opens with that id; an id not offered on that
    check, or no longer in force, turns the allow into a refusal. A decision
    named in mail or a file counts for nothing: only the store does.
-5. A call a station runs for a session (`via`) is not offered decisions: the
+5. When a call names a ticket (`THE-7564` in its branch, PR title or input,
+   among the prefixes Backlog's index knows), the check carries Safety's own
+   line from Backlog's published ticket index: `Linear: THE-7564 is in project
+   "RLS fail-closed"`, or that the ticket is not in the index, or that the
+   index is missing or unreadable. A decision that names Linear projects covers
+   a call only when that line places its ticket in one of them; when decisions
+   overlap, the narrower limit wins.
+6. A call a station runs for a session (`via`) is not offered decisions: the
    gate keeps that allow standing, which would outlive the decision.
 
-Text in a call or conversation cannot forge the decisions block: its frame is
-quoted before the reviewer reads it. Safety refuses a call that names the store
+Text in a call or conversation cannot forge the decisions block or the Linear
+line: their frames are quoted before the reviewer reads them. Safety refuses a call that names the store
 file. That stops a plain edit or shell command, not a script that writes it: an
 allow-listed interpreter already runs anything as Brian's user, this included.
 

@@ -93,7 +93,7 @@ describe("the Safety page", () => {
 	});
 
 	test("a proposal shows its full text and expiry for Brian to edit, and his Save sends what the page shows", async () => {
-		const proposal = { id: "dec-1", text: "Workers may push their own branches overnight.", expiresAt: "2026-11-04T12:00:00.000Z", scope: "everyone" as const, proposedBy: "sandy-bear" };
+		const proposal = { id: "dec-1", text: "Workers may push their own branches overnight.", expiresAt: "2026-11-04T12:00:00.000Z", scope: "everyone" as const, proposedBy: "sandy-bear", replaces: [] };
 		const { view, dispatched } = mount({ ...DRAW, decisions: { machine: "local", proposed: [proposal], saved: [], unreadable: null } });
 		const line = view.container.querySelector('[data-proposal="dec-1"]')!;
 		const words = line.querySelector("textarea")!;
@@ -104,6 +104,15 @@ describe("the Safety page", () => {
 		await act(async () => { fireEvent.click(pressIn(line, "Save")); });
 		await act(async () => { fireEvent.click(pressIn(line, "Discard")); });
 		expect(dispatched).toEqual([{ action: "saveDecision", input: { id: "dec-1", text: "Workers may push brian/ branches overnight.", expiresAt: proposal.expiresAt } }, { action: "discardDecision", input: { id: "dec-1" } }]);
+	});
+
+	test("a proposal names each decision Saving would end, by id and first line", () => {
+		const proposal = { id: "dec-3", text: "Agents may open PRs for the projects Brian is building.", expiresAt: "2026-12-01T12:00:00.000Z", scope: "everyone" as const, proposedBy: "sandy-bear", replaces: [{ id: "dec-fc926151", firstLine: "May push brian/the-7564 and open a draft." }, { id: "dec-ba02e667", firstLine: "Agents may push their own branches." }] };
+		const { view } = mount({ ...DRAW, decisions: { machine: "local", proposed: [proposal], saved: [], unreadable: null } });
+		const line = view.container.querySelector('[data-proposal="dec-3"]')!;
+		const replaced = [...line.querySelectorAll<HTMLElement>("[data-replaced]")].map((row) => row.textContent);
+		expect(line.querySelector("[data-replaces]")!.textContent).toContain("Saving ends");
+		expect(replaced).toEqual(["dec-fc926151 May push brian/the-7564 and open a draft.", "dec-ba02e667 Agents may push their own branches."]);
 	});
 
 	test("a saved decision shows its time left and a Revoke press, and the page says this machine holds it", async () => {

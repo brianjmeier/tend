@@ -57,6 +57,14 @@ function ProposalLine({ proposal, controls }: { readonly proposal: Proposed; rea
 		<div data-proposal={proposal.id} className="flex flex-col gap-2 border-b border-line px-3 py-2">
 			<span className="text-meta text-muted">{proposal.proposedBy} proposes, for {scopeWords(proposal.scope)}</span>
 			<IntakeField label="Decision"><IntakeText value={text} onInput={setText} /></IntakeField>
+			{proposal.replaces.length === 0 ? null : (
+				<div data-replaces="" className="flex flex-col gap-1">
+					<span className="text-meta text-muted">Saving ends</span>
+					{proposal.replaces.map((replaced) => (
+						<span key={replaced.id} data-replaced={replaced.id} className="text-fact text-ink"><span className="font-mono text-muted">{replaced.id}</span> {replaced.firstLine}</span>
+					))}
+				</div>
+			)}
 			<IntakeField label="Expires">
 				<input type="datetime-local" aria-label="Expires" className="h-7 rounded-card border border-line-strong bg-card px-[10px] font-mono text-fact text-ink outline-none" value={expiry} onInput={(event) => setExpiry((event.target as HTMLInputElement).value)} onChange={(event) => setExpiry(event.target.value)} />
 			</IntakeField>

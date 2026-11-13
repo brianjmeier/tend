@@ -634,7 +634,7 @@ export const createReviewer = (options: ReviewerOptions) => {
 				throw error;
 			}
 		},
-		review: async (tend: ReviewerTend, onBoard: readonly Standing[], call: GatedCall, delta: string, parent: string | null, decisions: readonly DecisionInForce[], cited: readonly CitedComment[], signal: AbortSignal): Promise<CallVerdict> => {
+		review: async (tend: ReviewerTend, onBoard: readonly Standing[], call: GatedCall, delta: string, parent: string | null, decisions: readonly DecisionInForce[], cited: readonly CitedComment[], linear: string | null, signal: AbortSignal): Promise<CallVerdict> => {
 			const { sessions } = tend;
 			await reconcile(tend, onBoard);
 			if (signal.aborted) return stopped;
@@ -646,7 +646,7 @@ export const createReviewer = (options: ReviewerOptions) => {
 				throw new Error(down);
 			}
 			const checkId = options.newCheckId();
-			const words = checkPrompt(options.stationId, checkId, call, delta, parent, decisions, cited);
+			const words = checkPrompt(options.stationId, checkId, call, delta, parent, decisions, cited, linear);
 			const answer = new Promise<CallVerdict>((resolve, reject) => {
 				const timer = options.clock.setTimeout(() => {
 					pending.delete(checkId);

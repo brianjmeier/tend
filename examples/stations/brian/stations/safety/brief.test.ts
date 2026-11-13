@@ -41,7 +41,7 @@ describe("the reviewer's brief", () => {
 	});
 
 	test("a check carries the call, who makes it, the station's policy and the conversation since the last check", () => {
-		const prompt = checkPrompt("safety", "chk-1", CALL, "[user] review 3846 please", null, [], []);
+		const prompt = checkPrompt("safety", "chk-1", CALL, "[user] review 3846 please", null, [], [], null);
 		expect(prompt).toBe([
 			"Check chk-1",
 			"Session: Fixers lead (station fixers, refs fixers-lead:lead)",
@@ -62,7 +62,7 @@ describe("the reviewer's brief", () => {
 	});
 
 	test("a check for a delegated Worker states who started it as a fact from Safety's own record", () => {
-		const prompt = checkPrompt("safety", "chk-2", CALL, "", "zesty-eagle (sess-8d882d45-b763)", [], []);
+		const prompt = checkPrompt("safety", "chk-2", CALL, "", "zesty-eagle (sess-8d882d45-b763)", [], [], null);
 		expect(prompt).toContain("This session was started by zesty-eagle (sess-8d882d45-b763) through Workers' delegate: Safety's own record, not the agent's word. Brian speaks there, not here; ask its reviewer what he said.");
 		expect(prompt).not.toContain("Delegated by");
 	});
@@ -178,5 +178,14 @@ describe("a claim's exact words and a reviewer's reason", () => {
 		expect(question).toContain("Question q-2");
 		expect(question).toContain("Brian: older words");
 		expect(question).toContain("You answered false on his newer messages. These are older ones that question left out: answer on these.");
+	});
+
+	test("a check with decisions tells the reviewer how a projects decision and overlapping decisions read", () => {
+		const decision = { id: "dec-1", text: "Agents may open PRs for \"RLS fail-closed\".", expiresAt: "2026-12-01T00:00:00.000Z", scope: "everyone" as const, savedAt: "2026-11-13T00:00:00.000Z" };
+		const prompt = checkPrompt("safety", "chk-3", CALL, "", null, [decision], [], 'Linear: THE-7564 is in project "RLS fail-closed"');
+		expect(prompt).toContain("A decision may name Linear projects Brian is building. It covers a call that serves a ticket Safety's Linear line places in one of them, within the decision's own limits. Without such a line, the call isn't covered by the project part.");
+		expect(prompt).toContain("When two decisions in force overlap, the narrower limit wins.");
+		expect(prompt).toContain("an ambiguous case stays refused");
+		expect(prompt).toContain('\nLinear: THE-7564 is in project "RLS fail-closed"\n');
 	});
 });
