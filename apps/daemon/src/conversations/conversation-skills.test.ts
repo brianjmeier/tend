@@ -48,7 +48,8 @@ describe("a conversation's skills", () => {
     const afterWrite = await directoryOpensDuring(async () => {
       for (let read = 0; read < 10; read++) await writing.readPinnedSkills(stateDir, manifest)
     })
-    expect(afterWrite).toContain("Most called: skill reads ×1.")
+    expect(afterWrite).toContain("Most called: skill reads ×1")
+    expect(afterWrite).not.toContain("skill-directory opens")
     const next = openConversationSkills()
     const tally = await directoryOpensDuring(async () => {
       for (let read = 0; read < 10; read++) {
