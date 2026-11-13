@@ -29,8 +29,20 @@ import {
   proveRemoteUserServiceQuiescent,
   proveRemoteUserServicePrerequisites,
   RemoteUserServicePrerequisiteFailure,
+  RemoteUserServiceProofFailure,
   remoteUserServiceInstallCommand,
 } from "./remote-user-service"
+import {
+  daemonReservations,
+  dropInNameOf,
+  isOwnReservationDropIn,
+  reserveDaemonService,
+  SET_PROPERTY_HEADER,
+  type DaemonReserve,
+  type Reservation,
+} from "./daemon-reservations"
+import { DAEMON_CPU_WEIGHT, DAEMON_MEMORY_MIN_BYTES } from "./session-memory"
+import type { SshCommandResult } from "./machine-ssh"
 import { emptyStateDocument } from "../state/state-document"
 import { temporaryDirectories } from "../test-support/temporary-directories"
 
@@ -1639,5 +1651,120 @@ exit 143
       child.kill("SIGKILL")
       await rm(remoteHome, { recursive: true, force: true })
     }
+  })
+})
+
+describe("the daemon's own runtime reservations", () => {
+  const plan = createRemoteUserServicePlan({ remoteUid: "1000", remoteHome: "/srv/tend-user", machineId: "brian@dev.internal" })
+  const daemon: DaemonReserve = { memoryBytes: DAEMON_MEMORY_MIN_BYTES, cpuWeight: DAEMON_CPU_WEIGHT }
+  const directory = `/run/user/1000/systemd/user.control/${plan.service.unitName}.d/`
+  const memoryDropIn = `${directory}50-MemoryMin.conf`
+  const cpuDropIn = `${directory}50-CPUWeight.conf`
+  const body = (line: string): string => `${SET_PROPERTY_HEADER}[Service]\n${line}\n`
+  const answer = (stdout: string, exitCode = 0): SshCommandResult => ({ exitCode, stdout, stderr: "" })
+
+  const fakeSystemd = (options: { readonly loaded?: Readonly<Record<string, string>>; readonly unitFileChanged?: boolean } = {}) => {
+    const files = new Map<string, string>(Object.entries(options.loaded ?? {}))
+    let loaded = [...files.keys()].sort()
+    let unitFileChanged = options.unitFileChanged ?? false
+    const reloads: string[] = []
+    const onDisk = (): string[] => [...files.keys()].sort((left, right) =>
+      left.slice(left.lastIndexOf("/") + 1).localeCompare(right.slice(right.lastIndexOf("/") + 1)))
+    const needsReload = (): boolean => unitFileChanged || loaded.join(" ") !== onDisk().join(" ")
+    const systemctl = async (argv: readonly string[]) => {
+      const [, , verb] = argv
+      if (verb === "set-property") {
+        expect(argv.slice(0, 5)).toEqual(["systemctl", "--user", "set-property", "--runtime", plan.service.unitName])
+        for (const assignment of argv.slice(5)) {
+          const property = assignment.slice(0, assignment.indexOf("="))
+          const path = `${directory}${dropInNameOf(property)}`
+          files.set(path, body(assignment))
+          if (!loaded.includes(path)) loaded.push(path)
+        }
+        return { code: 0, stdout: "", stderr: "" }
+      }
+      if (verb === "show") return { code: 0, stdout: needsReload() ? "yes\n" : "no\n", stderr: "" }
+      if (verb === "daemon-reload") {
+        reloads.push("daemon-reload")
+        loaded = onDisk()
+        unitFileChanged = false
+        return { code: 0, stdout: "", stderr: "" }
+      }
+      throw new Error(`unexpected systemctl ${argv.join(" ")}`)
+    }
+    const remote = async (argv: readonly string[]): Promise<SshCommandResult> => {
+      if (argv[0] === "cat") return files.has(argv[2]!) ? answer(files.get(argv[2]!)!) : answer("", 1)
+      return answer(serviceProofSnapshot(plan, { DropInPaths: loaded.join(" "), NeedDaemonReload: needsReload() ? "yes" : "no" }))
+    }
+    return { systemctl, remote, files, reloads }
+  }
+
+  test("the proof admits both drop-ins reserve() writes, with their exact bodies", async () => {
+    const snapshot = serviceProofSnapshot(plan, { DropInPaths: `${memoryDropIn} ${cpuDropIn}` })
+    const files: Record<string, string> = { [memoryDropIn]: body("MemoryMin=2147483648"), [cpuDropIn]: body("CPUWeight=400") }
+
+    await expect(proveRemoteUserService(plan, async (argv) =>
+      argv[0] === "cat" ? answer(files[argv[2]!]!) : answer(snapshot))).resolves.toEqual({ mainPid: "4242" })
+  })
+
+  test.each([
+    ["a foreign drop-in beside them", `${memoryDropIn} ${cpuDropIn} ${directory}50-ExecStart.conf`, body("CPUWeight=400"), "50-ExecStart.conf"],
+    ["50-CPUWeight.conf with another body", `${memoryDropIn} ${cpuDropIn}`, body("CPUWeight=400").replace("CPUWeight=400", "CPUWeight=400\nExecStart=/tmp/other"), "50-CPUWeight.conf"],
+    ["50-CPUWeight.conf outside the runtime control directory", `${memoryDropIn} /etc/systemd/user/${plan.service.unitName}.d/50-CPUWeight.conf`, body("CPUWeight=400"), "50-CPUWeight.conf"],
+    ["the same drop-in twice", `${cpuDropIn} ${cpuDropIn}`, body("CPUWeight=400"), "50-CPUWeight.conf"],
+  ])("the proof refuses %s and names it in plain words", async (_label, dropIns, cpuBody, named) => {
+    const snapshot = serviceProofSnapshot(plan, { DropInPaths: dropIns })
+    const files: Record<string, string> = { [memoryDropIn]: body("MemoryMin=2147483648"), [cpuDropIn]: cpuBody, [`${directory}50-ExecStart.conf`]: body("ExecStart=/tmp/other") }
+    const proving = proveRemoteUserService(plan, async (argv) =>
+      argv[0] === "cat" ? answer(files[argv[2]!] ?? "", files[argv[2]!] === undefined ? 1 : 0) : answer(snapshot))
+
+    await expect(proving).rejects.toThrow(`remote user service proof was refused: DropInPaths=${dropIns}`)
+    await expect(proving).rejects.toMatchObject({ plainCause: expect.stringContaining(`has settings this build doesn't recognise (${named}`) })
+  })
+
+  test("reserve()'s real argv, written the way set-property writes it, passes the proof", async () => {
+    const systemd = fakeSystemd()
+
+    await reserveDaemonService(systemd.systemctl, plan.service.unitName, daemon)
+
+    expect([...systemd.files.keys()].sort()).toEqual([cpuDropIn, memoryDropIn])
+    expect(systemd.reloads).toEqual([])
+    await expect(proveRemoteUserService(plan, systemd.remote)).resolves.toEqual({ mainPid: "4242" })
+  })
+
+  test("a property added to the declaration is written and recognised with no change to the proof", async () => {
+    const declared: readonly Reservation[] = [...daemonReservations(), { property: "IOWeight", value: () => 200 }]
+    const systemd = fakeSystemd()
+
+    await reserveDaemonService(systemd.systemctl, plan.service.unitName, daemon, declared)
+
+    expect(systemd.files.size).toBe(3)
+    for (const [path, text] of systemd.files) {
+      expect(isOwnReservationDropIn(path.slice(path.lastIndexOf("/") + 1), text, declared)).toBe(true)
+    }
+    expect(systemd.reloads).toEqual([])
+  })
+
+  test("reserve() reloads the manager once when its own set-property left it needing a reload", async () => {
+    const systemd = fakeSystemd({ loaded: { [memoryDropIn]: body("MemoryMin=2147483648") } })
+
+    await reserveDaemonService(systemd.systemctl, plan.service.unitName, daemon)
+
+    expect(systemd.reloads).toEqual(["daemon-reload"])
+    await expect(proveRemoteUserService(plan, systemd.remote)).resolves.toEqual({ mainPid: "4242" })
+  })
+
+  test("reserve() does not reload a manager that already needed one, and the proof still refuses it", async () => {
+    const systemd = fakeSystemd({ unitFileChanged: true })
+
+    await reserveDaemonService(systemd.systemctl, plan.service.unitName, daemon)
+
+    expect(systemd.reloads).toEqual([])
+    await expect(proveRemoteUserService(plan, systemd.remote)).rejects.toThrow("NeedDaemonReload=yes")
+  })
+
+  test("a proof refusal that is not about drop-ins says what state it found", () => {
+    expect(new RemoteUserServiceProofFailure("NeedDaemonReload=yes", []).plainCause)
+      .toBe("its Tend service is not in the state this build expects (NeedDaemonReload=yes)")
   })
 })

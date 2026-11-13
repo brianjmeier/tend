@@ -7,7 +7,7 @@ import {
   DaemonStreamCleanupError,
   type DaemonChannelClient,
 } from "../transport/daemon-channel-client"
-import { failureDetail, ForwardNotListening, isMachineUnavailable, MachineUnavailable } from "./machine-failures"
+import { failureDetail, ForwardNotListening, isMachineUnavailable, MachineUnavailable, plainCauseOf } from "./machine-failures"
 import { convergenceBackoff } from "../runtime/backoff-schedules"
 import { RECONNECT_GRACE_MS, type ConnectionFailureReason, type ConnectionState } from "../../../../packages/protocol/src/connection-state"
 import { reporterOf, type Report } from "../runtime/report"
@@ -44,6 +44,7 @@ type AttemptPhase = "deploying" | "opening the snapshot stream"
 
 export type RemoteMachineSupervisor = {
   currentClient(): DaemonChannelClient | undefined
+  unreachableCause(): string | undefined
   linkGeneration(): number
   daemonInstance(): string | undefined
   connect(): Promise<DaemonChannelClient | undefined>
@@ -197,6 +198,8 @@ export const createRemoteMachineSupervisor = (options: {
   let attempts = 0
   let disconnectedSince: number | undefined
   let lastReason: ConnectionFailureReason | undefined
+  let lastCause: string | undefined
+  const caused = (): { readonly cause?: string } => lastCause === undefined ? {} : { cause: lastCause }
   const update = createMachineUpdate()
   const setState = (state: ConnectionState | "reconnecting"): void => {
     if (!stopped && update.to() === null) options.snapshots.setState(state)
@@ -211,20 +214,23 @@ export const createRemoteMachineSupervisor = (options: {
     update.drop()
     disconnectedSince ??= now()
     attempts += 1
-    if (error !== undefined) lastReason = reasonOf(error)
+    if (error !== undefined) {
+      lastReason = reasonOf(error)
+      lastCause = plainCauseOf(error)
+    }
     rearmOutstanding = false
     report(`[tend] machine ${options.machine.id} attempt ${attempts} failed while ${attemptPhase}:`, failureDetail(error ?? lastReason ?? "transport"))
     if (lastReason === "daemon-not-running") {
       setState({ kind: "daemon-not-running" })
     } else if (now() - disconnectedSince >= graceMs) {
-      setState({ kind: "exhausted", attempts, ...(lastReason === undefined ? {} : { reason: lastReason }) })
+      setState({ kind: "exhausted", attempts, ...(lastReason === undefined ? {} : { reason: lastReason }), ...caused() })
     } else {
-      setState({ kind: "reconnect-failed", attempt: attempts, reason: lastReason ?? "transport" })
+      setState({ kind: "reconnect-failed", attempt: attempts, reason: lastReason ?? "transport", ...caused() })
     }
   }
   const attempting = (): void => {
     if (stopped || disconnectedSince === undefined) return
-    setState({ kind: "reconnecting", attempt: attempts + 1, ...(lastReason === undefined ? {} : { reason: lastReason }) })
+    setState({ kind: "reconnecting", attempt: attempts + 1, ...(lastReason === undefined ? {} : { reason: lastReason }), ...caused() })
   }
   const signedOut = (): boolean => disconnectedSince !== undefined && lastReason === "auth-required"
   const connected = (): void => {
@@ -236,6 +242,7 @@ export const createRemoteMachineSupervisor = (options: {
     attempts = 0
     disconnectedSince = undefined
     lastReason = undefined
+    lastCause = undefined
   }
   const reconnecting = (reason: ConnectionFailureReason = "transport"): void => {
     if (stopped) return
@@ -243,9 +250,11 @@ export const createRemoteMachineSupervisor = (options: {
     if (disconnectedSince === undefined) {
       disconnectedSince = now()
       lastReason = reason
+      lastCause = undefined
       setState({ kind: "reconnecting", attempt: 1, reason })
     } else if (lastReason !== reason) {
       lastReason = reason
+      lastCause = undefined
       setState({ kind: "reconnecting", attempt: attempts + 1, reason })
     } else {
       setState("reconnecting")
@@ -456,6 +465,7 @@ export const createRemoteMachineSupervisor = (options: {
 
   return {
     currentClient: () => disconnectedSince === undefined ? adoptedClient : undefined,
+    unreachableCause: () => disconnectedSince === undefined ? undefined : lastCause,
     linkGeneration: () => linkGeneration,
     daemonInstance: () => daemonInstance,
     connect: () => {

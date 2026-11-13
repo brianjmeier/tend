@@ -76,3 +76,18 @@ describe("a machine that is updating", () => {
     expect(() => decodeConnectionState(json, refuse)).toThrow()
   })
 })
+
+describe("a named cause", () => {
+  const refuse = (message: string): never => { throw new Error(message) }
+
+  test("travels on the wire and replaces the reason in the status line", () => {
+    const state = decodeConnectionState({ kind: "exhausted", attempts: 4, reason: "transport", cause: "its Tend service has settings this build doesn't recognise (50-CPUWeight.conf)" }, refuse)
+    expect(describeConnectionState(state, "dev-brian")).toBe(
+      "dev-brian is still unreachable after 4 reconnect attempts; Tend keeps trying. Last failure: its Tend service has settings this build doesn't recognise (50-CPUWeight.conf).",
+    )
+  })
+
+  test.each([["an empty cause", ""], ["a cause over two lines", "one\ntwo"], ["a cause that is not text", 7]])("refuses %s", (_name, cause) => {
+    expect(() => decodeConnectionState({ kind: "reconnect-failed", attempt: 1, reason: "transport", cause }, refuse)).toThrow("connection.cause")
+  })
+})

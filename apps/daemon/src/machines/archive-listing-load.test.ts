@@ -50,7 +50,7 @@ test("forty sessions.archived calls at one revision build the archive listing on
     remote: {
       activate: async (_stationId, fingerprint) => ({ fingerprint: fingerprint ?? "synced", revision: 1 }),
       clientForStation: () => undefined,
-      updatingTo: () => null,
+      updatingTo: () => null, unreachableCause: () => undefined,
       clientForMachine: () => undefined,
       terminalForStation: () => undefined,
       machineIds: () => [],

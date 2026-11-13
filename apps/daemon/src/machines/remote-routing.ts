@@ -73,6 +73,7 @@ export type RemoteRoutingPort = {
   clientForStation(stationId: string): DaemonChannelClient | undefined
   clientForMachine(machineId: string): DaemonChannelClient | undefined
   updatingTo(machineId: string): MachineUpdate | null
+  unreachableCause(machineId: string): string | undefined
   terminalForStation(stationId: string): string | undefined
   machineIds(): string[]
   wrapAttach(machineId: string, command: AttachCommand): AttachCommand
@@ -392,6 +393,11 @@ export const createRemoteProcedureRouter = (options: {
     return { machineId, client: options.remote.clientForMachine(machineId) }
   }
 
+  const unreachableMachine = (machineId: string): MachineUnavailable => {
+    const said = options.remote.unreachableCause(machineId)
+    return new MachineUnavailable({ machineId, ...(said === undefined ? {} : { said }) })
+  }
+
   const refuseWhileUpdating = (machineId: string): void => {
     const update = options.remote.updatingTo(machineId)
     if (update !== null) throw new MachineUpdating({ machineId, update })
@@ -403,7 +409,7 @@ export const createRemoteProcedureRouter = (options: {
   }, name: string): DaemonChannelClient => {
     if (!INSTALLATION_READS_WHILE_UPDATING.has(name)) refuseWhileUpdating(target.machineId)
     if (target.client === undefined) {
-      throw new MachineUnavailable({ machineId: target.machineId })
+      throw unreachableMachine(target.machineId)
     }
     return target.client
   }
@@ -770,7 +776,7 @@ export const createRemoteProcedureRouter = (options: {
               const client = options.remote.clientForMachine(machineId)
               try {
                 if (client === undefined) {
-                  throw new MachineUnavailable({ machineId })
+                  throw unreachableMachine(machineId)
                 }
                 const listing = await read(machineId, (asked) => callRemote(
                   { machineId, client },
@@ -884,7 +890,7 @@ export const createRemoteProcedureRouter = (options: {
         ...machineIds.map(async (machineId): Promise<DeleteArchivedReceipt> => {
           const client = options.remote.clientForMachine(machineId)
           try {
-            if (client === undefined) throw new MachineUnavailable({ machineId })
+            if (client === undefined) throw unreachableMachine(machineId)
             return decodeDeleteArchivedReceipt(
               await callRemote(
                 { machineId, client },
@@ -1123,7 +1129,7 @@ export const createRemoteProcedureRouter = (options: {
       const client = options.remote.clientForStation(stationId)
       if (client === undefined) {
         return async () => {
-          throw new MachineUnavailable({ machineId: owner.machineId })
+          throw unreachableMachine(owner.machineId)
         }
       }
       return (input, execution) => {

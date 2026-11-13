@@ -4848,7 +4848,7 @@ export default defineStation({
         }),
         clientForStation: (stationId) =>
           stationId === "workers" ? remoteClient : undefined,
-        updatingTo: () => null,
+        updatingTo: () => null, unreachableCause: () => undefined,
         clientForMachine: (candidate) =>
           candidate === machineId ? remoteClient : undefined,
         terminalForStation: (stationId) =>

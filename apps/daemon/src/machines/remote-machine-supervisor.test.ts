@@ -20,6 +20,7 @@ import { createRemoteMachineSupervisor, DEPLOY_ATTEMPT_BOUND_MS, STREAM_OPEN_BOU
 import { createSnapshotMerger, type SnapshotSource } from "../../../../packages/protocol/src/snapshot-merge"
 import type { WireSnapshot } from "../state/state-document"
 import { ForwardNotListening, MachineUnavailable } from "./machine-failures"
+import { RemoteUserServiceProofFailure } from "./remote-user-service"
 import { temporaryDirectories } from "../test-support/temporary-directories"
 
 const temporary = temporaryDirectories()
@@ -1949,4 +1950,55 @@ test("a re-arm of a connected machine logs that it is already connected", async 
   expect(world.lines.some((line) => line.includes("already connected"))).toBe(true)
   expect(world.attempts()).toBe(1)
   await world.supervisor.stop()
+})
+
+test("a deploy refused by the service proof leaves a status that names the cause, until it connects", async () => {
+  const waits = controlledWait()
+  let refuse = true
+  const client: DaemonChannelClient = {
+    openConversationStream: async () => { throw new Error("no conversation stream in this fixture") },
+    rpc: inertRpc,
+    view: async () => "",
+    ping: async () => true,
+    readSnapshots: async (handlers) => {
+      handlers.onOpen({ daemonInstanceId: "daemon", streamId: "stream-1" })
+      await handlers.onSnapshot(snapshot(1))
+      await new Promise<void>((resolve) => handlers.signal?.addEventListener("abort", () => resolve(), { once: true }))
+    },
+  }
+  const merger = createSnapshotMerger({ local: empty })
+  const snapshots = merger.machine(machineId, "dev-brian")
+  snapshots.registerStation("workers", "Workers")
+  const supervisor = createRemoteMachineSupervisor({ runtime,
+    machine: {
+      id: machineId,
+      deployDaemon: async () => {
+        if (!refuse) return client
+        throw new MachineUnavailable({ machineId, cause: new RemoteUserServiceProofFailure("DropInPaths=/run/x/50-CPUWeight.conf", ["50-CPUWeight.conf"]) })
+      },
+    },
+    snapshots,
+    prepareSnapshot: async () => {},
+    wait: waits.wait,
+    now: () => 0,
+    graceMs: 1_000,
+  })
+
+  await supervisor.connect()
+  await waitFor(() => waits.waits.length === 1)
+
+  expect(snapshots.connectionState()).toMatchObject({ kind: "reconnect-failed", cause: "its Tend service has settings this build doesn't recognise (50-CPUWeight.conf)" })
+  expect(merger.current().stations[0]?.frame?.detail).toBe(
+    'The machine "brian@dev.internal" is unreachable. Reconnect attempt 1 failed: its Tend service has settings this build doesn\'t recognise (50-CPUWeight.conf).',
+  )
+  expect(supervisor.unreachableCause()).toBe("its Tend service has settings this build doesn't recognise (50-CPUWeight.conf)")
+  expect(new MachineUnavailable({ machineId, said: supervisor.unreachableCause()! }).message).toBe(
+    'The machine "brian@dev.internal" is unreachable: its Tend service has settings this build doesn\'t recognise (50-CPUWeight.conf).',
+  )
+
+  refuse = false
+  waits.waits[0]!.release()
+  await waitFor(() => snapshots.connectionState().kind === "connected")
+  expect(supervisor.unreachableCause()).toBeUndefined()
+  await supervisor.stop()
 })

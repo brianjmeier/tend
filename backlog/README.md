@@ -622,6 +622,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-467 — A message Tend tells the agent about its open questions shows once in the chat](upkeep/issues/467-a-message-with-tends-open-questions-line-shows-once.md) | bug | done |
 | [UPK-468 — Asking again for a fresh database after a migration changed builds it again from the current migrations](upkeep/issues/468-a-fresh-re-ask-after-a-migration-change-builds-again.md) | bug | done |
 | [UPK-469 — An Ogidoc bridge exits once its turns folder is gone, and the Ogidoc tests end every bridge and server they start](upkeep/issues/469-ogidoc-tests-leave-no-bridge-or-server-behind.md) | bug | done |
+| [UPK-470 — The daemon's own CPU and memory reservations pass the service proof, and an unreachable machine says why](upkeep/issues/470-the-daemons-own-reservations-pass-the-service-proof.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

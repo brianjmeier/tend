@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises"
 import { totalmem } from "node:os"
 
+import { reserveDaemonService } from "./daemon-reservations"
 import type { CpuProbe, MemoryProbe, MemoryReading } from "./memory-admission"
 import type { MachineProcess, ProcessLister, ScopeEvents, SystemdUser } from "./session-memory"
 import type { ResidentReader } from "./start-memory"
@@ -149,8 +150,7 @@ export const realSystemdUser = (platform: NodeJS.Platform, environment: Readonly
     const own = await readIfThere("/proc/self/cgroup")
     const service = own === null ? null : serviceOfCgroup(cgroupOfProc(own))
     if (service === null) return null
-    const set = await run(["systemctl", "--user", "set-property", "--runtime", service, `MemoryMin=${String(Math.floor(daemon.memoryBytes / KIB / KIB))}M`, `CPUWeight=${String(daemon.cpuWeight)}`])
-    if (set.code !== 0) throw new Error(`systemctl set-property ${service} exited ${String(set.code)}: ${set.stderr.trim()}`)
+    await reserveDaemonService(run, service, daemon)
     return service
   },
   cgroupOf: async (pid) => {

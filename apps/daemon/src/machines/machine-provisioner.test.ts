@@ -1,4 +1,6 @@
 import { beforeEach, afterEach, describe, expect, test } from "bun:test"
+import { dropInNameOf, reservationAssignments, SET_PROPERTY_HEADER } from "./daemon-reservations"
+import { DAEMON_CPU_WEIGHT, DAEMON_MEMORY_MIN_BYTES } from "./session-memory"
 import { sequentialIds } from "./test-support/sequential-ids"
 import {
   createDaemonRuntime,
@@ -1154,6 +1156,11 @@ const filesIn = async (directory: string): Promise<Record<string, string>> =>
     ),
   )
 
+const ownReservationBodies = new Map(reservationAssignments({ memoryBytes: DAEMON_MEMORY_MIN_BYTES, cpuWeight: DAEMON_CPU_WEIGHT }).map((assignment) => [
+  `/run/user/1000/systemd/user.control/dev.michiadas.tend.daemon.service.d/${dropInNameOf(assignment.slice(0, assignment.indexOf("=")))}`,
+  `${SET_PROPERTY_HEADER}[Service]\n${assignment}\n`,
+]))
+
 const persistentUpgradeFixture = (
   candidateHealth: "ready" | "failed",
   retainedPrevious = false,
@@ -1211,8 +1218,8 @@ const persistentUpgradeFixture = (
   const lifecycle: string[] = []
   const fake = fakeConnection(
     (argv) => {
-      if (argv[0] === "cat" && argv.at(-1)?.endsWith("/50-MemoryMin.conf")) {
-        return result(0, '# This is a drop-in unit file extension, created via "systemctl set-property"\n# or an equivalent operation. Do not edit.\n[Service]\nMemoryMin=2147483648\n')
+      if (argv[0] === "cat" && ownReservationBodies.has(argv.at(-1) ?? "")) {
+        return result(0, ownReservationBodies.get(argv.at(-1)!)!)
       }
       if (argv[3] === "tend-state-before-inspect") {
         lifecycle.push("inspect-state")
@@ -1396,7 +1403,7 @@ const persistentUpgradeFixture = (
     serviceState: () => service,
     candidateBecomesReady: () => { candidateHealth = "ready" },
     healthTimesOut: () => { healthExit = 28 },
-    daemonReservedMemory: () => { dropIns = "/run/user/1000/systemd/user.control/dev.michiadas.tend.daemon.service.d/50-MemoryMin.conf" },
+    daemonReservedMemory: () => { dropIns = [...ownReservationBodies.keys()].join(" ") },
   }
 }
 

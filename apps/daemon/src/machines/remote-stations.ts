@@ -970,6 +970,7 @@ export type RemoteStationCoordinator = {
   clientForMachine(machineId: string): DaemonChannelClient | undefined
   linkGeneration(machineId: string): number | undefined
   updatingTo(machineId: string): MachineUpdate | null
+  unreachableCause(machineId: string): string | undefined
   connectForMachine(machineId: string): Promise<DaemonChannelClient | undefined>
   machineForStation(stationId: string): string | undefined
   terminalForStation(stationId: string): string | undefined
@@ -1097,6 +1098,10 @@ export const createRemoteStationCoordinator = (options: {
   >()
   const currentHostedClient = (hosted: HostedStation): DaemonChannelClient | undefined =>
     machines.get(hosted.machine.id)?.supervisor.currentClient()
+  const hostedUnreachable = (hosted: HostedStation): MachineUnavailable => {
+    const said = machines.get(hosted.machine.id)?.supervisor.unreachableCause()
+    return new MachineUnavailable({ machineId: hosted.machine.id, ...(said === undefined ? {} : { said }) })
+  }
   const viewSources = new Map<string, string>()
   const sourceIntents = new Map<string, number>()
   const refusedActivations = new Map<string, { readonly machineId: string; readonly fingerprint: string; readonly detail: string }>()
@@ -2008,7 +2013,7 @@ export const createRemoteStationCoordinator = (options: {
         transferDigest: hosted.transferDigest,
       }
       const client = currentHostedClient(hosted)
-      if (client === undefined) throw new MachineUnavailable({ machineId: hosted.machine.id })
+      if (client === undefined) throw hostedUnreachable(hosted)
       const receipt = decodeActivation(
         await client.rpc("host.activate", {
           machineId: hosted.machine.id,
@@ -2092,7 +2097,7 @@ export const createRemoteStationCoordinator = (options: {
       const hosted = stations.get(stationId), declaration = ownership.get(stationId)
       if (!hosted || !declaration || hosted.syncedFingerprint !== fingerprint) throw noUpdate(stationId)
       const client = currentHostedClient(hosted)
-      if (client === undefined) throw new MachineUnavailable({ machineId: hosted.machine.id })
+      if (client === undefined) throw hostedUnreachable(hosted)
       const generation: RemoteActivationGeneration = { stationId, machineId: hosted.machine.id, sourceDirectory: hosted.directory,
         sourceName: hosted.directoryName, fingerprint, transferDigest: hosted.transferDigest }
       const decode = (value: unknown) => {
@@ -2132,6 +2137,7 @@ export const createRemoteStationCoordinator = (options: {
       const to = managed.supervisor.updatingTo()
       return to === null ? null : { label: managed.machine.label, to }
     },
+    unreachableCause: (machineId) => machines.get(machineId)?.supervisor.unreachableCause(),
     connectForMachine: (machineId) => admit(async () => {
       const existing = machines.get(machineId)
       if (existing) return existing.supervisor.connect()

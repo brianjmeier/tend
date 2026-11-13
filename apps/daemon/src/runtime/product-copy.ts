@@ -5,6 +5,9 @@ export const sshHostResolutionMessage =
 export const machineUnreachableMessage = (machineId: string): string =>
   `The machine "${machineId}" is unreachable.`
 
+export const machineUnreachableBecause = (machineId: string, cause: string): string =>
+  `The machine "${machineId}" is unreachable: ${cause}.`
+
 export { machineDeadlineMessage } from "../../../../packages/protocol/src/machine-deadline"
 
 export const unsupportedMachineMessage = (machineId: string): string =>

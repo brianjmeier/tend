@@ -2,7 +2,7 @@ import * as Data from "effect/Data"
 
 import { CONNECTION_FAILURE_REASONS, MACHINE_UNAVAILABLE_CODE, type ConnectionFailureReason } from "../../../../packages/protocol/src/connection-state"
 import { isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
-import { machineDeadlineMessage, machineUnreachableMessage } from "../runtime/product-copy"
+import { machineDeadlineMessage, machineUnreachableBecause, machineUnreachableMessage } from "../runtime/product-copy"
 import { ManagedPhoneActivationDeferred } from "./managed-phone-activation"
 
 export class MachineUnavailable extends Data.TaggedError("MachineUnavailable")<{
@@ -10,12 +10,23 @@ export class MachineUnavailable extends Data.TaggedError("MachineUnavailable")<{
   readonly reason?: ConnectionFailureReason
   readonly waited?: MachineWait
   readonly cause?: unknown
+  readonly said?: string
 }> {
   get message(): string {
-    return this.reason === "deadline" && this.waited !== undefined
-      ? machineDeadlineMessage(this.machineId, this.waited.procedure, this.waited.ms)
-      : machineUnreachableMessage(this.machineId)
+    if (this.reason === "deadline" && this.waited !== undefined) return machineDeadlineMessage(this.machineId, this.waited.procedure, this.waited.ms)
+    return this.said === undefined ? machineUnreachableMessage(this.machineId) : machineUnreachableBecause(this.machineId, this.said)
   }
+}
+
+export const plainCauseOf = (error: unknown): string | undefined => {
+  if (!(error instanceof Error)) return undefined
+  if ("plainCause" in error && typeof error.plainCause === "string") return error.plainCause
+  const members = error instanceof AggregateError ? error.errors : []
+  for (const member of [error.cause, ...members]) {
+    const found = plainCauseOf(member)
+    if (found !== undefined) return found
+  }
+  return undefined
 }
 
 export type MachineWait = { readonly procedure: string; readonly ms: number }

@@ -8,6 +8,7 @@ import {
   type RemoteDaemonLaunchSpelling,
   type RemoteDaemonPlan,
 } from "./remote-daemon-plan"
+import { isOwnReservationDropIn } from "./daemon-reservations"
 import { remoteUserCommand, type SshCommandResult } from "./machine-ssh"
 import { RECONSTRUCT_RETIRED_LEGACY_PROVISION_FENCE } from "./provision-gate-seal"
 import {
@@ -488,12 +489,14 @@ const describePrerequisiteRefusal = (
 export class RemoteUserServicePrerequisiteFailure extends Error {
   readonly name = "RemoteUserServicePrerequisiteFailure"
   readonly check: RemoteUserServicePrerequisiteRefusal["check"]
+  readonly plainCause: string
 
   constructor(readonly refusal: RemoteUserServicePrerequisiteRefusal) {
     super(
       `The remote user service prerequisites were refused: ${describePrerequisiteRefusal(refusal)}`,
     )
     this.check = refusal.check
+    this.plainCause = `its Tend service cannot be set up: ${describePrerequisiteRefusal(refusal).replace(/\.$/, "")}`
   }
 }
 
@@ -558,27 +561,36 @@ export const proveRemoteUserServicePrerequisites = async (
 
 export class RemoteUserServiceProofFailure extends Error {
   readonly name = "RemoteUserServiceProofFailure"
+  readonly plainCause: string
 
-  constructor(saw: string) {
+  constructor(saw: string, unrecognised: readonly string[]) {
     super(`The remote user service proof was refused: ${saw}`)
+    this.plainCause = unrecognised.length > 0
+      ? `its Tend service has settings this build doesn't recognise (${unrecognised.join(", ")})`
+      : `its Tend service is not in the state this build expects (${saw})`
   }
 }
 
-const OWN_MEMORY_RESERVATION =
-  /^# This is a drop-in unit file extension, created via "systemctl set-property"\n# or an equivalent operation\. Do not edit\.\n\[Service\]\nMemoryMin=[0-9]+\n$/
+const ownReservationDirectory = (plan: RemoteUserServicePlan): string =>
+  `/run/user/${plan.owner.uid}/systemd/user.control/${plan.service.unitName}.d/`
 
-const ownMemoryReservationPath = (plan: RemoteUserServicePlan): string =>
-  `/run/user/${plan.owner.uid}/systemd/user.control/${plan.service.unitName}.d/50-MemoryMin.conf`
-
-const holdsOnlyOwnMemoryReservation = async (
+const unrecognisedDropIns = async (
   plan: RemoteUserServicePlan,
-  dropIns: string | undefined,
+  dropIns: string,
   runRemote: (argv: readonly string[]) => Promise<SshCommandResult>,
-): Promise<boolean> => {
-  if (dropIns !== ownMemoryReservationPath(plan)) return false
-  const text = await runRemote(["cat", "--", dropIns])
-  return text.exitCode === 0 && OWN_MEMORY_RESERVATION.test(text.stdout)
+): Promise<readonly string[]> => {
+  const paths = dropIns.split(" ").filter((path) => path !== "")
+  const unrecognised: string[] = []
+  for (const [index, path] of paths.entries()) {
+    const name = path.slice(path.lastIndexOf("/") + 1)
+    const own = paths.indexOf(path) === index && path === `${ownReservationDirectory(plan)}${name}`
+    const text = own ? await runRemote(["cat", "--", path]) : undefined
+    if (text === undefined || text.exitCode !== 0 || !isOwnReservationDropIn(name, text.stdout)) unrecognised.push(name)
+  }
+  return unrecognised
 }
+
+type ServiceProperties = { readonly properties: Map<string, string>; readonly unrecognised: readonly string[] }
 
 const sawProperties = (
   properties: ReadonlyMap<string, string>,
@@ -596,24 +608,23 @@ const differing = (
 const readRemoteUserServiceProperties = async (
   plan: RemoteUserServicePlan,
   runRemote: (argv: readonly string[]) => Promise<SshCommandResult>,
-): Promise<Map<string, string>> => {
+): Promise<ServiceProperties> => {
   const result = await runRemote(plan.lifecycle.proof)
   if (result.exitCode !== 0 || !result.stdout.endsWith("\n")) {
-    throw new RemoteUserServiceProofFailure(`systemctl show exited ${result.exitCode}`)
+    throw new RemoteUserServiceProofFailure(`systemctl show exited ${result.exitCode}`, [])
   }
 
   const properties = new Map<string, string>()
   for (const line of result.stdout.slice(0, -1).split("\n")) {
     const separator = line.indexOf("=")
-    if (separator <= 0) throw new RemoteUserServiceProofFailure(`systemctl show answered the line "${line}"`)
+    if (separator <= 0) throw new RemoteUserServiceProofFailure(`systemctl show answered the line "${line}"`, [])
     const key = line.slice(0, separator)
-    if (properties.has(key)) throw new RemoteUserServiceProofFailure(`systemctl show answered ${key} twice`)
+    if (properties.has(key)) throw new RemoteUserServiceProofFailure(`systemctl show answered ${key} twice`, [])
     properties.set(key, line.slice(separator + 1))
   }
-  if (await holdsOnlyOwnMemoryReservation(plan, properties.get("DropInPaths"), runRemote)) {
-    properties.set("DropInPaths", "")
-  }
-  return properties
+  const unrecognised = await unrecognisedDropIns(plan, properties.get("DropInPaths") ?? "", runRemote)
+  if (unrecognised.length === 0 && properties.has("DropInPaths")) properties.set("DropInPaths", "")
+  return { properties, unrecognised }
 }
 
 const exactRemoteUserServiceBase = (
@@ -631,7 +642,7 @@ const proveRunningRemoteUserService = async (
   runRemote: (argv: readonly string[]) => Promise<SshCommandResult>,
   acceptedReloadStates: ReadonlySet<string>,
 ): Promise<Readonly<{ mainPid: string }>> => {
-  const properties = await readRemoteUserServiceProperties(plan, runRemote)
+  const { properties, unrecognised } = await readRemoteUserServiceProperties(plan, runRemote)
 
   const mainPid = properties.get("MainPID")
   const expected = new Map<string, string>([
@@ -651,7 +662,7 @@ const proveRunningRemoteUserService = async (
       ...differing(properties, expected),
       ...(acceptedReloadStates.has(properties.get("NeedDaemonReload") ?? "") ? [] : ["NeedDaemonReload"]),
       ...(mainPid !== undefined && /^[1-9][0-9]{0,6}$/.test(mainPid) && Number(mainPid) < 4_194_304 ? [] : ["MainPID"]),
-    ]))
+    ]), unrecognised)
   }
 
   return { mainPid }
@@ -674,7 +685,7 @@ const proveRemoteUserServiceWithoutProcess = async (
   runRemote: (argv: readonly string[]) => Promise<SshCommandResult>,
   acceptedStates: ReadonlySet<string>,
 ): Promise<void> => {
-  const properties = await readRemoteUserServiceProperties(plan, runRemote)
+  const { properties, unrecognised } = await readRemoteUserServiceProperties(plan, runRemote)
   const state = `${properties.get("ActiveState") ?? ""}/${properties.get("SubState") ?? ""}`
   const expected = exactRemoteUserServiceBase(plan)
   if (
@@ -687,7 +698,7 @@ const proveRemoteUserServiceWithoutProcess = async (
     throw new RemoteUserServiceProofFailure(sawProperties(properties, [
       ...differing(properties, new Map([...expected, ["NeedDaemonReload", "no"], ["MainPID", "0"]])),
       ...(acceptedStates.has(state) ? [] : ["ActiveState", "SubState"]),
-    ]))
+    ]), unrecognised)
   }
 }
 

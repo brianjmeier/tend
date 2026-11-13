@@ -2,6 +2,7 @@ import { messageOf } from "../../../../packages/protocol/src/errors"
 import type { DaemonScope } from "../runtime/daemon-runtime"
 import type { Report } from "../runtime/report"
 import type { OwnerClock } from "../runtime/timers"
+import type { DaemonReserve } from "./daemon-reservations"
 import { derivedFloorOf, GIB, type CpuProbe, type MemoryProbe, type MemoryReading } from "./memory-admission"
 
 export const SESSION_MAX_SHARE = 0.5
@@ -22,7 +23,7 @@ const ADVICE = "run fewer test files at once or use --max-concurrency."
 
 export type ScopeEvents = { readonly oomKills: number; readonly high: number }
 
-export type DaemonReserve = { readonly memoryBytes: number; readonly cpuWeight: number }
+export type { DaemonReserve }
 
 /** The machine's systemd user manager: `probe` names the `systemd-run` that
  *  places a program in its own scope and the environment it needs to reach

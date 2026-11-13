@@ -310,7 +310,7 @@ const world = (options?: {
     }),
     clientForStation: (stationId: string) =>
       stationId === "workers" ? client : undefined,
-    updatingTo: () => null,
+    updatingTo: () => null, unreachableCause: () => undefined,
     clientForMachine: (machineId: string) =>
       machineId === "brian@dev.internal" && options?.clientless !== true ? client : undefined,
     terminalForStation: (stationId: string) =>
@@ -767,7 +767,7 @@ test("an explicitly suspended remote owner keeps session routing while a local r
     remote: {
       activate: async (_stationId, fingerprint) => ({ fingerprint: fingerprint ?? "synced", revision: 1 }),
       clientForStation: () => undefined,
-      updatingTo: () => null,
+      updatingTo: () => null, unreachableCause: () => undefined,
       clientForMachine: (machineId) =>
         machineId === "brian@dev.internal" ? remoteClient : undefined,
       terminalForStation: () => undefined,
@@ -923,7 +923,7 @@ const expectLostResponseReplay = async (options: {
       activate: async (_stationId, fingerprint) => ({ fingerprint: fingerprint ?? "synced", revision: 1 }),
       clientForStation: (stationId) =>
         stationId === "workers" ? client : undefined,
-      updatingTo: () => null,
+      updatingTo: () => null, unreachableCause: () => undefined,
       clientForMachine: (candidate) =>
         candidate === machineId ? client : undefined,
       terminalForStation: () => "zellij",
@@ -1330,7 +1330,7 @@ test("a forwarded remote action keeps the originating agent identity and callsig
       }),
       clientForStation: (stationId) =>
         stationId === "workers" ? client : undefined,
-      updatingTo: () => null,
+      updatingTo: () => null, unreachableCause: () => undefined,
       clientForMachine: (candidate) =>
         candidate === machineId ? client : undefined,
       terminalForStation: () => "zellij",
@@ -1423,7 +1423,7 @@ test("an agent's mail crosses to the daemon holding its recipient as a forwarded
     local: { "sessions.send": async () => { throw new Error('The session "sage-yak" does not exist.') } },
     localAction: () => undefined,
     view: merger,
-    remote: { activate: async () => ({ fingerprint: "synced", revision: 1 }), clientForStation: () => client, updatingTo: () => null,
+    remote: { activate: async () => ({ fingerprint: "synced", revision: 1 }), clientForStation: () => client, updatingTo: () => null, unreachableCause: () => undefined,
       clientForMachine: (candidate) => candidate === machineId ? client : undefined, terminalForStation: () => "zellij",
       machineIds: () => [machineId], wrapAttach: (_machineId, command) => command },
     admitAgentAction: (_call, forward) => forward(),
@@ -1511,7 +1511,7 @@ test("a stamped call forwarded to a station the machine is still building stays 
     remote: {
       activate: async (_stationId, fingerprint) => ({ fingerprint: fingerprint ?? "synced", revision: 1 }),
       clientForStation: (stationId) => stationId === "workers" ? client : undefined,
-      updatingTo: () => null,
+      updatingTo: () => null, unreachableCause: () => undefined,
       clientForMachine: (candidate) => candidate === machineId ? client : undefined,
       terminalForStation: () => "zellij",
       machineIds: () => [machineId],
@@ -1676,7 +1676,7 @@ test("an unreachable declared remote station never falls through to local execut
         throw new MachineUnavailable({ machineId })
       },
       clientForStation: () => undefined,
-      updatingTo: () => null,
+      updatingTo: () => null, unreachableCause: () => undefined,
       clientForMachine: () => undefined,
       terminalForStation: () => "zellij",
       machineIds: () => [],
@@ -1695,6 +1695,47 @@ test("an unreachable declared remote station never falls through to local execut
       launch: { executable: "pi" },
     }),
   ).rejects.toThrow(`The machine "${machineId}" is unreachable.`)
+  expect(localCalls).toBe(0)
+})
+
+test("an unreachable remote station answers with the cause its last connect failed on", async () => {
+  const machineId = "brian@dev.internal"
+  let localCalls = 0
+  const view = createInstallationView({ local: localSource })
+  view.machine(machineId, "dev-brian").registerStation("workers", "Workers")
+  const unavailable = createRemoteProcedureRouter({
+    local: {
+      "sessions.spawn": async () => {
+        localCalls += 1
+        return { local: true }
+      },
+    },
+    localAction: () => undefined,
+    view,
+    remote: {
+      activate: async () => {
+        throw new MachineUnavailable({ machineId })
+      },
+      clientForStation: () => undefined,
+      updatingTo: () => null, unreachableCause: () => "its Tend service has settings this build doesn't recognise (50-CPUWeight.conf)",
+      clientForMachine: () => undefined,
+      terminalForStation: () => "zellij",
+      machineIds: () => [],
+      wrapAttach: (_machineId, command) => command,
+    },
+    admitAgentAction: (_call, forward) => forward(),
+    admitAgentMail: (_call, forward) => forward(),
+    admitInstallationRead: (_call, _forward, local) => local(),
+    localFacts: () => undefined,
+  })
+
+  await expect(
+    unavailable.procedures["sessions.spawn"]!({
+      stationId: "workers",
+      displayName: "Ticket",
+      launch: { executable: "pi" },
+    }),
+  ).rejects.toThrow(`The machine "${machineId}" is unreachable: its Tend service has settings this build doesn't recognise (50-CPUWeight.conf).`)
   expect(localCalls).toBe(0)
 })
 
@@ -1722,7 +1763,7 @@ test("an action on a frozen row of an updating machine is refused with the updat
       activate: async () => { throw new MachineUnavailable({ machineId }) },
       clientForStation: () => client,
       clientForMachine: () => client,
-      updatingTo: () => update,
+      updatingTo: () => update, unreachableCause: () => undefined,
       terminalForStation: () => "zellij",
       machineIds: () => [machineId],
       wrapAttach: (_machineId, command) => command,
@@ -1767,7 +1808,7 @@ test("a read on an updating machine is still forwarded to its client", async () 
       activate: async () => { throw new MachineUnavailable({ machineId }) },
       clientForStation: () => client,
       clientForMachine: () => client,
-      updatingTo: () => ({ label: "dev-brian", to: "0.0.1-alpha.86" }),
+      updatingTo: () => ({ label: "dev-brian", to: "0.0.1-alpha.86" }), unreachableCause: () => undefined,
       terminalForStation: () => "zellij",
       machineIds: () => [machineId],
       wrapAttach: (_machineId, command) => command,
@@ -1829,7 +1870,7 @@ test("an unreachable retained remote session never falls through to local execut
         throw new MachineUnavailable({ machineId })
       },
       clientForStation: () => undefined,
-      updatingTo: () => null,
+      updatingTo: () => null, unreachableCause: () => undefined,
       clientForMachine: () => undefined,
       terminalForStation: () => "zellij",
       machineIds: () => [machineId],
@@ -1870,7 +1911,7 @@ test("a live local session routes local while an archive-owning machine is unrea
     remote: {
       activate: async (_stationId, fingerprint) => ({ fingerprint: fingerprint ?? "synced", revision: 1 }),
       clientForStation: () => undefined,
-      updatingTo: () => null,
+      updatingTo: () => null, unreachableCause: () => undefined,
       clientForMachine: () => undefined,
       terminalForStation: () => undefined,
       machineIds: () => [machineId],
@@ -1996,7 +2037,7 @@ test("a session live only on an unreachable machine still refuses, never falling
         throw new MachineUnavailable({ machineId })
       },
       clientForStation: () => undefined,
-      updatingTo: () => null,
+      updatingTo: () => null, unreachableCause: () => undefined,
       clientForMachine: () => undefined,
       terminalForStation: () => "zellij",
       machineIds: () => [machineId],
@@ -2702,7 +2743,7 @@ test("archive refresh starts every remote read together and collects in stable m
     remote: {
       activate: async (_stationId, fingerprint) => ({ fingerprint: fingerprint ?? "synced", revision: 1 }),
       clientForStation: () => undefined,
-      updatingTo: () => null,
+      updatingTo: () => null, unreachableCause: () => undefined,
       clientForMachine: (machineId) => clients.get(machineId),
       terminalForStation: () => undefined,
       machineIds: () => ["brian@two.internal", "brian@one.internal"],
@@ -2785,7 +2826,7 @@ test("tool discovery starts every remote read together and preserves machine ord
     remote: {
       activate: async (_stationId, fingerprint) => ({ fingerprint: fingerprint ?? "synced", revision: 1 }),
       clientForStation: () => undefined,
-      updatingTo: () => null,
+      updatingTo: () => null, unreachableCause: () => undefined,
       clientForMachine: (machineId) => clients.get(machineId),
       terminalForStation: () => undefined,
       machineIds: () => machineIds,
@@ -2866,7 +2907,7 @@ test("archive refresh drains every started machine read before reporting the fir
     remote: {
       activate: async (_stationId, fingerprint) => ({ fingerprint: fingerprint ?? "synced", revision: 1 }),
       clientForStation: () => undefined,
-      updatingTo: () => null,
+      updatingTo: () => null, unreachableCause: () => undefined,
       clientForMachine: (machineId) => clients.get(machineId),
       terminalForStation: () => undefined,
       machineIds: () => ["brian@two.internal", "brian@one.internal"],
@@ -3121,7 +3162,7 @@ test("archived duplicate ids are deduped deterministically and restore nowhere",
     remote: {
       activate: async (_stationId, fingerprint) => ({ fingerprint: fingerprint ?? "synced", revision: 1 }),
       clientForStation: () => undefined,
-      updatingTo: () => null,
+      updatingTo: () => null, unreachableCause: () => undefined,
       clientForMachine: (machineId) => clients.get(machineId),
       terminalForStation: () => undefined,
       machineIds: () => ["brian@two.internal", "brian@one.internal"],
