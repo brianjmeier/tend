@@ -1,4 +1,8 @@
-import type { AgentFallback, StationLadder, StationLadderRung } from "tend";
+import type { AgentFallback, AgentModel } from "tend";
+
+/** The daemon's `stations.ladder` answer, declared here so Safety runs on a Tend that predates it. */
+export type StationLadderRung = { readonly program: string; readonly account: string; readonly model: AgentModel | null; readonly spent: { readonly window: string; readonly until: string | null; readonly reason: string | null } | null };
+export type StationLadder = { readonly name: string; readonly rungs: readonly StationLadderRung[] };
 
 import type { Blocked } from "./outage";
 import { rungLabel } from "./settings";
