@@ -5,11 +5,15 @@ export type ProcessCpu = {
   readonly threadCpuUsage?: () => CpuUsage
 }
 
-export const mainThreadCpuMs = (cpu: ProcessCpu): (() => number) => {
+export const mainThreadCpuMs = (cpu: ProcessCpu): (() => number | null) => {
   const { threadCpuUsage } = cpu
   const read = threadCpuUsage === undefined ? () => cpu.cpuUsage() : () => threadCpuUsage.call(cpu)
   return () => {
-    const used = read()
-    return (used.user + used.system) / 1_000
+    try {
+      const used = read()
+      return (used.user + used.system) / 1_000
+    } catch {
+      return null
+    }
   }
 }

@@ -1,7 +1,12 @@
 import { mainThreadCpuMs } from "../../runtime/main-thread-cpu"
 
 export const watchLongestStretch = (): { stop(): number } => {
-  const cpuMs = mainThreadCpuMs(process)
+  const read = mainThreadCpuMs(process)
+  const cpuMs = (): number => {
+    const ms = read()
+    if (ms === null) throw new Error("the main thread's CPU time could not be read")
+    return ms
+  }
   let longest = 0
   let last = cpuMs()
   const beat = setInterval(() => {

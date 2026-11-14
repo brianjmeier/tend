@@ -14,6 +14,9 @@ const TALLY_WINDOW_MS = 60_000
 const BUSY_SHARE = 0.5
 const NAMED_CALLERS = 5
 const NAMED_READS = 3
+const UNREADABLE_WARN_MS = 3_600_000
+const UNREADABLE_HEAP = "[tend] the heap size could not be read; blocked-beat lines leave out what garbage collection freed until it can be."
+const UNREADABLE_CPU = "[tend] the main thread's CPU time could not be read; the busy-minute line is left out until it can be."
 
 export type LoadKind = "sent-turn reads" | "skill-directory opens" | "carry walks" | "catalogue builds" | "capability declarations" | "remote catalogue reads"
   | "feed reads" | "bridge peeks" | `${string} listings`
@@ -138,9 +141,9 @@ export const watchMainThread = (options: {
   clock: Clock
   warn: (line: string) => void
   sampler: MainThreadSampler
-  heapBytes: () => number
+  heapBytes: () => number | null
   nextTurn: () => Promise<void>
-  cpuMs: () => number
+  cpuMs: () => number | null
 }): MainThreadWatch => {
   const { clock, warn, sampler, heapBytes, nextTurn, cpuMs } = options
   let held = new Map<string, number>()
@@ -150,12 +153,24 @@ export const watchMainThread = (options: {
   let outside: Loads = new Map()
   let overBudget = new Map<string, number[]>()
   outsideSinks.push(outside)
+  const warnedUnreadableAt = new Map<string, number>()
+  const read = (reading: () => number | null, unreadable: string): number | null => {
+    const value = reading()
+    if (value !== null) return value
+    const now = clock.now()
+    const warnedAt = warnedUnreadableAt.get(unreadable)
+    if (warnedAt === undefined || now - warnedAt >= UNREADABLE_WARN_MS) {
+      warnedUnreadableAt.set(unreadable, now)
+      warn(unreadable)
+    }
+    return null
+  }
   let windowAt = clock.now()
-  let windowCpu = cpuMs()
+  let windowCpu = read(cpuMs, UNREADABLE_CPU)
   const closeWindow = (now: number): void => {
-    const cpu = cpuMs()
+    const cpu = read(cpuMs, UNREADABLE_CPU)
     const windowMs = now - windowAt
-    const busy = (cpu - windowCpu) / windowMs
+    const busy = cpu === null || windowCpu === null ? 0 : (cpu - windowCpu) / windowMs
     if (busy > BUSY_SHARE) warn(tallyLine(busy, windowMs, tallies, outside, pageReads, sampler.hottestFrames()))
     sampler.closedMinute(busy > BUSY_SHARE)
     if (overBudget.size > 0) warn(overBudgetLine(overBudget))
@@ -170,16 +185,16 @@ export const watchMainThread = (options: {
   }
   let handle: unknown
   let stopped = false
-  let heapBefore = heapBytes()
+  let heapBefore = read(heapBytes, UNREADABLE_HEAP)
   const arm = (armedAt: number) => {
     handle = clock.setTimeout(() => {
       if (stopped) return
       const now = clock.now()
       const blockedMs = Math.round(now - armedAt - BEAT_MS)
       const reportOverMs = sampler.sampling() ? SAMPLED_BLOCK_MS : BLOCKED_MS
-      const heap = heapBytes()
-      const freedMb = Math.round((heapBefore - heap) / MB)
-      heapBefore = heap
+      const heap = read(heapBytes, UNREADABLE_HEAP)
+      const freedMb = heap === null || heapBefore === null ? 0 : Math.round((heapBefore - heap) / MB)
+      heapBefore = heap ?? heapBefore
       if (blockedMs > reportOverMs) {
         const freed = freedMb < 1 ? "" : `; garbage collection freed ${String(freedMb)} MB meanwhile`
         warn(`[tend] the main thread was blocked for ${blockedMs} ms while ${holdersLine(held)} ran${phasesLine(phases, armedAt, now, blockedMs)}${framesLine(sampler.hottestFrames())}${freed}.`)

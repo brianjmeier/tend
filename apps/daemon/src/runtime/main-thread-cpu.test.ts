@@ -5,8 +5,8 @@ import { mainThreadCpuMs } from "./main-thread-cpu"
 const SPIN_MS = 600
 
 test("the main thread's CPU leaves out time a worker thread spends spinning", async () => {
-  const mainMs = mainThreadCpuMs(process)
-  const processMs = mainThreadCpuMs({ cpuUsage: () => process.cpuUsage() })
+  const mainMs = (): number => mainThreadCpuMs(process)() ?? Number.NaN
+  const processMs = (): number => mainThreadCpuMs({ cpuUsage: () => process.cpuUsage() })() ?? Number.NaN
   const mainBefore = mainMs()
   const processBefore = processMs()
   const worker = new Worker(URL.createObjectURL(new Blob([`const cpu = () => { const { user, system } = process.cpuUsage(); return (user + system) / 1000 }; const until = cpu() + ${String(SPIN_MS)}; while (cpu() < until) {} postMessage("done")`], { type: "application/javascript" })))

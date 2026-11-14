@@ -10,7 +10,9 @@ import { fileSystemDirectoryWatch, fileSystemFingerprint, GOOGLE_CLOUD_SIGN_IN_E
 import { startOwnedSubprocess } from "../runtime/disposable-subprocess"
 import { createTraceCapture } from "../runtime/trace-capture"
 import { realClock, realTimers } from "../runtime/timers"
+import { heapStats } from "bun:jsc"
 import { jscProfiler, sampleWindows } from "../runtime/cpu-sample"
+import { heapBytesOf } from "../runtime/heap-bytes"
 import { mainThreadCpuMs } from "../runtime/main-thread-cpu"
 import { watchMainThread } from "../runtime/main-thread-watch"
 import { openRemoteOwnershipLedger } from "../machines/remote-ownership"
@@ -423,7 +425,7 @@ const boot = bootDaemonWithRollback({
         profiler: jscProfiler((error) => daemonLog.warn(`[tend] the main-thread sampler stopped: ${String(error)}`)),
         alwaysOn: process.env.TEND_SAMPLE_MAIN_THREAD === "1",
       }),
-      heapBytes: () => process.memoryUsage().heapUsed,
+      heapBytes: heapBytesOf(() => heapStats().heapSize),
       nextTurn: () => new Promise<void>(resolve => setImmediate(resolve)),
       cpuMs: mainThreadCpuMs(process),
     })

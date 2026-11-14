@@ -56,7 +56,7 @@ describe("the carried rows' file", () => {
     const set = await Promise.all([stateDir(), stateDir()].map(async (directory) => ({ directory, reference: await writeHandoffFiles(directory, realSize) })))
     expect(set[0]!.reference.bytes).toBeGreaterThan(50_000_000)
     const watch = watchMainThread({
-      clock: { now: mainThreadCpuMs(process), ...testClock({ startsAt: 0 }).timers },
+      clock: { now: () => mainThreadCpuMs(process)() ?? Number.NaN, ...testClock({ startsAt: 0 }).timers },
       warn: () => {},
       sampler: NOT_SAMPLED,
       heapBytes: () => 0,
