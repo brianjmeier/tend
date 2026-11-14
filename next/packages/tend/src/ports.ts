@@ -1,4 +1,4 @@
-import { HOME_ROLE, type Answer, type Ask, type AskId, type At, type CheckId, type Hand, type Json, type PageBody, type PageId, type Refusal, type RegionId, type RoleId, type TendyId, type ThreadId, type View, type WorkState } from "../../protocol/src/index"
+import { GARDENER, type Answer, type Ask, type AskId, type At, type CheckId, type Hand, type Json, type PageBody, type PageId, type Refusal, type RegionId, type RoleId, type TendyId, type ThreadId, type View, type WorkState } from "../../protocol/src/index"
 import type { MachineId } from "../../world/src/index"
 import type { ToolJsonSchema } from "./action-schema"
 import type { Role } from "./declare"
@@ -87,7 +87,7 @@ export const peersOf = (roster: Roster, of: TendyId): RosterEntry[] => {
   const own = getTendy(roster, of)
   if (own === null) return []
   const below = new Set(treeBelow(roster, of).map((entry) => entry.id))
-  const reads = (entry: RosterEntry): boolean => own.role === HOME_ROLE || entry.parent === own.parent || below.has(entry.id)
+  const reads = (entry: RosterEntry): boolean => own.role === GARDENER || entry.parent === own.parent || below.has(entry.id)
   return roster.entries.filter((entry) => entry.id !== of && entry.helping === null && reads(entry))
 }
 

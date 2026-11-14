@@ -5,7 +5,7 @@ import {
   CORE_SOURCES,
   decodeGardenBoard,
   decodeWith,
-  HOME_ROLE,
+  GARDENER,
   pageBody,
   published,
   regionOf,
@@ -39,10 +39,10 @@ export const dataContract = (name: string, make: () => Data): void => {
     const roles = new Set<string>(data.roles.map((role) => role.id))
     const tendyOf = (id: TendyId): Tendy | undefined => data.tendies.find((tendy) => tendy.id === id)
 
-    test("exactly one Tendy has no parent, and it wears home; no other Tendy wears home", () => {
+    test("exactly one Tendy has no parent, and it is the Gardener; no other Tendy is", () => {
       const roots = data.tendies.filter((tendy) => tendy.parent === null)
-      expect(roots.map((tendy) => tendy.role)).toEqual([HOME_ROLE])
-      expect(data.tendies.filter((tendy) => tendy.role === HOME_ROLE)).toHaveLength(1)
+      expect(roots.map((tendy) => tendy.role)).toEqual([GARDENER])
+      expect(data.tendies.filter((tendy) => tendy.role === GARDENER)).toHaveLength(1)
     })
 
     test("no role, Tendy, ask, page, thread or published value is held twice", () => {

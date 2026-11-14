@@ -1,7 +1,7 @@
 import {
   canWrite,
   closest,
-  HOME_ROLE,
+  GARDENER,
   TendyId,
   writeAt,
   type Answer,
@@ -121,7 +121,7 @@ const HOST: MachineId = parseMachineId("mac") as MachineId
 
 const HOME = TendyId.spelled("t-home")
 
-const BARE_HOME = defineRole({ id: HOME_ROLE, tools: [], listens: [], supervises: [], skills: [], settings: [], secrets: [], template: "home", helpers: [] })
+const BARE_GARDENER = defineRole({ id: GARDENER, tools: [], listens: [], supervises: [], skills: [], settings: [], secrets: [], template: "home", helpers: [] })
 
 const memStore = (): Store => {
   const values = new Map<string, Json>()
@@ -200,7 +200,7 @@ export const garden = (planted: Planted): Garden => {
   const fake = fakeWorld(FAKE_START)
   const tools = unique("tool", planted.tools) as Map<ToolId, Tool>
   const roles = unique("role", planted.roles) as Map<RoleId, Role>
-  if (!roles.has(HOME_ROLE)) roles.set(HOME_ROLE, BARE_HOME)
+  if (!roles.has(GARDENER)) roles.set(GARDENER, BARE_GARDENER)
   const declaredSettings = (): Map<SettingId, { readonly default: Json; readonly control: Control }> =>
     new Map(
       [...tools.values(), ...roles.values()].flatMap((owner) => [
@@ -209,7 +209,7 @@ export const garden = (planted: Planted): Garden => {
       ]),
     )
   let settings = declaredSettings()
-  const roster = fakeRoster([{ id: HOME, name: "home", role: HOME_ROLE, parent: null, host: HOST, worktree: null, state: { kind: "idle" }, helping: null }])
+  const roster = fakeRoster([{ id: HOME, name: "home", role: GARDENER, parent: null, host: HOST, worktree: null, state: { kind: "idle" }, helping: null }])
   const picks = new Map<TendyId, readonly RoleId[]>()
   const words = fakeWords(roster)
   const isolate = fakeIsolate()
@@ -287,7 +287,7 @@ export const garden = (planted: Planted): Garden => {
       return refused("invalid", `${once} already started ${first.tendy} wearing ${first.role}; another role or brief takes another key`)
     }
     if (!roles.has(role)) return refused({ kind: "unknown", closest: closest(role, roles.keys()) }, `no role is called ${role}`)
-    if (role === HOME_ROLE) return refused("denied", "exactly one Tendy wears home: the one with no parent")
+    if (role === GARDENER) return refused("denied", "exactly one Tendy is the Gardener: the one with no parent")
     const briefed = briefFor(role, brief)
     if (briefed !== null) return briefed
     const parent = by.kind === "tendy" ? by.tendy : tend.caller.garden
@@ -667,7 +667,7 @@ export const garden = (planted: Planted): Garden => {
     isolate,
     wear: (role) => {
       const worn = roleOf(role)
-      if (worn.id === HOME_ROLE) throw new Error("exactly one Tendy wears home, and the garden planted it")
+      if (worn.id === GARDENER) throw new Error("exactly one Tendy is the Gardener, and the garden planted it")
       return tendOf(plant(worn.id, HOME, null))
     },
     tendOf,

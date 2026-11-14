@@ -222,11 +222,11 @@ describe("settings", () => {
 })
 
 describe("Tendies", () => {
-  test("Home's Tendy wears home, has no parent, and is the only one that does", async () => {
+  test("Home's Tendy is the Gardener, has no parent, and is the only one that does", async () => {
     const g = planted()
-    expect(g.roster.roster().entries).toEqual([expect.objectContaining({ id: g.home, role: "home", parent: null })])
-    expect(() => g.wear("home")).toThrow("exactly one Tendy wears home")
-    expect(kindOf(await g.wear("planner").start("home", "Be Home."))).toBe("denied")
+    expect(g.roster.roster().entries).toEqual([expect.objectContaining({ id: g.home, role: "gardener", parent: null })])
+    expect(() => g.wear("gardener")).toThrow("exactly one Tendy is the Gardener")
+    expect(kindOf(await g.wear("planner").start("gardener", "Be the Gardener."))).toBe("denied")
   })
 
   test("leave takes a Tendy off the roster and runs every tool's ended, in Tend's hand in its garden, over its tool's store", async () => {
@@ -377,7 +377,7 @@ describe("listeners, draws and the repository", () => {
 describe("the role book", () => {
   test("the garden lists each role and the JSON Schema each call's declared input shows an agent", () => {
     const g = planted()
-    expect(g.roles()).toEqual(["builder", "counter", "home", "planner", "reads"] as never)
+    expect(g.roles()).toEqual(["builder", "counter", "gardener", "planner", "reads"] as never)
     expect(g.role("builder" as never)?.tools).toContain("databases.lease" as never)
     expect(g.input(CallName.spelled("databases.lease"))).toEqual({ type: "object", additionalProperties: false, required: [], properties: {} })
     expect(g.input(CallName.spelled("databases.nothing"))).toBeNull()

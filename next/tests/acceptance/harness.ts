@@ -50,7 +50,7 @@ export const CODE_FILES = [
   "tools/crew.ts",
   "tools/shelf.ts",
   "tools/pantry.ts",
-  "roles/home.ts",
+  "roles/gardener.ts",
   "roles/builder.ts",
   "roles/reviewer.ts",
   "roles/fixer.ts",

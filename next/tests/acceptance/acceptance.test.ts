@@ -138,6 +138,6 @@ describe("the scenarios", () => {
 
   test("the role and tool code they run declares, as an author writes it", async () => {
     const declared = await Promise.all(CODE_FILES.map(async (path) => ((await import(`./code/${path}`)) as { readonly default: { readonly id: string } }).default.id))
-    expect(declared).toEqual(["crew", "shelf", "pantry", "home", "builder", "reviewer", "fixer", "safety"])
+    expect(declared).toEqual(["crew", "shelf", "pantry", "gardener", "builder", "reviewer", "fixer", "safety"])
   })
 })

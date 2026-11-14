@@ -3,7 +3,7 @@ import {
   addRegion,
   AskId,
   CORE_SOURCES,
-  HOME_ROLE,
+  GARDENER,
   lockedBoard,
   PageId,
   RegionId,
@@ -55,7 +55,7 @@ const PLAN_REGION = RegionId.spelled("plan")
 const roleOf = (id: RoleId, name: string, slot: number, pickable: boolean): RoleInfo => ({ id, name, slot, base: true, pickable })
 
 const ROLES: readonly RoleInfo[] = [
-  { id: HOME_ROLE, name: "Home", slot: 0, base: false, pickable: false },
+  { id: GARDENER, name: "Gardener", slot: 0, base: false, pickable: false },
   roleOf(BUILDER, "Builder", 1, true),
   roleOf(FIXER, "Fixer", 2, true),
   roleOf(PLAN, "Plan", 3, true),
@@ -102,7 +102,7 @@ const plant = (id: TendyId, role: RoleId, parent: TendyId | null, state: WorkSta
 
 const tendies = (): readonly Tendy[] =>
   [
-    { ...plant(JUNIPER, HOME_ROLE, null, { kind: "idle" }), supervisors: [SAFETY], board: homeBoard() },
+    { ...plant(JUNIPER, GARDENER, null, { kind: "idle" }), supervisors: [SAFETY], board: homeBoard() },
     { ...plant(MOSS, BUILDER, JUNIPER, { kind: "working", verb: "shipping slice 3" }), line: "Slice 3 is up; the rounding cap waits on you.", board: withPlan() },
     plant(TIDAL_WREN, FIXER, MOSS, { kind: "waitingOnYou", ask: ASK_CAP, since: "2026-11-11T10:49:00Z" }),
     plant(QUIET_HERON, FIXER, MOSS, { kind: "waits", forStep: "spec" }),

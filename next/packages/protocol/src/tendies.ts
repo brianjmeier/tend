@@ -2,7 +2,7 @@ import { flag, list, nullable, struct, text, whole } from "./decode"
 import { RoleId, SkillName, TendyId } from "./ids"
 import { workState, type WorkState } from "./state"
 
-export const HOME_ROLE = RoleId.spelled("home")
+export const GARDENER = RoleId.spelled("gardener")
 
 export type RoleInfo = {
   readonly id: RoleId

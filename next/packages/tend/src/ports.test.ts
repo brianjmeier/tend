@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 
-import { HOME_ROLE, RoleId, type TendyId } from "../../protocol/src/index"
+import { GARDENER, RoleId, type TendyId } from "../../protocol/src/index"
 import type { MachineId } from "../../world/src/index"
 import { CallName } from "./ids"
 import { ambiguousTendy, callHash, coveredBy, findTendy, getTendy, peersOf, seenBy, settledBy, supervisorsOver, treeBelow, type Picks, type RosterEntry, type Roster } from "./ports"
@@ -18,7 +18,7 @@ const entry = (id: string, name: string, parent: string | null, role: string, he
 
 const roster: Roster = {
   entries: [
-    entry("t-home", "home", null, "home", null),
+    entry("t-home", "home", null, "gardener", null),
     entry("t-aaaa1111bbbb", "quiet fern", "t-home", "builder", null),
     entry("t-aaaa1111cccc", "t-aaaa1111bbbb-ish", "t-home", "builder", null),
     entry("t-dddd2222eeee", "Busy Moss", "t-aaaa1111bbbb", "builder", null),
@@ -46,7 +46,7 @@ test("an id's head of t- and eight characters names the one Tendy it starts; one
 test("a Tendy's peers stand in its garden or below it, never a supervisor's helper; Home's Tendy reads every Tendy", () => {
   expect(peersOf(roster, tendy("t-aaaa1111bbbb")).map((peer) => peer.id)).toEqual(["t-aaaa1111cccc", "t-dddd2222eeee", "t-ffff3333gggg"].map(tendy))
   expect(peersOf(roster, tendy("t-ffff3333gggg")).map((peer) => peer.id)).toEqual([])
-  expect(peersOf(roster, tendy("t-home")).map((peer) => peer.role)).not.toContain(HOME_ROLE)
+  expect(peersOf(roster, tendy("t-home")).map((peer) => peer.role)).not.toContain(GARDENER)
   expect(peersOf(roster, tendy("t-home"))).toHaveLength(4)
 })
 
