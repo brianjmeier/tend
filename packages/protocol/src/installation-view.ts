@@ -10,7 +10,7 @@ import { isRecord } from "./wire-vocabulary"
  * targets; authorization and cross-machine lifecycle policy stay at the owner. */
 export const INSTALLATION_PROCEDURE_TARGETS = {
   machine: ["machines.upload.begin", "machines.upload.append", "machines.upload.complete", "machines.discard", "agents.configure", "memory.configure", "accounts.add", "accounts.remove", "accounts.schedule", "accounts.probe", "accounts.signIn.begin", "accounts.signIn.complete", "accounts.signIn.status", "proxied.signIn.begin", "proxied.signIn.complete", "proxied.signOut"],
-  station: ["draw", "sessions.spawn", "stations.configureDefaults", "requests.list", "requests.settle", "stations.programs", "stations.start", "stations.press", "stations.models", "sessions.landing", "host.restart", "host.sendHome", "permissions.switch"],
+  station: ["draw", "sessions.spawn", "stations.configureDefaults", "requests.list", "requests.settle", "stations.programs", "stations.start", "stations.press", "stations.models", "stations.ladder", "sessions.landing", "host.restart", "host.sendHome", "permissions.switch"],
   session: ["sessions.files.list", "sessions.files.read", "sessions.revive", "sessions.draw", "sessions.reveal", "sessions.ask", "sessions.withdrawAsk", "sessions.answerAsk", "sessions.askOpen", "sessions.archive", "sessions.rename", "sessions.show", "sessions.keepAlive", "sessions.pin", "sessions.unpin", "sessions.rest", "sessions.desk", "sessions.send", "sessions.messages", "sessions.prompt", "sessions.draft", "sessions.fork", "sessions.restart", "sessions.abort", "sessions.withdraw", "sessions.recall", "sessions.steer", "sessions.respond", "sessions.configure", "sessions.transcript", "sessions.agentInfo", "sessions.programs"],
   board: ["board.patch", "board.read", "boards.archived", "boards.delete", "board.comments.list", "board.comments.draft", "board.comments.send", "board.comments.reply", "board.comments.resolve", "board.comments.delete", "boards.capture.listen", "boards.capture.answer"],
   presence: ["boards.present", "boards.absent"],
@@ -25,7 +25,7 @@ export const INSTALLATION_DESKTOP_ONLY: ReadonlyMap<string, string> = new Map([
 export const INSTALLATION_READS_WHILE_UPDATING: ReadonlySet<string> = new Set([
   "sessions.messages", "sessions.await", "sessions.transcript", "sessions.peers", "sessions.mailAmong", "sessions.agentInfo", "sessions.programs", "sessions.archived", "sessions.openAsks",
   "board.read", "board.comments.list", "boards.archived", "boards.present", "boards.absent",
-  "requests.list", "stations.programs", "stations.models", "sessions.landing", "stations.source", "stations.history",
+  "requests.list", "stations.programs", "stations.models", "stations.ladder", "sessions.landing", "stations.source", "stations.history",
   "credentials.list", "accounts.list", "accounts.signIn.status", "agents.policy", "memory.machines", "tools",
 ])
 

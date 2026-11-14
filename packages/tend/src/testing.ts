@@ -3,6 +3,9 @@ export { testClock, SECOND, MINUTE, HOUR, DAY, WEEK, type TestClock } from "../.
 
 import type {
   ActionCaller,
+  AgentChoice,
+  StationLadder,
+  UsageLimit,
   StationRequest,
   ConversationConfigureInput,
   ConversationForkAnswer,
@@ -52,6 +55,8 @@ import type {
 import { IdentityRevisionMoved } from "./identity-revision"
 import { RunningNeedsSteer, TurnNotRunning } from "./turn-running"
 import { modelValueOf } from "./agent-model"
+import { MODEL_MISSING_WINDOW } from "./handle"
+import { OWN_ACCOUNT } from "./program-accounts"
 import { REQUEST_ID_PATTERN } from "./catalogue"
 import {
   askedBy,
@@ -132,6 +137,22 @@ export type TestConversation = {
   promptRequests: Map<string, string>
 }
 
+/** A mark in the fake ledger keeping a rung out; one carrying a model
+ *  keeps out only that model on its account. */
+export type TestLadderMark = {
+  program: string
+  account: string
+  window: string
+  until: string | null
+  reason: string | null
+  model?: string
+}
+
+export type ConversationTestKitOptions = {
+  /** The station's agent ladder, walked as the daemon walks it. */
+  ladder?: { name: string; rungs: readonly AgentChoice[] }
+}
+
 export type ConversationTestKit = {
   /** Drop-in for the conversation half of `Tend["sessions"]` — spread it
    *  into whatever wider fake your harness already keeps. */
@@ -210,6 +231,22 @@ export type ConversationTestKit = {
     archive(id: string): Promise<void>
     delete(id: string): Promise<void>
   }
+  stations: {
+    /** The ladder with the fake ledger's mark on each spent rung; `null`
+     *  without a ladder. */
+    ladder(input: { stationId: string }): Promise<StationLadder | null>
+  }
+  ladder: {
+    /** Marks a rung spent in the fake ledger. */
+    mark(mark: TestLadderMark): void
+    /** The rung the lane runs on, or `null` off the ladder. */
+    rungOf(id: string): AgentChoice | null
+  }
+  /** Scripts the lane's turn ending in a limit. An exhausted one marks the
+   *  lane's rung (a model-missing one only its model) and moves the lane
+   *  to the first free rung, which replays the failed prompt; with no rung
+   *  free the lane holds, waiting for an agent. */
+  limit(id: string, limit: UsageLimit): void
   /** Every lane spawned, in order, archived ones included. */
   conversations: TestConversation[]
   /** The lane, or a speakable miss. */
@@ -236,9 +273,12 @@ export type ConversationTestKit = {
 }
 
 /** A fresh kit per test — deterministic ids, no time, no child processes. */
-export const conversationTestKit = (): ConversationTestKit => {
+export const conversationTestKit = (options: ConversationTestKitOptions = {}): ConversationTestKit => {
   const lanes: TestConversation[] = []
   const onBoard = new Set<string>()
+  const marks: TestLadderMark[] = []
+  const rungs = options.ladder?.rungs ?? []
+  const laneRungs = new Map<string, AgentChoice | null>()
   let spawned = 0
 
   const get = (id: string): TestConversation => {
@@ -304,6 +344,89 @@ export const conversationTestKit = (): ConversationTestKit => {
       ? undefined
       : modelValueOf(details.model)
 
+  const markOf = (rung: AgentChoice, ledger: readonly TestLadderMark[]): TestLadderMark | undefined =>
+    ledger.find((mark) => mark.program === rung.program && mark.account === (rung.account ?? OWN_ACCOUNT) &&
+      (mark.model === undefined || (rung.model !== undefined && modelValueOf(rung.model) === mark.model)))
+
+  const freeRung = (): AgentChoice | undefined => rungs.find((rung) => markOf(rung, marks) === undefined)
+
+  const rungOf = (id: string): AgentChoice | null => {
+    get(id)
+    return laneRungs.get(id) ?? null
+  }
+
+  const holdUntilOf = (): string | null =>
+    rungs.flatMap((rung) => markOf(rung, marks)?.until ?? []).sort()[0] ?? null
+
+  const wear = (lane: TestConversation, rung: AgentChoice): void => {
+    laneRungs.set(lane.id, rung)
+    lane.glance.program = rung.program
+    if (rung.model !== undefined) lane.glance.model = modelValueOf(rung.model)
+    delete lane.glance.waitingForAgent
+  }
+
+  const hold = (lane: TestConversation): void => {
+    lane.glance.status = "idle"
+    lane.glance.waitingForAgent = { until: holdUntilOf() }
+  }
+
+  const landOnLadder = (lane: TestConversation): void => {
+    if (options.ladder === undefined || lane.details.account !== undefined) return
+    const rung = freeRung()
+    if (rung === undefined) {
+      hold(lane)
+      return
+    }
+    lane.details = { ...lane.details, ...(rung.account === undefined ? {} : { account: rung.account }) }
+    wear(lane, rung)
+  }
+
+  const limit = (id: string, usage: UsageLimit): void => {
+    const lane = get(id)
+    if (options.ladder === undefined) speakably("A scripted limit walks a ladder: give conversationTestKit({ ladder }).")
+    lane.glance.revision += 1
+    lane.glance.status = "idle"
+    if (!usage.exhausted) return
+    const current = rungOf(id)
+    if (current !== null) {
+      marks.push({
+        program: current.program,
+        account: current.account ?? OWN_ACCOUNT,
+        window: usage.window,
+        until: usage.resetsAt ?? null,
+        reason: usage.reason ?? null,
+        ...(usage.window === MODEL_MISSING_WINDOW && current.model !== undefined ? { model: modelValueOf(current.model) } : {}),
+      })
+    }
+    const next = freeRung()
+    if (next === undefined) {
+      hold(lane)
+      return
+    }
+    wear(lane, next)
+    const failed = lane.prompts.at(-1)
+    if (failed === undefined) return
+    lane.prompts.push({ message: failed.message, recall: null })
+    lane.glance.status = "running"
+    lane.glance.revision += 1
+  }
+
+  const stationLadder = async (): Promise<StationLadder | null> => {
+    if (options.ladder === undefined) return null
+    return {
+      name: options.ladder.name,
+      rungs: rungs.map((rung) => {
+        const mark = markOf(rung, marks)
+        return {
+          program: rung.program,
+          account: rung.account ?? OWN_ACCOUNT,
+          model: rung.model ?? null,
+          spent: mark === undefined ? null : { window: mark.window, until: mark.until, reason: mark.reason },
+        }
+      }),
+    }
+  }
+
   const spawn = async (input: Parameters<ConversationTestKit["sessions"]["spawn"]>[0]) => {
     if (typeof input.displayName !== "string" || input.displayName === "") {
       speakably("A conversation needs a display name.")
@@ -354,6 +477,7 @@ export const conversationTestKit = (): ConversationTestKit => {
       promptRequests: new Map(),
     })
     onBoard.add(id)
+    if (!isResting) landOnLadder(get(id))
     return { id }
   }
 
@@ -500,6 +624,12 @@ export const conversationTestKit = (): ConversationTestKit => {
         get(id).draft = draft
       },
     },
+    stations: { ladder: stationLadder },
+    ladder: {
+      mark: (mark) => { marks.push(mark) },
+      rungOf,
+    },
+    limit,
     conversations: lanes,
     get,
     settle: (id, patch = {}) => {

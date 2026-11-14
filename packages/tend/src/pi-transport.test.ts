@@ -999,6 +999,55 @@ describe("a turn Pi's provider account refuses names why it left", () => {
     expect(limitOf(USER_BUDGET_SPENT)).toEqual({ kind: "limit", limit: { window: "budget", exhausted: true, detail: "Pi's budget limit is reached.", reason: "ExceededBudget: User=brian over budget" }, isTurnRefused: true })
   })
 
+  test("LiteLLM's 422 and 400 budget refusals are the same spent budget window", () => {
+    const devbox = '422: {"message":"Budget has been exceeded! Key=brian-prs-automation-key (sk-...QwkQ) Current cost: 401.4663133870014, Max budget: 400.0","type":"budget_exceeded","param":null,"code":"422"}'
+    const spent = { kind: "limit", limit: { window: "budget", exhausted: true, detail: "Pi's budget limit is reached.", reason: "Budget has been exceeded" }, isTurnRefused: true } as const
+    expect(limitOf(devbox)).toEqual(spent)
+    expect(limitOf(devbox.replace(/^422/, "400").replace('"code":"422"', '"code":"400"'))).toEqual(spent)
+  })
+
+  test("a 4xx naming budget_exceeded is spent even without the budget words", () => {
+    expect(limitOf('422: {"message":"key over its limit","type":"budget_exceeded"}')).toMatchObject({ kind: "limit", limit: { window: "budget", exhausted: true } })
+  })
+
+  test("a 403 refuses the key like a 401: the account is signed out", () => {
+    expect(limitOf('403: {"error":{"message":"Forbidden: key not allowed to call this model"}}')).toEqual({
+      kind: "limit",
+      limit: { window: "signed_out", exhausted: true, detail: "Pi is signed out." },
+      isTurnRefused: true,
+    })
+  })
+
+  test("a 404 or a model the provider says is not found is a missing model, with the provider's words", () => {
+    expect(limitOf('404: {"error":{"message":"Model not found: fireworks/global/deepseek-v9","type":"not_found_error"}}')).toEqual({
+      kind: "limit",
+      limit: { window: "model_missing", exhausted: true, detail: "Pi's model was not found.", reason: "Model not found: fireworks/global/deepseek-v9" },
+      isTurnRefused: true,
+    })
+    expect(limitOf("The model `deepseek-v9` does not exist or you do not have access to it.")).toMatchObject({ kind: "limit", limit: { window: "model_missing", exhausted: true } })
+  })
+
+  test("a 5xx, an overloaded provider or an unreachable one is an outage", () => {
+    for (const message of [
+      "503 Service Unavailable",
+      '502: {"error":{"message":"litellm.BadGatewayError: Fireworks_aiException - BAD_GATEWAY","code":"502"}}',
+      '{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}',
+      "Connection error: read ECONNRESET",
+      "connect ECONNREFUSED 127.0.0.1:4000",
+    ]) {
+      expect(limitOf(message), message).toMatchObject({ kind: "limit", limit: { window: "outage", exhausted: true, detail: "Pi's provider is out." }, isTurnRefused: true })
+    }
+  })
+
+  test("a timeout word inside a 4xx is not an outage", () => {
+    expect(limitOf('400: {"message":"Invalid request: timeout must be positive"}')).toBeUndefined()
+  })
+
+  test("a plain 400 or 422 is no account refusal", () => {
+    expect(limitOf('400: {"message":"Invalid request: prompt too long"}')).toBeUndefined()
+    expect(limitOf('422: {"message":"Unprocessable entity"}')).toBeUndefined()
+  })
+
   test("any other 429 is rate-limited, not a spent budget", () => {
     expect(limitOf("429: rate limited")).toEqual({
       kind: "limit",
@@ -1045,8 +1094,8 @@ describe("a turn Pi's provider account refuses names why it left", () => {
     expect(kinds(next.events)).not.toContain("limit")
   })
 
-  test("an error that is not a 429 or a 401 is no limit", () => {
-    const failed = fold([{ type: "agent_start" }, refusedReply("500: upstream exploded"), { type: "agent_settled" }])
+  test("an error that names no key, model or provider trouble is no limit", () => {
+    const failed = fold([{ type: "agent_start" }, refusedReply("The extension threw: cannot read property 'x' of undefined"), { type: "agent_settled" }])
     expect(kinds(failed.events)).not.toContain("limit")
   })
 })

@@ -1017,6 +1017,14 @@ export const buildProcedures = (options: {
       }
       return user.models(input as { stationId: string; program: string }, caller?.kind === "agent" ? caller.sessionId : undefined)
     },
+    "stations.ladder": async (input, execution) => {
+      const caller = execution?.caller
+      const stationId = (input as { stationId: string }).stationId
+      if (caller?.kind === "agent" && ("forwarded" in caller || caller.stationId !== stationId)) {
+        speakably("A station reads only its own station's ladder.")
+      }
+      return user.ladder({ stationId })
+    },
     "stations.history": async (input, execution) => {
       requireUser(execution)
       if (!options.readStationHistory) throw new Error("Station history is unavailable on this daemon.")
@@ -1295,7 +1303,7 @@ export const buildProcedures = (options: {
       const base = AGENT_BASE_TOOLS.includes(name) && (name !== "sessions.send" || mailOpen)
       const baseDefault = name === "sessions.draw" || name === "sessions.reveal" || name === "sessions.archive" || name === "sessions.messages" || name === "sessions.await"
       const ownPaths = agentToolOwnTargetPaths(name)
-      const ownValues = name === "stations.models" ? [caller.stationId]
+      const ownValues = name === "stations.models" || name === "stations.ladder" ? [caller.stationId]
         : name === "sessions.messages" || name === "sessions.await" ? [caller.sessionId]
         : []
       const scopedPaths = paths.map((path) => {

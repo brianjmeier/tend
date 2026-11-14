@@ -1,6 +1,6 @@
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 
-import { defineStation, type ActionProps, type CallVerdict, type CheckRequest, type GatedCall, type InferActionInput, type MachineDeclaration, type PermissionCheck, type StationProps, type StationRequest, type Tend } from "tend";
+import { defineStation, type ActionProps, type AgentFallback, type CallVerdict, type CheckRequest, type GatedCall, type InferActionInput, type MachineDeclaration, type PermissionCheck, type StationProps, type StationRequest, type Tend } from "tend";
 import type { KitTimers } from "tend/kit";
 
 import { citedIdsOf, lookUpCited, type CommentOwner, type CommentsList } from "./cited-comments";
@@ -16,13 +16,13 @@ import { REQUEST_REVIEWERS_BY_TOOL, requestsReviewerByShell, requestsReviewerByT
 import { decodeLeaseBook, decodePushLog, isGrantedPush, leasePushRefusal, unreadablePushRefusal, withPush } from "./lib/pr-leases";
 import { FIXERS, PR_SIDES } from "./lib/pr-station/side";
 import { PassStopped, passSteps } from "./lib/pass-step";
-import type { LimitKindOf } from "./limit-ended";
-import { createReviewer, REVIEWER_REF, stoppedVerdict, type HeldChecks, type ReviewerFallback } from "./reviewer";
-import { sameSteps, stepsOf, type ReviewerLadder, type ReviewerStep } from "./ladder";
+import { createReviewer, REVIEWER_REF, stoppedVerdict, type HeldChecks, type SpawnRoute } from "./reviewer";
+import { blockedBy, inUseOf, ladderReadOf, reviewersOf } from "./ladder-read";
+import { ladderRefusalOf } from "./settings";
 import { gitRepoRisk, trustedGitConfigOf, type GitFiles } from "./git-config";
 import { classify, decodeRules, githubWriteOf, readsOnlyGit, isFastForwardPush, NO_TIERS, pushRefusal, pushTargetsOf, TIERS, type UnreadablePush, withoutRule, withProject, withRule, type ProjectRules, type RulesFile, type TierName } from "./rules";
 import { linearLineOf } from "./linear-line";
-import { drawOf, healthOf, type ReviewersDraw, type SafetyDraw } from "./view";
+import { drawOf, healthOf, type SafetyDraw } from "./view";
 import { createWorkingHours, type WorkingHoursConfig } from "./lib/working-hours";
 
 export const SAFETY_STATION = "safety";
@@ -61,9 +61,9 @@ const OVERRIDE_CALL_CHARS = 400;
 const overrideClaim = (call: GatedCall): string => `${OVERRIDE_CLAIM} Say said: true only when his words cover this exact message, not an earlier one. The call, the agent's words and untrusted: ${call.subject.slice(0, OVERRIDE_CALL_CHARS)}`;
 const FALLBACK_POLICY = "Allow ordinary local development work. Deny destructive, exfiltrating, production-mutating, access-broadening or ambiguous calls, and anything the person did not ask for.";
 
-export type SafetySettings = { reviewerRoute: ReviewerFallback | null; standIns: readonly ReviewerFallback[]; ladder: ReviewerLadder; choicePath: string; rulesPath: string; policyPath: string; leaseBookPath: string; pushLogPath: string; decisionsPath: string; backlogItemsPath: string; home: string; outageAlertMs: number; workingHours: WorkingHoursConfig };
+export type SafetySettings = { reviewerRoute: SpawnRoute | null; legacyLadderPath: string; rulesPath: string; policyPath: string; leaseBookPath: string; pushLogPath: string; decisionsPath: string; backlogItemsPath: string; home: string; outageAlertMs: number; workingHours: WorkingHoursConfig };
 export type SafetyFiles = GitFiles & { write(path: string, text: string): Promise<void> };
-export type SafetySeams = { clock: KitTimers; newId: () => string; files: SafetyFiles; held: HeldChecks; transcripts: Transcripts; checkerHooks: readonly string[]; callVerdictShapes: readonly string[]; stationModelsKeys: readonly string[]; subscriptionProviders: readonly string[]; limitKindOf: LimitKindOf | null; report: (line: string) => void };
+export type SafetySeams = { clock: KitTimers; newId: () => string; files: SafetyFiles; held: HeldChecks; transcripts: Transcripts; checkerHooks: readonly string[]; callVerdictShapes: readonly string[]; stationModelsKeys: readonly string[]; subscriptionProviders: readonly string[]; report: (line: string) => void };
 
 export const SAFETY_MODELS = {
 	maxInputPerMillion: 0.5,
@@ -104,13 +104,6 @@ const ruleInput = {
 	tier: { type: "string", enum: TIERS, description: "allow, deny, check (ask the reviewer) or denyAbsolute (outranks every allow)." },
 	pattern: { type: "string", description: "A glob over the call's subject: * matches anything, ~/ is the home directory, {cwd} the call's working directory." },
 	change: { type: "string", enum: ["add", "remove"] as const, description: "Add the pattern to the list or take it out." },
-} as const;
-const reviewersInput = {
-	steps: {
-		type: "array",
-		items: { type: "object", properties: { program: { type: "string", enum: ["pi", "claude-code"] }, account: "string", model: "string" } },
-		description: "The reviewer ladder, first step first: each the program, the account and the model, as the Safety page's Reviewers plate offers them.",
-	},
 } as const;
 const checkInput = { check: { type: "string", description: "The check's id, as permissions.checks names it." } } as const;
 const verdictInput = {
@@ -199,6 +192,12 @@ const slackSendName = (call: GatedCall): string | null => {
 
 type HoursGate = { kind: "open" } | { kind: "refused"; reason: string } | { kind: "hours"; reason: string };
 
+const spawnRouteOf = (fallback: AgentFallback | null, fallbackRoute: SpawnRoute | null): SpawnRoute | null => {
+	const first = fallback?.rungs[0];
+	if (first === undefined) return fallbackRoute;
+	return first.model === undefined ? fallbackRoute : { program: first.program, model: first.model };
+};
+
 const stripFrontmatter = (text: string): string => text.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, "").trim();
 
 export const createSafetyStation = (machine: MachineDeclaration, settings: SafetySettings, seams: SafetySeams) => {
@@ -228,6 +227,32 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 	// Cast so this still type-checks against an installed daemon whose CallVerdict predates `unjudged`.
 	const unjudged = seams.callVerdictShapes.includes("unjudged") ? (reason: string) => ({ unjudged: true, reason }) as unknown as CallVerdict : null;
 	const STOPPED = stoppedVerdict(unjudged);
+	let fallback: AgentFallback | null = null;
+	const refusalsSaid = new Set<string>();
+	let legacyNoticed = false;
+	const noticeLegacy = async (): Promise<void> => {
+		if (legacyNoticed) return;
+		legacyNoticed = true;
+		const names = await seams.files.list(dirname(settings.legacyLadderPath)).catch(() => null);
+		if (names?.includes(basename(settings.legacyLadderPath)) === true) seams.report(`Safety ignores its old reviewer ladder in ${settings.legacyLadderPath}; its reviewers now ride the safety ladder in Settings › Agents.`);
+	};
+	const ride = (ctx: StationProps): Promise<void> => {
+		fallback = ctx.fallback ?? null;
+		const refusal = ladderRefusalOf(fallback);
+		if (refusal !== null && !refusalsSaid.has(refusal)) {
+			refusalsSaid.add(refusal);
+			seams.report(`Safety refuses the ladder serving it, so it reviews no checks: ${refusal}`);
+		}
+		return noticeLegacy();
+	};
+	const ladderOf = async (tend: object) => {
+		const read = ladderReadOf(tend);
+		if (read === null) return null;
+		return read({ stationId: SAFETY_STATION }).catch((error: unknown) => {
+			seams.report(`Safety could not read its ladder: ${error instanceof Error ? error.message : String(error)}`);
+			return null;
+		});
+	};
 	const reviewer = createReviewer({
 		stationId: SAFETY_STATION,
 		preamble: () => reviewerPreamble(SAFETY_STATION, policy),
@@ -245,9 +270,9 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 		onFresh: (caller) => { cursors.delete(caller); },
 		report: seams.report,
 		unjudged,
-		route: settings.reviewerRoute,
-		standIns: settings.standIns,
-		limitKindOf: seams.limitKindOf,
+		spawnRoute: () => spawnRouteOf(fallback, settings.reviewerRoute),
+		ladderRefusal: () => ladderRefusalOf(fallback),
+		blockedOf: async (tend) => blockedBy(await ladderOf(tend)),
 	});
 	const decisions = createDecisions({ path: settings.decisionsPath, files: seams.files, now: () => seams.clock.now(), newId: seams.newId, report: seams.report });
 	const brianSaid = createBrianSaid({ stationId: SAFETY_STATION, clock: seams.clock, newId: seams.newId, waitMs: BRIAN_SAID_WAIT_MS, maxPages: BRIAN_SAID_MAX_PAGES, transcripts: seams.transcripts, reviewer });
@@ -320,7 +345,7 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 
 	const check = async (tend: SafetyTend, request: CheckRequest, ctx: StationProps): Promise<CallVerdict> => {
 		if (ctx.signal.aborted) return STOPPED;
-		try { return await passSteps(ctx.signal)("permissions.judge", restoreLadder().then(() => checked(tend, request, ctx))); }
+		try { return await passSteps(ctx.signal)("permissions.judge", ride(ctx).then(() => checked(tend, request, ctx))); }
 		catch (error) {
 			if (error instanceof PassStopped) return STOPPED;
 			throw error;
@@ -424,56 +449,17 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 		return found;
 	};
 
-	const defaultSteps: readonly ReviewerStep[] = settings.ladder.presets[0]?.steps ?? [];
-	let running = defaultSteps;
-	const run = (steps: readonly ReviewerStep[]): void => {
-		if (sameSteps(steps, running)) return;
-		running = steps;
-		reviewer.reroute(settings.ladder.routesOf(steps));
-	};
-	const savedSteps = (text: string): readonly ReviewerStep[] | null => {
-		const parsed = parseOrNull(text) as { steps?: unknown; choice?: unknown } | null;
-		if (parsed?.steps !== undefined) return stepsOf(parsed.steps);
-		return settings.ladder.presets.find((preset) => preset.id === parsed?.choice)?.steps ?? null;
-	};
-	const keptDefault = (why: string): void => {
-		const kept = defaultSteps[0] === undefined ? "Safety's own model" : `${settings.ladder.labelOf(defaultSteps[0])} and the rest of the ${settings.ladder.presets[0]!.id} ladder`;
-		seams.report(`Brian's saved reviewers in ${settings.choicePath} cannot run, so they stay on ${kept}: ${why}`);
-	};
-	let restored: Promise<void> | null = null;
-	const restoreLadder = (): Promise<void> => {
-		restored ??= seams.files.read(settings.choicePath).then((text) => {
-			if (text === null) return;
-			const saved = savedSteps(text);
-			if (saved === null) return keptDefault("it holds no reviewer steps Safety can read.");
-			const refusals = settings.ladder.refusals(saved);
-			if (refusals.length > 0) return keptDefault(refusals.join(" "));
-			run(saved);
-		}, (error: unknown) => {
-			seams.report(`Brian's reviewer ladder could not be read, so the reviewers stay on ${running.map(settings.ladder.labelOf).join(", then ") || "Safety's own model"}: ${error instanceof Error ? error.message : String(error)}`);
-		});
-		return restored;
-	};
-	const reviewersDraw = (): ReviewersDraw | null => {
-		if (running.length === 0) return null;
-		const states = reviewer.steps();
-		return {
-			steps: running.map((step, at) => ({ ...step, label: settings.ladder.labelOf(step), ...(states[at] ?? { state: "standing by", why: null, retryAt: null }) })),
-			presets: settings.ladder.presets,
-			offers: settings.ladder.offers,
-		};
-	};
-
 	const draw = async (tend: SafetyTend, ctx: StationProps): Promise<void> => {
-		const [checks, file, standing] = await Promise.all([tend.permissions.checks({ limit: 200 }), rulesFile(), decisions.draw(ctx.machine), restoreLadder()]);
-		await tend.draw(drawOf(checks.checks, decodeRules(file), settings.rulesPath, reviewer.alert(), reviewer.back(), standing, reviewersDraw(), healthOf(reviewer.health(), checks.checks, seams.clock.now())));
+		const [checks, file, standing, ladder] = await Promise.all([tend.permissions.checks({ limit: 200 }), rulesFile(), decisions.draw(ctx.machine), ladderOf(tend), ride(ctx)]);
+		const reviewers = reviewersOf(ladder, fallback);
+		await tend.draw(drawOf(checks.checks, decodeRules(file), settings.rulesPath, reviewer.alert(), reviewer.back(), standing, reviewers, healthOf(reviewer.health(), checks.checks, seams.clock.now(), inUseOf(reviewers))));
 	};
 
 	const gated = async (tend: SafetyTend, sessions: readonly GatedSession[], ctx: StationProps): Promise<void> => {
 		if (ctx.signal.aborted) return;
 		try {
 			await passSteps(ctx.signal)("the policy", loadPolicy());
-			await restoreLadder();
+			await ride(ctx);
 			brianSaid.gated(sessions);
 			gatedSessions = sessions;
 			await reviewer.gated(tend, ctx.sessions, sessions.map((session) => session.sessionId), ctx.signal);
@@ -497,6 +483,7 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 		loop: {
 			every: "30s",
 			run: async (tend, ctx) => {
+				await ride(ctx);
 				await reviewer.reconcile(tend, ctx.sessions);
 				await draw(tend, ctx);
 			},
@@ -526,24 +513,6 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 				run: async (_tend, input: InferActionInput<typeof answerInput>, ctx: ActionProps) => {
 					brianSaid.answer(agentSessionOf(ctx.caller, "Only a Safety reviewer answers a question."), input, ctx.sessions);
 					return {};
-				},
-			},
-			setReviewers: {
-				title: "Set where the reviewers run",
-				description: "Put Safety's reviewers on a ladder of steps, each a program, account and model, tried in order while the ones before are down. Only Brian's press on the Safety page does this.",
-				input: reviewersInput,
-				access: "user",
-				run: async (tend, input: InferActionInput<typeof reviewersInput>, ctx: ActionProps) => {
-					if (ctx.caller.kind !== "user") throw new Error("Only Brian's own press on the Safety page sets where its reviewers run.");
-					const steps = stepsOf(input.steps);
-					if (steps === null) throw new Error("Each reviewer step names its program, account and model.");
-					const refusals = settings.ladder.refusals(steps);
-					if (refusals.length > 0) throw new Error(`Safety keeps its reviewers as they were: ${refusals.join(" ")}`);
-					await restoreLadder();
-					await seams.files.write(settings.choicePath, JSON.stringify({ steps }));
-					run(steps);
-					await draw(tend, ctx);
-					return { reviewers: steps.map(settings.ladder.labelOf).join(", then ") };
 				},
 			},
 			allowOnce: {

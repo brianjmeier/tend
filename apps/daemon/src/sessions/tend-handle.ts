@@ -92,7 +92,7 @@ import type {
 import type { ManagedWorkScope } from "../stations/managed-work"
 import type { StationMailRun } from "./session-mail"
 
-import type { DeleteArchivedAnswer, SessionAskRequest, SessionDoubleAnswerInput, SessionWithdrawAskInput, SessionLanding, SessionLandingInput, SessionRevealInput, SpawnAnswer } from "../../../../packages/tend/src/handle"
+import type { DeleteArchivedAnswer, SessionAskRequest, SessionDoubleAnswerInput, SessionWithdrawAskInput, SessionLanding, SessionLandingInput, SessionRevealInput, SpawnAnswer, StationLadder } from "../../../../packages/tend/src/handle"
 import { ASK_PERSON_ONLY, type SessionAsk } from "../../../../packages/protocol/src/session-ask"
 export { sameJsonPaint, toJsonPaint }
 
@@ -179,6 +179,7 @@ export type SessionVerbs = {
   programs(input: { id: string }): Promise<ConversationProgramsAnswer>
   models(input: { stationId: string; program: string }): Promise<ConversationAgentInfoAnswer>
   landing(input: SessionLandingInput): Promise<SessionLanding>
+  ladder(input: { stationId: string }): Promise<StationLadder | null>
   patchBoard(input: BoardPatchInput): Promise<BoardPatchAnswer>
   readBoard(input: BoardReadInput): Promise<BoardReadAnswer>
   boardComments: Tend["board"]["comments"]
@@ -210,6 +211,7 @@ const credentialsRefusing = (reason: string): Tend["credentials"] => {
 const sessionVerbsNotBuilt: SessionVerbs = {
   spawn: () => notBuilt("spawn"),
   landing: () => notBuilt("landing"),
+  ladder: () => notBuilt("ladder"),
   revive: () => notBuilt("revive"),
   move: () => notBuilt("move"),
   draw: () => notBuilt("draw"),
@@ -384,6 +386,11 @@ export const makeTendHandle = (options: {
       assertLive()
       assertReach()
       return sessionVerbs.models(input)
+    },
+    ladder: async input => {
+      assertLive()
+      assertReach()
+      return sessionVerbs.ladder(input)
     },
     history: async input => {
       assertLive()

@@ -59,7 +59,7 @@ const UNGATED_PROGRAM = "No checker gates this session's program; Tend's grants 
 import type { SessionFiles } from "./session-files"
 import { revealTargetOf } from "../../../../packages/protocol/src/session-reveal"
 import { pageIds } from "../../../../packages/boards/src/board-anchors"
-import type { DeleteArchivedAnswer, SessionAnswerAskInput, SessionAskAnswer, SessionWithdrawAskInput, SessionLanding, SessionLandingInput, SessionRevealInput, SpawnAnswer } from "../../../../packages/tend/src/handle"
+import type { DeleteArchivedAnswer, SessionAnswerAskInput, SessionAskAnswer, SessionWithdrawAskInput, SessionLanding, SessionLandingInput, SessionRevealInput, SpawnAnswer, StationLadder } from "../../../../packages/tend/src/handle"
 
 export type ArchivedAnswer =
   | { readonly sessions: readonly ArchiveIndexEntry[]; readonly revision: string }
@@ -403,6 +403,7 @@ export type UserSessionVerbs = {
       | { displayName: string; subtitle?: string; refs?: SessionRef[]; conversation: ConversationSpawnDetails; link?: SpawnLink; parent?: string },
   ): Promise<SpawnAnswer>
   landing(input: SessionLandingInput): Promise<SessionLanding>
+  ladder(input: { stationId: string }): Promise<StationLadder | null>
   revive(id: string, options: SessionReviveOptions): Promise<void>
   /** A revive Tend makes on its own (the boot revive): it waits for memory
    *  behind the person's own starts. */
@@ -541,6 +542,7 @@ export type ConversationCustody = {
     },
   ): Promise<SpawnAnswer>
   landing(stationId: string, choice: { program: AgentProgram; model?: AgentModel; thinkingLevel?: string; account?: string }, seat?: string): SessionLanding
+  stationLadder(stationId: string): StationLadder | null
   spawnRestingInto(stationId: string, input: RestingConversationSpawnInput): Promise<{ id: string }>
   revive(id: string, options: ProgramAtHand & SessionReviveOptions & { by: StartedBy }): Promise<void>
   rest(id: string, by: TurnStopper): Promise<void>
@@ -2805,6 +2807,13 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     }, seat ?? undefined)
   }
 
+  const stationLadder = async (input: { stationId: string }, withinStationId?: string): Promise<StationLadder | null> => {
+    const stationId = input.stationId
+    if (withinStationId !== undefined && withinStationId !== stationId) speakably("A station reads only its own station's ladder.")
+    if (!writer.current().stations.some(station => station.id === stationId)) speakably(`The station "${stationId}" is not on the board.`)
+    return conversationsOr().stationLadder(stationId)
+  }
+
   const stationModels = async (
     input: { stationId: string; program: string },
     withinStationId?: string,
@@ -4534,6 +4543,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       programs: (input) => conversationPrograms(input, stationId),
       models: (input) => stationModels(input, stationId),
       landing: (input) => stationLanding(input, stationId),
+      ladder: (input) => stationLadder(input, stationId),
     }),
     userVerbs: (): UserSessionVerbs => ({
       permissionChecks,
@@ -4541,6 +4551,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       switchChecks,
       spawnInto: (stationId, input) => spawnInto(stationId, input, PERSON),
       landing: (input) => stationLanding(input),
+      ladder: (input) => stationLadder(input),
       revive: (id, options) => reviveSession(id, undefined, undefined, options, "person"),
       reviveForTend: (id, options) => reviveSession(id, undefined, undefined, options, "automatic"),
       move: (id, stationId) => moveSession(id, stationId),

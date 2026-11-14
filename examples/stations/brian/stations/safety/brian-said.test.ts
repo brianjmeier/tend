@@ -8,7 +8,6 @@ import { zellij } from "tend/terminals";
 import type { GatedSession } from "./brian-said";
 import { wordsSourceOf, wordsVerdict } from "./lib/reviewer-requests";
 import { BRIAN_WORKING_HOURS } from "./lib/working-hours";
-import { SAFETY_LADDER } from "./settings";
 import { BRIAN_SAID_WAIT_MS, createSafetyStation, SAFETY_STATION } from "./station";
 
 const RULES = "/Users/brian/.pi/agent/permissions.json";
@@ -51,7 +50,7 @@ const world = (files: { failingPrompts?: boolean } = {}) => {
 		for (const [id, timer] of [...timers]) if (timer.at <= now) { timers.delete(id); timer.run(); }
 	};
 	const prompts: Array<{ id: string; message: string }> = [];
-	const station = createSafetyStation(local({ terminal: zellij() }), { reviewerRoute: null, standIns: [], ladder: { ...SAFETY_LADDER, presets: [] }, choicePath: "/reviewers.json", rulesPath: RULES, policyPath: POLICY, leaseBookPath: LEASES, pushLogPath: PUSHES, decisionsPath: "/decisions.json", backlogItemsPath: "/backlog/items.json", home: "/Users/brian", outageAlertMs: 15 * 60_000, workingHours: BRIAN_WORKING_HOURS }, {
+	const station = createSafetyStation(local({ terminal: zellij() }), { reviewerRoute: null, legacyLadderPath: "/reviewers.json", rulesPath: RULES, policyPath: POLICY, leaseBookPath: LEASES, pushLogPath: PUSHES, decisionsPath: "/decisions.json", backlogItemsPath: "/backlog/items.json", home: "/Users/brian", outageAlertMs: 15 * 60_000, workingHours: BRIAN_WORKING_HOURS }, {
 		clock: { now: () => now, setTimeout: (run: () => void, delayMs: number) => { timerIds += 1; timers.set(timerIds, { at: now + delayMs, run }); return timerIds; }, clearTimeout: (handle: unknown) => { timers.delete(handle as number); } },
 		newId: () => `chk-${String(++ids)}`,
 		files: { read: async () => null, write: async () => {}, list: async () => null },
@@ -61,7 +60,6 @@ const world = (files: { failingPrompts?: boolean } = {}) => {
 		callVerdictShapes: ["allow", "unjudged"],
 		stationModelsKeys: [],
 		subscriptionProviders: [],
-		limitKindOf: null,
 		report: () => {},
 	});
 	const tend = {

@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 
 import type { FallbackRules, UsageLimit } from "../../../../packages/tend/src/index"
 import type { CredentialAvailability } from "../../../../packages/tend/src/program-accounts"
-import { freeAt, RATE_LIMIT_HOLD_MS } from "./agent-availability"
+import { freeAt, OUTAGE_HOLD_MS, RATE_LIMIT_HOLD_MS } from "./agent-availability"
 import { isExhausted, isSameAccount, type ExhaustionLedger } from "./agent-policy"
 import { ALLOW_EVERYTHING, allowed, decide, homeLadderOf, ladderCrossing, ladderNamesWithin, markLeft, pinRefusalOf, refusalRouteOf, soonestFreeAt, type Decision, type Fence, type Ladder, type Mark, type Route, type RoutingEvent, type Standing } from "./agent-routing"
 
@@ -23,7 +23,7 @@ const iso = (ms: number): string => new Date(ms).toISOString()
 
 const ledgerOf = (marks: readonly Mark[], nowMs: number): ExhaustionLedger => ({
   at: nowMs,
-  marks: marks.map((mark) => ({ program: mark.program, ...(mark.account === undefined ? {} : { account: mark.account }), ...(mark.until === null ? {} : { until: mark.until }) })),
+  marks: marks.map((mark) => ({ program: mark.program, ...(mark.account === undefined ? {} : { account: mark.account }), ...(mark.until === null ? {} : { until: mark.until }), ...(mark.model === undefined ? {} : { model: mark.model }) })),
 })
 
 const spent = (window: string, resetsAt?: string): UsageLimit => ({ window, exhausted: true, detail: "rejected", ...(resetsAt === undefined ? {} : { resetsAt }) })
@@ -348,5 +348,48 @@ describe("a move between credentials of the same program", () => {
     const onWork: Route = { ...WORK, model: { modelId: "claude-sonnet-5" }, effort: "high" }
     expect(decide({ standing: { route: onWork, home: WORKERS_HOME }, event: { kind: "limit", limit: spent("seven_day") }, ladder: { ...WORKERS, rungs: [WORK, TEND_BASE] }, fence: ALLOW_EVERYTHING, ledger: ledgerOf([{ program: "claude-code", account: "work", window: "seven_day", until: "2026-11-15T00:00:00.000Z" }], NOW) }))
       .toEqual({ kind: "move", to: TEND_BASE, why: { kind: "left", limit: spent("seven_day") } })
+  })
+})
+
+describe("a missing model and a provider outage move a conversation on", () => {
+  const NOW = Date.parse("2026-11-13T23:00:00Z")
+  const FLASH: Route = { program: "pi", account: "tend-prs", model: { provider: "litellm", modelId: "fireworks/global/deepseek-v4-1-flash" } }
+  const LUNA: Route = { ...FLASH, model: { provider: "litellm", modelId: "openai/us/gpt-5.6-luna" } }
+  const BACKUP: Route = { ...FLASH, account: "tend-backup" }
+  const SAME_KEY: Ladder = { rungs: [FLASH, LUNA, BACKUP], rules: RULES }
+  const MISSING = spent("model_missing")
+
+  test("a 404 marks only that model on its key, so another model on the same key is still free", () => {
+    const mark = markLeft(FLASH, MISSING, NOW, BUDGET_AT_MIDNIGHT_UTC, true)
+    expect(mark).toMatchObject({ program: "pi", account: "tend-prs", window: "model_missing", until: null, model: "litellm/fireworks/global/deepseek-v4-1-flash" })
+    const ledger = ledgerOf([mark], NOW)
+    expect(isExhausted(FLASH, ledger)).toBe(true)
+    expect(isExhausted(LUNA, ledger)).toBe(false)
+    expect(decide({ standing: { route: FLASH, home: undefined }, event: { kind: "limit", limit: MISSING }, ladder: SAME_KEY, fence: ALLOW_EVERYTHING, ledger })).toEqual({ kind: "move", to: LUNA, why: { kind: "left", limit: MISSING } })
+  })
+
+  test("a missing model is never carried onto the next rung of the same program", () => {
+    const ladder: Ladder = { rungs: [FLASH, BACKUP], rules: RULES }
+    const odd: Route = { ...FLASH, model: { provider: "litellm", modelId: "fireworks/global/deepseek-v9" } }
+    const ledger = ledgerOf([markLeft(odd, MISSING, NOW, [], false)], NOW)
+    const decision = decide({ standing: { route: odd, home: undefined }, event: { kind: "limit", limit: MISSING }, ladder, fence: ALLOW_EVERYTHING, ledger })
+    expect(decision).toMatchObject({ kind: "move", to: FLASH })
+  })
+
+  test("a Workers conversation whose model is missing on work moves to the next rung", () => {
+    const ledger = ledgerOf([markLeft(WORK, MISSING, NOW, [], false)], NOW)
+    expect(decide({ standing: { route: WORK, home: WORKERS_HOME }, event: { kind: "limit", limit: MISSING }, ladder: WORKERS, fence: ALLOW_EVERYTHING, ledger })).toEqual({ kind: "move", to: PERSONAL, why: { kind: "left", limit: MISSING } })
+  })
+
+  test("an outage marks the key for a short window, even on a probed key, and the window expires", () => {
+    const OUT = spent("outage")
+    const mark = markLeft(FLASH, OUT, NOW, BUDGET_AT_MIDNIGHT_UTC, true)
+    expect(mark).toMatchObject({ window: "outage", until: iso(NOW + OUTAGE_HOLD_MS) })
+    expect(mark.model).toBeUndefined()
+    expect(OUTAGE_HOLD_MS).toBe(5 * 60_000)
+    const ladder: Ladder = { rungs: [FLASH, BACKUP], rules: RULES }
+    expect(decide({ standing: { route: FLASH, home: undefined }, event: { kind: "limit", limit: OUT }, ladder, fence: ALLOW_EVERYTHING, ledger: ledgerOf([mark], NOW) })).toMatchObject({ kind: "move", to: BACKUP })
+    expect(isExhausted(FLASH, ledgerOf([mark], NOW + OUTAGE_HOLD_MS - 1))).toBe(true)
+    expect(isExhausted(FLASH, ledgerOf([mark], NOW + OUTAGE_HOLD_MS))).toBe(false)
   })
 })

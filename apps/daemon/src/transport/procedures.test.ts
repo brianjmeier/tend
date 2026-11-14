@@ -1714,7 +1714,7 @@ test("a reviewed grant is invisible to its grantee until a refusal, and base mai
   sessions.wireHosting({ runGrantReview: async (_issuer: string, call: unknown) => { reviewed.push(call); return { allow: false, reason: "Not while the person is away." } } } as never)
   const as = (sessionId: string) => ({ caller: { kind: "agent" as const, sessionId, callsign: `called-${sessionId}`, stationId: "workers", token: "0123456789abcdef0123456789abcdef" } })
   const menu = async (sessionId: string) => (await procedures.tools!({}, as(sessionId)) as { tools: Array<{ name: string; input: unknown }> }).tools
-  expect((await menu(double)).map((tool) => tool.name).sort()).toEqual(["code.get", "code.list", "code.remove", "code.run", "code.save", "files.give", "reports.file", "sessions.archive", "sessions.ask", "sessions.await", "sessions.compact", "sessions.draw", "sessions.mailAmong", "sessions.messages", "sessions.peers", "sessions.reveal", "sessions.send", "sessions.transcript", "sessions.withdrawAsk", "stations.models", "stations.types", "updates.status"])
+  expect((await menu(double)).map((tool) => tool.name).sort()).toEqual(["code.get", "code.list", "code.remove", "code.run", "code.save", "files.give", "reports.file", "sessions.archive", "sessions.ask", "sessions.await", "sessions.compact", "sessions.draw", "sessions.mailAmong", "sessions.messages", "sessions.peers", "sessions.reveal", "sessions.send", "sessions.transcript", "sessions.withdrawAsk", "stations.ladder", "stations.models", "stations.types", "updates.status"])
 
   const scope = { for: "session" as const, resources: [target], operations: ["sessions.send"] }
   await sessions.verbsFor("workers").mintGrant!({ ...scope, sessionId: double, epoch: "afk-one", review: "issuer" })
@@ -2389,6 +2389,22 @@ describe("the hosting procedures", () => {
         { caller: { kind: "agent", sessionId: "s-1", callsign: "called-s-1", stationId: "workers", token: "t" } },
       ),
     ).rejects.toThrow(/cannot reach that procedure/)
+    await runtime.dispose(); await writer.close()
+  })
+
+  test("stations.ladder answers a station its own ladder with each rung's spent mark, and refuses another station's", async () => {
+    const { writer, sessions, procedures } = await openWorld({}, true)
+    const ladder = { name: "workers", rungs: [
+      { program: "claude-code", account: "work", model: null, spent: { window: "budget", until: "2026-11-14T00:00:00.000Z", reason: "out of credit" } },
+      { program: "pi", account: "tend-base", model: { provider: "anthropic", modelId: "opus" }, spent: null },
+    ] }
+    sessions.wireConversations({ stationLadder: (stationId: string) => (stationId === "workers" ? ladder : null) } as never)
+    expect(await procedures["stations.ladder"]!({ stationId: "workers" })).toEqual(ladder)
+    expect(await sessions.verbsFor("workers").ladder({ stationId: "workers" })).toEqual(ladder)
+    await expect(sessions.verbsFor("workers").ladder({ stationId: "other" })).rejects.toThrow("A station reads only its own station's ladder.")
+    const agent = { caller: { kind: "agent" as const, sessionId: "sess-worker", callsign: "called-sess-worker", stationId: "workers", token: "test-token" } }
+    expect(await procedures["stations.ladder"]!({ stationId: "workers" }, agent)).toEqual(ladder)
+    await expect(procedures["stations.ladder"]!({ stationId: "other" }, agent)).rejects.toThrow("A station reads only its own station's ladder.")
     await runtime.dispose(); await writer.close()
   })
 

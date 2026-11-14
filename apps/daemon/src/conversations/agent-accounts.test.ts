@@ -608,6 +608,24 @@ describe("the exhaustion ledger", () => {
     expect((await open({ clock })).isExhausted("pi", "own")).toBe(false)
   })
 
+  test("a missing model is marked on its model alone: the key stays free, the mark survives a restart and a cleared key, one per model", async () => {
+    const at = Date.parse("2026-11-13T23:00:00Z")
+    const accounts = await open({ clock: { now: () => at } })
+    await accounts.add("pi", "tend-prs")
+    const FLASH = "litellm/fireworks/global/deepseek-v4-1-flash"
+    await accounts.markExhausted("pi", "tend-prs", { window: "model_missing", until: null, model: FLASH })
+    await accounts.markExhausted("pi", "tend-prs", { window: "model_missing", until: null, model: "litellm/other" })
+
+    expect(accounts.isExhausted("pi", "tend-prs")).toBe(false)
+    expect((await accounts.list()).find((row) => row.name === "tend-prs")?.exhausted).toBeUndefined()
+    const reopened = await open({ clock: { now: () => at } })
+    await reopened.clearExhausted("pi", "tend-prs")
+    expect(reopened.exhaustedAt(new Date(at))).toEqual([
+      { program: "pi", account: "tend-prs", window: "model_missing", until: null, model: FLASH },
+      { program: "pi", account: "tend-prs", window: "model_missing", until: null, model: "litellm/other" },
+    ])
+  })
+
   test("two Pi key tags on the same provider are two credentials: one spent leaves the other free", async () => {
     const accounts = await open({ clock: { now: () => Date.parse("2026-10-28T12:00:00Z") } })
     await accounts.add("pi", "tend-base")

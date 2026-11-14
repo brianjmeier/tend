@@ -22,6 +22,7 @@ export type ExhaustionMark = {
   readonly program: string
   readonly account?: string
   readonly until?: string
+  readonly model?: string
 }
 
 export type ExhaustionLedger = {
@@ -259,11 +260,15 @@ export const walkOf = (policy: AgentPolicyRecord | undefined, stationId: string,
 const servingLadderOf = (policy: AgentPolicyRecord | undefined, station: StationAgents): AgentLadder | undefined =>
   walkOf(policy, station.stationId, station.fence, station.seatLadder)?.ladder
 
+const modelOf = (choice: AgentChoice): string | undefined => choice.model === undefined ? undefined : modelValueOf(choice.model)
+
+/** Whether a mark keeps this choice out: a mark naming a model keeps out only that model on its credential. */
+export const isMarkOn = (mark: { readonly program: string; readonly account?: string; readonly model?: string }, choice: AgentChoice): boolean =>
+  isSameAccount(mark, choice) && (mark.model === undefined || mark.model === modelOf(choice))
+
 export const isExhausted = (choice: AgentChoice, ledger: ExhaustionLedger): boolean =>
   ledger.marks.some((mark) =>
-    isSameAccount(mark, choice) && (mark.until === undefined || Date.parse(mark.until) > ledger.at))
-
-const modelOf = (choice: AgentChoice): string | undefined => choice.model === undefined ? undefined : modelValueOf(choice.model)
+    isMarkOn(mark, choice) && (mark.until === undefined || Date.parse(mark.until) > ledger.at))
 
 export const isSameChoice = (left: AgentChoice, right: AgentChoice): boolean =>
   isSameAccount(left, right) && modelOf(left) === modelOf(right)

@@ -1,8 +1,11 @@
-import { RATE_LIMITED_WINDOW, SIGNED_OUT_WINDOW } from "../../../../packages/tend/src/handle"
+import { MODEL_MISSING_WINDOW, OUTAGE_WINDOW, RATE_LIMITED_WINDOW, SIGNED_OUT_WINDOW } from "../../../../packages/tend/src/handle"
 import type { CredentialAvailability } from "../../../../packages/tend/src/program-accounts"
-import { isSameAccount, type ExhaustionLedger } from "./agent-policy"
+import { isMarkOn, type ExhaustionLedger } from "./agent-policy"
+import type { AgentChoice } from "../../../../packages/tend/src/index"
 
 export const RATE_LIMIT_HOLD_MS = 5 * 60_000
+
+export const OUTAGE_HOLD_MS = 5 * 60_000
 
 export const RESET_GRACE_MS = 10 * 60_000
 
@@ -67,7 +70,8 @@ export const markEndOf = (
   availability: readonly CredentialAvailability[],
   isProbed: boolean,
 ): string | null => {
-  if (limit.window === SIGNED_OUT_WINDOW) return null
+  if (limit.window === SIGNED_OUT_WINDOW || limit.window === MODEL_MISSING_WINDOW) return null
+  if (limit.window === OUTAGE_WINDOW) return new Date(nowMs + OUTAGE_HOLD_MS).toISOString()
   if (limit.resetsAt !== undefined) return limit.resetsAt
   const shortHold = new Date(nowMs + RATE_LIMIT_HOLD_MS).toISOString()
   const rule = availability.find((candidate) => candidate.window === limit.window)
@@ -83,8 +87,8 @@ export const markEndOf = (
 /** When a credential is free again: the latest end among its marks, the
  *  ledger's own time when it has none, `null` when a probe or a sign-in
  *  decides. */
-export const freeAt = (credential: { readonly program: string; readonly account?: string }, ledger: ExhaustionLedger): number | null => {
-  const ends = ledger.marks.filter((mark) => isSameAccount(mark, credential)).map((mark) => mark.until === undefined ? null : Date.parse(mark.until))
+export const freeAt = (credential: AgentChoice, ledger: ExhaustionLedger): number | null => {
+  const ends = ledger.marks.filter((mark) => isMarkOn(mark, credential)).map((mark) => mark.until === undefined ? null : Date.parse(mark.until))
   if (ends.includes(null)) return null
   return Math.max(ledger.at, ...(ends as number[]))
 }

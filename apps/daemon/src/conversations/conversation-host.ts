@@ -14,6 +14,8 @@ import {
   expectConversationTransport,
   type AgentChoice,
   type SessionLanding,
+  type StationLadder,
+  type StationLadderSpent,
   type SpawnAnswer,
   type SkippedRung,
   type SpawnFallbackFrom,
@@ -185,7 +187,7 @@ import { SIGNED_OUT_WINDOW } from "../../../../packages/tend/src/handle"
 import { isHomeProgram, OWN_ACCOUNT, type CredentialAvailability } from "../../../../packages/tend/src/program-accounts"
 import type { AskWait } from "../../../../packages/protocol/src/session-ask"
 import { freeAt } from "./agent-availability"
-import { choiceWordsOf, isExhausted, isSameAccount, isSameChoice, keptEffortOf, probeOf, walkOf, type ExhaustionLedger } from "./agent-policy"
+import { choiceWordsOf, isExhausted, isMarkOn, isSameAccount, isSameChoice, keptEffortOf, probeOf, walkOf, type ExhaustionLedger } from "./agent-policy"
 import { ALLOW_EVERYTHING, allowed, decide, homeLadderOf, markLeft, pinRefusalOf, refusalRouteOf, soonestFreeAt, type Decision, type Fence, type Ladder, type Mark, type RoutingEvent } from "./agent-routing"
 import { handoffStrategyOf } from "./handoff-strategies"
 import { createProbeChoices, startAgentProbes, type ProbeChoice, type ProbeOutcome } from "./agent-probes"
@@ -1049,9 +1051,9 @@ export type SignedOutNotice = {
 
 export type ConversationPolicy = {
   readonly accounts: AccountHomes & {
-    markExhausted(program: string, account: string | undefined, exhaustion: { readonly window: string; readonly until: string | null; readonly kind?: string; readonly reason?: string }): Promise<void>
+    markExhausted(program: string, account: string | undefined, exhaustion: { readonly window: string; readonly until: string | null; readonly kind?: string; readonly reason?: string; readonly model?: string }): Promise<void>
     clearExhausted(program: string, account: string | undefined): Promise<void>
-    exhaustedAt(at: Date): readonly { readonly program: string; readonly account: string; readonly window: string; readonly until: string | null }[]
+    exhaustedAt(at: Date): readonly { readonly program: string; readonly account: string; readonly window: string; readonly until: string | null; readonly reason?: string; readonly model?: string }[]
     availabilityOf(program: string, account: string | undefined): readonly CredentialAvailability[]
     has(program: string, account: string | undefined): boolean
   }
@@ -1118,6 +1120,7 @@ export type ConversationHost = {
     input: ConversationSpawnInput,
   ): Promise<SpawnAnswer>
   landing(stationId: string, choice: Pick<ConversationSpawnInput, "program" | "model" | "thinkingLevel" | "account">, seat?: string): SessionLanding
+  stationLadder(stationId: string): StationLadder | null
   spawnRestingInto(
     stationId: string,
     input: RestingConversationSpawnInput,
@@ -4854,7 +4857,7 @@ export const createConversationHost = (options: {
     const at = new Date(now())
     const spent = accounts.exhaustedAt(at).map(entry => {
       const account = accountNamed(entry.account)
-      return { program: entry.program, ...(entry.until === null ? {} : { until: entry.until }), ...(account === undefined ? {} : { account }) }
+      return { program: entry.program, ...(entry.until === null ? {} : { until: entry.until }), ...(account === undefined ? {} : { account }), ...(entry.model === undefined ? {} : { model: entry.model }) }
     })
     const missing = walked
       .filter(choice => !accounts.has(choice.program, choice.account))
@@ -5289,7 +5292,7 @@ export const createConversationHost = (options: {
       .filter((rung, index, rungs) => !isSameAccount(rung, target) && isExhausted(rung, ledger) && rungs.findIndex(earlier => isSameAccount(earlier, rung)) === index)
     const spent = policy?.accounts.exhaustedAt(at) ?? []
     return passed.map(rung => {
-      const mark = spent.find(entry => isSameAccount(entry, rung))
+      const mark = spent.find(entry => isMarkOn(entry, rung))
       return {
         program: rung.program,
         account: rung.account ?? OWN_ACCOUNT,
@@ -5312,7 +5315,7 @@ export const createConversationHost = (options: {
       ...(account === undefined ? {} : { account }),
     }
     const at = new Date(now())
-    const spent = policy.accounts.exhaustedAt(at).find(entry => isSameAccount(entry, resolved))
+    const spent = policy.accounts.exhaustedAt(at).find(entry => isMarkOn(entry, resolved))
     if (spent === undefined && policy.accounts.has(resolved.program, resolved.account)) return unmoved
     const ledger = ledgerOf(policy.accounts, [...ladder.rungs, resolved])
     const decision = decide({ standing: { route: resolved, home: undefined }, event: { kind: "wake" }, ladder, fence: ALLOW_EVERYTHING, ledger, refusalOf: ladder.refusalOf })
@@ -5353,6 +5356,25 @@ export const createConversationHost = (options: {
       ...(landed.choice.model === undefined ? {} : { model: landed.choice.model }),
       ...(landed.choice.thinkingLevel === undefined ? {} : { thinkingLevel: landed.choice.thinkingLevel }),
       ...(left === undefined ? {} : { fallbackFrom: fallbackAnswerOf(left, landed) }),
+    }
+  }
+
+  const spentOf = (mark: { readonly window: string; readonly until: string | null; readonly reason?: string } | undefined): StationLadderSpent =>
+    mark === undefined ? { window: SIGNED_OUT_WINDOW, until: null, reason: null } : { window: mark.window, until: mark.until, reason: mark.reason ?? null }
+
+  const stationLadder = (stationId: string): StationLadder | null => {
+    const ladder = policy === undefined ? undefined : ladderOf(policy, stationId, undefined)
+    if (policy === undefined || ladder === undefined) return null
+    const ledger = ledgerOf(policy.accounts, ladder.rungs)
+    const marks = policy.accounts.exhaustedAt(new Date(now()))
+    return {
+      name: ladder.name,
+      rungs: ladder.rungs.map(rung => ({
+        program: rung.program,
+        account: rung.account ?? OWN_ACCOUNT,
+        model: rung.model ?? null,
+        spent: isExhausted(rung, ledger) ? spentOf(marks.find(mark => isMarkOn(mark, rung))) : null,
+      })),
     }
   }
 
@@ -5632,7 +5654,7 @@ export const createConversationHost = (options: {
     const isWatched = [...running.values()].some(entry => entry.heldForAgent !== undefined || conversationRunOf(entry.sessionId)?.home !== undefined) || releasedWithHome().length > 0 || held.length > 0
     if (!isWatched) return undefined
     const ledger = ledgerOf(policy.accounts, [])
-    const frees = soonestFreeAt(ledger.marks, ledger)
+    const frees = soonestFreeAt(ledger.marks.map(({ program, account }) => ({ program, ...(account === undefined ? {} : { account }) })), ledger)
     const retries = [...returnNotBefore.values()].filter(at => at > ledger.at)
     const heldDue = held.flatMap(released => {
       const until = released.run.held?.until
@@ -6230,6 +6252,7 @@ export const createConversationHost = (options: {
     leaseOpen: () => updateLease !== undefined,
     spawnInto: admittedStart(spawnOnLiveAgent),
     landing,
+    stationLadder,
     spawnRestingInto: admittedStart(spawnRestingOnLiveAgent),
     revive: admittedStart(revive),
     rest: admitted(rest),

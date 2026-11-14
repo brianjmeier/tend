@@ -13,6 +13,7 @@ import {
   HANDOFF_REQUEST,
   compactOnTarget,
   SIGNED_OUT_WINDOW,
+  MODEL_MISSING_WINDOW,
   type AgentChoice,
   type FallbackRules,
   type HandoffStrategy,
@@ -192,6 +193,20 @@ describe("a usage limit", () => {
     ]
     const leveled = (program: AgentProgram): AgentProgram => ({ ...program, effort: { kind: "relaunch", levels: ["medium", "high", "xhigh"] } })
     const BUDGET: UsageLimit = { window: "budget", resetsAt: RESETS, exhausted: true, detail: "spent" }
+
+    test("a model the key says is missing is marked on that model alone, and the conversation moves to the rung's own model, never carrying the missing one", async () => {
+      const MISSING: UsageLimit = { window: "model_missing", exhausted: true, detail: "Pi's model was not found." }
+      const source = leveled(limitedAgent("fake-a", MISSING))
+      const { policy, marks } = policyOf([source])
+      const { host, writer } = await world({ policy, ...turnedBy(manualTimers({ startsAt: 0, settle: () => {} }), STARTED) })
+      await governedBy(writer, KEYS)
+      const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "On fake-2", program: source, model: ASKED, thinkingLevel: "xhigh", account: "tend-base" }, "first attempt")
+      await host.prompt(id, { delivery: "queue", recall: null, message: CUE }, PERSON)
+      await until(() => runOf(writer, id).configured?.model?.modelId === RUNG_MODEL.modelId ? true : undefined, "the move onto the rung's model")
+      expect(runOf(writer, id).configured).toMatchObject({ model: RUNG_MODEL, account: "tend-base" })
+      expect(marks).toEqual([{ program: "fake-a", account: "tend-base", window: "model_missing", until: null, model: "fake-2" }])
+      await host.rest(id, "person")
+    }, 20_000)
 
     test("a live conversation keeps its model and thinking level on the backup key", async () => {
       const source = leveled(limitedAgent("fake-a", BUDGET))
@@ -1861,6 +1876,32 @@ describe("a usage limit", () => {
       await governedBy(writer, [{ program: "fake-a" }, { program: "fake-b" }])
       expect(host.landing("workers", { program: source })).toEqual({ program: "fake-b", fallbackFrom: { program: "fake-a", window: "seven_day", resetsAt: RESETS, skipped: [{ program: "fake-a", account: "own", model: null, window: "seven_day", until: RESETS }] } })
       expect(writer.current().stations.flatMap(station => station.sessions)).toEqual([])
+    })
+
+    test("reads the station's ladder with the mark keeping each spent rung out", async () => {
+      const { policy, marks } = policyOf([plainAgent("fake-a"), plainAgent("fake-b")])
+      marks.push({ program: "fake-a", account: "work", window: "seven_day", until: RESETS, reason: "weekly cap" })
+      const { host, writer } = await world({ policy, ...turnedBy(manualTimers({ startsAt: 0, settle: () => {} }), RESET_AT - HOUR) })
+      expect(host.stationLadder("workers")).toBeNull()
+      await governedBy(writer, [{ program: "fake-a", account: "work", model: { modelId: "big" } }, { program: "fake-b" }])
+      expect(host.stationLadder("workers")).toEqual({
+        name: "default",
+        rungs: [
+          { program: "fake-a", account: "work", model: { modelId: "big" }, spent: { window: "seven_day", until: RESETS, reason: "weekly cap" } },
+          { program: "fake-b", account: "own", model: null, spent: null },
+        ],
+      })
+    })
+
+    test("a station's ladder keeps a model-missing mark on its model, leaving another model on that account free", async () => {
+      const { policy, marks } = policyOf([plainAgent("fake-a")])
+      marks.push({ program: "fake-a", account: "work", window: MODEL_MISSING_WINDOW, until: null, reason: "no such model", model: "big" })
+      const { host, writer } = await world({ policy, ...turnedBy(manualTimers({ startsAt: 0, settle: () => {} }), RESET_AT - HOUR) })
+      await governedBy(writer, [{ program: "fake-a", account: "work", model: { modelId: "big" } }, { program: "fake-a", account: "work", model: { modelId: "small" } }])
+      expect(host.stationLadder("workers")?.rungs.map(rung => rung.spent)).toEqual([
+        { window: MODEL_MISSING_WINDOW, until: null, reason: "no such model" },
+        null,
+      ])
     })
 
     test("names every rung it skipped, in order, with its account and window", async () => {

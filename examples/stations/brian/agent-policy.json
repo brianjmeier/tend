@@ -8,6 +8,56 @@
       "effort": "medium"
     },
     "ladders": {
+      "safety": {
+        "rungs": [
+          {
+            "program": "pi",
+            "account": "tend-prs",
+            "model": {
+              "provider": "litellm",
+              "modelId": "fireworks/global/deepseek-v4-1-flash"
+            }
+          },
+          {
+            "program": "pi",
+            "account": "tend-backup",
+            "model": {
+              "provider": "litellm",
+              "modelId": "fireworks/global/deepseek-v4-1-flash"
+            }
+          }
+        ],
+        "rules": {
+          "onWarning": "stay",
+          "compactFromPercent": 20,
+          "returnOnReset": true,
+          "probes": [
+            {
+              "program": "pi",
+              "account": "tend-prs",
+              "model": {
+                "provider": "litellm",
+                "modelId": "fireworks/global/deepseek-v4-1-flash"
+              },
+              "effort": "off",
+              "everyMinutes": 10
+            },
+            {
+              "program": "pi",
+              "account": "tend-backup",
+              "model": {
+                "provider": "litellm",
+                "modelId": "fireworks/global/deepseek-v4-1-flash"
+              },
+              "effort": "off",
+              "everyMinutes": 10
+            }
+          ]
+        },
+        "stations": [
+          "safety"
+        ]
+      },
       "default": {
         "rungs": [
           {
@@ -282,6 +332,56 @@
         "stations": [
           "fixers",
           "reviewers"
+        ]
+      },
+      "safety": {
+        "rungs": [
+          {
+            "program": "pi",
+            "account": "tend-prs",
+            "model": {
+              "provider": "litellm",
+              "modelId": "fireworks/global/deepseek-v4-1-flash"
+            }
+          },
+          {
+            "program": "pi",
+            "account": "tend-backup",
+            "model": {
+              "provider": "litellm",
+              "modelId": "fireworks/global/deepseek-v4-1-flash"
+            }
+          }
+        ],
+        "rules": {
+          "onWarning": "stay",
+          "compactFromPercent": 20,
+          "returnOnReset": true,
+          "probes": [
+            {
+              "program": "pi",
+              "account": "tend-prs",
+              "model": {
+                "provider": "litellm",
+                "modelId": "fireworks/global/deepseek-v4-1-flash"
+              },
+              "effort": "off",
+              "everyMinutes": 10
+            },
+            {
+              "program": "pi",
+              "account": "tend-backup",
+              "model": {
+                "provider": "litellm",
+                "modelId": "fireworks/global/deepseek-v4-1-flash"
+              },
+              "effort": "off",
+              "everyMinutes": 10
+            }
+          ]
+        },
+        "stations": [
+          "safety"
         ]
       },
       "default": {

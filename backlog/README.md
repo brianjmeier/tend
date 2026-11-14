@@ -625,6 +625,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-470 — The daemon's own CPU and memory reservations pass the service proof, and an unreachable machine says why](upkeep/issues/470-the-daemons-own-reservations-pass-the-service-proof.md) | bug | done |
 | [UPK-471 — A machine out of reach for 10 minutes tells the person: a banner with the cause and a Try again now press, and one desktop notification each way](upkeep/issues/471-a-machine-out-of-reach-for-10-minutes-tells-the-person.md) | bug | done |
 | [UPK-472 — A fresh database request carries one migrations digest, so a monorepo checkout's request fits the 16 KiB input cap](upkeep/issues/472-a-fresh-database-request-carries-one-migrations-digest.md) | bug | done |
+| [UPK-473 — Safety's reviewers ride Tend's own fallback ladder, and the core moves every station on a spent budget at any 4xx, a refused key, a missing model or a provider outage](upkeep/issues/473-safety-reviewers-ride-the-core-fallback-ladder.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

@@ -15,7 +15,7 @@ import type {
   ProgramSetting,
   UsageLimit,
 } from "./index"
-import { CONTENT_FILTERED, SIGNED_OUT_WINDOW } from "./handle"
+import { CONTENT_FILTERED, MODEL_MISSING_WINDOW, OUTAGE_WINDOW, SIGNED_OUT_WINDOW } from "./handle"
 import { join, resolve } from "node:path"
 import { attachedFileLine, withAttachmentManifest } from "../../protocol/src/conversation-pages"
 import { modelNameOf } from "./agent-model"
@@ -975,6 +975,16 @@ const signedOutLimitOf = (text: string): UsageLimit => {
   return { ...limit, detail }
 }
 
+const MODEL_MISSING = /API Error: 404\b|not_found_error|issue with the selected model|model[\s\S]{0,80}?(?:not found|does not exist|may not exist)/i
+const UPSTREAM_DOWN = /API Error: 5\d\d\b|overloaded_error/
+
+const troubleLimitOf = (error: unknown, text: string): UsageLimit | undefined => {
+  const facts = { resetsAtSeconds: undefined, utilization: undefined, exhausted: true } as const
+  if (MODEL_MISSING.test(text)) return { ...usageLimitOf("Claude Code", MODEL_MISSING_WINDOW, facts), detail: "Claude Code's model was not found." }
+  if (error === "server_error" || UPSTREAM_DOWN.test(text)) return { ...usageLimitOf("Claude Code", OUTAGE_WINDOW, facts), detail: "Claude Code's provider is out." }
+  return undefined
+}
+
 const decodeAssistant = (memo: ClaudeMemo, frame: Record<string, unknown>): Fold => {
   const message = isRecord(frame.message) ? frame.message : undefined
   if (message === undefined) return nothing(memo)
@@ -993,6 +1003,8 @@ const decodeAssistant = (memo: ClaudeMemo, frame: Record<string, unknown>): Fold
       events.push({ kind: "limit", limit: spent, isTurnRefused: true })
       next = { ...next, spent }
     }
+    const trouble = events.some(event => event.kind === "limit") ? undefined : troubleLimitOf(frame.error, text)
+    if (trouble !== undefined) events.push({ kind: "limit", limit: trouble, isTurnRefused: true })
     return { events, memo: next }
   }
   const blocks = Array.isArray(message.content) ? message.content.filter(isRecord) : []

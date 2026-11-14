@@ -1,7 +1,7 @@
 import type { Tend } from "tend";
 import type { KitTimers } from "tend/kit";
 
-import type { ProviderRefusal } from "./lib/provider-refusal";
+export type Blocked = { line: string; key: string | null; remedy: string };
 
 export type OutageTend = { sessions: Pick<Tend["sessions"], "send">; reports: Pick<Tend["reports"], "file"> };
 
@@ -15,7 +15,7 @@ export type OutageOptions = {
 
 type Open = { since: number; failed: number; cause: string; caller: string; alerted: boolean };
 type Notice = (tend: OutageTend) => Promise<void>;
-type Down = { refusal: ProviderRefusal; alert: string; since: number; told: Set<string>; toldBack: Set<string>; announced: boolean };
+type Down = { blocked: Blocked; alert: string; since: number; told: Set<string>; toldBack: Set<string>; announced: boolean };
 type RouteDown = { down: Down; probe: string | null; nextProbeAt: number };
 type RouteBack = { down: Down; at: number; line: string };
 
@@ -24,15 +24,10 @@ const BACK_SHOWN_MS = 60 * MINUTE_MS;
 const ALERT_AT_FAILED = 2;
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-const remedyOf = (refusal: ProviderRefusal): string => {
-	if (refusal.modelMissing) return "Change the reviewer steps on the Safety page.";
-	if (refusal.upstream || !refusal.lasting) return "Safety tries the provider again on its own.";
-	return refusal.status === 429 ? "Raise or reset the budget." : "Fix or replace the key.";
-};
-const alertOf = (refusal: ProviderRefusal): string => `Safety, the namer and Fixers' comment triage are blocked: ${refusal.line}. ${remedyOf(refusal)}`;
+const alertOf = (blocked: Blocked): string => `Safety, the namer and Fixers' comment triage are blocked: ${blocked.line}. ${blocked.remedy}`;
 const clockOf = (at: number): string => `${new Date(at).toISOString().slice(11, 16)}Z`;
 const backOf = (down: Down, at: number): string => {
-	const who = down.refusal.key === null ? "The model provider" : `Model key ${down.refusal.key}`;
+	const who = down.blocked.key === null ? "The model provider" : `Model key ${down.blocked.key}`;
 	const minutes = String(Math.round((at - down.since) / MINUTE_MS));
 	return `${who} answers again (down ${clockOf(down.since)}–${clockOf(at)}, ${minutes} min). Safety is reviewing again; Fixers and Reviewers are resuming.`;
 };
@@ -83,22 +78,22 @@ export const createOutage = (options: OutageOptions) => {
 			open.cause = cause;
 			open.caller = caller;
 		},
-		refused: (caller: string, refusal: ProviderRefusal): void => {
+		refused: (caller: string, blocked: Blocked): void => {
 			const now = options.clock.now();
 			const nextProbeAt = now + options.probeEveryMs;
 			if (route !== null) route = { ...route, probe: null, nextProbeAt };
 			else if (back !== null && now - back.at < options.probeEveryMs) route = { down: back.down, probe: null, nextProbeAt };
 			else {
-				const alert = alertOf(refusal);
-				route = { down: { refusal, alert, since: now, told: new Set(), toldBack: new Set(), announced: false }, probe: null, nextProbeAt };
+				const alert = alertOf(blocked);
+				route = { down: { blocked, alert, since: now, told: new Set(), toldBack: new Set(), announced: false }, probe: null, nextProbeAt };
 				options.report(alert);
 			}
-			route.down.refusal = refusal;
+			route.down.blocked = blocked;
 			back = null;
 			tell(caller);
 		},
 		turnedAway: (caller: string): void => { tell(caller); },
-		standing: (): string | null => (route === null ? null : `Safety is unavailable: ${route.down.refusal.line}.`),
+		standing: (): string | null => (route === null ? null : `Safety is unavailable: ${route.down.blocked.line}.`),
 		alert: (): string | null => route?.down.alert ?? null,
 		back: (): string | null => (back !== null && options.clock.now() - back.at < BACK_SHOWN_MS ? back.line : null),
 		mayStart: (caller: string): boolean => route === null || route.probe === caller,

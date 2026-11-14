@@ -109,6 +109,14 @@ describe("the probe loop", () => {
     expect(probed.cleared).toEqual([])
   })
 
+  test("a key with only a missing model marked is never probed: probing the key cannot bring the model back", async () => {
+    const missing = world({ marks: [{ program: "pi", account: "tend-base", window: "model_missing", until: null, model: "litellm/gone" }] })
+    missing.probes.wake()
+    await clock.advance(60 * MINUTE)
+    expect(missing.asked).toEqual([])
+    expect(clock.armed()).toBe(0)
+  })
+
   test("an idle ledger arms nothing, and a signed-out account waits for sign-in, never tried", async () => {
     const signedOut = world({ marks: [{ program: "claude-code", account: "work", window: "signed_out", until: null }], probes: [] })
     signedOut.probes.wake()

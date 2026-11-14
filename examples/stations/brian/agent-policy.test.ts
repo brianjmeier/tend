@@ -59,7 +59,7 @@ test("the devbox declares the Claude Code homes and the Pi key tags, each tag re
 
 test("the devbox ladders: Workers and Backlog walk Claude Code on work then the machine's own sign-in then the Pi tags, PRs runs on tend-prs alone, us-only serves no station", () => {
   const { ladders } = policyOf(DEVBOX)
-  expect(Object.keys(ladders!)).toEqual(["workers", "us-only", "prs", "default"])
+  expect(Object.keys(ladders!)).toEqual(["workers", "us-only", "prs", "safety", "default"])
   const rungsOf = (name: string) => ladders![name]!.rungs.map((rung) => `${rung.program}/${rung.account}`)
   expect(rungsOf("workers")).toEqual(["claude-code/work", "claude-code/own", "pi/tend-base", "pi/tend-backup"])
   expect(ladders!.workers!.stations).toEqual(["workers", "backlog"])
@@ -162,6 +162,24 @@ test("a PRs conversation whose tend-prs key spends its budget holds until 00:00 
   expect(decide({ standing, event: { kind: "limit", limit: BUDGET_SPENT }, ladder: crossing, fence: PRS_AGENTS, ledger: spent })).toEqual({ kind: "move", to: ladderOf(DEVBOX, "workers").rungs[2]!, why: { kind: "left", limit: BUDGET_SPENT } })
   expect(ladderCrossing(PRS_AGENTS, ladderOf(DEVBOX, "workers"))).toBe('its rung 1 crosses it: the agent "claude-code" is outside its fence')
   expect(decide({ standing, event: { kind: "wake" }, ladder, fence: PRS_AGENTS, ledger: { ...spent, at: RESET } })).toEqual({ kind: "stay" })
+})
+
+test("on every machine Safety walks its own ladder: DeepSeek Flash on pi tend-prs, then on tend-backup, each key probed, never tend-base", () => {
+  const flash = { provider: "litellm", modelId: "fireworks/global/deepseek-v4-1-flash" }
+  for (const machine of [MAC, DEVBOX]) {
+    const ladder = ladderOf(machine, "safety")
+    expect(ladder.stations, machine).toEqual(["safety"])
+    expect(ladder.rungs, machine).toEqual([
+      { program: "pi", account: "tend-prs", model: flash },
+      { program: "pi", account: "tend-backup", model: flash },
+    ])
+    expect(ladder.rules, machine).toEqual({ onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: ["tend-prs", "tend-backup"].map((account) => ({ program: "pi", account, model: flash, effort: "off", everyMinutes: 10 })) })
+    expect(stationLadderNamed(policyOf(machine), "safety", ALLOW_EVERYTHING)?.name, machine).toBe("safety")
+    const routes = [...ladder.rungs, ...ladder.rules.probes, ...(ladder.onRefusal === undefined ? [] : [ladder.onRefusal])]
+    expect(routes.some((route) => route.account === "tend-base"), machine).toBe(false)
+    const others = Object.entries(policyOf(machine).ladders!).filter(([name]) => name !== "safety")
+    expect(others.filter(([, other]) => namedStationsOf(other).includes("safety")).map(([name]) => name), machine).toEqual([])
+  }
 })
 
 test("every machine launches every program with Caras, one declaration per machine and none per program", () => {

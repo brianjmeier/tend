@@ -1,14 +1,13 @@
 import { describe, expect, test } from "bun:test";
-import { agentCaller } from "tend/testing";
+import { agentCaller, conversationTestKit } from "tend/testing";
 
-import { CHECK_PATIENCE_MS, local, type ActionProps, type ConversationTranscriptRow, type GatedCall, type PermissionCheck, type StationProps, type StationRequest } from "tend";
+import { BUDGET_WINDOW, CHECK_PATIENCE_MS, local, type ActionProps, type AgentChoice, type AgentFallback, type ConversationTranscriptRow, type GatedCall, type PermissionCheck, type StationProps, type StationRequest } from "tend";
 
 import { zellij } from "tend/terminals";
 
 import { programCallOf } from "../../../../../packages/tend/src/program-calls";
-import type { ReviewerPreset, ReviewerStep } from "./ladder";
-import { REVIEWER_REF, reviewsRef, type HeldChecks } from "./reviewer";
-import { SAFETY_LADDER, SAFETY_REVIEWER_PRESETS } from "./settings";
+import type { LadderRead } from "./ladder-read";
+import { REVIEWER_REF, reviewsRef, type HeldChecks, type SpawnRoute } from "./reviewer";
 import { BRIAN_WORKING_HOURS } from "./lib/working-hours";
 import { COMMITS_ONLY_REFUSAL, commitsOnlyRefOf } from "./lib/commits-only";
 import { noWritesRefOf, noWritesRefusal } from "./lib/no-writes";
@@ -38,12 +37,11 @@ const callOf = (over: Partial<GatedCall>): GatedCall => ({
 	...over,
 });
 
-const world = (files: Record<string, string>, held: HeldChecks = new Map(), checkerHooks: readonly string[] = ["check", "gated"], stationModelsKeys: readonly string[] = ["maxInputPerMillion", "defaults", "prices"], subscriptionProviders: readonly string[] = ["openai-codex"], callVerdictShapes: readonly string[] = ["allow", "unjudged"], presets: readonly ReviewerPreset[] = []) => {
-	const first = presets[0] === undefined ? null : SAFETY_LADDER.routesOf(presets[0].steps);
+const world = (files: Record<string, string>, held: HeldChecks = new Map(), checkerHooks: readonly string[] = ["check", "gated"], stationModelsKeys: readonly string[] = ["maxInputPerMillion", "defaults", "prices"], subscriptionProviders: readonly string[] = ["openai-codex"], callVerdictShapes: readonly string[] = ["allow", "unjudged"], ladder: { fallback: AgentFallback | null; read: LadderRead | null; reviewerRoute: SpawnRoute | null } = { fallback: null, read: null, reviewerRoute: null }) => {
 	const disk = new Map(Object.entries(files));
 	const prompts: string[] = [];
 	const spawned: string[] = [];
-	const launches: { program?: string; account?: string; model?: { modelId: string } }[] = [];
+	const launches: { keepAlive?: boolean; program?: string; account?: string; model?: { modelId: string } }[] = [];
 	const allowed: string[] = [];
 	const drawn: unknown[] = [];
 	let ids = 0;
@@ -56,7 +54,7 @@ const world = (files: Record<string, string>, held: HeldChecks = new Map(), chec
 		now += ms;
 		for (const [id, timer] of [...timers]) if (timer.at <= now) { timers.delete(id); timer.run(); }
 	};
-	const station = createSafetyStation(local({ terminal: zellij() }), { reviewerRoute: first?.route ?? null, standIns: first?.standIns ?? [], ladder: { ...SAFETY_LADDER, presets }, choicePath: CHOICE, rulesPath: RULES, policyPath: POLICY, leaseBookPath: LEASES, pushLogPath: PUSHES, decisionsPath: `${HOME}/.local/state/tend/safety/decisions.json`, backlogItemsPath: BACKLOG_ITEMS, home: HOME, outageAlertMs: 15 * 60_000, workingHours: BRIAN_WORKING_HOURS }, {
+	const station = createSafetyStation(local({ terminal: zellij() }), { reviewerRoute: ladder.reviewerRoute, legacyLadderPath: CHOICE, rulesPath: RULES, policyPath: POLICY, leaseBookPath: LEASES, pushLogPath: PUSHES, decisionsPath: `${HOME}/.local/state/tend/safety/decisions.json`, backlogItemsPath: BACKLOG_ITEMS, home: HOME, outageAlertMs: 15 * 60_000, workingHours: BRIAN_WORKING_HOURS }, {
 		clock: { now: () => now, setTimeout: (run: () => void, delayMs: number) => { timerIds += 1; timers.set(timerIds, { at: now + delayMs, run }); return timerIds; }, clearTimeout: (handle: unknown) => { timers.delete(handle as number); } },
 		newId: () => `chk-${String(++ids)}`,
 		files: {
@@ -73,7 +71,6 @@ const world = (files: Record<string, string>, held: HeldChecks = new Map(), chec
 		callVerdictShapes,
 		stationModelsKeys,
 		subscriptionProviders,
-		limitKindOf: null,
 		report: (line) => { reported.push(line); },
 	});
 	const tend = {
@@ -83,14 +80,15 @@ const world = (files: Record<string, string>, held: HeldChecks = new Map(), chec
 			allowOnce: async ({ checkId }: { checkId: string }) => { allowed.push(checkId); return checks.find((check) => check.id === checkId)!; },
 		},
 		sessions: {
-			spawn: async (input: { conversation: { prompt: string; program?: string; account?: string; model?: { modelId: string } } }) => { const { prompt, ...launch } = input.conversation; spawned.push(prompt); launches.push(launch); return { id: "reviewer-1" }; },
+			spawn: async (input: { conversation: { prompt: string; keepAlive?: boolean; program?: string; account?: string; model?: { modelId: string } } }) => { const { prompt, ...launch } = input.conversation; spawned.push(prompt); launches.push(launch); return { id: "reviewer-1" }; },
 			prompt: async (input: { message: string }) => { prompts.push(input.message); },
 			delete: async () => {},
 			revive: async () => {},
 			peers: async () => ({ sessions: [] }),
 		},
+		...(ladder.read === null ? {} : { stations: { ladder: ladder.read } }),
 	} as never;
-	const ctx: StationProps = { machine: "local", id: SAFETY_STATION, title: "Safety", sessions: [], requests: [], asked: [], fallback: null, signal: new AbortController().signal };
+	const ctx: StationProps = { machine: "local", id: SAFETY_STATION, title: "Safety", sessions: [], requests: [], asked: [], fallback: ladder.fallback, signal: new AbortController().signal };
 	const judge = (call: GatedCall, rows: readonly ConversationTranscriptRow[] = []) =>
 		Promise.resolve(station.checker!.check(tend, { call, transcript: async () => ({ items: rows }) as never }, ctx));
 	const act = (name: string, input: object) => station.actions![name]!.run(tend, input as never, { ...ctx, caller: { kind: "user" }, agentChoice: { kind: "not-requested" }, checked: null } as ActionProps);
@@ -1026,75 +1024,85 @@ describe("a board comment the asker cites", () => {
 	});
 });
 
-describe("Brian sets the ladder Safety's reviewers run on", () => {
+describe("Safety's reviewers ride the safety ladder", () => {
 	const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
-	const routeOf = ({ program, account, model }: { program?: string; account?: string; model?: { modelId: string } }) => `${String(program)}/${String(account)}/${String(model?.modelId)}`;
-	type Drawn = { reviewers: { steps: readonly (ReviewerStep & { label: string; state: string })[] } | null };
+	const FLASH = { provider: "litellm", modelId: "fireworks/global/deepseek-v4-1-flash" };
+	const RESETS = "2026-11-14T00:00:00.000Z";
+	const RUNGS: readonly AgentChoice[] = [{ program: "pi", account: "tend-prs", model: FLASH }, { program: "pi", account: "tend-backup", model: FLASH }];
+	const fallbackOf = (rungs: readonly AgentChoice[]): AgentFallback => ({ rungs, rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [] } });
+	const riding = (rungs: readonly AgentChoice[], read: LadderRead | null, files: Record<string, string> = {}) =>
+		world({ [RULES]: "{}", ...files }, new Map(), undefined, undefined, undefined, undefined, { fallback: fallbackOf(rungs), read, reviewerRoute: { program: "pi", model: FLASH } });
+	type Drawn = { reviewers: unknown; health: { route: string | null } };
 	const lastDraw = (made: ReturnType<typeof world>) => made.drawn.at(-1) as Drawn;
-	const choosing = (files: Record<string, string>) => world({ [RULES]: "{}", ...files }, new Map(), undefined, undefined, undefined, undefined, SAFETY_REVIEWER_PRESETS);
-	const HAIKU_PERSONAL: ReviewerStep = { program: "claude-code", account: "personal", model: "haiku" };
-	const LUNA_PRS: ReviewerStep = { program: "pi", account: "tend-prs", model: "litellm/openai/us/gpt-5.6-luna" };
-	const PI_STEPS = SAFETY_REVIEWER_PRESETS[0]!.steps;
+	const push = callOf({ subject: "git push origin main" });
 
-	test("reviewers start on the pi ladder; after he saves Haiku on Claude Code personal then Luna on tend-prs, the file holds those steps and the next reviewer runs on the first, with Luna standing by", async () => {
-		const made = choosing({});
-		const first = made.judge(callOf({ subject: "git push origin main" }));
+	test("a reviewer spawns on the ladder's first program and model and names no account, so the daemon's ladder fills it", async () => {
+		const made = riding(RUNGS, null);
+		void made.judge(push);
 		await settle();
-		expect(made.launches.map(routeOf)).toEqual(["pi/tend-prs/fireworks/global/deepseek-v4-1-flash"]);
-		const checkId = /Check (chk-\d+)/.exec([...made.spawned, ...made.prompts].join("\n"))![1]!;
-		await made.answer(checkId, true, "fine");
-		await first;
-		expect(await made.act("setReviewers", { steps: [HAIKU_PERSONAL, LUNA_PRS] })).toEqual({ reviewers: "Haiku on Claude Code (personal), then GPT-5.6 Luna on tend-prs" });
-		expect(JSON.parse(made.disk.get(CHOICE)!)).toEqual({ steps: [HAIKU_PERSONAL, LUNA_PRS] });
-		expect(lastDraw(made).reviewers?.steps.map(({ label, state }) => `${label}: ${state}`)).toEqual(["Haiku on Claude Code (personal): in use", "GPT-5.6 Luna on tend-prs: standing by"]);
-		void made.judge(callOf({ subject: "git push origin release" }));
-		await settle();
-		expect(made.launches.map(routeOf)).toEqual(["pi/tend-prs/fireworks/global/deepseek-v4-1-flash", "claude-code/personal/haiku"]);
+		expect(made.launches).toEqual([{ keepAlive: false, program: "pi", model: FLASH }]);
 	});
 
-	test("his ladder outlives a reload: a fresh Safety reads the steps and starts reviewers on the first", async () => {
-		const made = choosing({ [CHOICE]: JSON.stringify({ steps: [HAIKU_PERSONAL, LUNA_PRS] }) });
-		void made.judge(callOf({ subject: "git push origin main" }));
+	test("with no ladder serving Safety, a reviewer spawns on its default route, DeepSeek Flash on pi", async () => {
+		const made = world({ [RULES]: "{}" }, new Map(), undefined, undefined, undefined, undefined, { fallback: null, read: null, reviewerRoute: { program: "pi", model: FLASH } });
+		void made.judge(push);
 		await settle();
-		expect(made.launches.map(routeOf)).toEqual(["claude-code/personal/haiku"]);
+		expect(made.launches).toEqual([{ keepAlive: false, program: "pi", model: FLASH }]);
 	});
 
-	test("a file still holding a preset's id restores that preset's steps", async () => {
-		const pi = choosing({ [CHOICE]: JSON.stringify({ choice: "pi" }) });
-		await pi.station.loop!.run(pi.tend, pi.ctx);
-		expect(lastDraw(pi).reviewers?.steps.map(({ program, account, model }) => ({ program, account, model }))).toEqual([...PI_STEPS]);
-		const sonnet = choosing({ [CHOICE]: JSON.stringify({ choice: "claude-code-sonnet" }) });
-		void sonnet.judge(callOf({ subject: "git push origin main" }));
-		await settle();
-		expect(sonnet.launches.map(routeOf)).toEqual(["claude-code/work/sonnet"]);
-	});
+	for (const [name, rung, refusal] of [
+		["a rung above the price ceiling", { program: "pi", account: "tend-prs", model: { provider: "litellm", modelId: "anthropic/us/claude-opus-5-5" } }, "anthropic/us/claude-opus-5-5 on tend-prs has no price, and Safety runs only on priced models."],
+		["a tend-base rung", { program: "pi", account: "tend-base", model: FLASH }, "DeepSeek Flash on tend-base runs on tend-base, which Brian keeps for other work: never run Safety on it."],
+	] as const) {
+		test(`${name} refuses every check with its reason, spawns no reviewer, and is said once`, async () => {
+			const made = riding([rung, RUNGS[1]!], null);
+			await expect(made.judge(push)).rejects.toThrow(`Safety is unavailable: ${refusal}`);
+			await expect(made.judge(callOf({ sessionId: "worker-2", subject: "git push origin main" }))).rejects.toThrow(`Safety is unavailable: ${refusal}`);
+			await made.station.checker!.gated!(made.tend, [{ sessionId: "worker-3", callsign: "c", station: "workers" }], made.ctx);
+			expect(made.spawned).toEqual([]);
+			expect(made.reported.filter((line) => line.includes(refusal))).toEqual([`Safety refuses the ladder serving it, so it reviews no checks: ${refusal}`]);
+		});
+	}
 
-	test("a saved ladder that no longer passes keeps the pi ladder and says why", async () => {
-		const made = choosing({ [CHOICE]: JSON.stringify({ steps: [{ program: "pi", account: "tend-base", model: "litellm/fireworks/global/deepseek-v4-1-flash" }] }) });
-		void made.judge(callOf({ subject: "git push origin main" }));
-		await settle();
-		expect(made.launches.map(routeOf)).toEqual(["pi/tend-prs/fireworks/global/deepseek-v4-1-flash"]);
-		expect(made.reported).toContain(`Brian's saved reviewers in ${CHOICE} cannot run, so they stay on DeepSeek Flash on tend-prs and the rest of the pi ladder: DeepSeek Flash on tend-base runs on tend-base, which Brian keeps for other work: never run Safety on it.`);
-	});
-
-	test("only his own press sets the ladder: an agent is refused, and nothing is saved", async () => {
-		const made = choosing({});
-		await expect(made.actAs("setReviewers", { steps: [HAIKU_PERSONAL] }, agentCaller("worker-1"))).rejects.toThrow("Only Brian's own press on the Safety page sets where its reviewers run.");
-		expect(made.disk.has(CHOICE)).toBe(false);
-	});
-
-	test("a ladder with a refused step is refused whole, with every sentence, and the running ladder and the file stay as they were", async () => {
-		const made = choosing({ [CHOICE]: JSON.stringify({ steps: [LUNA_PRS] }) });
+	test("the plate shows each rung's state from the daemon's ladder read and where to change it; the health line names the rung in use", async () => {
+		const kit = conversationTestKit({ ladder: { name: "safety", rungs: RUNGS } });
+		kit.ladder.mark({ program: "pi", account: "tend-prs", window: BUDGET_WINDOW, until: RESETS, reason: "Budget has been exceeded" });
+		const made = riding(RUNGS, kit.stations.ladder);
 		await made.station.loop!.run(made.tend, made.ctx);
-		const before = made.disk.get(CHOICE);
-		await expect(made.act("setReviewers", { steps: [HAIKU_PERSONAL, { program: "pi", account: "tend-base", model: "litellm/openai/us/gpt-5.6-luna" }, { program: "claude-code", account: "automations", model: "haiku" }] })).rejects.toThrow(
-			"Safety keeps its reviewers as they were: GPT-5.6 Luna on tend-base runs on tend-base, which Brian keeps for other work: never run Safety on it. Haiku on Claude Code (automations) runs on Claude Code off Brian's subscription accounts (work, personal): Safety runs it only on those.",
-		);
-		await expect(made.act("setReviewers", { steps: [] })).rejects.toThrow("Safety needs at least one reviewer step");
-		expect(made.disk.get(CHOICE)).toBe(before);
-		void made.judge(callOf({ subject: "git push origin main" }));
+		expect(lastDraw(made).reviewers).toEqual({ name: "safety", live: true, rungs: [
+			{ label: "DeepSeek Flash on tend-prs", state: "spent", why: "Budget has been exceeded", until: RESETS },
+			{ label: "DeepSeek Flash on tend-backup", state: "in use", why: null, until: null },
+		] });
+		expect(lastDraw(made).health.route).toBe("DeepSeek Flash on tend-backup");
+		expect(made.station.actions!.setReviewers).toBeUndefined();
+	});
+
+	test("on a Tend without the ladder read, the plate lists the ladder's rungs with no state claimed, and checks are still reviewed", async () => {
+		const made = riding(RUNGS, null);
+		await made.station.loop!.run(made.tend, made.ctx);
+		expect(lastDraw(made).reviewers).toEqual({ name: null, live: false, rungs: [
+			{ label: "DeepSeek Flash on tend-prs", state: "standing by", why: null, until: null },
+			{ label: "DeepSeek Flash on tend-backup", state: "standing by", why: null, until: null },
+		] });
+		expect(lastDraw(made).health.route).toBe("DeepSeek Flash on tend-prs");
+		const pending = made.judge(push);
 		await settle();
-		expect(made.launches.map(routeOf)).toEqual(["pi/tend-prs/openai/us/gpt-5.6-luna"]);
+		const checkId = /Check (chk-\d+)/.exec(made.spawned.join("\n"))![1]!;
+		await made.answer(checkId, true, "Brian asked for it.");
+		expect(await pending).toEqual({ allow: true, reason: "Brian asked for it." });
+	});
+
+	test("an old reviewers.json is named once as ignored, never read for a ladder", async () => {
+		const made = riding(RUNGS, null, { [CHOICE]: JSON.stringify({ steps: [{ program: "claude-code", account: "work", model: "haiku" }] }) });
+		await made.station.loop!.run(made.tend, made.ctx);
+		void made.judge(push);
+		await settle();
+		await made.station.loop!.run(made.tend, made.ctx);
+		expect(made.reported.filter((line) => line.includes("reviewers.json"))).toEqual([`Safety ignores its old reviewer ladder in ${CHOICE}; its reviewers now ride the safety ladder in Settings › Agents.`]);
+		expect(made.launches).toEqual([{ keepAlive: false, program: "pi", model: FLASH }]);
+		const quiet = riding(RUNGS, null);
+		await quiet.station.loop!.run(quiet.tend, quiet.ctx);
+		expect(quiet.reported.filter((line) => line.includes("reviewers.json"))).toEqual([]);
 	});
 });
 

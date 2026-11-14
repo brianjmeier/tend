@@ -1,13 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
-import { createOutage, type OutageTend } from "./outage";
-import type { ProviderRefusal } from "./lib/provider-refusal";
+import { createOutage, type Blocked, type OutageTend } from "./outage";
 
 const MINUTE = 60_000;
 const DOWN_AT = Date.parse("2026-10-29T21:48:00.000Z");
-const BUDGET: ProviderRefusal = { status: 429, key: "brian-prs-automation-key", lasting: true, upstream: false, routeDown: true, modelMissing: false, retryAfterMs: null, line: "the model provider answered 429 (budget exceeded) for key brian-prs-automation-key" };
-const ALERT = "Safety, the namer and Fixers' comment triage are blocked: the model provider answered 429 (budget exceeded) for key brian-prs-automation-key. Raise or reset the budget.";
-const BACK = "Model key brian-prs-automation-key answers again (down 21:48Z–00:00Z, 132 min). Safety is reviewing again; Fixers and Reviewers are resuming.";
+const BUDGET: Blocked = { line: "pi tend-prs: budget (Budget has been exceeded) until 00:00Z", key: "tend-prs", remedy: "Raise or reset the budget." };
+const ALERT = "Safety, the namer and Fixers' comment triage are blocked: pi tend-prs: budget (Budget has been exceeded) until 00:00Z. Raise or reset the budget.";
+const BACK = "Model key tend-prs answers again (down 21:48Z–00:00Z, 132 min). Safety is reviewing again; Fixers and Reviewers are resuming.";
 
 const made = () => {
 	let now = DOWN_AT;
@@ -103,6 +102,14 @@ describe("a model key that answers again after an outage", () => {
 		expect(outage.back()).toBe(BACK);
 		advance(MINUTE);
 		expect(outage.back()).toBeNull();
+	});
+
+	test("while blocked, Safety's standing answer names what blocks it, and the alert adds the remedy", () => {
+		const { outage } = made();
+		expect(outage.standing()).toBeNull();
+		outage.refused("worker-a", BUDGET);
+		expect(outage.standing()).toBe("Safety is unavailable: pi tend-prs: budget (Budget has been exceeded) until 00:00Z.");
+		expect(outage.alert()).toBe(ALERT);
 	});
 
 	test("a refusal turned away with no outage open records nothing", async () => {

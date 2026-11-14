@@ -46,6 +46,7 @@ const sessionVerbsRefusing = (): SessionVerbs => {
   return {
     spawn: refuse,
     landing: refuse,
+    ladder: refuse,
     revive: refuse,
     move: refuse,
     draw: refuse,

@@ -99,28 +99,25 @@ policy names it (`permissions.checker: "safety"`) and the doors it judges.
      disabled. With nothing in the ceiling chosen, the reviewer runs on Pi with
      `litellm/openai/us/gpt-5.6-luna`, then
      `litellm/fireworks/global/deepseek-v4-1-flash`.
-   - Reviewers run on pi with `litellm/fireworks/global/deepseek-v4-1-flash`
-     on the `tend-prs` key. Safety's settings hold an ordered list of
-     stand-ins, today pi on `tend-backup` with the same model, then
-     `litellm/openai/us/gpt-5.6-luna` on `tend-prs` and `tend-backup`. When a
-     route answers 429 budget exceeded, its provider is out (5xx, bad gateway,
-     unavailable, overloaded, a timeout, a refused or reset connection), or a
-     stand-in cannot start (its account is absent), the reviewer's held
-     checks go to a fresh reviewer on the next route in the list, and new
-     reviewers start there too. An outage takes down every route on the same
-     model at once, so a Fireworks outage moves straight to GPT-5.6 Luna. Its
-     verdicts say which route reviewed them, and the board and the daemon log
-     say where Safety runs. After the probe wait (4 minutes over budget, 10
-     minutes for an outage) the next fresh reviewer tries the earlier route
-     again; a verdict from it moves reviews back up, and after an outage each
-     caller goes back to the best route up at its next check.
-     When every route is out, checks are refused as unavailable naming each
-     route and why, the board says the same, and the outage below opens:
-     Safety never allows a call it could not judge.
-   - The settings check refuses a route off pi (Safety's verdict tool reaches
-     reviewers through pi only, so Claude Code ends its turns without a
-     verdict), on `tend-base`, unpriced, or above $0.50 per million input
-     tokens, and says why.
+   - Reviewers ride the `safety` ladder in Settings › Agents, like Workers
+     ride theirs: today pi with `litellm/fireworks/global/deepseek-v4-1-flash`
+     on `tend-prs`, then on `tend-backup`. A fresh reviewer spawns on the
+     ladder's first program and model and names no account; the daemon fills
+     it. When a provider refuses a turn (over budget, signed out, a missing
+     model, an outage), the daemon moves the reviewer to the ladder's next free
+     rung and replays the turn, so the check gets its verdict there. With no
+     ladder serving Safety, reviewers spawn on DeepSeek Flash on pi. The
+     Safety page's Reviewers plate shows each rung in use, spent (why, and when
+     it is tried again) or standing by, read from the daemon; it is read-only.
+     An old `reviewers.json` in Safety's state is named once as ignored.
+   - When every rung is spent the daemon holds the reviewer. Safety refuses
+     what it owes at once ("Safety is unavailable: every step of its ladder is
+     spent until …"), never allows it, and opens the outage below, naming each
+     spent rung and the remedy.
+   - Safety refuses a ladder with a rung off pi and Claude Code, Claude Code
+     off Brian's subscription accounts, a rung on `tend-base`, an unpriced
+     model or one above $0.50 per million input tokens: every check is refused
+     with that reason and no reviewer starts.
    - It reads Pi's `agents/permission-reviewer.md` as its policy, each call
      with who makes it, the station's policy, and the conversation since its
      last check of that session.
@@ -144,9 +141,8 @@ policy names it (`permissions.checker: "safety"`) and the doors it judges.
      reason." If it stays quiet again it is deleted and a fresh reviewer takes
      every check it held for that session, with the same one follow-up. If
      that fresh reviewer gives no verdict either, those checks are refused at
-     once naming the route and the reason, e.g. "the reviewer on DeepSeek
-     Flash on tend-prs gave no verdict twice, and so did a fresh one on
-     DeepSeek Flash on tend-prs.", the next start waits as above, and Safety
+     once: "the reviewer gave no verdict twice, and so did a fresh one.", the
+     next start waits as above, and Safety
      files one Tend report until a verdict is heard again.
    - When the reviewer cannot be asked (a model is refused, it cannot be
      started, the prompt fails), the check is refused as unavailable and an
@@ -156,16 +152,12 @@ policy names it (`permissions.checker: "safety"`) and the doors it judges.
      repeats fold into it. Nothing more is sent while it lasts. The next
      verdict closes it with one "Safety is reviewing again after N minutes"
      mail.
-   - A reviewer whose turn failed has the provider's words read from its
-     transcript, so the reason names them ("Safety is unavailable: the model
-     provider answered 429 (budget exceeded) for key …"). Over budget (429),
-     401 and 403 refuse every call on that key until Brian changes it: Safety
-     mails him once and shows a banner on its page naming what is blocked,
-     the key and the remedy, refuses checks at once with that reason, starts
-     no reviewers, and lets one check at a time (at most every 4 minutes)
-     probe the key with a reviewer. The first verdict clears the banner and
-     sends one "Safety is reviewing again" mail. With no stand-ins, any other
-     provider error fails only that reviewer's checks.
+   - A reviewer whose turn failed has the error read from its transcript, so
+     the reason names it. While every rung of the ladder is spent, Safety
+     mails each refused session once and shows a banner naming what is
+     blocked and the remedy, refuses checks at once, starts no reviewers, and
+     lets one check at a time (at most every 4 minutes) probe with a reviewer.
+     The first verdict clears the banner and sends one "answers again" mail.
    - After 50 checks it is replaced, but only while its session holds no other
      check. The new reviewer starts before the old one is deleted.
    - **Brian's word in another session.** When a check rests on what Brian

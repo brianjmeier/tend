@@ -38,7 +38,7 @@ const freedAtOf = (entry: ExhaustionEntry): number => entry.until === null ? Num
 const spentAccountsOf = (entries: readonly ExhaustionEntry[]): readonly SpentAccount[] => {
   const signedOut = new Set(entries.filter(entry => entry.window === SIGNED_OUT_WINDOW).map(keyOf))
   const spent = new Map<string, SpentAccount>()
-  for (const entry of entries.filter(each => !signedOut.has(keyOf(each)))) {
+  for (const entry of entries.filter(each => each.model === undefined && !signedOut.has(keyOf(each)))) {
     const freedAt = Math.max(freedAtOf(entry), spent.get(keyOf(entry))?.freedAt ?? 0)
     spent.set(keyOf(entry), { program: entry.program, account: entry.account, freedAt })
   }

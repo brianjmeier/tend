@@ -1,10 +1,13 @@
 import { describe, expect, test } from "bun:test";
 
-import { CHECK_PATIENCE_MS, limitKindOf, type GatedCall, type ReportInput, type SessionRef, type TurnEnd } from "tend";
+import { BUDGET_WINDOW, CHECK_PATIENCE_MS, type AgentChoice, type GatedCall, type ReportInput, type SessionRef, type TurnEnd, type UsageLimit } from "tend";
+import { conversationTestKit } from "tend/testing";
 
 import piBudgetRefusal from "./fixtures/pi-budget-refusal.json";
-import { createReviewer, OUTAGE_COOL_DOWN_MS, REVIEWER_REF, reviewsRef, type HeldChecks, type ReviewerFallback, type ReviewerSessions, type ReviewerTend } from "./reviewer";
-import { SAFETY_LADDER, SAFETY_REVIEWER_PRESETS, SAFETY_REVIEWER_ROUTE, SAFETY_STAND_INS } from "./settings";
+import { blockedBy } from "./ladder-read";
+import { clip } from "./lib/text";
+import type { Blocked } from "./outage";
+import { createReviewer, REVIEWER_REF, reviewsRef, type HeldChecks, type ReviewerSessions, type ReviewerTend, type SpawnRoute } from "./reviewer";
 
 const callOf = (sessionId: string, subject = "git push origin main"): GatedCall => ({
 	sessionId,
@@ -19,6 +22,7 @@ const callOf = (sessionId: string, subject = "git push origin main"): GatedCall 
 	via: null,
 });
 const A = "worker-a";
+const SPENT_BLOCK: Blocked = { line: "pi tend-prs: budget (Budget has been exceeded) until 00:00Z", key: "tend-prs", remedy: "Raise or reset the budget." };
 const MINUTE = 60_000;
 const B = "worker-b";
 
@@ -43,7 +47,7 @@ const reviewerOn = (id: string, caller: string | null, alive = true): Standing =
 type Peer = { id: string; refs: SessionRef[]; station: { id: string; name: string }; archived: boolean };
 const peerOf = (id: string, archived: boolean, station = "safety"): Peer => ({ id, refs: [REVIEWER_REF], station: { id: station, name: station }, archived });
 
-const world = (overrides: Partial<ReviewerSessions> = {}, store: { held?: HeldChecks; deadlineMs?: number; board?: Standing[]; maxReviews?: number; peers?: Peer[] | Error; standing?: Map<string, string>; ahead?: boolean; unjudged?: boolean; route?: ReviewerFallback; standIns?: readonly ReviewerFallback[]; startAt?: number; limitKindOf?: ((text: string) => string | undefined) | null } = {}) => {
+const world = (overrides: Partial<ReviewerSessions> = {}, store: { held?: HeldChecks; deadlineMs?: number; board?: Standing[]; maxReviews?: number; peers?: Peer[] | Error; standing?: Map<string, string>; ahead?: boolean; unjudged?: boolean; spawnRoute?: SpawnRoute; ladderRefusal?: string; blocked?: Blocked; startAt?: number } = {}) => {
 	const mailed: { id: string; to?: "user"; body: string }[] = [];
 	const spawned: { id: string; refs: readonly SessionRef[]; prompt: string; program?: string; model?: string; account?: string }[] = [];
 	const prompts: { id: string; message: string }[] = [];
@@ -79,7 +83,7 @@ const world = (overrides: Partial<ReviewerSessions> = {}, store: { held?: HeldCh
 	const tend: ReviewerTend = { sessions, reports: { file: async (input) => { filed.push(input); return { machine: "local", number: filed.length, title: input.title, joined: 0 }; } }, ...(store.ahead === true ? { memory: { ahead: async ({ session }: { session: string }) => { aheads.push(session); } } } : {}) };
 	const { clock, advance } = manualClock(store.startAt ?? 0);
 	let checks = 0;
-	const reviewer = createReviewer({ stationId: "safety", preamble: () => "PREAMBLE", clock, newCheckId: () => `chk-${String(++checks)}`, held: store.held ?? new Map(), maxReviews: store.maxReviews ?? 2, deadlineMs: store.deadlineMs ?? 1_000, promptGraceMs: 300, restartWaitMs: 100, restartWaitMostMs: 300, settleMs: 50, outageAlertMs: 15 * MINUTE, standing: async (caller) => store.standing?.get(caller) ?? "", onFresh: (caller) => { fresh.push(caller); }, report: (line) => { reports.push(line); }, unjudged: store.unjudged === true ? (reason) => ({ unjudged: true, reason }) : null, route: store.route ?? null, standIns: store.standIns ?? [], limitKindOf: store.limitKindOf === undefined ? limitKindOf : store.limitKindOf });
+	const reviewer = createReviewer({ stationId: "safety", preamble: () => "PREAMBLE", clock, newCheckId: () => `chk-${String(++checks)}`, held: store.held ?? new Map(), maxReviews: store.maxReviews ?? 2, deadlineMs: store.deadlineMs ?? 1_000, promptGraceMs: 300, restartWaitMs: 100, restartWaitMostMs: 300, settleMs: 50, outageAlertMs: 15 * MINUTE, standing: async (caller) => store.standing?.get(caller) ?? "", onFresh: (caller) => { fresh.push(caller); }, report: (line) => { reports.push(line); }, unjudged: store.unjudged === true ? (reason) => ({ unjudged: true, reason }) : null, spawnRoute: () => store.spawnRoute ?? null, ladderRefusal: () => store.ladderRefusal ?? null, blockedOf: async () => store.blocked ?? SPENT_BLOCK });
 	const review = (caller: string, subject?: string, signal = new AbortController().signal) => reviewer.review(tend, board, callOf(caller, subject), "delta", null, [], [], null, signal);
 	const answer = (sessionId: string, check: string, allow = true, reason = "ok") => reviewer.verdict(sessionId, { check, allow, reason }, board);
 	const fail = (id: string, conversation: Glance = { status: "failed" }) => { board.find((session) => session.id === id)!.conversation = { revision: 0, ...conversation }; };
@@ -712,7 +716,7 @@ describe("Brian's standing words", () => {
 
 	test("a check still reaches the reviewer when they cannot be read", async () => {
 		const made = world({}, {});
-		const reviewer = createReviewer({ stationId: "safety", preamble: () => "PREAMBLE", unjudged: null, route: null, standIns: [], limitKindOf: null, clock: manualClock(0).clock, newCheckId: () => "chk-1", held: new Map(), maxReviews: 2, deadlineMs: 1_000, promptGraceMs: 300, restartWaitMs: 100, restartWaitMostMs: 300, settleMs: 50, outageAlertMs: MINUTE, standing: async () => { throw new Error("transcript gone"); }, onFresh: () => {}, report: (line) => { made.reports.push(line); } });
+		const reviewer = createReviewer({ stationId: "safety", preamble: () => "PREAMBLE", unjudged: null, spawnRoute: () => null, ladderRefusal: () => null, blockedOf: async () => SPENT_BLOCK, clock: manualClock(0).clock, newCheckId: () => "chk-1", held: new Map(), maxReviews: 2, deadlineMs: 1_000, promptGraceMs: 300, restartWaitMs: 100, restartWaitMostMs: 300, settleMs: 50, outageAlertMs: MINUTE, standing: async () => { throw new Error("transcript gone"); }, onFresh: () => {}, report: (line) => { made.reports.push(line); } });
 		const pending = reviewer.review(made.tend, made.board, callOf(A), "delta", null, [], [], null, new AbortController().signal);
 		await settle();
 		expect(made.spawned[0]!.prompt).toStartWith("PREAMBLE\n\nCheck chk-1");
@@ -724,7 +728,7 @@ describe("Brian's standing words", () => {
 	const staleAfter = (failures: number) => {
 		let reads = 0;
 		const made = world({}, {});
-		const reviewer = createReviewer({ stationId: "safety", preamble: () => "PREAMBLE", unjudged: null, route: null, standIns: [], limitKindOf: null, clock: manualClock(0).clock, newCheckId: () => "chk-1", held: new Map(), maxReviews: 2, deadlineMs: 1_000, promptGraceMs: 300, restartWaitMs: 100, restartWaitMostMs: 300, settleMs: 50, outageAlertMs: MINUTE, standing: async () => {
+		const reviewer = createReviewer({ stationId: "safety", preamble: () => "PREAMBLE", unjudged: null, spawnRoute: () => null, ladderRefusal: () => null, blockedOf: async () => SPENT_BLOCK, clock: manualClock(0).clock, newCheckId: () => "chk-1", held: new Map(), maxReviews: 2, deadlineMs: 1_000, promptGraceMs: 300, restartWaitMs: 100, restartWaitMostMs: 300, settleMs: 50, outageAlertMs: MINUTE, standing: async () => {
 			reads += 1;
 			if (reads <= failures) throw Object.assign(new Error("The conversation timeline changed; refresh this view"), { code: "stale-content" });
 			return "STANDING: yes, request him and Alan";
@@ -837,7 +841,7 @@ describe("a reviewer the daemon stopped is not a failure", () => {
 });
 
 describe("a reviewer whose turn ends without a verdict", () => {
-	const NO_VERDICT = "The Safety reviewer could not deliver a verdict: the reviewer on Safety's own model gave no verdict twice, and so did a fresh one on Safety's own model.";
+	const NO_VERDICT = "The Safety reviewer could not deliver a verdict: the reviewer gave no verdict twice, and so did a fresh one.";
 
 	const silent = async (made: ReturnType<typeof world>, id: string) => {
 		made.settled(id);
@@ -874,16 +878,6 @@ describe("a reviewer whose turn ends without a verdict", () => {
 		expect(made.spawned.map((entry) => entry.id)).toEqual(["reviewer-1", "reviewer-2"]);
 		made.answer("reviewer-2", "chk-1");
 		expect(await pending).toEqual({ allow: true, reason: "ok" });
-	});
-
-	test("the unavailable answer names the model the reviewers ran on and that each gave no verdict twice", async () => {
-		const made = world({}, { deadlineMs: 30 * 60_000, maxReviews: 50, route: SAFETY_REVIEWER_ROUTE });
-		const held = made.review(A);
-		held.catch(() => undefined);
-		await settle();
-		await quietFor(made, "reviewer-1");
-		await quietFor(made, "reviewer-2");
-		await expect(held).rejects.toThrow("The Safety reviewer could not deliver a verdict: the reviewer on DeepSeek Flash on tend-prs gave no verdict twice, and so did a fresh one on DeepSeek Flash on tend-prs.");
 	});
 
 	test("its replacement is handed Brian's standing words before the checks it takes over", async () => {
@@ -1114,19 +1108,17 @@ describe("an outage: Safety cannot ask its reviewer", () => {
 	});
 });
 
-describe("a model provider that refuses the reviewers' key", () => {
-	const BUDGET = piBudgetRefusal.transcript[0]!.item.parts[0]!.text;
-	const NAMED = "Safety is unavailable: the model provider answered 429 (budget exceeded) for key brian-prs-automation-key.";
-	const C = "worker-c";
-	const BACK = "Model key brian-prs-automation-key answers again (down 00:00Z–00:00Z, 0 min). Safety is reviewing again; Fixers and Reviewers are resuming.";
-	const capturedFailure = (text: string) => piBudgetRefusal.transcript.map((row, at) => at === 0 ? { item: { ...row.item, parts: [{ ...row.item.parts[0]!, text }] } } : row);
 
-	const refusing = () => {
+describe("a reviewer whose turn failed keeps its error", () => {
+	const BUDGET = piBudgetRefusal.transcript[0]!.item.parts[0]!.text;
+	const failedWith = (text: string) => piBudgetRefusal.transcript.map((row, at) => at === 0 ? { item: { ...row.item, parts: [{ ...row.item.parts[0]!, text }] } } : row);
+
+	const erring = () => {
 		const errors = new Map<string, string>();
 		const made = world({
 			transcript: async ({ id }: { id: string }) => {
 				if (!made.board.some((session) => session.id === id)) throw new Error(`The session "${id}" does not exist.`);
-				return { items: errors.has(id) ? capturedFailure(errors.get(id)!) : [] };
+				return { items: errors.has(id) ? failedWith(errors.get(id)!) : [] };
 			},
 		} as Partial<ReviewerSessions>, { deadlineMs: 30 * MINUTE, maxReviews: 50 });
 		const turnFails = async (id: string, text: string) => {
@@ -1135,14 +1127,6 @@ describe("a model provider that refuses the reviewers' key", () => {
 			await made.reconcile();
 		};
 		return { ...made, turnFails };
-	};
-
-	const outageOpen = async (made: ReturnType<typeof refusing>) => {
-		const first = made.review(A);
-		first.catch(() => undefined);
-		await settle();
-		await made.turnFails("reviewer-1", BUDGET);
-		return { first };
 	};
 
 	test("a Tend that cannot read a reviewer's transcript says where it looked and opens no outage", async () => {
@@ -1172,16 +1156,30 @@ describe("a model provider that refuses the reviewers' key", () => {
 		await expect(first).rejects.toThrow("its last turn ended in an error, and neither its turn end nor its transcript said why.");
 	});
 
-	test("a reviewer retired right after its turn failed still names the refusal, because its transcript is read before it is deleted", async () => {
-		const made = refusing();
-		const { first } = await outageOpen(made);
-		await expect(first).rejects.toThrow(NAMED);
+	test("a reviewer retired right after its turn failed names the transcript's error as a plain failure, read before it is deleted, and opens no outage", async () => {
+		const made = erring();
+		const first = made.review(A);
+		first.catch(() => undefined);
+		await settle();
+		await made.turnFails("reviewer-1", BUDGET);
+		await expect(first).rejects.toThrow(`The Safety reviewer could not run: its last turn ended in an error: ${BUDGET}`);
 		expect(made.deleted).toContain("reviewer-1");
-		expect(made.board.some((session) => session.id === "reviewer-1")).toBe(false);
+		expect(made.reports).toContain(`The Safety reviewer reviewer-1 for worker-a could not run: its last turn ended in an error: ${BUDGET}`);
+		expect(made.reviewer.alert()).toBeNull();
+	});
+
+	test("a long error is clipped", async () => {
+		const made = erring();
+		const long = `500 ${"x".repeat(400)}`;
+		const first = made.review(A);
+		first.catch(() => undefined);
+		await settle();
+		await made.turnFails("reviewer-1", long);
+		await expect(first).rejects.toThrow(`The Safety reviewer could not run: its last turn ended in an error: ${clip(long, 300)}`);
 	});
 
 	test("an error from an earlier turn is not this turn's reason", async () => {
-		const earlier = [...capturedFailure(BUDGET), { item: { role: "user", parts: [{ kind: "text", text: "Check chk-1" }] } }, ...piBudgetRefusal.transcript.slice(1)];
+		const earlier = [...failedWith(BUDGET), { item: { role: "user", parts: [{ kind: "text", text: "Check chk-1" }] } }, ...piBudgetRefusal.transcript.slice(1)];
 		const made = world({ transcript: async () => ({ items: earlier }) } as Partial<ReviewerSessions>, { deadlineMs: 30 * MINUTE });
 		const first = made.review(A);
 		first.catch(() => undefined);
@@ -1192,220 +1190,21 @@ describe("a model provider that refuses the reviewers' key", () => {
 		expect(made.reviewer.alert()).toBeNull();
 	});
 
-	test("the refused check's reason and the journal name the budget and the key, never a bare error", async () => {
-		const made = refusing();
-		await expect((await outageOpen(made)).first).rejects.toThrow(NAMED);
-		expect(made.reports).toContain("The Safety reviewer reviewer-1 for worker-a could not run: the model provider answered 429 (budget exceeded) for key brian-prs-automation-key");
-		expect(made.reports.join("\n")).not.toContain("its last turn ended in an error");
-	});
-
-	test("queued calls while the key is refused raise exactly one alert, on the board and once to each refused session", async () => {
-		const made = refusing();
-		await outageOpen(made);
-		for (const caller of [A, B, C, B, C]) await expect(made.review(caller)).rejects.toThrow(NAMED);
-		await made.reconcile();
-		await made.reviewer.flushOutage(made.tend);
-		const alert = made.reviewer.alert();
-		expect(made.mailed).toEqual([A, B, C].map((id) => ({ id, to: "user", body: alert! })));
-		expect(alert).toBe("Safety, the namer and Fixers' comment triage are blocked: the model provider answered 429 (budget exceeded) for key brian-prs-automation-key. Raise or reset the budget.");
-		expect(made.filed).toEqual([]);
-	});
-
-	test("no reviewer spawns while the key is refused, apart from one probe at a time", async () => {
-		const made = refusing();
-		await outageOpen(made);
-		await made.reviewer.gated(made.tend, made.board, [A, B, C], running);
-		await expect(made.review(B)).rejects.toThrow(NAMED);
-		expect(made.spawned).toHaveLength(1);
-		made.advance(300);
-		const probe = made.review(B);
-		probe.catch(() => undefined);
+	test("a failed turn fails only that call: no alert, and another caller's check still spawns its reviewer", async () => {
+		const made = erring();
+		const first = made.review(A);
+		first.catch(() => undefined);
 		await settle();
-		await expect(made.review(C)).rejects.toThrow(NAMED);
-		await made.reviewer.gated(made.tend, made.board, [A, B, C], running);
-		expect(made.spawned.map((entry) => entry.id)).toEqual(["reviewer-1", "reviewer-2"]);
-		await made.turnFails("reviewer-2", BUDGET);
-		await expect(probe).rejects.toThrow(NAMED);
-		await expect(made.review(C)).rejects.toThrow(NAMED);
+		await made.turnFails("reviewer-1", `500 {"error":{"message":"Internal server error"}}`);
+		await expect(first).rejects.toThrow(`The Safety reviewer could not run: its last turn ended in an error: 500 {"error":{"message":"Internal server error"}}`);
+		const other = made.review(B);
+		await settle();
 		expect(made.spawned).toHaveLength(2);
-		await made.reviewer.flushOutage(made.tend);
-		expect(made.mailed.map((mail) => mail.id)).toEqual([A, B, C]);
-	});
-
-	test("a probe that is answered clears the alert, and the next queued call gets a real verdict", async () => {
-		const made = refusing();
-		await outageOpen(made);
-		await made.reviewer.flushOutage(made.tend);
-		made.advance(300);
-		const probe = made.review(B);
-		await settle();
 		made.answer("reviewer-2", "chk-2");
-		expect(await probe).toEqual({ allow: true, reason: "ok" });
-		await made.reviewer.flushOutage(made.tend);
-		expect(made.reviewer.alert()).toBeNull();
-		expect(made.mailed.map((mail) => [mail.id, mail.body])).toEqual([[A, made.mailed[0]!.body], [A, BACK]]);
-		expect(made.reviewer.back()).toBe(BACK);
-		const next = made.review(C);
-		await settle();
-		made.answer("reviewer-3", "chk-3", false, "Brian asked for a branch.");
-		expect(await next).toEqual({ allow: false, reason: "Brian asked for a branch." });
-	});
-
-	test("every session refused while the key was down hears once that it answers again, and a later review sends nothing more", async () => {
-		const made = refusing();
-		await outageOpen(made);
-		for (const caller of [B, C, B]) await expect(made.review(caller)).rejects.toThrow(NAMED);
-		await made.reviewer.flushOutage(made.tend);
-		made.mailed.length = 0;
-		made.advance(30 * MINUTE);
-		const probe = made.review(B);
-		await settle();
-		made.answer("reviewer-2", "chk-2");
-		await probe;
-		await made.reviewer.flushOutage(made.tend);
-		const back = "Model key brian-prs-automation-key answers again (down 00:00Z–00:30Z, 30 min). Safety is reviewing again; Fixers and Reviewers are resuming.";
-		expect(made.mailed.map((mail) => [mail.id, mail.body])).toEqual([[A, back], [B, back], [C, back]]);
-		const next = made.review(C);
-		await settle();
-		made.answer("reviewer-3", "chk-3");
-		await next;
-		await made.reviewer.flushOutage(made.tend);
-		expect(made.mailed).toHaveLength(3);
-	});
-
-	for (const [name, text, reason] of [
-		["a 500", `500 {"error":{"message":"Internal server error"}}`, "The Safety reviewer could not run: the model provider answered 500: Internal server error"],
-		["a timeout", "Request timed out.", "The Safety reviewer could not run: the model provider's call failed: Request timed out."],
-	] as const) {
-		test(`${name} fails only that call: no alert, and another caller's check still spawns its reviewer`, async () => {
-			const made = refusing();
-			const first = made.review(A);
-			first.catch(() => undefined);
-			await settle();
-			await made.turnFails("reviewer-1", text);
-			await expect(first).rejects.toThrow(reason);
-			const other = made.review(B);
-			await settle();
-			expect(made.spawned).toHaveLength(2);
-			made.answer("reviewer-2", "chk-2");
-			expect(await other).toEqual({ allow: true, reason: "ok" });
-			await made.reviewer.flushOutage(made.tend);
-			expect(made.mailed).toEqual([]);
-			expect(made.reviewer.alert()).toBeNull();
-		});
-	}
-});
-
-describe("a reviewers' key over budget falls back to Haiku", () => {
-	const BUDGET = piBudgetRefusal.transcript[0]!.item.parts[0]!.text;
-	const HAIKU: ReviewerFallback = { program: "claude-code", account: null, model: { modelId: "claude-haiku-5-5" }, label: "Haiku" };
-	const LABEL = "reviewed by Haiku while Safety's model key is over its budget";
-	const SUBJECT = "rm -r build";
-	const failedWith = (text: string) => piBudgetRefusal.transcript.map((row, at) => at === 0 ? { item: { ...row.item, parts: [{ ...row.item.parts[0]!, text }] } } : row);
-
-	const overBudget = (standIns: readonly ReviewerFallback[] = [HAIKU]) => {
-		const errors = new Map<string, string>();
-		const made = world({
-			transcript: async ({ id }: { id: string }) => ({ items: errors.has(id) ? failedWith(errors.get(id)!) : [] }),
-		} as Partial<ReviewerSessions>, { deadlineMs: 30 * MINUTE, maxReviews: 50, standIns });
-		const turnFails = async (id: string, text = BUDGET) => {
-			errors.set(id, text);
-			made.fail(id, piBudgetRefusal.glance as Glance);
-			await made.reconcile();
-		};
-		return { ...made, turnFails };
-	};
-
-	const onHaiku = async (made: ReturnType<typeof overBudget>) => {
-		const first = made.review(A, SUBJECT);
-		await settle();
-		await made.turnFails("reviewer-1");
-		return { first };
-	};
-
-	test("a check held by a reviewer whose key is over budget goes to a fresh Haiku reviewer, and its verdict is labelled; no outage opens", async () => {
-		const made = overBudget();
-		const { first } = await onHaiku(made);
-		expect(made.spawned.map(({ id, program, model }) => ({ id, program, model }))).toEqual([{ id: "reviewer-1", program: undefined, model: undefined }, { id: "reviewer-2", program: "claude-code", model: "claude-haiku-5-5" }]);
-		expect(made.spawned[1]!.prompt).toContain(SUBJECT);
-		expect(made.deleted).toContain("reviewer-1");
-		made.answer("reviewer-2", "chk-1", false, "Brian asked for a branch.");
-		expect(await first).toEqual({ allow: false, reason: `Brian asked for a branch. (${LABEL})` });
-	});
-
-	test("the switch is said once on the board and in the journal, and no one is mailed an outage", async () => {
-		const made = overBudget();
-		const { first } = await onHaiku(made);
-		made.answer("reviewer-2", "chk-1");
-		await first;
+		expect(await other).toEqual({ allow: true, reason: "ok" });
 		await made.reviewer.flushOutage(made.tend);
 		expect(made.mailed).toEqual([]);
-		expect(made.filed).toEqual([]);
-		expect(made.reviewer.alert()).toBe("Safety's reviewers run on Haiku: the model provider answered 429 (budget exceeded) for key brian-prs-automation-key. Raise or reset the budget.");
-		expect(made.reports.filter((line) => line.startsWith("Safety's reviewers run on Haiku"))).toHaveLength(1);
-	});
-
-	test("while on Haiku another caller's reviewer starts on Haiku too", async () => {
-		const made = overBudget();
-		const { first } = await onHaiku(made);
-		made.answer("reviewer-2", "chk-1");
-		await first;
-		const other = made.review(B, SUBJECT);
-		await settle();
-		expect(made.spawned[2]).toMatchObject({ id: "reviewer-3", program: "claude-code", model: "claude-haiku-5-5" });
-		made.answer("reviewer-3", "chk-2");
-		expect(await other).toEqual({ allow: true, reason: `ok (${LABEL})` });
-	});
-
-	test("when the Haiku reviewer fails too, its check is refused and the next one is not judged: Safety fails closed", async () => {
-		const made = overBudget();
-		const { first } = await onHaiku(made);
-		first.catch(() => undefined);
-		await made.turnFails("reviewer-2", `API Error: 429 {"type":"error","error":{"type":"rate_limit_error","message":"usage limit reached"}}`);
-		await expect(first).rejects.toThrow("Safety is unavailable: every reviewer route is out. Safety's own model: the model provider answered 429 (budget exceeded) for key brian-prs-automation-key; Haiku: the model provider answered 429 (rate limited): usage limit reached.");
-		const next = made.review(B, SUBJECT);
-		next.catch(() => undefined);
-		await settle();
-		await expect(next).rejects.toThrow();
-		expect(made.spawned).toHaveLength(2);
-	});
-
-	test("after the probe wait a fresh reviewer tries the key again; once it answers, reviewers run on the key and the label is gone", async () => {
-		const made = overBudget();
-		const { first } = await onHaiku(made);
-		made.answer("reviewer-2", "chk-1");
-		await first;
-		made.advance(300);
-		const probe = made.review(B, SUBJECT);
-		await settle();
-		expect(made.spawned[2]!.program).toBeUndefined();
-		made.answer("reviewer-3", "chk-2");
-		expect(await probe).toEqual({ allow: true, reason: "ok" });
 		expect(made.reviewer.alert()).toBeNull();
-		expect(made.reports).toContain("Safety's reviewers run on their own model again.");
-	});
-
-	test("a probe the key refuses again hands its check to Haiku, so nothing is refused", async () => {
-		const made = overBudget();
-		const { first } = await onHaiku(made);
-		made.answer("reviewer-2", "chk-1");
-		await first;
-		made.advance(300);
-		const probe = made.review(B, SUBJECT);
-		await settle();
-		await made.turnFails("reviewer-3");
-		expect(made.spawned[3]).toMatchObject({ id: "reviewer-4", program: "claude-code" });
-		made.answer("reviewer-4", "chk-2");
-		expect(await probe).toEqual({ allow: true, reason: `ok (${LABEL})` });
-	});
-
-	test("health names the route reviewers run on now, and the stand-in while Safety's own model is out", async () => {
-		const made = overBudget();
-		expect(made.reviewer.health()).toEqual({ lastVerdictAt: null, answered: 0, route: "Safety's own model" });
-		const { first } = await onHaiku(made);
-		made.answer("reviewer-2", "chk-1");
-		await first;
-		expect(made.reviewer.health()).toEqual({ lastVerdictAt: new Date(0).toISOString(), answered: 1, route: "Haiku: Safety's own model is out, the model provider answered 429 (budget exceeded) for key brian-prs-automation-key" });
 	});
 
 	test("health counts the verdicts of the last 10 minutes and keeps the time of the last one", async () => {
@@ -1415,501 +1214,204 @@ describe("a reviewers' key over budget falls back to Haiku", () => {
 		made.advance(MINUTE);
 		made.answer("reviewer-1", "chk-1");
 		await pending;
-		expect(made.reviewer.health()).toMatchObject({ lastVerdictAt: new Date(MINUTE).toISOString(), answered: 1 });
+		expect(made.reviewer.health()).toEqual({ lastVerdictAt: new Date(MINUTE).toISOString(), answered: 1 });
 		made.advance(10 * MINUTE + 1);
-		expect(made.reviewer.health()).toMatchObject({ lastVerdictAt: new Date(MINUTE).toISOString(), answered: 0 });
+		expect(made.reviewer.health()).toEqual({ lastVerdictAt: new Date(MINUTE).toISOString(), answered: 0 });
+	});
+});
+
+describe("where a fresh reviewer runs", () => {
+	const FLASH = { provider: "litellm", modelId: "fireworks/global/deepseek-v4-1-flash" };
+
+	test("it spawns on the spawn route's program and model and names no account, so the daemon's ladder fills it", async () => {
+		const made = world({}, { spawnRoute: { program: "pi", model: FLASH } });
+		void made.review(A);
+		await settle();
+		expect(made.spawned.map(({ program, model, account }) => ({ program, model, account }))).toEqual([{ program: "pi", model: FLASH.modelId, account: undefined }]);
 	});
 
-	test("Safety's reviewers run on pi with the tend-prs key, and over its budget on pi with tend-backup; tend-base is never chosen", async () => {
-		const errors = new Map<string, string>();
-		const made = world({
-			transcript: async ({ id }: { id: string }) => ({ items: errors.has(id) ? failedWith(errors.get(id)!) : [] }),
-		} as Partial<ReviewerSessions>, { deadlineMs: 30 * MINUTE, maxReviews: 50, route: SAFETY_REVIEWER_ROUTE, standIns: SAFETY_STAND_INS });
-		const first = made.review(A, SUBJECT);
+	test("with no spawn route it names no program, and the station's agent policy picks", async () => {
+		const made = world();
+		void made.review(A);
 		await settle();
-		errors.set("reviewer-1", BUDGET);
-		made.fail("reviewer-1", piBudgetRefusal.glance as Glance);
+		expect(made.spawned.map(({ program, model, account }) => ({ program, model, account }))).toEqual([{ program: undefined, model: undefined, account: undefined }]);
+	});
+
+	test("a ladder Safety refuses answers every check with its reason, asks no one, and gated starts no reviewer", async () => {
+		const refusal = "Opus 5.5 on tend-prs has no price, and Safety runs only on priced models.";
+		const made = world({}, { ladderRefusal: refusal });
+		await expect(made.review(A)).rejects.toThrow(`Safety is unavailable: ${refusal}`);
+		await made.reviewer.gated(made.tend, made.board, [A, B], running);
+		expect(made.spawned).toEqual([]);
+		expect(made.prompts).toEqual([]);
+	});
+});
+
+describe("a reviewer the daemon holds because every step of its ladder is spent", () => {
+	const HELD_UNTIL = "2026-11-14T00:00:00.000Z";
+	const SPENT = `Safety is unavailable: every step of its ladder is spent until ${HELD_UNTIL}.`;
+	const STANDING = `Safety is unavailable: ${SPENT_BLOCK.line}.`;
+	const ALERT = `Safety, the namer and Fixers' comment triage are blocked: ${SPENT_BLOCK.line}. ${SPENT_BLOCK.remedy}`;
+	const BACK = "Model key tend-prs answers again (down 00:00Z–00:00Z, 0 min). Safety is reviewing again; Fixers and Reviewers are resuming.";
+	const C = "worker-c";
+	const holding = () => world({}, { deadlineMs: 30 * MINUTE, maxReviews: 50, unjudged: true });
+	const held = async (made: ReturnType<typeof world>, id: string, until: string | null = HELD_UNTIL) => {
+		made.fail(id, { status: "idle", waitingForAgent: { until } });
 		await made.reconcile();
-		made.answer("reviewer-2", "chk-1");
-		expect(await first).toEqual({ allow: true, reason: "ok (reviewed by DeepSeek Flash on tend-backup while Safety's model key is over its budget)" });
-		made.advance(300);
-		const probe = made.review(B, SUBJECT);
-		await settle();
-		made.answer("reviewer-3", "chk-2");
-		expect(await probe).toEqual({ allow: true, reason: "ok" });
-		const route = { program: "pi", model: "fireworks/global/deepseek-v4-1-flash" };
-		expect(made.spawned.map(({ id, program, model, account }) => ({ id, program, model, account }))).toEqual([
-			{ id: "reviewer-1", ...route, account: "tend-prs" },
-			{ id: "reviewer-2", ...route, account: "tend-backup" },
-			{ id: "reviewer-3", ...route, account: "tend-prs" },
-		]);
-		expect(made.spawned.some((spawn) => spawn.account === "tend-base")).toBe(false);
-	});
-
-	test("the stand-ins are walked in order: over-budget tend-backup hands its check to the next one", async () => {
-		const NEXT: ReviewerFallback = { program: "pi", account: "tend-spare", model: { provider: "litellm", modelId: "fireworks/global/deepseek-v4-1-flash" }, label: "DeepSeek Flash on tend-spare" };
-		const made = overBudget([SAFETY_STAND_INS[0]!, NEXT]);
-		const { first } = await onHaiku(made);
-		await made.turnFails("reviewer-2");
-		expect(made.spawned.map(({ account }) => account)).toEqual([undefined, "tend-backup", "tend-spare"]);
-		made.answer("reviewer-3", "chk-1");
-		expect(await first).toEqual({ allow: true, reason: "ok (reviewed by DeepSeek Flash on tend-spare while Safety's model key is over its budget)" });
-	});
-
-	test("a stand-in that cannot start (its account is absent) is skipped for the next one", async () => {
-		const NEXT: ReviewerFallback = { program: "pi", account: "tend-spare", model: { provider: "litellm", modelId: "fireworks/global/deepseek-v4-1-flash" }, label: "DeepSeek Flash on tend-spare" };
-		const errors = new Map<string, string>();
-		let ids = 0;
-		const spawnedOn: (string | undefined)[] = [];
-		const made = world({
-			transcript: async ({ id }: { id: string }) => ({ items: errors.has(id) ? failedWith(errors.get(id)!) : [] }),
-			spawn: async (input) => {
-				spawnedOn.push(input.conversation?.account);
-				if (input.conversation?.account === "tend-backup") throw new Error("pi has no account tend-backup on this machine");
-				const id = `reviewer-${String(++ids)}`;
-				made.board.push({ id, alive: true, refs: input.refs ?? [] });
-				return { id };
-			},
-		} as Partial<ReviewerSessions>, { deadlineMs: 30 * MINUTE, maxReviews: 50, standIns: [SAFETY_STAND_INS[0]!, NEXT] });
-		const first = made.review(A, SUBJECT);
-		await settle();
-		errors.set("reviewer-1", BUDGET);
-		made.fail("reviewer-1", piBudgetRefusal.glance as Glance);
-		await made.reconcile();
-		expect(spawnedOn).toEqual([undefined, "tend-backup", "tend-spare"]);
-		made.answer("reviewer-2", "chk-1");
-		expect(await first).toEqual({ allow: true, reason: "ok (reviewed by DeepSeek Flash on tend-spare while Safety's model key is over its budget)" });
-	});
-
-	test("when every route is out, the unavailable answer and the page name each one and why", async () => {
-		const made = overBudget([SAFETY_STAND_INS[0]!]);
-		const { first } = await onHaiku(made);
-		first.catch(() => undefined);
-		await made.turnFails("reviewer-2");
-		const why = "the model provider answered 429 (budget exceeded) for key brian-prs-automation-key";
-		const every = `Safety's own model: ${why}; DeepSeek Flash on tend-backup: ${why}`;
-		await expect(first).rejects.toThrow(`Safety is unavailable: every reviewer route is out. ${every}.`);
-		expect(made.reviewer.alert()).toContain(every);
-	});
-
-	test("with no fallback declared the over-budget key still opens the outage as before", async () => {
-		const made = overBudget([]);
-		const first = made.review(A, SUBJECT);
+	};
+	const outageOpen = async (made: ReturnType<typeof world>) => {
+		const first = made.review(A);
 		first.catch(() => undefined);
 		await settle();
-		await made.turnFails("reviewer-1");
-		await expect(first).rejects.toThrow("Safety is unavailable: the model provider answered 429 (budget exceeded) for key brian-prs-automation-key.");
+		await held(made, "reviewer-1");
+		return { first };
+	};
+
+	test("its owed checks are refused at once and never allowed, it is deleted, and the outage opens", async () => {
+		const made = holding();
+		const { first } = await outageOpen(made);
+		await expect(first).rejects.toThrow(SPENT);
+		expect(made.deleted).toEqual(["reviewer-1"]);
+		expect(made.reviewer.alert()).toBe(ALERT);
+	});
+
+	test("held with no known time, it says only that every step is spent", async () => {
+		const made = holding();
+		const first = made.review(A);
+		first.catch(() => undefined);
+		await settle();
+		await held(made, "reviewer-1", null);
+		await expect(first).rejects.toThrow("Safety is unavailable: every step of its ladder is spent.");
+	});
+
+	test("a held reviewer that owes nothing is left alone", async () => {
+		const made = holding();
+		await made.reviewer.gated(made.tend, made.board, [A], running);
+		made.answer("reviewer-1", "ready-worker-a", true, "Ready.");
+		await held(made, "reviewer-1");
+		expect(made.deleted).toEqual([]);
+		expect(made.reviewer.alert()).toBeNull();
+	});
+
+	test("queued calls while every step is spent raise exactly one alert, on the board and once to each refused session", async () => {
+		const made = holding();
+		await outageOpen(made);
+		for (const caller of [A, B, C, B, C]) await expect(made.review(caller)).rejects.toThrow(STANDING);
+		await made.reconcile();
+		await made.reviewer.flushOutage(made.tend);
+		expect(made.mailed).toEqual([A, B, C].map((id) => ({ id, to: "user", body: ALERT })));
+		expect(made.filed).toEqual([]);
+	});
+
+	test("no reviewer spawns while every step is spent, apart from one probe at a time", async () => {
+		const made = holding();
+		await outageOpen(made);
+		await made.reviewer.gated(made.tend, made.board, [A, B, C], running);
+		await expect(made.review(B)).rejects.toThrow(STANDING);
 		expect(made.spawned).toHaveLength(1);
+		made.advance(300);
+		const probe = made.review(B);
+		probe.catch(() => undefined);
+		await settle();
+		await expect(made.review(C)).rejects.toThrow(STANDING);
+		await made.reviewer.gated(made.tend, made.board, [A, B, C], running);
+		expect(made.spawned.map((entry) => entry.id)).toEqual(["reviewer-1", "reviewer-2"]);
+		await held(made, "reviewer-2");
+		await expect(probe).rejects.toThrow(SPENT);
+		await expect(made.review(C)).rejects.toThrow(STANDING);
+		expect(made.spawned).toHaveLength(2);
+	});
+
+	test("a probe that is answered clears the alert, and the next call gets a real verdict", async () => {
+		const made = holding();
+		await outageOpen(made);
+		await made.reviewer.flushOutage(made.tend);
+		made.advance(300);
+		const probe = made.review(B);
+		await settle();
+		made.answer("reviewer-2", "chk-2");
+		expect(await probe).toEqual({ allow: true, reason: "ok" });
+		await made.reviewer.flushOutage(made.tend);
+		expect(made.reviewer.alert()).toBeNull();
+		expect(made.mailed.map((mail) => [mail.id, mail.body])).toEqual([[A, ALERT], [A, BACK]]);
+		const next = made.review(C);
+		await settle();
+		made.answer("reviewer-3", "chk-3", false, "Brian asked for a branch.");
+		expect(await next).toEqual({ allow: false, reason: "Brian asked for a branch." });
 	});
 });
 
-describe("Brian moves the reviewers to another route", () => {
-	const HAIKU_WORK: ReviewerFallback = { program: "claude-code", account: "work", model: { modelId: "haiku" }, label: "Haiku on Claude Code (work)" };
+describe("a reviewer riding the safety ladder", () => {
+	const FLASH = { provider: "litellm", modelId: "fireworks/global/deepseek-v4-1-flash" };
+	const RUNGS: readonly AgentChoice[] = [{ program: "pi", account: "tend-prs", model: FLASH }, { program: "pi", account: "tend-backup", model: FLASH }];
+	const DEVBOX_BUDGET: UsageLimit = { window: BUDGET_WINDOW, exhausted: true, detail: "Pi's budget limit is reached.", reason: "Budget has been exceeded" };
+	const RESETS = "2026-11-14T00:00:00.000Z";
 
-	test("the next check goes to a fresh reviewer on the route he picked, and the one on the old route is deleted", async () => {
-		const made = world({}, { deadlineMs: 30 * MINUTE, maxReviews: 50, route: SAFETY_REVIEWER_ROUTE, standIns: SAFETY_STAND_INS });
-		const first = made.review(A, "ls");
-		await settle();
-		made.answer("reviewer-1", "chk-1");
-		await first;
-		made.reviewer.reroute({ route: HAIKU_WORK, standIns: SAFETY_STAND_INS });
-		const second = made.review(A, "ls");
-		await settle();
-		expect(made.spawned.map(({ id, program, model, account }) => ({ id, program, model, account }))).toEqual([
-			{ id: "reviewer-1", program: "pi", model: "fireworks/global/deepseek-v4-1-flash", account: "tend-prs" },
-			{ id: "reviewer-2", program: "claude-code", model: "haiku", account: "work" },
-		]);
-		expect(made.deleted).toContain("reviewer-1");
-		made.answer("reviewer-2", "chk-2");
-		expect(await second).toEqual({ allow: true, reason: "ok" });
-	});
-
-	test("switching back puts the next check on pi again", async () => {
-		const made = world({}, { deadlineMs: 30 * MINUTE, maxReviews: 50, route: HAIKU_WORK, standIns: SAFETY_STAND_INS });
-		const first = made.review(A, "ls");
-		await settle();
-		made.answer("reviewer-1", "chk-1");
-		await first;
-		made.reviewer.reroute({ route: SAFETY_REVIEWER_ROUTE, standIns: SAFETY_STAND_INS });
-		const second = made.review(A, "ls");
-		await settle();
-		expect(made.spawned.map(({ program, account }) => ({ program, account }))).toEqual([{ program: "claude-code", account: "work" }, { program: "pi", account: "tend-prs" }]);
-		made.answer("reviewer-2", "chk-2");
-		expect(await second).toEqual({ allow: true, reason: "ok" });
-	});
-});
-
-describe("a provider outage moves the reviewers off that provider", () => {
-	const FIREWORKS_502 = `502 {"error":{"message":"litellm.BadGatewayError: Fireworks_aiException - BAD_GATEWAY","type":null,"param":null,"code":"502"}}`;
-	const FIREWORKS_LINE = "the model provider answered 502: litellm.BadGatewayError: Fireworks_aiException - BAD_GATEWAY";
-	const OPENAI_502 = `502 {"error":{"message":"litellm.BadGatewayError: OpenAIException - BAD_GATEWAY","type":null,"param":null,"code":"502"}}`;
-	const OPENAI_LINE = "the model provider answered 502: litellm.BadGatewayError: OpenAIException - BAD_GATEWAY";
-	const FLASH = "fireworks/global/deepseek-v4-1-flash";
-	const LUNA = "openai/us/gpt-5.6-luna";
-	const ON_LUNA = "reviewed by GPT-5.6 Luna on tend-prs while Safety's own model is out";
-	const failedWith = (text: string) => piBudgetRefusal.transcript.map((row, at) => at === 0 ? { item: { ...row.item, parts: [{ ...row.item.parts[0]!, text }] } } : row);
-
-	const onTheLadder = () => {
-		const errors = new Map<string, string>();
-		const made = world({
-			transcript: async ({ id }: { id: string }) => ({ items: errors.has(id) ? failedWith(errors.get(id)!) : [] }),
-		} as Partial<ReviewerSessions>, { deadlineMs: 30 * MINUTE, maxReviews: 50, route: SAFETY_REVIEWER_ROUTE, standIns: SAFETY_STAND_INS });
-		const turnFails = async (id: string, text: string) => {
-			errors.set(id, text);
-			made.fail(id, piBudgetRefusal.glance as Glance);
-			await made.reconcile();
+	const riding = () => {
+		const kit = conversationTestKit({ ladder: { name: "safety", rungs: RUNGS } });
+		const spawns: Parameters<typeof kit.sessions.spawn>[0][] = [];
+		const mailed: { id: string; body: string }[] = [];
+		const reports: string[] = [];
+		const sessions: ReviewerSessions = {
+			...kit.sessions,
+			spawn: async (input) => {
+				const asked = input as Parameters<typeof kit.sessions.spawn>[0];
+				spawns.push(asked);
+				return kit.sessions.spawn(asked);
+			},
+			peers: async () => ({ sessions: [] }),
+			send: async (input) => { mailed.push({ id: input.id, body: input.body }); return { delivery: input.delivery }; },
 		};
-		return { ...made, turnFails };
-	};
-	const routesOf = (made: ReturnType<typeof onTheLadder>) => made.spawned.map(({ model, account }) => `${String(model)} on ${String(account)}`);
-
-	for (const [name, text] of [
-		["a 502 bad gateway from litellm/Fireworks", FIREWORKS_502],
-		["a 503", "503 Service Unavailable"],
-		["an overloaded error", `{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}`],
-		["a connection reset", "Connection error: read ECONNRESET"],
-	] as const) {
-		test(`${name} is not answered unavailable: a fresh reviewer off Fireworks takes the check`, async () => {
-			const made = onTheLadder();
-			const first = made.review(A);
-			await settle();
-			await made.turnFails("reviewer-1", text);
-			expect(routesOf(made)).toEqual([`${FLASH} on tend-prs`, `${LUNA} on tend-prs`]);
-			expect(made.deleted).toContain("reviewer-1");
-			made.answer("reviewer-2", "chk-1");
-			expect(await first).toEqual({ allow: true, reason: `ok (${ON_LUNA})` });
-			await made.reviewer.flushOutage(made.tend);
-			expect(made.mailed).toEqual([]);
+		const tend: ReviewerTend = { sessions, reports: { file: async (input) => ({ machine: "local", number: 1, title: input.title, joined: 0 }) } };
+		let checks = 0;
+		const reviewer = createReviewer({
+			stationId: "safety", preamble: () => "PREAMBLE", clock: manualClock(0).clock, newCheckId: () => `chk-${String(++checks)}`, held: new Map(), maxReviews: 50, deadlineMs: 30 * MINUTE,
+			promptGraceMs: 300, restartWaitMs: 100, restartWaitMostMs: 300, settleMs: 50, outageAlertMs: 15 * MINUTE, standing: async () => "", onFresh: () => {}, report: (line) => { reports.push(line); },
+			unjudged: (reason) => ({ unjudged: true, reason }),
+			spawnRoute: () => ({ program: "pi", model: FLASH }),
+			ladderRefusal: () => null,
+			blockedOf: async () => blockedBy(await kit.stations.ladder({ stationId: "safety" })),
 		});
-	}
-
-	test("the board says the reviewers moved because the provider is out, not over budget", async () => {
-		const made = onTheLadder();
-		const first = made.review(A);
-		await settle();
-		await made.turnFails("reviewer-1", FIREWORKS_502);
-		made.answer("reviewer-2", "chk-1");
-		await first;
-		expect(made.reviewer.alert()).toBe(`Safety's reviewers run on GPT-5.6 Luna on tend-prs: ${FIREWORKS_LINE}. Safety tries DeepSeek Flash on tend-prs again on its own.`);
-	});
-
-	test("after the cool-down the caller's next check goes back to DeepSeek on tend-prs", async () => {
-		const made = onTheLadder();
-		const first = made.review(A);
-		await settle();
-		await made.turnFails("reviewer-1", FIREWORKS_502);
-		made.answer("reviewer-2", "chk-1");
-		await first;
-		made.advance(OUTAGE_COOL_DOWN_MS - 1);
-		const during = made.review(A);
-		await settle();
-		expect(made.spawned).toHaveLength(2);
-		made.answer("reviewer-2", "chk-2");
-		expect(await during).toEqual({ allow: true, reason: `ok (${ON_LUNA})` });
-		made.advance(1);
-		const after = made.review(A);
-		await settle();
-		expect(routesOf(made)).toEqual([`${FLASH} on tend-prs`, `${LUNA} on tend-prs`, `${FLASH} on tend-prs`]);
-		expect(made.deleted).toContain("reviewer-2");
-		made.answer("reviewer-3", "chk-3");
-		expect(await after).toEqual({ allow: true, reason: "ok" });
-		expect(made.reviewer.alert()).toBeNull();
-	});
-
-	test("a 400 and a 422 still retire the reviewer and start no other", async () => {
-		for (const [text, reason] of [
-			[`400 {"error":{"message":"Invalid request: prompt too long"}}`, "The Safety reviewer could not run: the model provider answered 400: Invalid request: prompt too long"],
-			[`422 {"error":{"message":"Unprocessable entity"}}`, "The Safety reviewer could not run: the model provider answered 422: Unprocessable entity"],
-		] as const) {
-			const made = onTheLadder();
-			const first = made.review(A);
-			first.catch(() => undefined);
-			await settle();
-			await made.turnFails("reviewer-1", text);
-			await expect(first).rejects.toThrow(reason);
-			expect(made.spawned).toHaveLength(1);
-		}
-	});
-
-	test("with every rung down on 502, the check is answered unavailable and the note names each rung", async () => {
-		const made = onTheLadder();
-		const first = made.review(A);
-		first.catch(() => undefined);
-		await settle();
-		await made.turnFails("reviewer-1", FIREWORKS_502);
-		await made.turnFails("reviewer-2", OPENAI_502);
-		const every = `DeepSeek Flash on tend-prs: ${FIREWORKS_LINE}; DeepSeek Flash on tend-backup: ${FIREWORKS_LINE}; GPT-5.6 Luna on tend-prs: ${OPENAI_LINE}; GPT-5.6 Luna on tend-backup: ${OPENAI_LINE}`;
-		await expect(first).rejects.toThrow(`Safety is unavailable: every reviewer route is out. ${every}.`);
-		expect(made.reviewer.alert()).toBe(`Safety is unavailable: every reviewer route is out. ${every}. Safety tries them again on its own.`);
-		expect(made.spawned).toHaveLength(2);
-	});
-
-	test("after a step hits a lasting 429, the per-step read shows that step down with its why and when it is retried, the next in use and the rest standing by", async () => {
-		const made = onTheLadder();
-		expect(made.reviewer.steps().map(({ state }) => state)).toEqual(["in use", "standing by", "standing by", "standing by"]);
-		const first = made.review(A);
-		await settle();
-		await made.turnFails("reviewer-1", piBudgetRefusal.transcript[0]!.item.parts[0]!.text);
-		expect(made.reviewer.steps()).toEqual([
-			{ state: "down", why: "the model provider answered 429 (budget exceeded) for key brian-prs-automation-key", retryAt: new Date(300).toISOString() },
-			{ state: "in use", why: null, retryAt: null },
-			{ state: "standing by", why: null, retryAt: null },
-			{ state: "standing by", why: null, retryAt: null },
-		]);
-		made.answer("reviewer-2", "chk-1");
-		await first;
-	});
-
-	test("an over-budget 429 still falls back to the same model on tend-backup, as before", async () => {
-		const made = onTheLadder();
-		const first = made.review(A);
-		await settle();
-		await made.turnFails("reviewer-1", piBudgetRefusal.transcript[0]!.item.parts[0]!.text);
-		expect(routesOf(made)).toEqual([`${FLASH} on tend-prs`, `${FLASH} on tend-backup`]);
-		made.answer("reviewer-2", "chk-1");
-		expect(await first).toEqual({ allow: true, reason: "ok (reviewed by DeepSeek Flash on tend-backup while Safety's model key is over its budget)" });
-	});
-});
-
-describe("a Claude Code reviewer refused for its route moves to the next rung", () => {
-	const HAIKU = SAFETY_LADDER.routesOf(SAFETY_REVIEWER_PRESETS.find((preset) => preset.id === "claude-code-haiku")!.steps);
-	const RATE_LIMITED = `API Error: 429 {"type":"error","error":{"type":"rate_limit_error","message":"This request would exceed your account's rate limit. Please try again later."}}`;
-	const RATE_LINE = "the model provider answered 429 (rate limited): This request would exceed your account's rate limit. Please try again later.";
-	const NOT_FOUND = `API Error: 404 {"type":"error","error":{"type":"not_found_error","message":"model: haiku"}}`;
-	const FIREWORKS_502 = `502 {"error":{"message":"litellm.BadGatewayError: Fireworks_aiException - BAD_GATEWAY","type":null,"param":null,"code":"502"}}`;
-	const FIREWORKS_LINE = "the model provider answered 502: litellm.BadGatewayError: Fireworks_aiException - BAD_GATEWAY";
-	const UNAUTHORIZED = `401 {"error":{"message":"Authentication Error, Invalid proxy server token passed. key_alias=tend-backup"}}`;
-	const failedWith = (text: string) => piBudgetRefusal.transcript.map((row, at) => at === 0 ? { item: { ...row.item, parts: [{ ...row.item.parts[0]!, text }] } } : row);
-
-	const onHaikuChoice = () => {
-		const errors = new Map<string, string>();
-		const made = world({
-			transcript: async ({ id }: { id: string }) => ({ items: errors.has(id) ? failedWith(errors.get(id)!) : [] }),
-		} as Partial<ReviewerSessions>, { deadlineMs: 30 * MINUTE, maxReviews: 50, route: HAIKU.route, standIns: HAIKU.standIns });
-		const turnFails = async (id: string, text: string) => {
-			errors.set(id, text);
-			made.fail(id, piBudgetRefusal.glance as Glance);
-			await made.reconcile();
-		};
-		const routes = () => made.spawned.map(({ program, model, account }) => `${String(program)} ${String(model)} on ${String(account)}`);
-		return { ...made, turnFails, routes };
+		const review = (caller: string) => reviewer.review(tend, kit.props(), callOf(caller), "delta", null, [], [], null, running);
+		const reconcile = () => reviewer.reconcile(tend, kit.props());
+		const answer = (id: string, check: string) => { reviewer.verdict(id, { check, allow: true, reason: "ok" }, kit.props()); };
+		return { kit, spawns, mailed, reports, tend, reviewer, review, reconcile, answer };
 	};
 
-	test("a 429 rate limit with no budget wording is not answered unavailable: Haiku on Claude Code (personal) takes the check", async () => {
-		const made = onHaikuChoice();
-		const first = made.review(A);
+	test("the devbox's 422 over budget on tend-prs moves the reviewer to tend-backup, which replays the check and its verdict answers it", async () => {
+		const made = riding();
+		const pending = made.review(A);
 		await settle();
-		await made.turnFails("reviewer-1", RATE_LIMITED);
-		expect(made.routes()).toEqual(["claude-code haiku on work", "claude-code haiku on personal"]);
-		expect(made.deleted).toContain("reviewer-1");
-		made.answer("reviewer-2", "chk-1");
-		expect(await first).toEqual({ allow: true, reason: "ok (reviewed by Haiku on Claude Code (personal) while Safety's own model is out)" });
-		expect(made.reviewer.alert()).toBe(`Safety's reviewers run on Haiku on Claude Code (personal): ${RATE_LINE}. Safety tries Haiku on Claude Code (work) again on its own.`);
-	});
-
-	test("a 401 on one account moves to the next rung instead of retiring", async () => {
-		const made = onHaikuChoice();
-		const first = made.review(A);
-		await settle();
-		await made.turnFails("reviewer-1", "401 Unauthorized");
-		expect(made.routes()).toEqual(["claude-code haiku on work", "claude-code haiku on personal"]);
-		made.answer("reviewer-2", "chk-1");
-		expect(await first).toMatchObject({ allow: true });
-	});
-
-	test("a 404 model-not-found on Haiku (work) skips both Haiku rungs and starts on DeepSeek Flash on tend-prs, and the page names them", async () => {
-		const made = onHaikuChoice();
-		const first = made.review(A);
-		await settle();
-		await made.turnFails("reviewer-1", NOT_FOUND);
-		expect(made.routes()).toEqual(["claude-code haiku on work", "pi fireworks/global/deepseek-v4-1-flash on tend-prs"]);
-		made.answer("reviewer-2", "chk-1");
-		expect(await first).toMatchObject({ allow: true });
-		expect(made.reviewer.alert()).toBe("Safety's reviewers run on DeepSeek Flash on tend-prs: Haiku on Claude Code (work), Haiku on Claude Code (personal): model not found. Change the reviewer steps on the Safety page.");
-		expect(made.reviewer.steps().slice(0, 3)).toEqual([
-			{ state: "down", why: "model not found", retryAt: null },
-			{ state: "down", why: "model not found", retryAt: null },
-			{ state: "in use", why: null, retryAt: null },
-		]);
-		made.advance(24 * 60 * MINUTE);
-		const later = made.review(B);
-		await settle();
-		expect(made.routes().at(-1)).toBe("pi fireworks/global/deepseek-v4-1-flash on tend-prs");
-		made.reviewer.reroute({ route: HAIKU.route, standIns: HAIKU.standIns });
-		const moved = made.review(A);
-		await settle();
-		expect(made.routes().at(-1)).toBe("claude-code haiku on work");
-		later.catch(() => undefined);
-		moved.catch(() => undefined);
-	});
-
-	test("after the cool-down the next check tries the primary rung again", async () => {
-		const made = onHaikuChoice();
-		const first = made.review(A);
-		await settle();
-		await made.turnFails("reviewer-1", RATE_LIMITED);
-		made.answer("reviewer-2", "chk-1");
-		await first;
-		made.advance(OUTAGE_COOL_DOWN_MS);
-		const after = made.review(A);
-		await settle();
-		expect(made.routes()).toEqual(["claude-code haiku on work", "claude-code haiku on personal", "claude-code haiku on work"]);
-		made.answer("reviewer-3", "chk-2");
-		expect(await after).toEqual({ allow: true, reason: "ok" });
-		expect(made.reviewer.alert()).toBeNull();
-	});
-
-	test("a rate limit's retry-after sets its cool-down", async () => {
-		const made = onHaikuChoice();
-		const first = made.review(A);
-		await settle();
-		await made.turnFails("reviewer-1", `429 Too Many Requests retry-after: 30 {"error":{"message":"Rate limited"}}`);
-		made.answer("reviewer-2", "chk-1");
-		await first;
-		made.advance(30_000);
-		const after = made.review(A);
-		await settle();
-		expect(made.routes().at(-1)).toBe("claude-code haiku on work");
-		after.catch(() => undefined);
-	});
-
-	test("with every rung refused, the check is answered unavailable naming each rung and its cause", async () => {
-		const made = onHaikuChoice();
-		const first = made.review(A);
-		first.catch(() => undefined);
-		await settle();
-		await made.turnFails("reviewer-1", NOT_FOUND);
-		await made.turnFails("reviewer-2", FIREWORKS_502);
-		await made.turnFails("reviewer-3", RATE_LIMITED);
-		await made.turnFails("reviewer-4", UNAUTHORIZED);
-		const every = [
-			"Haiku on Claude Code (work): model not found",
-			"Haiku on Claude Code (personal): model not found",
-			`DeepSeek Flash on tend-prs: ${FIREWORKS_LINE}`,
-			`DeepSeek Flash on tend-backup: ${FIREWORKS_LINE}`,
-			`GPT-5.6 Luna on tend-prs: ${RATE_LINE}`,
-			"GPT-5.6 Luna on tend-backup: the model provider answered 401 (unauthorized) for key tend-backup",
-		].join("; ");
-		await expect(first).rejects.toThrow(`Safety is unavailable: every reviewer route is out. ${every}.`);
-		expect(made.reviewer.alert()).toBe(`Safety is unavailable: every reviewer route is out. ${every}. Change the reviewer steps on the Safety page. Fix or replace the key.`);
-		expect(made.spawned).toHaveLength(4);
-	});
-});
-
-describe("a Claude Code reviewer whose turn ends on its usage limit", () => {
-	const HAIKU = SAFETY_LADDER.routesOf(SAFETY_REVIEWER_PRESETS.find((preset) => preset.id === "claude-code-haiku")!.steps);
-	const NOV_13 = Date.parse("2026-11-13T19:43:00Z");
-	const SPEND = "You've hit your individual spend limit · run /usage-credits to ask your admin for a higher limit · your weekly limit resets Nov 15, 11am (UTC)";
-	const SPEND_NO_RESET = "You've hit your individual spend limit · run /usage-credits to ask your admin for a higher limit";
-	const HOUR = 60 * MINUTE;
-
-	const limited = (store: { limitKindOf?: null; standIns?: readonly ReviewerFallback[] } = {}) => {
-		const said = new Map<string, string>();
-		const made = world({
-			transcript: async ({ id }: { id: string }) => ({ items: said.has(id) ? [
-				{ item: { role: "user", parts: [{ kind: "text", text: "Check chk-1" }] } },
-				{ item: { role: "note", parts: [{ kind: "note", text: said.get(id)!, note: "system" }] } },
-			] : [] }),
-		} as Partial<ReviewerSessions>, { deadlineMs: 7 * 24 * HOUR, maxReviews: 50, route: HAIKU.route, standIns: store.standIns ?? HAIKU.standIns, startAt: NOV_13, ...store });
-		const endsWith = async (id: string, text: string) => {
-			said.set(id, text);
-			made.settled(id);
-			await made.reconcile();
-			made.advance(50);
-			await made.reconcile();
-			await settle();
-		};
-		const accountOf = (id: string) => made.spawned.find((entry) => entry.id === id)?.account;
-		const answered = async (caller: string) => {
-			const pending = made.review(caller);
-			await settle();
-			const { id, prompt } = made.spawned.at(-1)!;
-			made.answer(id, /Check (chk-\d+)/.exec(prompt)![1]!);
-			await pending.catch(() => undefined);
-			return accountOf(id);
-		};
-		return { ...made, endsWith, accountOf, answered };
-	};
-
-	test("its check is not answered unavailable: it goes at once to a fresh reviewer on Haiku on Claude Code (personal), and the work route stays down until its reset", async () => {
-		const made = limited();
-		const first = made.review(A);
-		await settle();
-		expect(made.accountOf("reviewer-1")).toBe("work");
-		await made.endsWith("reviewer-1", SPEND);
-		expect(made.prompts.filter((entry) => entry.message.startsWith("Call actions.safety.verdict"))).toEqual([]);
-		expect(made.deleted).toContain("reviewer-1");
-		expect(made.accountOf("reviewer-2")).toBe("personal");
-		expect(made.spawned[1]!.prompt).toContain("Check chk-1");
-		expect(made.reviewer.alert()).toContain("Haiku on Claude Code (work): individual spend limit, back Nov 15 11:00 UTC");
-		made.answer("reviewer-2", "chk-1");
-		expect(await first).toMatchObject({ allow: true });
-		expect(await made.answered(B)).toBe("personal");
-		made.advance(Date.parse("2026-11-15T10:59:00Z") - NOV_13);
-		expect(await made.answered("worker-c")).toBe("personal");
-		made.advance(2 * MINUTE);
-		expect(await made.answered("worker-d")).toBe("work");
-	});
-
-	test("limit words without a reset time keep the route down for an hour, then it is tried again", async () => {
-		const made = limited();
-		const first = made.review(A);
-		await settle();
-		await made.endsWith("reviewer-1", SPEND_NO_RESET);
-		expect(made.accountOf("reviewer-2")).toBe("personal");
-		expect(made.reviewer.alert()).toContain("Haiku on Claude Code (work): individual spend limit, tried again at 20:43 UTC");
-		made.answer("reviewer-2", "chk-1");
-		await first;
-		made.advance(HOUR - MINUTE);
-		expect(await made.answered(B)).toBe("personal");
-		made.advance(2 * MINUTE);
-		expect(await made.answered("worker-c")).toBe("work");
-	});
-
-	test("a reviewer that ends without a verdict and without limit words is still asked again, then replaced on the same route", async () => {
-		const made = limited();
-		const first = made.review(A);
-		await settle();
-		await made.endsWith("reviewer-1", "The command looks fine to me.");
-		expect(made.prompts.at(-1)).toEqual({ id: "reviewer-1", message: "Call actions.safety.verdict for check chk-1 now, allow or deny with your reason." });
-		await made.endsWith("reviewer-1", "The command looks fine to me.");
-		expect(made.accountOf("reviewer-2")).toBe("work");
-		made.answer("reviewer-2", "chk-1");
-		await first;
-	});
-
-	test("a reviewer the host holds for its usage limit moves its check on the same way", async () => {
-		const made = limited();
-		const first = made.review(A);
-		await settle();
-		made.fail("reviewer-1", { status: "idle", revision: 1, waitingForAgent: { until: "2026-11-15T11:00:00.000Z" } });
+		const id = made.kit.conversations[0]!.id;
+		expect(made.spawns[0]!.conversation).toMatchObject({ program: "pi", model: FLASH });
+		expect(made.spawns[0]!.conversation).not.toHaveProperty("account");
+		expect(made.kit.ladder.rungOf(id)).toEqual(RUNGS[0]!);
+		made.kit.limit(id, DEVBOX_BUDGET);
 		await made.reconcile();
-		await settle();
-		expect(made.accountOf("reviewer-2")).toBe("personal");
-		expect(made.reviewer.alert()).toContain("Haiku on Claude Code (work): usage limit, back Nov 15 11:00 UTC");
-		made.answer("reviewer-2", "chk-1");
-		await first;
+		expect(made.kit.ladder.rungOf(id)).toEqual(RUNGS[1]!);
+		expect(made.kit.get(id).prompts.at(-1)!.message).toContain("Check chk-1");
+		made.answer(id, "chk-1");
+		expect(await pending).toEqual({ allow: true, reason: "ok" });
+		expect(made.kit.conversations).toHaveLength(1);
+		expect(made.reviewer.alert()).toBeNull();
 	});
 
-	test("when every route ends on its limit, the check is answered unavailable naming each", async () => {
-		const made = limited({ standIns: [HAIKU.standIns[0]!] });
-		const first = made.review(A);
-		first.catch(() => undefined);
+	test("with every rung spent the check is refused, never allowed, and the alert names each spent key", async () => {
+		const made = riding();
+		made.kit.ladder.mark({ program: "pi", account: "tend-backup", window: BUDGET_WINDOW, until: RESETS, reason: "Budget has been exceeded" });
+		const pending = made.review(A);
+		pending.catch(() => undefined);
 		await settle();
-		await made.endsWith("reviewer-1", SPEND);
-		await made.endsWith("reviewer-2", "You've hit your weekly limit · resets Nov 16, 9am (UTC)");
-		const every = "Haiku on Claude Code (work): individual spend limit, back Nov 15 11:00 UTC; Haiku on Claude Code (personal): weekly limit, back Nov 16 09:00 UTC";
-		await expect(first).rejects.toThrow(`Safety is unavailable: every reviewer route is out. ${every}.`);
-		expect(made.reviewer.alert()).toContain(every);
-	});
-
-	test("on a Tend that cannot recognise limit words, the reviewer is asked again as before", async () => {
-		const made = limited({ limitKindOf: null });
-		const first = made.review(A);
-		await settle();
-		await made.endsWith("reviewer-1", SPEND);
-		expect(made.prompts.at(-1)).toEqual({ id: "reviewer-1", message: "Call actions.safety.verdict for check chk-1 now, allow or deny with your reason." });
-		made.answer("reviewer-1", "chk-1");
-		await first;
+		const id = made.kit.conversations[0]!.id;
+		made.kit.limit(id, DEVBOX_BUDGET);
+		expect(made.kit.get(id).glance.waitingForAgent).toEqual({ until: RESETS });
+		await made.reconcile();
+		await expect(pending).rejects.toThrow(`Safety is unavailable: every step of its ladder is spent until ${RESETS}.`);
+		const line = "pi tend-prs: budget (Budget has been exceeded); pi tend-backup: budget (Budget has been exceeded) until 00:00Z";
+		expect(made.reviewer.alert()).toBe(`Safety, the namer and Fixers' comment triage are blocked: ${line}. Raise or reset the budget.`);
+		await made.reviewer.flushOutage(made.tend);
+		expect(made.mailed).toEqual([{ id: A, body: made.reviewer.alert()! }]);
+		await expect(made.review(B)).rejects.toThrow(`Safety is unavailable: ${line}.`);
+		expect(made.kit.props()).toEqual([]);
 	});
 });

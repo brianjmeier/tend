@@ -13,7 +13,7 @@ import type {
   ProgramSetting,
 } from "./index"
 import { PROMPT_DISPOSITIONS, type PromptDisposition } from "./machines"
-import { BUDGET_WINDOW, CONTENT_FILTERED, RATE_LIMITED_WINDOW, SIGNED_OUT_WINDOW } from "./handle"
+import { BUDGET_WINDOW, CONTENT_FILTERED, MODEL_MISSING_WINDOW, OUTAGE_WINDOW, RATE_LIMITED_WINDOW, SIGNED_OUT_WINDOW } from "./handle"
 import { secretAskOf } from "../../protocol/src/wire-vocabulary"
 
 export const FREEFORM_SENTINEL = "\u270f\ufe0f Type custom response..."
@@ -920,19 +920,26 @@ const decodeResponse = (memo: PiMemo, frame: Record<string, unknown>): Fold => {
   return { events, memo: { ...next, commands } }
 }
 
-type AccountRefusal = "none" | "budget" | "rate-limited" | "usage-limit" | "signed-out"
+type AccountRefusal = "none" | "budget" | "rate-limited" | "usage-limit" | "signed-out" | "model-missing" | "outage"
 
-const SIGNED_OUT = /^401\b|^your authentication token has expired\b|^OAuth refresh failed\b/i
+const SIGNED_OUT = /^40[13]\b|^your authentication token has expired\b|^OAuth refresh failed\b/i
 const SUBSCRIPTION_SPENT = /^You have hit your ChatGPT usage limit\b/
 const RATE_LIMITED = /^429\b/
-const BUDGET_SPENT = /ExceededBudget|Budget has been exceeded/
+const CLIENT_ERROR = /^4\d\d\b/
+const SERVER_ERROR = /^5\d\d\b/
+const MODEL_MISSING = /^404\b|not_found_error|model[\s\S]{0,80}?(?:not found|does not exist)/i
+const UNREACHABLE = /bad[ _-]?gateway|service unavailable|overloaded|ECONNREFUSED|ECONNRESET|connection (?:refused|reset)|socket hang up/i
+const BUDGET_SPENT = /ExceededBudget|Budget has been exceeded|"type"\s*:\s*"budget_exceeded"/
 
 const accountRefusalOf = (message: Record<string, unknown>): AccountRefusal => {
   const error = message.stopReason === "error" ? stringOf(message.errorMessage) ?? "" : ""
   if (SIGNED_OUT.test(error)) return "signed-out"
   if (SUBSCRIPTION_SPENT.test(error)) return "usage-limit"
-  if (!RATE_LIMITED.test(error)) return "none"
-  return BUDGET_SPENT.test(error) ? "budget" : "rate-limited"
+  if (CLIENT_ERROR.test(error) && BUDGET_SPENT.test(error)) return "budget"
+  if (RATE_LIMITED.test(error)) return "rate-limited"
+  if (MODEL_MISSING.test(error)) return "model-missing"
+  if (SERVER_ERROR.test(error) || (!CLIENT_ERROR.test(error) && UNREACHABLE.test(error))) return "outage"
+  return "none"
 }
 
 const CONTENT_FILTER = /\bfinish_reason: content_filter$/
@@ -949,6 +956,8 @@ const LEFT_BY: Readonly<Record<Exclude<AccountRefusal, "none">, ConversationEven
   "rate-limited": { kind: "limit", limit: { ...usageLimitOf("Pi", RATE_LIMITED_WINDOW, SPENT_LIMIT), detail: "Pi's provider is rate limiting it." }, isTurnRefused: true },
   "usage-limit": { kind: "limit", limit: { ...usageLimitOf("Pi", UNNAMED_LIMIT_WINDOW, SPENT_LIMIT), detail: "Pi's ChatGPT subscription usage limit is reached." }, isTurnRefused: true },
   "signed-out": { kind: "limit", limit: { ...usageLimitOf("Pi", SIGNED_OUT_WINDOW, SPENT_LIMIT), detail: "Pi is signed out." }, isTurnRefused: true },
+  "model-missing": { kind: "limit", limit: { ...usageLimitOf("Pi", MODEL_MISSING_WINDOW, SPENT_LIMIT), detail: "Pi's model was not found." }, isTurnRefused: true },
+  outage: { kind: "limit", limit: { ...usageLimitOf("Pi", OUTAGE_WINDOW, SPENT_LIMIT), detail: "Pi's provider is out." }, isTurnRefused: true },
 })
 
 const PROVIDER_MESSAGE = /"message"\s*:\s*"((?:[^"\\]|\\.)*)"/

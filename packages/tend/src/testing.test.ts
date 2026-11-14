@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test"
 import type { ActionCaller } from "./station-config"
 import { type IdentityRevisionMoved, isIdentityRevisionMoved } from "./identity-revision"
 import { agentCaller, conversationTestKit, fakeAgent, fakeAgentTransport, requestTestKit } from "./testing"
+import { BUDGET_WINDOW, MODEL_MISSING_WINDOW, type UsageLimit } from "./handle"
 
 test("an agent's call always names its callsign; a caller without one does not type", () => {
   // @ts-expect-error
@@ -250,6 +251,90 @@ describe("the conversation test kit", () => {
     expect(kit.get(id)).toMatchObject({ alive: false })
     await kit.sessions.revive(id, { then: "continue" })
     expect(kit.get(id)).toMatchObject({ alive: true })
+  })
+})
+
+describe("the conversation test kit's ladder", () => {
+  const RESETS = "2026-11-14T00:00:00.000Z"
+  const work = { program: "claude-code", account: "work" }
+  const own = { program: "claude-code", account: "own" }
+  const base = { program: "pi", account: "tend-base" }
+  const budgetSpent: UsageLimit = { window: BUDGET_WINDOW, resetsAt: RESETS, exhausted: true, detail: "402", reason: "out of credit" }
+
+  test("a spawn that names no account lands on the first free rung and wears its account", async () => {
+    const kit = conversationTestKit({ ladder: { name: "workers", rungs: [work, own] } })
+    const { id } = await kit.sessions.spawn({ displayName: "worker", conversation: { keepAlive: false, prompt: "fix it" } })
+    expect(kit.ladder.rungOf(id)).toEqual(work)
+    expect(kit.get(id).details.account).toBe("work")
+    expect(kit.get(id).glance).toMatchObject({ program: "claude-code", status: "running" })
+  })
+
+  test("a spawn skips a rung marked spent up front", async () => {
+    const kit = conversationTestKit({ ladder: { name: "workers", rungs: [work, own] } })
+    kit.ladder.mark({ ...work, window: BUDGET_WINDOW, until: RESETS, reason: "out of credit" })
+    const { id } = await kit.sessions.spawn({ displayName: "worker", conversation: { keepAlive: false, prompt: "fix it" } })
+    expect(kit.ladder.rungOf(id)).toEqual(own)
+  })
+
+  test("a budget limit on rung one moves the session to rung two, which replays its prompt", async () => {
+    const kit = conversationTestKit({ ladder: { name: "workers", rungs: [work, own] } })
+    const { id } = await kit.sessions.spawn({ displayName: "worker", conversation: { keepAlive: false, prompt: "fix it" } })
+    kit.limit(id, budgetSpent)
+    expect(kit.ladder.rungOf(id)).toEqual(own)
+    expect(kit.get(id).prompts).toEqual([{ message: "fix it", recall: null }, { message: "fix it", recall: null }])
+    expect(kit.get(id).glance.status).toBe("running")
+    expect(kit.get(id).glance.waitingForAgent).toBeUndefined()
+  })
+
+  test("when every rung is spent the session holds, waiting for an agent, and no turn runs", async () => {
+    const kit = conversationTestKit({ ladder: { name: "workers", rungs: [work, own] } })
+    kit.ladder.mark({ ...own, window: BUDGET_WINDOW, until: null, reason: null })
+    const { id } = await kit.sessions.spawn({ displayName: "worker", conversation: { keepAlive: false, prompt: "fix it" } })
+    kit.limit(id, budgetSpent)
+    expect(kit.get(id).glance).toMatchObject({ status: "idle", waitingForAgent: { until: RESETS } })
+    expect(kit.get(id).prompts).toHaveLength(1)
+    expect(kit.ladder.rungOf(id)).toEqual(work)
+  })
+
+  test("a missing model on an account leaves another model on that account free", async () => {
+    const big = { ...work, model: { modelId: "big" } }
+    const small = { ...work, model: { modelId: "small" } }
+    const kit = conversationTestKit({ ladder: { name: "workers", rungs: [big, small] } })
+    const { id } = await kit.sessions.spawn({ displayName: "worker", conversation: { keepAlive: false, prompt: "fix it" } })
+    kit.limit(id, { window: MODEL_MISSING_WINDOW, exhausted: true, detail: "404", reason: "no such model" })
+    expect(kit.ladder.rungOf(id)).toEqual(small)
+    expect(await kit.stations.ladder({ stationId: "workers" })).toEqual({ name: "workers", rungs: [
+      { program: "claude-code", account: "work", model: { modelId: "big" }, spent: { window: MODEL_MISSING_WINDOW, until: null, reason: "no such model" } },
+      { program: "claude-code", account: "work", model: { modelId: "small" }, spent: null },
+    ] })
+  })
+
+  test("stations.ladder reports each rung's mark, and no ladder answers null", async () => {
+    const kit = conversationTestKit({ ladder: { name: "workers", rungs: [work, base] } })
+    kit.ladder.mark({ ...work, window: BUDGET_WINDOW, until: RESETS, reason: "out of credit" })
+    expect(await kit.stations.ladder({ stationId: "workers" })).toEqual({ name: "workers", rungs: [
+      { program: "claude-code", account: "work", model: null, spent: { window: BUDGET_WINDOW, until: RESETS, reason: "out of credit" } },
+      { program: "pi", account: "tend-base", model: null, spent: null },
+    ] })
+    expect(await conversationTestKit().stations.ladder({ stationId: "workers" })).toBeNull()
+  })
+
+  test("on the Workers ladder, a model-missing 404 on the work account moves the session to its own account", async () => {
+    const opus = { modelId: "claude-opus-5-5" }
+    const litellmOpus = { provider: "litellm", modelId: "anthropic/us/claude-opus-5-5" }
+    const rungs = [
+      { program: "claude-code", account: "work", model: opus, effort: "medium" },
+      { program: "claude-code", account: "own", model: opus, effort: "medium" },
+      { program: "pi", account: "tend-base", model: litellmOpus, effort: "medium" },
+      { program: "pi", account: "tend-backup", model: litellmOpus, effort: "medium" },
+    ]
+    const kit = conversationTestKit({ ladder: { name: "workers", rungs } })
+    const { id } = await kit.sessions.spawn({ displayName: "worker:R-670", conversation: { keepAlive: false, prompt: "build the slice" } })
+    expect(kit.ladder.rungOf(id)).toEqual(rungs[0])
+    kit.limit(id, { window: MODEL_MISSING_WINDOW, exhausted: true, detail: "404", reason: "model claude-opus-5-5 not found" })
+    expect(kit.ladder.rungOf(id)).toEqual(rungs[1])
+    expect(kit.get(id).prompts.at(-1)).toEqual({ message: "build the slice", recall: null })
+    expect(kit.get(id).glance).toMatchObject({ program: "claude-code", model: "claude-opus-5-5", status: "running" })
   })
 })
 

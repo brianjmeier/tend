@@ -1,8 +1,8 @@
-import type { AgentChoice, FallbackRules, UsageLimit } from "../../../../packages/tend/src/index"
+import { MODEL_MISSING_WINDOW, type AgentChoice, type FallbackRules, type UsageLimit } from "../../../../packages/tend/src/index"
 import type { CredentialAvailability } from "../../../../packages/tend/src/program-accounts"
 import { allowed, ladderCrossing, type Fence } from "./agent-fence"
 import { freeAt, markEndOf, RATE_LIMIT_HOLD_MS } from "./agent-availability"
-import { isExhausted, isSameAccount, type ExhaustionLedger } from "./agent-policy"
+import { isExhausted, isSameAccount, isSameChoice, type ExhaustionLedger } from "./agent-policy"
 import { modelValueOf } from "../../../../packages/tend/src/agent-model"
 import { OWN_ACCOUNT, SUBSCRIPTION_PROVIDERS, subscriptionOf } from "../../../../packages/tend/src/program-accounts"
 
@@ -62,7 +62,7 @@ export type Decision =
 
 export { ALLOW_EVERYTHING, allowed, ladderCrossing, refusalRouteOf, type Fence } from "./agent-fence"
 
-export type Mark = { readonly program: string; readonly account?: string; readonly window: string; readonly until: string | null; readonly kind?: string; readonly reason?: string }
+export type Mark = { readonly program: string; readonly account?: string; readonly window: string; readonly until: string | null; readonly kind?: string; readonly reason?: string; readonly model?: string }
 
 const STAY: Decision = Object.freeze({ kind: "stay" })
 
@@ -118,6 +118,7 @@ export const markLeft = (
   return {
     program: route.program,
     ...(route.account === undefined ? {} : { account: route.account }),
+    ...(limit.window === MODEL_MISSING_WINDOW && route.model !== undefined ? { model: modelValueOf(route.model) } : {}),
     window: limit.window,
     until,
     ...(limit.kind === undefined ? {} : { kind: limit.kind }),
@@ -141,7 +142,9 @@ export const decide = (input: {
 }): Decision => {
   const { standing, event, ladder, fence, ledger } = input
   const refusalOf = (route: Route): string | undefined => allowed(fence, route) ?? input.refusalOf?.(route)
+  const isModelMissing = event.kind === "limit" && event.limit.window === MODEL_MISSING_WINDOW
   const moveTo = (rung: Route, why: Extract<Decision, { kind: "move" }>["why"]): Decision => {
+    if (isModelMissing) return { kind: "move", to: rung, why }
     const worn = wornOn(rung, standing.route, refusalOf)
     return { kind: "move", to: worn.to, why, ...(worn.modelChanged === undefined ? {} : { modelChanged: worn.modelChanged }) }
   }
@@ -154,7 +157,8 @@ export const decide = (input: {
   }
   const hold: Decision = { kind: "hold", until: soonestFreeAt([...rungs, current], ledger) }
   if (event.kind === "limit") {
-    const to = rungs.find((rung) => !isSameAccount(rung, current) && isFree(rung))
+    const isLeft = (rung: Route): boolean => (isModelMissing ? isSameChoice(rung, current) : isSameAccount(rung, current))
+    const to = rungs.find((rung) => !isLeft(rung) && isFree(rung))
     if (to !== undefined) return moveTo(to, { kind: "left", limit: event.limit })
     return event.limit.exhausted ? hold : STAY
   }

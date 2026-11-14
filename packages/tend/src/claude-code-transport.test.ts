@@ -295,8 +295,17 @@ describe("a rate_limit_event is a usage limit", () => {
     expect(of(signedOut, "limit")).toEqual([
       { kind: "limit", limit: { window: "signed_out", exhausted: true, detail: "Claude Code is signed out: Please run /login" }, isTurnRefused: true },
     ])
-    const serverError = { type: "assistant", error: "server_error", is_api_error_message: true, message: { role: "assistant", content: [{ type: "text", text: "API Error: 500 Internal server error" }] } }
-    expect(of(transport.decode(serverError, CLAUDE_MEMO0).events, "limit")).toEqual([])
+    const plainError = { type: "assistant", error: "invalid_request", is_api_error_message: true, message: { role: "assistant", content: [{ type: "text", text: "API Error: 400 prompt is too long" }] } }
+    expect(of(transport.decode(plainError, CLAUDE_MEMO0).events, "limit")).toEqual([])
+  })
+
+  test("a model the API says is missing is a refused model_missing limit; a 5xx or an overloaded API is a refused outage", () => {
+    const frame = (error: string, text: string) => ({ type: "assistant", error, is_api_error_message: true, message: { role: "assistant", content: [{ type: "text", text }] } })
+    const windowOf = (error: string, text: string) => of(transport.decode(frame(error, text), CLAUDE_MEMO0).events, "limit").map(event => [event.limit.window, event.limit.exhausted, event.isTurnRefused])
+    expect(windowOf("unknown", 'API Error: 404 {"type":"error","error":{"type":"not_found_error","message":"model: claude-opus-9"}}')).toEqual([["model_missing", true, true]])
+    expect(windowOf("unknown", "There's an issue with the selected model (claude-opus-9). It may not exist or you may not have access to it. Run /model to pick a different model.")).toEqual([["model_missing", true, true]])
+    expect(windowOf("server_error", "API Error: 500 Internal server error")).toEqual([["outage", true, true]])
+    expect(windowOf("unknown", 'API Error: 529 {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}')).toEqual([["outage", true, true]])
   })
 
   const EXPIRED_SIGN_IN_TEXTS = [

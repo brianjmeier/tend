@@ -37,12 +37,20 @@ export class SignInStillChecking extends Error {
 export const SIGN_IN_DEADLINE_MS = 10 * 60 * 1000
 export const CHECKING_START_OVER_MS = 20 * 1000
 
-export type Exhaustion = { readonly window: string; readonly until: string | null; readonly kind?: string; readonly reason?: string }
+/** A spent window on a credential; a `model` keeps out only that model on it. */
+export type Exhaustion = { readonly window: string; readonly until: string | null; readonly kind?: string; readonly reason?: string; readonly model?: string }
 
 const limitWordsOf = (marked: Pick<Exhaustion, "kind" | "reason">): Pick<Exhaustion, "kind" | "reason"> => ({
   ...(marked.kind === undefined ? {} : { kind: marked.kind }),
   ...(marked.reason === undefined ? {} : { reason: marked.reason }),
 })
+
+const markWordsOf = (marked: Pick<Exhaustion, "kind" | "reason" | "model">): Pick<Exhaustion, "kind" | "reason" | "model"> => ({
+  ...limitWordsOf(marked),
+  ...(marked.model === undefined ? {} : { model: marked.model }),
+})
+
+const isModelMark = (entry: Pick<Exhaustion, "model">): boolean => entry.model !== undefined
 
 export type AccountRecord = {
   readonly program: AccountProgramId
@@ -204,7 +212,7 @@ const isAccountRecord = (value: unknown): value is AccountRecord =>
 
 const recordOf = (record: AccountRecord): AccountRecord => ({ ...record, availability: record.availability ?? [], adopted: record.adopted ?? false })
 
-type WrittenMark = { readonly program: string; readonly credential: string; readonly window: string; readonly until: string | null; readonly kind?: string; readonly reason?: string }
+type WrittenMark = { readonly program: string; readonly credential: string; readonly window: string; readonly until: string | null; readonly kind?: string; readonly reason?: string; readonly model?: string }
 
 const isWordOrAbsent = (value: unknown): boolean => value === undefined || typeof value === "string"
 
@@ -212,7 +220,7 @@ const isMarkBody = (value: Record<string, unknown>): boolean =>
   typeof value.program === "string" &&
   typeof value.window === "string" &&
   (value.until === null || typeof value.until === "string" && !Number.isNaN(Date.parse(value.until))) &&
-  isWordOrAbsent(value.kind) && isWordOrAbsent(value.reason)
+  isWordOrAbsent(value.kind) && isWordOrAbsent(value.reason) && isWordOrAbsent(value.model)
 
 const isWrittenMark = (value: unknown): value is WrittenMark =>
   isRecord(value) && isMarkBody(value) && typeof value.credential === "string"
@@ -224,11 +232,11 @@ const isProviderMark = (mark: ExhaustionEntry): boolean => mark.program === "pi"
 
 const entryOf = (mark: WrittenMark | ExhaustionEntry): ExhaustionEntry =>
   "credential" in mark
-    ? { program: mark.program, account: mark.credential, window: mark.window, until: mark.until, ...limitWordsOf(mark) }
+    ? { program: mark.program, account: mark.credential, window: mark.window, until: mark.until, ...markWordsOf(mark) }
     : mark
 
 const writtenOf = (entry: ExhaustionEntry): WrittenMark =>
-  ({ program: entry.program, credential: entry.account, window: entry.window, until: entry.until, ...limitWordsOf(entry) })
+  ({ program: entry.program, credential: entry.account, window: entry.window, until: entry.until, ...markWordsOf(entry) })
 
 const decodeRegistry = (text: string, path: string): RegistryFile => {
   const parsed: unknown = JSON.parse(text)
@@ -455,7 +463,7 @@ export const openAgentAccounts = async (options: {
   const exhaustedEntry = (program: string, account: string | undefined, at: Date): ExhaustionEntry | undefined => {
     const name = account ?? OWN_ACCOUNT
     return exhaustion
-      .filter((entry) => entry.program === program && entry.account === name && isActive(entry, at))
+      .filter((entry) => entry.program === program && entry.account === name && !isModelMark(entry) && isActive(entry, at))
       .reduce<ExhaustionEntry | undefined>((latest, entry) => latest === undefined || freedAt(entry) > freedAt(latest) ? entry : latest, undefined)
   }
 
@@ -616,8 +624,8 @@ export const openAgentAccounts = async (options: {
     serially(async () => {
       if (marked.until !== null && Number.isNaN(Date.parse(marked.until))) speakably(`${JSON.stringify(marked.until)} is not a time.`)
       const name = account ?? OWN_ACCOUNT
-      const others = exhaustion.filter((entry) => !(entry.program === program && entry.account === name && entry.window === marked.window))
-      exhaustion = [...others, { program, account: name, window: marked.window, until: marked.until, ...limitWordsOf(marked) }]
+      const others = exhaustion.filter((entry) => !(entry.program === program && entry.account === name && entry.window === marked.window && entry.model === marked.model))
+      exhaustion = [...others, { program, account: name, window: marked.window, until: marked.until, ...markWordsOf(marked) }]
       await commit({})
     })
 
@@ -625,7 +633,7 @@ export const openAgentAccounts = async (options: {
     serially(async () => {
       const name = account ?? OWN_ACCOUNT
       const wasSignedOut = exhaustion.some((entry) => entry.program === program && entry.account === name && entry.window === SIGNED_OUT_WINDOW)
-      exhaustion = exhaustion.filter((entry) => !(entry.program === program && entry.account === name))
+      exhaustion = exhaustion.filter((entry) => !(entry.program === program && entry.account === name && !isModelMark(entry)))
       await commit({})
       if (wasSignedOut) for (const listener of clearedListeners) listener(program, name)
     })

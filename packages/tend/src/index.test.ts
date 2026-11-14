@@ -265,6 +265,7 @@ test("the public tool data names every Tend verb and read exactly once", () => {
     "sessions.messages",
     "sessions.await",
     "stations.models",
+    "stations.ladder",
     "stations.source",
     "stations.history",
     "stations.health",
@@ -307,7 +308,7 @@ test("the public tool data names every Tend verb and read exactly once", () => {
   ).toBe(true)
 })
 
-test("the catalogue is fifty-four writes and twenty-five reads, each wearing its kind", () => {
+test("the catalogue is fifty-four writes and twenty-six reads, each wearing its kind", () => {
   const kinds = new Map(
     TEND_TOOL_DEFINITIONS.map(({ name, kind }) => [name, kind]),
   )
@@ -330,6 +331,7 @@ test("the catalogue is fifty-four writes and twenty-five reads, each wearing its
     "sessions.messages",
     "sessions.await",
     "stations.models",
+    "stations.ladder",
     "stations.source",
     "stations.history",
     "stations.health",

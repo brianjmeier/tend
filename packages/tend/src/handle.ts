@@ -406,6 +406,15 @@ export type SessionLandingInput = { stationId: string; program: string; model?: 
 
 export type SessionLanding = { program: string; model?: AgentModel; thinkingLevel?: string; fallbackFrom?: SpawnFallbackFrom }
 
+/** The ledger mark keeping a rung out right now: its window, until when
+ *  (`null` when no time is known) and the provider's words for it. */
+export type StationLadderSpent = { readonly window: string; readonly until: string | null; readonly reason: string | null }
+
+export type StationLadderRung = { readonly program: string; readonly account: string; readonly model: AgentModel | null; readonly spent: StationLadderSpent | null }
+
+/** The agent ladder serving a station, its rungs in walking order. */
+export type StationLadder = { readonly name: string; readonly rungs: readonly StationLadderRung[] }
+
 /** What a spawn answers: the session, and where it came from when it
  *  started on a fallback. */
 export type SpawnAnswer = { id: string; fallbackFrom?: SpawnFallbackFrom }
@@ -694,6 +703,10 @@ export const SIGNED_OUT_WINDOW = "signed_out"
 export const BUDGET_WINDOW = "budget"
 
 export const RATE_LIMITED_WINDOW = "rate_limited"
+
+export const MODEL_MISSING_WINDOW = "model_missing"
+
+export const OUTAGE_WINDOW = "outage"
 
 /** A usage limit the program reported in its own structured frames: the
  *  window it names, when that window resets (ISO 8601), how much of it is
@@ -1115,6 +1128,10 @@ export interface Tend<Region = unknown, Card = unknown> {
     /** Read one offered program's public cached model snapshot, even when
      * this station has no sessions. No agent process is started. */
     models(input: { stationId: string; program: string }): Promise<ConversationAgentInfoAnswer>
+    /** Read: the agent ladder serving this station, after its fence and
+     * price gate, with the mark keeping each spent rung out right now.
+     * `null` when no ladder serves it. A station reads only its own. */
+    ladder(input: { stationId: string }): Promise<StationLadder | null>
     /** Read: a station's change log, newest first — one entry per in-place
      * change with its author, digests, file delta, subject and body. A
      * hosting daemon answers what the owner shipped it. */

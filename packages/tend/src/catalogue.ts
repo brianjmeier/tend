@@ -68,6 +68,7 @@ export type TendReadName =
   | "board.comments.list"
   | "stations.source"
   | "stations.models"
+  | "stations.ladder"
   | "stations.history"
   | "stations.health"
   | "stations.types"
@@ -128,7 +129,7 @@ export const agentToolResourcePaths = (name: TendToolName): readonly (readonly s
 /** Schema-only targets for base capabilities whose own station/session id is
  *  checked by the procedure, rather than used as a grant resource. */
 export const agentToolOwnTargetPaths = (name: TendToolName): readonly (readonly string[])[] =>
-  name === "stations.models" ? [["stationId"]]
+  name === "stations.models" || name === "stations.ladder" ? [["stationId"]]
     : name === "sessions.messages" ? [["id"]]
     : name === "sessions.await" ? [["session", "id"]]
     : []
@@ -147,12 +148,12 @@ export const agentToolResource = (name: TendToolName, input: Record<string, unkn
 }
 
 /** What every agent reaches without a grant: its own card, its own archive,
- *  its own mailbox, waiting, its own station's model catalogue, mail to
+ *  its own mailbox, waiting, its own station's model catalogue and ladder, mail to
  *  any session on its daemon, Tend's update line, and the sessions that
  *  share a ref with it — their list, their transcripts and the mail among
  *  them. */
 export const AGENT_BASE_TOOLS: readonly TendToolName[] = Object.freeze([
-  "sessions.draw", "sessions.reveal", "sessions.ask", "sessions.withdrawAsk", "sessions.archive", "sessions.compact", "sessions.send", "sessions.messages", "sessions.await", "sessions.peers", "sessions.mailAmong", "sessions.transcript", "stations.models", "stations.types", "updates.status", "reports.file", "files.give",
+  "sessions.draw", "sessions.reveal", "sessions.ask", "sessions.withdrawAsk", "sessions.archive", "sessions.compact", "sessions.send", "sessions.messages", "sessions.await", "sessions.peers", "sessions.mailAmong", "sessions.transcript", "stations.models", "stations.ladder", "stations.types", "updates.status", "reports.file", "files.give",
   "code.save", "code.list", "code.get", "code.remove", "code.run",
 ])
 
@@ -1254,6 +1255,15 @@ export const TEND_TOOL_DEFINITIONS = [
     input: { type: "object", additionalProperties: false, required: ["stationId", "program"], properties: {
       stationId: stationIdToolSchema,
       program: nonEmptyStringToolSchema,
+    } },
+    agent: { omit: [] },
+  },
+  {
+    name: "stations.ladder",
+    kind: "read",
+    description: "Read the agent ladder that serves a station, after its fence and price gate: each rung's program, account and model in walking order, and, for a rung that is spent right now, the window that keeps it out, until when, and the provider's words for it. Answers null when no ladder serves the station. A station reads only its own.",
+    input: { type: "object", additionalProperties: false, required: ["stationId"], properties: {
+      stationId: stationIdToolSchema,
     } },
     agent: { omit: [] },
   },
