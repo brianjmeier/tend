@@ -99,6 +99,7 @@ import { installSupabaseShim, shimDirectoryOf } from "./supabase-shim";
 import { DATABASE_CONFIGURE, DATABASE_LOST, isNeed, isSlot, MAIN_SLOT, type LeaseMode, type Need } from "./lib/pantry-protocol";
 import { createForeignRoster, defaultRosterRoot, rosterUpkeepOf } from "./lib/worker-roster";
 import { databaseWritesOf } from "./lib/database-writes";
+import { leaseMigrationsOf } from "./lib/lease-migrations";
 import { guidedMachine } from "./worker-program";
 import { workerInteractionFor } from "./worker-interaction";
 import { askerOf, batchShownOf, GONE_WORKER, LEAD_REF, ORGANIZING, overviewOf, PRESSES, READS, STARTS, WORKER_FACTS, workerFactsOf, workerSubject, workersLead, type Named } from "./lead";
@@ -500,6 +501,7 @@ export const createWorkersStation = (
 			}).give(sessionId);
 		},
 		writes: databaseWritesOf(profile, environment),
+		leaseMigrations: leaseMigrationsOf(profile, environment),
 		newId: io.newId,
 		sleep,
 		now,

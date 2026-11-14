@@ -13,7 +13,8 @@ import { configureClone, createDatabaseWrites, putClonesBack, type DatabaseWrite
 import { createManagedWorkspaces } from "./lib/managed-workspaces";
 import { DEFAULT_TIMEOUT_MS, type ManagedCommandRunner } from "./lib/managed-command";
 import { leaseRequestId, type DatabaseConnect, type LeaseMode } from "./lib/pantry-protocol";
-import { changedMigrations, migrationsIn } from "./lib/migrations-fingerprint";
+import { changedMigrations, migrationsDigestOf, migrationsIn } from "./lib/migrations-fingerprint";
+import { createLeaseMigrations, type LeaseMigrationsStore } from "./lib/lease-migrations";
 import type { WorkerTend } from "./lib/worker-delegation";
 import { testClock } from "../../../../../packages/protocol/src/test-clock";
 import { writePrivateJson } from "./lib/private-state";
@@ -35,7 +36,7 @@ const scratch = async (): Promise<string> => {
 	return directory;
 };
 
-const setup = async (holders: DatabaseHolder[] = [], cwd?: string, wrap: (store: DatabaseWritesStore) => DatabaseWritesStore = (store) => store) => {
+const setup = async (holders: DatabaseHolder[] = [], cwd?: string, wrap: (store: DatabaseWritesStore) => DatabaseWritesStore = (store) => store, keep: (store: LeaseMigrationsStore) => LeaseMigrationsStore = (store) => store) => {
 	const clock = testClock({ startsAt: 0 });
 	const kit = requestTestKit({ stations: ["workers", "pantry", "backlog"], now: () => new Date(clock.now()).toISOString() });
 	const clone = cwd ?? await scratch();
@@ -46,6 +47,7 @@ const setup = async (holders: DatabaseHolder[] = [], cwd?: string, wrap: (store:
 	let standing = [...rostered];
 	const reported: string[] = [];
 	const store = createDatabaseWrites({ root: state });
+	const leaseMigrations = createLeaseMigrations({ root: state });
 	let pantryStep: (kit: RequestTestKit) => Promise<void> = async () => {};
 	let whileReadingHolders = async () => {};
 	let ownCheckoutAt = "";
@@ -96,6 +98,7 @@ const setup = async (holders: DatabaseHolder[] = [], cwd?: string, wrap: (store:
 		newId: () => String(++minted),
 		waitMs: 60_000,
 		writes: wrap(store),
+		leaseMigrations: keep(leaseMigrations),
 		report: (line) => { reported.push(line); },
 	});
 	const mail: { id: string; body: string; delivery: "steer"; when: "now"; requestId: string }[] = [];
@@ -149,7 +152,7 @@ const setup = async (holders: DatabaseHolder[] = [], cwd?: string, wrap: (store:
 	};
 	let releaseRuns = () => {};
 	const holdRuns = () => { runGate = new Promise((resolve) => { releaseRuns = resolve; }); return () => releaseRuns(); };
-	return { monitor: (sessionId: string, holds: boolean) => { if (holds) monitoring.add(sessionId); else monitoring.delete(sessionId); }, goneFromTend: (sessionId: string) => { gone.add(sessionId); }, runningElsewhere: (sessionId: string) => { running.add(sessionId); }, finish: (sessionId: string) => { finished.add(sessionId); }, ran, seeds, holdRuns, scriptRuns: (...steps: { ms?: number; exitCode?: number; stderr?: string }[]) => { runSteps = steps.map((step) => ({ ms: step.ms ?? 0, exitCode: step.exitCode ?? 0, stderr: step.stderr ?? "" })); }, pantryPass: () => pantryStep(kit), failRuns: (stderr: string) => { runResult = { exitCode: 1, stdout: "", stderr }; }, kit, clone, databases, tend, tick, onBoard, mail, reported, leased, env, store, state, configured, leave, returnHolder, recordFixture, held, clock, later: clock.advance, playPantry: (step: typeof pantryStep) => { pantryStep = step; }, whileReadingHolders: (step: typeof whileReadingHolders) => { whileReadingHolders = step; }, ownCheckoutAt: () => ownCheckoutAt, ownCheckoutNote: () => ownCheckoutNote, ownCheckoutAsk: () => ownCheckoutAsk, playOwnCheckout: (step: typeof ownCheckoutStep) => { ownCheckoutStep = step; } };
+	return { monitor: (sessionId: string, holds: boolean) => { if (holds) monitoring.add(sessionId); else monitoring.delete(sessionId); }, goneFromTend: (sessionId: string) => { gone.add(sessionId); }, runningElsewhere: (sessionId: string) => { running.add(sessionId); }, finish: (sessionId: string) => { finished.add(sessionId); }, ran, seeds, holdRuns, scriptRuns: (...steps: { ms?: number; exitCode?: number; stderr?: string }[]) => { runSteps = steps.map((step) => ({ ms: step.ms ?? 0, exitCode: step.exitCode ?? 0, stderr: step.stderr ?? "" })); }, pantryPass: () => pantryStep(kit), failRuns: (stderr: string) => { runResult = { exitCode: 1, stdout: "", stderr }; }, kit, clone, databases, tend, tick, onBoard, mail, reported, leased, env, store, leaseMigrations, state, configured, leave, returnHolder, recordFixture, held, clock, later: clock.advance, playPantry: (step: typeof pantryStep) => { pantryStep = step; }, whileReadingHolders: (step: typeof whileReadingHolders) => { whileReadingHolders = step; }, ownCheckoutAt: () => ownCheckoutAt, ownCheckoutNote: () => ownCheckoutNote, ownCheckoutAsk: () => ownCheckoutAsk, playOwnCheckout: (step: typeof ownCheckoutStep) => { ownCheckoutStep = step; } };
 };
 
 const pantryServes = (session: string, leaseId = "l-1") => {
@@ -382,8 +385,8 @@ describe("a fresh build whose migrations change under it (R-667)", () => {
 		expect(asks).toHaveLength(1);
 		expect(asks[0]!.outcome.state).toBe("pending");
 		expect(asks[0]!.openedAt).not.toBe(first!.openedAt);
-		expect(asks[0]!.input).toMatchObject({ fresh: true, migrations: await migrationsIn(join(s.clone, "supabase")) });
-		expect((asks[0]!.input as { migrations: unknown }).migrations).not.toEqual((first!.input as { migrations: unknown }).migrations);
+		expect(asks[0]!.input).toMatchObject({ fresh: true, migrationsDigest: migrationsDigestOf(await migrationsIn(join(s.clone, "supabase"))) });
+		expect((asks[0]!.input as { migrationsDigest: unknown }).migrationsDigest).not.toEqual((first!.input as { migrationsDigest: unknown }).migrationsDigest);
 		expect(s.mail).toEqual([]);
 	});
 
@@ -428,6 +431,86 @@ describe("a fresh build whose migrations change under it (R-667)", () => {
 		await s.tick();
 		expect(s.mail.map((message) => message.body)).toEqual([expect.stringContaining(MIGRATION)]);
 		expect(s.mail[0]!.body).not.toMatch(/^Pantry: your database is ready\. Database ready/);
+	});
+});
+
+describe("a fresh ask from a checkout with many migrations (R-671)", () => {
+	const MIGRATION = "20261113143959_org_admins.sql";
+	const CHANGED = "Your migrations changed since the database started building, so Workers is building it again from the current ones.";
+	const leaseAsks = (s: Setup) => s.kit.standing.filter((request) => request.kind === "lease");
+	const migrate = async (s: Setup, name: string, sql: string) => {
+		await mkdir(join(s.clone, "supabase", "migrations"), { recursive: true });
+		await writeFile(join(s.clone, "supabase", "migrations", name), sql);
+	};
+	const forgetful = (store: LeaseMigrationsStore): LeaseMigrationsStore => ({ ...store, of: async () => undefined });
+
+	test("the lease request for 700 migrations stays under the 16 KiB request-input cap", async () => {
+		const s = await setup();
+		for (let index = 0; index < 700; index += 1) await migrate(s, `2026${String(index).padStart(10, "0")}_migration_with_a_long_descriptive_name_${index}.sql`, `create table t${index}();`);
+		const release = s.holdRuns();
+		expect(await askFresh(s)).toMatchObject({ state: "waiting" });
+		const [lease] = leaseAsks(s);
+		expect(Buffer.byteLength(JSON.stringify(lease!.input))).toBeLessThan(16 * 1024);
+		release();
+	});
+
+	test("Workers keeps the per-file map for a pending fresh lease, and drops it once the lease settles", async () => {
+		const s = await setup();
+		await migrate(s, MIGRATION, "create table a();");
+		s.playPantry(pantryServesFresh());
+		await askFresh(s);
+		expect(await s.leaseMigrations.list()).toHaveLength(1);
+		await answered(s);
+		await s.tick();
+		expect(s.mail.map((message) => message.body)).toEqual([expect.stringContaining("your database is ready")]);
+		expect(await s.leaseMigrations.list()).toEqual([]);
+	});
+
+	test("the kept map is dropped once Pantry refuses the lease", async () => {
+		const s = await setup();
+		await migrate(s, MIGRATION, "create table a();");
+		const release = s.holdRuns();
+		await askFresh(s);
+		const [lease] = leaseAsks(s);
+		await s.kit.handle("pantry").settle({ id: lease!.id, refusal: "No room." });
+		await s.tick();
+		expect(await s.leaseMigrations.list()).toEqual([]);
+		release();
+	});
+
+	test("with the kept map missing, a changed digest still rebuilds, and a lease settled from older migrations says they changed", async () => {
+		const s = await setup([], undefined, undefined, forgetful);
+		await migrate(s, MIGRATION, "create table a();");
+		expect(await askFresh(s)).toMatchObject({ state: "waiting" });
+		await migrate(s, MIGRATION, "create table a(); create function public.mutate_processing_unit_ownership();");
+		expect(await askFresh(s)).toEqual({ state: "waiting", text: expect.stringContaining(CHANGED) });
+
+		const settled = await setup([], undefined, undefined, forgetful);
+		await migrate(settled, MIGRATION, "create table a();");
+		const release = settled.holdRuns();
+		settled.playPantry(pantryServesFresh());
+		await askFresh(settled);
+		await migrate(settled, MIGRATION, "create table a(); drop table a;");
+		release();
+		await answered(settled);
+		await settled.tick();
+		expect(settled.mail.map((message) => message.body)).toEqual([expect.stringContaining("This database was built from older migrations: your migrations changed in your checkout after it started building")]);
+	});
+
+	test("a pending lease opened before R-671, carrying the whole migrations map, still names the changed file", async () => {
+		const s = await setup();
+		await migrate(s, MIGRATION, "create table a();");
+		const source = join(s.clone, "supabase");
+		const release = s.holdRuns();
+		await s.tend.requests.open({ id: leaseRequestId("isolated", "worker-a"), to: "pantry", kind: "lease", input: { kind: "supabase", source, mode: "isolated", needs: "auth", slot: "main", fresh: true, holder: { station: "workers", sessionId: "worker-a", name: "worker-a name" }, migrations: await migrationsIn(source) } });
+		expect(await askFresh(s)).toMatchObject({ state: "waiting" });
+		expect(s.kit.standing.filter((request) => request.kind === "release")).toEqual([]);
+		await migrate(s, MIGRATION, "create table a(); drop table a;");
+		const [lease] = leaseAsks(s);
+		await s.kit.handle("pantry").settle({ id: lease!.id, result: { lease: "l-1", instance: "i1", mode: "isolated", needs: "auth", connect: CONNECT, configured: null } });
+		await s.tick();
+		expect(s.mail.map((message) => message.body)).toEqual([expect.stringContaining(`This database was built from older migrations: ${MIGRATION} changed`)]);
+		release();
 	});
 });
 

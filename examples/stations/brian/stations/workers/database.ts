@@ -7,7 +7,8 @@ import { adapterFor, type DatabaseAdapter } from "./lib/database-adapters";
 import { cloneStateOf, databaseConfigDrift, removeLeaseEnv, restoreDatabaseConfig, writeLeaseEnv } from "./lib/database-config";
 import { addCloneHolder, canonicalClone, configureClone, databaseRestoreChips, withoutCloneHolder, type CloneRecord, type DatabaseWritesStore } from "./lib/database-writes";
 import { messageOf } from "./lib/errors";
-import { driftOf, migrationsIn } from "./lib/migrations-fingerprint";
+import type { LeaseMigrationsStore } from "./lib/lease-migrations";
+import { driftOf, migrationsDigestOf, migrationsIn, migrationsOf, recordedDigestOf, type Drift } from "./lib/migrations-fingerprint";
 import { ordinal } from "./lib/text";
 import { runChecked, type ManagedCommandRunner } from "./lib/managed-command";
 import type { WorkerTend } from "./lib/worker-delegation";
@@ -79,16 +80,18 @@ const STILL_WAITING = "Still waiting for Pantry; you will get a message when you
 const ANSWERED_BY_MAIL = "Pantry answered while you waited; its answer came to you as a message.";
 const SEEDING = "Workers is seeding your database, which can take minutes.";
 const REBUILDING = "Your migrations changed since the database started building, so Workers is building it again from the current ones.";
+const changedWhat = (files: readonly string[]): string => (files.length === 0 ? "your migrations changed" : `${files.join(", ")} changed`);
 const staleLine = (files: readonly string[]): string =>
-	`This database was built from older migrations: ${files.join(", ")} changed in your checkout after it started building, so it does not hold those changes. Ask again with fresh: true to build it from the current ones.`;
+	`This database was built from older migrations: ${changedWhat(files)} in your checkout after it started building, so it does not hold those changes. Ask again with fresh: true to build it from the current ones.`;
 const warnedOf = async (input: unknown, text: string): Promise<string> => {
-	const drift = await driftOf(input);
-	return drift.length === 0 ? text : `${staleLine(drift)} ${text}`;
+	const drift: Drift = await driftOf(input);
+	return drift.changed ? `${staleLine(drift.files)} ${text}` : text;
 };
 const readyOpening = async (input: unknown): Promise<string> => {
-	const drift = await driftOf(input);
-	return drift.length === 0 ? "Pantry: your database is ready." : `Pantry: ${staleLine(drift)}`;
+	const drift: Drift = await driftOf(input);
+	return drift.changed ? `Pantry: ${staleLine(drift.files)}` : "Pantry: your database is ready.";
 };
+const KEPT_GRACE_MS = 60_000;
 
 const waitingText = (request: StationRequest | undefined, note: string | undefined): string => {
 	const progress = request === undefined ? null : progressOf(request.outcome);
@@ -162,6 +165,7 @@ export const createDatabases = (deps: {
 	/** Stands the holder in a checkout of its own, in the station it stands in; the answer's sentence says where it stands and why. */
 	ownCheckout(tend: WorkerTend, holder: DatabaseHolder): Promise<{ note: string }>;
 	writes: DatabaseWritesStore;
+	leaseMigrations: LeaseMigrationsStore;
 	adapters: readonly DatabaseAdapter[];
 	agentShell: string | null;
 	report: (line: string) => void;
@@ -202,6 +206,35 @@ export const createDatabases = (deps: {
 			if (standing !== null && (await canonicalClone(standing.cwd)) === clone) others.push(held.sessionId);
 		}
 		return others;
+	};
+
+	const openLease = async (requests: Requests, id: string, input: Record<string, unknown>, source: string, fresh: boolean): Promise<void> => {
+		if (!fresh) {
+			await requests.open({ id, to: deps.pantry, kind: PANTRY_LEASE, input });
+			return;
+		}
+		const { migrations: _recorded, ...rest } = input;
+		const migrations = await migrationsIn(source);
+		await deps.leaseMigrations.put({ id, migrations, keptAt: now() });
+		await requests.open({ id, to: deps.pantry, kind: PANTRY_LEASE, input: { ...rest, migrationsDigest: migrationsDigestOf(migrations) } });
+	};
+
+	const recordedOf = async (request: StationRequest): Promise<StationRequest> => {
+		const digest = recordedDigestOf(request.input);
+		if (migrationsOf(request.input) !== null || digest === null) return request;
+		const kept = await deps.leaseMigrations.of(request.id);
+		return kept === undefined || migrationsDigestOf(kept) !== digest ? request : { ...request, input: { ...(request.input as object), migrations: kept } };
+	};
+
+	const takeRecorded = async (request: StationRequest): Promise<StationRequest> => {
+		const recorded = await recordedOf(request);
+		await deps.leaseMigrations.drop(request.id);
+		return recorded;
+	};
+
+	const keptPruned = async (asked: readonly StationRequest[]): Promise<void> => {
+		const open = new Set(asked.filter((request) => request.kind === PANTRY_LEASE).map((request) => request.id));
+		for (const kept of await deps.leaseMigrations.list()) if (!open.has(kept.id) && now() - kept.keptAt >= KEPT_GRACE_MS) await deps.leaseMigrations.drop(kept.id);
 	};
 
 	const freshAskOf = async (requests: Requests, mode: LeaseMode, sessionId: string): Promise<StationRequest | null> => {
@@ -302,7 +335,7 @@ export const createDatabases = (deps: {
 				const configured = () => configureClone(deps.writes, holder.sessionId, holder.cwd, adapter, ask.lease, ask.connect, ask.mode, now, deps.newId);
 				const fresh = adapter.seed === undefined ? null : await freshAskOf(requests, ask.mode, holder.sessionId);
 				if (adapter.seed !== undefined && fresh !== null) {
-					seedInBackground(tend, request, fresh.input, holder.sessionId, adapter.seed, holder.cwd, Object.fromEntries(adapter.values(ask.connect)), configured);
+					seedInBackground(tend, request, (await recordedOf(fresh)).input, holder.sessionId, adapter.seed, holder.cwd, Object.fromEntries(adapter.values(ask.connect)), configured);
 					return;
 				}
 				answer = { result: await configured() };
@@ -339,8 +372,8 @@ export const createDatabases = (deps: {
 		const otherAsk = await asksOf(mode === "shared" ? "isolated" : "shared");
 		const pending = [standingAsk, otherAsk].find((request) => request?.outcome.state === "pending");
 		if (rebuilds.has(slotKey(sessionId, lease.slot))) return { state: "waiting", text: REBUILDING };
-		const building = pending?.input ?? seedingOf(sessionId, lease.slot)?.input;
-		if (lease.fresh && building !== undefined && (await driftOf(building)).length > 0) {
+		const building = pending === undefined ? seedingOf(sessionId, lease.slot)?.input : (await recordedOf(pending)).input;
+		if (lease.fresh && building !== undefined && (await driftOf(building)).changed) {
 			await rebuild(requests, sessionId, lease.slot, building, pending);
 			return { state: "waiting", text: REBUILDING };
 		}
@@ -368,10 +401,10 @@ export const createDatabases = (deps: {
 		const id = leaseRequestId(mode, sessionId, lease.slot);
 		if (standingAsk !== undefined) await requests.forget({ id });
 		const source = join(served.cwd, "supabase");
-		const migrations = lease.fresh ? { migrations: await migrationsIn(source) } : {};
-		await requests.open({ id, to: deps.pantry, kind: PANTRY_LEASE, input: { kind: "supabase", source, mode, needs: sharedNeeds ?? needs, slot: lease.slot, fresh: lease.fresh, holder: { station: served.station, sessionId, name }, ...storage, ...migrations } });
+		await openLease(requests, id, { kind: "supabase", source, mode, needs: sharedNeeds ?? needs, slot: lease.slot, fresh: lease.fresh, holder: { station: served.station, sessionId, name }, ...storage }, source, lease.fresh);
 		for (;;) {
-			const [request] = (await requests.list({ id })).requests;
+			const [listed] = (await requests.list({ id })).requests;
+			const request = listed === undefined || listed.outcome.state === "pending" ? listed : await takeRecorded(listed);
 			if (request === undefined) return { state: "waiting", text: note === undefined ? ANSWERED_BY_MAIL : `${note} ${ANSWERED_BY_MAIL}` };
 			if (request.outcome.state === "refused") {
 				answeredInCall.add(answerKey(request));
@@ -464,7 +497,7 @@ export const createDatabases = (deps: {
 		if (old?.outcome.state === "pending") return;
 		if (old !== undefined) await requests.forget({ id });
 		if (released !== undefined) await requests.forget({ id: building.release });
-		await requests.open({ id, to: deps.pantry, kind: PANTRY_LEASE, input: { ...(building.input as object), migrations: await migrationsIn(ask.source) } });
+		await openLease(requests, id, building.input as Record<string, unknown>, ask.source, true);
 		rebuilds.delete(key);
 	};
 
@@ -538,11 +571,12 @@ export const createDatabases = (deps: {
 		for (const request of asked.filter(isAnswered)) {
 			try {
 				if (request.kind === PANTRY_RENEW) await endUnrenewed(request);
+				const answeredRequest = request.kind === PANTRY_LEASE ? await takeRecorded(request) : request;
 				await tend.requests.forget({ id: request.id });
 				const holder = request.kind === PANTRY_LEASE ? holderSessionOf(request) : undefined;
 				if (holder !== undefined && !answeredInCall.delete(answerKey(request))) {
 					const { outcome } = request;
-					const body = outcome.state === "settled" ? await settledBody(tend, request, holder, outcome.result) : `Pantry could not give you a database: ${outcome.state === "refused" ? outcome.refusal : "its answer was lost"}`;
+					const body = outcome.state === "settled" ? await settledBody(tend, answeredRequest, holder, outcome.result) : `Pantry could not give you a database: ${outcome.state === "refused" ? outcome.refusal : "its answer was lost"}`;
 					if (body !== null) await tend.sessions.send({ id: holder, body, delivery: "steer", when: "now", requestId: mailOf(request, outcome.state) }).catch((error) => report(`could not tell ${holder} about ${request.id} (${outcome.state}): ${messageOf(error)}`));
 				}
 			} catch (error) {
@@ -617,6 +651,7 @@ export const createDatabases = (deps: {
 	const tick = async (tend: WorkerTend & { sessions: Mail }, ctx: { requests: readonly StationRequest[]; asked: readonly StationRequest[]; sessions: readonly BoardSession[] }): Promise<void> => {
 		await tell(tend, ctx.asked);
 		await rebuilt(tend.requests);
+		await keptPruned(ctx.asked).catch((error) => report(`could not prune the migrations kept for fresh leases: ${messageOf(error)}`));
 		await configure(tend, ctx.requests);
 		await lostTold(tend, ctx.requests);
 		await sweep(tend.requests).catch((error) => report(`could not go through the clones Pantry configured: ${messageOf(error)}`));

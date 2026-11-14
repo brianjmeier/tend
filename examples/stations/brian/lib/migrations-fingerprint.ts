@@ -3,6 +3,9 @@ import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 
 export type Migrations = Readonly<Record<string, string>>;
+export type Drift = { changed: false } | { changed: true; files: readonly string[] };
+
+const UNCHANGED: Drift = { changed: false };
 
 const filesIn = (directory: string): Promise<string[]> =>
 	readdir(directory, { withFileTypes: true }).then(
@@ -17,25 +20,36 @@ export const migrationsIn = async (supabase: string): Promise<Migrations> => {
 	return hashed;
 };
 
+export const migrationsDigestOf = (migrations: Migrations): string =>
+	createHash("sha256").update(Object.keys(migrations).sort().map((name) => `${name}:${migrations[name]}`).join("\n")).digest("hex");
+
 export const changedMigrations = (before: Migrations, after: Migrations): string[] =>
 	[...new Set([...Object.keys(before), ...Object.keys(after)])].filter((name) => before[name] !== after[name]).sort();
 
-const isMigrations = (value: unknown): value is Migrations =>
+export const isMigrations = (value: unknown): value is Migrations =>
 	typeof value === "object" && value !== null && !Array.isArray(value) && Object.values(value).every((hash) => typeof hash === "string");
 
+const fieldOf = (input: unknown, key: string): unknown => (typeof input === "object" && input !== null ? (input as Record<string, unknown>)[key] : undefined);
+
 export const migrationsOf = (input: unknown): Migrations | null => {
-	const recorded = typeof input === "object" && input !== null ? (input as { migrations?: unknown }).migrations : undefined;
+	const recorded = fieldOf(input, "migrations");
 	return isMigrations(recorded) ? recorded : null;
 };
 
-const sourceOf = (input: unknown): string | null => {
-	const source = typeof input === "object" && input !== null ? (input as { source?: unknown }).source : undefined;
-	return typeof source === "string" ? source : null;
+export const recordedDigestOf = (input: unknown): string | null => {
+	const digest = fieldOf(input, "migrationsDigest");
+	return typeof digest === "string" ? digest : null;
 };
 
-export const driftOf = async (input: unknown): Promise<string[]> => {
+export const driftOf = async (input: unknown): Promise<Drift> => {
+	const source = fieldOf(input, "source");
 	const recorded = migrationsOf(input);
-	const source = sourceOf(input);
-	if (recorded === null || source === null) return [];
-	return changedMigrations(recorded, await migrationsIn(source));
+	const digest = recordedDigestOf(input);
+	if (typeof source !== "string" || (recorded === null && digest === null)) return UNCHANGED;
+	const current = await migrationsIn(source);
+	if (recorded !== null) {
+		const files = changedMigrations(recorded, current);
+		return files.length === 0 ? UNCHANGED : { changed: true, files };
+	}
+	return digest === migrationsDigestOf(current) ? UNCHANGED : { changed: true, files: [] };
 };

@@ -9,6 +9,7 @@ import { requestTestKit, testClock } from "tend/testing";
 import { createDatabases, DATABASE_WAIT_MS, PAUSE_GRACE_MS } from "./database";
 import { DATABASE_ADAPTERS } from "./lib/database-adapters";
 import { createDatabaseWrites } from "./lib/database-writes";
+import { createLeaseMigrations } from "./lib/lease-migrations";
 import type { WorkerTend } from "./lib/worker-delegation";
 import type { SupabaseDriver } from "../pantry/kinds/supabase";
 import type { StorageDriver } from "../pantry/kinds/storage";
@@ -103,6 +104,7 @@ const world = async () => {
 		monitorHolders: async () => new Set(),
 		ownCheckout: async () => { throw new Error("This fixture prepares no clone of its own."); },
 		writes: createDatabaseWrites({ root: state }),
+		leaseMigrations: createLeaseMigrations({ root: state }),
 		sleep: async (ms) => { await clock.advance(ms); await pantryPass(); },
 		now: clock.now,
 		newId: () => String(++minted),

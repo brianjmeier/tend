@@ -624,6 +624,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-469 — An Ogidoc bridge exits once its turns folder is gone, and the Ogidoc tests end every bridge and server they start](upkeep/issues/469-ogidoc-tests-leave-no-bridge-or-server-behind.md) | bug | done |
 | [UPK-470 — The daemon's own CPU and memory reservations pass the service proof, and an unreachable machine says why](upkeep/issues/470-the-daemons-own-reservations-pass-the-service-proof.md) | bug | done |
 | [UPK-471 — A machine out of reach for 10 minutes tells the person: a banner with the cause and a Try again now press, and one desktop notification each way](upkeep/issues/471-a-machine-out-of-reach-for-10-minutes-tells-the-person.md) | bug | done |
+| [UPK-472 — A fresh database request carries one migrations digest, so a monorepo checkout's request fits the 16 KiB input cap](upkeep/issues/472-a-fresh-database-request-carries-one-migrations-digest.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 
