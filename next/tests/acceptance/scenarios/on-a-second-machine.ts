@@ -21,6 +21,7 @@ export const onASecondMachine: Scenario = {
     "runtime/admission",
     "runtime/gate",
     "tendies/tendies",
+    "tendies/runs",
     "tendies/worktrees",
     "conversations/turns",
     "gardens/gardens",

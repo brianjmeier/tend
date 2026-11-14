@@ -17,6 +17,7 @@ export const builderInAGarden: Scenario = {
     "runtime/registry",
     "runtime/loader",
     "tendies/tendies",
+    "tendies/runs",
     "tendies/worktrees",
     "conversations/turns",
     "gardens/gardens",

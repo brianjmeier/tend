@@ -140,7 +140,7 @@ export const openRun = (opening: Opening): Run => {
   const ending = new AbortController()
   const store = closedStore(opening.store, ending.signal)
   const act = (verb: () => Promise<Answer>): Promise<Answer> =>
-    ending.signal.aborted ? Promise.resolve(refused("gone", "the run this context was handed to has ended")) : verb()
+    ending.signal.aborted ? Promise.resolve(refused("gone", "the call this was handed to has ended")) : verb()
   const spelled = <T>(kind: IdKind<T>, text: string, verb: (id: T) => Promise<Answer>): Promise<Answer> =>
     act(() => {
       const parsed = kind.parse(text)

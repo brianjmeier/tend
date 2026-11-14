@@ -120,7 +120,7 @@ const onTheCommandLine = (helper: { readonly args: readonly string[]; readonly e
 })
 
 describe("the contract passes", () => {
-  test("an adapter that writes what its program reads into the conversation's folder", async () => {
+  test("an adapter that writes what its program reads into the run's folder", async () => {
     const w = fakeWorld(FAKE_START)
     const program = fake(w, BLOCKING)
 
@@ -411,7 +411,7 @@ describe("the translation contract", () => {
       { kind: "item-closed", item: itemRef("tool-1"), outcome: { kind: "blocked", why: "no answer" } },
       { kind: "usage", inputTokens: 1200, outputTokens: 80 },
       { kind: "compacting" },
-      { kind: "conversation-reset" },
+      { kind: "context-reset" },
       { kind: "compacting" },
       { kind: "compaction-failed" },
       { kind: "model-refused", refusal: { kind: "spent", window: WindowName.spelled("weekly"), resets: "2026-01-05T09:00:00Z", reason: null } },

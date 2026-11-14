@@ -118,7 +118,7 @@ const decodeRefusal = (value: unknown): ModelRefusal | null => {
   return { kind: "spent", window: window.id, resets: spent.resets, reason: spent.reason }
 }
 
-const BARE_EVENTS = ["turn-started", "compacting", "compaction-failed", "conversation-reset", "turn-ended"] as const
+const BARE_EVENTS = ["turn-started", "compacting", "compaction-failed", "context-reset", "turn-ended"] as const
 
 export const decodeProgramEvent = (value: unknown): ProgramEvent | null => {
   if (!isFields(value)) return null

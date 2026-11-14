@@ -76,7 +76,7 @@ const checked = (name: ProgramName, can: Capabilities, plan: LaunchPlan): Launch
   if (plan.resume?.kind === "fork" && !can.fork) return invalid(`${name} does not fork`)
   if (!isAbsolute(plan.mcp.command)) return invalid(`Tend's MCP server is named by absolute path, not ${plan.mcp.command}`)
   if (plan.hook !== null && !isAbsolute(plan.hook.command)) return invalid(`the hook is named by absolute path, not ${plan.hook.command}`)
-  if (inside(plan.folder, plan.cwd) || inside(plan.cwd, plan.folder)) return invalid("the conversation's folder and the working folder overlap")
+  if (inside(plan.folder, plan.cwd) || inside(plan.cwd, plan.folder)) return invalid("the run's folder and the working folder overlap")
   return null
 }
 

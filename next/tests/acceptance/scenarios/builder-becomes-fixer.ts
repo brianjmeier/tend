@@ -16,6 +16,7 @@ export const builderBecomesFixer: Scenario = {
     "runtime/admission",
     "runtime/gate",
     "tendies/tendies",
+    "tendies/runs",
     "tendies/worktrees",
     "conversations/turns",
     "conversations/mail",

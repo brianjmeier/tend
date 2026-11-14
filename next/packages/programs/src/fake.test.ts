@@ -37,7 +37,7 @@ const hook = (): Hook => ({ command: HELPER, args: ["hook"], env: {} })
 
 const plan = (withHook: Hook | null): LaunchPlan => ({
   cwd: "/work/hours",
-  folder: "/tend/conversations/hours",
+  folder: "/tend/runs/hours",
   guidance: tendGuidance(),
   skills: [],
   route: route("provider-a:large"),
@@ -119,7 +119,7 @@ describe("the fake program's launch", () => {
   test("writes the guidance its program reads into its launch folder each time it launches", async () => {
     const w = fakeWorld(FAKE_START)
     const program = fake(w, NONE)
-    const read = `/tend/conversations/hours/${GUIDANCE_FILE}`
+    const read = `/tend/runs/hours/${GUIDANCE_FILE}`
 
     await launched(program, plan(null))
     const first = await w.files.read(read)
@@ -130,14 +130,14 @@ describe("the fake program's launch", () => {
     expect(await w.files.read(read)).toEqual(first)
   })
 
-  test("writes its plan's skills into the conversation's folder and nothing into the working folder", async () => {
+  test("writes its plan's skills into the run's folder and nothing into the working folder", async () => {
     const w = fakeWorld(FAKE_START)
     await w.files.createDirAll("/work/hours")
     const skill = { name: "tend-contract", body: "---\nname: tend-contract\n---\n" } as LaunchPlan["skills"][number]
 
     await launched(fake(w, NONE), { ...plan(null), skills: [skill] })
 
-    expect(new TextDecoder().decode(await w.files.read("/tend/conversations/hours/skills/tend-contract/SKILL.md"))).toBe(skill.body)
+    expect(new TextDecoder().decode(await w.files.read("/tend/runs/hours/skills/tend-contract/SKILL.md"))).toBe(skill.body)
     expect(await w.files.list("/work/hours")).toEqual([])
   })
 
@@ -154,7 +154,7 @@ describe("the fake program's launch", () => {
     expect(refused.map((launch) => launch.kind)).toEqual(["invalid", "invalid", "invalid"])
   })
 
-  test("is refused when it names the helper by a relative path or puts the conversation's folder in the working folder", async () => {
+  test("is refused when it names the helper by a relative path or puts the run's folder in the working folder", async () => {
     const w = fakeWorld(FAKE_START)
     const program = fake(w, NONE)
     const signal = new AbortController().signal

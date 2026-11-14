@@ -184,7 +184,7 @@ export type ProgramEvent =
   | { readonly kind: "usage"; readonly inputTokens: number; readonly outputTokens: number }
   | { readonly kind: "compacting" }
   | { readonly kind: "compaction-failed" }
-  | { readonly kind: "conversation-reset" }
+  | { readonly kind: "context-reset" }
   | { readonly kind: "model-refused"; readonly refusal: ModelRefusal }
   | { readonly kind: "turn-ended" }
   | { readonly kind: "exited"; readonly code: number | null }

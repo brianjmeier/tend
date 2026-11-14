@@ -76,14 +76,14 @@ copy lives today; a cluster copies only what its cards name.
 | Contracts | wire shapes, world (clock, ids, files, processes, network), SDK (`defineRole`, `defineTool`), program ports, machine ports, view contract, acceptance | `packages/protocol` (the `garden-*` files whole; `client.ts` and `board-snapshot.ts` rewritten), `packages/tend/src` (`station-config`, `station-admission`, `handle`, `catalogue`, `testing`: rewritten as roles and tools) |
 | State, boot, handover | state, diagnostics, boot, handover | `apps/daemon/src/state` (`tendies.ts` and the split-parts writer; no ladder), `bootstrap/` |
 | Runtime, registry, loader, admission, gate | runtime (admit, supervise, call), registry, loader, admission, gate, listeners, isolate | `apps/daemon/src/stations` (hosting, discovery, build, load, source journal, loop host, health), `sessions/grant-journal.ts`, Safety's checker |
-| Tendies and worktrees | tendies, worktrees, files | `apps/daemon/src/sessions` (`session-host.ts` is rewritten, not copied), `gardens/` |
+| Tendies and worktrees | tendies, runs, worktrees, files | `apps/daemon/src/sessions` (`session-host.ts` is rewritten, not copied), `gardens/` |
 | Conversations | turns, mail, asks | `apps/daemon/src/conversations`, `sessions/session-mail.ts`, the asks |
 | Programs and models | pi, claude-code, codex, opencode, models | `apps/daemon/src/conversations` (program transports, policy, ladders) |
 | Link, serve, machines | serve, helper, link, machines, phone gateway | `apps/daemon/src/transport`, `machines/` (ssh and the sealed line copied; routing rewritten to reach a Tendy) |
 | Gardens, boards, templates | gardens, boards, settings, templates, comments, workflows | `apps/daemon/src/gardens`, `sessions/session-boards.ts`, `packages/protocol/src/garden-*.ts` |
 | App | tokens, view model, catalogue, board, face, shell, regions, asks, transcript, composer, palette, settings | `packages/gardens` (whole), `packages/kit`, `packages/renderer/src` (chat, composer, client; the station shell is not copied) |
 | Tools | github, pr, tickets, databases, tunnels, push, safety rules, messages, board, tendy | `examples/stations/brian/lib` (`pr-station`, the Pantry pool, tunnels, Safety's rules and decisions) |
-| Roles | Builder, Fixer, Reviewer, Plan, Spec writer, Safety, Safety reviewer, Upkeep, Home | `examples/stations/brian/stations` |
+| Roles | Builder, Fixer, Reviewer, Plan, Spec writer, Safety, Safety reviewer, Upkeep, Gardener | `examples/stations/brian/stations` |
 
 Roles, from what exists today:
 
@@ -95,7 +95,7 @@ Roles, from what exists today:
 | Safety | **Safety**, a supervisor Home picks, and **Safety reviewer**, the helper it starts |
 | Pantry, Tunnels | The `databases` and `tunnels` tools, which Home holds. No role, and no Tendy runs in their name |
 | Upkeep | **Upkeep**: a garden with a keeper and the builders it starts |
-| Shells | Not a role. What a shell is waits on the ruling on a run (see "Open") |
+| Shells | Not a role. Whether a shell is a run is open (see "Open") |
 | Retrospective | Dropped |
 
 ## Order of work
@@ -166,6 +166,7 @@ The module that needs it adds it to the contract, its fake and its suite.
 | `models`, `diagnostics` | The health, model and ladder views (`protocol`) |
 | `tendies`, the app's shell | The archive as something a board can be opened on; where on a canvas an ask points (`view`) |
 | `runtime`, `gardens` | The verbs the SDK's card does not list: a Tendy's own reads, the library, machines and the memory floor (`tend`) |
+| `runs`, `state` | Keeping a Tendy's runs: the record is in `programs`, with no decoder and no store yet |
 | `isolate` | The real isolate that runs a listener an agent sent as source; the SDK's bench maps known source to closures (`tend`) |
 | `helper`, `serve` | A tool call that carries its input through the fake program's MCP server; the scenarios call `tools.call` as the Tendy until then (`programs`, acceptance) |
 | `runtime` | The clock on the SDK's bench, so the runtime passes the one-minute limit the fake garden passes (`tend`) |
@@ -186,7 +187,7 @@ from each case's one-line description, so a card may move one.
 | `databases` tool | R-540 a clear refusal when the checkout has no `node_modules` · R-544 an idle lease is taken back · R-667 asking again after a migration changed builds again · R-671 a request carries one digest and fits the input cap · R-634 any role's Tendy can get a database, not only a Builder |
 | Safety, Safety reviewer, `safety-rules` | R-570 the gate sees an approval given in a board comment · R-571, R-640 a reviewer that ends without a verdict, or hit its spend limit, moves to the next step · R-631, R-639, R-670 reviewers ride the core's fallback ladder and never fail open · R-604, R-663 the person sets each step's program, account and model · R-605 a switch only the person flips turns checks off on one machine · R-607 the gate's region shows its real reviewers and whether verdicts arrive · R-615 a program's own subagents are refused and pointed at delegate · R-623 read-only git passes under a saved decision · R-625 git never runs a program from a planted config · R-665 a decision replaces the ones it names, checked against the ticket's project |
 | `models`, program adapters | R-535 delegate launches the model it was offered · R-619 a refused model drops one step, and a subscription switch keeps the chosen model · R-670 the ladder moves on a spent budget (any 4xx), a refused key, a missing model and an outage · R-606 one model picker for settings and every role |
-| `turns`, `tendies` | R-664 a message sent during a turn shows once · R-633 a long session keeps one conversation folder, not one per switch · R-561 a Tendy restarted during an update keeps its brief · R-550, R-557, R-575, R-601 building transcript pages never blocks the main thread · R-637 a Tendy's processes end with it, and new work waits when the CPU is full |
+| `turns`, `tendies`, `runs` | R-664 a message sent during a turn shows once · R-633 a long session keeps one conversation folder, not one per switch · R-561 a Tendy restarted during an update keeps its brief · R-550, R-557, R-575, R-601 building transcript pages never blocks the main thread · R-637 a Tendy's processes end with it, and new work waits when the CPU is full |
 | `listeners`, `mail` | R-535 whoever started a Tendy hears when it goes quiet without reporting, unless it has background work |
 | `worktrees` | R-539 one leftover workspace that cannot be deleted does not stop the rest · R-621 a stopped pass leaves no dead handle that fails every later launch |
 | `registry` and `loader` | R-536 code waiting on its owner reads as waiting, not as no daemon · R-566 code built through a linked import keeps its name · R-555 stopping a host does not hang |
@@ -231,8 +232,19 @@ rewritten to match, and its three examples show each shape in use:
 
 - **Pantry is not a role.** Its work, and Tunnels', is tools that Home
   holds. No Tendy runs code in their name.
-- **Home's Tendy wears a role of its own, a special one**, with a better
-  name than Home. The name is open; its id is `home` until then.
+- **Home's Tendy wears a role of its own, a special one: the Gardener**
+  (`gardener`). Home stays the name of the root garden and of its board.
+  Exactly one Tendy is the Gardener, the one with no parent.
+- **What a restart replaces is a run.** A run is one launch of a program
+  for a Tendy: one process, one folder, one resume token, from start to
+  exit (`next/packages/programs/src/run.ts`). The word "session" is not
+  used. A run records what it was launched with and how it ended: it
+  exited, someone stopped it, or another run replaced it. A Tendy has at
+  most one live run, and what was said is the Tendy's, not the run's. A run
+  that continues another launches from its token in its folder; a run that
+  starts in a folder of its own leaves the old folder to be removed
+  (`leftFolders`), which is the rule R-633 was missing. The `runs` module
+  owns this and is the only caller of a program's `launch`.
 - **One primitive for listening, with no kinds.** A listener is a condition
   and an action, two closures looked at on an interval:
   `{ id, every, when, then }`. `when` answers a value, or nothing. `then`
@@ -270,16 +282,13 @@ rewritten to match, and its three examples show each shape in use:
 
 ## Open
 
-- **What a restart replaces.** The word "session" is gone from the wire:
-  what the person points at is a Tendy. A Tendy still has something a
-  restart or a program switch replaces (a resume token, a folder, a
-  process), and nothing owns it yet, which is how one conversation came to
-  leave a folder per switch (R-633). The debate settled that it needs a type
-  of its own; its name (`Run`, or "session" kept for this) is Brian's. Until
-  then the code says a Tendy's "conversation" and adds no second type. Not
-  argued yet: whether a ladder's model change starts a new one, and what a
-  shell, a program's own subagent and a run on another machine are.
-- **The name of Home's role.**
+- **The edges of a run.** Ruled: the name, for what a restart replaces.
+  Taking that as one launch, these are leaned and not yet put to Brian: a
+  model switch the program makes in place stays in the run,
+  and one that needs a relaunch is a new run that continues the last; a
+  program's own subagents are not runs (they are refused and pointed at
+  delegate, R-615); a Tendy on another machine has runs of the same type.
+  Not leaned: whether a shell is a run of a program that is a shell.
 - **How a supervisor's helper reports.** Safety's reviewers answered through
   a `verdicts` tool. The rewrite dropped it: a supervisor's `then` starts a
   helper and reads what it was told. The Safety module confirms that this

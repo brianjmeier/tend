@@ -64,7 +64,7 @@ const skill = (): Skill => ({
 
 const planIn = (program: Program, route: Route, root: string): LaunchPlan => ({
   cwd: `${root}/work`,
-  folder: `${root}/conversation`,
+  folder: `${root}/run`,
   guidance: tendGuidance(),
   skills: [skill()],
   route,
@@ -120,7 +120,7 @@ export const programClauses: Readonly<Record<string, (bench: Bench) => Promise<v
     const { plan } = bench
     const { launched: seen } = await launch(bench, plan)
     const beside = await bench.subject.world.files.list(plan.cwd)
-    if (!sameJson(beside, [`${plan.cwd}/${MARKER}`])) fail(`the launch wrote into the working folder, the person's worktree, not the conversation's folder: ${shown(beside)}`)
+    if (!sameJson(beside, [`${plan.cwd}/${MARKER}`])) fail(`the launch wrote into the working folder, the person's worktree, not the run's folder: ${shown(beside)}`)
     for (const item of plan.guidance.items) {
       if (!seen.guidance.includes(item)) fail(`the launch's guidance lacks ${shown(item)}`)
     }

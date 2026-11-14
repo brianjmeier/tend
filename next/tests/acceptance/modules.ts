@@ -2,7 +2,7 @@ export const MODULES = {
   contracts: ["wire", "world", "sdk", "program-ports", "machine-ports", "view-contract", "acceptance"],
   state: ["state", "diagnostics", "boot", "handover"],
   runtime: ["runtime", "registry", "loader", "admission", "gate", "listeners", "isolate"],
-  tendies: ["tendies", "worktrees", "files"],
+  tendies: ["tendies", "runs", "worktrees", "files"],
   conversations: ["turns", "mail", "asks"],
   programs: ["pi", "claude-code", "codex", "opencode", "models"],
   link: ["serve", "helper", "link", "machines", "phone-gateway"],
