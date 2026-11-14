@@ -1,5 +1,5 @@
 import { closest, type Answer, type CheckId, type Hand, type Json, type Refusal, type TendyId } from "../../../protocol/src/index"
-import { sleep } from "../../../world/src/index"
+import { within } from "../../../world/src/index"
 import { refusal, refused } from "../answers"
 import type { CallName } from "../ids"
 import {
@@ -29,7 +29,7 @@ import {
   type Verbs,
   type Words,
 } from "../ports"
-import type { Tend } from "../tend"
+import { wordsOf, type Tend } from "../tend"
 import type { ListenerSource } from "../work"
 
 export const handKey = (hand: Hand): string => {
@@ -246,8 +246,6 @@ export type FakeIsolate = Isolate & {
   ran(): readonly IsolateRun[]
 }
 
-const wordsOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
-
 export const fakeIsolate = (): FakeIsolate => {
   const taught = new Map<string, Taught>()
   const ran: IsolateRun[] = []
@@ -258,20 +256,11 @@ export const fakeIsolate = (): FakeIsolate => {
       const runs = taught.get(source)
       if (runs === undefined) return { kind: "refused", refusal: refusal("invalid", "the isolate does not read this source") }
       ran.push({ source, by: tend.caller.who, args })
-      const stop = new AbortController()
-      const late = sleep(tend.world.clock, limitMs, stop.signal).then(
-        (): Isolated => ({ kind: "refused", refusal: refusal("unreachable", `the source did not answer within ${limitMs / 1000} s`) }),
-        () => null,
-      )
       const running = runs(tend, args).then(
         (value): Isolated => ({ kind: "answered", value }),
         (error: unknown): Isolated => ({ kind: "refused", refusal: refusal("unreachable", `the source failed: ${wordsOf(error)}`) }),
       )
-      try {
-        return (await Promise.race([running, late])) ?? (await running)
-      } finally {
-        stop.abort()
-      }
+      return within(tend.world.clock, limitMs, running, () => ({ kind: "refused", refusal: refusal("unreachable", `the source did not answer within ${limitMs / 1000} s`) }))
     },
   }
 }

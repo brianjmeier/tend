@@ -1,8 +1,8 @@
-import { defineTool, done } from "tend"
+import { decodedOr, defineTool, done, list, refused, text, type Json } from "tend"
 
 const ITEMS = "items"
 
-const itemsOf = (kept: unknown): readonly string[] => (Array.isArray(kept) ? kept.filter((item): item is string => typeof item === "string") : [])
+const itemsOf = (kept: Json | null): readonly string[] => decodedOr(list(text), kept, [])
 
 export default defineTool({
   id: "shelf",
@@ -14,8 +14,12 @@ export default defineTool({
       input: { item: "string" },
       onlyReads: false,
       call: async (tend, input) => {
-        await tend.store.update(ITEMS, (kept) => [...itemsOf(kept), input.item])
-        return done("items", itemsOf(await tend.store.get(ITEMS)))
+        const shelved: { items: string[] } = { items: [] }
+        const written = await tend.store.update(ITEMS, (kept) => {
+          shelved.items = [...itemsOf(kept), input.item]
+          return shelved.items
+        })
+        return written.kind === "written" ? done("items", shelved.items) : refused("gone", "the call ended before the item was shelved")
       },
     },
     peek: {

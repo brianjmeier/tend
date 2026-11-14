@@ -226,7 +226,6 @@ describe("Tendies", () => {
     const g = planted()
     expect(g.roster.roster().entries).toEqual([expect.objectContaining({ id: g.home, role: "gardener", parent: null })])
     expect(() => g.wear("gardener")).toThrow("exactly one Tendy is the Gardener")
-    expect(kindOf(await g.wear("planner").start("gardener", "Be the Gardener."))).toBe("denied")
   })
 
   test("leave takes a Tendy off the roster and runs every tool's ended, in Tend's hand in its garden, over its tool's store", async () => {
@@ -248,29 +247,10 @@ describe("Tendies", () => {
     expect(await lead.told(tendy)).toEqual({ kind: "told", told: { brief: "Plan the week.", said: [] } })
   })
 
-  test("a start made again under its key answers the Tendy its first started and starts none; another brief under the key is refused", async () => {
-    const g = planted()
-    const lead = g.wear("planner")
-    const first = await lead.startOnce("week", "planner", "Plan the week.")
-    expect(await lead.startOnce("week", "planner", "Plan the week.")).toEqual(first)
-    expect(g.record().starts).toHaveLength(1)
-    expect(kindOf(await lead.startOnce("week", "planner", "Plan the month."))).toBe("invalid")
-  })
-
   test("a start of a role the garden lacks is refused unknown, naming the closest", async () => {
     const answer = await planted().wear("planner").start("planer", "Plan.")
     expect(answer.kind === "refused" && answer.refusal.kind.kind).toBe("unknown")
     expect(answer.kind === "refused" && answer.refusal.kind.kind === "unknown" && answer.refusal.kind.closest[0]).toBe("planner")
-  })
-
-  test("only the hand that started a Tendy ends it, and one that has ended is gone", async () => {
-    const g = planted()
-    const lead = g.wear("planner")
-    const tendy = await startedBy(lead, "planner", "Plan the week.")
-    expect(kindOf(await g.wear("planner").end(tendy, "not mine"))).toBe("denied")
-    expect(await lead.end(tendy, "planned")).toEqual(done("ended", tendy))
-    expect(kindOf(await lead.end(tendy, "again"))).toBe("gone")
-    expect(g.record().ends).toEqual([{ tendy, why: "planned" }])
   })
 
   test("mail reaches a live Tendy; one that ended is gone and one the roster never held is unknown", async () => {
@@ -319,17 +299,6 @@ describe("hand-offs", () => {
 })
 
 describe("asks", () => {
-  test("an ask is its asker's own, waits on the person, and only its raiser withdraws it", async () => {
-    const g = planted()
-    const tend = g.wear("planner")
-    const other = g.wear("planner")
-    expect(await tend.ask(askOf("ask-1", tendyOf(tend)))).toEqual(queued("the person to answer", { kind: "ask", ask: "ask-1" as AskId }))
-    expect(kindOf(await other.withdraw("ask-1" as AskId, "mine now"))).toBe("denied")
-    expect(await tend.withdraw("ask-1" as AskId, "found it")).toEqual(done("withdrawn", "ask-1"))
-    expect(kindOf(await tend.withdraw("ask-1" as AskId, "again"))).toBe("gone")
-    expect(kindOf(await tend.withdraw("ask-9" as AskId, "never raised"))).toBe("unknown")
-  })
-
   test("another Tendy closes a Tendy's ask that was answered elsewhere", async () => {
     const g = planted()
     const tend = g.wear("planner")
@@ -353,6 +322,34 @@ describe("listeners, draws and the repository", () => {
     expect(refusal.kind === "refused" && refusal.refusal.kind).toEqual({ kind: "unknown", closest: [] })
     expect(await tend.unlisten("look-again")).toEqual(done("unlistened", "look-again" as ListenerId))
     expect(tend.listeners()).toEqual([])
+  })
+
+  test("a Tendy that has gone takes its own listeners and the supervisors it picked with it, however it went", async () => {
+    const watcher = defineRole({
+      id: "watcher",
+      tools: [],
+      listens: [{ id: "watch", every: 60_000, when: async () => true, then: async () => ({ kind: "settled" }) }],
+      supervises: [],
+      skills: [],
+      settings: [],
+      secrets: [],
+      template: "blank",
+      helpers: [],
+    })
+    const source = "async () => true"
+    const gone = async (leaves: (g: ReturnType<typeof garden>, lead: Tend, tendy: TendyId) => Promise<unknown>): Promise<readonly unknown[]> => {
+      const g = garden({ tools: [], roles: [role("planner", []), watcher] })
+      g.isolate.teach(source, async () => true)
+      const lead = g.wear("planner")
+      const tendy = await startedBy(lead, "planner", "Plan the week.")
+      g.supervise(tendy, "watcher")
+      await g.tendOf(tendy).listen({ id: "own", every: 60_000, when: source, then: source })
+      expect((await g.advance(60_000)).map((look) => look.listener)).toEqual(["watch", "own"] as never)
+      await leaves(g, lead, tendy)
+      return g.advance(60_000)
+    }
+    expect(await gone((_g, lead, tendy) => lead.end(tendy, "planned"))).toEqual([])
+    expect(await gone((g, _lead, tendy) => g.leave(tendy))).toEqual([])
   })
 
   test("draws, pages, replies, resolves, pushes and squashes are kept with the hand that made them", async () => {

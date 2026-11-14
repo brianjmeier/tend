@@ -60,7 +60,6 @@ export const idRefusalWords = (refusal: IdRefusal): string => `not a ${refusal.k
 
 const common = <T extends string>(name: string): IdKind<T> => idKind<T>(name, GRAMMAR, passes)
 
-export type TemplateId = Id<"TemplateId">
 export type ComponentId = Id<"ComponentId">
 export type RegionId = Id<"RegionId">
 export type TendyId = Id<"TendyId">
@@ -76,7 +75,6 @@ export type SettingId = Id<"SettingId">
 export type ModelId = Id<"ModelId">
 export type SkillName = Id<"SkillName">
 
-export const TemplateId = common<TemplateId>("TemplateId")
 export const ComponentId = common<ComponentId>("ComponentId")
 export const RegionId = common<RegionId>("RegionId")
 export const TendyId = common<TendyId>("TendyId")

@@ -23,12 +23,12 @@ export { done, doneAll, outcomeOf, queued, refusal, refused, valueOf } from "./a
 export type { Got, Outcome, Refusing, Waiting } from "./answers"
 export type { ActionInputSchema, InferActionInput, SchemaNode, ToolJsonSchema } from "./action-schema"
 export { expandToJsonSchema } from "./action-schema"
-export type { Host, ListenerText, Look, Opening, Run, SettingRead, SettingValue, Store, Tend, Written } from "./tend"
-export { openRun, runAction, runRuling, runThen, runWhen, TOOL_DEADLINE_MS } from "./tend"
+export type { Host, ListenerText, Look, Opening, Opened, SettingRead, SettingValue, Store, Tend, Written } from "./tend"
+export { openTend, runAction, runRuling, runThen, runWhen, TOOL_DEADLINE_MS } from "./tend"
 export { ActionName, CallName, callName, ListenerId, PublishedName, sourceName, ToolId, toolOf } from "./ids"
 export { briefNames, report, REPORT_CHARS } from "./work"
 export type { ListenerSource, Report, Work } from "./work"
-export { ambiguousTendy, byCaller, callHash, coveredBy, findTendy, getTendy, nameKey, peersOf, seenBy, settledBy, standsIn, supervisorsOver, tendiesNamed, treeBelow } from "./ports"
+export { ambiguousTendy, callHash, coveredBy, findTendy, getTendy, nameKey, peersOf, seenBy, standsIn, supervisorsOver, tendiesNamed, treeBelow, wearerIn } from "./ports"
 export type {
   Admission,
   Admit,
@@ -65,10 +65,9 @@ export type {
   ToolListing,
   Verb,
   Verbs,
-  Verdict,
   Words,
 } from "./ports"
-export { decodeWith, dict, flag, json, list, nullable, real, struct, text, whole, words } from "../../protocol/src/index"
+export { decodeWith, decodedOr, dict, flag, json, list, nullable, real, struct, text, whole, words } from "../../protocol/src/index"
 export type {
   Answer,
   Answered,

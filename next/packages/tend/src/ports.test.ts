@@ -3,7 +3,7 @@ import { expect, test } from "bun:test"
 import { GARDENER, RoleId, type TendyId } from "../../protocol/src/index"
 import type { MachineId } from "../../world/src/index"
 import { CallName } from "./ids"
-import { ambiguousTendy, callHash, coveredBy, findTendy, getTendy, peersOf, seenBy, settledBy, supervisorsOver, treeBelow, type Picks, type RosterEntry, type Roster } from "./ports"
+import { ambiguousTendy, callHash, coveredBy, findTendy, getTendy, peersOf, seenBy, supervisorsOver, treeBelow, wearerIn, type Picks, type RosterEntry, type Roster } from "./ports"
 
 const entry = (id: string, name: string, parent: string | null, role: string, helping: string | null): RosterEntry => ({
   id: id as TendyId,
@@ -83,8 +83,12 @@ test("a call's hash is the same whatever order its input's fields came in", () =
   expect(callHash(call, { a: 1 })).not.toBe(callHash(CallName.spelled("hours.then"), { a: 1 }))
 })
 
-test("a supervisor's settle names no role: the gate stamps the supervisor that ruled", () => {
-  const by = RoleId.spelled("safety")
-  expect(settledBy({ kind: "allow", reason: "reads only", words: null }, by)).toEqual({ kind: "allow", reason: "reads only", by, words: null })
-  expect(settledBy({ kind: "refuse", reason: "pushes to main" }, by)).toEqual({ kind: "refuse", reason: "pushes to main", by })
+test("a hand-off reaches the Tendy wearing the role in that garden: never a supervisor's helper, never the hand handing off", () => {
+  const builder = RoleId.spelled("builder")
+  const reviewer = RoleId.spelled("reviewer")
+  expect(wearerIn(roster, tendy("t-home"), builder, { kind: "person" })?.id).toBe(tendy("t-aaaa1111bbbb"))
+  expect(wearerIn(roster, tendy("t-home"), builder, { kind: "tendy", tendy: tendy("t-aaaa1111bbbb") })?.id).toBe(tendy("t-aaaa1111cccc"))
+  expect(wearerIn(roster, tendy("t-dddd2222eeee"), reviewer, { kind: "person" })?.id).toBe(tendy("t-ffff3333gggg"))
+  expect(wearerIn(roster, tendy("t-aaaa1111bbbb"), reviewer, { kind: "person" })).toBeNull()
+  expect(wearerIn(roster, tendy("t-home"), reviewer, { kind: "person" })).toBeNull()
 })

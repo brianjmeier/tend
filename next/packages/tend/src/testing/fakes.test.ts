@@ -5,7 +5,7 @@ import { fakeAdmit, fakeChecker, fakeIsolate, fakeLookup, fakeMcpTools, fakeRost
 import { RoleId } from "../../../protocol/src/index"
 import type { MachineId } from "../../../world/src/index"
 import { CallName, ListenerId } from "../ids"
-import { byCaller, type Caller, type RosterEntry } from "../ports"
+import type { Caller, GatedCall, RosterEntry } from "../ports"
 
 const entry = (id: string, name: string): RosterEntry => ({
   id: id as TendyId,
@@ -21,7 +21,7 @@ const entry = (id: string, name: string): RosterEntry => ({
 const tendy = (id: string): TendyId => id as TendyId
 const caller: Caller = { who: { kind: "tendy", tendy: tendy("t-1") }, role: RoleId.spelled("builder"), garden: tendy("t-home") }
 const call = CallName.spelled("hours.now")
-const gated = (check: string) => byCaller(check as CheckId, caller, { kind: "tool", call, input: {}, onlyReads: true }, "2026-01-05T09:00:00Z")
+const gated = (check: string): GatedCall => ({ check: check as CheckId, caller, gated: { kind: "tool", call, input: {}, onlyReads: true }, at: "2026-01-05T09:00:00Z", madeBy: { kind: "caller" } })
 const allow: Checked = { kind: "allowed", allowed: [{ reason: "reads only", by: RoleId.spelled("safety"), words: null }] }
 
 describe("FakeRoster and FakeLookup", () => {

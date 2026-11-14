@@ -188,6 +188,13 @@ const secretsOf = (owner: string, secrets: unknown, fault: Fault): readonly Secr
     return { id, label: words(secret.label, `${field}.label`, fault) }
   })
 
+const ownedBy = (owner: string, declaration: { readonly settings: unknown; readonly secrets: unknown }, fault: Fault): { readonly settings: readonly SettingDecl[]; readonly secrets: readonly SecretDecl[] } => {
+  const settings = settingsOf(owner, declaration.settings, fault)
+  const secrets = secretsOf(owner, declaration.secrets, fault)
+  once([...settings, ...secrets].map((setting) => setting.id), "settings and secrets", fault)
+  return { settings, secrets }
+}
+
 const declared = <T>(what: string, id: unknown, build: (fault: Fault) => T): T => {
   const fault = faultFor(what, typeof id === "string" ? id : String(id))
   try {
@@ -214,9 +221,7 @@ const actionOf = <Schema extends ActionInputSchema>(name: string, action: Action
 export const defineTool = <const A extends Actions, const Ls extends readonly unknown[]>(declaration: ToolDeclaration<A, Ls>): Tool<A> =>
   declared("tool", declaration.id, (fault) => {
     const id = spelledAs(ToolId, declaration.id, "id", fault)
-    const settings = settingsOf(id, declaration.settings, fault)
-    const secrets = secretsOf(id, declaration.secrets, fault)
-    once([...settings, ...secrets].map((setting) => setting.id), "settings and secrets", fault)
+    const { settings, secrets } = ownedBy(id, declaration, fault)
     const names = Object.keys(declaration.actions)
     if (names.length === 0) fault("actions", "must hold at least one action")
     const actions = Object.fromEntries(names.map((name) => [name, actionOf(name, declaration.actions[name as keyof A], fault)]))
@@ -280,9 +285,7 @@ export const defineRole = <const Ls extends readonly unknown[], const Ss extends
       body: words(skill.body, `skills[${index}].body`, fault),
     }))
     once(skills.map((skill) => skill.name), "skills", fault)
-    const settings = settingsOf(id, declaration.settings, fault)
-    const secrets = secretsOf(id, declaration.secrets, fault)
-    once([...settings, ...secrets].map((setting) => setting.id), "settings and secrets", fault)
+    const { settings, secrets } = ownedBy(id, declaration, fault)
     const helpers = listed<string>(declaration.helpers, "helpers", fault).map((helper, index) => spelledAs(RoleId, helper, `helpers[${index}]`, fault))
     once(helpers, "helpers", fault)
     return {

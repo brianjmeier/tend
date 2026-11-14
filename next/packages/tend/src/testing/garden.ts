@@ -1,4 +1,5 @@
 import {
+  askerOf,
   canWrite,
   closest,
   GARDENER,
@@ -21,55 +22,47 @@ import {
   type ThreadId,
   type View,
 } from "../../../protocol/src/index"
-import { fakeWorld, FAKE_START, type FakeWorld, type ManualClock } from "../../../world/src/fake"
+import { fakeWorld, FAKE_START, type ManualClock } from "../../../world/src/fake"
 import { parseMachineId, type Branch, type MachineId, type Push } from "../../../world/src/index"
 import { expandToJsonSchema, type ToolJsonSchema } from "../action-schema"
 import { done, doneAll, queued, refused, type Outcome } from "../answers"
 import { defineRole, type Action, type Listener, type Role, type Tool } from "../declare"
-import { callName, sourceName, toolOf, type ActionName, type CallName, type ListenerId, type ToolId } from "../ids"
+import { actionOf, callName, sourceName, toolOf, type ActionName, type CallName, type ListenerId, type ToolId } from "../ids"
 import {
   coveredBy,
   getTendy,
   seenBy,
-  settledBy,
   standsIn,
   supervisorsOver,
+  wearerIn,
   type Allowed,
+  type AskedOption,
   type Caller,
   type GatedCall,
   type MadeBy,
   type RoleBook,
   type RosterEntry,
   type Ruling,
-  type Settle,
-  type Verdict,
 } from "../ports"
-import { openRun, runAction, runRuling, runThen, runWhen, TOOL_DEADLINE_MS, type Host, type Opening, type Store, type Tend, type Written } from "../tend"
+import { openTend, runAction, runRuling, runThen, runWhen, TOOL_DEADLINE_MS, withTend, type Host, type Opening, type Store, type Tend, type Written } from "../tend"
 import { briefNames, type ListenerSource, type Work } from "../work"
-import type { Acted, Looked } from "./contract"
+import type { Acted, HandedOff, Looked } from "./contract"
 import { fakeIsolate, fakeRoster, fakeWords, sameHand, type FakeIsolate, type FakeRoster, type FakeWords } from "./fakes"
 
-export type Rendered = { readonly to: RoleId; readonly text: string }
 export type Drawn = { readonly by: Hand; readonly region: RegionId; readonly view: View }
 export type Paged = { readonly by: Hand; readonly region: RegionId; readonly page: PageId; readonly body: PageBody }
 export type Replied = { readonly by: Hand; readonly thread: ThreadId; readonly body: string }
 export type Resolved = { readonly by: Hand; readonly thread: ThreadId }
-export type HandedOff = { readonly by: Hand; readonly to: RoleId; readonly reached: TendyId; readonly work: Work }
 export type Mailed = { readonly by: Hand; readonly to: TendyId; readonly body: string }
 export type Started = { readonly by: Hand; readonly tendy: TendyId; readonly role: RoleId; readonly brief: string; readonly once: string | null }
 export type Ended = { readonly tendy: TendyId; readonly why: string }
-export type Withdrawn = { readonly ask: AskId; readonly why: string }
 export type Closed = { readonly ask: AskId; readonly why: string; readonly answeredElsewhere: string | null }
 export type Pushed = { readonly by: Hand; readonly push: Push }
 export type Squashed = { readonly by: Hand; readonly base: Branch; readonly message: string }
 export type Listened = { readonly by: TendyId; readonly listener: ListenerSource }
-export type Settled = { readonly check: CheckId; readonly verdict: Verdict }
-export type Released = { readonly check: CheckId; readonly answer: Answer }
 
 export type Recorded = {
-  readonly briefs: readonly Rendered[]
   readonly asks: readonly Ask[]
-  readonly withdrawals: readonly Withdrawn[]
   readonly closes: readonly Closed[]
   readonly mails: readonly Mailed[]
   readonly draws: readonly Drawn[]
@@ -79,19 +72,14 @@ export type Recorded = {
   readonly handOffs: readonly HandedOff[]
   readonly starts: readonly Started[]
   readonly ends: readonly Ended[]
-  readonly listens: readonly Listened[]
   readonly pushes: readonly Pushed[]
   readonly squashes: readonly Squashed[]
-  readonly acts: readonly Acted[]
-  readonly verdicts: readonly Settled[]
-  readonly released: readonly Released[]
 }
 
 type Kept = { -readonly [Key in keyof Recorded]: Recorded[Key][number][] }
 
 export type Garden = RoleBook & {
   readonly home: TendyId
-  readonly fake: FakeWorld
   readonly clock: ManualClock
   readonly roster: FakeRoster
   readonly words: FakeWords
@@ -112,8 +100,6 @@ export type Garden = RoleBook & {
 }
 
 export type Planted = { readonly tools: readonly Tool[]; readonly roles: readonly Role[] }
-
-export const LISTENER_LIMIT_MS = TOOL_DEADLINE_MS
 
 const ASK_FOR_A_DAY_MS = 86_400_000
 
@@ -147,9 +133,7 @@ const memStore = (): Store => {
 }
 
 const emptyRecord = (): Kept => ({
-  briefs: [],
   asks: [],
-  withdrawals: [],
   closes: [],
   mails: [],
   draws: [],
@@ -159,12 +143,8 @@ const emptyRecord = (): Kept => ({
   handOffs: [],
   starts: [],
   ends: [],
-  listens: [],
   pushes: [],
   squashes: [],
-  acts: [],
-  verdicts: [],
-  released: [],
 })
 
 const unique = <T extends { readonly id: string }>(what: string, declared: readonly T[]): Map<T["id"], T> => {
@@ -182,7 +162,7 @@ type Unit =
 
 type Held = { readonly check: CheckId; readonly call: CallName; readonly action: Action; readonly input: Json; readonly caller: Caller; readonly madeBy: MadeBy; readonly allowed: Allowed[]; readonly waiting: Set<AskId> }
 
-type Asked = { readonly held: Held; readonly by: RoleId; readonly options: readonly { readonly label: string; readonly settles: Settle }[] }
+type Asked = { readonly held: Held; readonly by: RoleId; readonly options: readonly AskedOption[] }
 
 type Pending = { readonly by: Hand; readonly garden: TendyId; readonly to: RoleId; readonly work: Work }
 
@@ -224,6 +204,7 @@ export const garden = (planted: Planted): Garden => {
   const running = new Map<string, Promise<void>>()
   const published = new Map<string, Json>()
   const kept = emptyRecord()
+  const acts: Acted[] = []
   let minted = 0
 
   const now = (): number => fake.clock.now()
@@ -242,6 +223,17 @@ export const garden = (planted: Planted): Garden => {
   const toolStore = (tool: ToolId): Store => storeOf(`tool:${tool}`)
   const roleStore = (role: RoleId): Store => storeOf(`role:${role}`)
   const calls = (): CallName[] => [...tools.values()].flatMap((tool) => Object.keys(tool.actions).map((action) => callName(tool.id, action as ActionName)))
+  const actionAt = (call: CallName): Action | null => tools.get(toolOf(call))?.actions[actionOf(call)] ?? null
+  const ownSources = (who: Hand): Listened[] => [...sources.values()].filter((source) => who.kind === "tendy" && source.by === who.tendy)
+  const dropKeys = (from: Map<string, unknown>, starts: readonly string[]): void =>
+    [...from.keys()].filter((key) => starts.some((start) => key.startsWith(start))).forEach((key) => from.delete(key))
+  const forget = (tendy: TendyId): void => {
+    picks.delete(tendy)
+    since.delete(`tendy:${tendy}`)
+    dropKeys(sources, [`${tendy}:`])
+    dropKeys(since, [`picked:${tendy}:`, `source:${tendy}:`])
+    dropKeys(lastLook, [`role:${tendy}:`, `picked:${tendy}:`, `source:${tendy}:`])
+  }
   const roleOf = (role: string): Role => {
     const found = roles.get(role as RoleId)
     if (found === undefined) throw new Error(`no role is called ${role}; the closest are ${closest(role, roles.keys()).join(", ")}`)
@@ -256,9 +248,8 @@ export const garden = (planted: Planted): Garden => {
   const tendHand = (role: RoleId | null, garden: TendyId): Caller => ({ who: { kind: "tend" }, role, garden })
 
   const briefFor = (to: RoleId, brief: string): Answer | null => {
-    kept.briefs.push({ to, text: brief })
-    const picks = roles.get(to)?.tools ?? []
-    const foreign = calls().filter((call) => briefNames(brief, call) && !picks.includes(call))
+    const picked = roles.get(to)?.tools ?? []
+    const foreign = calls().filter((call) => !picked.includes(call) && briefNames(brief, call))
     if (foreign.length === 0) return null
     return refused("invalid", `the brief names ${foreign.map((call) => `\`${call}\``).join(", ")}, which ${to} does not pick`)
   }
@@ -271,7 +262,7 @@ export const garden = (planted: Planted): Garden => {
     roster.put({ id: tendy, name: `sprout ${n}`, role, parent, host: HOST, worktree: null, state: { kind: "idle" }, helping })
     since.set(`tendy:${tendy}`, now())
     pending
-      .filter((waiting) => waiting.garden === parent && waiting.to === role)
+      .filter((waiting) => wearerIn(roster.roster(), waiting.garden, waiting.to, waiting.by)?.id === tendy)
       .forEach((waiting) => {
         pending.splice(pending.indexOf(waiting), 1)
         kept.handOffs.push({ by: waiting.by, to: waiting.to, reached: tendy, work: waiting.work })
@@ -290,7 +281,7 @@ export const garden = (planted: Planted): Garden => {
     if (role === GARDENER) return refused("denied", "exactly one Tendy is the Gardener: the one with no parent")
     const briefed = briefFor(role, brief)
     if (briefed !== null) return briefed
-    const parent = by.kind === "tendy" ? by.tendy : tend.caller.garden
+    const parent = askerOf(by) ?? tend.caller.garden
     const helping = by.kind === "tend" ? tend.caller.role : null
     const tendy = plant(role, parent, helping)
     words.brief(tendy, brief)
@@ -298,11 +289,10 @@ export const garden = (planted: Planted): Garden => {
     return done("started", tendy)
   }
 
-  const withdrawNow = (tend: Tend, ask: AskId, why: string): Answer => {
+  const withdrawNow = (tend: Tend, ask: AskId): Answer => {
     const raiser = openAsks.get(ask)
     if (raiser !== undefined && sameHand(raiser, tend.caller.who)) {
       openAsks.delete(ask)
-      kept.withdrawals.push({ ask, why })
       return done("withdrawn", ask)
     }
     if (raiser !== undefined) return refused("denied", `${ask} is its raiser's to withdraw`)
@@ -312,10 +302,9 @@ export const garden = (planted: Planted): Garden => {
 
   const askPerson = (held: Held, by: RoleId, ruling: Extract<Ruling, { readonly kind: "ask" }>): AskId => {
     const id = `ask-${mint()}` as AskId
-    const from = held.caller.who.kind === "tendy" ? held.caller.who.tendy : HOME
     kept.asks.push({
       id,
-      from,
+      from: askerOf(held.caller.who) ?? HOME,
       context: ruling.context,
       questions: [{ question: ruling.question, options: ruling.options.map((option) => ({ label: option.label, consequence: option.consequence, lean: false, whole: null })) }],
       wait: { kind: "blocks" },
@@ -336,9 +325,9 @@ export const garden = (planted: Planted): Garden => {
     const check = `check-${mint()}` as CheckId
     const held: Held = { check, call, action, input, caller: tend.caller, madeBy: tend.madeBy, allowed: [], waiting: new Set() }
     if (who.kind !== "tendy") return release(held)
-    const gated: GatedCall = { check, caller: tend.caller, gated: { kind: "tool", call, input, onlyReads: action.onlyReads }, at: at(), madeBy: tend.madeBy }
     const over = supervisorsOver(roster.roster(), picks, who.tendy)
     if (over.length === 0) return release(held)
+    const gated: GatedCall = { check, caller: tend.caller, gated: { kind: "tool", call, input, onlyReads: action.onlyReads }, at: at(), madeBy: tend.madeBy }
     const rulings = await Promise.all(
       over.flatMap((picked) =>
         roleOf(picked.role).supervises.map(async (supervisor) => {
@@ -352,9 +341,6 @@ export const garden = (planted: Planted): Garden => {
       ),
     )
     const heard = rulings.filter((one): one is { readonly by: RoleId; readonly ruling: Ruling } => one !== null)
-    heard.forEach(({ by, ruling }) => {
-      if (ruling.kind !== "ask") kept.verdicts.push({ check, verdict: settledBy(ruling, by) })
-    })
     const refusing = heard.find(({ ruling }) => ruling.kind === "refuse")
     if (refusing !== undefined && refusing.ruling.kind === "refuse") return refused("denied", `${refusing.by} refused ${call}: ${refusing.ruling.reason}`)
     heard.forEach(({ by, ruling }) => {
@@ -375,9 +361,8 @@ export const garden = (planted: Planted): Garden => {
     call: async (tend, call, input) => {
       const role = tend.caller.role
       if (role !== null && !(roles.get(role)?.tools ?? []).includes(call)) return refused("denied", `${role} does not pick ${call}`)
-      const tool = tools.get(toolOf(call))
-      const action = tool === undefined ? undefined : tool.actions[call.slice(tool.id.length + 1)]
-      if (tool === undefined || action === undefined) return refused({ kind: "unknown", closest: closest(call, calls()) }, `no tool action is called ${call}`)
+      const action = actionAt(call)
+      if (action === null) return refused({ kind: "unknown", closest: closest(call, calls()) }, `no tool action is called ${call}`)
       return supervised(tend, call, action, input)
     },
     handOff: async (tend, to, work) => {
@@ -385,8 +370,8 @@ export const garden = (planted: Planted): Garden => {
       const briefed = briefFor(to, work.brief)
       if (briefed !== null) return briefed
       const garden = tend.caller.garden
-      const holder = roster.roster().entries.find((entry) => entry.parent === garden && entry.role === to && entry.helping === null && !sameHand({ kind: "tendy", tendy: entry.id }, tend.caller.who))
-      if (holder === undefined) {
+      const holder = wearerIn(roster.roster(), garden, to, tend.caller.who)
+      if (holder === null) {
         pending.push({ by: tend.caller.who, garden, to, work })
         return queued(`someone wearing ${to} in the garden of ${garden}`, "role")
       }
@@ -399,6 +384,7 @@ export const garden = (planted: Planted): Garden => {
       if (!started) return refused("denied", `${tendy} is its starter's to end`)
       if (getTendy(roster.roster(), tendy) === null) return refused("gone", `${tendy} has ended already`)
       roster.remove(tendy)
+      forget(tendy)
       kept.ends.push({ tendy, why })
       return done("ended", tendy)
     },
@@ -407,12 +393,12 @@ export const garden = (planted: Planted): Garden => {
       kept.asks.push(ask)
       return queued("the person to answer", { kind: "ask", ask: ask.id })
     },
-    withdraw: async (tend, ask, why) => withdrawNow(tend, ask, why),
+    withdraw: async (tend, ask) => withdrawNow(tend, ask),
     close: async (tend, ask, why, answeredElsewhere) => {
       const raiser = openAsks.get(ask)
       const who = tend.caller.who
       const another = raiser !== undefined && raiser.kind === "tendy" && who.kind === "tendy" && raiser.tendy !== who.tendy
-      if (!another) return withdrawNow(tend, ask, why)
+      if (!another) return withdrawNow(tend, ask)
       openAsks.delete(ask)
       kept.closes.push({ ask, why, answeredElsewhere })
       return done("closed", ask)
@@ -448,21 +434,19 @@ export const garden = (planted: Planted): Garden => {
       sources.set(key, { by: who.tendy, listener })
       since.set(`source:${key}`, now())
       lastLook.delete(`source:${key}`)
-      kept.listens.push({ by: who.tendy, listener })
       return done("listening", listener.id)
     },
     unlisten: async (tend, listener) => {
-      const who = tend.caller.who
-      const own = [...sources.values()].filter((source) => who.kind === "tendy" && source.by === who.tendy)
+      const own = ownSources(tend.caller.who)
       const found = own.find((source) => source.listener.id === listener)
       if (found === undefined) return refused({ kind: "unknown", closest: closest(listener, own.map((source) => source.listener.id)) }, `no listener of yours is called ${listener}`)
-      sources.delete(`${found.by}:${listener}`)
+      const key = `${found.by}:${listener}`
+      sources.delete(key)
+      since.delete(`source:${key}`)
+      lastLook.delete(`source:${key}`)
       return done("unlistened", listener)
     },
-    listeners: (tend) => {
-      const who = tend.caller.who
-      return [...sources.values()].filter((source) => who.kind === "tendy" && source.by === who.tendy).map((source) => source.listener)
-    },
+    listeners: (tend) => ownSources(tend.caller.who).map((source) => source.listener),
     push: async (tend, push) => {
       kept.pushes.push({ by: tend.caller.who, push })
       return done("pushed", push.to)
@@ -489,7 +473,7 @@ export const garden = (planted: Planted): Garden => {
 
   const tendOf = (tendy: TendyId): Tend => {
     const entry = entryOf(tendy)
-    return openRun(opening(callerOf(entry), { kind: "caller" }, roleStore(entry.role), [])).tend
+    return openTend(opening(callerOf(entry), { kind: "caller" }, roleStore(entry.role), [])).tend
   }
 
   const listenerUnit = (key: string, from: number, listener: Listener, named: string, on: Opening): Unit => ({
@@ -505,7 +489,7 @@ export const garden = (planted: Planted): Garden => {
   })
 
   const isolated = async (source: string, tend: Tend, args: readonly Json[]): Promise<Json> => {
-    const ran = await isolate.run(source, tend, args, LISTENER_LIMIT_MS)
+    const ran = await isolate.run(source, tend, args, TOOL_DEADLINE_MS)
     if (ran.kind === "refused") throw new Error(ran.refusal.why)
     return ran.value
   }
@@ -572,12 +556,7 @@ export const garden = (planted: Planted): Garden => {
 
   const lookAt = async (unit: Unit): Promise<Looked | null> => {
     if (unit.kind === "publish") {
-      const run = openRun(unit.opening)
-      try {
-        published.set(unit.name, await unit.read(run.tend))
-      } finally {
-        run.end()
-      }
+      published.set(unit.name, await withTend(unit.opening, unit.read))
       return null
     }
     const by = unit.opening.caller.who
@@ -585,11 +564,11 @@ export const garden = (planted: Planted): Garden => {
     const look = await runWhen(unit.opening, unit.named, unit.when)
     if (look.kind === "nothing") return { listener: unit.listener, for: by, seen: "nothing" }
     if (look.kind === "crashed") {
-      kept.acts.push({ listener: unit.listener, for: by, outcome: { kind: "crashed", words: look.words } })
+      acts.push({ listener: unit.listener, for: by, outcome: { kind: "crashed", words: look.words } })
       return { listener: unit.listener, for: by, seen: "crashed" }
     }
     const acting = runThen(unit.opening, unit.named, (tend) => unit.then(tend, look.seen)).then((outcome) => {
-      kept.acts.push({ listener: unit.listener, for: by, outcome })
+      acts.push({ listener: unit.listener, for: by, outcome })
       running.delete(unit.key)
     })
     running.set(unit.key, acting)
@@ -617,7 +596,7 @@ export const garden = (planted: Planted): Garden => {
 
   const acted = async (): Promise<readonly Acted[]> => {
     while (running.size > 0) await Promise.all(running.values())
-    return structuredClone(kept.acts)
+    return structuredClone(acts)
   }
 
   const answer = async (ask: AskId, label: string): Promise<Answer> => {
@@ -630,21 +609,16 @@ export const garden = (planted: Planted): Garden => {
     if (option === undefined) return refused("invalid", `${ask} offers ${settling.options.map((one) => one.label).join(", ")}, not ${label}`)
     const { held } = settling
     held.waiting.delete(ask)
-    kept.verdicts.push({ check: held.check, verdict: settledBy(option.settles, settling.by) })
     if (option.settles.kind === "refuse") {
       held.waiting.forEach((other) => {
         openAsks.delete(other)
         asked.delete(other)
       })
-      const answered = refused("denied", `${settling.by} refused ${held.call}: ${option.settles.reason}`)
-      kept.released.push({ check: held.check, answer: answered })
-      return answered
+      return refused("denied", `${settling.by} refused ${held.call}: ${option.settles.reason}`)
     }
     held.allowed.push({ reason: option.settles.reason, by: settling.by, words: option.settles.words })
     if (held.waiting.size > 0) return queued("the person to answer", { kind: "ask", ask: [...held.waiting][0]! })
-    const released = await release(held)
-    kept.released.push({ check: held.check, answer: released })
-    return released
+    return release(held)
   }
 
   const choose = (setting: string, value: Json): void => {
@@ -660,7 +634,6 @@ export const garden = (planted: Planted): Garden => {
 
   return {
     home: HOME,
-    fake,
     clock: fake.clock,
     roster,
     words,
@@ -699,20 +672,9 @@ export const garden = (planted: Planted): Garden => {
       const left = getTendy(roster.roster(), tendy)
       if (left === null) return
       roster.remove(tendy)
-      sources.forEach((source, key) => {
-        if (source.by === tendy) sources.delete(key)
-      })
+      forget(tendy)
       const caller = tendHand(null, standsIn(left))
-      await Promise.all(
-        [...tools.values()].map(async (tool) => {
-          const run = openRun(opening(caller, { kind: "caller" }, toolStore(tool.id), []))
-          try {
-            await tool.ended(run.tend, tendy)
-          } finally {
-            run.end()
-          }
-        }),
-      )
+      await Promise.all([...tools.values()].map((tool) => withTend(opening(caller, { kind: "caller" }, toolStore(tool.id), []), (tend) => tool.ended(tend, tendy))))
     },
     swap: (declaration) => {
       if (declaration.kind === "tool") {
@@ -729,9 +691,8 @@ export const garden = (planted: Planted): Garden => {
     role: (role) => roles.get(role) ?? null,
     roles: () => [...roles.keys()].sort(),
     input: (call): ToolJsonSchema | null => {
-      const tool = tools.get(toolOf(call))
-      const action = tool === undefined ? undefined : tool.actions[call.slice(tool.id.length + 1)]
-      return action === undefined ? null : expandToJsonSchema(action.input)
+      const action = actionAt(call)
+      return action === null ? null : expandToJsonSchema(action.input)
     },
   }
 }

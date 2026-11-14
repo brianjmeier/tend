@@ -16,12 +16,14 @@ import {
   type ListenerId,
   type Outcome,
   type Role,
+  type RoleId,
   type Ruling,
   type SupervisorDeclaration,
   type Tend,
   type TendyId,
   type Tool,
   type ToolDeclaration,
+  type Work,
 } from "../index"
 import { peersOf } from "../ports"
 import type { Taught } from "./fakes"
@@ -31,6 +33,8 @@ export type Seen = "nothing" | "skipped" | "acting" | "crashed"
 export type Looked = { readonly listener: ListenerId; readonly for: Hand; readonly seen: Seen }
 
 export type Acted = { readonly listener: ListenerId; readonly for: Hand; readonly outcome: Outcome }
+
+export type HandedOff = { readonly by: Hand; readonly to: RoleId; readonly reached: TendyId; readonly work: Work }
 
 export type Bench = {
   wear(role: string): Tend
@@ -42,6 +46,7 @@ export type Bench = {
   published(name: string): Json | null
   teach(source: string, runs: Taught): void
   asks(): readonly Ask[]
+  handOffs(): readonly HandedOff[]
 }
 
 export type MakeBench = (tools: readonly Tool[], roles: readonly Role[]) => Bench
@@ -68,6 +73,8 @@ const tendyOf = (tend: Tend): TendyId => {
 }
 
 const settled: Outcome = { kind: "settled" }
+
+const bump = (now: Json | null): Json => (typeof now === "number" ? now : 0) + 1
 
 const gated = (): Promise<void> & { readonly open: () => void } => {
   let open = (): void => {}
@@ -116,12 +123,12 @@ const counting = (): Tool =>
         input: {},
         onlyReads: false,
         call: async (tend) => {
-          let seen = 0
+          const counted: { count: Json } = { count: 0 }
           const written = await tend.store.update("count", (now) => {
-            seen = (typeof now === "number" ? now : 0) + 1
-            return seen
+            counted.count = bump(now)
+            return counted.count
           })
-          return written.kind === "written" ? done("count", seen) : refused("gone", "the store was closed")
+          return written.kind === "written" ? done("count", counted.count) : refused("gone", "the store was closed")
         },
       },
       peek: { says: "The shared count.", input: {}, onlyReads: true, call: async (tend) => done("count", await tend.store.get("count")) },
@@ -132,8 +139,6 @@ const counting = (): Tool =>
 export const stores = (make: MakeBench): void => {
   describe("stores", () => {
     const bench = (): Bench => make([counting()], [plain("holder", ["count.add"]), plain("visitor", ["count.add", "count.peek"])])
-    const bump = (now: Json | null): Json => (typeof now === "number" ? now : 0) + 1
-
     test("two updates of one key at once both land, and an update that leaves nothing removes the key", async () => {
       const holder = bench().wear("holder")
       await Promise.all([holder.store.update("tally", bump), holder.store.update("tally", bump)])
@@ -170,7 +175,7 @@ export const listeners = (make: MakeBench): void => {
           when: async (tend: Tend) => tend.world.clock.now(),
           then: async (tend: Tend) => {
             callers.push(tend.caller)
-            await tend.store.update("ticks", (now) => (typeof now === "number" ? now : 0) + 1)
+            await tend.store.update("ticks", bump)
             return settled
           },
         },
@@ -236,7 +241,7 @@ export const listeners = (make: MakeBench): void => {
             every: MINUTE,
             when: async (tend: Tend) => tend.caller.who,
             then: async (tend: Tend) => {
-              await tend.store.update("looks", (now) => (typeof now === "number" ? now : 0) + 1)
+              await tend.store.update("looks", bump)
               return settled
             },
           },
@@ -427,6 +432,20 @@ export const supervisors = (make: MakeBench): void => {
       expect(kindOf(await b.answer(kept.id, "Keep it out"))).toBe("denied")
     })
 
+    test("with two supervisors over a Tendy, one refusal refuses the call, and a call both allow runs under both", async () => {
+      const allowing: SupervisorDeclaration<unknown> = { id: "allow-all", when: async () => true, then: async (): Promise<Ruling> => ({ kind: "allow", reason: "always", words: null }) }
+      const b = make([counting()], [plain("builder", ["count.add", "count.peek"]), role("safety", [], { listens: [], supervises: [allowReads] }), role("lenient", [], { listens: [], supervises: [allowing] })])
+      const lead = b.wear("builder")
+      b.supervise(tendyOf(lead), "lenient")
+      const child = b.tendOf(field(await lead.start("builder", "Count the cups."), "started") as TendyId)
+      b.supervise(tendyOf(child), "safety")
+      const refusedWrite = await child.call("count.add", {})
+      expect(kindOf(refusedWrite)).toBe("denied")
+      expect(refusedWrite.kind === "refused" && refusedWrite.refusal.why).toBe("safety refused count.add: it writes")
+      expect(await child.call("count.peek", {})).toEqual(done("count", null))
+      expect(await lead.call("count.add", {})).toEqual(done("count", 1))
+    })
+
     test("a supervisor is never visible to the Tendies it covers: no mail from it, and the helper it starts is no peer", async () => {
       const helped: TendyId[] = []
       const watching: SupervisorDeclaration<unknown> = {
@@ -488,6 +507,7 @@ export const handOffs = (make: MakeBench): void => {
       const work = { title: "Review the checkout", brief: "Read the change.", report: null }
       expect(await builder.handOff("reviewer", work)).toEqual(queued(`someone wearing reviewer in the garden of ${builder.caller.garden}`, "role"))
       const reviewer = b.wear("reviewer")
+      expect(b.handOffs()).toEqual([{ by: builder.caller.who, to: "reviewer" as RoleId, reached: tendyOf(reviewer), work }])
       const again = await builder.handOff("reviewer", work)
       expect(again).toMatchObject({ kind: "done", done: { handedTo: "reviewer", reached: tendyOf(reviewer) } })
       expect(kindOf(await builder.handOff("nobody", work))).toBe("unknown")
@@ -504,6 +524,50 @@ export const briefs = (make: MakeBench): void => {
       const brief = "Write each hour down with `notes.add`."
       expect(kindOf(await planner.start("helper", brief))).toBe("invalid")
       expect(kindOf(await planner.start("scribe", brief))).toBe("done")
+    })
+  })
+}
+
+export const tendies = (make: MakeBench): void => {
+  describe("Tendies", () => {
+    const bench = (): Bench => make([], [plain("planner", [])])
+
+    test("no Tendy starts another as the Gardener", async () => {
+      expect(kindOf(await bench().wear("planner").start("gardener", "Be the Gardener."))).toBe("denied")
+    })
+
+    test("a start made again under its key answers the Tendy its first started and starts none; another brief under the key is refused", async () => {
+      const lead = bench().wear("planner")
+      const first = await lead.startOnce("week", "planner", "Plan the week.")
+      const started = lead.roster().entries.length
+      expect(await lead.startOnce("week", "planner", "Plan the week.")).toEqual(first)
+      expect(lead.roster().entries).toHaveLength(started)
+      expect(kindOf(await lead.startOnce("week", "planner", "Plan the month."))).toBe("invalid")
+    })
+
+    test("only the hand that started a Tendy ends it, and one that has ended is gone", async () => {
+      const b = bench()
+      const lead = b.wear("planner")
+      const tendy = field(await lead.start("planner", "Plan the week."), "started") as TendyId
+      expect(kindOf(await b.wear("planner").end(tendy, "not mine"))).toBe("denied")
+      expect(await lead.end(tendy, "planned")).toEqual(done("ended", tendy))
+      expect(kindOf(await lead.end(tendy, "again"))).toBe("gone")
+    })
+  })
+}
+
+export const asks = (make: MakeBench): void => {
+  describe("asks", () => {
+    test("an ask waits on the person, and only its raiser withdraws it, once", async () => {
+      const b = make([], [plain("planner", [])])
+      const raiser = b.wear("planner")
+      const id = "ask-1" as AskId
+      const ask: Ask = { id, from: tendyOf(raiser), context: "Which week?", questions: [], wait: { kind: "blocks" }, raisedAt: "2026-01-05T09:00:00Z", answerBy: "2026-01-05T10:00:00Z", field: { kind: "choice" } }
+      expect(await raiser.ask(ask)).toEqual(queued("the person to answer", { kind: "ask", ask: id }))
+      expect(kindOf(await b.wear("planner").withdraw(id, "mine now"))).toBe("denied")
+      expect(await raiser.withdraw(id, "found it")).toEqual(done("withdrawn", id))
+      expect(kindOf(await raiser.withdraw(id, "again"))).toBe("gone")
+      expect(kindOf(await raiser.withdraw("ask-9" as AskId, "never raised"))).toBe("unknown")
     })
   })
 }

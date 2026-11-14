@@ -24,9 +24,6 @@ export const tendyOf = struct<TendyOf>({ tendy: TendyId })
 export type BoardOf = { readonly board: Subject }
 export const boardOf = struct<BoardOf>({ board: subject })
 
-export type FilterOf = BoardOf
-export const filterOf = boardOf
-
 export type RoleOf = { readonly role: RoleId }
 export const roleOf = struct<RoleOf>({ role: RoleId })
 
@@ -156,7 +153,7 @@ export const PROCEDURES = {
   "machines.press": procedure(machinePress, answer),
   "memory.configure": procedure(memoryFloor, doneCodec),
   "boards.saveFilter": procedure(boardFilter, doneCodec),
-  "boards.filter": procedure(filterOf, nullable(filter)),
+  "boards.filter": procedure(boardOf, nullable(filter)),
   "boards.drawn": procedure(boardOf, dict(RegionId, view)),
   "boards.presence": procedure(boardOf, list(hand)),
   "boards.look": procedure(boardOf, doneCodec),

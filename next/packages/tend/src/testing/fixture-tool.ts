@@ -1,13 +1,10 @@
-import { decodeWith, defineTool, done, list, refused, struct, text, valueOf, whole, type Got, type Json, type Tend } from "tend"
+import { decodedOr, defineTool, done, list, refused, struct, text, valueOf, whole, type Json, type Tend } from "tend"
 
 type Lease = { readonly tendy: string; readonly database: string; readonly usedAt: number }
 
 const lease = struct<Lease>({ tendy: text, database: text, usedAt: whole })
 
-const leasesOf = (kept: Json | null): readonly Lease[] => {
-  const read = decodeWith(list(lease), kept ?? [])
-  return read.kind === "decoded" ? read.value : []
-}
+const leasesOf = (kept: Json | null): readonly Lease[] => decodedOr(list(lease), kept, [])
 
 const leasesIn = async (tend: Tend): Promise<readonly Lease[]> => leasesOf(await tend.store.get("leases"))
 
@@ -41,12 +38,12 @@ export default defineTool({
         if (tend.caller.who.kind !== "tendy") return refused("denied", "a database is leased to a Tendy")
         const tendy = tend.caller.who.tendy
         const now = tend.world.clock.now()
-        await changeLeases(tend, (held) => {
-          const database = held.find((one) => one.tendy === tendy)?.database ?? `db-${held.length + 1}`
-          return [...held.filter((one) => one.tendy !== tendy), { tendy, database, usedAt: now }]
+        const leased = { database: "" }
+        const written = await changeLeases(tend, (held) => {
+          leased.database = held.find((one) => one.tendy === tendy)?.database ?? `db-${held.length + 1}`
+          return [...held.filter((one) => one.tendy !== tendy), { tendy, database: leased.database, usedAt: now }]
         })
-        const own = (await leasesIn(tend)).find((one) => one.tendy === tendy)
-        return own === undefined ? refused("gone", "the call ended before the lease was kept") : done("database", own.database)
+        return written.kind === "written" ? done("database", leased.database) : refused("gone", "the call ended before the lease was kept")
       },
     },
     held: {
@@ -87,7 +84,6 @@ export default defineTool({
 })
 
 export const databases = {
-  lease: async (tend: Tend): Promise<Got<string>> => valueOf(await tend.call("databases.lease", {}), "database", text),
   held: async (tend: Tend): Promise<string | null> => {
     const held = valueOf(await tend.call("databases.held", {}), "database", text)
     return held.kind === "value" ? held.value : null

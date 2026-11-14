@@ -1,7 +1,7 @@
 import { defineRole, type Gated, type GatedCall, type Ruling, type Tend } from "tend"
 
 export const LET_THROUGH = "Let it through"
-export const KEEP_OUT = "Keep it out"
+const KEEP_OUT = "Keep it out"
 
 type ToolCall = Extract<Gated, { readonly kind: "tool" }>
 

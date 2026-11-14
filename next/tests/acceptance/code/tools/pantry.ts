@@ -1,11 +1,8 @@
-import { defineTool, done, list, text, decodeWith, type Json, type Tend } from "tend"
+import { decodedOr, defineTool, done, list, text, type Json, type Tend } from "tend"
 
 export const JARS = 3
 
-const jarsOf = (kept: Json | null): readonly string[] => {
-  const read = decodeWith(list(text), kept ?? [])
-  return read.kind === "decoded" ? read.value : []
-}
+const jarsOf = (kept: Json | null): readonly string[] => decodedOr(list(text), kept, [])
 
 const jarsIn = async (tend: Tend): Promise<readonly string[]> => jarsOf(await tend.store.get("jars"))
 

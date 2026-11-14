@@ -13,22 +13,16 @@ import {
   type Shape,
   type Subject,
   type TendyId,
+  type TendyLine,
   type Thread,
   type View,
   type WorkState,
 } from "../../protocol/src/index"
 
-export type Tendy = {
-  readonly id: TendyId
-  readonly name: string
-  readonly role: RoleId
-  readonly parent: TendyId | null
-  readonly machine: string
-  readonly state: WorkState
+export type Tendy = TendyLine & {
   readonly line: string
   readonly startedAt: At
   readonly activeAt: At
-  readonly supervisors: readonly RoleId[]
   readonly board: GardenBoard
 }
 

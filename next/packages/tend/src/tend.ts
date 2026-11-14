@@ -18,7 +18,7 @@ import {
   type ThreadId,
   type View,
 } from "../../protocol/src/index"
-import { sleep, type Branch, type Push, type World } from "../../world/src/index"
+import { within, type Branch, type Push, type World } from "../../world/src/index"
 import { InputShapeRefused, validateActionInput } from "./action-schema"
 import { refusal, refused, type Outcome } from "./answers"
 import { CallName, ListenerId } from "./ids"
@@ -108,7 +108,7 @@ export type Opening = {
   readonly allowed: readonly Allowed[]
 }
 
-export type Run = { readonly tend: Tend; end(): void }
+export type Opened = { readonly tend: Tend; end(): void }
 
 export const TOOL_DEADLINE_MS = 60_000
 
@@ -135,7 +135,7 @@ const settingRead = <T>(id: SettingId, value: SettingValue, as: Decoder<T>): Set
   return { kind: "refused", refusal: refusal("invalid", `the value chosen for ${id} does not read as that setting${detail}; choose it again in settings`) }
 }
 
-export const openRun = (opening: Opening): Run => {
+export const openTend = (opening: Opening): Opened => {
   const { host, caller, madeBy, world, allowed } = opening
   const ending = new AbortController()
   const store = closedStore(opening.store, ending.signal)
@@ -195,7 +195,7 @@ export const openRun = (opening: Opening): Run => {
   return { tend, end: () => ending.abort(new Error("the run ended")) }
 }
 
-const wordsOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
+export const wordsOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 
 export const runAction = async (opening: Opening, call: CallName, action: Action, input: Json): Promise<Answer> => {
   const decoded = ((): { readonly kind: "decoded"; readonly input: Json } | { readonly kind: "refused"; readonly answer: Answer } => {
@@ -207,29 +207,23 @@ export const runAction = async (opening: Opening, call: CallName, action: Action
     }
   })()
   if (decoded.kind === "refused") return decoded.answer
-  const run = openRun(opening)
-  const deadline = new AbortController()
-  const late = sleep(opening.world.clock, TOOL_DEADLINE_MS, deadline.signal).then(
-    () => refused("unreachable", `${call} did not answer within ${TOOL_DEADLINE_MS / 1000} s`),
-    () => null,
-  )
-  const calling = (async (): Promise<Answer> => action.call(run.tend, decoded.input as never))().catch((error: unknown) =>
+  const opened = openTend(opening)
+  const calling = (async (): Promise<Answer> => action.call(opened.tend, decoded.input as never))().catch((error: unknown) =>
     refused("unreachable", `${call} failed: ${wordsOf(error)}`),
   )
   try {
-    return (await Promise.race([calling, late])) ?? (await calling)
+    return await within(opening.world.clock, TOOL_DEADLINE_MS, calling, () => refused("unreachable", `${call} did not answer within ${TOOL_DEADLINE_MS / 1000} s`))
   } finally {
-    deadline.abort()
-    run.end()
+    opened.end()
   }
 }
 
-const inRun = async <T>(opening: Opening, work: (tend: Tend) => Promise<T>): Promise<T> => {
-  const run = openRun(opening)
+export const withTend = async <T>(opening: Opening, work: (tend: Tend) => Promise<T>): Promise<T> => {
+  const opened = openTend(opening)
   try {
-    return await work(run.tend)
+    return await work(opened.tend)
   } finally {
-    run.end()
+    opened.end()
   }
 }
 
@@ -237,7 +231,7 @@ export type Look = { readonly kind: "nothing" } | { readonly kind: "seen"; reado
 
 export const runWhen = async (opening: Opening, named: string, when: (tend: Tend) => Promise<unknown>): Promise<Look> => {
   try {
-    const seen = await inRun(opening, when)
+    const seen = await withTend(opening, when)
     return seen === null || seen === false ? { kind: "nothing" } : { kind: "seen", seen }
   } catch (error) {
     return { kind: "crashed", words: `${named} crashed while it looked: ${wordsOf(error)}` }
@@ -246,7 +240,7 @@ export const runWhen = async (opening: Opening, named: string, when: (tend: Tend
 
 export const runThen = async (opening: Opening, named: string, then: (tend: Tend) => Promise<Outcome>): Promise<Outcome> => {
   try {
-    return await inRun(opening, then)
+    return await withTend(opening, then)
   } catch (error) {
     return { kind: "crashed", words: `${named} crashed: ${wordsOf(error)}` }
   }
@@ -254,7 +248,7 @@ export const runThen = async (opening: Opening, named: string, then: (tend: Tend
 
 export const runRuling = async (opening: Opening, named: string, then: (tend: Tend) => Promise<Ruling>): Promise<Ruling> => {
   try {
-    return await inRun(opening, then)
+    return await withTend(opening, then)
   } catch (error) {
     return { kind: "refuse", reason: `${named} crashed, so the call stays refused: ${wordsOf(error)}` }
   }

@@ -25,6 +25,11 @@ export const decodeWith = <T>(decoder: Decoder<T>, value: unknown): Decoded<T> =
   }
 }
 
+export const decodedOr = <T>(decoder: Decoder<T>, value: unknown, otherwise: T): T => {
+  const read = decodeWith(decoder, value)
+  return read.kind === "decoded" ? read.value : otherwise
+}
+
 export const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value)
 
 export const isIsoStamp = (value: unknown): value is string => typeof value === "string" && !Number.isNaN(Date.parse(value))

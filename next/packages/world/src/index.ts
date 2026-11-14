@@ -29,6 +29,22 @@ export const sleep = (timers: Timers, delayMs: number, signal: AbortSignal | nul
     signal?.addEventListener("abort", onAbort, { once: true })
   })
 
+const LATE = Symbol("late")
+
+export const within = async <T>(timers: Timers, limitMs: number, work: Promise<T>, late: () => T): Promise<T> => {
+  const stop = new AbortController()
+  const limit = sleep(timers, limitMs, stop.signal).then(
+    () => LATE,
+    () => LATE,
+  )
+  try {
+    const first = await Promise.race([work, limit])
+    return first === LATE ? late() : (first as T)
+  } finally {
+    stop.abort()
+  }
+}
+
 export type Ids = {
   mint(): string
 }

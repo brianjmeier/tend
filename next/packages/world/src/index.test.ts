@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { branchRef, parseBranch, parseCommitId, parseGroupId, parseMachineId, parseRefName, sleep, type Timers } from "./index"
+import { branchRef, parseBranch, parseCommitId, parseGroupId, parseMachineId, parseRefName, sleep, within, type Timers } from "./index"
 
 const refusedAs = (parsed: unknown): string | null =>
   typeof parsed === "object" && parsed !== null && "kind" in parsed && parsed.kind === "refused" && "name" in parsed ? String(parsed.name) : null
@@ -46,5 +46,26 @@ describe("a sleep on the timers", () => {
     stop.abort("done")
     await expect(sleeping).rejects.toBe("done")
     expect([armed, cleared]).toEqual([[250], [1]])
+  })
+})
+
+describe("work held to a limit", () => {
+  const manual = (): { readonly timers: Timers; readonly fire: () => void; readonly cleared: unknown[] } => {
+    const callbacks: (() => void)[] = []
+    const cleared: unknown[] = []
+    return { timers: { setTimeout: (callback) => callbacks.push(callback), clearTimeout: (handle) => { cleared.push(handle) } }, fire: () => callbacks.forEach((callback) => callback()), cleared }
+  }
+
+  test("work that answers in time is the answer, and its timer is cleared", async () => {
+    const { timers, cleared } = manual()
+    expect(await within(timers, 250, Promise.resolve("done"), () => "late")).toBe("done")
+    expect(cleared).toEqual([1])
+  })
+
+  test("work still running at the limit is answered by what late says", async () => {
+    const { timers, fire } = manual()
+    const answer = within(timers, 250, new Promise<string>(() => {}), () => "late")
+    fire()
+    expect(await answer).toBe("late")
   })
 })

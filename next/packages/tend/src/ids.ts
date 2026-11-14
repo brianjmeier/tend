@@ -23,4 +23,6 @@ export const callName = (tool: ToolId, action: ActionName): CallName => `${tool}
 
 export const toolOf = (call: CallName): ToolId => call.slice(0, call.indexOf(".")) as ToolId
 
+export const actionOf = (call: CallName): ActionName => call.slice(call.indexOf(".") + 1) as ActionName
+
 export const sourceName = (tool: ToolId, published: PublishedName): string => `${tool}.${published}`

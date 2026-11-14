@@ -1,4 +1,4 @@
-import { GARDENER, type Answer, type Ask, type AskId, type At, type CheckId, type Hand, type Json, type PageBody, type PageId, type Refusal, type RegionId, type RoleId, type TendyId, type ThreadId, type View, type WorkState } from "../../protocol/src/index"
+import { type Answer, type Ask, type AskId, type At, type CheckId, type Hand, type Json, type PageBody, type PageId, type Refusal, type RegionId, type RoleId, type TendyId, type ThreadId, type View, type WorkState } from "../../protocol/src/index"
 import type { MachineId } from "../../world/src/index"
 import type { ToolJsonSchema } from "./action-schema"
 import type { Role } from "./declare"
@@ -67,13 +67,15 @@ export const ambiguousTendy = (roster: Roster, ref: TendyRef): string | null => 
 }
 
 export const treeBelow = (roster: Roster, root: TendyId): RosterEntry[] => {
+  const children = new Map<TendyId | null, RosterEntry[]>()
+  roster.entries.forEach((entry) => children.set(entry.parent, [...(children.get(entry.parent) ?? []), entry]))
   const seen = new Set<TendyId>([root])
   const below: RosterEntry[] = []
   const parents: TendyId[] = [root]
   while (parents.length > 0) {
-    const parent = parents.pop()!
-    roster.entries
-      .filter((entry) => entry.parent === parent && !seen.has(entry.id))
+    const under = children.get(parents.pop()!) ?? []
+    under
+      .filter((entry) => !seen.has(entry.id))
       .forEach((child) => {
         seen.add(child.id)
         below.push(child)
@@ -87,9 +89,12 @@ export const peersOf = (roster: Roster, of: TendyId): RosterEntry[] => {
   const own = getTendy(roster, of)
   if (own === null) return []
   const below = new Set(treeBelow(roster, of).map((entry) => entry.id))
-  const reads = (entry: RosterEntry): boolean => own.role === GARDENER || entry.parent === own.parent || below.has(entry.id)
+  const reads = (entry: RosterEntry): boolean => entry.parent === own.parent || below.has(entry.id)
   return roster.entries.filter((entry) => entry.id !== of && entry.helping === null && reads(entry))
 }
+
+export const wearerIn = (roster: Roster, garden: TendyId, role: RoleId, except: Hand): RosterEntry | null =>
+  roster.entries.find((entry) => entry.parent === garden && entry.role === role && entry.helping === null && !(except.kind === "tendy" && except.tendy === entry.id)) ?? null
 
 export type Picked = { readonly role: RoleId; readonly by: TendyId }
 
@@ -163,8 +168,6 @@ export type MadeBy = { readonly kind: "caller" } | { readonly kind: "listener"; 
 
 export type GatedCall = { readonly check: CheckId; readonly caller: Caller; readonly gated: Gated; readonly at: At; readonly madeBy: MadeBy }
 
-export const byCaller = (check: CheckId, caller: Caller, gated: Gated, at: At): GatedCall => ({ check, caller, gated, at, madeBy: { kind: "caller" } })
-
 export type Quoted = { readonly tendy: TendyId; readonly quote: string }
 
 export type Settle = { readonly kind: "allow"; readonly reason: string; readonly words: Quoted | null } | { readonly kind: "refuse"; readonly reason: string }
@@ -172,15 +175,6 @@ export type Settle = { readonly kind: "allow"; readonly reason: string; readonly
 export type AskedOption = { readonly label: string; readonly consequence: string; readonly settles: Settle }
 
 export type Ruling = Settle | { readonly kind: "ask"; readonly context: string; readonly question: string; readonly options: readonly AskedOption[] }
-
-export type Verdict =
-  | { readonly kind: "allow"; readonly reason: string; readonly by: RoleId; readonly words: Quoted | null }
-  | { readonly kind: "refuse"; readonly reason: string; readonly by: RoleId }
-
-export const settledBy = (settle: Settle, by: RoleId): Verdict => {
-  if (settle.kind === "allow") return { kind: "allow", reason: settle.reason, by, words: settle.words }
-  return { kind: "refuse", reason: settle.reason, by }
-}
 
 export type Allowed = { readonly reason: string; readonly by: RoleId; readonly words: Quoted | null }
 

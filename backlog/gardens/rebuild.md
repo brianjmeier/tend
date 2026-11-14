@@ -296,5 +296,18 @@ rewritten to match, and its three examples show each shape in use:
 - **Whose listeners run.** In the SDK's bench every loaded tool's listeners
   and published values run, whether or not a Tendy picked the tool. The
   runtime module decides whether a tool nobody holds stays quiet.
+- **Raised by the review of the SDK, left to the module named.**
+  - `gate`: the SDK's bench combines supervisors' rulings itself and does not
+    go through the `Checker` port, which holds one ask where the bench can
+    raise several. The gate either makes the bench use the port or drops it.
+  - `runtime`: "acting as a supervisor" is Tend's hand with a role set,
+    checked in three places; and `Verbs` lists the same verbs as `Host` and
+    already lacks three of them. Each wants one spelling.
+  - `turns`, `runs`: turn events are keyed by Tendy, so a late event from a
+    replaced run reads as the live run's.
+  - `serve`: `tendies.start` answers its own shape while its siblings answer
+    `Answer`; `home.tendy` is a procedure for "the Tendy with no parent";
+    `tools.call` carries a call name in a field named `tool`.
+  - `tendies`: a roster entry says `host` where the wire says `machine`.
 - A bug found later in code both trees hold: fixed in `next/` only, unless
   it blocks Brian's daily app.
