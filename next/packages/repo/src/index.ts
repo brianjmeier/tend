@@ -1,0 +1,43 @@
+import type { Branch, CommitId, NameRefusal, Push, RefName } from "../../world/src/index"
+
+declare const remoteBrand: unique symbol
+
+export type Remote = string & { readonly [remoteBrand]: "Remote" }
+
+const MISREAD = /[\s\p{Cc}]/u
+
+export const parseRemote = (text: string): Remote | NameRefusal =>
+  text !== "" && !text.startsWith("-") && !MISREAD.test(text) ? (text as Remote) : { kind: "refused", name: "remote", text }
+
+export type RepoDir = {
+  readonly path: string
+}
+
+export type Clone = {
+  readonly remote: Remote
+  readonly dir: RepoDir
+}
+
+export type Worktree = {
+  readonly at: string
+  readonly branch: Branch
+}
+
+export type RepoFault =
+  | { readonly kind: "unreachable"; readonly why: string }
+  | { readonly kind: "missing"; readonly path: string }
+  | { readonly kind: "taken"; readonly branch: Branch; readonly at: string }
+  | { readonly kind: "rejected"; readonly to: RefName; readonly why: string }
+  | { readonly kind: "dirty"; readonly path: string }
+  | { readonly kind: "refused"; readonly why: string }
+
+export type Repo = {
+  ensure(remote: Remote, signal: AbortSignal | null): Promise<{ readonly kind: "ensured"; readonly dir: RepoDir } | RepoFault>
+  clones(): Promise<{ readonly kind: "clones"; readonly clones: readonly Clone[] } | RepoFault>
+  addWorktree(dir: RepoDir, branch: Branch, at: string): Promise<{ readonly kind: "added" } | RepoFault>
+  worktrees(dir: RepoDir): Promise<{ readonly kind: "worktrees"; readonly worktrees: readonly Worktree[] } | RepoFault>
+  removeWorktree(at: string): Promise<{ readonly kind: "removed" } | RepoFault>
+  unpushed(at: string, signal: AbortSignal | null): Promise<{ readonly kind: "unpushed"; readonly commits: readonly CommitId[] } | RepoFault>
+  push(at: string, push: Push, signal: AbortSignal | null): Promise<{ readonly kind: "pushed" } | RepoFault>
+  squash(at: string, base: Branch, message: string): Promise<{ readonly kind: "squashed"; readonly commit: CommitId } | RepoFault>
+}

@@ -1,0 +1,189 @@
+import { branchRef, type Branch, type CommitId, type Push, type RefName } from "../../world/src/index"
+import type { Remote, Repo, RepoFault } from "./index"
+
+export type FakeRepo = Repo & {
+  serve(remote: Remote): CommitId
+  touch(at: string): { readonly kind: "touched" } | RepoFault
+  commit(at: string): { readonly kind: "committed"; readonly commit: CommitId } | RepoFault
+  advance(remote: Remote, branch: Branch): { readonly kind: "advanced"; readonly commit: CommitId } | RepoFault
+  tip(remote: Remote, to: RefName): CommitId | null
+  cut(remote: Remote): void
+  mend(remote: Remote): void
+}
+
+type Upstream = { readonly refs: Map<RefName, CommitId>; reachable: boolean }
+type Local = { readonly remote: Remote; readonly branches: Map<Branch, CommitId>; fetched: Map<RefName, CommitId> }
+type Tree = { readonly dir: string; readonly branch: Branch; dirty: boolean }
+type Head = { readonly dir: string; readonly local: Local; readonly branch: Branch; readonly tip: CommitId }
+
+const DEFAULT = "refs/heads/main" as RefName
+
+const given = (signal: AbortSignal | null): void => {
+  if (signal !== null && signal.aborted) throw signal.reason
+}
+
+export const fakeRepo = (): FakeRepo => {
+  const parents = new Map<CommitId, CommitId | null>()
+  const remotes = new Map<Remote, Upstream>()
+  const clones = new Map<string, Local>()
+  const trees = new Map<string, Tree>()
+  let minted = 0
+
+  const mint = (parent: CommitId | null): CommitId => {
+    minted += 1
+    const id = minted.toString(16).padStart(40, "0") as CommitId
+    parents.set(id, parent)
+    return id
+  }
+
+  const line = (tip: CommitId): CommitId[] => {
+    const commits: CommitId[] = []
+    let at: CommitId | null = tip
+    while (at !== null) {
+      commits.push(at)
+      at = parents.get(at) ?? null
+    }
+    return commits
+  }
+
+  const unreachable = (remote: Remote): RepoFault => ({ kind: "unreachable", why: `${remote} cannot be reached` })
+
+  const upstream = (remote: Remote): Upstream | null => {
+    const found = remotes.get(remote)
+    if (found === undefined || !found.reachable) return null
+    return found
+  }
+
+  const head = (at: string): Head | RepoFault => {
+    const tree = trees.get(at)
+    const local = tree === undefined ? undefined : clones.get(tree.dir)
+    const tip = tree === undefined ? undefined : local?.branches.get(tree.branch)
+    if (tree === undefined || local === undefined || tip === undefined) return { kind: "missing", path: at }
+    return { dir: tree.dir, local, branch: tree.branch, tip }
+  }
+
+  const ensure = (remote: Remote): { readonly kind: "ensured"; readonly dir: { readonly path: string } } | RepoFault => {
+    const reached = upstream(remote)
+    if (reached === null) return unreachable(remote)
+    const found = [...clones.entries()].find(([, local]) => local.remote === remote)
+    const dir = found === undefined ? `/repos/${clones.size + 1}` : found[0]
+    const local = found === undefined ? { remote, branches: new Map(), fetched: new Map() } : found[1]
+    local.fetched = new Map(reached.refs)
+    clones.set(dir, local)
+    return { kind: "ensured", dir: { path: dir } }
+  }
+
+  return {
+    serve: (remote) => {
+      const first = mint(null)
+      remotes.set(remote, { refs: new Map([[DEFAULT, first]]), reachable: true })
+      return first
+    },
+    touch: (at) => {
+      const tree = trees.get(at)
+      if (tree === undefined) return { kind: "missing", path: at }
+      tree.dirty = true
+      return { kind: "touched" }
+    },
+    commit: (at) => {
+      const found = head(at)
+      if ("kind" in found) return found
+      const commit = mint(found.tip)
+      found.local.branches.set(found.branch, commit)
+      const tree = trees.get(at)
+      if (tree !== undefined) tree.dirty = false
+      return { kind: "committed", commit }
+    },
+    advance: (remote, branch) => {
+      const served = remotes.get(remote)
+      if (served === undefined) return { kind: "unreachable", why: `${remote} is not served` }
+      const commit = mint(served.refs.get(branchRef(branch)) ?? served.refs.get(DEFAULT) ?? null)
+      served.refs.set(branchRef(branch), commit)
+      return { kind: "advanced", commit }
+    },
+    tip: (remote, to) => remotes.get(remote)?.refs.get(to) ?? null,
+    cut: (remote) => {
+      const served = remotes.get(remote)
+      if (served !== undefined) served.reachable = false
+    },
+    mend: (remote) => {
+      const served = remotes.get(remote)
+      if (served !== undefined) served.reachable = true
+    },
+
+    ensure: async (remote, signal) => {
+      given(signal)
+      return ensure(remote)
+    },
+    clones: async () => ({
+      kind: "clones",
+      clones: [...clones.entries()].map(([path, local]) => ({ remote: local.remote, dir: { path } })),
+    }),
+    addWorktree: async (dir, branch, at) => {
+      const local = clones.get(dir.path)
+      if (local === undefined) return { kind: "missing", path: dir.path }
+      if (trees.has(at) || clones.has(at)) return { kind: "refused", why: `${at} is already in use` }
+      const held = [...trees.entries()].find(([, tree]) => tree.dir === dir.path && tree.branch === branch)
+      if (held !== undefined) return { kind: "taken", branch, at: held[0] }
+      if (!local.branches.has(branch)) {
+        const start = local.fetched.get(branchRef(branch)) ?? local.fetched.get(DEFAULT)
+        if (start === undefined) return { kind: "refused", why: `${local.remote} has no branch ${branch} and no default branch` }
+        local.branches.set(branch, start)
+      }
+      trees.set(at, { dir: dir.path, branch, dirty: false })
+      return { kind: "added" }
+    },
+    worktrees: async (dir) => {
+      if (!clones.has(dir.path)) return { kind: "missing", path: dir.path }
+      const listed = [...trees.entries()].filter(([, tree]) => tree.dir === dir.path)
+      return { kind: "worktrees", worktrees: listed.map(([at, tree]) => ({ at, branch: tree.branch })) }
+    },
+    removeWorktree: async (at) => {
+      const tree = trees.get(at)
+      if (tree === undefined) return { kind: "missing", path: at }
+      if (tree.dirty) return { kind: "dirty", path: at }
+      trees.delete(at)
+      return { kind: "removed" }
+    },
+    unpushed: async (at, signal) => {
+      given(signal)
+      const found = head(at)
+      if ("kind" in found) return found
+      const fetched = ensure(found.local.remote)
+      if (fetched.kind !== "ensured") return fetched
+      const held = new Set([...found.local.fetched.values()].flatMap(line))
+      const commits = line(found.tip)
+      const first = commits.findIndex((commit) => held.has(commit))
+      return { kind: "unpushed", commits: first < 0 ? commits : commits.slice(0, first) }
+    },
+    push: async (at, push: Push, signal) => {
+      given(signal)
+      const found = head(at)
+      if ("kind" in found) return found
+      const reached = upstream(found.local.remote)
+      if (reached === null) return unreachable(found.local.remote)
+      const current = reached.refs.get(push.to) ?? null
+      const landed = current === found.tip
+      const offLease = push.lease !== null && current !== push.lease
+      const behind = push.lease === null && current !== null && !line(found.tip).includes(current)
+      if (!landed && offLease) return { kind: "rejected", to: push.to, why: "the ref has moved off the lease" }
+      if (!landed && behind) return { kind: "rejected", to: push.to, why: "not a fast-forward" }
+      reached.refs.set(push.to, found.tip)
+      found.local.fetched.set(push.to, found.tip)
+      return { kind: "pushed" }
+    },
+    squash: async (at, base) => {
+      const found = head(at)
+      if ("kind" in found) return found
+      const theirs = found.local.fetched.get(branchRef(base))
+      if (theirs === undefined) return { kind: "refused", why: `${found.local.remote} has no branch ${base}` }
+      const left = new Set(line(theirs))
+      const fork = line(found.tip).find((commit) => left.has(commit))
+      if (fork === undefined) return { kind: "refused", why: `${found.branch} shares no commit with ${base}` }
+      if (fork === found.tip) return { kind: "refused", why: `${found.branch} has no commits since it left ${base}` }
+      const squashed = mint(fork)
+      found.local.branches.set(found.branch, squashed)
+      return { kind: "squashed", commit: squashed }
+    },
+  }
+}
