@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test"
 import { MINUTE, SECOND, testClock, type TestClock } from "../../../../packages/protocol/src/test-clock"
 import { createSnapshotMerger, type SnapshotMerger } from "../../../../packages/protocol/src/snapshot-merge"
 import type { WireMachineOutOfReach } from "../../../../packages/protocol/src/machine-reach"
+import { wireSnapshot } from "../../../../packages/protocol/test-support/board-snapshots"
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
 import type { DaemonChannelClient } from "../transport/daemon-channel-client"
 import { MachineUnavailable } from "./machine-failures"
@@ -47,7 +48,7 @@ const connectedClient = (): DaemonChannelClient => ({
 
 const redialing = (options: { readonly reachableAt: () => boolean }) => {
   const clock = testClock({ startsAt: STARTS_AT })
-  const merger: SnapshotMerger = createSnapshotMerger({ local: { current: () => ({ revision: 0, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, stations: [] }), subscribe: () => () => {} } })
+  const merger: SnapshotMerger = createSnapshotMerger({ local: { current: () => wireSnapshot({ revision: 0 }), subscribe: () => () => {} } })
   const seen: WireMachineOutOfReach[][] = []
   merger.subscribe(() => seen.push(merger.machinesOutOfReach()))
   let attempts = 0

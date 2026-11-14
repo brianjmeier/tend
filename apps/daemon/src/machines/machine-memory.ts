@@ -3,6 +3,7 @@ import type { Report } from "../runtime/report"
 import type { OwnerClock } from "../runtime/timers"
 import type { StateDocument } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
+import { everyTendy } from "../state/tendies"
 import { createHeavyCommands, type HeavyCommands } from "./heavy-commands"
 import { createMemoryAdmission, DEFAULT_CPU_LIMIT_PERCENT, type CpuProbe, type MemoryAdmission, type MemoryProbe } from "./memory-admission"
 import { createSessionMemory, type ProcessLister, type SessionMemory, type SystemdUser } from "./session-memory"
@@ -78,11 +79,7 @@ export const createMachineMemory = (options: {
       clock: options.clock,
       floorSetting,
       systemd: options.systemd,
-      owns: (sessionId) => {
-        const document = options.writer.current()
-        return document.stations.some((station) => station.sessions.some((session) => session.id === sessionId)) ||
-          document.archived.some((archived) => archived.session.id === sessionId)
-      },
+      owns: (sessionId) => everyTendy(options.writer.current()).some((session) => session.id === sessionId),
       processes: options.processes,
       randomId: options.randomId,
       tell: options.tell,
