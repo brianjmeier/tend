@@ -1,0 +1,143 @@
+import { describe, expect, test } from "bun:test"
+
+import { CODE_FILES, CODE_FOLDER, type Daemon, type Fakes, type Harness } from "./harness"
+import { everyModule, type ModuleId } from "./modules"
+import { arm, titleOf, type Scenario } from "./scenario"
+import { SCENARIOS } from "./scenarios/index"
+import { harness, WIRED } from "./wired"
+
+describe("the acceptance run", () => {
+  for (const scenario of SCENARIOS) {
+    const arming = arm(scenario, harness(), WIRED)
+    if (arming.kind === "armed") test(titleOf(scenario, arming), arming.run)
+    else test(titleOf(scenario, arming), () => expect(arming.on).not.toBe(""))
+  }
+})
+
+type Seen = { readonly composed: Fakes[]; readonly stopped: string[] }
+
+const tinyDaemon = (fakes: Fakes, seen: Seen): Daemon => ({
+  call: async () => {
+    throw new Error("the tiny daemon answers no procedure")
+  },
+  data: async () => {
+    throw new Error("the tiny daemon holds no data")
+  },
+  stop: async () => {
+    seen.stopped.push(fakes.machine)
+  },
+})
+
+const tinyHarness = (seen: Seen): Harness => ({
+  compose: async (_world, _install, fakes) => {
+    seen.composed.push(fakes)
+    return tinyDaemon(fakes, seen)
+  },
+})
+
+const seen = (): Seen => ({ composed: [], stopped: [] })
+
+const tiny = (needs: readonly ModuleId[], daemons: "one" | "two", run: Scenario["run"]): Scenario => ({ name: "tiny", proves: "The arming rule holds.", needs, daemons, run })
+
+describe("the arming rule", () => {
+  test("an armed scenario runs once on fresh daemons, and they are stopped after", async () => {
+    const watched = seen()
+    let runs = 0
+    const arming = arm(tiny(["gardens/boards"], "one", async () => { runs += 1 }), tinyHarness(watched), ["gardens/boards", "state/state"])
+    expect(arming.kind).toBe("armed")
+    if (arming.kind === "armed") await arming.run()
+    expect(runs).toBe(1)
+    expect(watched.composed.map((fakes) => String(fakes.machine))).toEqual(["mac"])
+    expect(watched.stopped).toEqual(["mac"])
+  })
+
+  test("an armed scenario that fails fails its test, and its daemons are still stopped", async () => {
+    const watched = seen()
+    const arming = arm(tiny([], "one", async () => { throw new Error("the tiny scenario failed") }), tinyHarness(watched), [])
+    expect(arming.kind).toBe("armed")
+    if (arming.kind === "armed") await expect(arming.run()).rejects.toThrow("the tiny scenario failed")
+    expect(watched.stopped).toEqual(["mac"])
+  })
+
+  test("an unarmed scenario is not run, and says every module it waits on in the order it names them", () => {
+    const watched = seen()
+    let runs = 0
+    const scenario = tiny(["runtime/gate", "state/state", "gardens/boards"], "one", async () => { runs += 1 })
+    const arming = arm(scenario, tinyHarness(watched), ["state/state"])
+    expect(arming).toEqual({ kind: "waits", on: "runtime/gate, gardens/boards" })
+    expect(titleOf(scenario, arming)).toBe("tiny waits on runtime/gate, gardens/boards")
+    expect(runs).toBe(0)
+    expect(watched.composed).toEqual([])
+  })
+
+  test("with every module wired but no harness, a scenario waits on the harness", () => {
+    expect(arm(tiny(["state/state"], "one", async () => {}), null, ["state/state"])).toEqual({ kind: "waits", on: "the harness" })
+    expect(arm(tiny(["state/state"], "one", async () => {}), null, [])).toEqual({ kind: "waits", on: "state/state, the harness" })
+  })
+
+  test("two daemons are composed devbox first, Home reaches the devbox, and they share the pipe, the repository and the clock", async () => {
+    const watched = seen()
+    const shared: boolean[] = []
+    const arming = arm(
+      tiny([], "two", async (daemons) => {
+        shared.push(daemons.world(0).world.clock === daemons.world(1).world.clock, daemons.clock() === daemons.world(0).clock)
+        shared.push(daemons.program(0) !== daemons.program(1), daemons.machine(0) === "mac", daemons.machine(1) === "devbox")
+      }),
+      tinyHarness(watched),
+      [],
+    )
+    if (arming.kind === "armed") await arming.run()
+    expect(shared).toEqual([true, true, true, true, true])
+    expect(watched.composed.map((fakes) => String(fakes.machine))).toEqual(["devbox", "mac"])
+    expect(watched.composed.map((fakes) => fakes.reaches.map(String))).toEqual([[], ["devbox"]])
+    expect(watched.composed[0]?.pipe).toBe(watched.composed[1]!.pipe)
+    expect(watched.composed[0]?.repo).toBe(watched.composed[1]!.repo)
+    expect(watched.stopped).toEqual(["mac", "devbox"])
+  })
+
+  test("each daemon's files hold the scenarios' role and tool code as it is on disk", async () => {
+    const texts: string[] = []
+    const arming = arm(
+      tiny([], "one", async (daemons) => {
+        for (const path of CODE_FILES) texts.push(new TextDecoder().decode(await daemons.world(0).files.read(`${CODE_FOLDER}/${path}`)))
+      }),
+      tinyHarness(seen()),
+      [],
+    )
+    if (arming.kind === "armed") await arming.run()
+    const onDisk = await Promise.all(CODE_FILES.map((path) => Bun.file(new URL(`./code/${path}`, import.meta.url)).text()))
+    expect(texts).toEqual(onDisk)
+  })
+})
+
+describe("the scenarios", () => {
+  test("are the eight the rebuild is done by, in its order", () => {
+    expect(SCENARIOS.map((scenario) => scenario.name)).toEqual([
+      "builder-in-a-garden",
+      "reviewer-beside-it",
+      "on-a-second-machine",
+      "admit-gate-call",
+      "role-code-reloads",
+      "builder-becomes-fixer",
+      "code-tendy-on-a-schedule",
+      "board-changed-by-proposal",
+    ])
+  })
+
+  test("need only modules on the module map, each named once", () => {
+    const known = everyModule()
+    for (const scenario of SCENARIOS) {
+      expect([scenario.name, scenario.needs.filter((module) => !known.includes(module))]).toEqual([scenario.name, []])
+      expect([scenario.name, new Set(scenario.needs).size]).toEqual([scenario.name, scenario.needs.length])
+    }
+  })
+
+  test("run on two daemons only when they cross machines", () => {
+    expect(SCENARIOS.filter((scenario) => scenario.daemons === "two").map((scenario) => scenario.name)).toEqual(["on-a-second-machine"])
+  })
+
+  test("the role and tool code they run declares, as an author writes it", async () => {
+    const declared = await Promise.all(CODE_FILES.map(async (path) => ((await import(`./code/${path}`)) as { readonly default: { readonly id: string } }).default.id))
+    expect(declared).toEqual(["crew", "shelf", "builder", "reviewer", "fixer", "pantry", "judge"])
+  })
+})
