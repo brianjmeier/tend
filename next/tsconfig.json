@@ -10,7 +10,15 @@
     "jsx": "react-jsx",
     "types": [
       "bun"
-    ]
+    ],
+    "paths": {
+      "tend": [
+        "./packages/tend/src/index.ts"
+      ],
+      "tend/testing": [
+        "./packages/tend/src/testing/index.ts"
+      ]
+    }
   },
   "include": [
     "**/*.ts",
