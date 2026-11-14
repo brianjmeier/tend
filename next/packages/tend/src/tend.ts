@@ -45,7 +45,7 @@ export type SettingRead<T> = { readonly kind: "value"; readonly value: T } | { r
 
 export type SettingValue = { readonly chosen: Json | null; readonly default: Json }
 
-export type Cx = {
+export type Tend = {
   readonly caller: Caller
   readonly world: World
   readonly store: Store
@@ -79,27 +79,27 @@ export type Cx = {
 }
 
 export type Host = {
-  call(cx: Cx, call: CallName, input: Json): Promise<Answer>
-  handOff(cx: Cx, garden: GardenId, to: RoleName, work: Work): Promise<Answer>
-  start(cx: Cx, role: RoleId, brief: string, once: string | null): Promise<Answer>
-  startIn(cx: Cx, garden: GardenId, role: RoleId, brief: string): Promise<Answer>
-  end(cx: Cx, session: SessionId, why: string): Promise<Answer>
-  ask(cx: Cx, ask: Ask): Promise<Answer>
-  withdraw(cx: Cx, ask: AskId, why: string): Promise<Answer>
-  close(cx: Cx, ask: AskId, why: string, answeredElsewhere: string | null): Promise<Answer>
-  mail(cx: Cx, to: SessionId, body: string): Promise<Answer>
-  draw(cx: Cx, region: RegionId, view: View): Promise<Answer>
-  page(cx: Cx, region: RegionId, page: PageId, body: PageBody): Promise<Answer>
-  reply(cx: Cx, thread: ThreadId, body: string): Promise<Answer>
-  resolve(cx: Cx, thread: ThreadId): Promise<Answer>
-  monitor(cx: Cx, spec: MonitorSpec): Promise<Answer>
-  unmonitor(cx: Cx, monitor: MonitorId): Promise<Answer>
-  monitors(cx: Cx): readonly Monitored[]
-  push(cx: Cx, push: Push): Promise<Answer>
-  squash(cx: Cx, base: Branch, message: string): Promise<Answer>
-  verdict(cx: Cx, check: CheckId, settle: Settle): Promise<Answer>
-  step<T>(cx: Cx, name: string, work: () => Promise<T>): Promise<T>
-  setting(cx: Cx, id: SettingId): SettingValue | null
+  call(tend: Tend, call: CallName, input: Json): Promise<Answer>
+  handOff(tend: Tend, garden: GardenId, to: RoleName, work: Work): Promise<Answer>
+  start(tend: Tend, role: RoleId, brief: string, once: string | null): Promise<Answer>
+  startIn(tend: Tend, garden: GardenId, role: RoleId, brief: string): Promise<Answer>
+  end(tend: Tend, session: SessionId, why: string): Promise<Answer>
+  ask(tend: Tend, ask: Ask): Promise<Answer>
+  withdraw(tend: Tend, ask: AskId, why: string): Promise<Answer>
+  close(tend: Tend, ask: AskId, why: string, answeredElsewhere: string | null): Promise<Answer>
+  mail(tend: Tend, to: SessionId, body: string): Promise<Answer>
+  draw(tend: Tend, region: RegionId, view: View): Promise<Answer>
+  page(tend: Tend, region: RegionId, page: PageId, body: PageBody): Promise<Answer>
+  reply(tend: Tend, thread: ThreadId, body: string): Promise<Answer>
+  resolve(tend: Tend, thread: ThreadId): Promise<Answer>
+  monitor(tend: Tend, spec: MonitorSpec): Promise<Answer>
+  unmonitor(tend: Tend, monitor: MonitorId): Promise<Answer>
+  monitors(tend: Tend): readonly Monitored[]
+  push(tend: Tend, push: Push): Promise<Answer>
+  squash(tend: Tend, base: Branch, message: string): Promise<Answer>
+  verdict(tend: Tend, check: CheckId, settle: Settle): Promise<Answer>
+  step<T>(tend: Tend, name: string, work: () => Promise<T>): Promise<T>
+  setting(tend: Tend, id: SettingId): SettingValue | null
   workedIn(garden: GardenId): GardenId
   roster(): Roster
   told(session: SessionId): Promise<Telling>
@@ -113,7 +113,7 @@ export type Opening = {
   readonly allowed: Allowed | null
 }
 
-export type Run = { readonly cx: Cx; end(): void }
+export type Run = { readonly tend: Tend; end(): void }
 
 export const TOOL_DEADLINE_MS = 60_000
 
@@ -159,47 +159,47 @@ export const openRun = (opening: Opening): Run => {
       const parsed = kind.parse(text)
       return parsed.kind === "id" ? verb(parsed.id) : Promise.resolve(refused("invalid", idRefusalWords(parsed.refusal)))
     })
-  const cx: Cx = {
+  const tend: Tend = {
     caller,
     world,
     store,
     signal: ending.signal,
-    call: (call, input) => spelled(CallName, call, (name) => host.call(cx, name, input)),
-    handOff: (garden, to, work) => spelled(RoleName, to, (role) => host.handOff(cx, garden, role, work)),
-    start: (role, brief) => spelled(RoleId, role, (id) => host.start(cx, id, brief, null)),
-    startIn: (garden, role, brief) => spelled(RoleId, role, (id) => host.startIn(cx, garden, id, brief)),
-    startOnce: (key, role, brief) => spelled(RoleId, role, (id) => host.start(cx, id, brief, key)),
-    end: (session, why) => act(() => host.end(cx, session, why)),
+    call: (call, input) => spelled(CallName, call, (name) => host.call(tend, name, input)),
+    handOff: (garden, to, work) => spelled(RoleName, to, (role) => host.handOff(tend, garden, role, work)),
+    start: (role, brief) => spelled(RoleId, role, (id) => host.start(tend, id, brief, null)),
+    startIn: (garden, role, brief) => spelled(RoleId, role, (id) => host.startIn(tend, garden, id, brief)),
+    startOnce: (key, role, brief) => spelled(RoleId, role, (id) => host.start(tend, id, brief, key)),
+    end: (session, why) => act(() => host.end(tend, session, why)),
     ask: (ask) =>
       sameAsker(askerOf(caller.who), ask.from)
-        ? act(() => host.ask(cx, ask))
+        ? act(() => host.ask(tend, ask))
         : Promise.resolve(refused("denied", "an ask is its asker's own: from names the session or code Tendy raising it")),
-    withdraw: (ask, why) => act(() => host.withdraw(cx, ask, why)),
-    close: (ask, why, answeredElsewhere) => act(() => host.close(cx, ask, why, answeredElsewhere)),
-    mail: (to, body) => act(() => host.mail(cx, to, body)),
-    draw: (region, view) => spelled(RegionId, region, (id) => host.draw(cx, id, view)),
-    page: (region, page, body) => spelled(RegionId, region, (id) => spelled(PageId, page, (pageId) => host.page(cx, id, pageId, body))),
-    reply: (thread, body) => act(() => host.reply(cx, thread, body)),
-    resolve: (thread) => act(() => host.resolve(cx, thread)),
+    withdraw: (ask, why) => act(() => host.withdraw(tend, ask, why)),
+    close: (ask, why, answeredElsewhere) => act(() => host.close(tend, ask, why, answeredElsewhere)),
+    mail: (to, body) => act(() => host.mail(tend, to, body)),
+    draw: (region, view) => spelled(RegionId, region, (id) => host.draw(tend, id, view)),
+    page: (region, page, body) => spelled(RegionId, region, (id) => spelled(PageId, page, (pageId) => host.page(tend, id, pageId, body))),
+    reply: (thread, body) => act(() => host.reply(tend, thread, body)),
+    resolve: (thread) => act(() => host.resolve(tend, thread)),
     setting: (id, as) => {
       const setting = SettingId.spelled(id)
-      const value = host.setting(cx, setting)
+      const value = host.setting(tend, setting)
       if (value === null) throw new Error(`nothing declares the setting ${id}`)
       return settingRead(setting, value, as)
     },
-    monitor: (spec) => act(() => host.monitor(cx, spec)),
-    unmonitor: (monitor) => act(() => host.unmonitor(cx, monitor)),
-    monitors: () => host.monitors(cx),
-    push: (push) => act(() => host.push(cx, push)),
-    squash: (base, message) => act(() => host.squash(cx, base, message)),
+    monitor: (spec) => act(() => host.monitor(tend, spec)),
+    unmonitor: (monitor) => act(() => host.unmonitor(tend, monitor)),
+    monitors: () => host.monitors(tend),
+    push: (push) => act(() => host.push(tend, push)),
+    squash: (base, message) => act(() => host.squash(tend, base, message)),
     roster: () => host.roster(),
     told: (session) => host.told(session),
-    verdict: (check, settle) => act(() => host.verdict(cx, check, settle)),
-    step: (name, work) => host.step(cx, name, work),
+    verdict: (check, settle) => act(() => host.verdict(tend, check, settle)),
+    step: (name, work) => host.step(tend, name, work),
     checked: () => allowed,
     gardenWorked: () => host.workedIn(caller.garden),
   }
-  return { cx, end: () => ending.abort(new Error("the run ended")) }
+  return { tend, end: () => ending.abort(new Error("the run ended")) }
 }
 
 const wordsOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
@@ -220,7 +220,7 @@ export const runAction = async (opening: Opening, call: CallName, action: Action
     () => refused("unreachable", `${call} did not answer within ${TOOL_DEADLINE_MS / 1000} s`),
     () => null,
   )
-  const calling = (async (): Promise<Answer> => action.call(run.cx, decoded.input as never))().catch((error: unknown) =>
+  const calling = (async (): Promise<Answer> => action.call(run.tend, decoded.input as never))().catch((error: unknown) =>
     refused("unreachable", `${call} failed: ${wordsOf(error)}`),
   )
   try {
@@ -234,7 +234,7 @@ export const runAction = async (opening: Opening, call: CallName, action: Action
 export const runRule = async (opening: Opening, rule: Rule, event: Event): Promise<Outcome> => {
   const run = openRun(opening)
   try {
-    return await rule.run(run.cx, event)
+    return await rule.run(run.tend, event)
   } catch (error) {
     return { kind: "crashed", words: `${opening.caller.role}.${rule.id} crashed: ${wordsOf(error)}` }
   } finally {

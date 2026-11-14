@@ -20,18 +20,18 @@ export default defineRole({
       id: "writes-ask-the-person",
       says: "Lets through every call that only reads; asks the person about a call that puts something on the shelf.",
       wakesOn: ["judge"],
-      run: async (cx, event) => {
+      run: async (tend, event) => {
         if (event.kind !== "judge") return { kind: "settled" }
         const { call } = event
         const reads = call.gated.kind === "tool" && call.gated.call !== "shelf.put"
-        if (reads) return outcomeOf(await cx.verdict(call.check, { kind: "allow", reason: "it does not put anything on the shelf", words: null }))
-        const from = askerOf(cx.caller.who)
-        if (from === null) return outcomeOf(await cx.verdict(call.check, { kind: "refuse", reason: "nobody to ask on the judge's behalf" }))
-        const id = cx.world.ids.mint() as AskId
-        const now = cx.world.clock.now()
-        await cx.store.put(`ask:${id}`, call.check)
+        if (reads) return outcomeOf(await tend.verdict(call.check, { kind: "allow", reason: "it does not put anything on the shelf", words: null }))
+        const from = askerOf(tend.caller.who)
+        if (from === null) return outcomeOf(await tend.verdict(call.check, { kind: "refuse", reason: "nobody to ask on the judge's behalf" }))
+        const id = tend.world.ids.mint() as AskId
+        const now = tend.world.clock.now()
+        await tend.store.put(`ask:${id}`, call.check)
         return outcomeOf(
-          await cx.ask({
+          await tend.ask({
             id,
             from,
             context: "A Tendy wants to put something on the shelf.",
@@ -56,15 +56,15 @@ export default defineRole({
       id: "answer-settles-the-call",
       says: "Settles the asked-about call the way the person answered.",
       wakesOn: ["answered"],
-      run: async (cx, event) => {
+      run: async (tend, event) => {
         if (event.kind !== "answered") return { kind: "settled" }
-        const check = await cx.store.get(`ask:${event.answered.ask}`)
+        const check = await tend.store.get(`ask:${event.answered.ask}`)
         if (typeof check !== "string") return { kind: "settled" }
         const settle =
           event.answered.values[0] === LET_THROUGH
             ? { kind: "allow" as const, reason: "the person let it through", words: null }
             : { kind: "refuse" as const, reason: "the person kept it out" }
-        return outcomeOf(await cx.verdict(check as CheckId, settle))
+        return outcomeOf(await tend.verdict(check as CheckId, settle))
       },
     },
   ],

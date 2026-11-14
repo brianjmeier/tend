@@ -129,9 +129,9 @@ describe("a declaration holds no state", () => {
     expect(first.tool).not.toBe(second.tool)
     const play = async (loaded: typeof first): Promise<unknown> => {
       const planted = garden({ tools: [loaded.tool], roles: [loaded.role] })
-      const cx = planted.wear("counter")
-      const answers = [await cx.call("tally.add", { name: "cups" }), await cx.call("tally.add", { name: "cups" }), await cx.call("tally.read", { name: "cups" }), await cx.call("tally.hold", {})]
-      const ran = await planted.emit(cx, { kind: "started" })
+      const tend = planted.wear("counter")
+      const answers = [await tend.call("tally.add", { name: "cups" }), await tend.call("tally.add", { name: "cups" }), await tend.call("tally.read", { name: "cups" }), await tend.call("tally.hold", {})]
+      const ran = await planted.emit(tend, { kind: "started" })
       return { answers, ran, record: planted.record() }
     }
     expect(await play(second)).toEqual(await play(first))

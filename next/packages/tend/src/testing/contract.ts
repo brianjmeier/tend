@@ -1,13 +1,13 @@
 import { describe, expect, test } from "bun:test"
 
-import { defineRole, defineTool, done, outcomeOf, queued, refused, type Answer, type Cx, type Event, type Json, type Outcome, type Role, type RuleDeclaration, type Tool } from "../index"
+import { defineRole, defineTool, done, outcomeOf, queued, refused, type Answer, type Tend, type Event, type Json, type Outcome, type Role, type RuleDeclaration, type Tool } from "../index"
 import type { RuleId } from "../ids"
 
 export type Ran = { readonly rule: RuleId; readonly outcome: Outcome }
 
 export type Bench = {
-  wear(role: string): Cx
-  emit(cx: Cx, event: Event): Promise<readonly Ran[]>
+  wear(role: string): Tend
+  emit(tend: Tend, event: Event): Promise<readonly Ran[]>
 }
 
 export type MakeBench = (tools: readonly Tool[], roles: readonly Role[]) => Bench
@@ -42,7 +42,7 @@ export const calls = (make: MakeBench): void => {
         ],
         [
           role("lander", ["echo.say", "gate.ask", "echo.shout"], [
-            { id: "land", says: "Asks the gate inside a step.", wakesOn: ["started"], run: async (cx) => outcomeOf(await cx.step("asking the gate", () => cx.call("gate.ask", {}))) },
+            { id: "land", says: "Asks the gate inside a step.", wakesOn: ["started"], run: async (tend) => outcomeOf(await tend.step("asking the gate", () => tend.call("gate.ask", {}))) },
           ]),
           role("bystander", [], []),
         ],
@@ -84,16 +84,16 @@ const counting = (): readonly Tool[] => [
         says: "Adds one to the shared count.",
         input: {},
         onlyReads: false,
-        call: async (cx) => {
+        call: async (tend) => {
           let seen = 0
-          const written = await cx.store.update("count", (now) => {
+          const written = await tend.store.update("count", (now) => {
             seen = (typeof now === "number" ? now : 0) + 1
             return seen
           })
           return written.kind === "written" ? done("count", seen) : refused("gone", "the store was closed")
         },
       },
-      peek: { says: "The shared count.", input: {}, onlyReads: true, call: async (cx) => done("count", await cx.store.get("count")) },
+      peek: { says: "The shared count.", input: {}, onlyReads: true, call: async (tend) => done("count", await tend.store.get("count")) },
     },
     ended: async () => {},
   }),
@@ -101,14 +101,14 @@ const counting = (): readonly Tool[] => [
     id: "other",
     settings: [],
     secrets: [],
-    actions: { peek: { says: "Its own count.", input: {}, onlyReads: true, call: async (cx) => done("count", await cx.store.get("count")) } },
+    actions: { peek: { says: "Its own count.", input: {}, onlyReads: true, call: async (tend) => done("count", await tend.store.get("count")) } },
     ended: async () => {},
   }),
 ]
 
 export const stores = (make: MakeBench): void => {
   describe("stores", () => {
-    const kept: Cx[] = []
+    const kept: Tend[] = []
     const make1 = (): Bench =>
       make(counting(), [
         role("holder", ["count.add"], [
@@ -116,11 +116,11 @@ export const stores = (make: MakeBench): void => {
             id: "note",
             says: "Notes a plan step and counts.",
             wakesOn: ["started"],
-            run: async (cx) => {
-              kept.push(cx)
-              const written = await cx.store.put("plan", { step: 2 })
+            run: async (tend) => {
+              kept.push(tend)
+              const written = await tend.store.put("plan", { step: 2 })
               if (written.kind === "closed") return outcomeOf(refused("gone", "the store was closed"))
-              return outcomeOf(await cx.call("count.add", {}))
+              return outcomeOf(await tend.call("count.add", {}))
             },
           },
         ]),
@@ -175,9 +175,9 @@ export const rules = (make: MakeBench): void => {
         id,
         says: "Waits a turn.",
         wakesOn: ["started"],
-        run: async (cx) => {
+        run: async (tend) => {
           said.push(`${id} began`)
-          await cx.step("waiting a turn", () => Promise.resolve())
+          await tend.step("waiting a turn", () => Promise.resolve())
           said.push(`${id} ended`)
           return { kind: "settled" }
         },

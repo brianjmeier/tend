@@ -7,16 +7,16 @@ const planted = () => garden({ tools: [fixtureTool], roles: [fixtureRole] })
 
 test("the fixture role counts each start through its typed wrapper, as an agent's call would", async () => {
   const g = planted()
-  const cx = g.wear("counter")
-  expect(await g.emit(cx, { kind: "started" })).toEqual([{ rule: "count-starts" as never, outcome: { kind: "settled" } }])
+  const tend = g.wear("counter")
+  expect(await g.emit(tend, { kind: "started" })).toEqual([{ rule: "count-starts" as never, outcome: { kind: "settled" } }])
   await g.emit(g.wear("counter"), { kind: "started" })
-  expect(await cx.call("tally.read", { name: "starts" })).toEqual(done("count", 2))
+  expect(await tend.call("tally.read", { name: "starts" })).toEqual(done("count", 2))
 })
 
 test("a rule whose typed wrapper meets a queued call parks its caller, never fails", async () => {
   const g = planted()
-  const cx = g.wear("counter")
-  const ran = await g.emit(cx, { kind: "mail", from: { kind: "person" }, body: "count again" })
+  const tend = g.wear("counter")
+  const ran = await g.emit(tend, { kind: "mail", from: { kind: "person" }, body: "count again" })
   expect(ran).toEqual([{ rule: "wait-for-tally" as never, outcome: { kind: "parked", condition: { waitsFor: "the person to open the tally", on: { kind: "authored" } } } }])
 })
 

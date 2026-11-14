@@ -14,7 +14,7 @@ import {
 } from "../../protocol/src/index"
 import { InputShapeRefused, validateInputSchema, type ActionInputSchema, type InferActionInput } from "./action-schema"
 import type { Outcome } from "./answers"
-import type { Cx } from "./cx"
+import type { Tend } from "./tend"
 import { ActionName, CallName, RuleId, ToolId } from "./ids"
 import { EVENT_KINDS, type Event, type EventKind } from "./work"
 
@@ -26,7 +26,7 @@ export type Action<Schema extends ActionInputSchema = ActionInputSchema> = {
   readonly says: string
   readonly input: Schema
   readonly onlyReads: boolean
-  call(cx: Cx, input: InferActionInput<Schema>): Promise<Answer>
+  call(tend: Tend, input: InferActionInput<Schema>): Promise<Answer>
 }
 
 export type Actions = { readonly [name: string]: ActionInputSchema }
@@ -36,14 +36,14 @@ export type Tool<A extends Actions = Actions> = {
   readonly settings: readonly SettingDecl[]
   readonly secrets: readonly SecretDecl[]
   readonly actions: { readonly [Name in keyof A]: Action<A[Name]> }
-  ended(cx: Cx, session: SessionId): Promise<void>
+  ended(tend: Tend, session: SessionId): Promise<void>
 }
 
 export type Rule = {
   readonly id: RuleId
   readonly says: string
   readonly wakesOn: readonly EventKind[]
-  run(cx: Cx, event: Event): Promise<Outcome>
+  run(tend: Tend, event: Event): Promise<Outcome>
 }
 
 export type Runs = "program" | "code"
@@ -68,7 +68,7 @@ export type ActionDeclaration<Schema extends ActionInputSchema> = {
   readonly says: string
   readonly input: Schema
   readonly onlyReads: boolean
-  readonly call: (cx: Cx, input: InferActionInput<Schema>) => Promise<Answer>
+  readonly call: (tend: Tend, input: InferActionInput<Schema>) => Promise<Answer>
 }
 
 export type ToolDeclaration<A extends Actions> = {
@@ -76,14 +76,14 @@ export type ToolDeclaration<A extends Actions> = {
   readonly settings: readonly SettingDeclaration[]
   readonly secrets: readonly SecretDeclaration[]
   readonly actions: { readonly [Name in keyof A]: ActionDeclaration<A[Name]> }
-  readonly ended: (cx: Cx, session: SessionId) => Promise<void>
+  readonly ended: (tend: Tend, session: SessionId) => Promise<void>
 }
 
 export type RuleDeclaration = {
   readonly id: string
   readonly says: string
   readonly wakesOn: readonly EventKind[]
-  readonly run: (cx: Cx, event: Event) => Promise<Outcome>
+  readonly run: (tend: Tend, event: Event) => Promise<Outcome>
 }
 
 export type SkillDeclaration = { readonly name: string; readonly body: string }

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { defineRole, defineTool, done, json, queued, type Answer, type Ask, type AskId, type CheckId, type Cx, type Json, type Role, type SessionId, type Tool } from "tend"
+import { defineRole, defineTool, done, json, queued, type Answer, type Ask, type AskId, type CheckId, type Tend, type Json, type Role, type SessionId, type Tool } from "tend"
 import { fixtureRole, fixtureTool, garden } from "tend/testing"
 import { gardenOfSession, type GardenId } from "../../../protocol/src/index"
 import { parseBranch, parseRefName, type Branch, type RefName } from "../../../world/src/index"
@@ -23,8 +23,8 @@ const hours = defineTool({
       says: "The working week as the person set it.",
       input: {},
       onlyReads: true,
-      call: async (cx) => {
-        const week = cx.setting("hours.week", json)
+      call: async (tend) => {
+        const week = tend.setting("hours.week", json)
         return week.kind === "refused" ? week : done("week", week.value)
       },
     },
@@ -32,32 +32,32 @@ const hours = defineTool({
       says: "The calendar token, once given.",
       input: {},
       onlyReads: true,
-      call: async (cx) => {
-        const token = cx.setting("hours.token", json)
+      call: async (tend) => {
+        const token = tend.setting("hours.token", json)
         return token.kind === "refused" ? token : done("token", token.value)
       },
     },
-    checked: { says: "The allow this call runs under.", input: {}, onlyReads: true, call: async (cx) => done("checked", cx.checked()) },
+    checked: { says: "The allow this call runs under.", input: {}, onlyReads: true, call: async (tend) => done("checked", tend.checked()) },
     slow: {
       says: "Waits until its call is dropped.",
       input: {},
       onlyReads: true,
-      call: async (cx) => {
-        await new Promise((resolve) => cx.signal.addEventListener("abort", resolve, { once: true }))
-        await cx.store.put("late", true)
+      call: async (tend) => {
+        await new Promise((resolve) => tend.signal.addEventListener("abort", resolve, { once: true }))
+        await tend.store.put("late", true)
         return done("finished", true)
       },
     },
-    late: { says: "What the slow call left behind.", input: {}, onlyReads: true, call: async (cx) => done("late", await cx.store.get("late")) },
+    late: { says: "What the slow call left behind.", input: {}, onlyReads: true, call: async (tend) => done("late", await tend.store.get("late")) },
     ended: {
       says: "Who let go of each session that left.",
       input: {},
       onlyReads: true,
-      call: async (cx) => done("ended", await cx.store.get("ended")),
+      call: async (tend) => done("ended", await tend.store.get("ended")),
     },
   },
-  ended: async (cx, session) => {
-    await cx.store.put("ended", { session, who: cx.caller.who.kind, garden: cx.caller.garden, role: cx.caller.role })
+  ended: async (tend, session) => {
+    await tend.store.put("ended", { session, who: tend.caller.who.kind, garden: tend.caller.garden, role: tend.caller.role })
   },
 })
 
@@ -80,25 +80,25 @@ const askOf = (id: string, session: SessionId): Ask => ({
   field: { kind: "choice" },
 })
 
-const sessionOf = (cx: Cx): SessionId => {
-  if (cx.caller.who.kind !== "session") throw new Error("the test wore no session")
-  return cx.caller.who.session
+const sessionOf = (tend: Tend): SessionId => {
+  if (tend.caller.who.kind !== "session") throw new Error("the test wore no session")
+  return tend.caller.who.session
 }
 
-const startedBy = async (cx: Cx, role: string, brief: string): Promise<SessionId> => field(await cx.start(role, brief), "started") as SessionId
+const startedBy = async (tend: Tend, role: string, brief: string): Promise<SessionId> => field(await tend.start(role, brief), "started") as SessionId
 
 describe("calls", () => {
   test("a call that runs past the tool deadline is dropped, its signal fires, and it is refused unreachable", async () => {
     const g = planted()
-    const cx = g.wear("planner")
-    const calling = cx.call("hours.slow", {})
+    const tend = g.wear("planner")
+    const calling = tend.call("hours.slow", {})
     expect(g.clock.pending()).toEqual([60_000])
     g.clock.advance(59_999)
     g.clock.advance(1)
     const answer = await calling
     expect(kindOf(answer)).toBe("unreachable")
     expect(why(answer)).toBe("hours.slow did not answer within 60 s")
-    expect(await cx.call("hours.late", {})).toEqual(done("late", null))
+    expect(await tend.call("hours.late", {})).toEqual(done("late", null))
     expect(g.clock.pending()).toEqual([])
   })
 
@@ -114,45 +114,45 @@ describe("calls", () => {
 
   test("a call runs under no allow until the test says the gate allowed it", async () => {
     const g = planted()
-    const cx = g.wear("planner")
-    expect(await cx.call("hours.checked", {})).toEqual(done("checked", null))
-    const words = { session: sessionOf(cx), quote: "yes, read my calendar" }
+    const tend = g.wear("planner")
+    expect(await tend.call("hours.checked", {})).toEqual(done("checked", null))
+    const words = { session: sessionOf(tend), quote: "yes, read my calendar" }
     g.allow("the person said so", { kind: "person" }, words)
-    expect(await cx.call("hours.checked", {})).toEqual(done("checked", { reason: "the person said so", by: { kind: "person" }, words }))
-    expect(cx.checked()).toBeNull()
+    expect(await tend.call("hours.checked", {})).toEqual(done("checked", { reason: "the person said so", by: { kind: "person" }, words }))
+    expect(tend.checked()).toBeNull()
   })
 })
 
 describe("settings", () => {
   test("a setting reads its declared default until the person chooses, and a null choice clears it", async () => {
     const g = planted()
-    const cx = g.wear("planner")
+    const tend = g.wear("planner")
     g.choose("hours.week", { zone: "Europe/Zurich", start: 8, end: 17 })
-    expect(await cx.call("hours.week", {})).toEqual(done("week", { zone: "Europe/Zurich", start: 8, end: 17 }))
+    expect(await tend.call("hours.week", {})).toEqual(done("week", { zone: "Europe/Zurich", start: 8, end: 17 }))
     g.choose("hours.week", null)
-    expect(await cx.call("hours.week", {})).toEqual(done("week", { zone: "UTC", start: 9, end: 18 }))
+    expect(await tend.call("hours.week", {})).toEqual(done("week", { zone: "UTC", start: 9, end: 18 }))
   })
 
   test("a chosen setting that does not decode as the type its tool reads is refused invalid, naming the setting, never read as its default, and never repeating a text choice", async () => {
     const g = planted()
-    const cx = g.wear("counter")
+    const tend = g.wear("counter")
     g.choose("tally.step", "three")
-    const text = await cx.call("tally.add", { name: "cups" })
+    const text = await tend.call("tally.add", { name: "cups" })
     expect(kindOf(text)).toBe("invalid")
     expect(why(text)).toContain("tally.step")
     expect(why(text)).not.toContain("three")
     g.choose("tally.step", [3])
-    expect(why(await cx.call("tally.add", { name: "cups" }))).toContain("must be a non-negative integer")
+    expect(why(await tend.call("tally.add", { name: "cups" }))).toContain("must be a non-negative integer")
     g.choose("tally.step", 3)
-    expect(await cx.call("tally.add", { name: "cups" })).toEqual(done("count", 3))
+    expect(await tend.call("tally.add", { name: "cups" })).toEqual(done("count", 3))
   })
 
   test("a secret reads null until it is given", async () => {
     const g = planted()
-    const cx = g.wear("planner")
-    expect(await cx.call("hours.token", {})).toEqual(done("token", null))
+    const tend = g.wear("planner")
+    expect(await tend.call("hours.token", {})).toEqual(done("token", null))
     g.choose("hours.token", "abc")
-    expect(await cx.call("hours.token", {})).toEqual(done("token", "abc"))
+    expect(await tend.call("hours.token", {})).toEqual(done("token", "abc"))
   })
 
   test("choose refuses a setting nothing declares and a value its field cannot write", () => {
@@ -175,7 +175,7 @@ describe("settings", () => {
       id: "stray",
       settings: [],
       secrets: [],
-      actions: { read: { says: "Reads what it never declared.", input: {}, onlyReads: true, call: async (cx) => done("read", cx.setting("stray.missing", json).kind) } },
+      actions: { read: { says: "Reads what it never declared.", input: {}, onlyReads: true, call: async (tend) => done("read", tend.setting("stray.missing", json).kind) } },
       ended: async () => {},
     })
     const g = garden({ tools: [stray], roles: [role("reader", ["stray.read"], "program")] })
@@ -266,13 +266,13 @@ describe("sessions", () => {
 describe("hand-offs", () => {
   test("a hand-off to a role no one holds waits; once bound it reaches that session", async () => {
     const g = planted()
-    const cx = g.wear("planner")
+    const tend = g.wear("planner")
     const work = { title: "Count the cups", brief: "Use `tally.add`.", report: null }
-    expect(await cx.handOff(g.id, "counting", work)).toEqual(queued("someone to hold the counting role in garden", "role"))
+    expect(await tend.handOff(g.id, "counting", work)).toEqual(queued("someone to hold the counting role in garden", "role"))
     const holder = g.bind(g.id, "counting", "counter")
-    const handed = await cx.handOff(g.id, "counting", work)
+    const handed = await tend.handOff(g.id, "counting", work)
     expect(handed.kind === "done" && handed.done).toEqual({ handedTo: "counting", reached: holder } as never)
-    expect(g.record().handOffs).toEqual([{ by: cx.caller.who, garden: g.id, to: "counting" as never, work }])
+    expect(g.record().handOffs).toEqual([{ by: tend.caller.who, garden: g.id, to: "counting" as never, work }])
   })
 
   test("a hand-off whose brief names a call its holder does not pick is refused", async () => {
@@ -290,60 +290,60 @@ describe("hand-offs", () => {
 describe("asks", () => {
   test("an ask is its asker's own, waits on the person, and only its raiser withdraws it", async () => {
     const g = planted()
-    const cx = g.wear("planner")
+    const tend = g.wear("planner")
     const other = g.wear("planner")
-    expect(kindOf(await cx.ask(askOf("ask-1", sessionOf(other))))).toBe("denied")
-    expect(await cx.ask(askOf("ask-1", sessionOf(cx)))).toEqual(queued("the person to answer", { kind: "ask", ask: "ask-1" as AskId }))
+    expect(kindOf(await tend.ask(askOf("ask-1", sessionOf(other))))).toBe("denied")
+    expect(await tend.ask(askOf("ask-1", sessionOf(tend)))).toEqual(queued("the person to answer", { kind: "ask", ask: "ask-1" as AskId }))
     expect(kindOf(await g.wearAs("planner", { kind: "tendy", tendy: "t-1" as never }).withdraw("ask-1" as AskId, "mine now"))).toBe("denied")
-    expect(await cx.withdraw("ask-1" as AskId, "found it")).toEqual(done("withdrawn", "ask-1"))
-    expect(kindOf(await cx.withdraw("ask-1" as AskId, "again"))).toBe("gone")
-    expect(kindOf(await cx.withdraw("ask-9" as AskId, "never raised"))).toBe("unknown")
+    expect(await tend.withdraw("ask-1" as AskId, "found it")).toEqual(done("withdrawn", "ask-1"))
+    expect(kindOf(await tend.withdraw("ask-1" as AskId, "again"))).toBe("gone")
+    expect(kindOf(await tend.withdraw("ask-9" as AskId, "never raised"))).toBe("unknown")
   })
 
   test("another session closes a session's ask that was answered elsewhere; an answered ask stays answered", async () => {
     const g = planted()
-    const cx = g.wear("planner")
-    await cx.ask(askOf("ask-1", sessionOf(cx)))
+    const tend = g.wear("planner")
+    await tend.ask(askOf("ask-1", sessionOf(tend)))
     const other = g.wear("planner")
     expect(await other.close("ask-1" as AskId, "answered in chat", "Mon to Fri")).toEqual(done("closed", "ask-1"))
     expect(g.record().closes).toEqual([{ ask: "ask-1" as AskId, why: "answered in chat", answeredElsewhere: "Mon to Fri" }])
-    await cx.ask(askOf("ask-2", sessionOf(cx)))
-    await g.emit(cx, { kind: "answered", answered: { ask: "ask-2" as AskId, by: "person", at: "2026-01-05T09:00:00Z", values: ["yes"], undoUntil: "2026-01-05T09:01:00Z" } })
-    expect(kindOf(await cx.withdraw("ask-2" as AskId, "too late"))).toBe("gone")
+    await tend.ask(askOf("ask-2", sessionOf(tend)))
+    await g.emit(tend, { kind: "answered", answered: { ask: "ask-2" as AskId, by: "person", at: "2026-01-05T09:00:00Z", values: ["yes"], undoUntil: "2026-01-05T09:01:00Z" } })
+    expect(kindOf(await tend.withdraw("ask-2" as AskId, "too late"))).toBe("gone")
   })
 })
 
 describe("monitors, draws and the repository", () => {
   test("a Tendy lists and removes only its own monitors", async () => {
     const g = planted()
-    const cx = g.wear("planner")
-    const spec = { when: { kind: "every", everyMs: 60_000 }, then: { kind: "wake", to: sessionOf(cx), body: "look again" } } as const
-    const monitor = field(await cx.monitor(spec), "monitor") as MonitorId
-    expect(cx.monitors()).toEqual([{ id: monitor, spec }])
+    const tend = g.wear("planner")
+    const spec = { when: { kind: "every", everyMs: 60_000 }, then: { kind: "wake", to: sessionOf(tend), body: "look again" } } as const
+    const monitor = field(await tend.monitor(spec), "monitor") as MonitorId
+    expect(tend.monitors()).toEqual([{ id: monitor, spec }])
     const other = g.wear("planner")
     expect(other.monitors()).toEqual([])
     const refusal = await other.unmonitor(monitor)
     expect(refusal.kind === "refused" && refusal.refusal.kind).toEqual({ kind: "unknown", closest: [] })
-    expect(await cx.unmonitor(monitor)).toEqual(done("removed", monitor))
-    expect(cx.monitors()).toEqual([])
+    expect(await tend.unmonitor(monitor)).toEqual(done("removed", monitor))
+    expect(tend.monitors()).toEqual([])
   })
 
   test("draws, pages, replies, resolves, pushes and squashes are kept with the hand that made them", async () => {
     const g = planted()
-    const cx = g.wear("planner")
+    const tend = g.wear("planner")
     const view = { kind: "prose", markdown: "Nine to six." } as const
-    expect(await cx.draw("main", view)).toEqual(done("drawn", "main"))
-    expect(kindOf(await cx.draw("a region", view))).toBe("invalid")
-    await cx.page("main", "plan", { kind: "markdown", markdown: "# Plan" })
-    await cx.reply("t-1" as never, "done")
-    await cx.resolve("t-1" as never)
+    expect(await tend.draw("main", view)).toEqual(done("drawn", "main"))
+    expect(kindOf(await tend.draw("a region", view))).toBe("invalid")
+    await tend.page("main", "plan", { kind: "markdown", markdown: "# Plan" })
+    await tend.reply("t-1" as never, "done")
+    await tend.resolve("t-1" as never)
     const to = parseRefName("refs/heads/counting") as RefName
-    expect(await cx.push({ to, lease: null })).toEqual(done("pushed", to))
-    const squashed = await cx.squash(parseBranch("main") as Branch, "Count the cups")
+    expect(await tend.push({ to, lease: null })).toEqual(done("pushed", to))
+    const squashed = await tend.squash(parseBranch("main") as Branch, "Count the cups")
     expect(String(field(squashed, "squashed"))).toMatch(/^[0-9a-f]{40}$/)
     const record = g.record()
     expect([record.draws.length, record.pages.length, record.replies.length, record.resolves.length, record.pushes.length, record.squashes.length]).toEqual([1, 1, 1, 1, 1, 1])
-    expect(record.pushes[0]?.by).toEqual(cx.caller.who)
+    expect(record.pushes[0]?.by).toEqual(tend.caller.who)
   })
 })
 
@@ -382,11 +382,11 @@ describe("the role book", () => {
 })
 
 describe("the clock", () => {
-  test("every Cx of the garden reads its manual clock", () => {
+  test("every Tend of the garden reads its manual clock", () => {
     const g = planted()
-    const cx = g.wear("planner")
-    const before = cx.world.clock.now()
+    const tend = g.wear("planner")
+    const before = tend.world.clock.now()
     g.clock.advance(1_000)
-    expect(cx.world.clock.now()).toBe(before + 1_000)
+    expect(tend.world.clock.now()).toBe(before + 1_000)
   })
 })

@@ -27,7 +27,7 @@ import { fakeWorld, FAKE_START, type FakeWorld, type ManualClock } from "../../.
 import { parseMachineId, type Branch, type MachineId, type Push } from "../../../world/src/index"
 import { expandToJsonSchema, type ToolJsonSchema } from "../action-schema"
 import { done, doneAll, queued, refused } from "../answers"
-import { openRun, runAction, runRule, startsIn, type Cx, type Host, type Opening, type Store, type Written } from "../cx"
+import { openRun, runAction, runRule, startsIn, type Tend, type Host, type Opening, type Store, type Written } from "../tend"
 import type { Role, Tool } from "../declare"
 import { callName, MonitorId, toolOf, type ActionName, type CallName, type ToolId } from "../ids"
 import { getSession, settledBy, VERDICT_CALL, type Allowed, type Caller, type Quoted, type RoleBook, type Verdict } from "../ports"
@@ -77,10 +77,10 @@ export type Garden = RoleBook & {
   readonly clock: ManualClock
   readonly roster: FakeRoster
   readonly words: FakeWords
-  wear(role: string): Cx
-  wearAs(role: string, who: Hand): Cx
-  wearHelper(role: string, planter: SessionId): Cx
-  emit(cx: Cx, event: Event): Promise<readonly Ran[]>
+  wear(role: string): Tend
+  wearAs(role: string, who: Hand): Tend
+  wearHelper(role: string, planter: SessionId): Tend
+  emit(tend: Tend, event: Event): Promise<readonly Ran[]>
   bind(garden: GardenId, role: string, wears: string): SessionId
   allow(reason: string, by: Hand, words: Quoted | null): void
   choose(id: string, value: Json): void
@@ -199,8 +199,8 @@ export const garden = (planted: Planted): Garden => {
     return refused("invalid", `the brief names ${foreign.map((call) => `\`${call}\``).join(", ")}, which ${to} does not pick`)
   }
 
-  const startNow = (cx: Cx, standsIn: GardenId, role: RoleId, brief: string, once: string | null): Answer => {
-    const by = cx.caller.who
+  const startNow = (tend: Tend, standsIn: GardenId, role: RoleId, brief: string, once: string | null): Answer => {
+    const by = tend.caller.who
     const first = once === null ? undefined : kept.starts.find((start) => sameHand(start.by, by) && start.once === once)
     if (first !== undefined) {
       if (first.role === role && first.brief === brief) return done("started", first.session)
@@ -226,9 +226,9 @@ export const garden = (planted: Planted): Garden => {
     return done("started", session)
   }
 
-  const withdrawNow = (cx: Cx, ask: AskId, why: string): Answer => {
+  const withdrawNow = (tend: Tend, ask: AskId, why: string): Answer => {
     const raiser = openAsks.get(ask)
-    if (raiser !== undefined && sameHand(raiser, cx.caller.who)) {
+    if (raiser !== undefined && sameHand(raiser, tend.caller.who)) {
       openAsks.delete(ask)
       kept.withdrawals.push({ ask, why })
       return done("withdrawn", ask)
@@ -241,101 +241,101 @@ export const garden = (planted: Planted): Garden => {
   const opening = (caller: Caller, store: Store, under: Allowed | null): Opening => ({ host, caller, world: fake.world, store, allowed: under })
 
   const host: Host = {
-    call: async (cx, call, input) => {
-      const role = cx.caller.role
+    call: async (tend, call, input) => {
+      const role = tend.caller.role
       if (!(roles.get(role)?.tools ?? []).includes(call)) return refused("denied", `${role} does not pick ${call}`)
       const tool = tools.get(toolOf(call))
       const action = tool === undefined ? undefined : tool.actions[call.slice(tool.id.length + 1)]
       if (tool === undefined || action === undefined) return refused({ kind: "unknown", closest: closest(call, calls()) }, `no tool action is called ${call}`)
-      return runAction(opening(cx.caller, toolStore(tool.id), allowed), call, action, input)
+      return runAction(opening(tend.caller, toolStore(tool.id), allowed), call, action, input)
     },
-    handOff: async (cx, to, role, work) => {
+    handOff: async (tend, to, role, work) => {
       const holder = bound.get(to)?.get(role)
       if (holder === undefined) return queued(`someone to hold the ${role} role in ${to}`, "role")
       const briefed = briefFor(holder.role, work.brief)
       if (briefed !== null) return briefed
-      kept.handOffs.push({ by: cx.caller.who, garden: to, to: role, work })
+      kept.handOffs.push({ by: tend.caller.who, garden: to, to: role, work })
       return doneAll({ handedTo: role, reached: holder.session })
     },
-    start: async (cx, role, brief, once) => startNow(cx, startsIn(cx.caller), role, brief, once),
-    startIn: async (cx, standsIn, role, brief) => startNow(cx, standsIn, role, brief, null),
-    end: async (cx, session, why) => {
-      const started = kept.starts.some((start) => start.session === session && sameHand(start.by, cx.caller.who))
+    start: async (tend, role, brief, once) => startNow(tend, startsIn(tend.caller), role, brief, once),
+    startIn: async (tend, standsIn, role, brief) => startNow(tend, standsIn, role, brief, null),
+    end: async (tend, session, why) => {
+      const started = kept.starts.some((start) => start.session === session && sameHand(start.by, tend.caller.who))
       if (!started) return refused("denied", `${session} is its starter's to end`)
       if (getSession(roster.roster(), session) === null) return refused("gone", `${session} has ended already`)
       roster.remove(session)
       kept.ends.push({ session, why })
       return done("ended", session)
     },
-    ask: async (cx, ask) => {
-      openAsks.set(ask.id, cx.caller.who)
+    ask: async (tend, ask) => {
+      openAsks.set(ask.id, tend.caller.who)
       kept.asks.push(ask)
       return queued("the person to answer", { kind: "ask", ask: ask.id })
     },
-    withdraw: async (cx, ask, why) => withdrawNow(cx, ask, why),
-    close: async (cx, ask, why, answeredElsewhere) => {
+    withdraw: async (tend, ask, why) => withdrawNow(tend, ask, why),
+    close: async (tend, ask, why, answeredElsewhere) => {
       const raiser = openAsks.get(ask)
-      const who = cx.caller.who
+      const who = tend.caller.who
       const another = raiser !== undefined && raiser.kind === "session" && who.kind === "session" && raiser.session !== who.session
-      if (!another) return withdrawNow(cx, ask, why)
+      if (!another) return withdrawNow(tend, ask, why)
       openAsks.delete(ask)
       kept.closes.push({ ask, why, answeredElsewhere })
       return done("closed", ask)
     },
-    mail: async (cx, to, body) => {
+    mail: async (tend, to, body) => {
       const refusing = roster.live(to)
       if (refusing !== null) return { kind: "refused", refusal: refusing }
-      kept.mails.push({ by: cx.caller.who, to, body })
+      kept.mails.push({ by: tend.caller.who, to, body })
       return done("mailed", to)
     },
-    draw: async (cx, region, view) => {
-      kept.draws.push({ by: cx.caller.who, region, view })
+    draw: async (tend, region, view) => {
+      kept.draws.push({ by: tend.caller.who, region, view })
       return done("drawn", region)
     },
-    page: async (cx, region, page, body) => {
-      kept.pages.push({ by: cx.caller.who, region, page, body })
+    page: async (tend, region, page, body) => {
+      kept.pages.push({ by: tend.caller.who, region, page, body })
       return doneAll({ drawn: page, region })
     },
-    reply: async (cx, thread, body) => {
-      kept.replies.push({ by: cx.caller.who, thread, body })
+    reply: async (tend, thread, body) => {
+      kept.replies.push({ by: tend.caller.who, thread, body })
       return done("replied", thread)
     },
-    resolve: async (cx, thread) => {
-      kept.resolves.push({ by: cx.caller.who, thread })
+    resolve: async (tend, thread) => {
+      kept.resolves.push({ by: tend.caller.who, thread })
       return done("resolved", thread)
     },
-    monitor: async (cx, spec: MonitorSpec) => {
+    monitor: async (tend, spec: MonitorSpec) => {
       const monitor = MonitorId.spelled(`monitor-${mint()}`)
-      monitored.set(monitor, cx.caller.who)
+      monitored.set(monitor, tend.caller.who)
       kept.monitors.push({ id: monitor, spec })
       return done("monitor", monitor)
     },
-    unmonitor: async (cx, monitor) => {
+    unmonitor: async (tend, monitor) => {
       const by = monitored.get(monitor)
-      if (by !== undefined && sameHand(by, cx.caller.who)) {
+      if (by !== undefined && sameHand(by, tend.caller.who)) {
         monitored.delete(monitor)
         return done("removed", monitor)
       }
-      const own = [...monitored].filter(([, hand]) => sameHand(hand, cx.caller.who)).map(([mine]) => mine)
+      const own = [...monitored].filter(([, hand]) => sameHand(hand, tend.caller.who)).map(([mine]) => mine)
       return refused({ kind: "unknown", closest: closest(monitor, own) }, `no monitor of yours is called ${monitor}`)
     },
-    monitors: (cx) => kept.monitors.filter((one) => {
+    monitors: (tend) => kept.monitors.filter((one) => {
       const by = monitored.get(one.id)
-      return by !== undefined && sameHand(by, cx.caller.who)
+      return by !== undefined && sameHand(by, tend.caller.who)
     }),
-    push: async (cx, push) => {
-      kept.pushes.push({ by: cx.caller.who, push })
+    push: async (tend, push) => {
+      kept.pushes.push({ by: tend.caller.who, push })
       return done("pushed", push.to)
     },
-    squash: async (cx, base, message) => {
-      kept.squashes.push({ by: cx.caller.who, base, message })
+    squash: async (tend, base, message) => {
+      kept.squashes.push({ by: tend.caller.who, base, message })
       return done("squashed", mint().toString(16).padStart(40, "0"))
     },
-    verdict: async (cx, check, settle) => {
-      const role = cx.caller.role
+    verdict: async (tend, check, settle) => {
+      const role = tend.caller.role
       if (!(roles.get(role)?.tools ?? []).includes(VERDICT_CALL)) return refused("denied", `${role} settles no check: it does not pick ${VERDICT_CALL}`)
       if (waiting.delete(check)) {
-        kept.verdicts.push({ check, verdict: settledBy(settle, cx.caller.who) })
+        kept.verdicts.push({ check, verdict: settledBy(settle, tend.caller.who) })
         return done("settled", check)
       }
       if (kept.verdicts.some((settled) => settled.check === check)) return refused("gone", `check ${check} is already settled`)
@@ -352,12 +352,12 @@ export const garden = (planted: Planted): Garden => {
     told: (session) => words.told(session),
   }
 
-  const wearAs = (role: string, who: Hand): Cx => {
+  const wearAs = (role: string, who: Hand): Tend => {
     const worn = roleOf(role)
-    return openRun(opening({ who, role: worn.id, garden: id }, roleStore(worn.id), null)).cx
+    return openRun(opening({ who, role: worn.id, garden: id }, roleStore(worn.id), null)).tend
   }
 
-  const wear = (role: string): Cx => wearAs(role, { kind: "session", session: `s-${mint()}` as SessionId })
+  const wear = (role: string): Tend => wearAs(role, { kind: "session", session: `s-${mint()}` as SessionId })
 
   const choose = (setting: string, value: Json): void => {
     const declared = settings.get(setting as SettingId)
@@ -381,16 +381,16 @@ export const garden = (planted: Planted): Garden => {
     wearHelper: (role, planter) => {
       const worn = roleOf(role)
       const caller: Caller = { who: { kind: "session", session: `s-${mint()}` as SessionId }, role: worn.id, garden: gardenOfSession(planter) }
-      return openRun(opening(caller, roleStore(worn.id), null)).cx
+      return openRun(opening(caller, roleStore(worn.id), null)).tend
     },
-    emit: async (cx, event) => {
+    emit: async (tend, event) => {
       if (event.kind === "judge") waiting.add(event.call.check)
       if (event.kind === "answered") openAsks.delete(event.answered.ask)
-      const worn = roles.get(cx.caller.role)
+      const worn = roles.get(tend.caller.role)
       const waking = (worn?.rules ?? []).filter((rule) => rule.wakesOn.includes(event.kind))
       const runs = [...waking].reverse().map(async (rule): Promise<Ran> => ({
         rule: rule.id,
-        outcome: await runRule(opening(cx.caller, roleStore(cx.caller.role), null), rule, event),
+        outcome: await runRule(opening(tend.caller, roleStore(tend.caller.role), null), rule, event),
       }))
       return (await Promise.all(runs)).reverse()
     },
@@ -425,7 +425,7 @@ export const garden = (planted: Planted): Garden => {
         [...tools.values()].map(async (tool) => {
           const run = openRun(opening(tend, toolStore(tool.id), null))
           try {
-            await tool.ended(run.cx, session)
+            await tool.ended(run.tend, session)
           } finally {
             run.end()
           }

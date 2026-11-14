@@ -13,9 +13,9 @@ export default defineTool({
       says: "Puts an item on the garden's shelf.",
       input: { item: "string" },
       onlyReads: false,
-      call: async (cx, input) => {
-        const items = [...itemsOf(await cx.store.get(ITEMS)), input.item]
-        await cx.store.put(ITEMS, items)
+      call: async (tend, input) => {
+        const items = [...itemsOf(await tend.store.get(ITEMS)), input.item]
+        await tend.store.put(ITEMS, items)
         return done("items", items)
       },
     },
@@ -23,13 +23,13 @@ export default defineTool({
       says: "The items on the garden's shelf.",
       input: {},
       onlyReads: true,
-      call: async (cx) => done("items", itemsOf(await cx.store.get(ITEMS))),
+      call: async (tend) => done("items", itemsOf(await tend.store.get(ITEMS))),
     },
     count: {
       says: "How many items are on the garden's shelf.",
       input: {},
       onlyReads: true,
-      call: async (cx) => done("count", itemsOf(await cx.store.get(ITEMS)).length),
+      call: async (tend) => done("count", itemsOf(await tend.store.get(ITEMS)).length),
     },
   },
   ended: async () => {},
