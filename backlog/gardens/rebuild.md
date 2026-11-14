@@ -150,6 +150,26 @@ Every builder reads this before its first file.
 - **The checks.** `bun test next/<folder>`, `bun run check-types:next`,
   `bun run check-next`.
 
+## What step 0 left to the modules
+
+Step 0 wrote the contracts in `next/packages` (`protocol`, `world`, `tend`,
+`programs`, `repo`, `pipe`, `view`) and the acceptance run in
+`next/tests/acceptance`. Each builder left out what no contract needed yet.
+The module that needs it adds it to the contract, its fake and its suite.
+
+| Module | Left to it |
+|---|---|
+| `boot` | The configured install file and the launchd label (`world`) |
+| `worktrees` | A checkout read on the repository port (`repo`) |
+| `models`, program adapters | Model discovery, compaction on request, and the turn events' ask-again, notify, wake and note (`programs`); the tap that records a real program's traffic |
+| `models`, `diagnostics` | The health, model and ladder views (`protocol`) |
+| `sessions`, the app's shell | The archive as something a board can be opened on; where on a canvas an ask points (`view`) |
+| `runtime`, `gardens` | The verbs the SDK's card does not list: a session's own reads, gardens, the library, machines and the memory floor (`tend`) |
+| `code-tendies`, `monitors` | A way for a role to say when its code Tendy runs: today a monitor can only wake a session (`tend`) |
+| `gate` | A way to say which role judges: the acceptance harness passes it in (`tend`) |
+| `helper`, `serve` | A tool call that carries its input through the fake program's MCP server; the scenarios call `tools.call` as the Tendy until then (`programs`, acceptance) |
+| `runtime` | The clock on the SDK's bench, so the runtime passes the one-minute limit the fake garden passes (`tend`) |
+
 ## Fixes to carry
 
 Upkeep stopped on 2026-11-14 with main at `ecc8518cf5` (alpha.260). Its
