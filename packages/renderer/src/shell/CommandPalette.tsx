@@ -1,5 +1,5 @@
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react"
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react"
 
 import { Kbd, Palette, type PaletteRowProps, type StationSearchPreview } from "../../../kit/src/index"
 import { useScreen } from "../../../kit/src/screen"
@@ -81,6 +81,9 @@ export function CommandPalette<Entry extends PaletteItem>({
     onRun(entry, beside)
   }
   const pointerArmed = useRef(false)
+  const pointerAt = useRef<{ readonly x: number; readonly y: number } | null>(null)
+  const reveal = useRef<string | null>(null)
+  const revealedQuery = useRef(query)
   const onKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
     pointerArmed.current = false
     if (event.key === "Escape") {
@@ -98,7 +101,9 @@ export function CommandPalette<Entry extends PaletteItem>({
       event.preventDefault()
       if (flat.length === 0) return
       const delta = event.key === "ArrowDown" ? 1 : -1
-      setCursor(flat[(selected + delta + flat.length) % flat.length]?.id ?? null)
+      const next = flat[(selected + delta + flat.length) % flat.length]?.id ?? null
+      reveal.current = next
+      setCursor(next)
       return
     }
     if (event.key === "Enter") {
@@ -148,7 +153,10 @@ export function CommandPalette<Entry extends PaletteItem>({
   )
   const selectedId = flat[selected]?.id
   useEffect(() => {
-    if (selectedId === undefined) return
+    const queryChanged = revealedQuery.current !== query
+    revealedQuery.current = query
+    if (selectedId === undefined || (!queryChanged && reveal.current !== selectedId)) return
+    reveal.current = null
     document.getElementById(`palette-${selectedId}`)?.scrollIntoView?.({ block: "nearest" })
   }, [selectedId, query])
   const rendered = ordered.map((section) => ({
@@ -166,12 +174,16 @@ export function CommandPalette<Entry extends PaletteItem>({
       selected: entry.id === flat[selected]?.id,
       onSelect: () => run(entry, false),
       onHover: () => {
-        if (pointerArmed.current) setCursor(entry.id)
+        if (!pointerArmed.current) return
+        reveal.current = null
+        setCursor(entry.id)
       },
     })),
   }))
-  const armPointer = () => {
-    pointerArmed.current = true
+  const armPointer = (event: ReactPointerEvent<HTMLElement>) => {
+    const last = pointerAt.current
+    pointerAt.current = { x: event.clientX, y: event.clientY }
+    pointerArmed.current = last !== null && (last.x !== event.clientX || last.y !== event.clientY)
   }
   const changeQuery = (next: string) => {
     setCursor(null)
@@ -196,7 +208,7 @@ export function CommandPalette<Entry extends PaletteItem>({
   )
   if (phone) {
     return (
-      <div className="absolute inset-0 z-[var(--z-dialog)]" data-palette="" onPointerMove={armPointer}>
+      <div className="absolute inset-0 z-[var(--z-dialog)]" data-palette="" onPointerMoveCapture={armPointer}>
         <Palette
           size="phone"
           title={title}
@@ -219,7 +231,7 @@ export function CommandPalette<Entry extends PaletteItem>({
       onPointerDown={(event) => {
         if (event.target === event.currentTarget) onClose()
       }}
-      onPointerMove={armPointer}
+      onPointerMoveCapture={armPointer}
     >
       <div className="absolute left-1/2 top-[120px] -ml-[310px]">
         <Palette

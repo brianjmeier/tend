@@ -627,6 +627,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-472 — A fresh database request carries one migrations digest, so a monorepo checkout's request fits the 16 KiB input cap](upkeep/issues/472-a-fresh-database-request-carries-one-migrations-digest.md) | bug | done |
 | [UPK-473 — Safety's reviewers ride Tend's own fallback ladder, and the core moves every station on a spent budget at any 4xx, a refused key, a missing model or a provider outage](upkeep/issues/473-safety-reviewers-ride-the-core-fallback-ladder.md) | bug | done |
 | [UPK-474 — A failed heap or CPU read never takes the daemon down: the main-thread watch treats it as unknown](upkeep/issues/474-a-failed-heap-read-never-takes-the-daemon-down.md) | bug | done |
+| [UPK-475 — Cmd K: a wheel or trackpad scroll stays where it was put, through world updates and with the pointer resting on the list](upkeep/issues/475-cmd-k-scroll-stays-where-the-wheel-put-it.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

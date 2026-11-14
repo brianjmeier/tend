@@ -202,6 +202,71 @@ describe("the list scrolls only when the selection moves (R-556)", () => {
   })
 })
 
+describe("a wheel scroll stays where it was put while the palette is open (R-684)", () => {
+  const watchScrolls = () => {
+    const scrolled: string[] = []
+    for (const row of document.querySelectorAll<HTMLElement>('[role="option"]')) {
+      row.scrollIntoView = () => {
+        scrolled.push(row.id)
+      }
+    }
+    return scrolled
+  }
+  const without = (id: string): readonly PaletteSectionModel[] => sections.map((section) => ({ ...section, rows: section.rows.filter((row) => row.id !== id) }))
+  const palette = (shown: readonly PaletteSectionModel[]) => (
+    <CommandPalette query="" sections={shown} onQuery={() => {}} onRun={() => {}} onClose={() => {}} onBack={null} />
+  )
+
+  test("a world update that drops the selected row leaves the scrolled list where it was", () => {
+    const view = render(palette(sections))
+    fireEvent.keyDown(view.getByRole("combobox", { name: "Jump to" }), { key: "ArrowDown" })
+    const list = view.getByRole("listbox")
+    list.scrollTop = 240
+    const scrolled = watchScrolls()
+
+    view.rerender(palette(without("split-down")))
+
+    expect(scrolled).toEqual([])
+    expect(list.scrollTop).toBe(240)
+  })
+
+  test("rows sliding under a still pointer during a scroll do not move the list back", () => {
+    const view = render(palette(sections))
+    const list = view.getByRole("listbox")
+    fireEvent.pointerMove(document.getElementById("palette-split-right")!, { clientX: 300, clientY: 200 })
+    fireEvent.pointerMove(document.getElementById("palette-split-right")!, { clientX: 302, clientY: 204 })
+    list.scrollTop = 240
+    const scrolled = watchScrolls()
+
+    const under = document.getElementById("palette-filler-8")!
+    fireEvent.mouseEnter(under, { clientX: 302, clientY: 204 })
+    fireEvent.pointerMove(under, { clientX: 302, clientY: 204 })
+
+    expect(scrolled).toEqual([])
+    expect(list.scrollTop).toBe(240)
+  })
+
+  test("a row the moving pointer highlights is not scrolled into view", () => {
+    render(palette(sections))
+    const scrolled = watchScrolls()
+    const row = document.getElementById("palette-filler-8")!
+    fireEvent.pointerMove(row, { clientX: 300, clientY: 200 })
+    fireEvent.pointerMove(row, { clientX: 302, clientY: 204 })
+
+    expect(document.querySelector('[role="option"][aria-selected="true"]')?.id).toBe("palette-filler-8")
+    expect(scrolled).toEqual([])
+  })
+
+  test("ArrowDown past the visible rows still scrolls the selection into view", () => {
+    const view = render(palette(sections))
+    const input = view.getByRole("combobox", { name: "Jump to" })
+    const scrolled = watchScrolls()
+    for (let step = 0; step < 12; step += 1) fireEvent.keyDown(input, { key: "ArrowDown" })
+    expect(scrolled.at(-1)).toBe("palette-filler-10")
+    expect(scrolled).toHaveLength(12)
+  })
+})
+
 describe("the highlight stays on its row and the order holds while open (R-558)", () => {
   const shown = (...ids: readonly string[]): readonly PaletteSectionModel[] => [{ label: "Sessions", rows: ids.map((id) => entry(id, id.toUpperCase())) }]
   const order = () => [...document.querySelectorAll('[role="option"]')].map((row) => row.id.replace("palette-", ""))
