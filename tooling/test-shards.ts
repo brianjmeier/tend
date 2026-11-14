@@ -19,7 +19,7 @@ export const shards: Record<ShardName, { roots: readonly string[]; cwd?: string 
     roots: [
       "apps/daemon/", "apps/cli/", "apps/relay/", "apps/site/",
       "packages/protocol/", "packages/boards/", "packages/tend/",
-      "tests/", "tooling/", "docs/", "poc/",
+      "tests/", "tooling/", "docs/", "poc/", "next/",
     ],
   },
   stations: { roots: ["apps/daemon/src/stations/"] },

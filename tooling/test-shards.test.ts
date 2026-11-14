@@ -114,7 +114,7 @@ test("the default run covers all five shards, and the typed shard map carries th
   expect(shards.core.roots).toEqual([
     "apps/daemon/", "apps/cli/", "apps/relay/", "apps/site/",
     "packages/protocol/", "packages/boards/", "packages/tend/",
-    "tests/", "tooling/", "docs/", "poc/",
+    "tests/", "tooling/", "docs/", "poc/", "next/",
   ])
 })
 
