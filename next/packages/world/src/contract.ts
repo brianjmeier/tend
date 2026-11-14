@@ -413,7 +413,7 @@ export type HttpSubject = {
   readonly unreachable: string
 }
 
-const get = (url: string) => ({ method: "GET" as const, url, headers: [], body: new Uint8Array() })
+const get = (url: string) => ({ method: "GET" as const, url, socket: null, headers: [], body: new Uint8Array() })
 
 export const httpContract = (adapter: string, make: () => HttpSubject): void => {
   describe(`${adapter} http`, () => {
@@ -426,7 +426,7 @@ export const httpContract = (adapter: string, make: () => HttpSubject): void => 
 
     test("a request's body reaches the server", async () => {
       const { http, base } = make()
-      const echo = await http.send({ method: "POST", url: `${base}/echo`, headers: [["x-tend", "1"]], body: bytes("hi") }, null)
+      const echo = await http.send({ method: "POST", url: `${base}/echo`, socket: null, headers: [["x-tend", "1"]], body: bytes("hi") }, null)
       if (echo.kind !== "response") throw new Error(`echo was not answered: ${echo.kind}`)
       expect(text(echo.body)).toBe("hi")
     })

@@ -180,6 +180,7 @@ export type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE"
 export type HttpRequest = {
   readonly method: Method
   readonly url: string
+  readonly socket: string | null
   readonly headers: readonly (readonly [string, string])[]
   readonly body: Uint8Array
 }

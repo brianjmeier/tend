@@ -363,6 +363,7 @@ const realHttp: Http = {
         headers: request.headers.map(([name, value]): [string, string] => [name, value]),
         ...(carriesBody ? { body: new Uint8Array(request.body) } : {}),
         ...(signal === null ? {} : { signal }),
+        ...(request.socket === null ? {} : { unix: request.socket }),
       })
       const headers = [...response.headers.entries()]
       const body = new Uint8Array(await response.arrayBuffer())
