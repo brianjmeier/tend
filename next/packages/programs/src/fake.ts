@@ -1,0 +1,356 @@
+import type { Hand, ProgramName, Refusal, SessionId } from "../../protocol/src/index"
+import { FileError, succeeded, type Command, type World } from "../../world/src/index"
+import {
+  gated,
+  itemRef,
+  renderGuidance,
+  resumeToken,
+  type Capabilities,
+  type Delivered,
+  type Delivery,
+  type Helper,
+  type Interrupt,
+  type ItemKind,
+  type ItemOutcome,
+  type ItemRef,
+  type Launch,
+  type LaunchPlan,
+  type LaunchRefusal,
+  type ModelRefusal,
+  type Program,
+  type ProgramEvent,
+  type Route,
+  type Running,
+  type SessionTurnEvent,
+  type TurnEvent,
+  type TurnEvents,
+} from "./index"
+import { readEvent, type Traffic } from "./record"
+
+export type Step =
+  | { readonly kind: "say"; readonly text: string }
+  | { readonly kind: "call"; readonly tool: string }
+  | { readonly kind: "run"; readonly line: string }
+  | { readonly kind: "agent"; readonly name: string }
+  | { readonly kind: "refused"; readonly refusal: ModelRefusal }
+  | { readonly kind: "exit"; readonly code: number | null }
+
+export const TOOLS_AT = "the tools named `tend__<name>`"
+
+export const GUIDANCE_FILE = "guidance.md"
+
+export type FakeProgram = Program & {
+  play(turn: readonly Step[]): void
+  refuseDelivery(why: string): void
+  refuseStop(why: string): void
+  report(agent: string): void
+  launches(): readonly LaunchPlan[]
+  deliveries(): readonly Delivery[]
+  traffic(): readonly Traffic[]
+}
+
+type Pending =
+  | { readonly kind: "event"; readonly event: ProgramEvent }
+  | { readonly kind: "run"; readonly item: ItemRef; readonly line: string }
+  | { readonly kind: "call"; readonly item: ItemRef; readonly tool: string }
+
+type Shared = {
+  readonly world: World
+  readonly can: Capabilities
+  readonly turns: (readonly Step[])[]
+  readonly refusedDeliveries: string[]
+  readonly refusedStops: string[]
+  readonly deliveries: Delivery[]
+  readonly traffic: Traffic[]
+  readonly reporters: ((agent: string) => void)[]
+}
+
+const invalid = (why: string): LaunchRefusal => ({ kind: "invalid", why })
+
+const isAbsolute = (path: string): boolean => path.startsWith("/")
+
+const inside = (path: string, folder: string): boolean => path === folder || path.startsWith(`${folder.replace(/\/+$/, "")}/`)
+
+const checked = (name: ProgramName, can: Capabilities, plan: LaunchPlan): LaunchRefusal | null => {
+  if ((plan.hook !== null) !== gated(can)) return invalid(`${name} takes a hook exactly when it is gated`)
+  if (plan.resume?.kind === "fork" && !can.fork) return invalid(`${name} does not fork`)
+  if (!isAbsolute(plan.mcp.command)) return invalid(`Tend's MCP server is named by absolute path, not ${plan.mcp.command}`)
+  if (plan.hook !== null && !isAbsolute(plan.hook.command)) return invalid(`the hook is named by absolute path, not ${plan.hook.command}`)
+  if (inside(plan.folder, plan.cwd) || inside(plan.cwd, plan.folder)) return invalid("the conversation's folder and the working folder overlap")
+  return null
+}
+
+const helperCommand = (helper: Helper, args: readonly string[], cwd: string, stdin: Uint8Array): Command => ({
+  program: helper.command,
+  args: [...helper.args, ...args],
+  cwd,
+  env: Object.entries(helper.env),
+  stdin,
+})
+
+const toolCall = (id: number, tool: string): Uint8Array =>
+  new TextEncoder().encode(`${JSON.stringify({ jsonrpc: "2.0", id, method: "tools/call", params: { name: tool, arguments: {} } })}\n`)
+
+const supports = (can: Capabilities, delivery: Delivery): boolean => {
+  if (delivery.mode === "steer") return can.steer
+  if (delivery.mode === "queue") return can.queue
+  if (delivery.mode === "followUp") return can.followUp
+  return true
+}
+
+const startRunning = (shared: Shared, plan: LaunchPlan, launched: ProgramEvent, named: ProgramEvent, signal: AbortSignal): Running => {
+  const { world } = shared
+  const pending: Pending[] = [{ kind: "event", event: launched }, { kind: "event", event: named }]
+  const agents: { readonly item: ItemRef; readonly name: string }[] = []
+  const reports: string[] = []
+  const waiters: (() => void)[] = []
+  let items = 0
+  let busy = false
+  let ended = false
+
+  const poke = (): void => {
+    for (const wake of waiters.splice(0)) wake()
+  }
+
+  const end = (): void => {
+    ended = true
+    busy = false
+    pending.splice(0)
+    poke()
+  }
+
+  if (signal.aborted) end()
+  signal.addEventListener("abort", end, { once: true })
+
+  shared.reporters.push((agent) => {
+    if (ended) return
+    reports.push(agent)
+    poke()
+  })
+
+  const item = (): ItemRef => {
+    items += 1
+    return itemRef(`item-${items}`)
+  }
+
+  const event = (of: ProgramEvent): Pending => ({ kind: "event", event: of })
+  const opened = (at: ItemRef, what: ItemKind): Pending => event({ kind: "item-opened", item: at, what })
+  const closed = (at: ItemRef, outcome: ItemOutcome): Pending => event({ kind: "item-closed", item: at, outcome })
+
+  const played = (step: Step): Pending[] => {
+    if (step.kind === "say") {
+      const at = item()
+      return [opened(at, { kind: "message" }), event({ kind: "text-delta", item: at, text: step.text }), closed(at, { kind: "done" })]
+    }
+    if (step.kind === "call") {
+      const at = item()
+      return [opened(at, { kind: "tool", tool: step.tool }), { kind: "call", item: at, tool: step.tool }]
+    }
+    if (step.kind === "run") {
+      const at = item()
+      return [opened(at, { kind: "command", line: step.line }), { kind: "run", item: at, line: step.line }]
+    }
+    if (step.kind === "agent") return [opened(item(), { kind: "agent", name: step.name })]
+    if (step.kind === "refused") return [event({ kind: "model-refused", refusal: step.refusal })]
+    return [event({ kind: "exited", code: step.code })]
+  }
+
+  const play = (): void => {
+    const steps = shared.turns.shift() ?? []
+    const exit = steps.findIndex((step) => step.kind === "exit")
+    const kept = exit < 0 ? steps : steps.slice(0, exit + 1)
+    pending.push(event({ kind: "turn-started" }), ...kept.flatMap(played))
+    if (exit < 0) pending.push(event({ kind: "turn-ended" }))
+    busy = true
+    poke()
+  }
+
+  const gate = async (at: ItemRef, line: string): Promise<ProgramEvent> => {
+    if (plan.hook === null) return { kind: "item-closed", item: at, outcome: { kind: "done" } }
+    const answer = await world.processes.run(helperCommand(plan.hook, [line], plan.cwd, new Uint8Array()), null)
+    const outcome: ItemOutcome = succeeded(answer) ? { kind: "done" } : { kind: "blocked", why: `the hook did not let it run: ${JSON.stringify(answer.exit)}` }
+    return { kind: "item-closed", item: at, outcome }
+  }
+
+  const call = async (at: ItemRef, tool: string): Promise<ProgramEvent> => {
+    const answer = await world.processes.run(helperCommand(plan.mcp, [], plan.cwd, toolCall(items, tool)), null)
+    const outcome: ItemOutcome = succeeded(answer) ? { kind: "done" } : { kind: "blocked", why: `Tend's MCP server did not answer: ${JSON.stringify(answer.exit)}` }
+    return { kind: "item-closed", item: at, outcome }
+  }
+
+  const settle = (front: Pending): Promise<ProgramEvent> => {
+    if (front.kind === "run") return gate(front.item, front.line)
+    if (front.kind === "call") return call(front.item, front.tool)
+    return Promise.resolve(front.event)
+  }
+
+  const next = async (): Promise<ProgramEvent | null> => {
+    while (pending.length === 0 && !ended) {
+      const agent = reports.shift()
+      if (agent === undefined) {
+        await new Promise<void>((resolve) => { waiters.push(resolve) })
+      } else {
+        const done = agents.filter((open) => open.name === agent)
+        agents.splice(0, agents.length, ...agents.filter((open) => open.name !== agent))
+        pending.push(...done.map((open) => closed(open.item, { kind: "done" })))
+      }
+    }
+    const front = pending.shift()
+    if (front === undefined) return null
+    const read = await settle(front)
+    shared.traffic.push({ kind: "received", message: JSON.stringify(read) })
+    if (read.kind === "item-opened" && read.what.kind === "agent") agents.push({ item: read.item, name: read.what.name })
+    ended = ended || read.kind === "exited"
+    busy = busy && !ended && read.kind !== "turn-ended"
+    return read
+  }
+
+  return {
+    deliver: async (delivery): Promise<Delivered> => {
+      if (ended) return { kind: "gone" }
+      if (!supports(shared.can, delivery)) return { kind: "unsupported", mode: delivery.mode }
+      if (delivery.mode === "prompt" && busy) return { kind: "busy" }
+      const refused = shared.refusedDeliveries.shift()
+      if (refused !== undefined) return { kind: "refused", why: refused }
+      shared.traffic.push({ kind: "sent", message: JSON.stringify(delivery) })
+      shared.deliveries.push(delivery)
+      if (delivery.mode === "prompt") play()
+      return { kind: "taken" }
+    },
+    events: async function* () {
+      let read = await next()
+      while (read !== null) {
+        yield read
+        read = await next()
+      }
+    },
+    stop: async (): Promise<Interrupt> => {
+      if (!busy) return { kind: "nothing-running" }
+      const refused = shared.refusedStops.shift()
+      if (refused !== undefined) return { kind: "refused", why: refused }
+      pending.splice(0, pending.length, event({ kind: "turn-ended" }))
+      poke()
+      return { kind: "accepted" }
+    },
+  }
+}
+
+export const fakeProgram = (name: ProgramName, can: Capabilities, world: World): FakeProgram => {
+  const launches: LaunchPlan[] = []
+  const shared: Shared = { world, can, turns: [], refusedDeliveries: [], refusedStops: [], deliveries: [], traffic: [], reporters: [] }
+
+  const written = async (plan: LaunchPlan): Promise<LaunchRefusal | null> => {
+    try {
+      await world.files.createDirAll(plan.folder)
+      await world.files.writeAtomic(`${plan.folder}/${GUIDANCE_FILE}`, new TextEncoder().encode(renderGuidance(plan.guidance, TOOLS_AT)))
+      for (const skill of plan.skills) {
+        await world.files.writeAtomic(`${plan.folder}/skills/${skill.name}/SKILL.md`, new TextEncoder().encode(skill.body))
+      }
+      return null
+    } catch (error) {
+      if (error instanceof FileError) return { kind: "missing", why: `${plan.folder} was not written: ${error.message}` }
+      throw error
+    }
+  }
+
+  return {
+    name,
+    can: () => can,
+    launch: async (plan, signal): Promise<Launch> => {
+      const refused = checked(name, can, plan) ?? (await written(plan))
+      if (refused !== null) return refused
+      launches.push(plan)
+      const conversation = plan.resume?.kind === "continue" ? plan.resume.token : resumeToken(`conversation-${world.ids.mint()}`)
+      const launched: ProgramEvent = {
+        kind: "launched",
+        launched: { guidance: renderGuidance(plan.guidance, TOOLS_AT), toolsAt: TOOLS_AT, mcp: plan.mcp, hook: plan.hook },
+      }
+      return { kind: "running", running: startRunning(shared, plan, launched, { kind: "resumable", token: conversation }, signal) }
+    },
+    translate: (message) => {
+      const read = readEvent(message)
+      return read === null ? [] : [read]
+    },
+    ownCall: () => null,
+    home: () => null,
+    play: (turn) => { shared.turns.push(turn) },
+    refuseDelivery: (why) => { shared.refusedDeliveries.push(why) },
+    refuseStop: (why) => { shared.refusedStops.push(why) },
+    report: (agent) => {
+      for (const reporter of shared.reporters) reporter(agent)
+    },
+    launches: () => [...launches],
+    deliveries: () => [...shared.deliveries],
+    traffic: () => [...shared.traffic],
+  }
+}
+
+type Held = { readonly route: Route; readonly landed: () => void }
+
+export type FakeTurnEvents = TurnEvents & {
+  send(session: SessionId, event: TurnEvent): void
+  switches(): readonly { readonly session: SessionId; readonly route: Route }[]
+}
+
+export const fakeTurnEvents = (): FakeTurnEvents => {
+  const listeners = new Set<(heard: SessionTurnEvent) => void>()
+  const switches: { readonly session: SessionId; readonly route: Route }[] = []
+  const turns = new Map<SessionId, Held[]>()
+
+  const tell = (session: SessionId, event: TurnEvent): void => {
+    for (const listener of listeners) listener({ session, event })
+  }
+
+  const send = (session: SessionId, event: TurnEvent): void => {
+    if (event.kind === "started" && !turns.has(session)) turns.set(session, [])
+    const held = event.kind === "ended" ? (turns.get(session) ?? []) : []
+    if (event.kind === "ended") turns.delete(session)
+    tell(session, event)
+    for (const { route, landed } of held) {
+      tell(session, { kind: "switched", route })
+      landed()
+    }
+  }
+
+  return {
+    send,
+    switches: () => [...switches],
+    subscribe: (signal) => {
+      const queue: SessionTurnEvent[] = []
+      const wakes: (() => void)[] = []
+      const wake = (): void => {
+        for (const woken of wakes.splice(0)) woken()
+      }
+      const listener = (heard: SessionTurnEvent): void => {
+        queue.push(heard)
+        wake()
+      }
+      const close = (): void => {
+        listeners.delete(listener)
+        wake()
+      }
+      if (!signal.aborted) listeners.add(listener)
+      signal.addEventListener("abort", close, { once: true })
+      return (async function* () {
+        while (!signal.aborted) {
+          const heard = queue.shift()
+          if (heard === undefined) await new Promise<void>((resolve) => { wakes.push(resolve) })
+          else yield heard
+        }
+      })()
+    },
+    switch: (session, route): Promise<Refusal | null> => {
+      switches.push({ session, route })
+      const held = turns.get(session)
+      if (held === undefined) {
+        send(session, { kind: "switched", route })
+        return Promise.resolve(null)
+      }
+      return new Promise((resolve) => { held.push({ route, landed: () => resolve(null) }) })
+    },
+    stop: (session, by: Hand): Promise<Refusal | null> => {
+      send(session, { kind: "stopped", by })
+      return Promise.resolve(null)
+    },
+  }
+}

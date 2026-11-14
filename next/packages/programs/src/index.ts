@@ -1,0 +1,301 @@
+import { GRAMMAR, idKind, passes, type At, type Hand, type Id, type Json, type ModelId, type ProgramName, type Refusal, type SessionId, type Skill } from "../../protocol/src/index"
+
+export type CredentialName = Id<"CredentialName">
+export type Effort = Id<"Effort">
+export type WindowName = Id<"WindowName">
+
+export const CredentialName = idKind<CredentialName>("CredentialName", GRAMMAR, passes)
+export const Effort = idKind<Effort>("Effort", GRAMMAR, passes)
+export const WindowName = idKind<WindowName>("WindowName", GRAMMAR, passes)
+
+export type Capabilities = {
+  readonly steer: boolean
+  readonly queue: boolean
+  readonly followUp: boolean
+  readonly fork: boolean
+  readonly ownApprovalAsks: boolean
+  readonly blockingHook: boolean
+  readonly toolsListChanged: boolean
+}
+
+export const NONE: Capabilities = {
+  steer: false,
+  queue: false,
+  followUp: false,
+  fork: false,
+  ownApprovalAsks: false,
+  blockingHook: false,
+  toolsListChanged: false,
+}
+
+export const gated = (can: Capabilities): boolean => can.blockingHook || can.ownApprovalAsks
+
+export const FILES_GIVE =
+  "Whenever you would point the person at a path on your machine, give them the file with `files.give` instead: the person is not on your machine."
+
+export const SAVE_CODE =
+  "Repeating Tend work? Save it once with `code.save` (a program `async (tools, args) => { … }`) and rerun it by name with `code.run`: each `tools.x(input)` calls Tend's tool x as you."
+
+const PRESENCE = "This conversation runs in Tend, the workspace the person shares with their agents. Tend's operations are tools on its MCP server."
+
+export type Guidance = { readonly items: readonly string[] }
+
+export const tendGuidance = (): Guidance => ({ items: [PRESENCE, FILES_GIVE, SAVE_CODE] })
+
+export const renderGuidance = (guidance: Guidance, toolsAt: string): string => `${guidance.items.join("\n\n")}\n\nTend's tools are at ${toolsAt}.\n`
+
+export type Credential =
+  | { readonly kind: "home"; readonly name: CredentialName }
+  | { readonly kind: "tag"; readonly name: CredentialName }
+  | { readonly kind: "own" }
+
+export type Route = {
+  readonly program: ProgramName
+  readonly credential: Credential
+  readonly model: ModelId | null
+  readonly effort: Effort | null
+}
+
+const credentialName = (credential: Credential): CredentialName | null => (credential.kind === "own" ? null : credential.name)
+
+export const sameRoute = (a: Route, b: Route): boolean =>
+  a.program === b.program
+  && a.model === b.model
+  && a.effort === b.effort
+  && a.credential.kind === b.credential.kind
+  && credentialName(a.credential) === credentialName(b.credential)
+
+export type Helper = {
+  readonly command: string
+  readonly args: readonly string[]
+  readonly env: Readonly<Record<string, string>>
+}
+
+export type McpServer = Helper
+export type Hook = Helper
+
+export const sameHelper = (a: Helper, b: Helper): boolean => {
+  const names = Object.keys(a.env).sort()
+  return a.command === b.command
+    && a.args.length === b.args.length
+    && a.args.every((arg, at) => b.args[at] === arg)
+    && names.join("\n") === Object.keys(b.env).sort().join("\n")
+    && names.every((name) => a.env[name] === b.env[name])
+}
+
+declare const resumeBrand: unique symbol
+
+export type ResumeToken = string & { readonly [resumeBrand]: "ResumeToken" }
+
+export const resumeToken = (text: string): ResumeToken => text as ResumeToken
+
+export type Resume =
+  | { readonly kind: "continue"; readonly token: ResumeToken }
+  | { readonly kind: "fork"; readonly token: ResumeToken }
+
+export type LaunchPlan = {
+  readonly cwd: string
+  readonly folder: string
+  readonly guidance: Guidance
+  readonly skills: readonly Skill[]
+  readonly route: Route
+  readonly mcp: McpServer
+  readonly hook: Hook | null
+  readonly resume: Resume | null
+}
+
+export type LaunchRefusal =
+  | { readonly kind: "missing"; readonly why: string }
+  | { readonly kind: "invalid"; readonly why: string }
+
+export type Launch = { readonly kind: "running"; readonly running: Running } | LaunchRefusal
+
+export type Mode = "prompt" | "steer" | "queue" | "followUp"
+
+export type InlineImage = {
+  readonly mimeType: string
+  readonly base64: string
+  readonly pathLine: string
+}
+
+export type Delivery = {
+  readonly text: string
+  readonly mode: Mode
+  readonly images: readonly InlineImage[]
+}
+
+export const prompt = (text: string): Delivery => ({ text, mode: "prompt", images: [] })
+
+export const withImagePaths = (delivery: Delivery): string =>
+  [delivery.text, ...delivery.images.map((image) => image.pathLine)].join("\n")
+
+export type DeliveryFault =
+  | { readonly kind: "busy" }
+  | { readonly kind: "unsupported"; readonly mode: Mode }
+  | { readonly kind: "refused"; readonly why: string }
+  | { readonly kind: "gone" }
+
+export type Delivered = { readonly kind: "taken" } | DeliveryFault
+
+export type Interrupt =
+  | { readonly kind: "accepted" }
+  | { readonly kind: "nothing-running" }
+  | { readonly kind: "refused"; readonly why: string }
+
+declare const itemBrand: unique symbol
+
+export type ItemRef = string & { readonly [itemBrand]: "ItemRef" }
+
+export const itemRef = (text: string): ItemRef => text as ItemRef
+
+export type ItemKind =
+  | { readonly kind: "message" }
+  | { readonly kind: "tool"; readonly tool: string }
+  | { readonly kind: "command"; readonly line: string }
+  | { readonly kind: "agent"; readonly name: string }
+
+export type ItemOutcome =
+  | { readonly kind: "done" }
+  | { readonly kind: "blocked"; readonly why: string }
+
+export type ModelRefusal =
+  | { readonly kind: "spent"; readonly window: WindowName; readonly resets: At | null; readonly reason: string | null }
+  | { readonly kind: "spend-limit" }
+  | { readonly kind: "rate-limited"; readonly resets: At | null }
+  | { readonly kind: "overloaded" }
+  | { readonly kind: "server-error" }
+  | { readonly kind: "signed-out" }
+  | { readonly kind: "content-refused" }
+
+export type Launched = {
+  readonly guidance: string
+  readonly toolsAt: string
+  readonly mcp: McpServer
+  readonly hook: Hook | null
+}
+
+export type ProgramEvent =
+  | { readonly kind: "launched"; readonly launched: Launched }
+  | { readonly kind: "resumable"; readonly token: ResumeToken }
+  | { readonly kind: "turn-started" }
+  | { readonly kind: "item-opened"; readonly item: ItemRef; readonly what: ItemKind }
+  | { readonly kind: "text-delta"; readonly item: ItemRef; readonly text: string }
+  | { readonly kind: "item-closed"; readonly item: ItemRef; readonly outcome: ItemOutcome }
+  | { readonly kind: "usage"; readonly inputTokens: number; readonly outputTokens: number }
+  | { readonly kind: "compacting" }
+  | { readonly kind: "compaction-failed" }
+  | { readonly kind: "session-reset" }
+  | { readonly kind: "model-refused"; readonly refusal: ModelRefusal }
+  | { readonly kind: "turn-ended" }
+  | { readonly kind: "exited"; readonly code: number | null }
+
+export const itemOf = (event: ProgramEvent): ItemRef | null => {
+  if (event.kind === "item-opened" || event.kind === "text-delta" || event.kind === "item-closed") return event.item
+  return null
+}
+
+export type Running = {
+  deliver(delivery: Delivery): Promise<Delivered>
+  events(): AsyncIterable<ProgramEvent>
+  stop(): Promise<Interrupt>
+}
+
+export type CallKind = "edit" | "read" | "mcp" | "web" | "other"
+
+export type OwnCall =
+  | { readonly kind: "command"; readonly line: string }
+  | { readonly kind: "tool"; readonly call: CallKind; readonly subject: string | null }
+
+export type Reading =
+  | { readonly kind: "shell"; readonly field: string }
+  | { readonly kind: "call"; readonly call: CallKind; readonly field: string; readonly absent: string | null }
+
+export type CallTable = readonly (readonly [string, Reading])[]
+
+const fieldOf = (input: Json, field: string): Json | undefined =>
+  typeof input === "object" && input !== null && !Array.isArray(input) && Object.hasOwn(input, field) ? (input as { readonly [key: string]: Json })[field] : undefined
+
+export const readOwnCall = (table: CallTable, tool: string, input: Json): OwnCall => {
+  const whole = `${tool} ${JSON.stringify(input)}`
+  if (tool.startsWith("mcp__")) return { kind: "tool", call: "mcp", subject: whole }
+  const reading = table.find(([name]) => name === tool)?.[1] ?? null
+  if (reading === null) return { kind: "tool", call: "other", subject: whole }
+  const named = fieldOf(input, reading.field)
+  if (reading.kind === "shell") {
+    if (typeof named === "string") return { kind: "command", line: named }
+    return { kind: "tool", call: "other", subject: null }
+  }
+  if (named === undefined) return { kind: "tool", call: reading.call, subject: reading.absent }
+  return { kind: "tool", call: reading.call, subject: typeof named === "string" ? named : null }
+}
+
+export type Shared =
+  | { readonly kind: "all-except"; readonly names: readonly string[] }
+  | { readonly kind: "only"; readonly names: readonly string[] }
+
+export const sharedTakes = (shared: Shared, entry: string): boolean => {
+  const named = shared.names.some((name) => (name.endsWith("*") ? entry.startsWith(name.slice(0, -1)) : entry === name))
+  return shared.kind === "only" ? named : !named
+}
+
+export type SignIn = {
+  readonly login: readonly string[]
+  readonly device: boolean
+  readonly status: readonly string[]
+  readonly signedOut: string
+}
+
+const squeezed = (text: string): string => text.split(/\s+/).join("")
+
+export const saysSignedOut = (signIn: SignIn, printed: string): boolean => squeezed(printed).includes(squeezed(signIn.signedOut))
+
+export type HomeKind = {
+  readonly variable: string
+  readonly under: string
+  readonly shared: Shared
+  readonly signIn: SignIn | null
+}
+
+export type Program = {
+  readonly name: ProgramName
+  can(): Capabilities
+  launch(plan: LaunchPlan, signal: AbortSignal): Promise<Launch>
+  translate(message: string): readonly ProgramEvent[]
+  ownCall(tool: string, input: Json): OwnCall | null
+  home(): HomeKind | null
+}
+
+const REASON_AT_MOST = 120
+const STOPS = [" · ", ". ", "! ", "? ", "\n", "; "]
+
+export const providerReason = (text: string): string | null => {
+  const trimmed = text.trim()
+  const cut = Math.min(trimmed.length, ...STOPS.map((stop) => trimmed.indexOf(stop)).filter((at) => at >= 0))
+  const clause = trimmed.slice(0, cut).replace(/[.!?:,]+$/, "").trim()
+  if (!/^\p{L}/u.test(clause)) return null
+  const chars = [...clause]
+  if (chars.length <= REASON_AT_MOST) return clause
+  const head = chars.slice(0, REASON_AT_MOST).join("")
+  const space = head.lastIndexOf(" ")
+  return `${space >= 0 ? head.slice(0, space) : head}…`
+}
+
+export type TurnEvent =
+  | { readonly kind: "started" }
+  | { readonly kind: "ended" }
+  | { readonly kind: "person-said" }
+  | { readonly kind: "stalled"; readonly silentForMs: number }
+  | { readonly kind: "working" }
+  | { readonly kind: "compacting" }
+  | { readonly kind: "switched"; readonly route: Route }
+  | { readonly kind: "stopped"; readonly by: Hand }
+  | { readonly kind: "resumable"; readonly token: ResumeToken }
+  | { readonly kind: "model-refused"; readonly refusal: ModelRefusal }
+
+export type SessionTurnEvent = { readonly session: SessionId; readonly event: TurnEvent }
+
+export type TurnEvents = {
+  subscribe(signal: AbortSignal): AsyncIterable<SessionTurnEvent>
+  switch(session: SessionId, to: Route): Promise<Refusal | null>
+  stop(session: SessionId, by: Hand): Promise<Refusal | null>
+}

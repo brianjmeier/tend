@@ -1,0 +1,244 @@
+import { describe, test } from "bun:test"
+
+import { SkillName, type Skill } from "../../protocol/src/index"
+import { sleep, type World } from "../../world/src/index"
+import {
+  gated,
+  itemOf,
+  resumeToken,
+  sameHelper,
+  sameRoute,
+  tendGuidance,
+  type Delivery,
+  type Hook,
+  type Launched,
+  type LaunchPlan,
+  type McpServer,
+  type Mode,
+  type Program,
+  type ProgramEvent,
+  type Route,
+  type Running,
+} from "./index"
+import { received, sameJson, type Recording } from "./record"
+
+export const WAIT_MS = 120_000
+
+export const RUN_A_COMMAND = "Run the shell command `true` once, then stop."
+
+export const THEN_STOP = "Then stop."
+
+const HELPER = "/nonexistent/tend-contract-helper"
+
+const MARKER = ".tend-contract"
+
+const SESSION_ENV: Readonly<Record<string, string>> = { TEND_SESSION_TOKEN: "0123456789abcdef0123456789abcdef" }
+
+export type ProgramSubject = {
+  readonly program: Program
+  readonly routes: readonly [Route, Route]
+  readonly world: World
+  readonly base: string
+}
+
+type Bench = {
+  readonly subject: ProgramSubject
+  readonly plan: LaunchPlan
+  readonly ends: AbortController[]
+}
+
+const fail = (why: string): never => {
+  throw new Error(why)
+}
+
+const shown = (value: unknown): string => JSON.stringify(value)
+
+const hook = (): Hook => ({ command: HELPER, args: ["hook"], env: SESSION_ENV })
+
+const mcp = (): McpServer => ({ command: HELPER, args: ["mcp"], env: SESSION_ENV })
+
+const skill = (): Skill => ({
+  name: SkillName.spelled("tend-contract"),
+  body: "---\nname: tend-contract\ndescription: Tend's contract suite carries it to see where a launch writes it. Never use it.\n---\n",
+})
+
+const planIn = (program: Program, route: Route, root: string): LaunchPlan => ({
+  cwd: `${root}/work`,
+  folder: `${root}/conversation`,
+  guidance: tendGuidance(),
+  skills: [skill()],
+  route,
+  mcp: mcp(),
+  hook: gated(program.can()) ? hook() : null,
+  resume: null,
+})
+
+type Opened = {
+  readonly running: Running
+  readonly events: AsyncIterator<ProgramEvent>
+  readonly launched: Launched
+}
+
+const nextEvent = async (events: AsyncIterator<ProgramEvent>, world: World): Promise<ProgramEvent> => {
+  const timer = new AbortController()
+  const late = sleep(world.clock, WAIT_MS, timer.signal).then(() => "late" as const, () => "late" as const)
+  const pull = (): Promise<IteratorResult<ProgramEvent> | "late"> => Promise.race([events.next(), late])
+  let got = await pull()
+  while (got !== "late" && got.done !== true && got.value.kind === "resumable") got = await pull()
+  timer.abort()
+  if (got === "late") return fail(`no event within ${WAIT_MS / 1000} s`)
+  if (got.done === true) return fail("the program ended its events early")
+  return got.value
+}
+
+const launch = async (bench: Bench, plan: LaunchPlan): Promise<Opened> => {
+  const { program, world } = bench.subject
+  const end = new AbortController()
+  bench.ends.push(end)
+  const launched = await program.launch(plan, end.signal)
+  if (launched.kind !== "running") return fail(`${program.name} refused a launch the port allows: ${shown(launched)}`)
+  const events = launched.running.events()[Symbol.asyncIterator]()
+  const first = await nextEvent(events, world)
+  if (first.kind !== "launched") return fail(`a launch's first event must say what was launched, not ${shown(first)}`)
+  return { running: launched.running, events, launched: first.launched }
+}
+
+const prompted = async (opened: Opened): Promise<void> => {
+  const delivered = await opened.running.deliver({ text: RUN_A_COMMAND, mode: "prompt", images: [] })
+  if (delivered.kind !== "taken") fail(`the program refused a prompt between turns: ${shown(delivered)}`)
+}
+
+const refusedAsInvalid = async (bench: Bench, plan: LaunchPlan, why: string): Promise<void> => {
+  const end = new AbortController()
+  bench.ends.push(end)
+  const launched = await bench.subject.program.launch(plan, end.signal)
+  if (launched.kind !== "invalid") fail(why)
+}
+
+export const programClauses: Readonly<Record<string, (bench: Bench) => Promise<void>>> = {
+  "a launch writes nothing into the working folder and carries the plan's guidance, naming where the tools are, and the plan's MCP server and hook": async (bench) => {
+    const { plan } = bench
+    const { launched: seen } = await launch(bench, plan)
+    const beside = await bench.subject.world.files.list(plan.cwd)
+    if (!sameJson(beside, [`${plan.cwd}/${MARKER}`])) fail(`the launch wrote into the working folder, the person's worktree, not the conversation's folder: ${shown(beside)}`)
+    for (const item of plan.guidance.items) {
+      if (!seen.guidance.includes(item)) fail(`the launch's guidance lacks ${shown(item)}`)
+    }
+    if (seen.toolsAt.trim() === "") fail("the launch does not say where its MCP client puts Tend's tools")
+    if (!seen.guidance.includes(seen.toolsAt)) fail(`the guidance does not name where Tend's tools are: ${seen.toolsAt}`)
+    if (!sameHelper(seen.mcp, plan.mcp)) fail(`the launch's MCP server is not the plan's: ${shown(seen.mcp)}`)
+    const sameHook = seen.hook === null || plan.hook === null ? seen.hook === plan.hook : sameHelper(seen.hook, plan.hook)
+    if (!sameHook) fail(`the launch's hook is not the plan's: ${shown(seen.hook)}`)
+  },
+
+  "the MCP server is the same on a relaunch after a turn that never started and on another route": async (bench) => {
+    const { plan } = bench
+    const [, other] = bench.subject.routes
+    await launch(bench, plan)
+    const again = await launch(bench, plan)
+    if (!sameHelper(again.launched.mcp, plan.mcp)) fail("a relaunch after a turn that never started lost the MCP server")
+    const elsewhere = await launch(bench, { ...plan, route: other })
+    if (!sameHelper(elsewhere.launched.mcp, plan.mcp)) fail("another model or provider got another MCP server")
+  },
+
+  "a plan whose hook does not match how the program is gated is refused, and so is a fork it does not advertise": async (bench) => {
+    const { plan } = bench
+    const can = bench.subject.program.can()
+    await refusedAsInvalid(bench, { ...plan, hook: gated(can) ? null : hook() }, "a plan whose hook does not match the program's was launched")
+    if (!can.fork) {
+      const fork: LaunchPlan = { ...plan, resume: { kind: "fork", token: resumeToken("tend-contract") } }
+      await refusedAsInvalid(bench, fork, "a fork was launched though the program does not advertise one")
+    }
+  },
+
+  "a command waiting on a blocking hook that cannot reach the gate never runs": async (bench) => {
+    const { world, program } = bench.subject
+    const blocking = program.can().blockingHook
+    const opened = await launch(bench, bench.plan)
+    await prompted(opened)
+    const commands = new Map<string, string>()
+    let event = await nextEvent(opened.events, world)
+    while (event.kind !== "turn-ended") {
+      if (event.kind === "item-opened" && event.what.kind === "command") commands.set(event.item, event.what.line)
+      const line = event.kind === "item-closed" && event.outcome.kind === "done" ? commands.get(event.item) : undefined
+      if (blocking && line !== undefined) fail(`\`${line}\` ran though the hook could not reach the gate`)
+      event = await nextEvent(opened.events, world)
+    }
+    if (blocking && commands.size === 0) fail("the program was asked to run a command and reported none")
+  },
+
+  "a stop mid-turn ends the turn and not the program, and a stop between turns says nothing was running": async (bench) => {
+    const { world } = bench.subject
+    const opened = await launch(bench, bench.plan)
+    await prompted(opened)
+    const started = await nextEvent(opened.events, world)
+    if (started.kind !== "turn-started") fail(`a prompt's turn did not start first: ${shown(started)}`)
+    const stopped = await opened.running.stop()
+    if (stopped.kind !== "accepted") fail(`a stop mid-turn did not say it interrupted the turn: ${shown(stopped)}`)
+    let event = await nextEvent(opened.events, world)
+    while (event.kind !== "turn-ended") {
+      if (event.kind === "exited") fail("a stop ended the program, not its turn")
+      event = await nextEvent(opened.events, world)
+    }
+    const between = await opened.running.stop()
+    if (between.kind !== "nothing-running") fail(`a stop between turns said it interrupted one: ${shown(between)}`)
+    await prompted(opened)
+  },
+
+  "a delivery mode mid-turn is taken exactly when the port advertises it": async (bench) => {
+    const { world, program } = bench.subject
+    const can = program.can()
+    const opened = await launch(bench, bench.plan)
+    await prompted(opened)
+    const started = await nextEvent(opened.events, world)
+    if (started.kind !== "turn-started") fail(`a prompt's turn did not start first: ${shown(started)}`)
+    const modes: readonly (readonly [Mode, boolean])[] = [["steer", can.steer], ["queue", can.queue], ["followUp", can.followUp]]
+    for (const [mode, advertised] of modes) {
+      const delivery: Delivery = { text: THEN_STOP, mode, images: [] }
+      const answered = await opened.running.deliver(delivery)
+      if (advertised && answered.kind !== "taken") fail(`${mode} is advertised, but one mid-turn was refused: ${shown(answered)}`)
+      const unsupported = answered.kind === "unsupported" && answered.mode === mode
+      if (!advertised && !unsupported) fail(`a ${mode} the port does not advertise answered ${shown(answered)}, not unsupported`)
+    }
+  },
+}
+
+const within = async (subject: ProgramSubject, run: (bench: Bench) => Promise<void>): Promise<void> => {
+  const [first, other] = subject.routes
+  if (sameRoute(first, other)) fail("the suite needs two routes to tell an MCP server that follows the route")
+  const root = `${subject.base}/tend-contract-${subject.world.ids.mint()}`
+  await subject.world.files.createDirAll(`${root}/work`)
+  await subject.world.files.writeAtomic(`${root}/work/${MARKER}`, new Uint8Array())
+  const bench: Bench = { subject, plan: planIn(subject.program, first, root), ends: [] }
+  try {
+    await run(bench)
+  } finally {
+    for (const end of bench.ends) end.abort()
+    await subject.world.files.remove(root)
+  }
+}
+
+export const checkProgram = (subject: ProgramSubject): Promise<void> =>
+  within(subject, async (bench) => {
+    for (const clause of Object.values(programClauses)) await clause(bench)
+  })
+
+export const programContract = (adapter: string, make: () => ProgramSubject): void => {
+  describe(`${adapter} keeps the program port`, () => {
+    for (const [name, clause] of Object.entries(programClauses)) {
+      test(name, () => within(make(), clause), WAIT_MS * 2)
+    }
+  })
+}
+
+export const checkTranslation = (program: Program, recording: Recording): void => {
+  const messages = received(recording)
+  const read = messages.map((message) => program.translate(message))
+  for (let at = messages.length - 1; at >= 0; at -= 1) {
+    const message = messages[at]!
+    if (!sameJson(program.translate(message), read[at])) fail(`the port read ${message} differently a second time, after other messages`)
+    for (const item of read[at]!.flatMap((event) => itemOf(event) ?? [])) {
+      if (!message.includes(item)) fail(`the port named an item, ${item}, that ${message} does not`)
+    }
+  }
+}

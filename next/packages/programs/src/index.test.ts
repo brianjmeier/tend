@@ -1,0 +1,129 @@
+import { describe, expect, test } from "bun:test"
+
+import { ModelId, ProgramName } from "../../protocol/src/index"
+import {
+  CredentialName,
+  FILES_GIVE,
+  NONE,
+  gated,
+  providerReason,
+  readOwnCall,
+  renderGuidance,
+  sameRoute,
+  saysSignedOut,
+  sharedTakes,
+  tendGuidance,
+  withImagePaths,
+  type CallTable,
+  type Route,
+} from "./index"
+
+const route = (credential: Route["credential"]): Route => ({
+  program: ProgramName.spelled("fake"),
+  credential,
+  model: ModelId.spelled("provider-a:large"),
+  effort: null,
+})
+
+describe("capabilities", () => {
+  test("a program is gated by a blocking hook or by its own asks, and by nothing else", () => {
+    expect(gated(NONE)).toBe(false)
+    expect(gated({ ...NONE, blockingHook: true })).toBe(true)
+    expect(gated({ ...NONE, ownApprovalAsks: true })).toBe(true)
+    expect(gated({ ...NONE, steer: true, queue: true, followUp: true, fork: true, toolsListChanged: true })).toBe(false)
+  })
+})
+
+describe("Tend's guidance", () => {
+  test("it renders every item and then where the program's own setup puts Tend's tools", () => {
+    const rendered = renderGuidance(tendGuidance(), "PLACE")
+    for (const item of tendGuidance().items) expect(rendered).toContain(item)
+    expect(rendered).toContain("Tend's tools are at PLACE.")
+  })
+
+  test("files.give names its trigger", () => {
+    expect(tendGuidance().items).toContain(FILES_GIVE)
+    expect(FILES_GIVE).toContain("Whenever you would point the person at a path on your machine")
+    expect(FILES_GIVE).toContain("`files.give`")
+  })
+
+  test("it names no tool or place of one program's setup", () => {
+    const rendered = renderGuidance(tendGuidance(), "PLACE").toLowerCase()
+    for (const particular of ["codemode", "code-mode", "code mode", "mcp__", "tool_code"]) expect(rendered).not.toContain(particular)
+  })
+})
+
+describe("routes", () => {
+  test("a move that keeps the model on another credential is another route", () => {
+    const work = route({ kind: "home", name: CredentialName.spelled("work") })
+    const personal = route({ kind: "home", name: CredentialName.spelled("personal") })
+    expect(sameRoute(work, route({ kind: "home", name: CredentialName.spelled("work") }))).toBe(true)
+    expect(sameRoute(work, personal)).toBe(false)
+    expect(sameRoute(work, route({ kind: "tag", name: CredentialName.spelled("work") }))).toBe(false)
+    expect(sameRoute(route({ kind: "own" }), { ...route({ kind: "own" }), effort: null })).toBe(true)
+  })
+})
+
+describe("a delivery's images", () => {
+  test("a program that takes no images reads a line naming each image's path after the words", () => {
+    const image = { mimeType: "image/png", base64: "AAAA", pathLine: "[image saved at /tmp/a.png]" }
+    expect(withImagePaths({ text: "Look.", mode: "prompt", images: [] })).toBe("Look.")
+    expect(withImagePaths({ text: "Look.", mode: "prompt", images: [image] })).toBe("Look.\n[image saved at /tmp/a.png]")
+  })
+})
+
+describe("a program's own calls", () => {
+  const TABLE: CallTable = [
+    ["Bash", { kind: "shell", field: "command" }],
+    ["Write", { kind: "call", call: "edit", field: "file_path", absent: null }],
+    ["Grep", { kind: "call", call: "read", field: "path", absent: "." }],
+  ]
+
+  test("a call reads by its tool, and one naming its subject unreadably is unread", () => {
+    expect(readOwnCall(TABLE, "Bash", { command: "ls" })).toEqual({ kind: "command", line: "ls" })
+    expect(readOwnCall(TABLE, "Write", { file_path: "/w/a" })).toEqual({ kind: "tool", call: "edit", subject: "/w/a" })
+    expect(readOwnCall(TABLE, "Grep", { pattern: "x" })).toEqual({ kind: "tool", call: "read", subject: "." })
+    expect(readOwnCall(TABLE, "Write", { file_path: 3 })).toEqual({ kind: "tool", call: "edit", subject: null })
+    expect(readOwnCall(TABLE, "Write", { content: "hi" })).toEqual({ kind: "tool", call: "edit", subject: null })
+    expect(readOwnCall(TABLE, "Grep", { path: ["."] })).toEqual({ kind: "tool", call: "read", subject: null })
+    expect(readOwnCall(TABLE, "Bash", { cmd: "ls" })).toEqual({ kind: "tool", call: "other", subject: null })
+    expect(readOwnCall(TABLE, "mcp__slack__send", {})).toEqual({ kind: "tool", call: "mcp", subject: "mcp__slack__send {}" })
+    expect(readOwnCall(TABLE, "Task", {})).toEqual({ kind: "tool", call: "other", subject: "Task {}" })
+  })
+})
+
+describe("what a provider said", () => {
+  test("a refusal keeps the provider's first clause", () => {
+    expect(providerReason("You have hit your weekly limit. It resets Monday.")).toBe("You have hit your weekly limit")
+    expect(providerReason("  Five-hour limit reached · resets 3pm")).toBe("Five-hour limit reached")
+    expect(providerReason("Usage limit reached; try later")).toBe("Usage limit reached")
+  })
+
+  test("text that does not open with words says nothing", () => {
+    expect(providerReason("429 Too Many Requests")).toBeNull()
+    expect(providerReason("")).toBeNull()
+  })
+
+  test("a long clause is cut at a word and marked", () => {
+    const long = `Limit ${"word ".repeat(60)}`.trim()
+    const kept = providerReason(long)
+    expect(kept?.endsWith("…")).toBe(true)
+    expect([...(kept ?? "")].length).toBeLessThanOrEqual(121)
+    expect(kept?.slice(0, -1).endsWith(" ")).toBe(false)
+  })
+})
+
+describe("account homes", () => {
+  test("a home shares every entry but the named ones, or only the named ones, a trailing star naming every entry it begins", () => {
+    expect(sharedTakes({ kind: "all-except", names: [".credentials.json", "statsig*"] }, "settings.json")).toBe(true)
+    expect(sharedTakes({ kind: "all-except", names: [".credentials.json", "statsig*"] }, "statsig.cache")).toBe(false)
+    expect(sharedTakes({ kind: "only", names: ["sessions"] }, "sessions")).toBe(true)
+    expect(sharedTakes({ kind: "only", names: ["sessions"] }, "auth.json")).toBe(false)
+  })
+
+  test("a status reads as signed out whatever its spacing", () => {
+    const signIn = { login: ["login"], device: false, status: ["status"], signedOut: "Not logged in" }
+    expect(saysSignedOut(signIn, "Status:\n  Not   logged\nin\n")).toBe(true)
+    expect(saysSignedOut(signIn, "Logged in as someone")).toBe(false)
+  })
+})
