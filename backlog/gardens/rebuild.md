@@ -113,18 +113,45 @@ neighbours reviewing.
 
 ## Fixes to carry
 
-The keeper's list of cases landed since 11 November is in
-`.local/upkeep-keeper-status.md`. In step 0 each case is put on the card of
-the module that carries it, as a test that module must pass. A case whose
-subject does not exist here (the state ladder, the station shell) is listed
-as dropped, with the reason. The keeper named two rules to keep whatever the
-shape: the fallback ladder is the core's and every role uses it (R-670), and
-Safety's reviewers never fail open.
+Upkeep stopped on 2026-11-14 with main at `ecc8518cf5` (alpha.260). Its
+keeper listed 84 cases landed since 11 November
+(`.local/upkeep-keeper-status.md`). Each is on the module that carries it
+below; in step 0 it becomes a test on that module's card. The placing is
+from each case's one-line description, so a card may move one.
 
-Not got to, and built here or after, not on the old tree: R-530 monitors
-that keep a board page current, R-538 board components from data, R-547
+| Module | Cases it carries |
+|---|---|
+| `pr` tool, Fixer, Reviewer | R-497 a preview round is a recorded step that holds the merge · R-531, R-532, R-627 a description is edited as a file and a late hand-back never overwrites a newer one · R-541, R-542 a lease holder can decline a write, and the draft is marked ready once it lets go · R-609 a draft leaves draft only after self-review, green CI and no blocker · R-612 a "Preview live" comment reads as passed · R-602, R-613, R-614 who may request reviewers, and Safety's reason shown · R-616 block and unblock know the caller's role · R-568, R-569, R-635 a self-reviewing Fixer has the preview actions, tells the owner what it pushed, and does not push when told not to |
+| `messages` tool | R-610 Tend schedules Slack messages itself · R-632 a scheduled send does not skip when a GitHub read is large |
+| Builder | R-533 inspect resolves a short id only to a match · R-534 a cancelled Tendy stays cancelled · R-563 a Tendy is not archived as a side effect of freeing its checkout · R-638 a pass does not overrun inside the card redraw · R-666 the Ogidoc tests end every bridge they start · R-554 a garden's Tendy writes "for you" lines the person can act on |
+| `databases` tool, Pantry | R-540 a clear refusal when the checkout has no `node_modules` · R-544 an idle lease is taken back · R-667 asking again after a migration changed builds again · R-671 a request carries one digest and fits the input cap · R-634 any role's Tendy can get a database, not only a Builder |
+| Safety gate, Safety reviewer, `safety-rules`, `verdicts` | R-570 the gate sees an approval given in a board comment · R-571, R-640 a reviewer that ends without a verdict, or hit its spend limit, moves to the next step · R-631, R-639, R-670 reviewers ride the core's fallback ladder and never fail open · R-604, R-663 the person sets each step's program, account and model · R-605 a switch only the person flips turns checks off on one machine · R-607 the gate's region shows its real reviewers and whether verdicts arrive · R-615 a program's own subagents are refused and pointed at delegate · R-623 read-only git passes under a saved decision · R-625 git never runs a program from a planted config · R-665 a decision replaces the ones it names, checked against the ticket's project |
+| `models`, program adapters | R-535 delegate launches the model it was offered · R-619 a refused model drops one step, and a subscription switch keeps the chosen model · R-670 the ladder moves on a spent budget (any 4xx), a refused key, a missing model and an outage · R-606 one model picker for settings and every role |
+| `turns`, `sessions` | R-664 a message sent during a turn shows once · R-633 a long session keeps one conversation folder, not one per switch · R-561 a Tendy restarted during an update keeps its brief · R-550, R-557, R-575, R-601 building transcript pages never blocks the main thread · R-637 a Tendy's processes end with it, and new work waits when the CPU is full |
+| `monitors`, `mail` | R-535 whoever started a Tendy hears when it goes quiet without reporting, unless it has background work |
+| `worktrees` | R-539 one leftover workspace that cannot be deleted does not stop the rest · R-621 a stopped pass leaves no dead handle that fails every later launch |
+| `registry` and `loader` | R-536 code waiting on its owner reads as waiting, not as no daemon · R-566 code built through a linked import keeps its name · R-555 stopping a host does not hang |
+| `boot`, `diagnostics` | R-551 a daemon stopped while starting exits cleanly · R-603, R-608, R-618, R-620, R-622, R-626, R-630 start-up does not hold the main thread, first runs are spread out, and the watch that reports a freeze costs little · R-675 a failed memory or CPU read never takes the daemon down |
+| `machines`, `link` | R-668 the daemon's own settings pass the other machine's service check, and "unreachable" says why · R-669 a machine out of reach for ten minutes shows a banner with the cause and a retry |
+| `boards`, `comments`, `asks` | R-537, R-617 board pages have readable tables and step flows · R-545 a question is answered by a board comment on it, and closes when its case moves on |
+| App | R-546 comment pins, scrolling and shortcuts · R-549 a board error does not stay forever · R-562 pages render when zoomed out · R-548, R-556, R-558, R-559, R-560 ⌘K ranking, scrolling, focus and history · R-564, R-565 archive search by name or id, a better page, and restore in place |
+| Tests | R-553 the program-check test does not wait a minute for a pid that never comes |
+
+Decided on its card in step 0, not here: R-624 (each role's view stylesheet
+rebuilt at start-up) stands only if a role still ships its own view sheet.
+
+Recorded by the keeper and not built: R-676, the gate price-checks its
+reviewers before the model catalogue has loaded and refuses them all. Here
+the price check waits for the catalogue.
+
+Not got to, and parked by Brian "for after Garden work": R-530 monitors that
+keep a board page current, R-538 board components from data, R-547
 board-only mode, R-611 worktrees Tend handles, R-552 a hosting test flake,
 R-543 held for evidence.
+
+Two rules the keeper named to keep whatever the shape: the fallback ladder
+is the core's and every role uses it, and Safety's reviewers never use the
+base account, refuse a model with no price, and never fail open.
 
 ## Ruled on 2026-11-13, after the first version of this file
 
