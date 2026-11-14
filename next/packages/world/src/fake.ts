@@ -1,0 +1,496 @@
+import {
+  FileError,
+  KILLED,
+  groupIdText,
+  mintGroupId,
+  type Clock,
+  type Command,
+  type Env,
+  type Exit,
+  type FileKind,
+  type Files,
+  type Group,
+  type GroupId,
+  type Http,
+  type HttpAnswer,
+  type HttpRequest,
+  type Ids,
+  type Input,
+  type Locking,
+  type Method,
+  type Output,
+  type Processes,
+  type Random,
+  type World,
+} from "./index"
+
+export const FAKE_START = 1_767_603_600_000
+
+export type ManualClock = Clock & {
+  advance(ms: number): void
+  pending(): number[]
+}
+
+type Armed = { readonly at: number; readonly order: number; readonly fire: () => void }
+
+export const manualClock = (startsAt: number): ManualClock => {
+  let now = startsAt
+  let order = 0
+  const armed = new Map<number, Armed>()
+  const delayOf = (ms: number): number => (Number.isFinite(ms) && ms > 0 ? ms : 0)
+  const earliest = (): Armed | null => {
+    let found: Armed | null = null
+    for (const entry of armed.values()) {
+      if (found === null || entry.at < found.at || (entry.at === found.at && entry.order < found.order)) found = entry
+    }
+    return found
+  }
+  return {
+    now: () => now,
+    monotonic: () => now - startsAt,
+    setTimeout: (callback, delayMs) => {
+      order += 1
+      armed.set(order, { at: now + delayOf(delayMs), order, fire: callback })
+      return order
+    },
+    clearTimeout: (handle) => {
+      if (typeof handle === "number") armed.delete(handle)
+    },
+    advance: (ms) => {
+      const target = now + delayOf(ms)
+      let due = earliest()
+      while (due !== null && due.at <= target) {
+        armed.delete(due.order)
+        now = Math.max(now, due.at)
+        due.fire()
+        due = earliest()
+      }
+      now = target
+    },
+    pending: () => [...armed.values()].map((entry) => entry.at - now).sort((a, b) => a - b),
+  }
+}
+
+export const seqIds = (): Ids => {
+  let next = 0
+  return {
+    mint: () => {
+      next += 1
+      return `id-${next}`
+    },
+  }
+}
+
+const WORD = (1n << 64n) - 1n
+const GAMMA = 0x9e3779b97f4a7c15n
+
+export const seededRandom = (seed: bigint): Random => {
+  let state = seed & WORD
+  const step = (): bigint => {
+    state = (state + GAMMA) & WORD
+    let z = state
+    z = ((z ^ (z >> 30n)) * 0xbf58476d1ce4e5b9n) & WORD
+    z = ((z ^ (z >> 27n)) * 0x94d049bb133111ebn) & WORD
+    return z ^ (z >> 31n)
+  }
+  return {
+    fill: (bytes) => {
+      for (let at = 0; at < bytes.length; at += 8) {
+        let word = step()
+        for (let byte = at; byte < Math.min(at + 8, bytes.length); byte += 1) {
+          bytes[byte] = Number(word & 0xffn)
+          word >>= 8n
+        }
+      }
+    },
+  }
+}
+
+export type FakeEnv = Env & {
+  set(name: string, value: string): void
+}
+
+export const fakeEnv = (): FakeEnv => {
+  const vars = new Map<string, string>()
+  return {
+    set: (name, value) => { vars.set(name, value) },
+    vars: () => Object.fromEntries(vars),
+    var: (name) => vars.get(name) ?? null,
+  }
+}
+
+export type Script =
+  | { readonly kind: "ends"; readonly output: Output }
+  | { readonly kind: "runs" }
+
+export type PipedProgram = {
+  readonly group: GroupId
+  readonly sent: ReadableStream<Uint8Array>
+  readonly says: Input
+}
+
+export type FakeProcesses = Processes & {
+  script(program: string, script: Script): void
+  scriptArgs(program: string, args: readonly string[], script: Script): void
+  ran(): Command[]
+  live(): GroupId[]
+  end(id: GroupId, exit: Exit): void
+  reboot(): void
+  piped(): Promise<PipedProgram>
+}
+
+type Scripted = { readonly program: string; readonly args: readonly string[]; readonly script: Script }
+type GroupState = { readonly id: GroupId; exit: Exit | null; readonly waiters: ((exit: Exit) => void)[] }
+
+const keyOf = (program: string, args: readonly string[]): string => JSON.stringify([program, args])
+const startsWith = (args: readonly string[], start: readonly string[]): boolean => start.every((arg, at) => args[at] === arg)
+const killed: Exit = { kind: "signal", signal: KILLED }
+
+const memoryPipe = (): { readonly end: Input; readonly stream: ReadableStream<Uint8Array> } => {
+  let controller: ReadableStreamDefaultController<Uint8Array> | null = null
+  let closed = false
+  const stream = new ReadableStream<Uint8Array>({ start: (opened) => { controller = opened } })
+  const end: Input = {
+    write: async (bytes) => {
+      if (closed) throw new Error("the pipe is closed")
+      controller?.enqueue(bytes.slice())
+    },
+    close: async () => {
+      if (closed) return
+      closed = true
+      controller?.close()
+    },
+  }
+  return { end, stream }
+}
+
+export const fakeProcesses = (): FakeProcesses => {
+  const scripts = new Map<string, Scripted>()
+  const ran: Command[] = []
+  const held = new Map<string, ((output: Output) => void)[]>()
+  const groups = new Map<string, GroupState>()
+  const waitingPiped: PipedProgram[] = []
+  const takers: ((program: PipedProgram) => void)[] = []
+  let nextGroup = 0
+  let boot = 0
+
+  const scriptFor = (cmd: Command): Scripted | null => {
+    let found: Scripted | null = null
+    for (const scripted of scripts.values()) {
+      const fits = scripted.program === cmd.program && startsWith(cmd.args, scripted.args)
+      if (fits && (found === null || scripted.args.length > found.args.length)) found = scripted
+    }
+    return found
+  }
+
+  const finish = (id: GroupId, exit: Exit): boolean => {
+    const group = groups.get(groupIdText(id))
+    if (group === undefined || group.exit !== null) return false
+    group.exit = exit
+    for (const waiter of group.waiters.splice(0)) waiter(exit)
+    return true
+  }
+
+  const groupOf = (state: GroupState): Group => {
+    const wait = (): Promise<Exit> => {
+      if (state.exit !== null) return Promise.resolve(state.exit)
+      return new Promise((resolve) => { state.waiters.push(resolve) })
+    }
+    return {
+      id: state.id,
+      wait,
+      kill: () => {
+        finish(state.id, killed)
+        return wait()
+      },
+    }
+  }
+
+  const start = (cmd: Command): { readonly kind: "started"; readonly group: Group; readonly script: Script } | { readonly kind: "not-found"; readonly program: string } => {
+    const scripted = scriptFor(cmd)
+    ran.push(cmd)
+    if (scripted === null) return { kind: "not-found", program: cmd.program }
+    nextGroup += 1
+    const id = mintGroupId(nextGroup, boot)
+    const state: GroupState = { id, exit: scripted.script.kind === "ends" ? scripted.script.output.exit : null, waiters: [] }
+    groups.set(groupIdText(id), state)
+    return { kind: "started", group: groupOf(state), script: scripted.script }
+  }
+
+  const hand = (program: PipedProgram): void => {
+    const taker = takers.shift()
+    if (taker === undefined) waitingPiped.push(program)
+    else taker(program)
+  }
+
+  const live = (): GroupId[] => [...groups.values()].filter((group) => group.exit === null).map((group) => group.id)
+
+  return {
+    script: (program, script) => { scripts.set(keyOf(program, []), { program, args: [], script }) },
+    scriptArgs: (program, args, script) => {
+      const key = keyOf(program, args)
+      if (script.kind === "ends") {
+        for (const run of held.get(key) ?? []) run(script.output)
+        held.delete(key)
+      }
+      scripts.set(key, { program, args: [...args], script })
+    },
+    ran: () => [...ran],
+    live,
+    end: (id, exit) => { finish(id, exit) },
+    reboot: () => {
+      for (const id of live()) finish(id, killed)
+      boot += 1
+      nextGroup = 0
+    },
+    piped: () => {
+      const waiting = waitingPiped.shift()
+      if (waiting !== undefined) return Promise.resolve(waiting)
+      return new Promise((resolve) => { takers.push(resolve) })
+    },
+    run: (cmd, signal) => {
+      if (signal !== null && signal.aborted) return Promise.reject(signal.reason)
+      const scripted = scriptFor(cmd)
+      ran.push(cmd)
+      if (scripted === null) {
+        return Promise.resolve({ exit: { kind: "not-started", why: `no program at ${cmd.program}` }, stdout: new Uint8Array(), stderr: new Uint8Array() })
+      }
+      if (scripted.script.kind === "ends") return Promise.resolve(scripted.script.output)
+      const key = keyOf(scripted.program, scripted.args)
+      return new Promise<Output>((resolve, reject) => {
+        const runs = held.get(key) ?? []
+        held.set(key, runs)
+        const ended = (output: Output): void => {
+          signal?.removeEventListener("abort", aborted)
+          resolve(output)
+        }
+        const aborted = (): void => {
+          const at = runs.indexOf(ended)
+          if (at >= 0) runs.splice(at, 1)
+          reject(signal?.reason)
+        }
+        runs.push(ended)
+        signal?.addEventListener("abort", aborted, { once: true })
+      })
+    },
+    group: async (cmd) => {
+      const started = start(cmd)
+      if (started.kind !== "started") return started
+      return { kind: "started", group: started.group }
+    },
+    pipe: async (cmd) => {
+      const started = start(cmd)
+      if (started.kind !== "started") return started
+      const input = memoryPipe()
+      const says = memoryPipe()
+      if (started.script.kind === "ends") {
+        await says.end.write(started.script.output.stdout)
+        await says.end.close()
+      } else {
+        hand({ group: started.group.id, sent: input.stream, says: says.end })
+      }
+      return { kind: "started", piped: { group: started.group, input: input.end, output: says.stream } }
+    },
+    kill: (id) => finish(id, killed),
+  }
+}
+
+type Entry =
+  | { readonly kind: "file"; readonly bytes: Uint8Array }
+  | { readonly kind: "program"; readonly bytes: Uint8Array }
+  | { readonly kind: "folder" }
+  | { readonly kind: "link"; readonly to: string }
+
+export type MemFiles = Files & {
+  link(original: string, link: string): void
+}
+
+const MOST_LINKS = 40
+
+const partsOf = (path: string): string[] => path.split("/").filter((part) => part !== "")
+const pathOf = (parts: readonly string[]): string => `/${parts.join("/")}`
+const parentOf = (path: string): string => path.slice(0, Math.max(path.lastIndexOf("/"), 1))
+const within = (path: string, folder: string): boolean => path === folder || path.startsWith(folder === "/" ? "/" : `${folder}/`)
+
+export const memFiles = (): MemFiles => {
+  const entries = new Map<string, Entry>()
+  const held = new Map<string, string>()
+
+  const isFolder = (parts: readonly string[]): boolean => parts.length === 0 || entries.get(pathOf(parts))?.kind === "folder"
+
+  const reach = (path: string, whole: boolean): string => {
+    const left = partsOf(path).reverse()
+    let at: string[] = []
+    let links = 0
+    while (left.length > 0) {
+      const part = left.pop() ?? "."
+      if (part === "..") {
+        if (isFolder(at)) at.pop()
+        else at.push(part)
+      } else if (part !== ".") {
+        at.push(part)
+        const entry = entries.get(pathOf(at))
+        if (entry?.kind === "link" && (whole || left.length > 0)) {
+          links += 1
+          if (links > MOST_LINKS) throw new FileError("other", path, "passes through too many symlinks")
+          at.pop()
+          if (entry.to.startsWith("/")) at = []
+          left.push(...partsOf(entry.to).reverse())
+        }
+      }
+    }
+    return pathOf(at)
+  }
+
+  const put = (path: string, entry: Entry): void => {
+    const at = reach(path, false)
+    const parts = partsOf(at)
+    for (let depth = 1; depth < parts.length; depth += 1) {
+      const folder = pathOf(parts.slice(0, depth))
+      const there = entries.get(folder)
+      if (there === undefined) entries.set(folder, { kind: "folder" })
+      else if (there.kind === "file" || there.kind === "program") throw new FileError("other", folder, "is a file")
+    }
+    const there = at === "/" ? ({ kind: "folder" } as const) : entries.get(at)
+    if (there?.kind === "folder" && entry.kind === "folder") return
+    if (there !== undefined && (entry.kind === "folder" || entry.kind === "link")) throw new FileError("exists", path, "is there already")
+    if (there?.kind === "folder") throw new FileError("other", path, "is a folder")
+    entries.set(at, entry)
+  }
+
+  const missing = (path: string): FileError => new FileError("missing", path, "does not exist")
+
+  const files: MemFiles = {
+    link: (original, link) => { put(link, { kind: "link", to: original }) },
+    read: async (path) => {
+      const entry = entries.get(reach(path, true))
+      if (entry === undefined) throw missing(path)
+      if (entry.kind === "file" || entry.kind === "program") return entry.bytes.slice()
+      throw new FileError("other", path, "is a folder")
+    },
+    writeAtomic: async (path, bytes) => { put(path, { kind: "file", bytes: bytes.slice() }) },
+    writePrivate: async (path, bytes) => { put(path, { kind: "file", bytes: bytes.slice() }) },
+    writeProgram: async (path, bytes) => { put(path, { kind: "program", bytes: bytes.slice() }) },
+    isProgram: async (path) => {
+      const entry = entries.get(reach(path, true))
+      if (entry === undefined) throw missing(path)
+      return entry.kind === "program"
+    },
+    createDirAll: async (path) => { put(path, { kind: "folder" }) },
+    symlink: async (original, link) => { put(link, { kind: "link", to: original }) },
+    list: async (path) => {
+      const at = reach(path, true)
+      if (!isFolder(partsOf(at))) {
+        if (entries.has(at)) throw new FileError("other", path, "is a file")
+        throw missing(path)
+      }
+      const names = [...entries.keys()].filter((key) => key !== "/" && parentOf(key) === at).map((key) => key.slice(key.lastIndexOf("/") + 1))
+      return names.sort().map((name) => `${path}/${name}`)
+    },
+    rename: async (from, to) => {
+      const source = reach(from, false)
+      const target = reach(to, false)
+      if (!entries.has(source)) throw missing(from)
+      if (!isFolder(partsOf(parentOf(target)))) throw missing(parentOf(target))
+      const moving = [...entries.entries()].filter(([key]) => within(key, source))
+      for (const [key] of moving) entries.delete(key)
+      for (const [key, entry] of moving) entries.set(`${target}${key.slice(source.length)}`, entry)
+    },
+    remove: async (path) => {
+      const at = reach(path, false)
+      for (const key of [...entries.keys()]) {
+        if (within(key, at)) entries.delete(key)
+      }
+    },
+    kind: async (path): Promise<FileKind> => {
+      const at = reach(path, false)
+      const entry = at === "/" ? ({ kind: "folder" } as const) : entries.get(at)
+      if (entry === undefined) return { kind: "missing" }
+      if (entry.kind === "link") return { kind: "symlink", to: entry.to }
+      if (entry.kind === "folder") return { kind: "folder" }
+      return { kind: "file" }
+    },
+    isSymlink: async (path) => (await files.kind(path)).kind === "symlink",
+    canonicalize: async (path) => {
+      const at = reach(path, true)
+      if (at !== "/" && !entries.has(at)) throw missing(path)
+      return at
+    },
+    lock: async (path, holder): Promise<Locking> => {
+      const file = reach(path, true)
+      const by = held.get(file)
+      if (by !== undefined) return { kind: "held", by }
+      put(file, { kind: "file", bytes: new TextEncoder().encode(holder) })
+      held.set(file, holder)
+      let released = false
+      return {
+        kind: "locked",
+        lock: {
+          release: async () => {
+            if (released) return
+            released = true
+            held.delete(file)
+          },
+        },
+      }
+    },
+  }
+  return files
+}
+
+type Answer = { readonly kind: "answer"; readonly answer: HttpAnswer } | { readonly kind: "never" }
+
+export type FakeHttp = Http & {
+  respond(method: Method, url: string, answer: HttpAnswer): void
+  respondNever(method: Method, url: string): void
+  sent(): HttpRequest[]
+}
+
+export const fakeHttp = (): FakeHttp => {
+  const answers = new Map<string, Answer[]>()
+  const sent: HttpRequest[] = []
+  const queue = (method: Method, url: string, answer: Answer): void => {
+    const key = `${method} ${url}`
+    answers.set(key, [...(answers.get(key) ?? []), answer])
+  }
+  return {
+    respond: (method, url, answer) => { queue(method, url, { kind: "answer", answer }) },
+    respondNever: (method, url) => { queue(method, url, { kind: "never" }) },
+    sent: () => [...sent],
+    send: (request, signal) => {
+      if (signal !== null && signal.aborted) return Promise.reject(signal.reason)
+      sent.push(request)
+      const next = answers.get(`${request.method} ${request.url}`)?.shift()
+      if (next === undefined) return Promise.resolve({ kind: "unreachable", why: `nothing answers ${request.method} ${request.url}` })
+      if (next.kind === "answer") return Promise.resolve(next.answer)
+      return new Promise<HttpAnswer>((_, reject) => {
+        signal?.addEventListener("abort", () => reject(signal.reason), { once: true })
+      })
+    },
+  }
+}
+
+export type FakeWorld = {
+  readonly world: World
+  readonly clock: ManualClock
+  readonly env: FakeEnv
+  readonly processes: FakeProcesses
+  readonly files: MemFiles
+  readonly http: FakeHttp
+}
+
+export const fakeWorld = (startsAt: number): FakeWorld => {
+  const clock = manualClock(startsAt)
+  const env = fakeEnv()
+  const processes = fakeProcesses()
+  const files = memFiles()
+  const http = fakeHttp()
+  return {
+    world: { clock, ids: seqIds(), random: seededRandom(0n), env, processes, files, http },
+    clock,
+    env,
+    processes,
+    files,
+    http,
+  }
+}

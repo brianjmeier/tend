@@ -1,0 +1,71 @@
+import { describe, expect, test } from "bun:test"
+
+import { appCredential, installForCheckout, installForHome, installUnder, stateDir, type Install, type System } from "./install"
+
+const HOME = "/Users/someone"
+const SYSTEMS: readonly System[] = ["macos", "other"]
+
+const pathsOf = (install: Install): string[] => [install.dataDir, install.worktrees, install.socket, stateDir(install), appCredential(install)]
+const inside = (path: string, folder: string): boolean => path === folder || path.startsWith(`${folder}/`)
+const overlaps = (a: Install, b: Install): boolean =>
+  pathsOf(a).some((one) => pathsOf(b).some((other) => inside(one, other) || inside(other, one)))
+
+describe("an install", () => {
+  for (const system of SYSTEMS) {
+    test(`two installs derived from two checkout paths share no directory, socket or port with each other or with the person's (${system})`, () => {
+      const person = installForHome(HOME, system)
+      const one = installForCheckout(HOME, "/Users/someone/dev/tend", system)
+      const two = installForCheckout(HOME, "/Users/someone/.t3/worktrees/tend/other", system)
+      for (const [a, b] of [[one, two], [one, person], [two, person]] as const) {
+        expect(overlaps(a, b)).toBe(false)
+        expect(a.ports.gateway).not.toBe(b.ports.gateway)
+        expect(a.bundleId).not.toBe(b.bundleId)
+      }
+    })
+
+    test(`no derived install names a path under ~/.config/tend, the person's daily app (${system})`, () => {
+      const installs = [
+        installForHome(HOME, system),
+        installForCheckout(HOME, "/Users/someone/dev/tend", system),
+        installForCheckout(HOME, `${HOME}/.config/tend`, system),
+        installUnder(`${HOME}/scratch`),
+      ]
+      const paths = installs.flatMap(pathsOf)
+      expect(paths.filter((path) => inside(path, `${HOME}/.config/tend`))).toEqual([])
+    })
+
+    test(`the worktree root has no dot-folder below the home folder (${system})`, () => {
+      for (const install of [installForHome(HOME, system), installForCheckout(HOME, "/Users/someone/dev/tend", system)]) {
+        expect(install.worktrees.slice(HOME.length + 1).split("/").filter((part) => part.startsWith("."))).toEqual([])
+      }
+    })
+  }
+
+  test("a checkout derives the same install every time", () => {
+    expect(installForCheckout(HOME, "/Users/someone/dev/tend", "macos")).toEqual(installForCheckout(HOME, "/Users/someone/dev/tend", "macos"))
+  })
+
+  test("a development build's gateway sits away from both installed apps', in 20000-29999", () => {
+    const gateway = installForCheckout(HOME, "/Users/someone/dev/tend", "macos").ports.gateway
+    expect(gateway >= 20_000 && gateway < 30_000).toBe(true)
+  })
+
+  test("worktrees sit inside the data folder on macOS, and in ~/tend-worktrees/<bundle> elsewhere with data under ~/.local/share", () => {
+    const mac = installForHome(HOME, "macos")
+    const other = installForHome(HOME, "other")
+    expect(mac.worktrees).toBe(`${mac.dataDir}/worktrees`)
+    expect([other.dataDir, other.worktrees]).toEqual([`${HOME}/.local/share/dev.tend`, `${HOME}/tend-worktrees/dev.tend`])
+  })
+
+  test("an install under a folder keeps every path inside it, with a port the system chooses that never faces the network", () => {
+    const under = installUnder("/tmp/run-1")
+    expect(pathsOf(under).every((path) => inside(path, "/tmp/run-1"))).toBe(true)
+    expect(under.ports).toEqual({ gateway: 0, onNetwork: false })
+  })
+
+  test("the state folder is inside the data folder, and the app's credential in a folder beside the socket", () => {
+    const install = installForHome(HOME, "macos")
+    expect(stateDir(install)).toBe(`${install.dataDir}/state`)
+    expect(appCredential(install)).toBe(`${install.dataDir}/credentials/app`)
+  })
+})

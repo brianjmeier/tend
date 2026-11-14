@@ -1,0 +1,50 @@
+import { describe, expect, test } from "bun:test"
+
+import { branchRef, parseBranch, parseCommitId, parseGroupId, parseMachineId, parseRefName, sleep, type Timers } from "./index"
+
+const refusedAs = (parsed: unknown): string | null =>
+  typeof parsed === "object" && parsed !== null && "kind" in parsed && parsed.kind === "refused" && "name" in parsed ? String(parsed.name) : null
+
+describe("the names ports share", () => {
+  test("a machine is letters, digits, `-` and `.`, starting and ending with a letter or digit, at most 64 long", () => {
+    expect<unknown[]>([parseMachineId("devbox"), parseMachineId("mac-mini.local"), parseMachineId("a")]).toEqual(["devbox", "mac-mini.local", "a"])
+    expect(["-devbox", "devbox.", "", "has space", "x".repeat(65)].map((text) => refusedAs(parseMachineId(text)))).toEqual(Array(5).fill("machine name"))
+  })
+
+  test("a branch is what git takes as one", () => {
+    expect<unknown[]>([parseBranch("main"), parseBranch("brian/the-4325")]).toEqual(["main", "brian/the-4325"])
+    const refused = ["-x", "HEAD", "a..b", "a@{1}", "@", "a.", "a b", "a~1", "a:b", "a/.hidden", "a.lock", "a//b", "a\\b"]
+    expect(refused.map((text) => refusedAs(parseBranch(text)))).toEqual(Array(refused.length).fill("branch name"))
+  })
+
+  test("a full ref sits under refs/, and a branch's is refs/heads/<branch>", () => {
+    expect(parseRefName("refs/tend/archive/one")).toBe("refs/tend/archive/one" as never)
+    expect([refusedAs(parseRefName("heads/main")), refusedAs(parseRefName("refs/"))]).toEqual(["full ref name", "full ref name"])
+    const branch = parseBranch("main")
+    if (typeof branch !== "string") throw new Error("main is a branch")
+    expect(branchRef(branch)).toBe("refs/heads/main" as never)
+  })
+
+  test("a commit is 40 lowercase hex digits, or 64", () => {
+    expect<unknown[]>([parseCommitId("a".repeat(40)), parseCommitId("0".repeat(64))]).toEqual(["a".repeat(40), "0".repeat(64)])
+    expect(["A".repeat(40), "a".repeat(39), "g".repeat(40)].map((text) => refusedAs(parseCommitId(text)))).toEqual(Array(3).fill("commit id"))
+  })
+
+  test("a process group id reads from its stored text `pgid@boot`, and nothing else does", () => {
+    expect(parseGroupId("4242@1700000000")).toEqual({ pgid: 4242, boot: 1_700_000_000 } as never)
+    expect(["4242", "x@1", "1@x", "@1"].map((text) => refusedAs(parseGroupId(text)))).toEqual(Array(4).fill("process group id"))
+  })
+})
+
+describe("a sleep on the timers", () => {
+  test("arms one timer for its delay and clears it when its signal ends it", async () => {
+    const armed: number[] = []
+    const cleared: unknown[] = []
+    const timers: Timers = { setTimeout: (_callback, delayMs) => armed.push(delayMs), clearTimeout: (handle) => { cleared.push(handle) } }
+    const stop = new AbortController()
+    const sleeping = sleep(timers, 250, stop.signal)
+    stop.abort("done")
+    await expect(sleeping).rejects.toBe("done")
+    expect([armed, cleared]).toEqual([[250], [1]])
+  })
+})

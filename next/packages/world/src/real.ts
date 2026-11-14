@@ -1,0 +1,387 @@
+import { dlopen, FFIType } from "bun:ffi"
+import { spawn, type ChildProcess } from "node:child_process"
+import { constants as fileConstants } from "node:fs"
+import { chmod, lstat, mkdir, open, readdir, readFile, readlink, realpath, rename, rm, stat, symlink, unlink } from "node:fs/promises"
+import { constants as systemConstants, uptime } from "node:os"
+import { basename, dirname, join } from "node:path"
+import type { Readable } from "node:stream"
+
+import {
+  FileError,
+  mintGroupId,
+  type Clock,
+  type Command,
+  type Env,
+  type Exit,
+  type FileErrorKind,
+  type FileKind,
+  type Files,
+  type Group,
+  type GroupId,
+  type Http,
+  type HttpAnswer,
+  type Ids,
+  type Input,
+  type Locking,
+  type Output,
+  type Processes,
+  type Random,
+  type SpawnFault,
+  type World,
+} from "./index"
+
+const realClock: Clock = {
+  now: () => Date.now(),
+  monotonic: () => performance.now(),
+  setTimeout: (callback, delayMs) => setTimeout(callback, delayMs),
+  clearTimeout: (handle) => clearTimeout(handle as Parameters<typeof clearTimeout>[0]),
+}
+
+const realIds: Ids = { mint: () => crypto.randomUUID() }
+
+const MOST_RANDOM_AT_ONCE = 65_536
+
+const realRandom: Random = {
+  fill: (bytes) => {
+    for (let at = 0; at < bytes.length; at += MOST_RANDOM_AT_ONCE) {
+      crypto.getRandomValues(bytes.subarray(at, at + MOST_RANDOM_AT_ONCE))
+    }
+  },
+}
+
+const textVars = (): Record<string, string> =>
+  Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => typeof entry[1] === "string"))
+
+const realEnv: Env = {
+  vars: textVars,
+  var: (name) => textVars()[name] ?? null,
+}
+
+const BOOT_JITTER_S = 5
+
+const bootOf = (): number => Math.round(Date.now() / 1000 - uptime())
+
+const errorCode = (error: unknown): string => String((error as NodeJS.ErrnoException).code ?? "")
+
+const faultOf = (program: string, error: unknown): SpawnFault => {
+  const code = errorCode(error)
+  if (code === "ENOENT") return { kind: "not-found", program }
+  if (code === "EACCES") return { kind: "denied", program }
+  return { kind: "other", why: `${program}: ${String(error)}` }
+}
+
+const exitOf = (code: number | null, signal: NodeJS.Signals | null): Exit => {
+  if (code !== null) return { kind: "code", code }
+  if (signal !== null) return { kind: "signal", signal: systemConstants.signals[signal] }
+  return { kind: "not-started", why: "ended with no code or signal" }
+}
+
+const spawned = (child: ChildProcess): Promise<unknown | null> =>
+  new Promise((resolve) => {
+    child.once("spawn", () => resolve(null))
+    child.once("error", (error) => resolve(error))
+  })
+
+const exited = (child: ChildProcess): Promise<Exit> =>
+  new Promise((resolve) => {
+    child.once("exit", (code, signal) => resolve(exitOf(code, signal)))
+  })
+
+const collected = (readable: Readable | null): Promise<Uint8Array> =>
+  new Promise((resolve) => {
+    const chunks: Buffer[] = []
+    if (readable === null) {
+      resolve(new Uint8Array())
+      return
+    }
+    readable.on("data", (chunk: Buffer) => chunks.push(chunk))
+    readable.on("close", () => resolve(new Uint8Array(Buffer.concat(chunks))))
+  })
+
+const streamOf = (readable: Readable): ReadableStream<Uint8Array> =>
+  new ReadableStream<Uint8Array>({
+    start: (controller) => {
+      readable.on("data", (chunk: Buffer) => {
+        controller.enqueue(new Uint8Array(chunk))
+        if ((controller.desiredSize ?? 0) <= 0) readable.pause()
+      })
+      readable.on("end", () => controller.close())
+      readable.on("error", (error) => controller.error(error))
+    },
+    pull: () => { readable.resume() },
+    cancel: () => { readable.destroy() },
+  })
+
+const inputOf = (child: ChildProcess): Input => {
+  const stdin = child.stdin
+  return {
+    write: (bytes) =>
+      new Promise((resolve, reject) => {
+        if (stdin === null) {
+          reject(new Error("the program has no input"))
+          return
+        }
+        stdin.write(bytes, (error) => (error ? reject(error) : resolve()))
+      }),
+    close: () =>
+      new Promise((resolve) => {
+        if (stdin === null || stdin.writableEnded) {
+          resolve()
+          return
+        }
+        stdin.end(() => resolve())
+      }),
+  }
+}
+
+const childEnv = (cmd: Command): Record<string, string> => Object.fromEntries(cmd.env)
+
+const notStarted = (why: string): Output => ({ exit: { kind: "not-started", why }, stdout: new Uint8Array(), stderr: new Uint8Array() })
+
+const runOf = (cmd: Command, signal: AbortSignal | null): Promise<Output> => {
+  if (signal !== null && signal.aborted) return Promise.reject(signal.reason)
+  const child = spawn(cmd.program, [...cmd.args], { cwd: cmd.cwd, env: childEnv(cmd), stdio: ["pipe", "pipe", "pipe"] })
+  const exit = exited(child)
+  const stdout = collected(child.stdout)
+  const stderr = collected(child.stderr)
+  const finished = spawned(child).then(async (failed): Promise<Output> => {
+    if (failed !== null) return notStarted(`${cmd.program}: ${String(failed)}`)
+    child.stdin?.on("error", () => {})
+    child.stdin?.end(cmd.stdin)
+    const [ended, out, err] = await Promise.all([exit, stdout, stderr])
+    return { exit: ended, stdout: out, stderr: err }
+  })
+  if (signal === null) return finished
+  return new Promise<Output>((resolve, reject) => {
+    const aborted = (): void => {
+      child.kill("SIGKILL")
+      reject(signal.reason)
+    }
+    signal.addEventListener("abort", aborted, { once: true })
+    void finished.then((output) => {
+      signal.removeEventListener("abort", aborted)
+      resolve(output)
+    })
+  })
+}
+
+const signalGroup = (pgid: number): boolean => {
+  if (!Number.isSafeInteger(pgid) || pgid <= 1) return false
+  try {
+    process.kill(-pgid, "SIGKILL")
+    return true
+  } catch {
+    return false
+  }
+}
+
+const realProcesses = (boot: number): Processes => {
+  const start = async (cmd: Command, piped: boolean): Promise<{ readonly kind: "started"; readonly child: ChildProcess; readonly group: Group } | SpawnFault> => {
+    const stdio = piped ? (["pipe", "pipe", "ignore"] as const) : (["ignore", "ignore", "ignore"] as const)
+    const child = spawn(cmd.program, [...cmd.args], { cwd: cmd.cwd, env: childEnv(cmd), stdio: [...stdio], detached: true })
+    const exit = exited(child)
+    const failed = await spawned(child)
+    if (failed !== null) return faultOf(cmd.program, failed)
+    const pid = child.pid
+    if (pid === undefined) return { kind: "other", why: `${cmd.program} ended before it had a pid` }
+    const group: Group = {
+      id: mintGroupId(pid, boot),
+      wait: () => exit,
+      kill: () => {
+        signalGroup(pid)
+        return exit
+      },
+    }
+    return { kind: "started", child, group }
+  }
+  return {
+    run: runOf,
+    group: async (cmd) => {
+      const started = await start(cmd, false)
+      if (started.kind !== "started") return started
+      return { kind: "started", group: started.group }
+    },
+    pipe: async (cmd) => {
+      const started = await start(cmd, true)
+      if (started.kind !== "started") return started
+      const { child, group } = started
+      if (child.stdout === null) return { kind: "other", why: `${cmd.program} started without its pipes` }
+      child.stdin?.on("error", () => {})
+      return { kind: "started", piped: { group, input: inputOf(child), output: streamOf(child.stdout) } }
+    },
+    kill: (id: GroupId) => Math.abs(id.boot - boot) <= BOOT_JITTER_S && signalGroup(id.pgid),
+  }
+}
+
+const kindOfError = (error: unknown): FileErrorKind => {
+  const code = errorCode(error)
+  if (code === "ENOENT") return "missing"
+  if (code === "EEXIST") return "exists"
+  return "other"
+}
+
+const io = async <T>(path: string, work: () => Promise<T>): Promise<T> => {
+  try {
+    return await work()
+  } catch (error) {
+    if (error instanceof FileError) throw error
+    throw new FileError(kindOfError(error), path, String(error))
+  }
+}
+
+type Access = "shared" | "owner" | "program"
+
+const MODES: Record<Access, number> = { shared: 0o666, owner: 0o600, program: 0o755 }
+
+const LOCK_EX = 2
+const LOCK_NB = 4
+
+type Flock = (fd: number, operation: number) => number
+
+let flock: Flock | null = null
+
+const flockOf = (): Flock => {
+  if (flock !== null) return flock
+  const library = process.platform === "darwin" ? "/usr/lib/libSystem.B.dylib" : "libc.so.6"
+  const loaded = dlopen(library, { flock: { args: [FFIType.i32, FFIType.i32], returns: FFIType.i32 } })
+  const found: Flock = (fd, operation) => loaded.symbols.flock(fd, operation)
+  flock = found
+  return found
+}
+
+const resolved = async (path: string): Promise<string> => {
+  let at = path.startsWith("/") ? "/" : await realpath(".")
+  for (const part of path.split("/").filter((piece) => piece !== "" && piece !== ".")) {
+    if (part !== "..") at = await realpath(join(at, part))
+    else if ((await stat(at)).isDirectory()) at = dirname(at)
+    else throw new FileError("other", path, `${at} is not a folder`)
+  }
+  return at
+}
+
+const realFiles = (): Files => {
+  let written = 0
+  const write = (path: string, bytes: Uint8Array, access: Access): Promise<void> =>
+    io(path, async () => {
+      const folder = dirname(path)
+      await mkdir(folder, { recursive: true })
+      if (access === "owner") await chmod(folder, 0o700)
+      written += 1
+      const draft = join(folder, `.${basename(path)}.${process.pid}.${written}.tmp`)
+      try {
+        const file = await open(draft, "wx", MODES[access])
+        try {
+          await file.writeFile(bytes)
+        } finally {
+          await file.close()
+        }
+        await rename(draft, path)
+      } catch (error) {
+        await rm(draft, { force: true })
+        throw error
+      }
+    })
+
+  const kind = (path: string): Promise<FileKind> =>
+    io(path, async () => {
+      try {
+        const found = await lstat(path)
+        if (found.isSymbolicLink()) return { kind: "symlink", to: await readlink(path) }
+        if (found.isDirectory()) return { kind: "folder" }
+        if (found.isFile()) return { kind: "file" }
+        return { kind: "other" }
+      } catch (error) {
+        const code = errorCode(error)
+        if (code === "ENOENT" || code === "ENOTDIR") return { kind: "missing" }
+        throw error
+      }
+    })
+
+  return {
+    read: (path) => io(path, async () => new Uint8Array(await readFile(path))),
+    writeAtomic: (path, bytes) => write(path, bytes, "shared"),
+    writePrivate: (path, bytes) => write(path, bytes, "owner"),
+    writeProgram: (path, bytes) => write(path, bytes, "program"),
+    isProgram: (path) =>
+      io(path, async () => {
+        const found = await stat(path)
+        return found.isFile() && (found.mode & 0o111) !== 0
+      }),
+    createDirAll: (path) => io(path, async () => { await mkdir(path, { recursive: true }) }),
+    symlink: (original, link) =>
+      io(link, async () => {
+        await mkdir(dirname(link), { recursive: true })
+        await symlink(original, link)
+      }),
+    list: (path) => io(path, async () => (await readdir(path)).sort().map((name) => `${path}/${name}`)),
+    rename: (from, to) => io(from, () => rename(from, to)),
+    remove: (path) =>
+      io(path, async () => {
+        const found = await kind(path)
+        if (found.kind === "folder") await rm(path, { recursive: true, force: true })
+        else if (found.kind !== "missing") await unlink(path)
+      }),
+    kind,
+    isSymlink: async (path) => (await kind(path)).kind === "symlink",
+    canonicalize: (path) => io(path, () => resolved(path)),
+    lock: (path, holder): Promise<Locking> =>
+      io(path, async () => {
+        await mkdir(dirname(path), { recursive: true })
+        const file = await open(path, fileConstants.O_RDWR | fileConstants.O_CREAT, 0o644)
+        if (flockOf()(file.fd, LOCK_EX | LOCK_NB) !== 0) {
+          const by = new TextDecoder().decode(await file.readFile())
+          await file.close()
+          return { kind: "held", by }
+        }
+        const name = new TextEncoder().encode(holder)
+        await file.truncate(0)
+        await file.write(name, 0, name.length, 0)
+        let released = false
+        return {
+          kind: "locked",
+          lock: {
+            release: async () => {
+              if (released) return
+              released = true
+              await file.close()
+            },
+          },
+        }
+      }),
+  }
+}
+
+const UNREACHABLE = new Set(["ConnectionRefused", "ECONNREFUSED", "FailedToOpenSocket", "UnableToConnect", "ENOTFOUND", "EHOSTUNREACH", "ENETUNREACH"])
+
+const realHttp: Http = {
+  send: async (request, signal): Promise<HttpAnswer> => {
+    if (signal !== null && signal.aborted) throw signal.reason
+    const carriesBody = request.body.length > 0
+    try {
+      const response = await fetch(request.url, {
+        method: request.method,
+        headers: request.headers.map(([name, value]): [string, string] => [name, value]),
+        ...(carriesBody ? { body: new Uint8Array(request.body) } : {}),
+        ...(signal === null ? {} : { signal }),
+      })
+      const headers = [...response.headers.entries()]
+      const body = new Uint8Array(await response.arrayBuffer())
+      return { kind: "response", status: response.status, headers, body }
+    } catch (error) {
+      if (signal !== null && signal.aborted) throw signal.reason
+      const why = String(error)
+      if (UNREACHABLE.has(errorCode(error))) return { kind: "unreachable", why }
+      return { kind: "broken", why }
+    }
+  },
+}
+
+export const realWorld = (): World => ({
+  clock: realClock,
+  ids: realIds,
+  random: realRandom,
+  env: realEnv,
+  processes: realProcesses(bootOf()),
+  files: realFiles(),
+  http: realHttp,
+})

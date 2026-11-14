@@ -1,0 +1,232 @@
+import { describe, expect, test } from "bun:test"
+
+import { fakeEnv, fakeHttp, fakeProcesses, fakeWorld, FAKE_START, manualClock, memFiles, seededRandom, seqIds, type Script } from "./fake"
+import { KILLED, command, groupIdText, sleep, type Group, type Output } from "./index"
+
+const encoded = (words: string): Uint8Array => new TextEncoder().encode(words)
+const decoded = (bytes: Uint8Array): string => new TextDecoder().decode(bytes)
+const output = (stdout: string): Output => ({ exit: { kind: "code", code: 0 }, stdout: encoded(stdout), stderr: new Uint8Array() })
+const ends = (stdout: string): Script => ({ kind: "ends", output: output(stdout) })
+const RUNS: Script = { kind: "runs" }
+
+const startedGroup = async (starting: Promise<{ readonly kind: "started"; readonly group: Group } | { readonly kind: string }>): Promise<Group> => {
+  const result = await starting
+  if (!("group" in result)) throw new Error(`the program did not start: ${result.kind}`)
+  return result.group
+}
+
+describe("a manual clock", () => {
+  test("starts at the moment it is given, its monotonic reading at zero", () => {
+    const clock = manualClock(FAKE_START)
+    expect([clock.now(), clock.monotonic()]).toEqual([FAKE_START, 0])
+  })
+
+  test("runs what comes due within an advance, soonest first, each at its own stamp, and nothing armed beyond it", () => {
+    const clock = manualClock(0)
+    const ran: string[] = []
+    clock.setTimeout(() => ran.push(`late@${clock.now()}`), 300)
+    clock.setTimeout(() => ran.push(`soon@${clock.now()}`), 100)
+    clock.setTimeout(() => ran.push(`never@${clock.now()}`), 1_000)
+    expect(clock.pending()).toEqual([100, 300, 1_000])
+    clock.advance(300)
+    expect(ran).toEqual(["soon@100", "late@300"])
+    expect(clock.now()).toBe(300)
+    expect(clock.pending()).toEqual([700])
+  })
+
+  test("a callback that arms the next timer sees it run in the same advance when it is due", () => {
+    const clock = manualClock(0)
+    const ran: number[] = []
+    clock.setTimeout(() => {
+      ran.push(clock.now())
+      clock.setTimeout(() => ran.push(clock.now()), 50)
+    }, 100)
+    clock.advance(149)
+    expect(ran).toEqual([100])
+    clock.advance(1)
+    expect(ran).toEqual([100, 150])
+  })
+
+  test("a cleared timer never runs, and a zero delay runs on the next advance", () => {
+    const clock = manualClock(0)
+    const ran: string[] = []
+    const handle = clock.setTimeout(() => ran.push("cleared"), 10)
+    clock.clearTimeout(handle)
+    clock.setTimeout(() => ran.push("at once"), 0)
+    clock.advance(0)
+    expect(ran).toEqual(["at once"])
+    expect(clock.pending()).toEqual([])
+  })
+
+  test("counts only the sleeps still awaited, never one whose signal ended it", async () => {
+    const clock = manualClock(0)
+    const stop = new AbortController()
+    const kept = sleep(clock, 100, null)
+    const dropped = sleep(clock, 200, stop.signal)
+    expect(clock.pending()).toEqual([100, 200])
+    stop.abort("lost the race")
+    await expect(dropped).rejects.toBe("lost the race")
+    expect(clock.pending()).toEqual([100])
+    clock.advance(100)
+    await kept
+  })
+})
+
+describe("seeded random bytes and ids", () => {
+  test("the same seed draws the same bytes in every run, and another seed draws others", () => {
+    const draw = (seed: bigint): number[] => {
+      const bytes = new Uint8Array(20)
+      seededRandom(seed).fill(bytes)
+      return [...bytes]
+    }
+    expect(draw(7n)).toEqual(draw(7n))
+    expect(draw(7n)).not.toEqual(draw(8n))
+  })
+
+  test("ids come in order: id-1, id-2, …", () => {
+    const ids = seqIds()
+    expect([ids.mint(), ids.mint(), ids.mint()]).toEqual(["id-1", "id-2", "id-3"])
+  })
+})
+
+describe("a fake environment", () => {
+  test("holds only what the test set", () => {
+    const env = fakeEnv()
+    expect(env.vars()).toEqual({})
+    env.set("ONLY", "this")
+    expect(env.vars()).toEqual({ ONLY: "this" })
+  })
+})
+
+describe("fake processes", () => {
+  test("record every command run or started, in order", async () => {
+    const processes = fakeProcesses()
+    processes.script("/bin/true", ends(""))
+    await processes.run(command("/bin/true", ["a"], "/"), null)
+    await processes.group(command("/bin/missing", [], "/"))
+    expect(processes.ran().map((cmd) => [cmd.program, ...cmd.args])).toEqual([["/bin/true", "a"], ["/bin/missing"]])
+  })
+
+  test("a run follows the script for the longest start of its arguments, the program's own otherwise", async () => {
+    const processes = fakeProcesses()
+    processes.script("git", ends("own"))
+    processes.scriptArgs("git", ["status"], ends("status"))
+    processes.scriptArgs("git", ["status", "--short"], ends("short"))
+    const said = async (args: string[]): Promise<string> => decoded((await processes.run(command("git", args, "/"), null)).stdout)
+    expect(await Promise.all([said(["log"]), said(["status"]), said(["status", "--short", "x"])])).toEqual(["own", "status", "short"])
+  })
+
+  test("a run held by a running script ends once the same program and arguments are scripted to end, with that output", async () => {
+    const processes = fakeProcesses()
+    processes.scriptArgs("gh", ["pr"], RUNS)
+    const held = processes.run(command("gh", ["pr", "view"], "/"), null)
+    processes.scriptArgs("gh", ["pr"], ends("done"))
+    expect(decoded((await held).stdout)).toBe("done")
+  })
+
+  test("a reboot ends every group by the kill signal and starts pgids over in a new boot", async () => {
+    const processes = fakeProcesses()
+    processes.script("sleep", RUNS)
+    const before = await startedGroup(processes.group(command("sleep", [], "/")))
+    processes.reboot()
+    expect(await before.wait()).toEqual({ kind: "signal", signal: KILLED })
+    const after = await startedGroup(processes.group(command("sleep", [], "/")))
+    expect(after.id.pgid).toBe(before.id.pgid)
+    expect(after.id.boot).not.toBe(before.id.boot)
+    expect(processes.live()).toEqual([after.id])
+  })
+
+  test("an id kept from before a reboot kills nothing, even when a group holds its pgid now", async () => {
+    const processes = fakeProcesses()
+    processes.script("sleep", RUNS)
+    const before = await startedGroup(processes.group(command("sleep", [], "/")))
+    processes.reboot()
+    const after = await startedGroup(processes.group(command("sleep", [], "/")))
+    expect(processes.kill(before.id)).toBe(false)
+    expect(processes.live().map(groupIdText)).toEqual([groupIdText(after.id)])
+  })
+
+  test("a test ends a running group with the exit it chooses", async () => {
+    const processes = fakeProcesses()
+    processes.script("sleep", RUNS)
+    const group = await startedGroup(processes.group(command("sleep", [], "/")))
+    processes.end(group.id, { kind: "code", code: 4 })
+    expect(await group.wait()).toEqual({ kind: "code", code: 4 })
+  })
+
+  test("a piped program scripted to run is played by the test, whether it asks before or after the program starts", async () => {
+    const processes = fakeProcesses()
+    processes.script("agent", RUNS)
+    const asked = processes.piped()
+    const first = await processes.pipe(command("agent", ["one"], "/"))
+    const second = await processes.pipe(command("agent", ["two"], "/"))
+    if (first.kind !== "started" || second.kind !== "started") throw new Error("a piped program did not start")
+    const [early, late] = [await asked, await processes.piped()]
+    expect([early.group, late.group]).toEqual([first.piped.group.id, second.piped.group.id])
+    await first.piped.input.write(encoded("ping"))
+    await first.piped.input.close()
+    expect(decoded(await new Response(early.sent).bytes())).toBe("ping")
+    await early.says.write(encoded("pong"))
+    await early.says.close()
+    expect(decoded(await new Response(first.piped.output).bytes())).toBe("pong")
+  })
+
+  test("a piped program scripted to end has printed its output and ended", async () => {
+    const processes = fakeProcesses()
+    processes.script("version", ends("1.0\n"))
+    const started = await processes.pipe(command("version", [], "/"))
+    if (started.kind !== "started") throw new Error("the piped program did not start")
+    expect(decoded(await new Response(started.piped.output).bytes())).toBe("1.0\n")
+    expect(await started.piped.group.wait()).toEqual({ kind: "code", code: 0 })
+  })
+})
+
+describe("files in memory", () => {
+  test("a lock held refuses a second holder in this one process, so a test needs no second process", async () => {
+    const files = memFiles()
+    const taken = await files.lock("/locks/one", "first")
+    expect(await files.lock("/locks/one", "second")).toEqual({ kind: "held", by: "first" })
+    if (taken.kind === "locked") await taken.lock.release()
+    expect((await files.lock("/locks/one", "second")).kind).toBe("locked")
+  })
+
+  test("a released lock released again never frees the next holder's", async () => {
+    const files = memFiles()
+    const first = await files.lock("/locks/one", "first")
+    if (first.kind !== "locked") throw new Error("the first lock was refused")
+    await first.lock.release()
+    await files.lock("/locks/one", "second")
+    await first.lock.release()
+    expect(await files.lock("/locks/one", "third")).toEqual({ kind: "held", by: "second" })
+  })
+
+  test("a symlink set up at once is followed by every path through it, a loop refused", async () => {
+    const files = memFiles()
+    await files.writeAtomic("/real/note", encoded("note"))
+    files.link("/real", "/linked")
+    files.link("/loop", "/loop")
+    expect(decoded(await files.read("/linked/note"))).toBe("note")
+    await expect(files.read("/loop")).rejects.toThrow("too many symlinks")
+  })
+})
+
+describe("scripted http", () => {
+  test("answers each scripted answer once, in order, and nothing unscripted", async () => {
+    const http = fakeHttp()
+    const get = { method: "GET" as const, url: "http://fake/a", headers: [], body: new Uint8Array() }
+    http.respond("GET", get.url, { kind: "response", status: 200, headers: [], body: encoded("one") })
+    http.respond("GET", get.url, { kind: "broken", why: "reset" })
+    const answers = [await http.send(get, null), await http.send(get, null), await http.send(get, null)]
+    expect(answers.map((answer) => answer.kind)).toEqual(["response", "broken", "unreachable"])
+    expect(http.sent()).toHaveLength(3)
+  })
+})
+
+describe("the fake world", () => {
+  test("hands the world the same fakes it hands the test", () => {
+    const fake = fakeWorld(FAKE_START)
+    fake.env.set("SEEN", "yes")
+    fake.clock.advance(5)
+    expect([fake.world.env.var("SEEN"), fake.world.clock.now()]).toEqual(["yes", FAKE_START + 5])
+  })
+})

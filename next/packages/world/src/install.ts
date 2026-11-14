@@ -1,0 +1,68 @@
+export type System = "macos" | "other"
+
+export type Ports = {
+  readonly gateway: number
+  readonly onNetwork: boolean
+}
+
+export type Version = {
+  readonly major: number
+  readonly minor: number
+  readonly patch: number
+}
+
+export const FIRST_VERSION: Version = { major: 0, minor: 1, patch: 0 }
+
+export const versionText = (version: Version): string => `${version.major}.${version.minor}.${version.patch}`
+
+export type Install = {
+  readonly bundleId: string
+  readonly dataDir: string
+  readonly worktrees: string
+  readonly socket: string
+  readonly ports: Ports
+  readonly version: Version
+}
+
+const BUNDLE = "dev.tend"
+const SOCKET = "daemon.sock"
+const PERSON_GATEWAY = 7520
+const CHECKOUT_GATEWAYS = { first: 20_000, count: 10_000 }
+
+const WORD = (1n << 64n) - 1n
+
+const fnv1a = (text: string): bigint =>
+  [...new TextEncoder().encode(text)].reduce((hash, byte) => ((hash ^ BigInt(byte)) * 0x100000001b3n) & WORD, 0xcbf29ce484222325n)
+
+const named = (home: string, bundle: string, gateway: number, system: System): Install => {
+  const dataDir = system === "macos" ? `${home}/Library/Application Support/${bundle}` : `${home}/.local/share/${bundle}`
+  return {
+    bundleId: bundle,
+    dataDir,
+    worktrees: system === "macos" ? `${dataDir}/worktrees` : `${home}/tend-worktrees/${bundle}`,
+    socket: `${dataDir}/${SOCKET}`,
+    ports: { gateway, onNetwork: true },
+    version: FIRST_VERSION,
+  }
+}
+
+export const installForHome = (home: string, system: System): Install => named(home, BUNDLE, PERSON_GATEWAY, system)
+
+export const installForCheckout = (home: string, checkout: string, system: System): Install => {
+  const hash = fnv1a(checkout)
+  const gateway = CHECKOUT_GATEWAYS.first + Number(hash & 0xffffn) % CHECKOUT_GATEWAYS.count
+  return named(home, `${BUNDLE}.dev-${hash.toString(16).padStart(16, "0")}`, gateway, system)
+}
+
+export const installUnder = (dir: string): Install => ({
+  bundleId: BUNDLE,
+  dataDir: dir,
+  worktrees: `${dir}/worktrees`,
+  socket: `${dir}/${SOCKET}`,
+  ports: { gateway: 0, onNetwork: false },
+  version: FIRST_VERSION,
+})
+
+export const stateDir = (install: Install): string => `${install.dataDir}/state`
+
+export const appCredential = (install: Install): string => `${install.socket.slice(0, install.socket.lastIndexOf("/"))}/credentials/app`

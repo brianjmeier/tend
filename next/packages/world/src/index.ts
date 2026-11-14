@@ -1,0 +1,254 @@
+export type Timers = {
+  setTimeout(callback: () => void, delayMs: number): unknown
+  clearTimeout(handle: unknown): void
+}
+
+export type Clock = Timers & {
+  now(): number
+  monotonic(): number
+}
+
+export const sleep = (timers: Timers, delayMs: number, signal: AbortSignal | null): Promise<void> =>
+  new Promise<void>((resolve, reject) => {
+    if (signal !== null && signal.aborted) {
+      reject(signal.reason)
+      return
+    }
+    if (delayMs <= 0) {
+      resolve()
+      return
+    }
+    const onAbort = (): void => {
+      timers.clearTimeout(handle)
+      reject(signal?.reason)
+    }
+    const handle = timers.setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort)
+      resolve()
+    }, delayMs)
+    signal?.addEventListener("abort", onAbort, { once: true })
+  })
+
+export type Ids = {
+  mint(): string
+}
+
+export type Random = {
+  fill(bytes: Uint8Array): void
+}
+
+export type Env = {
+  vars(): Readonly<Record<string, string>>
+  var(name: string): string | null
+}
+
+export type Command = {
+  readonly program: string
+  readonly args: readonly string[]
+  readonly cwd: string
+  readonly env: readonly (readonly [string, string])[]
+  readonly stdin: Uint8Array
+}
+
+export const command = (program: string, args: readonly string[], cwd: string): Command => ({
+  program,
+  args,
+  cwd,
+  env: [],
+  stdin: new Uint8Array(),
+})
+
+export type Exit =
+  | { readonly kind: "code"; readonly code: number }
+  | { readonly kind: "signal"; readonly signal: number }
+  | { readonly kind: "not-started"; readonly why: string }
+
+export const KILLED = 9
+
+export type Output = {
+  readonly exit: Exit
+  readonly stdout: Uint8Array
+  readonly stderr: Uint8Array
+}
+
+export const succeeded = (output: Output): boolean => output.exit.kind === "code" && output.exit.code === 0
+
+export type SpawnFault =
+  | { readonly kind: "not-found"; readonly program: string }
+  | { readonly kind: "denied"; readonly program: string }
+  | { readonly kind: "other"; readonly why: string }
+
+declare const groupBrand: unique symbol
+
+export type GroupId = {
+  readonly pgid: number
+  readonly boot: number
+  readonly [groupBrand]: "GroupId"
+}
+
+export const mintGroupId = (pgid: number, boot: number): GroupId => ({ pgid, boot }) as GroupId
+
+export const groupIdText = (id: GroupId): string => `${id.pgid}@${id.boot}`
+
+export type Group = {
+  readonly id: GroupId
+  wait(): Promise<Exit>
+  kill(): Promise<Exit>
+}
+
+export type Input = {
+  write(bytes: Uint8Array): Promise<void>
+  close(): Promise<void>
+}
+
+export type Piped = {
+  readonly group: Group
+  readonly input: Input
+  readonly output: ReadableStream<Uint8Array>
+}
+
+export type Processes = {
+  run(cmd: Command, signal: AbortSignal | null): Promise<Output>
+  group(cmd: Command): Promise<{ readonly kind: "started"; readonly group: Group } | SpawnFault>
+  pipe(cmd: Command): Promise<{ readonly kind: "started"; readonly piped: Piped } | SpawnFault>
+  kill(id: GroupId): boolean
+}
+
+export type FileKind =
+  | { readonly kind: "file" }
+  | { readonly kind: "folder" }
+  | { readonly kind: "symlink"; readonly to: string }
+  | { readonly kind: "other" }
+  | { readonly kind: "missing" }
+
+export type FileErrorKind = "missing" | "exists" | "unsupported" | "other"
+
+export class FileError extends Error {
+  readonly kind: FileErrorKind
+  readonly path: string
+
+  constructor(kind: FileErrorKind, path: string, why: string) {
+    super(`${path}: ${why}`)
+    this.kind = kind
+    this.path = path
+  }
+}
+
+export type Lock = {
+  release(): Promise<void>
+}
+
+export type Locking =
+  | { readonly kind: "locked"; readonly lock: Lock }
+  | { readonly kind: "held"; readonly by: string }
+
+export type Files = {
+  read(path: string): Promise<Uint8Array>
+  writeAtomic(path: string, bytes: Uint8Array): Promise<void>
+  writePrivate(path: string, bytes: Uint8Array): Promise<void>
+  writeProgram(path: string, bytes: Uint8Array): Promise<void>
+  isProgram(path: string): Promise<boolean>
+  createDirAll(path: string): Promise<void>
+  symlink(original: string, link: string): Promise<void>
+  list(path: string): Promise<string[]>
+  rename(from: string, to: string): Promise<void>
+  remove(path: string): Promise<void>
+  kind(path: string): Promise<FileKind>
+  isSymlink(path: string): Promise<boolean>
+  canonicalize(path: string): Promise<string>
+  lock(path: string, holder: string): Promise<Locking>
+}
+
+export type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE"
+
+export type HttpRequest = {
+  readonly method: Method
+  readonly url: string
+  readonly headers: readonly (readonly [string, string])[]
+  readonly body: Uint8Array
+}
+
+export type HttpAnswer =
+  | {
+    readonly kind: "response"
+    readonly status: number
+    readonly headers: readonly (readonly [string, string])[]
+    readonly body: Uint8Array
+  }
+  | { readonly kind: "unreachable"; readonly why: string }
+  | { readonly kind: "broken"; readonly why: string }
+
+export type Http = {
+  send(request: HttpRequest, signal: AbortSignal | null): Promise<HttpAnswer>
+}
+
+export type World = {
+  readonly clock: Clock
+  readonly ids: Ids
+  readonly random: Random
+  readonly env: Env
+  readonly processes: Processes
+  readonly files: Files
+  readonly http: Http
+}
+
+export type NameRefusal = {
+  readonly kind: "refused"
+  readonly name: string
+  readonly text: string
+}
+
+const refused = (name: string, text: string): NameRefusal => ({ kind: "refused", name, text })
+
+declare const nameBrand: unique symbol
+
+type Named<N extends string> = string & { readonly [nameBrand]: N }
+
+export type MachineId = Named<"MachineId">
+export type Branch = Named<"Branch">
+export type RefName = Named<"RefName">
+export type CommitId = Named<"CommitId">
+
+export type Push = {
+  readonly to: RefName
+  readonly lease: CommitId | null
+}
+
+const MACHINE = /^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$/
+const COMMIT = /^([0-9a-f]{40}|[0-9a-f]{64})$/
+const FORBIDDEN = /[\x00-\x1f\x7f ~^:?*[\\]/
+
+const isRefPath = (path: string): boolean =>
+  !path.includes("..")
+  && !path.includes("@{")
+  && path !== "@"
+  && !path.endsWith(".")
+  && !FORBIDDEN.test(path)
+  && path.split("/").every((part) => part !== "" && !part.startsWith(".") && !part.endsWith(".lock"))
+
+export const parseMachineId = (text: string): MachineId | NameRefusal =>
+  text.length <= 64 && MACHINE.test(text) ? (text as MachineId) : refused("machine name", text)
+
+export const localMachine = (): MachineId => "local" as MachineId
+
+export const parseBranch = (text: string): Branch | NameRefusal =>
+  !text.startsWith("-") && text !== "HEAD" && isRefPath(text) ? (text as Branch) : refused("branch name", text)
+
+export const parseRefName = (text: string): RefName | NameRefusal =>
+  text.startsWith("refs/") && isRefPath(text.slice("refs/".length)) ? (text as RefName) : refused("full ref name", text)
+
+export const parseCommitId = (text: string): CommitId | NameRefusal =>
+  COMMIT.test(text) ? (text as CommitId) : refused("commit id", text)
+
+export const branchRef = (branch: Branch): RefName => `refs/heads/${branch}` as RefName
+
+const GROUP_ID = /^(\d+)@(-?\d+)$/
+
+export const parseGroupId = (text: string): GroupId | NameRefusal => {
+  const found = GROUP_ID.exec(text)
+  if (found === null) return refused("process group id", text)
+  const pgid = Number(found[1])
+  const boot = Number(found[2])
+  if (!Number.isSafeInteger(pgid) || !Number.isSafeInteger(boot)) return refused("process group id", text)
+  return mintGroupId(pgid, boot)
+}

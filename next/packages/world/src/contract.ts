@@ -1,0 +1,448 @@
+import { describe, expect, test } from "bun:test"
+
+import {
+  FileError,
+  KILLED,
+  command,
+  groupIdText,
+  parseGroupId,
+  sleep,
+  succeeded,
+  type Clock,
+  type Env,
+  type FileErrorKind,
+  type Files,
+  type Group,
+  type GroupId,
+  type Http,
+  type Ids,
+  type Lock,
+  type Piped,
+  type Processes,
+  type Random,
+} from "./index"
+
+const STEP = 20
+const A_DAY_S = 24 * 60 * 60
+
+const text = (bytes: Uint8Array): string => new TextDecoder().decode(bytes)
+const bytes = (words: string): Uint8Array => new TextEncoder().encode(words)
+
+const settled = async (promise: Promise<unknown>): Promise<boolean> => {
+  let done = false
+  void promise.then(() => { done = true }, () => { done = true })
+  await Promise.resolve()
+  await Promise.resolve()
+  return done
+}
+
+export type TimeSubject = {
+  readonly clock: Clock
+  pass(ms: number): Promise<void>
+}
+
+export const timeContract = (adapter: string, make: () => TimeSubject): void => {
+  describe(`${adapter} time`, () => {
+    test("the clock moves with the time that passes and never runs backwards", async () => {
+      const { clock, pass } = make()
+      const [start, wall] = [clock.monotonic(), clock.now()]
+      await pass(STEP)
+      expect(clock.monotonic() - start).toBeGreaterThanOrEqual(STEP)
+      expect(clock.now()).toBeGreaterThanOrEqual(wall)
+    })
+
+    test("a sleep of no time resolves without time passing", async () => {
+      const { clock } = make()
+      expect(await settled(sleep(clock, 0, null))).toBe(true)
+    })
+
+    test("a later sleep resolves only once that much time has passed", async () => {
+      const { clock, pass } = make()
+      const start = clock.monotonic()
+      const later = sleep(clock, STEP, null)
+      expect(await settled(later)).toBe(false)
+      await pass(STEP)
+      await later
+      expect(clock.monotonic() - start).toBeGreaterThanOrEqual(STEP)
+    })
+
+    test("timers due within one passage run soonest first", async () => {
+      const { clock, pass } = make()
+      const ran: string[] = []
+      clock.setTimeout(() => ran.push("late"), STEP * 2)
+      clock.setTimeout(() => ran.push("soon"), STEP)
+      await pass(STEP * 2)
+      expect(ran).toEqual(["soon", "late"])
+    })
+
+    test("a cleared timer never runs", async () => {
+      const { clock, pass } = make()
+      const ran: string[] = []
+      const handle = clock.setTimeout(() => ran.push("cleared"), STEP)
+      clock.clearTimeout(handle)
+      await pass(STEP * 2)
+      expect(ran).toEqual([])
+    })
+
+    test("an aborted sleep rejects with its reason, and one aborted before it starts rejects at once", async () => {
+      const { clock } = make()
+      const before = new AbortController()
+      before.abort("gone already")
+      await expect(sleep(clock, STEP, before.signal)).rejects.toBe("gone already")
+      const during = new AbortController()
+      const sleeping = sleep(clock, STEP * 50, during.signal)
+      during.abort("no longer wanted")
+      await expect(sleeping).rejects.toBe("no longer wanted")
+    })
+  })
+}
+
+export const idsContract = (adapter: string, make: () => Ids): void => {
+  describe(`${adapter} ids`, () => {
+    test("every id minted is new", () => {
+      const ids = make()
+      expect(new Set(Array.from({ length: 100 }, () => ids.mint())).size).toBe(100)
+    })
+  })
+}
+
+const DRAW = 33
+
+export const randomContract = (adapter: string, make: () => Random): void => {
+  describe(`${adapter} random`, () => {
+    test("a draw fills every byte it is given, and no two draws are alike", () => {
+      const random = make()
+      const draws = Array.from({ length: 16 }, () => {
+        const draw = new Uint8Array(DRAW)
+        random.fill(draw)
+        return draw
+      })
+      expect(new Set(draws.map((draw) => draw.join(","))).size).toBe(draws.length)
+      const written = Array.from({ length: DRAW }, (_, at) => draws.some((draw) => draw[at] !== 0))
+      expect(written.every(Boolean)).toBe(true)
+    })
+
+    test("a draw larger than the system hands out at once is filled whole", () => {
+      const draw = new Uint8Array(70_000)
+      make().fill(draw)
+      expect(draw.subarray(draw.length - 64).some((byte) => byte !== 0)).toBe(true)
+    })
+  })
+}
+
+export type EnvSubject = {
+  readonly env: Env
+  readonly set: readonly [string, string]
+  readonly unset: string
+}
+
+export const envContract = (adapter: string, make: () => EnvSubject): void => {
+  describe(`${adapter} environment`, () => {
+    test("a variable reads back as it is set, alone and in the whole environment", () => {
+      const { env, set: [name, value] } = make()
+      expect(env.var(name)).toBe(value)
+      expect(env.vars()[name]).toBe(value)
+    })
+
+    test("a variable that is not set reads back as not set, alone and in the whole environment", () => {
+      const { env, unset } = make()
+      expect(env.var(unset)).toBeNull()
+      expect(Object.hasOwn(env.vars(), unset)).toBe(false)
+    })
+  })
+}
+
+export type Programs = {
+  readonly echo: string
+  readonly env: string
+  readonly sleep: string
+  readonly cat: string
+  readonly missing: string
+}
+
+export type ProcessesSubject = {
+  readonly processes: Processes
+  readonly cwd: string
+  readonly programs: Programs
+}
+
+const started = async (starting: ReturnType<Processes["group"]>): Promise<Group> => {
+  const result = await starting
+  if (result.kind !== "started") throw new Error(`the program did not start: ${JSON.stringify(result)}`)
+  return result.group
+}
+
+const startedPiped = async (starting: ReturnType<Processes["pipe"]>): Promise<Piped> => {
+  const result = await starting
+  if (result.kind !== "started") throw new Error(`the program did not start with pipes: ${JSON.stringify(result)}`)
+  return result.piped
+}
+
+const fromAnotherBoot = (id: GroupId): GroupId => {
+  const forged = parseGroupId(`${id.pgid}@${id.boot - A_DAY_S}`)
+  if ("kind" in forged) throw new Error("a group id from another boot did not read")
+  return forged
+}
+
+export const processesContract = (adapter: string, make: () => Promise<ProcessesSubject>): void => {
+  describe(`${adapter} processes`, () => {
+    test("a run ends with its program's code and what it printed", async () => {
+      const { processes, cwd, programs } = await make()
+      const echoed = await processes.run(command(programs.echo, ["hello"], cwd), null)
+      expect(succeeded(echoed)).toBe(true)
+      expect(text(echoed.stdout)).toBe("hello\n")
+    })
+
+    test("a child sees exactly the environment it was given", async () => {
+      const { processes, cwd, programs } = await make()
+      const shown = await processes.run({ ...command(programs.env, [], cwd), env: [["TEND_ONLY", "this"]] }, null)
+      expect(text(shown.stdout)).toBe("TEND_ONLY=this\n")
+    })
+
+    test("a missing program never starts: a run ends not started, a group and a pipe are refused as not found", async () => {
+      const { processes, cwd, programs } = await make()
+      expect((await processes.run(command(programs.missing, [], cwd), null)).exit.kind).toBe("not-started")
+      expect((await processes.group(command(programs.missing, [], cwd))).kind).toBe("not-found")
+      expect((await processes.pipe(command(programs.missing, [], cwd))).kind).toBe("not-found")
+    })
+
+    test("a run whose signal aborts rejects with the reason", async () => {
+      const { processes, cwd, programs } = await make()
+      const stop = new AbortController()
+      const running = processes.run(command(programs.sleep, ["30"], cwd), stop.signal)
+      stop.abort("no longer wanted")
+      await expect(running).rejects.toBe("no longer wanted")
+    })
+
+    test("a killed group ends by the kill signal", async () => {
+      const { processes, cwd, programs } = await make()
+      const group = await started(processes.group(command(programs.sleep, ["30"], cwd)))
+      expect(await group.kill()).toEqual({ kind: "signal", signal: KILLED })
+    })
+
+    test("a group's id reads back from the text it is stored as", async () => {
+      const { processes, cwd, programs } = await make()
+      const group = await started(processes.group(command(programs.sleep, ["30"], cwd)))
+      expect(parseGroupId(groupIdText(group.id))).toEqual(group.id)
+      await group.kill()
+    })
+
+    test("a group known only by its id is killed by it; an id from another boot kills nothing and answers false", async () => {
+      const { processes, cwd, programs } = await make()
+      const group = await started(processes.group(command(programs.sleep, ["30"], cwd)))
+      expect(processes.kill(fromAnotherBoot(group.id))).toBe(false)
+      expect(processes.kill(group.id)).toBe(true)
+      expect(await group.wait()).toEqual({ kind: "signal", signal: KILLED })
+      expect(processes.kill(group.id)).toBe(false)
+    })
+
+    test("a piped program reads what it is sent and prints to the reader; closing its input ends it", async () => {
+      const { processes, cwd, programs } = await make()
+      const cat = await startedPiped(processes.pipe(command(programs.cat, [], cwd)))
+      await cat.input.write(bytes("hello\n"))
+      await cat.input.close()
+      expect(text(await new Response(cat.output).bytes())).toBe("hello\n")
+      expect(await cat.group.wait()).toEqual({ kind: "code", code: 0 })
+    })
+  })
+}
+
+export type FilesSubject = {
+  readonly files: Files
+  readonly root: string
+}
+
+const refusedAs = async (work: Promise<unknown>): Promise<FileErrorKind | "answered"> => {
+  try {
+    await work
+    return "answered"
+  } catch (error) {
+    if (error instanceof FileError) return error.kind
+    throw error
+  }
+}
+
+const linkedTo = async (files: Files, path: string): Promise<string> => {
+  const found = await files.kind(path)
+  if (found.kind !== "symlink") throw new Error(`${path} did not read as a symlink: ${found.kind}`)
+  return found.to
+}
+
+const heldBy = async (files: Files, path: string): Promise<string> => {
+  const taken = await files.lock(path, "a second holder")
+  if (taken.kind !== "held") throw new Error(`a held file was not refused as held: ${path}`)
+  return taken.by
+}
+
+const locked = async (files: Files, path: string, holder: string): Promise<Lock> => {
+  const taken = await files.lock(path, holder)
+  if (taken.kind !== "locked") throw new Error(`${path} was refused, held by ${taken.by}`)
+  return taken.lock
+}
+
+export const filesContract = (adapter: string, make: () => Promise<FilesSubject>): void => {
+  describe(`${adapter} files`, () => {
+    test("a write makes the missing folders, a second write replaces the first, and a folder lists its entries sorted", async () => {
+      const { files, root } = await make()
+      await files.writeAtomic(`${root}/a/b/note.txt`, bytes("one"))
+      await files.writeAtomic(`${root}/a/b/note.txt`, bytes("two"))
+      expect(text(await files.read(`${root}/a/b/note.txt`))).toBe("two")
+      await files.writeAtomic(`${root}/a/c.txt`, bytes("c"))
+      expect(await files.list(`${root}/a`)).toEqual([`${root}/a/b`, `${root}/a/c.txt`])
+    })
+
+    test("a folder renamed takes its contents with it, and renaming what is not there is refused as missing", async () => {
+      const { files, root } = await make()
+      await files.writeAtomic(`${root}/a/b/note.txt`, bytes("two"))
+      await files.rename(`${root}/a/b`, `${root}/a/moved`)
+      expect(text(await files.read(`${root}/a/moved/note.txt`))).toBe("two")
+      expect(await refusedAs(files.read(`${root}/a/b/note.txt`))).toBe("missing")
+      expect(await refusedAs(files.rename(`${root}/nothing`, `${root}/x`))).toBe("missing")
+    })
+
+    test("a remove takes a file, or a folder and all inside it, and removing what is gone is no error", async () => {
+      const { files, root } = await make()
+      await files.writeAtomic(`${root}/a/b/note.txt`, bytes("two"))
+      await files.writeAtomic(`${root}/a/c.txt`, bytes("c"))
+      await files.remove(`${root}/a/c.txt`)
+      await files.remove(`${root}/a`)
+      await files.remove(`${root}/a`)
+      expect(await refusedAs(files.list(`${root}/a`))).toBe("missing")
+    })
+
+    test("a private write replaces the file and leaves no draft behind", async () => {
+      const { files, root } = await make()
+      await files.writePrivate(`${root}/own/secret`, bytes("one"))
+      await files.writePrivate(`${root}/own/secret`, bytes("two"))
+      expect(text(await files.read(`${root}/own/secret`))).toBe("two")
+      expect(await files.list(`${root}/own`)).toEqual([`${root}/own/secret`])
+    })
+
+    test("a program written is one the system may run, moves with its folder, and a plain write over it ends that", async () => {
+      const { files, root } = await make()
+      await files.writeProgram(`${root}/bin/run`, bytes("#!/bin/sh\n"))
+      await files.writeAtomic(`${root}/plain`, bytes("plain"))
+      expect(text(await files.read(`${root}/bin/run`))).toBe("#!/bin/sh\n")
+      expect(await files.isProgram(`${root}/bin/run`)).toBe(true)
+      expect(await files.isProgram(`${root}/plain`)).toBe(false)
+      await files.rename(`${root}/bin`, `${root}/moved`)
+      expect(await files.isProgram(`${root}/moved/run`)).toBe(true)
+      await files.writeAtomic(`${root}/moved/run`, bytes("plain"))
+      expect(await files.isProgram(`${root}/moved/run`)).toBe(false)
+      expect(await refusedAs(files.isProgram(`${root}/bin/run`))).toBe("missing")
+    })
+
+    test("a folder is made with those above it, a folder already there is no error, and neither replaces a file or is replaced by one", async () => {
+      const { files, root } = await make()
+      await files.createDirAll(`${root}/made/empty`)
+      await files.createDirAll(`${root}/made/empty`)
+      expect(await files.list(`${root}/made/empty`)).toEqual([])
+      await files.writeAtomic(`${root}/file`, bytes("file"))
+      expect(await refusedAs(files.createDirAll(`${root}/file`))).not.toBe("answered")
+      expect(await refusedAs(files.writeAtomic(`${root}/made/empty`, bytes("over")))).not.toBe("answered")
+    })
+
+    test("a lock names its holder, refuses a second holder by that name, and lets the next take it once released", async () => {
+      const { files, root } = await make()
+      const first = await locked(files, `${root}/held/writer.lock`, "the first")
+      expect(await heldBy(files, `${root}/held/writer.lock`)).toBe("the first")
+      expect(text(await files.read(`${root}/held/writer.lock`))).toBe("the first")
+      const other = await locked(files, `${root}/held/other.lock`, "two")
+      await first.release()
+      const second = await locked(files, `${root}/held/writer.lock`, "two")
+      expect(await heldBy(files, `${root}/held/writer.lock`)).toBe("two")
+      await Promise.all([other.release(), second.release()])
+    })
+
+    test("a symlink reads as one, is never made over anything, and a path through it reaches where it points", async () => {
+      const { files, root } = await make()
+      await files.writeAtomic(`${root}/kept/note.txt`, bytes("kept"))
+      await files.symlink("kept", `${root}/link`)
+      expect(await files.isSymlink(`${root}/link`)).toBe(true)
+      expect(await refusedAs(files.symlink("kept", `${root}/link`))).toBe("exists")
+      expect(await refusedAs(files.symlink("kept", `${root}/kept/note.txt`))).toBe("exists")
+      await files.writeAtomic(`${root}/link/through.txt`, bytes("through"))
+      expect(text(await files.read(`${root}/kept/through.txt`))).toBe("through")
+      expect(await files.list(`${root}/link`)).toEqual([`${root}/link/note.txt`, `${root}/link/through.txt`])
+    })
+
+    test("a path answers what it is itself, and only a symlink reads as one", async () => {
+      const { files, root } = await make()
+      await files.writeAtomic(`${root}/kept/note.txt`, bytes("kept"))
+      await files.symlink("kept", `${root}/link`)
+      await files.writeAtomic(`${root}/link/through.txt`, bytes("through"))
+      const plain = [`${root}/kept`, `${root}/link/through.txt`, `${root}/nothing`, `${root}/kept/note.txt/below`]
+      expect(await Promise.all(plain.map((path) => files.isSymlink(path)))).toEqual([false, false, false, false])
+      expect((await Promise.all(plain.map((path) => files.kind(path)))).map((found) => found.kind)).toEqual(["folder", "file", "missing", "missing"])
+    })
+
+    test("removing a symlink removes it and never what it points to", async () => {
+      const { files, root } = await make()
+      await files.writeAtomic(`${root}/kept/note.txt`, bytes("kept"))
+      await files.symlink("kept", `${root}/link`)
+      await files.remove(`${root}/link`)
+      expect(await files.isSymlink(`${root}/link`)).toBe(false)
+      expect(await files.list(`${root}/kept`)).toEqual([`${root}/kept/note.txt`])
+    })
+
+    test("a symlink in a loop answers the path it holds, and a probe through the loop is an error", async () => {
+      const { files, root } = await make()
+      await files.symlink("loop", `${root}/loops/loop`)
+      expect(await linkedTo(files, `${root}/loops/loop`)).toBe("loop")
+      expect(await refusedAs(files.isSymlink(`${root}/loops/loop/below`))).not.toBe("answered")
+      expect(await refusedAs(files.canonicalize(`${root}/loops/loop`))).not.toBe("answered")
+    })
+
+    test("a path resolves as the system's does: each symlink followed, a `..` taken from where it points", async () => {
+      const { files, root } = await make()
+      const resolved = await files.canonicalize(root)
+      await files.writeAtomic(`${root}/deep/in/note.txt`, bytes("deep"))
+      await files.symlink("./deep/in", `${root}/up`)
+      expect(await linkedTo(files, `${root}/up`)).toBe("./deep/in")
+      expect(await files.canonicalize(`${root}/up/note.txt`)).toBe(`${resolved}/deep/in/note.txt`)
+      expect(await files.canonicalize(`${root}/up/..`)).toBe(`${resolved}/deep`)
+      const missing = [`${root}/nothing`, `${root}/nothing/..`, `${root}/up/nothing`]
+      expect(await Promise.all(missing.map((path) => refusedAs(files.canonicalize(path))))).toEqual(["missing", "missing", "missing"])
+    })
+  })
+}
+
+export type HttpSubject = {
+  readonly http: Http
+  readonly base: string
+  readonly unreachable: string
+}
+
+const get = (url: string) => ({ method: "GET" as const, url, headers: [], body: new Uint8Array() })
+
+export const httpContract = (adapter: string, make: () => HttpSubject): void => {
+  describe(`${adapter} http`, () => {
+    test("a request is answered with its status and body", async () => {
+      const { http, base } = make()
+      const pong = await http.send(get(`${base}/ping`), null)
+      if (pong.kind !== "response") throw new Error(`ping was not answered: ${pong.kind}`)
+      expect([pong.status, text(pong.body)]).toEqual([200, "pong"])
+    })
+
+    test("a request's body reaches the server", async () => {
+      const { http, base } = make()
+      const echo = await http.send({ method: "POST", url: `${base}/echo`, headers: [["x-tend", "1"]], body: bytes("hi") }, null)
+      if (echo.kind !== "response") throw new Error(`echo was not answered: ${echo.kind}`)
+      expect(text(echo.body)).toBe("hi")
+    })
+
+    test("a host nothing listens on is unreachable", async () => {
+      const { http, unreachable } = make()
+      expect((await http.send(get(`${unreachable}/ping`), null)).kind).toBe("unreachable")
+    })
+
+    test("a request never answered ends only by its caller's signal, with its reason", async () => {
+      const { http, base } = make()
+      const deadline = new AbortController()
+      const stalled = http.send(get(`${base}/stall`), deadline.signal)
+      expect(await settled(stalled)).toBe(false)
+      deadline.abort("past its deadline")
+      await expect(stalled).rejects.toBe("past its deadline")
+    })
+  })
+}
