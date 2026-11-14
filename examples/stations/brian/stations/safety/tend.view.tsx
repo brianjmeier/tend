@@ -166,8 +166,7 @@ function HealthLine({ health }: { readonly health: SafetyDraw["health"] }) {
 	return <p data-safety-health="" className="m-0 px-3 text-meta text-ink">{[last, counts, route].join(" ")}</p>;
 }
 
-function RungState({ rung, live }: { readonly rung: Rung; readonly live: boolean }) {
-	if (!live) return null;
+function RungState({ rung }: { readonly rung: Rung }) {
 	if (rung.state === "in use") return <span data-rung-state="" className="text-meta text-ink">In use now.</span>;
 	if (rung.state === "standing by") return <span data-rung-state="" className="text-meta text-muted">Standing by.</span>;
 	const why = rung.why ?? "no reason given";
@@ -182,7 +181,7 @@ function ReviewersPlate({ reviewers }: { readonly reviewers: Reviewers }) {
 				<div key={`${String(at)}:${rung.label}`} data-reviewer-rung={String(at)} className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-[6px]">
 					<span className="w-5 flex-none font-mono text-fact text-muted">{String(at + 1)}.</span>
 					<span className="text-row-title text-ink">{rung.label}</span>
-					<span className="min-w-0 flex-1"><RungState rung={rung} live={reviewers.live} /></span>
+					<span className="min-w-0 flex-1"><RungState rung={rung} /></span>
 				</div>
 			))}
 			<p className="m-0 px-3 py-[6px] text-meta text-muted">Change it in Settings › Agents.</p>

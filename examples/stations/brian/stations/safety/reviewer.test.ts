@@ -1224,7 +1224,7 @@ describe("where a fresh reviewer runs", () => {
 	const FLASH = { provider: "litellm", modelId: "fireworks/global/deepseek-v4-1-flash" };
 
 	test("it spawns on the spawn route's program and model and names no account, so the daemon's ladder fills it", async () => {
-		const made = world({}, { spawnRoute: { program: "pi", model: FLASH } });
+		const made = world({}, { spawnRoute: { program: "pi", model: FLASH, account: null } });
 		void made.review(A);
 		await settle();
 		expect(made.spawned.map(({ program, model, account }) => ({ program, model, account }))).toEqual([{ program: "pi", model: FLASH.modelId, account: undefined }]);
@@ -1368,7 +1368,7 @@ describe("a reviewer riding the safety ladder", () => {
 			stationId: "safety", preamble: () => "PREAMBLE", clock: manualClock(0).clock, newCheckId: () => `chk-${String(++checks)}`, held: new Map(), maxReviews: 50, deadlineMs: 30 * MINUTE,
 			promptGraceMs: 300, restartWaitMs: 100, restartWaitMostMs: 300, settleMs: 50, outageAlertMs: 15 * MINUTE, standing: async () => "", onFresh: () => {}, report: (line) => { reports.push(line); },
 			unjudged: (reason) => ({ unjudged: true, reason }),
-			spawnRoute: () => ({ program: "pi", model: FLASH }),
+			spawnRoute: () => ({ program: "pi", model: FLASH, account: null }),
 			ladderRefusal: () => null,
 			blockedOf: async () => blockedBy(await kit.stations.ladder({ stationId: "safety" })),
 		});

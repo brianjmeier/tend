@@ -8,9 +8,9 @@ const FLASH = { provider: "litellm", modelId: "fireworks/global/deepseek-v4-1-fl
 const ladderOf = (rungs: readonly AgentChoice[]): AgentFallback => ({ rungs, rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [] } });
 
 describe("Safety's settings", () => {
-	test("with no ladder serving it, a reviewer spawns on DeepSeek Flash on pi, and the old reviewer ladder file is only named", () => {
+	test("with no ladder serving it, a reviewer spawns on DeepSeek Flash on pi pinned to tend-prs, and the old reviewer ladder file is only named", () => {
 		const settings = settingsOf({ HOME: "/home/brian" });
-		expect(settings.reviewerRoute).toEqual({ program: "pi", model: FLASH });
+		expect(settings.reviewerRoute).toEqual({ program: "pi", model: FLASH, account: "tend-prs" });
 		expect(settings.legacyLadderPath).toBe("/home/brian/.local/state/tend/safety/reviewers.json");
 	});
 });

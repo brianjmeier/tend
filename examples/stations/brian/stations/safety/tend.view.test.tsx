@@ -31,7 +31,6 @@ const DRAW: SafetyDraw = {
 	decisions: { machine: "local", proposed: [], saved: [], unreadable: null },
 	reviewers: {
 		name: "safety",
-		live: true,
 		rungs: [
 			{ label: "DeepSeek Flash on tend-prs", state: "spent", why: "Budget has been exceeded", until: "2026-11-14T00:00:00.000Z" },
 			{ label: "DeepSeek Flash on tend-backup", state: "in use", why: null, until: null },
@@ -191,13 +190,7 @@ describe("the Safety page's Reviewers plate", () => {
 		expect(plateOf(view).textContent).toContain("Change it in Settings › Agents.");
 	});
 
-	test("without the daemon's ladder read the rungs are listed with no state claimed", () => {
-		const { view } = mount({ ...DRAW, reviewers: { name: null, live: false, rungs: DRAW.reviewers!.rungs.map((rung) => ({ ...rung, state: "standing by", why: null, until: null })) } });
-		expect(rowsOf(view)).toHaveLength(3);
-		expect(rowsOf(view).map(stateOf)).toEqual([null, null, null]);
-	});
-
-	test("no plate while no ladder serves Safety", () => {
+	test("no plate while the safety ladder does not serve Safety", () => {
 		expect(mount({ ...DRAW, reviewers: null }).view.container.querySelector('[data-plate="reviewers"]')).toBeNull();
 	});
 });

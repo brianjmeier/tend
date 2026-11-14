@@ -72,7 +72,7 @@ export const settingsOf = (environment: Readonly<Record<string, string | undefin
 	const home = environment.HOME;
 	if (home === undefined || home === "") throw new Error("Safety needs HOME to find the shared rules file.");
 	return {
-		reviewerRoute: { program: "pi", model: FLASH },
+		reviewerRoute: { program: "pi", model: FLASH, account: "tend-prs" },
 		legacyLadderPath: stateRoot(environment, "safety", "reviewers.json"),
 		home,
 		rulesPath: environment.SAFETY_RULES_PATH ?? join(home, ".pi", "agent", "permissions.json"),

@@ -18,7 +18,7 @@ import { FIXERS, PR_SIDES } from "./lib/pr-station/side";
 import { PassStopped, passSteps } from "./lib/pass-step";
 import { createReviewer, REVIEWER_REF, stoppedVerdict, type HeldChecks, type SpawnRoute } from "./reviewer";
 import { blockedBy, inUseOf, ladderReadOf, reviewersOf } from "./ladder-read";
-import { ladderRefusalOf } from "./settings";
+import { ladderRefusalOf, rungLabel } from "./settings";
 import { gitRepoRisk, trustedGitConfigOf, type GitFiles } from "./git-config";
 import { classify, decodeRules, githubWriteOf, readsOnlyGit, isFastForwardPush, NO_TIERS, pushRefusal, pushTargetsOf, TIERS, type UnreadablePush, withoutRule, withProject, withRule, type ProjectRules, type RulesFile, type TierName } from "./rules";
 import { linearLineOf } from "./linear-line";
@@ -192,11 +192,15 @@ const slackSendName = (call: GatedCall): string | null => {
 
 type HoursGate = { kind: "open" } | { kind: "refused"; reason: string } | { kind: "hours"; reason: string };
 
-const spawnRouteOf = (fallback: AgentFallback | null, fallbackRoute: SpawnRoute | null): SpawnRoute | null => {
+const SAFETY_LADDER = "safety";
+
+const spawnRouteOf = (fallback: AgentFallback | null, pinned: SpawnRoute | null): SpawnRoute | null => {
 	const first = fallback?.rungs[0];
-	if (first === undefined) return fallbackRoute;
-	return first.model === undefined ? fallbackRoute : { program: first.program, model: first.model };
+	if (first?.model === undefined) return pinned;
+	return { program: first.program, model: first.model, account: null };
 };
+
+const pinnedLabelOf = (route: SpawnRoute | null): string | null => (route === null ? null : rungLabel({ program: route.program, account: route.account, model: route.model }));
 
 const stripFrontmatter = (text: string): string => text.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, "").trim();
 
@@ -236,14 +240,17 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 		const names = await seams.files.list(dirname(settings.legacyLadderPath)).catch(() => null);
 		if (names?.includes(basename(settings.legacyLadderPath)) === true) seams.report(`Safety ignores its old reviewer ladder in ${settings.legacyLadderPath}; its reviewers now ride the safety ladder in Settings › Agents.`);
 	};
-	const ride = (ctx: StationProps): Promise<void> => {
-		fallback = ctx.fallback ?? null;
+	const ride = async (tend: object, ctx: StationProps) => {
+		const ladder = await ladderOf(tend);
+		const riding = ladder?.name === SAFETY_LADDER;
+		fallback = riding ? ctx.fallback ?? null : null;
 		const refusal = ladderRefusalOf(fallback);
 		if (refusal !== null && !refusalsSaid.has(refusal)) {
 			refusalsSaid.add(refusal);
 			seams.report(`Safety refuses the ladder serving it, so it reviews no checks: ${refusal}`);
 		}
-		return noticeLegacy();
+		await noticeLegacy();
+		return riding ? ladder : null;
 	};
 	const ladderOf = async (tend: object) => {
 		const read = ladderReadOf(tend);
@@ -345,7 +352,7 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 
 	const check = async (tend: SafetyTend, request: CheckRequest, ctx: StationProps): Promise<CallVerdict> => {
 		if (ctx.signal.aborted) return STOPPED;
-		try { return await passSteps(ctx.signal)("permissions.judge", ride(ctx).then(() => checked(tend, request, ctx))); }
+		try { return await passSteps(ctx.signal)("permissions.judge", ride(tend, ctx).then(() => checked(tend, request, ctx))); }
 		catch (error) {
 			if (error instanceof PassStopped) return STOPPED;
 			throw error;
@@ -450,16 +457,17 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 	};
 
 	const draw = async (tend: SafetyTend, ctx: StationProps): Promise<void> => {
-		const [checks, file, standing, ladder] = await Promise.all([tend.permissions.checks({ limit: 200 }), rulesFile(), decisions.draw(ctx.machine), ladderOf(tend), ride(ctx)]);
-		const reviewers = reviewersOf(ladder, fallback);
-		await tend.draw(drawOf(checks.checks, decodeRules(file), settings.rulesPath, reviewer.alert(), reviewer.back(), standing, reviewers, healthOf(reviewer.health(), checks.checks, seams.clock.now(), inUseOf(reviewers))));
+		const [checks, file, standing, ladder] = await Promise.all([tend.permissions.checks({ limit: 200 }), rulesFile(), decisions.draw(ctx.machine), ride(tend, ctx)]);
+		const reviewers = ladder === null ? null : reviewersOf(ladder);
+		const route = reviewers === null ? pinnedLabelOf(settings.reviewerRoute) : inUseOf(reviewers);
+		await tend.draw(drawOf(checks.checks, decodeRules(file), settings.rulesPath, reviewer.alert(), reviewer.back(), standing, reviewers, healthOf(reviewer.health(), checks.checks, seams.clock.now(), route)));
 	};
 
 	const gated = async (tend: SafetyTend, sessions: readonly GatedSession[], ctx: StationProps): Promise<void> => {
 		if (ctx.signal.aborted) return;
 		try {
 			await passSteps(ctx.signal)("the policy", loadPolicy());
-			await ride(ctx);
+			await ride(tend, ctx);
 			brianSaid.gated(sessions);
 			gatedSessions = sessions;
 			await reviewer.gated(tend, ctx.sessions, sessions.map((session) => session.sessionId), ctx.signal);
@@ -483,7 +491,7 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 		loop: {
 			every: "30s",
 			run: async (tend, ctx) => {
-				await ride(ctx);
+				await ride(tend, ctx);
 				await reviewer.reconcile(tend, ctx.sessions);
 				await draw(tend, ctx);
 			},

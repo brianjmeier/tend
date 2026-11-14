@@ -32,7 +32,8 @@ export type HeldChecks = Map<string, HeldCheck>;
 
 export type VerdictInput = { check: string; allow: boolean; reason: string };
 
-export type SpawnRoute = { program: string; model: AgentModel };
+/** Where a fresh reviewer starts: a null account lets the ladder serving Safety pick the credential. */
+export type SpawnRoute = { program: string; model: AgentModel; account: string | null };
 
 export type ReviewerOptions = {
 	stationId: string;
@@ -384,7 +385,7 @@ export const createReviewer = (options: ReviewerOptions) => {
 			const standing = await standingOf(caller);
 			const prompt = briefed(true, standing, undefined, words);
 			const route = options.spawnRoute();
-			const { id } = await sessions.spawn({ displayName: "Safety reviewer", unlisted: true, refs: [REVIEWER_REF, reviewsRef(caller)], conversation: { keepAlive: false, prompt, ...(route === null ? {} : { program: route.program, model: route.model }) } });
+			const { id } = await sessions.spawn({ displayName: "Safety reviewer", unlisted: true, refs: [REVIEWER_REF, reviewsRef(caller)], conversation: { keepAlive: false, prompt, ...(route === null ? {} : { program: route.program, model: route.model, ...(route.account === null ? {} : { account: route.account }) }) } });
 			await ahead(id);
 			if (standing !== null) shown.set(id, standing);
 			const fresh = { id, reviews, briefed: true };

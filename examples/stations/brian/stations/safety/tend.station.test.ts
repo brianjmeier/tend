@@ -1030,32 +1030,48 @@ describe("Safety's reviewers ride the safety ladder", () => {
 	const RESETS = "2026-11-14T00:00:00.000Z";
 	const RUNGS: readonly AgentChoice[] = [{ program: "pi", account: "tend-prs", model: FLASH }, { program: "pi", account: "tend-backup", model: FLASH }];
 	const fallbackOf = (rungs: readonly AgentChoice[]): AgentFallback => ({ rungs, rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [] } });
-	const riding = (rungs: readonly AgentChoice[], read: LadderRead | null, files: Record<string, string> = {}) =>
-		world({ [RULES]: "{}", ...files }, new Map(), undefined, undefined, undefined, undefined, { fallback: fallbackOf(rungs), read, reviewerRoute: { program: "pi", model: FLASH } });
+	const PINNED = { program: "pi", model: FLASH, account: "tend-prs" };
+	const safetyLadder = (rungs: readonly AgentChoice[], name = "safety"): LadderRead => conversationTestKit({ ladder: { name, rungs } }).stations.ladder;
+	const served = (rungs: readonly AgentChoice[], read: LadderRead | null, files: Record<string, string> = {}) =>
+		world({ [RULES]: "{}", ...files }, new Map(), undefined, undefined, undefined, undefined, { fallback: fallbackOf(rungs), read, reviewerRoute: PINNED });
+	const riding = (rungs: readonly AgentChoice[], files: Record<string, string> = {}) => served(rungs, safetyLadder(rungs), files);
 	type Drawn = { reviewers: unknown; health: { route: string | null } };
 	const lastDraw = (made: ReturnType<typeof world>) => made.drawn.at(-1) as Drawn;
 	const push = callOf({ subject: "git push origin main" });
 
 	test("a reviewer spawns on the ladder's first program and model and names no account, so the daemon's ladder fills it", async () => {
-		const made = riding(RUNGS, null);
+		const made = riding(RUNGS);
 		void made.judge(push);
 		await settle();
 		expect(made.launches).toEqual([{ keepAlive: false, program: "pi", model: FLASH }]);
 	});
 
-	test("with no ladder serving Safety, a reviewer spawns on its default route, DeepSeek Flash on pi", async () => {
-		const made = world({ [RULES]: "{}" }, new Map(), undefined, undefined, undefined, undefined, { fallback: null, read: null, reviewerRoute: { program: "pi", model: FLASH } });
-		void made.judge(push);
-		await settle();
-		expect(made.launches).toEqual([{ keepAlive: false, program: "pi", model: FLASH }]);
-	});
+	for (const [name, read] of [
+		["on a Tend without the ladder read", null],
+		["while the default ladder still serves Safety, before the safety ladder is applied", safetyLadder([{ program: "pi", account: "work", model: { provider: "litellm", modelId: "anthropic/us/claude-opus-5-5" } }], "default")],
+	] as const) {
+		test(`${name}, a reviewer keeps today's route, DeepSeek Flash on pi pinned to tend-prs, and the ladder's price ceiling refuses nothing`, async () => {
+			const unpriced: AgentChoice = { program: "pi", account: "work", model: { provider: "litellm", modelId: "anthropic/us/claude-opus-5-5" } };
+			const made = served([unpriced], read);
+			const pending = made.judge(push);
+			await settle();
+			expect(made.launches).toEqual([{ keepAlive: false, ...PINNED }]);
+			expect(made.reported.filter((line) => line.includes("refuses the ladder"))).toEqual([]);
+			await made.station.loop!.run(made.tend, made.ctx);
+			expect(lastDraw(made).reviewers).toBeNull();
+			expect(lastDraw(made).health.route).toBe("DeepSeek Flash on tend-prs");
+			const checkId = /Check (chk-\d+)/.exec(made.spawned.join("\n"))![1]!;
+			await made.answer(checkId, true, "Brian asked for it.");
+			expect(await pending).toEqual({ allow: true, reason: "Brian asked for it." });
+		});
+	}
 
 	for (const [name, rung, refusal] of [
 		["a rung above the price ceiling", { program: "pi", account: "tend-prs", model: { provider: "litellm", modelId: "anthropic/us/claude-opus-5-5" } }, "anthropic/us/claude-opus-5-5 on tend-prs has no price, and Safety runs only on priced models."],
 		["a tend-base rung", { program: "pi", account: "tend-base", model: FLASH }, "DeepSeek Flash on tend-base runs on tend-base, which Brian keeps for other work: never run Safety on it."],
 	] as const) {
 		test(`${name} refuses every check with its reason, spawns no reviewer, and is said once`, async () => {
-			const made = riding([rung, RUNGS[1]!], null);
+			const made = riding([rung, RUNGS[1]!]);
 			await expect(made.judge(push)).rejects.toThrow(`Safety is unavailable: ${refusal}`);
 			await expect(made.judge(callOf({ sessionId: "worker-2", subject: "git push origin main" }))).rejects.toThrow(`Safety is unavailable: ${refusal}`);
 			await made.station.checker!.gated!(made.tend, [{ sessionId: "worker-3", callsign: "c", station: "workers" }], made.ctx);
@@ -1067,9 +1083,9 @@ describe("Safety's reviewers ride the safety ladder", () => {
 	test("the plate shows each rung's state from the daemon's ladder read and where to change it; the health line names the rung in use", async () => {
 		const kit = conversationTestKit({ ladder: { name: "safety", rungs: RUNGS } });
 		kit.ladder.mark({ program: "pi", account: "tend-prs", window: BUDGET_WINDOW, until: RESETS, reason: "Budget has been exceeded" });
-		const made = riding(RUNGS, kit.stations.ladder);
+		const made = served(RUNGS, kit.stations.ladder);
 		await made.station.loop!.run(made.tend, made.ctx);
-		expect(lastDraw(made).reviewers).toEqual({ name: "safety", live: true, rungs: [
+		expect(lastDraw(made).reviewers).toEqual({ name: "safety", rungs: [
 			{ label: "DeepSeek Flash on tend-prs", state: "spent", why: "Budget has been exceeded", until: RESETS },
 			{ label: "DeepSeek Flash on tend-backup", state: "in use", why: null, until: null },
 		] });
@@ -1077,30 +1093,15 @@ describe("Safety's reviewers ride the safety ladder", () => {
 		expect(made.station.actions!.setReviewers).toBeUndefined();
 	});
 
-	test("on a Tend without the ladder read, the plate lists the ladder's rungs with no state claimed, and checks are still reviewed", async () => {
-		const made = riding(RUNGS, null);
-		await made.station.loop!.run(made.tend, made.ctx);
-		expect(lastDraw(made).reviewers).toEqual({ name: null, live: false, rungs: [
-			{ label: "DeepSeek Flash on tend-prs", state: "standing by", why: null, until: null },
-			{ label: "DeepSeek Flash on tend-backup", state: "standing by", why: null, until: null },
-		] });
-		expect(lastDraw(made).health.route).toBe("DeepSeek Flash on tend-prs");
-		const pending = made.judge(push);
-		await settle();
-		const checkId = /Check (chk-\d+)/.exec(made.spawned.join("\n"))![1]!;
-		await made.answer(checkId, true, "Brian asked for it.");
-		expect(await pending).toEqual({ allow: true, reason: "Brian asked for it." });
-	});
-
 	test("an old reviewers.json is named once as ignored, never read for a ladder", async () => {
-		const made = riding(RUNGS, null, { [CHOICE]: JSON.stringify({ steps: [{ program: "claude-code", account: "work", model: "haiku" }] }) });
+		const made = riding(RUNGS, { [CHOICE]: JSON.stringify({ steps: [{ program: "claude-code", account: "work", model: "haiku" }] }) });
 		await made.station.loop!.run(made.tend, made.ctx);
 		void made.judge(push);
 		await settle();
 		await made.station.loop!.run(made.tend, made.ctx);
 		expect(made.reported.filter((line) => line.includes("reviewers.json"))).toEqual([`Safety ignores its old reviewer ladder in ${CHOICE}; its reviewers now ride the safety ladder in Settings › Agents.`]);
 		expect(made.launches).toEqual([{ keepAlive: false, program: "pi", model: FLASH }]);
-		const quiet = riding(RUNGS, null);
+		const quiet = riding(RUNGS);
 		await quiet.station.loop!.run(quiet.tend, quiet.ctx);
 		expect(quiet.reported.filter((line) => line.includes("reviewers.json"))).toEqual([]);
 	});

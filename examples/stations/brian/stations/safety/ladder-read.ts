@@ -1,4 +1,4 @@
-import type { AgentFallback, AgentModel } from "tend";
+import type { AgentModel } from "tend";
 
 /** The daemon's `stations.ladder` answer, declared here so Safety runs on a Tend that predates it. */
 export type StationLadderRung = { readonly program: string; readonly account: string; readonly model: AgentModel | null; readonly spent: { readonly window: string; readonly until: string | null; readonly reason: string | null } | null };
@@ -43,31 +43,18 @@ export const blockedBy = (ladder: StationLadder | null): Blocked => {
 	return { line, key: first.rung.account, remedy };
 };
 
-/** The Reviewers plate: each rung's state from the daemon's read, or the ladder's rungs alone when there is no read. */
-export const reviewersOf = (ladder: StationLadder | null, fallback: AgentFallback | null): ReviewersDraw | null => {
-	if (ladder !== null) {
-		const inUse = ladder.rungs.find((rung) => rung.spent === null);
-		return {
-			name: ladder.name,
-			live: true,
-			rungs: ladder.rungs.map((rung) => {
-				const label = labelOf(rung);
-				if (rung.spent !== null) return { label, state: "spent", why: rung.spent.reason ?? rung.spent.window, until: rung.spent.until };
-				return { label, state: rung === inUse ? "in use" : "standing by", why: null, until: null };
-			}),
-		};
-	}
-	if (fallback === null) return null;
+/** The Reviewers plate: each rung of the ladder serving Safety, with its state from the daemon's read. */
+export const reviewersOf = (ladder: StationLadder): ReviewersDraw => {
+	const inUse = ladder.rungs.find((rung) => rung.spent === null);
 	return {
-		name: null,
-		live: false,
-		rungs: fallback.rungs.map((choice) => ({ label: rungLabel({ program: choice.program, account: choice.account ?? null, model: choice.model ?? null }), state: "standing by", why: null, until: null })),
+		name: ladder.name,
+		rungs: ladder.rungs.map((rung) => {
+			const label = labelOf(rung);
+			if (rung.spent !== null) return { label, state: "spent", why: rung.spent.reason ?? rung.spent.window, until: rung.spent.until };
+			return { label, state: rung === inUse ? "in use" : "standing by", why: null, until: null };
+		}),
 	};
 };
 
-/** The label of the rung reviewers run on now, or null when none is known to be. */
-export const inUseOf = (reviewers: ReviewersDraw | null): string | null => {
-	if (reviewers === null) return null;
-	if (!reviewers.live) return reviewers.rungs[0]?.label ?? null;
-	return reviewers.rungs.find((rung) => rung.state === "in use")?.label ?? null;
-};
+/** The label of the rung reviewers run on now, or null when every rung is spent. */
+export const inUseOf = (reviewers: ReviewersDraw): string | null => reviewers.rungs.find((rung) => rung.state === "in use")?.label ?? null;

@@ -105,10 +105,13 @@ policy names it (`permissions.checker: "safety"`) and the doors it judges.
      ladder's first program and model and names no account; the daemon fills
      it. When a provider refuses a turn (over budget, signed out, a missing
      model, an outage), the daemon moves the reviewer to the ladder's next free
-     rung and replays the turn, so the check gets its verdict there. With no
-     ladder serving Safety, reviewers spawn on DeepSeek Flash on pi. The
-     Safety page's Reviewers plate shows each rung in use, spent (why, and when
-     it is tried again) or standing by, read from the daemon; it is read-only.
+     rung and replays the turn, so the check gets its verdict there. Safety
+     rides a ladder only when the daemon says the `safety` ladder serves it.
+     Until that ladder is applied to the machine, or on a Tend without the
+     ladder read, reviewers keep spawning on DeepSeek Flash on pi pinned to
+     `tend-prs`, and no ladder is refused. The Safety page's Reviewers plate
+     shows each rung in use, spent (why, and when it is tried again) or
+     standing by, read from the daemon; it is read-only.
      An old `reviewers.json` in Safety's state is named once as ignored.
    - When every rung is spent the daemon holds the reviewer. Safety refuses
      what it owes at once ("Safety is unavailable: every step of its ladder is
