@@ -222,6 +222,28 @@ base account, refuse a model with no price, and never fail open.
   copy of a rule. Its module map and cards in `../rust-rewrite/` stay as the
   reference until this build's own cards replace them.
 
+## Ruled on 2026-11-14, on the SDK of step 0
+
+Brian read the SDK and ruled these. They change what was ruled the day
+before; the lines above them stand until the SDK is rewritten to match.
+
+- **Pantry is not a role.** Its work, and Tunnels', is tools that Home
+  holds. No Tendy runs code in their name.
+- **Home's Tendy wears a role of its own, a special one**, with a better
+  name than Home. The name is open.
+- **One primitive for listening.** A monitor is one use of something more
+  general: a subscription, or a listener. The same primitive runs code,
+  builds monitors, and lets a board component follow Tend or the outside
+  world without an agent in the middle. Its shape is being agreed.
+- **Supervisors.** Some roles watch other Tendies and are invisible to them.
+  They act only when something particular happens. Safety is one. Others
+  that fit, and need not be built now: one that notices a Tendy struggling
+  with Tend, one that reports a Tendy that is stuck or has left its goal.
+  How the gate finds its judge follows from this.
+- **Stricter type checking in `next/` is right.**
+- **The name `Cx` said nothing.** What a call or a rule is handed is named
+  `tend`.
+
 ## Open
 
 - A bug found later in code both trees hold: fixed in `next/` only, unless
