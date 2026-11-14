@@ -111,6 +111,45 @@ neighbours reviewing.
 | 3 | Gardens, boards, code Tendies, monitors, asks, the PR roles | |
 | 4 | Comments, boot | The acceptance run on the Mac and the devbox |
 
+## How `next/` is written
+
+Every builder reads this before its first file.
+
+- **Where things live.** `next/packages/<module>/src` for what more than one
+  side shares (the wire, the world, the SDK, the ports, the app's packages),
+  `next/apps/daemon/src/<module>` for the daemon's modules,
+  `next/tools/<tool>` and `next/roles/<role>` for authored code, and
+  `next/tests/acceptance` for the acceptance run. A module's tests sit
+  beside its code as `*.test.ts`.
+- **A contract is three files.** `index.ts` holds the port: types, and pure
+  helpers over them. `fake.ts` holds the fake every later module builds
+  against. `contract.ts` exports the suite as a function that takes a
+  factory, and the fake and every real adapter run that one suite. A real
+  adapter that belongs with its port is `real.ts`.
+- **The reference.** The card in `../rust-rewrite/modules.md` and the crate
+  under `dioxus/crates/` say what the module does and what it must keep.
+  The TypeScript in the old tree is where code is copied from. Where the two
+  disagree on a board or a template, the old tree's `garden-*.ts` files win:
+  they are the newer ruling.
+- **Vocabulary.** A role (the Rust cards say scarf), a tool, a Tendy, a
+  garden, a board. `bun run check-next` fails on the old word and on any
+  import that leaves `next/`.
+- **Plain TypeScript.** `type` aliases with `readonly` fields; a union with a
+  `kind` field where Rust has an enum; `T | null` where Rust has `Option`;
+  required fields, no optional field with a default. Plain `async`/`await`;
+  where dropping a Rust future cancels it, the TypeScript takes an
+  `AbortSignal`. Effect only inside the daemon. No comment that explains the
+  code, no nested ternary, no `continue`.
+- **IO is injected.** Only a `real.ts` reads the clock, arms a timer, draws
+  randomness, reads the environment, touches files, starts a process or
+  opens a connection. Everything else takes the world.
+- **Tests first, through the interface.** A test asserts what a caller can
+  observe and fakes only the world's edge.
+- **One commit per kept thing**, with its tests, its subject ending in where
+  it came from: `feat(next): the manual clock (from packages/kit/test-support/manual-timers.ts)`.
+- **The checks.** `bun test next/<folder>`, `bun run check-types:next`,
+  `bun run check-next`.
+
 ## Fixes to carry
 
 Upkeep stopped on 2026-11-14 with main at `ecc8518cf5` (alpha.260). Its
