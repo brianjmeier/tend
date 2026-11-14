@@ -1,0 +1,7 @@
+[
+  "person",
+  { "session": "quiet-heron" },
+  { "tendy": "pool-watcher" },
+  "tend",
+  { "machine": "devbox" }
+]

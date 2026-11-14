@@ -1,0 +1,11 @@
+[
+  {
+    "comments": {
+      "to": "s-quiet-heron",
+      "comments": [
+        { "page": "report", "element": "#totals", "quote": "41 refunds", "body": "Split by day", "mark": { "line": { "from": { "x": 0, "y": 0 }, "to": { "x": 10, "y": 0 } } } },
+        { "page": "report", "element": "#footer", "quote": "", "body": "Remove", "mark": null }
+      ]
+    }
+  }
+]

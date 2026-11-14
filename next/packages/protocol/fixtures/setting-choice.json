@@ -1,0 +1,4 @@
+[
+  { "garden": "home", "id": "appearance.theme", "path": [], "value": "light" },
+  { "garden": "payments", "id": "plan.columns", "path": ["build", "auto"], "value": false }
+]

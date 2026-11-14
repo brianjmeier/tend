@@ -1,0 +1,10 @@
+[
+  { "state": "working", "verb": "reading" },
+  { "state": "stalled", "silentFor": 1080000 },
+  { "state": "waitingOnYou", "ask": "ask-7", "since": "2026-10-28T10:02:00Z" },
+  { "state": "done", "handedTo": "reviewer" },
+  { "state": "done", "handedTo": null },
+  { "state": "waits", "forStep": "spec" },
+  { "state": "idle" },
+  { "state": "stoppedByDaemon" }
+]

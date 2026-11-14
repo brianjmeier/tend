@@ -1,0 +1,72 @@
+import { describe, expect, test } from "bun:test"
+
+import { answer, closest, done, doneCodec, doneWith, hand, machineFaultWords, type MachineFault } from "./answer"
+import { decodeWith } from "./decode"
+
+describe("an answer", () => {
+  test("a done answer says what happened: one that names no field is refused, so a success that says nothing cannot cross the wire", () => {
+    expect(decodeWith(doneCodec, {})).toEqual({ kind: "refused", why: "value: a done answer must say what happened" })
+    expect(decodeWith(answer, { done: {} }).kind).toBe("refused")
+    expect(doneWith(done("sent", "3 files"), "to", "s-quiet-heron")).toEqual({ sent: "3 files", to: "s-quiet-heron" } as never)
+  })
+
+  test("a queued answer names the ask it waits on by the id the daemon minted", () => {
+    expect(decodeWith(answer, { queued: { waitsFor: "the person to answer", on: { ask: "ask-7" } } })).toEqual({
+      kind: "decoded",
+      value: { kind: "queued", condition: { waitsFor: "the person to answer", on: { kind: "ask", ask: "ask-7" } } },
+    } as never)
+  })
+
+  test("an answer that is not one of done, queued or refused is refused", () => {
+    expect(decodeWith(answer, { parked: { why: "x" } }).kind).toBe("refused")
+    expect(decodeWith(answer, { done: { a: 1 }, refused: { kind: "gone", why: "x" } }).kind).toBe("refused")
+    expect(decodeWith(answer, "done").kind).toBe("refused")
+  })
+
+  test("a refusal refuses a field it does not name", () => {
+    expect(decodeWith(answer, { refused: { kind: "gone", why: "ended", hint: "retry" } }).kind).toBe("refused")
+  })
+})
+
+describe("whose hand", () => {
+  test("is the person, a session, a code Tendy, Tend or another machine, and nothing else", () => {
+    expect(decodeWith(hand, "person")).toEqual({ kind: "decoded", value: { kind: "person" } })
+    expect(decodeWith(hand, { machine: "devbox" })).toEqual({ kind: "decoded", value: { kind: "machine", machine: "devbox" } })
+    expect(decodeWith(hand, { role: "reviewer" }).kind).toBe("refused")
+    expect(decodeWith(hand, "session").kind).toBe("refused")
+    expect(decodeWith(hand, { session: "has space" }).kind).toBe("refused")
+  })
+})
+
+describe("closest", () => {
+  test("offers up to three live names, the longest shared start first, ties in the order given", () => {
+    expect(closest("quiet-hero", ["bold-finch", "quiet-hare", "quiet-heron", "quick", "calm-otter"])).toEqual(["quiet-heron", "quiet-hare", "quick"])
+    expect(closest("x", ["a", "b"])).toEqual(["a", "b"])
+    expect(closest("x", [])).toEqual([])
+  })
+})
+
+describe("a machine fault", () => {
+  const fault = (reason: MachineFault["reason"], waited: number): MachineFault => ({ id: "devbox", procedure: "sessions.prompt", reason, waited })
+  const faults = [
+    fault({ kind: "signedOut" }, 0),
+    fault({ kind: "unreachable" }, 1200),
+    fault({ kind: "refused", why: "the checkout is gone" }, 340),
+    fault({ kind: "deadline" }, 30000),
+  ]
+
+  test("A machine fault's words name that machine and the procedure, never the caller's own daemon", () => {
+    faults.forEach((each) => {
+      const words = machineFaultWords(each)
+      expect(words).toContain("devbox")
+      expect(words).toContain("sessions.prompt")
+      expect(words).not.toMatch(/this daemon|this machine|local/i)
+    })
+    expect(faults.map(machineFaultWords)).toEqual([
+      "devbox is signed out, so sessions.prompt did not reach it; sign in to devbox again",
+      "the link to devbox is down, so sessions.prompt got no answer",
+      "devbox refused sessions.prompt: the checkout is gone",
+      "devbox did not answer sessions.prompt within 30 s; it may have run",
+    ])
+  })
+})

@@ -1,0 +1,15 @@
+[
+  { "done": { "sent": "3 files" } },
+  { "queued": { "waitsFor": "the reviewer to free a slot", "on": "authored" } },
+  { "queued": { "waitsFor": "Automations are off", "on": "automations" } },
+  { "queued": { "waitsFor": "the person to answer", "on": { "ask": "ask-7" } } },
+  { "refused": { "kind": { "unknown": { "closest": ["quiet-heron", "quiet-hare"] } }, "why": "no session is called quiet-hero" } },
+  { "refused": { "kind": "gone", "why": "the session ended at 10:04" } },
+  { "refused": { "kind": "denied", "why": "the gate refused it" } },
+  { "refused": { "kind": "unreachable", "why": "the devbox is unreachable" } },
+  { "refused": { "kind": "invalid", "why": "the branch name has a space" } },
+  { "refused": { "kind": { "machine": { "id": "devbox", "procedure": "sessions.prompt", "reason": { "reason": "signedOut" }, "waited": 0 } }, "why": "devbox is signed out, so sessions.prompt did not reach it; sign in to devbox again" } },
+  { "refused": { "kind": { "machine": { "id": "devbox", "procedure": "sessions.prompt", "reason": { "reason": "unreachable" }, "waited": 1200 } }, "why": "the link to devbox is down, so sessions.prompt got no answer" } },
+  { "refused": { "kind": { "machine": { "id": "devbox", "procedure": "sessions.files.list", "reason": { "reason": "refused", "why": "the checkout is gone" }, "waited": 340 } }, "why": "devbox refused sessions.files.list: the checkout is gone" } },
+  { "refused": { "kind": { "machine": { "id": "devbox", "procedure": "boards.present", "reason": { "reason": "deadline" }, "waited": 30000 } }, "why": "devbox did not answer boards.present within 30 s; it may have run" } }
+]

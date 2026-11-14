@@ -1,0 +1,5 @@
+[
+  { "view": { "kind": "prose", "markdown": "3 open" } },
+  { "page": { "page": "report", "body": { "html": "<h1>Refunds</h1>" } } },
+  { "page": { "page": "notes", "body": { "markdown": "# Notes" } } }
+]

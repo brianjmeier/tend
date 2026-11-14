@@ -1,0 +1,5 @@
+[
+  { "id": "builder", "name": "Builder", "slot": 1, "codeOnly": false, "base": true, "pickable": true },
+  { "id": "pantry", "name": "Pantry", "slot": 0, "codeOnly": true, "base": true, "pickable": false },
+  { "id": "refund-checker", "name": "Refund checker", "slot": 5, "codeOnly": false, "base": false, "pickable": true }
+]
