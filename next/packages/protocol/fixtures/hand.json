@@ -3,10 +3,6 @@
     "kind": "person"
   },
   {
-    "kind": "session",
-    "session": "quiet-heron"
-  },
-  {
     "kind": "tendy",
     "tendy": "pool-watcher"
   },

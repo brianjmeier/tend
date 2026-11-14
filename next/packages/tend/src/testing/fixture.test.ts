@@ -1,39 +1,96 @@
 import { expect, test } from "bun:test"
 
-import { done, type SessionId } from "tend"
-import { fixtureRole, fixtureTool, garden } from "tend/testing"
+import { done, type Hand, type TendyId } from "tend"
+import { fixtureRole, fixtureSupervisor, fixtureTool, garden } from "tend/testing"
 
-const planted = () => garden({ tools: [fixtureTool], roles: [fixtureRole] })
+const DAY = 86_400_000
+const HOUR = 3_600_000
 
-test("the fixture role counts each start through its typed wrapper, as an agent's call would", async () => {
-  const g = planted()
-  const tend = g.wear("counter")
-  expect(await g.emit(tend, { kind: "started" })).toEqual([{ rule: "count-starts" as never, outcome: { kind: "settled" } }])
-  await g.emit(g.wear("counter"), { kind: "started" })
-  expect(await tend.call("tally.read", { name: "starts" })).toEqual(done("count", 2))
+const planted = () => garden({ tools: [fixtureTool], roles: [fixtureRole, fixtureSupervisor] })
+
+const tendyOf = (who: Hand): TendyId => {
+  if (who.kind !== "tendy") throw new Error("the test wore no Tendy")
+  return who.tendy
+}
+
+test("a builder leases a database and gets the same one back until it gives it back", async () => {
+  const builder = planted().wear("builder")
+  expect(await builder.call("databases.lease", {})).toEqual(done("database", "db-1"))
+  expect(await builder.call("databases.lease", {})).toEqual(done("database", "db-1"))
+  expect(await builder.call("databases.held", {})).toEqual(done("database", "db-1"))
+  await builder.call("databases.release", {})
+  expect(await builder.call("databases.held", {})).toEqual(done("database", null))
 })
 
-test("a rule whose typed wrapper meets a queued call parks its caller, never fails", async () => {
+test("the databases tool takes back a lease left idle past its limit, in Tend's hand with no Tendy", async () => {
   const g = planted()
-  const tend = g.wear("counter")
-  const ran = await g.emit(tend, { kind: "mail", from: { kind: "person" }, body: "count again" })
-  expect(ran).toEqual([{ rule: "wait-for-tally" as never, outcome: { kind: "parked", condition: { waitsFor: "the person to open the tally", on: { kind: "authored" } } } }])
+  const builder = g.wear("builder")
+  await builder.call("databases.lease", {})
+  await g.advance(DAY)
+  expect(await builder.call("databases.held", {})).toEqual(done("database", "db-1"))
+  const looked = await g.advance(HOUR)
+  expect(looked).toContainEqual({ listener: "take-back-idle" as never, for: { kind: "tend" }, seen: "acting" })
+  await g.acted()
+  expect(await builder.call("databases.held", {})).toEqual(done("database", null))
 })
 
-test("the fixture tool's store is shared by every caller and its step is the person's to choose", async () => {
+test("the idle limit is the person's to choose", async () => {
   const g = planted()
-  g.choose("tally.step", 5)
-  await g.wear("counter").call("tally.add", { name: "cups" })
-  expect(await g.wear("counter").call("tally.add", { name: "cups" })).toEqual(done("count", 10))
+  g.choose("databases.idleLimit", HOUR / 2)
+  const builder = g.wear("builder")
+  await builder.call("databases.lease", {})
+  await g.advance(HOUR)
+  await g.acted()
+  expect(await builder.call("databases.held", {})).toEqual(done("database", null))
 })
 
-test("a session the roster holds is let go of by the fixture tool when it leaves", async () => {
+test("Home's board reads the leases the databases tool publishes by name", async () => {
   const g = planted()
-  const started = await g.wear("counter").start("counter", "Count with `tally.add`.")
-  const session = (started.kind === "done" ? started.done.started : null) as SessionId
-  const worker = g.wearAs("counter", { kind: "session", session })
-  await worker.call("tally.add", { name: "plates" })
-  expect(await worker.call("tally.last", {})).toEqual(done("name", "plates"))
-  await g.leave(session)
-  expect(await worker.call("tally.last", {})).toEqual(done("name", null))
+  const builder = g.wear("builder")
+  await builder.call("databases.lease", {})
+  expect(g.published("databases.leases")).toBeNull()
+  await g.advance(60_000)
+  const holder = tendyOf(builder.caller.who)
+  expect(g.published("databases.leases")).toEqual({ from: "databases", items: [{ id: "db-1", title: "db-1", end: holder, word: null, tone: "plain" }] })
+  expect(g.sources()).toEqual({ "databases.leases": { shape: "list", params: [] } })
+})
+
+test("a builder holding a database is reminded every hour to give it back, by mail to itself", async () => {
+  const g = planted()
+  const builder = g.wear("builder")
+  await g.advance(HOUR)
+  expect(g.record().mails).toEqual([])
+  await builder.call("databases.lease", {})
+  await g.advance(HOUR)
+  await g.acted()
+  const holder = tendyOf(builder.caller.who)
+  expect(g.record().mails).toEqual([
+    { by: { kind: "tendy", tendy: holder }, to: holder, body: "You still hold db-1. Give it back with `databases.release` once the tests pass." },
+  ])
+})
+
+test("safety lets a read through, asks the person before a write, and settles the write from the answer", async () => {
+  const g = planted()
+  g.supervise(g.home, "safety")
+  const builder = g.wear("builder")
+  expect(await builder.call("databases.held", {})).toEqual(done("database", null))
+  const asked = await builder.call("databases.lease", {})
+  expect(asked.kind).toBe("queued")
+  const ask = g.record().asks[0]!
+  expect(ask.questions[0]?.question).toBe("Let it call databases.lease?")
+  expect(await g.answer(ask.id, "Let it through")).toEqual(done("database", "db-1"))
+  await builder.call("databases.release", {})
+  const second = g.record().asks[1]!
+  const kept = await g.answer(second.id, "Keep it out")
+  expect(kept.kind === "refused" && kept.refusal.why).toBe("safety refused databases.release: the person kept it out")
+  expect(g.record().mails).toEqual([])
+})
+
+test("a Tendy that leaves gives its database back", async () => {
+  const g = planted()
+  const builder = g.wear("builder")
+  const other = g.wear("builder")
+  await builder.call("databases.lease", {})
+  await g.leave(tendyOf(builder.caller.who))
+  expect(await other.call("databases.lease", {})).toEqual(done("database", "db-1"))
 })

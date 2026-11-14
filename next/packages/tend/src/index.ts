@@ -3,16 +3,19 @@ export type {
   Action,
   ActionDeclaration,
   Actions,
+  Listener,
+  ListenerDeclaration,
+  PublishDeclaration,
+  Published,
   Role,
   RoleDeclaration,
-  Rule,
-  RuleDeclaration,
-  Runs,
   SecretDecl,
   SecretDeclaration,
   SettingDecl,
   SettingDeclaration,
   SkillDeclaration,
+  Supervisor,
+  SupervisorDeclaration,
   Tool,
   ToolDeclaration,
 } from "./declare"
@@ -20,38 +23,43 @@ export { done, doneAll, outcomeOf, queued, refusal, refused, valueOf } from "./a
 export type { Got, Outcome, Refusing, Waiting } from "./answers"
 export type { ActionInputSchema, InferActionInput, SchemaNode, ToolJsonSchema } from "./action-schema"
 export { expandToJsonSchema } from "./action-schema"
-export type { Tend, Host, Opening, Run, SettingRead, SettingValue, Store, Written } from "./tend"
-export { openRun, runAction, runRule, startsIn, TOOL_DEADLINE_MS } from "./tend"
-export { ActionName, CallName, callName, MonitorId, RuleId, ToolId, toolOf } from "./ids"
-export { briefNames, EVENT_KINDS, report, REPORT_CHARS } from "./work"
-export type { Event, EventKind, Monitored, MonitorSpec, Report, Then, When, Work } from "./work"
-export { ambiguousSession, byCaller, callHash, VERDICT_CALL, callsignKey, findSession, getSession, peersOf, readsGarden, sessionsNamed, settledBy, treeBelow } from "./ports"
+export type { Host, ListenerText, Look, Opening, Run, SettingRead, SettingValue, Store, Tend, Written } from "./tend"
+export { openRun, runAction, runRuling, runThen, runWhen, TOOL_DEADLINE_MS } from "./tend"
+export { ActionName, CallName, callName, ListenerId, PublishedName, sourceName, ToolId, toolOf } from "./ids"
+export { briefNames, report, REPORT_CHARS } from "./work"
+export type { ListenerSource, Report, Work } from "./work"
+export { ambiguousTendy, byCaller, callHash, coveredBy, findTendy, getTendy, nameKey, peersOf, seenBy, settledBy, standsIn, supervisorsOver, tendiesNamed, treeBelow } from "./ports"
 export type {
   Admission,
   Admit,
   Admitted,
   Allowed,
+  AskedOption,
   Call,
   CallHash,
   CallKind,
   Caller,
+  Checked,
   Checker,
   Gated,
   GatedCall,
-  Judge,
-  Judgment,
+  Isolate,
+  Isolated,
   Listed,
   MadeBy,
   McpTools,
+  Picked,
+  Picks,
   Quoted,
   Repeat,
   RoleBook,
   Roster,
   RosterEntry,
+  Ruling,
   Said,
-  SessionLookup,
-  SessionRef,
   Settle,
+  TendyLookup,
+  TendyRef,
   Telling,
   Told,
   ToolListing,
@@ -60,7 +68,7 @@ export type {
   Verdict,
   Words,
 } from "./ports"
-export { dict, flag, json, list, nullable, real, struct, text, whole, words } from "../../protocol/src/index"
+export { decodeWith, dict, flag, json, list, nullable, real, struct, text, whole, words } from "../../protocol/src/index"
 export type {
   Answer,
   Answered,
@@ -71,17 +79,17 @@ export type {
   Condition,
   Control,
   Decoder,
-  GardenId,
   Hand,
   Json,
   PageBody,
   Refusal,
   RefusalKind,
   RoleId,
-  RoleName,
-  SessionId,
   Setting,
+  Shape,
   Skill,
+  StarterBoardName,
+  TendyId,
   ThreadId,
   View,
   Waits,

@@ -1,0 +1,27 @@
+[
+  {
+    "id": "t-juniper",
+    "name": "juniper",
+    "role": "home",
+    "parent": null,
+    "machine": "mac",
+    "supervisors": [
+      "safety"
+    ],
+    "state": {
+      "kind": "idle"
+    }
+  },
+  {
+    "id": "t-quiet-heron",
+    "name": "quiet-heron",
+    "role": "builder",
+    "parent": "t-juniper",
+    "machine": "devbox",
+    "supervisors": [],
+    "state": {
+      "kind": "done",
+      "handedTo": "reviewer"
+    }
+  }
+]

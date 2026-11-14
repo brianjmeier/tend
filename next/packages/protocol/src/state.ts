@@ -1,11 +1,11 @@
 import { at, nullable, text, union, whole, type At } from "./decode"
-import { AskId, RoleName } from "./ids"
+import { AskId, RoleId } from "./ids"
 
 export type WorkState =
   | { readonly kind: "working"; readonly verb: string }
   | { readonly kind: "stalled"; readonly silentFor: number }
   | { readonly kind: "waitingOnYou"; readonly ask: AskId; readonly since: At }
-  | { readonly kind: "done"; readonly handedTo: RoleName | null }
+  | { readonly kind: "done"; readonly handedTo: RoleId | null }
   | { readonly kind: "waits"; readonly forStep: string }
   | { readonly kind: "idle" }
   | { readonly kind: "stoppedByDaemon" }
@@ -14,7 +14,7 @@ export const workState = union<WorkState>({
   working: { verb: text },
   stalled: { silentFor: whole },
   waitingOnYou: { ask: AskId, since: at },
-  done: { handedTo: nullable(RoleName) },
+  done: { handedTo: nullable(RoleId) },
   waits: { forStep: text },
   idle: {},
   stoppedByDaemon: {},

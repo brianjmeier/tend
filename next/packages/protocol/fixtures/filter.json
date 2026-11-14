@@ -17,13 +17,13 @@
   {
     "text": "",
     "clauses": {
-      "session": [
-        "s-calm-otter",
-        "s-quiet-heron"
+      "tendy": [
+        "t-calm-otter",
+        "t-quiet-heron"
       ]
     },
     "options": {
-      "group": "session",
+      "group": "tendy",
       "sort": "newest"
     }
   }

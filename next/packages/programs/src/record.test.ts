@@ -16,7 +16,7 @@ const plan = (): LaunchPlan => ({
   guidance: tendGuidance(),
   skills: [],
   route: { program: NAME, credential: { kind: "own" }, model: ModelId.spelled("provider-a:large"), effort: null },
-  mcp: { command: "/opt/tend/helper", args: ["mcp"], env: { TEND_SESSION_TOKEN: TOKEN } },
+  mcp: { command: "/opt/tend/helper", args: ["mcp"], env: { TEND_TENDY_TOKEN: TOKEN } },
   hook: null,
   resume: null,
 })
@@ -113,7 +113,7 @@ describe("a recorded scenario", () => {
     expect(written).not.toContain("5f0c")
     expect(written).toContain(REDACTED)
     expect(recording.recording(AT).transcript).toEqual([{ [REDACTED]: `said ${REDACTED}` }])
-    expect(recording.recording(AT).events.find((event) => event.kind === "launched")).toMatchObject({ launched: { mcp: { env: { TEND_SESSION_TOKEN: REDACTED } } } })
+    expect(recording.recording(AT).events.find((event) => event.kind === "launched")).toMatchObject({ launched: { mcp: { env: { TEND_TENDY_TOKEN: REDACTED } } } })
   })
 
   test("refuses expected events a secret would no longer let read back", () => {

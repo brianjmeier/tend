@@ -2,7 +2,7 @@ import { expect } from "bun:test"
 
 import { CODE_FOLDER } from "../harness"
 import type { Scenario } from "../scenario"
-import { PERSON, agentSaid, callAs, doneWith, eventually, gardenOn, role, spawn, tendyOf, transcript } from "../steps"
+import { PERSON, agentSaid, callAs, doneWith, eventually, homeTendy, role, start, tendyOf, transcript } from "../steps"
 
 const BUILDER_FILE = `${CODE_FOLDER}/roles/builder.ts`
 const PICKS = `"shelf.put"]`
@@ -20,8 +20,8 @@ export const roleCodeReloads: Scenario = {
     "runtime/loader",
     "runtime/admission",
     "runtime/gate",
-    "sessions/sessions",
-    "sessions/worktrees",
+    "tendies/tendies",
+    "tendies/worktrees",
     "conversations/turns",
     "gardens/gardens",
   ],
@@ -29,9 +29,9 @@ export const roleCodeReloads: Scenario = {
   run: async (daemons) => {
     const home = daemons.daemon(0)
     const files = daemons.world(0).files
-    const garden = await gardenOn(home, "checkout", ["builder"], null)
     daemons.program(0).play([{ kind: "say", text: "Building before the edit." }])
-    const builder = await spawn(home, garden, "builder", "Make the checkout page load faster.", PERSON)
+    const parent = await homeTendy(home)
+    const builder = await start(home, parent, "builder", "Make the checkout page load faster.", daemons.machine(0), PERSON)
     await eventually(daemons, () => transcript(home, builder), (rows) => agentSaid(rows, "Building before the edit."))
     expect((await home.call("roles.words", { role: role("builder") }, PERSON)).tools).not.toContain("shelf.count")
     expect((await callAs(home, builder, "shelf.count", {})).kind).toBe("refused")
@@ -45,9 +45,9 @@ export const roleCodeReloads: Scenario = {
     expect(doneWith(await callAs(home, builder, "shelf.count", {}), "count")).toBe(0)
 
     const kept = await tendyOf(home, builder)
-    expect(kept?.garden).toBe(garden)
+    expect(kept?.parent).toBe(parent)
     expect(kept?.role).toBe(role("builder"))
     expect(agentSaid(await transcript(home, builder), "Building before the edit.")).toBe(true)
-    expect((await home.call("sessions.hosting", { session: builder }, PERSON)).alive).toBe(true)
+    expect((await home.call("tendies.hosting", { tendy: builder }, PERSON)).alive).toBe(true)
   },
 }

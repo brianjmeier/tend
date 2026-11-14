@@ -32,7 +32,7 @@ const HELPER = "/nonexistent/tend-contract-helper"
 
 const MARKER = ".tend-contract"
 
-const SESSION_ENV: Readonly<Record<string, string>> = { TEND_SESSION_TOKEN: "0123456789abcdef0123456789abcdef" }
+const HELPER_ENV: Readonly<Record<string, string>> = { TEND_TENDY_TOKEN: "0123456789abcdef0123456789abcdef" }
 
 export type ProgramSubject = {
   readonly program: Program
@@ -53,9 +53,9 @@ const fail = (why: string): never => {
 
 const shown = (value: unknown): string => JSON.stringify(value)
 
-const hook = (): Hook => ({ command: HELPER, args: ["hook"], env: SESSION_ENV })
+const hook = (): Hook => ({ command: HELPER, args: ["hook"], env: HELPER_ENV })
 
-const mcp = (): McpServer => ({ command: HELPER, args: ["mcp"], env: SESSION_ENV })
+const mcp = (): McpServer => ({ command: HELPER, args: ["mcp"], env: HELPER_ENV })
 
 const skill = (): Skill => ({
   name: SkillName.spelled("tend-contract"),

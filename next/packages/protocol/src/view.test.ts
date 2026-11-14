@@ -1,16 +1,16 @@
 import { describe, expect, test } from "bun:test"
 
-import { decodeView, subjectOfGarden } from "./view"
+import { decodeView } from "./view"
 import type { Json } from "./decode"
-import { GardenId, SessionId } from "./ids"
+import type { TendyId } from "./ids"
 
 describe("the catalogue a Tendy draws into a region", () => {
-  test("A drawn face names only its session, so it always shows the agent's live state; a face drawn with its own state, role slot or callsign is the \"can't show this\" box", () => {
-    expect(decodeView({ kind: "face", session: "s-quiet-heron" })).toEqual({ kind: "face", session: "s-quiet-heron" as SessionId })
+  test("A drawn face names only its Tendy, so it always shows the Tendy's live state; a face drawn with its own state, role slot or callsign is the \"can't show this\" box", () => {
+    expect(decodeView({ kind: "face", tendy: "t-quiet-heron" })).toEqual({ kind: "face", tendy: "t-quiet-heron" as TendyId })
     const drawnWithMore: Json[] = [
-      { kind: "face", session: "s-quiet-heron", state: { kind: "idle" } },
-      { kind: "face", session: "s-quiet-heron", slot: 3 },
-      { kind: "face", session: "s-quiet-heron", callsign: "quiet-heron" },
+      { kind: "face", tendy: "t-quiet-heron", state: { kind: "idle" } },
+      { kind: "face", tendy: "t-quiet-heron", slot: 3 },
+      { kind: "face", tendy: "t-quiet-heron", callsign: "quiet-heron" },
     ]
     drawnWithMore.forEach((entry) => expect(decodeView(entry)).toEqual({ kind: "unknown", value: entry }))
   })
@@ -42,11 +42,5 @@ describe("the catalogue a Tendy draws into a region", () => {
       kind: "stack",
       items: [{ kind: "prose", markdown: "ok" }, { kind: "unknown", value: { kind: "face" } }],
     })
-  })
-
-  test("a garden opens as Home, a session's own garden as that agent, any other by its id", () => {
-    expect(subjectOfGarden(GardenId.spelled("home"))).toEqual({ kind: "home" })
-    expect(subjectOfGarden(GardenId.spelled("s-quiet-heron"))).toEqual({ kind: "agent", session: "s-quiet-heron" as SessionId })
-    expect(subjectOfGarden(GardenId.spelled("payments"))).toEqual({ kind: "garden", garden: "payments" as GardenId })
   })
 })

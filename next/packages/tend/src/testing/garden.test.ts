@@ -1,22 +1,24 @@
 import { describe, expect, test } from "bun:test"
 
-import { defineRole, defineTool, done, json, queued, type Answer, type Ask, type AskId, type CheckId, type Tend, type Json, type Role, type SessionId, type Tool } from "tend"
+import { defineRole, defineTool, done, json, queued, whole, type Answer, type Ask, type AskId, type GatedCall, type Hand, type Json, type Role, type Ruling, type Tend, type TendyId, type Tool } from "tend"
 import { fixtureRole, fixtureTool, garden } from "tend/testing"
-import { gardenOfSession, type GardenId } from "../../../protocol/src/index"
 import { parseBranch, parseRefName, type Branch, type RefName } from "../../../world/src/index"
-import { CallName, type MonitorId } from "../ids"
-import { byCaller } from "../ports"
+import { CallName, type ListenerId } from "../ids"
 
 const why = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.why : "")
 const kindOf = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.kind.kind : answer.kind)
 const field = (answer: Answer, name: string): Json => (answer.kind === "done" ? answer.done[name] ?? null : null)
 
-const role = (id: string, tools: readonly string[], runs: "program" | "code"): Role =>
-  defineRole({ id, runs, tools, rules: [], skills: [], settings: [], secrets: [], template: "agent", helpers: [] })
+const role = (id: string, tools: readonly string[]): Role =>
+  defineRole({ id, tools, listens: [], supervises: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [] })
 
 const hours = defineTool({
   id: "hours",
-  settings: [{ id: "hours.week", label: "Working hours", default: { zone: "UTC", start: 9, end: 18 }, control: { kind: "json" } }],
+  settings: [
+    { id: "hours.week", label: "Working hours", default: { zone: "UTC", start: 9, end: 18 }, control: { kind: "json" } },
+    { id: "hours.days", label: "Working days", default: 5, control: { kind: "json" } },
+    { id: "hours.greeting", label: "Greeting", default: "hello", control: { kind: "text" } },
+  ],
   secrets: [{ id: "hours.token", label: "Calendar token" }],
   actions: {
     week: {
@@ -28,6 +30,15 @@ const hours = defineTool({
         return week.kind === "refused" ? week : done("week", week.value)
       },
     },
+    days: {
+      says: "How many days the week works.",
+      input: {},
+      onlyReads: true,
+      call: async (tend) => {
+        const days = tend.setting("hours.days", whole)
+        return days.kind === "refused" ? days : done("days", days.value)
+      },
+    },
     token: {
       says: "The calendar token, once given.",
       input: {},
@@ -37,7 +48,7 @@ const hours = defineTool({
         return token.kind === "refused" ? token : done("token", token.value)
       },
     },
-    checked: { says: "The allow this call runs under.", input: {}, onlyReads: true, call: async (tend) => done("checked", tend.checked()) },
+    checked: { says: "The allows this call runs under.", input: {}, onlyReads: true, call: async (tend) => done("checked", tend.checked()) },
     slow: {
       says: "Waits until its call is dropped.",
       input: {},
@@ -50,28 +61,46 @@ const hours = defineTool({
     },
     late: { says: "What the slow call left behind.", input: {}, onlyReads: true, call: async (tend) => done("late", await tend.store.get("late")) },
     ended: {
-      says: "Who let go of each session that left.",
+      says: "Who let go of each Tendy that left.",
       input: {},
       onlyReads: true,
       call: async (tend) => done("ended", await tend.store.get("ended")),
     },
   },
-  ended: async (tend, session) => {
-    await tend.store.put("ended", { session, who: tend.caller.who.kind, garden: tend.caller.garden, role: tend.caller.role })
+  listens: [],
+  publishes: {},
+  ended: async (tend, tendy) => {
+    await tend.store.put("ended", { tendy, who: tend.caller.who.kind, garden: tend.caller.garden, role: tend.caller.role })
   },
 })
 
-const HOURS = ["hours.week", "hours.token", "hours.checked", "hours.slow", "hours.late", "hours.ended", "safety.verdict"]
+const HOURS = ["hours.week", "hours.days", "hours.token", "hours.checked", "hours.slow", "hours.late", "hours.ended"]
+
+const readsAllowed = async (_tend: Tend, call: GatedCall): Promise<true | null> => (call.gated.kind === "tool" && call.gated.onlyReads ? true : null)
+
+const allowReads = async (): Promise<Ruling> => ({ kind: "allow", reason: "it only reads", words: null })
+
+const reads = defineRole({
+  id: "reads",
+  tools: [],
+  listens: [],
+  supervises: [{ id: "reads-pass", when: readsAllowed, then: allowReads }],
+  skills: [],
+  settings: [],
+  secrets: [],
+  template: "blank",
+  helpers: [],
+})
 
 const planted = () =>
   garden({
     tools: [hours, fixtureTool],
-    roles: [fixtureRole, role("planner", [...HOURS, "tally.add"], "program"), role("watcher", [], "code")],
+    roles: [fixtureRole, reads, role("planner", HOURS), role("counter", ["databases.lease", "databases.held"])],
   })
 
-const askOf = (id: string, session: SessionId): Ask => ({
+const askOf = (id: string, from: TendyId): Ask => ({
   id: id as AskId,
-  from: { kind: "session", session },
+  from,
   context: "Which week?",
   questions: [],
   wait: { kind: "blocks" },
@@ -80,12 +109,13 @@ const askOf = (id: string, session: SessionId): Ask => ({
   field: { kind: "choice" },
 })
 
-const sessionOf = (tend: Tend): SessionId => {
-  if (tend.caller.who.kind !== "session") throw new Error("the test wore no session")
-  return tend.caller.who.session
+const tendyOf = (tend: Tend): TendyId => {
+  const who: Hand = tend.caller.who
+  if (who.kind !== "tendy") throw new Error("the test wore no Tendy")
+  return who.tendy
 }
 
-const startedBy = async (tend: Tend, role: string, brief: string): Promise<SessionId> => field(await tend.start(role, brief), "started") as SessionId
+const startedBy = async (tend: Tend, role: string, brief: string): Promise<TendyId> => field(await tend.start(role, brief), "started") as TendyId
 
 describe("calls", () => {
   test("a call that runs past the tool deadline is dropped, its signal fires, and it is refused unreachable", async () => {
@@ -108,18 +138,24 @@ describe("calls", () => {
     expect(g.clock.pending()).toEqual([])
   })
 
-  test("a call name outside the grammar is refused invalid", async () => {
-    expect(kindOf(await planted().wear("planner").call("hours", {}))).toBe("invalid")
+  test("a call name outside the grammar is refused invalid, and one its role does not pick is denied", async () => {
+    const tend = planted().wear("planner")
+    expect(kindOf(await tend.call("hours", {}))).toBe("invalid")
+    expect(why(await tend.call("databases.lease", {}))).toBe("planner does not pick databases.lease")
   })
 
-  test("a call runs under no allow until the test says the gate allowed it", async () => {
+  test("a call runs under no allow until a supervisor over its Tendy allows it", async () => {
     const g = planted()
     const tend = g.wear("planner")
-    expect(await tend.call("hours.checked", {})).toEqual(done("checked", null))
-    const words = { session: sessionOf(tend), quote: "yes, read my calendar" }
-    g.allow("the person said so", { kind: "person" }, words)
-    expect(await tend.call("hours.checked", {})).toEqual(done("checked", { reason: "the person said so", by: { kind: "person" }, words }))
-    expect(tend.checked()).toBeNull()
+    expect(await tend.call("hours.checked", {})).toEqual(done("checked", []))
+    g.supervise(g.home, "reads")
+    expect(await tend.call("hours.checked", {})).toEqual(done("checked", [{ reason: "it only reads", by: "reads", words: null }]))
+    expect(tend.checked()).toEqual([])
+  })
+
+  test("picking a role that neither supervises nor listens as a supervisor is a bug its test meets", () => {
+    const g = planted()
+    expect(() => g.supervise(g.home, "planner")).toThrow("planner neither supervises nor listens")
   })
 })
 
@@ -135,16 +171,16 @@ describe("settings", () => {
 
   test("a chosen setting that does not decode as the type its tool reads is refused invalid, naming the setting, never read as its default, and never repeating a text choice", async () => {
     const g = planted()
-    const tend = g.wear("counter")
-    g.choose("tally.step", "three")
-    const text = await tend.call("tally.add", { name: "cups" })
+    const tend = g.wear("planner")
+    g.choose("hours.days", "four")
+    const text = await tend.call("hours.days", {})
     expect(kindOf(text)).toBe("invalid")
-    expect(why(text)).toContain("tally.step")
-    expect(why(text)).not.toContain("three")
-    g.choose("tally.step", [3])
-    expect(why(await tend.call("tally.add", { name: "cups" }))).toContain("must be a non-negative integer")
-    g.choose("tally.step", 3)
-    expect(await tend.call("tally.add", { name: "cups" })).toEqual(done("count", 3))
+    expect(why(text)).toContain("hours.days")
+    expect(why(text)).not.toContain("four")
+    g.choose("hours.days", [4])
+    expect(why(await tend.call("hours.days", {}))).toContain("must be a non-negative integer")
+    g.choose("hours.days", 4)
+    expect(await tend.call("hours.days", {})).toEqual(done("days", 4))
   })
 
   test("a secret reads null until it is given", async () => {
@@ -158,7 +194,7 @@ describe("settings", () => {
   test("choose refuses a setting nothing declares and a value its field cannot write", () => {
     const g = planted()
     expect(() => g.choose("hours.lunch", 1)).toThrow("nothing declares the setting hours.lunch")
-    expect(() => g.choose("counter.greeting", 3)).toThrow("the setting counter.greeting is edited with a text field, which cannot write 3")
+    expect(() => g.choose("hours.greeting", 3)).toThrow("the setting hours.greeting is edited with a text field, which cannot write 3")
   })
 
   test("write puts a drawn field's value at its place inside the setting, and refuses a place it does not hold", async () => {
@@ -176,114 +212,109 @@ describe("settings", () => {
       settings: [],
       secrets: [],
       actions: { read: { says: "Reads what it never declared.", input: {}, onlyReads: true, call: async (tend) => done("read", tend.setting("stray.missing", json).kind) } },
+      listens: [],
+      publishes: {},
       ended: async () => {},
     })
-    const g = garden({ tools: [stray], roles: [role("reader", ["stray.read"], "program")] })
+    const g = garden({ tools: [stray], roles: [role("reader", ["stray.read"])] })
     expect(why(await g.wear("reader").call("stray.read", {}))).toContain("nothing declares the setting stray.missing")
   })
 })
 
-describe("sessions", () => {
-  test("leave takes a session off the roster and runs every tool's ended, in Tend's hand where it stood, over its tool's store", async () => {
+describe("Tendies", () => {
+  test("Home's Tendy wears home, has no parent, and is the only one that does", async () => {
     const g = planted()
-    const lead = g.wear("counter")
-    const session = await startedBy(lead, "counter", "Count the cups.")
-    const worker = g.wearAs("counter", { kind: "session", session })
-    await worker.call("tally.add", { name: "cups" })
-    expect(await worker.call("tally.last", {})).toEqual(done("name", "cups"))
-    await g.leave(session)
-    expect(g.roster.roster().entries.map((entry) => entry.id)).not.toContain(session)
-    expect(await worker.call("tally.last", {})).toEqual(done("name", null))
-    expect(await g.wear("planner").call("hours.ended", {})).toEqual(done("ended", { session, who: "tend", garden: gardenOfSession(sessionOf(lead)), role: "counter" }))
+    expect(g.roster.roster().entries).toEqual([expect.objectContaining({ id: g.home, role: "home", parent: null })])
+    expect(() => g.wear("home")).toThrow("exactly one Tendy wears home")
+    expect(kindOf(await g.wear("planner").start("home", "Be Home."))).toBe("denied")
   })
 
-  test("a start joins the roster in its starter's own garden, under the session that started it, told its brief", async () => {
+  test("leave takes a Tendy off the roster and runs every tool's ended, in Tend's hand in its garden, over its tool's store", async () => {
     const g = planted()
-    const lead = g.wear("counter")
-    const session = await startedBy(lead, "counter", "Count the cups.")
-    const entry = g.roster.roster().entries.find((one) => one.id === session)
-    expect(entry?.parent).toBe(sessionOf(lead))
-    expect(entry?.garden).toBe(gardenOfSession(sessionOf(lead)))
-    expect(await lead.told(session)).toEqual({ kind: "told", told: { brief: "Count the cups.", said: [] } })
+    const lead = g.wear("planner")
+    const tendy = await startedBy(lead, "planner", "Plan the week.")
+    await g.leave(tendy)
+    expect(g.roster.roster().entries.map((entry) => entry.id)).not.toContain(tendy)
+    expect(await lead.call("hours.ended", {})).toEqual(done("ended", { tendy, who: "tend", garden: tendyOf(lead), role: null }))
   })
 
-  test("startIn stands the start in the garden named; a helper works in its planter's garden", async () => {
+  test("a start joins the roster under the Tendy that started it, told its brief", async () => {
     const g = planted()
-    const lead = g.wear("counter")
-    const helper = g.wearHelper("counter", sessionOf(lead))
-    expect(helper.caller.garden).toBe(gardenOfSession(sessionOf(lead)))
-    expect(helper.gardenWorked()).toBe(g.id)
-    expect(lead.gardenWorked()).toBe(g.id)
-    const session = field(await helper.startIn(helper.gardenWorked(), "counter", "Count the plates."), "started") as SessionId
-    expect(g.roster.roster().entries.find((one) => one.id === session)?.garden).toBe(g.id)
+    const lead = g.wear("planner")
+    const tendy = await startedBy(lead, "planner", "Plan the week.")
+    const entry = g.roster.roster().entries.find((one) => one.id === tendy)
+    expect(entry?.parent).toBe(tendyOf(lead))
+    expect(g.tendOf(tendy).caller.garden).toBe(tendyOf(lead))
+    expect(await lead.told(tendy)).toEqual({ kind: "told", told: { brief: "Plan the week.", said: [] } })
   })
 
-  test("a start made again under its key answers the session its first started and starts none; another brief under the key is refused", async () => {
+  test("a start made again under its key answers the Tendy its first started and starts none; another brief under the key is refused", async () => {
     const g = planted()
-    const lead = g.wear("counter")
-    const first = await lead.startOnce("cups", "counter", "Count the cups.")
-    expect(await lead.startOnce("cups", "counter", "Count the cups.")).toEqual(first)
+    const lead = g.wear("planner")
+    const first = await lead.startOnce("week", "planner", "Plan the week.")
+    expect(await lead.startOnce("week", "planner", "Plan the week.")).toEqual(first)
     expect(g.record().starts).toHaveLength(1)
-    expect(kindOf(await lead.startOnce("cups", "counter", "Count the plates."))).toBe("invalid")
+    expect(kindOf(await lead.startOnce("week", "planner", "Plan the month."))).toBe("invalid")
   })
 
   test("a start of a role the garden lacks is refused unknown, naming the closest", async () => {
-    const answer = await planted().wear("counter").start("countr", "Count.")
-    expect(answer.kind === "refused" && answer.refusal.kind).toEqual({ kind: "unknown", closest: ["counter", "planner", "watcher"] })
+    const answer = await planted().wear("planner").start("planer", "Plan.")
+    expect(answer.kind === "refused" && answer.refusal.kind.kind).toBe("unknown")
+    expect(answer.kind === "refused" && answer.refusal.kind.kind === "unknown" && answer.refusal.kind.closest[0]).toBe("planner")
   })
 
-  test("only the hand that started a session ends it, and one that has ended is gone", async () => {
+  test("only the hand that started a Tendy ends it, and one that has ended is gone", async () => {
     const g = planted()
-    const lead = g.wear("counter")
-    const session = await startedBy(lead, "counter", "Count the cups.")
-    expect(kindOf(await g.wear("counter").end(session, "not mine"))).toBe("denied")
-    expect(await lead.end(session, "done counting")).toEqual(done("ended", session))
-    expect(kindOf(await lead.end(session, "again"))).toBe("gone")
-    expect(g.record().ends).toEqual([{ session, why: "done counting" }])
+    const lead = g.wear("planner")
+    const tendy = await startedBy(lead, "planner", "Plan the week.")
+    expect(kindOf(await g.wear("planner").end(tendy, "not mine"))).toBe("denied")
+    expect(await lead.end(tendy, "planned")).toEqual(done("ended", tendy))
+    expect(kindOf(await lead.end(tendy, "again"))).toBe("gone")
+    expect(g.record().ends).toEqual([{ tendy, why: "planned" }])
   })
 
-  test("mail reaches a live session; one that ended is gone and one the roster never held is unknown", async () => {
+  test("mail reaches a live Tendy; one that ended is gone and one the roster never held is unknown", async () => {
     const g = planted()
-    const lead = g.wear("counter")
-    const session = await startedBy(lead, "counter", "Count the cups.")
-    expect(await lead.mail(session, "how many?")).toEqual(done("mailed", session))
-    await g.leave(session)
-    expect(kindOf(await lead.mail(session, "still there?"))).toBe("gone")
-    expect(kindOf(await lead.mail("s-404" as SessionId, "hello?"))).toBe("unknown")
-    const told = await lead.told(session)
+    const lead = g.wear("planner")
+    const tendy = await startedBy(lead, "planner", "Plan the week.")
+    expect(await lead.mail(tendy, "which days?")).toEqual(done("mailed", tendy))
+    await g.leave(tendy)
+    expect(kindOf(await lead.mail(tendy, "still there?"))).toBe("gone")
+    expect(kindOf(await lead.mail("t-404" as TendyId, "hello?"))).toBe("unknown")
+    const told = await lead.told(tendy)
     expect(told.kind === "refused" && told.refusal.kind.kind).toBe("gone")
   })
 
-  test("what a session was told includes each line the person typed there", async () => {
+  test("what a Tendy was told includes each line the person typed there", async () => {
     const g = planted()
-    const lead = g.wear("counter")
-    const session = await startedBy(lead, "counter", "Count the cups.")
-    g.words.say(session, { line: "count the saucers too", answered: null, at: "2026-01-05T09:00:00Z" })
-    expect(await lead.told(session)).toEqual({ kind: "told", told: { brief: "Count the cups.", said: [{ line: "count the saucers too", answered: null, at: "2026-01-05T09:00:00Z" }] } })
+    const lead = g.wear("planner")
+    const tendy = await startedBy(lead, "planner", "Plan the week.")
+    g.words.say(tendy, { line: "skip Friday", answered: null, at: "2026-01-05T09:00:00Z" })
+    expect(await lead.told(tendy)).toEqual({ kind: "told", told: { brief: "Plan the week.", said: [{ line: "skip Friday", answered: null, at: "2026-01-05T09:00:00Z" }] } })
   })
 })
 
 describe("hand-offs", () => {
-  test("a hand-off to a role no one holds waits; once bound it reaches that session", async () => {
+  test("a hand-off goes to the role in the caller's garden: it waits while nobody there wears it, and reaches the first Tendy that starts wearing it", async () => {
     const g = planted()
-    const tend = g.wear("planner")
-    const work = { title: "Count the cups", brief: "Use `tally.add`.", report: null }
-    expect(await tend.handOff(g.id, "counting", work)).toEqual(queued("someone to hold the counting role in garden", "role"))
-    const holder = g.bind(g.id, "counting", "counter")
-    const handed = await tend.handOff(g.id, "counting", work)
-    expect(handed.kind === "done" && handed.done).toEqual({ handedTo: "counting", reached: holder } as never)
-    expect(g.record().handOffs).toEqual([{ by: tend.caller.who, garden: g.id, to: "counting" as never, work }])
+    const lead = g.wear("planner")
+    const work = { title: "Lease a database", brief: "Use `databases.lease`.", report: null }
+    const below = await startedBy(lead, "counter", "Count.")
+    expect(await lead.handOff("counter", work)).toEqual(queued(`someone wearing counter in the garden of ${g.home}`, "role"))
+    expect(await g.tendOf(below).handOff("counter", work)).toEqual(queued(`someone wearing counter in the garden of ${tendyOf(lead)}`, "role"))
+    const holder = tendyOf(g.wear("counter"))
+    expect(g.record().handOffs).toEqual([{ by: lead.caller.who, to: "counter" as never, reached: holder, work }])
+    const handed = await lead.handOff("counter", work)
+    expect(handed.kind === "done" && handed.done).toEqual({ handedTo: "counter", reached: holder } as never)
   })
 
-  test("a hand-off whose brief names a call its holder does not pick is refused", async () => {
-    const g = planted()
-    g.bind(g.id, "counting", "counter")
-    const answer = await g.wear("planner").handOff(g.id, "counting", { title: "Read hours", brief: "Use `hours.week`.", report: null })
+  test("a hand-off whose brief names a call its role does not pick is refused", async () => {
+    const answer = await planted().wear("planner").handOff("counter", { title: "Read hours", brief: "Use `hours.week`.", report: null })
     expect(why(answer)).toBe("the brief names `hours.week`, which counter does not pick")
   })
 
-  test("bind refuses a role that runs code: a role is held only by a session", () => {
-    expect(() => planted().bind("garden" as GardenId, "watching", "watcher")).toThrow("watcher runs code and no program")
+  test("a hand-off to a role nobody has is refused unknown", async () => {
+    expect(kindOf(await planted().wear("planner").handOff("countr", { title: "Count", brief: "Count.", report: null }))).toBe("unknown")
   })
 })
 
@@ -292,40 +323,36 @@ describe("asks", () => {
     const g = planted()
     const tend = g.wear("planner")
     const other = g.wear("planner")
-    expect(kindOf(await tend.ask(askOf("ask-1", sessionOf(other))))).toBe("denied")
-    expect(await tend.ask(askOf("ask-1", sessionOf(tend)))).toEqual(queued("the person to answer", { kind: "ask", ask: "ask-1" as AskId }))
-    expect(kindOf(await g.wearAs("planner", { kind: "tendy", tendy: "t-1" as never }).withdraw("ask-1" as AskId, "mine now"))).toBe("denied")
+    expect(await tend.ask(askOf("ask-1", tendyOf(tend)))).toEqual(queued("the person to answer", { kind: "ask", ask: "ask-1" as AskId }))
+    expect(kindOf(await other.withdraw("ask-1" as AskId, "mine now"))).toBe("denied")
     expect(await tend.withdraw("ask-1" as AskId, "found it")).toEqual(done("withdrawn", "ask-1"))
     expect(kindOf(await tend.withdraw("ask-1" as AskId, "again"))).toBe("gone")
     expect(kindOf(await tend.withdraw("ask-9" as AskId, "never raised"))).toBe("unknown")
   })
 
-  test("another session closes a session's ask that was answered elsewhere; an answered ask stays answered", async () => {
+  test("another Tendy closes a Tendy's ask that was answered elsewhere", async () => {
     const g = planted()
     const tend = g.wear("planner")
-    await tend.ask(askOf("ask-1", sessionOf(tend)))
+    await tend.ask(askOf("ask-1", tendyOf(tend)))
     const other = g.wear("planner")
     expect(await other.close("ask-1" as AskId, "answered in chat", "Mon to Fri")).toEqual(done("closed", "ask-1"))
     expect(g.record().closes).toEqual([{ ask: "ask-1" as AskId, why: "answered in chat", answeredElsewhere: "Mon to Fri" }])
-    await tend.ask(askOf("ask-2", sessionOf(tend)))
-    await g.emit(tend, { kind: "answered", answered: { ask: "ask-2" as AskId, by: "person", at: "2026-01-05T09:00:00Z", values: ["yes"], undoUntil: "2026-01-05T09:01:00Z" } })
-    expect(kindOf(await tend.withdraw("ask-2" as AskId, "too late"))).toBe("gone")
   })
 })
 
-describe("monitors, draws and the repository", () => {
-  test("a Tendy lists and removes only its own monitors", async () => {
+describe("listeners, draws and the repository", () => {
+  test("a Tendy lists and removes only its own listeners", async () => {
     const g = planted()
     const tend = g.wear("planner")
-    const spec = { when: { kind: "every", everyMs: 60_000 }, then: { kind: "wake", to: sessionOf(tend), body: "look again" } } as const
-    const monitor = field(await tend.monitor(spec), "monitor") as MonitorId
-    expect(tend.monitors()).toEqual([{ id: monitor, spec }])
+    const listener = { id: "look-again", every: 60_000, when: "async () => true", then: "async () => null" }
+    expect(await tend.listen(listener)).toEqual(done("listening", "look-again"))
+    expect(tend.listeners()).toEqual([listener as never])
     const other = g.wear("planner")
-    expect(other.monitors()).toEqual([])
-    const refusal = await other.unmonitor(monitor)
+    expect(other.listeners()).toEqual([])
+    const refusal = await other.unlisten("look-again")
     expect(refusal.kind === "refused" && refusal.refusal.kind).toEqual({ kind: "unknown", closest: [] })
-    expect(await tend.unmonitor(monitor)).toEqual(done("removed", monitor))
-    expect(tend.monitors()).toEqual([])
+    expect(await tend.unlisten("look-again")).toEqual(done("unlistened", "look-again" as ListenerId))
+    expect(tend.listeners()).toEqual([])
   })
 
   test("draws, pages, replies, resolves, pushes and squashes are kept with the hand that made them", async () => {
@@ -335,11 +362,11 @@ describe("monitors, draws and the repository", () => {
     expect(await tend.draw("main", view)).toEqual(done("drawn", "main"))
     expect(kindOf(await tend.draw("a region", view))).toBe("invalid")
     await tend.page("main", "plan", { kind: "markdown", markdown: "# Plan" })
-    await tend.reply("t-1" as never, "done")
-    await tend.resolve("t-1" as never)
-    const to = parseRefName("refs/heads/counting") as RefName
+    await tend.reply("th-1" as never, "done")
+    await tend.resolve("th-1" as never)
+    const to = parseRefName("refs/heads/planning") as RefName
     expect(await tend.push({ to, lease: null })).toEqual(done("pushed", to))
-    const squashed = await tend.squash(parseBranch("main") as Branch, "Count the cups")
+    const squashed = await tend.squash(parseBranch("main") as Branch, "Plan the week")
     expect(String(field(squashed, "squashed"))).toMatch(/^[0-9a-f]{40}$/)
     const record = g.record()
     expect([record.draws.length, record.pages.length, record.replies.length, record.resolves.length, record.pushes.length, record.squashes.length]).toEqual([1, 1, 1, 1, 1, 1])
@@ -347,33 +374,13 @@ describe("monitors, draws and the repository", () => {
   })
 })
 
-describe("verdicts", () => {
-  test("a reviewer settles the check a judge event waits on, by its own hand, once", async () => {
-    const g = planted()
-    const reviewer = g.wear("planner")
-    const check = "check-1" as CheckId
-    const call = byCaller(check, reviewer.caller, { kind: "tool", call: CallName.spelled("tally.add"), input: { name: "cups" } }, "2026-01-05T09:00:00Z")
-    expect(kindOf(await reviewer.verdict(check, { kind: "allow", reason: "counts only", words: null }))).toBe("unknown")
-    await g.emit(reviewer, { kind: "judge", call })
-    expect(kindOf(await g.wear("counter").verdict(check, { kind: "refuse", reason: "no" }))).toBe("denied")
-    expect(await reviewer.verdict(check, { kind: "allow", reason: "counts only", words: null })).toEqual(done("settled", check))
-    expect(kindOf(await reviewer.verdict(check, { kind: "refuse", reason: "changed my mind" }))).toBe("gone")
-    expect(g.record().verdicts).toEqual([{ check, verdict: { kind: "allow", reason: "counts only", by: reviewer.caller.who, words: null } }])
-  })
-})
-
 describe("the role book", () => {
   test("the garden lists each role and the JSON Schema each call's declared input shows an agent", () => {
     const g = planted()
-    expect(g.roles()).toEqual(["counter", "planner", "watcher"] as never)
-    expect(g.role("counter" as never)?.tools).toContain("tally.add" as never)
-    expect(g.input(CallName.spelled("tally.add"))).toEqual({
-      type: "object",
-      additionalProperties: false,
-      required: ["name"],
-      properties: { name: { type: "string", description: "The count to add to." } },
-    })
-    expect(g.input(CallName.spelled("tally.nothing"))).toBeNull()
+    expect(g.roles()).toEqual(["builder", "counter", "home", "planner", "reads"] as never)
+    expect(g.role("builder" as never)?.tools).toContain("databases.lease" as never)
+    expect(g.input(CallName.spelled("databases.lease"))).toEqual({ type: "object", additionalProperties: false, required: [], properties: {} })
+    expect(g.input(CallName.spelled("databases.nothing"))).toBeNull()
   })
 
   test("a garden given two tools with one id refuses them", () => {

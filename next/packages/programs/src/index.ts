@@ -1,4 +1,4 @@
-import { GRAMMAR, idKind, passes, type At, type Hand, type Id, type Json, type ModelId, type ProgramName, type Refusal, type SessionId, type Skill } from "../../protocol/src/index"
+import { GRAMMAR, idKind, passes, type At, type Hand, type Id, type Json, type ModelId, type ProgramName, type Refusal, type TendyId, type Skill } from "../../protocol/src/index"
 
 export type CredentialName = Id<"CredentialName">
 export type Effort = Id<"Effort">
@@ -184,7 +184,7 @@ export type ProgramEvent =
   | { readonly kind: "usage"; readonly inputTokens: number; readonly outputTokens: number }
   | { readonly kind: "compacting" }
   | { readonly kind: "compaction-failed" }
-  | { readonly kind: "session-reset" }
+  | { readonly kind: "conversation-reset" }
   | { readonly kind: "model-refused"; readonly refusal: ModelRefusal }
   | { readonly kind: "turn-ended" }
   | { readonly kind: "exited"; readonly code: number | null }
@@ -292,10 +292,10 @@ export type TurnEvent =
   | { readonly kind: "resumable"; readonly token: ResumeToken }
   | { readonly kind: "model-refused"; readonly refusal: ModelRefusal }
 
-export type SessionTurnEvent = { readonly session: SessionId; readonly event: TurnEvent }
+export type TendyTurnEvent = { readonly tendy: TendyId; readonly event: TurnEvent }
 
 export type TurnEvents = {
-  subscribe(signal: AbortSignal): AsyncIterable<SessionTurnEvent>
-  switch(session: SessionId, to: Route): Promise<Refusal | null>
-  stop(session: SessionId, by: Hand): Promise<Refusal | null>
+  subscribe(signal: AbortSignal): AsyncIterable<TendyTurnEvent>
+  switch(tendy: TendyId, to: Route): Promise<Refusal | null>
+  stop(tendy: TendyId, by: Hand): Promise<Refusal | null>
 }

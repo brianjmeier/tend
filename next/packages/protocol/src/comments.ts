@@ -1,6 +1,6 @@
 import { flag, list, nullable, real, struct, text, union } from "./decode"
 import { hand, type Hand } from "./answer"
-import { PageId, SessionId, ThreadId } from "./ids"
+import { PageId, TendyId, ThreadId } from "./ids"
 
 export type Point = { readonly x: number; readonly y: number }
 
@@ -27,7 +27,7 @@ export type Reply = { readonly from: Hand; readonly body: string }
 
 export type Thread = {
   readonly id: ThreadId
-  readonly session: SessionId
+  readonly tendy: TendyId
   readonly page: PageId
   readonly element: string
   readonly quote: string
@@ -39,7 +39,7 @@ export type Thread = {
 
 export const thread = struct<Thread>({
   id: ThreadId,
-  session: SessionId,
+  tendy: TendyId,
   page: PageId,
   element: text,
   quote: text,
@@ -53,6 +53,6 @@ export type NewComment = { readonly page: PageId; readonly element: string; read
 
 const newComment = struct<NewComment>({ page: PageId, element: text, quote: text, body: text, mark: nullable(mark) })
 
-export type Letter = { readonly kind: "comments"; readonly to: SessionId; readonly comments: readonly NewComment[] }
+export type Letter = { readonly kind: "comments"; readonly to: TendyId; readonly comments: readonly NewComment[] }
 
-export const letter = union<Letter>({ comments: { to: SessionId, comments: list(newComment) } })
+export const letter = union<Letter>({ comments: { to: TendyId, comments: list(newComment) } })

@@ -1,7 +1,6 @@
 import { at, decodeWith, dict, isRecord, json, lazy, list, nullable, struct, text, union, whole, words, type At, type Decoder, type Json } from "./decode"
-import { asker, type Asker } from "./ask"
 import type { SourceBinding } from "./garden-template"
-import { ActionId, AskId, BoardId, ComponentId, GardenId, PageId, SessionId, TendyId, sessionOfGarden } from "./ids"
+import { ActionId, AskId, BoardId, ComponentId, PageId, TendyId } from "./ids"
 import { settingFields, type Setting } from "./settings"
 import { workState, type WorkState } from "./state"
 
@@ -15,28 +14,13 @@ const pressFields = { label: text, action: ActionId, input: json, glyph: nullabl
 
 export const press = struct<Press>(pressFields)
 
-export type Subject =
-  | { readonly kind: "home" }
-  | { readonly kind: "garden"; readonly garden: GardenId }
-  | { readonly kind: "agent"; readonly session: SessionId }
-  | { readonly kind: "codeTendy"; readonly tendy: TendyId }
-  | { readonly kind: "settings" }
+export type Subject = { readonly kind: "home" } | { readonly kind: "tendy"; readonly tendy: TendyId } | { readonly kind: "settings" }
 
 export const subject = union<Subject>({
   home: {},
-  garden: { garden: GardenId },
-  agent: { session: SessionId },
-  codeTendy: { tendy: TendyId },
+  tendy: { tendy: TendyId },
   settings: {},
 })
-
-export const HOME = GardenId.spelled("home")
-
-export const subjectOfGarden = (garden: GardenId): Subject => {
-  const session = sessionOfGarden(garden)
-  if (session !== null) return { kind: "agent", session }
-  return garden === HOME ? { kind: "home" } : { kind: "garden", garden }
-}
 
 export const sourceBinding = struct<SourceBinding>({ name: text, params: dict(text, text) })
 
@@ -58,19 +42,19 @@ export type View =
   | { readonly kind: "prose"; readonly markdown: string }
   | { readonly kind: "list"; readonly items: readonly View[] }
   | { readonly kind: "chip"; readonly state: WorkState }
-  | { readonly kind: "face"; readonly session: SessionId }
+  | { readonly kind: "face"; readonly tendy: TendyId }
   | { readonly kind: "grid"; readonly columns: readonly GridColumn[]; readonly rows: readonly GridRow[] }
-  | { readonly kind: "ask"; readonly from: Asker; readonly ask: AskId }
+  | { readonly kind: "ask"; readonly from: TendyId; readonly ask: AskId }
   | { readonly kind: "note"; readonly by: string; readonly at: At; readonly text: string }
   | { readonly kind: "progress"; readonly value: number; readonly max: number }
-  | { readonly kind: "board"; readonly session: SessionId; readonly board: BoardId }
-  | { readonly kind: "conversation"; readonly session: SessionId }
-  | { readonly kind: "desk"; readonly session: SessionId }
+  | { readonly kind: "board"; readonly tendy: TendyId; readonly board: BoardId }
+  | { readonly kind: "conversation"; readonly tendy: TendyId }
+  | { readonly kind: "desk"; readonly tendy: TendyId }
   | ({ readonly kind: "setting" } & Setting)
   | ({ readonly kind: "press" } & Press)
   | { readonly kind: "timeLeft"; readonly startedAt: At; readonly ms: number }
   | { readonly kind: "opens"; readonly label: string; readonly subject: Subject }
-  | { readonly kind: "page"; readonly session: SessionId; readonly page: PageId }
+  | { readonly kind: "page"; readonly tendy: TendyId; readonly page: PageId }
   | { readonly kind: "word"; readonly words: string; readonly tone: Tone }
   | { readonly kind: "placed"; readonly component: ComponentId; readonly source: SourceBinding }
   | { readonly kind: "unknown"; readonly value: Json }
@@ -87,22 +71,22 @@ const ENTRIES: { readonly [K in View["kind"]]: Decoder<Entry<K>> } = {
   prose: struct({ markdown: text }),
   list: struct({ items: views }),
   chip: struct({ state: workState }),
-  face: struct({ session: SessionId }),
+  face: struct({ tendy: TendyId }),
   grid: struct({
     columns: list(struct<GridColumn>({ label: text, beside: views })),
     rows: list(struct<GridRow>({ header: text, beside: views, cells: views, press: nullable(press), menu: list(press) })),
   }),
-  ask: struct({ from: asker, ask: AskId }),
+  ask: struct({ from: TendyId, ask: AskId }),
   note: struct({ by: text, at, text }),
   progress: struct({ value: whole, max: whole }),
-  board: struct({ session: SessionId, board: BoardId }),
-  conversation: struct({ session: SessionId }),
-  desk: struct({ session: SessionId }),
+  board: struct({ tendy: TendyId, board: BoardId }),
+  conversation: struct({ tendy: TendyId }),
+  desk: struct({ tendy: TendyId }),
   setting: struct(settingFields),
   press: struct(pressFields),
   timeLeft: struct({ startedAt: at, ms: whole }),
   opens: struct({ label: text, subject }),
-  page: struct({ session: SessionId, page: PageId }),
+  page: struct({ tendy: TendyId, page: PageId }),
   word: struct({ words: text, tone: words<Tone>(["calm", "amber", "red"]) }),
   placed: struct({ component: ComponentId, source: sourceBinding }),
   unknown: struct({ value: json }),

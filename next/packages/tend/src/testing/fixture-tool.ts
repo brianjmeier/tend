@@ -1,56 +1,95 @@
-import { defineTool, done, queued, refused, valueOf, whole, type Tend, type Got } from "tend"
+import { decodeWith, defineTool, done, list, refused, struct, text, valueOf, whole, type Got, type Json, type Tend } from "tend"
+
+type Lease = { readonly tendy: string; readonly database: string; readonly usedAt: number }
+
+const lease = struct<Lease>({ tendy: text, database: text, usedAt: whole })
+
+const leasesOf = (kept: Json | null): readonly Lease[] => {
+  const read = decodeWith(list(lease), kept ?? [])
+  return read.kind === "decoded" ? read.value : []
+}
+
+const leasesIn = async (tend: Tend): Promise<readonly Lease[]> => leasesOf(await tend.store.get("leases"))
+
+const changeLeases = (tend: Tend, change: (held: readonly Lease[]) => readonly Lease[]) =>
+  tend.store.update("leases", (kept) => change(leasesOf(kept)).map((held) => ({ ...held })))
+
+const idleLeases = async (tend: Tend): Promise<readonly Lease[] | null> => {
+  const limit = tend.setting("databases.idleLimit", whole)
+  if (limit.kind === "refused") throw new Error(limit.refusal.why)
+  const now = tend.world.clock.now()
+  const idle = (await leasesIn(tend)).filter((held) => now - held.usedAt > limit.value)
+  return idle.length === 0 ? null : idle
+}
+
+const takeBack = async (tend: Tend, idle: readonly Lease[]) => {
+  const taken = new Set(idle.map((held) => held.database))
+  await changeLeases(tend, (held) => held.filter((one) => !taken.has(one.database)))
+  return { kind: "settled" } as const
+}
 
 export default defineTool({
-  id: "tally",
-  settings: [{ id: "tally.step", label: "How much each add counts", default: 1, control: { kind: "json" } }],
+  id: "databases",
+  settings: [{ id: "databases.idleLimit", label: "Take a database back after it sits unused this many milliseconds", default: 86_400_000, control: { kind: "json" } }],
   secrets: [],
   actions: {
-    add: {
-      says: "Adds the step to the count under a name, and answers the count.",
-      input: { name: { type: "string", description: "The count to add to." } },
+    lease: {
+      says: "Leases a database to the calling Tendy and answers its name; a Tendy that holds one gets the same one back.",
+      input: {},
       onlyReads: false,
-      call: async (tend, input) => {
-        const step = tend.setting("tally.step", whole)
-        if (step.kind === "refused") return step
-        let count = 0
-        const written = await tend.store.update(input.name, (now) => {
-          count = (typeof now === "number" ? now : 0) + step.value
-          return count
+      call: async (tend) => {
+        if (tend.caller.who.kind !== "tendy") return refused("denied", "a database is leased to a Tendy")
+        const tendy = tend.caller.who.tendy
+        const now = tend.world.clock.now()
+        await changeLeases(tend, (held) => {
+          const database = held.find((one) => one.tendy === tendy)?.database ?? `db-${held.length + 1}`
+          return [...held.filter((one) => one.tendy !== tendy), { tendy, database, usedAt: now }]
         })
-        if (written.kind === "closed") return refused("gone", "the call ended before the count was kept")
-        if (tend.caller.who.kind === "session") await tend.store.put(`last:${tend.caller.who.session}`, input.name)
-        return done("count", count)
+        const own = (await leasesIn(tend)).find((one) => one.tendy === tendy)
+        return own === undefined ? refused("gone", "the call ended before the lease was kept") : done("database", own.database)
       },
     },
-    read: {
-      says: "The count under a name; 0 for a name nothing added to.",
-      input: { name: "string" },
-      onlyReads: true,
-      call: async (tend, input) => done("count", (await tend.store.get(input.name)) ?? 0),
-    },
-    last: {
-      says: "The name the calling session last added to, or null.",
+    held: {
+      says: "The database the calling Tendy holds, or null.",
       input: {},
       onlyReads: true,
       call: async (tend) => {
-        if (tend.caller.who.kind !== "session") return refused("denied", "only a session adds, so only a session has a last name")
-        return done("name", await tend.store.get(`last:${tend.caller.who.session}`))
+        const who = tend.caller.who
+        const own = (await leasesIn(tend)).find((one) => who.kind === "tendy" && one.tendy === who.tendy)
+        return done("database", own?.database ?? null)
       },
     },
-    hold: {
-      says: "Waits until the person opens the tally.",
+    release: {
+      says: "Gives the calling Tendy's database back.",
       input: {},
-      onlyReads: true,
-      call: async () => queued("the person to open the tally", "authored"),
+      onlyReads: false,
+      call: async (tend) => {
+        const who = tend.caller.who
+        await changeLeases(tend, (held) => held.filter((one) => who.kind !== "tendy" || one.tendy !== who.tendy))
+        return done("released", true)
+      },
     },
   },
-  ended: async (tend, session) => {
-    await tend.store.remove(`last:${session}`)
+  listens: [{ id: "take-back-idle", every: 3_600_000, when: idleLeases, then: takeBack }],
+  publishes: {
+    leases: {
+      shape: "list",
+      every: 60_000,
+      read: async (tend) => ({
+        from: "databases",
+        items: (await leasesIn(tend)).map((held) => ({ id: held.database, title: held.database, end: held.tendy, word: null, tone: "plain" })),
+      }),
+    },
+  },
+  ended: async (tend, tendy) => {
+    await changeLeases(tend, (held) => held.filter((one) => one.tendy !== tendy))
   },
 })
 
-export const tally = {
-  add: async (tend: Tend, name: string): Promise<Got<number>> => valueOf(await tend.call("tally.add", { name }), "count", whole),
-  read: async (tend: Tend, name: string): Promise<Got<number>> => valueOf(await tend.call("tally.read", { name }), "count", whole),
-  hold: async (tend: Tend): Promise<Got<number>> => valueOf(await tend.call("tally.hold", {}), "count", whole),
+export const databases = {
+  lease: async (tend: Tend): Promise<Got<string>> => valueOf(await tend.call("databases.lease", {}), "database", text),
+  held: async (tend: Tend): Promise<string | null> => {
+    const held = valueOf(await tend.call("databases.held", {}), "database", text)
+    return held.kind === "value" ? held.value : null
+  },
 }

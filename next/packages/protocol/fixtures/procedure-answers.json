@@ -13,6 +13,9 @@
       "chosen": false
     }
   ],
+  "settings.write": {
+    "written": "agents.sound"
+  },
   "machines.links": [
     {
       "machine": "devbox",
@@ -22,13 +25,12 @@
       "seen": null
     }
   ],
-  "sessions.storage": [
-    {
-      "kind": "unread",
-      "machine": "gpu",
-      "why": "away"
+  "machines.press": {
+    "kind": "done",
+    "done": {
+      "reconnected": "devbox"
     }
-  ],
+  },
   "memory.configure": {
     "floor": "a quarter of memory"
   },
@@ -36,191 +38,10 @@
     "saved": true
   },
   "boards.filter": null,
-  "asks.undo": {
-    "undone": "ask-7"
-  },
-  "sessions.holdings": {
-    "fills": 2,
-    "files": 0
-  },
-  "templates.list": [
-    {
-      "id": "blank",
-      "regions": []
-    }
-  ],
-  "templates.write": {
-    "written": "billing"
-  },
-  "gardens.start": {
-    "garden": "billing"
-  },
-  "gardens.list": [
-    {
-      "id": "home",
-      "name": "Home",
-      "goal": null,
-      "endCondition": null,
-      "endMet": null,
-      "roles": [],
-      "slot": 0,
-      "machine": "",
-      "notes": [],
-      "plan": null,
-      "safety": "reviewing",
-      "template": null,
-      "within": null
-    }
-  ],
-  "gardens.create": {
-    "garden": "billing"
-  },
-  "gardens.createOn": {
-    "garden": "billing",
-    "machine": "devbox"
-  },
-  "gardens.end": {
-    "ended": "payments"
-  },
-  "gardens.settings": [],
-  "settings.write": {
-    "written": "agents.sound"
-  },
-  "gardens.safety": {
-    "safety": "yolo"
-  },
-  "gardens.keepOpen": {
-    "open": "payments"
-  },
-  "gardens.press": {
-    "kind": "queued",
-    "condition": {
-      "waitsFor": "Automations are off",
-      "on": {
-        "kind": "automations"
-      }
-    }
-  },
-  "gardens.suggestions": [],
-  "gardens.accept": {
-    "garden": "refunds-v2"
-  },
-  "gardens.dismiss": {
-    "dismissed": "refunds-v2"
-  },
-  "roles.list": [
-    {
-      "id": "builder",
-      "name": "Builder",
-      "slot": 1,
-      "codeOnly": false,
-      "base": true,
-      "pickable": true
-    }
-  ],
-  "roles.words": {
-    "tools": [
-      "pr",
-      "board"
-    ],
-    "rules": [
-      "hand back to review"
-    ]
-  },
-  "tendies.list": [
-    {
-      "id": "pantry",
-      "name": "Pantry",
-      "role": "pantry",
-      "garden": "home",
-      "state": {
-        "kind": "working",
-        "word": "3 databases"
-      }
-    }
-  ],
-  "tendies.start": {
-    "kind": "done",
-    "done": {
-      "tendy": "pantry"
-    }
-  },
-  "tendies.drawn": {
-    "pantry": {
-      "state": {
-        "kind": "prose",
-        "markdown": "3 databases"
-      }
-    }
-  },
-  "tendies.press": {
-    "kind": "refused",
-    "refusal": {
-      "kind": {
-        "kind": "gone"
-      },
-      "why": "the lease ended"
-    }
-  },
-  "tendies.log": [
-    {
-      "at": "2026-10-28T10:00:00Z",
-      "kind": "did",
-      "words": "freed a lease"
-    },
-    {
-      "at": "2026-10-28T10:01:00Z",
-      "kind": "fault",
-      "words": "disk full"
-    }
-  ],
-  "tendies.stop": {
-    "kind": "done",
-    "done": {
-      "stopped": "pantry"
-    }
-  },
-  "home.tendy": "s-calm-otter",
-  "machines.press": {
-    "kind": "done",
-    "done": {
-      "reconnected": "devbox"
-    }
-  },
-  "sessions.state": {
-    "kind": "stoppedByDaemon"
-  },
-  "sessions.landed": {
-    "requested": {
-      "program": "pi",
-      "model": "anthropic/claude-sonnet"
-    },
-    "landed": {
-      "program": "pi",
-      "model": "anthropic/claude-sonnet"
-    },
-    "reason": "asAsked",
-    "until": {
-      "kind": "checking"
-    }
-  },
-  "sessions.hosting": {
-    "displayName": "quiet-heron",
-    "identityRevision": 3,
-    "alive": true,
-    "role": "builder",
-    "pinned": null,
-    "ladders": [
-      "second"
-    ],
-    "worktree": true,
-    "gated": true
-  },
-  "sessions.revealed": null,
   "boards.drawn": {
     "plan": {
       "kind": "face",
-      "session": "s-bold-finch"
+      "tendy": "t-bold-finch"
     }
   },
   "boards.presence": [
@@ -228,8 +49,8 @@
       "kind": "person"
     },
     {
-      "kind": "session",
-      "session": "s-quiet-heron"
+      "kind": "tendy",
+      "tendy": "t-quiet-heron"
     }
   ],
   "boards.look": {
@@ -251,6 +72,171 @@
       "markdown": "hi"
     }
   },
+  "boards.press": {
+    "kind": "refused",
+    "refusal": {
+      "kind": {
+        "kind": "gone"
+      },
+      "why": "the lease ended"
+    }
+  },
+  "boards.propose": {
+    "kind": "proposed",
+    "proposal": "proposal-1"
+  },
+  "boards.keep": {
+    "kind": "refused",
+    "reasons": [
+      "There is no proposal \"proposal-9\"."
+    ]
+  },
+  "templates.list": [
+    {
+      "id": "blank",
+      "regions": []
+    }
+  ],
+  "templates.write": {
+    "written": "billing"
+  },
+  "roles.list": [
+    {
+      "id": "builder",
+      "name": "Builder",
+      "slot": 1,
+      "base": true,
+      "pickable": true
+    }
+  ],
+  "roles.words": {
+    "tools": [
+      "databases.lease",
+      "databases.release"
+    ],
+    "listens": [
+      "nudge-unused-lease"
+    ],
+    "supervises": []
+  },
+  "home.tendy": "t-juniper",
+  "tendies.list": [
+    {
+      "id": "t-juniper",
+      "name": "juniper",
+      "role": "home",
+      "parent": null,
+      "machine": "mac",
+      "supervisors": [
+        "safety"
+      ],
+      "state": {
+        "kind": "idle"
+      }
+    },
+    {
+      "id": "t-quiet-heron",
+      "name": "quiet-heron",
+      "role": "builder",
+      "parent": "t-juniper",
+      "machine": "devbox",
+      "supervisors": [],
+      "state": {
+        "kind": "working",
+        "verb": "reading"
+      }
+    }
+  ],
+  "tendies.start": {
+    "kind": "started",
+    "tendy": "t-builder-1"
+  },
+  "tendies.end": {
+    "kind": "done",
+    "done": {
+      "ended": "t-builder-1"
+    }
+  },
+  "tendies.say": {
+    "kind": "done",
+    "done": {
+      "said": true
+    }
+  },
+  "tendies.transcript": [
+    {
+      "kind": "person",
+      "words": "Start with the slowest query."
+    },
+    {
+      "kind": "agent",
+      "words": "Looking at the query plan."
+    },
+    {
+      "kind": "tool",
+      "tool": "crew.mail",
+      "outcome": "done"
+    },
+    {
+      "kind": "mail",
+      "from": {
+        "kind": "tendy",
+        "tendy": "t-reviewer-2"
+      },
+      "words": "Looks good."
+    }
+  ],
+  "tendies.takeRole": {
+    "kind": "done",
+    "done": {
+      "role": "fixer"
+    }
+  },
+  "tendies.supervise": {
+    "supervised": "t-juniper"
+  },
+  "tendies.state": {
+    "kind": "stoppedByDaemon"
+  },
+  "tendies.landed": {
+    "requested": {
+      "program": "pi",
+      "model": "anthropic/claude-sonnet"
+    },
+    "landed": {
+      "program": "pi",
+      "model": "anthropic/claude-sonnet"
+    },
+    "reason": "asAsked",
+    "until": {
+      "kind": "checking"
+    }
+  },
+  "tendies.hosting": {
+    "displayName": "quiet-heron",
+    "identityRevision": 3,
+    "alive": true,
+    "role": "builder",
+    "pinned": null,
+    "ladders": [
+      "second"
+    ],
+    "worktree": true,
+    "supervised": true
+  },
+  "tendies.revealed": null,
+  "tendies.holdings": {
+    "fills": 2,
+    "files": 0
+  },
+  "tendies.settings": [],
+  "tendies.storage": [
+    {
+      "kind": "unread",
+      "machine": "gpu",
+      "why": "away"
+    }
+  ],
   "reports.kept": [
     {
       "kind": "read",
@@ -267,6 +253,9 @@
       "Linear"
     ],
     "undoUntil": "2026-10-28T10:20:30Z"
+  },
+  "asks.undo": {
+    "undone": "ask-7"
   },
   "refusals.list": [],
   "refusals.dismiss": {
@@ -305,45 +294,6 @@
     "resolved": "t-1"
   },
   "comments.threads": [],
-  "sessions.spawn": {
-    "kind": "spawned",
-    "session": "s-builder-1"
-  },
-  "sessions.say": {
-    "kind": "done",
-    "done": {
-      "said": true
-    }
-  },
-  "sessions.transcript": [
-    {
-      "kind": "person",
-      "words": "Start with the slowest query."
-    },
-    {
-      "kind": "agent",
-      "words": "Looking at the query plan."
-    },
-    {
-      "kind": "tool",
-      "tool": "crew.mail",
-      "outcome": "done"
-    },
-    {
-      "kind": "mail",
-      "from": {
-        "kind": "session",
-        "session": "s-reviewer-2"
-      },
-      "words": "Looks good."
-    }
-  ],
-  "sessions.takeRole": {
-    "kind": "done",
-    "done": {
-      "role": "fixer"
-    }
-  },
   "tools.call": {
     "kind": "queued",
     "condition": {
@@ -354,14 +304,22 @@
       }
     }
   },
-  "boards.propose": {
-    "kind": "proposed",
-    "proposal": "proposal-1"
-  },
-  "boards.keep": {
-    "kind": "refused",
-    "reasons": [
-      "There is no proposal \"proposal-9\"."
-    ]
-  }
+  "tools.published": [
+    {
+      "name": "databases.leases",
+      "value": {
+        "from": "databases",
+        "items": [
+          {
+            "id": "db-3",
+            "title": "db-3",
+            "end": "t-quiet-heron",
+            "word": null,
+            "tone": "plain"
+          }
+        ]
+      },
+      "at": "2026-10-28T10:00:00Z"
+    }
+  ]
 }

@@ -52,7 +52,7 @@
   },
   {
     "kind": "face",
-    "session": "s-quiet-heron"
+    "tendy": "t-quiet-heron"
   },
   {
     "kind": "grid",
@@ -115,7 +115,7 @@
           },
           {
             "kind": "face",
-            "session": "s-bold-finch"
+            "tendy": "t-bold-finch"
           },
           {
             "kind": "chip",
@@ -162,10 +162,7 @@
   },
   {
     "kind": "ask",
-    "from": {
-      "kind": "session",
-      "session": "s-calm-otter"
-    },
+    "from": "t-calm-otter",
     "ask": "ask-7"
   },
   {
@@ -175,16 +172,16 @@
   },
   {
     "kind": "board",
-    "session": "s-quiet-heron",
+    "tendy": "t-quiet-heron",
     "board": "plan"
   },
   {
     "kind": "conversation",
-    "session": "s-quiet-heron"
+    "tendy": "t-quiet-heron"
   },
   {
     "kind": "desk",
-    "session": "s-quiet-heron"
+    "tendy": "t-quiet-heron"
   },
   {
     "kind": "setting",
@@ -249,8 +246,8 @@
     "kind": "opens",
     "label": "Payments",
     "subject": {
-      "kind": "garden",
-      "garden": "payments"
+      "kind": "tendy",
+      "tendy": "payments"
     }
   },
   {
@@ -262,7 +259,7 @@
   },
   {
     "kind": "page",
-    "session": "s-quiet-heron",
+    "tendy": "t-quiet-heron",
     "page": "report"
   },
   {

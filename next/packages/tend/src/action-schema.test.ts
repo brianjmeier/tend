@@ -376,7 +376,7 @@ describe("a refused input names the shape the action takes now", () => {
       items: {
         type: "object",
         properties: {
-          by: { type: "string", enum: ["slot", "sessionId", "workerId"] },
+          by: { type: "string", enum: ["slot", "tendyId", "workerId"] },
           id: "string",
           reach: { type: "string", enum: ["one", "tree"], optional: true },
         },
@@ -393,7 +393,7 @@ describe("a refused input names the shape the action takes now", () => {
       refused = error
     }
     expect((refused as Error).message).toBe(
-      `The input carries an unknown key "by". This action now takes {workers: [{by: 'slot'|'sessionId'|'workerId', id: string, reach?: 'one'|'tree'}], confirmed?: boolean}. Your tool list may be older than this daemon; re-read it.`,
+      `The input carries an unknown key "by". This action now takes {workers: [{by: 'slot'|'tendyId'|'workerId', id: string, reach?: 'one'|'tree'}], confirmed?: boolean}. Your tool list may be older than this daemon; re-read it.`,
     )
     expect((refused as { code?: unknown }).code).toBe("input-shape")
   })

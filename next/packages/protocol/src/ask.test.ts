@@ -2,11 +2,11 @@ import { describe, expect, test } from "bun:test"
 
 import { ask, askerOf, askPage, signInHost } from "./ask"
 import { decodeWith } from "./decode"
-import { SessionId, TendyId } from "./ids"
+import { TendyId } from "./ids"
 
 const anAsk = (options: readonly unknown[]): unknown => ({
   id: "ask-7",
-  from: { kind: "session", session: "s-quiet-heron" },
+  from: "t-quiet-heron",
   context: "Two ticket sources.",
   questions: [{ question: "Which wins?", options }],
   wait: { kind: "blocks" },
@@ -34,11 +34,9 @@ describe("an ask", () => {
     expect(decodeWith(ask, { ...(anAsk([]) as object), wait: "blocks" }).kind).toBe("refused")
   })
 
-  test("is asked by a session or a code Tendy; the person, Tend and another machine ask nothing", () => {
-    const session = SessionId.spelled("s-quiet-heron")
-    const tendy = TendyId.spelled("github")
-    expect(askerOf({ kind: "session", session })).toEqual({ kind: "session", session })
-    expect(askerOf({ kind: "tendy", tendy })).toEqual({ kind: "tendy", tendy })
+  test("is asked by a Tendy; the person, Tend and another machine ask nothing", () => {
+    const tendy = TendyId.spelled("t-quiet-heron")
+    expect(askerOf({ kind: "tendy", tendy })).toBe(tendy)
     expect([askerOf({ kind: "person" }), askerOf({ kind: "tend" }), askerOf({ kind: "machine", machine: "devbox" })]).toEqual([null, null, null])
   })
 

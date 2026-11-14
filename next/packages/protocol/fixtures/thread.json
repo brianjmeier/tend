@@ -1,7 +1,7 @@
 [
   {
     "id": "t-1",
-    "session": "s-quiet-heron",
+    "tendy": "t-quiet-heron",
     "page": "report",
     "element": "#totals",
     "quote": "41 refunds",
@@ -9,8 +9,8 @@
     "replies": [
       {
         "from": {
-          "kind": "session",
-          "session": "s-quiet-heron"
+          "kind": "tendy",
+          "tendy": "t-quiet-heron"
         },
         "body": "Yes, since midnight."
       },
@@ -36,7 +36,7 @@
   },
   {
     "id": "t-2",
-    "session": "s-quiet-heron",
+    "tendy": "t-quiet-heron",
     "page": "report",
     "element": "[data-board-row=\"7\"]",
     "quote": "",
@@ -55,7 +55,7 @@
   },
   {
     "id": "t-3",
-    "session": "s-bold-finch",
+    "tendy": "t-bold-finch",
     "page": "plan",
     "element": "#chart",
     "quote": "",
@@ -78,7 +78,7 @@
   },
   {
     "id": "t-4",
-    "session": "s-bold-finch",
+    "tendy": "t-bold-finch",
     "page": "plan",
     "element": "#header",
     "quote": "Plan",

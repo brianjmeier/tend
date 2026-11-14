@@ -1,38 +1,39 @@
 import { describe, expect, test } from "bun:test"
 
-import { done, type CheckId, type SessionId } from "tend"
-import { fakeAdmit, fakeChecker, fakeJudge, fakeLookup, fakeMcpTools, fakeRoster, fakeVerbs, fakeWords } from "tend/testing"
-import { GardenId, RoleId } from "../../../protocol/src/index"
+import { done, type CheckId, type Checked, type TendyId } from "tend"
+import { fakeAdmit, fakeChecker, fakeIsolate, fakeLookup, fakeMcpTools, fakeRoster, fakeVerbs, fakeWords, garden } from "tend/testing"
+import { RoleId } from "../../../protocol/src/index"
 import type { MachineId } from "../../../world/src/index"
-import { CallName, MonitorId } from "../ids"
-import { byCaller, type Caller, type RosterEntry, type Verdict } from "../ports"
+import { CallName, ListenerId } from "../ids"
+import { byCaller, type Caller, type RosterEntry } from "../ports"
 
-const entry = (id: string, callsign: string): RosterEntry => ({
-  id: id as SessionId,
-  callsign,
+const entry = (id: string, name: string): RosterEntry => ({
+  id: id as TendyId,
+  name,
   role: RoleId.spelled("builder"),
-  garden: GardenId.spelled("garden"),
+  parent: null,
   host: "mac" as MachineId,
   worktree: null,
   state: { kind: "idle" },
-  parent: null,
+  helping: null,
 })
 
-const caller: Caller = { who: { kind: "session", session: "s-1" as SessionId }, role: RoleId.spelled("builder"), garden: GardenId.spelled("garden") }
+const tendy = (id: string): TendyId => id as TendyId
+const caller: Caller = { who: { kind: "tendy", tendy: tendy("t-1") }, role: RoleId.spelled("builder"), garden: tendy("t-home") }
 const call = CallName.spelled("hours.now")
-const gated = (check: string) => byCaller(check as CheckId, caller, { kind: "tool", call, input: {} }, "2026-01-05T09:00:00Z")
-const allow: Verdict = { kind: "allow", reason: "reads only", by: { kind: "tend" }, words: null }
+const gated = (check: string) => byCaller(check as CheckId, caller, { kind: "tool", call, input: {}, onlyReads: true }, "2026-01-05T09:00:00Z")
+const allow: Checked = { kind: "allowed", allowed: [{ reason: "reads only", by: RoleId.spelled("safety"), words: null }] }
 
 describe("FakeRoster and FakeLookup", () => {
-  test("a removed session is ended for its id and callsign, and the roster lists it no more", () => {
-    const roster = fakeRoster([entry("s-1", "quiet fern")])
+  test("a removed Tendy is ended for its id and name, and the roster lists it no more", () => {
+    const roster = fakeRoster([entry("t-1", "quiet fern")])
     const lookup = fakeLookup(roster)
-    roster.remove("s-1" as SessionId)
-    expect(lookup.ended("s-1")).toBe(true)
+    roster.remove(tendy("t-1"))
+    expect(lookup.ended("t-1")).toBe(true)
     expect(lookup.ended("quiet-fern")).toBe(true)
-    expect(lookup.find("s-1")).toBeNull()
-    expect(lookup.ended("s-2")).toBe(false)
-    expect(lookup.asked()).toEqual(["s-1", "quiet-fern", "s-1", "s-2"])
+    expect(lookup.find("t-1")).toBeNull()
+    expect(lookup.ended("t-2")).toBe(false)
+    expect(lookup.asked()).toEqual(["t-1", "quiet-fern", "t-1", "t-2"])
   })
 
   test("a watcher sees the roster now and every change until its signal fires", () => {
@@ -40,24 +41,24 @@ describe("FakeRoster and FakeLookup", () => {
     const seen: number[] = []
     const stop = new AbortController()
     roster.watch((now) => seen.push(now.entries.length), stop.signal)
-    roster.put(entry("s-1", "quiet fern"))
+    roster.put(entry("t-1", "quiet fern"))
     stop.abort()
-    roster.put(entry("s-2", "busy moss"))
+    roster.put(entry("t-2", "busy moss"))
     expect(seen).toEqual([0, 1])
   })
 })
 
 describe("FakeWords", () => {
-  test("each listed session is told what the person typed; an ended one is gone and any other unknown", async () => {
-    const roster = fakeRoster([entry("s-1", "quiet fern"), entry("s-2", "busy moss")])
+  test("each listed Tendy is told what the person typed; an ended one is gone and any other unknown", async () => {
+    const roster = fakeRoster([entry("t-1", "quiet fern"), entry("t-2", "busy moss")])
     const words = fakeWords(roster)
-    words.say("s-1" as SessionId, { line: "count the cups", answered: null, at: "2026-01-05T09:00:00Z" })
-    expect(await words.told("s-1" as SessionId)).toEqual({ kind: "told", told: { brief: null, said: [{ line: "count the cups", answered: null, at: "2026-01-05T09:00:00Z" }] } })
-    roster.remove("s-2" as SessionId)
-    const gone = await words.told("s-2" as SessionId)
+    words.say(tendy("t-1"), { line: "count the cups", answered: null, at: "2026-01-05T09:00:00Z" })
+    expect(await words.told(tendy("t-1"))).toEqual({ kind: "told", told: { brief: null, said: [{ line: "count the cups", answered: null, at: "2026-01-05T09:00:00Z" }] } })
+    roster.remove(tendy("t-2"))
+    const gone = await words.told(tendy("t-2"))
     expect(gone.kind === "refused" && gone.refusal.kind.kind).toBe("gone")
-    const unknown = await words.told("s-9" as SessionId)
-    expect(unknown.kind === "refused" && unknown.refusal.kind).toEqual({ kind: "unknown", closest: ["s-1"] })
+    const unknown = await words.told(tendy("t-9"))
+    expect(unknown.kind === "refused" && unknown.refusal.kind).toEqual({ kind: "unknown", closest: ["t-1"] })
   })
 })
 
@@ -73,9 +74,9 @@ describe("FakeAdmit", () => {
   })
 })
 
-describe("FakeJudge and FakeChecker", () => {
+describe("FakeChecker", () => {
   test("answering answers at once, held once the test answers its check, and silent never", async () => {
-    expect(await fakeJudge.answering({ kind: "verdict", verdict: allow }).judge(gated("c-1"))).toEqual({ kind: "verdict", verdict: allow })
+    expect(await fakeChecker.answering(allow).check(gated("c-1"))).toEqual(allow)
     const held = fakeChecker.held()
     const waiting = held.check(gated("c-2"))
     expect(held.answer("c-9" as CheckId, allow)).toBe(false)
@@ -86,37 +87,45 @@ describe("FakeJudge and FakeChecker", () => {
     expect(never).toBe("waiting")
     expect(silent.asked().map((asked) => asked.check)).toEqual(["c-3"] as CheckId[])
   })
+})
 
-  test("a judge gives its late verdict only on a check it was asked", async () => {
-    const judge = fakeJudge.late(allow)
-    void judge.judge(gated("c-1"))
-    expect(await judge.late("c-1" as CheckId)).toEqual(allow)
-    expect(await judge.late("c-2" as CheckId)).toBeNull()
+describe("FakeIsolate", () => {
+  test("it runs only source it was taught, as the Tendy whose tend it is handed, and refuses one that outruns its limit on the world's clock", async () => {
+    const g = garden({ tools: [], roles: [] })
+    const isolate = fakeIsolate()
+    const home = g.tendOf(g.home)
+    expect(await isolate.run("async () => 1", home, [], 1_000)).toMatchObject({ kind: "refused", refusal: { kind: { kind: "invalid" } } })
+    isolate.teach("async (tend, n) => n + 1", async (_tend, args) => (args[0] as number) + 1)
+    expect(await isolate.run("async (tend, n) => n + 1", home, [2], 1_000)).toEqual({ kind: "answered", value: 3 })
+    isolate.teach("async () => new Promise(() => {})", () => new Promise(() => {}))
+    const slow = isolate.run("async () => new Promise(() => {})", home, [], 1_000)
+    g.clock.advance(1_000)
+    expect(await slow).toMatchObject({ kind: "refused", refusal: { kind: { kind: "unreachable" }, why: "the source did not answer within 1 s" } })
+    expect(isolate.ran().map((run) => run.by)).toEqual([{ kind: "tendy", tendy: g.home }, { kind: "tendy", tendy: g.home }])
   })
 })
 
 describe("FakeMcpTools", () => {
   test("it lists one listing, answers each call as told, and keeps every call and repeat", async () => {
     const tools = fakeMcpTools({ tools: [{ call, input: { type: "object", additionalProperties: false, required: [], properties: {} } }] })
-    expect((await tools.call("s-1" as SessionId, call, {})).kind).toBe("refused")
+    expect((await tools.call(tendy("t-1"), call, {})).kind).toBe("refused")
     tools.answer(call, done("working", true))
-    const repeat = { monitor: MonitorId.spelled("m-1"), allowed: "abc" as never }
-    expect(await tools.check("s-1" as SessionId, repeat, call, {})).toEqual(done("working", true))
-    const missing = await tools.call("s-1" as SessionId, CallName.spelled("hours.then"), {})
+    const repeat = { listener: ListenerId.spelled("l-1"), allowed: "abc" as never }
+    expect(await tools.check(tendy("t-1"), repeat, call, {})).toEqual(done("working", true))
+    const missing = await tools.call(tendy("t-1"), CallName.spelled("hours.then"), {})
     expect(missing.kind === "refused" && missing.refusal.kind).toEqual({ kind: "unknown", closest: ["hours.now"] })
-    expect(tools.list("s-1" as SessionId).tools).toHaveLength(1)
+    expect(tools.list(tendy("t-1")).tools).toHaveLength(1)
     expect([tools.listed().length, tools.called().length, tools.repeated().length]).toEqual([1, 3, 1])
   })
 })
 
 describe("FakeVerbs", () => {
-  test("it answers every verb one way, keeping each with its caller, and lists the monitors a hand was given", async () => {
+  test("it answers every verb one way, keeping each with its caller, and lists the listeners a hand was given", async () => {
     const verbs = fakeVerbs.answering(done("ok", true))
-    expect(await verbs.act(caller, { kind: "mail", to: "s-2" as SessionId, body: "hello" })).toEqual(done("ok", true))
-    expect(verbs.asked()).toEqual([{ caller, verb: { kind: "mail", to: "s-2" as SessionId, body: "hello" } }])
-    const spec = { when: { kind: "every", everyMs: 1_000 }, then: { kind: "wake", to: "s-1" as SessionId, body: "look" } } as const
-    verbs.lists(caller.who, [{ id: MonitorId.spelled("m-1"), spec }])
-    expect(verbs.monitors(caller)).toHaveLength(1)
-    expect(verbs.monitors({ ...caller, who: { kind: "tend" } })).toEqual([])
+    expect(await verbs.act(caller, { kind: "mail", to: tendy("t-2"), body: "hello" })).toEqual(done("ok", true))
+    expect(verbs.asked()).toEqual([{ caller, verb: { kind: "mail", to: tendy("t-2"), body: "hello" } }])
+    verbs.lists(caller.who, [{ id: ListenerId.spelled("l-1"), every: 1_000, when: "async () => true", then: "async () => null" }])
+    expect(verbs.listeners(caller)).toHaveLength(1)
+    expect(verbs.listeners({ ...caller, who: { kind: "tend" } })).toEqual([])
   })
 })

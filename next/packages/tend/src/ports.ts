@@ -1,74 +1,75 @@
-import { HOME, HOME_ROLE, type Answer, type Ask, type AskId, type At, type CheckId, type GardenId, type Hand, type Json, type PageBody, type PageId, type Refusal, type RegionId, type RoleId, type RoleName, type SessionId, type ThreadId, type View, type WorkState } from "../../protocol/src/index"
+import { HOME_ROLE, type Answer, type Ask, type AskId, type At, type CheckId, type Hand, type Json, type PageBody, type PageId, type Refusal, type RegionId, type RoleId, type TendyId, type ThreadId, type View, type WorkState } from "../../protocol/src/index"
 import type { MachineId } from "../../world/src/index"
 import type { ToolJsonSchema } from "./action-schema"
 import type { Role } from "./declare"
-import type { CallName, MonitorId } from "./ids"
-import type { Monitored, MonitorSpec, Work } from "./work"
+import type { CallName, ListenerId } from "./ids"
+import type { Tend } from "./tend"
+import type { ListenerSource, Work } from "./work"
 
-export type Caller = { readonly who: Hand; readonly role: RoleId; readonly garden: GardenId }
+export type Caller = { readonly who: Hand; readonly role: RoleId | null; readonly garden: TendyId }
 
 export type RosterEntry = {
-  readonly id: SessionId
-  readonly callsign: string
+  readonly id: TendyId
+  readonly name: string
   readonly role: RoleId
-  readonly garden: GardenId
+  readonly parent: TendyId | null
   readonly host: MachineId
   readonly worktree: string | null
   readonly state: WorkState
-  readonly parent: SessionId | null
+  readonly helping: RoleId | null
 }
 
 export type Roster = { readonly entries: readonly RosterEntry[] }
 
-export type SessionRef = string
+export type TendyRef = string
 
-export const getSession = (roster: Roster, id: SessionId): RosterEntry | null => roster.entries.find((entry) => entry.id === id) ?? null
+export const getTendy = (roster: Roster, id: TendyId): RosterEntry | null => roster.entries.find((entry) => entry.id === id) ?? null
+
+export const standsIn = (entry: RosterEntry): TendyId => entry.parent ?? entry.id
 
 const HEAD_AT_LEAST = 8
 
-export const callsignKey = (callsign: string): string =>
-  callsign
+export const nameKey = (name: string): string =>
+  name
     .toLowerCase()
     .split(/[ -]/)
     .filter((word) => word !== "")
     .join(" ")
 
-export const sessionsNamed = (ref: SessionRef, known: Iterable<{ readonly id: SessionId; readonly callsign: string }>): SessionId[] => {
-  const called = callsignKey(ref)
-  const isHead = ref.startsWith("s-") && [...ref.slice(2)].length >= HEAD_AT_LEAST
-  const exact: SessionId[] = []
-  const heads: SessionId[] = []
-  for (const { id, callsign } of known) {
-    if (id === ref || callsignKey(callsign) === called) exact.push(id)
+export const tendiesNamed = (ref: TendyRef, known: Iterable<{ readonly id: TendyId; readonly name: string }>): TendyId[] => {
+  const called = nameKey(ref)
+  const isHead = ref.startsWith("t-") && [...ref.slice(2)].length >= HEAD_AT_LEAST
+  const exact: TendyId[] = []
+  const heads: TendyId[] = []
+  for (const { id, name } of known) {
+    if (id === ref || nameKey(name) === called) exact.push(id)
     else if (isHead && id.startsWith(ref)) heads.push(id)
   }
   return [...new Set(exact.length > 0 ? exact : heads)].sort()
 }
 
-const named = (roster: Roster, ref: SessionRef): RosterEntry[] =>
-  sessionsNamed(ref, roster.entries).flatMap((id) => {
-    const entry = getSession(roster, id)
+const named = (roster: Roster, ref: TendyRef): RosterEntry[] =>
+  tendiesNamed(ref, roster.entries).flatMap((id) => {
+    const entry = getTendy(roster, id)
     return entry === null ? [] : [entry]
   })
 
-export const findSession = (roster: Roster, ref: SessionRef): RosterEntry | null => {
+export const findTendy = (roster: Roster, ref: TendyRef): RosterEntry | null => {
   const found = named(roster, ref)
   return found.length === 1 ? found[0]! : null
 }
 
-export const ambiguousSession = (roster: Roster, ref: SessionRef): string | null => {
+export const ambiguousTendy = (roster: Roster, ref: TendyRef): string | null => {
   const found = named(roster, ref)
   if (found.length < 2) return null
-  const each = found.map((entry) => `${entry.callsign} (${entry.id})`)
-  return `${ref} names ${found.length} sessions: ${each.join(", ")}. Name one by its full id.`
+  const each = found.map((entry) => `${entry.name} (${entry.id})`)
+  return `${ref} names ${found.length} Tendies: ${each.join(", ")}. Name one by its full id.`
 }
 
-export const readsGarden = (role: RoleId, stands: GardenId, garden: GardenId): boolean => stands === garden || (stands === HOME && role === HOME_ROLE)
-
-export const treeBelow = (roster: Roster, root: SessionId): RosterEntry[] => {
-  const seen = new Set<SessionId>([root])
+export const treeBelow = (roster: Roster, root: TendyId): RosterEntry[] => {
+  const seen = new Set<TendyId>([root])
   const below: RosterEntry[] = []
-  const parents: SessionId[] = [root]
+  const parents: TendyId[] = [root]
   while (parents.length > 0) {
     const parent = parents.pop()!
     roster.entries
@@ -82,18 +83,45 @@ export const treeBelow = (roster: Roster, root: SessionId): RosterEntry[] => {
   return below
 }
 
-export const peersOf = (roster: Roster, of: SessionId): RosterEntry[] => {
-  const own = getSession(roster, of)
+export const peersOf = (roster: Roster, of: TendyId): RosterEntry[] => {
+  const own = getTendy(roster, of)
   if (own === null) return []
   const below = new Set(treeBelow(roster, of).map((entry) => entry.id))
-  return roster.entries.filter((entry) => entry.id !== of && (readsGarden(own.role, own.garden, entry.garden) || below.has(entry.id)))
+  const reads = (entry: RosterEntry): boolean => own.role === HOME_ROLE || entry.parent === own.parent || below.has(entry.id)
+  return roster.entries.filter((entry) => entry.id !== of && entry.helping === null && reads(entry))
 }
 
-export type SessionLookup = {
-  find(ref: SessionRef): RosterEntry | null
-  get(id: SessionId): RosterEntry | null
-  ended(ref: SessionRef): boolean
-  ambiguous(ref: SessionRef): string | null
+export type Picked = { readonly role: RoleId; readonly by: TendyId }
+
+export type Picks = ReadonlyMap<TendyId, readonly RoleId[]>
+
+export const seenBy = (roster: Roster, who: Hand): Roster => (who.kind === "tendy" ? { entries: roster.entries.filter((entry) => entry.helping === null || entry.id === who.tendy) } : roster)
+
+export const supervisorsOver = (roster: Roster, picks: Picks, tendy: TendyId): Picked[] => {
+  const picked: Picked[] = []
+  const seen = new Set<TendyId>()
+  let at = getTendy(roster, tendy)
+  while (at !== null && !seen.has(at.id)) {
+    const by = at.id
+    seen.add(by)
+    const chosen = picks.get(by) ?? []
+    chosen.filter((role) => !picked.some((one) => one.role === role)).forEach((role) => picked.push({ role, by }))
+    at = at.parent === null ? null : getTendy(roster, at.parent)
+  }
+  return picked
+}
+
+export const coveredBy = (roster: Roster, picker: TendyId): RosterEntry[] => {
+  const own = getTendy(roster, picker)
+  const tree = own === null ? [] : [own, ...treeBelow(roster, picker)]
+  return tree.filter((entry) => entry.helping === null)
+}
+
+export type TendyLookup = {
+  find(ref: TendyRef): RosterEntry | null
+  get(id: TendyId): RosterEntry | null
+  ended(ref: TendyRef): boolean
+  ambiguous(ref: TendyRef): string | null
   now(): Roster
   watch(seen: (roster: Roster) => void, signal: AbortSignal): void
 }
@@ -105,7 +133,7 @@ export type Told = { readonly brief: string | null; readonly said: readonly Said
 export type Telling = { readonly kind: "told"; readonly told: Told } | { readonly kind: "refused"; readonly refusal: Refusal }
 
 export type Words = {
-  told(session: SessionId): Promise<Telling>
+  told(tendy: TendyId): Promise<Telling>
 }
 
 export type RoleBook = {
@@ -128,40 +156,41 @@ export type CallKind = "edit" | "read" | "mcp" | "web" | "other"
 
 export type Gated =
   | { readonly kind: "command"; readonly line: string; readonly cwd: string }
-  | { readonly kind: "tool"; readonly call: CallName; readonly input: Json }
+  | { readonly kind: "tool"; readonly call: CallName; readonly input: Json; readonly onlyReads: boolean }
   | { readonly kind: "program"; readonly tool: string; readonly input: Json; readonly callKind: CallKind; readonly subject: string | null; readonly cwd: string }
 
-export type MadeBy = { readonly kind: "caller" } | { readonly kind: "monitor"; readonly monitor: MonitorId }
+export type MadeBy = { readonly kind: "caller" } | { readonly kind: "listener"; readonly listener: ListenerId }
 
 export type GatedCall = { readonly check: CheckId; readonly caller: Caller; readonly gated: Gated; readonly at: At; readonly madeBy: MadeBy }
 
 export const byCaller = (check: CheckId, caller: Caller, gated: Gated, at: At): GatedCall => ({ check, caller, gated, at, madeBy: { kind: "caller" } })
 
-export type Quoted = { readonly session: SessionId; readonly quote: string }
-
-export type Verdict =
-  | { readonly kind: "allow"; readonly reason: string; readonly by: Hand; readonly words: Quoted | null }
-  | { readonly kind: "refuse"; readonly reason: string; readonly by: Hand }
-  | { readonly kind: "unavailable"; readonly why: string }
+export type Quoted = { readonly tendy: TendyId; readonly quote: string }
 
 export type Settle = { readonly kind: "allow"; readonly reason: string; readonly words: Quoted | null } | { readonly kind: "refuse"; readonly reason: string }
 
-export const settledBy = (settle: Settle, by: Hand): Verdict => {
+export type AskedOption = { readonly label: string; readonly consequence: string; readonly settles: Settle }
+
+export type Ruling = Settle | { readonly kind: "ask"; readonly context: string; readonly question: string; readonly options: readonly AskedOption[] }
+
+export type Verdict =
+  | { readonly kind: "allow"; readonly reason: string; readonly by: RoleId; readonly words: Quoted | null }
+  | { readonly kind: "refuse"; readonly reason: string; readonly by: RoleId }
+
+export const settledBy = (settle: Settle, by: RoleId): Verdict => {
   if (settle.kind === "allow") return { kind: "allow", reason: settle.reason, by, words: settle.words }
   return { kind: "refuse", reason: settle.reason, by }
 }
 
-export type Allowed = { readonly reason: string; readonly by: Hand; readonly words: Quoted | null }
+export type Allowed = { readonly reason: string; readonly by: RoleId; readonly words: Quoted | null }
 
-export type Judgment = { readonly kind: "verdict"; readonly verdict: Verdict } | { readonly kind: "pending"; readonly why: string }
-
-export type Judge = {
-  judge(call: GatedCall): Promise<Judgment>
-  late(check: CheckId): Promise<Verdict | null>
-}
+export type Checked =
+  | { readonly kind: "allowed"; readonly allowed: readonly Allowed[] }
+  | { readonly kind: "refused"; readonly reason: string; readonly by: RoleId }
+  | { readonly kind: "asking"; readonly ask: AskId }
 
 export type Checker = {
-  check(call: GatedCall): Promise<Verdict>
+  check(call: GatedCall): Promise<Checked>
 }
 
 export type Listed = { readonly call: CallName; readonly input: ToolJsonSchema }
@@ -172,7 +201,7 @@ declare const CALL_HASH: unique symbol
 
 export type CallHash = string & { readonly [CALL_HASH]: true }
 
-export type Repeat = { readonly monitor: MonitorId; readonly allowed: CallHash }
+export type Repeat = { readonly listener: ListenerId; readonly allowed: CallHash }
 
 const canonical = (value: Json): Json => {
   if (Array.isArray(value)) return value.map(canonical)
@@ -194,29 +223,33 @@ export const callHash = (call: CallName, input: Json): CallHash => {
 }
 
 export type McpTools = {
-  list(caller: SessionId): ToolListing
-  call(caller: SessionId, call: CallName, input: Json): Promise<Answer>
-  check(caller: SessionId, repeat: Repeat, call: CallName, input: Json): Promise<Answer>
+  list(caller: TendyId): ToolListing
+  call(caller: TendyId, call: CallName, input: Json): Promise<Answer>
+  check(caller: TendyId, repeat: Repeat, call: CallName, input: Json): Promise<Answer>
 }
 
 export type Verb =
-  | { readonly kind: "handOff"; readonly garden: GardenId; readonly to: RoleName; readonly work: Work }
-  | { readonly kind: "start"; readonly garden: GardenId; readonly role: RoleId; readonly brief: string; readonly once: string | null }
-  | { readonly kind: "end"; readonly session: SessionId; readonly why: string }
+  | { readonly kind: "handOff"; readonly to: RoleId; readonly work: Work }
+  | { readonly kind: "start"; readonly role: RoleId; readonly brief: string; readonly once: string | null }
+  | { readonly kind: "end"; readonly tendy: TendyId; readonly why: string }
   | { readonly kind: "ask"; readonly ask: Ask }
   | { readonly kind: "withdraw"; readonly ask: AskId; readonly why: string }
   | { readonly kind: "close"; readonly ask: AskId; readonly why: string; readonly answeredElsewhere: string | null }
-  | { readonly kind: "mail"; readonly to: SessionId; readonly body: string }
+  | { readonly kind: "mail"; readonly to: TendyId; readonly body: string }
   | { readonly kind: "draw"; readonly region: RegionId; readonly view: View }
   | { readonly kind: "page"; readonly region: RegionId; readonly page: PageId; readonly body: PageBody }
   | { readonly kind: "reply"; readonly thread: ThreadId; readonly body: string }
   | { readonly kind: "resolve"; readonly thread: ThreadId }
-  | { readonly kind: "monitor"; readonly spec: MonitorSpec }
-  | { readonly kind: "unmonitor"; readonly monitor: MonitorId }
+  | { readonly kind: "listen"; readonly listener: ListenerSource }
+  | { readonly kind: "unlisten"; readonly listener: ListenerId }
 
 export type Verbs = {
   act(caller: Caller, verb: Verb): Promise<Answer>
-  monitors(caller: Caller): readonly Monitored[]
+  listeners(caller: Caller): readonly ListenerSource[]
 }
 
-export const VERDICT_CALL = "safety.verdict" as CallName
+export type Isolated = { readonly kind: "answered"; readonly value: Json } | { readonly kind: "refused"; readonly refusal: Refusal }
+
+export type Isolate = {
+  run(source: string, tend: Tend, args: readonly Json[], limitMs: number): Promise<Isolated>
+}

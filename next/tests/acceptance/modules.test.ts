@@ -9,11 +9,15 @@ test("every module is named once, under the cluster that owns it", () => {
   expect(modules).toContain("conversations/asks")
   expect(modules).toContain("app/asks")
   expect(modules).toContain("roles/builder")
+  expect(modules).toContain("runtime/listeners")
+  expect(modules).toContain("runtime/isolate")
+  expect(modules).toContain("roles/safety")
+  expect(modules.filter((module) => ["roles/pantry", "roles/tunnels", "roles/safety-gate"].includes(module))).toEqual([])
 })
 
 test("a scenario waits on the modules it needs that are not wired yet, in the order it names them", () => {
-  const needs: ModuleId[] = ["runtime/runtime", "sessions/sessions", "conversations/turns"]
+  const needs: ModuleId[] = ["runtime/runtime", "tendies/tendies", "conversations/turns"]
   expect(waitsOn(needs, [])).toEqual(needs)
-  expect(waitsOn(needs, ["sessions/sessions"])).toEqual(["runtime/runtime", "conversations/turns"])
-  expect(waitsOn(needs, ["conversations/turns", "runtime/runtime", "sessions/sessions", "state/state"])).toEqual([])
+  expect(waitsOn(needs, ["tendies/tendies"])).toEqual(["runtime/runtime", "conversations/turns"])
+  expect(waitsOn(needs, ["conversations/turns", "runtime/runtime", "tendies/tendies", "state/state"])).toEqual([])
 })

@@ -119,7 +119,7 @@ describe("the scenarios", () => {
       "admit-gate-call",
       "role-code-reloads",
       "builder-becomes-fixer",
-      "code-tendy-on-a-schedule",
+      "home-tool-on-a-schedule",
       "board-changed-by-proposal",
     ])
   })
@@ -138,6 +138,6 @@ describe("the scenarios", () => {
 
   test("the role and tool code they run declares, as an author writes it", async () => {
     const declared = await Promise.all(CODE_FILES.map(async (path) => ((await import(`./code/${path}`)) as { readonly default: { readonly id: string } }).default.id))
-    expect(declared).toEqual(["crew", "shelf", "builder", "reviewer", "fixer", "pantry", "judge"])
+    expect(declared).toEqual(["crew", "shelf", "pantry", "home", "builder", "reviewer", "fixer", "safety"])
   })
 })

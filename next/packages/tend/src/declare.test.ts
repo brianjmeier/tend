@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { done, type RoleDeclaration, type RuleDeclaration, type ToolDeclaration } from "tend"
+import { done, type ListenerDeclaration, type RoleDeclaration, type SupervisorDeclaration, type ToolDeclaration } from "tend"
 import { garden } from "tend/testing"
 import { defineRole, defineTool, type Actions } from "./declare"
 
@@ -9,19 +9,23 @@ const tool = (change: Partial<ToolDeclaration<Actions>>): ToolDeclaration<Action
   settings: [{ id: "hours.week", label: "Working hours", default: { zone: "UTC", days: [1, 2, 3, 4, 5], start: 9, end: 18 }, control: { kind: "json" } }],
   secrets: [],
   actions: { now: { says: "The time on the person's clock.", input: {}, onlyReads: true, call: async () => done("working", true) } },
+  listens: [],
+  publishes: {},
   ended: async () => {},
   ...change,
 })
 
+const greet: ListenerDeclaration<unknown> = { id: "greet", every: 60_000, when: async () => true, then: async () => ({ kind: "settled" }) }
+
 const role = (change: Partial<RoleDeclaration>): RoleDeclaration => ({
   id: "builder",
-  runs: "program",
   tools: ["hours.now"],
-  rules: [{ id: "greet", says: "Says hello when it starts.", wakesOn: ["started"], run: async () => ({ kind: "settled" }) }],
+  listens: [greet],
+  supervises: [],
   skills: [],
   settings: [],
   secrets: [],
-  template: "agent",
+  template: "garden",
   helpers: ["builder"],
   ...change,
 })
@@ -75,8 +79,44 @@ describe("defineTool checks the declaration when the file loads", () => {
           },
         },
       },
+      listens: [],
+      publishes: {},
       ended: async () => {},
     })
+  })
+
+  test("a listener is named once, looks every whole number of milliseconds above 0, and its then is handed what its when answered", () => {
+    expect(() => defineTool(tool({ listens: [greet, greet] }))).toThrow('tool "hours": listens names greet twice')
+    expect(() => defineTool(tool({ listens: [{ ...greet, every: 0 }] }))).toThrow('tool "hours": listens[0].every must be a whole number of milliseconds above 0')
+    expect(() => defineTool(tool({ listens: [{ ...greet, every: 1.5 }] }))).toThrow("listens[0].every")
+    const lateLeases = async (): Promise<readonly string[] | null> => ["db-1"]
+    defineTool({
+      id: "typed",
+      settings: [],
+      secrets: [],
+      actions: { now: { says: "Now.", input: {}, onlyReads: true, call: async () => done("now", 1) } },
+      listens: [
+        {
+          id: "late",
+          every: 60_000,
+          when: lateLeases,
+          then: async (_tend, late) => {
+            const first: string | undefined = late[0]
+            return first === undefined ? { kind: "crashed", words: "no lease" } : { kind: "settled" }
+          },
+        },
+      ],
+      publishes: {},
+      ended: async () => {},
+    })
+  })
+
+  test("a published value names one of the board shapes and is read every whole number of milliseconds above 0", () => {
+    const read = async () => []
+    expect(defineTool(tool({ publishes: { leases: { shape: "list", every: 60_000, read } } })).publishes.map((one) => [one.name, one.shape])).toEqual([["leases", "list"]] as never)
+    expect(() => defineTool(tool({ publishes: { leases: { shape: "chart", every: 60_000, read } } }))).toThrow('tool "hours": publishes.leases.shape "chart" is none of tendy, asks')
+    expect(() => defineTool(tool({ publishes: { "lea.ses": { shape: "list", every: 60_000, read } } }))).toThrow('tool "hours": publishes.lea.ses not a PublishedName')
+    expect(() => defineTool(tool({ publishes: { leases: { shape: "list", every: -1, read } } }))).toThrow("publishes.leases.every")
   })
 
   test("the declaration comes back deeply frozen", () => {
@@ -90,25 +130,29 @@ describe("defineTool checks the declaration when the file loads", () => {
 describe("defineRole checks the declaration when the file loads", () => {
   test("a good declaration loads, frozen", () => {
     const loaded = defineRole(role({}))
-    expect(loaded.rules.map((rule) => rule.id)).toEqual(["greet"] as never)
-    expect(Object.isFrozen(loaded.rules[0])).toBe(true)
+    expect(loaded.listens.map((listener) => listener.id)).toEqual(["greet"] as never)
+    expect(Object.isFrozen(loaded.listens[0])).toBe(true)
   })
 
   test("each fault names the role and the field", () => {
     expect(() => defineRole(role({ id: "" }))).toThrow('role "": id not a RoleId')
     expect(() => defineRole(role({ tools: ["hours"] }))).toThrow('role "builder": tools[0] not a CallName')
-    expect(() => defineRole(role({ runs: "model" as never }))).toThrow('role "builder": runs must be "program" or "code"')
-    expect(() => defineRole(role({ template: "an agent" }))).toThrow('role "builder": template not a TemplateId')
+    expect(() => defineRole(role({ template: "agent" }))).toThrow('role "builder": template "agent" names no starter board: name one of home, garden, blank')
     expect(() => defineRole(role({ settings: [{ id: "hours.week", label: "Week", default: 1, control: { kind: "json" } }] }))).toThrow(
       'role "builder": settings[0].id hours.week is not declared under builder',
     )
   })
 
-  test("two rules with one name, and a rule that wakes on nothing, are refused", () => {
-    const greet: RuleDeclaration = { id: "greet", says: "Says hello.", wakesOn: ["started"], run: async () => ({ kind: "settled" }) }
-    expect(() => defineRole(role({ rules: [greet, greet] }))).toThrow('role "builder": rules names greet twice')
-    expect(() => defineRole(role({ rules: [{ ...greet, wakesOn: [] }] }))).toThrow('role "builder": rules[0].wakesOn wakes greet on nothing')
-    expect(() => defineRole(role({ rules: [{ ...greet, wakesOn: ["dusk" as never] }] }))).toThrow("rules[0].wakesOn names dusk")
+  test("a role's template names a starter board that exists", () => {
+    expect(["home", "garden", "blank"].map((template) => defineRole(role({ template })).template)).toEqual(["home", "garden", "blank"])
+  })
+
+  test("two listeners or two supervisors with one name, and a supervisor whose then is no function, are refused", () => {
+    expect(() => defineRole(role({ listens: [greet, greet] }))).toThrow('role "builder": listens names greet twice')
+    const judge: SupervisorDeclaration<unknown> = { id: "judge", when: async () => true, then: async () => ({ kind: "allow", reason: "fine", words: null }) }
+    expect(defineRole(role({ supervises: [judge] })).supervises.map((one) => one.id)).toEqual(["judge"] as never)
+    expect(() => defineRole(role({ supervises: [judge, judge] }))).toThrow('role "builder": supervises names judge twice')
+    expect(() => defineRole(role({ supervises: [{ ...judge, then: "allow" as never }] }))).toThrow('role "builder": supervises[0].then must be a function')
   })
 
   test("a skill must be named in the skill grammar and say something", () => {
@@ -129,10 +173,11 @@ describe("a declaration holds no state", () => {
     expect(first.tool).not.toBe(second.tool)
     const play = async (loaded: typeof first): Promise<unknown> => {
       const planted = garden({ tools: [loaded.tool], roles: [loaded.role] })
-      const tend = planted.wear("counter")
-      const answers = [await tend.call("tally.add", { name: "cups" }), await tend.call("tally.add", { name: "cups" }), await tend.call("tally.read", { name: "cups" }), await tend.call("tally.hold", {})]
-      const ran = await planted.emit(tend, { kind: "started" })
-      return { answers, ran, record: planted.record() }
+      const tend = planted.wear("builder")
+      const answers = [await tend.call("databases.lease", {}), await tend.call("databases.held", {}), await tend.call("databases.release", {})]
+      await tend.call("databases.lease", {})
+      const looks = await planted.advance(3_600_000)
+      return { answers, looks, acts: await planted.acted(), record: planted.record() }
     }
     expect(await play(second)).toEqual(await play(first))
   })
@@ -141,9 +186,10 @@ describe("a declaration holds no state", () => {
     const first = await evaluate("before")
     const second = await evaluate("after")
     const planted = garden({ tools: [first.tool], roles: [first.role] })
-    await planted.wear("counter").call("tally.add", { name: "cups" })
+    const builder = planted.wear("builder")
+    await builder.call("databases.lease", {})
     planted.swap({ kind: "tool", tool: second.tool })
     planted.swap({ kind: "role", role: second.role })
-    expect(await planted.wear("counter").call("tally.read", { name: "cups" })).toEqual(done("count", 1))
+    expect(await builder.call("databases.held", {})).toEqual(done("database", "db-1"))
   })
 })

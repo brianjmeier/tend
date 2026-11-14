@@ -14,23 +14,24 @@ const region = {
 }
 
 describe("the procedures the acceptance run drives", () => {
-  test("a Tendy is spawned with a role in a garden, and the answer names the Tendy it started or why it did not", () => {
-    const spawn = PROCEDURES["sessions.spawn"]
-    expect(decodes(decodeWith(spawn.input, { role: "builder", garden: "payments", brief: "Go." }))).toBe(true)
-    expect(decodes(decodeWith(spawn.input, { role: "builder", garden: "payments", brief: "Go.", machine: "devbox" }))).toBe(false)
-    expect(decodes(decodeWith(spawn.answer, { kind: "spawned", session: "s-1" }))).toBe(true)
-    expect(decodes(decodeWith(spawn.answer, { kind: "refused", refusal: { kind: { kind: "denied" }, why: "no such role" } }))).toBe(true)
-    expect(decodes(decodeWith(spawn.answer, { kind: "spawned" }))).toBe(false)
+  test("a Tendy is started with a role under a parent Tendy on a machine, and the answer names the Tendy it started or why it did not", () => {
+    const start = PROCEDURES["tendies.start"]
+    expect(decodes(decodeWith(start.input, { role: "builder", parent: "t-home", brief: "Go.", machine: "devbox" }))).toBe(true)
+    expect(decodes(decodeWith(start.input, { role: "builder", parent: "t-home", brief: "Go." }))).toBe(false)
+    expect(decodes(decodeWith(start.input, { role: "builder", garden: "payments", brief: "Go.", machine: "devbox" }))).toBe(false)
+    expect(decodes(decodeWith(start.answer, { kind: "started", tendy: "t-1" }))).toBe(true)
+    expect(decodes(decodeWith(start.answer, { kind: "refused", refusal: { kind: { kind: "denied" }, why: "no such role" } }))).toBe(true)
+    expect(decodes(decodeWith(start.answer, { kind: "started" }))).toBe(false)
   })
 
   test("the person's words reach a Tendy by the Tendy alone", () => {
-    const say = PROCEDURES["sessions.say"]
-    expect(decodes(decodeWith(say.input, { session: "s-1", words: "hello" }))).toBe(true)
-    expect(decodes(decodeWith(say.input, { session: "s-1", words: "hello", machine: "devbox" }))).toBe(false)
+    const say = PROCEDURES["tendies.say"]
+    expect(decodes(decodeWith(say.input, { tendy: "t-1", words: "hello" }))).toBe(true)
+    expect(decodes(decodeWith(say.input, { tendy: "t-1", words: "hello", machine: "devbox" }))).toBe(false)
   })
 
   test("a transcript row is the person's words, the agent's words, a tool call or a letter, and nothing else", () => {
-    const rows = PROCEDURES["sessions.transcript"].answer
+    const rows = PROCEDURES["tendies.transcript"].answer
     expect(decodes(decodeWith(rows, [{ kind: "tool", tool: "crew.mail", outcome: "blocked" }]))).toBe(true)
     expect(decodes(decodeWith(rows, [{ kind: "tool", tool: "crew.mail", outcome: "maybe" }]))).toBe(false)
     expect(decodes(decodeWith(rows, [{ kind: "mail", from: { kind: "person" }, words: "hi" }]))).toBe(true)
@@ -54,8 +55,8 @@ describe("the procedures the acceptance run drives", () => {
   })
 
   test("a Tendy takes another role by naming it", () => {
-    const take = PROCEDURES["sessions.takeRole"].input
-    expect(decodes(decodeWith(take, { session: "s-1", role: "fixer" }))).toBe(true)
-    expect(decodes(decodeWith(take, { session: "s-1", role: "fixer", keep: true }))).toBe(false)
+    const take = PROCEDURES["tendies.takeRole"].input
+    expect(decodes(decodeWith(take, { tendy: "t-1", role: "fixer" }))).toBe(true)
+    expect(decodes(decodeWith(take, { tendy: "t-1", role: "fixer", keep: true }))).toBe(false)
   })
 })

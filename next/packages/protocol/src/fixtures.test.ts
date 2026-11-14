@@ -5,7 +5,7 @@ import { answered, ask } from "./ask"
 import { letter, thread } from "./comments"
 import { decodeWith, isRecord, list, type Decoder } from "./decode"
 import { boardFilter, filter } from "./filters"
-import { codeTendy, garden, gardenSuggestion, roleInfo, skill } from "./gardens"
+import { roleInfo, skill, tendyLine } from "./tendies"
 import { landing, usageLimitNote } from "./landing"
 import { machineLink, machineReports, memoryFloor, storageLine } from "./machines"
 import { PROCEDURES, type ProcedureName } from "./procedures"
@@ -33,11 +33,9 @@ const SHAPES: readonly (readonly [string, Decoder<never>])[] = [
   ["letter", letter],
   ["view", view],
   ["fill", fill],
-  ["garden", garden],
-  ["garden-suggestion", gardenSuggestion],
   ["role-info", roleInfo],
   ["skill", skill],
-  ["code-tendy", codeTendy],
+  ["tendy-line", tendyLine],
   ["machine-link", machineLink],
   ["storage-line", storageLine],
   ["machine-reports", machineReports],
@@ -62,7 +60,7 @@ describe("every shape decodes its hand-written fixture, and the decoded value se
   }
 })
 
-describe("the procedures the gardens model adds", () => {
+describe("the procedures the Tendy model adds", () => {
   const names = Object.keys(PROCEDURES) as ProcedureName[]
 
   test("each has a fixture input and a fixture answer, and nothing else does", async () => {

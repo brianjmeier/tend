@@ -43,7 +43,7 @@
           "quiet-hare"
         ]
       },
-      "why": "no session is called quiet-hero"
+      "why": "no Tendy is called quiet-hero"
     }
   },
   {
@@ -52,7 +52,7 @@
       "kind": {
         "kind": "gone"
       },
-      "why": "the session ended at 10:04"
+      "why": "the Tendy ended at 10:04"
     }
   },
   {
@@ -89,14 +89,14 @@
         "kind": "machine",
         "fault": {
           "id": "devbox",
-          "procedure": "sessions.prompt",
+          "procedure": "tendies.say",
           "reason": {
             "kind": "signedOut"
           },
           "waited": 0
         }
       },
-      "why": "devbox is signed out, so sessions.prompt did not reach it; sign in to devbox again"
+      "why": "devbox is signed out, so tendies.say did not reach it; sign in to devbox again"
     }
   },
   {
@@ -106,14 +106,14 @@
         "kind": "machine",
         "fault": {
           "id": "devbox",
-          "procedure": "sessions.prompt",
+          "procedure": "tendies.say",
           "reason": {
             "kind": "unreachable"
           },
           "waited": 1200
         }
       },
-      "why": "the link to devbox is down, so sessions.prompt got no answer"
+      "why": "the link to devbox is down, so tendies.say got no answer"
     }
   },
   {
@@ -123,7 +123,7 @@
         "kind": "machine",
         "fault": {
           "id": "devbox",
-          "procedure": "sessions.files.list",
+          "procedure": "tendies.holdings",
           "reason": {
             "kind": "refused",
             "why": "the checkout is gone"
@@ -131,7 +131,7 @@
           "waited": 340
         }
       },
-      "why": "devbox refused sessions.files.list: the checkout is gone"
+      "why": "devbox refused tendies.holdings: the checkout is gone"
     }
   },
   {

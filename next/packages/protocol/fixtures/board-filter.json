@@ -13,34 +13,8 @@
   },
   {
     "board": {
-      "kind": "garden",
-      "garden": "payments"
-    },
-    "filter": {
-      "text": "refund",
-      "clauses": {
-        "kind": [
-          "agent"
-        ]
-      },
-      "options": {}
-    }
-  },
-  {
-    "board": {
-      "kind": "agent",
-      "session": "s-quiet-heron"
-    },
-    "filter": {
-      "text": "",
-      "clauses": {},
-      "options": {}
-    }
-  },
-  {
-    "board": {
-      "kind": "codeTendy",
-      "tendy": "pantry"
+      "kind": "tendy",
+      "tendy": "t-quiet-heron"
     },
     "filter": {
       "text": "",

@@ -1,16 +1,8 @@
 import { at, flag, list, nullable, refined, struct, text, union, words, type At } from "./decode"
 import type { Hand } from "./answer"
-import { AskId, SessionId, TendyId } from "./ids"
+import { AskId, TendyId } from "./ids"
 
-export type Asker = { readonly kind: "session"; readonly session: SessionId } | { readonly kind: "tendy"; readonly tendy: TendyId }
-
-export const asker = union<Asker>({ session: { session: SessionId }, tendy: { tendy: TendyId } })
-
-export const askerOf = (by: Hand): Asker | null => {
-  if (by.kind === "session") return { kind: "session", session: by.session }
-  if (by.kind === "tendy") return { kind: "tendy", tendy: by.tendy }
-  return null
-}
+export const askerOf = (by: Hand): TendyId | null => (by.kind === "tendy" ? by.tendy : null)
 
 export type Whole = { readonly label: string; readonly consequence: string }
 
@@ -54,7 +46,7 @@ export const signInHost = (url: string): string | null => {
 
 export type Ask = {
   readonly id: AskId
-  readonly from: Asker
+  readonly from: TendyId
   readonly context: string
   readonly questions: readonly Question[]
   readonly wait: Wait
@@ -63,7 +55,7 @@ export type Ask = {
   readonly field: AskField
 }
 
-export const ask = struct<Ask>({ id: AskId, from: asker, context: text, questions: list(question), wait, raisedAt: at, answerBy: at, field: askField })
+export const ask = struct<Ask>({ id: AskId, from: TendyId, context: text, questions: list(question), wait, raisedAt: at, answerBy: at, field: askField })
 
 export type AnsweredBy = "person" | "tendy"
 

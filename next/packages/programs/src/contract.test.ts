@@ -411,7 +411,7 @@ describe("the translation contract", () => {
       { kind: "item-closed", item: itemRef("tool-1"), outcome: { kind: "blocked", why: "no answer" } },
       { kind: "usage", inputTokens: 1200, outputTokens: 80 },
       { kind: "compacting" },
-      { kind: "session-reset" },
+      { kind: "conversation-reset" },
       { kind: "compacting" },
       { kind: "compaction-failed" },
       { kind: "model-refused", refusal: { kind: "spent", window: WindowName.spelled("weekly"), resets: "2026-01-05T09:00:00Z", reason: null } },

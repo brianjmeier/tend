@@ -1,8 +1,7 @@
 [
   {
     "check": "check-31",
-    "session": "quiet-heron",
-    "garden": "home",
+    "tendy": "quiet-heron",
     "role": "builder",
     "kind": "command",
     "subject": "rm -r ~/.ssh",
@@ -12,8 +11,7 @@
   },
   {
     "check": "check-32",
-    "session": "bold-finch",
-    "garden": "payments",
+    "tendy": "bold-finch",
     "role": "reviewer",
     "kind": "tool",
     "subject": "files.write /etc/hosts",

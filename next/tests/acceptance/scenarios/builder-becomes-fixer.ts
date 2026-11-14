@@ -1,11 +1,11 @@
 import { expect } from "bun:test"
 
 import type { Scenario } from "../scenario"
-import { PERSON, agentSaid, callAs, doneWith, eventually, gardenOn, role, spawn, tendyOf, transcript } from "../steps"
+import { PERSON, agentSaid, callAs, doneWith, eventually, homeTendy, role, start, tendyOf, transcript } from "../steps"
 
 export const builderBecomesFixer: Scenario = {
   name: "builder-becomes-fixer",
-  proves: "A Builder becomes a Fixer. It keeps its conversation, its garden and the Tendies it started, and takes the Fixer's tools and rules.",
+  proves: "A Builder becomes a Fixer. It keeps its conversation, its garden and the Tendies it started, and takes the Fixer's tools and listeners.",
   needs: [
     "state/state",
     "state/boot",
@@ -15,8 +15,8 @@ export const builderBecomesFixer: Scenario = {
     "runtime/loader",
     "runtime/admission",
     "runtime/gate",
-    "sessions/sessions",
-    "sessions/worktrees",
+    "tendies/tendies",
+    "tendies/worktrees",
     "conversations/turns",
     "conversations/mail",
     "gardens/gardens",
@@ -25,30 +25,30 @@ export const builderBecomesFixer: Scenario = {
   run: async (daemons) => {
     const home = daemons.daemon(0)
     const program = daemons.program(0)
-    const garden = await gardenOn(home, "checkout", ["builder", "reviewer", "fixer"], null)
     program.play([{ kind: "say", text: "Built the faster checkout." }])
     program.play([{ kind: "say", text: "Reviewing the change." }])
     program.play([{ kind: "say", text: "Fixing what the review found." }])
 
-    const builder = await spawn(home, garden, "builder", "Make the checkout page load faster.", PERSON)
+    const parent = await homeTendy(home)
+    const builder = await start(home, parent, "builder", "Make the checkout page load faster.", daemons.machine(0), PERSON)
     await eventually(daemons, () => transcript(home, builder), (rows) => agentSaid(rows, "Built the faster checkout."))
     expect(await callAs(home, builder, "crew.start", { role: "reviewer", brief: "Review the faster checkout." })).toMatchObject({ kind: "done" })
-    const started = await eventually(daemons, () => home.data(), (data) => data.tendies.some((tendy) => tendy.startedBy === builder))
-    const reviewer = started.tendies.find((tendy) => tendy.startedBy === builder)?.session ?? null
+    const started = await eventually(daemons, () => home.data(), (data) => data.tendies.some((tendy) => tendy.parent === builder))
+    const reviewer = started.tendies.find((tendy) => tendy.parent === builder)?.id ?? null
     expect(reviewer).not.toBeNull()
 
-    expect(await home.call("sessions.takeRole", { session: builder, role: role("fixer") }, PERSON)).toMatchObject({ kind: "done" })
+    expect(await home.call("tendies.takeRole", { tendy: builder, role: role("fixer") }, PERSON)).toMatchObject({ kind: "done" })
     const fixer = await eventually(daemons, () => tendyOf(home, builder), (tendy) => tendy?.role === "fixer")
     expect(fixer?.role).toBe(role("fixer"))
-    expect(fixer?.garden).toBe(garden)
-    expect((await home.data()).tendies.filter((tendy) => tendy.startedBy === builder).map((tendy) => tendy.session)).toEqual(reviewer === null ? [] : [reviewer])
+    expect(fixer?.parent).toBe(parent)
+    expect((await home.data()).tendies.filter((tendy) => tendy.parent === builder).map((tendy) => tendy.id)).toEqual(reviewer === null ? [] : [reviewer])
 
     const fixerWords = await home.call("roles.words", { role: role("fixer") }, PERSON)
     expect(fixerWords.tools).toContain("shelf.count")
     expect(doneWith(await callAs(home, builder, "shelf.count", {}), "count")).toBe(0)
     expect((await callAs(home, builder, "shelf.put", { item: "jam" })).kind).toBe("refused")
 
-    expect(await home.call("sessions.say", { session: builder, words: "Fix what the review found." }, PERSON)).toMatchObject({ kind: "done" })
+    expect(await home.call("tendies.say", { tendy: builder, words: "Fix what the review found." }, PERSON)).toMatchObject({ kind: "done" })
     const rows = await eventually(daemons, () => transcript(home, builder), (now) => agentSaid(now, "Fixing what the review found."))
     expect(agentSaid(rows, "Built the faster checkout.")).toBe(true)
     expect(agentSaid(rows, "Fixing what the review found.")).toBe(true)

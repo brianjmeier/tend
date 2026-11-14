@@ -7,7 +7,7 @@ describe("an answer", () => {
   test("a done answer says what happened: one that names no field is refused, so a success that says nothing cannot cross the wire", () => {
     expect(decodeWith(doneCodec, {})).toEqual({ kind: "refused", why: "value: a done answer must say what happened" })
     expect(decodeWith(answer, { kind: "done", done: {} }).kind).toBe("refused")
-    expect(doneWith(done("sent", "3 files"), "to", "s-quiet-heron")).toEqual({ sent: "3 files", to: "s-quiet-heron" } as never)
+    expect(doneWith(done("sent", "3 files"), "to", "t-quiet-heron")).toEqual({ sent: "3 files", to: "t-quiet-heron" } as never)
   })
 
   test("a queued answer names the ask it waits on by the id the daemon minted", () => {
@@ -30,13 +30,13 @@ describe("an answer", () => {
 })
 
 describe("whose hand", () => {
-  test("is the person, a session, a code Tendy, Tend or another machine, and nothing else", () => {
+  test("is the person, a Tendy, Tend or another machine, and nothing else", () => {
     expect(decodeWith(hand, { kind: "person" })).toEqual({ kind: "decoded", value: { kind: "person" } })
     expect(decodeWith(hand, { kind: "machine", machine: "devbox" })).toEqual({ kind: "decoded", value: { kind: "machine", machine: "devbox" } })
     expect(decodeWith(hand, { kind: "role", role: "reviewer" }).kind).toBe("refused")
-    expect(decodeWith(hand, { kind: "session" }).kind).toBe("refused")
-    expect(decodeWith(hand, { kind: "session", session: "has space" }).kind).toBe("refused")
-    expect(decodeWith(hand, { kind: "person", session: "s-a" }).kind).toBe("refused")
+    expect(decodeWith(hand, { kind: "tendy" }).kind).toBe("refused")
+    expect(decodeWith(hand, { kind: "tendy", tendy: "has space" }).kind).toBe("refused")
+    expect(decodeWith(hand, { kind: "person", tendy: "t-a" }).kind).toBe("refused")
   })
 })
 
@@ -64,7 +64,7 @@ describe("closest", () => {
 })
 
 describe("a machine fault", () => {
-  const fault = (reason: MachineFault["reason"], waited: number): MachineFault => ({ id: "devbox", procedure: "sessions.prompt", reason, waited })
+  const fault = (reason: MachineFault["reason"], waited: number): MachineFault => ({ id: "devbox", procedure: "tendies.say", reason, waited })
   const faults = [
     fault({ kind: "signedOut" }, 0),
     fault({ kind: "unreachable" }, 1200),
@@ -76,14 +76,14 @@ describe("a machine fault", () => {
     faults.forEach((each) => {
       const words = machineFaultWords(each)
       expect(words).toContain("devbox")
-      expect(words).toContain("sessions.prompt")
+      expect(words).toContain("tendies.say")
       expect(words).not.toMatch(/this daemon|this machine|local/i)
     })
     expect(faults.map(machineFaultWords)).toEqual([
-      "devbox is signed out, so sessions.prompt did not reach it; sign in to devbox again",
-      "the link to devbox is down, so sessions.prompt got no answer",
-      "devbox refused sessions.prompt: the checkout is gone",
-      "devbox did not answer sessions.prompt within 30 s; it may have run",
+      "devbox is signed out, so tendies.say did not reach it; sign in to devbox again",
+      "the link to devbox is down, so tendies.say got no answer",
+      "devbox refused tendies.say: the checkout is gone",
+      "devbox did not answer tendies.say within 30 s; it may have run",
     ])
   })
 })

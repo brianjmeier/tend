@@ -1,37 +1,38 @@
-import { closest, type Answer, type CheckId, type Hand, type Json, type Refusal, type SessionId } from "../../../protocol/src/index"
+import { closest, type Answer, type CheckId, type Hand, type Json, type Refusal, type TendyId } from "../../../protocol/src/index"
+import { sleep } from "../../../world/src/index"
 import { refusal, refused } from "../answers"
 import type { CallName } from "../ids"
 import {
-  findSession,
-  getSession,
-  ambiguousSession,
+  ambiguousTendy,
+  findTendy,
+  getTendy,
   type Admission,
   type Admit,
   type Call,
   type Caller,
+  type Checked,
   type Checker,
   type GatedCall,
-  type Judge,
-  type Judgment,
+  type Isolate,
+  type Isolated,
   type McpTools,
   type Repeat,
   type Roster,
   type RosterEntry,
   type Said,
-  type SessionLookup,
-  type SessionRef,
+  type TendyLookup,
+  type TendyRef,
   type Telling,
   type Told,
   type ToolListing,
   type Verb,
   type Verbs,
-  type Verdict,
   type Words,
 } from "../ports"
-import type { Monitored } from "../work"
+import type { Tend } from "../tend"
+import type { ListenerSource } from "../work"
 
 export const handKey = (hand: Hand): string => {
-  if (hand.kind === "session") return `session:${hand.session}`
   if (hand.kind === "tendy") return `tendy:${hand.tendy}`
   if (hand.kind === "machine") return `machine:${hand.machine}`
   return hand.kind
@@ -41,11 +42,11 @@ export const sameHand = (a: Hand, b: Hand): boolean => handKey(a) === handKey(b)
 
 export type FakeRoster = {
   put(entry: RosterEntry): void
-  remove(id: SessionId): void
+  remove(id: TendyId): void
   roster(): Roster
   ended(): Roster
   watch(seen: (roster: Roster) => void, signal: AbortSignal): void
-  live(session: SessionId): Refusal | null
+  live(tendy: TendyId): Refusal | null
 }
 
 export const fakeRoster = (entries: readonly RosterEntry[]): FakeRoster => {
@@ -70,29 +71,29 @@ export const fakeRoster = (entries: readonly RosterEntry[]): FakeRoster => {
       seen(now)
       signal.addEventListener("abort", () => watchers.delete(seen), { once: true })
     },
-    live: (session) => {
-      if (getSession(now, session) !== null) return null
-      if (getSession(gone, session) !== null) return refusal("gone", `${session} has ended`)
-      return refusal({ kind: "unknown", closest: closest(session, now.entries.map((entry) => entry.id)) }, `no session ${session} is on the roster`)
+    live: (tendy) => {
+      if (getTendy(now, tendy) !== null) return null
+      if (getTendy(gone, tendy) !== null) return refusal("gone", `${tendy} has ended`)
+      return refusal({ kind: "unknown", closest: closest(tendy, now.entries.map((entry) => entry.id)) }, `no Tendy ${tendy} is on the roster`)
     },
   }
 }
 
-export type FakeLookup = SessionLookup & { asked(): readonly SessionRef[] }
+export type FakeLookup = TendyLookup & { asked(): readonly TendyRef[] }
 
 export const fakeLookup = (roster: FakeRoster): FakeLookup => {
-  const asked: SessionRef[] = []
+  const asked: TendyRef[] = []
   return {
     find: (ref) => {
       asked.push(ref)
-      return findSession(roster.roster(), ref)
+      return findTendy(roster.roster(), ref)
     },
-    get: (id) => getSession(roster.roster(), id),
+    get: (id) => getTendy(roster.roster(), id),
     ended: (ref) => {
       asked.push(ref)
-      return findSession(roster.roster(), ref) === null && findSession(roster.ended(), ref) !== null
+      return findTendy(roster.roster(), ref) === null && findTendy(roster.ended(), ref) !== null
     },
-    ambiguous: (ref) => ambiguousSession(roster.roster(), ref),
+    ambiguous: (ref) => ambiguousTendy(roster.roster(), ref),
     now: () => roster.roster(),
     watch: (seen, signal) => roster.watch(seen, signal),
     asked: () => [...asked],
@@ -100,22 +101,22 @@ export const fakeLookup = (roster: FakeRoster): FakeLookup => {
 }
 
 export type FakeWords = Words & {
-  say(session: SessionId, said: Said): void
-  brief(session: SessionId, brief: string): void
+  say(tendy: TendyId, said: Said): void
+  brief(tendy: TendyId, brief: string): void
 }
 
 export const fakeWords = (roster: FakeRoster): FakeWords => {
-  const told = new Map<SessionId, Told>()
-  const of = (session: SessionId): Told => told.get(session) ?? { brief: null, said: [] }
+  const told = new Map<TendyId, Told>()
+  const of = (tendy: TendyId): Told => told.get(tendy) ?? { brief: null, said: [] }
   return {
-    say: (session, said) => {
-      const now = of(session)
-      told.set(session, { brief: now.brief, said: [...now.said, said] })
+    say: (tendy, said) => {
+      const now = of(tendy)
+      told.set(tendy, { brief: now.brief, said: [...now.said, said] })
     },
-    brief: (session, brief) => told.set(session, { brief, said: of(session).said }),
-    told: async (session): Promise<Telling> => {
-      const refused = roster.live(session)
-      return refused === null ? { kind: "told", told: of(session) } : { kind: "refused", refusal: refused }
+    brief: (tendy, brief) => told.set(tendy, { brief, said: of(tendy).said }),
+    told: async (tendy): Promise<Telling> => {
+      const refused = roster.live(tendy)
+      return refused === null ? { kind: "told", told: of(tendy) } : { kind: "refused", refusal: refused }
     },
   }
 }
@@ -145,90 +146,53 @@ export const fakeAdmit = (): FakeAdmit => {
 
 type Answering<T> = { readonly kind: "every"; readonly answer: T } | { readonly kind: "never" } | { readonly kind: "held" }
 
-type Answerer<T> = {
-  answer(call: GatedCall): Promise<T>
-  settle(check: CheckId, answer: T): boolean
+export type FakeChecker = Checker & {
+  answer(check: CheckId, checked: Checked): boolean
   asked(): readonly GatedCall[]
 }
 
-const answerer = <T>(answering: Answering<T>): Answerer<T> => {
+const checkerOf = (answering: Answering<Checked>): FakeChecker => {
   const asked: GatedCall[] = []
-  const held = new Map<CheckId, (answer: T) => void>()
+  const held = new Map<CheckId, (checked: Checked) => void>()
   return {
-    answer: (call) => {
+    check: (call) => {
       asked.push(call)
       if (answering.kind === "every") return Promise.resolve(answering.answer)
-      if (answering.kind === "never") return new Promise<T>(() => {})
-      return new Promise<T>((resolve) => held.set(call.check, resolve))
+      if (answering.kind === "never") return new Promise<Checked>(() => {})
+      return new Promise<Checked>((resolve) => held.set(call.check, resolve))
     },
-    settle: (check, answer) => {
+    answer: (check, checked) => {
       const waiting = held.get(check)
       if (waiting === undefined) return false
       held.delete(check)
-      waiting(answer)
+      waiting(checked)
       return true
     },
     asked: () => [...asked],
   }
 }
 
-export type FakeJudge = Judge & {
-  answer(check: CheckId, judgment: Judgment): boolean
-  asked(): readonly GatedCall[]
-}
-
-const judgeOf = (answering: Answering<Judgment>, late: Verdict | null): FakeJudge => {
-  const verdicts = answerer(answering)
-  return {
-    judge: (call) => verdicts.answer(call),
-    late: async (check) => (late !== null && verdicts.asked().some((call) => call.check === check) ? late : null),
-    answer: (check, judgment) => verdicts.settle(check, judgment),
-    asked: () => verdicts.asked(),
-  }
-}
-
-export const fakeJudge = {
-  answering: (judgment: Judgment): FakeJudge => judgeOf({ kind: "every", answer: judgment }, null),
-  silent: (): FakeJudge => judgeOf({ kind: "never" }, null),
-  held: (): FakeJudge => judgeOf({ kind: "held" }, null),
-  late: (verdict: Verdict): FakeJudge => judgeOf({ kind: "never" }, verdict),
-}
-
-export type FakeChecker = Checker & {
-  answer(check: CheckId, verdict: Verdict): boolean
-  asked(): readonly GatedCall[]
-}
-
-const checkerOf = (answering: Answering<Verdict>): FakeChecker => {
-  const verdicts = answerer(answering)
-  return {
-    check: (call) => verdicts.answer(call),
-    answer: (check, verdict) => verdicts.settle(check, verdict),
-    asked: () => verdicts.asked(),
-  }
-}
-
 export const fakeChecker = {
-  answering: (verdict: Verdict): FakeChecker => checkerOf({ kind: "every", answer: verdict }),
+  answering: (checked: Checked): FakeChecker => checkerOf({ kind: "every", answer: checked }),
   silent: (): FakeChecker => checkerOf({ kind: "never" }),
   held: (): FakeChecker => checkerOf({ kind: "held" }),
 }
 
-export type McpCall = { readonly caller: SessionId; readonly call: CallName; readonly input: Json }
+export type McpCall = { readonly caller: TendyId; readonly call: CallName; readonly input: Json }
 
 export type FakeMcpTools = McpTools & {
   answer(call: CallName, answer: Answer): void
-  listed(): readonly SessionId[]
+  listed(): readonly TendyId[]
   called(): readonly McpCall[]
   repeated(): readonly Repeat[]
 }
 
 export const fakeMcpTools = (tools: ToolListing): FakeMcpTools => {
   const answers = new Map<CallName, Answer>()
-  const listed: SessionId[] = []
+  const listed: TendyId[] = []
   const called: McpCall[] = []
   const repeated: Repeat[] = []
-  const call = async (caller: SessionId, name: CallName, input: Json): Promise<Answer> => {
+  const call = async (caller: TendyId, name: CallName, input: Json): Promise<Answer> => {
     called.push({ caller, call: name, input })
     const answer = answers.get(name)
     if (answer !== undefined) return answer
@@ -254,21 +218,60 @@ export const fakeMcpTools = (tools: ToolListing): FakeMcpTools => {
 
 export type FakeVerbs = Verbs & {
   asked(): readonly { readonly caller: Caller; readonly verb: Verb }[]
-  lists(who: Hand, monitors: readonly Monitored[]): void
+  lists(who: Hand, listeners: readonly ListenerSource[]): void
 }
 
 export const fakeVerbs = {
   answering: (answer: Answer): FakeVerbs => {
     const asked: { readonly caller: Caller; readonly verb: Verb }[] = []
-    const monitors = new Map<string, readonly Monitored[]>()
+    const listening = new Map<string, readonly ListenerSource[]>()
     return {
       act: async (caller, verb) => {
         asked.push({ caller, verb })
         return answer
       },
-      monitors: (caller) => monitors.get(handKey(caller.who)) ?? [],
+      listeners: (caller) => listening.get(handKey(caller.who)) ?? [],
       asked: () => [...asked],
-      lists: (who, listed) => monitors.set(handKey(who), listed),
+      lists: (who, listed) => listening.set(handKey(who), listed),
     }
   },
+}
+
+export type Taught = (tend: Tend, args: readonly Json[]) => Promise<Json>
+
+export type IsolateRun = { readonly source: string; readonly by: Hand; readonly args: readonly Json[] }
+
+export type FakeIsolate = Isolate & {
+  teach(source: string, runs: Taught): void
+  ran(): readonly IsolateRun[]
+}
+
+const wordsOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
+
+export const fakeIsolate = (): FakeIsolate => {
+  const taught = new Map<string, Taught>()
+  const ran: IsolateRun[] = []
+  return {
+    teach: (source, runs) => taught.set(source, runs),
+    ran: () => [...ran],
+    run: async (source, tend, args, limitMs): Promise<Isolated> => {
+      const runs = taught.get(source)
+      if (runs === undefined) return { kind: "refused", refusal: refusal("invalid", "the isolate does not read this source") }
+      ran.push({ source, by: tend.caller.who, args })
+      const stop = new AbortController()
+      const late = sleep(tend.world.clock, limitMs, stop.signal).then(
+        (): Isolated => ({ kind: "refused", refusal: refusal("unreachable", `the source did not answer within ${limitMs / 1000} s`) }),
+        () => null,
+      )
+      const running = runs(tend, args).then(
+        (value): Isolated => ({ kind: "answered", value }),
+        (error: unknown): Isolated => ({ kind: "refused", refusal: refusal("unreachable", `the source failed: ${wordsOf(error)}`) }),
+      )
+      try {
+        return (await Promise.race([running, late])) ?? (await running)
+      } finally {
+        stop.abort()
+      }
+    },
+  }
 }

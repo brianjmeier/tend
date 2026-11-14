@@ -1,0 +1,39 @@
+import { flag, list, nullable, struct, text, whole } from "./decode"
+import { RoleId, SkillName, TendyId } from "./ids"
+import { workState, type WorkState } from "./state"
+
+export const HOME_ROLE = RoleId.spelled("home")
+
+export type RoleInfo = {
+  readonly id: RoleId
+  readonly name: string
+  readonly slot: number
+  readonly base: boolean
+  readonly pickable: boolean
+}
+
+export const roleInfo = struct<RoleInfo>({ id: RoleId, name: text, slot: whole, base: flag, pickable: flag })
+
+export type Skill = { readonly name: SkillName; readonly body: string }
+
+export const skill = struct<Skill>({ name: SkillName, body: text })
+
+export type TendyLine = {
+  readonly id: TendyId
+  readonly name: string
+  readonly role: RoleId
+  readonly parent: TendyId | null
+  readonly machine: string
+  readonly supervisors: readonly RoleId[]
+  readonly state: WorkState
+}
+
+export const tendyLine = struct<TendyLine>({
+  id: TendyId,
+  name: text,
+  role: RoleId,
+  parent: nullable(TendyId),
+  machine: text,
+  supervisors: list(RoleId),
+  state: workState,
+})

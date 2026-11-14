@@ -1,0 +1,52 @@
+import { defineTool, done, list, text, decodeWith, type Json, type Tend } from "tend"
+
+export const JARS = 3
+
+const jarsOf = (kept: Json | null): readonly string[] => {
+  const read = decodeWith(list(text), kept ?? [])
+  return read.kind === "decoded" ? read.value : []
+}
+
+const jarsIn = async (tend: Tend): Promise<readonly string[]> => jarsOf(await tend.store.get("jars"))
+
+const short = async (tend: Tend): Promise<number | null> => {
+  const missing = JARS - (await jarsIn(tend)).length
+  return missing > 0 ? missing : null
+}
+
+const restock = async (tend: Tend) => {
+  const at = new Date(tend.world.clock.now()).toISOString()
+  await tend.store.update("jars", (kept) => [...jarsOf(kept), `jam stocked at ${at}`])
+  return { kind: "settled" } as const
+}
+
+export default defineTool({
+  id: "pantry",
+  settings: [],
+  secrets: [],
+  actions: {
+    take: {
+      says: "Takes the oldest jar out of the pantry and answers it, or null when the pantry is empty.",
+      input: {},
+      onlyReads: false,
+      call: async (tend) => {
+        const taken: { jar: string | null } = { jar: null }
+        await tend.store.update("jars", (kept) => {
+          const [oldest, ...rest] = jarsOf(kept)
+          taken.jar = oldest ?? null
+          return rest
+        })
+        return done("jar", taken.jar)
+      },
+    },
+  },
+  listens: [{ id: "restock", every: 3_600_000, when: short, then: restock }],
+  publishes: {
+    stocked: {
+      shape: "list",
+      every: 60_000,
+      read: async (tend) => ({ from: "pantry", items: (await jarsIn(tend)).map((jar, at) => ({ id: `jar-${at + 1}`, title: jar, end: "", word: null, tone: "plain" })) }),
+    },
+  },
+  ended: async () => {},
+})

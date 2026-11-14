@@ -1,35 +1,30 @@
 import {
   askerOf,
   decodeWith,
-  gardenOfSession,
   idRefusalWords,
   PageId,
   RegionId,
   RoleId,
-  RoleName,
   SettingId,
   type Answer,
   type Ask,
   type AskId,
-  type Asker,
-  type CheckId,
   type Decoder,
-  type GardenId,
   type IdKind,
   type Json,
   type PageBody,
   type Refusal,
-  type SessionId,
+  type TendyId,
   type ThreadId,
   type View,
 } from "../../protocol/src/index"
 import { sleep, type Branch, type Push, type World } from "../../world/src/index"
 import { InputShapeRefused, validateActionInput } from "./action-schema"
 import { refusal, refused, type Outcome } from "./answers"
-import { CallName, type MonitorId } from "./ids"
-import type { Action, Rule } from "./declare"
-import type { Allowed, Caller, Roster, Settle, Telling } from "./ports"
-import type { Event, Monitored, MonitorSpec, Work } from "./work"
+import { CallName, ListenerId } from "./ids"
+import type { Action } from "./declare"
+import type { Allowed, Caller, MadeBy, Roster, RosterEntry, Ruling, Telling } from "./ports"
+import type { ListenerSource, Work } from "./work"
 
 export type Written = { readonly kind: "written" } | { readonly kind: "closed" }
 
@@ -45,85 +40,77 @@ export type SettingRead<T> = { readonly kind: "value"; readonly value: T } | { r
 
 export type SettingValue = { readonly chosen: Json | null; readonly default: Json }
 
+export type ListenerText = { readonly id: string; readonly every: number; readonly when: string; readonly then: string }
+
 export type Tend = {
   readonly caller: Caller
+  readonly madeBy: MadeBy
   readonly world: World
   readonly store: Store
   readonly signal: AbortSignal
   call(call: string, input: Json): Promise<Answer>
-  handOff(garden: GardenId, to: string, work: Work): Promise<Answer>
+  handOff(to: string, work: Work): Promise<Answer>
   start(role: string, brief: string): Promise<Answer>
-  startIn(garden: GardenId, role: string, brief: string): Promise<Answer>
   startOnce(key: string, role: string, brief: string): Promise<Answer>
-  end(session: SessionId, why: string): Promise<Answer>
+  end(tendy: TendyId, why: string): Promise<Answer>
   ask(ask: Ask): Promise<Answer>
   withdraw(ask: AskId, why: string): Promise<Answer>
   close(ask: AskId, why: string, answeredElsewhere: string | null): Promise<Answer>
-  mail(to: SessionId, body: string): Promise<Answer>
+  mail(to: TendyId, body: string): Promise<Answer>
   draw(region: string, view: View): Promise<Answer>
   page(region: string, page: string, body: PageBody): Promise<Answer>
   reply(thread: ThreadId, body: string): Promise<Answer>
   resolve(thread: ThreadId): Promise<Answer>
   setting<T>(id: string, as: Decoder<T>): SettingRead<T>
-  monitor(spec: MonitorSpec): Promise<Answer>
-  unmonitor(monitor: MonitorId): Promise<Answer>
-  monitors(): readonly Monitored[]
+  listen(listener: ListenerText): Promise<Answer>
+  unlisten(id: string): Promise<Answer>
+  listeners(): readonly ListenerSource[]
   push(push: Push): Promise<Answer>
   squash(base: Branch, message: string): Promise<Answer>
   roster(): Roster
-  told(session: SessionId): Promise<Telling>
-  verdict(check: CheckId, settle: Settle): Promise<Answer>
+  covered(): readonly RosterEntry[]
+  told(tendy: TendyId): Promise<Telling>
   step<T>(name: string, work: () => Promise<T>): Promise<T>
-  checked(): Allowed | null
-  gardenWorked(): GardenId
+  checked(): readonly Allowed[]
 }
 
 export type Host = {
   call(tend: Tend, call: CallName, input: Json): Promise<Answer>
-  handOff(tend: Tend, garden: GardenId, to: RoleName, work: Work): Promise<Answer>
+  handOff(tend: Tend, to: RoleId, work: Work): Promise<Answer>
   start(tend: Tend, role: RoleId, brief: string, once: string | null): Promise<Answer>
-  startIn(tend: Tend, garden: GardenId, role: RoleId, brief: string): Promise<Answer>
-  end(tend: Tend, session: SessionId, why: string): Promise<Answer>
+  end(tend: Tend, tendy: TendyId, why: string): Promise<Answer>
   ask(tend: Tend, ask: Ask): Promise<Answer>
   withdraw(tend: Tend, ask: AskId, why: string): Promise<Answer>
   close(tend: Tend, ask: AskId, why: string, answeredElsewhere: string | null): Promise<Answer>
-  mail(tend: Tend, to: SessionId, body: string): Promise<Answer>
+  mail(tend: Tend, to: TendyId, body: string): Promise<Answer>
   draw(tend: Tend, region: RegionId, view: View): Promise<Answer>
   page(tend: Tend, region: RegionId, page: PageId, body: PageBody): Promise<Answer>
   reply(tend: Tend, thread: ThreadId, body: string): Promise<Answer>
   resolve(tend: Tend, thread: ThreadId): Promise<Answer>
-  monitor(tend: Tend, spec: MonitorSpec): Promise<Answer>
-  unmonitor(tend: Tend, monitor: MonitorId): Promise<Answer>
-  monitors(tend: Tend): readonly Monitored[]
+  listen(tend: Tend, listener: ListenerSource): Promise<Answer>
+  unlisten(tend: Tend, listener: ListenerId): Promise<Answer>
+  listeners(tend: Tend): readonly ListenerSource[]
   push(tend: Tend, push: Push): Promise<Answer>
   squash(tend: Tend, base: Branch, message: string): Promise<Answer>
-  verdict(tend: Tend, check: CheckId, settle: Settle): Promise<Answer>
   step<T>(tend: Tend, name: string, work: () => Promise<T>): Promise<T>
   setting(tend: Tend, id: SettingId): SettingValue | null
-  workedIn(garden: GardenId): GardenId
-  roster(): Roster
-  told(session: SessionId): Promise<Telling>
+  roster(tend: Tend): Roster
+  covered(tend: Tend): readonly RosterEntry[]
+  told(tendy: TendyId): Promise<Telling>
 }
 
 export type Opening = {
   readonly host: Host
   readonly caller: Caller
+  readonly madeBy: MadeBy
   readonly world: World
   readonly store: Store
-  readonly allowed: Allowed | null
+  readonly allowed: readonly Allowed[]
 }
 
 export type Run = { readonly tend: Tend; end(): void }
 
 export const TOOL_DEADLINE_MS = 60_000
-
-export const startsIn = (caller: Caller): GardenId => (caller.who.kind === "session" ? gardenOfSession(caller.who.session) : caller.garden)
-
-const sameAsker = (a: Asker | null, b: Asker): boolean => {
-  if (a === null || a.kind !== b.kind) return false
-  if (a.kind === "session" && b.kind === "session") return a.session === b.session
-  return a.kind === "tendy" && b.kind === "tendy" && a.tendy === b.tendy
-}
 
 const closedStore = (store: Store, ended: AbortSignal): Store => {
   const closed: Promise<Written> = Promise.resolve({ kind: "closed" })
@@ -149,7 +136,7 @@ const settingRead = <T>(id: SettingId, value: SettingValue, as: Decoder<T>): Set
 }
 
 export const openRun = (opening: Opening): Run => {
-  const { host, caller, world, allowed } = opening
+  const { host, caller, madeBy, world, allowed } = opening
   const ending = new AbortController()
   const store = closedStore(opening.store, ending.signal)
   const act = (verb: () => Promise<Answer>): Promise<Answer> =>
@@ -159,21 +146,28 @@ export const openRun = (opening: Opening): Run => {
       const parsed = kind.parse(text)
       return parsed.kind === "id" ? verb(parsed.id) : Promise.resolve(refused("invalid", idRefusalWords(parsed.refusal)))
     })
+  const listening = (listener: ListenerText): Promise<Answer> =>
+    spelled(ListenerId, listener.id, (id) => {
+      const often = Number.isInteger(listener.every) && listener.every > 0
+      if (!often) return Promise.resolve(refused("invalid", `${id}: every must be a whole number of milliseconds above 0`))
+      if (listener.when.trim() === "" || listener.then.trim() === "") return Promise.resolve(refused("invalid", `${id}: when and then must each hold the source of a function`))
+      return host.listen(tend, { id, every: listener.every, when: listener.when, then: listener.then })
+    })
   const tend: Tend = {
     caller,
+    madeBy,
     world,
     store,
     signal: ending.signal,
     call: (call, input) => spelled(CallName, call, (name) => host.call(tend, name, input)),
-    handOff: (garden, to, work) => spelled(RoleName, to, (role) => host.handOff(tend, garden, role, work)),
+    handOff: (to, work) => spelled(RoleId, to, (role) => host.handOff(tend, role, work)),
     start: (role, brief) => spelled(RoleId, role, (id) => host.start(tend, id, brief, null)),
-    startIn: (garden, role, brief) => spelled(RoleId, role, (id) => host.startIn(tend, garden, id, brief)),
     startOnce: (key, role, brief) => spelled(RoleId, role, (id) => host.start(tend, id, brief, key)),
-    end: (session, why) => act(() => host.end(tend, session, why)),
+    end: (tendy, why) => act(() => host.end(tend, tendy, why)),
     ask: (ask) =>
-      sameAsker(askerOf(caller.who), ask.from)
+      askerOf(caller.who) === ask.from
         ? act(() => host.ask(tend, ask))
-        : Promise.resolve(refused("denied", "an ask is its asker's own: from names the session or code Tendy raising it")),
+        : Promise.resolve(refused("denied", "an ask is its asker's own: from names the Tendy raising it")),
     withdraw: (ask, why) => act(() => host.withdraw(tend, ask, why)),
     close: (ask, why, answeredElsewhere) => act(() => host.close(tend, ask, why, answeredElsewhere)),
     mail: (to, body) => act(() => host.mail(tend, to, body)),
@@ -187,17 +181,16 @@ export const openRun = (opening: Opening): Run => {
       if (value === null) throw new Error(`nothing declares the setting ${id}`)
       return settingRead(setting, value, as)
     },
-    monitor: (spec) => act(() => host.monitor(tend, spec)),
-    unmonitor: (monitor) => act(() => host.unmonitor(tend, monitor)),
-    monitors: () => host.monitors(tend),
+    listen: listening,
+    unlisten: (id) => spelled(ListenerId, id, (listener) => host.unlisten(tend, listener)),
+    listeners: () => host.listeners(tend),
     push: (push) => act(() => host.push(tend, push)),
     squash: (base, message) => act(() => host.squash(tend, base, message)),
-    roster: () => host.roster(),
-    told: (session) => host.told(session),
-    verdict: (check, settle) => act(() => host.verdict(tend, check, settle)),
+    roster: () => host.roster(tend),
+    covered: () => host.covered(tend),
+    told: (tendy) => host.told(tendy),
     step: (name, work) => host.step(tend, name, work),
     checked: () => allowed,
-    gardenWorked: () => host.workedIn(caller.garden),
   }
   return { tend, end: () => ending.abort(new Error("the run ended")) }
 }
@@ -231,13 +224,38 @@ export const runAction = async (opening: Opening, call: CallName, action: Action
   }
 }
 
-export const runRule = async (opening: Opening, rule: Rule, event: Event): Promise<Outcome> => {
+const inRun = async <T>(opening: Opening, work: (tend: Tend) => Promise<T>): Promise<T> => {
   const run = openRun(opening)
   try {
-    return await rule.run(run.tend, event)
-  } catch (error) {
-    return { kind: "crashed", words: `${opening.caller.role}.${rule.id} crashed: ${wordsOf(error)}` }
+    return await work(run.tend)
   } finally {
     run.end()
+  }
+}
+
+export type Look = { readonly kind: "nothing" } | { readonly kind: "seen"; readonly seen: unknown } | { readonly kind: "crashed"; readonly words: string }
+
+export const runWhen = async (opening: Opening, named: string, when: (tend: Tend) => Promise<unknown>): Promise<Look> => {
+  try {
+    const seen = await inRun(opening, when)
+    return seen === null || seen === false ? { kind: "nothing" } : { kind: "seen", seen }
+  } catch (error) {
+    return { kind: "crashed", words: `${named} crashed while it looked: ${wordsOf(error)}` }
+  }
+}
+
+export const runThen = async (opening: Opening, named: string, then: (tend: Tend) => Promise<Outcome>): Promise<Outcome> => {
+  try {
+    return await inRun(opening, then)
+  } catch (error) {
+    return { kind: "crashed", words: `${named} crashed: ${wordsOf(error)}` }
+  }
+}
+
+export const runRuling = async (opening: Opening, named: string, then: (tend: Tend) => Promise<Ruling>): Promise<Ruling> => {
+  try {
+    return await inRun(opening, then)
+  } catch (error) {
+    return { kind: "refuse", reason: `${named} crashed, so the call stays refused: ${wordsOf(error)}` }
   }
 }

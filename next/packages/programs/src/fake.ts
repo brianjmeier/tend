@@ -1,4 +1,4 @@
-import type { Hand, ProgramName, Refusal, SessionId } from "../../protocol/src/index"
+import type { Hand, ProgramName, Refusal, TendyId } from "../../protocol/src/index"
 import { FileError, succeeded, type Command, type World } from "../../world/src/index"
 import {
   gated,
@@ -21,7 +21,7 @@ import {
   type ProgramEvent,
   type Route,
   type Running,
-  type SessionTurnEvent,
+  type TendyTurnEvent,
   type TurnEvent,
   type TurnEvents,
 } from "./index"
@@ -288,26 +288,26 @@ export const fakeProgram = (name: ProgramName, can: Capabilities, world: World):
 type Held = { readonly route: Route; readonly landed: () => void }
 
 export type FakeTurnEvents = TurnEvents & {
-  send(session: SessionId, event: TurnEvent): void
-  switches(): readonly { readonly session: SessionId; readonly route: Route }[]
+  send(tendy: TendyId, event: TurnEvent): void
+  switches(): readonly { readonly tendy: TendyId; readonly route: Route }[]
 }
 
 export const fakeTurnEvents = (): FakeTurnEvents => {
-  const listeners = new Set<(heard: SessionTurnEvent) => void>()
-  const switches: { readonly session: SessionId; readonly route: Route }[] = []
-  const turns = new Map<SessionId, Held[]>()
+  const listeners = new Set<(heard: TendyTurnEvent) => void>()
+  const switches: { readonly tendy: TendyId; readonly route: Route }[] = []
+  const turns = new Map<TendyId, Held[]>()
 
-  const tell = (session: SessionId, event: TurnEvent): void => {
-    for (const listener of listeners) listener({ session, event })
+  const tell = (tendy: TendyId, event: TurnEvent): void => {
+    for (const listener of listeners) listener({ tendy, event })
   }
 
-  const send = (session: SessionId, event: TurnEvent): void => {
-    if (event.kind === "started" && !turns.has(session)) turns.set(session, [])
-    const held = event.kind === "ended" ? (turns.get(session) ?? []) : []
-    if (event.kind === "ended") turns.delete(session)
-    tell(session, event)
+  const send = (tendy: TendyId, event: TurnEvent): void => {
+    if (event.kind === "started" && !turns.has(tendy)) turns.set(tendy, [])
+    const held = event.kind === "ended" ? (turns.get(tendy) ?? []) : []
+    if (event.kind === "ended") turns.delete(tendy)
+    tell(tendy, event)
     for (const { route, landed } of held) {
-      tell(session, { kind: "switched", route })
+      tell(tendy, { kind: "switched", route })
       landed()
     }
   }
@@ -316,12 +316,12 @@ export const fakeTurnEvents = (): FakeTurnEvents => {
     send,
     switches: () => [...switches],
     subscribe: (signal) => {
-      const queue: SessionTurnEvent[] = []
+      const queue: TendyTurnEvent[] = []
       const wakes: (() => void)[] = []
       const wake = (): void => {
         for (const woken of wakes.splice(0)) woken()
       }
-      const listener = (heard: SessionTurnEvent): void => {
+      const listener = (heard: TendyTurnEvent): void => {
         queue.push(heard)
         wake()
       }
@@ -339,17 +339,17 @@ export const fakeTurnEvents = (): FakeTurnEvents => {
         }
       })()
     },
-    switch: (session, route): Promise<Refusal | null> => {
-      switches.push({ session, route })
-      const held = turns.get(session)
+    switch: (tendy, route): Promise<Refusal | null> => {
+      switches.push({ tendy, route })
+      const held = turns.get(tendy)
       if (held === undefined) {
-        send(session, { kind: "switched", route })
+        send(tendy, { kind: "switched", route })
         return Promise.resolve(null)
       }
       return new Promise((resolve) => { held.push({ route, landed: () => resolve(null) }) })
     },
-    stop: (session, by: Hand): Promise<Refusal | null> => {
-      send(session, { kind: "stopped", by })
+    stop: (tendy, by: Hand): Promise<Refusal | null> => {
+      send(tendy, { kind: "stopped", by })
       return Promise.resolve(null)
     },
   }

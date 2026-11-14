@@ -3,7 +3,7 @@ import { expectExactRecord, expectList, expectNonEmptyString, expectNullableStri
 
 export type Proposer =
   | { readonly kind: "person" }
-  | { readonly kind: "tendy"; readonly sessionId: string }
+  | { readonly kind: "tendy"; readonly tendy: string }
   | { readonly kind: "role"; readonly role: string }
 
 export type Proposal = { readonly id: string; readonly edit: BoardEdit; readonly by: Proposer; readonly at: string }
@@ -40,7 +40,7 @@ export const withProposal = (
 }
 
 const sameProposer = (left: Proposer, right: Proposer): boolean => {
-  if (left.kind === "tendy") return right.kind === "tendy" && right.sessionId === left.sessionId
+  if (left.kind === "tendy") return right.kind === "tendy" && right.tendy === left.tendy
   if (left.kind === "role") return right.kind === "role" && right.role === left.role
   return right.kind === "person"
 }
@@ -132,8 +132,8 @@ const decodeProposer = (value: unknown, where: string, refuse: Refuse): Proposer
     const record = expectExactRecord(value, ["kind", "role"], where, refuse)
     return { kind, role: expectNonEmptyString(record.role, `${where}.role`, refuse) }
   }
-  const record = expectExactRecord(value, ["kind", "sessionId"], where, refuse)
-  return { kind, sessionId: expectNonEmptyString(record.sessionId, `${where}.sessionId`, refuse) }
+  const record = expectExactRecord(value, ["kind", "tendy"], where, refuse)
+  return { kind, tendy: expectNonEmptyString(record.tendy, `${where}.tendy`, refuse) }
 }
 
 const decodeProposal = (value: unknown, where: string, refuse: Refuse): Proposal => {

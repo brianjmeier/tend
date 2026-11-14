@@ -1,6 +1,6 @@
 import { flag, json, list, pair, struct, text, union, whole, type Json } from "./decode"
 import { answer, type Answer } from "./answer"
-import { RoleId, SessionId } from "./ids"
+import { RoleId, TendyId } from "./ids"
 
 export type RunLine = { readonly run: string; readonly what: string }
 
@@ -16,8 +16,8 @@ export const workflowRun = struct<WorkflowRun>({ source: text, args: json })
 
 export type WorkflowNodeState =
   | { readonly kind: "starting" }
-  | { readonly kind: "started"; readonly session: SessionId }
-  | { readonly kind: "replayed"; readonly session: SessionId }
+  | { readonly kind: "started"; readonly tendy: TendyId }
+  | { readonly kind: "replayed"; readonly tendy: TendyId }
   | { readonly kind: "refused"; readonly answer: Answer }
 
 export type WorkflowPhase = { readonly name: string; readonly reached: boolean }
@@ -28,8 +28,8 @@ export type WorkflowShape = { readonly phases: readonly WorkflowPhase[]; readonl
 
 const nodeState = union<WorkflowNodeState>({
   starting: {},
-  started: { session: SessionId },
-  replayed: { session: SessionId },
+  started: { tendy: TendyId },
+  replayed: { tendy: TendyId },
   refused: { answer },
 })
 

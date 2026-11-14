@@ -1,6 +1,7 @@
 import { expect } from "bun:test"
 
-import { HOME, shownRegions, type Region } from "../../../packages/protocol/src/index"
+import { shownRegions, type Region } from "../../../packages/protocol/src/index"
+import { homeOf } from "../../../packages/view/src/index"
 import { CODE_FILES, CODE_FOLDER } from "../harness"
 import type { Scenario } from "../scenario"
 import { PERSON } from "../steps"
@@ -22,7 +23,7 @@ export const boardChangedByProposal: Scenario = {
     const home = daemons.daemon(0)
     const files = daemons.world(0).files
     const board = { kind: "home" } as const
-    const homeBoard = async () => (await home.data()).gardens.find((held) => held.garden.id === HOME)?.board ?? null
+    const homeBoard = async () => homeOf(await home.data())?.board ?? null
     const code = async () => Promise.all(CODE_FILES.map(async (path) => new TextDecoder().decode(await files.read(`${CODE_FOLDER}/${path}`))))
     const codeBefore = await code()
     const before = await homeBoard()

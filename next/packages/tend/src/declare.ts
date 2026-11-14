@@ -1,22 +1,26 @@
 import {
   canWrite,
   idRefusalWords,
+  isStarterBoardName,
   RoleId,
   SettingId,
+  SHAPES,
   SkillName,
-  TemplateId,
+  STARTER_BOARD_NAMES,
   type Answer,
   type Control,
   type IdKind,
   type Json,
-  type SessionId,
+  type Shape,
   type Skill,
+  type StarterBoardName,
+  type TendyId,
 } from "../../protocol/src/index"
 import { InputShapeRefused, validateInputSchema, type ActionInputSchema, type InferActionInput } from "./action-schema"
 import type { Outcome } from "./answers"
+import { ActionName, CallName, ListenerId, PublishedName, ToolId } from "./ids"
+import type { GatedCall, Ruling } from "./ports"
 import type { Tend } from "./tend"
-import { ActionName, CallName, RuleId, ToolId } from "./ids"
-import { EVENT_KINDS, type Event, type EventKind } from "./work"
 
 export type SettingDecl = { readonly id: SettingId; readonly label: string; readonly default: Json; readonly control: Control }
 
@@ -31,32 +35,45 @@ export type Action<Schema extends ActionInputSchema = ActionInputSchema> = {
 
 export type Actions = { readonly [name: string]: ActionInputSchema }
 
+export type Listener<T = unknown> = {
+  readonly id: ListenerId
+  readonly every: number
+  when(tend: Tend): Promise<T | null | false>
+  then(tend: Tend, seen: T): Promise<Outcome>
+}
+
+export type Supervisor<T = unknown> = {
+  readonly id: ListenerId
+  when(tend: Tend, call: GatedCall): Promise<T | null | false>
+  then(tend: Tend, call: GatedCall, seen: T): Promise<Ruling>
+}
+
+export type Published = {
+  readonly name: PublishedName
+  readonly shape: Shape
+  readonly every: number
+  read(tend: Tend): Promise<Json>
+}
+
 export type Tool<A extends Actions = Actions> = {
   readonly id: ToolId
   readonly settings: readonly SettingDecl[]
   readonly secrets: readonly SecretDecl[]
   readonly actions: { readonly [Name in keyof A]: Action<A[Name]> }
-  ended(tend: Tend, session: SessionId): Promise<void>
+  readonly listens: readonly Listener[]
+  readonly publishes: readonly Published[]
+  ended(tend: Tend, tendy: TendyId): Promise<void>
 }
-
-export type Rule = {
-  readonly id: RuleId
-  readonly says: string
-  readonly wakesOn: readonly EventKind[]
-  run(tend: Tend, event: Event): Promise<Outcome>
-}
-
-export type Runs = "program" | "code"
 
 export type Role = {
   readonly id: RoleId
-  readonly runs: Runs
   readonly tools: readonly CallName[]
-  readonly rules: readonly Rule[]
+  readonly listens: readonly Listener[]
+  readonly supervises: readonly Supervisor[]
   readonly skills: readonly Skill[]
   readonly settings: readonly SettingDecl[]
   readonly secrets: readonly SecretDecl[]
-  readonly template: TemplateId
+  readonly template: StarterBoardName
   readonly helpers: readonly RoleId[]
 }
 
@@ -71,28 +88,42 @@ export type ActionDeclaration<Schema extends ActionInputSchema> = {
   readonly call: (tend: Tend, input: InferActionInput<Schema>) => Promise<Answer>
 }
 
-export type ToolDeclaration<A extends Actions> = {
+export type ListenerDeclaration<T> = {
+  readonly id: string
+  readonly every: number
+  readonly when: (tend: Tend) => Promise<T | null | false>
+  readonly then: (tend: Tend, seen: T) => Promise<Outcome>
+}
+
+export type SupervisorDeclaration<T> = {
+  readonly id: string
+  readonly when: (tend: Tend, call: GatedCall) => Promise<T | null | false>
+  readonly then: (tend: Tend, call: GatedCall, seen: T) => Promise<Ruling>
+}
+
+export type PublishDeclaration = { readonly shape: string; readonly every: number; readonly read: (tend: Tend) => Promise<Json> }
+
+type Listening<Ls extends readonly unknown[]> = { readonly [K in keyof Ls]: ListenerDeclaration<Ls[K]> }
+
+type Supervising<Ss extends readonly unknown[]> = { readonly [K in keyof Ss]: SupervisorDeclaration<Ss[K]> }
+
+export type ToolDeclaration<A extends Actions, Ls extends readonly unknown[] = readonly unknown[]> = {
   readonly id: string
   readonly settings: readonly SettingDeclaration[]
   readonly secrets: readonly SecretDeclaration[]
   readonly actions: { readonly [Name in keyof A]: ActionDeclaration<A[Name]> }
-  readonly ended: (tend: Tend, session: SessionId) => Promise<void>
-}
-
-export type RuleDeclaration = {
-  readonly id: string
-  readonly says: string
-  readonly wakesOn: readonly EventKind[]
-  readonly run: (tend: Tend, event: Event) => Promise<Outcome>
+  readonly listens: Listening<Ls>
+  readonly publishes: { readonly [name: string]: PublishDeclaration }
+  readonly ended: (tend: Tend, tendy: TendyId) => Promise<void>
 }
 
 export type SkillDeclaration = { readonly name: string; readonly body: string }
 
-export type RoleDeclaration = {
+export type RoleDeclaration<Ls extends readonly unknown[] = readonly unknown[], Ss extends readonly unknown[] = readonly unknown[]> = {
   readonly id: string
-  readonly runs: Runs
   readonly tools: readonly string[]
-  readonly rules: readonly RuleDeclaration[]
+  readonly listens: Listening<Ls>
+  readonly supervises: Supervising<Ss>
   readonly skills: readonly SkillDeclaration[]
   readonly settings: readonly SettingDeclaration[]
   readonly secrets: readonly SecretDeclaration[]
@@ -119,6 +150,9 @@ const spelledAs = <T>(kind: IdKind<T>, text: unknown, field: string, fault: Faul
 const words = (text: unknown, field: string, fault: Fault): string => (typeof text === "string" && text.trim() !== "" ? text : fault(field, "must say something"))
 
 const fn = <F>(value: F, field: string, fault: Fault): F => (typeof value === "function" ? value : fault(field, "must be a function"))
+
+const often = (every: unknown, field: string, fault: Fault): number =>
+  typeof every === "number" && Number.isInteger(every) && every > 0 ? every : fault(field, "must be a whole number of milliseconds above 0")
 
 const listed = <T>(value: unknown, field: string, fault: Fault): readonly T[] => (Array.isArray(value) ? value : fault(field, "must be a list"))
 
@@ -177,7 +211,7 @@ const actionOf = <Schema extends ActionInputSchema>(name: string, action: Action
   return { says: words(action.says, `${field}.says`, fault), input: structuredClone(action.input), onlyReads: action.onlyReads, call: fn(action.call, `${field}.call`, fault) }
 }
 
-export const defineTool = <const A extends Actions>(declaration: ToolDeclaration<A>): Tool<A> =>
+export const defineTool = <const A extends Actions, const Ls extends readonly unknown[]>(declaration: ToolDeclaration<A, Ls>): Tool<A> =>
   declared("tool", declaration.id, (fault) => {
     const id = spelledAs(ToolId, declaration.id, "id", fault)
     const settings = settingsOf(id, declaration.settings, fault)
@@ -186,28 +220,61 @@ export const defineTool = <const A extends Actions>(declaration: ToolDeclaration
     const names = Object.keys(declaration.actions)
     if (names.length === 0) fault("actions", "must hold at least one action")
     const actions = Object.fromEntries(names.map((name) => [name, actionOf(name, declaration.actions[name as keyof A], fault)]))
-    return { id, settings, secrets, actions: actions as Tool<A>["actions"], ended: fn(declaration.ended, "ended", fault) }
+    const listens = listensOf(declaration.listens, fault)
+    const publishes = publishesOf(declaration.publishes, fault)
+    return { id, settings, secrets, actions: actions as Tool<A>["actions"], listens, publishes, ended: fn(declaration.ended, "ended", fault) }
   })
 
-const ruleOf = (rule: RuleDeclaration, index: number, fault: Fault): Rule => {
-  const field = `rules[${index}]`
-  const id = spelledAs(RuleId, rule.id, `${field}.id`, fault)
-  const wakesOn = listed<EventKind>(rule.wakesOn, `${field}.wakesOn`, fault)
-  if (wakesOn.length === 0) fault(`${field}.wakesOn`, `wakes ${id} on nothing: name at least one of ${EVENT_KINDS.join(", ")}`)
-  const unknown = wakesOn.find((kind) => !EVENT_KINDS.includes(kind))
-  if (unknown !== undefined) fault(`${field}.wakesOn`, `names ${String(unknown)}, which is none of ${EVENT_KINDS.join(", ")}`)
-  once(wakesOn, `${field}.wakesOn`, fault)
-  return { id, says: words(rule.says, `${field}.says`, fault), wakesOn: [...wakesOn], run: fn(rule.run, `${field}.run`, fault) }
+const listensOf = (declared: readonly unknown[], fault: Fault): readonly Listener[] => {
+  const listens = listed<ListenerDeclaration<unknown>>(declared, "listens", fault).map((listener, index): Listener => {
+    const field = `listens[${index}]`
+    return {
+      id: spelledAs(ListenerId, listener.id, `${field}.id`, fault),
+      every: often(listener.every, `${field}.every`, fault),
+      when: fn(listener.when, `${field}.when`, fault),
+      then: fn(listener.then, `${field}.then`, fault),
+    }
+  })
+  once(listens.map((listener) => listener.id), "listens", fault)
+  return listens
 }
 
-export const defineRole = (declaration: RoleDeclaration): Role =>
+const supervisesOf = (declared: readonly unknown[], fault: Fault): readonly Supervisor[] => {
+  const supervises = listed<SupervisorDeclaration<unknown>>(declared, "supervises", fault).map((supervisor, index): Supervisor => {
+    const field = `supervises[${index}]`
+    return {
+      id: spelledAs(ListenerId, supervisor.id, `${field}.id`, fault),
+      when: fn(supervisor.when, `${field}.when`, fault),
+      then: fn(supervisor.then, `${field}.then`, fault),
+    }
+  })
+  once(supervises.map((supervisor) => supervisor.id), "supervises", fault)
+  return supervises
+}
+
+const isShape = (shape: string): shape is Shape => (SHAPES as readonly string[]).includes(shape)
+
+const publishesOf = (declared: { readonly [name: string]: PublishDeclaration }, fault: Fault): readonly Published[] =>
+  Object.keys(declared).map((name) => {
+    const field = `publishes.${name}`
+    const published = declared[name]!
+    const shape = isShape(published.shape) ? published.shape : fault(`${field}.shape`, `${JSON.stringify(published.shape)} is none of ${SHAPES.join(", ")}`)
+    return {
+      name: spelledAs(PublishedName, name, field, fault),
+      shape,
+      every: often(published.every, `${field}.every`, fault),
+      read: fn(published.read, `${field}.read`, fault),
+    }
+  })
+
+const templateOf = (template: unknown, fault: Fault): StarterBoardName =>
+  isStarterBoardName(template) ? template : fault("template", `${JSON.stringify(template)} names no starter board: name one of ${STARTER_BOARD_NAMES.join(", ")}`)
+
+export const defineRole = <const Ls extends readonly unknown[], const Ss extends readonly unknown[]>(declaration: RoleDeclaration<Ls, Ss>): Role =>
   declared("role", declaration.id, (fault) => {
     const id = spelledAs(RoleId, declaration.id, "id", fault)
-    if (declaration.runs !== "program" && declaration.runs !== "code") fault("runs", `must be "program" or "code"`)
     const tools = listed<string>(declaration.tools, "tools", fault).map((tool, index) => spelledAs(CallName, tool, `tools[${index}]`, fault))
     once(tools, "tools", fault)
-    const rules = listed<RuleDeclaration>(declaration.rules, "rules", fault).map((rule, index) => ruleOf(rule, index, fault))
-    once(rules.map((rule) => rule.id), "rules", fault)
     const skills = listed<SkillDeclaration>(declaration.skills, "skills", fault).map((skill, index) => ({
       name: spelledAs(SkillName, skill.name, `skills[${index}].name`, fault),
       body: words(skill.body, `skills[${index}].body`, fault),
@@ -220,13 +287,13 @@ export const defineRole = (declaration: RoleDeclaration): Role =>
     once(helpers, "helpers", fault)
     return {
       id,
-      runs: declaration.runs,
       tools,
-      rules,
+      listens: listensOf(declaration.listens, fault),
+      supervises: supervisesOf(declaration.supervises, fault),
       skills,
       settings,
       secrets,
-      template: spelledAs(TemplateId, declaration.template, "template", fault),
+      template: templateOf(declaration.template, fault),
       helpers,
     }
   })

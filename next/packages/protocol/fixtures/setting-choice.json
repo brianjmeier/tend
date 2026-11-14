@@ -1,12 +1,12 @@
 [
   {
-    "garden": "home",
+    "tendy": "home",
     "id": "appearance.theme",
     "path": [],
     "value": "light"
   },
   {
-    "garden": "payments",
+    "tendy": "payments",
     "id": "plan.columns",
     "path": [
       "build",

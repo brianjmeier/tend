@@ -1,5 +1,5 @@
 import { at, expectRecord, flag, json, list, struct, text, union, whole, words, type At, type Decoder, type Json } from "./decode"
-import { AskId, CheckId, GardenId, RoleId, SessionId, TendyId } from "./ids"
+import { AskId, CheckId, RoleId, TendyId } from "./ids"
 
 declare const DONE: unique symbol
 
@@ -19,14 +19,12 @@ export const doneCodec: Decoder<Done> = {
 
 export type Hand =
   | { readonly kind: "person" }
-  | { readonly kind: "session"; readonly session: SessionId }
   | { readonly kind: "tendy"; readonly tendy: TendyId }
   | { readonly kind: "tend" }
   | { readonly kind: "machine"; readonly machine: string }
 
 export const hand = union<Hand>({
   person: {},
-  session: { session: SessionId },
   tendy: { tendy: TendyId },
   tend: {},
   machine: { machine: text },
@@ -35,7 +33,7 @@ export const hand = union<Hand>({
 export type Waits =
   | { readonly kind: "ask"; readonly ask: AskId }
   | { readonly kind: "role" }
-  | { readonly kind: "session" }
+  | { readonly kind: "tendy" }
   | { readonly kind: "delivery" }
   | { readonly kind: "gate" }
   | { readonly kind: "automations" }
@@ -44,7 +42,7 @@ export type Waits =
 export const waits = union<Waits>({
   ask: { ask: AskId },
   role: {},
-  session: {},
+  tendy: {},
   delivery: {},
   gate: {},
   automations: {},
@@ -128,8 +126,7 @@ export type RefusedKind = "command" | "tool"
 
 export type RefusalRecord = {
   readonly check: CheckId
-  readonly session: SessionId
-  readonly garden: GardenId
+  readonly tendy: TendyId
   readonly role: RoleId
   readonly kind: RefusedKind
   readonly subject: string
@@ -140,8 +137,7 @@ export type RefusalRecord = {
 
 export const refusalRecord = struct<RefusalRecord>({
   check: CheckId,
-  session: SessionId,
-  garden: GardenId,
+  tendy: TendyId,
   role: RoleId,
   kind: words<RefusedKind>(["command", "tool"]),
   subject: text,

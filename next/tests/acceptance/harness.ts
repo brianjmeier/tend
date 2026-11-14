@@ -1,5 +1,5 @@
 import type { AnswerOf, Hand, InputOf, ProcedureName } from "../../packages/protocol/src/index"
-import { ProgramName, RoleId } from "../../packages/protocol/src/index"
+import { ProgramName } from "../../packages/protocol/src/index"
 import { fakePipe, type FakePipe } from "../../packages/pipe/src/fake"
 import { fakeProgram, type FakeProgram } from "../../packages/programs/src/fake"
 import type { Capabilities } from "../../packages/programs/src/index"
@@ -18,7 +18,7 @@ export type Fakes = {
   readonly reaches: readonly MachineId[]
 }
 
-export type Code = { readonly folder: string; readonly judging: RoleId }
+export type Code = { readonly folder: string }
 
 export type Daemon = {
   call<N extends ProcedureName>(name: N, input: InputOf<N>, as: Hand): Promise<AnswerOf<N>>
@@ -49,14 +49,15 @@ export const CODE_FOLDER = "/code"
 export const CODE_FILES = [
   "tools/crew.ts",
   "tools/shelf.ts",
+  "tools/pantry.ts",
+  "roles/home.ts",
   "roles/builder.ts",
   "roles/reviewer.ts",
   "roles/fixer.ts",
-  "roles/pantry.ts",
-  "roles/judge.ts",
+  "roles/safety.ts",
 ] as const
 
-export const CODE: Code = { folder: CODE_FOLDER, judging: RoleId.spelled("judge") }
+export const CODE: Code = { folder: CODE_FOLDER }
 
 const machineNamed = (name: string): MachineId => {
   const parsed = parseMachineId(name)

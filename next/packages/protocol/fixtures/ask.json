@@ -1,10 +1,7 @@
 [
   {
     "id": "ask-7",
-    "from": {
-      "kind": "session",
-      "session": "quiet-heron"
-    },
+    "from": "quiet-heron",
     "context": "The spec names two ticket sources.",
     "questions": [
       {
@@ -36,10 +33,7 @@
   },
   {
     "id": "ask-8",
-    "from": {
-      "kind": "session",
-      "session": "bold-finch"
-    },
+    "from": "bold-finch",
     "context": "The test suite has no fixture for 401.",
     "questions": [
       {
@@ -69,10 +63,7 @@
   },
   {
     "id": "ask-9",
-    "from": {
-      "kind": "tendy",
-      "tendy": "github"
-    },
+    "from": "github",
     "context": "#418's checks never finished at its last three heads.",
     "questions": [
       {
@@ -104,10 +95,7 @@
   },
   {
     "id": "ask-9",
-    "from": {
-      "kind": "session",
-      "session": "quiet-heron"
-    },
+    "from": "quiet-heron",
     "context": "gcloud needs the code its sign-in page shows.",
     "questions": [
       {
@@ -127,10 +115,7 @@
   },
   {
     "id": "ask-10",
-    "from": {
-      "kind": "session",
-      "session": "bold-finch"
-    },
+    "from": "bold-finch",
     "context": "GitHub wants this machine signed in.",
     "questions": [
       {

@@ -14,9 +14,8 @@ export default defineTool({
       input: { item: "string" },
       onlyReads: false,
       call: async (tend, input) => {
-        const items = [...itemsOf(await tend.store.get(ITEMS)), input.item]
-        await tend.store.put(ITEMS, items)
-        return done("items", items)
+        await tend.store.update(ITEMS, (kept) => [...itemsOf(kept), input.item])
+        return done("items", itemsOf(await tend.store.get(ITEMS)))
       },
     },
     peek: {
@@ -32,5 +31,7 @@ export default defineTool({
       call: async (tend) => done("count", itemsOf(await tend.store.get(ITEMS)).length),
     },
   },
+  listens: [],
+  publishes: {},
   ended: async () => {},
 })

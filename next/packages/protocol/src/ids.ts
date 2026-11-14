@@ -63,11 +63,8 @@ const common = <T extends string>(name: string): IdKind<T> => idKind<T>(name, GR
 export type TemplateId = Id<"TemplateId">
 export type ComponentId = Id<"ComponentId">
 export type RegionId = Id<"RegionId">
-export type SessionId = Id<"SessionId">
-export type AskId = Id<"AskId">
-export type RoleName = Id<"RoleName">
-export type GardenId = Id<"GardenId">
 export type TendyId = Id<"TendyId">
+export type AskId = Id<"AskId">
 export type RoleId = Id<"RoleId">
 export type ProgramName = Id<"ProgramName">
 export type CheckId = Id<"CheckId">
@@ -82,11 +79,8 @@ export type SkillName = Id<"SkillName">
 export const TemplateId = common<TemplateId>("TemplateId")
 export const ComponentId = common<ComponentId>("ComponentId")
 export const RegionId = common<RegionId>("RegionId")
-export const SessionId = common<SessionId>("SessionId")
-export const AskId = common<AskId>("AskId")
-export const RoleName = common<RoleName>("RoleName")
-export const GardenId = common<GardenId>("GardenId")
 export const TendyId = common<TendyId>("TendyId")
+export const AskId = common<AskId>("AskId")
 export const RoleId = common<RoleId>("RoleId")
 export const ProgramName = common<ProgramName>("ProgramName")
 export const CheckId = common<CheckId>("CheckId")
@@ -101,9 +95,3 @@ export const ModelId = idKind<ModelId>(
   passesJoined,
 )
 export const SkillName = idKind<SkillName>("SkillName", "1 to 128 lowercase letters, digits, '.', '_' or '-', starting with a lowercase letter or digit", passesSegment)
-
-const SESSION_HEAD = "s-"
-
-export const gardenOfSession = (session: SessionId): GardenId => session as string as GardenId
-
-export const sessionOfGarden = (garden: GardenId): SessionId | null => (garden.startsWith(SESSION_HEAD) ? (garden as string as SessionId) : null)

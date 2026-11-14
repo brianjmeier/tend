@@ -16,7 +16,7 @@
         "role": "plan",
         "state": {
           "kind": "replayed",
-          "session": "s-calm-otter"
+          "tendy": "t-calm-otter"
         }
       },
       {
@@ -24,7 +24,7 @@
         "role": "builder",
         "state": {
           "kind": "started",
-          "session": "s-bold-finch"
+          "tendy": "t-bold-finch"
         }
       },
       {

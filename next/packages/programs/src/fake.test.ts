@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { ModelId, ProgramName, SessionId } from "../../protocol/src/index"
+import { ModelId, ProgramName, TendyId } from "../../protocol/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld, type Script } from "../../world/src/fake"
 import { programContract } from "./contract"
 import { GUIDANCE_FILE, TOOLS_AT, fakeProgram, fakeTurnEvents, type FakeProgram } from "./fake"
@@ -20,7 +20,7 @@ import {
   type ResumeToken,
   type Route,
   type Running,
-  type SessionTurnEvent,
+  type TendyTurnEvent,
 } from "./index"
 
 const HELPER = "/opt/tend/helper"
@@ -223,7 +223,7 @@ describe("the fake program's own commands", () => {
     w.processes.script(HELPER, ends(0))
     const program = fake(w, BLOCKING)
     program.play([{ kind: "run", line: "ls" }])
-    const credential = { TEND_SESSION_TOKEN: "5f0c9e1d2b3a48767f6e5d4c3b2a1908" }
+    const credential = { TEND_TENDY_TOKEN: "5f0c9e1d2b3a48767f6e5d4c3b2a1908" }
     const opened = await launched(program, plan({ ...hook(), env: credential }))
 
     await opened.running.deliver(prompt("List the folder."))
@@ -282,7 +282,7 @@ describe("the fake program's tools", () => {
     w.processes.script(HELPER, ends(0))
     const program = fake(w, NONE)
     program.play([{ kind: "call", tool: "files.give" }])
-    const env = { TEND_SESSION_TOKEN: "5f0c9e1d2b3a48767f6e5d4c3b2a1908" }
+    const env = { TEND_TENDY_TOKEN: "5f0c9e1d2b3a48767f6e5d4c3b2a1908" }
     const opened = await launched(program, { ...plan(null), mcp: { command: HELPER, args: ["mcp"], env } })
 
     await opened.running.deliver(prompt("Give me the file."))
@@ -468,11 +468,11 @@ describe("the fake program's turns", () => {
   })
 })
 
-const SESSION = SessionId.spelled("s-hours")
+const TENDY = TendyId.spelled("t-hours")
 
-const hear = (events: AsyncIterable<SessionTurnEvent>, count: number): Promise<SessionTurnEvent[]> =>
+const hear = (events: AsyncIterable<TendyTurnEvent>, count: number): Promise<TendyTurnEvent[]> =>
   (async () => {
-    const heard: SessionTurnEvent[] = []
+    const heard: TendyTurnEvent[] = []
     for await (const one of events) {
       heard.push(one)
       if (heard.length === count) return heard
@@ -488,21 +488,21 @@ describe("the fake turn events", () => {
     const second = hear(turns.subscribe(ends.signal), 1)
     const other: Route = { ...route("provider-a:large"), credential: { kind: "home", name: CredentialName.spelled("personal") } }
 
-    expect(await turns.switch(SESSION, other)).toBeNull()
+    expect(await turns.switch(TENDY, other)).toBeNull()
 
-    expect(await first).toEqual([{ session: SESSION, event: { kind: "switched", route: other } }])
+    expect(await first).toEqual([{ tendy: TENDY, event: { kind: "switched", route: other } }])
     expect(await second).toEqual(await first)
-    expect(turns.switches()).toEqual([{ session: SESSION, route: other }])
+    expect(turns.switches()).toEqual([{ tendy: TENDY, route: other }])
   })
 
   test("a switch asked mid-turn answers only once it lands, after that turn ends", async () => {
     const turns = fakeTurnEvents()
     const heard = hear(turns.subscribe(new AbortController().signal), 3)
-    turns.send(SESSION, { kind: "started" })
+    turns.send(TENDY, { kind: "started" })
 
-    const switched = turns.switch(SESSION, route("provider-b:small"))
+    const switched = turns.switch(TENDY, route("provider-b:small"))
     expect(await settled(switched)).toBe(false)
-    turns.send(SESSION, { kind: "ended" })
+    turns.send(TENDY, { kind: "ended" })
 
     expect(await switched).toBeNull()
     expect((await heard).map((one) => one.event.kind)).toEqual(["started", "ended", "switched"])
@@ -511,16 +511,16 @@ describe("the fake turn events", () => {
   test("a stop is heard as stopped by the hand that asked, and answers without waiting for the turn to end", async () => {
     const turns = fakeTurnEvents()
     const heard = hear(turns.subscribe(new AbortController().signal), 2)
-    turns.send(SESSION, { kind: "started" })
+    turns.send(TENDY, { kind: "started" })
 
-    expect(await turns.stop(SESSION, { kind: "person" })).toBeNull()
+    expect(await turns.stop(TENDY, { kind: "person" })).toBeNull()
 
     expect((await heard).map((one) => one.event)).toEqual([{ kind: "started" }, { kind: "stopped", by: { kind: "person" } }])
   })
 
   test("a subscriber hears only what is sent after it subscribed, in order, until its signal is aborted", async () => {
     const turns = fakeTurnEvents()
-    turns.send(SESSION, { kind: "person-said" })
+    turns.send(TENDY, { kind: "person-said" })
     const ends = new AbortController()
     const events = turns.subscribe(ends.signal)[Symbol.asyncIterator]()
     const sent = [
@@ -529,11 +529,11 @@ describe("the fake turn events", () => {
       { kind: "working" },
       { kind: "model-refused", refusal: { kind: "rate-limited", resets: null } },
     ] as const
-    for (const event of sent) turns.send(SESSION, event)
+    for (const event of sent) turns.send(TENDY, event)
 
     const heard = [await events.next(), await events.next(), await events.next(), await events.next()].map((one) => one.value?.event)
     ends.abort()
-    turns.send(SESSION, { kind: "working" })
+    turns.send(TENDY, { kind: "working" })
 
     expect(heard).toEqual([...sent])
     expect((await events.next()).done).toBe(true)

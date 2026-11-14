@@ -1,5 +1,5 @@
 import { flag, isRecord, json, list, struct, text, union, type Json } from "./decode"
-import { GardenId, SettingId } from "./ids"
+import { SettingId, TendyId } from "./ids"
 
 export type Control =
   | { readonly kind: "select"; readonly options: readonly string[] }
@@ -41,6 +41,6 @@ export type ListedSetting = { readonly setting: Setting; readonly chosen: boolea
 
 export const listedSetting = struct<ListedSetting>({ setting, chosen: flag })
 
-export type SettingChoice = { readonly garden: GardenId; readonly id: SettingId; readonly path: readonly string[]; readonly value: Json }
+export type SettingChoice = { readonly tendy: TendyId; readonly id: SettingId; readonly path: readonly string[]; readonly value: Json }
 
-export const settingChoice = struct<SettingChoice>({ garden: GardenId, id: SettingId, path: list(text), value: json })
+export const settingChoice = struct<SettingChoice>({ tendy: TendyId, id: SettingId, path: list(text), value: json })

@@ -2,7 +2,7 @@ import { expect } from "bun:test"
 
 import { prompt } from "../../../packages/programs/src/index"
 import type { Scenario } from "../scenario"
-import { PERSON, agentSaid, callAs, eventually, gardenOn, spawn, transcript } from "../steps"
+import { PERSON, agentSaid, callAs, eventually, homeTendy, start, transcript } from "../steps"
 
 const WORDS = "Run the checkout tests on the devbox."
 
@@ -20,8 +20,8 @@ export const onASecondMachine: Scenario = {
     "runtime/loader",
     "runtime/admission",
     "runtime/gate",
-    "sessions/sessions",
-    "sessions/worktrees",
+    "tendies/tendies",
+    "tendies/worktrees",
     "conversations/turns",
     "gardens/gardens",
     "gardens/boards",
@@ -31,16 +31,15 @@ export const onASecondMachine: Scenario = {
     const mac = daemons.daemon(0)
     const devbox = daemons.machine(1)
     const there = daemons.program(1)
-    const garden = await gardenOn(mac, "checkout", ["builder"], devbox)
     there.play([{ kind: "say", text: "Building on the devbox." }])
     there.play([{ kind: "say", text: "The checkout tests pass." }])
 
-    const builder = await spawn(mac, garden, "builder", "Make the checkout page load faster.", PERSON)
+    const builder = await start(mac, await homeTendy(mac), "builder", "Make the checkout page load faster.", devbox, PERSON)
     await eventually(daemons, () => transcript(mac, builder), (rows) => agentSaid(rows, "Building on the devbox."))
     expect(daemons.program(0).launches()).toHaveLength(0)
     expect(there.launches()).toHaveLength(1)
 
-    expect(await mac.call("sessions.say", { session: builder, words: WORDS }, PERSON)).toMatchObject({ kind: "done" })
+    expect(await mac.call("tendies.say", { tendy: builder, words: WORDS }, PERSON)).toMatchObject({ kind: "done" })
     const rows = await eventually(daemons, () => transcript(mac, builder), (now) => agentSaid(now, "The checkout tests pass."))
     expect(agentSaid(rows, "The checkout tests pass.")).toBe(true)
     expect(there.deliveries()).toContainEqual(prompt(WORDS))
@@ -48,6 +47,6 @@ export const onASecondMachine: Scenario = {
 
     expect(await callAs(daemons.daemon(1), builder, "shelf.peek", {})).toMatchObject({ kind: "done" })
     expect(await callAs(mac, builder, "shelf.peek", {})).toMatchObject({ kind: "done" })
-    expect((await mac.data()).tendies.find((tendy) => tendy.session === builder)?.machine).toBe(devbox)
+    expect((await mac.data()).tendies.find((tendy) => tendy.id === builder)?.machine).toBe(devbox)
   },
 }

@@ -6,7 +6,7 @@ import type { BoardEdit, Region } from "./garden-template"
 import { discarded, locked, lockedBoard, regionOf, shownRegions, withoutProposal, withProposal, type Changed, type GardenBoard, type Proposer } from "./garden-board"
 
 const PERSON: Proposer = { kind: "person" }
-const LEAD: Proposer = { kind: "tendy", sessionId: "lead" }
+const LEAD: Proposer = { kind: "tendy", tendy: "lead" }
 const BUILDER: Proposer = { kind: "role", role: "builder" }
 const AT = "2026-11-11T10:00:00.000Z"
 
@@ -71,7 +71,7 @@ describe("dropping", () => {
   test.each([
     ["a Tendy", "theirs", LEAD],
     ["a role", "mine", BUILDER],
-    ["another Tendy", "mine", { kind: "tendy", sessionId: "other" }],
+    ["another Tendy", "mine", { kind: "tendy", tendy: "other" }],
   ] as const)("%s never drops a proposal someone else made", (_name, id, by) => {
     expect(refusalOf(withoutProposal(board(), id, by))).toBe("A proposal is dropped by the person or whoever made it.")
   })
