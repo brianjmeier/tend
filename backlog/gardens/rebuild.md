@@ -112,6 +112,93 @@ neighbours reviewing.
 | 3 | Gardens, boards, listeners, asks, the PR roles | |
 | 4 | Comments, boot | The acceptance run on the Mac and the devbox |
 
+## The tracer
+
+One thin slice through every layer, with real processes. It is done when
+`next/tests/tracer/tracer.test.ts` passes and Brian has seen it run with
+Claude Code. It arms no acceptance scenario: each module here is a thin
+slice, and the module's own step finishes it.
+
+**What runs.** Four processes.
+
+| Process | Started as | Lives in |
+|---|---|---|
+| The daemon | `bun next/apps/daemon/src/main.ts --under <folder> --code <folder> --program <path>` | `next/apps/daemon/src` |
+| The helper | by the program, as its MCP server: `bun next/apps/helper/src/main.ts mcp --socket <path>` | `next/apps/helper/src` |
+| A program | by the daemon: Claude Code, or the stand-in at `next/tests/tracer/stand-in.ts` that reads the same flags and speaks the same lines | `next/packages/programs/src/claude-code` |
+| The app | `vite` on `next/apps/app`, a page in a browser | `next/apps/app`, `next/packages/client` |
+
+`--under` is the only place the daemon writes: its socket is
+`<under>/tend.sock`, the app's credential `<under>/credentials/app`, a
+Tendy's working folder `<under>/work/<tendy>` and a run's folder
+`<under>/runs/<run>`. It refuses a folder inside `~/.config/tend` or the
+installed app's support folder. `--code` is a folder of `tools/*.ts` and
+`roles/*.ts`, loaded once at start; reloading is the loader's step.
+
+**What the test proves**, against a daemon process on a temporary folder
+with the stand-in program:
+
+1. The daemon answers `GET /v1/health`.
+2. `tendies.start` of a `builder` under Home answers the new Tendy, and the
+   data stream then shows it under Home, wearing `builder`.
+3. `tendies.say` "put jam on the shelf" reaches the program. The transcript
+   then holds the person's words once, a `shelf.put` tool row that is
+   `done`, and the agent's words once. Exactly one run was launched.
+4. The tool call was made by the program, through the helper, as that
+   Tendy: `tools.call` of `shelf.peek` as the Tendy answers `["jam"]`, and
+   a call the role does not pick is refused `denied`.
+5. A request with no credential, or another Tendy's, is refused.
+6. Stopping the daemon ends the program and the helper, and removes the
+   socket.
+
+**The wire of the tracer.** HTTP/1 on the unix socket, as the old daemon
+and the Rust port both served it.
+
+| Route | Who | What |
+|---|---|---|
+| `GET /v1/health` | anyone | `{ "status": "ready", "instance": "<id>" }` |
+| `POST /v1/rpc/<procedure>` | the app, or a Tendy for `tools.call` | The body is the procedure's input, decoded by `PROCEDURES`; the answer is its value, status 200 |
+| `GET /v1/data/stream` | the app | Lines of JSON, `{ "sequence": n, "data": Data }`, the whole value on every change and once at the start |
+| `POST /v1/mcp` | a Tendy | One JSON-RPC message for each POST: `initialize`, `ping`, `tools/list`, `tools/call`; a notification answers 202 |
+
+A request that cannot be served answers `{ "error": { "kind", "why" } }`:
+400 for an input that does not decode, 401 for a missing or unknown
+credential, 404 for an unknown route or procedure. The credential rides in
+`Authorization: Bearer <credential>`. The app's is drawn when the daemon
+starts and written to `<under>/credentials/app`, readable by the person
+only. A Tendy's is drawn for each run and handed to the helper in
+`TEND_TENDY_TOKEN`, never in an argument. An MCP tool is named by its call
+with `_` for the dot (`shelf_put`), and the daemon maps it back from its
+own listing. A tool call's result is
+`{ "content": [{ "type": "text", "text" }], "structuredContent", "isError" }`.
+
+**How Claude Code is launched in the tracer.**
+`claude -p --input-format stream-json --output-format stream-json --verbose
+--replay-user-messages --append-system-prompt <guidance> --mcp-config <json>
+--strict-mcp-config --allowedTools mcp__<server>`, with `--resume <token>`
+when the run continues another. The server is named `tend_<16 hex>`, drawn
+for each launch so it cannot collide with the person's own, and is marked
+`alwaysLoad`. There is no gate yet, so the tracer allows the program Tend's
+tools and nothing that asks permission; the flag that skips Claude Code's
+own permissions comes back with the gate's hook, not before.
+
+**The thin slices**, each under `next/apps/daemon/src/<module>`:
+
+| Module | In the tracer | Left to its step |
+|---|---|---|
+| `scope` | The daemon's one Effect runtime and its scopes (from `apps/daemon/src/runtime/daemon-runtime.ts`), trimmed to the phases this daemon has | The shutdown budget |
+| `serve` | The four routes, the credentials, the decoders at the door | Idempotent calls, the tools-changed stream, forwarding to another machine |
+| `registry` | Tools and roles read once from `--code` | Building, reloading, the source journal |
+| `runtime` | One call: the role picks it, the supervisors over the Tendy rule, the action runs under its deadline. No supervisor is picked in the tracer | Listeners, published values, the other verbs, runs that are listed and cancelled |
+| `tendies` | The roster in memory: the Gardener in Home, and the Tendies started under it | State on disk, ending, moving, the archive |
+| `runs` | One run for each Tendy: its record, its credential, its folders, the launch | Replacing a run, resuming, removing left folders |
+| `turns` | The program's events become transcript rows in memory; the person's words are delivered | Pages on disk, steering, stalls, compaction, mail |
+
+The app in the tracer is one page: Home's Tendies, a button that starts a
+Builder, and the picked Tendy's transcript with a composer. It reads the
+view contract's `Data` and nothing else. The garden shell proper, with its
+board and regions, is the app's step.
+
 ## How `next/` is written
 
 Every builder reads this before its first file.
