@@ -1,10 +1,10 @@
 import { at, dict, empty, flag, json, list, nullable, struct, text, union, whole, words, type At, type Decoder, type Json } from "./decode"
-import { answer, doneCodec, hand, refusalRecord } from "./answer"
+import { answer, doneCodec, hand, refusal, refusalRecord, type Hand, type Refusal } from "./answer"
 import { answered, answering, ask } from "./ask"
 import { letter, thread, type Letter } from "./comments"
 import { filter, boardFilter } from "./filters"
-import { decodeTemplate } from "./garden-board"
-import type { Template } from "./garden-template"
+import { decodeEdit, decodeTemplate } from "./garden-board"
+import type { BoardEdit, Template } from "./garden-template"
 import { codeTendy, gardenSuggestion, garden, newGarden, roleInfo, safetySetting, type NewGarden, type SafetySetting } from "./gardens"
 import { ActionId, AskId, CheckId, GardenId, PageId, RegionId, RoleId, SessionId, TemplateId, TendyId, ThreadId } from "./ids"
 import { landing } from "./landing"
@@ -124,6 +124,50 @@ export const newGardenOn = struct<NewGardenOn>({ machine: text, new: newGarden }
 export type GardenEnding = { readonly garden: GardenId; readonly why: string }
 export const gardenEnding = struct<GardenEnding>({ garden: GardenId, why: text })
 
+export type TendySpawn = { readonly role: RoleId; readonly garden: GardenId; readonly brief: string }
+export const tendySpawn = struct<TendySpawn>({ role: RoleId, garden: GardenId, brief: text })
+
+export type Spawned = { readonly kind: "spawned"; readonly session: SessionId } | { readonly kind: "refused"; readonly refusal: Refusal }
+export const spawned = union<Spawned>({ spawned: { session: SessionId }, refused: { refusal } })
+
+export type Saying = { readonly session: SessionId; readonly words: string }
+export const saying = struct<Saying>({ session: SessionId, words: text })
+
+export type ToolOutcome = "done" | "blocked"
+
+export type TranscriptRow =
+  | { readonly kind: "person"; readonly words: string }
+  | { readonly kind: "agent"; readonly words: string }
+  | { readonly kind: "tool"; readonly tool: string; readonly outcome: ToolOutcome }
+  | { readonly kind: "mail"; readonly from: Hand; readonly words: string }
+
+export const transcriptRow = union<TranscriptRow>({
+  person: { words: text },
+  agent: { words: text },
+  tool: { tool: text, outcome: words<ToolOutcome>(["done", "blocked"]) },
+  mail: { from: hand, words: text },
+})
+
+export type RoleTaking = { readonly session: SessionId; readonly role: RoleId }
+export const roleTaking = struct<RoleTaking>({ session: SessionId, role: RoleId })
+
+export type ToolCall = { readonly tool: string; readonly input: Json }
+export const toolCall = struct<ToolCall>({ tool: text, input: json })
+
+const boardEdit: Decoder<BoardEdit> = { decode: decodeEdit }
+
+export type Proposing = { readonly board: Subject; readonly edit: BoardEdit }
+export const proposing = struct<Proposing>({ board: subject, edit: boardEdit })
+
+export type Proposed = { readonly kind: "proposed"; readonly proposal: string } | { readonly kind: "refused"; readonly reasons: readonly string[] }
+export const proposed = union<Proposed>({ proposed: { proposal: text }, refused: { reasons: list(text) } })
+
+export type Keeping = { readonly board: Subject; readonly proposal: string }
+export const keeping = struct<Keeping>({ board: subject, proposal: text })
+
+export type Kept = { readonly kind: "kept" } | { readonly kind: "refused"; readonly reasons: readonly string[] }
+export const kept = union<Kept>({ kept: {}, refused: { reasons: list(text) } })
+
 export type Procedure<I, A> = { readonly input: Decoder<I>; readonly answer: Decoder<A> }
 
 const procedure = <I, A>(input: Decoder<I>, answer: Decoder<A>): Procedure<I, A> => ({ input, answer })
@@ -186,6 +230,13 @@ export const PROCEDURES = {
   "comments.reply": procedure(replyOn, doneCodec),
   "comments.resolve": procedure(threadOf, doneCodec),
   "comments.threads": procedure(boardOf, list(thread)),
+  "sessions.spawn": procedure(tendySpawn, spawned),
+  "sessions.say": procedure(saying, answer),
+  "sessions.transcript": procedure(sessionOf, list(transcriptRow)),
+  "sessions.takeRole": procedure(roleTaking, answer),
+  "tools.call": procedure(toolCall, answer),
+  "boards.propose": procedure(proposing, proposed),
+  "boards.keep": procedure(keeping, kept),
 } as const
 
 export type ProcedureName = keyof typeof PROCEDURES

@@ -304,5 +304,64 @@
   "comments.resolve": {
     "resolved": "t-1"
   },
-  "comments.threads": []
+  "comments.threads": [],
+  "sessions.spawn": {
+    "kind": "spawned",
+    "session": "s-builder-1"
+  },
+  "sessions.say": {
+    "kind": "done",
+    "done": {
+      "said": true
+    }
+  },
+  "sessions.transcript": [
+    {
+      "kind": "person",
+      "words": "Start with the slowest query."
+    },
+    {
+      "kind": "agent",
+      "words": "Looking at the query plan."
+    },
+    {
+      "kind": "tool",
+      "tool": "crew.mail",
+      "outcome": "done"
+    },
+    {
+      "kind": "mail",
+      "from": {
+        "kind": "session",
+        "session": "s-reviewer-2"
+      },
+      "words": "Looks good."
+    }
+  ],
+  "sessions.takeRole": {
+    "kind": "done",
+    "done": {
+      "role": "fixer"
+    }
+  },
+  "tools.call": {
+    "kind": "queued",
+    "condition": {
+      "waitsFor": "the person to answer the gate",
+      "on": {
+        "kind": "ask",
+        "ask": "ask-7"
+      }
+    }
+  },
+  "boards.propose": {
+    "kind": "proposed",
+    "proposal": "proposal-1"
+  },
+  "boards.keep": {
+    "kind": "refused",
+    "reasons": [
+      "There is no proposal \"proposal-9\"."
+    ]
+  }
 }

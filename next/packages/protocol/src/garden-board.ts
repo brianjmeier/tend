@@ -113,7 +113,7 @@ export const decodeTemplate = (value: unknown, where: string, refuse: Refuse): T
 
 const EDIT_KINDS = Object.keys(EDIT_KEYS) as (keyof typeof EDIT_KEYS)[]
 
-const decodeEdit = (value: unknown, where: string, refuse: Refuse): BoardEdit => {
+export const decodeEdit = (value: unknown, where: string, refuse: Refuse): BoardEdit => {
   const kind = expectOneOf(expectRecord(value, where, refuse).kind, EDIT_KINDS, `${where}.kind`, refuse)
   const record = expectExactRecord(value, EDIT_KEYS[kind], where, refuse)
   if (kind === "add") return { kind, region: decodeRegion(record.region, `${where}.region`, refuse) }

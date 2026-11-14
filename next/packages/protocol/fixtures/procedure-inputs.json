@@ -256,5 +256,57 @@
       "kind": "agent",
       "session": "s-quiet-heron"
     }
+  },
+  "sessions.spawn": {
+    "role": "builder",
+    "garden": "payments",
+    "brief": "Make the checkout page load faster."
+  },
+  "sessions.say": {
+    "session": "s-builder-1",
+    "words": "Start with the slowest query."
+  },
+  "sessions.transcript": {
+    "session": "s-builder-1"
+  },
+  "sessions.takeRole": {
+    "session": "s-builder-1",
+    "role": "fixer"
+  },
+  "tools.call": {
+    "tool": "crew.mail",
+    "input": {
+      "to": "s-reviewer-2",
+      "body": "Ready for review."
+    }
+  },
+  "boards.propose": {
+    "board": {
+      "kind": "home"
+    },
+    "edit": {
+      "kind": "add",
+      "region": {
+        "id": "running",
+        "title": "Always running",
+        "area": {
+          "column": 1,
+          "row": 2,
+          "columns": 12,
+          "rows": 1
+        },
+        "component": "always-running",
+        "source": {
+          "name": "garden.running",
+          "params": {}
+        }
+      }
+    }
+  },
+  "boards.keep": {
+    "board": {
+      "kind": "home"
+    },
+    "proposal": "proposal-1"
   }
 }
