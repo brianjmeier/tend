@@ -1223,11 +1223,11 @@ describe("a reviewer whose turn failed keeps its error", () => {
 describe("where a fresh reviewer runs", () => {
 	const FLASH = { provider: "litellm", modelId: "fireworks/global/deepseek-v4-1-flash" };
 
-	test("it spawns on the spawn route's program and model and names no account, so the daemon's ladder fills it", async () => {
-		const made = world({}, { spawnRoute: { program: "pi", model: FLASH, account: null } });
+	test("it spawns on the spawn route's program, model and account", async () => {
+		const made = world({}, { spawnRoute: { program: "pi", model: FLASH, account: "tend-prs" } });
 		void made.review(A);
 		await settle();
-		expect(made.spawned.map(({ program, model, account }) => ({ program, model, account }))).toEqual([{ program: "pi", model: FLASH.modelId, account: undefined }]);
+		expect(made.spawned.map(({ program, model, account }) => ({ program, model, account }))).toEqual([{ program: "pi", model: FLASH.modelId, account: "tend-prs" }]);
 	});
 
 	test("with no spawn route it names no program, and the station's agent policy picks", async () => {

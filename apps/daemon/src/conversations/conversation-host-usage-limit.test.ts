@@ -304,6 +304,43 @@ describe("a usage limit", () => {
         },
       })
     })
+
+    test("Safety's ladder: a budget spends tend-prs, its reviewer and the next one asked onto tend-prs run on tend-backup, and once the probe sees tend-prs answer, the next reviewer starts on tend-prs", async () => {
+      const MINUTE = 60_000
+      const limited = leveled(limitedAgent("fake-a", { window: "budget", exhausted: true, detail: "Budget has been exceeded" }))
+      let isSpent = false
+      const decode: ChildTransport["decode"] = (frame, memo, state) => {
+        const fold = limited.transport.decode(frame, memo, state)
+        if (!fold.events.some(event => event.kind === "limit")) return fold
+        if (isSpent) return { ...fold, events: fold.events.filter(event => event.kind !== "limit") }
+        isSpent = true
+        return fold
+      }
+      const source: AgentProgram = Object.freeze({ ...limited, transport: { ...limited.transport, decode } })
+      const clock = manualTimers({ startsAt: 0 })
+      const { policy, marks } = policyOf([source])
+      const { host, writer } = await world({ policy, ...turnedBy(clock, STARTED) })
+      const rungs: AgentChoice[] = [{ program: "fake-a", account: "tend-prs", model: RUNG_MODEL }, { program: "fake-a", account: "tend-backup", model: RUNG_MODEL }]
+      const rules: FallbackRules = { ...STAYING, probes: [{ program: "fake-a", account: "tend-prs", model: RUNG_MODEL, effort: "off", everyMinutes: 10 }] }
+      await writer.write(document => ({ ...document, stations: [...document.stations, { ...document.stations[0]!, id: "safety", title: "Safety" }], agents: { ladders: { safety: { rungs, rules, stations: ["safety"] } } } }))
+      const reviewer = (message: string) => host.spawnInto("safety", { keepAlive: false, by: "person", displayName: "Safety reviewer", program: source, model: RUNG_MODEL, account: "tend-prs", prompt: { message, voice: PERSON } })
+
+      const first = await reviewer(CUE)
+      expect(runOf(writer, first.id).configured?.account).toBe("tend-prs")
+      await until(() => runOf(writer, first.id).configured?.account === "tend-backup" ? true : undefined, "the move onto tend-backup")
+      expect(marks).toEqual([{ program: "fake-a", account: "tend-prs", window: "budget", until: null }])
+
+      const second = await reviewer("review the next call")
+      expect(runOf(writer, second.id).configured?.account).toBe("tend-backup")
+
+      await clock.whenPending(pending => pending.includes(10 * MINUTE))
+      await clock.advance(10 * MINUTE)
+      await until(() => marks.length === 0 ? true : undefined, "the probe's answer clearing tend-prs")
+
+      const third = await reviewer("review the call after")
+      expect(runOf(writer, third.id).configured?.account).toBe("tend-prs")
+      for (const { id } of [first, second, third]) await host.rest(id, "person")
+    }, 30_000)
   })
 
   describe("a seat", () => {

@@ -197,7 +197,7 @@ const SAFETY_LADDER = "safety";
 const spawnRouteOf = (fallback: AgentFallback | null, pinned: SpawnRoute | null): SpawnRoute | null => {
 	const first = fallback?.rungs[0];
 	if (first?.model === undefined) return pinned;
-	return { program: first.program, model: first.model, account: null };
+	return { program: first.program, model: first.model, account: first.account ?? null };
 };
 
 const pinnedLabelOf = (route: SpawnRoute | null): string | null => (route === null ? null : rungLabel({ program: route.program, account: route.account, model: route.model }));

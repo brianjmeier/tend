@@ -101,9 +101,10 @@ policy names it (`permissions.checker: "safety"`) and the doors it judges.
      `litellm/fireworks/global/deepseek-v4-1-flash`.
    - Reviewers ride the `safety` ladder in Settings › Agents, like Workers
      ride theirs: today pi with `litellm/fireworks/global/deepseek-v4-1-flash`
-     on `tend-prs`, then on `tend-backup`. A fresh reviewer spawns on the
-     ladder's first program and model and names no account; the daemon fills
-     it. When a provider refuses a turn (over budget, signed out, a missing
+     on `tend-prs`, then on `tend-backup`. A fresh reviewer asks for the
+     ladder's first rung, as Workers do; while that key is spent the daemon
+     lands it on the next free rung, and once a probe sees the key answer
+     again, the next reviewer starts back on it. When a provider refuses a turn (over budget, signed out, a missing
      model, an outage), the daemon moves the reviewer to the ladder's next free
      rung and replays the turn, so the check gets its verdict there. Safety
      rides a ladder only when the daemon says the `safety` ladder serves it.

@@ -32,7 +32,7 @@ export type HeldChecks = Map<string, HeldCheck>;
 
 export type VerdictInput = { check: string; allow: boolean; reason: string };
 
-/** Where a fresh reviewer starts: a null account lets the ladder serving Safety pick the credential. */
+/** Where a fresh reviewer starts. The daemon lands a spawn asked onto a spent account on the ladder's next free rung. */
 export type SpawnRoute = { program: string; model: AgentModel; account: string | null };
 
 export type ReviewerOptions = {

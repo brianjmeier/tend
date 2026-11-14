@@ -1039,11 +1039,11 @@ describe("Safety's reviewers ride the safety ladder", () => {
 	const lastDraw = (made: ReturnType<typeof world>) => made.drawn.at(-1) as Drawn;
 	const push = callOf({ subject: "git push origin main" });
 
-	test("a reviewer spawns on the ladder's first program and model and names no account, so the daemon's ladder fills it", async () => {
+	test("a reviewer spawns on the ladder's first rung, tend-prs, so the daemon lands it on tend-backup while tend-prs is spent and back on tend-prs once it answers", async () => {
 		const made = riding(RUNGS);
 		void made.judge(push);
 		await settle();
-		expect(made.launches).toEqual([{ keepAlive: false, program: "pi", model: FLASH }]);
+		expect(made.launches).toEqual([{ keepAlive: false, ...PINNED }]);
 	});
 
 	for (const [name, read] of [
@@ -1100,7 +1100,7 @@ describe("Safety's reviewers ride the safety ladder", () => {
 		await settle();
 		await made.station.loop!.run(made.tend, made.ctx);
 		expect(made.reported.filter((line) => line.includes("reviewers.json"))).toEqual([`Safety ignores its old reviewer ladder in ${CHOICE}; its reviewers now ride the safety ladder in Settings › Agents.`]);
-		expect(made.launches).toEqual([{ keepAlive: false, program: "pi", model: FLASH }]);
+		expect(made.launches).toEqual([{ keepAlive: false, ...PINNED }]);
 		const quiet = riding(RUNGS);
 		await quiet.station.loop!.run(quiet.tend, quiet.ctx);
 		expect(quiet.reported.filter((line) => line.includes("reviewers.json"))).toEqual([]);
