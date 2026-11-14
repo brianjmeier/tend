@@ -7,7 +7,7 @@ import { discarded, locked, lockedBoard, regionOf, shownRegions, withoutProposal
 
 const PERSON: Proposer = { kind: "person" }
 const LEAD: Proposer = { kind: "tendy", sessionId: "lead" }
-const WORKERS: Proposer = { kind: "role", role: "workers" }
+const BUILDER: Proposer = { kind: "role", role: "builder" }
 const AT = "2026-11-11T10:00:00.000Z"
 
 const widget: Region = { id: "widget", title: "Widget", area: { column: 1, row: 5, columns: 6, rows: 1 }, component: "tendies", source: { name: "garden.tendies", params: {} } }
@@ -58,11 +58,11 @@ describe("proposing", () => {
 })
 
 describe("dropping", () => {
-  const board = () => proposedAll([["mine", ADD, LEAD], ["theirs", REMOVE_CONVERSATION, WORKERS]])
+  const board = () => proposedAll([["mine", ADD, LEAD], ["theirs", REMOVE_CONVERSATION, BUILDER]])
 
   test.each([
     ["the Tendy that made it", "mine", LEAD, ["theirs"]],
-    ["the role that made it", "theirs", WORKERS, ["mine"]],
+    ["the role that made it", "theirs", BUILDER, ["mine"]],
     ["the person, whoever made it", "theirs", PERSON, ["mine"]],
   ] as const)("a proposal is dropped by %s", (_name, id, by, left) => {
     expect(boardOf(withoutProposal(board(), id, by)).proposals.map((each) => each.id)).toEqual([...left])
@@ -70,7 +70,7 @@ describe("dropping", () => {
 
   test.each([
     ["a Tendy", "theirs", LEAD],
-    ["a role", "mine", WORKERS],
+    ["a role", "mine", BUILDER],
     ["another Tendy", "mine", { kind: "tendy", sessionId: "other" }],
   ] as const)("%s never drops a proposal someone else made", (_name, id, by) => {
     expect(refusalOf(withoutProposal(board(), id, by))).toBe("A proposal is dropped by the person or whoever made it.")
@@ -78,7 +78,7 @@ describe("dropping", () => {
 
   test.each([
     ["the board holds none", GARDEN, 'There is no proposal "gone". The board holds no proposals.'],
-    ["the board holds some", proposedAll([["mine", ADD, LEAD], ["theirs", REMOVE_CONVERSATION, WORKERS]]), 'There is no proposal "gone". The proposals are: mine, theirs.'],
+    ["the board holds some", proposedAll([["mine", ADD, LEAD], ["theirs", REMOVE_CONVERSATION, BUILDER]]), 'There is no proposal "gone". The proposals are: mine, theirs.'],
   ] as const)("an unknown proposal is refused when %s, before who may drop it", (_name, from, refusal) => {
     expect(refusalOf(withoutProposal(from, "gone", LEAD))).toBe(refusal)
   })

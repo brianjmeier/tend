@@ -18,7 +18,7 @@ describe("a garden's board on the wire", () => {
         { id: "p-1", edit: { kind: "move", region: "tendies", area: { column: 1, row: 3, columns: 6, rows: 2 } }, by: { kind: "person" }, at: "2026-11-11T10:00:00.000Z" },
         { id: "p-2", edit: { kind: "add", region: { ...tendies, id: "more" } }, by: { kind: "tendy", sessionId: "sess-a" }, at: "2026-11-11T10:01:00.000Z" },
         { id: "p-3", edit: { kind: "remove", region: "more" }, by: { kind: "person" }, at: "2026-11-11T10:02:00.000Z" },
-        { id: "p-4", edit: { kind: "remove", region: "tendies" }, by: { kind: "role", role: "workers" }, at: "2026-11-11T10:03:00.000Z" },
+        { id: "p-4", edit: { kind: "remove", region: "tendies" }, by: { kind: "role", role: "builder" }, at: "2026-11-11T10:03:00.000Z" },
       ],
     }
     expect(decodeGardenBoard(structuredClone(board), "board", refuse)).toEqual(board as never)
@@ -30,16 +30,16 @@ describe("a garden's board on the wire", () => {
 
 describe("who may place a Tendy where", () => {
   const parents: Record<string, string> = { child: "lead", grandchild: "child", reviewer: "lead" }
-  const holders: Record<string, string> = { lead: "workers", child: "workers", grandchild: "workers", reviewer: "reviewers" }
-  const workers = { role: "workers" }
-  const reviewers = { role: "reviewers" }
+  const holders: Record<string, string> = { lead: "builder", child: "builder", grandchild: "builder", reviewer: "reviewer" }
+  const builder = { role: "builder" }
+  const reviewer = { role: "reviewer" }
   const planted = [
-    { id: "lead", ...workers },
-    { id: "child", parentId: "lead", ...workers },
-    { id: "reviewer", parentId: "lead", ...reviewers },
-    { id: "stray", parentId: "unseen", ...reviewers },
-    { id: "ping", parentId: "pong", ...workers },
-    { id: "pong", parentId: "ping", ...workers },
+    { id: "lead", ...builder },
+    { id: "child", parentId: "lead", ...builder },
+    { id: "reviewer", parentId: "lead", ...reviewer },
+    { id: "stray", parentId: "unseen", ...reviewer },
+    { id: "ping", parentId: "pong", ...builder },
+    { id: "pong", parentId: "ping", ...builder },
   ]
   const tree = treeOf(planted, (id) => id === "gone")
 
@@ -48,8 +48,8 @@ describe("who may place a Tendy where", () => {
   })
 
   test("each Tendy is held by its role", () => {
-    expect(tree.roleOf("child")).toBe("workers")
-    expect(tree.roleOf("reviewer")).toBe("reviewers")
+    expect(tree.roleOf("child")).toBe("builder")
+    expect(tree.roleOf("reviewer")).toBe("reviewer")
     expect(tree.roleOf("nobody")).toBeUndefined()
     expect([tree.archived("gone"), tree.archived("lead")]).toEqual([true, false])
   })
@@ -68,25 +68,25 @@ describe("who may place a Tendy where", () => {
       placementRefusal(tree, person, { tendy: null, parent: "reviewer" }),
       placementRefusal(tree, person, { tendy: "lead", parent: "reviewer" }),
       placementRefusal(tree, person, { tendy: "reviewer", parent: "stray" }),
-      placementRefusal(tree, { kind: "role", role: "reviewers" }, { tendy: "stray", parent: "reviewer" }),
+      placementRefusal(tree, { kind: "role", role: "reviewer" }, { tendy: "stray", parent: "reviewer" }),
     ]).toEqual([undefined, '"reviewer" grows inside the garden of "lead"; a Tendy is never adopted from inside its own garden.', undefined, undefined])
   })
 })
 
 describe("which role holds a Tendy", () => {
-  const tree = treeOf([{ id: "lead", role: "workers" }], () => false)
+  const tree = treeOf([{ id: "lead", role: "builder" }], () => false)
 
   test("a role holds the Tendies it holds, and no other role does", () => {
-    expect(holds(tree, "workers", "lead")).toBe(true)
-    expect(holds(tree, "reviewers", "lead")).toBe(false)
+    expect(holds(tree, "builder", "lead")).toBe(true)
+    expect(holds(tree, "reviewer", "lead")).toBe(false)
   })
 
   test("no role holds a Tendy the tree does not know", () => {
-    expect(holds(tree, "workers", "unseen")).toBe(false)
+    expect(holds(tree, "builder", "unseen")).toBe(false)
   })
 
   test("of two Tendies sharing an id, the first is the one the tree knows", () => {
-    const twice = treeOf([{ id: "lead", role: "workers" }, { id: "lead", parentId: "other", role: "reviewers" }], () => false)
-    expect([twice.roleOf("lead"), twice.parentOf("lead")]).toEqual(["workers", undefined])
+    const twice = treeOf([{ id: "lead", role: "builder" }, { id: "lead", parentId: "other", role: "reviewer" }], () => false)
+    expect([twice.roleOf("lead"), twice.parentOf("lead")]).toEqual(["builder", undefined])
   })
 })
