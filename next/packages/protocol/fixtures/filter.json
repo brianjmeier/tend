@@ -1,5 +1,30 @@
 [
-  { "text": "", "clauses": {}, "options": {} },
-  { "text": "heron", "clauses": { "kind": ["agent", "ask"] }, "options": {} },
-  { "text": "", "clauses": { "session": ["s-calm-otter", "s-quiet-heron"] }, "options": { "group": "session", "sort": "newest" } }
+  {
+    "text": "",
+    "clauses": {},
+    "options": {}
+  },
+  {
+    "text": "heron",
+    "clauses": {
+      "kind": [
+        "agent",
+        "ask"
+      ]
+    },
+    "options": {}
+  },
+  {
+    "text": "",
+    "clauses": {
+      "session": [
+        "s-calm-otter",
+        "s-quiet-heron"
+      ]
+    },
+    "options": {
+      "group": "session",
+      "sort": "newest"
+    }
+  }
 ]

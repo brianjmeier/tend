@@ -1,5 +1,13 @@
 [
-  { "waiting": { "working": 2 } },
-  { "waiting": { "working": 1 } },
-  "held"
+  {
+    "kind": "waiting",
+    "working": 2
+  },
+  {
+    "kind": "waiting",
+    "working": 1
+  },
+  {
+    "kind": "held"
+  }
 ]

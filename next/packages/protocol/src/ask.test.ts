@@ -6,13 +6,13 @@ import { SessionId, TendyId } from "./ids"
 
 const anAsk = (options: readonly unknown[]): unknown => ({
   id: "ask-7",
-  from: { session: "s-quiet-heron" },
+  from: { kind: "session", session: "s-quiet-heron" },
   context: "Two ticket sources.",
   questions: [{ question: "Which wins?", options }],
-  wait: "blocks",
+  wait: { kind: "blocks" },
   raisedAt: "2026-10-28T10:02:00Z",
   answerBy: "2026-10-28T12:00:00Z",
-  field: "choice",
+  field: { kind: "choice" },
 })
 
 const option = (label: string, lean: boolean): unknown => ({ label, consequence: `${label} wins`, lean, whole: null })
@@ -31,6 +31,7 @@ describe("an ask", () => {
     const { answerBy: _, ...without } = anAsk([]) as Record<string, unknown>
     expect(decodeWith(ask, without).kind).toBe("refused")
     expect(decodeWith(ask, { ...(anAsk([]) as object), priority: "high" }).kind).toBe("refused")
+    expect(decodeWith(ask, { ...(anAsk([]) as object), wait: "blocks" }).kind).toBe("refused")
   })
 
   test("is asked by a session or a code Tendy; the person, Tend and another machine ask nothing", () => {

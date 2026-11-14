@@ -1,10 +1,10 @@
-import { at, external, fields, flag, inner, list, nullable, refined, struct, text, unit, words, type At } from "./decode"
+import { at, flag, list, nullable, refined, struct, text, union, words, type At } from "./decode"
 import type { Hand } from "./answer"
 import { AskId, SessionId, TendyId } from "./ids"
 
 export type Asker = { readonly kind: "session"; readonly session: SessionId } | { readonly kind: "tendy"; readonly tendy: TendyId }
 
-export const asker = external<Asker>({ session: inner("session", SessionId), tendy: inner("tendy", TendyId) })
+export const asker = union<Asker>({ session: { session: SessionId }, tendy: { tendy: TendyId } })
 
 export const askerOf = (by: Hand): Asker | null => {
   if (by.kind === "session") return { kind: "session", session: by.session }
@@ -27,14 +27,14 @@ export const question = refined(struct<Question>({ question: text, options: list
 
 export type Wait = { readonly kind: "blocks" } | { readonly kind: "assumption"; readonly assumption: string }
 
-export const wait = external<Wait>({ blocks: unit, assumption: inner("assumption", text) })
+export const wait = union<Wait>({ blocks: {}, assumption: { assumption: text } })
 
 export type AskField =
   | { readonly kind: "choice" }
   | { readonly kind: "secret"; readonly signIn: string | null }
   | { readonly kind: "signIn"; readonly url: string }
 
-export const askField = external<AskField>({ choice: unit, secret: fields({ signIn: nullable(text) }), signIn: fields({ url: text }) })
+export const askField = union<AskField>({ choice: {}, secret: { signIn: nullable(text) }, signIn: { url: text } })
 
 export const askPage = (field: AskField): string | null => {
   if (field.kind === "secret") return field.signIn

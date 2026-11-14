@@ -1,4 +1,4 @@
-import { at, empty, external, flag, fields, inner, json, list, tagged, text, unit, whole, words, expectRecord, struct, type At, type Codec, type Json } from "./decode"
+import { at, expectRecord, flag, json, list, struct, text, union, whole, words, type At, type Decoder, type Json } from "./decode"
 import { AskId, CheckId, GardenId, RoleId, SessionId, TendyId } from "./ids"
 
 declare const DONE: unique symbol
@@ -9,13 +9,12 @@ export const done = (field: string, value: Json): Done => ({ [field]: value }) a
 
 export const doneWith = (base: Done, field: string, value: Json): Done => ({ ...base, [field]: value }) as Done
 
-export const doneCodec: Codec<Done> = {
+export const doneCodec: Decoder<Done> = {
   decode: (value, where, refuse) => {
     const record = expectRecord(value, where, refuse)
     if (Object.keys(record).length === 0) refuse(`${where}: a done answer must say what happened`)
     return json.decode(record, where, refuse) as Done
   },
-  encode: (value) => value,
 }
 
 export type Hand =
@@ -25,12 +24,12 @@ export type Hand =
   | { readonly kind: "tend" }
   | { readonly kind: "machine"; readonly machine: string }
 
-export const hand = external<Hand>({
-  person: unit,
-  session: inner("session", SessionId),
-  tendy: inner("tendy", TendyId),
-  tend: unit,
-  machine: inner("machine", text),
+export const hand = union<Hand>({
+  person: {},
+  session: { session: SessionId },
+  tendy: { tendy: TendyId },
+  tend: {},
+  machine: { machine: text },
 })
 
 export type Waits =
@@ -42,14 +41,14 @@ export type Waits =
   | { readonly kind: "automations" }
   | { readonly kind: "authored" }
 
-export const waits = external<Waits>({
-  ask: inner("ask", AskId),
-  role: unit,
-  session: unit,
-  delivery: unit,
-  gate: unit,
-  automations: unit,
-  authored: unit,
+export const waits = union<Waits>({
+  ask: { ask: AskId },
+  role: {},
+  session: {},
+  delivery: {},
+  gate: {},
+  automations: {},
+  authored: {},
 })
 
 export type Condition = { readonly waitsFor: string; readonly on: Waits }
@@ -62,11 +61,11 @@ export type MachineReason =
   | { readonly kind: "refused"; readonly why: string }
   | { readonly kind: "deadline" }
 
-export const machineReason = tagged<MachineReason>("reason", {
-  signedOut: empty,
-  unreachable: empty,
-  refused: struct({ why: text }),
-  deadline: empty,
+export const machineReason = union<MachineReason>({
+  signedOut: {},
+  unreachable: {},
+  refused: { why: text },
+  deadline: {},
 })
 
 export type MachineFault = { readonly id: string; readonly procedure: string; readonly reason: MachineReason; readonly waited: number }
@@ -88,13 +87,13 @@ export type RefusalKind =
   | { readonly kind: "invalid" }
   | { readonly kind: "machine"; readonly fault: MachineFault }
 
-export const refusalKind = external<RefusalKind>({
-  unknown: fields({ closest: list(text) }),
-  unreachable: unit,
-  gone: unit,
-  denied: unit,
-  invalid: unit,
-  machine: inner("fault", machineFault),
+export const refusalKind = union<RefusalKind>({
+  unknown: { closest: list(text) },
+  unreachable: {},
+  gone: {},
+  denied: {},
+  invalid: {},
+  machine: { fault: machineFault },
 })
 
 export type Refusal = { readonly kind: RefusalKind; readonly why: string }
@@ -106,10 +105,10 @@ export type Answer =
   | { readonly kind: "queued"; readonly condition: Condition }
   | { readonly kind: "refused"; readonly refusal: Refusal }
 
-export const answer = external<Answer>({
-  done: inner("done", doneCodec),
-  queued: inner("condition", condition),
-  refused: inner("refusal", refusal),
+export const answer = union<Answer>({
+  done: { done: doneCodec },
+  queued: { condition },
+  refused: { refusal },
 })
 
 const sharedStart = (name: string, other: string): number => {

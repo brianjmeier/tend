@@ -1,23 +1,86 @@
 [
   {
-    "id": "home", "name": "Home", "goal": "Everything Tend runs", "endCondition": null, "endMet": null,
-    "roles": ["safety-gate", "pantry"], "slot": 0, "machine": "", "notes": [], "plan": null,
-    "safety": "reviewing", "template": null, "within": null
-  },
-  {
-    "id": "payments", "name": "Payments", "goal": "Ship refunds", "endCondition": "refunds are live",
-    "endMet": { "why": "refunds shipped at 06:10", "by": "tend", "at": "2026-11-02T06:10:00Z" },
-    "roles": ["builder", "reviewer"], "slot": 7, "machine": "devbox",
-    "notes": [
-      { "kind": "steppedIn", "at": "2026-11-01T09:00:00Z", "text": "restarted quiet-heron" },
-      { "kind": { "refusedBy": "safety-gate" }, "at": "2026-11-01T09:05:00Z", "text": "rm -r refused" }
+    "id": "home",
+    "name": "Home",
+    "goal": "Everything Tend runs",
+    "endCondition": null,
+    "endMet": null,
+    "roles": [
+      "safety-gate",
+      "pantry"
     ],
-    "plan": { "corner": "2 of 3", "view": { "kind": "prose", "markdown": "**2** of 3 done" }, "finished": [true, true, false] },
-    "safety": "yolo", "template": "garden", "within": "home"
+    "slot": 0,
+    "machine": "",
+    "notes": [],
+    "plan": null,
+    "safety": "reviewing",
+    "template": null,
+    "within": null
   },
   {
-    "id": "s-quiet-heron", "name": "quiet-heron's helpers", "goal": null, "endCondition": null, "endMet": null,
-    "roles": [], "slot": 2, "machine": "", "notes": [], "plan": null,
-    "safety": "reviewing", "template": null, "within": "payments"
+    "id": "payments",
+    "name": "Payments",
+    "goal": "Ship refunds",
+    "endCondition": "refunds are live",
+    "endMet": {
+      "why": "refunds shipped at 06:10",
+      "by": {
+        "kind": "tend"
+      },
+      "at": "2026-11-02T06:10:00Z"
+    },
+    "roles": [
+      "builder",
+      "reviewer"
+    ],
+    "slot": 7,
+    "machine": "devbox",
+    "notes": [
+      {
+        "kind": {
+          "kind": "steppedIn"
+        },
+        "at": "2026-11-01T09:00:00Z",
+        "text": "restarted quiet-heron"
+      },
+      {
+        "kind": {
+          "kind": "refusedBy",
+          "by": "safety-gate"
+        },
+        "at": "2026-11-01T09:05:00Z",
+        "text": "rm -r refused"
+      }
+    ],
+    "plan": {
+      "corner": "2 of 3",
+      "view": {
+        "kind": "prose",
+        "markdown": "**2** of 3 done"
+      },
+      "finished": [
+        true,
+        true,
+        false
+      ]
+    },
+    "safety": "yolo",
+    "template": "garden",
+    "within": "home"
+  },
+  {
+    "id": "s-quiet-heron",
+    "name": "quiet-heron's helpers",
+    "goal": null,
+    "endCondition": null,
+    "endMet": null,
+    "roles": [],
+    "slot": 2,
+    "machine": "",
+    "notes": [],
+    "plan": null,
+    "safety": "reviewing",
+    "template": null,
+    "within": "payments"
   }
 ]

@@ -1,59 +1,308 @@
 {
-  "settings.list": [ { "setting": { "id": "agents.sound", "path": [], "label": "Sound", "value": true, "control": "toggle" }, "chosen": false } ],
-  "machines.links": [ { "machine": "devbox", "link": { "link": "slow" }, "seen": null } ],
-  "sessions.storage": [ { "unread": { "machine": "gpu", "why": "away" } } ],
-  "memory.configure": { "floor": "a quarter of memory" },
-  "boards.saveFilter": { "saved": true },
+  "settings.list": [
+    {
+      "setting": {
+        "id": "agents.sound",
+        "path": [],
+        "label": "Sound",
+        "value": true,
+        "control": {
+          "kind": "toggle"
+        }
+      },
+      "chosen": false
+    }
+  ],
+  "machines.links": [
+    {
+      "machine": "devbox",
+      "link": {
+        "kind": "slow"
+      },
+      "seen": null
+    }
+  ],
+  "sessions.storage": [
+    {
+      "kind": "unread",
+      "machine": "gpu",
+      "why": "away"
+    }
+  ],
+  "memory.configure": {
+    "floor": "a quarter of memory"
+  },
+  "boards.saveFilter": {
+    "saved": true
+  },
   "boards.filter": null,
-  "asks.undo": { "undone": "ask-7" },
-  "sessions.holdings": { "fills": 2, "files": 0 },
-  "templates.list": [ { "id": "blank", "regions": [] } ],
-  "templates.write": { "written": "billing" },
-  "gardens.start": { "garden": "billing" },
-  "gardens.list": [ { "id": "home", "name": "Home", "goal": null, "endCondition": null, "endMet": null, "roles": [], "slot": 0, "machine": "", "notes": [], "plan": null, "safety": "reviewing", "template": null, "within": null } ],
-  "gardens.create": { "garden": "billing" },
-  "gardens.createOn": { "garden": "billing", "machine": "devbox" },
-  "gardens.end": { "ended": "payments" },
+  "asks.undo": {
+    "undone": "ask-7"
+  },
+  "sessions.holdings": {
+    "fills": 2,
+    "files": 0
+  },
+  "templates.list": [
+    {
+      "id": "blank",
+      "regions": []
+    }
+  ],
+  "templates.write": {
+    "written": "billing"
+  },
+  "gardens.start": {
+    "garden": "billing"
+  },
+  "gardens.list": [
+    {
+      "id": "home",
+      "name": "Home",
+      "goal": null,
+      "endCondition": null,
+      "endMet": null,
+      "roles": [],
+      "slot": 0,
+      "machine": "",
+      "notes": [],
+      "plan": null,
+      "safety": "reviewing",
+      "template": null,
+      "within": null
+    }
+  ],
+  "gardens.create": {
+    "garden": "billing"
+  },
+  "gardens.createOn": {
+    "garden": "billing",
+    "machine": "devbox"
+  },
+  "gardens.end": {
+    "ended": "payments"
+  },
   "gardens.settings": [],
-  "settings.write": { "written": "agents.sound" },
-  "gardens.safety": { "safety": "yolo" },
-  "gardens.keepOpen": { "open": "payments" },
-  "gardens.press": { "queued": { "waitsFor": "Automations are off", "on": "automations" } },
+  "settings.write": {
+    "written": "agents.sound"
+  },
+  "gardens.safety": {
+    "safety": "yolo"
+  },
+  "gardens.keepOpen": {
+    "open": "payments"
+  },
+  "gardens.press": {
+    "kind": "queued",
+    "condition": {
+      "waitsFor": "Automations are off",
+      "on": {
+        "kind": "automations"
+      }
+    }
+  },
   "gardens.suggestions": [],
-  "gardens.accept": { "garden": "refunds-v2" },
-  "gardens.dismiss": { "dismissed": "refunds-v2" },
-  "roles.list": [ { "id": "builder", "name": "Builder", "slot": 1, "codeOnly": false, "base": true, "pickable": true } ],
-  "roles.words": { "tools": ["pr", "board"], "rules": ["hand back to review"] },
-  "tendies.list": [ { "id": "pantry", "name": "Pantry", "role": "pantry", "garden": "home", "state": { "state": "working", "word": "3 databases" } } ],
-  "tendies.start": { "done": { "tendy": "pantry" } },
-  "tendies.drawn": { "pantry": { "state": { "kind": "prose", "markdown": "3 databases" } } },
-  "tendies.press": { "refused": { "kind": "gone", "why": "the lease ended" } },
-  "tendies.log": [ { "at": "2026-10-28T10:00:00Z", "kind": "did", "words": "freed a lease" }, { "at": "2026-10-28T10:01:00Z", "kind": "fault", "words": "disk full" } ],
-  "tendies.stop": { "done": { "stopped": "pantry" } },
+  "gardens.accept": {
+    "garden": "refunds-v2"
+  },
+  "gardens.dismiss": {
+    "dismissed": "refunds-v2"
+  },
+  "roles.list": [
+    {
+      "id": "builder",
+      "name": "Builder",
+      "slot": 1,
+      "codeOnly": false,
+      "base": true,
+      "pickable": true
+    }
+  ],
+  "roles.words": {
+    "tools": [
+      "pr",
+      "board"
+    ],
+    "rules": [
+      "hand back to review"
+    ]
+  },
+  "tendies.list": [
+    {
+      "id": "pantry",
+      "name": "Pantry",
+      "role": "pantry",
+      "garden": "home",
+      "state": {
+        "kind": "working",
+        "word": "3 databases"
+      }
+    }
+  ],
+  "tendies.start": {
+    "kind": "done",
+    "done": {
+      "tendy": "pantry"
+    }
+  },
+  "tendies.drawn": {
+    "pantry": {
+      "state": {
+        "kind": "prose",
+        "markdown": "3 databases"
+      }
+    }
+  },
+  "tendies.press": {
+    "kind": "refused",
+    "refusal": {
+      "kind": {
+        "kind": "gone"
+      },
+      "why": "the lease ended"
+    }
+  },
+  "tendies.log": [
+    {
+      "at": "2026-10-28T10:00:00Z",
+      "kind": "did",
+      "words": "freed a lease"
+    },
+    {
+      "at": "2026-10-28T10:01:00Z",
+      "kind": "fault",
+      "words": "disk full"
+    }
+  ],
+  "tendies.stop": {
+    "kind": "done",
+    "done": {
+      "stopped": "pantry"
+    }
+  },
   "home.tendy": "s-calm-otter",
-  "machines.press": { "done": { "reconnected": "devbox" } },
-  "sessions.state": { "state": "stoppedByDaemon" },
-  "sessions.landed": { "requested": { "program": "pi", "model": "anthropic/claude-sonnet" }, "landed": { "program": "pi", "model": "anthropic/claude-sonnet" }, "reason": "asAsked", "until": "checking" },
-  "sessions.hosting": { "displayName": "quiet-heron", "identityRevision": 3, "alive": true, "role": "builder", "pinned": null, "ladders": ["second"], "worktree": true, "gated": true },
+  "machines.press": {
+    "kind": "done",
+    "done": {
+      "reconnected": "devbox"
+    }
+  },
+  "sessions.state": {
+    "kind": "stoppedByDaemon"
+  },
+  "sessions.landed": {
+    "requested": {
+      "program": "pi",
+      "model": "anthropic/claude-sonnet"
+    },
+    "landed": {
+      "program": "pi",
+      "model": "anthropic/claude-sonnet"
+    },
+    "reason": "asAsked",
+    "until": {
+      "kind": "checking"
+    }
+  },
+  "sessions.hosting": {
+    "displayName": "quiet-heron",
+    "identityRevision": 3,
+    "alive": true,
+    "role": "builder",
+    "pinned": null,
+    "ladders": [
+      "second"
+    ],
+    "worktree": true,
+    "gated": true
+  },
   "sessions.revealed": null,
-  "boards.drawn": { "plan": { "kind": "face", "session": "s-bold-finch" } },
-  "boards.presence": [ "person", { "session": "s-quiet-heron" } ],
-  "boards.look": { "looked": "home" },
-  "boards.captureListen": { "ask": "cap-1" },
-  "boards.captureAnswer": { "captured": "cap-1" },
-  "boards.pages": { "report": { "html": "<p>hi</p>" }, "notes": { "markdown": "hi" } },
-  "reports.kept": [ { "read": { "machine": "mac", "reports": [] } } ],
+  "boards.drawn": {
+    "plan": {
+      "kind": "face",
+      "session": "s-bold-finch"
+    }
+  },
+  "boards.presence": [
+    {
+      "kind": "person"
+    },
+    {
+      "kind": "session",
+      "session": "s-quiet-heron"
+    }
+  ],
+  "boards.look": {
+    "looked": "home"
+  },
+  "boards.captureListen": {
+    "ask": "cap-1"
+  },
+  "boards.captureAnswer": {
+    "captured": "cap-1"
+  },
+  "boards.pages": {
+    "report": {
+      "kind": "html",
+      "html": "<p>hi</p>"
+    },
+    "notes": {
+      "kind": "markdown",
+      "markdown": "hi"
+    }
+  },
+  "reports.kept": [
+    {
+      "kind": "read",
+      "machine": "mac",
+      "reports": []
+    }
+  ],
   "asks.list": [],
-  "asks.answer": { "ask": "ask-7", "by": "person", "at": "2026-10-28T10:20:00Z", "values": ["Linear"], "undoUntil": "2026-10-28T10:20:30Z" },
+  "asks.answer": {
+    "ask": "ask-7",
+    "by": "person",
+    "at": "2026-10-28T10:20:00Z",
+    "values": [
+      "Linear"
+    ],
+    "undoUntil": "2026-10-28T10:20:30Z"
+  },
   "refusals.list": [],
-  "refusals.dismiss": { "dismissed": "check-31" },
-  "files.write": { "written": "notes.md" },
-  "runs.list": [ { "run": "run-4", "what": "PAY-12 build" } ],
-  "runs.cancel": { "cancelled": "run-4" },
-  "workflows.run": { "done": { "run": "run-4" } },
-  "workflows.view": { "phases": [], "nodes": [], "edges": [] },
-  "comments.send": { "sent": 1 },
-  "comments.reply": { "replied": "t-1" },
-  "comments.resolve": { "resolved": "t-1" },
+  "refusals.dismiss": {
+    "dismissed": "check-31"
+  },
+  "files.write": {
+    "written": "notes.md"
+  },
+  "runs.list": [
+    {
+      "run": "run-4",
+      "what": "PAY-12 build"
+    }
+  ],
+  "runs.cancel": {
+    "cancelled": "run-4"
+  },
+  "workflows.run": {
+    "kind": "done",
+    "done": {
+      "run": "run-4"
+    }
+  },
+  "workflows.view": {
+    "phases": [],
+    "nodes": [],
+    "edges": []
+  },
+  "comments.send": {
+    "sent": 1
+  },
+  "comments.reply": {
+    "replied": "t-1"
+  },
+  "comments.resolve": {
+    "resolved": "t-1"
+  },
   "comments.threads": []
 }

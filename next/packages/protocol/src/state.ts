@@ -1,4 +1,4 @@
-import { at, empty, external, fields, nullable, struct, tagged, text, unit, whole, type At } from "./decode"
+import { at, nullable, text, union, whole, type At } from "./decode"
 import { AskId, RoleName } from "./ids"
 
 export type WorkState =
@@ -10,14 +10,14 @@ export type WorkState =
   | { readonly kind: "idle" }
   | { readonly kind: "stoppedByDaemon" }
 
-export const workState = tagged<WorkState>("state", {
-  working: struct({ verb: text }),
-  stalled: struct({ silentFor: whole }),
-  waitingOnYou: struct({ ask: AskId, since: at }),
-  done: struct({ handedTo: nullable(RoleName) }),
-  waits: struct({ forStep: text }),
-  idle: empty,
-  stoppedByDaemon: empty,
+export const workState = union<WorkState>({
+  working: { verb: text },
+  stalled: { silentFor: whole },
+  waitingOnYou: { ask: AskId, since: at },
+  done: { handedTo: nullable(RoleName) },
+  waits: { forStep: text },
+  idle: {},
+  stoppedByDaemon: {},
 })
 
 export type LinkState =
@@ -28,17 +28,17 @@ export type LinkState =
   | { readonly kind: "updating" }
   | { readonly kind: "down"; readonly since: At }
 
-export const linkState = tagged<LinkState>("link", {
-  connected: empty,
-  slow: empty,
-  devboxBusy: empty,
-  signedOut: empty,
-  updating: empty,
-  down: struct({ since: at }),
+export const linkState = union<LinkState>({
+  connected: {},
+  slow: {},
+  devboxBusy: {},
+  signedOut: {},
+  updating: {},
+  down: { since: at },
 })
 
 export const linkRuns = (link: LinkState): boolean => link.kind === "connected" || link.kind === "slow" || link.kind === "devboxBusy"
 
 export type HoldLine = { readonly kind: "waiting"; readonly working: number } | { readonly kind: "held" }
 
-export const holdLine = external<HoldLine>({ waiting: fields({ working: whole }), held: unit })
+export const holdLine = union<HoldLine>({ waiting: { working: whole }, held: {} })

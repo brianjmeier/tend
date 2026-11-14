@@ -1,10 +1,33 @@
 [
-  { "state": "working", "verb": "reading" },
-  { "state": "stalled", "silentFor": 1080000 },
-  { "state": "waitingOnYou", "ask": "ask-7", "since": "2026-10-28T10:02:00Z" },
-  { "state": "done", "handedTo": "reviewer" },
-  { "state": "done", "handedTo": null },
-  { "state": "waits", "forStep": "spec" },
-  { "state": "idle" },
-  { "state": "stoppedByDaemon" }
+  {
+    "kind": "working",
+    "verb": "reading"
+  },
+  {
+    "kind": "stalled",
+    "silentFor": 1080000
+  },
+  {
+    "kind": "waitingOnYou",
+    "ask": "ask-7",
+    "since": "2026-10-28T10:02:00Z"
+  },
+  {
+    "kind": "done",
+    "handedTo": "reviewer"
+  },
+  {
+    "kind": "done",
+    "handedTo": null
+  },
+  {
+    "kind": "waits",
+    "forStep": "spec"
+  },
+  {
+    "kind": "idle"
+  },
+  {
+    "kind": "stoppedByDaemon"
+  }
 ]

@@ -1,4 +1,4 @@
-import { at, dict, empty, external, flag, inner, json, list, nullable, struct, text, whole, words, type At, type Codec, type Json } from "./decode"
+import { at, dict, empty, flag, json, list, nullable, struct, text, union, whole, words, type At, type Decoder, type Json } from "./decode"
 import { answer, doneCodec, hand, refusalRecord } from "./answer"
 import { answered, answering, ask } from "./ask"
 import { letter, thread, type Letter } from "./comments"
@@ -16,7 +16,7 @@ import { runLine, runOf, workflowRun, workflowShape } from "./workflows"
 
 export type NoInput = {}
 
-export const noInput: Codec<NoInput> = empty
+export const noInput: Decoder<NoInput> = empty
 
 export type SessionOf = { readonly session: SessionId }
 export const sessionOf = struct<SessionOf>({ session: SessionId })
@@ -79,7 +79,7 @@ export const captureAsk = struct<CaptureAsk>({ ask: text })
 export type Shot = { readonly kind: "png"; readonly png: string } | { readonly kind: "refused"; readonly why: string }
 
 export type Capture = { readonly ask: string; readonly shot: Shot }
-export const capture = struct<Capture>({ ask: text, shot: external<Shot>({ png: inner("png", text), refused: inner("why", text) }) })
+export const capture = struct<Capture>({ ask: text, shot: union<Shot>({ png: { png: text }, refused: { why: text } }) })
 
 export type TendyStart = { readonly role: RoleId; readonly garden: GardenId; readonly machine: string }
 export const tendyStart = struct<TendyStart>({ role: RoleId, garden: GardenId, machine: text })
@@ -107,7 +107,7 @@ export const sending = struct<Sending>({ letter })
 export type ReplyOn = { readonly thread: ThreadId; readonly body: string }
 export const replyOn = struct<ReplyOn>({ thread: ThreadId, body: text })
 
-const template: Codec<Template> = { decode: decodeTemplate, encode: (value) => value as unknown as Json }
+const template: Decoder<Template> = { decode: decodeTemplate }
 
 export type TemplateWriting = { readonly template: Template }
 export const templateWriting = struct<TemplateWriting>({ template })
@@ -124,9 +124,9 @@ export const newGardenOn = struct<NewGardenOn>({ machine: text, new: newGarden }
 export type GardenEnding = { readonly garden: GardenId; readonly why: string }
 export const gardenEnding = struct<GardenEnding>({ garden: GardenId, why: text })
 
-export type Procedure<I, A> = { readonly input: Codec<I>; readonly answer: Codec<A> }
+export type Procedure<I, A> = { readonly input: Decoder<I>; readonly answer: Decoder<A> }
 
-const procedure = <I, A>(input: Codec<I>, answer: Codec<A>): Procedure<I, A> => ({ input, answer })
+const procedure = <I, A>(input: Decoder<I>, answer: Decoder<A>): Procedure<I, A> => ({ input, answer })
 
 export const PROCEDURES = {
   "settings.list": procedure(noInput, list(listedSetting)),
@@ -190,6 +190,6 @@ export const PROCEDURES = {
 
 export type ProcedureName = keyof typeof PROCEDURES
 
-export type InputOf<N extends ProcedureName> = (typeof PROCEDURES)[N] extends { readonly input: Codec<infer I> } ? I : never
+export type InputOf<N extends ProcedureName> = (typeof PROCEDURES)[N] extends { readonly input: Decoder<infer I> } ? I : never
 
-export type AnswerOf<N extends ProcedureName> = (typeof PROCEDURES)[N] extends { readonly answer: Codec<infer A> } ? A : never
+export type AnswerOf<N extends ProcedureName> = (typeof PROCEDURES)[N] extends { readonly answer: Decoder<infer A> } ? A : never

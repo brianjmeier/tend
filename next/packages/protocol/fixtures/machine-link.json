@@ -2,21 +2,21 @@
   {
     "machine": "devbox",
     "link": {
-      "link": "connected"
+      "kind": "connected"
     },
     "seen": "2026-01-05T09:00:00Z"
   },
   {
     "machine": "build-box",
     "link": {
-      "link": "signedOut"
+      "kind": "signedOut"
     },
     "seen": null
   },
   {
     "machine": "lab",
     "link": {
-      "link": "down",
+      "kind": "down",
       "since": "2026-10-28T09:30:00Z"
     },
     "seen": null

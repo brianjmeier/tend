@@ -1,5 +1,25 @@
 [
-  { "view": { "kind": "prose", "markdown": "3 open" } },
-  { "page": { "page": "report", "body": { "html": "<h1>Refunds</h1>" } } },
-  { "page": { "page": "notes", "body": { "markdown": "# Notes" } } }
+  {
+    "kind": "view",
+    "view": {
+      "kind": "prose",
+      "markdown": "3 open"
+    }
+  },
+  {
+    "kind": "page",
+    "page": "report",
+    "body": {
+      "kind": "html",
+      "html": "<h1>Refunds</h1>"
+    }
+  },
+  {
+    "kind": "page",
+    "page": "notes",
+    "body": {
+      "kind": "markdown",
+      "markdown": "# Notes"
+    }
+  }
 ]

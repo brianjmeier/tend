@@ -1,4 +1,4 @@
-import { external, fields, flag, inner, list, nullable, real, struct, text } from "./decode"
+import { flag, list, nullable, real, struct, text, union } from "./decode"
 import { hand, type Hand } from "./answer"
 import { PageId, SessionId, ThreadId } from "./ids"
 
@@ -16,11 +16,11 @@ export type Mark =
   | { readonly kind: "ring"; readonly rect: Rect }
   | { readonly kind: "path"; readonly points: readonly Point[] }
 
-export const mark = external<Mark>({
-  arrow: fields({ from: point, to: point }),
-  line: fields({ from: point, to: point }),
-  ring: inner("rect", rect),
-  path: inner("points", list(point)),
+export const mark = union<Mark>({
+  arrow: { from: point, to: point },
+  line: { from: point, to: point },
+  ring: { rect },
+  path: { points: list(point) },
 })
 
 export type Reply = { readonly from: Hand; readonly body: string }
@@ -55,4 +55,4 @@ const newComment = struct<NewComment>({ page: PageId, element: text, quote: text
 
 export type Letter = { readonly kind: "comments"; readonly to: SessionId; readonly comments: readonly NewComment[] }
 
-export const letter = external<Letter>({ comments: fields({ to: SessionId, comments: list(newComment) }) })
+export const letter = union<Letter>({ comments: { to: SessionId, comments: list(newComment) } })

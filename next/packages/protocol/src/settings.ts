@@ -1,4 +1,4 @@
-import { external, fields, flag, isRecord, json, list, struct, text, unit, type Json } from "./decode"
+import { flag, isRecord, json, list, struct, text, union, type Json } from "./decode"
 import { GardenId, SettingId } from "./ids"
 
 export type Control =
@@ -8,7 +8,7 @@ export type Control =
   | { readonly kind: "secret" }
   | { readonly kind: "json" }
 
-export const control = external<Control>({ select: fields({ options: list(text) }), toggle: unit, text: unit, secret: unit, json: unit })
+export const control = union<Control>({ select: { options: list(text) }, toggle: {}, text: {}, secret: {}, json: {} })
 
 export const canWrite = (field: Control, value: Json): boolean => {
   if (field.kind === "select") return typeof value === "string" && field.options.includes(value)

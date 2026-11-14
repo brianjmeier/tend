@@ -1,40 +1,57 @@
 import { describe, expect, test } from "bun:test"
 
-import { answer, closest, done, doneCodec, doneWith, hand, machineFaultWords, type MachineFault } from "./answer"
+import { answer, closest, done, doneCodec, doneWith, hand, machineFaultWords, machineReason, type MachineFault } from "./answer"
 import { decodeWith } from "./decode"
 
 describe("an answer", () => {
   test("a done answer says what happened: one that names no field is refused, so a success that says nothing cannot cross the wire", () => {
     expect(decodeWith(doneCodec, {})).toEqual({ kind: "refused", why: "value: a done answer must say what happened" })
-    expect(decodeWith(answer, { done: {} }).kind).toBe("refused")
+    expect(decodeWith(answer, { kind: "done", done: {} }).kind).toBe("refused")
     expect(doneWith(done("sent", "3 files"), "to", "s-quiet-heron")).toEqual({ sent: "3 files", to: "s-quiet-heron" } as never)
   })
 
   test("a queued answer names the ask it waits on by the id the daemon minted", () => {
-    expect(decodeWith(answer, { queued: { waitsFor: "the person to answer", on: { ask: "ask-7" } } })).toEqual({
+    expect(decodeWith(answer, { kind: "queued", condition: { waitsFor: "the person to answer", on: { kind: "ask", ask: "ask-7" } } })).toEqual({
       kind: "decoded",
       value: { kind: "queued", condition: { waitsFor: "the person to answer", on: { kind: "ask", ask: "ask-7" } } },
     } as never)
   })
 
   test("an answer that is not one of done, queued or refused is refused", () => {
-    expect(decodeWith(answer, { parked: { why: "x" } }).kind).toBe("refused")
-    expect(decodeWith(answer, { done: { a: 1 }, refused: { kind: "gone", why: "x" } }).kind).toBe("refused")
+    expect(decodeWith(answer, { kind: "parked", why: "x" }).kind).toBe("refused")
+    expect(decodeWith(answer, { kind: "done", done: { a: 1 }, refusal: { kind: { kind: "gone" }, why: "x" } }).kind).toBe("refused")
     expect(decodeWith(answer, "done").kind).toBe("refused")
+    expect(decodeWith(answer, { done: { a: 1 } }).kind).toBe("refused")
   })
 
   test("a refusal refuses a field it does not name", () => {
-    expect(decodeWith(answer, { refused: { kind: "gone", why: "ended", hint: "retry" } }).kind).toBe("refused")
+    expect(decodeWith(answer, { kind: "refused", refusal: { kind: { kind: "gone" }, why: "ended", hint: "retry" } }).kind).toBe("refused")
   })
 })
 
 describe("whose hand", () => {
   test("is the person, a session, a code Tendy, Tend or another machine, and nothing else", () => {
-    expect(decodeWith(hand, "person")).toEqual({ kind: "decoded", value: { kind: "person" } })
-    expect(decodeWith(hand, { machine: "devbox" })).toEqual({ kind: "decoded", value: { kind: "machine", machine: "devbox" } })
-    expect(decodeWith(hand, { role: "reviewer" }).kind).toBe("refused")
-    expect(decodeWith(hand, "session").kind).toBe("refused")
-    expect(decodeWith(hand, { session: "has space" }).kind).toBe("refused")
+    expect(decodeWith(hand, { kind: "person" })).toEqual({ kind: "decoded", value: { kind: "person" } })
+    expect(decodeWith(hand, { kind: "machine", machine: "devbox" })).toEqual({ kind: "decoded", value: { kind: "machine", machine: "devbox" } })
+    expect(decodeWith(hand, { kind: "role", role: "reviewer" }).kind).toBe("refused")
+    expect(decodeWith(hand, { kind: "session" }).kind).toBe("refused")
+    expect(decodeWith(hand, { kind: "session", session: "has space" }).kind).toBe("refused")
+    expect(decodeWith(hand, { kind: "person", session: "s-a" }).kind).toBe("refused")
+  })
+})
+
+describe("the one spelling", () => {
+  test("a union is the object its type describes, so the serde spelling it once had is refused", () => {
+    expect(decodeWith(hand, "person").kind).toBe("refused")
+    expect(decodeWith(hand, { machine: "devbox" }).kind).toBe("refused")
+    expect(decodeWith(answer, { refused: { kind: "gone", why: "x" } }).kind).toBe("refused")
+    expect(decodeWith(machineReason, { reason: "signedOut" }).kind).toBe("refused")
+    expect(decodeWith(machineReason, { kind: "signedOut" })).toEqual({ kind: "decoded", value: { kind: "signedOut" } })
+  })
+
+  test("what a decoder returns is what was sent", () => {
+    const sent = { kind: "refused", refusal: { kind: { kind: "machine", fault: { id: "devbox", procedure: "x", reason: { kind: "refused", why: "no" }, waited: 3 } }, why: "no" } }
+    expect(decodeWith(answer, JSON.parse(JSON.stringify(sent)))).toEqual({ kind: "decoded", value: sent as never })
   })
 })
 

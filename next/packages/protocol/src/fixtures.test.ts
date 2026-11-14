@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { answer, hand, refusalRecord } from "./answer"
 import { answered, ask } from "./ask"
 import { letter, thread } from "./comments"
-import { decodeWith, isRecord, list, type Codec } from "./decode"
+import { decodeWith, isRecord, list, type Decoder } from "./decode"
 import { boardFilter, filter } from "./filters"
 import { codeTendy, garden, gardenSuggestion, roleInfo, skill } from "./gardens"
 import { landing, usageLimitNote } from "./landing"
@@ -16,7 +16,7 @@ import { workflowShape } from "./workflows"
 
 const fixture = async (name: string): Promise<unknown> => JSON.parse(await Bun.file(new URL(`../fixtures/${name}.json`, import.meta.url)).text())
 
-const SHAPES: readonly (readonly [string, Codec<never>])[] = [
+const SHAPES: readonly (readonly [string, Decoder<never>])[] = [
   ["answer", answer],
   ["hand", hand],
   ["refusal-record", refusalRecord],
@@ -47,17 +47,17 @@ const SHAPES: readonly (readonly [string, Codec<never>])[] = [
   ["workflow-shape", workflowShape],
 ] as never
 
-const roundTrip = <T>(codec: Codec<T>, value: unknown): unknown => {
-  const decoded = decodeWith(codec, value)
+const sentAgain = <T>(decoder: Decoder<T>, value: unknown): unknown => {
+  const decoded = decodeWith(decoder, value)
   if (decoded.kind === "refused") throw new Error(decoded.why)
-  return codec.encode(decoded.value)
+  return JSON.parse(JSON.stringify(decoded.value))
 }
 
-describe("every shape decodes its hand-written fixture and encodes it back to the same JSON", () => {
-  for (const [name, codec] of SHAPES) {
+describe("every shape decodes its hand-written fixture, and the decoded value serialises back to the same JSON", () => {
+  for (const [name, decoder] of SHAPES) {
     test(name, async () => {
       const values = await fixture(name)
-      expect(roundTrip(list(codec), values)).toEqual(values as never)
+      expect(sentAgain(list(decoder), values)).toEqual(values as never)
     })
   }
 })
@@ -72,13 +72,13 @@ describe("the procedures the gardens model adds", () => {
     expect(Object.keys(answers).sort()).toEqual([...names].sort())
   })
 
-  test("each input and answer decodes and encodes back to the same JSON", async () => {
+  test("each input and answer decodes, and the decoded value serialises back to the same JSON", async () => {
     const inputs = (await fixture("procedure-inputs")) as Record<string, unknown>
     const answers = (await fixture("procedure-answers")) as Record<string, unknown>
     names.forEach((name) => {
-      const procedure = PROCEDURES[name] as unknown as { readonly input: Codec<unknown>; readonly answer: Codec<unknown> }
-      expect([name, roundTrip(procedure.input, inputs[name])]).toEqual([name, inputs[name]])
-      expect([name, roundTrip(procedure.answer, answers[name])]).toEqual([name, answers[name]])
+      const procedure = PROCEDURES[name] as unknown as { readonly input: Decoder<unknown>; readonly answer: Decoder<unknown> }
+      expect([name, sentAgain(procedure.input, inputs[name])]).toEqual([name, inputs[name]])
+      expect([name, sentAgain(procedure.answer, answers[name])]).toEqual([name, answers[name]])
     })
   })
 
@@ -86,7 +86,7 @@ describe("the procedures the gardens model adds", () => {
     const inputs = (await fixture("procedure-inputs")) as Record<string, unknown>
     const kept = names.filter((name) => {
       const input = inputs[name]
-      const procedure = PROCEDURES[name] as unknown as { readonly input: Codec<unknown> }
+      const procedure = PROCEDURES[name] as unknown as { readonly input: Decoder<unknown> }
       return isRecord(input) && decodeWith(procedure.input, { ...input, stranger: 1 }).kind === "decoded"
     })
     expect(kept).toEqual([])

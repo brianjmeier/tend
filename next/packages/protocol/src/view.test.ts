@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { decodeView, encodeView, subjectOfGarden } from "./view"
+import { decodeView, subjectOfGarden } from "./view"
 import type { Json } from "./decode"
 import { GardenId, SessionId } from "./ids"
 
@@ -8,7 +8,7 @@ describe("the catalogue a Tendy draws into a region", () => {
   test("A drawn face names only its session, so it always shows the agent's live state; a face drawn with its own state, role slot or callsign is the \"can't show this\" box", () => {
     expect(decodeView({ kind: "face", session: "s-quiet-heron" })).toEqual({ kind: "face", session: "s-quiet-heron" as SessionId })
     const drawnWithMore: Json[] = [
-      { kind: "face", session: "s-quiet-heron", state: { state: "idle" } },
+      { kind: "face", session: "s-quiet-heron", state: { kind: "idle" } },
       { kind: "face", session: "s-quiet-heron", slot: 3 },
       { kind: "face", session: "s-quiet-heron", callsign: "quiet-heron" },
     ]
@@ -23,13 +23,18 @@ describe("the catalogue a Tendy draws into a region", () => {
     expect(decodeView(both)).toEqual({ kind: "unknown", value: both })
   })
 
-  test("an entry this build does not know, or cannot read, decodes as unknown and encodes back as it came", () => {
-    const entries: unknown[] = [{ kind: "sparkline", points: [1, 2] }, { kind: "heading", text: "x" }, { items: [] }, "prose", null, 7]
+  test("an entry this build does not know, or cannot read, decodes as unknown carrying what came, and an unknown entry sent on decodes as itself", () => {
+    const entries: Json[] = [{ kind: "sparkline", points: [1, 2] }, { kind: "heading", text: "x" }, { items: [] }, "prose", null, 7]
     entries.forEach((entry) => {
       const decoded = decodeView(entry)
-      expect(decoded.kind).toBe("unknown")
-      expect(encodeView(decoded)).toEqual(entry as never)
+      expect(decoded).toEqual({ kind: "unknown", value: entry })
+      expect(decodeView(JSON.parse(JSON.stringify(decoded)))).toEqual(decoded)
     })
+  })
+
+  test("a chip whose state is in the serde spelling is the \"can't show this\" box", () => {
+    const old = { kind: "chip", state: { state: "idle" } }
+    expect(decodeView(old)).toEqual({ kind: "unknown", value: old })
   })
 
   test("one bad draw inside a stack leaves the rest of the stack showing", () => {

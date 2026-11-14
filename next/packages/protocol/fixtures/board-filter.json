@@ -1,7 +1,61 @@
 [
-  { "board": "home", "filter": { "text": "", "clauses": {}, "options": { "sort": "newest" } } },
-  { "board": { "garden": "payments" }, "filter": { "text": "refund", "clauses": { "kind": ["agent"] }, "options": {} } },
-  { "board": { "agent": "s-quiet-heron" }, "filter": { "text": "", "clauses": {}, "options": {} } },
-  { "board": { "codeTendy": "pantry" }, "filter": { "text": "", "clauses": {}, "options": {} } },
-  { "board": "settings", "filter": { "text": "theme", "clauses": {}, "options": {} } }
+  {
+    "board": {
+      "kind": "home"
+    },
+    "filter": {
+      "text": "",
+      "clauses": {},
+      "options": {
+        "sort": "newest"
+      }
+    }
+  },
+  {
+    "board": {
+      "kind": "garden",
+      "garden": "payments"
+    },
+    "filter": {
+      "text": "refund",
+      "clauses": {
+        "kind": [
+          "agent"
+        ]
+      },
+      "options": {}
+    }
+  },
+  {
+    "board": {
+      "kind": "agent",
+      "session": "s-quiet-heron"
+    },
+    "filter": {
+      "text": "",
+      "clauses": {},
+      "options": {}
+    }
+  },
+  {
+    "board": {
+      "kind": "codeTendy",
+      "tendy": "pantry"
+    },
+    "filter": {
+      "text": "",
+      "clauses": {},
+      "options": {}
+    }
+  },
+  {
+    "board": {
+      "kind": "settings"
+    },
+    "filter": {
+      "text": "theme",
+      "clauses": {},
+      "options": {}
+    }
+  }
 ]

@@ -1,7 +1,66 @@
 [
-  { "setting": { "id": "appearance.theme", "path": [], "label": "Theme", "value": "dark", "control": { "select": { "options": ["light", "dark"] } } }, "chosen": true },
-  { "setting": { "id": "agents.sound", "path": [], "label": "Sound", "value": true, "control": "toggle" }, "chosen": false },
-  { "setting": { "id": "calendar.token", "path": [], "label": "Calendar token", "value": null, "control": "secret" }, "chosen": true },
-  { "setting": { "id": "hours.token", "path": [], "label": "Hours token", "value": null, "control": "secret" }, "chosen": false },
-  { "setting": { "id": "fence.builder", "path": [], "label": "builder's fence", "value": null, "control": "json" }, "chosen": false }
+  {
+    "setting": {
+      "id": "appearance.theme",
+      "path": [],
+      "label": "Theme",
+      "value": "dark",
+      "control": {
+        "kind": "select",
+        "options": [
+          "light",
+          "dark"
+        ]
+      }
+    },
+    "chosen": true
+  },
+  {
+    "setting": {
+      "id": "agents.sound",
+      "path": [],
+      "label": "Sound",
+      "value": true,
+      "control": {
+        "kind": "toggle"
+      }
+    },
+    "chosen": false
+  },
+  {
+    "setting": {
+      "id": "calendar.token",
+      "path": [],
+      "label": "Calendar token",
+      "value": null,
+      "control": {
+        "kind": "secret"
+      }
+    },
+    "chosen": true
+  },
+  {
+    "setting": {
+      "id": "hours.token",
+      "path": [],
+      "label": "Hours token",
+      "value": null,
+      "control": {
+        "kind": "secret"
+      }
+    },
+    "chosen": false
+  },
+  {
+    "setting": {
+      "id": "fence.builder",
+      "path": [],
+      "label": "builder's fence",
+      "value": null,
+      "control": {
+        "kind": "json"
+      }
+    },
+    "chosen": false
+  }
 ]

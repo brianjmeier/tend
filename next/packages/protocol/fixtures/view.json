@@ -24,7 +24,7 @@
       {
         "kind": "chip",
         "state": {
-          "state": "working",
+          "kind": "working",
           "verb": "reading"
         }
       }
@@ -73,7 +73,9 @@
             ],
             "label": "Auto",
             "value": true,
-            "control": "toggle"
+            "control": {
+              "kind": "toggle"
+            }
           },
           {
             "kind": "prose",
@@ -107,7 +109,7 @@
           {
             "kind": "chip",
             "state": {
-              "state": "done",
+              "kind": "done",
               "handedTo": "builder"
             }
           },
@@ -118,7 +120,7 @@
           {
             "kind": "chip",
             "state": {
-              "state": "waits",
+              "kind": "waits",
               "forStep": "build"
             }
           }
@@ -149,7 +151,7 @@
           {
             "kind": "chip",
             "state": {
-              "state": "idle"
+              "kind": "idle"
             }
           }
         ],
@@ -161,6 +163,7 @@
   {
     "kind": "ask",
     "from": {
+      "kind": "session",
       "session": "s-calm-otter"
     },
     "ask": "ask-7"
@@ -190,12 +193,11 @@
     "label": "Theme",
     "value": "dark",
     "control": {
-      "select": {
-        "options": [
-          "light",
-          "dark"
-        ]
-      }
+      "kind": "select",
+      "options": [
+        "light",
+        "dark"
+      ]
     }
   },
   {
@@ -204,7 +206,9 @@
     "path": [],
     "label": "Sound",
     "value": true,
-    "control": "toggle"
+    "control": {
+      "kind": "toggle"
+    }
   },
   {
     "kind": "setting",
@@ -223,7 +227,9 @@
       "start": 9,
       "end": 18
     },
-    "control": "json"
+    "control": {
+      "kind": "json"
+    }
   },
   {
     "kind": "press",
@@ -243,13 +249,16 @@
     "kind": "opens",
     "label": "Payments",
     "subject": {
+      "kind": "garden",
       "garden": "payments"
     }
   },
   {
     "kind": "opens",
     "label": "Home",
-    "subject": "home"
+    "subject": {
+      "kind": "home"
+    }
   },
   {
     "kind": "page",
@@ -275,11 +284,14 @@
     "glyph": "trash"
   },
   {
-    "kind": "sparkline",
-    "points": [
-      1,
-      2,
-      3
-    ]
+    "kind": "unknown",
+    "value": {
+      "kind": "sparkline",
+      "points": [
+        1,
+        2,
+        3
+      ]
+    }
   }
 ]

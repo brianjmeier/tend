@@ -1,4 +1,4 @@
-import { at, dict, external, flag, inner, list, nullable, struct, tagged, text, unit, whole, words, type At } from "./decode"
+import { at, dict, flag, list, nullable, struct, text, union, whole, words, type At } from "./decode"
 import { hand, type Hand } from "./answer"
 import { AskId, GardenId, RoleId, RoleName, SettingId, SkillName, TemplateId, TendyId } from "./ids"
 import { view, type View } from "./view"
@@ -19,7 +19,7 @@ export type NoteKind = { readonly kind: "steppedIn" } | { readonly kind: "refuse
 
 export type GardenNote = { readonly kind: NoteKind; readonly at: At; readonly text: string }
 
-const gardenNote = struct<GardenNote>({ kind: external<NoteKind>({ steppedIn: unit, refusedBy: inner("by", text) }), at, text })
+const gardenNote = struct<GardenNote>({ kind: union<NoteKind>({ steppedIn: {}, refusedBy: { by: text } }), at, text })
 
 export type EndMet = { readonly why: string; readonly by: Hand; readonly at: At }
 
@@ -118,12 +118,12 @@ export type TendyState =
   | { readonly kind: "stopped"; readonly since: At }
   | { readonly kind: "waitingOnYou"; readonly ask: AskId; readonly since: At }
 
-export const tendyState = tagged<TendyState>("state", {
-  working: struct({ word: text }),
-  restarting: struct({ since: at }),
-  outage: struct({ cause: text, since: at, failed: whole }),
-  stopped: struct({ since: at }),
-  waitingOnYou: struct({ ask: AskId, since: at }),
+export const tendyState = union<TendyState>({
+  working: { word: text },
+  restarting: { since: at },
+  outage: { cause: text, since: at, failed: whole },
+  stopped: { since: at },
+  waitingOnYou: { ask: AskId, since: at },
 })
 
 export type CodeTendy = { readonly id: TendyId; readonly name: string; readonly role: RoleId; readonly garden: GardenId; readonly state: TendyState }

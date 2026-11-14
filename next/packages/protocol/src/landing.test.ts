@@ -17,12 +17,12 @@ describe("where a model choice landed", () => {
     expect(untilWords({ kind: "at", at: "2026-10-29T14:10:00Z" }, NOW, "Asia/Tokyo")).toBe("free again Oct 29 at 23:10")
     expect(untilWords({ kind: "at", at: "2026-10-29T06:30:00Z" }, NOW, LA)).toBe("free again at 23:30")
     expect(untilWords({ kind: "at", at: "2026-10-29T08:30:00Z" }, NOW, LA)).toBe("free again Oct 29 at 01:30")
-    expect(["checking", "signIn", { at: "2026-10-28T14:10:00Z" }].map((until) => decodeWith(landing, { requested: choice("pi", "kimi-k3"), landed: choice("pi", "kimi-k3"), reason: "asAsked", until }).kind)).toEqual([
+    expect([{ kind: "checking" }, { kind: "signIn" }, { kind: "at", at: "2026-10-28T14:10:00Z" }].map((until) => decodeWith(landing, { requested: choice("pi", "kimi-k3"), landed: choice("pi", "kimi-k3"), reason: "asAsked", until }).kind)).toEqual([
       "decoded",
       "decoded",
       "decoded",
     ])
-    expect(decodeWith(landing, { requested: choice("pi", "kimi-k3"), landed: choice("pi", "kimi-k3"), reason: "asAsked", until: { at: "half past two" } }).kind).toBe("refused")
+    expect(decodeWith(landing, { requested: choice("pi", "kimi-k3"), landed: choice("pi", "kimi-k3"), reason: "asAsked", until: { kind: "at", at: "half past two" } }).kind).toBe("refused")
   })
 
   test("one wording names where it landed, what it asked for and why", () => {
@@ -35,7 +35,7 @@ describe("where a model choice landed", () => {
 describe("a usage limit's note", () => {
   test("A usage limit's note names the account, the provider's reason and what Tend did, on the person's clock", () => {
     expect(USAGE_LIMIT_DETAIL).toBe("usageLimit")
-    const held = decodeWith(usageLimitNote, { account: "work", limit: "five-hour usage limit", reason: "You've hit your limit", then: { held: { until: { at: "2026-10-28T14:10:00Z" } } } })
+    const held = decodeWith(usageLimitNote, { account: "work", limit: "five-hour usage limit", reason: "You've hit your limit", then: { kind: "held", until: { kind: "at", at: "2026-10-28T14:10:00Z" } } })
     if (held.kind === "refused") throw new Error(held.why)
     expect(usageLimitWords(held.value, NOW, LA)).toBe("work hit its five-hour usage limit (You've hit your limit); held, free again at 07:10.")
     expect(usageLimitWords({ account: "work", limit: "spend limit", reason: null, then: { kind: "moved", to: "pi on second" } }, NOW, LA)).toBe("work hit its spend limit; moved to pi on second.")

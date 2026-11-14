@@ -1,4 +1,4 @@
-import { at, external, fields, inner, nullable, struct, text, unit, words, type At } from "./decode"
+import { at, nullable, struct, text, union, words, type At } from "./decode"
 import { ModelId, ProgramName } from "./ids"
 
 export type ModelChoice = { readonly program: ProgramName; readonly model: ModelId }
@@ -11,7 +11,7 @@ export type LandingReason = "asAsked" | "budgetSpent" | "rateLimited" | "signedO
 
 export type Until = { readonly kind: "at"; readonly at: At } | { readonly kind: "checking" } | { readonly kind: "signIn" }
 
-export const until = external<Until>({ at: inner("at", at), checking: unit, signIn: unit })
+export const until = union<Until>({ at: { at }, checking: {}, signIn: {} })
 
 export type Landing = { readonly requested: ModelChoice; readonly landed: ModelChoice; readonly reason: LandingReason; readonly until: Until }
 
@@ -55,7 +55,7 @@ export const landingWords = (record: Landing, now: At, zone: string): string => 
 
 export type LimitThen = { readonly kind: "moved"; readonly to: string } | { readonly kind: "held"; readonly until: Until }
 
-export const limitThen = external<LimitThen>({ moved: fields({ to: text }), held: fields({ until }) })
+export const limitThen = union<LimitThen>({ moved: { to: text }, held: { until } })
 
 export type UsageLimitNote = { readonly account: string; readonly limit: string; readonly reason: string | null; readonly then: LimitThen }
 

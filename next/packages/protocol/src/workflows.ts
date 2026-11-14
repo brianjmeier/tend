@@ -1,4 +1,4 @@
-import { empty, flag, json, list, pair, struct, tagged, text, whole, type Json } from "./decode"
+import { flag, json, list, pair, struct, text, union, whole, type Json } from "./decode"
 import { answer, type Answer } from "./answer"
 import { RoleId, SessionId } from "./ids"
 
@@ -26,11 +26,11 @@ export type WorkflowNode = { readonly step: number; readonly role: RoleId; reado
 
 export type WorkflowShape = { readonly phases: readonly WorkflowPhase[]; readonly nodes: readonly WorkflowNode[]; readonly edges: readonly (readonly [number, number])[] }
 
-const nodeState = tagged<WorkflowNodeState>("kind", {
-  starting: empty,
-  started: struct({ session: SessionId }),
-  replayed: struct({ session: SessionId }),
-  refused: struct({ answer }),
+const nodeState = union<WorkflowNodeState>({
+  starting: {},
+  started: { session: SessionId },
+  replayed: { session: SessionId },
+  refused: { answer },
 })
 
 export const workflowShape = struct<WorkflowShape>({

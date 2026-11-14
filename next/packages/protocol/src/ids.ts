@@ -1,4 +1,4 @@
-import type { Codec } from "./decode"
+import type { Decoder } from "./decode"
 
 declare const ID: unique symbol
 
@@ -8,7 +8,7 @@ export type IdRefusal = { readonly kind: string; readonly text: string; readonly
 
 export type ParsedId<T> = { readonly kind: "id"; readonly id: T } | { readonly kind: "refused"; readonly refusal: IdRefusal }
 
-export type IdKind<T> = Codec<T> & {
+export type IdKind<T> = Decoder<T> & {
   readonly name: string
   readonly grammar: string
   readonly parse: (text: string) => ParsedId<T>
@@ -53,7 +53,6 @@ export const idKind = <T extends string>(name: string, grammar: string, check: (
       const parsed = parse(value)
       return parsed.kind === "id" ? parsed.id : refuse(`${where}: ${idRefusalWords(parsed.refusal)}`)
     },
-    encode: (id) => id,
   }
 }
 

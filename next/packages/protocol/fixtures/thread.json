@@ -1,19 +1,90 @@
 [
   {
-    "id": "t-1", "session": "s-quiet-heron", "page": "report", "element": "#totals", "quote": "41 refunds", "body": "Is this today's number?",
-    "replies": [ { "from": { "session": "s-quiet-heron" }, "body": "Yes, since midnight." }, { "from": "person", "body": "Thanks" } ],
-    "resolved": false, "mark": { "arrow": { "from": { "x": 4, "y": 8.5 }, "to": { "x": 120, "y": 40 } } }
+    "id": "t-1",
+    "session": "s-quiet-heron",
+    "page": "report",
+    "element": "#totals",
+    "quote": "41 refunds",
+    "body": "Is this today's number?",
+    "replies": [
+      {
+        "from": {
+          "kind": "session",
+          "session": "s-quiet-heron"
+        },
+        "body": "Yes, since midnight."
+      },
+      {
+        "from": {
+          "kind": "person"
+        },
+        "body": "Thanks"
+      }
+    ],
+    "resolved": false,
+    "mark": {
+      "kind": "arrow",
+      "from": {
+        "x": 4,
+        "y": 8.5
+      },
+      "to": {
+        "x": 120,
+        "y": 40
+      }
+    }
   },
   {
-    "id": "t-2", "session": "s-quiet-heron", "page": "report", "element": "[data-board-row=\"7\"]", "quote": "", "body": "Drop this row",
-    "replies": [], "resolved": true, "mark": { "ring": { "x": 0, "y": 0, "w": 300, "h": 24 } }
+    "id": "t-2",
+    "session": "s-quiet-heron",
+    "page": "report",
+    "element": "[data-board-row=\"7\"]",
+    "quote": "",
+    "body": "Drop this row",
+    "replies": [],
+    "resolved": true,
+    "mark": {
+      "kind": "ring",
+      "rect": {
+        "x": 0,
+        "y": 0,
+        "w": 300,
+        "h": 24
+      }
+    }
   },
   {
-    "id": "t-3", "session": "s-bold-finch", "page": "plan", "element": "#chart", "quote": "", "body": "This dip",
-    "replies": [], "resolved": false, "mark": { "path": [ { "x": 1, "y": 1 }, { "x": 2, "y": 3 } ] }
+    "id": "t-3",
+    "session": "s-bold-finch",
+    "page": "plan",
+    "element": "#chart",
+    "quote": "",
+    "body": "This dip",
+    "replies": [],
+    "resolved": false,
+    "mark": {
+      "kind": "path",
+      "points": [
+        {
+          "x": 1,
+          "y": 1
+        },
+        {
+          "x": 2,
+          "y": 3
+        }
+      ]
+    }
   },
   {
-    "id": "t-4", "session": "s-bold-finch", "page": "plan", "element": "#header", "quote": "Plan", "body": "Rename",
-    "replies": [], "resolved": false, "mark": null
+    "id": "t-4",
+    "session": "s-bold-finch",
+    "page": "plan",
+    "element": "#header",
+    "quote": "Plan",
+    "body": "Rename",
+    "replies": [],
+    "resolved": false,
+    "mark": null
   }
 ]

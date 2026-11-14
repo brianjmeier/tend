@@ -1,4 +1,4 @@
-import { at, decodeWith, dict, external, fields, inner, isRecord, json, lazy, list, nullable, struct, text, unit, whole, words, type At, type Codec, type Json } from "./decode"
+import { at, decodeWith, dict, isRecord, json, lazy, list, nullable, struct, text, union, whole, words, type At, type Decoder, type Json } from "./decode"
 import { asker, type Asker } from "./ask"
 import type { SourceBinding } from "./garden-template"
 import { ActionId, AskId, BoardId, ComponentId, GardenId, PageId, SessionId, TendyId, sessionOfGarden } from "./ids"
@@ -22,12 +22,12 @@ export type Subject =
   | { readonly kind: "codeTendy"; readonly tendy: TendyId }
   | { readonly kind: "settings" }
 
-export const subject = external<Subject>({
-  home: unit,
-  garden: inner("garden", GardenId),
-  agent: inner("session", SessionId),
-  codeTendy: inner("tendy", TendyId),
-  settings: unit,
+export const subject = union<Subject>({
+  home: {},
+  garden: { garden: GardenId },
+  agent: { session: SessionId },
+  codeTendy: { tendy: TendyId },
+  settings: {},
 })
 
 export const HOME = GardenId.spelled("home")
@@ -75,13 +75,11 @@ export type View =
   | { readonly kind: "placed"; readonly component: ComponentId; readonly source: SourceBinding }
   | { readonly kind: "unknown"; readonly value: Json }
 
-type Known = Exclude<View, { readonly kind: "unknown" }>
-
-type Entry<K extends Known["kind"]> = Omit<Extract<Known, { readonly kind: K }>, "kind">
+type Entry<K extends View["kind"]> = Omit<Extract<View, { readonly kind: K }>, "kind">
 
 const views = lazy(() => list(view))
 
-const ENTRIES: { readonly [K in Known["kind"]]: Codec<Entry<K>> } = {
+const ENTRIES: { readonly [K in View["kind"]]: Decoder<Entry<K>> } = {
   stack: struct({ items: views }),
   row: struct({ items: views }),
   card: struct({ items: views }),
@@ -107,31 +105,26 @@ const ENTRIES: { readonly [K in Known["kind"]]: Codec<Entry<K>> } = {
   page: struct({ session: SessionId, page: PageId }),
   word: struct({ words: text, tone: words<Tone>(["calm", "amber", "red"]) }),
   placed: struct({ component: ComponentId, source: sourceBinding }),
+  unknown: struct({ value: json }),
 }
 
-const isKnown = (kind: unknown): kind is Known["kind"] => typeof kind === "string" && Object.hasOwn(ENTRIES, kind)
+const isKnown = (kind: unknown): kind is View["kind"] => typeof kind === "string" && Object.hasOwn(ENTRIES, kind)
 
 export const decodeView = (value: unknown): View => {
   const raw: Json = decodeWith(json, value).kind === "decoded" ? (value as Json) : null
   const unknown: View = { kind: "unknown", value: raw }
   if (!isRecord(value) || !isKnown(value.kind)) return unknown
   const { kind, ...rest } = value
-  const entry = decodeWith(ENTRIES[kind] as Codec<object>, rest)
+  const entry = decodeWith(ENTRIES[kind] as Decoder<object>, rest)
   return entry.kind === "decoded" ? ({ kind, ...entry.value } as View) : unknown
 }
 
-export const encodeView = (entry: View): Json => {
-  if (entry.kind === "unknown") return entry.value
-  const { kind, ...rest } = entry
-  return { kind, ...(ENTRIES[kind].encode(rest as never) as object) }
-}
-
-export const view: Codec<View> = { decode: (value) => decodeView(value), encode: encodeView }
+export const view: Decoder<View> = { decode: (value) => decodeView(value) }
 
 export type PageBody = { readonly kind: "html"; readonly html: string } | { readonly kind: "markdown"; readonly markdown: string }
 
-export const pageBody = external<PageBody>({ html: inner("html", text), markdown: inner("markdown", text) })
+export const pageBody = union<PageBody>({ html: { html: text }, markdown: { markdown: text } })
 
 export type Fill = { readonly kind: "view"; readonly view: View } | { readonly kind: "page"; readonly page: PageId; readonly body: PageBody }
 
-export const fill = external<Fill>({ view: inner("view", view), page: fields({ page: PageId, body: pageBody }) })
+export const fill = union<Fill>({ view: { view }, page: { page: PageId, body: pageBody } })
