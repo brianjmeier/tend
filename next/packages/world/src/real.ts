@@ -325,6 +325,17 @@ const realFiles = (): Files => {
         else if (found.kind !== "missing") await unlink(path)
       }),
     kind,
+    stamp: (path) =>
+      io(path, async () => {
+        try {
+          const found = await stat(path, { bigint: true })
+          return found.isFile() ? `${found.dev}:${found.ino}:${found.size}:${found.mtimeNs}` : null
+        } catch (error) {
+          const code = errorCode(error)
+          if (code === "ENOENT" || code === "ENOTDIR") return null
+          throw error
+        }
+      }),
     isSymlink: async (path) => (await kind(path)).kind === "symlink",
     canonicalize: (path) => io(path, () => resolved(path)),
     lock: (path, holder): Promise<Locking> =>

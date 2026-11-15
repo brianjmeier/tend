@@ -413,6 +413,10 @@ export const memFiles = (): MemFiles => {
       if (entry.kind === "folder") return { kind: "folder" }
       return { kind: "file" }
     },
+    stamp: async (path) => {
+      const entry = entries.get(reach(path, true))
+      return entry !== undefined && (entry.kind === "file" || entry.kind === "program") ? `${entry.bytes.length}:${Bun.hash(entry.bytes)}` : null
+    },
     isSymlink: async (path) => (await files.kind(path)).kind === "symlink",
     canonicalize: async (path) => {
       const at = reach(path, true)

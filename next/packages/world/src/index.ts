@@ -170,6 +170,7 @@ export type Files = {
   rename(from: string, to: string): Promise<void>
   remove(path: string): Promise<void>
   kind(path: string): Promise<FileKind>
+  stamp(path: string): Promise<string | null>
   isSymlink(path: string): Promise<boolean>
   canonicalize(path: string): Promise<string>
   lock(path: string, holder: string): Promise<Locking>

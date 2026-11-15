@@ -377,6 +377,19 @@ export const filesContract = (adapter: string, make: () => Promise<FilesSubject>
       expect((await Promise.all(plain.map((path) => files.kind(path)))).map((found) => found.kind)).toEqual(["folder", "file", "missing", "missing"])
     })
 
+    test("a file's stamp holds while nothing writes it, moves when its content changes, reads through a symlink, and a missing path or a folder has none", async () => {
+      const { files, root } = await make()
+      const note = `${root}/stamped/note.txt`
+      await files.writeAtomic(note, bytes("first"))
+      await files.symlink("note.txt", `${root}/stamped/link`)
+      const first = await files.stamp(note)
+      expect([first === null, await files.stamp(note), await files.stamp(`${root}/stamped/link`)]).toEqual([false, first, first])
+      await files.writeAtomic(note, bytes("second, and longer"))
+      const second = await files.stamp(note)
+      expect([second === null, second === first, await files.stamp(`${root}/stamped/link`)]).toEqual([false, false, second])
+      expect([await files.stamp(`${root}/stamped/nothing`), await files.stamp(`${root}/stamped`)]).toEqual([null, null])
+    })
+
     test("removing a symlink removes it and never what it points to", async () => {
       const { files, root } = await make()
       await files.writeAtomic(`${root}/kept/note.txt`, bytes("kept"))
