@@ -1,0 +1,172 @@
+import { useCallback, useEffect, useState, type ReactNode } from "react"
+
+import { isRefused, type Client, type Refused } from "../../../packages/client/src/index"
+import { startedBy, type Answer, type RoleId, type TendyId } from "../../../packages/protocol/src/index"
+import { fillBoard, HOME_NAME } from "../../../packages/view/src/fill"
+import { boardOf, homeOf, type Act, type Acts, type Choice, type Data, type Tendy } from "../../../packages/view/src/index"
+import type { Clock } from "../../../packages/world/src/index"
+import { Talk } from "./conversation/conversation"
+import type { Every } from "./conversation/transcript"
+import { Icon } from "./kit/icons"
+import { EmptyState, pressClass } from "./kit/primitives"
+import { RefusalStrip } from "./kit/refusal"
+import { TimersContext } from "./kit/tip"
+import { GardenShell } from "./shell/shell"
+import { useTabs, type Opening } from "./shell/tabs"
+import { SpawnTendyDialog, type Spawned } from "./spawn/spawn"
+
+export const HOME_OPENING: Opening = { open: [], active: { kind: "home" } }
+
+export const NOW_EVERY_MS = 60_000
+
+type Daemon = { readonly kind: "connecting" } | { readonly kind: "ready"; readonly data: Data } | { readonly kind: "down"; readonly why: string }
+
+const useDaemon = (client: Client, attempt: number): Daemon => {
+  const [daemon, setDaemon] = useState<Daemon>({ kind: "connecting" })
+  useEffect(() => {
+    const stop = new AbortController()
+    setDaemon({ kind: "connecting" })
+    client
+      .data(stop.signal, (data) => setDaemon({ kind: "ready", data }))
+      .then(
+        () => undefined,
+        (error: unknown) => {
+          if (!stop.signal.aborted) setDaemon({ kind: "down", why: error instanceof Error ? error.message : String(error) })
+        },
+      )
+    return () => stop.abort()
+  }, [client, attempt])
+  return daemon
+}
+
+const useNow = (clock: Clock, every: Every): number => {
+  const [now, setNow] = useState(() => clock.now())
+  useEffect(() => every(NOW_EVERY_MS, () => setNow(clock.now())), [clock, every])
+  return now
+}
+
+const refusalOf = (answer: Answer | Refused): string | null => {
+  if (isRefused(answer)) return answer.why
+  if (answer.kind === "refused") return answer.refusal.why
+  if (answer.kind === "queued") return `It waits for ${answer.condition.waitsFor}.`
+  return null
+}
+
+const NOT_BUILT: Readonly<Partial<Record<Act["kind"], string>>> = {
+  rename: "Renaming a Tendy",
+  adopt: "Moving a Tendy to another garden",
+  restart: "Starting a Tendy over",
+  jump: "Jumping to a garden or a Tendy",
+  drop: "Changing a board's layout",
+  discard: "Changing a board's layout",
+  lock: "Changing a board's layout",
+}
+
+const notBuilt = (act: Act): string => `${NOT_BUILT[act.kind] ?? act.kind} is not in this version of Tend yet.`
+
+export type GardenAppProps = { readonly client: Client; readonly clock: Clock; readonly every: Every; readonly opening: Opening }
+
+function Shell({ client, clock, every, opening, data, home }: GardenAppProps & { readonly data: Data; readonly home: Tendy }) {
+  const now = useNow(clock, every)
+  const [refusal, setRefusal] = useState<string | null>(null)
+  const [starting, setStarting] = useState<TendyId | null>(null)
+  const nameOf = useCallback((tendy: TendyId): string | null => data.tendies.find((each) => each.id === tendy)?.name ?? null, [data])
+  const tabs = useTabs(opening, nameOf)
+  const subject = tabs.tabs.active
+  const garden = boardOf(data, subject)
+  const board = garden === null ? null : fillBoard(subject, garden, data, now)
+  const onScreen = board === null ? home.id : board.of
+  const roles: readonly Choice<RoleId>[] = data.roles.filter((role) => role.pickable).map((role) => ({ value: role.id, label: role.name }))
+  const startingIn = starting === null ? null : (data.tendies.find((each) => each.id === starting) ?? null)
+
+  const said = (answer: Answer | Refused): void => setRefusal(refusalOf(answer))
+
+  const onAct: Acts = (act) => {
+    if (act.kind === "open") return tabs.open(act.subject)
+    if (act.kind === "close") return tabs.close(act.subject)
+    setRefusal(null)
+    if (act.kind === "spawn") return setStarting(act.parent)
+    if (act.kind === "move") return client.call("tendies.takeRole", { tendy: act.tendy, role: act.role }).then(said)
+    if (act.kind === "archive") return client.call("tendies.end", { tendy: act.tendy, why: "Archived from its row's menu." }).then(said)
+    if (act.kind === "answer") return client.call("asks.answer", { ask: act.ask, values: [act.value] }).then((answer) => setRefusal(isRefused(answer) ? answer.why : null))
+    setRefusal(notBuilt(act))
+  }
+
+  const start = async (parent: Tendy, role: RoleId, brief: string): Promise<Spawned> => {
+    const answer = await client.call("tendies.start", { role, parent: parent.id, brief, machine: parent.machine })
+    if (isRefused(answer)) return { kind: "refused", why: answer.why }
+    if (answer.kind === "refused") return { kind: "refused", why: answer.refusal.why }
+    setStarting(null)
+    if (answer.kind === "queued") {
+      setRefusal(`The new Tendy waits for ${answer.condition.waitsFor}.`)
+      return { kind: "started" }
+    }
+    const started = startedBy(answer)
+    if (started === null) setRefusal("The daemon did not name the Tendy it started.")
+    else tabs.open({ kind: "tendy", tendy: started })
+    return { kind: "started" }
+  }
+
+  const conversation = (tendy: TendyId, started: ReactNode): ReactNode => {
+    const found = data.tendies.find((each) => each.id === tendy)
+    return found === undefined ? null : <Talk key={tendy} client={client} data={data} tendy={found} every={every} started={started} />
+  }
+
+  return (
+    <div className="relative flex h-dvh flex-col" data-app="">
+      <GardenShell
+        tabs={tabs.tabs}
+        board={board}
+        onScreen={onScreen}
+        onAct={onAct}
+        surfaces={{ conversation }}
+        settings={<EmptyState icon="settings">Settings come with a later version of this page.</EmptyState>}
+      />
+      {startingIn === null ? null : (
+        <SpawnTendyDialog
+          key={startingIn.id}
+          garden={startingIn.id === home.id ? HOME_NAME : startingIn.name}
+          roles={roles}
+          onStart={(role, brief) => start(startingIn, role, brief)}
+          onCancel={() => setStarting(null)}
+        />
+      )}
+      <RefusalStrip refusal={refusal} onGone={() => setRefusal(null)} />
+    </div>
+  )
+}
+
+export function GardenApp(props: GardenAppProps) {
+  const [attempt, setAttempt] = useState(0)
+  const daemon = useDaemon(props.client, attempt)
+  const page = (): ReactNode => {
+    if (daemon.kind === "connecting")
+      return (
+        <div className="flex h-dvh items-center justify-center bg-paper text-ink" data-app="">
+          <EmptyState icon="leaf">Connecting to Tend.</EmptyState>
+        </div>
+      )
+    if (daemon.kind === "down")
+      return (
+        <div className="flex h-dvh flex-col items-center justify-center gap-3 bg-paper text-ink" data-app="">
+          <h1 className="m-0 text-pane-title font-semibold">The daemon is not reachable</h1>
+          <p role="alert" className="m-0 text-ui text-muted">
+            {daemon.why}
+          </p>
+          <button type="button" className={pressClass("quiet")} onClick={() => setAttempt((count) => count + 1)}>
+            <Icon name="retry" size={14} />
+            Try again
+          </button>
+        </div>
+      )
+    const home = homeOf(daemon.data)
+    if (home === null)
+      return (
+        <div className="flex h-dvh items-center justify-center bg-paper text-ink" data-app="">
+          <EmptyState icon="leaf">Home has no Tendy yet.</EmptyState>
+        </div>
+      )
+    return <Shell {...props} data={daemon.data} home={home} />
+  }
+  return <TimersContext.Provider value={props.clock}>{page()}</TimersContext.Provider>
+}

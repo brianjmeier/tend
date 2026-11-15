@@ -1,0 +1,211 @@
+import "../test-support/dom"
+
+import { afterEach, describe, expect, test } from "bun:test"
+import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
+
+import { answered, failed, fakeClient, type Scene, type Script } from "../../../packages/client/src/fake"
+import { RoleId, starterBoard, TendyId } from "../../../packages/protocol/src/index"
+import type { Tendy } from "../../../packages/view/src/index"
+import { FIXTURE_NOW, fixture } from "../../../packages/view/src/fake"
+import { manualClock } from "../../../packages/world/src/fake"
+import type { Every } from "./conversation/transcript"
+import { GardenApp, HOME_OPENING, NOW_EVERY_MS } from "./garden-app"
+import { TOAST_MS } from "./kit/refusal"
+import { frame, openMenu } from "../test-support/dom"
+
+afterEach(cleanup)
+
+const body = () => within(document.body)
+
+const JUNIPER = TendyId.spelled("t-juniper")
+const MOSS = TendyId.spelled("t-moss")
+const SPROUT = TendyId.spelled("t-sprout")
+
+type Ticks = { readonly every: Every; readonly tick: (ms: number) => void }
+
+const manualEvery = (): Ticks => {
+  const acts = new Set<{ readonly ms: number; readonly act: () => void }>()
+  return {
+    every: (ms, act) => {
+      const entry = { ms, act }
+      acts.add(entry)
+      return () => acts.delete(entry)
+    },
+    tick: (ms) => [...acts].filter((entry) => entry.ms === ms).forEach((entry) => entry.act()),
+  }
+}
+
+const sprout: Tendy = {
+  id: SPROUT,
+  name: "sprout",
+  role: RoleId.spelled("builder"),
+  parent: MOSS,
+  machine: "local",
+  supervisors: [],
+  state: { kind: "idle" },
+  line: "",
+  startedAt: "2026-11-11T11:30:00.000Z",
+  activeAt: "2026-11-11T11:30:00.000Z",
+  board: starterBoard("garden"),
+}
+
+const NO_TRANSCRIPT: Script = { "tendies.transcript": () => answered({ rows: [], older: null, newer: null }) }
+
+const mounted = (scene: Partial<Scene>) => {
+  const client = fakeClient({ reachable: true, script: NO_TRANSCRIPT, stream: [fixture()], ...scene })
+  const clock = manualClock(FIXTURE_NOW)
+  const ticks = manualEvery()
+  const view = render(<GardenApp client={client} clock={clock} every={ticks.every} opening={HOME_OPENING} />)
+  return { view, client, clock, ticks }
+}
+
+const region = (id: string): HTMLElement => document.querySelector(`[data-region="${id}"]`) as HTMLElement
+const selected = (): string => document.querySelector('[role="tab"][aria-selected="true"]')!.textContent!.trim()
+const gardenLine = (id: TendyId): HTMLElement => region("gardens").querySelector(`[data-garden="${id}"]`) as HTMLElement
+const strip = (): HTMLElement | null => document.querySelector("[data-board-refusal]")
+const callsTo = (client: ReturnType<typeof fakeClient>, name: string): readonly unknown[] => client.calls.filter((call) => call.name === name).map((call) => call.input)
+
+const fromTheBoardTendy = (press: string) => {
+  fireEvent.click(document.querySelector("[data-board-tendy] button") as HTMLElement)
+  fireEvent.click(within(document.querySelector("[data-chat-tray]") as HTMLElement).getByRole("button", { name: press }))
+}
+
+const menuOf = async (line: HTMLElement, verb: string) => {
+  await act(async () => {
+    openMenu(within(line).getByRole("button", { name: "More" }))
+    await frame()
+  })
+  await act(async () => {
+    fireEvent.click(body().getByRole("menuitem", { name: verb }))
+    await frame()
+  })
+}
+
+describe("the garden shell on the daemon's data", () => {
+  test("opens on Home's board, drawn from the data, with the Tendies the daemon lists, and no other shell", async () => {
+    mounted({})
+    expect(await body().findByRole("tab", { name: "Home" })).toBeDefined()
+    expect(selected()).toBe("Home")
+    expect([...region("gardens").querySelectorAll('[role="treeitem"][aria-level="1"]')].map((line) => line.getAttribute("data-garden"))).toEqual([MOSS, TendyId.spelled("t-fern")])
+    expect(region("asks").textContent).toContain("Needs you2")
+    expect(region("databases").textContent).toContain("db-2")
+    expect(document.querySelector("nav, aside")).toBeNull()
+  })
+
+  test("a garden pressed opens its tab and its board, where the conversation region talks to that Tendy", async () => {
+    const { client } = mounted({ script: { ...NO_TRANSCRIPT, "tendies.say": () => answered({ kind: "done", done: { delivered: true } }) } })
+    fireEvent.click(await waitFor(() => gardenLine(MOSS)))
+    expect(selected()).toBe("moss")
+    const box = (await within(region("conversation")).findByRole("textbox", { name: "Say to moss" })) as HTMLTextAreaElement
+    expect(within(region("conversation")).getByText("Nothing said yet.")).toBeDefined()
+    fireEvent.change(box, { target: { value: "put jam on the shelf" } })
+    fireEvent.keyDown(box, { key: "Enter" })
+    await waitFor(() => expect(callsTo(client, "tendies.say")).toEqual([{ tendy: MOSS, words: "put jam on the shelf" }]))
+  })
+
+  test("Home's floating Tendy talks to Home's Tendy where Home's board draws no conversation", async () => {
+    mounted({})
+    fireEvent.click(await waitFor(() => document.querySelector('[aria-label="Talk to juniper"]') as HTMLElement))
+    expect(await within(document.querySelector("[data-chat-tray]") as HTMLElement).findByRole("textbox", { name: "Say to juniper" })).toBeDefined()
+  })
+
+  test("Spawn a Tendy on Home offers the roles a Tendy may be given, starts one under Home's Tendy on its machine with what it is for, and opens it once the daemon lists it", async () => {
+    const { client } = mounted({ script: { ...NO_TRANSCRIPT, "tendies.start": () => answered({ kind: "done", done: { started: SPROUT } }) } })
+    await waitFor(() => gardenLine(MOSS))
+    fromTheBoardTendy("Spawn a Tendy")
+    const dialog = body().getByRole("dialog", { name: "Spawn a Tendy in Home" })
+    await act(async () => openMenu(within(dialog).getByRole("button", { name: "Builder" })))
+    expect(body().getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Builder", "Fixer", "Plan", "Reviewer"])
+    await act(async () => fireEvent.click(body().getByRole("menuitem", { name: "Builder" })))
+    fireEvent.input(within(dialog).getByRole("textbox", { name: "What it is for" }), { target: { value: "Add the products test" } })
+    await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: /^Spawn/ })))
+
+    expect(callsTo(client, "tendies.start")).toEqual([{ role: "builder", parent: JUNIPER, brief: "Add the products test", machine: "local" }])
+    expect(body().queryByRole("dialog")).toBeNull()
+    const before = fixture()
+    act(() => client.show({ ...before, tendies: [...before.tendies, sprout] }))
+    await waitFor(() => expect(selected()).toBe("sprout"))
+  })
+
+  test("the tab strip's + starts a Tendy in the garden on screen, and a refused start stays in the dialog with the daemon's words", async () => {
+    const { client } = mounted({ script: { ...NO_TRANSCRIPT, "tendies.start": () => failed(404, "unknown", "no procedure tendies.start") } })
+    fireEvent.click(await waitFor(() => gardenLine(MOSS)))
+    fireEvent.click(within(body().getByRole("tablist")).getByRole("button", { name: "Spawn a Tendy" }))
+    const dialog = body().getByRole("dialog", { name: "Spawn a Tendy in moss" })
+    fireEvent.input(within(dialog).getByRole("textbox", { name: "What it is for" }), { target: { value: "Tidy the README" } })
+    await act(async () => fireEvent.keyDown(within(dialog).getByRole("textbox", { name: "What it is for" }), { key: "Enter", metaKey: true }))
+    expect(callsTo(client, "tendies.start")).toEqual([{ role: "builder", parent: MOSS, brief: "Tidy the README", machine: "local" }])
+    expect(within(dialog).getByText("no procedure tendies.start")).toBeDefined()
+  })
+
+  test("a row's menu acts through the daemon's own calls, and a refusal shows in the strip under the board until it leaves", async () => {
+    const { client, clock } = mounted({ script: { ...NO_TRANSCRIPT, "tendies.end": () => answered({ kind: "done", done: { ended: true } }) } })
+    await waitFor(() => gardenLine(MOSS))
+    await menuOf(gardenLine(MOSS), "Archive")
+    expect(callsTo(client, "tendies.end")).toEqual([{ tendy: MOSS, why: "Archived from its row's menu." }])
+    expect(strip()).toBeNull()
+
+    await act(async () => {
+      openMenu(within(gardenLine(MOSS)).getByRole("button", { name: "More" }))
+      await frame()
+    })
+    await act(async () => {
+      fireEvent.click(body().getByRole("menuitem", { name: /^Role/ }))
+      await frame()
+    })
+    await act(async () => {
+      fireEvent.click(body().getByRole("menuitemradio", { name: "Fixer" }))
+      await frame()
+    })
+    expect(callsTo(client, "tendies.takeRole")).toEqual([{ tendy: MOSS, role: "fixer" }])
+    await waitFor(() => expect(strip()!.textContent).toContain("no procedure tendies.takeRole"))
+    act(() => clock.advance(TOAST_MS))
+    expect(strip()).toBeNull()
+  })
+
+  test("a press nothing serves yet is still drawn, and says so in the strip", async () => {
+    const { client } = mounted({})
+    await waitFor(() => gardenLine(MOSS))
+    await menuOf(gardenLine(MOSS), "Rename")
+    expect(strip()!.textContent).toContain("Renaming a Tendy is not in this version of Tend yet.")
+    fireEvent.click(body().getByRole("button", { name: /Jump to a garden or a Tendy/ }))
+    expect(strip()!.textContent).toContain("Jumping to a garden or a Tendy is not in this version of Tend yet.")
+    expect(client.calls.map((call) => call.name).filter((name) => name !== "tendies.transcript")).toEqual([])
+  })
+
+  test("ages follow the clock handed in", async () => {
+    const { clock, ticks } = mounted({})
+    await waitFor(() => gardenLine(MOSS))
+    expect(gardenLine(MOSS).querySelector("[data-age]")!.textContent).toBe("10m")
+    clock.advance(2 * 60 * 60_000)
+    act(() => ticks.tick(NOW_EVERY_MS))
+    expect(gardenLine(MOSS).querySelector("[data-age]")!.textContent).toBe("2h")
+  })
+
+  describe("before and without the data", () => {
+    test("says it is connecting until the data arrives", () => {
+      mounted({ stream: [] })
+      expect(body().getByRole("status").textContent).toBe("Connecting to Tend.")
+    })
+
+    test("says the daemon is not reachable and tries again when asked", async () => {
+      const { client } = mounted({ reachable: false })
+      expect((await body().findByRole("heading", { name: "The daemon is not reachable" })).tagName).toBe("H1")
+      fireEvent.click(body().getByRole("button", { name: "Try again" }))
+      expect(await body().findByRole("heading", { name: "The daemon is not reachable" })).toBeDefined()
+      expect(client.calls).toEqual([])
+    })
+
+    test("a stream that breaks turns the page to the unreachable state", async () => {
+      const { client } = mounted({})
+      await waitFor(() => gardenLine(MOSS))
+      act(() => client.breaks("the daemon ended the data stream"))
+      expect((await body().findByRole("alert")).textContent).toBe("the daemon ended the data stream")
+    })
+
+    test("data with no Home Tendy says so", async () => {
+      mounted({ stream: [{ ...fixture(), tendies: [] }] })
+      expect(await body().findByText("Home has no Tendy yet.")).toBeDefined()
+    })
+  })
+})

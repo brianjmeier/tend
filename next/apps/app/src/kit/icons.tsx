@@ -1,4 +1,4 @@
-import { Bot, Check, ChevronDown, ChevronRight, Clock, Ellipsis, House, Leaf, List, Plus, Search, Settings, Shapes, Wrench, X } from "lucide-react"
+import { Bot, Check, ChevronDown, ChevronRight, Clock, Ellipsis, House, Leaf, List, Plus, RotateCw, Search, Settings, Shapes, Wrench, X } from "lucide-react"
 
 export const cx = (...parts: ReadonlyArray<string | false | null | undefined>): string => parts.filter(Boolean).join(" ")
 
@@ -18,6 +18,7 @@ const ICONS = {
   leaf: Leaf,
   clock: Clock,
   shapes: Shapes,
+  retry: RotateCw,
 } as const
 
 export type IconName = keyof typeof ICONS
