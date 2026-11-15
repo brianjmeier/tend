@@ -1,0 +1,80 @@
+import { describe, expect, test } from "bun:test"
+import { resolve } from "node:path"
+
+import { GARDENER, RoleId } from "../../../../packages/protocol/src/index"
+import { CallName } from "../../../../packages/tend/src/ids"
+import { defineRole, defineTool } from "../../../../packages/tend/src/index"
+import { memFiles } from "../../../../packages/world/src/fake"
+import { realWorld } from "../../../../packages/world/src/real"
+import { loadRegistry, type Loaded, type Registry } from "./index"
+
+const ACCEPTANCE = resolve(import.meta.dir, "../../../../tests/acceptance/code")
+
+const registryOf = (loaded: Loaded): Registry => {
+  if (loaded.kind === "refused") throw new Error(loaded.why)
+  return loaded.registry
+}
+
+const bare = (id: string, tools: readonly string[]) => defineRole({ id, tools, listens: [], supervises: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [] })
+
+const shelf = defineTool({
+  id: "shelf",
+  settings: [],
+  secrets: [],
+  actions: { peek: { says: "The items on the shelf.", input: {}, onlyReads: true, call: async () => ({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: "unused" } }) } },
+  listens: [],
+  publishes: {},
+  ended: async () => {},
+})
+
+const planted = async (modules: Readonly<Record<string, unknown>>) => {
+  const files = memFiles()
+  await files.createDirAll("/code/tools")
+  await files.createDirAll("/code/roles")
+  for (const path of Object.keys(modules)) await files.writeAtomic(path, new Uint8Array())
+  return { files, load: async (path: string) => modules[path] }
+}
+
+describe("the registry", () => {
+  test("reads the code folder's roles and tools once, the Gardener first and pickable roles after it", async () => {
+    const registry = registryOf(await loadRegistry(realWorld().files, (path) => import(path), ACCEPTANCE))
+    expect(registry.roles().map((role): readonly (string | number | boolean)[] => [role.id, role.slot, role.pickable])).toEqual([
+      ["gardener", 0, false],
+      ["builder", 1, true],
+      ["fixer", 2, true],
+      ["reviewer", 3, true],
+      ["safety", 4, false],
+    ])
+    expect(registry.action(CallName.spelled("shelf.put"))?.says).toBe("Puts an item on the garden's shelf.")
+  })
+
+  test("lists a role's calls under the names a program sees, each with what it says and its input", async () => {
+    const registry = registryOf(await loadRegistry(realWorld().files, (path) => import(path), ACCEPTANCE))
+    const listed = registry.listing(RoleId.spelled("builder"))
+    expect(listed.map((one): readonly string[] => [one.call, one.mcp])).toEqual([
+      ["crew.start", "crew_start"],
+      ["crew.mail", "crew_mail"],
+      ["shelf.peek", "shelf_peek"],
+      ["shelf.put", "shelf_put"],
+    ])
+    expect(listed[3]!.input).toMatchObject({ type: "object", properties: { item: { type: "string" } }, required: ["item"] })
+  })
+
+  test("refuses a code folder with no Gardener", async () => {
+    const { files, load } = await planted({ "/code/tools/shelf.ts": { default: shelf }, "/code/roles/builder.ts": { default: bare("builder", ["shelf.peek"]) } })
+    expect(await loadRegistry(files, load, "/code")).toEqual({ kind: "refused", why: `/code/roles holds no ${GARDENER}: Home's Tendy wears it` })
+  })
+
+  test("refuses a role that picks a call no tool has, and a file that holds no role", async () => {
+    const picking = await planted({ "/code/tools/shelf.ts": { default: shelf }, "/code/roles/gardener.ts": { default: bare("gardener", ["shelf.nope"]) } })
+    const empty = await planted({ "/code/roles/gardener.ts": { default: { id: "gardener" } } })
+    expect([await loadRegistry(picking.files, picking.load, "/code"), await loadRegistry(empty.files, empty.load, "/code")]).toEqual([
+      { kind: "refused", why: "gardener picks shelf.nope, which no tool has" },
+      { kind: "refused", why: "/code/roles/gardener.ts does not default-export a role made by defineRole" },
+    ])
+  })
+
+  test("refuses a code folder that is not there", async () => {
+    expect(await loadRegistry(memFiles(), async () => null, "/nowhere")).toEqual({ kind: "refused", why: "/nowhere/tools does not exist: the code folder holds tools/ and roles/" })
+  })
+})
