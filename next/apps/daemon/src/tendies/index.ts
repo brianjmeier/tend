@@ -9,7 +9,6 @@ import {
   nullable,
   ProgramName,
   RoleId,
-  skill,
   starterBoard,
   struct,
   TendyId,
@@ -24,7 +23,6 @@ import {
   type Pinning,
   type Refusal,
   type Saying,
-  type Skill,
   type Supervising,
   type TendyLine,
   type TendyStart,
@@ -37,7 +35,7 @@ import type { Data, Tendy } from "../../../../packages/view/src/index"
 import { localMachine, type World } from "../../../../packages/world/src/index"
 import { LadderName, type Models } from "../models/index"
 import type { Registry } from "../registry/index"
-import type { Launched, Runs } from "../runs/index"
+import type { Runs } from "../runs/index"
 import { partKey } from "../runtime/stores"
 import type { Report } from "../scope/task"
 import type { PartKey, Writer } from "../state/index"
@@ -90,7 +88,6 @@ type Live = {
   readonly startedAt: At
   readonly startedBy: Hand
   readonly brief: string
-  readonly skills: readonly Skill[]
   readonly conversation: string | null
   readonly routes: Routes | null
   readonly supervisors: readonly RoleId[]
@@ -127,7 +124,6 @@ const kept: Decoder<Kept> = union<Kept>({
     startedAt: atCodec,
     startedBy: hand,
     brief: text,
-    skills: list(skill),
     conversation: nullable(text),
     routes: nullable(routes),
     supervisors: list(RoleId),
@@ -190,6 +186,8 @@ export const openTendies = async (options: TendiesOptions): Promise<OpenedTendie
   const machine = localMachine()
   const at = (): At => new Date(world.clock.now()).toISOString()
   const read = found(writer)
+  const gardener = options.registry().role(GARDENER)
+  if (gardener === null) return { kind: "refused", why: `the code folder holds no ${GARDENER}, so Home's Tendy has no role to wear` }
   if (read.kind === "refused") return { kind: "refused", why: `${read.why}; Tend does not open a roster whose index and records disagree` }
   if (read.kind === "fresh") {
     const home: Live = {
@@ -202,10 +200,9 @@ export const openTendies = async (options: TendiesOptions): Promise<OpenedTendie
       startedAt: at(),
       startedBy: { kind: "tend" },
       brief: "",
-      skills: [],
       conversation: null,
       routes: null,
-      supervisors: [],
+      supervisors: gardener.supervisedBy,
     }
     await writer.commit(() => new Map<PartKey, Json | null>([[INDEX, { named: 0, ids: [home.id] }], [keyOf(home.id), home]]))
     return { kind: "opened", tendies: roster(options, [home], 0, report) }
@@ -222,7 +219,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], firstNamed: num
   const records = new Map<TendyId, Kept>(first.map((record) => [record.id, record]))
   const order: TendyId[] = first.map((record) => record.id)
   const launching = new Map<TendyId, Live>()
-  const relaunching = new Map<TendyId, Promise<Launched>>()
+  const relaunching = new Map<TendyId, Promise<Woken>>()
   const ending = new Set<TendyId>()
   let named = firstNamed
   const home = first.find((record) => record.kind === "live" && record.parent === null)!.id
@@ -269,7 +266,9 @@ const roster = (options: TendiesOptions, first: readonly Kept[], firstNamed: num
 
   const startRefusal = (start: TendyStart): Refusal | null => {
     if (start.role === GARDENER) return refusal("denied", "exactly one Tendy is the Gardener: the one with no parent")
-    if (registry().role(start.role) === null) return refusal({ kind: "unknown", closest: closest(start.role, registry().roles().map((role) => role.id)) }, `no role is called ${start.role}`)
+    const role = registry().role(start.role)
+    if (role === null) return refusal({ kind: "unknown", closest: closest(start.role, registry().roles().map((one) => one.id)) }, `no role is called ${start.role}`)
+    if (role.supervises.length > 0) return refusal("denied", `${start.role} supervises, so it is picked with tendies.supervise and never worn by a Tendy`)
     const parent = live(start.parent)
     if (!isLive(parent)) return parent.refusal
     if (start.machine !== machine) return refusal("unreachable", `${start.machine} is another machine; starting a Tendy there is not wired yet`)
@@ -281,6 +280,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], firstNamed: num
     if (refusing !== null) return { kind: "refused", refusal: refusing }
     const spawn = models.resolveSpawn(start.role, program, null, null)
     if (spawn.kind === "refused") return { kind: "refused", refusal: spawn.refusal }
+    const role = registry().role(start.role)!
     named += 1
     const entry: Live = {
       kind: "live",
@@ -292,13 +292,12 @@ const roster = (options: TendiesOptions, first: readonly Kept[], firstNamed: num
       startedAt: at(),
       startedBy: by,
       brief: start.brief,
-      skills: registry().role(start.role)!.skills,
       conversation: null,
       routes: { home: spawn.route, on: spawn.route },
-      supervisors: [],
+      supervisors: role.supervisedBy,
     }
     launching.set(entry.id, entry)
-    const launched = await runs.launch({ tendy: entry.id, skills: entry.skills, brief: entry.brief, route: spawn.route, home: spawn.route, resume: null })
+    const launched = await runs.launch({ tendy: entry.id, skills: role.skills, brief: entry.brief, route: spawn.route, home: spawn.route, resume: null })
     if (launched.kind === "refused") {
       launching.delete(entry.id)
       return { kind: "refused", refusal: refusal("unreachable", launched.why) }
@@ -320,17 +319,39 @@ const roster = (options: TendiesOptions, first: readonly Kept[], firstNamed: num
     return done("started", entry.id)
   }
 
-  const relaunch = (entry: Live, routed: Routes): Promise<Launched> => {
-    const running = relaunching.get(entry.id)
-    if (running !== undefined) return running
-    const launch = runs.launch({
+  const routed = async (entry: Live): Promise<{ readonly kind: "routed"; readonly routes: Routes } | Woken> => {
+    if (entry.routes !== null) return { kind: "routed", routes: entry.routes }
+    const spawn = models.resolveSpawn(entry.role, program, null, null)
+    if (spawn.kind === "refused") return { kind: "asleep", why: spawn.refusal.why }
+    const routes: Routes = { home: spawn.route, on: spawn.route }
+    try {
+      await keep(entry.id, (was) => ({ ...was, routes }))
+    } catch (error) {
+      return { kind: "asleep", why: `${entry.name} was not launched: its route could not be kept (${whyOf(error)})` }
+    }
+    return { kind: "routed", routes }
+  }
+
+  const launchAgain = async (entry: Live): Promise<Woken> => {
+    const role = registry().role(entry.role)
+    if (role === null) return { kind: "asleep", why: `${entry.name} wears the role ${entry.role}, which is no longer in the code folder` }
+    const route = await routed(entry)
+    if (route.kind !== "routed") return route
+    const launched = await runs.launch({
       tendy: entry.id,
-      skills: entry.skills,
+      skills: role.skills,
       brief: entry.brief,
-      route: routed.on,
-      home: routed.home,
+      route: route.routes.on,
+      home: route.routes.home,
       resume: entry.conversation === null ? null : resumeToken(entry.conversation),
     })
+    return launched.kind === "refused" ? { kind: "asleep", why: `${entry.name} could not be launched again: ${launched.why}` } : { kind: "awake" }
+  }
+
+  const relaunch = (entry: Live): Promise<Woken> => {
+    const running = relaunching.get(entry.id)
+    if (running !== undefined) return running
+    const launch = launchAgain(entry)
     relaunching.set(entry.id, launch)
     void launch.finally(() => relaunching.delete(entry.id)).catch(() => undefined)
     return launch
@@ -346,10 +367,8 @@ const roster = (options: TendiesOptions, first: readonly Kept[], firstNamed: num
   const wake = async (tendy: TendyId): Promise<Woken> => {
     const entry = live(tendy)
     if (!isLive(entry)) return { kind: "asleep", why: entry.refusal.why }
-    if (entry.routes === null) return { kind: "asleep", why: "Home's Tendy runs no program yet" }
     if (runs.live(entry.id) !== null && conversations.of(entry.id) !== null) return { kind: "awake" }
-    const launched = await relaunch(entry, entry.routes)
-    return launched.kind === "refused" ? { kind: "asleep", why: `${entry.name} could not be launched again: ${launched.why}` } : { kind: "awake" }
+    return relaunch(entry)
   }
 
   const say = async (saying: Saying): Promise<Answer> => {

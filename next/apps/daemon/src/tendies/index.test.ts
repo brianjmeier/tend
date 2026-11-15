@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { resolve } from "node:path"
 
-import { GARDENER, ProgramName, RoleId, starterBoard, startedBy, TendyId, type Answer, type Hand, type Json } from "../../../../packages/protocol/src/index"
+import { GARDENER, ProgramName, RoleId, SkillName, starterBoard, startedBy, TendyId, type Answer, type Hand, type Json } from "../../../../packages/protocol/src/index"
 import { fakeProgram, type FakeProgram } from "../../../../packages/programs/src/fake"
 import { NONE, type Capabilities, type Program, type ProgramEvent, type ResumeToken } from "../../../../packages/programs/src/index"
 import { fakeWorld, FAKE_START, type FakeWorld } from "../../../../packages/world/src/fake"
@@ -14,10 +14,12 @@ import { partKey } from "../runtime/stores"
 import { createDaemonRuntime } from "../scope/daemon-runtime"
 import { openWriter, type Writer } from "../state/index"
 import { conversations } from "../turns/index"
+import type { Role } from "../../../../packages/tend/src/declare"
 import { openTendies, type OpenedTendies, type Tendies } from "./index"
 
 const ACCEPTANCE = resolve(import.meta.dir, "../../../../tests/acceptance/code")
 const BUILDER = RoleId.spelled("builder")
+const SAFETY = RoleId.spelled("safety")
 const STAND_IN = ProgramName.spelled("stand-in")
 const STEERS: Capabilities = { ...NONE, steer: true }
 const PERSON: Hand = { kind: "person" }
@@ -26,6 +28,11 @@ const ENDS = { kind: "ends", output: { exit: { kind: "code", code: 0 }, stdout: 
 const loaded = await loadRegistry(realWorld().files, (path) => import(path), ACCEPTANCE)
 if (loaded.kind === "refused") throw new Error(loaded.why)
 const REGISTRY: Registry = loaded.registry
+
+const changed = (registry: Registry, id: RoleId, change: (role: Role) => Role | null): Registry => ({
+  ...registry,
+  role: (asked) => (asked === id ? change(registry.role(id)!) : registry.role(asked)),
+})
 
 const stateWriter = async (world: World): Promise<Writer> => {
   const opened = await openWriter(world, "/under/state", "the tendies test", [])
@@ -46,9 +53,9 @@ type Bench = {
   stop(): Promise<void>
 }
 
-type Setup = { readonly can: Capabilities; readonly fence: Fence; readonly name: ProgramName; readonly names: boolean }
+type Setup = { readonly can: Capabilities; readonly fence: Fence; readonly name: ProgramName; readonly names: boolean; readonly registry: Registry }
 
-const OPEN: Setup = { can: STEERS, fence: ANYTHING, name: STAND_IN, names: true }
+const OPEN: Setup = { can: STEERS, fence: ANYTHING, name: STAND_IN, names: true, registry: REGISTRY }
 
 const unnamed = (program: FakeProgram): FakeProgram => ({
   ...program,
@@ -86,7 +93,7 @@ const opening = async (fake: FakeWorld, setup: Setup): Promise<{ readonly opened
   const opened = await openTendies({
     world: fake.world,
     writer,
-    registry: () => REGISTRY,
+    registry: () => setup.registry,
     program: program.name,
     models: choices,
     runs: ran,
@@ -192,14 +199,13 @@ describe("the roster", () => {
     await b.stop()
   })
 
-  test("words said to a Tendy reach its program through its conversation, its transcript holds them once and its line is the agent's last words; Home's Tendy runs no program yet", async () => {
+  test("words said to a Tendy reach its program through its conversation, its transcript holds them once and its line is the agent's last words", async () => {
     const b = await bench(fakeWorld(FAKE_START))
     const tendy = await builderUnder(b, b.roster.home)
     b.program.play([{ kind: "say", text: "jam is on the shelf" }])
     const said = await b.roster.say({ tendy, words: "put jam on the shelf" })
-    const home = await b.roster.say({ tendy: b.roster.home, words: "hello" })
     await settle()
-    expect([said, kindOf(home)]).toEqual([{ kind: "done", done: { said: tendy } as never }, "unreachable"])
+    expect(said).toEqual({ kind: "done", done: { said: tendy } as never })
     expect([b.program.deliveries().map((one) => one.text), await b.rows(tendy)]).toEqual([["put jam on the shelf"], [{ kind: "person", words: "put jam on the shelf" }, { kind: "agent", words: "jam is on the shelf" }]])
     expect([b.roster.data().tendies.find((one) => one.id === tendy)!.line, b.roster.state(tendy)]).toEqual(["jam is on the shelf", { kind: "idle" }])
     await b.stop()
@@ -363,7 +369,7 @@ describe("waking a Tendy with no run", () => {
     await again.stop()
   })
 
-  test("Home's Tendy, an ended Tendy, one not on the roster and one whose launch is refused stay asleep, saying why", async () => {
+  test("an ended Tendy, one not on the roster and one whose launch is refused stay asleep, saying why", async () => {
     const fake = fakeWorld(FAKE_START)
     const first = await bench(fake)
     const ended = await builderUnder(first, first.roster.home)
@@ -372,9 +378,8 @@ describe("waking a Tendy with no run", () => {
     await first.roster.end(ended, PERSON)
     await first.stop()
     const other = await bench(fake, { ...OPEN, name: ProgramName.spelled("pi") })
-    const answers = await Promise.all([other.roster.home, ended, TendyId.spelled("t-nobody"), kept].map((one) => other.roster.wake(one)))
+    const answers = await Promise.all([ended, TendyId.spelled("t-nobody"), kept].map((one) => other.roster.wake(one)))
     expect(answers).toEqual([
-      { kind: "asleep", why: "Home's Tendy runs no program yet" },
       { kind: "asleep", why: "builder 1 has ended" },
       { kind: "asleep", why: "no Tendy t-nobody is on the roster" },
       { kind: "asleep", why: "builder 2 could not be launched again: this daemon runs only pi, not stand-in" },
@@ -517,5 +522,96 @@ describe("supervisors and pins are on the record", () => {
     const nobody = await b.roster.pin({ tendy: TendyId.spelled("t-nobody"), ladder: "solo" }, PERSON)
     expect([pinned.kind === "done" && pinned.done.pinned, kindOf(missing), unpinned, kindOf(twice), kindOf(nobody)]).toEqual(["solo", "unknown", { kind: "done", done: { unpinned: "solo", by: PERSON } as never }, "invalid", "unknown"])
     await b.stop()
+  })
+})
+
+describe("a role says who supervises its Tendies from the start", () => {
+  const safeGardener = changed(REGISTRY, GARDENER, (role) => ({ ...role, supervisedBy: [SAFETY] }))
+
+  test("a fresh Home picks the supervisors the Gardener names, and keeps them after a restart", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const b = await bench(fake, { ...OPEN, registry: safeGardener })
+    const picked = [...b.roster.picks()]
+    await b.stop()
+    const again = await bench(fake)
+    expect([picked, again.roster.lines()[0]!.supervisors]).toEqual([[[b.roster.home, [SAFETY]]], [SAFETY]])
+    await again.stop()
+  })
+
+  test("a started Tendy picks the supervisors its role names, and tendies.supervise replaces them", async () => {
+    const b = await bench(fakeWorld(FAKE_START), { ...OPEN, registry: changed(REGISTRY, BUILDER, (role) => ({ ...role, supervisedBy: [SAFETY] })) })
+    const tendy = await builderUnder(b, b.roster.home)
+    const first = b.roster.lines().find((one) => one.id === tendy)!.supervisors
+    await b.roster.supervise({ tendy, supervisors: [] })
+    expect([first, b.roster.lines().find((one) => one.id === tendy)!.supervisors]).toEqual([[SAFETY], []])
+    await b.stop()
+  })
+
+  test("a role that supervises is picked, never worn: its start is refused and nothing is launched", async () => {
+    const b = await bench(fakeWorld(FAKE_START))
+    const started = await b.roster.start({ role: SAFETY, parent: b.roster.home, brief: "", machine: "local" }, PERSON)
+    expect([started, b.program.launches().length, b.roster.lines().length]).toEqual([
+      { kind: "refused", refusal: { kind: { kind: "denied" }, why: "safety supervises, so it is picked with tendies.supervise and never worn by a Tendy" } },
+      0,
+      1,
+    ])
+    await b.stop()
+  })
+})
+
+describe("Home's Tendy runs", () => {
+  const skillsOf = (registry: Registry, role: RoleId) => registry.role(role)!.skills
+
+  test("it rests from first boot, and the first words launch its program once, on the Gardener's route, wearing the Gardener's skills", async () => {
+    const b = await bench(fakeWorld(FAKE_START))
+    const rested = b.program.launches().length
+    b.program.play([{ kind: "say", text: "hello from home" }])
+    const said = await Promise.all([b.roster.say({ tendy: b.roster.home, words: "hello" }), b.roster.say({ tendy: b.roster.home, words: "and you" }), b.roster.wake(b.roster.home)])
+    await settle()
+    const plans = b.program.launches()
+    expect([rested, plans.length, plans[0]!.skills, plans[0]!.resume, plans[0]!.route]).toEqual([0, 1, skillsOf(REGISTRY, GARDENER), null, { program: STAND_IN, credential: { kind: "own" }, model: null, effort: null }])
+    expect([said[0].kind, said[2], b.program.deliveries()[0]!.text]).toEqual(["done", { kind: "awake" }, "hello"])
+    await b.stop()
+  })
+
+  test("after a restart its launch wears the Gardener's skills as they are loaded then, resuming its conversation", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const first = await bench(fake)
+    await first.roster.say({ tendy: first.roster.home, words: "hello" })
+    const token = await named(first, first.roster.home)
+    await first.stop()
+    const grown: Role["skills"] = [{ name: SkillName.spelled("gardening"), body: "Tend the garden as it is now." }]
+    const again = await bench(fake, { ...OPEN, registry: changed(REGISTRY, GARDENER, (role) => ({ ...role, skills: grown })) })
+    await again.roster.say({ tendy: again.roster.home, words: "still there?" })
+    const plan = again.program.launches()[0]!
+    expect([again.program.launches().length, plan.skills, plan.resume]).toEqual([1, grown, { kind: "continue", token }])
+    await again.stop()
+  })
+
+  test("a spawn models refuses leaves it asleep in the refusal's words, launching nothing and writing nothing", async () => {
+    const b = await bench(fakeWorld(FAKE_START), { ...OPEN, fence: { ...ANYTHING, programs: [] } })
+    const revision = b.writer.doc().revision
+    const woken = await b.roster.wake(b.roster.home)
+    const said = await b.roster.say({ tendy: b.roster.home, words: "hello" })
+    expect([woken, kindOf(said), b.program.launches().length, b.writer.doc().revision]).toEqual([
+      { kind: "asleep", why: "The role gardener may not start on this: the program stand-in is outside its fence." },
+      "unreachable",
+      0,
+      revision,
+    ])
+    await b.stop()
+  })
+})
+
+describe("a Tendy whose role is gone from the code folder", () => {
+  test("stays asleep, naming the role, and launches nothing", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const first = await bench(fake)
+    const tendy = await builderUnder(first, first.roster.home)
+    await named(first, tendy)
+    await first.stop()
+    const again = await bench(fake, { ...OPEN, registry: changed(REGISTRY, BUILDER, () => null) })
+    expect([await again.roster.wake(tendy), again.program.launches().length]).toEqual([{ kind: "asleep", why: "builder 1 wears the role builder, which is no longer in the code folder" }, 0])
+    await again.stop()
   })
 })
