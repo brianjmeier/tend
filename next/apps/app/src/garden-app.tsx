@@ -5,7 +5,7 @@ import { startedBy, type Answer, type RoleId, type TendyId } from "../../../pack
 import { fillBoard, HOME_NAME } from "../../../packages/view/src/fill"
 import { boardOf, homeOf, type Act, type Acts, type Choice, type Data, type Tendy } from "../../../packages/view/src/index"
 import type { Clock } from "../../../packages/world/src/index"
-import { Talk } from "./conversation/conversation"
+import { NOTHING_HELD, Talk, type Held } from "./conversation/conversation"
 import type { Every } from "./conversation/transcript"
 import { Icon } from "./kit/icons"
 import { EmptyState, pressClass } from "./kit/primitives"
@@ -14,6 +14,9 @@ import { TimersContext } from "./kit/tip"
 import { GardenShell } from "./shell/shell"
 import { useTabs, type Opening } from "./shell/tabs"
 import { SpawnTendyDialog, type Spawned } from "./spawn/spawn"
+import type { Outside } from "./transcript/markdown"
+import type { Leaves } from "./transcript/tail-loader"
+import type { ViewerClock } from "./transcript/turn-time"
 
 export const HOME_OPENING: Opening = { open: [], active: { kind: "home" } }
 
@@ -64,13 +67,28 @@ const NOT_BUILT: Readonly<Partial<Record<Act["kind"], string>>> = {
 
 const notBuilt = (act: Act): string => `${NOT_BUILT[act.kind] ?? act.kind} is not in this version of Tend yet.`
 
-export type GardenAppProps = { readonly client: Client; readonly clock: Clock; readonly every: Every; readonly opening: Opening }
+export type GardenAppProps = {
+  readonly client: Client
+  readonly clock: Clock
+  readonly every: Every
+  readonly opening: Opening
+  readonly viewer: ViewerClock
+  readonly outside: Outside
+  readonly leaves: Leaves
+}
 
-function Shell({ client, clock, every, opening, data, home }: GardenAppProps & { readonly data: Data; readonly home: Tendy }) {
+type Holds = ReadonlyMap<TendyId, Held>
+
+function Shell({ client, clock, every, opening, viewer, outside, leaves, data, home }: GardenAppProps & { readonly data: Data; readonly home: Tendy }) {
   const now = useNow(clock, every)
   const [notice, setNotice] = useState<Notice | null>(null)
   const setRefusal = (words: string | null): void => setNotice(words === null ? null : { words, tone: "error" })
   const [starting, setStarting] = useState<TendyId | null>(null)
+  const [holds, setHolds] = useState<Holds>(new Map())
+  const holding = useCallback(
+    (tendy: TendyId) => (change: (held: Held) => Held) => setHolds((now) => new Map(now).set(tendy, change(now.get(tendy) ?? NOTHING_HELD))),
+    [],
+  )
   const nameOf = useCallback((tendy: TendyId): string | null => data.tendies.find((each) => each.id === tendy)?.name ?? null, [data])
   const tabs = useTabs(opening, nameOf)
   const subject = tabs.tabs.active
@@ -110,7 +128,24 @@ function Shell({ client, clock, every, opening, data, home }: GardenAppProps & {
 
   const conversation = (tendy: TendyId, started: ReactNode): ReactNode => {
     const found = data.tendies.find((each) => each.id === tendy)
-    return found === undefined ? null : <Talk key={tendy} client={client} data={data} tendy={found} every={every} started={started} />
+    if (found === undefined) return null
+    return (
+      <Talk
+        key={tendy}
+        client={client}
+        data={data}
+        tendy={found}
+        every={every}
+        started={started}
+        now={now}
+        viewer={viewer}
+        outside={outside}
+        leaves={leaves}
+        notice={setNotice}
+        held={holds.get(tendy) ?? NOTHING_HELD}
+        onHeld={holding(tendy)}
+      />
+    )
   }
 
   return (

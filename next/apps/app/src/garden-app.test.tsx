@@ -55,7 +55,17 @@ const mounted = (scene: Partial<Scene>) => {
   const client = fakeClient({ reachable: true, script: NO_TRANSCRIPT, stream: [fixture()], ...scene })
   const clock = manualClock(FIXTURE_NOW)
   const ticks = manualEvery()
-  const view = render(<GardenApp client={client} clock={clock} every={ticks.every} opening={HOME_OPENING} />)
+  const view = render(
+    <GardenApp
+      client={client}
+      clock={clock}
+      every={ticks.every}
+      opening={HOME_OPENING}
+      viewer={{ timeZone: "UTC", locale: "en-US" }}
+      outside={{ open: () => {}, copy: async () => {} }}
+      leaves={{ random: () => 0, still: () => false }}
+    />,
+  )
   return { view, client, clock, ticks }
 }
 
@@ -96,17 +106,37 @@ describe("the garden shell on the daemon's data", () => {
     const { client } = mounted({ script: { ...NO_TRANSCRIPT, "tendies.say": () => answered({ kind: "done", done: { delivered: true } }) } })
     fireEvent.click(await waitFor(() => gardenLine(MOSS)))
     expect(selected()).toBe("moss")
-    const box = (await within(region("conversation")).findByRole("textbox", { name: "Say to moss" })) as HTMLTextAreaElement
-    expect(within(region("conversation")).getByText("Nothing said yet.")).toBeDefined()
+    const box = (await within(region("conversation")).findByRole("textbox", { name: "Message" })) as HTMLTextAreaElement
+    expect(within(region("conversation")).getByRole("region", { name: "Conversation with moss" })).toBeDefined()
     fireEvent.change(box, { target: { value: "put jam on the shelf" } })
     fireEvent.keyDown(box, { key: "Enter" })
     await waitFor(() => expect(callsTo(client, "tendies.say")).toEqual([{ tendy: MOSS, words: "put jam on the shelf" }]))
   })
 
+  test("a draft is kept per Tendy while the page is open: it survives going to another board and back, and nothing is sent", async () => {
+    const { client } = mounted({})
+    fireEvent.click(await waitFor(() => gardenLine(MOSS)))
+    fireEvent.change(await within(region("conversation")).findByRole("textbox", { name: "Message" }), { target: { value: "half a thought" } })
+    fireEvent.click(body().getByRole("tab", { name: "Home" }))
+    await waitFor(() => expect(selected()).toBe("Home"))
+    expect(document.querySelector('[data-region="conversation"]')).toBeNull()
+    fireEvent.click(body().getByRole("tab", { name: "moss" }))
+    const box = (await within(region("conversation")).findByRole("textbox", { name: "Message" })) as HTMLTextAreaElement
+    expect(box.value).toBe("half a thought")
+    expect(callsTo(client, "tendies.say")).toEqual([])
+  })
+
+  test("a control the daemon does not serve yet shows not in this version yet in the strip under the board", async () => {
+    mounted({})
+    fireEvent.click(await waitFor(() => gardenLine(MOSS)))
+    fireEvent.click(await within(region("conversation")).findByRole("button", { name: "Attach" }))
+    expect(strip()!.textContent).toBe("Attaching files is not in this version of Tend yet.")
+  })
+
   test("Home's floating Tendy talks to Home's Tendy where Home's board draws no conversation", async () => {
     mounted({})
     fireEvent.click(await waitFor(() => document.querySelector('[aria-label="Talk to juniper"]') as HTMLElement))
-    expect(await within(document.querySelector("[data-chat-tray]") as HTMLElement).findByRole("textbox", { name: "Say to juniper" })).toBeDefined()
+    expect(await within(document.querySelector("[data-chat-tray]") as HTMLElement).findByRole("region", { name: "Conversation with juniper" })).toBeDefined()
   })
 
   test("Spawn a Tendy on Home offers the roles a Tendy may be given, starts one under Home's Tendy on its machine with what it is for, and opens it once the daemon lists it", async () => {

@@ -1,153 +1,35 @@
-import { Ban, Check, Clock, Info, Mail, SendHorizontal, Wrench } from "lucide-react"
-import { useState, type KeyboardEvent, type ReactNode, type SyntheticEvent } from "react"
+import { useEffect, useState, type ReactNode } from "react"
 
 import { isRefused, type Client } from "../../../../packages/client/src/index"
-import type { Hand, TranscriptRow } from "../../../../packages/protocol/src/index"
+import type { Row } from "../../../../packages/protocol/src/index"
 import type { Data, Tendy } from "../../../../packages/view/src/index"
-import { useTranscript, type Every, type Transcript } from "./transcript"
+import { Composer, type Unbuilt } from "../composer/composer"
+import { placeholderOf } from "../composer/placeholder"
+import type { Notice } from "../kit/refusal"
+import { WordsContext, type Outside } from "../transcript/markdown"
+import type { NameOf } from "../transcript/rows"
+import { TailLoader, type Leaves } from "../transcript/tail-loader"
+import { TranscriptView } from "../transcript/transcript"
+import type { ViewerClock } from "../transcript/turn-time"
+import { useTranscript, type Every } from "./transcript"
 
-const nameOf = (data: Data, hand: Hand): string => {
-  if (hand.kind === "person") return "you"
-  if (hand.kind === "tend") return "Tend"
-  if (hand.kind === "machine") return hand.machine
-  return data.tendies.find((tendy) => tendy.id === hand.tendy)?.name ?? hand.tendy
+export type Queued = { readonly words: string; readonly after: number | null }
+
+export type Held = { readonly draft: string; readonly queued: readonly Queued[] }
+
+export const NOTHING_HELD: Held = { draft: "", queued: [] }
+
+const UNBUILT: Readonly<Record<Unbuilt, string>> = {
+  attach: "Attaching files",
+  model: "Choosing a model",
+  pin: "Pinning a Tendy to a ladder",
+  stop: "Stopping a Tendy's turn",
 }
 
-function Row({ row, data, tendy }: { readonly row: TranscriptRow; readonly data: Data; readonly tendy: Tendy }) {
-  if (row.kind === "person")
-    return (
-      <li className="flex flex-col items-end gap-1">
-        <span className="text-meta font-medium text-muted">You</span>
-        <p className="m-0 max-w-[80%] whitespace-pre-wrap rounded-card bg-turn px-3 py-2 text-prose text-ink">{row.words}</p>
-      </li>
-    )
-  if (row.kind === "agent")
-    return (
-      <li className="flex flex-col items-start gap-1">
-        <span className="text-meta font-medium text-muted">{tendy.name}</span>
-        <p className="m-0 max-w-[80%] whitespace-pre-wrap text-prose text-ink">{row.words}</p>
-      </li>
-    )
-  if (row.kind === "note")
-    return (
-      <li className="flex items-center gap-2 text-meta text-muted">
-        <Info aria-hidden="true" size={13} />
-        {row.words}
-      </li>
-    )
-  if (row.kind === "tool")
-    return (
-      <li className="flex h-6 items-center gap-2 font-mono text-fact text-muted">
-        <Wrench aria-hidden="true" size={13} />
-        <span className="text-ink">{row.tool}</span>
-        {row.outcome === "done" ? (
-          <span className="flex items-center gap-1 text-green">
-            <Check aria-hidden="true" size={13} />
-            done
-          </span>
-        ) : (
-          <span className="flex items-center gap-1 text-red">
-            <Ban aria-hidden="true" size={13} />
-            blocked
-          </span>
-        )}
-      </li>
-    )
-  return (
-    <li className="flex flex-col gap-1 rounded-card bg-accent-wash px-3 py-2">
-      <span className="flex items-center gap-[6px] text-meta font-medium text-accent-text">
-        <Mail aria-hidden="true" size={13} />
-        Mail from {nameOf(data, row.from)}
-      </span>
-      <p className="m-0 whitespace-pre-wrap text-prose text-ink">{row.words}</p>
-    </li>
-  )
-}
+const lastOf = (rows: readonly Row[]): number | null => rows[rows.length - 1]?.n ?? null
 
-function Rows({ transcript, data, tendy }: { readonly transcript: Transcript; readonly data: Data; readonly tendy: Tendy }) {
-  if (transcript.kind === "reading")
-    return (
-      <p role="status" className="m-0 text-meta text-muted">
-        Reading the transcript…
-      </p>
-    )
-  if (transcript.kind === "refused")
-    return (
-      <p role="alert" className="m-0 rounded-row bg-red-wash px-2 py-[6px] text-meta text-red">
-        The transcript could not be read: {transcript.why}
-      </p>
-    )
-  if (transcript.rows.length === 0) return <p className="m-0 text-meta text-muted">Nothing said yet.</p>
-  return (
-    <ol aria-label={`Transcript with ${tendy.name}`} className="m-0 flex list-none flex-col gap-3 p-0">
-      {transcript.rows.map((one) => (
-        <Row key={one.n} row={one.row} data={data} tendy={tendy} />
-      ))}
-    </ol>
-  )
-}
-
-export type Said = { readonly kind: "sent" } | { readonly kind: "waiting"; readonly waitsFor: string } | { readonly kind: "refused"; readonly why: string }
-
-type Sending = { readonly kind: "ready" } | { readonly kind: "sending" } | Said
-
-function Composer({ name, say }: { readonly name: string; readonly say: (words: string) => Promise<Said> }) {
-  const [draft, setDraft] = useState("")
-  const [sending, setSending] = useState<Sending>({ kind: "ready" })
-  const words = draft.trim()
-  const blocked = sending.kind === "sending"
-  const send = async () => {
-    if (blocked || words.length === 0) return
-    setSending({ kind: "sending" })
-    const said = await say(words)
-    if (said.kind !== "refused") setDraft("")
-    setSending(said)
-  }
-  const submitted = (event: SyntheticEvent) => {
-    event.preventDefault()
-    void send()
-  }
-  const keyed = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key !== "Enter" || event.shiftKey) return
-    event.preventDefault()
-    void send()
-  }
-  return (
-    <form onSubmit={submitted} className="flex flex-none flex-col gap-2 border-t border-line pt-2">
-      {sending.kind === "refused" ? (
-        <p role="alert" className="m-0 rounded-row bg-red-wash px-2 py-[6px] text-meta text-red">
-          Not sent: {sending.why}
-        </p>
-      ) : null}
-      {sending.kind === "waiting" ? (
-        <p role="status" className="m-0 flex items-center gap-[6px] text-meta text-muted">
-          <Clock aria-hidden="true" size={13} />
-          Sent. It waits for {sending.waitsFor}.
-        </p>
-      ) : null}
-      <div className="flex items-end gap-2">
-        <label className="flex min-w-0 flex-1 flex-col gap-1">
-          <span className="text-meta font-medium text-muted">Say to {name}</span>
-          <textarea
-            rows={2}
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-            onKeyDown={keyed}
-            className="resize-none rounded-row border border-input-line bg-card px-2 py-[6px] text-ui text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent focus-visible:outline-solid"
-          />
-        </label>
-        <button
-          type="submit"
-          disabled={blocked || words.length === 0}
-          className="flex h-8 items-center gap-[6px] rounded-press bg-accent px-3 text-ui font-medium text-accent-foreground hover:opacity-90 disabled:opacity-50"
-        >
-          <SendHorizontal aria-hidden="true" size={15} strokeWidth={2} />
-          Send
-        </button>
-      </div>
-    </form>
-  )
-}
+const landed = (queued: Queued, rows: readonly Row[]): boolean =>
+  rows.some((one) => one.row.kind === "person" && one.row.words === queued.words && (queued.after === null || one.n > queued.after))
 
 export type TalkProps = {
   readonly client: Client
@@ -155,25 +37,68 @@ export type TalkProps = {
   readonly tendy: Tendy
   readonly every: Every
   readonly started: ReactNode
+  readonly now: number
+  readonly viewer: ViewerClock
+  readonly outside: Outside
+  readonly leaves: Leaves
+  readonly notice: (notice: Notice) => void
+  readonly held: Held
+  readonly onHeld: (change: (held: Held) => Held) => void
 }
 
-export function Talk({ client, data, tendy, every, started }: TalkProps) {
+export function Talk({ client, data, tendy, every, started, now, viewer, outside, leaves, notice, held, onHeld }: TalkProps) {
   const { transcript, again } = useTranscript(client, tendy.id, data, every)
-  const say = async (words: string): Promise<Said> => {
+  const [sending, setSending] = useState(false)
+  const [refusal, setRefusal] = useState<string | null>(null)
+  const rows = transcript.kind === "read" ? transcript.rows : []
+  const waiting = held.queued.filter((queued) => !landed(queued, rows))
+  const pruned = waiting.length !== held.queued.length
+
+  useEffect(() => {
+    if (pruned) onHeld((now) => ({ ...now, queued: now.queued.filter((queued) => !landed(queued, rows)) }))
+  }, [pruned, rows, onHeld])
+
+  const nameOf: NameOf = (hand) => data.tendies.find((each) => each.id === hand.tendy)?.name ?? hand.tendy
+
+  const send = async () => {
+    const words = held.draft.trim()
+    if (sending || words.length === 0) return
+    setSending(true)
+    const after = lastOf(rows)
     const answer = await client.call("tendies.say", { tendy: tendy.id, words })
+    setSending(false)
     again()
-    if (isRefused(answer)) return { kind: "refused", why: answer.why }
-    if (answer.kind === "refused") return { kind: "refused", why: answer.refusal.why }
-    if (answer.kind === "queued") return { kind: "waiting", waitsFor: answer.condition.waitsFor }
-    return { kind: "sent" }
+    if (isRefused(answer)) return setRefusal(answer.why)
+    if (answer.kind === "refused") return setRefusal(answer.refusal.why)
+    setRefusal(null)
+    onHeld((now) => ({ draft: "", queued: answer.kind === "queued" ? [...now.queued, { words, after }] : now.queued }))
   }
+
+  const working = tendy.state.kind === "working"
   return (
-    <section aria-label={`Conversation with ${tendy.name}`} className="flex min-h-0 flex-1 flex-col gap-2">
-      {started}
-      <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
-        <Rows transcript={transcript} data={data} tendy={tendy} />
-      </div>
-      <Composer key={tendy.id} name={tendy.name} say={say} />
-    </section>
+    <WordsContext.Provider value={{ ...outside, notice }}>
+      <section aria-label={`Conversation with ${tendy.name}`} className="relative flex min-h-0 min-w-0 flex-1 flex-col" data-conversation-surface="">
+        <TranscriptView label={`Transcript with ${tendy.name}`} transcript={transcript} queued={waiting.map((queued) => queued.words)} nameOf={nameOf} now={now} viewer={viewer} />
+        <div className="flex-none px-5" data-composer-column="">
+          <div className="mx-auto w-full max-w-[800px]">
+            <div className="pt-2 @container">{started}</div>
+            {working || waiting.length > 0 ? (
+              <div className="pt-2 @container">
+                <TailLoader word="working" leaves={leaves} />
+              </div>
+            ) : null}
+            <Composer
+              placeholder={placeholderOf({ needsYou: tendy.state.kind === "waitingOnYou" })}
+              draft={held.draft}
+              onDraft={(draft) => onHeld((now) => ({ ...now, draft }))}
+              working={working}
+              refusal={refusal}
+              onSend={() => void send()}
+              onUnbuilt={(control) => notice({ words: `${UNBUILT[control]} is not in this version of Tend yet.`, tone: "error" })}
+            />
+          </div>
+        </div>
+      </section>
+    </WordsContext.Provider>
   )
 }
