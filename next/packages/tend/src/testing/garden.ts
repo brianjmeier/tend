@@ -32,6 +32,7 @@ import { actionOf, callName, sourceName, toolOf, type ActionName, type CallName,
 import {
   coveredBy,
   getTendy,
+  personCaller,
   seenBy,
   standsIn,
   supervisorCaller,
@@ -92,6 +93,7 @@ export type Garden = RoleBook & {
   readonly isolate: FakeIsolate
   wear(role: string): Tend
   tendOf(tendy: TendyId): Tend
+  press(garden: TendyId): Tend
   supervise(tendy: TendyId, role: string): void
   advance(ms: number): Promise<readonly Looked[]>
   acted(): Promise<readonly Acted[]>
@@ -397,7 +399,7 @@ export const garden = (planted: Planted): Garden => {
     close: async (tend, ask, why, answeredElsewhere) => {
       const raiser = openAsks.get(ask)
       const who = tend.caller.who
-      const another = raiser !== undefined && raiser.kind === "tendy" && who.kind === "tendy" && raiser.tendy !== who.tendy
+      const another = raiser !== undefined && raiser.kind === "tendy" && who.kind !== "tend" && !sameHand(raiser, who)
       if (!another) return withdrawNow(tend, ask)
       openAsks.delete(ask)
       kept.closes.push({ ask, why, answeredElsewhere })
@@ -473,6 +475,11 @@ export const garden = (planted: Planted): Garden => {
   const tendOf = (tendy: TendyId): Tend => {
     const entry = entryOf(tendy)
     return openTend(opening(tendyCaller(entry), { kind: "caller" }, roleStore(entry.role), [])).tend
+  }
+
+  const press = (garden: TendyId): Tend => {
+    entryOf(garden)
+    return openTend(opening(personCaller(garden), { kind: "caller" }, memStore(), [])).tend
   }
 
   const listenerUnit = (key: string, from: number, listener: Listener, named: string, on: Opening): Unit => ({
@@ -643,6 +650,7 @@ export const garden = (planted: Planted): Garden => {
       return tendOf(plant(worn.id, HOME, null))
     },
     tendOf,
+    press,
     supervise: (tendy, role) => {
       const worn = roleOf(role)
       if (worn.supervises.length === 0 && worn.listens.length === 0) throw new Error(`${role} neither supervises nor listens, so picking it as a supervisor does nothing`)

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { defineRole, defineTool, done, json, queued, whole, type Answer, type Ask, type AskId, type GatedCall, type Hand, type Json, type Role, type Ruling, type Tend, type TendyId, type Tool } from "tend"
+import { defineRole, defineTool, done, doneAll, json, queued, whole, type Answer, type Ask, type AskId, type GatedCall, type Hand, type Json, type Role, type Ruling, type Tend, type TendyId, type Tool } from "tend"
 import { fixtureRole, fixtureTool, garden } from "tend/testing"
 import { parseBranch, parseRefName, type Branch, type RefName } from "../../../world/src/index"
 import { CallName, type ListenerId } from "../ids"
@@ -399,5 +399,124 @@ describe("the clock", () => {
     const before = tend.world.clock.now()
     g.clock.advance(1_000)
     expect(tend.world.clock.now()).toBe(before + 1_000)
+  })
+})
+
+describe("the person's press", () => {
+  const relay = defineTool({
+    id: "relay",
+    settings: [],
+    secrets: [],
+    actions: {
+      who: { says: "Who called, and in which garden.", input: {}, onlyReads: false, call: async (tend) => done("who", { kind: tend.caller.kind, garden: tend.caller.garden }) },
+      on: { says: "Calls relay.who.", input: {}, onlyReads: false, call: async (tend) => tend.call("relay.who", {}) },
+      checked: { says: "The allows this call runs under.", input: {}, onlyReads: false, call: async (tend) => done("checked", tend.checked()) },
+    },
+    listens: [],
+    publishes: {},
+    ended: async () => {},
+  })
+  const refuses = defineRole({
+    id: "refuses",
+    tools: [],
+    listens: [],
+    supervises: [{ id: "no", when: async () => true, then: async () => ({ kind: "refuse", reason: "not now" }) }],
+    skills: [],
+    settings: [],
+    secrets: [],
+    template: "blank",
+    helpers: [],
+  })
+  const pressing = () => garden({ tools: [hours, relay, fixtureTool], roles: [fixtureRole, refuses, role("planner", [...HOURS, "relay.who", "relay.checked"]), role("counter", ["databases.lease"])] })
+
+  test("a press opens a Tend whose caller is the person in the garden it names, and a garden not on the roster is a bug its test meets", () => {
+    const g = pressing()
+    expect(g.press(g.home).caller).toEqual({ kind: "person", who: { kind: "person" }, role: null, garden: g.home })
+    expect(() => g.press("t-nowhere" as TendyId)).toThrow("no Tendy t-nowhere is on the roster")
+  })
+
+  test("the person reaches a call no role picks, and a call nested inside it is the person's too", async () => {
+    const g = pressing()
+    const lead = tendyOf(g.wear("planner"))
+    expect(await g.press(lead).call("relay.on", {})).toEqual(done("who", { kind: "person", garden: lead }))
+    expect(kindOf(await g.press(lead).call("relay.gone", {}))).toBe("unknown")
+  })
+
+  test("a supervisor that refuses a Tendy's call is never asked about the person's same call, which runs under no allow", async () => {
+    const g = pressing()
+    g.supervise(g.home, "refuses")
+    expect(kindOf(await g.wear("planner").call("relay.who", {}))).toBe("denied")
+    expect(await g.press(g.home).call("relay.checked", {})).toEqual(done("checked", []))
+  })
+
+  test("what the person starts, hands off, mails, draws, pages, replies and resolves is kept as by the person, in the garden pressed on", async () => {
+    const g = pressing()
+    const person = g.press(g.home)
+    const tendy = await startedBy(person, "planner", "Plan the week.")
+    expect(g.roster.roster().entries.find((one) => one.id === tendy)?.parent).toBe(g.home)
+    expect(await person.startOnce("plan", "planner", "Plan again.")).toEqual(await person.startOnce("plan", "planner", "Plan again."))
+    const work = { title: "Plan", brief: "Plan the week.", report: null }
+    expect(await person.handOff("planner", work)).toEqual(doneAll({ handedTo: "planner", reached: tendy }))
+    await person.mail(tendy, "skip Friday")
+    await person.draw("main", { kind: "prose", markdown: "Nine to six." })
+    await person.page("main", "plan", { kind: "markdown", markdown: "# Plan" })
+    await person.reply("th-1" as never, "done")
+    await person.resolve("th-1" as never)
+    const record = g.record()
+    const hands = [record.starts[0]!.by, record.handOffs[0]!.by, record.mails[0]!.by, record.draws[0]!.by, record.pages[0]!.by, record.replies[0]!.by, record.resolves[0]!.by]
+    expect(hands).toEqual(Array(7).fill({ kind: "person" }))
+  })
+
+  test("the person ends what they started and nothing a Tendy started", async () => {
+    const g = pressing()
+    const person = g.press(g.home)
+    const own = await startedBy(person, "planner", "Plan.")
+    const lead = g.wear("planner")
+    const theirs = await startedBy(lead, "planner", "Plan.")
+    expect([await person.end(own, "planned"), kindOf(await person.end(theirs, "planned"))]).toEqual([done("ended", own), "denied"])
+  })
+
+  test("the person does not ask, keep a listener, push or squash: each is refused invalid in plain words", async () => {
+    const g = pressing()
+    const person = g.press(g.home)
+    const answers = [
+      await person.ask(askOf("ask-1", g.home)),
+      await person.listen({ id: "look", every: 60_000, when: "async () => true", then: "async () => null" }),
+      await person.unlisten("look"),
+      await person.push({ to: parseRefName("refs/heads/plan") as RefName, lease: null }),
+      await person.squash(parseBranch("main") as Branch, "Plan"),
+    ]
+    expect(answers.map(kindOf)).toEqual(["invalid", "invalid", "invalid", "invalid", "invalid"])
+    expect(answers.map(why)).toEqual([
+      "the person does not ask themselves: what a tool would ask them, their own press has already said",
+      "the person keeps no listener: a Tendy adds one, and a tool or a role declares its own",
+      "the person keeps no listener: a Tendy adds one, and a tool or a role declares its own",
+      "the person holds no worktree: a Tendy pushes and squashes, from its own",
+      "the person holds no worktree: a Tendy pushes and squashes, from its own",
+    ])
+    expect([person.listeners(), g.record().asks, g.record().pushes, g.record().squashes]).toEqual([[], [], [], []])
+  })
+
+  test("the person closes a Tendy's ask answered elsewhere, and does not withdraw it", async () => {
+    const g = pressing()
+    const lead = g.wear("planner")
+    await lead.ask(askOf("ask-1", tendyOf(lead)))
+    const person = g.press(g.home)
+    expect(kindOf(await person.withdraw("ask-1" as AskId, "not needed"))).toBe("denied")
+    expect(await person.close("ask-1" as AskId, "answered on the board", "Mon to Fri")).toEqual(done("closed", "ask-1"))
+  })
+
+  test("the person sees every Tendy on the roster, a supervisor's helper too, covers nobody, and reads settings and what a Tendy was told", async () => {
+    const g = pressing()
+    const lead = g.wear("planner")
+    const tendy = await startedBy(lead, "planner", "Plan the week.")
+    g.roster.put({ ...g.roster.roster().entries.find((one) => one.id === tendy)!, helping: "refuses" as never })
+    const person = g.press(g.home)
+    expect(person.roster()).toEqual(g.roster.roster())
+    expect(lead.roster().entries.map((one) => one.id)).not.toContain(tendy)
+    expect(person.covered()).toEqual([])
+    expect(person.setting("hours.days", whole)).toEqual({ kind: "value", value: 5 })
+    expect(await person.told(tendy)).toEqual({ kind: "told", told: { brief: "Plan the week.", said: [] } })
+    expect([await person.step("one", async () => 1), person.checked(), person.madeBy]).toEqual([1, [], { kind: "caller" }])
   })
 })

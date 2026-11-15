@@ -112,6 +112,12 @@ export type Opened = { readonly tend: Tend; end(): void }
 
 export const TOOL_DEADLINE_MS = 60_000
 
+const PERSON_ASKS_NOBODY = "the person does not ask themselves: what a tool would ask them, their own press has already said"
+
+const PERSON_LISTENS_TO_NOTHING = "the person keeps no listener: a Tendy adds one, and a tool or a role declares its own"
+
+const PERSON_HOLDS_NO_WORKTREE = "the person holds no worktree: a Tendy pushes and squashes, from its own"
+
 const closedStore = (store: Store, ended: AbortSignal): Store => {
   const closed: Promise<Written> = Promise.resolve({ kind: "closed" })
   return {
@@ -146,6 +152,7 @@ export const openTend = (opening: Opening): Opened => {
       const parsed = kind.parse(text)
       return parsed.kind === "id" ? verb(parsed.id) : Promise.resolve(refused("invalid", idRefusalWords(parsed.refusal)))
     })
+  const notThePerson = (words: string, verb: () => Promise<Answer>): Promise<Answer> => (caller.kind === "person" ? Promise.resolve(refused("invalid", words)) : verb())
   const listening = (listener: ListenerText): Promise<Answer> =>
     spelled(ListenerId, listener.id, (id) => {
       const often = Number.isInteger(listener.every) && listener.every > 0
@@ -165,9 +172,9 @@ export const openTend = (opening: Opening): Opened => {
     startOnce: (key, role, brief) => spelled(RoleId, role, (id) => host.start(tend, id, brief, key)),
     end: (tendy, why) => act(() => host.end(tend, tendy, why)),
     ask: (ask) =>
-      askerOf(caller.who) === ask.from
-        ? act(() => host.ask(tend, ask))
-        : Promise.resolve(refused("denied", "an ask is its asker's own: from names the Tendy raising it")),
+      notThePerson(PERSON_ASKS_NOBODY, () =>
+        askerOf(caller.who) === ask.from ? act(() => host.ask(tend, ask)) : Promise.resolve(refused("denied", "an ask is its asker's own: from names the Tendy raising it")),
+      ),
     withdraw: (ask, why) => act(() => host.withdraw(tend, ask, why)),
     close: (ask, why, answeredElsewhere) => act(() => host.close(tend, ask, why, answeredElsewhere)),
     mail: (to, body) => act(() => host.mail(tend, to, body)),
@@ -181,11 +188,11 @@ export const openTend = (opening: Opening): Opened => {
       if (value === null) throw new Error(`nothing declares the setting ${id}`)
       return settingRead(setting, value, as)
     },
-    listen: listening,
-    unlisten: (id) => spelled(ListenerId, id, (listener) => host.unlisten(tend, listener)),
+    listen: (listener) => notThePerson(PERSON_LISTENS_TO_NOTHING, () => listening(listener)),
+    unlisten: (id) => notThePerson(PERSON_LISTENS_TO_NOTHING, () => spelled(ListenerId, id, (listener) => host.unlisten(tend, listener))),
     listeners: () => host.listeners(tend),
-    push: (push) => act(() => host.push(tend, push)),
-    squash: (base, message) => act(() => host.squash(tend, base, message)),
+    push: (push) => notThePerson(PERSON_HOLDS_NO_WORKTREE, () => act(() => host.push(tend, push))),
+    squash: (base, message) => notThePerson(PERSON_HOLDS_NO_WORKTREE, () => act(() => host.squash(tend, base, message))),
     roster: () => host.roster(tend),
     covered: () => host.covered(tend),
     told: (tendy) => host.told(tendy),
