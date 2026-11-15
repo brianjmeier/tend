@@ -125,6 +125,7 @@ const ran = async (root: string): Promise<Seen> => {
     if (builder === null) throw new Error("the Builder did not start")
     const worktree = `${under}/worktrees/${builder}`
     await appeared(`${worktree}/token`)
+    await nextWords(first, builder, 0)
     const asked = await turn(first, builder, 'ask through Tend "Ship the shelf tonight?"')
     const listed = (await first.rpc("asks.list", {})).body as readonly Ask[]
     const state = await stateOf(first, builder)

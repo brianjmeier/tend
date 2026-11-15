@@ -67,7 +67,7 @@ const ran = async (root: string): Promise<Seen> => {
     const renamed = await call("tendies.rename", { tendy: builder, name: "shelf keeper" })
     const names = (await list()).map((tendy) => tendy.name)
     await call("tendies.say", { tendy: builder, words: "hello" })
-    await until(rows, (seen) => seen.some((row) => row.kind === "agent"))
+    await until(rows, (seen) => seen.some((row) => row.kind === "agent" && row.words === "I heard: hello"))
     const firstLaunch = await launch()
     const over = await call("tendies.startOver", { tendy: builder })
     const noted = await rows()

@@ -500,7 +500,18 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     launching.delete(entry.id)
     if (latest !== written) await write(latest).catch((error: unknown) => report(`keeping the record of ${entry.name}`, error))
     touched()
+    await briefed(latest)
     return done("started", entry.id)
+  }
+
+  const briefed = async (entry: Live): Promise<void> => {
+    if (entry.brief.trim() === "" || entry.helping !== null) return
+    const conversation = conversations.of(entry.id)
+    const delivered = conversation === null
+      ? refusedWith("gone", "its program ended before its brief reached it")
+      : await conversation.deliver({ by: entry.startedBy, words: entry.brief, kind: "words" })
+    if (delivered.kind !== "refused") return
+    await conversations.note(entry.id, `Tend did not send ${entry.name} its brief, so it rests until it is told something: ${delivered.refusal.why}`)
   }
 
   const start = (start: TendyStart, by: Hand, helping: RoleId | null): Promise<Answer> => started(start, by, { kind: "here", helping })

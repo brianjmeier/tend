@@ -117,6 +117,7 @@ const ran = async (root: string): Promise<Seen> => {
     const builder = startedBy((await first.rpc("tendies.start", { role: "builder", parent: home, brief: "keep the shelf", machine: "local" })).body as Answer)
     if (builder === null) throw new Error("the Builder did not start")
     const worktree = `${under}/worktrees/${builder}`
+    await until(async () => agentWords(await rowsOf(first, builder)), (said) => said.includes("I heard: keep the shelf"))
     const allowedSaid = await turn(first, builder, "run the shell command `touch review-allows`")
     const reviewer = (await linesOf(first)).find((tendy) => tendy.role === "safety-reviewer") ?? null
     if (reviewer === null) throw new Error(`no reviewer started; the Builder said: ${allowedSaid}`)
