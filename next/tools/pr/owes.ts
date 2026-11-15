@@ -1,4 +1,4 @@
-import { sameLogin, tends, type PrFacts, type Review } from "../github/facts"
+import { sameLogin, tends, type PrFacts, type Review, type Thread } from "../github/facts"
 import { approvedByPerson, byAuthor, byPerson, latestOpinions, mention } from "./hands"
 import type { Rulings } from "./rulings"
 
@@ -26,6 +26,16 @@ const isReviewComment = (facts: PrFacts, review: Review): boolean =>
   (!review.by.bot || BLOCKING_BADGE.test(review.body)) &&
   !hasLaterVerdictAtHead(facts, review)
 
+const blocksAsBot = (thread: Thread): boolean => thread.openedIn === "CHANGES_REQUESTED" || thread.severity === "P1" || thread.severity === "P2"
+
+const awaitsAnswer = (facts: PrFacts, thread: Thread): boolean =>
+  !thread.resolved &&
+  !byAuthor(facts, thread.openedBy) &&
+  !tends(facts, thread.openedBy) &&
+  !byAuthor(facts, thread.lastBy) &&
+  !tends(facts, thread.lastBy) &&
+  (!thread.openedBy.bot || blocksAsBot(thread))
+
 const madeSinceHead = (facts: PrFacts, at: string | null): boolean => at !== null && facts.headAt !== null && Date.parse(at) > Date.parse(facts.headAt)
 
 const always = (facts: PrFacts): readonly Debt[] => [
@@ -42,7 +52,7 @@ const feedback = (facts: PrFacts): readonly Debt[] => [
     .filter((comment) => byPerson(facts, comment.by) && madeSinceHead(facts, comment.at))
     .map((comment) => ({ owes: "answer" as const, to: mention(comment.by), id: `comment:${comment.id}`, why: `${mention(comment.by)} commented since the head was pushed` })),
   ...facts.threads
-    .filter((thread) => !thread.resolved && !byAuthor(facts, thread.openedBy) && !tends(facts, thread.openedBy))
+    .filter((thread) => awaitsAnswer(facts, thread))
     .map((thread) => ({ owes: "answer" as const, to: mention(thread.openedBy), id: `thread:${thread.id}`, why: `${mention(thread.openedBy)}'s thread is unresolved` })),
 ]
 

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { bot, handFacts, HEAD, OLD_HEAD, person, reviewed, TEND } from "../github/fixtures"
+import { bot, handFacts, HEAD, OLD_HEAD, person, reviewed, TEND, threadOf } from "../github/fixtures"
 import type { PrFacts } from "../github/facts"
 import { owes, type Owed } from "./owes"
 import { DEFAULT_RULINGS } from "./rulings"
@@ -18,7 +18,7 @@ const unapproved: Partial<PrFacts> = { reviews: [] }
 const feedback: Partial<PrFacts> = {
   reviews: [{ ...reviewed("R2", person("kim"), "COMMENTED", HEAD), body: "Why not reuse the timer?" }],
   comments: [{ id: "C1", by: person("kim"), body: "and the docs?", at: SINCE_HEAD }],
-  threads: [{ id: "T1", resolved: false, openedBy: person("kim") }],
+  threads: [threadOf("T1", person("kim"), {})],
 }
 
 describe("what a pull request owes", () => {
@@ -48,7 +48,7 @@ describe("what a pull request owes", () => {
   })
 
   test("an approved pull request with CI running, one bot comment and one open thread owes nothing (adce76ccc, UPK-214)", () => {
-    const owed = owes(handFacts({ ci: "running", comments: [{ id: "C1", by: bot("review-bot"), body: "walkthrough", at: SINCE_HEAD }], threads: [{ id: "T1", resolved: false, openedBy: person("kim") }] }), DEFAULT_RULINGS)
+    const owed = owes(handFacts({ ci: "running", comments: [{ id: "C1", by: bot("review-bot"), body: "walkthrough", at: SINCE_HEAD }], threads: [threadOf("T1", person("kim"), {})] }), DEFAULT_RULINGS)
     expect(owed.kind).toBe("nothing")
   })
 
@@ -75,7 +75,7 @@ describe("what a pull request owes", () => {
         ...unapproved,
         comments: [{ id: "C1", by: fromBot, body: "Review failed: rate limited", at: SINCE_HEAD }],
         reviews: [reviewed("R2", fromBot, "CHANGES_REQUESTED", HEAD), { ...reviewed("R3", fromBot, "COMMENTED", HEAD), body: "![P1 Badge] the lock leaks" }],
-        threads: [{ id: "T1", resolved: false, openedBy: fromBot }],
+        threads: [threadOf("T1", fromBot, { openedIn: "CHANGES_REQUESTED" })],
       }),
       DEFAULT_RULINGS,
     )
@@ -107,10 +107,32 @@ describe("what a pull request owes", () => {
 
   test("a resolved thread, or one its author or Tend opened, owes nothing", () => {
     const threads = [
-      { id: "T1", resolved: true, openedBy: person("kim") },
-      { id: "T2", resolved: false, openedBy: person("robin") },
-      { id: "T3", resolved: false, openedBy: person(TEND) },
+      threadOf("T1", person("kim"), { resolved: true }),
+      threadOf("T2", person("robin"), {}),
+      threadOf("T3", person(TEND), {}),
     ]
     expect(ids(owes(handFacts({ ...unapproved, threads }), DEFAULT_RULINGS))).toEqual([])
+  })
+
+  test("a bot's thread owes only when it was opened in a change request or carries a P1 or P2 badge", () => {
+    const fromBot = bot("review-bot")
+    const threads = [
+      threadOf("T1", fromBot, { openedIn: "CHANGES_REQUESTED" }),
+      threadOf("T2", fromBot, { severity: "P1" }),
+      threadOf("T3", fromBot, { severity: "P2" }),
+      threadOf("T4", fromBot, { severity: "P3" }),
+      threadOf("T5", fromBot, {}),
+      threadOf("T6", fromBot, { openedIn: "APPROVED" }),
+    ]
+    expect(ids(owes(handFacts({ ...unapproved, threads }), DEFAULT_RULINGS))).toEqual(["thread:T1", "thread:T2", "thread:T3"])
+  })
+
+  test("a thread whose last word is its author's or Tend's owes nothing until someone else speaks", () => {
+    const threads = [
+      threadOf("T1", bot("review-bot"), { severity: "P1", lastBy: person("Robin") }),
+      threadOf("T2", person("kim"), { lastBy: person(TEND) }),
+      threadOf("T3", person("kim"), { lastBy: person("lee") }),
+    ]
+    expect(ids(owes(handFacts({ ...unapproved, threads }), DEFAULT_RULINGS))).toEqual(["thread:T3"])
   })
 })

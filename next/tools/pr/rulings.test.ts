@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { handFacts, HEAD, person, reviewed } from "../github/fixtures"
+import { handFacts, HEAD, person, reviewed, threadOf } from "../github/fixtures"
 import type { PrFacts } from "../github/facts"
 import { gates } from "./gates"
 import { owes } from "./owes"
@@ -11,7 +11,7 @@ const SCENES: readonly (readonly [string, PrFacts])[] = [
     "approved with feedback",
     handFacts({
       reviews: [reviewed("R1", person("ana"), "APPROVED", HEAD)],
-      threads: [{ id: "T1", resolved: false, openedBy: person("kim") }],
+      threads: [threadOf("T1", person("kim"), {})],
     }),
   ],
   ["unapproved", handFacts({ reviews: [] })],
