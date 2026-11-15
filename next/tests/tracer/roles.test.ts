@@ -159,8 +159,8 @@ describe("the tracer: the Gardener, Safety and the Builder are the real roles of
     await rm(root, { recursive: true, force: true })
   })
 
-  test("every tool in next/tools and the three roles load together, and Home is supervised by Safety from the start", () => {
-    expect([seen.roles, seen.settings.includes("safety-rules.rulesFile"), seen.home.supervisors]).toEqual([["gardener", "builder", "safety"], true, ["safety"]])
+  test("every tool in next/tools and the four roles load together, and Home is supervised by Safety from the start", () => {
+    expect([seen.roles, seen.settings.includes("safety-rules.rulesFile"), seen.home.supervisors]).toEqual([["gardener", "builder", "safety", "safety-reviewer"], true, ["safety"]])
   })
 
   test("the Builder is the one role a started Tendy can wear", () => {
@@ -196,9 +196,9 @@ describe("the tracer: the Gardener, Safety and the Builder are the real roles of
     expect([seen.unset.made, seen.unset.said]).toEqual([false, expect.stringContaining("set safety-rules.rulesFile in Home's settings")])
   })
 
-  test("once the setting names a rules file, the command it allows runs and an unmatched one is refused", () => {
+  test("once the setting names a rules file, the command it allows runs and an unmatched one goes to the reviewer, which refuses it here", () => {
     expect(seen.written).toMatchObject({ status: 200, body: { kind: "done" } })
-    expect([seen.allowed, seen.unmatched.made, seen.unmatched.said]).toEqual([true, false, expect.stringContaining("No reviewer judges such calls yet")])
+    expect([seen.allowed, seen.unmatched.made, seen.unmatched.said]).toEqual([true, false, expect.stringContaining("the stand-in reviewer refuses a call that does not say review-allows")])
   })
 
   test("a native ask is refused, pointing to Tend's own ask", () => {

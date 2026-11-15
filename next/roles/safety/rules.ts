@@ -1,16 +1,24 @@
-import type { Gated, MadeBy, Ruling } from "tend"
+import type { Gated, GatedCall, MadeBy, Ruling } from "tend"
 
 import { innerOf, wordsOf } from "../../tools/safety-rules/git"
 import type { Answered } from "../../tools/safety-rules/rules"
 import { readings, unquoted } from "../../tools/safety-rules/shell"
 
-export const RULES = ["native-asks", "reviewers-by-hand", "shared-rules"] as const
+export const RULES = ["reviewer-runs-nothing", "native-asks", "reviewers-by-hand", "shared-rules"] as const
 
 export type RuleId = (typeof RULES)[number]
 
 export const NATIVE_ASKS: readonly string[] = ["AskUserQuestion", "ask_user"]
 
 export const REQUEST_REVIEW = "pr.requestReview"
+
+export const REVIEWER = "safety-reviewer"
+
+export const VERDICT = "safety-rules.verdict"
+
+export const REVIEWER_RUNS_NOTHING = "The Safety reviewer answers checks and runs nothing else"
+
+export const REQUEST_NEEDS_WORDS = "A reviewer request is allowed only on the person's own typed words asking for it."
 
 export const ASK_THROUGH_TEND = "A program's own question never reaches the person: ask through Tend."
 
@@ -67,20 +75,28 @@ export const readLine = (line: string): Line => {
   return read.includes("unread") ? "unread" : "plain"
 }
 
-export const ruleFor = (gated: Gated): RuleId => {
+export type Judged = { readonly kind: "ruled"; readonly ruling: Ruling } | { readonly kind: "review"; readonly reason: string; readonly needsWords: boolean }
+
+export const ruleFor = (call: GatedCall): RuleId => {
+  const gated = call.gated
+  if (call.caller.role === REVIEWER) return "reviewer-runs-nothing"
   if (gated.kind === "program" && NATIVE_ASKS.includes(gated.tool)) return "native-asks"
   if (gated.kind === "tool" && gated.call === REQUEST_REVIEW) return "reviewers-by-hand"
   if (gated.kind === "command" && readLine(gated.line) !== "plain") return "reviewers-by-hand"
   return "shared-rules"
 }
 
-export const reviewersRuling = (gated: Gated): Ruling => ({ kind: "refuse", reason: gated.kind === "command" && readLine(gated.line) === "unread" ? UNREAD_LINE : PERSON_CHOOSES })
+export const reviewerRuling = (gated: Gated): Ruling =>
+  gated.kind === "tool" && gated.call === VERDICT ? { kind: "allow", reason: "The reviewer answers its check.", words: null } : { kind: "refuse", reason: REVIEWER_RUNS_NOTHING }
 
-export const sharedRuling = (answered: Answered, madeBy: MadeBy): Ruling => {
-  if (answered.kind === "ruled") return answered.ruling
-  if (madeBy.kind === "listener") return { kind: "allow", reason: `A listener repeats a call the shared rules leave to judgment (${answered.reason}); the rules do not deny it.`, words: null }
-  return {
-    kind: "refuse",
-    reason: `The shared rules leave this call to judgment: ${answered.reason} No reviewer judges such calls yet, so it is refused; a decision the person saves can cover it.`,
-  }
+export const reviewersRuling = (gated: Gated): Judged => {
+  if (gated.kind === "tool") return { kind: "review", reason: REQUEST_NEEDS_WORDS, needsWords: true }
+  const unread = gated.kind === "command" && readLine(gated.line) === "unread"
+  return { kind: "ruled", ruling: { kind: "refuse", reason: unread ? UNREAD_LINE : PERSON_CHOOSES } }
+}
+
+export const sharedRuling = (answered: Answered, madeBy: MadeBy): Judged => {
+  if (answered.kind === "ruled") return answered
+  if (madeBy.kind === "listener") return { kind: "ruled", ruling: { kind: "allow", reason: `A listener repeats a call the shared rules leave to judgment (${answered.reason}); the rules do not deny it.`, words: null } }
+  return { kind: "review", reason: answered.reason, needsWords: false }
 }

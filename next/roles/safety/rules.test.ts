@@ -2,13 +2,18 @@ import { describe, expect, test } from "bun:test"
 
 import type { GatedCall, Ruling } from "tend"
 
-import { command, programCall, toolCall } from "../../tools/safety-rules/calls"
-import { PERSON_CHOOSES, readLine, reviewersRuling, RULES, ruleFor, sharedRuling, UNREAD_LINE, type RuleId } from "./rules"
+import { callerIn, command, programCall, toolCall } from "../../tools/safety-rules/calls"
+import { PERSON_CHOOSES, readLine, REQUEST_NEEDS_WORDS, REVIEWER_RUNS_NOTHING, reviewerRuling, reviewersRuling, RULES, ruleFor, sharedRuling, UNREAD_LINE, type RuleId } from "./rules"
 
 const LISTENER = { kind: "listener", listener: "keep" } as GatedCall["madeBy"]
 const CALLER: GatedCall["madeBy"] = { kind: "caller" }
 
+const asReviewer = (call: GatedCall): GatedCall => ({ ...call, caller: callerIn("t-home", "safety-reviewer", "t-9") })
+
 const CALLS: readonly (readonly [string, GatedCall, RuleId])[] = [
+  ["the reviewer's verdict", asReviewer(toolCall("safety-rules.verdict", { check: "check-1" })), "reviewer-runs-nothing"],
+  ["the reviewer's own command", asReviewer(command("touch made")), "reviewer-runs-nothing"],
+  ["the reviewer's native ask", asReviewer(programCall("other", null, "AskUserQuestion")), "reviewer-runs-nothing"],
   ["a native ask", programCall("other", null, "AskUserQuestion"), "native-asks"],
   ["pi's native ask", programCall("other", null, "ask_user"), "native-asks"],
   ["the pr tool's review request", toolCall("pr.requestReview", { pr: 12, reviewers: ["someone"] }), "reviewers-by-hand"],
@@ -33,7 +38,7 @@ const CALLS: readonly (readonly [string, GatedCall, RuleId])[] = [
 
 describe("each call is matched by exactly one of Safety's rules, since every rule runs at once and any refusal wins", () => {
   test.each(CALLS.map(([named, call, rule]) => [named, call, rule] as const))("%s: %p goes to %s", (_named, call, rule) => {
-    expect(ruleFor(call.gated)).toBe(rule)
+    expect(ruleFor(call)).toBe(rule)
   })
 
   test("the table reaches every rule", () => {
@@ -52,27 +57,34 @@ describe("how a command line is read for a reviewer request", () => {
 })
 
 describe("what each rule rules", () => {
-  test("a reviewer request is refused because the person chooses reviewers; an unread line says it could not be read", () => {
-    expect([reviewersRuling(command("gh pr edit 1 --add-reviewer someone").gated), reviewersRuling(toolCall("pr.requestReview", {}).gated), reviewersRuling(command("bash -c x").gated)]).toEqual([
-      { kind: "refuse", reason: PERSON_CHOOSES },
-      { kind: "refuse", reason: PERSON_CHOOSES },
-      { kind: "refuse", reason: UNREAD_LINE },
+  test("the reviewer's verdict is allowed and every other call of the reviewer refused", () => {
+    expect([reviewerRuling(toolCall("safety-rules.verdict", {}).gated).kind, reviewerRuling(command("touch made").gated), reviewerRuling(toolCall("tendy.peers", {}).gated)]).toEqual([
+      "allow",
+      { kind: "refuse", reason: REVIEWER_RUNS_NOTHING },
+      { kind: "refuse", reason: REVIEWER_RUNS_NOTHING },
+    ])
+  })
+
+  test("a reviewer request by command is refused because the person chooses reviewers, an unread line says it could not be read, and pr.requestReview goes to the reviewer needing the person's words", () => {
+    expect([reviewersRuling(command("gh pr edit 1 --add-reviewer someone").gated), reviewersRuling(command("bash -c x").gated), reviewersRuling(toolCall("pr.requestReview", {}).gated)]).toEqual([
+      { kind: "ruled", ruling: { kind: "refuse", reason: PERSON_CHOOSES } },
+      { kind: "ruled", ruling: { kind: "refuse", reason: UNREAD_LINE } },
+      { kind: "review", reason: REQUEST_NEEDS_WORDS, needsWords: true },
     ])
   })
 
   test("the shared rules' ruling stands as it is", () => {
     const allowed: Ruling = { kind: "allow", reason: "allowed by touch *", words: null }
     const refused: Ruling = { kind: "refuse", reason: "denied by rm *" }
-    expect([sharedRuling({ kind: "ruled", ruling: allowed }, CALLER), sharedRuling({ kind: "ruled", ruling: refused }, LISTENER)]).toEqual([allowed, refused])
+    expect([sharedRuling({ kind: "ruled", ruling: allowed }, CALLER), sharedRuling({ kind: "ruled", ruling: refused }, LISTENER)]).toEqual([
+      { kind: "ruled", ruling: allowed },
+      { kind: "ruled", ruling: refused },
+    ])
   })
 
-  test("a call left to judgment is allowed when a listener repeats it, and otherwise refused saying what the rules said, that no reviewer judges it yet, and that a saved decision can cover it", () => {
+  test("a call left to judgment is allowed when a listener repeats it, and otherwise goes to the reviewer with what the rules said, needing no words", () => {
     const left = { kind: "review", reason: "No allow, deny or check rule matched." } as const
     const byListener = sharedRuling(left, LISTENER)
-    const byCaller = sharedRuling(left, CALLER)
-    expect(byListener.kind).toBe("allow")
-    expect(byCaller.kind).toBe("refuse")
-    const reason = byCaller.kind === "refuse" ? byCaller.reason : ""
-    expect([reason.includes(left.reason), reason.includes("No reviewer judges"), reason.includes("a decision the person saves can cover it")]).toEqual([true, true, true])
+    expect([byListener.kind === "ruled" && byListener.ruling.kind, sharedRuling(left, CALLER)]).toEqual(["allow", { kind: "review", reason: left.reason, needsWords: false }])
   })
 })

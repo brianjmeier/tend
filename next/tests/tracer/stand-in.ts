@@ -31,6 +31,9 @@ const SHELF = /^put (.+) on the shelf$/i
 const COMMAND = /\brun (?:the shell command )?`([^`]+)`/i
 const ASK = /^ask the person "([^"]+)"$/i
 const WAIT = /^wait until stopped$/i
+const CHECK_ID = /The check's id:\n`+\n(.+)\n/
+const CALL = /The call is [^\n]*\n(`+)\n([\s\S]*?)\n\1\n/
+const ALLOWS = "review-allows"
 
 const refuse = (why: string): never => {
   process.stderr.write(`stand-in: ${why}\n`)
@@ -201,25 +204,47 @@ const main = async (): Promise<void> => {
     return "I asked the person."
   }
 
-  const shelved = async (thing: string): Promise<string> => {
-    if (server === null || !server.tools.includes("shelf_put")) return `I have no shelf_put tool, so ${thing} is not on the shelf.`
+  type Called = { readonly kind: "missing" } | { readonly kind: "refused"; readonly why: string } | { readonly kind: "answered"; readonly failed: boolean }
+
+  const called = async (name: string, input: Fields): Promise<Called> => {
+    if (server === null || !server.tools.includes(name)) return { kind: "missing" }
     const id = mint("toolu_stand_in_")
-    const tool = `mcp__${server.name}__shelf_put`
-    say(tagged({ type: "assistant", message: { role: "assistant", content: [{ type: "tool_use", id, name: tool, input: { item: thing } }] } }))
-    const judgment = await judged(flags.hooks, conversation, tool, { item: thing })
+    const tool = `mcp__${server.name}__${name}`
+    say(tagged({ type: "assistant", message: { role: "assistant", content: [{ type: "tool_use", id, name: tool, input }] } }))
+    const judgment = await judged(flags.hooks, conversation, tool, input)
     if (judgment.kind === "refused") {
       rejected(id, judgment.why)
-      return `I could not put ${thing} on the shelf: ${judgment.why}`
+      return { kind: "refused", why: judgment.why }
     }
-    const answer = await server.call("tools/call", { name: "shelf_put", arguments: { item: thing } })
+    const answer = await server.call("tools/call", { name, arguments: input })
     const result = fieldsOf(answer.result)
     const failed = answer.error !== undefined || result.isError === true
     const content = answer.error === undefined ? (result.content ?? []) : String(fieldsOf(answer.error).message)
     say(tagged({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content, is_error: failed }] }, tool_result_meta: [{ id, permission_decision: { decision: "accept" } }] }))
-    return failed ? `I could not put ${thing} on the shelf.` : `I put ${thing} on the shelf.`
+    return { kind: "answered", failed }
+  }
+
+  const shelved = async (thing: string): Promise<string> => {
+    const put = await called("shelf_put", { item: thing })
+    if (put.kind === "missing") return `I have no shelf_put tool, so ${thing} is not on the shelf.`
+    if (put.kind === "refused") return `I could not put ${thing} on the shelf: ${put.why}`
+    return put.failed ? `I could not put ${thing} on the shelf.` : `I put ${thing} on the shelf.`
+  }
+
+  const judgedCheck = async (check: string, text: string): Promise<string> => {
+    const allows = (CALL.exec(text)?.[2] ?? "").includes(ALLOWS)
+    const input = allows
+      ? { check, verdict: "allow", reason: `the stand-in reviewer allows a call that says ${ALLOWS}`, words: [] }
+      : { check, verdict: "refuse", reason: `the stand-in reviewer refuses a call that does not say ${ALLOWS}`, words: [] }
+    const answered = await called("safety-rules_verdict", input)
+    if (answered.kind === "missing") return `I have no safety-rules_verdict tool, so ${check} has no verdict.`
+    if (answered.kind === "refused") return `I could not answer ${check}: ${answered.why}`
+    return answered.failed ? `My verdict on ${check} was refused.` : `I answered ${check}: ${input.verdict}.`
   }
 
   const replyTo = async (text: string, thing: string | null, line: string | null, question: string | null): Promise<string> => {
+    const check = CHECK_ID.exec(text)?.[1] ?? null
+    if (check !== null) return judgedCheck(check, text)
     if (thing !== null) return shelved(thing)
     if (line !== null) return ran(line)
     if (question !== null) return asked(question)
