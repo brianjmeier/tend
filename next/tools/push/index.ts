@@ -1,0 +1,44 @@
+import { branchRef, defineTool, parseBranch, parseCommitId, refused, type Answer, type Branch, type NameRefusal } from "tend"
+
+const named = (refusal: NameRefusal): Answer => refused("invalid", `${JSON.stringify(refusal.text)} is no ${refusal.name}`)
+
+const isRefusal = (parsed: string | NameRefusal): parsed is NameRefusal => typeof parsed !== "string"
+
+const messageRefusal = (message: string): Answer | null => {
+  if (message.trim() === "") return refused("invalid", "a squash needs a message: say what the one commit does")
+  if (message.startsWith("-")) return refused("invalid", "a squash message may not start with -, which git would read as an option")
+  return null
+}
+
+export default defineTool({
+  id: "push",
+  settings: [],
+  secrets: [],
+  actions: {
+    push: {
+      says: "Pushes your worktree's head to a branch: with lease (a commit) it replaces the branch only while the remote still holds that commit, and without one it only fast-forwards.",
+      input: { branch: "string", lease: { type: "string", optional: true } },
+      onlyReads: false,
+      call: async (tend, input) => {
+        const branch = parseBranch(input.branch)
+        if (isRefusal(branch)) return named(branch)
+        const lease = input.lease === undefined ? null : parseCommitId(input.lease)
+        if (lease !== null && isRefusal(lease)) return named(lease)
+        return tend.push({ to: branchRef(branch), lease })
+      },
+    },
+    squash: {
+      says: "Squashes your branch into one commit, with the message given, on the point where it left base as last fetched, and answers that commit; push it afterwards with a lease.",
+      input: { base: "string", message: "string" },
+      onlyReads: false,
+      call: async (tend, input) => {
+        const base = parseBranch(input.base)
+        if (isRefusal(base)) return named(base)
+        return messageRefusal(input.message) ?? tend.squash(base satisfies Branch, input.message)
+      },
+    },
+  },
+  listens: [],
+  publishes: {},
+  ended: async () => {},
+})
