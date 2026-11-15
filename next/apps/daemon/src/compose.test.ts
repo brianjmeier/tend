@@ -6,6 +6,7 @@ import { join, resolve } from "node:path"
 import { GARDENER, ProgramName, startedBy, type Answer, type Json, type TendyId, type TendyLine, type TranscriptRow } from "../../../packages/protocol/src/index"
 import { fakeProgram, type FakeProgram } from "../../../packages/programs/src/fake"
 import { NONE } from "../../../packages/programs/src/index"
+import { fakeRepo } from "../../../packages/repo/src/fake"
 import type { Data } from "../../../packages/view/src/index"
 import { FAKE_START, manualClock } from "../../../packages/world/src/fake"
 import type { Command, Output, World } from "../../../packages/world/src/index"
@@ -73,7 +74,7 @@ const startedOn = async (world: World, code: string, build: (under: string) => B
   const under = await scratch()
   const runtime = createDaemonRuntime()
   const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, world)
-  const composed = running(await compose({ world, runtime, program, helper: HELPER, build: build(under), report: () => {}, under, code, home: await scratch(), system: "macos" }))
+  const composed = running(await compose({ world, runtime, program, helper: HELPER, build: build(under), report: () => {}, repo: fakeRepo(), holder: "the compose test", under, code, home: await scratch(), system: "macos" }))
   const app = new TextDecoder().decode(await world.files.read(composed.credential))
   return { under, socket: composed.socket, app, program, stop: () => runtime.dispose() }
 }
@@ -245,7 +246,7 @@ describe("where the daemon may run", () => {
       [`${home}/.config/tend/daemon`, `${support}/next`, `${elsewhere}/looks-fine/under`, "relative/folder"].map(async (under) => {
         const runtime = createDaemonRuntime()
         const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, realWorld())
-        const composed = await compose({ world: realWorld(), runtime, program, helper: HELPER, build: imported, report: () => {}, under, code: ACCEPTANCE, home, system: "macos" })
+        const composed = await compose({ world: realWorld(), runtime, program, helper: HELPER, build: imported, report: () => {}, repo: fakeRepo(), holder: "the compose test", under, code: ACCEPTANCE, home, system: "macos" })
         await runtime.dispose()
         return composed.kind
       }),

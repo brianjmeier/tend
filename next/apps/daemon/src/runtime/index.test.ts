@@ -3,12 +3,18 @@ import { resolve } from "node:path"
 
 import { GARDENER, RoleId, TendyId, type Answer, type Json } from "../../../../packages/protocol/src/index"
 import { done } from "../../../../packages/tend/src/answers"
-import type { Picks, Roster, RosterEntry } from "../../../../packages/tend/src/ports"
+import { fakeTurnEvents } from "../../../../packages/programs/src/fake"
+import { fakeRepo } from "../../../../packages/repo/src/fake"
+import { admission } from "../../../../packages/tend/src/admission"
+import type { Picks, RosterEntry } from "../../../../packages/tend/src/ports"
+import { fakeLookup, fakeRoster } from "../../../../packages/tend/src/testing/fakes"
 import { fakeWorld, FAKE_START } from "../../../../packages/world/src/fake"
 import { localMachine } from "../../../../packages/world/src/index"
 import { realWorld } from "../../../../packages/world/src/real"
 import { loadRegistry } from "../registry/index"
+import { openWriter } from "../state/index"
 import { runtime } from "./index"
+import { roleBookOf } from "./ports"
 
 const ACCEPTANCE = resolve(import.meta.dir, "../../../../tests/acceptance/code")
 const HOME = TendyId.spelled("t-home")
@@ -16,22 +22,32 @@ const BUILDER = TendyId.spelled("t-builder")
 
 const entry = (id: TendyId, role: string, parent: TendyId | null): RosterEntry => ({ id, name: id, role: RoleId.spelled(role), parent, machine: localMachine(), worktree: null, state: { kind: "idle" }, helping: null })
 
-const ROSTER: Roster = { entries: [entry(HOME, GARDENER, null), entry(BUILDER, "builder", HOME)] }
 
 const composed = async (picks: Picks) => {
   const loaded = await loadRegistry(realWorld().files, (path) => import(path), ACCEPTANCE)
   if (loaded.kind === "refused") throw new Error(loaded.why)
   const starts: string[] = []
-  const calls = runtime({
-    world: fakeWorld(FAKE_START).world,
+  const world = fakeWorld(FAKE_START).world
+  const roster = fakeRoster([entry(HOME, GARDENER, null), entry(BUILDER, "builder", HOME)])
+  const opened = await openWriter(world, "/state", "the runtime test", [])
+  if (opened.kind !== "opened") throw new Error(opened.kind)
+  const runner = runtime({
+    world,
     registry: () => loaded.registry,
-    roster: () => ROSTER,
+    lookup: fakeLookup(roster),
     picks: () => picks,
+    admit: admission(roster.roster, () => roleBookOf(loaded.registry)),
+    turns: fakeTurnEvents(),
+    safety: () => "reviewing",
+    writer: opened.writer,
+    repo: fakeRepo(),
+    report: () => {},
     start: async (by, role, brief) => {
       starts.push(`${by} started ${role}: ${brief}`)
       return done("started", "t-new")
     },
   })
+  const calls = { call: (tendy: TendyId, call: string, input: Json) => runner.call(tendy, call, input, null) }
   return { calls, starts }
 }
 
@@ -46,7 +62,7 @@ describe("the runtime's one call", () => {
     expect([valueOf(put), valueOf(peek)]).toEqual([{ items: ["jam"] }, { items: ["jam"] }])
   })
 
-  test("refuses a call the role does not pick, a name that is no call, an input of the wrong shape and a Tendy not on the roster", async () => {
+  test("refuses a call the role does not pick, a name that is no call, an input of the wrong shape and a Tendy not on the roster, which answers unknown", async () => {
     const { calls } = await composed(new Map())
     const answers = await Promise.all([
       calls.call(BUILDER, "shelf.count", {}),
@@ -54,7 +70,7 @@ describe("the runtime's one call", () => {
       calls.call(BUILDER, "shelf.put", { item: 3 }),
       calls.call(TendyId.spelled("t-gone"), "shelf.peek", {}),
     ])
-    expect(answers.map(kindOf)).toEqual(["denied", "invalid", "invalid", "gone"])
+    expect(answers.map(kindOf)).toEqual(["denied", "invalid", "invalid", "unknown"])
   })
 
   test("a supervisor picked over the Tendy rules before the action runs: it lets a read through and keeps a write from running", async () => {

@@ -1,0 +1,542 @@
+import { describe, expect, test } from "bun:test"
+
+import { GARDENER, RoleId, TendyId, type Answer, type Json, type RoleInfo } from "../../../../packages/protocol/src/index"
+import { fakeTurnEvents } from "../../../../packages/programs/src/fake"
+import { fakeRepo, type FakeRepo } from "../../../../packages/repo/src/fake"
+import { parseRemote, type Remote } from "../../../../packages/repo/src/index"
+import { admission } from "../../../../packages/tend/src/admission"
+import { done, refused } from "../../../../packages/tend/src/answers"
+import { defineRole, defineTool, type Role, type SupervisorDeclaration, type Tool } from "../../../../packages/tend/src/declare"
+import { actionOf, toolOf } from "../../../../packages/tend/src/ids"
+import type { Admit, GatedCall, Ruling, RosterEntry } from "../../../../packages/tend/src/ports"
+import { TOOL_DEADLINE_MS, type Tend } from "../../../../packages/tend/src/tend"
+import { fakeLookup, fakeRoster, type FakeRoster } from "../../../../packages/tend/src/testing/fakes"
+import { garden } from "../../../../packages/tend/src/testing/index"
+import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
+import { localMachine, parseBranch, parseMachineId, parseRefName, type Branch, type MachineId, type NameRefusal, type RefName } from "../../../../packages/world/src/index"
+import { CHECK_WAIT_MS } from "../gate/index"
+import type { Registry } from "../registry/index"
+import { openWriter, type Writer } from "../state/index"
+import { runtime, type Runtime } from "./index"
+import { roleBookOf } from "./ports"
+
+const HOME = TendyId.spelled("t-home")
+const BUILDER = TendyId.spelled("t-builder")
+const DIR = "/bench/state"
+const WORKTREE = "/work/builder"
+const PERSON = { kind: "person" } as const
+
+type Control = {
+  readonly events: string[]
+  ruling: (call: GatedCall) => Promise<Ruling>
+  held: Promise<void>
+  bySupervisor: (tend: Tend) => Promise<void>
+  byTool: (tend: Tend) => Promise<void>
+}
+
+const control = (): Control => ({
+  events: [],
+  ruling: async () => ({ kind: "allow", reason: "seen", words: null }),
+  held: Promise.resolve(),
+  bySupervisor: async () => {},
+  byTool: async () => {},
+})
+
+const kept = <T extends string>(found: T | NameRefusal): T => {
+  if (typeof found !== "string") throw new Error("a fixture name did not parse")
+  return found
+}
+
+const ref = (text: string): RefName => kept(parseRefName(text))
+
+const planted = (c: Control): { readonly tools: readonly Tool[]; readonly roles: readonly Role[] } => {
+  const shelf = defineTool({
+    id: "shelf",
+    settings: [],
+    secrets: [],
+    actions: {
+      put: {
+        says: "Puts an item on the shelf.",
+        input: { item: "string" },
+        onlyReads: false,
+        call: async (tend, input) => {
+          c.events.push("tool shelf.put")
+          let items: Json = []
+          await tend.store.update("items", (now) => {
+            items = [...(Array.isArray(now) ? now : []), input.item]
+            return items
+          })
+          return done("items", items)
+        },
+      },
+      peek: { says: "What is on the shelf.", input: {}, onlyReads: true, call: async (tend) => done("items", (await tend.store.get("items")) ?? []) },
+      count: {
+        says: "How many items.",
+        input: {},
+        onlyReads: true,
+        call: async (tend) => {
+          const items = await tend.store.get("items")
+          return done("count", Array.isArray(items) ? items.length : 0)
+        },
+      },
+    },
+    listens: [],
+    publishes: {},
+    ended: async (tend) => c.byTool(tend),
+  })
+  const probe = defineTool({
+    id: "probe",
+    settings: [],
+    secrets: [],
+    actions: {
+      hold: {
+        says: "Waits, then makes a call.",
+        input: { call: "string" },
+        onlyReads: true,
+        call: async (tend, input) => {
+          await c.held
+          return tend.call(input.call, input.call === "shelf.put" ? { item: "jam" } : {})
+        },
+      },
+      checked: { says: "What allowed it.", input: {}, onlyReads: true, call: async (tend) => done("checked", tend.checked() as unknown as Json) },
+      hang: {
+        says: "Never answers.",
+        input: {},
+        onlyReads: true,
+        call: async (tend) => {
+          tend.signal.addEventListener("abort", () => c.events.push("hang aborted"))
+          return new Promise<Answer>(() => {})
+        },
+      },
+      fall: {
+        says: "Throws.",
+        input: {},
+        onlyReads: true,
+        call: async () => {
+          throw new Error("the shelf fell over")
+        },
+      },
+      start: { says: "Starts once.", input: { key: "string", role: "string", brief: "string" }, onlyReads: false, call: async (tend, input) => tend.startOnce(input.key, input.role, input.brief) },
+    },
+    listens: [],
+    publishes: {},
+    ended: async () => {},
+  })
+  const git = defineTool({
+    id: "git",
+    settings: [],
+    secrets: [],
+    actions: {
+      push: { says: "Pushes.", input: { to: "string" }, onlyReads: false, call: async (tend, input) => tend.push({ to: ref(input.to), lease: null }) },
+      squash: { says: "Squashes.", input: { base: "string" }, onlyReads: false, call: async (tend, input) => tend.squash(kept(parseBranch(input.base)), "one commit") },
+    },
+    listens: [],
+    publishes: {},
+    ended: async () => {},
+  })
+  const look: SupervisorDeclaration<unknown> = {
+    id: "look",
+    when: async (_tend, call) => {
+      c.events.push(`gate ${call.gated.kind === "tool" ? call.gated.call : call.gated.kind}`)
+      return true
+    },
+    then: async (tend, call) => {
+      await c.bySupervisor(tend)
+      return c.ruling(call)
+    },
+  }
+  const role = (id: string, tools: readonly string[], supervises: readonly SupervisorDeclaration<unknown>[]): Role =>
+    defineRole({ id, tools, listens: [], supervises, skills: [], settings: [], secrets: [], template: "garden", helpers: [] })
+  const builds = ["shelf.put", "shelf.peek", "probe.hold", "probe.checked", "probe.hang", "probe.fall", "probe.start", "git.push", "git.squash"]
+  return {
+    tools: [shelf, probe, git],
+    roles: [role(GARDENER, [], []), role("builder", builds, []), role("fixer", ["shelf.count", "probe.hold"], []), role("watch", ["shelf.peek"], [look])],
+  }
+}
+
+const registryOf = (tools: readonly Tool[], roles: readonly Role[]): Registry => {
+  const byTool = new Map(tools.map((tool) => [tool.id, tool]))
+  const byRole = new Map(roles.map((role) => [role.id, role]))
+  return {
+    role: (id) => byRole.get(id) ?? null,
+    roles: () => roles.map((role, slot): RoleInfo => ({ id: role.id, name: role.id, slot, base: true, pickable: role.supervises.length === 0 })),
+    tool: (id) => byTool.get(id) ?? null,
+    action: (call) => byTool.get(toolOf(call))?.actions[actionOf(call)] ?? null,
+    listing: () => [],
+  }
+}
+
+const entry = (id: TendyId, role: string, parent: TendyId | null, worktree: string | null, machine: MachineId): RosterEntry => ({
+  id,
+  name: id,
+  role: RoleId.spelled(role),
+  parent,
+  machine,
+  worktree,
+  state: { kind: "idle" },
+  helping: null,
+})
+
+type Shared = { readonly c: Control; readonly fake: FakeWorld; readonly roster: FakeRoster; readonly repo: FakeRepo; readonly starts: string[] }
+
+type Bench = Shared & {
+  readonly calls: Runtime
+  readonly picks: Map<TendyId, readonly RoleId[]>
+  readonly writer: Writer
+  readonly reports: string[]
+  restart(order: (tools: readonly Tool[]) => readonly Tool[]): Promise<Bench>
+}
+
+const benchOn = async (shared: Shared, order: (tools: readonly Tool[]) => readonly Tool[], wrap: (real: Admit, c: Control) => Admit): Promise<Bench> => {
+  const { c, fake, roster, repo, starts } = shared
+  const opened = await openWriter(fake.world, DIR, "the bench", [])
+  if (opened.kind !== "opened") throw new Error(`the bench state did not open: ${opened.kind}`)
+  const fixture = planted(c)
+  const registry = registryOf(order(fixture.tools), fixture.roles)
+  const picks = new Map<TendyId, readonly RoleId[]>()
+  const reports: string[] = []
+  const calls = runtime({
+    world: fake.world,
+    registry: () => registry,
+    lookup: fakeLookup(roster),
+    picks: () => picks,
+    admit: wrap(admission(roster.roster, () => roleBookOf(registry)), c),
+    turns: fakeTurnEvents(),
+    safety: () => "reviewing",
+    writer: opened.writer,
+    repo,
+    report: (what) => reports.push(what),
+    start: async (by, role, brief) => {
+      starts.push(`${by} started ${role}: ${brief}`)
+      const id = TendyId.spelled(`t-started-${starts.length}`)
+      roster.put(entry(id, role, by, null, localMachine()))
+      return done("started", id)
+    },
+  })
+  return {
+    ...shared,
+    calls,
+    picks,
+    writer: opened.writer,
+    reports,
+    restart: async (reorder) => {
+      await calls.stop()
+      await opened.writer.close()
+      return benchOn(shared, reorder, wrap)
+    },
+  }
+}
+
+const asIs = (real: Admit): Admit => real
+
+const bench = (wrap: (real: Admit, c: Control) => Admit): Promise<Bench> => {
+  const roster = fakeRoster([entry(HOME, GARDENER, null, null, localMachine()), entry(BUILDER, "builder", HOME, WORKTREE, localMachine())])
+  return benchOn({ c: control(), fake: fakeWorld(FAKE_START), roster, repo: fakeRepo(), starts: [] }, (tools) => tools, wrap)
+}
+
+const flush = async (): Promise<void> => {
+  for (let turn = 0; turn < 50; turn += 1) await Promise.resolve()
+}
+
+const kindOf = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.kind.kind : answer.kind)
+const whyOf = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.why : "")
+const call = (b: Bench, name: string, input: Json): Promise<Answer> => b.calls.call(BUILDER, name, input, null)
+
+const held = (): { readonly promise: Promise<void>; release(): void } => {
+  const { promise, resolve } = Promise.withResolvers<void>()
+  return { promise, release: () => resolve() }
+}
+
+const ofTendy = (tend: Tend): TendyId => {
+  if (tend.caller.who.kind !== "tendy") throw new Error("not a Tendy's tend")
+  return tend.caller.who.tendy
+}
+
+const recording = (real: Admit, c: Control): Admit => ({
+  admit: (asked) => {
+    c.events.push(`admit ${asked.call}`)
+    return real.admit(asked)
+  },
+})
+
+describe("the order of a call", () => {
+  test("a refused admission never reaches the gate, and a refused verdict never reaches the tool", async () => {
+    const b = await bench((real, c) => ({
+      admit: (asked) => {
+        c.events.push(`admit ${asked.call}`)
+        return asked.call === "shelf.peek" ? { kind: "refused", refusal: { kind: { kind: "denied" }, why: "kept out at the door" } } : real.admit(asked)
+      },
+    }))
+    b.picks.set(HOME, [RoleId.spelled("watch")])
+    b.c.ruling = async () => ({ kind: "refuse", reason: "not today" })
+    const peek = await call(b, "shelf.peek", {})
+    const put = await call(b, "shelf.put", { item: "jam" })
+    expect([kindOf(peek), kindOf(put), b.c.events]).toEqual(["denied", "denied", ["admit shelf.peek", "admit shelf.put", "gate shelf.put"]])
+    expect(whyOf(put).startsWith("watch refused shelf.put: not today")).toBe(true)
+  })
+
+  test("an allowed call runs its tool after admit and gate, with the allow carried in", async () => {
+    const b = await bench(recording)
+    b.picks.set(HOME, [RoleId.spelled("watch")])
+    b.c.ruling = async () => ({ kind: "allow", reason: "it reads", words: null })
+    const checked = await call(b, "probe.checked", {})
+    const put = await call(b, "shelf.put", { item: "jam" })
+    expect(checked).toEqual(done("checked", [{ reason: "it reads", by: "watch", words: null }]))
+    expect([kindOf(put), b.c.events]).toEqual(["done", ["admit probe.checked", "gate probe.checked", "admit shelf.put", "gate shelf.put", "tool shelf.put"]])
+  })
+
+  test("a garden with no supervisor picked over the Tendy is judged by nobody, and its calls run", async () => {
+    const b = await bench(recording)
+    const put = await call(b, "shelf.put", { item: "jam" })
+    expect([put, b.c.events]).toEqual([done("items", ["jam"]), ["admit shelf.put", "tool shelf.put"]])
+  })
+})
+
+describe("one admission rule, on the garden and on the runtime", () => {
+  test("a call made from a Tend opened as a Builder that has since become a Fixer is admitted as a Fixer on both", async () => {
+    const b = await bench(asIs)
+    const gate = held()
+    b.c.held = gate.promise
+    const count = call(b, "probe.hold", { call: "shelf.count" })
+    const put = call(b, "probe.hold", { call: "shelf.put" })
+    await flush()
+    b.roster.put(entry(BUILDER, "fixer", HOME, WORKTREE, localMachine()))
+    gate.release()
+    const onRuntime = [await count, await put]
+    const g = garden(planted(control()))
+    const tend = g.wear("builder")
+    g.roster.put({ ...g.roster.roster().entries.find((one) => one.id === ofTendy(tend))!, role: RoleId.spelled("fixer") })
+    const onGarden = [await tend.call("shelf.count", {}), await tend.call("shelf.put", { item: "jam" })]
+    expect(onRuntime).toEqual(onGarden)
+    expect(onRuntime).toEqual([done("count", 0), refused("denied", "fixer does not pick shelf.put")])
+  })
+
+  test("a caller that left the roster is refused unknown on both, whether it calls anew or from a Tend it still holds", async () => {
+    const b = await bench(asIs)
+    const gate = held()
+    b.c.held = gate.promise
+    const nested = call(b, "probe.hold", { call: "shelf.peek" })
+    await flush()
+    b.roster.remove(BUILDER)
+    gate.release()
+    const onRuntime = [await nested, await call(b, "shelf.peek", {})]
+    const g = garden(planted(control()))
+    const tend = g.wear("builder")
+    await g.leave(ofTendy(tend))
+    const onGarden = await tend.call("shelf.peek", {})
+    expect([...onRuntime, onGarden].map(kindOf)).toEqual(["unknown", "unknown", "unknown"])
+    expect(onRuntime.map(whyOf)).toEqual([`no Tendy ${BUILDER} is on the roster`, `no Tendy ${BUILDER} is on the roster`])
+    expect(whyOf(onGarden)).toBe(`no Tendy ${ofTendy(tend)} is on the roster`)
+  })
+
+  test("a supervisor is admitted to what its role picks and a tool to every call, on both", async () => {
+    const answered = async (c: Control, run: () => Promise<void>): Promise<string[]> => {
+      const seen: string[] = []
+      c.bySupervisor = async (tend) => {
+        seen.push(tend.caller.kind, kindOf(await tend.call("shelf.peek", {})), kindOf(await tend.call("shelf.put", { item: "jam" })))
+      }
+      c.byTool = async (tend) => {
+        seen.push(tend.caller.kind, kindOf(await tend.call("shelf.put", { item: "jam" })), kindOf(await tend.call("shelf.count", {})))
+      }
+      await run()
+      return seen
+    }
+    const b = await bench(asIs)
+    const onRuntime = await answered(b.c, async () => {
+      b.picks.set(HOME, [RoleId.spelled("watch")])
+      await call(b, "shelf.peek", {})
+      b.roster.remove(BUILDER)
+      await flush()
+      await b.calls.stop()
+    })
+    const c = control()
+    const onGarden = await answered(c, async () => {
+      const g = garden(planted(c))
+      const tend = g.wear("builder")
+      g.supervise(g.home, "watch")
+      await tend.call("shelf.peek", {})
+      await g.leave(ofTendy(tend))
+    })
+    expect(onRuntime).toEqual(onGarden)
+    expect(onRuntime).toEqual(["supervisor", "done", "denied", "tool", "done", "done"])
+  })
+})
+
+describe("the gate in the call path", () => {
+  test("a check still undecided at the gate's wait answers queued on the gate, and its tool has not run", async () => {
+    const b = await bench(asIs)
+    b.picks.set(HOME, [RoleId.spelled("watch")])
+    b.c.ruling = () => new Promise(() => {})
+    const put = call(b, "shelf.put", { item: "jam" })
+    await flush()
+    b.fake.clock.advance(CHECK_WAIT_MS)
+    const answer = await put
+    expect([answer.kind === "queued" ? answer.condition.on : null, b.c.events]).toEqual([{ kind: "gate" }, ["gate shelf.put"]])
+  })
+
+  test("a ruling that asks the person answers an honest refusal, since asking is not wired, and the tool has not run", async () => {
+    const b = await bench(asIs)
+    b.picks.set(HOME, [RoleId.spelled("watch")])
+    b.c.ruling = async () => ({ kind: "ask", context: "a write", question: "Let it?", options: [] })
+    const put = await call(b, "shelf.put", { item: "jam" })
+    expect([kindOf(put), whyOf(put).startsWith("watch would ask the person about shelf.put, and asking the person is not wired"), b.c.events]).toEqual(["unreachable", true, ["gate shelf.put"]])
+  })
+
+  test("the journal shows a refused call, and the person's allow-once lets the same call run next time", async () => {
+    const b = await bench(asIs)
+    b.picks.set(HOME, [RoleId.spelled("watch")])
+    b.c.ruling = async () => ({ kind: "refuse", reason: "not today" })
+    await call(b, "shelf.put", { item: "jam" })
+    const [refusedCheck] = b.calls.journal()
+    const once = b.calls.allowOnce(refusedCheck!.check, PERSON)
+    const again = await call(b, "shelf.put", { item: "jam" })
+    expect([refusedCheck!.decided.kind, kindOf(once), again]).toEqual(["refused", "done", done("items", ["jam"])])
+    expect(kindOf(b.calls.dismiss(refusedCheck!.check, { kind: "tend" }))).toBe("denied")
+  })
+})
+
+describe("what a tool or role keeps", () => {
+  test("a tool's store is read back by a new runtime over the same state folder, with its tools in another order", async () => {
+    const b = await bench(asIs)
+    await call(b, "shelf.put", { item: "jam" })
+    const after = await b.restart((tools) => [...tools].reverse())
+    expect(await call(after, "shelf.peek", {})).toEqual(done("items", ["jam"]))
+  })
+
+  test("a call answers only after what it wrote has landed on the state document, one part per key", async () => {
+    const b = await bench(asIs)
+    const put = await call(b, "shelf.put", { item: "jam" })
+    const doc = b.writer.doc()
+    expect([put, [...doc.keys()], doc.part(doc.keys()[0]!)] as readonly unknown[]).toEqual([done("items", ["jam"]), ["tools/shelf/items"], ["jam"]])
+  })
+
+  test("a supervisor's store is named by the garden that picked it and its role", async () => {
+    const b = await bench(asIs)
+    b.picks.set(HOME, [RoleId.spelled("watch")])
+    b.c.bySupervisor = async (tend) => {
+      await tend.store.put("seen", 1)
+    }
+    await call(b, "shelf.peek", {})
+    expect([...b.writer.doc().keys()] as readonly string[]).toEqual(["roles/t-home/watch/seen"])
+  })
+})
+
+describe("deadlines, crashes and cancels", () => {
+  test("a call past its deadline is cancelled through its signal, answers a refusal naming the tool and the limit, and is reported once", async () => {
+    const b = await bench(asIs)
+    const hang = call(b, "probe.hang", {})
+    await flush()
+    b.fake.clock.advance(TOOL_DEADLINE_MS)
+    const answer = await hang
+    await flush()
+    expect([kindOf(answer), whyOf(answer), b.c.events, b.reports]).toEqual(["unreachable", "probe.hang did not answer within 60 s, so it was cancelled", ["hang aborted"], ["probe.hang ran past its deadline"]])
+  })
+
+  test("a tool that throws ends its call as unreachable with its message reported once, and the next call runs", async () => {
+    const b = await bench(asIs)
+    const fell = await call(b, "probe.fall", {})
+    const peek = await call(b, "shelf.peek", {})
+    expect([kindOf(fell), whyOf(fell), b.reports, peek]).toEqual(["unreachable", "probe.fall failed: the shelf fell over", ["probe.fall crashed"], done("items", [])])
+  })
+
+  test("a call cancelled while the gate decides ends at once, and the verdict that comes after never runs the tool", async () => {
+    const b = await bench(asIs)
+    b.picks.set(HOME, [RoleId.spelled("watch")])
+    const verdict = Promise.withResolvers<Ruling>()
+    b.c.ruling = () => verdict.promise
+    const caller = new AbortController()
+    const put = b.calls.call(BUILDER, "shelf.put", { item: "jam" }, caller.signal)
+    await flush()
+    const listed = b.calls.live()
+    caller.abort(new Error("the person pressed stop"))
+    const answer = await put
+    verdict.resolve({ kind: "allow", reason: "late", words: null })
+    await flush()
+    expect(listed.map((one) => [one.caller.who, one.call, one.since])).toEqual([[{ kind: "tendy", tendy: BUILDER }, "shelf.put", new Date(FAKE_START).toISOString()]])
+    expect([kindOf(answer), whyOf(answer), b.c.events, b.calls.live()]).toEqual(["gone", "the call was cancelled: the person pressed stop", ["gate shelf.put"], []])
+  })
+
+  test("a live call is cancelled by its check id, and only that call ends", async () => {
+    const b = await bench(asIs)
+    const hang = call(b, "probe.hang", {})
+    await flush()
+    const [first] = b.calls.live()
+    const cancelled = b.calls.cancel(first!.check)
+    const answer = await hang
+    const peek = await call(b, "shelf.peek", {})
+    expect([cancelled, kindOf(answer), b.calls.cancel(first!.check), peek]).toEqual([true, "gone", false, done("items", [])])
+  })
+
+  test("stopping the runtime cancels every live call", async () => {
+    const b = await bench(asIs)
+    const hangs = [call(b, "probe.hang", {}), call(b, "probe.hang", {})]
+    await flush()
+    await b.calls.stop()
+    const answers = await Promise.all(hangs)
+    expect(answers.map(whyOf)).toEqual(["the call was cancelled: the daemon is stopping", "the call was cancelled: the daemon is stopping"])
+  })
+})
+
+describe("push and squash", () => {
+  const ORIGIN: Remote = kept(parseRemote("git@example.com:tend/garden.git"))
+  const OWN: Branch = kept(parseBranch("builder-1"))
+
+  const withWorktree = async (b: Bench): Promise<void> => {
+    b.repo.serve(ORIGIN)
+    const ensured = await b.repo.ensure(ORIGIN, null)
+    if (ensured.kind !== "ensured") throw new Error("the fake remote did not clone")
+    await b.repo.addWorktree(ensured.dir, OWN, WORKTREE)
+    b.repo.commit(WORKTREE)
+  }
+
+  test("a push of the branch the caller's worktree holds reaches the port; any other ref is refused naming the branch it may push, and never reaches it", async () => {
+    const b = await bench(asIs)
+    await withWorktree(b)
+    const main = b.repo.tip(ORIGIN, ref("refs/heads/main"))
+    const own = await call(b, "git.push", { to: "refs/heads/builder-1" })
+    const others = await Promise.all(["refs/heads/main", "refs/tend/builder-1", "refs/tags/v1"].map((to) => call(b, "git.push", { to })))
+    expect([own, b.repo.tip(ORIGIN, ref("refs/heads/builder-1")) !== null, b.repo.tip(ORIGIN, ref("refs/heads/main"))]).toEqual([done("pushed", "refs/heads/builder-1"), true, main])
+    expect(others.map(kindOf)).toEqual(["denied", "denied", "denied"])
+    expect(whyOf(others[0]!)).toBe("this worktree may push only refs/heads/builder-1, the branch it holds, not refs/heads/main")
+    expect([b.repo.tip(ORIGIN, ref("refs/tend/builder-1")), b.repo.tip(ORIGIN, ref("refs/tags/v1"))]).toEqual([null, null])
+  })
+
+  test("a squash goes to the port from the caller's worktree", async () => {
+    const b = await bench(asIs)
+    await withWorktree(b)
+    expect(kindOf(await call(b, "git.squash", { base: "main" }))).toBe("done")
+  })
+
+  test("a caller with no worktree, or one on another machine, is refused naming why", async () => {
+    const b = await bench(asIs)
+    await withWorktree(b)
+    b.roster.put(entry(BUILDER, "builder", HOME, null, localMachine()))
+    const none = await call(b, "git.push", { to: "refs/heads/builder-1" })
+    b.roster.put(entry(BUILDER, "builder", HOME, WORKTREE, kept(parseMachineId("studio"))))
+    const away = await call(b, "git.push", { to: "refs/heads/builder-1" })
+    expect([kindOf(none), whyOf(none), kindOf(away), whyOf(away)]).toEqual([
+      "invalid",
+      `${BUILDER} has no worktree`,
+      "unreachable",
+      `${BUILDER} stands on studio; reaching a worktree on another machine is not wired yet`,
+    ])
+  })
+})
+
+describe("startOnce", () => {
+  test("a start repeated under its key after a restart starts nothing and answers the Tendy it started the first time", async () => {
+    const b = await bench(asIs)
+    const first = await call(b, "probe.start", { key: "review-1", role: "fixer", brief: "fix it" })
+    const after = await b.restart((tools) => tools)
+    const again = await call(after, "probe.start", { key: "review-1", role: "fixer", brief: "fix it" })
+    const other = await call(after, "probe.start", { key: "review-1", role: "watch", brief: "fix it" })
+    expect([first, again, b.starts]).toEqual([done("started", "t-started-1"), done("started", "t-started-1"), [`${BUILDER} started fixer: fix it`]])
+    expect([kindOf(other), whyOf(other)]).toEqual(["invalid", "review-1 already started t-started-1 wearing fixer; another role or brief takes another key"])
+  })
+
+  test("two starts under one key at once start one Tendy", async () => {
+    const b = await bench(asIs)
+    const both = await Promise.all([1, 2].map(() => call(b, "probe.start", { key: "k", role: "fixer", brief: "b" })))
+    expect([both, b.starts.length]).toEqual([[done("started", "t-started-1"), done("started", "t-started-1")], 1])
+  })
+})

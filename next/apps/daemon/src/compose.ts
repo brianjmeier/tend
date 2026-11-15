@@ -1,17 +1,22 @@
 import type { Program } from "../../../packages/programs/src/index"
+import type { Repo } from "../../../packages/repo/src/index"
+import { admission } from "../../../packages/tend/src/admission"
 import { refused } from "../../../packages/tend/src/answers"
 import { installForHome, type System } from "../../../packages/world/src/install"
 import { localMachine, type World } from "../../../packages/world/src/index"
 import { loadCode, type Build } from "./loader/index"
 import type { Registry } from "./registry/index"
 import { runs, type Helper } from "./runs/index"
-import { runtime as callRuntime } from "./runtime/index"
+import type { Safety } from "./gate/index"
+import { runtime as callRuntime, type Runtime } from "./runtime/index"
+import { roleBookOf, rosterLookup, spokenTurns } from "./runtime/ports"
 import type { DaemonRuntime } from "./scope/daemon-runtime"
 import type { Report } from "./scope/task"
 import { procedure, serve } from "./serve/index"
 import { pulse } from "./serve/pulse"
+import { openWriter } from "./state/index"
 import { tendies } from "./tendies/index"
-import { turns } from "./turns/index"
+import { turns, type Turns } from "./turns/index"
 
 export type Composition = {
   readonly world: World
@@ -20,6 +25,8 @@ export type Composition = {
   readonly helper: Helper
   readonly build: Build
   readonly report: Report
+  readonly repo: Repo
+  readonly holder: string
   readonly under: string
   readonly code: string
   readonly home: string
@@ -31,6 +38,8 @@ export type Composed =
   | { readonly kind: "refused"; readonly why: string }
 
 const CREDENTIAL_BYTES = 32
+
+const reviewing = (): Safety => "reviewing"
 
 const hex = (bytes: Uint8Array): string => [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("")
 
@@ -66,9 +75,19 @@ const callOf =
   }
 
 export const compose = async (composition: Composition): Promise<Composed> => {
-  const { world, runtime, program, helper, build, report, under, code, home, system } = composition
+  const { world, runtime, program, helper, build, report, repo, holder, under, code, home, system } = composition
   const refusal = await refusedUnder(world, under, home, system)
   if (refusal !== null) return { kind: "refused", why: refusal }
+  const state = `${under}/state`
+  const opened = await openWriter(world, state, holder, [])
+  if (opened.kind === "held") return { kind: "refused", why: `${state} is held by ${opened.holder}: another daemon runs on this folder` }
+  if (opened.kind === "newer") return { kind: "refused", why: `${state} was written by a newer daemon (state version ${opened.version})` }
+  const writer = opened.writer
+  let calls: Runtime | null = null
+  runtime.scope("serve").own(async () => {
+    await calls?.stop()
+    await writer.close()
+  })
   const loading = new AbortController()
   runtime.scope("serve").own(() => loading.abort())
   const loaded = await loadCode(world, build, code, loading.signal)
@@ -81,15 +100,30 @@ export const compose = async (composition: Composition): Promise<Composed> => {
 
   const changes = pulse()
   const said = turns(callOf(registry), changes.touch)
+  const spoken = spokenTurns()
+  const told: Turns = {
+    ...said,
+    said: (tendy, words) => {
+      said.said(tendy, words)
+      spoken.said(tendy)
+    },
+  }
   const ran = runs({ world, program, scope: runtime.scope("runs"), report, under, socket, helper, heard: said.heard })
-  const roster = tendies({ world, registry, runs: ran, turns: said, touched: changes.touch })
-  const calls = callRuntime({
+  const roster = tendies({ world, registry, runs: ran, turns: told, touched: changes.touch })
+  const running = callRuntime({
     world,
     registry,
-    roster: roster.roster,
+    lookup: rosterLookup(roster.roster, changes, report),
     picks: roster.picks,
+    admit: admission(roster.roster, () => roleBookOf(registry())),
+    turns: spoken.events,
+    safety: reviewing,
+    writer,
+    repo,
+    report,
     start: (by, role, brief) => roster.start({ role, parent: by, brief, machine: localMachine() }),
   })
+  calls = running
 
   const closing = new AbortController()
   const door = serve({
@@ -103,14 +137,14 @@ export const compose = async (composition: Composition): Promise<Composed> => {
       procedure("tendies.say", "app", (input) => roster.say(input)),
       procedure("tendies.transcript", "app", async (input) => said.transcript(input.tendy)),
       procedure("tendies.state", "app", async (input) => said.state(input.tendy)),
-      procedure("tools.call", "tendy", async (input, as) => (as.kind === "tendy" ? calls.call(as.tendy, input.call, input.input) : refused("denied", "a tool is called by a Tendy"))),
+      procedure("tools.call", "tendy", async (input, as) => (as.kind === "tendy" ? running.call(as.tendy, input.call, input.input, null) : refused("denied", "a tool is called by a Tendy"))),
     ],
     mcp: {
       list: (tendy) => {
         const entry = roster.roster().entries.find((one) => one.id === tendy)
         return entry === undefined ? [] : registry().listing(entry.role)
       },
-      call: (tendy, call, input) => calls.call(tendy, call, input),
+      call: (tendy, call, input) => running.call(tendy, call, input, null),
     },
     data: roster.data,
     pulse: changes,

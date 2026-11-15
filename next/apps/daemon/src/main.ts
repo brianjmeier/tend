@@ -1,6 +1,7 @@
 import { resolve } from "node:path"
 
 import { claudeCode } from "../../../packages/programs/src/claude-code/index"
+import { gitRepo } from "../../../packages/repo/src/real"
 import { realWorld } from "../../../packages/world/src/real"
 import { compose } from "./compose"
 import { realBuild } from "./loader/real"
@@ -67,6 +68,11 @@ const composed = await runtime.boot(() =>
     helper: { command: process.execPath, args: [resolve(import.meta.dir, "../../helper/src/main.ts")] },
     build: realBuild(`${resolve(flags["--under"])}/builds`, { tend: resolve(import.meta.dir, "../../../packages/tend/src/index.ts") }),
     report,
+    repo: gitRepo(world, `${resolve(flags["--under"])}/repos`, [
+      ["PATH", world.env.var("PATH") ?? "/usr/bin:/bin"],
+      ["HOME", world.env.var("HOME") ?? "/"],
+    ]),
+    holder: `the tend daemon with pid ${process.pid}`,
     under: resolve(flags["--under"]),
     code: resolve(flags["--code"]),
     home: world.env.var("HOME") ?? "/",

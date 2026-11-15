@@ -1,92 +1,245 @@
-import { CheckId, closest, type Answer, type Json, type RoleId, type TendyId } from "../../../../packages/protocol/src/index"
-import { refused } from "../../../../packages/tend/src/answers"
-import { CallName, toolOf } from "../../../../packages/tend/src/ids"
-import { getTendy, supervisorCaller, supervisorsOver, tendyCaller, weigh, type Allowed, type Caller, type GatedCall, type MadeBy, type Picks, type Roster } from "../../../../packages/tend/src/ports"
-import { hear, refusedBy, runAction, type Host, type Opening, type Store, type Written } from "../../../../packages/tend/src/tend"
-import type { World } from "../../../../packages/world/src/index"
+import { CheckId, closest, isRecord, RoleId, startedBy, type Answer, type At, type Hand, type Json, type TendyId } from "../../../../packages/protocol/src/index"
+import type { TurnEvents } from "../../../../packages/programs/src/index"
+import type { Repo, RepoFault } from "../../../../packages/repo/src/index"
+import { InputShapeRefused, validateActionInput } from "../../../../packages/tend/src/action-schema"
+import { done, queued, refused } from "../../../../packages/tend/src/answers"
+import type { Action } from "../../../../packages/tend/src/declare"
+import { CallName, toolOf, type ToolId } from "../../../../packages/tend/src/ids"
+import {
+  getTendy,
+  standsIn,
+  supervisorCaller,
+  supervisorsOver,
+  tendyCaller,
+  toolCaller,
+  weigh,
+  type Admit,
+  type Allowed,
+  type Caller,
+  type Checker,
+  type GatedCall,
+  type MadeBy,
+  type Picks,
+  type RosterEntry,
+  type TendyLookup,
+} from "../../../../packages/tend/src/ports"
+import { hear, openTend, refusedBy, TOOL_DEADLINE_MS, withTend, wordsOf, type Host, type Opening, type Store } from "../../../../packages/tend/src/tend"
+import { branchRef, localMachine, sleep, type Branch, type World } from "../../../../packages/world/src/index"
+import { gate, type Check, type Safety } from "../gate/index"
 import type { Registry } from "../registry/index"
+import type { Report } from "../scope/task"
+import type { Writer } from "../state/index"
+import { partKey, storeOver } from "./stores"
 
 export type RuntimeOptions = {
   readonly world: World
   readonly registry: () => Registry
-  readonly roster: () => Roster
+  readonly lookup: TendyLookup
   readonly picks: () => Picks
+  readonly admit: Admit
+  readonly turns: TurnEvents
+  readonly safety: (garden: TendyId) => Safety
+  readonly writer: Writer
+  readonly repo: Repo
+  readonly report: Report
   readonly start: (by: TendyId, role: RoleId, brief: string) => Promise<Answer>
 }
 
+export type LiveCall = { readonly check: CheckId; readonly caller: Caller; readonly call: string; readonly since: At }
+
 export type Runtime = {
-  call(tendy: TendyId, call: string, input: Json): Promise<Answer>
+  call(tendy: TendyId, call: string, input: Json, signal: AbortSignal | null): Promise<Answer>
+  live(): readonly LiveCall[]
+  cancel(check: CheckId): boolean
+  journal(): readonly Check[]
+  allowOnce(check: CheckId, by: Hand): Answer
+  dismiss(check: CheckId, by: Hand): Answer
+  stop(): Promise<void>
 }
 
-const memStore = (): Store => {
-  const values = new Map<string, Json>()
-  const written: Written = { kind: "written" }
-  return {
-    get: async (key) => values.get(key) ?? null,
-    put: async (key, value) => {
-      values.set(key, value)
-      return written
-    },
-    remove: async (key) => {
-      values.delete(key)
-      return written
-    },
-    keys: async () => [...values.keys()].sort(),
-    update: async (key, change) => {
-      const next = change(values.get(key) ?? null)
-      if (next === null) values.delete(key)
-      else values.set(key, next)
-      return written
-    },
-  }
-}
+type Live = { readonly line: LiveCall; readonly stop: AbortController; readonly settled: Promise<Answer> }
+
+type Worktree = { readonly kind: "worktree"; readonly at: string; readonly branch: Branch } | { readonly kind: "refused"; readonly answer: Answer }
+
+type Kept = { readonly tendy: TendyId; readonly role: string; readonly brief: string }
+
+const UNWORN = RoleId.spelled("unworn")
 
 const notWired = (verb: string): Answer => refused("unreachable", `${verb} is not wired in the daemon yet`)
 
-export const runtime = (options: RuntimeOptions): Runtime => {
-  const { world, registry, roster, picks, start } = options
-  const stores = new Map<string, Store>()
-  const storeOf = (scope: string): Store => {
-    const found = stores.get(scope)
-    if (found !== undefined) return found
-    const made = memStore()
-    stores.set(scope, made)
-    return made
-  }
+const cancelled = (signal: AbortSignal): Answer => refused("gone", `the call was cancelled: ${wordsOf(signal.reason)}`)
 
+const faulted = (fault: RepoFault): Answer => {
+  if (fault.kind === "unreachable") return refused("unreachable", fault.why)
+  if (fault.kind === "missing") return refused("gone", `${fault.path} is not there`)
+  if (fault.kind === "taken") return refused("invalid", `${fault.branch} is checked out at ${fault.at}`)
+  if (fault.kind === "rejected") return refused("invalid", `${fault.to} was rejected: ${fault.why}`)
+  if (fault.kind === "dirty") return refused("invalid", `${fault.path} has changes that are not committed`)
+  return refused("denied", fault.why)
+}
+
+const keptOf = (part: Json | null): Kept | null =>
+  isRecord(part) && typeof part.tendy === "string" && typeof part.role === "string" && typeof part.brief === "string" ? { tendy: part.tendy as TendyId, role: part.role, brief: part.brief } : null
+
+export const runtime = (options: RuntimeOptions): Runtime => {
+  const { world, registry, lookup, picks, admit, turns, safety, writer, repo, report, start } = options
+  const life = new AbortController()
+  const live = new Map<CheckId, Live>()
+  const endings = new Set<Promise<void>>()
+  const asked = new Set<CheckId>()
+  const starting = new Map<string, Promise<Answer>>()
+  const at = (): At => new Date(world.clock.now()).toISOString()
+
+  const toolStore = (tool: ToolId): Store => storeOver(writer, ["tools", tool])
+  const roleStore = (garden: TendyId, role: RoleId): Store => storeOver(writer, ["roles", garden, role])
   const opening = (caller: Caller, madeBy: MadeBy, store: Store, allowed: readonly Allowed[]): Opening => ({ host, caller, madeBy, world, store, allowed })
 
-  const callAs = async (caller: Caller, tendy: TendyId, text: string, input: Json, madeBy: MadeBy): Promise<Answer> => {
-    const parsed = CallName.parse(text)
-    if (parsed.kind === "refused") return refused("invalid", `${text} is not a call: name it tool.action`)
+  const checker: Checker = {
+    check: async (gated) => {
+      const who = gated.caller.who
+      if (who.kind !== "tendy") return { kind: "allowed", allowed: [] }
+      const code = registry()
+      const over = supervisorsOver(lookup.now(), picks(), who.tendy)
+      const heard = await hear(over, gated, (role) => code.role(role)?.supervises ?? [], (picked) => opening(supervisorCaller(picked), { kind: "caller" }, roleStore(picked.by, picked.role), []))
+      const weighed = weigh(heard)
+      if (weighed.kind !== "asking") return weighed
+      const by = weighed.asks[0]!.by
+      const call = gated.gated.kind === "tool" ? gated.gated.call : gated.gated.kind
+      asked.add(gated.check)
+      return { kind: "refused", reason: `${by} would ask the person about ${call}, and asking the person is not wired in the daemon yet`, by }
+    },
+  }
+  const judged = gate(checker, safety, lookup, turns, world, life.signal)
+
+  const runTool = async (on: Opening, call: CallName, action: Action, input: Json, signal: AbortSignal): Promise<Answer> => {
+    const decoded = ((): { readonly kind: "decoded"; readonly input: unknown } | { readonly kind: "refused"; readonly answer: Answer } => {
+      try {
+        return { kind: "decoded", input: validateActionInput(action.input, input) }
+      } catch (error) {
+        if (error instanceof InputShapeRefused) return { kind: "refused", answer: refused("invalid", `${call}: ${error.message}`) }
+        throw error
+      }
+    })()
+    if (decoded.kind === "refused") return decoded.answer
+    if (signal.aborted) return cancelled(signal)
+    const opened = openTend(on)
+    const over = new AbortController()
+    const stopped = Promise.withResolvers<Answer>()
+    const stop = (): void => stopped.resolve(cancelled(signal))
+    signal.addEventListener("abort", stop, { once: true })
+    const late = sleep(world.clock, TOOL_DEADLINE_MS, over.signal).then(
+      () => {
+        const why = `${call} did not answer within ${TOOL_DEADLINE_MS / 1000} s, so it was cancelled`
+        report(`${call} ran past its deadline`, new Error(why))
+        return refused("unreachable", why)
+      },
+      () => new Promise<Answer>(() => {}),
+    )
+    const calling = Promise.resolve()
+      .then(() => action.call(opened.tend, decoded.input as never))
+      .catch((error: unknown) => {
+        if (!opened.tend.signal.aborted) report(`${call} crashed`, error)
+        return refused("unreachable", `${call} failed: ${wordsOf(error)}`)
+      })
+    try {
+      return await Promise.race([calling, stopped.promise, late])
+    } finally {
+      signal.removeEventListener("abort", stop)
+      over.abort()
+      opened.end()
+    }
+  }
+
+  const through = async (check: CheckId, claimed: Caller, name: string, input: Json, madeBy: MadeBy, signal: AbortSignal): Promise<Answer> => {
+    if (signal.aborted) return cancelled(signal)
+    const parsed = CallName.parse(name)
+    if (parsed.kind === "refused") return refused("invalid", `${name} is not a call: name it tool.action`)
     const call = parsed.id
-    const entry = getTendy(roster(), tendy)
-    if (entry === null) return refused("gone", `${tendy} is not on the roster`)
+    const admission = admit.admit({ caller: claimed, call, input })
+    if (admission.kind === "refused") return { kind: "refused", refusal: admission.refusal }
+    if (signal.aborted) return cancelled(signal)
+    const caller = admission.admitted.caller
     const code = registry()
-    const role = code.role(entry.role)
-    if (role === null || !role.tools.includes(call)) return refused("denied", `${entry.role} does not pick ${call}`)
     const action = code.action(call)
-    if (action === null) return refused({ kind: "unknown", closest: closest(call, role.tools) }, `no tool action is called ${call}`)
-    const gated: GatedCall = { check: CheckId.spelled(`check-${world.ids.mint()}`), caller, gated: { kind: "tool", call, input, onlyReads: action.onlyReads }, at: new Date(world.clock.now()).toISOString(), madeBy }
-    const over = supervisorsOver(roster(), picks(), tendy)
-    const weighed = weigh(await hear(over, gated, (id) => code.role(id)?.supervises ?? [], (picked) => opening(supervisorCaller(picked), { kind: "caller" }, storeOf(`role:${picked.role}`), [])))
-    if (weighed.kind === "refused") return refusedBy(weighed.by, call, weighed.reason)
-    if (weighed.kind === "asking") return refused("unreachable", `${weighed.asks[0]!.by} would ask the person about ${call}, and asking the person is not wired in the daemon yet`)
-    return runAction(opening(caller, madeBy, storeOf(`tool:${toolOf(call)}`), weighed.allowed), call, action, input)
+    if (action === null) return refused({ kind: "unknown", closest: closest(call, caller.role === null ? [] : (code.role(caller.role)?.tools ?? [])) }, `no tool action is called ${call}`)
+    const gated: GatedCall = { check, caller, gated: { kind: "tool", call, input, onlyReads: action.onlyReads }, at: at(), madeBy }
+    const judgment = await judged.judge(gated, signal).catch((error: unknown) => {
+      if (signal.aborted) return null
+      throw error
+    })
+    const unasked = asked.delete(check)
+    if (judgment === null || signal.aborted) return cancelled(signal)
+    if (judgment.kind === "pending") return queued(`the gate to decide ${check}`, judgment.asks.length > 0 ? { kind: "asks", asks: judgment.asks } : "gate")
+    if (judgment.kind === "refused" && unasked) return refused("unreachable", judgment.reason)
+    if (judgment.kind === "refused") return judgment.by === null ? refused("denied", `${call} was refused: ${judgment.reason}`) : refusedBy(judgment.by, call, judgment.reason)
+    return runTool(opening(caller, madeBy, toolStore(toolOf(call)), judgment.allowed), call, action, input, signal)
+  }
+
+  const called = async (caller: Caller, name: string, input: Json, madeBy: MadeBy, from: AbortSignal | null): Promise<Answer> => {
+    const check = CheckId.spelled(`check-${world.ids.mint()}`)
+    const stop = new AbortController()
+    const signal = AbortSignal.any(from === null ? [life.signal, stop.signal] : [life.signal, stop.signal, from])
+    const settled = through(check, caller, name, input, madeBy, signal).catch((error: unknown) => {
+      report(`${name} failed in the runtime`, error)
+      return refused("unreachable", `${name} failed: ${wordsOf(error)}`)
+    })
+    live.set(check, { line: { check, caller, call: name, since: at() }, stop, settled })
+    try {
+      return await settled
+    } finally {
+      live.delete(check)
+    }
+  }
+
+  const worktreeOf = async (caller: Caller): Promise<Worktree> => {
+    const no = (answer: Answer): Worktree => ({ kind: "refused", answer })
+    if (caller.who.kind !== "tendy") return no(refused("invalid", `a ${caller.kind} has no worktree of its own; only a Tendy pushes or squashes, from its worktree`))
+    const entry = getTendy(lookup.now(), caller.who.tendy)
+    if (entry === null) return no(refused({ kind: "unknown", closest: [] }, `no Tendy ${caller.who.tendy} is on the roster`))
+    if (entry.machine !== localMachine()) return no(refused("unreachable", `${entry.name} stands on ${entry.machine}; reaching a worktree on another machine is not wired yet`))
+    if (entry.worktree === null) return no(refused("invalid", `${entry.name} has no worktree`))
+    const clones = await repo.clones()
+    if (clones.kind !== "clones") return no(faulted(clones))
+    for (const clone of clones.clones) {
+      const listed = await repo.worktrees(clone.dir)
+      if (listed.kind !== "worktrees") return no(faulted(listed))
+      const found = listed.worktrees.find((one) => one.at === entry.worktree)
+      if (found !== undefined) return { kind: "worktree", at: found.at, branch: found.branch }
+    }
+    return no(refused("gone", `the repository lists no worktree at ${entry.worktree}, where ${entry.name}'s should be`))
+  }
+
+  const startKept = async (by: TendyId, role: RoleId, brief: string, key: string): Promise<Answer> => {
+    const part = partKey(["starts", by, key])
+    const first = keptOf(writer.doc().part(part))
+    if (first !== null && first.role === role && first.brief === brief) return done("started", first.tendy)
+    if (first !== null) return refused("invalid", `${key} already started ${first.tendy} wearing ${first.role}; another role or brief takes another key`)
+    const answer = await start(by, role, brief)
+    const tendy = startedBy(answer)
+    if (tendy !== null) await writer.commit(() => new Map([[part, { tendy, role, brief }]]))
+    return answer
+  }
+
+  const startOnce = (by: TendyId, role: RoleId, brief: string, key: string): Promise<Answer> => {
+    const named = `${by} ${key}`
+    const kept = (): Promise<Answer> => startKept(by, role, brief, key)
+    const before = starting.get(named)
+    const next = before === undefined ? kept() : before.then(kept, kept)
+    starting.set(named, next)
+    void next.finally(() => {
+      if (starting.get(named) === next) starting.delete(named)
+    }).catch(() => undefined)
+    return next
   }
 
   const host: Host = {
-    call: async (tend, call, input) => {
-      const who = tend.caller.who
-      if (who.kind !== "tendy") return notWired("a call made by anyone but a Tendy")
-      return callAs(tend.caller, who.tendy, call, input, tend.madeBy)
-    },
+    call: (tend, call, input) => called(tend.caller, call, input, tend.madeBy, tend.signal),
     handOff: async () => notWired("tend.handOff"),
     start: async (tend, role, brief, once) => {
       const who = tend.caller.who
       if (who.kind !== "tendy") return notWired("a start made by anyone but a Tendy")
-      if (once !== null) return notWired("tend.startOnce")
-      return start(who.tendy, role, brief)
+      if (once === null) return start(who.tendy, role, brief)
+      return startOnce(who.tendy, role, brief, once)
     },
     end: async () => notWired("tend.end"),
     ask: async () => notWired("tend.ask"),
@@ -100,20 +253,71 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     listen: async () => notWired("tend.listen"),
     unlisten: async () => notWired("tend.unlisten"),
     listeners: () => [],
-    push: async () => notWired("tend.push"),
-    squash: async () => notWired("tend.squash"),
+    push: async (tend, push) => {
+      const from = await worktreeOf(tend.caller)
+      if (from.kind === "refused") return from.answer
+      const own = branchRef(from.branch)
+      if (push.to !== own) return refused("denied", `this worktree may push only ${own}, the branch it holds, not ${push.to}`)
+      const pushed = await repo.push(from.at, push, tend.signal)
+      return pushed.kind === "pushed" ? done("pushed", push.to) : faulted(pushed)
+    },
+    squash: async (tend, base, message) => {
+      const from = await worktreeOf(tend.caller)
+      if (from.kind === "refused") return from.answer
+      const squashed = await repo.squash(from.at, base, message)
+      return squashed.kind === "squashed" ? done("squashed", squashed.commit) : faulted(squashed)
+    },
     step: (_tend, _name, work) => work(),
     setting: () => null,
-    roster: () => roster(),
+    roster: () => lookup.now(),
     covered: () => [],
     told: async () => ({ kind: "refused", refusal: { kind: { kind: "unreachable" }, why: "tend.told is not wired in the daemon yet" } }),
   }
 
+  const toolsPicked = (): ToolId[] => {
+    const code = registry()
+    return [...new Set(code.roles().flatMap((info) => (code.role(info.id)?.tools ?? []).map(toolOf)))]
+  }
+
+  const ending = (left: RosterEntry): void => {
+    const code = registry()
+    toolsPicked().forEach((id) => {
+      const tool = code.tool(id)
+      if (tool === null) return
+      const ran = withTend(opening(toolCaller(standsIn(left)), { kind: "caller" }, toolStore(id), []), (tend) => tool.ended(tend, left.id)).catch((error: unknown) =>
+        report(`${id}.ended crashed for ${left.id}`, error),
+      )
+      endings.add(ran)
+      void ran.finally(() => endings.delete(ran)).catch(() => undefined)
+    })
+  }
+
+  let known = new Map<TendyId, RosterEntry>()
+  lookup.watch((roster) => {
+    const left = [...known.values()].filter((entry) => getTendy(roster, entry.id) === null)
+    known = new Map(roster.entries.map((entry) => [entry.id, entry]))
+    left.forEach(ending)
+  }, life.signal)
+
   return {
-    call: async (tendy, call, input) => {
-      const entry = getTendy(roster(), tendy)
-      if (entry === null) return refused("gone", `${tendy} is not on the roster`)
-      return callAs(tendyCaller(entry), tendy, call, input, { kind: "caller" })
+    call: (tendy, call, input, signal) => {
+      const entry = getTendy(lookup.now(), tendy)
+      const claimed: Caller = entry === null ? { kind: "tendy", who: { kind: "tendy", tendy }, role: UNWORN, garden: tendy } : tendyCaller(entry)
+      return called(claimed, call, input, { kind: "caller" }, signal)
+    },
+    live: () => [...live.values()].map((one) => one.line),
+    cancel: (check) => {
+      const found = live.get(check)
+      if (found === undefined) return false
+      found.stop.abort(new Error(`${check} was cancelled by its id`))
+      return true
+    },
+    journal: () => judged.journal(),
+    allowOnce: (check, by) => judged.allowOnce(check, by),
+    dismiss: (check, by) => judged.dismiss(check, by),
+    stop: async () => {
+      life.abort(new Error("the daemon is stopping"))
+      await Promise.allSettled([...[...live.values()].map((one) => one.settled), ...endings])
     },
   }
 }
