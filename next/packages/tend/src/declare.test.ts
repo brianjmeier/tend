@@ -165,8 +165,15 @@ describe("defineRole checks the declaration when the file loads", () => {
   })
 
   test("a skill must be named in the skill grammar and say something", () => {
-    expect(() => defineRole(role({ skills: [{ name: "Counting", body: "Count." }] }))).toThrow('role "builder": skills[0].name not a SkillName')
-    expect(() => defineRole(role({ skills: [{ name: "counting", body: " " }] }))).toThrow('role "builder": skills[0].body must say something')
+    expect(() => defineRole(role({ skills: [{ name: "Counting", description: "When to count.", body: "Count." }] }))).toThrow('role "builder": skills[0].name not a SkillName')
+    expect(() => defineRole(role({ skills: [{ name: "counting", description: "When to count.", body: " " }] }))).toThrow('role "builder": skills[0].body must say something')
+  })
+
+  test("a skill says in one line when to read it, and a program is handed the skill as one file that opens with its name and that line", () => {
+    const skills = defineRole(role({ skills: [{ name: "counting", description: 'How to count: "one, two". Read it first.', body: "Count." }] })).skills
+    expect(skills).toEqual([{ name: "counting", body: '---\nname: counting\ndescription: "How to count: \\"one, two\\". Read it first."\n---\n\nCount.' }] as never)
+    expect(() => defineRole(role({ skills: [{ name: "counting", description: " ", body: "Count." }] }))).toThrow('role "builder": skills[0].description must say something')
+    expect(() => defineRole(role({ skills: [{ name: "counting", description: "How to count.\nAnd more.", body: "Count." }] }))).toThrow('role "builder": skills[0].description must be one line')
   })
 })
 

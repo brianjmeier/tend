@@ -5,7 +5,7 @@ export default defineRole({
   tools: ["crew.mail", "shelf.peek", "shelf.count"],
   listens: [],
   supervises: [],
-  skills: [{ name: "fixing", body: "Fix what the review found, then mail the reviewer with `crew.mail`." }],
+  skills: [{ name: "fixing", description: "How a Fixer works. Read it before you start.", body: "Fix what the review found, then mail the reviewer with `crew.mail`." }],
   settings: [],
   secrets: [],
   template: "garden",

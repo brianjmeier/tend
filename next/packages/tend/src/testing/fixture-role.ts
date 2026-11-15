@@ -14,7 +14,7 @@ export default defineRole({
   tools: ["databases.lease", "databases.held", "databases.release"],
   listens: [{ id: "remind-to-release", every: 3_600_000, when: stillHeld, then: remind }],
   supervises: [],
-  skills: [{ name: "building", body: "Lease a database with `databases.lease` before you run the tests, and give it back with `databases.release`." }],
+  skills: [{ name: "building", description: "How a Builder runs its tests. Read it before you run them.", body: "Lease a database with `databases.lease` before you run the tests, and give it back with `databases.release`." }],
   settings: [],
   secrets: [],
   template: "garden",

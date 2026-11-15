@@ -5,7 +5,7 @@ export default defineRole({
   tools: ["crew.mail", "shelf.peek"],
   listens: [],
   supervises: [],
-  skills: [{ name: "reviewing", body: "Review what the Tendy that started you built, and mail it what you found with `crew.mail`." }],
+  skills: [{ name: "reviewing", description: "How a Reviewer works. Read it before you start.", body: "Review what the Tendy that started you built, and mail it what you found with `crew.mail`." }],
   settings: [],
   secrets: [],
   template: "garden",

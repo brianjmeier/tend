@@ -12,7 +12,7 @@ export default defineRole({
   tools: ["tendy.start", "tendy.peers", "messages.mail"],
   listens: [],
   supervises: [],
-  skills: [{ name: "gardening", body: GARDENING }],
+  skills: [{ name: "gardening", description: "How the Tendy of Home works. Read it before your first action.", body: GARDENING }],
   settings: [],
   secrets: [],
   template: "home",

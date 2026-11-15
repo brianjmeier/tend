@@ -118,7 +118,7 @@ export type ToolDeclaration<A extends Actions, Ls extends readonly unknown[] = r
   readonly ended: (tend: Tend, tendy: TendyId) => Promise<void>
 }
 
-export type SkillDeclaration = { readonly name: string; readonly body: string }
+export type SkillDeclaration = { readonly name: string; readonly description: string; readonly body: string }
 
 export type RoleDeclaration<Ls extends readonly unknown[] = readonly unknown[], Ss extends readonly unknown[] = readonly unknown[]> = {
   readonly id: string
@@ -150,6 +150,13 @@ const spelledAs = <T>(kind: IdKind<T>, text: unknown, field: string, fault: Faul
 }
 
 const words = (text: unknown, field: string, fault: Fault): string => (typeof text === "string" && text.trim() !== "" ? text : fault(field, "must say something"))
+
+const oneLine = (text: unknown, field: string, fault: Fault): string => {
+  const said = words(text, field, fault)
+  return /[\r\n]/.test(said) ? fault(field, "must be one line") : said.trim()
+}
+
+const skillFile = (name: string, description: string, body: string): string => `---\nname: ${name}\ndescription: ${JSON.stringify(description)}\n---\n\n${body}`
 
 const fn = <F>(value: F, field: string, fault: Fault): F => (typeof value === "function" ? value : fault(field, "must be a function"))
 
@@ -282,10 +289,10 @@ export const defineRole = <const Ls extends readonly unknown[], const Ss extends
     const id = spelledAs(RoleId, declaration.id, "id", fault)
     const tools = listed<string>(declaration.tools, "tools", fault).map((tool, index) => spelledAs(CallName, tool, `tools[${index}]`, fault))
     once(tools, "tools", fault)
-    const skills = listed<SkillDeclaration>(declaration.skills, "skills", fault).map((skill, index) => ({
-      name: spelledAs(SkillName, skill.name, `skills[${index}].name`, fault),
-      body: words(skill.body, `skills[${index}].body`, fault),
-    }))
+    const skills = listed<SkillDeclaration>(declaration.skills, "skills", fault).map((skill, index) => {
+      const name = spelledAs(SkillName, skill.name, `skills[${index}].name`, fault)
+      return { name, body: skillFile(name, oneLine(skill.description, `skills[${index}].description`, fault), words(skill.body, `skills[${index}].body`, fault)) }
+    })
     once(skills.map((skill) => skill.name), "skills", fault)
     const { settings, secrets } = ownedBy(id, declaration, fault)
     const helpers = listed<string>(declaration.helpers, "helpers", fault).map((helper, index) => spelledAs(RoleId, helper, `helpers[${index}]`, fault))
