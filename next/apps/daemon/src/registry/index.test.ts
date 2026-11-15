@@ -6,7 +6,7 @@ import { CallName } from "../../../../packages/tend/src/ids"
 import { defineRole, defineTool } from "../../../../packages/tend/src/index"
 import { memFiles } from "../../../../packages/world/src/fake"
 import { realWorld } from "../../../../packages/world/src/real"
-import { loadRegistry, type Loaded, type Registry } from "./index"
+import { entries, loadRegistry, type Loaded, type Registry } from "./index"
 
 const ACCEPTANCE = resolve(import.meta.dir, "../../../../tests/acceptance/code")
 
@@ -72,6 +72,17 @@ describe("the registry", () => {
       { kind: "refused", why: "/code/roles/gardener.ts: gardener picks shelf.nope, which no tool has" },
       { kind: "refused", why: "/code/roles/gardener.ts does not default-export a role made by defineRole" },
     ])
+  })
+
+  test("a tool in a folder of its own is read from its index.ts, and the files beside it are not tools", async () => {
+    const gardener = bare("gardener", ["shelf.peek"])
+    const { files, load } = await planted({ "/code/tools/shelf/index.ts": { default: shelf }, "/code/tools/shelf/items.ts": {}, "/code/tools/shelf/index.test.ts": {}, "/code/roles/gardener.ts": { default: gardener } })
+    await files.writeAtomic("/code/tools/notes.md", new Uint8Array())
+
+    const registry = registryOf(await loadRegistry(files, load, "/code"))
+
+    expect(registry.listing(RoleId.spelled("gardener")).map((listed) => listed.call)).toEqual([CallName.spelled("shelf.peek")])
+    expect(await entries(files, "/code")).toEqual(["/code/tools/shelf/index.ts", "/code/roles/gardener.ts"])
   })
 
   test("refuses a code folder that is not there", async () => {

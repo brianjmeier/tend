@@ -19,7 +19,7 @@ import { createDaemonRuntime } from "./scope/daemon-runtime"
 
 const ACCEPTANCE = resolve(import.meta.dir, "../../../tests/acceptance/code")
 const SDK = { tend: resolve(import.meta.dir, "../../../packages/tend/src/index.ts") }
-const imported: Build = async (entries) => ({ kind: "built", modules: new Map(await Promise.all(entries.map(async (entry) => [entry, await import(entry)] as const))) })
+const imported: Build = async (_code, entries) => ({ kind: "built", modules: new Map(await Promise.all(entries.map(async (entry) => [entry, await import(entry)] as const))) })
 const HELPER = { command: "/stand-in/bun", args: ["/stand-in/helper/main.ts"] }
 const MODEL_ARGUMENTS: Readonly<Record<string, Json>> = { shelf_put: { item: "jam" } }
 const folders: string[] = []

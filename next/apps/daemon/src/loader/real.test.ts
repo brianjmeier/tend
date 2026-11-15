@@ -41,7 +41,7 @@ const helper = (says: string): string => `export const says = ${JSON.stringify(s
 type Shelf = { readonly default: { readonly id: string; readonly actions: { readonly count: { readonly says: string } } }; readonly marker: unknown }
 
 const built = async (build: ReturnType<typeof realBuild>, entry: string): Promise<Shelf> => {
-  const answer = await build([entry], never)
+  const answer = await build(entry.slice(0, entry.indexOf("/tools/")), [entry], never)
   if (answer.kind === "refused") throw new Error(answer.why)
   return answer.modules.get(entry) as Shelf
 }
@@ -71,6 +71,16 @@ describe("the real build", () => {
     expect(shelf.marker).toBe(sdk.defineTool)
   })
 
+  test("a tool in a folder of its own is built from its index.ts with the files beside it, and answered under that path", async () => {
+    const root = await scratch()
+    const entry = join(root, "code/tools/shelf/index.ts")
+    await mkdir(join(root, "code/tools/shelf"), { recursive: true })
+    await writeFile(entry, TOOL.replace("../lib/says", "./says"))
+    await writeFile(join(root, "code/tools/shelf/says.ts"), helper("Counts the folder's items."))
+    const shelf = await built(realBuild(join(root, "builds"), SDK), entry)
+    expect([shelf.default.id, shelf.default.actions.count.says]).toEqual(["shelf", "Counts the folder's items."])
+  })
+
   test("keeps only the last build's output", async () => {
     const root = await scratch()
     const entry = join(root, "code/tools/shelf.ts")
@@ -90,7 +100,7 @@ describe("the real build", () => {
     const entry = join(root, "code/tools/shelf.ts")
     await writeFile(entry, TOOL)
     await writeFile(join(root, "code/lib/says.ts"), "export const says = ")
-    const answer = await realBuild(join(root, "builds"), SDK)([entry], never)
+    const answer = await realBuild(join(root, "builds"), SDK)(join(root, "code"), [entry], never)
     expect(answer.kind === "refused" ? answer.why.includes("/code/lib/says.ts:") : answer.kind).toBe(true)
   })
 })

@@ -42,7 +42,7 @@ const fakeBuild = (files: Files): Builds => {
   let running = 0
   let most = 0
   let held: Promise<void> | null = null
-  const build: Build = async (entries, signal) => {
+  const build: Build = async (_code, entries, signal) => {
     running += 1
     most = Math.max(most, running)
     try {
@@ -113,7 +113,7 @@ describe("the loader", () => {
   test("starts with the registry loadRegistry answers for the same code", async () => {
     const stop = new AbortController()
     const world = realWorld()
-    const loaded = await loadCode(world, async (entries) => ({ kind: "built", modules: new Map(await Promise.all(entries.map(async (entry) => [entry, await import(entry)] as const))) }), ACCEPTANCE, stop.signal)
+    const loaded = await loadCode(world, async (_code, entries) => ({ kind: "built", modules: new Map(await Promise.all(entries.map(async (entry) => [entry, await import(entry)] as const))) }), ACCEPTANCE, stop.signal)
     stop.abort()
     const direct = await loadRegistry(world.files, (path) => import(path), ACCEPTANCE)
     if (loaded.kind === "refused" || direct.kind === "refused") throw new Error("the acceptance code did not load")

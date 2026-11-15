@@ -7,8 +7,6 @@ export type Sdk = Readonly<Record<string, string>>
 
 const HASHED = /-[a-z0-9]+\.js$/
 
-const parentOf = (path: string): string => path.slice(0, path.lastIndexOf("/"))
-
 const messageOf = (log: BuildMessage | ResolveMessage): string => {
   const at = log.position === null ? "" : `${log.position.file}:${log.position.line}: `
   return `${at}${log.message}`
@@ -30,9 +28,8 @@ export const realBuild = (outdir: string, sdk: Sdk): Build => {
       })
     },
   }
-  return async (entries, signal) => {
+  return async (root, entries, signal) => {
     if (entries.length === 0) return { kind: "built", modules: new Map() }
-    const root = parentOf(parentOf(entries[0]!))
     await mkdir(outdir, { recursive: true, mode: 0o700 })
     const into = await realpath(outdir)
     const built = await Bun.build({ entrypoints: [...entries], root, outdir: into, naming: "[dir]/[name]-[hash].[ext]", target: "bun", format: "esm", plugins: [plugin], throw: false })

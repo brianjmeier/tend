@@ -29,14 +29,29 @@ const isRole = (value: unknown): value is Role => isRecord(value) && typeof valu
 
 class Refused extends Error {}
 
-const sources = async (files: Files, folder: string): Promise<readonly string[]> => {
+const listed = async (files: Files, folder: string): Promise<readonly string[]> => {
   try {
-    return (await files.list(folder)).filter((path) => CODE.test(path) && !TEST.test(path))
+    return await files.list(folder)
   } catch (error) {
     if (error instanceof FileError && error.kind === "missing") throw new Refused(`${folder} does not exist: the code folder holds tools/ and roles/`)
     throw error
   }
 }
+
+const entryAt = async (files: Files, path: string): Promise<string | null> => {
+  if (TEST.test(path)) return null
+  if (CODE.test(path)) return path
+  const index = `${path}/index.ts`
+  const holds = (await files.kind(path)).kind === "folder" && (await files.kind(index)).kind === "file"
+  return holds ? index : null
+}
+
+const sources = async (files: Files, folder: string): Promise<readonly string[]> => {
+  const found = await Promise.all((await listed(files, folder)).map((path) => entryAt(files, path)))
+  return found.filter((path) => path !== null)
+}
+
+export const entries = async (files: Files, code: string): Promise<readonly string[]> => [...(await sources(files, `${code}/tools`)), ...(await sources(files, `${code}/roles`))]
 
 type Found<T> = { readonly path: string; readonly value: T }
 
