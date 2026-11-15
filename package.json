@@ -41,6 +41,7 @@
     "tauri:build": "bun run tooling/build/build-id.ts build",
     "install:local": "bun run tooling/release/local-channel.ts install",
     "check-deps": "bun run tooling/check-boundaries.ts && bun run check-runtime && bun run check-next",
+    "dev:next-app": "vite --config next/apps/app/vite.config.ts",
     "check-next": "bun run tooling/check-next.ts && bun run tooling/check-boundaries.ts next",
     "check-runtime": "bun run tooling/check-runtime-ownership.ts",
     "check-station-rules": "bun run tooling/check-station-rules.ts",
