@@ -1,0 +1,134 @@
+import { describe, expect, test } from "bun:test"
+
+import { TendyId, type Json } from "../../../../packages/protocol/src/index"
+import { done } from "../../../../packages/tend/src/answers"
+import { CallName } from "../../../../packages/tend/src/ids"
+import type { Data } from "../../../../packages/view/src/index"
+import type { Arrived, Served } from "../../../../packages/world/src/index"
+import { procedure, serve } from "./index"
+import { pulse } from "./pulse"
+
+const APP = "app-credential"
+const TENDY_TOKEN = "tendy-credential"
+const BUILDER = TendyId.spelled("t-builder")
+
+const DATA: Data = { roles: [], tendies: [], asks: [], drawn: [], pages: [], threads: [], published: [] }
+
+const made = () => {
+  const changes = pulse()
+  const closing = new AbortController()
+  const calls: string[] = []
+  const door = serve({
+    instance: "instance-1",
+    app: APP,
+    holder: (credential) => (credential === TENDY_TOKEN ? BUILDER : null),
+    procedures: [
+      procedure("roles.list", "app", async () => []),
+      procedure("tools.call", "tendy", async (input, as) => {
+        calls.push(`${as.kind === "tendy" ? as.tendy : "app"} ${input.tool}`)
+        return done("items", ["jam"])
+      }),
+    ],
+    mcp: {
+      list: () => [{ call: CallName.spelled("shelf.put"), mcp: "shelf_put", says: "Puts an item on the shelf.", input: { type: "object", properties: {}, required: [], additionalProperties: false } as never }],
+      call: async (tendy, call, input) => {
+        calls.push(`${tendy} ${call} ${JSON.stringify(input)}`)
+        return done("items", ["jam"])
+      },
+    },
+    data: () => DATA,
+    pulse: changes,
+    closing: closing.signal,
+  })
+  return { door, changes, closing, calls }
+}
+
+const arrived = (method: string, path: string, credential: string | null, body: string): Arrived => ({
+  method,
+  path,
+  headers: credential === null ? [] : [["authorization", `Bearer ${credential}`]],
+  body: new TextEncoder().encode(body),
+  signal: new AbortController().signal,
+})
+
+const read = (served: Served): { readonly status: number; readonly body: Json } => {
+  if (served.kind !== "whole") throw new Error("a whole answer was expected")
+  const text = new TextDecoder().decode(served.body)
+  return { status: served.status, body: text === "" ? null : JSON.parse(text) }
+}
+
+const mcp = (message: Json) => JSON.stringify({ jsonrpc: "2.0", ...(message as object) })
+
+describe("the door", () => {
+  test("answers health to anyone, and nothing at a route it does not serve", async () => {
+    const { door } = made()
+    expect([read(await door(arrived("GET", "/v1/health", null, ""))), read(await door(arrived("GET", "/v1/nothing", APP, ""))).status]).toEqual([{ status: 200, body: { status: "ready", instance: "instance-1" } }, 404])
+  })
+
+  test("refuses a call with no credential or one it did not draw, and a Tendy's credential on the app's procedures", async () => {
+    const { door } = made()
+    const answers = await Promise.all([
+      door(arrived("POST", "/v1/rpc/roles.list", null, "{}")),
+      door(arrived("POST", "/v1/rpc/roles.list", "made-up", "{}")),
+      door(arrived("POST", "/v1/rpc/roles.list", TENDY_TOKEN, "{}")),
+      door(arrived("POST", "/v1/rpc/tools.call", APP, '{"tool":"shelf.peek","input":{}}')),
+      door(arrived("GET", "/v1/data/stream", TENDY_TOKEN, "")),
+      door(arrived("POST", "/v1/mcp", APP, mcp({ id: 1, method: "ping" }))),
+    ])
+    expect(answers.map((one) => read(one).status)).toEqual([401, 401, 401, 401, 401, 401])
+    expect(read(answers[0]!).body).toEqual({ error: { kind: "unauthorized", why: "no credential, or one this daemon did not draw" } })
+  })
+
+  test("decodes at the door: a body that is not JSON or not the procedure's input is refused before anything runs", async () => {
+    const { door, calls } = made()
+    const answers = await Promise.all([
+      door(arrived("POST", "/v1/rpc/tools.call", TENDY_TOKEN, "not json")),
+      door(arrived("POST", "/v1/rpc/tools.call", TENDY_TOKEN, '{"tool":3,"input":{}}')),
+      door(arrived("POST", "/v1/rpc/no.such", APP, "{}")),
+      door(arrived("POST", "/v1/rpc/asks.list", APP, "{}")),
+    ])
+    expect(answers.map((one) => [read(one).status, (read(one).body as { error: { kind: string } }).error.kind])).toEqual([
+      [400, "invalid"],
+      [400, "invalid"],
+      [404, "unknown"],
+      [404, "unwired"],
+    ])
+    expect(calls).toEqual([])
+  })
+
+  test("a procedure answers its value as its caller", async () => {
+    const { door, calls } = made()
+    const answer = read(await door(arrived("POST", "/v1/rpc/tools.call", TENDY_TOKEN, '{"tool":"shelf.peek","input":{}}')))
+    expect([answer, calls]).toEqual([{ status: 200, body: { kind: "done", done: { items: ["jam"] } } }, [`${BUILDER} shelf.peek`]])
+  })
+
+  test("speaks MCP for a Tendy: a notification is accepted, its tools are listed and a call is mapped back from the listing", async () => {
+    const { door, calls } = made()
+    const notified = await door(arrived("POST", "/v1/mcp", TENDY_TOKEN, mcp({ method: "notifications/initialized" })))
+    const listed = read(await door(arrived("POST", "/v1/mcp", TENDY_TOKEN, mcp({ id: 1, method: "tools/list" }))))
+    const called = read(await door(arrived("POST", "/v1/mcp", TENDY_TOKEN, mcp({ id: 2, method: "tools/call", params: { name: "shelf_put", arguments: { item: "jam" } } }))))
+    const stranger = read(await door(arrived("POST", "/v1/mcp", TENDY_TOKEN, mcp({ id: 3, method: "tools/call", params: { name: "shelf_burn", arguments: {} } }))))
+    expect(read(notified).status).toBe(202)
+    expect((listed.body as { result: { tools: { name: string }[] } }).result.tools.map((tool) => tool.name)).toEqual(["shelf_put"])
+    expect(called.body).toEqual({
+      jsonrpc: "2.0",
+      id: 2,
+      result: { content: [{ type: "text", text: JSON.stringify({ kind: "done", done: { items: ["jam"] } }) }], structuredContent: { kind: "done", done: { items: ["jam"] } }, isError: false },
+    })
+    expect([(stranger.body as { result: { isError: boolean } }).result.isError, calls]).toEqual([true, [`${BUILDER} shelf.put {"item":"jam"}`]])
+  })
+
+  test("streams the whole data once at the start and again on every change, and ends when the door closes", async () => {
+    const { door, changes, closing } = made()
+    const served = await door(arrived("GET", "/v1/data/stream", APP, ""))
+    if (served.kind !== "lines") throw new Error("a stream was expected")
+    const reading = served.lines[Symbol.asyncIterator]()
+    const first = await reading.next()
+    changes.touch()
+    const second = await reading.next()
+    closing.abort()
+    const last = await reading.next()
+    const lineOf = (chunk: IteratorResult<Uint8Array>) => JSON.parse(new TextDecoder().decode(chunk.value as Uint8Array))
+    expect([lineOf(first), lineOf(second).sequence, last.done]).toEqual([{ sequence: 0, data: DATA }, 1, true])
+  })
+})
