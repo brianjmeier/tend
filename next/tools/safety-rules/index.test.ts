@@ -137,6 +137,10 @@ test("a shared rules file that is gone refuses every call, naming where it was",
   expect(fieldOf(await tend.call("safety-rules.classify", { command: "ls", cwd: "/repo" }), "answer")).toBe("refuse")
 })
 
+test("the rules file is a path the person types: a text field that starts empty", () => {
+  expect(safetyRulesTool.settings.map((setting) => [String(setting.id), setting.default, setting.control])).toEqual([["safety-rules.rulesFile", "", { kind: "text" }]])
+})
+
 test("without a rules file set, or without HOME, or with a file that is not rules, classify refuses rather than judge", async () => {
   const { g } = planted()
   const tend = g.wear("builder")

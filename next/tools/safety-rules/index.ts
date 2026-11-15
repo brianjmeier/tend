@@ -1,4 +1,4 @@
-import { defineTool, doneAll, json, nullable, refused, text, valueOf, type Answer, type CheckId, type GatedCall, type Json, type Tend } from "tend"
+import { defineTool, doneAll, json, refused, text, valueOf, type Answer, type CheckId, type GatedCall, type Json, type Tend } from "tend"
 
 import { inForce, ONS, readDecisions, replacementRefusal, scopeOf, type Decision, type Grants, type On, type Read } from "./decisions"
 import { decodeRules, narrowing, ruleOn, type Answered, type Rules } from "./rules"
@@ -40,9 +40,9 @@ const ownRules = async (tend: Tend, cwd: string | null): Promise<Rules | null | 
 }
 
 const load = async (tend: Tend, cwd: string | null): Promise<Loaded> => {
-  const path = tend.setting(RULES_FILE, nullable(text))
+  const path = tend.setting(RULES_FILE, text)
   if (path.kind === "refused") return { kind: "refused", why: path.refusal.why }
-  if (path.value === null || path.value.trim() === "") return { kind: "refused", why: `set ${RULES_FILE} in Home's settings: the shared rules file` }
+  if (path.value.trim() === "") return { kind: "refused", why: `set ${RULES_FILE} in Home's settings: the shared rules file` }
   const home = tend.world.env.var("HOME")
   if (home === null || home === "") return { kind: "refused", why: "Safety needs HOME to expand ~/ in its rules." }
   const shared = await readText(tend, path.value)
@@ -92,7 +92,7 @@ const answerOf = (verdict: Answered): Answer => {
 
 export default defineTool({
   id: "safety-rules",
-  settings: [{ id: RULES_FILE, label: "The shared rules file Safety judges by", default: null, control: { kind: "json" } }],
+  settings: [{ id: RULES_FILE, label: "The shared rules file Safety judges by", default: "", control: { kind: "text" } }],
   secrets: [],
   actions: {
     classify: {
