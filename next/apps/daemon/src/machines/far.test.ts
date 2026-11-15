@@ -5,7 +5,8 @@ import type { Json } from "../../../../packages/protocol/src/decode"
 import { FAKE_START, fakeWorld, seededRandom } from "../../../../packages/world/src/fake"
 import type { MachineId } from "../../../../packages/world/src/index"
 import { handedLinkCredential, mintLinkCredential } from "../link/index"
-import { farServed, serveFar, type Procedure } from "./far"
+import { pulse } from "../serve/pulse"
+import { farServed, serveFar, ticksOf, type Procedure } from "./far"
 
 const devbox = "devbox" as MachineId
 const home = "local" as MachineId
@@ -80,5 +81,23 @@ describe("who serves far ends", () => {
     life.abort()
     await Promise.resolve()
     expect((await sockets.dial(SOCKET)).kind).toBe("unreachable")
+  })
+})
+
+describe("the frames a daemon that is not Home serves", () => {
+  test("each is a bare tick carrying the pulse of its roster as the revision, from the revision asked for on", async () => {
+    const moved = pulse()
+    moved.touch()
+    const stop = new AbortController()
+    const frames = ticksOf(moved)(0, stop.signal)[Symbol.asyncIterator]()
+    const first = await frames.next()
+    moved.touch()
+    moved.touch()
+    const second = await frames.next()
+    const later = ticksOf(moved)(3, stop.signal)[Symbol.asyncIterator]().next()
+    moved.touch()
+    const third = await later
+    stop.abort()
+    expect([first.value, second.value, third.value, (await frames.next()).done]).toEqual([{ revision: 1, body: null }, { revision: 3, body: null }, { revision: 4, body: null }, true])
   })
 })

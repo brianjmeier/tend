@@ -3,6 +3,7 @@ import { farEnds } from "../../../../packages/pipe/src/far"
 import type { MachineId, World } from "../../../../packages/world/src/index"
 import { serveLink, type LinkCredential, type Served } from "../link/index"
 import type { Report } from "../scope/task"
+import type { Pulse } from "../serve/pulse"
 
 export type Procedure = (by: Hand, input: Json, signal: AbortSignal) => ReturnType<Served["call"]>
 
@@ -14,6 +15,17 @@ export const farServed = (procedures: Readonly<Record<string, Procedure>>, frame
   },
   frames,
 })
+
+export const ticksOf = (pulse: Pick<Pulse, "after">): Served["frames"] =>
+  async function* (from, signal) {
+    let seen = from
+    let at = await pulse.after(seen, signal)
+    while (at !== null) {
+      yield { revision: at, body: null }
+      seen = at
+      at = await pulse.after(seen, signal)
+    }
+  }
 
 export type FarSide = { readonly machine: MachineId; readonly credential: LinkCredential | null; readonly socket: string; readonly served: Served }
 
