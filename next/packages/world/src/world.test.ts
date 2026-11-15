@@ -127,6 +127,26 @@ describe("real adapters, beyond the shared contract", () => {
     if (taken.kind === "locked") await taken.lock.release()
   })
 
+  test("a lock nobody kept a hold of still holds until it is released", async () => {
+    const lockFile = `${await scratch()}/dropped.lock`
+    const dropped = async (): Promise<string> => (await real.files.lock(lockFile, "the first")).kind
+    expect(await dropped()).toBe("locked")
+    for (let pass = 0; pass < 5; pass += 1) {
+      Bun.gc(true)
+      await sleep(real.clock, 5, null)
+    }
+    expect(await real.files.lock(lockFile, "the second")).toEqual({ kind: "held", by: "the first" })
+  })
+
+  test("a lock file is private to its owner, and so is a folder the lock had to make", async () => {
+    const folder = `${await scratch()}/made`
+    const taken = await real.files.lock(`${folder}/writer.lock`, "this process")
+    if (taken.kind !== "locked") throw new Error("the lock was not taken")
+    const modes = [(await stat(folder)).mode & 0o777, (await stat(`${folder}/writer.lock`)).mode & 0o777]
+    await taken.lock.release()
+    expect(modes).toEqual([0o700, 0o600])
+  })
+
   test("a run hands its program the input it was given", async () => {
     const cwd = await scratch()
     const fed = await real.processes.run({ ...command("/bin/cat", [], cwd), stdin: encoded("fed\n") }, null)

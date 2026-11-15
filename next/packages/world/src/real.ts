@@ -1,7 +1,7 @@
 import { dlopen, FFIType } from "bun:ffi"
 import { spawn, type ChildProcess } from "node:child_process"
 import { constants as fileConstants } from "node:fs"
-import { chmod, lstat, mkdir, open, readdir, readFile, readlink, realpath, rename, rm, stat, symlink, unlink } from "node:fs/promises"
+import { chmod, lstat, mkdir, open, readdir, readFile, readlink, realpath, rename, rm, stat, symlink, unlink, type FileHandle } from "node:fs/promises"
 import { constants as systemConstants, uptime } from "node:os"
 import { basename, dirname, join } from "node:path"
 import type { Readable } from "node:stream"
@@ -260,6 +260,8 @@ const resolved = async (path: string): Promise<string> => {
   return at
 }
 
+const locked = new Set<FileHandle>()
+
 const realFiles = (): Files => {
   let written = 0
   const write = (path: string, bytes: Uint8Array, access: Access): Promise<void> =>
@@ -327,8 +329,8 @@ const realFiles = (): Files => {
     canonicalize: (path) => io(path, () => resolved(path)),
     lock: (path, holder): Promise<Locking> =>
       io(path, async () => {
-        await mkdir(dirname(path), { recursive: true })
-        const file = await open(path, fileConstants.O_RDWR | fileConstants.O_CREAT, 0o644)
+        await mkdir(dirname(path), { recursive: true, mode: 0o700 })
+        const file = await open(path, fileConstants.O_RDWR | fileConstants.O_CREAT, 0o600)
         if (flockOf()(file.fd, LOCK_EX | LOCK_NB) !== 0) {
           const by = new TextDecoder().decode(await file.readFile())
           await file.close()
@@ -337,14 +339,12 @@ const realFiles = (): Files => {
         const name = new TextEncoder().encode(holder)
         await file.truncate(0)
         await file.write(name, 0, name.length, 0)
-        let released = false
+        locked.add(file)
         return {
           kind: "locked",
           lock: {
             release: async () => {
-              if (released) return
-              released = true
-              await file.close()
+              if (locked.delete(file)) await file.close()
             },
           },
         }
