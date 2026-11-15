@@ -226,6 +226,37 @@ describe("the garden shell on the daemon's data", () => {
     expect(strip()).toBeNull()
   })
 
+  test("an open ask is a card on Home's board, whose lettered option answers it through asks.answer, and which leaves with the next frame", async () => {
+    const ask = fixture().asks[0]!
+    const { client } = mounted({
+      script: { ...NO_TRANSCRIPT, "asks.answer": (input) => answered({ ask: input.ask, by: "person", at: "2026-11-11T11:00:00.000Z", values: input.values, undoUntil: "2026-11-11T11:00:10.000Z" }) },
+    })
+    const card = await waitFor(() => region("asks").querySelector(`[data-ask="${ask.id}"]`) as HTMLElement)
+    expect(within(card).getByText("tidal wren")).toBeDefined()
+    expect(within(card).getByText("Cap per endpoint, or per plan?")).toBeDefined()
+    await act(async () => {
+      fireEvent.click(within(card).getByRole("button", { name: "B · Per plan" }))
+      await frame()
+    })
+    expect(callsTo(client, "asks.answer")).toEqual([{ ask: ask.id, values: ["Per plan"] }])
+    expect(strip()).toBeNull()
+    act(() => client.show({ ...fixture(), asks: fixture().asks.filter((each) => each.id !== ask.id) }))
+    expect(region("asks").querySelector(`[data-ask="${ask.id}"]`)).toBeNull()
+  })
+
+  test("a refused answer shows in the strip and leaves the card free to press again", async () => {
+    const ask = fixture().asks[0]!
+    const { client } = mounted({ script: { ...NO_TRANSCRIPT, "asks.answer": () => failed(409, "refused", "That ask was already answered.") } })
+    const card = await waitFor(() => region("asks").querySelector(`[data-ask="${ask.id}"]`) as HTMLElement)
+    await act(async () => {
+      fireEvent.click(within(card).getByRole("button", { name: "A · Per endpoint" }))
+      await frame()
+    })
+    await waitFor(() => expect(strip()!.textContent).toContain("That ask was already answered."))
+    expect((within(card).getByRole("button", { name: "B · Per plan" }) as HTMLButtonElement).disabled).toBe(false)
+    expect(callsTo(client, "asks.answer")).toEqual([{ ask: ask.id, values: ["Per endpoint"] }])
+  })
+
   test("a press nothing serves yet is still drawn, and says so in the strip", async () => {
     const { client } = mounted({})
     await waitFor(() => gardenLine(MOSS))

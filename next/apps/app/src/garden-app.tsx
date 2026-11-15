@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react"
 
 import { isRefused, type Client, type Refused } from "../../../packages/client/src/index"
-import { startedBy, type Answer, type RoleId, type TendyId } from "../../../packages/protocol/src/index"
+import { startedBy, type Answer, type Answered, type RoleId, type TendyId } from "../../../packages/protocol/src/index"
 import { fillBoard, HOME_NAME } from "../../../packages/view/src/fill"
 import { boardOf, homeOf, type Act, type Acts, type Choice, type Data, type Tendy } from "../../../packages/view/src/index"
 import type { Clock } from "../../../packages/world/src/index"
@@ -111,8 +111,14 @@ function Shell({ client, clock, every, opening, viewer, outside, leaves, appeara
     if (act.kind === "spawn") return setStarting(act.parent)
     if (act.kind === "move") return client.call("tendies.takeRole", { tendy: act.tendy, role: act.role }).then(said)
     if (act.kind === "archive") return client.call("tendies.end", { tendy: act.tendy, why: "Archived from its row's menu." }).then(said)
-    if (act.kind === "answer") return client.call("asks.answer", { ask: act.ask, values: [act.value] }).then((answer) => setRefusal(isRefused(answer) ? answer.why : null))
+    if (act.kind === "answer") return client.call("asks.answer", { ask: act.ask, values: [act.value] }).then(answeredOrRefused)
     setRefusal(notBuilt(act))
+  }
+
+  const answeredOrRefused = (answer: Answered | Refused): void => {
+    if (!isRefused(answer)) return
+    setRefusal(answer.why)
+    throw new Error(answer.why)
   }
 
   const start = async (parent: Tendy, role: RoleId, brief: string): Promise<Spawned> => {
