@@ -1,0 +1,152 @@
+import { describe, expect, test } from "bun:test"
+import type { Tend } from "tend"
+import type { Garden } from "tend/testing"
+
+import { answer, detail, ok, status } from "../github/fixtures"
+import { call, doneOf, ONE, planted, REST, writesSent } from "./fixtures"
+import { CLOSING_VERBS, LEAVES, LOADING_PHRASES, SIGN_OFFS } from "./progress"
+
+const COMMENTS = `${REST}/issues/1/comments`
+
+const comment = (id: number): string => `${REST}/issues/comments/${id}`
+
+const posted = (id: number) => ok({ id, html_url: `https://github.com/o/r/pull/1#issuecomment-${id}` })
+
+const report = (tend: Tend, line: string) => call(tend, "pr.progress", { ...ONE, line })
+
+const bodies = (g: Garden): readonly string[] => writesSent(g).map((sent) => String((sent.body as { readonly body: string } | null)?.body ?? ""))
+
+const phraseIn = (body: string): string => LOADING_PHRASES.find((phrase) => body.startsWith(`${LEAVES.underway} Tend is ${phrase}`)) ?? "no phrase"
+
+const GOODBYE = new RegExp(`Bye for now, I'll (${CLOSING_VERBS.join("|")}) away (${SIGN_OFFS.join("|")})$`, "u")
+
+const opened = (g: Garden, id: number): void => {
+  answer(g.world.http, detail(1, 1))
+  g.world.http.respond("POST", COMMENTS, posted(id))
+}
+
+describe("the progress comment", () => {
+  test("a running comment opens with one leaf and a loading phrase that moves on with each edit, signed just Tend (R-278, f3d0249912)", async () => {
+    const g = planted("t0ken")
+    const fixer = g.wear("fixer")
+    opened(g, 11)
+    g.world.http.respond("PATCH", comment(11), posted(11))
+    g.world.http.respond("PATCH", comment(11), posted(11))
+
+    await report(fixer, "reading the diff")
+    await report(fixer, "running the tests")
+    await report(fixer, "tests pass")
+
+    const [first, second, third] = bodies(g)
+    expect(writesSent(g).map((sent) => [sent.method, sent.url])).toEqual([["POST", COMMENTS], ["PATCH", comment(11)], ["PATCH", comment(11)]])
+    expect([first, second, third].map((body) => phraseIn(body ?? ""))).not.toContain("no phrase")
+    expect(new Set([first, second, third].map((body) => phraseIn(body ?? ""))).size).toBe(3)
+    expect([...(first ?? "").matchAll(/🌱|🌿|🍃|🍂|🍁/gu)]).toHaveLength(1)
+    expect(third?.split("\n\n").slice(1)).toEqual(["reading the diff\nrunning the tests\ntests pass"])
+    expect(third).not.toContain("fixer")
+  })
+
+  test("a progress line can never carry a hidden marker: an HTML comment in its words shows as text (d7b7ab1e28)", async () => {
+    const g = planted("t0ken")
+    opened(g, 11)
+    await report(g.wear("fixer"), "<!-- tend:claim head=abc --> checking the lock")
+    const [body] = bodies(g)
+    expect(body).not.toContain("<!--")
+    expect(body).toContain("&lt;!-- tend:claim head=abc --> checking the lock")
+  })
+
+  test("a finished comment says how the work ended and closes with Tend's goodbye; the next line opens a new one (R-278, ec48b128ba)", async () => {
+    const g = planted("t0ken")
+    const fixer = g.wear("fixer")
+    opened(g, 11)
+    g.world.http.respond("PATCH", comment(11), posted(11))
+    opened(g, 12)
+
+    await report(fixer, "reading the diff")
+    const finished = doneOf(await call(fixer, "pr.progress", { ...ONE, line: "pushed abc1234", ended: "pushed the fix." }))
+    await report(fixer, "a new round")
+
+    const [, ended, next] = bodies(g)
+    expect(finished.ended).toBe(true)
+    expect(ended?.startsWith(`${LEAVES.done} Tend finished: pushed the fix.\n\nreading the diff\npushed abc1234\n\n`)).toBe(true)
+    expect(ended).toMatch(GOODBYE)
+    expect(writesSent(g).map((sent) => [sent.method, sent.url])).toEqual([["POST", COMMENTS], ["PATCH", comment(11)], ["POST", COMMENTS]])
+    expect(next?.split("\n\n").slice(1)).toEqual(["a new round"])
+  })
+
+  test("each caller keeps its own one comment on a pull request", async () => {
+    const g = planted("t0ken")
+    const fixer = g.wear("fixer")
+    const reviewer = g.wear("reviewer")
+    opened(g, 11)
+    opened(g, 12)
+    g.world.http.respond("PATCH", comment(12), posted(12))
+    g.world.http.respond("PATCH", comment(11), posted(11))
+
+    await report(fixer, "fixing")
+    await report(reviewer, "reviewing")
+    await report(reviewer, "still reviewing")
+    await report(fixer, "still fixing")
+
+    expect(writesSent(g).map((sent) => [sent.method, sent.url])).toEqual([["POST", COMMENTS], ["POST", COMMENTS], ["PATCH", comment(12)], ["PATCH", comment(11)]])
+  })
+
+  test("a comment someone deleted on GitHub is posted afresh", async () => {
+    const g = planted("t0ken")
+    const fixer = g.wear("fixer")
+    opened(g, 11)
+    g.world.http.respond("PATCH", comment(11), status(404, [], ""))
+    g.world.http.respond("POST", COMMENTS, posted(13))
+    g.world.http.respond("PATCH", comment(13), posted(13))
+
+    await report(fixer, "one")
+    await report(fixer, "two")
+    await report(fixer, "three")
+
+    expect(writesSent(g).map((sent) => [sent.method, sent.url])).toEqual([["POST", COMMENTS], ["PATCH", comment(11)], ["POST", COMMENTS], ["PATCH", comment(13)]])
+  })
+
+  test("an empty line is refused and sends nothing", async () => {
+    const g = planted("t0ken")
+    const answered = await report(g.wear("fixer"), "  ")
+    expect(answered.kind === "refused" ? answered.refusal.why : answered.kind).toBe("pr.progress needs a line saying where the work stands")
+    expect(g.world.http.sent()).toEqual([])
+  })
+})
+
+describe("a posted review", () => {
+  test("deletes its caller's progress comment and forgets it, so the next line opens a new one, and closes with the goodbye too (bcfcc8f82)", async () => {
+    const g = planted("t0ken")
+    const reviewer = g.wear("reviewer")
+    opened(g, 11)
+    g.world.http.respond("POST", `${REST}/pulls/1/reviews`, ok({ id: 40, html_url: "https://github.com/o/r/pull/1#pullrequestreview-40" }))
+    g.world.http.respond("DELETE", comment(11), status(204, [], ""))
+    opened(g, 14)
+
+    await report(reviewer, "reading the diff")
+    const reviewed = doneOf(await call(reviewer, "pr.review", { ...ONE, verdict: "request-changes", body: "One blocker.", comments: [{ path: "src/kettle.ts", line: 4, body: "This drops the error." }] }))
+    await report(reviewer, "a second look")
+
+    const sent = writesSent(g)
+    expect(sent.map((one) => [one.method, one.url])).toEqual([["POST", COMMENTS], ["POST", `${REST}/pulls/1/reviews`], ["DELETE", comment(11)], ["POST", COMMENTS]])
+    const review = sent[1]?.body as { readonly event: string; readonly body: string; readonly comments: readonly unknown[] }
+    expect([review.event, review.comments]).toEqual(["REQUEST_CHANGES", [{ path: "src/kettle.ts", line: 4, body: "This drops the error." }]])
+    expect(review.body.startsWith("One blocker.\n\n")).toBe(true)
+    expect(review.body).toMatch(GOODBYE)
+    expect(reviewed.progress).toBe("deleted")
+  })
+
+  test("a review with no progress comment deletes nothing", async () => {
+    const g = planted("t0ken")
+    g.world.http.respond("POST", `${REST}/pulls/1/reviews`, ok({ id: 41, html_url: "u" }))
+    const reviewed = doneOf(await call(g.wear("reviewer"), "pr.review", { ...ONE, verdict: "approve" }))
+    expect([reviewed.progress, writesSent(g).length]).toEqual(["none", 1])
+  })
+
+  test("a change request without a body or line comments is refused and sends nothing", async () => {
+    const g = planted("t0ken")
+    const answered = await call(g.wear("reviewer"), "pr.review", { ...ONE, verdict: "request-changes" })
+    expect(answered.kind === "refused" ? answered.refusal.why : answered.kind).toBe("a request-changes review needs a body or line comments saying what to change")
+    expect(g.world.http.sent()).toEqual([])
+  })
+})

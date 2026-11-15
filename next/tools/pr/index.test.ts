@@ -288,7 +288,8 @@ describe("pr.owes", () => {
 })
 
 describe("the calls", () => {
-  test("every call of this half only reads", () => {
-    expect(Object.values(pr.actions).map((action) => action.onlyReads)).toEqual([true, true, true, true, true, true])
+  test("find, view, diff, logs, owes and gates only read", () => {
+    const actions = pr.actions as { readonly [name: string]: { readonly onlyReads: boolean } }
+    expect(["find", "view", "diff", "logs", "owes", "gates"].map((name) => actions[name]?.onlyReads)).toEqual([true, true, true, true, true, true])
   })
 })

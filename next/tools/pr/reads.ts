@@ -6,7 +6,7 @@ import { pull } from "../github/pulls"
 
 export type PrRef = { readonly owner: string; readonly repo: string; readonly number: number }
 
-export type Refused = { readonly kind: "refused"; readonly refusing: "invalid" | "unreachable" | "gone"; readonly why: string }
+export type Refused = { readonly kind: "refused"; readonly refusing: "invalid" | "unreachable" | "gone" | "denied"; readonly why: string }
 
 export type Found = { readonly kind: "found"; readonly facts: PrFacts } | Refused
 
@@ -22,11 +22,11 @@ const bytesOf = (value: string): number => encoder.encode(value).length
 
 export const faultRefusal = (fault: Fault): Refused => ({ kind: "refused", refusing: isTokenFault(fault) ? "invalid" : "unreachable", why: faultWords(fault) })
 
-const missing = (ref: PrRef): Refused => ({ kind: "refused", refusing: "gone", why: `${ref.owner}/${ref.repo} has no pull request #${ref.number}` })
+export const missing = (ref: PrRef): Refused => ({ kind: "refused", refusing: "gone", why: `${ref.owner}/${ref.repo} has no pull request #${ref.number}` })
 
-const isMissing = (fault: Fault): boolean => fault.kind === "status" && fault.status === 404
+export const isMissing = (fault: Fault): boolean => fault.kind === "status" && fault.status === 404
 
-const repoPath = (ref: { readonly owner: string; readonly repo: string }): string => `/repos/${encodeURIComponent(ref.owner)}/${encodeURIComponent(ref.repo)}`
+export const repoPath = (ref: { readonly owner: string; readonly repo: string }): string => `/repos/${encodeURIComponent(ref.owner)}/${encodeURIComponent(ref.repo)}`
 
 export const fresh = async (github: Client, ref: PrRef): Promise<Found> => {
   const read = await pull(github, ref, ref.number)
