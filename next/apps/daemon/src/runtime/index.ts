@@ -8,7 +8,7 @@ import type { Registry } from "../registry/index"
 
 export type RuntimeOptions = {
   readonly world: World
-  readonly registry: Registry
+  readonly registry: () => Registry
   readonly roster: () => Roster
   readonly picks: () => Picks
   readonly start: (by: TendyId, role: RoleId, brief: string) => Promise<Answer>
@@ -62,13 +62,14 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     const call = parsed.id
     const entry = getTendy(roster(), tendy)
     if (entry === null) return refused("gone", `${tendy} is not on the roster`)
-    const role = registry.role(entry.role)
+    const code = registry()
+    const role = code.role(entry.role)
     if (role === null || !role.tools.includes(call)) return refused("denied", `${entry.role} does not pick ${call}`)
-    const action = registry.action(call)
+    const action = code.action(call)
     if (action === null) return refused({ kind: "unknown", closest: closest(call, role.tools) }, `no tool action is called ${call}`)
     const gated: GatedCall = { check: CheckId.spelled(`check-${world.ids.mint()}`), caller, gated: { kind: "tool", call, input, onlyReads: action.onlyReads }, at: new Date(world.clock.now()).toISOString(), madeBy }
     const over = supervisorsOver(roster(), picks(), tendy)
-    const weighed = weigh(await hear(over, gated, (id) => registry.role(id)?.supervises ?? [], (picked) => opening(supervisorCaller(picked), { kind: "caller" }, storeOf(`role:${picked.role}`), [])))
+    const weighed = weigh(await hear(over, gated, (id) => code.role(id)?.supervises ?? [], (picked) => opening(supervisorCaller(picked), { kind: "caller" }, storeOf(`role:${picked.role}`), [])))
     if (weighed.kind === "refused") return refusedBy(weighed.by, call, weighed.reason)
     if (weighed.kind === "asking") return refused("unreachable", `${weighed.asks[0]!.by} would ask the person about ${call}, and asking the person is not wired in the daemon yet`)
     return runAction(opening(caller, madeBy, storeOf(`tool:${toolOf(call)}`), weighed.allowed), call, action, input)

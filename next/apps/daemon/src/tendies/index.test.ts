@@ -27,7 +27,7 @@ const composed = async () => {
   }
   const kept = turns((tool) => tool, touched)
   const ran = runs({ world: fake.world, program, scope: runtime.scope("runs"), report: () => {}, under: "/under", socket: "/under/tend.sock", helper: { command: "/bun", args: [] }, heard: kept.heard })
-  const roster = tendies({ world: fake.world, registry: loaded.registry, runs: ran, turns: kept, touched })
+  const roster = tendies({ world: fake.world, registry: () => loaded.registry, runs: ran, turns: kept, touched })
   return { roster, program, runtime, fake, touches: () => touches, turns: kept }
 }
 

@@ -2,7 +2,8 @@ import type { Program } from "../../../packages/programs/src/index"
 import { refused } from "../../../packages/tend/src/answers"
 import { installForHome, type System } from "../../../packages/world/src/install"
 import { localMachine, type World } from "../../../packages/world/src/index"
-import { loadRegistry, type Load, type Registry } from "./registry/index"
+import { loadCode, type Build } from "./loader/index"
+import type { Registry } from "./registry/index"
 import { runs, type Helper } from "./runs/index"
 import { runtime as callRuntime } from "./runtime/index"
 import type { DaemonRuntime } from "./scope/daemon-runtime"
@@ -17,7 +18,7 @@ export type Composition = {
   readonly runtime: DaemonRuntime
   readonly program: Program
   readonly helper: Helper
-  readonly load: Load
+  readonly build: Build
   readonly report: Report
   readonly under: string
   readonly code: string
@@ -56,18 +57,23 @@ export const refusedUnder = async (world: World, under: string, home: string, sy
   return null
 }
 
-const callOf = (registry: Registry): ((programTool: string) => string) => {
-  const listed = registry.roles().flatMap((role) => registry.listing(role.id))
-  return (programTool) => listed.find((one) => programTool === one.mcp || programTool.endsWith(`__${one.mcp}`))?.call ?? programTool
-}
+const callOf =
+  (registry: () => Registry): ((programTool: string) => string) =>
+  (programTool) => {
+    const now = registry()
+    const listed = now.roles().flatMap((role) => now.listing(role.id))
+    return listed.find((one) => programTool === one.mcp || programTool.endsWith(`__${one.mcp}`))?.call ?? programTool
+  }
 
 export const compose = async (composition: Composition): Promise<Composed> => {
-  const { world, runtime, program, helper, load, report, under, code, home, system } = composition
+  const { world, runtime, program, helper, build, report, under, code, home, system } = composition
   const refusal = await refusedUnder(world, under, home, system)
   if (refusal !== null) return { kind: "refused", why: refusal }
-  const loaded = await loadRegistry(world.files, load, code)
+  const loading = new AbortController()
+  runtime.scope("serve").own(() => loading.abort())
+  const loaded = await loadCode(world, build, code, loading.signal)
   if (loaded.kind === "refused") return { kind: "refused", why: loaded.why }
-  const { registry } = loaded
+  const registry = (): Registry => loaded.code.now()
   const socket = `${under}/tend.sock`
   const credential = `${under}/credentials/app`
   const app = new Uint8Array(CREDENTIAL_BYTES)
@@ -91,7 +97,7 @@ export const compose = async (composition: Composition): Promise<Composed> => {
     app: hex(app),
     holder: ran.holder,
     procedures: [
-      procedure("roles.list", "app", async () => registry.roles()),
+      procedure("roles.list", "app", async () => registry().roles()),
       procedure("tendies.list", "app", async () => roster.lines()),
       procedure("tendies.start", "app", (input) => roster.start(input)),
       procedure("tendies.say", "app", (input) => roster.say(input)),
@@ -102,7 +108,7 @@ export const compose = async (composition: Composition): Promise<Composed> => {
     mcp: {
       list: (tendy) => {
         const entry = roster.roster().entries.find((one) => one.id === tendy)
-        return entry === undefined ? [] : registry.listing(entry.role)
+        return entry === undefined ? [] : registry().listing(entry.role)
       },
       call: (tendy, call, input) => calls.call(tendy, call, input),
     },

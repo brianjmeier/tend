@@ -22,7 +22,7 @@ import type { Turns } from "../turns/index"
 
 export type TendiesOptions = {
   readonly world: World
-  readonly registry: Registry
+  readonly registry: () => Registry
   readonly runs: Runs
   readonly turns: Turns
   readonly touched: () => void
@@ -60,7 +60,7 @@ export const tendies = (options: TendiesOptions): Tendies => {
 
   const startRefusal = (start: TendyStart): Refusal | null => {
     if (start.role === GARDENER) return refusal("denied", "exactly one Tendy is the Gardener: the one with no parent")
-    if (registry.role(start.role) === null) return refusal({ kind: "unknown", closest: closest(start.role, registry.roles().map((role) => role.id)) }, `no role is called ${start.role}`)
+    if (registry().role(start.role) === null) return refusal({ kind: "unknown", closest: closest(start.role, registry().roles().map((role) => role.id)) }, `no role is called ${start.role}`)
     if (find(start.parent) === null) return refusal({ kind: "unknown", closest: closest(start.parent, entries.map((entry) => entry.id)) }, `no Tendy ${start.parent} is on the roster`)
     if (start.machine !== machine) return refusal("unreachable", `${start.machine} is another machine; starting a Tendy there is not wired yet`)
     return null
@@ -72,7 +72,7 @@ export const tendies = (options: TendiesOptions): Tendies => {
     sprouted += 1
     const entry: Entry = { id: TendyId.spelled(`t-${world.ids.mint()}`), name: `${start.role} ${sprouted}`, role: start.role, parent: start.parent, startedAt: at() }
     entries.push(entry)
-    const launched = await runs.launch({ tendy: entry.id, skills: registry.role(start.role)!.skills, brief: start.brief })
+    const launched = await runs.launch({ tendy: entry.id, skills: registry().role(start.role)!.skills, brief: start.brief })
     if (launched.kind === "refused") {
       entries.splice(entries.indexOf(entry), 1)
       return { kind: "refused", refusal: refusal("unreachable", launched.why) }
@@ -109,7 +109,7 @@ export const tendies = (options: TendiesOptions): Tendies => {
     line: turns.line(entry.id),
     startedAt: entry.startedAt,
     activeAt: entry.startedAt,
-    board: starterBoard(registry.role(entry.role)?.template ?? "blank"),
+    board: starterBoard(registry().role(entry.role)?.template ?? "blank"),
   })
 
   return {
@@ -119,6 +119,6 @@ export const tendies = (options: TendiesOptions): Tendies => {
     roster: () => ({ entries: entries.map(rosterEntry) }),
     picks: () => new Map(),
     lines: () => entries.map(line),
-    data: () => ({ roles: registry.roles(), tendies: entries.map(tendyOf), asks: [], drawn: [], pages: [], threads: [], published: [] }),
+    data: () => ({ roles: registry().roles(), tendies: entries.map(tendyOf), asks: [], drawn: [], pages: [], threads: [], published: [] }),
   }
 }

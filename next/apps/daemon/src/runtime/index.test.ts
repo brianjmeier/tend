@@ -24,7 +24,7 @@ const composed = async (picks: Picks) => {
   const starts: string[] = []
   const calls = runtime({
     world: fakeWorld(FAKE_START).world,
-    registry: loaded.registry,
+    registry: () => loaded.registry,
     roster: () => ROSTER,
     picks: () => picks,
     start: async (by, role, brief) => {

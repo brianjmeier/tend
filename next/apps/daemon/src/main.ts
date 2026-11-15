@@ -3,6 +3,7 @@ import { resolve } from "node:path"
 import { claudeCode } from "../../../packages/programs/src/claude-code/index"
 import { realWorld } from "../../../packages/world/src/real"
 import { compose } from "./compose"
+import { realBuild } from "./loader/real"
 import { createDaemonRuntime } from "./scope/daemon-runtime"
 
 const FLAGS = ["--under", "--code", "--program"] as const
@@ -64,7 +65,7 @@ const composed = await runtime.boot(() =>
     runtime,
     program: claudeCode(world, { executable: resolve(flags["--program"]) }),
     helper: { command: process.execPath, args: [resolve(import.meta.dir, "../../helper/src/main.ts")] },
-    load: (path) => import(path),
+    build: realBuild(`${resolve(flags["--under"])}/builds`, { tend: resolve(import.meta.dir, "../../../packages/tend/src/index.ts") }),
     report,
     under: resolve(flags["--under"]),
     code: resolve(flags["--code"]),

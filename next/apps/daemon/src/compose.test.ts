@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test"
-import { mkdir, mkdtemp, rm, stat, symlink } from "node:fs/promises"
+import { cp, mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 
@@ -7,14 +7,19 @@ import { GARDENER, ProgramName, startedBy, type Answer, type Json, type TendyId,
 import { fakeProgram, type FakeProgram } from "../../../packages/programs/src/fake"
 import { NONE } from "../../../packages/programs/src/index"
 import type { Data } from "../../../packages/view/src/index"
+import { FAKE_START, manualClock } from "../../../packages/world/src/fake"
 import type { Command, Output, World } from "../../../packages/world/src/index"
 import { installForHome } from "../../../packages/world/src/install"
 import { realWorld } from "../../../packages/world/src/real"
 import { compose, type Composed } from "./compose"
+import { BEAT_MS, type Build } from "./loader/index"
+import { realBuild } from "./loader/real"
 import { TOKEN_VARIABLE } from "./runs/index"
 import { createDaemonRuntime } from "./scope/daemon-runtime"
 
 const ACCEPTANCE = resolve(import.meta.dir, "../../../tests/acceptance/code")
+const SDK = { tend: resolve(import.meta.dir, "../../../packages/tend/src/index.ts") }
+const imported: Build = async (entries) => ({ kind: "built", modules: new Map(await Promise.all(entries.map(async (entry) => [entry, await import(entry)] as const))) })
 const HELPER = { command: "/stand-in/bun", args: ["/stand-in/helper/main.ts"] }
 const MODEL_ARGUMENTS: Readonly<Record<string, Json>> = { shelf_put: { item: "jam" } }
 const folders: string[] = []
@@ -62,14 +67,13 @@ const running = (composed: Composed): Extract<Composed, { readonly kind: "runnin
   return composed
 }
 
-const started = async (): Promise<Daemon> => {
+const started = async (): Promise<Daemon> => startedOn(helperStandIn(realWorld()), ACCEPTANCE, () => imported)
+
+const startedOn = async (world: World, code: string, build: (under: string) => Build): Promise<Daemon> => {
   const under = await scratch()
-  const world = helperStandIn(realWorld())
   const runtime = createDaemonRuntime()
   const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, world)
-  const composed = running(
-    await compose({ world, runtime, program, helper: HELPER, load: (path) => import(path), report: () => {}, under, code: ACCEPTANCE, home: await scratch(), system: "macos" }),
-  )
+  const composed = running(await compose({ world, runtime, program, helper: HELPER, build: build(under), report: () => {}, under, code, home: await scratch(), system: "macos" }))
   const app = new TextDecoder().decode(await world.files.read(composed.credential))
   return { under, socket: composed.socket, app, program, stop: () => runtime.dispose() }
 }
@@ -204,6 +208,31 @@ describe("the composed daemon, over its socket", () => {
   })
 })
 
+describe("the composed daemon, while its code changes", () => {
+  test("a Builder started before a reload is still there wearing builder, and lists and calls the new code on its next call", async () => {
+    const code = await scratch()
+    await cp(ACCEPTANCE, code, { recursive: true })
+    const clock = manualClock(FAKE_START)
+    const daemon = await startedOn({ ...helperStandIn(realWorld()), clock }, code, (under) => realBuild(`${under}/builds`, SDK))
+    const tendy = await startBuilder(daemon)
+    const token = tendyToken(daemon, 0)
+    const names = async (): Promise<readonly string[]> =>
+      ((await send(daemon, "POST", "/v1/mcp", token, { jsonrpc: "2.0", id: 1, method: "tools/list" })).body as { result: { tools: { name: string }[] } }).result.tools.map((tool) => tool.name)
+    const count = async (): Promise<Json> => (await rpc(daemon, "tools.call", token, { call: "shelf.count", input: {} })).body
+    const before = [await names(), await count()]
+    const role = `${code}/roles/builder.ts`
+    await writeFile(role, (await readFile(role, "utf8")).replace('"shelf.put"]', '"shelf.put", "shelf.count"]'))
+    clock.advance(BEAT_MS)
+    const after = await until(names, (listed) => listed.includes("shelf_count"))
+    const counted = await count()
+    const listed = (await rpc(daemon, "tendies.list", daemon.app, {})).body as unknown as readonly TendyLine[]
+    await daemon.stop()
+    expect(before).toEqual([["crew_start", "crew_mail", "shelf_peek", "shelf_put"], expect.objectContaining({ kind: "refused" })])
+    expect([after, counted]).toEqual([["crew_start", "crew_mail", "shelf_peek", "shelf_put", "shelf_count"], { kind: "done", done: { count: 0 } }])
+    expect(listed.filter((one) => one.id === tendy).map((one): string => one.role)).toEqual(["builder"])
+  })
+})
+
 describe("where the daemon may run", () => {
   test("refuses a folder inside ~/.config/tend or the installed app's support folder, even through a link", async () => {
     const home = await scratch()
@@ -216,7 +245,7 @@ describe("where the daemon may run", () => {
       [`${home}/.config/tend/daemon`, `${support}/next`, `${elsewhere}/looks-fine/under`, "relative/folder"].map(async (under) => {
         const runtime = createDaemonRuntime()
         const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, realWorld())
-        const composed = await compose({ world: realWorld(), runtime, program, helper: HELPER, load: (path) => import(path), report: () => {}, under, code: ACCEPTANCE, home, system: "macos" })
+        const composed = await compose({ world: realWorld(), runtime, program, helper: HELPER, build: imported, report: () => {}, under, code: ACCEPTANCE, home, system: "macos" })
         await runtime.dispose()
         return composed.kind
       }),
