@@ -13,7 +13,15 @@
         ]
       }
     },
-    "chosen": true
+    "chosen": true,
+    "from": {
+      "kind": "chosen",
+      "at": "home"
+    },
+    "above": {
+      "kind": "default"
+    },
+    "default": "light"
   },
   {
     "setting": {
@@ -25,7 +33,16 @@
         "kind": "toggle"
       }
     },
-    "chosen": false
+    "chosen": false,
+    "from": {
+      "kind": "chosen",
+      "at": "payments"
+    },
+    "above": {
+      "kind": "chosen",
+      "at": "home"
+    },
+    "default": false
   },
   {
     "setting": {
@@ -37,7 +54,15 @@
         "kind": "secret"
       }
     },
-    "chosen": true
+    "chosen": true,
+    "from": {
+      "kind": "chosen",
+      "at": "home"
+    },
+    "above": {
+      "kind": "default"
+    },
+    "default": null
   },
   {
     "setting": {
@@ -49,7 +74,14 @@
         "kind": "secret"
       }
     },
-    "chosen": false
+    "chosen": false,
+    "from": {
+      "kind": "default"
+    },
+    "above": {
+      "kind": "default"
+    },
+    "default": null
   },
   {
     "setting": {
@@ -61,6 +93,13 @@
         "kind": "json"
       }
     },
-    "chosen": false
+    "chosen": false,
+    "from": {
+      "kind": "default"
+    },
+    "above": {
+      "kind": "default"
+    },
+    "default": null
   }
 ]

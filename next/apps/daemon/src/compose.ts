@@ -1,4 +1,4 @@
-import { closest, CORE_SOURCES, HOME_MACHINE, SettingId, writeAt, type Answer, type GateAnswer, type Hand, type Json, type ListedSetting, type ProgramCall, type TendyId } from "../../../packages/protocol/src/index"
+import { closest, CORE_SOURCES, HOME_MACHINE, SettingId, writeAt, type Answer, type GateAnswer, type Hand, type Json, type ProgramCall, type TendyId } from "../../../packages/protocol/src/index"
 import type { Program } from "../../../packages/programs/src/index"
 import type { Repo } from "../../../packages/repo/src/index"
 import { admission } from "../../../packages/tend/src/admission"
@@ -24,7 +24,7 @@ import type { DaemonRuntime } from "./scope/daemon-runtime"
 import type { Report } from "./scope/task"
 import { procedure, reading, serve } from "./serve/index"
 import { pulse } from "./serve/pulse"
-import { declarationsOf, settingsOn, type Declarations, type Listed, type Scope, type SecretStore } from "./settings/index"
+import { declarationsOf, settingsOn, type Declarations, type Scope, type SecretStore } from "./settings/index"
 import { holderLine, holderWords, type Holder } from "./state/holder"
 import { openWriter } from "./state/index"
 import { templates } from "./templates/index"
@@ -75,8 +75,6 @@ const aboveOf = (roster: Roster, garden: TendyId): readonly TendyId[] => {
   }
   return chain
 }
-
-const onWire = (listed: Listed): ListedSetting => ({ setting: listed.setting, chosen: listed.chosen })
 
 const hex = (bytes: Uint8Array): string => [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("")
 
@@ -300,8 +298,8 @@ export const compose = async (composition: Composition): Promise<Composed> => {
     holder: ran.holder,
     procedures: [
       procedure("roles.list", "app", async () => registry().roles()),
-      procedure("settings.list", "app", async () => settings.listed(roster.home).map(onWire)),
-      procedure("tendies.settings", "app", async (input) => (getTendy(roster.roster(), input.tendy) === null ? [] : settings.listed(input.tendy).map(onWire))),
+      procedure("settings.list", "app", async () => settings.listed(roster.home)),
+      procedure("tendies.settings", "app", async (input) => (getTendy(roster.roster(), input.tendy) === null ? [] : settings.listed(input.tendy))),
       procedure("settings.secret", "app", (input) => settings.keepSecret(input.id, input.value)),
       procedure("settings.write", "app", async (input) => {
         const listed = roster.roster().entries

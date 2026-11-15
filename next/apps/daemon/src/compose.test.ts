@@ -1,9 +1,9 @@
 import { afterAll, describe, expect, test } from "bun:test"
-import { cp, mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from "node:fs/promises"
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 
-import { GARDENER, ModelId, ProgramName, startedBy, type Answer, type Json, type TendyId, type TendyLine, type TranscriptPage, type TranscriptRow } from "../../../packages/protocol/src/index"
+import { GARDENER, ModelId, ProgramName, startedBy, type Answer, type Json, type ListedSetting, type TendyId, type TendyLine, type TranscriptPage, type TranscriptRow } from "../../../packages/protocol/src/index"
 import { fakeProgram, type FakeProgram } from "../../../packages/programs/src/fake"
 import { CredentialName, Effort, NONE, WindowName, type Capabilities, type Route } from "../../../packages/programs/src/index"
 import { fakePipe } from "../../../packages/pipe/src/fake"
@@ -606,8 +606,8 @@ const composedOn = async (code: string, reports: string[]) => {
   return { under, clock, world, runtime, program, composed }
 }
 
-const posted = async (): Promise<Posted> => {
-  const code = await postCode(POST_TOOL)
+const posted = async (tool: string): Promise<Posted> => {
+  const code = await postCode(tool)
   const reports: string[] = []
   const { under, clock, world, runtime, program, composed } = await composedOn(code, reports)
   const opened = running(composed)
@@ -635,7 +635,7 @@ const kindOfBody = (body: Json): string => {
 
 describe("the composed daemon reads and serves settings", () => {
   test("a tool reads the setting chosen for its caller's garden: the default first, then what settings.write chose at Home; Home's listing shows it chosen, beside Tend's own gate.safety", async () => {
-    const daemon = await posted()
+    const daemon = await posted(POST_TOOL)
     const home = await homeOf(daemon)
     await startUnder(daemon, "poster", home)
     const token = tendyToken(daemon, 0)
@@ -649,7 +649,7 @@ describe("the composed daemon reads and serves settings", () => {
   })
 
   test("settings.write at a garden other than Home writes there: that garden lists it chosen and Home's does not; a value the field cannot take, a Tendy off the roster and a Tendy's own credential are refused", async () => {
-    const daemon = await posted()
+    const daemon = await posted(POST_TOOL)
     const home = await homeOf(daemon)
     const garden = await startUnder(daemon, "poster", home)
     const written = await rpc(daemon, "settings.write", daemon.app, { tendy: garden, id: "post.colour", path: [], value: "blue" })
@@ -662,14 +662,37 @@ describe("the composed daemon reads and serves settings", () => {
     await daemon.stop()
     expect(kindOfBody(written.body)).toBe("done")
     expect([listedOf(there.body), listedOf(atHome.body)]).toEqual([
-      [["gate.safety", "reviewing", false], ["machines.linked", {}, false], ["post.colour", "blue", true]],
+      [["gate.safety", "reviewing", false], ["post.colour", "blue", true]],
       [["gate.safety", "reviewing", false], ["machines.linked", {}, false], ["post.colour", "grey", false]],
     ])
     expect([kindOfBody(wrong.body), kindOfBody(nobody.body), nobodyListed.body, asTendy.status]).toEqual(["refused invalid", "refused unknown", [], 401])
   })
 
+  test("a garden's listing says where each value comes from and carries its default, and a setting only Home holds is listed at Home alone", async () => {
+    const daemon = await posted(POST_TOOL)
+    const home = await homeOf(daemon)
+    const garden = await startUnder(daemon, "poster", home)
+    const inner = await startUnder(daemon, "poster", garden)
+    await rpc(daemon, "settings.write", daemon.app, { tendy: home, id: "post.colour", path: [], value: "blue" })
+    const fromHome = await rpc(daemon, "tendies.settings", daemon.app, { tendy: inner })
+    await rpc(daemon, "settings.write", daemon.app, { tendy: garden, id: "post.colour", path: [], value: "grey" })
+    const fromGarden = await rpc(daemon, "tendies.settings", daemon.app, { tendy: inner })
+    const there = await rpc(daemon, "tendies.settings", daemon.app, { tendy: garden })
+    const atHome = await rpc(daemon, "settings.list", daemon.app, {})
+    await daemon.stop()
+    const colour = (body: Json) => (body as unknown as readonly ListedSetting[]).find((one) => one.setting.id === "post.colour")
+    const ids = (body: Json): readonly string[] => (body as unknown as readonly ListedSetting[]).map((one) => one.setting.id)
+    expect([colour(fromHome.body), colour(fromGarden.body), colour(there.body), colour(atHome.body)].map((one) => [one?.setting.value, one?.chosen, one?.from, one?.above, one?.default])).toEqual([
+      ["blue", false, { kind: "chosen", at: home }, { kind: "chosen", at: home }, "grey"],
+      ["grey", false, { kind: "chosen", at: garden }, { kind: "chosen", at: garden }, "grey"],
+      ["grey", true, { kind: "chosen", at: garden }, { kind: "chosen", at: home }, "grey"],
+      ["blue", true, { kind: "chosen", at: home }, { kind: "default" }, "grey"],
+    ])
+    expect([ids(there.body), ids(atHome.body)]).toEqual([["gate.safety", "post.colour"], ["gate.safety", "machines.linked", "post.colour"]])
+  })
+
   test("a Tendy that ends has its garden's choices forgotten in the same end", async () => {
-    const daemon = await posted()
+    const daemon = await posted(POST_TOOL)
     const home = await homeOf(daemon)
     const garden = await startUnder(daemon, "poster", home)
     await rpc(daemon, "settings.write", daemon.app, { tendy: garden, id: "post.colour", path: [], value: "blue" })
@@ -692,7 +715,7 @@ describe("the composed daemon reads and serves settings", () => {
   })
 
   test("a reload whose settings the check refuses keeps the settings it had, and reports the refusal", async () => {
-    const daemon = await posted()
+    const daemon = await posted(POST_TOOL)
     await writeFile(`${daemon.code}/tools/gate.ts`, POST_TOOL.replace('settings: [{ id: "post.colour"', 'settings: [{ id: "gate.safety", label: "Mine", default: "yolo", control: { kind: "text" } }, { id: "post.colour"').replace('id: "post"', 'id: "gate"').replace(/"post\./g, '"gate.'))
     await writeFile(`${daemon.code}/roles/poster.ts`, POSTER.replace('"post.colour"]', '"post.colour", "gate.colour"]'))
     daemon.clock.advance(BEAT_MS)
@@ -700,6 +723,47 @@ describe("the composed daemon reads and serves settings", () => {
     const listed = await rpc(daemon, "settings.list", daemon.app, {})
     await daemon.stop()
     expect([reports, listedOf(listed.body).map(([id]) => id)]).toEqual([["the reloaded code's settings were refused, so the settings before it are kept"], ["gate.safety", "machines.linked", "post.colour"]])
+  })
+})
+
+const filesUnder = async (folder: string): Promise<readonly string[]> => {
+  const names = await readdir(folder, { recursive: true, withFileTypes: true })
+  return Promise.all(names.filter((one) => one.isFile()).map((one) => readFile(join(one.parentPath, one.name), "utf8")))
+}
+
+const WORDS = "made-up-secret-words-7c1"
+
+describe("a secret is given through settings.secret", () => {
+  test("the person keeps a declared secret and clears it; the listing says given, then not; no answer, report or state file ever holds its words", async () => {
+    const tool = POST_TOOL.replace("  secrets: [],", '  secrets: [{ id: "post.token", label: "Post sign-in" }],')
+    const daemon = await posted(tool)
+    const home = await homeOf(daemon)
+    const garden = await startUnder(daemon, "poster", home)
+    const bodies: Json[] = []
+    const call = async (procedure: string, credential: string, input: Json) => {
+      const answered = await rpc(daemon, procedure, credential, input)
+      bodies.push(answered.body)
+      return answered
+    }
+    const token = async (procedure: string, input: Json) => ((await call(procedure, daemon.app, input)).body as unknown as readonly ListedSetting[]).find((one) => one.setting.id === "post.token")
+    const before = await token("settings.list", {})
+    const kept = await call("settings.secret", daemon.app, { id: "post.token", value: WORDS })
+    const given = await token("settings.list", {})
+    const inGarden = await token("tendies.settings", { tendy: garden })
+    const notSecret = await call("settings.secret", daemon.app, { id: "post.colour", value: WORDS })
+    const undeclared = await call("settings.secret", daemon.app, { id: "post.nothing", value: WORDS })
+    const asTendy = await call("settings.secret", tendyToken(daemon, 0), { id: "post.token", value: WORDS })
+    const written = await call("settings.write", daemon.app, { tendy: home, id: "post.token", path: [], value: WORDS })
+    const stored = await filesUnder(daemon.under)
+    const cleared = await call("settings.secret", daemon.app, { id: "post.token", value: null })
+    const after = await token("settings.list", {})
+    await daemon.stop()
+    expect([before?.chosen, before?.from, before?.default, before?.setting.value]).toEqual([false, { kind: "default" }, null, null])
+    expect(kept.body).toEqual({ kind: "done", done: { kept: "post.token" } })
+    expect([given?.chosen, given?.from, given?.setting.value, inGarden]).toEqual([true, { kind: "chosen", at: home }, null, undefined])
+    expect([kindOfBody(notSecret.body), kindOfBody(undeclared.body), asTendy.status, kindOfBody(written.body)]).toEqual(["refused invalid", "refused invalid", 401, "refused invalid"])
+    expect([cleared.body, after?.chosen, after?.from]).toEqual([{ kind: "done", done: { cleared: "post.token" } }, false, { kind: "default" }])
+    expect([JSON.stringify(bodies).includes(WORDS), JSON.stringify(daemon.reports).includes(WORDS), stored.some((text) => text.includes(WORDS))]).toEqual([false, false, false])
   })
 })
 
@@ -752,7 +816,7 @@ describe("the composed daemon serves templates", () => {
 
 describe("the composed daemon carries mail", () => {
   test("a Tendy's mail reaches another's program as mail from it, and mail to an ended Tendy is gone, not unknown", async () => {
-    const daemon = await posted()
+    const daemon = await posted(POST_TOOL)
     const home = await homeOf(daemon)
     const sender = await startUnder(daemon, "poster", home)
     const receiver = await startUnder(daemon, "builder", home)

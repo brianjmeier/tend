@@ -10,7 +10,14 @@
           "kind": "toggle"
         }
       },
-      "chosen": false
+      "chosen": false,
+      "from": {
+        "kind": "default"
+      },
+      "above": {
+        "kind": "default"
+      },
+      "default": true
     }
   ],
   "settings.write": {
@@ -311,7 +318,29 @@
     "fills": 2,
     "files": 0
   },
-  "tendies.settings": [],
+  "tendies.settings": [
+    {
+      "setting": {
+        "id": "agents.sound",
+        "path": [],
+        "label": "Sound",
+        "value": false,
+        "control": {
+          "kind": "toggle"
+        }
+      },
+      "chosen": false,
+      "from": {
+        "kind": "chosen",
+        "at": "t-home"
+      },
+      "above": {
+        "kind": "chosen",
+        "at": "t-home"
+      },
+      "default": true
+    }
+  ],
   "tendies.storage": [
     {
       "kind": "unread",

@@ -1,4 +1,4 @@
-import { canWrite, isRecord, writeAt, type Answer, type Control, type Json, type ListedSetting, type RoleId, type SettingId, type TendyId } from "../../../../packages/protocol/src/index"
+import { canWrite, isRecord, writeAt, type Answer, type Control, type From, type Json, type ListedSetting, type RoleId, type SettingId, type TendyId } from "../../../../packages/protocol/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import type { SecretDecl, SettingDecl } from "../../../../packages/tend/src/declare"
 import { toolOf, type ToolId } from "../../../../packages/tend/src/ids"
@@ -38,13 +38,9 @@ export type SettingsOptions = {
   readonly gardenAlone: readonly SettingId[]
 }
 
-export type From = { readonly kind: "chosen"; readonly at: TendyId } | { readonly kind: "default" }
-
-export type Listed = ListedSetting & { readonly from: From }
-
 export type Settings = {
   read(garden: TendyId, id: SettingId): SettingValue | null
-  listed(garden: TendyId): readonly Listed[]
+  listed(garden: TendyId): readonly ListedSetting[]
   write(at: Scope, id: SettingId, path: readonly string[], value: Json | null): Promise<Answer>
   secret(owner: Owner, id: SettingId): Promise<string | null>
   keepSecret(id: SettingId, value: string | null): Promise<Answer>
@@ -130,23 +126,27 @@ export const settingsOn = (options: SettingsOptions): Settings => {
 
   const given = (): readonly string[] => givenIn(writer.doc().part(GIVEN_PART))
 
-  const seen = (part: (key: PartKey) => Json | null, garden: TendyId, id: SettingId, declared: Declared): { readonly value: Json; readonly from: From } => {
-    const reach = reachOf(id, declared)
-    const found = looked(garden, reach).find((one) => Object.hasOwn(choicesIn(part(one.key)), id))
+  type Seen = { readonly value: Json; readonly from: From }
+
+  const seenIn = (part: (key: PartKey) => Json | null, parts: readonly Part[], id: SettingId, declared: Declared): Seen => {
+    const found = parts.find((one) => Object.hasOwn(choicesIn(part(one.key)), id))
     if (found === undefined) return { value: declared.default, from: { kind: "default" } }
     return { value: choicesIn(part(found.key))[id]!, from: { kind: "chosen", at: found.at } }
   }
 
-  const listedOne = (garden: TendyId, id: SettingId, declared: Declared): Listed => {
+  const seen = (part: (key: PartKey) => Json | null, garden: TendyId, id: SettingId, declared: Declared): Seen => seenIn(part, looked(garden, reachOf(id, declared)), id, declared)
+
+  const listedOne = (garden: TendyId, id: SettingId, declared: Declared): ListedSetting => {
     const doc = writer.doc()
-    const secret = declared.control.kind === "secret"
-    const read = secret ? null : seen((key) => doc.part(key), garden, id, declared)
-    const from: From = read?.from ?? (given().includes(id) ? { kind: "chosen", at: home } : { kind: "default" })
-    return {
-      setting: { id, path: [], label: declared.label, value: read?.value ?? null, control: declared.control },
-      chosen: from.kind === "chosen" && from.at === garden,
-      from,
+    const part = (key: PartKey): Json | null => doc.part(key)
+    const setting = { id, path: [], label: declared.label, control: declared.control }
+    if (declared.control.kind === "secret") {
+      const from: From = given().includes(id) ? { kind: "chosen", at: home } : { kind: "default" }
+      return { setting: { ...setting, value: null }, chosen: from.kind === "chosen" && from.at === garden, from, above: { kind: "default" }, default: null }
     }
+    const read = seen(part, garden, id, declared)
+    const above = seenIn(part, looked(garden, reachOf(id, declared)).filter((one) => one.at !== garden), id, declared).from
+    return { setting: { ...setting, value: read.value }, chosen: read.from.kind === "chosen" && read.from.at === garden, from: read.from, above, default: declared.default }
   }
 
   const committed = async (failing: string, change: (doc: Doc) => Change): Promise<Answer | null> => {
@@ -204,7 +204,7 @@ export const settingsOn = (options: SettingsOptions): Settings => {
       const read = seen((key) => doc.part(key), garden, id, declared)
       return { chosen: read.from.kind === "chosen" ? read.value : null, default: declared.default }
     },
-    listed: (garden) => [...declarationsNow()].map(([id, declared]) => listedOne(garden, id, declared)),
+    listed: (garden) => [...declarationsNow()].filter(([id, declared]) => garden === home || reachOf(id, declared) !== "homeAlone").map(([id, declared]) => listedOne(garden, id, declared)),
     write: writeOne,
     secret: async (owner, id) => {
       const declared = declarationsNow().get(id)

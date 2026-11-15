@@ -12,6 +12,7 @@ import { EmptyState, pressClass } from "./kit/primitives"
 import { RefusalStrip, type Notice } from "./kit/refusal"
 import { TimersContext } from "./kit/tip"
 import type { Appearances } from "./settings/appearance"
+import { gardensOf } from "./settings/gardens"
 import { SettingsPage } from "./settings/settings-page"
 import { GardenShell } from "./shell/shell"
 import { useTabs, type Opening } from "./shell/tabs"
@@ -159,7 +160,7 @@ function Shell({ client, clock, every, opening, viewer, outside, leaves, appeara
         onScreen={onScreen}
         onAct={onAct}
         surfaces={{ conversation }}
-        settings={<SettingsPage client={client} home={home.id} appearance={appearance} />}
+        settings={<SettingsPage client={client} home={home.id} gardens={gardensOf(data)} appearance={appearance} />}
       />
       {startingIn === null ? null : (
         <SpawnTendyDialog

@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useCallback, useState } from "react"
 
 import type { Client } from "../../../../packages/client/src/index"
 import type { TendyId } from "../../../../packages/protocol/src/index"
@@ -7,21 +7,44 @@ import { cx } from "../kit/icons"
 import { FOCUS_RING } from "../kit/primitives"
 import type { Appearances } from "./appearance"
 import { AppearanceSection } from "./appearance-section"
-import { HomeSettings, useHomeSettings } from "./declared"
+import { DeclaredSettings, useDeclared, type Place } from "./declared"
+import type { Garden } from "./gardens"
 
-type Section = "appearance" | "home"
-
-const SECTIONS: readonly (readonly [Section, string])[] = [
-  ["appearance", "Appearance"],
-  ["home", HOME_NAME],
-]
+type Section = { readonly kind: "appearance" } | { readonly kind: "home" } | { readonly kind: "garden"; readonly garden: Garden }
 
 const SETTINGS_MEASURE_PX = 560
 
-export function SettingsPage({ client, home, appearance }: { readonly client: Client; readonly home: TendyId; readonly appearance: Appearances }) {
-  const [section, setSection] = useState<Section>("appearance")
-  const homeSettings = useHomeSettings(client, home)
-  const label = SECTIONS.find(([id]) => id === section)![1]
+const keyOf = (section: Section): string => (section.kind === "garden" ? section.garden.id : section.kind)
+
+const nameOf = (section: Section): string => {
+  if (section.kind === "appearance") return "Appearance"
+  if (section.kind === "home") return HOME_NAME
+  return section.garden.name
+}
+
+function GardenSettings({ client, garden, place }: { readonly client: Client; readonly garden: Garden; readonly place: Place }) {
+  const read = useCallback(() => client.call("tendies.settings", { tendy: garden.id }), [client, garden.id])
+  return <DeclaredSettings settings={useDeclared(client, garden.id, read)} place={place} />
+}
+
+export function SettingsPage({
+  client,
+  home,
+  gardens,
+  appearance,
+}: {
+  readonly client: Client
+  readonly home: TendyId
+  readonly gardens: readonly Garden[]
+  readonly appearance: Appearances
+}) {
+  const [chosen, setChosen] = useState<string>("appearance")
+  const readHome = useCallback(() => client.call("settings.list", {}), [client])
+  const homeSettings = useDeclared(client, home, readHome)
+  const sections: readonly Section[] = [{ kind: "appearance" }, { kind: "home" }, ...gardens.map((garden): Section => ({ kind: "garden", garden }))]
+  const section = sections.find((each) => keyOf(each) === chosen) ?? sections[0]!
+  const placeName = (at: TendyId): string => (at === home ? HOME_NAME : (gardens.find((garden) => garden.id === at)?.name ?? at))
+  const placeOf = (here: TendyId, name: string): Place => ({ here, name, nameOf: placeName })
   return (
     <>
       <div className="relative flex h-[50px] flex-none items-center gap-[10px] border-b border-line pl-5 pr-3" data-page-header="">
@@ -30,33 +53,34 @@ export function SettingsPage({ client, home, appearance }: { readonly client: Cl
             Settings
           </div>
           <div className="flex items-center gap-[6px] truncate text-meta text-muted">
-            <span className="truncate">{label}</span>
+            <span className="truncate">{nameOf(section)}</span>
           </div>
         </div>
         <span className="flex-1" />
       </div>
       <div className="grid min-h-0 flex-1 grid-cols-[200px_1fr]">
         <nav aria-label="Settings sections" className="border-r border-line bg-paper p-2">
-          {SECTIONS.map(([id, name]) => (
+          {sections.map((each) => (
             <button
-              key={id}
+              key={keyOf(each)}
               type="button"
-              aria-current={section === id ? "page" : undefined}
+              aria-current={section === each ? "page" : undefined}
               className={cx(
-                "flex h-7 w-full cursor-pointer items-center rounded-press border-0 px-[10px] text-left text-ui",
-                section === id ? "bg-selected text-ink" : "bg-transparent text-muted hover:bg-hover",
+                "flex h-7 w-full cursor-pointer items-center truncate rounded-press border-0 px-[10px] text-left text-ui",
+                section === each ? "bg-selected text-ink" : "bg-transparent text-muted hover:bg-hover",
                 FOCUS_RING,
               )}
-              onClick={() => setSection(id)}
+              onClick={() => setChosen(keyOf(each))}
             >
-              {name}
+              {nameOf(each)}
             </button>
           ))}
         </nav>
-        <div className="min-h-0 overflow-y-auto px-2 py-3" data-settings-section={section}>
+        <div className="min-h-0 overflow-y-auto px-2 py-3" data-settings-section={keyOf(section)}>
           <div className="w-full" style={{ maxWidth: SETTINGS_MEASURE_PX }} data-settings-measure="">
-            {section === "appearance" ? <AppearanceSection appearance={appearance} /> : null}
-            {section === "home" ? <HomeSettings settings={homeSettings} /> : null}
+            {section.kind === "appearance" ? <AppearanceSection appearance={appearance} /> : null}
+            {section.kind === "home" ? <DeclaredSettings settings={homeSettings} place={placeOf(home, HOME_NAME)} /> : null}
+            {section.kind === "garden" ? <GardenSettings key={section.garden.id} client={client} garden={section.garden} place={placeOf(section.garden.id, section.garden.name)} /> : null}
           </div>
         </div>
       </div>

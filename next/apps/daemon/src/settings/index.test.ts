@@ -153,7 +153,7 @@ describe("a garden reads upward", () => {
   test("its own choice, else the nearest above it, else Home's, else the default, and listed says which", async () => {
     const { settings } = await bench()
     expect(settings.read(INNER, ZONE)).toEqual({ chosen: null, default: "utc" })
-    expect(listing(settings, INNER, ZONE)).toMatchObject({ chosen: false, from: { kind: "default" }, setting: { value: "utc" } })
+    expect(listing(settings, INNER, ZONE)).toMatchObject({ chosen: false, from: { kind: "default" }, default: "utc", setting: { value: "utc" } })
 
     expect(kindOf(await settings.write(HOME_SCOPE, ZONE, [], "local"))).toBe("done")
     expect(chosen(settings, INNER, ZONE)).toBe("local")
@@ -167,9 +167,27 @@ describe("a garden reads upward", () => {
 
     expect(kindOf(await settings.write(garden(INNER), MODEL, [], "inner-model"))).toBe("done")
     expect(chosen(settings, INNER, MODEL)).toBe("inner-model")
-    expect(listing(settings, INNER, MODEL)).toMatchObject({ chosen: true, from: { kind: "chosen", at: INNER } })
+    expect(listing(settings, INNER, MODEL)).toMatchObject({ chosen: true, from: { kind: "chosen", at: INNER }, default: "small" })
     expect(chosen(settings, OUTER, MODEL)).toBe("outer-model")
     expect(chosen(settings, HOME, MODEL)).toBe("home-model")
+  })
+})
+
+describe("what clearing a garden's own choice gives", () => {
+  test("above names the nearest garden above or Home that chose it, else the default; Home's is the default; a setting for one garden alone has nothing above it", async () => {
+    const { settings } = await bench()
+    await settings.write(HOME_SCOPE, MODEL, [], "home-model")
+    await settings.write(garden(INNER), MODEL, [], "inner-model")
+    await settings.write(HOME_SCOPE, SAFETY, [], "yolo")
+    await settings.write(garden(INNER), SAFETY, [], "yolo")
+    await settings.write(HOME_SCOPE, ZONE, [], "local")
+    expect(listing(settings, INNER, MODEL)).toMatchObject({ from: { kind: "chosen", at: INNER }, above: { kind: "chosen", at: HOME } })
+    await settings.write(garden(OUTER), MODEL, [], "outer-model")
+    expect(listing(settings, INNER, MODEL)).toMatchObject({ from: { kind: "chosen", at: INNER }, above: { kind: "chosen", at: OUTER } })
+    expect(listing(settings, INNER, ZONE)).toMatchObject({ from: { kind: "chosen", at: HOME }, above: { kind: "chosen", at: HOME } })
+    expect(listing(settings, HOME, ZONE)).toMatchObject({ from: { kind: "chosen", at: HOME }, above: { kind: "default" } })
+    expect(listing(settings, INNER, SAFETY)).toMatchObject({ from: { kind: "chosen", at: INNER }, above: { kind: "default" } })
+    expect(listing(settings, INNER, LIMITS)).toMatchObject({ from: { kind: "default" }, above: { kind: "default" } })
   })
 })
 
@@ -202,14 +220,16 @@ describe("one write path", () => {
 })
 
 describe("Home alone and garden alone", () => {
-  test("a setting chosen for all of Home refuses a garden's write, and every garden reads Home's", async () => {
+  test("a setting chosen for all of Home refuses a garden's write, every garden reads Home's, and only Home lists it", async () => {
     const { settings, writer } = await bench()
     const before = writer.doc().revision
     expect(kindOf(await settings.write(garden(INNER), DEFAULTS, [], "pr-board"))).toBe("refused invalid")
     expect(writer.doc().revision).toBe(before)
     expect(kindOf(await settings.write(HOME_SCOPE, DEFAULTS, [], "pr-board"))).toBe("done")
     expect(chosen(settings, INNER, DEFAULTS)).toBe("pr-board")
-    expect(listing(settings, INNER, DEFAULTS)).toMatchObject({ chosen: false, from: { kind: "chosen", at: HOME } })
+    expect(listing(settings, HOME, DEFAULTS)).toMatchObject({ chosen: true, from: { kind: "chosen", at: HOME } })
+    expect([listing(settings, INNER, DEFAULTS), listing(settings, OUTER, TOKEN)]).toEqual([undefined, undefined])
+    expect(listing(settings, INNER, ZONE)).toBeDefined()
   })
 
   test("a setting chosen for one garden alone is read by no other garden, not one under it and not from Home", async () => {
@@ -226,13 +246,12 @@ describe("Home alone and garden alone", () => {
 describe("secrets", () => {
   test("a secret is kept through the store, never in the state document, and reads only as chosen or not", async () => {
     const { settings, writer, secrets } = await bench()
-    expect(listing(settings, OUTER, TOKEN)).toMatchObject({ chosen: false, from: { kind: "default" }, setting: { value: null, control: { kind: "secret" } } })
+    expect(listing(settings, HOME, TOKEN)).toMatchObject({ chosen: false, from: { kind: "default" }, default: null, setting: { value: null, control: { kind: "secret" } } })
     expect(await settings.keepSecret(TOKEN, "s3cret-text")).toEqual(done("kept", TOKEN))
     expect(await secrets.read(TOKEN)).toBe("s3cret-text")
     expect(docText(writer)).not.toContain("s3cret-text")
     expect(settings.read(OUTER, TOKEN)).toBeNull()
-    expect(listing(settings, OUTER, TOKEN)).toMatchObject({ chosen: false, from: { kind: "chosen", at: HOME }, setting: { value: null } })
-    expect(listing(settings, HOME, TOKEN)).toMatchObject({ chosen: true, setting: { value: null } })
+    expect(listing(settings, HOME, TOKEN)).toMatchObject({ chosen: true, from: { kind: "chosen", at: HOME }, above: { kind: "default" }, setting: { value: null } })
     expect(JSON.stringify(settings.listed(HOME))).not.toContain("s3cret-text")
     expect(kindOf(await settings.write(HOME_SCOPE, TOKEN, [], "s3cret-text"))).toBe("refused invalid")
     expect(docText(writer)).not.toContain("s3cret-text")

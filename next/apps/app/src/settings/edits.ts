@@ -1,4 +1,4 @@
-import type { Json, ListedSetting, SettingId } from "../../../../packages/protocol/src/index"
+import type { From, Json, ListedSetting, SettingId, TendyId } from "../../../../packages/protocol/src/index"
 
 export type Edit = { readonly kind: "value"; readonly value: Json } | { readonly kind: "default" }
 
@@ -16,13 +16,15 @@ export const pendingEdits = (edits: Edits, listed: readonly ListedSetting[]): Ed
   return kept.length === edits.size ? edits : new Map(kept)
 }
 
-export type Shown = { readonly value: Json; readonly chosen: boolean }
+export type Shown = { readonly value: Json; readonly from: From }
 
-export const shown = (listed: ListedSetting, edit: Edit | undefined): Shown => {
-  if (edit === undefined) return { value: listed.setting.value, chosen: listed.chosen }
-  if (edit.kind === "value") return { value: edit.value, chosen: true }
-  return { value: listed.setting.value, chosen: false }
+export const shown = (listed: ListedSetting, edit: Edit | undefined, here: TendyId): Shown => {
+  if (edit === undefined) return { value: listed.setting.value, from: listed.from }
+  if (edit.kind === "value") return { value: edit.value, from: { kind: "chosen", at: here } }
+  return { value: listed.setting.value, from: listed.above }
 }
+
+export const isHere = (from: From, here: TendyId): boolean => from.kind === "chosen" && from.at === here
 
 export const without = <K, V>(map: ReadonlyMap<K, V>, key: K): ReadonlyMap<K, V> => {
   if (!map.has(key)) return map

@@ -95,8 +95,8 @@ const menuOf = async (line: HTMLElement, verb: string) => {
 }
 
 describe("the Settings tab", () => {
-  test("holds the settings page, which reads Home's settings and writes them to Home's Tendy", async () => {
-    const listed = { setting: { id: "agents.sound", path: [], label: "Sound", value: true, control: { kind: "toggle" } }, chosen: false }
+  test("holds the settings page, with a section for each garden the data holds, which reads Home's settings and writes them to Home's Tendy", async () => {
+    const listed = { setting: { id: "agents.sound", path: [], label: "Sound", value: true, control: { kind: "toggle" } }, chosen: false, from: { kind: "default" }, above: { kind: "default" }, default: true }
     const client = fakeClient({
       reachable: true,
       stream: [fixture()],
@@ -116,6 +116,8 @@ describe("the Settings tab", () => {
     )
     const panel = await body().findByRole("tabpanel", { name: "Settings" })
     expect(within(panel).getByRole("radiogroup", { name: "Appearance" })).toBeDefined()
+    const sections = within(within(panel).getByRole("navigation", { name: "Settings sections" })).getAllByRole("button").map((button) => button.textContent)
+    expect(sections).toEqual(["Appearance", "Home", "moss", "quiet heron", "fern"])
     fireEvent.click(within(panel).getByRole("button", { name: "Home" }))
     fireEvent.click(await within(panel).findByRole("switch", { name: "Sound" }))
     await waitFor(() => expect(callsTo(client, "settings.write")).toEqual([{ tendy: JUNIPER, id: "agents.sound", path: [], value: false }]))

@@ -119,7 +119,7 @@ const gatedBySafety = async (root: string, kept: Bun.Subprocess[]): Promise<Gate
   return seen
 }
 
-type Kept = { readonly written: Sent; readonly listed: Sent }
+type Kept = { readonly garden: string; readonly written: Sent; readonly listed: Sent }
 
 const keptAcrossRestart = async (root: string, kept: Bun.Subprocess[]): Promise<Kept> => {
   const under = `${root}/u`
@@ -131,7 +131,7 @@ const keptAcrossRestart = async (root: string, kept: Bun.Subprocess[]): Promise<
   const after = await daemonOn(under, program, kept)
   const listed = await rpc(after, "tendies.settings", after.app, { tendy: garden.id })
   await stopped(after)
-  return { written, listed }
+  return { garden: garden.id, written, listed }
 }
 
 describe("the tracer: settings and mail, wired into a real daemon", () => {
@@ -175,13 +175,12 @@ describe("the tracer: settings and mail, wired into a real daemon", () => {
     expect([gated.before, gated.written.body, gated.after, gated.other]).toEqual([false, { kind: "done", done: { written: "gate.safety" } }, true, false])
   })
 
-  test("a choice written through settings.write is listed by tendies.settings after the daemon is stopped and started again", () => {
+  test("a choice written through settings.write is listed by tendies.settings, chosen in that garden, after the daemon is stopped and started again; a setting only Home holds is not listed there", () => {
     expect(held.written.body).toEqual({ kind: "done", done: { written: "gate.safety" } })
     expect(held.listed).toEqual({
       status: 200,
       body: [
-        { setting: { id: "gate.safety", path: [], label: "Safety", value: "yolo", control: { kind: "select", options: ["reviewing", "yolo"] } }, chosen: true },
-        { setting: { id: "machines.linked", path: [], label: "The machines this one links to, each by its name and the ssh host that reaches it", value: {}, control: { kind: "json" } }, chosen: false },
+        { setting: { id: "gate.safety", path: [], label: "Safety", value: "yolo", control: { kind: "select", options: ["reviewing", "yolo"] } }, chosen: true, from: { kind: "chosen", at: held.garden }, above: { kind: "default" }, default: "reviewing" },
       ],
     })
   })
