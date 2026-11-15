@@ -30,6 +30,8 @@ const REQUIRED = ["-p", "--verbose", "--replay-user-messages", "--strict-mcp-con
 const SHELF = /^put (.+) on the shelf$/i
 const COMMAND = /\brun (?:the shell command )?`([^`]+)`/i
 const ASK = /^ask the person "([^"]+)"$/i
+const THROUGH_TEND = /^ask through Tend "([^"]+)"$/i
+const HEARD = /^Mail from Tend:\n\n\[tend answer\] [^\n]*\n\d+\. [^\n]* → ([^\n]+)/
 const WAIT = /^wait until stopped$/i
 const CHECK_ID = /The check's id:\n`+\n(.+)\n/
 const CALL = /The call is [^\n]*\n(`+)\n([\s\S]*?)\n\1\n/
@@ -204,7 +206,7 @@ const main = async (): Promise<void> => {
     return "I asked the person."
   }
 
-  type Called = { readonly kind: "missing" } | { readonly kind: "refused"; readonly why: string } | { readonly kind: "answered"; readonly failed: boolean }
+  type Called = { readonly kind: "missing" } | { readonly kind: "refused"; readonly why: string } | { readonly kind: "answered"; readonly failed: boolean; readonly said: Fields }
 
   const called = async (name: string, input: Fields): Promise<Called> => {
     if (server === null || !server.tools.includes(name)) return { kind: "missing" }
@@ -221,7 +223,7 @@ const main = async (): Promise<void> => {
     const failed = answer.error !== undefined || result.isError === true
     const content = answer.error === undefined ? (result.content ?? []) : String(fieldsOf(answer.error).message)
     say(tagged({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content, is_error: failed }] }, tool_result_meta: [{ id, permission_decision: { decision: "accept" } }] }))
-    return { kind: "answered", failed }
+    return { kind: "answered", failed, said: fieldsOf(result.structuredContent) }
   }
 
   const shelved = async (thing: string): Promise<string> => {
@@ -229,6 +231,17 @@ const main = async (): Promise<void> => {
     if (put.kind === "missing") return `I have no shelf_put tool, so ${thing} is not on the shelf.`
     if (put.kind === "refused") return `I could not put ${thing} on the shelf: ${put.why}`
     return put.failed ? `I could not put ${thing} on the shelf.` : `I put ${thing} on the shelf.`
+  }
+
+  const askedThroughTend = async (question: string): Promise<string> => {
+    const options = [{ label: "Yes", consequence: "Go on", lean: false }, { label: "No", consequence: "Stop", lean: false }]
+    const raised = await called("messages_ask", { context: "the person asked me to ask", questions: [{ question, options }], wait: { kind: "blocks" } })
+    if (raised.kind === "missing") return "I have no messages_ask tool, so I asked nothing."
+    if (raised.kind === "refused") return `I could not ask through Tend: ${raised.why}`
+    const on = fieldsOf(fieldsOf(raised.said.condition).on)
+    const asks = Array.isArray(on.asks) ? on.asks.map(String) : []
+    if (raised.failed || asks.length !== 1) return `I could not ask through Tend: ${String(fieldsOf(raised.said.refusal).why ?? JSON.stringify(raised.said))}`
+    return `I asked through Tend (${asks[0]}).`
   }
 
   const judgedCheck = async (check: string, text: string): Promise<string> => {
@@ -245,6 +258,10 @@ const main = async (): Promise<void> => {
   const replyTo = async (text: string, thing: string | null, line: string | null, question: string | null): Promise<string> => {
     const check = CHECK_ID.exec(text)?.[1] ?? null
     if (check !== null) return judgedCheck(check, text)
+    const heard = HEARD.exec(text)?.[1] ?? null
+    if (heard !== null) return `I heard the answer: ${heard}.`
+    const throughTend = THROUGH_TEND.exec(text.trim())?.[1] ?? null
+    if (throughTend !== null) return askedThroughTend(throughTend)
     if (thing !== null) return shelved(thing)
     if (line !== null) return ran(line)
     if (question !== null) return asked(question)
