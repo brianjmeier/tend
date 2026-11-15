@@ -1,0 +1,75 @@
+import { describe, expect, test } from "bun:test"
+import { resolve } from "node:path"
+
+import { GARDENER, RoleId, TendyId, type Answer, type Json } from "../../../../packages/protocol/src/index"
+import { done } from "../../../../packages/tend/src/answers"
+import type { Picks, Roster, RosterEntry } from "../../../../packages/tend/src/ports"
+import { fakeWorld, FAKE_START } from "../../../../packages/world/src/fake"
+import { localMachine } from "../../../../packages/world/src/index"
+import { realWorld } from "../../../../packages/world/src/real"
+import { loadRegistry } from "../registry/index"
+import { runtime } from "./index"
+
+const ACCEPTANCE = resolve(import.meta.dir, "../../../../tests/acceptance/code")
+const HOME = TendyId.spelled("t-home")
+const BUILDER = TendyId.spelled("t-builder")
+
+const entry = (id: TendyId, role: string, parent: TendyId | null): RosterEntry => ({ id, name: id, role: RoleId.spelled(role), parent, host: localMachine(), worktree: null, state: { kind: "idle" }, helping: null })
+
+const ROSTER: Roster = { entries: [entry(HOME, GARDENER, null), entry(BUILDER, "builder", HOME)] }
+
+const composed = async (picks: Picks) => {
+  const loaded = await loadRegistry(realWorld().files, (path) => import(path), ACCEPTANCE)
+  if (loaded.kind === "refused") throw new Error(loaded.why)
+  const starts: string[] = []
+  const calls = runtime({
+    world: fakeWorld(FAKE_START).world,
+    registry: loaded.registry,
+    roster: () => ROSTER,
+    picks: () => picks,
+    start: async (by, role, brief) => {
+      starts.push(`${by} started ${role}: ${brief}`)
+      return done("started", "t-new")
+    },
+  })
+  return { calls, starts }
+}
+
+const kindOf = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.kind.kind : answer.kind)
+const valueOf = (answer: Answer): Json => (answer.kind === "done" ? answer.done : null)
+
+describe("the runtime's one call", () => {
+  test("runs an action the Tendy's role picks, as that Tendy, and what it stores is there for the next call", async () => {
+    const { calls } = await composed(new Map())
+    const put = await calls.call(BUILDER, "shelf.put", { item: "jam" })
+    const peek = await calls.call(BUILDER, "shelf.peek", {})
+    expect([valueOf(put), valueOf(peek)]).toEqual([{ items: ["jam"] }, { items: ["jam"] }])
+  })
+
+  test("refuses a call the role does not pick, a name that is no call, an input of the wrong shape and a Tendy not on the roster", async () => {
+    const { calls } = await composed(new Map())
+    const answers = await Promise.all([
+      calls.call(BUILDER, "shelf.count", {}),
+      calls.call(BUILDER, "shelf", {}),
+      calls.call(BUILDER, "shelf.put", { item: 3 }),
+      calls.call(TendyId.spelled("t-gone"), "shelf.peek", {}),
+    ])
+    expect(answers.map(kindOf)).toEqual(["denied", "invalid", "invalid", "gone"])
+  })
+
+  test("a supervisor picked over the Tendy rules before the action runs: it lets a read through and keeps a write from running", async () => {
+    const { calls } = await composed(new Map([[HOME, [RoleId.spelled("safety")]]]))
+    const read = await calls.call(BUILDER, "shelf.peek", {})
+    const write = await calls.call(BUILDER, "shelf.put", { item: "jam" })
+    const after = await calls.call(BUILDER, "shelf.peek", {})
+    expect([valueOf(read), kindOf(write), valueOf(after)]).toEqual([{ items: [] }, "unreachable", { items: [] }])
+    expect(write.kind === "refused" ? write.refusal.why : "").toContain("asking the person is not wired")
+  })
+
+  test("an action's own start reaches the roster as the calling Tendy's, and a verb not wired answers so", async () => {
+    const { calls, starts } = await composed(new Map())
+    const started = await calls.call(BUILDER, "crew.start", { role: "reviewer", brief: "look it over" })
+    const mailed = await calls.call(BUILDER, "crew.mail", { to: "t-home", body: "hello" })
+    expect([kindOf(started), starts, kindOf(mailed)]).toEqual(["done", [`${BUILDER} started reviewer: look it over`], "unreachable"])
+  })
+})
