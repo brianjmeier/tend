@@ -454,6 +454,22 @@ describe("mail between machines", () => {
     expect(mailRows(await home.rows(FERN)).length).toBe(1)
   })
 
+  test("while the link to a machine is down the courier does not try it and reports nothing", async () => {
+    const { w, home, devbox, pipe } = await pair()
+    const near = await home.open(FERN)
+    await devbox.mail.send(by(REED), FERN.id, "sent while the link was down", null)
+    pipe.cut(DEVBOX)
+    pipe.refuse(DEVBOX, { kind: "unreachable" })
+    await settle()
+    const courier = new AbortController()
+    const running = home.mail.courier(courier.signal)
+    await pass(w, COLLECT_EVERY_MS * 3)
+    const whileDown = [...reported]
+    courier.abort()
+    await running
+    expect([whileDown, near.deliveries().length]).toEqual([[], 0])
+  })
+
   test("the far machine's outbox survives its restart", async () => {
     const { w, home, devbox } = await pair()
     const near = await home.open(FERN)

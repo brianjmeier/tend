@@ -361,7 +361,7 @@ export const mail = (options: MailOptions): Mail => {
       const away = slept ? [...new Set(lookup.now().entries.map((entry) => entry.machine))].filter((each) => each !== machine) : []
       for (const each of away) {
         const link = links(each)
-        if (link !== null) {
+        if (link !== null && link.state().kind === "connected") {
           await collectFrom(each, link, delivered.get(each) ?? [], signal).then(
             (keys) => { delivered.set(each, keys) },
             (error: unknown) => report(`Home could not collect the mail of ${each}`, error),
