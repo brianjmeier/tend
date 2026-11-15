@@ -4,7 +4,7 @@ import type { Listed } from "../registry/index"
 
 export type McpDoor = {
   list(tendy: TendyId): readonly Listed[]
-  call(tendy: TendyId, call: CallName, input: Json): Promise<Answer>
+  call(tendy: TendyId, call: CallName, input: Json, signal: AbortSignal): Promise<Answer>
 }
 
 export type McpReply = { readonly kind: "accepted" } | { readonly kind: "answered"; readonly message: Json }
@@ -29,7 +29,7 @@ const initialized = (params: unknown): Json => {
 
 const listed = (tools: readonly Listed[]): Json => ({ tools: tools.map((one) => ({ name: one.mcp, description: one.says, inputSchema: one.input as Json })) })
 
-const called = async (door: McpDoor, tendy: TendyId, id: Json, params: unknown): Promise<McpReply> => {
+const called = async (door: McpDoor, tendy: TendyId, id: Json, params: unknown, signal: AbortSignal): Promise<McpReply> => {
   if (!isRecord(params) || typeof params.name !== "string") return failed(id, INVALID_PARAMS, "tools/call takes { name, arguments }")
   const input = params.arguments === undefined ? {} : (params.arguments as Json)
   const tools = door.list(tendy)
@@ -38,10 +38,10 @@ const called = async (door: McpDoor, tendy: TendyId, id: Json, params: unknown):
     const answer: Answer = { kind: "refused", refusal: { kind: { kind: "unknown", closest: tools.map((one) => one.mcp) }, why: `${params.name} is not one of your tools` } }
     return answered(id, toolResult(answer))
   }
-  return answered(id, toolResult(await door.call(tendy, found.call, input)))
+  return answered(id, toolResult(await door.call(tendy, found.call, input, signal)))
 }
 
-export const mcpMessage = async (door: McpDoor, tendy: TendyId, body: string): Promise<McpReply> => {
+export const mcpMessage = async (door: McpDoor, tendy: TendyId, body: string, signal: AbortSignal): Promise<McpReply> => {
   const parsed = ((): { readonly kind: "read"; readonly value: unknown } | { readonly kind: "unread" } => {
     try {
       return { kind: "read", value: JSON.parse(body) }
@@ -57,6 +57,6 @@ export const mcpMessage = async (door: McpDoor, tendy: TendyId, body: string): P
   if (message.method === "initialize") return answered(id, initialized(message.params))
   if (message.method === "ping") return answered(id, {})
   if (message.method === "tools/list") return answered(id, listed(door.list(tendy)))
-  if (message.method === "tools/call") return called(door, tendy, id, message.params)
+  if (message.method === "tools/call") return called(door, tendy, id, message.params, signal)
   return failed(id, NO_METHOD, `Tend serves no ${message.method}`)
 }

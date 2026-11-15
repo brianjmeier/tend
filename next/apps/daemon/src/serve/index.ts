@@ -11,13 +11,13 @@ export type Opens = "app" | "tendy"
 export type Handler = {
   readonly name: ProcedureName
   readonly opens: Opens
-  run(input: unknown, as: Caller): Promise<unknown>
+  run(input: unknown, as: Caller, signal: AbortSignal): Promise<unknown>
 }
 
-export const procedure = <N extends ProcedureName>(name: N, opens: Opens, run: (input: InputOf<N>, as: Caller) => Promise<AnswerOf<N>>): Handler => ({
+export const procedure = <N extends ProcedureName>(name: N, opens: Opens, run: (input: InputOf<N>, as: Caller, signal: AbortSignal) => Promise<AnswerOf<N>>): Handler => ({
   name,
   opens,
-  run: (input, as) => run(input as InputOf<N>, as),
+  run: (input, as, signal) => run(input as InputOf<N>, as, signal),
 })
 
 export type ServeOptions = {
@@ -86,7 +86,7 @@ export const serve = (options: ServeOptions): Serve => {
     if (read.kind === "unread") return refusedWith("invalid", `the body of ${name} is not JSON`)
     const input = decodeWith(PROCEDURES[name].input, read.value)
     if (input.kind === "refused") return refusedWith("invalid", input.why)
-    return whole(200, await handler.run(input.value, caller))
+    return whole(200, await handler.run(input.value, caller, arrived.signal))
   }
 
   const lines = async function* (signal: AbortSignal): AsyncGenerator<Uint8Array> {
@@ -108,7 +108,7 @@ export const serve = (options: ServeOptions): Serve => {
     const caller = callerOf(arrived)
     if (caller === null) return unheld()
     if (caller.kind !== "tendy") return refusedWith("unauthorized", "Tend's MCP endpoint speaks only for a Tendy, by the credential its run was given")
-    const reply = await mcpMessage(options.mcp, caller.tendy, new TextDecoder().decode(arrived.body))
+    const reply = await mcpMessage(options.mcp, caller.tendy, new TextDecoder().decode(arrived.body), arrived.signal)
     if (reply.kind === "accepted") return { kind: "whole", status: 202, headers: [], body: new Uint8Array() }
     return whole(200, reply.message)
   }

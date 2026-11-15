@@ -18,20 +18,23 @@ const made = () => {
   const changes = pulse()
   const closing = new AbortController()
   const calls: string[] = []
+  const signals: AbortSignal[] = []
   const door = serve({
     instance: "instance-1",
     app: APP,
     holder: (credential) => (credential === TENDY_TOKEN ? BUILDER : null),
     procedures: [
       procedure("roles.list", "app", async () => []),
-      procedure("tools.call", "tendy", async (input, as) => {
+      procedure("tools.call", "tendy", async (input, as, signal) => {
+        signals.push(signal)
         calls.push(`${as.kind === "tendy" ? as.tendy : "app"} ${input.call}`)
         return done("items", ["jam"])
       }),
     ],
     mcp: {
       list: () => [{ call: CallName.spelled("shelf.put"), mcp: "shelf_put", says: "Puts an item on the shelf.", input: { type: "object", properties: {}, required: [], additionalProperties: false } as never }],
-      call: async (tendy, call, input) => {
+      call: async (tendy, call, input, signal) => {
+        signals.push(signal)
         calls.push(`${tendy} ${call} ${JSON.stringify(input)}`)
         return done("items", ["jam"])
       },
@@ -40,7 +43,7 @@ const made = () => {
     pulse: changes,
     closing: closing.signal,
   })
-  return { door, changes, closing, calls }
+  return { door, changes, closing, calls, signals }
 }
 
 const arrived = (method: string, path: string, credential: string | null, body: string): Arrived => ({
@@ -100,6 +103,16 @@ describe("the door", () => {
     const { door, calls } = made()
     const answer = read(await door(arrived("POST", "/v1/rpc/tools.call", TENDY_TOKEN, '{"call":"shelf.peek","input":{}}')))
     expect([answer, calls]).toEqual([{ status: 200, body: { kind: "done", done: { items: ["jam"] } } }, [`${BUILDER} shelf.peek`]])
+  })
+
+  test("a request the caller drops cancels the call it made, through a procedure and through the MCP door", async () => {
+    const { door, signals } = made()
+    const dropped = [new AbortController(), new AbortController()]
+    await door({ ...arrived("POST", "/v1/rpc/tools.call", TENDY_TOKEN, JSON.stringify({ call: "shelf.peek", input: {} })), signal: dropped[0]!.signal })
+    await door({ ...arrived("POST", "/v1/mcp", TENDY_TOKEN, mcp({ id: 2, method: "tools/call", params: { name: "shelf_put", arguments: {} } })), signal: dropped[1]!.signal })
+    const before = signals.map((signal) => signal.aborted)
+    dropped.forEach((one) => one.abort())
+    expect([before, signals.map((signal) => signal.aborted)]).toEqual([[false, false], [true, true]])
   })
 
   test("speaks MCP for a Tendy: a notification is accepted, its tools are listed and a call is mapped back from the listing", async () => {
