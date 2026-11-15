@@ -7,6 +7,7 @@ import type { Action } from "../../../../packages/tend/src/declare"
 import { CallName, toolOf, type ToolId } from "../../../../packages/tend/src/ids"
 import {
   getTendy,
+  personCaller,
   standsIn,
   supervisorCaller,
   supervisorsOver,
@@ -49,6 +50,7 @@ export type LiveCall = { readonly check: CheckId; readonly caller: Caller; reado
 
 export type Runtime = {
   call(tendy: TendyId, call: string, input: Json, signal: AbortSignal | null): Promise<Answer>
+  press(garden: TendyId, call: string, input: Json, signal: AbortSignal | null): Promise<Answer>
   live(): readonly LiveCall[]
   cancel(check: CheckId): boolean
   journal(): readonly Check[]
@@ -162,6 +164,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     const code = registry()
     const action = code.action(call)
     if (action === null) return refused({ kind: "unknown", closest: closest(call, caller.role === null ? [] : (code.role(caller.role)?.tools ?? [])) }, `no tool action is called ${call}`)
+    if (caller.kind === "person") return runTool(opening(caller, madeBy, toolStore(toolOf(call)), []), call, action, input, signal)
     const gated: GatedCall = { check, caller, gated: { kind: "tool", call, input, onlyReads: action.onlyReads }, at: at(), madeBy }
     const judgment = await judged.judge(gated, signal).catch((error: unknown) => {
       if (signal.aborted) return null
@@ -209,8 +212,8 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     return no(refused("gone", `the repository lists no worktree at ${entry.worktree}, where ${entry.name}'s should be`))
   }
 
-  const startKept = async (by: TendyId, role: RoleId, brief: string, key: string): Promise<Answer> => {
-    const part = partKey(["starts", by, key])
+  const startKept = async (scope: readonly string[], by: TendyId, role: RoleId, brief: string, key: string): Promise<Answer> => {
+    const part = partKey(["starts", ...scope, key])
     const first = keptOf(writer.doc().part(part))
     if (first !== null && first.role === role && first.brief === brief) return done("started", first.tendy)
     if (first !== null) return refused("invalid", `${key} already started ${first.tendy} wearing ${first.role}; another role or brief takes another key`)
@@ -220,9 +223,9 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     return answer
   }
 
-  const startOnce = (by: TendyId, role: RoleId, brief: string, key: string): Promise<Answer> => {
-    const named = `${by} ${key}`
-    const kept = (): Promise<Answer> => startKept(by, role, brief, key)
+  const startOnce = (scope: readonly string[], by: TendyId, role: RoleId, brief: string, key: string): Promise<Answer> => {
+    const named = [...scope, key].join(" ")
+    const kept = (): Promise<Answer> => startKept(scope, by, role, brief, key)
     const before = starting.get(named)
     const next = before === undefined ? kept() : before.then(kept, kept)
     starting.set(named, next)
@@ -236,10 +239,11 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     call: (tend, call, input) => called(tend.caller, call, input, tend.madeBy, tend.signal),
     handOff: async () => notWired("tend.handOff"),
     start: async (tend, role, brief, once) => {
-      const who = tend.caller.who
-      if (who.kind !== "tendy") return notWired("a start made by anyone but a Tendy")
-      if (once === null) return start(who.tendy, role, brief)
-      return startOnce(who.tendy, role, brief, once)
+      const caller = tend.caller
+      if (caller.kind === "person") return once === null ? start(caller.garden, role, brief) : startOnce(["person", caller.garden], caller.garden, role, brief, once)
+      if (caller.who.kind !== "tendy") return notWired("a start made by anyone but a Tendy or the person")
+      if (once === null) return start(caller.who.tendy, role, brief)
+      return startOnce([caller.who.tendy], caller.who.tendy, role, brief, once)
     },
     end: async () => notWired("tend.end"),
     ask: async () => notWired("tend.ask"),
@@ -304,6 +308,11 @@ export const runtime = (options: RuntimeOptions): Runtime => {
       const entry = getTendy(lookup.now(), tendy)
       const claimed: Caller = entry === null ? { kind: "tendy", who: { kind: "tendy", tendy }, role: UNWORN, garden: tendy } : tendyCaller(entry)
       return called(claimed, call, input, { kind: "caller" }, signal)
+    },
+    press: (garden, call, input, signal) => {
+      const roster = lookup.now()
+      if (getTendy(roster, garden) === null) return Promise.resolve(refused({ kind: "unknown", closest: closest(garden, roster.entries.map((entry) => entry.id)) }, `no garden ${garden} is on the roster`))
+      return called(personCaller(garden), call, input, { kind: "caller" }, signal)
     },
     live: () => [...live.values()].map((one) => one.line),
     cancel: (check) => {

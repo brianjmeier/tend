@@ -116,6 +116,8 @@ const planted = (c: Control): { readonly tools: readonly Tool[]; readonly roles:
           throw new Error("the shelf fell over")
         },
       },
+      who: { says: "Who called, and in which garden.", input: {}, onlyReads: false, call: async (tend) => done("who", { kind: tend.caller.kind, garden: tend.caller.garden }) },
+      relay: { says: "Calls probe.who.", input: {}, onlyReads: false, call: async (tend) => tend.call("probe.who", {}) },
       start: { says: "Starts once.", input: { key: "string", role: "string", brief: "string" }, onlyReads: false, call: async (tend, input) => tend.startOnce(input.key, input.role, input.brief) },
     },
     listens: [],
@@ -538,5 +540,56 @@ describe("startOnce", () => {
     const b = await bench(asIs)
     const both = await Promise.all([1, 2].map(() => call(b, "probe.start", { key: "k", role: "fixer", brief: "b" })))
     expect([both, b.starts.length]).toEqual([[done("started", "t-started-1"), done("started", "t-started-1")], 1])
+  })
+})
+
+describe("the person's press", () => {
+  const press = (b: Bench, garden: TendyId, name: string, input: Json): Promise<Answer> => b.calls.press(garden, name, input, null)
+
+  test("a press reaches a call no role picks as the person in the garden pressed on, and a call nested inside it is the person's too", async () => {
+    const b = await bench(recording)
+    expect(await press(b, BUILDER, "probe.relay", {})).toEqual(done("who", { kind: "person", garden: BUILDER }))
+    expect(kindOf(await call(b, "probe.relay", {}))).toBe("denied")
+    expect(b.c.events).toEqual(["admit probe.relay", "admit probe.who", "admit probe.relay"])
+  })
+
+  test("a supervisor that refuses a Tendy's call is never asked about the person's same call, and the journal holds no check for it", async () => {
+    const b = await bench(recording)
+    b.picks.set(HOME, [RoleId.spelled("watch")])
+    b.c.ruling = async () => ({ kind: "refuse", reason: "not today" })
+    const theirs = await call(b, "shelf.put", { item: "jam" })
+    const before = b.calls.journal().length
+    const own = await press(b, HOME, "shelf.put", { item: "jam" })
+    expect([kindOf(theirs), own, b.c.events, b.calls.journal().length]).toEqual(["denied", done("items", ["jam"]), ["admit shelf.put", "gate shelf.put", "admit shelf.put", "tool shelf.put"], before])
+  })
+
+  test("a press in a garden not on the roster is refused unknown and admits nothing", async () => {
+    const b = await bench(recording)
+    const answer = await press(b, TendyId.spelled("t-nowhere"), "shelf.peek", {})
+    expect([kindOf(answer), whyOf(answer), b.c.events]).toEqual(["unknown", "no garden t-nowhere is on the roster", []])
+  })
+
+  test("a live press is listed as the person's and cancelled by its check id", async () => {
+    const b = await bench(asIs)
+    const hang = press(b, HOME, "probe.hang", {})
+    await flush()
+    const [line] = b.calls.live()
+    b.calls.cancel(line!.check)
+    expect([line!.caller, kindOf(await hang)]).toEqual([{ kind: "person", who: PERSON, role: null, garden: HOME }, "gone"])
+  })
+
+  test("the person starts in the garden pressed on, and a start once under a key is theirs apart from a Tendy's under the same key", async () => {
+    const b = await bench(asIs)
+    const own = await press(b, BUILDER, "probe.start", { key: "k", role: "fixer", brief: "fix it" })
+    const again = await press(b, BUILDER, "probe.start", { key: "k", role: "fixer", brief: "fix it" })
+    const theirs = await call(b, "probe.start", { key: "k", role: "fixer", brief: "fix it" })
+    expect([own, again, theirs, b.starts]).toEqual([done("started", "t-started-1"), done("started", "t-started-1"), done("started", "t-started-2"), [`${BUILDER} started fixer: fix it`, `${BUILDER} started fixer: fix it`]])
+  })
+
+  test("the person holds no worktree, so a pressed push or squash is refused invalid and never reaches the repository", async () => {
+    const b = await bench(asIs)
+    const answers = [await press(b, HOME, "git.push", { to: "refs/heads/builder-1" }), await press(b, HOME, "git.squash", { base: "main" })]
+    expect(answers.map(kindOf)).toEqual(["invalid", "invalid"])
+    expect(whyOf(answers[0]!)).toBe("the person holds no worktree: a Tendy pushes and squashes, from its own")
   })
 })
