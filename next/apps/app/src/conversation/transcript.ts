@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 
-import { isRefused, type Client } from "../../../packages/client/src/index"
-import type { Row, TendyId } from "../../../packages/protocol/src/index"
-import type { Data } from "../../../packages/view/src/index"
+import { isRefused, type Client } from "../../../../packages/client/src/index"
+import type { Row, TendyId } from "../../../../packages/protocol/src/index"
+import type { Data } from "../../../../packages/view/src/index"
 
 export type Every = (ms: number, act: () => void) => () => void
 
