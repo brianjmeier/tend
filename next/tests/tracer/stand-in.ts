@@ -30,6 +30,7 @@ const REQUIRED = ["-p", "--verbose", "--replay-user-messages", "--strict-mcp-con
 const SHELF = /^put (.+) on the shelf$/i
 const COMMAND = /\brun (?:the shell command )?`([^`]+)`/i
 const ASK = /^ask the person "([^"]+)"$/i
+const WAIT = /^wait until stopped$/i
 
 const refuse = (why: string): never => {
   process.stderr.write(`stand-in: ${why}\n`)
@@ -224,9 +225,22 @@ const main = async (): Promise<void> => {
     return `I heard: ${text}`
   }
 
+  let waiting = false
+
+  const controlled = (frame: Fields): void => {
+    say({ type: "control_response", response: { subtype: "success", request_id: frame.request_id, response: {} } })
+    if (!waiting || fieldsOf(frame.request).subtype !== "interrupt") return
+    waiting = false
+    say({ type: "result", subtype: "error_during_execution", is_error: true, session_id: conversation, usage: { input_tokens: 0, output_tokens: 0 } })
+  }
+
   const turn = async (frame: Fields): Promise<void> => {
     const text = textOf(frame)
     say(tagged({ type: "user", message: fieldsOf(frame.message), parent_tool_use_id: null, isReplay: true }))
+    if (WAIT.test(text.trim())) {
+      waiting = true
+      return
+    }
     const thing = SHELF.exec(text.trim())?.[1] ?? null
     const line = COMMAND.exec(text)?.[1] ?? null
     const question = ASK.exec(text.trim())?.[1] ?? null
@@ -238,7 +252,7 @@ const main = async (): Promise<void> => {
   for await (const line of lines(Bun.stdin.stream())) {
     const frame = line.trim() === "" ? {} : fieldsOf(JSON.parse(line))
     if (frame.type === "user") await turn(frame)
-    if (frame.type === "control_request") say({ type: "control_response", response: { subtype: "success", request_id: frame.request_id, response: {} } })
+    if (frame.type === "control_request") controlled(frame)
   }
   server?.end()
 }

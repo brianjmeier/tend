@@ -103,6 +103,12 @@ describe("the stand-in speaks Claude Code's lines", () => {
     const out = await turnOf("hello")
     expect(out.map(shapeOf).slice(0, 4)).toEqual(["system:init", "user:text", "assistant:text", "result:success"])
   })
+
+  test("'wait until stopped' stays in its turn until an interrupt, which ends the turn as Claude Code does", async () => {
+    const out = await turnOf("wait until stopped")
+    expect(out.map(shapeOf)).toEqual(["system:init", "user:text", "control_response:", "result:error_during_execution"])
+    expect(out[3]).toMatchObject({ is_error: true, session_id: out[0]?.session_id })
+  })
 })
 
 const helped = (plan: LaunchPlan, socket: string): LaunchPlan => ({
