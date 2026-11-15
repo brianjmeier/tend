@@ -1,9 +1,9 @@
-import { closest, done, type Done, type GateAnswer, type ProgramCall, type RoleId, type Supervising, type TendyId } from "../../../packages/protocol/src/index"
+import type { GateAnswer, Hand, ProgramCall } from "../../../packages/protocol/src/index"
 import type { Program } from "../../../packages/programs/src/index"
 import type { Repo } from "../../../packages/repo/src/index"
 import { admission } from "../../../packages/tend/src/admission"
 import { refused } from "../../../packages/tend/src/answers"
-import { getTendy, type Gated, type Roster } from "../../../packages/tend/src/ports"
+import type { Gated } from "../../../packages/tend/src/ports"
 import { installForHome, type System } from "../../../packages/world/src/install"
 import { localMachine, type World } from "../../../packages/world/src/index"
 import { loadCode, type Build } from "./loader/index"
@@ -18,7 +18,7 @@ import type { Report } from "./scope/task"
 import { procedure, serve } from "./serve/index"
 import { pulse } from "./serve/pulse"
 import { openWriter } from "./state/index"
-import { tendies } from "./tendies/index"
+import { openTendies } from "./tendies/index"
 import { routing } from "./tendies/routing"
 import { conversations } from "./turns/index"
 
@@ -91,20 +91,7 @@ export const gatedOf = (call: ProgramCall): Read => {
   return { kind: "gated", gated: { kind: "command", line: call.subject, cwd: call.cwd } }
 }
 
-const pickRefusal = (roster: Roster, registry: Registry, picking: Supervising): string | null => {
-  if (getTendy(roster, picking.tendy) === null) return `no Tendy ${picking.tendy} is on the roster; the closest are ${closest(picking.tendy, roster.entries.map((entry) => entry.id)).join(", ")}`
-  const unknown = picking.supervisors.find((role) => registry.role(role) === null)
-  if (unknown !== undefined) return `no role is called ${unknown}`
-  const idle = picking.supervisors.find((role) => registry.role(role)!.supervises.length === 0)
-  return idle === undefined ? null : `${idle} supervises nothing`
-}
-
-const supervisedBy = (roster: Roster, registry: Registry, picks: Map<TendyId, readonly RoleId[]>, picking: Supervising): Done => {
-  const refusal = pickRefusal(roster, registry, picking)
-  if (refusal !== null) return done("refused", refusal)
-  picks.set(picking.tendy, [...new Set(picking.supervisors)])
-  return done("supervised", picking.tendy)
-}
+const PERSON: Hand = { kind: "person" }
 
 export const compose = async (composition: Composition): Promise<Composed> => {
   const { world, runtime, program, helper, build, report, repo, holder, under, code, home, system, models: settings } = composition
@@ -154,7 +141,23 @@ export const compose = async (composition: Composition): Promise<Composed> => {
       talks.open(tendy, running, can)
     },
   })
-  const roster = tendies({ world, registry, program: program.name, models: choices, runs: ran, conversations: talks, touched: changes.touch })
+  const opening = await openTendies({
+    world,
+    writer,
+    registry,
+    program: program.name,
+    models: choices,
+    runs: ran,
+    conversations: talks,
+    forget: async (tendy) => {
+      following.forget(tendy)
+      await choices.forget(tendy)
+    },
+    touched: changes.touch,
+    report,
+  })
+  if (opening.kind === "refused") return { kind: "refused", why: `${state}: ${opening.why}` }
+  const roster = opening.tendies
   const following = routing({
     world,
     models: choices,
@@ -164,20 +167,22 @@ export const compose = async (composition: Composition): Promise<Composed> => {
     roleOf: (tendy) => roster.roster().entries.find((entry) => entry.id === tendy)?.role ?? null,
     report,
   })
-  followed = following.follow(unrouting.signal).catch((error: unknown) => report("routing Tendies", error))
-  const picks = new Map<TendyId, readonly RoleId[]>()
+  followed = Promise.all([
+    following.follow(unrouting.signal).catch((error: unknown) => report("routing Tendies", error)),
+    roster.follow(unrouting.signal).catch((error: unknown) => report("keeping Tendies' records", error)),
+  ]).then(() => undefined)
   const running = callRuntime({
     world,
     registry,
     lookup: rosterLookup(roster.roster, changes, report),
-    picks: () => picks,
+    picks: roster.picks,
     admit: admission(roster.roster, () => roleBookOf(registry())),
     turns: talks.events,
     safety: reviewing,
     writer,
     repo,
     report,
-    start: (by, role, brief) => roster.start({ role, parent: by, brief, machine: localMachine() }),
+    start: (by, role, brief) => roster.start({ role, parent: by, brief, machine: localMachine() }, { kind: "tendy", tendy: by }),
   })
   calls = running
 
@@ -189,11 +194,14 @@ export const compose = async (composition: Composition): Promise<Composed> => {
     procedures: [
       procedure("roles.list", "app", async () => registry().roles()),
       procedure("tendies.list", "app", async () => roster.lines()),
-      procedure("tendies.start", "app", (input) => roster.start(input)),
+      procedure("tendies.start", "app", (input) => roster.start(input, PERSON)),
+      procedure("tendies.end", "app", (input) => roster.end(input.tendy, PERSON)),
       procedure("tendies.say", "app", (input) => roster.say(input)),
       procedure("tendies.transcript", "app", (input) => talks.pages(input.tendy).page(input.at)),
       procedure("tendies.state", "app", async (input) => roster.state(input.tendy)),
-      procedure("tendies.supervise", "app", async (input) => supervisedBy(roster.roster(), registry(), picks, input)),
+      procedure("tendies.supervise", "app", (input) => roster.supervise(input)),
+      procedure("tendies.pin", "app", (input) => roster.pin(input, PERSON)),
+      procedure("tendies.unpin", "app", (input) => roster.unpin(input.tendy, PERSON)),
       procedure("gate.judge", "tendy", async (input, as, signal): Promise<GateAnswer> => {
         if (as.kind !== "tendy") return { kind: "refuse", reason: "the gate judges a Tendy's own call, by the credential its run was given" }
         const read = gatedOf(input)

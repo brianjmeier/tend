@@ -16,6 +16,7 @@ type Seen = {
   readonly firstBuilder: string
   readonly before: readonly TranscriptRow[]
   readonly after: Sent
+  readonly kept: { readonly listed: readonly TendyLine[]; readonly before: readonly TendyLine[]; readonly said: Sent; readonly rows: readonly TranscriptRow[]; readonly conversations: readonly string[]; readonly args: string }
 }
 
 const READS = 200
@@ -73,6 +74,7 @@ const restarted = async (root: string): Promise<Seen> => {
     const said = await new Response(intruder.stderr).text()
     const stillServes = await first.send("POST", "/v1/rpc/tools.call", builder.token, { call: "shelf.peek", input: {} })
 
+    const roster = (await first.send("POST", "/v1/rpc/tendies.list", first.app, {})).body as readonly TendyLine[]
     first.daemon.kill("SIGTERM")
     const firstExit = await first.daemon.exited
 
@@ -81,9 +83,30 @@ const restarted = async (root: string): Promise<Seen> => {
     const after = await builderOf(second, under)
     const peek = await second.send("POST", "/v1/rpc/tools.call", after.token, { call: "shelf.peek", input: {} })
     const read = await second.send("POST", "/v1/rpc/tendies.transcript", second.app, { tendy: builder.id, at: null })
+    const listed = (await second.send("POST", "/v1/rpc/tendies.list", second.app, {})).body as readonly TendyLine[]
+    const resumed = await second.send("POST", "/v1/rpc/tendies.say", second.app, { tendy: builder.id, words: "are you back?" })
+    let rows = await rowsOf(second, builder.id)
+    for (let reads = 0; reads < READS && !rows.some((row) => row.kind === "agent" && row.words === "I heard: are you back?"); reads += 1) {
+      await Bun.sleep(25)
+      rows = await rowsOf(second, builder.id)
+    }
+    const work = `${under}/work/${builder.id}`
+    const conversations = (await readFile(`${work}/conversations`, "utf8")).trim().split("\n")
+    const args = await readFile(`${work}/args`, "utf8")
     second.daemon.kill("SIGTERM")
     await second.daemon.exited
-    return { put, stillServes, firstExit, second: { exit, said, pid: first.daemon.pid }, peek, secondBuilder: after.id, firstBuilder: builder.id, before, after: read }
+    return {
+      put,
+      stillServes,
+      firstExit,
+      second: { exit, said, pid: first.daemon.pid },
+      peek,
+      secondBuilder: after.id,
+      firstBuilder: builder.id,
+      before,
+      after: read,
+      kept: { listed, before: roster, said: resumed, rows, conversations, args },
+    }
   } finally {
     kept.forEach((one) => one.kill("SIGKILL"))
   }
@@ -108,7 +131,22 @@ describe("the tracer: what a tool keeps survives a restart", () => {
     expect(seen.secondBuilder).not.toBe(seen.firstBuilder)
   })
 
-  test("a transcript written before the restart is read through tendies.transcript for that Tendy after it, though the roster no longer holds it", () => {
+  test("the Builder started before the restart is listed after it under the same id and name, and words said to it are answered by a new run launched to resume the conversation the first one named", () => {
+    const first = seen.kept.before.find((one) => one.id === seen.firstBuilder)!
+    const kept = seen.kept.listed.find((one) => one.id === seen.firstBuilder)
+    expect([kept?.name, kept?.role, kept?.parent, kept?.name]).toEqual([first.name, first.role, first.parent, "builder 1"])
+    expect(seen.kept.listed.find((one) => one.id === seen.secondBuilder)?.name).toBe("builder 2")
+    expect((seen.kept.said.body as { kind: string }).kind).toBe("done")
+    expect(seen.kept.rows.slice(-2)).toEqual([
+      { kind: "person", words: "are you back?" },
+      { kind: "agent", words: "I heard: are you back?" },
+    ])
+    expect([seen.kept.conversations.length, seen.kept.conversations[1]]).toEqual([2, seen.kept.conversations[0]])
+    expect(seen.kept.args.split("\n")).toContain("--resume")
+    expect(seen.kept.args).toContain(seen.kept.conversations[0]!)
+  })
+
+  test("a transcript written before the restart is read through tendies.transcript for that Tendy after it", () => {
     expect(seen.before).toEqual([
       { kind: "person", words: "hello" },
       { kind: "agent", words: "I heard: hello" },

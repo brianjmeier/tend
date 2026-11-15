@@ -1,5 +1,5 @@
-import type { Skill, TendyId } from "../../../../packages/protocol/src/index"
-import { gated, sameRoute, tendGuidance, type Capabilities, type Hook, type LaunchPlan, type McpServer, type Program, type ProgramEvent, type Route, type Running } from "../../../../packages/programs/src/index"
+import type { Hand, Skill, TendyId } from "../../../../packages/protocol/src/index"
+import { gated, sameRoute, tendGuidance, type Capabilities, type Hook, type LaunchPlan, type McpServer, type Program, type ProgramEvent, type ResumeToken, type Route, type Running } from "../../../../packages/programs/src/index"
 import { liveRun, RunId, type Run, type RunEnd } from "../../../../packages/programs/src/run"
 import type { World } from "../../../../packages/world/src/index"
 import type { DaemonScope } from "../scope/daemon-runtime"
@@ -18,7 +18,14 @@ export type RunsOptions = {
   readonly opened: (tendy: TendyId, run: RunId, running: Running, can: Capabilities) => void
 }
 
-export type Launching = { readonly tendy: TendyId; readonly skills: readonly Skill[]; readonly brief: string; readonly route: Route }
+export type Launching = {
+  readonly tendy: TendyId
+  readonly skills: readonly Skill[]
+  readonly brief: string
+  readonly route: Route
+  readonly home: Route
+  readonly resume: ResumeToken | null
+}
 
 export type RunRecord = Run & { readonly home: Route; readonly leftFrom: Route | null }
 
@@ -28,6 +35,7 @@ export type Runs = {
   launch(launching: Launching): Promise<Launched>
   replace(tendy: TendyId, to: Route): Promise<Launched>
   live(tendy: TendyId): RunRecord | null
+  end(tendy: TendyId, by: Hand): Promise<void>
   holder(credential: string): TendyId | null
   all(): readonly RunRecord[]
 }
@@ -45,7 +53,8 @@ export const runs = (options: RunsOptions): Runs => {
   const records: RunRecord[] = []
   const credentials = new Map<string, TendyId>()
   const starting = new Set<TendyId>()
-  const enders = new Map<RunId, (by: RunId) => void>()
+  const enders = new Map<RunId, (why: RunEnd) => void>()
+  const over = new Map<RunId, Promise<void>>()
 
   const at = (): string => new Date(world.clock.now()).toISOString()
   const update = (id: RunId, change: (run: RunRecord) => RunRecord): void => {
@@ -83,7 +92,7 @@ export const runs = (options: RunsOptions): Runs => {
       skills: launching.skills,
       route: launching.route,
       ...helpers(token),
-      resume: null,
+      resume: launching.resume === null ? null : { kind: "continue", token: launching.resume },
     }
   }
 
@@ -115,7 +124,7 @@ export const runs = (options: RunsOptions): Runs => {
     return held(tendy, async () => {
       const id = RunId.spelled(`run-${world.ids.mint()}`)
       const token = credential()
-      return started(id, tendy, await planFor(id, launching, token), token, launching.route, null)
+      return started(id, tendy, await planFor(id, launching, token), token, launching.home, sameRoute(launching.route, launching.home) ? null : launching.home)
     })
   }
 
@@ -134,7 +143,7 @@ export const runs = (options: RunsOptions): Runs => {
       const launched = await started(id, tendy, plan, token, was.home, sameRoute(to, was.home) ? null : was.plan.route)
       if (launched.kind === "launched") {
         update(was.id, (record) => ({ ...record, ended: { at: at(), why: { kind: "replaced", by: id } } }))
-        enders.get(was.id)?.(id)
+        enders.get(was.id)?.({ kind: "replaced", by: id })
       }
       return launched
     })
@@ -153,11 +162,13 @@ export const runs = (options: RunsOptions): Runs => {
       records.push({ id, tendy, plan, startedAt: at(), token: null, ended: null, home, leftFrom })
       credentials.set(token, tendy)
       let exit: RunEnd = { kind: "exited", code: null }
-      enders.set(id, (by) => {
-        exit = { kind: "replaced", by }
+      const finished = Promise.withResolvers<void>()
+      over.set(id, finished.promise)
+      enders.set(id, (why) => {
+        exit = why
         replaced.abort()
       })
-      const over = Promise.withResolvers<void>()
+      const read = Promise.withResolvers<void>()
       const seen = (event: ProgramEvent): void => {
         if (event.kind === "resumable") update(id, (record) => ({ ...record, token: event.token }))
         if (event.kind === "exited" && exit.kind === "exited") exit = { kind: "exited", code: event.code }
@@ -173,10 +184,10 @@ export const runs = (options: RunsOptions): Runs => {
               yield event
             }
           } catch (error) {
-            over.resolve()
+            read.resolve()
             throw error
           }
-          over.resolve()
+          read.resolve()
         },
       }
       const stopped = new Promise<void>((resolve) => {
@@ -191,9 +202,11 @@ export const runs = (options: RunsOptions): Runs => {
           throw error
         }
         outcome.resolve({ kind: "launched", run: id })
-        await Promise.race([over.promise, stopped])
+        await Promise.race([read.promise, stopped])
       } finally {
         ended(id, token, signal.aborted ? { kind: "stopped", by: { kind: "tend" } } : exit)
+        over.delete(id)
+        finished.resolve()
       }
     })
     return outcome.promise
@@ -203,6 +216,13 @@ export const runs = (options: RunsOptions): Runs => {
     launch,
     replace,
     live,
+    end: async (tendy, by) => {
+      const run = live(tendy)
+      if (run === null) return
+      const finishing = over.get(run.id) ?? Promise.resolve()
+      enders.get(run.id)?.({ kind: "stopped", by })
+      await finishing
+    },
     holder: (token) => credentials.get(token) ?? null,
     all: () => [...records],
   }

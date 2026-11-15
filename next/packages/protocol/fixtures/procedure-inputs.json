@@ -164,6 +164,13 @@
       "safety"
     ]
   },
+  "tendies.pin": {
+    "tendy": "t-juniper",
+    "ladder": "agents"
+  },
+  "tendies.unpin": {
+    "tendy": "t-juniper"
+  },
   "tendies.state": {
     "tendy": "t-quiet-heron"
   },

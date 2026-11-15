@@ -16,7 +16,10 @@ export type RoutingOptions = {
   readonly report: Report
 }
 
-export type Routing = { follow(signal: AbortSignal): Promise<void> }
+export type Routing = {
+  follow(signal: AbortSignal): Promise<void>
+  forget(tendy: TendyId): void
+}
 
 const REFUSED: Readonly<Record<ModelRefusal["kind"], string>> = {
   spent: "is spent",
@@ -140,6 +143,12 @@ export const routing = (options: RoutingOptions): Routing => {
       signal.addEventListener("abort", () => ticking.stop(), { once: true })
       for await (const { tendy, event } of turns.subscribe(signal)) inOrder(() => heard(tendy, event))
       await serial
+    },
+    forget: (tendy) => {
+      pending.delete(tendy)
+      refusedTurn.delete(tendy)
+      streaks.delete(tendy)
+      ticking.forget(tendy)
     },
   }
 }

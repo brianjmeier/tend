@@ -229,7 +229,26 @@
     }
   },
   "tendies.supervise": {
-    "supervised": "t-juniper"
+    "kind": "done",
+    "done": {
+      "supervised": "t-juniper"
+    }
+  },
+  "tendies.pin": {
+    "kind": "done",
+    "done": {
+      "pinned": "agents",
+      "at": "2026-11-14T09:00:00.000Z"
+    }
+  },
+  "tendies.unpin": {
+    "kind": "refused",
+    "refusal": {
+      "kind": {
+        "kind": "invalid"
+      },
+      "why": "t-juniper is not pinned."
+    }
   },
   "tendies.state": {
     "kind": "stoppedByDaemon"

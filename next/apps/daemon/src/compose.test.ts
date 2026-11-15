@@ -252,10 +252,28 @@ describe("the composed daemon, over its socket", () => {
     const picked = await rpc(daemon, "tendies.supervise", daemon.app, { tendy: home, supervisors: ["safety"] })
     const after = await rpc(daemon, "tools.call", tendyToken(daemon, 0), { call: "shelf.put", input: { item: "jam" } })
     await daemon.stop()
-    expect([idle.body, unknown.body]).toEqual([{ refused: "builder supervises nothing" }, { refused: "no role is called nobody" }])
-    expect([(before.body as { kind: string }).kind, picked.body]).toEqual(["done", { supervised: home }])
+    expect([idle.body, unknown.body]).toEqual([
+      { kind: "refused", refusal: { kind: { kind: "invalid" }, why: "builder supervises nothing" } },
+      { kind: "refused", refusal: { kind: { kind: "unknown", closest: expect.any(Array) }, why: "no role is called nobody" } },
+    ])
+    expect([(before.body as { kind: string }).kind, picked.body]).toEqual(["done", { kind: "done", done: { supervised: home } }])
     expect(JSON.stringify(after.body)).toContain("safety would ask the person about shelf.put")
     expect(tendy).not.toBe(home)
+  })
+
+  test("tendies.end ends a Tendy the person started: its run stops, its credential opens nothing and it leaves the list; Home's Tendy is not ended", async () => {
+    const daemon = await started()
+    const tendy = await startBuilder(daemon)
+    const home = ((await rpc(daemon, "tendies.list", daemon.app, {})).body as unknown as readonly TendyLine[]).find((one) => one.parent === null)!.id
+    const token = tendyToken(daemon, 0)
+    const ended = await rpc(daemon, "tendies.end", daemon.app, { tendy, why: "done with it" })
+    const again = await rpc(daemon, "tendies.end", daemon.app, { tendy, why: "done with it" })
+    const homeEnd = await rpc(daemon, "tendies.end", daemon.app, { tendy: home, why: "tidy up" })
+    const call = await rpc(daemon, "tools.call", token, { call: "shelf.peek", input: {} })
+    const listed = ((await rpc(daemon, "tendies.list", daemon.app, {})).body as unknown as readonly TendyLine[]).map((one) => one.id)
+    await daemon.stop()
+    expect([ended.body, (again.body as { refusal: { kind: { kind: string } } }).refusal.kind.kind, (homeEnd.body as { refusal: { kind: { kind: string } } }).refusal.kind.kind]).toEqual([{ kind: "done", done: { ended: tendy } }, "gone", "denied"])
+    expect([call.status, listed]).toEqual([401, [home]])
   })
 
   test("speaks MCP to a Tendy: its role's tools are listed by their MCP names", async () => {
@@ -330,7 +348,10 @@ describe("the composed daemon moves a Tendy when its route is spent", () => {
   const SECOND = rung("second")
   const RESET_MS = 10 * 60_000
   const settings: ModelSettings = {
-    ladders: () => [{ name: LadderName.spelled("agents"), rungs: [FIRST, SECOND], returnOnReset: true, onRefusal: null, serves: [REST] }],
+    ladders: () => [
+      { name: LadderName.spelled("agents"), rungs: [FIRST, SECOND], returnOnReset: true, onRefusal: null, serves: [REST] },
+      { name: LadderName.spelled("solo"), rungs: [FIRST], returnOnReset: true, onRefusal: null, serves: [] },
+    ],
     fenceOf: () => ANYTHING,
     credentials: () => [FIRST, SECOND].map((route) => ({ account: { program: route.program, credential: route.credential }, resets: [] })),
   }
@@ -389,6 +410,25 @@ describe("the composed daemon moves a Tendy when its route is spent", () => {
       { kind: "person", words: "and the tests" },
       { kind: "agent", words: "tests pass on first" },
     ])
+  })
+
+  test("a pinned Tendy keeps to its ladder: spent there it holds, launches nothing new, and is asked again on the same rung at the reset", async () => {
+    const daemon = await laddered()
+    const tendy = await startBuilder(daemon)
+    const pinned = await rpc(daemon, "tendies.pin", daemon.app, { tendy, ladder: "solo" })
+    daemon.program.play([{ kind: "refused", refusal: { kind: "spent", window: WindowName.spelled("five_hour"), resets: stampOf(FAKE_START + RESET_MS), reason: null } }])
+    await rpc(daemon, "tendies.say", daemon.app, { tendy, words: "build it" })
+    await until(() => rowsOf(daemon, tendy), (rows) => rows.some((row) => row.kind === "person"))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    const held = [daemon.program.launches().length, daemon.program.deliveries().length]
+    daemon.program.play([{ kind: "say", text: "after the reset" }])
+    daemon.clock.advance(RESET_MS)
+    const rows = await until(() => rowsOf(daemon, tendy), (seen) => seen.some((row) => row.kind === "agent"))
+    const unpinned = await rpc(daemon, "tendies.unpin", daemon.app, { tendy })
+    const routes = daemon.program.launches().map((plan) => plan.route)
+    await daemon.stop()
+    expect([(pinned.body as { kind: string }).kind, held, routes]).toEqual(["done", [1, 1], [FIRST]])
+    expect([rows.at(-1), daemon.program.deliveries().map((one) => one.text), unpinned.body]).toEqual([{ kind: "agent", words: "after the reset" }, ["build it", "build it"], { kind: "done", done: { unpinned: "solo", by: { kind: "person" } } }])
   })
 
   test("with no ladders, as main.ts composes it, a Tendy starts on its program's own sign-in and a spent turn moves it nowhere", async () => {

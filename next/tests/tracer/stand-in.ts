@@ -1,4 +1,6 @@
 #!/usr/bin/env bun
+import { appendFileSync } from "node:fs"
+
 import { lines } from "../../packages/programs/src/claude-code/lines"
 
 type Flags = {
@@ -154,6 +156,7 @@ const main = async (): Promise<void> => {
   }
   const flags = flagsOf(process.argv.slice(2))
   const conversation = flags.resume !== null && !flags.fork ? flags.resume : crypto.randomUUID()
+  appendFileSync("conversations", `${conversation}\n`)
   const server = await connect(flags.mcpConfig)
   let items = 0
   const mint = (prefix: string): string => {

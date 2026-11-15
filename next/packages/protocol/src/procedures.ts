@@ -85,6 +85,9 @@ export const tendyEnding = struct<TendyEnding>({ tendy: TendyId, why: text })
 export type Supervising = { readonly tendy: TendyId; readonly supervisors: readonly RoleId[] }
 export const supervising = struct<Supervising>({ tendy: TendyId, supervisors: list(RoleId) })
 
+export type Pinning = { readonly tendy: TendyId; readonly ladder: string }
+export const pinning = struct<Pinning>({ tendy: TendyId, ladder: text })
+
 export type RoleWords = { readonly tools: readonly string[]; readonly listens: readonly string[]; readonly supervises: readonly string[] }
 export const roleWords = struct<RoleWords>({ tools: list(text), listens: list(text), supervises: list(text) })
 
@@ -170,7 +173,9 @@ export const PROCEDURES = {
   "tendies.say": procedure(saying, answer),
   "tendies.transcript": procedure(transcriptAt, transcriptPage),
   "tendies.takeRole": procedure(roleTaking, answer),
-  "tendies.supervise": procedure(supervising, doneCodec),
+  "tendies.supervise": procedure(supervising, answer),
+  "tendies.pin": procedure(pinning, answer),
+  "tendies.unpin": procedure(tendyOf, answer),
   "tendies.state": procedure(tendyOf, workState),
   "tendies.landed": procedure(tendyOf, landing),
   "tendies.hosting": procedure(tendyOf, tendyHosting),

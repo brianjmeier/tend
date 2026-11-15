@@ -97,7 +97,7 @@ describe("the tracer: the program's own commands wait on Tend's gate through its
   })
 
   test("the gatekeeper is picked over the Builder", () => {
-    expect(seen.picked).toMatchObject({ status: 200, body: { supervised: expect.any(String) } })
+    expect(seen.picked).toMatchObject({ status: 200, body: { kind: "done", done: { supervised: expect.any(String) } } })
   })
 
   test("a command the gatekeeper allows runs", () => {

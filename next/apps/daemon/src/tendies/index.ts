@@ -1,55 +1,142 @@
 import {
+  at as atCodec,
   closest,
+  decodeWith,
   GARDENER,
+  hand,
+  list,
+  ModelId,
+  nullable,
+  ProgramName,
+  RoleId,
+  skill,
   starterBoard,
+  struct,
   TendyId,
+  text,
+  union,
+  whole,
   type Answer,
   type At,
-  type ProgramName,
+  type Decoder,
+  type Hand,
+  type Json,
+  type Pinning,
   type Refusal,
-  type RoleId,
   type Saying,
+  type Skill,
+  type Supervising,
   type TendyLine,
   type TendyStart,
   type WorkState,
 } from "../../../../packages/protocol/src/index"
+import { CredentialName, Effort, resumeToken, type Credential, type Route } from "../../../../packages/programs/src/index"
 import { done, queued, refusal, refused } from "../../../../packages/tend/src/answers"
 import type { Picks, Roster, RosterEntry } from "../../../../packages/tend/src/ports"
 import type { Data, Tendy } from "../../../../packages/view/src/index"
 import { localMachine, type World } from "../../../../packages/world/src/index"
-import type { Models } from "../models/index"
+import { LadderName, type Models } from "../models/index"
 import type { Registry } from "../registry/index"
-import type { Runs } from "../runs/index"
+import type { Launched, Runs } from "../runs/index"
+import { partKey } from "../runtime/stores"
+import type { Report } from "../scope/task"
+import type { PartKey, Writer } from "../state/index"
 import type { Conversations, Delivered } from "../turns/index"
 
 export type TendiesOptions = {
-  readonly world: World
+  readonly world: Pick<World, "clock" | "ids">
+  readonly writer: Writer
   readonly registry: () => Registry
   readonly program: ProgramName
-  readonly models: Pick<Models, "resolveSpawn">
-  readonly runs: Pick<Runs, "launch">
-  readonly conversations: Pick<Conversations, "of" | "said">
+  readonly models: Pick<Models, "resolveSpawn" | "pin" | "unpin">
+  readonly runs: Pick<Runs, "launch" | "end" | "live">
+  readonly conversations: Pick<Conversations, "of" | "said" | "events">
+  readonly forget: (tendy: TendyId) => Promise<void>
   readonly touched: () => void
-}
-
-type Entry = {
-  readonly id: TendyId
-  readonly name: string
-  readonly role: RoleId
-  readonly parent: TendyId | null
-  readonly startedAt: At
+  readonly report: Report
 }
 
 export type Tendies = {
   readonly home: TendyId
-  start(start: TendyStart): Promise<Answer>
+  start(start: TendyStart, by: Hand): Promise<Answer>
   say(saying: Saying): Promise<Answer>
+  end(tendy: TendyId, by: Hand): Promise<Answer>
+  supervise(picking: Supervising): Promise<Answer>
+  pin(pinning: Pinning, by: Hand): Promise<Answer>
+  unpin(tendy: TendyId, by: Hand): Promise<Answer>
   state(tendy: TendyId): WorkState
   roster(): Roster
   picks(): Picks
   lines(): readonly TendyLine[]
   data(): Data
+  follow(signal: AbortSignal): Promise<void>
 }
+
+export type OpenedTendies = { readonly kind: "opened"; readonly tendies: Tendies } | { readonly kind: "refused"; readonly why: string }
+
+type Routes = { readonly home: Route; readonly on: Route }
+
+type Live = {
+  readonly kind: "live"
+  readonly id: TendyId
+  readonly name: string
+  readonly role: RoleId
+  readonly parent: TendyId | null
+  readonly machine: string
+  readonly startedAt: At
+  readonly startedBy: Hand
+  readonly brief: string
+  readonly skills: readonly Skill[]
+  readonly conversation: string | null
+  readonly routes: Routes | null
+  readonly supervisors: readonly RoleId[]
+}
+
+type Ended = {
+  readonly kind: "ended"
+  readonly id: TendyId
+  readonly name: string
+  readonly role: RoleId
+  readonly parent: TendyId | null
+  readonly startedAt: At
+  readonly endedAt: At
+  readonly endedBy: Hand
+}
+
+type Kept = Live | Ended
+
+type Index = { readonly named: number; readonly ids: readonly TendyId[] }
+
+const credential = union<Credential>({ home: { name: CredentialName }, tag: { name: CredentialName }, own: {} })
+
+const route = struct<Route>({ program: ProgramName, credential, model: nullable(ModelId), effort: nullable(Effort) })
+
+const routes = struct<Routes>({ home: route, on: route })
+
+const kept: Decoder<Kept> = union<Kept>({
+  live: {
+    id: TendyId,
+    name: text,
+    role: RoleId,
+    parent: nullable(TendyId),
+    machine: text,
+    startedAt: atCodec,
+    startedBy: hand,
+    brief: text,
+    skills: list(skill),
+    conversation: nullable(text),
+    routes: nullable(routes),
+    supervisors: list(RoleId),
+  },
+  ended: { id: TendyId, name: text, role: RoleId, parent: nullable(TendyId), startedAt: atCodec, endedAt: atCodec, endedBy: hand },
+})
+
+const index = struct<Index>({ named: whole, ids: list(TendyId) })
+
+const ROSTER = "roster"
+const INDEX = partKey([ROSTER, "index"])
+const keyOf = (tendy: TendyId): PartKey => partKey([ROSTER, "tendies", tendy])
+const UNDER = `${ROSTER}/tendies/`
 
 const HELD: Readonly<Record<Extract<Delivered, { readonly kind: "held" }>["why"], (name: string) => string>> = {
   stopped: (name) => `you to resume ${name}, which you stopped`,
@@ -58,46 +145,194 @@ const HELD: Readonly<Record<Extract<Delivered, { readonly kind: "held" }>["why"]
   switching: (name) => `${name} to finish switching its program`,
 }
 
-export const tendies = (options: TendiesOptions): Tendies => {
-  const { world, registry, program, models, runs, conversations, touched } = options
+type Refused = Extract<Answer, { readonly kind: "refused" }>
+
+const refusedWith = (kind: Parameters<typeof refusal>[0], why: string): Refused => ({ kind: "refused", refusal: refusal(kind, why) })
+
+const whyOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
+
+type Read<T> = { readonly kind: "read"; readonly value: T } | { readonly kind: "refused"; readonly why: string }
+
+const readPart = <T>(value: Json | null, decoder: Decoder<T>, what: string): Read<T> => {
+  if (value === null) return { kind: "refused", why: `${what} is missing` }
+  const decoded = decodeWith(decoder, value)
+  return decoded.kind === "decoded" ? { kind: "read", value: decoded.value } : { kind: "refused", why: `${what} does not read: ${decoded.why}` }
+}
+
+type Found = { readonly kind: "found"; readonly named: number; readonly records: readonly Kept[] } | { readonly kind: "fresh" } | { readonly kind: "refused"; readonly why: string }
+
+const found = (writer: Writer): Found => {
+  const doc = writer.doc()
+  const stray = doc.keys().filter((key) => key.startsWith(UNDER))
+  const read = doc.part(INDEX)
+  if (read === null) return stray.length === 0 ? { kind: "fresh" } : { kind: "refused", why: `the roster has no index, but the state document holds Tendy records (${stray.join(", ")})` }
+  const indexed = readPart(read, index, "the roster's index")
+  if (indexed.kind === "refused") return indexed
+  const records: Kept[] = []
+  for (const id of indexed.value.ids) {
+    const record = readPart(doc.part(keyOf(id)), kept, `the record of the Tendy ${id}, which the roster's index names,`)
+    if (record.kind === "refused") return record
+    if (record.value.id !== id) return { kind: "refused", why: `the record kept for the Tendy ${id} names ${record.value.id}` }
+    records.push(record.value)
+  }
+  const named = new Set(indexed.value.ids.map(keyOf))
+  const unnamed = stray.filter((key) => !named.has(key))
+  if (unnamed.length > 0) return { kind: "refused", why: `the state document holds a Tendy record the roster's index does not name: ${unnamed.join(", ")}` }
+  return { kind: "found", named: indexed.value.named, records }
+}
+
+export const openTendies = async (options: TendiesOptions): Promise<OpenedTendies> => {
+  const { world, writer, report } = options
   const machine = localMachine()
   const at = (): At => new Date(world.clock.now()).toISOString()
-  const home: Entry = { id: TendyId.spelled(`t-${world.ids.mint()}`), name: "home", role: GARDENER, parent: null, startedAt: at() }
-  const entries: Entry[] = [home]
-  let sprouted = 0
+  const read = found(writer)
+  if (read.kind === "refused") return { kind: "refused", why: `${read.why}; Tend does not open a roster whose index and records disagree` }
+  if (read.kind === "fresh") {
+    const home: Live = {
+      kind: "live",
+      id: TendyId.spelled(`t-${world.ids.mint()}`),
+      name: "home",
+      role: GARDENER,
+      parent: null,
+      machine,
+      startedAt: at(),
+      startedBy: { kind: "tend" },
+      brief: "",
+      skills: [],
+      conversation: null,
+      routes: null,
+      supervisors: [],
+    }
+    await writer.commit(() => new Map<PartKey, Json | null>([[INDEX, { named: 0, ids: [home.id] }], [keyOf(home.id), home]]))
+    return { kind: "opened", tendies: roster(options, [home], 0, report) }
+  }
+  const home = read.records.find((record) => record.kind === "live" && record.parent === null) ?? null
+  if (home === null) return { kind: "refused", why: "the roster holds no Home Tendy" }
+  return { kind: "opened", tendies: roster(options, read.records, read.named, report) }
+}
 
-  const find = (id: TendyId): Entry | null => entries.find((entry) => entry.id === id) ?? null
+const roster = (options: TendiesOptions, first: readonly Kept[], firstNamed: number, report: Report): Tendies => {
+  const { world, writer, registry, program, models, runs, conversations, forget, touched } = options
+  const machine = localMachine()
+  const at = (): At => new Date(world.clock.now()).toISOString()
+  const records = new Map<TendyId, Kept>(first.map((record) => [record.id, record]))
+  const order: TendyId[] = first.map((record) => record.id)
+  const launching = new Map<TendyId, Live>()
+  const relaunching = new Map<TendyId, Promise<Launched>>()
+  const ending = new Set<TendyId>()
+  let named = firstNamed
+  const home = first.find((record) => record.kind === "live" && record.parent === null)!.id
+
+  const alive = (): readonly Live[] => [...order.flatMap((id) => {
+    const record = records.get(id)!
+    return record.kind === "live" ? [record] : []
+  }), ...launching.values()]
+
+  const find = (id: TendyId): Kept | null => records.get(id) ?? launching.get(id) ?? null
+
+  const unknown = (id: TendyId): Refused => refusedWith({ kind: "unknown", closest: closest(id, alive().map((one) => one.id)) }, `no Tendy ${id} is on the roster`)
+
+  const live = (id: TendyId): Live | Refused => {
+    const record = find(id)
+    if (record === null) return unknown(id)
+    if (record.kind === "ended") return refusedWith("gone", `${record.name} has ended`)
+    if (ending.has(id)) return refusedWith("gone", `${record.name} is ending`)
+    return record
+  }
+
+  const isLive = (read: Live | Refused): read is Live => read.kind === "live"
+
+  const write = async (record: Kept): Promise<void> => {
+    await writer.commit(() => new Map<PartKey, Json | null>([[keyOf(record.id), record]]))
+    records.set(record.id, record)
+    touched()
+  }
+
+  const keep = async (tendy: TendyId, change: (was: Live) => Live): Promise<void> => {
+    const pending = launching.get(tendy)
+    if (pending !== undefined) {
+      launching.set(tendy, change(pending))
+      return
+    }
+    const record = records.get(tendy)
+    if (record === undefined || record.kind === "ended") return
+    await write(change(record))
+  }
 
   const state = (tendy: TendyId): WorkState => conversations.of(tendy)?.state() ?? { kind: "idle" }
 
-  const line = (entry: Entry): TendyLine => ({ id: entry.id, name: entry.name, role: entry.role, parent: entry.parent, machine, supervisors: [], state: state(entry.id) })
+  const line = (entry: Live): TendyLine => ({ id: entry.id, name: entry.name, role: entry.role, parent: entry.parent, machine: entry.machine, supervisors: entry.supervisors, state: state(entry.id) })
 
   const startRefusal = (start: TendyStart): Refusal | null => {
     if (start.role === GARDENER) return refusal("denied", "exactly one Tendy is the Gardener: the one with no parent")
     if (registry().role(start.role) === null) return refusal({ kind: "unknown", closest: closest(start.role, registry().roles().map((role) => role.id)) }, `no role is called ${start.role}`)
-    if (find(start.parent) === null) return refusal({ kind: "unknown", closest: closest(start.parent, entries.map((entry) => entry.id)) }, `no Tendy ${start.parent} is on the roster`)
+    const parent = live(start.parent)
+    if (!isLive(parent)) return parent.refusal
     if (start.machine !== machine) return refusal("unreachable", `${start.machine} is another machine; starting a Tendy there is not wired yet`)
     return null
   }
 
-  const start = async (start: TendyStart): Promise<Answer> => {
+  const start = async (start: TendyStart, by: Hand): Promise<Answer> => {
     const refusing = startRefusal(start)
     if (refusing !== null) return { kind: "refused", refusal: refusing }
     const spawn = models.resolveSpawn(start.role, program, null, null)
     if (spawn.kind === "refused") return { kind: "refused", refusal: spawn.refusal }
-    sprouted += 1
-    const entry: Entry = { id: TendyId.spelled(`t-${world.ids.mint()}`), name: `${start.role} ${sprouted}`, role: start.role, parent: start.parent, startedAt: at() }
-    entries.push(entry)
-    const launched = await runs.launch({ tendy: entry.id, skills: registry().role(start.role)!.skills, brief: start.brief, route: spawn.route })
+    named += 1
+    const entry: Live = {
+      kind: "live",
+      id: TendyId.spelled(`t-${world.ids.mint()}`),
+      name: `${start.role} ${named}`,
+      role: start.role,
+      parent: start.parent,
+      machine: start.machine,
+      startedAt: at(),
+      startedBy: by,
+      brief: start.brief,
+      skills: registry().role(start.role)!.skills,
+      conversation: null,
+      routes: { home: spawn.route, on: spawn.route },
+      supervisors: [],
+    }
+    launching.set(entry.id, entry)
+    const launched = await runs.launch({ tendy: entry.id, skills: entry.skills, brief: entry.brief, route: spawn.route, home: spawn.route, resume: null })
     if (launched.kind === "refused") {
-      entries.splice(entries.indexOf(entry), 1)
+      launching.delete(entry.id)
       return { kind: "refused", refusal: refusal("unreachable", launched.why) }
     }
+    const written = launching.get(entry.id)!
+    try {
+      await writer.commit(() => new Map<PartKey, Json | null>([[INDEX, { named, ids: [...order, entry.id] }], [keyOf(entry.id), written]]))
+    } catch (error) {
+      launching.delete(entry.id)
+      await runs.end(entry.id, { kind: "tend" })
+      return refused("unreachable", `${entry.name} was not started: its record could not be kept, so its run was stopped (${whyOf(error)})`)
+    }
+    const latest = launching.get(entry.id)!
+    records.set(entry.id, latest)
+    order.push(entry.id)
+    launching.delete(entry.id)
+    if (latest !== written) await write(latest).catch((error: unknown) => report(`keeping the record of ${entry.name}`, error))
     touched()
     return done("started", entry.id)
   }
 
-  const answered = (entry: Entry, delivered: Delivered): Answer => {
+  const relaunch = (entry: Live, routed: Routes): Promise<Launched> => {
+    const running = relaunching.get(entry.id)
+    if (running !== undefined) return running
+    const launch = runs.launch({
+      tendy: entry.id,
+      skills: entry.skills,
+      brief: entry.brief,
+      route: routed.on,
+      home: routed.home,
+      resume: entry.conversation === null ? null : resumeToken(entry.conversation),
+    })
+    relaunching.set(entry.id, launch)
+    void launch.finally(() => relaunching.delete(entry.id)).catch(() => undefined)
+    return launch
+  }
+
+  const answered = (entry: Live, delivered: Delivered): Answer => {
     if (delivered.kind === "started" || delivered.kind === "steered") return done("said", entry.id)
     if (delivered.kind === "queued") return queued(`${entry.name}'s turn running now to end`, "delivery")
     if (delivered.kind === "refused") return { kind: "refused", refusal: delivered.refusal }
@@ -105,17 +340,95 @@ export const tendies = (options: TendiesOptions): Tendies => {
   }
 
   const say = async (saying: Saying): Promise<Answer> => {
-    const entry = find(saying.tendy)
-    if (entry === null) return refused({ kind: "unknown", closest: closest(saying.tendy, entries.map((one) => one.id)) }, `no Tendy ${saying.tendy} is on the roster`)
-    if (entry.parent === null) return refused("unreachable", "Home's Tendy runs no program yet")
+    const entry = live(saying.tendy)
+    if (!isLive(entry)) return entry
+    if (entry.routes === null) return refused("unreachable", "Home's Tendy runs no program yet")
+    if (runs.live(entry.id) === null || conversations.of(entry.id) === null) {
+      const launched = await relaunch(entry, entry.routes)
+      if (launched.kind === "refused") return refused("unreachable", `${entry.name} could not be launched again: ${launched.why}`)
+    }
+    const still = live(saying.tendy)
+    if (!isLive(still)) return still
     const conversation = conversations.of(entry.id)
-    if (conversation === null) return refused("gone", `${entry.name}'s run has ended`)
+    if (conversation === null) return refused("gone", `${entry.name}'s run ended before it heard you`)
     return answered(entry, await conversation.deliver({ by: { kind: "person" }, words: saying.words, kind: "words" }))
   }
 
-  const rosterEntry = (entry: Entry): RosterEntry => ({ id: entry.id, name: entry.name, role: entry.role, parent: entry.parent, machine, worktree: null, state: state(entry.id), helping: null })
+  const mayEnd = (entry: Live, by: Hand): string | null => {
+    if (entry.parent === null) return "Home's Tendy is never ended"
+    if (by.kind === "person") return null
+    if (by.kind === "tendy" && entry.startedBy.kind === "tendy" && entry.startedBy.tendy === by.tendy) return null
+    return `${entry.name} may be ended by the person or by the Tendy that started it`
+  }
 
-  const tendyOf = (entry: Entry): Tendy => ({
+  const end = async (tendy: TendyId, by: Hand): Promise<Answer> => {
+    const entry = live(tendy)
+    if (!isLive(entry)) return entry
+    const denied = mayEnd(entry, by)
+    if (denied !== null) return refused("denied", denied)
+    const under = alive().filter((one) => one.parent === tendy)
+    if (under.length > 0) return refused("invalid", `${entry.name} has Tendies under it that have not ended: ${under.map((one) => one.name).join(", ")}`)
+    if (launching.has(tendy)) return refused("invalid", `${entry.name} is still starting: end it once it has started`)
+    ending.add(tendy)
+    try {
+      await relaunching.get(tendy)?.catch(() => undefined)
+      await runs.end(tendy, by)
+      await forget(tendy)
+      await write({ kind: "ended", id: entry.id, name: entry.name, role: entry.role, parent: entry.parent, startedAt: entry.startedAt, endedAt: at(), endedBy: by })
+    } catch (error) {
+      return refused("unreachable", `${entry.name} was not ended: its run is stopped, but its record could not be kept (${whyOf(error)})`)
+    } finally {
+      ending.delete(tendy)
+    }
+    return done("ended", tendy)
+  }
+
+  const pickRefusal = (picking: Supervising): Answer | null => {
+    const roles = registry()
+    const unknownRole = picking.supervisors.find((role) => roles.role(role) === null)
+    if (unknownRole !== undefined) return refused({ kind: "unknown", closest: closest(unknownRole, roles.roles().map((role) => role.id)) }, `no role is called ${unknownRole}`)
+    const idle = picking.supervisors.find((role) => roles.role(role)!.supervises.length === 0)
+    return idle === undefined ? null : refused("invalid", `${idle} supervises nothing`)
+  }
+
+  const supervise = async (picking: Supervising): Promise<Answer> => {
+    const entry = live(picking.tendy)
+    if (!isLive(entry)) return entry
+    const refusing = pickRefusal(picking)
+    if (refusing !== null) return refusing
+    await keep(entry.id, (was) => ({ ...was, supervisors: [...new Set(picking.supervisors)] }))
+    return done("supervised", entry.id)
+  }
+
+  const pin = async (pinning: Pinning, by: Hand): Promise<Answer> => {
+    const entry = live(pinning.tendy)
+    if (!isLive(entry)) return entry
+    const ladder = decodeWith(LadderName, pinning.ladder)
+    if (ladder.kind === "refused") return refused("invalid", `${pinning.ladder} cannot name a ladder: ${ladder.why}`)
+    return models.pin(entry.id, entry.role, ladder.value, by)
+  }
+
+  const unpin = async (tendy: TendyId, by: Hand): Promise<Answer> => {
+    const entry = live(tendy)
+    if (!isLive(entry)) return entry
+    return models.unpin(entry.id, by)
+  }
+
+  const follow = async (signal: AbortSignal): Promise<void> => {
+    let serial: Promise<void> = Promise.resolve()
+    const inOrder = (work: () => Promise<void>): void => {
+      serial = serial.then(work).catch((error: unknown) => report("keeping a Tendy's record", error))
+    }
+    for await (const { tendy, event } of conversations.events.subscribe(signal)) {
+      if (event.kind === "resumable") inOrder(() => keep(tendy, (was) => ({ ...was, conversation: event.token })))
+      if (event.kind === "switched") inOrder(() => keep(tendy, (was) => ({ ...was, routes: was.routes === null ? null : { ...was.routes, on: event.route } })))
+    }
+    await serial
+  }
+
+  const rosterEntry = (entry: Live): RosterEntry => ({ id: entry.id, name: entry.name, role: entry.role, parent: entry.parent, machine, worktree: null, state: state(entry.id), helping: null })
+
+  const tendyOf = (entry: Live): Tendy => ({
     ...line(entry),
     line: conversations.said(entry.id),
     startedAt: entry.startedAt,
@@ -124,13 +437,18 @@ export const tendies = (options: TendiesOptions): Tendies => {
   })
 
   return {
-    home: home.id,
+    home,
     start,
     say,
+    end,
+    supervise,
+    pin,
+    unpin,
     state,
-    roster: () => ({ entries: entries.map(rosterEntry) }),
-    picks: () => new Map(),
-    lines: () => entries.map(line),
-    data: () => ({ roles: registry().roles(), tendies: entries.map(tendyOf), asks: [], drawn: [], pages: [], threads: [], published: [] }),
+    roster: () => ({ entries: alive().map(rosterEntry) }),
+    picks: () => new Map(alive().filter((entry) => entry.supervisors.length > 0).map((entry) => [entry.id, entry.supervisors])),
+    lines: () => alive().map(line),
+    data: () => ({ roles: registry().roles(), tendies: alive().map(tendyOf), asks: [], drawn: [], pages: [], threads: [], published: [] }),
+    follow,
   }
 }
