@@ -181,6 +181,8 @@ export const PROCEDURES = {
   "roles.words": procedure(roleOf, roleWords),
   "tendies.list": procedure(noInput, list(tendyLine)),
   "tendies.archived": procedure(noInput, list(archivedLine)),
+  "tendies.restore": procedure(tendyOf, answer),
+  "tendies.forget": procedure(tendyOf, answer),
   "tendies.start": procedure(tendyStart, answer),
   "tendies.end": procedure(tendyEnding, answer),
   "tendies.say": procedure(saying, answer),

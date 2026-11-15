@@ -182,6 +182,18 @@
       "kept": true
     }
   ],
+  "tendies.restore": {
+    "kind": "done",
+    "done": {
+      "restored": "t-builder-1"
+    }
+  },
+  "tendies.forget": {
+    "kind": "done",
+    "done": {
+      "forgotten": "t-builder-1"
+    }
+  },
   "tendies.start": {
     "kind": "done",
     "done": {
