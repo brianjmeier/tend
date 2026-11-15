@@ -25,7 +25,7 @@ query($owner: String!, $name: String!, $number: Int!) {
       reviews(last: 100) { pageInfo { hasPreviousPage startCursor } nodes { id author { __typename login } authorAssociation state body commit { oid } } }
       timelineItems(itemTypes: [REVIEW_DISMISSED_EVENT], last: 100) { pageInfo { hasPreviousPage startCursor } nodes { ... on ReviewDismissedEvent { actor { __typename login } previousReviewState review { id } } } }
       comments(last: 100) { nodes { id author { __typename login } body createdAt } }
-      reviewThreads(first: 100) { nodes { id isResolved comments(first: 1) { nodes { author { __typename login } } } } }
+      reviewThreads(first: 100) { nodes { id isResolved comments(first: 1) { nodes { author { __typename login } body pullRequestReview { state } } } latest: comments(last: 1) { nodes { author { __typename login } } } } }
     }
   }
 }`
@@ -68,7 +68,9 @@ export type Dismissal = { readonly review: string; readonly by: Author | null; r
 
 export type Comment = { readonly id: string; readonly by: Author; readonly body: string; readonly at: string | null }
 
-export type Thread = { readonly id: string; readonly resolved: boolean; readonly openedBy: Author }
+export type Severity = "P1" | "P2" | "P3"
+
+export type Thread = { readonly id: string; readonly resolved: boolean; readonly openedBy: Author; readonly openedIn: ReviewState; readonly severity: Severity | null; readonly lastBy: Author }
 
 export type PrFacts = {
   readonly id: string
@@ -267,14 +269,33 @@ const comment: Decoder<Comment> = {
   },
 }
 
+const SEVERITY_BADGE = /\bP([123])(?: Badge|-)/
+
+export const severityOf = (body: string): Severity | null => {
+  const badge = SEVERITY_BADGE.exec(body)
+  return badge === null ? null : (`P${badge[1]}` as Severity)
+}
+
+type Opening = { readonly author: Author; readonly body: string; readonly pullRequestReview: { readonly state: ReviewState } | null }
+
 const thread: Decoder<Thread> = {
   decode: (value, where, refuse) => {
-    const raw = shape<{ readonly id: string; readonly isResolved: boolean; readonly comments: readonly { readonly author: Author }[] }>({
+    const raw = shape<{ readonly id: string; readonly isResolved: boolean; readonly comments: readonly Opening[]; readonly latest: readonly { readonly author: Author }[] }>({
       id: text,
       isResolved: flag,
-      comments: nodes(shape<{ readonly author: Author }>({ author })),
+      comments: nodes(shape<Opening>({ author, body: absentOr(text, ""), pullRequestReview: absentOr(shape<{ readonly state: ReviewState }>({ state: reviewState }), null) })),
+      latest: absentOr(nodes(shape<{ readonly author: Author }>({ author })), []),
     }).decode(value, where, refuse)
-    return { id: raw.id, resolved: raw.isResolved, openedBy: raw.comments[0]?.author ?? authorOf(null) }
+    const opening = raw.comments[0] ?? null
+    const openedBy = opening?.author ?? authorOf(null)
+    return {
+      id: raw.id,
+      resolved: raw.isResolved,
+      openedBy,
+      openedIn: opening?.pullRequestReview?.state ?? "COMMENTED",
+      severity: severityOf(opening?.body ?? ""),
+      lastBy: raw.latest[0]?.author ?? openedBy,
+    }
   },
 }
 

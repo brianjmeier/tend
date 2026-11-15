@@ -2,7 +2,7 @@ import { defineRole, type Answer, type Json, type Tend } from "tend"
 import { garden, type FakeWorld, type Garden } from "tend/testing"
 
 import github from "./index"
-import type { Author, PrFacts, Review } from "./facts"
+import type { Author, PrFacts, Review, Thread } from "./facts"
 import type { Item } from "./pulls"
 
 export const GRAPHQL = "https://api.github.com/graphql"
@@ -76,7 +76,7 @@ export const pull = (n: number, version: number): Pull => ({
   reviews: startOf([{ id: `R${n}`, author: { __typename: "User", login: "ana" }, authorAssociation: "MEMBER", state: "APPROVED", body: "", commit: { oid: head(n, version) } }]),
   timelineItems: startOf([]),
   comments: { nodes: [{ id: `C${n}`, author: { __typename: "Bot", login: "review-bot" }, body: "walkthrough" }] },
-  reviewThreads: { nodes: [{ id: `T${n}`, isResolved: false, comments: { nodes: [{ author: { __typename: "User", login: "ana" } }] } }] },
+  reviewThreads: { nodes: [{ id: `T${n}`, isResolved: false, comments: { nodes: [{ author: { __typename: "User", login: "ana" }, body: "why a loop?", pullRequestReview: { state: "COMMENTED" } }] }, latest: { nodes: [{ author: { __typename: "User", login: "ana" } }] } }] },
 })
 
 export const detailOf = (shown: Json, viewer: Json): Answered =>
@@ -137,6 +137,8 @@ export const HEAD = "a".repeat(40)
 export const OLD_HEAD = "b".repeat(40)
 
 export const reviewed = (id: string, by: Author, state: Review["state"], at: string | null): Review => ({ id, by, association: "MEMBER", state, head: at, body: "" })
+
+export const threadOf = (id: string, by: Author, changes: Partial<Thread>): Thread => ({ id, resolved: false, openedBy: by, openedIn: "COMMENTED", severity: null, lastBy: by, ...changes })
 
 export const handFacts = (changes: Partial<PrFacts>): PrFacts => ({
   id: "PR_1",

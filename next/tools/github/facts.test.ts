@@ -174,6 +174,19 @@ describe("the head and the base", () => {
     expect([facts.headAt, facts.defaultBranch, facts.comments[0]?.at]).toEqual(["2026-01-04T08:00:00Z", "main", "2026-01-04T09:00:00Z"])
   })
 
+  test("a thread carries who opened it, the review state it was opened in, its severity badge and who spoke last", async () => {
+    const opening = (login: string, typename: string, body: string, state: string | null): Json => ({ author: { __typename: typename, login }, body, pullRequestReview: state === null ? null : { state } })
+    const threads = [
+      { id: "T1", isResolved: false, comments: { nodes: [opening("review-bot", "Bot", "![P1 Badge] the lock leaks", "CHANGES_REQUESTED")] }, latest: { nodes: [{ author: { __typename: "User", login: "robin" } }] } },
+      { id: "T2", isResolved: true, comments: { nodes: [opening("kim", "User", "nit: P3- spacing", null)] }, latest: { nodes: [] } },
+    ]
+    const { facts } = await read([detailOf({ ...pull(1, 1), reviewThreads: { nodes: threads } }, { login: TEND })], [])
+    expect(facts.threads).toEqual([
+      { id: "T1", resolved: false, openedBy: { login: "review-bot", bot: true }, openedIn: "CHANGES_REQUESTED", severity: "P1", lastBy: { login: "robin", bot: false } },
+      { id: "T2", resolved: true, openedBy: { login: "kim", bot: false }, openedIn: "COMMENTED", severity: "P3", lastBy: { login: "kim", bot: false } },
+    ])
+  })
+
   test("a head or comment GitHub sent no time for reads as unknown", async () => {
     const { facts } = await read([detail(1, 1)], [])
     expect([facts.headAt, facts.comments[0]?.at]).toEqual([null, null])
