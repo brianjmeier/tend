@@ -5,15 +5,16 @@ import { join, resolve } from "node:path"
 
 import { GARDENER, ProgramName, startedBy, type Answer, type Json, type TendyId, type TendyLine, type TranscriptPage, type TranscriptRow } from "../../../packages/protocol/src/index"
 import { fakeProgram, type FakeProgram } from "../../../packages/programs/src/fake"
-import { NONE, type Capabilities } from "../../../packages/programs/src/index"
+import { CredentialName, NONE, WindowName, type Capabilities, type Route } from "../../../packages/programs/src/index"
 import { fakeRepo } from "../../../packages/repo/src/fake"
 import type { Data } from "../../../packages/view/src/index"
-import { FAKE_START, manualClock } from "../../../packages/world/src/fake"
+import { FAKE_START, manualClock, type ManualClock } from "../../../packages/world/src/fake"
 import type { Command, Output, World } from "../../../packages/world/src/index"
 import { installForHome } from "../../../packages/world/src/install"
 import { realWorld } from "../../../packages/world/src/real"
-import { compose, type Composed } from "./compose"
+import { compose, NO_MODEL_SETTINGS, type Composed, type ModelSettings } from "./compose"
 import { BEAT_MS, type Build } from "./loader/index"
+import { ANYTHING, LadderName, REST, stampOf } from "./models/index"
 import { realBuild } from "./loader/real"
 import { TOKEN_VARIABLE } from "./runs/index"
 import { createDaemonRuntime } from "./scope/daemon-runtime"
@@ -74,7 +75,7 @@ const startedOn = async (world: World, code: string, build: (under: string) => B
   const under = await scratch()
   const runtime = createDaemonRuntime()
   const program = fakeProgram(ProgramName.spelled("stand-in"), can, world)
-  const composed = running(await compose({ world, runtime, program, helper: HELPER, build: build(under), report: () => {}, repo: fakeRepo(), holder: "the compose test", under, code, home: await scratch(), system: "macos" }))
+  const composed = running(await compose({ world, runtime, program, helper: HELPER, build: build(under), report: () => {}, repo: fakeRepo(), holder: "the compose test", under, code, home: await scratch(), system: "macos", models: NO_MODEL_SETTINGS }))
   const app = new TextDecoder().decode(await world.files.read(composed.credential))
   return { under, socket: composed.socket, app, program, stop: () => runtime.dispose() }
 }
@@ -312,12 +313,93 @@ describe("where the daemon may run", () => {
       [`${home}/.config/tend/daemon`, `${support}/next`, `${elsewhere}/looks-fine/under`, "relative/folder"].map(async (under) => {
         const runtime = createDaemonRuntime()
         const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, realWorld())
-        const composed = await compose({ world: realWorld(), runtime, program, helper: HELPER, build: imported, report: () => {}, repo: fakeRepo(), holder: "the compose test", under, code: ACCEPTANCE, home, system: "macos" })
+        const composed = await compose({ world: realWorld(), runtime, program, helper: HELPER, build: imported, report: () => {}, repo: fakeRepo(), holder: "the compose test", under, code: ACCEPTANCE, home, system: "macos", models: NO_MODEL_SETTINGS })
         await runtime.dispose()
         return composed.kind
       }),
     )
     const nothingWritten = await stat(`${home}/.config/tend/daemon`).then(() => "written", () => "untouched")
     expect([refused, nothingWritten]).toEqual([["refused", "refused", "refused", "refused"], "untouched"])
+  })
+})
+
+describe("the composed daemon moves a Tendy when its route is spent", () => {
+  const STAND_IN = ProgramName.spelled("stand-in")
+  const rung = (name: string): Route => ({ program: STAND_IN, credential: { kind: "home", name: CredentialName.spelled(name) }, model: null, effort: null })
+  const FIRST = rung("first")
+  const SECOND = rung("second")
+  const RESET_MS = 10 * 60_000
+  const settings: ModelSettings = {
+    ladders: () => [{ name: LadderName.spelled("agents"), rungs: [FIRST, SECOND], returnOnReset: true, onRefusal: null, serves: [REST] }],
+    fenceOf: () => ANYTHING,
+    credentials: () => [FIRST, SECOND].map((route) => ({ account: { program: route.program, credential: route.credential }, resets: [] })),
+  }
+
+  const laddered = async (): Promise<Daemon & { readonly clock: ManualClock }> => {
+    const under = await scratch()
+    const clock = manualClock(FAKE_START)
+    const world = { ...helperStandIn(realWorld()), clock }
+    const runtime = createDaemonRuntime()
+    const program = fakeProgram(STAND_IN, NONE, world)
+    const composed = running(await compose({ world, runtime, program, helper: HELPER, build: imported, report: () => {}, repo: fakeRepo(), holder: "the compose test", under, code: ACCEPTANCE, home: await scratch(), system: "macos", models: settings }))
+    const app = new TextDecoder().decode(await world.files.read(composed.credential))
+    return { under, socket: composed.socket, app, program, clock, stop: () => runtime.dispose() }
+  }
+
+  const spentFirst = async (daemon: Daemon): Promise<TendyId> => {
+    const tendy = await startBuilder(daemon)
+    daemon.program.play([{ kind: "refused", refusal: { kind: "spent", window: WindowName.spelled("five_hour"), resets: stampOf(FAKE_START + RESET_MS), reason: null } }])
+    daemon.program.play([{ kind: "say", text: "carried on" }])
+    await rpc(daemon, "tendies.say", daemon.app, { tendy, words: "build it" })
+    await until(() => rowsOf(daemon, tendy), (rows) => rows.some((row) => row.kind === "agent"))
+    return tendy
+  }
+
+  const answered = async (daemon: Daemon, tendy: TendyId, words: string, answer: string): Promise<readonly TranscriptRow[]> => {
+    daemon.program.play([{ kind: "say", text: answer }])
+    await rpc(daemon, "tendies.say", daemon.app, { tendy, words })
+    return until(() => rowsOf(daemon, tendy), (rows) => rows.some((row) => row.kind === "agent" && row.words === answer))
+  }
+
+  test("a spent first rung moves the Tendy to the second, and its next words are answered there", async () => {
+    const daemon = await laddered()
+    const tendy = await spentFirst(daemon)
+    const rows = await answered(daemon, tendy, "and the tests", "tests pass")
+    const routes = daemon.program.launches().map((plan) => plan.route)
+    const resumed = daemon.program.launches()[1]?.resume?.kind
+    await daemon.stop()
+    expect([routes, resumed]).toEqual([[FIRST, SECOND], "continue"])
+    expect(rows.slice(-2)).toEqual([{ kind: "person", words: "and the tests" }, { kind: "agent", words: "tests pass" }])
+    expect(rows.filter((row) => row.kind === "note").map((row) => (row.kind === "note" ? row.words : ""))).toEqual([
+      "Tend moved this conversation from stand-in on the account first to stand-in on the account second: stand-in on the account first is spent.",
+    ])
+  })
+
+  test("a Tendy that moved climbs back when the first rung frees, and its next words are answered there", async () => {
+    const daemon = await laddered()
+    const tendy = await spentFirst(daemon)
+    daemon.clock.advance(RESET_MS)
+    await until(async () => daemon.program.launches().length, (launched) => launched === 3)
+    const rows = await answered(daemon, tendy, "and the tests", "tests pass on first")
+    const routes = daemon.program.launches().map((plan) => plan.route)
+    await daemon.stop()
+    expect(routes).toEqual([FIRST, SECOND, FIRST])
+    expect(rows.slice(-3).map((row) => (row.kind === "note" ? row.words : row))).toEqual([
+      "Tend moved this conversation from stand-in on the account second to stand-in on the account first: stand-in on the account first is free again.",
+      { kind: "person", words: "and the tests" },
+      { kind: "agent", words: "tests pass on first" },
+    ])
+  })
+
+  test("with no ladders, as main.ts composes it, a Tendy starts on its program's own sign-in and a spent turn moves it nowhere", async () => {
+    const daemon = await started()
+    const tendy = await startBuilder(daemon)
+    daemon.program.play([{ kind: "refused", refusal: { kind: "spend-limit" } }])
+    await rpc(daemon, "tendies.say", daemon.app, { tendy, words: "build it" })
+    await until(() => rowsOf(daemon, tendy), (rows) => rows.some((row) => row.kind === "person"))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    const routes = daemon.program.launches().map((plan) => plan.route)
+    await daemon.stop()
+    expect(routes).toEqual([{ program: STAND_IN, credential: { kind: "own" }, model: null, effort: null }])
   })
 })

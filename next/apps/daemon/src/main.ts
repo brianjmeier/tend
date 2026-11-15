@@ -3,7 +3,7 @@ import { resolve } from "node:path"
 import { claudeCode } from "../../../packages/programs/src/claude-code/index"
 import { gitRepo } from "../../../packages/repo/src/real"
 import { realWorld } from "../../../packages/world/src/real"
-import { compose } from "./compose"
+import { compose, NO_MODEL_SETTINGS } from "./compose"
 import { realBuild } from "./loader/real"
 import { createDaemonRuntime } from "./scope/daemon-runtime"
 
@@ -77,6 +77,7 @@ const composed = await runtime.boot(() =>
     code: resolve(flags["--code"]),
     home: world.env.var("HOME") ?? "/",
     system: process.platform === "darwin" ? "macos" : "other",
+    models: NO_MODEL_SETTINGS,
   }),
 )
 

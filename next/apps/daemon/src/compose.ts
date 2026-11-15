@@ -7,6 +7,7 @@ import { getTendy, type Gated, type Roster } from "../../../packages/tend/src/po
 import { installForHome, type System } from "../../../packages/world/src/install"
 import { localMachine, type World } from "../../../packages/world/src/index"
 import { loadCode, type Build } from "./loader/index"
+import { ANYTHING, models, type ModelsOptions } from "./models/index"
 import type { Registry } from "./registry/index"
 import { runs, type Helper } from "./runs/index"
 import type { Safety } from "./gate/index"
@@ -18,6 +19,7 @@ import { procedure, serve } from "./serve/index"
 import { pulse } from "./serve/pulse"
 import { openWriter } from "./state/index"
 import { tendies } from "./tendies/index"
+import { routing } from "./tendies/routing"
 import { conversations } from "./turns/index"
 
 export type Composition = {
@@ -33,7 +35,12 @@ export type Composition = {
   readonly code: string
   readonly home: string
   readonly system: System
+  readonly models: ModelSettings
 }
+
+export type ModelSettings = Pick<ModelsOptions, "ladders" | "fenceOf" | "credentials">
+
+export const NO_MODEL_SETTINGS: ModelSettings = { ladders: () => [], fenceOf: () => ANYTHING, credentials: () => [] }
 
 export type Composed =
   | { readonly kind: "running"; readonly socket: string; readonly credential: string }
@@ -100,7 +107,7 @@ const supervisedBy = (roster: Roster, registry: Registry, picks: Map<TendyId, re
 }
 
 export const compose = async (composition: Composition): Promise<Composed> => {
-  const { world, runtime, program, helper, build, report, repo, holder, under, code, home, system } = composition
+  const { world, runtime, program, helper, build, report, repo, holder, under, code, home, system, models: settings } = composition
   const refusal = await refusedUnder(world, under, home, system)
   if (refusal !== null) return { kind: "refused", why: refusal }
   const state = `${under}/state`
@@ -109,7 +116,11 @@ export const compose = async (composition: Composition): Promise<Composed> => {
   if (opened.kind === "newer") return { kind: "refused", why: `${state} was written by a newer daemon (state version ${opened.version})` }
   const writer = opened.writer
   let calls: Runtime | null = null
+  let followed: Promise<void> = Promise.resolve()
+  const unrouting = new AbortController()
   runtime.scope("serve").own(async () => {
+    unrouting.abort()
+    await followed
     await calls?.stop()
     await writer.close()
   })
@@ -126,7 +137,11 @@ export const compose = async (composition: Composition): Promise<Composed> => {
   const changes = pulse()
   const life = new AbortController()
   runtime.scope("runs").own(() => life.abort())
-  const talks = conversations(world, `${under}/conversations`, callOf(registry), life.signal, changes.touch)
+  const choices = models({ world, writer, ...settings })
+  const talks = conversations(world, `${under}/conversations`, callOf(registry), life.signal, changes.touch, async (tendy, to) => {
+    const moved = await ran.replace(tendy, to)
+    return moved.kind === "launched" ? null : moved.why
+  })
   const ran = runs({
     world,
     program,
@@ -139,7 +154,17 @@ export const compose = async (composition: Composition): Promise<Composed> => {
       talks.open(tendy, running, can)
     },
   })
-  const roster = tendies({ world, registry, runs: ran, conversations: talks, touched: changes.touch })
+  const roster = tendies({ world, registry, program: program.name, models: choices, runs: ran, conversations: talks, touched: changes.touch })
+  const following = routing({
+    world,
+    models: choices,
+    turns: talks.events,
+    runs: ran,
+    conversations: talks,
+    roleOf: (tendy) => roster.roster().entries.find((entry) => entry.id === tendy)?.role ?? null,
+    report,
+  })
+  followed = following.follow(unrouting.signal).catch((error: unknown) => report("routing Tendies", error))
   const picks = new Map<TendyId, readonly RoleId[]>()
   const running = callRuntime({
     world,
