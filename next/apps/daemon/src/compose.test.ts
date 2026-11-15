@@ -3,7 +3,7 @@ import { cp, mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } f
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 
-import { GARDENER, ModelId, PLANT_WORDS, ProgramName, startedBy, TendyId, type Answer, type Json, type ListedSetting, type TendyLine, type TranscriptPage, type TranscriptRow } from "../../../packages/protocol/src/index"
+import { GARDENER, ModelId, PLANT_WORDS, ProgramName, startedBy, TendyId, type Answer, type ArchivedLine, type Json, type ListedSetting, type TendyLine, type TranscriptPage, type TranscriptRow } from "../../../packages/protocol/src/index"
 import { fakeProgram, type FakeProgram } from "../../../packages/programs/src/fake"
 import { CredentialName, Effort, NONE, WindowName, type Capabilities, type Route } from "../../../packages/programs/src/index"
 import { fakePipe } from "../../../packages/pipe/src/fake"
@@ -1767,5 +1767,44 @@ describe("the person changes a Tendy's role and gives it a new parent, through t
       ["denied", "Home's Tendy grows in no garden: Home is the root garden"],
     ])
     expect([byTendy.status, kept]).toEqual([401, garden])
+  })
+})
+
+describe("the archive of ended Tendies, through the daemon's socket", () => {
+  const openedOn = async (under: string): Promise<Daemon> => {
+    const world = helperStandIn(realWorld())
+    const runtime = createDaemonRuntime()
+    const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, world)
+    const composed = running(await compose({ world, runtime, program, helper: HELPER, build: imported, report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code: ACCEPTANCE, home: await scratch(), system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore() }))
+    const app = new TextDecoder().decode(await world.files.read(composed.credential))
+    return { under, socket: composed.socket, app, program, stop: () => runtime.dispose() }
+  }
+
+  const archivedOn = async (daemon: Daemon): Promise<readonly ArchivedLine[]> => (await rpc(daemon, "tendies.archived", daemon.app, {})).body as unknown as readonly ArchivedLine[]
+
+  test("the app ends a Tendy with a why and tendies.archived holds it with that why and the app's person as ender; a Tendy's credential is refused the list; its transcript still reads; and the list is the same after a restart", async () => {
+    const under = await scratch()
+    const first = await openedOn(under)
+    const home = await homeOf(first)
+    const tendy = await startBuilder(first)
+    const other = await startBuilder(first)
+    const name = await nameOn(first, tendy)
+    await rpc(first, "tendies.say", first.app, { tendy, words: "put the jam on the shelf" })
+    const said = await until(() => rowsOf(first, tendy), (rows) => rows.some((row) => row.kind === "person"))
+    const ended = await rpc(first, "tendies.end", first.app, { tendy, why: "Archived from its row's menu." })
+    const listed = await archivedOn(first)
+    const asTendy = await rpc(first, "tendies.archived", tendyToken(first, 1), {})
+    const rows = await rowsOf(first, tendy)
+    await first.stop()
+    const again = await openedOn(under)
+    const kept = await archivedOn(again)
+    const rowsAgain = await rowsOf(again, tendy)
+    await again.stop()
+    expect([ended.body, listed.map((one) => [one.id, one.name, one.role, one.parent, one.endedBy, one.why, one.kept])]).toEqual([
+      { kind: "done", done: { ended: tendy } },
+      [[tendy, name, "builder", home, { kind: "person" }, "Archived from its row's menu.", true]],
+    ])
+    expect([asTendy.status, rows, kept, rowsAgain]).toEqual([401, said, listed, said])
+    expect(other).not.toBe(tendy)
   })
 })

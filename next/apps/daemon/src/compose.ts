@@ -309,7 +309,7 @@ export const compose = async (composition: Composition): Promise<Composed> => {
     repo,
     report,
     start: (by, parent, role, brief, helping) => roster.start({ role, parent, brief, machine }, by, helping),
-    end: (by, tendy) => roster.end(tendy, by),
+    end: (by, tendy, why) => roster.end(tendy, by, why),
     setting: (garden, id) => settings.secret(id) ?? settings.read(garden, id),
     mail: (from, to, body) => letters.send(from, to, body, null),
     told: (tendy) => roster.told(tendy),
@@ -338,7 +338,7 @@ export const compose = async (composition: Composition): Promise<Composed> => {
     "tendies.say": async (input) => answered(await roster.say(input)),
     "tendies.transcript": async (input) => answered(await talks.pages(input.tendy).page(input.at)),
     "tendies.state": async (input) => answered(roster.state(input.tendy)),
-    "tendies.end": async (input, by) => answered(await roster.end(input.tendy, by)),
+    "tendies.end": async (input, by) => answered(await roster.end(input.tendy, by, input.why)),
     "tendies.stop": async (input, by) => answered(await roster.stop(input.tendy, by)),
     "tendies.resume": async (input, by) => answered(await roster.resume(input.tendy, by)),
     "tendies.pin": async (input, by) => answered(await roster.pin(input, by)),
@@ -412,6 +412,7 @@ export const compose = async (composition: Composition): Promise<Composed> => {
       procedure("templates.list", "app", async () => kept.list()),
       procedure("templates.write", "app", (input) => kept.write(input.template, PERSON)),
       procedure("tendies.list", "app", async () => joinedLines()),
+      procedure("tendies.archived", "app", async () => roster.archived()),
       procedure("asks.list", "app", async () => asks.open()),
       reading("asks.answer", "app", async (input) => {
         const read = await asks.answer(input)

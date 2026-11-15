@@ -249,8 +249,8 @@ const benchOn = async (shared: Shared, order: (tools: readonly Tool[]) => readon
       roster.put(entry(id, role, parent, null, localMachine()))
       return done("started", id)
     },
-    end: async (by, tendy) => {
-      ends.push(`${handWords(by)} ended ${tendy}`)
+    end: async (by, tendy, why) => {
+      ends.push(`${handWords(by)} ended ${tendy}: ${why}`)
       return done("ended", tendy)
     },
     setting: (garden, id) => (id === CHOSEN ? { chosen: garden === HOME ? "blue" : null, default: "grey" } : null),
@@ -438,6 +438,12 @@ describe("a supervisor's helpers", () => {
     const b = await bench(asIs)
     const answer = await asSupervisor(b, (tend) => tend.start("fixer", "fix what the watch sees"))
     expect([kindOf(answer as Answer), b.starts]).toEqual(["done", [`the tend started fixer under ${HOME}, helping watch: fix what the watch sees`]])
+  })
+
+  test("a supervisor's end reaches the runtime's end in Tend's hand, its why naming the supervisor", async () => {
+    const b = await bench(asIs)
+    const answer = await asSupervisor(b, (tend) => tend.end(TendyId.spelled("t-other"), "it answered 20 checks"))
+    expect([answer, b.ends]).toEqual([done("ended", "t-other"), ["the tend ended t-other: watch ended it: it answered 20 checks"]])
   })
 
   test("a supervisor's start of a role its role does not list is refused naming the list, and nothing starts", async () => {
@@ -798,7 +804,7 @@ describe("the person's press", () => {
     const b = await bench(asIs)
     const own = await call(b, "probe.end", { tendy: "t-other" })
     const pressed = await press(b, HOME, "probe.end", { tendy: "t-other" })
-    expect([own, pressed, b.ends]).toEqual([done("ended", "t-other"), done("ended", "t-other"), [`${BUILDER} ended t-other`, "the person ended t-other"]])
+    expect([own, pressed, b.ends]).toEqual([done("ended", "t-other"), done("ended", "t-other"), [`${BUILDER} ended t-other: done with it`, "the person ended t-other: done with it"]])
   })
 
   test("the person holds no worktree, so a pressed push or squash is refused invalid and never reaches the repository", async () => {

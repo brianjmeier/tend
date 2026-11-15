@@ -48,7 +48,7 @@ export type RuntimeOptions = {
   readonly repo: Repo
   readonly report: Report
   readonly start: (by: Hand, parent: TendyId, role: RoleId, brief: string, helping: RoleId | null) => Promise<Answer>
-  readonly end: (by: Hand, tendy: TendyId) => Promise<Answer>
+  readonly end: (by: Hand, tendy: TendyId, why: string) => Promise<Answer>
   readonly setting: (garden: TendyId, id: SettingId) => SettingValue | null
   readonly mail: (from: Hand, to: TendyId, body: string) => Promise<Answer>
   readonly told: (tendy: TendyId) => Promise<Telling>
@@ -275,7 +275,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
       if (once === null) return start(caller.who, caller.who.tendy, role, brief, null)
       return startOnce([caller.who.tendy], caller.who, caller.who.tendy, role, brief, once, null)
     },
-    end: (tend, tendy) => end(tend.caller.who, tendy),
+    end: (tend, tendy, why) => end(tend.caller.who, tendy, tend.caller.kind === "supervisor" ? `${tend.caller.role} ended it: ${why}` : why),
     ask: (tend, raised) => ask(tend.caller.who, raised),
     withdraw: (tend, id, why) => withdraw(tend.caller.who, id, why),
     close: (tend, id, why, answeredElsewhere) => close(tend.caller.who, id, why, answeredElsewhere),

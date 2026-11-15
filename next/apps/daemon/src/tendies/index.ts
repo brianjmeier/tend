@@ -18,6 +18,7 @@ import {
   union,
   type Adopting,
   type Answer,
+  type ArchivedLine,
   type AskId,
   type At,
   type Decoder,
@@ -80,7 +81,7 @@ export type Tendies = {
   say(saying: Saying): Promise<Answer>
   wake(tendy: TendyId): Promise<Woken>
   ended(ref: string): boolean
-  end(tendy: TendyId, by: Hand): Promise<Answer>
+  end(tendy: TendyId, by: Hand, why: string): Promise<Answer>
   rename(renaming: Renaming, by: Hand): Promise<Answer>
   startOver(tendy: TendyId, by: Hand): Promise<Answer>
   takeRole(taking: RoleTaking, by: Hand): Promise<Answer>
@@ -96,6 +97,7 @@ export type Tendies = {
   roster(): Roster
   picks(): Picks
   lines(): readonly TendyLine[]
+  archived(): readonly ArchivedLine[]
   data(): Data
   follow(signal: AbortSignal): Promise<void>
 }
@@ -125,6 +127,20 @@ type Live = {
   readonly helping: RoleId | null
 }
 
+type Life =
+  | {
+      readonly kind: "kept"
+      readonly why: string
+      readonly machine: string
+      readonly startedBy: Hand
+      readonly brief: string
+      readonly conversation: string | null
+      readonly routes: Routes | null
+      readonly supervisors: readonly RoleId[]
+      readonly helping: RoleId | null
+    }
+  | { readonly kind: "lost" }
+
 type Ended = {
   readonly kind: "ended"
   readonly id: TendyId
@@ -135,6 +151,7 @@ type Ended = {
   readonly endedAt: At
   readonly endedBy: Hand
   readonly worktree: GivenUp | null
+  readonly life: Life
 }
 
 type Kept = Live | Ended
@@ -174,15 +191,30 @@ const current: Decoder<Kept> = union<Kept>({
     worktree: nullable(text),
     helping: nullable(RoleId),
   },
-  ended: { id: TendyId, name: text, role: RoleId, parent: nullable(TendyId), startedAt: atCodec, endedAt: atCodec, endedBy: hand, worktree: nullable(givenUp) },
+  ended: {
+    id: TendyId,
+    name: text,
+    role: RoleId,
+    parent: nullable(TendyId),
+    startedAt: atCodec,
+    endedAt: atCodec,
+    endedBy: hand,
+    worktree: nullable(givenUp),
+    life: union<Life>({
+      kept: { why: text, machine: text, startedBy: hand, brief: text, conversation: nullable(text), routes: nullable(routes), supervisors: list(RoleId), helping: nullable(RoleId) },
+      lost: {},
+    }),
+  },
 })
 
 const withWorktree = (value: unknown): unknown => (isRecord(value) && !("worktree" in value) ? { ...value, worktree: null } : value)
 
 const withHelping = (value: unknown): unknown => (isRecord(value) && value.kind === "live" && !("helping" in value) ? { ...value, helping: null } : value)
 
+const withLife = (value: unknown): unknown => (isRecord(value) && value.kind === "ended" && !("life" in value) ? { ...value, life: { kind: "lost" } } : value)
+
 const kept: Decoder<Kept> = {
-  decode: (value, where, refuse) => current.decode(withHelping(withWorktree(value)), where, refuse),
+  decode: (value, where, refuse) => current.decode(withLife(withHelping(withWorktree(value))), where, refuse),
 }
 
 const counted = struct<Index>({ ids: list(TendyId) })
@@ -543,17 +575,18 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return `${entry.name} may be ended by the person or by the Tendy that started it`
   }
 
-  const end = async (tendy: TendyId, by: Hand): Promise<Answer> => {
+  const end = async (tendy: TendyId, by: Hand, why: string): Promise<Answer> => {
     const entry = live(tendy)
     if (!isLive(entry)) return entry
     const denied = mayEnd(entry, by)
     if (denied !== null) return refused("denied", denied)
+    if (why.trim() === "") return refused("invalid", `say why ${entry.name} ends: an end keeps its why`)
     const under = [...alive(), ...elsewhere()].filter((one) => one.parent === tendy && one.helping === null)
     if (under.length > 0) return refused("invalid", `${entry.name} has Tendies under it that have not ended: ${under.map((one) => one.name).join(", ")}`)
     if (launching.has(tendy)) return refused("invalid", `${entry.name} is still starting: end it once it has started`)
     const helpers = alive().filter((one) => one.parent === tendy && one.helping !== null)
     for (const helper of helpers) {
-      const helperEnded = await end(helper.id, { kind: "tend" })
+      const helperEnded = await end(helper.id, TEND, `${entry.name}, which it helped in, ended`)
       if (helperEnded.kind === "refused") return refused("invalid", `${entry.name} was not ended: its helper ${helper.name} did not end (${helperEnded.refusal.why})`)
     }
     ending.add(tendy)
@@ -562,7 +595,8 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
       await runs.end(tendy, by)
       const given = entry.worktree === null ? null : await worktrees.giveUp(heldAt(entry.worktree, entry.id), null)
       await forget(tendy)
-      await write({ kind: "ended", id: entry.id, name: entry.name, role: entry.role, parent: entry.parent, startedAt: entry.startedAt, endedAt: at(), endedBy: by, worktree: given })
+      const { kind: _live, worktree: _held, id, name, role, parent, startedAt, ...life } = entry
+      await write({ kind: "ended", id, name, role, parent, startedAt, endedAt: at(), endedBy: by, worktree: given, life: { kind: "kept", why: why.trim(), ...life } })
     } catch (error) {
       return refused("unreachable", `${entry.name} was not ended: its run is stopped, but its record could not be kept (${whyOf(error)})`)
     } finally {
@@ -804,6 +838,24 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return { kind: "told", told: { brief: entry.brief === "" ? null : entry.brief, said: lines.map((one) => ({ line: one.line, answered: one.answered, at: one.at })) } }
   }
 
+  const archivedLine = (record: Ended): ArchivedLine => ({
+    id: record.id,
+    name: record.name,
+    role: record.role,
+    parent: record.parent,
+    startedAt: record.startedAt,
+    endedAt: record.endedAt,
+    endedBy: record.endedBy,
+    why: record.life.kind === "kept" ? record.life.why : null,
+    kept: record.life.kind === "kept",
+  })
+
+  const archived = (): readonly ArchivedLine[] =>
+    [...records.values()]
+      .filter((record): record is Ended => record.kind === "ended" && (record.life.kind === "lost" || record.life.helping === null))
+      .sort((one, other) => other.endedAt.localeCompare(one.endedAt))
+      .map(archivedLine)
+
   const rosterNow = (): Roster => ({ entries: alive().map(rosterEntry) })
 
   const picksNow = (): Picks => new Map(alive().filter((entry) => entry.supervisors.length > 0).map((entry) => [entry.id, entry.supervisors]))
@@ -839,6 +891,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     roster: rosterNow,
     picks: picksNow,
     lines: () => alive().map(line),
+    archived,
     data: () => ({ roles: registry().roles(), tendies: alive().map(tendyOf), asks: [], drawn: [], pages: [], threads: [], published: [] }),
     follow,
   }

@@ -509,7 +509,7 @@ describe("waking a Tendy with no run", () => {
     const ended = await builderUnder(first, first.roster.home)
     const kept = await builderUnder(first, first.roster.home)
     await named(first, kept)
-    await first.roster.end(ended, PERSON)
+    await first.roster.end(ended, PERSON, "done with it")
     await first.stop()
     const other = await bench(fake, { ...OPEN, name: ProgramName.spelled("pi") })
     const answers = await Promise.all([ended, TendyId.spelled("t-nobody"), kept].map((one) => other.roster.wake(one)))
@@ -530,7 +530,7 @@ describe("ended Tendies are known", () => {
     const live = await builderUnder(b, b.roster.home)
     const endedName = nameIn(b, ended)
     const liveName = nameIn(b, live)
-    await b.roster.end(ended, PERSON)
+    await b.roster.end(ended, PERSON, "done with it")
     const seen = (roster: Tendies) => [roster.ended(ended), roster.ended(endedName), roster.ended(endedName.toUpperCase()), roster.ended(live), roster.ended(liveName), roster.ended("t-nobody")]
     const before = seen(b.roster)
     await b.stop()
@@ -544,14 +544,14 @@ describe("ended Tendies are known", () => {
 })
 
 describe("ending a Tendy", () => {
-  test("the person ends a Tendy: its run stops, models and the routing timer forget it, and its record is one slim ended row; a second end answers gone, as do its words", async () => {
+  test("the person ends a Tendy: its run stops, models and the routing timer forget it, and its record is one ended record; a second end answers gone, as do its words", async () => {
     const fake = fakeWorld(FAKE_START)
     const b = await bench(fake)
     const tendy = await builderUnder(b, b.roster.home)
     await b.roster.pin({ tendy, ladder: "solo" }, PERSON)
     const pinned = b.choices.pinned(tendy)
     const name = nameIn(b, tendy)
-    const ended = await b.roster.end(tendy, PERSON)
+    const ended = await b.roster.end(tendy, PERSON, "done with it")
     const record = b.writer.doc().part(partKey(["roster", "tendies", tendy])) as { readonly [field: string]: Json }
     expect([ended, b.ran.live(tendy), b.ran.all()[0]!.ended?.why, b.forgotten, pinned !== null, b.choices.pinned(tendy)]).toEqual([
       { kind: "done", done: { ended: tendy } as never },
@@ -561,9 +561,8 @@ describe("ending a Tendy", () => {
       true,
       null,
     ])
-    expect(Object.keys(record).sort()).toEqual(["endedAt", "endedBy", "id", "kind", "name", "parent", "role", "startedAt", "worktree"])
     expect([record.kind, record.name, record.endedBy]).toEqual(["ended", name, PERSON])
-    expect([kindOf(await b.roster.end(tendy, PERSON)), kindOf(await b.roster.say({ tendy, words: "hi" })), b.roster.lines().map((one) => one.id)]).toEqual(["gone", "gone", [b.roster.home]])
+    expect([kindOf(await b.roster.end(tendy, PERSON, "done with it")), kindOf(await b.roster.say({ tendy, words: "hi" })), b.roster.lines().map((one) => one.id)]).toEqual(["gone", "gone", [b.roster.home]])
     await b.stop()
     const again = await bench(fake)
     expect([lineView(again).length, kindOf(await again.roster.say({ tendy, words: "hi" }))]).toEqual([1, "gone"])
@@ -575,12 +574,12 @@ describe("ending a Tendy", () => {
     const lead = await builderUnder(b, b.roster.home)
     const other = await builderUnder(b, b.roster.home)
     const helper = await builderUnder(b, lead, { kind: "tendy", tendy: lead })
-    const byOther = await b.roster.end(helper, { kind: "tendy", tendy: other })
-    const home = await b.roster.end(b.roster.home, PERSON)
-    const withChild = await b.roster.end(lead, PERSON)
+    const byOther = await b.roster.end(helper, { kind: "tendy", tendy: other }, "done with it")
+    const home = await b.roster.end(b.roster.home, PERSON, "done with it")
+    const withChild = await b.roster.end(lead, PERSON, "done with it")
     const why = `${nameIn(b, lead)} has Tendies under it that have not ended: ${nameIn(b, helper)}`
-    const byLead = await b.roster.end(helper, { kind: "tendy", tendy: lead })
-    const afterChild = await b.roster.end(lead, PERSON)
+    const byLead = await b.roster.end(helper, { kind: "tendy", tendy: lead }, "done with it")
+    const afterChild = await b.roster.end(lead, PERSON, "done with it")
     expect([kindOf(byOther), kindOf(home), kindOf(byLead), kindOf(afterChild)]).toEqual(["denied", "denied", "done", "done"])
     expect(withChild).toEqual({ kind: "refused", refusal: { kind: { kind: "invalid" }, why } })
     await b.stop()
@@ -593,7 +592,7 @@ describe("ending a Tendy", () => {
     await first.stop()
     const far: RosterEntry = { id: TendyId.spelled("t-far"), name: "Sorrel", role: BUILDER, parent: lead, machine: "devbox" as MachineId, worktree: null, state: { kind: "idle" }, helping: null }
     const b = await bench(fake, { ...OPEN, elsewhere: [far] })
-    expect(await b.roster.end(lead, PERSON)).toEqual({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: `${nameIn(b, lead)} has Tendies under it that have not ended: Sorrel` } })
+    expect(await b.roster.end(lead, PERSON, "done with it")).toEqual({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: `${nameIn(b, lead)} has Tendies under it that have not ended: Sorrel` } })
     await b.stop()
   })
 })
@@ -607,7 +606,7 @@ describe("a record the state document does not take", () => {
     const started = await b.roster.start({ role: BUILDER, parent: b.roster.home, brief: "build the shelf", machine: "local" }, PERSON, null)
     expect([kindOf(started), b.roster.lines().map((one) => one.id), b.ran.all().filter((run) => run.ended === null).map((run) => run.tendy)]).toEqual(["unreachable", [b.roster.home, kept], [kept]])
     expect(started.kind === "refused" ? started.refusal.why : "").toMatch(new RegExp(`^${PLANT} was not started: its record could not be kept, so its run was stopped \\(`))
-    const ended = await b.roster.end(kept, PERSON)
+    const ended = await b.roster.end(kept, PERSON, "done with it")
     expect([kindOf(ended), b.roster.lines().map((one) => one.id)]).toEqual(["unreachable", [b.roster.home, kept]])
     await b.stop()
   })
@@ -618,7 +617,7 @@ describe("ending a Tendy that is on its way up", () => {
     const b = await bench(fakeWorld(FAKE_START))
     const starting = b.roster.start({ role: BUILDER, parent: b.roster.home, brief: "build the shelf", machine: "local" }, PERSON, null)
     const tendy = b.roster.lines().find((one) => one.id !== b.roster.home)!.id
-    const ended = await b.roster.end(tendy, PERSON)
+    const ended = await b.roster.end(tendy, PERSON, "done with it")
     expect([kindOf(ended), startedTendy(await starting), b.ran.live(tendy) !== null, lineView(b).map((line) => line[0])]).toEqual(["invalid", tendy, true, [b.roster.home, tendy]])
     await b.stop()
   })
@@ -631,7 +630,7 @@ describe("ending a Tendy that is on its way up", () => {
     await first.stop()
     const again = await bench(fake)
     const saying = again.roster.say({ tendy, words: "are you there" })
-    const ended = await again.roster.end(tendy, PERSON)
+    const ended = await again.roster.end(tendy, PERSON, "done with it")
     await saying
     await settle()
     expect([kindOf(ended), again.ran.live(tendy), again.ran.all().map((run) => run.ended?.why.kind), lineView(again).length]).toEqual(["done", null, ["stopped"], 1])
@@ -696,7 +695,7 @@ describe("what hosts a Tendy is read whole", () => {
   test("an unknown Tendy is refused naming the closest, and an ended one is gone", async () => {
     const b = await bench(fakeWorld(FAKE_START))
     const tendy = await builderUnder(b, b.roster.home)
-    await b.roster.end(tendy, PERSON)
+    await b.roster.end(tendy, PERSON, "done with it")
     const answers = [b.roster.hosting(TendyId.spelled("t-nobody")), b.roster.hosting(tendy)]
     await b.stop()
     expect(answers.map((one) => (one.kind === "refused" ? one.refusal.kind.kind : one.kind))).toEqual(["unknown", "gone"])
@@ -731,7 +730,7 @@ describe("the person stops a Tendy's turn and lets it go on", () => {
     const b = await bench(fakeWorld(FAKE_START))
     const tendy = await builderUnder(b, b.roster.home)
     const gone = await builderUnder(b, b.roster.home)
-    await b.roster.end(gone, PERSON)
+    await b.roster.end(gone, PERSON, "done with it")
     const answers = [await b.roster.stop(tendy, PERSON), await b.roster.stop(b.roster.home, PERSON), await b.roster.stop(gone, PERSON), await b.roster.stop(TendyId.spelled("t-nobody"), PERSON)]
     await b.stop()
     expect(answers.map((one) => (one.kind === "refused" ? one.refusal.kind.kind : one))).toEqual([
@@ -985,7 +984,7 @@ describe("a role whose Tendies work in a worktree", () => {
     const b = await bench(fakeWorld(FAKE_START), setup)
     choose(setup, b.roster.home, REMOTE)
     const tendy = await builderUnder(b, b.roster.home)
-    expect([kindOf(await b.roster.end(tendy, PERSON)), recordOf(b, tendy).worktree, await heldOwners(b)]).toEqual(["done", { kind: "removed" }, []])
+    expect([kindOf(await b.roster.end(tendy, PERSON, "done with it")), recordOf(b, tendy).worktree, await heldOwners(b)]).toEqual(["done", { kind: "removed" }, []])
     await b.stop()
   })
 
@@ -997,7 +996,7 @@ describe("a role whose Tendies work in a worktree", () => {
     const made = setup.repo.commit(`${TREES}/${tendy}`)
     if (made.kind !== "committed") throw new Error("no commit")
     const ref = parseRefName(`refs/tend/archive/${tendy}/${tendy}`) as RefName
-    expect([kindOf(await b.roster.end(tendy, PERSON)), recordOf(b, tendy).worktree, setup.repo.tip(REMOTE, ref), await heldOwners(b)]).toEqual(["done", { kind: "archived", ref }, made.commit, []])
+    expect([kindOf(await b.roster.end(tendy, PERSON, "done with it")), recordOf(b, tendy).worktree, setup.repo.tip(REMOTE, ref), await heldOwners(b)]).toEqual(["done", { kind: "archived", ref }, made.commit, []])
     await b.stop()
   })
 
@@ -1008,7 +1007,7 @@ describe("a role whose Tendies work in a worktree", () => {
     const tendy = await builderUnder(b, b.roster.home)
     const at = `${TREES}/${tendy}`
     setup.repo.touch(at)
-    expect([kindOf(await b.roster.end(tendy, PERSON)), recordOf(b, tendy).worktree, await heldOwners(b), b.roster.lines().length]).toEqual(["done", { kind: "kept", at, why: `${at} has changes that are not committed` }, [tendy], 1])
+    expect([kindOf(await b.roster.end(tendy, PERSON, "done with it")), recordOf(b, tendy).worktree, await heldOwners(b), b.roster.lines().length]).toEqual(["done", { kind: "kept", at, why: `${at} has changes that are not committed` }, [tendy], 1])
     await b.stop()
   })
 
@@ -1017,7 +1016,7 @@ describe("a role whose Tendies work in a worktree", () => {
     const first = await bench(fake)
     const tendy = await builderUnder(first, first.roster.home)
     const gone = await builderUnder(first, first.roster.home)
-    await first.roster.end(gone, PERSON)
+    await first.roster.end(gone, PERSON, "done with it")
     const { worktree: _live, ...oldLive } = recordOf(first, tendy)
     const { worktree: _ended, ...oldEnded } = recordOf(first, gone)
     await first.writer.commit(() => new Map<never, Json>([[partKey(["roster", "tendies", tendy]) as never, oldLive], [partKey(["roster", "tendies", gone]) as never, oldEnded]]))
@@ -1072,7 +1071,7 @@ describe("a supervisor's helpers", () => {
     const b = await bench(fakeWorld(FAKE_START), helped())
     const helper = await helperUnder(b, b.roster.home)
     const builder = await builderUnder(b, b.roster.home)
-    expect([kindOf(await b.roster.end(builder, TEND)), kindOf(await b.roster.end(helper, TEND))]).toEqual(["denied", "done"])
+    expect([kindOf(await b.roster.end(builder, TEND, "done with it")), kindOf(await b.roster.end(helper, TEND, "done with it"))]).toEqual(["denied", "done"])
     await b.stop()
   })
 
@@ -1080,12 +1079,12 @@ describe("a supervisor's helpers", () => {
     const b = await bench(fakeWorld(FAKE_START), helped())
     const lead = await builderUnder(b, b.roster.home)
     const helper = await helperUnder(b, lead)
-    expect(await b.roster.end(lead, PERSON)).toEqual({ kind: "done", done: { ended: lead } as never })
+    expect(await b.roster.end(lead, PERSON, "done with it")).toEqual({ kind: "done", done: { ended: lead } as never })
     expect(b.roster.ended(helper)).toBe(true)
     const other = await builderUnder(b, b.roster.home)
     await helperUnder(b, other)
     const child = await builderUnder(b, other)
-    expect(kindOf(await b.roster.end(other, PERSON))).toBe("invalid")
+    expect(kindOf(await b.roster.end(other, PERSON, "done with it"))).toBe("invalid")
     expect(b.roster.roster().entries.some((one) => one.id === child)).toBe(true)
     await b.stop()
   })
@@ -1118,7 +1117,7 @@ describe("what a Tendy was told", () => {
   test("Home's empty brief reads as none, an ended Tendy reads gone and an unknown one is refused", async () => {
     const b = await bench(fakeWorld(FAKE_START))
     const tendy = await builderUnder(b, b.roster.home)
-    await b.roster.end(tendy, PERSON)
+    await b.roster.end(tendy, PERSON, "done with it")
     const home = await b.roster.told(b.roster.home)
     const ended = await b.roster.told(tendy)
     const unknown = await b.roster.told(TendyId.spelled("t-nobody"))
@@ -1164,7 +1163,7 @@ describe("the person renames a Tendy", () => {
     const other = await builderUnder(b, b.roster.home)
     const gone = await builderUnder(b, b.roster.home)
     const [own, others, ended] = [nameIn(b, tendy), nameIn(b, other), nameIn(b, gone)]
-    await b.roster.end(gone, PERSON)
+    await b.roster.end(gone, PERSON, "done with it")
     const revision = b.writer.doc().revision
     const answers = [
       await b.roster.rename({ tendy, name: " \t " }, PERSON),
@@ -1209,7 +1208,7 @@ describe("the person renames a Tendy", () => {
   test("an ended Tendy is gone and one never seen is unknown", async () => {
     const b = await bench(fakeWorld(FAKE_START))
     const tendy = await builderUnder(b, b.roster.home)
-    await b.roster.end(tendy, PERSON)
+    await b.roster.end(tendy, PERSON, "done with it")
     const answers = [await b.roster.rename({ tendy, name: "keeper" }, PERSON), await b.roster.rename({ tendy: TendyId.spelled("t-nobody"), name: "keeper" }, PERSON)]
     expect(answers.map(kindOf)).toEqual(["gone", "unknown"])
     await b.stop()
@@ -1236,7 +1235,7 @@ describe("the person renames a Tendy", () => {
     const next = upcoming(fake)
     const own = nameOf(next, PLANT_NAMES, () => false)
     const after = nameOf(next, PLANT_NAMES, (name) => name === own)
-    const renamed = [await again.roster.rename({ tendy: gone, name: own.toLowerCase() }, PERSON), await again.roster.end(gone, PERSON), await again.roster.rename({ tendy: live, name: after.toUpperCase() }, PERSON)]
+    const renamed = [await again.roster.rename({ tendy: gone, name: own.toLowerCase() }, PERSON), await again.roster.end(gone, PERSON, "done with it"), await again.roster.rename({ tendy: live, name: after.toUpperCase() }, PERSON)]
     const minted = await builderUnder(again, again.roster.home)
     expect([renamed.map(kindOf), nameIn(again, one), minted, nameIn(again, minted)]).toEqual([["done", "done", "done"], "Shelf Keeper", next, nameOf(next, PLANT_NAMES, (name) => name === own || name === after)])
     await again.stop()
@@ -1337,7 +1336,7 @@ describe("the person starts a Tendy over", () => {
     const b = await bench(fakeWorld(FAKE_START))
     const tendy = await builderUnder(b, b.roster.home)
     const gone = await builderUnder(b, b.roster.home)
-    await b.roster.end(gone, PERSON)
+    await b.roster.end(gone, PERSON, "done with it")
     const helper = startedTendy(await b.roster.start({ role: RoleId.spelled("reviewer"), parent: b.roster.home, brief: "", machine: "local" }, { kind: "tend" }, SAFETY))
     const starting = b.roster.start({ role: BUILDER, parent: b.roster.home, brief: "", machine: "local" }, PERSON, null)
     const fresh = b.roster.lines().at(-1)!.id
@@ -1553,7 +1552,7 @@ describe("the person changes a Tendy's role", () => {
     const tendy = await builderUnder(b, b.roster.home)
     const helper = await helperOf(b, b.roster.home)
     const gone = await builderUnder(b, b.roster.home)
-    await b.roster.end(gone, PERSON)
+    await b.roster.end(gone, PERSON, "done with it")
     const starting = b.roster.start({ role: BUILDER, parent: b.roster.home, brief: "", machine: "local" }, PERSON, null)
     const fresh = b.roster.lines().at(-1)!.id
     const stillStarting = await b.roster.takeRole({ tendy: fresh, role: FIXER }, PERSON)
@@ -1669,7 +1668,7 @@ describe("the person gives a Tendy a new parent", () => {
     const grandchild = await builderUnder(b, child, { kind: "tendy", tendy: child })
     const helper = await helperOf(b, home)
     const gone = await builderUnder(b, home)
-    await b.roster.end(gone, PERSON)
+    await b.roster.end(gone, PERSON, "done with it")
     const starting = b.roster.start({ role: BUILDER, parent: home, brief: "", machine: "local" }, PERSON, null)
     const fresh = b.roster.lines().at(-1)!.id
     const stillStarting = await b.roster.adopt({ tendy: fresh, parent: home }, PERSON)
@@ -1732,5 +1731,97 @@ describe("a new Tendy's name", () => {
     const names = started.map((answer) => nameIn(b, startedTendy(answer)))
     await b.stop()
     expect([names.every(isPlantName), new Set(names.map(nameKey)).size]).toEqual([true, 120])
+  })
+})
+
+describe("an ended Tendy is kept whole, with why it ended, and is listed", () => {
+  const MINUTE = 60_000
+  const ender = (b: Bench, tendy: TendyId): Json => recordOf(b, tendy).endedBy as Json
+  const whyIn = (b: Bench, tendy: TendyId): Json => (recordOf(b, tendy).life as { readonly why?: Json }).why ?? null
+
+  test("an ended record holds what the live one held, with when it ended, who ended it and why, in the one commit that ends it", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const b = await bench(fake)
+    const tendy = await builderUnder(b, b.roster.home)
+    await conversed(b, tendy)
+    await b.roster.supervise({ tendy, supervisors: [SAFETY] })
+    const { kind: _kind, worktree: _worktree, ...held } = recordOf(b, tendy)
+    fake.clock.advance(MINUTE)
+    const before = b.writer.doc().revision
+    await b.roster.end(tendy, PERSON, "the shelf is built")
+    const { id, name, role, parent, startedAt, ...life } = held
+    expect([recordOf(b, tendy), b.writer.doc().revision - before]).toEqual([
+      { kind: "ended", id, name, role, parent, startedAt, endedAt: new Date(FAKE_START + MINUTE).toISOString(), endedBy: PERSON, worktree: null, life: { kind: "kept", why: "the shelf is built", ...life } } as never,
+      1,
+    ])
+    expect([life.brief, life.supervisors, life.conversation === null, life.routes === null]).toEqual(["build the shelf", [SAFETY], false, false])
+    await b.stop()
+  })
+
+  test("tendies.archived lists the ended Tendies newest ended first, each with its dates, ender and why, and the same after a restart; a supervisor's helper is left out", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const b = await bench(fake, { ...OPEN, registry: helpedBySafety(REGISTRY) })
+    const lead = await builderUnder(b, b.roster.home)
+    const helper = await helperOf(b, lead)
+    const child = await builderUnder(b, lead, { kind: "tendy", tendy: lead })
+    const live = await builderUnder(b, b.roster.home)
+    fake.clock.advance(MINUTE)
+    await b.roster.end(child, { kind: "tendy", tendy: lead }, "the fix landed")
+    fake.clock.advance(MINUTE)
+    await b.roster.end(lead, PERSON, "Archived from its row's menu.")
+    const line = (tendy: TendyId, parent: TendyId, minutes: number, by: Hand, why: string) => ({ id: tendy, name: nameIn(b, tendy), role: BUILDER, parent, startedAt: new Date(FAKE_START).toISOString(), endedAt: new Date(FAKE_START + minutes * MINUTE).toISOString(), endedBy: by, why, kept: true })
+    const listed = [line(lead, b.roster.home, 2, PERSON, "Archived from its row's menu."), line(child, lead, 1, { kind: "tendy", tendy: lead }, "the fix landed")]
+    expect([b.roster.archived(), b.roster.ended(helper), b.roster.archived().some((one) => one.id === live)]).toEqual([listed, true, false])
+    await b.stop()
+    const again = await bench(fake, { ...OPEN, registry: helpedBySafety(REGISTRY) })
+    expect(again.roster.archived()).toEqual(listed)
+    await again.stop()
+  })
+
+  test("a record ended before whys were kept reads: it is listed with no why and its earlier life not kept, its name is still taken and it is gone to every verb", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const first = await bench(fake)
+    const live = await builderUnder(first, first.roster.home)
+    const old = TendyId.spelled("t-old")
+    const slim = { kind: "ended", id: old, name: "sorrel", role: BUILDER, parent: first.roster.home, startedAt: "2026-11-14T09:00:00.000Z", endedAt: "2026-11-14T10:00:00.000Z", endedBy: PERSON, worktree: null }
+    await first.writer.commit(() => new Map<never, Json>([[partKey(["roster", "index"]) as never, { ids: [first.roster.home, live, old] }], [partKey(["roster", "tendies", old]) as never, slim]]))
+    await first.stop()
+    const again = await bench(fake)
+    const renamed = await again.roster.rename({ tendy: live, name: "Sorrel" }, PERSON)
+    expect(again.roster.archived()).toEqual([{ id: old, name: "sorrel", role: BUILDER, parent: again.roster.home, startedAt: slim.startedAt, endedAt: slim.endedAt, endedBy: PERSON, why: null, kept: false }])
+    expect([refusalOf(renamed), again.roster.ended("sorrel"), kindOf(await again.roster.say({ tendy: old, words: "hi" })), kindOf(await again.roster.end(old, PERSON, "again"))]).toEqual([
+      ["invalid", "Sorrel is taken by sorrel, which has ended: type a name no other Tendy here goes by."],
+      true,
+      "gone",
+      "gone",
+    ])
+    expect(recordOf(again, old)).toEqual(slim as never)
+    await again.stop()
+  })
+
+  test("each kind of ender's words are kept: the person's, the starter's, and Tend's for a helper, naming the Tendy that ended", async () => {
+    const b = await bench(fakeWorld(FAKE_START), { ...OPEN, registry: helpedBySafety(REGISTRY) })
+    const lead = await builderUnder(b, b.roster.home)
+    const child = await builderUnder(b, lead, { kind: "tendy", tendy: lead })
+    const helper = await helperOf(b, lead)
+    const alone = await helperOf(b, b.roster.home)
+    await b.roster.end(child, { kind: "tendy", tendy: lead }, "planned")
+    await b.roster.end(alone, { kind: "tend" }, "safety ended it: it answered 20 checks")
+    await b.roster.end(lead, PERSON, "Archived from its row's menu.")
+    expect([lead, child, helper, alone].map((one) => [ender(b, one), whyIn(b, one)])).toEqual([
+      [PERSON, "Archived from its row's menu."],
+      [{ kind: "tendy", tendy: lead }, "planned"],
+      [{ kind: "tend" }, `${nameIn(b, lead)}, which it helped in, ended`],
+      [{ kind: "tend" }, "safety ended it: it answered 20 checks"],
+    ])
+    await b.stop()
+  })
+
+  test("an end that says no why is refused, saying to give one, and the Tendy stays", async () => {
+    const b = await bench(fakeWorld(FAKE_START))
+    const tendy = await builderUnder(b, b.roster.home)
+    const name = nameIn(b, tendy)
+    expect([refusalOf(await b.roster.end(tendy, PERSON, "  ")), b.roster.lines().some((one) => one.id === tendy)]).toEqual([["invalid", `say why ${name} ends: an end keeps its why`], true])
+    await b.stop()
   })
 })
