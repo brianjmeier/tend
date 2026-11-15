@@ -1,0 +1,405 @@
+import { createHash } from "node:crypto"
+
+import { parseBranch, parseCommitId, type Branch, type CommitId, type Command, type Push, type RefName, type World } from "../../world/src/index"
+import { parseRemote, type Checkout, type Clone, type Remote, type Repo, type RepoDir, type RepoFault, type Worktree } from "./index"
+
+type Kept = { readonly at: string; readonly branch: Branch; readonly gitdir: string }
+
+type Ledger = { readonly remote: Remote; readonly worktrees: readonly Kept[] }
+
+type Ran = { readonly ok: boolean; readonly code: number | null; readonly stdout: string; readonly stderr: string }
+
+type Where =
+  | { readonly kind: "none" }
+  | { readonly kind: "clone"; readonly clone: string }
+  | { readonly kind: "worktree"; readonly clone: string; readonly kept: Kept }
+
+type Found = { readonly clone: string; readonly record: Ledger; readonly kept: Kept }
+
+type Pairs = readonly (readonly [string, string])[]
+
+const OWN: Pairs = [
+  ["LC_ALL", "C"],
+  ["GIT_CONFIG_NOSYSTEM", "1"],
+  ["GIT_CONFIG_GLOBAL", "/dev/null"],
+  ["GIT_ATTR_NOSYSTEM", "1"],
+  ["GIT_TERMINAL_PROMPT", "0"],
+  ["GIT_ALLOW_PROTOCOL", "file:http:https:ssh"],
+  ["GIT_NO_REPLACE_OBJECTS", "1"],
+  ["GIT_OPTIONAL_LOCKS", "0"],
+]
+
+const SWITCHES: readonly string[] = [
+  "core.hooksPath=/dev/null",
+  "core.fsmonitor=false",
+  "core.sshCommand=ssh",
+  "core.askPass=",
+  "core.gitProxy=",
+  "core.untrackedCache=false",
+  "diff.external=",
+  "credential.helper=",
+  "protocol.ext.allow=never",
+  "commit.gpgSign=false",
+  "tag.gpgSign=false",
+  "push.gpgSign=false",
+  "gc.auto=0",
+  "maintenance.auto=false",
+  "fetch.recurseSubmodules=false",
+  "submodule.recurse=false",
+]
+
+const FETCHED = ["+refs/heads/*:refs/remotes/origin/*", "+refs/tend/*:refs/remotes/origin-tend/*", "+HEAD:refs/remotes/origin-head"]
+const HELD = ["--remotes=origin", "--remotes=origin-tend"]
+const DEFAULT = "refs/remotes/origin-head"
+
+const decoder = new TextDecoder()
+const encoder = new TextEncoder()
+
+const quoted = (value: string): string => `"${value.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`
+
+const canonical = (remote: Remote): Uint8Array =>
+  encoder.encode(
+    [
+      "[core]",
+      "\trepositoryformatversion = 0",
+      "\tfilemode = true",
+      "\tbare = true",
+      '[remote "origin"]',
+      `\turl = ${quoted(remote)}`,
+      "\tfetch = +refs/heads/*:refs/remotes/origin/*",
+      "",
+    ].join("\n"),
+  )
+
+const nameOf = (remote: Remote): string => {
+  const last = remote.replace(/\/+$/, "").split(/[/:]/).pop() ?? ""
+  const readable = last.replace(/\.git$/, "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 40)
+  const digest = createHash("sha256").update(remote).digest("hex").slice(0, 32)
+  return `${readable === "" ? "repo" : readable}-${digest}`
+}
+
+const tracking = (to: RefName): string | null => {
+  if (to.startsWith("refs/heads/")) return `refs/remotes/origin/${to.slice("refs/heads/".length)}`
+  if (to.startsWith("refs/tend/")) return `refs/remotes/origin-tend/${to.slice("refs/tend/".length)}`
+  return null
+}
+
+const refusedBy = (why: string): RepoFault => ({ kind: "refused", why })
+
+const parsedRecord = (text: string): Ledger | null => {
+  const raw = JSON.parse(text) as { remote?: unknown; worktrees?: unknown }
+  if (typeof raw.remote !== "string" || !Array.isArray(raw.worktrees)) return null
+  const remote = parseRemote(raw.remote)
+  if (typeof remote !== "string") return null
+  const worktrees: Kept[] = []
+  for (const each of raw.worktrees as { at?: unknown; branch?: unknown; gitdir?: unknown }[]) {
+    const branch = typeof each.branch === "string" ? parseBranch(each.branch) : null
+    if (typeof each.at !== "string" || typeof each.gitdir !== "string" || typeof branch !== "string") return null
+    worktrees.push({ at: each.at, branch, gitdir: each.gitdir })
+  }
+  return { remote, worktrees }
+}
+
+export const gitRepo = (world: Pick<World, "processes" | "files">, under: string, reach: Pairs): Repo => {
+  const { processes, files } = world
+  const gits = reach.filter(([name]) => name.startsWith("GIT_")).map(([name]) => name)
+  if (gits.length > 0) throw new Error(`git's own variables are the adapter's to set, not ${gits.join(", ")}`)
+  if (!reach.some(([name]) => name === "PATH")) throw new Error("the git adapter needs a PATH that finds git and ssh")
+  const ENV: Pairs = [...reach, ...OWN]
+  let queue: Promise<unknown> = Promise.resolve()
+
+  const serially = <T>(work: () => Promise<T>): Promise<T> => {
+    const next = queue.then(work, work)
+    queue = next.catch(() => null)
+    return next
+  }
+
+  const cloneOf = (remote: Remote): string => `${under}/${nameOf(remote)}.git`
+  const recordFile = (clone: string): string => `${clone.slice(0, -".git".length)}.json`
+
+  const envOf = (where: Where, extra: Pairs): Pairs => {
+    if (where.kind === "none") return [...ENV, ...extra]
+    if (where.kind === "clone") return [...ENV, ["GIT_DIR", where.clone], ["GIT_COMMON_DIR", where.clone], ...extra]
+    return [
+      ...ENV,
+      ["GIT_DIR", where.kept.gitdir],
+      ["GIT_COMMON_DIR", where.clone],
+      ["GIT_WORK_TREE", where.kept.at],
+      ["GIT_INDEX_FILE", `${where.kept.gitdir}/index`],
+      ...extra,
+    ]
+  }
+
+  const git = async (where: Where, args: readonly string[], signal: AbortSignal | null, extra: Pairs): Promise<Ran> => {
+    const cwd = where.kind === "worktree" ? where.kept.at : under
+    const cmd: Command = {
+      program: "git",
+      args: ["--no-pager", ...SWITCHES.flatMap((setting) => ["-c", setting]), ...args],
+      cwd,
+      env: envOf(where, extra),
+      stdin: new Uint8Array(),
+    }
+    const output = await processes.run(cmd, signal)
+    const code = output.exit.kind === "code" ? output.exit.code : null
+    const stderr = output.exit.kind === "not-started" ? output.exit.why : decoder.decode(output.stderr).trim()
+    return { ok: code === 0, code, stdout: decoder.decode(output.stdout).trim(), stderr }
+  }
+
+  const done = async (where: Where, args: readonly string[]): Promise<string | RepoFault> => {
+    const ran = await git(where, args, null, [])
+    return ran.ok ? ran.stdout : refusedBy(ran.stderr)
+  }
+
+  const resolve = async (clone: string, ref: string): Promise<string | null> => {
+    const ran = await git({ kind: "clone", clone }, ["rev-parse", "--verify", "--quiet", "--end-of-options", `${ref}^{commit}`], null, [])
+    return ran.ok ? ran.stdout : null
+  }
+
+  const readRecord = async (clone: string): Promise<Ledger | RepoFault | null> => {
+    const file = recordFile(clone)
+    if ((await files.kind(file)).kind === "missing") return null
+    const parsed = parsedRecord(decoder.decode(await files.read(file)))
+    if (parsed === null) return refusedBy(`the record at ${file} does not read`)
+    if (cloneOf(parsed.remote) !== clone) return refusedBy(`the record at ${file} names ${parsed.remote}, whose clone is not ${clone}`)
+    return parsed
+  }
+
+  const save = (clone: string, record: Ledger): Promise<void> =>
+    files.writeAtomic(recordFile(clone), encoder.encode(`${JSON.stringify(record, null, 2)}\n`))
+
+  const settle = (clone: string, remote: Remote): Promise<void> => files.writeAtomic(`${clone}/config`, canonical(remote))
+
+  const fetch = async (clone: string, remote: Remote, signal: AbortSignal | null): Promise<RepoFault | null> => {
+    const args = ["fetch", "--quiet", "--prune", "--no-tags", "--no-write-fetch-head", "--no-recurse-submodules", "--", remote, ...FETCHED]
+    const ran = await git({ kind: "clone", clone }, args, signal, [])
+    return ran.ok ? null : { kind: "unreachable", why: ran.stderr }
+  }
+
+  const find = async (at: string): Promise<Found | RepoFault> => {
+    const listed = await recorded()
+    if ("kind" in listed) return listed
+    for (const [clone, record] of listed) {
+      const kept = record.worktrees.find((each) => each.at === at)
+      if (kept !== undefined) {
+        await settle(clone, record.remote)
+        return { clone, record, kept }
+      }
+    }
+    return { kind: "missing", path: at }
+  }
+
+  const present = async (kept: Kept): Promise<boolean> =>
+    (await files.kind(kept.at)).kind === "folder" && (await files.kind(`${kept.gitdir}/HEAD`)).kind === "file"
+
+  const headOf = async (found: Found): Promise<string | RepoFault> => {
+    if (!(await present(found.kept))) return { kind: "missing", path: found.kept.at }
+    const head = await resolve(found.clone, `refs/heads/${found.kept.branch}`)
+    return head ?? { kind: "missing", path: found.kept.at }
+  }
+
+  const changed = async (found: Found, head: string): Promise<boolean | RepoFault> => {
+    const where: Where = { kind: "worktree", clone: found.clone, kept: found.kept }
+    const edited = await git(where, ["diff", "--quiet", "--no-ext-diff", "--no-textconv", "--end-of-options", head, "--"], null, [])
+    if (!edited.ok && edited.code !== 1) return refusedBy(edited.stderr)
+    const added = await git(where, ["ls-files", "--others", "--exclude-standard", "-z"], null, [])
+    if (!added.ok) return refusedBy(added.stderr)
+    return edited.code === 1 || added.stdout !== ""
+  }
+
+  const counted = async (clone: string, args: readonly string[]): Promise<number | RepoFault> => {
+    const listed = await done({ kind: "clone", clone }, ["rev-list", "--count", ...args])
+    return typeof listed === "string" ? Number(listed) : listed
+  }
+
+  const recorded = async (): Promise<(readonly [string, Ledger])[] | RepoFault> => {
+    if ((await files.kind(under)).kind === "missing") return []
+    const found: (readonly [string, Ledger])[] = []
+    for (const file of await files.list(under)) {
+      if (file.endsWith(".json")) {
+        const clone = `${file.slice(0, -".json".length)}.git`
+        const record = await readRecord(clone)
+        if (record !== null && "kind" in record) return record
+        if (record !== null) found.push([clone, record])
+      }
+    }
+    return found
+  }
+
+  const ensure = (remote: Remote, signal: AbortSignal | null): Promise<{ readonly kind: "ensured"; readonly dir: RepoDir } | RepoFault> =>
+    serially(async () => {
+      const again = parseRemote(remote)
+      if (typeof again !== "string") return refusedBy(`${remote} is not a remote git can be handed`)
+      const clone = cloneOf(again)
+      const record = await readRecord(clone)
+      if (record !== null && "kind" in record) return record
+      if ((await files.kind(`${clone}/HEAD`)).kind === "missing") {
+        await files.createDirAll(under)
+        const made = await git({ kind: "none" }, ["init", "--quiet", "--bare", "--", clone], signal, [])
+        if (!made.ok) return refusedBy(made.stderr)
+      }
+      await settle(clone, again)
+      const unfetched = await fetch(clone, again, signal)
+      if (unfetched !== null) return unfetched
+      if (record === null) await save(clone, { remote: again, worktrees: [] })
+      return { kind: "ensured", dir: { path: clone } }
+    })
+
+  const clones = async (): Promise<{ readonly kind: "clones"; readonly clones: readonly Clone[] } | RepoFault> => {
+    const listed = await recorded()
+    if ("kind" in listed) return listed
+    return { kind: "clones", clones: listed.map(([clone, record]) => ({ remote: record.remote, dir: { path: clone } })) }
+  }
+
+  const addWorktree = (dir: RepoDir, branch: Branch, at: string): Promise<{ readonly kind: "added" } | RepoFault> =>
+    serially(async () => {
+      const clone = dir.path
+      const record = await readRecord(clone)
+      if (record === null) return { kind: "missing", path: clone }
+      if ("kind" in record) return record
+      await settle(clone, record.remote)
+      const same = record.worktrees.find((each) => each.at === at)
+      if (same !== undefined && (await files.kind(at)).kind !== "missing") return refusedBy(`${at} is already in use`)
+      const others = record.worktrees.filter((each) => each.at !== at)
+      const held = others.find((each) => each.branch === branch)
+      if (held !== undefined) return { kind: "taken", branch, at: held.at }
+      if ((await files.kind(at)).kind !== "missing") return refusedBy(`${at} is already in use`)
+      const where: Where = { kind: "clone", clone }
+      const pruned = await done(where, ["worktree", "prune"])
+      if (typeof pruned !== "string") return pruned
+      const local = await resolve(clone, `refs/heads/${branch}`)
+      const start = local === null ? ((await resolve(clone, `refs/remotes/origin/${branch}`)) ?? (await resolve(clone, DEFAULT))) : null
+      if (local === null && start === null) return refusedBy(`${record.remote} has no branch ${branch} and no default branch`)
+      const args = start === null ? ["worktree", "add", "--quiet", "--", at, branch] : ["worktree", "add", "--quiet", "--no-track", "-b", branch, "--", at, start]
+      const added = await done(where, args)
+      if (typeof added !== "string") return added
+      const pointer = decoder.decode(await files.read(`${at}/.git`)).trim()
+      const gitdir = pointer.startsWith("gitdir: ") ? pointer.slice("gitdir: ".length) : null
+      const home = await files.canonicalize(`${clone}/worktrees`)
+      if (gitdir === null || !(await files.canonicalize(gitdir)).startsWith(`${home}/`)) return refusedBy(`git made no worktree of ${clone} at ${at}`)
+      await save(clone, { remote: record.remote, worktrees: [...others, { at, branch, gitdir }] })
+      return { kind: "added" }
+    })
+
+  const worktrees = async (dir: RepoDir): Promise<{ readonly kind: "worktrees"; readonly worktrees: readonly Worktree[] } | RepoFault> => {
+    const record = await readRecord(dir.path)
+    if (record === null) return { kind: "missing", path: dir.path }
+    if ("kind" in record) return record
+    const listed = record.worktrees.map((each) => ({ at: each.at, branch: each.branch }))
+    return { kind: "worktrees", worktrees: listed.sort((a, b) => a.at.localeCompare(b.at)) }
+  }
+
+  const checkout = async (at: string): Promise<{ readonly kind: "checkout"; readonly checkout: Checkout } | RepoFault> => {
+    const found = await find(at)
+    if ("kind" in found) return found
+    const head = await headOf(found)
+    if (typeof head !== "string") return head
+    const dirty = await changed(found, head)
+    if (typeof dirty !== "boolean") return dirty
+    const unpushed = await counted(found.clone, [head, "--not", ...HELD])
+    if (typeof unpushed !== "number") return unpushed
+    const base = await resolve(found.clone, DEFAULT)
+    const ahead = base === null ? 0 : await counted(found.clone, [head, "--not", base])
+    if (typeof ahead !== "number") return ahead
+    return { kind: "checkout", checkout: { remote: found.record.remote, branch: found.kept.branch, changed: dirty, unpushed, ahead } }
+  }
+
+  const forget = async (found: Found): Promise<void> => {
+    const record = await readRecord(found.clone)
+    if (record === null || "kind" in record) return
+    await save(found.clone, { remote: record.remote, worktrees: record.worktrees.filter((each) => each.at !== found.kept.at) })
+  }
+
+  const removeWorktree = (at: string): Promise<{ readonly kind: "removed" } | RepoFault> =>
+    serially(async () => {
+      const found = await find(at)
+      if ("kind" in found) return found
+      const where: Where = { kind: "clone", clone: found.clone }
+      if (!(await present(found.kept))) {
+        await done(where, ["worktree", "prune"])
+        await forget(found)
+        return { kind: "missing", path: at }
+      }
+      const head = await headOf(found)
+      if (typeof head !== "string") return head
+      const dirty = await changed(found, head)
+      if (typeof dirty !== "boolean") return dirty
+      if (dirty) return { kind: "dirty", path: at }
+      await files.remove(at)
+      const pruned = await done(where, ["worktree", "prune"])
+      if (typeof pruned !== "string") return pruned
+      await forget(found)
+      return { kind: "removed" }
+    })
+
+  const unpushed = (at: string, signal: AbortSignal | null): Promise<{ readonly kind: "unpushed"; readonly commits: readonly CommitId[] } | RepoFault> =>
+    serially(async () => {
+      const found = await find(at)
+      if ("kind" in found) return found
+      const head = await headOf(found)
+      if (typeof head !== "string") return head
+      const unfetched = await fetch(found.clone, found.record.remote, signal)
+      if (unfetched !== null) return unfetched
+      const listed = await done({ kind: "clone", clone: found.clone }, ["rev-list", "--topo-order", head, "--not", ...HELD])
+      if (typeof listed !== "string") return listed
+      const commits: CommitId[] = []
+      for (const line of listed.split("\n").filter((each) => each !== "")) {
+        const id = parseCommitId(line)
+        if (typeof id !== "string") return refusedBy(`git listed ${line}, which is not a commit id`)
+        commits.push(id)
+      }
+      return { kind: "unpushed", commits }
+    })
+
+  const push = (at: string, sent: Push, signal: AbortSignal | null): Promise<{ readonly kind: "pushed" } | RepoFault> =>
+    serially(async () => {
+      const found = await find(at)
+      if ("kind" in found) return found
+      const head = await headOf(found)
+      if (typeof head !== "string") return head
+      const lease = sent.lease === null ? [] : [`--force-with-lease=${sent.to}:${sent.lease}`]
+      const where: Where = { kind: "clone", clone: found.clone }
+      const ran = await git(where, ["push", "--porcelain", "--no-verify", ...lease, "--", found.record.remote, `${head}:${sent.to}`], signal, [])
+      const refused = ran.stdout.split("\n").find((line) => line.startsWith("!"))
+      if (refused !== undefined) {
+        const said = ran.stderr.split("\n").filter((line) => line.startsWith("remote:")).map((line) => line.slice("remote:".length).trim())
+        return { kind: "rejected", to: sent.to, why: [refused.split("\t").pop() ?? refused, ...said].filter((each) => each !== "").join("; ") }
+      }
+      if (!ran.ok) return { kind: "unreachable", why: ran.stderr }
+      const mirror = tracking(sent.to)
+      if (mirror === null) return { kind: "pushed" }
+      const kept = await done(where, ["update-ref", "--", mirror, head])
+      return typeof kept === "string" ? { kind: "pushed" } : kept
+    })
+
+  const squash = (at: string, base: Branch, message: string): Promise<{ readonly kind: "squashed"; readonly commit: CommitId } | RepoFault> =>
+    serially(async () => {
+      const found = await find(at)
+      if ("kind" in found) return found
+      const head = await headOf(found)
+      if (typeof head !== "string") return head
+      const theirs = await resolve(found.clone, `refs/remotes/origin/${base}`)
+      if (theirs === null) return refusedBy(`${found.record.remote} has no branch ${base}`)
+      const where: Where = { kind: "clone", clone: found.clone }
+      const fork = await git(where, ["merge-base", "--end-of-options", head, theirs], null, [])
+      if (!fork.ok) return refusedBy(fork.stderr === "" ? `${found.kept.branch} shares no commit with ${base}` : fork.stderr)
+      if (fork.stdout === head) return refusedBy(`${found.kept.branch} has no commits since it left ${base}`)
+      const commit = await done(where, ["cat-file", "commit", head])
+      if (typeof commit !== "string") return commit
+      const author = /^author (.*) <([^>]*)>/m.exec(commit)
+      const [name, email] = [author?.[1] ?? "", author?.[2] ?? ""]
+      const identity: Pairs = [
+        ["GIT_AUTHOR_NAME", name],
+        ["GIT_AUTHOR_EMAIL", email],
+        ["GIT_COMMITTER_NAME", name],
+        ["GIT_COMMITTER_EMAIL", email],
+      ]
+      const made = await git(where, ["commit-tree", `${head}^{tree}`, "-p", fork.stdout, "-m", message], null, identity)
+      if (!made.ok) return refusedBy(made.stderr)
+      const squashed = parseCommitId(made.stdout)
+      if (typeof squashed !== "string") return refusedBy(`git made ${made.stdout}, which is not a commit id`)
+      const moved = await done(where, ["update-ref", "--", `refs/heads/${found.kept.branch}`, squashed, head])
+      return typeof moved === "string" ? { kind: "squashed", commit: squashed } : moved
+    })
+
+  return { ensure, clones, addWorktree, worktrees, checkout, removeWorktree, unpushed, push, squash }
+}
