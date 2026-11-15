@@ -1,4 +1,4 @@
-import { canWrite, isRecord, writeAt, type Answer, type Control, type From, type Json, type ListedSetting, type RoleId, type SettingId, type TendyId } from "../../../../packages/protocol/src/index"
+import { canWrite, isRecord, SettingId, writeAt, type Answer, type Control, type From, type Json, type ListedSetting, type RoleId, type TendyId } from "../../../../packages/protocol/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import type { SecretDecl, SettingDecl } from "../../../../packages/tend/src/declare"
 import { toolOf, type ToolId } from "../../../../packages/tend/src/ids"
@@ -40,18 +40,18 @@ export type SettingsOptions = {
 
 export type Settings = {
   read(garden: TendyId, id: SettingId): SettingValue | null
+  secret(id: SettingId): SettingValue | null
   listed(garden: TendyId): readonly ListedSetting[]
   write(at: Scope, id: SettingId, path: readonly string[], value: Json | null): Promise<Answer>
-  secret(owner: Owner, id: SettingId): Promise<string | null>
   keepSecret(id: SettingId, value: string | null): Promise<Answer>
   forget(garden: TendyId): Promise<void>
 }
 
+export type SettingsOpening = { readonly kind: "opened"; readonly settings: Settings } | { readonly kind: "refused"; readonly why: string }
+
 const ownerWords = (owner: Owner): string => (owner.kind === "tend" ? "Tend" : `the ${owner.kind} ${owner.id}`)
 
 const isUnder = (owner: string, id: string): boolean => id === owner || id.startsWith(`${owner}.`)
-
-const idOf = (owner: Owner): string | null => (owner.kind === "tend" ? null : owner.id)
 
 const declaredOf = (owner: Owner, settings: readonly SettingDecl[], secrets: readonly SecretDecl[]): readonly (readonly [SettingId, Declared])[] => [
   ...settings.map((setting) => [setting.id, { owner, label: setting.label, default: setting.default, control: setting.control }] as const),
@@ -102,8 +102,27 @@ const whyOf = (error: unknown): string => (error instanceof Error ? error.messag
 
 const without = (choices: Choices, id: string): Choices => Object.fromEntries(Object.entries(choices).filter(([kept]) => kept !== id))
 
-export const settingsOn = (options: SettingsOptions): Settings => {
+type Held = { readonly kind: "held"; readonly held: Map<SettingId, string> } | { readonly kind: "refused"; readonly why: string }
+
+const heldIn = async (secrets: SecretStore, ids: readonly string[]): Promise<Held> => {
+  const held = new Map<SettingId, string>()
+  for (const text of ids) {
+    const id = SettingId.spelled(text)
+    try {
+      const words = await secrets.read(id)
+      if (words !== null) held.set(id, words)
+    } catch (error) {
+      return { kind: "refused", why: `the secret ${id} could not be read: ${whyOf(error)}` }
+    }
+  }
+  return { kind: "held", held }
+}
+
+export const settingsOn = async (options: SettingsOptions): Promise<SettingsOpening> => {
   const { writer, home, secrets } = options
+  const opening = await heldIn(secrets, givenIn(writer.doc().part(GIVEN_PART)))
+  if (opening.kind === "refused") return opening
+  const { held } = opening
 
   const partOf = (garden: TendyId): Part => ({ key: garden === home ? HOME_PART : partKey(["settings", "gardens", garden]), at: garden })
 
@@ -162,6 +181,8 @@ export const settingsOn = (options: SettingsOptions): Settings => {
     try {
       if (value === null) await secrets.remove(id)
       if (value !== null) await secrets.keep(id, value)
+      if (value === null) held.delete(id)
+      if (value !== null) held.set(id, value)
       return null
     } catch (error) {
       return refused("unreachable", `the secret ${id} was not ${value === null ? "cleared" : "kept"}: ${whyOf(error)}`)
@@ -196,7 +217,7 @@ export const settingsOn = (options: SettingsOptions): Settings => {
     return failed ?? answer
   }
 
-  return {
+  const settings: Settings = {
     read: (garden, id) => {
       const declared = declarationsNow().get(id)
       if (declared === undefined || declared.control.kind === "secret") return null
@@ -204,14 +225,13 @@ export const settingsOn = (options: SettingsOptions): Settings => {
       const read = seen((key) => doc.part(key), garden, id, declared)
       return { chosen: read.from.kind === "chosen" ? read.value : null, default: declared.default }
     },
-    listed: (garden) => [...declarationsNow()].filter(([id, declared]) => garden === home || reachOf(id, declared) !== "homeAlone").map(([id, declared]) => listedOne(garden, id, declared)),
-    write: writeOne,
-    secret: async (owner, id) => {
+    secret: (id) => {
       const declared = declarationsNow().get(id)
       if (declared === undefined || declared.control.kind !== "secret") return null
-      if (declared.owner.kind !== owner.kind || idOf(declared.owner) !== idOf(owner)) return null
-      return secrets.read(id)
+      return { chosen: held.get(id) ?? null, default: null }
     },
+    listed: (garden) => [...declarationsNow()].filter(([id, declared]) => garden === home || reachOf(id, declared) !== "homeAlone").map(([id, declared]) => listedOne(garden, id, declared)),
+    write: writeOne,
     keepSecret: async (id, value) => {
       const declared = declarationsNow().get(id)
       if (declared === undefined || declared.control.kind !== "secret") return refused("invalid", `nothing declares the secret ${id}`)
@@ -229,4 +249,5 @@ export const settingsOn = (options: SettingsOptions): Settings => {
       await writer.commit(() => new Map([[part.key, null]]))
     },
   }
+  return { kind: "opened", settings }
 }

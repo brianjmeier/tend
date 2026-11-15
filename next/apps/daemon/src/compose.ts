@@ -229,7 +229,9 @@ export const compose = async (composition: Composition): Promise<Composed> => {
     return { ...own, tendies: joined(own.tendies, farListings.tendies()) }
   }
   const joinedPicks = (): Picks => new Map([...roster.picks(), ...farListings.tendies().filter((one) => one.supervisors.length > 0).map((one) => [one.id, one.supervisors] as const)])
-  const settings = settingsOn({ writer, declarations: () => declarations, above: (garden) => aboveOf(roster.roster(), garden), home: roster.home, secrets, homeAlone: [MACHINES_LINKED], gardenAlone: [GATE_SAFETY] })
+  const settingsOpening = await settingsOn({ writer, declarations: () => declarations, above: (garden) => aboveOf(roster.roster(), garden), home: roster.home, secrets, homeAlone: [MACHINES_LINKED], gardenAlone: [GATE_SAFETY] })
+  if (settingsOpening.kind === "refused") return { kind: "refused", why: settingsOpening.why }
+  const settings = settingsOpening.settings
   const kept = templates({ writer, catalogue: CORE_SOURCES })
   const lookup = rosterLookup(joinedRoster, (ref) => roster.ended(ref) || farListings.endedNamed(ref), changes, report)
   const letters = mail({
@@ -274,7 +276,7 @@ export const compose = async (composition: Composition): Promise<Composed> => {
     report,
     start: (by, parent, role, brief) => roster.start({ role, parent, brief, machine }, by),
     end: (by, tendy) => roster.end(tendy, by),
-    setting: (garden, id) => settings.read(garden, id),
+    setting: (garden, id) => settings.secret(id) ?? settings.read(garden, id),
     mail: (from, to, body) => letters.send(from, to, body, null),
   })
   calls = running

@@ -157,9 +157,9 @@ describe("the tracer: the Gardener, Safety and the Builder are the real roles of
     expect(seen.builder.skills.map((body, at) => body.includes(["Your work ends when the pull request is open as a draft", "Treat every finding as a hypothesis", "Start a Tendy with `tendy.start`"][at]!))).toEqual([true, true, true])
   })
 
-  test("until its worktree is checked out, a Builder's push is refused saying it has none, and a GitHub read is refused saying the token cannot be read", () => {
+  test("until its worktree is checked out, a Builder's push is refused saying it has none, and with no token given a GitHub read is refused in the GitHub tool's own words", () => {
     expect(seen.builder.pushed).toMatchObject({ status: 200, body: { kind: "refused", refusal: { why: expect.stringContaining("has no worktree") } } })
-    expect(seen.builder.viewed).toMatchObject({ status: 200, body: { kind: "refused", refusal: { why: expect.stringContaining("github.token") } } })
+    expect(seen.builder.viewed).toMatchObject({ status: 200, body: { kind: "refused", refusal: { why: "github.token is not given yet: set the GitHub token in settings" } } })
   })
 
   test("words to Home launch its program once, however many turns follow", () => {

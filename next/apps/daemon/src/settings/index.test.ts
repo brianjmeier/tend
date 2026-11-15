@@ -1,14 +1,14 @@
 import { describe, expect, test } from "bun:test"
 
-import { GARDENER, RoleId, SettingId, TendyId, type Answer, type Json, type RoleInfo } from "../../../../packages/protocol/src/index"
+import { GARDENER, SettingId, TendyId, type Answer, type Json, type RoleInfo } from "../../../../packages/protocol/src/index"
 import { done } from "../../../../packages/tend/src/answers"
 import { defineRole, defineTool, type Role, type SettingDecl, type SettingDeclaration, type Tool } from "../../../../packages/tend/src/declare"
-import { actionOf, toolOf, ToolId } from "../../../../packages/tend/src/ids"
+import { actionOf, toolOf } from "../../../../packages/tend/src/ids"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
 import type { Registry } from "../registry/index"
 import { openWriter, type Writer } from "../state/index"
 import { fakeSecretStore } from "./fake"
-import { declarationsOf, settingsOn, type Declarations, type SecretStore, type Settings } from "./index"
+import { declarationsOf, settingsOn, type Declarations, type SecretStore, type Settings, type SettingsOptions } from "./index"
 
 const DIR = "/bench/state"
 const HOME = TendyId.spelled("t-home")
@@ -87,8 +87,14 @@ const writerOn = async (fake: FakeWorld): Promise<Writer> => {
   return opened.writer
 }
 
-const settingsWith = (writer: Writer, secrets: SecretStore, declarations: () => Declarations): Settings =>
-  settingsOn({
+const opened = async (options: SettingsOptions): Promise<Settings> => {
+  const opening = await settingsOn(options)
+  if (opening.kind !== "opened") throw new Error(`the settings did not open: ${opening.why}`)
+  return opening.settings
+}
+
+const settingsWith = (writer: Writer, secrets: SecretStore, declarations: () => Declarations): Promise<Settings> =>
+  opened({
     writer,
     declarations,
     above: (garden) => ABOVE.get(garden) ?? [HOME],
@@ -103,7 +109,7 @@ const bench = async (): Promise<Bench> => {
   const writer = await writerOn(fake)
   const secrets = fakeSecretStore()
   const made: { declarations: Declarations } = { declarations: fixture() }
-  const settings = settingsWith(writer, secrets, () => made.declarations)
+  const settings = await settingsWith(writer, secrets, () => made.declarations)
   return Object.assign(made, { fake, writer, secrets, settings })
 }
 
@@ -136,7 +142,7 @@ describe("declarations", () => {
     const own: SettingDecl = { id: id("gate.safety"), label: "Safety", default: "reviewing", control: { kind: "select", options: ["reviewing", "yolo"] } }
     const taken = declarationsOf(registryOf([hours([])], [role(GARDENER, ["hours.now"], [])]), [own])
     expect(taken.kind).toBe("declared")
-    const settings = settingsOn({ writer: await writerOn(fakeWorld(FAKE_START)), declarations: () => (taken as { readonly declarations: Declarations }).declarations, above: () => [], home: HOME, secrets: fakeSecretStore(), homeAlone: [], gardenAlone: [] })
+    const settings = await opened({ writer: await writerOn(fakeWorld(FAKE_START)), declarations: () => (taken as { readonly declarations: Declarations }).declarations, above: () => [], home: HOME, secrets: fakeSecretStore(), homeAlone: [], gardenAlone: [] })
     expect(settings.listed(HOME).map((one): string => one.setting.id).sort()).toEqual(["gate.safety", "hours.limits", "hours.token", "hours.zone"])
     const gate = defineTool({ ...hours([]), id: "gate", settings: [{ id: "gate.safety", label: "Mine", default: "yolo", control: { kind: "text" } }], secrets: [], publishes: {} })
     const clash = declarationsOf(registryOf([gate], [role(GARDENER, ["gate.now"], [])]), [own])
@@ -261,14 +267,52 @@ describe("secrets", () => {
     expect(listing(settings, HOME, TOKEN)).toMatchObject({ chosen: false, from: { kind: "default" } })
   })
 
-  test("a secret answers only the owner that declared it", async () => {
+  test("a kept secret is read by its id, the same from every garden; cleared, it reads as not chosen", async () => {
     const { settings } = await bench()
+    expect(settings.secret(TOKEN)).toEqual({ chosen: null, default: null })
     await settings.keepSecret(TOKEN, "s3cret-text")
-    expect(await settings.secret({ kind: "tool", id: ToolId.spelled("hours") }, TOKEN)).toBe("s3cret-text")
-    expect(await settings.secret({ kind: "role", id: RoleId.spelled("hours") }, TOKEN)).toBeNull()
-    expect(await settings.secret({ kind: "tool", id: ToolId.spelled("pr") }, TOKEN)).toBeNull()
-    expect(await settings.secret({ kind: "tool", id: ToolId.spelled("hours") }, ZONE)).toBeNull()
+    expect(settings.secret(TOKEN)).toEqual({ chosen: "s3cret-text", default: null })
+    await settings.keepSecret(TOKEN, null)
+    expect(settings.secret(TOKEN)).toEqual({ chosen: null, default: null })
     expect(kindOf(await settings.keepSecret(ZONE, "local"))).toBe("refused invalid")
+  })
+
+  test("an id that is not a declared secret reads nothing as a secret: an undeclared one, and a setting", async () => {
+    const { settings } = await bench()
+    expect([settings.secret(id("hours.nothing")), settings.secret(ZONE)]).toEqual([null, null])
+  })
+
+  test("settings opened again on the same store and state read the secret the first kept", async () => {
+    const { fake, writer, secrets, settings } = await bench()
+    await settings.keepSecret(TOKEN, "s3cret-text")
+    await writer.close()
+    const reopened = await settingsWith(await writerOn(fake), secrets, fixture)
+    expect(reopened.secret(TOKEN)).toEqual({ chosen: "s3cret-text", default: null })
+  })
+
+  test("a store that refuses a change leaves the secret held as it was", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const kept = fakeSecretStore()
+    const refusing = { now: false }
+    const store: SecretStore = {
+      read: kept.read,
+      keep: async (at, value) => (refusing.now ? Promise.reject(new Error("the keychain is locked")) : kept.keep(at, value)),
+      remove: async (at) => (refusing.now ? Promise.reject(new Error("the keychain is locked")) : kept.remove(at)),
+    }
+    const settings = await settingsWith(await writerOn(fake), store, fixture)
+    await settings.keepSecret(TOKEN, "first")
+    refusing.now = true
+    const answers = [await settings.keepSecret(TOKEN, "second"), await settings.keepSecret(TOKEN, null)].map(kindOf)
+    expect([answers, settings.secret(TOKEN)]).toEqual([["refused unreachable", "refused unreachable"], { chosen: "first", default: null }])
+  })
+
+  test("settings whose store cannot read a given secret do not open, saying why", async () => {
+    const { fake, writer, settings } = await bench()
+    await settings.keepSecret(TOKEN, "s3cret-text")
+    await writer.close()
+    const unreadable: SecretStore = { read: async () => { throw new Error("the keychain is locked") }, keep: async () => {}, remove: async () => {} }
+    const opening = await settingsOn({ writer: await writerOn(fake), declarations: fixture, above: () => [], home: HOME, secrets: unreadable, homeAlone: [], gardenAlone: [] })
+    expect(opening).toEqual({ kind: "refused", why: "the secret hours.token could not be read: the keychain is locked" })
   })
 })
 
@@ -295,7 +339,7 @@ describe("a write the state document does not take", () => {
       keep: async () => { throw new Error("the keychain is locked") },
       remove: async () => { throw new Error("the keychain is locked") },
     }
-    const settings = settingsWith(writer, broken, fixture)
+    const settings = await settingsWith(writer, broken, fixture)
     const kept = await settings.keepSecret(TOKEN, "s3cret-text")
     expect(kindOf(kept)).toBe("refused unreachable")
     expect(kept.kind === "refused" ? kept.refusal.why : "").toContain("the keychain is locked")
@@ -330,7 +374,7 @@ describe("choices are kept", () => {
     await settings.write(garden(OUTER), MODEL, [], "outer-model")
     await settings.keepSecret(TOKEN, "s3cret-text")
     await writer.close()
-    const reopened = settingsWith(await writerOn(fake), secrets, fixture)
+    const reopened = await settingsWith(await writerOn(fake), secrets, fixture)
     expect(chosen(reopened, INNER, ZONE)).toBe("local")
     expect(chosen(reopened, INNER, MODEL)).toBe("outer-model")
     expect(listing(reopened, HOME, TOKEN)).toMatchObject({ chosen: true })

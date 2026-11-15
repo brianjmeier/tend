@@ -768,6 +768,55 @@ describe("a secret is given through settings.secret", () => {
   })
 })
 
+const readingTool = (id: string, secrets: string): string => `import { defineTool, done, nullable, text, type Tend } from "tend"
+
+const tokenOf = (tend: Tend) => {
+  const read = tend.setting("signed.token", nullable(text))
+  if (read.kind === "refused") return { kind: "refused", refusal: read.refusal } as const
+  if (read.value === null) return { kind: "refused", refusal: { kind: { kind: "invalid" }, why: "signed.token is not given yet: give it in settings" } } as const
+  return done("token", read.value)
+}
+
+export default defineTool({
+  id: "${id}",
+  settings: [],
+  secrets: ${secrets},
+  actions: { read: { says: "Reads the signed sign-in.", input: {}, onlyReads: true, call: async (tend) => tokenOf(tend) } },
+  listens: [],
+  publishes: {},
+  ended: async () => {},
+})
+`
+
+describe("a tool reads a secret the person gave", () => {
+  test("a tool's action reads its own declared secret once settings.secret gave it, says not given before, and another tool reads it too; the words are in no other answer and no report", async () => {
+    const code = await postCode(POST_TOOL)
+    await writeFile(`${code}/tools/signed.ts`, readingTool("signed", '[{ id: "signed.token", label: "Signed sign-in" }]'))
+    await writeFile(`${code}/tools/borrower.ts`, readingTool("borrower", "[]"))
+    await writeFile(`${code}/roles/poster.ts`, POSTER.replace('"post.colour"]', '"post.colour", "signed.read", "borrower.read"]'))
+    const reports: string[] = []
+    const { under, world, runtime, program, composed } = await composedOn(code, reports)
+    const opened = running(composed)
+    const daemon: Daemon = { under, socket: opened.socket, app: new TextDecoder().decode(await world.files.read(opened.credential)), program, stop: () => runtime.dispose() }
+    const home = await homeOf(daemon)
+    await startUnder(daemon, "poster", home)
+    const tendy = tendyToken(daemon, 0)
+    const read = async (call: string): Promise<Json> => (await rpc(daemon, "tools.call", tendy, { call, input: {} })).body
+    const before = await read("signed.read")
+    const others: Json[] = [(await rpc(daemon, "settings.secret", daemon.app, { id: "signed.token", value: WORDS })).body]
+    const own = await read("signed.read")
+    const borrowed = await read("borrower.read")
+    others.push(await read("post.colour"), (await rpc(daemon, "settings.list", daemon.app, {})).body, (await rpc(daemon, "tendies.list", daemon.app, {})).body)
+    await daemon.stop()
+    expect([before, own, borrowed]).toEqual([
+      { kind: "refused", refusal: { kind: { kind: "invalid" }, why: "signed.token is not given yet: give it in settings" } },
+      { kind: "done", done: { token: WORDS } },
+      { kind: "done", done: { token: WORDS } },
+    ])
+    expect([JSON.stringify(others).includes(WORDS), JSON.stringify(reports).includes(WORDS)]).toEqual([false, false])
+  })
+})
+
 describe("the gate reads Tend's own gate.safety", () => {
   test("a garden set to yolo through settings.write lets its Tendies' own commands through unjudged; a garden under it, set to nothing, is still judged", async () => {
     const daemon = await started()
