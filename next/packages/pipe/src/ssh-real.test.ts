@@ -9,6 +9,7 @@ import { pipeContract, shellContract } from "./contract"
 import { farEnds } from "./far"
 import type { FarEnds, Pipe } from "./index"
 import { sshPipe } from "./ssh"
+import { RUNS_HERE, standInSsh } from "./stand-in-ssh"
 
 const MAIN = resolve(import.meta.dir, "../../../apps/helper/src/main.ts")
 const INSTALLED_SSH = Bun.which("ssh")
@@ -20,23 +21,12 @@ const options = "options" as MachineId
 
 const HOSTS: Readonly<Record<string, string>> = { here: "tend-here", "signed-out": "tend-signed-out", stranger: "tend-stranger", options: "tend-options" }
 
-const STAND_IN = `#!/bin/sh
-for word; do
-  shift
-  [ "$word" = "--" ] && break
-  set -- "$@" "$word"
-done
-host="$1"
-command="$2"
-shift 2
-case "$host" in
-  tend-here) exec /bin/sh -c "$command" ;;
-  tend-signed-out) printf 'ERROR: (gcloud.compute.start-iap-tunnel) There was a problem refreshing your current auth tokens: Reauthentication failed.\\n' >&2; exit 255 ;;
-  tend-stranger) printf 'Welcome to the machine\\n'; exec cat ;;
-  tend-options) exec ${JSON.stringify(INSTALLED_SSH ?? "ssh")} -F /dev/null "$@" -G tend-made-up.invalid ;;
-  *) printf 'ssh: Could not resolve hostname %s\\n' "$host" >&2; exit 255 ;;
-esac
-`
+const STAND_IN = standInSsh({
+  "tend-here": RUNS_HERE,
+  "tend-signed-out": `printf 'ERROR: (gcloud.compute.start-iap-tunnel) There was a problem refreshing your current auth tokens: Reauthentication failed.\\n' >&2; exit 255`,
+  "tend-stranger": `printf 'Welcome to the machine\\n'; exec cat`,
+  "tend-options": `exec ${JSON.stringify(INSTALLED_SSH ?? "ssh")} -F /dev/null "$@" -G tend-made-up.invalid`,
+})
 
 const world = realWorld()
 let folder = ""

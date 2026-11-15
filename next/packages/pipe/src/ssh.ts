@@ -132,12 +132,15 @@ const channelOver = (piped: Piped, reader: ReadableStreamDefaultReader<Uint8Arra
   return { incoming, outgoing }
 }
 
+export const hostRefusal = (machine: MachineId, alias: string): string | null =>
+  ALIAS.test(alias) ? null : `the ssh host of ${machine} is not a host alias: one of letters, digits and ._@+-, starting with a letter or digit, at most 255 long`
+
 export const sshPipe = (world: Pick<World, "processes" | "clock" | "env">, config: SshConfig): Pipe => {
   const aliasOf = (machine: MachineId): { readonly kind: "alias"; readonly alias: string } | LinkFault => {
     const alias = config.host(machine)
     if (alias === null) return refused(`${machine} has no ssh host`)
-    if (!ALIAS.test(alias)) return refused(`the ssh host of ${machine} is not a host alias: one of letters, digits and ._@+-, starting with a letter or digit, at most 255 long`)
-    return { kind: "alias", alias }
+    const why = hostRefusal(machine, alias)
+    return why === null ? { kind: "alias", alias } : refused(why)
   }
 
   const sshCommand = (alias: string, remote: string, stdin: Uint8Array): Command => ({

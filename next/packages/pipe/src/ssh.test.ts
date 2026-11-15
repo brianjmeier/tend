@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { FAKE_START, fakeWorld, type FakeWorld, type PipedProgram } from "../../world/src/fake"
 import { KILLED, type Exit, type MachineId, type Output } from "../../world/src/index"
 import type { Channel, Lane, LinkFault } from "./index"
-import { CONNECT_MS, READY, faultOf, sshPipe } from "./ssh"
+import { CONNECT_MS, READY, faultOf, hostRefusal, sshPipe } from "./ssh"
 
 const encoded = (words: string): Uint8Array => new TextEncoder().encode(words)
 const decoded = (bytes: Uint8Array): string => new TextDecoder().decode(bytes)
@@ -294,5 +294,15 @@ describe("letting go and stopping", () => {
     made.fake.processes.end(program.group, { kind: "code", code: 255 })
     const sent: LinkFault | { readonly kind: "sent" } = await channel.outgoing.send(encoded("after"))
     expect(sent).toEqual({ kind: "unreachable" })
+  })
+})
+
+describe("a host is checked before any ssh is started, and by anyone who keeps one", () => {
+  test("a host alias passes, and one ssh could read as an option or a command is refused in the pipe's own words", () => {
+    expect([hostRefusal(devbox, "tend-devbox"), hostRefusal(devbox, "someone@10.0.0.2"), hostRefusal(devbox, "-oProxyCommand=touch")]).toEqual([
+      null,
+      null,
+      "the ssh host of devbox is not a host alias: one of letters, digits and ._@+-, starting with a letter or digit, at most 255 long",
+    ])
   })
 })
