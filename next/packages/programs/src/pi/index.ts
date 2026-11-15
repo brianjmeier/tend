@@ -2,13 +2,14 @@ import { ProgramName } from "../../../protocol/src/index"
 import type { World } from "../../../world/src/index"
 import { NONE, renderGuidance, resumeToken, type Capabilities, type Launch, type Program } from "../index"
 import { serverName } from "../claude-code/launch"
-import { HOME, launchArgs, launchEnv, prepare, refusal, toolsAt } from "./launch"
+import { admitted, HOME, launchArgs, launchEnv, prepare, toolsAt } from "./launch"
+import { ownCall } from "./hook"
 import { runningOver } from "./running"
 import { translate } from "./translate"
 
 export const PI = ProgramName.spelled("pi")
 
-const CAN: Capabilities = { ...NONE, steer: true, followUp: true, fork: true, toolsListChanged: true }
+const CAN: Capabilities = { ...NONE, steer: true, followUp: true, fork: true, blockingHook: true, toolsListChanged: true }
 
 export type PiOptions = { readonly executable: string; readonly homes: string; readonly passes: readonly string[] }
 
@@ -16,10 +17,10 @@ export const pi = (world: World, options: PiOptions): Program => ({
   name: PI,
   can: () => CAN,
   launch: async (plan, signal): Promise<Launch> => {
-    const refused = refusal(CAN, plan)
-    if (refused !== null) return refused
+    const admission = admitted(CAN, plan)
+    if (admission.kind !== "admitted") return admission
     const server = serverName(world.random)
-    const prepared = await prepare(world, plan, server, options.homes)
+    const prepared = await prepare(world, plan, admission.hook, server, options.homes)
     if (prepared.kind === "missing" || prepared.kind === "invalid") return prepared
     const started = await world.processes.pipe({
       program: options.executable,
@@ -32,11 +33,11 @@ export const pi = (world: World, options: PiOptions): Program => ({
     if (started.kind === "denied") return { kind: "missing", why: `Pi at ${started.program} may not be run` }
     if (started.kind === "other") return { kind: "missing", why: started.why }
     const at = toolsAt(server)
-    const launched = { guidance: renderGuidance(plan.guidance, at), toolsAt: at, mcp: plan.mcp, hook: null }
+    const launched = { guidance: renderGuidance(plan.guidance, at), toolsAt: at, mcp: plan.mcp, hook: admission.hook }
     const opening = [{ kind: "launched", launched } as const, { kind: "resumable", token: resumeToken(prepared.conversation) } as const]
     return { kind: "running", running: runningOver(started.piped, opening, signal) }
   },
   translate,
-  ownCall: () => null,
+  ownCall,
   home: () => HOME,
 })

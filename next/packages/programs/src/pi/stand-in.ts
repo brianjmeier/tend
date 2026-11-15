@@ -30,35 +30,54 @@ const say = (frame: Fields): void => {
   process.stdout.write(`${JSON.stringify(frame)}\n`)
 }
 
-const loaded = async (path: string): Promise<void> => {
+type Judged = { readonly block: true; readonly reason: string } | undefined
+
+type ToolCall = (event: Fields, ctx: Fields) => Promise<Judged>
+
+const loaded = async (path: string): Promise<ToolCall> => {
   const registered: string[] = []
+  const handlers: ToolCall[] = []
   const api = new Proxy({}, {
     get: (_, name) => {
-      if (name !== "registerMcpServer") return refuse(`Tend's add-on reached for pi.${String(name)}`)
-      return (server: string, config: Fields) => {
-        if (typeof config.command !== "string" || !Array.isArray(config.args)) refuse("Tend's add-on registered a server that is not stdio")
-        registered.push(server)
+      if (name === "registerMcpServer") {
+        return (server: string, config: Fields) => {
+          if (typeof config.command !== "string" || !Array.isArray(config.args)) refuse("Tend's add-on registered a server that is not stdio")
+          registered.push(server)
+        }
       }
+      if (name === "on") {
+        return (event: string, handler: ToolCall) => {
+          if (event !== "tool_call") refuse(`Tend's add-on listened for ${event}`)
+          handlers.push(handler)
+        }
+      }
+      return refuse(`Tend's add-on reached for pi.${String(name)}`)
     },
   })
   const add = (await import(path)) as { readonly default: (pi: unknown) => void }
   add.default(api)
   if (registered.length !== 1) refuse(`Tend's add-on registered ${registered.length} servers, not one`)
+  const [handler, ...more] = handlers
+  if (handler === undefined || more.length > 0) refuse(`Tend's add-on held tool calls with ${handlers.length} handlers, not one`)
+  return handler!
 }
 
 const main = async (): Promise<void> => {
   const flags = flagsOf(process.argv.slice(2))
-  await loaded(flags.get("--extension")!)
+  const held = await loaded(flags.get("--extension")!)
   let calls = 0
   let messages = 0
-  const turn = (id: unknown): void => {
+  const turn = async (id: unknown): Promise<void> => {
     calls += 1
     messages += 1
     const call = `call_stand_in_${calls}`
+    const input = { command: "true" }
     say({ id, type: "response", command: "prompt", success: true, data: { disposition: "started" } })
     say({ type: "agent_start" })
-    say({ type: "tool_execution_start", toolCallId: call, toolName: "bash", args: { command: "true" } })
-    say({ type: "tool_execution_end", toolCallId: call, toolName: "bash", result: { content: [{ type: "text", text: "(no output)" }] }, isError: false })
+    say({ type: "tool_execution_start", toolCallId: call, toolName: "bash", args: input })
+    const judged = await held({ type: "tool_call", toolCallId: call, toolName: "bash", input }, { cwd: process.cwd() })
+    const result = judged === undefined ? "(no output)" : judged.reason
+    say({ type: "tool_execution_end", toolCallId: call, toolName: "bash", result: { content: [{ type: "text", text: result }] }, isError: judged !== undefined })
     say({ type: "message_end", message: { role: "assistant", content: [{ type: "text", text: "done" }], responseId: `stand-in-${messages}`, usage: { input: 0, output: 0 }, stopReason: "stop" } })
     say({ type: "agent_end", messages: [] })
     say({ type: "agent_settled", aborted: false })
@@ -66,7 +85,7 @@ const main = async (): Promise<void> => {
   for await (const line of lines(Bun.stdin.stream())) {
     const frame: unknown = line.trim() === "" ? {} : JSON.parse(line)
     const command = isFields(frame) ? frame : {}
-    if (command.type === "prompt") turn(command.id)
+    if (command.type === "prompt") await turn(command.id)
     if (command.type === "steer" || command.type === "follow_up" || command.type === "abort") {
       say({ id: command.id, type: "response", command: command.type, success: true })
     }

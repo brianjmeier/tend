@@ -1,6 +1,7 @@
 import { FileError, type World } from "../../../world/src/index"
-import { gated, renderGuidance, type Capabilities, type HomeKind, type LaunchPlan, type LaunchRefusal, type McpServer } from "../index"
+import { gated, renderGuidance, type Capabilities, type HomeKind, type Hook, type LaunchPlan, type LaunchRefusal, type McpServer } from "../index"
 import { prepareHome } from "../home"
+import { GATE_SAYS } from "./translate"
 
 export const HOME: HomeKind = {
   variable: "PI_CODING_AGENT_DIR",
@@ -12,6 +13,8 @@ export const HOME: HomeKind = {
 export const TAG_VARIABLE = "LITELLM_KEY_TAG"
 
 export const ADD_ON = "tend.ts"
+
+export const ADD_ON_PATIENCE_MS = 150_000
 
 export const toolsAt = (server: string): string => `\`mcp__${server}__<tool>\``
 
@@ -29,26 +32,80 @@ const inside = (path: string, folder: string): boolean => path === folder || pat
 
 const plainFolder = (path: string): boolean => path.startsWith("/") && path !== "/" && !path.split("/").includes("..")
 
-export const refusal = (can: Capabilities, plan: LaunchPlan): LaunchRefusal | null => {
-  if ((plan.hook !== null) !== gated(can)) return invalid("Pi runs ungated until Tend's Pi extension holds its commands on the gate, so a launch takes no hook")
+export type Admitted = { readonly kind: "admitted"; readonly hook: Hook }
+
+export const admitted = (can: Capabilities, plan: LaunchPlan): Admitted | LaunchRefusal => {
+  if (plan.hook === null || !gated(can)) return invalid("Pi's own commands wait on Tend's gate through the add-on, so every launch takes a hook")
   if (plan.resume?.kind === "fork" && !can.fork) return invalid("Pi here does not fork")
   if (!plan.mcp.command.startsWith("/")) return invalid(`Tend's MCP server is named by absolute path, not ${plan.mcp.command}`)
+  if (!plan.hook.command.startsWith("/")) return invalid(`Tend's hook is named by absolute path, not ${plan.hook.command}`)
   if (!plainFolder(plan.folder) || !plainFolder(plan.cwd)) return invalid("the run's folder and the working folder are absolute paths free of `..`")
   if (inside(plan.folder, plan.cwd) || inside(plan.cwd, plan.folder)) return invalid("the run's folder and the working folder overlap, and a launch clears its folder")
-  return null
+  return { kind: "admitted", hook: plan.hook }
 }
 
-export const addOn = (server: string, mcp: McpServer): string => {
+const ADD_ON_BODY = `
+export default function (pi) {
+  const env = Object.fromEntries(MCP.env.map((key) => [key, process.env[key] ?? ""]))
+  pi.registerMcpServer(SERVER, { command: MCP.command, args: MCP.args, env, exposure: "direct" })
+  pi.on("tool_call", async (event, ctx) => {
+    if (String(event.toolName).startsWith(OWN_TOOLS)) return undefined
+    return judged({ tool: event.toolName, input: event.input, cwd: ctx.cwd })
+  })
+}
+
+const blocked = (why) => ({ block: true, reason: \`\${GATE_SAYS} could not be asked, so the call was blocked: \${why}\` })
+
+const answerIn = (code, said, complained) => {
+  if (code === 0 && said.trim() === "") return undefined
+  try {
+    const answer = JSON.parse(said)
+    if (answer?.block === true && typeof answer.reason === "string") return { block: true, reason: answer.reason }
+  } catch {}
+  return blocked(complained.trim() || \`the hook exited \${code} and said nothing Tend reads\`)
+}
+
+const judged = (question) => new Promise((answer) => {
+  let said = ""
+  let complained = ""
+  let settled = false
+  let child = null
+  const settle = (decision) => {
+    if (settled) return
+    settled = true
+    clearTimeout(timer)
+    answer(decision)
+  }
+  const timer = setTimeout(() => {
+    child?.kill("SIGKILL")
+    settle(blocked(\`the gate did not answer within \${PATIENCE_MS / 1000} s\`))
+  }, PATIENCE_MS)
+  try {
+    child = spawn(HOOK.command, HOOK.args, { stdio: ["pipe", "pipe", "pipe"] })
+    child.stdout.on("data", (chunk) => { said += chunk })
+    child.stderr.on("data", (chunk) => { complained += chunk })
+    child.stdin.on("error", () => {})
+    child.on("error", (error) => settle(blocked(error.message)))
+    child.on("close", (code) => settle(answerIn(code, said, complained)))
+    child.stdin.end(JSON.stringify(question))
+  } catch (error) {
+    settle(blocked(String(error)))
+  }
+})
+`
+
+export const addOn = (server: string, mcp: McpServer, hook: Hook, patienceMs: number): string => {
   const reach = { command: mcp.command, args: mcp.args, env: Object.keys(mcp.env) }
   return [
+    `import { spawn } from "node:child_process"`,
+    "",
     `const SERVER = ${JSON.stringify(server)}`,
     `const MCP = ${JSON.stringify(reach)}`,
-    "",
-    "export default function (pi) {",
-    "  const env = Object.fromEntries(MCP.env.map((key) => [key, process.env[key] ?? \"\"]))",
-    "  pi.registerMcpServer(SERVER, { command: MCP.command, args: MCP.args, env, exposure: \"direct\" })",
-    "}",
-    "",
+    `const HOOK = ${JSON.stringify({ command: hook.command, args: hook.args })}`,
+    `const OWN_TOOLS = ${JSON.stringify(`mcp__${server}__`)}`,
+    `const GATE_SAYS = ${JSON.stringify(GATE_SAYS)}`,
+    `const PATIENCE_MS = ${JSON.stringify(patienceMs)}`,
+    ADD_ON_BODY,
   ].join("\n")
 }
 
@@ -75,13 +132,13 @@ const cleared = async (world: World, folder: string): Promise<LaunchRefusal | nu
   }
 }
 
-export const prepare = async (world: World, plan: LaunchPlan, server: string, homes: string): Promise<Prepared | LaunchRefusal> => {
+export const prepare = async (world: World, plan: LaunchPlan, hook: Hook, server: string, homes: string): Promise<Prepared | LaunchRefusal> => {
   const home = await prepareHome(HOME, plan.route.credential, homes, world)
   if (home.kind === "missing" || home.kind === "invalid") return home
   const fresh = await cleared(world, plan.folder)
   if (fresh !== null) return fresh
   const extension = `${plan.folder}/${ADD_ON}`
-  const wrote = await written(world, extension, addOn(server, plan.mcp))
+  const wrote = await written(world, extension, addOn(server, plan.mcp, hook, ADD_ON_PATIENCE_MS))
   if (wrote !== null) return wrote
   const skills: string[] = []
   for (const skill of plan.skills) {
@@ -117,5 +174,5 @@ export const launchEnv = (plan: LaunchPlan, read: (name: string) => string | nul
       const value = read(name)
       return value === null ? [] : [[name, value]]
     })
-  return [...new Map<string, string>([...kept, ...Object.entries(plan.mcp.env), ...tag, ...prepared.home]).entries()]
+  return [...new Map<string, string>([...kept, ...Object.entries(plan.mcp.env), ...Object.entries(plan.hook?.env ?? {}), ...tag, ...prepared.home]).entries()]
 }

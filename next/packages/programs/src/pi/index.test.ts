@@ -15,6 +15,8 @@ const SECRET = "0123456789abcdef0123456789abcdef"
 const STAND_IN = resolve(import.meta.dir, "stand-in.ts")
 const PROCESSING = "Agent is already processing. Specify streamingBehavior ('steer' or 'followUp') to queue the message."
 
+const HOOK = { command: "/tend/bin/bun", args: ["/tend/helper/main.ts", "hook", "--socket", "/under/tend.sock", "--program", "pi"], env: { TEND_HOOK_ONLY: "hook's own" } }
+
 const route = (effort: string): Route => ({ program: PI, credential: { kind: "own" }, model: null, effort: Effort.spelled(effort) })
 
 const skill = (name: string): Skill => ({ name: SkillName.spelled(name), body: `---\nname: ${name}\n---\nRead it all.` })
@@ -26,7 +28,7 @@ const plan = (change: Partial<LaunchPlan>): LaunchPlan => ({
   skills: [skill("review")],
   route: route("high"),
   mcp: { command: "/tend/bin/bun", args: ["/tend/helper/main.ts", "mcp", "--socket", "/under/tend.sock"], env: { TEND_TENDY_TOKEN: SECRET } },
-  hook: null,
+  hook: HOOK,
   resume: null,
   ...change,
 })
@@ -119,7 +121,7 @@ describe("Pi launched through the world", () => {
     const bench = await launched()
     const first = await nextEvent(bench)
     if (first.kind !== "launched") throw new Error(`not launched first: ${JSON.stringify(first)}`)
-    expect(first.launched.hook).toBeNull()
+    expect(first.launched.hook).toEqual(HOOK)
     expect(first.launched.mcp).toEqual(plan({}).mcp)
     expect(first.launched.guidance).toContain(first.launched.toolsAt)
     expect(await nextEvent(bench)).toEqual({ kind: "resumable", token: resumeToken(flag(bench.args, "--session-id")[0] ?? "") })
@@ -133,9 +135,9 @@ describe("Pi launched through the world", () => {
     expect(flag(forked.args, "--session-id")).not.toEqual(["earlier"])
   })
 
-  test("gets only the daemon's variables named for it, which Pi's providers sign in from, with the plan's own over them and only the plan's key tag", async () => {
+  test("gets only the daemon's variables named for it, which Pi's providers sign in from, with the server's and the hook's own over them and only the plan's key tag", async () => {
     const own = await launched()
-    expect(own.env).toEqual({ PATH: "/usr/bin", HOME: "/Users/ana", HTTPS_PROXY: "http://proxy.example:3128", TEND_TENDY_TOKEN: SECRET })
+    expect(own.env).toEqual({ PATH: "/usr/bin", HOME: "/Users/ana", HTTPS_PROXY: "http://proxy.example:3128", TEND_TENDY_TOKEN: SECRET, TEND_HOOK_ONLY: "hook's own" })
     const tagged = await launched(plan({ route: { ...route("high"), credential: { kind: "tag", name: CredentialName.spelled("work") } } }))
     expect(tagged.env[TAG_VARIABLE]).toBe("work")
   })
@@ -172,10 +174,10 @@ describe("what a launch writes", () => {
     expect(await w.files.kind("/runs/run-1")).toEqual({ kind: "folder" })
   })
 
-  test("is refused before anything is written or run when the plan carries a hook, a relative or overlapping folder, or a server not named by absolute path", async () => {
-    const hook = { command: "/tend/helper", args: ["hook"], env: {} }
+  test("is refused before anything is written or run when the plan carries no hook, a relative or overlapping folder, or a server or hook not named by absolute path", async () => {
     const refused: readonly Partial<LaunchPlan>[] = [
-      { hook },
+      { hook: null },
+      { hook: { ...HOOK, command: "bun" } },
       { folder: "runs/run-1" },
       { folder: "/" },
       { folder: "/work/tendy/.tend" },
@@ -192,14 +194,13 @@ describe("what a launch writes", () => {
     }
   })
 
-  test("Tend's tools reach Pi only as the plan's stdio MCP server, registered by the add-on, whose secret is never an argument or written", async () => {
-    const bench = await launched()
+  test("Tend's tools reach Pi only as the plan's stdio MCP server, registered by the add-on, whose secret and the hook's are never an argument or written", async () => {
+    const bench = await launched(plan({ hook: { ...HOOK, env: { TEND_TENDY_TOKEN: SECRET } } }))
     expect(bench.args.join("\n")).not.toContain(SECRET)
     const source = new TextDecoder().decode(await bench.w.files.read("/runs/run-1/tend.ts"))
     expect(source).not.toContain(SECRET)
-    expect(source).not.toContain("import")
+    expect(source.match(/^import .*$/gm)).toEqual(['import { spawn } from "node:child_process"'])
     expect(source).not.toContain("registerTool")
-    expect(source).not.toContain("pi.on(")
     expect(bench.env.TEND_TENDY_TOKEN).toBe(SECRET)
   })
 })
@@ -296,7 +297,7 @@ describe("a Pi that ends", () => {
 })
 
 describe("Tend's add-on, loaded as Pi loads it", () => {
-  test("registers the plan's server as stdio under the launch's name, in the prompt, its env read from Pi's own environment, and nothing else", async () => {
+  test("registers the plan's server as stdio under the launch's name, its env read from Pi's own environment, and holds tool calls, and nothing else", async () => {
     const world = realWorld()
     const folder = `${(world.env.var("TMPDIR") ?? "/tmp").replace(/\/+$/, "")}/tend-pi-add-on-${world.ids.mint()}`
     const path = `${folder}/tend.ts`
@@ -309,14 +310,15 @@ describe("Tend's add-on, loaded as Pi loads it", () => {
       },
     })
     try {
-      await world.files.writeAtomic(path, new TextEncoder().encode(addOn("tend_00112233445566ff", { command: "/tend/bin/bun", args: ["mcp"], env: { TEND_PI_ADD_ON_UNSET: SECRET } })))
+      await world.files.writeAtomic(path, new TextEncoder().encode(addOn("tend_00112233445566ff", { command: "/tend/bin/bun", args: ["mcp"], env: { TEND_PI_ADD_ON_UNSET: SECRET } }, HOOK, 1000)))
       const loaded = (await import(path)) as { readonly default: (pi: unknown) => void }
       loaded.default(api)
     } finally {
       await world.files.remove(folder)
     }
-    expect(reached).toEqual(["registerMcpServer"])
-    expect(registered).toEqual([["tend_00112233445566ff", { command: "/tend/bin/bun", args: ["mcp"], env: { TEND_PI_ADD_ON_UNSET: "" }, exposure: "direct" }]])
+    expect(reached).toEqual(["registerMcpServer", "on"])
+    expect(registered[0]).toEqual(["tend_00112233445566ff", { command: "/tend/bin/bun", args: ["mcp"], env: { TEND_PI_ADD_ON_UNSET: "" }, exposure: "direct" }])
+    expect((registered[1] as readonly unknown[])[0]).toBe("tool_call")
   })
 })
 
