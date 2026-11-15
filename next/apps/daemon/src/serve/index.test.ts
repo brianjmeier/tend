@@ -1,16 +1,17 @@
 import { describe, expect, test } from "bun:test"
 
-import { TendyId, type Json } from "../../../../packages/protocol/src/index"
+import { TendyId, type Json, type WorkState } from "../../../../packages/protocol/src/index"
 import { done } from "../../../../packages/tend/src/answers"
 import { CallName } from "../../../../packages/tend/src/ids"
 import type { Data } from "../../../../packages/view/src/index"
 import type { Arrived, Served } from "../../../../packages/world/src/index"
-import { procedure, serve } from "./index"
+import { procedure, reading, serve, type Read } from "./index"
 import { pulse } from "./pulse"
 
 const APP = "app-credential"
 const TENDY_TOKEN = "tendy-credential"
 const BUILDER = TendyId.spelled("t-builder")
+const GONE = TendyId.spelled("t-gone")
 
 const DATA: Data = { roles: [], tendies: [], asks: [], drawn: [], pages: [], threads: [], published: [] }
 
@@ -25,6 +26,10 @@ const made = () => {
     holder: (credential) => (credential === TENDY_TOKEN ? BUILDER : null),
     procedures: [
       procedure("roles.list", "app", async () => []),
+      reading("tendies.state", "app", async (input): Promise<Read<WorkState>> => {
+        if (input.tendy === BUILDER) return { kind: "read", answer: { kind: "idle" } }
+        return input.tendy === GONE ? { kind: "refused", error: "gone", why: "builder 2 has ended" } : { kind: "refused", error: "unknown", why: `no Tendy ${input.tendy} is on the roster` }
+      }),
       procedure("tools.call", "tendy", async (input, as, signal) => {
         signals.push(signal)
         calls.push(`${as.kind === "tendy" ? as.tendy : "app"} ${input.call}`)
@@ -103,6 +108,16 @@ describe("the door", () => {
     const { door, calls } = made()
     const answer = read(await door(arrived("POST", "/v1/rpc/tools.call", TENDY_TOKEN, '{"call":"shelf.peek","input":{}}')))
     expect([answer, calls]).toEqual([{ status: 200, body: { kind: "done", done: { items: ["jam"] } } }, [`${BUILDER} shelf.peek`]])
+  })
+
+  test("a read answers what it found, and says in an error frame that what was asked about is unknown or gone", async () => {
+    const { door } = made()
+    const ask = async (tendy: string) => read(await door(arrived("POST", "/v1/rpc/tendies.state", APP, JSON.stringify({ tendy }))))
+    expect([await ask(BUILDER), await ask(GONE), await ask("t-nobody")]).toEqual([
+      { status: 200, body: { kind: "idle" } },
+      { status: 410, body: { error: { kind: "gone", why: "builder 2 has ended" } } },
+      { status: 404, body: { error: { kind: "unknown", why: "no Tendy t-nobody is on the roster" } } },
+    ])
   })
 
   test("a request the caller drops cancels the call it made, through a procedure and through the MCP door", async () => {

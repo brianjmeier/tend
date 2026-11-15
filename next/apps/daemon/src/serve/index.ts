@@ -8,17 +8,22 @@ export type Caller = { readonly kind: "app" } | { readonly kind: "tendy"; readon
 
 export type Opens = "app" | "tendy"
 
+export type Read<T> = { readonly kind: "read"; readonly answer: T } | { readonly kind: "refused"; readonly error: "unknown" | "gone"; readonly why: string }
+
 export type Handler = {
   readonly name: ProcedureName
   readonly opens: Opens
-  run(input: unknown, as: Caller, signal: AbortSignal): Promise<unknown>
+  run(input: unknown, as: Caller, signal: AbortSignal): Promise<Read<unknown>>
 }
 
-export const procedure = <N extends ProcedureName>(name: N, opens: Opens, run: (input: InputOf<N>, as: Caller, signal: AbortSignal) => Promise<AnswerOf<N>>): Handler => ({
+export const reading = <N extends ProcedureName>(name: N, opens: Opens, run: (input: InputOf<N>, as: Caller, signal: AbortSignal) => Promise<Read<AnswerOf<N>>>): Handler => ({
   name,
   opens,
   run: (input, as, signal) => run(input as InputOf<N>, as, signal),
 })
+
+export const procedure = <N extends ProcedureName>(name: N, opens: Opens, run: (input: InputOf<N>, as: Caller, signal: AbortSignal) => Promise<AnswerOf<N>>): Handler =>
+  reading(name, opens, async (input, as, signal) => ({ kind: "read", answer: await run(input, as, signal) }))
 
 export type ServeOptions = {
   readonly instance: string
@@ -31,9 +36,9 @@ export type ServeOptions = {
   readonly closing: AbortSignal
 }
 
-export type ErrorKind = "invalid" | "unauthorized" | "unknown" | "unwired"
+export type ErrorKind = "invalid" | "unauthorized" | "unknown" | "unwired" | "gone"
 
-const STATUS: Readonly<Record<ErrorKind, number>> = { invalid: 400, unauthorized: 401, unknown: 404, unwired: 404 }
+const STATUS: Readonly<Record<ErrorKind, number>> = { invalid: 400, unauthorized: 401, unknown: 404, unwired: 404, gone: 410 }
 
 const JSON_TYPE: readonly (readonly [string, string])[] = [["content-type", "application/json"]]
 
@@ -86,7 +91,8 @@ export const serve = (options: ServeOptions): Serve => {
     if (read.kind === "unread") return refusedWith("invalid", `the body of ${name} is not JSON`)
     const input = decodeWith(PROCEDURES[name].input, read.value)
     if (input.kind === "refused") return refusedWith("invalid", input.why)
-    return whole(200, await handler.run(input.value, caller, arrived.signal))
+    const ran = await handler.run(input.value, caller, arrived.signal)
+    return ran.kind === "read" ? whole(200, ran.answer) : refusedWith(ran.error, ran.why)
   }
 
   const lines = async function* (signal: AbortSignal): AsyncGenerator<Uint8Array> {
