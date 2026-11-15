@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { compareMatches, exactIdentity, searchScorer } from "./search-match"
+import { compareMatches, exactIdentity, labelParts, searchScorer } from "./search-match"
 
 const rankOrder = (query: string, titles: readonly string[]): string[] => {
   const score = searchScorer(query)
@@ -58,9 +58,44 @@ describe("a query word's match class", () => {
   })
 })
 
+describe("matched ranges", () => {
+  test("'sil mo' on silver-mole marks [0,3) and [7,9)", () => {
+    expect(searchScorer("sil mo")("silver-mole", "", [])?.ranges).toEqual([
+      [0, 3],
+      [7, 9],
+    ])
+  })
+
+  test("ranges index the original title through accents and @", () => {
+    expect(searchScorer("alan")("@Álan's notes", "", [])?.ranges).toEqual([[1, 5]])
+  })
+
+  test("a match only in metadata marks nothing in the title", () => {
+    expect(searchScorer("status")("Fix it", "waiting on status", [])?.ranges).toEqual([])
+    expect(searchScorer("callsign")("Fix it", "", ["callsign-one"])?.ranges).toEqual([])
+  })
+
+  test("a typo's range covers the word it was taken for", () => {
+    expect(searchScorer("silvr")("big silver-mole", "", [])?.ranges).toEqual([[4, 10]])
+  })
+
+  test("a label is cut into the letters that matched and those that did not", () => {
+    expect(labelParts("Assess Deadline", searchScorer("assess dead")("Assess Deadline", "", [])!.ranges)).toEqual([
+      { text: "Assess", matched: true },
+      { text: " ", matched: false },
+      { text: "Dead", matched: true },
+      { text: "line", matched: false },
+    ])
+  })
+})
+
 describe("titles with characters outside the basic plane", () => {
   test("an emoji before a word still lets the word start match", () => {
     expect(searchScorer("xy")("😀 Xylo", "", [])).not.toBeNull()
+  })
+
+  test("an emoji before a word neither throws nor shifts the bold letters", () => {
+    expect(searchScorer("x")("😀 Xylo", "", [])).toMatchObject({ ranges: [[3, 4]] })
   })
 
   test("every query letter typed against an emoji title answers without throwing", () => {
