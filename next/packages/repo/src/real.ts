@@ -18,11 +18,14 @@ type Found = { readonly clone: string; readonly record: Ledger; readonly kept: K
 
 type Pairs = readonly (readonly [string, string])[]
 
+const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+
 const OWN: Pairs = [
   ["LC_ALL", "C"],
   ["GIT_CONFIG_NOSYSTEM", "1"],
   ["GIT_CONFIG_GLOBAL", "/dev/null"],
   ["GIT_ATTR_NOSYSTEM", "1"],
+  ["GIT_ATTR_SOURCE", EMPTY_TREE],
   ["GIT_TERMINAL_PROMPT", "0"],
   ["GIT_ALLOW_PROTOCOL", "file:http:https:ssh"],
   ["GIT_NO_REPLACE_OBJECTS", "1"],
@@ -36,6 +39,7 @@ const SWITCHES: readonly string[] = [
   "core.askPass=",
   "core.gitProxy=",
   "core.untrackedCache=false",
+  "core.alternateRefsCommand=",
   "diff.external=",
   "credential.helper=",
   "protocol.ext.allow=never",

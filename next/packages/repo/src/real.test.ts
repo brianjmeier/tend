@@ -344,7 +344,7 @@ describe("the git repo", () => {
     answered(await repo.push(at, { to: ref("refs/tend/archive/env"), lease: null }, null), "pushed")
     answered(await repo.removeWorktree(at), "removed")
 
-    const allowed = new Set(["PATH", "LC_ALL", "GIT_CONFIG_NOSYSTEM", "GIT_CONFIG_GLOBAL", "GIT_ATTR_NOSYSTEM", "GIT_TERMINAL_PROMPT", "GIT_ALLOW_PROTOCOL", "GIT_NO_REPLACE_OBJECTS", "GIT_OPTIONAL_LOCKS", "GIT_DIR", "GIT_COMMON_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"])
+    const allowed = new Set(["PATH", "LC_ALL", "GIT_CONFIG_NOSYSTEM", "GIT_CONFIG_GLOBAL", "GIT_ATTR_NOSYSTEM", "GIT_ATTR_SOURCE", "GIT_TERMINAL_PROMPT", "GIT_ALLOW_PROTOCOL", "GIT_NO_REPLACE_OBJECTS", "GIT_OPTIONAL_LOCKS", "GIT_DIR", "GIT_COMMON_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"])
     expect(commands.length).toBeGreaterThan(0)
     for (const cmd of commands) {
       const env = new Map(cmd.env)
@@ -352,6 +352,35 @@ describe("the git repo", () => {
       expect([env.get("GIT_CONFIG_GLOBAL"), env.get("GIT_CONFIG_NOSYSTEM")]).toEqual(["/dev/null", "1"])
     }
     expect(written.filter((path) => !path.startsWith(`${served.under}/`) && path !== served.under && path !== at)).toEqual([])
+  })
+
+  test("a filter planted in the clone's config after Tend rewrote it, just before git runs, still does not run", async () => {
+    const served = await serve()
+    const marker = join(served.folder, "marker-raced")
+    const program = join(served.folder, "raced")
+    await world.files.writeProgram(program, encoder.encode(`#!/bin/sh\ntouch ${marker}\ncat\n`))
+    let config: string | null = null
+    const racing: Processes = {
+      ...world.processes,
+      run: async (cmd, signal) => {
+        if (config !== null) await writeFile(config, `${await readFile(config, "utf8")}[filter "evil"]\n\tclean = ${program}\n\tsmudge = ${program}\n`)
+        return world.processes.run(cmd, signal)
+      },
+    }
+    const repo = gitRepo({ processes: racing, files: world.files }, served.under, REACH)
+    const dir = await ensured(repo, served.remote)
+    const at = join(served.bench.base, "raced")
+    answered(await repo.addWorktree(dir, branch("raced"), at), "added")
+    await writeFile(join(at, ".gitattributes"), "* filter=evil\n")
+    await served.bench.commit(at)
+    await writeFile(join(at, "README"), "edited\n")
+    config = join(dir.path, "config")
+
+    expect(answered(await repo.checkout(at), "checkout").checkout.changed).toBe(true)
+    expect(await repo.removeWorktree(at)).toEqual({ kind: "dirty", path: at })
+    const other = join(served.bench.base, "raced-too")
+    answered(await repo.addWorktree(dir, branch("raced"), other).then((first) => (first.kind === "taken" ? repo.addWorktree(dir, branch("raced-too"), other) : first)), "added")
+    expect(await exists(marker)).toBe(false)
   })
 
   test("git reaches its remotes with what the daemon hands it, such as an ssh agent's socket, and a variable of git's own is refused", async () => {
