@@ -307,6 +307,47 @@ describe("the composed daemon, over its socket", () => {
   })
 })
 
+describe("the composed daemon sends a start's brief as the Tendy's first words", () => {
+  const homeOf = async (daemon: Daemon): Promise<TendyId> => ((await rpc(daemon, "tendies.list", daemon.app, {})).body as unknown as readonly TendyLine[]).find((tendy) => tendy.parent === null)!.id
+
+  test("the app starts a Builder with a brief: its transcript holds the person's words and the program's answer, with no tendies.say", async () => {
+    const daemon = await started()
+    daemon.program.play([{ kind: "say", text: "the shelf is next" }])
+    const answer = await rpc(daemon, "tendies.start", daemon.app, { role: "builder", parent: await homeOf(daemon), brief: "build the shelf", machine: "local" })
+    const tendy = startedBy(answer.body as Answer)!
+    const rows = await until(() => rowsOf(daemon, tendy), (seen) => seen.some((row) => row.kind === "agent"))
+    await daemon.stop()
+    expect(rows).toEqual([{ kind: "person", words: "build the shelf" }, { kind: "agent", words: "the shelf is next" }])
+  })
+
+  test("a Tendy started by a tool gets its first turn on the brief, shown as words from the Tendy that started it", async () => {
+    const daemon = await started()
+    const lead = await startBuilder(daemon)
+    daemon.program.play([{ kind: "say", text: "stacking them" }])
+    const answer = await rpc(daemon, "tools.call", tendyToken(daemon, 0), { call: "crew.start", input: { role: "builder", brief: "stack the jars" } })
+    const tendy = startedBy(answer.body as Answer)!
+    const rows = await until(() => rowsOf(daemon, tendy), (seen) => seen.some((row) => row.kind === "agent"))
+    await daemon.stop()
+    expect(rows).toEqual([{ kind: "mail", from: { kind: "tendy", tendy: lead }, words: "stack the jars" }, { kind: "agent", words: "stacking them" }])
+  })
+})
+
+describe("roles.words", () => {
+  test("answers a role's tools, what it listens to and what it supervises; a role the code folder does not hold is refused unknown; a Tendy's credential is refused it", async () => {
+    const daemon = await started()
+    await startBuilder(daemon)
+    const builder = await rpc(daemon, "roles.words", daemon.app, { role: "builder" })
+    const safety = await rpc(daemon, "roles.words", daemon.app, { role: "safety" })
+    const unknown = await rpc(daemon, "roles.words", daemon.app, { role: "buildr" })
+    const asTendy = await rpc(daemon, "roles.words", tendyToken(daemon, 0), { role: "builder" })
+    await daemon.stop()
+    expect(builder).toEqual({ status: 200, body: { tools: ["crew.start", "crew.mail", "shelf.peek", "shelf.put"], listens: [], supervises: [] } })
+    expect([safety.status, (safety.body as { supervises: readonly string[] }).supervises.length > 0]).toEqual([200, true])
+    expect([unknown.status, unknown.body]).toEqual([404, { error: { kind: "unknown", why: "no role is called buildr: the code folder holds gardener, builder, fixer, reviewer, safety" } }])
+    expect(asTendy.status).toBe(401)
+  })
+})
+
 describe("the composed daemon, while its code changes", () => {
   test("a Builder started before a reload is still there wearing builder, and lists and calls the new code on its next call", async () => {
     const code = await scratch()
@@ -329,6 +370,23 @@ describe("the composed daemon, while its code changes", () => {
     expect(before).toEqual([["crew_start", "crew_mail", "shelf_peek", "shelf_put"], expect.objectContaining({ kind: "refused" })])
     expect([after, counted]).toEqual([["crew_start", "crew_mail", "shelf_peek", "shelf_put", "shelf_count"], { kind: "done", done: { count: 0 } }])
     expect(listed.filter((one) => one.id === tendy).map((one): string => one.role)).toEqual(["builder"])
+  })
+  test("roles.words reads the registry as it stands, so a reload shows in it", async () => {
+    const code = await scratch()
+    await cp(ACCEPTANCE, code, { recursive: true })
+    const clock = manualClock(FAKE_START)
+    const daemon = await startedOn({ ...helperStandIn(realWorld()), clock }, code, (under) => realBuild(`${under}/builds`, SDK), NONE)
+    const words = async (): Promise<Json> => (await rpc(daemon, "roles.words", daemon.app, { role: "builder" })).body
+    const before = await words()
+    const role = `${code}/roles/builder.ts`
+    await writeFile(role, (await readFile(role, "utf8")).replace('"shelf.put"]', '"shelf.put", "shelf.count"]'))
+    clock.advance(BEAT_MS)
+    const after = await until(words, (seen) => (seen as { tools: readonly string[] }).tools.includes("shelf.count"))
+    await daemon.stop()
+    expect([before, after]).toEqual([
+      { tools: ["crew.start", "crew.mail", "shelf.peek", "shelf.put"], listens: [], supervises: [] },
+      { tools: ["crew.start", "crew.mail", "shelf.peek", "shelf.put", "shelf.count"], listens: [], supervises: [] },
+    ])
   })
 })
 

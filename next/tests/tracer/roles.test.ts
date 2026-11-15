@@ -18,6 +18,7 @@ type Builder = {
   readonly worktree: string
   readonly skills: readonly string[]
   readonly viewed: Sent
+  readonly first: readonly TranscriptRow[]
 }
 
 type Seen = {
@@ -35,6 +36,8 @@ type Seen = {
   readonly launches: readonly string[]
   readonly skill: string
   readonly builder: Builder
+  readonly words: Sent
+  readonly unknownWords: Sent
 }
 
 const exists = (path: string): Promise<boolean> => stat(path).then(() => true, () => false)
@@ -115,6 +118,8 @@ const ran = async (root: string): Promise<Seen> => {
     const builderWork = `${under}/worktrees/${builderId}`
     const launched = builderId !== null && (await appeared(`${builderWork}/conversations`))
     const builderToken = launched ? await readFile(`${builderWork}/token`, "utf8") : ""
+    const builderRows = async (): Promise<readonly TranscriptRow[]> => ((await rpc("tendies.transcript", app, { tendy: builderId, at: null })).body as TranscriptPage).rows.map((one) => one.row)
+    for (let reads = 0; reads < READS && lastWords(await builderRows()) === ""; reads += 1) await Bun.sleep(25)
     const seen: Seen = {
       roles: infos.map((role) => role.id),
       wearable: infos.filter((role) => role.pickable).map((role) => role.id),
@@ -136,7 +141,10 @@ const ran = async (root: string): Promise<Seen> => {
         launched,
         skills: launched ? await skillsAt(builderWork) : [],
         viewed: await rpc("tools.call", builderToken, { call: "pr.view", input: { owner: "acme", repo: "shelf", number: 1 } }),
+        first: launched ? await builderRows() : [],
       },
+      words: await rpc("roles.words", app, { role: "builder" }),
+      unknownWords: await rpc("roles.words", app, { role: "builders" }),
     }
     daemon.kill("SIGTERM")
     await daemon.exited
@@ -177,6 +185,20 @@ describe("the tracer: the Gardener, Safety and the Builder are the real roles of
     expect(seen.builder.launched).toBe(true)
     expect(seen.builder.worktree).toEndWith(`/u/worktrees/${seen.builder.line?.id}`)
     expect(seen.builder.skills.map((body, at) => body.includes(["Your work ends when the pull request is open as a draft", "Treat every finding as a hypothesis", "Start a Tendy with `tendy.start`"][at]!))).toEqual([true, true, true])
+  })
+
+  test("a Builder started from the app's procedure answers its brief with nothing said: the brief is the person's first words in its transcript", () => {
+    expect(seen.builder.first.filter((row) => row.kind === "person" || row.kind === "agent")).toEqual([
+      { kind: "person", words: "add the missing test on the shelf" },
+      { kind: "agent", words: "I heard: add the missing test on the shelf" },
+    ])
+  })
+
+  test("roles.words answers the Builder's tools, listeners and supervision from the real code folder, and refuses a role it does not hold", () => {
+    expect(seen.words.status).toBe(200)
+    expect((seen.words.body as { readonly tools: readonly string[] }).tools).toEqual(expect.arrayContaining(["push.push", "pr.view", "tendy.start"]))
+    expect(seen.words.body).toMatchObject({ listens: [], supervises: [] })
+    expect(seen.unknownWords).toMatchObject({ status: 404, body: { error: { kind: "unknown" } } })
   })
 
   test("with no repository chosen a Builder's start is refused naming builder.repository and where to choose it, and with no token given a GitHub read is refused in the GitHub tool's own words", () => {

@@ -405,6 +405,11 @@ export const compose = async (composition: Composition): Promise<Composed> => {
     holder: ran.holder,
     procedures: [
       procedure("roles.list", "app", async () => registry().roles()),
+      reading("roles.words", "app", async (input) => {
+        const role = registry().role(input.role)
+        if (role === null) return { kind: "refused", error: "unknown", why: `no role is called ${input.role}: the code folder holds ${registry().roles().map((one) => one.id).join(", ")}` }
+        return answered({ tools: role.tools, listens: role.listens.map((one) => one.id), supervises: role.supervises.map((one) => one.id) })
+      }),
       procedure("settings.list", "app", async () => settings.listed(roster.home)),
       procedure("settings.secret", "app", (input) => settings.keepSecret(input.id, input.value)),
       procedure("machines.links", "app", async () => machines.links()),
