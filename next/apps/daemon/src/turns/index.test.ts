@@ -752,3 +752,20 @@ describe("asking a turn again", () => {
     expect((await b.rows()).slice(-2)).toEqual([{ kind: "mail", from: TEND, words: "build it" }, { kind: "agent", words: "built" }])
   })
 })
+
+describe("forgetting a Tendy's conversation", () => {
+  test("removes its transcript and held words, a row still being written included, and its pages and line read empty after", async () => {
+    const b = bench(NONE, null)
+    const { conversation } = await b.open(b.program)
+    b.program.play([{ kind: "say", text: "jam is on the shelf" }])
+    await conversation.deliver(person("put jam on the shelf"))
+    await settle()
+    await conversation.rest(PERSON)
+    await b.kept.notify(BUILDER, "held for its next turn")
+    const kept = [(await b.w.world.files.kind(`${UNDER}/${BUILDER}/rows.ndjson`)).kind, (await b.w.world.files.kind(`${UNDER}/${BUILDER}/held.json`)).kind, b.kept.said(BUILDER)]
+    const noted = b.kept.note(BUILDER, "a note still being written")
+    await b.kept.forget(BUILDER)
+    await noted
+    expect([kept, (await b.w.world.files.kind(`${UNDER}/${BUILDER}`)).kind, await b.rows(), b.kept.said(BUILDER), b.kept.of(BUILDER)]).toEqual([["file", "file", "jam is on the shelf"], "missing", [], "", null])
+  })
+})

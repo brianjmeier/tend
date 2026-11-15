@@ -57,6 +57,7 @@ export type Conversations = {
   said(tendy: TendyId): string
   note(tendy: TendyId, words: string): Promise<void>
   notify(tendy: TendyId, notice: string): Promise<void>
+  forget(tendy: TendyId): Promise<void>
   events: TurnEvents
 }
 
@@ -684,6 +685,13 @@ export const conversations = (
       })
       owner.chain = written.catch(() => undefined)
       return written
+    },
+    forget: async (tendy) => {
+      const owner = owners.get(tendy)
+      if (owner !== undefined) await owner.chain
+      owners.delete(tendy)
+      spoken.delete(tendy)
+      await world.files.remove(`${under}/${tendy}`)
     },
     events: {
       subscribe: (signal) => subscribed(listeners, signal),
