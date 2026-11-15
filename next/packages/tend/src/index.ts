@@ -70,7 +70,7 @@ export type {
   Weighed,
   Words,
 } from "./ports"
-export { decodeWith, decodedOr, dict, flag, json, list, nullable, real, struct, text, whole, words } from "../../protocol/src/index"
+export { closest, decodeWith, decodedOr, dict, flag, json, list, nullable, real, struct, text, whole, words } from "../../protocol/src/index"
 export type {
   Answer,
   Answered,
