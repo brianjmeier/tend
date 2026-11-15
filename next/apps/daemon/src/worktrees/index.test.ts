@@ -3,8 +3,9 @@ import { describe, expect, test } from "bun:test"
 import { TendyId } from "../../../../packages/protocol/src/index"
 import { fakeRepo, type FakeRepo } from "../../../../packages/repo/src/fake"
 import { parseRemote, type Remote, type Repo, type Worktree } from "../../../../packages/repo/src/index"
+import { FAKE_START, manualClock } from "../../../../packages/world/src/fake"
 import { parseBranch, parseRefName, type Branch, type RefName } from "../../../../packages/world/src/index"
-import { worktrees, type CheckedOut, type Held, type Swept, type Worktrees } from "./index"
+import { SWEEP_EVERY_MS, sweepEvery, worktrees, type CheckedOut, type Held, type Swept, type Worktrees } from "./index"
 
 const ROOT = "/work/tendies"
 const remote = parseRemote("ssh://git.example/hours.git") as Remote
@@ -32,7 +33,7 @@ const heldBy = async (kept: Worktrees): Promise<readonly Held[]> => {
 }
 
 const sweptBy = async (kept: Worktrees, live: readonly TendyId[]): Promise<readonly Swept[]> => {
-  const answer = await kept.sweep(live, null)
+  const answer = await kept.sweep(() => live, null)
   if (answer.kind !== "swept") throw new Error(`answered ${JSON.stringify(answer)}`)
   return answer.swept
 }
@@ -154,7 +155,7 @@ describe("worktrees", () => {
     })).toEqual(["refused", "refused", "refused", "refused"])
   })
 
-  test("sweep releases every worktree whose owner is not live, goes on past one that cannot be removed, and reports each", async () => {
+  test("sweep gives up every worktree whose owner is not live, goes on past one that cannot be removed, and reports each", async () => {
     const fake = served()
     const stuck = `${ROOT}/t-birch`
     const repo: Repo = {
@@ -166,22 +167,115 @@ describe("worktrees", () => {
     for (const owner of [ash, birch, cedar, live]) tree(await kept.checkout(owner, { remote, branch: branch(`${owner}-work`) }, null))
 
     expect(await sweptBy(kept, [live])).toEqual([
-      { at: `${ROOT}/t-ash`, owner: ash, released: { kind: "removed" } },
-      { at: stuck, owner: birch, released: { kind: "refused", why: "the folder is busy" } },
-      { at: `${ROOT}/t-cedar`, owner: cedar, released: { kind: "removed" } },
+      { at: `${ROOT}/t-ash`, owner: ash, given: { kind: "removed" } },
+      { at: stuck, owner: birch, given: { kind: "kept", at: stuck, why: "the folder is busy" } },
+      { at: `${ROOT}/t-cedar`, owner: cedar, given: { kind: "removed" } },
     ])
     expect((await heldBy(kept)).map((held) => held.owner)).toEqual([birch, live])
   })
 
-  test("a worktree with uncommitted changes stays through release and sweep, answered dirty", async () => {
+  test("sweep reads who is live after it has listed the worktrees, so a Tendy that checked out while it looked is not swept", async () => {
+    const fake = served()
+    const kept = over(fake)
+    tree(await kept.checkout(ash, { remote, branch: branch("ash-work") }, null))
+    let listed = false
+    const watched = over({ ...fake, worktrees: async (dir) => {
+      listed = true
+      return fake.worktrees(dir)
+    } })
+
+    const answer = await watched.sweep(() => (listed ? [ash] : []), null)
+    expect(answer).toEqual({ kind: "swept", swept: [] })
+  })
+
+  test("sweep archives a gone owner's unpushed commits before it removes the worktree", async () => {
     const fake = served()
     const kept = over(fake)
     const held = tree(await kept.checkout(ash, { remote, branch: branch("ash-work") }, null))
-    fake.touch(held.at)
+    const made = fake.commit(held.at)
+    if (made.kind !== "committed") throw new Error("no commit")
+    const archive = parseRefName("refs/tend/archive/t-ash/ash-work") as RefName
 
-    expect(await kept.release(held, null)).toEqual({ kind: "dirty", path: held.at })
-    expect(await sweptBy(kept, [])).toEqual([{ at: held.at, owner: ash, released: { kind: "dirty", path: held.at } }])
-    expect(await heldBy(kept)).toEqual([{ owner: ash, remote, worktree: held }])
+    expect(await sweptBy(kept, [])).toEqual([{ at: held.at, owner: ash, given: { kind: "archived", ref: archive } }])
+    expect(fake.tip(remote, archive)).toBe(made.commit)
+  })
+
+  test("give up removes a worktree with nothing unpushed, archives then removes one with unpushed commits, and keeps one it cannot archive or remove, saying why", async () => {
+    const fake = served()
+    const kept = over(fake)
+    const clean = tree(await kept.checkout(ash, { remote, branch: branch("ash-work") }, null))
+    const ahead = tree(await kept.checkout(birch, { remote, branch: branch("birch-work") }, null))
+    const dirty = tree(await kept.checkout(cedar, { remote, branch: branch("cedar-work") }, null))
+    fake.commit(ahead.at)
+    fake.touch(dirty.at)
+
+    expect(await kept.giveUp(clean, null)).toEqual({ kind: "removed" })
+    expect(await kept.giveUp(ahead, null)).toEqual({ kind: "archived", ref: parseRefName("refs/tend/archive/t-birch/birch-work") as RefName })
+    expect(await kept.giveUp(dirty, null)).toEqual({ kind: "kept", at: dirty.at, why: `${dirty.at} has changes that are not committed` })
+    expect((await heldBy(kept)).map((held) => held.owner)).toEqual([cedar])
+  })
+
+  test("give up keeps a worktree whose unpushed commits cannot be archived, naming the fault, and removes nothing", async () => {
+    const fake = served()
+    const archive = parseRefName("refs/tend/archive/t-ash/ash-work") as RefName
+    const kept = over({ ...fake, push: async () => ({ kind: "rejected", to: archive, why: "the remote is read-only" }) })
+    const held = tree(await kept.checkout(ash, { remote, branch: branch("ash-work") }, null))
+    fake.commit(held.at)
+
+    expect(await kept.giveUp(held, null)).toEqual({ kind: "kept", at: held.at, why: `its commits could not be archived: the remote refused ${archive}: the remote is read-only` })
+    expect((await heldBy(kept)).map((one) => one.owner)).toEqual([ash])
+  })
+
+  test("the sweep runs at once and then every hour on the clock it is given, reports what it kept, and stops with its signal", async () => {
+    const fake = served()
+    const kept = over(fake)
+    const clock = manualClock(FAKE_START)
+    const reports: string[] = []
+    const stop = new AbortController()
+    const settle = async (): Promise<void> => {
+      for (let turns = 0; turns < 50; turns += 1) await Promise.resolve()
+    }
+    const held = tree(await kept.checkout(ash, { remote, branch: branch("ash-work") }, null))
+    fake.touch(held.at)
+    const sweeping = sweepEvery(kept, () => [], clock, (what, error) => reports.push(`${what}: ${String(error)}`), stop.signal)
+    await settle()
+    tree(await kept.checkout(birch, { remote, branch: branch("birch-work") }, null))
+    const afterFirst = (await heldBy(kept)).map((one) => one.owner)
+    clock.advance(SWEEP_EVERY_MS - 1)
+    await settle()
+    const beforeHour = (await heldBy(kept)).map((one) => one.owner)
+    clock.advance(1)
+    await settle()
+    const afterHour = (await heldBy(kept)).map((one) => one.owner)
+    stop.abort()
+    await sweeping
+
+    expect([SWEEP_EVERY_MS, afterFirst, beforeHour, afterHour]).toEqual([3_600_000, [ash, birch], [ash, birch], [ash]])
+    const said = `the worktree ${held.at} of t-ash was kept: Error: ${held.at} has changes that are not committed`
+    expect(reports).toEqual([said, said])
+  })
+
+  test("a sweep that cannot list the worktrees is reported, and the next one still runs", async () => {
+    const fake = served()
+    let broken = true
+    const kept = over({ ...fake, clones: async () => (broken ? { kind: "refused", why: "the record of clones cannot be read" } : fake.clones()) })
+    tree(await kept.checkout(ash, { remote, branch: branch("ash-work") }, null))
+    const clock = manualClock(FAKE_START)
+    const reports: string[] = []
+    const stop = new AbortController()
+    const settle = async (): Promise<void> => {
+      for (let turns = 0; turns < 50; turns += 1) await Promise.resolve()
+    }
+    const sweeping = sweepEvery(kept, () => [], clock, (what, error) => reports.push(`${what}: ${String(error)}`), stop.signal)
+    await settle()
+    broken = false
+    clock.advance(SWEEP_EVERY_MS)
+    await settle()
+    stop.abort()
+    await sweeping
+
+    expect(reports).toEqual(["sweeping worktrees: Error: the record of clones cannot be read"])
+    expect(await heldBy(kept)).toEqual([])
   })
 
   test("a checkout stopped after the clone is ensured leaves nothing that fails the same owner's next checkout", async () => {
@@ -244,6 +338,6 @@ describe("worktrees", () => {
     const kept = over({ ...served(), clones: async () => fault })
 
     expect(await kept.held()).toEqual(fault)
-    expect(await kept.sweep([], null)).toEqual(fault)
+    expect(await kept.sweep(() => [], null)).toEqual(fault)
   })
 })
