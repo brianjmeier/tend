@@ -6,6 +6,7 @@ import {
   Clock,
   Copy,
   Ellipsis,
+  ExternalLink,
   House,
   Inbox,
   Leaf,
@@ -52,6 +53,7 @@ const ICONS = {
   pin_off: PinOff,
   copy: Copy,
   undo: Undo2,
+  external: ExternalLink,
 } as const
 
 export type IconName = keyof typeof ICONS

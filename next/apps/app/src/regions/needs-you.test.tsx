@@ -1,0 +1,146 @@
+import "../../test-support/dom"
+
+import { afterEach, describe, expect, test } from "bun:test"
+import { act, cleanup, fireEvent, within } from "@testing-library/react"
+
+import { AskId, TendyId } from "../../../../packages/protocol/src/index"
+import type { Act, AsksView, AskView } from "../../../../packages/view/src/index"
+import { drawnWith } from "../../test-support/boards"
+import { Acting, RENDERS } from "./regions"
+
+afterEach(cleanup)
+
+const TIDAL_WREN = TendyId.spelled("tidal-wren")
+const CALM_MOTH = TendyId.spelled("calm-moth")
+const CAP = AskId.spelled("ask-cap")
+const SPLIT = AskId.spelled("ask-split")
+
+const opened = (tendy: TendyId): Act => ({ kind: "open", subject: { kind: "tendy", tendy } })
+
+const CAP_ASK: AskView = {
+  key: CAP,
+  who: { id: TIDAL_WREN, name: "tidal-wren", role: "Fixer", palette: "role-2", garden: "moss" },
+  at: "41 min",
+  question: "Cap per endpoint, or per plan?",
+  questions: 1,
+  options: [
+    { key: "A", label: "Per endpoint", act: { kind: "answer", ask: CAP, value: "Per endpoint" } },
+    { key: "B", label: "Per plan", act: { kind: "answer", ask: CAP, value: "Per plan" } },
+  ],
+  open: opened(TIDAL_WREN),
+}
+
+const SPLIT_ASK: AskView = {
+  key: SPLIT,
+  who: { id: CALM_MOTH, name: "calm-moth", role: "Plan", palette: "role-3", garden: "quiet-heron" },
+  at: "2 h",
+  question: "Which slice goes first?",
+  questions: 2,
+  options: [],
+  open: opened(CALM_MOTH),
+}
+
+type Pending = { readonly settle: () => void; readonly refuse: () => void }
+
+const drawn = (view: AsksView) => {
+  const acts: Act[] = []
+  const pending: Pending[] = []
+  const onAct = (each: Act): Promise<void> => {
+    acts.push(each)
+    return new Promise<void>((resolve, reject) => pending.push({ settle: resolve, refuse: () => reject(new Error("refused")) }))
+  }
+  const NeedsYou = RENDERS["needs-you"]
+  const { view: rendered } = drawnWith(
+    <Acting.Provider value={onAct}>
+      <section data-region="asks">
+        <NeedsYou title="Needs you" view={view} />
+      </section>
+    </Acting.Provider>,
+  )
+  return { acts, pending, rendered }
+}
+
+const region = (): HTMLElement => document.querySelector('[data-region="asks"]') as HTMLElement
+const card = (key: string): HTMLElement => region().querySelector(`[data-ask="${key}"]`) as HTMLElement
+
+describe("Needs you", () => {
+  test("draws a card for each open ask with who asks, how long ago, the question and its lettered options, under a heading that counts asks and troubles together", () => {
+    drawn({ asks: [CAP_ASK, SPLIT_ASK], troubles: [{ role: "Pantry", words: "disk 94%" }] })
+    expect(region().querySelector("header")!.textContent).toBe("Needs you3")
+    expect(region().textContent).not.toContain("Nothing waits on you.")
+    const cap = within(card(CAP))
+    expect(cap.getByText("tidal-wren")).toBeDefined()
+    expect(cap.getByText("Fixer")).toBeDefined()
+    expect(cap.getByText("moss")).toBeDefined()
+    expect(cap.getByText("41 min")).toBeDefined()
+    expect(cap.getByText("Cap per endpoint, or per plan?")).toBeDefined()
+    expect(cap.getAllByRole("button").map((button) => button.textContent)).toEqual(["A · Per endpoint", "B · Per plan", "Open"])
+    expect(card(SPLIT)).not.toBeNull()
+  })
+
+  test("a lettered option pressed sends exactly one answer with its ask and label, and the card holds the other options until it leaves", async () => {
+    const { acts } = drawn({ asks: [CAP_ASK], troubles: [] })
+    const press = within(card(CAP)).getByRole("button", { name: "B · Per plan" })
+    await act(async () => {
+      fireEvent.click(press)
+      fireEvent.click(press)
+      fireEvent.click(within(card(CAP)).getByRole("button", { name: "A · Per endpoint" }))
+    })
+    expect(acts).toEqual([{ kind: "answer", ask: CAP, value: "Per plan" }])
+    expect(press.getAttribute("aria-busy")).toBe("true")
+    expect((within(card(CAP)).getByRole("button", { name: "A · Per endpoint" }) as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  test("an option's letter typed while the card has focus sends exactly one answer with that ask and label", async () => {
+    const { acts } = drawn({ asks: [CAP_ASK], troubles: [] })
+    card(CAP).focus()
+    await act(async () => {
+      fireEvent.keyDown(card(CAP), { key: "a" })
+      fireEvent.keyDown(card(CAP), { key: "b" })
+      fireEvent.keyDown(card(CAP), { key: "z" })
+    })
+    expect(acts).toEqual([{ kind: "answer", ask: CAP, value: "Per endpoint" }])
+  })
+
+  test("a refused answer frees the card for another press", async () => {
+    const { acts, pending } = drawn({ asks: [CAP_ASK], troubles: [] })
+    await act(async () => {
+      fireEvent.click(within(card(CAP)).getByRole("button", { name: "A · Per endpoint" }))
+    })
+    await act(async () => {
+      pending[0]!.refuse()
+    })
+    const per = within(card(CAP)).getByRole("button", { name: "B · Per plan" }) as HTMLButtonElement
+    expect(per.disabled).toBe(false)
+    await act(async () => {
+      fireEvent.click(per)
+    })
+    expect(acts.map((each) => (each.kind === "answer" ? each.value : each.kind))).toEqual(["Per endpoint", "Per plan"])
+  })
+
+  test("an ask the card cannot answer shows its question and how many questions it has, and its one press opens its asker", async () => {
+    const { acts } = drawn({ asks: [SPLIT_ASK], troubles: [] })
+    const split = within(card(SPLIT))
+    expect(split.getByText("Which slice goes first?")).toBeDefined()
+    expect(split.getByText("2 questions")).toBeDefined()
+    expect(split.getAllByRole("button").map((button) => button.getAttribute("aria-label"))).toEqual(["Open calm-moth"])
+    await act(async () => {
+      fireEvent.click(split.getByRole("button", { name: "Open calm-moth" }))
+    })
+    expect(acts).toEqual([opened(CALM_MOTH)])
+  })
+
+  test("who asks, pressed, opens the asker of an ask the card can answer too", async () => {
+    const { acts } = drawn({ asks: [CAP_ASK], troubles: [] })
+    await act(async () => {
+      fireEvent.click(within(card(CAP)).getByRole("button", { name: "Open tidal-wren" }))
+    })
+    expect(acts).toEqual([opened(TIDAL_WREN)])
+  })
+
+  test("with no ask and no trouble, the quiet line", () => {
+    drawn({ asks: [], troubles: [] })
+    expect(region().textContent).toBe("Needs you0Nothing waits on you.")
+    expect(region().querySelector("[data-ask]")).toBeNull()
+  })
+})

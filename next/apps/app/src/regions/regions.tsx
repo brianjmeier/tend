@@ -1,14 +1,16 @@
-import { createContext, useContext, useMemo, useState, type KeyboardEvent, type ReactNode } from "react"
+import { createContext, useContext, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 
 import type { COMPONENTS, ComponentName, TendyId, View } from "../../../../packages/protocol/src/index"
 import type {
   Act,
   Acts,
   AsksView,
+  AskView,
   CanvasView,
   ConversationView,
   DrawingView,
   FaceState,
+  LetteredOption,
   LineTone,
   ListView,
   Palette,
@@ -23,7 +25,8 @@ import type {
 import { Sprite } from "../face/sprite"
 import { cx, Icon } from "../kit/icons"
 import { MenuButton, menuGroups, type MenuEntry } from "../kit/menu"
-import { EmptyState, FOCUS_RING, STATE_WORD, StateDot, type DotState } from "../kit/primitives"
+import { Loader } from "../kit/loader"
+import { EmptyState, FOCUS_RING, pressClass, STATE_WORD, StateDot, type DotState } from "../kit/primitives"
 import { Tip } from "../kit/tip"
 
 export const Acting = createContext<Acts>(() => {})
@@ -101,6 +104,78 @@ function TroubleLine({ trouble }: { readonly trouble: Trouble }) {
   )
 }
 
+const lettered = (ask: AskView, key: string): LetteredOption | null => (key.length === 1 ? (ask.options.find((option) => option.key === key.toUpperCase()) ?? null) : null)
+
+function AskCard({ ask }: { readonly ask: AskView }) {
+  const act = useAct()
+  const latch = useRef<string | null>(null)
+  const [pressed, setPressed] = useState<string | null>(null)
+  const who = ask.who
+  const answer = (option: LetteredOption) => {
+    if (latch.current !== null) return
+    latch.current = option.key
+    setPressed(option.key)
+    Promise.resolve(act(option.act)).catch(() => {
+      latch.current = null
+      setPressed(null)
+    })
+  }
+  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    if (event.metaKey || event.ctrlKey || event.altKey) return
+    const option = lettered(ask, event.key)
+    if (option === null) return
+    event.preventDefault()
+    answer(option)
+  }
+  const answerable = ask.options.length > 0
+  return (
+    <article
+      data-ask={ask.key}
+      tabIndex={answerable ? 0 : undefined}
+      aria-keyshortcuts={answerable ? ask.options.map((option) => option.key).join(" ") : undefined}
+      className={cx("grid grid-cols-[30px_minmax(0,1fr)] gap-x-3 rounded-press py-3 first:pt-1 last:pb-1", FOCUS_RING)}
+      onKeyDown={answerable ? onKeyDown : undefined}
+    >
+      <Sprite palette={who.palette} size="mini" pose="attentive" ahead={null} />
+      <div className="min-w-0">
+        <div className="flex h-[18px] min-w-0 items-center gap-2 text-meta text-muted">
+          <span className="truncate font-medium text-ink">{who.name}</span>
+          <RoleChip role={who.role} palette={who.palette} />
+          <span className="min-w-0 flex-1 truncate">{who.garden}</span>
+          <span className={cx(FACT, "flex-none")}>{ask.at}</span>
+        </div>
+        <p className="m-0 mt-1 text-ui font-medium text-ink">{ask.question}</p>
+        {ask.questions === 1 ? null : <p className="m-0 mt-1 text-meta text-muted">{ask.questions} questions</p>}
+        <div className="mt-2 flex flex-wrap items-center gap-1">
+          {ask.options.map((option) => (
+            <button
+              key={option.key}
+              type="button"
+              aria-busy={pressed === option.key || undefined}
+              disabled={pressed !== null && pressed !== option.key}
+              className={pressClass("quiet")}
+              onClick={() => answer(option)}
+            >
+              {pressed === option.key ? (
+                <span className="-mx-[3px] inline-flex">
+                  <Loader />
+                </span>
+              ) : (
+                <Icon name="check" size={14} />
+              )}
+              {option.key} · {option.label}
+            </button>
+          ))}
+          <button type="button" aria-label={`Open ${who.name}`} className={cx(pressClass("ghost"), "ml-auto")} onClick={() => act(ask.open)}>
+            <Icon name="external" size={14} />
+            Open
+          </button>
+        </div>
+      </div>
+    </article>
+  )
+}
+
 function NeedsYou({ title, view }: { readonly title: string | null; readonly view: AsksView }) {
   const waiting = view.asks.length + view.troubles.length
   return (
@@ -110,6 +185,11 @@ function NeedsYou({ title, view }: { readonly title: string | null; readonly vie
       {view.troubles.map((trouble) => (
         <TroubleLine key={trouble.role} trouble={trouble} />
       ))}
+      <div className="divide-y divide-line">
+        {view.asks.map((ask) => (
+          <AskCard key={ask.key} ask={ask} />
+        ))}
+      </div>
     </>
   )
 }
