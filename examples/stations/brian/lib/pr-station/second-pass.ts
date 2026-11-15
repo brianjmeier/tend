@@ -37,7 +37,7 @@ export const readSecondPasses = (text: string | null): Map<number, SecondPass> =
 }
 export const secondPassObligations: (f: OwedFacts) => Owed = obligations<OwedFacts>([
   { name: "handed", when: (f) => isSecondPassOwed(f.pr), owed: (f) => {
-    const id = `${SECOND_PASS}${f.pr.secondPass!.assignmentId}`
+    const id = `${SECOND_PASS}${f.pr.secondPass!.assignmentId}@${f.pr.secondPass!.at}`
     return receiptsOn(f, "second-pass").some((receipt) => receipt.id === id) ? [] : [{ id, reason: "a second pass reads the first line's work" }]
   } },
 ], [], () => [])

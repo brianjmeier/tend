@@ -1266,6 +1266,13 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
   const hasHeadMoved = (n: number, from: Head): Promise<boolean> => io.github.head(n).then((current) => current.head !== from, () => false)
   const staleWords = (pr: PullRequest, why: string) => `The station could not push what you filed: ${why}. Put your work on the current head ${short(pr.gh.head)}, commit, keep the checkout clean, and file \`second-pass\` again.`
   const refusedWords = (pr: PullRequest, why: string) => `The station could not push what you filed: ${why}. Put your work on the head ${short(pr.gh.head)}, or on ${pr.gh.baseRef} @ ${short(pr.gh.baseHead)} when it needs a rebase, commit, keep the checkout clean, and file \`second-pass\` again.`
+  const closedRoundPass = async (pr: PullRequest, report: Report, filed: Filed<LaneName>, session: Session): Promise<Outcome> => {
+    const n = pr.gh.number
+    const pass = secondPasses.get(n)
+    if (pass !== undefined && !isSecondPassOwed(pr)) await changeSecondPasses(n, null)
+    if (report.kind === "second-pass" && report.head !== pr.gh.head) await quietly(io.workers.send(filed.session, `The fix round you read closed before you filed, so the station pushed nothing: ${pr.gh.headRef} is at ${short(pr.gh.head)}, and your ${short(report.head)} stays in this checkout only.`, ["brief"], `second-pass-closed-${filed.session.id}-${report.head}`))
+    return { kind: "handled", session, stamp: pr.gh.head, by: "second-pass" }
+  }
   const settleSecondPass = async (pr: PullRequest, report: Report, filed: Filed<LaneName> & { execution: Execution }, io: Io): Promise<Outcome> => {
     const n = pr.gh.number
     const session = { ...filed.session, running: false }
@@ -1273,7 +1280,7 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
     const fixer = pr.memory.sessions.fix
     const held = pr.memory.heldBindings.fix
     if (report.kind !== "second-pass" && report.kind !== "nothing") return settle(pr, report as LaneReport, filed, io)
-    if (pass === undefined || fixer === undefined || held === undefined || held.assignmentId !== pass.assignmentId) return stationFailed(session, pr.gh.head, "The second pass filed for a fix the station no longer holds.")
+    if (pass === undefined || fixer === undefined || held === undefined || held.assignmentId !== pass.assignmentId) return closedRoundPass(pr, report, filed, session)
     if (report.kind === "nothing") {
       try { await io.reviewer.resetTo(fixer.checkout, pr.gh.headRef, pr.gh.head) }
       catch (error) { return { kind: "failed", session, stamp: pr.gh.head, why: `The station could not put the clone back at ${short(pr.gh.head)} after the second pass filed nothing: ${messageOf(error)}` } }

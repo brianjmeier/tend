@@ -3,6 +3,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { COMMITS_ONLY_REF } from "../commits-only";
 import { wordsVerdict } from "../reviewer-requests";
 import { secondPassBrief } from "./second-pass";
+import { isSecondPassOwed } from "./rules";
 import { tendOf, PREPARED_HEAD, type Tend } from "./testing/tend";
 import { headOf, ME, type Happened, type WorldPull } from "./testing/world";
 import { factsOf } from "./testing/board";
@@ -553,5 +554,58 @@ describe("the second pass carries the round it finishes", () => {
 		await tend.tick();
 		expect(spokenTo(tend, "sess-1")).toHaveLength(firstLine);
 		expect(started(tend)).toHaveLength(2);
+	});
+});
+
+describe("the second-pass record and the fix lane stay in step", () => {
+	const owesPass = (tend: Tend) => isSecondPassOwed(tend.store().read().subjects.find((pr) => pr.gh.number === 1)!);
+	const troublesOf = (tend: Tend) => tend.store().read().memories.get(1)?.troubles ?? [];
+
+	test("a refused blocked filing, a land whose push fails, and a refile at the moved head: the station pushes the refiled head pinned to the head it read", async () => {
+		const tend = await committedThenPassed();
+		const moved = "b".repeat(40);
+		await expect(tend.reports.blocked("sess-2", { pr: 1, reason: "waits on #2", waitsOn: { kind: "pr-merged", pr: 2 } })).rejects.toThrow("cannot file blocked from the second-pass assignment");
+		tend.gitPushFailsOnce("the remote hung up");
+		await tend.reports.secondPass("sess-2", { pr: 1, head: PREPARED_HEAD, land: true });
+		tend.worker("sess-2", "resting");
+		await tend.tick();
+		tend.github(1, { head: moved });
+		await tend.tick();
+		await tend.tick();
+		const pass = started(tend).at(-1)!;
+		expect(pass.goal).toContain("You are the second pass.");
+		await tend.reports.secondPass(pass.session, { pr: 1, head: TAKEN_OVER, land: true });
+		tend.worker(pass.session, "resting");
+		await tend.tick();
+		await tend.tick();
+		expect(pushed(tend)).toEqual([expect.objectContaining({ local: TAKEN_OVER, remoteHead: moved })]);
+		expect(owesPass(tend)).toBe(false);
+	});
+
+	test("the fix round's commit is already on GitHub: no second pass starts for it", async () => {
+		const tend = await standing([red(1)]);
+		await tend.tick();
+		await tend.reports.committed("sess-1", { pr: 1 });
+		tend.github(1, { head: PREPARED_HEAD, ci: "running", failingChecks: [] });
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		await tend.tick();
+		expect(started(tend).filter((event) => event.goal.includes("You are the second pass."))).toEqual([]);
+		expect(owesPass(tend)).toBe(false);
+	});
+
+	test("a second pass that files after its fix round closed ends handled at the current head, with no station trouble", async () => {
+		const tend = await committedThenPassed();
+		tend.github(1, { head: PREPARED_HEAD, ci: "running", failingChecks: [] });
+		await tend.tick();
+		await tend.tick();
+		await tend.reports.secondPass("sess-2", { pr: 1, head: PREPARED_HEAD, land: true });
+		tend.worker("sess-2", "resting");
+		await tend.tick();
+		await tend.tick();
+		expect(troublesOf(tend)).toEqual([]);
+		expect(tend.store().read().memories.get(1)?.failures).toEqual({});
+		expect(row(tend, 1).plate).not.toBe("stuck");
+		expect(pushed(tend)).toEqual([]);
 	});
 });

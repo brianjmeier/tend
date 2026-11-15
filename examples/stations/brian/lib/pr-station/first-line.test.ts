@@ -94,7 +94,7 @@ describe("a new first-line fixer launches on the setup's first line", () => {
 		const tend = await launched(FIRST_LINE);
 		await tend.reports.fix("sess-1", { pr: 1, verdict: "already-fixed", summary: "flaky" });
 		tend.worker("sess-1", "resting");
-		tend.github(1, { head: "d".repeat(40), ci: "failing", failingChecks: ["e2e"] });
+		tend.github(1, { head: "e".repeat(40), ci: "failing", failingChecks: ["e2e"] });
 		await tend.tick();
 		await tend.tick();
 		expect(startedOf(tend)).toHaveLength(1);

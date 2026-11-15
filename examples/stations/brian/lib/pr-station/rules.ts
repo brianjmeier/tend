@@ -76,7 +76,8 @@ export const isHeldByRules: Holds = (pr) => pr.lease?.rules.some((rule) => !rule
 export const isNotHeldByRules    = wait("isNotHeldByRules",    "a merge rule is unmet",     (pr) => !isHeldByRules(pr, ""))
 export const isNotDraft          = rule("isNotDraft",          "a draft",               (pr) => !pr.gh.isDraft)
 export const isNotMerged         = rule("isNotMerged",         "merged",                (pr) => !pr.gh.isMerged)
-export const isSecondPassOwed = (pr: PullRequest): boolean => pr.secondPass !== null && pr.memory.heldBindings.fix?.assignmentId === pr.secondPass.assignmentId
+const isFixOnGitHub = (pr: PullRequest): boolean => pr.secondPass?.handoff.kind === "committed" && pr.secondPass.handoff.head === pr.gh.head
+export const isSecondPassOwed = (pr: PullRequest): boolean => pr.secondPass !== null && pr.memory.heldBindings.fix?.assignmentId === pr.secondPass.assignmentId && !isFixOnGitHub(pr)
 export const hasSecondPassOwed = rule("hasSecondPassOwed", "no second pass owed", isSecondPassOwed)
 /** The roster saw the first line's turn end, or saw it leave: its report alone does not stop its session. */
 const hasTurnEnded = (session: Session | undefined): boolean => session === undefined || (!isRunning(session) && (session.turnEnd !== undefined || session.offBoard === true))
