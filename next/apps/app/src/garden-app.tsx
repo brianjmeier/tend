@@ -15,7 +15,7 @@ import type { Appearances } from "./settings/appearance"
 import { gardensOf } from "./settings/gardens"
 import { SettingsPage } from "./settings/settings-page"
 import { GardenShell } from "./shell/shell"
-import { useTabs, type Opening } from "./shell/tabs"
+import { useTabs, type HeldTabs, type Opening } from "./shell/tabs"
 import { SpawnTendyDialog, type Spawned } from "./spawn/spawn"
 import type { Outside } from "./transcript/markdown"
 import type { Leaves } from "./transcript/tail-loader"
@@ -83,18 +83,23 @@ export type GardenAppProps = {
 
 type Holds = ReadonlyMap<TendyId, Held>
 
-function Shell({ client, clock, every, opening, viewer, outside, leaves, appearance, data, home }: GardenAppProps & { readonly data: Data; readonly home: Tendy }) {
+const NO_TENDIES: Data["tendies"] = []
+
+type Holding = (tendy: TendyId) => (change: (held: Held) => Held) => void
+
+type ShellProps = Omit<GardenAppProps, "opening"> & {
+  readonly data: Data
+  readonly home: Tendy
+  readonly tabs: HeldTabs
+  readonly holds: Holds
+  readonly holding: Holding
+}
+
+function Shell({ client, clock, every, viewer, outside, leaves, appearance, data, home, tabs, holds, holding }: ShellProps) {
   const now = useNow(clock, every)
   const [notice, setNotice] = useState<Notice | null>(null)
   const setRefusal = (words: string | null): void => setNotice(words === null ? null : { words, tone: "error" })
   const [starting, setStarting] = useState<TendyId | null>(null)
-  const [holds, setHolds] = useState<Holds>(new Map())
-  const holding = useCallback(
-    (tendy: TendyId) => (change: (held: Held) => Held) => setHolds((now) => new Map(now).set(tendy, change(now.get(tendy) ?? NOTHING_HELD))),
-    [],
-  )
-  const nameOf = useCallback((tendy: TendyId): string | null => data.tendies.find((each) => each.id === tendy)?.name ?? null, [data])
-  const tabs = useTabs(opening, nameOf)
   const subject = tabs.tabs.active
   const garden = boardOf(data, subject)
   const board = garden === null ? null : fillBoard(subject, garden, data, now)
@@ -185,6 +190,14 @@ function Shell({ client, clock, every, opening, viewer, outside, leaves, appeara
 export function GardenApp(props: GardenAppProps) {
   const [attempt, setAttempt] = useState(0)
   const daemon = useDaemon(props.client, attempt)
+  const tendies = daemon.kind === "ready" ? daemon.data.tendies : NO_TENDIES
+  const nameOf = useCallback((tendy: TendyId): string | null => tendies.find((each) => each.id === tendy)?.name ?? null, [tendies])
+  const tabs = useTabs(props.opening, nameOf)
+  const [holds, setHolds] = useState<Holds>(new Map())
+  const holding: Holding = useCallback(
+    (tendy: TendyId) => (change: (held: Held) => Held) => setHolds((now) => new Map(now).set(tendy, change(now.get(tendy) ?? NOTHING_HELD))),
+    [],
+  )
   const page = (): ReactNode => {
     if (daemon.kind === "connecting")
       return (
@@ -212,7 +225,7 @@ export function GardenApp(props: GardenAppProps) {
           <EmptyState icon="leaf">Home has no Tendy yet.</EmptyState>
         </div>
       )
-    return <Shell {...props} data={daemon.data} home={home} />
+    return <Shell {...props} data={daemon.data} home={home} tabs={tabs} holds={holds} holding={holding} />
   }
   return <TimersContext.Provider value={props.clock}>{page()}</TimersContext.Provider>
 }

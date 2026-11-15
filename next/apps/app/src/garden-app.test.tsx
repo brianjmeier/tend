@@ -297,6 +297,26 @@ describe("the garden shell on the daemon's data", () => {
       expect((await body().findByRole("alert")).textContent).toBe("the daemon ended the data stream")
     })
 
+    test("the tabs that were open are still open when the daemon is back", async () => {
+      const { client } = mounted({})
+      await waitFor(() => gardenLine(MOSS))
+      fireEvent.click(gardenLine(MOSS))
+      expect(body().getByRole("tab", { name: "moss" }).getAttribute("aria-selected")).toBe("true")
+      act(() => client.breaks("the daemon ended the data stream"))
+      fireEvent.click(await body().findByRole("button", { name: "Try again" }))
+      expect((await body().findByRole("tab", { name: "moss" })).getAttribute("aria-selected")).toBe("true")
+    })
+
+    test("a draft is still in its box when the daemon is back", async () => {
+      const { client } = mounted({})
+      fireEvent.click(await waitFor(() => gardenLine(MOSS)))
+      fireEvent.change(await within(region("conversation")).findByRole("textbox", { name: "Message" }), { target: { value: "half a thought" } })
+      act(() => client.breaks("the daemon ended the data stream"))
+      fireEvent.click(await body().findByRole("button", { name: "Try again" }))
+      const box = (await within(await waitFor(() => region("conversation"))).findByRole("textbox", { name: "Message" })) as HTMLTextAreaElement
+      expect(box.value).toBe("half a thought")
+    })
+
     test("data with no Home Tendy says so", async () => {
       mounted({ stream: [{ ...fixture(), tendies: [] }] })
       expect(await body().findByText("Home has no Tendy yet.")).toBeDefined()
