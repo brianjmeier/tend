@@ -43,14 +43,25 @@ describe("the record pr keeps per pull request", () => {
   })
 
   test("a record with a field this version does not know reads as refused, never with the field dropped", async () => {
-    const newer = { claim: null, progress: [], rules: [{ kind: "preview" }] }
+    const newer = { ...EMPTY, lanes: [{ kind: "fast" }] }
     const read = decodeRecord(KEY, newer)
     expect(read.kind).toBe("refused")
     expect(read.kind === "refused" ? read.why : "").toContain("does not read as this version's record")
   })
 
+  test("a record missing a field this version keeps reads as refused, never with the field made up", () => {
+    const { held: _held, ...short } = EMPTY
+    expect(decodeRecord(KEY, short).kind).toBe("refused")
+  })
+
+  test("a record with a rule of a kind this version does not know reads as refused", () => {
+    const rules = { rules: [{ rule: { kind: "someday" }, by: "person", at: 1 }], proofs: [], unmet: [], judgedAt: null, drafted: false, requeue: false, merged: [], noted: null }
+    expect(decodeRecord(KEY, { ...EMPTY, rules }).kind).toBe("refused")
+    expect(decodeRecord(KEY, { ...EMPTY, rules: { ...rules, rules: [{ rule: { kind: "preview" }, by: "person", at: 1 }] } }).kind).toBe("kept")
+  })
+
   test("a change to a record it cannot read is refused and leaves the record as it was", async () => {
-    const newer = { claim: null, progress: [], rules: [{ kind: "preview" }] }
+    const newer = { ...EMPTY, lanes: [{ kind: "fast" }] }
     const held = storeHolding(newer)
     const changed = await change(held, ONE, (record) => ({ record: { ...record, claim: { tendy: "t-x", until: 1 } }, value: null }))
     expect(changed.kind).toBe("refused")
@@ -58,9 +69,9 @@ describe("the record pr keeps per pull request", () => {
   })
 
   test("a change keeps the fields it does not touch, and an emptied record is removed", async () => {
-    const held = storeHolding({ claim: { tendy: "t-x", until: 9 }, progress: [{ by: "tendy:t-x", comment: 4, seed: 1, edits: 2, lines: ["one"] }] })
+    const held = storeHolding({ ...EMPTY, claim: { tendy: "t-x", until: 9 }, progress: [{ by: "tendy:t-x", comment: 4, seed: 1, edits: 2, lines: ["one"] }] })
     await change(held, ONE, (record) => ({ record: { ...record, claim: null }, value: null }))
-    expect(held.now()).toEqual({ claim: null, progress: [{ by: "tendy:t-x", comment: 4, seed: 1, edits: 2, lines: ["one"] }] })
+    expect(held.now()).toEqual({ ...EMPTY, progress: [{ by: "tendy:t-x", comment: 4, seed: 1, edits: 2, lines: ["one"] }] })
     await change(held, ONE, (record) => ({ record: { ...record, progress: [] }, value: null }))
     expect(held.now()).toBeNull()
   })

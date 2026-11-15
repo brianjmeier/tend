@@ -1,4 +1,4 @@
-import { decodeWith, list, nullable, struct, text, whole, type Decoder, type Json, type Tend } from "tend"
+import { decodeWith, flag, list, nullable, struct, text, whole, words, type Decoder, type Json, type Tend } from "tend"
 
 import type { PrRef, Refused } from "./reads"
 
@@ -6,17 +6,85 @@ export type Claim = { readonly tendy: string; readonly until: number }
 
 export type Progress = { readonly by: string; readonly comment: number; readonly seed: number; readonly edits: number; readonly lines: readonly string[] }
 
-export type PrRecord = { readonly claim: Claim | null; readonly progress: readonly Progress[] }
+export type Rule =
+  | { readonly kind: "after"; readonly pr: number }
+  | { readonly kind: "preview" }
+  | { readonly kind: "testRecord" }
+  | { readonly kind: "approvals"; readonly count: number }
+  | { readonly kind: "note"; readonly text: string }
 
-export const EMPTY: PrRecord = { claim: null, progress: [] }
+export type SetRule = { readonly rule: Rule; readonly by: string; readonly at: number }
+
+export type ProofKind = "preview" | "testRecord"
+
+export type Proof = { readonly kind: ProofKind; readonly head: string; readonly link: string; readonly by: string; readonly at: number }
+
+export type Rules = {
+  readonly rules: readonly SetRule[]
+  readonly proofs: readonly Proof[]
+  readonly unmet: readonly string[]
+  readonly judgedAt: string | null
+  readonly drafted: boolean
+  readonly requeue: boolean
+  readonly merged: readonly number[]
+  readonly noted: string | null
+}
+
+export type NamedGate = { readonly name: string; readonly check: string; readonly by: string; readonly at: number }
+
+export type PrRecord = {
+  readonly claim: Claim | null
+  readonly progress: readonly Progress[]
+  readonly rules: Rules | null
+  readonly gates: readonly NamedGate[]
+  readonly held: number | null
+  readonly nudged: string | null
+}
+
+export const EMPTY: PrRecord = { claim: null, progress: [], rules: null, gates: [], held: null, nudged: null }
+
+export const NO_RULES: Rules = { rules: [], proofs: [], unmet: [], judgedAt: null, drafted: false, requeue: false, merged: [], noted: null }
 
 export const RECORD_PREFIX = "pr:"
 
 export const keyOf = (ref: PrRef): string => `${RECORD_PREFIX}${ref.owner.toLowerCase()}/${ref.repo.toLowerCase()}#${ref.number}`
 
+const RULE: { readonly [K in Rule["kind"]]: Decoder<Rule> } = {
+  after: struct<Extract<Rule, { readonly kind: "after" }>>({ kind: words(["after"]), pr: whole }),
+  preview: struct<Extract<Rule, { readonly kind: "preview" }>>({ kind: words(["preview"]) }),
+  testRecord: struct<Extract<Rule, { readonly kind: "testRecord" }>>({ kind: words(["testRecord"]) }),
+  approvals: struct<Extract<Rule, { readonly kind: "approvals" }>>({ kind: words(["approvals"]), count: whole }),
+  note: struct<Extract<Rule, { readonly kind: "note" }>>({ kind: words(["note"]), text }),
+}
+
+const rule: Decoder<Rule> = {
+  decode: (value, where, refuse) => {
+    const tagged = typeof value === "object" && value !== null && !Array.isArray(value) ? (value as { readonly kind: unknown }).kind : undefined
+    if (typeof tagged !== "string" || !Object.hasOwn(RULE, tagged)) return refuse(`${where}.kind is not a merge rule this version knows`)
+    return RULE[tagged as Rule["kind"]].decode(value, where, refuse)
+  },
+}
+
+const proofKind = words<ProofKind>(["preview", "testRecord"])
+
+const rules: Decoder<Rules> = struct<Rules>({
+  rules: list(struct<SetRule>({ rule, by: text, at: whole })),
+  proofs: list(struct<Proof>({ kind: proofKind, head: text, link: text, by: text, at: whole })),
+  unmet: list(text),
+  judgedAt: nullable(text),
+  drafted: flag,
+  requeue: flag,
+  merged: list(whole),
+  noted: nullable(text),
+})
+
 const record: Decoder<PrRecord> = struct<PrRecord>({
   claim: nullable(struct<Claim>({ tendy: text, until: whole })),
   progress: list(struct<Progress>({ by: text, comment: whole, seed: whole, edits: whole, lines: list(text) })),
+  rules: nullable(rules),
+  gates: list(struct<NamedGate>({ name: text, check: text, by: text, at: whole })),
+  held: nullable(whole),
+  nudged: nullable(text),
 })
 
 export type Kept = { readonly kind: "kept"; readonly record: PrRecord } | Refused
@@ -35,7 +103,8 @@ export const decodeRecord = (key: string, value: Json | null): Kept => {
 
 export const readRecord = async (tend: Pick<Tend, "store">, ref: PrRef): Promise<Kept> => decodeRecord(keyOf(ref), await tend.store.get(keyOf(ref)))
 
-const isEmpty = (kept: PrRecord): boolean => kept.claim === null && kept.progress.length === 0
+const isEmpty = (kept: PrRecord): boolean =>
+  kept.claim === null && kept.progress.length === 0 && kept.rules === null && kept.gates.length === 0 && kept.held === null && kept.nudged === null
 
 export type Changed<T> = { readonly kind: "changed"; readonly record: PrRecord; readonly value: T } | Refused
 
